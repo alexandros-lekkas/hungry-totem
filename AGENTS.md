@@ -21,6 +21,8 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 
 - `npm test` includes 24 full bot matches. Add `-- --reporter=verbose` to see how often each side wins.
 - `tools/look.mjs` plays the live site in Chrome, saves screenshots and joins two browsers in one room.
+- `tools/party.mjs` plays two rounds with Chrome and Firefox in one room and checks offline play. `tools/phone.mjs` checks touch on an emulated phone. Run both on a machine with a GPU: software rendering makes players look out of sync.
+- Chrome restarts its graphics process about a second after launch, which logs a shader error and a lost context. It is not the game.
 - `?test` in the address lets scripts use the keyboard without a mouse lock and exposes `window.game()`.
 - Public relays come and go. If joining gets slow, time them again and update `RELAYS`.
 

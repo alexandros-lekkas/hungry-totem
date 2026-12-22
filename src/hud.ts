@@ -37,7 +37,8 @@ export class Hud {
     const [title, text] = $('card').children as unknown as [HTMLElement, HTMLElement];
     title.textContent = words[0];
     title.className = me.role;
-    text.textContent = words[1];
+    text.textContent = matchMedia('(hover: none) and (pointer: coarse)').matches ? words[1].replace('Press F', 'Tap the prompt') : words[1];
+    document.querySelector('[data-key=Click]')!.textContent = me.role === 'killer' ? 'Hit' : 'Throw';
   }
 
   event(e: GameEvent, time: number): void {
@@ -75,6 +76,7 @@ export class Hud {
     this.set('parts', world.items.filter(isPart).map((i) =>
       `<span class="${i.holder === IN_BOAT ? 'done' : ''}">${PART_NAMES[i.kind as keyof typeof PART_NAMES]}</span>`).join(''));
     this.set('prompt', prompt(world, p));
+    document.querySelector<HTMLElement>('[data-key=KeyG]')!.hidden = p.carry < 0;
 
     const reviving = world.players.some((q) => q !== p && q.status === 'down' && dist(p, q) < 2.3);
     const share = p.hold > 0 ? (reviving ? p.hold / 3.5 : world.engine) : 0;
@@ -87,7 +89,8 @@ export class Hud {
     const size = 180;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    const c = canvas.getContext('2d')!;
+    // Painted once, so keep it out of graphics memory, which a driver reset wipes.
+    const c = canvas.getContext('2d', { willReadFrequently: true })!;
     const image = c.createImageData(size, size);
     for (let i = 0; i < size * size; i++) {
       const x = ((i % size) / size - 0.5) * MAP_RANGE * 2;

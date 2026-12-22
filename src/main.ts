@@ -10,7 +10,14 @@ import { dist } from './sim/island';
 import { startTicker } from './ticker';
 
 const params = new URLSearchParams(location.search);
-const view = new View($<HTMLCanvasElement>('view'));
+let view: View;
+try {
+  view = new View($<HTMLCanvasElement>('view'));
+} catch (error) {
+  $('home').querySelectorAll('input, button').forEach((e) => ((e as HTMLButtonElement).disabled = true));
+  $('note').textContent = 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try another browser.';
+  throw error;
+}
 const hud = new Hud();
 const sound = new Sound();
 
@@ -28,7 +35,19 @@ const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   if (locked) sound.wake();
 });
-controls.forced = params.has('test');
+controls.forced = params.has('test') && !controls.touch;
+if (controls.touch) {
+  $('touch').hidden = false;
+  $('keys').hidden = true;
+  document.body.classList.add('fingers');
+  document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => controls.button(b, () => b.dataset.key!));
+  // The prompt names a key. Pressing the prompt presses that key.
+  controls.button($('prompt'), () => {
+    const letter = $('prompt').querySelector('b')?.textContent;
+    return letter ? `Key${letter}` : '';
+  });
+  $('pausebutton').onclick = () => controls.unlock();
+}
 
 // --- Matches ----------------------------------------------------------------------------
 
@@ -215,6 +234,6 @@ if (invited.length === 5) {
   if (nameBox.value) openRoom(invited, false);
   else nameBox.focus();
 }
-if (controls.forced) Object.assign(window, { game: () => ({ session, lobby, controls, view }) });
+if (params.has('test')) Object.assign(window, { game: () => ({ session, lobby, controls, view }) });
 requestAnimationFrame(draw);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js');

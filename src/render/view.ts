@@ -221,6 +221,8 @@ export class View {
     });
     this.placeItems(world, dt, time, mine?.role === 'killer', showcase);
     this.placeCamera(world, me, pose, dt, time, showcase);
+    // Backed against a wall, the camera ends up in your own head.
+    if (mine && !showcase && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.5, this.eye.z - mine.z) < 1.5) this.people[me].root.visible = false;
     this.placeLights(world, me, time);
 
     const swell = this.water.geometry.attributes.position;

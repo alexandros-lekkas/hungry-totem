@@ -8,7 +8,7 @@ Somewhere on the island is a cursed totem. Pick it up and it tells you things. F
 
 ## Playing
 
-Click **Host a game** and send friends the invite link. Bots fill a match up to five players. **Practice** is just you and bots. You need a keyboard and mouse.
+Click **Host a game** and send friends the invite link. Bots fill a match up to five players. **Practice** is just you and bots. Play with a keyboard and mouse, or by touch on a phone. After one visit, Practice also works offline.
 
 There is no game server. Browsers find each other through public [Nostr](https://nostr.com) relays, then connect directly over WebRTC. The host's browser runs the match, so it ends if the host leaves. Some strict office, school and mobile networks block direct connections.
 

@@ -1,24 +1,26 @@
 // Keeps a copy of the game so Practice works offline and it can be installed.
-const CACHE = 'hungry-totem';
+// The build fills in the version and the file list (see vite.config.ts).
+const CACHE = `hungry-totem-${'BUILD'}`;
+const FILES = ['/'];
 
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  await (await caches.open(CACHE)).addAll(FILES);
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
+    const saved = await caches.match(e.request, { ignoreSearch: true, ignoreVary: true });
     // Built files have a hash in their name, so a saved copy is never out of date.
-    if (url.pathname.startsWith('/assets/')) {
-      const saved = await cache.match(e.request);
-      if (saved) return saved;
-    }
+    if (saved && url.pathname.startsWith('/assets/')) return saved;
     try {
-      const fresh = await fetch(e.request);
-      if (fresh.ok) await cache.put(e.request, fresh.clone());
-      return fresh;
+      return await fetch(e.request);
     } catch (error) {
-      const saved = await cache.match(e.request, { ignoreSearch: true });
       if (saved) return saved;
       throw error;
     }
