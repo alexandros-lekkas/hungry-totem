@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hungry Totem</title>
+    <meta name="description" content="An online party game. Escape the island, feed the totem, don't trust what it says." />
+    <meta property="og:title" content="Hungry Totem" />
+    <meta property="og:description" content="Escape the island. Feed the totem. Don't trust what it says." />
+    <meta name="theme-color" content="#10212c" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" hidden>
+      <div id="hurt"></div>
+      <div id="dot"></div>
+      <div id="parts"></div>
+      <canvas id="map" width="360" height="360"></canvas>
+      <div id="news" role="status"></div>
+      <div id="tip" role="status" hidden></div>
+      <div id="prompt"></div>
+      <div id="hold" hidden><i></i></div>
+      <div id="status">
+        <div id="bag"></div>
+        <div id="hearts"><i class="heart"></i><i class="heart"></i><i class="heart"></i></div>
+        <div id="stamina"><i></i></div>
+      </div>
+    </div>
+
+    <main id="menu" class="screen">
+      <div class="panel" id="home">
+        <h1>Hungry<br />Totem</h1>
+        <input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="off" />
+        <button class="main" id="host">Host a game</button>
+        <form class="row" id="join">
+          <input id="joincode" maxlength="5" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" />
+          <button>Join</button>
+        </form>
+        <button id="practice">Practice</button>
+        <p id="note" role="status"></p>
+      </div>
+      <div class="panel" id="solo" hidden>
+        <h2>Play as</h2>
+        <button data-role="survivor">Survivor</button>
+        <button data-role="killer">Killer</button>
+        <button data-role="traitor">Traitor</button>
+        <button class="quiet" data-back>Back</button>
+      </div>
+      <div class="panel" id="lobby" hidden>
+        <div id="code"></div>
+        <button id="copy">Copy invite link</button>
+        <ul id="members"></ul>
+        <button class="main" id="start" hidden>Start</button>
+        <p id="wait"></p>
+        <button class="quiet" id="leave">Leave</button>
+      </div>
+    </main>
+
+    <div id="card" class="screen" hidden><h2></h2><p></p></div>
+
+    <div id="pause" class="screen" hidden>
+      <div class="panel">
+        <button class="main" id="resume">Play</button>
+        <div id="keys"></div>
+        <button id="sound">Sound on</button>
+        <button class="quiet" id="quit">Leave game</button>
+      </div>
+    </div>
+
+    <div id="end" class="screen" hidden>
+      <div class="panel">
+        <h2></h2>
+        <ul id="results"></ul>
+        <button class="main" id="again">Play again</button>
+        <button class="quiet" id="home2">Leave</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

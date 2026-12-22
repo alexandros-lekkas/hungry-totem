@@ -1,0 +1,11 @@
+{
+  "name": "Hungry Totem",
+  "short_name": "Hungry Totem",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#10212c",
+  "theme_color": "#10212c",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
