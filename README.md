@@ -1,18 +1,59 @@
-# Hungry Totem
+<div align="center">
 
-An online party game for up to eight people. **[Play it](https://hungry-totem.aflekkas.com)**
+<a href="https://hungry-totem.aflekkas.com"><img src="public/art/share.jpg" alt="Hungry Totem: three friends with lanterns, a giant stone totem and the killer behind them" width="100%"></a>
 
-You are stuck on an island at night, and it is a different island every round. One player is the killer. Everyone else has to find a fuel can, a battery and a propeller, fix the boat and leave. In games of five or more, one of them may secretly be a traitor.
+### Fix the boat. Feed the totem. Don't trust your friends.
 
-Somewhere on the island is a cursed totem. Pick it up and it tells you things. Feed it and it lies less. Starve it and it screams, and everyone hears where you are.
+**[▶ Play it in your browser](https://hungry-totem.aflekkas.com)**
 
-## Playing
+Free, for up to eight people, on a computer or a phone. Nothing to install.
 
-Click **Host a game** and send friends the invite link. Bots fill a match up to five players. **Practice** is just you and bots. Play with a keyboard and mouse, or by touch on a phone. After one visit, Practice also works offline.
+</div>
 
-There is no game server. Browsers find each other through public [Nostr](https://nostr.com) relays, then connect directly over WebRTC. The host's browser runs the match, so it ends if the host leaves. Some strict office, school and mobile networks block direct connections.
+<table>
+  <tr>
+    <td width="33%"><img src=".github/media/run.gif" alt="Two survivors running through the jungle with lanterns"></td>
+    <td width="33%"><img src=".github/media/chase.gif" alt="The Fisherman catching up with a survivor"></td>
+    <td width="33%"><img src=".github/media/killer.gif" alt="The Clown hunting two survivors"></td>
+  </tr>
+  <tr>
+    <td align="center">Run</td>
+    <td align="center">He is right behind you</td>
+    <td align="center">Or be him</td>
+  </tr>
+</table>
 
-## Working on it
+## The night
+
+You are stuck on an island, and it is a different island every round. Somewhere on it are a **fuel can**, a **battery** and a **propeller**. Put them in the boat and get out.
+
+One of you is the **killer**. In bigger games, another may secretly be a **traitor**.
+
+Then there is the **totem**. Carry it and it tells you things. Feed it and it lies less. Starve it and it screams, and everybody hears where you are.
+
+<div align="center">
+
+<img src="public/art/face-0.webp" width="11%" alt=""><img src="public/art/face-1.webp" width="11%" alt=""><img src="public/art/face-2.webp" width="11%" alt=""><img src="public/art/face-3.webp" width="11%" alt=""><img src="public/art/face-4.webp" width="11%" alt=""><img src="public/art/face-5.webp" width="11%" alt=""><img src="public/art/face-6.webp" width="11%" alt=""><img src="public/art/face-7.webp" width="11%" alt="">
+
+<img src="public/art/face-fisherman.webp" width="16%" alt="The Fisherman"><img src="public/art/face-clown.webp" width="16%" alt="The Clown"><img src="public/art/face-hermit.webp" width="16%" alt="The Hermit">
+
+<img src=".github/media/emotes.gif" alt="All eight survivors showing their emotes" width="90%">
+
+</div>
+
+## Play with friends
+
+1. Press **Play**, then **Invite**, and send the link.
+2. Computer players fill up small groups.
+3. Turn on your microphone: people hear you when they are close. So does the killer.
+
+You can leave and come back in the middle of a match. If the host leaves, a friend's browser takes over. **Practice** is you against the computer, and works offline after one visit.
+
+## How it works
+
+There is no game server. Browsers find each other through public [Nostr](https://nostr.com) relays and then connect directly over WebRTC; the host's browser runs the match. Some strict office, school and mobile networks block that.
+
+Every island is built from a single number, and every browser builds exactly the same one. The characters, the island and all sounds are made in code, with [Three.js](https://threejs.org) and TypeScript.
 
 ```sh
 npm install
@@ -20,10 +61,12 @@ npm run dev
 npm test
 ```
 
-`npm run deploy` tests, builds and publishes to Cloudflare. See [AGENTS.md](AGENTS.md) for how the code fits together.
+Every push to `main` is tested and goes live. [AGENTS.md](AGENTS.md) explains how the code fits together.
 
 ## Credits
 
-Based on the game design of *Escape! Curse of the Totem* by [adavid05](https://github.com/adavid05), rebuilt from scratch with permission. None of the original's models or sounds are used: everything here is made in code.
+Based on *Escape! Curse of the Totem*, a game designed by [adavid05](https://github.com/adavid05), rebuilt from scratch with permission and with none of the original's models or sounds.
 
-[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT), [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL), [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type (OFL). `Totem Cut` in `src/ui/` is [Skranji](https://fonts.google.com/specimen/Skranji) by Font Diner, cut down and renamed, under the [same OFL licence](src/ui/totem-cut-LICENSE.txt). Code is [MIT](LICENSE).
+[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT). [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type and [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). `Totem Cut` in `src/ui/` is [Skranji](https://fonts.google.com/specimen/Skranji) by Font Diner, cut down and renamed, under the [same OFL licence](src/ui/totem-cut-LICENSE.txt).
+
+Code is [MIT](LICENSE).
