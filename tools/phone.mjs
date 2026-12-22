@@ -16,7 +16,14 @@ await T('touchMove', [[150, 160, 1]]); await p.waitForTimeout(900); console.log(
 await T('touchStart', [[150, 160, 1], [600, 200, 2]]); await T('touchMove', [[150, 160, 1], [500, 200, 2]]); await p.waitForTimeout(500); console.log('move+look', await st());
 await p.screenshot({ path: 'out/p2-run.png' });
 await T('touchEnd', [[150, 160, 1]]); await T('touchEnd', []); await p.waitForTimeout(700); console.log('released', await st());
-await p.evaluate(() => { const g = window.game().session.game; const q = g.world.players[0]; const i = g.world.items.find((i) => i.kind === 'battery'); if (i.holder === -1) { q.x = i.x + 1; q.z = i.z; } });
+console.log('part', await p.evaluate(() => {
+  const g = window.game().session.game;
+  const q = g.world.players[0];
+  // Bots may already have taken some.
+  const i = g.parts.find((x) => x.holder === -1);
+  Object.assign(q, { x: i.x, z: i.z });
+  return [i.kind, 'battery holder ' + g.parts.find((x) => x.kind === 'battery').holder];
+}));
 await p.waitForTimeout(500); console.log('prompt', await p.textContent('#prompt')); await p.screenshot({ path: 'out/p3-prompt.png' });
 await p.tap('#prompt'); await p.waitForTimeout(500); console.log('after prompt tap', await st());
 await p.tap('[data-key=KeyL]'); await p.waitForTimeout(300); console.log('light', await st());
