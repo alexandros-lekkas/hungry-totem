@@ -16,14 +16,14 @@ describe('where people are put down', () => {
     for (const map of maps) {
       const game = new Game(people(5), map, map);
       const { world } = game;
-      const look = (when: string, far: number) => {
+      const look = (when: string, far: number, share?: number) => {
         for (const p of world.players.slice(1)) {
           const view = viewFrom(p, p.aim);
-          if (inRavine(p) || !roomy(p) || view < far) faults.push(`map ${map} ${when} ${p.id}: ${inRavine(p) ? 'ravine ' : ''}sees ${view.toFixed(1)} m`);
+          if (inRavine(p) || !roomy(p, share) || view < far) faults.push(`map ${map} ${when} ${p.id}: ${inRavine(p) ? 'ravine ' : ''}sees ${view.toFixed(1)} m`);
         }
       };
       // At the start they look at the first mark of a trail, which may stand before a bush or a slope.
-      look('start', ELBOW_ROOM);
+      look('start', ELBOW_ROOM, 0.2);
       Object.assign(world, { phase: 'play', killerWait: 0 });
       for (const p of world.players.slice(1)) Object.assign(p, { status: 'ghost', hp: 0 });
       // One has to be alive, or the match is over.

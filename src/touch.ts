@@ -80,6 +80,8 @@ export class Touch {
   private calmUntil = 0;
   private awake?: WakeLockSentinel;
   private playing = false;
+  /** Still waiting for full screen. */
+  private small = false;
   private last?: { hp: number; status: string; snared: boolean; hurt: number; hold: number };
 
   constructor(private canvas: HTMLElement, private hands: Hands) {
@@ -145,11 +147,17 @@ export class Touch {
     scrollTo(0, 0);
     void this.stayAwake();
     // Hides the browser's bars where it can. iPhones only do that from the home screen.
-    if (!document.fullscreenElement && Math.min(innerWidth, innerHeight) < 600) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);
+    this.fill();
+  }
+
+  /** Browsers allow this only just after a tap, and loading can take longer. Then the next finger that comes off asks again. */
+  private fill(): void {
+    this.small = !document.fullscreenElement && Math.min(innerWidth, innerHeight) < 600 && !!document.documentElement.requestFullscreen;
+    if (this.small && navigator.userActivation?.isActive !== false) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { this.small = false; }, () => undefined);
   }
 
   stop(): void {
-    this.playing = false;
+    this.playing = this.small = false;
     this.rest();
     void this.awake?.release().catch(() => undefined);
     this.awake = undefined;
@@ -221,22 +229,25 @@ export class Touch {
 
   private steer(px: number, py: number): void {
     const { walk, stick, base } = this;
+    // Tablets have a bigger stick, as in touch.css.
+    const size = Math.min(innerWidth, innerHeight) >= 700 ? 1.3 : 1;
+    const [edge, leash] = [EDGE * size, LEASH * size];
     let x = px - walk.x;
     let y = py - walk.y;
     const far = Math.hypot(x, y);
-    if (far > LEASH) {
-      walk.x += x * (1 - LEASH / far);
-      walk.y += y * (1 - LEASH / far);
+    if (far > leash) {
+      walk.x += x * (1 - leash / far);
+      walk.y += y * (1 - leash / far);
       x = px - walk.x;
       y = py - walk.y;
     }
-    const out = Math.min(far, EDGE);
+    const out = Math.min(far, edge);
     const [ux, uy] = far ? [x / far, y / far] : [0, 0];
-    const pull = clamp((far / EDGE - 0.12) / 0.6, 0, 1);
+    const pull = clamp((far / edge - 0.12) / 0.6, 0, 1);
     stick.x = ux * pull;
     stick.y = uy * pull;
     // Easier to stay in a run than to start one.
-    const run = far > EDGE * (stick.run ? 0.8 : 0.97);
+    const run = far > edge * (stick.run ? 0.8 : 0.97);
     if (run && !stick.run) buzz(10);
     stick.run = run;
     base.classList.toggle('run', run);
@@ -245,6 +256,10 @@ export class Touch {
   }
 
   private leave(e: PointerEvent, meant: boolean): void {
+    if (this.small && meant && this.playing) {
+      this.fill();
+      this.small = false;
+    }
     if (e.pointerId === this.walk.id) {
       this.walk.id = -1;
       Object.assign(this.stick, { x: 0, y: 0, run: false });
@@ -338,7 +353,8 @@ export class Touch {
     this.lamp.hidden = !up || p.role === 'killer';
     this.lamp.classList.toggle('on', p.lantern);
     this.base.hidden = p.hiding >= 0 || p.status === 'escaped';
-    this.base.classList.toggle('tired', p.tired);
+    // Red before it runs out, not only after.
+    this.base.classList.toggle('tired', p.tired || p.stamina < 30);
     this.base.style.setProperty('--left', `${Math.round(p.stamina)}%`);
   }
 
@@ -363,7 +379,7 @@ export class Touch {
   private best(world: World, p: Player, prey?: Player): Deed | undefined {
     if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold' };
     const killer = p.role === 'killer';
-    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: killer ? 'Swing' : 'Hit', tone: prey ? 'red' : 'plain' };
+    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: killer ? 'Swing' : 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain' };
     const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);

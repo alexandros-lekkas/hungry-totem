@@ -7,5 +7,5 @@ import { defineConfig } from 'vitest/config';
 const HANG = 15 * 60_000;
 export default defineConfig({
   // Four, as on GitHub, so a run here is a run there and leaves room for others.
-  test: { testTimeout: HANG, hookTimeout: HANG, maxWorkers: 4 },
+  test: { testTimeout: HANG, hookTimeout: HANG, maxWorkers: 4, setupFiles: ['test/ready.ts'] },
 });

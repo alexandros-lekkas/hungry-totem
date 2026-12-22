@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BITE, BLEED_TIME, BREATH, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
+import { BITE, BLEED_TIME, BOAT_REACH, BREATH, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
 import {
   BOAT, CAMP, DECOR, DOCK, EDGE, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SOLIDS,
   buildIsland, clearLine, dist, floorAt, isBlocked, landHeight, pierPoint, shoreRadius, sizeFor,
@@ -512,6 +512,47 @@ describe('tricks', () => {
     expect(game.world.phase).toBe('play');
     run(game, 32);
     expect(game.world.phase).toBe('over');
+  });
+
+  it('the blood moon comes sooner with every part, and at the latest when the boat is whole', () => {
+    const { game } = facing('clown', 9);
+    const { world, parts } = game;
+    world.hunger = 80;
+    run(game, 0.2);
+    expect(world.bloodMoon).toBe(false);
+    for (const part of parts.slice(0, 2)) part.holder = IN_BOAT;
+    run(game, 0.2);
+    expect(world.bloodMoon).toBe(true);
+    const next = facing('clown', 9).game;
+    next.world.hunger = 0;
+    for (const part of next.parts) part.holder = IN_BOAT;
+    run(next, 0.2);
+    expect(next.world.bloodMoon).toBe(true);
+  });
+
+  it('the boat has a floor to stand on, you get out of it again, and its engine does not start from the water', () => {
+    const { game, a } = facing('clown', 9);
+    const { world } = game;
+    for (const part of game.parts) part.holder = IN_BOAT;
+    moveTo(a, BOAT.x, BOAT.z, 1.5);
+    run(game, 1);
+    expect(a.pose).toBe(Pose.stand);
+    expect(a.y).toBeCloseTo(0.1, 1);
+    run(game, 1, press(1, { use: true }));
+    expect(world.engine).toBeGreaterThan(0);
+    // Back up to the pier.
+    const [dx, dz] = [HELM.x - BOAT.x, HELM.z - BOAT.z].map((v) => v / dist(HELM, BOAT));
+    run(game, 2.5, press(1, { mx: dx, mz: dz, jump: true }));
+    expect(a.y).toBeGreaterThan(1);
+    // Behind the boat, in the water, as near as the helm.
+    const wet = pierPoint(PIER_SIZE.length - 4 + 3.6, 3.6);
+    moveTo(a, wet.x, wet.z, -0.9);
+    run(game, 1);
+    expect(a.pose).toBe(Pose.swim);
+    expect(dist(a, BOAT)).toBeLessThan(BOAT_REACH);
+    world.engine = 0;
+    run(game, 1, press(1, { use: true }));
+    expect(world.engine).toBe(0);
   });
 
   it('whoever holds the helm can leave early, unless a friend pulls them off', () => {

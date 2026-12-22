@@ -84,6 +84,8 @@ export const LOOKS = 8;
 export const face = (look: number | string) => `face-${typeof look === 'number' ? ((look % LOOKS) + LOOKS) % LOOKS : look}`;
 const file = (name: string) => (name in THINGS ? `/art/thing-${THINGS[name]}.webp` : name.startsWith('face-') ? `/art/${name}.webp` : undefined);
 
+/** Whether there is a picture of it. */
+export const hasIcon = (name: string) => name in THINGS || name in FLAT || name in DRAWN;
 /** The picture as markup. Unknown names get a map pin, so a new landmark still shows. */
 export function icon(name: string): string {
   // The boat is where everything goes: one sign for it, on the map, in the tray and over the water.

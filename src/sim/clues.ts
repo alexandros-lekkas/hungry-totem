@@ -243,8 +243,9 @@ export function clues(nest: Nest): Mark[] {
  */
 export function beginBy(nests: Nest[], from: Vec2, ok: (p: Vec2) => boolean): (Vec2 & { y: number; yaw: number }) | undefined {
   const marks = nests.flatMap(clues).filter((m) => m.way < 8 && m.left > 40).sort((a, b) => dist(a, from) - dist(b, from));
-  for (const m of marks) {
-    const p = { x: m.x - Math.sin(m.yaw) * 6, z: m.z - Math.cos(m.yaw) * 6 };
+  // Straight behind it, or else a little nearer, further or to the side.
+  for (const [back, turned] of [[6, 0], [4.5, 0], [7.5, 0], [6, 0.6], [6, -0.6]]) for (const m of marks) {
+    const p = { x: m.x - Math.sin(m.yaw + turned) * back, z: m.z - Math.cos(m.yaw + turned) * back };
     const high = landHeight(p.x, p.z);
     if (high < 0.3 || Math.abs(high - m.y) > 1.5 || isBlocked(p.x, p.z) || !clearLine(p, m) || !ok(p)) continue;
     return { ...p, y: floorAt(p.x, p.z, high + 0.5, 0.3).y, yaw: turn(p, m) };

@@ -161,6 +161,8 @@ export const REACH = 2.1;
 /** With two things in reach, E means the one you look at. Smaller is more meant. */
 export const meant = (p: Mover, o: Vec2) => dist(p, o) + 0.9 * Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
 export const BOAT_REACH = 4.6;
+/** Close enough to run the engine. Not from the water. */
+export const atHelm = (p: Mover) => p.pose !== Pose.swim && dist(p, BOAT) < BOAT_REACH;
 /** Once the boat is waiting, holding E at the helm this long starts to hurry it. */
 export const CAST_OFF = 1;
 /** How much faster it then leaves. Friends ashore hear the horn and see the seconds run. */
@@ -347,8 +349,9 @@ export class Game {
       p.yaw = p.aim = p.role === 'killer' ? Math.atan2(CAMP.x - s.x, CAMP.z - s.z) : lookOut(s, CAMP);
       if (p.role === 'killer') return;
       // Within sight of a first mark, each at their own.
-      // Closer together where an island has little room for it.
-      const by = [25, 12, 5].reduce<ReturnType<typeof beginBy>>((found, apart) => found ?? beginBy(this.world.nests, s, (q) => dist(q, CAMP) > 45 && this.parts.every((o) => dist(o, q) > 38) && this.world.players.every((o, k) => k >= i || dist(o, q) > apart) && roomy({ ...q, y: landHeight(q.x, q.z) })), undefined);
+      const free = (gap: number) => (q: Vec2) => roomy({ ...q, y: landHeight(q.x, q.z) }, 0.2) && dist(q, CAMP) > 45
+        && this.parts.every((o) => dist(o, q) > 38) && this.world.players.every((o, k) => k >= i || dist(o, q) > gap);
+      const by = beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
   }
@@ -791,10 +794,10 @@ export class Game {
   private useThings(p: Player, input: Input, w: World): void {
     const friend = p.role === 'killer' ? undefined
       : w.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
-    const canStart = p.role !== 'killer' && this.boatReady() && w.sailing <= 0 && dist(p, BOAT) < BOAT_REACH;
+    const canStart = p.role !== 'killer' && this.boatReady() && w.sailing <= 0 && atHelm(p);
     const jam = p.role === 'killer' || p.carry >= 0 ? undefined : w.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     // Whoever is at the helm may leave early, with or without the others. A punch stops it.
-    const canLeave = p.role !== 'killer' && w.sailing > 0 && dist(p, BOAT) < BOAT_REACH;
+    const canLeave = p.role !== 'killer' && w.sailing > 0 && atHelm(p);
     if (!input.use) this.cranking.delete(p.id);
     // A tap is for what lies there. Holding on is for the helm.
     if (input.use && !input.tapUse && !friend && canLeave && !this.cranking.has(p.id)) {
@@ -1008,8 +1011,9 @@ export class Game {
     p.buffer = 0;
     // Cupboards and tents open at the front.
     const out = spot.kind === 'locker' || spot.kind === 'tent' ? spot.turn : p.aim;
-    p.x = spot.x + Math.sin(out) * 1.05;
-    p.z = spot.z + Math.cos(out) * 1.05;
+    const far = spot.kind === 'tent' ? 1.75 : 1.05;
+    p.x = spot.x + Math.sin(out) * far;
+    p.z = spot.z + Math.cos(out) * far;
     p.y = Math.max(spot.y, landHeight(p.x, p.z));
     p.yaw = out;
     this.sound('hide', p);
@@ -1179,7 +1183,8 @@ export class Game {
     w.belly = Math.max(0, w.belly - 0.42 * dt);
     if (!w.bloodMoon) {
       w.hunger += (100 / HUNGER_TIME) * dt;
-      if (w.hunger >= 100) {
+      // Hungrier with every part that goes in, and out of patience when the boat is whole.
+      if (w.hunger >= 100 - 45 * this.fitted || (this.fitted === 1 && !w.lesson)) {
         w.bloodMoon = true;
         this.moonAt = w.time;
         this.sound('moon', this.totem);
@@ -1216,9 +1221,8 @@ export class Game {
     }
     this.lonely = near ? 0 : this.lonely + dt;
     // Few people get more time to breathe than many. It gets worse with every part, and after the moon by the minute.
-    const fitted = this.parts.filter((i) => i.holder === IN_BOAT).length / this.parts.length;
     // Until he has met anybody at all, it helps him sooner.
-    if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
+    if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
       // It smells whoever has had it easy for longest. A traitor smells the same as anyone.
       this.lonely = 4;
       const [prey] = w.players.filter((p) => p.role !== 'killer' && p.status === 'up').sort((a, b) => (this.met.get(a.id) ?? a.id / 100) - (this.met.get(b.id) ?? b.id / 100));
@@ -1397,6 +1401,11 @@ export class Game {
 
   boatReady(): boolean {
     return this.parts.every((i) => i.holder === IN_BOAT);
+  }
+
+  /** How much of the boat is mended, 0 to 1. */
+  private get fitted(): number {
+    return this.parts.filter((i) => i.holder === IN_BOAT).length / this.parts.length;
   }
 
   private aboard(p: Player): boolean {

@@ -1,6 +1,19 @@
 // Serves the game: static files, plus a small store for how it runs on each device (sent by public/playlog.js).
 import { DurableObject } from 'cloudflare:workers';
 const TOO_MUCH = 60_000;
+/** Static files answer a request for a part of a file with the whole of it, and Apple's link preview then drops the film. */
+async function part(req, file) {
+  const headers = new Headers(file.headers);
+  headers.set('accept-ranges', 'bytes');
+  const [, a, b] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '') ?? [];
+  if (file.status !== 200 || !(a || b)) return new Response(req.method === 'HEAD' ? null : file.body, { status: file.status, headers });
+  const all = await file.arrayBuffer(), size = all.byteLength;
+  const from = a ? Number(a) : Math.max(0, size - Number(b)), to = a && b ? Math.min(Number(b), size - 1) : size - 1;
+  headers.delete('content-length');
+  if (from > to) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+  headers.set('content-range', `bytes ${from}-${to}/${size}`);
+  return new Response(req.method === 'HEAD' ? null : all.slice(from, to + 1), { status: 206, headers });
+}
 export class Logs extends DurableObject {
   constructor(state, env) {
     super(state, env);
@@ -17,6 +30,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const logs = () => env.LOGS.get(env.LOGS.idFromName('all'));
+    if (url.pathname === '/art/cover.mp4') return part(req, await env.ASSETS.fetch(url));
     if (url.pathname === '/log' && req.method === 'POST') {
       if (Number(req.headers.get('content-length') ?? 0) > TOO_MUCH) return new Response(null, { status: 413 });
       const text = await req.text();

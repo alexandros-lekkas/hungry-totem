@@ -449,7 +449,7 @@ export class KillerBrain implements Brain {
       return;
     }
     if (next.spot >= 0 && dist(p, next.at) < 5) o.look = angleTo(p, next.at);
-    if (next.spot >= 0 && reach(p, HIDING_SPOTS[next.spot]) < 1.85) {
+    if (next.spot >= 0 && reach(p, HIDING_SPOTS[next.spot]) < 1.95) {
       if (!this.pause) this.pause = this.now + 0.55;
       this.body.halt();
       if (this.now < this.pause) return;

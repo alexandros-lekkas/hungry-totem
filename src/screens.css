@@ -162,8 +162,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 #end { z-index: 1; background: var(--ink); }
 #end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #060a12b3, #060a1266 28%, transparent 50%); }
 #end h2 { --tint: #e86a55; margin-bottom: 10px; font-size: max(38px, min(var(--w) * 0.2, 10vh)); }
-#end[data-won=free] h2 { --tint: #b9ca6b; }
-#end[data-won=dark] h2 { --tint: var(--ui-paper); }
+/* Winning is gold, whoever you were. */
+#end:is([data-won=free], [data-won=dark]) h2 { --tint: var(--gold); }
 #lost { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 #lost:empty { display: none; }
 #lost li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }

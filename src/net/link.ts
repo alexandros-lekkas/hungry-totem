@@ -37,7 +37,7 @@ export const RELAYS = [
   'wss://nostr.azzamo.net', 'wss://relay.minibolt.info', 'wss://relay.primal.net', 'wss://relay.mostro.network',
 ];
 /** Raise the number when a message changes shape or a number gives another island, so old tabs do not join new rooms. */
-export const APP = 'hungry-totem.aflekkas.com/12';
+export const APP = 'hungry-totem.aflekkas.com/13';
 
 /** Bigger than any honest message. */
 const MOST_BYTES = 32768;

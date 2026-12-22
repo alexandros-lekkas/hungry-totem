@@ -31,8 +31,8 @@ export function lookOut(p: Spot, to: Vec2 = BOAT): number {
   return WAYS.reduce((best, yaw) => (worth(yaw) > worth(best) ? yaw : best), way);
 }
 
-/** Not in the ravine, no wall within arm's reach, and open on at least half of all sides. */
-export function roomy(p: Spot): boolean {
+/** Not in the ravine, no wall close by, and open on this share of all sides. */
+export function roomy(p: Spot, share = 0.5): boolean {
   if (inRavine(p)) return false;
   let open = 0;
   for (const yaw of WAYS) {
@@ -40,7 +40,7 @@ export function roomy(p: Spot): boolean {
     if (far < ELBOW_ROOM) return false;
     if (far > 9) open++;
   }
-  return open * 2 >= WAYS.length;
+  return open >= share * WAYS.length;
 }
 
 /** A roomy spot near a place, that can be walked to. Undefined where there is none. */

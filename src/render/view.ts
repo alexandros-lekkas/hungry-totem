@@ -279,6 +279,9 @@ export class View {
     if (Math.abs((outside ? 1 : 0) - this.back) < 0.02) this.back = outside ? 1 : 0;
     // The camera first: what you hold hangs from it.
     this.placeCamera(world, me, pose, dt, time);
+    // One name at a time: of the friend you look at.
+    const off = (p: World['players'][number]) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw), Math.cos(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw)));
+    const named = mine ? world.players.filter((p) => p !== mine && p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && dist(p, mine) < 12 && off(p) < 0.3).sort((a, b) => off(a) - off(b))[0]?.id : undefined;
     world.players.forEach((p, i) => {
       const person = this.people[i];
       if (!person) return;
@@ -291,12 +294,12 @@ export class View {
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time);
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
-      tag.visible = person.root.visible && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12;
+      tag.visible = person.root.visible && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 1.6) * 2);
-        // Closer than a few steps it stops growing on the screen.
-        tag.scale.set(1.75, 0.35, 1).multiplyScalar(Math.min(1, d / 4.5));
+        // The same size on the screen however far or near, and on small windows as well.
+        tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / innerHeight)));
       }
       tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05), p.z);
       const lamp = this.lanterns[i];
@@ -670,13 +673,13 @@ function nameTag(text: string, look: number): THREE.Sprite {
   map.colorSpace = THREE.SRGBColorSpace;
   if (text) {
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
-    c.font = '700 30px Cabin';
+    c.font = "400 31px 'Totem Cut', Cabin";
     const wide = Math.min(230, c.measureText(text).width);
     const left = 160 - (wide + 52) / 2;
-    c.lineWidth = 5;
+    c.lineWidth = 7;
     c.lineJoin = 'round';
-    c.strokeStyle = '#0c151d';
-    c.fillStyle = '#f3ecdc';
+    c.strokeStyle = '#24161a';
+    c.fillStyle = '#ffe9c4';
     c.strokeText(text, left + 52, 43, 230);
     c.fillText(text, left + 52, 43, 230);
     const image = picture(face(look));
@@ -695,7 +698,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
     else image.addEventListener('load', draw, { once: true });
   }
   // Dimmer than white, so names do not shine like lamps.
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#b8b8b8', depthWrite: false, transparent: true, fog: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#d8d8d8', depthWrite: false, transparent: true, fog: false }));
   sprite.scale.set(1.75, 0.35, 1);
   return sprite;
 }

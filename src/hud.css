@@ -8,13 +8,13 @@
 #veil, #hunted, #hurt { position: absolute; inset: 0; }
 #hunted { opacity: 0; background: radial-gradient(ellipse 74% 74% at center, transparent 48%, #3a060ab0 82%, #0a0204f5 112%); }
 #hurt { opacity: 0; background: radial-gradient(ellipse 72% 72% at center, transparent 40%, #b01f1c99 80%, #6d0c0fe6 110%); }
-#from { position: absolute; left: 50%; top: 50%; width: min(74vh, 86vw) !important; height: min(74vh, 86vw) !important; margin: calc(min(74vh, 86vw) / -2); opacity: 0; }
+#from { position: absolute; left: 50%; top: 50%; width: min(88vh, 92vw) !important; height: min(88vh, 92vw) !important; margin: calc(min(88vh, 92vw) / -2); opacity: 0; }
 #from path { fill: #ff6250; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 
 /* The middle */
 #cross { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; transition: opacity 0.15s; }
 #cross.off { opacity: 0; }
-#cross > i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0c151d99; opacity: 0.85; transition: 0.12s; }
+#cross > i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0c151d99; opacity: 0.85; transition: 0.12s; transition-property: width, height, margin, transform, opacity; }
 #cross > svg { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; }
 #cross circle { fill: none; stroke: #0c151dcc; stroke-width: 7; }
 #cross #turn { stroke: var(--gold); stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt; }
@@ -36,10 +36,13 @@
 #goal .slot { display: block; background: none; }
 .slot:not(.missing) > img { padding: 5px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #goal, #crew { transition: opacity 0.6s, transform 0.6s; transform-origin: 0 0; }
-#goal.quiet { opacity: 0.6; transform: scale(0.6); }
+#goal.quiet { transform: scale(0.74); }
+/* The outline is what says "missing": it stays when they are small and the night is dark. */
+.slot.missing > img { filter: brightness(1.7) drop-shadow(0 0 1.6px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
+#goal.gone { opacity: 0; }
 /* Where they go is told at the start and once it is time to go. */
 #goal :is(em, .boat) { display: none; }
-.opening #goal :is(em, .boat), #goal.full :is(em, .boat) { display: block; }
+.opening #goal :is(em, .boat) { display: block; }
 #crew.quiet { opacity: 0; }
 .mapped #goal, .mapped #crew { opacity: 1; transform: none; }
 #chart, #status, #tip, #news, #marks { transition: opacity 0.5s; }
@@ -52,9 +55,8 @@
 .slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: #c8ea9f; color: #1c3410; box-shadow: 0 0 0 2.5px var(--ui-edge); }
 .slot > b.who { right: -4px; bottom: -4px; width: 34px; height: 34px; padding: 3px; background: var(--ui-lamp); color: var(--ui-ink); }
 #goal em { width: 22px; height: 22px; color: #ecd0a0; }
-#goal em g, #hud #tip p span svg:nth-child(2) g { stroke-width: 9; }
+#goal em g { stroke-width: 9; }
 .slot.boat { padding: 7px; border-radius: 50%; }
-#goal .slot.boat.ready { background: conic-gradient(var(--gold) var(--full), #f0ae4e40 0); }
 /* The traitor wants it the other way round: out of the boat. */
 [data-role=traitor] #goal { flex-direction: row-reverse; }
 [data-role=traitor] #goal em { color: var(--ui-violet); }
@@ -102,11 +104,10 @@
 #tip { display: flex; align-items: center; gap: 10px; }
 #tip > i { flex: none; width: 76px; height: 76px; margin: -6px 0 -6px 0; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 4px 8px #0009); }
 /* Said and written: torn paper. */
-#tip p { position: relative; padding: 9px 20px 14px; border: 0 solid transparent; border-image: url(./ui/sign.svg) 19 26 22 26 fill / 19px 26px 22px 26px; color: var(--ui-ink); font-size: 20px; line-height: 1.25; text-shadow: none; }
+#tip p { position: relative; padding: 9px 20px 14px; border: 0 solid transparent; border-image: url(./ui/sign.svg) 19 26 22 26 fill / 19px 26px 22px 26px; color: var(--ui-ink); font-size: 20px; line-height: 1.25; text-shadow: none; text-wrap: balance; }
 #tip p::before { content: ''; position: absolute; left: -8px; top: 50%; margin-top: -12px; border: 9px solid transparent; border-right: 14px solid #e8d8b6; border-left: 0; }
-#tip p span { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
-#hud #tip p span :is(svg, img, .person) { width: 44px; height: 44px; margin: 0; }
-#hud #tip p span svg:nth-child(2) { width: 24px; height: 24px; }
+#tip p b { white-space: nowrap; }
+#hud #tip p b :is(svg, img) { display: inline-block; width: 1.7em; height: 1.7em; margin: -0.5em 0.2em -0.5em 0; vertical-align: middle; }
 #tip[data-by=note] p { font-style: italic; transform: rotate(-1deg); }
 #tip[data-by=note] p::before { display: none; }
 #tip.yell p { font: 400 27px / 1.1 var(--ui-cut); color: #a32a22; }
@@ -137,6 +138,9 @@
 #bag img + img { margin-left: -14px; }
 #trick { position: relative; transition: opacity 0.6s; }
 #trick.rest { opacity: 0.45; }
+#trick.lit { opacity: 1; }
+#trick.there { opacity: 0; }
+#trick.lit > div { box-shadow: 0 0 0 3px var(--ui-edge), 0 0 16px 4px var(--gold); }
 #trick:empty { display: none; }
 #trick > div { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); box-shadow: 0 0 0 3px var(--ui-edge); }
 #trick > div.wait { background: conic-gradient(#ece6d8a0 var(--full), #ffffff1f 0); }
@@ -152,7 +156,10 @@
 /* Pointers to the boat, to friends who need help, and to noises */
 #marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #marks .mark > div { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; padding: 2px; border-radius: 50%; background: #ecdcb8; box-shadow: 0 0 0 3px var(--ui-lamp), 0 0 0 5.5px var(--ui-edge); }
+#marks .mark { transition: opacity 0.2s; }
+#marks .mark.off { opacity: 0; }
 #marks .mark.boat > div { padding: 0; box-shadow: none; }
+#marks .mark.boat > div:has(g[stroke=currentColor]) { padding: 9px; background: var(--gold); color: var(--ui-ink); box-shadow: 0 0 0 3px var(--ui-edge); }
 #marks .mark > small { position: absolute; top: 27px; left: -50px; width: 100px; text-align: center; font: 400 21px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 /* The arrow points down: the distance moves out of its way. */
 #marks .mark.edge.low > small { top: -50px; }
@@ -161,6 +168,7 @@
 #marks .mark.edge > i { display: block; }
 #marks .mark b { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--danger); color: #fff; }
 #marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
+#hud #marks .mark.down > div { padding: 5px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
 #marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }
 #marks .mark.friend > small { top: 18px; }
@@ -168,7 +176,7 @@
 
 /* Down, ghost and hidden */
 #veil { background: radial-gradient(ellipse at center, transparent 60%, #04080c66); transition: background 0.4s; }
-[data-state=down] #veil { background: radial-gradient(ellipse 60% 60% at center, #1c04064d 20%, #150305d9 85%, #0a0103 110%); }
+[data-state=down] #veil { background: radial-gradient(ellipse 72% 72% at center, transparent 66%, #5a0c0e6e 100%); }
 [data-state=ghost] #veil { background: radial-gradient(ellipse 70% 70% at center, #6fa9c81f 30%, #20465ea6 100%); }
 [data-state=hiding] #veil { background: radial-gradient(ellipse 46% 56% at center, transparent 55%, #03070be0 100%); }
 
@@ -181,7 +189,7 @@
 .fingers .slot > b { width: 18px; height: 18px; padding: 3px; }
 .fingers .slot > b.who { width: 24px; height: 24px; }
 .fingers #goal em { width: 13px; height: 13px; }
-.fingers #goal.quiet { transform: scale(0.7); }
+.fingers #goal.quiet { transform: scale(0.8); }
 .fingers .face { width: 34px; height: 34px; padding: 2px; }
 .fingers .face > b { width: 17px; height: 17px; padding: 3px; }
 .fingers [data-role=killer] .face { width: 36px; height: 36px; }
@@ -194,6 +202,8 @@
 .fingers #hearts img:not([src*=none]) { padding: 4px; }
 .fingers #bag img { width: 34px; height: 34px; }
 .fingers #trick { display: none; }
+/* The button that throws them has their picture. */
+.fingers #bag { display: none; }
 .fingers #goal.many { gap: 3px; }
 .fingers #goal.many .slot { width: 38px; height: 38px; }
 /* Under the light and pause buttons. */
@@ -204,7 +214,6 @@
 .fingers #tip > i { width: 54px; height: 54px; }
 .fingers #tip p { font-size: 16px; padding: 7px 15px 11px; }
 .fingers #tip.yell p { font-size: 21px; }
-.fingers #hud #tip p span :is(svg, img, .person) { width: 26px; height: 26px; }
 .fingers #state { font-size: 24px; gap: 9px; }
 .fingers #state > :is(svg, img, .mug) { width: 34px; height: 34px; }
 .fingers #state strong { font-size: 31px; }
@@ -222,8 +231,6 @@
   .fingers #top { top: 10px; left: calc(var(--edge) + 160px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
   .fingers #tip > i { width: 46px; height: 46px; }
   .fingers #tip p { font-size: 15px; padding: 6px 13px 10px; }
-  .fingers #tip p span { margin-top: 0; }
-  .fingers .opening #corner { top: 14%; }
 }
 /* A narrow window with a mouse, like Alex's. */
 @media (max-width: 1000px) {
@@ -235,9 +242,10 @@
   body:not(.fingers) #hearts i { width: 56px; height: 56px; }
 }
 
-/* At the start the goal is shown large in the middle, then flies to its corner. */
-.opening #corner { left: 50%; top: 24%; transform: scale(1.7) translateX(-50%); }
-.fingers .opening #corner { top: 26%; transform: scale(1.5) translateX(-50%); }
+/* At the start the goal is alone at the top, then flies to its corner. */
+.opening #corner { left: 50%; transform: translateX(-50%); }
+.fingers .opening #corner { top: calc(max(12px, env(safe-area-inset-top)) + 120px); transform: scale(1.2) translateX(-41.6%); }
+@media (max-height: 460px) { .fingers .opening #corner { top: 12px; transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: no-preference) {
   #corner { transition: left 0.6s cubic-bezier(0.5, 0, 0.2, 1), top 0.6s cubic-bezier(0.5, 0, 0.2, 1), transform 0.6s cubic-bezier(0.5, 0, 0.2, 1); }

@@ -738,6 +738,8 @@ function buildPier(): void {
   s.solid(0, top - 0.35, length / 2, halfWidth * 2, 0.35, length);
   // Rails, with gaps to climb out of the water and into the boat.
   for (const [side, from, to] of [[-1, 4.2, 11.4], [-1, 18, 22.2], [1, 4.2, 11.4]]) s.solid(side * halfWidth, top, (from + to) / 2, 0.16, 1, to - from);
+  // The boat's floor and hull (makeBoat draws it), so nobody falls through or swims about inside.
+  s.solid(3.6, -0.9, length - 4, 2.2, 1, 5);
   for (const [x, z] of [[-3.4, -1], [3.4, -1]]) s.decor('torch', x, z);
   s.lamp(-1.5, top + 1.6, length - 1);
   // Still waiting for the last boat.
@@ -748,6 +750,26 @@ function buildPier(): void {
   s.decor('lamp', -4.4, -7, 1, 0.8);
   s.decor('rowboat', 7, 2.4, 1, 0.6);
   LOOSE.push({ kind: 'crate', ...s.at(-1.1, 9), y: top + 0.6 }, { kind: 'keg', ...s.at(1.1, 14), y: top + 0.6 });
+}
+
+/** Torches from the water up each slope out of the ravine, so whoever fell in sees the way out from below. */
+function lightWays(): void {
+  const { line, ramps } = land.river;
+  for (const r of ramps) {
+    const k = clamp(line.findIndex((b) => b.s >= r.s), 1, line.length - 1);
+    const [a, b] = [line[k - 1], line[k]];
+    const l = dist(a, b) || 1;
+    const [ax, az] = [(b.x - a.x) / l, (b.z - a.z) / l];
+    for (const [out, along] of [[b.w + 1.6, 2.6], [b.w + 1.6, -2.6], [b.w + 8, 2.6], [b.w + 14.5, -2.6]]) {
+      // Beside the path, if one runs here.
+      for (const more of [1, 1.6, 2.2]) {
+        const [x, z] = [b.x + az * r.side * out + ax * along * more, b.z - ax * r.side * out + az * along * more];
+        if (!clearOf(x, z, 0.8) || landHeight(x, z) < b.bed + 0.1 || onBridge(x, z, 2) || pavedAt(x, z) > 0.3) continue;
+        addDecor('torch', x, z);
+        break;
+      }
+    }
+  }
 }
 
 /** Lamps where paths meet and on long dark stretches. */
@@ -1082,6 +1104,7 @@ function* making(map: number, size: number): Steps {
   }
   yield;
   ribWalls(rng);
+  lightWays();
   lightRoads();
   yield* plant(rng);
   yield;

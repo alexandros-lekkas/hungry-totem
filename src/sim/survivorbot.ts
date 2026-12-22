@@ -1,5 +1,5 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
-import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, type GameEvent, type Item, type Player } from './game';
+import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
 import { angleBetween, reach } from './move';
 import { clearWalk, open } from './path';
@@ -942,7 +942,9 @@ export class SurvivorBrain implements Brain {
       const patience = here ? 7 : guest ? 40 : 0;
       const hurry = this.heartbeat() > 0.35;
       if (!this.guestTime && here) this.guestTime = this.now;
-      const ready = !guest || holding || hurry || (here ? this.now - this.guestTime > patience : waited > patience);
+      // A friend at the other end of the island would not make it in time. Give them a start.
+      const far = this.ashore.some((q) => q.status === 'up' && dist(q, BOAT) > sailTime(world.players.length) * 3.2);
+      const ready = holding || hurry || (!guest ? !far || waited > 25 : here ? this.now - this.guestTime > patience : waited > patience);
       if (ready && dist(p, BOAT) < BOAT_REACH - 0.2) {
         const helpers = world.players.filter((q) => q !== p && q.hold > 0 && dist(q, BOAT) < BOAT_REACH).length;
         if (helpers < 1 || (p.hold > 0 && helpers < 2)) {

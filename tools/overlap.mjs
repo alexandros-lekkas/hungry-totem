@@ -1,8 +1,12 @@
 // Fails when two things on a screen cover one another, a person stands behind a board, or anything is outside the window.
 //   node tools/overlap.mjs [dir of a build = dist] [--quick] [--only menu,lobby3] [--sizes 789x839,390x844] [--shots dir]
 // Every screen opens once and is then pulled through every window size. Needs a GPU.
+// The match, the first night and the emotes too: `match` (all of its states, tools/matchscenes.mjs), `night`, `emotes`, or one state by name.
+// There it also counts signs in the middle, pictures shown twice, and signs in front of the killer or his prey.
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { helpers } from './helpers.mjs';
+import { MATCH, lookMatch, stage } from './matchscenes.mjs';
 import { serve } from './serve.mjs';
 
 const { chromium } = await import('playwright').catch(() => createRequire('/usr/local/lib/node_modules/')('playwright'));
@@ -125,10 +129,96 @@ const look = () => {
   return [...new Set(bad)];
 };
 
+/** Computers and phones have controls of their own, so each has its own page. */
+const PLAY = { mouse: '789x839 960x540 1440x900', finger: '390x844 844x390' };
+const wanted = (name, part) => !only || only.split(',').some((o) => o === name || o === part);
+
 const url = dist.startsWith('http') ? dist : await serve(dist);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 let wrong = 0;
 let checked = 0;
+async function measure(page, title, how, list) {
+  for (const [width, height] of list) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(700);
+    let { bad, count } = await page.evaluate(lookMatch);
+    if (bad.length) { await page.waitForTimeout(900); ({ bad, count } = await page.evaluate(lookMatch)); }
+    checked++;
+    if (shots) await page.screenshot({ path: `${shots}/${title}-${width}x${height}.jpg`, quality: 85, type: 'jpeg' });
+    if (bad.length) wrong++;
+    if (bad.length || args.includes('--count')) console.log(`${title} ${width}x${height} (${count} signs)${bad.slice(0, 9).map((b) => `\n    ${b}`).join('')}`);
+  }
+}
+/** Opens a match and leaves only what a state asks for. */
+async function enter(how, role, night) {
+  const finger = how === 'finger';
+  const context = await browser.newContext(finger ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1440, height: 900 } });
+  // In the middle of a match you know the keys. What is shown to somebody new has its own states.
+  await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map","throw","food","heavy"]'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(90000);
+  page.on('pageerror', (e) => console.log(`${role}: page error: ${e.message.slice(0, 200)}`));
+  await page.goto(`${url}/?test&map=7&seed=3${night ? '&night' : ''}`);
+  await page.waitForFunction(() => window.game && document.body.dataset.stage);
+  await page.waitForTimeout(600);
+  await press(page, '#practice');
+  await press(page, `[data-role=${role}]`);
+  await page.waitForFunction(() => window.game().session && window.game().view.ready);
+  if (night) return page;
+  await page.waitForFunction(() => window.game().session.world.phase === 'reveal');
+  await page.evaluate(() => { window.game().session.game.world.time = 0; });
+  await page.waitForFunction(() => window.game().session.world.phase === 'play');
+  await page.evaluate(helpers);
+  await page.evaluate(stage);
+  await page.evaluate(() => t.clear());
+  await page.waitForTimeout(3500);
+  return page;
+}
+async function playing() {
+  for (const [how, usual] of Object.entries(PLAY)) {
+    const finger = how === 'finger';
+    const list = sizes ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
+    if (!list.length) continue;
+    for (const role of ['survivor', 'traitor', 'killer']) {
+      const states = Object.entries(MATCH).filter(([n, [r]]) => r === role && wanted(n, 'match'));
+      if (!states.length) continue;
+      const page = await enter(how, role);
+      for (const [name, [, setup, settle = 1.6]] of states) {
+        try {
+          await page.evaluate(() => t.clear());
+          // News and speech of the state before have to be over.
+            await page.waitForFunction(() => !document.getElementById('news').textContent && document.getElementById('tip').hidden, null, { timeout: 15000 }).catch(() => undefined);
+          await page.setViewportSize({ width: list[0][0], height: list[0][1] });
+          await page.evaluate(setup);
+          await page.waitForTimeout(settle * 1000);
+          await measure(page, name, how, list);
+        } catch (e) { wrong++; console.log(`${name}: did not open: ${e.message.slice(0, 200)}`); }
+      }
+      if (role !== 'traitor' && wanted('emotes', 'emotes')) {
+        await page.evaluate(() => { t.clear(); if (!window.game().controls.touch) t.hold('KeyB'); else document.querySelector('.say')?.dispatchEvent(new PointerEvent('pointerdown')); });
+        await page.waitForTimeout(700);
+        await measure(page, `emotes-${role}`, how, list);
+      }
+      await page.context().close();
+    }
+    if (wanted('night', 'night')) {
+      const page = await enter(how, 'survivor', true);
+      let was = '';
+      // It goes on by itself when nobody does anything, so every step comes by.
+      for (let n = 0; n < 400 && was !== 'end'; n++) {
+        const step = await page.evaluate(() => window.game().session?.world.lesson?.step ?? 'end');
+        if (step !== was) {
+          was = step;
+          if (step !== 'end') { await page.waitForTimeout(1200); await measure(page, `night-${step}`, how, list); }
+        }
+        // Nobody plays: each step is done for them, the way it is when somebody waits too long.
+        else if (step !== 'end') await page.evaluate(() => window.game().session?.night?.moveOn());
+        await page.waitForTimeout(500);
+      }
+      await page.context().close();
+    }
+  }
+}
 try {
   for (const [title, open] of Object.entries(SCREENS)) {
     if (only && !only.split(',').includes(title)) continue;
@@ -159,6 +249,7 @@ try {
       await page.close();
     }
   }
+  await playing();
 } finally {
   await browser.close();
 }

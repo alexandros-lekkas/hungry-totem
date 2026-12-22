@@ -292,6 +292,7 @@ function draw(now: number): void {
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
     hud.event(e, time);
     interact.event(e, world, me);
+    hunter.event(e, world);
     // On a slow line the epilogue may come after the results are up.
     if (e.type === 'end' && finished) showResults(world, me, stage.spots(), e);
     view.effects.event(e, world);

@@ -4,8 +4,8 @@
  */
 import * as THREE from 'three';
 import './hunter.css';
-import { face, icon } from '../hud-icons';
-import { type KillerLook, type Player, type World } from '../sim/game';
+import { face, hasIcon, icon } from '../hud-icons';
+import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
 import { clamp, dist } from '../sim/island';
 import { anger, carries, waking } from '../sim/prowl';
 import type { Glow } from './post';
@@ -13,10 +13,8 @@ import type { Glow } from './post';
 /** Seconds of standing still before he hears anything. */
 const HUSH = 0.55;
 const LAMP = new THREE.Color('#ffb25e');
-/** The trick as a picture: what he does, and what happens to them. */
-const STORY: Record<KillerLook, [tool: string, then: string]> = {
-  fisherman: ['hook', face('fisherman')], clown: ['gift', 'lost'], hermit: ['snare', 'lock'],
-};
+/** What he does to them, as one picture that moves: pulled in, knocked over, caught. */
+const TOOL: Record<KillerLook, string> = { fisherman: 'hook', clown: 'gift', hermit: 'snare' };
 
 /** A heart drawn soft, so it says who is near but not exactly where. */
 function heartMap(): THREE.Texture {
@@ -67,6 +65,8 @@ export class Hunter {
   private trick = 0;
   private from = 0;
   private slashUntil = 0;
+  private snared: number[] = [];
+  private lay = 0;
 
   constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
     this.box.id = 'prowl';
@@ -85,6 +85,8 @@ export class Hunter {
   begin(world: World, me: number): void {
     this.box.hidden = world.players[me]?.role !== 'killer';
     this.hp = [];
+    this.snared = [];
+    this.lay = 0;
     this.still = this.level = this.lonely = this.heardOnce = this.trick = this.from = this.slashUntil = 0;
     this.tricks = Number(localStorage.getItem('tricks') ?? 0);
     for (const h of this.hearts) {
@@ -113,6 +115,8 @@ export class Hunter {
       return;
     }
     this.from ||= time;
+    this.now = time;
+    this.look = world.killerLook;
     const awake = !waking(world);
     this.still = k.status === 'up' && k.speed < 0.4 && k.limp <= 0 && k.windup <= 0 ? this.still + dt : 0;
     const listening = this.still > (awake ? HUSH : 0.1);
@@ -168,8 +172,36 @@ export class Hunter {
       void cut.offsetWidth;
       cut.classList.add('on');
     });
+    // Somebody stepped into his snare, however far away.
+    world.players.forEach((q, i) => {
+      if (q.snared > (this.snared[i] ?? 0) + 1 && q !== k) this.caught(q, time);
+      this.snared[i] = q.snared;
+    });
+    // What knocked him over.
+    if (k.limp > 0.4 && this.lay <= 0) {
+      const near = [...world.items.filter((i) => i.holder === -1 && !(i.lost > 0)), ...world.props].filter((o) => dist(o, k) < 3 && Math.abs(o.y - k.y) < 3).sort((a, b) => dist(a, k) - dist(b, k))[0];
+      if (near && hasIcon(near.kind)) {
+        this.set('prey', `<div><b class="what">${icon(near.kind)}</b></div>`);
+        this.slashUntil = time + 1.6;
+      }
+    }
+    this.lay = k.limp;
     if (time > this.slashUntil) this.set('prey', '');
   }
+
+  private caught(q: Player, time: number): void {
+    this.set('prey', `<div>${icon(face(q.look))}<b class="what">${icon(TOOL[this.look])}</b></div>`);
+    this.slashUntil = time + 2.6;
+  }
+
+  /** The clown's present went off: only that somebody opened it is heard, so whoever lies beside it. */
+  event(e: GameEvent, world: World): void {
+    if (e.type !== 'sound' || e.name !== 'honk' || this.box.hidden) return;
+    const q = world.players.filter((o) => o.role !== 'killer' && dist(o, e) < 3).sort((a, b) => dist(a, e) - dist(b, e))[0];
+    if (q) this.caught(q, this.now);
+  }
+  private now = 0;
+  private look: KillerLook = 'fisherman';
 
   /** One picture at a time, by what he needs most. Hardly any words. */
   private tell(world: World, k: Player, time: number, dt: number, awake: boolean): void {
@@ -181,9 +213,9 @@ export class Hunter {
     let html = '';
     if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     else if (this.tricks < 3 && k.trick <= 0 && time - this.from < 45 && this.lonely < 9) {
-      const [tool, then] = STORY[world.killerLook];
-      html = `<div class="trick"><i>${icon(tool)}</i><u>${icon('next')}</u><i>${icon(face(prey?.look ?? 0))}</i><u>${icon('next')}</u><i class="${then}">${icon(then)}</i></div>`;
-    } else if (this.lonely > 9 && this.level < 0.3 && this.heardOnce < 6) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
+      const tool = TOOL[world.killerLook];
+      html = `<div class="trick ${tool}">${icon(face(prey?.look ?? 0))}<i>${icon(tool)}</i></div>`;
+    } else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
     this.set('tell', html);
   }
 }

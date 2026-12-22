@@ -41,6 +41,10 @@ const FROM_KIT = new Set(['jump', 'throw', 'take', 'fist', 'close', 'door', 'run
 const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
 
 const CAPS: Record<Key, string> = { E: 'E', F: 'F', G: 'G', Space: '', hit: pic('mouse-left'), grab: pic('mouse-right') };
+/** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
+const lessonOf = (o: Offer): string | undefined => o.lesson ?? (o.does === 'hook' ? 'hook' : o.dark && o.on.kind === 'person' ? 'lie' : o.does === 'door' ? 'out' : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : undefined);
+/** This long on the screen counts as once. */
+const SEEN = 6;
 /** Enough times to know it for good. */
 const ENOUGH = 3;
 /** Noises that mean somebody finished something. */
@@ -51,12 +55,13 @@ const PIECES = 8;
 const GAP = 8;
 const PIECE = RING / PIECES - GAP;
 
-/** A soft warm light along the edges of a thing. The same few meshes go to whatever is in reach. */
+/** A thin warm line round a thing. The same few meshes go to whatever is in reach. */
 class Rim {
-  private uniforms = { color: { value: new THREE.Color() }, power: { value: 0 } };
+  private uniforms = { color: { value: new THREE.Color() }, power: { value: 0 }, wide: { value: 0.0028 } };
+  /** The thing once more, a little larger and a little further away: only the line round its outside shows, never its face. */
   private material = new THREE.ShaderMaterial({
-    uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    vertexShader: `varying vec3 side, way;
+    uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `uniform float wide;
       #include <common>
       #include <skinning_pars_vertex>
       void main() {
@@ -66,13 +71,15 @@ class Rim {
         #include <begin_vertex>
         #include <skinning_vertex>
         vec4 seen = modelViewMatrix * vec4(transformed, 1.0);
-        side = normalMatrix * objectNormal; way = -seen.xyz;
+        vec3 out1 = normalize(normalMatrix * objectNormal);
+        seen.xy += out1.xy / max(0.35, length(out1.xy)) * wide * -seen.z;
         gl_Position = projectionMatrix * seen;
+        vec4 back = projectionMatrix * vec4(seen.xy, seen.z - 0.7, 1.0);
+        gl_Position.z = back.z / back.w * gl_Position.w;
       }`,
-    fragmentShader: `varying vec3 side, way; uniform vec3 color; uniform float power;
+    fragmentShader: `uniform vec3 color; uniform float power;
       void main() {
-        float edge = 1.0 - abs(dot(normalize(side), normalize(way)));
-        gl_FragColor = vec4(color * power * (0.015 + pow(edge, 2.6)), 1.0);
+        gl_FragColor = vec4(color * 1.15, min(1.0, power));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -245,6 +252,7 @@ export class Interact {
   private empty?: { at: Offer['at']; when: number };
   private flash = 0;
   private known: Record<string, number> = {};
+  private seen: Record<string, number> = {};
   private time = 0;
   private told?: { who: number; until: number };
   private trick = 0;
@@ -286,11 +294,12 @@ export class Interact {
       this.held = 0;
     }
     if (input.use && main?.key === 'E') Object.assign(this, { last: main, pressed: this.time });
+    if (input.tapUse && main && lessonOf(main)) this.learn(lessonOf(main)!);
     if (input.tapUse && main?.key !== 'E') this.refuse(world, p, 'E');
     if (input.feed) {
       if (own) Object.assign(this, { last: own, pressed: this.time });
       else this.refuse(world, p, 'F');
-      if (own?.lesson) this.learn(own.lesson);
+      if (own && lessonOf(own)) this.learn(lessonOf(own)!);
     }
     if (input.drop) this.refuse(world, p, 'G');
     if (input.act && hand?.key === 'hit' && hand.lesson) this.learn(hand.lesson);
@@ -324,8 +333,10 @@ export class Interact {
     this.noAt = why.at;
     this.noUntil = this.time + 1.1;
     this.no.hide();
-    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does: why.lacks || 'close', text: '' }, this.touch);
-    this.no.box.classList.toggle('full', !!why.full || !why.lacks);
+    // Not armed yet is a matter of time, not of a key.
+    const does = why.lacks === 'lock' && !why.on ? 'wait' : why.lacks || 'close';
+    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, text: '' }, this.touch);
+    this.no.box.classList.toggle('full', does !== 'wait' && (!!why.full || !why.lacks));
     this.no.play('no');
   }
 
@@ -389,13 +400,28 @@ export class Interact {
     }
     const main = mainOffer(world, p);
     const own = ownOffer(world, p);
-    this.hang(this.main, main, world, p, dt);
+    const news = (o?: Offer) => {
+      const lesson = o && lessonOf(o);
+      return !lesson || (this.known[lesson] ?? 0) < ENOUGH ? o : undefined;
+    };
+    // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
+    const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
+    this.hang(this.main, this.no.shown || steals ? undefined : news(main), world, p, dt);
     // A bush behind your back must not take the sign off the crate in front of you.
     const hand = main && this.main.shown ? undefined : handOffer(world, p);
-    const news = (o?: Offer) => o && (!o.lesson || (this.known[o.lesson] ?? 0) < ENOUGH) ? o : undefined;
     this.offers = [main, own, hand];
-    this.hang(this.own, news(own), world, p, dt);
-    this.hang(this.hand, news(hand), world, p, dt);
+    // A trap lies nowhere yet: its picture is the one in the corner.
+    const mine = steals ?? (this.main.shown || (p.role === 'killer' && own?.on.kind === 'self') ? undefined : news(own));
+    this.hang(this.own, this.no.shown ? undefined : mine, world, p, dt);
+    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : news(hand), world, p, dt);
+    for (const [s, o] of [[this.main, main], [this.own, mine], [this.hand, hand]] as const) {
+      const lesson = s.shown && o ? lessonOf(o) : undefined;
+      if (!lesson) continue;
+      this.seen[lesson] = (this.seen[lesson] ?? 0) + dt;
+      if (this.seen[lesson] < SEEN) continue;
+      this.seen[lesson] = 0;
+      this.learn(lesson);
+    }
     if (this.no.shown) {
       if (time > this.noUntil) this.no.hide();
       else {
@@ -451,8 +477,11 @@ export class Interact {
   }
 
   private hang(s: Sign, o: Offer | undefined, world: World, p: Player, dt: number): void {
-    if (!o) return s.hide();
+    // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
+    if (!o || (this.touch && !o.lacks && !o.behind && !o.pips)) return s.hide();
+    s.box.classList.toggle('bare', this.touch);
     const self = o.on.kind === 'self' && !o.lesson;
+    const tight = innerHeight < 620;
     const seen = self ? { x: innerWidth / 2, y: innerHeight * 0.66, behind: false } : this.eye.spot(o.at.x, o.at.y, o.at.z);
     if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
     let [x, y] = this.keepIn(seen.x, seen.y);
@@ -461,9 +490,9 @@ export class Interact {
     // Beside somebody on their feet, so their face, their name and your aim stay clear.
     if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
     // The killer aims at the whole body, so his hangs beside the crosshair.
-    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.min(170, innerWidth * 0.3), innerHeight / 2 + 60];
+    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.min(tight ? 210 : 190, innerWidth * 0.32), innerHeight / 2 + 60];
     // What is in your hands is low on the right, and the middle stays free.
-    if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.7), innerHeight * (this.touch ? 0.62 : 0.72)];
+    if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
     // Two signs never share a place, and nothing hangs in front of the killer's face.
     if (s !== this.main && this.main.shown && Math.hypot(x - this.mainAt[0], y - this.mainAt[1]) < 110) x += x < this.mainAt[0] ? -110 : 110;
     const killer = world.players.find((q) => q.role === 'killer');

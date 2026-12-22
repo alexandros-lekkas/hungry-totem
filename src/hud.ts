@@ -3,11 +3,11 @@ import './hud.css';
 import { face, fetchIcons, icon } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
-  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, isPart,
+  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart,
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
 import { CARD, type Ending } from './story';
-import { BOAT, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
+import { BOAT, PIER, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
 import { angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer } from './sim/offer';
 
@@ -30,6 +30,8 @@ interface Mark extends Vec2 {
   y: number;
   html: string;
   kind: string;
+  /** How much time they have, 0 to 1. */
+  left?: number;
 }
 
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
@@ -53,6 +55,11 @@ export class Hud {
   private learned = new Set<string>();
   private open = false;
   private tipUntil = 0;
+  /** A hint waits for a chase to end, but not for ever. */
+  private tipLast = 0;
+  /** Places already named in this match. */
+  private named = new Set<Place>();
+  private ghostFrom = 0;
   private newsUntil = 0;
   private bannerUntil = 0;
   private hereUntil = 0;
@@ -76,6 +83,8 @@ export class Hud {
   private frame = 0;
   private walked = 0;
   private lastHp: number[] = [];
+  private lay = 0;
+  private friends = '';
   private last?: Vec2;
   private here?: Place;
   private told?: Place;
@@ -95,7 +104,13 @@ export class Hud {
       this.learned = new Set(JSON.parse(localStorage.getItem('learned') ?? '[]') as string[]);
     } catch { /* A broken note only means the hints show again. */ }
     // On a phone, tap the small map for the big one, and tap again to close it.
-    for (const id of ['chart', 'atlas']) $(id).addEventListener('pointerdown', () => { if (this.touch) this.open = id === 'chart'; });
+    // A look around that only begins there is no tap.
+    let tap = { x: 0, y: 0, when: -1e9 };
+    $('chart').addEventListener('pointerdown', (e) => (tap = { x: e.clientX, y: e.clientY, when: e.timeStamp }));
+    addEventListener('pointerdown', () => (this.open = false), true);
+    $('chart').addEventListener('pointerup', (e) => {
+      if (this.touch && e.timeStamp - tap.when < 400 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) this.open = true;
+    });
   }
 
   begin(me: Player, killer: string): void {
@@ -105,11 +120,15 @@ export class Hud {
     this.killer = killer;
     this.name = me.name;
     this.pings = [];
+    this.named.clear();
+    this.tipLast = this.ghostFrom = 0;
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
     this.tipUntil = this.newsUntil = this.bannerUntil = this.hereUntil = this.playFrom = 0;
     this.hurt = this.near = this.struck = this.winded = this.walked = 0;
     this.lastHp = [];
+    this.lay = 0;
+    this.friends = '';
     this.last = this.here = this.told = undefined;
     this.wasRed = this.open = false;
     this.marks.forEach((m) => m.remove());
@@ -139,11 +158,14 @@ export class Hud {
     if (e.type === 'tip') this.say(e, time);
     else if (e.type === 'end') this.ending = e;
     else if (e.type === 'news') {
-      // The blood moon has a banner of its own.
-      // The countdown of the boat has one too.
-      if (/blood moon|boat leaves/i.test(e.text)) return;
+      // What a picture says already needs no words: the red moon, the countdown, the ticks on the parts, the faces of friends.
+      if (/blood moon|boat (leaves|is)|fitted|is down$|is a ghost$/i.test(e.text)) return;
       this.heard = e.text;
-    } else if (e.type === 'ping') this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
+    } else if (e.type === 'ping') {
+      // The same noise from the same place is one mark that lasts longer.
+      this.pings = this.pings.filter((q) => q.why !== e.why || (e.why !== 'boat' && dist(q, e) > 15));
+      this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
+    }
   }
 
   /** The totem talks. What it talks about is drawn next to the words and lights up on the map. */
@@ -154,16 +176,17 @@ export class Hud {
       if (this.was !== 'up' || this.near > 0.02 || time < this.jokeFrom || (time < this.tipUntil && !$('tip').hidden)) return;
       this.jokeFrom = time + 30;
     }
-    const words = place ? safe(text).replace(safe(place.name), `<b>${safe(place.name)}</b>`) : safe(text);
-    const signs = [about && about !== 'yell' && icon(about === 'hunter' ? face(this.killer) : about), place && icon('next'), place && placeIcon(place)].filter(Boolean).join('');
+    // The place stands in the sentence as its sign on the map, once.
+    const words = place ? safe(text).replace(safe(place.name), `<b>${placeIcon(place)}${safe(place.name)}</b>`) : safe(text);
     const tip = $('tip');
-    tip.innerHTML = `${by ? '' : `<i>${icon(mood === 3 || about === 'yell' ? 'angry totem' : 'totem')}</i>`}<p>${words}${signs && `<span>${signs}</span>`}</p>`;
+    tip.innerHTML = `${by ? '' : `<i>${icon(mood === 3 || about === 'yell' ? 'angry totem' : 'totem')}</i>`}<p>${words}</p>`;
     tip.dataset.by = by ?? 'totem';
     tip.dataset.mood = String(mood ?? 1);
     tip.classList.toggle('yell', about === 'yell');
     tip.hidden = false;
     this.told = place;
     this.tipUntil = time + 2.4 + text.length * 0.06;
+    this.tipLast = time + 20;
   }
 
   /** True when it really changed. */
@@ -183,7 +206,7 @@ export class Hud {
   /** A few milliseconds of the map in every frame, most of them while the card covers the screen. */
   private paint(): void {
     this.painter ??= paintIsland();
-    for (const from = performance.now(); performance.now() - from < 5;) {
+    for (const from = performance.now(); performance.now() - from < ($('card').hidden ? 12 : 5);) {
       const step = this.painter.next();
       if (!step.done) continue;
       this.island = step.value;
@@ -213,8 +236,7 @@ export class Hud {
     const chased = faced || hunting || this.near > (hud.classList.contains('chased') ? 0.03 : 0.1);
     hud.classList.toggle('chased', chased);
     if (opening || chased) {
-      if (this.tipUntil) this.tipUntil += dt;
-      if (this.newsUntil) this.newsUntil += dt;
+      if (this.tipUntil && time < this.tipLast) this.tipUntil += dt;
     }
     // One thing to read at a time: the totem waits for the news.
     else if (this.newsUntil > time && this.tipUntil) this.tipUntil += dt;
@@ -228,12 +250,14 @@ export class Hud {
     if (p.status !== this.was) this.turned = time;
     this.was = p.status;
     if (this.heard) {
-      // My own fall has a picture of its own. A friend may have my name, so it must be the same moment.
-      // And the killer knows that he is awake.
-      const mine = (/down$|ghost$/.test(this.heard) && this.heard.startsWith(`${this.name} `) && time - this.turned < 1) || (p.role === 'killer' && /awake/i.test(this.heard));
-      if (!mine) {
-        this.set('news', `${icon(newsIcon(this.heard, this.killer))}<span>${safe(this.heard)}</span>`);
-        this.newsUntil = time + 4.5;
+      // I know that I am back, or awake. Old news is no news: it does not wait for the end of a chase.
+      const mine = (this.heard.startsWith(`${this.name} `) && time - this.turned < 1) || (/awake/i.test(this.heard) && (p.role === 'killer' || p.status === 'ghost'));
+      // Once the boat runs there is only the boat.
+      if (!mine && !chased && world.sailing <= 0) {
+        // The parts have their picture in the corner, which grows for this.
+        const about = newsIcon(this.heard, this.killer);
+        this.set('news', `${about ? icon(about) : ''}<span>${safe(this.heard)}</span>`);
+        this.newsUntil = time + 4;
       }
       this.heard = '';
     }
@@ -266,6 +290,12 @@ export class Hud {
       // Clockwise from straight ahead. Yaw grows to the left.
       this.from = killer ? -angleBetween(p.aim, Math.atan2(killer.x - p.x, killer.z - p.z)) : 0;
     }
+    // The killer is knocked over: the same arc shows where it came from.
+    if (p.role === 'killer' && p.limp > 0.4 && this.lay <= 0 && Math.hypot(p.vx, p.vz) > 0.5) {
+      this.hurt = 1;
+      this.from = -angleBetween(p.aim, Math.atan2(-p.vx, -p.vz));
+    }
+    this.lay = p.limp;
     this.struck = Math.max(0, this.struck - dt * 2.5);
     if (p.role === 'killer' && world.players.some((q) => q.hp < (this.lastHp[q.id] ?? q.hp))) this.struck = 1;
     this.lastHp = world.players.map((q) => q.hp);
@@ -295,27 +325,29 @@ export class Hud {
       const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : '';
       return `<div class="slot ${state}" role="img" aria-label="${i.kind}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
-    const boat = `<em>${icon('next')}</em><div class="slot boat ${ready ? 'ready' : ''}" role="img" aria-label="boat" style="--full:${Math.round(world.engine * 100)}%">${icon('boat')}</div>`;
+    const boat = `<em>${icon('next')}</em><div class="slot boat" role="img" aria-label="boat" >${icon('boat')}</div>`;
     if (this.set('goal', parts.map(slot).join('') + boat)) this.goalUntil = Math.max(this.goalUntil, time + 7);
-    const held = world.items[p.carry];
-    // Small and dim until it matters: something changed, a part in hand, or the boat close by.
-    const matters = ready || (held && isPart(held)) || dist(p, BOAT) < BOAT_REACH * 2;
+    // Small until something changes or the boat is close by. Gone once the boat runs: then there is only the boat.
+    const matters = !ready && dist(p, BOAT) < BOAT_REACH * 2;
     $('goal').classList.toggle('quiet', !matters && time > this.goalUntil);
-    $('goal').classList.toggle('full', ready);
+    $('goal').classList.toggle('gone', world.sailing > 0);
     $('goal').classList.toggle('many', parts.length > 3);
   }
 
   private crew(world: World, p: Player, time: number): void {
     const others = world.players.filter((q) => q !== p && q.role !== 'killer');
     // Friends show when something happens to one of them, and while the big map is open.
-    $('crew').classList.toggle('quiet', time > this.crewUntil && p.status === 'up' && !others.some((q) => q.status === 'down'));
-    const changed = this.set('crew', others.map((q) => {
+    // Who is down hangs over them already, with the time they have left.
+    $('crew').classList.toggle('quiet', time > this.crewUntil);
+    this.set('crew', others.map((q) => {
       const left = Math.round((q.bleed / BLEED_TIME) * 20) * 5;
       const inside = q.status === 'ghost' ? icon('ghost') : icon(face(q.look));
       const badge = q.status === 'down' ? `<b>${icon('plus')}</b>` : q.status === 'escaped' ? `<b class="ok">${icon('tick')}</b>` : '';
       return `<div class="face ${q.status}" role="img" aria-label="${safe(q.name)}: ${q.status}" style="--left:${q.status === 'down' ? left : 100}%">${inside}${badge}</div>`;
     }).join(''));
-    if (changed && time - this.playFrom > 3) this.crewUntil = time + 6;
+    const now = others.map((q) => (q.status === 'down' && q.heldBy < 0 ? 'up' : q.status)).join();
+    if (now !== this.friends && this.friends) this.crewUntil = time + 6;
+    this.friends = now;
   }
 
   private body(world: World, p: Player, time: number, dt: number): void {
@@ -338,11 +370,15 @@ export class Hud {
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${breath})`;
 
     // What F does for you, filling up until it works again.
-    const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+    // A ghost's hangs on whoever it can scare.
+    const trick = !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'whisper', boo: 'ghost' }[trick])}</span></div>${this.touch ? '' : '<kbd>F</kbd>'}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch ? '' : '<kbd>F</kbd>'}`);
     if (full < 100 || this.playFrom > time - 8) this.trickUntil = time + 5;
     $('trick').classList.toggle('rest', time > this.trickUntil);
+    // It would work on somebody right now. Then its key hangs there, until you know it: not here as well.
+    $('trick').classList.toggle('lit', full === 100 && !!ownOffer(world, p));
+    $('trick').classList.toggle('there', !!document.querySelector('#signs .cue:not([hidden]) kbd[data-key=F]'));
   }
 
   // --- The middle of the screen -----------------------------------------------------------
@@ -381,6 +417,7 @@ export class Hud {
     const ring = (inside: string, share: number, kind = '') => `<div class="ring ${kind}" style="--full:${Math.round(clamp(share, 0, 1) * 100)}%"><span>${inside}</span></div>`;
     let html = '';
     let kind = '';
+    if (p.status !== 'ghost') this.ghostFrom = time;
     if (world.phase !== 'play') html = '';
     else if (p.role === 'killer' && world.killerWait > 0) {
       kind = 'wait';
@@ -388,18 +425,18 @@ export class Hud {
     } else if (world.sailing > 0) {
       const on = dist(p, BOAT) < ABOARD;
       kind = 'sail';
-      const sign = p.role === 'killer' ? icon('claw') : p.status === 'ghost' ? '' : on ? `<i class="ok">${icon('tick')}</i>` : `<i class="go">${icon('run')}</i>`;
+      const sign = p.role !== 'killer' && p.status !== 'ghost' && on ? `<i class="ok">${icon('tick')}</i>` : '';
       html = `${icon('boat')}<strong>${Math.ceil(world.sailing)}</strong>${sign}`;
     } else if (p.status === 'down') {
       kind = 'down';
-      html = `${ring(icon('heart'), p.bleed / BLEED_TIME, 'red')}<strong>${Math.ceil(clamp(p.bleed, 0, BLEED_TIME))}</strong>`;
-    } else if (p.status === 'ghost') {
+      html = ring(icon('heart'), p.bleed / BLEED_TIME, 'red');
+    } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9) {
       kind = 'ghost';
       // The dead come back when the moon turns red.
-      html = `${icon('ghost')}<span>Ghost</span>${world.bloodMoon ? '' : `<i class="dim">${icon('next')}</i>${icon('moon')}<i class="dim">${icon('next')}</i>${icon('heart')}`}`;
+      html = `${icon('ghost')}<i class="dim">${icon('next')}</i>${icon('moon')}<i class="dim">${icon('next')}</i>${icon('heart')}`;
     } else if (time < this.bannerUntil) {
       kind = 'moon';
-      html = `${icon('moon')}<span>Blood moon</span>`;
+      html = icon('moon');
     }
     $('state').className = kind;
     this.set('state', html);
@@ -457,9 +494,11 @@ export class Hud {
   /** The name of the place you have just walked into. */
   private place(p: Player, time: number): void {
     const now = PLACES.find((q) => dist(q, p) < Math.max(q.flat, 12) + 3);
-    if (now && now !== this.here) {
+    if (now && now !== this.here && this.island) {
       this.here = now;
-      this.hereUntil = time + 5;
+      // Once is enough: after that you know it.
+      if (!this.named.has(now)) this.hereUntil = time + 4;
+      this.named.add(now);
       this.set('here', safe(now.name));
     } else if (!now && time > this.hereUntil) this.here = undefined;
     $('here').classList.toggle('on', time < this.hereUntil);
@@ -473,18 +512,20 @@ export class Hud {
     const held = world.items[p.carry];
     const fixed = world.items.filter(isPart).every((i) => i.holder === IN_BOAT);
     if (world.phase === 'play' && this.see) {
+      // What matters most comes first: it gets the middle, and the room.
       if (p.role !== 'killer') {
-        if (p.status === 'up' && ((held && isPart(held)) || fixed) && dist(p, BOAT) > BOAT_REACH) list.push({ id: 'boat', x: BOAT.x, y: 2.6 + dist(p, BOAT) * 0.07, z: BOAT.z, kind: 'boat', html: icon('boat') });
-        for (const q of world.players) {
-          if (q === p || q.role === 'killer') continue;
-          if (q.status === 'down' && q.heldBy < 0 && p.status !== 'ghost' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, x: q.x, y: q.y + 1.3, z: q.z, kind: 'down', html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
-          else if (q.status === 'up' && p.status !== 'up' && q.hiding < 0) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
+        for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, x: q.x, y: q.y + 1.3, z: q.z, kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
+        // The countdown above has the boat's picture. This one only says: there.
+        // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
+        const way = (p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5 ? BOAT : PIER;
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && !atHelm(p)) list.push({ id: `boat${world.sailing > 0}`, x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon(world.sailing > 0 ? 'run' : 'boat') });
+        // Down or dead: who is close. Whoever kneels beside me is in the ring already.
+        if (p.status !== 'up') {
+          const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
+          for (const q of friends.slice(0, p.status === 'down' ? 1 : 2)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
         }
-      } else for (const q of this.pings) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(({ boat: 'boat', yell: 'totem', boo: 'ghost' } as Record<string, string>)[q.why] ?? 'noise') });
+      } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(({ boat: 'boat', yell: 'totem', boo: 'ghost' } as Record<string, string>)[q.why] ?? 'noise') });
     }
-    // A phone has room for the nearest two friends.
-    const friends = list.filter((m) => m.kind === 'friend').sort((a, b) => dist(a, p) - dist(b, p)).slice(this.touch ? 2 : 4);
-    for (const m of friends) list.splice(list.indexOf(m), 1);
     const taken: Vec2[] = [];
     const gap = this.touch ? 52 : 74;
     const box = $('marks');
@@ -493,6 +534,8 @@ export class Hud {
       el.remove();
       this.marks.delete(id);
     }
+    // One sign in the middle of the screen: what you can do now, then the first of these.
+    let middle = !!$('prompt').firstElementChild || $('cross').classList.contains('hold') || !!document.querySelector('#signs .cue:not([hidden])');
     for (const m of list) {
       let el = this.marks.get(m.id);
       if (!el) {
@@ -514,17 +557,29 @@ export class Hud {
       // Above the thumb, and never on top of each other.
       if (this.touch) {
         dy = Math.min(dy, h * 0.3);
+        // Its metres stay clear of the big button.
+        if (dx > w - 190 && dy > h - 230) dx = w - 190;
         // The bottom left is the stick's.
         if (dx < 190 - w) dy = Math.min(dy, h - 230);
       }
+      // A friend this close is seen without a sign.
+      if (m.kind === 'friend' && !edge && dist(m, p) < 16) {
+        el.classList.add('off');
+        continue;
+      }
+      const inside = !edge && Math.abs(dx) < w * 0.56 && Math.abs(dy) < h * 0.62;
+      el.classList.toggle('off', inside && middle);
+      if (inside && middle) continue;
+      middle ||= inside;
       for (let i = 0; i < 6 && taken.some((o) => Math.abs(o.x - dx) < gap && Math.abs(o.z - dy) < gap); i++) dy -= gap * 0.5;
       taken.push({ x: dx, z: dy });
       el.classList.toggle('edge', edge);
       el.classList.toggle('low', dy > Math.abs(dx) * 0.8);
       el.style.transform = `translate(${Math.round(w + dx)}px, ${Math.round(h + dy)}px)`;
       (el.firstElementChild as HTMLElement).style.transform = `rotate(${Math.atan2(dx, -dy)}rad)`;
-      // A smell is only roughly there.
-      const text = m.kind === 'noise' && this.pings.some((q) => `noise${q.n}` === m.id && q.why === 'reveal') ? '' : `${Math.round(dist(m, p))} m`;
+      // How far matters when there is somewhere to run to.
+      if (m.left !== undefined) el.style.setProperty('--left', `${Math.round(m.left * 50) * 2}%`);
+      const text = m.kind === 'boat' || m.kind === 'down' ? `${Math.round(dist(m, p))} m` : '';
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
   }
@@ -536,7 +591,7 @@ const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(
 
 function newsIcon(text: string, killer: string): string {
   const part = PART_KINDS.find((k) => text.includes(k));
-  return part ?? (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /down/i.test(text) ? 'lost' : 'boat');
+  return part ? '' : (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /down/i.test(text) ? 'lost' : 'boat');
 }
 
 /** One key and one symbol. The words are for screen readers. */

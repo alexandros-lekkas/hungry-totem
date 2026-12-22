@@ -25,7 +25,7 @@
 /* Putting down is about the arrow, not the thing. */
 #thumbs .act[data-key=KeyG] em { width: 58%; height: 58%; right: -22%; bottom: -20%; padding: 9%; background: var(--ui-paper); color: var(--ui-edge); }
 /* Not ready yet: a shadow on the wood that a hand sweeps away. */
-#thumbs :is(.act, .trick).wait::before { content: ''; position: absolute; inset: 7% 8% 15%; border-radius: 50%; background: conic-gradient(from 0deg, transparent calc(var(--full, 100%) - 2.5%), #ffe3b0 calc(var(--full, 100%) - 2.5%) var(--full, 100%), #1a0e10a6 0); z-index: 1; }
+#thumbs :is(.act, .trick).wait::before { content: ''; position: absolute; inset: 7% 8% 15%; border-radius: 50%; background: conic-gradient(#1a0e1000 calc(var(--full, 100%) - 3%), #1a0e10b0 calc(var(--full, 100%) + 1%) 99%, #1a0e1000); z-index: 1; }
 #thumbs .trick.wait > span { opacity: 0.85; }
 /* Keep your thumb on it: a groove round the wood that fills. */
 #thumbs .act.hold::before { z-index: auto; inset: -10% -10% -4%; background: radial-gradient(closest-side, #24161a, #3f2519 86%, #7a4c33 94%, #24161a 96%); mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); }
@@ -39,7 +39,7 @@
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }
 
 #thumbs .trick[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
-#thumbs .trick em { position: absolute; right: -20%; bottom: -14%; width: 50%; height: 50%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
+#thumbs .trick em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
 
 /* Seldom needed: next to the map, out of the way */
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
@@ -54,7 +54,7 @@
   #thumbs .stop { top: calc(var(--t) + 56px); }
   #thumbs .lamp { top: calc(var(--t) + 106px); }
 }
-@media (min-width: 700px) and (min-height: 700px) { #thumbs { --u: 1.5px; --b: max(60px, env(safe-area-inset-bottom)); --l: 40px; --r: 30px; } }
+@media (min-width: 700px) and (min-height: 700px) { #thumbs { --u: 1.5px; --k: 1.3; --b: max(60px, env(safe-area-inset-bottom)); --l: 40px; --r: 30px; } }
 
 /* A small phone on its side has no room to spare. */
 @media (orientation: landscape) and (max-height: 339px) {
@@ -65,11 +65,11 @@
 /* The stick. Faint while it waits; under the thumb wherever it lands. */
 #thumbs .stick { position: absolute; left: calc(var(--l) + 70px); bottom: calc(var(--b) + 64px); width: 0; height: 0; opacity: 0.5; transition: opacity 0.15s; --x: 0px; --y: 0px; }
 #thumbs .stick.on { opacity: 1; }
-#thumbs .stick::before { content: ''; position: absolute; inset: -62px; border-radius: 50%; background: radial-gradient(closest-side, #24161a2e 55%, #24161a80 90%, #24161ab0); }
+#thumbs .stick::before { content: ''; position: absolute; inset: calc(-62px * var(--k, 1)); border-radius: 50%; background: radial-gradient(closest-side, #24161a2e 55%, #24161a80 90%, #24161ab0); }
 /* The rim is your breath: it empties while you run. */
-#thumbs .stick::after { content: ''; position: absolute; inset: -60px; border-radius: 50%; background: conic-gradient(var(--rim, #ffe9c49c) var(--left, 100%), #ffe9c42e 0); mask: radial-gradient(closest-side, transparent calc(100% - var(--thick, 4px)), #000 calc(100% - var(--thick, 4px) + 1px)); }
-#thumbs .stick > i { position: absolute; z-index: 1; inset: -31px; background: url(./ui/peg.svg) center / contain no-repeat; transform: translate(var(--x), var(--y)); }
-#thumbs .stick > b { position: absolute; left: -12px; top: -88px; width: 24px; height: 24px; transform: rotate(-90deg); opacity: 0.85; filter: drop-shadow(-1px 0 0 var(--ui-edge)) drop-shadow(1px 0 0 var(--ui-edge)); }
+#thumbs .stick::after { content: ''; position: absolute; inset: calc(-60px * var(--k, 1)); border-radius: 50%; background: conic-gradient(var(--rim, #ffe9c49c) var(--left, 100%), #ffe9c42e 0); mask: radial-gradient(closest-side, transparent calc(100% - var(--thick, 4px)), #000 calc(100% - var(--thick, 4px) + 1px)); }
+#thumbs .stick > i { position: absolute; z-index: 1; inset: calc(-31px * var(--k, 1)); background: url(./ui/peg.svg) center / contain no-repeat; transform: translate(var(--x), var(--y)); }
+#thumbs .stick > b { position: absolute; left: -12px; top: calc(-62px * var(--k, 1) - 26px); width: 24px; height: 24px; transform: rotate(-90deg); opacity: 0.85; filter: drop-shadow(-1px 0 0 var(--ui-edge)) drop-shadow(1px 0 0 var(--ui-edge)); }
 #thumbs .stick.run { --rim: var(--ui-lamp); --thick: 7px; }
 #thumbs .stick.run > b { opacity: 0; }
 #thumbs .stick.tired { --rim: var(--ui-blood); --thick: 7px; }

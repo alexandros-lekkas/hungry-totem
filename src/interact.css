@@ -30,7 +30,8 @@
 #signs .cue p { position: absolute; left: 50%; bottom: 84px; margin: 0; translate: -50% 0; display: flex; gap: 5px; }
 #signs .cue p:empty { display: none; }
 #signs .cue p b { width: 24px; height: 24px; }
-/* Friends who would stay behind: grey faces, still waving for you. */
+/* Friends who would stay behind: struck out. */
+#signs .cue p i::after { content: ''; position: absolute; left: -2px; right: -2px; top: calc(50% - 3px); height: 6px; border-radius: 3px; background: #dc5444; box-shadow: 0 0 0 2px #24161a; rotate: -42deg; }
 #signs .cue p:has(i) { left: 88px; bottom: 16px; translate: 0 0; }
 #signs .cue p i { width: 40px; height: 40px; border-radius: 50%; border: 3px dashed #dc5444; background: #241516b0; overflow: hidden; box-sizing: border-box; animation: cue-want 0.9s ease-in-out infinite; }
 #signs .cue p :is(svg, img, .person) { width: 100%; height: 100%; }
@@ -66,6 +67,9 @@
 #hud:not([data-state=down]) #cross.hold > :is(svg, span) { opacity: 0; }
 
 .fingers #signs .cue > div { scale: 0.86; }
+.fingers #signs .cue.bare :is(.ring, div > span, em, kbd) { display: none; }
+.fingers #signs .cue.bare u { left: 12px; }
+.fingers #signs .cue.bare p:has(i) { left: 50%; translate: -50% 0; }
 .fingers #signs .cue kbd { min-width: 30px; width: 30px; height: 30px; bottom: -18px; padding: 0; border: 0; border-image-source: none; color: var(--ui-lamp); background: none; }
 .fingers #signs .cue kbd::before { display: none; }
 

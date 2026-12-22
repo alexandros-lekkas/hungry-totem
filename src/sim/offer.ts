@@ -3,7 +3,7 @@
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
 import {
-  ABOARD, BOAT_REACH, CAST_OFF, HOOK_REACH, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
+  ABOARD, BOAT_REACH, CAST_OFF, HOOK_REACH, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
 import { BOAT, HIDING_SPOTS, dist, type Vec2 } from './island';
@@ -59,6 +59,9 @@ const canTake = (p: Player, i: Item) => i.kind !== 'snare' && (i.kind === 'banda
 const boatReady = (world: World) => (world.lesson?.step ?? 'engine') === 'engine' && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT);
 const atBoat = (): Offer['at'] => ({ x: BOAT.x, z: BOAT.z, y: 1.9 });
 
+/** What feeding is good for, when you are hurt. */
+const thanks = (p: Player): Partial<Offer> => (p.hp < 3 ? { pips: [1, 1] } : {});
+
 /** What E does, or Space when something holds you. At most one thing. */
 export function mainOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p)) return undefined;
@@ -79,11 +82,11 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     if (friend) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
-    if (dist(p, BOAT) < BOAT_REACH && world.sailing > 0 && !world.lesson) {
+    if (atHelm(p) && world.sailing > 0 && !world.lesson) {
       const behind = world.players.filter((q) => q !== p && q.role !== 'killer' && (q.status === 'up' || q.status === 'down') && dist(q, BOAT) >= ABOARD).map(face);
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };
     }
-    if (dist(p, BOAT) < BOAT_REACH && world.sailing <= 0 && boatReady(world)) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'run', hold: true, share: world.engine, text: 'Hold to start' };
+    if (atHelm(p) && world.sailing <= 0 && boatReady(world)) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'run', hold: true, share: world.engine, text: 'Hold to start' };
     const jam = held ? undefined : world.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     if (jam) {
       const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
@@ -100,12 +103,12 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     }
   }
   const totem = world.items.find((i) => i.kind === 'totem')!;
-  if (p.food > 0 && near(totem)) return { key: 'E', on: { kind: 'item', id: totem.id }, at: top(totem), does: 'totem', uses: 'coconut', text: 'Feed' };
+  if (p.food > 0 && near(totem)) return { key: 'E', on: { kind: 'item', id: totem.id }, at: top(totem), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   if (p.grip < 0) {
     const i = wanted(world.items.filter((o) => near(o) && canTake(p, o)), p);
     if (i) return { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: i.kind === 'bandage' ? 'heart' : 'take', uses: i.kind, text: i.kind === 'bandage' ? 'Heal' : `Take ${i.kind}` };
   }
-  if (p.food > 0 && held === totem) return { key: 'E', on: self, at: over(p), does: 'totem', uses: 'coconut', text: 'Feed' };
+  if (p.food > 0 && held === totem) return { key: 'E', on: self, at: over(p), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   const trap = good ? snareAhead(world, p) : undefined;
   if (trap) return { key: 'E', on: { kind: 'item', id: trap.id }, at: top(trap), does: 'take', uses: 'snare', text: 'Undo the snare' };
   const spot = nearestSpot(p);
@@ -148,7 +151,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
 
 /** Scaring him off a friend wins a heart back. */
 const comeback = (world: World, p: Player, killer: Player): Partial<Offer> => (world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < 14)
-  ? { uses: 'heart', pips: [p.hp, scaresFor(world.players.length)] } : {});
+  ? { pips: [p.hp, scaresFor(world.players.length)] } : {});
 
 /** What the hands could do: hit someone, grab a crate. */
 export function handOffer(world: World, p: Player): Offer | undefined {
