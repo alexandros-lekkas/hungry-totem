@@ -1,0 +1,263 @@
+/** Keys, mouse and gamepad, on a pretend page. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Fingers have their own file, which needs a real page.
+vi.mock('../src/touch', () => ({ Touch: class {} }));
+
+type Handler = (e: Record<string, unknown>) => void;
+let on: Record<string, Handler[]>;
+let frames: ((now: number) => void)[];
+let pads: { connected: boolean; mapping: string; timestamp: number; axes: number[]; buttons: { pressed: boolean }[] }[];
+let doc: { hasFocus: () => boolean; pointerLockElement: unknown; addEventListener: unknown; exitPointerLock: () => void };
+let now = 0;
+
+const listen = (name: string, run: Handler) => void (on[name] ??= []).push(run);
+const fire = (name: string, e: Record<string, unknown> = {}) => on[name]?.forEach((run) => run({ preventDefault: () => undefined, timeStamp: now, ...e }));
+const key = (name: string, code: string) => fire(name, { code });
+const pad = () => ({ connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) });
+/** Pictures drawn at `rate` a second. */
+function draw(seconds: number, rate = 60): void {
+  for (let i = 0; i < Math.round(seconds * rate); i++) {
+    now += 1000 / rate;
+    for (const run of frames.splice(0)) run(now);
+  }
+}
+async function start(locked = true) {
+  const { Controls } = await import('../src/input');
+  const canvas = { style: {} };
+  const seen: boolean[] = [];
+  const c = new Controls(canvas as HTMLCanvasElement, (l) => seen.push(l));
+  Object.assign(canvas, { requestPointerLock: async () => {
+    if (!locked) throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
+    doc.pointerLockElement = canvas;
+    fire('pointerlockchange');
+  } });
+  const locking = c.lock();
+  if (locked) await locking;
+  return { c, seen, canvas };
+}
+
+beforeEach(() => {
+  on = {};
+  frames = [];
+  pads = [];
+  doc = { hasFocus: () => true, pointerLockElement: null, addEventListener: listen, exitPointerLock: () => { doc.pointerLockElement = null; fire('pointerlockchange'); } };
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('addEventListener', listen);
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('navigator', { getGamepads: () => pads });
+  vi.stubGlobal('requestAnimationFrame', (run: (now: number) => void) => frames.push(run));
+  vi.stubGlobal('cancelAnimationFrame', () => (frames.length = 0));
+});
+
+describe('keys and mouse', () => {
+  it('keeps a tap that starts and ends between two reads, once', async () => {
+    const { c } = await start();
+    key('keydown', 'Space');
+    key('keyup', 'Space');
+    expect(c.read().jump).toBe(true);
+    expect(c.read().jump).toBe(false);
+  });
+  it('sees both presses of a double tap that is quicker than a tick', async () => {
+    const { c } = await start();
+    key('keydown', 'Space');
+    const seen = [c.read().jump];
+    key('keyup', 'Space');
+    key('keydown', 'Space');
+    seen.push(c.read().jump, c.read().jump);
+    key('keyup', 'Space');
+    seen.push(c.read().jump);
+    expect(seen).toEqual([true, false, true, false]);
+  });
+  it('still hears other keys while Control is held', async () => {
+    const { c } = await start();
+    fire('keydown', { code: 'KeyD', ctrlKey: true });
+    expect(Math.hypot(c.read().mx, c.read().mz)).toBeCloseTo(1);
+  });
+  it('goes the way of the key pressed last when both sides are held', async () => {
+    const { c } = await start();
+    key('keydown', 'KeyA');
+    const left = c.read().mx;
+    key('keydown', 'KeyD');
+    expect(Math.sign(c.read().mx)).toBe(-Math.sign(left));
+    key('keyup', 'KeyD');
+    expect(Math.sign(c.read().mx)).toBe(Math.sign(left));
+  });
+  it('puts down what it held when the match is paused, once', async () => {
+    const { c } = await start();
+    fire('mousedown', { button: 2 });
+    expect(c.read().grab).toBe(true);
+    c.unlock();
+    expect([c.read().drop, c.read().drop]).toEqual([true, false]);
+  });
+  it('is no faster on the diagonal', async () => {
+    const { c } = await start();
+    key('keydown', 'KeyW');
+    key('keydown', 'KeyD');
+    const { mx, mz } = c.read();
+    expect(Math.hypot(mx, mz)).toBeCloseTo(1);
+  });
+  it('turns the same for a move sideways and up, and skips a jump the hand never made', async () => {
+    const { c } = await start();
+    const { yaw, pitch } = c;
+    fire('mousemove', { movementX: 20, movementY: 0 });
+    fire('mousemove', { movementX: 0, movementY: 20 });
+    expect(yaw - c.yaw).toBeCloseTo(c.pitch - pitch);
+    const at = c.yaw;
+    fire('mousemove', { movementX: 900, movementY: 0 });
+    expect(c.yaw).toBe(at);
+  });
+  it('stops when Command swallowed the news that a key came up', async () => {
+    const { c } = await start();
+    key('keydown', 'KeyW');
+    key('keyup', 'MetaLeft');
+    expect(c.read().mz).toBe(0);
+  });
+  it('lets go of everything when the window loses the keyboard', async () => {
+    const { c } = await start();
+    key('keydown', 'KeyW');
+    fire('blur');
+    expect(c.read().mz).toBe(0);
+  });
+});
+
+describe('a browser that will not lock the mouse', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    ['refuses', () => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' }))],
+    ['says nothing', () => undefined],
+    ['does not know how', undefined],
+  ])('%s: the match goes on, and the mouse still turns the view', async (_, ask) => {
+    const { c, seen, canvas } = await start(false);
+    Object.assign(canvas, { requestPointerLock: ask });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(c.active).toBe(true);
+    expect(seen.at(-1)).toBe(true);
+    const from = c.yaw;
+    fire('mousemove', { movementX: 20, movementY: 0, clientX: 500 });
+    expect(c.yaw).toBeLessThan(from);
+    // There is no room left to move at the side of the window.
+    fire('mousemove', { movementX: 1, movementY: 0, clientX: 999 });
+    const side = c.yaw;
+    draw(0.5);
+    expect(c.yaw).toBeLessThan(side - 0.5);
+    key('keydown', 'KeyW');
+    expect(Math.hypot(c.read().mx, c.read().mz)).toBeCloseTo(1);
+    key('keydown', 'Escape');
+    expect(c.active).toBe(false);
+    expect(seen.at(-1)).toBe(false);
+    // Resume works at once the second time.
+    void c.lock();
+    expect(c.active).toBe(true);
+    c.unlock();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(c.active).toBe(false);
+  });
+  it('waits out the second after Escape in which Chrome refuses', async () => {
+    const { c, canvas } = await start(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(c.active).toBe(false);
+    Object.assign(canvas, { requestPointerLock: async () => { doc.pointerLockElement = canvas; fire('pointerlockchange'); } });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(doc.pointerLockElement).toBe(canvas);
+    expect(c.active).toBe(true);
+  });
+  it('stays paused in a window behind others', async () => {
+    doc.hasFocus = () => false;
+    const { c } = await start(false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(c.active).toBe(false);
+  });
+});
+
+describe('gamepad', () => {
+  const plug = () => {
+    pads = [pad()];
+    fire('gamepadconnected');
+    return pads[0];
+  };
+  it('looks round equally fast at any picture rate', async () => {
+    const turned = [];
+    for (const rate of [30, 60, 144]) {
+      const { c } = await start();
+      const p = plug();
+      draw(0.1, rate);
+      const from = c.yaw;
+      p.axes[2] = 1;
+      draw(1, rate);
+      turned.push(from - c.yaw);
+      on = {};
+      frames = [];
+    }
+    expect(turned[0]).toBeCloseTo(turned[2], 1);
+    expect(turned[1]).toBeGreaterThan(4);
+  });
+  it('ignores a worn stick at rest and walks slowly for a small push', async () => {
+    const { c } = await start();
+    const p = plug();
+    p.axes[1] = -0.12;
+    draw(0.1);
+    expect(Math.hypot(c.read().mx, c.read().mz)).toBe(0);
+    p.axes[1] = -0.5;
+    draw(0.1);
+    const { mx, mz } = c.read();
+    expect(Math.hypot(mx, mz)).toBeGreaterThan(0.2);
+    expect(Math.hypot(mx, mz)).toBeLessThan(0.6);
+  });
+  it('clicks with either button, also while the other is held', async () => {
+    const { c } = await start();
+    const p = plug();
+    p.buttons[7].pressed = true;
+    draw(0.05);
+    expect(c.read().act).toBe(true);
+    expect(c.read().act).toBe(false);
+    p.buttons[5].pressed = true;
+    draw(0.05);
+    expect(c.read().act).toBe(true);
+  });
+  it('listens to the pad in use, not to one lying around', async () => {
+    const { c } = await start();
+    plug();
+    const used = Object.assign(pad(), { timestamp: 50 });
+    pads.push(used);
+    used.axes[1] = -1;
+    draw(0.05);
+    expect(c.read().mz).not.toBe(0);
+  });
+  it('lets go of what it held when it is unplugged', async () => {
+    const { c } = await start();
+    const p = plug();
+    p.buttons[6].pressed = true;
+    p.axes[1] = -1;
+    draw(0.05);
+    expect(c.read().grab).toBe(true);
+    p.connected = false;
+    draw(0.05);
+    expect(c.read().grab).toBe(false);
+    expect(c.read().mz).toBe(0);
+  });
+  it('starts, pauses and starts again without a mouse', async () => {
+    const { c, seen } = await start(false);
+    const p = plug();
+    const press = () => {
+      p.buttons[9].pressed = true;
+      draw(0.05);
+      p.buttons[9].pressed = false;
+      draw(0.05);
+    };
+    expect(c.active).toBe(false);
+    for (const want of [true, false, true]) {
+      press();
+      expect(c.active).toBe(want);
+      expect(seen.at(-1)).toBe(want);
+    }
+    c.unlock();
+    press();
+    // Not in the menu.
+    expect(c.active).toBe(false);
+  });
+});

@@ -1,0 +1,866 @@
+/** Fire, and what everybody's actions look like: dust, splashes, hits, sparkles, smoke. It only watches the match and never changes it. */
+import * as THREE from 'three';
+import { GONE, IN_BOAT, ON_GROUND, REACH, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
+import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
+import { Pose } from '../sim/move';
+import { Particles, Shape, look, type Lamps, type Look } from './particles';
+import { Rope } from './rope';
+import { swell } from './sea';
+import { Splash } from './splash';
+import { PLAIN } from './surface';
+
+// --- Fire -----------------------------------------------------------------------------------------
+
+export interface FireSpot {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+}
+
+/** Every torch and campfire on this island. */
+export const fireSpots = (): FireSpot[] => DECOR.flatMap((o) => (o.kind === 'torch' ? [{ x: o.x, y: o.y + 1.72 * o.scale, z: o.z, size: 0.55 }] : o.kind === 'bonfire' ? [{ x: o.x, y: o.y + 0.05, z: o.z, size: 1.05 * o.scale }] : []));
+
+/** Fat, round tongues of flame that always face you. One draw for every fire on the island. */
+export class Fires {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+
+  constructor(spots: FireSpot[]) {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const spot: number[] = [];
+    const shape: number[] = [];
+    // Small tongues at the back, the big one, then small ones in front.
+    const add = (s: FireSpot, x: number, y: number, z: number, wide: number, high: number, seed: number) => {
+      spot.push(s.x + x * s.size, s.y + y * s.size, s.z + z * s.size);
+      shape.push(wide * s.size, high * s.size, seed);
+    };
+    for (const s of spots) {
+      const seed = Math.abs(s.x * 0.37 + s.z * 0.71) % 20;
+      if (s.size > 0.7) {
+        for (let i = 0; i < 6; i++) {
+          const a = i * 1.047 + 0.5;
+          add(s, Math.sin(a) * 0.3, 0.02, Math.cos(a) * 0.3, 0.52 + (i % 2) * 0.14, 0.62 + (i % 3) * 0.2, seed + i * 3.7);
+        }
+        add(s, 0, 0.12, 0, 0.98, 1.75, seed + 30);
+      } else {
+        add(s, -0.1, 0.12, 0.04, 0.46, 0.75, seed + 5);
+        add(s, 0.1, 0.12, -0.04, 0.42, 0.62, seed + 9);
+        add(s, 0, 0.08, 0, 0.7, 1.4, seed);
+      }
+    }
+    g.setAttribute('spot', new THREE.InstancedBufferAttribute(new Float32Array(spot), 3));
+    g.setAttribute('shape', new THREE.InstancedBufferAttribute(new Float32Array(shape), 3));
+    g.instanceCount = shape.length / 3;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: { value: 0 } },
+      vertexShader: `
+        #include <fog_pars_vertex>
+        attribute vec3 spot, shape; varying vec2 at; varying float seed;
+        void main() {
+          at = position.xy * vec2(2.0, 1.25); seed = shape.z;
+          vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
+          vec3 p = spot + side * position.x * shape.x + vec3(0.0, at.y * shape.y, 0.0);
+          vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        #include <common>
+        #include <fog_pars_fragment>
+        varying vec2 at; varying float seed; uniform float time;
+        // How far inside a tongue of flame: fat below, one soft tip that whips about.
+        float tongue(vec2 p, float wide, float high) {
+          float y = p.y / high;
+          float w = wide * sqrt(max(0.0, sin(3.1416 * pow(clamp(y, 0.0, 1.0), 0.52)))) * (1.0 - 0.45 * y);
+          return y > 0.0 && y < 1.0 ? w - abs(p.x) : -1.0;
+        }
+        void main() {
+          float t = time * 1.15 + seed * 3.1;
+          float y = at.y;
+          vec2 p = at;
+          float loose = y * y;
+          p.x += loose * (0.42 * sin(t * 4.3 - y * 4.5) + 0.2 * sin(t * 7.9 - y * 7.0 + seed));
+          p.x += 0.07 * y * sin(y * 13.0 - t * 11.0);
+          float reach = 0.88 + 0.1 * sin(t * 5.7) + 0.06 * sin(t * 9.1 + 1.0);
+          float body = tongue(p, 0.74, reach);
+          // A drop of flame lets go of the tip, rises and shrinks.
+          float up = fract(t * 0.62);
+          vec2 q = p - vec2(0.16 * sin(floor(t * 0.62) * 5.0), 0.74 + up * 0.46);
+          float lick = 0.13 * (1.0 - up) * smoothstep(0.0, 0.2, up) - length(q * vec2(1.0, 0.62));
+          float edge = max(body, lick * 1.4);
+          float a = smoothstep(0.0, 0.07, edge);
+          if (a < 0.01) discard;
+          float mid = smoothstep(0.0, 0.1, max(tongue(p - vec2(0.0, 0.02), 0.55, reach * 0.72), lick - 0.03));
+          float core = smoothstep(0.0, 0.14, tongue(p - vec2(0.0, 0.03), 0.38, reach * 0.47));
+          vec3 c = mix(vec3(0.52, 0.12, 0.0), vec3(0.95, 0.42, 0.005), mid);
+          c = mix(c, vec3(1.5, 1.02, 0.2), core);
+          vec3 hazed = vec3(0.0);
+          #ifdef USE_FOG
+          {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+            #include <fog_fragment>
+            hazed = gl_FragColor.rgb;
+          }
+          #endif
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+          a *= mix(0.86, 1.0, mid) * smoothstep(0.0, 0.1, y);
+          gl_FragColor = vec4(max(gl_FragColor.rgb - hazed, 0.0) * a, a * 0.8);
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+  }
+}
+
+// --- What each kind of particle looks like -----------------------------------------------------------
+
+const DUST = look(Shape.puff, '#9d8f80', { alpha: 0.46, life: [0.6, 1.15], size: [0.12, 0.21], grow: 3.3, drag: 3.2, gravity: -0.3 });
+const SANDY = { ...DUST, color: new THREE.Color('#b3a58b') };
+const ASHY = { ...DUST, color: new THREE.Color('#5c5552') };
+const GREEN = { ...DUST, color: new THREE.Color('#74796a'), alpha: 0.3 };
+const FAINT = { ...DUST, color: new THREE.Color('#a9a297'), alpha: 0.3 };
+const GRAINS = look(Shape.drop, '#d2b684', { life: [0.35, 0.6], size: [0.016, 0.034], gravity: 13, drag: 0.6, stretch: 0.12 });
+const GRASS = look(Shape.leaf, '#6c8238', { life: [0.6, 1.15], size: [0.05, 0.085], gravity: 7, drag: 2.2, spin: 7 });
+const LEAF = look(Shape.leaf, '#4c6829', { life: [0.9, 1.7], size: [0.08, 0.14], gravity: 3.6, drag: 2.4, spin: 4 });
+const CHIP = look(Shape.chip, '#b07b48', { life: [0.6, 1.1], size: [0.04, 0.085], gravity: 14, drag: 0.8, spin: 11 });
+const SHELL = { ...CHIP, color: new THREE.Color('#7a5236') };
+const CRUMB = look(Shape.chip, '#f0dfb8', { life: [0.5, 0.9], size: [0.02, 0.042], gravity: 9, drag: 1, spin: 9 });
+const DROP = look(Shape.drop, '#a9d4e6', { alpha: 0.9, life: [0.45, 0.8], size: [0.01, 0.026], gravity: 14, drag: 0.35, stretch: 0.5, lit: 0.75 });
+const FOAM = look(Shape.puff, '#d3e6ee', { alpha: 0.55, life: [0.35, 0.62], size: [0.09, 0.17], grow: 2, drag: 1.2, gravity: 9, lit: 0.85 });
+const THUMP = look(Shape.ring, '#d8cdb8', { alpha: 0.13, life: [0.32, 0.38], size: [0.45, 0.5], grow: 3.4, lit: 0.8 });
+const POW = look(Shape.burst, '#ffa63c', { bright: 1.05, life: [0.17, 0.2], size: [0.42, 0.46], grow: 1.35, glow: 0.6, lit: 0 });
+const SMACK = { ...POW, life: [0.2, 0.23], size: [0.52, 0.58] } as Look;
+const SPARK = look(Shape.line, '#ffc65c', { bright: 1.3, life: [0.2, 0.36], size: [0.016, 0.028], drag: 4.5, gravity: 4, stretch: 0.75, glow: 1, lit: 0 });
+const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [1.35, 1.35], grow: 1.12, lit: 0.55, glow: 0.3 });
+const DAZE = look(Shape.glow, '#c9d3e2', { bright: 0.75, alpha: 0.6, size: [0.035, 0.035], lit: 0, glow: 1 });
+const DAZED = look(Shape.puff, '#a9adb8', { alpha: 0.42, life: [0.8, 1.3], size: [0.12, 0.2], grow: 2.6, drag: 1.4, gravity: -0.35 });
+const MOTE = look(Shape.glow, '#ffc05a', { bright: 1.6, life: [0.5, 0.95], size: [0.045, 0.08], grow: 0.4, lit: 0, glow: 1, drag: 1.4, gravity: -0.8 });
+const EMBER = look(Shape.glow, '#ff6410', { bright: 1.7, life: [1, 2.4], size: [0.022, 0.045], grow: 0.35, lit: 0, glow: 1, drag: 0.7, gravity: -0.5 });
+const SMOKE = look(Shape.puff, '#5b5a63', { alpha: 0.2, life: [2.4, 3.6], size: [0.12, 0.2], grow: 5.5, drag: 0.35, gravity: -0.1, glow: 0.16 });
+const SOOT = look(Shape.puff, '#7d7b84', { alpha: 0.5, life: [1, 1.8], size: [0.12, 0.2], grow: 4.2, drag: 1.6, gravity: -0.7 });
+const STEAM = look(Shape.puff, '#d9dedb', { alpha: 0.42, life: [0.6, 1.1], size: [0.07, 0.12], grow: 3.6, drag: 2.6, gravity: -1.4 });
+const CHATTER = look(Shape.puff, '#b3c9ac', { alpha: 0.26, life: [0.5, 0.8], size: [0.045, 0.07], grow: 2.8, drag: 2.6, gravity: -0.5, lit: 0.6 });
+const DROOL = look(Shape.drop, '#93b878', { life: [0.6, 0.8], size: [0.008, 0.013], gravity: 9, stretch: 0.6, lit: 0.7 });
+const RAGE = look(Shape.glow, '#ff2a12', { bright: 1.1, alpha: 0.5, size: [1.15, 1.15], lit: 0, glow: 1 });
+const RAGE_RING = look(Shape.ring, '#ff4a2a', { bright: 1.1, alpha: 0.26, life: [0.8, 0.9], size: [0.4, 0.4], grow: 7, lit: 0, glow: 0.7 });
+const HEART = look(Shape.heart, '#e8443a', { bright: 1.15, size: [0.2, 0.2], lit: 0.1 });
+const COLD_RING = look(Shape.ring, '#9cd0ff', { alpha: 0.4, life: [0.7, 0.8], size: [0.5, 0.5], grow: 7, lit: 0, glow: 0.7 });
+const CALL = look(Shape.ring, '#ff6a4c', { bright: 0.9, alpha: 0.6, size: [0.5, 0.5], lit: 0.1, glow: 0.4 });
+const WISP = look(Shape.wisp, '#9cd0ff', { alpha: 0.24, life: [1, 1.7], size: [0.14, 0.24], grow: 1.6, lit: 0, glow: 0.6, drag: 1.2, gravity: -0.5 });
+const BREATH = look(Shape.puff, '#8497b4', { alpha: 0.15, life: [1.2, 1.9], size: [0.13, 0.21], grow: 4, drag: 2, gravity: 0.1 });
+const CREEP = look(Shape.puff, '#7288a2', { alpha: 0.34, life: [1.8, 2.9], size: [0.34, 0.55], grow: 2.3, drag: 1.3, gravity: -0.02 });
+const BLUSH = new THREE.Color('#5a2430');
+const CLOSING = { ...CREEP, color: new THREE.Color('#8494ab'), alpha: 0.36, life: [3, 5] as const, size: [0.7, 1.1] as const };
+const RED_MIST = look(Shape.puff, '#7a2430', { alpha: 0.2, life: [2.4, 4], size: [0.8, 1.3], grow: 2.4, drag: 0.8, gravity: -0.06, lit: 0.5 });
+const RED_WAVE = look(Shape.ring, '#ff3a22', { bright: 0.9, alpha: 0.34, life: [2.1, 2.1], size: [1.2, 1.2], grow: 24, lit: 0, glow: 0.8 });
+export const ASH_FALL = look(Shape.chip, '#a3a2ad', { alpha: 0.75, life: [4, 7], size: [0.022, 0.04], gravity: 0.5, drag: 1.1, spin: 1.6 });
+const RED_EMBER = look(Shape.glow, '#ff3a10', { bright: 1.5, life: [3, 5], size: [0.026, 0.055], grow: 0.4, lit: 0, glow: 1, drag: 0.4, gravity: -0.05 });
+export const LANTERN = look(Shape.glow, '#ffbe62', { bright: 1.3, life: [5, 8], size: [0.07, 0.15], grow: 0.7, lit: 0, glow: 1, drag: 0.15, gravity: -0.03 });
+const PLUME = look(Shape.puff, '#352b32', { alpha: 0.5, life: [6.5, 9], size: [1, 1.7], grow: 4.6, drag: 0.16, gravity: -0.05, glow: 0.55, lit: 0.5, haze: 0.3 });
+const BUBBLE = look(Shape.bubble, '#ff4d00', { bright: 0.75, life: [0.9, 1.2], size: [0.07, 0.13], grow: 4.2, lit: 0 });
+const LAVA_DROP = look(Shape.drop, '#ff7a10', { bright: 0.75, life: [0.5, 0.8], size: [0.05, 0.1], gravity: 8, stretch: 0.14, lit: 0 });
+
+const SPRAY = look(Shape.puff, '#c3d3e2', { alpha: 0.22, life: [2.6, 4.4], size: [0.8, 1.3], grow: 2.6, drag: 0.5, gravity: -0.03, lit: 0.6 });
+
+const FAR = 42;
+const MANY = PLAIN ? 0.5 : 1;
+const TAU = Math.PI * 2;
+/** Where the hood ends and the cold breath comes out, and where a survivor's head is. */
+const MOUTH = 1.6;
+const rnd = (from: number, to: number) => from + Math.random() * (to - from);
+
+/** What was true about somebody the last time we looked. */
+interface Memory {
+  grounded: boolean;
+  fell: number;
+  steps: number;
+  foot: number;
+  pose: number;
+  hp: number;
+  swings: number;
+  status: Player['status'];
+  limp: number;
+  breath: number;
+  trail: number;
+}
+
+/** What the effects need to see of the 3D scene. */
+export interface Stage {
+  people: readonly { root: THREE.Object3D; first: boolean; handAt: THREE.Vector3; steps: number; cycle: number }[];
+  items: readonly THREE.Object3D[];
+  props: readonly THREE.Object3D[];
+  boat: THREE.Object3D;
+  camera: THREE.Camera;
+  lights: Lamps;
+}
+
+/** Where something loose was a moment ago, to notice it bumping into something. */
+interface Moving {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  quiet: number;
+}
+
+export class Effects {
+  readonly dots = new Particles();
+  private rope = new Rope();
+  /** Everything that happens in water. */
+  readonly water = new Splash(this.dots);
+  readonly mesh = new THREE.Group().add(this.dots.mesh, this.rope.root, this.water.lens.mesh);
+  private stage?: Stage;
+  private memories: Memory[] = [];
+  private holders: number[] = [];
+  private moving: Moving[] = [];
+  private looked = 0;
+  /** Where water falls on this island. */
+  waters = FALLS;
+  private fires: FireSpot[] = [];
+  private fireDue: number[] = [];
+  private smokeDue: number[] = [];
+  private red = false;
+  private engine = 0;
+  private running = 0;
+  private hungry = 0;
+  private over = false;
+  private timers: Record<string, number> = {};
+  private at = new THREE.Vector3();
+  private time = 0;
+  private dt = 0;
+
+  begin(world: World, stage: Stage): void {
+    this.stage = stage;
+    this.dots.clear();
+    this.rope.reset();
+    this.dots.lamps = stage.lights;
+    this.memories = world.players.map((p) => ({
+      grounded: true, fell: 0, steps: 0, foot: 1, pose: p.pose, hp: p.hp, swings: p.swings, status: p.status, limp: 0, breath: Math.random() * 2, trail: 0,
+    }));
+    this.water.begin(world.players);
+    this.holders = world.items.map((i) => i.holder);
+    this.moving = [...world.props, ...world.items].map((o) => ({ x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0, quiet: 1 }));
+    this.fires = fireSpots();
+    this.waters = FALLS;
+    this.fireDue = this.fires.map(() => Math.random());
+    this.smokeDue = this.fires.map(() => Math.random());
+    this.red = world.bloodMoon;
+    this.blush(this.red);
+    this.engine = world.engine;
+    this.running = this.hungry = 0;
+    this.over = world.phase === 'over';
+    this.timers = {};
+  }
+
+  // --- Small helpers -----------------------------------------------------------------------------
+
+  /** True `rate` times a second, on average exactly, whatever the frame rate. */
+  private often(name: string, rate: number): boolean {
+    const t = (this.timers[name] ?? Math.random()) + this.dt * rate * MANY;
+    this.timers[name] = t >= 1 ? Math.min(t - 1, 1) : t;
+    return t >= 1;
+  }
+
+  /** Out in every direction from a point, like a crown. */
+  private crown(l: Look, n: number, x: number, y: number, z: number, out: number, up: number, scale = 1, floor = -1e3, radius = 0.15): void {
+    n = Math.ceil(n * MANY);
+    const turn = Math.random() * TAU;
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * TAU + rnd(-0.25, 0.25);
+      const [s, c, k] = [Math.sin(a), Math.cos(a), rnd(0.65, 1.2)];
+      this.dots.spawn(l, x + s * radius, y, z + c * radius, s * out * k, up * rnd(0.6, 1.25), c * out * k, scale, floor);
+    }
+  }
+
+  private away(x: number, z: number): number {
+    const c = this.stage!.camera.position;
+    return Math.hypot(c.x - x, c.z - z);
+  }
+
+  /** What dust comes off the ground here. */
+  private soil(x: number, y: number, z: number): { dust: Look; bits?: Look } {
+    const h = landHeight(x, z);
+    if (y > h + 0.2) return SOILS.boards;
+    if (LAVA && Math.hypot(x - LAVA.x, z - LAVA.z) < 24) return SOILS.ash;
+    if (h < 1.7) return SOILS.sand;
+    return pavedAt(x, z) > 0.3 ? SOILS.path : SOILS.grass;
+  }
+
+  private sea(x: number, z: number): number {
+    return swell(x, z, this.time);
+  }
+
+  /** A flash, flying sparks and a little dust where something hits. Never blood. */
+  private smack(x: number, y: number, z: number, big: boolean): void {
+    const c = this.stage!.camera.position;
+    // Close to your eyes it is drawn smaller, so you still see who you hit.
+    const near = Math.min(1, 0.25 + Math.hypot(c.x - x, c.y - y, c.z - z) * 0.2);
+    this.dots.spawn(big ? SMACK : POW, x, y, z, 0, 0, 0, near);
+    this.crown(SPARK, big ? 11 : 7, x, y, z, big ? 6.5 : 4.6, big ? 2.4 : 1.4, (big ? 1.25 : 1) * near);
+    if (near > 0.6) this.crown(FAINT, big ? 5 : 3, x, y - 0.1, z, big ? 2.2 : 1.4, 0.8, (big ? 1.4 : 1) * near);
+  }
+
+  // --- Things that happen once ---------------------------------------------------------------------
+
+  event(e: GameEvent, world: World): void {
+    if (!this.stage) return;
+    if (e.type === 'hook') {
+      this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0);
+      if (e.hit < 0) this.bump(e.tx, e.ty, e.tz, undefined, 0.3);
+    }
+    if (e.type === 'ping' && e.why === 'yell') this.hungry = 10;
+    if (e.type !== 'sound' || this.away(e.x, e.z) > FAR) return;
+    const who = nearest(world.players, e.x, e.z, 1.2);
+    const y = who?.y ?? landHeight(e.x, e.z);
+    const tall = who?.role === 'killer' ? 1.5 : 1;
+    if (e.name === 'punch' || e.name === 'hit') {
+      // On the side of the body that faces you, or the body would hide it.
+      const cam = this.stage.camera.position;
+      const d = Math.hypot(cam.x - e.x, cam.z - e.z) || 1;
+      const out = Math.min(0.5 * tall, d * 0.4);
+      const mine = who && this.stage.people[who.id]?.first;
+      if (!mine) this.smack(e.x + ((cam.x - e.x) / d) * out, y + 1.2 * tall, e.z + ((cam.z - e.z) / d) * out, e.name === 'hit');
+      else {
+        // You are the one hit: it bursts in front of your eyes, off to the side.
+        cam.toArray(EYE);
+        const way = this.stage.camera.getWorldDirection(this.at);
+        this.smack(EYE[0] + way.x * 1.5 + way.z * 0.7, EYE[1] - 0.35, EYE[2] + way.z * 1.5 - way.x * 0.7, e.name === 'hit');
+      }
+    } else if (e.name === 'thud') {
+      const o = nearest(world.props, e.x, e.z, 1);
+      if (o) this.bump(o.x, o.y, o.z, o.kind === 'ball' ? undefined : CHIP, 1);
+    } else if (e.name === 'eat') this.fed(world);
+    else if (e.name === 'yell') this.scream(world);
+    else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
+    else if (e.name === 'hide') this.rustle(e.x, e.z);
+    else if (e.name === 'cough') for (let i = 0; i < 3; i++) this.crown(STEAM, 3, e.x, y + 0.9, e.z, 0.7, 0.4, 0.9, -1e3, 0.35);
+    else if (e.name === 'snap') {
+      this.crown(DUST, 8, e.x, y + 0.08, e.z, 1.7, 0.6, 1, y, 0.4);
+      this.crown(CHIP, 5, e.x, y + 0.1, e.z, 1.2, 2.4, 0.7, y);
+    } else if (e.name === 'honk') this.crown(FAINT, 8, e.x, y + 0.8, e.z, 1.8, 0.8);
+    else if (e.name === 'bite') {
+      const k = this.mouth(world);
+      if (k) this.smack(this.at.x, this.at.y, this.at.z, true);
+    } else if (e.name === 'boo') {
+      this.dots.spawn(COLD_RING, e.x, y + 0.2, e.z);
+      this.crown(WISP, 9, e.x, y + 0.6, e.z, 2.4, 0.8, 1.2);
+    } else if (e.name === 'rise') {
+      // The dead come back: cold light gathers, then goes out.
+      for (let i = 0; i < 14 * MANY; i++) {
+        const a = Math.random() * TAU;
+        this.dots.spawn(WISP, e.x + Math.sin(a) * 1.3, y + rnd(0, 1.4), e.z + Math.cos(a) * 1.3, -Math.sin(a) * 1.9, rnd(0.2, 0.7), -Math.cos(a) * 1.9, 1.3, -1e3, i * 0.03);
+      }
+      this.dots.spawn(COLD_RING, e.x, y + 0.1, e.z, 0, 0, 0, 1, -1e3, 0.5);
+    }
+  }
+
+  private bump(x: number, y: number, z: number, bits: Look | undefined, force: number): void {
+    const ground = landHeight(x, z);
+    this.dots.spawn(POW, x, y, z, 0, 0, 0, 0.55 + force * 0.25, -1e3, 0, 0.7);
+    this.crown(FAINT, 4 + force * 3, x, y, z, 1.3 + force * 0.5, 0.6, 0.9 + force * 0.4, ground);
+    if (bits) this.crown(bits, 5 + force * 4, x, y, z, 1.8 + force, 2.6 + force, 1, ground);
+  }
+
+  /** Someone climbs into a hiding place, or out, or has a look inside. */
+  private rustle(x: number, z: number): void {
+    const spot = nearest(HIDING_SPOTS, x, z, 2.4);
+    if (!spot) return;
+    const bush = spot.kind === 'bush';
+    const high = bush ? 0.8 : 1;
+    if (bush) {
+      this.crown(LEAF, 16, spot.x, spot.y + high, spot.z, 1.5, 2.4, 1.15, spot.y, 0.55);
+      this.crown(GRASS, 8, spot.x, spot.y + 0.3, spot.z, 1.4, 1.8, 1, spot.y, 0.6);
+    } else this.crown(FAINT, 9, spot.x, spot.y + high * 0.6, spot.z, 1.1, 0.7, 1.4, spot.y, 0.55);
+    this.crown(this.soil(spot.x, spot.y, spot.z).dust, 6, spot.x, spot.y + 0.1, spot.z, 1.2, 0.3, 1, spot.y, 0.5);
+  }
+
+  /** The totem's mouth, in the world, kept in `at`. Returns how big it is drawn, or 0 when it is out of sight. */
+  private mouth(world: World, y = 0.42, z = 0.36): number {
+    const n = world.items.findIndex((i) => i.kind === 'totem');
+    const obj = this.stage!.items[n];
+    if (!obj?.visible) return 0;
+    obj.updateMatrixWorld();
+    obj.localToWorld(this.at.set(0, y, z));
+    return obj.scale.x;
+  }
+
+  private fed(world: World): void {
+    this.hungry = 0;
+    const k = this.mouth(world);
+    if (!k) return;
+    const { x, y, z } = this.at;
+    const floor = landHeight(x, z);
+    for (let bite = 0; bite < 3; bite++) for (let i = 0; i < 5 * MANY; i++) this.dots.spawn(CRUMB, x, y, z, rnd(-1.3, 1.3), rnd(1, 2.4), rnd(-1.3, 1.3), 0.6 + k * 0.5, floor, bite * 0.17);
+    this.crown(CHATTER, 5, x, y, z, 0.7, 0.5, 0.6 + k * 0.6);
+    this.crown(MOTE, 6, x, y + 0.2 * k, z, 0.9, 1.3, 1, -1e3, 0.25 * k);
+  }
+
+  private scream(world: World): void {
+    const k = this.mouth(world);
+    if (!k) return;
+    const { x, y, z } = this.at;
+    this.crown(STEAM, 12, x, y, z, 2.6, 0.7, 0.7 + k * 0.7);
+    this.dots.spawn(RAGE_RING, x, y - 0.1, z);
+    for (let i = 0; i < 6 * MANY; i++) this.dots.spawn(DROOL, x, y, z, rnd(-1.4, 1.4), rnd(0.6, 2), rnd(-1.4, 1.4), 1.2, landHeight(x, z));
+  }
+
+  // --- Every frame -----------------------------------------------------------------------------------
+
+  /** `talk` is above 0 while the totem speaks to you. */
+  update(world: World, me: number, dt: number, time: number, talk: number): void {
+    const { stage } = this;
+    if (!stage || this.memories.length !== world.players.length) return;
+    this.dt = Math.min(dt, 0.1);
+    this.time = time;
+    this.dots.begin(this.dt);
+    this.water.tick(this.dt, time, stage.camera);
+    this.burn();
+    world.players.forEach((p, i) => this.person(p, i, world));
+    const hunter = world.players.findIndex((p) => p.role === 'killer');
+    const hand = stage.people[hunter]?.handAt;
+    if (hand) this.rope.update(hand, this.dt, time);
+    this.things(world);
+    this.totem(world, talk);
+    this.sailing(world);
+    this.volcano();
+    this.falls();
+    this.mood(world, me);
+    this.dots.end();
+  }
+
+  private burn(): void {
+    this.fires.forEach((f, i) => {
+      const d = this.away(f.x, f.z);
+      if (d > 48) return;
+      const big = f.size > 0.7;
+      const top = f.y + f.size * (big ? 1.1 : 0.9);
+      this.fireDue[i] += this.dt * (big ? 9 : 2.2) * MANY;
+      if (this.fireDue[i] >= 1) {
+        this.fireDue[i] %= 1;
+        this.dots.spawn(EMBER, f.x + rnd(-0.22, 0.22) * f.size, f.y + rnd(0.3, 0.9) * f.size, f.z + rnd(-0.22, 0.22) * f.size, rnd(-0.5, 0.5), rnd(0.9, 2.1), rnd(-0.5, 0.5), big ? 1 : 0.7);
+      }
+      this.smokeDue[i] += this.dt * (big ? 2.4 : 0.9) * MANY;
+      if (this.smokeDue[i] >= 1) {
+        this.smokeDue[i] %= 1;
+        this.dots.spawn(SMOKE, f.x + rnd(-0.12, 0.12), top + rnd(0.15, 0.6) * f.size, f.z + rnd(-0.12, 0.12), rnd(-0.1, 0.25), rnd(0.75, 1.15), rnd(-0.15, 0.15), big ? 1.15 : 0.6);
+      }
+    });
+  }
+
+  private person(p: Player, i: number, world: World): void {
+    const m = this.memories[i];
+    const body = this.stage!.people[i];
+    const near = this.away(p.x, p.z);
+    const seen = near < FAR && !!body?.root.visible;
+    const own = !!body?.first;
+    const big = p.role === 'killer';
+    const size = big ? 1.55 : 1;
+    if (seen || own) {
+      if (p.status === 'ghost') this.haunt(p, m, world);
+      else {
+        this.water.watch(p, i, size, own, body.steps, body.cycle, this.dt);
+        this.legs(p, m, size, own);
+        this.head(p, body, own, size);
+      }
+      if (p.status === 'down') this.downed(p, world, own);
+      // Your own weapon draws its own trail.
+      if (p.swings !== m.swings && big && !own) {
+        const [s, c] = [Math.sin(p.aim), Math.cos(p.aim)];
+        this.dots.spawn(AIR, p.x + s * 1.5, p.y + 1.55, p.z + c * 1.5, s * 1.5, -0.5, c * 1.5);
+      }
+      if (p.swings !== m.swings && !big && p.status === 'up') {
+        // A small rush of air off the fist, also when it hits nothing.
+        const [s, c] = [Math.sin(p.aim), Math.cos(p.aim)];
+        for (let i = 0; i < 3; i++) this.dots.spawn(RUSH, p.x + s * 0.8 + c * rnd(-0.25, 0.25), p.y + rnd(0.95, 1.3), p.z + c * 0.8 - s * rnd(-0.25, 0.25), s * 4, 0, c * 4, 0.9, -1e3, 0.05);
+      }
+      if (p.hp > m.hp && p.status === 'up' && m.status === 'up') this.crown(MOTE, 8, p.x + (own ? Math.sin(p.aim) * 0.9 : 0), p.y + 0.9, p.z + (own ? Math.cos(p.aim) * 0.9 : 0), 0.7, 1);
+    }
+    if (near < FAR && p.status !== m.status) {
+      if (p.status === 'up' && m.status === 'down') {
+        this.crown(MOTE, 14, p.x, p.y + 0.5, p.z, 1.8, 2, 1.4);
+        this.dots.spawn(THUMP, p.x, p.y + 0.06, p.z, 0, 0, 0, 1.3);
+      }
+      // Everybody is told when somebody becomes a ghost, so everybody may see them go.
+      if (p.status === 'ghost') for (let k = 0; k < 9; k++) this.dots.spawn(WISP, p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.7), p.z + rnd(-0.3, 0.3), rnd(-0.4, 0.4), rnd(0.9, 2.2), rnd(-0.4, 0.4), rnd(1, 2), -1e3, k * 0.06);
+    }
+    if (big && p.status === 'up' && p.limp <= 0 && seen) this.cold(p, m, own);
+    m.grounded = p.grounded;
+    m.pose = p.pose;
+    m.hp = p.hp;
+    m.swings = p.swings;
+    m.status = p.status;
+    m.limp = p.limp;
+    m.fell = p.grounded ? 0 : Math.min(m.fell, p.vy);
+  }
+
+  /** Feet, belly and swimming. */
+  private legs(p: Player, m: Memory, size: number, own: boolean): void {
+    const { dt } = this;
+    if (p.hiding >= 0 || p.heldBy >= 0) return;
+    const speed = Math.hypot(p.vx, p.vz);
+    const [dx, dz] = speed > 0.3 ? [p.vx / speed, p.vz / speed] : [Math.sin(p.yaw), Math.cos(p.yaw)];
+    // In the water `splash.ts` does everything.
+    if (p.pose === Pose.swim || this.water.level(p.x, p.z) - p.y > 0.04) return;
+    if (p.limp > 0) {
+      // Rolling over the ground.
+      if (speed > 2 && p.y - landHeight(p.x, p.z) < 0.6) this.scrape(p, m, dx, dz, speed * 0.6);
+      if (m.limp <= 0) {
+        const { dust } = this.soil(p.x, p.y, p.z);
+        this.crown(dust, 5, p.x, p.y + 0.15, p.z, 1.5, 0.6, size);
+        // A moment later the whole weight comes down.
+        if (size > 1) for (let i = 0; i < 16 * MANY; i++) {
+          const a = i * 2.4;
+          this.dots.spawn(dust, p.x + Math.sin(a) * 0.9, p.y + 0.12, p.z + Math.cos(a) * 0.9, Math.sin(a) * rnd(1.6, 3), rnd(0.3, 0.8), Math.cos(a) * rnd(1.6, 3), 1.8, p.y, 0.5);
+        }
+      }
+      return;
+    }
+    if (p.grounded && !m.grounded && m.fell < -3) {
+      const force = Math.min(1.5, -m.fell / 11) * size;
+      const { dust, bits } = this.soil(p.x, p.y, p.z);
+      this.crown(dust, 6 + force * 6, p.x, p.y + 0.1, p.z, 1.6 + force * 1.7, 0.35, 0.8 + force * 0.5, p.y, 0.22 * size);
+      if (bits) this.crown(bits, 3 + force * 5, p.x, p.y + 0.05, p.z, 1.5 + force, 1.6 + force, 1, p.y, 0.25 * size);
+      // Out ahead of your own feet, where you can see it.
+      if (own) for (let i = 0; i < (4 + force * 6) * MANY; i++) {
+        const a = p.aim + rnd(-0.9, 0.9);
+        this.dots.spawn(dust, p.x + Math.sin(a) * 1.1, p.y + 0.12, p.z + Math.cos(a) * 1.1, Math.sin(a) * (2 + force * 2), rnd(0.5, 1.3), Math.cos(a) * (2 + force * 2), 1.1 + force * 0.5, p.y);
+        if (bits) this.dots.spawn(bits, p.x + Math.sin(a) * 1.1, p.y + 0.1, p.z + Math.cos(a) * 1.1, Math.sin(a) * 2, rnd(2, 3.6), Math.cos(a) * 2, 1.1, p.y);
+      }
+      if (force > 0.6) this.dots.spawn(THUMP, p.x, p.y + 0.06, p.z, 0, 0, 0, force);
+    }
+    // Pushing off.
+    if (!p.grounded && m.grounded && p.vy > 3) this.crown(this.soil(p.x, p.y - p.vy * dt, p.z).dust, 4, p.x, p.y + 0.05, p.z, 0.9, 0.2, 0.75 * size, p.y - 0.1);
+    if (p.pose === Pose.dive) {
+      if (m.pose !== Pose.dive) this.crown(FAINT, 6, p.x - dx * 0.3, p.y + 0.4, p.z - dz * 0.3, 1, 0.3, 1.1);
+      m.trail += dt * 26 * MANY;
+      if (m.trail >= 1) {
+        m.trail = 0;
+        // Air rushing past, wide of the body so that it frames your own view too.
+        const side = rnd(-1, 1) > 0 ? 1 : -1;
+        const w = rnd(own ? 0.9 : 0.35, own ? 1.6 : 0.8) * side;
+        this.dots.spawn(RUSH, p.x + dx * 0.9 + dz * w, p.y + rnd(0.1, 1), p.z + dz * 0.9 - dx * w, -dx * 5, 0, -dz * 5);
+      }
+      return;
+    }
+    if (p.pose === Pose.slide) return this.scrape(p, m, dx, dz, speed);
+    if (!p.grounded || speed < 1.2) return;
+
+    // Footsteps: one puff for every step, bigger when running.
+    const run = Math.min(1, speed / (6 * (size > 1 ? 0.85 : 1)));
+    // Whenever a foot really comes down.
+    const steps = this.stage!.people[p.id]?.steps ?? 0;
+    if (steps === m.steps) return;
+    m.steps = steps;
+    m.foot = -m.foot;
+    const x = p.x + dz * 0.13 * m.foot * size - dx * 0.1;
+    const z = p.z - dx * 0.13 * m.foot * size - dz * 0.1;
+    const { dust, bits } = this.soil(x, p.y, z);
+    const n = Math.ceil((1 + run * 2.4) * MANY);
+    // Your own steps are out of view, so throw them a little forward and keep them low.
+    const back = own ? 0.3 : 0.9;
+    for (let i = 0; i < n; i++) this.dots.spawn(dust, x + rnd(-0.07, 0.07), p.y + 0.07, z + rnd(-0.07, 0.07), -dx * back * run + rnd(-0.4, 0.4), rnd(0.25, 0.7), -dz * back * run + rnd(-0.4, 0.4), (0.55 + run * 0.55) * size, p.y);
+    if (bits && run > 0.55) for (let i = 0; i < 3 * MANY; i++) this.dots.spawn(bits, x, p.y + 0.04, z, -dx * rnd(0.6, 2) + rnd(-0.6, 0.6), rnd(1.1, 2.4), -dz * rnd(0.6, 2) + rnd(-0.6, 0.6), 0.9, p.y);
+  }
+
+  /** Sliding along on your belly: a plume to both sides. */
+  private scrape(p: Player, m: Memory, dx: number, dz: number, speed: number): void {
+    if (speed < 1) return;
+    m.trail += this.dt * (8 + speed * 4) * MANY;
+    const { dust, bits } = this.soil(p.x, p.y, p.z);
+    while (m.trail >= 1) {
+      m.trail -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const out = side * rnd(0.5, 1.5);
+      const x = p.x + dz * side * 0.25 + dx * rnd(-0.4, 0.5);
+      const z = p.z - dx * side * 0.25 + dz * rnd(-0.4, 0.5);
+      this.dots.spawn(dust, x, p.y + 0.08, z, dx * speed * 0.35 + dz * out, rnd(0.4, 1), dz * speed * 0.35 - dx * out, 1.05, p.y);
+      if (bits && Math.random() < 0.6) this.dots.spawn(bits, x, p.y + 0.06, z, dx * speed * 0.5 + dz * out * 1.6, rnd(1.4, 2.8), dz * speed * 0.5 - dx * out * 1.6, 1.1, p.y);
+    }
+  }
+
+  /** Anyone who is knocked silly. */
+  private head(p: Player, body: { root: THREE.Object3D }, own: boolean, size: number): void {
+    if (own || p.status !== 'up' || (p.limp <= 0 && p.stun < 0.3)) return;
+    body.root.updateMatrixWorld();
+    const at = body.root.localToWorld(this.at.set(0, 1.42, 0));
+    // Quiet: three pale specks that wander round, and dust that comes off now and then.
+    const fade = Math.min(1, Math.max(p.limp, p.stun) * 2);
+    for (let i = 0; i < 3; i++) {
+      const a = this.dots.now * 2.6 + (i / 3) * TAU;
+      this.dots.pin(DAZE, at.x + Math.sin(a) * 0.4 * size, at.y + (0.24 + Math.sin(a * 2 + i) * 0.07) * size, at.z + Math.cos(a) * 0.4 * size, 1 + 0.3 * Math.cos(a * 1.7), fade);
+    }
+    if (this.often('daze', 5)) this.dots.spawn(DAZED, at.x + rnd(-0.3, 0.3) * size, at.y + rnd(-0.1, 0.1), at.z + rnd(-0.3, 0.3) * size, rnd(-0.3, 0.3), rnd(0.2, 0.5), rnd(-0.3, 0.3), size);
+  }
+
+  /** A heart that beats over somebody who needs help, faster as time runs out. */
+  private downed(p: Player, world: World, own: boolean): void {
+    const pace = 0.75 + (1 - Math.min(1, p.bleed / 40)) * 1.1;
+    const beat = (this.dots.now * pace) % 1;
+    const thump = Math.max(0, Math.sin(beat * 9)) * Math.exp(-beat * 5);
+    const helper = world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && dist(p, q) < REACH + 0.4);
+    if (!own) this.dots.pin(HEART, p.x, p.y + 1.18 + (helper ? helper.hold * 0.06 : 0), p.z, 1 + thump * 0.45 + (helper ? helper.hold * 0.12 : 0), 1, Math.sin(this.dots.now * 1.6) * 0.1);
+    // Held, not thrown, so that it is gone the moment they are helped or lost.
+    if (p.heldBy < 0) this.dots.pin(CALL, p.x, p.y + 0.07, p.z, 0.8 + 1.9 * (1 - (1 - beat) ** 2), Math.min(1, beat * 9) * (1 - beat) ** 1.3);
+    if (!helper) return;
+    // Warmth winds up round the body while a friend helps.
+    if (this.often(HELPS[p.id], 10 + helper.hold * 6)) {
+      const a = this.dots.now * 5;
+      for (const k of [0, Math.PI]) this.dots.spawn(MOTE, p.x + Math.sin(a + k) * 0.6, p.y + 0.1, p.z + Math.cos(a + k) * 0.6, Math.cos(a + k) * 1.1, 1.1, -Math.sin(a + k) * 1.1);
+    }
+  }
+
+  private haunt(p: Player, m: Memory, world: World): void {
+    if (!this.stage!.people[p.id].root.visible && world.phase !== 'over') return;
+    m.trail += this.dt * (3 + p.speed * 1.2) * MANY;
+    if (m.trail < 1) return;
+    m.trail = 0;
+    this.dots.spawn(WISP, p.x + rnd(-0.25, 0.25), p.y + rnd(-0.1, 0.5), p.z + rnd(-0.25, 0.25), -p.vx * 0.15 + rnd(-0.2, 0.2), rnd(0.1, 0.5), -p.vz * 0.15 + rnd(-0.2, 0.2));
+  }
+
+  /** The killer brings the cold along: a breath now and then, and mist that crawls after the feet. */
+  private cold(p: Player, m: Memory, own: boolean): void {
+    m.breath += this.dt;
+    const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+    if (m.breath > 2.3) {
+      m.breath = rnd(0, 0.3);
+      // Your own breath is only a hint at the bottom of the view.
+      const out = own ? 1.1 : 0.85;
+      const y = p.y + (own ? 1.35 : MOUTH);
+      // It leaves below the hood and sinks away to one side, so it never covers his eyes.
+      const side = Math.random() < 0.5 ? -1 : 1;
+      for (let i = 0; i < (own ? 2 : 7) * MANY; i++) {
+        const over = side * rnd(0.6, 1.3);
+        this.dots.spawn(BREATH, p.x + s * out + c * side * 0.35, y, p.z + c * out - s * side * 0.35, s * 0.4 + c * over + p.vx * 0.9, rnd(-0.6, -0.2), c * 0.4 - s * over + p.vz * 0.9, rnd(0.8, 1.3) * (own ? 0.6 : 1), -1e3, i * 0.07, own ? 0.5 : 1);
+      }
+    }
+    // Not close to your eyes: there it only hides his legs.
+    if (this.often('creep', 4 + p.speed) && p.pose !== Pose.swim && (own || this.away(p.x, p.z) > 8)) this.dots.spawn(CREEP, p.x + rnd(-0.7, 0.7), p.y + 0.22, p.z + rnd(-0.7, 0.7), rnd(-0.35, 0.35), 0.05, rnd(-0.35, 0.35), 1, p.y);
+  }
+
+  private things(world: World): void {
+    const { stage } = this;
+    world.items.forEach((item, i) => {
+      const was = this.holders[i];
+      this.holders[i] = item.holder;
+      if (was === item.holder) return;
+      const from = this.moving[world.props.length + i];
+      if (item.holder === IN_BOAT) this.fitted();
+      else if (was === IN_BOAT) this.crown(SOOT, 8, ...this.motor(), 1.6, 1);
+      else if (was === ON_GROUND && (item.holder >= 0 || item.holder === GONE)) {
+        // Whoever stands closest took it.
+        const who = world.players[item.holder] ?? nearest(world.players.filter((p) => p.status === 'up'), from.x, from.z, 3);
+        if (who && this.away(from.x, from.z) < FAR) this.taken(from, who, stage!.people[who.id].first, isPart(item) || item.kind === 'totem');
+      }
+    });
+    // Sudden stops, measured over a tenth of a second so that steps in the network do not count.
+    this.looked += this.dt;
+    if (this.looked < 0.1) return;
+    const span = this.looked;
+    this.looked = 0;
+    const props = world.props.length;
+    this.moving.forEach((o, i) => {
+      const obj = i < props ? stage!.props[i] : stage!.items[i - props];
+      if (!obj) return;
+      const { x, y, z } = obj.position;
+      const vx = (x - o.x) / span;
+      const vy = (y - o.y) / span;
+      const vz = (z - o.z) / span;
+      const held = i < props ? world.players.some((p) => p.grip === i) : world.items[i - props].holder !== ON_GROUND;
+      const jumped = Math.hypot(vx, vz) > 30;
+      o.quiet += span;
+      if (!held && !jumped && o.quiet > 0.25 && this.away(x, z) < 30) {
+        const stopped = Math.max(vy > o.vy + 1.5 && o.vy < -2.4 ? vy - o.vy : 0, Math.hypot(o.vx, o.vz) - Math.hypot(vx, vz) > 2.2 ? Math.hypot(o.vx - vx, o.vz - vz) : 0);
+        const top = this.water.level(x, z) + 0.1;
+        const wet = y < top && o.y >= top;
+        if (wet) this.water.enter(x, z, Math.min(1, 0.15 + Math.hypot(vx, vy, vz) * 0.05) * (i < props ? 1.2 : 0.7), vx * 0.3, vz * 0.3);
+        else if (stopped > 2.4) {
+          o.quiet = 0;
+          const force = Math.min(1.4, stopped / 7);
+          const small = i >= props;
+          const kind = small ? world.items[i - props].kind : world.props[i].kind;
+          const low = landHeight(x, z);
+          const foot = y - low < 0.8 ? low + 0.06 : y - 0.2;
+          this.crown(this.soil(x, y - 0.4, z).dust, 3 + force * 6, x, foot, z, 1 + force * 1.3, 0.35, (small ? 0.65 : 1) + force * 0.3, low, small ? 0.08 : 0.35);
+          if (force > 0.45) {
+            const bits = kind === 'coconut' ? SHELL : kind === 'crate' || kind === 'keg' || kind === 'log' ? CHIP : undefined;
+            if (bits) this.crown(bits, 3 + force * 5, x, y, z, 1.5, 2.2 + force, small ? 0.7 : 1, low, 0.2);
+            if (kind === 'coconut') this.crown(DROP, 4, x, y, z, 1.2, 1.8, 0.6, low);
+          }
+        }
+      }
+      if (held || jumped) o.vx = o.vy = o.vz = 0;
+      else {
+        o.vx = vx;
+        o.vy = vy;
+        o.vz = vz;
+      }
+      o.x = x;
+      o.y = y;
+      o.z = z;
+    });
+  }
+
+  /** Sparkles fly from where it lay into the hands that took it. */
+  private taken(from: { x: number; y: number; z: number }, who: Player, own: boolean, special: boolean): void {
+    const [tx, ty, tz] = own ? [who.x + Math.sin(who.aim) * 0.7, who.y + 1.15, who.z + Math.cos(who.aim) * 0.7] : [who.x, who.y + 0.9, who.z];
+    const n = Math.ceil((special ? 18 : 10) * MANY);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = [from.x + rnd(-0.22, 0.22), from.y + rnd(0.05, 0.4), from.z + rnd(-0.22, 0.22)];
+      this.dots.spawn(PULL, x, y, z, (tx - x) * 2.6, (ty - y) * 2.6 + 0.9, (tz - z) * 2.6, special ? 1.35 : 1, -1e3, i * 0.018);
+    }
+    this.dots.spawn(THUMP, from.x, landHeight(from.x, from.z) + 0.08, from.z, 0, 0, 0, special ? 0.6 : 0.4);
+    if (special) this.crown(MOTE, 8, from.x, from.y + 0.2, from.z, 0.9, 1.4);
+  }
+
+  private motor(): [number, number, number] {
+    this.stage!.boat.updateMatrixWorld();
+    const { x, y, z } = this.stage!.boat.localToWorld(this.at.set(0, 0.75, -2.95));
+    return [x, y, z];
+  }
+
+  /** A part goes into the boat. */
+  private fitted(): void {
+    const [x, y, z] = this.motor();
+    if (this.away(x, z) > 60) return;
+    this.dots.spawn(POW, x, y, z, 0, 0, 0, 1.2);
+    this.crown(SPARK, 16, x, y, z, 4.5, 3.4, 1.1);
+    this.crown(MOTE, 14, x, y, z, 1.4, 2, 1.3);
+    this.crown(STEAM, 7, x, y, z, 1.2, 1.2, 1.4);
+  }
+
+  private sailing(world: World): void {
+    // Everybody sees the engine turn over, whoever is pulling.
+    if (world.engine > this.engine + 1e-4) this.running = 0.5;
+    this.engine = world.engine;
+    this.running -= this.dt;
+    const going = world.engine >= 1 && (world.sailing > 0 || world.phase === 'over');
+    if (!going && this.running <= 0) return;
+    const [x, y, z] = this.motor();
+    if (this.away(x, z) > 60) return;
+    const cough = going ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(this.time * 7));
+    if (this.often('soot', going ? 11 : 16 * cough)) this.dots.spawn(SOOT, x + rnd(-0.1, 0.1), y, z + rnd(-0.1, 0.1), rnd(-0.4, 0.4), rnd(0.9, 1.7), rnd(-0.4, 0.4), going ? 0.85 : 1.15);
+    if (!going && this.often('spit', 5)) this.crown(SPARK, 3, x, y - 0.1, z, 2, 1.6, 0.8);
+    if (!going) return;
+    // The propeller churns up the water.
+    const { x: sx, z: sz } = this.stage!.boat.localToWorld(this.at.set(0, 0, -3.5));
+    const [bx, bz] = [sx - x, sz - z];
+    const l = Math.hypot(bx, bz) || 1;
+    const top = this.sea(sx, sz);
+    if (this.often('churn', 22)) this.dots.spawn(FOAM, sx + rnd(-0.3, 0.3), top + 0.05, sz + rnd(-0.3, 0.3), (bx / l) * rnd(1.4, 3), rnd(0.5, 1.4), (bz / l) * rnd(1.4, 3), 1.15, top - 0.1);
+    if (this.often('spray', 26)) this.dots.spawn(DROP, sx, top + 0.05, sz, (bx / l) * rnd(1, 3) + rnd(-0.9, 0.9), rnd(1.6, 3.4), (bz / l) * rnd(1, 3) + rnd(-0.9, 0.9), 1, top - 0.1);
+  }
+
+  private totem(world: World, talk: number): void {
+    this.hungry = Math.max(0, this.hungry - this.dt);
+    const starving = this.hungry > 0 || world.bloodMoon;
+    const k = this.mouth(world, 0.4, 0.4);
+    if (!k || this.away(this.at.x, this.at.z) > 26) return;
+    const { x, y, z } = this.at;
+    const floor = landHeight(x, z);
+    if (talk > 0 && this.often('chatter', 8)) this.dots.spawn(CHATTER, x, y, z, rnd(-0.5, 0.5), rnd(0.2, 0.7), rnd(-0.5, 0.5), 0.55 + k * 0.6);
+    if (starving && this.often('drool', 2.5)) this.dots.spawn(DROOL, x + rnd(-0.08, 0.08) * k, y - 0.05 * k, z + rnd(-0.08, 0.08) * k, 0, 0, 0, 0.6 + k * 0.6, floor);
+    if (!starving) return;
+    // Two quick beats, then a rest.
+    const beat = (this.dots.now * 0.9) % 1;
+    const pulse = Math.exp(-beat * 6) + Math.exp(-Math.abs(beat - 0.28) * 9) * 0.7;
+    this.mouth(world, 0.55, 0);
+    const c = this.at;
+    this.dots.pin(RAGE, c.x, c.y, c.z, k * (0.85 + pulse * 0.25), 0.25 + pulse * 0.75);
+  }
+
+  /** Spray where water falls. */
+  private falls(): void {
+    for (const f of this.waters) {
+      if (this.away(f.x, f.z) > 40) continue;
+      const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
+      const at = rnd(-0.5, 0.5) * f.w;
+      const [x, z] = [f.x + c * at + s * 0.4, f.z - s * at + c * 0.4];
+      // A wide soft bank that drifts off down the stream.
+      const wide = rnd(-1.5, 1.5) * f.w;
+      if (this.often('fall', 9)) this.dots.spawn(SPRAY, f.x + c * wide + s * rnd(0.3, 1.6), f.y0 + rnd(0.2, 0.6), f.z - s * wide + c * rnd(0.3, 1.6), s * rnd(0.5, 1.6) + rnd(-0.3, 0.3), rnd(0.15, 0.6), c * rnd(0.5, 1.6) + rnd(-0.3, 0.3));
+      if (this.often('drops', 14)) this.dots.spawn(DROP, x, f.y0 + 0.1, z, s * rnd(0.3, 1.6) + rnd(-0.8, 0.8), rnd(1.2, 2.8), c * rnd(0.3, 1.6) + rnd(-0.8, 0.8), 0.9, f.y0 - 0.1);
+    }
+  }
+
+  private volcano(): void {
+    if (!LAVA) return;
+    const d = this.away(LAVA.x, LAVA.z);
+    if (d < 280 && this.often('plume', 2.2)) this.dots.spawn(PLUME, LAVA.x + rnd(-1.6, 1.6), LAVA.y + rnd(0.6, 1.8), LAVA.z + rnd(-1.6, 1.6), rnd(-0.2, 0.7), rnd(1.5, 2.4), rnd(-0.3, 0.4));
+    if (d > 55) return;
+    if (this.often('spatter', 5)) this.dots.spawn(EMBER, LAVA.x + rnd(-3, 3), LAVA.y + 0.2, LAVA.z + rnd(-3, 3), rnd(-0.6, 0.6), rnd(1.6, 3.6), rnd(-0.6, 0.6), 1.9);
+    if (!this.often('bubble', 4)) return;
+    const a = Math.random() * TAU;
+    const r = Math.sqrt(Math.random()) * 3.5;
+    const [x, z] = [LAVA.x + Math.sin(a) * r, LAVA.z + Math.cos(a) * r];
+    this.dots.spawn(BUBBLE, x, LAVA.y + 0.05, z, 0, 0.1, 0);
+    for (let i = 0; i < 5 * MANY; i++) this.dots.spawn(LAVA_DROP, x, LAVA.y + 0.25, z, rnd(-1.3, 1.3), rnd(1.6, 3.2), rnd(-1.3, 1.3), 1, LAVA.y - 0.2, 1);
+  }
+
+  /** In the red night the killer's cold is no longer blue. */
+  private blush(red: boolean): void {
+    BREATH.color.set('#8497b4').lerp(BLUSH, red ? 0.7 : 0);
+    CREEP.color.set('#7288a2').lerp(BLUSH, red ? 0.7 : 0);
+  }
+
+  /** The big moments: the blood moon, getting away, and not getting away. */
+  private mood(world: World, me: number): void {
+    const cam = this.stage!.camera.position;
+    const ground = Math.max(0, landHeight(cam.x, cam.z));
+    const mine = world.players[me];
+    const around = (l: Look, low: number, high: number, vx: number, vy: number, vz: number, near = 2, far = 13) => {
+      const a = Math.random() * TAU;
+      const r = rnd(near, far);
+      const [x, z] = [cam.x + Math.sin(a) * r, cam.z + Math.cos(a) * r];
+      this.dots.spawn(l, x, Math.max(0, landHeight(x, z)) + rnd(low, high), z, vx + rnd(-0.25, 0.25), vy * rnd(0.6, 1.3), vz + rnd(-0.25, 0.25));
+    };
+    if (world.bloodMoon && !this.red) {
+      this.dots.spawn(RED_WAVE, cam.x, ground + 0.25, cam.z);
+      for (let i = 0; i < 34 * MANY; i++) around(RED_MIST, 0.1, 0.5, 0, 0.35, 0, 4, 15);
+      for (let i = 0; i < 70 * MANY; i++) around(RED_EMBER, 0, 1.6, 0, 1.6, 0);
+    }
+    if (world.bloodMoon !== this.red) this.blush(world.bloodMoon);
+    this.red = world.bloodMoon;
+    if (world.phase === 'over' && mine) {
+      const won = didWin(mine, world.players);
+      if (!this.over) {
+        if (won) for (let i = 0; i < 46 * MANY; i++) around(LANTERN, 0.2, 5, 0.1, 0.5, 0, 3, 16);
+        else for (let i = 0; i < 22 * MANY; i++) around(CLOSING, 0.2, 1.1, 0, 0.15, 0, 3, 11);
+      }
+      this.over = true;
+      if (won && this.often('lanterns', 7)) around(LANTERN, 0, 2.5, 0.1, 0.5, 0, 4, 17);
+      if (!won) {
+        if (this.often('ash', 16)) around(ASH_FALL, 2.5, 5, 0.35, 0, 0.1, 1.5, 9);
+        if (this.often('close', 3)) around(CLOSING, 0.1, 0.8, 0, 0.1, 0, 3, 10);
+      }
+    } else if (world.bloodMoon) {
+      if (this.often('red', 12)) around(RED_EMBER, 0, 3.4, 0.4, 0.4, 0.1, 2, 14);
+    }
+  }
+}
+
+const SOILS: Record<'boards' | 'ash' | 'sand' | 'path' | 'grass', { dust: Look; bits?: Look }> = {
+  boards: { dust: FAINT }, ash: { dust: ASHY }, sand: { dust: SANDY, bits: GRAINS }, path: { dust: DUST }, grass: { dust: GREEN, bits: GRASS },
+};
+const RUSH = look(Shape.line, '#dbe8f2', { alpha: 0.15, life: [0.2, 0.3], size: [0.007, 0.011], stretch: 7, lit: 0.6, glow: 0.3 });
+/** Slows down just as it reaches the hands. */
+const PULL = look(Shape.glow, '#ffc661', { bright: 1.3, life: [0.42, 0.6], size: [0.045, 0.075], grow: 0.35, lit: 0, glow: 1, drag: 2.6, gravity: 1, spin: 6 });
+const EYE = [0, 0, 0];
+const HELPS = Array.from({ length: 8 }, (_, i) => `help${i}`);
+
+function nearest<T extends { x: number; z: number }>(list: readonly T[], x: number, z: number, within: number): T | undefined {
+  let best: T | undefined;
+  for (const o of list) {
+    const d = Math.hypot(o.x - x, o.z - z);
+    if (d < within) [best, within] = [o, d];
+  }
+  return best;
+}

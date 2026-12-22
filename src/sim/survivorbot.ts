@@ -1,0 +1,1309 @@
+/** How computer survivors, and the traitor among them, spend a night on the island. */
+import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, type GameEvent, type Item, type Player } from './game';
+import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
+import { angleBetween, reach } from './move';
+import { clearWalk, open } from './path';
+import { Body, angleTo, type Goal } from './botbody';
+import type { Bots, Brain, Haunt } from './bots';
+import { nearestFirst } from './killerbot';
+import { Fixer } from './fixerbot';
+import { Tracker } from './trackerbot';
+
+type Job =
+  | { do: 'explore'; haunt: Haunt; route: Vec2[]; pause: number }
+  | { do: 'fetch'; item: number; shown: number }
+  | { do: 'deliver' }
+  | { do: 'free'; item: number }
+  | { do: 'trail'; nest: number }
+  | { do: 'wait'; until: number }
+  | { do: 'boat' }
+  | { do: 'rescue'; who: number }
+  | { do: 'feed' }
+  | { do: 'follow'; who: number; until: number; side: number; at?: Vec2; still: number; far?: number }
+  | { do: 'lead'; who: number; item: number; until: number }
+  | { do: 'rob'; until: number }
+  | { do: 'stash'; to: Vec2 }
+  | { do: 'catch'; who: number; until: number };
+
+interface Threat extends Vec2 {
+  y: number;
+  vx: number;
+  vz: number;
+  aim: number;
+  seen: number;
+}
+
+const FAR = 999;
+/** Errands nobody drops halfway for another errand. */
+const SMALL = new Set(['explore', 'follow', 'feed']);
+
+export class SurvivorBrain implements Brain {
+  readonly body: Body;
+  private readonly fixer: Fixer;
+  private readonly tracker: Tracker;
+  job?: Job;
+  /** What it is up to, for the test bench. */
+  mood = 'new';
+  // Who they are.
+  private nerve: number;
+  private calm: number;
+  private social: number;
+  private greedy: number;
+  // What they know.
+  private threat?: Threat;
+  private notice = 0;
+  private known = new Map<number, { x: number; z: number; y: number }>();
+  private banned = new Map<string, number>();
+  private visited = new Map<Haunt, number>();
+  private fallen = new Map<number, Vec2>();
+  // What they are in the middle of.
+  private startled = 0;
+  private fleeing = false;
+  private hearts = 3;
+  /** When it last got hurt. */
+  private hurt = -99;
+  /** It was dragged out of a hiding place. No more of those until then. */
+  private exposed = 0;
+  private jobFrom = 0;
+  /** Rubbing its eyes until then. */
+  private dozy = -1;
+  /** Did something for the others, so a traitor has a good name to lose. */
+  private useful = false;
+  private boldUntil = 0;
+  private shyUntil = 0;
+  private helpUntil = -99;
+  /** On its own with nothing to show for it since then. */
+  private aloneSince = 0;
+  private lurking = 0;
+  /** When it put the last part down for somebody else to fit. */
+  private offered = 0;
+  private refuge?: { to: Goal; until: number; spot: number };
+  private lookBack = 0;
+  private breath = 0;
+  private hid = 0;
+  private patience = 0;
+  private uneasy = 0;
+  private uneasyNext = 0;
+  private lampBack = 0;
+  private throwNext = 0;
+  private windup = false;
+  private gaze = 0;
+  private gazeTime = 0;
+  private tipped?: { place: Vec2; until: number };
+  private totemSince = -99;
+  private totemNext = 0;
+  private followNext: number;
+  /** It takes people a while to see what the marks on the ground are for. */
+  private trailFrom: number;
+  private greeted = 0;
+  private boatSince = -1;
+  // The traitor's side of things.
+  private turn: number;
+  private robNext = 0;
+  private hopNext = 0;
+  private robbed = -99;
+  private harm = 0;
+  // What everyone can see on the screen.
+  private fitted = 0;
+  private alarm = 0;
+  private readonly wise = new Map<number, boolean>();
+
+  constructor(private bots: Bots, private p: Player) {
+    const { rng } = bots;
+    this.body = new Body(bots.game, bots.planner, rng, p, 0.8 + rng() * 0.45);
+    this.fixer = new Fixer(bots, p, this.body, this.known);
+    this.tracker = new Tracker(bots, p, this.body, this.known);
+    this.nerve = rng();
+    this.calm = rng();
+    this.social = rng();
+    this.greedy = rng();
+    this.followNext = 15 + rng() * 40;
+    this.turn = 60 + rng() * 70;
+    this.trailFrom = 35 + rng() * 110;
+  }
+
+  private get now() {
+    return this.bots.now;
+  }
+  private get world() {
+    return this.bots.game.world;
+  }
+  private get o() {
+    return this.body.orders;
+  }
+
+  hear(e: GameEvent): void {
+    if (e.type === 'tip' && e.to === this.p.id) {
+      // The totem names a place. It lies more when it is hungry, and people learn to doubt it.
+      if (!/fuel can|battery|propeller/i.test(e.text)) return;
+      const place = PLACES.find((q) => q.name === e.place || e.text.includes(q.name));
+      if (place && this.bots.chance(0.8)) this.tipped = { place, until: this.now + 90 };
+    } else if (e.type === 'ping' && e.why === 'boat') {
+      // The boat makes a noise, and one part fewer is in it: someone just took it.
+      const fitted = this.world.items.filter((i) => i.holder === IN_BOAT).length;
+      if (fitted < this.fitted) this.alarm = this.now + 24;
+      this.fitted = fitted;
+    } else if (e.type === 'sound' && (e.name === 'hit' || e.name === 'swing') && dist(e, this.p) < 14 && dist(e, this.p) > 3) {
+      this.uneasyNext = Math.min(this.uneasyNext, this.now);
+    }
+  }
+
+  think(): void {
+    const { p, o, world } = this;
+    o.use = false;
+    o.look = undefined;
+    o.shun = undefined;
+    o.panic = false;
+    o.pitch = 0;
+    if (world.phase !== 'play') {
+      this.body.halt();
+      this.mood = 'waking';
+      this.lookAbout(1.3, 1.2);
+      return;
+    }
+    if (this.dozy < 0) this.dozy = this.now + this.bots.rng() ** 2 * 6;
+    this.watch();
+    if (this.now < this.dozy && this.heartbeat() <= 0) {
+      this.body.halt();
+      return this.lookAbout(1.6, 0.9);
+    }
+    this.lamp();
+    if (p.hiding >= 0) return this.hidden();
+    if (this.danger()) return;
+    if (this.untie()) return;
+    if (this.wary()) return;
+    if (p.role === 'traitor') this.whisper();
+    this.work();
+  }
+
+  // --- Eyes, ears and memory -----------------------------------------------------------
+
+  private get killer(): Player | undefined {
+    const k = this.bots.game.killer;
+    return k && k.status === 'up' ? k : undefined;
+  }
+
+  /** The pounding heart everyone gets when the killer is near. It says how close, not where. */
+  private heartbeat(): number {
+    const k = this.killer;
+    return k && this.world.killerWait <= 0 ? Math.max(0, 1 - dist(k, this.p) / 22) : 0;
+  }
+
+  private watch(): void {
+    const { p, bots } = this;
+    const k = this.killer;
+    if (k) {
+      const d = dist(p, k);
+      const sharp = !!this.threat && this.now - this.threat.seen < 2;
+      if (d < 2 || bots.sees(p, k, 34, sharp ? 1.5 : 1)) {
+        this.notice += sharp ? 1 : 0.1 * clamp(20 / Math.max(d, 3), 0.7, 5) * (0.7 + this.calm * 0.5);
+        if (this.notice >= 1) this.threat = { x: k.x, z: k.z, y: k.y, vx: k.vx, vz: k.vz, aim: k.aim, seen: this.now };
+      } else {
+        this.notice = Math.max(0, Math.min(1, this.notice) - 0.04);
+        // Boots behind you, and you can hear from which side.
+        if (this.world.killerWait <= 0 && k.grounded && d < (k.speed > 4.5 ? 13 : k.speed > 1.5 ? 7.5 : 0) && bots.chance(0.1 + this.calm * 0.1)) {
+          this.notice = 1;
+          const off = d * 0.15;
+          this.threat = { x: k.x + bots.range(-off, off), z: k.z + bots.range(-off, off), y: k.y, vx: k.vx, vz: k.vz, aim: k.aim, seen: this.now };
+        }
+      }
+      if (p.hp < this.hearts && d < 14) {
+        // That hurt. Whatever it was doing can wait.
+        this.hurt = this.now;
+        this.notice = 1;
+        this.threat = { x: k.x, z: k.z, y: k.y, vx: k.vx, vz: k.vz, aim: k.aim, seen: this.now };
+        if (this.now - this.hid < 25) this.exposed = this.now + 80;
+        if (!this.fleeing) {
+          this.fleeing = true;
+          this.refuge = undefined;
+          this.breath = 0;
+          this.startled = this.now;
+          this.lookBack = this.now + 1 + bots.rng();
+        }
+      }
+    }
+    this.hearts = p.hp;
+    for (const i of this.world.items) {
+      const seenAt = this.known.get(i.id);
+      if (i.holder === ON_GROUND && i.lost <= 0) {
+        const far = isPart(i) ? 21 : i.kind === 'totem' ? 24 : 12;
+        if (dist(i, p) < 1.8 || bots.sees(p, i, far, 1)) {
+          this.known.set(i.id, { x: i.x, z: i.z, y: i.y });
+          continue;
+        }
+      }
+      // It is not where it was.
+      if (seenAt && dist(seenAt, p) < 7 && dist(seenAt, i) + (i.holder === ON_GROUND ? 0 : FAR) > 2.5 && bots.sees(p, seenAt, 7, 1.2)) this.known.delete(i.id);
+      if (i.holder === IN_BOAT) this.known.delete(i.id);
+    }
+    for (const i of this.world.items) {
+      if (i.kind !== 'snare' && !i.fake) continue;
+      if (i.holder !== ON_GROUND) {
+        this.wise.delete(i.id);
+        this.body.minding.delete(i.id);
+      }
+      if (i.holder !== ON_GROUND || dist(i, p) > 6) continue;
+      // Some people look where they put their feet.
+      if (!this.wise.has(i.id) && bots.sees(p, i, 5, 0.8)) {
+        const wise = bots.chance(0.3 + this.calm * 0.45);
+        this.wise.set(i.id, wise);
+        if (wise) this.body.minding.add(i.id);
+        if (wise) this.ban(`fetch${i.id}`, 60);
+      }
+    }
+    // The totem is on everyone's map, and so are the parts under a blood moon.
+    for (const i of this.world.items) {
+      if (i.holder === ON_GROUND && i.lost <= 0 && (i.kind === 'totem' || (this.world.bloodMoon && isPart(i)))) this.known.set(i.id, { x: i.x, z: i.z, y: i.y });
+    }
+    for (const q of this.world.players) {
+      if (q === p) continue;
+      if (q.status !== 'down') this.fallen.delete(q.id);
+      // The screen marks a friend who is down.
+      else this.fallen.set(q.id, { x: q.x, z: q.z });
+      // People standing together tell each other what they found.
+      if (q.status === 'up' && q.role !== 'killer' && dist(q, p) < 7 && this.now % 2 < 0.11) {
+        const friend = this.bots.mind(q.id);
+        if (friend instanceof SurvivorBrain && friend.p.role === 'survivor') for (const [id, at] of friend.known) if (isPart(this.world.items[id]) &&!this.known.has(id)) this.known.set(id, at);
+      }
+    }
+  }
+
+  private guess(): Threat | undefined {
+    const t = this.threat;
+    if (!t) return undefined;
+    const gone = Math.min(this.now - t.seen, 1.6);
+    return { ...t, x: t.x + t.vx * gone, z: t.z + t.vz * gone };
+  }
+
+  /** Lantern out while hunted. Light again once it has been quiet for a bit. */
+  private lamp(): void {
+    const { p } = this;
+    const t = this.threat;
+    const hot = t && this.now - t.seen < 3;
+    if (hot || p.hiding >= 0) this.lampBack = this.now + 3 + this.calm * 5;
+    const want = this.now > this.lampBack && this.heartbeat() < 0.3;
+    // Not everyone thinks of it straight away.
+    if (p.lantern !== want && this.bots.chance(want ? 0.1 : 0.04 + this.calm * 0.12)) this.o.press.push('lantern');
+  }
+
+  // --- Danger ----------------------------------------------------------------------------
+
+  private danger(): boolean {
+    const { p, o, bots } = this;
+    const k = this.killer;
+    const t = this.guess();
+    if (!k || !t) return false;
+    const gone = this.now - t.seen;
+    const d = dist(p, t);
+    const helpless = k.limp > 0.8 || k.stun > 0.8 || this.world.killerWait > 2;
+    const closing = (t.vx * (p.x - t.x) + t.vz * (p.z - t.z)) / Math.max(d, 1);
+    const facing = Math.abs(angleBetween(t.aim, angleTo(t, p))) < 0.6;
+    const after = facing && closing > 2;
+    // The boat goes in a moment. Nothing matters more than being on it.
+    const { sailing } = this.world;
+    const toBoat = dist(p, BOAT);
+    const lastCall = sailing < 6 + toBoat / 4.5 && (d > 5 || sailing < 2 + toBoat / 5.5);
+    const aboard = toBoat < 6 && (sailing < 12 || (d > 9 && this.now - this.hurt > 5));
+    // Whichever it is, stay with it for a moment.
+    const bold = this.now < this.boldUntil ? d > 2.4 : (lastCall || aboard) && (this.now > this.shyUntil || sailing < 2 + toBoat / 5.5);
+    if (sailing > 0 && !(p.role === 'traitor' && this.due) && bold) {
+      if (this.now > this.boldUntil) this.boldUntil = this.now + 3;
+      this.fleeing = false;
+      if (toBoat < 6 && p.food > 0) this.lob(t, d, gone);
+      return false;
+    }
+    if (this.fleeing) {
+      // Keep going until it has been quiet for a while.
+      if (gone > 3 + this.calm * 2.5 && this.heartbeat() < 0.45) return this.rest();
+      if (gone < 0.5 && d > 26 && !after) return this.rest();
+    } else {
+      // One heart left makes anyone jumpy.
+      // Nobody walks up to it either, whatever lies behind it.
+      const towards = p.speed > 1 && Math.abs(angleBetween(this.body.wayTo, angleTo(p, t))) < 0.9;
+      const scare = helpless ? 4 : (after ? 21 : facing ? 16 : 11.5) - this.nerve * 4 + (3 - p.hp) * 1.5 + (towards ? 4 : 0);
+      // Out of sight, but the heart says it is right here and it was seen a moment ago.
+      const beat = this.heartbeat();
+      const near = gone > 1.5 && gone < 8 && beat > 0.5 ? (1 - beat) * 22 : gone > 1.5 ? FAR : d;
+      if (near > scare) return this.distract(t, d, gone);
+      this.fleeing = true;
+      this.shyUntil = this.now + 3;
+      this.refuge = undefined;
+      this.breath = 0;
+      // Caught off guard: a moment of staring at it.
+      this.startled = this.now + (d < 6 ? 0.1 : 0.2) + bots.rng() * 0.4 * (1.2 - this.calm * 0.6);
+      this.lookBack = this.now + 0.8 + bots.rng();
+    }
+    this.mood = 'flee';
+    o.panic = true;
+    if (this.now < this.startled) {
+      this.body.halt();
+      o.look = angleTo(p, t);
+      return true;
+    }
+    if (this.cornered(gone)) return true;
+    // A fed totem bites for you. Anything else is only in the way.
+    const guarded = this.world.items[p.carry]?.kind === 'totem' && this.world.belly >= BITE;
+    if (p.carry >= 0 && d < 11 && gone < 1 && !guarded) {
+      const held = this.world.items[p.carry];
+      // A totem that sounds well fed looks after whoever holds it.
+      const safe = held.kind === 'totem' && this.world.belly > 52 + (1 - this.calm) * 12;
+      if (!safe) {
+        this.known.set(held.id, { x: p.x, z: p.z, y: p.y });
+        o.press.push('drop');
+      }
+    }
+    this.lob(t, d, gone);
+    this.run(t, d, gone);
+    return true;
+  }
+
+  /** It is after somebody else, and there is food in the bag: throw it at the back of its head. */
+  private distract(t: Threat, d: number, gone: number): boolean {
+    const { p, o, bots } = this;
+    if (gone > 0.6 || d > 24 || p.food <= 0 || p.carry >= 0 || p.hp < 2 || this.nerve < 0.25 || this.now < this.throwNext || this.killer!.limp > 0) return false;
+    if (p.role === 'traitor' && this.due) return false;
+    // One go at it, not on and off.
+    if (this.now > this.helpUntil + 1 && this.now < this.helpUntil + 9) return false;
+    const friend = bots.near(t, 13, (q) => q !== p && q.role !== 'killer' && !q.caught && q.status === 'up' && q.hiding < 0 && Math.abs(angleBetween(t.aim, angleTo(t, q))) < 0.7);
+    if (!friend) return false;
+    this.mood = 'distract';
+    if (this.now > this.helpUntil + 9) this.helpUntil = this.now + 5;
+    o.to = { x: t.x, z: t.z };
+    o.stop = 10;
+    o.run = p.stamina > 30;
+    if (d < 13) {
+      this.body.halt();
+      this.lob(t, d, gone, 14);
+    }
+    return true;
+  }
+
+  /** Something to throw, and time to turn round. */
+  private lob(t: Threat, d: number, gone: number, near = this.p.role === 'traitor' ? 14 : 9.5): void {
+    const { p, o } = this;
+    if (p.food <= 0 || p.carry >= 0 || this.now < this.throwNext || d < 2.5 || d > near || gone > 0.2 || this.killer!.limp > 0) return;
+    o.look = angleTo(p, { x: t.x + (t.vx * d) / 16, z: t.z + (t.vz * d) / 16 }) + (1 - this.calm) * 0.1 * Math.sin(this.now * 3);
+    if (Math.abs(angleBetween(p.aim, o.look)) > 0.12) return;
+    o.press.push('feed');
+    this.throwNext = this.now + (1.8 + this.bots.rng() * 2.5) * (1 + this.bots.ease);
+  }
+
+  /** Too close to run. */
+  private cornered(gone: number): boolean {
+    const { p, o, bots } = this;
+    const k = this.killer!;
+    const d = dist(p, k);
+    // It lifts its arm: jump out of the way, if you see it in time.
+    if (k.windup > 0 && k.windup <= 0.34 && !this.windup) {
+      this.windup = true;
+      if (d < 3.6 && gone < 0.3 && p.stamina > 20 && p.grounded && bots.chance((0.16 + this.calm * 0.2) * (1 - bots.ease * 0.6))) {
+        const side = angleTo(k, p) + (bots.chance(0.5) ? 0.9 : -0.9);
+        const to = { x: p.x + Math.sin(side) * 5, z: p.z + Math.cos(side) * 5 };
+        if (clearWalk(p, to)) {
+          o.to = to;
+          o.stop = 0.5;
+          o.run = true;
+          o.press.push('dive');
+          this.refuge = { to, until: this.now + 0.7, spot: -1 };
+          return true;
+        }
+      }
+    }
+    // An arm that far back means the hook is coming, straight at where you are going.
+    if (k.windup > 0.34 && !this.windup && d < 14) {
+      this.windup = true;
+      if (gone < 0.3 && bots.chance((0.25 + this.calm * 0.35) * (1 - bots.ease * 0.6))) {
+        const side = angleTo(k, p) + (bots.chance(0.5) ? 1.5 : -1.5);
+        const to = { x: p.x + Math.sin(side) * 4, z: p.z + Math.cos(side) * 4 };
+        if (clearWalk(p, to)) this.refuge = { to, until: this.now + 0.6, spot: -1 };
+      }
+    }
+    if (k.windup <= 0) this.windup = false;
+    const trapped = p.speed < 1.2 && this.now > this.startled + 0.8;
+    if (d < 2 && gone < 0.4 && k.limp <= 0 && (trapped || (this.nerve > 0.75 && p.tired))) {
+      this.body.halt();
+      o.look = angleTo(p, k);
+      if (Math.abs(angleBetween(p.aim, o.look)) < 0.5 && bots.chance(0.55)) o.press.push('act');
+      return !trapped || bots.chance(0.5);
+    }
+    return false;
+  }
+
+  private run(t: Threat, d: number, gone: number): void {
+    const { p, o, bots } = this;
+    const r = this.refuge;
+    // Out of sight beside a hiding place: get in.
+    if (gone > (d < 16 ? 2 : 0.9) && d > 5.5 && this.heartbeat() < 0.68 && p.carry < 0 && this.now > this.hid + 12 && this.now > this.exposed) {
+      const spot = nearestSpot(p);
+      if (spot >= 0 && !this.world.players.some((q) => q.hiding === spot)) {
+        o.press.push('tapUse');
+        this.hid = this.now;
+        this.patience = 10 + this.calm * 10;
+      }
+    }
+    const blocked = r && d < 8 && gone < 1 && Math.abs(angleBetween(angleTo(p, r.to), angleTo(p, t))) < 0.8;
+    if (!r || this.now > r.until || dist(p, r.to) < 1.8 || this.body.lost || (blocked && this.now > r.until - 2.2)) {
+      this.body.lost = false;
+      this.refuge = this.escape(t, d, gone);
+    }
+    const { to, spot } = this.refuge!;
+    o.to = to;
+    o.stop = spot >= 0 ? 1.2 : 0.8;
+    o.shun = d < 14 ? { x: t.x, z: t.z } : undefined;
+    const close = Math.hypot(t.vx, t.vz) > 5 ? 17 : 11;
+    o.run = d < close && (gone < 2.5 || p.stamina > 40);
+    // A look over the shoulder.
+    if (o.look === undefined && this.now > this.lookBack) {
+      if (this.now < this.lookBack + 0.45) o.look = this.body.wayTo + clamp(angleBetween(this.body.wayTo, angleTo(p, t)), -2.3, 2.3);
+      else this.lookBack = this.now + 1.2 + bots.rng() * 2;
+    }
+    if (p.grounded && d < 7 && p.speed > 6 && bots.chance(0.012)) o.press.push('dive');
+  }
+
+  /** Where to? Out of sight, not past the killer, not into the sea. */
+  private escape(t: Threat, d: number, gone: number): { to: Goal; until: number; spot: number } {
+    const { p, bots } = this;
+    let best: { to: Goal; until: number; spot: number } = { to: { x: 0, z: 0 }, until: this.now + 1, spot: -1 };
+    let bestScore = -Infinity;
+    const away = angleTo(t, p);
+    const others = this.world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && dist(q, p) < 20);
+    const consider = (to: Goal, bonus: number, hold: number, spot = -1) => {
+      if (!open(to)) return;
+      const mine = dist(p, to);
+      const its = dist(t, to);
+      let score = bonus + Math.min(its, 26) * 0.8 - mine * 0.12 + Math.cos(angleBetween(away, angleTo(p, to))) * 6 + bots.rng() * 3;
+      if (its < mine * 0.95) score -= 16;
+      if (!clearLine(t, to)) score += 5;
+      if (clearWalk(p, to)) score += 3;
+      if (Math.hypot(to.x, to.z) > shoreRadius(Math.atan2(to.z, to.x)) - 8) score -= 5;
+      for (const q of others) if (dist(q, to) < 6) score -= 2.5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { to, until: this.now + hold, spot };
+      }
+    };
+    for (let i = -5; i <= 5; i++) {
+      const a = away + i * 0.36 + bots.range(-0.1, 0.1);
+      for (const far of [11, 19]) consider({ x: p.x + Math.sin(a) * far, z: p.z + Math.cos(a) * far }, 0, 1.6 + bots.rng());
+    }
+    // Round the back of a house or a boulder, keeping it in between.
+    const behind = (c: Vec2, size: number) => {
+      const a = angleTo(t, c);
+      const to = { x: c.x + Math.sin(a) * size, z: c.z + Math.cos(a) * size };
+      consider(to, p.tired || p.stamina < 30 ? 6 : 1.5, 0.7);
+    };
+    for (const s of SPOTS) if (s.gaps.length && dist(s, p) < 24) behind(s, 5.2);
+    if (d < 11) for (const c of DECOR) if (c.kind === 'boulder' && Math.abs(c.x - p.x) < 9 && Math.abs(c.z - p.z) < 9) behind(c, 3.4 * c.scale);
+    // Hiding only works when nobody watches you do it.
+    if ((gone > 0.8 || d > 24) && this.now > this.exposed) {
+      HIDING_SPOTS.forEach((h, i) => {
+        const far = dist(h, p);
+        if (far > 20 || this.world.players.some((q) => q.hiding === i)) return;
+        const a = angleTo(h, p);
+        const near = { x: h.x + Math.sin(a) * 1.3, z: h.z + Math.cos(a) * 1.3, y: h.y };
+        consider(near, (gone > 0.3 ? 5 : 1) + (1 - this.nerve) * 4, 2 + far / 5, i);
+      });
+    }
+    return best;
+  }
+
+  /** Got away. Stop, turn round, breathe. */
+  private rest(): boolean {
+    const { p, o } = this;
+    if (!this.breath) this.breath = this.now + 1.2 + this.bots.rng() * 1.8;
+    if (this.now > this.breath) {
+      this.fleeing = false;
+      this.refuge = undefined;
+      this.uneasyNext = this.now + 5;
+      return false;
+    }
+    this.mood = 'catch breath';
+    this.body.halt();
+    if (this.threat) o.look = angleTo(p, this.threat) + Math.sin(this.now * 1.7) * 0.5;
+    return true;
+  }
+
+  /** Heart pounding, nothing to see. */
+  private wary(): boolean {
+    const { p, o, bots } = this;
+    const beat = this.heartbeat();
+    if (this.world.sailing > 0) return false;
+    if (this.now < this.uneasy) {
+      this.mood = 'listen';
+      this.body.halt();
+      this.lookAbout(beat > 0.5 ? 3 : 2.2, beat > 0.5 ? 0.35 : 0.5);
+      // Better in a cupboard than out here, some think.
+      const spot = nearestSpot(p);
+      if (beat > 0.35 && beat < 0.7 && spot >= 0 && p.carry < 0 && this.nerve < (p.hp < 2 ? 0.9 : 0.6) && this.now > this.hid + 12 && this.now > this.exposed && !this.world.players.some((q) => q.hiding === spot) && bots.chance(0.25)) {
+        o.press.push('tapUse');
+        this.hid = this.now;
+        this.patience = 7 + this.calm * 9;
+      }
+      return true;
+    }
+    if (beat > 0.2 + this.nerve * 0.25 && this.now > this.uneasyNext) {
+      // The harder it beats, the less anyone stands about.
+      this.uneasy = this.now + (0.8 + bots.rng() * 1.3) * (beat > 0.5 ? 0.45 : 1);
+      this.uneasyNext = this.uneasy + 5 + this.nerve * 9;
+      return true;
+    }
+    return false;
+  }
+
+  private hidden(): void {
+    const { o } = this;
+    this.mood = 'hide';
+    this.body.halt();
+    this.fleeing = false;
+    this.breath = 0;
+    this.lookAbout(0.7, 1.6);
+    const inside = this.now - this.hid;
+    const beat = this.heartbeat();
+    // Wait until the heart slows down, then a little longer.
+    const quiet = beat < 0.15 && inside > 3.5 + this.calm * 4;
+    const bored = inside > this.patience && beat < 0.55;
+    if (!quiet && !bored) return;
+    if (!this.bots.chance(0.12)) return;
+    o.press.push('tapUse');
+    // Peek out before going anywhere.
+    this.uneasy = this.now + 0.9 + this.bots.rng();
+    this.uneasyNext = this.uneasy + 4;
+    this.hid = Math.max(this.hid, this.now - 10);
+  }
+
+  // --- Work ------------------------------------------------------------------------------
+
+  private work(): void {
+    if (this.body.lost) {
+      this.body.lost = false;
+      if (this.job) this.ban(keyOf(this.job), 25);
+      this.job = undefined;
+    }
+    const better = this.choose();
+    // Having made up its mind it sticks to that for a while, unless something matters more.
+    if (better && !(this.job && SMALL.has(this.job.do) && SMALL.has(better.do) && this.now - this.jobFrom < 5)) {
+      this.job = better;
+      this.jobFrom = this.now;
+    }
+    const { job } = this;
+    if (!job) return this.body.halt();
+    this.mood = job.do;
+    this.o.run = false;
+    if (this.carryOn(job)) return;
+    // Over before it began: not that again straight away.
+    if (this.now - this.jobFrom < 1.5 && this.allowed(keyOf(job))) this.ban(keyOf(job), 6);
+    this.job = undefined;
+  }
+
+  /** Time for a traitor to show its other side. Being useful first makes it hurt more. */
+  private get due(): boolean {
+    // Two bad turns are enough: the others must be able to win.
+    return !this.bots.minded.has(this.p.id) && this.now > this.turn + (this.useful ? 0 : 45) && (this.harm < 2 || this.now - this.robbed < 80);
+  }
+
+  private carryOn(job: Job): boolean {
+    switch (job.do) {
+      case 'explore': return this.explore(job);
+      case 'fetch': return this.fetch(job);
+      case 'deliver': return this.deliver();
+      case 'free': {
+        const worried = this.heartbeat() > 0.15 + this.nerve * 0.2;
+        const on = this.fixer.step(this.world.items[job.item], worried);
+        if (!on) this.ban(keyOf(job), worried ? 15 : 3);
+        return on;
+      }
+      case 'trail': return this.tracker.step();
+      case 'wait': return this.wait(job);
+      case 'boat': return this.boat();
+      case 'rescue': return this.rescue(job);
+      case 'feed': return this.feed();
+      case 'follow': return this.follow(job);
+      case 'lead': return this.lead(job);
+      case 'rob': return this.rob(job);
+      case 'stash': return this.stash(job);
+      case 'catch': return this.catch(job);
+    }
+  }
+
+  private ban(key: string, seconds: number): void {
+    this.banned.set(key, this.now + seconds);
+  }
+  private allowed(key: string): boolean {
+    return (this.banned.get(key) ?? 0) < this.now;
+  }
+
+  /** People who play for real and are still in it. */
+  private human(far = Infinity): Player | undefined {
+    return this.bots.near(this.p, far, (q) => !q.bot && q.role !== 'killer' && q.status === 'up');
+  }
+
+  /** The most pressing thing to do, or nothing if the present job is fine. */
+  private choose(): Job | undefined {
+    const { p, bots, world, job } = this;
+    const doing = job?.do;
+    const traitor = p.role === 'traitor';
+    const { game } = bots;
+    const held = world.items[p.carry];
+
+    for (const [id, at] of this.fallen) {
+      const q = world.players[id];
+      const d = dist(p, at);
+      // Nobody comes for a traitor who was found out, and nobody walks back into the arms of the killer.
+      if ((q.caught && !traitor) || (this.now - this.hurt < 9 && d > 4)) continue;
+      if (doing === 'rescue' || q.heldBy >= 0 || q.bleed < d / 5.5 + 4 || d > 200 || !this.allowed(`rescue${id}`) || bots.claimed(`rescue${id}`, p.id)) continue;
+      if (traitor && !this.witness() && bots.chance(0.9)) {
+        this.ban(`rescue${id}`, 10);
+        continue;
+      }
+      return { do: 'rescue', who: id };
+    }
+    if (doing === 'rescue' || (doing === 'catch' && world.sailing <= 0)) return undefined;
+    if (this.now < this.alarm && p.carry < 0 && world.sailing <= 0) {
+      const thief = world.players.find((q) => q !== p && q.status === 'up' && q.carry >= 0 && isPart(world.items[q.carry]) && dist(q, p) < 26 && dist(q, BOAT) > 7
+        && q.vx * (BOAT.x - q.x) + q.vz * (BOAT.z - q.z) < -1 && bots.sees(p, q, 26, 1.3));
+      if (thief) return { do: 'catch', who: thief.id, until: this.now + 12 };
+    }
+    // Everyone knows who did it by now. Keep that one off the boat.
+    // Not with the boat leaving: then everyone looks after their own place on it.
+    const crook = traitor || p.carry >= 0 || world.sailing > 0 ? undefined : bots.near(p, 13, (q) => q.caught && q.status === 'up' && (q.carry >= 0 || dist(q, BOAT) < 14) && bots.sees(p, q, 13, 1.4));
+    if (crook && this.allowed(`catch${crook.id}`)) {
+      this.ban(`catch${crook.id}`, 14 + this.calm * 14);
+      return { do: 'catch', who: crook.id, until: this.now + 5 + this.nerve * 5 };
+    }
+
+    if (world.sailing > 0 || game.boatReady()) {
+      if (traitor && world.sailing <= 0 && this.harm < 2 && this.now > this.robNext && doing !== 'rob' && this.now > this.turn) return { do: 'rob', until: this.now + 60 };
+      return doing === 'boat' || doing === 'rob' ? undefined : { do: 'boat' };
+    }
+    if (doing === 'boat') this.job = undefined;
+    if (held?.kind === 'totem' && doing !== 'feed' && this.now > this.totemSince + 25 + this.greedy * 45) {
+      // Heard enough from it for now.
+      this.totemNext = this.now + 90;
+      this.o.press.push('drop');
+    }
+    if (held && isPart(held)) {
+      if (traitor && this.due && doing !== 'stash' && (this.sly || !this.witness())) {
+        if (this.now - this.robbed > 80) this.harm++;
+        return { do: 'stash', to: this.nowhere() };
+      }
+      return doing === 'deliver' || doing === 'stash' ? undefined : { do: 'deliver' };
+    }
+    if (traitor && doing !== 'rob' && this.due && this.harm < 2 && this.now > this.robNext && world.items.some((i) => i.holder === IN_BOAT)) return { do: 'rob', until: this.now + 45 + dist(p, BOAT) / 4 };
+    if (doing === 'rob' || doing === 'lead' || doing === 'free') return undefined;
+
+    if (held?.kind === 'totem' && [...this.known.keys()].some((i) => isPart(world.items[i]) && dist(this.known.get(i)!, p) < 30)) {
+      this.totemNext = this.now + 90;
+      this.o.press.push('drop');
+    }
+    // The last part is for whoever plays for real, if they have not carried any yet.
+    const real = traitor || (this.offered && this.now > this.offered + 9) ? undefined : bots.saveLast();
+    // Only when they are close enough for it to cost next to nothing.
+    const guest = real && dist(p, real) < 45 ? real : undefined;
+    if (guest) {
+      const last = world.items.find((i) => isPart(i) && i.holder === ON_GROUND && this.known.has(i.id));
+      if (last && this.allowed(`lead${last.id}`) && !bots.claimed(`lead${last.id}`, p.id)) return { do: 'lead', who: guest.id, item: last.id, until: this.now + 45 };
+      if (doing !== 'wait' && !last && this.allowed('wait') && this.social < 0.3 && dist(p, BOAT) < 50) return { do: 'wait', until: this.now + 20 };
+    }
+    if (doing === 'wait') return undefined;
+    // Caught with it a moment ago, and they are still looking: away from here, not back for more.
+    if (traitor && (p.caught || this.now - this.robbed < 45) && this.witness()) this.shame = this.now + 16;
+    const ashamed = this.now < this.shame;
+    if (ashamed && (doing !== 'explore' || !this.leaving)) {
+      this.leaving = true;
+      return this.wander(true);
+    }
+    // Nothing else on its mind until then.
+    if (ashamed) return undefined;
+    this.leaving = false;
+    const part = guest ? undefined : this.wanted((i) => isPart(i), 260);
+    if (part && (doing !== 'fetch' || !isPart(world.items[(job as { item: number }).item]))) return { do: 'fetch', item: part.id, shown: 0 };
+    if (doing === 'fetch') return undefined;
+    // Locked or wedged: see fixerbot.ts.
+    const stuck = guest ? undefined : this.fixer.find();
+    if (stuck && this.allowed(`fetch${stuck.id}`) && !(traitor && this.due && !this.witness())) return { do: 'free', item: stuck.id };
+    // A friend with the battery is slow alone.
+    const porter = doing === 'follow' || doing === 'trail' ? undefined : bots.near(p, 30, (q) => q.status === 'up' && q.carry >= 0 && (q.load ?? 1) < 1 && !bots.claimed(`with${q.id}`, p.id));
+    if (porter && this.social > 0.25) return { do: 'follow', who: porter.id, until: this.now + 40, side: 1, still: 0 };
+    if (p.hp < 3) {
+      const bandage = this.wanted((i) => i.kind === 'bandage', 45);
+      if (bandage) return { do: 'fetch', item: bandage.id, shown: 0 };
+    }
+    if (p.food < (this.now < 25 ? this.greedy * 1.6 - 0.4 : 1 + this.greedy * 2)) {
+      const food = this.wanted(isFood, p.food ? 9 : 16);
+      if (food) return { do: 'fetch', item: food.id, shown: 0 };
+    }
+    // Everybody sees where the totem is. A few minutes without food and somebody should go.
+    const { totem } = game;
+    if (doing !== 'feed' && p.food > 0 && this.allowed('feed') && !bots.claimed('feed', p.id) && (totem.holder === ON_GROUND || totem.holder === p.id)) {
+      // It gives a heart back to whoever feeds it.
+      const hungry = world.belly < 35 + this.greedy * 15 || p.hp < 3;
+      if (hungry && dist(totem, p) < (traitor ? 25 : 110)) return { do: 'feed' };
+    }
+    if (doing === 'feed') return undefined;
+    // Shining marks on the ground: something was dragged along here.
+    // Early on one of them at a time, or nothing is left for whoever plays for real.
+    const late = this.now < this.trailFrom || (this.now < 200 && bots.claimed('trailing', p.id));
+    const trail = guest || p.carry >= 0 || (late && doing !== 'trail') || !this.allowed('trail') ? undefined : this.tracker.look();
+    if (trail !== undefined) bots.claim('trailing', p.id, 20);
+    if (trail !== undefined && doing !== 'trail') return { do: 'trail', nest: trail };
+    if (doing === 'trail') return undefined;
+    if (p.carry < 0 && this.now > this.totemNext && totem.holder === ON_GROUND && totem.lost <= 0 && dist(totem, p) < 13 && this.known.has(totem.id) && this.greedy > 0.35) return { do: 'fetch', item: totem.id, shown: 0 };
+
+    if (doing !== 'follow' && this.now > this.followNext) {
+      this.followNext = this.now + 20 + bots.rng() * 40;
+      const real = this.human(60);
+      const taken = real && bots.claimed(`with${real.id}`, p.id);
+      const friend = real && !taken ? real : bots.near(p, 26, (q) => q.status === 'up' && q.role !== 'killer' && bots.sees(p, q, 26, 1.6));
+      if (friend && (traitor || !friend.caught) && (friend === real || this.social > 0.35)) return { do: 'follow', who: friend.id, until: this.now + 25 + this.social * 35, side: bots.range(-1, 1), still: 0 };
+    }
+    if (doing !== 'explore') this.aloneSince = this.now;
+    else if (!traitor && this.now > this.aloneSince + 45 + this.social * 35) {
+      // Nothing found for a good while. Ask the totem, or see what the others are up to: the map shows them.
+      this.aloneSince = this.now;
+      if (p.food > 0 && this.allowed('feed') && !bots.claimed('feed', p.id) && totem.holder === ON_GROUND && dist(totem, p) < 170 && bots.chance(0.5)) return { do: 'feed' };
+      const real = this.human(150);
+      const busy = bots.near(p, 150, (q) => q.role !== 'killer' && q.status === 'up' && !q.caught && q.carry >= 0 && isPart(world.items[q.carry]));
+      const friend = busy ?? (real && !bots.claimed(`with${real.id}`, p.id) ? real : bots.near(p, 150, (q) => q.role !== 'killer' && q.status === 'up' && !q.caught));
+      if (friend) return { do: 'follow', who: friend.id, until: this.now + 30 + this.social * 30 + dist(p, friend) / 4.5, side: bots.range(-1, 1), still: 0, far: 165 };
+    }
+    if (!job) return this.wander();
+    return undefined;
+  }
+
+  /** At the pier, waving, until the others come with the rest. */
+  private wait(job: Job & { do: 'wait' }): boolean {
+    const { p, o } = this;
+    if (this.now > job.until) {
+      this.ban('wait', 25 + this.bots.rng() * 30);
+      return false;
+    }
+    o.to = pierPoint(1.5 + (p.id % 3) * 2, p.id % 2 ? 0.8 : -0.8);
+    o.stop = 0.8;
+    o.run = dist(p, o.to) > 25 && p.stamina > 60;
+    if (!this.body.arrived()) return true;
+    const late = this.human();
+    this.lookAbout(1, 1.6, late ? angleTo(p, late) : angleTo(p, pierPoint(-9)));
+    if (late && dist(p, late) < 40) this.beckon();
+    return true;
+  }
+
+  /** The nearest thing of a kind it knows about and could take. */
+  private wanted(kind: (i: Item) => boolean, far: number): Item | undefined {
+    let best: Item | undefined;
+    for (const [id, at] of this.known) {
+      const i = this.world.items[id];
+      if (!kind(i) || !this.bots.game.canTake(this.p, i) || !this.allowed(`fetch${id}`) || this.bots.claimed(`fetch${id}`, this.p.id)) continue;
+      const d = dist(at, this.p);
+      if (d < far) {
+        far = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  private leaving = false;
+  private shame = 0;
+  private wander(away = false): Job {
+    const { p, bots } = this;
+    let best = bots.haunts[0];
+    let bestScore = -Infinity;
+    const told = this.tipped && this.now < this.tipped.until ? this.tipped.place : undefined;
+    const t = this.guess();
+    for (const h of bots.haunts) {
+      const seen = this.visited.get(h);
+      const d = dist(h, p);
+      let score = -d / 22 + bots.rng() * 3 - (seen === undefined ? 0 : Math.max(0, 7 - (this.now - seen) / 45));
+      if (bots.claimed(`look${h.name}`, p.id)) score -= 3 - this.social * 2;
+      if (told && dist(told, h) < 3) score += 6;
+      if (away && (d < 45 || dist(h, BOAT) < 60)) score -= 12;
+      if (!this.allowed(keyOf({ do: 'explore', haunt: h, route: [], pause: 0 }))) score -= 20;
+      if (h.name === 'Camp') score -= 1;
+      if (t && this.now - t.seen < 40 && dist(t, h) < 25) score -= 4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = h;
+      }
+    }
+    if (told && dist(told, best) < 3) this.tipped = undefined;
+    bots.claim(`look${best.name}`, p.id, 40);
+    const route = nearestFirst(p, best.points.filter(() => bots.chance(0.72))).slice(0, 5);
+    return { do: 'explore', haunt: best, route: route.length ? route : [best.points[0]], pause: 0 };
+  }
+
+  // Each job returns false when it is over.
+
+  private explore(job: Job & { do: 'explore' }): boolean {
+    const { p, o, bots } = this;
+    const to = job.route[0];
+    if (!to) {
+      this.visited.set(job.haunt, this.now);
+      return false;
+    }
+    o.to = to;
+    o.stop = 1.3;
+    const far = dist(p, to);
+    // Run between places, walk when looking around.
+    o.run = far > 24 && (p.stamina > 70 || (this.striding && p.stamina > 25));
+    this.striding = o.run;
+    if (!this.body.arrived()) return this.hop();
+    if (!job.pause) job.pause = this.now + bots.range(0.4, 1.6);
+    this.body.halt();
+    this.lookAbout(1.9, 0.6);
+    if (this.now > job.pause) {
+      job.pause = 0;
+      job.route.shift();
+    }
+    return true;
+  }
+  private striding = false;
+
+  private fetch(job: Job & { do: 'fetch' }): boolean {
+    const { p, o, bots, world } = this;
+    const item = world.items[job.item];
+    const at = this.known.get(item.id);
+    if (!at || !bots.game.canTake(p, item)) return false;
+    bots.claim(`fetch${item.id}`, p.id, 3);
+    o.to = at;
+    o.stop = 1.2;
+    const d = dist(p, at);
+    o.run = isPart(item) && d > 15 && p.stamina > 45;
+    if (d > 3.2) return this.hop();
+    if (dist(item, at) > 2.5 || item.holder !== ON_GROUND) {
+      this.known.delete(item.id);
+      return false;
+    }
+    // Somebody real is right behind: let them have it.
+    const guest = isPart(item) ? this.human(16) : undefined;
+    if (guest && guest.carry < 0 && job.shown < 9) {
+      job.shown += dist(guest, item) < 6 ? 0.05 : 0.1;
+      this.stand(item, 1.9);
+      o.look = Math.sin(this.now * 1.3) > -0.2 ? angleTo(p, guest) : angleTo(p, item);
+      this.beckon();
+      return true;
+    }
+    if (reach(p, item) < 1.75) {
+      this.body.halt();
+      o.look = angleTo(p, item);
+      if (item.hot <= 0 && Math.abs(angleBetween(p.aim, o.look)) < 0.7) o.press.push('tapUse');
+      if (item.kind === 'totem') this.totemSince = this.now;
+      if (item.holder !== ON_GROUND) return false;
+      job.shown += 0.1;
+      if (job.shown > 14) this.ban(`fetch${item.id}`, 30);
+      return job.shown <= 14;
+    }
+    return true;
+  }
+
+  private deliver(): boolean {
+    const { p, o } = this;
+    if (p.carry < 0) return false;
+    const guest = p.role === 'survivor' && !this.offered && this.heartbeat() <= 0 && dist(p, pierPoint(0)) < 7 ? this.bots.saveLast() : undefined;
+    if (guest && dist(p, guest) < 14 && guest.carry < 0) {
+      // Here it is, you do it. If they do not want to, so be it.
+      this.offered = this.now;
+      this.known.set(p.carry, { x: p.x, z: p.z, y: p.y });
+      o.press.push('drop');
+      return false;
+    }
+    o.to = HELM;
+    o.stop = 1;
+    // It rattles when you run, so not with the killer about.
+    const quiet = this.heartbeat() > 0 || (!!this.threat && this.now - this.threat.seen < 8 && dist(p, this.threat) < 34);
+    o.run = !quiet && (p.stamina > 55 || (this.striding && p.stamina > 20));
+    this.striding = o.run;
+    if (dist(p, BOAT) < BOAT_REACH - 0.4) {
+      this.body.halt();
+      o.look = angleTo(p, BOAT);
+      if (Math.abs(angleBetween(p.aim, o.look)) < 0.5) {
+        o.press.push('tapUse');
+        this.useful = true;
+      }
+    }
+    return true;
+  }
+
+  private boat(): boolean {
+    const { p, o, world, bots } = this;
+    if (world.sailing <= 0 && !bots.game.boatReady()) return false;
+    if (this.boatSince < 0) this.boatSince = this.now;
+    if (p.carry >= 0 && world.items[p.carry].kind !== 'totem') o.press.push('drop');
+    const place = pierPoint(PIER_SIZE.length - 3.2 - (p.id % 4) * 1.5, (p.id % 2 ? 1 : -1) * 0.8);
+    o.to = place;
+    o.stop = 0.7;
+    o.run = dist(p, place) > 6 && p.stamina > 15;
+    if (dist(p, BOAT) > BOAT_REACH + 2.5) return true;
+    const guest = this.human();
+    const holding = world.players.some((q) => q !== p && q.hold > 0 && dist(q, BOAT) < BOAT_REACH);
+    const here = guest && dist(guest, BOAT) < 9;
+    const waited = this.now - this.boatSince;
+    if (world.sailing <= 0 && p.role === 'survivor') {
+      // The engine is for the person playing to start. The rest wait for them, but not all night.
+      const patience = here ? 7 : guest ? 40 : 0;
+      const hurry = this.heartbeat() > 0.35;
+      if (!this.guestTime && here) this.guestTime = this.now;
+      const ready = !guest || holding || hurry || (here ? this.now - this.guestTime > patience : waited > patience);
+      if (ready && dist(p, BOAT) < BOAT_REACH - 0.2) {
+        const helpers = world.players.filter((q) => q !== p && q.hold > 0 && dist(q, BOAT) < BOAT_REACH).length;
+        if (helpers < 1 || (p.hold > 0 && helpers < 2)) {
+          this.body.halt();
+          o.look = angleTo(p, BOAT);
+          o.use = true;
+          return true;
+        }
+      } else if (ready) {
+        o.to = HELM;
+        return true;
+      }
+    }
+    if (world.sailing > 0) {
+      if (this.leaveNow()) {
+        o.to = HELM;
+        o.stop = 0.8;
+        if (dist(p, BOAT) > BOAT_REACH - 0.3) return true;
+        this.body.halt();
+        o.look = angleTo(p, BOAT);
+        o.use = true;
+        return true;
+      }
+      if (this.stopThem()) return true;
+    }
+    if (!this.body.arrived()) return true;
+    // Watch the shore. Call the ones who are late.
+    const late = guest && !here ? guest : undefined;
+    this.lookAbout(0.9, 1.5, late ? angleTo(p, late) : angleTo(p, pierPoint(-6)));
+    if (late || world.sailing > 0) this.beckon();
+    return true;
+  }
+  private guestTime = 0;
+
+  /** Everyone who is not on the boat yet but still could be. */
+  private get ashore(): Player[] {
+    return this.world.players.filter((q) => q !== this.p && q.role !== 'killer' && (q.status === 'up' || q.status === 'down') && dist(q, BOAT) > ABOARD);
+  }
+
+  /** Wait for the others, or not? */
+  private leaveNow(): boolean {
+    const { p, world, ashore } = this;
+    if (dist(p, BOAT) > 7 || world.sailing < 1 || this.bots.minded.has(p.id)) return false;
+    // With everyone here it goes by itself.
+    if (!ashore.length) return false;
+    if (p.role === 'traitor') {
+      // Half of them left behind is all it wants.
+      const crew = world.players.filter((q) => q.role === 'survivor');
+      const aboard = crew.filter((q) => (q.status === 'up' || q.status === 'down') && dist(q, BOAT) < ABOARD).length;
+      return this.now > this.turn && aboard * 2 < crew.length;
+    }
+    // It is coming down the pier, and some people think of themselves first.
+    const t = this.threat;
+    const close = !!t && this.now - t.seen < 2 && dist(t, BOAT) < 17;
+    const soon = ashore.some((q) => q.status === 'up' && dist(q, BOAT) < 22);
+    if (p.hp === 1 && close) return !soon || this.greedy > 0.5;
+    return close && !soon ? this.greedy > 0.35 : close && this.greedy > 0.8;
+  }
+
+  /** Somebody at the helm is leaving without a friend who is on the way: off with their hands. */
+  private stopThem(): boolean {
+    const { p, o, bots, world } = this;
+    if (p.role === 'traitor') return false;
+    const rogue = world.players.find((q) => q !== p && q.status === 'up' && q.hold > CAST_OFF * 0.7 && dist(q, BOAT) < BOAT_REACH);
+    const coming = this.ashore.some((q) => q.status === 'up' && dist(q, BOAT) < 8 + world.sailing * 5);
+    if (!rogue || !coming || this.greedy > 0.8) return false;
+    o.to = rogue;
+    o.stop = 1;
+    o.look = angleTo(p, rogue);
+    if (dist(p, rogue) < 1.6 && Math.abs(angleBetween(p.aim, o.look)) < 0.4 && bots.chance(0.5)) o.press.push('act');
+    return true;
+  }
+
+  private rescue(job: Job & { do: 'rescue' }): boolean {
+    const { p, o, bots, world } = this;
+    const q = world.players[job.who];
+    const at = this.fallen.get(job.who);
+    if (!at || q.status !== 'down' || q.heldBy >= 0) return false;
+    bots.claim(`rescue${job.who}`, p.id, 2);
+    if (p.carry >= 0 && dist(p, at) < 6) o.press.push('drop');
+    const t = this.guess();
+    if ((q.caught && p.role !== 'traitor') || (this.now - this.hurt < 9 && dist(p, at) > 3)) {
+      // Hit on the way. Shake it off first.
+      this.ban(`rescue${job.who}`, 9);
+      return false;
+    }
+    const guarded = t && this.now - t.seen < 8 && dist(t, at) < 10 + (1 - this.nerve) * 6;
+    if (guarded && dist(p, at) > 5) {
+      // Wait for it to leave, from behind something.
+      const a = angleTo(t, at);
+      o.to = { x: at.x + Math.sin(a) * 15, z: at.z + Math.cos(a) * 15 };
+      o.stop = 2;
+      if (!open(o.to)) this.body.halt();
+      if (this.body.arrived()) o.look = angleTo(p, at);
+      return q.bleed > 4;
+    }
+    o.to = reach(p, q) < 6 ? q : at;
+    o.stop = 1.2;
+    o.run = p.stamina > 12;
+    if (reach(p, q) < 1.95) {
+      this.body.halt();
+      o.look = angleTo(p, q) + (Math.sin(this.now * 1.1) > 0.75 ? 1.4 : 0);
+      // The traitor makes a show of it.
+      o.use = p.role === 'survivor' || !this.due || !!this.witness();
+      if (o.use) this.useful = true;
+      return true;
+    }
+    if (dist(p, at) < 2 && dist(q, at) > 4) this.fallen.delete(job.who);
+    return true;
+  }
+
+  private feed(): boolean {
+    const { p, o, bots, world } = this;
+    const { totem } = bots.game;
+    if (p.food <= 0 || (world.belly > 88 && p.hp >= 3) ||(totem.holder !== ON_GROUND && totem.holder !== p.id) || totem.lost > 0) return false;
+    bots.claim('feed', p.id, 3);
+    if (totem.holder !== p.id) {
+      o.to = totem;
+      o.stop = 1.4;
+      o.run = dist(p, totem) > 25 && p.stamina > 60;
+      if (reach(p, totem) > 1.9) return this.hop();
+      this.body.halt();
+      o.look = angleTo(p, totem);
+      if (Math.abs(angleBetween(p.aim, o.look)) > 0.4) return true;
+    }
+    if (bots.chance(0.12)) o.press.push(p.role === 'traitor' ? 'tapUse' : 'feed');
+    return true;
+  }
+
+  private follow(job: Job & { do: 'follow' }): boolean {
+    const { p, o, bots, world } = this;
+    const q = world.players[job.who];
+    if (q.status !== 'up' || this.now > job.until || dist(p, q) > (job.far ?? 55) || job.still > 11) {
+      this.followNext = this.now + 12 + bots.rng() * 30;
+      return false;
+    }
+    const porter = world.items[q.carry]?.kind === 'battery';
+    if (!q.bot || porter) bots.claim(`with${q.id}`, p.id, 3);
+    // Where a friend would walk: off to one side, a little behind.
+    const moving = q.speed > 1;
+    if (!job.at || dist(job.at, q) > (porter ? 2.2 : 7) || (!moving && dist(job.at, q) < (porter ? 1 : 2))) {
+      const a = q.yaw + Math.PI + job.side * 1.3;
+      for (const far of porter ? [1.6] : [4.2, 3, 5.5]) {
+        const s = { x: q.x + q.vx * 0.8 + Math.sin(a) * far, z: q.z + q.vz * 0.8 + Math.cos(a) * far };
+        if (open(s) && clearWalk(q, s)) {
+          job.at = s;
+          break;
+        }
+      }
+      job.at ??= { x: q.x, z: q.z };
+    }
+    o.to = job.at;
+    o.stop = 1.2;
+    const d = dist(p, q);
+    o.run = (d > 9 || q.speed > 5) && p.stamina > 15;
+    if (!this.body.arrived()) {
+      job.still = 0;
+      return true;
+    }
+    job.still += moving ? 0 : 0.1;
+    // Look where they look, and at them now and then. Look back when they look at you.
+    const looksAtMe = Math.abs(angleBetween(q.aim, angleTo(q, p))) < 0.35;
+    if (looksAtMe || Math.sin(this.now * 0.9 + p.id) > 0.55) {
+      o.look = angleTo(p, q);
+      if (looksAtMe && d < 6 && this.now > this.greeted) {
+        this.greeted = this.now + 14 + bots.rng() * 20;
+        this.hopNext = 0;
+        this.beckon();
+      }
+    } else this.lookAbout(1, 1.2, q.aim);
+    return true;
+  }
+
+  /** Go and get someone, then show them the way. */
+  private lead(job: Job & { do: 'lead' }): boolean {
+    const { p, o, bots, world } = this;
+    const q = world.players[job.who];
+    const item = world.items[job.item];
+    const at = this.known.get(item.id);
+    if (!at || item.holder !== ON_GROUND || q.status !== 'up') return false;
+    if (this.now > job.until) {
+      this.ban(`lead${item.id}`, 25);
+      return false;
+    }
+    bots.claim(`lead${item.id}`, p.id, 3);
+    const d = dist(p, q);
+    const near = dist(q, at) < 7;
+    if (near) {
+      this.stand(at, 1.6);
+      o.look = Math.sin(this.now * 1.3) > 0 && q.hold <= 0 ? angleTo(p, q) : angleTo(p, at);
+      // They pull, so we pull.
+      if (item.stuck > 0 && q.hold > 0) o.use = true;
+      else this.beckon();
+    } else if (d > 13) {
+      o.to = q;
+      o.stop = 4;
+      o.run = d > 18 && p.stamina > 15;
+    } else if (dist(p, at) > dist(q, at) - 6 || d < 7) {
+      // Ahead of them, towards the thing.
+      o.to = at;
+      o.stop = 2;
+      o.run = false;
+    } else {
+      this.body.halt();
+      o.look = angleTo(p, q);
+      this.beckon();
+    }
+    return true;
+  }
+
+  // --- The traitor -----------------------------------------------------------------------
+
+  /** Someone who could tell on you. */
+  private witness(): Player | undefined {
+    const { p, bots } = this;
+    return bots.near(p, 26, (q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && (dist(p, q) < 6 || clearLine(p, q)));
+  }
+
+  private nowhere(): Vec2 {
+    const { bots, p } = this;
+    const far = [...bots.haunts].filter((h) => dist(h, BOAT) > 70 && dist(h, p) < 90);
+    const h = far.length ? far[Math.floor(bots.rng() * far.length)] : bots.haunts[0];
+    return bots.spot(h, 30, 14) ?? h;
+  }
+
+  /** A part it stole, or the last one missing: that never goes to the boat, whoever is looking. */
+  private get sly(): boolean {
+    return this.now - this.robbed < 80 || this.world.items.filter((i) => isPart(i) && i.holder !== IN_BOAT).length <= 1;
+  }
+
+  private stash(job: Job & { do: 'stash' }): boolean {
+    const { p, o } = this;
+    if (p.carry < 0) return false;
+    // Company: act as if it is on its way to the boat.
+    const caught = this.now - this.robbed < 28;
+    o.run = caught && p.stamina > 10;
+    if (this.witness() && !this.sly) {
+      o.to = HELM;
+      if (dist(p, BOAT) < 9) return false;
+    } else o.to = job.to;
+    o.stop = 1.5;
+    if (o.to === job.to && this.body.arrived()) {
+      this.known.delete(p.carry);
+      this.ban(`fetch${p.carry}`, 400);
+      o.press.push('drop');
+      return false;
+    }
+    return true;
+  }
+
+  private rob(job: Job & { do: 'rob' }): boolean {
+    const { p, o, world } = this;
+    if (this.now > job.until || world.sailing > 0 || !world.items.some((i) => i.holder === IN_BOAT)) {
+      this.robNext = this.now + 20;
+      return false;
+    }
+    o.to = HELM;
+    o.stop = 0.9;
+    o.run = this.bots.game.boatReady() && p.stamina > 20;
+    if (dist(p, BOAT) > BOAT_REACH - 0.4) return true;
+    if (!this.body.arrived()) return true;
+    const alone = !this.witness();
+    // With the engine running there is nothing left to lose.
+    if (alone || world.engine > 0.45) {
+      o.look = angleTo(p, BOAT);
+      if (Math.abs(angleBetween(p.aim, o.look)) < 0.5) {
+        o.press.push('feed');
+        this.robNext = this.now + 85 + this.bots.rng() * 60;
+        this.robbed = this.now;
+        this.harm++;
+        return false;
+      }
+    } else {
+      this.lookAbout(1.2, 1.4, angleTo(p, pierPoint(0)));
+      // They will not leave. Hanging about here looks odd, so do something else first.
+      this.lurking += 0.1;
+      if (this.lurking > 14 && !this.bots.game.boatReady()) {
+        this.lurking = 0;
+        this.robNext = this.now + 35;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Somebody ran off with a part. After them. */
+  private catch(job: Job & { do: 'catch' }): boolean {
+    const { p, o, bots, world } = this;
+    const q = world.players[job.who];
+    if (this.now > job.until || q.status !== 'up' || (q.carry < 0 && !q.caught) || dist(p, q) > 34) {
+      this.alarm = 0;
+      return false;
+    }
+    const d = dist(p, q);
+    o.to = { x: q.x + q.vx * 0.3, z: q.z + q.vz * 0.3 };
+    o.stop = 0.7;
+    o.run = true;
+    o.panic = true;
+    if (d < 9) o.look = angleTo(p, { x: q.x + (q.vx * d) / 16, z: q.z + (q.vz * d) / 16 });
+    const aimed = o.look !== undefined && Math.abs(angleBetween(p.aim, o.look)) < 0.15;
+    if (aimed && d < 1.6 && bots.chance(0.5)) o.press.push('act');
+    else if (aimed && d > 2.5 && p.food > 0 && this.now > this.throwNext) {
+      o.press.push('feed');
+      this.throwNext = this.now + 1.5;
+    } else if (d < 3 && p.speed > 5.5 && p.grounded && bots.chance(0.15)) o.press.push('dive');
+    return true;
+  }
+
+  /** The traitor tells the killer where a friend is, when nobody thinks about the traitor. */
+  private whisper(): void {
+    const { p, bots } = this;
+    if (!this.due || p.trick > 0 || p.caught || p.carry >= 0 || !bots.chance(0.02)) return;
+    if (dist(p, BOAT) < BOAT_REACH + 1 || dist(p, bots.game.totem) < 3) return;
+    const friend = bots.near(p, 24, (q) => q.role === 'survivor' && q.status === 'up');
+    if (friend && (friend.carry >= 0 || bots.chance(0.3)) && this.heartbeat() < 0.2) this.o.press.push('feed');
+  }
+
+  /** Helps a friend out of a snare. */
+  private untie(): boolean {
+    const { p, o, bots } = this;
+    const q = bots.near(p, 7, (f) => f.snared > 0.6 && f.role !== 'killer');
+    if (!q || p.role === 'traitor') return false;
+    this.mood = 'untie';
+    o.to = q;
+    o.stop = 1.3;
+    o.run = true;
+    if (reach(p, q) < 1.9) o.press.push('tapUse');
+    return true;
+  }
+
+  // --- Little things ---------------------------------------------------------------------
+
+  /** Beside something, not on top of it. */
+  private stand(at: Vec2, off: number): void {
+    const { p, o } = this;
+    if (dist(p, at) < off + 0.8 && dist(p, at) > 1) return this.body.halt();
+    const a = angleTo(at, p);
+    o.to = { x: at.x + Math.sin(a) * off, z: at.z + Math.cos(a) * off };
+    o.stop = 0.5;
+  }
+
+  /** Hopping on the spot: over here! */
+  private beckon(): void {
+    if (this.now < this.hopNext || !this.p.grounded) return;
+    this.hopNext = this.now + 0.55 + (this.bots.chance(0.4) ? 2.5 : 0);
+    this.o.press.push('jump');
+  }
+
+  /** People jump for no reason on a long walk. */
+  private hop(): true {
+    if (this.p.grounded && this.p.speed > 3 && this.p.carry < 0 && this.bots.chance(0.004 * this.greedy)) this.o.press.push('jump');
+    return true;
+  }
+
+  private lookAbout(wide: number, seconds: number, round = this.p.aim): void {
+    if (this.now > this.gazeTime) {
+      this.gaze = round + this.bots.range(0.35, 1) * wide * (this.bots.chance(0.5) ? 1 : -1);
+      this.gazeTime = this.now + seconds * this.bots.range(0.6, 1.5);
+    }
+    this.o.look = this.gaze;
+  }
+}
+
+const keyOf = (job: Job) => ('haunt' in job ? `explore${job.haunt.name}` : 'item' in job ? `fetch${job.item}` : 'who' in job ? `${job.do}${job.who}` : job.do);

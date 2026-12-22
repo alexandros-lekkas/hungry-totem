@@ -5,8 +5,10 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 ## Layout
 
 - `src/sim/` is the match itself. Pure logic with no rendering, network or clock, so tests can run whole matches. `island.ts` is the map, `game.ts` the rules, `bots.ts` the computer players.
+- The map in `src/sim/`: `terrain.ts` is coast, hills and ravine, `roads.ts` the roads, `landmarks.ts` the big places and `nooks.ts` the small ones, all built with the pieces in `site.ts`. `island.ts` puts them together. Use `exact.ts` for sin, cos and the like: `Math.sin` differs between browsers.
 - `src/net/` connects browsers. `lobby.ts` finds friends, `session.ts` runs a match as host or guest, `wire.ts` is the message format.
 - `src/render/` draws. `models.ts` builds every model in code, `view.ts` is the scene and camera.
+- `src/voice.ts` is proximity voice chat. The speaker's browser decides who gets the sound; its rules must never look at roles.
 - `src/main.ts` ties menus, clock and matches together. `src/hud.ts` is the overlay.
 
 ## Rules
@@ -20,11 +22,17 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 
 ## Checking
 
-- `npm test` includes 24 full bot matches. Add `-- --reporter=verbose` to see how often each side wins.
+- `npm test` runs before every deploy, so it must be quick and never fail by luck: same numbers every time (`sameLuck()` for whatever uses `crypto`), no limits in real seconds, and `started()` from `test/play.ts` instead of playing the opening. More islands, more matches and how often each side wins are in `npm run test:long` (`LONG` in `test/play.ts`): run it after changing the map, the rules or the bots.
+- After changing the map, `node tools/islands.mjs check --count 340` looks for faults on many islands, `same` compares Node, Chrome and Firefox, and `sheet` draws many maps in one picture.
 - `tools/look.mjs` plays the live site in Chrome, saves screenshots and joins two browsers in one room.
 - `tools/party.mjs` plays two rounds with Chrome and Firefox in one room and checks offline play. `tools/phone.mjs` checks touch on an emulated phone. Run both on a machine with a GPU: software rendering makes players look out of sync.
 - Chrome restarts its graphics process about a second after launch, which logs a shader error and a lost context. It is not the game.
 - `?test` in the address lets scripts use the keyboard without a mouse lock and exposes `window.game()`.
 - Public relays come and go. If joining gets slow, time them again and update `RELAYS`.
 
-`npm run deploy` publishes to hungry-totem.aflekkas.com (Cloudflare Workers static assets, `wrangler.jsonc`).
+## Going live
+
+- Every push to `main` goes live at hungry-totem.aflekkas.com: `.github/workflows/deploy.yml` checks types, builds, tests, deploys to Cloudflare Workers (`wrangler.jsonc`, `deploy/worker.js`) and looks at the live page. A failed check stops it.
+- `npm run release` puts the working tree on `main` without touching your branch or files; `npm run release -- <name> "<message>"` does it for a version saved under `refs/climb/`. The repository is public, so it leaves out `docs/hill-climb` and refuses private paths.
+- To go back, revert the commit on `main`. `npx wrangler rollback` is quicker, but cannot go back to before 22 December 2026, when the log store was added.
+- `public/playlog.js` sends each device's graphics card, frame times and errors to `/log`. `LOG_KEY=... npm run logs` shows them.

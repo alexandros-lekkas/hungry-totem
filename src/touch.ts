@@ -1,0 +1,392 @@
+/**
+ * Phone controls. The left thumb gets a stick wherever it lands, the right thumb looks around and has one big button
+ * that turns into whatever can be done now. It presses the same keys as everything else, so the game knows no difference.
+ */
+import './touch.css';
+import { icon as portrait } from './hud-icons';
+import { TRICKS, type Player, type World } from './sim/game';
+import { clamp, dist } from './sim/island';
+import { angleBetween, radiusOf } from './sim/move';
+import { mainOffer, ownOffer } from './sim/offer';
+import { SIGN_NAMES, icon as sign, type IconName } from './ui';
+
+/** What the thumbs can do to the game. */
+export interface Hands {
+  readonly active: boolean;
+  yaw: number;
+  sense: number;
+  tilt(by: number): void;
+  press(key: string): void;
+  lift(key: string): void;
+  unlock(): void;
+}
+
+/** From the middle of the stick to its edge. */
+const EDGE = 54;
+/** A finger that strays further than this pulls the stick along, so turning back is always quick. */
+const LEASH = 76;
+const SWING = 1.1;
+
+interface Deed {
+  key: string;
+  picture: string;
+  /** Said by screen readers only. */
+  name: string;
+  /** Gold: there is something to do here. Red: someone is in reach. Plain: what the hands do anyway. */
+  tone: 'gold' | 'red' | 'plain';
+  hold?: boolean;
+  /** How far along it is, 0 to 1. */
+  share?: number;
+  /** Happens when the finger comes off, so it can aim first. */
+  aims?: boolean;
+}
+
+const EDGE_INK = '#24161a';
+const drawn = (inside: string) => `<svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.4" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`;
+/** Pictures only a button needs: what happens, not what it is called. */
+const OWN: Record<string, string> = {
+  jump: drawn('<path d="M24 32V8M12 19L24 7l12 12" stroke-width="7"/><path d="M9 42h30" stroke-width="5"/>'),
+  throw: drawn('<path d="M7 41C8 23 19 13 36 15" stroke-width="6.5"/><path d="M28 5l11 10-10 10" stroke-width="6.5"/>'),
+  swipe: drawn('<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>'),
+  bush: drawn(`<path d="M8 41c-6-3-6-13 1-15 0-8 8-12 13-8 5-6 16-3 16 6 8 1 9 13 2 17z" fill="#8fa54a" stroke="${EDGE_INK}" stroke-width="3.6"/><path d="M13 27c2-4 6-5 9-3M30 24c3-1 6 1 7 4" stroke="#b9cb70" stroke-width="3"/><g fill="#fff6e2" stroke="${EDGE_INK}" stroke-width="2.6"><ellipse cx="19.500" cy="33" rx="4.2" ry="4.800"/><ellipse cx="30.500" cy="33" rx="4.2" ry="4.800"/></g><g fill="${EDGE_INK}" stroke="none"><circle cx="20.500" cy="33.500" r="1.900"/><circle cx="31.500" cy="33.500" r="1.900"/></g>`),
+  tell: drawn(`<path d="M5 21C5 11 13 5 24 5s19 6 19 16-8 15-19 15h-4l-9 7 1-10C8 30 5 26 5 21z" fill="#b596e0" stroke="${EDGE_INK}" stroke-width="3.4"/><path d="M14 31c0-12 3-21 10-21s10 9 10 21z" fill="#3a2a3c" stroke="${EDGE_INK}" stroke-width="2.4"/><g fill="#fff" stroke="none"><ellipse cx="20.500" cy="21" rx="2.200" ry="3.200"/><ellipse cx="27.500" cy="21" rx="2.200" ry="3.200"/></g>`),
+  down: drawn('<path d="M24 7v32M10 26l14 14 14-14" stroke-width="9"/>'),
+};
+/** The flat signs all screens share, and portraits for what they do not have. */
+const icon = (name: string) => OWN[name] ?? ((SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
+const buzz = (time: number | number[]) => void navigator.vibrate?.(time);
+const plain = (key: string, picture: string, name: string): Deed => ({ key, picture: icon(picture), name, tone: 'plain' });
+const NO_ZOOM = { passive: false } as const;
+
+export class Touch {
+  /** Where the stick is pushed, -1 to 1. */
+  readonly stick = { x: 0, y: 0, run: false };
+  private walk = { id: -1, x: 0, y: 0 };
+  private look = { id: -1, x: 0, y: 0, time: 0, slack: 0 };
+  private box = document.createElement('div');
+  private base: HTMLElement;
+  private act: HTMLButtonElement;
+  private jump: HTMLButtonElement;
+  private toss: HTMLButtonElement;
+  private trick: HTMLButtonElement;
+  private lamp: HTMLButtonElement;
+  private pause: HTMLButtonElement;
+  private deeds = new Map<HTMLElement, Deed | undefined>();
+  private pressed = new Map<HTMLElement, Deed>();
+  private gripping = false;
+  private gripFrom = 0;
+  /** A second tap must not undo the first: hide and come out, pick up and put down. */
+  private calmUntil = 0;
+  private awake?: WakeLockSentinel;
+  private playing = false;
+  private last?: { hp: number; status: string; snared: boolean; hurt: number; hold: number };
+
+  constructor(private canvas: HTMLElement, private hands: Hands) {
+    this.box.id = 'thumbs';
+    this.box.innerHTML = `<div class="stick"><b>${icon('run')}</b><i></i></div>`;
+    this.base = this.box.firstElementChild as HTMLElement;
+    const add = (name: string, picture = '', label = '') => {
+      const b = Object.assign(document.createElement('button'), { className: name, innerHTML: `<span>${picture && icon(picture)}</span>`, tabIndex: -1, hidden: name !== 'stop' });
+      if (label) b.ariaLabel = label;
+      this.box.append(b);
+      return b;
+    };
+    this.act = add('act');
+    this.jump = add('jump', 'jump', 'Jump');
+    this.toss = add('toss');
+    this.trick = add('trick');
+    this.lamp = add('lamp', 'lantern', 'Lantern');
+    this.pause = add('stop', 'pause', 'Pause');
+    this.deeds.set(this.jump, plain('Space', 'jump', 'Jump')).set(this.lamp, plain('KeyL', 'lantern', 'Lantern'));
+    this.jump.dataset.key = 'Space';
+    this.lamp.dataset.key = 'KeyL';
+    document.getElementById('hud')!.append(this.box);
+    for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
+    this.pause.addEventListener('pointerup', () => { if (this.playing) this.hands.unlock(); });
+    canvas.addEventListener('pointerdown', (e) => this.land(e));
+    addEventListener('pointermove', (e) => this.move(e));
+    addEventListener('pointerup', (e) => this.leave(e, true));
+    addEventListener('pointercancel', (e) => this.leave(e, false));
+    addEventListener('resize', () => this.rest());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.playing) this.hands.unlock();
+    });
+    // Leaving full screen on Android is how people look for a way out.
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && this.playing) this.hands.unlock();
+    });
+    this.keepStill();
+  }
+
+  /** No zoom, no scrolling, no magnifying glass, no swipe back to the last page. */
+  private keepStill(): void {
+    const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    document.addEventListener('gesturestart', stop, NO_ZOOM);
+    document.addEventListener('dblclick', stop, NO_ZOOM);
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 1 || !(e.target as HTMLElement).closest?.('.screen')) stop(e);
+    }, NO_ZOOM);
+    for (const place of [this.canvas, this.box]) place.addEventListener('touchstart', stop, NO_ZOOM);
+  }
+
+  // --- A match begins, stops, goes on -----------------------------------------------------
+
+  start(): void {
+    this.playing = true;
+    this.last = undefined;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    scrollTo(0, 0);
+    void this.stayAwake();
+    // Hides the browser's bars where it can. iPhones only do that from the home screen.
+    if (!document.fullscreenElement && Math.min(innerWidth, innerHeight) < 600) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);
+  }
+
+  stop(): void {
+    this.playing = false;
+    this.rest();
+    void this.awake?.release().catch(() => undefined);
+    this.awake = undefined;
+  }
+
+  private async stayAwake(): Promise<void> {
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (this.playing && !this.awake) this.awake = lock;
+      else await lock?.release();
+    } catch { /* Low battery, or an old phone. */ }
+  }
+
+  /** Takes every finger off. */
+  private rest(): void {
+    this.walk.id = this.look.id = -1;
+    Object.assign(this.stick, { x: 0, y: 0, run: false });
+    this.base.classList.remove('on', 'run');
+    this.base.removeAttribute('style');
+    for (const [b, deed] of this.pressed) {
+      b.classList.remove('down');
+      this.hands.lift(deed.key);
+    }
+    this.pressed.clear();
+    this.drop();
+  }
+
+  private drop(): void {
+    if (this.gripping) this.hands.lift('KeyQ');
+    this.gripping = false;
+  }
+
+  // --- Fingers -------------------------------------------------------------------------------
+
+  private land(e: PointerEvent): void {
+    if (!this.hands.active) return;
+    const tall = innerHeight > innerWidth;
+    if (this.walk.id < 0 && e.clientX < innerWidth * (tall ? 0.5 : 0.42) && e.clientY > innerHeight * (tall ? 0.4 : 0.25)) {
+      // Near the rim of the screen there is no room to push, so the stick stands a little further in.
+      const x = Math.max(e.clientX, 46);
+      const y = Math.min(e.clientY, innerHeight - 46);
+      this.walk = { id: e.pointerId, x, y };
+      this.base.classList.add('on');
+      this.steer(e.clientX, e.clientY);
+    } else if (this.look.id < 0) this.aim(e, 0);
+  }
+
+  private aim(e: PointerEvent, slack: number): void {
+    this.look = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, slack };
+  }
+
+  private move(e: PointerEvent): void {
+    if (e.pointerId === this.walk.id) return this.steer(e.clientX, e.clientY);
+    const { look } = this;
+    if (e.pointerId !== look.id) return;
+    const dx = e.clientX - look.x;
+    const dy = e.clientY - look.y;
+    // A thumb on a button rolls a little without meaning to look.
+    if (look.slack && Math.hypot(dx, dy) < look.slack) return;
+    const first = look.slack > 0;
+    const gap = Math.max(4, e.timeStamp - look.time);
+    Object.assign(look, { x: e.clientX, y: e.clientY, time: e.timeStamp, slack: 0 });
+    if (first) return;
+    // Slow for aiming, quick for turning round.
+    const rate = (0.0046 + 0.0024 * Math.min(1, Math.hypot(dx, dy) / gap / 0.9)) * this.hands.sense;
+    this.hands.yaw -= dx * rate;
+    this.hands.tilt(dy * rate * 0.8);
+  }
+
+  private steer(px: number, py: number): void {
+    const { walk, stick, base } = this;
+    let x = px - walk.x;
+    let y = py - walk.y;
+    const far = Math.hypot(x, y);
+    if (far > LEASH) {
+      walk.x += x * (1 - LEASH / far);
+      walk.y += y * (1 - LEASH / far);
+      x = px - walk.x;
+      y = py - walk.y;
+    }
+    const out = Math.min(far, EDGE);
+    const [ux, uy] = far ? [x / far, y / far] : [0, 0];
+    const pull = clamp((far / EDGE - 0.12) / 0.6, 0, 1);
+    stick.x = ux * pull;
+    stick.y = uy * pull;
+    // Easier to stay in a run than to start one.
+    const run = far > EDGE * (stick.run ? 0.8 : 0.97);
+    if (run && !stick.run) buzz(10);
+    stick.run = run;
+    base.classList.toggle('run', run);
+    for (const [key, value] of [['left', walk.x], ['top', walk.y], ['--x', ux * out], ['--y', uy * out]] as const) base.style.setProperty(key, `${value}px`);
+    base.style.bottom = 'auto';
+  }
+
+  private leave(e: PointerEvent, meant: boolean): void {
+    if (e.pointerId === this.walk.id) {
+      this.walk.id = -1;
+      Object.assign(this.stick, { x: 0, y: 0, run: false });
+      this.base.classList.remove('on', 'run');
+      this.base.removeAttribute('style');
+    }
+    if (e.pointerId === this.look.id) this.look.id = -1;
+    for (const [b, deed] of this.pressed) {
+      if (Number(b.dataset.finger) !== e.pointerId) continue;
+      this.pressed.delete(b);
+      b.classList.remove('down');
+      if (deed.aims && meant) this.hands.press(deed.key);
+      this.hands.lift(deed.key);
+    }
+  }
+
+  private push(b: HTMLButtonElement, e: PointerEvent): void {
+    const deed = this.deeds.get(b);
+    if (!this.hands.active || !deed) return;
+    // The same finger can go on to look around.
+    if (this.look.id < 0 && b !== this.lamp) this.aim(e, 9);
+    if (b === this.act && performance.now() < this.calmUntil && deed.key !== 'Space') return;
+    b.dataset.finger = String(e.pointerId);
+    b.classList.add('down');
+    buzz(8);
+    this.pressed.set(b, deed);
+    if (deed.key === 'KeyQ') {
+      if (this.gripping) this.drop();
+      else {
+        this.gripping = true;
+        this.gripFrom = performance.now();
+        this.hands.press('KeyQ');
+      }
+      this.pressed.set(b, { ...deed, key: '' });
+    } else if (!deed.aims) this.hands.press(deed.key);
+    if (b === this.act && deed.key !== 'Space' && deed.key !== 'Click' && !deed.hold) this.calmUntil = performance.now() + 380;
+  }
+
+  // --- What the buttons are right now ------------------------------------------------------------
+
+  private set(b: HTMLButtonElement, deed: Deed | undefined): void {
+    const old = this.deeds.get(b);
+    if (old?.key === deed?.key && old?.picture === deed?.picture && old?.tone === deed?.tone && old?.hold === deed?.hold) return;
+    this.deeds.set(b, deed);
+    b.hidden = !deed;
+    if (!deed) return;
+    if (old?.picture !== deed.picture) {
+      const span = b.firstElementChild!;
+      span.innerHTML = deed.picture;
+      // Restarts the small jump that says "this has changed".
+      if (deed.tone !== 'plain') span.getAnimations().forEach((a) => { a.cancel(); a.play(); });
+    }
+    b.ariaLabel = deed.name;
+    b.dataset.key = deed.key;
+    b.dataset.tone = deed.tone;
+    b.classList.toggle('hold', !!deed.hold);
+  }
+
+  update(world: World, me: number): void {
+    const p = world.players[me];
+    if (!p) return;
+    const now = performance.now();
+    this.feelIt(world, p);
+    const up = p.status === 'up' && p.hiding < 0;
+    const mayAct = world.phase === 'play' && p.limp <= 0 && !(p.role === 'killer' && world.killerWait > 0);
+    if (this.gripping && p.grip < 0 && now - this.gripFrom > 350) this.drop();
+
+    const prey = this.prey(world, p);
+    const deed = mayAct ? this.best(world, p, prey) : undefined;
+    this.set(this.act, deed);
+    // Held down, he goes on swinging, and turns to who is right in front of him.
+    if (this.pressed.get(this.act)?.key === 'Click' && p.role === 'killer') {
+      if (prey) this.hands.yaw += angleBetween(p.aim, Math.atan2(prey.x - p.x, prey.z - p.z)) * 0.12;
+      if (p.cooldown <= 0) this.hands.press('Click');
+    }
+    const share = deed?.hold ? deed.share ?? 0 : p.role === 'killer' && deed?.key === 'Click' ? 1 - clamp(p.cooldown / SWING, 0, 1) : 1;
+    this.full(this.act, share);
+
+    this.jump.hidden = !up || !mayAct || deed?.key === 'Space';
+    const held = world.items[p.carry];
+    this.set(this.toss, !up || !mayAct ? undefined
+      : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true }
+      : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true } : undefined);
+    const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+    // Lit when it would work on someone right now.
+    const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
+    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon(own.uses!)}<em>${icon('take')}</em>`, name: own.text, tone: 'gold' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), tone: own && !own.lesson ? 'gold' : 'plain' } : undefined);
+    this.toss.classList.toggle('food', !held);
+    if (trick) this.full(this.trick, 1 - clamp(p.trick / TRICKS[trick], 0, 1));
+    this.lamp.hidden = !up || p.role === 'killer';
+    this.lamp.classList.toggle('on', p.lantern);
+    this.base.hidden = p.hiding >= 0 || p.status === 'escaped';
+    this.base.classList.toggle('tired', p.tired);
+    this.base.style.setProperty('--left', `${Math.round(p.stamina)}%`);
+  }
+
+  private full(b: HTMLElement, share: number): void {
+    const text = `${Math.round(share * 50) * 2}%`;
+    if (b.dataset.full === text) return;
+    b.dataset.full = text;
+    b.style.setProperty('--full', text);
+    b.classList.toggle('wait', share < 1);
+  }
+
+  /** Someone he could hit by swinging now. */
+  private prey(world: World, p: Player): Player | undefined {
+    const far = p.role === 'killer' ? 3.4 : 1.6;
+    return world.players
+      .filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || q.role === 'killer') && dist(p, q) < far && Math.abs(q.y - p.y) < 1.7)
+      .filter((q) => Math.abs(angleBetween(p.aim, Math.atan2(q.x - p.x, q.z - p.z))) < 0.95)
+      .sort((a, b) => dist(a, p) - dist(b, p))[0];
+  }
+
+  /** The one thing worth doing right now. */
+  private best(world: World, p: Player, prey?: Player): Deed | undefined {
+    if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold' };
+    const killer = p.role === 'killer';
+    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: killer ? 'Swing' : 'Hit', tone: prey ? 'red' : 'plain' };
+    const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
+    if (free && prey && p.carry < 0) return swing;
+    const offer = mainOffer(world, p);
+    if (offer) {
+      const { does, uses, hold, share, text } = offer;
+      // The thing itself is the bigger picture when it is about taking it.
+      const [big, small] = does === 'take' && uses ? [uses, 'take'] : does === 'hide' ? ['bush', uses] : [does, uses];
+      const key = offer.key === 'hit' ? 'Click' : offer.key === 'grab' ? 'KeyQ' : offer.key === 'Space' ? 'Space' : `Key${offer.key}`;
+      return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold, share };
+    }
+    if (p.status === 'ghost') return p.trick > 0 ? plain('KeyF', 'ghost', 'Boo') : { key: 'KeyF', picture: icon('ghost'), name: 'Boo', tone: 'gold' };
+    if (!free) return undefined;
+    if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Put down'), picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
+    const near = radiusOf(p) + 0.6;
+    const [x, z] = [p.x + Math.sin(p.aim) * 1.05, p.z + Math.cos(p.aim) * 1.05];
+    if (world.props.some((o) => Math.hypot(o.x - x, (o.y - p.y - 0.7) * 0.6, o.z - z) < near)) return { key: 'KeyQ', picture: icon('take'), name: 'Grab', tone: 'gold' };
+    return swing;
+  }
+
+  /** What happens to you, felt in the hand. */
+  private feelIt(world: World, p: Player): void {
+    const hurt = p.role === 'killer' ? world.players.reduce((sum, q) => sum + q.hp, 0) : 0;
+    const now = { hp: p.hp, status: p.status, snared: p.snared > 0, hurt, hold: p.hold };
+    const was = this.last;
+    this.last = now;
+    if (!was) return;
+    if (p.status !== was.status) buzz(p.status === 'down' ? [70, 50, 140] : 40);
+    else if (p.hp < was.hp) buzz(60);
+    else if (hurt < was.hurt) buzz(30);
+    else if (now.snared && !was.snared) buzz([30, 40, 30]);
+    else if (was.hold > 3.4 && !p.hold) buzz(25);
+  }
+}
+

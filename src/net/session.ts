@@ -1,11 +1,16 @@
 /** A running match, as seen by one browser. */
 import { Bots, turnTo } from '../sim/bots';
+import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
+import { mix } from '../sim/exact';
+import { buildIsland, setMovable } from '../sim/island';
+import { dragged, jostle } from '../sim/move';
+import { propSolids } from '../sim/props';
+import { FirstNight } from '../sim/firstnight';
+import { saveGame, type Saved } from '../sim/save';
 import {
-  Game, TICK, idleInput, movePlayer,
-  type GameEvent, type Input, type Player, type Seat, type World,
-} from '../sim/game';
-import { buildIsland } from '../sim/island';
-import { copyMover, packInput, packWorld, unpackInput, type PackedInput, type Snapshot } from './wire';
+  MOST_INPUTS, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
+  type Frame, type Info, type Numbered, type PackedInput, type Shared,
+} from './wire';
 
 export interface Session {
   me: number;
@@ -16,130 +21,286 @@ export interface Session {
   /** Update display positions. alpha is how far we are between two ticks. */
   frame(alpha: number): void;
   takeEvents(): GameEvent[];
+  /** Seconds since the host was last heard. Always 0 for the host. */
+  readonly silence: number;
 }
 
+/** Further than this in one go is a jump to another place, not a movement. */
 const JUMP = 4;
-const randomMap = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const TICK_MS = TICK * 1000;
+/** Sounds nobody was there to hear, because the tab was hidden, are not all played on return. */
+const EVENTS_KEPT = 40;
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-/** Copies positions for drawing, blending between ticks so motion stays smooth. */
-class Display {
-  private before: { x: number; y: number; z: number; yaw: number }[] = [];
+type Place = { x: number; y: number; z: number };
+const far = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) > JUMP;
 
-  remember(players: Player[]): void {
-    this.before = players.map(({ x, y, z, yaw }) => ({ x, y, z, yaw }));
-  }
-
-  blend(from: World, to: World, alpha: number): void {
-    from.players.forEach((p, i) => {
-      const out = (to.players[i] ??= { ...p });
-      Object.assign(out, p);
-      const b = this.before[i];
-      if (!b || Math.abs(b.x - p.x) + Math.abs(b.z - p.z) > JUMP) return;
-      out.x = b.x + (p.x - b.x) * alpha;
-      out.y = b.y + (p.y - b.y) * alpha;
-      out.z = b.z + (p.z - b.z) * alpha;
-      out.yaw = turnTo(b.yaw, p.yaw, alpha);
-    });
-  }
+/** Puts `out` part of the way from one moment to the next. */
+function between(out: Player, a: Player, b: Player, t: number): void {
+  Object.assign(out, b);
+  if (far(a, b)) return;
+  for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'speed'] as const) out[key] = mix(a[key], b[key], t);
+  out.yaw = turnTo(a.yaw, b.yaw, t);
+  out.aim = turnTo(a.aim, b.aim, t);
+  if (a.pose === b.pose && b.poseTime >= a.poseTime) out.poseTime = mix(a.poseTime, b.poseTime, t);
+  if (a.windup > 0 && b.windup > 0) out.windup = mix(a.windup, b.windup, t);
+  if (a.limp > 0 && b.limp > 0) out.q = turned(a.q, b.q, t);
 }
+
+function turned(a: Player['q'], b: Player['q'], t: number): Player['q'] {
+  const sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+  const q = a.map((v, i) => mix(v, b[i] * sign, t));
+  const size = Math.hypot(...q) || 1;
+  return [q[0] / size, q[1] / size, q[2] / size, q[3] / size];
+}
+
+// --- Hosting -------------------------------------------------------------------------------------------------
 
 interface Remote {
   seat: number;
-  queue: { seq: number; input: Input }[];
+  queue: PackedInput[];
+  /** The last of their keys that was used. */
   last: number;
+  /** Ticks since any arrived. */
+  quiet: number;
+  /** How many of their keys may still be used, so nobody moves faster by sending more. It grows with real time. */
+  credit: number;
+  paid: number;
+  /** The shortest the queue has been lately: what is left over even then only adds delay. */
+  spare: number;
+  sent: Map<number, Frame>;
+  got: number;
+  n: number;
+  /** What happened that they have not said they know. Numbered for each guest: a gap would tell of something kept from them. */
+  unheard: Numbered[];
+  events: number;
 }
 
 const SNAP_EVERY = 3;
+const FRAMES_KEPT = 64;
+/** Without keys for this long a body stops where it is, and after a while a bot takes over until they are back. */
+const STILL_AFTER = 12;
+const BOT_AFTER = 8 / TICK;
+const QUEUE_MOST = 60;
 
 /** Runs the real match. Used for practice and by whoever hosts. */
 export class HostSession implements Session {
+  readonly silence = 0;
   readonly game: Game;
   readonly world: World;
+  /** Tells this match's messages from those of the one before. */
+  readonly match = 1 + (random() % 16000);
   private bots: Bots;
-  private display = new Display();
+  private before: Place[] = [];
+  private turns: number[] = [];
   private remotes = new Map<string, Remote>();
   private mine: GameEvent[] = [];
-  private outbox: GameEvent[] = [];
   private ticks = 0;
-  private lastItems = '';
+  private info: string;
+  private ended = false;
 
-  constructor(seats: Seat[], peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Snapshot) => void, map = randomMap()) {
-    this.game = new Game(seats, seed, map);
-    this.bots = new Bots(this.game, seed);
+  /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
+  constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
+    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number) {
+    if (match) this.match = match;
+    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size);
+    this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);
     this.world = structuredClone(this.game.world);
-    for (const [peer, seat] of peers) this.remotes.set(peer, { seat, queue: [], last: 0 });
+    this.info = JSON.stringify(packInfo(this.game.world));
+    for (const [peer, seat] of peers) this.connect(peer, seat);
   }
 
-  receive(peer: string, inputs: unknown): void {
+  get about(): Info {
+    return packInfo(this.game.world);
+  }
+
+  /** The first night: a short match that teaches the game. It stands in for the bots and watches the keys. */
+  night?: FirstNight;
+  teach(room: boolean, end: (skipped: boolean) => void): this {
+    this.night = new FirstNight(this.game, this.bots, room, end);
+    return this;
+  }
+
+  private connect(peer: string, seat: number): void {
+    // No credit to begin with: asking for the place again and again would be a way to run faster.
+    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: 0, credit: 0, paid: performance.now(), spare: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
+  }
+
+  /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
+  freeSeat(kept: Set<number>): number {
+    if (this.game.world.phase === 'over') return -1;
+    if (this.night) return this.night.freeSeat(kept);
+    const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && p.role !== 'killer' && !kept.has(p.id));
+    return free.length ? free[random() % free.length].id : -1;
+  }
+
+  /** `own`: they were in it before, so they may also see how it ended. */
+  take(peer: string, seat: number, name: string, own = false): boolean {
+    const p = this.game.world.players[seat];
+    if (!p || this.ended || (this.game.world.phase === 'over' && !own)) return false;
+    Object.assign(p, { bot: false, name });
+    this.bots.minded.delete(seat);
+    this.connect(peer, seat);
+    return true;
+  }
+
+  // --- People who are away, and matches that change hands (docs/hill-climb/rejoin.md) ---
+
+  /** Nobody and nothing moves: somebody who runs the match has just come, and the others are not back yet. */
+  paused = false;
+
+  /** Whose bodies are only being looked after. */
+  get away(): number[] {
+    return [...this.bots.minded.keys()];
+  }
+
+  /** Their body stays theirs. A computer player looks after it (minder.ts). */
+  mind(seat: number): void {
+    if (this.ended || !this.game.world.players[seat]) return;
+    this.game.leave(seat);
+    if (!this.bots.minded.has(seat)) this.bots.minded.set(seat, this.game.world.time);
+  }
+
+  /** Everything, secrets too. Never for a guest's eyes. */
+  save(): Saved | undefined {
+    return this.ended || this.night ? undefined : saveGame(this.game);
+  }
+
+  /** Gentler bots, 0 to 1, for someone's first rounds alone. */
+  soften(ease: number): void {
+    this.bots.ease = ease;
+  }
+
+  receive(peer: string, message: Uint8Array): void {
     const remote = this.remotes.get(peer);
-    if (!remote || !Array.isArray(inputs)) return;
-    for (const raw of inputs.slice(0, 12)) {
-      const got = unpackInput(raw);
-      const newest = remote.queue.at(-1)?.seq ?? remote.last;
-      if (got && got.seq > newest && remote.queue.length < 40) remote.queue.push(got);
+    const keys = remote && readKeys(message);
+    if (!keys || keys.match !== this.match) return;
+    if (keys.got > remote.got && remote.sent.has(keys.got)) {
+      remote.got = keys.got;
+      for (const n of remote.sent.keys()) if (n < keys.got) remote.sent.delete(n);
     }
+    remote.unheard = remote.unheard.filter((e) => e.n > keys.heard);
+    let newest = remote.queue.at(-1)?.[0] ?? remote.last;
+    for (const input of keys.inputs) {
+      if (input[0] <= newest) continue;
+      newest = input[0];
+      remote.queue.push(input);
+      remote.quiet = 0;
+    }
+    // After a long gap the oldest keys are out of date.
+    if (remote.queue.length > QUEUE_MOST) remote.last = remote.queue.splice(0, remote.queue.length - QUEUE_MOST).at(-1)![0];
   }
 
   drop(peer: string): void {
     const remote = this.remotes.get(peer);
-    if (remote) this.game.leave(remote.seat);
     this.remotes.delete(peer);
+    if (remote) this.mind(remote.seat);
+  }
+
+  /** The match is over and nobody looks at it any more. */
+  end(): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.game.physics.free();
   }
 
   tick(input: Input): void {
+    if (this.ended) return;
     const { game } = this;
-    this.display.remember(game.world.players);
-    for (const p of game.world.players) {
-      if (p.id === this.me) game.drive(p, input);
-      else if (p.bot) game.drive(p, this.bots.think(p));
+    this.before = game.world.players.map(({ x, y, z }) => ({ x, y, z }));
+    this.turns = game.world.players.map((p) => p.yaw);
+    if (this.paused) {
+      if (++this.ticks % SNAP_EVERY === 0) this.broadcast();
+      return;
     }
+    // Whose turn it is to be a bot is settled before anybody moves, so nobody moves twice.
     for (const remote of this.remotes.values()) {
       const p = game.world.players[remote.seat];
-      // Normally one input per tick. Two when a slow connection delivers a clump.
-      for (let n = remote.queue.length > 5 ? 2 : 1; n > 0; n--) {
-        const next = remote.queue.shift();
-        if (!next) break;
-        remote.last = next.seq;
-        game.drive(p, next.input);
+      if (++remote.quiet > BOT_AFTER) this.mind(remote.seat);
+      else if (p.bot) {
+        p.bot = false;
+        this.bots.minded.delete(p.id);
       }
     }
+    this.night?.press(game.world.players[this.me], input);
+    for (const p of game.world.players) {
+      if (p.id === this.me) game.drive(p, input);
+      else if (p.bot) game.drive(p, (this.night ?? this.bots).think(p));
+    }
+    for (const remote of this.remotes.values()) this.drive(remote);
     game.step();
-    for (const e of game.events) if (e.type === 'ping') this.bots.hear(e);
-    this.mine.push(...game.events.filter((e) => this.forMe(e)));
-    this.outbox.push(...game.events);
+    this.night?.tick();
+    this.ticks++;
+    for (const e of game.events) {
+      this.bots.hear(e);
+      if (mayHear(e, game.world.players[this.me], game.world)) this.mine.push(e);
+      for (const remote of this.remotes.values()) {
+        if (mayHear(e, game.world.players[remote.seat], game.world)) remote.unheard.push({ n: ++remote.events, tick: this.ticks, e });
+      }
+    }
+    this.mine.splice(0, this.mine.length - EVENTS_KEPT);
     game.events = [];
-    if (++this.ticks % SNAP_EVERY === 0) this.broadcast();
+    if (this.ticks % SNAP_EVERY === 0) this.broadcast();
   }
 
-  private forMe(e: GameEvent): boolean {
-    if (e.type === 'tip') return e.to === this.me;
-    return e.type !== 'ping' || e.why !== 'reveal' || this.game.world.players[this.me]?.role === 'killer';
+  private drive(remote: Remote): void {
+    const p = this.game.world.players[remote.seat];
+    const { queue } = remote;
+    const now = performance.now();
+    remote.credit = Math.min(remote.credit + (now - remote.paid) / TICK_MS, QUEUE_MOST);
+    remote.paid = now;
+    // Normally one input per tick. More when a slow connection delivered a clump, or to work off a delay.
+    const spare = this.ticks % 20 === 0 && remote.spare > 1;
+    for (let n = queue.length > 10 || spare ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
+      const next = queue.shift()!;
+      remote.last = next[0];
+      remote.credit--;
+      const input = unpackInput(next);
+      this.night?.press(p, input);
+      this.game.drive(p, input);
+    }
+    remote.spare = this.ticks % 20 === 0 ? queue.length : Math.min(remote.spare, queue.length);
+    if (remote.quiet > STILL_AFTER && !queue.length && !p.bot) {
+      remote.credit = Math.max(0, remote.credit - 1);
+      this.game.drive(p, idleInput(p.aim));
+    }
   }
 
   private broadcast(): void {
-    if (this.remotes.size) {
-      const items = JSON.stringify(this.game.world.items.map((i) => [i.holder, i.lost > 0, i.x.toFixed(2), i.y.toFixed(2), i.z.toFixed(2)]));
-      const changed = items !== this.lastItems || this.ticks % 60 === 0;
-      this.lastItems = items;
-      for (const [peer, remote] of this.remotes) {
-        this.send(peer, packWorld(this.game.world, remote.seat, remote.last, changed, this.outbox));
-      }
+    if (!this.remotes.size) return;
+    const { world } = this.game;
+    const info = this.about;
+    const text = JSON.stringify(info);
+    if (text !== this.info) {
+      this.info = text;
+      this.tell(info);
     }
-    this.outbox = [];
+    const common = packCommon(world);
+    for (const [peer, remote] of this.remotes) {
+      const n = ++remote.n;
+      const frame = packFrame(world, remote.seat, common);
+      remote.unheard.splice(0, remote.unheard.length - EVENTS_KEPT);
+      const snap = { match: this.match, n, base: remote.got, tick: this.ticks, ack: remote.last, events: remote.unheard };
+      const message = writeSnap(snap, frame, remote.sent.get(remote.got));
+      remote.sent.set(n, frame);
+      if (remote.sent.size > FRAMES_KEPT) remote.sent.delete(remote.sent.keys().next().value!);
+      this.send(peer, message);
+    }
   }
 
   frame(alpha: number): void {
     const real = this.game.world;
-    const { players, items, ...rest } = real;
-    Object.assign(this.world, rest);
-    this.world.items = items;
-    this.display.blend(real, this.world, alpha);
-    // The host's own screen must not give the traitor away either.
-    const mine = players[this.me];
-    if (real.phase !== 'over') {
-      for (const p of this.world.players) if (p.role === 'traitor' && p.id !== mine?.id) p.role = 'survivor';
-    }
+    const { players, items, props, ...rest } = real;
+    Object.assign(this.world, rest, { items, props });
+    hideSecrets(this.world);
+    players.forEach((p, i) => {
+      const out = Object.assign((this.world.players[i] ??= { ...p }), p);
+      const b = this.before[i];
+      // The host's own screen must not give the traitor away either.
+      if (p.role === 'traitor' && i !== this.me && real.phase !== 'over') out.role = 'survivor';
+      if (!b || far(b, p)) return;
+      Object.assign(out, { x: mix(b.x, p.x, alpha), y: mix(b.y, p.y, alpha), z: mix(b.z, p.z, alpha), yaw: turnTo(this.turns[i], p.yaw, alpha) });
+    });
   }
 
   takeEvents(): GameEvent[] {
@@ -147,95 +308,260 @@ export class HostSession implements Session {
   }
 }
 
-const DELAY = 110;
+// --- Joining ----------------------------------------------------------------------------------------------------
+
+/** About how many snapshots are looked back on to judge the connection. */
+const WINDOW = 100;
+const SNAP_MS = SNAP_EVERY * TICK_MS;
+/** With this many keys unanswered the host is gone for now, so walking on would only end in a jump back. */
+const PENDING_MOST = 75;
+
+/**
+ * Decides which moment of the match to show. A little in the past, so the next snapshot has usually
+ * arrived, and further in the past on a shaky connection.
+ */
+class Playback {
+  /** Milliseconds between a moment on the host's clock and showing it here. */
+  shift = 0;
+  private late: number[] = [];
+  private needed: number[] = [];
+  private last = 0;
+  private at = 0;
+
+  arrived(tick: number, now: number): void {
+    const time = tick * TICK_MS;
+    this.late.push(now - time);
+    // Until this one came, the one before had to do.
+    if (this.last) this.needed.push(now - this.last);
+    this.last = time;
+    if (this.late.length > WINDOW) this.late.shift();
+    if (this.needed.length > WINDOW) this.needed.shift();
+  }
+
+  /** The host's time to show, in milliseconds. */
+  show(now: number): number {
+    const best = this.best;
+    const sorted = [...this.needed].sort((a, b) => a - b);
+    const want = best + Math.min(400, Math.max(SNAP_MS, (sorted[Math.floor(sorted.length * 0.97)] ?? best + 2 * SNAP_MS) - best) + 12);
+    const passed = Math.min(100, now - this.at);
+    this.at = now;
+    const off = want - this.shift;
+    // Speeding up or slowing down a little is not seen. Jumping is.
+    if (Math.abs(off) > 600) this.shift = want;
+    else this.shift += Math.sign(off) * Math.min(Math.abs(off), passed * (off > 0 ? 0.12 : 0.08));
+    return now - this.shift;
+  }
+
+  /** The quickest arrival of the last second: how a message fares when nothing holds it up. */
+  private get best(): number {
+    return Math.min(...this.late.slice(-20));
+  }
+
+  get delay(): number {
+    return this.shift - this.best;
+  }
+}
+
+interface Moment { time: number; world: Shared }
 
 /** Follows a match that a friend's browser is running. */
 export class GuestSession implements Session {
   readonly world: World;
+  /** For measuring the connection: how far off my own guesses were, in metres, and bytes received. */
+  readonly stats = { fixes: [] as number[], bytes: 0, snaps: 0, broken: 0 };
   /** My own character, moved straight away without waiting for the host. */
   private self: Player;
-  private display = new Display();
-  private pending: { seq: number; input: Input }[] = [];
-  private unsent: PackedInput[] = [];
+  private before: Place & { yaw: number };
+  /** What a correction still has to make up for on screen. It fades out. */
+  private error = { x: 0, y: 0, z: 0 };
+  private shown: Place = { x: 0, y: 0, z: 0 };
+  private wasLoose = false;
+  private pending: PackedInput[] = [];
   private seq = 0;
-  private snaps: { at: number; snap: Snapshot }[] = [];
-  private events: GameEvent[] = [];
+  private ticks = 0;
+  private frames = new Map<number, Frame>();
+  private got = 0;
+  private heard = 0;
+  private moments: Moment[] = [];
+  private playback = new Playback();
+  private events: Numbered[] = [];
+  private lastHeard: number;
+  private lastFrame = 0;
+  private showing = 0;
 
-  constructor(first: Snapshot, readonly me: number, private send: (inputs: PackedInput[]) => void) {
-    buildIsland(first.world.map);
-    this.world = { ...first.world, belly: 0, hunger: 0, players: structuredClone(first.players), items: first.items ?? [] };
-    this.self = structuredClone(first.players[me]);
+  /** Gives nothing until a whole snapshot has arrived. */
+  static begin(first: Uint8Array, match: number, info: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now()): GuestSession | undefined {
+    const snap = readSnap(first, match, new Map());
+    if (!snap || snap.base) return undefined;
+    const world = unpackFrame(snap.frame, info);
+    if (!world.players[me]) return undefined;
+    return new GuestSession(first, world, match, info, me, send, now);
+  }
+
+  private constructor(first: Uint8Array, world: Shared, readonly match: number, private info: Info, readonly me: number,
+    private send: (message: Uint8Array) => void, private now: () => number) {
+    buildIsland(world.map, world.size);
+    this.world = { ...structuredClone(world), hunger: 0 };
+    this.self = structuredClone(world.players[me]);
+    this.before = { ...this.self };
+    this.lastHeard = now();
     this.receive(first);
+    // Nothing that happened before I came is news to me.
+    this.events = [];
   }
 
-  private get frozen(): boolean {
-    const w = this.world;
-    return w.phase !== 'play' || (this.self.role === 'killer' && w.killerWait > 0);
+  get silence(): number {
+    return (this.now() - this.lastHeard) / 1000;
   }
 
-  receive(snap: Snapshot): void {
-    this.snaps.push({ at: performance.now(), snap });
-    if (this.snaps.length > 30) this.snaps.shift();
-    this.events.push(...snap.events);
-    Object.assign(this.world, snap.world);
-    if (snap.items) this.world.items = snap.items;
+  private get newest(): Shared {
+    return this.moments[this.moments.length - 1].world;
+  }
+
+  private move(keys: PackedInput): void {
+    const { phase, killerWait, bloodMoon } = this.newest;
+    const { self } = this;
+    // Caught in a snare, as in game.ts.
+    if (self.snared > 0) self.stun = Math.max(self.stun, Math.min(self.snared, 0.15));
+    movePlayer(self, unpackInput(keys), TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
+    // What others do to me, as far as I can see them: pulling me along, or being in the way. They themselves stay where they are.
+    const { players } = this.newest;
+    if (self.heldBy >= 0 && self.status === 'up' && players[self.heldBy]) dragged(self, players[self.heldBy], TICK);
+    const near = players.filter((p) => p.id !== this.me && Math.abs(p.x - self.x) < 3 && Math.abs(p.z - self.z) < 3);
+    if (near.length) jostle([self, ...near.map((p) => ({ ...p }))], TICK);
+  }
+
+  /** Names and such have changed. */
+  learn(info: Info): void {
+    this.info = info;
+  }
+
+  receive(message: Uint8Array): void {
+    this.stats.bytes += message.length;
+    this.stats.snaps++;
+    const snap = readSnap(message, this.match, this.frames);
+    if (!snap) {
+      this.stats.broken++;
+      return;
+    }
+    // An older one that was overtaken has nothing to add.
+    if (snap.n <= this.got) return;
+    const world = unpackFrame(snap.frame, this.info);
+    if (!world.players[this.me]) return;
+    this.got = snap.n;
+    this.frames.set(snap.n, snap.frame);
+    if (this.frames.size > FRAMES_KEPT) this.frames.delete(this.frames.keys().next().value!);
+    this.lastHeard = this.now();
+    this.playback.arrived(snap.tick, this.lastHeard);
+    this.moments.push({ time: snap.tick * TICK_MS, world });
+    if (this.moments.length > 40) this.moments.shift();
+    for (const e of snap.events) {
+      if (e.n <= this.heard) continue;
+      this.heard = e.n;
+      this.events.push(e);
+    }
+    this.events.splice(0, this.events.length - EVENTS_KEPT);
 
     // Take the host's word for where I was, then replay the keys it has not seen yet.
     const { x, y, z } = this.self;
-    Object.assign(this.self, snap.players[this.me]);
-    this.pending = this.pending.filter((p) => p.seq > snap.ack);
-    for (const p of this.pending) movePlayer(this.self, p.input, TICK, this.world.bloodMoon, this.frozen);
-    // Hide tiny corrections instead of twitching.
-    if (Math.hypot(this.self.x - x, this.self.z - z) < 0.25) {
-      this.self.x = x + (this.self.x - x) * 0.3;
-      this.self.z = z + (this.self.z - z) * 0.3;
-      this.self.y = y + (this.self.y - y) * 0.5;
-    }
+    Object.assign(this.self, structuredClone(world.players[this.me]));
+    this.pending = this.pending.filter(([seq]) => seq > snap.ack);
+    setMovable(propSolids(world.props));
+    for (const keys of this.pending) this.move(keys);
+    if (this.wasLoose || isLoose(this.self)) return;
+    const [dx, dy, dz] = [this.self.x - x, this.self.y - y, this.self.z - z];
+    this.stats.fixes.push(Math.hypot(dx, dy, dz));
+    if (this.stats.fixes.length > 2000) this.stats.fixes.shift();
+    this.before = { ...this.before, x: this.before.x + dx, y: this.before.y + dy, z: this.before.z + dz };
+    this.error = { x: this.error.x - dx, y: this.error.y - dy, z: this.error.z - dz };
   }
 
   tick(input: Input): void {
-    this.display.remember([this.self]);
-    const item = { seq: ++this.seq, input };
-    movePlayer(this.self, input, TICK, this.world.bloodMoon, this.frozen);
-    this.pending.push(item);
-    if (this.pending.length > 120) this.pending.shift();
-    this.unsent.push(packInput(item.seq, input));
-    if (this.unsent.length >= 2) this.send(this.unsent.splice(0));
+    const { x, y, z, yaw } = this.self;
+    this.before = { x, y, z, yaw };
+    if (this.pending.length < PENDING_MOST) {
+      const keys = packInput(++this.seq, input);
+      setMovable(propSolids(this.newest.props));
+      this.move(keys);
+      this.pending.push(keys);
+    }
+    if (++this.ticks % 2) return;
+    // Everything unanswered goes again, so a lost message costs nothing.
+    this.send(writeKeys({ match: this.match, got: this.got, heard: this.heard, inputs: this.pending.slice(-MOST_INPUTS) }));
   }
 
   frame(alpha: number): void {
-    const when = performance.now() - DELAY;
-    let next = this.snaps.findIndex((s) => s.at >= when);
-    if (next < 0) next = this.snaps.length - 1;
-    const b = this.snaps[next];
-    const a = this.snaps[Math.max(0, next - 1)];
-    const t = b.at > a.at ? Math.min(1, Math.max(0, (when - a.at) / (b.at - a.at))) : 1;
-    b.snap.players.forEach((p, i) => {
-      const out = this.world.players[i];
-      Object.assign(out, p);
-      if (i === this.me) return;
-      const from = a.snap.players[i];
-      if (Math.abs(from.x - p.x) + Math.abs(from.z - p.z) > JUMP) return;
-      out.x = from.x + (p.x - from.x) * t;
-      out.y = from.y + (p.y - from.y) * t;
-      out.z = from.z + (p.z - from.z) * t;
-      out.yaw = turnTo(from.yaw, p.yaw, t);
+    const now = this.now();
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    const time = (this.showing = this.playback.show(now));
+    let next = this.moments.findIndex((m) => m.time >= time);
+    if (next < 0) next = this.moments.length - 1;
+    const b = this.moments[next];
+    const a = this.moments[Math.max(0, next - 1)];
+    const t = b.time > a.time ? Math.max(0, (time - a.time) / (b.time - a.time)) : 1;
+    // When nothing newer has come, carry on a moment longer in the same direction.
+    const past = Math.min(1 + 80 / (b.time - a.time || 1), t);
+    const { world } = this;
+    const { players, items, props, ...rest } = b.world;
+    Object.assign(world, rest);
+    players.forEach((p, i) => between((world.players[i] ??= { ...p }), a.world.players[i] ?? p, p, past));
+    items.forEach((item, i) => {
+      const out = Object.assign((world.items[i] ??= { ...item }), item);
+      const holder = world.players[item.holder];
+      const from = a.world.items[i];
+      if (holder) Object.assign(out, { x: holder.x, y: holder.y + 0.8, z: holder.z });
+      else if (from && from.holder === item.holder) drift(out, from, item, Math.min(1, t));
     });
-    const latest = this.snaps.at(-1)!.snap.players[this.me];
-    const shown = { players: [] as Player[] } as World;
-    this.display.blend({ players: [this.self] } as World, shown, alpha);
-    const mine = this.world.players[this.me];
-    Object.assign(mine, latest);
-    copyMover(shown.players[0], mine);
-    for (const item of this.world.items) {
-      const holder = this.world.players[item.holder];
-      if (holder) Object.assign(item, { x: holder.x, y: holder.y + 1, z: holder.z });
-    }
+    props.forEach((prop, i) => drift((world.props[i] ??= { ...prop }), a.world.props[i] ?? prop, prop, Math.min(1, t)));
+    this.showMe(alpha, dt);
   }
 
-  takeEvents(): GameEvent[] {
-    return this.events.splice(0);
+  /** My own body: where my keys have taken it, unless something else is throwing it about. */
+  private showMe(alpha: number, dt: number): void {
+    const { self, before, error } = this;
+    const out = this.world.players[this.me];
+    const loose = isLoose(self);
+    if (!loose) {
+      const jump = far(before, self);
+      Object.assign(out, self);
+      if (!jump) Object.assign(out, { x: mix(before.x, self.x, alpha), y: mix(before.y, self.y, alpha), z: mix(before.z, self.z, alpha), yaw: turnTo(before.yaw, self.yaw, alpha) });
+    } else {
+      // My own health and such need not wait.
+      const { x, y, z, yaw, q } = out;
+      Object.assign(out, self, { x, y, z, yaw, q });
+    }
+    if (loose !== this.wasLoose) Object.assign(error, { x: this.shown.x - out.x, y: this.shown.y - out.y, z: this.shown.z - out.z });
+    this.wasLoose = loose;
+    const size = Math.hypot(error.x, error.y, error.z);
+    const keep = size > JUMP || size < 0.001 ? 0 : Math.exp(-dt * 11);
+    error.x *= keep;
+    error.y *= keep;
+    error.z *= keep;
+    out.x += error.x;
+    out.y += error.y;
+    out.z += error.z;
+    this.shown = { x: out.x, y: out.y, z: out.z };
   }
+
+  /** What the totem says to me comes at once. Everything else when the picture gets there. */
+  takeEvents(): GameEvent[] {
+    const ready = (e: Numbered) => e.e.type === 'tip' || e.tick * TICK_MS <= this.showing;
+    const now = this.events.filter(ready);
+    this.events = this.events.filter((e) => !ready(e));
+    return now.map((e) => e.e);
+  }
+
+  get delay(): number {
+    return this.playback.delay;
+  }
+}
+
+function drift<T extends Place & { q: Player['q'] }>(out: T, a: T, b: T, t: number): void {
+  Object.assign(out, b);
+  if (far(a, b)) return;
+  Object.assign(out, { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t) });
+  if (a.q !== b.q) out.q = turned(a.q, b.q, t);
 }
 
 export { idleInput };

@@ -1,13 +1,27 @@
-import './style.css';
+import './kept';
 import { Sound } from './audio';
-import { $, Hud, KEY_HELP } from './hud';
+import { $, Hud } from './hud';
+import { Emoting } from './emotes';
 import { Controls } from './input';
-import { Lobby, cleanCode, fillWithBots, newCode, type Member } from './net/lobby';
+import { Lobby, cleanCode, codeReady, fillWithBots, newCode, type Member } from './net/lobby';
 import { HostSession, type Session } from './net/session';
+import { Hunter } from './render/hunter';
+import { Interact } from './render/interact';
+import { Stage } from './render/stage';
 import { View } from './render/view';
+import { breathe } from './render/warm';
+import { LOOKS, SEATS, fillKeys, fillRoom, hangSigns, showResults, watchSelf } from './screens';
 import { TICK, idleInput, type Role } from './sim/game';
-import { OBSTACLES, PLACES, dist } from './sim/island';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
+import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
+import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
+import { Tutorial } from './tutorial';
+import { boards, icon, range, shake, slots } from './ui';
+import { Voice } from './voice';
+import { Away } from './away';
+import { Comeback } from './comeback';
+import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
 
 const params = new URLSearchParams(location.search);
 let view: View;
@@ -18,146 +32,309 @@ try {
   $('note').textContent = 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try another browser.';
   throw error;
 }
+await Promise.all([physicsReady, codeReady]);
 const hud = new Hud();
+hud.see = (x, y, z) => view.spot(x, y, z);
 const sound = new Sound();
+/** The live sets behind the menu, the room, the card and the results. */
+const stage = new Stage(view);
 
-let session: Session;
+let session: Session | undefined;
 let lobby: Lobby | undefined;
-/** False on the menu, where bots play in the background. */
 let playing = false;
 let finished = false;
-/** The menu always shows the same island, one where nothing blocks the view of the totem. */
-const MENU_MAP = 1;
+/** The island is still being built. */
+let loading = false;
 let practiceRole: Role = 'survivor';
 let clock = performance.now();
 let owed = 0;
 let shownTick = performance.now();
+/** Voice chat. It looks after itself, buttons included. */
+const voice = new Voice({
+  around: () => ({ lobby, session, playing: playing && !finished }),
+  dip: (to) => sound.dip(to),
+  see: (x, y, z) => view.spot(x, y, z),
+  talkers: view.talkers,
+});
 
+const interact = new Interact(view, matchMedia('(hover: none) and (pointer: coarse)').matches, (what) => sound.sign(what));
+const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)').matches);
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   if (locked) sound.wake();
 });
 controls.forced = params.has('test') && !controls.touch;
 if (controls.touch) {
-  $('touch').hidden = false;
   $('keys').hidden = true;
   document.body.classList.add('fingers');
-  document.querySelectorAll<HTMLElement>('[data-key]').forEach((b) => controls.button(b, () => b.dataset.key!));
-  // The prompt names a key. Pressing the prompt presses that key.
-  controls.button($('prompt'), () => {
-    const letter = $('prompt').querySelector('b')?.textContent;
-    return letter ? `Key${letter}` : '';
-  });
-  $('pausebutton').onclick = () => controls.unlock();
+}
+
+const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading }));
+
+/** The first night. It plays by itself before a room's first match and somebody's first practice. Scripts ask for it with ?test&night. */
+const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
+const teaches = !params.has('test') || params.has('night');
+async function learn(then: Role = 'survivor'): Promise<void> {
+  if (!(await raiseFor(NIGHT_MAP, NIGHT_SIZE)) || lobby) return;
+  const round = new HostSession(nightSeats([{ ...member(), bot: false }], false), new Map(), 0, seed(), () => undefined, NIGHT_MAP, undefined, undefined, NIGHT_SIZE);
+  void play(alone(round).teach(false, () => { if (session === round) practice(then, true); }));
+}
+/** The match somebody plays by themselves. The one before it gives its memory back, once nothing is in the middle of using it. */
+let solitary: HostSession | undefined;
+function alone(round?: HostSession): HostSession {
+  const old = solitary;
+  solitary = round;
+  if (old) setTimeout(() => old.end());
+  return round!;
 }
 
 // --- Matches ----------------------------------------------------------------------------
 
-const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const seed = () => (params.has('test') && params.has('seed') ? Number(params.get('seed')) : crypto.getRandomValues(new Uint32Array(1))[0]);
+/** Pictures are easier to compare on the same island every time: ?test&map=7&seed=1 */
+const map = () => (params.has('test') && params.has('map') ? Number(params.get('map')) : undefined);
+const studio = { still: false };
 
-function show(screen: 'home' | 'solo' | 'lobby'): void {
-  for (const id of ['home', 'solo', 'lobby']) $(id).hidden = id !== screen;
+type Screen = 'home' | 'join' | 'solo' | 'lobby';
+let hero = '';
+/** Who stands on the card: your own body, or the killer you play. */
+function pose(key: string): void {
+  if (key !== hero) stage.hero((hero = key));
+  stage.show('card');
 }
 
-function showMenu(screen: 'home' | 'solo' | 'lobby' = 'home', note = ''): void {
+function show(screen: Screen): void {
+  for (const id of ['home', 'join', 'solo', 'lobby']) $(id).hidden = id !== screen;
+  $('self').hidden = screen !== 'home';
+  if (screen === 'solo') pose(String(look));
+  else stage.show(screen === 'lobby' ? 'lobby' : 'menu');
+  if (screen !== 'lobby') stage.setFriends([member()]);
+}
+
+function showMenu(screen: Screen = 'home', note = ''): void {
   playing = false;
   finished = false;
   controls.unlock();
-  session = new HostSession(fillWithBots([], 5), new Map(), -1, seed(), () => undefined, MENU_MAP);
-  view.begin(session.world, -1);
+  session = undefined;
+  alone();
   $('note').textContent = note;
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   $('menu').hidden = false;
   show(screen);
 }
 
-function play(next: Session): void {
+/** Same island, same body: the line was mended or somebody else runs the match now. Nothing is built again. */
+const same = (next: Session) => playing && !loading && !!session && session.me === next.me && session.world.map === next.world.map && next.world.time > session.world.time - 60;
+async function play(next: Session): Promise<void> {
+  const mended = same(next);
   session = next;
-  session.frame(1);
-  session.takeEvents();
+  next.frame(1);
+  if (mended) return;
+  next.takeEvents();
   playing = true;
   finished = false;
-  const mine = session.world.players[session.me];
-  controls.yaw = mine.yaw;
-  view.begin(session.world, session.me);
-  hud.begin(mine);
+  const mine = next.world.players[next.me];
+  controls.yaw = mine.aim;
+  controls.pitch = 0.05;
+  hud.begin(mine, next.world.killerLook);
+  interact.begin();
+  hunter.begin(next.world, next.me);
+  $('card').hidden = false;
+  pose(mine.role === 'killer' ? next.world.killerLook : String(mine.look % LOOKS));
   $('menu').hidden = true;
   $('end').hidden = true;
   $('hud').hidden = false;
   $('pause').hidden = controls.active;
   void controls.lock();
+  // Let the loading picture appear before the heavy work starts.
+  loading = true;
+  await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)));
+  if (session !== next) return;
+  await view.begin(next.world, next.me).catch((error) => {
+    if (session === next) showMenu('home', 'The match could not start. Reload the page.');
+    throw error;
+  });
+  if (session !== next) return;
+  // The island goes to the graphics card behind the picture, not in your first step.
+  stage.under(() => view.render(next.world, next.me, controls, 0.016, 0));
+  next.takeEvents();
+  loading = false;
 }
 
-function practice(role: Role): void {
+/** The island already standing behind the menu, for the first practice. */
+let spare: number | undefined;
+const anyMap = () => crypto.getRandomValues(new Uint32Array(1))[0];
+/** How often a match has been asked for. */
+let asked = 0;
+/** Builds an island a few milliseconds at a time, so that the page never stands still. The match that follows finds it ready. */
+function raiseIsland(isle: number, size: number): Promise<void> {
+  let from = performance.now();
+  return prepareIsland(isle, size, async () => {
+    if (performance.now() - from < 8) return;
+    await breathe();
+    from = performance.now();
+  });
+}
+/** The same for a match somebody waits for. False when they changed their mind. The last match ends first: it needs its own island. */
+async function raiseFor(isle: number, size: number): Promise<boolean> {
+  const turn = ++asked;
+  session = undefined;
+  // Browsers allow this only right after a click.
+  void controls.lock();
+  await raiseIsland(isle, size);
+  return turn === asked && !session;
+}
+
+/** Get the graphics card going on a match nobody plays, while people are still in the menu. */
+async function warmUp(): Promise<void> {
+  // The set behind the menu first: it uses the same shaders.
+  await Promise.race([stage.ready, new Promise((done) => setTimeout(done, 5000))]);
+  if (session || asked) return;
+  const me = { ...member(), bot: false };
+  const night = teaches && !Tutorial.seen;
+  const [isle, size] = night ? [NIGHT_MAP, NIGHT_SIZE] : [map() ?? anyMap(), sizeFor(5)];
+  await raiseIsland(isle, size);
+  if (session || asked) return;
+  const still = new HostSession(night ? nightSeats([me], false) : fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, size);
+  const { world } = still;
+  // Only its island is looked at, nothing in it ever moves.
+  still.end();
+  if (!night) spare = world.map;
+  await view.begin(world, 0);
+  if (!session && !asked) stage.under(() => view.render(world, 0, controls, 0.016, 0));
+}
+
+async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
   practiceRole = role;
+  if (!taught) return learn(role);
   const me = { ...member(), bot: false, wants: role };
-  play(new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined));
+  const isle = spare ?? map() ?? anyMap();
+  spare = undefined;
+  if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
+  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle);
+  // The first rounds alone are easier.
+  const rounds = Number(localStorage.getItem('practised') ?? 0);
+  round.soften([0.9, 0.65, 0.4][rounds] ?? 0.2);
+  localStorage.setItem('practised', String(rounds + 1));
+  void play(alone(round));
 }
 
 function finish(): void {
+  if (!session) return;
   finished = true;
   controls.unlock();
-  hud.results(session.world, session.me);
   $('pause').hidden = true;
   $('end').hidden = false;
+  stage.results(session.world, session.me);
+  stage.show('end');
+  const won = showResults(session.world, session.me, stage.spots(), hud.ending);
   $('again').hidden = !!lobby && !lobby.hosting;
-  sound.play($('end').querySelector('h2')!.className === 'survivor' ? 'win' : 'lose');
+  $('hold2').hidden = !$('again').hidden;
+  sound.play(won ? 'win' : 'lose');
 }
 
 // --- The clock ---------------------------------------------------------------------------
 
+let wall = Date.now();
+addEventListener('online', () => { if (lobby?.awaited) lobby.wake(); });
+const away = new Away((x, y, z) => view.spot(x, y, z));
 startTicker(1000 / 120, () => {
   const now = performance.now();
+  // The computer slept, or the phone was locked.
+  if (Date.now() - wall > 12000 && !loading) lobby?.wake();
+  wall = Date.now();
   owed = Math.min(owed + (now - clock) / 1000, 0.25);
   clock = now;
+  if (studio.still) owed = 0;
   while (owed >= TICK) {
     owed -= TICK;
-    session.tick(playing && !finished ? controls.read() : idleInput(controls.yaw));
+    const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
+    if (session && playing && !finished) interact.press(input, session.world, session.me);
+    // While somebody is awaited nobody moves. A host sees to that itself.
+    if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
     shownTick = now;
   }
 });
 
 let last = performance.now();
+/** Seconds since the menu was last drawn. */
+let idle = 0;
 function draw(now: number): void {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   const time = now / 1000;
-  session.frame(Math.min(1, Math.max(0, (now - shownTick) / 1000 + owed) / TICK));
+  away.update(lobby, playing && !finished && !loading ? session : undefined, time);
+  if (!session || loading) {
+    tutorial.update(undefined, time);
+    // Menus and loading pictures move slowly: 30 pictures a second save half the battery, and loading gets the rest.
+    idle += dt;
+    if (idle < (document.hasFocus() ? 0.03 : 0.06)) return;
+    stage.render(idle, time);
+    idle = 0;
+    signs();
+    return;
+  }
+  session.frame(Math.min(1, Math.max(0, (performance.now() - shownTick) / 1000 + owed) / TICK));
   const { world, me } = session;
   const mine = world.players[me];
 
-  for (const e of session.takeEvents()) {
-    if (!playing) continue;
+  tutorial.update(session, time);
+  for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
     hud.event(e, time);
-    if (e.type === 'tip') {
+    interact.event(e, world, me);
+    // On a slow line the epilogue may come after the results are up.
+    if (e.type === 'end' && finished) showResults(world, me, stage.spots(), e);
+    view.effects.event(e, world);
+    if (e.type === 'tip' && !e.by) {
       view.speak();
-      sound.play('tip');
     }
+    sound.hear(e);
     if (e.type === 'sound') {
-      sound.play(e.name, e, mine);
       if (e.name === 'yell') view.speak();
-      if (e.name === 'hit' && dist(e, mine) < 6) view.bump(0.7);
+      if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
   }
   if (playing) {
-    hud.update(world, me, time, dt);
-    const killer = world.players.find((p) => p.role === 'killer');
-    const near = killer && killer !== mine && mine.status === 'up' && world.killerWait <= 0 ? 1 - dist(killer, mine) / 22 : 0;
-    sound.tick(dt, mine.status === 'up' ? mine.speed : 0, near);
-    if (world.phase === 'over' && !finished) finish();
-  } else if (world.phase === 'over') showMenu(currentScreen(), $('note').textContent ?? '');
-  view.render(world, me, controls, dt, time, !playing);
+    hud.update(world, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
+    interact.update(world, me, dt, time);
+    hunter.update(world, me, dt, time);
+    controls.fingers?.update(world, me);
+    sound.tick(dt, world, me);
+    sound.wild(view.creatures.animals);
+    // The first night goes straight on into the real match.
+    if (world.phase === 'over' && !finished && !world.lesson) finish();
+  }
+  emotes.update();
+  if (playing && !finished && $('card').hidden) stage.show();
+  if (!stage.covers) view.render(world, me, controls, dt, time);
+  stage.render(dt, time);
+  if (finished) signs();
 }
 
-const currentScreen = () => (['home', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
+/** Names hang over the people on the set, wherever the camera drifts. */
+function signs(): void {
+  if (!stage.covers) return;
+  if (finished) hangSigns([...$('results').children] as HTMLElement[], stage.spots());
+  else if (!$('lobby').hidden) hangSigns([...$('members').children] as HTMLElement[], stage.spots());
+  else if (!$('home').hidden) hangSigns([$('self')], stage.spots().slice(0, 1));
+}
 
 // --- Menus ----------------------------------------------------------------------------------
 
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = localStorage.getItem('name') ?? '';
-const look = Number(localStorage.getItem('look') ?? Math.floor(Math.random() * 8));
-localStorage.setItem('look', String(look));
+let look = Number(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS)) % LOOKS || 0;
+function wear(next: number): void {
+  look = (next + LOOKS) % LOOKS;
+  localStorage.setItem('look', String(look));
+  stage.setFriends([member()]);
+}
+document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
+  const step = Number(b.dataset.look);
+  b.innerHTML = icon(step < 0 ? 'left' : 'right');
+  b.onclick = () => wear(look + step);
+});
 
 function member(): Member {
   const name = nameBox.value.trim();
@@ -165,55 +342,151 @@ function member(): Member {
   return { name: name || 'Tourist', look };
 }
 
-function openRoom(code: string, hosting: boolean): void {
+slots($('tiles'));
+const codeTiles = slots($('code'));
+let entering = 0;
+const comeback = new Comeback($('rejoin'), $('host'), member, (code) => void openRoom(code, false));
+async function openRoom(code: string, made: boolean): Promise<void> {
+  const turn = ++entering;
+  comeback.stop();
+  const key = await claimKey(code);
+  if (turn !== entering) return;
+  // Whoever made the room and closed the tab makes it again, with the match that was on.
+  const hosting = made || isHost(code, key);
+  const old = hosting ? keptMatch(code, key) : undefined;
   lobby?.close();
-  $('code').textContent = code;
-  $('members').replaceChildren();
+  codeTiles.show(code);
+  fillRoom([member()]);
+  stage.setFriends([member()]);
   $('start').hidden = !hosting;
-  $('wait').textContent = hosting ? '' : 'Finding your friend...';
+  $('wait').textContent = hosting ? '' : 'Finding your friend';
+  $('wait').classList.toggle('busy', !hosting);
   history.replaceState(null, '', `#${code}`);
   show('lobby');
-  lobby = new Lobby(code, hosting, member(), {
-    members(list, running) {
-      $('members').replaceChildren(...list.map((m) => Object.assign(document.createElement('li'), { textContent: m.name })));
-      if (!hosting) $('wait').textContent = running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
-      if (!hosting && !running && finished) showMenu('lobby');
+  // Away for long, a friend may be running it by now. Then I am a guest in it.
+  lobby = new Lobby(code, hosting && !(old && longAgo(code, key)), member(), {
+    moved(mine) {
+      if (!mine) forgetRoom(code, key);
+      $('start').hidden = !mine;
+      if (mine) $('wait').textContent = '';
+      if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
-    start: play,
+    members(list, running) {
+      fillRoom(list);
+      stage.setFriends(list);
+      $('wait').classList.remove('busy');
+      const hosting = !lobby || lobby.hosting;
+      if (!hosting) $('wait').textContent = running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
+      if (!hosting && !running && session) showMenu('lobby');
+    },
+    start(next) {
+      remember(code);
+      void play(next);
+    },
+    keep(pack) {
+      keepRoom(code, key);
+      keepMatch(code, key, pack);
+    },
+    emote: (who, seat, emote) => stage.emote(stage.showing === 'end' ? seat : who, emote),
+    waiting() {
+      // The results stay up until they have been read, and in a match everybody stands still.
+      if (session && !finished && !lobby?.awaited) showMenu('lobby');
+      $('wait').textContent = 'Waiting for your friend to come back';
+      $('wait').classList.add('busy');
+    },
     closed(reason) {
       lobby = undefined;
       history.replaceState(null, '', location.pathname + location.search);
-      showMenu('home', reason);
+      if (finished) $('hold2').hidden = true;
+      else showMenu('home', reason);
     },
-  });
+  }, undefined, key, old);
 }
 
 function leaveRoom(): void {
-  lobby?.close();
+  entering++;
+  // A match that is on can be gone back to. Without one the room closes with its host.
+  const on = !!lobby && playing && !finished;
+  const left = lobby;
+  // A friend goes on hosting. With nobody there, the match waits for me here.
+  void (left ? left.handOver() : Promise.resolve(true)).then((taken) => {
+    if (!taken) left!.close('', on);
+    if (!lobby) void comeback.listen();
+  });
+  if (!on) remember(undefined);
   lobby = undefined;
   history.replaceState(null, '', location.pathname + location.search);
   showMenu();
 }
 
-$('host').onclick = () => openRoom(newCode(), true);
+/** Someone sent a link: the one big button joins them. */
+let guestOf = '';
+$('host').onclick = () => (guestOf ? openRoom(guestOf, false) : openRoom(newCode(), true));
+$('joiner').onclick = () => {
+  show('join');
+  $('joincode').focus();
+};
 $('join').onsubmit = (e) => {
   e.preventDefault();
   const code = cleanCode($<HTMLInputElement>('joincode').value);
-  if (code.length === 5) openRoom(code, false);
-  else $('note').textContent = 'Room codes have five letters';
+  if (code.length === 5) return openRoom(code, false);
+  $('tiles').classList.add('wrong');
+  shake($('tiles'));
+  $('joincode').setAttribute('aria-invalid', 'true');
+  $('joincode').focus();
+};
+$<HTMLInputElement>('joincode').addEventListener('input', () => {
+  $('joincode').removeAttribute('aria-invalid');
+  $('join').querySelector<HTMLButtonElement>('.main')!.disabled = !$<HTMLInputElement>('joincode').validity.valid;
+});
+nameBox.oninput = () => localStorage.setItem('name', nameBox.value.trim());
+nameBox.onkeydown = (e) => {
+  if (e.key === 'Enter') controls.touch ? nameBox.blur() : $('host').focus();
 };
 $('practice').onclick = () => show('solo');
-document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => (b.onclick = () => practice(b.dataset.role as Role)));
-document.querySelector<HTMLButtonElement>('[data-back]')!.onclick = () => show('home');
+document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
+  const role = b.dataset.role as Role;
+  b.onclick = () => practice(role);
+  // The one you point at steps up to the fire.
+  b.onpointerenter = b.onfocus = () => pose(role === 'killer' ? 'fisherman' : String(look));
+});
+document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = () => show('home')));
 $('leave').onclick = leaveRoom;
 $('quit').onclick = leaveRoom;
 $('home2').onclick = leaveRoom;
-$('start').onclick = () => lobby?.start(5);
-$('copy').onclick = async () => {
-  await navigator.clipboard.writeText(`${location.origin}/#${lobby?.code}`);
-  $('copy').textContent = 'Copied';
-  setTimeout(() => ($('copy').textContent = 'Copy invite link'), 1500);
+$('start').onclick = async () => {
+  const room = lobby;
+  if (room && await raiseFor(...room.ahead(SEATS, teaches)) && room === lobby) room.start(SEATS, teaches);
 };
+$('learn').onclick = $('relearn').onclick = () => learn();
+$('learn').hidden = Tutorial.seen || !!localStorage.getItem('practised');
+/** Phones have their own way to send a link. Elsewhere it is copied. */
+async function invite(): Promise<void> {
+  const url = `${location.origin}/#${lobby?.code}`;
+  try {
+    // What was sent shows in the share sheet itself.
+    if (controls.touch && navigator.share) return await navigator.share({ url });
+    await navigator.clipboard.writeText(url);
+  } catch {
+    // They closed the share sheet, or the browser keeps the clipboard to itself. Then the code has to do.
+    if (controls.touch && 'share' in navigator) return;
+    shake($('code'));
+    inviteSays('invite', 'Send the code');
+    clearTimeout(said);
+    said = window.setTimeout(inviteSays, 2200);
+    return;
+  }
+  inviteSays('done', 'Link copied');
+  clearTimeout(said);
+  said = window.setTimeout(inviteSays, 2200);
+}
+let said = 0;
+function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite'): void {
+  $('invite').innerHTML = `${icon(sign)}${words}`;
+  $('invite').classList.toggle('done', sign === 'done');
+}
+inviteSays();
+$('invite').onclick = () => void invite();
 $('resume').onclick = () => void controls.lock();
 $('again').onclick = () => {
   if (!lobby) practice(practiceRole);
@@ -222,20 +495,61 @@ $('again').onclick = () => {
     showMenu('lobby');
   }
 };
-$('sound').onclick = () => {
-  sound.mute(!sound.muted);
-  $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on';
+function hush(on: boolean): void {
+  sound.mute(on);
+  localStorage.setItem('mute', on ? '1' : '');
+  for (const id of ['sound', 'hush']) $(id).setAttribute('aria-pressed', String(!on));
+}
+$('sound').innerHTML = $('hush').innerHTML = icon('sound');
+hush(localStorage.getItem('mute') === '1');
+$('sound').onclick = $('hush').onclick = () => hush(!sound.muted);
+const viewButton = () => {
+  $('viewpoint').innerHTML = icon(controls.first ? 'view' : 'body');
+  $('viewpoint').title = controls.first ? 'First person' : 'Third person';
+  $('viewpoint').setAttribute('aria-label', $('viewpoint').title);
 };
-$('keys').innerHTML = KEY_HELP.map(([k, text]) => `<b>${k}</b><span>${text}</span>`).join('');
-addEventListener('beforeunload', () => lobby?.close());
+controls.onView = viewButton;
+$('viewpoint').onclick = () => controls.setFirst(!controls.first);
+viewButton();
+const sense = $<HTMLInputElement>('sense');
+sense.value = localStorage.getItem('sense') ?? '1';
+sense.oninput = () => {
+  controls.sense = Number(sense.value) || 1;
+  localStorage.setItem('sense', sense.value);
+};
+range(sense);
+$('speed').firstElementChild!.innerHTML = icon(controls.touch ? 'look-finger' : 'look');
+// Beside the way out it needs no board of its own.
+document.querySelector('#lobby .voice')?.classList.add('round');
+sense.dispatchEvent(new Event('input'));
+fillKeys();
+boards();
+watchSelf();
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');
+});
+// A host who reloads opens the same room again.
+addEventListener('pagehide', () => {
+  lobby?.close('', true);
+});
+// Phones keep a page they left as it was, and show it again with every line cut.
+addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 const invited = cleanCode(location.hash);
+// From here the buttons work. Until then the script in index.html answers.
+document.body.dataset.up = 'yes';
 showMenu();
 if (invited.length === 5) {
-  $<HTMLInputElement>('joincode').value = invited;
-  if (nameBox.value) openRoom(invited, false);
-  else nameBox.focus();
-}
-if (params.has('test')) Object.assign(window, { game: () => ({ session, lobby, controls, view, places: PLACES, obstacles: OBSTACLES }) });
+  if (nameBox.value || knowsRoom(invited)) void openRoom(invited, false);
+  else {
+    guestOf = invited;
+    $('host').textContent = 'Join';
+    $('joiner').hidden = true;
+  }
+} else void comeback.listen();
+// For scripts, and for public/playlog.js to say what was going on.
+Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, boat: BOAT, pier: PIER, land: landHeight, isle: { SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
-if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js');
+setTimeout(() => void warmUp(), 200);
+// The copy for playing offline is the whole game: on a slow line it waits until the menu and its people have come.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) setTimeout(() => void navigator.serviceWorker.register('/sw.js'), 6000);

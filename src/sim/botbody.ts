@@ -1,0 +1,348 @@
+/**
+ * How a computer player walks and looks around. The brains say where to go and what to face;
+ * this turns it into keys and a mouse that moves the way a hand does.
+ */
+import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
+import { clamp, dist, type Vec2 } from './island';
+import { PERSON, Pose, angleBetween, heightOf, radiusOf } from './move';
+import { clearWalk, upstairs, walkable, type Planner, type Step } from './path';
+
+export type Goal = Vec2 & { y?: number };
+export type Press = 'tapUse' | 'act' | 'feed' | 'drop' | 'lantern' | 'jump' | 'dive';
+
+/** What a brain wants of its body. Kept until changed, except for presses, which happen once. */
+export interface Orders {
+  to?: Goal;
+  /** Close enough. */
+  stop: number;
+  run: boolean;
+  /** Turns and decides faster. */
+  panic: boolean;
+  /** Look this way instead of where you walk. */
+  look?: number;
+  pitch: number;
+  /** E held down. */
+  use: boolean;
+  shun?: Vec2;
+  press: Press[];
+}
+export const freshOrders = (): Orders => ({ stop: 0.6, run: false, panic: false, pitch: 0, use: false, press: [] });
+
+export const angleTo = (a: Vec2, b: Vec2) => Math.atan2(b.x - a.x, b.z - a.z);
+const FLAT = TICK;
+
+export class Body {
+  orders = freshOrders();
+  /** Set when there seems to be no way to the goal. The brain should think of something else. */
+  lost = false;
+  /** Things on the ground to walk round, such as a snare it has noticed. */
+  readonly minding = new Set<number>();
+  private spin = 0;
+  private way: number;
+  private path: Step[] = [];
+  private at = 0;
+  private pathTo: Vec2 = { x: 0, z: 0 };
+  private pathTime = -99;
+  private askTime = -99;
+  private next?: Vec2;
+  private nextTime = 0;
+  private leap?: { before: Vec2; middle: Vec2; to: Vec2; until: number };
+  private noLeap = 0;
+  private mark: Vec2;
+  private tried = 0;
+  private trouble = 0;
+  private nudge = 0;
+  private nudgeUntil = 0;
+  private glance = 0;
+  private glanceUntil = 0;
+  private nextGlance: number;
+  private airborne = 0;
+  private lay = false;
+  private pressed = false;
+
+  constructor(private game: Game, private planner: Planner, private rng: () => number, private p: Player, private quick: number) {
+    this.way = p.aim;
+    this.mark = { x: p.x, z: p.z };
+    this.nextGlance = 7 + rng() * 5;
+  }
+
+  /** The way the feet are going. */
+  get wayTo(): number {
+    return this.way;
+  }
+
+  /** Nothing in particular to do with the feet. */
+  halt(): void {
+    this.orders.to = undefined;
+    this.orders.run = false;
+  }
+
+  arrived(): boolean {
+    const { to, stop } = this.orders;
+    return !to || (dist(this.p, to) < stop + 0.05 && Math.abs((to.y ?? this.p.y) - this.p.y) < 1.6);
+  }
+
+  private get now() {
+    return this.game.world.time;
+  }
+
+  drive(): Input {
+    const { p, orders: o, now } = this;
+    if (p.limp > 0 || p.status !== 'up') {
+      this.lay = true;
+      this.spin = 0;
+      this.path = [];
+      this.leap = undefined;
+      const input = idleInput(p.aim);
+      o.press.length = 0;
+      return input;
+    }
+    if (this.lay) {
+      // On your feet again, facing the way you lie.
+      this.lay = false;
+      p.aim = this.way = p.yaw;
+    }
+    const input = idleInput(p.aim);
+    const free = p.stun <= 0 && p.hiding < 0 && !this.game.frozen(p);
+    const target = free ? this.steer() : undefined;
+    let heading = this.way;
+    let push = 0;
+    if (target) {
+      heading = angleTo(p, target);
+      heading = this.around(heading, target);
+      if (now < this.nudgeUntil) heading += this.nudge;
+      const off = Math.abs(angleBetween(p.aim, heading));
+      // From standing, people turn first and then go.
+      if (p.speed < 0.6 && this.tried === 0 && o.look === undefined && off > (o.panic ? 1.9 : 0.9)) this.way = heading;
+      else push = 1;
+      const turn = angleBetween(this.way, heading);
+      this.way = p.speed < 0.8 ? heading : this.way + clamp(turn, -1, 1) * Math.min(1, (o.panic ? 15 : 10) * FLAT * (1 + Math.max(0, Math.abs(turn) - 1)));
+      // Slow down for the last step instead of running past.
+      const left = o.to ? dist(p, o.to) : 9;
+      if (left < 1.4 && !o.run && !this.leap) push = clamp(left / 1.4, 0.45, 1);
+    }
+    input.mx = Math.sin(this.way) * push;
+    input.mz = Math.cos(this.way) * push;
+    input.sprint = o.run && push > 0;
+    this.look(input, push > 0, heading);
+    this.buttons(input, free);
+    this.watch(push > 0 && free && p.heldBy < 0);
+    // Caught in a snare: tap, tap, tap.
+    if (p.snared > 0 && p.stun > 0) input.jump = Math.floor(now * 7 * this.quick) % 2 === 0;
+    if (this.pressed && p.snared <= 0) input.jump = false;
+    this.pressed = input.jump;
+    return input;
+  }
+
+  /** The point to walk at right now, or nothing when there. */
+  private steer(): Vec2 | undefined {
+    const { p, orders: o, now } = this;
+    if (!o.to) return undefined;
+    if (this.leap) return this.vault();
+    if (this.arrived()) return undefined;
+    if (now >= this.nextTime || !this.next || dist(p, this.next) < 0.5) {
+      this.nextTime = now + 0.1;
+      this.next = this.choose(o.to);
+    }
+    return this.next;
+  }
+
+  private choose(to: Goal): Vec2 | undefined {
+    const { p, orders: o, now } = this;
+    const d = dist(p, to);
+    const radius = radiusOf(p) + 0.06;
+    const tall = heightOf(p) - 0.1;
+    if (d < 20 && !o.shun && walkable(p, to, radius, tall)) {
+      this.path = [];
+      return to;
+    }
+    if (p.pose === Pose.swim && d < 20 && clearWalk(p, to)) return to;
+    const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
+    const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1);
+    if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
+    if (!this.path.length) return clearWalk(p, to) ? to : undefined;
+    // How far along are we?
+    let best = Infinity;
+    for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
+      if (this.path[i].leap && i > this.at) break;
+      const s = this.path[i];
+      const far = dist(p, s) + Math.abs((s.y ?? p.y) - p.y);
+      if (far <= best) {
+        best = far;
+        this.at = i;
+      }
+    }
+    let limit = this.path.length - 1;
+    for (let i = this.at + 1; i <= Math.min(limit, this.at + 14); i++) {
+      const s = this.path[i];
+      if (!s.leap) continue;
+      if (p.carry >= 0 || p.grip >= 0 || now < this.noLeap) {
+        this.path = [];
+        return undefined;
+      }
+      if (dist(p, s.leap.before) < 0.8) {
+        this.leap = { ...s.leap, to: s, until: now + 2.8 };
+        this.at = i;
+        return this.vault();
+      }
+      if (i - this.at <= 2) return s.leap.before;
+      limit = i - 1;
+      break;
+    }
+    if (this.at >= this.path.length - 1) return dist(p, to) < 2.5 ? to : ((this.path = []), undefined);
+    for (const ahead of [14, 9, 6, 4, 2]) {
+      const q = this.path[Math.min(limit, this.at + ahead)];
+      if (dist(p, q) > 0.6 && walkable(p, q, radius, tall)) return q;
+    }
+    return this.path[Math.min(limit, this.at + 1)];
+  }
+
+  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }))): void {
+    const { p, orders: o, now } = this;
+    this.askTime = now;
+    this.planner.ask(p.id, {
+      a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? p.y, z: to.z }, close, urgent: o.panic,
+      radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun,
+      windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap,
+      done: (path) => {
+        this.path = path;
+        this.at = 0;
+        this.pathTo = { x: to.x, z: to.z };
+        this.pathTime = this.now;
+        if (!path.length) this.lost = true;
+      },
+    });
+  }
+
+  /** Over a window sill. */
+  private vault(): Vec2 | undefined {
+    const { p, now } = this;
+    const leap = this.leap!;
+    if (dist(p, leap.to) < 0.6 && p.pose !== Pose.climb) {
+      this.leap = undefined;
+      return undefined;
+    }
+    if (now > leap.until) {
+      this.leap = undefined;
+      this.path = [];
+      this.noLeap = now + 25;
+      return undefined;
+    }
+    if (p.grounded && p.pose === Pose.stand && dist(p, leap.middle) < 1.05 && dist(p, leap.to) > dist(leap.middle, leap.to)) this.orders.press.push('jump');
+    return leap.to;
+  }
+
+  /** Bends the way round people and loose crates. */
+  private around(heading: number, target: Vec2): number {
+    const { p, game: { world } } = this;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    let bend = 0;
+    const left = dist(p, target);
+    const check = (x: number, z: number, wide: number, far: number, weight: number) => {
+      const front = (x - p.x) * sin + (z - p.z) * cos;
+      const side = (x - p.x) * cos - (z - p.z) * sin;
+      const room = wide + radiusOf(p) + 0.15;
+      if (front < 0 || front > far || Math.abs(side) > room) return false;
+      bend += (side > 0 ? -1 : 1) * (1 - Math.abs(side) / room + 0.25) * weight * (1 - front / far + 0.2);
+      return front < 1.5 && Math.abs(side) < room - 0.2;
+    };
+    for (const o of world.props) {
+      if (o.kind === 'ball' || Math.abs(o.x - p.x) > 3 || Math.abs(o.z - p.z) > 3 || Math.abs(o.y - p.y) > 1.2) continue;
+      if (dist(o, target) < 0.8 && left < 1.6) continue;
+      const wall = check(o.x, o.z, 0.5, 2.6, 0.9);
+      if (wall && p.grounded && this.airborne <= 0 && p.carry < 0 && p.speed > 3 && o.y < p.y + 0.7) {
+        this.orders.press.push('jump');
+        this.airborne = 1;
+      }
+    }
+    for (const i of this.minding) {
+      const it = world.items[i];
+      if (it.holder === ON_GROUND && Math.abs(it.x - p.x) < 4 && Math.abs(it.z - p.z) < 4) check(it.x, it.z, 0.75, 3, 1.3);
+    }
+    for (const q of world.players) {
+      if (q === p || q.hiding >= 0 || q.status === 'ghost' || q.status === 'escaped' || p.grip === PERSON + q.id) continue;
+      if (Math.abs(q.x - p.x) > 3 || Math.abs(q.z - p.z) > 3 || dist(q, target) < 1.6) continue;
+      check(q.x, q.z, 0.45, 2.4, 0.8);
+    }
+    this.airborne = Math.max(0, this.airborne - FLAT);
+    return heading + clamp(bend, -0.9, 0.9);
+  }
+
+  /** Moves the mouse. */
+  private look(input: Input, moving: boolean, heading: number): void {
+    const { p, orders: o, now } = this;
+    let want = o.look ?? (moving || o.to ? heading : p.aim);
+    if (o.look === undefined && moving && !o.panic) {
+      if (now > this.nextGlance) {
+        this.glance = (0.45 + this.rng() * 0.75) * (this.rng() < 0.5 ? 1 : -1);
+        this.glanceUntil = now + 0.5 + this.rng() * 0.8;
+        this.nextGlance = this.glanceUntil + 2 + this.rng() * 6;
+      }
+      if (now < this.glanceUntil) want += this.glance;
+    }
+    const off = angleBetween(p.yaw, p.aim);
+    // While running, looking back turns the head and leaves the legs to it.
+    const apart = moving && Math.abs(angleBetween(this.way, want)) > 0.7;
+    input.first = !apart && Math.abs(off) < 0.3;
+    if (!input.first && !moving) want = p.yaw;
+    const most = (o.panic ? 9.5 : 5.5) * this.quick;
+    const diff = angleBetween(p.aim, want);
+    const speed = Math.abs(diff) < 0.02 ? 0 : clamp(diff * 8, -most, most);
+    const jerk = (o.panic ? 95 : 48) * this.quick * FLAT;
+    this.spin += clamp(speed - this.spin, -jerk, jerk);
+    input.yaw = p.aim + this.spin * FLAT;
+    input.pitch = o.pitch;
+  }
+
+  private dive = 0;
+  private buttons(input: Input, free: boolean): void {
+    const { p, orders: o } = this;
+    input.use = o.use;
+    for (const key of o.press) {
+      if (key === 'jump') input.jump = true;
+      else if (key === 'dive') this.dive = 0.24;
+      else input[key] = true;
+    }
+    o.press.length = 0;
+    if (this.dive > 0) {
+      // Jump, then jump again in the air.
+      if (this.dive === 0.24) input.jump = true;
+      this.dive = Math.max(0, this.dive - FLAT);
+      if (this.dive === 0) input.jump = !p.grounded;
+    }
+    // Out of the water, and out of someone's grip.
+    if (free && ((p.pose === Pose.swim && this.rng() < 0.05) || (p.heldBy >= 0 && this.rng() < 0.03))) input.jump = true;
+  }
+
+  /** Notices when the legs go but the scenery does not. */
+  private watch(trying: boolean): void {
+    const { p, now } = this;
+    if (p.pose === Pose.climb || !trying) {
+      this.tried = trying ? this.tried : 0;
+      if (!trying) this.mark = { x: p.x, z: p.z };
+      return;
+    }
+    this.tried += FLAT;
+    if (dist(p, this.mark) > 0.7) {
+      this.mark = { x: p.x, z: p.z };
+      this.tried = FLAT;
+      this.trouble = Math.max(0, this.trouble - 0.34);
+      return;
+    }
+    if (this.tried < 0.4) return;
+    this.tried = FLAT;
+    this.mark = { x: p.x, z: p.z };
+    this.trouble = Math.floor(this.trouble) + 1;
+    this.nudge = (this.trouble % 2 ? 1 : -1) * (0.9 + this.rng() * 0.6) * (this.rng() < 0.7 ? 1 : -1);
+    this.nudgeUntil = now + 0.25 + this.rng() * 0.2;
+    if (p.grounded) this.orders.press.push('jump');
+    if (this.trouble === 3 && this.orders.to && !this.planner.busy(p.id)) this.ask(this.orders.to, dist(p, this.orders.to) < 25 || upstairs(p));
+    if (this.trouble >= 4) {
+      this.lost = true;
+      this.trouble = 0;
+      this.path = [];
+      this.leap = undefined;
+    }
+  }
+}

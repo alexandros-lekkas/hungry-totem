@@ -1,0 +1,275 @@
+/**
+ * The first night on screen: one picture on the thing itself, one line from the totem, and a way to skip.
+ * What is taught and when is decided by the host in src/sim/firstnight.ts. This only looks at `world.lesson`.
+ */
+import type * as THREE from 'three';
+import './tutorial.css';
+import { face, icon } from './hud-icons';
+import { HostSession, type Session } from './net/session';
+import { makeLantern } from './render/models';
+import { BOAT_REACH, IN_BOAT, REACH, isPart, nearestSpot, type GameEvent, type Player, type World } from './sim/game';
+import { BOAT, HIDING_SPOTS, clamp, dist, type Vec2 } from './sim/island';
+import { reach } from './sim/move';
+import type { Lesson, Step } from './sim/firstnight';
+
+/** What the totem says when a step begins, and once more for whoever is stuck. The story climb owns these words. {name}: the friend. */
+const LINES: Record<Step, [say: string, help?: string]> = {
+  walk: ['Psst. Over here.', 'The big head. With the teeth.'],
+  run: ['Now run.', 'Hold it while you walk.'],
+  lantern: ['Take the light. Its owner is finished with it.', 'The lantern. Beside me.'],
+  part: ['That fell off your boat. I may have pushed.', 'It shines. Pick it up.'],
+  boat: ['Put it back on the boat. I will sulk.', 'End of the pier. Your boat.'],
+  hide: ['He heard you. Hide!', 'Into a bush. Before he sees you.'],
+  friend: ['He got {name}. Help them up.', 'Stay close and hold it.'],
+  heal: ['Not you too. Run!', 'You are hurt. Find the bandage.'],
+  engine: ['All parts in. Start it.', 'Hold it until it runs.'],
+  thief: ['{name} took my gift and your part. Hit them!', 'Get close. Hit {name}.'],
+  gift: ['I like you more. Keep them here for me.', 'Yes or no?'],
+  end: ['Some nights, one of you says yes.'],
+};
+const AGAIN = 'Put it back. Quick.';
+/** Said once you sit in the bush and watch him pass. */
+const HIDDEN = 'He hunts by light and noise. Be neither.';
+const PATCH = 'Three hits and you are down. Patch up.';
+
+/** Seconds before an arrow shows the way, and before the totem says it once more. */
+const LOST = 3;
+const STUCK = 13;
+const HURRY: Step[] = ['hide', 'heal', 'thief', 'friend'];
+
+interface Sign {
+  at?: Vec2 & { y: number };
+  html: string;
+  /** Close enough to do it now. */
+  near?: boolean;
+}
+
+interface Eyes {
+  spot(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
+  lend(thing: THREE.Object3D): void;
+  lent?: { x: number; y: number; z: number; power: number };
+}
+
+export class Tutorial {
+  private box = document.createElement('div');
+  private sign: HTMLElement;
+  private wait: HTMLElement;
+  private offer: HTMLElement;
+  private skip: HTMLElement;
+  private lamp?: THREE.Object3D;
+  private n = -1;
+  private from = 0;
+  private helped = false;
+  private patched = false;
+  private robbed = false;
+  private world?: World;
+  private says: GameEvent[] = [];
+  private session?: Session;
+  private cache = new Map<HTMLElement, string>();
+  private bush = -1;
+
+  constructor(private view: Eyes, private touch: boolean, private press: (key: string) => void) {
+    this.box.id = 'night';
+    this.box.hidden = true;
+    this.box.innerHTML = `<div class="thing"><i>${icon('arrow')}</i><div></div></div><div class="late"></div>
+      <div class="offer" hidden><button data-key="KeyF">${icon('snake')}<span>Betray them</span></button><button data-key="KeyE">${icon('boat')}<span>Leave together</span></button></div>
+      <button class="btn skip" type="button"></button>`;
+    const [sign, wait, offer, skip] = this.box.children as unknown as HTMLElement[];
+    Object.assign(this, { sign, wait, offer, skip });
+    [this.sign, this.wait, this.offer, this.skip] = [sign, wait, offer, skip];
+    document.getElementById('hud')!.append(this.box);
+    skip.addEventListener('click', () => this.leave());
+    addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat && !this.box.hidden && document.getElementById('pause')!.hidden) this.leave(); });
+    for (const b of offer.querySelectorAll('button')) {
+      if (!touch) b.prepend(Object.assign(document.createElement('kbd'), { textContent: b.dataset.key!.slice(3) }));
+      b.addEventListener('pointerdown', () => this.press(b.dataset.key!));
+    }
+  }
+
+  /** Has this browser seen it, or skipped it? */
+  static get seen(): boolean {
+    return !!localStorage.getItem('taught');
+  }
+
+  private get host(): HostSession | undefined {
+    return this.session instanceof HostSession ? this.session : undefined;
+  }
+
+  /** Only whoever runs the match can end it, for everybody. */
+  private leave(): void {
+    this.host?.night?.skip();
+  }
+
+  /** What the totem has to say, for the same road as everything else it says. */
+  takeEvents(): GameEvent[] {
+    return this.says.splice(0);
+  }
+
+  private say(text: string, world: World, me: number): void {
+    const friend = world.players.at(-2)!.name;
+    this.says.push({ type: 'tip', to: me, text: text.replace('{name}', friend), mood: 1 });
+  }
+
+  update(session: Session | undefined, time: number): void {
+    const lesson = session?.world.lesson;
+    const hud = document.getElementById('hud')!;
+    if (!session || !lesson) {
+      if (this.world) localStorage.setItem('taught', '1');
+      if (!this.box.hidden) {
+        this.box.hidden = true;
+        delete hud.dataset.night;
+        this.view.lent = undefined;
+      }
+      this.world = this.lamp = undefined;
+      this.n = -1;
+      return;
+    }
+    const { world, me } = session;
+    const p = world.players[me];
+    if (this.session !== session) {
+      this.session = session;
+      this.n = -1;
+      this.lamp = undefined;
+      this.robbed = false;
+      const kind = this.host ? `${this.touch ? '' : '<kbd>Enter</kbd>'}Skip` : `${safe(world.players[0].name)} can skip`;
+      this.skip.innerHTML = kind;
+      this.skip.classList.toggle('guest', !this.host);
+    }
+    this.world = world;
+    this.box.hidden = false;
+    hud.dataset.night = lesson.step;
+    if (this.n !== lesson.n) {
+      this.n = lesson.n;
+      this.from = time;
+      this.helped = this.patched = false;
+      this.bush = -1;
+      this.say(lesson.step === 'engine' && this.robbed ? AGAIN : LINES[lesson.step][0], world, me);
+      this.robbed ||= lesson.step === 'thief';
+    }
+    const { step } = lesson;
+    if (step === 'heal' && lesson.item !== undefined && !this.patched) {
+      this.patched = true;
+      this.from = time;
+      this.say(PATCH, world, me);
+    }
+    if (step === 'hide' && p.hiding >= 0 && !this.patched) {
+      this.patched = true;
+      this.say(HIDDEN, world, me);
+    }
+    const done = lesson.done.includes(me);
+    const since = time - this.from;
+    if (since > STUCK && !done && !this.helped && LINES[step][1]) {
+      this.helped = true;
+      this.say(LINES[step][1]!, world, me);
+    }
+    this.lantern(lesson, p);
+    this.show(done && step !== 'hide' ? undefined : this.what(world, lesson, p), since, step);
+    // Who is still at it, while you wait for them.
+    const late = done && step !== 'gift' && step !== 'hide' ? world.players.filter((q) => q !== p && !q.bot && q.status === 'up' && !lesson.done.includes(q.id)) : [];
+    this.set(this.wait, late.length ? `${icon('tick')}${late.map((q) => `<span>${icon(face(q.look))}</span>`).join('')}` : '');
+    this.offer.hidden = step !== 'gift' || done;
+  }
+
+  private set(el: HTMLElement, html: string): void {
+    if (this.cache.get(el) === html) return;
+    this.cache.set(el, html);
+    el.innerHTML = html;
+  }
+
+  // --- The lantern you have not picked up yet -----------------------------------------------------------------
+
+  private lantern(lesson: Lesson, p: Player): void {
+    const at = p.lantern ? undefined : lesson.lamp;
+    if (at && !this.lamp) {
+      this.lamp = makeLantern();
+      this.lamp.position.set(at.x, at.y + 0.42, at.z);
+      this.view.lend(this.lamp);
+    }
+    if (this.lamp) this.lamp.visible = !!at;
+    this.view.lent = at && { x: at.x, y: at.y + 0.6, z: at.z, power: 7 };
+  }
+
+  // --- What to do, drawn on the thing to do it with --------------------------------------------------------------
+
+  /** The same sign that hangs on the thing once you are there (render/interact.ts), so far off it already looks like itself. */
+  private deed(key: string, picture: string, hold = false, badge = ''): string {
+    const cap = this.touch ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>' : key;
+    return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}<kbd>${cap}</kbd></div>`;
+  }
+
+  private what(world: World, lesson: Lesson, p: Player): Sign | undefined {
+    const { step, at, item, who } = lesson;
+    if (step === 'gift' || step === 'end' || p.status !== 'up' || p.limp > 0) return undefined;
+    if (p.hiding >= 0) return undefined;
+    if (step === 'walk' && at) {
+      if (!this.sees(at)) return { html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : `<em class="swipe">${icon('mouse')}</em>` };
+      return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${['W', 'A', 'S', 'D'].map((k) => `<kbd>${k}</kbd>`).join('')}</div>` };
+    }
+    if (step === 'run' && at) return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">Shift</kbd><em>${icon('run')}</em>` };
+    if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('E', 'lantern', false, 'take') };
+    if (step === 'hide') {
+      const free = (i: number) => !world.players.some((q) => q !== p && q.hiding === i);
+      const here = nearestSpot(p);
+      if (here >= 0 && free(here)) this.bush = here;
+      if (this.bush < 0 || !free(this.bush)) this.bush = HIDING_SPOTS.map((h, i) => ({ i, d: dist(h, p) })).filter(({ i }) => free(i)).sort((a, b) => a.d - b.d)[0]?.i ?? -1;
+      const spot = HIDING_SPOTS[this.bush];
+      return spot && { at: { x: spot.x, y: spot.y + 1.7, z: spot.z }, near: here === this.bush, html: this.deed('E', 'hide') };
+    }
+    if (step === 'friend') {
+      const friend = world.players[who!];
+      return friend.status === 'down' ? { at: { x: friend.x, y: friend.y + 1.1, z: friend.z }, near: reach(p, friend) < REACH, html: this.deed('E', 'heart', true) } : undefined;
+    }
+    if (step === 'thief') {
+      const thief = world.players[who!];
+      if (thief.carry < 0) return undefined;
+      return { at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, near: dist(p, thief) < 2.5, html: this.deed(icon('mouse'), 'fist') };
+    }
+    if (item !== undefined && step === 'heal') {
+      const i = world.items[item];
+      return { at: { x: i.x, y: i.y + 0.8, z: i.z }, near: reach(p, i) < REACH, html: this.deed('E', 'heart', false, 'bandage') };
+    }
+    if (step === 'heal') return undefined;
+    // The boat, and whatever is missing from it.
+    const part = world.items.find((i) => isPart(i) && i.holder !== IN_BOAT);
+    if (part && part.holder < 0) return { at: { x: part.x, y: part.y + 0.9, z: part.z }, near: reach(p, part) < REACH, html: this.deed('E', 'take', false, part.kind) };
+    const mine = part && part.holder === p.id;
+    const near = dist(p, BOAT) < BOAT_REACH;
+    return { at: { x: BOAT.x, y: 2.5, z: BOAT.z }, near, html: this.deed('E', 'boat', !part, part && !mine ? '' : part?.kind ?? 'run') };
+  }
+
+  private sees({ x, y, z }: Vec2 & { y: number }): boolean {
+    const s = this.view.spot(x, y + 0.8, z);
+    return !s.behind && s.x > innerWidth * 0.12 && s.x < innerWidth * 0.88;
+  }
+
+  private show(sign: Sign | undefined, since: number, step: Step): void {
+    const el = this.sign;
+    // Within reach the sign on the thing itself says it, as in every match.
+    el.hidden = !sign || (!!sign.near && step !== 'thief');
+    if (!sign || el.hidden) return;
+    this.set(el.lastElementChild as HTMLElement, sign.html);
+    el.classList.toggle('near', !!sign.near);
+    el.classList.toggle('stuck', since > STUCK);
+    el.classList.toggle('free', !sign.at);
+    const [w, h] = [innerWidth / 2, innerHeight / 2];
+    let [x, y] = [0, h * 0.36];
+    let edge = false;
+    if (sign.at) {
+      const s = this.view.spot(sign.at.x, sign.at.y, sign.at.z);
+      [x, y] = [s.x - w, s.y - h];
+      if (s.behind) [x, y] = [-x, Math.abs(y) + h * 0.3];
+      const [rx, ry] = [w - (this.touch ? 62 : 130), h * (this.touch ? 0.42 : 0.62)];
+      const out = Math.max(Math.abs(x) / rx, Math.abs(y) / ry);
+      edge = s.behind || Math.abs(x) > rx;
+      if (edge) [x, y] = [x / out, clamp(y / out, -h * 0.3, ry)];
+      // Right in front of your nose it stays where you can read it.
+      else y = clamp(y, -h * 0.5, ry);
+      if (edge && since < (HURRY.includes(step) ? 0.8 : LOST)) el.hidden = true;
+    }
+    el.classList.toggle('edge', edge);
+    el.style.transform = `translate(${Math.round(w + x)}px, ${Math.round(h + y)}px)`;
+    (el.firstElementChild as HTMLElement).style.transform = edge ? `rotate(${Math.atan2(x, -y)}rad)` : '';
+  }
+}
+
+const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

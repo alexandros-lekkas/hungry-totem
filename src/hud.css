@@ -1,0 +1,250 @@
+/* Everything on screen while playing. Dark glass, warm paper, gold for "do this". */
+#hud { --edge: max(20px, env(safe-area-inset-left)); --right: max(20px, env(safe-area-inset-right)); position: fixed; inset: 0; pointer-events: none; font-size: 18px; text-shadow: 0 1px 3px #000b; }
+#hud :is(svg, img) { display: block; width: 100%; height: 100%; overflow: visible; object-fit: contain; }
+/* A round frame for a face, as in the lobby. */
+#hud .person { display: block; width: 100%; height: 100%; border-radius: 50%; background: #2b4457 50% 12% / 134% no-repeat; }
+
+/* Danger. Told by dark and by shape, not only by red. */
+#veil, #hunted, #hurt { position: absolute; inset: 0; }
+#hunted { opacity: 0; background: radial-gradient(ellipse 74% 74% at center, transparent 48%, #3a060ab0 82%, #0a0204f5 112%); }
+#hurt { opacity: 0; background: radial-gradient(ellipse 72% 72% at center, transparent 40%, #b01f1c99 80%, #6d0c0fe6 110%); }
+#from { position: absolute; left: 50%; top: 50%; width: min(74vh, 86vw) !important; height: min(74vh, 86vw) !important; margin: calc(min(74vh, 86vw) / -2); opacity: 0; }
+#from path { fill: #ff6250; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
+
+/* The middle */
+#cross { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; transition: opacity 0.15s; }
+#cross.off { opacity: 0; }
+#cross > i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0c151d99; opacity: 0.85; transition: 0.12s; }
+#cross > svg { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; }
+#cross circle { fill: none; stroke: #0c151dcc; stroke-width: 7; }
+#cross #turn { stroke: var(--gold); stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: butt; }
+#cross > span { position: absolute; inset: 15px; }
+#cross.hold > svg { opacity: 1; }
+#cross.hold > i { opacity: 0 !important; }
+#cross[data-aim=near] > i { width: 14px; height: 14px; margin: -7px; background: none; border: 2.5px solid #fff; opacity: 1; }
+#cross[data-aim=held] > i { width: 12px; height: 12px; margin: -6px; background: var(--gold); opacity: 1; }
+/* Corner ticks close in on someone you can reach. */
+#cross:is([data-aim=hit], [data-aim=claw], [data-aim=struck]) > i { width: 26px; height: 26px; margin: -13px; border-radius: 0; box-shadow: none; opacity: var(--wait, 1);
+  background: linear-gradient(#fff, #fff) 0 0 / 9px 3px, linear-gradient(#fff, #fff) 0 0 / 3px 9px, linear-gradient(#fff, #fff) 100% 0 / 9px 3px, linear-gradient(#fff, #fff) 100% 0 / 3px 9px, linear-gradient(#fff, #fff) 0 100% / 9px 3px, linear-gradient(#fff, #fff) 0 100% / 3px 9px, linear-gradient(#fff, #fff) 100% 100% / 9px 3px, linear-gradient(#fff, #fff) 100% 100% / 3px 9px; background-repeat: no-repeat; filter: drop-shadow(0 0 1.5px #000); }
+#cross[data-aim=claw] > i { transform: rotate(45deg); }
+#cross[data-aim=struck] > i { transform: rotate(45deg) scale(1.5); filter: drop-shadow(0 0 2px #000) sepia(1) saturate(9) hue-rotate(-40deg); }
+
+/* Top left: the parts, hollow until found, and who is with you. No board behind them: the island stays in view. */
+#corner { position: absolute; left: var(--edge); top: max(18px, env(safe-area-inset-top)); display: grid; gap: 12px; justify-items: start; transform-origin: 0 0; }
+#goal { display: flex; align-items: center; gap: 8px; }
+.slot { position: relative; width: 74px; height: 74px; }
+#goal .slot { display: block; background: none; }
+.slot:not(.missing) > img { padding: 5px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#goal, #crew { transition: opacity 0.6s, transform 0.6s; transform-origin: 0 0; }
+#goal.quiet { opacity: 0.6; transform: scale(0.6); }
+/* Where they go is told at the start and once it is time to go. */
+#goal :is(em, .boat) { display: none; }
+.opening #goal :is(em, .boat), #goal.full :is(em, .boat) { display: block; }
+#crew.quiet { opacity: 0; }
+.mapped #goal, .mapped #crew { opacity: 1; transform: none; }
+#chart, #status, #tip, #news, #marks { transition: opacity 0.5s; }
+.opening :is(#chart, #status, #tip, #news, #marks, #crew) { opacity: 0; }
+/* With the killer on your heels only what saves you stays. */
+.chased :is(#tip, #news, #hint) { visibility: hidden; }
+/* One thing to read at a time: news first, then the totem. */
+.told #tip { display: none; }
+.slot.carried > img { filter: drop-shadow(0 0 1.5px var(--ui-edge)) drop-shadow(0 0 7px var(--ui-lamp)); }
+.slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: #c8ea9f; color: #1c3410; box-shadow: 0 0 0 2.5px var(--ui-edge); }
+.slot > b.who { right: -4px; bottom: -4px; width: 34px; height: 34px; padding: 3px; background: var(--ui-lamp); color: var(--ui-ink); }
+#goal em { width: 22px; height: 22px; color: #ecd0a0; }
+#goal em g, #hud #tip p span svg:nth-child(2) g { stroke-width: 9; }
+.slot.boat { padding: 7px; border-radius: 50%; }
+#goal .slot.boat.ready { background: conic-gradient(var(--gold) var(--full), #f0ae4e40 0); }
+/* The traitor wants it the other way round: out of the boat. */
+[data-role=traitor] #goal { flex-direction: row-reverse; }
+[data-role=traitor] #goal em { color: var(--ui-violet); }
+#crew { display: flex; gap: 9px; padding-left: 3px; }
+.face { position: relative; width: 48px; height: 48px; padding: 2.5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px var(--ui-edge); }
+.face > b { width: 23px; height: 23px; padding: 4px; right: -4px; bottom: -4px; background: var(--ui-blood); color: #fff; }
+.face > b.ok { background: #c8ea9f; color: #1c3410; }
+.face.down { background: conic-gradient(var(--ui-blood) var(--left), #2b1719 0); padding: 5px; }
+.face.ghost { opacity: 0.7; padding: 6px; }
+[data-role=killer] #goal { gap: 5px; }
+[data-role=killer] .slot { width: 48px; height: 48px; }
+[data-role=killer] .slot > b { width: 20px; height: 20px; padding: 4px; background: #ffb3a3; color: #7b1d16; }
+[data-role=killer] .face { width: 52px; height: 52px; }
+[data-role=killer] .face > b { background: #ffd9d0; color: #7b1d16; }
+
+/* Top right: the map */
+#chart { position: absolute; top: max(18px, env(safe-area-inset-top)); right: var(--right); width: var(--map); --map: clamp(124px, 19vmin, 168px); }
+#map { display: block; width: var(--map); height: var(--map); filter: drop-shadow(0 4px 7px #0009); }
+#here { margin-top: 7px; text-align: right; font: 400 23px / 1.05 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); opacity: 0; transition: opacity 0.4s; }
+#here.on { opacity: 1; }
+#redmoon { position: absolute; left: -2px; bottom: 26px; width: 36px; height: 36px; }
+#atlas { position: absolute; left: 50%; top: 50%; width: min(90vh, 94vw); height: min(90vh, 94vw); transform: translate(-50%, -50%) rotate(-1.2deg); filter: drop-shadow(0 18px 40px #000c); }
+.mapped #veil { background: #060d13b8 !important; }
+.mapped #chart, .mapped #foot, .mapped #marks, .mapped #top, .mapped #thumbs { visibility: hidden; }
+
+/* Top middle */
+#top { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: max-content; max-width: min(560px, 50vw); }
+#state:empty, #news:empty, #hint:empty, #prompt:empty { display: none; }
+/* Cut-out letters straight on the night: no boards. */
+#state { display: flex; align-items: center; gap: 12px; font: 400 32px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#state > :is(svg, img, .mug) { width: 56px; height: 56px; }
+#state strong { font-size: 46px; font-weight: 400; line-height: 1; min-width: 1.1em; text-align: center; font-variant-numeric: tabular-nums; }
+#state > i { width: 30px; height: 30px; }
+#state .ok { color: #b7dd8b; }
+#state .go { color: var(--gold); }
+#state .dim { width: 18px; height: 18px; opacity: 0.6; }
+#state .ring { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); font: 400 27px / 1 var(--ui-cut); }
+#state .ring.red { background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
+.ring > span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #4b2f27; }
+#hud #state .ring :is(svg, img) { width: 34px; height: 34px; }
+#state.moon { color: #ffb3a3; }
+#news { display: flex; align-items: center; gap: 11px; font: 400 23px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#hud #news :is(svg, img, .person) { width: 38px; height: 38px; flex: none; }
+#hud #news .person { box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#tip { display: flex; align-items: center; gap: 10px; }
+#tip > i { flex: none; width: 76px; height: 76px; margin: -6px 0 -6px 0; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 4px 8px #0009); }
+/* Said and written: torn paper. */
+#tip p { position: relative; padding: 9px 20px 14px; border: 0 solid transparent; border-image: url(./ui/sign.svg) 19 26 22 26 fill / 19px 26px 22px 26px; color: var(--ui-ink); font-size: 20px; line-height: 1.25; text-shadow: none; }
+#tip p::before { content: ''; position: absolute; left: -8px; top: 50%; margin-top: -12px; border: 9px solid transparent; border-right: 14px solid #e8d8b6; border-left: 0; }
+#tip p span { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+#hud #tip p span :is(svg, img, .person) { width: 44px; height: 44px; margin: 0; }
+#hud #tip p span svg:nth-child(2) { width: 24px; height: 24px; }
+#tip[data-by=note] p { font-style: italic; transform: rotate(-1deg); }
+#tip[data-by=note] p::before { display: none; }
+#tip.yell p { font: 400 27px / 1.1 var(--ui-cut); color: #a32a22; }
+
+/* Bottom */
+#foot { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 14px; }
+#prompt, #hint { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+/* #prompt is hidden: src/render/interact.ts hangs it on the thing itself, and the thumb button and screen readers read it here. */
+#hud kbd:not(#signs kbd) { display: grid; place-items: center; min-width: 52px; height: 54px; padding: 0 13px 6px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 22px 20px 25px 20px; font: 400 25px / 1 var(--ui-cut); color: var(--ui-ink); text-shadow: none; }
+#hint { font-size: 17px; opacity: 0.92; }
+#hint > :is(svg, img) { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
+#hud #hint kbd { min-width: 38px; height: 40px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
+#hint u { width: 10px; }
+.wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
+.wasd kbd:first-child { grid-column: 2; }
+.wasd kbd:nth-child(2) { grid-column: 1; }
+#status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, auto); align-items: center; gap: 9px 12px; }
+#hearts, #bag { display: flex; gap: 3px; }
+#hearts { transition: opacity 0.7s; }
+#hearts.well { position: absolute; opacity: 0; }
+/* One arc at a time: where the blow came from, then who is after you (interact.css). */
+.hurting #stalk { visibility: hidden; }
+#hearts i { width: 66px; height: 66px; }
+#hearts img:not([src*=none]) { padding: 6px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#bag { transition: opacity 0.7s; }
+#bag.rest { opacity: 0; }
+#bag img { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#bag img + img { margin-left: -14px; }
+#trick { position: relative; transition: opacity 0.6s; }
+#trick.rest { opacity: 0.45; }
+#trick:empty { display: none; }
+#trick > div { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); box-shadow: 0 0 0 3px var(--ui-edge); }
+#trick > div.wait { background: conic-gradient(#ece6d8a0 var(--full), #ffffff1f 0); }
+#trick .wait :is(svg, img) { filter: grayscale(1); opacity: 0.5; }
+#trick span { width: 54px; height: 54px; padding: 5px; border-radius: 50%; background: #4b2f27; }
+#hud #trick kbd { position: absolute; left: 46px; top: -10px; min-width: 32px; height: 33px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
+[data-role=traitor] #trick > div { background: conic-gradient(var(--violet) var(--full), #ffffff26 0); }
+#stamina { grid-column: 1 / -1; width: 196px; height: 10px; overflow: hidden; border-radius: 5px; background: #24161ab8; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0; transition: opacity 0.35s; }
+#stamina.used { opacity: 1; }
+#stamina i { display: block; height: 100%; background: var(--ui-paper); transform-origin: left; }
+#stamina.tired i { background: var(--ui-blood); }
+
+/* Pointers to the boat, to friends who need help, and to noises */
+#marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#marks .mark > div { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; padding: 2px; border-radius: 50%; background: #ecdcb8; box-shadow: 0 0 0 3px var(--ui-lamp), 0 0 0 5.5px var(--ui-edge); }
+#marks .mark.boat > div { padding: 0; box-shadow: none; }
+#marks .mark > small { position: absolute; top: 27px; left: -50px; width: 100px; text-align: center; font: 400 21px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+/* The arrow points down: the distance moves out of its way. */
+#marks .mark.edge.low > small { top: -50px; }
+#marks .mark > i { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; color: var(--gold); display: none; }
+#marks .mark > i svg { width: 20px; height: 20px; margin: 0 auto; }
+#marks .mark.edge > i { display: block; }
+#marks .mark b { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--danger); color: #fff; }
+#marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
+#marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
+#marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }
+#marks .mark.friend > small { top: 18px; }
+#marks .mark.friend > i { color: var(--paper); }
+
+/* Down, ghost and hidden */
+#veil { background: radial-gradient(ellipse at center, transparent 60%, #04080c66); transition: background 0.4s; }
+[data-state=down] #veil { background: radial-gradient(ellipse 60% 60% at center, #1c04064d 20%, #150305d9 85%, #0a0103 110%); }
+[data-state=ghost] #veil { background: radial-gradient(ellipse 70% 70% at center, #6fa9c81f 30%, #20465ea6 100%); backdrop-filter: saturate(0.35) brightness(1.08); }
+[data-state=hiding] #veil { background: radial-gradient(ellipse 46% 56% at center, transparent 55%, #03070be0 100%); }
+
+/* Fingers */
+.fingers #hud { --edge: max(12px, env(safe-area-inset-left)); --right: max(12px, env(safe-area-inset-right)); }
+.fingers #corner { top: max(12px, env(safe-area-inset-top)); gap: 7px; }
+.fingers #goal { gap: 5px; }
+.fingers .slot { width: 46px; height: 46px; }
+.fingers .slot.boat { padding: 4px; }
+.fingers .slot > b { width: 18px; height: 18px; padding: 3px; }
+.fingers .slot > b.who { width: 24px; height: 24px; }
+.fingers #goal em { width: 13px; height: 13px; }
+.fingers #goal.quiet { transform: scale(0.7); }
+.fingers .face { width: 34px; height: 34px; padding: 2px; }
+.fingers .face > b { width: 17px; height: 17px; padding: 3px; }
+.fingers [data-role=killer] .face { width: 36px; height: 36px; }
+.fingers #chart { --map: 104px; top: max(8px, env(safe-area-inset-top)); pointer-events: auto; touch-action: none; }
+.fingers #here { font-size: 17px; margin-top: 4px; }
+.fingers #redmoon { width: 28px; height: 28px; bottom: 18px; }
+.fingers #atlas { pointer-events: auto; touch-action: none; }
+.fingers #status { top: calc(max(12px, env(safe-area-inset-top)) + 100px); bottom: auto; }
+.fingers #hearts i { width: 44px; height: 44px; }
+.fingers #hearts img:not([src*=none]) { padding: 4px; }
+.fingers #bag img { width: 34px; height: 34px; }
+.fingers #trick { display: none; }
+.fingers #goal.many { gap: 3px; }
+.fingers #goal.many .slot { width: 38px; height: 38px; }
+/* Under the light and pause buttons. */
+.fingers #top { top: calc(max(10px, env(safe-area-inset-top)) + 178px); max-width: 88vw; gap: 7px; }
+.fingers #news { font-size: 18px; }
+.fingers #hud #news :is(svg, img, .person) { width: 28px; height: 28px; }
+.fingers #tip { gap: 9px; }
+.fingers #tip > i { width: 54px; height: 54px; }
+.fingers #tip p { font-size: 16px; padding: 7px 15px 11px; }
+.fingers #tip.yell p { font-size: 21px; }
+.fingers #hud #tip p span :is(svg, img, .person) { width: 26px; height: 26px; }
+.fingers #state { font-size: 24px; gap: 9px; }
+.fingers #state > :is(svg, img, .mug) { width: 34px; height: 34px; }
+.fingers #state strong { font-size: 31px; }
+.fingers #state .ring { width: 48px; height: 48px; font-size: 20px; }
+.fingers .ring > span { width: 38px; height: 38px; }
+.fingers #hud #state .ring :is(svg, img) { width: 27px; height: 27px; }
+.nudge #map { filter: drop-shadow(0 0 6px var(--gold)) drop-shadow(0 0 2px var(--gold)); }
+.fingers #marks .mark > div { width: 38px; height: 38px; left: -19px; top: -19px; }
+.fingers #marks .mark > small { top: 23px; font-size: 17px; }
+.fingers #marks .mark.edge.low > small { top: -42px; }
+.fingers #marks .mark > i { left: -37px; top: -37px; width: 74px; height: 74px; }
+.fingers #marks .mark > i svg { width: 16px; height: 16px; }
+@media (max-height: 460px) {
+  /* Between the parts and the two buttons by the map. */
+  .fingers #top { top: 10px; left: calc(var(--edge) + 160px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
+  .fingers #tip > i { width: 46px; height: 46px; }
+  .fingers #tip p { font-size: 15px; padding: 6px 13px 10px; }
+  .fingers #tip p span { margin-top: 0; }
+  .fingers .opening #corner { top: 14%; }
+}
+/* A narrow window with a mouse, like Alex's. */
+@media (max-width: 1000px) {
+  body:not(.fingers) .slot { width: 60px; height: 60px; }
+  /* Between the parts and the map. */
+  body:not(.fingers) #top { left: calc(var(--edge) + 206px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
+  body:not(.fingers) #tip > i { width: 62px; height: 62px; }
+  body:not(.fingers) #tip p { font-size: 18px; }
+  body:not(.fingers) #hearts i { width: 56px; height: 56px; }
+}
+
+/* At the start the goal is shown large in the middle, then flies to its corner. */
+.opening #corner { left: 50%; top: 24%; transform: scale(1.7) translateX(-50%); }
+.fingers .opening #corner { top: 26%; transform: scale(1.5) translateX(-50%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  #corner { transition: left 0.6s cubic-bezier(0.5, 0, 0.2, 1), top 0.6s cubic-bezier(0.5, 0, 0.2, 1), transform 0.6s cubic-bezier(0.5, 0, 0.2, 1); }
+  #tip:not([hidden]), #state:not(:empty), #news:not(:empty) { animation: pop 0.28s cubic-bezier(0.2, 1.5, 0.5, 1); }
+  @keyframes pop { from { transform: scale(0.75); opacity: 0; } }
+  #tip.yell > i { animation: shake 0.12s linear infinite alternate; }
+  @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+  #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }
+  @keyframes throb { 50% { transform: scale(1.1); } }
+  .slot.fitted > b, .slot.carried > b { animation: pop 0.3s cubic-bezier(0.2, 1.8, 0.5, 1); }}

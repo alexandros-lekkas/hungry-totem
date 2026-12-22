@@ -1,0 +1,375 @@
+/** Leaving and coming back, on the fake line: guests, the killer and the host. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { join, unseal } from '../src/net/heir';
+import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
+import { GuestSession, HostSession, type Session } from '../src/net/session';
+import { TICK, idleInput, type Input } from '../src/sim/game';
+import { setMovable } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
+import { propSolids } from '../src/sim/props';
+import { FakeNet } from './fakenet';
+import { sameLuck } from './play';
+
+beforeAll(() => physicsReady);
+beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
+afterEach(() => void vi.useRealTimers());
+const CODE = 'ABCDE';
+/** Sealing takes real time, whatever the pretend clock says. */
+const wait = setTimeout;
+const breathe = () => new Promise<void>((done) => void wait(done, 4));
+
+/** A browser as main.ts runs it: it keeps the island while the host is away, and the pack for a reload. */
+class Tab {
+  session?: Session;
+  lobby!: Lobby;
+  pack?: string;
+  running = false;
+  reason = '';
+  starts = 0;
+  count = 0;
+  keys: Partial<Input> = {};
+  constructor(readonly net: FakeNet, readonly name: string, readonly hosting = false, readonly resting = false) {
+    this.open();
+  }
+  open(hosting = this.hosting, resting = this.resting): void {
+    this.reason = '';
+    this.session = undefined;
+    const on: LobbyEvents = {
+      members: (_list: Member[], playing) => {
+        this.running = playing;
+        if (!playing && !this.lobby?.hosting) this.session = undefined;
+      },
+      start: (s) => { this.session = s; this.starts++; },
+      closed: (why) => { this.reason = why; this.session = undefined; },
+      waiting: () => undefined,
+      keep: (pack) => { this.pack = pack; },
+    };
+    this.lobby = new Lobby(CODE, hosting, { name: this.name, look: 1 }, on, this.net.join(`${this.name}${++this.count}`), `key-${this.name}`, this.pack, resting);
+  }
+  /** The page goes and comes back. */
+  reload(hosting = this.hosting): void {
+    this.lobby.close('', true);
+    this.open(hosting);
+  }
+  crash(): void {
+    this.net.kill(CODE, `${this.name}${this.count}`);
+    const { pack } = this;
+    this.lobby.close('', true);
+    this.pack = pack;
+    this.session = undefined;
+  }
+  get host() { return this.session as HostSession; }
+  get me() { return this.session!.world.players[this.session!.me]; }
+  tick(): void {
+    if (!this.session) return;
+    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
+    if (this.lobby.hosting || !this.lobby.awaited) this.session.tick({ ...idleInput(), ...this.keys });
+    this.session.frame(1);
+  }
+}
+function run(tabs: Tab[], seconds: number, until?: () => unknown): number {
+  for (let t = 0; t < seconds; t += TICK) {
+    if (until?.()) return t;
+    for (const b of tabs) b.tick();
+    vi.advanceTimersByTime(TICK * 1000);
+  }
+  return seconds;
+}
+/** The same, with time to seal and open. */
+async function flow(tabs: Tab[], seconds: number, until?: () => unknown): Promise<number> {
+  for (let t = 0; t < seconds; t += 0.25) {
+    if (until?.()) return t;
+    run(tabs, 0.25);
+    await breathe();
+  }
+  return seconds;
+}
+function match(guests: number) {
+  const net = new FakeNet({ delay: 20, jitter: 10 });
+  net.keep = true;
+  const host = new Tab(net, 'Host', true);
+  const all = [host, ...Array.from({ length: guests }, (_, i) => new Tab(net, `G${i + 1}`))];
+  run(all, 1);
+  host.lobby.start(5);
+  run(all, 1);
+  const w = host.host.game.world;
+  Object.assign(w, { phase: 'play', killerWait: 0 });
+  host.host.game.killer!.stun = 1e5;
+  return { net, host, all, g: all.slice(1), w };
+}
+
+describe('a guest', () => {
+  it('gets the same body, role, hearts and things back, however often, in under a second', () => {
+    const { host, all, g: [g] } = match(2);
+    const seat = g.session!.me;
+    const p = host.host.game.world.players[seat];
+    const part = host.host.game.world.items.find((i) => i.kind === 'battery')!;
+    if (p.role !== 'killer') Object.assign(p, { carry: part.id, hp: 2, food: 2 }), (part.holder = seat);
+    const { role } = p;
+    for (let i = 0; i < 4; i++) {
+      g.reload();
+      const t = run(all, 5, () => g.session);
+      expect(t).toBeLessThan(1);
+      expect(g.session!.me).toBe(seat);
+      expect(g.me.role).toBe(role);
+      if (role !== 'killer') expect([g.me.carry, g.me.hp, g.me.food]).toEqual([part.id, 2, 2]);
+      expect(p.bot).toBe(false);
+      run(all, 1);
+      expect(host.lobby.away).toEqual([]);
+    }
+  });
+
+  it('is looked after while away: friends are told, and nothing is thrown away', () => {
+    const { host, all, g: [a, b] } = match(2);
+    const seat = a.session!.me;
+    const { world } = host.host.game;
+    const p = world.players[seat];
+    p.role = 'traitor';
+    if (host.host.game.killer === undefined) world.players[4].role = 'killer';
+    const part = host.host.game.parts[0];
+    host.host.game.physics.takeItem(part.id);
+    p.carry = part.id;
+    part.holder = seat;
+    a.crash();
+    run([host, b], 6);
+    expect(b.lobby.away).toEqual([seat]);
+    expect(p.bot).toBe(true);
+    run([host, b], 40);
+    expect(part.holder === seat || part.holder === -2 || p.hp < 3).toBe(true);
+    a.open();
+    run(all, 2, () => a.session);
+    expect(a.session!.me).toBe(seat);
+    run(all, 0.5);
+    expect(b.lobby.away).toEqual([]);
+  });
+
+  it('comes back as the ghost it became', () => {
+    const { host, all, g: [g] } = match(1);
+    const seat = g.session!.me;
+    g.crash();
+    host.host.game.world.players[seat].status = 'ghost';
+    run([host], 6);
+    g.open();
+    run(all, 2, () => g.session);
+    expect(g.me.status).toBe('ghost');
+  });
+
+  it('hears in the menu whether the match still runs, and tells nobody who sits where', () => {
+    const { host, all, g: [g] } = match(1);
+    const seat = g.session!.me;
+    g.lobby.close('', true);
+    g.open(false, true);
+    run(all, 1);
+    expect([g.running, g.session]).toEqual([true, undefined]);
+    expect(host.lobby.away).toEqual([seat]);
+    expect(g.lobby.who).toEqual([]);
+    g.reload();
+    run(all, 2, () => g.session);
+    expect(g.session!.me).toBe(seat);
+    g.lobby.close('', true);
+    g.open(false, true);
+    run(all, 1);
+    host.host.game.world.phase = 'over';
+    host.lobby.finish();
+    host.session = undefined;
+    run(all, 0.5);
+    expect(g.running).toBe(false);
+  });
+
+  it('sees how it ended when the page reloads on the results', () => {
+    const { host, all, g: [g] } = match(1);
+    host.host.game.world.phase = 'over';
+    run(all, 0.5);
+    g.reload();
+    run(all, 2, () => g.session);
+    expect(g.session!.world.phase).toBe('over');
+  });
+});
+
+describe('the host', () => {
+  it('reloads: everybody stands still, and the same match goes on for all', async () => {
+    const { host, all, g } = match(2);
+    run(all, 2);
+    const before = structuredClone(host.host.game.world);
+    const seats = g.map((b) => b.session!.me);
+    host.lobby.close('', true);
+    host.session = undefined;
+    run(all, 2);
+    for (const b of g) expect(b.lobby.awaited).toBe('Host');
+    for (const b of g) expect(b.session).toBeDefined();
+    host.open();
+    await Promise.resolve();
+    const t = run(all, 10, () => host.session && !host.host.paused);
+    expect(t).toBeLessThan(2);
+    const { world } = host.host.game;
+    expect(world.time - before.time).toBeLessThan(0.1);
+    expect(world.players.map((p) => p.role)).toEqual(before.players.map((p) => p.role));
+    run(all, 1);
+    expect(g.map((b) => b.session!.me)).toEqual(seats);
+    for (const b of g) {
+      expect(b.lobby.awaited).toBe('');
+      expect(b.session!.world.time).toBeGreaterThan(before.time + 0.5);
+      expect(b.session).toBeInstanceOf(GuestSession);
+      const { x, z } = b.me;
+      Object.assign(b.keys, { mx: 1 });
+      run(all, 1);
+      const p = world.players[b.session!.me];
+      expect(Math.hypot(b.me.x - p.x, b.me.z - p.z)).toBeLessThan(1);
+      expect(p.bot).toBe(false);
+      void [x, z];
+    }
+    expect(world.players.filter((p) => !p.bot).length).toBe(3);
+  });
+
+  it('is gone: with one friend the friend goes on alone, and both are together again later', async () => {
+    const { host, all, g: [g] } = match(1);
+    run(all, 3);
+    host.crash();
+    run([g], 6);
+    expect(g.lobby.awaited).toBe('Host');
+    run([g], 16);
+    expect(g.lobby.awaited).toBe('');
+    expect(g.session).toBeInstanceOf(HostSession);
+    const { time } = g.session!.world;
+    run([g], 2);
+    expect(g.session!.world.time).toBeGreaterThan(time + 1.5);
+    host.open();
+    await Promise.resolve();
+    run(all, 15, () => host.session && g.session instanceof GuestSession);
+    run(all, 1);
+    expect(g.session).toBeInstanceOf(GuestSession);
+    expect(host.host.paused).toBe(false);
+  });
+});
+
+describe('the match moves to a friend', () => {
+  /** Everybody is in one match, run by exactly one of them, each in the body they had. */
+  function together(tabs: Tab[], seats: Map<Tab, number>, roles: string[]): Tab {
+    const hosts = tabs.filter((b) => b.session instanceof HostSession);
+    expect(hosts).toHaveLength(1);
+    const [heir] = hosts;
+    expect(heir.lobby.hosting).toBe(true);
+    for (const b of tabs) {
+      expect([b.name, b.session?.me, b.lobby.awaited]).toEqual([b.name, seats.get(b), '']);
+      expect(heir.host.game.world.players[b.session!.me].bot).toBe(false);
+      expect(Math.abs(b.session!.world.time - heir.session!.world.time)).toBeLessThan(0.6);
+    }
+    expect(heir.host.game.world.players.map((p) => p.role)).toEqual(roles);
+    return heir;
+  }
+  const seatsOf = (all: Tab[]) => new Map(all.map((b) => [b, b.session!.me]));
+
+  it('when the host leaves on purpose, within three seconds, and the old host comes back as a guest', async () => {
+    const { host, all, g, w } = match(2);
+    await flow(all, 3);
+    const [seats, roles, time] = [seatsOf(all), w.players.map((p) => p.role), w.time];
+    const over = host.lobby.handOver();
+    for (let i = 0; i < 20; i++) await breathe();
+    host.session = undefined;
+    const took = await flow(g, 10, () => g.every((b) => b.session && !b.lobby.awaited) && g.some((b) => b.session instanceof HostSession) && g.some((b) => b.session instanceof GuestSession));
+    expect(await over).toBe(true);
+    expect(took).toBeLessThanOrEqual(3);
+    await flow(g, 1);
+    const heir = together(g, seats, roles);
+    expect(heir.session!.world.time).toBeGreaterThan(time + 0.5);
+    expect(heir.lobby.away).toEqual([0]);
+    host.pack = undefined;
+    host.open(false);
+    const back = await flow(all, 5, () => host.session);
+    expect(back).toBeLessThan(1);
+    await flow(all, 1);
+    together(all, seats, roles);
+  });
+
+  it('when the host is gone for good, and again when the next one is', async () => {
+    const { host, all, g, w } = match(4);
+    await flow(all, 5);
+    const [seats, roles] = [seatsOf(all), w.players.map((p) => p.role)];
+    host.crash();
+    const took = await flow(g, 60, () => g.some((b) => b.session instanceof HostSession));
+    console.log('a crashed host is replaced after', took, 's');
+    expect(took).toBeLessThan(24);
+    await flow(g, 9);
+    const heir = together(g, seats, roles);
+    const rest = g.filter((b) => b !== heir);
+    heir.crash();
+    await flow(rest, 45);
+    const next = together(rest, seats, roles);
+    // Both come back, long after, with what they remember.
+    host.open(false);
+    heir.open(false);
+    await flow(all, 14);
+    expect(together(all, seats, roles)).toBe(next);
+  });
+
+  it('when the host was only asleep, that one finds the others and does not fight over it', async () => {
+    const { net, host, all, g, w } = match(2);
+    await flow(all, 5);
+    const [seats, roles] = [seatsOf(all), w.players.map((p) => p.role)];
+    net.kill(CODE, 'Host1');
+    await flow(g, 35);
+    together(g, seats, roles);
+    host.lobby.wake();
+    await flow(all, 12);
+    expect(together(all, seats, roles)).not.toBe(host);
+  });
+
+  it('when a guest tells an old host that a friend runs the match, that one goes and looks for them', async () => {
+    const { host, all, g, w } = match(2);
+    await flow(all, 5);
+    const [seats, roles] = [seatsOf(all), w.players.map((p) => p.role)];
+    host.lobby.pack();
+    // Both guests lose sight of the host, but not of each other. The host never sleeps.
+    const { cut } = host.net;
+    cut.add('Host1');
+    for (const b of g) host.net.flap(CODE, `${b.name}1`, 'Host1', 40000), host.net.flap(CODE, 'Host1', `${b.name}1`, 40000);
+    await flow(all, 35);
+    expect(g.some((b) => b.lobby.hosting)).toBe(true);
+    cut.clear();
+    await flow(all, 40);
+    expect(all.filter((b) => b.lobby.hosting)).toHaveLength(1);
+    expect(together(all, seats, roles)).not.toBe(host);
+  });
+
+  it('keeps the room on the results, and whose turn it is', async () => {
+    const { host, all, g, w } = match(2);
+    w.phase = 'over';
+    await flow(all, 3);
+    void host.lobby.handOver();
+    for (let i = 0; i < 20; i++) await breathe();
+    host.session = undefined;
+    await flow(g, 6);
+    expect(g.map((b) => b.reason)).toEqual(['', '']);
+    const heir = g.find((b) => b.lobby.hosting)!;
+    // Nobody is sent off the results while they read them.
+    for (const b of g) expect([!!b.session, b.running]).toEqual([true, true]);
+    heir.lobby.start(5);
+    await flow(g, 1);
+    expect(new Set(g.map((b) => b.session!.world.map)).size).toBe(1);
+  });
+
+  it('gives a guest nothing to read: fewer shares than needed open nothing, and with a host nobody gives theirs away', async () => {
+    const { net, all, g } = match(4);
+    await flow(all, 5);
+    const sent = net.log.filter((m) => m.sure).map((m) => ({ ...m, message: m.message as any }));
+    const seals = sent.filter((m) => m.message.t === 'sealed');
+    console.log('sealed match', Math.max(...seals.map((m) => m.message.data.length)), 'bytes');
+    expect(seals.length).toBeGreaterThan(2);
+    expect(Math.max(...seals.map((m) => m.message.data.length))).toBeLessThan(28000);
+    const shares = sent.filter((m) => m.message.t === 'heir' && m.message.id === seals.at(-1)!.message.id);
+    expect(shares.length).toBe(4);
+    expect(shares[0].message.need).toBe(3);
+    // Not even two together: that can be one person with two tabs.
+    expect(await unseal(seals.at(-1)!.message.data, join([shares[0].message.share, shares[1].message.share]))).toBeUndefined();
+    const open = await unseal(seals.at(-1)!.message.data, join([shares[1].message.share, shares[2].message.share, shares[3].message.share]));
+    expect(JSON.parse(open!).match.game).toBeDefined();
+    // Whatever another guest says, nobody answers with a share.
+    const before = net.log.length;
+    const rogue = `${g[0].name}1`;
+    const line = (g[0].lobby as any).link;
+    for (const b of g.slice(1)) for (const message of [{ t: 'share', id: shares[0].message.id, share: shares[0].message.share }, { t: 'bye', heir: true }, { t: 'lobby', members: [], playing: false, term: 9 }, { t: 'yours', data: 'x' }, { t: 'heir' }]) line.tell(`${b.name}1`, message);
+    await flow(all, 3);
+    expect(net.log.slice(before).filter((m) => (m.message as any).t === 'share' && m.from !== rogue)).toEqual([]);
+    for (const b of g) expect([b.session instanceof GuestSession, b.lobby.awaited]).toEqual([true, '']);
+  });
+});

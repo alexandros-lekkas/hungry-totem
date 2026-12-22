@@ -1,0 +1,281 @@
+/**
+ * Draws the clues of sim/clues.ts: marks on the ground that lead to the boat parts, the sign that stands over each part, and
+ * the dent and footprints where one was taken. Two draws in all, moved by the graphics card.
+ *
+ * What people should learn: a glint runs along the marks towards the part, and they get bigger and closer. Amber drops are fuel,
+ * blue sparks the battery, pale cuts the propeller. Dull means gone.
+ */
+import * as THREE from 'three';
+import type { World } from '../sim/game';
+import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
+import { clues, type MarkKind, type Nest } from '../sim/clues';
+import type { Glow } from './post';
+
+const KIND: Record<MarkKind, number> = { 'fuel can': 0, battery: 1, propeller: 2, feet: 3 };
+const GLOWING = { 'fuel can': new THREE.Color('#ff9a2c'), battery: new THREE.Color('#58c8ff'), propeller: new THREE.Color('#dfe6c8') };
+const HOME = new THREE.Color('#cfe4ff');
+/** How high the sign over a part reaches. */
+const TALL = 6;
+const WISPS = 16;
+
+const quad = () => {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+};
+const layer = (uniforms: Record<string, THREE.IUniform>, vertexShader: string, fragmentShader: string, order: number) => {
+  const mesh = new THREE.Mesh(quad(), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms, vertexShader,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    fragmentShader: fragmentShader.replace(/}\s*$/, '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'),
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = order;
+  mesh.visible = false;
+  return mesh;
+};
+const COLOURS = `
+  vec3 colour(float kind) { return kind < 0.5 ? vec3(1.0, 0.5, 0.09) : kind < 1.5 ? vec3(0.2, 0.62, 1.0) : vec3(0.72, 0.78, 0.6); }`;
+
+export class Clues {
+  readonly root = new THREE.Group();
+  private uniforms = { time: { value: 0 } };
+  /** Flat on the ground: x, y, z, size; then which way, kind, metres left, chance; then slope; then when it went dull. */
+  private ground = layer(this.uniforms, `
+    attribute vec4 spot, look;
+    attribute vec3 lean;
+    uniform float time;
+    varying vec2 at;
+    varying float kind, seed, live, lit, near;
+    void main() {
+      at = position.xy;
+      kind = look.y;
+      seed = look.w;
+      // A glint runs along the marks, towards the part.
+      float wave = fract((time * 11.0 + look.z) / 30.0);
+      lit = smoothstep(0.8, 0.97, wave) * smoothstep(1.0, 0.985, wave);
+      live = lean.z < 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.5, time - lean.z);
+      float c = cos(look.x), s = sin(look.x);
+      vec2 p = vec2(at.x * c + at.y * s, -at.x * s + at.y * c) * spot.w;
+      vec4 v = viewMatrix * vec4(spot.x + p.x, spot.y + dot(p, lean.xy) + 0.03, spot.z + p.y, 1.0);
+      near = exp(-pow(length(v.xyz) * 0.028, 2.0));
+      gl_Position = near < 0.02 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * v;
+      gl_Position.z -= 0.0012 * gl_Position.w;
+    }`, `
+    varying vec2 at;
+    varying float kind, seed, live, lit, near;
+    ${COLOURS}
+    // A cut from a to b, thick in the middle.
+    float cut(vec2 p, vec2 a, vec2 b, float w) {
+      vec2 ab = b - a;
+      float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+      return length(p - a - ab * t) - w * sin(3.1416 * clamp(t, 0.05, 0.95));
+    }
+    void main() {
+      float a = 0.0, shine = 0.0;
+      vec3 dark = vec3(0.006, 0.004, 0.003);
+      if (kind < 0.5) {
+        // A fat drop with its tail behind it, and small ones thrown ahead.
+        vec2 p = at + vec2(0.0, -0.1);
+        float w = 0.44 * smoothstep(-0.95, -0.05, p.y);
+        float d = min(p.y > 0.0 ? length(p) - 0.44 : abs(p.x) - w, 9.0);
+        if (p.y < -0.95) d = 1.0;
+        d = min(d, length(at - vec2(0.24 * (seed - 0.5) * 2.0, 0.78)) - 0.1);
+        d = min(d, length(at - vec2(0.42 * (0.5 - seed), 0.9)) - 0.06);
+        a = smoothstep(0.03, -0.03, d) * 0.94;
+        // Wet: a bright edge on one side and a curl of light on top.
+        shine = smoothstep(0.09, 0.0, abs(d + 0.06)) * (0.35 + 0.65 * smoothstep(-0.2, 0.6, at.y + at.x * 0.4)) + smoothstep(0.1, 0.02, abs(length(p - vec2(-0.12, 0.1)) - 0.16)) * step(0.0, p.y - p.x - 0.1) * 0.7;
+      } else if (kind < 1.5) {
+        // A scorched star with a branching line of sparks through it.
+        float r = length(at), t = atan(at.x, at.y);
+        float star = 0.4 + 0.2 * sin(t * 5.0 + seed * 20.0) + 0.16 * sin(t * 11.0 + seed * 50.0);
+        a = smoothstep(star + 0.12, star - 0.22, r) * 0.88;
+        float zig = 0.16 * (abs(fract(at.y * 1.9 + seed) * 2.0 - 1.0) * 2.0 - 1.0);
+        float limb = abs(at.x - zig) - 0.035 * (1.0 - abs(at.y));
+        float twig = cut(at, vec2(zig, 0.1), vec2(0.55 * (seed > 0.5 ? 1.0 : -1.0), 0.55), 0.03);
+        shine = smoothstep(0.1, 0.0, min(limb, twig)) * step(abs(at.y), 0.92);
+      } else if (kind < 2.5) {
+        // Three blades went through here: curved cuts side by side, with fresh pale earth in them.
+        float bow = 0.22 * at.y * at.y;
+        float d = 9.0;
+        for (float i = -1.0; i < 1.5; i++) d = min(d, cut(at + vec2(bow, 0.0), vec2(i * 0.42, -0.62 + abs(i) * 0.12), vec2(i * 0.42, 0.72 - abs(i) * 0.2), 0.115));
+        a = smoothstep(0.1, 0.02, d) * 0.85;
+        shine = smoothstep(0.03, -0.04, d);
+      } else if (kind < 3.5) {
+        // A flip-flop: sole, and the strap's three holes.
+        vec2 p = vec2(at.x, at.y);
+        float w = 0.3 + 0.1 * p.y - 0.12 * smoothstep(0.35, 0.0, abs(p.y + 0.15));
+        a = smoothstep(0.05, -0.05, max(abs(p.x) - w, abs(p.y) - 0.88)) * smoothstep(1.02, 0.9, length(p * vec2(0.9, 1.0))) * 0.72;
+        shine = smoothstep(0.08, 0.0, abs(max(abs(p.x) - w, abs(p.y) - 0.86))) * 0.6;
+      } else {
+        // The bed it lay in: a dent with a raised rim.
+        float r = length(at) + 0.05 * sin(atan(at.x, at.y) * 5.0 + seed * 9.0);
+        a = smoothstep(0.86, 0.55, r) * 0.8;
+        shine = smoothstep(0.13, 0.0, abs(r - 0.8)) * 0.3;
+      }
+      bool plain = kind > 2.5;
+      vec3 c = plain ? vec3(0.62, 0.56, 0.42) : colour(kind);
+      float glow = plain ? 0.7 : mix(0.05, (kind < 0.5 ? 0.95 : 0.6) + 2.4 * lit, live);
+      a *= plain ? 1.0 : mix(0.6, 1.0, live);
+      gl_FragColor = vec4(dark * a + c * shine * glow, a) * near;
+    }`, 2);
+
+  /** In the air: x, y, z, size; then kind, sort (0 glint over a mark, 1 sign over a part), metres left, chance; then when it went dull. */
+  private air = layer(this.uniforms, `
+    attribute vec4 spot, look;
+    attribute float ends;
+    uniform float time;
+    varying vec2 at;
+    varying float kind, sort, glow;
+    void main() {
+      at = position.xy;
+      kind = look.x;
+      sort = look.y;
+      float s = look.w * 40.0;
+      float live = ends < 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 1.5, time - ends);
+      vec3 p = spot.xyz;
+      float size = spot.w;
+      vec2 stretch = vec2(1.0);
+      float turn = 0.0;
+      if (sort < 0.5) {
+        float wave = fract((time * 11.0 + look.z) / 30.0);
+        glow = 0.1 + 1.3 * smoothstep(0.8, 0.97, wave) * smoothstep(1.0, 0.985, wave);
+        if (kind > 0.5 && kind < 1.5) glow *= 0.5 + step(0.45, fract(sin(floor(time * 13.0) + s) * 43.7));
+        p.y += 0.12 + 0.1 * sin(time * 1.4 + s);
+      } else {
+        float t = fract(time * (kind < 0.5 ? 0.11 : kind < 1.5 ? 0.2 : 0.13) + look.w);
+        float fade = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.55, t);
+        if (kind < 0.5) {
+          // Fumes: slow warm puffs that rise and widen.
+          p += vec3(sin(s + t * 5.0) * (0.15 + t * 0.6), t * ${TALL.toFixed(1)}, cos(s * 1.7 + t * 4.0) * (0.15 + t * 0.6));
+          size *= 0.55 + t * 1.5;
+          glow = 0.3 * fade;
+        } else if (kind < 1.5) {
+          // Sparks: jump up, and now and then the whole thing crackles.
+          float storm = step(0.72, fract(sin(floor(time * 1.3) * 12.9) * 43.7)) * step(0.4, fract(time * 11.0));
+          p += vec3(sin(s) * t * 1.3, t * ${TALL.toFixed(1)} * (0.5 + 0.5 * fract(s)), cos(s * 1.3) * t * 1.3);
+          stretch = vec2(0.4, 1.5);
+          size *= 0.62;
+          glow = fade * (0.55 + 1.6 * storm) * (0.4 + step(0.4, fract(sin(floor(time * 17.0) + s) * 91.7)));
+        } else {
+          // A lazy whirl of torn leaves.
+          float w = time * 1.6 + s + t * 5.0;
+          float r = 0.35 + t * 1.2;
+          p += vec3(sin(w) * r, 0.2 + t * ${TALL.toFixed(1)}, cos(w) * r);
+          turn = time * 3.0 + s;
+          stretch = vec2(1.0, 0.25 + 0.75 * abs(sin(time * 4.0 + s)));
+          size *= 0.62;
+          glow = 0.75 * fade;
+        }
+      }
+      vec4 v = viewMatrix * vec4(p, 1.0);
+      float away = -v.z;
+      // From up high you look over the mist.
+      float clear = clamp((cameraPosition.y - 7.0) / 6.0, 0.0, 1.0);
+      glow *= live * exp(-pow(max(0.0, away) * (sort > 0.5 ? mix(0.021, 0.008, clear) : 0.04), 2.0));
+      // Air between you and it takes its light. Give some back, so it still shows against the far dark.
+      if (sort > 0.5) glow *= 1.0 + away * 0.045;
+      size = max(size, away * (sort > 0.5 ? 0.006 : 0.002));
+      vec2 q = position.xy * stretch;
+      v.xy += vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn)) * size;
+      gl_Position = glow < 0.004 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * v;
+    }`, `
+    varying vec2 at;
+    varying float kind, sort, glow;
+    ${COLOURS}
+    void main() {
+      float r = length(at);
+      if (sort > 0.5 && kind > 1.5) {
+        // A leaf, torn off.
+        float leaf = smoothstep(0.05, -0.08, abs(at.x) - 0.42 * (1.0 - at.y * at.y));
+        gl_FragColor = vec4(colour(kind) * leaf * glow * 0.8, leaf * min(1.0, glow));
+      } else {
+        float soft = pow(max(0.0, 1.0 - r), sort > 0.5 && kind < 0.5 ? 1.6 : 2.4);
+        float core = sort > 0.5 && kind < 0.5 ? 0.0 : smoothstep(0.26, 0.05, r);
+        gl_FragColor = vec4((colour(kind) * soft + vec3(1.0) * core * 0.7) * glow, 0.0);
+      }
+    }`, 3);
+
+  private nests: Nest[] = [];
+  private key = '';
+  /** When each nest was first seen empty, or -1 for one that was empty from the start of the picture. */
+  private ended = new Map<string, number>();
+
+  constructor() {
+    this.root.add(this.ground, this.air);
+  }
+
+  update(world: World, time: number): void {
+    this.uniforms.time.value = time;
+    const key = `${world.map}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}`;
+    if (key === this.key) return;
+    if (this.key.split('/')[0] !== String(world.map)) this.ended.clear();
+    this.key = key;
+    this.nests = world.nests;
+    this.build(time);
+  }
+
+  private build(time: number): void {
+    const [spot, look, lean, high, about, ends]: number[][] = [[], [], [], [], [], []];
+    const slope = (p: Vec2 & { y: number }) => (Math.abs(p.y - landHeight(p.x, p.z)) < 0.3
+      ? [(landHeight(p.x + 0.4, p.z) - landHeight(p.x - 0.4, p.z)) / 0.8, (landHeight(p.x, p.z + 0.4) - landHeight(p.x, p.z - 0.4)) / 0.8] : [0, 0]);
+    for (const nest of this.nests) {
+      const id = `${nest.item},${nest.x},${nest.z}`;
+      if (nest.went === undefined) this.ended.delete(id);
+      else if (!this.ended.has(id)) this.ended.set(id, time);
+      const end = this.ended.get(id) ?? -1;
+      const seed = Math.abs(Math.sin(nest.x * 12.9 + nest.z * 78.2)) % 1;
+      const bed = { x: nest.x, z: nest.z, y: floorAt(nest.x, nest.z, nest.y + 0.3, 0.2).y };
+      spot.push(bed.x, bed.y, bed.z, 1);
+      look.push(0, 4, 0, seed);
+      lean.push(...slope(bed), end);
+      clues(nest).forEach((m, i) => {
+        const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;
+        const feet = m.kind === 'feet';
+        spot.push(m.x, m.y, m.z, feet ? 0.27 : 0.46 * m.size);
+        look.push(m.yaw, KIND[m.kind], m.left, chance);
+        lean.push(...slope(m), end);
+        if (feet) return;
+        high.push(m.x, m.y + 0.18, m.z, 0.11 + 0.05 * m.size);
+        about.push(KIND[m.kind], 0, m.left, chance);
+        ends.push(end);
+      });
+      for (let i = 0; i < WISPS; i++) {
+        high.push(bed.x, bed.y + 0.5, bed.z, 0.3);
+        about.push(KIND[nest.kind], 1, 0, (i + seed) / WISPS);
+        ends.push(end);
+      }
+    }
+    const fill = (mesh: THREE.Mesh, lists: [string, number[], number][]) => {
+      const g = quad();
+      for (const [name, list, wide] of lists) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), wide));
+      g.instanceCount = lists[0][1].length / lists[0][2];
+      mesh.geometry.dispose();
+      mesh.geometry = g;
+      mesh.visible = g.instanceCount > 0;
+    };
+    fill(this.ground, [['spot', spot, 4], ['look', look, 4], ['lean', lean, 3]]);
+    fill(this.air, [['spot', high, 4], ['look', about, 4], ['ends', ends, 1]]);
+  }
+
+  /** For pictures. */
+  shown() {
+    return this.nests.flatMap((n) => clues(n));
+  }
+
+  /** Light the nearest signs leave in the mist, so they show over bushes and between trees. */
+  glows(cam: { x: number; y: number; z: number }, time: number): Glow[] {
+    const high = Math.min(1, Math.max(0, (cam.y - 7) / 6));
+    const far = 46 + high * 60;
+    // The boat's lamp turns slowly, and shows through the mist from anywhere, out at sea too. It is how you find home.
+    const turn = Math.max(0, Math.sin(time * 1.25)) ** 3;
+    const home: Glow = { x: BOAT.x, y: 5, z: BOAT.z, color: HOME, tight: 0.07, power: 0.05 * (0.3 + turn) * Math.min(1, Math.max(0, (dist(BOAT, cam) - 14) / 30)) };
+    const parts = this.nests.filter((n) => n.went === undefined && dist(n, cam) < far).sort((a, b) => dist(a, cam) - dist(b, cam)).slice(0, 2).map((n) => {
+      const d = dist(n, cam);
+      const beat = n.kind === 'battery' ? (Math.sin(time * 1.9) + Math.sin(time * 5.3) > 1 ? 1.6 : 0.35) * (0.7 + 0.3 * Math.sin(time * 41)) : n.kind === 'propeller' ? 0.75 + 0.25 * Math.sin(time * 1.1) : 0.8 + 0.2 * Math.sin(time * 0.6);
+      return { x: n.x, y: n.y + 2.4, z: n.z, color: GLOWING[n.kind], tight: 0.35, power: 0.012 * beat * Math.min(1, (far - d) / 14) * Math.min(1, d / 6) };
+    });
+    return [home, ...parts];
+  }
+}

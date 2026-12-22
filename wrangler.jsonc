@@ -1,8 +1,11 @@
 {
   "name": "hungry-totem",
+  "main": "deploy/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "hungry-totem.aflekkas.com", "custom_domain": true }],
-  "assets": { "directory": "dist" },
+  "assets": { "directory": "dist", "run_worker_first": ["/log", "/logs"] },
+  "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Logs"] }],
 }

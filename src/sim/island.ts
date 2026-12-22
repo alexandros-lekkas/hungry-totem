@@ -1,11 +1,19 @@
 /**
- * The island: ground height, named places and everything solid. No rendering here.
+ * The island: ground, places, buildings and everything solid. No rendering here.
  *
  * Every match has its own island, made from one number. There is only ever one island at a time:
- * buildIsland() replaces PLACES, OBSTACLES and the rest, and everyone who imported them sees the new ones.
+ * buildIsland() replaces PLACES, SOLIDS and the rest, and everyone who imported them sees the new ones.
  * All browsers in a match build the same island, so use only `rng` here, and never a random sort()
  * (browsers call the comparison a different number of times).
+ * For the same reason use exact.ts for sin, cos and the like. What the land looks like is in terrain.ts and roads.ts,
+ * the places in landmarks.ts, the small unnamed ones in nooks.ts.
  */
+import { atan2, clamp, cos, hypot, makeRng, mix, noise, sin, smooth } from './exact';
+import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
+import { NOOKS, type Nook } from './nooks';
+import { Router } from './roads';
+import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
+import { coastSpot, inlandOf, makeCoast, makeHeights, makeRiver, measureRiver, type Terrain } from './terrain';
 
 export interface Vec2 {
   x: number;
@@ -18,80 +26,162 @@ export interface Place extends Vec2 {
   flat: number;
 }
 
-export interface Obstacle extends Vec2 {
-  kind: 'palm' | 'tree' | 'rock' | 'hut' | 'tower' | 'tent' | 'fire' | 'mast' | 'barrel' | 'bush';
-  /** Collision radius. Zero means you can walk through it. */
+/** Something you cannot walk through: an upright cylinder (r > 0) or a turned box. */
+export interface Solid extends Vec2 {
+  y0: number;
+  y1: number;
   r: number;
+  hx: number;
+  hz: number;
+  sin: number;
+  cos: number;
+  /** Upward speed given to whoever lands on it. */
+  bounce: number;
+  /** Which loose thing this is, for the ones that move. */
+  id?: number;
+}
+
+/** A visible block of a building. */
+export interface Block extends Vec2 {
+  y: number;
+  hx: number;
+  hy: number;
+  hz: number;
+  turn: number;
+  color: string;
+  /** Drawn as it is, in render/nooks.ts. The rest are walls and floors that buildings.ts dresses up. */
+  plain?: boolean;
+}
+
+export interface Roof extends Vec2 {
+  y: number;
+  w: number;
+  d: number;
+  h: number;
+  turn: number;
+  color: string;
+  plain?: boolean;
+}
+
+/** One building site: its blocks in its own turned space, and its doors and windows. For drawing only. */
+export interface Spot extends Vec2 {
+  kind: string;
+  y: number;
+  turn: number;
+  blocks: Block[];
+  gaps: { x: number; z: number; side: boolean; y0: number; y1: number; width: number }[];
+}
+
+export type DecorKind =
+  | 'palm' | 'tree' | 'jungle' | 'dead' | 'bush' | 'fern' | 'flower' | 'rock' | 'boulder' | 'stump' | 'shroom'
+  | 'barrel' | 'locker' | 'tent' | 'lamp' | 'torch' | 'lighthouse' | 'mast' | 'bigtop' | 'tiki' | 'pillar' | 'umbrella'
+  | 'lounger' | 'rowboat' | 'wreck' | 'bonfire' | 'trampoline' | 'sign' | 'reeds'
+  | 'suitcase' | 'grave' | 'idol' | 'hammock' | 'cart' | 'arch' | 'plane' | 'rack' | 'dummy' | 'fallen' | 'well' | 'bones' | 'note';
+
+export interface Decor extends Vec2 {
+  kind: DecorKind;
+  y: number;
   scale: number;
   turn: number;
 }
 
-export function makeRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+export type LooseKind = 'crate' | 'keg' | 'ball' | 'log';
+export interface Loose extends Vec2 {
+  kind: LooseKind;
+  y: number;
 }
 
-export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-export const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-const smooth = (t: number) => {
-  const c = clamp(t, 0, 1);
-  return c * c * (3 - 2 * c);
-};
+export { clamp, makeRng, noise, smooth };
+export const dist = (a: Vec2, b: Vec2) => hypot(a.x - b.x, a.z - b.z);
 
-function hash(x: number, z: number): number {
-  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+// --- What the current island is -------------------------------------------------------------
 
-function noise(x: number, z: number): number {
-  const xi = Math.floor(x);
-  const zi = Math.floor(z);
-  const u = smooth(x - xi);
-  const v = smooth(z - zi);
-  const top = hash(xi, zi) * (1 - u) + hash(xi + 1, zi) * u;
-  const bottom = hash(xi, zi + 1) * (1 - u) + hash(xi + 1, zi + 1) * u;
-  return top * (1 - v) + bottom * v;
-}
-
-/** The number the current island was made from. */
+/** The numbers the current island was made from. */
 export let MAP = -1;
-let shore = [0, 0, 0];
-let hills = { x: 0, z: 0 };
-
-/** Distance from the middle to the waterline in a given direction. */
-export function shoreRadius(angle: number): number {
-  return 68 + 4 * Math.sin(2 * angle + shore[0]) + 4 * Math.sin(3 * angle + shore[1]) + 3 * Math.sin(5 * angle + shore[2]);
-}
-
-function rawHeight(x: number, z: number): number {
-  const r = Math.hypot(x, z);
-  const t = 1 - r / shoreRadius(Math.atan2(z, x));
-  const beach = clamp(t * 13, -4, 1.8);
-  const hx = x + hills.x;
-  const hz = z + hills.z;
-  return beach + smooth((t - 0.12) / 0.35) * (noise(hx / 22, hz / 22) * 5 + noise(hx / 9 + 40, hz / 9) * 1.1);
-}
+/** Average distance from the middle to the sea. Bigger matches get a bigger island. */
+export let SIZE = 0;
+export const sizeFor = (players: number) => 136 + 9 * players;
 
 export let DOCK: Place;
 export let CAMP: Place;
-/** The dock, the campfire, then the landmarks in the order of LANDMARKS. */
+/** The dock, the campfire, then this island's pick of landmarks. */
 export let PLACES: Place[] = [];
-let flatHeights: number[] = [];
+export let ROADS: Vec2[][] = [];
+export let BLOCKS: Block[] = [];
+export let ROOFS: Roof[] = [];
+export let SPOTS: Spot[] = [];
+export let DECOR: Decor[] = [];
+export let LOOSE: Loose[] = [];
+export let HIDING_SPOTS: Decor[] = [];
+/** Warm lights, with their height. */
+export let LAMPS: (Vec2 & { y: number })[] = [];
+export let SOLIDS: Solid[] = [];
+/** The pool in the volcano. */
+export let LAVA: (Vec2 & { y: number }) | undefined;
+export const setLava = (at: Vec2 & { y: number }) => (LAVA = at);
+/** Fresh water: lines of points running downhill, with the height of the water and its full width. */
+export let STREAMS: (Vec2 & { y: number; w: number })[][] = [];
+/** Sheets of water falling from y1 to y0 towards `yaw`. */
+export let FALLS: (Vec2 & { yaw: number; y0: number; y1: number; w: number })[] = [];
+/** Ways over the ravine: the middle, the way it runs, half its length, half its width and the height of its deck. */
+export let BRIDGES: (Vec2 & { dx: number; dz: number; half: number; wide: number; y: number })[] = [];
+/** The small places between the landmarks. */
+export let SPARE: (Vec2 & { kind: string; r: number })[] = [];
+/** Small paths, besides the roads. */
+export let TRAILS: Vec2[][] = [];
 
-const LANDMARKS: [name: string, flat: number][] = [
-  ['Lighthouse', 7], ['Fishing Huts', 8], ['Circus Tents', 8], ['Radio Mast', 6], ['Standing Stones', 7], ['Palm Grove', 6],
-];
+let land: Terrain;
+/** The outermost land in 256 directions. */
+let rim = new Float32Array(256);
+
+/** Ground heights on a one-metre grid, and how much of each square is road. */
+export let EDGE = 0;
+export let GRID = 0;
+export let HEIGHTS = new Float32Array(0);
+export let PAVED = new Uint8Array(0);
+/** Squares nobody can walk on. */
+export let BLOCKED = new Uint8Array(0);
+
+/** Distance from the middle to the outermost land in a direction. Bays and lagoons can lie inside it: see inlandAt. */
+export function shoreRadius(angle: number): number {
+  const a = ((angle / (Math.PI * 2)) * 256 + 2560) % 256;
+  const i = Math.floor(a);
+  return mix(rim[i], rim[(i + 1) % 256], a - i);
+}
+/** Metres from the waterline. Negative at sea. */
+export const inlandAt = (x: number, z: number) => inlandOf(land, x, z);
+
+/** The ground itself, without floors, piers or crates on it. */
+export function landHeight(x: number, z: number): number {
+  const gx = clamp(x + EDGE, 0, GRID - 1.001);
+  const gz = clamp(z + EDGE, 0, GRID - 1.001);
+  const i = Math.floor(gx);
+  const j = Math.floor(gz);
+  const u = gx - i;
+  const v = gz - j;
+  const at = j * GRID + i;
+  return (HEIGHTS[at] * (1 - u) + HEIGHTS[at + 1] * u) * (1 - v) + (HEIGHTS[at + GRID] * (1 - u) + HEIGHTS[at + GRID + 1] * u) * v;
+}
+
+const cell = (x: number, z: number) => {
+  const i = Math.round(x + EDGE);
+  const j = Math.round(z + EDGE);
+  return i < 0 || j < 0 || i >= GRID || j >= GRID ? -1 : j * GRID + i;
+};
+export const isBlocked = (x: number, z: number) => {
+  const c = cell(x, z);
+  return c < 0 || BLOCKED[c] === 1;
+};
+export const pavedAt = (x: number, z: number) => {
+  const c = cell(x, z);
+  return c < 0 ? 0 : PAVED[c] / 255;
+};
+
+// --- The pier --------------------------------------------------------------------------------
 
 /** The pier runs straight out to sea from the dock. Yaw 0 points along +z, as it does for people. */
 export let PIER = { x: 0, z: 0, yaw: 0 };
-export const PIER_SIZE = { length: 19, halfWidth: 1.5, top: 1.15 };
+export const PIER_SIZE = { length: 24, halfWidth: 1.8, top: 1.2 };
 export let BOAT: Vec2;
 /** The spot on the pier beside the boat. */
 export let HELM: Vec2;
@@ -100,164 +190,1019 @@ export let HELM: Vec2;
 export function alongPier(p: Vec2): { out: number; side: number } {
   const dx = p.x - PIER.x;
   const dz = p.z - PIER.z;
-  const sin = Math.sin(PIER.yaw);
-  const cos = Math.cos(PIER.yaw);
-  return { out: dx * sin + dz * cos, side: dx * cos - dz * sin };
+  const [s, c] = [sin(PIER.yaw), cos(PIER.yaw)];
+  return { out: dx * s + dz * c, side: dx * c - dz * s };
 }
 
 export function pierPoint(out: number, side = 0): Vec2 {
-  const sin = Math.sin(PIER.yaw);
-  const cos = Math.cos(PIER.yaw);
-  return { x: PIER.x + sin * out + cos * side, z: PIER.z + cos * out - sin * side };
+  const [s, c] = [sin(PIER.yaw), cos(PIER.yaw)];
+  return { x: PIER.x + s * out + c * side, z: PIER.z + c * out - s * side };
 }
 
-/** Seven places in a ring around the campfire, in a new order, each nudged off its even spacing. */
-function placeLandmarks(rng: () => number): void {
-  const start = rng() * Math.PI * 2;
-  const angles = Array.from({ length: LANDMARKS.length + 1 }, (_, i) => start + ((i + (rng() - 0.5) * 0.4) / 7) * Math.PI * 2);
-  for (let i = angles.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [angles[i], angles[j]] = [angles[j], angles[i]];
+// --- Where everything goes -----------------------------------------------------------------------------
+
+const toRiver = (p: Vec2) => {
+  const c = cell(p.x, p.z);
+  return c < 0 ? 99 : Math.abs(land.toRiver[c]);
+};
+const fromVolcano = (p: Vec2) => dist(p, land.volcano) - land.volcano.r;
+/** The way out to sea at a place, as a yaw. */
+const outward = (p: Vec2) => {
+  let [gx, gz] = [0, 0];
+  for (const k of [4, 9]) {
+    gx += inlandAt(p.x + k, p.z) - inlandAt(p.x - k, p.z);
+    gz += inlandAt(p.x, p.z + k) - inlandAt(p.x, p.z - k);
   }
-  // The dock takes the narrowest side, so the boat still fits on the map.
-  const bay = angles.reduce((best, a, i) => (shoreRadius(a) < shoreRadius(angles[best]) ? i : best), 0);
-  const [dockAngle] = angles.splice(bay, 1);
-  const at = (name: string, angle: number, r: number, flat: number): Place =>
-    ({ name, x: Math.cos(angle) * r, z: Math.sin(angle) * r, flat });
+  return atan2(-gx, -gz);
+};
 
-  DOCK = at('Old Dock', dockAngle, shoreRadius(dockAngle) * 0.9, 5);
-  CAMP = at('Campfire', rng() * Math.PI * 2, rng() * 8, 9);
-  PLACES = [DOCK, CAMP, ...LANDMARKS.map(([name, flat], i) => at(name, angles[i], shoreRadius(angles[i]) * (0.62 + rng() * 0.17), flat))];
-  flatHeights = PLACES.map((p) => Math.max(rawHeight(p.x, p.z), 0.9));
-  PIER = { x: DOCK.x, z: DOCK.z, yaw: Math.PI / 2 - dockAngle };
-  HELM = pierPoint(PIER_SIZE.length - 3);
-  BOAT = pierPoint(PIER_SIZE.length - 3, 3.1);
+/** Tries spots and keeps the one with the most room. Anything above `enough` will do. */
+function roomiest(tries: number, enough: number, spot: () => Vec2, room: (p: Vec2) => number): Vec2 & { room: number } {
+  let best = { x: 0, z: 0, room: -Infinity };
+  for (let i = 0; i < tries && (best.room < enough || i < 5); i++) {
+    const p = spot();
+    const r = room(p);
+    if (r > best.room) best = { x: p.x, z: p.z, room: r };
+  }
+  return best;
 }
 
-export function landHeight(x: number, z: number): number {
-  let h = rawHeight(x, z);
-  PLACES.forEach((p, i) => {
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (d < p.flat * 1.8) h += (flatHeights[i] - h) * smooth((p.flat * 1.8 - d) / (p.flat * 0.8));
+/** Coast, volcano, ravine and dock first, because they have the least choice. Then the landmarks around them. */
+function* layOut(rng: Rng): Steps<Kind[]> {
+  // Even, because the coast is made on a two-metre grid.
+  EDGE = Math.ceil(SIZE * 0.61) * 2 + 34;
+  GRID = EDGE * 2 + 1;
+  HEIGHTS = new Float32Array(GRID * GRID);
+  PAVED = new Uint8Array(GRID * GRID);
+  BLOCKED = new Uint8Array(GRID * GRID);
+  yield;
+  const inland = makeCoast(rng, SIZE, EDGE);
+  yield;
+  land = {
+    edge: EDGE, grid: GRID, inland, volcano: { x: 0, z: 0, r: SIZE * 0.29, h: SIZE * 0.2, bent: 1, sx: 0, sz: 0 }, river: { line: [], length: 0, ramps: [] },
+    mesas: [], bars: [], islets: [], pools: [], hills: { x: Math.floor(rng() * 5000), z: Math.floor(rng() * 5000) },
+    toRiver: new Float32Array(GRID * GRID), along: new Float32Array(GRID * GRID),
+  };
+  const far = Array.from({ length: 256 }, (_, i) => {
+    const p = coastSpot(land, (i / 256) * Math.PI * 2, 0);
+    return hypot(p.x, p.z);
   });
-  return h;
-}
+  rim = new Float32Array(far.map((_, i) => Math.max(...[-4, -2, 0, 2, 4].map((k) => far[(i + k + 256) % 256]))));
 
-export function groundHeight(x: number, z: number): number {
-  const land = landHeight(x, z);
-  const { out, side } = alongPier({ x, z });
-  const onPier = Math.abs(side) < PIER_SIZE.halfWidth && out > 0 && out < PIER_SIZE.length;
-  return onPier ? Math.max(land, PIER_SIZE.top) : land;
-}
+  const anywhere = () => {
+    const a = rng() * Math.PI * 2;
+    const r = Math.sqrt(rng()) * shoreRadius(a);
+    return { x: cos(a) * r, z: sin(a) * r };
+  };
+  const around = (reach: number) => () => {
+    const a = rng() * Math.PI * 2;
+    const r = rng() * reach;
+    return { x: cos(a) * r, z: sin(a) * r };
+  };
+  CAMP = { name: 'Campfire', flat: 12, ...take(roomiest(30, 34, around(26), (p) => inlandAt(p.x, p.z))) };
+  const lean = rng() * Math.PI * 2;
+  Object.assign(land.volcano, { h: SIZE * (0.18 + rng() * 0.045), bent: rng(), sx: sin(lean), sz: cos(lean) });
+  const cone = land.volcano.r;
+  Object.assign(land.volcano, take(roomiest(90, cone + 8, anywhere, (p) => Math.min(inlandAt(p.x, p.z) * 1.25, cone) + Math.min(8, dist(p, CAMP) - cone - 24) * 1.5)));
 
-/** People can paddle at the edge but not swim off. */
-export const WADE_DEPTH = -0.55;
-
-function buildObstacles(rng: () => number): Obstacle[] {
-  const list: Obstacle[] = [];
-  const add = (kind: Obstacle['kind'], x: number, z: number, r: number, scale = 1, turn = rng() * 6.28) =>
-    list.push({ kind, x, z, r, scale, turn });
-  const place = (name: string) => PLACES.find((p) => p.name === name)!;
-
-  const light = place('Lighthouse');
-  add('tower', light.x + 2, light.z, 2.4);
-  const mast = place('Radio Mast');
-  add('mast', mast.x, mast.z, 1.2);
-  add('fire', CAMP.x, CAMP.z, 1);
-  const huts = place('Fishing Huts');
-  for (const [dx, dz] of [[-4.5, -2], [3.5, -4], [1, 5]]) {
-    add('hut', huts.x + dx, huts.z + dz, 2.3, 1, Math.atan2(-dx, -dz));
+  // The dock: a stretch of coast with open water in front of it.
+  let dockOut = 0;
+  let best = -Infinity;
+  const wish = rng() * Math.PI * 2;
+  for (let i = 0; i < 48 && best < 0; i++) {
+    const p = coastSpot(land, wish + (i % 2 ? 1 : -1) * i * 0.065, 9);
+    const [s, c] = [sin(p.out), cos(p.out)];
+    let score = Math.min(0, fromVolcano(p) + 10) * 2 + Math.min(0, dist(p, CAMP) - 50);
+    for (let d = 13; d <= 46; d += 3) for (const side of [-6, 0, 6]) score += Math.min(0, -(d - 9) * 0.62 - inlandAt(p.x + s * d + c * side, p.z + c * d - s * side));
+    if (score > best) {
+      best = score;
+      dockOut = p.out;
+      DOCK = { name: 'Old Dock', flat: 9, x: p.x, z: p.z };
+    }
   }
-  const tents = place('Circus Tents');
-  add('tent', tents.x - 3.5, tents.z - 1, 3.1, 1.15);
-  add('tent', tents.x + 4, tents.z + 3, 2.2, 0.8);
-  const stones = place('Standing Stones');
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    add('rock', stones.x + Math.cos(a) * 5, stones.z + Math.sin(a) * 5, 0.7, 1, a);
-  }
+  PIER = { x: DOCK.x, z: DOCK.z, yaw: dockOut };
+  HELM = pierPoint(PIER_SIZE.length - 4);
+  BOAT = pierPoint(PIER_SIZE.length - 4, 3.6);
 
-  // Hiding places: two near every landmark, one barrel and one bush.
-  for (const p of PLACES) {
-    const base = rng() * 6.28;
-    (['barrel', 'bush'] as const).forEach((kind, i) => {
-      for (let tries = 0; tries < 40; tries++) {
-        const a = base + i * 2.6 + tries * 0.7;
-        const d = p.flat * 0.75 + tries * 0.05;
-        const x = p.x + Math.cos(a) * d;
-        const z = p.z + Math.sin(a) * d;
-        const blocked = list.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.3);
-        if (blocked || landHeight(x, z) < 0.6 || (p === DOCK && Math.abs(alongPier({ x, z }).side) < 2.5)) continue;
-        add(kind, x, z, 0);
-        break;
+  land.river = makeRiver(rng, land, SIZE, CAMP, DOCK);
+  measureRiver(land);
+  const pool = land.river.line[4];
+  PLACES = [DOCK, CAMP, { name: 'Volcano', flat: 0, x: land.volcano.x, z: land.volcano.z }, { name: 'Waterfall', flat: 0, x: pool.x, z: pool.z }];
+  const kinds: Kind[] = [undefined!, undefined!, VOLCANO, undefined!];
+
+  const deck = [...KINDS];
+  const picked: Kind[] = [];
+  const ways = waysDown();
+  for (let n = Math.round(SIZE / 22); n > 0; n--) picked.push(...deck.splice(Math.floor(rng() * deck.length), 1));
+  for (const kind of [...picked.filter((k) => k.coast), ...picked.filter((k) => !k.coast)]) {
+    const { flat, coast } = kind;
+    const spot = roomiest(90, 24, coast ? () => coastSpot(land, rng() * Math.PI * 2, coast) : anywhere, (p) => {
+      let room = Math.min(toRiver(p) - flat - 9, fromVolcano(p) - flat + 8);
+      room += 14;
+      if (!coast) room = Math.min(room, (inlandAt(p.x, p.z) - flat - 8) * 2 + 14);
+      for (const q of PLACES) {
+        if (q.name === 'Volcano') continue;
+        if (q.name === 'Waterfall') for (const w of ways) room = Math.min(room, dist(p, w) - flat - 17);
+        const gap = dist(p, q) - (q.name === 'Waterfall' ? 12 : q.flat) - flat;
+        room = Math.min(room, gap, (dist(p, q) - 26) * 3);
       }
+      return room;
+    });
+    // No room left on this island.
+    if (spot.room < 3) continue;
+    PLACES.push({ name: kind.name, flat, ...take(spot) });
+    kinds.push(kind);
+  }
+  return kinds;
+}
+const take = ({ x, z }: Vec2) => ({ x, z });
+
+/** Lookouts, sandbars, an islet, tidal pools, and the small places that fill the gaps between the landmarks. */
+function layOutSmall(rng: Rng): Nook[] {
+  const { mesas, bars, islets, pools, volcano, river } = land;
+  const ways = waysDown();
+  const angle = () => rng() * Math.PI * 2;
+  const clearOfPlaces = (p: Vec2, room: number) => {
+    let least = Infinity;
+    for (const q of PLACES) least = Math.min(least, hypot(p.x - q.x, p.z - q.z) - (q.name === 'Volcano' ? volcano.r * 0.9 : q.flat));
+    return least - room;
+  };
+  for (let i = 0; i < 2; i++) {
+    const r = 9.5 + rng() * 4;
+    const spot = roomiest(70, 6, () => ({ x: (rng() - 0.5) * 2 * SIZE, z: (rng() - 0.5) * 2 * SIZE }), (p) => Math.min(
+      inlandAt(p.x, p.z) - r - 9, toRiver(p) - r - 12, clearOfPlaces(p, r + 13), ...ways.map((w) => dist(w, p) - r - 32), ...mesas.map((m) => dist(m, p) - 70),
+    ));
+    if (spot.room < 0) continue;
+    // Its back is to the way up, so the cliff looks at the volcano.
+    const ramp = atan2(spot.x - volcano.x, spot.z - volcano.z) + (rng() - 0.5) * 0.8;
+    mesas.push({ ...take(spot), r, h: 9.5 + rng() * 2.5, rx: sin(ramp), rz: cos(ramp) });
+  }
+  const mouth = river.line[river.line.length - 1];
+  for (let tries = 0; tries < 40 && bars.length < 3; tries++) {
+    const a = angle();
+    const [p, q] = [coastSpot(land, a, 1), coastSpot(land, a + 0.28 + rng() * 0.3, 1)];
+    const span = dist(p, q);
+    const m = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+    const l = hypot(m.x, m.z) || 1;
+    const push = Math.max(0, -inlandAt(m.x, m.z) - 14) - 2 * (17 + rng() * 9);
+    const c = { x: m.x - (m.x / l) * push, z: m.z - (m.z / l) * push };
+    if (span < 34 || span > 96) continue;
+    const line: Vec2[] = [];
+    let ok = true;
+    for (let t = 0; t <= 1.001; t += 2.5 / span) {
+      const s = {
+        x: p.x * (1 - t) * (1 - t) + c.x * 2 * t * (1 - t) + q.x * t * t + (noise(t * 5, a * 9) - 0.5) * 6,
+        z: p.z * (1 - t) * (1 - t) + c.z * 2 * t * (1 - t) + q.z * t * t + (noise(a * 9, t * 5) - 0.5) * 6,
+      };
+      line.push(s);
+      if (dist(s, pierPoint(14)) < 44 || dist(s, mouth) < 24 || Math.abs(s.x) > EDGE - 26 || Math.abs(s.z) > EDGE - 26 || inlandAt(s.x, s.z) < -29) ok = false;
+    }
+    if (!ok || bars.some((b) => b.line.some((o) => dist(o, line[Math.floor(line.length / 2)]) < 40))) continue;
+    bars.push({ line });
+    const top = line[Math.floor(line.length / 2)];
+    if (!islets.length && inlandAt(top.x, top.z) < -13) islets.push({ ...top, r: 9 + rng() * 3 });
+  }
+  for (let i = 0; i < 9; i++) {
+    const p = coastSpot(land, angle(), 6.5);
+    if (clearOfPlaces(p, 8) < 0 || toRiver(p) < 16) continue;
+    for (let k = 0; k < 3; k++) pools.push({ x: p.x + (rng() - 0.5) * 11, z: p.z + (rng() - 0.5) * 11, r: 2 + rng() * 1.8 });
+  }
+
+  // Shuffled the slow way, so every browser gets the same order.
+  const deal = () => {
+    const cards = NOOKS.filter((n) => !n.on && !n.often);
+    for (let i = cards.length - 1; i > 0; i--) {
+      const k = Math.floor(rng() * (i + 1));
+      [cards[i], cards[k]] = [cards[k], cards[i]];
+    }
+    return cards;
+  };
+  let deck = deal();
+  const beach = NOOKS.filter((n) => n.on === 'beach');
+  const often = NOOKS.filter((n) => n.often);
+  const only = (on: string) => NOOKS.find((n) => n.on === on)!;
+  const picked: Nook[] = [];
+  const add = (nook: Nook, p: Vec2) => {
+    picked.push(nook);
+    SPARE.push({ ...take(p), kind: nook.kind, r: nook.r });
+  };
+  for (const m of mesas) add(only('mesa'), m);
+  for (const o of islets) add(only('islet'), o);
+  // Again and again, the emptiest spot on the island gets the next one.
+  const spots: (Vec2 & { room: number; wild: number })[] = [];
+  for (let z = -EDGE + 20; z < EDGE - 20; z += 6) for (let x = -EDGE + 20; x < EDGE - 20; x += 6) {
+    if (inlandAt(x, z) < 8) continue;
+    const p = { x: x + (rng() - 0.5) * 5, z: z + (rng() - 0.5) * 5 };
+    if (inlandAt(p.x, p.z) < 13 || toRiver(p) < 17 || fromVolcano(p) < -volcano.r * 0.3 || ways.some((w) => dist(w, p) < 27)) continue;
+    const room = Math.min(clearOfPlaces(p, 0), ...SPARE.map((o) => dist(p, o) - o.r), toRiver(p) + 8);
+    spots.push({ ...p, room, wild: rng() * 7 });
+  }
+  for (let n = 0; n < Math.round(SIZE / 6); n++) {
+    let top = spots[0];
+    for (const p of spots) if (p.room + p.wild > top.room + top.wild) top = p;
+    if (!top || top.room < (n < SIZE / 8 ? 21 : 28)) break;
+    const nook = inlandAt(top.x, top.z) < 17 && beach.length ? beach.splice(Math.floor(rng() * beach.length), 1)[0]
+      : n % 3 === 1 ? often[(n % 9 === 4 ? 1 : 0) % often.length] : deck.pop()!;
+    if (!deck.length) deck = deal();
+    add(nook, top);
+    for (const p of spots) p.room = Math.min(p.room, dist(p, top) - nook.r);
+  }
+  // No tidal pool under a hut.
+  land.pools = pools.filter((o) => SPARE.every((s) => dist(s, o) > s.r + o.r + 5));
+  // The way out to an islet is not the open sea.
+  for (const o of islets) for (let i = 0; i < 256; i++) {
+    const [c, s] = [cos((i / 256) * Math.PI * 2), sin((i / 256) * Math.PI * 2)];
+    const out = o.x * c + o.z * s;
+    if (out > 0 && Math.abs(o.x * s - o.z * c) < o.r + 6) rim[i] = Math.max(rim[i], out + o.r * 0.5);
+  }
+  return picked;
+}
+
+/** The middles of the slopes that lead down into the ravine. */
+const waysDown = (): Vec2[] => land.river.ramps.map((r) => {
+  const { line } = land.river;
+  const k = clamp(line.findIndex((b) => b.s >= r.s), 1, line.length - 1);
+  const l = dist(line[k], line[k - 1]) || 1;
+  return { x: line[k].x + ((line[k].z - line[k - 1].z) / l) * r.side * 10, z: line[k].z - ((line[k].x - line[k - 1].x) / l) * r.side * 10 };
+});
+
+/** Visits every grid point within reach of a spot. */
+const each = (p: Vec2, reach: number, visit: (at: number, d: number, x: number, z: number) => void) => {
+  for (let j = Math.max(0, Math.ceil(p.z + EDGE - reach)); j <= Math.min(GRID - 1, p.z + EDGE + reach); j++) {
+    for (let i = Math.max(0, Math.ceil(p.x + EDGE - reach)); i <= Math.min(GRID - 1, p.x + EDGE + reach); i++) {
+      const x = i - EDGE;
+      const z = j - EDGE;
+      const d = hypot(x - p.x, z - p.z);
+      if (d < reach) visit(j * GRID + i, d, x, z);
+    }
+  }
+};
+
+function* shapeGround(rng: Rng): Steps {
+  const low = [...PLACES.filter((p) => p === DOCK || p.name === 'Swamp' || inlandAt(p.x, p.z) < 30), land.river.line[land.river.line.length - 1]];
+  makeHeights(land, HEIGHTS, (x, z) => {
+    let calm = 1;
+    for (const p of low) calm = Math.min(calm, smooth((hypot(p.x - x, p.z - z) - ('flat' in p ? p.flat : 8) - 6) / 14));
+    return calm;
+  });
+  yield;
+
+  // From here on the islet and the sandbars are land too.
+  const shore = (p: Vec2, r: number) => each(p, r + 26, (at, d) => (land.inland[at] = Math.max(land.inland[at], r - d)));
+  for (const o of land.islets) shore(o, o.r);
+  for (const b of land.bars) b.line.forEach((p, i) => i % 3 === 0 && shore(p, 2.4));
+
+  // Level ground around every place, but never in the ravine or on the ways down into it.
+  const ways = waysDown();
+  const level = (p: Vec2, flat: number, blend: number, top: number, mud = false, h = top) => each(p, flat + blend, (at, d, x, z) => {
+    if (Math.abs(land.toRiver[at]) < 7) return;
+    if (!mud) {
+      const low = land.inland[at];
+      if (low < 0 || (top > 2.6 && HEIGHTS[at] < 0.15)) return;
+      // On a low beach the ground runs down to the sea, so that waves can run up it.
+      h = top > 2.6 ? top : Math.min(top, Math.max(HEIGHTS[at], 0.05 + low * (p === DOCK ? 0.12 : 0.17) + Math.max(0, low - (p === DOCK ? 9 : 5))));
+    }
+    // No swamp is a round pond.
+    if (mud) d += (noise(x / 10 + land.hills.x, z / 10) - 0.5) * 13 * smooth((d - 9) / 6);
+    let k = smooth((flat + blend - d) / blend) * smooth((Math.abs(land.toRiver[at]) - 7) / 4);
+    for (const w of ways) if (Math.abs(w.x - x) < 20 && Math.abs(w.z - z) < 20) k *= smooth((hypot(w.x - x, w.z - z) - 11) / 8);
+    HEIGHTS[at] += (h + (mud ? (noise(x / 5, z / 5) - 0.62) * 1.5 * smooth((d - 5.4) / 3) : 0) - HEIGHTS[at]) * k;
+  });
+  for (const p of PLACES) {
+    if (!p.flat) continue;
+    const swamp = p.name === 'Swamp';
+    level(p, p.flat, 15, p === DOCK ? 1.1 : swamp ? 0.12 : clamp(landHeight(p.x, p.z), 1.3, 12), swamp);
+  }
+  for (const o of SPARE) level(o, o.kind === 'Lookout' ? 5 : o.r, o.kind === 'Lookout' ? 3 : 7, Math.max(o.kind === 'Islet' ? 1.2 : 1.3, landHeight(o.x, o.z)));
+  yield;
+  carveBrook();
+  buildBridges();
+  yield* makeRoads(rng);
+}
+
+/** The little stream that feeds the waterfall. */
+function carveBrook(): void {
+  const { line } = land.river;
+  const [a, b] = [line[0], line[3]];
+  const yaw = atan2(b.x - a.x, b.z - a.z);
+  const [s, c] = [sin(yaw), cos(yaw)];
+  const lip = a.w + 1.7;
+  // A sheer face behind the falling water: level above, straight down below.
+  const at0 = { x: a.x - s * (a.w + 0.1), z: a.z - c * (a.w + 0.1) };
+  const high = landHeight(a.x - s * (a.w + 4.5), a.z - c * (a.w + 4.5));
+  each(at0, 6, (at, _d, x, z) => {
+    const on = (x - at0.x) * s + (z - at0.z) * c;
+    const k = smooth((4 - Math.abs((x - at0.x) * c - (z - at0.z) * s)) / 1.8);
+    if (on < -0.9 && on > -4.5) HEIGHTS[at] += Math.max(0, high - HEIGHTS[at]) * k;
+    if (on > -0.1) HEIGHTS[at] -= Math.max(0, HEIGHTS[at] - a.bed - 0.15) * k;
+  });
+  const brook: Vec2[] = [];
+  for (let d = lip; d < lip + 24; d += 1.5) {
+    const side = sin((d - lip) * 0.24) * 2.6 * smooth((d - lip) / 6);
+    const p = { x: a.x - s * d + c * side, z: a.z - c * d - s * side };
+    // Only as far back as the ground does not fall away: water runs down to the fall.
+    if (inlandAt(p.x, p.z) < 12 || dist(p, land.volcano) < 16 || (d > lip + 1 && landHeight(p.x, p.z) < landHeight(brook[0].x, brook[0].z) - 0.25)) break;
+    brook.push(p);
+  }
+  for (const [i, p] of brook.entries()) each(p, 2.2, (at, d) => (HEIGHTS[at] -= 0.24 * smooth((2.2 - d) / 1.4) * Math.min(1, (brook.length - i) / 4)));
+  const wet = (ps: Vec2[], w: (i: number) => number) => {
+    let y = Infinity;
+    return ps.map((p, i) => ({ x: p.x, z: p.z, y: (y = Math.min(y, landHeight(p.x, p.z) + 0.2)), w: w(i) }));
+  };
+  let rise = -Infinity;
+  const top = brook.map((p, i) => ({ x: p.x, z: p.z, y: (rise = Math.max(rise, landHeight(p.x, p.z) + 0.14)), w: i ? 1.8 - (i / brook.length) * 1.1 : 2.2 })).reverse();
+  const down = wet(line, (i) => (i < 8 ? 9.6 - i : 2.4));
+  // The pool under the fall: still water, up to the foot of the rock.
+  for (const [i, p] of down.entries()) if (i < 5) p.y = Math.min(a.bed - 0.16, down[5].y + 0.02 * (5 - i));
+  const foot = down[0].y + 0.1;
+  down[0].y = foot;
+  each({ x: at0.x + s * 1.5, z: at0.z + c * 1.5 }, 5.2, (at, d, x, z) => {
+    if ((x - at0.x) * s + (z - at0.z) * c > -0.1) HEIGHTS[at] = Math.min(HEIGHTS[at], foot - 0.5 + 0.75 * smooth((d - 3) / 2));
+  });
+  down.unshift(...[5.4, 3.6, 1.8].map((d, i) => ({ x: a.x - s * d, z: a.z - c * d, y: down[0].y, w: 6 + i * 1.6 })));
+  STREAMS = [top, down].filter((l) => l.length > 1);
+  FALLS = [{ ...at0, yaw, y0: down[0].y, y1: top.length ? top[top.length - 1].y : landHeight(a.x - s * lip, a.z - c * lip), w: 2.4 }];
+}
+
+/** Two ways over the ravine, where both banks are about as high as each other. */
+function buildBridges(): void {
+  const { line, length, ramps } = land.river;
+  // Better a bridge that leans than none.
+  for (const [from, to, most] of [[0.27, 0.45, 2.1], [0.6, 0.84, 2.1], [0.2, 0.86, 7]]) {
+    if (most > 3 && BRIDGES.length) break;
+    let best: (typeof BRIDGES)[number] | undefined;
+    let cost = most;
+    for (let k = 2; k < line.length - 2; k++) {
+      const b = line[k];
+      if (b.s < from * length || b.s > to * length || ramps.some((r) => Math.abs(r.s - b.s) < 10.5)) continue;
+      const l = dist(line[k - 2], line[k + 2]) || 1;
+      const [dx, dz] = [(line[k + 2].z - line[k - 2].z) / l, -(line[k + 2].x - line[k - 2].x) / l];
+      const half = b.w + 3.4;
+      const [p, q] = [1, -1].map((e) => landHeight(b.x + dx * (half + 1) * e, b.z + dz * (half + 1) * e));
+      if (Math.min(p, q) - b.bed < (most > 3 ? 2.7 : 3.7)) continue;
+      if (Math.abs(p - q) < cost) {
+        cost = Math.abs(p - q);
+        best = { x: b.x, z: b.z, dx, dz, half, wide: 1.25, y: (p + q) / 2 };
+      }
+    }
+    if (best) BRIDGES.push(best);
+  }
+  for (const b of BRIDGES) {
+    // Banks as high as the deck.
+    for (const e of [1, -1]) each({ x: b.x + b.dx * (b.half + 1.6) * e, z: b.z + b.dz * (b.half + 1.6) * e }, 5.5, (at, d) => {
+      if (Math.abs(land.toRiver[at]) > b.half - 0.9) HEIGHTS[at] += (b.y - HEIGHTS[at]) * smooth((5.5 - d) / 3);
     });
   }
+  for (const [i, b] of BRIDGES.entries()) {
+    const s = new Site(i ? 'Stone Bridge' : 'Rope Bridge', b.x, b.z, atan2(b.dx, b.dz), b.y);
+    const n = 9;
+    const long = (b.half * 2 + 0.8) / n;
+    for (let k = 0; k < n; k++) {
+      const z = (k - (n - 1) / 2) * long;
+      const t = z / b.half;
+      // The rope one sags, the stone one is an arch.
+      const y = (i ? 0.3 : -0.42) * (1 - t * t);
+      s.block(0, y - (i ? 0.7 : 0.16), z, b.wide * 2, i ? 0.72 : 0.18, long + 0.04, i ? STONE : PLANK);
+      if (i) for (const x of [-1, 1]) k % 3 !== 1 && s.block(x * (b.wide + 0.1), y - 0.5, z, 0.4, 1.15, long + 0.04, STONE);
+      else for (const x of [-1, 1]) {
+        s.trim(x * (b.wide + 0.02), y + 0.85, z, 0.07, 0.07, long + 0.06, '#8a7a58');
+        s.trim(x * (b.wide + 0.02), y, z, 0.05, 0.85, 0.05, '#8a7a58');
+      }
+    }
+    for (const x of [-1, 1]) for (const z of [-1, 1]) s.block(x * (b.wide + 0.25), -0.6, z * (b.half + 0.3), 0.34, 1.9, 0.34, i ? STONE : WOOD);
+    s.decor('torch', b.wide + 1, b.half + 1.4, 1, 0, 0);
+    s.decor('torch', -b.wide - 1, -b.half - 1.4, 1, 0, 0);
+  }
+}
 
-  for (let tries = 0, planted = 0; planted < 330 && tries < 6000; tries++) {
-    const x = (rng() - 0.5) * 150;
-    const z = (rng() - 0.5) * 150;
-    const h = landHeight(x, z);
-    if (h < 0.7) continue;
-    if (PLACES.some((p) => dist(p, { x, z }) < p.flat * (p.name === 'Palm Grove' ? 0.4 : 1.15))) continue;
-    if (list.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 2.3)) continue;
+/** The bridge this point is on, and where on it. */
+function onBridge(x: number, z: number, more = 0): { b: (typeof BRIDGES)[number]; along: number; side: number } | undefined {
+  for (const b of BRIDGES) {
+    const [px, pz] = [x - b.x, z - b.z];
+    const along = px * b.dx + pz * b.dz;
+    const side = px * b.dz - pz * b.dx;
+    if (Math.abs(along) < b.half + more && Math.abs(side) < b.wide + more) return { b, along, side };
+  }
+}
+
+/** Roads between the landmarks, trails to the small places, and a few short cuts, so there are always loops. */
+function* makeRoads(rng: Rng): Steps {
+  const { volcano } = land;
+  const router = new Router(EDGE, (x, z) => onBridge(x, z, 1.2)?.b.y ?? landHeight(x, z), (x, z) => {
+    for (const b of BRIDGES) {
+      // Onto a bridge from its end, not from the side.
+      const along = Math.abs((x - b.x) * b.dx + (z - b.z) * b.dz);
+      const side = Math.abs((x - b.x) * b.dz - (z - b.z) * b.dx);
+      if (along > b.half - 3 && along < b.half + 1.6 && side > b.wide + 1.2 && side < 5.5) return 0;
+    }
+    const d = inlandAt(x, z);
+    if (FALLS.some((f) => hypot(f.x - x, f.z - z) < 8)) return 0;
+    if (d < 6 || hypot(x - volcano.x, z - volcano.z) < 9.5) return 0;
+    let p = d < 13 ? 3 : 1;
+    // Well away from the edges and feet of cliffs.
+    if (!onBridge(x, z, 2)) p += 9 * smooth((slopeAt(x, z) - 0.65) / 0.45);
+    if (Math.abs(land.toRiver[cell(x, z)]) < 9 && !onBridge(x, z, 1.2)) p += 1.5;
+    for (const q of PLACES) if (q.flat && hypot(q.x - x, q.z - z) < q.flat * 0.8) p += 1.6;
+    return p;
+  }, land.hills.x);
+  [...PLACES.filter((p) => p.flat && p !== CAMP), ...SPARE].forEach((p, i) => router.own(p, 'r' in p ? p.r + 1 : p.flat, i + 1));
+  // The road to the volcano ends at the edge of the crater.
+  const gate = (p: Place): Vec2 => {
+    if (p.name !== 'Volcano') return p;
+    const d = dist(p, CAMP);
+    return { x: p.x + ((CAMP.x - p.x) / d) * 11, z: p.z + ((CAMP.z - p.z) / d) * 11 };
+  };
+  // Two places are joined when no third one lies between them.
+  const pairs: { a: Place; b: Place; d: number }[] = [];
+  PLACES.forEach((a, i) => PLACES.slice(i + 1).forEach((b) => {
+    const d = dist(a, b);
+    if (!PLACES.some((c) => c !== a && c !== b && c.name !== 'Waterfall' && Math.max(dist(a, c), dist(b, c)) < d)) pairs.push({ a, b, d });
+  }));
+  pairs.sort((p, q) => p.d - q.d || p.a.x - q.a.x);
+  for (const { a, b } of pairs) {
+    yield;
+    const line = router.find(gate(a), gate(b));
+    if (line.length > 2) ROADS.push(line);
+  }
+  const volcanoRoad = gate(PLACES[2]);
+  if (!ROADS.some((l) => dist(l[0], volcanoRoad) < 1 || dist(l[l.length - 1], volcanoRoad) < 1)) {
+    const line = router.find(volcanoRoad, undefined, 2);
+    if (line.length > 2) ROADS.push(line);
+  }
+  // And a second way off the crater, so that nobody is cornered up there.
+  for (const turned of [2.6, 3.7, 1.8]) {
+    const a = atan2(volcanoRoad.x - volcano.x, volcanoRoad.z - volcano.z) + turned;
+    const from = { x: volcano.x + sin(a) * 11, z: volcano.z + cos(a) * 11 };
+    const line = inlandAt(volcano.x + sin(a) * 30, volcano.z + cos(a) * 30) > 9 ? router.find(from, undefined, 1.6) : [];
+    if (line.length < 8) continue;
+    TRAILS.push(line);
+    break;
+  }
+  const front = (line: Vec2[], p: Vec2) => {
+    const q = line[Math.min(line.length - 1, 7)] ?? CAMP;
+    return atan2(q.x - p.x, q.z - p.z);
+  };
+  FRONTS = new Map();
+  for (const p of PLACES) {
+    const line = ROADS.find((l) => dist(l[0], p) < 1) ?? ROADS.filter((l) => dist(l[l.length - 1], p) < 1).map((l) => [...l].reverse())[0];
+    if (line) FRONTS.set(p, front(line.slice(Math.min(line.length - 1, 12)), p));
+  }
+  for (const [i, o] of SPARE.entries()) {
+    yield;
+    const line = router.find(o);
+    if (line.length > 2) TRAILS.push(line);
+    const mesa = land.mesas.find((m) => dist(m, o) < 1);
+    FRONTS.set(o, mesa ? atan2(mesa.rx, mesa.rz) : line.length > 2 ? front(line, o) : front([CAMP], o));
+    if (i % 2 || line.length < 3) continue;
+    // On to the next one, so that a trail is not a dead end.
+    const next = [...SPARE, ...PLACES.filter((p) => p.flat)].filter((q) => q !== o && dist(q, o) > 20 && dist(q, o) < 75 && q !== DOCK)
+      .sort((a, b) => dist(a, o) - dist(b, o))[Math.floor(rng() * 2)];
+    const on = next ? router.find(o, next) : [];
+    if (on.length > 2 && on.length * 1.2 < dist(o, next) * 2.6) TRAILS.push(on);
+  }
+  yield;
+
+  // One slow bend for the whole map: roads wind, and still meet where they met.
+  for (const c of new Set([...ROADS, ...TRAILS].flat())) {
+    let k = smooth((toRiver(c) - 11) / 12);
+    for (const p of [...PLACES, ...SPARE]) k *= smooth((dist(p, c) - ('r' in p ? p.r : p.flat || 13)) / 12);
+    // Not over the edge of a cliff.
+    let steep = slopeAt(c.x, c.z);
+    for (let i = 0; i < 8; i++) for (const o of [3.5, 7]) steep = Math.max(steep, slopeAt(c.x + cos(i * 0.785) * o, c.z + sin(i * 0.785) * o));
+    k *= smooth((0.95 - steep) / 0.45);
+    if (!k) continue;
+    const [x, z] = [c.x + land.hills.x, c.z + land.hills.z];
+    const [dx, dz] = [(noise(x / 17, z / 17) - 0.5) * 15 * k, (noise(x / 17 + 60, z / 17) - 0.5) * 15 * k];
+    if (inlandAt(c.x + dx, c.z + dz) < 7) continue;
+    c.x += dx;
+    c.z += dz;
+  }
+  // Roads stop where the clearing begins, so none runs through a building.
+  const doors = PLACES.filter((p) => p.flat && p !== CAMP && p !== DOCK);
+  for (const line of [...ROADS, ...TRAILS]) for (const p of doors) {
+    while (line.length > 8 && dist(line[0], p) < p.flat * 0.92) line.shift();
+    while (line.length > 8 && dist(line[line.length - 1], p) < p.flat * 0.92) line.pop();
+  }
+  for (const line of TRAILS) for (const o of SPARE) {
+    while (line.length > 6 && dist(line[0], o) < o.r * 0.9) line.shift();
+    while (line.length > 6 && dist(line[line.length - 1], o) < o.r * 0.9) line.pop();
+  }
+
+  const pave = (line: Vec2[], wide: number, most: number) => {
+    for (const c of line) {
+      const on = onBridge(c.x, c.z, 2.4);
+      if (on) {
+        // Walk down the middle of the bridge.
+        const k = on.side * smooth((on.b.half + 2.4 - Math.abs(on.along)) / 2);
+        c.x -= on.b.dz * k;
+        c.z += on.b.dx * k;
+      }
+      const w = wide * (0.8 + 0.45 * noise(c.x / 15 + 30, c.z / 15));
+      each(c, w, (at, d) => (PAVED[at] = Math.max(PAVED[at], most * smooth((w - d) / 1.4))));
+    }
+  };
+  // Now wide, now narrow.
+  for (const line of ROADS) pave(line, 3.2, 255);
+  for (const line of TRAILS) pave(line, 2.3, 205);
+  // Smooth the ground under the roads, so they are easy to run on. Leave the ravine's walls alone.
+  const soft = new Float32Array(PAVED.length);
+  const paved: number[] = [];
+  for (let at = GRID; at < PAVED.length - GRID; at++) {
+    if (!PAVED[at] || FALLS.some((f) => hypot(f.x - (at % GRID - EDGE), f.z - (Math.floor(at / GRID) - EDGE)) < 7)) continue;
+    const near = Math.abs(land.toRiver[at]);
+    soft[at] = (PAVED[at] / 255) * (near < 12 ? (onBridge(at % GRID - EDGE, Math.floor(at / GRID) - EDGE, 3) ? 0 : 0.7) : 1);
+    if (onBridge(at % GRID - EDGE, Math.floor(at / GRID) - EDGE)) PAVED[at] = 0;
+    paved.push(at);
+  }
+  const next = new Float32Array(paved.length);
+  for (let pass = 0; pass < 7; pass++) {
+    paved.forEach((at, i) => (next[i] = HEIGHTS[at] + ((HEIGHTS[at - 1] + HEIGHTS[at + 1] + HEIGHTS[at - GRID] + HEIGHTS[at + GRID]) / 4 - HEIGHTS[at]) * soft[at]));
+    paved.forEach((at, i) => (HEIGHTS[at] = next[i]));
+  }
+}
+/** Which way each place faces: towards the road that leads to it. */
+let FRONTS = new Map<Vec2, number>();
+
+const clearOf = (x: number, z: number, room: number) => !SOLIDS.some((o) => {
+  const dx = Math.abs(o.x - x);
+  const dz = Math.abs(o.z - z);
+  const reach = (o.r || hypot(o.hx, o.hz)) + room;
+  return dx < reach && dz < reach && hypot(dx, dz) < reach;
+});
+
+function buildPier(): void {
+  const s = new Site('Old Dock', PIER.x, PIER.z, PIER.yaw, 0);
+  const { length, halfWidth, top } = PIER_SIZE;
+  s.solid(0, top - 0.35, length / 2, halfWidth * 2, 0.35, length);
+  // Rails, with gaps to climb out of the water and into the boat.
+  for (const [side, from, to] of [[-1, 4.2, 11.4], [-1, 18, 22.2], [1, 4.2, 11.4]]) s.solid(side * halfWidth, top, (from + to) / 2, 0.16, 1, to - from);
+  for (const [x, z] of [[-3.4, -1], [3.4, -1]]) s.decor('torch', x, z);
+  s.lamp(-1.5, top + 1.6, length - 1);
+  // Still waiting for the last boat.
+  const y = landHeight(PIER.x, PIER.z);
+  for (let i = 0; i < 4; i++) s.decor('suitcase', 2.6 + i * 0.75, -3.6 - i * 0.2, 0.85 + (i % 3) * 0.12, 0.2 - i * 0.15, y);
+  s.decor('barrel', 5.4, -5.6);
+  s.decor('bush', -5.5, -3.4);
+  s.decor('lamp', -4.4, -7, 1, 0.8);
+  s.decor('rowboat', 7, 2.4, 1, 0.6);
+  LOOSE.push({ kind: 'crate', ...s.at(-1.1, 9), y: top + 0.6 }, { kind: 'keg', ...s.at(1.1, 14), y: top + 0.6 });
+}
+
+/** Lamps where paths meet and on long dark stretches. */
+function lightRoads(): void {
+  const dark = (p: Vec2, room: number) => LAMPS.every((l) => Math.abs(l.x - p.x) > room || Math.abs(l.z - p.z) > room || dist(l, p) > room);
+  const put = (line: Vec2[], i: number, room: number) => {
+    const p = line[i];
+    const q = line[Math.min(line.length - 1, i + 1)];
+    const o = line[Math.max(0, i - 1)];
+    if (!dark(p, room) || onBridge(p.x, p.z, 4) || toRiver(p) < 6) return;
+    const yaw = atan2(q.x - o.x, q.z - o.z);
+    for (const side of [1, -1]) {
+      const [x, z] = [p.x + cos(yaw) * side * 2.9, p.z - sin(yaw) * side * 2.9];
+      if (!clearOf(x, z, 1) || landHeight(x, z) < 0.6 || pavedAt(x, z) > 0.4) continue;
+      addDecor('lamp', x, z, 1, yaw - (side * Math.PI) / 2);
+      return;
+    }
+  };
+  for (const line of TRAILS) put(line, line.length - 1, 24);
+  for (const line of [...ROADS, ...TRAILS]) for (let i = 14; i < line.length - 10; i += 6) put(line, i, 34);
+}
+
+/** 1 deep in the jungle, 0 in an open clearing. */
+export const thicket = (x: number, z: number) => smooth((noise(x / 31 + land.hills.x, z / 31 + 7) * 0.72 + noise(x / 13 + land.hills.z, z / 13) * 0.28 - 0.36) / 0.22);
+
+/** Rocks that stick out of the ravine's walls, at the foot and higher up, so they are more than a sheet of earth. */
+function ribWalls(rng: Rng): void {
+  const { line, length } = land.river;
+  const ways = waysDown();
+  let next = 7;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    if (b.s < next || b.s > length * 0.86) continue;
+    next = b.s + 2.4 + rng() * 3.6;
+    const l = dist(a, b) || 1;
+    const [nx, nz] = [(b.z - a.z) / l, (a.x - b.x) / l];
+    for (const side of [-1, 1]) {
+      const [low, deep, size] = [rng() < 0.55, rng(), rng()];
+      const off = b.w + (low ? 1 + deep * 0.5 : 1.5);
+      const p = { x: b.x + nx * side * off, z: b.z + nz * side * off };
+      if (ways.some((w) => dist(w, p) < 15) || BRIDGES.some((o) => dist(o, p) < o.wide + 4.5) || pavedAt(p.x, p.z) > 0.05) continue;
+      // Only where there is a wall to stick out of.
+      if (landHeight(b.x + nx * side * (b.w + 3.4), b.z + nz * side * (b.w + 3.4)) < b.bed + 4.4) continue;
+      addDecor('boulder', p.x, p.z, low ? 0.5 + size * 0.56 : 0.34 + size * 0.44, rng() * 6, b.bed + (low ? -0.5 : 1.6 + deep * 2));
+    }
+  }
+}
+
+/** Trees, rocks and undergrowth. Thick cover and open clearings by turns, palms by the sea. */
+function* plant(rng: Rng): Steps {
+  const cells = new Map<number, Decor[]>();
+  const key = (cx: number, cz: number) => (cx + 200) * 512 + cz + 200;
+  const crowded = (x: number, z: number, room: number) => {
+    const cx = Math.floor(x / 6);
+    const cz = Math.floor(z / 6);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const o of cells.get(key(cx + i, cz + j)) ?? []) if (hypot(o.x - x, o.z - z) < room + (BODY[o.kind]?.[0] ?? 0) * o.scale) return true;
+    }
+    return false;
+  };
+  // 1: too near something built for a tree. 2: for anything.
+  const taken = new Uint8Array(GRID * GRID);
+  for (const o of SOLIDS) {
+    const r = o.r || hypot(o.hx, o.hz);
+    each(o, r + 2.6, (at, d) => (taken[at] = Math.max(taken[at], d < r + 0.8 ? 2 : 1)));
+  }
+  const open = [...PLACES.map((p) => ({ x: p.x, z: p.z, r: p.flat + 0.5 })), ...SPARE.map((o) => ({ x: o.x, z: o.z, r: o.r - 0.6 }))];
+  for (const p of open) each(p, p.r, (at) => (taken[at] = 2));
+  // The slopes into the ravine are the only ways down: keep them free.
+  for (const w of waysDown()) each(w, 9, (at) => (taken[at] ||= 1));
+  // Nothing tall in front of a lookout, except on the side where people come up.
+  for (const m of land.mesas) each(m, m.r + 13, (at, _d, x, z) => { if ((x - m.x) * m.rx + (z - m.z) * m.rz < m.r * 0.4) taken[at] ||= 1; });
+  const { volcano } = land;
+  const wanted = Math.round((SIZE * SIZE) / 13.5);
+  for (let tries = 0, planted = 0; planted < wanted && tries < wanted * 6; tries++) {
+    if (tries % 1000 === 0) yield;
+    const x = (rng() * 2 - 1) * (EDGE - 34);
+    const z = (rng() * 2 - 1) * (EDGE - 34);
     const roll = rng();
-    const scale = 0.8 + rng() * 0.5;
-    if (roll < 0.1) add('rock', x, z, 0.75 * scale, scale);
-    else if (h < 2.4 || Math.hypot(x - PLACES[7].x, z - PLACES[7].z) < 15) add('palm', x, z, 0.32, scale);
-    else add('tree', x, z, 0.45 * scale, scale);
+    let scale = 0.8 + rng() * 0.55;
+    const turn = rng() * 6.28;
+    const at = cell(x, z);
+    const inland = land.inland[at];
+    if (inland < 1.5 || PAVED[at] > 12 || taken[at] === 2) continue;
+    const y = HEIGHTS[at];
+    if (y < 0.35) continue;
+    const thick = thicket(x, z);
+    const off = Math.abs(land.toRiver[at]);
+    const cone = hypot(volcano.x - x, volcano.z - z);
+    let kind: DecorKind;
+    if (cone < volcano.r * 0.62) kind = roll < 0.35 ? 'rock' : roll < 0.42 ? 'boulder' : roll < 0.5 ? 'dead' : 'fern';
+    else if (off < 8) kind = roll < 0.3 ? 'rock' : roll < 0.62 ? 'reeds' : roll < 0.68 ? 'bush' : 'fern';
+    else if (inland < 19) kind = roll < 0.4 ? 'palm' : roll < 0.5 ? 'rock' : roll < 0.68 ? 'reeds' : roll < 0.76 ? 'bush' : roll < 0.79 ? 'boulder' : 'fern';
+    else if (thick > 0.6) kind = roll < 0.37 ? 'jungle' : roll < 0.56 ? 'tree' : roll < 0.63 ? 'palm' : roll < 0.7 ? 'bush' : roll < 0.96 ? 'fern' : 'boulder';
+    else if (thick < 0.25) kind = roll < 0.5 ? 'flower' : roll < 0.56 ? 'bush' : roll < 0.6 ? 'stump' : roll < 0.63 ? 'boulder' : 'fern';
+    else kind = roll < 0.34 ? 'tree' : roll < 0.42 ? 'palm' : roll < 0.49 ? 'bush' : roll < 0.55 ? 'rock' : roll < 0.59 ? 'boulder' : roll < 0.76 ? 'flower' : 'fern';
+    // Clearings stay clear.
+    if (thick < 0.25 && inland >= 19 && rng() < 0.55) continue;
+    // In thick jungle the big ones close over the road.
+    if (thick > 0.55 && off > 9 && cone > volcano.r * 0.95 && roll < 0.75 && kind !== 'jungle' && !PAVED[at] && (PAVED[at + 4] || PAVED[at - 4] || PAVED[at + GRID * 4] || PAVED[at - GRID * 4])) {
+      kind = 'jungle';
+      scale = 1.1 + scale * 0.2;
+    }
+    if ((kind === 'rock' || kind === 'reeds') && steepAt(at) > 0.75) kind = 'fern';
+    if (kind === 'boulder' && (off < 9 || steepAt(at) > 0.8 || PAVED[at + 3] || PAVED[at - 3] || PAVED[at + GRID * 3] || PAVED[at - GRID * 3])) continue;
+    if (kind === 'bush' && (y < 0.6 || steepAt(at) > 0.5)) continue;
+    const body = BODY[kind];
+    if (body && taken[at]) continue;
+    // Bushes are for hiding in, so keep them few enough to be worth checking.
+    if (kind === 'bush' && rng() < 0.4) continue;
+    // Never so close that a body could get stuck between two trunks.
+    if (crowded(x, z, body ? body[0] * scale + (thick > 0.6 ? 1.35 : 1.9) : 0.9)) continue;
+    const item = addDecor(kind, x, z, scale, turn);
+    const k = key(Math.floor(x / 6), Math.floor(z / 6));
+    const list = cells.get(k);
+    if (list) list.push(item);
+    else cells.set(k, [item]);
     planted++;
   }
-  return list;
 }
 
-export let OBSTACLES: Obstacle[] = [];
-export let HIDING_SPOTS: Obstacle[] = [];
-let SOLID: Obstacle[] = [];
-
-export function buildIsland(map: number): void {
-  if (map === MAP) return;
-  MAP = map;
-  const rng = makeRng(map);
-  shore = shore.map(() => rng() * Math.PI * 2);
-  hills = { x: Math.floor(rng() * 5000), z: Math.floor(rng() * 5000) };
-  placeLandmarks(rng);
-  OBSTACLES = buildObstacles(rng);
-  HIDING_SPOTS = OBSTACLES.filter((o) => o.kind === 'barrel' || o.kind === 'bush');
-  SOLID = OBSTACLES.filter((o) => o.r > 0);
+/** A bush wherever there is no hiding place within reach. */
+function fillHiding(): void {
+  const spots = DECOR.filter((o) => HIDES.includes(o.kind));
+  for (let z = -EDGE + 30; z < EDGE - 30; z += 11) for (let x = -EDGE + 30; x < EDGE - 30; x += 11) {
+    if (inlandAt(x, z) < 6 || dist({ x, z }, land.volcano) < 14 || spots.some((o) => Math.abs(o.x - x) < 19 && Math.abs(o.z - z) < 19 && dist(o, { x, z }) < 19)) continue;
+    for (const [dx, dz] of [[0, 0], [3, 1], [-2, 3], [-3, -2], [2, -4], [5, 4]]) {
+      const p = { x: x + dx, z: z + dz };
+      if (landHeight(p.x, p.z) < 0.6 || slopeAt(p.x, p.z) > 0.5 || pavedAt(p.x, p.z) > 0.1 || toRiver(p) < 3 || !clearOf(p.x, p.z, 1.3)) continue;
+      spots.push(addDecor('bush', p.x, p.z, 1, x));
+      break;
+    }
+  }
 }
+const HIDES: DecorKind[] = ['barrel', 'bush', 'locker', 'tent'];
 
-/** Moves a body, sliding along anything solid and stopping at deep water. */
-export function moveBody(body: Vec2, dx: number, dz: number, radius: number): void {
-  const try_ = (x: number, z: number) => {
-    if (groundHeight(x, z) < WADE_DEPTH) return false;
-    body.x = x;
-    body.z = z;
-    return true;
-  };
-  if (!try_(body.x + dx, body.z + dz) && !try_(body.x + dx, body.z)) try_(body.x, body.z + dz);
-  for (const o of SOLID) {
-    const ox = body.x - o.x;
-    const oz = body.z - o.z;
-    const min = o.r + radius;
-    const d2 = ox * ox + oz * oz;
-    if (d2 >= min * min) continue;
-    const d = Math.sqrt(d2) || 0.001;
-    try_(o.x + (ox / d) * min, o.z + (oz / d) * min);
+/** Pages somebody left behind, for story.ts. Placed last, so nothing else moves when they do. */
+function pinNotes(rng: Rng): void {
+  const must = ['Fishing Village', 'Circus', 'Campground'];
+  const pool = PLACES.filter((p) => !['Old Dock', 'Volcano', 'Swamp', 'Waterfall'].includes(p.name));
+  const chosen = pool.filter((p) => must.includes(p.name));
+  const rest = pool.filter((p) => !must.includes(p.name));
+  while (chosen.length < 7 && rest.length) chosen.push(...rest.splice(Math.floor(rng() * rest.length), 1));
+  for (const p of chosen) {
+    for (let i = 0; i < 40; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = 4 + rng() * (i < 20 ? 5 : p.flat - 3);
+      const [x, z] = [p.x + sin(a) * d, p.z + cos(a) * d];
+      if (isBlocked(x, z) || !clearOf(x, z, 0.8) || DECOR.some((o) => dist(o, { x, z }) < 1.5)) continue;
+      addDecor('note', x, z, 1, a + Math.PI);
+      break;
+    }
   }
 }
 
-/** True when nothing big stands between two points. */
-export function clearLine(a: Vec2, b: Vec2): boolean {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const len2 = dx * dx + dz * dz || 1;
-  return !SOLID.some((o) => {
-    const t = clamp(((o.x - a.x) * dx + (o.z - a.z) * dz) / len2, 0, 1);
-    return Math.hypot(a.x + dx * t - o.x, a.z + dz * t - o.z) < o.r * 0.85;
+// --- Finding things quickly ------------------------------------------------------------------------
+
+const CELL = 6;
+let buckets = new Map<number, Solid[]>();
+const bucket = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + Math.floor(z / CELL) + 512;
+/** Crates and kegs, which move. Set by whoever runs or follows the match. */
+export let movable: Solid[] = [];
+export const setMovable = (list: Solid[]) => (movable = list);
+
+/** Call again after changing SOLIDS, as the tests do. */
+export function indexSolids(): void {
+  buckets = new Map();
+  for (const o of SOLIDS) {
+    const reach = (o.r || hypot(o.hx, o.hz)) + 0.8;
+    for (let x = Math.floor((o.x - reach) / CELL); x <= Math.floor((o.x + reach) / CELL); x++) {
+      for (let z = Math.floor((o.z - reach) / CELL); z <= Math.floor((o.z + reach) / CELL); z++) {
+        const k = (x + 512) * 1024 + z + 512;
+        const list = buckets.get(k);
+        if (list) list.push(o);
+        else buckets.set(k, [o]);
+      }
+    }
+  }
+}
+
+const NONE: Solid[] = [];
+export const solidsAt = (x: number, z: number): Solid[] => buckets.get(bucket(x, z)) ?? NONE;
+
+/** How far a point is outside a solid, seen from above. Negative inside. */
+function gapTo(o: Solid, x: number, z: number): number {
+  const dx = x - o.x;
+  const dz = z - o.z;
+  if (o.r) return hypot(dx, dz) - o.r;
+  const ax = Math.abs(dx * o.cos - dz * o.sin) - o.hx;
+  const az = Math.abs(dx * o.sin + dz * o.cos) - o.hz;
+  return ax > 0 && az > 0 ? hypot(ax, az) : Math.max(ax, az);
+}
+
+/** How many metres the ground climbs per metre. */
+const steepAt = (at: number) => hypot(HEIGHTS[at + 1] - HEIGHTS[at - 1], HEIGHTS[at + GRID] - HEIGHTS[at - GRID]) / 2;
+export const slopeAt = (x: number, z: number) => {
+  const c = cell(x, z);
+  return c < GRID || c >= GRID * (GRID - 1) ? 0 : steepAt(c);
+};
+/** The same, on its steepest side. */
+const steepest = (at: number) => {
+  const h = HEIGHTS[at];
+  return hypot(Math.max(Math.abs(HEIGHTS[at + 1] - h), Math.abs(HEIGHTS[at - 1] - h)), Math.max(Math.abs(HEIGHTS[at + GRID] - h), Math.abs(HEIGHTS[at - GRID] - h)));
+};
+
+function markBlocked(): void {
+  for (let j = 0, at = 0; j < GRID; j++) {
+    for (let i = 0; i < GRID; i++, at++) {
+      // People slide back down anything steeper. The rim is always closed, so a search never leaves the map.
+      if (j === 0 || j === GRID - 1 || i === 0 || i === GRID - 1 || HEIGHTS[at] < -0.75 || steepest(at) > 1.24) BLOCKED[at] = 1;
+    }
+  }
+  for (const o of SOLIDS) {
+    const reach = (o.r || hypot(o.hx, o.hz)) + 1;
+    for (let j = Math.ceil(o.z - reach + EDGE); j <= o.z + reach + EDGE; j++) {
+      for (let i = Math.ceil(o.x - reach + EDGE); i <= o.x + reach + EDGE; i++) {
+        const at = j * GRID + i;
+        if (at < 0 || at >= BLOCKED.length || o.y0 > HEIGHTS[at] + 2.4 || (!o.bounce && o.y1 < HEIGHTS[at] + 0.72)) continue;
+        if (gapTo(o, i - EDGE, j - EDGE) < 0.42) BLOCKED[at] = 1;
+      }
+    }
+  }
+  // The pier is a way to walk above water.
+  for (let out = -1; out < PIER_SIZE.length; out += 0.4) {
+    for (const side of [-0.7, 0, 0.7]) {
+      const p = pierPoint(out, side);
+      BLOCKED[cell(p.x, p.z)] = 0;
+    }
+  }
+  // Doorways that stand askew to the squares are ways through as well.
+  for (const o of SPOTS) for (const g of o.gaps) {
+    if (g.y0 > 0.3 || g.y0 < -0.3) continue;
+    const [s, c] = [sin(o.turn), cos(o.turn)];
+    each({ x: o.x + g.x * c + g.z * s, z: o.z - g.x * s + g.z * c }, 1.5, (at, _d, x, z) => {
+      const [px, pz] = [(x - o.x) * c - (z - o.z) * s - g.x, (x - o.x) * s + (z - o.z) * c - g.z];
+      if (Math.abs(g.side ? pz : px) < 0.74 && Math.abs(g.side ? px : pz) < 1.2) BLOCKED[at] = 0;
+    });
+  }
+  // So are bridges, over the ravine. This map has one floor, so the way beneath them does not count.
+  for (const b of BRIDGES) each(b, b.half + 5, (at, _d, x, z) => {
+    const [px, pz] = [x - b.x, z - b.z];
+    const along = Math.abs(px * b.dx + pz * b.dz);
+    const side = Math.abs(px * b.dz - pz * b.dx);
+    if (along < b.half + 1.4 && side < 0.78) BLOCKED[at] = 0;
+    else if (along < b.half && side < 2.4) BLOCKED[at] = 1;
   });
+  // Anywhere you cannot walk to from the campfire counts as blocked too.
+  const seen = new Uint8Array(BLOCKED.length);
+  const queue = [cell(CAMP.x + 3, CAMP.z)];
+  for (let r = 3; BLOCKED[queue[0]] && r < 9; r += 0.5) queue[0] = cell(CAMP.x + cos(r * 2) * r, CAMP.z + sin(r * 2) * r);
+  while (queue.length) {
+    const at = queue.pop()!;
+    if (seen[at] || BLOCKED[at]) continue;
+    seen[at] = 1;
+    queue.push(at + 1, at - 1, at + GRID, at - GRID);
+  }
+  for (let at = 0; at < seen.length; at++) if (!seen[at]) BLOCKED[at] = 1;
+}
+
+export function buildIsland(map: number, size: number): void {
+  if (whole && map === MAP && size === SIZE) return;
+  builds++;
+  for (const _ of making(map, size));
+}
+/** Ahead of time and in small steps, so nobody has to wait for it. pause() lets the page draw. A later buildIsland() or prepareIsland() ends it. */
+export async function prepareIsland(map: number, size: number, pause: () => Promise<void> | void): Promise<void> {
+  if (whole && map === MAP && size === SIZE) return;
+  const mine = ++builds;
+  for (const _ of making(map, size)) {
+    await pause();
+    if (builds !== mine) return;
+  }
+}
+/** False while an island is only half there. */
+let whole = false;
+let builds = 0;
+type Steps<T = void> = Generator<void, T>;
+
+function* making(map: number, size: number): Steps {
+  whole = false;
+  MAP = map;
+  SIZE = size;
+  const rng = makeRng(map);
+  LAVA = undefined;
+  movable = [];
+  BLOCKS = [];
+  ROOFS = [];
+  DECOR = [];
+  LOOSE = [];
+  LAMPS = [];
+  SOLIDS = [];
+  SPOTS = [];
+  ROADS = [];
+  TRAILS = [];
+  STREAMS = [];
+  FALLS = [];
+  BRIDGES = [];
+  SPARE = [];
+  const kinds = yield* layOut(rng);
+  yield;
+  const nooks = layOutSmall(rng);
+  yield;
+  yield* shapeGround(rng);
+  yield;
+  buildPier();
+  addDecor('bonfire', CAMP.x, CAMP.z, 1.15);
+  LAMPS.push({ x: CAMP.x, z: CAMP.z, y: landHeight(CAMP.x, CAMP.z) + 1.4 });
+  ring(4, 4.6, rng() * 6, (x, z) => LOOSE.push({ kind: 'log', x: CAMP.x + x, z: CAMP.z + z, y: landHeight(CAMP.x + x, CAMP.z + z) + 0.4 }));
+  PLACES.forEach((p, i) => {
+    kinds[i]?.build(p, rng, kinds[i].coast ? outward(p) : FRONTS.get(p) ?? rng() * 6.28);
+    // Somewhere to hide near every place.
+    for (const kind of ['barrel', 'bush'] as const) {
+      for (let tries = 0; tries < 14; tries++) {
+        const a = rng() * 6.28;
+        const d = (p.flat || 24) * (0.75 + rng() * 0.3);
+        const x = p.x + cos(a) * d;
+        const z = p.z + sin(a) * d;
+        if (!clearOf(x, z, 1.4) || landHeight(x, z) < 0.5 || pavedAt(x, z) > 0.2 || toRiver({ x, z }) < 5) continue;
+        addDecor(kind, x, z, 1, a);
+        break;
+      }
+    }
+  });
+  SPARE.forEach((o, i) => {
+    const s = new Site(o.kind, o.x, o.z, FRONTS.get(o) ?? 0);
+    nooks[i].build(s, rng, o);
+  });
+  // Mossy boulders frame the fall, at its lip and at its foot.
+  for (const f of FALLS) for (const [side, on, size] of [[-2.7, -2.5, 0.5], [3, -2.3, 0.6], [-3.6, 2.6, 0.55], [3.4, 3, 0.42]]) {
+    const [x, z] = [f.x + sin(f.yaw) * on + cos(f.yaw) * side, f.z + cos(f.yaw) * on - sin(f.yaw) * side];
+    if ([0, 2, -2].every((o) => !pavedAt(x + o, z) && !pavedAt(x, z + o))) addDecor('boulder', x, z, size, side + on);
+  }
+  yield;
+  ribWalls(rng);
+  lightRoads();
+  yield* plant(rng);
+  yield;
+  fillHiding();
+  // The first night's island (NIGHT_MAP and NIGHT_SIZE in firstnight.ts) teaches hiding beside its pier: two more bushes there.
+  if (map === 89 && size === sizeFor(3)) for (const [x, z] of [[73, 91.5], [91, 92.5]]) addDecor('bush', x, z, 1, x);
+  yield;
+  indexSolids();
+  markBlocked();
+  yield;
+  // A bush nobody can get to is no use to anyone.
+  DECOR = DECOR.filter((o) => o.kind !== 'bush' || [0, 1, 2, 3, 4].some((k) => !isBlocked(o.x + (k === 1 ? 1.2 : k === 2 ? -1.2 : 0), o.z + (k === 3 ? 1.2 : k === 4 ? -1.2 : 0))));
+  pinNotes(rng);
+  HIDING_SPOTS = DECOR.filter((o) => HIDES.includes(o.kind));
+  whole = true;
+}
+
+// --- Bodies against the world ------------------------------------------------------------------------
+
+/** The highest step you can walk up without jumping. */
+export const STEP = 0.42;
+
+/** What you would stand on here, starting from height `y`: the ground, a floor, a crate... */
+export function floorAt(x: number, z: number, y: number, radius: number, skip = -1): { y: number; bounce: number } {
+  const best = { y: landHeight(x, z), bounce: 0 };
+  const feet = radius * 0.55;
+  for (const list of [solidsAt(x, z), movable]) {
+    for (const o of list) {
+      if (o.y1 > y + STEP || o.y1 <= best.y || o.id === skip) continue;
+      if (gapTo(o, x, z) < feet) {
+        best.y = o.y1;
+        best.bounce = o.bounce;
+      }
+    }
+  }
+  return best;
+}
+
+/** The lowest thing overhead, from height `y` up. */
+export function roofAt(x: number, z: number, y: number, radius: number): number {
+  let best = Infinity;
+  for (const o of solidsAt(x, z)) if (o.y0 > y && o.y0 < best && gapTo(o, x, z) < radius * 0.6) best = o.y0;
+  return best;
+}
+
+/** Is there room for a body this tall? */
+export function fits(b: Body, radius: number, height: number): boolean {
+  return !solidsAt(b.x, b.z).some((o) => o.y1 > b.y + STEP && o.y0 < b.y + height && gapTo(o, b.x, b.z) < radius);
+}
+
+/** Is this point inside something big enough to get in the camera's way? */
+/** Is a camera here inside something big enough to hide the view? Posts, trunks and furniture do not count. */
+export function walled(x: number, y: number, z: number, pad: number): boolean {
+  return solidsAt(x, z).some((o) => (o.r ? o.r > 1.1 : Math.max(o.hx, o.hz) > 0.9 && o.y1 - o.y0 > 0.9) && !o.bounce && y > o.y0 - pad && y < o.y1 + pad && gapTo(o, x, z) < pad);
+}
+
+export interface Body extends Vec2 {
+  y: number;
+}
+
+/** Pushes an upright body out of everything it overlaps. Returns the direction of the last wall. */
+export function pushOut(b: Body, radius: number, height: number, skip = -1): Vec2 | undefined {
+  let wall: Vec2 | undefined;
+  // Crates first: whatever they do to you, a wall has the last word.
+  for (const list of [movable, solidsAt(b.x, b.z)]) {
+    for (const o of list) {
+      if (o.y1 <= b.y + STEP || o.y0 >= b.y + height || o.id === skip) continue;
+      const dx = b.x - o.x;
+      const dz = b.z - o.z;
+      if (o.r) {
+        const min = o.r + radius;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= min * min) continue;
+        const d = Math.sqrt(d2) || 0.001;
+        if (o.id !== undefined && d < o.r) continue;
+        wall = { x: dx / d, z: dz / d };
+        b.x = o.x + wall.x * min;
+        b.z = o.z + wall.z * min;
+        continue;
+      }
+      const lx = dx * o.cos - dz * o.sin;
+      const lz = dx * o.sin + dz * o.cos;
+      const nx = clamp(lx, -o.hx, o.hx);
+      const nz = clamp(lz, -o.hz, o.hz);
+      let ox = lx - nx;
+      let oz = lz - nz;
+      let d = hypot(ox, oz);
+      if (d >= radius) continue;
+      let out = radius - d;
+      if (d < 1e-6) {
+        // Inside a crate, such as one just put down: it gets out of your way, not you of its.
+        if (o.id !== undefined) continue;
+        // The middle is inside: leave by the nearest side.
+        const px = o.hx - Math.abs(lx);
+        const pz = o.hz - Math.abs(lz);
+        ox = px < pz ? Math.sign(lx) || 1 : 0;
+        oz = px < pz ? 0 : Math.sign(lz) || 1;
+        out = radius + Math.min(px, pz);
+        d = 1;
+      }
+      ox /= d;
+      oz /= d;
+      wall = { x: ox * o.cos + oz * o.sin, z: -ox * o.sin + oz * o.cos };
+      b.x += wall.x * out;
+      b.z += wall.z * out;
+    }
+  }
+  return wall;
+}
+
+/** True when nothing taller than eye height stands between two points. */
+export function clearLine(a: Vec2 & { y?: number }, b: Vec2): boolean {
+  const length = dist(a, b);
+  const eye = (a.y ?? landHeight(a.x, a.z)) + 1.3;
+  for (let d = 1; d < length; d += 0.7) {
+    const x = a.x + ((b.x - a.x) * d) / length;
+    const z = a.z + ((b.z - a.z) * d) / length;
+    if (landHeight(x, z) > eye + 1.2) return false;
+    for (const o of solidsAt(x, z)) if (o.y0 < eye && o.y1 > eye && gapTo(o, x, z) < 0) return false;
+  }
+  return true;
 }
 
 export function nearestPlace(p: Vec2): Place {
-  return PLACES.reduce((best, q) => (dist(q, p) < dist(best, p) ? q : best));
+  return PLACES.reduce((best, q) => (dist(q, p) - q.flat < dist(best, p) - best.flat ? q : best));
 }

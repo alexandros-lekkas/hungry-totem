@@ -1,0 +1,78 @@
+/* Signs that hang on things. Drawn by src/render/interact.ts. Colours and key caps come from ui.css. */
+#signs { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+#signs .cue, #signs .lie { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+#signs .cue[hidden] { display: none; }
+#signs .cue > div { position: absolute; left: -36px; top: -88px; width: 72px; height: 72px; }
+#signs .cue .ring { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 3px 5px #0007); }
+#signs .ring circle { fill: #3a221ee8; stroke: #24161a; stroke-width: 6; }
+#signs .cue .ring .fill { fill: none; stroke: var(--ui-lamp); stroke-width: 6; }
+/* What wants holding shows an empty track first. */
+#signs .cue.hold .ring circle:first-child { stroke: #8b6a50; }
+/* What wants pressing again and again is in pieces, and its key hops. */
+#signs .cue.again .ring circle:first-child { stroke: #8b6a50; stroke-dasharray: 14.776 8; }
+#signs .cue.again kbd { animation: cue-press 0.42s infinite; }
+#signs .cue div > span { position: absolute; inset: 9px 14px 18px; color: #f0e2c3; display: grid; place-items: center; }
+#signs .cue.again span img { scale: 1.45; filter: brightness(1.35); }
+#signs .cue span > *, #signs .cue em > *, #signs .cue u i > *, #signs .lie div > * { width: 100%; height: 100%; object-fit: contain; }
+#signs .cue em { position: absolute; right: -9px; top: -8px; width: 36px; height: 36px; box-sizing: border-box; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; color: #f0e2c3; }
+#signs .cue em:empty, #signs .cue u:empty { display: none; }
+#signs .cue kbd { position: absolute; left: 50%; bottom: -29px; min-width: 38px; height: 39px; transform: translateX(-50%); display: grid; place-items: center; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; box-sizing: border-box; }
+#signs .cue kbd svg { width: 24px; height: 26px; }
+#signs .cue kbd[data-key=Space] { min-width: 92px; }
+#signs .cue kbd[data-key=Space]::before { content: ''; width: 44px; height: 9px; border: 4px solid #24161a; border-top: 0; border-radius: 0 0 5px 5px; }
+#signs .cue kbd[data-key=Space] { animation: cue-press 0.42s infinite; }
+#signs .cue.hold kbd { animation: cue-press 1.5s infinite; }
+/* A dashed hollow: this is what is not here. */
+#signs .cue u { position: absolute; left: 86px; top: 12px; width: 48px; height: 48px; text-decoration: none; }
+#signs .cue u i { position: absolute; inset: 0; padding: 9px; border-radius: 50%; border: 3px dashed #f0e2c3; background: #2415168c; animation: cue-want 1.3s ease-in-out infinite; }
+#signs .cue[data-lacks=extra] u { transform: scale(0.8); }
+#signs .cue[data-lacks=need] kbd { scale: 0.85; }
+#signs .cue p { position: absolute; left: 50%; bottom: 84px; margin: 0; translate: -50% 0; display: flex; gap: 5px; }
+#signs .cue p:empty { display: none; }
+#signs .cue p b { width: 24px; height: 24px; }
+/* Friends who would stay behind: grey faces, still waving for you. */
+#signs .cue p:has(i) { left: 88px; bottom: 16px; translate: 0 0; }
+#signs .cue p i { width: 40px; height: 40px; border-radius: 50%; border: 3px dashed #dc5444; background: #241516b0; overflow: hidden; box-sizing: border-box; animation: cue-want 0.9s ease-in-out infinite; }
+#signs .cue p :is(svg, img, .person) { width: 100%; height: 100%; }
+#signs .cue.dark .ring circle:first-child { fill: #7650a3f2; }
+#signs .cue.dark em { background: #5a3b7c; }
+#signs .cue.dark span { color: #f3e6ff; }
+#signs .cue.dark .ring .fill { stroke: #b48cf0; }
+#signs .cue.dark .ring { filter: drop-shadow(0 0 7px #a274e6aa); }
+#signs .cue.come > div { animation: cue-come 0.24s cubic-bezier(0.2, 1.6, 0.5, 1); }
+#signs .cue.swap > div { animation: cue-come 0.2s cubic-bezier(0.2, 1.4, 0.5, 1); }
+#signs .cue.no > div { animation: cue-no 0.42s; }
+#signs .cue.no kbd { filter: grayscale(1) brightness(0.75); }
+#signs .cue.longer kbd { animation: cue-press 0.6s 2; }
+/* The refusal: grey, and hollow when something is missing. */
+#signs .cue:last-of-type.no .ring circle:first-child { fill: #2b2a30e8; }
+#signs .cue.full div > span::after { content: ''; position: absolute; left: -4px; right: -4px; top: calc(50% - 3px); height: 6px; border-radius: 3px; background: #d9574a; box-shadow: 0 0 0 2px #24161a; rotate: -42deg; }
+
+#signs .burst { position: absolute; width: 130px; height: 130px; margin: -117px 0 0 -65px; animation: cue-burst 0.85s forwards; }
+#signs .burst.small { scale: 0.72; }
+#signs .burst svg { width: 100%; height: 100%; overflow: visible; }
+#signs .burst circle { fill: var(--ui-lamp); stroke: #24161a; stroke-width: 5; }
+#signs .burst .tick { fill: none; stroke: #24161a; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+#signs .burst .ray { stroke: #ffdf9a; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 16; animation: cue-ray 0.5s 0.08s both; }
+
+#signs .lie div { position: absolute; left: -27px; top: -62px; width: 54px; height: 54px; box-sizing: border-box; padding: 6px; border-radius: 50% 50% 50% 12%; background: #8a62bb; box-shadow: 0 0 0 3px #24161a, 0 0 18px #a274e6; }
+
+#stalk { position: absolute; left: 50%; top: 50%; width: min(78vmin, 720px); height: min(78vmin, 720px); translate: -50% -50%; opacity: 0; }
+#stalk path { fill: #8c1f22; stroke: #24161a; stroke-width: 1.4; }
+
+
+/* The sign on the thing says it now. The row stays in the page for thumbs and screen readers. */
+#hud #prompt { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+#hud:not([data-state=down]) #cross.hold > :is(svg, span) { opacity: 0; }
+
+.fingers #signs .cue > div { scale: 0.86; }
+.fingers #signs .cue kbd { min-width: 30px; width: 30px; height: 30px; bottom: -18px; padding: 0; border: 0; border-image-source: none; color: var(--ui-lamp); background: none; }
+.fingers #signs .cue kbd::before { display: none; }
+
+@keyframes cue-come { from { transform: scale(0.4); opacity: 0; } }
+@keyframes cue-press { 0%, 20%, 100% { translate: 0 0; } 30%, 85% { translate: 0 5px; filter: brightness(0.85); } }
+@keyframes cue-want { 50% { transform: scale(1.12); } }
+@keyframes cue-no { 15%, 55% { transform: translateX(-9px); } 35%, 75% { transform: translateX(9px); } }
+@keyframes cue-burst { 0% { transform: scale(0.3); } 22% { transform: scale(1.18); } 34%, 70% { transform: scale(1); opacity: 1; } 100% { transform: translateY(-26px) scale(0.9); opacity: 0; } }
+@keyframes cue-ray { from { stroke-dashoffset: 16; } 60% { stroke-dashoffset: 0; } to { stroke-dashoffset: -16; } }
+@media (prefers-reduced-motion: reduce) { #signs * { animation: none !important; } }

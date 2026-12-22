@@ -1,0 +1,189 @@
+/**
+ * What only the killer sees: hearts he hears while he stands still, what his trick does, how to get up again,
+ * and what his blow did. Everything comes from what his browser knows anyway. The rules are in sim/prowl.ts.
+ */
+import * as THREE from 'three';
+import './hunter.css';
+import { face, icon } from '../hud-icons';
+import { type KillerLook, type Player, type World } from '../sim/game';
+import { clamp, dist } from '../sim/island';
+import { anger, carries, waking } from '../sim/prowl';
+import type { Glow } from './post';
+
+/** Seconds of standing still before he hears anything. */
+const HUSH = 0.55;
+const LAMP = new THREE.Color('#ffb25e');
+/** The trick as a picture: what he does, and what happens to them. */
+const STORY: Record<KillerLook, [tool: string, then: string]> = {
+  fisherman: ['hook', face('fisherman')], clown: ['gift', 'lost'], hermit: ['snare', 'lock'],
+};
+
+/** A heart drawn soft, so it says who is near but not exactly where. */
+function heartMap(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 128, 128);
+  for (const [blur, light] of [[16, 0.5], [6, 0.8]] as const) {
+    g.shadowColor = `rgba(255,255,255,${light})`;
+    g.shadowBlur = blur;
+    // Only the shadow is drawn: the shape itself lies outside.
+    g.shadowOffsetX = 400;
+    g.beginPath();
+    g.moveTo(64 - 400, 92);
+    g.bezierCurveTo(20 - 400, 62, 30 - 400, 34, 48 - 400, 34);
+    g.bezierCurveTo(58 - 400, 34, 64 - 400, 42, 64 - 400, 48);
+    g.bezierCurveTo(64 - 400, 42, 70 - 400, 34, 80 - 400, 34);
+    g.bezierCurveTo(98 - 400, 34, 108 - 400, 62, 64 - 400, 92);
+    g.fillStyle = '#fff';
+    g.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+/** Lanterns of the others, seen by him: the mist carries them far, and they shiver when he is close. */
+export function preyLamps(world: World, me: number, at: (i: number) => { x: number; y: number; z: number } | undefined, cam: { x: number; z: number }, time: number): Glow[] {
+  const k = world.players[me];
+  if (k?.role !== 'killer') return [];
+  return world.players.filter((p) => p !== k && p.lantern && p.status === 'up' && p.hiding < 0).map((p) => ({ p, d: Math.hypot(p.x - cam.x, p.z - cam.z), h: at(p.id) }))
+    .filter(({ d, h }) => h && d < 70).sort((a, b) => a.d - b.d).slice(0, 4).map(({ p, d, h }) => {
+      const fear = clamp(1 - (d - 5) / 14, 0, 1);
+      const shiver = 1 - fear * (0.35 + 0.35 * Math.sin(time * 19 + p.id * 2) * Math.sin(time * 7.7 + p.id));
+      return { x: h!.x, y: Math.max(h!.y, p.y + 0.5) + 0.12, z: h!.z, color: LAMP, tight: 0.6, power: 0.0095 * Math.min(1, (70 - d) / 25) * Math.min(1, 0.2 + d / 9) * shiver };
+    });
+}
+
+export class Hunter {
+  private box = document.createElement('div');
+  private hearts: { sprite: THREE.Sprite; beat: number; off: THREE.Vector3; shown: number }[] = [];
+  private still = 0;
+  private level = 0;
+  private hp: number[] = [];
+  private cache = new Map<string, string>();
+  private lonely = 0;
+  private heardOnce = 0;
+  private tricks = 0;
+  private trick = 0;
+  private from = 0;
+  private slashUntil = 0;
+
+  constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
+    this.box.id = 'prowl';
+    this.box.hidden = true;
+    this.box.innerHTML = '<div class="rage"></div><div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div>';
+    document.getElementById('hud')!.append(this.box);
+    const map = heartMap();
+    for (let i = 0; i < 8; i++) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#ff4a2e', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false }));
+      sprite.renderOrder = 9;
+      sprite.visible = false;
+      this.hearts.push({ sprite, beat: i * 0.37, off: new THREE.Vector3(), shown: 0 });
+    }
+  }
+
+  begin(world: World, me: number): void {
+    this.box.hidden = world.players[me]?.role !== 'killer';
+    this.hp = [];
+    this.still = this.level = this.lonely = this.heardOnce = this.trick = this.from = this.slashUntil = 0;
+    this.tricks = Number(localStorage.getItem('tricks') ?? 0);
+    for (const h of this.hearts) {
+      h.sprite.visible = false;
+      h.shown = 0;
+      if (!h.sprite.parent) this.eye.touchables.scene.add(h.sprite);
+    }
+    for (const n of ['prey', 'tell']) this.set(n, '');
+  }
+
+  private set(name: string, html: string): void {
+    if (this.cache.get(name) === html) return;
+    this.cache.set(name, html);
+    this.box.querySelector(`.${name}`)!.innerHTML = html;
+  }
+
+  private part(name: string): HTMLElement {
+    return this.box.querySelector(`.${name}`)!;
+  }
+
+  update(world: World, me: number, dt: number, time: number): void {
+    const k = world.players[me];
+    if (this.box.hidden || !k) return;
+    if (world.phase !== 'play') {
+      if (world.phase === 'over') this.hearts.forEach((h) => (h.sprite.visible = false));
+      return;
+    }
+    this.from ||= time;
+    const awake = !waking(world);
+    this.still = k.status === 'up' && k.speed < 0.4 && k.limp <= 0 && k.windup <= 0 ? this.still + dt : 0;
+    const listening = this.still > (awake ? HUSH : 0.1);
+    this.level += ((listening ? 1 : 0) - this.level) * (1 - Math.exp(-(listening ? 4 : 7) * dt));
+    this.part('ears').style.opacity = (this.level * (awake ? 0.6 : 0.25)).toFixed(3);
+    this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
+    this.listen(world, k, dt, awake);
+    this.blow(world, k, time);
+    this.tell(world, k, time, dt, awake);
+  }
+
+  private listen(world: World, k: Player, dt: number, awake: boolean): void {
+    let any = false;
+    world.players.forEach((q, i) => {
+      const h = this.hearts[i];
+      if (!h) return;
+      const d = dist(k, q);
+      // They start about 90 m away. By the fire he hears all who walk, so he can choose a way to go.
+      const far = carries(world, q) * (awake ? 1 : 4.5);
+      const near = far > 0 ? clamp(1 - d / far, 0, 1) : 0;
+      // Right in front of him he needs no ears.
+      const want = near > 0 && d > 3 ? this.level * (0.3 + 0.7 * near) : 0;
+      if (h.shown < 0.02 && want > 0.02) {
+        // Anew each time: about there, no closer than an eighth of the way.
+        const a = Math.random() * 6.283;
+        h.off.set(Math.cos(a), (Math.random() - 0.5) * 0.5, Math.sin(a)).multiplyScalar(d * 0.12);
+      }
+      h.shown += (want - h.shown) * (1 - Math.exp(-5 * dt));
+      const { sprite } = h;
+      sprite.visible = h.shown > 0.015;
+      if (!sprite.visible) return;
+      any = true;
+      h.beat = (h.beat + dt * (1 + (q.speed > 4.6 ? 0.7 : 0) + clamp(1 - d / 20, 0, 1) * 0.8)) % 1;
+      const t = h.beat;
+      const thump = Math.max(Math.exp(-(((t - 0.12) / 0.07) ** 2)), 0.75 * Math.exp(-(((t - 0.38) / 0.09) ** 2)));
+      sprite.position.set(q.x + h.off.x, q.y + 1.3 + h.off.y, q.z + h.off.z);
+      sprite.scale.setScalar((0.7 + d * 0.085) * (1 + thump * 0.28));
+      sprite.material.opacity = h.shown * (0.22 + 0.78 * thump);
+    });
+    if (any && awake) this.heardOnce += dt;
+  }
+
+  /** His blow lands: a claw across the picture, the face, and what is left of them. */
+  private blow(world: World, k: Player, time: number): void {
+    world.players.forEach((q, i) => {
+      const was = this.hp[i];
+      this.hp[i] = q.hp;
+      if (was === undefined || q === k || q.hp >= was || dist(q, k) > 12) return;
+      this.slashUntil = time + 2.2;
+      this.set('prey', `<div class="${q.hp <= 0 ? 'done' : ''}">${icon(face(q.look))}<span>${[0, 1, 2].map((n) => `<i class="${n === q.hp ? 'torn' : ''}">${icon(n < q.hp ? 'heart' : 'no heart')}</i>`).join('')}</span></div>`);
+      const cut = this.part('slash');
+      cut.classList.remove('on');
+      void cut.offsetWidth;
+      cut.classList.add('on');
+    });
+    if (time > this.slashUntil) this.set('prey', '');
+  }
+
+  /** One picture at a time, by what he needs most. Hardly any words. */
+  private tell(world: World, k: Player, time: number, dt: number, awake: boolean): void {
+    if (k.trick > this.trick + 5 && this.tricks < 9) localStorage.setItem('tricks', String(++this.tricks));
+    this.trick = k.trick;
+    const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
+    this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
+    const cap = (key: string) => (this.touch ? '' : `<kbd>${key}</kbd>`);
+    let html = '';
+    if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
+    else if (this.tricks < 3 && k.trick <= 0 && time - this.from < 45 && this.lonely < 9) {
+      const [tool, then] = STORY[world.killerLook];
+      html = `<div class="trick"><i>${icon(tool)}</i><u>${icon('next')}</u><i>${icon(face(prey?.look ?? 0))}</i><u>${icon('next')}</u><i class="${then}">${icon(then)}</i></div>`;
+    } else if (this.lonely > 9 && this.level < 0.3 && this.heardOnce < 6) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
+    this.set('tell', html);
+  }
+}

@@ -1,252 +1,225 @@
-/** Computer players. They see the same world and press the same buttons as people do. */
-import {
-  IN_BOAT, ON_GROUND, idleInput, isFood, isPart,
-  type Game, type Input, type Item, type Player,
-} from './game';
-import {
-  BOAT, CAMP, DOCK, HELM, HIDING_SPOTS, PIER_SIZE, PLACES,
-  alongPier, clamp, clearLine, dist, groundHeight, makeRng, pierPoint, type Vec2,
-} from './island';
+/**
+ * Computer players. They press the same buttons as people do, and know only what a person in their
+ * place would: what is in front of their eyes, what they hear, the map, and what they remember.
+ *
+ * Here: what all of them share. survivorbot.ts and killerbot.ts decide, botbody.ts walks and looks.
+ */
+import { IN_BOAT, ON_GROUND, idleInput, isPart, type Game, type GameEvent, type Input, type Player } from './game';
+import { CAMP, DOCK, PLACES, SPOTS, clamp, clearLine, dist, landHeight, makeRng, type Vec2 } from './island';
+import { angleBetween } from './move';
+import { Planner, open, survey } from './path';
+import { Body, angleTo } from './botbody';
+import { clues } from './clues';
+import { KillerBrain } from './killerbot';
+import { Manners } from './manners';
+import { calm } from './minder';
+import { SurvivorBrain } from './survivorbot';
 
-interface Mind {
-  goal: Vec2;
-  goalUntil: number;
-  /** Where the prey was last seen, and when. */
-  seenAt: Vec2;
-  seenTime: number;
-  suspectSpot: number;
-  stuck: number;
-  dodge: number;
-  dodgeUntil: number;
-  last: Vec2;
-  nextThrow: number;
+/** Somewhere worth walking to, with spots to look at once there. */
+export interface Haunt extends Vec2 {
+  name: string;
+  points: Vec2[];
 }
 
+export interface Brain {
+  readonly body: Body;
+  /** About ten times a second. */
+  think(): void;
+  hear(e: GameEvent): void;
+}
+
+/** How often a brain thinks, in ticks. */
+const EVERY = 6;
+
 export class Bots {
-  private minds = new Map<number, Mind>();
-  private rng: () => number;
+  readonly planner = new Planner();
+  readonly rng: () => number;
+  readonly haunts: Haunt[] = [];
+  /** Who is doing what, so two people do not run for the same thing. It stands in for talking. */
+  readonly claims = new Map<string, { by: number; until: number }>();
+  /** How gentle the killer is, 0 to 1. For someone's first rounds. */
+  ease = 0;
+  /** Who last carried each item. */
+  readonly bearers = new Map<number, number>();
+  /** Bodies of people who are away, and since when (minder.ts). */
+  readonly minded = new Map<number, number>();
+  /** Waving back, and the like. */
+  private readonly manners: Manners;
+  private brains = new Map<number, Brain>();
+  private ticks = 0;
+  private last = -1;
 
-  constructor(private game: Game, seed: number) {
+  constructor(readonly game: Game, seed: number) {
     this.rng = makeRng(seed ^ 0x5bd1e995);
+    this.manners = new Manners(seed);
+    survey();
+    this.findHaunts();
   }
 
-  private mind(p: Player): Mind {
-    let m = this.minds.get(p.id);
-    if (!m) {
-      m = {
-        goal: { x: p.x, z: p.z }, goalUntil: 0, seenAt: { x: 0, z: 0 }, seenTime: -99, suspectSpot: -1,
-        stuck: 0, dodge: 1, dodgeUntil: 0, last: { x: p.x, z: p.z }, nextThrow: 0,
-      };
-      this.minds.set(p.id, m);
-    }
-    return m;
+  get now(): number {
+    return this.game.world.time;
   }
 
-  /** The killer hears yells and the boat engine. */
-  hear(at: Vec2): void {
-    const killer = this.game.killer;
-    if (!killer?.bot) return;
-    const m = this.mind(killer);
-    if (this.game.world.time - m.seenTime < 2) return;
-    m.goal = { x: at.x, z: at.z };
-    m.goalUntil = this.game.world.time + 14;
+  /** Every event of the match. Each bot works out for itself whether it could have noticed. */
+  hear(e: GameEvent): void {
+    for (const b of this.brains.values()) b.hear(e);
   }
 
   think(p: Player): Input {
-    if (p.status === 'down' || p.status === 'escaped' || p.status === 'ghost') return idleInput(p.yaw);
-    const input = p.role === 'killer' ? this.hunt(p) : this.survive(p);
-    const m = this.mind(p);
-    const moved = dist(p, m.last);
-    m.last = { x: p.x, z: p.z };
-    const trying = Math.hypot(input.mx, input.mz) > 0.3 && p.stun <= 0 && !this.game.frozen(p);
-    m.stuck = trying && moved < 0.012 ? m.stuck + 1 : Math.max(0, m.stuck - 2);
-    if (m.stuck > 20) {
-      m.stuck = 0;
-      m.dodge = this.rng() < 0.5 ? 1 : -1;
-      m.dodgeUntil = this.game.world.time + 0.6 + this.rng() * 0.5;
+    if (this.last !== this.now) {
+      this.last = this.now;
+      this.ticks++;
+      this.planner.tick();
+      if (this.ticks % 30 === 0) this.findGuest();
+      // Trails take a while to work out, and are remembered. One at a time, before anybody needs them.
+      const { nests } = this.game.world;
+      const nest = this.ticks % 12 === 1 ? nests[Math.floor(this.ticks / 12) % nests.length] : undefined;
+      if (nest && nest.went === undefined) clues(nest);
+      for (const q of this.game.world.players) if (q.carry >= 0) this.bearers.set(q.carry, q.id);
     }
+    if (p.status !== 'up') return this.lie(p);
+    let brain = this.brains.get(p.id);
+    if (!brain) {
+      brain = p.role === 'killer' ? new KillerBrain(this, p) : new SurvivorBrain(this, p);
+      this.brains.set(p.id, brain);
+    }
+    if ((this.ticks + p.id) % EVERY === 0 && p.limp <= 0) brain.think();
+    const input = this.manners.add(this.game.world, p, brain.body.drive());
+    const since = this.minded.get(p.id);
+    return since === undefined ? input : calm(this.game.world, p, since, input);
+  }
+
+  private lie(p: Player): Input {
+    const input = idleInput(p.aim);
+    this.brains.get(p.id)?.body.drive();
+    if (p.status === 'escaped' || p.limp > 0) return input;
+    const go = (to: Vec2, stop: number) => {
+      input.yaw = p.aim + clamp(angleBetween(p.aim, angleTo(p, to)), -0.05, 0.05);
+      if (dist(p, to) < stop) return;
+      input.mx = Math.sin(input.yaw);
+      input.mz = Math.cos(input.yaw);
+    };
+    const { world, killer } = this.game;
+    if (p.status === 'down') {
+      // Crawl to a bandage, or else towards a friend.
+      const bandage = world.items.find((i) => i.kind === 'bandage' && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) < 9 && clearLine(p, i));
+      const friend = this.near(p, 14, (q) => q.role !== 'killer' && q.status === 'up');
+      if (bandage) go(bandage, 1);
+      else if (friend) go(friend, 1.5);
+      input.tapUse = !!bandage && dist(p, bandage) < 1.8 && this.ticks % 20 === 0;
+      return input;
+    }
+    // Ghosts keep an eye on whoever is in trouble, and get in the killer's face.
+    const prey = killer && this.near(killer, 16, (q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0);
+    if (killer && prey) {
+      go(killer, 1.8);
+      input.feed = p.trick <= 0 && dist(p, killer) < 4 && this.ticks % 30 === 0;
+      return input;
+    }
+    // Or make a noise where a part lies, so the living look there.
+    const part = world.items.find((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0);
+    if (part && p.role !== 'traitor' && Math.floor(world.time / 25 + p.id) % 2 === 0) {
+      go(part, 1.5);
+      input.feed = p.trick <= 0 && dist(p, part) < 2.5 && this.ticks % 40 === 0;
+      return input;
+    }
+    const company = this.near(p, 400, (q) => q.role !== 'killer' && q.status === 'up' && !q.bot) ?? this.near(p, 400, (q) => q.role !== 'killer' && q.status === 'up');
+    if (company) go(company, 5 + (p.id % 3) * 2);
     return input;
   }
 
-  private walk(p: Player, to: Vec2, sprint: boolean, stopAt = 0.6): Input {
-    const input = idleInput(p.yaw);
-    let target = to;
-    // Past the dock the only safe way is along the middle of the pier.
-    const end = alongPier(to);
-    const here = alongPier(p);
-    if (end.out > 1.5 && Math.abs(end.side) < 5) {
-      const lined = Math.abs(here.side) < 1 && here.out > -3;
-      target = here.out < 0.5 && !lined ? pierPoint(-1) : pierPoint(Math.min(end.out, PIER_SIZE.length - 1));
-    } else if (here.out > 3 && Math.abs(here.side) < 3) target = pierPoint(-1);
-    const dx = target.x - p.x;
-    const dz = target.z - p.z;
-    const d = Math.hypot(dx, dz);
-    if (d < stopAt) return input;
-    let angle = Math.atan2(dx, dz);
-    const m = this.mind(p);
-    if (this.game.world.time < m.dodgeUntil) angle += m.dodge * 1.25;
-    input.mx = Math.sin(angle);
-    input.mz = Math.cos(angle);
-    input.yaw = turnTo(p.yaw, angle, 0.16);
-    input.sprint = sprint;
-    return input;
+  private lastSince = 0;
+  private guest?: Player;
+  /** Who plays for real and has not carried a part yet, when only one part is missing. For a few minutes. */
+  saveLast(): Player | undefined {
+    return this.guest;
   }
 
-  // --- Killer -------------------------------------------------------------------
-
-  private sees(killer: Player, q: Player): boolean {
-    if (q.hiding >= 0 || q.status !== 'up') return false;
-    const d = dist(killer, q);
-    if (d < 4) return true;
-    const range = (q.lantern ? 21 : 12) + (q.speed > 4.5 ? 4 : 0);
-    if (d > range) return false;
-    const facing = (Math.sin(killer.yaw) * (q.x - killer.x) + Math.cos(killer.yaw) * (q.z - killer.z)) / d;
-    return facing > 0.15 && clearLine(killer, q);
+  private findGuest(): void {
+    const { items, players } = this.game.world;
+    const parts = items.filter(isPart);
+    if (parts.filter((i) => i.holder !== IN_BOAT).length !== 1) {
+      this.lastSince = this.now;
+      this.guest = undefined;
+      return;
+    }
+    const real = players.filter((q) => !q.bot && q.role === 'survivor');
+    const idle = real.length && real.every((q) => !parts.some((i) => this.bearers.get(i.id) === q.id));
+    this.guest = idle && this.now - this.lastSince < 75 ? real.find((q) => q.status === 'up') : undefined;
   }
 
-  private hunt(p: Player): Input {
-    const { world } = this.game;
-    const m = this.mind(p);
-    const prey = world.players
-      .filter((q) => q.role !== 'killer' && this.sees(p, q))
-      .sort((a, b) => dist(a, p) - dist(b, p))[0];
-    if (prey) {
-      m.seenAt = { x: prey.x + prey.vx * 0.25, z: prey.z + prey.vz * 0.25 };
-      m.seenTime = world.time;
-      m.suspectSpot = -1;
-      const d = dist(p, prey);
-      const input = this.walk(p, m.seenAt, d > 5, 0.9);
-      if (d < 2.3) {
-        input.yaw = Math.atan2(prey.x - p.x, prey.z - p.z);
-        input.act = p.cooldown <= 0;
-      }
-      return input;
-    }
-    const lostFor = world.time - m.seenTime;
-    if (lostFor < 12) {
-      if (dist(p, m.seenAt) > 1.5 && lostFor < 6 && m.suspectSpot < 0) return this.walk(p, m.seenAt, lostFor < 2.5);
-      if (m.suspectSpot < 0) {
-        const near = HIDING_SPOTS.map((h, i) => ({ i, d: dist(h, p) })).filter((h) => h.d < 9).sort((a, b) => a.d - b.d);
-        m.suspectSpot = near.length && this.rng() < 0.55 ? near[0].i : 999;
-      }
-      const spot = HIDING_SPOTS[m.suspectSpot];
-      if (spot) {
-        const input = this.walk(p, spot, false, 1.3);
-        if (dist(p, spot) < 1.7) {
-          input.tapUse = input.use = true;
-          m.suspectSpot = 999;
-        }
-        return input;
-      }
-    }
-    if (world.time > m.goalUntil || dist(p, m.goal) < 2) {
-      const next = this.pickPlace(p);
-      m.goal = next;
-      m.goalUntil = world.time + 30;
-    }
-    return this.walk(p, m.goal, false);
+  mind(id: number): Brain | undefined {
+    return this.brains.get(id);
   }
 
-  private pickPlace(p: Player): Vec2 {
-    const far = PLACES.filter((q) => dist(q, p) > 8);
-    const place = far[Math.floor(this.rng() * far.length)];
-    if (place === DOCK) return pierPoint(0, (this.rng() - 0.5) * 6);
-    return { x: place.x + (this.rng() - 0.5) * 6, z: place.z + (this.rng() - 0.5) * 6 };
-  }
-
-  // --- Survivors ------------------------------------------------------------------
-
-  private survive(p: Player): Input {
-    const { game } = this;
-    const { world } = game;
-    const m = this.mind(p);
-    const killer = game.killer;
-    const awake = killer && world.killerWait <= 0;
-    const danger = awake && p.role !== 'traitor' ? dist(killer, p) : 99;
-
-    if (p.hiding >= 0) {
-      const input = idleInput(p.yaw);
-      input.tapUse = danger > 16 || (this.rng() < 0.001);
-      return input;
-    }
-    if (killer && danger < 13 && killer.stun < 0.6) {
-      const seen = clearLine(killer, p);
-      const spot = HIDING_SPOTS.find((h) => dist(h, p) < 1.6);
-      if (!seen && danger > 7 && spot && p.carry < 0) {
-        const input = idleInput(p.yaw);
-        input.tapUse = true;
-        return input;
-      }
-      if (danger < 7 && (p.food > 0 || p.carry >= 0) && seen && world.time > m.nextThrow) {
-        m.nextThrow = world.time + 1.6;
-        const input = idleInput(Math.atan2(killer.x - p.x, killer.z - p.z));
-        input.act = true;
-        return input;
-      }
-      if (danger < 10 || seen) return this.walk(p, this.escapeFrom(p, killer), danger < 9, 0);
-    }
-
-    const friend = world.players.find((q) => q.status === 'down' && dist(q, p) < 25);
-    if (friend && p.role === 'survivor' && killer && dist(killer, friend) > 12) {
-      const input = this.walk(p, friend, true, 1.4);
-      input.use = dist(p, friend) < 2;
-      return input;
-    }
-    if (world.sailing > 0 || game.boatReady()) {
-      const input = this.walk(p, HELM, true, 0.8);
-      input.use = dist(p, BOAT) < 3.9 && p.role === 'survivor';
-      return input;
-    }
-    if (p.carry >= 0 && isPart(world.items[p.carry])) {
-      const input = this.walk(p, HELM, false, 0.8);
-      input.tapUse = dist(p, BOAT) < 3.9;
-      return input;
-    }
-    const wanted = this.nearestThing(p);
-    if (wanted) {
-      const input = this.walk(p, wanted, false, 0.7);
-      input.tapUse = dist(p, wanted) < 1.8;
-      return input;
-    }
-    if (p.role === 'traitor' && world.items.some((i) => i.holder === IN_BOAT) && this.rng() < 0.0004) m.goal = BOAT;
-    if (m.goal === BOAT) {
-      const input = this.walk(p, BOAT, false, 0.8);
-      if (dist(p, BOAT) < 3.9) {
-        input.feed = true;
-        m.goal = CAMP;
-      }
-      return input;
-    }
-    if (world.time > m.goalUntil || dist(p, m.goal) < 2.5) {
-      m.goal = this.pickPlace(p);
-      m.goalUntil = world.time + 35;
-    }
-    return this.walk(p, m.goal, false);
-  }
-
-  /** Bots only notice things they are close to, so people still have to explore. */
-  private nearestThing(p: Player): Item | undefined {
-    const useful = (i: Item) => i.holder === ON_GROUND && i.lost <= 0 && !i.flying
-      && this.game.canTake(p, i)
-      && (isPart(i) ? p.role === 'survivor' && dist(i, p) < 9 : (isFood(i) || i.kind === 'bandage') && dist(i, p) < 7);
-    return this.game.world.items.filter(useful).sort((a, b) => dist(a, p) - dist(b, p))[0];
-  }
-
-  private escapeFrom(p: Player, killer: Player): Vec2 {
-    let best: Vec2 = { x: 0, z: 0 };
-    let bestScore = -Infinity;
-    const away = Math.atan2(p.x - killer.x, p.z - killer.z);
-    for (let i = -3; i <= 3; i++) {
-      const a = away + i * 0.5;
-      const to = { x: p.x + Math.sin(a) * 9, z: p.z + Math.cos(a) * 9 };
-      const wet = groundHeight(to.x, to.z) < 0.2 ? -14 : 0;
-      const score = dist(to, killer) + wet - Math.abs(i) * 0.4;
-      if (score > bestScore) {
-        bestScore = score;
-        best = to;
+  near(p: Vec2, far: number, ok: (q: Player) => boolean): Player | undefined {
+    let best: Player | undefined;
+    for (const q of this.game.world.players) {
+      if (q === p) continue;
+      const d = dist(p, q);
+      // Distance first: `ok` may have to look along a whole line.
+      if (d < far && ok(q)) {
+        far = d;
+        best = q;
       }
     }
     return best;
+  }
+
+  /** Could this person see that, with their own eyes? */
+  sees(p: Player, q: Vec2 & { y?: number }, range: number, half = 0.95): boolean {
+    const d = dist(p, q);
+    if (d > range) return false;
+    if (d > 1.6 && Math.abs(angleBetween(p.aim, angleTo(p, q))) > half) return false;
+    return clearLine(p, q);
+  }
+
+  claimed(key: string, by: number): boolean {
+    const c = this.claims.get(key);
+    return !!c && c.by !== by && c.until > this.now && this.game.world.players[c.by].status === 'up';
+  }
+
+  claim(key: string, by: number, seconds: number): void {
+    this.claims.set(key, { by, until: this.now + seconds });
+  }
+
+  range(from: number, to: number): number {
+    return from + this.rng() * (to - from);
+  }
+
+  chance(p: number): boolean {
+    return this.rng() < p;
+  }
+
+  /** An open spot near a point. */
+  spot(at: Vec2, far: number, from = 0): Vec2 | undefined {
+    for (let i = 0; i < 14; i++) {
+      const a = this.rng() * Math.PI * 2;
+      const d = from + Math.sqrt(this.rng()) * (far - from);
+      const s = { x: at.x + Math.sin(a) * d, z: at.z + Math.cos(a) * d };
+      if (open(s) && landHeight(s.x, s.z) > 0.2) return s;
+    }
+    return undefined;
+  }
+
+  private findHaunts(): void {
+    const add = (name: string, at: Vec2, flat: number) => {
+      const points: Vec2[] = [];
+      // Every house is worth a look inside.
+      for (const s of SPOTS) {
+        if (dist(s, at) < flat + 6 && s.gaps.some((g) => g.y0 === 0)) {
+          const inside = [s, ...[0, 1, 2, 3].map((i) => ({ x: s.x + Math.sin(i * 1.57) * 1.2, z: s.z + Math.cos(i * 1.57) * 1.2 }))].find(open);
+          if (inside) points.push({ x: inside.x, z: inside.z });
+        }
+      }
+      for (let i = 0; i < 40 && points.length < 9; i++) {
+        const s = this.spot(at, flat * 0.95, 2);
+        if (s && points.every((q) => dist(q, s) > 6)) points.push(s);
+      }
+      if (points.length) this.haunts.push({ name, x: at.x, z: at.z, points });
+    };
+    for (const p of PLACES) if (p !== DOCK) add(p.name, p, p === CAMP ? 9 : p.flat || 22);
+    for (const s of SPOTS) if (s.gaps.length && this.haunts.every((h) => dist(h, s) > 24) && dist(s, DOCK) > 20) add('Camp', s, 8);
   }
 }
 

@@ -9,10 +9,15 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "deploy": "npm test && npm run build && wrangler deploy"
+    "test:long": "vitest run --mode long",
+    "people": "node tools/people.mjs",
+    "deploy": "npm test && npm run build && wrangler deploy",
+    "release": "tools/release.sh",
+    "logs": "node tools/logs.mjs"
   },
   "dependencies": {
-    "@fontsource/lilita-one": "^5.3.1",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/cabin": "^5.3.1",
     "three": "^0.188.0",
     "trystero": "^0.27.0"
   },

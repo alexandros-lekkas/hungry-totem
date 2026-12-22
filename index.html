@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script src="/playlog.js"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Hungry Totem</title>
@@ -10,83 +11,102 @@
     <meta name="theme-color" content="#10212c" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/ui.css" />
+    <link rel="stylesheet" href="/src/screens.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
 
-    <div id="hud" hidden>
-      <div id="hurt"></div>
-      <div id="dot"></div>
-      <div id="parts"></div>
-      <canvas id="map" width="360" height="360"></canvas>
-      <div id="news" role="status"></div>
-      <div id="tip" role="status" hidden></div>
-      <div id="prompt"></div>
-      <div id="hold" hidden><i></i></div>
-      <div id="touch" hidden>
-        <div id="stick" hidden><i></i></div>
-        <button id="pausebutton" aria-label="Pause"></button>
-        <button data-key="KeyL">Light</button>
-        <button data-key="KeyG">Drop</button>
-        <button data-key="Space">Jump</button>
-        <button data-key="Click">Throw</button>
-      </div>
-      <div id="status">
-        <div id="bag"></div>
-        <div id="hearts"><i class="heart"></i><i class="heart"></i><i class="heart"></i></div>
-        <div id="stamina"><i></i></div>
-      </div>
-    </div>
+    <div id="hud" hidden></div>
 
     <main id="menu" class="screen">
-      <div class="panel" id="home">
-        <h1>Hungry <br />Totem</h1>
-        <input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="off" />
-        <button class="main" id="host">Host a game</button>
-        <form class="row" id="join">
-          <input id="joincode" maxlength="5" placeholder="Room code" aria-label="Room code" autocomplete="off" autocapitalize="characters" />
-          <button>Join</button>
-        </form>
-        <button id="practice">Practice</button>
-        <p id="note" role="status"></p>
+      <div id="scene" aria-hidden="true">
+        <picture><source media="(max-aspect-ratio: 4/5)" srcset="/art/menu-tall.webp" /><img src="/art/menu.webp" alt="" fetchpriority="high" /></picture>
       </div>
+      <div class="panel" id="home">
+        <h1><img src="/art/logo.webp" width="1200" height="520" alt="Hungry Totem" /></h1>
+        <div id="post">
+          <button class="btn main" id="rejoin" hidden>Rejoin</button>
+          <button class="btn main" id="host">Play</button>
+          <button class="btn" id="joiner">Join</button>
+          <button class="btn" id="learn" hidden>How to play</button>
+          <button class="btn" id="practice">Practice</button>
+        </div>
+        <p class="say" id="note" role="alert"></p>
+      </div>
+      <form class="panel" id="join" novalidate hidden>
+        <label class="title" for="joincode">Room code</label>
+        <div id="tiles"><input id="joincode" required pattern="[A-Za-z]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" /></div>
+        <button class="btn main" disabled>Join</button>
+        <button type="button" class="btn out" data-back>Back</button>
+      </form>
       <div class="panel" id="solo" hidden>
-        <h2>Play as</h2>
-        <button data-role="survivor">Survivor</button>
-        <button data-role="killer">Killer</button>
-        <button data-role="traitor">Traitor</button>
-        <button class="quiet" data-back>Back</button>
+        <button class="btn" id="relearn">How to play</button>
+        <button class="btn" data-role="survivor">Survivor</button>
+        <button class="btn" data-role="killer">Killer</button>
+        <button class="btn" data-role="traitor">Traitor</button>
+        <button class="btn out" data-back>Back</button>
       </div>
       <div class="panel" id="lobby" hidden>
-        <div id="code"></div>
-        <button id="copy">Copy invite link</button>
-        <ul id="members"></ul>
-        <button class="main" id="start" hidden>Start</button>
-        <p id="wait"></p>
-        <button class="quiet" id="leave">Leave</button>
+        <div id="room"><div id="code"></div><button class="btn" id="invite" aria-live="polite"></button></div>
+        <button class="btn main" id="start" hidden>Start</button>
+        <p class="say" id="wait" role="status"></p>
+        <div class="row"><button class="btn out" id="leave">Leave</button></div>
+        <ul class="signs" id="members"></ul>
       </div>
+      <div id="self">
+        <button class="btn round" data-look="-1" aria-label="Last character"></button>
+        <label><input class="sign" id="name" maxlength="14" size="9" placeholder="Your name" aria-label="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
+        <button class="btn round" data-look="1" aria-label="Next character"></button>
+      </div>
+      <button class="btn round toggle" id="hush" aria-label="Sound"></button>
     </main>
 
-    <div id="card" class="screen" hidden><h2></h2><p></p></div>
+    <div id="card" hidden><h2></h2><p class="say"></p><i class="bar thin"></i></div>
 
     <div id="pause" class="screen" hidden>
-      <div class="panel">
-        <button class="main" id="resume">Play</button>
-        <div id="keys"></div>
-        <button id="sound">Sound on</button>
-        <button class="quiet" id="quit">Leave game</button>
+      <div class="board" id="choices">
+        <button class="btn main" id="resume">Resume</button>
+        <label id="speed" title="Look speed"><i></i><input class="range" type="range" id="sense" min="0.3" max="2.5" step="0.1" aria-label="Look speed" /></label>
+        <div class="row">
+          <button class="btn round" id="viewpoint"></button>
+          <button class="btn round toggle" id="sound" aria-label="Sound"></button>
+        </div>
+        <button class="btn out" id="quit">Leave</button>
       </div>
+      <dl class="note" id="keys"></dl>
     </div>
 
     <div id="end" class="screen" hidden>
       <div class="panel">
-        <h2></h2>
-        <ul id="results"></ul>
-        <button class="main" id="again">Play again</button>
-        <button class="quiet" id="home2">Leave</button>
+        <h2 class="big"></h2>
+        <ul id="lost"></ul>
+        <p class="say" id="tale" aria-live="polite"></p>
+        <button class="btn main" id="again">Play again</button>
+        <p class="say" id="hold2" hidden>Waiting for the host</p>
+        <button class="btn out" id="home2">Leave</button>
       </div>
+      <ul class="signs" id="results"></ul>
     </div>
+    <script>
+      // Until the game is up its buttons are dead, so this says why. Plain and old, because the browser may be.
+      (function () {
+        var note = document.getElementById('note');
+        function up() { return document.body.getAttribute('data-up'); }
+        function say(words) { if (!up()) note.textContent = words; }
+        var broken = false;
+        function stuck(e) {
+          if (up() || broken || (e.target && e.target !== window && e.target.tagName !== 'SCRIPT') || /WebGL/.test(note.textContent)) return;
+          broken = true;
+          say('The game cannot start here. Reload, or try a newer browser.');
+        }
+        addEventListener('error', stuck, true);
+        addEventListener('unhandledrejection', stuck);
+        document.getElementById('menu').addEventListener('click', function (e) { if (!broken && e.target.tagName === 'BUTTON' && !e.target.disabled) say('Loading'); });
+        setTimeout(function () { if (!broken && !/WebGL/.test(note.textContent)) say('Still loading. Check your connection.'); }, 25000);
+        if (!('noModule' in document.createElement('script'))) stuck({});
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

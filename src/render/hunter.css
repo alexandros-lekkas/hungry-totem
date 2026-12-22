@@ -1,0 +1,41 @@
+/* What only the killer sees (hunter.ts). */
+#prowl { position: absolute; inset: 0; pointer-events: none; }
+#prowl[hidden] { display: none; }
+#prowl > .rage, #prowl > .ears { position: absolute; inset: 0; opacity: 0; }
+#prowl > .rage { background: radial-gradient(ellipse 76% 76% at center, transparent 55%, #5a0a0a80 88%, #2c0303d9 114%); }
+/* The world goes dark, the signs do not. */
+#prowl > .rage, #prowl > .ears { z-index: -1; }
+#prowl > .ears { background: radial-gradient(ellipse 62% 62% at center, #02040833 30%, #020408b8 80%, #020408ee 108%); }
+#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(58vw, 640px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; }
+#prowl > .slash path { fill: #e23a26; filter: drop-shadow(0 0 14px #ff2a10aa); }
+#prowl > .slash.on { animation: prowl-cut 0.42s ease-out; }
+@keyframes prowl-cut { 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }
+#prowl > .prey { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); }
+#prowl .prey > div { display: flex; align-items: center; gap: 10px; animation: prowl-in 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
+#prowl .prey .person { width: 66px; height: 66px; border-radius: 50%; background-size: cover; box-shadow: 0 0 0 3px #7b1d16; display: block; }
+#prowl .prey span { display: flex; }
+#prowl .prey span:not(.person) { gap: 3px; }
+#prowl .prey span i { width: 30px; height: 30px; display: block; }
+#prowl .prey :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
+#prowl .prey .torn { animation: prowl-torn 0.7s; }
+#prowl .prey .done .person { filter: grayscale(0.8) brightness(0.6); }
+@keyframes prowl-in { from { transform: scale(0.4); opacity: 0; } }
+@keyframes prowl-torn { 0% { transform: scale(2) rotate(-18deg); filter: brightness(2); } }
+#prowl > .tell { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); }
+/* What his trick does stands beside the trick itself. */
+#prowl > .tell:has(.trick) { left: calc(var(--edge) + 88px); bottom: 50px; transform: none; }
+.fingers #prowl > .tell:has(.trick) { left: var(--edge); top: calc(max(12px, env(safe-area-inset-top)) + 100px); bottom: auto; }
+#prowl .tell > div { display: flex; align-items: center; gap: 10px; color: #f3ecdc; font: 400 26px/1 var(--ui-cut, inherit); text-shadow: 0 2px 6px #000; animation: prowl-in 0.25s ease-out; }
+#prowl .tell :is(svg, img) { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 2px 4px #0009); }
+#prowl .tell :is(b, i, u, .person) { display: block; width: 48px; height: 48px; text-decoration: none; }
+#prowl .tell .person { border-radius: 50%; background-size: cover; }
+#prowl .tell u { width: 24px; height: 24px; opacity: 0.6; }
+#prowl .tell i.lost { transform: rotate(8deg); }
+#prowl .tell > div > svg { width: 48px; height: 48px; }
+#prowl .up { animation: prowl-tap 0.32s infinite !important; }
+@keyframes prowl-tap { 50% { transform: scale(0.86); } }
+@media (prefers-reduced-motion: reduce) { #prowl .up { animation: none !important; } }
+@media (max-width: 700px), (max-height: 500px) {
+  #prowl .tell > div { font-size: 20px; }
+  #prowl .tell :is(b, i, .person) { width: 36px; height: 36px; }
+}

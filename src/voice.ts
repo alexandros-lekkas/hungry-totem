@@ -1,0 +1,664 @@
+/**
+ * Proximity voice chat. Sound goes straight from browser to browser: no server, no recording.
+ *
+ * Whoever speaks decides who gets it. Nothing at all is sent to someone too far away to hear, and nothing
+ * from the dead to the living, so a changed game cannot listen in. The listener checks the same rules again.
+ */
+import './voice.css';
+import type { Room } from 'trystero';
+import type { Lobby } from './net/lobby';
+import type { Session } from './net/session';
+import type { Player, World } from './sim/game';
+import { clearLine, landHeight } from './sim/island';
+
+// --- Who hears whom ----------------------------------------------------------------------------
+
+/** Within this many metres a voice is as loud as it gets. */
+export const NEAR = 2.5;
+/** From here on there is silence. */
+export const FAR = 25;
+/** Sending starts a little before anyone could hear it and stops a little after, so no word loses its beginning. */
+const START = FAR + 4;
+const STOP = FAR + 7;
+/** In bits per second. Plenty for speech. */
+const RATE = 24000;
+
+/** Told to everyone in the room, so nobody sends to a person who is not listening. */
+export interface Says { on: boolean; muted: boolean }
+type Body = Pick<Player, 'x' | 'y' | 'z' | 'status'>;
+type Place = Pick<World, 'phase'> & { players: readonly Body[] };
+
+/** Loudness from 0 to 1. It falls gently at first and arrives at nothing without a step. */
+export function loudness(distance: number): number {
+  const t = Math.min(1, Math.max(0, (distance - NEAR) / (FAR - NEAR)));
+  return (1 - t) ** 2.2;
+}
+/** Height counts for more, as with every other sound. */
+const apart = (a: Body, b: Body) => Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 1.5);
+const gone = (p: Body) => p.status === 'ghost' || p.status === 'escaped';
+
+/**
+ * 'plain' is equally loud everywhere, 'placed' comes from where the speaker stands.
+ * A seat of -1 is someone in the waiting room. `world` is missing while I am there myself.
+ */
+export function hears(listener: number, speaker: number, world?: Place): 'no' | 'plain' | 'placed' {
+  if (!world) return listener < 0 && speaker < 0 ? 'plain' : 'no';
+  const [to, from] = [world.players[listener], world.players[speaker]];
+  if (!to || !from) return 'no';
+  if (world.phase === 'over') return 'plain';
+  // Those who are out of the match talk among themselves. They may listen to the living, but not warn them.
+  if (gone(from)) return gone(to) ? 'plain' : 'no';
+  return 'placed';
+}
+
+/** Is it worth sending my voice there? `already` keeps it from switching back and forth on the edge. */
+export function shouldSend(listener: number, speaker: number, world: Place | undefined, already = false): boolean {
+  const how = hears(listener, speaker, world);
+  if (how !== 'placed') return how === 'plain';
+  return apart(world!.players[listener], world!.players[speaker]) < (already ? STOP : START);
+}
+
+/** Everything that has to be true before a single sound leaves for a friend. */
+export function sends(me: Says & { mic: boolean; seat: number }, friend: { says: Says; known: boolean; seat: number }, world: Place | undefined, already = false): boolean {
+  return me.mic && me.on && !me.muted && friend.known && friend.says.on && shouldSend(friend.seat, me.seat, world, already);
+}
+
+/** What distance and direction make of a voice. `wall` goes from 0 to 1. The same sums as the game's other sounds. */
+export function placed(ear: Body & { aim: number }, from: Body, wall = 0): { gain: number; pan: number; tune: number } {
+  const dx = from.x - ear.x;
+  const dz = from.z - ear.z;
+  const flat = Math.hypot(dx, dz);
+  const side = flat ? (-dx * Math.cos(ear.aim) + dz * Math.sin(ear.aim)) / flat : 0;
+  const ahead = flat ? (dx * Math.sin(ear.aim) + dz * Math.cos(ear.aim)) / flat : 1;
+  const behind = Math.max(0, -ahead) * Math.min(1, flat / 3);
+  const d = apart(ear, from);
+  const tune = 14000 / (1 + (d / 18) ** 1.6) * (1 - 0.55 * behind);
+  return {
+    gain: loudness(d) * (1 - 0.45 * wall) * (1 - 0.15 * behind),
+    pan: side * 0.85 * Math.min(1, flat / 2),
+    tune: Math.min(tune, 14000 * (1 - wall) + 900 * wall),
+  };
+}
+
+// --- Talking ------------------------------------------------------------------------------------------
+
+/** On the same grid and as fat as the pictures in ui.ts. */
+const svg = (d: string) => `<svg class="ui-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MIC = '<path d="M24 6.5c4 0 6.3 2.6 6.3 6.3v9c0 3.8-2.3 6.4-6.3 6.4s-6.3-2.6-6.3-6.4v-9c0-3.7 2.3-6.3 6.3-6.3z" fill="currentColor" stroke-width="3"/><path d="M10.5 22.5c.3 8.3 5.3 13 13.5 13s13.2-4.7 13.5-13M24 36v6"/>';
+const ICON = {
+  mic: svg(MIC),
+  off: svg(`${MIC}<path d="M8 7l32 34" stroke="var(--ui-edge, #24161a)" stroke-width="11"/><path d="M8 7l32 34" stroke="var(--cross, #dc5444)" stroke-width="5.8"/>`),
+  ear: svg('<path d="M13 19.5C13 11.5 17.5 7 24 7s11 4.5 11 11.5c0 8.5-7.5 9-7.5 16 0 7-8.5 9-11.5 3.5M19.5 20c0-7.5 9-7.5 9-.5"/>'),
+};
+
+interface Heard {
+  stream: MediaStream;
+  audio: HTMLAudioElement;
+  source: MediaStreamAudioSourceNode;
+  tap: AnalyserNode;
+  tune: BiquadFilterNode;
+  gain: GainNode;
+  pan: StereoPannerNode;
+  wall: number;
+  wallAt: number;
+  /** How loud it is here now, before the voice itself. */
+  loud: number;
+}
+
+/** Tells speech from a quiet room. */
+class Mouth {
+  level = 0;
+  talking = false;
+  private until = 0;
+  private wave = new Float32Array(1024);
+  listen(tap: AnalyserNode | undefined, now: number): void {
+    let rms = 0;
+    if (tap) {
+      tap.getFloatTimeDomainData(this.wave);
+      for (const v of this.wave) rms += v * v;
+      rms = Math.sqrt(rms / this.wave.length);
+    }
+    // 0 at a whisper, 1 at a shout.
+    const level = Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-6) + 46) / 34));
+    this.level += (level - this.level) * (level > this.level ? 0.6 : 0.2);
+    if (rms > (this.talking ? 0.006 : 0.012)) this.until = now + 350;
+    this.talking = now < this.until;
+  }
+}
+
+class Friend {
+  says: Says = { on: false, muted: false };
+  /** Silenced by me. They are not told. */
+  silenced = false;
+  name = '';
+  look = 0;
+  seat = -1;
+  /** In the host's list. Anyone else is only passing by. */
+  known = false;
+  line: 'none' | 'opening' | 'open' = 'none';
+  sender?: RTCRtpSender;
+  sending = false;
+  /** After a failure, not before this moment. */
+  again = 0;
+  stream?: MediaStream;
+  heard?: Heard;
+  mouth = new Mouth();
+  constructor(readonly id: string) {}
+}
+
+export interface Around {
+  lobby?: Lobby;
+  session?: Session;
+  /** In a match and looking at it, with no results on screen. */
+  playing: boolean;
+}
+export interface Parts {
+  around(): Around;
+  /** Turns the game down a little while someone speaks. 1 is normal. */
+  dip(to: number): void;
+  /** Where a point in the world is on screen. */
+  see(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
+  /** Seats of everyone speaking, for their bodies. */
+  talkers: Set<number>;
+}
+
+const byId = (id: string) => document.getElementById(id);
+const saved = () => { try { return localStorage.getItem('voice') ?? ''; } catch { return ''; } };
+
+export class Voice {
+  on = saved() !== '';
+  muted = saved() === 'muted';
+  /** Why there is no microphone. Listening still works. */
+  problem: '' | 'refused' | 'missing' = '';
+  readonly friends = new Map<string, Friend>();
+  private room?: Room;
+  private leaveRoom: (() => void)[] = [];
+  private tellAll: (peer?: string) => void = () => undefined;
+  private self = '';
+  /** Silenced people who left. A new page is a new peer, so they are known by name when they return. */
+  private silencedNames = new Set<string>();
+  private ctx?: AudioContext;
+  private out?: AudioNode;
+  private mic?: MediaStreamTrack;
+  /** What the line is opened with. It stays the same when the microphone changes. */
+  private stream?: MediaStream;
+  private tap?: AnalyserNode;
+  private tapped?: MediaStreamAudioSourceNode;
+  private asking = 0;
+  private mouth = new Mouth();
+  private dipped = 1;
+  private slow = 0;
+  private drawn = '';
+  private switches: HTMLButtonElement[] = [];
+  private badge = Object.assign(document.createElement('button'), { id: 'mic', type: 'button', hidden: true });
+  private list = Object.assign(document.createElement('ul'), { id: 'voices', hidden: true });
+  private signs = Object.assign(document.createElement('div'), { id: 'speaking' });
+  private signOf = new Map<Friend, HTMLElement>();
+
+  constructor(private parts: Parts) {
+    const add = (kind: string) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: `btn voice ${kind}`, onclick: () => this.turn(!this.on) });
+      this.switches.push(b);
+      return b;
+    };
+    byId('leave')?.before(add(''));
+    byId('sound')?.after(add('round'));
+    byId('quit')?.before(this.list);
+    byId('hud')?.append(this.signs);
+    document.body.append(this.badge);
+    this.badge.onclick = () => this.mute(!this.muted);
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !this.on || !this.room) return;
+      if (!(e.target as Element | null)?.closest?.('input, textarea')) this.mute(!this.muted);
+    });
+    // Browsers, phones most of all, start sound only after a touch or a key, and may stop it again.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => this.wake(), { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+    let soon = 0;
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+      clearTimeout(soon);
+      soon = window.setTimeout(() => void this.devices(), 500);
+    });
+    const frame = () => { requestAnimationFrame(frame); this.step(); };
+    requestAnimationFrame(frame);
+    // Hidden pages get no frames, but friends go on talking.
+    setInterval(() => { if (document.hidden) this.step(); }, 200);
+    this.show();
+  }
+
+  // --- On, off, muted -------------------------------------------------------------------
+
+  turn(on: boolean): void {
+    this.on = on;
+    if (on) this.muted = false;
+    this.save();
+    if (on) void this.begin();
+    else this.end();
+    this.tellAll();
+    this.show();
+  }
+
+  mute(on: boolean): void {
+    this.muted = on;
+    if (this.mic) this.mic.enabled = !on;
+    this.save();
+    this.tellAll();
+    this.send();
+    this.show();
+  }
+
+  silence(friend: Friend, on: boolean): void {
+    friend.silenced = on;
+    if (!on) this.silencedNames.delete(friend.name);
+    this.drawn = '';
+  }
+
+  private save(): void {
+    try { localStorage.setItem('voice', this.on ? (this.muted ? 'muted' : 'on') : ''); } catch { /* It is only not remembered. */ }
+  }
+
+  /** Needs a room: nobody is asked for a microphone in the menu. */
+  private async begin(): Promise<void> {
+    if (!this.on || !this.room) return;
+    this.wake();
+    if (this.mic?.readyState !== 'live') await this.take();
+  }
+
+  private end(): void {
+    this.asking++;
+    this.drop();
+    this.send();
+    for (const f of this.friends.values()) this.unhear(f);
+    this.problem = '';
+    void this.ctx?.close().catch(() => undefined);
+    this.ctx = this.out = undefined;
+    this.session('auto');
+    this.dip(1);
+    this.parts.talkers.clear();
+  }
+
+  /** iPhones play everything through the wrong speaker unless told what is going on. */
+  private session(type: string): void {
+    const s = (navigator as { audioSession?: { type: string } }).audioSession;
+    try { if (s) s.type = type; } catch { /* Older Safari. */ }
+  }
+
+  private wake(): void {
+    if (!this.on || !this.room) return;
+    if (!this.ctx) {
+      this.session('play-and-record');
+      const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+      // Five people shouting at once must not crackle.
+      const limit = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 8, ratio: 12, attack: 0.003, release: 0.2 });
+      const trim = new GainNode(ctx, { gain: 0.8 });
+      limit.connect(trim).connect(ctx.destination);
+      this.out = limit;
+      this.tapMic();
+    }
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => undefined);
+    for (const f of this.friends.values()) if (f.heard?.audio.paused) void f.heard.audio.play().catch(() => undefined);
+  }
+
+  // --- The microphone ----------------------------------------------------------------------
+
+  private async take(): Promise<void> {
+    const ask = ++this.asking;
+    try {
+      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const track = got.getAudioTracks()[0];
+      // Turned off again while the browser was asking.
+      if (ask !== this.asking || !this.on || !this.room) return got.getTracks().forEach((t) => t.stop());
+      this.drop();
+      this.mic = track;
+      track.contentHint = 'speech';
+      track.enabled = !this.muted;
+      track.onended = () => { if (this.mic === track) void this.take(); };
+      this.stream ??= new MediaStream();
+      this.stream.addTrack(track);
+      this.problem = '';
+      this.tapMic();
+      for (const f of this.friends.values()) f.sending = false;
+      this.send();
+    } catch (e) {
+      if (ask !== this.asking) return;
+      this.drop();
+      const name = (e as DOMException)?.name;
+      this.problem = name === 'NotAllowedError' || name === 'SecurityError' ? 'refused' : 'missing';
+    }
+    this.tellAll();
+    this.show();
+  }
+
+  /** Lets the microphone go, so the browser's recording light goes out. */
+  private drop(): void {
+    const { mic } = this;
+    if (!mic) return;
+    this.mic = undefined;
+    mic.onended = null;
+    mic.stop();
+    this.stream?.removeTrack(mic);
+    this.tapped?.disconnect();
+    this.tapped = this.tap = undefined;
+  }
+
+  private tapMic(): void {
+    if (!this.ctx || !this.mic) return;
+    this.tapped?.disconnect();
+    this.tap = new AnalyserNode(this.ctx, { fftSize: 1024 });
+    this.tapped = new MediaStreamAudioSourceNode(this.ctx, { mediaStream: new MediaStream([this.mic]) });
+    this.tapped.connect(this.tap);
+  }
+
+  /** Headphones went in or out. */
+  private async devices(): Promise<void> {
+    if (!this.on || !this.room || this.problem === 'refused') return;
+    if (this.mic?.readyState === 'live') {
+      // Some browsers would ask again, in the middle of a match. Those keep the microphone they have.
+      const state = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((p) => p.state, () => 'prompt');
+      if (state !== 'granted') return;
+    }
+    await this.take();
+  }
+
+  // --- The room --------------------------------------------------------------------------------
+
+  private enter(room: Room | undefined): void {
+    for (const stop of this.leaveRoom.splice(0)) stop();
+    for (const f of [...this.friends.values()]) this.forget(f);
+    this.silencedNames.clear();
+    this.self = '';
+    this.tellAll = () => undefined;
+    this.room = room;
+    if (!room) {
+      if (this.on) this.end();
+      return this.show();
+    }
+    void room.getSelf().then((s) => { if (this.room === room) this.self = s.peerId; }, () => undefined);
+    const action = room.makeAction<any>('voice');
+    const friend = (id: string) => {
+      let f = this.friends.get(id);
+      if (!f) this.friends.set(id, (f = new Friend(id)));
+      return f;
+    };
+    this.tellAll = (peer) => {
+      const says: Says = { on: this.on, muted: this.muted || !this.mic };
+      void action.send(says as any, peer ? { target: peer } : undefined).catch(() => undefined);
+    };
+    this.leaveRoom = [
+      action.onMessage((m: unknown, { peerId }: { peerId: string }) => {
+        const says = (m && typeof m === 'object' ? m : {}) as Partial<Says>;
+        friend(peerId).says = { on: says.on === true, muted: says.muted === true };
+      }) as () => void,
+      room.onPeerJoin(({ peerId }) => { friend(peerId); this.tellAll(peerId); }, { replay: true }),
+      room.onPeerLeave(({ peerId }) => { const f = this.friends.get(peerId); if (f) this.forget(f); }),
+      room.onPeerStream((stream, { peerId }) => {
+        const f = friend(peerId);
+        this.unhear(f);
+        f.stream = stream;
+      }, { replay: true }),
+    ];
+    if (this.on) void this.begin();
+    this.show();
+  }
+
+  private forget(f: Friend): void {
+    if (f.silenced && f.name) this.silencedNames.add(f.name);
+    // The connection may live on for a moment. My voice does not.
+    if (f.sender) void f.sender.replaceTrack(null).catch(() => undefined);
+    f.sending = false;
+    this.unhear(f);
+    this.friends.delete(f.id);
+    this.signOf.get(f)?.remove();
+    this.signOf.delete(f);
+  }
+
+  // --- Sending -----------------------------------------------------------------------------------
+
+  private get seat(): number {
+    return this.parts.around().session?.me ?? -1;
+  }
+
+  /** Opens and closes the line to each friend. Once open it stays, and is only filled or left empty: that is instant. */
+  private send(): void {
+    const world = this.parts.around().session?.world;
+    const me = { mic: !!this.mic, on: this.on, muted: this.muted, seat: this.seat };
+    for (const f of this.friends.values()) {
+      const want = sends(me, f, world, f.sending);
+      if (want === f.sending) continue;
+      f.sending = want;
+      if (f.line === 'open') void f.sender!.replaceTrack(want ? this.mic! : null).catch(() => undefined);
+      else if (want && f.line === 'none') {
+        if (performance.now() < f.again) f.sending = false;
+        else void this.open(f);
+      }
+    }
+  }
+
+  private async open(f: Friend): Promise<void> {
+    const { room, stream } = this;
+    f.line = 'opening';
+    try {
+      await room!.addStream(stream!, { target: f.id });
+      const senders = room!.getPeers()[f.id]?.connection?.getSenders() ?? [];
+      const sender = senders.find((s) => s.track?.kind === 'audio');
+      if (!sender) throw new Error('no line');
+      f.sender = sender;
+      f.line = 'open';
+      // Things may have changed while it opened.
+      const now = this.friends.get(f.id) === f && f.sending ? this.mic ?? null : null;
+      if (sender.track !== now) await sender.replaceTrack(now);
+      const how = sender.getParameters();
+      for (const e of how.encodings) e.maxBitrate = RATE;
+      if (how.encodings.length) await sender.setParameters(how).catch(() => undefined);
+    } catch {
+      if (f.line === 'opening') { f.line = 'none'; f.sending = false; f.again = performance.now() + 2000; }
+    }
+  }
+
+  // --- Hearing -------------------------------------------------------------------------------------
+
+  private hear(f: Friend): Heard | undefined {
+    const { ctx, out } = this;
+    if (f.heard || !f.stream || !ctx || !out || !f.stream.getAudioTracks().length) return f.heard;
+    // Chrome gives Web Audio nothing from a friend unless a player holds the stream too. It stays silent.
+    const audio = new Audio();
+    audio.muted = true;
+    audio.srcObject = f.stream;
+    void audio.play().catch(() => undefined);
+    const source = new MediaStreamAudioSourceNode(ctx, { mediaStream: f.stream });
+    const tap = new AnalyserNode(ctx, { fftSize: 1024 });
+    const tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 14000, Q: 0.4 });
+    const gain = new GainNode(ctx, { gain: 0 });
+    const pan = new StereoPannerNode(ctx);
+    source.connect(tap);
+    source.connect(tune).connect(gain).connect(pan).connect(out);
+    return (f.heard = { stream: f.stream, audio, source, tap, tune, gain, pan, wall: 0, wallAt: -1, loud: 0 });
+  }
+
+  private unhear(f: Friend): void {
+    const h = f.heard;
+    if (!h) return;
+    f.heard = undefined;
+    for (const n of [h.source, h.tap, h.tune, h.gain, h.pan]) n.disconnect();
+    h.audio.srcObject = null;
+  }
+
+  private place(f: Friend, h: Heard, world: World | undefined, me: number, now: number): void {
+    const how = f.known && !f.silenced && f.says.on ? hears(me, f.seat, world) : 'no';
+    let [gain, pan, tune] = [how === 'plain' ? 0.9 : 0, 0, 14000];
+    if (how === 'placed') {
+      const [ear, from] = [world!.players[me], world!.players[f.seat]];
+      const d = apart(ear, from);
+      if (d > 2 && d < FAR && now - h.wallAt > 250) {
+        const blocked = clearLine({ x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) }, from) ? 0 : 1;
+        h.wall = h.wallAt < 0 ? blocked : h.wall + (blocked - h.wall) * 0.6;
+        h.wallAt = now;
+      } else if (d <= 2) h.wall *= 0.9;
+      ({ gain, pan, tune } = placed(ear, from, h.wall));
+    }
+    h.loud = gain;
+    const t = this.ctx!.currentTime;
+    h.gain.gain.setTargetAtTime(gain, t, 0.05);
+    h.pan.pan.setTargetAtTime(pan, t, 0.05);
+    h.tune.frequency.setTargetAtTime(tune, t, 0.06);
+  }
+
+  // --- All the time -----------------------------------------------------------------------------------
+
+  private step(): void {
+    const { lobby, session, playing } = this.parts.around();
+    if (lobby?.room !== this.room) this.enter(lobby?.room);
+    if (!this.room) return;
+    const now = performance.now();
+    const slow = now - this.slow > 200;
+    if (slow) {
+      this.slow = now;
+      this.meet(lobby!);
+    }
+    this.send();
+    const { talkers } = this.parts;
+    talkers.clear();
+    let loudest = 0;
+    if (this.on) {
+      const me = this.seat;
+      this.mouth.listen(this.muted ? undefined : this.tap, now);
+      if (this.mouth.talking) talkers.add(me);
+      this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
+      for (const f of this.friends.values()) {
+        const h = this.hear(f);
+        if (h) this.place(f, h, session?.world, me, now);
+        f.mouth.listen(h && h.loud > 0 ? h.tap : undefined, now);
+        if (!f.mouth.talking) continue;
+        talkers.add(f.seat);
+        loudest = Math.max(loudest, h!.loud);
+      }
+    }
+    this.dip(1 - 0.4 * Math.min(1, loudest * 2));
+    this.sign(playing ? session : undefined);
+    if (slow) this.show();
+  }
+
+  private dip(to: number): void {
+    if (Math.abs(to - this.dipped) < 0.04 && !(to === 1 && this.dipped !== 1)) return;
+    this.dipped = to;
+    this.parts.dip(to);
+  }
+
+  /** Who sits where. The host says so, so nobody can pass for someone else. */
+  private meet(lobby: Lobby): void {
+    for (const f of this.friends.values()) {
+      const row = lobby.who.find((w) => w.peer === f.id);
+      f.known = !!row;
+      if (!row) continue;
+      f.seat = row.seat;
+      f.look = row.look;
+      if (!f.name && this.silencedNames.delete(row.name)) f.silenced = true;
+      f.name = row.name;
+    }
+  }
+
+  // --- On screen ----------------------------------------------------------------------------------------
+
+  /** Waves over a friend you both hear and see. Never over someone hiding or behind a wall. */
+  private sign(session: Session | undefined): void {
+    for (const f of this.friends.values()) {
+      const p = session?.world.players[f.seat];
+      const me = session?.world.players[session.me];
+      let sign = this.signOf.get(f);
+      const show = !!p && !!me && this.on && f.mouth.talking && !!f.heard && f.heard.wall < 0.5 && p.hiding < 0 && apart(me, p) < 20
+        && (p.status !== 'ghost' || me.status === 'ghost') && p.status !== 'escaped';
+      const at = show ? this.parts.see(p.x, p.y + (p.role === 'killer' ? 2.9 : p.limp > 0 || p.status === 'down' ? 1.5 : 2.28), p.z) : undefined;
+      if (!at || at.behind) {
+        if (sign) sign.hidden = true;
+        continue;
+      }
+      if (!sign) {
+        sign = Object.assign(document.createElement('i'), { innerHTML: '<b></b><b></b><b></b>' });
+        this.signs.append(sign);
+        this.signOf.set(f, sign);
+      }
+      sign.hidden = false;
+      sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      sign.style.setProperty('--level', f.mouth.level.toFixed(2));
+    }
+  }
+
+  private show(): void {
+    const { lobby, session, playing } = this.parts.around();
+    document.body.classList.toggle('playing', playing);
+    this.faces(lobby, session);
+    const state = !this.on ? 'off' : this.problem ? 'ear' : 'mic';
+    const key = [state, this.muted, !!this.mic, !!this.room, !!session].join();
+    if (key === this.drawn) return;
+    this.drawn = key;
+    const label = { off: 'Voice off', mic: 'Voice on', ear: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
+    for (const b of this.switches) {
+      const round = b.classList.contains('round');
+      b.innerHTML = round ? ICON[state] : `${ICON[state]}<span>${label}</span>`;
+      if (round) b.title = label;
+      if (round) b.setAttribute('aria-label', label);
+      b.setAttribute('aria-pressed', String(this.on));
+    }
+    // Alone there is nobody to talk to.
+    if (this.switches[1]) this.switches[1].hidden = !this.room;
+    this.badge.hidden = !this.on || !this.room;
+    this.badge.className = this.problem ? 'deaf' : this.muted ? 'muted' : '';
+    this.badge.disabled = !this.mic;
+    this.badge.innerHTML = this.problem ? ICON.ear : `${this.muted ? ICON.off : ICON.mic}<kbd>T</kbd>`;
+    this.badge.setAttribute('aria-label', this.problem ? label : this.muted ? 'Unmute' : 'Mute');
+  }
+
+  /** The little microphones on faces, in the waiting room and on the pause screen. */
+  private faces(lobby: Lobby | undefined, session: Session | undefined): void {
+    const rows = document.querySelectorAll<HTMLElement>('#members > li:not(.empty)');
+    if (!session) rows.forEach((row, i) => {
+      const who = lobby?.who[i];
+      const f = who && this.friends.get(who.peer);
+      const self = !!who && (who.peer === this.self || (!who.peer && lobby!.hosting));
+      const on = self ? this.on : !!f?.says.on;
+      row.classList.toggle('speaks', self ? this.mouth.talking : !!f?.mouth.talking);
+      let b = row.querySelector<HTMLButtonElement>('.hush');
+      if (!on) return b?.remove();
+      if (!b) (row.querySelector('.sign') ?? row).append((b = Object.assign(document.createElement('button'), { type: 'button', className: 'hush' })));
+      this.paint(b, f, self);
+    });
+    const talking = [...this.friends.values()].filter((f) => f.known && f.says.on && this.on);
+    this.list.hidden = !talking.length || !session;
+    if (this.list.hidden) return;
+    for (const old of [...this.list.children]) if (!talking.some((f) => f.id === (old as HTMLElement).dataset.peer)) old.remove();
+    for (const f of talking) {
+      let row = [...this.list.children].find((r) => (r as HTMLElement).dataset.peer === f.id) as HTMLElement | undefined;
+      if (!row) {
+        row = document.createElement('li');
+        row.dataset.peer = f.id;
+        const mug = Object.assign(document.createElement('button'), { type: 'button', onclick: () => this.silence(f, !f.silenced) });
+        mug.append(Object.assign(document.createElement('img'), { src: `/art/face-${f.look}.webp`, alt: '', width: 144, height: 144 }));
+        row.append(mug, Object.assign(document.createElement('span'), { className: 'hush' }), Object.assign(document.createElement('b'), { textContent: f.name }));
+        this.list.append(row);
+      }
+      row.classList.toggle('off', f.silenced);
+      row.classList.toggle('speaks', f.mouth.talking);
+      const mug = row.querySelector('button')!;
+      mug.setAttribute('aria-label', `${f.silenced ? 'Unmute' : 'Mute'} ${f.name}`);
+      this.paint(row.querySelector<HTMLElement>('.hush')!, f, false);
+    }
+  }
+
+  private paint(b: HTMLElement, f: Friend | undefined, self: boolean): void {
+    const crossed = self ? this.muted : !!f?.silenced;
+    const quiet = self ? !this.mic : !!f?.says.muted;
+    const key = `${crossed}${quiet}`;
+    if (b.dataset.is === key) return;
+    b.dataset.is = key;
+    b.classList.toggle('off', crossed);
+    b.innerHTML = crossed || quiet ? ICON.off : ICON.mic;
+    if (!(b instanceof HTMLButtonElement)) return;
+    b.setAttribute('aria-label', self ? (this.muted ? 'Unmute' : 'Mute') : `${crossed ? 'Unmute' : 'Mute'} ${f?.name ?? ''}`);
+    b.onclick = () => { self ? this.mute(!this.muted) : f && this.silence(f, !f.silenced); this.show(); };
+  }
+
+  /** For the tests: the level heard from each friend in each ear is measured on `out`. */
+  get insides() {
+    return { ctx: this.ctx, out: this.out, mic: this.mic, dipped: this.dipped };
+  }
+}

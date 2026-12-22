@@ -1,0 +1,607 @@
+/**
+ * What you hold, through your own eyes: no hands, only the thing itself, low on the right. Each thing hangs from the
+ * camera with its own weight: heavy ones sit lower, come later when you turn and swing slower.
+ * Places are given from the eye: +x right, +y up, +z ahead.
+ */
+import * as THREE from 'three';
+import type { ItemKind, Player } from '../sim/game';
+import { clamp } from '../sim/island';
+import { Pose, angleBetween } from '../sim/move';
+import { HELD, type Body as Shape } from './bodies';
+import { OwnArms } from './ownarms';
+import { OwnSigns } from './ownsigns';
+import { makeItem } from './things';
+import { Spring, beat, step, type Motion } from './motion';
+
+const { sin, abs, min, max, exp, PI } = Math;
+const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const FINGERS = typeof matchMedia !== 'undefined' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+// --- How each thing is held --------------------------------------------------------------------------------------
+
+/** Food fits in one hand. */
+export type Snack = 'coconut' | 'fish';
+interface Way {
+  /** Where its middle is: 1 is the right or the upper edge of the picture. Then metres ahead. */
+  at: readonly [x: number, y: number, ahead: number];
+  /** Its longest side, in metres. */
+  long: number;
+  /** Pitch, yaw and roll at rest. */
+  turn: readonly [number, number, number];
+  /** 0 weighs nothing, 1 takes both arms. */
+  heavy: number;
+}
+const LANTERN: Way = { at: [0.57, -0.28, 0.96], long: 1, turn: [0, 0, 0], heavy: 0.3 };
+const WAYS: Partial<Record<ItemKind, Way>> = {
+  'fuel can': { at: [0.56, -0.74, 1.02], long: 0.52, turn: [-0.12, 3.62, 0.08], heavy: 0.85 },
+  battery: { at: [0.56, -0.74, 1.04], long: 0.47, turn: [-0.12, 3.5, 0.1], heavy: 1 },
+  propeller: { at: [0.56, -0.7, 1.0], long: 0.54, turn: [0.1, 3.5, 0.25], heavy: 0.6 },
+  totem: { at: [0.58, -0.6, 1.06], long: 0.51, turn: [0.1, -0.36, -0.05], heavy: 0.9 },
+  coconut: { at: [0.54, -0.68, 0.72], long: 0.19, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
+  fish: { at: [0.54, -0.64, 0.74], long: 0.32, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
+};
+const PLAIN = WAYS['fuel can']!;
+
+/**
+ * Killers' weapons: seconds from the blow, the grip (as `at` above), the way it points, and the way its back or its
+ * striking face turns. The grip stays at or under the edge of the picture, where the fist would be.
+ */
+type Moment = number[];
+const RESTS: Record<string, Moment> = {
+  fisherman: [0.8, -1.06, 0.82, -0.1, 0.86, 0.42, 0.9, 0.2, -0.3],
+  hermit: [0.84, -1.16, 0.92, -0.02, 0.8, 0.62, -0.85, 0.05, 0.5],
+  clown: [0.88, -1.38, 1.0, 0.0, 0.76, 0.66, -0.8, 0.0, 0.6],
+};
+const SWINGS: Record<string, Moment[]> = {
+  // A flat rake from right to left, point first.
+  fisherman: [
+    [-0.3, 0.74, -1.0, 0.78, 0.0, 0.9, 0.34, 0.9, 0.05, -0.3],
+    [-0.16, 0.82, -0.86, 0.7, 0.1, 0.97, 0.02, 0.92, -0.18, 0.25],
+    [-0.05, 0.86, -0.82, 0.68, 0.18, 0.96, -0.1, 0.9, -0.28, 0.3],
+    [0.0, 0.54, -0.86, 0.78, 0.02, 0.72, 0.7, 0.95, 0.12, -0.2],
+    [0.05, 0.02, -0.92, 0.86, -0.32, 0.42, 0.85, 0.75, 0.62, -0.05],
+    [0.11, -0.44, -1.06, 0.82, -0.7, 0.18, 0.68, 0.38, 0.9, 0.2],
+    [0.24, -0.62, -1.3, 0.72, -0.86, -0.1, 0.48, 0.2, 0.95, 0.2],
+    [0.4, -0.1, -1.6, 0.7, -0.5, 0.5, 0.6, 0.6, 0.7, 0.0],
+  ],
+  // A chop from high on the right down to the left knee.
+  hermit: [
+    [-0.3, 0.76, -1.06, 0.88, 0.05, 0.92, 0.36, -0.85, 0.1, 0.45],
+    [-0.16, 0.74, -0.74, 0.8, 0.12, 0.97, -0.05, -0.8, 0.25, 0.5],
+    [-0.05, 0.74, -0.68, 0.78, 0.16, 0.94, -0.2, -0.75, 0.35, 0.5],
+    [0.0, 0.46, -0.8, 0.84, 0.02, 0.62, 0.78, -0.6, -0.6, 0.45],
+    [0.05, 0.12, -0.98, 0.86, -0.22, 0.02, 0.98, -0.45, -0.86, 0.05],
+    [0.11, -0.1, -1.18, 0.84, -0.34, -0.26, 0.9, -0.4, -0.85, -0.3],
+    [0.24, -0.16, -1.3, 0.8, -0.36, -0.3, 0.88, -0.4, -0.85, -0.3],
+    [0.42, 0.24, -1.5, 0.8, -0.2, 0.4, 0.88, -0.7, -0.5, 0.2],
+  ],
+  // Both hands, over the head and straight down. It stays down longest.
+  clown: [
+    [-0.3, 0.72, -1.2, 0.95, 0, 0.9, 0.42, -0.85, 0.0, 0.5],
+    [-0.16, 0.44, -0.62, 0.84, 0.03, 0.99, 0.02, -0.75, 0.1, 0.65],
+    [-0.05, 0.36, -0.54, 0.82, 0.04, 0.95, -0.24, -0.7, 0.16, 0.7],
+    [0.0, 0.2, -0.62, 0.86, -0.02, 0.66, 0.75, -0.55, -0.6, 0.5],
+    [0.05, 0.12, -1.02, 0.92, -0.05, 0.02, 0.99, -0.3, -0.95, 0.03],
+    [0.1, 0.1, -1.26, 0.92, -0.06, -0.24, 0.96, -0.28, -0.92, -0.25],
+    [0.32, 0.1, -1.3, 0.9, -0.06, -0.22, 0.96, -0.28, -0.92, -0.22],
+    [0.54, 0.34, -1.6, 0.92, -0.03, 0.4, 0.9, -0.6, -0.5, 0.3],
+  ],
+  // The fisherman throws his hook.
+  cast: [
+    [-0.55, 0.56, -0.8, 0.76, 0.1, 0.95, 0.2, 0.9, 0, -0.2],
+    [-0.36, 0.7, -0.4, 0.64, 0.3, 0.9, -0.2, 0.9, -0.2, 0.3],
+    [-0.09, 0.74, -0.32, 0.6, 0.35, 0.86, -0.35, 0.9, -0.3, 0.3],
+    [0.02, 0.3, -0.5, 0.9, -0.05, 0.4, 0.9, 0.95, 0.2, 0],
+    [0.16, 0.2, -0.8, 0.98, -0.1, 0.05, 1, 0.95, 0.2, 0],
+    [0.42, 0.4, -1.2, 0.85, -0.1, 0.5, 0.85, 0.92, 0.2, -0.1],
+  ],
+};
+/** Your own hands, seen from the eye: seconds, the palm (right for the right hand, up, ahead) and the way its back looks. */
+const PUNCH: Moment[] = [
+  [0, 0.36, -0.42, 0.42, 0.9, 0.5, 0],
+  [0.016, 0.31, -0.3, 0.46, 0.9, 0.5, 0],
+  [0.058, 0.05, -0.125, 0.78, 0.25, 1, 0],
+  [0.08, 0.05, -0.125, 0.78, 0.25, 1, 0],
+  [0.16, 0.19, -0.27, 0.56, 0.6, 0.8, 0],
+  [0.28, 0.32, -0.56, 0.42, 0.9, 0.5, 0],
+];
+/** Resting in the water, palms down. */
+const FLOAT: Moment = [0.3, -0.225, 0.52, 0.1, 1, 0];
+/** One stroke, from 0 to 1, in step with the one others see: over the water, in flat, press out and back. */
+const STROKE: Moment[] = [
+  [0, 0.31, -0.18, 0.5, 0.25, 1, 0],
+  [0.25, 0.14, -0.17, 0.72, 0.05, 1, 0],
+  [0.36, 0.18, -0.2, 0.71, -0.25, 1, 0],
+  [0.55, 0.37, -0.26, 0.58, -0.55, 0.8, 0],
+  [0.75, 0.46, -0.42, 0.36, -0.1, 1, 0],
+  [0.88, 0.42, -0.3, 0.38, 0.25, 1, 0],
+  [1, 0.31, -0.18, 0.5, 0.25, 1, 0],
+];
+const HEFT: Record<string, number> = { fisherman: 0.3, hermit: 0.6, clown: 1 };
+/** How long the blow lasts, and when the weapon is back at rest. */
+const BACK = 0.86;
+
+// --- Drawing over the world --------------------------------------------------------------------------------------
+
+/** Draws a thing in front of the whole world, so what you hold never sticks into a wall. It keeps its light and shape. */
+export function inFront(thing: THREE.Object3D, on: boolean): void {
+  if (!!thing.userData.inFront === on) return;
+  thing.userData.inFront = on;
+  thing.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const gl = (r: THREE.WebGLRenderer) => r.getContext();
+    if (o.userData.asMade === undefined) o.userData.asMade = [o.onBeforeRender, o.onAfterRender, o.frustumCulled];
+    const [before, after, culled] = o.userData.asMade as [typeof o.onBeforeRender, typeof o.onAfterRender, boolean];
+    o.frustumCulled = on ? false : culled;
+    o.onBeforeRender = !on ? before : (...a) => { before.apply(o, a); gl(a[0]).depthRange(0, 0.02); };
+    o.onAfterRender = !on ? after : (...a) => { after.apply(o, a); gl(a[0]).depthRange(0, 1); };
+  });
+}
+
+/** The middle of a thing and its longest side, as it was made. */
+interface Size { middle: THREE.Vector3; long: number; wide: number }
+const [BOX, PART] = [new THREE.Box3(), new THREE.Box3()];
+export function sizeOf(thing: THREE.Object3D): Size {
+  let size = thing.userData.size as Size | undefined;
+  if (size) return size;
+  // Only what is solid and to be seen, wherever the thing is right now.
+  thing.updateWorldMatrix(true, true);
+  const back = thing.matrixWorld.clone().invert();
+  BOX.makeEmpty();
+  thing.traverseVisible((o) => {
+    if (!(o instanceof THREE.Mesh) || o.geometry instanceof THREE.InstancedBufferGeometry || (o.material as THREE.Material).transparent) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    BOX.union(PART.copy(o.geometry.boundingBox!).applyMatrix4(BASIS.multiplyMatrices(back, o.matrixWorld)));
+  });
+  if (BOX.isEmpty()) return { middle: vec(), long: 0.6, wide: 0.3 };
+  const side = BOX.getSize(X);
+  size = { middle: BOX.getCenter(vec()), long: max(side.x, side.y, side.z), wide: side.x };
+  return (thing.userData.size = size);
+}
+
+// --- Weight -----------------------------------------------------------------------------------------------------
+
+/** What the body does to anything it holds, this frame. */
+interface Body {
+  /** How fast you look round and up, radians a second. */
+  turn: number; nod: number;
+  /** Where you are in your steps: a foot lands at every PI. How much you walk, and how much of that is running. */
+  gait: number; pace: number; run: number;
+  /** Metres a second into the ground, this very frame. */
+  landed: number;
+  /** Upward speed while in the air. */
+  vy: number;
+  breath: number;
+  shake: number;
+}
+
+/** One held thing: comes up from below, and is late for everything by its own weight. */
+class Weight {
+  readonly at = vec();
+  readonly turn = new THREE.Quaternion();
+  up = 0;
+  private rise: Spring;
+  private x: Spring; private y: Spring; private z: Spring;
+  private side: Spring; private nod: Spring;
+  constructor(private heavy: number) {
+    const quick = 14 - heavy * 6;
+    this.rise = new Spring(0, 13 - heavy * 3.5, 0.68 + heavy * 0.14);
+    this.x = new Spring(0, quick, 0.62);
+    this.y = new Spring(0, quick, 0.5);
+    this.z = new Spring(0, quick, 0.7);
+    this.side = new Spring(0, quick * 0.8, 0.42);
+    this.nod = new Spring(0, quick * 0.85, 0.5);
+  }
+  show(on: boolean, dt: number): number { return (this.up = clamp(this.rise.step(on ? 1 : 0, dt), 0, 1.06)); }
+  set(v: number): void { this.rise.x = this.up = v; this.rise.v = 0; }
+  /** Forget all swaying. */
+  calm(): void { for (const s of [this.x, this.y, this.z, this.side, this.nod]) s.x = s.v = 0; }
+  /** Something pushes it: metres a second. */
+  push(x: number, y: number, z: number): void { this.x.v += x; this.y.v += y; this.z.v += z; }
+
+  /** Works out `at` and `turn`, seen from the eye. `much` is less while something else moves it. */
+  carry(x: number, y: number, z: number, [pitch, yaw, roll]: readonly [number, number, number], b: Body, dt: number, much = 1): void {
+    const { heavy } = this;
+    // The feet move it: down as each lands, a little later the heavier it is, and over to that side.
+    const late = b.gait - 0.35 - heavy * 0.45;
+    const lift = Math.sqrt(sin(late) ** 2 + 0.05) - 0.66;
+    const tall = (0.024 + heavy * 0.008 + b.run * 0.01) * b.pace;
+    const wide = (0.021 + heavy * 0.009 + b.run * 0.008) * b.pace;
+    if (b.landed) { this.y.v -= min(1.5, b.landed * (0.13 + heavy * 0.05)); this.nod.v += min(1.6, b.landed * 0.16); }
+    const lag = 0.021 + heavy * 0.011;
+    const dx = this.x.step(clamp(b.turn * lag, -0.17, 0.17), dt);
+    const dy = this.y.step(clamp(b.nod * lag, -0.12, 0.12) - clamp(b.vy * 0.007, -0.05, 0.05), dt);
+    const dz = this.z.step(0, dt);
+    const roll2 = this.side.step(clamp(b.turn * 0.05, -0.3, 0.3), dt);
+    const nod2 = this.nod.step(clamp(-b.nod * 0.035, -0.2, 0.2), dt);
+    this.at.set(
+      x + (dx + sin(late) * wide + b.shake) * much,
+      y + (dy + lift * tall + b.breath * (1 + heavy * 0.4) - b.run * b.pace * 0.025) * much - max(0, 1 - this.up) * (0.62 + heavy * 0.2) * z,
+      z + dz - abs(dx) * 0.3,
+    );
+    const lean = sin(late) * (0.045 + b.run * 0.015) * b.pace;
+    this.turn.setFromEuler(E.set(pitch + (nod2 + lift * 0.05 * b.pace + b.breath * 1.2) * much - (1 - min(1, this.up)) * 0.7, yaw - (roll2 * 0.5 + lean) * much, roll - (roll2 + lean) * much, 'YXZ'));
+  }
+}
+
+const [X, Y, Z, P] = [vec(), vec(), vec(), vec()];
+const BASIS = new THREE.Matrix4();
+const TO = new THREE.Quaternion();
+const INV = new THREE.Quaternion();
+const E = new THREE.Euler();
+const NONE = [0, 0, 0] as const;
+const GOAL = new Array<number>(9).fill(0);
+
+// --- Your own eyes -----------------------------------------------------------------------------------------------
+
+export class FirstPerson {
+  readonly root = new THREE.Group();
+  /** Where the lantern hangs, the middle of a load and of the food, in the person's own space. */
+  readonly lantern = vec();
+  readonly load = vec();
+  readonly snack = vec();
+  /** How a load is turned, in the person's own space, and how long it looks. */
+  readonly loadTurn = new THREE.Quaternion();
+  loadLong = 0.5;
+  /** What your view does by itself: metres ahead, then pitch and roll. */
+  readonly kick = { ahead: 0, pitch: 0, roll: 0 };
+  /** The lantern is out. */
+  get lit(): boolean { return this.lamp.up > 0.03; }
+
+  private lamp = new Weight(LANTERN.heavy);
+  private hug = new Weight(1);
+  private bite = new Weight(0.1);
+  private blade: Weight;
+  private loaded?: ItemKind;
+  private now: number[] = [];
+  private yaw = NaN;
+  private pitch = 0;
+  private pace = 0;
+  private run = 0;
+  private fresh = true;
+  private food: Partial<Record<Snack, THREE.Object3D>> = {};
+  private had = -1;
+  private look = 0;
+  private hit = 0;
+  private late = 0;
+  private struck = false;
+  private punched = 9;
+  private quick = 0;
+  private trail?: Trail;
+  private arms?: OwnArms;
+  private signs = new OwnSigns();
+  private wet = 0;
+
+  constructor(private key: string, private weapon?: THREE.Mesh, private shape?: Shape) {
+    this.blade = new Weight(HEFT[key] ?? 0.5);
+  }
+
+  /** Out of sight. */
+  hide(): void {
+    this.root.visible = false;
+    this.fresh = true;
+    if (this.weapon) inFront(this.weapon, false);
+  }
+
+  /** The swing bit into something: it sticks for a moment. */
+  jar(): void {
+    this.hit = 0.075;
+  }
+
+  /** What is being carried. A new thing starts from below. */
+  take(kind: ItemKind): Way {
+    const way = WAYS[kind] ?? PLAIN;
+    if (this.loaded !== kind) {
+      this.loaded = kind;
+      this.hug = new Weight(way.heavy);
+    }
+    return way;
+  }
+
+  /** `eye` is the camera, already where it will be this frame. */
+  update(p: Player, m: Motion, person: THREE.Object3D, eye: THREE.PerspectiveCamera, dt: number, time: number, snack: Snack): void {
+    const { root, kick, fresh } = this;
+    root.visible = true;
+    // --- The body ---
+    const way = Z.set(0, 0, -1).applyQuaternion(eye.quaternion);
+    const yaw = Math.atan2(way.x, way.z);
+    const pitch = Math.asin(clamp(-way.y, -1, 1));
+    if (fresh) { this.yaw = yaw; this.pitch = pitch; }
+    const h = max(dt, 0.004);
+    const big = m.isKiller;
+    const ground = p.grounded && p.status === 'up' && p.pose !== Pose.swim ? 1 : 0;
+    const swim = p.pose === Pose.swim ? 1 : 0;
+    this.pace += (ground * min(1, p.speed / 4) - this.pace) * (1 - exp(-9 * dt));
+    this.run += (ground * step(4.2, 6.4, p.speed) - this.run) * (1 - exp(-7 * dt));
+    const body: Body = {
+      turn: clamp(angleBetween(this.yaw, yaw) / h, -7, 7), nod: clamp((pitch - this.pitch) / h, -5, 5),
+      gait: swim ? time * 2.1 : m.cycle * PI * 2, pace: max(this.pace, swim * 0.8), run: this.run,
+      landed: m.landed, vy: ground || swim ? 0 : p.vy,
+      breath: sin(time * (1.6 + m.panting * 3.6)) * (0.0065 + 0.008 * m.panting),
+      shake: sin(time * 43) * 0.003 * m.afraid,
+    };
+    this.yaw = yaw;
+    this.pitch = pitch;
+    INV.copy(person.quaternion).invert();
+    root.quaternion.copy(INV).multiply(eye.quaternion);
+    root.position.copy(eye.position).sub(person.position).applyQuaternion(INV).divide(person.scale);
+
+    // --- The picture: how far it reaches at one metre ---
+    const tall = Math.tan((eye.fov * PI) / 360);
+    const wide = min(tall * eye.aspect, 1.42);
+    const upright = eye.aspect < 1;
+    // Thumbs and their buttons need the corner of a phone.
+    const inX = FINGERS && !upright ? 0.85 : 1;
+    // Upright there is little room to the side: everything is further off, and what is short sits above the thumbs.
+    const far = upright ? 1.5 : 1;
+    const [px, py] = [(x: number, z: number) => x * wide * inX * z, (y: number, z: number) => y * tall * z];
+
+    // --- A swing, a punch or a throw moves your whole view ---
+    if (this.hit > 0) { this.hit -= dt; this.late += dt; } else this.late = max(0, this.late - dt * 0.5);
+    const raw = m.swingTime(p);
+    const t = raw > 0 ? max(0.02, raw - this.late) : raw;
+    let [ahead, nod, tilt] = [0, 0, 0];
+    if (big) {
+      const wind = step(-0.3, -0.08, t) * (1 - step(-0.02, 0.05, t));
+      const cut = step(-0.03, 0.06, t) * (1 - step(0.12, 0.55, t));
+      const flat = this.key === 'fisherman' ? 1 : this.key === 'hermit' ? 0.55 : 0.08;
+      ahead = -0.08 * wind + 0.2 * cut;
+      nod = -0.022 * wind + 0.052 * cut * (1.35 - flat);
+      tilt = 0.026 * wind * flat - 0.05 * cut * flat;
+    } else if (m.punch < 0.36) {
+      // The shoulder goes first: a short lunge, then back on your heels.
+      const out = step(-0.02, 0.06, m.punch) * (1 - step(0.09, 0.34, m.punch));
+      ahead = 0.24 * out;
+      nod = 0.02 * out;
+      tilt = (m.fist ? -1 : 1) * 0.022 * out;
+    } else if (m.toss < 0.34) {
+      const out = 1 - step(0.06, 0.34, m.toss);
+      nod = 0.018 * out;
+      ahead = 0.08 * out;
+    }
+    const follow = 1 - exp(-34 * dt);
+    const was = kick.ahead;
+    kick.ahead += (ahead - kick.ahead) * follow;
+    kick.pitch += (nod - kick.pitch) * follow;
+    kick.roll += (tilt - kick.roll) * follow;
+    // What you hold is late for all of it.
+    const shove = -(kick.ahead - was) * 9;
+    if (!big && m.punch < this.punched) for (const w of [this.lamp, this.bite]) w.push(0.25, -0.5, 0);
+    this.punched = m.punch;
+
+    // --- What is in hand ---
+    const up = p.status === 'up' && p.limp <= 0;
+    const free = up && p.carry < 0 && p.grip < 0;
+    const swims = up && p.pose === Pose.swim;
+    const tucked = swims || p.pose === Pose.climb || p.pose === Pose.dive || p.pose === Pose.slide || p.pose === Pose.rise;
+    const lit = p.lantern && free && !tucked && !big && p.hold <= 0;
+    if (fresh) {
+      for (const w of [this.lamp, this.hug, this.bite, this.blade]) w.calm();
+      this.lamp.set(lit ? 1 : 0);
+      this.hug.set(p.carry >= 0 ? 1 : 0);
+      this.blade.set(big && free ? 1 : 0);
+      this.bite.set(0);
+      this.had = p.food;
+      this.look = 0;
+    }
+    // Food you just found comes up to be seen. With the lantern in hand it then goes back into a pocket.
+    if (p.food > this.had) { this.look = 1.5; this.bite.set(0); this.bite.calm(); }
+    if (p.food < this.had) { this.look = 0; this.bite.set(0); }
+    this.had = p.food;
+    this.look -= dt;
+
+    const out = (a: THREE.Vector3, from: THREE.Vector3) => a.set(from.x, from.y, -from.z).applyQuaternion(root.quaternion).add(root.position);
+    const put = (w: Weight, at: Way['at'], turn: Way['turn']) => {
+      w.push(0, 0, shove);
+      const z = at[2] * far;
+      w.carry(px(at[0] * (upright ? 1.15 : 1), z), upright ? 0.17 * tall * z * (w === this.lamp ? -1 : -2) : py(at[1], z), z, turn, body, dt);
+    };
+    this.lamp.show(lit, dt);
+    put(this.lamp, LANTERN.at, NONE);
+    out(this.lantern, this.lamp.at);
+
+    if (p.carry < 0) { this.hug.set(0); this.loaded = undefined; } else {
+      const hold = WAYS[this.loaded ?? 'fuel can'] ?? PLAIN;
+      this.hug.show(true, dt);
+      put(this.hug, hold.at, hold.turn);
+      out(this.load, this.hug.at);
+      this.loadLong = hold.long;
+      this.loadTurn.copy(root.quaternion).multiply(this.hug.turn);
+    }
+
+    const eats = p.food > 0 && free && !tucked && !big && p.hold <= 0 && (!p.lantern || this.look > 0);
+    this.bite.show(eats, dt);
+    const dish = WAYS[snack]!;
+    // With the lantern out it comes up beside it.
+    put(this.bite, [p.lantern ? dish.at[0] * 0.42 : dish.at[0], dish.at[1] - (p.lantern ? 0.1 : 0), dish.at[2]], dish.turn);
+    out(this.snack, this.bite.at);
+    for (const kind of ['coconut', 'fish'] as const) {
+      const on = kind === snack && this.bite.up > 0.03;
+      let thing = this.food[kind];
+      if (on && !thing) {
+        thing = this.food[kind] = makeItem(kind);
+        person.add(thing);
+        inFront(thing, true);
+      }
+      if (!thing) continue;
+      thing.visible = on;
+      if (!on) continue;
+      const { middle, long } = sizeOf(thing);
+      const k = dish.long / long;
+      thing.scale.setScalar(k);
+      thing.quaternion.copy(root.quaternion).multiply(this.bite.turn);
+      thing.position.copy(this.snack).sub(X.copy(middle).multiplyScalar(k).applyQuaternion(thing.quaternion));
+    }
+    if (this.weapon) this.wield(this.weapon, p, m, t, free && !tucked, body, shove, dt, time, (x, z) => px(x, z * far), (y, z) => py(y, z * far), far);
+    this.reach(p, m, up, swims, body, dt, time, px(1, 1), upright);
+    this.fresh = false;
+  }
+
+  /** Your own arms: only while you punch, swing or swim. They move all in one piece, from elbows you never see. */
+  private reach(p: Player, m: Motion, up: boolean, swims: boolean, body: Body, dt: number, time: number, wide: number, upright: boolean): void {
+    if (!this.arms && this.shape?.ready) {
+      // Made with the first frame, behind the loading card, so the first blow does not stutter.
+      this.arms = new OwnArms(this.key, this.shape.geometry, HELD);
+      this.root.add(...this.arms.parts);
+    }
+    const { arms } = this;
+    if (!arms) return;
+    this.wet += ((swims ? 1 : 0) - this.wet) * (1 - exp(-(swims ? 5 : 9) * dt));
+    const big = m.isKiller;
+    const swimming = this.wet > 0.02;
+    const punching = up && !big && !swims && m.punch < 0.28;
+    // A narrow picture brings the hands closer together.
+    const near = clamp(wide / 0.92, 0.5, 1);
+    const speaks = this.signs.update(p, dt) && up && !swimming;
+    for (const s of [0, 1]) {
+      const k = s ? 1 : -1;
+      const to = arms.to[s];
+      // Only the clown needs both hands for his hammer.
+      const on = swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist;
+      arms.show(s, false);
+      if (speaks && this.signs.place(p, s, to, near)) {
+        this.signs.dress([arms.parts[2], arms.parts[3]], s, to.sign);
+        arms.pose(s);
+        arms.show(s, true);
+        continue;
+      }
+      this.signs.dress([arms.parts[2], arms.parts[3]], s);
+      if (!on) continue;
+      to.fist = !swimming;
+      if (swimming) {
+        // The same strokes as everybody else sees: one hand reaches while the other presses. Standing still, both scull.
+        const go = clamp(p.speed / 2, 0, 1);
+        const b = (((m.cycle + (s ? 0.5 : 0)) % 1) + 1) % 1;
+        const scull = time * 3.6 + (s ? 0 : 0.3);
+        for (let i = 0; i < 6; i++) GOAL[i] = FLOAT[i] + (beat(STROKE, b, i + 1) - FLOAT[i]) * go;
+        const idle = 1 - go;
+        GOAL[0] += 0.055 * Math.cos(scull) * idle;
+        GOAL[1] += 0.012 * sin(scull * 2) * idle;
+        GOAL[2] += 0.04 * sin(scull) * idle;
+        GOAL[3] += 0.22 * Math.cos(scull) * idle;
+        const low = (1 - this.wet) * 0.5 + max(0, -this.pitch) * 0.3;
+        to.at.set(k * GOAL[0] * near + body.turn * 0.012, GOAL[1] - low + body.breath, -GOAL[2]);
+        to.back.set(k * GOAL[3], GOAL[4], -GOAL[5]);
+        to.ahead.copy(to.at).sub(X.set(k * 0.42 * near, -0.44 - low, 0.1));
+      } else if (big) {
+        const g = this.grip;
+        const { at, tip } = this;
+        // Up along the handle from below, and down again after.
+        to.at.copy(at).addScaledVector(tip, (s ? 0 : -0.33) - (1 - g) * 0.34);
+        to.at.y -= (1 - g) * 0.3;
+        X.copy(tip).multiplyScalar(k);
+        Y.copy(to.at).sub(Z.set(k * 0.42, -0.62, 0.1));
+        // The arm stays low, whatever the handle does, so its elbow is never seen. The fist closes round the handle.
+        to.ahead.copy(Y.normalize()).addScaledVector(X, -0.45 * Y.dot(X)).normalize();
+        to.ahead.y = max(0.5, to.ahead.y);
+        to.back.crossVectors(to.ahead.normalize(), X);
+      } else {
+        for (let i = 0; i < 6; i++) GOAL[i] = beat(PUNCH, clamp(m.punch, 0, 0.28), i + 1);
+        to.at.set(k * GOAL[0] * (upright ? 0.75 : 1), GOAL[1], -GOAL[2]);
+        to.back.set(k * GOAL[3], GOAL[4], -GOAL[5]);
+        to.ahead.copy(to.at).sub(X.set(k * 0.36, -0.52, 0.05));
+      }
+      arms.pose(s);
+      arms.show(s, true);
+    }
+    // In the water they dip under its surface. Otherwise no wall may cut them.
+    for (const part of arms.parts) inFront(part, this.wet < 0.5);
+  }
+  /** Where a weapon is held and the way it points, seen from the eye, and how firmly the hands are on it. */
+  private at = vec();
+  private tip = vec();
+  private grip = 0;
+
+  private wield(w: THREE.Mesh, p: Player, m: Motion, t: number, on: boolean, body: Body, shove: number, dt: number, time: number, px: (x: number, z: number) => number, py: (y: number, z: number) => number, far: number): void {
+    const { blade, now, root } = this;
+    blade.show(on, dt);
+    const rest = RESTS[this.key];
+    const list = m.throwing ? SWINGS.cast : SWINGS[this.key];
+    const end = list[list.length - 1][0];
+    const busy = t < BACK ? (1 - step(end - 0.04, BACK, t)) * step(list[0][0] - 0.02, list[0][0] + 0.1, t) : 0;
+    const h = GOAL;
+    for (let i = 0; i < 9; i++) h[i] = busy ? rest[i] + (beat(list, clamp(t, list[0][0], end), i + 1) - rest[i]) * busy : rest[i];
+    // Drained: the weapon hangs and wavers.
+    const weak = p.stun > 0.3 ? 1 : 0;
+    if (weak) { h[1] -= 0.22; h[4] -= 0.3; h[3] += 0.3 + 0.06 * sin(time * 2.4); }
+    const k = this.fresh || !now.length ? 1 : 1 - exp(-(busy > 0.5 ? 60 : weak ? 5 : 15) * dt);
+    for (let i = 0; i < 9; i++) now[i] = (now[i] ?? 0) + (h[i] - (now[i] ?? 0)) * k;
+    // Out of the blow it still carries some speed.
+    if (t > 0 && !this.struck) blade.push(-0.5, -0.4, 0);
+    this.struck = t > 0 && t < BACK;
+    const calm = 1 - busy * 0.85;
+    blade.push(0, 0, shove * calm);
+    blade.carry(px(now[0], now[2]), py(now[1], now[2]), now[2] * far, NONE, body, dt, calm);
+    P.set(blade.at.x, blade.at.y, -blade.at.z);
+    this.at.copy(P);
+    P.applyQuaternion(root.quaternion).add(root.position);
+    w.position.copy(P);
+    this.lantern.copy(P);
+    Z.set(now[3], now[4], -now[5]).normalize();
+    Y.set(now[6], now[7], -now[8]);
+    Y.addScaledVector(Z, -Y.dot(Z)).normalize();
+    X.crossVectors(Y, Z);
+    w.quaternion.copy(root.quaternion).multiply(blade.turn).multiply(TO.setFromRotationMatrix(BASIS.makeBasis(X, Y, Z)));
+    this.tip.set(now[3], now[4], -now[5]).normalize().applyQuaternion(blade.turn);
+    this.grip = on ? step(list[0][0] - 0.04, list[0][0] + 0.12, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
+    w.visible = blade.up > 0.03;
+    inFront(w, true);
+    // --- A soft smear behind the blow ---
+    if (!this.trail) { this.trail = new Trail(); w.parent!.add(this.trail.mesh); }
+    const reach = this.key === 'fisherman' ? [0.3, 0.62] : [0.42, 0.84];
+    const fast = m.throwing || !w.visible ? 0 : step(-0.03, 0.02, t) * (1 - step(0.09, 0.2, t));
+    this.quick += (fast - this.quick) * (1 - exp(-40 * dt));
+    this.trail.update(w, reach[0], reach[1], this.quick, dt);
+  }
+}
+
+/** The air a blow leaves behind: a band between two points of the weapon, over the last tenth of a second. */
+const LONG = 9;
+class Trail {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private spots = new Float32Array(LONG * 6);
+  constructor() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.spots, 3));
+    const uv: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i < LONG; i++) {
+      uv.push(i / (LONG - 1), 0, i / (LONG - 1), 1);
+      if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+    }
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, uniforms: { much: { value: 0 } },
+      vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 at; uniform float much;
+        void main() {
+          float old = clamp(at.x, 0.0, 1.0);
+          float a = (1.0 - old) * (1.0 - old) * smoothstep(0.0, 0.16, old) * smoothstep(0.0, 0.7, at.y) * smoothstep(1.0, 0.8, at.y);
+          gl_FragColor = vec4(vec3(0.17, 0.2, 0.28), a * much * 0.5);
+        }`,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    this.mesh.visible = false;
+  }
+  /** How much of a second has gone since the last kept place. */
+  private age = 0;
+  update(w: THREE.Object3D, from: number, to: number, much: number, dt: number): void {
+    const { spots, mesh } = this;
+    const was = mesh.visible;
+    mesh.visible = much > 0.02;
+    mesh.material.uniforms.much.value = much;
+    this.age += dt;
+    const keep = was ? (this.age > 0.008 ? 1 : 0) : LONG;
+    if (keep) this.age = 0;
+    if (keep === 1) spots.copyWithin(6, 0, (LONG - 1) * 6);
+    const write = (i: number) => {
+      P.set(0, 0, from).applyQuaternion(w.quaternion).add(w.position).toArray(spots, i * 6);
+      P.set(0, 0, to).applyQuaternion(w.quaternion).add(w.position).toArray(spots, i * 6 + 3);
+    };
+    write(0);
+    if (keep === LONG) for (let i = 1; i < LONG; i++) write(i);
+    mesh.geometry.getAttribute('position').needsUpdate = true;
+  }
+}

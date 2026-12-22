@@ -1,69 +1,439 @@
-/** Turns the match into small messages and back. */
-import type { GameEvent, Input, Item, Mover, Player, Role, World } from '../sim/game';
+/**
+ * Turns the match into small messages and back.
+ *
+ * Every field of the match is listed in the tables below with how it travels. The compiler complains
+ * when one is missing, so nothing new is forgotten, and nothing secret goes out by accident:
+ *   a number   how finely it is rounded: 100 keeps two decimals. For things that change all the time.
+ *   FLAG       true or false.
+ *   a list     one of these words.
+ *   TURN       which way it is turned.
+ *   TEXT       anything else that rarely changes: words, lists, nested things.
+ *   rough(...) only about how much.
+ *   mine(...)  only the player it is about is told.
+ *   SECRET     nobody is told.
+ * After changing a table, raise the number in APP in lobby.ts.
+ */
+import { ON_GROUND, type GameEvent, type Input, type Item, type Player, type Role, type World } from '../sim/game';
+import { EMOTES } from '../sim/emotes';
+import type { Mover } from '../sim/move';
+import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 
-const round = (v: number, places = 100) => Math.round(v * places) / places;
+const FLAG = 'flag';
+const TURN = 'turn';
+const TEXT = 'text';
+const SECRET = 'secret';
+/** Has its own table. */
+const LIST = 'list';
+type Plain = number | typeof FLAG | typeof TURN | readonly string[] | { below: number[]; say: number[] };
+type Field = Plain | typeof TEXT | typeof SECRET | typeof LIST | { mine: Plain };
+const mine = (as: Plain) => ({ mine: as });
+/** Below the first number say the first word, and so on. The last word is for everything above. */
+const rough = (below: number[], say: number[]) => ({ below, say });
+type Table<T> = Record<keyof Required<T>, Field>;
 
-export type PackedInput = [seq: number, mx: number, mz: number, yaw: number, keys: number];
+const ROLES: readonly Role[] = ['survivor', 'traitor', 'killer'];
 
-const KEYS = ['sprint', 'jump', 'use', 'tapUse', 'act', 'feed', 'drop', 'lantern'] as const;
+const WORLD: Table<World> = {
+  map: TEXT, size: TEXT, killerLook: TEXT,
+  phase: ['reveal', 'play', 'over'], time: 100, killerWait: 100, bloodMoon: FLAG, engine: 1000, sailing: 100,
+  // Its face shows how it feels (`moodOf` in story.ts), and no more than that.
+  belly: rough([18, 36, 62], [8, 27, 49, 80]), hunger: SECRET,
+  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT,
+};
+const PLAYER: Table<Player> = {
+  id: SECRET, // Their place in the list says it.
+  name: TEXT, look: TEXT, bot: FLAG, role: ROLES, status: ['up', 'down', 'ghost', 'escaped'],
+  x: 1000, y: 1000, z: 1000, vx: 1000, vy: 1000, vz: 1000, yaw: 1000, aim: 1000, speed: 100,
+  stun: 1000, hiding: 1, carry: 1, grip: 1, heldBy: 1, grounded: FLAG, face: 100, pose: 1, poseTime: 100, ledge: 1000, limp: 100, q: TURN,
+  hp: 1, food: 1, lantern: FLAG, safe: 10, windup: 100, hold: 100, swings: 1,
+  stamina: mine(100), tired: mine(FLAG), rest: mine(100), coyote: mine(1000), buffer: mine(1000), jumpHeld: mine(FLAG), cooldown: mine(100), bleed: mine(10),
+  trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100,
+};
+const ITEM: Table<Item> = {
+  id: SECRET, kind: TEXT, x: 100, y: 100, z: 100, q: TURN, holder: 1, hot: 1, lost: 1,
+  thrower: SECRET, fake: SECRET, stuck: 10,
+};
+const PROP: Table<Prop> = { kind: TEXT, x: 100, y: 100, z: 100, q: TURN };
 
-export function packInput(seq: number, i: Input): PackedInput {
-  const keys = KEYS.reduce((bits, key, n) => (i[key] ? bits | (1 << n) : bits), 0);
-  return [seq, round(i.mx, 1000), round(i.mz, 1000), round(i.yaw, 1000), keys];
-}
-
-/** Returns nothing when a message is malformed, so a bad peer cannot break the match. */
-export function unpackInput(raw: unknown): { seq: number; input: Input } | undefined {
-  if (!Array.isArray(raw) || raw.length !== 5 || !raw.every((v) => Number.isFinite(v))) return undefined;
-  const [seq, mx, mz, yaw, keys] = raw as PackedInput;
-  const size = Math.max(1, Math.hypot(mx, mz));
-  const input = { mx: mx / size, mz: mz / size, yaw } as Input;
-  KEYS.forEach((key, n) => (input[key] = (keys & (1 << n)) !== 0));
-  return { seq, input };
-}
-
-export interface Snapshot {
-  t: 'snap';
-  ack: number;
-  world: Omit<World, 'players' | 'items' | 'belly' | 'hunger'>;
-  players: Player[];
-  /** Left out when nothing about the items changed. */
-  items?: Item[];
-  events: GameEvent[];
-}
+/** Who hears about what happened. */
+const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, over: boolean) => boolean> = {
+  tip: (e, viewer) => !!viewer && e.to === viewer.id,
+  ping: (e, viewer) => e.why !== 'reveal' || viewer?.role === 'killer',
+  sound: () => true,
+  news: () => true,
+  hook: () => true,
+  end: (_e, _viewer, over) => over,
+};
+export const mayHear = (e: GameEvent, viewer: Player | undefined, world: World) => EVENTS[e.type]?.(e, viewer, world.phase === 'over') ?? false;
 
 export function visibleRole(p: Player, viewer: Player | undefined, over: boolean): Role {
   if (over || p === viewer || p.role === 'killer') return p.role;
   return 'survivor';
 }
 
-export function packWorld(world: World, viewerId: number, ack: number, items: boolean, events: GameEvent[]): Snapshot {
+/** Blanks what nobody may see and blurs what is only shown roughly, for the host's own screen. */
+export function hideSecrets(world: World): void {
+  const row = world as Row;
+  for (const [key, as] of Object.entries(WORLD)) {
+    if (as === SECRET) row[key] = 0;
+    else if (typeof as === 'object' && 'say' in as) row[key] = as.say[step(as.below, row[key])];
+  }
+}
+
+// --- Things as whole numbers ------------------------------------------------------------------------
+
+/** One moment of the match as whole numbers: the world, then a list each for players, items and props. */
+export type Frame = number[][];
+type Row = Record<string, any>;
+interface Column { key: string; as: Plain; mine: boolean }
+
+const columns = (table: Record<string, Field>): Column[] => Object.entries(table).flatMap(([key, as]): Column[] => {
+  if (typeof as === 'object' && 'mine' in as) return [{ key, as: as.mine, mine: true }];
+  return as === TEXT || as === SECRET || as === LIST ? [] : [{ key, as: as as Plain, mine: false }];
+});
+const texts = (table: Record<string, Field>) => Object.keys(table).filter((key) => table[key] === TEXT);
+const COLUMNS = { world: columns(WORLD), players: columns(PLAYER), items: columns(ITEM), props: columns(PROP) };
+const TEXTS = { world: texts(WORLD), players: texts(PLAYER), items: texts(ITEM), props: texts(PROP) };
+const widthOf = (list: Column[]) => list.reduce((n, c) => n + (c.as === TURN ? 4 : 1), 0);
+const WIDTH = { players: widthOf(COLUMNS.players), items: widthOf(COLUMNS.items), props: widthOf(COLUMNS.props) };
+
+const step = (below: number[], v: number) => (below.findIndex((b) => v < b) + below.length + 1) % (below.length + 1);
+
+/** Always a whole number that fits, even if the rules produce something odd. */
+const whole = (v: number) => Math.round(Math.max(-2e9, Math.min(2e9, v || 0)));
+
+function pack(out: number[], cols: Column[], row: Row, isMine = true): void {
+  for (const { key, as, mine: own } of cols) {
+    const v = own && !isMine ? undefined : row[key];
+    if (as === TURN) for (let i = 0; i < 4; i++) out.push(whole((v ?? UPRIGHT)[i] * 1000));
+    else if (as === FLAG) out.push(v ? 1 : 0);
+    else if (typeof as === 'number') out.push(whole(v * as));
+    else if ('say' in as) out.push(step(as.below, v));
+    else out.push(Math.max(0, as.indexOf(v)));
+  }
+}
+
+function unpack(from: number[], at: number, cols: Column[], row: Row): number {
+  for (const { key, as } of cols) {
+    if (as === TURN) row[key] = [from[at++] / 1000, from[at++] / 1000, from[at++] / 1000, from[at++] / 1000] satisfies Quat;
+    else if (as === FLAG) row[key] = from[at++] !== 0;
+    else if (typeof as === 'number') row[key] = from[at++] / as;
+    else if ('say' in as) row[key] = as.say[from[at++]] ?? as.say[0];
+    else row[key] = as[from[at++]] ?? as[0];
+  }
+  return at;
+}
+
+/** What everybody may know at this moment. The same for all, so it is worked out once for all of them. */
+export function packCommon(world: World): Frame {
   const over = world.phase === 'over';
+  const frame: Frame = [[], [], [], []];
+  pack(frame[0], COLUMNS.world, world);
+  for (const p of world.players) packPlayer(frame[1], p, visibleRole(p, undefined, over), false);
+  for (const i of world.items) {
+    // Things in someone's hands follow that person, so their place need not be sent.
+    pack(frame[2], COLUMNS.items, { ...i, ...(i.holder !== ON_GROUND && { x: 0, y: 0, z: 0, q: UPRIGHT }), hot: i.hot > 0 ? 1 : 0, lost: i.lost > 0 ? 1 : 0 });
+  }
+  for (const o of world.props) pack(frame[3], COLUMNS.props, o);
+  return frame;
+}
+
+function packPlayer(out: number[], p: Player, role: Role, isMine: boolean): void {
+  // Which way a body lies matters only when it is limp or carried.
+  pack(out, COLUMNS.players, { ...p, role, q: p.limp > 0 || p.heldBy >= 0 ? p.q : UPRIGHT }, isMine);
+}
+
+/** What one player may know at this moment: what everybody may, and all about themselves. Frames share lists, so never change one. */
+export function packFrame(world: World, viewerId: number, common = packCommon(world)): Frame {
   const viewer = world.players[viewerId];
-  const { map, phase, time, killerLook, killerWait, bloodMoon, engine, sailing } = world;
-  return {
-    t: 'snap', ack,
-    world: { map, phase, time: round(time), killerLook, killerWait: round(killerWait), bloodMoon, engine: round(engine), sailing: round(sailing) },
-    players: world.players.map((p) => ({
-      ...p,
-      role: visibleRole(p, viewer, over),
-      x: round(p.x, 1000), y: round(p.y, 1000), z: round(p.z, 1000),
-      vx: round(p.vx, 1000), vy: round(p.vy, 1000), vz: round(p.vz, 1000),
-      yaw: round(p.yaw, 1000), speed: round(p.speed), stamina: round(p.stamina), stun: round(p.stun, 1000),
-      safe: round(p.safe), windup: round(p.windup), cooldown: round(p.cooldown), bleed: round(p.bleed), hold: round(p.hold),
-    })),
-    items: items
-      ? world.items.map((i) => ({
-        ...i, x: round(i.x), y: round(i.y), z: round(i.z), vx: 0, vy: 0, vz: 0, lost: round(i.lost, 1),
-      }))
-      : undefined,
-    events: events.filter((e) => e.type !== 'tip' || e.to === viewerId)
-      .filter((e) => e.type !== 'ping' || e.why !== 'reveal' || viewer?.role === 'killer'),
+  if (!viewer) return common;
+  const own: number[] = [];
+  packPlayer(own, viewer, viewer.role, true);
+  const players = common[1].slice();
+  for (let i = 0, at = viewerId * WIDTH.players; i < own.length; i++) players[at + i] = own[i];
+  return [common[0], players, common[2], common[3]];
+}
+
+// --- Words and other things that rarely change --------------------------------------------------------
+
+/** Sent when a match starts and again whenever something in it changes. */
+export interface Info {
+  world: Row;
+  players: unknown[][];
+  items: unknown[][];
+  props: unknown[][];
+}
+const pick = (row: Row, keys: string[]) => keys.map((key) => row[key]);
+
+export const packInfo = (world: World): Info => ({
+  world: Object.fromEntries(TEXTS.world.map((key) => [key, (world as Row)[key]])),
+  players: world.players.map((p) => pick(p, TEXTS.players)),
+  items: world.items.map((i) => pick(i, TEXTS.items)),
+  props: world.props.map((o) => pick(o, TEXTS.props)),
+});
+
+export type Shared = Omit<World, 'hunger'>;
+
+/** Puts a match back together from what was sent. */
+export function unpackFrame(frame: Frame, info: Info): Shared {
+  const list = (n: number, kind: 'players' | 'items' | 'props', rest: Row) => {
+    const rows: Row[] = [];
+    for (let at = 0; at + WIDTH[kind] <= frame[n].length && rows.length < info[kind].length;) {
+      const row: Row = { id: rows.length, ...rest };
+      TEXTS[kind].forEach((key, i) => (row[key] = info[kind][rows.length][i]));
+      at = unpack(frame[n], at, COLUMNS[kind], row);
+      rows.push(row);
+    }
+    return rows as any[];
   };
+  const world: Row = { ...info.world };
+  unpack(frame[0], 0, COLUMNS.world, world);
+  world.players = list(1, 'players', {});
+  world.items = list(2, 'items', { thrower: -1 });
+  world.props = list(3, 'props', {});
+  return world as Shared;
 }
 
-const MOVER_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw', 'stamina', 'tired', 'speed', 'stun', 'status', 'hiding', 'carry', 'role'] as const;
+// --- Bytes ----------------------------------------------------------------------------------------------
 
-export function copyMover(from: Mover, to: Mover): void {
-  for (const key of MOVER_KEYS) (to[key] as unknown) = from[key];
+const MOST = 20000;
+
+export class Writer {
+  private buffer = new Uint8Array(1024);
+  private at = 0;
+
+  byte(v: number): void {
+    if (this.at === this.buffer.length) {
+      const more = new Uint8Array(this.at * 2);
+      more.set(this.buffer);
+      this.buffer = more;
+    }
+    this.buffer[this.at++] = v;
+  }
+
+  /** A whole number from 0 up. Small ones take one byte. */
+  uint(v: number): void {
+    for (; v > 127; v = Math.floor(v / 128)) this.byte((v % 128) + 128);
+    this.byte(v);
+  }
+
+  int(v: number): void {
+    this.uint(v < 0 ? -v * 2 - 1 : v * 2);
+  }
+
+  text(s: string): void {
+    const bytes = new TextEncoder().encode(s);
+    this.uint(bytes.length);
+    for (const b of bytes) this.byte(b);
+  }
+
+  done(): Uint8Array {
+    return this.buffer.slice(0, this.at);
+  }
 }
+
+/** Throws when the message ends early or a number is absurd. */
+export class Reader {
+  private at = 0;
+  constructor(private bytes: Uint8Array) {}
+
+  get left(): number {
+    return this.bytes.length - this.at;
+  }
+
+  byte(): number {
+    if (this.at >= this.bytes.length) throw new Error('short message');
+    return this.bytes[this.at++];
+  }
+
+  uint(most = 2 ** 34): number {
+    let v = 0;
+    for (let scale = 1; ; scale *= 128) {
+      const b = this.byte();
+      v += (b & 127) * scale;
+      if (v > most) throw new Error('number too big');
+      if (b < 128) return v;
+    }
+  }
+
+  int(): number {
+    const v = this.uint();
+    return v % 2 ? -(v + 1) / 2 : v / 2;
+  }
+
+  text(): string {
+    const n = this.uint(this.left);
+    this.at += n;
+    return new TextDecoder().decode(this.bytes.subarray(this.at - n, this.at));
+  }
+}
+
+/** Writes how a list differs from an older one: how many are the same, how many are not, and by how much. */
+function writeList(w: Writer, now: number[], old: number[]): void {
+  w.uint(now.length);
+  const diff = (i: number) => now[i] - (old[i] ?? 0);
+  for (let i = 0; i < now.length;) {
+    let same = i;
+    while (same < now.length && diff(same) === 0) same++;
+    w.uint(same - i);
+    if (same === now.length) return;
+    // One unchanged number costs less inside a run than ending the run.
+    let end = same + 1;
+    while (end < now.length && (diff(end) !== 0 || (end + 1 < now.length && diff(end + 1) !== 0))) end++;
+    w.uint(end - same);
+    for (i = same; i < end; i++) w.int(diff(i));
+  }
+}
+
+function readList(r: Reader, old: number[]): number[] {
+  const size = r.uint(MOST);
+  const now = Array.from({ length: size }, (_, i) => old[i] ?? 0);
+  for (let i = 0; i < size;) {
+    i += r.uint(size - i);
+    if (i === size) break;
+    for (let n = r.uint(size - i); n > 0; n--) now[i++] += r.int();
+  }
+  return now;
+}
+
+// --- Messages ---------------------------------------------------------------------------------------------
+
+const SNAP = 1;
+const KEYS_ = 2;
+const NOTHING: Frame = [[], [], [], []];
+
+/** Something that happened, numbered so it can be sent until the other side has it. */
+export interface Numbered { n: number; tick: number; e: GameEvent }
+
+export interface Snap {
+  match: number;
+  /** This message's number, and the older one it builds on (0 for none). */
+  n: number;
+  base: number;
+  tick: number;
+  /** The last of the player's own keys in it. */
+  ack: number;
+  events: Numbered[];
+}
+
+const short = (_: string, v: unknown) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+
+export function writeSnap(s: Snap, frame: Frame, old: Frame | undefined): Uint8Array {
+  const w = new Writer();
+  w.byte(SNAP);
+  w.uint(s.match);
+  w.uint(s.n);
+  w.uint(old ? s.n - s.base : 0);
+  w.uint(s.tick);
+  w.uint(s.ack);
+  frame.forEach((list, i) => writeList(w, list, (old ?? NOTHING)[i]));
+  if (s.events.length) {
+    w.uint(s.events[0].n);
+    w.text(JSON.stringify(s.events.map(({ tick, e }) => [s.tick - tick, e]), short));
+  }
+  return w.done();
+}
+
+/** Gives nothing when the message is broken, of another match, or builds on something never received. */
+export function readSnap(bytes: Uint8Array, match: number, older: Map<number, Frame>): (Snap & { frame: Frame }) | undefined {
+  try {
+    const r = new Reader(bytes);
+    if (r.byte() !== SNAP || r.uint() !== match) return undefined;
+    const n = r.uint();
+    const back = r.uint(n);
+    const old = back ? older.get(n - back) : NOTHING;
+    if (!old) return undefined;
+    const tick = r.uint();
+    const ack = r.uint();
+    const frame = NOTHING.map((_, i) => readList(r, old[i]));
+    const events: Numbered[] = [];
+    if (r.left) {
+      let id = r.uint();
+      for (const [ago, e] of JSON.parse(r.text()) as [number, GameEvent][]) {
+        if (typeof e?.type === 'string' && Object.hasOwn(EVENTS, e.type)) events.push({ n: id, tick: tick - (Number(ago) || 0), e });
+        id++;
+      }
+    }
+    return { match, n, base: back && n - back, tick, ack, events, frame };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keys as whole numbers: seq, mx, mz, yaw, pitch, buttons. An emote's number sits above the buttons. */
+export type PackedInput = [seq: number, mx: number, mz: number, yaw: number, pitch: number, keys: number];
+
+const BUTTONS: Record<Exclude<keyof Input, 'mx' | 'mz' | 'yaw' | 'pitch' | 'emote'>, true> = {
+  sprint: true, jump: true, use: true, grab: true, first: true, tapUse: true, act: true, feed: true, drop: true, lantern: true,
+};
+const KEYS = Object.keys(BUTTONS) as (keyof typeof BUTTONS)[];
+
+export function packInput(seq: number, i: Input): PackedInput {
+  const keys = KEYS.reduce((bits, key, n) => (i[key] ? bits + 2 ** n : bits), Math.min(EMOTES.length, Math.max(0, Math.trunc(i.emote) || 0)) * 2 ** KEYS.length);
+  return [seq, whole(i.mx * 1000), whole(i.mz * 1000), whole(i.yaw * 1000), whole(i.pitch * 1000), keys];
+}
+
+/** Both sides move by this, never by the raw keys, so they get the same answer. */
+export function unpackInput([, mx, mz, yaw, pitch, keys]: PackedInput): Input {
+  const size = Math.max(1000, Math.hypot(mx, mz));
+  const input = { mx: mx / size, mz: mz / size, yaw: yaw / 1000, pitch: Math.max(-1.5, Math.min(1.5, pitch / 1000)) } as Input;
+  KEYS.forEach((key, n) => (input[key] = Math.floor(keys / 2 ** n) % 2 === 1));
+  input.emote = Math.floor(keys / 2 ** KEYS.length);
+  return input;
+}
+
+export interface Keys {
+  match: number;
+  /** The newest snapshot and event the player has. */
+  got: number;
+  heard: number;
+  inputs: PackedInput[];
+}
+
+export const MOST_INPUTS = 40;
+
+export function writeKeys(k: Keys): Uint8Array {
+  const w = new Writer();
+  w.byte(KEYS_);
+  w.uint(k.match);
+  w.uint(k.got);
+  w.uint(k.heard);
+  w.uint(k.inputs.length);
+  if (k.inputs.length) w.uint(k.inputs[0][0]);
+  let old: number[] = [0, 0, 0, 0, 0, 0];
+  for (const now of k.inputs) {
+    let changed = 0;
+    for (let i = 1; i < 6; i++) if (now[i] !== old[i]) changed |= 1 << i;
+    w.byte(changed);
+    for (let i = 1; i < 6; i++) if (changed & (1 << i)) w.int(now[i] - old[i]);
+    old = now;
+  }
+  return w.done();
+}
+
+/** Gives nothing when the message is broken, so a bad peer cannot upset the match. */
+export function readKeys(bytes: Uint8Array): Keys | undefined {
+  try {
+    const r = new Reader(bytes);
+    if (r.byte() !== KEYS_) return undefined;
+    const [match, got, heard] = [r.uint(), r.uint(), r.uint()];
+    const count = r.uint(MOST_INPUTS);
+    const inputs: PackedInput[] = [];
+    let seq = count ? r.uint() : 0;
+    let old = [0, 0, 0, 0, 0, 0];
+    for (let n = 0; n < count; n++) {
+      const changed = r.byte();
+      const now = old.map((v, i) => (i && changed & (1 << i) ? v + r.int() : v));
+      if (now[5] < 0 || now[5] >= (EMOTES.length + 1) * 2 ** KEYS.length || now.some((v) => Math.abs(v) > 2 ** 31)) return undefined;
+      now[0] = seq++;
+      inputs.push(now as PackedInput);
+      old = now;
+    }
+    return r.left ? undefined : { match, got, heard, inputs };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Is someone or something else moving this body? Then its own keys say nothing about where it is. */
+export const isLoose = (p: Mover) => p.limp > 0 || (p.heldBy >= 0 && p.status === 'down');

@@ -1,4 +1,4 @@
-// Plays the live game in Chrome and saves screenshots. Runs on Georgie's PC through `house gpu pc`.
+// Plays the live game in Chrome and saves screenshots. Needs a machine with a graphics card.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -81,7 +81,8 @@ await host.click('#host');
 const code = await host.textContent('#code');
 const guest = await open(`#${code}`);
 await guest.fill('#name', 'Guest');
-await guest.click('#join button');
+// With a link in the address the one big button joins.
+await guest.click('#host');
 const t0 = Date.now();
 await until(host, () => document.querySelectorAll('#members li').length === 2, null, 45000);
 console.log('joined after', Date.now() - t0, 'ms');

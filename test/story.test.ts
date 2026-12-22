@@ -1,0 +1,95 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { mayHear } from '../src/net/wire';
+import { Game, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
+import { nearestPlace } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
+import { CARD } from '../src/story';
+
+beforeAll(() => physicsReady);
+
+const seats = (traitor = false): Seat[] => ['Ann', 'Bob', 'Cat', 'Dan', 'Eve'].map((name, look) => ({
+  name, bot: false, look, wants: look === 0 ? 'killer' : look === 1 && traitor ? 'traitor' : 'survivor',
+}));
+type Tip = Extract<GameEvent, { type: 'tip' }>;
+
+/** Runs a match in which nobody moves, and lets `meddle` change things on the way. */
+function told(seed: number, seconds: number, meddle: (g: Game, second: number) => void = () => undefined, traitor = false): { game: Game; events: GameEvent[] } {
+  const game = new Game(seats(traitor), seed, 1);
+  const events: GameEvent[] = [];
+  for (let n = 0; n < seconds / TICK && game.world.phase !== 'over'; n++) {
+    // Nobody moves here, and once everything has come to rest nothing falls either. That is most of the work.
+    if (n === 120) game.physics.step = () => undefined;
+    if (n % 60 === 0) meddle(game, n / 60);
+    for (const p of game.world.players) game.drive(p, idleInput(p.aim));
+    game.step();
+    events.push(...game.events.splice(0));
+  }
+  return { game, events };
+}
+
+const hold = (g: Game, p: Player) => {
+  g.world.killerWait = 99;
+  if (g.totem.holder === p.id) return;
+  g.totem.holder = p.id;
+  p.carry = g.totem.id;
+};
+const tips = (events: GameEvent[], to: number) => events.filter((e): e is Tip => e.type === 'tip' && e.to === to && !e.by);
+
+describe('story', () => {
+  it('tells the same story again for the same match', () => {
+    const run = () => told(5, 60, (g) => hold(g, g.world.players[2])).events;
+    expect(run()).toEqual(run());
+  });
+
+  it('never tells one person the same thing twice, however long they listen', () => {
+    for (const belly of [90, 5]) {
+      const { events } = told(3, 240, (g) => { hold(g, g.world.players[2]); g.world.belly = belly; });
+      const heard = tips(events, 2).map((e) => e.text);
+      expect(heard.length).toBeGreaterThan(8);
+      expect(new Set(heard).size).toBe(heard.length);
+    }
+  });
+
+  it('lies more when it is hungry', () => {
+    const honest = (belly: number) => {
+      let [right, all] = [0, 0];
+      for (let seed = 1; seed < 5; seed++) {
+        const { game, events } = told(seed, 130, (g) => { hold(g, g.world.players[2]); g.world.belly = belly; });
+        for (const e of tips(events, 2)) {
+          const part = game.world.items.find((i) => i.kind === e.about);
+          if (!part || !e.place) continue;
+          all++;
+          if (e.place === nearestPlace(part).name) right++;
+        }
+      }
+      return right / all;
+    };
+    expect(honest(95)).toBeGreaterThan(honest(3) + 0.2);
+  });
+
+  it('makes its offer to the traitor alone, and shows the end only when it is over', () => {
+    const { game, events } = told(4, 100, (g, s) => { if (s === 90) g.world.players.forEach((p) => p.role !== 'killer' && (p.status = 'escaped')); }, true);
+    const end = events.filter((e) => e.type === 'end');
+    expect(end).toHaveLength(1);
+    expect(game.world.phase).toBe('over');
+    const [killer, traitor, friend] = game.world.players;
+    const playing = { ...game.world, phase: 'play' as const };
+    for (const p of [killer, traitor, friend]) expect(mayHear(end[0], p, playing)).toBe(false);
+    for (const e of tips(events, traitor.id)) expect(mayHear(e, friend, playing)).toBe(false);
+    // Nothing everyone reads may name the traitor before they are caught.
+    expect(events.some((e) => e.type === 'news' && /traitor/i.test(e.text))).toBe(false);
+  });
+
+  it('is brief', () => {
+    for (const line of Object.values(CARD)) expect(line.length, line).toBeLessThan(66);
+    for (let seed = 1; seed < 7; seed++) {
+      const { events } = told(seed, 40, (g, s) => {
+        if (s === 30) g.world.players.forEach((p, i) => p.role !== 'killer' && (p.status = i % 2 ? 'escaped' : 'ghost'));
+      }, seed % 2 === 0);
+      for (const e of events) {
+        if (e.type === 'tip') expect(e.text.length, e.text).toBeLessThan(76);
+        if (e.type === 'end') for (const line of e.lines) expect(line.length, line).toBeLessThan(62);
+      }
+    }
+  });
+});

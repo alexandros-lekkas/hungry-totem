@@ -1,0 +1,120 @@
+/** How light falls on everything: lamps with a soft core, soft shadows of people, and a cool edge from the moon. Changes the shaders built into Three.js. */
+import * as THREE from 'three';
+import { PLAIN } from './surface';
+
+/** The nearest people, as seen from the camera: where their feet are and how tall they are. Zero height means nobody. */
+export const FOLK = 5;
+export const folk = new Float32Array(FOLK * 4);
+/** Lamps whose light people block. */
+const BLOCKED = PLAIN ? 1 : 3;
+// Every lit material shares this one list.
+Object.assign(THREE.ShaderLib.physical.uniforms, { folk: { value: folk } });
+
+const swap = (chunk: keyof typeof THREE.ShaderChunk, from: string, to: string) => {
+  if (!THREE.ShaderChunk[chunk].includes(from)) throw new Error(`Three.js changed ${chunk}`);
+  THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, to);
+};
+
+// A lamp is a ball of light, not a point, so nothing close to it burns out. The campfire, which reaches 11 m, is the widest.
+swap('lights_pars_begin', '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( ( abs( cutoffDistance - 11.0 ) < 0.5 ? 4.5 : 1.1 ) + pow( lightDistance, decayExponent ) )');
+swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambientLightColor;
+  // Light from a lamp creeps a little way round things.
+  float wrap = 0.0;
+  #ifdef STANDARD
+    uniform vec4 folk[${FOLK}];
+    float grim = 0.0;
+    // How much of a lamp's light gets past the people around it.
+    float past(vec3 p, vec3 lamp) {
+      float open = 1.0;
+      vec3 up = viewMatrix[1].xyz;
+      vec3 way = lamp - p;
+      float rise = dot(way, up);
+      way -= up * rise;
+      float wide = max(dot(way, way), 1e-4);
+      for (int k = 0; k < ${FOLK}; k++) {
+        float tall = folk[k].w;
+        if (tall < 0.1) continue;
+        vec3 a = p - folk[k].xyz;
+        float h = dot(a, up);
+        a -= up * h;
+        float r = tall * 0.17;
+        float t = clamp(-dot(a, way) / wide, 0.0, 1.0);
+        float miss = length(a + way * t);
+        h += rise * t;
+        // The killer takes less lamplight than anything else near him, and shows by his edge.
+        if (tall > 2.0) {
+          float him = smoothstep(r * 3.2, r * 2.2, length(a)) * smoothstep(0.06, 0.3, h) * smoothstep(tall + 0.5, tall + 0.2, h);
+          open *= 1.0 - 0.4 * him;
+          grim = max(grim, him);
+        }
+        float soft = r * 0.5 + 0.4 * t * sqrt(wide);
+        float hit = smoothstep(r + soft, max(r - soft, 0.0), miss) * smoothstep(tall + 0.15, tall - 0.25, h) * smoothstep(-0.4, 0.05, h);
+        // Nobody shades themselves here: the way they are shaped does that.
+        hit *= smoothstep(r * 1.5, r * 2.1, length(a)) * smoothstep(r * 0.9, r * 1.4, length(a + way));
+        open *= 1.0 - 0.82 * hit;
+      }
+      return open;
+    }
+    // The dark patch under everyone's feet.
+    float footing(vec3 p, float level) {
+      float open = 1.0;
+      vec3 up = viewMatrix[1].xyz;
+      for (int k = 0; k < ${FOLK}; k++) {
+        float tall = folk[k].w;
+        if (tall < 0.1) continue;
+        vec3 a = p - folk[k].xyz;
+        float h = dot(a, up);
+        a -= up * h;
+        float r = tall * 0.22;
+        open *= 1.0 - 0.45 * exp(-dot(a, a) / (r * r)) * smoothstep(0.35, 0.0, abs(h)) * level;
+      }
+      return open;
+    }
+  #endif`);
+swap('lights_physical_pars_fragment', 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) );');
+swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * min( specularBRDF, vec3( 4.0 ) )');
+swap('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );
+    #ifdef STANDARD
+      wrap = 0.2;
+      #if UNROLLED_LOOP_INDEX < ${BLOCKED}
+        if (directLight.visible) directLight.color *= past(geometryPosition, pointLight.position);
+      #endif
+    #endif`);
+// Lamps reach 7.5 m. Whatever none of their light gets to need not work it out. The first of these lines is the one for lamps.
+swap('lights_fragment_begin', 'RE_Direct( directLight,', 'if (directLight.visible) RE_Direct( directLight,');
+swap('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n wrap = 0.0;');
+THREE.ShaderChunk.lights_fragment_end = `
+  #if defined(STANDARD) && defined(RE_IndirectDiffuse)
+  {
+    float level = max(dot(geometryNormal, viewMatrix[1].xyz), 0.0);
+    float feet = footing(geometryPosition, level);
+    irradiance *= feet;
+    reflectedLight.directDiffuse *= 0.35 + 0.65 * feet;
+    #if NUM_DIR_LIGHTS > 0
+      // The moon catches the edge of things, most of all when they stand in front of it.
+      vec3 moonWay = directionalLights[0].direction;
+      float turned = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0);
+      float lit = saturate(dot(geometryNormal, moonWay) * 0.7 + 0.45) * (0.4 + 0.6 * saturate(0.3 - dot(geometryViewDir, moonWay)));
+      reflectedLight.directSpecular += directionalLights[0].color * turned * lit * (0.1 + 0.16 * grim + 0.5 * diffuseColor.rgb) * (1.0 - 0.9 * level);
+    #endif
+  }
+  #endif
+` + THREE.ShaderChunk.lights_fragment_end;
+
+/**
+ * Night grade, used straight in materials on phones and in the last pass elsewhere. Squeezes bright light
+ * without changing its hue, so a face beside a lantern stays a face.
+ */
+export const GRADE = `
+  vec3 grade(vec3 c) {
+    float m = max(max(c.r, c.g), max(c.b, 1e-5));
+    // Straight up to a point, then an ever slower climb to white.
+    float to = m < 0.42 ? m : 0.42 + 0.58 * (1.0 - exp(-(m - 0.42) / 0.75));
+    c *= to / m;
+    c = mix(c, vec3(to), 0.55 * (1.0 - 1.0 / (0.35 * max(m - 0.9, 0.0) + 1.0)));
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // A little deeper in the darks, so near things stand before the mist.
+    c *= (l + 0.002) / (l + 0.019);
+    return clamp(mix(vec3(l), c, 0.96), 0.0, 1.0);
+  }`;
+swap('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return grade( color * toneMappingExposure ); }`);

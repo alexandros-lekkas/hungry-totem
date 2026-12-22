@@ -1,0 +1,410 @@
+/**
+ * Loose things: the totem, the lantern, what you carry, and what lies about. Their shapes are formulas in tools/things/,
+ * baked into src/things by `node tools/things.mjs`. This file loads them, gives them their light and moves the totem's face.
+ */
+import * as THREE from 'three';
+import type { ItemKind } from '../sim/game';
+import type { LooseKind } from '../sim/island';
+import { PLAIN, WIND, rimmed } from './surface';
+import { unpackThing } from './thingfile';
+import { slim, thrifty } from './thrift';
+
+const FILES = import.meta.glob<string>('../things/*.bin', { query: '?url', import: 'default', eager: true });
+
+// --- Loading -------------------------------------------------------------------------------------------------
+
+const made = new Map<string, THREE.BufferGeometry>();
+const waiting: Promise<void>[] = [];
+
+/** A baked shape. Empty at first, filled in as soon as its file is here. */
+function thing(name: string): THREE.BufferGeometry {
+  const old = made.get(name);
+  if (old) return old;
+  const g = new THREE.BufferGeometry();
+  g.userData.keep = true;
+  made.set(name, g);
+  waiting.push(load(name).then((m) => {
+    g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(m.color, 4));
+    const count = m.position.length / 3;
+    const own = new Uint8Array(count * 2);
+    const bone = new Uint8Array(count * 4);
+    const all = new Uint8Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      own.set([m.extra[i * 3], m.extra[i * 3 + 1]], i * 2);
+      bone[i * 4] = m.extra[i * 3 + 2];
+      all[i * 4] = 255;
+    }
+    g.setAttribute('own', new THREE.BufferAttribute(own, 2, true));
+    if (name === 'totem') g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)).setAttribute('skinWeight', new THREE.BufferAttribute(all, 4, true));
+    g.setIndex(new THREE.BufferAttribute(count > 65535 ? m.index : new Uint16Array(m.index), 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    slim(g);
+  }));
+  return g;
+}
+async function load(name: string): Promise<ReturnType<typeof unpackThing>> {
+  for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
+    try {
+      const file = await fetch(FILES[`../things/${name}.bin`]);
+      if (!file.ok) throw new Error(`${file.status}`);
+      return unpackThing(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
+    } catch {
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+}
+for (const path of Object.keys(FILES)) thing(path.split('/').pop()!.replace('.bin', ''));
+/** Matches wait for this, so nothing is ever missing or half there. */
+export const thingsReady = Promise.all(waiting);
+
+// --- What they are made of -------------------------------------------------------------------------------------
+
+/** A thing's own light: its colour, how fast it flickers, and how dry and dead it has become. */
+interface Own { light: { value: THREE.Color }; bright: { value: THREE.Color }; flicker: { value: number }; dry: { value: number } }
+const plainOwn = (color: string, power: number, flicker: number): Own => ({
+  light: { value: new THREE.Color(color).multiplyScalar(power) }, bright: { value: new THREE.Color(1, 1, 1) }, flicker: { value: flicker }, dry: { value: 0 },
+});
+
+function matter(own: Own): THREE.MeshStandardMaterial {
+  const material = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.2, { color: '#8fb2e6' });
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (s, r) => {
+    before.call(material, s, r);
+    Object.assign(s.uniforms, { ownLight: own.light, ownBright: own.bright, ownFlicker: own.flicker, dry: own.dry, ownTime: WIND });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 own;\nvarying vec2 vOwn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = own;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vOwn;\nuniform vec3 ownLight, ownBright;\nuniform float ownFlicker, dry, ownTime;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(vOwn.x, 0.08, 1.0);
+        // Without food its colours drain, and the moss turns to straw.
+        float mossy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.92);
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * mix(vec3(0.82, 0.76, 0.8), vec3(1.15, 0.86, 0.5), mossy), dry * 0.75);`)
+      .replace('#include <opaque_fragment>', `
+        vec3 base = max(diffuseColor.rgb, vec3(0.012));
+        // Next to a lamp it gets warm, never white.
+        float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15)) / dot(base, vec3(0.3, 0.55, 0.15));
+        outgoingLight *= lum > 0.6 ? (0.6 + (lum - 0.6) / (1.0 + (lum - 0.6) * 1.1)) / lum : 1.0;
+        // Coloured light never quite drowns the paint, least of all the green pool in front of the totem's own face.
+        vec3 shone = outgoingLight / base;
+        outgoingLight = mix(outgoingLight, base * dot(shone, vec3(0.3, 0.55, 0.15)), smoothstep(0.0, 0.8, (shone.g - max(shone.r, shone.b)) / max(shone.g, 0.001)) * 0.7);
+        float beat = 1.0 + ownFlicker * (sin(ownTime * 11.0) * 0.5 + sin(ownTime * 23.0 + 1.0) * 0.3 + sin(ownTime * 5.3 + 2.0) * 0.4);
+        outgoingLight += ownLight * vOwn.y * beat * (0.12 + sqrt(base)) * (1.0 - shine);
+        outgoingLight = mix(outgoingLight, outgoingLight * ownBright, shine);
+        #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => 'thing';
+  return material;
+}
+/** Everything that does not light itself, and embers. */
+export const stuff = matter(plainOwn('#ff6a1f', 1.5, 0.12));
+const lamplit = matter(plainOwn('#ffae52', 1.15, 0.1));
+/** The old one at its landmark. */
+export const ancient = matter(plainOwn('#86ff72', 0.55, 0.25));
+
+const solid = (name: string, material = stuff): THREE.Mesh => {
+  const mesh = new THREE.Mesh(thing(name), material);
+  thrifty(mesh);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+};
+
+// --- Scenery and things that roll -------------------------------------------------------------------------------
+
+export const barrel = () => thing('barrel');
+export const bonfire = () => thing('bonfire');
+/** A sheet of paper nailed to a crooked post. */
+export const makeNote = () => thing('note');
+let old: THREE.BufferGeometry | undefined;
+export const tiki = () => {
+  if (!old) {
+    old = thing('giant').clone().scale(6, 5.4, 5.7);
+    old.computeBoundingSphere();
+  }
+  return old;
+};
+/** Its small brothers in stone, light enough to stand about in numbers. */
+let small: THREE.BufferGeometry | undefined;
+export const idol = () => (small ??= thing('idol').clone().scale(1, 0.9, 0.95));
+export const makeProp = (kind: LooseKind): THREE.BufferGeometry => thing(kind);
+
+const FILE: Record<Exclude<ItemKind, 'totem'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare' };
+export const makeItem = (kind: ItemKind): THREE.Object3D => {
+  if (kind === 'totem') return makeTotem().root;
+  const mesh = solid(FILE[kind]);
+  if (kind === 'fuel can' || kind === 'propeller') {
+    const holds = solid(kind === 'propeller' ? 'wedge' : 'chains');
+    holds.visible = false;
+    mesh.add(holds);
+  }
+  return mesh;
+};
+/** Chains on the fuel can, and a log over the propeller. They rattle whenever somebody works on them. */
+export function showStuck(item: THREE.Object3D, stuck: number, time: number): void {
+  const holds = item.children[0];
+  if (!holds) return;
+  holds.visible = stuck > 0;
+  const mine = item.userData as { stuck?: number; jolt?: number };
+  if (mine.stuck !== undefined && stuck < mine.stuck) mine.jolt = time + 0.25;
+  mine.stuck = stuck;
+  const left = Math.max(0, (mine.jolt ?? 0) - time) * 4;
+  holds.rotation.set(Math.sin(time * 52) * 0.05 * left, Math.sin(time * 44) * 0.05 * left, 0);
+}
+
+// --- The lantern -----------------------------------------------------------------------------------------------
+
+/** Flame, glass and the glow round them, all in one go. Each point knows which of the three it belongs to. */
+const lit = (() => {
+  const g = new THREE.BufferGeometry();
+  const pos: number[] = [], kind: number[] = [], nor: number[] = [], index: number[] = [];
+  const rows: [number, number][] = [[0.066, -0.396], [0.08, -0.372], [0.086, -0.33], [0.084, -0.27], [0.076, -0.225], [0.066, -0.206]];
+  const sides = 18;
+  rows.forEach(([r, y], j) => {
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      pos.push(Math.sin(a) * r, y, Math.cos(a) * r);
+      nor.push(Math.sin(a), (j - 2.5) * 0.18, Math.cos(a));
+      kind.push(0);
+      if (j < rows.length - 1 && i < sides) {
+        const q = j * (sides + 1) + i;
+        index.push(q, q + 1, q + sides + 2, q, q + sides + 2, q + sides + 1);
+      }
+    }
+  });
+  for (const k of [1, 2]) {
+    const q = pos.length / 3;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x, y, 0); nor.push(0, 0, 1); kind.push(k); }
+    index.push(q, q + 1, q + 2, q, q + 2, q + 3);
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1));
+  g.setIndex(index);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.3, 0), 0.5);
+  g.userData.keep = true;
+  return g;
+})();
+const flame = new THREE.ShaderMaterial({
+  // Without the passes over the whole picture, light on light adds up to white.
+  defines: PLAIN ? { PLAIN: '' } : {},
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { time: WIND, seed: { value: 0 }, blow: { value: new THREE.Vector3() } },
+  vertexShader: `attribute float kind; varying float vKind; varying vec2 at; varying vec3 vN, vV; varying float vSeed; uniform float seed; uniform vec3 blow;
+    void main() {
+      vKind = kind;
+      vSeed = seed;
+      vec4 p;
+      if (kind < 0.5) { p = modelViewMatrix * vec4(position, 1.0); at = vec2(0.0, position.y); }
+      else {
+        at = position.xy;
+        vec3 c = (modelViewMatrix * vec4(0.0, -0.312, 0.0, 1.0)).xyz;
+        if (kind < 1.5) {
+          vec3 up = normalize((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          vec3 side = normalize(cross(up, -c));
+          // It cowers and leans away from what it fears.
+          float fear = length(blow), high = position.y * 0.5 + 0.5;
+          p = vec4(c + side * position.x * 0.062 * (1.0 - 0.35 * fear) + up * (high * 0.158 * (1.0 - 0.5 * fear) - 0.05) + mat3(viewMatrix) * blow * high * high * 0.045, 1.0);
+        } else p = vec4(c + vec3(position.xy * 0.34, 0.0) + normalize(-c) * 0.2, 1.0);
+      }
+      vN = normalize(normalMatrix * normal); vV = -p.xyz;
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: `varying float vKind; varying vec2 at; varying vec3 vN, vV; varying float vSeed; uniform float time;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    void main() {
+      float t = time + vSeed * 7.0;
+      float beat = 1.0 + 0.1 * sin(t * 11.0) + 0.07 * sin(t * 23.0 + 1.0);
+      vec3 c;
+      if (vKind < 0.5) {
+        // Old glass: warm where the flame is behind it, bright along its edges.
+        float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.5);
+        float near = exp(-pow((at.y + 0.315) / 0.055, 2.0));
+        c = vec3(1.0, 0.5, 0.16) * (0.03 + 0.15 * near) * beat + vec3(1.0, 0.56, 0.22) * edge * (0.07 + 0.15 * near);
+      } else if (vKind < 1.5) {
+        float y = at.y * 0.5 + 0.5;
+        float x = at.x * 1.45 + (noise(vec2(y * 2.0 - t * 2.2, vSeed)) - 0.5) * 1.0 * y * y + sin(t * 3.1) * 0.12 * y;
+        float tall = 0.8 + 0.2 * noise(vec2(t * 3.0, 4.0));
+        float v = y / tall;
+        // A drop: round below, a licking point above.
+        float wide = 0.78 * pow(max(0.0, 1.0 - v), 0.62) * smoothstep(-0.02, 0.3, v);
+        float in1 = smoothstep(0.0, 0.34, wide - abs(x));
+        float core = smoothstep(0.12, 0.6, wide - abs(x) - 0.14 * v);
+        c = mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.45, 0.07), in1) * in1 * 1.5 + vec3(0.9, 0.7, 0.26) * core * 1.1;
+        c += vec3(0.1, 0.22, 0.7) * smoothstep(0.24, 0.05, v) * in1 * 0.7;
+      } else {
+        float r = length(at);
+        c = vec3(1.0, 0.5, 0.16) * pow(max(0.0, 1.0 - r), 3.0) * 0.12 * beat;
+      }
+      #ifdef PLAIN
+        c *= 0.3;
+      #endif
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      // Black must add nothing, whatever the grading does to it.
+      gl_FragColor.rgb *= smoothstep(0.0, 0.004, c.r);
+    }`,
+});
+/** Hangs from the hand: the middle of its grip is at 0 and runs along x. */
+export function makeLantern(): THREE.Object3D {
+  const lamp = solid('lantern', lamplit);
+  const light = new THREE.Mesh(lit, flame);
+  light.renderOrder = 4;
+  // One flame for all, so each sets its own before it is drawn. `userData.blow` points away from danger, up to 1 long.
+  const seed = Math.random() * 3;
+  const blow = (lamp.userData.blow = new THREE.Vector3());
+  light.onBeforeRender = () => {
+    flame.uniforms.seed.value = seed;
+    flame.uniforms.blow.value.copy(blow);
+    flame.uniformsNeedUpdate = true;
+  };
+  lamp.add(light);
+  return lamp;
+}
+
+// --- The hungry one ----------------------------------------------------------------------------------------------
+
+export interface Mood {
+  /** 0 to 100. */
+  belly: number;
+  /** Seconds it still wants to talk. */
+  talk: number;
+  bloodMoon: boolean;
+}
+export interface Totem {
+  root: THREE.Group;
+  update(mood: Mood, dt: number, time: number): void;
+}
+const EYE = [0.194, 0.868, 0.205] as const;
+/** Where each moving part turns: stone, jaw, brows, lids, eyes, drool. The same order as in tools/things/totem.ts. */
+const PIVOTS: [number, number, number][] = [[0, 0, 0], [0, 0.44, 0.05], [0.205, 1.03, 0.39], [-0.205, 1.03, 0.39], [...EYE], [-EYE[0], EYE[1], EYE[2]], [...EYE], [-EYE[0], EYE[1], EYE[2]], [0, 0.45, 0.46]];
+const [JAW, BROW, LID, BALL, DROOL] = [1, 2, 4, 6, 8];
+const FED = new THREE.Color('#7dff62'), WEAK = new THREE.Color('#c9d66a'), MAD = new THREE.Color('#ff2f14');
+
+/** Puffs of steam. One draw. */
+function makeSteam(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('puff', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: 12 }, (_, i) => i)), 1));
+  g.instanceCount = 12;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { time: WIND, amount: { value: 0 } },
+    vertexShader: `attribute float puff; uniform float time, amount; varying vec2 at; varying float fade;
+      void main() {
+        float life = fract(time * 0.75 + puff * 0.0833);
+        float side = mod(puff, 2.0) < 1.0 ? 1.0 : -1.0;
+        // Out of both ears, then up.
+        vec3 c = vec3(side * (0.56 + life * 0.4 - life * life * 0.2), 0.86 + life * life * 0.75, -0.03 + sin(puff * 2.4) * 0.12 * life);
+        vec4 p = modelViewMatrix * vec4(c, 1.0);
+        float a = puff + life * 2.0;
+        float size = (0.045 + 0.17 * life) * length(modelMatrix[1].xyz);
+        p.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size;
+        at = position.xy; fade = smoothstep(0.0, 0.12, life) * (1.0 - life) * amount;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `varying vec2 at; varying float fade;
+      void main() {
+        float r = length(at + 0.12 * sin(at.yx * 5.0));
+        gl_FragColor = vec4(vec3(0.42, 0.3, 0.3), smoothstep(1.0, 0.15, r) * fade * 0.55);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+export function makeTotem(): Totem {
+  const root = new THREE.Group();
+  const inner = new THREE.Group();
+  // It is carried around, so it is a little smaller than the formula, and squatter.
+  inner.scale.set(0.95, 0.9, 0.92);
+  root.add(inner);
+  const own: Own = { light: { value: FED.clone() }, bright: { value: FED.clone() }, flicker: { value: 0.1 }, dry: { value: 0 } };
+  const mesh = new THREE.SkinnedMesh(thing('totem'), matter(own));
+  thrifty(mesh);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // Its parts never leave the space round the stone.
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 1.1);
+  mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8, -0.1, -0.8), new THREE.Vector3(0.8, 1.6, 0.8));
+  const bones = PIVOTS.map((p, i) => {
+    const b = new THREE.Bone();
+    b.position.set(...p);
+    if (i === DROOL) b.position.sub(new THREE.Vector3(...PIVOTS[JAW]));
+    return b;
+  });
+  bones.forEach((b, i) => i && bones[i === DROOL ? JAW : 0].add(b));
+  mesh.add(bones[0]);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+  const steam = makeSteam();
+  inner.add(mesh, steam);
+
+  const now = { hunger: 0.4, mad: 0, jaw: 0, x: 0, y: 0, lid: 0.2, brow: 0, tilt: 0, drool: 0 };
+  const look = { x: 0, y: 0, next: 0, blink: 2, shut: 0 };
+  const light = new THREE.Color();
+  return {
+    root,
+    update({ belly, talk, bloodMoon }, dt, time) {
+      const ease = (k: keyof typeof now, to: number, speed: number) => (now[k] += (to - now[k]) * (1 - Math.exp(-speed * dt)));
+      const hunger = ease('hunger', Math.min(1, Math.max(0, 1 - belly / 78)), 2);
+      const mad = ease('mad', belly < 18 || bloodMoon ? 1 : 0, 1.6);
+      const talking = talk > 0;
+      // --- Eyes: a glance here and there, longer looks when it is talking to you ---
+      if (time > look.next) {
+        look.next = time + (mad > 0.5 ? 0.25 : 0.7) + Math.random() * (talking ? 1.4 : 2.6);
+        look.x = (Math.random() - 0.5) * (talking ? 0.5 : 1.15);
+        look.y = talking ? -0.12 : (Math.random() - 0.62) * 0.6;
+      }
+      if (time > look.blink) {
+        look.blink = time + (Math.random() < 0.2 ? 0.28 : 2 + Math.random() * 3.5);
+        look.shut = 0.17;
+      }
+      look.shut -= dt;
+      ease('x', look.x, 16);
+      ease('y', look.y, 16);
+      // Full, its lids are heavy. Hungry, it stares.
+      const rest = mad > 0.5 ? -0.25 : hunger < 0.22 ? 0.42 : hunger < 0.6 ? 0.18 : -0.12;
+      ease('lid', look.shut > 0 ? 1 : rest, look.shut > 0 ? 60 : 22);
+      for (const [i, s] of [[0, 1], [1, -1]]) {
+        bones[BALL + i].rotation.set(now.y, now.x, 0);
+        bones[BALL + i].scale.setScalar(1 + mad * 0.07);
+        bones[LID + i].rotation.x = -(1 - Math.min(1, now.lid)) * 1.35;
+        // Worried when it wants something, furious when it is starving.
+        const bone = bones[BROW + i];
+        bone.position.y = PIVOTS[BROW + i][1] + now.brow + (s > 0 ? 1 : 0) * Math.max(0, Math.sin(time * 0.47)) ** 8 * 0.03;
+        bone.rotation.z = s * now.tilt;
+      }
+      const speech = talking ? 0.25 + 0.75 * Math.abs(Math.sin(time * 12.5) * Math.sin(time * 5.1 + 1)) : 0;
+      ease('brow', mad * -0.012 + (1 - mad) * hunger * 0.045 + speech * 0.025, 14);
+      ease('tilt', mad * 0.3 - (1 - mad) * (0.04 + hunger * 0.42), 8);
+      // --- Mouth ---
+      const breath = 0.5 + 0.5 * Math.sin(time * (1.2 + mad * 3));
+      ease('jaw', Math.max(speech, 0.06 + breath * (0.07 + hunger * 0.12) + hunger * hunger * (1 - mad) * 0.75 + mad * (0.55 + 0.2 * Math.sin(time * 31))), 24);
+      bones[JAW].position.y = PIVOTS[JAW][1] - now.jaw * 0.085;
+      bones[JAW].position.z = PIVOTS[JAW][2] + now.jaw * 0.012;
+      bones[JAW].rotation.x = now.jaw * 0.17;
+      const drool = ease('drool', hunger > 0.52 ? 0.75 + 0.45 * Math.sin(time * 0.9) : 0, 1.5);
+      bones[DROOL].scale.set(Math.min(1, drool * 2) || 1e-3, Math.max(1e-3, drool), Math.min(1, drool * 2) || 1e-3);
+      // --- Light: green and calm, then thin and unsteady, then red ---
+      const pulse = mad * (0.75 + 0.35 * Math.sin(time * 7)) + (1 - mad);
+      const weak = 1 - hunger * 0.62 * (1 - mad);
+      light.copy(FED).lerp(WEAK, hunger * 0.8).lerp(MAD, mad);
+      own.light.value.copy(light).multiplyScalar((0.75 * weak + mad * 1.3) * pulse);
+      own.bright.value.copy(light).multiplyScalar((1.25 * weak + mad * 0.9) * pulse * (1 + speech * 0.4));
+      own.flicker.value = 0.05 + hunger * 0.25 * (1 - mad);
+      own.dry.value = Math.max(hunger - 0.25, 0) * 1.1 * (1 - mad * 0.4);
+      // --- The whole stone ---
+      const shake = mad * 0.011;
+      mesh.position.set(Math.sin(time * 61) * shake, Math.max(0, Math.sin(time * 47)) * shake + speech * 0.008, Math.cos(time * 53) * shake);
+      mesh.rotation.z = Math.sin(time * 43) * mad * 0.012 + (talking ? Math.sin(time * 6.3) * 0.018 : 0);
+      steam.visible = mad > 0.03;
+      steam.material.uniforms.amount.value = mad;
+    },
+  };
+}

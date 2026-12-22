@@ -1,0 +1,525 @@
+/**
+ * Signs on the things themselves: a warm rim on what can be used, the key that does it, a picture of what will happen or
+ * of what is missing, and an answer to every press. What is possible comes from sim/offer.ts. With nothing near it costs nothing.
+ */
+import '../interact.css';
+import * as THREE from 'three';
+import { icon as portrait } from '../hud-icons';
+import { type GameEvent, type Player, type World } from '../sim/game';
+import { HIDING_SPOTS, dist } from '../sim/island';
+import { angleBetween, reach, type Input } from '../sim/move';
+import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
+import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
+import { shapeOf } from './land';
+import { thrifty } from './thrift';
+
+/** What can be lit, and where things are on screen. View gives this. */
+export interface Touchables {
+  scene: THREE.Scene;
+  items: THREE.Object3D[];
+  props: THREE.Object3D[];
+  people: { root: THREE.Object3D }[];
+}
+interface Eye {
+  touchables: Touchables;
+  spot(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
+  speak(): void;
+}
+
+const INK = '#24161a';
+const line = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${d}</g></svg>`;
+/** Pictures nobody else has. */
+const OWN: Record<string, string> = {
+  unlocked: line('<path d="M9 23h30v19H9z" fill="currentColor"/><path d="M14 22v-7a9 9 0 0 1 17.500-3"/>'),
+  steal: line(`<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="currentColor" stroke-width="3"/><g fill="${INK}" stroke="none"><ellipse cx="15.500" cy="22" rx="4" ry="3"/><ellipse cx="32.500" cy="22" rx="4" ry="3"/></g>`),
+  wait: line('<path d="M13 6h22M13 42h22M15 7c0 9 7 11 9 17-2 6-9 8-9 17M33 7c0 9-7 11-9 17 2 6 9 8 9 17"/>'),
+  swipe: line('<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>'),
+  hide: line(`<path d="M8 41c-6-3-6-13 1-15 0-8 8-12 13-8 5-6 16-3 16 6 8 1 9 13 2 17z" fill="#8fa54a" stroke="${INK}" stroke-width="2.6"/><path d="M13 27c2-4 6-5 9-3M30 24c3-1 6 1 7 4" stroke="#b9cb70" stroke-width="3"/><g fill="#fff6e2" stroke="${INK}" stroke-width="2.4"><ellipse cx="19.500" cy="33" rx="4.200" ry="4.800"/><ellipse cx="30.500" cy="33" rx="4.200" ry="4.800"/></g><g fill="${INK}" stroke="none"><circle cx="20.500" cy="33.500" r="1.900"/><circle cx="31.500" cy="33.500" r="1.900"/></g>`),
+  tap: line('<circle cx="24" cy="24" r="17" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/>'),
+};
+const FROM_KIT = new Set(['jump', 'throw', 'take', 'fist', 'close', 'door', 'run', 'search', 'mouse-left', 'mouse-right']);
+const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
+
+const CAPS: Record<Key, string> = { E: 'E', F: 'F', G: 'G', Space: '', hit: pic('mouse-left'), grab: pic('mouse-right') };
+/** Enough times to know it for good. */
+const ENOUGH = 3;
+/** Noises that mean somebody finished something. */
+const DONE = new Set(['pickup', 'install', 'unlock', 'eat', 'revive', 'snap', 'hide', 'boo']);
+const RING = 2 * Math.PI * 29;
+/** What takes many presses has a ring in pieces. */
+const PIECES = 8;
+const GAP = 8;
+const PIECE = RING / PIECES - GAP;
+
+/** A soft warm light along the edges of a thing. The same few meshes go to whatever is in reach. */
+class Rim {
+  private uniforms = { color: { value: new THREE.Color() }, power: { value: 0 } };
+  private material = new THREE.ShaderMaterial({
+    uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: `varying vec3 side, way;
+      #include <common>
+      #include <skinning_pars_vertex>
+      void main() {
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 seen = modelViewMatrix * vec4(transformed, 1.0);
+        side = normalMatrix * objectNormal; way = -seen.xyz;
+        gl_Position = projectionMatrix * seen;
+      }`,
+    fragmentShader: `varying vec3 side, way; uniform vec3 color; uniform float power;
+      void main() {
+        float edge = 1.0 - abs(dot(normalize(side), normalize(way)));
+        gl_FragColor = vec4(color * power * (0.015 + pow(edge, 2.6)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  private solid: THREE.Mesh[] = [];
+  private skinned: THREE.SkinnedMesh[] = [];
+  private was = '';
+  private level = 0;
+  private host?: THREE.Object3D;
+  private copies: { from: THREE.Mesh; to: THREE.Mesh }[] = [];
+
+  /** Made before the match, so its shader is ready when the first thing is. */
+  enter(scene: THREE.Scene): void {
+    if (this.solid[0]?.parent === scene) return;
+    const blank = () => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)).setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0], 3));
+    for (let i = 0; i < 5; i++) this.solid.push(new THREE.Mesh(blank(), this.material));
+    const body = new THREE.SkinnedMesh(blank().setAttribute('skinIndex', new THREE.Uint8BufferAttribute([0, 0, 0, 0], 4)).setAttribute('skinWeight', new THREE.Uint8BufferAttribute([255, 0, 0, 0], 4, true)), this.material);
+    body.bind(new THREE.Skeleton([new THREE.Bone()]));
+    this.skinned.push(body);
+    for (const m of [...this.solid, ...this.skinned]) {
+      m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+      m.frustumCulled = false;
+      m.visible = false;
+      m.renderOrder = 3;
+      thrifty(m);
+      scene.add(m);
+    }
+  }
+
+  /** `strength` 0 lets it fade. */
+  show(key: string, host: THREE.Object3D | undefined, strength: number, color: string, dt: number, time: number): void {
+    if (key && key !== this.was) {
+      this.was = key;
+      this.level = 0;
+      this.hold(host);
+    }
+    this.level += ((key ? strength : 0) - this.level) * (1 - Math.exp(-10 * dt));
+    if (this.level < 0.01) {
+      if (!key && this.was) this.hold(undefined);
+      if (!key) this.was = '';
+    }
+    this.uniforms.color.value.set(color);
+    this.uniforms.power.value = this.level * (0.85 + 0.15 * Math.sin(time * 3.2));
+    if (this.host && !this.host.parent) this.host.updateMatrixWorld();
+    for (const { from, to } of this.copies) {
+      let shown = this.level > 0.01;
+      for (let o: THREE.Object3D | null = from; o; o = o.parent) shown &&= o.visible;
+      to.visible = shown;
+      if (!shown) continue;
+      from.updateWorldMatrix(true, false);
+      to.matrixWorld.copy(from.matrixWorld);
+      to.matrix.copy(from.matrixWorld);
+      if (to instanceof THREE.SkinnedMesh) to.bindMatrixInverse.copy((from as THREE.SkinnedMesh).bindMatrixInverse);
+    }
+  }
+
+  private hold(host: THREE.Object3D | undefined): void {
+    for (const { to } of this.copies) to.visible = false;
+    this.copies = [];
+    this.host = host;
+    let [plain, soft] = [0, 0];
+    host?.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.attributes.normal || o.name === 'eye') return;
+      if ((o.material as THREE.Material).transparent) return;
+      const to = o instanceof THREE.SkinnedMesh ? this.skinned[soft++] : this.solid[plain++];
+      if (!to) return;
+      to.geometry = o.geometry;
+      if (o instanceof THREE.SkinnedMesh) {
+        const body = to as THREE.SkinnedMesh;
+        body.skeleton = o.skeleton;
+        body.bindMode = o.bindMode;
+        body.bindMatrix.copy(o.bindMatrix);
+        body.boundingSphere = o.boundingSphere;
+      }
+      this.copies.push({ from: o, to });
+    });
+  }
+}
+
+/** One round sign: what will happen, its key, and a ring that fills. */
+class Sign {
+  readonly box = document.createElement('div');
+  private ring: SVGElement;
+  private made = '';
+  private again = false;
+  private x = 0;
+  private y = 0;
+  private fresh = true;
+  shown = false;
+
+  constructor(home: HTMLElement) {
+    this.box.className = 'cue';
+    this.box.innerHTML = '<div><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><circle class="fill" cx="32" cy="32" r="29"/></svg><span></span><em></em><u></u><kbd></kbd><p></p></div>';
+    this.ring = this.box.querySelector('.fill')!;
+    this.ring.style.strokeDasharray = String(RING);
+    this.box.hidden = true;
+    home.append(this.box);
+  }
+
+  show(o: Offer, touch: boolean): void {
+    const is = [o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
+    if (is !== this.made) {
+      this.made = is;
+      const [, picture, uses, lacks, cap, row] = this.box.firstElementChild!.children as unknown as HTMLElement[];
+      picture.innerHTML = pic(o.does);
+      uses.innerHTML = o.uses ? pic(o.uses) : '';
+      lacks.innerHTML = o.lacks ? `<i>${pic(o.lacks)}</i>` : '';
+      cap.innerHTML = touch ? pic('tap') : CAPS[o.key];
+      cap.dataset.key = o.key;
+      row.innerHTML = o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
+      this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
+      this.box.classList.toggle('dark', !!o.dark);
+      this.box.classList.toggle('hold', !!o.hold);
+      // Again and again: the ring is in pieces, one press after the other. Holding fills one whole ring.
+      this.again = !o.hold && o.share !== undefined;
+      this.box.classList.toggle('again', this.again);
+      if (this.shown) this.play('swap');
+    }
+    const share = Math.min(1, Math.max(0, o.share ?? 0));
+    const pieces = this.again ? Math.floor(share * PIECES + 0.01) : 0;
+    this.ring.style.strokeDasharray = this.again ? `${`${PIECE} ${GAP} `.repeat(pieces)}0 ${RING}` : String(RING);
+    this.ring.style.strokeDashoffset = this.again ? '0' : String(RING * (1 - share));
+    if (this.shown) return;
+    this.shown = this.fresh = true;
+    this.box.hidden = false;
+    this.play('come');
+  }
+
+  hide(): void {
+    if (!this.shown) return;
+    this.shown = false;
+    this.box.hidden = true;
+    this.made = '';
+  }
+
+  /** Restarts a short movement. */
+  play(name: string): void {
+    this.box.classList.remove('come', 'swap', 'no', 'longer');
+    void this.box.offsetWidth;
+    this.box.classList.add(name);
+  }
+
+  place(x: number, y: number, dt: number): void {
+    const k = this.fresh ? 1 : 1 - Math.exp(-30 * dt);
+    this.fresh = false;
+    this.x += (x - this.x) * k;
+    this.y += (y - this.y) * k;
+    this.box.style.transform = `translate(${this.x.toFixed(1)}px, ${this.y.toFixed(1)}px)`;
+  }
+}
+
+export class Interact {
+  private home = document.createElement('div');
+  private main: Sign;
+  private own: Sign;
+  private hand: Sign;
+  private no: Sign;
+  private rim = new Rim();
+  private stalk: HTMLElement;
+  private near = 0;
+  private offers: (Offer | undefined)[] = [];
+  /** The last thing worth pressing a key for, and when it was pressed. */
+  private last?: Offer;
+  private pressed = -9;
+  private held = 0;
+  private refused = -9;
+  private noUntil = 0;
+  private noAt?: Offer['at'];
+  /** The killer looked in here, and it says so if nobody is found. */
+  private empty?: { at: Offer['at']; when: number };
+  private flash = 0;
+  private known: Record<string, number> = {};
+  private time = 0;
+  private told?: { who: number; until: number };
+  private trick = 0;
+  private spots = new Map<number, THREE.Object3D>();
+  private island = -1;
+
+  constructor(private eye: Eye, private touch: boolean, private say: (what: 'yes' | 'no') => void) {
+    this.home.id = 'signs';
+    document.getElementById('hud')!.append(this.home);
+    [this.own, this.hand, this.main, this.no] = Array.from({ length: 4 }, () => new Sign(this.home));
+    this.home.insertAdjacentHTML('beforeend', `<svg id="stalk" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>`);
+    this.stalk = this.home.querySelector('#stalk')!;
+    try {
+      this.known = JSON.parse(localStorage.getItem('signs') ?? '{}') as Record<string, number>;
+    } catch { /* Then they show again. */ }
+    this.rim.enter(eye.touchables.scene);
+  }
+
+  begin(): void {
+    for (const s of [this.main, this.own, this.hand, this.no]) s.hide();
+    this.home.querySelectorAll('.burst, .lie').forEach((e) => e.remove());
+    this.offers = [];
+    this.last = this.told = this.noAt = this.empty = undefined;
+    this.pressed = this.refused = -9;
+    this.near = this.held = this.trick = this.noUntil = this.flash = 0;
+  }
+
+  // --- Keys --------------------------------------------------------------------------------------------
+
+  /** Every press goes through here, once, just before the game hears it. */
+  press(input: Input, world: World, me: number): void {
+    const p = world.players[me];
+    if (!p) return;
+    const [main, own, hand] = this.offers;
+    if (input.use) this.held += 1 / 60;
+    else {
+      // Let go too early: show that it wants holding.
+      if (this.held > 0 && this.held < 0.5 && main?.hold) this.main.play('longer');
+      this.held = 0;
+    }
+    if (input.use && main?.key === 'E') Object.assign(this, { last: main, pressed: this.time });
+    if (input.tapUse && main?.key !== 'E') this.refuse(world, p, 'E');
+    if (input.feed) {
+      if (own) Object.assign(this, { last: own, pressed: this.time });
+      else this.refuse(world, p, 'F');
+      if (own?.lesson) this.learn(own.lesson);
+    }
+    if (input.drop) this.refuse(world, p, 'G');
+    if (input.act && hand?.key === 'hit' && hand.lesson) this.learn(hand.lesson);
+    if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = true;
+    if (this.grabbing && p.grip >= 0) this.learn('grab');
+    if (p.grip >= 0 || !input.grab) this.grabbing = false;
+  }
+  private grabbing = false;
+
+  private learn(lesson: string): void {
+    this.known[lesson] = (this.known[lesson] ?? 0) + 1;
+    try {
+      localStorage.setItem('signs', JSON.stringify(this.known));
+    } catch { /* A full or closed store only means it shows again. */ }
+  }
+
+  private refuse(world: World, p: Player, key: Key): void {
+    if (this.time - this.refused < 0.35) return;
+    const why = refusal(world, p, key);
+    if (!why) return;
+    this.refused = this.time;
+    this.flash = 1;
+    this.say('no');
+    if (why.on?.kind === 'item') this.eye.touchables.items[why.on.id].userData.jolt = this.time + 0.25;
+    if (this.main.shown && this.offers[0]?.lacks && key === 'E') return this.main.play('no');
+    this.showNo(why, key);
+  }
+
+  private showNo(why: Refusal, key: Key): void {
+    this.noAt = why.at;
+    this.noUntil = this.time + 1.1;
+    this.no.hide();
+    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does: why.lacks || 'close', text: '' }, this.touch);
+    this.no.box.classList.toggle('full', !!why.full || !why.lacks);
+    this.no.play('no');
+  }
+
+  // --- Answers -------------------------------------------------------------------------------------------
+
+  event(e: GameEvent, world: World, me: number): void {
+    if (e.type !== 'sound') return;
+    const p = world.players[me];
+    // The totem chews on what it gets.
+    if (e.name === 'eat') this.eye.speak();
+    if (e.name === 'hit' || e.name === 'bite') this.empty = undefined;
+    if (!p || !DONE.has(e.name) || !this.last || dist(e, p) > 6 || this.time - this.pressed > 0.9) return;
+    const { at, on, does } = this.last;
+    this.pressed = -9;
+    // Whoever was in there cries out at once. If nobody does, it was empty.
+    if (does === 'search') {
+      this.empty = { at, when: this.time + 0.3 };
+      return;
+    }
+    // Into a cupboard is not something finished, only something that worked.
+    this.burst(on.kind === 'self' ? undefined : at, e.name === 'hide' || e.name === 'pickup');
+    this.say('yes');
+  }
+
+  /** The one shape that means: done. */
+  private burst(at: Offer['at'] | undefined, small: boolean): void {
+    const el = document.createElement('div');
+    el.className = `burst${small ? ' small' : ''}`;
+    el.innerHTML = `<svg viewBox="-60 -60 120 120">${Array.from({ length: 8 }, (_, i) => `<path class="ray" d="M0 -34V-50" transform="rotate(${i * 45 + 22})"/>`).join('')}<circle r="25"/><path class="tick" d="M-11 1L-3 9L12 -9"/></svg>`;
+    const s = at && this.eye.spot(at.x, at.y, at.z);
+    const [x, y] = s && !s.behind ? this.keepIn(s.x, s.y) : [innerWidth / 2, innerHeight * 0.62];
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.home.append(el);
+    el.onanimationend = (e) => e.target === el && el.remove();
+    setTimeout(() => el.remove(), 5000);
+  }
+
+  private keepIn(x: number, y: number): [number, number] {
+    const low = this.touch ? innerHeight * 0.62 : innerHeight - 130;
+    return [Math.min(innerWidth - 64, Math.max(64, x)), Math.min(low, Math.max(this.touch ? 250 : 176, y))];
+  }
+
+  // --- Every frame --------------------------------------------------------------------------------------------
+
+  update(world: World, me: number, dt: number, time: number): void {
+    this.time = time;
+    const p = world.players[me];
+    if (!p) return;
+    this.flash = Math.max(0, this.flash - dt * 2.5);
+    if (this.empty && time > this.empty.when) {
+      this.showNo({ at: this.empty.at, lacks: 'people', full: true }, 'E');
+      this.say('no');
+      this.empty = undefined;
+    }
+    this.chased(world, p, dt);
+    this.lie(world, p, dt);
+    if (this.island !== world.map) {
+      this.island = world.map;
+      this.spots.clear();
+    }
+    const main = mainOffer(world, p);
+    const own = ownOffer(world, p);
+    this.hang(this.main, main, world, p, dt);
+    // A bush behind your back must not take the sign off the crate in front of you.
+    const hand = main && this.main.shown ? undefined : handOffer(world, p);
+    const news = (o?: Offer) => o && (!o.lesson || (this.known[o.lesson] ?? 0) < ENOUGH) ? o : undefined;
+    this.offers = [main, own, hand];
+    this.hang(this.own, news(own), world, p, dt);
+    this.hang(this.hand, news(hand), world, p, dt);
+    if (this.no.shown) {
+      if (time > this.noUntil) this.no.hide();
+      else {
+        const s = this.noAt && this.eye.spot(this.noAt.x, this.noAt.y, this.noAt.z);
+        const [x, y] = s && !s.behind ? this.keepIn(s.x, s.y) : [innerWidth / 2, innerHeight * 0.66];
+        this.no.place(x, y, 1);
+      }
+    }
+    // In reach it is bright. A few steps off, and looked at, only a hint.
+    const lit = hand?.on.kind === 'prop' ? hand.on : main && main.on.kind !== 'self' && main.on.kind !== 'boat' ? main.on : own?.on.kind === 'prop' ? own.on : undefined;
+    const hint = lit ?? this.ahead(world, p);
+    this.rim.show(hint ? `${hint.kind}${hint.id}` : '', hint && this.body(hint), lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : '#ffb45e', dt, time);
+  }
+
+  /** Something you could use, up to 7 m off and close to the middle of your view. */
+  private ahead(world: World, p: Player): Thing | undefined {
+    if (p.status !== 'up' || p.hiding >= 0 || p.limp > 0 || world.phase !== 'play') return undefined;
+    let best = 0.22;
+    let found: Thing | undefined;
+    const look = (o: { x: number; y: number; z: number }, kind: Thing['kind'], id: number) => {
+      const d = reach(p, o);
+      if (d > 7) return;
+      const off = Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
+      if (off < best) [best, found] = [off, { kind, id }];
+    };
+    for (const i of world.items) {
+      if (i.holder !== -1 || i.lost > 0 || i.kind === 'snare') continue;
+      if (p.role === 'killer' && (i.stuck > 0 || i.kind === 'bandage')) continue;
+      look(i, 'item', i.id);
+    }
+    if (!found) HIDING_SPOTS.forEach((h, i) => look(h, 'spot', i));
+    return found;
+  }
+
+  private body(on: Thing): THREE.Object3D | undefined {
+    const { items, props, people } = this.eye.touchables;
+    if (on.kind === 'item') return items[on.id];
+    if (on.kind === 'prop') return props[on.id];
+    if (on.kind === 'person') return people[on.id]?.root;
+    if (on.kind !== 'spot') return undefined;
+    let made = this.spots.get(on.id);
+    if (!made) {
+      // Scenery is drawn in crowds, so one of them needs a stand-in. It is never drawn itself.
+      const h = HIDING_SPOTS[on.id];
+      made = new THREE.Mesh(shapeOf(h.kind, false));
+      made.position.set(h.x, h.y, h.z);
+      made.rotation.y = h.turn;
+      made.scale.setScalar(h.scale);
+      made.updateMatrixWorld();
+      this.spots.set(on.id, made);
+    }
+    return made;
+  }
+
+  private hang(s: Sign, o: Offer | undefined, world: World, p: Player, dt: number): void {
+    if (!o) return s.hide();
+    const self = o.on.kind === 'self' && !o.lesson;
+    const seen = self ? { x: innerWidth / 2, y: innerHeight * 0.66, behind: false } : this.eye.spot(o.at.x, o.at.y, o.at.z);
+    if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
+    let [x, y] = this.keepIn(seen.x, seen.y);
+    // The countdown stands above it.
+    if (o.behind) y = Math.max(y, this.touch ? 345 : 250);
+    // Beside somebody on their feet, so their face, their name and your aim stay clear.
+    if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
+    // The killer aims at the whole body, so his hangs beside the crosshair.
+    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.min(170, innerWidth * 0.3), innerHeight / 2 + 60];
+    // What is in your hands is low on the right, and the middle stays free.
+    if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.7), innerHeight * (this.touch ? 0.62 : 0.72)];
+    // Two signs never share a place, and nothing hangs in front of the killer's face.
+    if (s !== this.main && this.main.shown && Math.hypot(x - this.mainAt[0], y - this.mainAt[1]) < 110) x += x < this.mainAt[0] ? -110 : 110;
+    const killer = world.players.find((q) => q.role === 'killer');
+    if (killer && killer !== p && dist(killer, p) < 22) {
+      const face = this.eye.spot(killer.x, killer.y + 2.2, killer.z);
+      if (!face.behind && Math.abs(face.x - x) < 90 && y > face.y - 90 && y < face.y + 130) y = Math.min(innerHeight - 130, face.y + 210);
+    }
+    if (s === this.main) this.mainAt = [x, y];
+    s.show(o, this.touch);
+    s.place(x, y, dt);
+  }
+  private mainAt: [number, number] = [-999, -999];
+
+  /** The shape of his bite, before the bite: it points to where he comes from when you do not see him. */
+  private chased(world: World, p: Player, dt: number): void {
+    const k = p.role === 'killer' || p.status !== 'up' || p.hiding >= 0 || world.killerWait > 0 || world.phase !== 'play' ? undefined
+      : world.players.find((q) => q.role === 'killer' && q.status === 'up' && q.limp <= 0);
+    const d = k ? dist(k, p) : 99;
+    const turn = k ? -angleBetween(p.aim, Math.atan2(k.x - p.x, k.z - p.z)) : 0;
+    const to = d < 11 && Math.abs(turn) > 0.65 ? 1 - Math.max(0, d - 3) / 9 : 0;
+    this.near += (to - this.near) * (1 - Math.exp(-6 * dt));
+    this.stalk.style.opacity = this.near < 0.02 ? '0' : String(0.25 + this.near * 0.65);
+    if (this.near >= 0.02 && k) this.stalk.style.transform = `rotate(${turn}rad) scale(${1.1 - this.near * 0.14})`;
+  }
+
+  /** Only on the traitor's own screen: the lie flies to the friend, and the killer's face hangs over them for a while. */
+  private lie(world: World, p: Player, dt: number): void {
+    if (p.role !== 'traitor') return;
+    const now = p.trick;
+    if (now > this.trick + 5) {
+      const friend = victim(world, p);
+      if (friend) {
+        this.told = { who: friend.id, until: this.time + 6 };
+        this.home.querySelector('.lie')?.remove();
+        const el = document.createElement('div');
+        el.className = 'lie';
+        el.innerHTML = `<div>${pic(`face-${world.killerLook}`)}</div>`;
+        this.home.append(el);
+        this.lieFrom = this.time;
+        this.lieAt = [innerWidth / 2, innerHeight * 0.9];
+      }
+    }
+    this.trick = now;
+    if (!this.told) return;
+    const el = this.home.querySelector<HTMLElement>('.lie');
+    const q = world.players[this.told.who];
+    if (!el || this.time > this.told.until || !q || q.status !== 'up') {
+      el?.remove();
+      this.told = undefined;
+      return;
+    }
+    const s = this.eye.spot(q.x, q.y + 2.3, q.z);
+    const to = s.behind ? [innerWidth / 2, 96] : this.keepIn(s.x, s.y);
+    const k = 1 - Math.exp(-(this.time - this.lieFrom < 0.7 ? 7 : 25) * dt);
+    this.lieAt = [this.lieAt[0] + (to[0] - this.lieAt[0]) * k, this.lieAt[1] + (to[1] - this.lieAt[1]) * k];
+    el.style.transform = `translate(${this.lieAt[0].toFixed(1)}px, ${this.lieAt[1].toFixed(1)}px)`;
+  }
+  private lieFrom = 0;
+  private lieAt = [0, 0];
+}

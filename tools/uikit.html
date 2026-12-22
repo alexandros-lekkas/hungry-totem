@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Interface kit</title>
+<link rel="stylesheet" href="/src/ui.css" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  @font-face { font-family: Cabin; src: url(/node_modules/@fontsource/cabin/files/cabin-latin-600-normal.woff2); }
+  body { background: linear-gradient(#2c3650, #1b2234); padding: 36px 44px; display: grid; grid-template-columns: 440px 520px 1fr; gap: 40px 56px; align-items: start; min-width: 1560px; }
+  section { display: grid; gap: 18px; justify-items: start; }
+  .line { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .wide { grid-column: 1 / -1; }
+  .set { display: grid; grid-template-columns: repeat(17, 1fr); gap: 16px 12px; width: 100%; --icon: 44px; justify-items: center; font: 600 13px Cabin; color: #cdbfa8; text-align: center; }
+  .set span { display: grid; justify-items: center; gap: 7px; }
+</style>
+</head>
+<body>
+<section>
+  <label class="line" style="width:100%"><input class="field name" value="Alex" aria-label="Name" maxlength="14" /></label>
+  <button class="btn main" style="width:100%">Play</button>
+  <div class="line" style="flex-wrap:nowrap"><div id="type"><input maxlength="5" aria-label="Room code" value="KRM" /></div><button class="btn">Join</button></div>
+  <button class="btn" style="width:100%">Practice</button>
+  <div class="line"><button class="btn quiet">Leave</button><button class="btn quiet" data-over>Hover</button><button class="btn quiet" data-look>Focus</button></div>
+  <input class="field" placeholder="Your name" aria-label="Empty" />
+  <input class="field" placeholder="Focus" data-look aria-label="Focus" />
+  <div class="line"><button class="btn round" data-look id="fr"></button><button class="btn round" data-over id="fh"></button><input type="checkbox" class="switch" aria-label="off" /><input type="checkbox" class="switch" checked aria-label="on" /><input type="checkbox" class="switch" checked data-look aria-label="focus" /></div>
+  <input class="range" type="range" data-look aria-label="focus" />
+  <div class="line"><span class="plank" id="p1"></span><span class="plank" id="p2"></span><span class="plank" id="p3"></span></div>
+  <button class="btn hang" style="margin-top:20px">Hanging</button>
+</section>
+<section>
+  <div class="line"><button class="btn">Plain</button><button class="btn" data-as="hover">Hover</button><button class="btn down">Press</button></div>
+  <div class="line"><button class="btn" data-as="focus">Focus</button><button class="btn" disabled>Off</button></div>
+  <div class="line"><button class="btn main down">Press</button><button class="btn main" disabled>Off</button></div>
+  <div class="line"><button class="btn main" data-over>Hover</button><button class="btn main" data-look>Focus</button></div>
+  <div class="line" id="rounds"></div>
+  <div class="line"><span class="sign">Linda</span><span class="sign me">Alex</span><span class="sign killer">Hermit</span><span class="sign traitor">Kevin</span><span class="sign escaped">Bartholomew XI</span></div>
+  <div id="code"></div>
+  <div class="line"><kbd class="key">E</kbd><kbd class="key">Shift</kbd><kbd class="key" id="m"></kbd><kbd class="key down">G</kbd><kbd class="key small">Tab</kbd></div>
+  <div class="bar" style="--at:.62;width:420px"></div>
+  <div class="bar thin low" style="--at:.2;width:260px"></div>
+  <div class="board tray" id="tray"></div>
+</section>
+<section>
+  <div class="board" style="width:460px;display:grid;gap:14px;justify-items:center">
+    <h2 class="title">Paused</h2>
+    <button class="btn main" style="width:100%">Resume</button>
+    <label class="line" style="width:100%;flex-wrap:nowrap;--icon:36px"><span id="s1"></span><input class="range" type="range" min="0" max="10" value="6" aria-label="Sound" /></label>
+    <label class="line" style="width:100%;justify-content:space-between;--icon:36px"><span id="s2"></span><input type="checkbox" class="switch" checked aria-label="View" /></label>
+    <button class="btn" style="width:100%">Leave</button>
+  </div>
+  <h2 class="big" style="--tint:var(--ui-moss)">You got away</h2>
+  <div class="line" style="gap:26px"><span style="display:grid;justify-items:center"><b class="tab">Killer</b><span class="sign killer">Brenda</span></span><span style="display:grid;justify-items:center"><b class="tab traitor">Traitor</b><span class="sign traitor">Kevin</span></span></div>
+  <p class="say">Left without looking back. Not once.</p>
+</section>
+<section class="wide"><div class="note line" style="gap:12px 26px;font:400 21px var(--ui-cut)"><span class="line" style="gap:9px"><kbd class="key small">E</kbd>Use</span><span class="line" style="gap:9px"><kbd class="key small">F</kbd>Feed</span><span class="line" style="gap:9px"><kbd class="key small">Space</kbd>Jump</span><span class="line" style="gap:9px"><kbd class="key small">Tab</kbd>Map</span></div></section>
+<section class="wide"><div class="set" id="icons"></div></section>
+<script type="module">
+  import { SIGN_NAMES, THING_NAMES, boards, icon, range, slots } from '/src/ui.ts';
+  const $ = (id) => document.getElementById(id);
+  $('icons').innerHTML = [...SIGN_NAMES, ...THING_NAMES].map((n) => `<span>${icon(n)}${n}</span>`).join('');
+  $('rounds').innerHTML = ['sound', 'gear', 'share', 'copy', 'back'].map((n) => `<button class="btn round" aria-label="${n}">${icon(n)}</button>`).join('') + `<button class="btn round done" aria-label="done">${icon('done')}</button><button class="btn round toggle" aria-pressed="false" aria-label="sound off">${icon('sound')}</button>`;
+  $('tray').innerHTML = `<div class="slot found">${icon('fuel')}</div><div class="slot">${icon('battery')}</div><div class="slot missing">${icon('propeller')}</div>`;
+  $('s1').innerHTML = icon('sound'); $('s2').innerHTML = icon('eye'); $('m').innerHTML = icon('mouse-left');
+  slots($('type')); slots($('code')).show('KRMBO'); range(document.querySelector('.range')); boards();
+  document.querySelector('[data-as=focus]').focus({ focusVisible: true });
+  // A page has one focus: the others are shown by copying the rules.
+  for (const s of document.styleSheets) { try { for (const r of [...s.cssRules]) if (/:focus-visible|:hover/.test(r.selectorText ?? '')) s.insertRule(r.cssText.replaceAll(':focus-visible', '[data-look]').replaceAll(':hover', '[data-over]'), s.cssRules.length); } catch { /* another site's sheet */ } }
+  $('fr').innerHTML = $('fh').innerHTML = icon('sound'); $('p1').innerHTML = `<kbd class="key">E</kbd>${icon('take')}`; $('p2').innerHTML = `<kbd class="key">G</kbd>${icon('drop')}`; $('p3').innerHTML = icon('health').repeat(3);
+  document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

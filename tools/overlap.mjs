@@ -1,0 +1,158 @@
+// Fails when two things on a screen cover one another, a person stands behind a board, or anything is outside the window.
+//   node tools/overlap.mjs [dir of a build = dist] [--quick] [--only menu,lobby3] [--sizes 789x839,390x844] [--shots dir]
+// Every screen opens once and is then pulled through every window size. Needs a GPU.
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { serve } from './serve.mjs';
+
+const { chromium } = await import('playwright').catch(() => createRequire('/usr/local/lib/node_modules/')('playwright'));
+const args = process.argv.slice(2);
+const option = (name) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : undefined);
+const [only, sizes, shots] = ['--only', '--sizes', '--shots'].map(option);
+const quick = args.includes('--quick');
+const dist = args.find((a) => !a.startsWith('--')) ?? 'dist';
+if (shots) mkdirSync(shots, { recursive: true });
+
+const FEW = '320x568 390x844 789x839 844x390 1024x768 1440x900';
+const ALL = '320x360 320x568 360x640 390x844 430x932 480x360 568x320+40 600x600 640x480 700x900 768x1024 789x839 844x390 900x780 932x430 1024x768 1024x1366 1100x600 1280x720 1440x900 1920x1080 2560x1080 2560x1440';
+const windows = (sizes?.split(',') ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
+
+const FRIENDS = [['Bartholomew XI', 6], ['Maria', 5], ['Dimitris Kostas', 7], ['WWWWWWWWWWWWWW', 2], ['jo', 0], ['Sam', 3], ['Old Tom', 4], ['Kay', 1]];
+const press = (p, css) => p.evaluate((c) => document.querySelector(c).click(), css);
+const room = (n, talk = false) => async (p) => {
+  await p.evaluate(() => { document.getElementById('name').value = 'Bartholomew XI'; });
+  await press(p, '#host');
+  await p.waitForTimeout(400);
+  await p.evaluate((list) => window.game().lobby.on.members(list.map(([name, look]) => ({ name: name.slice(0, 14), look })), false), FRIENDS.slice(0, n));
+  if (talk) await press(p, '#lobby .voice');
+};
+const match = (role, after) => async (p) => {
+  await press(p, '#practice');
+  await press(p, `[data-role=${role}]`);
+  await p.waitForFunction(() => window.game().session?.world.phase === 'reveal' && window.game().view.ready);
+  await after?.(p);
+};
+const over = (kind) => async (p) => {
+  await p.evaluate(() => { window.game().session.game.world.time = 0; });
+  await p.waitForFunction(() => window.game().session.world.phase === 'play');
+  await p.evaluate((kind) => {
+    const { session } = window.game();
+    const world = session.game.world;
+    let left = kind === 'away' ? 9 : kind === 'some' ? 2 : 0;
+    for (const q of world.players) if (q.role === 'survivor') q.status = left-- > 0 ? 'escaped' : 'ghost';
+    world.players.forEach((q, i) => (q.name = ['Bartholomew XI', 'Dimitris Kosta', 'jo', 'WWWWWWWWWWWWWW', 'Maria', 'Old Tom', 'Kay', 'Sam'][i % 8]));
+    // With nobody left the rules end the match themselves, and tell its story.
+  }, kind);
+  await p.waitForFunction(() => !document.getElementById('end').hidden);
+  await p.waitForFunction(() => document.getElementById('tale').textContent.length > 20, undefined, { timeout: 5000 }).catch(() => { throw new Error('the results tell no story'); });
+  // The longest line there may be.
+  await p.evaluate(() => { document.querySelector('#tale > span').lastChild.textContent = 'Fixed the boat, rowed the whole way standing up and forgot his hat.'; });
+};
+const SCREENS = {
+  menu: async () => {},
+  longname: (p) => p.fill('#name', 'WWWWWWWWWWWWWW'),
+  note: (p) => p.evaluate(() => { document.getElementById('note').textContent = 'Nobody answers. Is the code right?'; }),
+  rejoin: (p) => p.evaluate(() => { document.getElementById('rejoin').hidden = false; document.getElementById('host').classList.remove('main'); document.getElementById('learn').hidden = true; }),
+  join: (p) => press(p, '#joiner'),
+  solo: (p) => press(p, '#practice'),
+  lobby1: room(1),
+  copied: async (p) => { await room(1)(p); await p.evaluate(() => { const b = document.getElementById('invite'); b.lastChild.textContent = 'Link copied'; }); },
+  lobby3: room(3, true),
+  lobby8: room(8, true),
+  guest: async (p) => { await room(3)(p); await p.evaluate(() => { document.getElementById('start').hidden = true; document.getElementById('wait').textContent = 'A match is on. You join the next one.'; }); },
+  card: match('killer', (p) => p.evaluate(() => { const c = document.getElementById('card'); c.hidden = false; new MutationObserver(() => c.hidden && (c.hidden = false)).observe(c, { attributes: true }); })),
+  pause: match('survivor', async (p) => {
+    await p.evaluate(() => { window.game().session.game.world.time = 0; });
+    await p.waitForFunction(() => window.game().session.world.phase === 'play' && document.getElementById('card').hidden);
+    await p.evaluate(() => { document.getElementById('pause').hidden = false; });
+  }),
+  endsome: match('survivor', over('some')),
+  endaway: match('survivor', over('away')),
+  endnone: match('killer', over('none')),
+};
+
+/** In the page: everything with words, a picture or a click, and what is wrong with where it is. */
+const look = () => {
+  const WHAT = 'button, input:not(.slots input), a, h1, h2, dt, dd, p, .slots, .sign, .tab, label.title, kbd';
+  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('#scene, #hud');
+  // A paragraph is as large as its words, not as its column.
+  const box = (e) => {
+    if (!e.matches('p, label.title, h2')) return e.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect();
+  };
+  const all = [...document.querySelectorAll(WHAT)].filter(seen).map((e) => ({ e, r: box(e) })).filter(({ r }) => r.width > 4 && r.height > 4);
+  const name = (e) => `${e.id ? `#${e.id}` : e.tagName.toLowerCase()} "${(e.value || e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 16)}"`;
+  const bad = [];
+  const shared = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+  all.forEach(({ e, r }, i) => {
+    for (const { e: f, r: q } of all.slice(i + 1)) {
+      if (e.contains(f) || f.contains(e)) continue;
+      const [w, h] = shared(r, q);
+      // A tab hangs on its own sign.
+      if (e.matches('.tab') && e.parentElement === f.parentElement && h < 18) continue;
+      // Paper signs hang a little crooked, so the corners of long ones may just touch.
+      if (e.matches('.sign') && f.matches('.sign') && Math.min(w, h) < 9) continue;
+      if (w > 3 && h > 3 && (w * h) / Math.min(r.width * r.height, q.width * q.height) > 0.06) bad.push(`${name(e)} on ${name(f)} ${Math.round(w)}x${Math.round(h)}`);
+    }
+    const scroller = e.closest('#pause');
+    const scrolls = scroller && scroller.scrollHeight > scroller.clientHeight;
+    if (r.left < -1 || r.right > innerWidth + 1 || (!scrolls && (r.top < -1 || r.bottom > innerHeight + 1))) bad.push(`outside: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+    // Words that do not fit on their board.
+    if (e.matches('.btn:not(.round, .toggle, .voice)') && e.scrollWidth > e.clientWidth + 2) bad.push(`too wide for its board: ${name(e)}`);
+  });
+  // People: from the top of the head to the chest nobody may stand behind something to press.
+  const { stage } = window.game();
+  const menu = document.body.dataset.stage === 'menu';
+  if (stage.covers && document.body.dataset.stage !== 'card' && !document.querySelector('#solo:not([hidden])')) {
+    const boards = all.filter(({ e }) => e.matches('.panel button:not(.signs button), h1, .panel .slots, #hush'));
+    stage.spots().slice(0, menu ? 1 : 99).forEach((s, i) => {
+      const tall = s.feet - s.y;
+      const head = { left: s.x - tall * 0.13, right: s.x + tall * 0.13, top: s.y + tall * 0.08, bottom: s.y + tall * 0.55 };
+      for (const { e, r } of boards) { const [w, h] = shared(head, r); if (w > 4 && h > 4) bad.push(`person ${i} behind ${name(e)} ${Math.round(w)}x${Math.round(h)}`); }
+      if (head.left < -4 || head.right > innerWidth + 4 || head.top < -4 || head.bottom > innerHeight) bad.push(`person ${i} outside`);
+    });
+  }
+  return [...new Set(bad)];
+};
+
+const url = dist.startsWith('http') ? dist : await serve(dist);
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+let wrong = 0;
+let checked = 0;
+try {
+  for (const [title, open] of Object.entries(SCREENS)) {
+    if (only && !only.split(',').includes(title)) continue;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    page.setDefaultTimeout(90000);
+    page.on('pageerror', (e) => console.log(`${title}: page error: ${e.message.slice(0, 200)}`));
+    try {
+      await page.goto(`${url}/?test&map=7&seed=3`);
+      await page.waitForFunction(() => window.game && document.body.dataset.stage);
+      await open(page);
+      await page.waitForTimeout(1500);
+      for (const [width, height] of windows) {
+        await page.setViewportSize({ width, height });
+        // The camera takes a moment to walk to its new place.
+        await page.waitForTimeout(1500);
+        let bad = await page.evaluate(look);
+        if (bad.length) { await page.waitForTimeout(2500); bad = await page.evaluate(look); }
+        checked++;
+        if (shots) await page.screenshot({ path: `${shots}/${title}-${width}x${height}.jpg`, quality: 80, type: 'jpeg' });
+        if (!bad.length) continue;
+        wrong++;
+        console.log(`${title} ${width}x${height}${bad.slice(0, 8).map((b) => `\n    ${b}`).join('')}`);
+      }
+    } catch (e) {
+      wrong++;
+      console.log(`${title}: did not open: ${e.message.slice(0, 200)}`);
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+console.log(`${checked} looked at, ${wrong} wrong`);
+process.exit(wrong || !checked ? 1 : 0);

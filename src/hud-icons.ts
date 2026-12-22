@@ -1,0 +1,108 @@
+/**
+ * Every small picture on the HUD. Things and people are portraits of the game's own models (public/art, see
+ * tools/hudthings.mjs). Landmarks and signs are drawn by hand as SVG on a 48 by 48 grid: chunky, rounded, a dark outline.
+ */
+import { mapSign } from './map-icons';
+
+const INK = '#0c151d';
+const wrap = (inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="96" height="96" aria-hidden="true"><g stroke="${INK}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" fill="none">${inside}</g></svg>`;
+/** One flat shape in the colour of the text around it. */
+const plain = (inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round" fill="none">${inside}</g></svg>`;
+
+const palm = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M22 44c1-10 2-16 1-24h5c0 9 0 16 1 24z" fill="#a8693d"/><path d="M25 21c-2-7-9-10-17-6 5 0 7 2 9 5-6 0-9 4-9 10 3-5 8-8 17-9zM25 21c2-7 9-10 17-6-5 0-7 2-9 5 6 0 9 4 9 10-3-5-8-8-17-9z" fill="#7fa84f"/><path d="M25 21c-5-6-4-12 1-16 4 4 4 10-1 16z" fill="#97bf5e"/></g>`;
+
+const DRAWN = {
+  // States
+  ghost: '<path d="M9 42V22a15 15 0 0 1 30 0v20l-5-4-5 4-5-4-5 4-5-4z" fill="#d7ebf5"/><g fill="#0c151d" stroke="none"><ellipse cx="18.5" cy="23" rx="2.8" ry="4"/><ellipse cx="29.5" cy="23" rx="2.8" ry="4"/></g>',
+  moon: '<circle cx="24" cy="24" r="18" fill="#e2574a"/><g fill="#b93b38" stroke="none"><circle cx="18" cy="19" r="4.2"/><circle cx="30" cy="28" r="5"/><circle cx="29" cy="14.5" r="2.4"/><circle cx="18" cy="32" r="2.6"/></g><path d="M10 20c1.5-4.5 4-7 8-8.5" stroke="#ffb09c" stroke-width="2.8"/>',
+  snake: '<path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke-width="10.5"/><path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke="#a97be6" stroke-width="5.4"/><path d="M25 12.5c0-4 4-6 9-6s9 3 9 7-4 7-9 7-9-3-9-8z" fill="#a97be6"/><circle cx="35.5" cy="12" r="2" fill="#fff" stroke="none"/><path d="M43 14l3.5-1.5" stroke="#e0645a" stroke-width="2.2"/>',
+  hunter: '<path d="M4 44c0-8 4-13 9-15C10 16 15 5 24 4c9 1 14 12 11 25 5 2 9 7 9 15z" fill="#8c5a40"/><path d="M15 24c0-8 3.5-13 9-13s9 5 9 13c0 5-3.5 8.5-9 8.5S15 29 15 24z" fill="#0a0d12"/><g fill="#fff" stroke="none"><ellipse cx="20" cy="22" rx="2.1" ry="3.2"/><ellipse cx="28" cy="22" rx="2.1" ry="3.2"/></g><path d="M10 40l26-9" stroke="#d9a35a" stroke-width="4"/>',
+  // Landmarks
+  Campfire: '<path d="M8 41l32-9M40 41L8 32" stroke-width="8.5"/><path d="M8 41l32-9M40 41L8 32" stroke="#a8693d" stroke-width="3.6"/><path d="M24 4c2 7 11 11 11 20 0 6-5 10-11 10s-11-4-11-10c0-4 2-6 4-9 1 3 2 4 4 5 1-6 0-10 3-16z" fill="#f0893b"/><path d="M24 20c1 4 5 5 5 9 0 3-2 5-5 5s-5-2-5-5c0-4 4-5 5-9z" fill="#ffd772" stroke="none"/>',
+  'Old Dock': '<path d="M24 14v28M14 21h20" stroke-width="8"/><path d="M6 29c1 9 8 13 18 13s17-4 18-13" stroke-width="8.5"/><circle cx="24" cy="9.5" r="5" stroke-width="7.5"/><g stroke="#efe6d2" stroke-width="3.6"><circle cx="24" cy="9.5" r="5"/><path d="M24 15v27M14 21h20M6 29c1 9 8 13 18 13s17-4 18-13"/></g>',
+  Lighthouse: '<path d="M17 17h14l4 26H13z" fill="#f3ead8"/><path d="M15.8 25h16.4l1 6.5H14.8zM14 37.5h20l.8 5.5H13.2z" fill="#d04a3c" stroke="none"/><path d="M17 17h14l4 26H13z"/><rect x="17" y="9" width="14" height="8" fill="#ffd772"/><path d="M15 9l9-6 9 6z" fill="#d04a3c"/><path d="M10 13L4 10M38 13l6-3" stroke="#ffd772" stroke-width="3"/>',
+  'Fishing Village': '<path d="M9 22h30v20H9z" fill="#c98a52"/><path d="M4 24L24 7l20 17-4 3L24 14 8 27z" fill="#7d4a33"/><path d="M20 42V31h8v11z" fill="#ffd772"/>',
+  Circus: '<path d="M7 22h34l-2 20H9z" fill="#f3ead8"/><path d="M14 22h7l-1 20h-7zM27 22h7l1 20h-7z" fill="#d04a3c" stroke="none"/><path d="M7 22h34l-2 20H9z"/><path d="M24 9c4 6 11 9 20 13H4c9-4 16-7 20-13z" fill="#d04a3c"/><path d="M24 10V3l8 3-8 3" fill="#ffd772"/>',
+  'Old Hotel': '<path d="M9 14h30v28H9z" fill="#8a76a8"/><path d="M6 14l5-8h26l5 8z" fill="#5d4c78"/><g fill="#ffd772" stroke-width="1.8"><path d="M14 19h5v6h-5zM21.5 19h5v6h-5zM29 19h5v6h-5zM14 30h5v6h-5zM29 30h5v6h-5z"/></g><path d="M21 42V31h6v11z" fill="#3d2f52" stroke-width="2"/>',
+  'Radio Tower': '<path d="M24 15L13 43M24 15l11 28M18 30h12M15 37h18M19 30l14 8M29 30l-14 8" stroke-width="6.5"/><path d="M24 15L13 43M24 15l11 28M18 30h12M15 37h18" stroke="#c3d0d6" stroke-width="2.8"/><circle cx="24" cy="12" r="4" fill="#e2574a"/><path d="M14 5c-3 4-3 10 0 14M34 5c3 4 3 10 0 14" stroke="#efe6d2" stroke-width="3"/>',
+  Ruins: '<path d="M7 16h8v26H7zM33 16h8v26h-8z" fill="#a08a86"/><path d="M4 8h40v9H4z" fill="#b9a49e"/><path d="M4 8h40v4c-4 0-4 4-7 4s-3-3-6-3-3 5-6 5-4-5-8-5-4 3-7 3-3-3-6-3z" fill="#86a043" stroke-width="2"/>',
+  'Palm Grove': palm(-1, 0, 1),
+  Hospital: '<path d="M6 17h36v25H6z" fill="#dfeae6"/><path d="M4 17l4-8h32l4 8z" fill="#6fa8a0"/><path d="M24 21v14M17 28h14" stroke="#3f8f83" stroke-width="6"/>',
+  Volcano: '<path d="M4 42l13-26h14l13 26z" fill="#6e4f55"/><path d="M17 16h14l3 6c-2 3-3 1-4 5s-3 3-4-1-3 4-5 2 0-4-3-4-3 0-4-2z" fill="#f0893b"/><path d="M20 10c-3-1-2-6 2-6 2-3 8-2 7 2 3 0 3 4 0 4" fill="#d9ccc8"/>',
+  Swamp: '<path d="M14 40V18M24 40V12M34 40V20" stroke-width="5.5"/><path d="M14 40V18M24 40V12M34 40V20" stroke="#86a043" stroke-width="2.2"/><g fill="#a8693d"><rect x="10.5" y="10" width="7" height="14" rx="3.5"/><rect x="20.5" y="4" width="7" height="14" rx="3.5"/><rect x="30.5" y="12" width="7" height="14" rx="3.5"/></g><path d="M4 40c0-4 9-6 20-6s20 2 20 6-9 5-20 5S4 44 4 40z" fill="#5f8a6a"/>',
+  'Beach Club': '<path d="M24 14l6 29" stroke-width="7"/><path d="M24 14l6 29" stroke="#efe6d2" stroke-width="2.8"/><path d="M4 26C4 12 14 4 25 5s19 9 18 19c-4-4-9-4-12 0-4-4-10-3-13 1-4-3-10-3-14 1z" fill="#f0ae4e"/><path d="M18 25c0-9 2-15 6-20 5 5 7 11 7 19-4-4-10-3-13 1z" fill="#f3ead8"/>',
+  'Giant Totem': '<path d="M8 44V14c0-6 7-10 16-10s16 4 16 10v30z" fill="#9b8480"/><path d="M8 16C7 7 15 3 24 3s17 4 16 13c-3 3-6-1-9 1s-5-1-8 0-5 2-8 0-4 2-7-1z" fill="#86a043"/><g fill="#1b1a22" stroke-width="2"><circle cx="17" cy="25" r="4"/><circle cx="31" cy="25" r="4"/><path d="M15 38c1-5 17-5 18 0z"/></g>',
+  Shipwreck: '<path d="M21 28L15 5" stroke-width="7"/><path d="M21 28L15 5" stroke="#a8693d" stroke-width="2.8"/><path d="M17 8l16 6-12 9z" fill="#dccfb4"/><path d="M4 23l9 4 5-3 5 5 5-4 5 5 9-3-6 14H11z" fill="#8a5636"/><path d="M4 42c4-3 7-3 11 0s7 3 11 0 7-3 11 0 5 2 7 0" stroke="#6fb0cf" stroke-width="3.4"/>',
+  Campground: '<path d="M24 9L4 41h40z" fill="#d98a45"/><path d="M24 9l-8 32h16z" fill="#4a2c1c"/><path d="M24 9l-3-5M24 9l3-5" stroke-width="3"/>',
+  Temple: '<path d="M4 43h40v-8h-6v-8h-6v-8h-6v-6h-4v6h-6v8h-6v8H4z" fill="#b9a49e"/><path d="M20 43V31h8v12z" fill="#2a2030" stroke-width="2.2"/><path d="M4 35h40v3c-3 0-3 3-6 2s-4-2-7-1M4 35v3c3 2 5 0 8 1" fill="#86a043" stroke="none"/><path d="M4 43h40v-8h-6v-8h-6v-8h-6v-6h-4v6h-6v8h-6v8H4z"/>',
+  Chapel: '<path d="M8 25h32v18H8z" fill="#cdbfae"/><path d="M5 27l19-13 19 13z" fill="#6d4a5c"/><path d="M24 14V3M20 7h8" stroke-width="7"/><path d="M24 14V3M20 7h8" stroke="#ffd772" stroke-width="2.8"/><path d="M20 43v-7a4 4 0 0 1 8 0v7z" fill="#4a2c1c"/>',
+  Waterfall: '<path d="M4 43V14c0-5 5-8 10-8h20c5 0 10 3 10 8v29z" fill="#6f7f78"/><path d="M16 6h16v33H16z" fill="#7cc4e0"/><path d="M21 10v20M27 14v18" stroke="#e4f6fb" stroke-width="2.6"/><path d="M8 42c0-5 5-6 8-4 2-4 8-4 10-1 4-3 8-1 8 2 4-1 6 1 6 3z" fill="#e4f6fb"/>',
+  key: '<g stroke-width="11"><circle cx="14.500" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><g stroke="#f0ae4e" stroke-width="5.600"><circle cx="14.500" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><path d="M9.500 14a5.500 5.500 0 0 1 5-4.800" stroke="#ffe1a6" stroke-width="2.200"/>',
+  // Tricks
+  gift: '<path d="M8 22h32v20H8z" fill="#c9413a"/><path d="M5 14h38v9H5z" fill="#de5a4e"/><path d="M21 14h6v28h-6z" fill="#ffd772" stroke-width="2"/><path d="M24 14C14 14 11 9 14 6s9 1 10 8c1-7 7-11 10-8s0 8-10 8z" fill="#ffd772"/>',
+  whisper: '<path d="M6 21C6 12 14 6 24 6s18 6 18 15-8 14-18 14c-2 0-4 0-6-.6L9 42l1.5-10C7.500 29 6 25 6 21z" fill="#a97be6"/><g fill="#0c151d" stroke="none"><circle cx="16" cy="21" r="2.6"/><circle cx="24" cy="21" r="2.6"/><circle cx="32" cy="21" r="2.6"/></g>',
+  place: '<path d="M24 44C14 32 9 26 9 19a15 15 0 0 1 30 0c0 7-5 13-15 25z" fill="#efe6d2"/><circle cx="24" cy="19" r="5.5" fill="#0c151d" stroke="none"/>',
+  noise: '<path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6" stroke-width="9"/><path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6M17 19a7 7 0 0 1 14 0c0 4-4 4-4 8" stroke="#efe6d2" stroke-width="3.8"/>',
+} as const;
+
+const FLAT = {
+  take: '<path d="M15 27V13a3 3 0 0 1 6 0v9-13a3 3 0 0 1 6 0v13-10a3 3 0 0 1 6 0v11-6a3 3 0 0 1 6 0v12c0 8-5 14-13 14-7 0-9-3-12-8l-6-9c-2-4 3-6 5-4z" fill="currentColor" stroke-width="1"/>',
+  fist: '<path d="M9 21a6 6 0 0 1 6-6h17a7 7 0 0 1 7 7v7c0 7-5 12-12 12h-7C13 41 9 37 9 31z" fill="currentColor" stroke-width="1"/><g stroke="#13202a" stroke-width="2.6"><path d="M16.5 15.5v9M24 15.5v9M31.5 15.5v9M10 28h15a4 4 0 0 0 0-3.5"/></g>',
+  claw: '<path d="M30 5v9c10 3 12 12 8 19-5 9-19 9-24-3" stroke-width="5.4"/><path d="M23 5h14" stroke-width="6.5"/>',
+  jump: '<path d="M10 23L24 9l14 14M24 10v20M12 41h24"/>',
+  drop: '<path d="M24 5v17M15 15l9 9 9-9M7 29v7a5 5 0 0 0 5 5h24a5 5 0 0 0 5-5v-7"/>',
+  lantern: '<path d="M17 12a7 7 0 0 1 14 0"/><path d="M13 14h22l3 7H10zM11 37h26v5H11z" fill="currentColor" stroke-width="2.4"/><path d="M14 22v14M34 22v14" stroke-width="3.4"/><path d="M24 24c3 3 4 4 4 6.5a4 4 0 0 1-8 0c0-2.5 1-3.5 4-6.5z" fill="currentColor" stroke="none"/>',
+  hide: '<path d="M8 8l32 32M18 13c2-.7 4-1 6-1 13 0 20 12 20 12s-2 4-6.5 7.5M12 17c-5 3-8 7-8 7s7 12 20 12c2.5 0 5-.5 7-1.2"/>',
+  eye: '<path d="M4 24s7-12 20-12 20 12 20 12-7 12-20 12S4 24 4 24z"/><circle cx="24" cy="24" r="5.5" fill="currentColor"/>',
+  search: '<circle cx="21" cy="21" r="13"/><path d="M31 31l11 11" stroke-width="6.5"/>',
+  plus: '<path d="M24 8v32M8 24h32" stroke-width="9"/>',
+  tick: '<path d="M9 26l10 10 20-23" stroke-width="8"/>',
+  lock: '<path d="M14 22v-6a10 10 0 0 1 20 0v6" stroke-width="5.500"/><path d="M9 22h30v20H9z" fill="currentColor" stroke-width="4"/><path d="M24 29v6" stroke="#13202a" stroke-width="5"/>',
+  people: '<circle cx="16" cy="15" r="7" fill="currentColor" stroke-width="2"/><path d="M4 41c0-9 5-14 12-14s12 5 12 14z" fill="currentColor" stroke-width="3"/><circle cx="34" cy="15" r="6" fill="currentColor" stroke-width="2"/><path d="M34 27c6 0 10 5 10 14H34c0-6-1-9-4-12 1-1 2-2 4-2z" fill="currentColor" stroke-width="3"/>',
+  free: '<path d="M18 6v7M30 6v7M9 14l-4-4M39 14l4-4M14 42V27a10 10 0 0 1 20 0v15"/>',
+  door: '<path d="M27 8H12v32h15M22 24h20M34 15l9 9-9 9"/>',
+  pause: '<path d="M16 11v26M32 11v26" stroke-width="8"/>',
+  arrow: '<path d="M24 6l15 34-15-8-15 8z" fill="currentColor" stroke-width="2"/>',
+  toss: '<path d="M6 38C10 20 22 12 34 14M27 7l9 7-8 8"/><circle cx="8" cy="40" r="4" fill="currentColor"/>',
+  map: '<path d="M5 12l12-5 14 5 12-5v29l-12 5-14-5-12 5zM17 7v29M31 12v29" stroke-width="3.6"/>',
+  next: '<path d="M8 24h30M27 12l12 12-12 12"/>',
+  run: '<path d="M8 12l12 12L8 36M25 12l12 12-12 12"/>',
+  mouse: '<path d="M24 4v15H11v-2A13 13 0 0 1 24 4z" fill="currentColor" stroke-width="1"/><rect x="11" y="4" width="26" height="40" rx="13" stroke-width="3.6"/>',
+  mouse2: '<path d="M24 4v15h13v-2A13 13 0 0 0 24 4z" fill="currentColor" stroke-width="1"/><rect x="11" y="4" width="26" height="40" rx="13" stroke-width="3.6"/>',
+  finger: '<path d="M19 27V10a4 4 0 0 1 8 0v13l9 2a5 5 0 0 1 4 5v3c0 6-4 11-11 11h-3c-5 0-8-3-10-6l-5-8c-2-4 3-6 5-4z" stroke-width="3.6"/>',
+} as const;
+
+/** Things that exist on the island look like themselves. */
+const THINGS: Record<string, string> = {
+  'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage',
+  totem: 'totem', 'angry totem': 'totem-angry', snare: 'snare', heart: 'heart', lost: 'lost', hook: 'hook',
+  // Hollow, for what is still missing (tools/hudholes.py).
+  'no fuel can': 'fuel-none', 'no battery': 'battery-none', 'no propeller': 'propeller-none', 'no heart': 'heart-none',
+};
+export const LOOKS = 8;
+/** People are named by their look, `face-0` to `face-7`, or by which killer they are. */
+export const face = (look: number | string) => `face-${typeof look === 'number' ? ((look % LOOKS) + LOOKS) % LOOKS : look}`;
+const file = (name: string) => (name in THINGS ? `/art/thing-${THINGS[name]}.webp` : name.startsWith('face-') ? `/art/${name}.webp` : undefined);
+
+/** The picture as markup. Unknown names get a map pin, so a new landmark still shows. */
+export function icon(name: string): string {
+  // The boat is where everything goes: one sign for it, on the map, in the tray and over the water.
+  if (name === 'boat') return mapSign('boat');
+  const src = file(name);
+  if (src) return name in THINGS ? `<img src="${src}" alt=""/>` : `<span class="person" style="background-image:url(${src})"></span>`;
+  return name in FLAT ? plain(FLAT[name as keyof typeof FLAT]) : wrap(DRAWN[name as keyof typeof DRAWN] ?? DRAWN.place);
+}
+
+const pictures = new Map<string, HTMLImageElement>();
+/** The same picture for drawing on a canvas. It may take a moment to be ready. */
+export function picture(name: string): HTMLImageElement {
+  let image = pictures.get(name);
+  if (!image) {
+    image = new Image();
+    image.src = file(name) ?? `data:image/svg+xml,${encodeURIComponent(icon(name))}`;
+    pictures.set(name, image);
+  }
+  return image;
+}
+/** Fetch them before the match, so none appears late. */
+export const fetchIcons = () => [...Object.keys(THINGS), ...Array.from({ length: LOOKS }, (_, i) => face(i))].forEach(picture);

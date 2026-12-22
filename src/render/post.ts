@@ -1,0 +1,336 @@
+/**
+ * What happens between the 3D picture and the screen: mist with moonbeams and lamplight in it, soft shade in
+ * corners, bloom, the night grade and a vignette. Phones skip all of it and draw straight to the screen.
+ */
+import * as THREE from 'three';
+import { EDGE, GRID, HEIGHTS } from '../sim/island';
+import { MIST, MOON_WAY } from './mist';
+import { GRADE } from './shade';
+
+/** Lamps that light up the mist round them. */
+const GLOWS = 10;
+const QUAD = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+const VERTEX = 'varying vec2 uv0; void main() { uv0 = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+export interface Glow {
+  x: number;
+  y: number;
+  z: number;
+  power: number;
+  color: THREE.Color;
+  /** How quickly it fades away from the lamp. */
+  tight?: number;
+}
+
+const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
+  new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: `varying vec2 uv0;\n${fragmentShader}`, depthTest: false, depthWrite: false, toneMapped: false, ...more });
+const target = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+
+/** Soft noise that repeats, for the mist. */
+function clouds(): THREE.DataTexture {
+  const n = 128;
+  const data = new Uint8Array(n * n);
+  const at = (x: number, y: number, k: number) => {
+    const s = Math.sin((((x % k) + k) % k) * 127.1 + (((y % k) + k) % k) * 311.7 + k) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  // Coarse to fine. The dots of each layer first, then what lies between them.
+  const sum = new Float64Array(n * n);
+  for (const [k, w] of [[4, 0.42], [8, 0.29], [16, 0.18], [32, 0.11]] as const) {
+    const dots = Float64Array.from({ length: (k + 1) * (k + 1) }, (_, c) => at(c % (k + 1), Math.floor(c / (k + 1)), k));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const px = (x / n) * k;
+      const py = (y / n) * k;
+      const c = Math.floor(py) * (k + 1) + Math.floor(px);
+      let fx = px % 1;
+      let fy = py % 1;
+      fx = fx * fx * (3 - 2 * fx);
+      fy = fy * fy * (3 - 2 * fy);
+      sum[y * n + x] += w * ((dots[c] * (1 - fx) + dots[c + 1] * fx) * (1 - fy) + (dots[c + k + 1] * (1 - fx) + dots[c + k + 2] * fx) * fy);
+    }
+  }
+  for (let c = 0; c < sum.length; c++) data[c] = sum[c] * 255;
+  const map = new THREE.DataTexture(data, n, n, THREE.RedFormat);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+export class Post {
+  /** The 3D picture, in light rather than screen colours. */
+  readonly scene: THREE.WebGLRenderTarget;
+  private air = target();
+  private blooms = Array.from({ length: 5 }, target);
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private stage = new THREE.Scene();
+  private quad = new THREE.Mesh(QUAD);
+  private spots = Array.from({ length: GLOWS }, () => new THREE.Vector4());
+  private tints = Array.from({ length: GLOWS }, () => new THREE.Vector4());
+  private corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  private airPass: THREE.ShaderMaterial;
+  private down: THREE.ShaderMaterial;
+  private up: THREE.ShaderMaterial;
+  private last: THREE.ShaderMaterial;
+
+  constructor(private renderer: THREE.WebGLRenderer) {
+    const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
+    this.quad.frustumCulled = false;
+    this.stage.add(this.quad);
+    this.airPass = pass({
+      depth: { value: depth }, noise: { value: clouds() }, bed: { value: null }, edge: { value: 1 }, time: { value: 0 },
+      eye: { value: new THREE.Vector3() }, ahead: { value: new THREE.Vector3() }, corner: { value: this.corners }, clip: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() },
+      spots: { value: this.spots }, tints: { value: this.tints }, mist: { value: new THREE.Color() }, moon: { value: new THREE.Color() }, moonAt: { value: new THREE.Vector3() },
+      shade: { value: null }, toShade: { value: new THREE.Matrix4() }, hunter: { value: new THREE.Vector4() }, fine: { value: 1 }, spread: { value: 1 },
+    }, `
+      uniform highp sampler2D depth; uniform sampler2D noise; uniform sampler2D bed; uniform float edge; uniform float time;
+      uniform vec3 eye; uniform vec3 ahead; uniform vec3 corner[3]; uniform vec2 clip; uniform vec2 size;
+      uniform vec4 spots[${GLOWS}]; uniform vec4 tints[${GLOWS}]; uniform vec3 mist; uniform vec3 moon; uniform vec3 moonAt;
+      uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform vec4 hunter; uniform float fine; uniform float spread;
+      ${MIST}
+      float away(vec2 uv) { float d = texture2D(depth, uv).x; return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
+      vec3 ray(vec2 uv) { return corner[0] + corner[1] * uv.x + corner[2] * uv.y; }
+      // The point seen at a pixel, taken at the middle of that pixel, where its depth was measured.
+      vec3 spot(vec2 uv) { vec2 full = vec2(textureSize(depth, 0)); uv = (floor(uv * full) + 0.5) / full; return ray(uv) * away(uv); }
+      float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+      float ground(vec2 p) { return max(texture2D(bed, (p + edge + 0.5) / (2.0 * edge + 1.0)).r, 0.0); }
+      void main() {
+        float z = away(uv0);
+        vec3 r = ray(uv0);
+        float stretch = length(r);
+        vec3 way = r / stretch;
+        float far = min(z * stretch, 70.0);
+        float speck = dither(gl_FragCoord.xy);
+
+        // Soft shade where things meet.
+        float open = 1.0;
+        if (fine > 0.5 && z < 45.0) {
+          vec3 p = spot(uv0);
+          vec2 px = 1.0 / size;
+          vec3 right = spot(uv0 + vec2(px.x, 0.0)) - p, left = p - spot(uv0 - vec2(px.x, 0.0));
+          vec3 above = spot(uv0 + vec2(0.0, px.y)) - p, below = p - spot(uv0 - vec2(0.0, px.y));
+          vec3 n = normalize(cross(dot(right, right) < dot(left, left) ? right : left, dot(above, above) < dot(below, below) ? above : below));
+          float reach = 0.7;
+          vec2 wide = min(reach * spread / z, 0.12) * vec2(size.y / size.x, 1.0);
+          float shut = 0.0;
+          for (int i = 0; i < 9; i++) {
+            float a = (float(i) + speck) * 2.39996, d = sqrt((float(i) + 0.5) / 9.0);
+            vec2 at = uv0 + vec2(cos(a), sin(a)) * d * wide;
+            vec3 v = spot(at) - p;
+            float l = dot(v, v);
+            shut += max(dot(v, n) / sqrt(l + 1e-4) - 0.12, 0.0) * smoothstep(reach * reach * 2.0, 0.0, l);
+          }
+          open = 1.0 - min(shut / 9.0 * 2.7, 0.8) * smoothstep(45.0, 15.0, z);
+        }
+
+        // Lamps light the mist round them.
+        vec3 warm = vec3(0.0);
+        for (int i = 0; i < ${GLOWS}; i++) {
+          if (spots[i].w <= 0.0) continue;
+          vec3 to = spots[i].xyz - eye;
+          float b = dot(to, way);
+          float h = sqrt(max(dot(to, to) - b * b, 0.0) + 0.05);
+          float sum = (atan((z * stretch - b) / h) + atan(b / h)) / h;
+          warm += tints[i].rgb * spots[i].w * sum * exp(-h * tints[i].w - max(b, 0.0) * 0.04 * tints[i].w);
+        }
+
+        // A walk through the low mist, with moonbeams where the leaves let them in.
+        float veil = 0.0, beam = 0.0;
+        float reachAll = min(z * stretch, 46.0 + 4.0 * max(eye.y - 6.0, 0.0));
+        float steps = fine > 0.5 ? 12.0 : 7.0;
+        float before = 0.6;
+        for (float i = 0.0; i < 12.0; i++) {
+          if (i >= steps) break;
+          float t1 = 0.6 + pow((i + 1.0) / steps, 1.7) * (reachAll - 0.6);
+          float t = mix(before, t1, speck);
+          float dt = max(t1 - before, 0.0);
+          before = t1;
+          vec3 p = eye + way * t;
+          float up = p.y - ground(p.xz);
+          float puff = texture2D(noise, p.xz * 0.021 + vec2(time * 0.006, p.y * 0.03)).r * 0.65 + texture2D(noise, p.xz * 0.067 - vec2(time * 0.011, p.y * 0.09 - time * 0.004)).r * 0.35;
+          float thick = smoothstep(0.42, 0.74, puff) * exp(-max(up - 0.2, 0.0) / 1.5) * 0.06 * (1.0 + clamp((eye.y - 6.0) * 0.25, 0.0, 5.0)) * smoothstep(7.0, 20.0, t);
+          vec3 toHunter = p - hunter.xyz;
+          thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 6.0 - max(toHunter.y, 0.0) * 2.2) * smoothstep(0.3, 0.7, puff) * 0.3 * smoothstep(8.0, 16.0, t);
+          vec3 s = (toShade * vec4(p, 1.0)).xyz;
+          float sun = all(lessThan(abs(s.xy - 0.5), vec2(0.5))) && s.z < 1.0 ? texture(shade, vec3(s.xy, s.z - 0.002)) : 0.0;
+          float left = exp(-veil);
+          veil += thick * dt;
+          beam += left * dt * sun * exp(-max(up, 0.0) / 9.0) * (0.35 + 1.3 * puff) * exp(-t * 0.03);
+        }
+        float past = exp(-veil);
+        float toward = max(dot(way, vec3(${MOON_WAY.toArray().map((v) => v.toFixed(4)).join(', ')})), 0.0);
+        vec3 light = mistOf(mist, way) * 1.12 * (1.0 - past);
+        light += warm * (0.36 + 1.6 * (1.0 - past));
+        light += moon * beam * (0.0002 + 0.0014 * pow(toward, 4.0));
+
+        // Rays that fan out from the moon past trunks and leaves.
+        if (moonAt.z > 0.0 && toward > 0.55) {
+          vec2 d = (moonAt.xy - uv0) / 14.0;
+          float clear = 0.0;
+          vec2 at = uv0 + d * speck;
+          for (int i = 0; i < 14; i++) {
+            if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) clear += step(0.99999, texture2D(depth, at).x);
+            at += d;
+          }
+          light += moon * clear / 14.0 * pow(toward, 9.0) * 0.045 * moonAt.z;
+        }
+        gl_FragColor = vec4(light, past * open);
+      }`);
+    this.down = pass({ from: { value: null }, px: { value: new THREE.Vector2() }, over: { value: 0 } }, `
+      uniform sampler2D from; uniform vec2 px; uniform float over;
+      vec3 get(vec2 o) { vec3 c = min(texture2D(from, uv0 + o * px).rgb, vec3(3.0)); if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0); float m = max(c.r, max(c.g, c.b)); return over > 0.0 ? c * max(m - over, 0.0) / (m + 0.35) : c; }
+      void main() { gl_FragColor = vec4(get(vec2(0.0)) * 0.5 + (get(vec2(1.0, 1.0)) + get(vec2(-1.0, 1.0)) + get(vec2(1.0, -1.0)) + get(vec2(-1.0, -1.0))) * 0.125, 1.0); }`);
+    this.up = pass({ from: { value: null }, px: { value: new THREE.Vector2() } }, `
+      uniform sampler2D from; uniform vec2 px;
+      void main() {
+        vec3 c = texture2D(from, uv0).rgb * 0.25;
+        c += (texture2D(from, uv0 + vec2(px.x, 0.0)).rgb + texture2D(from, uv0 - vec2(px.x, 0.0)).rgb + texture2D(from, uv0 + vec2(0.0, px.y)).rgb + texture2D(from, uv0 - vec2(0.0, px.y)).rgb) * 0.125;
+        c += (texture2D(from, uv0 + px).rgb + texture2D(from, uv0 - px).rgb + texture2D(from, uv0 + vec2(px.x, -px.y)).rgb + texture2D(from, uv0 + vec2(-px.x, px.y)).rgb) * 0.0625;
+        gl_FragColor = vec4(c * 0.85, 1.0);
+      }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+    this.last = pass({
+      picture: { value: this.scene.texture }, air: { value: this.air.texture }, bloom: { value: this.blooms[0].texture }, depth: { value: depth },
+      px: { value: new THREE.Vector2() }, exposure: { value: 1 }, dread: { value: 0 }, red: { value: 0 }, time: { value: 0 }, clip: { value: new THREE.Vector2() }, fine: { value: 1 },
+    }, `
+      uniform sampler2D picture; uniform sampler2D air; uniform sampler2D bloom; uniform highp sampler2D depth;
+      uniform vec2 px; uniform vec2 clip; uniform float exposure; uniform float dread; uniform float red; uniform float time; uniform float fine;
+      ${GRADE}
+      float away(vec2 uv) { float d = texture2D(depth, uv).x; return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
+      void main() {
+        vec3 c = min(texture2D(picture, uv0).rgb, vec3(60.0));
+        // One broken pixel must not spread.
+        if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);
+        // The air was drawn smaller. Blend it back without bleeding over edges.
+        float z = away(uv0);
+        vec4 sum = vec4(0.0);
+        float all = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          // Slower cards look at the middle and the corners only.
+          if (fine < 0.5 && abs(x) + abs(y) == 1) continue;
+          vec2 at = uv0 + (vec2(x, y) * 1.15) * px;
+          float w = 1.0 / (0.04 + abs(away(at) - z) / z);
+          sum += texture2D(air, at) * w;
+          all += w;
+        }
+        sum /= all;
+        c = c * sum.a + sum.rgb + texture2D(bloom, uv0).rgb * 0.32;
+        vec2 o = uv0 - 0.5;
+        float rim = dot(o, o) * 2.0;
+        // It is close: the edges close in, in time with your heart.
+        float beat = pow(0.5 + 0.5 * sin(time * 8.5), 6.0);
+        c *= 1.0 - smoothstep(0.12, 1.0, rim) * (0.32 + dread * (0.42 + 0.14 * beat));
+        // The red night takes the green out of the leaves.
+        float leaf = clamp((c.g - max(c.r, c.b)) / (c.g + 1e-4) * 3.0, 0.0, 1.0) * red;
+        c = mix(c, vec3(c.g * 0.72, c.g * 0.42, c.g * 0.34), leaf * 0.6);
+        float grey = dot(c, vec3(0.3, 0.59, 0.11));
+        c = mix(c, vec3(grey) * vec3(1.06, 0.98, 0.98), dread * 0.3 * smoothstep(0.0, 0.6, rim));
+        c = grade(c * exposure);
+        // Shadows lean to indigo and never quite reach black.
+        c += vec3(0.0011, 0.0013, 0.0026) * (1.0 - c);
+        c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
+      }`);
+  }
+
+  resize(w: number, h: number): void {
+    this.scene.setSize(w, h);
+    this.air.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.blooms.forEach((b, i) => b.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
+  }
+
+  /** The shape of the ground, for mist to lie on. */
+  build(): void {
+    const u = this.airPass.uniforms;
+    (u.bed.value as THREE.Texture | null)?.dispose();
+    const map = new THREE.DataTexture(Uint16Array.from(HEIGHTS, (h) => THREE.DataUtils.toHalfFloat(h)), GRID, GRID, THREE.RedFormat, THREE.HalfFloatType);
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    u.bed.value = map;
+    u.edge.value = EDGE;
+  }
+
+  private run(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, wipe = true): void {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(to);
+    this.renderer.autoClear = wipe;
+    this.renderer.render(this.stage, this.camera);
+    this.renderer.autoClear = true;
+  }
+
+  /** Get every pass ready ahead of time, so the first frame does not wait. */
+  async compile(): Promise<void> {
+    const jobs = [this.airPass, this.down, this.up, this.last].map((m) => {
+      this.quad.material = m;
+      this.renderer.setRenderTarget(m === this.last ? null : this.air);
+      return this.renderer.compileAsync(this.stage, this.camera);
+    });
+    this.renderer.setRenderTarget(null);
+    await Promise.all(jobs);
+  }
+
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; hunter: THREE.Vector4; fine: boolean }): void {
+    const u = this.airPass.uniforms;
+    const map = light.shadow.map?.depthTexture;
+    if (!map) return;
+    const [first, across, over] = this.corners;
+    const e = camera.projectionMatrixInverse;
+    // Rays one metre deep, so they can simply be multiplied by depth.
+    const deep = (x: number, y: number, to: THREE.Vector3) => {
+      to.set(x, y, 0.5).applyMatrix4(e);
+      to.divideScalar(-to.z);
+      return to.applyQuaternion(camera.quaternion);
+    };
+    deep(-1, -1, first);
+    deep(1, -1, across).sub(first);
+    deep(-1, 1, over).sub(first);
+    camera.getWorldPosition(u.eye.value);
+    u.clip.value.set(camera.near, camera.far);
+    u.size.value.set(this.air.width, this.air.height);
+    u.spread.value = 0.5 / Math.tan((camera.fov * Math.PI) / 360);
+    u.time.value = o.time;
+    u.fine.value = o.fine ? 1 : 0;
+    u.mist.value.copy(o.mist);
+    u.moon.value.copy(light.color);
+    u.hunter.value.copy(o.hunter);
+    u.shade.value = map;
+    u.toShade.value.copy(light.shadow.matrix);
+    const ahead = camera.getWorldDirection(u.ahead.value).dot(MOON_WAY);
+    const at = u.moonAt.value as THREE.Vector3;
+    at.copy(u.eye.value).addScaledVector(MOON_WAY, 100).project(camera);
+    at.set(at.x * 0.5 + 0.5, at.y * 0.5 + 0.5, Math.min(1, Math.max(0, (ahead - 0.3) * 3)));
+    for (let i = 0; i < GLOWS; i++) {
+      const g = glows[i];
+      if (g) {
+        this.spots[i].set(g.x, g.y, g.z, g.power);
+        this.tints[i].set(g.color.r, g.color.g, g.color.b, g.tight ?? 0.6);
+      } else this.spots[i].w = 0;
+    }
+    this.run(this.airPass, this.air);
+
+    const d = this.down.uniforms;
+    let from: THREE.WebGLRenderTarget = this.scene;
+    for (const to of this.blooms) {
+      d.from.value = from.texture;
+      d.px.value.set(1 / from.width, 1 / from.height);
+      d.over.value = from === this.scene ? 0.42 : 0;
+      this.run(this.down, to);
+      from = to;
+    }
+    for (let i = this.blooms.length - 2; i >= 0; i--) {
+      const small = this.blooms[i + 1];
+      this.up.uniforms.from.value = small.texture;
+      this.up.uniforms.px.value.set(1 / small.width, 1 / small.height);
+      this.run(this.up, this.blooms[i], false);
+    }
+    const l = this.last.uniforms;
+    l.px.value.set(1 / this.air.width, 1 / this.air.height);
+    l.clip.value.copy(u.clip.value);
+    l.exposure.value = this.renderer.toneMappingExposure;
+    l.dread.value = o.dread;
+    l.red.value = o.red;
+    l.fine.value = u.fine.value;
+    l.time.value = o.time;
+    this.run(this.last, null);
+  }
+}

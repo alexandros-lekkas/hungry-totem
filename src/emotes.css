@@ -1,0 +1,19 @@
+/* The emote wheel: slices of wood in a ring, a picture on each. */
+#emotes { --s: 92px; --far: 146px; position: fixed; inset: 0; z-index: 30; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#emotes[hidden] { display: none; }
+#emotes.free { pointer-events: auto; touch-action: none; }
+#emotes button { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); min-height: 0; margin: calc(var(--s) / -2); padding: 0; border: 0; border-radius: 50%; box-shadow: none;
+  background: url(./ui/slice-1.svg) center / 100% 100% no-repeat; cursor: pointer; transform: rotate(var(--a)) translateY(calc(var(--far) * -1)) rotate(calc(var(--a) * -1)) scale(var(--big, 1)); transition: transform 0.1s; }
+#emotes button[hidden] { display: none; }
+#emotes button:nth-of-type(2n) { background-image: url(./ui/slice-2.svg); }
+#emotes button > span, #thumbs .say > span { background: var(--sheet) calc(var(--n, 0) * 10%) 0 / 1100% 100% no-repeat; }
+#emotes button > span { position: absolute; inset: 11% 12% 17%; border-radius: 50%; filter: brightness(0.86); }
+#emotes button.on { --big: 1.18; z-index: 1; }
+#emotes button.on > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
+@media (hover: hover) { #emotes.free button:hover { --big: 1.12; } #emotes.free button:hover > span { filter: brightness(1.15); } }
+#emotes > i { position: absolute; left: calc(var(--x) - 6px); top: calc(var(--y) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3e2bf; opacity: 0.75; box-shadow: 0 0 0 2px #24161a; }
+#emotes.free > i { display: none; }
+@media (max-width: 520px), (max-height: 520px) { #emotes { --s: 74px; --far: 112px; } }
+#thumbs .say { --s: 46px; right: calc(var(--r) + 166px); top: calc(var(--t) + 50px); }
+#thumbs .say[hidden] { display: none; }
+#thumbs .say > span { width: 70%; height: 70%; border-radius: 50%; filter: none; }

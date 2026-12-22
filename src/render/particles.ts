@@ -1,0 +1,411 @@
+/**
+ * Every puff, spark, drop and ring on the island, in one draw call. A particle is written once, when it
+ * is born; the graphics card works out where it is after that. Nothing is made or thrown away while playing.
+ */
+import * as THREE from 'three';
+import { MOON_WAY } from './mist';
+import { PLAIN } from './surface';
+
+/** What a particle looks like. The numbers are used by the shader. */
+export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, tongue: 13 } as const;
+
+/** One kind of particle. Pairs are a lowest and a highest value. */
+export interface Look {
+  shape: number;
+  color: THREE.Color;
+  alpha: number;
+  life: readonly [number, number];
+  size: readonly [number, number];
+  /** Size at the end, as a multiple of the size at the start. */
+  grow: number;
+  gravity: number;
+  drag: number;
+  /** 0 is a solid thing, 1 is pure light. For puffs: how brightly they are lit from below. */
+  glow: number;
+  /** How much the lamps around it light it up. */
+  lit: number;
+  spin: number;
+  /** Drops and lines: length for each metre a second. Rings and foam: 1 keeps waves from cutting them. */
+  stretch: number;
+  /** How much the mist hides it: 1 like everything else, 0 not at all. */
+  haze: number;
+}
+
+export function look(shape: number, color: string, more: Partial<Omit<Look, 'shape' | 'color'>> & { bright?: number } = {}): Look {
+  const { bright = 1, ...rest } = more;
+  return { shape, color: new THREE.Color(color).multiplyScalar(bright), alpha: 1, life: [0.5, 0.9], size: [0.1, 0.2], grow: 1, gravity: 0, drag: 0, glow: 0, lit: 1, spin: 0, stretch: 0, haze: 1, ...rest };
+}
+
+const ROOM = PLAIN ? 640 : 1500;
+/** The first places are for things that follow somebody around. They are written again every frame. */
+const HELD = 72;
+const WIDE = 24;
+const TAU = Math.PI * 2;
+
+/** Lamps close by, as strength and colour, for lighting particles when they are born. */
+export type Lamps = readonly THREE.PointLight[];
+
+export class Particles {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  /** Seconds since the match began. */
+  now = 0;
+  lamps: Lamps = [];
+  /** Light that is everywhere: from the mist and the moon. */
+  readonly ambient = new THREE.Color(0.2, 0.27, 0.4);
+  /** How many were born, for measuring. */
+  born = 0;
+  private data = new Float32Array(ROOM * WIDE);
+  private buffer = new THREE.InstancedInterleavedBuffer(this.data, WIDE, 1);
+  private next = HELD;
+  private held = 0;
+  private heldBefore = 0;
+  private from = -1;
+  private wrapped = false;
+  private ranges = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
+  private light = new THREE.Color();
+
+  constructor() {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.buffer.setUsage(THREE.DynamicDrawUsage);
+    ['born', 'move', 'form', 'tint', 'kind', 'rest'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
+    g.instanceCount = ROOM;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      // Light adds up and smoke covers, both in one go: the colour is multiplied by how solid it is beforehand.
+      transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), now: { value: 0 }, moon: { value: MOON_WAY } },
+      vertexShader: VERTEX, fragmentShader: FRAGMENT,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.clear();
+  }
+
+  clear(): void {
+    this.data.fill(0);
+    for (let i = 0; i < ROOM; i++) this.data[i * WIDE + 3] = -99;
+    this.now = 0;
+    this.next = HELD;
+    this.held = this.heldBefore = 0;
+    this.from = 0;
+    this.wrapped = true;
+  }
+
+  /** How much light falls here, kept in `light`. */
+  private shine(x: number, y: number, z: number): THREE.Color {
+    const c = this.light.copy(this.ambient);
+    for (const l of this.lamps) {
+      if (l.intensity <= 0) continue;
+      const d = Math.hypot(l.position.x - x, l.position.y - y, l.position.z - z);
+      if (d > 17) continue;
+      const k = Math.min(0.55, (l.intensity * 0.15) / Math.max(0.6, d) ** 1.5) * (1 - (d / 17) ** 2);
+      // Dust takes on less of the lamp's colour than its strength, or it looks like a flame itself.
+      c.r += (l.color.r * 0.6 + 0.32) * k;
+      c.g += (l.color.g * 0.6 + 0.32) * k;
+      c.b += (l.color.b * 0.6 + 0.32) * k;
+    }
+    return c;
+  }
+
+  /** One new particle. `floor` is the height it will not fall below, `delay` how long until it appears. */
+  spawn(l: Look, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0, scale = 1, floor = -1e3, delay = 0, alpha = 1, life = l.life[0] + Math.random() * (l.life[1] - l.life[0])): void {
+    const slot = this.next;
+    if (++this.next >= ROOM) {
+      this.next = HELD;
+      this.wrapped = true;
+    }
+    if (this.from < 0) this.from = slot;
+    this.write(slot, l, x, y, z, vx, vy, vz, scale, floor, this.now + delay, life, alpha, Math.random() * TAU);
+    this.born++;
+  }
+
+  /** Something that follows someone. Call it again every frame. */
+  pin(l: Look, x: number, y: number, z: number, scale = 1, alpha = 1, angle = 0, vx = 0, vy = 0, vz = 0): void {
+    if (this.held >= HELD) return;
+    this.write(this.held++, l, x, y, z, vx, vy, vz, scale, -1e3, this.now - 0.5, 1, alpha, angle);
+  }
+
+  private write(slot: number, l: Look, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale: number, floor: number, at: number, life: number, alpha: number, angle: number): void {
+    const d = this.data;
+    const c = l.lit > 0 ? this.shine(x, y, z) : this.light;
+    const size = (l.size[0] + Math.random() * (l.size[1] - l.size[0]) * (at < this.now ? 0 : 1)) * scale;
+    let i = slot * WIDE;
+    d[i++] = x; d[i++] = y; d[i++] = z; d[i++] = at;
+    d[i++] = vx; d[i++] = vy; d[i++] = vz; d[i++] = life;
+    d[i++] = size; d[i++] = size * l.grow; d[i++] = l.gravity; d[i++] = l.drag;
+    d[i++] = l.color.r * (1 + (c.r - 1) * l.lit); d[i++] = l.color.g * (1 + (c.g - 1) * l.lit); d[i++] = l.color.b * (1 + (c.b - 1) * l.lit); d[i++] = l.alpha * alpha;
+    d[i++] = l.shape; d[i++] = angle; d[i++] = l.spin * (slot % 2 ? 1 : -1); d[i++] = (slot * 0.618) % 1;
+    d[i++] = l.glow; d[i++] = floor; d[i++] = l.stretch; d[i] = l.haze;
+  }
+
+  /** Before anything is pinned this frame. */
+  begin(dt: number): void {
+    this.now += dt;
+    this.held = 0;
+  }
+
+  /** Sends what is new to the graphics card. */
+  end(): void {
+    for (let i = this.held; i < this.heldBefore; i++) this.data[i * WIDE + 3] = -99;
+    const list = this.buffer.updateRanges;
+    list.length = 0;
+    const add = (n: number, from: number, to: number) => {
+      if (to <= from) return;
+      this.ranges[n].start = from * WIDE;
+      this.ranges[n].count = (to - from) * WIDE;
+      list.push(this.ranges[n]);
+    };
+    add(0, 0, Math.max(this.held, this.heldBefore));
+    if (this.from >= 0) {
+      if (this.wrapped) add(1, HELD, this.next);
+      add(2, this.from, this.wrapped ? ROOM : this.next);
+    }
+    this.heldBefore = this.held;
+    this.from = -1;
+    this.wrapped = false;
+    if (list.length) this.buffer.needsUpdate = true;
+    this.mesh.material.uniforms.now.value = this.now;
+  }
+}
+
+const VERTEX = `
+  #include <common>
+  #include <fog_pars_vertex>
+  attribute vec4 born, move, form, tint, kind, rest;
+  uniform float now;
+  uniform vec3 moon;
+  varying vec2 at;
+  varying vec4 color4;
+  varying vec3 lightWay;
+  varying float age, veil;
+  flat varying vec4 what;
+  flat varying vec2 shine;
+  void main() {
+    float t = now - born.w;
+    age = t / move.w;
+    if (age < 0.0 || age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    at = position.xy;
+    color4 = tint;
+    what = kind;
+    shine = rest.xw;
+    float drag = form.w;
+    float slow = exp(-drag * t);
+    float way = drag > 0.001 ? (1.0 - slow) / drag : t;
+    vec3 p = born.xyz + move.xyz * way;
+    vec3 going = move.xyz * slow;
+    float fell = drag > 0.001 ? (t - way) / drag : 0.5 * t * t;
+    p.y -= form.z * fell;
+    going.y -= form.z * way;
+    float size = mix(form.x, form.y, 1.0 - (1.0 - age) * (1.0 - age));
+    int shape = int(kind.x + 0.5);
+    bool down = p.y < rest.y + size * 0.4;
+    if (down) { p.y = rest.y + size * 0.4; going *= 0.0; }
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec2 q = position.xy;
+    bool flat1 = shape == ${Shape.ring} || shape == ${Shape.foam};
+    if (flat1) {
+      p += vec3(q.x, 0.0, q.y) * size;
+    } else if (shape == ${Shape.tongue}) {
+      // Stands on the water, shoots up as high as its upward speed says, leans the way it goes and sinks back.
+      float tall = max(0.02, move.y * sin(3.1416 * pow(age, 0.62)));
+      float high = (q.y * 0.5 + 0.5) * tall;
+      p = born.xyz + vec3(move.x, 0.0, move.z) * (0.12 * t + 0.42 * high * high / max(move.y, 0.1));
+      p.y += high;
+      p += normalize(vec3(right.x, 0.0, right.z)) * q.x * size;
+      at = vec2(q.x, high / size);
+      what.z = tall / size;
+    } else if (shape == ${Shape.drop} || shape == ${Shape.line}) {
+      vec3 look = normalize(cameraPosition - p);
+      // Close to your eyes a drop stays a drop and does not become a plate.
+      if (shape == ${Shape.drop}) size *= clamp(length(cameraPosition - p) / 2.6, 0.22, 1.0);
+      float speed = length(going);
+      vec3 along = speed > 0.05 ? going / speed : up;
+      vec3 side = cross(along, look);
+      float l = length(side);
+      side = l > 0.05 ? side / l : right;
+      along = normalize(cross(look, side));
+      if (down) p.y += size * 0.2;
+      p += side * q.x * size + along * q.y * size * (1.0 + speed * rest.z * max(l, 0.25));
+    } else {
+      float a = kind.y + kind.z * t;
+      if (shape == ${Shape.heart}) a = sin(t * 2.0 + kind.w * 6.0) * 0.16;
+      if (shape == ${Shape.wisp}) a = sin(t * 1.3 + kind.w * 6.0) * 0.25;
+      if (shape == ${Shape.puff} || shape == ${Shape.bubble}) a = 0.0;
+      q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+      // Leaves and chips tumble.
+      if (shape == ${Shape.leaf} || shape == ${Shape.chip}) q *= down ? vec2(1.0, 0.45) : vec2(1.0, 0.35 + 0.65 * abs(sin(t * 7.0 + kind.w * 9.0)));
+      p += (right * q.x + up * q.y) * size;
+    }
+    vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+    lightWay = (viewMatrix * vec4(normalize(moon + vec3(0.0, 0.8, 0.0)), 0.0)).xyz;
+    // Nothing big may cover the view.
+    veil = smoothstep(0.2 + size * 0.7, 0.6 + size * 2.6, -mvPosition.z);
+    gl_Position = projectionMatrix * mvPosition;
+    if (flat1 && rest.z > 0.5) {
+      // As deep as if it were a little nearer, so no wave cuts through it.
+      vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.25, -0.12), 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+      // Under your own eyes it would fill the picture.
+      veil = shape == ${Shape.foam} ? smoothstep(1.3, 3.2, -mvPosition.z) : smoothstep(0.5, 1.4, -mvPosition.z);
+    }
+    // Far signs, such as the volcano's smoke, still show beyond the last thing that is drawn.
+    if (rest.w < 0.9) gl_Position.z = min(gl_Position.z, gl_Position.w * 0.9999);
+    #include <fog_vertex>
+  }`;
+
+const FRAGMENT = `
+  #include <common>
+  #include <fog_pars_fragment>
+  varying vec2 at;
+  varying vec4 color4;
+  varying vec3 lightWay;
+  varying float age, veil;
+  flat varying vec4 what;
+  flat varying vec2 shine;
+  float soft(float edge, float d) { return smoothstep(-edge, edge, d); }
+  void main() {
+    int shape = int(what.x + 0.5);
+    float seed = what.w * 43.0;
+    vec3 c = color4.rgb;
+    float a = 0.0;
+    float add = shine.x;
+    float r = length(at);
+    float out1 = 1.0 - smoothstep(0.55, 1.0, age);
+    if (shape == ${Shape.puff}) {
+      // A few round lumps melted together. It breaks up into them as it fades.
+      float f = 0.0;
+      vec2 n = vec2(0.0);
+      for (int i = 0; i < 5; i++) {
+        float k = float(i) * 1.2566 + seed + age * 0.7;
+        float far = i == 0 ? 0.0 : 0.34 + 0.1 * sin(seed * 3.0 + float(i) * 2.0);
+        float big = (i == 0 ? 0.62 : 0.4 + 0.12 * sin(seed + float(i) * 4.0)) * (1.0 - 0.3 * age);
+        vec2 o = (at - vec2(cos(k), sin(k)) * far) / big;
+        float w = max(0.0, 1.0 - dot(o, o));
+        w *= w;
+        f += w;
+        n += o * w;
+      }
+      if (f < 0.002) discard;
+      n /= f;
+      vec3 bump = vec3(n * 0.85, sqrt(max(0.05, 1.0 - dot(n, n) * 0.72)));
+      float bright = 0.62 + 0.5 * dot(normalize(bump), lightWay);
+      c *= bright;
+      c += vec3(1.7, 0.36, 0.05) * shine.x * pow(1.0 - age, 1.6) * smoothstep(0.75, -0.75, n.y + at.y * 0.5);
+      float worn = smoothstep(0.35, 1.0, age);
+      a = smoothstep(worn * 0.4, 0.75 + worn * 0.6, f) * smoothstep(0.0, 0.1, age) * (1.0 - worn * worn);
+      add = 0.0;
+    } else if (shape == ${Shape.glow}) {
+      float core = smoothstep(0.34, 0.2, r);
+      a = core + pow(max(0.0, 1.0 - r), 3.0) * 0.5;
+      c *= 1.0 + core;
+      a *= smoothstep(0.0, 0.06, age) * out1;
+    } else if (shape == ${Shape.drop}) {
+      a = soft(0.08, 0.8 - r) * (1.0 - smoothstep(0.8, 1.0, age));
+      c *= 0.5 + 1.0 * smoothstep(0.5, 0.12, length(at - vec2(-0.25, 0.3))) + 0.4 * smoothstep(0.45, 0.85, r);
+    } else if (shape == ${Shape.line}) {
+      float thin = (1.0 - at.y * at.y) * 0.8;
+      a = soft(0.12, thin - abs(at.x)) * out1;
+    } else if (shape == ${Shape.ring}) {
+      // With a spin it is water: a little uneven, and gone in places.
+      float water = step(0.5, abs(what.z));
+      float turn = atan(at.y, at.x);
+      r *= 1.0 + water * (0.045 * sin(turn * 3.0 + seed) + 0.025 * sin(turn * 5.0 - seed * 2.0) + 0.05);
+      float wide = mix(0.16, 0.03, age);
+      float line = 1.0 - smoothstep(wide * 0.35, wide, abs(r - (0.96 - wide)));
+      float inner = smoothstep(0.35, 0.95, r) * step(r, 0.96 - wide) * 0.16;
+      a = (line + inner) * (1.0 - age) * smoothstep(0.0, 0.05, age) * (1.0 - water * 0.75 * smoothstep(-0.2, 0.9, sin(turn * 2.0 + seed * 3.0) + 0.5 * sin(turn * 5.0 + seed)));
+    } else if (shape == ${Shape.tongue}) {
+      // Wide at the foot, narrower all the way up to a small round tip, and bent. No ball on a neck. Blue inside, white along the edge.
+      float tall = what.z;
+      float tip = min(0.2, tall * 0.4);
+      float up = at.y / max(tall, 0.01);
+      float bend = 0.42 * sin(seed * 3.0) * up * up;
+      float neck = mix(0.98, tip, pow(clamp(at.y / max(tall - tip, 0.01), 0.0, 1.0), 0.62)) * (1.0 - 0.3 * abs(sin(seed * 3.0)) * up);
+      float d = tip - length(at - vec2(0.42 * sin(seed * 3.0), tall - tip));
+      if (at.y < tall - tip) d = max(d, neck - abs(at.x - bend));
+      float rim = smoothstep(0.2, 0.05, d);
+      a = soft(0.05, d - 0.03) * (0.72 + 0.28 * max(rim, up)) * (1.0 - smoothstep(0.86, 1.0, age));
+      c *= mix(vec3(0.36, 0.52, 0.62), vec3(1.05), max(rim * 0.85, smoothstep(0.6, 1.0, up) * 0.55));
+    } else if (shape == ${Shape.foam}) {
+      // Round lumps that touch at first, then part and shrink.
+      float f = 0.0;
+      for (int i = 0; i < 9; i++) {
+        float n = float(i);
+        float k = n * 2.4 + seed;
+        // No two patches alike: every lump has its own place and size.
+        vec2 o = at - vec2(cos(k), sin(k)) * sqrt(n / 9.0) * (0.56 + 0.2 * sin(seed * 5.3 + n * 2.9));
+        float big = (0.27 + 0.15 * sin(seed * 7.1 + n * 4.0)) * (1.0 - 0.6 * age);
+        f += max(0.0, 1.0 - dot(o, o) / (big * big));
+      }
+      // Brighter at the rim than inside, like a film of bubbles.
+      a = smoothstep(0.05, 0.6, f) * (0.45 + 0.55 * smoothstep(1.1, 0.35, f)) * smoothstep(0.0, 0.07, age) * (1.0 - smoothstep(0.35, 1.0, age));
+    } else if (shape == ${Shape.leaf}) {
+      float wide = 0.42 * sqrt(max(0.0, 1.0 - at.y * at.y)) * (1.0 - 0.35 * at.y);
+      a = soft(0.05, wide - abs(at.x)) * out1;
+      c *= 0.8 + 0.35 * step(0.0, at.x) + 0.3 * smoothstep(0.07, 0.0, abs(at.x));
+    } else if (shape == ${Shape.chip}) {
+      vec2 q = abs(at) - vec2(0.62, 0.3);
+      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.2;
+      a = soft(0.05, -d) * out1;
+      c *= 0.75 + 0.5 * smoothstep(-0.4, 0.5, at.y);
+    } else if (shape == ${Shape.burst}) {
+      // A chunky flash with long and short points. It snaps open, then its points shrink away.
+      float k = atan(at.y, at.x) / 0.7854 + seed;
+      float m = abs(fract(k) - 0.5) * 2.0;
+      float tall = mix(0.66, 0.98, step(0.5, fract(floor(mod(k, 8.0)) * 0.5))) * mix(1.0, 0.78, fract(sin(floor(mod(k, 8.0)) * 7.3 + seed) * 43.7));
+      float edge = mix(tall, 0.5, pow(m, 0.7)) * smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.42, 1.0, age));
+      // Nearly white, with a warm rim and a soft glow round it, so it is light and not a paper star.
+      float star = soft(0.05, edge - r);
+      float halo = pow(max(0.0, 1.0 - r), 2.0) * 0.55 * (1.0 - age);
+      a = max(star, halo);
+      c = mix(vec3(1.7, 1.5, 1.0), c, max(1.0 - star, smoothstep(0.55, 1.0, r / max(edge, 0.01) + age * 0.35)));
+    } else if (shape == ${Shape.slash}) {
+      // A sickle of moving air. It wipes along the way the hook went.
+      vec2 q = at - vec2(0.0, -0.18);
+      float k = atan(q.x, q.y) / 1.9;
+      float wide = 0.2 * max(0.0, 1.0 - k * k);
+      float d = length(q);
+      a = smoothstep(0.0, 0.06, wide - abs(d - 0.8 + wide * 0.4)) * smoothstep(0.9, 0.3, d < 0.8 ? (0.8 - d) / max(wide, 0.01) : 0.0);
+      float wipe = age * 2.6 - 1.0;
+      a *= smoothstep(wipe - 0.9, wipe, k) * smoothstep(wipe + 0.55, wipe + 0.2, k) * out1;
+    } else if (shape == ${Shape.heart}) {
+      vec2 q = vec2(abs(at.x), at.y + 0.22) * 1.12;
+      float d = q.x + q.y > 1.0 ? length(q - vec2(0.25, 0.75)) - 0.3536 : sqrt(min(dot(q - vec2(0.0, 1.0), q - vec2(0.0, 1.0)), dot(q - 0.5 * max(q.x + q.y, 0.0), q - 0.5 * max(q.x + q.y, 0.0)))) * sign(q.x - q.y);
+      a = soft(0.04, 0.06 - d) * out1;
+      c *= 0.7 + 0.35 * smoothstep(-0.7, 0.6, at.y) + 0.7 * smoothstep(0.2, 0.08, length(at - vec2(-0.32, 0.36)));
+    } else if (shape == ${Shape.wisp}) {
+      float bend = sin(at.y * 3.0 + age * 5.0 + seed) * 0.16 * (at.y + 1.0) * 0.5;
+      float y = (at.y + 0.9) / 1.8;
+      float wide = 0.42 * sqrt(max(0.0, sin(3.1416 * pow(clamp(y, 0.0, 1.0), 0.55)))) * (1.0 - y * 0.55);
+      float d = wide - abs(at.x - bend);
+      a = smoothstep(-0.02, 0.34, d) * smoothstep(0.0, 0.3, y) * smoothstep(0.0, 0.2, age) * out1 * smoothstep(1.0, 0.4, y);
+      c *= 0.7 + 0.6 * smoothstep(0.05, 0.4, d);
+    } else {
+      a = soft(0.04, 0.9 - r) * (1.0 - smoothstep(0.86, 1.0, age));
+      float dome = sqrt(max(0.0, 1.0 - r * r));
+      c = mix(c * 1.7, c * 0.45, smoothstep(0.2, 0.95, dome)) + vec3(0.9, 0.6, 0.3) * smoothstep(0.24, 0.1, length(at - vec2(-0.3, 0.38)));
+    }
+    a *= color4.a * veil;
+    if (a < 0.004) discard;
+    vec3 hazed = vec3(0.0);
+    if (add > 0.5) {
+      // Light behind mist only gets weaker. It does not turn blue.
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      #ifdef USE_FOG
+      {
+        #include <fog_fragment>
+        hazed = gl_FragColor.rgb;
+      }
+      #endif
+    }
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    vec3 clear = gl_FragColor.rgb;
+    #include <fog_fragment>
+    gl_FragColor.rgb = mix(clear + hazed, gl_FragColor.rgb, shine.y);
+    gl_FragColor = vec4(max(gl_FragColor.rgb - hazed, 0.0) * a, a * (1.0 - add));
+  }`;

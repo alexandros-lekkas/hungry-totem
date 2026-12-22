@@ -26,4 +26,4 @@ npm test
 
 Based on the game design of *Escape! Curse of the Totem* by [adavid05](https://github.com/adavid05), rebuilt from scratch with permission. None of the original's models or sounds are used: everything here is made in code.
 
-[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT), [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). Code is [MIT](LICENSE).
+[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT), [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL), [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type (OFL). `Totem Cut` in `src/ui/` is [Skranji](https://fonts.google.com/specimen/Skranji) by Font Diner, cut down and renamed, under the [same OFL licence](src/ui/totem-cut-LICENSE.txt). Code is [MIT](LICENSE).

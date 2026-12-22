@@ -1,0 +1,192 @@
+/**
+ * Hands that say something: open, pointing, thumb up. Bodies are made with one resting hand, so for as long as an emote
+ * needs another, that hand is left out of the body and one of these hangs from the wrist in its place, in the same skin.
+ * Nothing here is loaded or made before somebody emotes. signshape.ts is how the hands were sculpted.
+ */
+import * as THREE from 'three';
+import { FORE, type Mould } from './mould';
+import type { Frame } from './outfits';
+import { make, type Make } from './ownarms';
+import { unpack } from './pack';
+
+export type SignKind = 'open' | 'point' | 'thumb';
+/** What one hand says. Directions are seen from the chest. */
+export interface Sign {
+  kind: SignKind;
+  /** The way the fingers point, and the way the back of the hand looks. */
+  ahead: THREE.Vector3;
+  back: THREE.Vector3;
+  /** How far the fingers close, 0 to 1. */
+  curl: number;
+  /** 0: in line with the arm. 1: as asked. */
+  much: number;
+}
+
+/** From here on fingers bend. */
+const KNUCKLE = 0.026;
+/** From the palm back to the wrist. */
+const WRIST = 0.07;
+const FILES = import.meta.glob<string>('../hands/signs.bin', { query: '?url', import: 'default', eager: true });
+let shapes: Record<string, Mould> | undefined;
+let asked = 0;
+/** Fetched when somebody emotes for the first time. Until it is here they gesture with the hand they have. */
+function fetched(): boolean {
+  if (shapes || asked > performance.now()) return !!shapes;
+  asked = performance.now() + 5000;
+  void fetch(FILES['../hands/signs.bin']).then(async (file) => {
+    if (file.ok) shapes = unpack(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
+  }).catch(() => undefined);
+  return false;
+}
+
+/** How big this person's hand is. */
+export const signSize = (key: string, m: Make): number => (key.length > 1 ? 1.62 : m.size * 1.12);
+
+interface Bare { geometry: THREE.BufferGeometry; color: number[]; uv: number[] }
+const bare = new WeakMap<THREE.BufferGeometry, (Bare | undefined)[]>();
+/** The same body without one hand (or both, side 2), and what that hand's skin looks like. */
+function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Bare {
+  let list = bare.get(body);
+  if (!list) bare.set(body, (list = []));
+  if (list[side]) return list[side];
+  const [at, bone, much, paint, map] = ['position', 'skinIndex', 'skinWeight', 'color', 'uv'].map((n) => body.getAttribute(n));
+  const down = new THREE.Vector3(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]).normalize();
+  const way = m.straight ? new THREE.Vector3(0, -1, 0) : down;
+  const wrist = new THREE.Vector3(...f.hand).addScaledVector(down, m.wrist);
+  const gone = new Uint8Array(at.count);
+  for (let i = 0; i < at.count; i++) {
+    let fore = 0;
+    for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) >= FORE && bone.getComponent(i, k) < FORE + 2) fore += much.getComponent(i, k);
+    const x = at.getX(i);
+    if (fore < 0.5 || (side < 2 && x < 0 !== (side === 1))) continue;
+    const [dx, dy, dz] = [Math.abs(x) - wrist.x, at.getY(i) - wrist.y, at.getZ(i) - wrist.z];
+    gone[i] = dx * way.x + dy * way.y + dz * way.z > 0.004 ? 1 : 0;
+  }
+  const from = body.index!;
+  const [first, count] = [body.drawRange.start, Math.min(body.drawRange.count, from.count - body.drawRange.start)];
+  const keep: number[] = [];
+  const lost: number[] = [];
+  for (let i = first; i < first + count; i += 3) {
+    const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+    if (t.every((v) => gone[v])) lost.push(t[0]);
+    else keep.push(...t);
+  }
+  // Triangles across the cut still hold on to a knuckle or a finger tip: those corners come back to the wrist.
+  const place = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) place.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
+  for (const v of new Set(keep)) {
+    if (!gone[v]) continue;
+    const k = at.getX(v) < 0 ? -1 : 1;
+    A.set(at.getX(v) * k, at.getY(v), at.getZ(v)).sub(wrist);
+    A.addScaledVector(way, -A.dot(way)).clampLength(0, 0.036 * size).add(wrist);
+    place.set([A.x * k, A.y, A.z], v * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.userData.keep = true;
+  // The same numbers in buffers of their own: thrift.ts throws the body's away once when its simpler versions arrive.
+  for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+  g.setIndex(keep);
+  // The skin of the back of the hand: the commonest colour there.
+  const like = lost.length ? lost.map((v) => ({ v, l: paint.getX(v) + paint.getY(v) + paint.getZ(v) })).sort((a, b) => a.l - b.l)[Math.floor(lost.length / 2)].v : 0;
+  return (list[side] = { geometry: g, color: [paint.getX(like), paint.getY(like), paint.getZ(like), Math.floor(paint.getW(like) * 0.5 + 0.002)], uv: map ? [map.getX(like), map.getY(like)] : [] });
+}
+
+const [A, B, X] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [Q, R] = [new THREE.Quaternion(), new THREE.Quaternion()];
+const M = new THREE.Matrix4();
+const NONE = new THREE.Matrix4();
+/** A turn that brings +z onto `ahead` and +y as near as it can to `back`. */
+export function handTurn(out: THREE.Quaternion, ahead: THREE.Vector3, back: THREE.Vector3): THREE.Quaternion {
+  A.copy(ahead).normalize();
+  B.copy(back).addScaledVector(A, -back.dot(A)).normalize();
+  return out.setFromRotationMatrix(M.makeBasis(X.crossVectors(B, A), B, A));
+}
+
+/** Colours one of the shapes for one body and hangs it on three joints: forearm, hand and fingers. */
+export function signMesh(kind: SignKind, side: number, skin: { color: number[]; uv: number[] }, material: THREE.Material, bones: THREE.Bone[]): THREE.SkinnedMesh {
+  const { position, normal, index, color: open } = shapes![kind];
+  const count = open.length / 4;
+  const g = new THREE.BufferGeometry();
+  const flip = (from: Float32Array) => (side ? from : from.map((v, i) => (i % 3 ? v : -v)));
+  g.setAttribute('position', new THREE.BufferAttribute(flip(position), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(flip(normal), 3));
+  const color = new Float32Array(count * 4);
+  const uv = new Float32Array(count * 2);
+  const [joints, weights] = [new Uint16Array(count * 4), new Float32Array(count * 4)];
+  const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < count; i++) {
+    const z = position[i * 3 + 2];
+    color.set([skin.color[0], skin.color[1], skin.color[2], 2 * (skin.color[3] + 0.9375 * open[i * 4])], i * 4);
+    uv.set(skin.uv.length ? skin.uv : [0, 0], i * 2);
+    const fore = 1 - smooth(-0.115, -0.06, z);
+    const finger = kind === 'open' && position[i * 3] < 0.085 ? smooth(KNUCKLE - 0.018, KNUCKLE + 0.024, z) : 0;
+    joints.set([0, 1, 2, 0], i * 4);
+    weights.set([fore, 1 - fore - finger, finger, 0], i * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(color, 4));
+  if (skin.uv.length) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  g.setIndex(new THREE.BufferAttribute(side ? index : index.map((_, i) => index[i - (i % 3) + 2 - (i % 3)]), 1));
+  const mesh = new THREE.SkinnedMesh(g, material);
+  mesh.frustumCulled = false;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.bind(new THREE.Skeleton(bones, [NONE, NONE, new THREE.Matrix4().makeTranslation(0, -0.008, -KNUCKLE)]), NONE);
+  return mesh;
+}
+/** Puts the three joints of such a hand where they belong: the wrist, the way the forearm runs, and the hand itself. */
+export function poseSign(bones: THREE.Bone[], wrist: THREE.Vector3, fore: THREE.Quaternion, turn: THREE.Quaternion, size: number, curl: number): void {
+  const [f, h, k] = bones;
+  h.quaternion.copy(turn);
+  h.position.set(0, 0, WRIST * size).applyQuaternion(turn).add(wrist);
+  f.quaternion.copy(fore);
+  f.position.set(0, 0, WRIST * size).applyQuaternion(fore).add(wrist);
+  k.position.set(0, 0.008 * size, KNUCKLE * size).applyQuaternion(turn).add(h.position);
+  k.quaternion.copy(turn).multiply(Q.setFromAxisAngle(X.set(1, 0, 0), curl * 1.5));
+  for (const b of bones) b.scale.setScalar(size);
+}
+
+/** The speaking hands of one body, seen from outside. */
+export class Signs {
+  private made: Make;
+  private size: number;
+  private hands = new Map<string, { mesh: THREE.SkinnedMesh; bones: THREE.Bone[] }>();
+  private shown = '';
+  constructor(key: string, private body: THREE.BufferGeometry, private mesh: THREE.SkinnedMesh, private f: Frame) {
+    this.made = make(key);
+    this.size = signSize(key, this.made);
+  }
+
+  /** `bones` are the body's own, already where they are this frame; `chest` is how the chest is turned. */
+  update(signs: (Sign | undefined)[], on: boolean, bones: THREE.Bone[], tips: THREE.Vector3[], chest: THREE.Quaternion): void {
+    const says = signs.map((s) => (on && s && s.much > 0.12 && fetched() ? s : undefined));
+    const now = says.map((s) => s?.kind ?? '').join();
+    if (now !== this.shown) {
+      this.shown = now;
+      const side = says[0] && says[1] ? 2 : says[1] ? 1 : says[0] ? 0 : -1;
+      this.mesh.geometry = side < 0 ? this.body : without(this.body, side, this.f, this.made, this.size).geometry;
+      this.hands.forEach((h, name) => (h.mesh.visible = says.some((s, i) => s && name === s.kind + i)));
+    }
+    says.forEach((s, side) => {
+      if (!s) return;
+      const name = s.kind + side;
+      let h = this.hands.get(name);
+      if (!h) {
+        const joints = [0, 1, 2].map(() => new THREE.Bone());
+        const both = says[0] && says[1] ? 2 : side;
+        h = { bones: joints, mesh: signMesh(s.kind, side, without(this.body, both, this.f, this.made, this.size), this.mesh.material as THREE.Material, joints) };
+        this.hands.set(name, h);
+        this.mesh.parent!.add(h.mesh, ...joints);
+      }
+      h.mesh.material = this.mesh.material;
+      const from = bones[FORE + side].position;
+      const way = A.copy(tips[side]).sub(from).normalize().clone();
+      const wrist = way.clone().multiplyScalar(this.made.wrist).add(tips[side]);
+      const back = s.back.clone().applyQuaternion(chest);
+      const fore = handTurn(new THREE.Quaternion(), way, back);
+      handTurn(R, s.ahead.clone().applyQuaternion(chest), back);
+      poseSign(h.bones, wrist, fore, Q.copy(fore).slerp(R, Math.min(1, s.much)).clone(), this.size, s.curl);
+    });
+  }
+}

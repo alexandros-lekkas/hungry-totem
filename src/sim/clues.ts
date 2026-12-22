@@ -1,0 +1,253 @@
+/**
+ * How the island tells people where the boat parts are, without words.
+ *
+ * Shining marks on the ground lead to a part. They get closer together and bigger towards it. When somebody has carried the
+ * part off, its marks go dull, and where it lay stay a dent and footprints, going the way it went.
+ *
+ * The host keeps `world.nests` (public: where a part lies or lay). Every browser works out the marks from that and the
+ * island alone, so everybody sees the same ones: whole numbers only in the search, and no chance.
+ */
+import { IN_BOAT, ON_GROUND, isPart, type PartKind, type World } from './game';
+import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, ROADS, clearLine, dist, floorAt, isBlocked, landHeight, type Vec2 } from './island';
+
+export interface Nest extends Vec2 {
+  y: number;
+  /** Which item, and what kind. */
+  item: number;
+  kind: PartKind;
+  /** The part is gone, and this is the way it was carried. */
+  went?: number;
+}
+
+export type MarkKind = PartKind | 'feet';
+export interface Mark extends Vec2 {
+  y: number;
+  kind: MarkKind;
+  /** Which way it points: towards the part. */
+  yaw: number;
+  /** Metres still to walk. */
+  left: number;
+  size: number;
+  /** Which of the ways to the nest it belongs to. */
+  way: number;
+}
+
+/** How far out the marks begin, in metres to walk. */
+export const REACHES = 115;
+/** Closer than this they are thick enough to follow with your eyes down. Further out there is one now and then, on roads. */
+const THICK = 45;
+/** A part that lies this far from its old place has a new one. */
+const MOVED = 11;
+const SETTLED = 5;
+
+// --- The host's side --------------------------------------------------------------------------------
+
+const near = (v: number) => Math.round(v * 10) / 10;
+const lay = (world: World, id: number): Nest => {
+  const { x, y, z, kind } = world.items[id];
+  return { item: id, kind: kind as PartKind, x: near(x), y: near(y), z: near(z) };
+};
+
+export const firstNests = (world: World): Nest[] => {
+  // Marks lie on crates too, and those of the match before stood elsewhere.
+  kept.clear();
+  return world.items.filter(isPart).map((i) => lay(world, i.id));
+};
+
+/** Keeps the nests true. A few times a second is enough. */
+export class Nests {
+  private still = new Map<number, number>();
+  private clock = 0;
+
+  step(world: World, dt: number): void {
+    this.clock += dt;
+    if (this.clock < 0.25) return;
+    const gone = this.clock;
+    this.clock = 0;
+    for (const part of world.items) {
+      if (!isPart(part)) continue;
+      const nest = world.nests.findLast((n) => n.item === part.id);
+      if (!nest) continue;
+      const away = dist(part, nest);
+      if (part.holder !== ON_GROUND || part.lost > 0) {
+        this.still.set(part.id, 0);
+        if (nest.went === undefined && (away > 6 || part.holder === IN_BOAT || part.lost > 0)) nest.went = Math.round(Math.atan2(part.x - nest.x, part.z - nest.z) * 100) / 100;
+        continue;
+      }
+      const still = part.hot > 0 ? 0 : (this.still.get(part.id) ?? 0) + gone;
+      this.still.set(part.id, still);
+      if (still < SETTLED) continue;
+      if (away > MOVED) {
+        world.nests.push(lay(world, part.id));
+        // One old place each is enough to remember.
+        const old = world.nests.filter((n) => n.item === part.id && n !== nest).slice(0, -1);
+        world.nests = world.nests.filter((n) => !old.includes(n));
+      } else delete nest.went;
+    }
+  }
+}
+
+// --- Everybody's side: from a nest to marks ----------------------------------------------------------
+
+const cell = (p: Vec2) => Math.min(GRID - 3, Math.max(2, Math.round(p.z + EDGE))) * GRID + Math.min(GRID - 3, Math.max(2, Math.round(p.x + EDGE)));
+const spot = (c: number): Vec2 => ({ x: (c % GRID) - EDGE, z: Math.floor(c / GRID) - EDGE });
+/** Scatter that is the same everywhere. */
+const bits = (a: number, b: number) => {
+  let h = Math.imul(a ^ (MAP * 31), 0x9e3779b1) ^ Math.imul(b + 77, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35);
+  return ((h ^ (h >>> 13)) >>> 0) / 2 ** 32;
+};
+
+let level: Float32Array | undefined;
+let levelFor: Uint8Array | undefined;
+/** How high feet are on each square. */
+function levels(): Float32Array {
+  if (level && levelFor === BLOCKED) return level;
+  levelFor = BLOCKED;
+  level = Float32Array.from(HEIGHTS);
+  for (const b of BRIDGES) for (let along = -b.half; along <= b.half; along += 0.5) for (const side of [-0.7, 0, 0.7]) level[cell({ x: b.x + b.dx * along + b.dz * side, z: b.z + b.dz * along - b.dx * side })] = b.y;
+  return level;
+}
+
+/** For each square: what the way there cost, the square before it, and tenths of a metre walked (-1: not reached). */
+interface Reached { cost: Int32Array; back: Int32Array; walked: Int32Array }
+let room: Reached | undefined;
+
+/** Walking distance from one spot, as far as `most` metres, and the way back to it. Good until the next call. */
+function flood(at: Vec2, most: number): Reached {
+  const high = levels();
+  if (room?.cost.length !== high.length) room = { cost: new Int32Array(high.length), back: new Int32Array(high.length), walked: new Int32Array(high.length) };
+  const { cost, back, walked } = room;
+  cost.fill(0x7fffffff);
+  back.fill(-1);
+  walked.fill(-1);
+  const steps = [1, -1, GRID, -GRID, GRID + 1, GRID - 1, -GRID + 1, -GRID - 1];
+  const start = cell(at);
+  // Prices are small whole numbers, so a row of buckets does for a queue.
+  const queue: (number[] | undefined)[] = [[start]];
+  cost[start] = 0;
+  walked[start] = 0;
+  for (let price = 0; price < queue.length; price++) {
+    const bucket = queue[price];
+    if (!bucket) continue;
+    for (let i = 0; i < bucket.length; i++) {
+      const c = bucket[i];
+      if (cost[c] !== price) continue;
+      // Inside a house, on a rock or in a pond the part itself may lie on a blocked square: a few steps out are fine.
+      const out = walked[c] > 40;
+      for (let k = 0; k < 8; k++) {
+        const to = c + steps[k];
+        if (to < 0 || to >= high.length || (out && (BLOCKED[to] || high[to] < 0.15 || Math.abs(high[to] - high[c]) > 0.9))) continue;
+        const long = k < 4 ? 10 : 14;
+        const far = walked[c] + long;
+        if (far > most * 10) continue;
+        // Whoever dragged it liked roads, and kept off trees.
+        const rough = PAVED[to] > 100 ? 6 : 13 + Math.floor(bits(to >> 2, 5) * 8) + (BLOCKED[to] ? 40 : 0);
+        const next = price + Math.round((rough * long) / 10);
+        if (next >= cost[to]) continue;
+        cost[to] = next;
+        back[to] = c;
+        walked[to] = far;
+        (queue[next] ??= []).push(to);
+      }
+    }
+    queue[price] = undefined;
+  }
+  return room;
+}
+
+const between = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const turn = (from: Vec2, to: Vec2) => Math.atan2(to.x - from.x, to.z - from.z);
+
+/** From far out to the nest, corners taken off. */
+function wayBack(from: number, back: Int32Array, end: Vec2): Vec2[] {
+  const line: Vec2[] = [];
+  for (let c = from; c >= 0; c = back[c]) line.push(spot(c));
+  line[line.length - 1] = { x: end.x, z: end.z };
+  return line.map((_, i) => {
+    const part = line.slice(Math.max(0, i - 2), i + 3);
+    return { x: part.reduce((n, p) => n + p.x, 0) / part.length, z: part.reduce((n, p) => n + p.z, 0) / part.length };
+  });
+}
+
+/** Marks along a line that ends at the part: far apart at first, then closer and bigger. */
+function along(line: Vec2[], kind: MarkKind, way: number, stop: number, even = 0): Mark[] {
+  const marks: Mark[] = [];
+  let left = 0;
+  for (let i = 1; i < line.length; i++) left += dist(line[i - 1], line[i]);
+  let next = 0;
+  for (let i = 1; i < line.length && left > stop; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const step = dist(a, b);
+    next -= step;
+    left -= step;
+    if (next > 0 || step === 0) continue;
+    next = even || 1.5 + Math.min(1, left / THICK) * 1.9 + Math.max(0, left - THICK) * 0.07;
+    const yaw = turn(line[Math.max(0, i - 2)], line[Math.min(line.length - 1, i + 2)]);
+    const aside = even ? 0 : (bits(Math.round(b.x * 10), Math.round(b.z * 10)) - 0.5) * 0.9;
+    const [x, z] = [b.x + Math.cos(yaw) * aside, b.z - Math.sin(yaw) * aside];
+    marks.push({ x, z, y: floorAt(x, z, levels()[cell(b)] + 0.6, 0.2).y, kind, yaw, left, size: even ? 1 : 1.35 - 0.45 * Math.min(1, left / THICK), way });
+  }
+  return marks;
+}
+
+/** Every mark that belongs to a nest. Some 10 ms, so keep the answer. */
+export function marksOf(nest: Nest): Mark[] {
+  const { back, walked } = flood(nest, REACHES);
+  const marks: Mark[] = [];
+  // Marks begin on roads, where people walk, on different sides.
+  const starts: { c: number; from: number; score: number }[] = [];
+  const add = (p: Vec2, bonus: number) => {
+    const c = cell(p);
+    const far = walked[c] / 10;
+    if (far > 24) starts.push({ c, from: turn(nest, p), score: far + bonus });
+  };
+  for (const road of ROADS) for (let i = 0; i < road.length; i += 3) add(road[i], 0);
+  if (starts.length < 12) for (let c = 0; c < walked.length; c += 7) if (walked[c] > 300) add(spot(c), -40);
+  starts.sort((a, b) => b.score - a.score || a.c - b.c);
+  const used: number[] = [];
+  for (const s of starts) {
+    if (used.length === 3) break;
+    if (used.some((a) => between(a, s.from) < 1.25)) continue;
+    used.push(s.from);
+    // Where two ways meet, one line of marks is enough.
+    for (const m of along(wayBack(s.c, back, nest), nest.kind, used.length - 1, 1.3)) if (marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
+  }
+  if (nest.went !== undefined) {
+    const line: Vec2[] = [];
+    for (let d = 1; d < 17; d += 0.75) line.push({ x: nest.x + Math.sin(nest.went) * d, z: nest.z + Math.cos(nest.went) * d });
+    let foot = 1;
+    marks.push(...along(line, 'feet', 8, 0, 0.75).filter((m) => !BLOCKED[cell(m)] && levels()[cell(m)] > 0.1).map((m) => {
+      foot = -foot;
+      return { ...m, x: m.x + Math.cos(m.yaw) * 0.16 * foot, z: m.z - Math.sin(m.yaw) * 0.16 * foot, size: foot };
+    }));
+  }
+  return marks;
+}
+
+const kept = new Map<string, Mark[]>();
+/** The same, remembered while nothing about the nest changes. */
+export function clues(nest: Nest): Mark[] {
+  const key = `${MAP}/${GRID}/${nest.item}/${nest.x}/${nest.z}/${nest.went ?? ''}`;
+  let marks = kept.get(key);
+  if (!marks) {
+    if (kept.size > 60) kept.clear();
+    kept.set(key, (marks = marksOf(nest)));
+  }
+  return marks;
+}
+
+/**
+ * A place to begin the match: a few steps before one of the outermost marks, looking at it. So the first thing anybody
+ * sees is something to follow, and nobody learns from it that the island is empty.
+ */
+export function beginBy(nests: Nest[], from: Vec2, ok: (p: Vec2) => boolean): (Vec2 & { y: number; yaw: number }) | undefined {
+  const marks = nests.flatMap(clues).filter((m) => m.way < 8 && m.left > 40).sort((a, b) => dist(a, from) - dist(b, from));
+  for (const m of marks) {
+    const p = { x: m.x - Math.sin(m.yaw) * 6, z: m.z - Math.cos(m.yaw) * 6 };
+    const high = landHeight(p.x, p.z);
+    if (high < 0.3 || Math.abs(high - m.y) > 1.5 || isBlocked(p.x, p.z) || !clearLine(p, m) || !ok(p)) continue;
+    return { ...p, y: floorAt(p.x, p.z, high + 0.5, 0.3).y, yaw: turn(p, m) };
+  }
+  return undefined;
+}

@@ -1,12 +1,29 @@
-/** Keyboard and mouse, or fingers. */
+/** Keyboard and mouse, fingers, or a gamepad. */
 import { idleInput, type Input } from './sim/game';
 import { clamp } from './sim/island';
+import { Touch } from './touch';
 
-const STICK = 56;
+/** Gamepad buttons, by the key they stand for. Numbers are the standard layout: 0 is the bottom button, 7 the right trigger. */
+const PAD: [button: number, key: string][] = [
+  [0, 'Space'], [1, 'KeyG'], [2, 'KeyE'], [3, 'KeyF'], [4, 'KeyQ'], [6, 'Grab'], [5, 'Click'], [7, 'Click'],
+  [10, 'ShiftLeft'], [11, 'KeyV'], [12, 'KeyL'], [13, 'KeyB'], [8, 'Tab'], [9, 'Escape'],
+];
+/** Nothing until the stick has really moved, then a gentle start. */
+const bend = (x: number, y: number) => {
+  const size = Math.hypot(x, y);
+  const pull = clamp((size - 0.16) / 0.78, 0, 1);
+  return size ? { x: (x / size) * pull, y: (y / size) * pull } : { x: 0, y: 0 };
+};
 
 export class Controls {
   yaw = 0;
-  pitch = 0.22;
+  pitch = 0.05;
+  /** First person. V switches. */
+  first = localStorage.getItem('view') !== 'third';
+  /** How far the view turns for a move of the mouse or finger. 1 is normal. */
+  sense = 1;
+  private lastMove = 0;
+  private lastTime = 0;
   private down = new Set<string>();
   private taps = new Set<string>();
   /** Lets automated tests play without a real mouse lock. */
@@ -14,140 +31,288 @@ export class Controls {
   /** Phones and tablets have no mouse to lock, so they get a stick and buttons. */
   readonly touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
   private touching = false;
-  private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
-  private look = { id: -1, x: 0, y: 0 };
+  /** Playing with a gamepad only, so the mouse is free. */
+  private padded = false;
+  /** The browser will not lock the mouse, so it plays without: moving turns, and at the side of the window the view goes on turning. */
+  private loose = false;
+  /** It was refused for good before, so there is no need to wait and see again. */
+  private denied = false;
+  private asking = 0;
+  /** Where the free mouse is, from -1 at the left side of the window to 1 at the right. */
+  private side = 0;
+  /** A match is on, paused or not. */
+  private playing = false;
+  /** The stick, the look finger and the buttons of a phone. */
+  readonly fingers?: Touch;
+  /** The emote wheel (emotes.ts) takes the mouse while it is open, and leaves the number it chose here. */
+  wheel?: { readonly open: boolean; steer(dx: number, dy: number): void; aim(x: number, y: number): void };
+  emote = 0;
 
   constructor(private canvas: HTMLCanvasElement, private onLock: (locked: boolean) => void) {
     addEventListener('keydown', (e) => {
-      if (!this.active || e.metaKey || e.ctrlKey) return;
+      if (!this.active || e.metaKey) return;
+      // Many crouch with Control out of habit. That must not swallow the other keys.
+      if (e.ctrlKey) e.preventDefault();
+      if (e.code === 'Escape' && (this.padded || this.loose)) return this.pause();
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.taps.add(e.code);
+      if (e.code === 'KeyV' && !e.repeat) this.setFirst(!this.first);
+      if (!e.repeat) this.tap(e.code);
       this.down.add(e.code);
     });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+      // A Mac never says which keys came up while Command was down.
+      if (e.code.startsWith('Meta')) this.down.clear();
+    });
+    addEventListener('blur', () => {
+      // As when a lock is lost.
+      if (this.loose) this.pause();
+      this.down.clear();
+      this.padWalk = { x: 0, y: 0 };
+    });
     addEventListener('mousedown', (e) => {
-      if (this.active && !this.touch && e.button === 0) this.taps.add('Click');
-    });
-    addEventListener('mousemove', (e) => {
       if (!this.active || this.touch) return;
-      this.yaw -= clamp(e.movementX, -200, 200) * 0.0023;
-      this.pitch = clamp(this.pitch + clamp(e.movementY, -200, 200) * 0.002, -0.7, 1.1);
+      // Back to the mouse.
+      if (this.padded) return void this.lock();
+      // It may have been refused only because nobody had clicked yet.
+      if (this.loose) void this.ask();
+      if (e.button === 0) this.taps.add('Click');
+      if (e.button === 2) this.down.add('Grab');
     });
+    addEventListener('mouseup', (e) => e.button === 2 && this.down.delete('Grab'));
+    addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousemove', (e) => {
+      if (!this.active || this.touch || this.padded) return;
+      if (this.loose) this.side = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
+      // Chrome now and then reports one huge jump that the hand never made.
+      const size = Math.hypot(e.movementX, e.movementY);
+      // After a hitch, one report holds several pictures' worth of movement.
+      const waited = clamp((e.timeStamp - this.lastTime) / 16, 1, 4);
+      const jumped = size > 350 * waited && size > this.lastMove * 8;
+      this.lastMove = size;
+      this.lastTime = e.timeStamp;
+      if (jumped) return;
+      if (this.wheel?.open) return this.wheel.steer(e.movementX, e.movementY);
+      this.yaw -= e.movementX * 0.0022 * this.sense;
+      this.tilt(e.movementY * 0.0022 * this.sense);
+    });
+    addEventListener('gamepadconnected', () => {
+      cancelAnimationFrame(this.padLoop);
+      this.padLoop = requestAnimationFrame((now) => this.readPad(now, now));
+    });
+    document.addEventListener('mouseleave', () => (this.side = 0));
     document.addEventListener('pointerlockchange', () => {
+      this.padded = false;
+      if (document.pointerLockElement) this.denied = false;
+      this.setLoose(false);
       this.down.clear();
       this.taps.clear();
       this.onLock(this.active);
     });
-    if (this.touch) this.listenToFingers();
+    if (this.touch) this.fingers = new Touch(canvas, this);
   }
 
-  /** Left half moves, right half looks. Push the stick all the way to run. */
-  private listenToFingers(): void {
-    const { stick, look } = this;
-    const knob = document.getElementById('stick')!;
-    this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active) return;
-      if (e.clientX < innerWidth / 2 && stick.id < 0) {
-        Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
-        knob.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;--x:0px;--y:0px`;
-        knob.hidden = false;
-      } else if (look.id < 0) Object.assign(look, { id: e.pointerId, x: e.clientX, y: e.clientY });
-    });
-    addEventListener('pointermove', (e) => {
-      if (e.pointerId === stick.id) {
-        const x = e.clientX - stick.x;
-        const y = e.clientY - stick.y;
-        const over = Math.max(1, Math.hypot(x, y) / STICK);
-        stick.dx = x / over / STICK;
-        stick.dy = y / over / STICK;
-        knob.style.setProperty('--x', `${stick.dx * STICK}px`);
-        knob.style.setProperty('--y', `${stick.dy * STICK}px`);
-      } else if (e.pointerId === look.id) {
-        this.yaw -= (e.clientX - look.x) * 0.006;
-        this.pitch = clamp(this.pitch + (e.clientY - look.y) * 0.005, -0.7, 1.1);
-        look.x = e.clientX;
-        look.y = e.clientY;
-      }
-    });
-    const lift = (e: PointerEvent) => {
-      if (e.pointerId === stick.id) this.dropStick();
-      if (e.pointerId === look.id) look.id = -1;
-    };
-    addEventListener('pointerup', lift);
-    addEventListener('pointercancel', lift);
-    addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('visibilitychange', () => document.hidden && this.touching && this.unlock());
+  tilt(by: number): void {
+    this.pitch = clamp(this.pitch + by, this.first ? -1.35 : -0.6, this.first ? 1.4 : 1.1);
   }
 
-  private dropStick(): void {
-    Object.assign(this.stick, { id: -1, dx: 0, dy: 0 });
-    document.getElementById('stick')!.hidden = true;
+  /** Of two opposite keys, the one pressed last counts. */
+  private axis(plus: string[], minus: string[]): number {
+    let way = 0;
+    for (const key of this.down) way = plus.includes(key) ? 1 : minus.includes(key) ? -1 : way;
+    return way;
   }
 
-  /** Makes an element on screen work like a key, for as long as a finger is on it. */
-  button(element: HTMLElement, code: () => string): void {
-    element.addEventListener('pointerdown', (e) => {
-      const key = code();
-      if (!this.active || !key) return;
-      element.setPointerCapture(e.pointerId);
-      this.taps.add(key);
-      this.down.add(key);
-      const lift = () => this.down.delete(key);
-      element.addEventListener('lostpointercapture', lift, { once: true });
-    });
+  private holding = false;
+  private jumped = false;
+  private twice = false;
+  private tap(key: string): void {
+    this.taps.add(key);
+    // Let go and pressed again since the last read: the game has to see the gap, or a quick double tap is no dive.
+    if (key === 'Space' && this.jumped) this.twice = true;
+  }
+
+  /** For buttons on screen: they press the keys of the keyboard. */
+  press(key: string): void {
+    this.tap(key);
+    this.down.add(key);
+  }
+  lift(key: string): void {
+    this.down.delete(key);
   }
 
   get active(): boolean {
-    return this.forced || this.touching || document.pointerLockElement === this.canvas;
+    return this.forced || this.touching || this.padded || this.loose || document.pointerLockElement === this.canvas;
   }
 
   async lock(): Promise<void> {
+    this.playing = true;
     if (this.touch) {
       this.touching = true;
+      this.fingers?.start();
       this.onLock(true);
       return;
     }
-    // Chrome refuses for about a second after Escape. The pause screen stays up in that case.
-    try {
-      await this.canvas.requestPointerLock();
-    } catch {
+    const nth = ++this.asking;
+    const settled = () => nth !== this.asking || !this.playing || this.forced || this.padded || document.pointerLockElement === this.canvas;
+    if (this.denied) this.setLoose(true);
+    await this.ask();
+    // Chrome refuses for about a second after Escape. Others say nothing at all, or lock a moment later.
+    for (const wait of this.denied ? [] : [300, 1200, 300]) {
+      if (settled()) break;
       this.onLock(this.active);
+      await new Promise((done) => setTimeout(done, wait));
+      if (!settled() && wait !== 300) await this.ask();
+    }
+    // Nobody may be stuck on the pause screen. In a window behind others the pause stays.
+    if (!settled() && document.hasFocus()) this.setLoose(this.denied = true);
+    if (nth === this.asking) this.onLock(this.active);
+  }
+
+  private async ask(): Promise<void> {
+    try {
+      // Straight from the mouse, without the system's acceleration, where the browser can.
+      await this.canvas.requestPointerLock({ unadjustedMovement: true });
+    } catch (e) {
+      if ((e as DOMException)?.name === 'NotSupportedError') await Promise.resolve(this.canvas.requestPointerLock()).catch(() => undefined);
     }
   }
 
+  private setLoose(on: boolean): void {
+    if (this.loose === on) return;
+    this.loose = on;
+    this.side = 0;
+    this.canvas.style.cursor = on ? 'none' : '';
+    let before = 0;
+    const turn = (now: number) => {
+      if (!this.loose) return;
+      const far = clamp((Math.abs(this.side) - 0.75) / 0.25, 0, 1);
+      if (before && !this.wheel?.open) this.yaw -= Math.sign(this.side) * far * 2.6 * this.sense * Math.min(0.05, (now - before) / 1000);
+      before = now;
+      requestAnimationFrame(turn);
+    };
+    if (on) requestAnimationFrame(turn);
+  }
+
   unlock(): void {
-    if (this.touching) {
-      this.touching = false;
+    this.playing = false;
+    this.pause();
+  }
+
+  private pause(): void {
+    this.asking++;
+    if (this.touching || this.padded || this.loose) {
+      this.touching = this.padded = false;
+      this.setLoose(false);
       this.down.clear();
       this.taps.clear();
-      this.dropStick();
-      this.look.id = -1;
+      this.fingers?.stop();
       this.onLock(false);
     }
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  setFirst(on: boolean): void {
+    this.first = on;
+    localStorage.setItem('view', on ? 'first' : 'third');
+    this.onView?.();
+  }
+  onView?: () => void;
+
+  /** Is this key down right now? */
+  held(code: string): boolean {
+    return this.active && this.down.has(code);
+  }
+
+  private padLoop = 0;
+  private padDown = new Set<number>();
+  private padRun = false;
+  private padMoved = 0;
+  private padWalk = { x: 0, y: 0 };
+
+  /** Gamepads have to be asked, once for every picture so that looking round is smooth. Their buttons press the same keys as everything else. */
+  private readPad(now: number, before: number): void {
+    const pad = navigator.getGamepads().filter((g) => g?.connected && g.mapping === 'standard')
+      // The one in use, not the one asleep on the shelf.
+      .sort((a, b) => b!.timestamp - a!.timestamp)[0];
+    const pressed = new Set(PAD.map(([n]) => n).filter((n) => pad?.buttons[n]?.pressed));
+    for (const [n, key] of PAD) {
+      const was = this.padDown.has(n);
+      if (pressed.has(n) && !was) {
+        if (key === 'Escape') this.padPause();
+        else if (this.active) {
+          this.press(key);
+          if (key === 'KeyV') this.setFirst(!this.first);
+        }
+      } else if (was && !pressed.has(n) && !PAD.some(([o, same]) => same === key && pressed.has(o))) this.lift(key);
+    }
+    this.padDown = pressed;
+    this.padWalk = pad && this.active ? bend(pad.axes[0], pad.axes[1]) : { x: 0, y: 0 };
+    // Click the stick once to run until you stop.
+    if (pressed.has(10)) this.padRun = true;
+    // Flicking the stick right round passes the middle for a moment.
+    if (Math.hypot(this.padWalk.x, this.padWalk.y) >= 0.3) this.padMoved = now;
+    else if (now - this.padMoved > 150) this.padRun = false;
+    if (!pad) {
+      // Unplugged in the middle of a match.
+      if (this.padded) this.pause();
+      return;
+    }
+    if (this.active && this.wheel?.open) {
+      if (Math.hypot(pad.axes[2], pad.axes[3]) > 0.5) this.wheel.aim(pad.axes[2] * 74, pad.axes[3] * 74);
+    } else if (this.active) {
+      const look = bend(pad.axes[2], pad.axes[3]);
+      // Slow near the middle for aiming, quick at the rim for turning round.
+      const turn = (0.7 + 4.5 * Math.hypot(look.x, look.y) ** 2) * this.sense * Math.min(0.05, (now - before) / 1000);
+      this.yaw -= look.x * turn;
+      this.tilt(look.y * turn * 0.7);
+    }
+    this.padLoop = requestAnimationFrame((next) => this.readPad(next, now));
+  }
+
+  /** Start stops the match, and starts it again without a mouse. */
+  private padPause(): void {
+    if (this.active) return this.pause();
+    if (!this.playing) return;
+    this.padded = true;
+    this.onLock(true);
+  }
+
   read(): Input {
+    const pad = this.padWalk;
     const on = (...codes: string[]) => codes.some((c) => this.down.has(c));
     const tapped = (code: string) => this.taps.has(code);
     const input = idleInput(this.yaw);
+    const stick = this.fingers?.stick ?? { x: 0, y: 0, run: false };
     if (this.active) {
-      const ahead = Number(on('KeyW', 'ArrowUp')) - Number(on('KeyS', 'ArrowDown')) - this.stick.dy;
-      const side = Number(on('KeyD', 'ArrowRight')) - Number(on('KeyA', 'ArrowLeft')) + this.stick.dx;
+      const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) - stick.y - pad.y;
+      const side = this.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) + stick.x + pad.x;
       const size = Math.max(1, Math.hypot(ahead, side));
       input.mx = (Math.sin(this.yaw) * ahead - Math.cos(this.yaw) * side) / size;
       input.mz = (Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * side) / size;
-      input.sprint = on('ShiftLeft', 'ShiftRight') || Math.hypot(this.stick.dx, this.stick.dy) > 0.95;
-      input.jump = on('Space');
+      input.sprint = on('ShiftLeft', 'ShiftRight') || this.padRun || stick.run;
+      // A tap can start and end between two reads.
+      input.jump = !this.twice && (on('Space') || tapped('Space'));
       input.use = on('KeyE');
       input.tapUse = tapped('KeyE');
       input.feed = tapped('KeyF');
       input.drop = tapped('KeyG');
       input.lantern = tapped('KeyL');
-      input.act = tapped('Click');
+      input.act = tapped('Click') && !this.wheel?.open;
+      for (let n = 1; n < 10; n++) if (tapped(`Digit${n}`)) input.emote = n;
+      input.emote ||= this.emote;
+      input.grab = on('Grab', 'KeyQ');
+      input.pitch = this.pitch;
+      input.first = this.first;
     }
+    this.emote = 0;
+    // Pausing puts down what you hold, instead of throwing it.
+    if (!this.active && this.holding) input.drop = true;
+    this.holding = input.grab;
     this.taps.clear();
+    if (this.twice) this.taps.add('Space');
+    this.twice = false;
+    this.jumped = input.jump;
     return input;
   }
 }

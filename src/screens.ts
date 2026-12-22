@@ -1,0 +1,153 @@
+/** The screens around a match: name signs over the live scene, the room, pause and results. */
+import type { Member } from './net/lobby';
+import { didWin, type Player, type World } from './sim/game';
+import type { Ending } from './story';
+import { icon } from './ui';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+export const LOOKS = 8;
+/** A match never has fewer people than this; computer players fill the rest. */
+export const SEATS = 5;
+
+/** What the pause screen says about the keys. */
+const KEYS: [keys: string[], does: string][] = [
+  [['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Run'], [['Space'], 'Jump'], [[icon('mouse-left')], 'Hit'], [[icon('mouse-right')], 'Grab'], [['E'], 'Use'],
+  [['F'], 'Feed'], [['G'], 'Drop'], [['L'], 'Lantern'], [['Tab'], 'Map'], [['V'], 'View'],
+];
+export function fillKeys(): void {
+  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.map((k) => `<kbd class="key small">${k}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
+}
+
+export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });
+
+// --- Signs over people --------------------------------------------------------------------------------------
+
+export interface Spot { x: number; y: number; feet: number; id: number }
+const sizes = new WeakMap<HTMLElement, [w: number, h: number]>();
+const measure = new ResizeObserver((list) => list.forEach(({ target }) => sizes.set(target as HTMLElement, [(target as HTMLElement).offsetWidth, (target as HTMLElement).offsetHeight])));
+
+function sign(name: string, kind = ''): HTMLLIElement {
+  const row = document.createElement('li');
+  row.append(Object.assign(document.createElement('span'), { className: `sign ${kind}`, textContent: name }));
+  // Long names are written smaller, so no sign is much wider than its owner.
+  row.style.setProperty('--fit', String(Math.max(0.86, Math.min(1, 11 / name.length))));
+  measure.observe(row);
+  return row;
+}
+
+interface Box { x: number; y: number; w: number; h: number }
+const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code, #lost .sign), #hush, .screen > .btn';
+let fixed: Box[] = [];
+let looked = '';
+/** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
+function controls(): Box[] {
+  // Boards drop in and words change, so look again a few times a second.
+  const now = `${innerWidth} ${innerHeight} ${Math.floor(performance.now() / 200)}`;
+  if (now === looked) return fixed;
+  looked = now;
+  fixed = [...document.querySelectorAll<HTMLElement>(FIXED)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }));
+  return fixed;
+}
+
+/** Where a sign may go when its own place is taken: a little aside, at the feet, and only then higher up. */
+const PLACES = [0, -1, 1, 2, 3, -2].flatMap((up) => [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6].map((aside) => ({ aside, up, cost: (up === -1 ? 0.35 : Math.abs(up)) +Math.abs(aside) * 1.6 }))).sort((a, b) => a.cost - b.cost);
+const kept = new WeakMap<HTMLElement, (typeof PLACES)[number]>();
+
+/** The nearest free ground, for when every usual place is taken. */
+function anywhere(want: Box, taken: Box[]): Box {
+  const { w, h } = want;
+  let [best, least] = [want, Infinity];
+  for (let y = h + 6; y < innerHeight - 4; y += 8) {
+    for (let x = w / 2 + 6; x <= innerWidth - w / 2 - 6; x += 12) {
+      const far = Math.hypot(x - want.x, (y - want.y) * 1.5);
+      if (far < least && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 || y < t.y - t.h || y - h > t.y)) [best, least] = [{ x, y, w, h }, far];
+    }
+  }
+  return best;
+}
+
+/** Hang each sign over its head, inside the screen, never on a button and never one on top of another. */
+export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): void {
+  const taken = [...controls()];
+  // The furthest first, over their heads: whoever stands in front of them has free ground at the feet.
+  spots.map((s, i) => ({ s, row: rows[i] })).sort((a, b) => a.s.feet - b.s.feet).forEach(({ s, row }) => {
+    if (!row) return;
+    const [w, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
+    const at = ({ aside, up }: (typeof PLACES)[number]) => ({ x: Math.min(innerWidth - w * 0.56 - 4, Math.max(w * 0.56 + 4, s.x + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
+    const free = (p: (typeof PLACES)[number], air: number) => {
+      const { x, y } = at(p);
+      return y < innerHeight - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
+    };
+    // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
+    const old = kept.get(row);
+    const better = PLACES.find((p) => free(p, old ? 9 : 3));
+    const place = old && free(old, 0) && !(better && better.cost < old.cost) ? old : better ?? PLACES.find((p) => free(p, 0));
+    if (place) kept.set(row, place);
+    const { x, y } = place ? at(place) : anywhere(at(PLACES[0]), taken);
+    taken.push({ x, y, w, h });
+    row.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    // Every sign points to its owner.
+    row.dataset.points = y - h > s.y ? 'up' : 'down';
+    row.style.setProperty('--to', `${Math.max(12 - w / 2, Math.min(w / 2 - 12, s.x - x)).toFixed(0)}px`);
+  });
+}
+
+/** Your own sign, to write on. */
+export function watchSelf(): void {
+  measure.observe($('self'));
+}
+
+/** Everyone in the room. Empty places are the logs round the fire. */
+export function fillRoom(list: Member[]): void {
+  $('members').replaceChildren(...list.map((m, i) => sign(m.name, i ? '' : 'me')));
+}
+
+// --- Results -------------------------------------------------------------------------------------------------
+
+const kindOf = (p: Player) => (p.role !== 'survivor' ? p.role : p.status === 'escaped' ? 'escaped' : '');
+let turning = 0;
+
+/** Who won, who everyone really was, and what became of them, one after the other. `seen`: who stands on the set. */
+export function showResults(world: World, me: number, seen: Spot[], story?: Ending): boolean {
+  const mine = world.players[me];
+  const won = didWin(mine, world.players);
+  const away = world.players.filter((p) => p.role === 'survivor' && p.status === 'escaped').length;
+  const title = $('end').querySelector('h2')!;
+  title.textContent = mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')
+    : !away ? 'Nobody got away' : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
+  $('end').dataset.won = !won ? '' : mine.role === 'survivor' ? 'free' : 'dark';
+  const signs = new Map<number, HTMLElement>();
+  const make = (p: Player) => {
+    const row = sign(p.name, `${kindOf(p)} ${p === mine ? 'me' : ''}`);
+    row.dataset.id = String(p.id);
+    if (p.role !== 'survivor') row.prepend(Object.assign(document.createElement('b'), { className: `tab ${p.role}`, textContent: p.role === 'killer' ? 'Killer' : 'Traitor' }));
+    signs.set(p.id, row);
+    return row;
+  };
+  const here = new Set(seen.map((s) => s.id));
+  $('results').replaceChildren(...seen.map((s) => make(world.players[s.id])));
+  $('lost').replaceChildren(...world.players.filter((p) => !here.has(p.id)).map(make));
+
+  clearInterval(turning);
+  const order = { survivor: 0, traitor: 1, killer: 2 };
+  const tales = story ? [...world.players].sort((a, b) => +(b === mine) - +(a === mine) || order[a.role] - order[b.role]).map((p) => ({ id: p.id, text: story.lines[p.id] })) : [];
+  if (story?.last) tales.push({ id: -1, text: story.last });
+  let at = -1;
+  const next = () => {
+    if ($('end').hidden && at >= 0) return clearInterval(turning);
+    at = (at + 1) % tales.length;
+    const { id, text } = tales[at];
+    const p = world.players[id];
+    const line = document.createElement('span');
+    if (p) line.append(Object.assign(document.createElement('b'), { className: `${kindOf(p)} ${p === mine ? 'me' : ''}`, textContent: p.name }), ' ');
+    line.append(text);
+    $('tale').replaceChildren(line);
+    for (const [who, row] of signs) row.classList.toggle('now', who === id);
+  };
+  $('tale').replaceChildren();
+  if (tales.length) {
+    next();
+    turning = window.setInterval(next, 4200);
+  }
+  return won;
+}

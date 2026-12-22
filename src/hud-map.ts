@@ -1,0 +1,397 @@
+/** The map: ink and watercolour on an old sheet of paper. */
+import { mapSign, signAt } from './map-icons';
+import { ON_GROUND, isPart, type Player, type World } from './sim/game';
+import { BOAT, DECOR, DOCK, EDGE, PLACES, ROADS, clamp, dist, landHeight, noise, pavedAt, smooth, type Place, type Vec2 } from './sim/island';
+
+/** How far the small map shows, in metres. */
+const NEAR = 90;
+/** Picture points per metre of the painted island. */
+const FINE = 2;
+/** The sheet ends this far from the middle. */
+const sheet = () => EDGE - 24;
+const INK = '#38261d';
+const RED = '#b8281d';
+
+/** Mixes into `a`: this runs millions of times. */
+const mix = (a: number[], b: number[], t: number) => {
+  for (let i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * t;
+};
+const ramp = (v: number, from: number, to: number) => smooth(clamp((v - from) / (to - from), 0, 1));
+
+/** Paints in small steps, so nobody has to wait for it: stop whenever a frame has had enough. */
+export function* paintIsland(): Generator<undefined, HTMLCanvasElement> {
+  const size = Math.ceil(EDGE * 2 * FINE);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  // Painted once, so keep it out of graphics memory, which a driver reset wipes.
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  const image = c.createImageData(size, size);
+  const [paper, stain, wash, sea, ink] = [[217, 196, 152], [190, 160, 112], [150, 152, 98], [142, 163, 158], [70, 47, 35]];
+  const color = [0, 0, 0];
+  const heights = new Float32Array(size * size);
+  const back = Math.round(1.5 * FINE) * (size + 1);
+  for (let i = 0; i < size * size; i++) {
+    if (i % (size * 4) === 0) yield;
+    heights[i] = landHeight((i % size) / FINE - EDGE, Math.floor(i / size) / FINE - EDGE);
+    const x = (i % size) / FINE - EDGE;
+    const z = Math.floor(i / size) / FINE - EDGE;
+    const h = heights[i];
+    const cloud = noise(x / 21 + 90, z / 21 + 40);
+    color[0] = paper[0];
+    color[1] = paper[1];
+    color[2] = paper[2];
+    mix(color, stain, cloud * 0.55);
+    if (h < 0) {
+      // Blue by the shore, fading out to bare paper, with rings of waves.
+      mix(color, sea, 0.8 * ramp(h, -5.5, -0.2) + 0.12);
+      for (const [deep, strong] of [[-0.75, 0.5], [-1.5, 0.32], [-2.4, 0.18]]) mix(color, ink, strong * clamp(1 - Math.abs(h - deep + (cloud - 0.5) * 0.35) / 0.11, 0, 1));
+    } else {
+      const slope = h - (heights[i - back] ?? h);
+      mix(color, wash, ramp(h, 1.2, 2.2) * (0.5 + cloud * 0.35));
+      mix(color, slope < 0 ? ink : LAND_LIGHT, clamp(Math.abs(slope) * 0.32, 0, 0.42));
+    }
+    // The shore itself is one firm line.
+    mix(color, ink, 0.95 * clamp(1.5 - Math.abs(h) / 0.1, 0, 1));
+    image.data[i * 4] = color[0];
+    image.data[i * 4 + 1] = color[1];
+    image.data[i * 4 + 2] = color[2];
+    image.data[i * 4 + 3] = 255;
+  }
+  yield;
+  c.putImageData(image, 0, 0);
+  yield;
+  c.scale(FINE, FINE);
+  c.translate(EDGE, EDGE);
+  c.lineJoin = c.lineCap = 'round';
+  for (const [wide, color] of [[4.1, '#6b4e39'], [2.9, '#ead8ae']] as const) {
+    c.lineWidth = wide;
+    c.strokeStyle = color;
+    for (const road of ROADS) {
+      c.beginPath();
+      for (const p of road) c.lineTo(p.x, p.z);
+      // On to the middle of the place it leads to.
+      const last = road[road.length - 1];
+      const goal = PLACES.find((p) => p !== DOCK && dist(p, last) < p.flat + 10);
+      if (goal) c.lineTo(goal.x, goal.z);
+      c.stroke();
+    }
+  }
+  yield;
+  // Thick jungle is a darker wash, not every tree.
+  const cells = new Map<string, Vec2[]>();
+  for (const d of DECOR) {
+    if (d.kind !== 'jungle' && d.kind !== 'tree' && d.kind !== 'palm') continue;
+    const key = `${Math.floor(d.x / 16)} ${Math.floor(d.z / 16)}`;
+    cells.set(key, [...(cells.get(key) ?? []), d]);
+  }
+  const clumps: Vec2[] = [];
+  for (const trees of [...cells.values()].sort((p, q) => q.length - p.length)) {
+    if (trees.length < 3) continue;
+    const o = { x: trees.reduce((n, d) => n + d.x, 0) / trees.length, z: trees.reduce((n, d) => n + d.z, 0) / trees.length };
+    if (pavedAt(o.x, o.z) > 0.05 || PLACES.some((p) => dist(p, o) < 19) || clumps.some((q) => dist(q, o) < 15)) continue;
+    clumps.push(o);
+  }
+  for (const o of clumps) {
+    const shade = c.createRadialGradient(o.x, o.z, 2, o.x, o.z, 13);
+    shade.addColorStop(0, '#66733d70');
+    shade.addColorStop(1, '#66733d00');
+    c.fillStyle = shade;
+    c.fillRect(o.x - 13, o.z - 13, 26, 26);
+  }
+  return canvas;
+}
+const LAND_LIGHT = [238, 224, 184];
+
+/** A torn outline, the same every time. */
+function torn(half: number, big: boolean): Path2D {
+  const path = new Path2D();
+  const steps = big ? 180 : 96;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const [sx, cz] = [Math.sin(a), Math.cos(a)];
+    // The big sheet is nearly square, the small one nearly round.
+    const flat = big ? 1 / Math.max(Math.abs(sx), Math.abs(cz)) : 1;
+    const k = i % steps;
+    const rough = (noise(k * 0.37 + 5, 3) - 0.5) * 0.045 + (noise(k * 1.3 + 50, 9) - 0.5) * 0.022;
+    const r = half * (0.965 + rough) * (big ? Math.min(flat, 1.36) : 1);
+    path.lineTo(half + sx * r, half - cz * r);
+  }
+  path.closePath();
+  return path;
+}
+
+/** Paper, burnt edge and outline never change: made once for each size. */
+interface Frame { mask: HTMLCanvasElement; over: HTMLCanvasElement }
+const frames = new Map<string, Frame>();
+function frame(size: number, px: number, big: boolean): Frame {
+  const key = `${size}/${px}/${big}`;
+  const old = frames.get(key);
+  if (old) return old;
+  const half = size / 2;
+  const edge = torn(half, big);
+  const layer = (draw: (c: CanvasRenderingContext2D) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.round(size * px);
+    const c = canvas.getContext('2d')!;
+    c.scale(px, px);
+    draw(c);
+    return canvas;
+  };
+  const made = {
+    mask: layer((c) => c.fill(edge)),
+    over: layer((c) => {
+      c.save();
+      c.clip(edge);
+      if (big) {
+        // Where it was folded.
+        for (const [x, y, w, h] of [[size / 3, 0, 1, size], [(size * 2) / 3, 0, 1, size], [0, half, size, 1]]) {
+          c.fillStyle = '#6b4a2e40';
+          c.fillRect(x, y, w, h);
+          c.fillStyle = '#fff3d14d';
+          c.fillRect(x + (w === 1 ? 1 : 0), y + (h === 1 ? 1 : 0), w, h);
+        }
+      }
+      const age = c.createRadialGradient(half, half, half * (big ? 0.8 : 0.66), half, half, half * (big ? 1.4 : 1));
+      age.addColorStop(0, '#4a2a1200');
+      age.addColorStop(1, '#4a2a1299');
+      c.fillStyle = age;
+      c.fillRect(0, 0, size, size);
+      c.restore();
+      c.lineWidth = big ? 5 : 3;
+      c.strokeStyle = '#4a2c18';
+      c.stroke(edge);
+      c.lineWidth = 1;
+      c.strokeStyle = '#c9a873';
+      c.stroke(edge);
+    }),
+  };
+  frames.set(key, made);
+  return made;
+}
+
+export const placeIcon = (p: Place) => mapSign(p === DOCK ? 'boat' : p.name);
+
+/** Room taken on the sheet: a middle and half its width and height. */
+interface Box { x: number; y: number; w: number; h: number }
+const clash = (a: Box, b: Box) => Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h;
+interface Sign { id: string; name: string; x: number; y: number; size: number; must?: boolean }
+const STEPS = [[0, 0], ...[0.4, 0.75, 1.1, 1.5, 2].flatMap((r) => Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]))];
+
+/** Where each sign was drawn, so it glides when it has to make room and fades when there is none. */
+const drawn = new Map<string, { step: number; dx: number; dy: number; alpha: number; seen: number }>();
+let turnNo = 0;
+
+/** The big map without anything that moves. */
+let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; taken: Box[]; spots: Map<string, Box> } | undefined;
+
+/** The small map turns with you, so ahead is up. The big one has north up and names on it. */
+export function drawMap(
+  canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
+  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean,
+): void {
+  const el = canvas as HTMLCanvasElement;
+  const px = Math.min(devicePixelRatio, 2);
+  const size = el.clientWidth;
+  if (!size) return;
+  const full = Math.round(size * px);
+  if (el.width !== full) el.width = el.height = full;
+  const c = el.getContext('2d')!;
+  const half = size / 2;
+  const small = size < 150 && !big;
+  const scale = half / (big ? sheet() : NEAR);
+  const [cx, cz] = big ? [0, 0] : [me.x, me.z];
+  const turn = big ? 0 : me.aim + Math.PI;
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  /** On the map, and pulled in to the rim when it lies outside. */
+  const at = (o: Vec2, rim: number): { x: number; y: number; far: boolean } => {
+    const [dx, dz] = [(o.x - cx) * scale, (o.z - cz) * scale];
+    const over = big ? Math.max(Math.abs(dx), Math.abs(dz)) / (half - rim * 1.4) : Math.hypot(dx, dz) / (half - rim);
+    const k = over > 1 ? 1 / over : 1;
+    return { x: half + (dx * cos - dz * sin) * k, y: half + (dx * sin + dz * cos) * k, far: over > 1 };
+  };
+  const { mask, over } = frame(size, px, big);
+  const paper = (c: CanvasRenderingContext2D) => {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#d3bd90';
+    c.fillRect(0, 0, full, full);
+    c.setTransform(px, 0, 0, px, half * px, half * px);
+    c.rotate(turn);
+    c.scale(scale, scale);
+    c.drawImage(island, -EDGE - cx, -EDGE - cz, EDGE * 2, EDGE * 2);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'destination-in';
+    c.drawImage(mask, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.drawImage(over, 0, 0);
+    c.setTransform(px, 0, 0, px, 0, 0);
+  };
+  const stamp = (c: CanvasRenderingContext2D, name: string, x: number, y: number, s: number): boolean => {
+    const image = signAt(name, s, px);
+    if (image) c.drawImage(image, x - s / 2, y - s / 2, s, s);
+    return !!image;
+  };
+  const inside = (b: Box) => (big ? Math.max(Math.abs(b.x - half), Math.abs(b.y - half)) < half * 0.93 - b.w : Math.hypot(b.x - half, b.y - half) < half * 0.95 - b.w);
+
+  const taken: Box[] = [];
+  const spots = new Map<string, Box>();
+  const art = big ? Math.round(clamp(size * 0.055, 26, 46)) : small ? 20 : 26;
+  if (big) {
+    const key = `${size}/${px}`;
+    if (still?.key !== key || still.island !== island) {
+      const sheetOf = document.createElement('canvas');
+      sheetOf.width = sheetOf.height = full;
+      const s = sheetOf.getContext('2d')!;
+      paper(s);
+      const text = Math.round(clamp(size * 0.021, 10.5, 18));
+      s.font = `700 ${text}px Cabin`;
+      s.textAlign = 'center';
+      s.lineJoin = 'round';
+      let whole = true;
+      // The boat first. Then each sign with its name under it, or over it where that is free.
+      for (const p of [DOCK, ...PLACES.filter((q) => q !== DOCK)]) {
+        const own = at(p === DOCK ? BOAT : p, art * 0.6);
+        const wide = s.measureText(p.name).width / 2 + 3;
+        let best: { sign: Box; name: Box } | undefined;
+        for (const [dx, dy] of STEPS) {
+          const sign = { x: own.x + dx * art * 0.7, y: own.y + dy * art * 0.7, w: art * 0.5, h: art * 0.5 };
+          for (const side of [1, -1]) {
+            const name = { x: clamp(sign.x, wide + size * 0.04, size - wide - size * 0.04), y: sign.y + side * (art * 0.5 + text * 0.62), w: wide, h: text * 0.55 };
+            if (!best && !taken.some((b) => clash(b, sign) || clash(b, name))) best = { sign, name };
+          }
+        }
+        if (!best) continue;
+        taken.push(best.sign, best.name);
+        spots.set(p.name, best.sign);
+        whole = stamp(s, p === DOCK ? 'boat' : p.name, best.sign.x, best.sign.y, art) && whole;
+        s.lineWidth = 4;
+        s.strokeStyle = '#e3cfa2e6';
+        s.fillStyle = INK;
+        s.strokeText(p.name, best.name.x, best.name.y + text * 0.34);
+        s.fillText(p.name, best.name.x, best.name.y + text * 0.34);
+      }
+      still = whole ? { key, island, canvas: sheetOf, taken, spots } : undefined;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, full, full);
+      c.drawImage(sheetOf, 0, 0);
+    } else {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, full, full);
+      c.drawImage(still.canvas, 0, 0);
+      taken.push(...still.taken);
+      still.spots.forEach((b, name) => spots.set(name, b));
+    }
+    c.setTransform(px, 0, 0, px, 0, 0);
+  } else paper(c);
+
+  // Me first: nothing may cover the arrow. Then by how much it matters right now.
+  const mine = at(me, 10);
+  const k = big ? (size < 500 ? 0.72 : 1) : small ? 0.76 : 0.92;
+  const body: Box = { x: mine.x, y: mine.y, w: 11 * k, h: 12 * k };
+  const signs: Sign[] = [];
+  const goal = big ? Math.round(art * 0.9) : small ? 22 : 28;
+  const spot = (id: string, name: string, o: Vec2, s: number, must = false) => {
+    const { x, y, far } = at(o, s * 0.5 + (small ? 3 : 6));
+    if (must || !far) signs.push({ id, name, x, y, size: s, must });
+  };
+  const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
+  for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
+  if (!big) spot('boat', 'boat', BOAT, goal, true);
+  if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
+  if (!big) {
+    if (told && told !== DOCK) spot(told.name, told.name, told, art, true);
+    // Where you stand is written under the map already.
+    PLACES.filter((p) => p !== DOCK && p !== told && dist(p, me) > 12).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, small || world.bloodMoon ? 3 : 5).forEach((p) => spot(p.name, p.name, p, art));
+  }
+  for (const q of friends) {
+    const part = world.items[q.carry];
+    if (q.status === 'up') spot(`p${q.id}`, part && isPart(part) ? part.kind : 'friend', q, part && isPart(part) ? goal : big ? 19 : small ? 14 : 18);
+    else if (q.status === 'ghost' && me.status === 'ghost') spot(`p${q.id}`, 'ghost', q, big ? 20 : small ? 15 : 18);
+  }
+
+  const pulse = calm ? 0.5 : (time * 0.9) % 1;
+  const halo = (x: number, y: number, r: number, color: string) => {
+    c.beginPath();
+    c.arc(x, y, r * (0.75 + pulse * 0.7), 0, 7);
+    c.lineWidth = small ? 2.5 : 3.5;
+    c.strokeStyle = color;
+    c.globalAlpha = 1 - pulse * 0.8;
+    c.stroke();
+    c.globalAlpha = 1;
+  };
+  for (const p of pings) {
+    const { x, y } = at(p, 16);
+    const color = p.why === 'boo' ? '#3f7fa8' : RED;
+    halo(x, y, small ? 10 : 14, color);
+    halo(x, y, small ? 5 : 7, color);
+  }
+  if (big && told) {
+    const b = spots.get(told.name);
+    if (b) halo(b.x, b.y, art * 0.75, RED);
+  }
+
+  // The way I look, under everything that has a meaning.
+  const long = big ? 46 : small ? 30 : 46;
+  c.save();
+  c.translate(mine.x, mine.y);
+  c.rotate(big ? Math.PI - me.aim : 0);
+  const cone = c.createRadialGradient(0, 0, 3, 0, 0, long);
+  cone.addColorStop(0, '#fff8e0f2');
+  cone.addColorStop(1, '#fff6dc00');
+  c.fillStyle = cone;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.arc(0, 0, long, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+  c.fill();
+  c.restore();
+
+  taken.push(body);
+  turnNo++;
+  for (const sign of signs) {
+    const was = drawn.get(sign.id);
+    const fresh = !was || was.seen < turnNo - 3;
+    const now = fresh ? { step: 0, dx: 0, dy: 0, alpha: 1, seen: turnNo } : was;
+    // A little air all round, and the ring round a fallen friend counts as well.
+    const room = sign.name === 'fallen' ? 0.74 : sign.must ? 0.56 : 0.64;
+    const box = (step: number): Box => ({ x: sign.x + STEPS[step][0] * sign.size, y: sign.y + STEPS[step][1] * sign.size, w: sign.size * room, h: sign.size * room });
+    const free = (step: number) => { const b = box(step); return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => clash(o, b)); };
+    let step = free(0) ? 0 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
+    if (step < 0 && sign.must) step = now.step;
+    if (step >= 0) {
+      now.step = step;
+      taken.push(box(step));
+    }
+    const ease = fresh ? 1 : 0.25;
+    now.dx += (STEPS[now.step][0] * sign.size - now.dx) * ease;
+    now.dy += (STEPS[now.step][1] * sign.size - now.dy) * ease;
+    now.alpha = fresh ? (step >= 0 ? 1 : 0) : clamp(now.alpha + (step >= 0 ? 0.2 : -0.34), 0, 1);
+    now.seen = turnNo;
+    drawn.set(sign.id, now);
+    if (!now.alpha) continue;
+    const [x, y] = [sign.x + now.dx, sign.y + now.dy];
+    if (sign.name === 'fallen') halo(x, y, sign.size * 0.48, RED);
+    if (told && (sign.id === told.name || (told === DOCK && sign.id === 'boat'))) halo(x, y, sign.size * 0.7, RED);
+    c.globalAlpha = now.alpha;
+    stamp(c, sign.name, x, y, sign.size);
+    c.globalAlpha = 1;
+  }
+
+  c.save();
+  c.translate(mine.x, mine.y);
+  c.rotate(big ? Math.PI - me.aim : 0);
+  c.scale(k, k);
+  c.beginPath();
+  c.moveTo(0, -11);
+  c.lineTo(8, 8.5);
+  c.lineTo(0, 4.5);
+  c.lineTo(-8, 8.5);
+  c.closePath();
+  c.lineJoin = 'round';
+  // White, because red is for what hurts and gold for what to do.
+  c.lineWidth = 6;
+  c.strokeStyle = INK;
+  c.stroke();
+  c.fillStyle = '#fffaf0';
+  c.fill();
+  c.restore();
+}

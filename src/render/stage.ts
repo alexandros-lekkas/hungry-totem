@@ -1,0 +1,1042 @@
+/**
+ * What you see behind the menu, the room, the results and the card that says who you are: small sets built from the
+ * game's own models, people and light, drawn on the same canvas as the match. Nothing here knows more than the page does.
+ */
+import * as THREE from 'three';
+import { KILLERS, LOOKS } from './outfits';
+import type { Player, World } from '../sim/game';
+import type { KillerLook } from '../sim/game';
+import { EMOTE_TIME, Emote } from '../sim/emotes';
+import { GLOW_MAP, makeSky } from './sky';
+import { ASH_FALL, Fires, LANTERN } from './effects';
+import { rand, surface } from './kit';
+import { shapeOf } from './land';
+import { MOON_WAY } from './mist';
+import { SCENERY, makeBoat, makeLantern, makeTotem, thingsReady, type Totem } from './models';
+import { makePier } from './landmarks';
+import { Particles, Shape, look } from './particles';
+import { step as smooth } from './motion';
+import { GROUND, WOOD_X, WORN } from './patterns';
+import { Person, makeBody, type Mood } from './person';
+import { tuft } from './plants';
+import type { Glow } from './post';
+import { quality } from './quality';
+import { Sea } from './sea';
+import { FOLK, folk } from './shade';
+import { PLAIN, WIND, rimmed } from './surface';
+import { draws, shades, slim, whole } from './thrift';
+import { warm } from './warm';
+import type { View } from './view';
+import type { DecorKind } from '../sim/island';
+
+export type Show = 'menu' | 'lobby' | 'end' | 'card';
+type At = [x: number, z: number];
+interface Shot {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  fov: number;
+  /** How far the middle of the picture moves right and up, as part of the screen. */
+  aside: number;
+  up: number;
+}
+
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const WARM = new THREE.Color('#ffb670');
+const COLD = new THREE.Color('#9fbcff');
+/** Far outside every island, so nothing of the match is ever in the way. */
+const FAR = 3000;
+/** Turned so the moon stands a little to the left of the stone. */
+const TURN = 0.36;
+const [SIN, COS] = [Math.sin(TURN), Math.cos(TURN)];
+const { min, max, sin, cos, exp, hypot, atan2 } = Math;
+const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
+
+const EMBER = look(Shape.glow, '#ff7a24', { bright: 2.2, life: [1.4, 3.2], size: [0.014, 0.032], grow: 0.3, lit: 0, glow: 1, drag: 0.6, gravity: -0.35 });
+const SMOKE = look(Shape.puff, '#5b5a63', { alpha: 0.16, life: [2.6, 4], size: [0.16, 0.26], grow: 4.6, drag: 0.3, gravity: -0.1, glow: 0.12 });
+const FLY = look(Shape.glow, '#cfe873', { bright: 1.1, life: [3, 6], size: [0.022, 0.04], grow: 0.8, lit: 0, glow: 1, drag: 0.1 });
+
+/** A place of its own. x goes right, z comes towards you. */
+class Place {
+  readonly root = new THREE.Group();
+  constructor(private x: number, private z: number) {
+    this.root.position.set(x, 0, z);
+    this.root.rotation.y = TURN;
+  }
+  out(x: number, y: number, z: number, to = new THREE.Vector3()): THREE.Vector3 {
+    return to.set(this.x + x * COS + z * SIN, y, this.z - x * SIN + z * COS);
+  }
+}
+
+/** Somebody on the set. Walks where told, looks about, and stands as people stand. */
+class Actor {
+  readonly p: Player;
+  readonly person: Person;
+  readonly lamp?: THREE.Object3D;
+  mood: Mood = { scared: 0 };
+  goal: At;
+  face = 0;
+  speed = 1.9;
+  shown = true;
+  private bored = 0;
+  private x: number;
+  private z: number;
+
+  constructor(private place: Place, readonly key: string, at: At, face: number, lantern = false, private seed = Math.random() * 99) {
+    const killer = key in KILLERS;
+    this.p = {
+      id: Math.floor(seed * 7), role: killer ? 'killer' : 'survivor', look: Number(key) || 0, status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, grounded: true, pose: 0, poseTime: 0, limp: 0,
+      q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, stamina: 100, hold: 0, ledge: 0, food: 0, lantern, snared: 0, hp: 3,
+    } as unknown as Player;
+    this.person = new Person(makeBody(key), killer);
+    if (lantern && !killer) this.lamp = makeLantern();
+    [this.x, this.z] = at;
+    this.goal = at;
+    this.face = face;
+    this.p.yaw = this.p.aim = face + TURN;
+    place.out(this.x, 0, this.z, this.spot);
+    Object.assign(this.p, { x: this.spot.x, z: this.spot.z });
+  }
+  readonly spot = new THREE.Vector3();
+  get ready(): boolean { return this.person.ready; }
+  get there(): boolean { return hypot(this.goal[0] - this.x, this.goal[1] - this.z) < 0.06; }
+  /** Where it stands on the set. */
+  get at(): At { return [this.x, this.z]; }
+  jump(to: At, face = this.face): void {
+    [this.x, this.z] = to;
+    this.goal = to;
+    this.face = face;
+    this.p.yaw = face + TURN;
+  }
+
+  update(dt: number, time: number, looks: THREE.Vector3[]): void {
+    const { p } = this;
+    const [dx, dz] = [this.goal[0] - this.x, this.goal[1] - this.z];
+    const left = hypot(dx, dz);
+    const top = left > 0.06 && this.ready ? min(this.speed, 0.5 + left * 2.2) : 0;
+    p.speed += (top - p.speed) * ease(7, dt);
+    let to = this.face + sin(time * 0.23 + this.seed) * 0.1;
+    if (left > 0.06) {
+      to = atan2(dx, dz);
+      const go = min(left, p.speed * dt);
+      this.x += (dx / left) * go;
+      this.z += (dz / left) * go;
+    } else p.speed = 0;
+    const off = Math.atan2(sin(to + TURN - p.yaw), cos(to + TURN - p.yaw));
+    p.yaw += off * ease(left > 0.06 ? 7 : 3.5, dt);
+    p.aim = p.yaw;
+    this.place.out(this.x, 0, this.z, this.spot);
+    p.vx = sin(p.yaw) * p.speed;
+    p.vz = cos(p.yaw) * p.speed;
+    p.x = this.spot.x;
+    p.z = this.spot.z;
+    p.y = this.spot.y + this.lift;
+    // A glance at the fire, at each other, up at the stone, and now and then at you.
+    if (time > this.bored && looks.length) {
+      this.bored = time + 1.8 + Math.random() * 4;
+      this.mood.look = Math.random() < 0.18 ? undefined : looks[Math.floor(Math.random() * looks.length)];
+    }
+    // Everybody is busy with something, by turns.
+    const turn = sin(time * 0.37 + this.seed * 3);
+    const { habit } = this;
+    p.hold = habit === 'warm' && this.there && turn > -0.6 ? 1 : 0;
+    if (habit === 'talk') this.mood.act = turn > 0.93 ? 'win' : turn < -0.8 ? 'lose' : undefined;
+    if (habit === 'cheer') this.mood.act = turn > 0.85 ? 'win' : undefined;
+    if (habit === 'afraid') this.mood.scared = 0.35 + 0.3 * max(0, turn);
+    const { alarm } = this;
+    const mood: Mood = alarm ? { ...this.mood, look: alarm, act: undefined, scared: max(this.mood.scared, 0.3) } : this.mood;
+    if (p.emote && (p.speed > 0.6 || time > this.enough)) p.emote = 0;
+    if (mood.act === 'win' || p.emote) p.hold = 0;
+    this.person.update(p, dt, time, mood);
+    this.person.root.visible &&= this.shown;
+    if (!this.lamp) return;
+    this.lamp.visible = this.person.root.visible;
+    this.lamp.position.copy(this.person.handAt);
+    this.lamp.quaternion.copy(this.person.lampTurn);
+  }
+  lift = 0;
+  habit?: Habit;
+  /** Where that noise came from. */
+  alarm?: THREE.Vector3;
+  /** Until when an emote goes on. */
+  private enough = 0;
+  /** Those that have no end go on for a while, or until the same one is asked for again. */
+  act(emote: number, time: number): void {
+    const { p } = this;
+    if (emote === Emote.own && !(this.key in KILLERS)) return;
+    p.emote = emote === p.emote && EMOTE_TIME[emote] === Infinity ? 0 : emote;
+    this.enough = time + Math.min(EMOTE_TIME[emote], 14);
+  }
+}
+type Habit = 'warm' | 'talk' | 'afraid' | 'cheer';
+
+/** Where friends stand round the fire. The first ones get the best places. */
+const SEATS: At[] = [[-1.7, -0.6], [1.3, -0.7], [2.6, -0.35], [-0.85, -2.4], [0.7, -2.5], [3.35, 0.1], [-2.9, -1.9], [-3.8, -0.4]];
+/** The part of the window that no board covers, in pixels. `under`: the boards are below it, not beside it. */
+interface Room { left: number; right: number; bottom: number; under: boolean }
+function roomLeft(): Room {
+  const room: Room = { left: 12, right: innerWidth - 12, bottom: innerHeight, under: innerWidth / innerHeight < 0.8 };
+  const panel = [...document.querySelectorAll<HTMLElement>('.panel')].find((p) => p.getClientRects().length);
+  if (!panel) return room;
+  const [boards, all] = [[] as DOMRect[], [] as DOMRect[]];
+  for (const e of panel.querySelectorAll<HTMLElement>('h1, h2, .title, .btn, #tiles, #code, #lost, #tale')) {
+    if (e.closest('.signs, #self') || !e.getClientRects().length) continue;
+    all.push(e.getBoundingClientRect());
+    if (e.tagName !== 'H1') boards.push(all[all.length - 1]);
+  }
+  if (!boards.length) return room;
+  const [l, r] = [min(...boards.map((b) => b.left)), max(...boards.map((b) => b.right))];
+  room.under = (l + r) / 2 > innerWidth * 0.4;
+  if (room.under) room.bottom = max(innerHeight * 0.4, min(...boards.map((b) => b.top)));
+  else room.left = min(innerWidth * 0.66, max(...all.map((b) => b.right)) + 16);
+  return room;
+}
+/** Where little room is left, they stand closer together. */
+let tight = false;
+const seatOf = ([x, z]: At): At => (tight ? [x * 0.78, z] : [x, z]);
+const HABITS: (Habit | undefined)[] = ['cheer', 'warm', 'talk', 'afraid', 'talk', 'cheer', 'talk', 'afraid'];
+/** The others in the menu, whoever of these is not you. */
+const CAST = ['5', '3', '1', '4'];
+const PLACES: { at: At; habit: Habit }[] = [{ at: [1.2, -0.55], habit: 'warm' }, { at: [2.45, -0.3], habit: 'talk' }, { at: [-0.8, -2.2], habit: 'afraid' }];
+/** Where the killer may stand, always half behind something. */
+const LAIRS: At[] = [[-5.4, -6.1], [5.9, -6.0], [4.7, -9.4], [-5.6, -11]];
+/** On a narrow picture there is less to hide in. */
+const NEAR_LAIRS: At[] = [[2.6, -6.0], [-3.3, -7.2]];
+const TREES: [DecorKind, number, number, number, number][] = [
+  ['jungle', -10.4, -6.5, 1.0, 0.4], ['jungle', 8.6, -8.4, 1.05, 2.1], ['jungle', -16, -14, 1.2, 1], ['jungle', 14, -17, 1.25, 3], ['jungle', 5.4, -21, 1.3, 5],
+  ['palm', 6.4, -4.3, 1.05, 2.6], ['palm', -8.4, -4.4, 0.95, 0.9], ['tree', -10.5, -5, 1.1, 2], ['tree', 10.8, -4.5, 1.1, 3.3],
+  ['tent', 4.6, -3.0, 0.9, -0.75], ['bush', -3.6, -5.6, 1.2, 0], ['bush', 3.4, -5.4, 1.15, 2], ['bush', -7.2, -3.2, 1.3, 1], ['bush', 7.6, -2.4, 1.3, 4],
+  ['fern', -4.6, -3.6, 1.3, 0], ['fern', 5.3, -4.6, 1.3, 1], ['fern', -2.7, -4.3, 1, 2], ['fern', 2.9, -4.2, 1, 3], ['flower', -5.3, -2.3, 1.1, 0], ['flower', 6.4, -1.2, 1.1, 2],
+  ['rock', -3.4, -3.1, 0.8, 1], ['boulder', 7.4, -6.2, 0.9, 2], ['boulder', -6.2, -7.8, 0.9, 4], ['stump', -2.9, 0.75, 0.8, 0], ['bonfire', 0, 0, 0.74, 0],
+  // Close to the camera, dark against the light.
+  ['fern', -4.3, 5.6, 1.5, 0.5], ['bush', -5.2, 5.0, 1.2, 2], ['fern', 4.4, 5.8, 1.35, 1.5], ['bush', 5.3, 4.9, 1.1, 3],
+];
+
+export class Stage {
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 150);
+  private moon: THREE.DirectionalLight;
+  private fog: THREE.FogExp2;
+  private sky = makeSky();
+  private lights: THREE.PointLight[] = [];
+  private bits = new Particles();
+  private camp = new Place(FAR, 0);
+  private water = new Place(FAR, 700);
+  private totem?: Totem;
+  private cast: Actor[] = [];
+  private friends: Actor[] = [];
+  private crew: Actor[] = [];
+  private hunter?: Actor;
+  private self?: Actor;
+  private boat?: THREE.Group;
+  private sea?: Sea;
+  private fires?: Fires;
+  private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  private now?: Show;
+  private drawn?: Show;
+  private loaded = false;
+  private afloat = false;
+  private bright = 0;
+  private clock = 0;
+  private late = 0;
+  private slow = 0;
+  private skip = false;
+  private sail = 0;
+  private lair = { at: 0, until: 0, seen: 0, gone: true };
+  private mouse = { x: 0.2, y: 0.1, seen: -99 };
+  private gaze = { x: 0, y: 0 };
+  private shot: Shot = { from: new THREE.Vector3(), to: new THREE.Vector3(), fov: 42, aside: 0, up: 0 };
+  private cut = true;
+  private glare: Glow[] = [];
+  private exposure: number;
+  /** Settles when the first set has been drawn, or could not be. */
+  readonly ready: Promise<void>;
+  private wake!: () => void;
+
+  constructor(private view: View) {
+    const { renderer, moon, ambient, fog } = view.tools;
+    this.exposure = renderer.toneMappingExposure;
+    this.ready = new Promise((done) => (this.wake = done));
+    this.moon = moon.clone();
+    this.moon.shadow = moon.shadow.clone();
+    this.fog = fog.clone() as THREE.FogExp2;
+    // Clear and dark close by. The mist belongs further back.
+    this.fog.density = 0.015;
+    this.fog.color.multiplyScalar(0.7);
+    this.scene.fog = this.fog;
+    this.stare.renderOrder = 4;
+    this.scene.add(this.sky, ambient.clone(), this.moon, this.moon.target, this.camp.root, this.water.root, this.bits.mesh, this.stare);
+    // As many as in a match, so both use the same shaders.
+    for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
+      const light = new THREE.PointLight(WARM, 0, 15, 1.7);
+      this.lights.push(light);
+      this.scene.add(light);
+    }
+    this.bits.lamps = this.lights;
+    addEventListener('pointermove', (e) => {
+      this.mouse = { x: e.clientX / innerWidth, y: e.clientY / innerHeight, seen: this.clock };
+    }, { passive: true });
+    void this.build();
+  }
+
+  // --- Sets ------------------------------------------------------------------------------------------
+
+  private async build(): Promise<void> {
+    performance.mark('stage: start');
+    await thingsReady;
+    performance.mark('stage: things here');
+    const { camp } = this;
+    camp.root.add(ground());
+    for (const list of sorted(TREES.filter((t) => !PLAIN || t[2] > -18))) {
+      camp.root.add(crowd(list[0][0], list));
+      // Shapes take a moment to make. Let the page breathe in between.
+      await new Promise((done) => setTimeout(done));
+    }
+    camp.root.add(grass(), ...LOGS.map(bench));
+    for (let i = 0; i < 5; i++) {
+      const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ffc987', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      mark.scale.set(0.85, 0.34, 1);
+      mark.visible = false;
+      this.free.push(mark);
+      camp.root.add(mark);
+    }
+    this.totem = makeTotem();
+    this.totem.root.position.set(0.5, -0.45, -10.2);
+    this.totem.root.scale.setScalar(6.9);
+    this.totem.root.rotation.y = -0.04;
+    camp.root.add(this.totem.root);
+    const f = camp.out(0, 0.05, 0);
+    this.fires = new Fires([{ x: f.x, y: f.y, z: f.z, size: 0.72 }]);
+    this.scene.add(this.fires.mesh);
+    this.cast = CAST.map((key, i) => this.enter(new Actor(camp, key, PLACES[min(i, 2)].at, 0, i === 1)));
+    // What nobody will come back for.
+    this.dropped.position.set(-1.15, 0.1, 0.75);
+    this.dropped.rotation.set(0, 0.6, 1.35);
+    const bag = crowd('suitcase', [['suitcase', -1.9, 0.1, 1, 0.7]]);
+    this.left.add(this.dropped, bag);
+    camp.root.add(this.left);
+    this.hunter = this.enter(new Actor(camp, Object.keys(KILLERS)[Math.floor(Math.random() * 3)], LAIRS[1], -0.6));
+    this.hunter.shown = false;
+    this.loaded = true;
+    performance.mark('stage: built');
+  }
+
+  private enter(a: Actor): Actor {
+    this.scene.add(a.person.root);
+    if (a.lamp) this.scene.add(a.lamp);
+    return a;
+  }
+  private leave(a: Actor): void {
+    this.scene.remove(a.person.root);
+    if (a.lamp) this.scene.remove(a.lamp);
+  }
+
+  // --- What the page asks for --------------------------------------------------------------------------
+
+  show(what?: Show): void {
+    if (what === this.now) return;
+    // From the menu to the room the camera walks over. Everything else is a new picture.
+    if (!(this.now && what && this.camp && ['menu', 'lobby'].includes(this.now) && ['menu', 'lobby'].includes(what))) {
+      this.cut = true;
+      this.bright = 0;
+    }
+    this.now = what;
+    if (!what) this.below = undefined;
+    this.late = 0;
+    if (what !== this.drawn) this.flag();
+  }
+
+  /** Everybody in the room, you first. Whoever is new walks in out of the dark. */
+  setFriends(list: { look: number }[]): void {
+    const keys = list.slice(0, SEATS.length).map((m) => String(((m.look % LOOKS) + LOOKS) % LOOKS));
+    this.friends.slice(keys.length).forEach((a) => this.leave(a));
+    this.friends = keys.map((key, i) => {
+      const old = this.friends[i];
+      if (old?.key === key) return old;
+      if (old) this.leave(old);
+      const side = SEATS[i][0] < 0 ? -1 : 1;
+      const from: At = old ? old.at : i ? [side * 7.5, -3.2 + rand(i) * 1.5] : seatOf(SEATS[i]);
+      const a = this.enter(new Actor(this.camp, key, from, atan2(-SEATS[i][0], 1.7 - SEATS[i][1]), i % 2 === 0));
+      a.goal = SEATS[i];
+      a.habit = HABITS[i];
+      // Hello! The ones already here wave at whoever comes, one a little later than the other, and get a wave back.
+      if (i && !old) {
+        this.friends.forEach((b, n) => this.soon(b, Emote.wave, 0.5 + 0.3 * ((n * 2) % 5)));
+        this.soon(a, Emote.wave, 3.8);
+      }
+      return a;
+    });
+  }
+
+  private plans: { a: Actor; emote: number; at: number }[] = [];
+  private idle = 6;
+  private soon(a: Actor, emote: number, wait: number): void {
+    this.plans.push({ a, emote, at: this.clock + wait });
+  }
+  /** Small things people do by themselves. What you asked for with a key always goes first. */
+  private moments(now: Show, people: Actor[], time: number): void {
+    this.plans = this.plans.filter(({ a, emote, at }) => {
+      if (time < at) return true;
+      if (people.includes(a) && !a.p.emote) a.act(emote, time);
+      return false;
+    });
+    if (now === 'card' || time < this.idle || !people.length) return;
+    this.idle = time + 3.5 + Math.random() * 4;
+    if (now === 'end') {
+      if (!this.afloat) return;
+      // Bye! And from the pier: wait, come back!
+      const [first] = this.riders;
+      const stay = people.filter((a) => a.p.role !== 'killer' && !this.riders.some((r) => r.a === a));
+      if (first) this.soon(first.a, Emote.wave, 0);
+      stay.forEach((a, i) => this.soon(a, i % 2 ? Emote.wave : Emote.come, 0.8 + i * 0.6));
+      return;
+    }
+    // In the room your own body is yours.
+    const who = people.slice(now === 'lobby' ? 1 : 0).filter((a) => a.there && !a.p.emote);
+    const a = who[Math.floor(Math.random() * who.length)];
+    const does = [Emote.shiver, Emote.thumb, Emote.come, Emote.wave, Emote.shiver, Emote.hush];
+    if (a) this.soon(a, does[Math.floor(Math.random() * does.length)], 0);
+  }
+
+  /** The loading card: you, close by. Only ever your own body, which you are about to see anyway. */
+  hero(key: string): void {
+    if (this.self) this.leave(this.self);
+    this.self = this.enter(new Actor(this.camp, key, [0, key in KILLERS ? 2.4 : 3.1], key in KILLERS ? 0.05 : 0.2, true));
+  }
+
+  /** Who got away, and who did not. */
+  results(world: World, me: number): void {
+    this.crew.forEach((a) => this.leave(a));
+    this.crew = [];
+    const away = world.players.filter((p) => p.status === 'escaped').sort((a, b) => +(b.id === me) - +(a.id === me));
+    const key = (p: Player) => (p.role === 'killer' ? world.killerLook as KillerLook : String(((p.look % LOOKS) + LOOKS) % LOOKS));
+    const rest = world.players.filter((p) => p.status !== 'escaped');
+    const add = (place: Place, p: Player, at: At, face: number, y = 0, lantern = false) => {
+      const a = this.enter(new Actor(place, key(p), at, face, lantern));
+      a.lift = y;
+      if (p.status === 'ghost') a.p.status = 'ghost';
+      a.p.id = p.id;
+      this.crew.push(a);
+      return a;
+    };
+    this.afloat = away.length > 0;
+    this.sail = 0;
+    this.idle = this.clock + 1.5;
+    if (!this.afloat) {
+      // Nobody left. The killer has the fire to himself, or shares it with the one who helped.
+      for (const p of rest) {
+        if (p.role === 'killer') add(this.camp, p, [2.7, -0.2], -0.4).mood = { scared: 0, act: 'win' };
+        if (p.role === 'traitor') add(this.camp, p, [-1.55, -0.7], 0.5, 0, true).mood = { scared: 0, act: 'win' };
+      }
+      return;
+    }
+    this.harbour();
+    this.riders = away.map((p, i) => ({ a: add(this.water, p, [0, 0], 0, 0, i === 1), seat: RIDE[i % RIDE.length] }));
+    let n = 0;
+    for (const p of rest) {
+      const bad = p.role !== 'survivor';
+      const spot: At = p.role === 'killer' ? [PIER_AT[0] + 0.1, PIER_AT[1] - 3.4] : [PIER_AT[0] + [-1.0, 0.95, -0.2, 0.4, -1.2, 1.2][n % 6], PIER_AT[1] - 0.8 - Math.floor(n++ / 2) * 1.0 - (n % 2) * 0.3];
+      const a = add(this.water, p, spot, 0.05, 1.2, !bad && n === 1);
+      a.mood = { scared: 0, act: 'lose' };
+    }
+  }
+  /** Which set stands there. */
+  get showing(): Show | undefined { return this.now; }
+  /** Somebody waves, or sits down: by place in the room, on the results by number. */
+  emote(who: number, emote: number): void {
+    (this.now === 'end' ? this.crew.find((a) => a.p.id === who) : this.friends[who])?.act(emote, this.clock);
+  }
+  private riders: { a: Actor; seat: At }[] = [];
+  private dropped = makeLantern();
+  private left = new THREE.Group();
+  /** A little warmth on the log where somebody could still sit. */
+  private free: THREE.Sprite[] = [];
+
+  private harbour(): void {
+    if (this.boat) return;
+    const { root } = this.water;
+    this.boat = makeBoat();
+    this.boat.rotation.order = 'YXZ';
+    root.add(this.boat);
+    const pier = makePier(18);
+    pier.position.set(PIER_AT[0], 1.2, PIER_AT[1] - 18);
+    root.add(pier);
+    const shore: typeof TREES = [['jungle', -9, -34, 1.1, 0], ['jungle', 7, -36, 1.2, 2], ['jungle', -20, -38, 1.3, 4], ['jungle', 19, -38, 1.2, 1], ['palm', -4.5, -30, 1.1, 1], ['palm', 5, -31, 1, 3], ['palm', 12, -31, 1.15, 5], ['boulder', -9, -28, 1.3, 1], ['boulder', 9, -29, 1.1, 3]];
+    for (const list of sorted(shore)) root.add(crowd(list[0][0], list));
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2), surface);
+    paint(hill.geometry, '#33402a');
+    hill.scale.set(46, 1.5, 14);
+    hill.position.set(0, -0.4, -40);
+    root.add(hill);
+    this.sea = new Sea();
+    this.sea.mesh.children[1].visible = false;
+    // Deep water everywhere.
+    const half = THREE.DataUtils.toHalfFloat;
+    const bed = new THREE.DataTexture(new Uint16Array([half(-6.5), half(1), 0, half(1)]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+    bed.needsUpdate = true;
+    const u = this.sea['uniforms'];
+    u.bed.value = bed;
+    u.edge.value = 1e5;
+    this.scene.add(this.sea.mesh);
+  }
+
+  // --- Every frame ---------------------------------------------------------------------------------------
+
+  private flag(): void {
+    this.drawn = undefined;
+    delete document.body.dataset.stage;
+  }
+
+  /** Whether the canvas shows the set that was asked for. */
+  get covers(): boolean {
+    return !!this.now && this.drawn === this.now;
+  }
+
+  /** Draws, and says whether it did. If not, the canvas belongs to the match. */
+  render(dt: number, time: number): boolean {
+    const { now } = this;
+    if (!now || !this.loaded) return false;
+    this.clock = time;
+    const people = this.who(now);
+    if (this.drawn !== now) {
+      // Wait for bodies a little while, but not for ever on a slow line.
+      this.late += dt;
+      if (this.compiled !== undefined && !this.compiled) return false;
+      if (this.late < 4 && people.some((a) => !a.ready)) return false;
+      if (this.compiled === undefined) {
+        this.compiled = false;
+        performance.mark('stage: bodies here');
+        this.step(now, people, 0.016, time);
+        void this.compile().then(() => (this.compiled = true));
+        return false;
+      }
+    }
+    // Phones and slow computers draw every other frame. Nobody has to aim here.
+    this.slow += ((dt > 1 / 40 ? 1 : 0) - this.slow) * min(1, dt);
+    this.skip = !this.skip && (PLAIN || this.slow > 0.6);
+    this.owed += dt;
+    if (this.skip) return true;
+    this.below?.();
+    this.below = undefined;
+    this.step(now, people, min(0.05, this.owed), time);
+    this.owed = 0;
+    this.draw(time);
+    if (this.drawn !== now) {
+      this.drawn = now;
+      this.compiled = undefined;
+      this.wake();
+      performance.mark('stage: drawn');
+      requestAnimationFrame(() => { if (this.now === now) document.body.dataset.stage = now; });
+    }
+    return true;
+  }
+  /** Draws something else first, once, where nobody sees it: the graphics card then has it when it is needed. */
+  under(draw: () => void): void {
+    this.below = draw;
+  }
+  private below?: () => void;
+  private owed = 0;
+  private compiled?: boolean;
+
+  private async compile(): Promise<void> {
+    const { renderer, post } = this.view.tools;
+    await Promise.race([Promise.all([warm(renderer, this.scene, this.camera, post?.scene), post?.compile()]), new Promise((done) => setTimeout(done, 15000))]);
+  }
+
+  private room: Room = roomLeft();
+  private measured = 0;
+  private size = 0;
+  private probe = new THREE.PerspectiveCamera();
+  /** Where the page hangs name signs, in CSS pixels: over heads (`y`), at the `feet`. In the room, empty places up to `seats` follow. */
+  spots(seats = 0): { x: number; y: number; feet: number; id: number }[] {
+    if (!this.now) return [];
+    const at = (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x / 2 + 0.5) * innerWidth, (0.5 - v.y / 2) * innerHeight]; };
+    const spot = ([x, y, z]: number[], tall: number, id: number) => { const [[sx, sy], [, feet]] = [at(x, y + tall, z), at(x, y, z)]; return { x: sx, y: sy, feet, id }; };
+    const taken = this.who(this.now).map((a) => spot([a.p.x, a.p.y, a.p.z], a.key in KILLERS ? 2.65 : 1.76, a.p.id));
+    return this.now !== 'lobby' ? taken : [...taken, ...SEATS.slice(taken.length, seats).map(seatOf).map(([x, z]) => spot(this.camp.out(x, 0, z).toArray(), 1, -1))];
+  }
+
+  private who(now: Show): Actor[] {
+    this.friends.forEach((a, i) => (a.goal = seatOf(SEATS[i])));
+    if (now === 'menu') {
+      // You, and three others who are not dressed like you.
+      const you = this.friends.slice(0, 1);
+      const rest = this.cast.filter((a) => a.key !== you[0]?.key).slice(0, 3);
+      rest.forEach((a, i) => {
+        const { at, habit } = PLACES[i];
+        const to = seatOf(at);
+        a.habit = habit;
+        if (hypot(a.goal[0] - to[0], a.goal[1] - to[1]) > 1.5) a.jump(to, atan2(-at[0], 1.6 - at[1]));
+        else a.goal = to;
+      });
+      return [...you, ...rest];
+    }
+    return now === 'lobby' ? this.friends : now === 'card' ? (this.self ? [this.self] : []) : this.crew;
+  }
+
+  private step(now: Show, people: Actor[], dt: number, time: number): void {
+    const sea = now === 'end' && this.afloat;
+    const place = sea ? this.water : this.camp;
+    this.camp.root.visible = !sea;
+    this.water.root.visible = sea;
+    // Behind a head the flame looks like a mistake.
+    if (this.fires) this.fires.mesh.visible = !sea && now !== 'card';
+    this.left.visible = now === 'end';
+    this.free.forEach((mark, i) => {
+      const [x, z] = seatOf(SEATS[i]);
+      mark.visible = now === 'lobby' && i >= this.friends.length;
+      mark.position.set(x, 0.56, z - 0.42);
+      mark.material.opacity = 0.34 + 0.14 * sin(time * 1.6 - i * 0.7);
+    });
+    if (this.sea) this.sea.mesh.visible = sea;
+    this.bright = min(1, this.bright + dt * 1.1);
+    WIND.value = time;
+    // Boards come and go and windows change shape. Twice a second is soon enough to notice.
+    if (this.cut || time > this.measured || this.size !== innerWidth * 1e4 + innerHeight) {
+      this.measured = time + 0.5;
+      this.size = innerWidth * 1e4 + innerHeight;
+      this.room = roomLeft();
+      tight = (this.room.right - this.room.left) / this.room.bottom < 0.95;
+    }
+    const tall = innerWidth / innerHeight < 0.9;
+
+    if (sea) this.float(dt, time);
+    // Everybody not on this set is off.
+    for (const a of [...this.cast, ...this.friends, ...this.crew, ...(this.self ? [this.self] : []), ...(this.hunter ? [this.hunter] : [])]) {
+      if (people.includes(a) || a === this.hunter) continue;
+      a.person.root.visible = false;
+      if (a.lamp) a.lamp.visible = false;
+    }
+    const fire = place.out(0, 0.7, 0);
+    const looks = sea ? [] : [fire, fire, place.out(0.5, 5.2, -7.5), ...people.map((a) => a.spot.clone().setY(1.3))];
+    if (now === 'card') {
+      looks.length = 0;
+      if (this.self) this.self.mood.look = this.camera.position;
+    }
+    for (const a of people) a.update(dt, time, looks);
+    if (this.hunter) this.haunt(this.hunter, now, dt, time);
+    this.startle(sea ? [] : people, now, time);
+    this.moments(now, people, time);
+    this.stone(dt, time);
+    this.frame(now, sea, tall, people, dt, time);
+    this.light(now, sea, place, people, time);
+    this.sparks(sea, place, dt);
+  }
+
+  /** The killer stands out there in the mist. Look away and he may be gone. */
+  private haunt(a: Actor, now: Show, dt: number, time: number): void {
+    const { lair } = this;
+    const on = now === 'menu' || (now === 'lobby' && this.friends.length < 7);
+    if (!on || !a.ready) {
+      a.shown = false;
+      a.person.root.visible = false;
+      return;
+    }
+    const at = this.spotOf(a.spot.x, 1.6, a.spot.z);
+    const watched = Math.abs(this.mouse.x - at) < 0.22;
+    if (watched) lair.seen = time;
+    if (lair.gone) {
+      a.shown = false;
+      if (time > lair.until && (!watched || lair.until === 0)) {
+        // Somebody always hears him come.
+        this.crack.next = min(this.crack.next, time + 1.5);
+        // The first time in the clearest place.
+        const lairs = (this.room.right - this.room.left) / this.room.bottom < 1.5 && this.room.under ? NEAR_LAIRS : LAIRS;
+        const next = lair.until === 0 ? 0 : (lair.at + 1 + Math.floor(Math.random() * (lairs.length - 1))) % lairs.length;
+        lair.at = next;
+        lair.gone = false;
+        lair.until = time + 9 + Math.random() * 12;
+        a.jump(lairs[next], atan2(-lairs[next][0], 6 - lairs[next][1]));
+        a.shown = true;
+      }
+    } else if (time > lair.until && (!watched || time > lair.until + 10)) {
+      // Seen the whole time, he takes his leave on foot.
+      if (watched || time - lair.seen < 1.2) a.goal = [Math.sign(a.at[0]) * 15, -12];
+      if (!watched || a.there) {
+        lair.gone = true;
+        lair.until = time + 3 + Math.random() * 5;
+      }
+    }
+    a.mood.look = this.camera.position;
+    a.update(dt, time, []);
+  }
+
+  /** Did you hear that? Now and then a branch cracks. One turns round, then the next. Then they laugh it off. */
+  private startle(people: Actor[], now: Show, time: number): void {
+    if (now !== 'menu' && now !== 'lobby') return;
+    if (time > this.crack.next) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const { hunter } = this;
+      this.camp.out(side * 7, 1.4, -5, this.crack.at);
+      // Sometimes there is somebody.
+      if (hunter?.person.root.visible && Math.random() < 0.85) this.crack.at.set(hunter.p.x, 1.8, hunter.p.z);
+      this.crack.from = time;
+      this.crack.next = time + 14 + Math.random() * 14;
+    }
+    const since = time - this.crack.from;
+    people.forEach((a, i) => {
+      // Whoever kneels at the fire notices last.
+      const mine = since - 0.25 * ((i * 2) % 5);
+      a.alarm = mine > 0 && mine < 2.6 - (i % 3) * 0.4 ? this.crack.at : undefined;
+    });
+  }
+  private crack = { from: -99, next: 9, at: new THREE.Vector3() };
+
+  private spotOf(x: number, y: number, z: number): number {
+    return new THREE.Vector3(x, y, z).project(this.camera).x / 2 + 0.5;
+  }
+
+  /** The huge one. Its eyes come slowly after you. */
+  private stone(dt: number, time: number): void {
+    const { totem, mouse, gaze } = this;
+    if (!totem || !this.camp.root.visible) return;
+    totem.update({ belly: 62, talk: 0, bloodMoon: false }, dt, time);
+    const alone = time - mouse.seen > 7;
+    const at = totem.root.getWorldPosition(new THREE.Vector3());
+    const [mx, my] = alone ? [0.3 + 0.3 * sin(time * 0.19), 0.55 + 0.2 * sin(time * 0.13)] : [mouse.x, mouse.y];
+    const x = max(-0.62, min(0.62, (mx - this.spotOf(at.x, 5.2, at.z)) * 1.25));
+    const y = max(-0.3, min(0.42, (my - 0.3) * 0.7));
+    gaze.x += (x - gaze.x) * ease(1.5, dt);
+    gaze.y += (y - gaze.y) * ease(1.5, dt);
+    totem.root.traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      // Stone, jaw, two brows, two lids, then the eyes.
+      for (const i of [6, 7]) o.skeleton.bones[i].rotation.set(gaze.y, gaze.x, 0);
+    });
+  }
+
+  private float(dt: number, time: number): void {
+    const { boat, sea } = this;
+    if (!boat || !sea) return;
+    // Quickly away from the pier, then ever slower, so it never quite leaves the picture.
+    this.sail += dt;
+    const out = CALM ? 7 : 8.5 * (1 - exp(-this.sail / 9)) + this.sail * 0.03;
+    const [x, z] = [sin(HEADING) * out, cos(HEADING) * out];
+    const bob = sin(time * 0.9) * 0.09 + sin(time * 0.57 + 1) * 0.07;
+    boat.position.set(x, 0.62 + bob, z);
+    boat.rotation.set(-0.03 + sin(time * 0.9 + 0.8) * 0.035, HEADING, sin(time * 0.7) * 0.05);
+    this.ship.set(x, z);
+    const [s, c] = [sin(HEADING), cos(HEADING)];
+    for (const { a, seat } of this.riders) {
+      const at: At = [x + seat[0] * c + seat[1] * s, z - seat[0] * s + seat[1] * c];
+      a.jump(at, HEADING + (seat[0] > 0 ? -0.5 : 0.25) - seat[1] * 0.12);
+      a.lift = 0.1 + bob + seat[1] * -sin(boat.rotation.x);
+    }
+    // The first one cheers now and then, the next ones look back at who is left.
+    this.riders.forEach(({ a }, i) => (a.habit = i % 2 ? undefined : 'cheer'));
+    const w = this.water.out(x, 0, z);
+    sea['uniforms'].ship.value.set(w.x, w.z, sin(HEADING + TURN), cos(HEADING + TURN));
+    // A short soft wake: seen from so low, the full one is a white carpet.
+    sea['uniforms'].sailed.value = min(out, 0.5);
+    sea.update(time, this.camera.position.x, this.camera.position.z, this.fog.color, this.moon.color, this.lights);
+  }
+  private ship = new THREE.Vector2();
+
+  private frame(now: Show, sea: boolean, tall: boolean, people: Actor[], dt: number, time: number): void {
+    const { shot, camera } = this;
+    const place = sea ? this.water : this.camp;
+    const big = !!this.self && this.self.key in KILLERS;
+    const { room } = this;
+    // The people to show: from left to right, how far away they stand, and what they stand on.
+    const seats = SEATS.slice(0, max(5, this.friends.length)).map((s) => seatOf(s)[0]);
+    const [left, right, depth, floor] = sea ? [this.ship.x - 4.5, this.ship.x + 2.3, this.ship.y, 0.4]
+      : now === 'lobby' ? [min(...seats) - 0.55, max(...seats) + (this.friends.length > 5 ? 1.2 : 0.55), -0.6, 0]
+        : now === 'end' ? [-2.4, 4.2, -0.8, 0] : [seatOf(SEATS[0])[0] - 0.6, seatOf(PLACES[1].at)[0] + 0.55, -0.6, 0];
+    // As large as the free part of the window allows, but no larger than leaves the stone its place.
+    let size = min((room.right - room.left) / (right - left), room.bottom * (sea ? 0.15 : 0.16));
+    // The sign with your name is wider than you are.
+    if (now === 'menu' && !room.under) size = min(size, (room.right - room.left - 135) / (right - left - 0.6));
+    let far = sea ? 7.7 : 8.2;
+    let lens = innerHeight / (2 * size * far);
+    if (lens > 0.56) {
+      // Rather further away than through a lens that bends everything.
+      far = innerHeight / (2 * size * 0.56);
+      lens = 0.56;
+    }
+    // From, to, lens on a wide screen and on a tall one, further back on a tall one.
+    const wideAs = (2 * Math.atan(lens) * 180) / Math.PI;
+    const [from, to, fov, long, back] = now === 'card'
+      ? big ? [[0.3, 1.0, 7.8], [0, 1.65, 2.4], 36, 50, 1.4] : [[-0.25, 1.1, 7.1], [0, 1.0, 3.1], 33, 46, 0.3]
+      : sea ? [[this.ship.x - 0.8, 1.6, this.ship.y + far], [this.ship.x - 0.05, 2.35, this.ship.y], wideAs, wideAs, 0]
+        : [[now === 'menu' ? 0 : 0.3, 1.55, depth + far], [now === 'menu' ? 0 : 0.3, 1.55 + far * 0.14, depth - 0.4], wideAs, wideAs, 0];
+    const drift = CALM ? 0 : now === 'card' ? 0.35 : 1;
+    const near = CALM ? 0 : 0.25;
+    const want = place.out(
+      from[0] + sin(time * 0.11) * 0.42 * drift + (this.mouse.x - 0.5) * near, from[1] + sin(time * 0.083 + 1) * 0.12 * drift - (this.mouse.y - 0.5) * near * 0.4,
+      from[2] + sin(time * 0.071 + 2) * 0.35 * drift + (tall ? back : 0),
+    );
+    const aim = place.out(to[0], to[1], to[2]);
+    const goal = { fov: tall ? long : fov, aside: 0, up: tall ? 0.17 : 0 };
+    if (now === 'card') goal.aside = room.left > 20 ? ((room.left + room.right) / 2 / innerWidth - 0.5) * 0.8 : tall ? 0 : min(0.16, max(0, (innerWidth / innerHeight - 1) * 0.21));
+    else {
+      // Slide the picture until they stand in the middle of the free part, just above its lower edge.
+      const { probe } = this;
+      place.out(from[0], from[1], from[2], probe.position);
+      probe.lookAt(aim);
+      probe.fov = goal.fov;
+      probe.aspect = innerWidth / innerHeight;
+      probe.updateProjectionMatrix();
+      probe.updateMatrixWorld();
+      const at = place.out((left + right) / 2, floor, depth).project(probe);
+      goal.aside = (room.left + (room.right - room.left) * (room.under ? 0.5 : 0.53)) / innerWidth - (at.x / 2 + 0.5);
+      if (now === 'menu' && !room.under) {
+        // The sign with your name is wider than you are.
+        const you = place.out(seatOf(SEATS[0])[0], 1, depth).project(probe);
+        goal.aside += max(0, (room.left + 135) / innerWidth - (you.x / 2 + 0.5 + goal.aside));
+      }
+      goal.up = 0.5 - at.y / 2 - (room.bottom - size * (sea ? 0.9 : 0.52)) / innerHeight;
+    }
+    const k = this.cut ? 1 : ease(sea ? 6 : 1.7, dt);
+    this.cut = false;
+    shot.from.lerp(want, k);
+    shot.to.lerp(aim, k);
+    shot.fov += (goal.fov - shot.fov) * k;
+    shot.aside += (goal.aside - shot.aside) * k;
+    shot.up += (goal.up - shot.up) * k;
+    camera.position.copy(shot.from);
+    camera.lookAt(shot.to);
+    camera.fov = shot.fov;
+    // Takes its shape from these numbers, so they must be the real ones.
+    camera.setViewOffset(innerWidth, innerHeight, -shot.aside * innerWidth, shot.up * innerHeight, innerWidth, innerHeight);
+    camera.updateMatrixWorld();
+    // The nearest people shade the ground.
+    const at = new THREE.Vector3();
+    const list = [...people, ...(this.hunter ? [this.hunter] : [])].filter((a) => a.person.root.visible && a.p.status !== 'ghost').sort((a, b) => a.spot.distanceTo(camera.position) - b.spot.distanceTo(camera.position));
+    for (let i = 0; i < FOLK; i++) {
+      const a = list[i];
+      if (a) at.set(a.p.x, a.p.y, a.p.z).applyMatrix4(camera.matrixWorldInverse).toArray(folk, i * 4);
+      folk[i * 4 + 3] = a ? (a.key in KILLERS ? 2.5 : 1.65) : 0;
+    }
+  }
+
+  private light(now: Show, sea: boolean, place: Place, people: Actor[], time: number): void {
+    const centre = sea ? place.out(this.ship.x, 0, this.ship.y - 3) : place.out(0, 0, -2);
+    this.moon.position.copy(centre).addScaledVector(MOON_WAY, 60);
+    this.moon.target.position.copy(centre);
+    this.moon.target.updateMatrixWorld();
+    const list: { at: THREE.Vector3; power: number; cold?: boolean }[] = [];
+    if (sea) {
+      const [s, c] = [sin(HEADING), cos(HEADING)];
+      list.push({ at: place.out(this.ship.x + s * 2.3, 2.35, this.ship.y + c * 2.3), power: 13 });
+      list.push({ at: place.out(PIER_AT[0] + 1.98, 2.9, PIER_AT[1] - 3.2), power: 14 }, { at: place.out(PIER_AT[0] + 1.98, 2.9, PIER_AT[1] - 10.4), power: 12 });
+    } else {
+      list.push({ at: place.out(0, 1.05, 0.12), power: 11.5 });
+      // Firelight on the face of the stone.
+      if (now !== 'card') list.push({ at: place.out(-0.6, 1.1, -4.7), power: 13 });
+      // Moonlight round the edge of the one who stayed.
+      if (now === 'end') list.push({ at: place.out(4.0, 3.2, -1.7), power: 20, cold: true });
+      // On the card a lamp stands beside the camera, and one behind for the edge.
+      if (now === 'card') {
+        const killer = !!this.self && this.self.key in KILLERS;
+        // A killer is lit from behind and a little from below.
+        if (killer) list.push({ at: place.out(2.2, 2.9, 1.1), power: 26 }, { at: place.out(-1.9, 0.35, 4.6), power: 6 }, { at: place.out(-2.3, 3.2, 1.0), power: 22, cold: true });
+        else list.push({ at: place.out(-1.5, 1.7, 4.5), power: 5 }, { at: place.out(1.4, 2.2, 2.0), power: 7, cold: true });
+      }
+    }
+    for (const a of people) if (a.lamp?.visible) list.push({ at: a.person.handAt.clone().add(new THREE.Vector3(sin(a.p.yaw) * 0.25, 0.1, cos(a.p.yaw) * 0.25)), power: 3.2 });
+    // An edge of light on you.
+    const glows = list.length;
+    if (now === 'menu') list.push({ at: place.out(-2.5, 2.1, -2.0), power: 6 });
+    this.lights.forEach((l, i) => {
+      const s = list[i];
+      l.intensity = s ? s.power * (1 + sin(time * 11 + i * 2) * 0.05 + sin(time * 23 + i) * 0.03 + (i || sea ? 0 : sin(time * 5.3) * 0.05)) : 0;
+      l.color.copy(s?.cold ? COLD : WARM);
+      if (s) l.position.copy(s.at);
+    });
+    this.glare = list.slice(0, glows).filter((l) => !l.cold).map(({ at, power }) => ({ x: at.x, y: at.y, z: at.z, color: WARM, tight: 0.6, power: power * 0.0009 }));
+    const { haze, time: clock } = this.sky.material.uniforms;
+    haze.value.copy(this.fog.color);
+    clock.value = time;
+    if (this.fires) this.fires.mesh.material.uniforms.time.value = time;
+
+    // The light in the killer's eyes.
+    const hunter = people.find((a) => a.key in KILLERS && a !== this.self) ?? this.hunter;
+    this.stare.visible = false;
+    const eyes = hunter?.person.root.visible ? hunter.person.root.getObjectByName('eyes') : undefined;
+    if (!eyes) return;
+    eyes.getWorldPosition(this.stare.position);
+    const way = this.camera.position.clone().sub(this.stare.position);
+    const d = way.length();
+    const glow = min(1, max(0, (eyes.getWorldDirection(new THREE.Vector3()).dot(way.divideScalar(d)) - 0.1) * 2));
+    this.stare.visible = glow > 0;
+    this.stare.position.addScaledVector(way, 0.18);
+    this.stare.scale.set(1, 0.7, 1).multiplyScalar(0.55 + d * 0.03);
+    this.stare.material.opacity = glow * min(0.6, 0.12 + d * 0.022);
+  }
+
+  private spark = 0;
+  private sparks(sea: boolean, place: Place, dt: number): void {
+    const { bits } = this;
+    bits.begin(dt);
+    this.spark += dt;
+    // Glints rise off the water round those who got away. Ash falls where nobody did.
+    if (this.now === 'end' && Math.random() < dt * (sea ? 7 : 12)) {
+      const g = place.out((Math.random() - 0.5) * 15, sea ? 0.2 : 2.5 + Math.random() * 2, 4 - Math.random() * 11);
+      bits.spawn(sea ? LANTERN : ASH_FALL, g.x, g.y, g.z, sea ? 0.1 : 0.3, sea ? 0.45 : 0, 0);
+    }
+    if (!sea && this.spark > 0.11) {
+      this.spark = 0;
+      const r = () => Math.random() - 0.5;
+      const f = place.out(r() * 0.5, 0.5, r() * 0.5);
+      bits.spawn(EMBER, f.x, f.y, f.z, r() * 0.7, 1.1 + Math.random() * 1.1, r() * 0.7);
+      if (Math.random() < 0.22) bits.spawn(SMOKE, f.x, f.y + 1, f.z, r() * 0.2, 0.7, r() * 0.2);
+      if (Math.random() < 0.13) {
+        const g = place.out(r() * 13, 0.4 + Math.random() * 1.7, 3 - Math.random() * 8);
+        bits.spawn(FLY, g.x, g.y, g.z, r() * 0.5, r() * 0.25, r() * 0.5);
+      }
+    }
+    bits.end();
+  }
+
+  private draw(time: number): void {
+    const { renderer, post } = this.view.tools;
+    const { scene, camera } = this;
+    renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright);
+    renderer.info.reset();
+    // People here move little, so their shadows may be a frame or two old. A new picture gets new ones.
+    renderer.shadowMap.autoUpdate = this.drawn !== this.now || this.beat++ % max(2, quality.now.every) === 0;
+    if (!post) renderer.render(scene, camera);
+    else {
+      const h = this.hunter;
+      const mist = new THREE.Vector4(h?.p.x ?? 0, 0.2, h?.p.z ?? 0, h?.person.root.visible ? 1 : 0);
+      renderer.setRenderTarget(post.scene);
+      renderer.render(scene, camera);
+      post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: 0, dread: 0, hunter: mist, fine: quality.now.fine });
+    }
+    renderer.shadowMap.autoUpdate = true;
+    renderer.toneMappingExposure = this.exposure;
+  }
+  private beat = 0;
+}
+
+// --- Parts of the sets ----------------------------------------------------------------------------------------
+
+/** The end of the pier, which way the boat goes, and where people stand in it. */
+const PIER_AT: At = [-1.9, -3.4];
+const HEADING = 0.42;
+const RIDE: At[] = [[0.1, 0.75], [-0.42, -0.35], [0.45, -0.75], [-0.3, -1.6], [0.35, -2.0], [-0.1, 1.35], [0.0, -1.1]];
+
+function paint(g: THREE.BufferGeometry, color: string, kind = 0): void {
+  const c = new THREE.Color(color);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b, kind]).flat(), 4));
+}
+
+function sorted(trees: typeof TREES): (typeof TREES)[] {
+  const groups = new Map<string, typeof TREES>();
+  for (const t of trees) {
+    const key = t[0] + simple(t);
+    groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
+  return [...groups.values()];
+}
+
+/** Far trees, and all of them on weak machines, get the simple shape. */
+const simple = ([kind, , z]: (typeof TREES)[number]) => ['jungle', 'palm', 'tree'].includes(kind) && (PLAIN || z < -12);
+
+/** All of one kind and shape, drawn in one go. */
+function crowd(kind: DecorKind, list: [DecorKind, number, number, number, number][]): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(shapeOf(kind, simple(list[0])), SCENERY[kind].material ?? surface, list.length);
+  const m = new THREE.Object3D();
+  list.forEach(([, x, z, scale, turn], i) => {
+    m.position.set(x, bump(x, z) - 0.05, z);
+    m.rotation.y = turn;
+    m.scale.setScalar(scale);
+    m.updateMatrix();
+    mesh.setMatrixAt(i, m.matrix);
+  });
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  mesh.castShadow = !['fern', 'flower'].includes(kind) && list.some(([, , z]) => z > -13);
+  // No finer than anyone can see from where the camera stands.
+  const g = mesh.geometry;
+  const away = max(1, min(...list.map(([, x, z]) => hypot(x, z - 8))) - 2);
+  slim(g);
+  mesh.onBeforeRender = () => draws(g, away);
+  mesh.onAfterRender = mesh.onAfterShadow = () => whole(g);
+  mesh.onBeforeShadow = () => shades(g);
+  const { index, userData: { shade } } = g;
+  if (shade) {
+    mesh.onBeforeShadow = () => g.setDrawRange(shade[0], shade[1]);
+    mesh.onAfterShadow = () => g.setDrawRange(0, index!.count - shade[1]);
+  }
+  return mesh;
+}
+
+/** Logs to sit on, behind the places round the fire: middle, length, turn. */
+const LOGS: [x: number, z: number, long: number, turn: number][] = [[1.8, -1.12, 2.5, -0.28], [0, -3.05, 2.9, 0.05]];
+function bench([x, z, long, turn]: (typeof LOGS)[number], n: number): THREE.Mesh {
+  const g = new THREE.CylinderGeometry(0.24, 0.27, long, 14, 7).rotateZ(Math.PI / 2);
+  const { position: p, normal } = g.attributes;
+  const color = new Float32Array(p.count * 4);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const end = Math.abs(normal.getX(i)) > 0.8;
+    // Knobbly, worn flat on top by everyone who sat here.
+    const k = 1 + 0.12 * sin(px * 3.1 + n * 2 + atan2(py, pz) * 2) + 0.07 * sin(px * 5.3 + n) - 0.09 * (px / long);
+    p.setXYZ(i, px, min(0.19, py * k), pz * k);
+    c.set(end ? '#8a6c4c' : py > 0.16 ? '#4e4032' : '#33291f').multiplyScalar(end && hypot(py, pz) > 0.2 ? 0.55 : 1);
+    color.set([c.r, c.g, c.b, end ? WORN : WOOD_X], i * 4);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(color, 4));
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, surface);
+  mesh.position.set(x, 0.24, z);
+  mesh.rotation.y = turn;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Flat where people walk, uneven and rising further out. */
+const bump = (x: number, z: number) => {
+  const r = hypot(x, z * 0.9);
+  return smooth(4.5, 10, r) * (sin(x * 0.55 + 1) * sin(z * 0.47) * 0.22 + 0.1) + smooth(14, 34, r) * 2.4;
+};
+
+function ground(): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(90, 90, 90, 90).rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  const color = new Float32Array(pos.count * 4);
+  const soil = new Float32Array(pos.count * 3);
+  const [c, grass, dry] = [new THREE.Color(), new THREE.Color('#36462a'), new THREE.Color('#4d5030')];
+  for (let i = 0; i < pos.count; i++) {
+    const [x, z] = [pos.getX(i), pos.getZ(i)];
+    pos.setY(i, bump(x, z));
+    const wave = sin(x * 0.9 + 2) * sin(z * 0.8) * 0.5 + 0.5;
+    c.copy(grass).lerp(dry, wave * 0.7);
+    // Trodden earth round the fire, and a path that leads up to the stone.
+    const path = max(smooth(4.6, 2.6, hypot(x, z * 1.15) + wave), smooth(1.9, 0.7, Math.abs(x + sin(z * 0.5) * 0.5) + wave * 0.5) * smooth(2, -1, z), smooth(1.9, 0.8, Math.abs(x - 0.4)) * smooth(1, 4, z) * 0.9);
+    color.set([c.r, c.g, c.b, GROUND], i * 4);
+    soil[i * 3] = path;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(color, 4));
+  g.setAttribute('soil', new THREE.BufferAttribute(soil, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true }));
+  mesh.receiveShadow = true;
+  // After what stands on it, so hidden ground costs nothing.
+  mesh.renderOrder = 5;
+  return mesh;
+}
+
+function grass(): THREE.InstancedMesh {
+  const n = PLAIN ? 260 : Math.round(850 * quality.now.grass);
+  const mesh = new THREE.InstancedMesh(tuft(PLAIN ? 5 : 8, 2), surface, n);
+  const m = new THREE.Object3D();
+  let count = 0;
+  for (let i = 0; count < n && i < n * 4; i++) {
+    const a = rand(i * 3 + 1) * Math.PI * 2;
+    const r = 3.4 + rand(i * 3 + 2) * 13;
+    const [x, z] = [sin(a) * r, cos(a) * r];
+    if (z > 5.5 || (Math.abs(x) < 1.4 && z < 0) || (Math.abs(x) < 1.6 && z > 0)) continue;
+    m.position.set(x, bump(x, z), z);
+    m.rotation.y = rand(i) * 9;
+    m.scale.setScalar(0.45 + rand(i * 3) * 0.6);
+    m.updateMatrix();
+    mesh.setMatrixAt(count++, m.matrix);
+  }
+  mesh.count = count;
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}

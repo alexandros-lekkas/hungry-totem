@@ -1,0 +1,27 @@
+# Every push to main is checked, built and put live. A version that fails a check never goes out.
+name: Deploy
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: deploy }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check that the live page is this build
+        run: |
+          file=$(grep -oE '/assets/index-[^"]+\.js' dist/index.html | head -1)
+          for i in $(seq 20); do curl -fsS https://hungry-totem.aflekkas.com/ | grep -q "$file" && exit 0; sleep 6; done
+          exit 1

@@ -1,0 +1,1598 @@
+/**
+ * How people move. It reads what the match says about a person and works out where every joint goes. Nothing here
+ * changes the match.
+ *
+ * Every frame a pose is built as a row of numbers (the channels below). When a person starts doing something else, the
+ * gap between the old pose and the new one is kept and shrinks away on its own, so nothing ever snaps. Feet are placed
+ * in the world and stay there until the leg lifts them.
+ */
+import * as THREE from 'three';
+import { clamp } from '../sim/island';
+import { PERSON, Pose, angleBetween } from '../sim/move';
+import type { Player, World } from '../sim/game';
+import { Acting } from './emotes';
+import type { Frame } from './outfits';
+
+const { sin, cos, abs, min, max, hypot, exp, PI } = Math;
+const TAU = PI * 2;
+
+/** The pose. Angles are radians, turned in the order yaw, pitch, roll. Places are in the body's own metres. */
+export const C = {
+  /** Hips: place, then turn. Leaning forward is a positive pitch. */
+  hx: 0, hy: 1, hz: 2, hp: 3, hw: 4, hr: 5,
+  /** Chest, turned on top of the hips. */
+  cp: 6, cw: 7, cr: 8,
+  /** Head, turned from upright, not from the chest, so it stays level. */
+  np: 9, nw: 10, nr: 11,
+  /** Hands, as places on a body standing straight: they follow the chest. */
+  lx: 12, ly: 13, lz: 14, rx: 15, ry: 16, rz: 17,
+  /** The weapon, turned from the chest. */
+  wp: 18, ww: 19, wr: 20,
+  /** Ankles, from the ground under the body. */
+  fx: 21, fy: 22, fz: 23, gx: 24, gy: 25, gz: 26,
+  /** Feet: toes down, then toes out. */
+  fp: 27, gp: 28, fw: 29, gw: 30,
+  /** How far the elbows stick out. */
+  el: 31, er: 32,
+} as const;
+export const CHANNELS = 33;
+type Row = Float32Array;
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const step = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
+const hash = (n: number) => { const s = sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const frac = (v: number) => v - Math.floor(v);
+
+/** Follows a target with weight. `bounce` below 1 overshoots. */
+export class Spring {
+  v = 0;
+  constructor(public x = 0, private quick = 12, private bounce = 0.7) {}
+  step(to: number, dt: number): number {
+    for (let left = dt; left > 1e-5; left -= 0.009) {
+      const h = min(left, 0.009);
+      this.v += ((to - this.x) * this.quick * this.quick - 2 * this.bounce * this.quick * this.v) * h;
+      this.x += this.v * h;
+    }
+    return this.x;
+  }
+}
+
+/** What someone feels, worked out from the whole match. */
+export interface Mood {
+  /** 0 calm, 1 terrified. */
+  scared: number;
+  /** Something worth looking at, in the world. */
+  look?: { x: number; y?: number; z: number };
+  act?: 'talk' | 'win' | 'lose' | 'search';
+  /** The person in these hands is lying down. */
+  lifting?: boolean;
+}
+
+const moods = new WeakMap<Player, Mood>();
+/** Reads the match for one person. Who is the traitor never shows. */
+export function moodOf(world: World, p: Player, talking: boolean): Mood {
+  let m = moods.get(p);
+  if (!m) moods.set(p, (m = { scared: 0 }));
+  m.scared = 0;
+  m.look = m.act = undefined;
+  m.lifting = world.players[p.grip - PERSON]?.status === 'down';
+  const hunter = world.players.find((q) => q.role === 'killer');
+  if (world.phase === 'over') {
+    const away = world.players.some((q) => q.status === 'escaped');
+    m.act = (p === hunter) === away ? 'lose' : 'win';
+    return m;
+  }
+  const near = (q: { x: number; z: number }) => hypot(q.x - p.x, q.z - p.z);
+  if (p === hunter) {
+    let best = 15;
+    for (const q of world.players) {
+      if (q === p || q.hiding >= 0 || q.status === 'ghost' || q.status === 'escaped') continue;
+      const d = near(q);
+      if (d < best && abs(angleBetween(p.yaw, Math.atan2(q.x - p.x, q.z - p.z))) < 1.2) { best = d; m.look = q; }
+    }
+    if (!m.look) m.act = 'search';
+    return m;
+  }
+  if (hunter && hunter.status === 'up' && world.killerWait <= 0) {
+    const d = near(hunter);
+    if (d < 13 && abs(hunter.y - p.y) < 6) {
+      m.scared = clamp(1.25 - d / 11, 0, 1);
+      m.look = hunter;
+    }
+  }
+  const totem = world.items.find((i) => i.kind === 'totem');
+  if (totem && talking && (totem.holder === p.id || (totem.holder === -1 && near(totem) < 4)) && m.scared < 0.5) {
+    m.act = 'talk';
+    m.look = totem.holder === p.id ? undefined : totem;
+  }
+  if (m.look) return m;
+  let best = p.hold > 0 ? 3 : 4.5;
+  for (const q of world.players) {
+    if (q === p || q.hiding >= 0 || q.status === 'escaped' || (q.status === 'ghost' && p.status !== 'ghost')) continue;
+    const d = near(q);
+    if (d < best && (p.hold <= 0 || q.status === 'down')) { best = d; m.look = q; }
+  }
+  return m;
+}
+
+/** What makes one walk differ from another. Pairs are walking, then running flat out. */
+interface Gait {
+  top: number;
+  /** Metres for two steps. */
+  stride: [number, number];
+  /** Metres a foot stays on the ground behind and ahead of the body. */
+  stance: [number, number];
+  lift: [number, number];
+  crouch: [number, number];
+  bob: [number, number];
+  /** Side to side. */
+  sway: [number, number];
+  hunch: [number, number];
+  lean: [number, number];
+  /** How wide the feet stand. */
+  wide: number;
+  toes: number;
+  roll: number;
+}
+const PEOPLE: Gait = {
+  top: 6.6, stride: [1.15, 2.55], stance: [0.46, 0.66], lift: [0.07, 0.3], crouch: [0.018, 0.05], bob: [0.012, 0.04], sway: [0.03, 0.012],
+  hunch: [0.03, 0.1], lean: [0.05, 0.2], wide: 0.92, toes: 0.13, roll: 0.05,
+};
+const GAITS: Record<string, Gait> = {
+  // Heavy and patient. Rolls from one leg to the other like a boat.
+  fisherman: { top: 4.2, stride: [1.32, 2.2], stance: [0.6, 0.72], lift: [0.08, 0.2], crouch: [0.02, 0.05], bob: [0.03, 0.05], sway: [0.07, 0.04], hunch: [0.24, 0.36], lean: [0.06, 0.24], wide: 1.02, toes: 0.28, roll: 0.1 },
+  // Upright, light on his feet, far too cheerful.
+  clown: { top: 4.2, stride: [1.38, 2.3], stance: [0.56, 0.68], lift: [0.15, 0.24], crouch: [0.0, 0.03], bob: [0.034, 0.06], sway: [0.05, 0.03], hunch: [0.02, 0.12], lean: [0.0, 0.15], wide: 0.95, toes: 0.12, roll: 0.08 },
+  // Low like an ape, head pushed forward.
+  hermit: { top: 4.2, stride: [1.22, 2.05], stance: [0.58, 0.72], lift: [0.06, 0.18], crouch: [0.05, 0.085], bob: [0.022, 0.055], sway: [0.055, 0.045], hunch: [0.4, 0.55], lean: [0.1, 0.3], wide: 1.12, toes: 0.3, roll: 0.09 },
+};
+
+/**
+ * How a body travels at each speed, as rows that are blended: speed in body heights' metres a second, metres for two
+ * steps, share of that a foot is down, lift of the foot, crouch, lean, arm swing, arm rest angle, elbow, hip turn,
+ * shoulder turn, hunch.
+ */
+type Row12 = readonly number[];
+const W = { v: 0, stride: 1, duty: 2, lift: 3, crouch: 4, lean: 5, arm: 6, rest: 7, elbow: 8, hips: 9, chest: 10, hunch: 11 } as const;
+const WAYS: Record<string, Row12[]> = {
+  people: [
+    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.02, 0.24, 0.04, 0.07, 0.03],
+    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
+    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
+    // An easy jog, which is what this speed takes on legs this short.
+    [4, 1.82, 0.235, 0.12, 0.04, 0.115, 0.31, -0.36, 0.98, 0.08, 0.18, 0.04],
+    // Flat out: longer, folded knees, elbows up.
+    [7, 2.75, 0.175, 0.28, 0.06, 0.225, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
+  ],
+  // Slow, heavy, upright. Boots stay low.
+  fisherman: [
+    [0, 0.7, 0.64, 0.05, 0.01, 0, 0.05, 0.02, 0.18, 0.04, 0.06, 0.08],
+    [1.2, 1.05, 0.56, 0.05, 0.018, 0.005, 0.12, 0.02, 0.2, 0.06, 0.1, 0.08],
+    [2.77, 1.7, 0.27, 0.065, 0.04, 0.035, 0.17, 0.02, 0.24, 0.09, 0.15, 0.08],
+    [4.3, 2.6, 0.195, 0.125, 0.065, 0.21, 0.36, 0, 0.72, 0.11, 0.2, 0.12],
+  ],
+  // Glides. Nothing above the waist gives the steps away.
+  clown: [
+    [0, 0.7, 0.64, 0.03, 0.0, 0, 0.05, 0, 0.3, 0.03, 0.03, 0.0],
+    [1.2, 1.05, 0.56, 0.035, 0.016, 0.0, 0.1, 0, 0.3, 0.06, 0.06, 0.0],
+    [2.77, 1.5, 0.3, 0.065, 0.036, 0.005, 0.12, 0, 0.3, 0.1, 0.1, 0.0],
+    [4.3, 2.5, 0.195, 0.1, 0.06, 0.28, 0.15, 0, 0.3, 0.12, 0.12, 0.02],
+  ],
+  // A long low lope.
+  hermit: [
+    [0, 0.75, 0.62, 0.05, 0.035, 0.02, 0.06, 0.06, 0.3, 0.05, 0.08, 0.2],
+    [1.2, 1.1, 0.54, 0.06, 0.045, 0.03, 0.14, 0.06, 0.32, 0.07, 0.13, 0.2],
+    [2.77, 1.92, 0.26, 0.09, 0.072, 0.09, 0.25, 0.04, 0.38, 0.12, 0.22, 0.21],
+    [4.3, 2.95, 0.175, 0.145, 0.11, 0.26, 0.36, 0.02, 0.55, 0.15, 0.28, 0.25],
+  ],
+};
+
+/** Moments of a swing: seconds from the hit, then hips (z, y, pitch, yaw), chest (pitch, yaw, roll), hand, weapon. */
+type Beat = number[];
+const SWINGS: Record<string, Beat[]> = {
+  // A wide hook from far behind the shoulder, right across and past the other side.
+  fisherman: [
+    [-0.3, -0.02, -0.02, 0, -0.15, 0.1, -0.35, 0, -0.5, -0.45, 0.1, 0, -1.2, 0.8],
+    [-0.14, -0.08, -0.07, -0.12, -0.38, -0.08, -1.0, 0.12, -0.62, -0.02, -0.2, -0.55, -2.0, 1.4],
+    [-0.055, -0.08, -0.08, -0.12, -0.38, -0.08, -1.08, 0.12, -0.6, 0.02, -0.26, -0.55, -2.15, 1.4],
+    [0.02, 0.1, -0.05, 0.22, 0.12, 0.22, 0.15, 0, -0.26, -0.24, 0.55, 0.05, -0.1, 1.4],
+    [0.1, 0.14, -0.08, 0.28, 0.36, 0.28, 0.85, -0.1, 0.16, -0.42, 0.5, 0.25, 1.1, 1.35],
+    [0.22, 0.12, -0.09, 0.26, 0.4, 0.3, 1.05, -0.12, 0.26, -0.5, 0.4, 0.4, 1.5, 1.2],
+    [0.42, 0.07, -0.06, 0.18, 0.25, 0.3, 0.7, -0.06, 0.08, -0.56, 0.4, 0.45, 0.9, 0.8],
+  ],
+  // Both hands, up on his toes, then straight down into the ground, where it stays a moment.
+  clown: [
+    [-0.3, 0, 0, 0, -0.1, 0, -0.1, 0, -0.18, -0.1, 0.3, -1.2, -0.8, 0],
+    [-0.15, -0.04, 0.03, -0.14, 0, -0.26, 0, 0, -0.07, 0.4, 0.08, -2.35, 0, 0],
+    [-0.055, -0.06, 0.035, -0.17, 0, -0.32, 0, 0, -0.07, 0.42, 0.0, -2.65, 0, 0],
+    [0.02, 0.06, -0.06, 0.3, 0, 0.26, 0, 0, -0.07, -0.22, 0.52, 0.05, 0, 0],
+    [0.09, 0.09, -0.15, 0.48, 0, 0.42, 0, 0, -0.07, -0.52, 0.5, 0.62, 0, 0],
+    [0.3, 0.08, -0.15, 0.46, 0, 0.42, 0, 0, -0.07, -0.54, 0.48, 0.64, 0, 0],
+    [0.46, 0.04, -0.08, 0.25, 0, 0.2, 0, 0, -0.1, -0.44, 0.42, 0.2, -0.4, 0],
+  ],
+  // One arm, from over the shoulder down across the body.
+  hermit: [
+    [-0.3, -0.02, -0.02, 0, -0.15, 0.1, -0.3, 0, -0.52, -0.2, 0.05, -1.0, -0.4, 0.6],
+    [-0.14, -0.07, -0.05, -0.14, -0.3, -0.16, -0.78, 0.16, -0.46, 0.34, -0.12, -2.2, -0.5, 0.35],
+    [-0.055, -0.08, -0.05, -0.16, -0.32, -0.2, -0.85, 0.18, -0.44, 0.38, -0.18, -2.45, -0.5, 0.35],
+    [0.02, 0.1, -0.07, 0.28, 0.12, 0.24, 0.2, 0, -0.2, -0.16, 0.58, -0.1, 0.05, 0.45],
+    [0.1, 0.14, -0.13, 0.38, 0.3, 0.34, 0.75, -0.12, 0.1, -0.56, 0.5, 0.7, 0.65, 0.7],
+    [0.24, 0.12, -0.13, 0.36, 0.34, 0.36, 0.92, -0.14, 0.22, -0.66, 0.36, 0.95, 1.1, 0.9],
+    [0.46, 0.06, -0.08, 0.22, 0.2, 0.36, 0.5, -0.06, -0.05, -0.68, 0.32, 0.7, 0.5, 1.2],
+  ],
+  // The fisherman's trick: whirled behind the head, then cast overarm.
+  cast: [
+    [-0.55, -0.02, -0.02, 0, -0.2, 0, -0.4, 0, -0.52, -0.1, 0, -0.8, -1.2, 0.4],
+    [-0.36, -0.1, -0.06, -0.22, -0.4, -0.2, -0.9, 0.1, -0.5, 0.3, -0.3, -1.6, -2.6, 0.2],
+    [-0.09, -0.13, -0.09, -0.3, -0.45, -0.26, -1.15, 0.14, -0.44, 0.38, -0.4, -1.3, -2.9, 0.1],
+    [0.02, 0.1, -0.04, 0.25, 0.1, 0.2, 0.25, 0, -0.2, 0.12, 0.56, -0.2, 0, 0],
+    [0.14, 0.15, -0.07, 0.36, 0.2, 0.26, 0.45, 0, -0.12, -0.1, 0.62, 0.1, 0, 0],
+    [0.4, 0.1, -0.06, 0.22, 0.12, 0.2, 0.3, 0, -0.16, -0.24, 0.58, 0.1, 0, 0],
+  ],
+};
+/** Which channels a beat fills, in order. Hand heights count from the neck, and hip height from where it is. */
+const BEAT = [C.hz, C.hy, C.hp, C.hw, C.cp, C.cw, C.cr, C.rx, C.ry, C.rz, C.wp, C.ww, C.wr];
+
+/** A smooth line through the moments. */
+export function beat(list: Beat[], t: number, n: number): number {
+  let i = 0;
+  while (i < list.length - 2 && list[i + 1][0] < t) i++;
+  const [a, b, before, after] = [list[i], list[i + 1], list[max(0, i - 1)], list[min(list.length - 1, i + 2)]];
+  const h = b[0] - a[0];
+  const u = clamp((t - a[0]) / h, 0, 1);
+  // Never past the two moments it runs between by more than a little.
+  const slope = (p: Beat, q: Beat) => ((q[n] - p[n]) / (q[0] - p[0] || 1)) * h;
+  const [m0, m1] = [slope(before, b) * 0.8, slope(a, after) * 0.8];
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a[n] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[n] + (u3 - u2) * m1;
+}
+
+/** A swinging foot, toes down, at a walk, at a run, and going backwards or sideways. */
+const TOES: Beat[] = [[0, 0.6, 0.85, 0.1], [0.28, 0.55, 1.05, 0.2], [0.6, 0.1, 0.45, 0.1], [0.86, -0.26, -0.1, 0], [1, -0.24, -0.1, 0]];
+
+interface Foot {
+  /** The sole's place in the world. */
+  x: number; y: number; z: number;
+  yaw: number;
+  pitch: number;
+  /** Height above the ground while it swings. */
+  up: number;
+  down: boolean;
+  /** How far through its swing. */
+  u: number;
+  /** Where the swing began and ends, from the body. */
+  ax: number; az: number;
+  bx: number; bz: number;
+  long: number;
+  /** How steep the ground under it is, uphill ahead of the toes, radians. */
+  hill: number;
+  /** Where the ankle is with the shoe flat on that ground, from the body. */
+  flat: number;
+}
+
+const Q1 = new THREE.Quaternion();
+const Q2 = new THREE.Quaternion();
+const V1 = new THREE.Vector3();
+const E1 = new THREE.Euler();
+const turn = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(E1.set(x, y, z, 'YXZ'));
+
+export class Motion {
+  /** The finished pose. */
+  readonly pose: Row = new Float32Array(CHANNELS);
+  /** How stretched the trunk is, and how open the eyes are. */
+  tall = 1;
+  lid = 1;
+  /** Seconds since the last punch, swing or throw. */
+  punch = 9;
+  strike = 9;
+  toss = 9;
+  /** What was thrown was small, with one hand. */
+  overarm = false;
+  /** Half the width of what is carried. */
+  girth = 0.16;
+  /** How hard the feet hit the ground this very frame, in metres a second. */
+  landed = 0;
+  cast = 9;
+  /** 0 the left hand, 1 the right. */
+  fist = 1;
+  /** Counts every foot that lands, for dust and sound. */
+  steps = 0;
+  /** Loose cloth, hair and packs: how far each trails, forward and sideways. */
+  readonly cloth = [new Spring(0, 11, 0.32), new Spring(0, 11, 0.32)];
+  readonly hair = [new Spring(0, 15, 0.3), new Spring(0, 15, 0.3)];
+  readonly pack = [new Spring(0, 19, 0.32), new Spring(0, 19, 0.32)];
+
+  /** What they say without words. */
+  readonly acting: Acting;
+  readonly want: Row = new Float32Array(CHANNELS);
+  private gap: Row = new Float32Array(CHANNELS);
+  private gapV: Row = new Float32Array(CHANNELS);
+  private speedOf: Row = new Float32Array(CHANNELS);
+  private feet: Foot[];
+  private g: Gait;
+  private cyc = Math.random();
+  private body = '';
+  private arms = '';
+  private blend = 13;
+  private vx = 0;
+  private vz = 0;
+  private slowX = 0;
+  private slowZ = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  private lastVy = 0;
+  private lastYaw = 0;
+  private spinning = 0;
+  private lean = new Spring(0, 11, 0.62);
+  private roll = new Spring(0, 11, 0.62);
+  private dip = new Spring(0, 15, 0.5);
+  /** Sitting back into a stop. */
+  private brake = new Spring(0, 18, 0.85);
+  private hitP = new Spring(0, 15, 0.42);
+  private hitR = new Spring(0, 15, 0.42);
+  private lookW = new Spring(0, 9, 0.9);
+  private lookP = new Spring(0, 9, 0.9);
+  private fear = 0;
+  private low = 0;
+  private going = 0;
+  private run = 0;
+  private pant = 0;
+  private air = 0;
+  private upFor = 9;
+  private swings = -1;
+  private food = -1;
+  private held = false;
+  private casting = false;
+  private windup = 0;
+  private rag: { x: number; y: number; z: number; vx: number; vy: number; vz: number }[] = [];
+  private killer: boolean;
+  private clown: boolean;
+  private seed: number;
+  /** Where the ground is under a foot. */
+  private way: number[] = new Array<number>(12).fill(0);
+  private pace = 0;
+  /** Reads the table at this speed. */
+  private findWay(speed: number, dt: number): void {
+    this.pace += (speed - this.pace) * ease(16, dt);
+    const list = WAYS[this.killer ? this.key : 'people'];
+    let i = 0;
+    while (i < list.length - 2 && list[i + 1][0] < this.pace) i++;
+    const t = clamp((this.pace - list[i][0]) / (list[i + 1][0] - list[i][0]), 0, 1.15);
+    for (let n = 0; n < 12; n++) this.way[n] = lerp(list[i][n], list[i + 1][n], t);
+    // Longer legs, longer steps.
+    this.way[W.stride] *= clamp((this.leg / (this.killer ? 0.37 : 0.41)) ** 0.6, 0.85, 1.2);
+  }
+  static ground: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
+
+  constructor(private f: Frame, private key: string, private size: number) {
+    this.killer = key in GAITS;
+    this.clown = key === 'clown';
+    this.acting = new Acting(f, key, this.killer);
+    this.g = GAITS[key] ?? PEOPLE;
+    this.seed = hash(key.length * 7 + key.charCodeAt(0));
+    this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, long: 0.2, hill: 0, flat: 0 }));
+    this.rag = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+  }
+
+  get isKiller(): boolean { return this.killer; }
+  get cycle(): number { return this.cyc; }
+  get panting(): number { return this.pant; }
+  get afraid(): number { return this.fear; }
+  /** Whether the killer's trick, not a swing, is under way. */
+  get throwing(): boolean { return this.casting || this.cast < 0.6; }
+  /** Seconds from the moment of the hit: below zero while winding up. */
+  swingTime(p: Player): number { return p.windup > 0 ? -p.windup : this.throwing ? this.cast : this.strike; }
+
+  private get leg(): number {
+    return this.f.hip[1] - this.f.ankle[1];
+  }
+
+  /** Forget the past: this person was somewhere else, or could not be seen. */
+  restart(p: Player, root: THREE.Object3D): void {
+    this.body = this.arms = '';
+    this.vx = this.slowX = this.lastX = p.vx;
+    this.vz = this.slowZ = this.lastZ = p.vz;
+    this.lastVy = p.vy;
+    this.lastYaw = p.yaw;
+    this.swings = p.swings;
+    this.food = p.food;
+    this.held = p.carry >= 0 || p.grip >= 0;
+    this.windup = p.windup;
+    this.upFor = 9;
+    for (const s of [0, 1]) {
+      const o = this.feet[s];
+      const k = s ? -1 : 1;
+      o.x = root.position.x + cos(p.yaw) * k * this.f.ankle[0] * this.size;
+      o.z = root.position.z - sin(p.yaw) * k * this.f.ankle[0] * this.size;
+      o.y = root.position.y;
+      o.yaw = p.yaw;
+      o.down = true;
+      o.u = 1;
+      o.up = o.pitch = o.hill = 0;
+    }
+  }
+
+  /** `root` is already where the body is this frame. */
+  update(p: Player, root: THREE.Object3D, mood: Mood, dt: number, time: number, first: boolean): void {
+    const { size, g, f, want } = this;
+    const fresh = !this.body;
+    if (fresh) this.restart(p, root);
+    const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
+    const snared = ((p as { snared?: number }).snared ?? 0) > 0;
+
+    // --- Speed and push, seen from the body ---
+    const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
+    const jx = p.vx - this.lastX;
+    const jz = p.vz - this.lastZ;
+    const jolt = hypot(jx, jz);
+    this.lastX = p.vx;
+    this.lastZ = p.vz;
+    this.vx += (p.vx - this.vx) * ease(32, dt);
+    this.vz += (p.vz - this.vz) * ease(32, dt);
+    this.slowX += (p.vx - this.slowX) * ease(8, dt);
+    this.slowZ += (p.vz - this.slowZ) * ease(8, dt);
+    const ahead = (this.vx * s0 + this.vz * c0) / size;
+    const side = (this.vx * c0 - this.vz * s0) / size;
+    const pushA = clamp(((p.vx - this.slowX) * s0 + (p.vz - this.slowZ) * c0) / size, -5, 5);
+    const pushS = clamp(((p.vx - this.slowX) * c0 - (p.vz - this.slowZ) * s0) / size, -5, 5);
+    const speed = hypot(ahead, side);
+    this.spinning += (clamp(angleBetween(this.lastYaw, p.yaw) / max(dt, 0.004), -12, 12) - this.spinning) * ease(14, dt);
+    this.lastYaw = p.yaw;
+    this.run += (clamp((speed - 1.2) / (g.top - 1.2), 0, 1) - this.run) * ease(12, dt);
+    this.going += (min(1, speed / 0.9) - this.going) * ease(13, dt);
+    const { run, going } = this;
+    const still = 1 - going;
+    const tired = p.role !== 'killer' && p.status === 'up' ? clamp(1 - p.stamina / 45, 0, 1) : 0;
+    this.pant += (max(tired, run * 0.25) - this.pant) * ease(2.5, dt);
+    this.fear += ((mood.scared ?? 0) - this.fear) * ease(5, dt);
+
+    // --- What is going on ---
+    this.toss += dt;
+    const holding = p.carry >= 0 || p.grip >= 0;
+    if (this.held && !holding && !loose) { this.toss = 0; this.overarm = false; }
+    this.held = holding;
+    if (this.food >= 0 && p.food < this.food) { this.toss = 0; this.overarm = true; }
+    this.food = p.food;
+    if (p.swings !== this.swings) {
+      this.swings = p.swings;
+      if (this.killer) this.strike = 0;
+      else {
+        // The hand with the lantern keeps holding it.
+        this.fist = p.lantern ? 0 : this.punch < 0.75 ? 1 - this.fist : 1;
+        this.punch = 0;
+      }
+    }
+    if (p.windup > 0.32) this.casting = true;
+    if (p.windup <= 0 && this.windup > 0 && this.casting) { this.casting = false; this.cast = 0; }
+    this.windup = p.windup;
+    this.punch += dt;
+    this.strike += dt;
+    this.cast += dt;
+    const flatOut = p.pose === Pose.dive || p.pose === Pose.slide;
+    // Something shoved this body: it did not do that by itself.
+    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && p.pose !== Pose.climb && jolt > 1.2 + 34 * dt) {
+      const [bz, bx] = [(jx * s0 + jz * c0) / size, (jx * c0 - jz * s0) / size];
+      const hard = 5.2 / max(3, hypot(bx, bz));
+      this.hitP.v += bz * hard * 0.95;
+      this.hitR.v -= bx * hard * 0.95;
+      this.dip.v += 0.5;
+    }
+    const grounded = p.grounded || p.status === 'ghost';
+    this.landed = grounded && this.air > 0.06 && this.lastVy < -1 ? -this.lastVy : 0;
+    this.dip.v += min(4.6, this.landed * 0.36);
+    this.air = grounded ? 0 : this.air + dt;
+    this.lastVy = p.vy;
+    this.upFor = loose ? 0 : this.upFor + dt * (speed > 2 ? 1.5 : 1);
+
+    let mode = 'ground';
+    if (loose) mode = 'loose';
+    else if (p.status === 'ghost') mode = 'ghost';
+    else if (p.status === 'down') mode = 'crawl';
+    else if (p.pose === Pose.climb) mode = 'climb';
+    else if (p.pose === Pose.swim) mode = 'swim';
+    else if (p.pose === Pose.dive) mode = 'dive';
+    else if (p.pose === Pose.slide) mode = 'slide';
+    else if (p.pose === Pose.rise || this.upFor < 0.62) mode = 'rise';
+    else if (!grounded && this.air > 0.03) mode = 'air';
+    this.acting.follow(p, dt);
+    if (mode === 'ground') mode = Acting.whole(p) || mode;
+
+    const was = this.body;
+    if (mode === 'ground' && was !== 'ground' && !fresh) this.landFeet(root, p, was);
+
+    this.stand();
+    this.low += ((p.pose === Pose.low && mode === 'ground' ? 1 : 0) - this.low) * ease(14, dt);
+    this.findWay(speed, dt);
+    // Into a start and back against a stop, from the ankles.
+    const lean = this.lean.step(this.way[W.lean] * clamp(ahead / (speed + 0.1), -0.6, 1) + (pushA > 0 ? min(0.17, pushA * 0.085) : pushA * 0.05), dt);
+    const roll = this.roll.step(-pushS * 0.03 - (side / g.top) * 0.03, dt);
+    const dip = clamp(this.dip.step(0, dt), -0.05, 0.24);
+    const hitP = this.hitP.step(0, dt);
+    const hitR = this.hitR.step(0, dt);
+    const gaze = this.look(p, mood, root, dt, time, loose, still);
+
+    // --- The whole body ---
+    if (mode === 'ground') {
+      this.stepFeet(p, root, dt, speed);
+      this.bent += (this.way[W.elbow] - this.bent) * ease(this.way[W.elbow] > this.bent ? 16 : 3.4, dt);
+      const sit = this.brake.step(clamp(-pushA * 0.016, 0, 0.055), dt);
+      // The hips drop and the chest goes back over them.
+      this.walk(p, lean - sit * 2.6, roll, dip + sit + min(0.03, abs(pushS) * 0.011), time, ahead, side);
+      if (this.low > 0.01) {
+        want[C.hy] -= 0.2 * this.low * (f.waist / 0.65);
+        want[C.hp] += 0.42 * this.low;
+        want[C.cp] += 0.72 * this.low;
+        want[C.hz] -= 0.06 * this.low;
+        want[C.lz] += 0.12 * this.low;
+        want[C.rz] += 0.12 * this.low;
+      }
+    } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
+    else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
+    else if (mode === 'rise') this.rise(p);
+    else if (mode === 'climb') this.climb(p);
+    else if (mode === 'swim') this.swim(dt, speed, time, roll);
+    else if (mode === 'crawl') this.crawl(p, dt, speed, time);
+    else if (mode === 'ghost') this.ghost(ahead, side, time);
+    else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
+    else this.flop(p, root, dt, was !== 'loose');
+
+    // --- The head ---
+    if (mode !== 'loose' && mode !== 'crawl') {
+      const level = mode === 'dive' || mode === 'slide' || mode === 'swim' ? 0.45 : 1;
+      want[C.nw] += clamp(gaze.w, -1.25, 1.25) * level;
+      want[C.np] += clamp(gaze.p, -0.6, 0.7) * level;
+      want[C.cw] += clamp(gaze.w, -1, 1) * 0.3 * still * level;
+    }
+    want[C.hp] += hitP * 0.45;
+    want[C.cp] += hitP * 0.75;
+    want[C.np] += hitP * 1.25;
+    want[C.hr] += hitR * 0.4;
+    want[C.cr] += hitR * 0.75;
+    want[C.nr] += hitR * 1.2;
+    want[C.cw] += hitR * 0.5;
+    want[C.nw] -= hitR * 0.6;
+
+    // --- What the arms are busy with ---
+    let busy = '';
+    if (p.emote && (mode === 'ground' || mode === 'sit' || mode === 'dance')) {
+      if (mode === 'ground') this.lamp(p, 0, 0);
+      this.acting.pose(this, p, time);
+      busy = `emote${p.emote}`;
+    } else if (mode === 'ground' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air');
+    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun') this.secondHand(p);
+
+    // --- From one thing to the next without a jump ---
+    const quick = busy === 'punch' || busy === 'swing' || busy === 'cast';
+    if (!fresh && mode !== was) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? 7.5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12);
+    else if (!fresh && busy !== this.arms) {
+      if (quick) this.carryOver(0, CHANNELS, busy === 'punch' ? 34 : 15, true);
+      else this.carryOver(0, CHANNELS, this.arms === 'swing' || this.arms === 'cast' ? 8 : 11);
+    }
+    this.body = mode;
+    this.arms = busy;
+    this.settle(dt, mode === 'ground');
+    if (mode === 'ground') this.reachDown(dt);
+    this.tall = clamp(1 + (mode === 'loose' ? 0 : -dip * 0.35) + this.breath(time) * (0.006 + 0.012 * this.pant), 0.88, 1.06);
+    const shut = p.status === 'down' ? 0.4 : loose ? 0.18 : p.stun > 0 || abs(hitP) + abs(hitR) > 0.12 ? 0.35 : mood.act === 'lose' ? 0.55
+      : sin(time * 0.83 + p.id * 1.9) > 0.988 ? 0.08 : quick ? 0.72 : 1 + 0.16 * this.fear - 0.15 * tired;
+    this.lid += (shut - this.lid) * ease(26, dt);
+    this.trail(pushA, pushS, ahead, side, p.vy, dt, loose);
+  }
+
+  // --- Blending -----------------------------------------------------------------------------------------
+
+  /** Keeps the gap between where the body was and where it should now be. */
+  private carryOver(from: number, to: number, rate: number, still = false): void {
+    const { pose, want, gap, gapV, speedOf } = this;
+    for (let i = from; i < to; i++) {
+      let d = pose[i] - want[i];
+      if (i === C.wp || i === C.ww || i === C.wr) d = angleBetween(0, d);
+      gap[i] = d;
+      gapV[i] = still ? 0 : clamp(speedOf[i], -6, 6) * 0.5;
+    }
+    this.blend = rate;
+  }
+
+  private settle(dt: number, planted: boolean): void {
+    const { pose, want, gap, gapV, speedOf, blend: k } = this;
+    for (let i = 0; i < CHANNELS; i++) {
+      const foot = i >= C.fx && i <= C.gw;
+      if (planted && foot) gap[i] = gapV[i] = 0;
+      // Exact answer for something pulled back as fast as it can be without swinging past.
+      const drop = exp(-k * dt);
+      const b = gapV[i] + k * gap[i];
+      const x = (gap[i] + b * dt) * drop;
+      gapV[i] = (gapV[i] - k * b * dt) * drop;
+      gap[i] = x;
+      const now = want[i] + x;
+      speedOf[i] = (now - pose[i]) / max(dt, 0.004);
+      pose[i] = now;
+    }
+  }
+
+  // --- Standing, walking and running ----------------------------------------------------------------------
+
+  private breath(time: number): number {
+    return sin(time * (this.killer ? 1.5 : 1.9 + this.pant * 5.2) + this.seed * 9);
+  }
+
+  /** The pose everything starts from: standing easy. */
+  private stand(): void {
+    const { want: w, f } = this;
+    w.fill(0);
+    w[C.hy] = f.waist - 0.06 - this.g.crouch[0];
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const [h, a] = [s ? C.rx : C.lx, s ? C.gx : C.fx];
+      w[h] = k * (f.hand[0] - (this.killer ? 0.02 : 0.035));
+      w[h + 1] = f.hand[1] + 0.02;
+      w[h + 2] = f.hand[2] + 0.05;
+      w[a] = k * f.ankle[0];
+      w[a + 1] = f.ankle[1];
+      w[s ? C.gw : C.fw] = k * this.g.toes;
+      w[s ? C.er : C.el] = 0.7;
+    }
+    this.restWeapon();
+  }
+
+  private restWeapon(): void {
+    const { want: w, key, f } = this;
+    if (key === 'fisherman') { w[C.wp] = 0.35; w[C.ww] = -0.55; w[C.wr] = 0; }
+    if (key === 'hermit') { w[C.wp] = 0.18; w[C.ww] = -0.35; w[C.wr] = 0; }
+    if (key !== 'clown') return;
+    // Across the chest, head up past the right shoulder.
+    w[C.wp] = -0.6;
+    w[C.ww] = -1.45;
+    w[C.rx] = -0.2;
+    w[C.ry] = f.neck - 0.4;
+    w[C.rz] = 0.32;
+  }
+
+  /** The other hand on a long handle. */
+  private secondHand(p: Player): void {
+    const { want: w } = this;
+    const apart = p.windup > 0 || this.strike < 0.5 ? 0.24 : 0.42;
+    const flat = cos(w[C.wp]);
+    w[C.lx] = w[C.rx] - sin(w[C.ww]) * flat * apart;
+    w[C.ly] = w[C.ry] + sin(w[C.wp]) * apart;
+    w[C.lz] = w[C.rz] - cos(w[C.ww]) * flat * apart;
+  }
+
+  /**
+   * Walking and running from the moments of a real step: contact, down, passing, up. Below half the time on the ground
+   * per foot there is a moment in the air, and the body is lowest over the foot instead of highest.
+   */
+  private walk(p: Player, lean: number, roll: number, dip: number, time: number, ahead: number, side: number): void {
+    const { want: w, g, f, going: m, fear, way, key } = this;
+    const still = 1 - m;
+    const duty = way[W.duty];
+    const a = this.cyc * TAU;
+    const forwards = clamp(ahead / (hypot(ahead, side) + 0.2), -1, 1);
+    const lead = cos(a) * m * forwards;
+    const breath = this.breath(time);
+    const shift = Math.tanh(3.2 * sin(time * 0.43 + this.seed * 20 + p.id * 2.1)) * still * (1 - fear * 0.6);
+    // 0 when the body passes over a foot, half way to the next at 0.5. Weight drops fast and rises slowly.
+    const q = frac(2 * this.cyc - duty + 0.06);
+    const q2 = q - 0.045 * sin(TAU * q);
+    const flight = max(0, 0.5 - duty) * way[W.stride] / max(this.pace, 0.6);
+    const soar = step(0.5, 0.36, duty);
+    const quiet = key === 'clown' ? 0.12 : key === 'fisherman' ? 0.62 : key === 'hermit' ? 0.8 : 1;
+    // As high as a body falls in that time, so nobody floats and nobody bounces.
+    const up = min(0.022, 0.62 * flight * flight) + 0.007;
+    const bob = m * quiet * (soar > 0 ? -cos(TAU * q2) * lerp(-0.008, up, soar) : cos(TAU * q2) * 0.008);
+    // The side that carries.
+    const over = cos(a - PI * duty) * m;
+    const narrow = lerp(0.02, 0.008, soar) * (key === 'fisherman' ? 2.4 : 1.2);
+    w[C.hx] = over * narrow + shift * 0.035 - roll * 0.12;
+    w[C.hy] = f.waist - 0.06 - way[W.crouch] + bob - dip - abs(shift) * 0.01 - fear * 0.03 + breath * 0.003 * still;
+    w[C.hz] = -dip * 0.15;
+    const pant = this.pant * 0.26 * still * (1 - fear);
+    // Into a hill, and back from one going down.
+    w[C.hp] = lean + dip * 0.45 + fear * 0.04 + this.hill * 0.4 * m * forwards;
+    w[C.hw] = -lead * way[W.hips] - this.spinning * 0.015;
+    // The hip over the lifted leg hangs a little lower.
+    w[C.hr] = over * (this.killer ? 0.02 : 0.03) + shift * 0.045 + roll;
+    w[C.cp] = way[W.hunch] + breath * (0.012 + 0.045 * this.pant) + dip * 1.2 + fear * 0.12 + pant - bob * 0.5;
+    w[C.cw] = lead * (way[W.hips] + way[W.chest] * 0.6) + this.spinning * 0.012;
+    w[C.cr] = -over * (this.killer ? 0.02 : 0.032) - shift * 0.06 - roll * 0.4;
+    // The head stays level and looks where it looks.
+    w[C.np] = lean * 0.25 + dip * 0.6 + pant * 0.6 + breath * 0.006;
+    // It turns before the body does.
+    w[C.nw] = this.spinning * 0.11;
+    w[C.nr] = roll * 0.2 - shift * 0.025;
+    if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
+
+    const fast = step(3, 4.2, this.pace);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      // An arm swings with the other leg, a little late, and the forearm later still.
+      const swing = (lag: number) => -cos(a - lag) * k * m * forwards;
+      const load = this.killer && s && !this.clown ? (key === 'fisherman' ? lerp(0.5, 1, fast) : 0.5) : 1;
+      const open = way[W.rest] + swing(0.35) * way[W.arm] * load + pant * 0.6;
+      const bend = this.bent + (0.1 + way[W.elbow] * 0.16) * swing(0.95) * load + breath * 0.02;
+      this.dangle(s, open, bend, lerp(0.42, 0.3, soar) + dip * 0.8);
+      w[(s ? C.ry : C.ly)] -= dip * 0.3;
+      w[s ? C.er : C.el] = lerp(0.6, 0.35, soar);
+      w[s ? C.gw : C.fw] = k * g.toes;
+    }
+    if (key === 'fisherman') {
+      // Running, the hook comes up in front, level whatever the body does, ready to strike.
+      w[C.wp] = lerp(w[C.wp] + lead * 0.05, -0.1 - w[C.hp] - w[C.cp], fast) - max(0, this.hill) * 1.2 * (1 - fast);
+      w[C.ww] -= (w[C.hw] + w[C.cw]) * 0.6 * fast;
+      w[C.ry] += 0.07 + max(0, this.hill) * 0.4;
+    }
+    if (key === 'hermit') {
+      // One hand near the head of the hammer keeps it off the ground.
+      const drop = cos(TAU * q2 - 1.3) * m;
+      w[C.ry] += 0.04 + 0.03 * fast - 0.012 * drop;
+      w[C.rz] += 0.04;
+      w[C.wp] = -0.36 - 0.08 * fast + lead * 0.05 + 0.06 * drop - max(0, this.hill) * 1.2;
+      w[C.ww] = -0.22 + 0.08 * cos(a - 0.8) * m;
+    }
+    if (this.clown) {
+      this.restWeapon();
+      // The long handle comes after the shoulders.
+      w[C.wp] += lead * 0.02 + 0.22 * fast;
+      w[C.ww] += 0.08 * cos(a - 0.9) * m;
+    }
+  }
+
+  /** A hanging arm: how far it swings ahead, how much the elbow bends, how far it stands off the body. */
+  private dangle(s: number, open: number, bend: number, out: number): void {
+    const { f } = this;
+    const k = s ? -1 : 1;
+    const upper = hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
+    const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
+    const [ex, ey, ez] = [f.shoulder[0] + sin(out) * upper, f.shoulder[1] - cos(out) * cos(open) * upper, f.shoulder[2] + cos(out) * sin(open) * upper];
+    const inward = out * 0.55 - bend * 0.2;
+    this.hand(s, k * (ex + sin(inward) * fore), ey - cos(inward) * cos(open + bend) * fore, ez + cos(inward) * sin(open + bend) * fore);
+  }
+
+  /** Feet stay where they are put. A leg lifts one, carries it ahead and puts it down where the body will be. */
+  private stepFeet(p: Player, root: THREE.Object3D, dt: number, speed: number): void {
+    const { g, f, size, run, feet, want: w } = this;
+    const wideWay = speed > 0.3 ? abs(p.vx * cos(p.yaw) - p.vz * sin(p.yaw)) / (speed * size) : 0;
+    const small = (1 - 0.3 * wideWay) * (p.carry >= 0 ? 0.86 : 1) * (this.low > 0.5 ? 0.75 : 1);
+    const { way } = this;
+    // Shorter steps on a hill, or the leg behind stretches.
+    this.hill += (((feet[0].hill * cos(angleBetween(p.yaw, feet[0].yaw)) + feet[1].hill * cos(angleBetween(p.yaw, feet[1].yaw))) / 2) - this.hill) * ease(8, dt);
+    const stride = way[W.stride] * small * (1 - 0.5 * min(0.6, abs(this.hill)));
+    const duty = way[W.duty];
+    const stance = stride * duty;
+    const soar = step(0.5, 0.26, duty);
+    // A foot lands a little ahead of the body and leaves further behind it.
+    const front = lerp(0.48, 0.38, soar);
+    const moving = speed > 0.45;
+    const turnRate = (speed * dt) / stride;
+    const [sy, cy] = [sin(p.yaw), cos(p.yaw)];
+    const [rx, rz] = [root.position.x, root.position.z];
+    if (moving && this.wait) {
+      // Set off with the foot that is further back.
+      const behind = (o: Foot) => (o.x - rx) * p.vx + (o.z - rz) * p.vz;
+      const s = !feet[0].down ? 0 : !feet[1].down ? 1 : behind(feet[0]) <= behind(feet[1]) ? 0 : 1;
+      this.cyc = duty + 0.01 + (s ? 0.5 : 0);
+    }
+    this.wait = !moving;
+    if (moving) this.cyc = frac(this.cyc + turnRate);
+    const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
+    // Heavy boots and long shoes tip less.
+    const flick = this.clown ? 0.5 : this.killer ? 0.66 : 1;
+    const kneel = p.hold > 0 && p.role !== 'killer';
+    for (const s of [0, 1]) {
+      const o = feet[s];
+      const other = feet[1 - s];
+      const k = s ? -1 : 1;
+      const lp = frac(this.cyc + (s ? 0.5 : 0));
+      // Where this foot belongs under a body standing still.
+      const nx = k * f.ankle[0] * g.wide * lerp(1, 0.86, run) * size;
+      const nz = (kneel ? (s ? -0.2 : 0.14) : this.punch < 0.7 && !this.killer ? (s === this.fist ? -0.07 : 0.07) : 0) * size;
+      const [hx, hz] = [cy * nx + sy * nz, -sy * nx + cy * nz];
+      const far = hypot(o.x - rx - hx, o.z - rz - hz);
+      if (o.down) {
+        const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size
+          : other.down && (far > 0.055 * size || abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.42);
+        if (due) {
+          Object.assign(o, { down: false, u: 0, ax: o.x - rx, az: o.z - rz, bx: hx + wx * stance * size * front, bz: hz + wz * stance * size * front });
+          o.long = moving ? clamp(((1 - duty) * stride) / max(speed, 0.5), 0.12, 0.6) : this.killer ? 0.42 : 0.27;
+        }
+      }
+      let toe = 0;
+      if (!o.down) {
+        const left = 1 - o.u;
+        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / 0.14) : dt / (this.killer ? 0.42 : 0.27), dt / 0.7, dt / 0.09);
+        o.u += du;
+        const { u } = o;
+        // Slowing down, the foot reaches out in front to brake.
+        const out = moving ? stance * size * front : 0.04;
+        const brake = moving ? 0 : 1;
+        const [tx, tz] = [hx + wx * out + this.vx * 0.05 * brake, hz + wz * out + this.vz * 0.05 * brake];
+        const follow = ease(20, dt);
+        o.bx += (tx - o.bx) * follow;
+        o.bz += (tz - o.bz) * follow;
+        const [wasX, wasZ] = [o.x, o.z];
+        if (u >= 1) {
+          // It touched down some moments before this frame.
+          const late = moving ? ((u - 1) / du) * dt : 0;
+          o.x = rx + o.bx - p.vx * late;
+          o.z = rz + o.bz - p.vz * late;
+          o.down = true;
+          this.steps++;
+          if (this.killer && moving) this.dip.v += this.key === 'fisherman' ? 0.2 : this.clown ? 0 : 0.05;
+        } else {
+          // Leaves the ground moving with it, swings through, and is already coming back when it lands.
+          // At both ends it moves exactly with the ground, in between it swings through.
+          const mid = moving ? step(0.04, 0.9, u) : step(0.14, 0.86, u);
+          const [e, l] = [min(1, u / 0.26), max(0, (u - 0.72) / 0.28)];
+          const drag = -o.long * (0.26 * (e * e * e - 2 * e * e + e) + 0.28 * (l * l * l - l * l) * (moving ? 1 : 0));
+          o.x = rx + lerp(o.ax, o.bx, mid) + this.vx * drag;
+          o.z = rz + lerp(o.az, o.bz, mid) + this.vz * drag;
+        }
+        const high = moving ? way[W.lift] * min(1, this.leg / (this.killer ? 0.37 : 0.41)) ** 1.6 : 0.045;
+        // Low steps have to clear the ground at once, high ones have time to rise.
+        const steep = moving ? step(0.1, 0.24, way[W.lift]) : 0;
+        o.up = u >= 1 ? 0 : sin(PI * u ** lerp(0.82 - 0.22 * soar, 0.68, steep)) ** lerp(0.75, 0.92, steep) * high * size;
+        const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), -0.3, 1);
+        // The heel leaves first, the foot trails, passes level and lands heel first.
+        toe = !moving ? 0.15 * sin(PI * u) : (forwards > 0.3 ? lerp(beat(TOES, u, 1), beat(TOES, u, 2), soar) : beat(TOES, u, 3)) * flick;
+        o.yaw += angleBetween(o.yaw, p.yaw + k * g.toes * (1 - 0.4 * run)) * ease(5 + 14 * u, dt);
+        // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
+        o.y += Math.tan(o.hill) * ((o.x - wasX) * sin(o.yaw) + (o.z - wasZ) * cos(o.yaw));
+        const here = Motion.ground(o.x, o.z, root.position.y);
+        const ahead = moving ? max(0, 1 - u) * o.long : 0;
+        const [ex, ez] = [rx + o.bx + this.vx * ahead, rz + o.bz + this.vz * ahead];
+        const there = Motion.ground(ex, ez, root.position.y);
+        const floor = there - here > 0.1 + hypot(ex - o.x, ez - o.z) * abs(sin(o.hill)) * 1.15 ? there : here;
+        o.y += (floor - o.y) * ease(moving ? 26 : 16, dt);
+        // The sole lies on a hill. Steps are flat.
+        const [ox, oz] = [sin(o.yaw) * 0.14 * size, cos(o.yaw) * 0.14 * size];
+        const steep2 = (Motion.ground(o.x + ox, o.z + oz, root.position.y) - Motion.ground(o.x - ox, o.z - oz, root.position.y)) / (0.28 * size);
+        o.hill += ((abs(steep2) < 0.75 ? Math.atan(steep2) : 0) - o.hill) * ease(24, dt);
+      } else {
+        o.up = 0;
+        const push = clamp((lp / duty - 0.5) / 0.5, 0, 1);
+        const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
+        if (moving && lp < duty + 0.1) toe = push * push * lerp(0.6, 0.85, soar) * flick * forwards;
+        const floor = Motion.ground(o.x, o.z, root.position.y);
+        o.y += (floor - o.y) * ease(30, dt);
+      }
+      if (kneel && s === 1 && o.down) toe = 0.75;
+      o.pitch += (toe - o.pitch) * ease(o.down && toe < o.pitch ? 34 : 26, dt);
+
+      // From the sole to the ankle: the foot rolls over its ball, or lands on its heel.
+      const bone = f.ankle[1];
+      const pivot = o.pitch > 0 ? this.tip - 0.06 : -0.05;
+      const [sp, cp] = [sin(o.pitch), cos(o.pitch)];
+      const [sh, ch] = [sin(o.hill), cos(o.hill)];
+      const [rise, push2] = [bone * cp + pivot * sp, bone * sp - pivot * cp + pivot];
+      const dy = rise * ch + push2 * sh;
+      const dz = push2 * ch - rise * sh;
+      V1.set(o.x + sin(o.yaw) * dz * size, o.y + o.up + dy * size, o.z + cos(o.yaw) * dz * size);
+      V1.sub(root.position).applyQuaternion(Q1.copy(root.quaternion).invert()).divideScalar(size);
+      const at = s ? C.gx : C.fx;
+      w[at] = V1.x;
+      // Short legs cannot fold any further than this.
+      const most = f.hip[1] - way[W.crouch] - 0.4 * this.leg;
+      const near = V1.y - most + 0.09;
+      w[at + 1] = near > 0 ? most - 0.09 + 0.09 * Math.tanh(near / 0.09) : V1.y;
+      w[at + 2] = V1.z;
+      o.flat = (o.y - root.position.y) / size + bone * ch;
+      w[s ? C.gp : C.fp] = o.pitch - o.hill;
+      w[s ? C.gw : C.fw] = angleBetween(p.yaw, o.yaw);
+    }
+    // Standing with a foot out of place, the weight goes between the feet.
+    if (!moving) {
+      const mx = (w[C.fx] + w[C.gx]) / 2;
+      const mz = (w[C.fz] + w[C.gz]) / 2;
+      this.offX += (clamp(mx, -0.12, 0.12) * 0.5 - this.offX) * ease(8, dt);
+      this.offZ += (clamp(mz, -0.12, 0.12) * 0.5 - this.offZ) * ease(8, dt);
+    } else {
+      this.offX *= 1 - ease(10, dt);
+      this.offZ *= 1 - ease(10, dt);
+    }
+  }
+  private wait = true;
+  private hill = 0;
+  private offX = 0;
+  private offZ = 0;
+
+  /** Back on the ground: the feet carry on from wherever they are. */
+  private landFeet(root: THREE.Object3D, p: Player, was: string): void {
+    const { pose, size, feet, f } = this;
+    let front = 0;
+    const heights: number[] = [];
+    for (const s of [0, 1]) {
+      const at = s ? C.gx : C.fx;
+      const o = feet[s];
+      V1.set(pose[at], pose[at + 1], pose[at + 2]).multiplyScalar(size).applyQuaternion(root.quaternion).add(root.position);
+      o.pitch = pose[s ? C.gp : C.fp];
+      o.yaw = p.yaw + pose[s ? C.gw : C.fw];
+      o.x = V1.x;
+      o.z = V1.z;
+      o.y = root.position.y;
+      o.up = max(0, V1.y - root.position.y - f.ankle[1] * size);
+      heights.push(o.up);
+      const along = (o.x - root.position.x) * p.vx + (o.z - root.position.z) * p.vz;
+      if (s === 0) front = along;
+      else front = along > front ? 1 : 0;
+    }
+    const moving = hypot(p.vx, p.vz) > 0.45 * size;
+    for (const s of [0, 1]) {
+      const o = feet[s];
+      o.down = was === 'air' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
+      if (o.down) { this.steps++; continue; }
+      Object.assign(o, { u: 0, ax: o.x - root.position.x, az: o.z - root.position.z, bx: o.x - root.position.x, bz: o.z - root.position.z, long: 0.2 });
+    }
+    this.cyc = front ? 0.52 : 0.02;
+    this.wait = !moving;
+  }
+
+  /** Hips sink rather than let a planted foot be dragged along by a leg that is too short. */
+  private reachDown(dt: number): void {
+    const { pose: w, f, feet } = this;
+    w[C.hx] += this.offX;
+    w[C.hz] += this.offZ;
+    const long = this.leg * 1.05;
+    let top = 9;
+    for (const s of [0, 1]) {
+      if (!feet[s].down) continue;
+      const at = s ? C.gx : C.fx;
+      const dx = w[at] - w[C.hx] - (s ? -1 : 1) * f.hip[0];
+      const dz = w[at + 2] - w[C.hz];
+      top = min(top, w[at + 1] + Math.sqrt(max(0.01, long * long - dx * dx - dz * dz)) + (f.waist - 0.06 - f.hip[1]));
+    }
+    const over = w[C.hy] - top;
+    // Once low enough for this stride they stay there, or every step would bounce.
+    this.sink += (clamp(over, 0, 0.13) - this.sink) * ease(over > this.sink ? 34 : this.pace > 1 ? 1.6 : 8, dt);
+    w[C.hy] -= this.sink;
+    const low = f.waist - 0.06 - f.hip[1];
+    for (const s of [0, 1]) {
+      const o = feet[s];
+      if (o.down) continue;
+      const at = s ? C.gx : C.fx;
+      const [x, y, z] = [w[C.hx] + (s ? -1 : 1) * f.hip[0], w[C.hy] - low, w[C.hz] - low * sin(w[C.hp])];
+      // A leg in the air never pulls quite straight.
+      const far = hypot(w[at] - x, w[at + 1] - y, w[at + 2] - z) / this.leg;
+      if (far > 0.94) {
+        const keep = (0.94 + 0.06 * (1 - exp((0.94 - far) / 0.06))) / far;
+        w[at] = x + (w[at] - x) * keep;
+        w[at + 1] = y + (w[at + 1] - y) * keep;
+        w[at + 2] = z + (w[at + 2] - z) * keep;
+      }
+      // The tip of the shoe stays off the ground, however little the leg folds.
+      const bone = f.ankle[1];
+      const lift = clamp((w[at + 1] - o.flat + bone - 0.022) / hypot(bone, this.tip), 0, 1);
+      const most = max(0, Math.asin(lift) - Math.atan2(bone, this.tip));
+      const p = s ? C.gp : C.fp;
+      w[p] = min(w[p] + o.hill, most) - o.hill;
+    }
+  }
+  private sink = 0;
+  /** From the ankle forward to the tip of the shoe. */
+  private get tip(): number { return this.clown ? 0.37 : this.key === 'hermit' ? 0.33 : this.killer ? 0.3 : 0.24; }
+  private bent = 0.3;
+
+  // --- Everything that is not walking ---------------------------------------------------------------------
+
+  /** A place on a body standing straight, moved with the hips. */
+  onHips(at: number, x: number, y: number, z: number): void {
+    const { want: w, f } = this;
+    V1.set(x, y - (f.waist - 0.06), z).applyQuaternion(turn(Q1, w[C.hp], w[C.hw], w[C.hr]));
+    w[at] = V1.x + w[C.hx];
+    w[at + 1] = V1.y + w[C.hy];
+    w[at + 2] = V1.z + w[C.hz];
+  }
+
+  /** Puts a hand at a place given from the ground, whatever the chest does. */
+  handTo(s: number, x: number, y: number, z: number): void {
+    const { want: w, f } = this;
+    const hips = turn(Q1, w[C.hp], w[C.hw], w[C.hr]);
+    V1.set(0, 0.12, 0).applyQuaternion(hips);
+    const [cx, cy, cz] = [V1.x + w[C.hx], V1.y + w[C.hy], V1.z + w[C.hz]];
+    const chest = Q2.copy(hips).multiply(turn(Q1, w[C.cp], w[C.cw], w[C.cr])).invert();
+    V1.set(x - cx, y - cy, z - cz).applyQuaternion(chest);
+    const h = s ? C.rx : C.lx;
+    w[h] = V1.x;
+    w[h + 1] = V1.y + f.waist + 0.06;
+    w[h + 2] = V1.z;
+  }
+
+  private fly(p: Player, ahead: number, side: number, lean: number, roll: number, time: number): void {
+    const { want: w, f } = this;
+    const go = clamp(ahead / 5, -0.6, 1);
+    const up = clamp(p.vy / 6, -1, 1);
+    const rising = max(0, up);
+    const falling = max(0, -up);
+    // Long falls get wild arms.
+    const long = clamp((-p.vy - 9) / 6, 0, 1);
+    const lead = cos(this.cyc * TAU) > 0 ? 0 : 1;
+    w[C.hy] += 0.01;
+    w[C.hp] = lean * 0.7 + 0.1 * go - 0.06 * falling;
+    w[C.hr] = roll;
+    w[C.cp] = 0.02 + 0.12 * rising + 0.14 * falling + this.g.hunch[0];
+    w[C.cw] = (lead ? -1 : 1) * 0.22 * go;
+    w[C.np] = -0.08 * rising + 0.24 * falling;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const [a, h] = [s ? C.gx : C.fx, s ? C.rx : C.lx];
+      const front = s === lead ? 1 : 0;
+      const kick = sin(time * 13 + s * PI) * 0.06 * long;
+      w[a] = k * f.ankle[0] * 0.95 + side * 0.01;
+      w[a + 1] = f.ankle[1] + lerp(front ? 0.27 : 0.13, front ? 0.1 : 0.05, falling) - 0.03 * rising * (1 - front) + kick;
+      w[a + 2] = (front ? 0.13 : -0.24) * go * (1 - 0.35 * falling) + (front ? 0.07 : -0.05) + kick;
+      w[s ? C.gp : C.fp] = lerp(front ? 0.15 : 0.85, front ? -0.05 : 0.3, falling);
+      const swing = front ? -1 : 1;
+      const flap = sin(time * 15 + s * 2.2) * 0.1 * long;
+      w[h] = k * (f.shoulder[0] + 0.17 + 0.1 * falling + 0.04 * long);
+      w[h + 1] = f.shoulder[1] - 0.2 + 0.12 * rising * (front ? 0.4 : 1) + 0.16 * falling + 0.12 * long + flap;
+      w[h + 2] = 0.1 + swing * 0.17 * go * (1 - 0.5 * falling) + flap * k;
+      w[s ? C.er : C.el] = 0.8;
+    }
+    if (this.killer) this.restWeapon();
+  }
+
+  private dive(p: Player, time: number, sliding: boolean): void {
+    const { want: w, f } = this;
+    const nose = sliding ? 0 : clamp(p.vy * 0.045, -0.28, 0.2);
+    const t = p.poseTime;
+    w[C.hy] = sliding ? 0.18 : 0.34;
+    w[C.hp] = 1.46 - nose;
+    w[C.cp] = sliding ? -0.3 + 0.12 * exp(-t * 7) : -0.14;
+    w[C.np] = sliding ? 0.34 : 0.4 - nose;
+    w[C.hr] = 0.05 * sin(this.seed * 40);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const rub = sliding ? sin(time * 34 + s * 2) * 0.01 * exp(-t * 3) : 0;
+      const h = s ? C.rx : C.lx;
+      w[h] = k * (sliding ? 0.2 : 0.13);
+      w[h + 1] = f.neck + (sliding ? 0.3 : 0.4) + rub;
+      w[h + 2] = sliding ? 0.03 : 0.07;
+      this.onHips(s ? C.gx : C.fx, k * (f.ankle[0] + (sliding ? 0.09 : 0.03)), f.ankle[1] + (s ? 0.02 : 0.09), (s ? -0.05 : -0.17) * (sliding ? 0.5 : 1));
+      w[s ? C.gy : C.fy] = max(0.08, w[s ? C.gy : C.fy]);
+      w[s ? C.gp : C.fp] = 2.1;
+      w[s ? C.er : C.el] = 0.9;
+    }
+  }
+
+  /** Hands under the shoulders, a foot under the hips, and up. */
+  private rise(p: Player): void {
+    const { want: w, f } = this;
+    const t = p.pose === Pose.rise ? clamp(p.poseTime / 0.36, 0, 1) : clamp(this.upFor / 0.62, 0, 1);
+    const up = step(0.15, 1, t);
+    const stand = f.waist - 0.06;
+    w[C.hy] = lerp(0.2, stand - 0.09, up);
+    w[C.hp] = lerp(1.25, 0.42, up);
+    w[C.cp] = lerp(-0.1, 0.42, up);
+    w[C.hz] = lerp(-0.06, -0.03, up);
+    w[C.np] = lerp(0.5, 0.35, up);
+    w[C.hr] = 0.12 * sin(up * PI);
+    const floor = 1 - step(0.45, 0.8, t);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      this.handTo(s, k * 0.2, lerp(f.ankle[1] + 0.32, 0.05, floor), lerp(0.22, 0.36, floor));
+      const under = step(s ? 0.35 : 0.0, s ? 0.95 : 0.6, t);
+      const a = s ? C.gx : C.fx;
+      w[a] = k * (f.ankle[0] + 0.05 * (1 - under));
+      w[a + 1] = f.ankle[1] + 0.05 * sin(under * PI);
+      w[a + 2] = lerp(-0.42, s ? -0.1 : 0.1, under);
+      w[s ? C.gp : C.fp] = lerp(1.3, s ? 0.4 : 0, under);
+    }
+  }
+
+  private climb(p: Player): void {
+    const { want: w, f, size } = this;
+    const edge = (p.ledge - p.y) / size;
+    // From hanging at arm's length to standing on it.
+    const up = clamp(1 - edge / 1.25, 0, 1);
+    const over = step(0.5, 1, up);
+    w[C.hy] += -0.05 + 0.04 * sin(up * 9);
+    w[C.hz] = -0.02 + 0.1 * over;
+    w[C.hp] = lerp(-0.04, 0.62, over);
+    w[C.cp] = lerp(0.02, 0.36, over);
+    w[C.hw] = 0.16 * sin(up * 12);
+    w[C.cw] = -0.22 * sin(up * 12);
+    w[C.np] = lerp(-0.4, 0.2, over);
+    const hold = min(edge + 0.03, f.neck + 0.36);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      this.handTo(s, k * 0.2, max(hold, 0.02), 0.36 + 0.04 * over);
+      const a = s ? C.gx : C.fx;
+      // Feet walk up the wall, then one knee goes over the top.
+      const tread = max(0, sin(up * 13 + s * PI));
+      const first = s === 0 ? over : 0;
+      w[a] = k * (f.ankle[0] + 0.03 + 0.05 * first);
+      w[a + 1] = f.ankle[1] + 0.08 + 0.17 * tread + 0.14 * first;
+      w[a + 2] = lerp(0.17, 0.06, tread) + 0.1 * first;
+      w[s ? C.gp : C.fp] = lerp(-0.5, 0.2, tread) * (1 - first);
+      w[s ? C.er : C.el] = 1;
+    }
+  }
+
+  private swim(dt: number, speed: number, time: number, roll: number): void {
+    const { want: w, f } = this;
+    const go = clamp(speed / 2, 0, 1);
+    this.cyc = frac(this.cyc + dt * lerp(0.75, 1.25, go));
+    const a = this.cyc * TAU;
+    const float = sin(time * 1.7 + this.seed * 9) * 0.02;
+    w[C.hy] = lerp(f.waist - 0.09, 0.66, go) + float;
+    w[C.hp] = lerp(0.1, 1.12, go);
+    w[C.hz] = lerp(0, -0.12, go);
+    w[C.hr] = roll + sin(a) * 0.16 * go;
+    w[C.cp] = lerp(0.06, -0.1, go);
+    w[C.cw] = sin(a) * 0.3 * go;
+    w[C.np] = lerp(-0.08, 0.05, go);
+    w[C.nr] = -sin(a) * 0.05 * go;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const b = a + (s ? PI : 0);
+      const h = s ? C.rx : C.lx;
+      // Reach ahead, pull down past the chest, slip back out near the surface. Standing in the water, arms scull.
+      const scull = time * 3.6 + (s ? 0 : 0.3);
+      w[h] = lerp(k * (0.36 + 0.09 * cos(scull)), k * (0.2 + 0.07 * max(0, -sin(b))), go);
+      w[h + 1] = lerp(f.neck - 0.17 + 0.05 * sin(scull * 2), f.neck - 0.02 + 0.36 * cos(b), go);
+      w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.12 + 0.24 * sin(b), go);
+      const kick = sin(time * 11 + s * PI) * go;
+      const tread = time * 4.4 + s * PI;
+      this.onHips(s ? C.gx : C.fx, k * (f.ankle[0] + lerp(0.06 + 0.05 * cos(tread), 0, go)), f.ankle[1] + lerp(0.1 + 0.05 * sin(tread), 0.02, go), lerp(0.07 * sin(tread), kick * 0.1 - 0.02, go));
+      w[s ? C.gp : C.fp] = lerp(0.5, 1.9, go) + kick * 0.2;
+      w[s ? C.er : C.el] = 0.9;
+    }
+    this.restWeapon();
+  }
+
+  /** Down but not out: hand over hand, dragging the rest along. */
+  private crawl(p: Player, dt: number, speed: number, time: number): void {
+    const { want: w, f } = this;
+    const go = clamp(speed / 0.5, 0, 1);
+    this.crept += (go - this.crept) * ease(6, dt);
+    const m = this.crept;
+    this.cyc = frac(this.cyc + (speed * dt) / 0.62);
+    const a = this.cyc * TAU;
+    const breath = sin(time * 2.6 + p.id);
+    const flinch = max(0, sin(time * 0.9 + p.id * 2)) ** 6 * (1 - m);
+    w[C.hy] = 0.17 + 0.012 * abs(sin(a)) * m;
+    w[C.hz] = -0.12 + 0.02 * sin(a * 2) * m;
+    w[C.hp] = 1.45;
+    w[C.hw] = 0.16 * sin(a) * m;
+    w[C.hr] = 0.12 * sin(a) * m;
+    w[C.cp] = -0.4 + 0.05 * breath * (1 - m) + 0.05 * sin(a * 2) * m - 0.12 * flinch;
+    w[C.cw] = -0.3 * sin(a) * m;
+    w[C.np] = lerp(0.5 - 0.45 * flinch + 0.05 * breath, 0.18 + 0.06 * sin(a * 2), m);
+    w[C.nw] = lerp(0.35 * sin(time * 0.5 + p.id), 0.16 * sin(a), m);
+    w[C.nr] = -0.12 * (1 - m);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const lp = frac(this.cyc + (s ? 0.5 : 0));
+      // The hand holds the ground while the body is pulled past it.
+      const pull = lp < 0.62;
+      const u = pull ? lp / 0.62 : step(0, 1, (lp - 0.62) / 0.38);
+      const reach = pull ? lerp(0.8, 0.8 - 0.62 * 0.62, u) : lerp(0.8 - 0.62 * 0.62, 0.8, u);
+      this.handTo(s, k * lerp(s ? 0.2 : 0.26, 0.22, m), 0.055 + (pull ? 0 : 0.1 * sin(u * PI) * m), lerp(s ? 0.62 : 0.5, reach, m));
+      const at = s ? C.gx : C.fx;
+      const push = 0.5 - 0.5 * cos(a + (s ? 0 : PI));
+      w[at] = k * (f.ankle[0] + 0.05 + 0.09 * push * m);
+      w[at + 1] = 0.085;
+      w[at + 2] = -0.56 + 0.17 * push * m + (s ? 0.06 : 0);
+      w[s ? C.gp : C.fp] = 1.75 - 0.5 * push * m;
+      w[s ? C.er : C.el] = 1.1;
+    }
+  }
+  private crept = 0;
+
+  private ghost(ahead: number, side: number, time: number): void {
+    const { want: w, f } = this;
+    const t = time * 1.5 + this.seed * 9;
+    const go = clamp(ahead / 7, -0.5, 1);
+    w[C.hy] += 0.03 + 0.05 * sin(t);
+    w[C.hx] = 0.03 * sin(t * 0.6);
+    w[C.hp] = 0.06 + 0.5 * go;
+    w[C.hr] = -side * 0.05 + 0.05 * sin(t * 0.7);
+    w[C.cp] = 0.08 + 0.05 * sin(t - 0.6);
+    w[C.cw] = 0.1 * sin(t * 0.5);
+    w[C.np] = 0.1 * go + 0.06 * sin(t - 1.2);
+    w[C.nr] = 0.1 * sin(t * 0.7 - 0.8);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const h = s ? C.rx : C.lx;
+      w[h] = k * (0.27 + 0.03 * sin(t - 1 + s));
+      w[h + 1] = f.waist + 0.17 + 0.05 * sin(t - 1.4 + s * 0.8) - 0.1 * max(0, go);
+      w[h + 2] = 0.22 - 0.34 * max(0, go) + 0.03 * sin(t - 2);
+      // Legs hang together and follow like a tail.
+      this.onHips(s ? C.gx : C.fx, k * 0.06 + 0.04 * sin(t - 1.8), f.ankle[1] + 0.05 + s * 0.035, -0.12 - 0.12 * go + 0.06 * sin(t - 2.2 + s * 0.5));
+      w[s ? C.gp : C.fp] = 0.85 + 0.6 * max(0, go);
+    }
+  }
+
+  /** Knocked over or carried: weight pulls on everything. */
+  private flop(p: Player, root: THREE.Object3D, dt: number, begin: boolean): void {
+    const { want: w, f, pose, rag } = this;
+    const inv = Q2.copy(root.quaternion).invert();
+    const down = V1.set(0, -1, 0).applyQuaternion(inv);
+    const [gx, gy, gz] = [down.x, down.y, down.z];
+    const drag = V1.set(-p.vx, -p.vy, -p.vz).multiplyScalar(0.07).applyQuaternion(inv);
+    const [dx, dy, dz] = [clamp(drag.x, -0.9, 0.9), clamp(drag.y, -0.9, 0.9), clamp(drag.z, -0.9, 0.9)];
+    w[C.hy] = f.waist - 0.06;
+    w[C.cp] = clamp(gz * 0.2 + dz * 0.3, -0.45, 0.45);
+    w[C.cr] = clamp(-gx * 0.2 - dx * 0.3, -0.4, 0.4);
+    w[C.np] = clamp(gz * 0.45 + dz * 0.6, -0.7, 0.7);
+    w[C.nr] = clamp(-gx * 0.45 - dx * 0.6, -0.6, 0.6);
+    const arm = hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1]) * 1.9;
+    for (let i = 0; i < 4; i++) {
+      const s = i % 2;
+      const k = s ? -1 : 1;
+      const isArm = i < 2;
+      const o = rag[i];
+      const at = isArm ? (s ? C.rx : C.lx) : s ? C.gx : C.fx;
+      if (begin) Object.assign(o, { x: pose[at], y: pose[at + 1], z: pose[at + 2], vx: 0, vy: 0, vz: 0 });
+      const [jx, jy, jz] = isArm ? [k * f.shoulder[0], f.shoulder[1], 0] : [k * f.hip[0], f.hip[1], 0];
+      let [x, y, z] = isArm ? [k * 0.75 + gx * 0.7 + dx, 0.1 + gy * 0.7 + dy, 0.18 + gz * 0.7 + dz] : [k * 0.2 + gx * 0.45 + dx, -0.8 + gy * 0.45 + dy, (s ? 0.05 : 0.25) + gz * 0.45 + dz];
+      const l = (isArm ? arm : this.leg * 0.93) / (hypot(x, y, z) || 1);
+      x = jx + x * l;
+      y = jy + y * l;
+      z = jz + z * l;
+      const [q, b] = isArm ? [11, 0.55] : [12, 0.65];
+      for (let left = dt; left > 1e-5; left -= 0.01) {
+        const h = min(left, 0.01);
+        o.vx += ((x - o.x) * q * q - 2 * b * q * o.vx) * h;
+        o.vy += ((y - o.y) * q * q - 2 * b * q * o.vy) * h;
+        o.vz += ((z - o.z) * q * q - 2 * b * q * o.vz) * h;
+        o.x += o.vx * h;
+        o.y += o.vy * h;
+        o.z += o.vz * h;
+      }
+      w[at] = o.x;
+      w[at + 1] = o.y;
+      w[at + 2] = o.z;
+      if (!isArm) w[s ? C.gp : C.fp] = 0.5;
+    }
+  }
+
+  // --- Looking ------------------------------------------------------------------------------------------------
+
+  private look(p: Player, mood: Mood, root: THREE.Object3D, dt: number, time: number, loose: boolean, still: number): { w: number; p: number } {
+    let w = clamp(angleBetween(p.yaw, p.aim), -1, 1) * (0.25 + 0.75 * still);
+    let tip = 0;
+    let quick = 9;
+    const hunting = mood.act === 'search';
+    if (mood.look && !loose) {
+      const [x, z] = [mood.look.x - root.position.x, mood.look.z - root.position.z];
+      const way = angleBetween(p.yaw, Math.atan2(x, z));
+      const near = hypot(x, z);
+      const eye = (this.killer ? 2.1 : 1.35) + root.position.y;
+      const at = (mood.look.y ?? root.position.y) + (mood.scared > 0 ? 2 : p.hold > 0 ? 0.25 : this.killer ? 1.1 : 1.3);
+      const down = clamp(Math.atan2(eye - at, max(near, 0.6)), -0.5, 0.6);
+      if (mood.scared > 0) {
+        // Running away, only a glance over the shoulder now and then.
+        const peek = still > 0.5 ? 1 : step(0.68, 0.74, frac(time * 0.42 + this.seed)) * (1 - step(0.93, 1, frac(time * 0.42 + this.seed)));
+        w = clamp(way, -1.25, 1.25) * peek;
+        tip = down * peek;
+        quick = 14;
+      } else if (this.killer || p.hold > 0 || (still > 0.5 && hash(Math.floor(time * 0.3 + this.seed * 5) + p.id * 13) > 0.45)) {
+        if (abs(way) < 2.2) { w = clamp(way, -1.15, 1.15); tip = down; }
+      }
+    } else if (!loose && (still > 0.4 || hunting)) {
+      // Nothing special: eyes wander, rest, wander on.
+      const slow = hunting ? 0.62 : this.killer ? 0.36 : 0.44;
+      const n = time * slow + this.seed * 31 + p.id * 3.7;
+      const wide = hunting ? 1.15 : 0.75;
+      const h = hash(Math.floor(n) + this.seed * 77);
+      w += h < 0.3 && !hunting ? 0 : (hash(Math.floor(n) * 3 + 5) * 2 - 1 > 0 ? 1 : -1) * wide * (0.45 + 0.55 * h);
+      tip = (hash(Math.floor(n) * 5 + 2) - 0.4) * 0.3;
+      if (hunting && this.key === 'hermit') tip += 0.1 * max(0, sin(time * 9)) * (frac(n) > 0.45 ? 1 : 0);
+      quick = this.killer ? 5.5 : 8;
+    }
+    if (quick !== this.lookQuick) {
+      this.lookQuick = quick;
+      const [a, b] = [this.lookW, this.lookP];
+      this.lookW = new Spring(a.x, quick, 0.85);
+      this.lookP = new Spring(b.x, quick, 0.85);
+      this.lookW.v = a.v;
+      this.lookP.v = b.v;
+    }
+    GAZE.w = this.lookW.step(w, dt);
+    GAZE.p = this.lookP.step(tip, dt);
+    return GAZE;
+  }
+  private lookQuick = 9;
+
+  // --- Hands and hitting ------------------------------------------------------------------------------------
+
+  private hand(s: number, x: number, y: number, z: number): void {
+    const h = s ? C.rx : C.lx;
+    this.want[h] = x;
+    this.want[h + 1] = y;
+    this.want[h + 2] = z;
+  }
+
+  /** What the arms do on top of standing, walking or jumping. Returns its name, so a change can be blended. */
+  private work(p: Player, mood: Mood, time: number, first: boolean, snared: boolean, flying: boolean): string {
+    const { want: w, f, run, going, fear, key } = this;
+    const n = f.neck;
+    const a = this.cyc * TAU;
+    const lead = cos(a) * going;
+    const beatUp = sin(2 * a) * going;
+    if (this.killer) {
+      const thrown = this.throwing;
+      const t = this.swingTime(p);
+      if (t < 0.6) {
+        const list = thrown ? SWINGS.cast : SWINGS[key];
+        const end = list[list.length - 1][0];
+        const k = 1 - step(end, 0.6, t);
+        if (k > 0) {
+          for (let i = 0; i < BEAT.length; i++) {
+            const c = BEAT[i];
+            const to = beat(list, clamp(t, list[0][0], end), i + 1) + (c === C.ry ? n : c === C.hy ? w[C.hy] : 0);
+            w[c] = lerp(w[c], to, k);
+          }
+          w[C.np] += 0.12 * k;
+          if (!this.clown) {
+            // The empty hand takes aim, then is thrown back.
+            const hit = step(-0.05, 0.1, t);
+            const reach = step(-0.3, -0.12, t) * (1 - hit);
+            this.hand(0, lerp(w[C.lx], lerp(0.52, 0.2, reach), k), lerp(w[C.ly], n + lerp(-0.5, -0.2, reach), k), lerp(w[C.lz], lerp(-0.22, 0.52, reach), k));
+          }
+          return thrown ? 'cast' : 'swing';
+        }
+      }
+      if (p.stun > 0.3 || (this.arms === 'stun' && p.stun > 0.05)) {
+        // Sees stars.
+        const c = time * 2.7;
+        w[C.hx] += 0.06 * sin(c);
+        w[C.hz] += 0.04 * cos(c);
+        w[C.hy] -= 0.05;
+        w[C.hp] += 0.1 + 0.08 * cos(c);
+        w[C.hr] += 0.09 * sin(c);
+        w[C.cp] += 0.2 + 0.05 * sin(c * 0.5);
+        w[C.np] += 0.25 + 0.16 * cos(c - 0.7);
+        w[C.nr] += 0.28 * sin(c - 0.7);
+        w[C.nw] = 0;
+        this.hand(0, 0.15, n + 0.1, 0.27);
+        w[C.el] = 1.3;
+        if (this.clown) this.hand(1, -0.44, n - 0.68, 0.12);
+        w[C.ry] -= 0.04;
+        w[C.wp] = 0.8;
+        w[C.ww] = -0.2;
+        return 'stun';
+      }
+    }
+    if (snared) {
+      const tug = max(0, sin(time * 6.5));
+      w[C.hp] += 0.35;
+      w[C.cp] += 0.35 - 0.2 * tug;
+      w[C.hy] -= 0.1 - 0.05 * tug;
+      this.handTo(0, 0.12, 0.22 + 0.13 * tug, 0.16);
+      this.handTo(1, -0.02, 0.24 + 0.13 * tug, 0.17);
+      return 'snared';
+    }
+    if (this.punch < 0.62 && !this.killer) {
+      const s = this.fist;
+      const k = s ? -1 : 1;
+      const t = this.punch;
+      // Out in four frames, held for two, then back to the chin.
+      const out = t < 0.075 ? step(-0.03, 0.075, t) : 1 - step(0.11, 0.34, t);
+      const guard = 1 - step(0.42, 0.62, t);
+      const hookArm = this.fist === 0 && p.lantern ? 1 : 0;
+      w[C.hw] += -k * 0.24 * out * guard;
+      w[C.cw] += -k * (0.62 * out - 0.16 * (1 - out)) * guard;
+      w[C.hp] += 0.12 * out;
+      w[C.cp] += (0.1 + 0.06 * out) * guard;
+      w[C.hz] += 0.055 * out;
+      w[C.hy] -= 0.035 * guard;
+      w[C.np] -= 0.06 * out;
+      const h = s ? C.rx : C.lx;
+      const [x, y, z] = [k * lerp(0.17, 0.03, out) + k * 0.12 * hookArm * sin(out * PI), n - 0.13 + 0.02 * out, lerp(0.2, 0.62, out)];
+      w[h] = lerp(w[h], x, guard);
+      w[h + 1] = lerp(w[h + 1], y, guard);
+      w[h + 2] = lerp(w[h + 2], z, guard);
+      w[s ? C.er : C.el] = lerp(0.7, 0.45 + 0.5 * out, guard);
+      const o = s ? C.lx : C.rx;
+      if (!(o === C.rx && p.lantern)) {
+        w[o] = lerp(w[o], -k * 0.15, guard);
+        w[o + 1] = lerp(w[o + 1], n - 0.15, guard);
+        w[o + 2] = lerp(w[o + 2], 0.2 - 0.05 * out, guard);
+      } else this.lamp(p, lead, beatUp);
+      return 'punch';
+    }
+    if (p.grip >= PERSON) {
+      // Someone heavy overhead, or someone struggling at arm's length.
+      if (mood.lifting) {
+        for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.24, n + 0.52 + beatUp * 0.012, 0.04);
+        w[C.hp] -= 0.03;
+        w[C.hy] -= 0.02;
+        w[C.np] += 0.08;
+        w[C.el] = w[C.er] = 1.2;
+        return 'lift';
+      }
+    }
+    if (p.grip >= 0) {
+      const strain = sin(time * 5 + p.id) * 0.008;
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
+      w[C.hp] += -0.07 + 0.2 * run;
+      w[C.cp] += 0.06;
+      w[C.hy] -= 0.03;
+      w[C.el] = w[C.er] = 0.9;
+      return 'grip';
+    }
+    if (p.carry >= 0) {
+      const talk = mood.act === 'talk' ? 1 : 0;
+      const nod = talk * max(0, sin(time * 3.1)) * 0.12;
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 + 0.09 * talk + beatUp * 0.018 + this.breath(time) * 0.006, 0.345 + 0.02 * talk);
+      w[C.hp] -= 0.09 + 0.03 * run;
+      w[C.cp] += 0.05 + talk * 0.08;
+      w[C.cw] *= 0.45;
+      w[C.hy] -= 0.02;
+      w[C.np] += talk * 0.3 + nod;
+      w[C.nr] += talk * 0.13 * sin(time * 1.1);
+      w[C.el] = w[C.er] = 1;
+      return 'carry';
+    }
+    if (this.toss < 0.55) {
+      const food = this.overarm;
+      const t = this.toss;
+      {
+        const k = 1 - step(0.26, 0.55, t);
+        const go = step(-0.03, 0.06, t);
+        const down = step(0.07, 0.28, t);
+        w[C.hz] += 0.06 * go * k;
+        w[C.hp] += 0.2 * go * k;
+        w[C.cp] += (0.08 + 0.18 * down) * k;
+        if (food) {
+          const s = p.lantern && !this.killer ? 0 : 1;
+          const g = s ? -1 : 1;
+          w[C.cw] += -g * 0.55 * k;
+          const h = s ? C.rx : C.lx;
+          w[h] = lerp(w[h], g * lerp(0.16, -0.06, down), k);
+          w[h + 1] = lerp(w[h + 1], n + lerp(0.12, -0.36, down), k);
+          w[h + 2] = lerp(w[h + 2], lerp(0.42, 0.4, down), k);
+          if (s === 0) this.lamp(p, lead, beatUp);
+        } else {
+          for (const s of [0, 1]) {
+            const h = s ? C.rx : C.lx;
+            w[h] = lerp(w[h], (s ? -1 : 1) * lerp(0.17, 0.24, down), k);
+            w[h + 1] = lerp(w[h + 1], n + lerp(-0.02, -0.34, down), k);
+            w[h + 2] = lerp(w[h + 2], lerp(0.54, 0.38, down), k);
+          }
+        }
+        return 'throw';
+      }
+    }
+    if (p.heldBy >= 0) {
+      const wild = sin(time * 11 + p.id);
+      w[C.hp] -= 0.16;
+      w[C.cr] += 0.14 * wild;
+      w[C.cw] += 0.2 * sin(time * 7);
+      w[C.nr] -= 0.1 * wild;
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.34 + 0.04 * wild), n - 0.12 + 0.13 * sin(time * 11 + s * 2.4), 0.22 + 0.1 * sin(time * 9 + s * 3));
+      return 'held';
+    }
+    if (p.hold > 0) {
+      // On one knee, both hands busy.
+      const pull = sin(time * 5.2);
+      w[C.hy] -= 0.17;
+      w[C.hp] += 0.3 - 0.07 * pull;
+      w[C.cp] += 0.3 - 0.08 * pull;
+      w[C.hz] += 0.04 - 0.02 * pull;
+      this.handTo(0, 0.13, 0.44 + 0.055 * pull, 0.5 - 0.03 * pull);
+      this.handTo(1, -0.13, 0.42 + 0.055 * sin(time * 5.2 - 0.5), 0.47 - 0.03 * pull);
+      return 'help';
+    }
+    if (mood.act === 'win' && !this.killer) {
+      const beatIt = time * 7.5 + p.id;
+      const hop = abs(sin(beatIt / 2 + 0.4));
+      w[C.hy] += -0.1 + 0.1 * hop;
+      w[C.cp] += -0.12;
+      w[C.np] -= 0.22;
+      w[C.cr] += 0.08 * sin(beatIt / 2);
+      w[C.nr] += 0.1 * sin(beatIt / 2);
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.31, n + 0.3 + 0.13 * sin(beatIt + s * 0.6), 0.08);
+      w[C.el] = w[C.er] = 1.2;
+      return 'win';
+    }
+    if (mood.act === 'lose' && !this.killer) {
+      w[C.hy] -= 0.05;
+      w[C.hp] += 0.08;
+      w[C.cp] += 0.42 + 0.02 * this.breath(time);
+      w[C.np] += 0.62;
+      w[C.nw] = 0.24 * sin(time * 1.9 + p.id) * step(0.1, 0.5, sin(time * 0.6 + p.id) * 0.5 + 0.5);
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.23, f.hand[1] + 0.0, 0.2);
+      return 'lose';
+    }
+    if (this.killer && mood.act === 'win') {
+      if (this.clown) {
+        // Takes a bow, arms wide.
+        const bow = step(0.1, 0.4, frac(time * 0.33)) * (1 - step(0.68, 0.95, frac(time * 0.33)));
+        w[C.hp] += 0.62 * bow;
+        w[C.cp] += 0.4 * bow - 0.1;
+        w[C.hz] -= 0.1 * bow;
+        w[C.np] += 0.7 * bow - 0.12;
+        this.hand(0, 0.62, n - 0.22 + 0.12 * bow, 0.05);
+        this.hand(1, -0.6, n - 0.2, 0.08);
+        w[C.wp] = -1.1 + 0.8 * bow;
+        w[C.ww] = -1.2;
+      } else if (key === 'hermit') {
+        const drum = sin(time * 11);
+        w[C.hy] -= 0.04;
+        w[C.cp] -= 0.42;
+        w[C.np] -= 0.4;
+        this.hand(0, 0.12, n - 0.3, 0.3 + 0.1 * max(0, drum));
+        this.hand(1, -0.5, n + 0.34 + 0.03 * drum, 0.1);
+        w[C.wp] = -1.4;
+        w[C.ww] = 0;
+      } else {
+        const laugh = abs(sin(time * 5.4)) * step(0.2, 0.5, sin(time * 0.8) * 0.5 + 0.5);
+        w[C.cp] += -0.2 + 0.09 * laugh;
+        w[C.np] += -0.3 + 0.08 * laugh;
+        w[C.hy] -= 0.02 * laugh;
+        this.hand(1, -0.48, n + 0.36, 0.14);
+        w[C.wp] = -1.25;
+        w[C.ww] = 0.4;
+      }
+      return 'win';
+    }
+    if (this.killer && mood.act === 'lose') {
+      const rage = sin(time * 19) * 0.012;
+      w[C.hy] -= 0.05;
+      w[C.cp] += 0.24;
+      w[C.np] += 0.35 - 0.85 * step(0.55, 0.7, frac(time * 0.3));
+      w[C.hx] += rage;
+      this.hand(0, 0.44, n - 0.6, 0.24 + rage);
+      if (!this.clown) this.hand(1, -0.44, n - 0.58, 0.24 - rage);
+      return 'lose';
+    }
+    if (this.killer) return '';
+    const calm = fear < 0.35;
+    if (!calm || (this.arms === 'scared' && fear > 0.2)) {
+      const shake = sin(time * 43 + p.id) * 0.007;
+      const near = (1 - going * 0.75) * step(0.15, 0.6, fear);
+      w[C.hx] += shake * near;
+      const h = C.lx;
+      w[h] = lerp(w[h], 0.07, near);
+      w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);
+      w[h + 2] = lerp(w[h + 2], 0.23, near);
+      if (p.lantern) this.lamp(p, lead, beatUp, 0.06 * near + shake);
+      else {
+        w[C.rx] = lerp(w[C.rx], -0.09, near);
+        w[C.ry] = lerp(w[C.ry], n - 0.17 + shake, near);
+        w[C.rz] = lerp(w[C.rz], 0.25, near);
+      }
+      return 'scared';
+    }
+    if (mood.act === 'talk') {
+      const say = sin(time * 3.4);
+      w[C.hp] += 0.12;
+      w[C.np] += 0.1 * max(0, sin(time * 2.6));
+      this.hand(0, 0.24 + 0.05 * say, n - 0.3 + 0.06 * sin(time * 3.4 + 1), 0.34);
+      if (p.lantern) this.lamp(p, lead, beatUp);
+      return 'talk';
+    }
+    if (p.lantern && !first) {
+      this.lamp(p, lead, beatUp);
+      return flying ? 'lampAir' : 'lamp';
+    }
+    return '';
+  }
+
+  /** The lantern goes in front, held steady, whatever the rest is doing. */
+  private lamp(p: Player, lead: number, beatUp: number, high = 0): void {
+    if (this.killer || !p.lantern) return;
+    const { f, run, want: w } = this;
+    this.hand(1, -(f.shoulder[0] + 0.12 - 0.02 * run), f.shoulder[1] - 0.22 + 0.05 * run + high + beatUp * 0.012, 0.27 + 0.03 * run + lead * 0.05);
+    w[C.er] = 0.9;
+  }
+
+  // --- Cloth and hair -----------------------------------------------------------------------------------------
+
+  private trail(pushA: number, pushS: number, ahead: number, side: number, vy: number, dt: number, loose: boolean): void {
+    const k = loose ? 0.3 : 1;
+    const beatUp = this.speedOf[C.hy];
+    const [ha, hs] = [this.speedOf[C.np], this.speedOf[C.nw]];
+    this.cloth[0].step(clamp((ahead * 0.035 + pushA * 0.07) * k + beatUp * 0.12, -0.5, 0.55), dt);
+    this.cloth[1].step(clamp((-side * 0.035 - pushS * 0.07) * k - this.speedOf[C.hx] * 0.25, -0.45, 0.45), dt);
+    this.hair[0].step(clamp((-pushA * 0.05 - ahead * 0.012) * k + ha * 0.03 + clamp(vy, -9, 9) * 0.006 + beatUp * 0.1, -0.35, 0.35), dt);
+    this.hair[1].step(clamp(pushS * 0.05 * k + hs * 0.035 + this.speedOf[C.nr] * 0.05, -0.35, 0.35), dt);
+    this.pack[0].step(clamp(-pushA * 0.03 * k - beatUp * 0.12 - clamp(vy, -9, 9) * 0.006, -0.2, 0.2), dt);
+    this.pack[1].step(clamp(pushS * 0.03 * k + this.speedOf[C.cw] * 0.02, -0.2, 0.2), dt);
+  }
+}
+const GAZE = { w: 0, p: 0 };

@@ -1,0 +1,150 @@
+/** Nobody can find out who the traitor is by looking at what their browser is sent. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hideSecrets, packFrame, packInfo, readSnap, writeSnap, type Frame } from '../src/net/wire';
+import { HostSession } from '../src/net/session';
+import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Input, type Phase, type Seat } from '../src/sim/game';
+import { HELM, makeRng } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
+import { moveTo, people } from './play';
+
+beforeAll(() => physicsReady);
+beforeEach(() => void vi.useFakeTimers({ toFake: ['performance'] }));
+afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()));
+
+const SEED = 1234567891;
+const FRIENDS: Seat[] = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
+
+/** What the host sends everybody in a whole evening: before, during and after. Seat 0 is the host. */
+function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({})) {
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => a);
+  // The first three numbers deal the roles: P5 is the killer, and then who the traitor is.
+  const roles = [0.99, 0.1, (traitor + 0.5) / 5];
+  const rng = makeRng(8);
+  const sent = new Map<string, unknown[]>();
+  const add = (peer: string, m: unknown) => sent.set(peer, [...(sent.get(peer) ?? []), m]);
+  const seats = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 5]]);
+  const all = (m: unknown) => { for (const peer of seats.keys()) add(peer, m); };
+  const host = new HostSession(FRIENDS, seats, 0, SEED, (peer, bytes) => add(peer, bytes), 7, all, () => roles.shift() ?? rng());
+  all(host.about);
+  const { game } = host;
+  expect(game.world.players.map((p) => p.role).join()).toBe(FRIENDS.map((_, i) => (i === 5 ? 'killer' : i === traitor ? 'traitor' : 'survivor')).join());
+  for (let t = 0; t < seconds / TICK; t++) {
+    vi.advanceTimersByTime(TICK * 1000);
+    if (t % 60 === 0) act(game, t / 60);
+    // Everybody plays from here, so nobody's keys have to come over a line.
+    for (const p of game.world.players) {
+      p.bot = false;
+      if (p.id) game.drive(p, { ...idleInput(p.aim), ...press(p.id, t * TICK) });
+    }
+    (host as unknown as { drive(): void }).drive = () => undefined;
+    host.tick(idleInput());
+  }
+  return { host, game, sent };
+}
+/** The words and numbers in it, put together as a curious guest would. */
+function read(list: unknown[], match: number): { frames: Frame[]; events: GameEvent[]; info: string } {
+  const older = new Map<number, Frame>();
+  const frames: Frame[] = [];
+  const events: GameEvent[] = [];
+  for (const m of list) {
+    if (!(m instanceof Uint8Array)) continue;
+    const s = readSnap(m, match, older)!;
+    older.set(s.n, s.frame);
+    frames.push(s.frame);
+    events.push(...s.events.map((e) => e.e));
+  }
+  return { frames, events, info: list.filter((m) => !(m instanceof Uint8Array)).map((m) => JSON.stringify(m)).join() };
+}
+
+describe('a guest', () => {
+  it('is sent the very same moments whoever the traitor is, from the first message on', () => {
+    // The opening, some play, and the red moon.
+    const act = (g: Game, s: number) => { if (s === 12) g.world.hunger = 99.9; };
+    const [one, other] = [1, 4].map((traitor) => evening(traitor, 20, act));
+    // Only the totem's choice of words may differ: which joke comes next is secret luck.
+    const seen = (e: typeof one, peer: string) => {
+      const { frames, events, info } = read(e.sent.get(peer)!, e.host.match);
+      return [...frames, ...events.map((v) => ({ ...v, text: '' })), info].map((v) => JSON.stringify(v));
+    };
+    const same = (peer: string) => {
+      const [a, b] = [seen(one, peer), seen(other, peer)];
+      return a.length === b.length && a.every((v, i) => v === b[i]);
+    };
+    expect(seen(one, 'b').length).toBeGreaterThan(400);
+    for (const peer of ['b', 'c', 'd']) expect(same(peer), peer).toBe(true);
+    // The traitor does learn it.
+    expect(same('a')).toBe(false);
+  });
+
+  it('is told of the whisper only as the killer, and never by name', () => {
+    const { host, sent } = evening(1, 12, (g) => {
+      // Somebody close by to lie about.
+      const [friend, traitor] = g.world.players;
+      traitor.food = 0;
+      moveTo(friend, traitor.x + 1, traitor.z);
+    }, (id, s) => ({ feed: id === 1 && s > 8 && s < 8.02 }));
+    const whispers = (peer: string) => read(sent.get(peer)!, host.match).events.filter((e) => e.type === 'ping' && e.why === 'reveal');
+    expect(whispers('d')).not.toHaveLength(0);
+    for (const peer of ['a', 'b', 'c']) expect(whispers(peer)).toHaveLength(0);
+    for (const e of whispers('d')) expect(Object.keys(e).sort()).toEqual(['type', 'why', 'x', 'z']);
+  });
+
+  it('never gets the seed, in any phase', () => {
+    const { host, game, sent } = evening(1, 12, (g, s) => {
+      if (s === 10) g.world.players.forEach((p) => p.role !== 'killer' && (p.status = 'ghost'));
+    });
+    expect(game.world.phase).toBe('over');
+    for (const [peer, list] of sent) {
+      const { frames, events, info } = read(list, host.match);
+      expect(info + JSON.stringify(events), peer).not.toContain(String(SEED));
+      expect(frames.flat(2)).not.toContain(SEED);
+      expect(info).not.toMatch(/seed|traitor/i);
+    }
+  });
+});
+
+describe('at any moment', () => {
+  it.each<Phase>(['reveal', 'play'])('of "%s", what anybody else is sent does not depend on the traitor', (phase) => {
+    const { world } = new Game(people(6), 3, 7);
+    world.phase = phase;
+    for (const status of ['up', 'down', 'ghost'] as const) {
+      for (let viewer = 0; viewer < 6; viewer++) {
+        const seen = new Set([-1, 1, 2, 3, 4, 5].filter((t) => t !== viewer).map((traitor) => {
+          world.players.forEach((p) => p.id && Object.assign(p, { role: p.id === traitor ? 'traitor' : 'survivor', status }));
+          const frame = packFrame(world, viewer);
+          return JSON.stringify([frame, packInfo(world), [...writeSnap({ match: 1, n: 1, base: 0, tick: 1, ack: 0, events: [] }, frame, undefined)]]);
+        }));
+        expect(seen.size, `viewer ${viewer}, ${status}`).toBe(1);
+      }
+    }
+  });
+
+  it('a thief shows only the part in their hands', () => {
+    const steal = (role: 'traitor' | 'survivor') => {
+      const game = new Game(people(5), 3, 7);
+      Object.assign(game.world, { phase: 'play', killerWait: 99 });
+      const p = game.world.players[1];
+      p.role = role;
+      moveTo(p, HELM.x, HELM.z, 1.5);
+      const part = game.parts[0];
+      part.holder = IN_BOAT;
+      game.physics.takeItem(part.id);
+      game.drive(p, { ...idleInput(), feed: true });
+      // The survivor gets it by hand, to compare.
+      if (role === 'survivor') (p.carry = part.id), (part.holder = p.id);
+      game.step();
+      return JSON.stringify(packFrame(game.world, 2));
+    };
+    expect(steal('traitor')).toBe(steal('survivor'));
+  });
+
+  it('the host\'s own screen keeps the numbers nobody may see', () => {
+    const { world } = new Game(people(4), 3, 7);
+    const shown = [[19, 30], [40, 60]].map((pair) => pair.map((belly) => {
+      const w = Object.assign(structuredClone(world), { belly, hunger: belly });
+      hideSecrets(w);
+      return JSON.stringify([w.belly, w.hunger]);
+    }));
+    for (const [a, b] of shown) expect(a).toBe(b);
+  });
+});

@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { BANK, order, render } from '../src/audio/bank';
+import { RATE, loudness, peak, seeded, thinned, tone } from '../src/audio/dsp';
+import { speak } from '../src/audio/voice';
+import { tidings } from '../src/audio';
+import { Foley } from '../src/audio/foley';
+import type { Mixer } from '../src/audio/mixer';
+import { TICK } from '../src/sim/game';
+import { landHeight } from '../src/sim/island';
+import { meadow, started } from './play';
+import facade from '../src/audio.ts?raw';
+import ambience from '../src/audio/ambience.ts?raw';
+import foley from '../src/audio/foley.ts?raw';
+import score from '../src/audio/score.ts?raw';
+import rules from '../src/sim/game.ts?raw';
+
+describe('sound', () => {
+  it('has something to play for every sound the rules can ask for', () => {
+    const list = rules.match(/export type SoundName =([^;]+);/)![1];
+    const names = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(20);
+    // These are played under another name, in `Sound.play`.
+    const own = [...facade.matchAll(/case '(\w+)':/g)].map((m) => m[1]);
+    expect(names.filter((n) => !BANK[n] && !own.includes(n))).toEqual([]);
+  });
+
+  it('only plays names that exist', () => {
+    for (const code of [facade, foley, score, ambience]) for (const [, name] of code.matchAll(/\.play\('([\w-]+)'/g)) expect(BANK).toHaveProperty([name]);
+  });
+
+  it('makes everything once, and on a phone still every note of the chase', () => {
+    const all = order(99).map(String);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBe(Object.values(BANK).reduce((n, r) => n + (r.takes ?? 1), 0));
+    expect(order(2).filter(([n]) => n === 'chase-high').length).toBe(4);
+  });
+
+  it('comes out at the level written in the recipe, never over the top, silent at both ends', () => {
+    for (const name of ['click', 'step-sand', 'boot-planks', 'toe-low', 'hit-clown', 'unlock', 'pull']) {
+      const x = render(name, 0, seeded(5));
+      expect(x.every(Number.isFinite)).toBe(true);
+      expect(peak(x)).toBeLessThan(0.95);
+      expect(Math.abs(loudness(x) - BANK[name].lufs)).toBeLessThan(1.5);
+      expect(Math.abs(x[0]) + Math.abs(x[x.length - 1])).toBeLessThan(0.001);
+    }
+  });
+
+  it('keeps a loop closed when it is thinned', () => {
+    const x = tone(100, 1);
+    const y = thinned(x, 2, true);
+    expect(y.length).toBe(RATE / 2);
+    let most = 0;
+    for (let i = 1; i < y.length; i++) most = Math.max(most, Math.abs(y[i] - y[i - 1]));
+    expect(Math.abs(y[0] - y[y.length - 1])).toBeLessThan(most * 1.2);
+  });
+
+  it('hears a thrown thing land once, on any screen, as host and as guest', () => {
+    const { world } = started(2, 3);
+    const at = meadow();
+    const item = world.items.find((i) => i.kind === 'coconut')!;
+    Object.assign(world, { items: [item], props: [] });
+    const from = world.time;
+    const knocks = (fps: number, guest: boolean) => {
+      const floor = landHeight(at.x, at.z);
+      const fly = (t: number) => (t < 0.7 ? { x: at.x + 7 * t, y: floor + 1.2 + 6 * t - 11 * t * t, z: at.z } : { x: at.x + 4.9, y: floor + 0.1, z: at.z });
+      const heard: number[] = [];
+      let t = 0;
+      const mix = { ear: { x: at.x, y: floor, z: at.z, yaw: 0 }, light: false, indoors: 0, play: (name: string) => { if (name === 'coconut') heard.push(t); }, duck: () => undefined };
+      const foley = new Foley(mix as unknown as Mixer);
+      world.time = from;
+      Object.assign(item, { holder: -1, lost: 0 }, fly(0));
+      for (let n = 0; n < fps * 1.5; n++) {
+        t = n / fps;
+        // The host's world moves in whole ticks. A guest glides between two pictures of it, with a clock that jumps.
+        const ticks = Math.floor(t / TICK + 1e-6);
+        world.time = from + (guest ? Math.floor(t * 20) / 20 : ticks * TICK);
+        Object.assign(item, fly(guest ? t : ticks * TICK));
+        foley.update(1 / fps, world, 1);
+      }
+      return heard;
+    };
+    for (const guest of [false, true]) for (const fps of [30, 60, 75, 144]) {
+      const heard = knocks(fps, guest);
+      expect(heard.filter((t) => t < 0.66), `${fps} a second, ${guest ? 'guest' : 'host'}`).toEqual([]);
+      expect(heard.length, `${fps} a second, ${guest ? 'guest' : 'host'}`).toBe(1);
+    }
+  // Building the island takes seconds on a full machine.
+  }, 30_000);
+
+  it('is not fooled by what a player is called', () => {
+    expect(tidings('Backpacker is down', ['Backpacker'])).toBe('news-bad');
+    expect(tidings('Battery fitted. 2 to go', ['Ann'])).toBe('news-good');
+    expect(tidings('Ann is back', ['Ann'])).toBe('news-good');
+    expect(tidings('The Fisherman is awake', ['Ready'])).toBe('news');
+  });
+
+  it('speaks for longer when there is more to say', () => {
+    const [short, long] = ['Hello?', 'The propeller? Look by the Fishing Village.'].map((s) => speak(s, seeded(1)));
+    expect(long.wave.length).toBeGreaterThan(short.wave.length * 2);
+    expect(long.beats.length).toBeGreaterThan(short.beats.length);
+  });
+});

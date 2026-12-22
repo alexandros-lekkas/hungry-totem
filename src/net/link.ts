@@ -1,0 +1,138 @@
+/**
+ * The line between browsers. Two ways to send: `tell` always arrives, in order. `toss` may get lost, so
+ * one lost message never holds up the ones behind it.
+ */
+import { getRelaySockets, joinRoom, type Room } from 'trystero';
+import { lineOf, prove, proves } from './proof';
+
+export interface LinkEvents {
+  joined(peer: string): void;
+  /** For guests: this one has proved to be who made the room. Nobody else is to be believed, or told anything. */
+  host(peer: string): void;
+  left(peer: string): void;
+  told(peer: string, message: unknown): void;
+  tossed(peer: string, message: Uint8Array): void;
+  /** Nobody can be reached: `relays` when the internet or every relay is down, `peer` when a friend's network refuses. */
+  failed(why: 'relays' | 'peer'): void;
+}
+
+export interface Link {
+  tell(peer: string, message: object): void;
+  toss(peer: string, message: Uint8Array): void;
+  close(): void;
+  /** Somebody has answered and the line to them is being made. On a busy phone that alone can take ten seconds. */
+  making?(): boolean;
+  /** For voice chat, which goes straight between all browsers. */
+  readonly room?: Room;
+}
+export type Connect = (code: string, hosting: boolean, on: LinkEvents) => Link;
+
+/**
+ * Public relays that introduce browsers to each other. They never see the game itself.
+ * The eight fastest of Trystero's thirty on 22 Dec 2026, each asked twice from connecting to hearing itself:
+ * 140 to 450 ms. Seven of the thirty were down. More than a few have to fail before anyone notices.
+ */
+export const RELAYS = [
+  'wss://relay.snort.social', 'wss://nostrelay.circum.space', 'wss://nostr.sathoarder.com', 'wss://nostr.hifish.org',
+  'wss://nostr.azzamo.net', 'wss://relay.minibolt.info', 'wss://relay.primal.net', 'wss://relay.mostro.network',
+];
+/** Raise the number when a message changes shape, so old tabs do not join new rooms. */
+export const APP = 'hungry-totem.aflekkas.com/11';
+
+/** Bigger than any honest message. */
+const MOST_BYTES = 32768;
+/** The lossy channel has the same number on both sides, so neither has to announce it. */
+const CHANNEL = 77;
+/** This much still waiting to go out means the line is full. The next snapshot replaces this one anyway. */
+const FULL = 24000;
+
+export const connect: Connect = (code, hosting, on) => {
+  /** Every line of this room, to tell one that is coming up from one nobody has answered. */
+  const lines = new Set<RTCPeerConnection>();
+  class Line extends RTCPeerConnection {
+    constructor(config?: RTCConfiguration) {
+      super(config);
+      lines.add(this);
+    }
+  }
+  // 'none': two tabs in one browser count as two players.
+  const room = joinRoom({
+    appId: APP, identity: 'none', maxReceiveBytes: MOST_BYTES, rtcPolyfill: Line as typeof RTCPeerConnection,
+    relayConfig: { urls: RELAYS, redundancy: RELAYS.length, warnOnRelayFailure: false },
+  }, code);
+  const said = room.makeAction<any>('said');
+  const spare = room.makeAction<any>('spare');
+  /** A guest asks with nothing in it. The host answers with proof. */
+  const proof = room.makeAction<any>('proof');
+  const tries = new Map<string, number>();
+  const line = (peer: string) => lineOf(room.getPeers()[peer]?.connection ?? undefined);
+  proof.onMessage((message: unknown, { peerId }: { peerId: string }) => {
+    const nth = (tries.get(peerId) ?? 0) + 1;
+    tries.set(peerId, nth);
+    // Checking takes a moment, so nobody gets to ask for it all day.
+    if (nth > 5) return;
+    const mine = line(peerId);
+    if (hosting) void prove(code, mine).then((p) => { if (p && mine) quietly(proof.send(p, { target: peerId })); });
+    else void proves(message, code, mine).then((yes) => { if (yes && mine === line(peerId)) on.host(peerId); });
+  });
+  const channels = new Map<string, RTCDataChannel>();
+  const got = (peer: string, data: unknown) => {
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : undefined;
+    if (bytes && bytes.length <= MOST_BYTES) on.tossed(peer, bytes);
+  };
+  said.onMessage((message: unknown, { peerId }: { peerId: string }) => on.told(peerId, message));
+  spare.onMessage((message: unknown, { peerId }: { peerId: string }) => got(peerId, message));
+
+  room.onPeerJoin(({ peerId }) => {
+    try {
+      const channel = room.getPeers()[peerId]?.connection?.createDataChannel('fast', { negotiated: true, id: CHANNEL, ordered: false, maxRetransmits: 0 });
+      if (channel) {
+        channel.binaryType = 'arraybuffer';
+        channel.onmessage = (e) => got(peerId, e.data);
+        channels.set(peerId, channel);
+      }
+    } catch {
+      // The sure way works too, only less smoothly.
+    }
+    tries.delete(peerId);
+    on.joined(peerId);
+    if (!hosting) quietly(proof.send({}, { target: peerId }));
+  });
+  room.onPeerLeave(({ peerId }) => {
+    channels.delete(peerId);
+    on.left(peerId);
+  });
+  room.onError((error) => {
+    if (error.code === 'relay-failed') on.failed('relays');
+    if (error.code === 'peer-connect-failed') on.failed('peer');
+  });
+
+  const online = setTimeout(() => {
+    if (!Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) on.failed('relays');
+  }, 7000);
+
+  // A peer that just left makes a send fail. onPeerLeave deals with that.
+  const quietly = (sent: Promise<void>) => void sent.catch(() => undefined);
+  return {
+    room,
+    tell: (peer, message) => quietly(said.send(message, { target: peer })),
+    toss(peer, message) {
+      const channel = channels.get(peer);
+      if (channel?.readyState !== 'open') return quietly(spare.send(message, { target: peer }));
+      if (channel.bufferedAmount > FULL) return;
+      try {
+        channel.send(message as Uint8Array<ArrayBuffer>);
+      } catch {
+        // Closing. The room will say so.
+      }
+    },
+    making() {
+      for (const l of lines) if (l.connectionState === 'closed') lines.delete(l);
+      return [...lines].some((l) => l.remoteDescription && (l.connectionState === 'new' || l.connectionState === 'connecting'));
+    },
+    close() {
+      clearTimeout(online);
+      void room.leave();
+    },
+  };
+};

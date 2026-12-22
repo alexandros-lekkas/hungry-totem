@@ -1,0 +1,386 @@
+/**
+ * Plays finished sounds at places in the world. A sound here is one buffer going through a filter, a
+ * volume and a pan, which even a slow phone can do thirty times over.
+ *
+ *   world -> muffle -> \
+ *   body  ----------->  sum -> limiter -> safety curve -> volume -> speakers
+ *   music ----------> /
+ */
+import { clearLine, landHeight } from '../sim/island';
+import { BANK } from './bank';
+import { RATE, clamp01, db, type Wave } from './dsp';
+
+export interface Spot {
+  x: number;
+  z: number;
+  y?: number;
+}
+/** `pulse` is the heart: in the body, but it holds its beat when something loud needs the room. */
+export type Bus = 'world' | 'body' | 'pulse' | 'music' | 'ui';
+
+export interface Playing {
+  name: string;
+  /** Turns it up or down over about `seconds`. */
+  fade(to: number, seconds: number): void;
+  stop(seconds?: number): void;
+  readonly over: boolean;
+  move(at: Spot): void;
+}
+
+interface Voice extends Playing {
+  over: boolean;
+  bus: Bus;
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  loop: boolean;
+  /** Its own volume before distance. */
+  own: number;
+  at?: Spot;
+  near: number;
+  far: number;
+  tune?: BiquadFilterNode;
+  pan?: StereoPannerNode;
+  send?: GainNode;
+  /** Loudness here and now, to decide who gives way. */
+  heard: number;
+  wall: number;
+  wallAt: number;
+  /** How slowly its volume is changing, and until when. */
+  slow: number;
+  slowUntil: number;
+  ends: number;
+}
+
+export interface Options {
+  at?: Spot;
+  gain?: number;
+  rate?: number;
+  bus?: Bus;
+  /** Seconds from now. */
+  wait?: number;
+  loop?: boolean;
+  /** Start somewhere inside, for loops. */
+  from?: number;
+  fadeIn?: number;
+  near?: number;
+  far?: number;
+  /** Which take. Otherwise any but the last one used. */
+  take?: number;
+  /** Left or right, -1 to 1, for something that has no place in the world. */
+  pan?: number;
+}
+
+const MOST = 30;
+const MOST_LIGHT = 18;
+/** Quieter than this at the ear is not worth a voice. */
+const FLOOR = -62;
+
+export class Mixer {
+  readonly bus: Record<Bus, GainNode>;
+  private muffle: BiquadFilterNode;
+  private thin: BiquadFilterNode;
+  private volume: GainNode;
+  /** The layers of the night, apart from everything that happens in it. */
+  private air: GainNode;
+  /** How loud the steady things are when nothing is ducking them. */
+  private rest = 1;
+  private rooms: { night: GainNode; room: GainNode };
+  private wet: Record<'night' | 'room', GainNode>;
+  private buffers = new Map<string, AudioBuffer[]>();
+  private lastTake = new Map<string, number>();
+  private voices: Voice[] = [];
+  ear = { x: 0, y: 0, z: 0, yaw: 0 };
+  indoors = 0;
+  /** For the tests: how many voices were ever playing at once, and how many had to give way. */
+  readonly tally = { most: 0, stolen: 0, played: 0 };
+
+  constructor(readonly ctx: BaseAudioContext, readonly light: boolean) {
+    const gain = (v = 1) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    this.bus = { world: gain(), body: gain(), pulse: gain(), music: gain(), ui: gain() };
+    this.muffle = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 15000, Q: 0.5 });
+    this.thin = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 20, Q: 0.5 });
+    const sum = gain();
+    this.air = gain();
+    this.air.connect(this.bus.world);
+    this.bus.world.connect(this.muffle).connect(this.thin).connect(sum);
+    this.bus.body.connect(sum);
+    this.bus.pulse.connect(sum);
+    // Below this a small speaker only shakes.
+    this.bus.music.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 45, Q: 0.6 })).connect(sum);
+    this.bus.ui.connect(sum);
+    // The browser's compressor turns itself up to make good what it takes away. `trim` undoes that.
+    const limit = new DynamicsCompressorNode(ctx, { threshold: -14, knee: 8, ratio: 14, attack: 0.002, release: 0.16 });
+    const trim = gain(db(-3));
+    const safety = new WaveShaperNode(ctx, { curve: ceiling(), oversample: light ? 'none' : '2x' });
+    this.volume = gain(0);
+    sum.connect(limit).connect(trim).connect(safety).connect(this.volume).connect(ctx.destination);
+    this.rooms = { night: gain(), room: gain() };
+    this.wet = { night: gain(0.5), room: gain(0) };
+    this.wet.night.connect(this.muffle);
+    this.wet.room.connect(this.muffle);
+  }
+
+  get now(): number {
+    return this.ctx.currentTime;
+  }
+
+  /** Overall volume. Never jumps, because a jump is a click. */
+  loud(to: number, seconds = 0.08): void {
+    this.volume.gain.setTargetAtTime(to, this.now, seconds / 3);
+  }
+
+  /** The whole world heard from inside a barrel, or from the floor, or from beyond the grave. */
+  colour(low: number, high: number, seconds = 0.35): void {
+    if (this.tint === low + high * 1e5) return;
+    this.tint = low + high * 1e5;
+    this.muffle.frequency.setTargetAtTime(low, this.now, seconds / 3);
+    this.thin.frequency.setTargetAtTime(high, this.now, seconds / 3);
+  }
+
+  /** Everything steady steps back for a moment, so one loud thing can be loud without being louder. */
+  duck(to: number, hold: number): void {
+    this.ducks.push({ to, until: this.now + hold });
+    this.settle(0.015);
+  }
+
+  /** The deepest of the ducks counts, and each ends when it is due: a blow does not hold the night down for a whole speech. */
+  private settle(fast: number): void {
+    const { now } = this;
+    this.ducks = this.ducks.filter((d) => d.until > now).sort((a, b) => a.until - b.until);
+    const levels = this.ducks.map((_, i) => Math.min(...this.ducks.slice(i).map((d) => d.to)));
+    for (const g of [this.bus.music.gain, this.bus.pulse.gain, this.air.gain]) {
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime((levels[0] ?? 1) * this.rest, now, fast);
+      this.ducks.forEach((d, i) => g.setTargetAtTime((levels[i + 1] ?? 1) * this.rest, d.until, 0.3));
+    }
+  }
+
+  /** Turns down short sounds that are already playing. */
+  hush(which: RegExp, to: number): void {
+    for (const v of this.voices) if (!v.loop && !v.over && which.test(v.name)) { v.own *= to; v.gain.gain.setTargetAtTime(v.own * this.place(v).gain, this.now, 0.01); }
+  }
+  private tint = 0;
+  private ducks: { to: number; until: number }[] = [];
+
+  /** Everything steady steps back for as long as a friend is speaking. What the killer does stays as loud as it was. */
+  lean(to: number): void {
+    this.rest = to;
+    this.settle(to < 1 ? 0.05 : 0.3);
+  }
+
+  /** Whether the clock is going. Nothing may be started on a stopped one, or it would all come out at once later. */
+  get live(): boolean {
+    return this.ctx.state === 'running' || this.ctx instanceof OfflineAudioContext;
+  }
+
+  space(indoors: number, open: number): void {
+    this.indoors = indoors;
+    this.wet.night.gain.setTargetAtTime(0.5 * (1 - indoors) * open, this.now, 0.3);
+    this.wet.room.gain.setTargetAtTime(0.7 * indoors, this.now, 0.3);
+  }
+
+  add(name: string, take: number, wave: Wave, rate = RATE): void {
+    const buffer = new AudioBuffer({ length: wave.length, sampleRate: rate, numberOfChannels: 1 });
+    buffer.copyToChannel(wave as Float32Array<ArrayBuffer>, 0);
+    let list = this.buffers.get(name);
+    if (!list) this.buffers.set(name, (list = []));
+    list[take] = buffer;
+    if (name === 'air-night' || name === 'air-room') this.echo(name === 'air-night' ? 'night' : 'room', list);
+  }
+
+  /** Echo is ready once its left and right takes both are. */
+  private echo(which: 'night' | 'room', takes: AudioBuffer[]): void {
+    if (!takes[0] || !takes[1]) return;
+    // The convolver wants its impulse at the speed the speakers run at.
+    const ratio = takes[0].sampleRate / this.ctx.sampleRate;
+    const length = Math.floor((this.light && which === 'night' ? 0.55 : 1) * takes[0].length / ratio);
+    const both = new AudioBuffer({ length, sampleRate: this.ctx.sampleRate, numberOfChannels: 2 });
+    for (const side of [0, 1]) {
+      const from = takes[side].getChannelData(0);
+      const to = both.getChannelData(side);
+      for (let i = 0; i < length; i++) {
+        const p = i * ratio;
+        const n = Math.floor(p);
+        to[i] = (from[n] + ((from[n + 1] ?? 0) - from[n]) * (p - n)) * Math.min(1, (length - i) / 2000);
+      }
+    }
+    const node = new ConvolverNode(this.ctx, { buffer: both });
+    this.rooms[which].connect(node).connect(this.wet[which]);
+  }
+
+  has(name: string): boolean {
+    return !!this.buffers.get(name)?.length;
+  }
+
+  play(name: string, o: Options = {}): Playing | undefined {
+    const takes = this.buffers.get(name)?.filter(Boolean);
+    if (!takes?.length) return undefined;
+    let k = o.take ?? Math.floor(Math.random() * takes.length);
+    if (o.take === undefined && takes.length > 1 && k === this.lastTake.get(name)) k = (k + 1) % takes.length;
+    this.lastTake.set(name, k);
+    const r = BANK[name];
+    return this.start(name, takes[k % takes.length], r.lufs, { loop: r.loop, near: r.near, far: r.far, ...o });
+  }
+
+  /** One ear's half of a layer that has no place in the world. It starts silent. */
+  side(name: string, pan: number, from: number, take = 0): Playing | undefined {
+    const v = this.play(name, { bus: 'world', gain: 0, loop: true, from, take }) as Voice | undefined;
+    if (!v) return undefined;
+    v.pan = new StereoPannerNode(this.ctx, { pan });
+    v.gain.disconnect();
+    v.gain.connect(v.pan).connect(this.air);
+    return v;
+  }
+
+  /** Plays a buffer that is not in the bank, such as a line of speech. */
+  start(name: string, buffer: AudioBuffer, lufs: number, o: Options): Playing | undefined {
+    const { ctx } = this;
+    if (!this.live) return undefined;
+    const own = o.gain ?? 1;
+    const near = o.near ?? 4;
+    const far = o.far ?? 40;
+    const v = { name, own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
+    const here = this.place(v);
+    v.heard = lufs + 20 * Math.log10(own * here.gain + 1e-6);
+    // Loops may start silent and be turned up later.
+    if (!v.loop && v.heard < FLOOR) return undefined;
+    if (!this.room(v)) return undefined;
+
+    const at = ctx.currentTime + (o.wait ?? 0);
+    const rate = o.rate ?? 1;
+    v.src = new AudioBufferSourceNode(ctx, { buffer, loop: v.loop, playbackRate: rate });
+    v.gain = new GainNode(ctx, { gain: 0 });
+    // Volume may only move at the start for loops: a struck sound must keep its edge.
+    const fadeIn = o.fadeIn ?? (v.loop ? 0.1 : 0);
+    if (fadeIn) {
+      v.gain.gain.setTargetAtTime(own * here.gain, at, fadeIn / 3);
+      v.slow = fadeIn / 3;
+      v.slowUntil = at + fadeIn;
+    }
+    else v.gain.gain.value = own * here.gain;
+    if (v.at) {
+      v.tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: here.tune, Q: 0.4 });
+      v.pan = new StereoPannerNode(ctx, { pan: here.pan });
+      v.src.connect(v.tune).connect(v.gain).connect(v.pan).connect(v.loop && v.bus === 'world' ? this.air : this.bus[v.bus]);
+      if (!v.loop) {
+        v.send = new GainNode(ctx, { gain: here.send });
+        v.gain.connect(v.send);
+        v.send.connect(this.rooms.night);
+        // The echo of a room costs as much as all the rest, so outdoors it gets nothing to do.
+        if (this.indoors > 0.03) v.send.connect(this.rooms.room);
+      }
+    } else if (o.pan !== undefined) {
+      v.pan = new StereoPannerNode(ctx, { pan: o.pan });
+      v.src.connect(v.gain).connect(v.pan).connect(this.bus[v.bus]);
+    } else v.src.connect(v.gain).connect(this.bus[v.bus]);
+    v.ends = v.loop ? Infinity : at + buffer.duration / rate + 0.1;
+    const { gain, src } = v;
+    v.stop = (seconds = 0.05) => {
+      if (v.over) return;
+      v.over = true;
+      const t = ctx.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0, t, seconds / 5);
+      src.stop(t + seconds * 1.4);
+    };
+    v.fade = (to, seconds) => {
+      if (Math.abs(to - v.own) < 0.002) return;
+      v.own = to;
+      v.slow = seconds / 3;
+      v.slowUntil = ctx.currentTime + seconds;
+      if (!v.over) gain.gain.setTargetAtTime(to * this.place(v).gain, ctx.currentTime, seconds / 3);
+    };
+    v.move = (spot) => { v.at = spot; };
+    src.onended = () => {
+      v.over = true;
+      for (const n of [src, v.tune, gain, v.pan, v.send]) n?.disconnect();
+    };
+    src.start(at, (o.from ?? 0) % buffer.duration);
+    this.voices.push(v);
+    this.tally.played++;
+    this.tally.most = Math.max(this.tally.most, this.voices.filter((w) => !w.loop).length);
+    return v;
+  }
+
+  /** Makes room by ending the quietest sound, if it is quieter than the new one. */
+  private room(v: Voice): boolean {
+    if (v.loop || v.bus === 'music') return true;
+    const live = this.voices.filter((w) => !w.over && !w.loop && w.bus !== 'music');
+    if (live.length < (this.light ? MOST_LIGHT : MOST)) return true;
+    const least = live.reduce((a, b) => (b.heard < a.heard ? b : a));
+    if (least.heard >= v.heard) return false;
+    least.stop(0.02);
+    this.tally.stolen++;
+    return true;
+  }
+
+  /** What distance, direction and walls do to a sound. */
+  private place(v: Voice): { gain: number; pan: number; tune: number; send: number } {
+    if (!v.at) return { gain: 1, pan: 0, tune: 15000, send: 0 };
+    const { ear } = this;
+    const dx = v.at.x - ear.x;
+    const dz = v.at.z - ear.z;
+    const d = Math.hypot(dx, dz, ((v.at.y ?? ear.y) - ear.y) * 1.5);
+    const edge = clamp01((v.far - d) / (v.far * 0.35));
+    let gain = (v.near / Math.max(v.near, d)) ** 1.15 * edge * edge * (3 - 2 * edge);
+    // The high end goes first, as it does through night air.
+    let tune = 15000 / (1 + (d / 26) ** 1.6);
+    if (d > 2.5 && gain > 0.003) {
+      if (this.now - v.wallAt > 0.25 || v.wallAt < 0) {
+        const first = v.wallAt < 0;
+        v.wallAt = this.now;
+        const from = { x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) };
+        const blocked = clearLine(from, v.at) ? 0 : 1;
+        v.wall = first ? blocked : v.wall + (blocked - v.wall) * 0.6;
+      }
+      gain *= 1 - 0.42 * v.wall;
+      tune = Math.min(tune, 15000 * (1 - v.wall) + 850 * v.wall);
+    }
+    const flat = Math.hypot(dx, dz) || 1;
+    // Right beside you a sound is on both sides at once.
+    const side = (-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / flat;
+    const ahead = (dx * Math.sin(ear.yaw) + dz * Math.cos(ear.yaw)) / flat;
+    const pan = side * 0.95 * clamp01(flat / 2);
+    // Behind you it is duller and a little quieter, as ears make it.
+    if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune *= 1 - 0.55 * back; gain *= 1 - 0.2 * back; }
+    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.55 * clamp01(d / 40) + 0.2 * v.wall };
+  }
+
+  /** Follows moving sounds and moving ears. Call it about twenty times a second. */
+  update(): void {
+    if (!this.live) return;
+    const { now } = this;
+    this.voices = this.voices.filter((v) => !v.over && v.ends > now);
+    for (const v of this.voices) {
+      if (!v.at) continue;
+      const p = this.place(v);
+      v.gain.gain.setTargetAtTime(v.own * p.gain, now, now < v.slowUntil ? v.slow : 0.04);
+      v.pan!.pan.setTargetAtTime(p.pan, now, 0.04);
+      v.tune!.frequency.setTargetAtTime(p.tune, now, 0.05);
+      v.send?.gain.setTargetAtTime(p.send, now, 0.05);
+      v.heard = BANK[v.name] ? BANK[v.name].lufs + 20 * Math.log10(v.own * p.gain + 1e-6) : v.heard;
+    }
+  }
+
+  get count(): number {
+    return this.voices.length;
+  }
+
+  /** Ends everything that belongs to a match. */
+  clear(seconds = 0.4): void {
+    for (const v of this.voices) if (v.bus !== 'ui' && v.bus !== 'music') v.stop(seconds);
+  }
+}
+
+/** Leaves everything below about -4 dB alone and bends the rest so it can never pass -1 dB. */
+function ceiling(): Float32Array<ArrayBuffer> {
+  const n = 4097;
+  const curve = new Float32Array(n);
+  const [knee, top] = [0.62, 0.89];
+  for (let i = 0; i < n; i++) {
+    const v = (i / (n - 1)) * 2 - 1;
+    const m = Math.abs(v);
+    curve[i] = m <= knee ? v : Math.sign(v) * (knee + (top - knee) * Math.tanh((m - knee) / (top - knee)));
+  }
+  return curve;
+}

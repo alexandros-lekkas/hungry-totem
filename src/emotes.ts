@@ -1,0 +1,174 @@
+/**
+ * Choosing an emote: a wheel of pictures round a point. Held open with B it follows the mouse, on phones and in the
+ * room you tap one. In the room and on the results the emote goes through the lobby, in a match with your keys.
+ * What the emotes do is in sim/emotes.ts, how they look in render/emotes.ts.
+ */
+import './emotes.css';
+import type { Controls } from './input';
+import type { Lobby } from './net/lobby';
+import type { Session } from './net/session';
+import type { Stage } from './render/stage';
+import { Emote } from './sim/emotes';
+
+const SHEET = '/art/emotes.webp';
+/** Order on the sheet: the eight, then what each killer has for himself. */
+const OWN = ['fisherman', 'clown', 'hermit'];
+/** For screen readers only. */
+const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
+const REACH = 30;
+
+export class Emoting {
+  private box = document.createElement('div');
+  private ring: HTMLButtonElement[] = [];
+  private dot = document.createElement('i');
+  private x = 0;
+  private y = 0;
+  private chosen = 0;
+  private done?: (emote: number) => void;
+  private held = false;
+  private button?: HTMLButtonElement;
+
+  constructor(private controls: Controls, canvas: HTMLElement, private stage: Stage, private now: () => { session?: Session; lobby?: Lobby; playing: boolean }) {
+    const { box } = this;
+    box.id = 'emotes';
+    box.hidden = true;
+    for (let i = 0; i < 9; i++) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1 });
+      b.ariaLabel = NAMES[i];
+      b.append(document.createElement('span'));
+      b.onclick = () => this.close(i + 1);
+      this.ring.push(b);
+    }
+    box.append(this.dot, ...this.ring);
+    document.body.append(box);
+    // Beside the wheel: never mind.
+    box.addEventListener('pointerdown', (e) => { if (e.target === box) this.close(0); });
+    box.addEventListener('contextmenu', (e) => e.preventDefault());
+    controls.wheel = this;
+    addEventListener('keydown', (e) => this.key(e));
+    addEventListener('keyup', (e) => { if (e.code === 'KeyB' && this.open && this.held && this.stage.covers) this.close(this.chosen); });
+    addEventListener('pointermove', (e) => { if (this.open && this.held && this.stage.covers) this.aim(e.clientX - this.x, e.clientY - this.y); });
+    canvas.addEventListener('click', (e) => this.touchSelf(e));
+    if (controls.touch) this.addButton();
+  }
+
+  get open(): boolean { return !this.box.hidden; }
+
+  /** Called with every picture: B opens it in a match, and letting go chooses. */
+  update(): void {
+    const { controls } = this;
+    const { session, playing } = this.now();
+    const mine = session?.world.players[session.me];
+    if (this.button) this.button.hidden = !playing || !mine || mine.status !== 'up';
+    if (this.stage.covers) return;
+    const down = playing && controls.held('KeyB');
+    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), session!.world.killerLook, mine.role === 'killer');
+    else if (!down && this.held && this.open) this.close(this.chosen);
+    else if (this.open && (!playing || mine?.status !== 'up')) this.close(0);
+    this.held = down;
+  }
+
+  /** The mouse moved while the wheel is open. */
+  steer(dx: number, dy: number): void {
+    let [x, y] = [this.dx + dx, this.dy + dy];
+    const far = Math.hypot(x, y);
+    if (far > 74) [x, y] = [(x / far) * 74, (y / far) * 74];
+    this.aim(x, y);
+  }
+  private dx = 0;
+  private dy = 0;
+  /** A place on the wheel, from its middle. A stick gives it straight away. */
+  aim(x: number, y: number): void {
+    this.dx = x;
+    this.dy = y;
+    const n = this.ring.filter((b) => !b.hidden).length;
+    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1 + 0.5 / n) % 1;
+    this.chosen = Math.hypot(x, y) < REACH ? 0 : Math.floor(turn * n) + 1;
+    this.ring.forEach((b, i) => b.classList.toggle('on', i + 1 === this.chosen));
+    this.dot.style.translate = `${Math.max(-74, Math.min(74, x))}px ${Math.max(-74, Math.min(74, y))}px`;
+  }
+
+  private show(x: number, y: number, done: (emote: number) => void, look = '', own = false): void {
+    const { box, ring } = this;
+    box.style.setProperty('--sheet', `url(${SHEET})`);
+    box.classList.toggle('free', !this.controls.active || this.controls.touch);
+    ring[8].hidden = !own;
+    const n = own ? 9 : 8;
+    ring.forEach((b, i) => {
+      b.style.setProperty('--a', `${(i / n) * 360}deg`);
+      b.style.setProperty('--n', String(i < 8 ? i : 8 + Math.max(0, OWN.indexOf(look))));
+    });
+    box.hidden = false;
+    // Whole, also when you stand near the edge.
+    const room = (ring[0].offsetWidth || 80) * 2.2;
+    this.x = Math.max(room, Math.min(innerWidth - room, x));
+    this.y = Math.max(room, Math.min(innerHeight - room, y));
+    box.style.setProperty('--x', `${this.x}px`);
+    box.style.setProperty('--y', `${this.y}px`);
+    this.done = done;
+    this.aim(0, 0);
+  }
+
+  close(emote: number): void {
+    if (!this.open) return;
+    this.box.hidden = true;
+    if (emote) this.done?.(emote);
+    this.done = undefined;
+  }
+
+  // --- In the room and on the results -------------------------------------------------------------------------------
+
+  /** You on the set: in the room by your place in the list, on the results by your number. */
+  private self(): { x: number; y: number; feet: number; own: boolean; look: string } | undefined {
+    const { stage } = this;
+    if (!stage.covers || !['menu', 'lobby', 'end'].includes(stage.showing ?? '')) return;
+    const { session, lobby } = this.now();
+    const ended = stage.showing === 'end';
+    const spot = ended ? stage.spots().find((s) => s.id === session?.me) : stage.spots()[stage.showing === 'lobby' ? lobby?.me ?? 0 : 0];
+    return spot && { ...spot, own: ended && session?.world.players[session.me].role === 'killer', look: session?.world.killerLook ?? '' };
+  }
+
+  private say = (emote: number): void => {
+    const { lobby, session } = this.now();
+    const ended = this.stage.showing === 'end';
+    // In a room it shows once the host has passed it on.
+    if (lobby) lobby.emote(emote);
+    else this.stage.emote(ended ? session!.me : 0, emote);
+  };
+
+  private touchSelf(e: MouseEvent): void {
+    const me = this.self();
+    if (!me) return;
+    const tall = me.feet - me.y;
+    if (Math.abs(e.clientX - me.x) < tall * 0.3 && e.clientY > me.y - tall * 0.05 && e.clientY < me.feet + tall * 0.06) this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea')) return;
+    if (e.key === 'Escape' && this.open) return this.close(0);
+    const me = this.self();
+    if (!me) return;
+    const n = Number(/^Digit([1-9])$/.exec(e.code)?.[1] ?? 0);
+    if (n && (n < Emote.own || me.own)) this.say(n);
+    if (e.code === 'KeyB' && !this.open) {
+      this.held = true;
+      this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+    }
+  }
+
+  // --- Phones --------------------------------------------------------------------------------------------------------
+
+  private addButton(): void {
+    const b = (this.button = Object.assign(document.createElement('button'), { className: 'say', tabIndex: -1, innerHTML: '<span></span>' }));
+    b.ariaLabel = 'Emotes';
+    b.style.setProperty('--sheet', `url(${SHEET})`);
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const { session, playing } = this.now();
+      const mine = session?.world.players[session.me];
+      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), session!.world.killerLook, mine.role === 'killer');
+    });
+    document.getElementById('thumbs')?.append(b);
+  }
+}
