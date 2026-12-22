@@ -3,6 +3,7 @@
  * one lost message never holds up the ones behind it.
  */
 import { getRelaySockets, joinRoom, type Room } from 'trystero';
+import { setClock } from './clock';
 import { lineOf, prove, proves } from './proof';
 
 export interface LinkEvents {
@@ -107,6 +108,8 @@ export const connect: Connect = (code, hosting, on) => {
     if (error.code === 'peer-connect-failed') on.failed('peer');
   });
 
+  // With a new line every relay is asked again, with the right time.
+  void setClock(() => { for (const s of Object.values(getRelaySockets())) s?.close(); });
   const online = setTimeout(() => {
     if (!Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) on.failed('relays');
   }, 7000);

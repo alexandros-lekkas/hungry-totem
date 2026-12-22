@@ -60,7 +60,19 @@ const lightFiles: Plugin = {
   },
 };
 
+/** The library stamps its messages with this device's clock, which may be wrong. See src/net/clock.ts. */
+const rightTime: Plugin = {
+  name: 'right-time',
+  apply: 'build',
+  transform(code, id) {
+    if (!/@trystero-p2p\/nostr\/dist\/protocol/.test(id)) return;
+    const clock = 'const now = () => Math.floor(Date.now() / 1e3);';
+    if (!code.includes(clock)) return this.error('Trystero reads the clock in another way now. Look at rightTime in vite.config.ts.');
+    return { code: code.replace(clock, 'const now = () => Math.floor((globalThis.rightTime?.() ?? Date.now()) / 1e3);'), map: null };
+  },
+};
+
 export default defineConfig({
-  plugins: [place, rootIcon, physicsFile, lightFiles, offlineFiles],
+  plugins: [place, rootIcon, rightTime, physicsFile, lightFiles, offlineFiles],
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
 });
