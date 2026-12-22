@@ -2,7 +2,7 @@
 
 An online party game for up to eight people. **[Play it](https://hungry-totem.aflekkas.com)**
 
-You are stuck on an island at night. One player is the killer. Everyone else has to find a fuel can, a battery and a propeller, fix the boat and leave. In games of five or more, one of them may secretly be a traitor.
+You are stuck on an island at night, and it is a different island every round. One player is the killer. Everyone else has to find a fuel can, a battery and a propeller, fix the boat and leave. In games of five or more, one of them may secretly be a traitor.
 
 Somewhere on the island is a cursed totem. Pick it up and it tells you things. Feed it and it lies less. Starve it and it screams, and everyone hears where you are.
 

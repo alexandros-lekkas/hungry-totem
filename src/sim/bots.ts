@@ -4,8 +4,8 @@ import {
   type Game, type Input, type Item, type Player,
 } from './game';
 import {
-  BOAT, CAMP, DOCK, HIDING_SPOTS, PIER, PLACES,
-  clamp, clearLine, dist, groundHeight, makeRng, type Vec2,
+  BOAT, CAMP, DOCK, HELM, HIDING_SPOTS, PIER_SIZE, PLACES,
+  alongPier, clamp, clearLine, dist, groundHeight, makeRng, pierPoint, type Vec2,
 } from './island';
 
 interface Mind {
@@ -71,12 +71,13 @@ export class Bots {
   private walk(p: Player, to: Vec2, sprint: boolean, stopAt = 0.6): Input {
     const input = idleInput(p.yaw);
     let target = to;
-    const toPier = to.z > PIER.from + 1.5 && Math.abs(to.x - PIER.x) < 5;
-    const inLine = Math.abs(p.x - PIER.x) < 1;
-    if (toPier) {
-      if (p.z < PIER.from + 0.5 && !(inLine && p.z > PIER.from - 3)) target = { x: PIER.x, z: PIER.from - 1 };
-      else target = { x: PIER.x, z: Math.min(to.z, PIER.to - 1) };
-    } else if (p.z > PIER.from + 3) target = { x: PIER.x, z: PIER.from - 1 };
+    // Past the dock the only safe way is along the middle of the pier.
+    const end = alongPier(to);
+    const here = alongPier(p);
+    if (end.out > 1.5 && Math.abs(end.side) < 5) {
+      const lined = Math.abs(here.side) < 1 && here.out > -3;
+      target = here.out < 0.5 && !lined ? pierPoint(-1) : pierPoint(Math.min(end.out, PIER_SIZE.length - 1));
+    } else if (here.out > 3 && Math.abs(here.side) < 3) target = pierPoint(-1);
     const dx = target.x - p.x;
     const dz = target.z - p.z;
     const d = Math.hypot(dx, dz);
@@ -149,7 +150,8 @@ export class Bots {
   private pickPlace(p: Player): Vec2 {
     const far = PLACES.filter((q) => dist(q, p) > 8);
     const place = far[Math.floor(this.rng() * far.length)];
-    return { x: place.x + (this.rng() - 0.5) * 6, z: place.z + (place === DOCK ? 0 : (this.rng() - 0.5) * 6) };
+    if (place === DOCK) return pierPoint(0, (this.rng() - 0.5) * 6);
+    return { x: place.x + (this.rng() - 0.5) * 6, z: place.z + (this.rng() - 0.5) * 6 };
   }
 
   // --- Survivors ------------------------------------------------------------------
@@ -191,12 +193,12 @@ export class Bots {
       return input;
     }
     if (world.sailing > 0 || game.boatReady()) {
-      const input = this.walk(p, { x: PIER.x, z: BOAT.z }, true, 0.8);
+      const input = this.walk(p, HELM, true, 0.8);
       input.use = dist(p, BOAT) < 3.9 && p.role === 'survivor';
       return input;
     }
     if (p.carry >= 0 && isPart(world.items[p.carry])) {
-      const input = this.walk(p, { x: PIER.x, z: BOAT.z }, false, 0.8);
+      const input = this.walk(p, HELM, false, 0.8);
       input.tapUse = dist(p, BOAT) < 3.9;
       return input;
     }

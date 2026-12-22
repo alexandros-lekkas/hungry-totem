@@ -1,6 +1,6 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
-import { BOAT, CAMP, OBSTACLES, PIER, PLACES, dist, groundHeight, landHeight } from '../sim/island';
+import { BOAT, CAMP, MAP, OBSTACLES, PIER, PIER_SIZE, PLACES, dist, groundHeight, landHeight, pierPoint } from '../sim/island';
 import { GONE, IN_BOAT, isPart, type World } from '../sim/game';
 import { Person, faceted, makeBoat, makeFlames, makeItem, makePier, makeTotem, scenery, type Totem } from './models';
 
@@ -23,6 +23,7 @@ export class View {
   private fireLight = new THREE.PointLight('#ff9a45', 60, 22, 1.7);
   private flames = makeFlames();
   private beam = new THREE.Group();
+  private soil = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   private water: THREE.Mesh;
   private moonDisc: THREE.Mesh;
   private boat = makeBoat();
@@ -30,6 +31,9 @@ export class View {
   private items: THREE.Object3D[] = [];
   private glows: THREE.Mesh[] = [];
   private totem: Totem = makeTotem();
+  /** Everything that belongs to one island. Rebuilt when a match brings a new one. */
+  private land = new THREE.Group();
+  private landMap = -1;
   private match = new THREE.Group();
   private names: THREE.Sprite[] = [];
   private red = 0;
@@ -51,19 +55,12 @@ export class View {
     this.moon.shadow.bias = -0.0006;
     this.moon.shadow.normalBias = 0.04;
     Object.assign(this.moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 110 });
-    this.scene.add(this.sky, this.moon, this.moon.target, this.match);
-
-    this.scene.add(this.makeGround());
+    this.scene.add(this.sky, this.moon, this.moon.target, this.land, this.match);
     this.water = this.makeWater();
     this.scene.add(this.water);
-    this.plantScenery();
 
-    const pier = makePier(PIER.to - PIER.from);
-    pier.position.set(PIER.x, PIER.top, PIER.from);
-    this.boat.position.set(BOAT.x, 0.25, BOAT.z);
-    this.flames.position.set(CAMP.x, groundHeight(CAMP.x, CAMP.z), CAMP.z);
-    this.fireLight.position.copy(this.flames.position).y += 1.7;
-    this.scene.add(pier, this.boat, this.flames, this.fireLight);
+    this.boat.rotation.order = 'YXZ';
+    this.scene.add(this.boat, this.flames, this.fireLight);
 
     for (let i = 0; i < 3; i++) {
       const lamp = new THREE.PointLight('#ffd391', 0, 15, 1.6);
@@ -82,6 +79,21 @@ export class View {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  private buildLand(): void {
+    if (this.landMap === MAP) return;
+    this.landMap = MAP;
+    empty(this.land);
+    const pier = makePier(PIER_SIZE.length);
+    pier.position.set(PIER.x, PIER_SIZE.top, PIER.z);
+    pier.rotation.y = PIER.yaw;
+    this.land.add(this.makeGround(), pier);
+    this.plantScenery();
+    this.flames.position.set(CAMP.x, groundHeight(CAMP.x, CAMP.z), CAMP.z);
+    this.fireLight.position.copy(this.flames.position).y += 1.7;
+    const tower = OBSTACLES.find((o) => o.kind === 'tower')!;
+    this.beam.position.set(tower.x, groundHeight(tower.x, tower.z) + 10, tower.z);
   }
 
   private makeGround(): THREE.Mesh {
@@ -113,7 +125,7 @@ export class View {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const mesh = new THREE.Mesh(geo, this.soil);
     mesh.receiveShadow = true;
     return mesh;
   }
@@ -143,13 +155,11 @@ export class View {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      this.scene.add(mesh);
+      this.land.add(mesh);
     }
   }
 
   private makeLighthouseBeam(): void {
-    const t = OBSTACLES.find((o) => o.kind === 'tower')!;
-    this.beam.position.set(t.x, groundHeight(t.x, t.z) + 10, t.z);
     const mat = new THREE.MeshBasicMaterial({
       color: '#ffe9a8', transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
     });
@@ -175,7 +185,8 @@ export class View {
 
   /** Build the people and things for a new match. */
   begin(world: World, me: number): void {
-    this.match.clear();
+    this.buildLand();
+    empty(this.match);
     this.people = world.players.map((p) => new Person(p.role === 'killer', p.look, world.killerLook));
     this.totem = makeTotem();
     this.items = world.items.map((i) => (i.kind === 'totem' ? this.totem.root : makeItem(i.kind)));
@@ -235,8 +246,9 @@ export class View {
     this.beam.rotation.y = time * 0.45;
 
     const leaving = world.sailing > 0 && world.sailing < 2 ? 2 - world.sailing : world.phase === 'over' && world.engine >= 1 ? 2 : 0;
-    this.boat.position.set(BOAT.x, 0.25 + Math.sin(time * 1.4) * 0.07, BOAT.z + leaving * leaving * 2);
-    this.boat.rotation.set(Math.sin(time) * 0.03, 0, Math.sin(time * 1.2) * 0.05 + (world.engine > 0 ? Math.sin(time * 40) * 0.008 : 0));
+    const out = leaving * leaving * 2;
+    this.boat.position.set(BOAT.x + Math.sin(PIER.yaw) * out, 0.25 + Math.sin(time * 1.4) * 0.07, BOAT.z + Math.cos(PIER.yaw) * out);
+    this.boat.rotation.set(Math.sin(time) * 0.03, PIER.yaw, Math.sin(time * 1.2) * 0.05 + (world.engine > 0 ? Math.sin(time * 40) * 0.008 : 0));
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -256,7 +268,8 @@ export class View {
         obj.rotation.set(0, holder.yaw + (item.kind === 'totem' ? Math.PI : 0), 0);
         obj.visible = holder.hiding < 0;
       } else if (item.holder === IN_BOAT) {
-        obj.position.set(BOAT.x, 0.35 + Math.sin(time * 1.4) * 0.07, BOAT.z - 1.6 + slot++ * 0.9);
+        const seat = pierPoint(PIER_SIZE.length - 4.6 + slot++ * 0.9, 3.1);
+        obj.position.set(seat.x, 0.35 + Math.sin(time * 1.4) * 0.07, seat.z);
       } else {
         obj.position.set(item.x, item.y, item.z);
         if (item.flying) obj.rotation.x += dt * 9;
@@ -355,6 +368,16 @@ export class View {
   get element(): HTMLCanvasElement {
     return this.canvas;
   }
+}
+
+/** Takes everything out of a group and frees its graphics memory. */
+function empty(group: THREE.Group): void {
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (o instanceof THREE.Sprite) o.material.map?.dispose();
+  });
+  group.clear();
 }
 
 function nameTag(text: string): THREE.Sprite {

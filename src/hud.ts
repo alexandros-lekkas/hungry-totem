@@ -1,6 +1,6 @@
 /** Everything drawn on top of the 3D view. */
 import { BLEED_TIME, IN_BOAT, ON_GROUND, didWin, isFood, isPart, type GameEvent, type Player, type World } from './sim/game';
-import { BOAT, HIDING_SPOTS, PLACES, dist, landHeight } from './sim/island';
+import { BOAT, HIDING_SPOTS, PLACES, clamp, dist, landHeight } from './sim/island';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -14,7 +14,7 @@ export const KEY_HELP: [string, string][] = [
 
 export class Hud {
   private map = $<HTMLCanvasElement>('map').getContext('2d')!;
-  private island = this.paintIsland();
+  private island!: HTMLCanvasElement;
   private pings: { x: number; z: number; until: number }[] = [];
   private tipUntil = 0;
   private newsUntil = 0;
@@ -23,6 +23,7 @@ export class Hud {
   private cache = new Map<string, string>();
 
   begin(me: Player): void {
+    this.island = this.paintIsland();
     this.pings = [];
     this.tipUntil = this.newsUntil = this.hurt = 0;
     this.lastHp = me.hp;
@@ -118,8 +119,17 @@ export class Hud {
     c.strokeStyle = '#10212ccc';
     c.fillStyle = '#fff6e4';
     for (const p of PLACES) {
-      c.strokeText(p.name, at(p.x), at(p.z));
-      c.fillText(p.name, at(p.x), at(p.z));
+      // Two short lines, pulled in from the rim, so neighbours do not run into each other.
+      const lines = p.name.split(' ');
+      const half = Math.max(...lines.map((l) => c.measureText(l).width)) / 2;
+      const y = clamp(at(p.z), 30, 336);
+      const room = Math.max(0, Math.sqrt(172 ** 2 - (Math.abs(y - 180) + 8) ** 2) - half);
+      const x = clamp(at(p.x), 180 - room, 180 + room);
+      lines.forEach((line, i) => {
+        const ly = y + (i - (lines.length - 1) / 2) * 20 + 7;
+        c.strokeText(line, x, ly);
+        c.fillText(line, x, ly);
+      });
     }
     const dot = (x: number, z: number, r: number, color: string) => {
       c.beginPath();

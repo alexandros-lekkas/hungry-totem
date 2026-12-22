@@ -6,7 +6,7 @@ import { Lobby, cleanCode, fillWithBots, newCode, type Member } from './net/lobb
 import { HostSession, type Session } from './net/session';
 import { View } from './render/view';
 import { TICK, idleInput, type Role } from './sim/game';
-import { dist } from './sim/island';
+import { OBSTACLES, PLACES, dist } from './sim/island';
 import { startTicker } from './ticker';
 
 const params = new URLSearchParams(location.search);
@@ -26,6 +26,8 @@ let lobby: Lobby | undefined;
 /** False on the menu, where bots play in the background. */
 let playing = false;
 let finished = false;
+/** The menu always shows the same island, one where nothing blocks the view of the totem. */
+const MENU_MAP = 1;
 let practiceRole: Role = 'survivor';
 let clock = performance.now();
 let owed = 0;
@@ -61,7 +63,7 @@ function showMenu(screen: 'home' | 'solo' | 'lobby' = 'home', note = ''): void {
   playing = false;
   finished = false;
   controls.unlock();
-  session = new HostSession(fillWithBots([], 5), new Map(), -1, seed(), () => undefined);
+  session = new HostSession(fillWithBots([], 5), new Map(), -1, seed(), () => undefined, MENU_MAP);
   view.begin(session.world, -1);
   $('note').textContent = note;
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
@@ -234,6 +236,6 @@ if (invited.length === 5) {
   if (nameBox.value) openRoom(invited, false);
   else nameBox.focus();
 }
-if (params.has('test')) Object.assign(window, { game: () => ({ session, lobby, controls, view }) });
+if (params.has('test')) Object.assign(window, { game: () => ({ session, lobby, controls, view, places: PLACES, obstacles: OBSTACLES }) });
 requestAnimationFrame(draw);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js');

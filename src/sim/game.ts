@@ -3,8 +3,8 @@
  * The host's browser runs this and sends the result to everyone else.
  */
 import {
-  BOAT, CAMP, DOCK, HIDING_SPOTS, PIER, PLACES, WADE_DEPTH,
-  clamp, dist, groundHeight, makeRng, moveBody, nearestPlace,
+  BOAT, CAMP, DOCK, HIDING_SPOTS, PLACES, WADE_DEPTH,
+  buildIsland, clamp, dist, groundHeight, makeRng, moveBody, nearestPlace,
   type Place, type Vec2,
 } from './island';
 
@@ -101,6 +101,8 @@ export type SoundName =
 export type Phase = 'reveal' | 'play' | 'over';
 
 export interface World {
+  /** The number this match's island is made from. */
+  map: number;
   phase: Phase;
   time: number;
   killerLook: KillerLook;
@@ -188,12 +190,14 @@ export class Game {
   private yellClock = 0;
   private ripClock = 0;
 
-  constructor(seats: Seat[], seed: number) {
+  /** Guests are told `map` but never `seed`, which would give the roles away. */
+  constructor(seats: Seat[], seed: number, map = seed) {
+    buildIsland(map);
     this.rng = makeRng(seed);
     const players = seats.slice(0, MAX_PLAYERS).map((s, id) => this.makePlayer(s, id));
     this.dealRoles(players, seats);
     this.world = {
-      phase: 'reveal', time: 0, killerWait: KILLER_WAIT,
+      map, phase: 'reveal', time: 0, killerWait: KILLER_WAIT,
       killerLook: this.pick(['fisherman', 'clown', 'hermit'] as const),
       bloodMoon: false, belly: 55, hunger: 0, engine: 0, sailing: 0,
       players, items: this.scatterItems(),
@@ -716,6 +720,3 @@ export function didWin(p: Player, players: Player[]): boolean {
   if (p.role === 'traitor') return away === 0;
   return away * 2 < survivors.length;
 }
-
-/** Past the dock the only safe way is along the middle of the pier. */
-export const onPier = (p: Vec2) => p.z > PIER.from + 0.5 && Math.abs(p.x - PIER.x) < PIER.halfWidth + 0.5;

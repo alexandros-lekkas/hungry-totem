@@ -33,7 +33,7 @@ const RELAYS = [
   'wss://bucket.coracle.social', 'wss://relay.ditto.pub', 'wss://relay.fundstr.me', 'wss://no.str.cr',
   'wss://relay.mostro.network', 'wss://nostr.azzamo.net', 'wss://nostr.sathoarder.com', 'wss://relay.primal.net',
 ];
-const APP = 'hungry-totem.aflekkas.com/1';
+const APP = 'hungry-totem.aflekkas.com/2';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const newCode = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(5)), (n) => LETTERS[n % LETTERS.length]).join('');

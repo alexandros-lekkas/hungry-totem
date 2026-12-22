@@ -37,9 +37,15 @@ for (const [t, n] of [[chromium, 'Chrome'], [firefox, 'Firefox'], [chromium, 'Ch
     console.log(n, 'joined', Date.now() - t0, 'ms'); guests.push([n, p]);
   } catch (e) { console.log(n, 'FAILED', e.message.slice(0, 200)); }
 }
+let lastIsland = '';
 for (let round = 1; round <= 2; round++) {
   await host.click('#start');
   for (const [n, p] of guests) await until(p, () => window.game().session.world.phase === 'play' && window.game().session.me > 0).catch((e) => console.log(n, 'no start', e.message.slice(0, 100)));
+  const island = (p) => p.evaluate(() => { const g = window.game(); return JSON.stringify([g.places, g.obstacles].flat().map((o) => [o.name ?? o.kind, +o.x.toFixed(3), +o.z.toFixed(3)])); });
+  const mine = await island(host);
+  for (const [n, p] of guests) console.log('round', round, n, 'same island as host:', (await island(p)) === mine);
+  console.log('new island since last round:', mine !== lastIsland);
+  lastIsland = mine;
   const freeze = () => host.evaluate(() => { const g = window.game().session.game; g.killer.x = -50; g.killer.z = 0; g.killer.stun = 90; });
   await freeze();
   for (const [, p] of guests) await p.keyboard.down('w');

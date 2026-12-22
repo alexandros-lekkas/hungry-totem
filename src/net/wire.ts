@@ -40,10 +40,10 @@ export function visibleRole(p: Player, viewer: Player | undefined, over: boolean
 export function packWorld(world: World, viewerId: number, ack: number, items: boolean, events: GameEvent[]): Snapshot {
   const over = world.phase === 'over';
   const viewer = world.players[viewerId];
-  const { phase, time, killerLook, killerWait, bloodMoon, engine, sailing } = world;
+  const { map, phase, time, killerLook, killerWait, bloodMoon, engine, sailing } = world;
   return {
     t: 'snap', ack,
-    world: { phase, time: round(time), killerLook, killerWait: round(killerWait), bloodMoon, engine: round(engine), sailing: round(sailing) },
+    world: { map, phase, time: round(time), killerLook, killerWait: round(killerWait), bloodMoon, engine: round(engine), sailing: round(sailing) },
     players: world.players.map((p) => ({
       ...p,
       role: visibleRole(p, viewer, over),

@@ -4,6 +4,7 @@ import {
   Game, TICK, idleInput, movePlayer,
   type GameEvent, type Input, type Player, type Seat, type World,
 } from '../sim/game';
+import { buildIsland } from '../sim/island';
 import { copyMover, packInput, packWorld, unpackInput, type PackedInput, type Snapshot } from './wire';
 
 export interface Session {
@@ -18,6 +19,7 @@ export interface Session {
 }
 
 const JUMP = 4;
+const randomMap = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 /** Copies positions for drawing, blending between ticks so motion stays smooth. */
 class Display {
@@ -62,8 +64,8 @@ export class HostSession implements Session {
   private lastItems = '';
 
   constructor(seats: Seat[], peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Snapshot) => void) {
-    this.game = new Game(seats, seed);
+    private send: (peer: string, message: Snapshot) => void, map = randomMap()) {
+    this.game = new Game(seats, seed, map);
     this.bots = new Bots(this.game, seed);
     this.world = structuredClone(this.game.world);
     for (const [peer, seat] of peers) this.remotes.set(peer, { seat, queue: [], last: 0 });
@@ -160,6 +162,7 @@ export class GuestSession implements Session {
   private events: GameEvent[] = [];
 
   constructor(first: Snapshot, readonly me: number, private send: (inputs: PackedInput[]) => void) {
+    buildIsland(first.world.map);
     this.world = { ...first.world, belly: 0, hunger: 0, players: structuredClone(first.players), items: first.items ?? [] };
     this.self = structuredClone(first.players[me]);
     this.receive(first);
