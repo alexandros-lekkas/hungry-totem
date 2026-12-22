@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ELBOW_ROOM, roomy, viewFrom } from '../src/sim/arrive';
 import { Game } from '../src/sim/game';
 import { inRavine } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
 import { LONG, people, run } from './play';
+
+beforeAll(() => physicsReady);
 
 /** Bug 30: three of ten came back in the Waterfall gorge or with their nose to a rock, and saw only black. */
 describe('where people are put down', () => {
