@@ -1,8 +1,9 @@
 /**
  * Measures how fast and how big the game is, the same way every time.
- *   node tools/speed.mjs [--ref refs/climb/r0] [--parts load,places,growth,sim,weak,phone,soft] [--name r3] [--json file] [--map 7]
+ *   node tools/speed.mjs [--ref refs/climb/r0] [--parts load,places,moments,growth,sim,weak,phone,soft] [--name r3] [--json file] [--map 7]
  * Builds a copy of the working tree (or a snapshot) in a temporary folder, then waits for the graphics card alone.
  *   --src dir   build this folder instead
+ *   --query q   adds this to the address, such as quality=low
  *   --trace f   saves a Chrome trace of the loading and the first place, with readable names
  * Counts come from the browser's own graphics calls, so they stay right however the game draws (shadows and post included).
  */
@@ -93,17 +94,23 @@ const watch = (firstMap) => {
   for (const n of ['instantiate', 'instantiateStreaming']) { const was = WebAssembly[n]; WebAssembly[n] = async (...a) => { const r = await was.apply(WebAssembly, a); const m = (r.instance ?? r).exports?.memory; m && s.wasm.push(m); return r; }; }
 
   s.made = [];
+  s.sent = 0;
   const P = WebGL2RenderingContext.prototype;
   const wrap = (name, before) => { const was = P[name]; P[name] = function (...a) { before.call(this, ...a); return was.apply(this, a); }; };
-  const draw = (mode, n, many = 1) => { s.calls++; if (mode === 4) s.tris += (n / 3) * many; };
+  const draw = (mode, n, many = 1) => { s.calls++; if (mode === 4 && Number.isFinite(n * many)) s.tris += (n / 3) * many; };
   wrap('drawElements', (m, n) => draw(m, n));
   wrap('drawArrays', (m, f, n) => draw(m, n));
   wrap('drawElementsInstanced', (m, n, t, o, c) => draw(m, n, c));
   wrap('drawArraysInstanced', (m, f, n, c) => draw(m, n, c));
+  // What each shader is for, by the switches three.js puts on top of it.
+  s.shaders = [];
+  wrap('shaderSource', (sh, code) => /gl_FragColor|pc_fragColor|out /.test(code) && s.shaders.push([Math.round(performance.now()), (code.match(/#define SHADER_(TYPE|NAME) \S+/g) ?? []).map((x) => x.split(' ')[2]).join(' ') + ' ' + [...new Set((code.match(/#define (USE_\w+|DOUBLE_SIDED|FLIP_SIDED|LAND|REST|OPAQUE|ALPHA\w*|CHEAP|PLAIN|TOON|NUM_\w+ \d+)/g) ?? []).map((x) => x.slice(8)))].join(' ')]));
   wrap('createProgram', () => { s.programs++; s.made.push(Math.round(performance.now())); });
   wrap('deleteProgram', (p) => p && s.programs--);
   const bound = {};
-  const setBytes = (kind, key, n) => { const list = s[kind]; const field = kind === 'buffers' ? 'bufferBytes' : 'textureBytes'; s[field] += n - (list.get(key) ?? 0); n ? list.set(key, n) : list.delete(key); };
+  // What a texture is, for the list of the largest.
+  const label = new Map();
+  const setBytes = (kind, key, n) => { const list = s[kind]; const field = kind === 'buffers' ? 'bufferBytes' : 'textureBytes'; s[field] += n - (list.get(key) ?? 0); s.sent += n; n ? list.set(key, n) : list.delete(key); };
   const BIND = { 34962: 34964, 34963: 34965, 35345: 35368 };
   wrap('bufferData', function (target, d) { const b = BIND[target] && this.getParameter(BIND[target]); b && setBytes('buffers', b, typeof d === 'number' ? d : d?.byteLength ?? 0); });
   wrap('deleteBuffer', (b) => b && setBytes('buffers', b, 0));
@@ -111,14 +118,15 @@ const watch = (firstMap) => {
   const SIZE = { 33321: 1, 33323: 2, 32849: 3, 35905: 3, 32856: 4, 35907: 4, 34842: 8, 34836: 16, 33326: 4, 33325: 2, 33327: 4, 33328: 8, 35898: 4, 33189: 2, 33190: 4, 36012: 4, 35056: 4, 36013: 8 };
   const size = (f) => SIZE[f] ?? 4;
   const cube = (t) => (t >= 34069 && t <= 34074 ? 34067 : t);
-  wrap('texStorage2D', (t, levels, f, w, h) => bound[t] && setBytes('textures', bound[t], w * h * size(f) * (levels > 1 ? 1.33 : 1) * (t === 34067 ? 6 : 1)));
-  wrap('texStorage3D', (t, levels, f, w, h, d) => bound[t] && setBytes('textures', bound[t], w * h * d * size(f) * (levels > 1 ? 1.33 : 1)));
+  wrap('texStorage2D', (t, levels, f, w, h) => bound[t] && label.set(bound[t], `${w}x${h} ${f.toString(16)}`) && setBytes('textures', bound[t], w * h * size(f) * (levels > 1 ? 1.33 : 1) * (t === 34067 ? 6 : 1)));
+  wrap('texStorage3D', (t, levels, f, w, h, d) => bound[t] && label.set(bound[t], `${w}x${h}x${d} ${f.toString(16)}`) && setBytes('textures', bound[t], w * h * d * size(f) * (levels > 1 ? 1.33 : 1)));
   wrap('texImage2D', function (t, level, f, ...a) { const b = bound[cube(t)]; if (!b || level) return; const [w, h] = a.length > 4 ? a : [a[2]?.width ?? 0, a[2]?.height ?? 0]; setBytes('textures', b, Math.max(4, w * h * size(f) * 1.33)); });
   wrap('deleteTexture', (x) => x && setBytes('textures', x, 0));
   let rb; wrap('bindRenderbuffer', (t, x) => (rb = x));
   wrap('renderbufferStorage', (t, f, w, h) => rb && setBytes('textures', rb, w * h * size(f)));
-  wrap('renderbufferStorageMultisample', (t, n, f, w, h) => rb && setBytes('textures', rb, w * h * size(f) * Math.max(1, n)));
+  wrap('renderbufferStorageMultisample', (t, n, f, w, h) => rb && label.set(rb, `buffer ${w}x${h}x${n} ${f.toString(16)}`) && setBytes('textures', rb, w * h * size(f) * Math.max(1, n)));
   wrap('deleteRenderbuffer', (x) => x && setBytes('textures', x, 0));
+  s.label = label;
   let gl;
   const context = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (...a) { const c = context.apply(this, a); if (/webgl2/.test(a[0]) && c) gl = c; return c; };
@@ -154,7 +162,7 @@ const start = async (url, { cpu = 1, phone, people = 5, net, soft } = {}) => {
   if (net) { await cdp.send('Network.enable'); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 20e6 / 8, uploadThroughput: 5e6 / 8 }); }
   await page.addInitScript(watch, map);
   asked = [];
-  await page.goto(`${url}/?test&seed=3&people=${people}`);
+  await page.goto(`${url}/?test&seed=3&people=${people}${opt('query') ? `&${opt('query')}` : ''}`);
   await page.waitForFunction(() => window.game, null, { polling: 50, timeout: 120000 });
   return { browser, page, cdp, errors, phone };
 };
@@ -185,7 +193,7 @@ const memory = async ({ page, cdp }) => {
   const { usedSize } = await cdp.send('Runtime.getHeapUsage');
   return { heap: +(usedSize / 1048576).toFixed(1), ...(await page.evaluate(() => {
     const s = window.speed;
-    return { programs: s.programs, buffers: s.buffers.size, bufferMB: +(s.bufferBytes / 1048576).toFixed(1), textures: s.textures.size, biggest: [...s.textures.values()].sort((a, b) => b - a).slice(0, 24).map((n) => +(n / 1048576).toFixed(1)), textureMB: +(s.textureBytes / 1048576).toFixed(1), wasmMB: +(s.wasm.reduce((n, m) => n + m.buffer.byteLength, 0) / 1048576).toFixed(1), dom: document.querySelectorAll('*').length };
+    return { programs: s.programs, buffers: s.buffers.size, bufferMB: +(s.bufferBytes / 1048576).toFixed(1), textures: s.textures.size, biggest: [...s.textures].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([x, n]) => `${+(n / 1048576).toFixed(1)}: ${s.label.get(x) ?? '?'}`), textureMB: +(s.textureBytes / 1048576).toFixed(1), wasmMB: +(s.wasm.reduce((n, m) => n + m.buffer.byteLength, 0) / 1048576).toFixed(1), dom: document.querySelectorAll('*').length };
   })) };
 };
 /** Bots stand still and the killer stays away, so only the drawing differs from run to run. */
@@ -292,6 +300,72 @@ if (parts.includes('fresh') && trace) {
     await t.browser.stopTracing();
   });
 }
+/**
+ * The first time of everything that happens in a match: the longest frame, and what was made in it. `still` shows what the
+ * machine alone does. Every moment gets two seconds and a half, and happens twice, so a stop that comes only once stands out.
+ */
+const MOMENTS = {
+  still: () => {},
+  killer: (g, w, me) => { const k = w.players.find((p) => p.role === 'killer'); Object.assign(k, { x: me.x + 3, z: me.z + 5, y: me.y + 0.5, vx: 0, vz: 0, hiding: -1 }); window.game().controls.yaw = Math.atan2(3, 5); },
+  hit: (g, w, me) => { me.safe = 0; me.hp = 3; g.hurt(me, w.players.find((p) => p.role === 'killer')); },
+  splash: (g, w, me) => { const { land, pier, boat } = window.game(); let at = { x: boat.x, z: boat.z }; for (let d = 6; d < 30; d++) { const x = boat.x + ((boat.x - pier.x) || 1) / 10 * d, z = boat.z + ((boat.z - pier.z) || 1) / 10 * d; if (land(x, z) < -1.4) { at = { x, z }; break; } } Object.assign(me, at, { y: 3, vx: 0, vy: -3, vz: 0, limp: 0 }); },
+  village: () => window.go('village'),
+  house: (g, w, me) => { const { x, z } = window.game().places.find((p) => /village|hotel|hospital/i.test(p.name)); Object.assign(me, { x, z, y: Math.max(0, window.game().land(x, z)) + 0.3, vx: 0, vz: 0 }); },
+  camp: () => window.go('camp'),
+  item: (g, w, me) => { const i = w.items.find((o) => o.kind !== 'totem' && o.holder < 0); if (i) Object.assign(i, { x: me.x, z: me.z + 1, y: me.y + 1 }); },
+  down: (g, w, me) => { me.safe = 0; me.hp = 1; g.wound(me); },
+  ghost: (g, w, me) => { me.bleed = 0.05; },
+  moon: (g, w) => { w.bloodMoon = false; w.hunger = 99.99; },
+};
+/** What the page did in its longest stop: functions by all the time inside them. Build with --minify false to read the names. */
+function during({ nodes, samples, timeDeltas, startTime }, stops) {
+  const [at, long] = [...stops].sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (!(long > 60)) return;
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) for (const c of n.children ?? []) by.get(c).up = n;
+  const name = (n) => `${n.callFrame.functionName || 'anon'}:${n.callFrame.lineNumber + 1}`;
+  let time = startTime, zero;
+  const list = samples.map((s, i) => { time += timeDeltas[i]; const n = by.get(s); if (n.callFrame.functionName === 'momentMark') zero ??= time; return [n, time / 1000, (timeDeltas[i + 1] ?? 0) / 1000]; });
+  const [self, total] = [new Map(), new Map()];
+  for (const [n, t, d] of list) {
+    if (t < zero / 1000 + at - 2 || t > zero / 1000 + at + long) continue;
+    self.set(name(n), (self.get(name(n)) ?? 0) + d);
+    const seen = new Set();
+    for (let o = n; o; o = o.up) if (!seen.has(name(o))) { seen.add(name(o)); total.set(name(o), (total.get(name(o)) ?? 0) + d); }
+  }
+  const top = (m, k) => [...m].sort((a, b) => b[1] - a[1]).slice(0, k).filter((x) => x[1] > 2).map(([k, v]) => `${Math.round(v)} ${k}`).join(', ');
+  return { stop: [at, long], self: top(self, 14), total: top(total, 40) };
+}
+if (parts.includes('moments')) await part('moments', {}, async (t) => {
+  await click(t); await loaded(t); await calm(t);
+  out.moments = {};
+  const profile = args.includes('--profile');
+  if (profile) { await t.cdp.send('Profiler.enable'); await t.cdp.send('Profiler.setSamplingInterval', { interval: 500 }); }
+  for (const round of [1, 2]) for (const [name, act] of Object.entries(MOMENTS)) {
+    if (profile) await t.cdp.send('Profiler.start');
+    const r = await t.page.evaluate(async ({ act, name }) => {
+      const s = window.speed, { session, controls } = window.game(), g = session.game, w = g.world, me = w.players[0];
+      if (name === 'killer' || name === 'hit' || name === 'splash' || name === 'camp') Object.assign(me, { status: 'up', hp: 3, limp: 0, hiding: -1 });
+      if (name !== 'moon') { w.hunger = 0; if (!/ghost|down/.test(name)) w.bloodMoon = false; }
+      await new Promise((d) => setTimeout(d, 500));
+      const [made, sent, longs] = [s.made.length, s.sent, s.long.length];
+      s.frames = [];
+      // Found again in the profile, to set its clock by this one.
+      const from = performance.now();
+      (function momentMark() { while (performance.now() < from + 12); })();
+      let failed;
+      try { (0, eval)(`(${act})`)(g, w, me); } catch (e) { failed = e.message; }
+      const turn = /killer|hit|moon|down|ghost/.test(name) ? 0 : controls.yaw;
+      if (turn || name === 'camp') { const spin = setInterval(() => { controls.yaw = turn + ((performance.now() - from) / 2400) * 6.28; if (performance.now() - from > 2400) clearInterval(spin); }, 16); }
+      await new Promise((d) => setTimeout(d, 2500));
+      const f = s.frames.map((x) => x[1]).slice(1).sort((a, b) => b - a);
+      const n = (v) => Math.round(v ?? 0);
+      return { worst: n(f[0]), next: n(f[1]), middle: +(f[f.length >> 1] ?? 0).toFixed(1), stops: s.long.slice(longs).map(([at, d]) => [n(at - from), n(d)]), shaders: s.made.slice(made).map((at) => n(at - from)), which: s.shaders.filter(([at]) => at >= from).map((x) => x[1]).slice(0, 6), sentKB: n((s.sent - sent) / 1024), scripts: s.loaf.filter((l) => l[0] + l[1] > from && l[1] > 60).map((l) => [n(l[0] - from), n(l[1]), l[2].slice(0, 2)]).slice(0, 3), is: me.status, ...(failed ? { failed } : {}) };
+    }, { act: act.toString(), name });
+    if (profile) r.busy = during((await t.cdp.send('Profiler.stop')).profile, r.stops);
+    (out.moments[name] ??= []).push(r);
+  }
+});
 if (parts.some((p) => ['load', 'places', 'growth', 'sim'].includes(p))) {
   await part('main', {}, async (t) => {
     if (trace) await t.browser.startTracing(t.page, { path: trace, categories: ['devtools.timeline', 'v8.execute', 'disabled-by-default-v8.cpu_profiler', 'gpu', 'blink.user_timing'] });

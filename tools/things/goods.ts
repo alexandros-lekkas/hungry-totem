@@ -484,7 +484,7 @@ export function bandage(): Thing {
   const badge = slab(cross, 0, 0.172, 0.012);
   const disc = slab((x, y) => hypot(x, y - 0.19) - 0.142, 0, 0.162, 0.012);
   // The same cross on the end, so it is never taken for the fuel can.
-  const side = (s: Shape): Shape => (x, y, z) => (x > 0 ? 1 : s(z, y, (x + 0.125) * 1));
+  const side = (s: Shape): Shape => (x, y, z) => (x > 0 ? 1 : s(z / 0.76, 0.19 + (y - 0.19) / 0.76, (x + 0.16) / 0.76) * 0.76);
   const strap = join(bar([[-0.13, 0.37, 0], [-0.115, 0.445, 0], [-0.05, 0.47, 0], [0.05, 0.47, 0], [0.115, 0.445, 0], [0.13, 0.37, 0]], 0.021));
   const belts = join(...[-0.205, 0.205].map((x) => both(grow(bag, 0.012), (px) => abs(px - x) - 0.026)));
   const clips = join(...[-0.205, 0.205].flatMap((x) => [-1, 1].map((s) => brick([x, 0.265, s * 0.155], [0.034, 0.026, 0.014], 0.008))));

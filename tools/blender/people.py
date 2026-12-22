@@ -423,7 +423,6 @@ def beanie(pose):
     bob = grow(orb((0, 0.335, -0.012), 0.042), lambda p: 0.006 * noise(p, 60))
     beard = both(grow(_skull, 0.02), lambda p: np.maximum(p[:, 1] + 0.1 - np.maximum(np.abs(p[:, 0]) - 0.15, 0) * 1.7, -p[:, 2] - 0.0), 0.03)
     beard = melt(0.03, beard, egg((0, -0.2, 0.125), (0.13, 0.08, 0.095)), mirror(curve([(0.01, -0.092, 0.24), (0.065, -0.098, 0.235), (0.12, -0.13, 0.205)], [0.026, 0.025, 0.012], 4)))
-    beard = cut(beard, egg((0, -0.133, 0.262), (0.045, 0.013, 0.05)), 0.012)
     beard = grow(beard, lambda p: 0.012 * noise(p, (15, 6, 15), 5) + 0.004 * noise(p, (38, 9, 38), 3))
     brow = mirror(curve([(0.045, 0.062, 0.232), (0.085, 0.072, 0.228), (0.125, 0.06, 0.212)], [0.012, 0.014, 0.009], 5))
     parts += [(H, Part(join(knit, bob), 'knit:27365f', 0.0042, name='hat')), (H, Part(cuff, 'knit:2c3d6b', 0.0042)), (H, Part(beard, 'hair:6a3f24', 0.0042, name='beard')), (H, Part(brow, 'hair:5a341d', 0.003))]
@@ -752,10 +751,10 @@ def hermit(pose):
         toes = [egg((-s * (0.075 - i * 0.041), 0.036, 0.178 - abs(i - 0.7) ** 1.5 * 0.012), (0.031 if i == 0 else 0.022, 0.032, 0.042)) for i in range(5)]
         parts.append(Part(above(melt(0.012, ft, *toes), 0.004), skinc, 0.005, l['M'], name='foot'))
         parts.append(Part(melt(0.08, limb(l['hp'], l['kn'], 0.13, 0.12), limb(l['kn'], l['an'], 0.12, 0.096)), skinc, 0.007))
-    sh = [put(egg((0, 0.56, 0.01), (0.29, 0.13, 0.24)), b.P)] + [limb(l['hp'], tuple(V3(l['kn']) + (0, -0.1, 0)), 0.155, 0.168) for l in b.legs]
+    sh = [put(egg((0, 0.56, 0.01), (0.29, 0.13, 0.24)), b.P)] + [limb(l['hp'], tuple(V3(l['kn']) + (0, -0.1, 0)), 0.155, 0.168) for l in b.legs] + [orb(tuple(V3(l['kn'])), 0.155) for l in b.legs]
     sh = grow(melt(0.06, *sh), folds(0.012, (6, 4, 6), 27))
     teeth = ragged(13, 0.09, 7)
-    pants = cut(sh, join(*[limb(tuple(V3(l['kn']) * 0.45 + V3(l['an']) * 0.55), l['an'], 0.146) for l in b.legs]), 0.01)
+    pants = cut(sh, join(*[limb(tuple(V3(l['kn']) * 0.15 + V3(l['an']) * 0.85), l['an'], 0.14) for l in b.legs]), 0.01)
     f = lambda p: np.maximum(both(pants, lambda q: q[:, 1] - 0.635, 0.012)(p), (0.24 + teeth(np.abs(p[:, 0]) - 0.15, p[:, 2]) - p[:, 1]) * 0.6)
     parts.append(Part(f, 'burlap:706643', 0.006, name='shorts'))
     waist = egg((0, 0.62, 0.012), (0.29, 0.2, 0.235))

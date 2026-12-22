@@ -3,6 +3,7 @@ import { BANK, order, render } from '../src/audio/bank';
 import { RATE, loudness, peak, seeded, thinned, tone } from '../src/audio/dsp';
 import { speak } from '../src/audio/voice';
 import { tidings } from '../src/audio';
+import { Beat } from '../src/audio/score';
 import { Foley } from '../src/audio/foley';
 import type { Mixer } from '../src/audio/mixer';
 import { TICK } from '../src/sim/game';
@@ -86,6 +87,17 @@ describe('sound', () => {
     }
   // Building the island takes seconds on a full machine.
   }, 30_000);
+
+  it('keeps the beat it is given, fast or slow, and through a hitch', () => {
+    for (const gap of [0.156, 0.3, 0.9]) {
+      const clock = { now: 5 };
+      const beat = new Beat(clock);
+      const at: number[] = [];
+      for (; clock.now < 15; clock.now += 1 / 60) beat.run(true, gap, (_, wait) => at.push(clock.now + wait));
+      expect(Math.abs(at.length - 10 / gap)).toBeLessThan(3);
+      for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeCloseTo(gap, 5);
+    }
+  });
 
   it('is not fooled by what a player is called', () => {
     expect(tidings('Backpacker is down', ['Backpacker'])).toBe('news-bad');

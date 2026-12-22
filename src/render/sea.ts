@@ -30,10 +30,21 @@ const strength = (n: number, x: number, z: number) => (0.62 + 0.38 * Math.sin(n 
 
 /** How high the sea is here right now. The same sums as in the shader, so what floats sits on the water you see. */
 export function swell(x: number, z: number, time: number): number {
+  const s = -landHeight(x, z) / DOWN;
+  if (s <= 0) return 0;
+  const high = level(x, z, time, true);
+  if (s > 18 || high < 0.02) return level(x, z, time);
+  // The top of a breaker leans over towards the beach: what is here now has come from further out.
+  const [gx, gz] = [landHeight(x + 3, z) - landHeight(x - 3, z), landHeight(x, z + 3) - landHeight(x, z - 3)];
+  const lean = (high * 1.2 * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
+  return level(x - gx * lean, z - gz * lean, time);
+}
+
+function level(x: number, z: number, time: number, breaker = false): number {
   const deep = -landHeight(x, z);
   if (deep <= 0) return 0;
   let h = 0;
-  for (const w of SWELL) h += (Math.exp(Math.sin((x * w.x + z * w.z) * w.k + time * w.speed) - 1) - 0.466) * 2 * w.high;
+  if (!breaker) for (const w of SWELL) h +=(Math.exp(Math.sin((x * w.x + z * w.z) * w.k + time * w.speed) - 1) - 0.466) * 2 * w.high;
   h *= step(0.1, 2.6, deep);
   const s = deep / DOWN;
   const at = s / GAP + time / BEAT + 0.2 * Math.sin(x * 0.06 + 1) + 0.2 * Math.sin(z * 0.051) + 0.11 * Math.sin((x + z) * 0.17);
@@ -97,7 +108,7 @@ const WAVES = `
     float high = breakerAt(breakers(p, s, time / ${f(BEAT)} + wander(p)), s).x * b.g;
     float y = swellAt(p).x * smoothstep(0.1, 2.6, -b.r) * b.g + high;
     // The top leans over towards the beach.
-    vec2 q = p + b.ba * high * 1.45 * smoothstep(1.0, 5.0, s);
+    vec2 q = p + b.ba * high * 1.2 * smoothstep(1.0, 5.0, s);
     // On the beach it is a thin film that follows the sand.
     if (b.r > -0.9) {
       float under = sandAt(q);
@@ -131,7 +142,7 @@ const FROTH = `
       float lit = clamp(0.88 + (big - texture2D(spume, q + moonWay.xz * 0.03).r) * 0.8 + (small - 0.5) * 0.42 + bits * 0.25 * close, 0.5, 1.15);
     #endif
     // Two clean tones: the tops of the lumps, and what lies between them.
-    lit *= 0.74 + 0.3 * smoothstep(line + 0.3, line + 0.3 + soft * 0.8, v);
+    lit *= mix(0.74 + 0.3 * smoothstep(line + 0.3, line + 0.3 + soft * 0.8, v), 0.95, old);
     return vec2(smoothstep(line, line + soft, v) * (1.0 - 0.8 * hole), lit);
   }`;
 
@@ -146,7 +157,7 @@ export class Sea {
     time: { value: 0 }, edge: { value: 1 }, bed: { value: null as THREE.Texture | null }, sand: { value: null as THREE.Texture | null }, spume: { value: spume(PLAIN ? 128 : 256) },
     sky: { value: new THREE.Color() }, moonWay: { value: MOON_WAY }, moonColor: { value: new THREE.Color() }, red: { value: 0 },
     lamps: { value: Array.from({ length: LAMPS_SEEN }, () => new THREE.Vector4(0, 1, 0, 0)) },
-    ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, sailed: { value: 0 },
+    ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, sailed: { value: 0 }, rush: { value: 0 },
   };
   private water: THREE.Mesh;
   private patches: Patches;
@@ -177,6 +188,7 @@ export class Sea {
           uniform vec4 lamps[${LAMPS_SEEN}];
           uniform vec4 ship;
           uniform float sailed;
+          uniform float rush;
           ${WAVES}
           ${FROTH}
           // How much of a light the water throws at you. A light needs a certain slope to be seen, and ripples spread around the slope we know.
@@ -221,12 +233,12 @@ export class Sea {
           float turn = floor(beat), u = beat - turn;
           float reach = 0.7 + 3.0 * strength(turn, at), reached = 0.7 + 3.0 * strength(turn - 1.0, at);
           float run = reach * 6.75 * u * (1.0 - u) * (1.0 - u);
-          float lobes = (texture2D(spume, at * 0.045).g - 0.5) * 1.5 + (r1.g - 0.5) * 0.3;
-          float covered = s + run + lobes * min(run, 1.0);
+          float lobes = (texture2D(spume, at * 0.045).g - 0.5) * 2.6 + (r1.g - 0.5) * 1.5;
+          float covered = s + run + lobes * clamp(run, 0.4, 1.0);
           float over = smoothstep(0.0, 0.1 + away * 0.004, covered);
           // Sand it has left is dark, and dries slowly.
           float most = u < 0.3333 ? run : reach;
-          float wet = max(smoothstep(-0.05, 0.14, s + most + lobes * min(most, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
+          float wet = max(smoothstep(-0.05, 0.16 + 0.9 * u * u, s + most + lobes * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
             smoothstep(-0.05, 0.7, s + reached + lobes) * 0.65 * (1.0 - smoothstep(0.1, 1.0, u))) * sea;
 
           // Foam: a solid front, a trail that breaks up behind it, and what the last wave leaves on the sand.
@@ -245,27 +257,49 @@ export class Sea {
           drained = (1.0 - over) * sea;
 
           // The boat, and the wake behind it.
-          float trail = 0.0;
+          float trail = 0.0, boil = 0.0;
           vec2 rel = at - ship.xy;
-          float behind = -dot(rel, ship.zw), aside = abs(rel.x * ship.w - rel.y * ship.z);
-          if (behind * behind * 0.18 + aside * aside * 1.1 < 1.0) discard;
-          if (sailed > 0.05 && behind > -3.0 && behind < sailed + 2.0) {
-            float fade = exp(-max(behind, 0.0) * 0.03) * min(1.0, sailed * 0.5) * smoothstep(sailed + 2.0, sailed - 2.0, behind);
-            float arm = aside - 0.9 - (behind + 2.4) * 0.34;
-            trail = fade * max(1.15 * smoothstep(0.5 + behind * 0.025, 0.0, abs(arm + (r1.g - 0.5) * 0.5)), 0.9 * smoothstep(0.5, -0.4, aside - 0.8 - behind * 0.05) * smoothstep(1.6, 2.8, behind));
+          vec2 shift = ground.ba * run * smoothstep(6.0, -1.0, s) * 0.85;
+          // Foam lies where the wave has leaned to. On the steep front that would pull it long, so there it moves as one with the crest.
+          float tall = ${f(HIGH)} * smoothstep(18.0, 8.0, s) * (0.3 + 0.7 * smoothstep(0.0, 4.5, s)) * smoothstep(1.0, 5.0, s) * sea;
+          vec2 lace = at - shift + ground.ba * 1.2 * tall * (b.w * smoothstep(7.0, 0.0, b.y) + b.z * exp(-b.x * b.x * 0.17));
+          float behind = -dot(rel, ship.zw), across = rel.x * ship.w - rel.y * ship.z, aside = abs(across);
+          if (abs(behind) < 3.7 && aside < 2.0) {
+            // The outline of the hull where the water meets it: none inside, and a hem of foam around it.
+            float t = clamp((3.1 - behind) / 6.2, 0.0, 1.0);
+            float half1 = t < 0.45 ? 0.62 + 0.38 * sin(t * 3.4907) : cos(pow((t - 0.45) / 0.55, 1.7) * 1.5708);
+            float gap = max(aside - half1 * (0.92 + 0.3 * clamp(level, -0.4, 0.4)), abs(behind) - 3.1);
+            if (gap < -0.02) discard;
+            amount = max(amount, (0.7 + 0.3 * rush) * smoothstep(0.34 + 0.1 * sin(time * 1.4), 0.04, gap + (r1.g - 0.5) * 0.25));
+          }
+          if (rush > 0.01 && behind > -3.1 &&behind < sailed + 2.6 && aside < 3.0 + behind * 0.6) {
+            // From the bow, and how much is left of it there.
+            float b = max(behind + 2.9, 0.0),left = exp(-b * 0.04) * smoothstep(sailed + 2.6, sailed * 0.55, behind);
+            float track = dot(at, ship.zw), side = sign(across);
+            // Two arms: a sharp outer edge, and foam that thins out towards the middle.
+            float wide = 0.2 + min(b * 0.045, 0.75);
+            float arm = aside - 0.3 - b * 0.33 + (texture2D(spume, vec2(track * 0.045, side * 0.3)).g - 0.5) * min(b * 0.12, 0.7);
+            float line = max(smoothstep(wide * 0.5, 0.0, arm) * smoothstep(-wide * 1.9, 0.0, arm), 1.35 * smoothstep(wide * 0.45, wide * 0.1, abs(arm + wide * 0.1)) * smoothstep(18.0, 5.0, b)) * smoothstep(0.0, 0.8, b);
+            // What the propeller churns up.
+            float stern = behind - 3.0, band = 0.5 + stern * 0.05;
+            boil = smoothstep(-0.2, 0.6, stern) * smoothstep(band + 0.35, band * 0.4, aside + (r1.g - 0.5) * 0.3) * left;
+            float arms = line * left * (0.45 + 0.55 * rush), wash = boil * (0.46 + 0.7 * exp(-stern * 0.14));
+            trail = max(arms, wash) * min(1.0, rush * 2.0);
+            // The lumps lie along the arm.
+            if (trail > amount) lace = arms > wash ? vec2(track * 0.6, arm * 1.5 + side * 23.0) : vec2(across * 1.2, track * 0.75 - time * 0.25);
             amount = max(amount, trail);
-            slope += vec2(ship.w, -ship.z) * sign(rel.x * ship.w - rel.y * ship.z) * -arm * exp(-arm * arm) * 0.5 * fade;
+            // The arms are ridges, and between them low waves run across.
+            float ridge = arm / (wide * 1.3);
+            slope += (vec2(ship.w, -ship.z) * side * -ridge * exp(-ridge * ridge) * 0.85
+              - ship.zw * 0.2 * cos(behind * 2.1 + aside * aside * 0.12 - 0.6) * smoothstep(0.3, -0.6, arm) * smoothstep(1.5, 4.0, b)) * left * rush;
           }
 
-          vec2 shift = ground.ba * run * smoothstep(6.0, -1.0, s) * 0.85;
-          float fresher = max(trail * 0.7, max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
-          vec2 white = froth(at - shift - ground.ba * rise.x * 1.5, min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
+          float fresher = max(trail * 0.8,max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
+          vec2 white = froth(lace, min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
           // Thin foam lets the water through.
           // The foot of a breaker is in its own shadow.
           white.y *= mix(1.0, mix(0.62, 1.1, smoothstep(0.02, 0.5, rise.x)), smoothstep(1.6, 0.8, b.y) * smoothstep(0.0, 0.5, b.y) * broke2);
-          foam = white.x * smoothstep(0.04, 0.34, amount) * mix(0.62, 0.96, smoothstep(0.35, 0.95, amount));
-          // The wake holds together under its foam.
-          foam = max(foam, 0.4 * smoothstep(0.15, 0.8, trail));
+          foam = white.x * smoothstep(0.04, 0.34, amount) * mix(0.8, 0.97, smoothstep(0.35, 0.9, amount));
 
           // Water: clear at the edge, teal in the shallows, nearly black further out.
           float depth = max(level - ground.r, 0.0) * smoothstep(0.0, 0.3, s) + 0.02;
@@ -273,6 +307,8 @@ export class Sea {
           vec3 water = mix(teal, diffuseColor.rgb, smoothstep(0.1, 3.0, depth)) + teal * 0.6 * smoothstep(0.0, 0.4, open.x);
           float body = mix(0.16, 0.97, 1.0 - exp(-depth * (0.3 + 2.4 * depth)));
           water += teal * 0.8 * smoothstep(0.25, 0.9, rise.y);
+          // Air in the water makes it pale under the foam of the wake.
+          water = mix(water, mix(vec3(0.05, 0.17, 0.19), vec3(0.12, 0.03, 0.035), red), max(boil * 0.75, trail * 0.4) * min(1.0, rush * 1.5));
           // Dark in the hollow under the lip.
           water *= 1.0 - 0.6 * smoothstep(0.35, 0.8, b.y) * smoothstep(1.7, 1.0, b.y) * smoothstep(0.35, 0.8, b.w) * smoothstep(12.0, 7.0, s) * sea;
           #ifndef PLAIN
@@ -355,8 +391,14 @@ export class Sea {
           side = vec2(side.x * kind.y + side.y * kind.x, side.y * kind.y - side.x * kind.x);
           at = spot.xy + side;
           about = vec4(position.y, kind.w, spot.x + spot.y, bedAt(at).g);
-          vec3 transformed = placeAt(at) + vec3(0.0, 0.03, 0.0);
-          if (bedAt(at).r > 0.35) transformed.y = -1.0;`);
+          // Breakers lean over, so look for the water that has come to lie here.
+          vec2 lean = placeAt(at).xz - at;
+          vec3 transformed = vec3(at.x, placeAt(at - lean).y + 0.05, at.y);
+          if (bedAt(at).r > 0.35) transformed.y = -1.0;`)
+        // A little towards you, or the bigger triangles of the sea would hide it.
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(0.18, -mvPosition.z * 0.1), 0.0));
+          gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\n${WAVES}\n${FROTH}`)
         .replace('#include <color_fragment>', `
@@ -431,13 +473,8 @@ export class Sea {
       spot.setXYZW(n, px, pz, r, r);
       kind.setXYZW(n++, 0, 1, wide, much);
     };
-    if (u.ship.value.x < 1e4) {
-      const { x: sx, y: sz, z: sin, w: cos } = u.ship.value;
-      spot.setXYZW(n, sx, sz, 1.08, 2.6);
-      kind.setXYZW(n++, sin, cos, 0.7, 1);
-    }
     if (world) {
-      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05) ring(p.x, p.z, 0.18, 0.5 + Math.min(0.9, p.speed * 0.25), 0.8);
+      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05 && Math.hypot(p.x - x, p.z - z) > 0.9) ring(p.x, p.z, 0.3, 0.75 + Math.min(0.7, p.speed * 0.2), Math.hypot(p.x - x, p.z - z) < 0.6 ? 0.12 : 1); // Your own would fill the lower half of the picture.
       for (const o of world.props) if (o.y < 0.6 && landHeight(o.x, o.z) < -0.25) ring(o.x, o.z, 0.42, 0.55, 0.9);
     }
     while (n < MOVERS) ring(0, 0, 0, 0, 0);
@@ -448,10 +485,11 @@ export class Sea {
     }
   }
 
-  /** Where the boat is, and how far it has come from the pier. */
-  sail(x: number, z: number, out: number): void {
-    this.uniforms.ship.value.set(x, z, Math.sin(PIER.yaw), Math.cos(PIER.yaw));
+  /** Where the boat is, how long its wake is in metres, how strong (0 to 1), and which way it goes. */
+  sail(x: number, z: number, out: number, rush = Math.min(1, out * 0.6), yaw = PIER.yaw): void {
+    this.uniforms.ship.value.set(x, z, Math.sin(yaw), Math.cos(yaw));
     this.uniforms.sailed.value = out;
+    this.uniforms.rush.value = rush;
   }
 }
 

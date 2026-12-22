@@ -159,7 +159,7 @@ const CREEP = look(Shape.puff, '#7288a2', { alpha: 0.34, life: [1.8, 2.9], size:
 const BLUSH = new THREE.Color('#5a2430');
 const CLOSING = { ...CREEP, color: new THREE.Color('#8494ab'), alpha: 0.36, life: [3, 5] as const, size: [0.7, 1.1] as const };
 const RED_MIST = look(Shape.puff, '#7a2430', { alpha: 0.2, life: [2.4, 4], size: [0.8, 1.3], grow: 2.4, drag: 0.8, gravity: -0.06, lit: 0.5 });
-const RED_WAVE = look(Shape.ring, '#ff3a22', { bright: 0.9, alpha: 0.34, life: [2.1, 2.1], size: [1.2, 1.2], grow: 24, lit: 0, glow: 0.8 });
+const RED_WAVE = look(Shape.ring, '#ff3a22', { bright: 0.9, alpha: 0.34, life: [2.1, 2.1], size: [1.2, 1.2], grow: 24, lit: 0, glow: 0.8, stretch: 1 });
 export const ASH_FALL = look(Shape.chip, '#a3a2ad', { alpha: 0.75, life: [4, 7], size: [0.022, 0.04], gravity: 0.5, drag: 1.1, spin: 1.6 });
 const RED_EMBER = look(Shape.glow, '#ff3a10', { bright: 1.5, life: [3, 5], size: [0.026, 0.055], grow: 0.4, lit: 0, glow: 1, drag: 0.4, gravity: -0.05 });
 export const LANTERN = look(Shape.glow, '#ffbe62', { bright: 1.3, life: [5, 8], size: [0.07, 0.15], grow: 0.7, lit: 0, glow: 1, drag: 0.15, gravity: -0.03 });
@@ -820,6 +820,8 @@ export class Effects {
       const a = Math.random() * TAU;
       const r = rnd(near, far);
       const [x, z] = [cam.x + Math.sin(a) * r, cam.z + Math.cos(a) * r];
+      // The waves would cut a bank of mist off in a hard line.
+      if (l.shape === Shape.puff && landHeight(x, z) < 0.3) return;
       this.dots.spawn(l, x, Math.max(0, landHeight(x, z)) + rnd(low, high), z, vx + rnd(-0.25, 0.25), vy * rnd(0.6, 1.3), vz + rnd(-0.25, 0.25));
     };
     if (world.bloodMoon && !this.red) {

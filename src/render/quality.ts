@@ -29,7 +29,7 @@ export interface Settings {
 }
 
 const LEVELS: Record<Level, Settings> = {
-  high: { sharp: 1.5, size: 1, pixels: 9, samples: 4, fine: true, shadow: 2048, every: 1, grass: 1, reach: 1 },
+  high: { sharp: 1.5, size: 1, pixels: 9, samples: 4, fine: true, shadow: 2048, every: 2, grass: 1, reach: 1 },
   medium: { sharp: 1.25, size: 1, pixels: 1.6, samples: 2, fine: false, shadow: 1536, every: 2, grass: 0.8, reach: 0.85 },
   low: { sharp: 1, size: 1, pixels: 0.85, samples: 0, fine: false, shadow: 1024, every: 2, grass: 0.6, reach: 0.7 },
 };

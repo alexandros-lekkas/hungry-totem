@@ -18,14 +18,14 @@ const LINES: Record<Step, [say: string, help?: string]> = {
   run: ['Now run.', 'Hold it while you walk.'],
   lantern: ['Take the light. Its owner is finished with it.', 'The lantern. Beside me.'],
   part: ['That fell off your boat. I may have pushed.', 'It shines. Pick it up.'],
-  boat: ['Put it back on the boat. I will sulk.', 'End of the pier. Your boat.'],
+  boat: ['Put it back on the boat. It is your only way off.', 'End of the pier. Your boat.'],
   hide: ['He heard you. Hide!', 'Into a bush. Before he sees you.'],
   friend: ['He got {name}. Help them up.', 'Stay close and hold it.'],
   heal: ['Not you too. Run!', 'You are hurt. Find the bandage.'],
   engine: ['All parts in. Start it.', 'Hold it until it runs.'],
-  thief: ['{name} took my gift and your part. Hit them!', 'Get close. Hit {name}.'],
-  gift: ['I like you more. Keep them here for me.', 'Yes or no?'],
-  end: ['Some nights, one of you says yes.'],
+  thief: ['{name} is a traitor! They took your part. Hit them!', 'Get close. Hit {name}.'],
+  gift: ['Now you. Keep them here for me, and I let you live.', 'Yes or no?'],
+  end: ['Every night I ask one of you. You will not know who.'],
 };
 const AGAIN = 'Put it back. Quick.';
 /** Said once you sit in the bush and watch him pass. */
@@ -191,10 +191,10 @@ export class Tutorial {
 
   // --- What to do, drawn on the thing to do it with --------------------------------------------------------------
 
-  /** The same sign that hangs on the thing once you are there (render/interact.ts), so far off it already looks like itself. */
-  private deed(key: string, picture: string, hold = false, badge = ''): string {
+  /** The same sign that hangs on the thing once you are there (render/interact.ts). The key comes only when it does something. */
+  private deed(key: string, picture: string, hold = false, badge = '', near = false): string {
     const cap = this.touch ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>' : key;
-    return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}<kbd>${cap}</kbd></div>`;
+    return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}${near ? `<kbd>${cap}</kbd>` : ''}</div>`;
   }
 
   private what(world: World, lesson: Lesson, p: Player): Sign | undefined {
@@ -205,7 +205,7 @@ export class Tutorial {
       if (!this.sees(at)) return { html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : `<em class="swipe">${icon('mouse')}</em>` };
       return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${['W', 'A', 'S', 'D'].map((k) => `<kbd>${k}</kbd>`).join('')}</div>` };
     }
-    if (step === 'run' && at) return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">Shift</kbd><em>${icon('run')}</em>` };
+    if (step === 'run' && at) return { ...(this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">Shift</kbd><em>${icon('run')}</em>` };
     if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('E', 'lantern', false, 'take') };
     if (step === 'hide') {
       const free = (i: number) => !world.players.some((q) => q !== p && q.hiding === i);
@@ -222,7 +222,7 @@ export class Tutorial {
     if (step === 'thief') {
       const thief = world.players[who!];
       if (thief.carry < 0) return undefined;
-      return { at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, near: dist(p, thief) < 2.5, html: this.deed(icon('mouse'), 'fist') };
+      return { at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, near: dist(p, thief) < 2.5, html: this.deed(icon('mouse'), 'fist', false, '', dist(p, thief) < 2.5) };
     }
     if (item !== undefined && step === 'heal') {
       const i = world.items[item];

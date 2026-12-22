@@ -25,6 +25,8 @@ export interface Glow {
 const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
   new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: `varying vec2 uv0;\n${fragmentShader}`, depthTest: false, depthWrite: false, toneMapped: false, ...more });
 const target = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+/** Light in 4 bytes a pixel instead of 8: half the memory to fill, and no difference to see. */
+const THRIFTY = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const;
 
 /** Soft noise that repeats, for the mist. */
 function clouds(): THREE.DataTexture {
@@ -61,7 +63,7 @@ export class Post {
   /** The 3D picture, in light rather than screen colours. */
   readonly scene: THREE.WebGLRenderTarget;
   private air = target();
-  private blooms = Array.from({ length: 5 }, target);
+  private blooms = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(4, 4, { ...THRIFTY, depthBuffer: false }));
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private stage = new THREE.Scene();
   private quad = new THREE.Mesh(QUAD);
@@ -75,7 +77,7 @@ export class Post {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: depth });
+    this.scene = new THREE.WebGLRenderTarget(4, 4, { ...THRIFTY, samples: 4, depthTexture: depth });
     this.quad.frustumCulled = false;
     this.stage.add(this.quad);
     this.airPass = pass({
@@ -105,7 +107,7 @@ export class Post {
 
         // Soft shade where things meet.
         float open = 1.0;
-        if (fine > 0.5 && z < 45.0) {
+        if (fine > 0.5 && z < 24.0) {
           vec3 p = spot(uv0);
           vec2 px = 1.0 / size;
           vec3 right = spot(uv0 + vec2(px.x, 0.0)) - p, left = p - spot(uv0 - vec2(px.x, 0.0));
@@ -121,7 +123,7 @@ export class Post {
             float l = dot(v, v);
             shut += max(dot(v, n) / sqrt(l + 1e-4) - 0.12, 0.0) * smoothstep(reach * reach * 2.0, 0.0, l);
           }
-          open = 1.0 - min(shut / 9.0 * 2.7, 0.8) * smoothstep(45.0, 15.0, z);
+          open = 1.0 - min(shut / 9.0 * 2.7, 0.8) * smoothstep(24.0, 11.0, z);
         }
 
         // Lamps light the mist round them.
@@ -137,19 +139,23 @@ export class Post {
 
         // A walk through the low mist, with moonbeams where the leaves let them in.
         float veil = 0.0, beam = 0.0;
-        float reachAll = min(z * stretch, 46.0 + 4.0 * max(eye.y - 6.0, 0.0));
-        float steps = fine > 0.5 ? 12.0 : 7.0;
-        float before = 0.6;
-        for (float i = 0.0; i < 12.0; i++) {
+        // Nothing hangs in the air within a few steps of you, so what stands there needs no walk at all.
+        float reachAll = min(z * stretch, 34.0 + 5.0 * max(eye.y - 6.0, 0.0));
+        float steps = reachAll < 5.0 ? 0.0 : fine > 0.5 ? 9.0 : 6.0;
+        float before = 4.0;
+        for (float i = 0.0; i < 9.0; i++) {
           if (i >= steps) break;
-          float t1 = 0.6 + pow((i + 1.0) / steps, 1.7) * (reachAll - 0.6);
+          float t1 = 4.0 + pow((i + 1.0) / steps, 1.5) * (reachAll - 4.0);
           float t = mix(before, t1, speck);
           float dt = max(t1 - before, 0.0);
           before = t1;
           vec3 p = eye + way * t;
           float up = p.y - ground(p.xz);
-          float puff = texture2D(noise, p.xz * 0.021 + vec2(time * 0.006, p.y * 0.03)).r * 0.65 + texture2D(noise, p.xz * 0.067 - vec2(time * 0.011, p.y * 0.09 - time * 0.004)).r * 0.35;
-          float thick = smoothstep(0.42, 0.74, puff) * exp(-max(up - 0.2, 0.0) / 1.5) * 0.06 * (1.0 + clamp((eye.y - 6.0) * 0.25, 0.0, 5.0)) * smoothstep(7.0, 20.0, t);
+          // Separate banks, thick in the middle and as high as they are thick, with clear dark air between them.
+          float puff = texture2D(noise, p.xz * 0.018 + vec2(time * 0.0035 + p.y * 0.017, time * 0.0015 - p.y * 0.026)).r;
+          float bank = smoothstep(0.56, 0.66, puff);
+          // They float a little over the ground, so they do not end in a line on the grass.
+          float thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.5 * (1.0 + clamp((eye.y - 6.0) * 0.2, 0.0, 4.0)) * smoothstep(7.0, 16.0, t);
           vec3 toHunter = p - hunter.xyz;
           thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 6.0 - max(toHunter.y, 0.0) * 2.2) * smoothstep(0.3, 0.7, puff) * 0.3 * smoothstep(8.0, 16.0, t);
           vec3 s = (toShade * vec4(p, 1.0)).xyz;
@@ -160,20 +166,20 @@ export class Post {
         }
         float past = exp(-veil);
         float toward = max(dot(way, vec3(${MOON_WAY.toArray().map((v) => v.toFixed(4)).join(', ')})), 0.0);
-        vec3 light = mistOf(mist, way) * 1.12 * (1.0 - past);
+        vec3 light = mistOf(mist, way) * 1.9 * (1.0 - past);
         light += warm * (0.36 + 1.6 * (1.0 - past));
         light += moon * beam * (0.0002 + 0.0014 * pow(toward, 4.0));
 
         // Rays that fan out from the moon past trunks and leaves.
         if (moonAt.z > 0.0 && toward > 0.55) {
-          vec2 d = (moonAt.xy - uv0) / 14.0;
+          vec2 d = (moonAt.xy - uv0) / 10.0;
           float clear = 0.0;
           vec2 at = uv0 + d * speck;
-          for (int i = 0; i < 14; i++) {
+          for (int i = 0; i < 10; i++) {
             if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0) clear += step(0.99999, texture2D(depth, at).x);
             at += d;
           }
-          light += moon * clear / 14.0 * pow(toward, 9.0) * 0.045 * moonAt.z;
+          light += moon * clear / 10.0 * pow(toward, 9.0) * 0.045 * moonAt.z;
         }
         gl_FragColor = vec4(light, past * open);
       }`);
@@ -184,17 +190,17 @@ export class Post {
     this.up = pass({ from: { value: null }, px: { value: new THREE.Vector2() } }, `
       uniform sampler2D from; uniform vec2 px;
       void main() {
-        vec3 c = texture2D(from, uv0).rgb * 0.25;
-        c += (texture2D(from, uv0 + vec2(px.x, 0.0)).rgb + texture2D(from, uv0 - vec2(px.x, 0.0)).rgb + texture2D(from, uv0 + vec2(0.0, px.y)).rgb + texture2D(from, uv0 - vec2(0.0, px.y)).rgb) * 0.125;
-        c += (texture2D(from, uv0 + px).rgb + texture2D(from, uv0 - px).rgb + texture2D(from, uv0 + vec2(px.x, -px.y)).rgb + texture2D(from, uv0 + vec2(-px.x, px.y)).rgb) * 0.0625;
+        // Four looks between pixels weigh them 1, 2, 1 each way, as nine looks at them would.
+        vec2 h = px * 0.5;
+        vec3 c = (texture2D(from, uv0 + h).rgb + texture2D(from, uv0 - h).rgb + texture2D(from, uv0 + vec2(h.x, -h.y)).rgb + texture2D(from, uv0 + vec2(-h.x, h.y)).rgb) * 0.25;
         gl_FragColor = vec4(c * 0.85, 1.0);
       }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
     this.last = pass({
       picture: { value: this.scene.texture }, air: { value: this.air.texture }, bloom: { value: this.blooms[0].texture }, depth: { value: depth },
-      px: { value: new THREE.Vector2() }, exposure: { value: 1 }, dread: { value: 0 }, red: { value: 0 }, time: { value: 0 }, clip: { value: new THREE.Vector2() }, fine: { value: 1 },
+      px: { value: new THREE.Vector2() }, exposure: { value: 1 }, dread: { value: 0 }, red: { value: 0 }, ghost: { value: 0 }, time: { value: 0 }, clip: { value: new THREE.Vector2() }, fine: { value: 1 },
     }, `
       uniform sampler2D picture; uniform sampler2D air; uniform sampler2D bloom; uniform highp sampler2D depth;
-      uniform vec2 px; uniform vec2 clip; uniform float exposure; uniform float dread; uniform float red; uniform float time; uniform float fine;
+      uniform vec2 px; uniform vec2 clip; uniform float exposure; uniform float dread; uniform float red; uniform float ghost; uniform float time; uniform float fine;
       ${GRADE}
       float away(vec2 uv) { float d = texture2D(depth, uv).x; return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
       void main() {
@@ -203,17 +209,25 @@ export class Post {
         if (!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0);
         // The air was drawn smaller. Blend it back without bleeding over edges.
         float z = away(uv0);
-        vec4 sum = vec4(0.0);
-        float all = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          // Slower cards look at the middle and the corners only.
-          if (fine < 0.5 && abs(x) + abs(y) == 1) continue;
-          vec2 at = uv0 + (vec2(x, y) * 1.15) * px;
-          float w = 1.0 / (0.04 + abs(away(at) - z) / z);
-          sum += texture2D(air, at) * w;
-          all += w;
+        vec2 o1 = vec2(1.15, 1.15) * px, o2 = vec2(1.15, -1.15) * px;
+        vec4 off = abs(vec4(away(uv0 + o1), away(uv0 - o1), away(uv0 + o2), away(uv0 - o2)) - z) / z;
+        vec4 sum;
+        if (max(max(off.x, off.y), max(off.z, off.w)) < 0.05) {
+          // Inside one thing, which is nearly everywhere: four looks between the pixels see all nine.
+          vec2 a = 0.62 * px, b = vec2(a.x, -a.y);
+          sum = (texture2D(air, uv0 + a) + texture2D(air, uv0 - a) + texture2D(air, uv0 + b) + texture2D(air, uv0 - b)) * 0.25;
+        } else {
+          vec4 w = 1.0 / (0.04 + off);
+          sum = texture2D(air, uv0) * 25.0 + texture2D(air, uv0 + o1) * w.x + texture2D(air, uv0 - o1) * w.y + texture2D(air, uv0 + o2) * w.z + texture2D(air, uv0 - o2) * w.w;
+          float all = 25.0 + dot(w, vec4(1.0));
+          if (fine > 0.5) for (int i = 0; i < 4; i++) {
+            vec2 at = uv0 + vec2(i == 0 ? 1.15 : i == 1 ? -1.15 : 0.0, i == 2 ? 1.15 : i == 3 ? -1.15 : 0.0) * px;
+            float k = 1.0 / (0.04 + abs(away(at) - z) / z);
+            sum += texture2D(air, at) * k;
+            all += k;
+          }
+          sum /= all;
         }
-        sum /= all;
         c = c * sum.a + sum.rgb + texture2D(bloom, uv0).rgb * 0.32;
         vec2 o = uv0 - 0.5;
         float rim = dot(o, o) * 2.0;
@@ -229,6 +243,8 @@ export class Post {
         // Shadows lean to indigo and never quite reach black.
         c += vec3(0.0011, 0.0013, 0.0026) * (1.0 - c);
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+        // The dead see little colour. As a filter on the page this took longer than everything else in the frame.
+        c = min(mix(c, vec3(dot(c, vec3(0.213, 0.715, 0.072))), 0.65 * ghost) * (1.0 + 0.08 * ghost), 1.0);
         gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
       }`);
   }
@@ -269,7 +285,7 @@ export class Post {
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; hunter: THREE.Vector4; fine: boolean }): void {
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: boolean; hunter: THREE.Vector4; fine: boolean }): void {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
     if (!map) return;
@@ -329,6 +345,7 @@ export class Post {
     l.exposure.value = this.renderer.toneMappingExposure;
     l.dread.value = o.dread;
     l.red.value = o.red;
+    l.ghost.value = o.ghost ? 1 : 0;
     l.fine.value = u.fine.value;
     l.time.value = o.time;
     this.run(this.last, null);

@@ -147,6 +147,15 @@ async function measure({ page, cdp }) {
   const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.objectId });
   const { result: loose } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, returnByValue: true, functionDeclaration: `function () { const o = {}; for (const e of this) { try { if (e.isConnected) continue; } catch { continue; } const k = e.tagName + (e.className?.baseVal ?? e.className ? '.' + (e.className?.baseVal ?? e.className) : '') + (e.width ? ' ' + (e.width.baseVal?.value ?? e.width) : ''); o[k] = (o[k] ?? 0) + 1; } return Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 14)); }` });
   await cdp.send('Runtime.releaseObject', { objectId: objects.objectId });
+  // Shapes and bone pictures still on the graphics card that the scene no longer has.
+  const { result: base } = await cdp.send('Runtime.evaluate', { expression: `(() => { let o; window.game().view.scene.traverse((m) => (o ??= m.geometry)); while (!Object.hasOwn(o, 'setAttribute')) o = Object.getPrototypeOf(o); return o; })()` });
+  const { objects: shapes } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: base.objectId });
+  const { result: orphans } = await cdp.send('Runtime.callFunctionOn', { objectId: shapes.objectId, returnByValue: true, functionDeclaration: `function () {
+    const used = new Set(); window.game().view.scene.traverse((m) => used.add(m.geometry));
+    const o = {};
+    for (const g of this) if (Object.hasOwn(g, 'attributes') && !used.has(g) && g._listeners?.dispose?.length) { const k = [g.name || g.type, g.userData.keep ? 'keep' : '', g.isInstancedBufferGeometry ? 'instanced' : '', Object.keys(g.attributes).join('+'), g.attributes.position?.count].join(' '); o[k] = (o[k] ?? 0) + 1; }
+    return o; }` });
+  await cdp.send('Runtime.releaseObject', { objectId: shapes.objectId });
   const inPage = await page.evaluate(() => {
     const { view, session } = window.game();
     const { memory, programs, render } = view.renderer.info;
@@ -155,11 +164,11 @@ async function measure({ page, cdp }) {
     return { geometries: memory.geometries, inScene: seen.size, textures: memory.textures, programs: programs.length, triangles: render.triangles, calls: render.calls, gl: { ...window.mem.gl }, audioLive: window.mem.audio.live, audioMade: window.mem.audio.made, wasm: window.mem.wasm.reduce((n, w) => n + w.buffer.byteLength, 0), sizes: window.mem.textures(), sharp: view.stats.sharp, map: session?.world.map, killer: session?.world.killerLook, contexts: window.mem.contexts.length, lost: window.mem.lost, back: window.mem.back, gone: view.renderer.getContext().isContextLost() };
   });
   return {
-    heapBefore: mb(raw.usedSize), heap: mb(heap.usedSize), buffers: mb(heap.backingStorageSize ?? 0), wasm: mb(inPage.wasm), ...inPage, detached: loose.value, wasmBytes: inPage.wasm,
+    heapBefore: mb(raw.usedSize), heap: mb(heap.usedSize), buffers: mb(heap.backingStorageSize ?? 0), wasm: mb(inPage.wasm), ...inPage, detached: loose.value, orphans: orphans.value, wasmBytes: inPage.wasm,
     ...{ wasm: mb(inPage.wasm) }, listeners: metric.JSEventListeners, nodes: metric.Nodes, elements: await page.evaluate(() => document.querySelectorAll('*').length), ...(await processes()),
   };
 }
-const line = (m) => `heap ${m.heap} (raw ${m.heapBefore}) buffers ${m.buffers} wasm ${m.wasm} | geo ${m.geometries} (scene ${m.inScene}) tex ${m.textures} prog ${m.programs} | gl T${m.gl.Texture} B${m.gl.Buffer} VAO${m.gl.VertexArray} FB${m.gl.Framebuffer} P${m.gl.Program} | audio ${m.audioLive}/${m.audioMade} | listeners ${m.listeners} nodes ${m.nodes} el ${m.elements} | rss page ${m.pageRss} gpu ${m.gpuRss} vram ${m.vram} | lost ${m.lost} back ${m.back}${m.gone ? ' GONE' : ''} | ${m.killer} sharp ${m.sharp} | ${JSON.stringify(m.sizes)} | detached ${JSON.stringify(m.detached)}`;
+const line = (m) => `heap ${m.heap} (raw ${m.heapBefore}) buffers ${m.buffers} wasm ${m.wasm} | geo ${m.geometries} (scene ${m.inScene}) tex ${m.textures} prog ${m.programs} | gl T${m.gl.Texture} B${m.gl.Buffer} VAO${m.gl.VertexArray} FB${m.gl.Framebuffer} P${m.gl.Program} | audio ${m.audioLive}/${m.audioMade} | listeners ${m.listeners} nodes ${m.nodes} el ${m.elements} | rss page ${m.pageRss} gpu ${m.gpuRss} vram ${m.vram} | lost ${m.lost} back ${m.back}${m.gone ? ' GONE' : ''} | ${m.killer} sharp ${m.sharp} | ${JSON.stringify(m.sizes)} | detached ${JSON.stringify(m.detached)} | orphans ${JSON.stringify(m.orphans)}`;
 
 const ready = (page) => page.waitForFunction(() => window.game().session && window.game().view.ready && !document.getElementById('hud').hidden, null, { timeout: 90000 });
 /** To the point where people can move. */

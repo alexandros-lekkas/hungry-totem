@@ -820,13 +820,8 @@ export const VOLCANO: Kind = {
     CRAGS.length = 0;
     ring(20, 10.4, p.x, (x, z, _, i) => {
       const k = 0.5 + 0.5 * sin(i * 2.4 + p.z);
-      const r = 1.35 + 0.35 * k;
-      if (i % 5 === 0) return;
-      // On the rim, or a little inside it where a path runs along the rim.
-      const free = (q: number, room: number) => [0, room, -room].every((o) => pavedAt(p.x + x * q + o, p.z + z * q) < 0.05 && pavedAt(p.x + x * q, p.z + z * q + o) < 0.05);
-      const q = free(0.97 + k * 0.08, 2.4) ? 0.97 + k * 0.08 : 0.7;
-      if (q === 0.7 && !free(q, 1)) return;
-      const [cx, cz] = [p.x + x * q, p.z + z * q];
+      const [cx, cz, r] = [p.x + x * (0.97 + k * 0.08), p.z + z * (0.97 + k * 0.08), 1.35 + 0.35 * k];
+      if (i % 5 === 0 || [0, 2.4, -2.4].some((o) => pavedAt(cx + o, cz) > 0.05 || pavedAt(cx, cz + o) > 0.05)) return;
       const [h, high] = [landHeight(cx, cz), 2.3 + 2.9 * (0.5 + 0.5 * sin(i * 1.7 + p.x))];
       CRAGS.push({ x: cx, z: cz, y: h, r, high });
       SOLIDS.push({ x: cx, z: cz, y0: h - 1, y1: h + high * 0.85, r: r * 0.95, hx: 0, hz: 0, sin: 0, cos: 1, bounce: 0 });

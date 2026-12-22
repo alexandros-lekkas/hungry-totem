@@ -7,7 +7,8 @@ import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
-import { mainOffer, ownOffer } from './sim/offer';
+import { ownOffer } from './sim/offer';
+import { thumbOffer } from './thumb';
 import { SIGN_NAMES, icon as sign, type IconName } from './ui';
 
 /** What the thumbs can do to the game. */
@@ -46,7 +47,7 @@ const drawn = (inside: string) => `<svg class="ui-icon" xmlns="http://www.w3.org
 /** Pictures only a button needs: what happens, not what it is called. */
 const OWN: Record<string, string> = {
   jump: drawn('<path d="M24 32V8M12 19L24 7l12 12" stroke-width="7"/><path d="M9 42h30" stroke-width="5"/>'),
-  throw: drawn('<path d="M7 41C8 23 19 13 36 15" stroke-width="6.5"/><path d="M28 5l11 10-10 10" stroke-width="6.5"/>'),
+  throw: drawn('<path d="M5 42C6 32 11 25 19 21" stroke-width="5.5"/><path d="M17 44c0-6 3-11 8-14" stroke-width="5"/><path d="M4 28c2-5 6-9 11-11" stroke-width="5"/><circle cx="33" cy="16" r="10.5" fill="currentColor" stroke-width="3"/>'),
   swipe: drawn('<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>'),
   bush: drawn(`<path d="M8 41c-6-3-6-13 1-15 0-8 8-12 13-8 5-6 16-3 16 6 8 1 9 13 2 17z" fill="#8fa54a" stroke="${EDGE_INK}" stroke-width="3.6"/><path d="M13 27c2-4 6-5 9-3M30 24c3-1 6 1 7 4" stroke="#b9cb70" stroke-width="3"/><g fill="#fff6e2" stroke="${EDGE_INK}" stroke-width="2.6"><ellipse cx="19.500" cy="33" rx="4.2" ry="4.800"/><ellipse cx="30.500" cy="33" rx="4.2" ry="4.800"/></g><g fill="${EDGE_INK}" stroke="none"><circle cx="20.500" cy="33.500" r="1.900"/><circle cx="31.500" cy="33.500" r="1.900"/></g>`),
   tell: drawn(`<path d="M5 21C5 11 13 5 24 5s19 6 19 16-8 15-19 15h-4l-9 7 1-10C8 30 5 26 5 21z" fill="#b596e0" stroke="${EDGE_INK}" stroke-width="3.4"/><path d="M14 31c0-12 3-21 10-21s10 9 10 21z" fill="#3a2a3c" stroke="${EDGE_INK}" stroke-width="2.4"/><g fill="#fff" stroke="none"><ellipse cx="20.500" cy="21" rx="2.200" ry="3.200"/><ellipse cx="27.500" cy="21" rx="2.200" ry="3.200"/></g>`),
@@ -107,7 +108,13 @@ export class Touch {
     addEventListener('pointermove', (e) => this.move(e));
     addEventListener('pointerup', (e) => this.leave(e, true));
     addEventListener('pointercancel', (e) => this.leave(e, false));
-    addEventListener('resize', () => this.rest());
+    // Turning the phone lets go. A browser bar that comes or goes only changes the height, and must not stop a run.
+    let wide = innerWidth;
+    addEventListener('resize', () => {
+      if (innerWidth === wide) return;
+      wide = innerWidth;
+      this.rest();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.playing) this.hands.unlock();
     });
@@ -286,7 +293,8 @@ export class Touch {
     if (!deed) return;
     if (old?.picture !== deed.picture) {
       const span = b.firstElementChild!;
-      span.innerHTML = deed.picture;
+      // Painted at once: a gold button without its picture says nothing.
+      span.innerHTML = deed.picture.replaceAll('<img ', '<img decoding="sync" ');
       // Restarts the small jump that says "this has changed".
       if (deed.tone !== 'plain') span.getAnimations().forEach((a) => { a.cancel(); a.play(); });
     }
@@ -324,7 +332,7 @@ export class Touch {
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
-    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon(own.uses!)}<em>${icon('take')}</em>`, name: own.text, tone: 'gold' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), tone: own && !own.lesson ? 'gold' : 'plain' } : undefined);
+    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon(own.uses!)}<em>${icon('take')}</em>`, name: own.text, tone: 'gold' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` } : {}), tone: own && !own.lesson ? 'gold' : 'plain' } : undefined);
     this.toss.classList.toggle('food', !held);
     if (trick) this.full(this.trick, 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     this.lamp.hidden = !up || p.role === 'killer';
@@ -358,13 +366,14 @@ export class Touch {
     const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: killer ? 'Swing' : 'Hit', tone: prey ? 'red' : 'plain' };
     const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
     if (free && prey && p.carry < 0) return swing;
-    const offer = mainOffer(world, p);
+    const offer = thumbOffer(world, p);
     if (offer) {
       const { does, uses, hold, share, text } = offer;
       // The thing itself is the bigger picture when it is about taking it.
       const [big, small] = does === 'take' && uses ? [uses, 'take'] : does === 'hide' ? ['bush', uses] : [does, uses];
       const key = offer.key === 'hit' ? 'Click' : offer.key === 'grab' ? 'KeyQ' : offer.key === 'Space' ? 'Space' : `Key${offer.key}`;
-      return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold, share };
+      // The hands stay shut by themselves here, so a tap is enough to grab.
+      return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
     }
     if (p.status === 'ghost') return p.trick > 0 ? plain('KeyF', 'ghost', 'Boo') : { key: 'KeyF', picture: icon('ghost'), name: 'Boo', tone: 'gold' };
     if (!free) return undefined;

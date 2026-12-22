@@ -42,6 +42,7 @@ const SCENES = {
   hit: ['survivor', `(() => { ${near} t.world().killerWait = 0; t.put(t.sim().killer, o.x, o.z + 1.5, 3.14, { stun: 99 }); })()`],
   crate: ['survivor', `(() => { const g = window.game(); const p = t.world().players[0]; const o = t.world().props.map((q) => ({ q, d: Math.abs(q.y) })).find(({ q }) => g.land(q.x, q.z) > 0.5 && Math.abs(q.y - g.land(q.x, q.z)) < 0.7).q; t.put(p, o.x, o.z - 1.1); t.aim(0, 0.3); t.sim().killer.stun = 99; })()`],
   down: ['survivor', `(() => { ${near} Object.assign(p, { status: 'down', bleed: 25, hp: 0 }); })()`],
+  between: ['survivor', `(() => { const h = window.game().hides.find((h) => h.kind === 'locker' || h.kind === 'bush'); const p = t.world().players[0]; const [x, z] = [Math.sin(h.turn), Math.cos(h.turn)]; Object.assign(p, { carry: -1, grip: -1, food: 0 }); t.put(p, h.x + x * 1.5, h.z + z * 1.5); t.aim(h.turn, 0.4); const o = t.world().props[0]; Object.assign(o, { x: p.x + x * 1.1, z: p.z + z * 1.1, y: p.y + 0.5 }); t.sim().physics.put(t.world().props, t.world().items); t.sim().killer.stun = 99; })()`],
   ghost: ['survivor', `(() => { ${near} Object.assign(p, { status: 'ghost', hp: 0 }); })()`],
   killer: ['killer', `(() => { const p = t.world().players[0]; const o = t.open(0, 0, 5); t.world().killerWait = 0; t.put(p, o.x, o.z); t.aim(0); })()`, 'walk'],
   swing: ['killer', `(() => { const p = t.world().players[0]; const o = t.open(0, 0, 5); t.world().killerWait = 0; t.put(p, o.x, o.z); t.aim(0); t.put(t.world().players[1], o.x + 0.5, o.z + 2, 3, { stun: 9 }); })()`],
@@ -184,6 +185,11 @@ async function check(phone) {
   say(hid.hiding >= 0, `${phone}: hide`);
   await tap('#thumbs .act');
   say((await me()).hiding < 0, `${phone}: come out`);
+  await stage(SCENES.between[1]); await wait(500);
+  await tap('#thumbs .act');
+  const grip = await page.evaluate(() => { const p = window.game().session.world.players[0]; return [p.grip, p.hiding]; });
+  say(grip[0] >= 0 && grip[1] < 0, `${phone}: grabs a crate beside a hiding place (${grip})`);
+  await tap('#thumbs .act');
   const lit = (await me()).lantern; await tap('#thumbs .lamp');
   say((await me()).lantern !== lit, `${phone}: lantern`);
   await stage(SCENES.help[1]); await wait(400);
@@ -194,6 +200,11 @@ async function check(phone) {
   const paused = await page.evaluate(() => !document.getElementById('pause').hidden);
   await page.tap('#resume'); await wait(200);
   say(paused && (await me()).active, `${phone}: pause and resume`);
+  // A browser bar that comes or goes changes the height, and the run goes on.
+  await finger.down(1, sx, sy); await finger.move(1, sx, sy - 60);
+  await page.setViewportSize({ width, height: height - 50 }); await wait(700);
+  say((await me()).speed > 3, `${phone}: still runs when the browser bar moves (${(await me()).speed})`);
+  await finger.up(1); await page.setViewportSize({ width, height }); await wait(400);
   // Turning the phone round lets go of everything.
   await finger.down(1, sx, sy); await finger.move(1, sx, sy - 60);
   await page.setViewportSize({ width: height, height: width }); await wait(600);
@@ -204,7 +215,7 @@ async function check(phone) {
 
 const given = args.filter((a, i) => !a.startsWith('--') && !['--out', '--dist', '--on'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
 for (const phone of opt('on', 'iphone,iphone-home-wide').split(',')) {
-  if (!given.length || given.includes('check')) await check(phone).catch((e) => say(false, `${phone}: check stopped: ${e.message.slice(0, 300)}`));
+  if (!given.length || given.some((n) => n === 'check' || n === 'between')) await check(phone).catch((e) => say(false, `${phone}: check stopped: ${e.message.slice(0, 300)}`));
   let at;
   let role;
   for (const name of given.length ? given.filter((n) => n !== 'check') : Object.keys(SCENES)) {

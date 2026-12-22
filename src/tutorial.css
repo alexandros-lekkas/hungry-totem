@@ -35,6 +35,10 @@
 #night em.stick { width: 92px; height: 92px; border-radius: 50%; background: #24161a80; box-shadow: inset 0 0 0 4px #ffe9c49c; }
 #night em.stick > i { position: absolute; inset: 22px; background: url(./ui/peg.svg) center / contain no-repeat; }
 #night em.swipe { width: 76px; height: 76px; }
+/* To the sides, not a click. */
+#night em.swipe::before, #night em.swipe::after { content: ''; position: absolute; top: 24px; border: 14px solid transparent; }
+#night em.swipe::before { right: 88px; border-right-color: var(--gold); }
+#night em.swipe::after { left: 88px; border-left-color: var(--gold); }
 /* The very stick it is about */
 #hud:is([data-night=walk], [data-night=run]) #thumbs .stick { opacity: 1; }
 

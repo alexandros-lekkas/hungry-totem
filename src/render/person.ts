@@ -5,6 +5,7 @@ import { Pose } from '../sim/move';
 import { clamp, floorAt } from '../sim/island';
 import { ARM, BONES, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
+import { Face } from './faces';
 import { FirstPerson, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, step, type Mood } from './motion';
 import { proportion, type Frame, type Outfit } from './outfits';
@@ -99,10 +100,8 @@ Motion.ground = (x, z, y) => {
   return Math.abs(at - y) < 0.5 ? at : y;
 };
 
-const eyeShape = new THREE.SphereGeometry(1, 16, 12);
-eyeShape.userData.keep = true;
-const EYE = new THREE.MeshStandardMaterial({ color: '#d6d4d0', emissive: '#ffffff', emissiveIntensity: 0.22, roughness: 0.6 });
-const GLOW = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.0, 2.5), fog: false });
+const EYE = new THREE.MeshStandardMaterial({ color: '#d6d4d0', emissive: '#ffffff', emissiveIntensity: 0.1, roughness: 0.6 });
+const GLOW = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.2, 1.0), fog: false });
 const GHOST = rimmed(new THREE.MeshStandardMaterial({ color: '#bfe0ff', emissive: '#6fa8e8', emissiveIntensity: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), 1.5);
 /** Your own body in your own view: it only throws a shadow. */
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
@@ -142,7 +141,7 @@ export class Person {
   private weapon?: THREE.Mesh;
   private own?: FirstPerson;
   private signs?: Signs;
-  private eyes = new THREE.Group();
+  private face: Face;
   private size: number;
   private f: Frame;
   private motion: Motion;
@@ -188,23 +187,20 @@ export class Person {
     this.mesh.bind(new THREE.Skeleton(this.bones, inverse), new THREE.Matrix4());
     this.root.scale.setScalar(this.size);
     const e = body.outfit.eyes;
-    const k = body.outfit.build?.head ?? 1;
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(eyeShape, e.glow ? GLOW : EYE);
-      eye.position.set(s * e.x * k, 0, 0);
-      eye.rotation.y = s * 0.32;
-      eye.scale.set(e.w * k, e.h * k, 0.016);
-      this.eyes.add(eye);
-    }
-    this.eyes.position.set(0, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, e.z * k);
-    this.eyes.name = 'eyes';
-    this.bones[HEAD].add(this.eyes);
+    this.face = new Face(body, e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
+    this.bones[HEAD].add(this.face.eyes);
     if (body.weapon) {
       this.weapon = new THREE.Mesh(body.weapon, HELD);
       this.weapon.castShadow = true;
       thrifty(this.weapon);
       this.root.add(this.weapon);
     }
+  }
+
+  /** Before this person is dropped: their own shapes leave the graphics card. */
+  dispose(): void {
+    this.face.dispose();
+    this.mesh.skeleton.dispose();
   }
 
   get ready(): boolean {
@@ -245,7 +241,7 @@ export class Person {
     this.motion.update(p, this.root, mood, dt, time, this.first);
 
     const loose = p.limp > 0;
-    this.eyes.visible = !this.first;
+    this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');
     // Weak machines go without your own shadow.
     this.mesh.castShadow = !this.ghost;
     this.mesh.visible = !(this.first && (this.ghost || PLAIN));
@@ -304,6 +300,14 @@ export class Person {
     }
     thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
     if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+  }
+
+  /** The same body, from now on measured from somewhere else: the boat it leapt into (finale.ts). */
+  moved(p: Player): void {
+    this.centre.set(p.x, p.y + 0.8 * this.size, p.z);
+    this.lastY = p.y;
+    this.climbs = 0;
+    this.motion.moved(p);
   }
 
   /** The swing of this killer hit something. */
@@ -418,7 +422,6 @@ export class Person {
     const says = m.acting.signs;
     if (this.signs || says[0] || says[1]) (this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, f)).update(says, !this.first, this.bones, this.hands, CHEST_Q);
     this.wasFirst = this.first;
-    this.eyes.scale.y = m.lid;
 
     const held = this.weapon;
     if (!held) return;
@@ -500,6 +503,14 @@ export class Person {
     }
     this.lean.copy(bob).sub(handAt);
     this.lampTurn.setFromUnitVectors(DOWN, WAY.copy(bob).sub(handAt).normalize()).multiply(TMP_Q.setFromAxisAngle(UP, p.yaw));
+  }
+
+  /** A body as a ghost, never seen, to get its shader ready. */
+  spirit(): THREE.Mesh {
+    const mesh = this.mesh.clone();
+    mesh.material = GHOST;
+    mesh.visible = mesh.castShadow = false;
+    return mesh;
   }
 
   private haunt(): void {

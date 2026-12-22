@@ -992,7 +992,8 @@ export class SurvivorBrain implements Brain {
       // Half of them left behind is all it wants.
       const crew = world.players.filter((q) => q.role === 'survivor');
       const aboard = crew.filter((q) => (q.status === 'up' || q.status === 'down') && dist(q, BOAT) < ABOARD).length;
-      return this.now > this.turn && aboard * 2 < crew.length;
+      // Not at once: the others get their run for it.
+      return this.now > this.turn && world.sailing < 45 && aboard * 2 < crew.length;
     }
     // It is coming down the pier, and some people think of themselves first.
     const t = this.threat;
@@ -1162,8 +1163,8 @@ export class SurvivorBrain implements Brain {
   }
 
   private nowhere(): Vec2 {
-    const { bots, p } = this;
-    const far = [...bots.haunts].filter((h) => dist(h, BOAT) > 70 && dist(h, p) < 90);
+    const { bots } = this;
+    const far = [...bots.haunts].filter((h) => dist(h, BOAT) > 45 && dist(h, BOAT) < 85);
     const h = far.length ? far[Math.floor(bots.rng() * far.length)] : bots.haunts[0];
     return bots.spot(h, 30, 14) ?? h;
   }

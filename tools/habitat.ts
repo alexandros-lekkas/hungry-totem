@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { View } from '../src/render/view';
 import { Game } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
-import { DECOR, PLACES, landHeight, pierPoint } from '../src/sim/island';
+import { DECOR, PLACES, landHeight, pierPoint, PIER_SIZE } from '../src/sim/island';
 
 export async function fauna(canvas: HTMLCanvasElement, q: URLSearchParams): Promise<void> {
   await physicsReady;
@@ -36,7 +36,7 @@ export async function fauna(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
   };
   const studio = { still: false };
   Object.assign(window, {
-    game: () => ({ studio, session: { game, world }, controls, view, places: PLACES, decor: DECOR, land: landHeight, pier: pierPoint }),
+    game: () => ({ studio, session: { game, world }, controls, view, places: PLACES, decor: DECOR, land: landHeight, pier: pierPoint, long: PIER_SIZE.length }),
     fauna: {
       took: performance.now() - t0,
       later: later(false), often: later(true), stop: (id: number) => void waiting.splice(waiting.findIndex((w) => w.id === id), 1),
@@ -52,7 +52,10 @@ export async function fauna(canvas: HTMLCanvasElement, q: URLSearchParams): Prom
       sees: (a: number[], b: number[]) => {
         const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
         const ray = new THREE.Raycaster(from, to.clone().sub(from).normalize(), 0, from.distanceTo(to) - 0.4);
-        return !(view as unknown as { land: { root: THREE.Object3D } }).land.root.children.some((o) => o.visible && ray.intersectObject(o, true).length);
+        const { root } = (view as unknown as { land: { root: THREE.Object3D } }).land;
+        // The grass, ferns and rocks near you move from place to place, so their old bounds are wrong.
+        root.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.boundingSphere = null; });
+        return !root.children.some((o) => o.visible && ray.intersectObject(o, true).length);
       },
       reset: () => { waiting.length = 0; view.still = undefined; },
     },

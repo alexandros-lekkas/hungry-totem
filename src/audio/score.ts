@@ -4,20 +4,20 @@ import { clamp, clearLine, dist } from '../sim/island';
 import type { Mixer, Playing } from './mixer';
 
 /** Keeps a beat on the sound clock, which never drifts or stutters. */
-class Beat {
-  private next = 0;
+export class Beat {
+  private last = 0;
   private n = 0;
-  constructor(private mix: Mixer) {}
+  constructor(private mix: { readonly now: number }) {}
   /** Calls `hit` a little ahead of each beat with how long to wait. */
   run(on: boolean, gap: number, hit: (n: number, wait: number) => void): void {
     const now = this.mix.now;
-    if (!on) { this.next = 0; this.n = 0; return; }
-    if (this.next < now - 0.1) this.next = now + 0.03;
-    // If the beat has just got faster, do not sit out the rest of a slow one.
-    this.next = Math.min(this.next, now + gap);
-    if (this.next > now + 0.2) return;
-    hit(this.n++, Math.max(0, this.next - now));
-    this.next += gap;
+    if (!on) { this.last = 0; this.n = 0; return; }
+    // Counted from the last beat, so when it gets faster nobody sits out the rest of a slow one.
+    let next = this.last + gap;
+    if (next < now - 0.1) next = now + 0.03;
+    if (next > now + 0.2) return;
+    hit(this.n++, Math.max(0, next - now));
+    this.last = next;
   }
 }
 

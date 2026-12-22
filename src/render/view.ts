@@ -25,14 +25,14 @@ import { face, picture } from '../hud-icons';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
-const NIGHT = new THREE.Color('#324660').multiplyScalar(1 / EXPOSURE);
-const BLOOD = new THREE.Color('#2f2632').multiplyScalar(1 / EXPOSURE);
+const NIGHT = new THREE.Color('#324660').multiplyScalar(0.68 / EXPOSURE);
+const BLOOD = new THREE.Color('#33212f').multiplyScalar(0.6 / EXPOSURE);
 const MOON = new THREE.Color('#a4bbea');
 const MOON_RED = new THREE.Color('#ea3420');
 const FILL = new THREE.Color('#566fa0');
 const FILL_RED = new THREE.Color('#645a80');
 const WARM = new THREE.Color('#ffb670');
-const FIRE = new THREE.Color('#ff9e52');
+const FIRE = new THREE.Color('#ff8a2c');
 const SPIRIT = new THREE.Color('#8dffa0');
 const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
@@ -66,7 +66,7 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(60, 1, 0.06, 150);
-  private moon = new THREE.DirectionalLight(MOON, 1.25);
+  private moon = new THREE.DirectionalLight(MOON, 0.55);
   private ambient = new THREE.HemisphereLight(FILL, '#262430', 0.55);
   private fog = new THREE.FogExp2(NIGHT, 0.02);
   private lights: THREE.PointLight[] = [];
@@ -102,6 +102,7 @@ export class View {
   private busy = 0;
   private glare: Glow[] = [];
   private dread = 0;
+  private strain = 1;
   /** How far your own flame shrinks from the killer. */
   private cower = 0;
   private hunter = new THREE.Vector4();
@@ -207,6 +208,7 @@ export class View {
     await thingsReady;
     quality.between();
     if (!(await this.buildLand())) return;
+    for (const p of this.people) p.dispose();
     empty(this.match);
     this.people = world.players.map((p) => new Person(makeBody(lookKey(p, world.killerLook), FINE), p.role === 'killer'));
     this.lanterns = world.players.map(() => makeLantern());
@@ -237,7 +239,11 @@ export class View {
     if (people !== this.people) return;
     this.land.paint(this.renderer);
     // The same target as when playing, or every shader would be built twice.
+    // Also what is drawn only when somebody dies, or the first death would stop the page.
+    const spirit = this.people[0].spirit();
+    this.match.add(spirit);
     await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people), this.post?.compile()]);
+    spirit.removeFromParent();
   }
 
   /** Where a point in the world is on screen, in CSS pixels. */
@@ -263,7 +269,7 @@ export class View {
     this.fit.update(dt, this.busy);
     this.red += ((world.bloodMoon ? 1 : 0) - this.red) * Math.min(1, dt * 0.7);
     this.fog.color.copy(NIGHT).lerp(BLOOD, this.red);
-    this.fog.density = 0.022 + this.red * 0.004;
+    this.fog.density = 0.016 + this.red * 0.004;
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
@@ -360,6 +366,10 @@ export class View {
     const near = hunter && seen && mine && mine !== hunter && mine.status === 'up' && !this.still ? 1 - (dist(hunter, mine) - 3) / 13 : 0;
     this.dread += (Math.min(1, Math.max(0, near)) - this.dread) * (1 - Math.exp(-2.5 * dt));
     this.hunter.set(hunter?.x ?? 0, (hunter?.y ?? 0) + 0.2, hunter?.z ?? 0, seen && hunter !== mine ? 1 : 0);
+    // Down or hidden your eyes get used to the dark, so there is still something to watch.
+    const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
+    this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
+    renderer.toneMappingExposure = EXPOSURE * this.strain;
     this.stare.visible = false;
     const eyes = seen && hunter !== mine && hunter!.status === 'up' ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     if (eyes) {
@@ -388,7 +398,7 @@ export class View {
     if (!post) return renderer.render(scene, camera);
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
-    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, hunter: this.hunter, fine: quality.now.fine });
+    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: mine?.status === 'ghost', hunter: this.hunter, fine: quality.now.fine });
   }
 
   private placeItems(world: World, dt: number, time: number, hunting: boolean): void {
@@ -575,16 +585,16 @@ export class View {
 
     this.totem.root.getWorldDirection(this.gaze).multiplyScalar(0.6);
     const sparks: Spark[] = [];
-    for (const l of LAMPS) if (Math.abs(l.x - centre.x) < 34 && Math.abs(l.z - centre.z) < 34) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 32, color: FIRE } : { ...l, power: 10 });
+    for (const l of LAMPS) if (Math.abs(l.x - centre.x) < 34 && Math.abs(l.z - centre.z) < 34) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE } : { ...l, power: 10 });
     world.players.forEach((p, i) => {
       if (!p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
       const h = this.people[i]?.handAt;
       // Your own shines from just above what you hold, on the side you see.
-      const near = p.carry >= 0 ? -0.75 : 0.1;
+      const near = p.carry >= 0 ? -0.75 : 0.55;
       // It swings wider than the lantern does, so you see the light move on the ground.
       const lean = this.people[i]?.lean ?? { x: 0, z: 0 };
-      if (h && i === me && this.back < 0.25) sparks.push({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.6, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 7.5 : 9.5) * (1 - 0.45 * this.cower) });
-      else if (h) sparks.push({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 });
+      if (h && i === me && this.back < 0.25) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 10 : 14.5) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
+      else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 }, p));
     });
     // The totem's eyes light a small pool of their own, so whoever carries it can see.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
@@ -599,7 +609,8 @@ export class View {
       if (s) {
         light.color.copy(s.color ?? WARM);
         light.position.set(s.x, s.y, s.z);
-        light.distance = s.power > 12 ? 11 : 7.5;
+        // shade.ts knows the campfire by its reach.
+        light.distance = s.color === FIRE ? 9 : 7.5;
       }
     });
     if (!this.post) return;
@@ -624,6 +635,20 @@ export class View {
   get element(): HTMLCanvasElement {
     return this.canvas;
   }
+}
+
+/**
+ * A lantern held out against a wall would shine from inside it, and the side you see would stay black.
+ * So its light comes back towards whoever holds it, and gets weaker, until it hangs in free air.
+ */
+function outOfWalls(s: Spark, p: { x: number; z: number }): Spark {
+  const inside = (x: number, z: number) => landHeight(x, z) > s.y - 0.3 || walled(x, s.y, z, 0.35);
+  for (let t = 1; t > 0; t -= 0.25) {
+    const [x, z] = [p.x + (s.x - p.x) * t, p.z + (s.z - p.z) * t];
+    if (!inside(x, z)) return { ...s, x, z, power: s.power * (0.45 + 0.55 * t) };
+  }
+  // Right against it: a little behind your own back.
+  return { ...s, x: p.x - (s.x - p.x) * 0.3, z: p.z - (s.z - p.z) * 0.3, power: s.power * 0.4 };
 }
 
 /** Takes everything out of a group and frees its graphics memory. */

@@ -15,8 +15,8 @@ const swap = (chunk: keyof typeof THREE.ShaderChunk, from: string, to: string) =
   THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, to);
 };
 
-// A lamp is a ball of light, not a point, so nothing close to it burns out. The campfire, which reaches 11 m, is the widest.
-swap('lights_pars_begin', '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( ( abs( cutoffDistance - 11.0 ) < 0.5 ? 4.5 : 1.1 ) + pow( lightDistance, decayExponent ) )');
+// A lamp is a ball of light, not a point, so nothing close to it burns out. The campfire, which reaches 9 m, is the widest.
+swap('lights_pars_begin', '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( ( abs( cutoffDistance - 9.0 ) < 0.5 ? 2.0 : 1.4 ) + pow( lightDistance, decayExponent ) )');
 swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambientLightColor;
   // Light from a lamp creeps a little way round things.
   float wrap = 0.0;
@@ -90,12 +90,14 @@ THREE.ShaderChunk.lights_fragment_end = `
     float feet = footing(geometryPosition, level);
     irradiance *= feet;
     reflectedLight.directDiffuse *= 0.35 + 0.65 * feet;
+    // What stands right before your eyes always has a tone, brightest where it faces you, also with no lamp near.
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.2, 0.23, 0.3) * saturate(dot(geometryNormal, geometryViewDir)) * exp(-0.5 * dot(geometryPosition, geometryPosition));
     #if NUM_DIR_LIGHTS > 0
       // The moon catches the edge of things, most of all when they stand in front of it.
       vec3 moonWay = directionalLights[0].direction;
       float turned = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 3.0);
       float lit = saturate(dot(geometryNormal, moonWay) * 0.7 + 0.45) * (0.4 + 0.6 * saturate(0.3 - dot(geometryViewDir, moonWay)));
-      reflectedLight.directSpecular += directionalLights[0].color * turned * lit * (0.1 + 0.16 * grim + 0.5 * diffuseColor.rgb) * (1.0 - 0.9 * level);
+      reflectedLight.directSpecular += directionalLights[0].color * turned * lit * (0.12 + 0.6 * grim + 0.8 * diffuseColor.rgb) * (1.0 - 0.9 * level);
     #endif
   }
   #endif
@@ -114,7 +116,7 @@ export const GRADE = `
     c = mix(c, vec3(to), 0.55 * (1.0 - 1.0 / (0.35 * max(m - 0.9, 0.0) + 1.0)));
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     // A little deeper in the darks, so near things stand before the mist.
-    c *= (l + 0.002) / (l + 0.019);
+    c *= (l + 0.004) / (l + 0.047);
     return clamp(mix(vec3(l), c, 0.96), 0.0, 1.0);
   }`;
 swap('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return grade( color * toneMappingExposure ); }`);

@@ -7,10 +7,10 @@ import { Shape, look, type Look, type Particles } from './particles';
 import { swell } from './sea';
 import { PLAIN } from './surface';
 
-const DROP = look(Shape.drop, '#a9cfe2', { alpha: 0.92, life: [0.5, 0.8], size: [0.016, 0.036], gravity: 13, drag: 0.25, stretch: 0.3, lit: 0.75 });
-const BLOB = { ...DROP, size: [0.036, 0.066] as const, stretch: 0.2 };
-/** One finger of the crown. Its upward speed is its height in metres. */
-const TONGUE = look(Shape.tongue, '#c2deeb', { alpha: 0.95, life: [0.46, 0.62], size: [0.15, 0.24], lit: 0.5 });
+const DROP = look(Shape.drop, '#a9cfe2', { alpha: 0.92, life: [0.5, 0.8], size: [0.016, 0.036], gravity: 13, drag: 0.25, stretch: 0.1, lit: 0.75 });
+const BLOB = { ...DROP, size: [0.036, 0.066] as const, stretch: 0.05 };
+/** A strip of the thin wall round whatever goes in. All strips of a wall live equally long. */
+const SHEET = look(Shape.sheet, '#b9d8e6', { life: [0.46, 0.46], size: [1, 1], lit: 0.8 });
 /** Lies on the water and breaks up into lumps. `stretch` of 1 lifts it clear of the waves. */
 const FOAM = look(Shape.foam, '#b4cfdd', { alpha: 0.5, life: [1.5, 2.3], size: [0.36, 0.6], grow: 1.9, lit: 0.35, stretch: 1 });
 const RING = look(Shape.ring, '#c4e2ee', { alpha: 0.3, life: [0.9, 1.2], size: [0.14, 0.18], grow: 4.5, lit: 0.5, stretch: 1, spin: 1 });
@@ -98,13 +98,18 @@ export class Splash {
     this.dots.spawn(l, x, a + 0.05, z, vx, still ? 0 : (c - a) / life + (l.gravity * life) / 2, vz, scale, -1e3, delay, alpha);
   }
 
-  /** One drop. Every third falls back with a ring of its own. */
-  private toss(l: Look, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale: number): void {
+  /** One drop, from `high` metres above the water. Every third falls back with a ring of its own. */
+  private toss(l: Look, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale: number, high = 0, delay = 0): void {
     if (this.budget < 1) return;
     this.budget--;
-    const air = (vy + Math.sqrt(vy * vy + 2 * l.gravity * 0.1)) / l.gravity;
-    this.dots.spawn(l, x, y, z, vx, vy, vz, scale, -1e3, 0, 1, air);
-    if (air > 0.3 && Math.random() < 0.3) this.lay(RIDE, x + vx * air * 0.95, z + vz * air * 0.95, rnd(0.4, 0.75), air, 0.8);
+    const air = (vy + Math.sqrt(vy * vy + 2 * l.gravity * (high + 0.1))) / l.gravity;
+    this.dots.spawn(l, x, y + high, z, vx, vy, vz, scale, -1e3, delay, 1, air);
+    if (air > 0.3 && Math.random() < 0.3) this.lay(RIDE, x + vx * air * 0.95, z + vz * air * 0.95, rnd(0.4, 0.75), delay + air, 0.8);
+  }
+
+  /** A thin wall of water that stands up in a circle, opens and tears. */
+  private wall(x: number, y: number, z: number, radius: number, out: number, high: number, strips: number, delay = 0): void {
+    for (let i = 0; i < strips; i++) this.dots.spawn(SHEET, x, y - 0.06, z, out, high, Math.PI / strips, radius, ((i * 2 + 1) * Math.PI) / strips, delay);
   }
 
   /** `force` is about 0.2 for a hop and 1.5 for a killer off the pier. `mx`, `mz` is where they were going. */
@@ -112,6 +117,8 @@ export class Splash {
     const y = this.level(x, z);
     if (y < -50) return;
     const wide = 0.22 + force * 0.22;
+    const high = 0.4 + force * 1.45;
+    const open = 0.35 + force * 0.75;
     const n = Math.ceil((9 + force * 26) * MANY);
     // The body goes on under water and the crown leans after it.
     x += mx * 0.06;
@@ -121,46 +128,30 @@ export class Splash {
       const a = turn + i * 2.4;
       const [s, c] = [Math.sin(a), Math.cos(a)];
       const out = (0.7 + force * 1.5) * rnd(0.6, 1.25);
-      this.toss(i % 3 ? DROP : BLOB, x + s * wide, y, z + c * wide, s * out + mx * 0.3, (2.1 + force * 3.8) * rnd(0.45, 1.15), c * out + mz * 0.3, 0.8 + force * 0.35);
+      const scale = (0.8 + force * 0.35) * rnd(0.55, 1.5);
+      // Half of them fly up at once. The others come off the wall's edge as it tears.
+      if (i % 2) this.toss(i % 3 ? DROP : BLOB, x + s * wide, y, z + c * wide, s * out + mx * 0.3, (2.1 + force * 3.8) * rnd(0.45, 1.15), c * out + mz * 0.3, scale);
+      else {
+        const far = wide + open * 0.4;
+        this.toss(i % 3 ? DROP : BLOB, x + s * far, y, z + c * far, s * out * 1.3, rnd(0.6, 2.4), c * out * 1.3, scale, high * rnd(0.4, 0.75), rnd(0.12, 0.26));
+      }
     }
-    // The crown: a tall ring of tongues, and a low one outside it that opens further.
-    const walls = Math.ceil((7 + force * 7) * (PLAIN ? 0.7 : 1));
-    for (let i = 0; i < walls * 2; i++) {
-      const low = i >= walls;
-      const a = turn + ((i + (low ? 0.5 : 0)) / walls) * TAU + rnd(-0.12, 0.12);
-      const [s, c] = [Math.sin(a), Math.cos(a)];
-      const out = low ? 1.5 : 0.85;
-      this.dots.spawn(TONGUE, x + s * wide, y - 0.08, z + c * wide, s * out + mx * 0.12, (0.45 + force * 1.25) * rnd(0.65, 1.15) * (low ? 0.55 : 1), c * out + mz * 0.12, 0.6 + force * 0.6, -1e3, low ? 0.05 : 0);
-    }
-    // The jet when the hole closes behind the body.
-    if (force > 0.6) {
-      for (let i = 0; i < 4; i++) this.dots.spawn(TONGUE, x + mx * 0.1 + rnd(-0.16, 0.16), y - 0.08, z + mz * 0.1 + rnd(-0.16, 0.16), rnd(-0.5, 0.5), (0.5 + force * 0.8) * (i ? rnd(0.4, 0.75) : 1), rnd(-0.5, 0.5), 0.9 + force * 0.5, -1e3, 0.24 + i * 0.03);
-      for (let i = 0; i < 5 * MANY; i++) this.dots.spawn(BLOB, x + mx * 0.1, y, z + mz * 0.1, mx * 0.2 + rnd(-0.5, 0.5), (3 + force * 2.6) * rnd(0.7, 1.1), mz * 0.2 + rnd(-0.5, 0.5), 0.7 + force * 0.4, y - 0.15, 0.3);
-    }
-    this.lay(DARK, x, z, 0.5 + force * 0.9, 0.1);
-    this.lay(DARK, x + mx * 0.12, z + mz * 0.12, 0.35 + force * 0.6, 0.28, 0.8);
-    this.lay(RIDE, x, z, 1 + force * 1.5);
-    this.lay(RIDE, x, z, 0.9 + force * 1.1, 0.3, 0.7);
+    // The crown: one thin wall, and a low one outside it that opens further.
+    const strips = PLAIN ? 9 : 14;
+    this.wall(x, y, z, wide, open, high, strips);
+    this.wall(x, y, z, wide * 1.15, open * 1.5, high * 0.45, strips, 0.05);
+    this.lay(DARK, x, z, 0.5 + force * 0.8, 0.3, 0.6);
+    this.lay(RIDE, x, z, 1 + force * 1.5, 0.12, 0.8);
   }
 
   /** Spray at the edges of your own eyes: up both sides, never through the middle. */
   private face(p: Player, y: number, force: number): void {
     const [fx, fz] = [Math.sin(p.aim), Math.cos(p.aim)];
-    const n = Math.ceil((10 + force * 20) * MANY);
-    // White water stands up left and right for the moment before you go under.
-    // Wide and close together, one ragged wall that is highest at the edges and only a rim in front of you.
-    const wall = PLAIN ? 14 : 26;
-    for (let i = 0; i < wall; i++) {
-      const across = ((i + rnd(0.2, 0.8)) / wall) * 2 - 1;
-      const side = across * 1.7;
-      const far = rnd(1.35, 1.6);
-      const edge = Math.max(0, Math.abs(across) - 0.4) / 0.6;
-      this.dots.spawn(TONGUE, p.x + fx * far + fz * side, y - 0.1, p.z + fz * far - fx * side, fz * side * 0.7 + p.vx * 0.2, (0.2 + edge * (0.7 + force * 0.5)) * rnd(0.6, 1.15), -fx * side * 0.7 + p.vz * 0.2, 1.25);
-    }
+    const n = Math.ceil((18 + force * 30) * MANY);
     for (let i = 0; i < n; i++) {
       const side = (i % 2 ? 1 : -1) * rnd(0.45, 1.3);
       const far = rnd(0.7, 1.25);
-      this.toss(i % 3 ? DROP : BLOB, p.x + fx * far + fz * side, y, p.z + fz * far - fx * side, p.vx * 0.5 + fz * side * 0.7, rnd(2.6, 3.7) + force * 0.9, p.vz * 0.5 - fx * side * 0.7, 1.15);
+      this.toss(i % 3 ? DROP : BLOB, p.x + fx * far + fz * side, y, p.z + fz * far - fx * side, p.vx * 0.5 + fz * side * 0.7, rnd(2.6, 3.7) + force * 0.9, p.vz * 0.5 - fx * side * 0.7, rnd(0.9, 1.7));
     }
   }
 
@@ -220,11 +211,8 @@ export class Splash {
       // Ahead of your own feet it flies far enough to be seen.
       this.toss(i % 4 ? DROP : BLOB, x + dz * side * 0.12, y, z - dx * side * 0.12, p.vx * 0.75 + dx * on + dz * side * (0.6 + run), (own ? 1.8 : 1.3) + run * rnd(1, 2.4), p.vz * 0.75 + dz * on - dx * side * (0.6 + run), 0.75 + run * 0.35);
     }
-    // The sheet itself: a small fan of tongues ahead of the shin.
-    for (let i = 0; i < 5; i++) {
-      const side = (i - 2) * 0.09 * size;
-      this.dots.spawn(TONGUE, x + dz * side, y - 0.05, z - dx * side, p.vx * 0.5 + dx * (0.6 + run) + dz * side * 6, (0.14 + run * 0.4) * much * rnd(0.7, 1.1), p.vz * 0.5 + dz * (0.6 + run) - dx * side * 6, 0.38 * size + run * 0.15);
-    }
+    // A small wall round the shin.
+    this.wall(x + dx * run * 0.3, y, z + dz * run * 0.3, 0.1 * size, 0.22 + run * 0.25, (0.16 + run * 0.42) * much, 6);
     this.lay(RIDE, x, z, 0.8 + run * 0.7, 0, 0.9);
     this.lay(DARK, x, z, 0.4 + run * 0.35, 0, 0.75);
   }
@@ -238,7 +226,7 @@ export class Splash {
       const side = h ? -0.24 : 0.24;
       const [x, z] = [p.x + (dx * 0.85 + dz * side) * size, p.z + (dz * 0.85 - dx * side) * size];
       for (let i = 0; i < 8 * size * MANY; i++) this.toss(i % 3 ? DROP : BLOB, x, y + 0.03, z, dx * rnd(0.2, 1.3) + rnd(-0.7, 0.7) + p.vx * 0.7, rnd(1, 2) * go, dz * rnd(0.2, 1.3) + rnd(-0.7, 0.7) + p.vz * 0.7, own ? 1 : 0.8);
-      for (let i = 0; i < 4; i++) this.dots.spawn(TONGUE, x + rnd(-0.08, 0.08), y - 0.05, z + rnd(-0.08, 0.08), (i % 2 ? 1 : -1) * dz * 0.8 + p.vx * 0.4, rnd(0.16, 0.3) * go * size, (i % 2 ? -1 : 1) * dx * 0.8 + p.vz * 0.4, 0.36 * size);
+      if (!own) this.wall(x, y, z, 0.07 * size, 0.2, 0.3 * go * size, 5);
       this.lay(RIDE, x, z, 0.7 * size, 0, 0.8);
     }
     // Two soft arms of foam spread behind.
@@ -265,6 +253,7 @@ export class Splash {
 /** Drops that run down your view, and what you see for the moment you are under. One rectangle, drawn only while there is something on it. */
 class Lens {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private near: THREE.Mesh;
   private age = 9;
   private much = 0;
 
@@ -281,9 +270,9 @@ class Lens {
           vec3 c = vec3(0.0); float a = 0.0;
           // Under water: deep blue green, lighter towards the surface, with a bright lip where the surface cuts across.
           float lip = line + 0.07 * sin(at.x * 3.1 + age * 9.0) + 0.03 * sin(at.x * 7.3 - age * 13.0);
-          float under = smoothstep(-0.03, 0.03, lip - at.y);
+          float under = smoothstep(-0.015, 0.015, lip - at.y);
           if (under > 0.0) {
-            a = under * 0.97;
+            a = under;
             float shaft = pow(0.5 + 0.5 * sin(at.x * wide * 4.0 + at.y * 1.4 + seed), 3.0) + 0.6 * pow(0.5 + 0.5 * sin(at.x * wide * 7.0 + at.y * 2.4 - seed), 4.0);
             c = (mix(vec3(0.004, 0.016, 0.024), vec3(0.022, 0.085, 0.105), smoothstep(-1.0, 1.0, at.y)) + vec3(0.012, 0.04, 0.045) * shaft * smoothstep(-0.7, 1.0, at.y)) * a;
             for (int i = 0; i < 24; i++) {
@@ -300,7 +289,7 @@ class Lens {
               c += vec3(0.2, 0.34, 0.4) * rim * body; a = max(a, body * rim * 0.6);
             }
             // The surface itself: thick in places, thin in others.
-            float edge = smoothstep(0.1 + 0.08 * sin(at.x * 5.0 + age * 20.0 + seed), 0.0, lip - at.y);
+            float edge = smoothstep(0.1 + 0.08 * sin(at.x * 5.0 + age * 20.0 + seed), 0.0, lip - at.y) * under;
             c += vec3(0.3, 0.42, 0.48) * edge * 0.7; a = max(a, edge * 0.6);
           }
           // Drops on your eyes. They hang, then run down. None in the middle.
@@ -333,6 +322,21 @@ class Lens {
           gl_FragColor = vec4(gl_FragColor.rgb * a, a);
         }`,
     }));
+    // Mist and shade are added later by how far away things are. Under water the nearest thing is the water, not the horizon behind it.
+    this.near = new THREE.Mesh(this.mesh.geometry, new THREE.ShaderMaterial({
+      uniforms: this.mesh.material.uniforms, colorWrite: false, depthFunc: THREE.AlwaysDepth,
+      vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, -0.9, 1.0); }',
+      fragmentShader: `
+        varying vec2 at; uniform float age, line;
+        void main() {
+          if (at.y > line + 0.07 * sin(at.x * 3.1 + age * 9.0) + 0.03 * sin(at.x * 7.3 - age * 13.0)) discard;
+          gl_FragColor = vec4(0.0);
+        }`,
+      transparent: true,
+    }));
+    this.near.frustumCulled = false;
+    this.near.renderOrder = 61;
+    this.mesh.add(this.near);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 60;
     this.mesh.visible = false;
@@ -360,5 +364,6 @@ class Lens {
     u.much.value = this.much;
     u.wide.value = camera.aspect ?? 1.7;
     u.line.value = line;
+    this.near.visible = line > -1.2;
   }
 }

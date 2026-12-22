@@ -62,8 +62,15 @@ describe('carrying', () => {
     moveTo(a, m.x, m.z);
     moveTo(b, m.x + 0.9, m.z);
     const part = give(game, a);
+    // Right in front of the other one.
+    Object.assign(part, { x: b.x, y: b.y + 0.3, z: b.z, hot: 0 });
     tap(game, 2, { tapUse: true });
     expect([part.holder, b.carry]).toEqual([1, -1]);
+    part.holder = ON_GROUND;
+    a.carry = -1;
+    Object.assign(part, { x: b.x, y: b.y + 0.3, z: b.z, hot: 0 });
+    tap(game, 2, { tapUse: true });
+    expect([part.holder, b.carry]).toEqual([2, part.id]);
   });
 });
 
@@ -230,10 +237,14 @@ describe('the traitor', () => {
     const b = game.world.players[2];
     const m = meadow();
     moveTo(a, m.x, m.z);
-    moveTo(b, m.x + 5, m.z);
-    game.events = [];
-    tap(game, 1, { feed: true });
     const told = () => game.events.filter((e) => e.type === 'ping' && e.why === 'reveal');
+    game.events = [];
+    // Too far off to know, and it costs nothing.
+    game.world.players.slice(2).forEach((p) => moveTo(p, m.x + 30, m.z));
+    tap(game, 1, { feed: true });
+    expect([told().length, a.trick]).toEqual([0, 0]);
+    moveTo(b, m.x + 5, m.z);
+    tap(game, 1, { feed: true });
     expect(told()).toHaveLength(1);
     expect(dist(told()[0] as never, b)).toBeLessThan(1);
     run(game, 1);

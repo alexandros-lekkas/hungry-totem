@@ -79,7 +79,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     if (friend) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
-    if (dist(p, BOAT) < BOAT_REACH && world.sailing > 0) {
+    if (dist(p, BOAT) < BOAT_REACH && world.sailing > 0 && !world.lesson) {
       const behind = world.players.filter((q) => q !== p && q.role !== 'killer' && (q.status === 'up' || q.status === 'down') && dist(q, BOAT) >= ABOARD).map(face);
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };
     }
@@ -109,7 +109,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   const trap = good ? snareAhead(world, p) : undefined;
   if (trap) return { key: 'E', on: { kind: 'item', id: trap.id }, at: top(trap), does: 'take', uses: 'snare', text: 'Undo the snare' };
   const spot = nearestSpot(p);
-  if (spot < 0) return undefined;
+  // Hiding has a lesson of its own.
+  if (spot < 0 || ['walk', 'run', 'lantern', 'part', 'boat'].includes(world.lesson?.step ?? '')) return undefined;
   const h = HIDING_SPOTS[spot];
   const at = { x: h.x, z: h.z, y: h.y + (h.kind === 'locker' ? 1.9 : h.kind === 'tent' ? 1.5 : 1.35) };
   if (!good) return { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'search', text: 'Search' };

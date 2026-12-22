@@ -67,6 +67,11 @@ export interface Mood {
   act?: 'talk' | 'win' | 'lose' | 'search';
   /** The person in these hands is lying down. */
   lifting?: boolean;
+  /** Sits on something this high over the floor (finale.ts). */
+  bench?: number;
+  /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
+  world?: World;
+  loud?: number;
 }
 
 const moods = new WeakMap<Player, Mood>();
@@ -75,7 +80,8 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
   let m = moods.get(p);
   if (!m) moods.set(p, (m = { scared: 0 }));
   m.scared = 0;
-  m.look = m.act = undefined;
+  m.look = m.act = m.loud = undefined;
+  m.world = world;
   m.lifting = world.players[p.grip - PERSON]?.status === 'down';
   const hunter = world.players.find((q) => q.role === 'killer');
   if (world.phase === 'over') {
@@ -414,6 +420,13 @@ export class Motion {
     }
   }
 
+  /** Goes on with the same pose, measured from somewhere else. */
+  moved(p: Player): void {
+    this.vx = this.slowX = this.lastX = p.vx;
+    this.vz = this.slowZ = this.lastZ = p.vz;
+    this.lastYaw = p.yaw;
+  }
+
   /** `root` is already where the body is this frame. */
   update(p: Player, root: THREE.Object3D, mood: Mood, dt: number, time: number, first: boolean): void {
     const { size, g, f, want } = this;
@@ -497,7 +510,7 @@ export class Motion {
     else if (p.pose === Pose.rise || this.upFor < 0.62) mode = 'rise';
     else if (!grounded && this.air > 0.03) mode = 'air';
     this.acting.follow(p, dt);
-    if (mode === 'ground') mode = Acting.whole(p) || mode;
+    if (mode === 'ground') mode = mood.bench ? 'bench' : Acting.whole(p) || mode;
 
     const was = this.body;
     if (mode === 'ground' && was !== 'ground' && !fresh) this.landFeet(root, p, was);
@@ -536,6 +549,7 @@ export class Motion {
     else if (mode === 'crawl') this.crawl(p, dt, speed, time);
     else if (mode === 'ghost') this.ghost(ahead, side, time);
     else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
+    else if (mode === 'bench') this.perch(mood.bench! / size);
     else this.flop(p, root, dt, was !== 'loose');
 
     // --- The head ---
@@ -556,11 +570,11 @@ export class Motion {
 
     // --- What the arms are busy with ---
     let busy = '';
-    if (p.emote && (mode === 'ground' || mode === 'sit' || mode === 'dance')) {
+    if (p.emote && (mode === 'ground' || mode === 'bench' || mode === 'sit' || mode === 'dance')) {
       if (mode === 'ground') this.lamp(p, 0, 0);
       this.acting.pose(this, p, time);
       busy = `emote${p.emote}`;
-    } else if (mode === 'ground' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air');
+    } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air');
     if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun') this.secondHand(p);
 
     // --- From one thing to the next without a jump ---
@@ -996,6 +1010,25 @@ export class Motion {
     w[h] = V1.x;
     w[h + 1] = V1.y + f.waist + 0.06;
     w[h + 2] = V1.z;
+  }
+
+  /** On a bench, hands on the knees. `high` is the top of the bench over the floor. */
+  private perch(high: number): void {
+    const { want: w, f, leg } = this;
+    const hip = high + 0.14;
+    w[C.hy] = hip + f.waist - 0.06 - f.hip[1];
+    w[C.hz] = -0.03;
+    w[C.cp] += 0.12;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const a = s ? C.gx : C.fx;
+      w[a] = k * (f.ankle[0] + 0.04);
+      w[a + 1] = max(f.ankle[1], hip - leg * 0.72);
+      w[a + 2] = leg * 0.6;
+      w[s ? C.gp : C.fp] = 0.1;
+      w[s ? C.gw : C.fw] = k * 0.2;
+      this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48);
+    }
   }
 
   private fly(p: Player, ahead: number, side: number, lean: number, roll: number, time: number): void {

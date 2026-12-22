@@ -315,7 +315,8 @@ export class Interact {
     this.flash = 1;
     this.say('no');
     if (why.on?.kind === 'item') this.eye.touchables.items[why.on.id].userData.jolt = this.time + 0.25;
-    if (this.main.shown && this.offers[0]?.lacks && key === 'E') return this.main.play('no');
+    // What is missing, or which key it wants instead, is on the sign already.
+    if (this.main.shown && (this.offers[0]?.lacks || this.offers[0]?.key === 'hit') && key === 'E') return this.main.play('no');
     this.showNo(why, key);
   }
 

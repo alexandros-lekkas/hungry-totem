@@ -171,6 +171,10 @@ type Habit = 'warm' | 'talk' | 'afraid' | 'cheer';
 
 /** Where friends stand round the fire. The first ones get the best places. */
 const SEATS: At[] = [[-1.7, -0.6], [1.3, -0.7], [2.6, -0.35], [-0.85, -2.4], [0.7, -2.5], [3.35, 0.1], [-2.9, -1.9], [-3.8, -0.4]];
+/** Two alone stand side by side, not one at each end. */
+const PAIR: At[] = [[-1.95, -0.5], [-0.72, -0.85]];
+/** Where newcomers step into the light: behind the logs, but already in the picture on every window. */
+const ENTRY: At = [3.1, -3.6];
 /** The part of the window that no board covers, in pixels. `under`: the boards are below it, not beside it. */
 interface Room { left: number; right: number; bottom: number; under: boolean }
 function roomLeft(): Room {
@@ -327,6 +331,7 @@ export class Stage {
   }
   private leave(a: Actor): void {
     this.scene.remove(a.person.root);
+    a.person.dispose();
     if (a.lamp) this.scene.remove(a.lamp);
   }
 
@@ -354,7 +359,7 @@ export class Stage {
       if (old?.key === key) return old;
       if (old) this.leave(old);
       const side = SEATS[i][0] < 0 ? -1 : 1;
-      const from: At = old ? old.at : i ? [side * 7.5, -3.2 + rand(i) * 1.5] : seatOf(SEATS[i]);
+      const from: At = old ? old.at : i ? seatOf([side * ENTRY[0], ENTRY[1] - rand(i) * 0.5]) : seatOf(SEATS[i]);
       const a = this.enter(new Actor(this.camp, key, from, atan2(-SEATS[i][0], 1.7 - SEATS[i][1]), i % 2 === 0));
       a.goal = SEATS[i];
       a.habit = HABITS[i];
@@ -517,7 +522,8 @@ export class Stage {
     if (this.skip) return true;
     this.below?.();
     this.below = undefined;
-    this.step(now, people, min(0.05, this.owed), time);
+    // On a slow computer they walk as fast as anywhere else.
+    this.step(now, people, min(0.15, this.owed), time);
     this.owed = 0;
     this.draw(time);
     if (this.drawn !== now) {
@@ -556,7 +562,7 @@ export class Stage {
   }
 
   private who(now: Show): Actor[] {
-    this.friends.forEach((a, i) => (a.goal = seatOf(SEATS[i])));
+    this.friends.forEach((a, i) => (a.goal = seatOf((this.friends.length === 2 ? PAIR : SEATS)[i])));
     if (now === 'menu') {
       // You, and three others who are not dressed like you.
       const you = this.friends.slice(0, 1);

@@ -374,7 +374,7 @@ if (!process.env.FILM_CLIP) {
     // on a busy evening those who only try never get in. 75 means nobody left for a while.
     for (let i = process.pid % 6; ; i = (i + 1) % 6) {
       spawnSync('flock', ['-s', `${LOCK}-gate.lock`, 'true']);
-      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide)], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name, FILM_LINE: '3' } });
+      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide)], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name } });
       if (status !== 75) { bad += status; break; }
     }
   }
@@ -386,7 +386,6 @@ if (!process.env.FILM_CLIP) {
 
 // --- The clips -------------------------------------------------------------------------------------------------
 
-if (process.env.FILM_LINE !== '3') process.exit(0);
 const url = await serve(opt('dist'));
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
 let lost = 0;

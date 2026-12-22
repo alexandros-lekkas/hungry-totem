@@ -60,8 +60,10 @@ export class Motes {
       } else if (sort < 1.5) {
         glow = kind.y;
         // Open for a while, then shut, and a blink now and again.
-        glow *= step(-0.35, sin(time * 0.17 + s)) * step(0.02, abs(fract(time * 0.21 + seed * 7.0) - 0.5));
-        size = 0.19 * spot.w;
+        glow *= step(-0.35, sin(time * 0.17 + s)) * step(0.035, abs(fract(time * (0.3 + 0.15 * seed) + seed * 7.0) - 0.5));
+        // They duck as they shut.
+        p.y -= (1.0 - kind.y) * 0.35;
+        size = 0.2 * spot.w;
       } else {
         float w = time * (1.7 + seed) + s;
         // In the hush they settle on the glass and fold up.
@@ -72,13 +74,15 @@ export class Motes {
         p += (1.0 - rest) * vec3(0.0, 0.05 + 0.2 * sin(w * 0.7 + s) + 0.05 * sin(time * 11.0 + s), 0.0) + vec3(sin(w) * r, 0.0, cos(w * 1.1) * r);
         flap = mix(abs(sin(time * 23.0 + s)), 0.3, rest);
         glow = 1.0 / (1.0 + 6.0 * r * r);
-        size = 0.042 * spot.w;
+        size = 0.05 * spot.w;
       }
       vec4 v = viewMatrix * vec4(p, 1.0);
       float away = -v.z;
       glow *= exp(-pow(max(0.0, away) * 0.03, 1.6));
+      // Nothing swells up right before your eyes.
+      if (sort < 0.5) glow *= smoothstep(0.5, 1.6, away);
       // Never smaller than a spark on the screen.
-      size = max(size, away * (sort > 0.5 && sort < 1.5 ? 0.0115 : 0.0028));
+      size = max(size, away * (sort > 0.5 && sort < 1.5 ? 0.014 : 0.0028));
       float turn = sort > 1.5 ? sin(time * 2.0 * (1.0 - step(0.5, mood.y)) + s) * 0.8 : sort > 0.5 ? (seed - 0.5) * 0.3 : 0.0;
       vec2 c = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xy;
       v.xy += c * size;
@@ -99,7 +103,7 @@ export class Motes {
         float lid = clamp(glow * 3.0, 0.0, 1.0);
         float eye = smoothstep(1.0, 0.72, length(p / vec2(0.34, 0.27 * lid + 0.001)));
         float slit = smoothstep(0.03, 0.08, abs(p.x));
-        vec3 c = seed < 0.45 ? vec3(0.95, 0.6, 0.16) : seed < 0.8 ? vec3(0.55, 0.78, 0.25) : vec3(0.85, 0.34, 0.14);
+        vec3 c = seed < 0.6 ? vec3(0.72, 0.36, 0.05) : vec3(0.3, 0.5, 0.08);
         float halo = pow(max(0.0, 1.0 - length(p) * 1.5), 3.0) * 0.2;
         gl_FragColor = vec4(c * (eye * (0.25 + 0.75 * slit) + halo) * glow * 0.85, eye * glow);
       } else {
@@ -111,8 +115,8 @@ export class Motes {
         float wing = smoothstep(0.05, -0.03, p.x - edge) * step(p.y, 0.55) * step(-0.7, p.y);
         float body = smoothstep(1.0, 0.7, length(vec2(at.x, at.y - 0.05) / vec2(0.15, 0.62)));
         float a = max(wing, body);
-        vec3 c = mix(vec3(0.17, 0.11, 0.07), vec3(0.4, 0.27, 0.15), smoothstep(0.2, 0.08, abs(edge - p.x - 0.24)));
-        c = mix(c, vec3(0.07, 0.045, 0.03), body);
+        vec3 c = mix(vec3(0.42, 0.29, 0.17), vec3(0.75, 0.55, 0.32), smoothstep(0.2, 0.08, abs(edge - p.x - 0.24)));
+        c = mix(c, vec3(0.13, 0.085, 0.05), body);
         gl_FragColor = vec4(c * a * (0.35 + 0.65 * glow), a) * smoothstep(0.02, 0.1, glow);
       }
     }`);
@@ -213,7 +217,7 @@ export class Marks {
         what.y *= exp(-pow(length(v.xyz) * 0.03, 2.0));
         gl_Position = projectionMatrix * v;
         // A touch nearer, so it never sinks into the ground.
-        gl_Position.z -= (abs(look.y - 1.0) < 0.5 ? 0.003 : 0.0006) * gl_Position.w;
+        gl_Position.z -= 0.0006 * gl_Position.w;
       }`, `
       uniform float time;
       varying vec2 at;
@@ -224,17 +228,21 @@ export class Marks {
         if (what.x < 0.5) a = pow(max(0.0, 1.0 - length(at)), 1.3) * 1.25;
         else if (what.x < 1.5) {
           // A fish from above, bending as it swims.
-          float t = at.y;
+          float t = at.y * 1.4;
           float bend = sin(time * 5.0 + what.z * 2.0 + t * 2.6) * 0.13 * (0.75 - t);
           float x = abs(at.x - bend);
-          float body = 0.36 * sqrt(max(0.0, 1.0 - pow((t - 0.25) / 0.62, 2.0)));
-          float tail = 0.06 + 0.34 * smoothstep(-0.4, -0.88, t);
+          // Fat in front, thin behind, and nothing at all past its nose.
+          float u = (t + 0.45) / 1.35;
+          float body = u > 0.0 && u < 1.0 ? 0.62 * pow(u, 0.85) * sqrt(1.0 - u) * 1.25 : -1.0;
+          float tail = 0.07 + 0.42 * smoothstep(-0.4, -0.88, t);
           // Forked.
           if (t < -0.68 && x < (-0.68 - t) * 1.1) tail = -1.0;
-          tail *= step(-0.9, t) * step(t, 0.0);
+          if (t < -0.95 || t > 0.0) tail = -1.0;
           a = smoothstep(0.05, -0.06, x - max(body, tail)) * 0.8;
           // Dark, with the moon on its back.
-          c = mix(vec3(0.003, 0.009, 0.013), vec3(0.075, 0.125, 0.14), smoothstep(0.16, 0.02, x) * smoothstep(-0.75, 0.3, t) * 0.8);
+          c = mix(vec3(0.003, 0.009, 0.013), vec3(0.075, 0.125, 0.14), smoothstep(0.34, 0.06, x) * smoothstep(-1.0, 0.2, t) * 0.5);
+          // An eye on each side.
+          c = mix(c, vec3(0.2, 0.19, 0.13), smoothstep(0.075, 0.045, length(vec2(x - 0.2, t - 0.58))));
         } else if (what.x < 2.5) {
           float d = length(at);
           float ring = exp(-pow((d - 0.25 - what.z * 0.7) * 22.0, 2.0)) + 0.5 * exp(-pow((d - what.z * 0.6) * 24.0, 2.0));

@@ -9,6 +9,7 @@ import {
 } from './island';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
+import { lookOut, roomy, spotFor } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Prowl, bound, unarmed } from './prowl';
 import { Physics } from './physics';
@@ -338,14 +339,16 @@ export class Game {
     const quiet = away.filter((p) => this.parts.every((i) => dist(i, p) > 38));
     const starts = this.shuffled(quiet.length > 1 ? quiet : away);
     this.world.players.forEach((p, i) => {
-      const s = p.role === 'killer' ? this.spotNear(CAMP, 3) : this.spotNear(starts[i % starts.length], 9);
+      const start = starts[i % starts.length];
+      const s = p.role === 'killer' ? this.spotNear(CAMP, 3) : spotFor(start, 9, this.rng) ?? this.spotNear(start, 9);
       p.x = s.x;
       p.z = s.z;
       p.y = s.y;
-      p.yaw = p.aim = Math.atan2(CAMP.x - s.x, CAMP.z - s.z);
+      p.yaw = p.aim = p.role === 'killer' ? Math.atan2(CAMP.x - s.x, CAMP.z - s.z) : lookOut(s, CAMP);
       if (p.role === 'killer') return;
       // Within sight of a first mark, each at their own.
-      const by = beginBy(this.world.nests, s, (q) => dist(q, CAMP) > 45 && this.parts.every((o) => dist(o, q) > 38) && this.world.players.every((o, k) => k >= i || dist(o, q) > 25));
+      // Closer together where an island has little room for it.
+      const by = [25, 12, 5].reduce<ReturnType<typeof beginBy>>((found, apart) => found ?? beginBy(this.world.nests, s, (q) => dist(q, CAMP) > 45 && this.parts.every((o) => dist(o, q) > 38) && this.world.players.every((o, k) => k >= i || dist(o, q) > apart) && roomy({ ...q, y: landHeight(q.x, q.z) })), undefined);
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
   }
@@ -793,7 +796,10 @@ export class Game {
     // Whoever is at the helm may leave early, with or without the others. A punch stops it.
     const canLeave = p.role !== 'killer' && w.sailing > 0 && dist(p, BOAT) < BOAT_REACH;
     if (!input.use) this.cranking.delete(p.id);
-    if (input.use && !friend && canLeave && !this.cranking.has(p.id)) {
+    // A tap is for what lies there. Holding on is for the helm.
+    if (input.use && !input.tapUse && !friend && canLeave && !this.cranking.has(p.id)) {
+      if (this.holding.get(p.id) !== IN_BOAT) p.hold = 0;
+      this.holding.set(p.id, IN_BOAT);
       if (p.hold < CAST_OFF && p.hold + TICK >= CAST_OFF) this.ping(BOAT, 'boat');
       p.hold += TICK;
       if (p.hold < CAST_OFF) return;
@@ -1357,22 +1363,33 @@ export class Game {
     // Guarding a friend earns the way back.
     if (!this.world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < GUARD)) return;
     p.hp++;
-    if (p.hp >= scaresFor(this.world.players.length)) this.rise(p, this.pick(PLACES.filter((q) => q !== DOCK && dist(q, killer) > 40)) ?? CAMP, 1);
+    if (p.hp >= scaresFor(this.world.players.length)) this.rise(p, this.graves(), 1);
   }
 
-  private rise(p: Player, place: Vec2, hp: number): void {
-    const s = this.spotNear(place, 8);
-    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, trick: 0, grounded: true });
+  /** Where the dead may come back: away from the killer. */
+  private graves(): Vec2[] {
+    const { killer } = this;
+    return this.shuffled(PLACES.filter((q) => q !== DOCK && (!killer || dist(q, killer) > 40)));
+  }
+
+  /** At the first of these places with room, looking at open ground on the way to the boat. */
+  private rise(p: Player, places: Vec2[], hp: number): void {
+    let s: (Vec2 & { y: number }) | undefined;
+    for (const place of places) if ((s = spotFor(place, 8, this.rng))) break;
+    s ??= this.spotNear(places[0] ?? CAMP, 8);
+    const yaw = lookOut(s);
+    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true });
     this.standAgain(p, hp);
     this.sound('rise', p);
   }
 
   /** Once, when the moon turns. */
   private raiseTheDead(): void {
-    const { killer } = this;
-    const far = this.shuffled(PLACES.filter((q) => q !== DOCK && (!killer || dist(q, killer) > 40)));
+    const far = this.graves();
     this.world.players.filter((p) => p.status === 'ghost').forEach((p, i) => {
-      this.rise(p, far[i % far.length], 2);
+      // Each at another place.
+      const k = i % Math.max(1, far.length);
+      this.rise(p, [...far.slice(k), ...far.slice(0, k)], 2);
     });
   }
 

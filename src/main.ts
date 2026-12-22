@@ -11,6 +11,7 @@ import { Stage } from './render/stage';
 import { View } from './render/view';
 import { breathe } from './render/warm';
 import { LOOKS, SEATS, fillKeys, fillRoom, hangSigns, showResults, watchSelf } from './screens';
+import { lookOut } from './sim/arrive';
 import { TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { physicsReady } from './sim/physics';
@@ -136,6 +137,7 @@ async function play(next: Session): Promise<void> {
   const mine = next.world.players[next.me];
   controls.yaw = mine.aim;
   controls.pitch = 0.05;
+  wasGhost = false;
   hud.begin(mine, next.world.killerLook);
   interact.begin();
   hunter.begin(next.world, next.me);
@@ -259,6 +261,7 @@ startTicker(1000 / 120, () => {
 let last = performance.now();
 /** Seconds since the menu was last drawn. */
 let idle = 0;
+let wasGhost = false;
 function draw(now: number): void {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -278,6 +281,12 @@ function draw(now: number): void {
   session.frame(Math.min(1, Math.max(0, (performance.now() - shownTick) / 1000 + owed) / TICK));
   const { world, me } = session;
   const mine = world.players[me];
+  // Back from the dead, somewhere else: look at open ground, not at whatever the ghost was looking at.
+  if (wasGhost && mine.status === 'up') {
+    controls.yaw = lookOut(mine);
+    controls.pitch = 0.05;
+  }
+  wasGhost = mine.status === 'ghost';
 
   tutorial.update(session, time);
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {

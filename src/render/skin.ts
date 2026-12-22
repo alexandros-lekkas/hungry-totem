@@ -31,7 +31,14 @@ const LIGHT = `
     vec3 light = directLight.color * (shy + (1.0 - shy) * open);
     #ifdef LAMPS
       // Eyes get used to lamplight: it stays warm, but everybody keeps their own colour.
-      if (wrap > 0.0) light = mix(light, vec3(1.14, 0.99, 0.73) * dot(light, vec3(0.3, 0.55, 0.15)), tame) * 0.7;
+      if (wrap > 0.0) light = mix(light, vec3(1.14, 0.99, 0.73) * dot(light, vec3(0.3, 0.55, 0.15)), tame) * 0.58;
+    #endif
+    // A flame behind somebody draws a warm line round them.
+    #ifdef LAMPS
+      if (wrap > 0.0) {
+        float turned = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+        reflectedLight.directSpecular += directLight.color * turned * turned * saturate(facing + 0.35) * saturate(0.25 - dot(directLight.direction, geometryViewDir)) * open * (0.05 + 0.3 * material.diffuseContribution);
+      }
     #endif
     reflectedLight.directDiffuse += light * bent * BRDF_Lambert(material.diffuseContribution);
     if (facing > 0.0) reflectedLight.directSpecular += light * open * facing * gleam * min(BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material), vec3(4.0));
@@ -63,7 +70,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
           diffuseColor.rgb *= paint * paint;
           open = saturate((vColor.a * 0.5 - kind) / 0.9375);
         } else diffuseColor.rgb *= paint;
-        creep = flesh ? vec3(0.64, 0.4, 0.33) : cloth || hair ? vec3(0.32) : vec3(0.2);
+        creep = flesh ? vec3(0.4, 0.22, 0.16) : cloth || hair ? vec3(0.16) : vec3(0.1);
         creep *= 1.0 - 0.5 * WORN;
         tame = flesh ? 0.52 : 0.25;
         gleam = flesh ? 1.4 - 0.7 * WORN : hide ? 1.6 : cloth ? 0.6 : 1.0;
@@ -86,6 +93,8 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
             // Grime settles where little light gets in, and what sticks out is rubbed pale.
             diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.42, 0.36, 0.3), vec3(1.34), smoothstep(0.35, 1.0, open + 0.14 * dirt)), WORN);
           }
+          // At night what he wears leans to mauve, and never shines pale beside a lantern.
+          if (cloth || hide) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.6, 0.72), WORN);
           if (cloth) {
             // Threads, only while they are wide enough to see.
             vec3 thread = vRest * 1500.0;
@@ -125,7 +134,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
           // At night: never quite black in the shade, and a cool edge from the mist all round.
           float up = 0.5 + 0.5 * dot(normal, viewMatrix[1].xyz);
           vec3 low = base * (mix(vec3(0.075, 0.06, 0.07), vec3(0.10, 0.15, 0.24), up) + pow(fogColor, vec3(2.2)) * (2.2 - 1.8 * up));
-          outgoingLight += low * (0.8 - 0.35 * WORN) * shut + vec3(0.1, 0.15, 0.25) * edge * edge * edge * (0.25 + 0.75 * base) * up * open;
+          outgoingLight += low * (0.6 + 1.5 * WORN) * shut + vec3(0.1, 0.15, 0.25) * (1.5 + 1.5 * WORN) * edge * edge * edge * (0.25 + 0.75 * base) * up * open;
         #endif
         // Never burnt out next to a lantern.
         float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15)) / dot(base, vec3(0.3, 0.55, 0.15));
@@ -137,6 +146,6 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
         outgoingLight = max(sane, vec3(0.0));
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `person13${worn}`;
+  material.customProgramCacheKey = () => `person16${worn}`;
   return material;
 }

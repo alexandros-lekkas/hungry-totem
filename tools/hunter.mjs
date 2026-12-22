@@ -53,11 +53,13 @@ await page.waitForTimeout(1500);
 await page.evaluate((look) => {
   document.querySelector('#practice').click();
   document.querySelector('[data-role=killer]').click();
-  const { session } = window.game();
-  session.world.killerLook = session.game.world.killerLook = look;
+  const dress = () => { const { session } = window.game(); if (session) session.world.killerLook = session.game.world.killerLook = look; else setTimeout(dress, 0); };
+  dress();
 }, killer);
 await page.waitForFunction(() => { const g = window.game(); return g.session?.world.phase !== undefined && g.view.ready && g.view.people.length > 0; }, null, { polling: 200 });
 await page.waitForTimeout(2500);
+// What a newcomer reads before the match.
+if (mode === 'open') { mkdirSync(join(home, killer), { recursive: true }); await page.screenshot({ path: join(home, killer, 'card.jpg'), type: 'jpeg', quality: 85 }); }
 await page.evaluate(() => {
   const { view, session, controls } = window.game();
   const sim = session.game;
@@ -168,6 +170,8 @@ async function play(killer, port) {
       } catch (e) { res.end(`FAILED ${e.message.slice(0, 300)}`); }
     });
   }).listen(port, '127.0.0.1');
+  await page.evaluate(() => window.film.frame(2, true));
+  await page.screenshot({ path: join(out, 'start.jpg'), type: 'jpeg', quality: 85 });
   console.log('open', killer, port);
   return async () => console.log(killer, JSON.stringify(await now().catch(() => '')));
 }
@@ -208,8 +212,8 @@ async function film(killer) {
     h.now = () => { const p = me(); return { t: sim.world.time - 6, hits: window.tally.hits, quiet: h.quiet > 0 && sim.world.killerWait <= 0, wait: sim.world.killerWait, near: Math.min(99, ...sim.world.players.filter((q) => q !== p && q.status === 'up').map((q) => Math.hypot(q.x - p.x, q.z - p.z))), over: sim.world.phase === 'over' }; };
   });
   const log = [];
-  const until = Number(opt('hits', 2));
-  for (let i = 0, after = 0; i < FPS * 170 && after < FPS * 3; i++) {
+  const until = Number(opt('hits', 1));
+  for (let i = 0, after = 0; i < FPS * Number(opt('seconds', 420)) && after < FPS * 3; i++) {
     const s = await page.evaluate(() => window.hunt.now());
     const draw = s.wait > 0 || s.quiet || s.near < 27;
     await page.evaluate(([steps, d]) => window.film.frame(steps, d), [60 / FPS, draw]);
@@ -228,9 +232,9 @@ async function film(killer) {
   const list = join(dir, 'list.txt');
   writeFileSync(list, used.map((l) => `file '${join(dir, `${String(l.i).padStart(5, '0')}.jpg`)}'\nduration ${1 / FPS}`).join('\n'));
   const gif = join(out, `${killer}.gif`);
-  for (const wide of [520, 460, 400]) {
+  for (const wide of [520, 460, 400, 340]) {
     spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-vf', `fps=${FPS},scale=${wide}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=80[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, gif]);
-    if (statSync(gif).size < 6e6) break;
+    if (statSync(gif).size < 4.9e6) break;
   }
   const few = Array.from({ length: 20 }, (_, i) => used[Math.round((i * (used.length - 1)) / 19)]).map((l) => join(dir, `${String(l.i).padStart(5, '0')}.jpg`));
   spawnSync('montage', [...few, '-resize', '416x', '-tile', '4x', '-geometry', '+3+3', '-background', 'black', join(out, `${killer}-strip.jpg`)]);

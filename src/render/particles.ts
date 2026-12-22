@@ -7,7 +7,7 @@ import { MOON_WAY } from './mist';
 import { PLAIN } from './surface';
 
 /** What a particle looks like. The numbers are used by the shader. */
-export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, tongue: 13 } as const;
+export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, sheet: 13 } as const;
 
 /** One kind of particle. Pairs are a lowest and a highest value. */
 export interface Look {
@@ -208,15 +208,17 @@ const VERTEX = `
     bool flat1 = shape == ${Shape.ring} || shape == ${Shape.foam};
     if (flat1) {
       p += vec3(q.x, 0.0, q.y) * size;
-    } else if (shape == ${Shape.tongue}) {
-      // Stands on the water, shoots up as high as its upward speed says, leans the way it goes and sinks back.
-      float tall = max(0.02, move.y * sin(3.1416 * pow(age, 0.62)));
-      float high = (q.y * 0.5 + 0.5) * tall;
-      p = born.xyz + vec3(move.x, 0.0, move.z) * (0.12 * t + 0.42 * high * high / max(move.y, 0.1));
-      p.y += high;
-      p += normalize(vec3(right.x, 0.0, right.z)) * q.x * size;
-      at = vec2(q.x, high / size);
-      what.z = tall / size;
+    } else if (shape == ${Shape.sheet}) {
+      // One strip of a wall of water that stands in a circle. Its floor is the angle of its middle, the speed is how far
+      // it opens, how high it goes and half the strip's angle. It shoots up, then falls outwards.
+      float turn = rest.y + q.x * move.z;
+      float up1 = q.y * 0.5 + 0.5;
+      float far = form.x + move.x * (0.3 * age + up1 * up1 * (0.2 + 0.95 * age));
+      p = born.xyz + vec3(sin(turn), 0.0, cos(turn)) * far;
+      p.y += up1 * move.y * sin(3.1416 * pow(age, 0.55));
+      at = vec2(turn, up1);
+      // All strips of one wall are torn by the same pattern.
+      what.w = fract(born.x * 3.17 + born.z * 1.73 + move.y * 0.7);
     } else if (shape == ${Shape.drop} || shape == ${Shape.line}) {
       vec3 look = normalize(cameraPosition - p);
       // Close to your eyes a drop stays a drop and does not become a plate.
@@ -243,13 +245,16 @@ const VERTEX = `
     lightWay = (viewMatrix * vec4(normalize(moon + vec3(0.0, 0.8, 0.0)), 0.0)).xyz;
     // Nothing big may cover the view.
     veil = smoothstep(0.2 + size * 0.7, 0.6 + size * 2.6, -mvPosition.z);
+    // A wall of water is for others to see. Before your own eyes it is only a blot.
+    // It is thin, so it also goes where you look along it. Otherwise its sides look like a glass.
+    if (shape == ${Shape.sheet}) veil = smoothstep(1.8, 3.0, -mvPosition.z) * smoothstep(0.02, 0.6, abs(dot(normalize(cameraPosition.xz - p.xz), vec2(sin(at.x), cos(at.x)))));
     gl_Position = projectionMatrix * mvPosition;
     if (flat1 && rest.z > 0.5) {
       // As deep as if it were a little nearer, so no wave cuts through it.
       vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.25, -0.12), 1.0);
       gl_Position.z = nearer.z / nearer.w * gl_Position.w;
       // Under your own eyes it would fill the picture.
-      veil = shape == ${Shape.foam} ? smoothstep(1.3, 3.2, -mvPosition.z) : smoothstep(0.5, 1.4, -mvPosition.z);
+      veil = shape == ${Shape.foam} ? smoothstep(2.2, 4.5, -mvPosition.z) : smoothstep(0.5, 1.4, -mvPosition.z);
     }
     // Far signs, such as the volcano's smoke, still show beyond the last thing that is drawn.
     if (rest.w < 0.9) gl_Position.z = min(gl_Position.z, gl_Position.w * 0.9999);
@@ -266,6 +271,15 @@ const FRAGMENT = `
   flat varying vec4 what;
   flat varying vec2 shine;
   float soft(float edge, float d) { return smoothstep(-edge, edge, d); }
+  float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  /** Smooth random numbers from 0 to 1 round a circle that is cut into \`many\` parts. */
+  float cells(float turn, float y, float many, float seed) {
+    vec2 p = vec2(turn / 6.28319 * many, y);
+    vec2 i = floor(p), f = p - i;
+    f *= f * (3.0 - 2.0 * f);
+    float l = mod(i.x, many) + floor(seed), r = mod(i.x + 1.0, many) + floor(seed);
+    return mix(mix(dice(vec2(l, i.y)), dice(vec2(r, i.y)), f.x), mix(dice(vec2(l, i.y + 1.0)), dice(vec2(r, i.y + 1.0)), f.x), f.y);
+  }
   void main() {
     int shape = int(what.x + 0.5);
     float seed = what.w * 43.0;
@@ -317,18 +331,15 @@ const FRAGMENT = `
       float line = 1.0 - smoothstep(wide * 0.35, wide, abs(r - (0.96 - wide)));
       float inner = smoothstep(0.35, 0.95, r) * step(r, 0.96 - wide) * 0.16;
       a = (line + inner) * (1.0 - age) * smoothstep(0.0, 0.05, age) * (1.0 - water * 0.75 * smoothstep(-0.2, 0.9, sin(turn * 2.0 + seed * 3.0) + 0.5 * sin(turn * 5.0 + seed)));
-    } else if (shape == ${Shape.tongue}) {
-      // Wide at the foot, narrower all the way up to a small round tip, and bent. No ball on a neck. Blue inside, white along the edge.
-      float tall = what.z;
-      float tip = min(0.2, tall * 0.4);
-      float up = at.y / max(tall, 0.01);
-      float bend = 0.42 * sin(seed * 3.0) * up * up;
-      float neck = mix(0.98, tip, pow(clamp(at.y / max(tall - tip, 0.01), 0.0, 1.0), 0.62)) * (1.0 - 0.3 * abs(sin(seed * 3.0)) * up);
-      float d = tip - length(at - vec2(0.42 * sin(seed * 3.0), tall - tip));
-      if (at.y < tall - tip) d = max(d, neck - abs(at.x - bend));
-      float rim = smoothstep(0.2, 0.05, d);
-      a = soft(0.05, d - 0.03) * (0.72 + 0.28 * max(rim, up)) * (1.0 - smoothstep(0.86, 1.0, age));
-      c *= mix(vec3(0.36, 0.52, 0.62), vec3(1.05), max(rim * 0.85, smoothstep(0.6, 1.0, up) * 0.55));
+    } else if (shape == ${Shape.sheet}) {
+      // A thin film that is eaten away from the top down, until only shreds are left. Dark as the sea at its foot, lit where it tears.
+      float film = 0.62 * cells(at.x, at.y * 1.7, 13.0, seed) + 0.38 * cells(at.x, at.y * 4.0, 29.0, seed + 5.0);
+      float cut = at.y * 0.55 + age * 1.25 - 0.32 + 0.9 * pow(at.y, 6.0);
+      float d = film - cut;
+      float edge = smoothstep(0.22, 0.05, d) * (0.35 + 0.65 * cells(at.x, at.y * 2.0, 7.0, seed + 9.0));
+      a = smoothstep(0.0, 0.13, d) * (mix(0.7, 0.16 + 0.26 * film, smoothstep(0.0, 0.55, at.y)) + 0.4 * edge);
+      a *= smoothstep(0.0, 0.14, at.y) * (1.0 - smoothstep(0.65, 1.0, age));
+      c = mix(mix(vec3(0.012, 0.034, 0.052), c * vec3(0.34, 0.5, 0.6), smoothstep(0.05, 0.8, at.y) * (0.5 + 0.6 * film)), c * 0.95, edge * smoothstep(0.1, 0.45, at.y));
     } else if (shape == ${Shape.foam}) {
       // Round lumps that touch at first, then part and shrink.
       float f = 0.0;

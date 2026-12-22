@@ -24,6 +24,11 @@ const near = (d: Decor, away: number, turn = 0): Shot => {
 };
 const shots: Record<string, () => Shot> = {
   camp: () => ({ x: CAMP.x + 5, z: CAMP.z + 5, yaw: -2.36 }),
+  // From the other side of the fire, and with your back to it.
+  camp2: () => ({ x: CAMP.x - 6, z: CAMP.z + 4, yaw: 2.16 }),
+  leave: () => ({ x: CAMP.x + 2, z: CAMP.z - 2, yaw: 2.2 }),
+  // Lying on the ground among the plants.
+  down: () => ({ ...near(DECOR.filter((d) => d.kind === 'flower')[6], 1.1), pitch: 0, up: 0.55, lamp: false }),
   jungle: () => near(DECOR.filter((d) => d.kind === 'jungle')[4], 3, 0.3),
   // On a road, looking along it.
   way: () => { for (let r = 20; r < 90; r += 2) for (let a = 0; a < 6.28; a += 0.1) { const [x, z] = [CAMP.x + Math.sin(a) * r, CAMP.z + Math.cos(a) * r]; if (pavedAt(x, z) > 0.95 && r > 30 && !isBlocked(x, z)) { let best = 0, yaw = 0; for (let w = 0; w < 6.28; w += 0.1) { let n = 0; for (let k = 2; k < 22; k += 2) n += pavedAt(x + Math.sin(w) * k, z + Math.cos(w) * k); if (n > best) [best, yaw] = [n, w]; } return { x, z, yaw, pitch: 0.12 }; } } return { x: 0, z: 0, yaw: 0 }; },

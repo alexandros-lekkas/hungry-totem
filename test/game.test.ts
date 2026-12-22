@@ -539,6 +539,30 @@ describe('tricks', () => {
     expect(a.status).toBe('escaped');
   });
 
+  it('time at the helm does not count for helping a friend up, and a tap there still picks things up', () => {
+    const { game, a, b } = facing('clown', 9, 4);
+    const { world } = game;
+    for (const part of game.parts) part.holder = IN_BOAT;
+    world.sailing = 60;
+    for (const p of [a, b]) Object.assign(p, { x: HELM.x, z: HELM.z, y: PIER_SIZE.top });
+    moveTo(world.players[3], CAMP.x, CAMP.z);
+    a.hp = 2;
+    const bandage = world.items.find((i) => i.kind === 'bandage')!;
+    // Thrown there a moment ago.
+    Object.assign(bandage, { x: a.x, y: a.y + 0.2, z: a.z, hot: 0 });
+    game.physics.placeItem(bandage.id, a.x, a.y + 0.2, a.z);
+    run(game, 0.2);
+    run(game, TICK, press(1, { use: true, tapUse: true }));
+    expect(a.hp).toBe(3);
+    run(game, 3, press(1, { use: true }));
+    expect(world.sailing).toBeLessThan(50);
+    Object.assign(b, { status: 'down', hp: 0, bleed: 40 });
+    run(game, 2, press(1, { use: true }));
+    expect(b.status).toBe('down');
+    run(game, 2, press(1, { use: true }));
+    expect(b.status).toBe('up');
+  });
+
   it('a ghost who guards a friend often enough comes back', () => {
     const { game, a, b, killer } = facing('clown', 3);
     Object.assign(a, { status: 'ghost', hp: 0 });

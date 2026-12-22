@@ -132,7 +132,7 @@ function fisherman(): Outfit {
   return {
     frame: f, loose: 0.055, rough: 0.92, build: { tall: 1.04, slim: 1, head: 1.06 }, eyes: { x: 0.049, y: 1.44, z: 0.194, w: 0.0205, h: 0.031, glow: true },
     parts: [
-      { color: old(PALE), on: 'body', worn: 0.12, shape: both(melt(0.05, torn(grow(chest, 0.022), 0.72, (x) => 0.03 + 0.03 * sin(x * 60)), limb([0, 1.08, 0.03], [0, 1.15, 0.05], 0.165, 0.155)), brick([-0.02, 0.97, 0.2], [0.18, 0.32, 0.22])) },
+      { color: old(PALE), on: 'body', worn: 0.12, shape: both(melt(0.05, torn(grow(chest, 0.022), 0.72, (x) => 0.03 + 0.03 * sin(x * 60)), limb([0, 1.06, 0.03], [0, 1.12, 0.06], 0.165, 0.155)), brick([-0.02, 0.97, 0.2], [0.18, 0.32, 0.22])) },
       // The open coat, thick at its edges.
       { color: old(fade('#443d34', '#51483f', 0.7, 0.95)), on: 'body', worn: 0.12, shape: torn(cut(cut(grow(chest, (x, y, z) => 0.045 + 0.011 * sin(x * 16 + y * 21) * sin(y * 13 - x * 9 + z * 6)), grow(chest, 0.005)), (x, y, z) => max(abs(x + 0.03 - 0.012 * sin(y * 18)) - 0.07 - max(0, 0.86 - y) * 0.35, -z)), 0.7, ragged(13, 0.1, 11)), fine: 0.85 },
       { color: old((x, y, z) => mix(mix(mix(DARK, '#6b5d4c', 0.25 + (y - 0.14) / 0.46), '#776a59', z > 0 ? 0.4 * clamp(0.3 - x) : 0), '#1e1916', -14 * folds(x, y, z))), on: 'legs', worn: 0.12, shape: cut(torn(cut(grow(skirt, folds), both(grow(drum([0, 0.42, 0], 0.33, 0.355, 0.25, 0.8, 0.02), folds), (_x, y) => y - 0.5)), 0.27, (x, z) => points(15, 0.095, 5)(x, z) - 0.17 * clamp((x - 0.05) * 3.4)), (x, y, z) => max((abs(x + 0.13 + 0.012 * sin(y * 70)) - (0.45 - y) * 0.27) * 0.9, -z)), fine: 0.85 },
@@ -144,14 +144,14 @@ function fisherman(): Outfit {
       { color: FLESH, on: 'arms', worn: 0.05, shape: paws(f, 0.3, 0.118, 2.1), fine: 0.72 },
       // Torn caps over the shoulders, and the hood's own torn hem lying on them.
       { color: old(fade('#453e35', '#5f554c', 1.0, 1.2)), on: 'arms', worn: 0.12, shape: both(torn(grow(arms, (x, y) => (0.018 + 0.1 * max(0, 1.14 - y)) * clamp((abs(x) - 0.2) * 7)), 1.0, (x, z) => points(9, 0.17, 3)(abs(x) - 0.33, z)), (x, y) => 0.21 + 0.02 * sin(y * 45) - abs(x)), fine: 0.8 },
-      { color: old(fade('#4c443c', '#645a51', 0.98, 1.2)), on: 'chest', worn: 0.12, shape: torn(cut(melt(0.08, egg([0, 1.17, 0.005], [0.27, 0.22, 0.318]), mirror(limb([0.08, 1.28, 0], [0.2, 1.245, -0.005], 0.165, 0.155))), (x, y, z) => max((abs(x - 0.01) - 0.045 - (1.31 - y) * 0.3 - 0.006 * sin(y * 60)) * 0.9, 0.05 - z)), 0.93, (x, z) => points(15, 0.15, 8)(x, z) + 0.75 * max(0, abs(x) - 0.12) + 0.03), fine: 0.8 },
+      { color: old(fade('#4c443c', '#645a51', 0.98, 1.2)), on: 'chest', worn: 0.12, shape: torn(cut(melt(0.08, egg([0, 1.17, 0.005], [0.27, 0.22, 0.318]), mirror(limb([0.08, 1.28, 0], [0.2, 1.245, -0.005], 0.165, 0.155))), join(grow(hole, 0.012), (x, y, z) => max((abs(x) - 0.035 - (1.28 - y) * 0.36 - 0.006 * sin(y * 60)) * 0.9, 0.05 - z))), 0.93, (x, z) => points(15, 0.15, 8)(x, z) + 0.75 * max(0, abs(x) - 0.12) + 0.03), fine: 0.8 },
       { color: old(HOOD, 0.8), on: 'head', worn: 0.12, shape: cut(grow(dome, (x, y, z) => 0.011 * sin(y * 17 + z * 15 + abs(x) * 6) * clamp(0.75 - z * 3)), hole), fine: 0.8 },
       { color: '#665c51', on: 'head', worn: 0.1, shape: (x, y, z) => max(hypot(hole(x, y, z) + 0.002, dome(x, y, z) + 0.004) - 0.0105 - 0.0025 * sin(y * 40 + x * 30), 0.05 - z), fine: 0.6 },
-      { ...VOID, on: 'head', shape: egg([0, 1.385, 0.04], [0.148, 0.2, 0.155]) },
+      { ...VOID, on: 'head', shape: join(egg([0, 1.4, 0.04], [0.148, 0.18, 0.155]), egg([0, 1.335, 0.08], [0.12, 0.135, 0.135])) },
       { color: old(LEATHER), stuff: 'leather', on: 'chest', worn: 0.08, shape: both(grow(melt(0.08, chest, arms), 0.056), (x, y, z) => max(abs(abs(x) - 0.2 - (y - 0.8) * 0.14) - 0.031, 0.77 - y, abs(z) - 0.5)), fine: 0.8 },
       { color: '#4a2d1d', stuff: 'leather', on: 'chest', worn: 0.05, shape: both(grow(melt(0.08, chest, arms), 0.066), (x, y, z) => max(abs(abs(x) - 0.2 - (y - 0.8) * 0.14) - 0.041, abs(y - 1.03) - 0.02, 0.05 - z)), fine: 0.7 },
       // A torn flap of shirt hanging out over the belt.
-      { color: old(fade('#695b49', '#84735c', 0.74, 0.95), 0.7), on: 'body', worn: 0.12, shape: torn(both(grow(chest, (x, y) => 0.066 + 0.012 * sin(x * 30 + y * 12)), brick([-0.045, 0.96, 0.25], [0.14, 0.25, 0.22], 0.02)), 0.715, (x) => 0.025 + 0.03 * sin(x * 75 + 1) * sin(x * 41)), fine: 0.8 },
+      { color: old(fade('#695b49', '#84735c', 0.74, 0.95), 0.7), on: 'body', worn: 0.12, shape: torn(both(grow(chest, (x, y) => 0.066 + 0.012 * sin(x * 30 + y * 12)), brick([-0.045, 1.01, 0.25], [0.14, 0.3, 0.22], 0.02)), 0.715, (x) => 0.025 + 0.03 * sin(x * 75 + 1) * sin(x * 41)), fine: 0.8 },
       { color: LEATHER, stuff: 'leather', on: 'body', worn: 0.08, shape: join(both(cut(grow(chest, 0.058), grow(chest, 0.01)), brick([0, 0.77, 0], [0.5, 0.036, 0.5], 0.012)), put((x, y, z) => max(brick([0, 0, 0], [0.028, 0.19, 0.0095], 0.006)(x, y, z), (abs(x) * 1.6 + 0.012 * sin(x * 260) - y - 0.175) * 0.6), [0.245, 0.585, 0.272], [-0.1, 0.5, 0.12])) },
       { color: '#7e6b50', on: 'chest', worn: 0.05, shape: mirror(orb([0.21, 0.845, 0.262], 0.017)), fine: 0.7 },
       { color: '#73614d', on: 'chest', worn: 0.05, shape: ropes, fine: 0.65 },
@@ -244,7 +244,7 @@ function clown(): Outfit {
       for (let i = -17; i < 18; i++) {
         const x = (i - 0.5) * w;
         const g = c.createLinearGradient(0, 0.25, 0, 0.7);
-        const [low, high] = i % 2 ? ['#5a4427', '#8b6c37'] : ['#54292a', '#7f3937'];
+        const [low, high] = i % 2 ? ['#574429', '#84693c'] : ['#502b2b', '#783c3a'];
         g.addColorStop(0, low);
         g.addColorStop(1, high);
         c.fillStyle = g;
@@ -449,7 +449,7 @@ function hermit(): Outfit {
         c.save();
         c.translate(x, y);
         c.rotate(x * 9);
-        bloom(0.074, '#944f4a');
+        bloom(0.074, '#8b5450');
         c.restore();
       }
       c.globalAlpha = 1;

@@ -9,7 +9,10 @@ import { Body, angleTo } from '../src/sim/botbody';
 import { angleBetween } from '../src/sim/move';
 
 /** From src/sim/prowl.ts, where there is one. */
-export interface Ears { carries(w: Game['world'], q: Player): number }
+export interface Ears {
+  carries(w: Game['world'], q: Player): number;
+  Scent?: new () => { who: number; left: number; step(w: Game['world'], k: Player, dt: number): void };
+}
 
 export class PersonKiller {
   readonly body: Body;
@@ -22,6 +25,8 @@ export class PersonKiller {
   private been = new Map<unknown, number>();
   private clickAt = 0;
   private tick = 0;
+  private scent?: { who: number; left: number; step(w: Game['world'], k: Player, dt: number): void };
+  private off = { x: 0, z: 0 };
 
   constructor(private game: Game, bots: Bots, private p: Player, private rng: () => number, private ears?: Ears) {
     this.body = new Body(game, bots.planner, rng, p, 0.9);
@@ -38,6 +43,10 @@ export class PersonKiller {
     const { p, game, body, rng } = this;
     const w = game.world;
     const o = body.orders;
+    if (this.ears?.Scent && w.killerWait <= 0) {
+      this.scent ??= new this.ears.Scent();
+      this.scent.step(w, p, 1 / 60);
+    }
     if (this.tick++ % 15 === 0) this.decide();
     const input = body.drive();
     // Tap, tap, tap: only a person who sees no use in it stops.
@@ -78,7 +87,15 @@ export class PersonKiller {
     if (this.target >= 0) {
       const q = w.players[this.target];
       const lost = now - this.seen;
-      if (q.status === 'up' && lost < 5) {
+      // Still heard, though not seen: about there, an eighth of the way off.
+      const heard = lost >= 0.6 && this.scent?.who === q.id && this.scent.left > 0;
+      if (q.status === 'up' && (lost < 5 || heard)) {
+        if (heard) {
+          if (Math.floor(now) !== Math.floor(now - 0.25)) { const a = rng() * 6.283; this.off = { x: Math.cos(a), z: Math.sin(a) }; }
+          const off = dist(p, q) * 0.12;
+          Object.assign(o, { to: { x: q.x + this.off.x * off, z: q.z + this.off.z * off }, stop: 1.2, run: p.stamina > 25, look: undefined });
+          return;
+        }
         if (lost < 0.3) Object.assign(o, { to: { x: q.x + q.vx * 0.25, z: q.z + q.vz * 0.25 }, stop: 1.2, run: true, look: dist(p, q) < 9 ? angleTo(p, q) : undefined });
         else { o.to = this.last; if (body.arrived()) o.look = p.aim + 0.9; }
         return;

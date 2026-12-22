@@ -80,8 +80,8 @@ export function makeSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial
         // Edges that face the moon are bright, bellies are dark.
         float edge = clamp((cloud - heap(normalize(d + (moon - d * near) * 0.11 + moon * 0.02))) * 5.0 + 0.35, 0.0, 1.0);
         float lining = (1.0 - smoothstep(0.42, 0.75, cloud)) * 0.7 + edge * 0.8;
-        vec3 puff = mix(deep * 1.5, fog, 0.36) + tint * lining * (0.019 + 0.03 * pow(near, 6.0) + 0.3 * pow(near, 40.0));
-        c += tint * (0.17 * exp(-max(r - 1.0, 0.0) * 1.1) + 0.03 * exp(-max(acos(min(near, 1.0)) / 0.064 - 1.0, 0.0) * 0.28)) * step(0.0, dot(d, moon));
+        vec3 puff = mix(deep * 1.5, fog, 0.36) + tint * lining * (0.013 + 0.018 * pow(near, 6.0) + 0.24 * pow(near, 40.0));
+        c += tint * (0.13 * exp(-max(r - 1.0, 0.0) * 1.1) + 0.03 * exp(-max(acos(min(near, 1.0)) / 0.064 - 1.0, 0.0) * 0.28)) * step(0.0, dot(d, moon));
         c = mix(c, face * 1.15, disc);
         c = mix(c, puff, cover * 0.94);
         gl_FragColor = vec4(c, 1.0);

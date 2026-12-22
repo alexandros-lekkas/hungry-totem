@@ -13,8 +13,8 @@ const quick = args.includes('--quick');
 const dist = args.find((a) => !a.startsWith('--')) ?? 'dist';
 if (shots) mkdirSync(shots, { recursive: true });
 
-const FEW = '320x568 390x844 789x839 844x390 1024x768 1440x900';
-const ALL = '320x360 320x568 360x640 390x844 430x932 480x360 568x320+40 600x600 640x480 700x900 768x1024 789x839 844x390 900x780 932x430 1024x768 1024x1366 1100x600 1280x720 1440x900 1920x1080 2560x1080 2560x1440';
+const FEW = '320x568 390x844 789x839 844x390 1024x768 1280x760 1440x900';
+const ALL = '320x360 320x568 360x640 390x844 430x932 480x360 568x320+40 600x600 640x480 700x900 768x1024 789x839 844x390 900x780 932x430 1024x768 1024x1366 1100x600 1280x720 1280x760 1440x900 1920x1080 2560x1080 2560x1440';
 const windows = (sizes?.split(',') ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
 
 const FRIENDS = [['Bartholomew XI', 6], ['Maria', 5], ['Dimitris Kostas', 7], ['WWWWWWWWWWWWWW', 2], ['jo', 0], ['Sam', 3], ['Old Tom', 4], ['Kay', 1]];
@@ -24,6 +24,10 @@ const room = (n, talk = false) => async (p) => {
   await press(p, '#host');
   await p.waitForTimeout(400);
   await p.evaluate((list) => window.game().lobby.on.members(list.map(([name, look]) => ({ name: name.slice(0, 14), look })), false), FRIENDS.slice(0, n));
+  // Whoever comes in is in the picture from the first step on, also where the page is slow.
+  await p.waitForTimeout(150);
+  const out = await p.evaluate(() => window.game().stage.spots().filter((s) => { const wide = (s.feet - s.y) * 0.24; return s.x < wide || s.x > innerWidth - wide; }).map((s) => Math.round(s.x)));
+  if (out.length) throw new Error(`newcomers start outside the window, at ${out} of ${await p.evaluate(() => innerWidth)}`);
   if (talk) await press(p, '#lobby .voice');
 };
 const match = (role, after) => async (p) => {
@@ -57,7 +61,9 @@ const SCREENS = {
   solo: (p) => press(p, '#practice'),
   lobby1: room(1),
   copied: async (p) => { await room(1)(p); await p.evaluate(() => { const b = document.getElementById('invite'); b.lastChild.textContent = 'Link copied'; }); },
+  lobby2: room(2),
   lobby3: room(3, true),
+  lobby5: room(5),
   lobby8: room(8, true),
   guest: async (p) => { await room(3)(p); await p.evaluate(() => { document.getElementById('start').hidden = true; document.getElementById('wait').textContent = 'A match is on. You join the next one.'; }); },
   card: match('killer', (p) => p.evaluate(() => { const c = document.getElementById('card'); c.hidden = false; new MutationObserver(() => c.hidden && (c.hidden = false)).observe(c, { attributes: true }); })),
@@ -111,7 +117,9 @@ const look = () => {
       const tall = s.feet - s.y;
       const head = { left: s.x - tall * 0.13, right: s.x + tall * 0.13, top: s.y + tall * 0.08, bottom: s.y + tall * 0.55 };
       for (const { e, r } of boards) { const [w, h] = shared(head, r); if (w > 4 && h > 4) bad.push(`person ${i} behind ${name(e)} ${Math.round(w)}x${Math.round(h)}`); }
-      if (head.left < -4 || head.right > innerWidth + 4 || head.top < -4 || head.bottom > innerHeight) bad.push(`person ${i} outside`);
+      // The whole person has to be in the window: arms and feet too.
+      const cut = { left: tall * 0.24 - s.x, right: s.x + tall * 0.24 - innerWidth, top: -s.y, bottom: s.feet - innerHeight };
+      for (const [side, by] of Object.entries(cut)) if (by > 2) bad.push(`person ${i} outside: ${Math.round(by)} px cut off at the ${side}`);
     });
   }
   return [...new Set(bad)];

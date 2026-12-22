@@ -23,6 +23,41 @@ async function play({ bundle, deaf, seed, players }) {
   const r = { look: w.killerLook, sight: 0, hit: 0, down: 0, hits: 0, downs: 0, swings: 0, empty: 0, tears: 0, trick: 0 };
   const hp = w.players.map((p) => p.hp);
   let last = 6, trick = 0;
+  // Where the time goes between seeing somebody and hitting them, and how each chase ends.
+  const where = {}, chases = [];
+  let chase, hits = 0, misses = 0, swings = k.swings, stunned = false;
+  // Who or what puts him on the ground, and how far off that somebody was. The rules' own `floor` tells.
+  const falls = [], after = {};
+  let before = 'never met';
+  const floor = game.floor.bind(game);
+  game.floor = (p, ...more) => {
+    if (p === k) {
+      const by = /at (?:Game|_?Game\d*)\.(\w+)/g, names = [...(new Error().stack ?? '').matchAll(by)].map((m) => m[1]).filter((n) => n !== 'floor');
+      const q = w.players.filter((o) => o !== k && o.status === 'up').sort((a, b) => dist(a, k) - dist(b, k))[0];
+      falls.push({ why: names[0] ?? '?', in: names[1] ?? '', seen: !!q && visible(q), far: q ? dist(q, k) : 99 });
+    }
+    return floor(p, ...more);
+  };
+  const visible = (q) => q !== k && q.status === 'up' && q.hiding < 0 && dist(q, k) < 24 && sim.clearLine(k, q) && Math.cos(Math.atan2(q.x - k.x, q.z - k.z) - k.aim) > 0.6;
+  const watch = () => {
+    if (w.killerWait > 0) return;
+    const seen = w.players.filter(visible).sort((a, b) => dist(a, k) - dist(b, k))[0];
+    const d = seen ? dist(seen, k) : 99;
+    const hurt = r.hits > hits;
+    const swung = k.swings > swings;
+    hits = r.hits; swings = k.swings;
+    if (!r.hit || hurt) {
+      const what = k.limp > 0 || k.stun > 0 ? 'floored' : !seen ? 'unseen' : k.load < 0.6 ? 'after a miss' : seen.safe > 0 ? 'prey is safe' : d < 3 ? 'in reach' : d < 8 ? '3-8 m' : '8-24 m';
+      if (r.sight && !r.hit) where[what] = (where[what] ?? 0) + sim.TICK;
+      if (r.sight && !r.hit && what === 'unseen') after[before] = (after[before] ?? 0) + sim.TICK;
+    }
+    if (!chase && seen && d < 14 && k.limp <= 0) chase = { from: w.time, near: d, misses: 0, gone: 0, tired: 0, gap: 0, n: 0, speed: 0, run: 0 };
+    if (!chase) return;
+    if (seen) { chase.gone = 0; chase.near = Math.min(chase.near, d); chase.n++; chase.speed += seen.speed; chase.run += k.speed; chase.tired += k.tired ? 1 : 0; chase.prey = seen.stamina; } else chase.gone += sim.TICK;
+    if (swung && !hurt) chase.misses++;
+    const end = hurt ? 'hit' : k.limp > 0 ? 'floored' : chase.gone > 4 ? (chase.near < 3 ? 'lost, was in reach' : chase.near < 6 ? 'lost, got to 3-6 m' : 'lost, never near') : '';
+    if (end) { before = end; chases.push({ end, first: !r.hit || hurt && r.hits === 1, long: w.time - chase.from - chase.gone, near: chase.near, misses: chase.misses, tired: chase.tired / Math.max(1, chase.n), prey: chase.prey, prSpeed: chase.speed / Math.max(1, chase.n), speed: chase.run / Math.max(1, chase.n), stamina: k.stamina }); chase = undefined; }
+  };
   while (w.phase !== 'over' && w.time < 1200) {
     for (const p of w.players) game.drive(p, p === k ? me.think() : bots.think(p));
     const fitted = game.parts.filter((i) => i.holder === sim.IN_BOAT).length;
@@ -41,10 +76,11 @@ async function play({ bundle, deaf, seed, players }) {
       if (q.hp < hp[q.id]) { r.hits++; r.hit ||= w.time - 6; live(); if (q.hp <= 0) { r.downs++; r.down ||= w.time - 6; } }
       hp[q.id] = q.hp;
     }
+    watch();
   }
   r.empty = Math.max(r.empty, w.time - last);
   const crew = w.players.filter((p) => p.role === 'survivor');
-  const out = { ...r, seed, time: w.time - 6, won: didWin(k, w.players), away: crew.filter((p) => p.status === 'escaped').length, crew: crew.length };
+  const out = { ...r, where, chases, falls, after, seed, time: w.time - 6, won: didWin(k, w.players), away: crew.filter((p) => p.status === 'escaped').length, crew: crew.length };
   game.physics.free();
   return out;
 }
@@ -76,5 +112,20 @@ else {
   const mean = (list) => (list.reduce((a, b) => a + b, 0) / list.length).toFixed(1);
   const row = (list) => ({ n: list.length, won: `${Math.round((100 * list.filter((r) => r.won).length) / list.length)}%`, minutes: (mid(list.map((r) => r.time)) / 60).toFixed(1), sight: mid(list.map((r) => r.sight || r.time)), hit: mid(list.map((r) => r.hit || r.time)), down: mid(list.map((r) => r.down || r.time)), empty: mid(list.map((r) => r.empty)), hits: mean(list.map((r) => r.hits)), downs: mean(list.map((r) => r.downs)), tricks: mean(list.map((r) => r.trick)), tears: mean(list.map((r) => r.tears)) });
   console.table({ all: row(done), ...Object.fromEntries(LOOKS.map((l) => [l, row(done.filter((r) => r.look === l))])) });
+  if (args.includes('--where')) {
+    const sum = {};
+    for (const r of done) for (const [k, v] of Object.entries(r.where)) sum[k] = (sum[k] ?? 0) + v / done.length;
+    console.log('Seconds between first sight and first hit, mean of a match:', Object.fromEntries(Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Number(v.toFixed(1))])));
+    const ends = (list) => { const n = {}; for (const c of list) (n[c.end] ??= []).push(c); const m = (l, f) => Number((l.reduce((a, c) => a + f(c), 0) / l.length).toFixed(1)); return Object.fromEntries(Object.entries(n).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => [k, { chases: (l.length / done.length).toFixed(1), share: `${Math.round((100 * l.length) / list.length)}%`, seconds: m(l, (c) => c.long), nearest: m(l, (c) => c.near), misses: m(l, (c) => c.misses), 'he tired': `${Math.round(100 * m(l, (c) => c.tired))}%`, 'his run': m(l, (c) => c.speed), 'prey run': m(l, (c) => c.prSpeed), 'his breath left': m(l, (c) => c.stamina), 'prey breath left': m(l, (c) => c.prey ?? 0) }])); };
+    const late = {};
+    for (const r of done) for (const [k, v] of Object.entries(r.after)) late[k] = Number(((late[k] ?? 0) + v / done.length).toFixed(1));
+    console.log('Of that with nobody in view, by how the chase before it ended:', late);
+    const by = {};
+    for (const f of done.flatMap((r) => r.falls)) { const o = (by[`${f.why} < ${f.in}`] ??= { match: 0, seen: 0, far: 0, n: 0 }); o.n++; o.match += 1 / done.length; o.seen += f.seen ? 1 : 0; o.far += f.far; }
+    console.log('Put on the ground, per match:'); console.table(Object.fromEntries(Object.entries(by).map(([k, o]) => [k, { match: o.match.toFixed(1), 'nearest in his view': `${Math.round((100 * o.seen) / o.n)}%`, metres: (o.far / o.n).toFixed(1) }])));
+    console.log('Before the first hit only:'); console.table(ends(done.flatMap((r) => r.chases.filter((c) => c.first))));
+    console.log('Chases (somebody in view within 14 m), per match:'); console.table(ends(done.flatMap((r) => r.chases)));
+    for (const l of LOOKS) { console.log(l); console.table(ends(done.filter((r) => r.look === l).flatMap((r) => r.chases))); }
+  }
   process.exit();
 }

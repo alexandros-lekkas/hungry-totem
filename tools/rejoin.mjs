@@ -56,6 +56,7 @@ async function page(b, path = '') {
 async function person(name, kind, path = '') {
   const b = { name, kind, c: await context(kind) };
   await b.c.addInitScript((n) => { try { localStorage.setItem('name', n); } catch { /* An error page. */ } }, name);
+  if (kind === 'firefox') await b.c.addInitScript(blind);
   await page(b, path);
   await until(b, () => document.body.dataset.up, null, 60000);
   return b;
@@ -70,7 +71,17 @@ async function room() {
   await until(host, () => window.game().lobby.guests.size === 2, null, 60000);
   return [host, ...guests];
 }
-const shown = (b) => until(b, () => window.game().session && window.game().view.ready && document.querySelector('#menu').hidden && document.querySelector('#card').hidden, null, 60000);
+/** Firefox draws in software here, far too slowly to play. It does everything else. From party.mjs. */
+const blind = () => {
+  let game;
+  Object.defineProperty(window, 'game', { get: () => game, set(f) {
+    game = f;
+    Object.defineProperty(f().view, 'ready', { value: true });
+    Object.assign(f().view, { render() {}, async begin() {} });
+    Object.assign(f().stage, { render: () => false, show() {}, spots: () => [] });
+  } });
+};
+const shown = (b) => b.kind === 'firefox' ? until(b, () => window.game().session, null, 60000) : until(b, () => window.game().session && window.game().view.ready && document.querySelector('#menu').hidden && document.querySelector('#card').hidden, null, 60000);
 async function start(all, night = false) {
   await all[0].p.evaluate((n) => { const l = window.game().lobby; l.taught = !n; l.start(5, n); }, night);
   for (const b of all) await until(b, () => window.game().session, null, 60000);
@@ -91,10 +102,17 @@ const TROUBLE = {
 const trouble = (host, seat, what) => host.p.evaluate(([s, fn]) => { const { game } = window.game().session; const p = game.world.players[s]; if (p.role === 'killer') game.killer.stun = 0; (0, eval)(`(${fn})`)(game.world, p, game); }, [seat, String(TROUBLE[what])]);
 const facts = (host, seat) => host.p.evaluate((s) => { const p = window.game().session.game.world.players[s]; return { role: p.role, status: p.status, carry: p.carry, hp: p.hp, food: p.food }; }, seat);
 
+/** The page dies without a word. Firefox cannot be told to, so there it is only closed. */
+async function kill(p) {
+  const wire = await p.context().newCDPSession(p).catch(() => undefined);
+  void wire?.send('Page.crash').catch(() => undefined);
+  await nap(500);
+  await Promise.race([p.close().catch(() => undefined), nap(3000)]);
+}
 const HOW = {
   reload: (b) => b.p.reload({ waitUntil: 'commit' }),
   async 'closed tab, same link'(b) { await b.p.close({ runBeforeUnload: false }); await page(b, `#${b.code}`); },
-  async crash(b) { const old = b.p; void old.goto('chrome://crash').catch(() => undefined); await nap(600); await page(b, `#${b.code}`); void old.close().catch(() => undefined); },
+  async crash(b) { await kill(b.p); await page(b, `#${b.code}`); },
   async 'Leave, then Rejoin'(b) {
     await b.p.evaluate(() => document.querySelector('#quit').click());
     await until(b, () => !document.querySelector('#rejoin').hidden, null, 20000);
@@ -183,7 +201,8 @@ const DO = {
       const kind = `host (${old.kind})`;
       let note = '';
       try {
-        if (how === 'crash') { void old.p.goto('chrome://crash').catch(() => undefined); } else await old.p.evaluate(() => document.querySelector('#quit').click());
+        if (how === 'crash') await kill(old.p); else await old.p.evaluate(() => document.querySelector('#quit').click());
+        await Promise.any(rest.map((b) => until(b, () => window.game().lobby.hosting, null, 60000)));
         await Promise.all(rest.map((b) => until(b, () => window.game().session && !window.game().lobby.awaited && (window.game().lobby.hosting ? window.game().lobby.guests.size === 1 : window.game().lobby.hostPeer), null, 60000)));
         const time = Date.now() - from;
         for (const b of rest) if (await b.p.evaluate(() => window.game().session.me) !== seats.get(b)) note += ` ${b.name} has another body`;
@@ -194,7 +213,7 @@ const DO = {
         await nap(2000);
         const back = Date.now();
         note = '';
-        if (how === 'crash') { const dead = old.p; await page(old, `#${old.code}`); void dead.close().catch(() => undefined); } else { await until(old, () => !document.querySelector('#rejoin').hidden, null, 20000); await old.p.click('#rejoin'); }
+        if (how === 'crash') await page(old, `#${old.code}`); else { await until(old, () => !document.querySelector('#rejoin').hidden, null, 20000); await old.p.click('#rejoin'); }
         await until(old, () => window.game?.()?.session && !window.game().lobby.awaited && !window.game().lobby.hosting, null, 40000);
         if (await old.p.evaluate(() => window.game().session.me) !== seats.get(old)) note += ' another body';
         rows.push([kind, how, 'comes back as a guest', Date.now() - back, '', note]);

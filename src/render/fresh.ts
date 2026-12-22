@@ -79,11 +79,15 @@ export class Fresh {
             b = texture2D(spume, vec2(across, along - time * 1.5) * vec2(1.05, 0.6) + 0.3);
             float rand = -vPart + (texture2D(spume, vec2(across, along) * 0.13 + 0.5).g - 0.5) * 0.7;
             float side = smoothstep(0.9, 0.84, rand);
-            float hem = max(smoothstep(0.62, 0.88, rand), smoothstep(0.12, 0.03, vFlow.z));
-            amount = clamp(0.74 * smoothstep(0.22, 0.75, drop) + 0.62 * hem, 0.0, 0.92);
+            // Along the banks only here and there.
+            float hem = max(smoothstep(0.62, 0.88, rand), smoothstep(0.12, 0.03, vFlow.z)) * smoothstep(0.4, 0.62, texture2D(spume, vec2(sign(across) * 0.3, along * 0.06)).g);
+            amount = clamp(0.74 * smoothstep(0.22, 0.75, drop) + 0.58 * hem, 0.0, 0.92);
             float line = 1.03 - amount * 1.08;
             foam = 0.92 * smoothstep(line, line + 0.09, a.r * 0.6 + b.r * 0.4) * smoothstep(0.03, 0.3, amount);
             foam *= side * (0.72 + 0.28 * smoothstep(line + 0.25, line + 0.32, a.r * 0.6 + b.r * 0.4));
+            // Soft streaks that the water draws out along its way.
+            float drawn = texture2D(spume, vec2(across * 0.62 + (a.g - 0.5) * 0.12, (along - time * 1.5) * 0.085)).r;
+            foam = max(foam, smoothstep(0.66, 0.98, drawn) * smoothstep(0.95, 0.55, rand) * (0.3 + 0.45 * smoothstep(0.08, 0.5, drop)));
             body = smoothstep(0.0, 0.1, vFlow.z) * mix(0.55, 0.9, smoothstep(0.1, 0.5, vFlow.z)) * side;
             damp = smoothstep(-0.2, -0.02, vFlow.z) * 0.55 * smoothstep(1.0, 0.8, -vPart);
             glow = 0.2 + smoothstep(0.2, 0.7, drop);
@@ -170,22 +174,24 @@ export class Fresh {
       const rows = PLAIN ? 10 : 20;
       // Two sheets, the front one narrower, so the strands slide over each other.
       for (const [out, wide, shift] of [[0, 1.25, 0], [0.24, 0.8, 3.3], [0.42, 0.42, 7.1]]) for (let r = 0; r <= rows; r++) {
-        const t = r / rows;
+        // Most rows lie at the lip, which is round.
+        const t = (r / rows) ** 1.7;
         // Over the lip, then down in a curve.
-        const over = Math.min(1, t / 0.15);
+        const over = Math.sin((Math.min(1, t / 0.15) * Math.PI) / 2);
         const down = Math.max(0, (t - 0.1) / 0.9);
         const fallen = down ** 1.25;
         for (let k = 0; k < across; k++) {
           const u = (k / (across - 1)) * 2 - 1;
           const side = u * f.w * 0.5 * wide * (1 + 0.4 * fallen);
-          const ahead = -1.5 + over * 1.5 + Math.sqrt(fallen) * 0.95 + (out + (1 - u * u) * 0.22) * Math.min(1, fallen * 3);
-          pos.push(f.x + s * ahead + c * side, f.y1 + 0.05 + (Math.sin(k * 2.3 + shift) * 0.02 - u * u * 0.3 - out * 0.35) * (1 - fallen) - high * fallen, f.z + c * ahead - s * side);
+          // Well clear of the edge of the rock, which is jagged.
+          const ahead = -1.5 + over * 2.15 + (Math.sqrt(fallen + 0.01) - 0.1) * 0.95 + (out + (1 - u * u) * 0.22) * Math.min(1, fallen * 3);
+          pos.push(f.x + s * ahead + c * side, f.y1 + 0.05 + (over * 0.2 - u * u * 0.22 - out * 0.35) * (1 - fallen) - high * fallen, f.z + c * ahead - s * side);
           flow.push(t * (high + 1.5) + shift, side + shift, fallen, Math.abs(u));
           part.push(FALL);
         }
         if (r) join(across);
       }
-      const [px, pz] = [f.x + s * 1.1, f.z + c * 1.1];
+      const [px, pz] = [f.x + s * 1.7, f.z + c * 1.7];
       const around = PLAIN ? 14 : 24;
       for (let r = 0; r <= 5; r++) {
         for (let k = 0; k <= around; k++) {

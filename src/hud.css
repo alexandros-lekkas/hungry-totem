@@ -169,7 +169,7 @@
 /* Down, ghost and hidden */
 #veil { background: radial-gradient(ellipse at center, transparent 60%, #04080c66); transition: background 0.4s; }
 [data-state=down] #veil { background: radial-gradient(ellipse 60% 60% at center, #1c04064d 20%, #150305d9 85%, #0a0103 110%); }
-[data-state=ghost] #veil { background: radial-gradient(ellipse 70% 70% at center, #6fa9c81f 30%, #20465ea6 100%); backdrop-filter: saturate(0.35) brightness(1.08); }
+[data-state=ghost] #veil { background: radial-gradient(ellipse 70% 70% at center, #6fa9c81f 30%, #20465ea6 100%); }
 [data-state=hiding] #veil { background: radial-gradient(ellipse 46% 56% at center, transparent 55%, #03070be0 100%); }
 
 /* Fingers */

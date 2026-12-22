@@ -279,7 +279,7 @@ function build(o: Outfit, fine: number, thin: Thin): Mould {
       twin.set(key, at);
       const [p, n] = [P[i], N[i]];
       // A face stays bright under a brim: it is what people look at.
-      const open = part.on === 'head' && (part.stuff === 'skin' || part.painted) ? 1 - (1 - lit[i]) * 0.6 : lit[i];
+      const open = part.on === 'head' && (part.stuff === 'skin' || (part.painted && part.stuff !== 'hair')) ? 1 - (1 - lit[i]) * 0.6 : lit[i];
       c.set(typeof part.color === 'string' ? part.color : part.color(...p));
       pos.push(...proportion(o, p, part.on === 'head'));
       nor.push(...n);

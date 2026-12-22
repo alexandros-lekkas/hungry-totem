@@ -205,6 +205,8 @@ const toRiver = (p: Vec2) => {
   const c = cell(p.x, p.z);
   return c < 0 ? 99 : Math.abs(land.toRiver[c]);
 };
+/** Down in the ravine, or on its walls. */
+export const inRavine = (p: Vec2) => toRiver(p) < 13;
 const fromVolcano = (p: Vec2) => dist(p, land.volcano) - land.volcano.r;
 /** The way out to sea at a place, as a yaw. */
 const outward = (p: Vec2) => {

@@ -7,6 +7,7 @@ import { Planner } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
 import { Body, angleTo, freshOrders } from '../src/sim/botbody';
 import { Browser, FakeNet, run } from './fakenet';
+import { LONG } from './play';
 import { sameLuck } from './play';
 
 beforeAll(() => physicsReady);
@@ -167,7 +168,7 @@ describe('the first night of a room', () => {
     return { t, seen };
   }
 
-  it.each([1, 2, 5, 8])('takes %i people through every step together, and straight into a real match', (n) => {
+  it.each(LONG ? [1, 2, 5, 8] : [1, 8])('takes %i people through every step together, and straight into a real match', (n) => {
     clock();
     const { all, host } = room(n);
     host.lobby.start(5, true);

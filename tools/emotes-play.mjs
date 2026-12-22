@@ -37,7 +37,9 @@ const until = (p, fn, arg, timeout = 60000) => p.waitForFunction(fn, arg, { time
 /** The other one has to see it soon. */
 const sees = async (p, fn, arg, what) => { const t = Date.now(); await until(p, fn, arg, 6000).then(() => say(true, what, `after ${Date.now() - t} ms`), () => say(false, what)); };
 const chrome = await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
-const fox = skip.includes('party') ? undefined : await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60 } });
+// --guest chrome: two Chromes. Firefox draws by software where it finds no card, which on a busy machine is too slow to join.
+const kind = opt('guest', 'firefox');
+const fox = skip.includes('party') ? undefined : kind === 'chrome' ? await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] }) : await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60 } });
 /** Just enough of a Nostr relay to introduce people: it passes on what is published to whoever asked for it. */
 const desks = new Map();
 function relay(ws) {
@@ -75,14 +77,18 @@ try {
     const host = await open(chrome, 'Rosa', 6);
     await host.click('#host');
     const code = (await host.textContent('#code')).trim();
-    const guest = await open(fox, 'Milo', 0, `#${code}`);
+    const guest = await open(fox, 'Milo', 0, `#${code}`, kind === 'chrome' ? {} : { viewport: { width: 560, height: 400 } });
     const asked = Date.now();
-    await until(host, () => window.game().lobby.guests.size === 1, null, 150000).catch(async (e) => {
-      for (const [p, name] of [[host, 'stuck-host'], [guest, 'stuck-guest']]) { console.log(name, await p.evaluate(() => [location.href, document.querySelector('#note')?.textContent, !!window.game().lobby])); await shot(p, name); }
-      throw e;
-    });
+    for (let n = 1; ; n++) {
+      if (await until(host, () => window.game().lobby.guests.size === 1, null, 45000).then(() => true, () => false)) break;
+      console.log(`     try ${n}:`, await guest.evaluate(() => [document.querySelector('#note')?.textContent, !!window.game().lobby]));
+      if (n === 4) throw new Error('could not join');
+      await guest.goto(`${url}/?test&again=${n}#${code}`);
+      await until(guest, () => window.game);
+      await guest.evaluate(helpers);
+    }
     console.log('     joined after', Date.now() - asked, 'ms');
-    say(true, 'Firefox is in the room of Chrome');
+    say(true, `${kind} is in the room of chrome`);
     for (const p of [host, guest]) await until(p, () => window.game().stage.covers && window.game().stage.friends.length === 2 && window.game().stage.friends.every((a) => a.ready && a.there), null, 90000).catch(async (e) => { console.log(p === host ? 'host' : 'guest', await p.evaluate(() => { const s = window.game().stage; return JSON.stringify({ now: s.now, covers: s.covers, loaded: !!s.loaded, compiled: s.compiled, late: s.late, friends: s.friends.map((a) => [a.key, a.ready, a.there, a.x, a.z, a.goal]) }); })); await shot(p, 'stuck'); throw e; });
     await host.waitForTimeout(1500);
     // The guest clicks on themself.
@@ -126,12 +132,22 @@ try {
       await Promise.all([shot(host, `match-${name}-seen`), shot(guest, `match-${name}-own`)]);
       await guest.waitForTimeout(2400);
     }
+    // Close together, both wave: palm on palm.
+    await host.evaluate(([a, b]) => { const w = window.t.world(); const p = w.players[a]; window.t.put(w.players[b], p.x, p.z + 1.15, Math.PI); }, seats);
+    await host.waitForTimeout(1500);
+    await Promise.all([host.keyboard.press('1'), guest.keyboard.press('1')]);
+    const met = (p) => until(p, () => window.game().view.people.some((q) => q.motion?.acting.five > 0.9), null, 5000).then(() => true, () => false);
+    const both = await Promise.all([met(host), met(guest)]);
+    say(both[0] && both[1], 'two waves close together become a high five in both browsers', both.join(' '));
+    await Promise.all([shot(host, 'match-five'), shot(guest, 'match-five-guest')]);
+    await host.waitForTimeout(3500);
     // The wheel, held open and steered with the mouse.
-    await guest.mouse.move(450, 310);
+    const [mx, my] = await guest.evaluate(() => [innerWidth / 2, innerHeight / 2]);
+    await guest.mouse.move(mx, my);
     await guest.keyboard.down('b');
     await until(guest, () => !document.querySelector('#emotes').hidden, null, 4000).then(() => say(true, 'holding B opens the wheel'), () => say(false, 'holding B opens no wheel'));
     const yaw = await guest.evaluate(() => window.game().controls.yaw);
-    await guest.mouse.move(390, 310, { steps: 4 });
+    await guest.mouse.move(mx - 60, my, { steps: 4 });
     await guest.waitForTimeout(300);
     await shot(guest, 'match-wheel');
     say(Math.abs(await guest.evaluate(() => window.game().controls.yaw) - yaw) < 0.01, 'the view stands still while choosing');

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Pose } from '../sim/move';
 import type { Player, World } from '../sim/game';
 import {
-  BLOCKS, DECOR, HIDING_SPOTS, LAMPS, LAVA, MAP, PIER, PIER_SIZE, PLACES, ROOFS, STREAMS,
+  BLOCKS, BOAT, DECOR, HIDING_SPOTS, LAMPS, LAVA, MAP, PIER, PIER_SIZE, PLACES, ROOFS, STREAMS,
   clamp, clearLine, isBlocked, landHeight, makeRng, noise, pavedAt, pierPoint, smooth, solidsAt, type Decor, type Vec2,
 } from '../sim/island';
 import { BEASTS, hide, makeBeast, type Beast } from './beasts';
@@ -25,7 +25,7 @@ const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
 
 /** How many of each can be drawn at once, and from how far. */
-const MOST: Record<Beast, number> = { crab: 8, owl: 4, parrot: 3, gull: 6, frog: 7, rat: 4, bat: 20, monkey: 3, dragonfly: 6, fish: 2, liana: 9, pad: 14 };
+const MOST: Record<Beast, number> = { crab: 8, owl: 4, parrot: 3, gull: 6, frog: 7, rat: 4, bat: 20, monkey: 3, dragonfly: 6, fish: 2, liana: 12, pad: 14 };
 const SEEN: Record<Beast, number> = { crab: 32, owl: 44, parrot: 36, gull: 44, frog: 26, rat: 24, bat: 75, monkey: 52, dragonfly: 26, fish: 46, liana: 46, pad: 30 };
 /** Round shadow under the ones that sit or walk. */
 const SHADOW: Partial<Record<Beast, number>> = { crab: 0.44, owl: 0.26, parrot: 0.2, gull: 0.24, frog: 0.25, rat: 0.2 };
@@ -71,6 +71,8 @@ export class Animal {
   stride = 0;
   /** How upset it is. */
   fuss = 0;
+  /** Seconds until it catches a neighbour's fright. */
+  alarm = 0;
   /** How quiet it keeps, from 0 to 1, when the island holds its breath. */
   still = 0;
   /** Speed of the stretching, and of a sway. */
@@ -164,13 +166,15 @@ function blink(a: Animal, dt: number, dice: () => number, shut = 0): void {
 
 const sandy = (x: number, z: number) => {
   const h = landHeight(x, z);
-  return h > 0.2 && h < 1.75 && !solidsAt(x, z).some((o) => hypot(o.x - x, o.z - z) < (o.r || max(o.hx, o.hz)) + 0.5 && o.y1 > h);
+  return h > 0.4 && h < 1.75 && !solidsAt(x, z).some((o) => hypot(o.x - x, o.z - z) < (o.r || max(o.hx, o.hz)) + 0.5 && o.y1 > h);
 };
 
 /** Walk up to one and it puts its fists up and boxes, backing away. Run at one and it bolts and digs itself in. */
 function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z: number, size: number, y: number) => void): void {
   const [who, d] = nearest(a, noticed);
-  const bolt = who && (d < 1.5 || (who.speed > 5 && d < 6.5) || (who.killer && d < 10));
+  // One that runs sets off its neighbours, a moment later.
+  const caught = a.alarm > 0 && (a.alarm -= dt) <= 0;
+  const bolt = who && (caught || d < 1.5 || (who.speed > 5 && d < 6.5) || (who.killer && d < 10));
   const still = a.still > 0.5;
   let go = 0;
   let [left, right] = [0.12 + 0.1 * sin(time * 1.3 + a.seed * 9), 0.2 + 0.12 * sin(time * 1.1 + a.seed * 5)];
@@ -232,11 +236,11 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
     a.yaw += sin(a.t * 38) * 0.05;
     left = right = max(-0.5, 1.15 - 9 * a.t);
     nip = 0;
-    // Two rounds of wriggling, and sand flies each time.
+    // Down in three jerks, and sand flies at each.
     const was = a.deep;
-    a.deep = min(1, max(a.deep, 0.42 * smooth((a.t - 0.12) / 0.4) + 0.58 * smooth((a.t - 0.66) / 0.4)));
+    a.deep = min(1, max(a.deep, 0.3 * smooth((a.t - 0.12) / 0.17) + 0.33 * smooth((a.t - 0.45) / 0.17) + 0.37 * smooth((a.t - 0.78) / 0.17)));
     a.roll += cos(a.t * 30) * 5 * (1 - a.deep * 0.5) * dt;
-    if ((was < 0.06 && a.deep >= 0.06) || (was < 0.5 && a.deep >= 0.5)) toss(a.x, a.z, 0.55 * a.size, landHeight(a.x, a.z));
+    if ((was < 0.06 && a.deep >= 0.06) || (was < 0.36 && a.deep >= 0.36) || (was < 0.69 && a.deep >= 0.69)) toss(a.x, a.z, 0.55 * a.size, landHeight(a.x, a.z));
     if (a.t > 1.2) a.become('under', 4 + dice() * 5);
   } else {
     // Only the eyes stick out, until you come right up to them.
@@ -404,7 +408,8 @@ function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
     [tall, fold, roll] = [0.66, 0.5, 0.7];
     if (a.t > a.wait) {
       a.from.set(a.x, a.y, a.z);
-      a.way = who ? atan2(a.x - who.x, a.z - who.z) : a.yaw;
+      // The loop starts sideways, so it is turned to leave straight away from whoever it was.
+      a.way = (who ? atan2(a.x - who.x, a.z - who.z) : a.yaw) - (a.seed > 0.5 ? 1 : -1) * 1.1;
       a.become('away', 15 + dice() * 10);
     }
   } else {
@@ -532,7 +537,7 @@ function frog(a: Animal, w: Watch, pads: Animal[], mates: Animal[], ripple: (x: 
       let best = -9;
       let on: Animal | undefined;
       // Nobody else there, or on the way there.
-      const free = (x: number, z: number) => mates.every((m) => m === a || hypot((m.state === 'idle' ? m : m.to).x - x, (m.state === 'idle' ? m : m.to).z - z) > 0.65);
+      const free = (x: number, z: number) => mates.every((m) => m === a || hypot((m.state === 'idle' ? m : m.to).x - x, (m.state === 'idle' ? m : m.to).z - z) > 0.9);
       for (const p of pads) {
         const far = hypot(p.x - a.x, p.z - a.z);
         if (p.taken || far < 0.4 || far > 2.6 || !free(p.x, p.z)) continue;
@@ -656,6 +661,7 @@ const HANG = 0.86;
 function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void {
   const d = hypot(you.x - a.x, you.z - a.z);
   const here = holds[a.way];
+  here.by = a;
   const hang = HANG * a.size;
   const look = atan2(you.x - a.x, you.z - a.z);
   if (a.state === 'swing') {
@@ -690,6 +696,7 @@ function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void 
         a.from.set(a.x, a.y, a.z);
         a.to.set(to.x, to.y - to.long, to.z).sub(HAND.set(-0.235 * a.size, hang, 0).applyEuler(TURN.set(0, here.dir, 0, 'YXZ')));
         a.way = next;
+        here.by = undefined;
         a.speed = 0.35 + a.from.distanceTo(a.to) * 0.1;
         a.become('swing', 0.5 + a.from.distanceTo(a.to) * 0.075);
         return;
@@ -719,21 +726,30 @@ function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void 
       // Tips its head to one side now and then, thinking about you.
       a.bend(7, clamp((a.y - you.y - 1) / max(3, d), 0, 0.6), ease(5, dt));
     }
-    if (a.state === 'idle' && a.still < 0.5 && (a.t > a.wait || d < 5 || (you.speed > 5 && d < 15 && a.t > 0.8)) && here.next.length) {
+    if (a.state === 'idle' && a.still < 0.5 && (a.t > a.wait || d < 5 || (you.speed > 5 && d < 15 && a.t > 0.8)) && abs(time - swung) > 1.6) {
       // Keeps its distance, but does not like to lose sight of you.
       let low = Infinity;
       for (const n of here.next) {
+        // Never two on one liana.
+        if (holds[n].by && holds[n].by !== a) continue;
         const e = abs(hypot(holds[n].x - you.x, holds[n].z - you.z) - 13) + dice() * 6;
         if (e < low) [low, a.next] = [e, n];
       }
-      here.dir = atan2(holds[a.next].x - here.x, holds[a.next].z - here.z);
-      a.become('pump');
+      if (low < Infinity) {
+        // One at a time. The others watch.
+        swung = time;
+        holds[a.next].by = a;
+        here.dir = atan2(holds[a.next].x - here.x, holds[a.next].z - here.z);
+        a.become('pump');
+      }
     }
   }
   blink(a, dt, dice, a.still * 0.6);
 }
 const HAND = new THREE.Vector3();
 const TURN = new THREE.Euler();
+/** When a monkey last let go. */
+let swung = -9;
 interface Hold extends Vec2 {
   y: number;
   next: number[];
@@ -742,6 +758,8 @@ interface Hold extends Vec2 {
   sway: number;
   dir: number;
   push: number;
+  /** The monkey on it, or on its way to it. */
+  by?: Animal;
 }
 
 // --- Dragonflies ---------------------------------------------------------------------------------------------------------
@@ -758,7 +776,7 @@ function dragonfly(a: Animal, { you, noticed, dt, time, dice }: Watch): void {
   } else if (a.t > a.wait || (who && who.speed > 1 && d < 2.2 && a.t > 0.25)) {
     if (calm && a.fuss > 2.5 && a.seed > 0.55) {
       const w = you.aim + (dice() - 0.5) * 0.7;
-      a.to.set(you.x + sin(w) * 1.5, you.y + 1.3 + dice() * 0.25, you.z + cos(w) * 1.5);
+      a.to.set(you.x + sin(w) * 2, you.y + 1.3 + dice() * 0.25, you.z + cos(w) * 2);
       a.become('look', 1.2 + dice() * 1.6);
     } else {
       const [r, w] = [dice() * 3.2, dice() * TAU];
@@ -771,6 +789,12 @@ function dragonfly(a: Animal, { you, noticed, dt, time, dice }: Watch): void {
   a.fly.x += (ex * 60 - a.fly.x * 9) * dt;
   a.fly.y += (ey * 60 - a.fly.y * 9) * dt;
   a.fly.z += (ez * 60 - a.fly.z * 9) * dt;
+  // Round you, not through your face.
+  const [nx, nz] = [a.x - you.x, a.z - you.z];
+  const near = hypot(nx, nz) || 1;
+  const shove = max(0, 1.7 - near) * 90 * dt;
+  a.fly.x += (nx / near) * shove;
+  a.fly.z += (nz / near) * shove;
   a.x += a.fly.x * dt;
   a.y += a.fly.y * dt;
   a.z += a.fly.z * dt;
@@ -786,7 +810,7 @@ function dragonfly(a: Animal, { you, noticed, dt, time, dice }: Watch): void {
 
 // --- Bats -------------------------------------------------------------------------------------------------------------------
 
-function bat(a: Animal, { dt, time }: Watch): void {
+function bat(a: Animal, { you, dt, time }: Watch): void {
   if (a.state === 'loop') {
     // One or two that always circle somewhere high.
     const w = time * a.speed + a.seed * TAU;
@@ -816,6 +840,12 @@ function bat(a: Animal, { dt, time }: Watch): void {
       a.z += cos(heading) * v * dt;
       a.y += (a.t < 0.8 && !a.from.z ? (landHeight(a.x, a.z) + 2.3 + a.seed * 1.6 - a.y) * 3.2 * smooth(a.t / 0.2) : 3.4 * smooth(a.from.z ? 1 : (a.t - 0.8) / 1.5)) * dt + sin(a.t * 9 + a.seed * 40) * 1.6 * dt;
       a.y = max(a.y, landHeight(a.x, a.z) + 1.9 + a.seed * 0.9);
+      // Past you, never in your face.
+      const [nx, nz] = [a.x - you.x, a.z - you.z];
+      const near = hypot(nx, nz) || 1;
+      const shove = max(0, 3.4 - near) * 7 * dt;
+      a.x += (nx / near) * shove;
+      a.z += (nz / near) * shove;
       a.roll = clamp(cos(a.t * 2.3 + a.seed * 20) * -0.55, -0.6, 0.6);
       a.yaw = heading;
       a.pitch += ((a.t < 0.7 ? 0.45 : -0.3) - a.pitch) * ease(7, dt);
@@ -841,6 +871,9 @@ function liana(a: Animal, h: Hold, dt: number, time: number): void {
   a.yaw = h.dir;
   a.pitch = -h.sway + sin(time * 0.7 + a.seed * 9) * 0.02;
 }
+
+/** Half the boat, and room for a fish beside it. */
+const HULL = { long: 4.1, wide: 2.3 };
 
 // --- Fish that jump ----------------------------------------------------------------------------------------------------------
 
@@ -1046,7 +1079,8 @@ export class Creatures {
     DECOR.filter((o) => o.kind === 'lamp').forEach((o, i) => {
       if (i % 2) return;
       const p = topOf(o, 0, 0.22);
-      if (p) add('owl', p.x, p.y, p.z, { size: 0.92, yaw: o.turn });
+      // Every island has parrots, village or not.
+      if (p) add(i % 6 === 2 && list.filter((a) => a.kind === 'parrot').length < 3 ? 'parrot' : 'owl', p.x, p.y, p.z, { size: 0.92, yaw: o.turn });
     });
     for (const o of [...some(DECOR.filter((o) => o.kind === 'pillar'), 2), ...DECOR.filter((o) => o.kind === 'tiki')]) {
       const p = topOf(o, 0, 0);
@@ -1081,7 +1115,7 @@ export class Creatures {
             if (!k) add('frog', px, by, pz, { size: 0.95 + rng() * 0.45, next: by, seat: leaf });
           }
           frogs++;
-        } else if (tries > 60 && deep < 0 && deep > -0.5 && !isBlocked(x, z) && far(list, x, z, 1.5)) {
+        } else if (tries > 60 && deep < 0 && deep > -0.5 && !isBlocked(x, z) && far(list, x, z, 1.8)) {
           add('frog', x, h, z, { size: 0.95 + rng() * 0.45, next: by });
           frogs++;
         }
@@ -1089,7 +1123,7 @@ export class Creatures {
       for (let i = 0; i < (PLAIN ? pond.flies / 2 : pond.flies); i++) {
         const [a, r] = [rng() * TAU, rng() * pond.r * 0.8];
         const [x, z] = [pond.x + sin(a) * r, pond.z + cos(a) * r];
-        const o = add('dragonfly', x, max(waterAt(x, z), landHeight(x, z)) + 0.6 + rng() * 0.6, z, { size: 1.15 });
+        const o = add('dragonfly', x, max(waterAt(x, z), landHeight(x, z)) + 0.6 + rng() * 0.6, z, { size: 0.95 });
         o.to.set(o.x, o.y, o.z);
       }
     }
@@ -1190,7 +1224,10 @@ export class Creatures {
       const o = cover[Math.floor(rng() * cover.length)];
       if (!far(used, o.x, o.z, 11)) continue;
       used.push(o);
-      motes.add(MOTE.eyes, o.x, landHeight(o.x, o.z) + 0.62 + rng() * 0.35, o.z, 0.8 + rng() * 0.5, rng());
+      // Beside the plant, not in the middle of its leaves.
+      const w = rng() * TAU;
+      const [x, z] = [o.x + sin(w) * 0.75 * o.scale, o.z + cos(w) * 0.75 * o.scale];
+      motes.add(MOTE.eyes, x, landHeight(x, z) + 0.46 + rng() * 0.16, z, 0.85 + rng() * 0.4, rng());
     }
     for (const l of LAMPS) {
       if (LAVA && hypot(l.x - LAVA.x, l.z - LAVA.z) < 5) continue;
@@ -1299,8 +1336,9 @@ export class Creatures {
           for (const b of this.crabs) {
             const [px, pz] = [a.x - b.x, a.z - b.z];
             const e = hypot(px, pz);
+            if (b !== a && e < 3.5 && a.state === 'flee' && a.t < 0.05 && b.alarm <= 0) b.alarm = 0.14 + e * 0.07;
             if (b === a || e > 0.85 || a.state === 'under') continue;
-            const k = ((0.85 - e) / max(e, 0.05)) * 5 * dt;
+            const k = ((0.85 - e) / max(e, 0.05)) * (b.deep > 0.3 ? 14 : 5) * dt;
             if (sandy(a.x + px * k, a.z + pz * k)) [a.x, a.z] = [a.x + px * k, a.z + pz * k];
           }
         }
@@ -1318,14 +1356,16 @@ export class Creatures {
       }
       if (!a.shown || d > reach || (d > 3 && dx * ax + dz * az < d * 0.25)) continue;
       const n = counts.get(a.kind) ?? 0;
-      if (n >= MOST[a.kind]) continue;
+      // The last places are for lianas with a monkey on them.
+      if (n >= MOST[a.kind] - (a.kind === 'liana' && !this.holds[a.way].by ? 6 : 0)) continue;
       counts.set(a.kind, n + 1);
       // The simple body further off, or for everyone on a weak machine.
       const pen = this.pen(a.kind, d > 9 * sight * a.size || (PLAIN && d > 4));
       const i = pen.n++;
       const wide = a.kind === 'liana' ? 1 : a.size * (1 + (1 - a.tall) * 0.8);
       // Fades by shrinking, right at the edge of what is drawn.
-      const edge = smooth((reach - d) / 3);
+      // And small ones that fly do, right before your eyes.
+      const edge = smooth((reach - d) / 3) * (a.kind === 'dragonfly' || a.kind === 'bat' ? smooth((hypot(d, a.y - eye.y) - 0.6) / 0.7) : 1);
       this.place.position.set(a.x, a.y, a.z);
       this.place.rotation.set(a.pitch, a.yaw, a.roll);
       this.place.scale.set(wide * edge, a.size * a.tall * edge, wide * edge);
@@ -1350,16 +1390,25 @@ export class Creatures {
     // Shadows of fish going round and round the pier. They scatter from anyone at the edge.
     const mid = pierPoint(PIER_SIZE.length * 0.62);
     if (hypot(mid.x - eye.x, mid.z - eye.z) < 46) {
+      const [ks, kc] = [sin(PIER.yaw), cos(PIER.yaw)];
+      // Round the boat, never under its boards.
+      const round = (p: Vec2): Vec2 => {
+        const [dx, dz] = [p.x - BOAT.x, p.z - BOAT.z];
+        const [along, side] = [(dx * ks + dz * kc) / HULL.long, (dx * kc - dz * ks) / HULL.wide];
+        const far = max(0.05, hypot(along, side));
+        const k = (far ** 6 + 1) ** (1 / 6) / far;
+        return { x: BOAT.x + (along * ks * HULL.long + side * kc * HULL.wide) * k, z: BOAT.z + (along * kc * HULL.long - side * ks * HULL.wide) * k };
+      };
       for (let i = 0; i < (PLAIN ? 4 : 9); i++) {
         const s = ((i * 0.618) % 1) + 0.05;
         const turn = time * (0.1 + s * 0.09) * (i % 3 ? 1 : -1) + i * 2.4;
         const at = (t: number) => pierPoint(PIER_SIZE.length * 0.66 + cos(t) * (5.5 + s * 5), sin(t) * (3.6 + s * 4.5) + sin(t * 3 + i) * 0.7);
-        const [p, q] = [at(turn), at(turn + (i % 3 ? 0.03 : -0.03))];
+        const [p, q] = [round(at(turn)), round(at(turn + (i % 3 ? 0.03 : -0.03)))];
         const push = smooth((3 - hypot(p.x - you.x, p.z - you.z)) / 3) * 1.6;
         const out = atan2(p.x - you.x, p.z - you.z);
-        const [x, z] = [p.x + sin(out) * push, p.z + cos(out) * push];
+        const { x, z } = round({ x: p.x + sin(out) * push, z: p.z + cos(out) * push });
         const deep = -landHeight(x, z);
-        if (deep > 0.8) marks.add(MARK.fish, x, swell(x, z, time) + 0.06, z, 0.55 + s * 0.5, atan2(q.x - p.x, q.z - p.z), 0.8 * smooth((deep - 0.8) / 0.8), false, i);
+        if (deep > 0.8) marks.add(MARK.fish, x, swell(x, z, time) + 0.1, z, 0.55 + s * 0.5, atan2(q.x - p.x, q.z - p.z), 0.8 * smooth((deep - 0.8) / 0.8), false, i);
       }
     }
     marks.end(time, camera);

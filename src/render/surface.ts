@@ -128,7 +128,6 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           }
           return 1.0 - smoothstep(0.0, 0.62, d);
         }
-        float cut(vec3 p, float thin) { return 1.0 - smoothstep(thin * 0.45, thin, abs(noise3(p) - 0.5)); }
         #ifdef LAND
           vec2 hash2(vec2 p) { vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
           // Fallen leaves: how much, and which.
@@ -245,15 +244,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           #else
             float mossy = 0.0, laid = 0.0, groove = 0.0;
             if (worn < 6.5) { c = 0.6 + 0.4 * tile(4, 0.5, side, pdx, pdy); mossy = 1.0; stony = 1.0; laid = max(worn - 6.0, 0.0) / 0.44;
-              // A few cracks.
+              // Lighter on top. Painted cracks were tried: they close into loops.
               if (laid > 0.02) {
-                // Two long crooked splits right across.
-                float bend = 0.9 * noise3(vRest * 1.4) + 0.16 * noise3(vRest * 6.0);
-                float far1 = abs(dot(vRest, vec3(0.82, 0.3, 0.49)) + bend - 0.8), far2 = abs(dot(vRest, vec3(-0.45, 0.42, 0.79)) + bend - 1.1);
-                far1 = min(far1, far2);
-                groove = 1.0 - smoothstep(0.012, 0.035, far1);
-                // A dark crack with a pale rubbed edge beside it.
-                c *= (1.0 - 0.62 * groove) * (1.0 + 0.25 * smoothstep(0.03, 0.045, far1) * smoothstep(0.09, 0.045, far1));
                 c *= 0.88 + 0.22 * smoothstep(0.2, 0.9, vUp);
               }
             }

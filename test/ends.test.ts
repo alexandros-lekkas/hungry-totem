@@ -112,6 +112,7 @@ describe('when somebody leaves in the middle of', () => {
       expect(Number.isFinite(p.x + p.y + p.z), p.name).toBe(true);
       if (p.carry >= 0) expect(world.items[p.carry].holder).toBe(p.id);
       if (p.heldBy >= 0) expect(world.players[p.heldBy].grip).toBe(PERSON + p.id);
+      if (p.grip >= PERSON) expect(world.players[p.grip - PERSON].heldBy, `held by ${p.name}`).toBe(p.id);
     }
     for (const i of world.items) if (i.holder >= 0) expect(world.players[i.holder].carry, i.kind).toBe(i.id);
   };
