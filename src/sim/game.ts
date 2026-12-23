@@ -259,9 +259,9 @@ export class Game {
   private rattle = new Map<number, number>();
   private sinceHit = 0;
   private yellClock = 0;
-  readonly physics: Physics;
+  readonly physics!: Physics;
   /** Everything anybody says or reads. It watches the world, so nothing here needs words. */
-  private story: Story;
+  private story!: Story;
   /** Who threw each prop, and for how long it can still hurt. */
   private thrown = new Map<number, { by: number; left: number }>();
   /** The same for people. */
@@ -280,7 +280,7 @@ export class Game {
   /** A click just before the arm is ready still counts. */
   private eager = new Map<number, number>();
   private emotes = new Emotes();
-  readonly weight: Weight;
+  readonly weight!: Weight;
   private nests = new Nests();
   private prowl = new Prowl();
   private gimmick = new Gimmick();
@@ -294,8 +294,9 @@ export class Game {
   readonly musket = new Musket();
   readonly vaults = new Vaults(this, () => this.rng());
 
+  /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. */
-  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName) {
+  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName, still = false) {
     buildIsland(map, size);
     // Drawn now, so that no frame waits for it later.
     joined(0, 0);
@@ -324,6 +325,7 @@ export class Game {
       this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
     }
     this.world.nests = firstNests(this.world);
+    if (still) return;
     this.placePlayers();
     Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
     this.physics = new Physics(this.world.props, this.world.items, players);

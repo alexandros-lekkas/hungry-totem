@@ -29,7 +29,7 @@ import { HOLE } from './skin';
 import { FACED, PLAIN, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
-import { breathe, warm } from './warm';
+import { warm, drained, rest, share } from './warm';
 import { nightScene, type Night } from './twists';
 import { VaultScene } from './vaults';
 import { face, picture } from '../hud-icons';
@@ -157,6 +157,9 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: PLAIN, powerPreference: 'high-performance' });
     // Asked now, while the card has nothing to do. three.js asks at the first picture, and then waits for every shader before it.
     this.renderer.capabilities.getMaxAnisotropy();
+    // For public/playlog.js, which would ask while the card is busy.
+    const gl = this.renderer.getContext();
+    canvas.dataset.card = String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = EXPOSURE;
@@ -236,7 +239,7 @@ export class View {
     yield* this.land.raise();
     yield;
     yield* paintFoam();
-    this.sea.build();
+    yield* this.sea.raise();
     yield;
     yield* this.creatures.raise(this.land.root, shapeOf);
     yield;
@@ -247,8 +250,8 @@ export class View {
   private async raise(key: string): Promise<boolean> {
     let from = performance.now();
     for (const _ of this.pieces()) {
-      if (performance.now() - from < 8) continue;
-      await breathe();
+      if (performance.now() - from < share()) continue;
+      await rest();
       if (this.built !== key) return false;
       if (`${MAP}/${SIZE}` !== key) {
         this.built = '';
@@ -257,6 +260,12 @@ export class View {
       from = performance.now();
     }
     return true;
+  }
+
+  /** For stage.ts, before its first picture: what would stop the menu later. */
+  async early(): Promise<void> {
+    await this.land.early(this.renderer);
+    await drained(this.renderer);
   }
 
   /** Everyone in this match has a body to show. */
@@ -310,9 +319,14 @@ export class View {
     // Shaders depend on the finished bodies, and compile off to the side so the page never freezes.
     const { people } = this;
     while (people === this.people && !this.ready) await new Promise((done) => setTimeout(done, 30));
+    for (const p of people) {
+      if (people !== this.people) return;
+      if (p.fit()) await rest();
+    }
     if (people !== this.people) return;
     told(0.55);
-    this.land.paint(this.renderer);
+    await this.land.paint(this.renderer);
+    if (people !== this.people) return;
     // The same target as when playing, or every shader would be built twice.
     // Also what is drawn only when somebody dies, or the first death would stop the page.
     const spirit = this.people[0].spirit();

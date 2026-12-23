@@ -3,6 +3,7 @@
  * from eight sides: its colours, and which way every bit of it faces. So the moon and the mist light a picture like the real thing.
  */
 import * as THREE from 'three';
+import { ahead, rest } from './warm';
 import type { DecorKind } from '../sim/island';
 import { PLAIN, rimmed } from './surface';
 
@@ -93,12 +94,19 @@ export class Pictures {
   }
 
   /** Paints the kinds this island has and that were not painted yet. Later islands use the same sheets. */
-  paint(renderer: THREE.WebGLRenderer, kinds: Iterable<DecorKind>, shape: (kind: DecorKind) => THREE.BufferGeometry, materialOf: (kind: DecorKind) => THREE.Material): void {
+  paint(renderer: THREE.WebGLRenderer, kinds: Iterable<DecorKind>, shape: (kind: DecorKind) => THREE.BufferGeometry, materialOf: (kind: DecorKind) => THREE.Material): Promise<void> {
+    // One after the other: whoever comes second finds the first one's pictures.
+    return (this.painting = this.painting.catch(() => undefined).then(() => this.paintAll(renderer, kinds, shape, materialOf)));
+  }
+  private painting: Promise<void> = Promise.resolve();
+  /** Which of the two sheets is painted, and the paints. Kept: the card takes most of a second to get them ready. */
+  private side = { value: 0 };
+  private bakes = new Map<THREE.Material, THREE.Material>();
+  private async paintAll(renderer: THREE.WebGLRenderer, kinds: Iterable<DecorKind>, shape: (kind: DecorKind) => THREE.BufferGeometry, materialOf: (kind: DecorKind) => THREE.Material): Promise<void> {
     const fresh = [...kinds].filter((kind) => PLACE.has(kind) && !this.cells.has(kind));
     if (!fresh.length) return;
     const scale = PLAIN ? 0.5 : 1;
-    const side = { value: 0 };
-    const bakes = new Map<THREE.Material, THREE.Material>();
+    const { side, bakes } = this;
     const bake = (from: THREE.MeshStandardMaterial): THREE.Material => {
       const m = from.clone();
       m.defines = { ...from.defines };
@@ -118,18 +126,42 @@ export class Pictures {
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>();
     mesh.frustumCulled = false;
     scene.add(mesh);
-    const clear = renderer.getClearColor(new THREE.Color());
-    const alpha = renderer.getClearAlpha();
-    const auto = renderer.autoClear;
-    const before = renderer.getRenderTarget();
-    renderer.autoClear = false;
+    // The shaders first, while others go on drawing.
+    for (const kind of fresh) {
+      const from = materialOf(kind) as THREE.MeshStandardMaterial;
+      if (bakes.has(from)) continue;
+      bakes.set(from, bake(from));
+      mesh.material = bakes.get(from)!;
+      mesh.geometry = shape(kind);
+      await ahead(renderer, scene, camera, this.sheets[0]);
+    }
+    // Between two kinds the page draws its own picture, so everything is put back each time.
+    const clear = new THREE.Color();
+    let [alpha, auto, before] = [0, true, null as THREE.WebGLRenderTarget | null];
+    const begin = () => {
+      renderer.getClearColor(clear);
+      alpha = renderer.getClearAlpha();
+      auto = renderer.autoClear;
+      before = renderer.getRenderTarget();
+      renderer.autoClear = false;
+    };
+    const end = () => {
+      renderer.setRenderTarget(before);
+      renderer.autoClear = auto;
+      renderer.setClearColor(clear, alpha);
+    };
+    begin();
     if (first) for (const [i, sheet] of this.sheets.entries()) {
       renderer.setRenderTarget(sheet);
       // What shows between leaves when a picture gets small: dark green, facing up.
       renderer.setClearColor(i ? new THREE.Color(0.5, 1, 0.5) : new THREE.Color(0.18, 0.24, 0.14), 0);
       renderer.clear();
     }
+    end();
+    const cells = new Map(this.cells);
     for (const kind of fresh) {
+      await rest();
+      begin();
       const size = KINDS[kind]!;
       const [x, y] = PLACE.get(kind)!;
       const g = shape(kind);
@@ -137,10 +169,9 @@ export class Pictures {
       const { min, max } = g.boundingBox!;
       const round = Math.max(-min.x, -min.z, max.x, max.z);
       const long = Math.max(round * 2, max.y - min.y);
-      this.cells.set(kind, { x, y, size, long, low: min.y });
+      cells.set(kind, { x, y, size, long, low: min.y });
       mesh.geometry = g;
       const from = materialOf(kind) as THREE.MeshStandardMaterial;
-      if (!bakes.has(from)) bakes.set(from, bake(from));
       mesh.material = bakes.get(from)!;
       const out = 0.5 + PAD / (1 - 2 * PAD);
       Object.assign(camera, { left: -long * out, right: long * out, top: long * out, bottom: -long * out, near: 0.1, far: round * 4 + 2 });
@@ -159,11 +190,9 @@ export class Pictures {
           renderer.render(scene, camera);
         }
       }
+      end();
     }
-    renderer.setRenderTarget(before);
-    renderer.autoClear = auto;
-    renderer.setClearColor(clear, alpha);
-    for (const m of bakes.values()) m.dispose();
+    this.cells = cells;
   }
 
   begin(): void {

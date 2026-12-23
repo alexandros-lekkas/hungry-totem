@@ -12,10 +12,11 @@ const luck = (x: number, z: number, n = 0) => {
 };
 
 /** How far each square metre is from the middle of the nearest road, with a sign for the side. 9 is far away. */
-export function lanes(): Float32Array {
+export function* lanes(): Generator<void, Float32Array> {
   const near = new Float32Array(GRID * GRID).fill(9);
   const whose = new Uint8Array(GRID * GRID);
   for (const [k, line] of [...ROADS, ...TRAILS].entries()) for (let i = 1; i < line.length; i++) {
+    if (i % 24 === 0) yield;
     const [a, b] = [line[i - 1], line[i]];
     const [dx, dz] = [b.x - a.x, b.z - a.z];
     const l = Math.hypot(dx, dz);
@@ -32,6 +33,7 @@ export function lanes(): Float32Array {
     }
   }
   // Just outside, the same side as the neighbour, or a line would show where the two meet.
+  yield;
   const edge: number[] = [];
   for (let at = GRID + 1; at < near.length - GRID - 1; at++) if (near[at] === 9 && [1, -1, GRID, -GRID, GRID + 1, GRID - 1, 1 - GRID, -1 - GRID].some((n) => near[at + n] < 0)) edge.push(at);
   for (const at of edge) near[at] = -9;

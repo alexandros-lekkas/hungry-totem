@@ -118,6 +118,13 @@ export class Clay {
     return list[Math.floor(this.rand() * list.length)];
   }
 
+  /** The same in pieces. Nothing else may use this clay until it is done. */
+  *along(p: P3, turn: number, make: () => Generator<void, void>): Generator<void, void> {
+    const before = this.spot.clone();
+    this.spot.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(1, 1, 1)));
+    yield* make();
+    this.spot.copy(before);
+  }
   /** Everything built inside `make` is moved and turned together. */
   at(p: P3, turn: P3 | number, make: () => void, size: number | P3 = 1): this {
     const before = this.spot.clone();

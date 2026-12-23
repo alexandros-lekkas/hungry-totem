@@ -17,12 +17,13 @@ import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { PLAIN } from './render/quality';
 import { View } from './render/view';
-import { breathe } from './render/warm';
+import { breathe, gently, rest, share } from './render/warm';
+import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
-import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
+import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
 import { begun, escaping, nextIsland, nightOver, toLearn, tonight } from './nights';
 import type { TwistName } from './sim/twists';
@@ -243,8 +244,8 @@ let raising = false;
 async function raiseIsland(isle: number, size: number): Promise<void> {
   let from = performance.now();
   return prepareIsland(isle, size, async () => {
-    if (performance.now() - from < 8) return;
-    await breathe();
+    if (performance.now() - from < share()) return;
+    await rest();
     from = performance.now();
   });
 }
@@ -270,7 +271,9 @@ void physicsReady.then(async () => {
   const worker = new Worker(new URL('./sim/rehearse.worker.ts', import.meta.url), { type: 'module', name: 'rehearse' });
   worker.onmessage = worker.onerror = () => worker.terminate();
 }).catch(() => undefined);
-const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 5000))]);
+gently(() => stage.covers && !session && !raising && !loading);
+// The menu's own picture first, however long a slow computer takes. Two at once and both stand still.
+const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 20000))]);
 void setReady.then(() => settled());
 /** Get the graphics card going on a match nobody plays, while people are still in the menu. */
 async function warmUp(): Promise<void> {
@@ -306,12 +309,13 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   await view.ahead();
   await physicsReady;
   if (!wanted()) return;
-  const still = new HostSession(night ? nightSeats([me], false) : fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, size);
-  const { world } = still;
+  // The computer players' map of it is remembered, so the match does not make it again.
+  for (const _ of surveying()) await rest();
+  if (!wanted()) return;
   // Only its island is looked at, nothing in it ever moves.
-  still.end();
-  await view.begin(world, 0);
-  if (wanted()) stage.under(() => view.render(world, 0, controls, 0.016, 0));
+  const still = new Game(night ? nightSeats([me], false) : fillWithBots([me], 5), seed(), isle, undefined, size, undefined, true);
+  await rest();
+  if (wanted()) await view.begin(still.world, 0);
 }
 
 /** The last one played alone, so that the next is another. */

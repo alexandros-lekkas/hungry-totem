@@ -732,7 +732,9 @@ function* makeRoads(rng: Rng): Steps {
   yield;
 
   // One slow bend for the whole map: roads wind, and still meet where they met.
+  let bent = 0;
   for (const c of new Set([...ROADS, ...TRAILS].flat())) {
+    if (++bent % 64 === 0) yield;
     let k = smooth((toRiver(c) - 11) / 12);
     for (const p of [...PLACES, ...SPARE]) k *= smooth((dist(p, c) - ('r' in p ? p.r : p.flat || 13)) / 12);
     // Not over the edge of a cliff.
@@ -746,6 +748,7 @@ function* makeRoads(rng: Rng): Steps {
     c.x += dx;
     c.z += dz;
   }
+  yield;
   // Roads stop where the clearing begins, so none runs through a building.
   const doors = PLACES.filter((p) => p.flat && p !== CAMP && p !== DOCK);
   for (const line of [...ROADS, ...TRAILS]) for (const p of doors) {

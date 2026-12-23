@@ -53,9 +53,14 @@ export const open = (p: Vec2) => !BLOCKED[cellOf(p)];
 
 /** Gets the grids ready for this match's island. Cheap when they already are. */
 export function survey(): void {
+  for (const _ of surveying());
+}
+/** The same in pieces. Gives up when it was done meanwhile, or the island is another one. */
+export function* surveying(): Generator<void, void> {
   if (island === MAP && built === BLOCKED) return;
-  island = MAP;
-  built = BLOCKED;
+  const [map, mine] = [MAP, BLOCKED];
+  const over = () => MAP !== map || BLOCKED !== mine || (island === map && built === mine);
+  island = -1;
   round = 0;
   cost = new Float64Array(BLOCKED.length);
   from = new Int32Array(BLOCKED.length);
@@ -66,6 +71,8 @@ export function survey(): void {
     if (BLOCKED[c - 1] || BLOCKED[c + 1] || BLOCKED[c - GRID] || BLOCKED[c + GRID]
       || BLOCKED[c - GRID - 1] || BLOCKED[c - GRID + 1] || BLOCKED[c + GRID - 1] || BLOCKED[c + GRID + 1]) tight[c] = 1;
   }
+  yield;
+  if (over()) return;
   level = new Float32Array(BLOCKED.length);
   for (let c = 0; c < level.length; c++) level[c] = Math.max(HEIGHTS[c], -0.3);
   for (const b of BRIDGES) {
@@ -75,6 +82,10 @@ export function survey(): void {
   }
   // Nor do they walk along the very edge of a cliff.
   for (let j = 3; j < GRID - 3; j++) {
+    if (j % 48 === 0) {
+      yield;
+      if (over()) return;
+    }
     for (let i = 3; i < GRID - 3; i++) {
       const c = j * GRID + i;
       if (BLOCKED[c]) continue;
@@ -85,6 +96,8 @@ export function survey(): void {
     }
   }
   for (const b of BRIDGES) for (let along = -b.half - 3; along <= b.half + 3; along += 0.5) tight[cellOf({ x: b.x + b.dx * along, z: b.z + b.dz * along })] = 0;
+  yield;
+  if (over()) return;
   toll = new Float64Array(BLOCKED.length);
   for (let c = 0; c < BLOCKED.length; c++) toll[c] = (PAVED[c] / 255 > 0.4 ? 0.72 : 1) + tight[c] * 0.7;
   windows = new Map();
@@ -103,6 +116,8 @@ export function survey(): void {
       windows.set(b, [...(windows.get(b) ?? []), { to: a, before: two, after: one, middle }]);
     }
   }
+  island = map;
+  built = mine;
 }
 
 /** The nearest square that can be stood on. From the foot of a cliff that is not the top of it. */

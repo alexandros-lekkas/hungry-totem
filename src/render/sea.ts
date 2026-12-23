@@ -506,11 +506,13 @@ export class Sea {
   private posts: number[][] = [];
   private stirred = MOVERS;
 
-  build(): void {
+  *raise(): Generator<void, void> {
+    const maps = yield* seabed();
     for (const old of [this.uniforms.bed, this.uniforms.sand]) old.value?.dispose();
-    [this.uniforms.bed.value, this.uniforms.sand.value] = seabed();
+    [this.uniforms.bed.value, this.uniforms.sand.value] = maps;
     this.uniforms.edge.value = EDGE;
     this.fresh.build();
+    yield;
     this.wet = [];
     for (let j = 0; j < GRID; j += 8) for (let i = 0; i < GRID; i += 8) {
       let low = 9;
@@ -518,6 +520,7 @@ export class Sea {
       if (low < 0.7) this.wet.push(new THREE.Vector2(i - EDGE + 4, j - EDGE + 4));
     }
     this.patches.renew();
+    yield;
 
     // Everything that stands in the water gets a ring of foam.
     const list: number[][] = [];
@@ -600,7 +603,7 @@ export class Sea {
 }
 
 /** The ground under the sea as pictures: height without corners, sea or still water, and the way to the shore; and the exact height. */
-function seabed(): THREE.DataTexture[] {
+function* seabed(): Generator<void, THREE.DataTexture[]> {
   // The sea is all low ground you can reach from the edge of the map.
   const open = new Uint8Array(GRID * GRID);
   const next = [0];
@@ -615,14 +618,21 @@ function seabed(): THREE.DataTexture[] {
       next.push(to);
     }
   }
+  yield;
   const data = new Uint16Array(GRID * GRID * 4);
   const exact = new Uint16Array(GRID * GRID);
   const half = THREE.DataUtils.toHalfFloat;
   // Rounded off, so that the waterline does not run along the triangles of the sand.
   let round = Float32Array.from(HEIGHTS);
-  for (const step of [1, GRID, 1, GRID]) round = round.map((v, at) => (at < GRID * 2 || at >= round.length - GRID * 2 || v > 4 ? v : (round[at - step] + 2 * v + round[at + step]) / 4));
+  for (const step of [1, GRID, 1, GRID]) {
+    yield;
+    const last = round;
+    round = last.map((v, at) => (at < GRID * 2 || at >= last.length - GRID * 2 || v > 4 ? v : (last[at - step] + 2 * v + last[at + step]) / 4));
+  }
   const h = (i: number, j: number) => Math.max(-6.9, HEIGHTS[Math.min(GRID - 1, Math.max(0, j)) * GRID + Math.min(GRID - 1, Math.max(0, i))]);
-  for (let j = 0, at = 0; j < GRID; j++) for (let i = 0; i < GRID; i++, at++) {
+  for (let j = 0, at = 0; j < GRID; j++) {
+    if (j % 24 === 0) yield;
+    for (let i = 0; i < GRID; i++, at++) {
     // In deep water there is no slope to follow: head for the middle of the island.
     const deep = HEIGHTS[at] < -6;
     const gx = deep ? EDGE - i : h(i + 3, j) - h(i - 3, j);
@@ -633,6 +643,7 @@ function seabed(): THREE.DataTexture[] {
     data[at * 4 + 1] = half(open[at] || nearSea(open, i, j) ? 1 : 0);
     data[at * 4 + 2] = half(gx / l);
     data[at * 4 + 3] = half(gz / l);
+  }
   }
   const maps = [new THREE.DataTexture(data, GRID, GRID, THREE.RGBAFormat, THREE.HalfFloatType), new THREE.DataTexture(exact, GRID, GRID, THREE.RedFormat, THREE.HalfFloatType)];
   maps[0].minFilter = maps[0].magFilter = THREE.LinearFilter;
@@ -725,9 +736,9 @@ export function* paintFoam(): Generator<void, void> {
 function sheet(least: number): THREE.BufferGeometry {
   const pos: number[] = [];
   const index: number[] = [];
-  const known = new Map<string, number>();
+  const known = new Map<number, number>();
   const at = (x: number, z: number) => {
-    const key = `${x},${z}`;
+    const key = (x * 4 + 2048) * 4096 + z * 4 + 2048;
     let i = known.get(key);
     if (i === undefined) {
       known.set(key, (i = pos.length / 3));

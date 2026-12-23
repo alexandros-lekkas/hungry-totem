@@ -84,7 +84,7 @@ function* ground(): Generator<void, Quilt> {
   const points: Float32Array[][] = [];
   const c = new THREE.Color();
   const mix = new THREE.Vector4();
-  const lane = lanes();
+  const lane = yield* lanes();
   const n = CHUNK + 1;
   const index: number[] = [];
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
@@ -557,9 +557,14 @@ export class Land {
     this.pictures.done();
   }
 
+  /** Those of the trees the menu has made already, so that a match finds the paints ready. */
+  early(renderer: THREE.WebGLRenderer): Promise<void> {
+    const made = [...shapes.keys()].filter((key) => key.endsWith('false')).map((key) => key.slice(0, -5) as DecorKind);
+    return this.pictures.paint(renderer, made, (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
+  }
   /** Makes the pictures that stand for far trees and rocks, of each kind once. */
-  paint(renderer: THREE.WebGLRenderer): void {
-    this.pictures.paint(renderer, new Set([...DECOR.map((o) => o.kind), ...(PLAIN ? [] : ['giant' as DecorKind])]), (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
+  async paint(renderer: THREE.WebGLRenderer): Promise<void> {
+    await this.pictures.paint(renderer, new Set([...DECOR.map((o) => o.kind), ...(PLAIN ? [] : ['giant' as DecorKind])]), (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
     this.seen.x = 1e9;
   }
 }

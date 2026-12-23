@@ -209,8 +209,16 @@ export class Person {
     return (this.body.geometry.index?.count ?? 0) / 3;
   }
 
+  /** Measures the body, some 10 ms. True when there was something to do. */
+  fit(): boolean {
+    if (this.girth || !this.body.ready) return false;
+    this.girth = Girth.of(this.body.geometry, this.f, this.body.outfit.eyes.z * (this.body.outfit.build?.head ?? 1));
+    this.face.ahead();
+    return true;
+  }
+
   update(p: Player, dt: number, time: number, mood: Mood = CALM): void {
-    if (this.body.ready) this.girth ??= Girth.of(this.body.geometry, this.f, this.body.outfit.eyes.z * (this.body.outfit.build?.head ?? 1));
+    this.fit();
     dt = Math.min(dt, 0.05);
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.

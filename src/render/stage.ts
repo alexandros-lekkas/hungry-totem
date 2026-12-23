@@ -740,6 +740,7 @@ export class Stage {
       if (this.compiled !== undefined && !this.compiled) return false;
       if (this.late < 4 && (people.some((a) => !a.ready) || (opening && !this.hunter?.ready))) return false;
       if (this.compiled === undefined) {
+        if (people.some((a) => a.person.fit())) return false;
         this.compiled = false;
         performance.mark('stage: bodies here');
         if (opening) this.open(people);
@@ -826,7 +827,8 @@ export class Stage {
 
   private async compile(): Promise<void> {
     const { renderer, post } = this.view.tools;
-    await Promise.race([Promise.all([warm(renderer, this.scene, this.camera, post?.scene), post?.compile()]), new Promise((done) => setTimeout(done, 15000))]);
+    const all = Promise.all([warm(renderer, this.scene, this.camera, post?.scene), post?.compile()]).then(() => (this.now === 'menu' ? this.view.early() : undefined));
+    await Promise.race([all, new Promise((done) => setTimeout(done, 15000))]);
   }
 
   private room: Room = roomLeft();

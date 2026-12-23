@@ -530,6 +530,12 @@ export class Face {
     return g;
   }
 
+  /** Makes the skin that moves before anybody looks, so that its shader is built with all the others. */
+  ahead(): void {
+    if (this.own) return;
+    this.make();
+    if (this.skin) this.skin.visible = false;
+  }
   private make(): void {
     const g = this.oval();
     g.boundingSphere!.radius *= 1.5;

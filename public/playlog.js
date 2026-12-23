@@ -25,6 +25,8 @@
   };
   // The game's own canvas once it draws. One of our own costs the page over half a second, so only when the game did not come up.
   const card = () => safe(() => {
+    const known = document.querySelector('#view')?.dataset.card;
+    if (known) return known;
     const gl = window.game ? document.querySelector('#view').getContext('webgl2') : document.createElement('canvas').getContext('webgl2');
     const e = gl.getExtension('WEBGL_debug_renderer_info');
     const name = gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
@@ -42,7 +44,11 @@
   addEventListener('webglcontextlost', () => log('graphics-lost'), true);
   addEventListener('webglcontextrestored', () => log('graphics-back'), true);
   addEventListener('pointerlockerror', () => log('mouse-lock-refused'), true);
-  document.addEventListener('visibilitychange', () => { log('tab', { hidden: document.hidden }); if (document.hidden) send(true); });
+  let before = 0;
+  document.addEventListener('visibilitychange', () => {
+    before = 0; // Hidden tabs draw nothing: the time away is not a stop.
+    log('tab', { hidden: document.hidden }); if (document.hidden) send(true);
+  });
   addEventListener('pagehide', () => send(true));
   const world = () => { const s = window.game?.().session; return s && (s.game?.world ?? s.world); };
   let phase = '';
@@ -53,7 +59,6 @@
     log('phase', { phase, map: safe(() => world().map), players: safe(() => world().players.length), voice: safe(() => { const v = window.game().voice; return { on: v.on, muted: v.muted, mic: !!v.insides.mic, problem: v.problem, friends: [...v.friends.values()].map((f) => (f.says.on ? (f.says.muted ? 'muted' : 'on') : 'off')).join() }; }) });
   };
   let frames = [];
-  let before = 0;
   const frame = (now) => {
     if (before && !document.hidden) frames.push(now - before);
     before = document.hidden ? 0 : now;

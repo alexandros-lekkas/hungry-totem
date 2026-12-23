@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 type Drawn = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
-type Program = { isReady(): boolean };
+type Program = { isReady(): boolean; getUniforms(): unknown };
 
 /** `?warm=off` leaves shadows, shapes and pictures for when they are needed. Only for measuring. */
 const OFF = new URLSearchParams(location.search).get('warm') === 'off';
@@ -30,6 +30,46 @@ export function breathe(): Promise<void> {
     };
     port2.postMessage(0);
   });
+}
+
+/** Whether somebody looks at a moving picture meanwhile: the menu. Behind a loading picture everything goes at full speed. */
+let onShow = () => false;
+export function gently(when: () => boolean): void {
+  onShow = when;
+}
+const nap = () => (document.hidden ? breathe() : new Promise<void>((done) => setTimeout(done, 3)));
+/** Until the card has done everything it was given. Whoever asks it something before that stands still until then: a second or two on a first visit. */
+async function settled(gl: WebGL2RenderingContext, alive: () => boolean): Promise<void> {
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!mark) return;
+  gl.flush();
+  const from = performance.now();
+  do await nap();
+  while (alive() && !gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - from < 6000);
+  gl.deleteSync(mark);
+}
+/** When somebody last typed or pressed something. The page is theirs for a moment then. */
+let touched = -1e9;
+for (const kind of ['pointerdown', 'keydown'] as const) addEventListener(kind, () => void (touched = performance.now()), { passive: true, capture: true });
+const seen1 = () => onShow() && !document.hidden;
+const picture = () => new Promise<void>((done) => {
+  const late = setTimeout(done, 100);
+  // After the picture, not before it.
+  requestAnimationFrame(() => (clearTimeout(late), void breathe().then(done)));
+});
+/** Milliseconds of work in one go, before `rest`. */
+export const share = () => (seen1() ? 5 : 8);
+/** Lets the page go on. Behind the menu until its next picture, and longer while somebody types or presses. */
+export async function rest(): Promise<void> {
+  if (!seen1()) return breathe();
+  do await picture();
+  while (seen1() && performance.now() - touched < 400);
+}
+/** While somebody looks: the card finishes this, then the menu draws a picture. */
+async function between(gl: WebGL2RenderingContext, alive: () => boolean): Promise<void> {
+  if (!onShow() || document.hidden) return;
+  await settled(gl, alive);
+  await rest();
 }
 
 /** What of a scene the card has already, so that the next match on the same island warms up only its people. */
@@ -77,6 +117,21 @@ function forget(shapes: WeakMap<THREE.BufferGeometry, unknown>, geometry: THREE.
   geometry.addEventListener('dispose', () => void shapes.delete(geometry));
 }
 
+/** Until the card has done all it was given, so that the next picture does not wait for it. */
+export const drained = (renderer: THREE.WebGLRenderer): Promise<void> => settled(renderer.getContext() as WebGL2RenderingContext, () => true);
+
+/** Builds the shaders of something small off to the side, and comes back when it can be drawn into `target` at once. */
+export async function ahead(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget): Promise<void> {
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.compile(scene, camera);
+  renderer.setRenderTarget(before);
+  const programs = renderer.info.programs as unknown as Program[];
+  while (!programs.every((p) => p.isReady())) await new Promise((done) => setTimeout(done, 10));
+  await settled(renderer.getContext() as WebGL2RenderingContext, () => true);
+  for (const p of programs) if (p.isReady()) p.getUniforms();
+}
+
 /** `target`: where the scene is drawn in the end, or nothing for the canvas. `alive`: false once nobody needs this any more. `told` hears how much is done. */
 export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target?: THREE.WebGLRenderTarget, alive: () => boolean = () => true, told: (share: number) => void = () => undefined): Promise<void> {
   if (OFF) {
@@ -95,8 +150,14 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) all.push(o as Drawn);
   });
   performance.mark('warm');
+  const gl = renderer.getContext() as WebGL2RenderingContext;
   let from = performance.now();
   const pause = async () => {
+    if (onShow() && !document.hidden) {
+      await between(gl, alive);
+      from = performance.now();
+      return;
+    }
     if (performance.now() - from < SPEND) return;
     await breathe();
     from = performance.now();
@@ -137,6 +198,15 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     if (!alive()) return;
   }
 
+  // What each of them takes: three.js would ask in the picture that first shows it, while the card is still busy with the rest.
+  await settled(gl, alive);
+  for (const p of [...programs()]) {
+    if (p.isReady()) p.getUniforms();
+    if (performance.now() - from < SPEND) continue;
+    await breathe();
+    from = performance.now();
+    if (!alive()) return;
+  }
   performance.measure('warm shaders', 'warm');
   told(0.4);
   // Pictures. The largest are the painted clothes, which would otherwise be sent when somebody first comes near.
@@ -155,7 +225,6 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   eye.layers.set(LAYER);
   for (const light of lights) light.layers.enable(LAYER);
   scene.updateMatrixWorld();
-  const gl = renderer.getContext() as WebGL2RenderingContext;
   // One of each kind: two crates share their shape and their shader. The new shaders go first and in small groups, as
   // each costs time at its first use, everything else is only copied.
   const once = new Set<string>();
@@ -174,10 +243,12 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   }
   const line = [...first, ...rest];
   const marks: WebGLSync[] = [];
-  let many = 2;
+  let many = onShow() ? 1 : 2;
   let quarter = 0;
   for (let at = 0; at < line.length && alive(); ) {
     const began = performance.now();
+    // A new shader costs the card most at its first use: one for each picture, while somebody looks.
+    if (onShow() && at < first.length) many = 1;
     const batch = line.slice(at, at + many);
     at += many;
     const back: (() => void)[] = [];
@@ -222,7 +293,11 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     }
     if (Math.floor((at / line.length) * 4) > quarter) told(0.5 + ++quarter / 8);
     const took = performance.now() - began;
-    many = took < SPEND / 3 ? Math.min(many * 2, 64) : took > SPEND ? Math.max(1, many >> 1) : many;
+    many = took < SPEND / 3 ? Math.min(many * 2, onShow() ? 8 : 64) : took > SPEND ? Math.max(1, many >> 1) : many;
+    if (onShow() && !document.hidden) {
+      await between(gl, alive);
+      continue;
+    }
     // The card may be a few groups behind, but no more, or all of it would pile up in front of the next picture.
     const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (mark) marks.push(mark);
@@ -233,6 +308,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     if (marks.length > 4) gl.deleteSync(marks.shift()!);
   }
   marks.forEach((mark) => gl.deleteSync(mark));
+  await settled(gl, alive);
   spot.depthTexture?.dispose();
   spot.dispose();
   performance.measure('warm all', 'warm');
