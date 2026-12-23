@@ -73,7 +73,7 @@ export class Hunter {
   constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
     this.box.id = 'prowl';
     this.box.hidden = true;
-    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div><div class="as"></div>';
+    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div>';
     document.getElementById('hud')!.append(this.box);
     const map = heartMap();
     for (let i = 0; i < 8; i++) {
@@ -95,7 +95,7 @@ export class Hunter {
       h.shown = 0;
       if (!h.sprite.parent) this.eye.touchables.scene.add(h.sprite);
     }
-    for (const n of ['prey', 'tell', 'as']) this.set(n, '');
+    for (const n of ['prey', 'tell']) this.set(n, '');
   }
 
   private set(name: string, html: string): void {
@@ -124,7 +124,6 @@ export class Hunter {
     this.part('ears').style.opacity = (this.level * (awake ? 0.6 : 0.25)).toFixed(3);
     this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
     this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
-    this.set('as', masked(k) ? icon(face(k.guise!)) : '');
     this.buried(k, dt, time);
     this.listen(world, k, dt, awake);
     this.blow(world, k, time);

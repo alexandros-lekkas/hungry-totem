@@ -166,6 +166,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   session = undefined;
   alone();
   $('note').textContent = note;
+  waiting.forget();
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   $('menu').hidden = false;
   show(screen);
@@ -188,11 +189,12 @@ async function play(next: Session): Promise<void> {
   controls.yaw = mine.aim;
   controls.pitch = 0.05;
   wasGhost = false;
-  hud.begin(mine, next.world.killerLook);
+  const watching = !!(next as { watching?: boolean }).watching;
+  hud.begin(mine, next.world.killerLook, watching || !!next.world.lesson);
   reactions.begin();
   interact.begin();
   hunter.begin(next.world, next.me);
-  waiting.begin(mine.role, next.world.killerLook, !!(next as { watching?: boolean }).watching);
+  waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
   $('card').hidden = false;
   // Loading gets the whole computer.
   stage.show();
@@ -217,6 +219,13 @@ async function play(next: Session): Promise<void> {
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);
   next.takeEvents();
+  // Friends never wait for somebody who reads: in a room the keys go along into the match.
+  if (next === solitary) {
+    await waiting.read();
+    // The key that said "go on" is not also a blow.
+    controls.read();
+    if (session !== next) return;
+  }
   // Alone you chose who you are, and there is nobody to wait for.
   const night = next === solitary ? solitary.game.world : undefined;
   if (night?.phase === 'reveal') night.time = Math.max(night.time, REVEAL_TIME);
@@ -367,7 +376,7 @@ function run(now: number): void {
   const begun = performance.now();
   owed = Math.min(owed + (now - clock) / 1000, 0.25);
   clock = now;
-  if (studio.still) owed = 0;
+  if (studio.still || waiting.reading) owed = 0;
   // Behind the loading picture the match may fall behind, but the page may not stand still.
   while (owed >= TICK && !(loading && performance.now() - begun > 8)) {
     owed -= TICK;

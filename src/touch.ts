@@ -5,6 +5,7 @@
 import './touch.css';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
+import { FACE_TIME, FACE_WAIT, masked } from './sim/gimmick';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
 import { ownOffer, victim } from './sim/offer';
@@ -356,9 +357,12 @@ export class Touch {
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
-    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('noise') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
+    // In a borrowed face the button wears it too, and takes it off.
+    const worn = trick === 'clown' && masked(p);
+    this.set(this.trick, worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('noise') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
     this.toss.classList.toggle('food', !held);
-    if (trick) this.full(this.trick, 1 - clamp(p.trick / TRICKS[trick], 0, 1));
+    this.trick.classList.toggle('worn', worn);
+    if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     this.lamp.hidden = !up || p.role === 'killer';
     this.lamp.classList.toggle('on', p.lantern);
     this.base.hidden = p.hiding >= 0 || p.status === 'escaped';

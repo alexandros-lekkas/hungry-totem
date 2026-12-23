@@ -19,6 +19,9 @@ export type Step = 'walk' | 'run' | 'lantern' | 'part' | 'boat' | 'hide' | 'frie
 const TOGETHER: Step[] = ['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'engine', 'thief', 'engine', 'gift', 'end'];
 const ALONE: Step[] = TOGETHER.toSpliced(TOGETHER.indexOf('engine'), 0, 'heal');
 
+/** How many steps there are, so that everybody can see how far along they are. */
+export const stepsOf = (room: boolean): number => (room ? TOGETHER : ALONE).length;
+
 /** What everybody is told. Nothing in it is about the match that follows. */
 export interface Lesson {
   step: Step;
@@ -77,7 +80,7 @@ export class FirstNight {
   private spots: Record<'start' | 'first' | 'second' | 'lamp' | 'can' | 'shore' | 'lurk' | 'wood' | 'helm', Spot>;
 
   /** `room`: the short one, for friends. `end` is called once, when it is over or skipped. */
-  constructor(private game: Game, private bots: Bots, private room: boolean, private end: (skipped: boolean) => void) {
+  constructor(private game: Game, private bots: Bots, readonly room: boolean, private end: (skipped: boolean) => void) {
     this.steps = room ? TOGETHER : ALONE;
     this.patience = room ? PATIENCE.room : PATIENCE.alone;
     const w = game.world;

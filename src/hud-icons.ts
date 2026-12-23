@@ -50,6 +50,7 @@ const DRAWN = {
   powder: '<path d="M7 9c0 21 13 34 29 34 5 0 6-6 2-8-9-4-13-13-13-26z" fill="#e8d5ae"/><path d="M5 5h22v7H5z" fill="#8a5636"/><path d="M36 35l7 1v7l-7-.500z" fill="#ffd772"/><path d="M13 18c2 9 7 15 14 18" stroke="#b99a68" stroke-width="2.4"/>',
   ball: '<circle cx="24" cy="24" r="18" fill="#aab4bb"/><path d="M14.500 19c2-4.500 5-6.500 9.500-6.500" stroke="#eef3f5" stroke-width="3.4"/>',
   'no ball': '<circle cx="24" cy="24" r="17" stroke-width="9.500"/><circle cx="24" cy="24" r="17" stroke="#8d9aa3" stroke-width="3.8"/>',
+  ear: '<path d="M15 21c-1-10 6-17 15-17 9 0 15 7 15 15 0 7-4 10-7.500 13.500C34 36 35 44 27 44c-5 0-8-3-8.500-7" fill="#f0b48a"/><path d="M22.500 21c0-5.500 3-9 7.500-9s7.500 3 7.500 7.500c0 6-7.500 6-7.500 12.500" fill="none" stroke="#7a3b2a" stroke-width="3.500"/><path d="M9 17c-2.500 5-2.500 10 0 15" stroke-width="8"/><path d="M9 17c-2.500 5-2.500 10 0 15" stroke="#ffb25e" stroke-width="4"/>',
   noise: '<path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6" stroke-width="9"/><path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6M17 19a7 7 0 0 1 14 0c0 4-4 4-4 8" stroke="#efe6d2" stroke-width="3.8"/>',
 } as const;
 

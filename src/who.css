@@ -1,0 +1,91 @@
+/* What only you can do (who.ts): the round signs of the game itself, a key under each, one word. */
+.can { display: flex; align-items: flex-start; gap: 30px; margin: 0; padding: 0; list-style: none; color: var(--ui-paper); }
+.can:empty { display: none; }
+.can li { position: relative; display: grid; justify-items: center; min-width: var(--c); --c: 76px; }
+.can li > span { box-sizing: border-box; width: var(--c); height: var(--c); padding: calc(var(--c) * 0.2); border-radius: 50%; background: #3a221ef2; box-shadow: inset 0 0 0 5px #24161a, 0 3px 6px #0008; color: #f0e2c3; }
+.can li > :is(span, em) > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.can li > em { position: absolute; right: -7px; top: -7px; box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
+.can li > kbd, #hud #mine.can li > kbd { position: absolute; left: 50%; top: calc(var(--c) - 17px); translate: -50% 0; box-sizing: border-box; display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; white-space: nowrap; }
+.can li > kbd svg { width: 24px; height: 26px; }
+.can li > b { margin-top: 26px; font: 400 22px / 1 var(--ui-cut); text-shadow: var(--ui-cutout); white-space: nowrap; }
+
+/* On the card */
+#card .can { margin-top: 26px; }
+#card .can li { --c: 88px; }
+#card .can li > b { font-size: 25px; }
+#go { position: absolute; right: var(--r); bottom: calc(var(--b) + 44px); pointer-events: auto; visibility: hidden; }
+#card.read #go { visibility: visible; }
+/* After the tutorial: its sign comes off. */
+#off { position: absolute; left: var(--l); top: max(26px, env(safe-area-inset-top)); transform-origin: 6px 6px; opacity: 0; }
+
+/* In the first seconds of play */
+#mine { position: absolute; left: 50%; bottom: max(30px, env(safe-area-inset-bottom)); translate: -50% 0; opacity: 0; transition: opacity 0.4s; }
+.telling #mine { opacity: 1; }
+/* What the totem asks of the traitor stands below. */
+[data-role=traitor] #mine { bottom: 128px; }
+:is(.chased, .mapped) #mine, body:has(#emotes:not([hidden])) #mine, #hud:has(#bargain .offer:not([hidden])) #mine { visibility: hidden; }
+
+.fingers .can { gap: 16px; }
+.fingers .can li { --c: 58px; }
+.fingers .can li > em { width: 26px; height: 26px; padding: 4px; }
+.fingers .can li > b, .fingers #card .can li > b { margin-top: 7px; font-size: 18px; }
+.fingers #card .can { margin-top: 16px; }
+.fingers #card .can li { --c: 64px; }
+@media (max-aspect-ratio: 8/10) {
+  .can { gap: 22px; }
+  #card .can { min-height: 100px; }
+  #go { position: static; margin-top: 18px; align-self: flex-end; }
+  #off { left: 20px; top: calc(max(18px, env(safe-area-inset-top)) + 34px); }
+  .fingers #mine { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 178px); }
+}
+@media (max-height: 520px) {
+  .fingers #card .can { margin-top: 8px; }
+  .fingers #card .can li { --c: 54px; }
+  .fingers #mine { bottom: 12px; left: calc(50% - 26px); }
+  .fingers #mine li { --c: 50px; }
+}
+
+/* The sign over the tutorial. Paper, so nobody takes it for a button. */
+.lesson-sign { display: grid; gap: 4px; justify-items: stretch; box-sizing: border-box; padding: 8px 22px 13px; border: 0 solid transparent; border-image: url(./ui/sign.svg) 19 26 22 26 fill / 19px 26px 22px 26px; font: 400 27px / 1 var(--ui-cut); letter-spacing: 0.04em; color: var(--ui-ink); text-shadow: none; white-space: nowrap; }
+/* How far along: when it is full the match begins. */
+.lesson-sign > i { display: block; height: 5px; border-radius: 3px; background: #24171238; overflow: hidden; }
+.lesson-sign > i > u { display: block; height: 100%; background: #a8431f; transform-origin: 0 0; transform: scaleX(var(--at, 0)); }
+.fingers .lesson-sign { padding: 6px 17px 11px; font-size: 21px; border-image-width: 15px 20px 18px 20px; }
+
+/* What you pass for right now, beside your trick, and what ends it. */
+#as { position: absolute; left: calc(var(--edge) + 104px); bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; min-height: 66px; font: 400 25px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#as:empty { display: none; }
+#as > i { display: block; box-sizing: border-box; width: 60px; height: 60px; padding: 11px; border-radius: 50%; background: #3a221ef2; box-shadow: 0 0 0 3px #b7dd8b, 0 0 0 5.500px var(--ui-edge); color: #dcefc0; }
+#as small { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 20px; opacity: 0.9; }
+#hud #as small > kbd { min-width: 32px; height: 33px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
+#hud #as small > kbd svg { width: 20px; height: 22px; }
+.fingers #as { left: 50%; translate: -50% 0; font-size: 20px; gap: 9px; min-height: 0; }
+.fingers #as > i, .fingers #as > .person { width: 40px !important; height: 40px !important; padding: 7px; }
+.fingers #as > .person { box-shadow: 0 0 0 3px #b7dd8b, 0 0 0 5.500px var(--ui-edge); }
+.fingers #as small { font-size: 16px; margin-top: 3px; }
+.fingers #as { white-space: nowrap; }
+@media (max-aspect-ratio: 8/10) { .fingers #as { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 196px); } }
+/* Not both: first what he can do, then what he is doing. */
+.telling #as { visibility: hidden; }
+
+/* The killer's own trick never leaves the corner. */
+.teaching[data-role=killer] #trick { visibility: visible; }
+#trick.cant { opacity: 0.55; }
+#trick em { position: absolute; right: -5px; bottom: -5px; box-sizing: border-box; width: 30px; height: 30px; padding: 4px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px var(--ui-edge); }
+/* Worn: his face is theirs, and the ring runs out. */
+#trick.worn > div { background: conic-gradient(#b7dd8b var(--full), #2b1719 0); }
+#trick.worn > div > span { padding: 0; }
+#trick.worn .wait :is(svg, img, .person) { filter: none; opacity: 1; }
+#thumbs button.trick.worn { color: var(--ui-paper); }
+#thumbs button.trick.worn::before { content: ''; position: absolute; z-index: auto; inset: -5px -5px 1px; border-radius: 50%; background: conic-gradient(#b7dd8b var(--full, 100%), #24161a 0); mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .telling #mine { animation: ui-pop 0.34s var(--ui-spring); }
+  #card .can li { animation: ui-pop 0.34s var(--ui-spring) backwards; }
+  #card .can li:nth-child(1) { animation-delay: 0.45s; } #card .can li:nth-child(2) { animation-delay: 0.57s; } #card .can li:nth-child(3) { animation-delay: 0.69s; } #card .can li:nth-child(4) { animation-delay: 0.81s; }
+  #off.falls { animation: who-off 1.5s 0.5s cubic-bezier(0.5, 0, 0.8, 0.6) both; }
+  @keyframes who-off { 0% { opacity: 1; transform: none; } 22% { opacity: 1; transform: rotate(24deg); } 36% { transform: rotate(13deg); } 48% { opacity: 1; transform: rotate(20deg); } 100% { opacity: 1; transform: translateY(115vh) rotate(58deg); } }
+  /* The first time it is ready. */
+  .calling #trick, .calling #thumbs .trick { animation: who-call 0.8s 3 ease-in-out; }
+  @keyframes who-call { 40% { scale: 1.32; filter: drop-shadow(0 0 13px #f0ae4e); } }
+}

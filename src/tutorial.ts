@@ -12,7 +12,7 @@ import { makeLantern } from './render/models';
 import { BOAT_REACH, IN_BOAT, REACH, isPart, nearestSpot, type GameEvent, type Player, type World } from './sim/game';
 import { BOAT, HIDING_SPOTS, clamp, dist, type Vec2 } from './sim/island';
 import { reach } from './sim/move';
-import type { Lesson, Step } from './sim/firstnight';
+import { stepsOf, type Lesson, type Step } from './sim/firstnight';
 
 /** What the totem says when a step begins, and once more for whoever is stuck. The story climb owns these words. {name}: the friend. */
 const LINES: Record<Step, [say: string, help?: string]> = {
@@ -58,6 +58,7 @@ export class Tutorial {
   private wait: HTMLElement;
   private offer: HTMLElement;
   private skip: HTMLElement;
+  private board: HTMLElement;
   private lamp?: THREE.Object3D;
   private n = -1;
   private from = 0;
@@ -75,8 +76,10 @@ export class Tutorial {
     this.box.hidden = true;
     this.box.innerHTML = `<div class="thing"><i>${icon('arrow')}</i><div></div></div><div class="late"></div>
       <div class="offer" hidden><button data-key="KeyF">${icon('snake')}<span>Betray them</span></button><button data-key="KeyE">${icon('boat')}<span>Leave together</span></button></div>
-      <button class="btn skip" type="button"></button>`;
-    const [sign, wait, offer, skip] = this.box.children as unknown as HTMLElement[];
+      <div class="school"><div class="lesson-sign"><span>TUTORIAL</span><i><u></u></i></div><button class="btn skip" type="button"></button></div>`;
+    const [sign, wait, offer, school] = this.box.children as unknown as HTMLElement[];
+    const [board, skip] = school.children as unknown as HTMLElement[];
+    this.board = board;
     Object.assign(this, { sign, wait, offer, skip });
     [this.sign, this.wait, this.offer, this.skip] = [sign, wait, offer, skip];
     document.getElementById('hud')!.append(this.box);
@@ -140,6 +143,8 @@ export class Tutorial {
     this.world = world;
     this.box.hidden = false;
     hud.dataset.night = lesson.step;
+    this.board.firstElementChild!.textContent = lesson.step === 'end' ? 'NOW THE MATCH' : 'TUTORIAL';
+    this.board.style.setProperty('--at', String(Math.min(1, (lesson.n + 1) / stepsOf(this.host?.night?.room ?? true))));
     if (this.n !== lesson.n) {
       this.n = lesson.n;
       this.from = time;

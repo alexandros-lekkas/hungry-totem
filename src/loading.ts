@@ -1,10 +1,13 @@
 import './loading.css';
+import './who.css';
 /**
  * The moment between a click and the match: who you are, as a picture with depth, and a rope that burns down while the
  * island is built. Everything that moves here is `transform` and `opacity` in CSS, which the browser moves by itself, because
- * loading needs the whole processor. It lasts as long as the loading and never longer.
+ * loading needs the whole processor. It lasts as long as the loading, and longer only for somebody alone who is this one for the first time.
  */
 import type { Role } from './sim/game';
+import { CARD } from './story';
+import { canRow, firstTime, titleOf, whoIs } from './who';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -59,22 +62,8 @@ const BLURS: Record<string, [wide: string, tall: string]> = {
   hermit: ['UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASoYAA4APxFwsFAsJiSisAgBgCIJaACdABrZidYjFEwgAP4+UCW/d20z11SuOGkZ8os0GAVPpcYIZUR0koi62CCoE+f6yU1U3tpILoRqSpeBsF3Ez7WrDAAA', 'UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoOAB4APxFysVCsJqSisAgBgCIJZACdABjqOu5+lZkJ42QA/uxEGKJtRjjRjPmjeYEbmxwf4htZ3MH8MB32ocmFLIg4tGqCcXlGjgl81bydAgoLqvqtJJhuGjY1G/adIAA='],
 };
 
-/** One thing worth knowing at a time. The first is what the role is about; it shows until it was seen twice. */
-const TIPS: Record<Role, string[]> = {
-  survivor: ['Three parts, one boat. It waits at the Old Dock.', 'He hears you run. Walk when he is near.', 'A lantern shows you the way, and shows him you.', 'A coconut in his face buys you time.', 'Feed the totem and it lies less.', 'Bushes and cupboards hide you. Not if he saw you go in.', 'Somebody is down? Hold on to them and help them up.', 'Your voice carries. To him as well.'],
-  traitor: ['Three parts, one boat. Do not let them leave.', 'Help them a little. They trust helpers.', 'He knows you are his. Nobody else does.', 'A part you carry is a part they look for.'],
-  killer: ['Three parts, one boat. Nobody leaves.', 'They need the dock. Sooner or later they come.', 'A lantern in the dark is somebody.', 'They hide. Stand still and listen.', 'Parts make noise when they are pulled loose.'],
-};
-function tip(role: Role): string {
-  const key = `told-${role}`;
-  let n = 0;
-  try {
-    n = Number(localStorage.getItem(key)) || 0;
-    localStorage.setItem(key, String(n + 1));
-  } catch { /* Then always the first one. */ }
-  const all = TIPS[role];
-  return n < 2 ? all[0] : all[1 + ((n - 2) % (all.length - 1))];
-}
+/** So long the keys of somebody new stay to be read, if nobody else has to wait for it. */
+const READ = 8000;
 
 const tallNow = () => innerWidth / innerHeight < 0.8;
 const fileOf = (art: string, tall: boolean) => `/art/load-${art}${tall ? '-tall' : ''}`;
@@ -94,17 +83,35 @@ export class Loading {
     const { card } = this;
     card.querySelector('.bar')?.remove();
     // After the title and the sentence: hud.ts finds those two by their place.
-    card.insertAdjacentHTML('beforeend', `<ul id="here"></ul><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
+    card.insertAdjacentHTML('beforeend', `<ul class="can" id="can"></ul><button class="btn" id="go" type="button" tabindex="-1">Go</button><ul id="here"></ul><div id="off" class="lesson-sign" aria-hidden="true">TUTORIAL</div><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
       <div id="shot" aria-hidden="true">${part('behind')}${part('mist one')}${part('front')}${part('mist two')}${part('dark')}</div>`);
     card.insertAdjacentHTML('afterend', '<div id="lids" aria-hidden="true"><i></i><i></i></div>');
     // hud.ts takes the card away the moment there is something to see.
     new MutationObserver(() => card.hidden && this.from && this.open()).observe(card, { attributeFilter: ['hidden'] });
   }
 
+  /** The card before this one was the tutorial's. */
+  private lesson = false;
+  private real = false;
+  private readFrom = 0;
+  private row = '';
+  private stop?: () => void;
+  /** The match stands still while somebody alone reads. */
+  reading = false;
+
+  /** The way out through the menu: what comes next follows no tutorial. */
+  forget(): void {
+    this.lesson = this.real = false;
+    this.stop?.();
+  }
+
   /** `key`: the killer you play. What a friend beside you sees is the same for a survivor and a traitor; only the words differ, and one eye. */
-  begin(role: Role, key = '', watching = false): void {
+  begin(role: Role, key = '', watching = false, lesson = false): void {
     const { card } = this;
+    this.real = !lesson && (this.lesson || (this.real && !!this.from));
+    this.lesson = lesson;
     if (this.from && card.dataset.role === role) {
+      this.say(role, key, watching);
       // Shown since the click. Only which killer it is had to wait for the island.
       return this.show(role === 'killer' ? key : this.art);
     }
@@ -113,15 +120,56 @@ export class Loading {
     const art = role === 'killer' ? key : this.friend;
     this.friend = anyFriend();
     card.dataset.role = role;
-    if (!watching) card.children[0].textContent = role[0].toUpperCase() + role.slice(1);
-    this.tip = watching ? card.children[1].textContent! : tip(role);
+    this.say(role, key, watching);
+    $('off').classList.toggle('falls', this.real);
     this.art = '-';
     this.show(art);
     this.step(0, true);
     card.hidden = false;
   }
-  private tip = '';
   private art = '';
+
+  /** Who you are, what you want, and the first time what you can do. Only ever about yourself. */
+  private say(role: Role, key: string, watching: boolean): void {
+    const [title, text] = this.card.children as unknown as [HTMLElement, HTMLElement];
+    const who = whoIs(role, key);
+    // Which killer it is comes with the island.
+    const known = !!CARD[who];
+    if (this.lesson) [title.textContent, text.textContent] = ['Tutorial', 'Learn the island. Then the match begins by itself.'];
+    // Whoever only looks on has words of their own (hud.ts).
+    else if (!watching) [title.textContent, text.textContent] = [titleOf(who), `${this.real ? 'Now for real. ' : ''}${known ? CARD[who] : CARD.clown}`];
+    title.style.setProperty('--n', String(title.textContent!.length));
+    const row = known && !this.lesson && !watching && firstTime(who) ? canRow(who, document.body.classList.contains('fingers')) : '';
+    if (row !== this.row) {
+      $('can').innerHTML = this.row = row;
+      this.readFrom = performance.now();
+    }
+    this.card.classList.remove('read');
+  }
+
+  /** Everything is ready, and nobody else is waiting: time to read the keys. Any key goes on. */
+  async read(): Promise<void> {
+    const left = this.row ? READ - (performance.now() - this.readFrom) : 0;
+    if (left <= 0) return;
+    this.reading = true;
+    this.card.classList.add('read');
+    this.burn(this.shown(), 1, left);
+    await new Promise<void>((done) => {
+      const over = (e?: Event) => {
+        if (e instanceof KeyboardEvent && (e.repeat || e.key === 'Escape')) return;
+        clearTimeout(timer);
+        removeEventListener('keydown', over, true);
+        removeEventListener('pointerdown', over, true);
+        done();
+      };
+      const timer = setTimeout(over, left);
+      this.stop = over;
+      addEventListener('keydown', over, true);
+      addEventListener('pointerdown', over, true);
+    });
+    this.reading = false;
+    this.stop = undefined;
+  }
   private friend = anyFriend();
   /** Kept, or the browser would let go of them. */
   private kept: HTMLImageElement[] = [];
@@ -135,8 +183,6 @@ export class Loading {
 
   private show(art: string): void {
     const { card } = this;
-    // hud.ts writes its own words and the role in here when a match begins.
-    card.children[1].textContent = this.tip;
     if (art === this.art) return;
     this.art = card.dataset.art = art;
     const picture = PICTURES[art];

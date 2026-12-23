@@ -16,7 +16,7 @@
 #shot > .dark { inset: -2%; background: linear-gradient(0deg, #070b12e8 4%, #070b128c 24%, transparent 46%); }
 
 /* The sentence grows upwards and lifts the word. */
-#card h2 { margin: 0 0 12px; white-space: nowrap; font: 400 clamp(64px, 11vh, 118px) / 0.95 var(--ui-hand); letter-spacing: 0.01em; color: var(--ui-chalk); -webkit-text-stroke: 0; text-shadow: 0 0.04em 0.18em #000a; }
+#card h2 { margin: 0 0 12px; white-space: nowrap; font: 400 min(clamp(64px, 11vh, 118px), calc(172vw / var(--n, 8))) / 0.95 var(--ui-hand); letter-spacing: 0.01em; color: var(--ui-chalk); -webkit-text-stroke: 0; text-shadow: 0 0.04em 0.18em #000a; }
 #card p { margin: 0; max-width: 48vw; font-size: clamp(24px, 3.5vh, 36px); line-height: 1.2; text-wrap: balance; }
 /* The rope burns towards its end. */
 #fuse { position: absolute; left: var(--l); right: var(--r); bottom: var(--b); height: 26px; }
@@ -40,8 +40,8 @@
 @media (max-aspect-ratio: 8/10) {
   #shot { left: calc((100vw - var(--w)) * 0.5); }
   #card { padding: 0 20px calc(var(--b) + 42px); }
-  #card h2 { font-size: clamp(54px, 17vw, 88px); }
-  #card p { max-width: none; min-height: 2.4em; font-size: 22px; text-align: left; }
+  #card h2 { font-size: min(clamp(54px, 17vw, 88px), calc(172vw / var(--n, 8))); }
+  #card p { max-width: none; font-size: 22px; text-align: left; }
   #fuse { left: 20px; right: 20px; height: 22px; }
 }
 @media (max-height: 520px) {

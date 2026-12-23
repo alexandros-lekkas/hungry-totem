@@ -7,6 +7,9 @@ import {
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
 import { capOf, type Deed } from './settings';
+import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, masked } from './sim/gimmick';
+import { unarmed } from './sim/prowl';
+import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
 import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
@@ -28,6 +31,7 @@ const LAYOUT = `
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
   <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="stamina"><i></i></div></div>
+  <div id="as" role="status"></div><ul class="can" id="mine"></ul>
   <canvas id="atlas" hidden></canvas>`;
 
 interface Mark extends Vec2 {
@@ -41,6 +45,8 @@ interface Mark extends Vec2 {
   round?: boolean;
 }
 
+/** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
+const TELL = 8;
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 const LESSONS = ['move', 'run', 'map', 'throw', 'heavy'] as const;
 type Lesson = (typeof LESSONS)[number];
@@ -102,6 +108,10 @@ export class Hud {
   private heard = '';
   private rung = 0;
   private was: Player['status'] = 'up';
+  /** Who I am for the first time, and whether my trick has been ready yet. */
+  private fresh?: Who;
+  private telling = false;
+  private callUntil = 0;
   private turned = -9;
 
   constructor() {
@@ -120,7 +130,14 @@ export class Hud {
     });
   }
 
-  begin(me: Player, killer: string): void {
+  /** `plain`: the tutorial, or somebody who only looks on. */
+  begin(me: Player, killer: string, plain = false): void {
+    const who = whoIs(me.role, killer);
+    this.fresh = !plain && firstTime(who) ? who : undefined;
+    this.telling = false;
+    this.callUntil = 0;
+    this.set('mine', this.fresh ? canRow(this.fresh, this.touch) : '');
+    this.set('as', '');
     $('card').dataset.art = me.role === 'killer' ? killer : me.role;
     this.island = this.painter = undefined;
     this.frame = 0;
@@ -152,7 +169,7 @@ export class Hud {
     $('hud').dataset.role = me.role;
     this.ending = undefined;
     const words = [
-      { survivor: 'Survivor', killer: 'Killer', traitor: 'Traitor' }[me.role],
+      titleOf(who),
       CARD[me.role === 'killer' ? (killer as KillerLook) : me.role],
     ];
     const [title, text] = $('card').children as unknown as [HTMLElement, HTMLElement];
@@ -230,6 +247,9 @@ export class Hud {
     if (!this.island && this.frame > 4) this.paint();
     if (!showing) return;
     this.playFrom ||= time;
+    if (this.fresh) met(this.fresh);
+    this.telling = !!this.fresh && p.status === 'up' && world.phase === 'play' && (time - this.playFrom < TELL || (p.role === 'killer' && world.killerWait > 0));
+    hud.classList.toggle('telling', this.telling);
     // First only the goal, large, in the middle. The totem and the rest wait their turn.
     const since = time - this.playFrom;
     const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !$('prompt').firstElementChild && !world.players.some((q) => q.status === 'down') && since < 4;
@@ -399,11 +419,12 @@ export class Hud {
 
     // What F does for you, filling up until it works again.
     // A ghost has only this one, so it is big and in the middle until they know it.
-    const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
-    const lesson = { fisherman: 'hook', whisper: 'lie', boo: 'ghost' }[trick as string] ?? 'trap';
+    if (p.role === 'killer') return this.gimmick(world, p, alive, time);
+    const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+    const lesson = trick === 'boo' ? 'ghost' : 'lie';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
     const cry = trick === 'whisper' && !victim(world, p);
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: cry ? 'noise' : face(this.killer), boo: 'ghost' }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'noise' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
@@ -412,6 +433,33 @@ export class Hud {
     $('trick').classList.toggle('lit', !!near);
     this.teachLie(world, own, time);
     $('trick').classList.toggle('rest', (!near && time > this.trickUntil) || signs());
+  }
+
+  /** The killer's own trick stays in its corner: filling, ready, or at work, and then what he passes for and what ends it. */
+  private gimmick(world: World, p: Player, alive: boolean, time: number): void {
+    const look = world.killerLook;
+    const worn = masked(p);
+    const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
+    const full = Math.round(clamp(share, 0, 1) * 25) * 4;
+    const ready = !worn && full === 100 && !unarmed(world, p);
+    const picture = worn ? icon(face(p.guise!)) : icon({ fisherman: 'hook', clown: 'mask', hermit: 'snare' }[look]);
+    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${icon('gift')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
+    const box = $('trick');
+    box.classList.remove('dead', 'rest');
+    box.classList.toggle('worn', worn);
+    box.classList.toggle('lit', ready && !!ownOffer(world, p));
+    // His hands are full.
+    box.classList.toggle('cant', !worn && (p.carry >= 0 || p.grip >= 0));
+    if (ready && this.fresh && !this.callUntil) this.callUntil = time + 2.5;
+    $('hud').classList.toggle('calling', time < this.callUntil);
+
+    const key = (k: Deed) => (this.touch ? '' : capFor(k));
+    const twin = worn ? world.players.find((q) => q !== p && face(q.look) === face(p.guise!)) : undefined;
+    // The corner, or on a phone the button, has the face already.
+    const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
+      : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>Unseen<small>while you stand still</small></div>`
+      : p.guise === SUNK ? `<i>${pic('sea')}</i><div>Unseen<small>while you swim</small></div>` : '';
+    this.set('as', alive ? as : '');
   }
 
   /** What the traitor's one power is good for: said once, the first time it would work. Only ever on their own screen. */
@@ -506,7 +554,7 @@ export class Hud {
     const need = (l: Lesson) => !this.learned.has(l);
     const cap = (k: Deed) => `<kbd>${capOf(k, icon)}</kbd>`;
     let html = '';
-    if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4) {
+    if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
       const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : (['move', 'run', 'map'] as const).find(need);
