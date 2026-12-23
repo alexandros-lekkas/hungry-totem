@@ -103,6 +103,8 @@ export class SurvivorBrain implements Brain {
   private gaze = 0;
   private gazeTime = 0;
   private tipped?: { place: Vec2; until: number };
+  /** The last flight of moths it has made up its mind about. */
+  private flight = -1;
   private totemSince = -99;
   private totemNext = 0;
   private followNext: number;
@@ -920,6 +922,9 @@ export class SurvivorBrain implements Brain {
     if (doing === 'trail') return undefined;
     if (p.carry < 0 && this.now > this.totemNext && totem.holder === ON_GROUND && totem.lost <= 0 && dist(totem, p) < 13 && this.known.has(totem.id) && this.greedy > 0.35) return { do: 'fetch', item: totem.id, shown: 0 };
 
+    const drawn = guest || traitor && this.due ? undefined : this.afterMoths(doing);
+    if (drawn) return drawn;
+
     if (doing !== 'follow' && this.now > this.followNext) {
       this.followNext = this.now + 20 + bots.rng() * 40;
       const real = this.human(60);
@@ -938,6 +943,21 @@ export class SurvivorBrain implements Brain {
       if (friend) return { do: 'follow', who: friend.id, until: this.now + 30 + this.social * 30 + dist(p, friend) / 4.5, side: bots.range(-1, 1), still: 0, far: 165 };
     }
     if (!job) return this.wander();
+    return undefined;
+  }
+
+  /** The moths left the lantern and flew off that way. Some look up, some do not. A stretch that way, eyes open. */
+  private afterMoths(doing: Job['do'] | undefined): Job | undefined {
+    const { p, bots } = this;
+    if (doing !== undefined && doing !== 'explore') return undefined;
+    const seen = bots.moths.at(bots.game.world, p);
+    if (!seen || seen.n === this.flight || seen.t < 1.2) return undefined;
+    this.flight = seen.n;
+    if (!bots.chance(0.6)) return undefined;
+    for (const far of [45, 30, 18]) {
+      const to = bots.spot({ x: p.x + Math.sin(seen.way) * far, z: p.z + Math.cos(seen.way) * far }, 7);
+      if (to) return { do: 'explore', haunt: { name: `moths${seen.n}`, ...to, points: [to] }, route: [to], pause: 0 };
+    }
     return undefined;
   }
 

@@ -8,9 +8,10 @@
 import * as THREE from 'three';
 import { Pose, RUNS } from '../sim/move';
 import type { Player, World } from '../sim/game';
+import { Moths } from '../sim/moths';
 import {
   BLOCKS, BOAT, DECOR, HIDING_SPOTS, LAMPS, LAVA, MAP, PIER, PIER_SIZE, PLACES, ROOFS, STREAMS,
-  clamp, clearLine, isBlocked, landHeight, makeRng, noise, pavedAt, pierPoint, smooth, solidsAt, type Decor, type Vec2,
+  clamp, clearLine, isBlocked, landHeight, makeRng, noise, pavedAt, pierPoint, roofAt, smooth, solidsAt, walled, type Decor, type Vec2,
 } from '../sim/island';
 import { BEASTS, hide, makeBeast, type Beast } from './beasts';
 import { MARK, Marks, MOTE, Motes } from './motes';
@@ -923,11 +924,18 @@ const person = (p: Player): Person => ({
   x: p.x, y: p.y, z: p.z, speed: p.mark > 1 ? max(p.speed, 5.5) : p.speed, aim: p.aim, low: p.pose === Pose.low || p.hiding >= 0, air: !p.grounded && p.vy > 1, lamp: p.lantern && p.status === 'up' && p.hiding < 0 && p.role !== 'killer', killer: p.role === 'killer',
 });
 
+/** So many moths leave a lantern together. */
+const STRING = 14;
+
 export class Creatures {
   readonly root = new THREE.Group();
   animals: Animal[] = [];
   private pens = new Map<string, Pen>();
   private motes = new Motes();
+  /** What they know about the last part. */
+  private moths = new Moths();
+  /** How far they can fly from each player's lantern before something stands in the way. */
+  private room: number[] = [];
   private marks = new Marks();
   private holds: Hold[] = [];
   /** Trees that bats sleep in. */
@@ -1423,6 +1431,40 @@ export class Creatures {
 
     // Moths come to lanterns too.
     let slot = 0;
+    this.moths.step(world);
+    // Now and then a string of them leaves for the last part. The killer has no eye for it.
+    const show = mine?.role === 'killer' ? [] : world.players.filter((p) => lanterns[p.id]?.visible && hypot(p.x - you.x, p.z - you.z) < 30).sort((a, b) => hypot(a.x - you.x, a.z - you.z) - hypot(b.x - you.x, b.z - you.z));
+    for (const p of show) {
+      const f = this.moths.at(world, p);
+      if (!f || slot + STRING > Motes.LOOSE - 6) continue;
+      const l = lanterns[p.id].position;
+      const far = clamp(hypot(l.x - eye.x, l.z - eye.z) / 6, 1, 2.6);
+      // Under a roof they stay low, so that they get out by a door or a window. At a wall they stop, flutter against it and fade.
+      const climb = roofAt(l.x, l.z, l.y, 0.3) < l.y + 7 ? 0.45 : 1.75;
+      const high = (x: number, z: number, out: number) => max(l.y + 0.2 + smooth(out / 4.5) * climb, landHeight(x, z) + 0.9 + smooth(out / 4.5) * (climb - 0.75));
+      let room = 0.2;
+      for (; room < 14; room += 0.25) {
+        const [x, z] = [l.x + sin(f.way) * (room + 0.25), l.z + cos(f.way) * (room + 0.25)];
+        if (walled(x, high(x, z, room), z, 0.2)) break;
+      }
+      // Shorter at once, longer little by little: somebody walks past a doorpost.
+      room = this.room[p.id] = f.t < 0.3 ? room : min(room, (this.room[p.id] ?? 0) + 9 * dt);
+      for (let k = 0; k < STRING; k++) {
+        const t = f.t - k * 0.12;
+        if (t < 0 || t > 2.4) continue;
+        // Half a turn round the lamp, then away one behind the other, climbing over everybody's head: a string that points.
+        const go = max(0, t - 0.45);
+        const free = 0.35 + go * (3.2 + go * 1.9);
+        const out = min(free, room);
+        // Those at a wall crowd there, some higher and some lower.
+        const held = smooth((free - out) / 0.8);
+        const way = f.way + (1 - smooth(t / 0.5)) * (k % 2 ? 2.2 : -2.2) + sin(t * 5 + k * 2.1) * (0.05 + held * 0.3) / (1 + out);
+        const [x, z] = [l.x + sin(way) * out, l.z + cos(way) * out];
+        const y = high(x, z, out) + sin(t * 8 + k * 1.7) * 0.07 + held * sin(k * 2.4 + t * 5) * 0.28;
+        // A friend's are larger the further off he is, or nobody would see them. My own grow small as they go, and so show the way.
+        this.motes.loose(slot++, x, y, z, (1.6 + out * 0.2 * smooth((far - 1) * 3)) * far * smooth(t / 0.2) * (1 - smooth((t - 2) / 0.4)) * (1 - smooth((free - out - 3) / 2)), (k * 0.61 + 0.2) % 1, 1.8 + out * 0.2);
+      }
+    }
     for (let i = 0; i < lanterns.length && slot < Motes.LOOSE; i++) {
       const l = lanterns[i];
       if (!l.visible || hypot(l.position.x - eye.x, l.position.z - eye.z) > 22 || hypot(l.position.x - eye.x, l.position.y - eye.y, l.position.z - eye.z) < 1.4) continue;

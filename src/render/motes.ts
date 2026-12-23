@@ -23,7 +23,7 @@ export const MOTE = { firefly: 0, eyes: 1, moth: 2 } as const;
 /** Fireflies, moths, and eyes in the undergrowth. */
 export class Motes {
   /** How many moths follow lanterns that people carry. */
-  static readonly LOOSE = 6;
+  static readonly LOOSE = 34;
   private uniforms = { time: { value: 0 }, you: { value: new THREE.Vector3() }, mood: { value: new THREE.Vector2() } };
   private spots: number[] = [];
   private kinds: number[] = [];
@@ -35,7 +35,7 @@ export class Motes {
     // How fast you run, and how much the island holds its breath.
     uniform vec2 mood;
     varying vec2 at;
-    varying float sort, glow, seed, flap;
+    varying float sort, glow, seed, flap, cold;
     void main() {
       at = position.xy;
       sort = kind.x;
@@ -80,6 +80,9 @@ export class Motes {
       vec4 v = viewMatrix * vec4(p, 1.0);
       float away = -v.z;
       glow *= exp(-pow(max(0.0, away) * 0.03, 1.6));
+      // Who flies off to show the way is brighter, and pale as the moon: never the gold of the marks on the ground.
+      if (sort > 1.5) glow *= kind.y;
+      cold = sort > 1.5 ? clamp(kind.y - 1.0, 0.0, 1.0) : 0.0;
       // Nothing swells up right before your eyes.
       if (sort < 0.5) glow *= smoothstep(0.5, 1.6, away);
       else if (sort > 1.5) glow *= smoothstep(0.35, 0.9, away);
@@ -91,7 +94,7 @@ export class Motes {
       gl_Position = glow < 0.004 || away > 48.0 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * v;
     }`, `
     varying vec2 at;
-    varying float sort, glow, seed, flap;
+    varying float sort, glow, seed, flap, cold;
     void main() {
       if (sort < 0.5) {
         float d = length(at);
@@ -118,7 +121,7 @@ export class Motes {
         float body = smoothstep(1.0, 0.7, length(vec2(at.x, at.y - 0.05) / vec2(0.15, 0.62)));
         float a = max(wing, body);
         vec3 c = mix(vec3(0.42, 0.29, 0.17), vec3(0.75, 0.55, 0.32), smoothstep(0.2, 0.08, abs(edge - p.x - 0.24)));
-        c = mix(c, vec3(0.13, 0.085, 0.05), body);
+        c = mix(mix(c, vec3(0.5, 0.66, 0.86) * (0.8 + 0.5 * c.r), cold), mix(vec3(0.13, 0.085, 0.05), vec3(0.3, 0.38, 0.5), cold), body);
         gl_FragColor = vec4(c * a * (0.35 + 0.65 * glow), a) * smoothstep(0.02, 0.1, glow);
       }
     }`);
@@ -146,11 +149,12 @@ export class Motes {
     for (let i = 0; i < this.kinds.length; i += 3) if (this.kinds[i] === MOTE.eyes) this.eyes.push(i / 3);
   }
 
-  loose(slot: number, x: number, y: number, z: number, size: number, seed: number): void {
+  loose(slot: number, x: number, y: number, z: number, size: number, seed: number, lit = 1): void {
     const { spot, kind } = this.mesh.geometry.attributes as Record<string, THREE.InstancedBufferAttribute>;
     const i = spot.count - Motes.LOOSE + slot;
     if (y < -90 && spot.getY(i) < -90) return;
     spot.setXYZW(i, x, y, z, size);
+    kind.setY(i, lit);
     kind.setZ(i, seed);
     spot.needsUpdate = kind.needsUpdate = true;
   }

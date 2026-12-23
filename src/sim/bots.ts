@@ -14,6 +14,7 @@ import { clues } from './clues';
 import { KillerBrain } from './killerbot';
 import { Manners } from './manners';
 import { calm } from './minder';
+import { Moths } from './moths';
 import { SurvivorBrain } from './survivorbot';
 
 /** Somewhere worth walking to, with spots to look at once there. */
@@ -46,6 +47,7 @@ export class Bots {
   readonly bearers = new Map<number, number>();
   /** Bodies of people who are away, and since when (minder.ts). */
   readonly minded = new Map<number, number>();
+  readonly moths = new Moths();
   /** Waving back, and the like. */
   private readonly manners: Manners;
   private brains = new Map<number, Brain>();
@@ -74,6 +76,7 @@ export class Bots {
       this.ticks++;
       this.planner.tick();
       if (this.ticks % 30 === 0) this.findGuest();
+      if (this.ticks % 12 === 0) this.moths.step(this.game.world);
       // Trails take a while to work out, and are remembered. One at a time, before anybody needs them.
       const { nests } = this.game.world;
       const nest = this.ticks % 12 === 1 ? nests[Math.floor(this.ticks / 12) % nests.length] : undefined;
