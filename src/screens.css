@@ -245,6 +245,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   :is(#name, #rename) { height: 42px; font-size: calc(20px * var(--fit, 1)); min-width: 90px; padding: 0 29px 1px 21px; }
   :is(#self label, #call)::after { right: 8px; top: 8px; width: 18px; height: 22px; }
   .out { --h: 48px; min-width: 104px; font-size: 20px; }
+  /* Everything to press stays on the screen: the pause does not scroll. */
+  #choices .named { grid-template-columns: auto auto; gap: 0 12px; font-size: 0; }
   .signs .sign { --s: 16px; height: 32px; padding: 0 14px 1px 16px; min-width: 40px; }
   #keys { gap: 5px 16px; --icon: 19px; }
   #keys .key { min-width: 32px; height: 34px; font-size: 16px; }
