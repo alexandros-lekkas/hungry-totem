@@ -502,6 +502,10 @@ export class Sea {
     this.mesh.add(this.water, this.rings, this.fresh.mesh);
   }
 
+  /** What stands in the water for good, and how many swimmers and floating things had foam last time. */
+  private posts: number[][] = [];
+  private stirred = MOVERS;
+
   build(): void {
     for (const old of [this.uniforms.bed, this.uniforms.sand]) old.value?.dispose();
     [this.uniforms.bed.value, this.uniforms.sand.value] = seabed();
@@ -534,6 +538,8 @@ export class Sea {
     g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('kind', new THREE.InstancedBufferAttribute(kind, 4).setUsage(THREE.DynamicDrawUsage));
     g.instanceCount = MOVERS + list.length;
+    this.posts = list;
+    this.stirred = MOVERS;
   }
 
   /** `lights` are the lamps being drawn right now. Where the boat is comes from `sail`. */
@@ -569,6 +575,10 @@ export class Sea {
       }
       for (const o of world.props) if (o.y < 0.6 && landHeight(o.x, o.z) < -0.25) ring(o.x, o.z, 0.42, 0.55, 0.9);
     }
+    // Foam a hand wide is thinner than a pixel at this distance.
+    if (PLAIN) this.rings.visible = n > 0 || this.posts.some((o) => Math.abs(o[0] - x) < 45 && Math.abs(o[1] - z) < 45);
+    if (!n && !this.stirred) return;
+    this.stirred = n;
     while (n < MOVERS) ring(0, 0, 0, 0, 0);
     for (const a of [spot, kind]) {
       a.clearUpdateRanges();

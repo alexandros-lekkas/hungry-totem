@@ -38,7 +38,7 @@ for (let n = 0; ; n++) {
 const run = (cmd, a) => { const x = spawnSync(cmd, a, { encoding: 'utf8' }); if (x.status !== 0) console.log(cmd, x.status, x.signal, x.stderr.slice(-400)); };
 const url = await serve(dist);
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 500)));
 page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text().slice(0, 400)));

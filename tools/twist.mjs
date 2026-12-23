@@ -47,7 +47,7 @@ if (!dist) {
   if (r.status) { console.log('BUILD FAILED', r.stdout, r.stderr); process.exit(1); }
 }
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const want = existsSync('../want.txt') ? readFileSync('../want.txt', 'utf8').trim().split(/\s+/) : [];
 for (const name of want.length ? want : args.filter((a, i) => !a.startsWith('--') && !['--out', '--dist', '--map'].includes(args[i - 1]))) {
   const [setup, seconds, twist = 'drop'] = SCENES[name];

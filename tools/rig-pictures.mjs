@@ -13,7 +13,7 @@ export default async function pictures(bodies, root, opt, args) {
   const dist = mkdtempSync(join(tmpdir(), 'totem-rigpics-'));
   await build({ root, configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, rollupOptions: { input: join(root, 'tools/rig.html') } } });
   const url = await serve(dist);
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 420 } });
     page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 700)));

@@ -36,10 +36,10 @@ const say = (ok, what, more = '') => { if (!ok) wrong++; console.log(ok ? 'ok  '
 const until = (p, fn, arg, timeout = 60000) => p.waitForFunction(fn, arg, { timeout, polling: 40 });
 /** The other one has to see it soon. */
 const sees = async (p, fn, arg, what) => { const t = Date.now(); await until(p, fn, arg, 6000).then(() => say(true, what, `after ${Date.now() - t} ms`), () => say(false, what)); };
-const chrome = await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const chrome = await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 // --guest chrome: two Chromes. Firefox draws by software where it finds no card, which on a busy machine is too slow to join.
 const kind = opt('guest', 'firefox');
-const fox = skip.includes('party') ? undefined : kind === 'chrome' ? await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] }) : await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60 } });
+const fox = skip.includes('party') ? undefined : kind === 'chrome' ? await chromium.launch({ channel: 'chrome', args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] }) : await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60 } });
 /** Just enough of a Nostr relay to introduce people: it passes on what is published to whoever asked for it. */
 const desks = new Map();
 function relay(ws) {

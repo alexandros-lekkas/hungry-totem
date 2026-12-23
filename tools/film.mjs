@@ -553,7 +553,7 @@ async function film(name) {
   const clip = CLIPS[name];
   const from = Date.now();
   const say = (what) => process.env.FILM_TALK && console.log(name, `${Math.round((Date.now() - from) / 1000)} s`, what);
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
   const frames = join(out, name);
   rmSync(frames, { recursive: true, force: true });
   mkdirSync(frames);

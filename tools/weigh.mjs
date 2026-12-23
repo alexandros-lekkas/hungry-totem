@@ -36,7 +36,7 @@ const url = await serve(dist);
 const phone = args.includes('--phone');
 const [width, height] = opt('size', '1366x768').split('x').map(Number);
 const level = opt('level', '');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--enable-features=Vulkan']), '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan']), '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'] });
 const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.75 } : { viewport: { width, height } });
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));

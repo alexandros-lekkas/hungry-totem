@@ -91,7 +91,7 @@ process.on('uncaughtException', async (e) => { console.log('STOPPED', e.message.
 const profile = mkdtempSync(join(tmpdir(), 'totem-profile-'));
 const context = await chromium.launchPersistentContext(profile, {
   channel: 'chrome', headless: true,
-  args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 480, height: 270 } }),
 });
 setTimeout(() => { throw new Error('five minutes are up'); }, 285000).unref();

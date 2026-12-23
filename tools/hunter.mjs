@@ -38,7 +38,7 @@ const clock = /const ownClock = (\(\) => \{[\s\S]*?\n\});/.exec(readFileSync(new
 const [W, H] = mode === 'film' ? [832, 468] : [960, 540];
 const url = await serve(resolve(made));
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const quit = async (code = 0) => { await browser.close().catch(() => {}); if (!opt('dist')) rmSync(resolve(made, '..'), { recursive: true, force: true }); process.exit(code); };
 
 /** A new match in its own window, with empty stores, as for somebody who has never played. */

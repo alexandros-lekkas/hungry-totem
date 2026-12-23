@@ -26,7 +26,7 @@ if (!dist && !opt('url')) {
 }
 const url = opt('url') ?? (await serve(dist));
 const { chromium } = createRequire(process.env.PLAYWRIGHT_AT ?? '/usr/local/lib/node_modules/')('playwright');
-const flags = blindly ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--enable-features=Vulkan'];
+const flags = blindly ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan'];
 const browser = await chromium.launch({ channel: 'chrome', args: [...flags, '--ignore-gpu-blocklist', '--mute-audio'] });
 
 let wrong = 0;

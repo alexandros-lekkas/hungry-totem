@@ -10,7 +10,7 @@ const out = process.argv[2] ?? 'public/art';
 const dist = mkdtempSync(join(tmpdir(), 'hudthings-'));
 await build({ configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, minify: false, rolldownOptions: { input: 'tools/hudthings.html' } } });
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log(e.stack));
 page.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 400)));

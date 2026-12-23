@@ -105,7 +105,7 @@ if (!dist) {
 }
 const url = await serve(dist);
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const given = args.filter((a, i) => !a.startsWith('--') && !['--out', '--map', '--dist', '--shapes', '--look'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
 const list = given.length ? given.flatMap((g) => Object.keys(TAKES).filter((k) => k === g || (g.endsWith('-') && k.startsWith(g)))) : Object.keys(TAKES);
 

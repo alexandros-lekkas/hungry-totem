@@ -294,6 +294,11 @@ export class Hud {
     if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches);
   }
 
+  /** Only what moves with the picture: the signs over places and people. */
+  follow(world: World, me: number, time: number): void {
+    if (this.marks.size && $('card').hidden) this.placeMarks(world, world.players[me], time);
+  }
+
   // --- Danger ---------------------------------------------------------------------
 
   private danger(world: World, p: Player, dt: number): void {

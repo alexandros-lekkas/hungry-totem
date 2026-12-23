@@ -58,7 +58,7 @@ help: ['survivor', `(() => { const p = t.me(); const o = t.open(0, 0, 4); ${pals
 };
 const url = await serve(dist);
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const size = phone ? { width: 390, height: 844 } : { width: 960, height: 600 };
 async function playing(role) {
   const context = await browser.newContext(phone ? { viewport: size, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: size });

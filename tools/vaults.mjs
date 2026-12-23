@@ -54,7 +54,7 @@ if (!dist) {
 }
 const names = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const context = await browser.newContext({ viewport: { width: 1120, height: 630 } });
 await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map"]'));
 const page = await context.newPage();

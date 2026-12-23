@@ -36,7 +36,7 @@ const until = Date.now() + 290000;
 const frames = mkdtempSync(join(tmpdir(), 'totem-film-'));
 const url = await serve(dist);
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1600, height: 900 } });
 const open = async (query) => {
   const page = await context.newPage();

@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const map = args.includes('--map') ? args.splice(args.indexOf('--map'), 2)[1] : '7';
 const [out, ...list] = args;
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: process.env.SOFT ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: process.env.SOFT ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: process.env.SOFT ? { width: 640, height: 360 } : { width: 1280, height: 720 } });
 // Other people are saving files, and this page should not reload when they do.
 await page.routeWebSocket(/.*/, () => {});

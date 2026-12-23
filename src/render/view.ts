@@ -37,6 +37,8 @@ import { leaving } from './firstperson';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
+const AWAY = new THREE.Vector3();
+const BACK = new THREE.Quaternion();
 const NIGHT = new THREE.Color('#324660').multiplyScalar(0.68 / EXPOSURE);
 const BLOOD = new THREE.Color('#33212f').multiplyScalar(0.6 / EXPOSURE);
 const MOONLIT = new THREE.Color('#3d6690');
@@ -378,13 +380,15 @@ export class View {
       person.view = this.camera;
       person.watched = !this.still;
       person.first = i === me && this.eye.inside;
+      if (PLAIN && i !== me && !this.still && !finale.on && this.rests(p, i, dt)) return;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
       if (!finale.play(i, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
-        person.update(maw.pose(p), dt, time, mood);
+        person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
+      this.late[i] = { dt: 0, n: 0, x: p.x, y: p.y, z: p.z };
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
       // Nothing of the Fisherman is above the water but his eyes. From behind himself he has to know where he is.
       if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
@@ -460,6 +464,25 @@ export class View {
     this.busy = (performance.now() - began) / 1000;
   }
 
+  /** Seconds and pictures since each person last moved, and where they were. */
+  private late: { dt: number; n: number; x: number; y: number; z: number }[] = [];
+  /** For weak machines: nobody sees that people out of view, or small in the distance, keep their pose for a picture or two. True while this one does. */
+  private rests(p: World['players'][number], i: number, dt: number): boolean {
+    const late = this.late[i];
+    if (!late || p.status !== 'up' || p.limp > 0 || p.pose === Pose.swim || (p.guise ?? -1) >= 0 || late.dt + dt > 0.05) return false;
+    const { position: eye, quaternion, projectionMatrix } = this.camera;
+    const at = AWAY.set(p.x - eye.x, p.y + 1 - eye.y, p.z - eye.z);
+    const far = at.length();
+    at.applyQuaternion(BACK.copy(quaternion).invert());
+    // Wide enough for the longest arm and weapon.
+    const shows = at.z < 3 && Math.abs(at.x) < Math.max(0, -at.z) / projectionMatrix.elements[0] + 3.5;
+    const step = AWAY.set(p.x - late.x, p.y - late.y, p.z - late.z);
+    if (shows ? far < 16 || late.n >= 1 || step.lengthSq() > 1 : late.n >= 2) return false;
+    if (shows) for (const o of [this.people[i].root, this.lanterns[i]]) o.position.add(step);
+    this.late[i] = { dt: late.dt + dt, n: late.n + 1, x: p.x, y: p.y, z: p.z };
+    return true;
+  }
+
   /** Draws the picture, and what light does to the air in it. */
   private finish(world: World, me: number, dt: number, time: number): void {
     const { renderer, scene, camera, post } = this;
@@ -519,6 +542,9 @@ export class View {
     // Physics and the network both move in steps, so things glide to where they should be.
     const glide = (obj: THREE.Object3D, o: { x: number; y: number; z: number; q: readonly number[] }) => {
       const far = Math.hypot(obj.position.x - o.x, obj.position.y - o.y, obj.position.z - o.z);
+      const { quaternion: q } = obj;
+      // It lies there already. A turn and its opposite are the same one.
+      if (far < 1e-4 && Math.abs(q.x * o.q[0] + q.y * o.q[1] + q.z * o.q[2] + q.w * o.q[3]) > 1 - 1e-8) return;
       const k = far > 3 ? 1 : ease;
       obj.position.x += (o.x - obj.position.x) * k;
       obj.position.y += (o.y - obj.position.y) * k;

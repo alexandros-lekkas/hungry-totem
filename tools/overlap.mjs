@@ -73,6 +73,12 @@ const SCREENS = {
   solo: (p) => press(p, '#practice'),
   settings: (p) => press(p, '#gear'),
   guide: (p) => press(p, '#whole'),
+  news: (p) => press(p, '#fresh'),
+  // Thirty days of it, five full lines each.
+  newslong: async (p) => {
+    await press(p, '#fresh');
+    await p.evaluate(() => { const roll = document.querySelector('#tidings .roll'); const one = roll.firstElementChild; one.querySelectorAll('li').forEach((e) => (e.textContent = 'Wwords words words '.repeat(6).slice(0, 110))); while (roll.childElementCount < 30) roll.append(one.cloneNode(true)); });
+  },
   lobby1: room(1),
   copied: async (p) => { await room(1)(p); await p.evaluate(() => { const b = document.getElementById('invite'); b.lastChild.textContent = 'Copied'; }); },
   lobby2: room(2),
@@ -118,7 +124,7 @@ const look = () => {
       if (e.matches('.sign') && f.matches('.sign') && Math.min(w, h) < 9) continue;
       if (w > 3 && h > 3 && (w * h) / Math.min(r.width * r.height, q.width * q.height) > 0.06) bad.push(`${name(e)} on ${name(f)} ${Math.round(w)}x${Math.round(h)}`);
     }
-    const scroller = e.closest('#pause, #settings, #guide');
+    const scroller = (e.closest('#tidings .roll') ?? e.closest('#pause, #settings, #guide'));
     const scrolls = scroller && scroller.scrollHeight > scroller.clientHeight;
     if (r.left < -1 || r.right > innerWidth + 1 || (!scrolls && (r.top < -1 || r.bottom > innerHeight + 1))) bad.push(`outside: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
     // Words that do not fit on their board.
@@ -148,7 +154,7 @@ const PLAY = { mouse: '789x839 960x540 1440x900', finger: '390x844 844x390' };
 const wanted = (name, part) => !only || only.split(',').some((o) => o === name || o === part);
 
 const url = dist.startsWith('http') ? dist : await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 let wrong = 0;
 let checked = 0;
 const lines = new WeakMap();

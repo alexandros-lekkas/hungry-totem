@@ -31,7 +31,7 @@ const only = opt('only', '')?.split(',').filter(Boolean);
 const who = opt('who', '0,1,2,3,4,5,6,7').split(',');
 const url = await serve(dist);
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 720, height: 720 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 500)));
 await page.goto(`${url}/tools/emotes.html?light=${opt('light', 'dark')}`);

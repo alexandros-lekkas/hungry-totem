@@ -15,7 +15,7 @@ const [out, ...jobs] = args;
 mkdirSync(out, { recursive: true });
 const server = await createServer({ root, logLevel: 'error', cacheDir: `/tmp/rooms-vite-${process.pid}`, server: { port: 0, hmr: false, watch: null } });
 await server.listen();
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message, e.stack?.slice(0, 600)));

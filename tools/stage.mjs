@@ -37,7 +37,7 @@ mkdirSync(out, { recursive: true });
 const names = args.filter((a, i) => !a.startsWith('--') && !['--out', '--dist', '--size', '--sizes', '--films'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
 const [width, height] = opt('size', '1600x900').split('x').map(Number);
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', ...(has('time') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio', ...(has('time') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : [])] });
 /** One page for all sets, so the island loads once. The room comes last: it goes online. */
 const ORDER = ['menu', 'card', 'end', 'solo', 'lobby'];
 const place = (n) => ORDER.findIndex((o) => n.startsWith(o));

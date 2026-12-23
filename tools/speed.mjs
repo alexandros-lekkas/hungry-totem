@@ -150,7 +150,7 @@ const start = async (url, { cpu = 1, phone, people = 5, net, soft } = {}) => {
     channel: 'chrome', headless: true,
     // Without the driver's own saved shaders, every start is like the first visit.
     env: { ...process.env, __GL_SHADER_DISK_CACHE: '0' },
-    args: [...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--enable-features=Vulkan']), '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'],
+    args: [...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan']), '--ignore-gpu-blocklist', '--mute-audio', '--js-flags=--expose-gc'],
   });
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1600, height: 900 } });
   const page = await context.newPage();

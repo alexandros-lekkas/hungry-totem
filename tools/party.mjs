@@ -42,7 +42,7 @@ const until = (p, fn, arg, timeout = 60000) => p.waitForFunction(fn, arg, { time
 
 // --- Browsers --------------------------------------------------------------------------
 
-const FLAGS = has('blind') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan', '--enable-features=Vulkan'];
+const FLAGS = has('blind') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=vulkan'];
 const running = new Map();
 async function browser(kind) {
   if (!running.has(kind)) {

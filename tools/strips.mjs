@@ -24,7 +24,7 @@ const build = `import('vite').then(({ build }) => build({ root: ${JSON.stringify
 const r = spawnSync(process.execPath, ['--input-type=module', '-e', build], { encoding: 'utf8' });
 if (r.status) { console.log('BUILD FAILED', r.stdout, r.stderr); process.exit(1); }
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 700)));
 page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 500)));

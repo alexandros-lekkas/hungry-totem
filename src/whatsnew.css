@@ -1,0 +1,53 @@
+/* What changed: the slice of wood in the menu's corner and the sheet it opens (whatsnew.ts). */
+#fresh { position: absolute; top: var(--t); right: calc(var(--r) + 156px); font-size: 22px; line-height: 1; color: var(--ui-paper); opacity: 0.92; }
+#fresh .lamp { position: absolute; right: -7px; bottom: -13px; width: 28px; height: 40px; overflow: visible; visibility: hidden; filter: drop-shadow(0 0 6px #ffc46b) drop-shadow(0 0 16px #ffa33acc); }
+#fresh.lit { opacity: 1; }
+#fresh.lit .lamp { visibility: visible; }
+/* Only where one starts. */
+#menu:has(#home[hidden]) #fresh, .typing #menu > #fresh { display: none; }
+/* The whole screen is offered once: on the sign that hangs there now and then, or in the corner. */
+#menu:has(#offer:not([hidden])) #whole { display: none; }
+/* With the way to the whole screen in the row, this one comes after it. */
+#menu:has(#whole:not([hidden])):has(#offer[hidden]) #fresh { right: calc(var(--r) + 234px); }
+
+#tidings { z-index: 5; display: flex; align-items: center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) max(96px, calc(env(safe-area-inset-right) + 82px)) max(14px, env(safe-area-inset-bottom)) max(96px, calc(env(safe-area-inset-left) + 82px)); background: radial-gradient(ellipse at center, #060a1240, #060a12a6); }
+body:has(#tidings:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
+#tidings .note { display: flex; width: min(740px, 100%); max-height: min(620px, 100%); padding: 44px 16px 44px 48px; border-image-width: 44px 60px 26px 44px; }
+#tidings .roll { flex: 1; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; outline: none; padding: 4px 30px 18px 0; -webkit-mask: linear-gradient(#0000, #000 6px, #000 calc(100% - 26px), #0000); mask: linear-gradient(#0000, #000 6px, #000 calc(100% - 26px), #0000); scrollbar-width: thin; scrollbar-color: #7a5a3c transparent; }
+#tidings section { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 18px; }
+#tidings section + section { margin-top: 30px; }
+#tidings h2 { margin: 0; font: 400 24px / 1.1 var(--ui-hand); color: var(--ui-ink); }
+#tidings ul { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; }
+#tidings li { font: 600 18px / 1.35 Cabin, system-ui, sans-serif; color: var(--ui-ink); text-wrap: pretty; }
+#tidings > .btn.round { position: fixed; top: var(--t); right: var(--r); }
+
+@media (max-aspect-ratio: 11/10) {
+  #fresh { width: 50px; height: 50px; top: calc(var(--t) + 120px); right: var(--r); font-size: 18px; }
+  #fresh .lamp { width: 22px; height: 31px; right: -5px; bottom: -9px; }
+  /* Upright there are three places on the right. The fourth would stand on somebody's head, so it goes over to the left. */
+  #menu:has(#whole:not([hidden])):has(#offer[hidden]) #fresh { top: var(--t); right: auto; left: max(12px, env(safe-area-inset-left)); }
+  #tidings { padding: calc(max(14px, env(safe-area-inset-top)) + 62px) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  #tidings .note { max-height: min(720px, 100%); padding: 42px 12px 38px 32px; }
+  #tidings .roll { padding-right: 34px; }
+  #tidings section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #tidings > .btn.round { width: 50px; height: 50px; --icon: 25px; }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  #fresh { width: 56px; height: 56px; right: calc(var(--r) + 128px); font-size: 19px; }
+  #menu:has(#whole:not([hidden])):has(#offer[hidden]) #fresh { right: calc(var(--r) + 192px); }
+  #tidings .note { padding: 32px 12px 28px 38px; border-image-width: 34px 46px 20px 34px; }
+  #tidings section { grid-template-columns: 124px minmax(0, 1fr); }
+  #tidings h2 { font-size: 20px; }
+  #tidings li { font-size: 16px; }
+  #tidings ul { gap: 8px; }
+}
+@media (max-height: 560px) and (max-width: 720px) {
+  #tidings { padding-left: max(14px, env(safe-area-inset-left)); }
+  #tidings section { grid-template-columns: 104px minmax(0, 1fr); gap: 0 12px; }
+  #tidings h2 { font-size: 17px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tidings:not([hidden]) .note { animation: ui-drop 0.4s var(--ui-spring); }
+  #fresh.lit .lamp { animation: fresh-glow 2.8s ease-in-out infinite; }
+  @keyframes fresh-glow { 50% { opacity: 0.8; } }
+}

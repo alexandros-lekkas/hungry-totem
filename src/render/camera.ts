@@ -71,6 +71,19 @@ const FRONT = new THREE.Vector3();
 const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
+/** All of these within two metres more than is asked for, so that not every picture goes through the whole island. */
+const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS };
+const nearby = (x: number, z: number): void => {
+  // A new island brings a new list.
+  if (abs(round.x - x) < 2 && abs(round.z - z) < 2 && round.from === HIDING_SPOTS) return;
+  const by = (o: { x: number; z: number }, r: number) => abs(o.x - x) < r + 2 && abs(o.z - z) < r + 2;
+  Object.assign(round, {
+    x, z, from: HIDING_SPOTS,
+    brooks: STREAMS.flatMap((line) => line.slice(1).map((b, i) => [line[i], b] as [typeof b, typeof b])).filter(([a]) => by(a, 14)),
+    lockers: HIDING_SPOTS.filter((h) => h.kind === 'locker' && by(h, 9)),
+    roofs: ROOFS.filter((r) => by(r, 16)),
+  });
+};
 /** What you stand on, or the water over it. The sea has waves and is asked for apart. */
 function ground(x: number, z: number): number {
   const land = landHeight(x, z);
@@ -237,10 +250,11 @@ export class Eye {
     const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
     this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
     this.back = smooth(this.turn);
-    brooks = STREAMS.flatMap((line) => line.slice(1).map((b, i) => [line[i], b] as [typeof b, typeof b])).filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
-    lockers = HIDING_SPOTS.filter((h) => h.kind === 'locker' && abs(h.x - p.x) < 9 && abs(h.z - p.z) < 9)
+    nearby(p.x, p.z);
+    brooks = round.brooks.filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
+    lockers = round.lockers.filter((h) => abs(h.x - p.x) < 9 && abs(h.z - p.z) < 9)
       .map((h) => ({ x: h.x, z: h.z, y0: h.y, y1: h.y + 2.24, r: 0, hx: 0.58, hz: 0.47, sin: sin(h.turn), cos: cos(h.turn), bounce: 0 }));
-    this.roofs = ROOFS.filter((r) => abs(r.x - p.x) < 16 && abs(r.z - p.z) < 16);
+    this.roofs = round.roofs.filter((r) => abs(r.x - p.x) < 16 && abs(r.z - p.z) < 16);
     // Your own eyes may lean out.
     this.panes = this.back > 0 ? this.windows(p, fresh) : [];
 

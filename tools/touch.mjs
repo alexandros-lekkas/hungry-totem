@@ -68,7 +68,7 @@ const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright')
 const out = resolve(opt('out', 'out'));
 mkdirSync(out, { recursive: true });
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 // Never holds the card for long, whatever happens.
 setTimeout(async () => { console.log('BAD  out of time'); await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 4000))]); process.exit(1); }, 290000);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));

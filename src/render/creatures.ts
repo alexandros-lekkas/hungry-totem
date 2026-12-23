@@ -16,7 +16,7 @@ import { BEASTS, hide, makeBeast, type Beast } from './beasts';
 import { MARK, Marks, MOTE, Motes } from './motes';
 import { Probe } from './probe';
 import { swell } from './sea';
-import { quality } from './quality';
+import { LEVEL, quality } from './quality';
 import { PLAIN } from './surface';
 
 const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;
@@ -1283,9 +1283,16 @@ export class Creatures {
     }).map(person);
   }
 
+  private rested = 0;
   update(world: World, me: number, camera: THREE.Camera, lanterns: THREE.Object3D[], dt: number, time: number): void {
     if (!this.animals.length) return;
-    dt = min(dt, 0.05);
+    // Weak machines: every other picture. What glows and flutters moves in all of them.
+    if (LEVEL === 'low' && dt > 0 && !this.rested) {
+      this.rested = dt;
+      return this.motes.update(time, dt, this.you, camera.position, this.dread);
+    }
+    dt = min(dt + this.rested, 0.05);
+    this.rested = 0;
     camera.getWorldDirection(this.ahead);
     const flat = hypot(this.ahead.x, this.ahead.z) || 1;
     const [ax, az] = [this.ahead.x / flat, this.ahead.z / flat];

@@ -89,7 +89,7 @@ const eyes = (third) => {
 
 const url = await serve(resolve(opt('dist')));
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: wide, height: Math.round((wide * 9) / 16) } });
 page.setDefaultTimeout(180000);
 const errors = new Set();

@@ -41,7 +41,7 @@ function relay(ws) {
 const browsers = {};
 async function context(kind) {
   browsers[kind] ??= kind === 'firefox' ? await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60 } })
-    : await chromium.launch({ ...(existsSync('/usr/bin/google-chrome') && { channel: 'chrome' }), args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+    : await chromium.launch({ ...(existsSync('/usr/bin/google-chrome') && { channel: 'chrome' }), args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
   const c = await browsers[kind].newContext({ viewport: { width: 800, height: 500 } });
   if (!args.includes('--public')) await c.routeWebSocket(/^wss:/, relay);
   return c;

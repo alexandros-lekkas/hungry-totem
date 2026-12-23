@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs'; import { createRequire } from 'node:module'; import { serve } from './serve.mjs';
 const { chromium } = await import('playwright').catch(() => createRequire('/usr/local/lib/node_modules/')('playwright'));
 const [dist, out, before] = process.argv.slice(2); mkdirSync(out, { recursive: true }); const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 1120, height: 700 } }); page.setDefaultTimeout(90000);
 // Somebody who knows the keys: a hint would have the screen instead of the totem.
 await page.addInitScript(() => localStorage.setItem('learned', '["move","run","map","throw","food","heavy"]'));

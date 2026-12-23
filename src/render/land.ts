@@ -259,7 +259,7 @@ class Crowd {
       const d = Math.sqrt(square);
       // Things just behind still throw shadows into view.
       const ahead = ox * dx + oz * dz;
-      if (d > 24 && ahead + wide < d * 0.42) continue;
+      if (d > 24 && ahead + wide < d * (PLAIN ? 0.33 : 0.42)) continue;
       this.nearest = Math.min(this.nearest, d);
       const level = this.few ? 0 : d > 55 * near && meshes[2] ? 2 : d > this.close ? 1 : 0;
       if (painted && d > (PLAIN ? 33 : 55) * near) { pictures.add(this.kind as DecorKind, o.turn, matrices, i * 16); continue; }
@@ -540,7 +540,7 @@ export class Land {
       const d = Math.max(Math.abs((box.min.x + box.max.x) / 2 - x), Math.abs((box.min.z + box.max.z) / 2 - z));
       return d < 16 + 32 * fine ? 0 : d < 90 * fine ? 1 : 2;
     });
-    if (Math.hypot(x - this.seen.x, z - this.seen.z) < 0.8 && Math.abs(a - this.seen.a) < 0.05 && this.seen.v === quality.version) return;
+    if (Math.hypot(x - this.seen.x, z - this.seen.z) < 0.8 && Math.abs(a - this.seen.a) < (PLAIN ? 0.1 : 0.05) && this.seen.v === quality.version) return;
     this.seen = { x, z, a, v: quality.version };
     this.pictures.begin();
     for (const c of this.crowds) c.update(x, z, way.x / l, way.z / l, this.pictures);

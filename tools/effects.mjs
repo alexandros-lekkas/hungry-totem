@@ -191,7 +191,7 @@ if (!dist) {
 const url = await serve(dist);
 const phone = args.includes('--phone');
 const given = args.filter((a, i) => !a.startsWith('--') && !['--out', '--map', '--dist'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 
 async function playing(role) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1200, height: 675 } });

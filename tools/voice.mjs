@@ -77,7 +77,7 @@ async function open(name, pitch, { kind = 'chrome', refuse = false, path = '' } 
   const wav = join(temp, `${name}.wav`);
   writeFileSync(wav, babble(pitch));
   const b = kind === 'firefox' ? await firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true } }) : await chromium.launch({ ...(existsSync('/usr/bin/google-chrome') && { channel: 'chrome' }), args: [
-    ...(shots ? ['--use-angle=vulkan', '--enable-features=Vulkan'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist',
+    ...(shots ? ['--use-angle=vulkan'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist',
     '--use-fake-device-for-media-stream', ...(refuse ? [] : ['--use-fake-ui-for-media-stream']), `--use-file-for-audio-capture=${wav}`,
   ] });
   const p = await (await b.newContext({ viewport: { width: 640, height: 400 }, ...(args.includes('--phone') && { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }) })).newPage();

@@ -6,15 +6,15 @@
 import * as THREE from 'three';
 import { indoors } from './clay';
 import { roomAt } from '../sim/island';
-import { quality } from './quality';
+import { PLAIN, quality } from './quality';
 import { fits, slim, zoomed } from './thrift';
 
 interface Block {
   box: THREE.Box3;
   first: number;
   /** From fine to coarse, and how far each strays from the first, in metres. */
-  lists: { list: ArrayLike<number>; error: number }[];
-  shade: ArrayLike<number>;
+  lists: { list: Uint32Array; error: number }[];
+  shade: Uint32Array;
   now: number;
   want: number;
   lit: boolean;
@@ -95,8 +95,10 @@ export class Houses {
         own.setAttribute(name, new THREE.BufferAttribute(data, size));
       }
       own.setIndex(new THREE.BufferAttribute(list, 1));
-      const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list, error: 0 }], shade: list.subarray(0, part.cast), now: -1, want: 0, lit: false, away: 0 };
-      slim(own, { far: part.far, cast: part.cast, done: (cuts, all) => {
+      const ready = shifted(list, this.points);
+      const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list: ready, error: 0 }], shade: ready.subarray(0, part.cast), now: -1, want: 0, lit: false, away: 0 };
+      slim(own, { far: part.far, cast: part.cast, done: (cuts, plain) => {
+        const all = shifted(plain, block.first);
         for (const c of cuts.seen) block.lists.push({ list: all.subarray(c.from, c.from + c.count), error: c.error });
         if (cuts.shade) block.shade = all.subarray(cuts.shade.from, cuts.shade.from + cuts.shade.count);
         this.stale = true;
@@ -144,7 +146,7 @@ export class Houses {
     const most = this.blocks.reduce((n, b) => n + b.lists[0].list.length, 0);
     const index = new Uint32Array(most * 2);
     let at = 0;
-    for (const b of this.blocks) at = put(index, at, b.lists[0].list, b.first);
+    for (const b of this.blocks) at = put(index, at, b.lists[0].list);
     g.setIndex(new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage));
     g.setDrawRange(0, at);
     this.seen = at;
@@ -172,7 +174,7 @@ export class Houses {
     const p = camera.projectionMatrix.elements;
     const { view } = this;
     // Less than a step or two degrees: the spare metres below cover it.
-    const still = !this.stale && Math.hypot(e[12] - view[0], e[13] - view[1], e[14] - view[2]) < 0.8 && e[8] * view[3] + e[9] * view[4] + e[10] * view[5] > 0.9993 && p[0] === view[6] && p[5] === view[7];
+    const still = !this.stale && Math.hypot(e[12] - view[0], e[13] - view[1], e[14] - view[2]) < 0.8 && e[8] * view[3] + e[9] * view[4] + e[10] * view[5] > (PLAIN ? 0.996 : 0.9993) && p[0] === view[6] && p[5] === view[7];
     const l = light?.matrixWorld.elements;
     const lit = !l || (!this.stale && Math.hypot(l[12] - view[8], l[13] - view[9], l[14] - view[10]) < 2);
     if (still && lit) return;
@@ -187,8 +189,8 @@ export class Houses {
       const miss = fits(b.box.distanceToPoint(eye) / lens);
       b.want = 0;
       b.lists.forEach((o, i) => { if (o.error <= miss) b.want = i; });
-      wide.copy(b.box).expandByScalar(4);
       const away = (b.away = b.box.distanceToPoint(eye) / lens);
+      wide.copy(b.box).expandByScalar(PLAIN ? 4 + away * 0.1 : 4);
       if (away > this.reach * quality.now.reach || !frustum.intersectsBox(wide)) b.want = -1;
       // What just left may stay for a moment.
       if (b.want !== b.now && b.want >= 0) changed = true;
@@ -208,10 +210,10 @@ export class Houses {
     let at = 0;
     for (const b of [...this.blocks].sort((a, b) => a.away - b.away)) {
       b.now = b.want;
-      if (b.now >= 0) at = put(index.array as Uint32Array, at, b.lists[b.now].list, b.first);
+      if (b.now >= 0) at = put(index.array as Uint32Array, at, b.lists[b.now].list);
     }
     this.seen = at;
-    for (const b of this.blocks) if (b.lit) at = put(index.array as Uint32Array, at, b.shade, b.first);
+    for (const b of this.blocks) if (b.lit) at = put(index.array as Uint32Array, at, b.shade);
     this.dark = at - this.seen;
     index.clearUpdateRanges();
     index.addUpdateRange(0, at);
@@ -219,7 +221,13 @@ export class Houses {
   }
 }
 
-function put(to: Uint32Array, at: number, list: ArrayLike<number>, first: number): number {
-  for (let k = 0; k < list.length; k++) to[at + k] = list[k] + first;
+/** The same triangles, counted from where the block's points stand among all of them. */
+const shifted = (list: ArrayLike<number>, first: number) => {
+  const out = new Uint32Array(list.length);
+  for (let k = 0; k < out.length; k++) out[k] = list[k] + first;
+  return out;
+};
+function put(to: Uint32Array, at: number, list: Uint32Array): number {
+  to.set(list, at);
   return at + list.length;
 }

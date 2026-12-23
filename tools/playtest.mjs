@@ -78,7 +78,7 @@ const nav = await import(existsSync(navFile) ? navFile : join(temp, 'nav.mjs'));
 const { dist: far } = nav;
 
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--enable-precise-memory-info'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--enable-precise-memory-info'] });
 
 // --- Records ------------------------------------------------------------------------------------
 const lines = [];

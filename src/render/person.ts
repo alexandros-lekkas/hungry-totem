@@ -8,7 +8,7 @@ import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from '.
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
-import { C, Motion, step, type Mood } from './motion';
+import { C, Motion, step, TURNED, type Mood } from './motion';
 import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
 import { Signs } from './signs';
@@ -118,6 +118,8 @@ export class Person {
   private face: Face;
   private mark?: Mark;
   private size: number;
+  /** Turns a shoe that was modelled pointing outward back to its bone. */
+  private straight = [1, -1].map(() => new THREE.Quaternion());
   private f: Frame;
   private motion: Motion;
   private hands = [vec(), vec()];
@@ -151,6 +153,7 @@ export class Person {
   constructor(private body: Body, private killer: boolean) {
     this.f = finished(body.outfit);
     this.size = killer ? KILLER_SCALE : 1;
+    this.straight.forEach((q, s) => q.setFromAxisAngle(UP, (s ? 1 : -1) * (TURNED[body.key] ?? 0)));
     this.motion = new Motion(this.f, body.key, this.size);
     this.rest = pivots(this.f);
     this.bones = this.rest.map(() => new THREE.Bone());
@@ -430,11 +433,11 @@ export class Person {
       const toes = w[s ? C.gw : C.fw];
       // A knee always bends to the front of its own leg, so it never flips when the foot swings up behind.
       LINE.copy(TO).sub(FROM).normalize();
-      POLE.set(k * 0.12 + Math.sin(toes) * 0.6, LINE.z, -LINE.y);
+      POLE.set(k * (this.size > 1 ? 0.03 : 0.12) + Math.sin(toes) * (this.size > 1 ? 0.9 : 0.6), LINE.z, -LINE.y);
       if (flat > 0) POLE.lerp(WAY.set(k * 0.35, 0, 1).applyQuaternion(HIP_Q), flat);
       if (loose) POLE.set(k * 0.3, 0, 1);
       this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, HIP_Q);
-      this.set(FOOT + s, TIP, turnOf(FOOT_Q, w[s ? C.gp : C.fp], toes, 0));
+      this.set(FOOT + s, TIP, turnOf(FOOT_Q, w[s ? C.gp : C.fp], toes, m.tilt(s)).multiply(this.straight[s]));
     }
     // Arms, the right one first: the left may have to follow what it holds.
     for (const s of [1, 0]) {
@@ -538,12 +541,11 @@ export class Person {
     const most = (this.along[ARM].long + this.along[FORE].long) * 0.985;
     let at = clamp(LINE.copy(hand).sub(held.position).dot(WAY), -0.46, 0.4);
     const side = Math.sign(at) || -1;
-    if (Math.abs(at) < 0.15) at = side * 0.15;
-    // A place too far off is given up for one nearer the first hand.
-    for (let i = 0; i < 10; i++, at -= side * 0.03) {
-      TO.copy(held.position).addScaledVector(WAY, at);
-      if (Math.abs(at) <= 0.13 || TO.distanceTo(SHOULDER) < most - 0.05) break;
-    }
+    // A place too far off is given up for one nearer the first hand: where the handle leaves the arm's reach.
+    LINE.copy(held.position).sub(SHOULDER);
+    const [mid, reach] = [-LINE.dot(WAY), (most - 0.05) ** 2 - LINE.lengthSq()];
+    at = side * Math.max(0.13, Math.min(Math.abs(at), side * mid + Math.sqrt(Math.max(0, mid * mid + reach))));
+    TO.copy(held.position).addScaledVector(WAY, at);
     // The wrist is a little before the middle of the fist.
     hand.lerp(TO.addScaledVector(LINE.copy(TO).sub(SHOULDER).normalize(), this.along[FORE].long - Math.hypot(...this.girth!.fists[0])), this.both);
   }
@@ -582,7 +584,9 @@ export class Person {
       if (deep < 0.004) return;
       hand.addScaledVector(LAMP, 1.1);
       this.clear(hand, 0.05, k, true);
-      POLE.copy(LAMP).multiplyScalar(1 / deep).add(WAY.set(k * 0.6, -0.3, -0.3).applyQuaternion(CHEST_Q));
+      // From where it points now, the further the deeper it is: a touch does not throw it to the other side.
+      POLE.copy(LAMP).multiplyScalar(1 / deep).add(WAY.set(k * 0.6, -0.3, -0.3).applyQuaternion(CHEST_Q)).multiplyScalar(Math.min(1, deep / 0.05));
+      POLE.add(WAY.copy(this.bends[2 + s][1]).applyQuaternion(CHEST_Q));
       this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
     }
   }

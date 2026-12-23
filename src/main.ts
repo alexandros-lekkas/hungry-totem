@@ -12,6 +12,7 @@ import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
+import { PLAIN } from './render/quality';
 import { View } from './render/view';
 import { breathe } from './render/warm';
 import { Loading } from './loading';
@@ -35,6 +36,7 @@ import { Away } from './away';
 import { Door } from './reel/door';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
+import { WhatsNew } from './whatsnew';
 import { codeIn, mindBack, watchPhone } from './phone';
 import { busy, goTo, otherPage } from './net/newpage';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
@@ -92,6 +94,8 @@ if (controls.touch) {
 
 /** The way to a screen without the browser's bars. */
 const whole = new Whole(controls.touch);
+/** What changed since last time. */
+const whatsNew = new WhatsNew();
 
 const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading }));
 
@@ -356,6 +360,9 @@ let last = performance.now();
 /** Seconds since the menu was last drawn. */
 let idle = 0;
 let wasGhost = false;
+/** Whose turn it is on a weak machine, and seconds since each had one. */
+let turn = false;
+const since = { signs: 0, ears: 0 };
 let wasUnder = 0;
 function draw(now: number): void {
   requestAnimationFrame(draw);
@@ -420,13 +427,24 @@ function draw(now: number): void {
   }
   if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {
-    hud.update(seen.signs, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
+    // Weak machines: signs and ears take turns, each every other picture.
+    const turns = PLAIN && !finished && view.ready;
+    turn = !turn;
+    since.signs += dt;
+    since.ears += dt;
+    if (!turns || turn) {
+      hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready);
+      since.signs = 0;
+    } else hud.follow(seen.signs, me, time);
     interact.update(seen.signs, me, dt, time);
     hunter.update(world, me, dt, time);
     bargain.update(world, me);
     controls.fingers?.update(world, me);
-    sound.tick(dt, seen.ears, me);
-    sound.wild(view.creatures.animals, view.touchables.people);
+    if (!turns || !turn) {
+      sound.tick(since.ears, seen.ears, me);
+      sound.wild(view.creatures.animals, view.touchables.people);
+      since.ears = 0;
+    }
     // The first night goes straight on into the real match.
     if (world.phase === 'over' && !finished && !world.lesson) finish();
   }
@@ -681,6 +699,7 @@ if (controls.touch) {
   // Going back stops a match, closes what is open, and leaves only from the menu itself.
   mindBack(() => {
     if (settingsBoard.isOpen) settingsBoard.back();
+    else if (whatsNew.isOpen) whatsNew.close();
     else if (whole.back()) return true;
     else if (playing && !finished) controls.unlock();
     else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');

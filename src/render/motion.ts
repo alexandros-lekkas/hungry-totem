@@ -174,11 +174,11 @@ const PEOPLE: Gait = {
 };
 const GAITS: Record<string, Gait> = {
   // Heavy and patient. Rolls from one leg to the other like a boat.
-  fisherman: { top: 4.2, stride: [1.32, 2.2], stance: [0.6, 0.72], lift: [0.08, 0.2], crouch: [0.02, 0.05], bob: [0.03, 0.05], sway: [0.07, 0.04], hunch: [0.24, 0.36], lean: [0.06, 0.24], wide: 1.02, toes: 0.28, roll: 0.1 },
+  fisherman: { top: 4.2, stride: [1.32, 2.2], stance: [0.6, 0.72], lift: [0.08, 0.2], crouch: [0.02, 0.05], bob: [0.03, 0.05], sway: [0.07, 0.04], hunch: [0.24, 0.36], lean: [0.06, 0.24], wide: 1.02, toes: 0.17, roll: 0.1 },
   // Upright, light on his feet, far too cheerful.
   clown: { top: 4.2, stride: [1.38, 2.3], stance: [0.56, 0.68], lift: [0.15, 0.24], crouch: [0.0, 0.03], bob: [0.034, 0.06], sway: [0.05, 0.03], hunch: [0.02, 0.12], lean: [0.0, 0.15], wide: 0.95, toes: 0.12, roll: 0.08 },
   // Low like an ape, head pushed forward.
-  hermit: { top: 4.2, stride: [1.22, 2.05], stance: [0.58, 0.72], lift: [0.06, 0.18], crouch: [0.05, 0.085], bob: [0.022, 0.055], sway: [0.055, 0.045], hunch: [0.4, 0.55], lean: [0.1, 0.3], wide: 1.12, toes: 0.3, roll: 0.09 },
+  hermit: { top: 4.2, stride: [1.22, 2.05], stance: [0.58, 0.72], lift: [0.06, 0.18], crouch: [0.05, 0.085], bob: [0.022, 0.055], sway: [0.055, 0.045], hunch: [0.4, 0.55], lean: [0.1, 0.3], wide: 1.12, toes: 0.2, roll: 0.09 },
 };
 
 /**
@@ -202,21 +202,21 @@ const WAYS: Record<string, Row12[]> = {
   fisherman: [
     [0, 0.7, 0.64, 0.05, 0.01, 0, 0.05, 0.02, 0.18, 0.04, 0.06, 0.08],
     [1.2, 1.05, 0.56, 0.05, 0.018, 0.005, 0.12, 0.02, 0.2, 0.06, 0.1, 0.08],
-    [3.03, 1.98, 0.25, 0.075, 0.05, 0.03, 0.18, 0.02, 0.25, 0.095, 0.16, 0.08],
+    [3.03, 1.9, 0.3, 0.095, 0.055, 0.03, 0.18, 0.02, 0.25, 0.095, 0.16, 0.08],
     [4.3, 2.6, 0.195, 0.125, 0.065, 0.21, 0.36, 0, 0.72, 0.11, 0.2, 0.12],
   ],
   // Glides. Nothing above the waist gives the steps away.
   clown: [
     [0, 0.7, 0.64, 0.03, 0.0, 0, 0.05, 0, 0.3, 0.03, 0.03, 0.0],
     [1.2, 1.05, 0.56, 0.035, 0.016, 0.0, 0.1, 0, 0.3, 0.06, 0.06, 0.0],
-    [3.03, 1.74, 0.27, 0.07, 0.046, 0.005, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
+    [3.03, 1.74, 0.31, 0.1, 0.05, 0.005, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
     [4.3, 2.5, 0.195, 0.1, 0.06, 0.28, 0.15, 0, 0.3, 0.12, 0.24, 0.02],
   ],
   // A long low lope.
   hermit: [
     [0, 0.75, 0.62, 0.05, 0.035, 0.02, 0.06, 0.06, 0.3, 0.05, 0.08, 0.2],
     [1.2, 1.1, 0.54, 0.06, 0.045, 0.03, 0.14, 0.06, 0.32, 0.07, 0.13, 0.2],
-    [3.03, 2.2, 0.235, 0.098, 0.085, 0.09, 0.26, 0.04, 0.39, 0.125, 0.23, 0.21],
+    [3.03, 2.1, 0.275, 0.11, 0.09, 0.09, 0.26, 0.04, 0.39, 0.125, 0.23, 0.21],
     [4.3, 2.95, 0.175, 0.145, 0.11, 0.26, 0.36, 0.02, 0.55, 0.15, 0.28, 0.25],
   ],
 };
@@ -286,6 +286,9 @@ export function beat(list: Beat[], t: number, n: number): number {
   return (2 * u3 - 3 * u2 + 1) * a[n] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[n] + (u3 - u2) * m1;
 }
 
+/** How far the killers' shoes were modelled turned out from their bones: taken back, so that `toes` is what one sees. */
+export const TURNED: Record<string, number> = { fisherman: 0.26, clown: 0.34, hermit: 0.4 };
+
 /** A swinging foot, toes down, at a walk, at a run, and going backwards or sideways. */
 const TOES: Beat[] = [[0, 0.5, 0.85, 0.1], [0.28, 0.46, 1.05, 0.2], [0.6, 0.1, 0.45, 0.1], [0.86, -0.26, -0.1, 0], [1, -0.24, -0.1, 0]];
 
@@ -299,14 +302,22 @@ interface Foot {
   down: boolean;
   /** What is left of the height it had in the air or in the water. */
   over: number;
+  /** How far it goes to the side to pass the other shoe. */
+  aside: number;
   /** How far through its swing. */
   u: number;
   /** Where the swing began and ends, from the body. */
   ax: number; az: number;
   bx: number; bz: number;
+  /** The same place in the world. */
+  tx: number; tz: number;
+  /** How far it goes on or stops short to stand on a stair. */
+  step: number;
   long: number;
   /** How steep the ground under it is, uphill ahead of the toes, radians. */
   hill: number;
+  /** The same from side to side, up towards the left. */
+  tilt: number;
   /** Where the ankle is with the shoe flat on that ground, from the body. */
   flat: number;
 }
@@ -448,10 +459,12 @@ export class Motion {
     this.acting = new Acting(f, key, this.killer);
     this.g = GAITS[key] ?? PEOPLE;
     this.seed = hash(key.length * 7 + key.charCodeAt(0));
-    this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, over: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, long: 0.2, hill: 0, flat: 0 }));
+    this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, over: 0, aside: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, tx: 0, tz: 0, step: 0, long: 0.2, hill: 0, tilt: 0, flat: 0 }));
     this.rag = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
   }
 
+  /** How far a foot leans over to lie on a hill that rises to one side. */
+  tilt(s: number): number { return this.body === 'ground' ? this.feet[s].tilt : 0; }
   get isKiller(): boolean { return this.killer; }
   get cycle(): number { return this.cyc; }
   get panting(): number { return this.pant; }
@@ -495,7 +508,7 @@ export class Motion {
       o.yaw = p.yaw;
       o.down = true;
       o.u = 1;
-      o.up = o.pitch = o.hill = 0;
+      o.up = o.pitch = o.hill = o.tilt = 0;
     }
   }
 
@@ -599,7 +612,7 @@ export class Motion {
     }
     const grounded = p.grounded || p.status === 'ghost';
     this.landed = grounded && this.air > 0.06 && this.lastVy < -1 ? -this.lastVy : 0;
-    this.dip.v += min(4.7, this.landed * 0.42);
+    this.dip.v += min(5.6, this.landed * 0.62) * clamp(this.leg / 0.48, 0.5, 1);
     if (this.landed > 11) {
       this.crash = clamp((this.landed - 9) / 9, 0, 1);
       this.hitP.v += 3.2 * this.crash;
@@ -658,7 +671,7 @@ export class Motion {
       this.bent += (this.way[W.elbow] - this.bent) * ease(this.way[W.elbow] > this.bent ? 16 : 3.4, dt);
       const sit = this.brake.step(clamp(-pushA * (this.killer ? 0.024 : 0.02), 0, this.killer && !this.clown ? 0.08 : 0.072), dt);
       // The hips drop and the chest goes back over them.
-      this.walk(p, lean - sit * (this.killer && !this.clown ? 0.6 : 2.6), roll, dip + sit + min(0.03, abs(pushS) * 0.011) + 0.1 * this.swerve, time, ahead, side);
+      this.walk(p, lean - sit * (this.killer && !this.clown ? 0.6 : 2.6), roll, dip + sit + min(0.03, abs(pushS) * 0.011) + (this.killer ? 0.055 : 0.1) * this.swerve, time, ahead, side);
       want[C.hp] += 0.14 * this.swerve * run;
       if (this.killer) {
         // His weight leaves before the feet do, and goes on after they have stopped.
@@ -867,7 +880,7 @@ export class Motion {
    * per foot there is a moment in the air, and the body is lowest over the foot instead of highest.
    */
   private walk(p: Player, lean: number, roll: number, dip: number, time: number, ahead: number, side: number): void {
-    const { want: w, g, f, going: m, fear, way, key } = this;
+    const { want: w, f, going: m, fear, way, key } = this;
     const still = 1 - m;
     const duty = way[W.duty];
     const a = this.cyc * TAU;
@@ -887,7 +900,7 @@ export class Motion {
     const bob = m * quiet * (soar > 0 ? -cos(TAU * q2) * lerp(-0.008, up, soar) : cos(TAU * q2) * 0.008);
     // The side that carries.
     const over = cos(a - PI * duty) * m;
-    const narrow = lerp(0.02, 0.008, soar) * (key === 'fisherman' ? 2.4 : 1.2);
+    const narrow = this.killer ? (key === 'fisherman' ? 0.04 : key === 'hermit' ? 0.034 : 0.024) : lerp(0.02, 0.008, soar) * 1.2;
     w[C.hx] = over * narrow + shift * 0.056 - roll * 0.12;
     w[C.hy] = f.waist - 0.06 - way[W.crouch] + bob - dip - abs(shift) * 0.016 - fear * 0.03 + breath * 0.003 * still;
     w[C.hz] = -dip * 0.15;
@@ -896,10 +909,17 @@ export class Motion {
     w[C.hp] = lean + dip * 0.45 + fear * 0.04 + (this.hill < 0 ? this.hill * 0.4 : 0.6 * max(this.hill, this.grade)) * m * forwards;
     w[C.hw] = -lead * way[W.hips] - this.spinning * 0.024;
     // The hip over the lifted leg hangs a little lower.
-    w[C.hr] = over * (this.killer ? 0.02 : 0.03) + shift * 0.075 + roll;
+    w[C.hr] = over * (this.killer ? 0.035 : 0.03) + shift * 0.075 + roll;
     w[C.cp] = way[W.hunch] + breath * (0.02 + 0.037 * this.pant) + dip * 1.2 + fear * 0.12 + pant - bob * 0.5;
     w[C.cw] = shift * 0.07 + lead * (way[W.hips] + way[W.chest] * 0.6) + this.spinning * 0.026;
     w[C.cr] = -over * (this.killer ? 0.02 : 0.032) - shift * 0.1 - roll * 0.4;
+    // Across a hill the upper leg needs room: hips up and over that way, shoulders level.
+    const slope = (this.feet[0].tilt + this.feet[1].tilt) / 2;
+    if (abs(slope) > 0.01) {
+      w[C.hy] += 0.7 * abs(Math.tan(slope)) * f.ankle[0];
+      w[C.hr] += 0.4 * slope;
+      w[C.cr] -= 0.35 * slope;
+    }
     // The head stays level and looks where it looks.
     w[C.np] = lean * 0.25 + dip * 0.6 + pant * 0.6 + breath * 0.006;
     // It turns before the body does.
@@ -918,7 +938,6 @@ export class Motion {
       this.dangle(s, open, bend, lerp(0.42, 0.3, soar) + dip * 0.8);
       w[(s ? C.ry : C.ly)] -= dip * 0.3;
       w[s ? C.er : C.el] = lerp(0.6, 0.35, soar);
-      w[s ? C.gw : C.fw] = k * g.toes;
     }
     const { wade, prone } = this;
     // Out of the water the hands come down in front, not past the shoulders.
@@ -993,7 +1012,8 @@ export class Motion {
     // Shorter steps on a hill, or the leg behind stretches.
     this.hill += (((feet[0].hill * cos(angleBetween(p.yaw, feet[0].yaw)) + feet[1].hill * cos(angleBetween(p.yaw, feet[1].yaw))) / 2) - this.hill) * ease(8, dt);
     // The foot also lands further ahead and leaves sooner, or the hips have to sink to reach it.
-    const [climb, drop] = [clamp(this.hill, 0, 0.6), clamp(-this.hill, 0, 0.6)];
+    // Stairs are flat under each foot, so there the body tells how steep it is.
+    const [climb, drop] = [clamp(max(this.hill, 0.9 * this.grade), 0, 0.6), clamp(-this.hill, 0, 0.6)];
     const stride = way[W.stride] * small * (1 - 0.7 * climb - 0.7 * drop) * (1 - 0.24 * this.wade);
     const duty = way[W.duty];
     const stance = stride * duty;
@@ -1041,9 +1061,16 @@ export class Motion {
       const thrown = s === this.catcher ? 1 : 0.25;
       const [hx, hz] = [cy * nx + sy * nz + this.offX2 * thrown, -sy * nx + cy * nz + this.offZ2 * thrown];
       const far = hypot(o.x - rx - hx, o.z - rz - hz);
+      // Turning on the spot, heavy feet are put down where the body will face, or long shoes end up on top of each other.
+      const early = this.killer ? clamp(this.spinning * 0.26, -0.75, 0.75) * (1 - this.flow) : 0;
+      const [ex2, ez2] = [hx * cos(early) + hz * sin(early), hz * cos(early) - hx * sin(early)];
+      // How far out of place, in radians or as good as: a killer's feet are judged by where he is turning to, so that they take turns.
+      const [off, offOther] = this.killer && !moving
+        ? [max(abs(angleBetween(o.yaw, p.yaw + early + k * g.toes)), (5.8 * hypot(o.x - rx - ex2, o.z - rz - ez2)) / size), abs(angleBetween(other.yaw, p.yaw + early - k * g.toes))] : [0, 0];
       if (o.down) {
-        const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size
-          : other.down && (far > 0.055 * size || abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.32);
+        const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size || (other.down && abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.7)
+          : other.down && (this.killer ? off > (abs(this.spinning) > 0.5 ? 0.2 : 0.32) && (this.spinning * k > -0.4 || off > offOther + 0.1 || offOther < 0.16)
+            : far > 0.055 * size || abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.32);
         if (due) {
           Object.assign(o, { down: false, u: 0, ax: o.x - rx, az: o.z - rz, bx: hx + wx * stance * size * front, bz: hz + wz * stance * size * front });
           o.long = moving ? clamp(((1 - duty) * stride) / max(speed, 0.5), 0.12, 0.6) : stamp ? 0.18 : this.killer ? 0.42 : quick;
@@ -1053,24 +1080,50 @@ export class Motion {
       o.over *= exp(-16 * dt);
       if (!o.down) {
         const left = 1 - o.u;
-        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / (this.killer ? 0.3 : 0.2)) : dt / (stamp ? 0.18 : this.killer ? 0.42 : quick), dt / 0.7, dt / 0.09);
+        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / (this.killer ? 0.3 : 0.2)) : dt / (stamp ? 0.18 : this.killer ? lerp(0.42, 0.3, min(1, abs(this.spinning) / 2.2)) : quick), dt / 0.7, dt / (moving ? max(0.13, 0.72 * o.long) : 0.09));
         // Out of the water the legs come down one after the other, still heavy.
         o.u += du * (1 - 0.75 * this.prone * (s === 1 ? 1 : 0.55));
         const { u } = o;
         // Slowing down, the foot reaches out in front to brake.
         const out = moving ? stance * size * front : 0.04;
         const brake = moving ? 0 : 1;
-        const [tx, tz] = [hx + wx * out + this.vx * 0.05 * brake, hz + wz * out + this.vz * 0.05 * brake];
+        const [tx, tz] = [ex2 + wx * out + this.vx * 0.05 * brake, ez2 + wz * out + this.vz * 0.05 * brake];
         const follow = ease(20, dt);
         o.bx += (tx - o.bx) * follow;
         o.bz += (tz - o.bz) * follow;
         const [wasX, wasZ] = [o.x, o.z];
+        // Where it will come down. The last moments before that it no longer follows a body that turns away.
+        const left2 = moving ? (du > 0.001 ? min(o.long, (max(0, 1 - u) / du) * dt) : o.long) : 0;
+        const hold = u < 0.8 ? 1 : 1 - step(0.8, 0.9, u);
+        const [gx, gz] = [rx + o.bx + p.vx * left2, rz + o.bz + p.vz * left2];
+        // Nobody kicks into the next step: a bit further back, or up onto it.
+        if (moving && u < 0.75) {
+          const toe = this.tip * size;
+          const base = Motion.ground(gx, gz, root.position.y);
+          const into = (d: number) => Motion.ground(gx + sin(o.yaw) * d, gz + cos(o.yaw) * d, root.position.y) - base > 0.1;
+          let to = 0;
+          if (into(toe)) {
+            let from = 0;
+            to = toe;
+            for (let i = 0; i < 4; i++) { const m = (from + to) / 2; if (into(m)) to = m; else from = m; }
+            to = toe - to < 0.17 * size ? to - toe : to + 0.05 * size;
+          }
+          o.step += (to - o.step) * ease(22, dt);
+        }
+        o.tx += (gx + sin(o.yaw) * o.step - o.tx) * hold;
+        o.tz += (gz + cos(o.yaw) * o.step - o.tz) * hold;
+        // A long shoe goes round the one that stands, not through it.
+        if (this.killer && u < 0.9) {
+          const need = this.besides(o.tx, o.tz, o.yaw, other, k, p.yaw + early);
+          o.tx += cos(p.yaw + early) * k * need * hold;
+          o.tz -= sin(p.yaw + early) * k * need * hold;
+        }
         if (u >= 1) {
           // It touched down some moments before this frame.
-          const late = moving ? ((u - 1) / du) * dt : 0;
-          o.x = rx + o.bx - p.vx * late;
-          o.z = rz + o.bz - p.vz * late;
+          o.x = o.tx;
+          o.z = o.tz;
           o.down = true;
+          o.aside = 0;
           this.steps++;
           if (this.killer && moving) this.dip.v += this.key === 'fisherman' ? 0.2 : this.clown ? 0 : 0.05;
         } else {
@@ -1081,22 +1134,38 @@ export class Motion {
           const drag = -o.long * (0.26 * (e * e * e - 2 * e * e + e) + 0.28 * (l * l * l - l * l) * flow);
           o.x = rx + lerp(o.ax, o.bx, mid) + this.vx * drag;
           o.z = rz + lerp(o.az, o.bz, mid) + this.vz * drag;
+          const near = step(0.66, 0.9, u);
+          if (this.killer) {
+            o.aside += clamp((this.besides(o.x, o.z, o.yaw, other, k, p.yaw + early) * step(0, 0.2, u) - o.aside) * ease(30, dt), -2.4 * dt, 2.4 * dt);
+            o.x += cos(p.yaw + early) * k * o.aside;
+            o.z -= sin(p.yaw + early) * k * o.aside;
+          }
+          o.x += (o.tx - o.x) * near;
+          o.z += (o.tz - o.z) * near;
         }
-        const high = moving ? way[W.lift] * min(1, this.leg / (this.killer ? 0.37 : 0.41)) ** (1.6 - 2 * climb) * (1 + (this.killer ? -1 : 0.3) * min(climb, 0.4)) * (1 - 0.8 * min(drop, 0.5)) * (1 + 0.5 * this.wade) : 0.04 + 0.035 * min(1, abs(angleBetween(o.yaw, p.yaw)) + abs(this.spinning) * 0.3);
+        const high = moving ? way[W.lift] * min(1, this.leg / (this.killer ? 0.37 : 0.41)) ** (1.6 - 2 * climb) * (1 + (this.killer ? -1 : 0.3) * min(climb, 0.4)) * (1 - (this.killer ? 0.3 : 0.8) * min(drop, 0.5)) * (1 + 0.5 * this.wade) : (this.killer ? 0.075 : 0.04) + 0.035 * min(1, abs(angleBetween(o.yaw, p.yaw)) + abs(this.spinning) * 0.3);
         // Low steps have to clear the ground at once, high ones have time to rise.
         const steep = moving ? step(0.1, 0.24, way[W.lift]) : 0;
         o.up = u >= 1 ? 0 : sin(PI * u ** lerp(0.82 - 0.22 * soar, 0.68, steep)) ** lerp(0.75, 0.92, steep) * high * size + o.over;
         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), -0.3, 1);
         // The heel leaves first, the foot trails, passes level and lands heel first.
-        toe = !moving ? 0.15 * sin(PI * u) : (forwards > 0.3 ? lerp(beat(TOES, u, 1), beat(TOES, u, 2), soar) : beat(TOES, u, 3)) * flick;
-        o.yaw += angleBetween(o.yaw, p.yaw + k * g.toes * (1 - 0.4 * run)) * ease(moving ? 5 + 14 * u : 24 * step(0.08, 0.35, u) * (1 - step(0.8, 1, u)), dt);
+        toe = !moving ? (this.killer ? 0.3 * sin(TAU * min(1, u * 1.1)) * (1 - 0.4 * u) : 0.15 * sin(PI * u)) : (forwards > 0.3 ? lerp(beat(TOES, u, 1), beat(TOES, u, 2), soar) : beat(TOES, u, 3)) * flick;
+        // The heavy ones come down on the heel and roll over the shoe.
+        if (this.killer && moving && forwards > 0.3) toe -= 0.17 * step(0.55, 0.85, u) * (1 - min(1, 2 * climb + 2 * drop));
+        // In a turn it lands the way the body will face over it.
+        o.yaw += angleBetween(o.yaw, p.yaw + early + clamp(this.spinning * 0.09, -0.6, 0.6) * (this.killer ? this.flow : 1) + k * g.toes * (1 - 0.4 * run)) * ease((moving ? 4 + 30 * u : 24) * step(0.06, 0.3, u) * (1 - step(0.8, 0.95, u)), dt);
         // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
         o.y += Math.tan(o.hill) * ((o.x - wasX) * sin(o.yaw) + (o.z - wasZ) * cos(o.yaw));
         const here = Motion.ground(o.x, o.z, root.position.y);
         const ahead = moving ? max(0, 1 - u) * o.long : 0;
         const [ex, ez] = [rx + o.bx + this.vx * ahead, rz + o.bz + this.vz * ahead];
         const there = Motion.ground(ex, ez, root.position.y);
-        const floor = there - here > 0.1 + hypot(ex - o.x, ez - o.z) * abs(sin(o.hill)) * 1.15 ? there : here;
+        let floor = there - here > 0.1 + hypot(ex - o.x, ez - o.z) * abs(sin(o.hill)) * 1.15 ? there : here;
+        // The toes go over the edge of a step, not through it.
+        if (moving && u < 0.72) {
+          const toe = Motion.ground(o.x + sin(o.yaw) * this.tip * size, o.z + cos(o.yaw) * this.tip * size, root.position.y);
+          if (toe - here > 0.1 + this.tip * size * abs(Math.tan(o.hill)) * 1.15) floor = max(floor, toe);
+        }
         o.y += (floor - o.y) * ease(moving ? lerp(8, 26, step(0, 0.35, u)) : 16, dt);
         // The sole lies on a hill. Steps are flat.
         const [ox, oz] = [sin(o.yaw) * 0.14 * size, cos(o.yaw) * 0.14 * size];
@@ -1104,8 +1173,24 @@ export class Motion {
         // The edge of a step rises under one half of the sole only.
         const edge = abs(toes - heel) > 0.05 * size + 0.5 * abs(toes + heel);
         o.hill += ((edge ? 0 : Math.atan(clamp((toes + heel) / (0.28 * size), -0.75, 0.75))) - o.hill) * ease(24, dt);
+        const [wx2, wz2] = [cos(o.yaw) * 0.08 * size, -sin(o.yaw) * 0.08 * size];
+        const [left3, right3] = [Motion.ground(o.x + wx2, o.z + wz2, root.position.y) - here, here - Motion.ground(o.x - wx2, o.z - wz2, root.position.y)];
+        const rim = abs(left3 - right3) > 0.04 * size + 0.5 * abs(left3 + right3);
+        o.tilt += ((rim ? 0 : Math.atan(clamp((left3 + right3) / (0.16 * size), -0.7, 0.7))) - o.tilt) * ease(24, dt);
       } else {
         o.up = o.over;
+        const twisted = angleBetween(p.yaw + k * g.toes, o.yaw);
+        const most = this.killer ? 1.15 : 1.05;
+        if (abs(twisted) > most) {
+          // Further than a hip turns: the shoe goes round on its ball.
+          const ball = (this.tip - 0.06) * size;
+          const round = twisted - Math.sign(twisted) * most;
+          o.x += sin(o.yaw) * ball;
+          o.z += cos(o.yaw) * ball;
+          o.yaw -= round;
+          o.x -= sin(o.yaw) * ball;
+          o.z -= cos(o.yaw) * ball;
+        }
         const push = clamp((lp / duty - 0.5) / 0.5, 0, 1);
         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
         if (moving && lp < duty + 0.1) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
@@ -1116,7 +1201,7 @@ export class Motion {
       // The heel behind a punch comes up.
       if (o.down && !moving && !this.killer && s === this.fist) toe = max(toe, 0.55 * step(0, 0.07, this.punch) * (1 - step(0.14, 0.4, this.punch)));
       if (o.down && !moving && s === 1 && blow < 0.6) toe = max(toe, 0.5 * step(-0.06, 0.06, blow) * (1 - step(0.3, 0.55, blow)));
-      o.pitch += (toe - o.pitch) * ease(o.down && toe < o.pitch ? 34 : 26, dt);
+      o.pitch += (toe - o.pitch) * ease(o.down ? (toe < o.pitch ? 34 : this.killer && o.pitch < 0 ? 15 : 26) : 26, dt);
 
       // From the sole to the ankle: the foot rolls over its ball, or lands on its heel.
       const bone = f.ankle[1];
@@ -1126,7 +1211,8 @@ export class Motion {
       const [rise, push2] = [bone * cp + pivot * sp, bone * sp - pivot * cp + pivot];
       const dy = rise * ch + push2 * sh;
       const dz = push2 * ch - rise * sh;
-      V1.set(o.x + sin(o.yaw) * dz * size, o.y + o.up + dy * size, o.z + cos(o.yaw) * dz * size);
+      const lean = -bone * sin(o.tilt) * size;
+      V1.set(o.x + sin(o.yaw) * dz * size + cos(o.yaw) * lean, o.y + o.up + dy * size, o.z + cos(o.yaw) * dz * size - sin(o.yaw) * lean);
       V1.sub(root.position).applyQuaternion(Q1.copy(root.quaternion).invert()).divideScalar(size);
       const at = s ? C.gx : C.fx;
       w[at] = V1.x;
@@ -1149,6 +1235,18 @@ export class Motion {
       this.offX *= 1 - ease(10, dt);
       this.offZ *= 1 - ease(10, dt);
     }
+  }
+  /** How far to the side a foot has to be to pass or stand beside the other shoe. */
+  private besides(x: number, z: number, turn: number, other: Foot, k: number, yaw: number): number {
+    if (!other.down) return 0;
+    const { size } = this;
+    const [sy, cy, mid] = [sin(yaw), cos(yaw), (this.tip / 2 - 0.02) * size];
+    const [dx, dz] = [x + sin(turn) * mid - other.x - sin(other.yaw) * mid, z + cos(turn) * mid - other.z - cos(other.yaw) * mid];
+    const long = this.tip + 0.05;
+    const across = abs(sin(angleBetween(turn, other.yaw)));
+    const need = (0.25 + 0.5 * (long - 0.25) * across) * size - (dx * cy - dz * sy) * k;
+    // Whipped round further than that, it steps over instead.
+    return max(0, need) * (1 - step(0.22, 0.42, need / size)) * (1 - step(0.75, 1.05, abs(dx * sy + dz * cy) / (long * size)));
   }
   private wait = true;
   /** 1 while walking, 0 while standing. */
@@ -1249,7 +1347,7 @@ export class Motion {
       }
       // The tip of the shoe stays off the ground, however little the leg folds.
       const bone = f.ankle[1];
-      const lift = clamp((w[at + 1] - o.flat + bone - 0.022) / hypot(bone, this.tip), 0, 1);
+      const lift = clamp(((w[at + 1] - o.flat) * cos(o.hill) + bone - 0.03) / hypot(bone, this.tip), 0, 1);
       const most = max(0, Math.asin(lift) - Math.atan2(bone, this.tip));
       const p = s ? C.gp : C.fp;
       w[p] = min(w[p] + o.hill, most) - o.hill;
@@ -1257,7 +1355,7 @@ export class Motion {
   }
   private sink = 0;
   /** From the ankle forward to the tip of the shoe. */
-  private get tip(): number { return this.clown ? 0.37 : this.key === 'hermit' ? 0.33 : this.killer ? 0.3 : 0.24; }
+  private get tip(): number { return this.clown ? 0.42 : this.key === 'hermit' ? 0.33 : this.killer ? 0.3 : 0.24; }
   private bent = 0.3;
 
   /** A weapon lands on the ground, not under it. */
@@ -1380,10 +1478,10 @@ export class Motion {
     const { lead } = this;
     const push = rising * rising;
     w[C.hy] += 0.01 + 0.035 * push;
-    w[C.hp] = lean * 0.7 + 0.1 * go - 0.06 * falling;
+    w[C.hp] = lean * lerp(0.8, 0.45, falling) + 0.1 * go + 0.1 * top * go - 0.06 * falling;
     w[C.hr] = roll;
     w[C.cp] = 0.02 + 0.12 * rising + 0.14 * falling + this.g.hunch[0];
-    w[C.cw] = (lead ? -1 : 1) * 0.22 * go;
+    w[C.cw] = (lead ? -1 : 1) * lerp(0.24, 0.06, falling) * go;
     w[C.np] = -0.08 * rising + 0.24 * falling;
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
@@ -1391,14 +1489,15 @@ export class Motion {
       const front = s === lead ? 1 : 0;
       const kick = sin(time * 13 + s * PI) * 0.06 * long;
       w[a] = k * f.ankle[0] * 0.95 + side * 0.01;
-      w[a + 1] = f.ankle[1] + lerp(front ? 0.27 : 0.13, front ? 0.1 : 0.05, falling) - 0.15 * push * (1 - front) + 0.08 * push * front + 0.07 * top * (front ? 1 : 0.6) + kick;
-      w[a + 2] = (front ? 0.13 + 0.07 * falling : -0.24 - 0.1 * push + 0.12 * falling) * go + (front ? 0.07 : -0.05) + kick;
-      w[s ? C.gp : C.fp] = lerp(front ? 0.15 : 0.85 + 0.35 * push, front ? -0.05 : 0.3, falling);
+      w[a + 1] = f.ankle[1] + lerp(front ? 0.25 : 0.13, front ? 0.05 : 0.09, falling) - 0.15 * push * (1 - front) + 0.08 * push * front + (front ? 0.06 : 0.13) * top + kick;
+      // The leg that pushed off is drawn in under the body at the top and is on its way through by the time the other lands.
+      w[a + 2] = (front ? 0.12 + 0.09 * top * (1 - falling) + 0.1 * falling : -0.18 - 0.17 * push + 0.12 * falling) * go + (front ? 0.07 : -0.05) + kick;
+      w[s ? C.gp : C.fp] = lerp(front ? 0.15 : 0.75 + 0.45 * push, front ? -0.12 : 0.45, falling);
       const swing = front ? -1 : 1;
       const flap = sin(time * 15 + s * 2.2) * 0.1 * long;
-      w[h] = k * (f.shoulder[0] + 0.17 + 0.1 * falling + 0.04 * long);
-      w[h + 1] = f.shoulder[1] - 0.2 + 0.18 * push * (front ? 0.5 : 1) + 0.09 * top + 0.12 * falling + 0.12 * long + flap;
-      w[h + 2] = 0.1 + swing * 0.2 * go * (0.55 + 0.45 * up) + flap * k;
+      w[h] = k * (f.shoulder[0] + 0.1 + 0.07 * top + 0.05 * falling + 0.12 * long);
+      w[h + 1] = f.shoulder[1] - 0.29 + (front ? 0.02 : 0.17) * push + 0.07 * top + 0.04 * falling + 0.27 * long + flap;
+      w[h + 2] = 0.1 + 0.05 * falling + swing * (front ? 0.17 : 0.24) * go * (0.5 + 0.5 * up) + flap * k;
       w[s ? C.er : C.el] = 0.8;
     }
     if (this.killer) this.restWeapon();

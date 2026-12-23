@@ -31,7 +31,7 @@ const SHOTS = {
 const dist = mkdtempSync(join(tmpdir(), 'totem-things-'));
 await build({ configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, rollupOptions: { input: 'things.html' } } });
 const url = await serve(dist);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message.slice(0, 500)));
 page.on('console', (m) => m.type() === 'error' && console.log('console', m.text().slice(0, 1500)));

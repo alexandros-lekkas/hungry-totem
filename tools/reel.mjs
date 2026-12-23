@@ -26,7 +26,7 @@ const [w, h] = opt('size', '1280x720').split('x').map(Number);
 const url = await serve(opt('dist', 'dist'));
 const pw = createRequire('/usr/local/lib/node_modules/')('playwright');
 const browser = has('firefox') ? await pw.firefox.launch({ headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'layout.throttled_frame_rate': 60, 'media.autoplay.default': 0 } })
-  : await pw.chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  : await pw.chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const page = await browser.newPage({ viewport: { width: w, height: h }, acceptDownloads: true, ...(has('phone') && { hasTouch: true, isMobile: true }) });
 page.setDefaultTimeout(240000);
 page.on('pageerror', (e) => console.log('PAGE ERROR', (e.stack ?? e.message).slice(0, 500)));

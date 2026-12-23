@@ -100,7 +100,7 @@ const map = opt('map', '7');
 const [width, height] = (opt('size') ?? '').split('x').map(Number);
 const size = height ? { width, height } : undefined;
 const given = args.filter((a, i) => !a.startsWith('--') && !['--out', '--map', '--dist', '--seed', '--size'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
 
 let current = '';
 async function open() {

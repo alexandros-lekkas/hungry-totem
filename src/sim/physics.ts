@@ -40,6 +40,7 @@ export class Physics {
   private kinds: Prop['kind'][];
   /** For how many ticks each prop has hardly moved. */
   private calm: number[];
+  private still: number[];
 
   constructor(props: Prop[], items: Spot[], private players: Mover[]) {
     const { world } = this;
@@ -48,6 +49,7 @@ export class Physics {
     (world as unknown as { mapNewSoftBodies: () => void }).mapNewSoftBodies = () => undefined;
     this.kinds = props.map((p) => p.kind);
     this.calm = props.map(() => 0);
+    this.still = items.map(() => 0);
     this.addLand();
     this.props = props.map((p) => {
       const turn = p.kind === 'log' ? { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } : { x: 0, y: Math.sin(p.x), z: 0, w: Math.cos(p.x) };
@@ -109,22 +111,27 @@ export class Physics {
   }
 
   private shutters = new Map<string, RAPIER.Collider>();
+  /** Steps to work out whatever lies still: a gate has moved, and something may have leant on it. */
+  private stir = 0;
   /** Gates and boards that are in the way right now, and no others. */
   doors(now: Solid[]): void {
     const seen = new Set<string>();
+    const { size } = this.shutters;
+    let moved = false;
     for (const o of now) {
       const key = `${o.x.toFixed(2)},${o.z.toFixed(2)}`;
       seen.add(key);
       const old = this.shutters.get(key);
       if (old) {
-        if (!old.isEnabled()) old.setEnabled(true);
+        if (!old.isEnabled()) (old.setEnabled(true), moved = true);
         continue;
       }
       const turn = Math.atan2(o.sin, o.cos) / 2;
       this.shutters.set(key, this.world.createCollider(RAPIER.ColliderDesc.cuboid(o.hx, (o.y1 - o.y0) / 2, o.hz).setTranslation(o.x, (o.y0 + o.y1) / 2, o.z)
         .setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }).setCollisionGroups(groups(STATIC, 0xffff))));
     }
-    for (const [key, c] of this.shutters) if (!seen.has(key) && c.isEnabled()) c.setEnabled(false);
+    for (const [key, c] of this.shutters) if (!seen.has(key) && c.isEnabled()) (c.setEnabled(false), moved = true);
+    if (moved || this.shutters.size > size) this.stir = 2;
   }
 
   /** Knock someone over. Physics moves them until standUp(). They go over by `spin`, and `round` like a top meanwhile. */
@@ -255,6 +262,18 @@ export class Physics {
       w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver);
   }
 
+  /** Everything that can tumble is asleep, and nobody comes near enough to wake it. */
+  private quiet(props: Spot[]): boolean {
+    if (this.stir > 0) { this.stir--; return false; }
+    // The nearness first: it asks the engine nothing.
+    for (let i = 0; i < this.players.length; i++) {
+      const p = this.players[i];
+      for (const at of props) if (Math.abs(at.x - p.x) < 3 && Math.abs(at.z - p.z) < 3) return false;
+    }
+    for (const list of [this.dolls, this.props, this.items]) for (const body of list) if (!body.isSleeping() && body.isEnabled()) return false;
+    return true;
+  }
+
   step(props: Prop[], items: (Spot & { holder: number; lost: number })[], onGround: number): void {
     this.players.forEach((p, i) => {
       const body = this.people[i];
@@ -271,6 +290,11 @@ export class Physics {
       const most = far > 2 ? 1 : Math.min(1, (Math.max(6, Math.hypot(p.vx, p.vy, p.vz) * 1.2) / 60) / (far || 1));
       body.setNextKinematicTranslation({ x: at.x + to.x * most, y: at.y + to.y * most, z: at.z + to.z * most });
     });
+    if (this.quiet(props)) {
+      // Only the walking bodies move, and they meet nothing.
+      for (const body of this.people) if (body.isEnabled()) body.setTranslation(body.nextTranslation(), false);
+      return;
+    }
     this.advance();
     this.props.forEach((body, i) => {
       if (body.isSleeping()) return;
@@ -282,7 +306,13 @@ export class Physics {
       if (this.calm[i] > 180) body.sleep();
     });
     this.items.forEach((body, i) => {
-      if (items[i].holder === onGround && items[i].lost <= 0) read(body, items[i]);
+      if (items[i].holder !== onGround || items[i].lost > 0 || body.isSleeping()) { this.still[i] = 0; return; }
+      const { x, y, z } = body.linvel();
+      const w = body.angvel();
+      this.still[i] = x * x + y * y + z * z < 0.03 && w.x * w.x + w.y * w.y + w.z * w.z < 0.2 ? this.still[i] + 1 : 0;
+      read(body, items[i]);
+      // Not in the water, where it bobs. Counted anew once something wakes it, or it would stop again in the air.
+      if (this.still[i] > 180 && landHeight(items[i].x, items[i].z) > -0.3) { body.sleep(); this.still[i] = 0; }
     });
     this.players.forEach((p, i) => {
       const body = this.dolls[i];

@@ -13,7 +13,7 @@ let pressed = new Set<number>();
 
 /** The screen on top, and what can be pressed on it. */
 function things(): HTMLElement[] {
-  const top = ['settings', 'pause', 'end', 'menu'].map((id) => document.getElementById(id)).find((s) => s && !s.hidden);
+  const top = ['settings', 'tidings', 'pause', 'end', 'menu'].map((id) => document.getElementById(id)).find((s) => s && !s.hidden);
   return [...(top?.querySelectorAll<HTMLElement>('button, input') ?? [])].filter((b) => !(b as HTMLButtonElement).disabled && b.checkVisibility?.({ visibilityProperty: true }) !== false && b.offsetWidth > 0);
 }
 const middle = (b: Element) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
@@ -31,9 +31,12 @@ export function padMenu(pad: Gamepad | undefined, now: number): void {
   if (!go && !fresh.length) return;
   const all = things();
   const at = all.find((b) => b === document.activeElement);
-  if (fresh.includes(1)) return (all.find((b) => b.matches('#settings > .btn.round, [data-back], #resume')))?.click();
+  if (fresh.includes(1)) return (all.find((b) => b.matches('#settings > .btn.round, #tidings > .btn.round, [data-back], #resume')))?.click();
   if (fresh.includes(0)) return at?.click();
   const [x, y] = WAYS[way];
+  // A long sheet is turned, not walked over.
+  const roll = document.querySelector('#tidings:not([hidden]) .roll');
+  if (roll && y) return roll.scrollBy({ top: y * 90, behavior: 'smooth' });
   if (!at) return all.find((b) => b.matches('.main'))?.focus() ?? all[0]?.focus();
   if (x && at.matches('.range')) return nudge(at as HTMLInputElement, x);
   const [ax, ay] = middle(at);
