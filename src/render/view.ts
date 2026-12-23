@@ -569,7 +569,8 @@ export class View {
     renderer.info.reset();
     if (!post) return renderer.render(scene, camera);
     // The picture before this one, one frame old: soft enough for smoke. Some headsets draw straight into it, and then it cannot be read.
-    const read = this.drawn && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
+    // With smoothed edges off (slow computers) that depth is part of the very picture being drawn: the browser then drops every spark, splash and puff.
+    const read = this.drawn && post.scene.samples > 0 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
     this.effects.dots.fades(read ? post.scene.depthTexture : null, read ? post.air.texture : null, camera);
     this.drawn = true;
     renderer.setRenderTarget(post.scene);
