@@ -978,7 +978,7 @@ export class SurvivorBrain implements Brain {
       return false;
     }
     o.to = HELM;
-    o.stop = 1;
+    o.stop = 0.5;
     // It rattles when you run, so not with the killer about.
     const quiet = this.heartbeat() > 0 || (!!this.threat && this.now - this.threat.seen < 8 && dist(p, this.threat) < 34);
     o.run = !quiet && (p.stamina > 55 || (this.striding && p.stamina > 20));
