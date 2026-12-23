@@ -19,7 +19,8 @@ globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: blank, addEventListener() {} }), createElementNS: () => ({ style: {}, addEventListener() {} }), addEventListener() {}, body: { dataset: {} } };
 // The one that paints clothes gets its answer, or nobody is ever dressed.
-globalThis.Worker = class { postMessage(key) { if (typeof key === 'string') queueMicrotask(() => this.onmessage?.({ data: { key, picture: { width: 1, height: 1, data: new Uint8Array(4) } } })); } };
+// Clothes get an empty picture. The others are told that there is no worker, and the page unpacks people itself.
+globalThis.Worker = class { postMessage(key) { queueMicrotask(() => typeof key === 'string' ? this.onmessage?.({ data: { key, picture: { width: 1, height: 1, data: new Uint8Array(4) } } }) : this.onerror?.()); } };
 globalThis.fetch = async (url) => new Response(await readFile(join(root, 'src/people', String(url).split('/').pop().replace(/-[\w-]{8}\.bin/, '.bin').split('?')[0])));
 // The same luck each time, so two versions can be compared.
 let luck = 7;

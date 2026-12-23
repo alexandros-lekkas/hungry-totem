@@ -1122,6 +1122,8 @@ export class Motion {
     this.wait = !moving;
     // A foot in the air changes over from walking to standing still, not from one frame to the next.
     this.flow += ((moving ? 1 : 0) - this.flow) * ease(12, dt);
+    // Just stopped: the feet come together at once.
+    this.halt = moving ? 1 : max(0, this.halt - dt / 0.8);
     const { flow } = this;
     if (moving) this.cyc = frac(this.cyc + turnRate);
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
@@ -1152,7 +1154,7 @@ export class Motion {
       const [off, offOther] = this.killer && !moving
         ? [max(abs(angleBetween(o.yaw, p.yaw + early + k * g.toes)), (5.8 * hypot(o.x - rx - ex2, o.z - rz - ez2)) / size), abs(angleBetween(other.yaw, p.yaw + early - k * g.toes))] : [0, 0];
       if (o.down) {
-        const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size || (other.down && abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.7)
+        const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size || ((other.down || other.u > 0.3) && abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.7)
           : other.down && (this.killer ? off > (abs(this.spinning) > 0.5 ? 0.2 : 0.32) && (this.spinning * k > -0.4 || off > offOther + 0.1 || offOther < 0.16)
             : far > 0.055 * size || abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.32);
         if (due) {
@@ -1164,7 +1166,7 @@ export class Motion {
       o.over *= exp(-16 * dt);
       if (!o.down) {
         const left = 1 - o.u;
-        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / (this.killer ? 0.3 : 0.2)) : dt / (stamp ? 0.18 : this.killer ? lerp(0.42, 0.3, min(1, abs(this.spinning) / 2.2)) : quick), dt / 0.7, dt / (moving ? max(0.13, 0.72 * o.long) : 0.09));
+        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / (this.killer ? 0.3 : 0.2)) : dt / (stamp ? 0.18 : this.killer ? lerp(0.42, 0.26, max(min(1, abs(this.spinning) / 2.2) * 0.75, this.halt)) : quick), dt / 0.7, dt / (moving ? max(0.13, 0.72 * o.long) : 0.09));
         // Out of the water the legs come down one after the other, still heavy.
         o.u += du * (1 - 0.75 * this.prone * (s === 1 ? 1 : 0.55));
         const { u } = o;
@@ -1178,7 +1180,9 @@ export class Motion {
         const [wasX, wasZ] = [o.x, o.z];
         // Where it will come down. The last moments before that it no longer follows a body that turns away.
         const left2 = moving ? (du > 0.001 ? min(o.long, (max(0, 1 - u) / du) * dt) : o.long) : 0;
-        const hold = u < 0.8 ? 1 : 1 - step(0.8, 0.9, u);
+        // Braking, it still comes back under a body that has stopped short.
+        const late2 = this.killer && !moving ? 0.12 : 0;
+        const hold = 1 - step(0.8 + late2, 0.9 + late2 * 0.7, u);
         const [gx, gz] = [rx + o.bx + p.vx * left2, rz + o.bz + p.vz * left2];
         // Nobody kicks into the next step: a bit further back, or up onto it.
         if (moving && u < 0.75) {
@@ -1218,7 +1222,9 @@ export class Motion {
           const drag = -o.long * (0.26 * (e * e * e - 2 * e * e + e) + 0.28 * (l * l * l - l * l) * flow);
           o.x = rx + lerp(o.ax, o.bx, mid) + this.vx * drag;
           o.z = rz + lerp(o.az, o.bz, mid) + this.vz * drag;
-          const near = step(0.66, 0.9, u);
+          // Up a hill a heavy leg is not held out in front, waiting for the body.
+          const wait = this.killer ? climb : 0;
+          const near = step(0.66 + 0.3 * wait, 0.9 + 0.12 * wait, u);
           if (this.killer) {
             o.aside += clamp((this.besides(o.x, o.z, o.yaw, other, k, p.yaw + early) * step(0, 0.2, u) - o.aside) * ease(30, dt), -2.4 * dt, 2.4 * dt);
             o.x += cos(p.yaw + early) * k * o.aside;
@@ -1235,7 +1241,7 @@ export class Motion {
         // The heel leaves first, the foot trails, passes level and lands heel first.
         toe = !moving ? (this.killer ? 0.3 * sin(TAU * min(1, u * 1.1)) * (1 - 0.4 * u) : 0.15 * sin(PI * u)) : (forwards > 0.3 ? lerp(beat(TOES, u, 1), beat(TOES, u, 2), soar) : beat(TOES, u, 3)) * flick;
         // The heavy ones come down on the heel and roll over the shoe.
-        if (this.killer && moving && forwards > 0.3) toe -= 0.17 * step(0.55, 0.85, u) * (1 - min(1, 2 * climb + 2 * drop));
+        if (this.killer && moving && forwards > 0.3) toe -= (this.clown ? 0.08 : 0.17) * step(0.55, 0.85, u) * (1 - min(1, 2 * climb + 2 * drop));
         // In a turn it lands the way the body will face over it.
         o.yaw += angleBetween(o.yaw, p.yaw + early + clamp(this.spinning * 0.09, -0.6, 0.6) * (this.killer ? this.flow : 1) + k * g.toes * (1 - 0.4 * run)) * ease((moving ? 4 + 30 * u : 24) * step(0.06, 0.3, u) * (1 - step(0.8, 0.95, u)), dt);
         // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
@@ -1264,7 +1270,7 @@ export class Motion {
       } else {
         o.up = o.over;
         const twisted = angleBetween(p.yaw + k * g.toes, o.yaw);
-        const most = this.killer ? 1.15 : 1.05;
+        const most = (this.killer ? 1.15 : 1.05) + (moving && !other.down ? 0.4 : 0);
         if (abs(twisted) > most) {
           // Further than a hip turns: the shoe goes round on its ball.
           const ball = (this.tip - 0.06) * size;
@@ -1275,9 +1281,11 @@ export class Motion {
           o.x -= sin(o.yaw) * ball;
           o.z -= cos(o.yaw) * ball;
         }
-        const push = clamp((lp / duty - 0.5) / 0.5, 0, 1);
+        // Put down out of step, as in a turn: the heel comes up as the body leaves it behind.
+        const late = lp > duty + 0.1 && (o.x - rx) * this.vx + (o.z - rz) * this.vz < 0 ? clamp((far / (stance * 0.62 + 0.08) / size - 0.45) / 0.55, 0, 1) : 0;
+        const push = late || clamp((lp / duty - 0.5) / 0.5, 0, 1);
         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
-        if (moving && lp < duty + 0.1) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
+        if (moving && (late || lp < duty + 0.1)) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
         const floor = Motion.ground(o.x, o.z, root.position.y);
         o.y += (floor - o.y) * ease(30, dt);
       }
@@ -1335,6 +1343,8 @@ export class Motion {
   private wait = true;
   /** 1 while walking, 0 while standing. */
   private flow = 0;
+  /** 1 while walking, and going to 0 in the moments after a stop. */
+  private halt = 0;
   /** Where a shove sends the feet, and which one goes first. */
   private offX2 = 0;
   private offZ2 = 0;
