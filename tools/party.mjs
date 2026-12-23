@@ -223,12 +223,16 @@ async function walk(host, guests, seconds = 6) {
     const from = s.stats && { bytes: s.stats.bytes, snaps: s.stats.snaps };
     s.stats?.fixes.splice(0);
     const people = s.world.players.map((_, i) => i).filter((i) => i !== s.me && !s.world.players[i].bot && s.world.players[i].role !== 'killer');
+    // How far his own body was put right. Beside a loose log or crate the host's physics decide, which a guest can only guess: those count apart.
+    const own = [], pushing = []; let seen = 0;
+    const loose = () => { const q = s.world.players[s.me]; return s.world.props.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 2.5); };
     const steps = []; let old; let last = performance.now(); const t0 = last; let frames = 0;
     // Measured inside the frame itself, so a slow browser does not look like a jerky friend.
     const { frame } = s;
     s.frame = function (alpha) {
       const now = performance.now(); frames++;
-      frame.call(this, alpha);
+      frame.apply(this, arguments);
+      if (s.stats) { const fresh = s.stats.fixes.slice(seen); seen = s.stats.fixes.length; if (fresh.length) (loose() ? pushing : own).push(...fresh); }
       const at = people.map((i) => { const q = s.world.players[i]; return [q.x, q.z]; });
       if (old && now - last > 4) at.forEach((q, i) => steps.push(Math.hypot(q[0] - old[i][0], q[1] - old[i][1]) / (now - last) * 1000));
       old = at; last = now;
@@ -237,7 +241,7 @@ async function walk(host, guests, seconds = 6) {
     delete s.frame;
     const pick = (l, q) => [...l].sort((a, b) => a - b)[Math.floor((l.length - 1) * q)] ?? 0;
     const secs = (performance.now() - t0) / 1000;
-    return { fps: frames / secs, jerks: steps.filter((v) => v > 14).length / Math.max(1, steps.length), ...(from && { fix95: pick(s.stats.fixes, 0.95), fixMost: Math.max(0, ...s.stats.fixes), behind: s.delay, kbs: (s.stats.bytes - from.bytes) / 1024 / secs, snaps: (s.stats.snaps - from.snaps) / secs, broken: s.stats.broken }) };
+    return { fps: frames / secs, jerks: steps.filter((v) => v > 14).length / Math.max(1, steps.length), ...(from && { fix95: pick(own, 0.95), fixMost: Math.max(0, ...own), besideLoose: pushing.length, pushed95: pick(pushing, 0.95), behind: s.delay, kbs: (s.stats.bytes - from.bytes) / 1024 / secs, snaps: (s.stats.snaps - from.snaps) / secs, broken: s.stats.broken }) };
   }, seconds * 1000);
   // Without a graphics card even the overlay takes too long to draw.
   const overlay = (on) => has('blind') && Promise.all(all.map((b) => b.p.evaluate((v) => { for (const id of ['hud', 'view']) document.getElementById(id).style.display = v; }, on ? '' : 'none')));

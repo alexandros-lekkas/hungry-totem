@@ -471,6 +471,8 @@ export class GuestSession implements Session {
   private error = { x: 0, y: 0, z: 0 };
   private shown: Place = { x: 0, y: 0, z: 0 };
   private wasLoose = false;
+  /** Where the host says that I began to tumble. */
+  private fell?: Moment;
   private pending: PackedInput[] = [];
   private ticks = 0;
   private frames = new Map<number, Frame>();
@@ -531,6 +533,32 @@ export class GuestSession implements Session {
     if (near.length) jostle([self, ...near.map((p) => ({ ...p }))], TICK);
   }
 
+  /** How far each loose thing near me goes in one tick, when any does. */
+  private rolling?: (Place | undefined)[];
+  private roll(): GuestSession['rolling'] {
+    const [a, b] = this.moments.slice(-2);
+    if (!b || b.time <= a.time) return undefined;
+    const by = TICK_MS / (b.time - a.time);
+    let any = false;
+    const list = b.world.props.map((p, i) => {
+      const was = a.world.props[i];
+      if (!was || Math.abs(p.x - this.self.x) > 4 || Math.abs(p.z - this.self.z) > 4 || far(was, p)) return undefined;
+      const step = { x: (p.x - was.x) * by, y: 0, z: (p.z - was.z) * by };
+      if (Math.hypot(step.x, step.z) < 0.01) return undefined;
+      any = true;
+      return step;
+    });
+    return any ? list : undefined;
+  }
+
+  /** The newest news, `ticks` later: a log I push is not where I was told it lay. */
+  private rolled(ticks: number): Shared {
+    const { newest, rolling } = this;
+    if (!rolling || !ticks) return newest;
+    const n = Math.min(ticks, 20);
+    return { ...newest, props: newest.props.map((p, i) => { const by = rolling[i]; return by ? { ...p, x: p.x + by.x * n, z: p.z + by.z * n } : p; }) };
+  }
+
   /** Names and such have changed. */
   learn(info: Info): void {
     this.info = cleanInfo(info) ?? this.info;
@@ -568,8 +596,12 @@ export class GuestSession implements Session {
     const { x, y, z } = this.self;
     Object.assign(this.self, structuredClone(world.players[this.me]));
     this.pending = this.pending.filter(([seq]) => seq > snap.ack);
+    this.rolling = this.roll();
     setMovable(looseSolids(world));
-    for (const keys of this.pending) this.move(keys);
+    this.pending.forEach((keys, i) => {
+      if (this.rolling) setMovable(looseSolids(this.rolled(i)));
+      this.move(keys);
+    });
     if (this.wasLoose || isLoose(this.self)) return;
     const [dx, dy, dz] = [this.self.x - x, this.self.y - y, this.self.z - z];
     this.stats.fixes.push(Math.hypot(dx, dy, dz));
@@ -583,7 +615,7 @@ export class GuestSession implements Session {
     this.before = { x, y, z, yaw };
     if (this.pending.length < PENDING_MOST) {
       const keys = packInput(++this.count.seq, input);
-      setMovable(looseSolids(this.newest));
+      setMovable(looseSolids(this.rolled(this.pending.length)));
       this.move(keys);
       this.pending.push(keys);
       if (input.act && !this.blow && mayStrike(this.world, this.self)) this.blow = { seq: this.count.seq, ticks: 0, swings: this.self.swings };
@@ -635,6 +667,12 @@ export class GuestSession implements Session {
       // My own health and such need not wait.
       const { x, y, z, yaw, q } = out;
       Object.assign(out, self, { x, y, z, yaw, q });
+      if (!this.wasLoose) this.fell = this.moments.reduceRight<Moment | undefined>((first, m, i) => (isLoose(m.world.players[this.me]) && (!first || this.moments[i + 1] === first) ? m : first), undefined);
+      // The picture is a little late: in it I am still falling, or running. Until it gets there I stay where it happened.
+      if (this.fell && this.showing < this.fell.time) {
+        const at = this.fell.world.players[this.me];
+        Object.assign(out, { x: at.x, y: at.y, z: at.z });
+      }
     }
     if (loose !== this.wasLoose) Object.assign(error, { x: this.shown.x - out.x, y: this.shown.y - out.y, z: this.shown.z - out.z });
     this.wasLoose = loose;
