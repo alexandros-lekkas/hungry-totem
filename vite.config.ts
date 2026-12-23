@@ -33,6 +33,22 @@ const offlineFiles: Plugin = {
   },
 };
 
+/** The content policy in public/_headers gets the fingerprints of the page's own scripts and the relays of src/net/link.ts. Nothing else may run or be called. */
+const policy: Plugin = {
+  name: 'policy',
+  apply: 'build',
+  closeBundle() {
+    if (!existsSync(`${out}/index.html`)) return;
+    const scripts = [...readFileSync(`${out}/index.html`, 'utf8').matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    const relays = [...new Set(readFileSync('src/net/link.ts', 'utf8').match(/wss:\/\/[\w.-]+/g))];
+    if (!relays.length) return this.error('No relays in src/net/link.ts. Look at policy in vite.config.ts, or nobody can join a room.');
+    const headers = readFileSync('public/_headers', 'utf8').replace('SCRIPTS', scripts.join(' ')).replace('RELAYS', relays.join(' '));
+    if (/SCRIPTS|RELAYS/.test(headers) || !headers.includes(`connect-src 'self' data: ${relays[0]}`)) return this.error('The policy in public/_headers has changed shape. Look at policy in vite.config.ts.');
+    if (headers.split('\n').some((line) => line.length > 2000)) return this.error('Cloudflare takes 2000 letters a line in _headers.');
+    writeFileSync(`${out}/_headers`, headers);
+  },
+};
+
 /** The physics engine comes as 4 MB of text inside its script. In the build it is a file of its own: a quarter less to download, and nothing to decode. */
 const physicsFile: Plugin = {
   name: 'physics-file',
@@ -96,7 +112,7 @@ const rightTime: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [place, rootIcon, rightTime, physicsFile, lightFiles, earlyFiles, offlineFiles],
+  plugins: [place, policy, rootIcon, rightTime, physicsFile, lightFiles, earlyFiles, offlineFiles],
   worker: { format: 'es', plugins: () => [physicsFile] },
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
 });

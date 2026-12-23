@@ -21,7 +21,9 @@ const LIMITS = {
 const none = (status) => new Response(null, { status });
 /** Static files answer a request for a part of a file with the whole of it, and Apple's link preview then drops the film. */
 async function part(req, file) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   const headers = new Headers(file.headers);
+  headers.set('x-content-type-options', 'nosniff'); // public/_headers does not reach what comes from here.
   headers.set('accept-ranges', 'bytes');
   const [, a, b] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '') ?? [];
   if (file.status !== 200 || !(a || b)) return new Response(req.method === 'HEAD' ? null : file.body, { status: file.status, headers });
