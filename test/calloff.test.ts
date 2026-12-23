@@ -44,6 +44,16 @@ describe('calling it a night', () => {
     expect(calledOff(world)).toBe(true);
     s.end();
   });
+  it('is over as an offer once the engine runs', () => {
+    const s = match('survivor');
+    expect(s.mayCallOff).toBe(true);
+    Object.assign(s.game.world, { engine: 1, sailing: 20 });
+    expect(s.mayCallOff).toBe(false);
+    s.callOff();
+    s.tick(idleInput(0));
+    expect(s.game.world.phase).toBe('play');
+    s.end();
+  });
   it('wins nobody a match who does it', () => {
     const k = match('killer');
     k.callOff();

@@ -404,6 +404,8 @@ function run(now: number): void {
     if (session && playing && !finished) interact.press(input, session.world, session.me);
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
+    // The engine may start while the pause is open.
+    if (!$('calloff').hidden && !(session as HostSession | undefined)?.mayCallOff) offerEnd();
   }
 }
 

@@ -219,9 +219,9 @@ export class HostSession implements Session {
     return this.ended || this.night ? undefined : saveGame(this.game);
   }
 
-  /** Whether I may end it for everybody: whoever plays the killer would win that way. */
+  /** Whether I may end it for everybody: whoever plays the killer would win that way, and with the engine running there is an ending already. */
   get mayCallOff(): boolean {
-    return !this.night && this.game.world.phase !== 'over' && this.game.world.players[this.me]?.role !== 'killer';
+    return !this.night && this.game.world.phase !== 'over' && this.game.world.engine < 1 && this.game.world.players[this.me]?.role !== 'killer';
   }
   /** Other people are in it. */
   get crowd(): boolean {
