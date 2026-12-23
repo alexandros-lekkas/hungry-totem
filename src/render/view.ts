@@ -541,7 +541,7 @@ export class View {
   private seeThrough(p: Player | undefined, prey: Player | undefined, dt: number): void {
     const { camera } = this;
     const h = HOLE.value;
-    const hunts = p?.role === 'killer' && !this.still && !this.finale.on;
+    const hunts = p?.role === 'killer' && !this.still && !this.finale.on && !this.eye.inside;
     if (hunts) camera.updateMatrixWorld();
     const at = hunts && prey && AHEAD.set(prey.x, prey.y + 0.85, prey.z).applyMatrix4(camera.matrixWorldInverse);
     const clear = !!at && at.z < -1 && clearLine(p!, prey!);

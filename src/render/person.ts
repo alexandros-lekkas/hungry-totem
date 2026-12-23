@@ -1,4 +1,5 @@
 /** People: puts a body on its bones and holds what they hold. How they move is in motion.ts. */
+import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose } from '../sim/move';
@@ -112,6 +113,7 @@ export class Person {
   private own?: FirstPerson;
   private signs?: Signs;
   private face: Face;
+  private mark?: Mark;
   private size: number;
   private f: Frame;
   private motion: Motion;
@@ -167,6 +169,7 @@ export class Person {
     const e = body.outfit.eyes;
     this.face = new Face(body, e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
     this.bones[HEAD].add(this.face.eyes);
+    if (!killer) this.mark = new Mark(this.root, this.face.eyes, body.material, sideOf(this.f.hand, 0));
     if (body.weapon) {
       this.weapon = new THREE.Mesh(body.weapon, HELD);
       this.weapon.castShadow = true;
@@ -178,6 +181,7 @@ export class Person {
   /** Before this person is dropped: their own shapes leave the graphics card. */
   dispose(): void {
     this.face.dispose();
+    this.mark?.dispose();
     this.mesh.skeleton.dispose();
     this.stained?.geometry.dispose();
     (this.stained?.material as THREE.Material | undefined)?.dispose();
@@ -222,11 +226,12 @@ export class Person {
 
     const loose = p.limp > 0;
     this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');
+    this.mark?.update(p, dt, time);
     // Weak machines go without your own shadow.
     this.mesh.castShadow = !this.ghost;
     this.mesh.visible = !(this.first && (this.ghost || PLAIN));
     // Through your own eyes only the shadow of your body is there.
-    if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.body.material;
+    if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.mark?.skin ?? this.body.material;
     this.grab.age += dt;
     if (p.carry < 0) this.grab.thing = undefined;
     this.stain(p.paint ?? 0);

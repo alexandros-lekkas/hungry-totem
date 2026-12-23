@@ -239,10 +239,12 @@ describe('the traitor', () => {
     moveTo(a, m.x, m.z);
     const told = () => game.events.filter((e) => e.type === 'ping' && e.why === 'reveal');
     game.events = [];
-    // Too far off to know, and it costs nothing.
+    // Too far off to know where they are: at most a scream somewhere else (weight.test.ts).
     game.world.players.slice(2).forEach((p) => moveTo(p, m.x + 30, m.z));
     tap(game, 1, { feed: true });
-    expect([told().length, a.trick]).toEqual([0, 0]);
+    for (const e of told()) expect(dist(e as never, b)).toBeGreaterThan(3);
+    game.events = [];
+    a.trick = 0;
     moveTo(b, m.x + 5, m.z);
     tap(game, 1, { feed: true });
     expect(told()).toHaveLength(1);
@@ -266,6 +268,7 @@ describe('the traitor', () => {
   it('wins with the killer, wherever they are when it ends', () => {
     const { game, a } = plot();
     a.status = 'escaped';
+    a.paid = true;
     game.world.players.slice(2).forEach((p) => (p.status = 'ghost'));
     expect(didWin(a, game.world.players)).toBe(true);
     game.world.players.slice(2).forEach((p) => (p.status = 'escaped'));

@@ -26,16 +26,21 @@ describe('who wins', () => {
   const players = (roles: string) => roles.split(' ').map((w, id) => {
     const role: Role = w[0] === 'K' ? 'killer' : w[0] === 'T' ? 'traitor' : 'survivor';
     const status: Status = w[1] === '+' ? 'escaped' : w[1] === '-' ? 'ghost' : 'up';
-    return { id, role, status } as Player;
+    return { id, role, status, paid: w[2] === '$' } as Player;
   });
-  /** K killer, T traitor, S survivor; + got away, - died. Then: does the killer win, and the traitor? */
+  /** K killer, T traitor, S survivor; + got away, - died, $ did all the totem asked. Then: does the killer win, and the traitor? */
   it.each([
     ['K S- S- S-', true], ['K S+ S- S-', true], ['K S+ S+ S-', false], ['K S+ S+ S+', false],
     ['K S+ S-', false], ['K S-', true], ['K S+', false],
-    ['K T+ S- S- S-', true], ['K T- S- S- S-', true], ['K T+ S+ S+ S-', false], ['K T+ S+ S- S-', true],
+    ['K T+$ S- S- S-', true], ['K T-$ S- S- S-', true], ['K T+$ S+ S+ S-', false], ['K T+$ S+ S- S-', true],
   ])('%s', (roles, dark) => {
     const all = players(roles);
     for (const p of all) expect(didWin(p, all), `${p.id} ${p.role}`).toBe(p.role === 'survivor' ? p.status === 'escaped' : dark);
+  });
+
+  it('not a traitor who still owes the totem', () => {
+    const all = players('K T+ S- S- S-');
+    expect(all.map((p) => didWin(p, all))).toEqual([true, false, false, false, false]);
   });
 });
 
@@ -57,7 +62,8 @@ describe('a match ends', () => {
     game.world.players.slice(1, 4).forEach(bleed);
     run(game, 0.5);
     expect(game.world.phase).toBe('over');
-    expect(winners(game)).toEqual(['P0', 'P4']);
+    // The totem got nothing for its trouble, so neither does he.
+    expect(winners(game)).toEqual(['P0']);
   });
 
   it('when the boat leaves: whoever is on it got away, whoever is not has lost', () => {

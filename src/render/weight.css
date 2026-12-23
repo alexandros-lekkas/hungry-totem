@@ -1,0 +1,42 @@
+/* The totem's offer and what is owed (weight.ts). Two pictures, low enough to see past: the world does not stop. */
+#bargain { position: absolute; inset: 0; pointer-events: none; }
+#bargain [hidden], #bargain[hidden] { display: none; }
+#bargain .edge { position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity 0.5s; background: radial-gradient(ellipse 74% 74% at center, transparent 58%, #1f7a2c66 88%, #0c3d14d0 116%); }
+#bargain .edge:is([data-mark=asked], [data-mark=flare]) { opacity: 1; }
+/* Your own hands are out of sight, so this is how you know what the others see. */
+#bargain .edge[data-mark=wet] { opacity: 0.45; }
+#bargain .offer { position: absolute; left: 50%; bottom: max(14%, 122px); translate: -50% 0; display: flex; gap: min(16vw, 230px); animation: bargain-in 0.35s cubic-bezier(0.2, 1.5, 0.4, 1); }
+#bargain .offer::after { content: ''; position: absolute; left: 50%; bottom: -26px; width: 340px; height: 7px; border-radius: 4px; translate: -50% 0; transform: scaleX(var(--left)); background: #6fe07c; box-shadow: 0 0 0 3px var(--ui-edge), 0 0 14px #4dff6288; }
+#bargain button { position: relative; display: grid; justify-items: center; align-content: center; gap: 7px; width: 216px; height: 214px; padding: 12px 12px 68px; pointer-events: auto; border: 0 solid transparent; border-image: url(../ui/plank.svg) 27 28 32 28 fill / 27px 28px 32px 28px; font: 400 25px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: 0 2px 0 var(--ui-edge); }
+#bargain .yes { color: #a5f2a4; filter: drop-shadow(0 0 13px #4dff6270); }
+#bargain .no { padding-bottom: 20px; }
+#bargain .deaf button { opacity: 0.6; }
+#bargain button > div { display: flex; align-items: center; gap: 6px; height: 66px; }
+#bargain i { display: block; width: 62px; height: 62px; font-style: normal; }
+#hud #bargain i > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+#hud #bargain button > div > svg { width: 28px; height: 28px; }
+#bargain em { display: flex; align-items: center; gap: 4px; height: 32px; font-style: normal; }
+#hud #bargain em > :not(b) { width: 32px; height: 32px; object-fit: contain; }
+#bargain em b { font-weight: 400; margin-left: 5px; }
+/* What yes costs, on a tag of its own under the card. */
+#bargain button > s { position: absolute; left: 50%; bottom: 17px; translate: -50% 0; padding: 3px 0; width: calc(100% - 30px); display: grid; justify-items: center; border-radius: 12px; text-decoration: none; background: #a32a1c; box-shadow: 0 0 0 3px var(--ui-edge); }
+#bargain button > s i { width: 44px; height: 44px; }
+#bargain button > s::after { content: ''; position: absolute; left: calc(50% - 27px); width: 54px; top: 23px; height: 6px; border-radius: 3px; rotate: -40deg; background: #ffe7d0; box-shadow: 0 0 0 2px var(--ui-edge); }
+#bargain kbd { position: absolute; left: -14px; top: -16px; }
+#bargain .owes { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 30px; background: #1b2a1ccc; box-shadow: 0 0 0 2.5px #4f8f55; font: 400 22px / 1 var(--ui-cut); color: var(--ui-paper); }
+#bargain .owes i { width: 38px; height: 38px; }
+#hud #bargain .owes > svg { width: 20px; height: 20px; color: #a5f2a4; }
+#bargain .owes kbd { position: static; }
+.fingers #bargain .offer { gap: 12px; bottom: 30%; }
+.fingers #bargain button { width: 138px; height: 164px; padding: 6px 6px 54px; gap: 4px; font-size: 17px; }
+.fingers #bargain i { width: 38px; height: 38px; }
+.fingers #bargain .no { padding-bottom: 14px; }
+.fingers #bargain button > div { height: 40px; }
+.fingers #hud #bargain em > :not(b) { width: 26px; height: 26px; }
+.fingers #bargain button > s i { width: 34px; height: 34px; }
+.fingers #bargain button > s::after { top: 19px; }
+/* F over its button and not on the first heart. */
+#hud[data-role=traitor] #trick kbd { left: 17px; top: -26px; }
+@keyframes bargain-in { from { opacity: 0; transform: translateY(24px) scale(0.9); } }
+/* Upright, the jump button lies where the sign would. */
+@media (orientation: portrait) { .fingers #bargain .owes { bottom: 27%; } }

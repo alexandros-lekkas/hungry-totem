@@ -9,6 +9,7 @@ import {
 import { capOf, type Deed } from './settings';
 import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
+import { victim } from './sim/offer';
 import { knows } from './known';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
@@ -390,11 +391,12 @@ export class Hud {
     const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     const lesson = { fisherman: 'hook', whisper: 'lie', boo: 'ghost' }[trick as string] ?? 'trap';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer), boo: 'ghost' }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
+    const cry = trick === 'whisper' && !victim(world, p);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: cry ? 'noise' : face(this.killer), boo: 'ghost' }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
-    const near = trick === 'boo' ? full === 100 && !knows('ghost') : own && (own.on.kind !== 'self' || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
+    const near = trick === 'boo' ? full === 100 && !knows('ghost') : own && (own.on.kind !== 'self' || own.dark || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
     $('trick').classList.toggle('dead', trick === 'boo');
     $('trick').classList.toggle('lit', !!near);
     this.teachLie(world, own, time);

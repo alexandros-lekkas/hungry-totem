@@ -55,6 +55,9 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
   const chase = new Map();
   const seen = w.players.map((p) => ({ hp: p.hp, status: p.status, carry: p.carry, food: p.food, limp: 0, hiding: -1, swings: 0, busy: 6, dull: 0, stir: 6, quiet: 0, live: 6, states: {}, finds: new Set(), places: new Set(), friends: new Map(), dullEnd: 0, haunts: 0, ghostTime: 0, up: 0 }));
   const kept = new Map();
+  // The totem's offers: who, when, what they said, and what became of it.
+  const deals = [];
+  const deal = w.players.map((p) => ({ asked: 0, role: p.role }));
   tell(`${players} players, ${w.killerLook}. ${w.players.map(who).join(', ')}`);
   const busy = (id) => {
     const m = seen[id];
@@ -127,6 +130,27 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     for (const v of w.vaults ?? []) if (!touched.has(v) && Math.max(...v.turned) > 0) touched.set(v, w.time - 6), by.set(v, w.players.filter((p) => p.role !== 'killer').reduce((a, b) => (dist(a, sim.LOCKS[0]) < dist(b, sim.LOCKS[0]) ? a : b)).id);
     if (w.twist) nightly(s, w, game.events, tell, who);
     game.events = [];
+    if (game.weight) for (const p of w.players) {
+      const m = deal[p.id];
+      const asked = p.deal === 1 || p.deal === 2;
+      if (asked && !m.asked) {
+        deals.push({ id: p.id, at: w.time, left: p.deal === 2, hp: p.hp, said: 'nothing', deeds: [], caught: 0, confessed: 0, paid: 0 });
+        tell(`   the totem asks ${p.name}${p.deal === 2 ? ' (left behind)' : ''}, ${p.hp} hearts`);
+        live(p.id);
+      }
+      const d = deals.findLast((o) => o.id === p.id);
+      if (m.asked && !asked && w.phase === 'play') {
+        d.said = p.role === 'traitor' ? 'yes' : p.mark > 0 && p.dealTime === 0 && m.asked > 0 && d.last > 0.02 ? 'no' : 'nothing';
+        tell(`   ${p.name} says ${d.said}`);
+        live(p.id);
+      }
+      if (asked) d.last = p.dealTime;
+      if (m.role === 'traitor' && p.role === 'survivor') (d.confessed = w.time), tell(`${p.name} CONFESSES`);
+      if (p.caught && !d.caught) (d.caught = w.time), tell(`${p.name} is UNMASKED`);
+      if (p.deal === 5 && !d.paid) (d.paid = w.time), tell(`${p.name} has paid`);
+      m.asked = asked ? 1 : 0;
+      m.role = p.role;
+    }
     if (w.phase === 'reveal') continue;
     const k = game.killer;
     for (const p of w.players) {
@@ -263,7 +287,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     ...s, gaps, minutes, seed, players, look: w.killerLook, time: w.time - 6, finished: w.phase === 'over', away, crew: crew.length,
     killerWon: didWin(k, w.players, alone(w)), traitor: !!sneak, traitorWon: !!sneak && didWin(sneak, w.players, alone(w)),
     empty: w.players.map((p) => Math.max(0, ...gaps.filter((g) => g.id === p.id).map((g) => g.long))), quiet: living.map((m) => m.quiet), fates: crew.map((p) => p.status), close: dist(k, sim.BOAT) < 20, behind: crew.filter((p) => p.status === 'up').map((p) => Math.round(dist(p, sim.BOAT))), sailed: s.sailAt, dull: living.map((m) => m.dull), dullAt: living.map((m) => m.dullEnd), killerDull: seen[k.id].dull,
-    caught: !!sneak?.caught, ghostTime: seen.map((m) => m.ghostTime), haunts: seen.reduce((n, m) => n + m.haunts, 0), lines,
+    caught: !!sneak?.caught, deals, acts: game.weight?.acts.map((a) => ({ ...a })) ?? [], ghostTime: seen.map((m) => m.ghostTime), haunts: seen.reduce((n, m) => n + m.haunts, 0), lines,
   };
 }
 
@@ -448,6 +472,20 @@ function report(all) {
     }
     console.log(`over 30 s with no choice, find or threat: ${Math.round((100 * lost) / all.reduce((a, r) => a + r.minutes, 0))}% of all play.`,
       Object.entries(kinds).sort((a, b) => b[1].s - a[1].s).map(([k, v]) => `${k} ${v.n.toFixed(1)}x ${Math.round(v.s)}s`).join(', '));
+  }
+  if (all.some((r) => r.deals?.length)) {
+    const deals = all.flatMap((r) => r.deals.map((d) => ({ ...d, r })));
+    const yes = deals.filter((d) => d.said === 'yes');
+    const did = (d, whats) => d.r.acts.some((a) => a.by === d.id && whats.includes(a.what) && a.at >= d.at);
+    const steal = (d) => did(d, ['stole', 'stopped']);
+    const tell = (d) => did(d, ['told']);
+    const won = (d) => !d.confessed && d.r.traitorWon;
+    console.log(`offers: ${deals.length} in ${all.length} matches (none in ${pc(all, (r) => !r.deals.length)}), first at ${Math.round(part(all.flatMap((r) => r.deals.slice(0, 1).map((d) => d.at)), 0.5))} s; yes ${pc(deals, (d) => d.said === 'yes')}, no ${pc(deals, (d) => d.said === 'no')}, left behind ${deals.filter((d) => d.left).length}`);
+    console.log(`signed ${yes.length}: a deed ${pc(yes, (d) => steal(d) || tell(d))}, stole ${pc(yes, steal)}, told ${pc(yes, tell)}, both ${pc(yes, (d) => d.paid)}, unmasked ${pc(yes, (d) => d.caught)}, confessed ${pc(yes, (d) => d.confessed)}, won ${pc(yes, won)}, won of paid ${pc(yes.filter((d) => d.paid), won)}, taken off the boat ${pc(yes, (d) => did(d, ['taken']))}`);
+    for (const [name, list] of [['someone signed', all.filter((r) => r.deals.some((d) => d.said === 'yes'))], ['nobody signed', all.filter((r) => !r.deals.some((d) => d.said === 'yes'))]]) console.log(`${name}: ${list.length} matches, survivors win ${pc(list, (r) => !r.killerWon)}`);
+    const acts = {};
+    for (const r of all) for (const a of r.acts) acts[a.what] = (acts[a.what] ?? 0) + 1 / all.length;
+    console.log('acts per match:', Object.entries(acts).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
   }
   console.log('per match:', Object.entries(uses).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', '));
 }

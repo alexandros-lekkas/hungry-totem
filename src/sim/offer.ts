@@ -2,6 +2,7 @@
  * What the keys would do for one player right now, on what, and what is missing if they would do nothing. Pure logic, and
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
+import { Deal, cryAt } from './weight';
 import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
@@ -177,6 +178,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
     }
     const friend = p.trick <= 0 ? victim(world, p) : undefined;
     if (friend && facing(p, friend) < 0.6) return { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: `face-${world.killerLook}`, dark: true, text: `Tell the killer where ${friend.name} is` };
+    if (!friend && p.trick <= 0 && !victim(world, p) && cryAt(p)) return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'noise', dark: true, text: 'Scream over there' };
   }
   if (p.role !== 'killer' || p.trick > 0 || p.windup > 0 || p.carry >= 0 || p.grip >= 0) return undefined;
   // Something to leave here needs no sign in the middle: the button says it, and somebody may be standing there.
@@ -231,12 +233,13 @@ function loose(world: World, p: Player, far: number): number {
 export interface Refusal { on?: Thing; at?: Offer['at']; lacks: string; /** There, but it does not help now. */ full?: boolean }
 /** Why nothing happened, as a picture. */
 export function refusal(world: World, p: Player, key: Key): Refusal | undefined {
-  if (world.phase !== 'play' || p.limp > 0) return undefined;
+  // While the totem asks, F and E are the answer (weight.ts).
+  if (world.phase !== 'play' || p.limp > 0 || p.deal === Deal.asked || p.deal === Deal.left) return undefined;
   if (unarmed(world, p)) return { lacks: 'lock', full: true };
   if (key === 'G') return p.carry < 0 && p.grip < 0 ? { lacks: 'take' } : undefined;
   if (key === 'F') {
     if (p.trick > 0 && (p.role !== 'survivor' || p.status === 'ghost')) return { lacks: 'wait', full: true };
-    if (p.role === 'traitor' && !p.caught) return victim(world, p) ? undefined : { lacks: 'people' };
+    if (p.role === 'traitor' && !p.caught) return victim(world, p) || cryAt(p) ? undefined : { lacks: 'people' };
     return p.status === 'up' && p.role === 'survivor' && !p.food ? { lacks: 'coconut' } : undefined;
   }
   if (key !== 'E' || p.status !== 'up') return undefined;

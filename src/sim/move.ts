@@ -68,6 +68,8 @@ export interface Mover extends Vec2 {
   load?: number;
   /** What the killer passes for right now (gimmick.ts). */
   guise?: number;
+  /** What the totem asks (weight.ts). An answer must not turn the body, or everybody could see which one it was. */
+  deal?: number;
   /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. */
   grip: number;
   heldBy: number;
@@ -163,7 +165,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.stun = Math.max(0, p.stun - dt);
   p.poseTime += dt;
   p.rest += dt;
-  p.face = input.act || input.feed || input.emote ? 0.45 : Math.max(0, p.face - dt);
+  p.face = input.act || (input.feed && p.deal !== 1 && p.deal !== 2) || input.emote ? 0.45 : Math.max(0, p.face - dt);
   const pressed = input.jump && !p.jumpHeld;
   p.jumpHeld = input.jump;
   // Pressed while climbing or reeling, it waits until you can.

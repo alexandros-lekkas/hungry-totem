@@ -8,14 +8,16 @@
  * killer walks) are hints: only the holder hears them, and they may be lies. Everything else may only use
  * what that player can already see. Never pick a line by somebody else's role.
  */
+import { Deal, type Act, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
+import { ownOffer } from './sim/offer';
 import { BOAT, DECOR, HIDING_SPOTS, PLACES, dist, makeRng, nearestPlace, type Place } from './sim/island';
 
 /** How hungry the totem sounds. It is also the only sign of how much it lies. */
 export type Mood = 0 | 1 | 2 | 3;
 
 /** What a hint is about, so the screen can draw it next to the words. */
-export type Sign = 'fuel can' | 'battery' | 'propeller' | 'hunter' | 'eye' | 'snake' | 'yell';
+export type Sign = 'fuel can' | 'battery' | 'propeller' | 'hunter' | 'eye' | 'snake' | 'yell' | 'deal';
 
 export const moodOf = (belly: number): Mood => (belly >= 62 ? 0 : belly >= 36 ? 1 : belly >= 18 ? 2 : 3);
 
@@ -54,6 +56,22 @@ const DEAL = [
   'They would leave you here. I asked. So leave them first.',
   'Psst. My boat has one seat. Keep the others off theirs.',
 ];
+/** The offer, by what hurts. Each says what yes brings, and what it costs. */
+const OFFER = {
+  hurt: ['Have a heart. It costs one friend. Perhaps your seat, too.', 'That looks sore. Give me a friend. If the rest leave, you stay.', 'You could use a heart. I want a friend for it, and maybe your seat.'],
+  alone: ['Nobody came for you. Shall he go to them? If they leave, you stay.', 'All alone? I can send him to them. It may cost you the boat.', 'They\'re together. You\'re not. Give me one, and maybe your seat.'],
+  left: ['They\'re leaving without you. I can stop that boat. I keep your seat.', 'Hear the engine? I can make it cough. Your seat is mine, then.', 'There goes your seat. I can stop it. Then you owe me.'],
+};
+const SIGNED = ['Lovely. You\'ll never get tired of this. For a while.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'Done. Dave took much longer.'];
+const REFUSED = ['Suit yourself. Keep the heart.', 'How noble. I\'ll ask somebody less so.', 'Fine. I\'ll remember you said that. I won\'t mention it.'];
+const WANT_TELL = ['You owe me a friend. Go and stand near one.', 'Now show him one of them. Get close first.', 'Pick a friend. The slow one, if you like.'];
+const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now unmend the boat. One piece will do.'];
+const PAID = ['Good. If most of them leave, you stay here with me.', 'One down. Now keep that boat here, or I keep you.', 'Nice hands. The boat stays, or you do.'];
+/** The first time nobody is near who could be told on. */
+const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
+const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];
+/** Said about the bargain, so never held back like small talk. */
+const BARGAIN: string[][] = [...Object.values(OFFER), SIGNED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
 const WAKE: Record<KillerLook, string[]> = {
   fisherman: ['No fish again? Then bring me those.', 'Up. The tide brought people.', 'You owe me a dinner. There it goes, running.'],
   clown: ['Your audience is here. They think they can leave.', 'Curtain. And lock the doors this time.', 'Someone came to the show. Don\'t let them go early.'],
@@ -574,6 +592,9 @@ interface Before {
   hold: number;
   bot: boolean;
   caught: boolean;
+  role: Player['role'];
+  deal: number;
+  dealTime: number;
   snared: number;
   heldBy: number;
 }
@@ -634,6 +655,9 @@ export class Story {
   /** Lines from the last matches in this browser, kept for when nothing else is left. */
   private stale = memory();
   private temptAt = 75;
+  /** Whom it will soon tell what it wants. */
+  private owes = new Map<number, number>();
+  private taughtCry = new Set<number>();
   private downSince: Record<number, number> = {};
   private haunt = new Map<number, number>();
   private pages: { x: number; z: number; text: string }[] | undefined;
@@ -714,7 +738,7 @@ export class Story {
       if (time > s.until) continue;
       const line = typeof s.lines === 'string' ? s.lines : this.fresh(s.lines);
       if (!line) continue;
-      this.send(to, fill(line, s.words), s.by ? { by: s.by } : [YELL, YELL_FRIEND, YELL_KILLER].includes(s.lines as string[]) ? { about: 'yell' } : {});
+      this.send(to, fill(line, s.words), s.by ? { by: s.by } : [YELL, YELL_FRIEND, YELL_KILLER].includes(s.lines as string[]) ? { about: 'yell' } : BARGAIN.includes(s.lines as string[]) ? { about: 'deal' } : {});
     }
   }
 
@@ -731,7 +755,7 @@ export class Story {
     if (this.done) return;
     if (w.phase === 'over') {
       this.done = true;
-      this.game.events.push({ type: 'end', ...this.ending() });
+      this.game.events.push({ type: 'end', ...this.ending(), acts: this.game.weight.acts });
       remember(this.used);
       return;
     }
@@ -746,6 +770,7 @@ export class Story {
     this.watchTotem(w, dt);
     this.watchBoat(w);
     this.readNotes(w);
+    this.dun(w);
     this.tempt(w);
     this.whisper(w);
     this.utter();
@@ -882,6 +907,7 @@ export class Story {
           this.say(p.id, p.role === 'traitor' ? DEAL_SAVED : UP_SELF, 6, { name: friend.name }, 1);
         }
       }
+      if (p.deal !== old.deal || p.role !== old.role) this.bargain(p, old);
       if (p.caught && !old.caught) {
         this.news('Somebody was caught at the boat');
         this.say(p.id, CAUGHT_OUT, 8, {}, 1);
@@ -1225,6 +1251,33 @@ export class Story {
 
   // --- The traitor --------------------------------------------------------------------------------------------------------
 
+  /** Only the one it bargains with ever hears these. */
+  private bargain(p: Player, old: Before): void {
+    if (this.game.world.phase !== 'play') return;
+    const asked = (d: number) => d === Deal.asked || d === Deal.left;
+    if (asked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
+    if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, SIGNED, 9, {}, 0.2);
+    else if (p.role !== 'traitor' && old.role === 'traitor') this.say(p.id, CONFESSED, 9, {}, 0.6);
+    else if (asked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) this.say(p.id, REFUSED, 8, {}, 0.2);
+    else if (p.deal === Deal.paid) this.say(p.id, PAID, 8, {}, 1.5);
+    if (p.deal === Deal.tell || p.deal === Deal.steal) this.owes.set(p.id, this.game.world.time + 6);
+  }
+
+  /** What it wants, said once it has let that sink in. */
+  private dun(w: World): void {
+    for (const p of w.players) {
+      if (p.role !== 'traitor' || p.deal !== Deal.paid || this.taughtCry.has(p.id) || ownOffer(w, p)?.does !== 'noise') continue;
+      this.taughtCry.add(p.id);
+      this.say(p.id, CRY, 7, {}, 1, 12);
+    }
+    for (const [id, at] of this.owes) {
+      if (w.time < at) continue;
+      this.owes.delete(id);
+      const { deal } = w.players[id];
+      if (deal === Deal.tell || deal === Deal.steal) this.say(id, deal === Deal.tell ? WANT_TELL : WANT_STEAL, 7, {}, 0, 12);
+    }
+  }
+
   /** Only the traitor ever hears these. */
   private tempt(w: World): void {
     if (w.time < this.temptAt) return;
@@ -1380,6 +1433,10 @@ export class Story {
     const away = guests.filter((q) => q.status === 'escaped');
     const traitor = w.players.find((q) => q.role === 'traitor');
     const totemHere = this.game.totem.holder === p.id;
+    const { acts } = this.game.weight;
+    const did = (what: What) => acts.find((a) => a.what === what && a.by === p.id);
+    const had = (what: What) => acts.find((a) => a.what === what && a.to === p.id && a.by !== p.id);
+    const whom = (a: Act | undefined, way: 'by' | 'to') => (a ? name(a[way]) : '');
     if (p.role === 'killer') {
       const kept = guests.length - away.length;
       const n = big(count(kept));
@@ -1396,6 +1453,11 @@ export class Story {
     if (p.role === 'traitor') {
       const helper = t.savedBy.length ? name(t.savedBy[0]) : '';
       return [
+        ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')} for a heart. The totem kept the seat.`],
+        ['taken', did('taken'), this.vary(['Sat down in the boat. The totem had other plans.', 'Had a seat. The totem wanted it back.'])],
+        ['told', did('told') && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
+        ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],
+        ['cried', did('cried') && !t.stole.length, 'Screamed for help from an empty bush. Was fine.'],
         ['t0', p.caught && t.stole.length, `Caught with the ${t.stole.at(-1)}. Still says it was Dave.`],
         ['t1', away.length === 0 && p.status === 'escaped', 'Took the boat alone, as agreed. Waved.'],
         ['sold', t.stole.length && helper, `Stole the ${t.stole[0]}. ${helper} still stopped to help.`],
@@ -1415,8 +1477,11 @@ export class Story {
     const helper = t.savedBy.map((id) => w.players[id]).findLast((q) => q.status !== 'escaped');
     if (p.status === 'escaped') {
       return [
+        ['soldby', had('told'), `Sold by ${whom(had('told'), 'by')} for a heart. Got home anyway.`],
         ['aboard', totemHere, this.vary(['Took the totem home. Nobody checked the bag.', 'Brought back a souvenir. It\'s asking about dinner.'])],
         ['sold', sold, `Saved ${traitor?.name}. Didn\'t know. Knows now.`],
+        ['confessed', did('confessed'), `Sold everyone. Told ${whom(did('confessed'), 'to')}. Came home anyway.`],
+        ['leaver', did('left'), `Left early. ${whom(did('left'), 'to')} watched the lights go.`],
         ['back', t.ghostAt, this.vary(['Died once. Didn\'t care for it.', 'Was eaten. Came back. Wants a partial refund.', 'Got home. Still a bit see-through.'])],
         ['alone', away.length === 1 && guests.length > 2, this.vary(['Got away alone. Tells it as a team effort.', 'One of a group of ' + count(guests.length) + '. Takes single rooms now.'])],
         ['owes', helper, `${helper?.name} went back for them. ${helper?.name} is still there.`],
@@ -1440,6 +1505,10 @@ export class Story {
     const first = died && !w.players.some((q) => q !== p && this.tales[q.id].ghostAt && this.tales[q.id].ghostAt < t.ghostAt) && t.ghostAt > 0;
     return [
       ['betrayed', ungrateful !== undefined, this.vary([`Saved ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} left.`, `Went back for ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} waved from the boat.`])],
+      ['leftby', had('left'), `${whom(had('left'), 'by')} didn\'t wait.`],
+      ['soldby', died && had('told'), `${whom(had('told'), 'by')} told him where to look.`],
+      ['confessed', did('confessed'), `Gave the deal back. Told ${whom(did('confessed'), 'to')}. Stayed.`],
+      ['gave', died && did('gave'), `Gave ${whom(did('gave'), 'to')} the last coconut.`],
       ['close', died && d && d.left < 12, `Fell ${count(steps(d?.left ?? 0))} steps from the boat.`],
       ['sold', sold, `Saved ${traitor?.name}, who had sold them already.`],
       ['missed', !died && dist(p, BOAT) < 32 && away.length + (traitor?.status === 'escaped' ? 1 : 0) > 0, `${big(count(steps(dist(p, BOAT))))} steps from the boat. ${w.killerLook === 'hermit' ? 'That\'s how the hermit started.' : this.vary(['Counts them at night.', 'Went back for a towel.', 'Will not discuss it.'])}`],
@@ -1503,5 +1572,5 @@ function remember(used: Set<string>): void {
 }
 
 const copy = (p: Player): Before => ({
-  status: p.status, hp: p.hp, hiding: p.hiding, carry: p.carry, food: p.food, limp: p.limp, hold: p.hold, bot: p.bot, caught: p.caught, snared: p.snared, heldBy: p.heldBy,
+  status: p.status, hp: p.hp, hiding: p.hiding, carry: p.carry, food: p.food, limp: p.limp, hold: p.hold, bot: p.bot, caught: p.caught, role: p.role, deal: p.deal, dealTime: p.dealTime, snared: p.snared, heldBy: p.heldBy,
 });

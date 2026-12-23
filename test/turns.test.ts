@@ -110,17 +110,8 @@ describe('the killer', () => {
 });
 
 describe('the traitor', () => {
-  it('is a person when three or more are not the killer, and anybody when there are fewer', () => {
-    expect(Math.max(...dealt(seats(4), 'traitor'))).toBeLessThan(4);
-    expect(kinds(dealt(seats(3), 'traitor', 120))).toEqual([-1, 0, 1, 2, 3, 4]);
-  });
-
-  it('is there just as often either way', () => {
-    const times = LONG ? 200 : 90;
-    const share = (persons: number) => dealt(seats(persons), 'traitor', times).filter((i) => i >= 0).length / times;
-    // The same numbers are drawn, so it is there in the very same matches.
-    expect([share(3), share(5)]).toEqual([share(1), share(1)]);
-    expect(Math.abs(share(1) - 0.6)).toBeLessThan(LONG ? 0.11 : 0.15);
+  it('is never dealt: the totem asks for one', () => {
+    for (const persons of [1, 3, 5]) expect(kinds(dealt(seats(persons), 'traitor', LONG ? 200 : 40))).toEqual([-1]);
   });
 });
 

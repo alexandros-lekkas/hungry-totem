@@ -22,6 +22,7 @@ import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } 
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { Story, type Mood, type Sign } from '../story';
+import { CONFESS_TIME, Weight, listener, type Act } from './weight';
 import type { Lesson } from './firstnight';
 
 export { PERSON, idleInput, movePlayer } from './move';
@@ -58,6 +59,14 @@ export interface Player extends Mover {
   snared: number;
   /** A traitor everyone knows about. */
   caught: boolean;
+  /** What the totem leaves on people, 0 to 3, or 4 while it flares (weight.ts). Loyal people get it too. */
+  mark: number;
+  /** Only their own: what the totem asks or wants (`Deal`), seconds to answer, and seconds it still looks after them. */
+  deal: number;
+  dealTime: number;
+  grace: number;
+  /** A traitor who did all it asked. Written when the match is over, never before. */
+  paid: boolean;
   /** What they are saying without words (emotes.ts), or 0, and how far up or down they point. */
   emote: number;
   tilt: number;
@@ -107,7 +116,7 @@ export type GameEvent =
   | { type: 'sound'; name: SoundName; x: number; z: number }
   | { type: 'news'; text: string }
   /** Only once the match is over. */
-  | { type: 'end'; lines: string[]; last: string };
+  | { type: 'end'; lines: string[]; last: string; acts?: Act[] };
 /** Only the killer is told of a 'reveal'. */
 export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot';
 export type SoundName =
@@ -171,8 +180,6 @@ export const BITE = 50;
 /** How long someone can hide before they cough. */
 export const BREATH = 18;
 export const SNARE_TIME = 3;
-/** How long after stealing a part a traitor can be caught for it. */
-const RED_HANDED = 25;
 const HOOK_WINDUP = 0.55;
 /** The hook flies where he looked this long before letting go. */
 const HOOK_SET = 0.2;
@@ -203,6 +210,8 @@ export const atHelm = (p: Mover) => p.pose !== Pose.swim && dist(p, BOAT) < BOAT
 export const CAST_OFF = 1;
 /** How much faster it then leaves. Friends ashore hear the horn and see the seconds run. */
 const HURRY = 9;
+/** And with a friend still ashore. */
+const DESERT = 3;
 /** A ghost who makes the killer jump this often while it hunts someone comes back. The hearts count them. */
 export const scaresFor = (players: number) => (players >= 6 ? 4 : 3);
 /** How near the killer a living friend must be for it to count. */
@@ -218,6 +227,8 @@ export interface Seat {
   wants?: Role;
   /** Has been the killer, and lets the others go first. Never leaves the host. */
   waits?: boolean;
+  /** Was sold or left behind in the last match. Never leaves the host either. */
+  owed?: boolean;
 }
 
 export class Game {
@@ -237,7 +248,6 @@ export class Game {
   private sailPing = 0;
   /** Who has not let go of E since the engine started, so nobody leaves early by accident. */
   private cranking = new Set<number>();
-  private thief = 0;
   private laid = new Map<number, number>();
   private hook?: { aim: number };
   /** How long each player has been hiding, and running with a part. */
@@ -264,6 +274,7 @@ export class Game {
   /** A click just before the arm is ready still counts. */
   private eager = new Map<number, number>();
   private emotes = new Emotes();
+  readonly weight: Weight;
   private nests = new Nests();
   private prowl = new Prowl();
   private gimmick = new Gimmick();
@@ -310,7 +321,13 @@ export class Game {
     this.physics = new Physics(this.world.props, this.world.items, players);
     setMovable(looseSolids(this.world));
     if (chance) this.rng = chance;
+    this.weight = new Weight(this, players.filter((p) => seats[p.id].owed).map((p) => p.id));
     this.story = new Story(this, chance ? Math.floor(chance() * 2 ** 32) : seed);
+  }
+
+  /** A secret number from 0 to 1. */
+  roll(): number {
+    return this.rng();
   }
 
   private pick<T>(list: readonly T[]): T {
@@ -329,6 +346,7 @@ export class Game {
     return {
       id, name: seat.name, bot: seat.bot, look: seat.look, role: 'survivor', status: 'up',
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0,
+      mark: 0, deal: 0, dealTime: 0, grace: 0, paid: false,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
       stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0,
@@ -343,11 +361,11 @@ export class Game {
     const next = friends.filter((p) => !seats[p.id].waits);
     const killer = wanting('killer') ?? this.pick(friends.length < 2 ? free : next.length ? next : friends);
     if (killer) killer.role = 'killer';
-    const others = (list: Player[]) => list.filter((p) => p !== killer);
-    // With three to choose from the traitor is a friend too. With fewer it can be anybody, or having no traitor among friends would be a clue.
-    const traitor = wanting('traitor')
-      ?? (players.length >= 5 && this.rng() < 0.6 ? this.pick(others(others(friends).length >= 3 ? friends : free)) : undefined);
+    // Nobody is dealt this any more: the totem asks (weight.ts). Only for practice, and for the first night.
+    const traitor = wanting('traitor');
     if (traitor && traitor !== killer) traitor.role = 'traitor';
+    // The draws that dealt one stay, so a seed still gives the island it always gave.
+    if (!traitor && players.length >= 5 && this.rng() < 0.6) this.rng();
   }
 
   /** A free spot near a place, in or out of doors, that can be walked to. */
@@ -447,7 +465,7 @@ export class Game {
     this.events.push({ type: 'sound', name, x: at.x, z: at.z });
   }
 
-  private ping(at: Vec2, why: PingWhy): void {
+  ping(at: Vec2, why: PingWhy): void {
     this.events.push({ type: 'ping', x: at.x, z: at.z, why });
   }
 
@@ -563,11 +581,11 @@ export class Game {
     if (w.phase !== 'play') return;
 
     w.killerWait = Math.max(0, w.killerWait - dt);
-    this.thief = Math.max(0, this.thief - dt);
     for (const p of w.players) this.tickPlayer(p, dt);
     this.tickTraps();
     this.tickTotem(dt);
     this.tickStalls(dt);
+    this.weight.step(dt);
     this.nests.step(w, dt);
     this.twists.step(dt);
     // A whole boat that nobody gets to starts by itself in the end, so that nobody can wait for ever.
@@ -596,7 +614,7 @@ export class Game {
       if (this.overdue > 60 || (w.sailing <= TICK && w.players.some((p) => p.status === 'up' && this.aboard(p)))) this.sail();
     }
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
-    if (playing.length === 0 && w.phase === 'play') w.phase = 'over';
+    if (playing.length === 0 && w.phase === 'play') this.finish();
     this.story.step(dt);
   }
 
@@ -674,6 +692,7 @@ export class Game {
 
   private act(p: Player, input: Input, jumped: boolean): void {
     const w = this.world;
+    if (this.weight.answer(p, input)) input = { ...input, feed: false };
     if (input.lantern) p.lantern = !p.lantern;
     if (p.stun > 0 || p.limp > 0) {
       p.hold = 0;
@@ -920,7 +939,7 @@ export class Game {
       if (p.hold < CAST_OFF && p.hold + TICK >= CAST_OFF) this.ping(BOAT, 'boat');
       p.hold += TICK;
       if (p.hold < CAST_OFF) return;
-      w.sailing = Math.max(TICK, w.sailing - TICK * HURRY);
+      w.sailing = Math.max(TICK, w.sailing - TICK * this.weight.hurry(p, HURRY, DESERT));
       if (Math.floor(p.hold) !== Math.floor(p.hold - TICK)) this.sound('engine', BOAT);
       return;
     }
@@ -932,7 +951,7 @@ export class Game {
       p.hold += TICK;
       if (friend && p.hold >= REVIVE_TIME) {
         p.hold = 0;
-        this.standAgain(friend, 1);
+        this.standAgain(friend, this.weight.back(p, friend));
       } else if (!friend && !canStart && jam) {
         const hands = w.players.filter((q) => q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
         const before = jam.stuck;
@@ -960,6 +979,17 @@ export class Game {
     if (input.use && !input.tapUse && this.vaults.hold(p, this.holding.get(p.id) === VAULT ? p.hold : 0, TICK)) {
       p.hold = this.holding.get(p.id) === VAULT ? p.hold + TICK : TICK;
       this.holding.set(p.id, VAULT);
+      return;
+    }
+    // Telling a friend what you did.
+    const ear = input.use && !input.tapUse ? listener(w.players, p) : undefined;
+    if (ear) {
+      if (this.holding.get(p.id) !== PERSON + ear.id) p.hold = 0;
+      this.holding.set(p.id, PERSON + ear.id);
+      p.hold += TICK;
+      if (p.hold < CONFESS_TIME) return;
+      p.hold = 0;
+      this.weight.confess(p, ear);
       return;
     }
     p.hold = 0;
@@ -1091,7 +1121,7 @@ export class Game {
         w.engine = 0;
         // One clock for all treachery, and the traitor sees it.
         p.trick = STOLE;
-        this.thief = RED_HANDED;
+        this.weight.deed(p, 'steal', p);
         this.sound('engine', BOAT);
         this.ping(BOAT, 'boat');
         return true;
@@ -1110,10 +1140,11 @@ export class Game {
     w.belly = clamp(w.belly + 38, 0, 100);
     w.hunger = Math.max(0, w.hunger - 9);
     this.sound('eat', p);
+    this.weight.fed(p);
     // It looks after whoever feeds it: a heart back.
     if (p.role !== 'killer') p.hp = Math.min(3, p.hp + 1);
     // It returns the favour: it can smell people.
-    const prey = p.role === 'killer' ? this.nearestPrey(p) : undefined;
+    const prey = p.role === 'killer' ? this.nearestPrey(p, true) : undefined;
     if (prey) this.smell(prey);
     // Eaten food grows back somewhere, so the island never runs dry.
     const eaten = w.items.find((i) => i.holder === GONE && isFood(i) && !i.fake);
@@ -1151,7 +1182,7 @@ export class Game {
   }
 
   /** The killer learns roughly where someone is. */
-  private smell(q: Player): void {
+  smell(q: Player): void {
     const a = this.rng() * Math.PI * 2;
     const off = 3 + this.rng() * 7;
     this.ping({ x: q.x + Math.cos(a) * off, z: q.z + Math.sin(a) * off }, 'reveal');
@@ -1205,7 +1236,7 @@ export class Game {
   }
 
   /** One heart less. */
-  private wound(p: Player): void {
+  wound(p: Player): void {
     p.hp--;
     this.sinceHit = 0;
     if (p.hp > 0) return;
@@ -1262,6 +1293,12 @@ export class Game {
       const hit = this.struck(i, i.thrower, 0.3);
       if (!hit) continue;
       i.hot = 0;
+      // Thrown to a friend, not at one.
+      if (isFood(i) && !i.fake && this.weight.catches(w.players[i.thrower], hit)) {
+        this.putAway(i);
+        this.sound('pickup', hit);
+        continue;
+      }
       this.bonk(hit, v.x, v.z, i.kind === 'totem' ? 2.6 : isPart(i) ? 2.1 : 1.5);
       this.unmask(hit, w.players[i.thrower]);
       this.physics.slowItem(i.id);
@@ -1391,7 +1428,7 @@ export class Game {
     if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
       // It smells whoever has had it easy for longest. A traitor smells the same as anyone.
       this.lonely = 4;
-      const [prey] = w.players.filter((p) => p.role !== 'killer' && p.status === 'up').sort((a, b) => (this.met.get(a.id) ?? a.id / 100) - (this.met.get(b.id) ?? b.id / 100));
+      const [prey] = w.players.filter((p) => p.role !== 'killer' && p.status === 'up' && p.grace <= 0).sort((a, b) => (this.met.get(a.id) ?? a.id / 100) - (this.met.get(b.id) ?? b.id / 100));
       if (prey) this.smell(prey);
     }
     if (Math.min(this.sinceHit, this.sinceProgress) > 60) {
@@ -1425,9 +1462,12 @@ export class Game {
   private trick(p: Player): void {
     if (p.role === 'traitor') {
       const friend = this.nearestPrey(p);
-      // Nobody about to lie about: nothing is said, and nothing is used up.
-      if (!friend || dist(friend, p) >= 25) return;
+      if (!friend || dist(friend, p) >= 25) {
+        if (this.weight.cry(p)) p.trick = TRICKS.whisper;
+        return;
+      }
       p.trick = TRICKS.whisper;
+      this.weight.deed(p, 'tell', friend);
       this.ping(friend, 'reveal');
       return;
     }
@@ -1456,8 +1496,9 @@ export class Game {
     this.sound(masked(p) ? 'poof' : 'hide', p);
   }
 
-  private nearestPrey(p: Player): Player | undefined {
-    return this.world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0];
+  /** `nose`: found by smell, which the totem can lead astray. */
+  nearestPrey(p: Player, nose = false): Player | undefined {
+    return this.world.players.filter((q) => q !== p && (!nose || q.grace <= 0) && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0];
   }
 
   private throwHook(p: Player, { aim }: { aim: number }): void {
@@ -1515,8 +1556,10 @@ export class Game {
 
   /** A friend knocked over somebody who had just robbed the boat. */
   private unmask(p: Player, by: Player | undefined): void {
-    if (p.role !== 'traitor' || p.caught || this.thief <= 0 || by?.role !== 'survivor') return;
+    if (by) this.weight.wrong(by, p);
+    if (p.role !== 'traitor' || p.caught || !this.weight.ripe(p) || by?.role !== 'survivor') return;
     p.caught = true;
+    this.weight.caught(p);
   }
 
   // --- The dead ---------------------------------------------------------------------
@@ -1604,7 +1647,12 @@ export class Game {
       if (this.aboard(p)) p.status = 'escaped';
     }
     this.world.sailing = 0;
+    this.finish();
+  }
+
+  private finish(): void {
     this.world.phase = 'over';
+    this.weight.settle();
   }
 }
 
@@ -1622,7 +1670,8 @@ export function didWin(p: Player, players: Player[], alone = -1): boolean {
   // `alone`: rowed off without the rest. That is no win for the crew.
   const away = survivors.filter((q) => q.status === 'escaped' && q.id !== alone).length;
   if (p.role === 'survivor') return p.status === 'escaped';
-  return away * 2 < survivors.length;
+  // The totem keeps its word only to whoever kept theirs.
+  return away * 2 < survivors.length && (p.role === 'killer' || p.paid);
 }
 
 /** The hiding spot in reach, or -1. */

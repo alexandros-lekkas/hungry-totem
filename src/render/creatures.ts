@@ -919,7 +919,8 @@ interface Pen {
 }
 
 const person = (p: Player): Person => ({
-  x: p.x, y: p.y, z: p.z, speed: p.speed, aim: p.aim, low: p.pose === Pose.low || p.hiding >= 0, air: !p.grounded && p.vy > 1, lamp: p.lantern && p.status === 'up' && p.hiding < 0 && p.role !== 'killer', killer: p.role === 'killer',
+  // Whoever smells of the totem startles them like a runner.
+  x: p.x, y: p.y, z: p.z, speed: p.mark > 1 ? max(p.speed, 5.5) : p.speed, aim: p.aim, low: p.pose === Pose.low || p.hiding >= 0, air: !p.grounded && p.vy > 1, lamp: p.lantern && p.status === 'up' && p.hiding < 0 && p.role !== 'killer', killer: p.role === 'killer',
 });
 
 export class Creatures {
@@ -1275,7 +1276,7 @@ export class Creatures {
     if (this.look > 0) return;
     this.look = 0.2;
     this.others = world.players.filter((p) => {
-      if (p === mine || p.status !== 'up' || p.hiding >= 0 || p.pose === Pose.low || p.speed < 3) return false;
+      if (p === mine || p.status !== 'up' || p.hiding >= 0 || p.pose === Pose.low || (p.speed < 3 && !(p.mark > 1))) return false;
       const [dx, dz] = [p.x - eye.x, p.z - eye.z];
       const d = hypot(dx, dz);
       return d < 20 && (dx * this.ahead.x + dz * this.ahead.z) / d > 0.75 && clearLine({ x: eye.x, z: eye.z, y: eye.y - 1.3 }, p);

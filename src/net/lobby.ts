@@ -841,6 +841,9 @@ export class Lobby {
     this.reading = false;
     const seats: Seat[] = [{ ...this.self, bot: false }];
     const peers = new Map<string, number>();
+    // Sold or left behind in the last match: the totem will ask them first. Nobody else is told.
+    const down = this.host?.game.weight.letDown ?? [];
+    const owed = new Set([...this.places].filter(([, seat]) => down.includes(seat)).map(([key]) => key));
     this.places.clear();
     this.late.clear();
     for (const [peer, { member, key }] of this.guests) {
@@ -854,7 +857,7 @@ export class Lobby {
     const keys = [this.key, ...this.places.keys()];
     this.places.set(this.key, 0);
     const waiting = night ? [] : this.turns.waiting(keys);
-    seats.forEach((s, i) => (s.waits = waiting.includes(keys[i])));
+    seats.forEach((s, i) => Object.assign(s, { waits: waiting.includes(keys[i]), owed: owed.has(keys[i]) }));
     let twist: TwistName | undefined;
     if (!night) {
       const here = [this.self, ...[...this.guests.values()].map((g) => g.member)];

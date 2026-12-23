@@ -7,8 +7,9 @@ import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
-import { ownOffer } from './sim/offer';
+import { ownOffer, victim } from './sim/offer';
 import { thumbOffer } from './thumb';
+import { CONFESS_TIME, listener } from './sim/weight';
 import { SIGN_NAMES, icon as sign, type IconName } from './ui';
 
 /** What the thumbs can do to the game. */
@@ -349,7 +350,7 @@ export class Touch {
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
-    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
+    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('noise') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
     this.toss.classList.toggle('food', !held);
     if (trick) this.full(this.trick, 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     this.lamp.hidden = !up || p.role === 'killer';
@@ -395,6 +396,8 @@ export class Touch {
     }
     if (p.status === 'ghost') return p.trick > 0 ? plain('KeyF', 'ghost', 'Boo') : { key: 'KeyF', picture: icon('ghost'), name: 'Boo', tone: 'gold' };
     if (!free) return undefined;
+    const ear = listener(world.players, p);
+    if (ear) return { key: 'KeyE', picture: `${icon(`face-${ear.look % 8}`)}<em>${icon('no heart')}</em>`, name: 'Confess', tone: 'dark', hold: true, share: p.hold / CONFESS_TIME };
     if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Put down'), picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
     const near = radiusOf(p) + 0.6;
     const [x, z] = [p.x + Math.sin(p.aim) * 1.05, p.z + Math.cos(p.aim) * 1.05];

@@ -53,10 +53,14 @@ const LIGHT = `
  *  (x and y over depth), how wide, and how clear. 0 for everybody else. */
 export const HOLE = { value: new THREE.Vector4() };
 
-/** `worn` is for killers: dull skin, and dirt and scuffs on all they wear. */
-export function skinned(material: THREE.MeshStandardMaterial, worn = false): THREE.MeshStandardMaterial {
+/** `worn` is for killers: dull skin, and dirt and scuffs on all they wear. `holed`: HOLE goes through it. */
+export function skinned(material: THREE.MeshStandardMaterial, worn = false, holed = worn): THREE.MeshStandardMaterial {
   material.defines = { ...material.defines, ...(PLAIN && { PLAIN: '' }), WORN: worn ? '1.0' : '0.0' };
+  // Where the hands are at rest and how green they are (weight.ts).
+  material.userData.wet = { value: new THREE.Vector4(0, 0, 0, 0) };
+  material.userData.worn = worn;
   material.onBeforeCompile = (s) => {
+    s.uniforms.wet = material.userData.wet;
     // In the game shade.ts tells lamps from the moon.
     const lamps = THREE.ShaderChunk.lights_pars_begin.includes('float wrap') ? '#define LAMPS' : '';
     s.uniforms.hole = HOLE;
@@ -64,11 +68,11 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
       .replace('#include <color_pars_vertex>', INSIDE.vertex)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;\nvKind = floor(color.a * 0.5 + 0.02);');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nflat varying float vKind;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec4 wet;\nflat varying float vKind;')
       .replace('#include <color_pars_fragment>', INSIDE.fragment)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;${LIGHT}`)
       .replace('#include <color_fragment>', `
-        ${worn ? `if (hole.w > 0.0) {
+        ${holed ? `if (hole.w > 0.0) {
           float open = hole.w * smoothstep(1.0, 0.55, length((vViewPosition.xy / vViewPosition.z - hole.xy) * vec2(1.0, 0.72)) / hole.z);
           if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < open) discard;
         }` : ''}
@@ -90,6 +94,10 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
         #else
           if (flesh) diffuseColor.rgb *= mix(vec3(1.08, 0.7, 0.52), vec3(1.0), smoothstep(0.1, 0.85, open));
         #endif
+        // Wet and green, running up the wrist in drips.
+        float slime = wet.w > 0.0 && !glow ? wet.w * smoothstep(0.17, 0.1, distance(vec3(abs(vRest.x), vRest.yz), wet.xyz) + 0.03 * sin(vRest.z * 90.0 + vRest.x * 40.0)) : 0.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.42, 0.09), 0.85 * slime);
+        gleam += 2.0 * slime;
         shy = (flesh ? 0.3 : 0.12) * (1.0 - 0.6 * WORN);
         float dirt = 0.0;
         #ifndef PLAIN
@@ -112,7 +120,8 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
           }
         #endif`)
       .replace('#include <roughnessmap_fragment>', `
-        float roughnessFactor = flesh ? 0.5 + 0.12 * WORN : cloth ? 0.95 : hide ? 0.48 - 0.2 * dirt : metal ? 0.42 : hair ? 0.62 : gloss ? 0.24 : 0.85;`)
+        float roughnessFactor = flesh ? 0.5 + 0.12 * WORN : cloth ? 0.95 : hide ? 0.48 - 0.2 * dirt : metal ? 0.42 : hair ? 0.62 : gloss ? 0.24 : 0.85;
+        roughnessFactor = mix(roughnessFactor, 0.18, slime);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal ? 0.55 : 0.0;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifndef PLAIN
@@ -148,6 +157,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
         // Never burnt out next to a lantern.
         float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15)) / dot(base, vec3(0.3, 0.55, 0.15));
         outgoingLight *= lum > 0.45 ? (0.45 + (lum - 0.45) / (1.0 + (lum - 0.45) * 0.8)) / lum : 1.0;
+        outgoingLight += vec3(0.02, 0.16, 0.035) * slime;
         if (glow) outgoingLight = paint * 1.7;
         // One pixel that is not a number, or far too bright, would become a white blot in the glow pass.
         vec3 sane = min(outgoingLight, vec3(8.0));
@@ -155,6 +165,9 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false): THR
         outgoingLight = max(sane, vec3(0.0));
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `person16${worn}`;
+  material.customProgramCacheKey = () => `person17${worn}${holed}`;
   return material;
 }
+
+/** The same skin for one person alone. It shares picture and shader, so nothing is built anew. */
+export const ownSkin = (material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => skinned(material.clone(), material.userData.worn as boolean);

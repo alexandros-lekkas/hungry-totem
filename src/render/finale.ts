@@ -10,6 +10,7 @@ import { didWin, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHeight, pierPoint, walled } from '../sim/island';
 import { Pose } from '../sim/move';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
+import { FLARE } from '../sim/weight';
 import { Motion, type Mood } from './motion';
 import type { Person } from './person';
 import { swell } from './sea';
@@ -440,6 +441,9 @@ export class Finale {
   private pulled(a: Part): void {
     const { p, leap, since } = a;
     a.mood.act = undefined;
+    p.mark = FLARE;
+    // Limp like something held up by the collar, and thrown.
+    p.limp = 1;
     this.deck.localToWorld(V.set(a.seat!.x, FLOOR, a.seat!.z));
     const up = 2.1 * smooth(since / (HELD * 0.7));
     const k = min(1, max(0, (since - HELD) / FLIGHT));
@@ -452,7 +456,7 @@ export class Finale {
     const y = leap.y + (PIER_SIZE.top - leap.y) * k + 1.6 * 4 * k * (1 - k);
     Object.assign(p, { x: leap.x + (goal.x - leap.x) * k, y, z: leap.z + (goal.z - leap.z) * k, vy: k < 0.5 ? 3 : -5 });
     if (k < 1) return;
-    Object.assign(p, { status: 'ghost', grounded: true, vy: 0, speed: 0 });
+    Object.assign(p, { status: 'ghost', mark: 0, limp: 0, grounded: true, vy: 0, speed: 0 });
     Object.assign(a, { how: 'drift', since: 0, path: [], turn: PIER.yaw + 0.12 });
   }
 

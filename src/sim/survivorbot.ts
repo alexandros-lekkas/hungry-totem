@@ -12,6 +12,7 @@ import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
 import { Tracker } from './trackerbot';
+import { Deal, OFFER_TIME, listener } from './weight';
 
 type Job =
   | { do: 'explore'; haunt: Haunt; route: Vec2[]; pause: number }
@@ -29,7 +30,9 @@ type Job =
   | { do: 'lead'; who: number; item: number; until: number }
   | { do: 'rob'; until: number }
   | { do: 'stash'; to: Vec2 }
-  | { do: 'catch'; who: number; until: number };
+  /** `unsure`: only going by the mark. */
+  | { do: 'catch'; who: number; until: number; unsure?: boolean }
+  | { do: 'confess'; who: number; until: number };
 
 interface Threat extends Vec2 {
   y: number;
@@ -112,6 +115,14 @@ export class SurvivorBrain implements Brain {
   private hopNext = 0;
   private robbed = -99;
   private harm = 0;
+  /** How long it thinks about the totem's offer. */
+  private ponder = 0;
+  /** Has signed, how often it was helped up since, and whether it would rather not have. */
+  private signed = false;
+  private pitied = 0;
+  private sorry = false;
+  /** No more suspicions until then. */
+  private doubts = 0;
   // What everyone can see on the screen.
   private fitted = 0;
   private alarm = 0;
@@ -175,6 +186,7 @@ export class SurvivorBrain implements Brain {
     }
     if (this.dozy < 0) this.dozy = this.now + this.bots.rng() ** 2 * 6;
     this.watch();
+    this.consider();
     if (this.now < this.dozy && this.heartbeat() <= 0) {
       this.body.halt();
       return this.lookAbout(1.6, 0.9);
@@ -189,6 +201,7 @@ export class SurvivorBrain implements Brain {
     if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
     if (this.danger()) return;
     if (this.untie()) return;
+    if (p.role !== 'traitor' && this.share()) return;
     if (this.wary()) return;
     if (this.cracker.aside()) return void (this.mood = 'looks on');
     if (p.role === 'traitor') this.whisper();
@@ -645,6 +658,59 @@ export class SurvivorBrain implements Brain {
     this.job = undefined;
   }
 
+  private get helped(): number {
+    return this.bots.game.weight.acts.filter((a) => a.what === 'back' && a.to === this.p.id).length;
+  }
+
+  /** The totem asks. The lonely, the greedy and the badly hurt say yes. */
+  private consider(): void {
+    const { p, bots, o } = this;
+    // Somebody's own body while they are away: the answer is theirs, and nobody may see from it what they said.
+    if (bots.minded.has(p.id)) return;
+    if (p.role === 'traitor' && !this.signed) {
+      this.turn = Math.min(this.turn, this.now + 5 + bots.rng() * 20);
+      // It has had time to earn a good name.
+      this.useful = true;
+      this.pitied = this.helped;
+    }
+    this.signed = p.role === 'traitor';
+    if ((p.deal !== Deal.asked && p.deal !== Deal.left)) return void (this.ponder = 0);
+    this.ponder ||= OFFER_TIME - bots.range(2, 7);
+    if (p.dealTime > this.ponder || p.dealTime <= 0) return;
+    const yes = 0.05 + this.greedy * 0.45 + (1 - this.social) * 0.35 + (p.hp === 1 ? 0.12 : 0) + (p.deal === Deal.left ? 0.2 : 0);
+    o.press.push(yes > 0.5 ? 'feed' : 'tapUse');
+    this.ponder = -1;
+  }
+
+  /** Tells a friend, and pays for it. */
+  private confess(job: Job & { do: 'confess' }): boolean {
+    const { p, o, world } = this;
+    const q = world.players[job.who];
+    if (p.role !== 'traitor' || this.now > job.until || q.status !== 'up' || q.hiding >= 0 || dist(p, q) > 40) return false;
+    if (p.carry >= 0) o.press.push('drop');
+    o.to = q;
+    o.stop = 1.2;
+    o.look = angleTo(p, q);
+    if (reach(p, q) < 1.8) this.body.halt();
+    o.use = listener(world.players, p) === q;
+    return true;
+  }
+
+  /** A hurt friend close by, and food in the bag: only somebody else can heal them with it. */
+  private share(): boolean {
+    const { p, o, bots } = this;
+    if (bots.minded.has(p.id) || p.food <= 0 || p.carry >= 0 || p.grip >= 0 || this.now < this.throwNext || this.heartbeat() > 0.1 || this.social < 0.25 || dist(p, bots.game.totem) < 3.5) return false;
+    const q = bots.near(p, 8, (f) => f.role !== 'killer' && f.status === 'up' && f.hp < 3 && f.hp <= p.hp && f.hiding < 0 && f.carry < 0 && f.grip < 0 && f.limp <= 0 && !f.caught && bots.sees(p, f, 8, 1.5));
+    if (!q || dist(p, q) < 2) return false;
+    this.mood = 'share';
+    this.body.halt();
+    o.look = angleTo(p, { x: q.x + (q.vx * dist(p, q)) / 15, z: q.z + (q.vz * dist(p, q)) / 15 });
+    if (Math.abs(angleBetween(p.aim, o.look)) > 0.1) return true;
+    o.press.push('feed');
+    this.throwNext = this.now + 6;
+    return true;
+  }
+
   /** Time for a traitor to show its other side. Being useful first makes it hurt more. */
   private get due(): boolean {
     // Two bad turns are enough: the others must be able to win.
@@ -683,6 +749,7 @@ export class SurvivorBrain implements Brain {
       case 'rob': return this.rob(job);
       case 'stash': return this.stash(job);
       case 'catch': return this.catch(job);
+      case 'confess': return this.confess(job);
     }
   }
 
@@ -718,7 +785,27 @@ export class SurvivorBrain implements Brain {
       }
       return { do: 'rescue', who: id };
     }
-    if (doing === 'rescue' || (doing === 'catch' && world.sailing <= 0)) return undefined;
+    if (doing === 'rescue' || doing === 'confess' || (doing === 'catch' && world.sailing <= 0)) return undefined;
+    // Helped up by a friend, or the others nearly done and the debt still open: some cannot go through with it.
+    if (traitor && !this.sorry && !bots.minded.has(p.id) && (this.helped > this.pitied || (p.deal !== Deal.paid && (game.boatReady() || world.sailing > 0) && this.allowed('sorry')))) {
+      this.pitied = this.helped;
+      this.ban('sorry', 60);
+      this.sorry = bots.chance(0.15 + this.social * 0.4);
+    }
+    if (traitor && this.sorry && this.heartbeat() < 0.3 && this.allowed('confess')) {
+      const friend = bots.near(p, 40, (q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0);
+      if (friend) {
+        this.ban('confess', 25);
+        return { do: 'confess', who: friend.id, until: this.now + 20 };
+      }
+    }
+    // Wet green hands, near the boat or with a part: some would rather be sure.
+    const odd = traitor || p.carry >= 0 || world.sailing > 0 || this.now < this.doubts ? undefined
+      : bots.near(p, 12, (q) => q.role !== 'killer' && !q.caught && q.status === 'up' && q.mark >= 2 && (q.mark > 2 || dist(q, BOAT) < 20 || q.carry >= 0) && bots.sees(p, q, 12, 1));
+    if (odd) {
+      this.doubts = this.now + 40;
+      if (bots.chance((odd.mark > 2 ? 0.3 : 0.12) + this.nerve * 0.25)) return { do: 'catch', who: odd.id, until: this.now + 7, unsure: true };
+    }
     if (this.now < this.alarm && p.carry < 0 && world.sailing <= 0) {
       const thief = world.players.find((q) => q !== p && q.status === 'up' && q.carry >= 0 && isPart(world.items[q.carry]) && dist(q, p) < 26 && dist(q, BOAT) > 7
         && q.vx * (BOAT.x - q.x) + q.vz * (BOAT.z - q.z) < -1 && bots.sees(p, q, 26, 1.3));
@@ -751,6 +838,12 @@ export class SurvivorBrain implements Brain {
     }
     if (traitor && doing !== 'rob' && this.due && this.harm < 2 && this.now > this.robNext && world.items.some((i) => i.holder === IN_BOAT)) return { do: 'rob', until: this.now + 45 + dist(p, BOAT) / 4 };
     if (doing === 'rob' || doing === 'lead' || doing === 'free' || doing === 'crack') return undefined;
+    // It owes the totem a friend: go and find one to stand beside, best of all one with a part.
+    if (traitor && this.due && p.deal === Deal.tell && p.trick <= 0 && p.carry < 0 && this.now > this.shame) {
+      if (doing === 'follow') return undefined;
+      const mark = bots.near(p, 170, (q) => q.role !== 'killer' && q.status === 'up' && q.carry >= 0 && isPart(world.items[q.carry])) ?? bots.near(p, 170, (q) => q.role !== 'killer' && q.status === 'up');
+      if (mark) return { do: 'follow', who: mark.id, until: this.now + 30 + dist(p, mark) / 4, side: bots.range(-1, 1), still: 0, far: 175 };
+    }
 
     if (held?.kind === 'totem' && [...this.known.keys()].some((i) => isPart(world.items[i]) && dist(this.known.get(i)!, p) < 30)) {
       this.totemNext = this.now + 90;
@@ -1312,7 +1405,7 @@ export class SurvivorBrain implements Brain {
   private catch(job: Job & { do: 'catch' }): boolean {
     const { p, o, bots, world } = this;
     const q = world.players[job.who];
-    if (this.now > job.until || q.status !== 'up' || (q.carry < 0 && !q.caught) || dist(p, q) > 34) {
+    if (this.now > job.until || q.status !== 'up' || (q.carry < 0 && !q.caught && !job.unsure) || (job.unsure && (q.limp > 0 || q.caught)) || dist(p, q) > 34) {
       this.alarm = 0;
       return false;
     }
@@ -1334,9 +1427,16 @@ export class SurvivorBrain implements Brain {
   /** The traitor tells the killer where a friend is, when nobody thinks about the traitor. */
   private whisper(): void {
     const { p, bots } = this;
-    if (!this.due || p.trick > 0 || p.caught || p.carry >= 0 || !bots.chance(0.02)) return;
+    // Paid is not won yet: fewer than half may get away. But every time leaves more on the hands.
+    if (!this.due || p.trick > 0 || p.caught || p.carry >= 0 || !bots.chance(p.deal === Deal.paid ? 0.005 : 0.02)) return;
     if (dist(p, BOAT) < BOAT_REACH + 1 || dist(p, bots.game.totem) < 3) return;
     const friend = bots.near(p, 24, (q) => q.role === 'survivor' && q.status === 'up');
+    // Nobody near: a scream where the others are, if they happen to look that way.
+    if (!friend) {
+      const far = bots.near(p, 60, (q) => q.role === 'survivor' && q.status === 'up' && dist(p, q) > 26);
+      if (far && p.food <= 0 && Math.abs(angleBetween(p.aim, angleTo(p, far))) < 0.4) this.o.press.push('feed');
+      return;
+    }
     if (friend && (friend.carry >= 0 || bots.chance(0.3)) && this.heartbeat() < 0.2) this.o.press.push('feed');
   }
 

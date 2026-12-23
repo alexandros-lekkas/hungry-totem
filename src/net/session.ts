@@ -2,8 +2,9 @@
 import { Bots, turnTo } from '../sim/bots';
 import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
 import { mix } from '../sim/exact';
-import { buildIsland, setMovable } from '../sim/island';
-import { dragged, jostle } from '../sim/move';
+import { buildIsland, setMovable, landHeight } from '../sim/island';
+import { masked } from '../sim/gimmick';
+import { canTouch, dragged, jostle } from '../sim/move';
 import { STRIKE, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
@@ -49,6 +50,31 @@ function between(out: Player, a: Player, b: Player, t: number): void {
   if (a.limp > 0 && b.limp > 0) out.q = turned(a.q, b.q, t);
 }
 
+/**
+ * Whoever is hunted sees the killer where he was a moment ago, and would be hit by somebody who is still metres off. So close to them
+ * he is drawn as far on as he has run since: straight at them, never into them. Only a picture, and only on their own screen.
+ */
+class Closer {
+  private by = 0;
+  /** `late`: seconds. */
+  draw(world: World, me: number, late: number, dt: number): void {
+    const p = world.players[me];
+    const k = world.players.find((q) => q.role === 'killer');
+    if (!p || !k || k === p || p.status !== 'up' || p.hiding >= 0 || k.status !== 'up' || k.limp > 0 || k.under > 0 || !k.grounded || masked(k)) return void (this.by = 0);
+    const [x, z] = [p.x - k.x, p.z - k.z];
+    const d = Math.hypot(x, z);
+    const on = ((k.vx * x + k.vz * z) / (d || 1)) * Math.min(late, 0.4) * Math.min(1, Math.max(0, (11 - d) / 4));
+    this.by += ((on > 0 && Math.abs(p.y - k.y) < 2 && canTouch(k, p) ? on : 0) - this.by) * (1 - Math.exp(-9 * dt));
+    const go = Math.min(this.by, d - 1.25) / (d || 1);
+    if (go <= 0) return;
+    const y = landHeight(k.x, k.z);
+    k.x += x * go;
+    k.z += z * go;
+    // On open ground he goes up and down with it.
+    if (Math.abs(k.y - y) < 0.3) k.y += landHeight(k.x, k.z) - y;
+  }
+}
+
 function turned(a: Player['q'], b: Player['q'], t: number): Player['q'] {
   const sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
   const q = a.map((v, i) => mix(v, b[i] * sign, t));
@@ -83,8 +109,8 @@ const FRAMES_KEPT = 64;
 /** Without keys for this long a body stops where it is, and after a while a bot takes over until they are back. */
 const STILL_AFTER = 12;
 const BOT_AFTER = 8 / TICK;
-/** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a quarter of a second. */
-const LATE_MOST = 15;
+/** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a third of a second. */
+const LATE_MOST = 20;
 /** How long before the newest news he has the picture is, about. See Playback. */
 const LATE = 2;
 const QUEUE_MOST = 60;
@@ -104,6 +130,8 @@ export class HostSession implements Session {
   private ticks = 0;
   private info: string;
   private ended = false;
+  private closer = new Closer();
+  private drawn = 0;
   /** Where everybody was, the newest last. */
   private past: Place[][] = [];
 
@@ -265,6 +293,12 @@ export class HostSession implements Session {
     remote.credit = Math.min(remote.credit + (now - remote.paid) / TICK_MS, QUEUE_MOST);
     remote.paid = now;
     // Normally one input per tick. More when a slow connection delivered a clump, or to work off a delay.
+    // Keys that came after he had been taken to stand still find their moments gone, and would keep him late for the rest of the match. So
+    // now and then one is left out, never one that presses something.
+    if (remote.spare > 1 && remote.credit < 2 && this.ticks % 5 === 0 && queue.length > 2 && queue[0][5] === queue[1][5]) {
+      remote.last = queue.shift()![0];
+      remote.spare--;
+    }
     const spare = this.ticks % 20 === 0 && remote.spare > 1;
     for (let n = queue.length > 10 || spare ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
       const next = queue.shift()!;
@@ -281,11 +315,16 @@ export class HostSession implements Session {
     }
   }
 
-  /** Where this guest saw the others when he struck, judged by the last news he said he had. */
-  private seenBy(id: number): ((p: Player) => Place) | undefined {
+  /** How many ticks ago a guest saw what he sees now, judged by the last news he said he had. */
+  private lateOf(id: number): number {
     const remote = [...this.remotes.values()].find((r) => r.seat === id && r.got);
-    if (!remote) return undefined;
-    const ago = Math.min(LATE_MOST, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + LATE);
+    return remote ? Math.min(LATE_MOST, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + remote.queue.length + LATE) : 0;
+  }
+
+  /** Where this guest saw the others when he struck. */
+  private seenBy(id: number): ((p: Player) => Place) | undefined {
+    const ago = this.lateOf(id);
+    if (!ago) return undefined;
     const then = this.past.at(-1 - ago);
     // Whoever was somewhere else altogether is where they are now.
     return then && ((p) => (then[p.id] && !far(then[p.id], p) ? then[p.id] : p));
@@ -323,9 +362,15 @@ export class HostSession implements Session {
       const b = this.before[i];
       // The host's own screen must not give the traitor away either.
       if (p.role === 'traitor' && i !== this.me && real.phase !== 'over') out.role = 'survivor';
+      // Nor whom the totem is talking to.
+      if (i !== this.me) out.deal = out.dealTime = out.grace = 0;
       if (!b || far(b, p)) return;
       Object.assign(out, { x: mix(b.x, p.x, alpha), y: mix(b.y, p.y, alpha), z: mix(b.z, p.z, alpha), yaw: turnTo(this.turns[i], p.yaw, alpha) });
     });
+    const now = performance.now();
+    const killer = this.game.killer;
+    if (killer) this.closer.draw(this.world, this.me, this.lateOf(killer.id) * TICK, Math.min(0.1, (now - this.drawn) / 1000));
+    this.drawn = now;
   }
 
   takeEvents(): GameEvent[] {
@@ -413,6 +458,7 @@ export class GuestSession implements Session {
   private lastHeard: number;
   private lastFrame = 0;
   private showing = 0;
+  private closer = new Closer();
   /** My own blow, seen at once and not when the host says so: the key it came from, how many ticks ago, and how many blows there were before. */
   private blow?: { seq: number; ticks: number; swings: number };
 
@@ -546,6 +592,8 @@ export class GuestSession implements Session {
     });
     props.forEach((prop, i) => drift((world.props[i] ??= { ...prop }), a.world.props[i] ?? prop, prop, Math.min(1, t)));
     this.showMe(alpha, dt);
+    // My own body is as far ahead of the host's as there are keys he has not answered.
+    this.closer.draw(world, this.me, this.pending.length * TICK + Math.max(0, this.moments.at(-1)!.time - time) / 1000, dt);
   }
 
   /** My own body: where my keys have taken it, unless something else is throwing it about. */

@@ -421,7 +421,7 @@ export class Interact {
     const hand = main && this.main.shown ? undefined : handOffer(world, p);
     this.offers = [main, own, hand];
     // A trap lies nowhere yet: its picture is the one in the corner.
-    const mine = news(steals) ?? (steals || this.main.shown || (p.role === 'killer' && own?.on.kind === 'self') ? undefined : news(own));
+    const mine = news(steals) ?? (steals || this.main.shown || ((p.role === 'killer' || own?.dark) && own?.on.kind === 'self') ? undefined : news(own));
     this.hang(this.own, this.no.shown ? undefined : mine, world, p, dt);
     // On a phone the button itself shows the ball, and a sign here would lie on the aim.
     this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), world, p, dt);

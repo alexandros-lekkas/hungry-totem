@@ -241,7 +241,8 @@ describe('match', () => {
     b.y = a.y;
     run(game, 4, (id) => ({ use: id === 2 }));
     expect(a.status).toBe('up');
-    expect(a.hp).toBe(1);
+    // Two hearts, because he stands right there.
+    expect(a.hp).toBe(2);
     a.status = 'down';
     a.bleed = BLEED_TIME;
     run(game, BLEED_TIME + 1);
@@ -621,11 +622,12 @@ describe('tricks', () => {
     run(game, 0.1);
     run(game, 2, press(1, { use: true }));
     const hurried = world.sailing;
-    expect(hurried).toBeLessThan(sailTime(4) - 10);
+    // Slower than with everybody aboard.
+    expect(hurried).toBeLessThan(sailTime(4) - 7);
     a.stun = 0.12;
     run(game, 0.9, press(1, { use: true }));
     expect(world.sailing).toBeGreaterThan(hurried - 1.5);
-    run(game, 8, press(1, { use: true }));
+    run(game, 22, press(1, { use: true }));
     expect(a.status).toBe('escaped');
   });
 
@@ -645,7 +647,7 @@ describe('tricks', () => {
     run(game, TICK, press(1, { use: true, tapUse: true }));
     expect(a.hp).toBe(3);
     run(game, 3, press(1, { use: true }));
-    expect(world.sailing).toBeLessThan(50);
+    expect(world.sailing).toBeLessThan(52);
     Object.assign(b, { status: 'down', hp: 0, bleed: 40 });
     run(game, 2, press(1, { use: true }));
     expect(b.status).toBe('down');

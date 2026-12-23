@@ -1,6 +1,8 @@
 /** Nobody can find out who the traitor is by looking at what their browser is sent. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hideSecrets, packFrame, packInfo, readSnap, writeSnap, type Frame } from '../src/net/wire';
+import { hideSecrets, mayHear, packFrame, packInfo, readSnap, writeSnap, type Frame } from '../src/net/wire';
+import { LONG } from './play';
+import { Bots } from '../src/sim/bots';
 import { HostSession } from '../src/net/session';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Input, type Phase, type Seat } from '../src/sim/game';
 import { HELM, makeRng } from '../src/sim/island';
@@ -17,14 +19,14 @@ const FRIENDS: Seat[] = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, bo
 /** What the host sends everybody in a whole evening: before, during and after. Seat 0 is the host. */
 function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({})) {
   vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => a);
-  // The first three numbers deal the roles: P5 is the killer, and then who the traitor is.
-  const roles = [0.99, 0.1, (traitor + 0.5) / 5];
   const rng = makeRng(8);
+  // P5 is the killer. The traitor has signed before anybody was sent anything.
+  const friends = FRIENDS.map((s, i): Seat => ({ ...s, wants: i === 5 ? 'killer' : i === traitor ? 'traitor' : 'survivor' }));
   const sent = new Map<string, unknown[]>();
   const add = (peer: string, m: unknown) => sent.set(peer, [...(sent.get(peer) ?? []), m]);
   const seats = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 5]]);
   const all = (m: unknown) => { for (const peer of seats.keys()) add(peer, m); };
-  const host = new HostSession(FRIENDS, seats, 0, SEED, (peer, bytes) => add(peer, bytes), 7, all, () => roles.shift() ?? rng());
+  const host = new HostSession(friends, seats, 0, SEED, (peer, bytes) => add(peer, bytes), 7, all, rng);
   all(host.about);
   const { game } = host;
   expect(game.world.players.map((p) => p.role).join()).toBe(FRIENDS.map((_, i) => (i === 5 ? 'killer' : i === traitor ? 'traitor' : 'survivor')).join());
@@ -157,7 +159,11 @@ describe('at any moment', () => {
       game.physics.takeItem(part.id);
       game.drive(p, { ...idleInput(), feed: true });
       // The survivor gets it by hand, to compare.
-      if (role === 'survivor') (p.carry = part.id), (part.holder = p.id);
+      if (role === 'survivor') {
+        (p.carry = part.id), (part.holder = p.id);
+        // Theirs is from the totem: loyal people get the same mark.
+        (game.weight as unknown as { glow: number[] }).glow[1] = 2;
+      }
       game.step();
       return JSON.stringify(packFrame(game.world, 2));
     };
@@ -172,5 +178,47 @@ describe('at any moment', () => {
       return JSON.stringify([w.belly, w.hunger]);
     }));
     for (const [a, b] of shown) expect(a).toBe(b);
+  });
+});
+
+/** Betrayal is chosen in the middle of a match now (weight.ts), so it is looked for in whole matches, not at the start. */
+describe('who sold whom', () => {
+  it.each(LONG ? [1, 2, 3, 4, 5, 6, 7, 8] : [3, 5])('is in nothing a guest is sent before the end (match %i)', (seed) => {
+    const seats: Seat[] = Array.from({ length: 5 }, (_, i) => ({ name: `P${i}`, bot: true, look: i, owed: i === 2 }));
+    const game = new Game(seats, seed);
+    const bots = new Bots(game, seed);
+    const { world } = game;
+    const secret = { role: 'survivor', deal: 0, dealTime: 0, grace: 0, trick: 0, paid: false } as const;
+    let sold = 0;
+    let last: GameEvent[] = [];
+    for (let t = 0; world.phase !== 'over' && t < 1200 / TICK; t++) {
+      for (const p of world.players) game.drive(p, bots.think(p));
+      game.step();
+      last = game.events.splice(0);
+      for (const e of last) if (e.type === 'ping') bots.hear(e);
+      if (world.phase !== 'play') continue;
+      for (const e of last) {
+        for (const viewer of world.players) {
+          if (!mayHear(e, viewer, world)) continue;
+          expect(e.type).not.toBe('end');
+          if (e.type === 'tip') expect(e.to).toBe(viewer.id);
+          if (e.type === 'ping' && e.why === 'reveal') expect(viewer.role).toBe('killer');
+          if (e.type === 'news' && !world.players.some((p) => p.caught)) expect(e.text).not.toMatch(/traitor|sold|sell|deal/i);
+        }
+      }
+      if (t % 30) continue;
+      const traitor = world.players.find((p) => p.role === 'traitor');
+      if (traitor) sold++;
+      expect(JSON.stringify(packInfo(world))).not.toMatch(/traitor|owed|acts|deal/);
+      // The same moment with nobody in debt to anybody: whoever looks on is sent the very same numbers.
+      for (const viewer of world.players) {
+        const clean = { ...world, players: world.players.map((p) => (p === viewer || p.role === 'killer' ? p : { ...p, ...secret })) };
+        expect(JSON.stringify(packFrame(world, viewer.id))).toBe(JSON.stringify(packFrame(clean, viewer.id)));
+      }
+    }
+    expect(world.phase).toBe('over');
+    expect(sold).toBeGreaterThan(0);
+    expect(last.filter((e) => e.type === 'end')).toMatchObject([{ acts: game.weight.acts }]);
+    game.physics.free();
   });
 });

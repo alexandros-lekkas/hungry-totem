@@ -21,7 +21,7 @@ export interface Body {
 }
 
 /** For weapons. */
-export const HELD = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }));
+export const HELD = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }), false, true);
 
 const made = new Map<string, Body>();
 let waiting = 0;

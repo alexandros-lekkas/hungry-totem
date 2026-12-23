@@ -9,7 +9,8 @@ beforeAll(() => physicsReady);
 it('survivors who are left alone find every part, mend the boat and get away', () => {
   const { world, over, log } = botMatch(2, 4, 'killer');
   expect(over, log).toBe(true);
-  for (const p of world.players) expect([p.name, p.status], log).toEqual([p.name, p.role === 'killer' ? 'up' : 'escaped']);
+  // Whoever sold the others came along to the boat, and the totem took them out again (weight.ts).
+  for (const p of world.players) expect([p.name, p.status], log).toEqual([p.name, p.role === 'killer' ? 'up' : p.role === 'traitor' ? 'ghost' : 'escaped']);
 });
 
 it('a killer finds and catches people who do nothing', () => {

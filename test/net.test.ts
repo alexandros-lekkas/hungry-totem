@@ -457,8 +457,8 @@ describe('secrets', () => {
       return () => values[n++ % values.length];
     };
     const seats: Seat[] = Array.from({ length: 5 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
-    // The killer is the same each time. The traitor is the first of the others, the last, or nobody.
-    const games = [[0.99, 0.1, 0], [0.99, 0.1, 0.99], [0.99, 0.9]].map((v) => new Game(seats, 3, 7, deal(v)));
+    // The killer is the same each time. The traitor asked for it: the first of the others, the last, or nobody.
+    const games = [0, 3, -1].map((n) => new Game(seats.map((s, i) => (i === n ? { ...s, wants: 'traitor' } : s)), 3, 7, deal([0.99])));
     expect(games.map((g) => g.world.players.findIndex((p) => p.role === 'traitor'))).toEqual([0, 3, -1]);
     expect(new Set(games.map((g) => bytesFor(g.world, 1))).size).toBe(1);
     let asked = 0;

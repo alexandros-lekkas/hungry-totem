@@ -27,6 +27,7 @@ import { Tutorial } from './tutorial';
 import { padMenu } from './padmenu';
 import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
+import { Bargain } from './render/weight';
 import { icon, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
@@ -87,6 +88,8 @@ const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobb
 
 /** The first night. It plays by itself before a room's first match and somebody's first practice. Scripts ask for it with ?test&night. */
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
+/** What the totem asks of you, and what you owe it. */
+const bargain = new Bargain(controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
 const teaches = !params.has('test') || params.has('night');
 async function learn(then: Role = 'survivor'): Promise<void> {
   if (!(await raiseFor(NIGHT_MAP, NIGHT_SIZE)) || lobby) return;
@@ -390,6 +393,7 @@ function draw(now: number): void {
     hud.update(seen.signs, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
     interact.update(seen.signs, me, dt, time);
     hunter.update(world, me, dt, time);
+    bargain.update(world, me);
     controls.fingers?.update(world, me);
     sound.tick(dt, seen.ears, me);
     sound.wild(view.creatures.animals, view.touchables.people);
