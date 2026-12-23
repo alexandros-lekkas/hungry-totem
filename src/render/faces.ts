@@ -27,7 +27,7 @@ const { abs, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
 const NAMES = ['wide', 'tall', 'lid', 'low', 'slant', 'arch', 'dx', 'dy', 'mouth', 'up', 'down', 'smile'] as const;
 type Name = (typeof NAMES)[number];
 export type Look = Record<Name, number>;
-const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0 };
+export const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0 };
 const face = (l: Partial<Look>): Look => ({ ...REST, ...l });
 
 export const LOOKS_OF = {
@@ -59,6 +59,23 @@ export const LOOKS_OF = {
   dizzy: face({ lid: 0.4, low: 0.2, slant: 0.3 }),
 } satisfies Record<string, Look>;
 export type FeelingName = keyof typeof LOOKS_OF;
+
+/** The furthest any part of a look may go, so nothing leaves the face. */
+const MOST: Partial<Look> = { wide: 1.4, tall: 1.6, lid: 1, low: 1, slant: 0.85, dx: 0.6, dy: 0.2, mouth: 0.72, up: 0.36, down: 0.66, smile: 0.62 };
+/** On a stage a face has to reach the last row: from 2.5 m on everything it does grows, most at 8 m. Close by it stays as it is. */
+export function bold(l: Look, far: number): Look {
+  const k = clamp((far - 2.5) / 5.5, 0, 1);
+  if (k === 0) return l;
+  const out = { ...l };
+  for (const n of NAMES) {
+    const off = (l[n] - REST[n]) * (1 + k * (n === 'mouth' || n === 'up' || n === 'down' ? 0.9 : n === 'lid' || n === 'low' ? 0.25 : 0.6));
+    const most = MOST[n] === undefined ? Infinity : MOST[n]! - REST[n];
+    // What is there already is never made less.
+    const room = max(most, abs(l[n] - REST[n]));
+    out[n] = REST[n] + clamp(off, -room, room);
+  }
+  return out;
+}
 
 /** What each emote looks like. In the order of their numbers, 1 first. */
 const EMOTE_FACE: FeelingName[] = ['smile', 'stern', 'calling', 'shh', 'joy', 'cold', 'cosy', 'joy', 'flare'];
@@ -452,6 +469,7 @@ export class Face {
     const bare = ghost || this.body.outfit.eyes.glow;
     if (lid < 0.97 && !bare) look = { ...look, lid: max(look.lid, min(1, 1.06 - lid)), low: max(look.low, min(1, 1.06 - lid) ** 3), arch: look.arch - 0.45 * (1 - lid) };
     eyes.scale.y = bare ? lid : max(lid, 1);
+    look = bold(look, this.far);
     // A ghost has no skin to make lids of, and cut without them its eyes look bitten: they stay whole and only get lower.
     if (ghost) look = { ...look, tall: look.tall * (1 - 0.4 * look.lid), lid: 0, low: 0, slant: 0 };
     this.stretch(look, ghost ? 0.6 : 1);
@@ -459,6 +477,26 @@ export class Face {
     if (!skin) return;
     skin.visible = !ghost && (look.lid > 0.02 || look.low > 0.02 || look.mouth > 0.02);
     if (skin.visible) this.flesh(look);
+  }
+
+  /** For a portrait (portrait.ts): wears exactly this look, close by, whatever is felt. */
+  show(look: Look): void {
+    if (!this.own) this.make();
+    this.far = 1;
+    this.idle = false;
+    this.ball.geometry = this.own!;
+    this.eyes.visible = this.ball.visible = true;
+    this.stretch(look, 1);
+    if (!this.skin) return;
+    this.skin.visible = look.lid > 0.02 || look.low > 0.02 || look.mouth > 0.02;
+    this.skin.receiveShadow = false;
+    if (this.skin.visible) this.flesh(look);
+  }
+
+  /** How far forward the skin is, beside (1: as far as an eye) and above the eyes. In the bone's own metres. */
+  skinAt(across: number, over: number): { x: number; y: number; z: number } {
+    const [x, y] = [across * this.x, this.y + over * this.x];
+    return { x, y, z: spot(this.chart(), x, y)[0] };
   }
 
   /** Seen from well behind, the head hides the eyes: then they are neither drawn nor worked out. A killer's float in the dark. */

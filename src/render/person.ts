@@ -26,7 +26,7 @@ export { bodiesReady, lookKey, makeBody, sculptAhead, type Body } from './bodies
 /** Side 0 is the left hand (+x), side 1 the right. */
 const sideOf = (v: V, side: number): THREE.Vector3 => new THREE.Vector3(side ? -v[0] : v[0], v[1], v[2]);
 
-function pivots(f: Frame): THREE.Vector3[] {
+export function pivots(f: Frame): THREE.Vector3[] {
   const list = [new THREE.Vector3(0, f.waist - 0.06, 0), new THREE.Vector3(0, f.waist + 0.06, 0), new THREE.Vector3(0, f.neck, 0)];
   for (const joint of [f.shoulder, f.elbow, f.hip, f.knee, f.ankle]) for (const s of [0, 1]) list.push(sideOf(joint, s));
   list.push(new THREE.Vector3(0, f.waist, 0), new THREE.Vector3(0, f.neck + 0.16, 0), new THREE.Vector3(0, f.neck - 0.12, -0.12));
@@ -69,7 +69,7 @@ Motion.ground = (x, z, y) => {
   return Math.abs(at - y) < 0.5 ? at : y;
 };
 
-const EYE = new THREE.MeshStandardMaterial({ color: '#e2e0dc', emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 1 });
+export const EYE = new THREE.MeshStandardMaterial({ color: '#e2e0dc', emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 1 });
 // An even white, as drawn: the whole oval takes the light of its middle, or one half goes grey like a bead.
 EYE.onBeforeCompile = (s) => {
   s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(mix(normal, vec3(0.0, 0.3, 0.95), 0.88));');

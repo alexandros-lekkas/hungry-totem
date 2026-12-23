@@ -1,7 +1,7 @@
 /** The board people choose their settings on, the same one from the menu and from the pause. What they choose is in settings.ts. */
 import './settings.css';
 import { nudge } from './padmenu';
-import { quality, type Choice } from './render/quality';
+import { LEVEL, PHONE, quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { icon, range } from './ui';
 import type { Whole } from './whole';
@@ -39,6 +39,7 @@ export class SettingsBoard {
       this.pick('View', [['no', 'Third person'], ['yes', 'First person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
       this.slider('fov', 'Field of view'),
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
+      ...(PHONE || LEVEL !== 'high' ? [] : [this.toggle('Reactions', () => settings.faces, (on) => choose('faces', on))]),
       this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => quality.choice, (v) => quality.choose(v as Choice)),
       this.slider('light', 'Brightness'),
     );

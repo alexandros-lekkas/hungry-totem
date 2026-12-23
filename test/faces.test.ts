@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Feeling } from '../src/render/faces';
+import { Feeling, LOOKS_OF, bold } from '../src/render/faces';
 import { moodOf } from '../src/render/motion';
 import type { Player, World } from '../src/sim/game';
 import { meadow, started } from './play';
@@ -74,5 +74,19 @@ describe('faces', () => {
     expect(f.now.up + f.now.down).toBeGreaterThan(f.now.mouth);
     go(5);
     expect(f.resting).toBe(true);
+  });
+
+  it('are larger from further off, and never more than a face can do', () => {
+    for (const look of Object.values(LOOKS_OF)) {
+      expect(bold(look, 2)).toEqual(look);
+      const far = bold(look, 8);
+      expect(far.mouth).toBeGreaterThanOrEqual(look.mouth);
+      expect(far.up + far.down).toBeGreaterThanOrEqual(look.up + look.down);
+      expect(far.lid).toBeLessThanOrEqual(1);
+      expect(far.down).toBeLessThan(0.7);
+      expect(bold(look, 99)).toEqual(far);
+    }
+    expect(bold(LOOKS_OF.calm, 8)).toEqual(LOOKS_OF.calm);
+    expect(bold(LOOKS_OF.scream, 8).down).toBeGreaterThan(LOOKS_OF.scream.down * 1.4);
   });
 });

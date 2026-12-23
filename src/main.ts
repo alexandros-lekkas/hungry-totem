@@ -8,6 +8,9 @@ import { Emoting } from './emotes';
 import { Controls } from './input';
 import { Lobby, cleanCode, codeReady, fillWithBots, newCode, type Member } from './net/lobby';
 import { HostSession, type Session } from './net/session';
+import { Reactions } from './react';
+import { Portrait } from './render/portrait';
+import { lookKey } from './render/person';
 import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
 import { heard } from './render/motion';
@@ -85,6 +88,9 @@ const voice = new Voice({
 
 const interact = new Interact(view, matchMedia('(hover: none) and (pointer: coarse)').matches, (what) => sound.sign(what));
 const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)').matches);
+/** Faces that pop up at big moments. */
+const reactions = new Reactions();
+const portrait = new Portrait(view.tools, $('hud'));
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   if ($('pause').hidden) renameBox.blur();
@@ -183,6 +189,7 @@ async function play(next: Session): Promise<void> {
   controls.pitch = 0.05;
   wasGhost = false;
   hud.begin(mine, next.world.killerLook);
+  reactions.begin();
   interact.begin();
   hunter.begin(next.world, next.me);
   waiting.begin(mine.role, next.world.killerLook, !!(next as { watching?: boolean }).watching);
@@ -201,6 +208,8 @@ async function play(next: Session): Promise<void> {
     if (session === next) showMenu('home', 'The match could not start. Reload the page.');
     throw error;
   });
+  if (session !== next) return;
+  await portrait.begin(next.world.players.filter((p) => p.role !== 'killer').map((p) => lookKey(p, next.world.killerLook))).catch(() => undefined);
   if (session !== next) return;
   // The island goes to the graphics card behind the picture, not in your first step.
   waiting.step(0.96);
@@ -420,6 +429,7 @@ function draw(now: number): void {
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
     hud.event(e, time);
     interact.event(e, world, me);
+    reactions.event(e, world, me);
     hunter.event(e, world);
     // On a slow line the epilogue may come after the results are up.
     if (e.type === 'end' && finished) showResults(world, me, stage.spots(), e);
@@ -453,6 +463,10 @@ function draw(now: number): void {
     interact.update(seen.signs, me, dt, time);
     hunter.update(world, me, dt, time);
     bargain.update(world, me);
+    // Not with the map or the pause open, nor in the first moments.
+    const face = settings.faces ? reactions.update(seen.signs, me, time, dt, !$('pause').hidden || !$('card').hidden || $('hud').matches('.mapped, .opening')) : undefined;
+    const whose = face && world.players[face.who];
+    portrait.update(face, whose ? lookKey({ role: 'survivor', look: whose.look }, world.killerLook) : '', face?.who === me, dt, time, face && face.who !== me ? hud.portrait(face.who) : undefined);
     controls.fingers?.update(world, me);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
@@ -809,7 +823,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp(), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

@@ -353,6 +353,11 @@ export class Hud {
     $('goal').classList.toggle('many', parts.length > 3);
   }
 
+  /** Where a friend's little portrait is: their face grows out of it. */
+  portrait(id: number): DOMRect | undefined {
+    return $('crew').querySelector(`[data-id="${id}"]`)?.getBoundingClientRect();
+  }
+
   private crew(world: World, p: Player, time: number): void {
     const others = world.players.filter((q) => q !== p && q.role !== 'killer');
     // Friends show when something happens to one of them, and while the big map is open.
@@ -362,7 +367,7 @@ export class Hud {
       const left = Math.round((q.bleed / BLEED_TIME) * 20) * 5;
       const inside = q.status === 'ghost' ? icon('ghost') : icon(face(q.look));
       const badge = q.status === 'down' ? `<b>${icon('plus')}</b>` : q.status === 'escaped' ? `<b class="ok">${icon('tick')}</b>` : '';
-      return `<div class="face ${q.status}" role="img" aria-label="${safe(q.name)}: ${q.status}" style="--left:${q.status === 'down' ? left : 100}%">${inside}${badge}</div>`;
+      return `<div class="face ${q.status}" data-id="${q.id}" role="img" aria-label="${safe(q.name)}: ${q.status}" style="--left:${q.status === 'down' ? left : 100}%">${inside}${badge}</div>`;
     }).join(''));
     const now = others.map((q) => (q.status === 'down' && q.heldBy < 0 ? 'up' : q.status)).join();
     if (now !== this.friends && this.friends) this.crewUntil = time + 6;
