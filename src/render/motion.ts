@@ -1101,7 +1101,7 @@ export class Motion {
     // The foot also lands further ahead and leaves sooner, or the hips have to sink to reach it.
     // Stairs are flat under each foot, so there the body tells how steep it is.
     const [climb, drop] = [clamp(max(this.hill, 0.9 * this.grade), 0, 0.6), clamp(-this.hill, 0, 0.6)];
-    const stride = way[W.stride] * small * (1 - 0.7 * climb - 0.7 * drop) * (1 - 0.24 * this.wade);
+    const stride = way[W.stride] * small * (1 - (this.killer ? 1.1 : 0.7) * climb - 0.7 * drop) * (1 - 0.24 * this.wade);
     const duty = way[W.duty];
     const stance = stride * duty;
     const soar = step(0.5, 0.26, duty);
@@ -1229,7 +1229,8 @@ export class Motion {
           const wait = this.killer ? climb : 0;
           const near = step(0.66 + 0.3 * wait, 0.9 + 0.12 * wait, u);
           if (this.killer) {
-            o.aside += clamp((this.besides(o.x, o.z, o.yaw, other, k, p.yaw + early) * step(0, 0.2, u) - o.aside) * ease(30, dt), -2.4 * dt, 2.4 * dt);
+            const hurry = moving ? 2.4 + 0.35 * min(8, abs(this.spinning)) : 2.4;
+            o.aside += clamp((this.besides(o.x, o.z, o.yaw, other, k, p.yaw + early) * step(0, 0.2, u) - o.aside) * ease(30, dt), -hurry * dt, hurry * dt);
             o.x += cos(p.yaw + early) * k * o.aside;
             o.z -= sin(p.yaw + early) * k * o.aside;
           }
@@ -1244,7 +1245,7 @@ export class Motion {
         // The heel leaves first, the foot trails, passes level and lands heel first.
         toe = !moving ? (this.killer ? 0.3 * sin(TAU * min(1, u * 1.1)) * (1 - 0.4 * u) : 0.15 * sin(PI * u)) : (forwards > 0.3 ? lerp(beat(TOES, u, 1), beat(TOES, u, 2), soar) : beat(TOES, u, 3)) * flick;
         // The heavy ones come down on the heel and roll over the shoe.
-        if (this.killer && moving && forwards > 0.3) toe -= (this.clown ? 0.08 : 0.17) * step(0.55, 0.85, u) * (1 - min(1, 2 * climb + 2 * drop));
+        if (this.killer && moving && forwards > 0.3) toe -= (this.clown ? 0.03 : 0.17) * step(0.55, 0.85, u) * (1 - min(1, 2 * climb + 2 * drop));
         // In a turn it lands the way the body will face over it.
         o.yaw += angleBetween(o.yaw, p.yaw + early + clamp(this.spinning * 0.09, -0.6, 0.6) * (this.killer ? this.flow : 1) + k * g.toes * (1 - 0.4 * run)) * ease((moving ? 4 + 30 * u : 24) * step(0.06, 0.3, u) * (1 - step(0.8, 0.95, u)), dt);
         // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
@@ -1285,7 +1286,7 @@ export class Motion {
           o.z -= cos(o.yaw) * ball;
         }
         // Put down out of step, as in a turn: the heel comes up as the body leaves it behind.
-        const late = lp > duty + 0.1 && (o.x - rx) * this.vx + (o.z - rz) * this.vz < 0 ? clamp((far / (stance * 0.62 + 0.08) / size - 0.45) / 0.55, 0, 1) : 0;
+        const late = (lp > duty + 0.1 || lp < duty * 0.5) && (o.x - rx) * this.vx + (o.z - rz) * this.vz < 0 ? clamp((far / (stance * 0.62 + 0.08) / size - 0.45) / 0.55, 0, 1) : 0;
         const push = late || clamp((lp / duty - 0.5) / 0.5, 0, 1);
         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
         if (moving && (late || lp < duty + 0.1)) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
@@ -1333,7 +1334,8 @@ export class Motion {
   }
   /** How far to the side a foot has to be to pass or stand beside the other shoe. */
   private besides(x: number, z: number, turn: number, other: Foot, k: number, yaw: number): number {
-    if (!other.down) return 0;
+    // Neither stands, as in quick turns: both make way.
+    const share = other.down ? 1 : 0.8;
     const { size } = this;
     const [sy, cy, mid] = [sin(yaw), cos(yaw), (this.tip / 2 - 0.02) * size];
     const [dx, dz] = [x + sin(turn) * mid - other.x - sin(other.yaw) * mid, z + cos(turn) * mid - other.z - cos(other.yaw) * mid];
@@ -1341,7 +1343,7 @@ export class Motion {
     const across = abs(sin(angleBetween(turn, other.yaw)));
     const need = (0.25 + 0.5 * (long - 0.25) * across) * size - (dx * cy - dz * sy) * k;
     // Whipped round further than that, it steps over instead.
-    return max(0, need) * (1 - step(0.22, 0.42, need / size)) * (1 - step(0.75, 1.05, abs(dx * sy + dz * cy) / (long * size)));
+    return share * max(0, need) * (other.down ? 1 - step(0.22, 0.42, need / size) : 1 - step(0.4, 0.6, need / size)) * (1 - step(0.75, 1.05, abs(dx * sy + dz * cy) / (long * size)));
   }
   private wait = true;
   /** 1 while walking, 0 while standing. */

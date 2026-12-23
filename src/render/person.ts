@@ -476,7 +476,10 @@ export class Person {
     const wide = 1 / Math.sqrt(tall);
     turnOf(HIP_Q, w[C.hp], w[C.hw], w[C.hr]);
     HIP_AT.set(w[C.hx], w[C.hy], w[C.hz]);
-    if (!loose) HIP_AT.y += this.room(w);
+    // Over a few frames, or a foot that lets go throws the whole body up.
+    const room = loose ? 0 : this.room(w);
+    this.raised = loose ? 0 : this.raised + clamp(room - this.raised, -2 * dt, 2 * dt);
+    HIP_AT.y += this.raised;
     this.set(HIPS, HIP_AT, HIP_Q);
     CHEST_Q.copy(HIP_Q).multiply(turnOf(TMP_Q, w[C.cp], w[C.cw], w[C.cr]));
     CHEST_AT.set(0, 0.12 * tall, 0).applyQuaternion(HIP_Q).add(HIP_AT);
@@ -682,6 +685,7 @@ export class Person {
     return out.copy(rest).sub(this.rest[bone]).multiply(this.bones[bone].scale).applyQuaternion(q).add(at);
   }
 
+  private raised = 0;
   /** How much higher the hips must be, or a leg that stands is folded so tightly that the knee comes through the clothes. */
   private room(w: ArrayLike<number>): number {
     const low = Math.min(w[C.fx + 1], w[C.gx + 1]);
