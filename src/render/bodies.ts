@@ -4,8 +4,7 @@ import type { KillerLook } from '../sim/game';
 import { clothesOf } from './clothes';
 import { outfitFor, type Mould } from './mould';
 import { KILLERS, LOOKS, type Outfit } from './outfits';
-import { unpack } from './pack';
-import { lost } from '../net/newpage';
+import { shapes } from './shapes';
 import { skinned } from './skin';
 import { slim } from './thrift';
 
@@ -34,7 +33,7 @@ function fill(g: THREE.BufferGeometry, m: Mould): void {
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
 }
 
-export function makeBody(key: string, _fine?: number): Body {
+export function makeBody(key: string, _fine?: number, later = false): Body {
   const old = made.get(key);
   if (old) return old;
   const outfit = outfitFor(key);
@@ -50,7 +49,7 @@ export function makeBody(key: string, _fine?: number): Body {
   };
   made.set(key, body);
   waiting++;
-  void Promise.all([load(key), painted]).then(([m]) => {
+  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later), painted]).then(([m]) => {
     fill(body.geometry, m.body);
     slim(body.geometry);
     if (body.weapon) {
@@ -63,32 +62,21 @@ export function makeBody(key: string, _fine?: number): Body {
   return body;
 }
 
-async function load(key: string): Promise<Record<string, Mould>> {
-  for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
-    try {
-      const file = await fetch(FILES[`../people/${key}.bin`]);
-      if (!file.ok) {
-        void lost();
-        throw new Error(`${file.status}`);
-      }
-      return unpack(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
-    } catch {
-      // A bad connection: try again rather than leaving somebody invisible.
-      await new Promise((done) => setTimeout(done, wait));
-    }
-  }
-}
-
 /** For the model pages in tools/. */
 export const bodiesReady = () => waiting === 0;
 
-/** Fetch everybody while the player is still in the menu, a look at a time, so matches start sooner. */
-export function sculptAhead(_fine?: number): void {
-  const keys = [...Object.keys(KILLERS), ...Array.from({ length: LOOKS }, (_, i) => String(i))];
+/**
+ * Fetch everybody while the player is still in the menu, so matches start sooner: `first` those who stand there already,
+ * then, a look at a time and after everything else, the others.
+ */
+export function sculptAhead(first: readonly string[] = []): void {
+  const now = first.map((key) => makeBody(key));
+  const keys = [...Array.from({ length: LOOKS }, (_, i) => String(i)), ...Object.keys(KILLERS)].filter((key) => !made.has(key));
   const next = () => {
+    if (now.some((body) => !body.ready)) return void setTimeout(next, 100);
     const key = keys.shift();
     if (key === undefined) return;
-    makeBody(key);
+    now[0] = makeBody(key, undefined, true);
     setTimeout(next, 60);
   };
   setTimeout(next, 300);

@@ -50,6 +50,15 @@ export const PICTURES: Record<string, Picture> = {
   },
 };
 
+/** Each picture out of focus, two dozen pixels wide, for the moment before it has come. */
+const BLURS: Record<string, [wide: string, tall: string]> = {
+  survivor: ['UklGRnYAAABXRUJQVlA4IGoAAACwAwCdASoYAA4APxFysFAsJqSisAgBgCIJYgCdABsAkW13H/I1QAD2tclJRt3DI2QQpdyF4yr5HtF13sBb7WOiP/Yyz954ey2J53MNl4gqA8nsfjRZPbxYpv5nK8TUJTSHFOXzgO+DcYAA', 'UklGRoIAAABXRUJQVlA4IHYAAADwAwCdASoOAB4APxFysFAsJqSisAgBgCIJZACdABrgTalPCkse9sCgAPpKr+Dik49UUEaY8aHnrddXd8FAfjCwKsxM8gBD9tWka7enzIrULSY9ygji0yFAsLiklZn+uuYKbfh5Z3AfY5+ojLQRl5JdDQVdBKAA'],
+  traitor: ['UklGRoIAAABXRUJQVlA4IHYAAAAwBACdASoYAA4APxFysVCsJqSisAgBgCIJZgCw7CHKTK5CdYT77fvFJYAA/uk7TH9JtZnyX1QOzje2jf0cl66DQtY1jLfulGuaqssRa/XY/OPrYEes5rVAWwv3PAcVwAkJtn81SG8sivXPBUJQLFJfAkxkAFgA', 'UklGRoQAAABXRUJQVlA4IHgAAACwAwCdASoOAB4APxF0slCsJqSisAgBgCIJZgC7ACHfidmjm9OugAD+69vxT3qyW88mOHbmSdjxD3J9zAVuNOQnwwGDO0x1AahGx/TqbxG1GVen7ENw3xga7E+r/f12xhVd5a6ovGNN7F78EfCK5YmYzq5lit7AAAA='],
+  fisherman: ['UklGRnwAAABXRUJQVlA4IHAAAAAQBACdASoYAA4APxFyslCsJqSisAgBgCIJZgCdAB3HZGqDJWSO6GbaAADLO8Dc9Lb6CYRQtUN5V+LWaaEpw/zFFK87jnniCxXI+0UGsSTmrSVeKSQqR0ttThZ4Rp9hiJApmU9ZWiNu0M3Gg9Mx4AAA', 'UklGRnoAAABXRUJQVlA4IG4AAACQAwCdASoOAB4APxF8tFGsKCUisAgBgCIJZACdMoAEVfXDg2QAAP7o+2XZhMroAySQqoSEqSK9KCKWXeRBlt162TUxtlSg3Qv/6rk0srOSo4Fh+AMWUur03Qny8/Qt9nqw1BSVpbxvR7wAvKgAAA=='],
+  clown: ['UklGRmgAAABXRUJQVlA4IFwAAABwAwCdASoYAA4APxFysFAsJqSisAgBgCIJQBOgAr6d8NIF7oIAzboOh+778mROXa+11H46yTMCZIZVI7iIYjtNaUoH7Q1tO0W1tcVji+fHOt/RWY2IojudZAAAAA==', 'UklGRm4AAABXRUJQVlA4IGIAAADwAwCdASoOAB4APxFysVCsJqSisAgBgCIJQBYdhDnf0Rol7DmdkqAAAP6iC80GKzPYH8bHziC5Pnwlgyy8hPsdhSq83krzOCE7HE/+DrSE7udk71vmw9azKzpxE6RPTiAAAA=='],
+  hermit: ['UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASoYAA4APxFwsFAsJiSisAgBgCIJaACdABrZidYjFEwgAP4+UCW/d20z11SuOGkZ8os0GAVPpcYIZUR0koi62CCoE+f6yU1U3tpILoRqSpeBsF3Ez7WrDAAA', 'UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoOAB4APxFysVCsJqSisAgBgCIJZACdABjqOu5+lZkJ42QA/uxEGKJtRjjRjPmjeYEbmxwf4htZ3MH8MB32ocmFLIg4tGqCcXlGjgl81bydAgoLqvqtJJhuGjY1G/adIAA='],
+};
+
 /** One thing worth knowing at a time. The first is what the role is about; it shows until it was seen twice. */
 const TIPS: Record<Role, string[]> = {
   survivor: ['Three parts, one boat. It waits at the Old Dock.', 'He hears you run. Walk when he is near.', 'A lantern shows you the way, and shows him you.', 'A coconut in his face buys you time.', 'Feed the totem and it lies less.', 'Bushes and cupboards hide you. Not if he saw you go in.', 'Somebody is down? Hold on to them and help them up.', 'Your voice carries. To him as well.'],
@@ -66,6 +75,10 @@ function tip(role: Role): string {
   const all = TIPS[role];
   return n < 2 ? all[0] : all[1 + ((n - 2) % (all.length - 1))];
 }
+
+const tallNow = () => innerWidth / innerHeight < 0.8;
+const fileOf = (art: string, tall: boolean) => `/art/load-${art}${tall ? '-tall' : ''}`;
+const anyFriend = () => ['survivor', 'traitor'][Math.floor(Math.random() * 2)];
 
 const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const part = (kind: string, inside = '') => `<i class="${kind}">${inside}</i>`;
@@ -97,7 +110,8 @@ export class Loading {
     }
     this.from = performance.now();
     this.at = 0;
-    const art = role === 'killer' ? key : ['survivor', 'traitor'][Math.floor(Math.random() * 2)];
+    const art = role === 'killer' ? key : this.friend;
+    this.friend = anyFriend();
     card.dataset.role = role;
     if (!watching) card.children[0].textContent = role[0].toUpperCase() + role.slice(1);
     this.tip = watching ? card.children[1].textContent! : tip(role);
@@ -108,6 +122,16 @@ export class Loading {
   }
   private tip = '';
   private art = '';
+  private friend = anyFriend();
+  /** Kept, or the browser would let go of them. */
+  private kept: HTMLImageElement[] = [];
+
+  /** While somebody waits in the menu or the room: every picture the next match may begin with, so none has to come then. */
+  ahead(): void {
+    if (this.kept.length) return;
+    const files = ['mist', 'rope', ...[this.friend, 'fisherman', 'clown', 'hermit'].flatMap((art) => ['behind', 'front'].map((name) => `${fileOf(art, tallNow())}-${name}`))];
+    this.kept = files.map((file) => Object.assign(new Image(), { fetchPriority: 'low', src: file.startsWith('/') ? `${file}.webp` : `/art/${file}.webp` }));
+  }
 
   private show(art: string): void {
     const { card } = this;
@@ -117,14 +141,15 @@ export class Loading {
     this.art = card.dataset.art = art;
     const picture = PICTURES[art];
     $('shot').classList.toggle('none', !picture);
-    if (picture) this.lay(art, picture, innerWidth / innerHeight < 0.8);
+    if (picture) this.lay(art, picture, tallNow());
   }
 
   private lay(art: string, picture: Picture, tall: boolean): void {
     const shot = $('shot');
     const v = picture[tall ? 'tall' : 'wide'];
     shot.style.setProperty('--lid', picture.lid ?? '#15141a');
-    const file = `/art/load-${art}${tall ? '-tall' : ''}`;
+    const file = fileOf(art, tall);
+    shot.style.backgroundImage = `url(data:image/webp;base64,${BLURS[art][tall ? 1 : 0]})`;
     const box = ([x, y, w, h]: number[]) => `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
     shot.style.setProperty('--ratio', String(tall ? 1080 / 2340 : 16 / 9));
     shot.style.setProperty('--ix', `${v.into[0] * 100}%`);
@@ -138,12 +163,27 @@ export class Loading {
     front.innerHTML = img('front', box(v.front)) + (picture.behind ? '' : eyes) + lamps;
   }
 
-  /** How much is done, 0 to 1. In between the rope burns on at the speed of the last time. */
+  /**
+   * How much is really done, 0 to 1. From there the rope burns on towards the end at the speed of the last time, slower and
+   * slower: it never goes back, and never stands still before it is there.
+   */
   step(done: number, fresh = false): void {
     if (!this.from) return;
     const left = Math.max(400, this.took - (performance.now() - this.from));
-    const now = fresh ? 0 : Math.max(done, this.shown());
-    this.burn(now, Math.max(now, 0.94), left);
+    const now = fresh ? 0 : this.shown();
+    // Further than the fire has come: it catches up at once.
+    const to = Math.max(done, now) + (0.985 - Math.max(done, now)) * 0.8;
+    this.burn(now, to, Math.max(left, done < 0.9 ? 1600 : 400));
+    this.goOn();
+  }
+  /** It takes longer than last time: on with what is left of the rope, a little of it at a time. */
+  private goOn(): void {
+    const [now] = this.burning;
+    now.onfinish = () => {
+      if (!this.from || now !== this.burning[0]) return;
+      this.burn(this.to, this.to + (0.985 - this.to) * 0.3, 2600);
+      this.goOn();
+    };
   }
   private shown(): number {
     const p = this.burning[0]?.effect?.getComputedTiming().progress;

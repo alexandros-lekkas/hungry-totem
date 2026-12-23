@@ -51,9 +51,11 @@ try {
   $('note').textContent = 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try another browser.';
   throw error;
 }
-await codeReady;
 const hud = new Hud();
 hud.see = (x, y, z) => view.spot(x, y, z);
+/** The camp behind the menu is up, or it takes too long. */
+let settled = () => {};
+Sound.after = new Promise<void>((done) => (settled = done));
 const sound = new Sound();
 /** What there is to see while the island is built. */
 const waiting = new Loading();
@@ -188,10 +190,7 @@ async function play(next: Session): Promise<void> {
   // Let the loading picture appear before the heavy work starts.
   loading = true;
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)));
-  // Whoever is in a match may have to run it when the host leaves.
-  await physicsReady;
-  if (session !== next) return;
-  await view.begin(next.world, next.me).catch((error) => {
+  await view.begin(next.world, next.me, (share) => waiting.step(share)).catch((error) => {
     if (session === next) showMenu('home', 'The match could not start. Reload the page.');
     throw error;
   });
@@ -217,7 +216,6 @@ let asked = 0;
 let raising = false;
 /** Builds an island a few milliseconds at a time, so that the page never stands still. The match that follows finds it ready. */
 async function raiseIsland(isle: number, size: number): Promise<void> {
-  await physicsReady;
   let from = performance.now();
   return prepareIsland(isle, size, async () => {
     if (performance.now() - from < 8) return;
@@ -234,20 +232,26 @@ async function raiseFor(isle: number, size: number): Promise<boolean> {
   // Browsers allow this only right after a click.
   void controls.lock();
   await raiseIsland(isle, size);
+  // Whoever runs a match needs the physics engine. Guests do not wait for it.
+  await physicsReady;
   if (turn === asked) raising = false;
   return turn === asked && !session;
 }
 
 // The first step of the physics compiles it, a tenth of a second or two. A worker takes it first, and Chrome shares the result.
-void physicsReady.then(() => {
+void physicsReady.then(async () => {
+  // Only whoever runs a match needs it, so a match that loads goes first.
+  while (loading) await new Promise((done) => setTimeout(done, 3000));
   const worker = new Worker(new URL('./sim/rehearse.worker.ts', import.meta.url), { type: 'module', name: 'rehearse' });
   worker.onmessage = worker.onerror = () => worker.terminate();
 }).catch(() => undefined);
 const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 5000))]);
+void setReady.then(() => settled());
 /** Get the graphics card going on a match nobody plays, while people are still in the menu. */
 async function warmUp(): Promise<void> {
   // The set behind the menu first: it uses the same shaders.
   await setReady;
+  waiting.ahead();
   if (session || asked) return;
   // Somebody who came by a link has the island of that room already.
   if (standing) return;
@@ -273,6 +277,9 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   const me = { ...member(), bot: false };
   const night = isle === NIGHT_MAP && size === NIGHT_SIZE;
   await raiseIsland(isle, size);
+  if (!wanted()) return;
+  await view.ahead();
+  await physicsReady;
   if (!wanted()) return;
   const still = new HostSession(night ? nightSeats([me], false) : fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, size);
   const { world } = still;
@@ -596,7 +603,12 @@ function leaveRoom(): void {
 
 /** Someone sent a link: the one big button joins them. */
 let guestOf = '';
-$('host').onclick = () => (guestOf ? openRoom(guestOf, false) : openRoom(newCode(), true));
+$('host').onclick = async () => {
+  if (guestOf) return openRoom(guestOf, false);
+  // Worked out in the background since the page came.
+  await codeReady;
+  return openRoom(newCode(), true);
+};
 $('joiner').onclick = () => {
   show('join');
   $('joincode').focus();
@@ -737,9 +749,15 @@ if (invited.length === 5) {
     $('joiner').hidden = true;
   }
 } else void comeback.listen();
+// What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
+if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
 Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp(), 200);
-// The copy for playing offline is the whole game: on a slow line it waits until the menu and its people have come.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) setTimeout(() => void navigator.serviceWorker.register('/sw.js'), 6000);
+// The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.
+function keepCopy(): void {
+  if (loading || raising || (session && !playing)) return void setTimeout(keepCopy, 4000);
+  void navigator.serviceWorker.register('/sw.js');
+}
+if (import.meta.env.PROD && 'serviceWorker' in navigator) setTimeout(keepCopy, 9000);

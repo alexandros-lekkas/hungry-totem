@@ -12,6 +12,7 @@ import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
 import type { Info } from './wire';
+import { physicsHere, physicsReady } from '../sim/physics';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
@@ -638,6 +639,7 @@ export class Lobby {
       const some = all.filter((_, i) => bits & (1 << i));
       if (some.length !== piece.need || new Set(some.map((s) => s.x)).size < piece.need) continue;
       const pack = await unseal(sealed.data, join(some));
+      await physicsReady;
       if (this.closed || this.hosting || this.hostPeer || this.proved) return;
       if (pack) return this.become(pack, 1);
     }
@@ -776,6 +778,8 @@ export class Lobby {
   private alone?: HostSession;
   /** The host does not come back. I go on from what I saw, against computer players, until they do. */
   private goAlone(): void {
+    // A guest does not wait for the engine to get into a match, so it may still be on its way.
+    if (!physicsHere()) return void physicsReady.then(() => this.goAlone());
     const seen = this.guest;
     if (this.closed || this.hostPeer || this.alone || !seen) return;
     // The first night cannot be played on by one of them.
@@ -941,7 +945,7 @@ export class Lobby {
       const { data } = message;
       this.proved = '';
       this.lostHost();
-      void unsqueeze(unbase64(data)).then((pack) => { if (!this.closed && !this.hosting && !this.hostPeer) this.become(pack, 1); }, () => undefined);
+      void unsqueeze(unbase64(data)).then(async (pack) => { await physicsReady; if (!this.closed && !this.hosting && !this.hostPeer) this.become(pack, 1); }, () => undefined);
       return;
     }
     if (message.t === 'heir' && this.hostPeer && Array.isArray(message.heirs) && typeof message.id === 'string' && cleanShare(message.share)) {

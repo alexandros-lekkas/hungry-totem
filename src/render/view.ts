@@ -177,7 +177,8 @@ export class View {
       this.lights.push(light);
       this.scene.add(light);
     }
-    sculptAhead(FINE);
+    // Whoever I am, and who sits at the fire behind the menu (stage.ts).
+    sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]);
     this.fit = new Fit(this.renderer, this.moon, this.post, canvas);
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -208,6 +209,11 @@ export class View {
   }
 
   private raising?: Promise<boolean>;
+  /** The island that stands in island.ts now, while nobody has a match on it yet. */
+  async ahead(): Promise<void> {
+    await thingsReady;
+    await this.buildLand();
+  }
 
   private buildLand(): Promise<boolean> {
     const key = `${MAP}/${SIZE}`;
@@ -249,11 +255,12 @@ export class View {
     return this.people.every((p) => p.ready);
   }
 
-  /** Build the people and things for a new match. */
-  async begin(world: World, me: number): Promise<void> {
+  /** Build the people and things for a new match. `told` hears how much of it is done, 0 to 1. */
+  async begin(world: World, me: number, told: (share: number) => void = () => undefined): Promise<void> {
     await thingsReady;
     quality.between();
     if (!(await this.buildLand())) return;
+    told(0.45);
     for (const p of this.people) p.dispose();
     if (this.night) this.match.add(this.night.root);
     empty(this.match);
@@ -294,12 +301,13 @@ export class View {
     const { people } = this;
     while (people === this.people && !this.ready) await new Promise((done) => setTimeout(done, 30));
     if (people !== this.people) return;
+    told(0.55);
     this.land.paint(this.renderer);
     // The same target as when playing, or every shader would be built twice.
     // Also what is drawn only when somebody dies, or the first death would stop the page.
     const spirit = this.people[0].spirit();
     this.match.add(spirit);
-    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
+    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people, (share) => told(0.55 + share * 0.4)), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
     spirit.removeFromParent();
   }
 

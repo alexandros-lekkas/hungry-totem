@@ -1,4 +1,5 @@
 /** Makes simpler versions of shapes for thrift.ts, off to the side, so the page never waits. */
+import { follows } from './follows';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 
 export interface Task {
@@ -8,6 +9,8 @@ export interface Task {
   extra: Float32Array;
   wide: 7 | 10;
   index: Uint32Array;
+  /** What `extra` is made of, when the page left that to here. */
+  lists?: { normal: Float32Array; color: Float32Array; bones?: Uint16Array; pull?: Float32Array };
   /** Which part of the triangles, and how far the result may stray from it, in metres. */
   cuts: { from: number; count: number; error: number }[];
 }
@@ -22,7 +25,18 @@ const PIECE = 0.006;
 /** From here on (metres of error, over 30 m away) nobody can tell. */
 const GONE = 0.05;
 
-export function thin({ id, position, extra, wide, index, cuts }: Task): Done {
+function lined({ normal, color, bones, pull }: NonNullable<Task['lists']>, count: number, wide: number): Float32Array {
+  const extra = new Float32Array(count * wide);
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) extra[i * wide + k] = normal[i * 3 + k];
+    for (let k = 0; k < 4; k++) extra[i * wide + 3 + k] = color[i * 4 + k];
+    if (bones) follows(extra, i * wide + 7, bones, pull!, i);
+  }
+  return extra;
+}
+
+export function thin({ id, position, extra: given, wide, index, cuts, lists: raw }: Task): Done {
+  const extra = raw ? lined(raw, position.length / 3, wide) : given;
   const lists: Uint32Array[] = [];
   const glossy = (t: number, l: Uint32Array) => (extra[l[t] * wide + 6] >> 1) === GLOSS;
   let pieces: Uint32Array | undefined;

@@ -3,12 +3,11 @@
  * baked into src/things by `node tools/things.mjs`. This file loads them, gives them their light and moves the totem's face.
  */
 import * as THREE from 'three';
-import { lost } from '../net/newpage';
 import type { ItemKind } from '../sim/game';
 import { makeCake } from './twists/cake';
 import type { LooseKind } from '../sim/island';
 import { PLAIN, WIND, rimmed } from './surface';
-import { unpackThing } from './thingfile';
+import { shapes } from './shapes';
 import { slim, thrifty } from './thrift';
 
 const FILES = import.meta.glob<string>('../things/*.bin', { query: '?url', import: 'default', eager: true });
@@ -26,7 +25,7 @@ function thing(name: string): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.userData.keep = true;
   made.set(name, g);
-  waiting.push(load(name).then((m) => {
+  waiting.push(shapes('thing', FILES[`../things/${name}.bin`]).then((m) => {
     g.setAttribute('position', new THREE.BufferAttribute(m.position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
     g.setAttribute('color', new THREE.BufferAttribute(m.color, 4));
@@ -56,20 +55,6 @@ function thing(name: string): THREE.BufferGeometry {
     slim(g);
   }));
   return g;
-}
-async function load(name: string): Promise<ReturnType<typeof unpackThing>> {
-  for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
-    try {
-      const file = await fetch(FILES[`../things/${name}.bin`]);
-      if (!file.ok) {
-        void lost();
-        throw new Error(`${file.status}`);
-      }
-      return unpackThing(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
-    } catch {
-      await new Promise((done) => setTimeout(done, wait));
-    }
-  }
 }
 for (const path of Object.keys(FILES)) thing(path.split('/').pop()!.replace('.bin', ''));
 /** Matches wait for this, so nothing is ever missing or half there. */

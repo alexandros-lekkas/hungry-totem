@@ -1,4 +1,6 @@
 /** Finished things as small files. Written by tools/things.mjs, read by things.ts. */
+import { HEAD, isPressed, joined, press, unpress, walk, type Column } from './press';
+
 export interface ThingMesh {
   position: Float32Array;
   normal: Float32Array;
@@ -37,7 +39,38 @@ export function packThing(m: ThingMesh): Uint8Array<ArrayBuffer> {
   return new Uint8Array(out);
 }
 
+/** What the build sends out: the same numbers in a quarter less room (press.ts). `file` is a plain one. */
+export function pressedThing(file: Uint8Array): Uint8Array<ArrayBuffer> {
+  const m = unpackThing(file);
+  const count = m.position.length / 3;
+  const far = new DataView(file.buffer, file.byteOffset).getFloat32(8, true);
+  const data = (wide: number, f: (i: number, k: number) => number) => Int32Array.from({ length: count * wide }, (_, i) => Math.round(f(Math.floor(i / wide), i % wide)));
+  const columns: Column[] = [
+    { kind: 'place', wide: 3, bits: 16, signed: true, data: data(3, (i, k) => (m.position[i * 3 + k] / far) * 32767) },
+    { kind: 'way', wide: 3, bits: 8, signed: true, data: data(3, (i, k) => m.normal[i * 3 + k] * 127) },
+    { kind: 'paint', wide: 3, bits: 8, signed: false, data: data(3, (i, k) => Math.sqrt(m.color[i * 4 + k]) * 255) },
+    { kind: 'plain', wide: 1, bits: 8, signed: false, data: data(1, (i) => m.color[i * 4 + 3]) },
+    { kind: 'plain', wide: 3, bits: 8, signed: false, data: data(3, (i, k) => m.extra[i * 3 + k]) },
+  ];
+  return joined([file.subarray(8, 12), press(walk({ count, index: m.index, columns }))]);
+}
+function unpressedThing(file: Uint8Array): ThingMesh {
+  const far = new DataView(file.buffer, file.byteOffset).getFloat32(HEAD, true);
+  const [{ count, index, columns: [place, way, paint, stuff, extra] }] = unpress(file, HEAD + 4);
+  const m: ThingMesh = { position: new Float32Array(count * 3), normal: new Float32Array(count * 3), color: new Float32Array(count * 4), extra: Uint8Array.from(extra.data), index };
+  for (let i = 0; i < count * 3; i++) {
+    m.position[i] = (place.data[i] / 32767) * far;
+    m.normal[i] = way.data[i] / 127;
+  }
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) m.color[i * 4 + k] = (paint.data[i * 3 + k] / 255) ** 2;
+    m.color[i * 4 + 3] = stuff.data[i];
+  }
+  return m;
+}
+
 export function unpackThing(file: Uint8Array): ThingMesh {
+  if (isPressed(file)) return unpressedThing(file);
   const head = new DataView(file.buffer, file.byteOffset);
   const [count, corners, far] = [head.getUint32(0, true), head.getUint32(4, true), head.getFloat32(8, true)];
   let at = 12;

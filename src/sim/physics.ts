@@ -8,7 +8,10 @@ import { Pose, angleBetween, holdPoint, type Mover } from './move';
 import { PROP_SIZE, type Prop, type Quat } from './props';
 
 /** Resolves when the physics engine can be used. */
-export const physicsReady = RAPIER.init();
+export const physicsReady = RAPIER.init().then(() => void (here = true));
+let here = false;
+/** Whether it can be used right now. */
+export const physicsHere = (): boolean => here;
 
 interface Spot {
   x: number;

@@ -138,7 +138,18 @@
         }
         addEventListener('error', stuck, true);
         addEventListener('unhandledrejection', stuck);
-        document.getElementById('menu').addEventListener('click', function (e) { if (!broken && e.target.tagName === 'BUTTON' && !e.target.disabled) say('Loading'); });
+        document.getElementById('menu').addEventListener('click', function (e) {
+          var button = e.target.closest && e.target.closest('button');
+          if (up() || broken || !button || button.disabled) return;
+          // It counts, as soon as somebody is there to hear it.
+          if (button.id === 'host' || button.id === 'practice') document.body.setAttribute('data-pressed', button.id);
+          say('Loading');
+        });
+        // Somebody sent a link: the one big button joins them. main.ts says the same.
+        if (/^#[a-z]{5}$/i.test(location.hash)) {
+          document.getElementById('host').textContent = 'Join';
+          document.getElementById('joiner').hidden = true;
+        }
         setTimeout(function () { if (!broken && !/WebGL/.test(note.textContent)) say('Still loading. Check your connection.'); }, 25000);
         if (!('noModule' in document.createElement('script'))) stuck({});
       })();

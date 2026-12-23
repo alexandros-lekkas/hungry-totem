@@ -2,9 +2,11 @@
 #card { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 0; padding: 0 var(--r) calc(var(--b) + 48px) var(--l); text-align: left; background: #0b1119; overflow: hidden; }
 #card::before, #card::after { content: none; }
 #shot { position: absolute; z-index: -1; --w: max(100vw, calc(100vh * var(--ratio, 1.778))); width: var(--w); height: calc(var(--w) / var(--ratio, 1.778)); left: calc((100vw - var(--w)) * 0.62); top: calc((100vh - var(--w) / var(--ratio, 1.778)) * 0.4); transform-origin: var(--ix, 50%) var(--iy, 45%); }
+#shot { background-size: 100% 100%; }
 #shot > i, #shot > i > * { position: absolute; display: block; }
 #shot > :is(.behind, .front) { inset: 0; transform-origin: var(--ix, 50%) var(--iy, 45%); will-change: transform; }
 #shot .behind > img { inset: 0; width: 100%; height: 100%; }
+#shot.none { background: none !important; }
 #shot.none > :not(.dark) { display: none; }
 /* Lids over painted eyes: the darkness of the hood, pulled away. */
 #shot .lid { background: var(--lid); border-radius: 48%; filter: blur(0.12vw); transform: scaleY(0); transform-origin: 50% 0; }

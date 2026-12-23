@@ -13,6 +13,9 @@ const rootIcon: Plugin = {
   closeBundle: () => cpSync('favicon.svg', `${out}/favicon.svg`),
 };
 
+/** The film and its picture are for link previews, and the flat loading pictures only for the pages in tools/. */
+const UNUSED = /\.mp4$|^art\/(share\.jpg|load-[a-z]+(-tall)?\.webp)$/;
+
 /** Tells the service worker which files to save, so one visit is enough to play offline. */
 const offlineFiles: Plugin = {
   name: 'offline-files',
@@ -20,7 +23,7 @@ const offlineFiles: Plugin = {
   closeBundle() {
     // A failed build leaves no page. Say nothing, so the real error shows.
     if (!existsSync(`${out}/index.html`)) return;
-    const files = globSync('**/*.*', { cwd: out }).filter((f) => f !== 'sw.js' && f !== 'index.html' && !f.endsWith('.mp4')).sort(); // The film is for link previews only.
+    const files = globSync('**/*.*', { cwd: out }).filter((f) => f !== 'sw.js' && f !== 'index.html' && !UNUSED.test(f)).sort();
     const hash = createHash('sha256');
     for (const f of [...files, 'index.html']) hash.update(readFileSync(`${out}/${f}`));
     const worker = readFileSync('public/sw.js', 'utf8')
@@ -45,18 +48,32 @@ const physicsFile: Plugin = {
   },
 };
 
-/** People and things go out with fewer triangles than they were made with (tools/lighten.mjs). */
+/** People and things go out with fewer triangles than they were made with, and all shapes squeezed (tools/lighten.mjs). */
 const lightFiles: Plugin = {
   name: 'light-files',
   apply: 'build',
   enforce: 'pre',
   async load(id) {
     const [path, query] = id.split('?');
-    const kind = /\/src\/(people|things)\/([^/]+\.bin)$/.exec(path);
+    const kind = /\/src\/(people|things|hands)\/([^/]+\.bin)$/.exec(path);
     if (!kind || query !== 'url') return;
     this.addWatchFile(path);
-    const file = this.emitFile({ type: 'asset', name: kind[2], source: await lighten(readFileSync(path), kind[1] === 'people', kind[2]) });
+    const file = this.emitFile({ type: 'asset', name: kind[1] === 'hands' ? `hand-${kind[2]}` : kind[2], source: await lighten(readFileSync(path), kind[1], kind[2]) });
     return `export default import.meta.ROLLUP_FILE_URL_${file};`;
+  },
+};
+
+/** What the fire behind the menu needs comes while the browser is still reading the script, instead of after. Last in line, so it holds up nothing. */
+const earlyFiles: Plugin = {
+  name: 'early-files',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(_html, { bundle }) {
+      const things = new Set(globSync('src/things/*.bin').map((f) => f.split('/').pop()!));
+      const names = Object.values(bundle ?? {}).filter((f) => f.type === 'asset' && f.names.some((n) => things.has(n) || /^[1345]\.bin$/.test(n))).map((f) => f.fileName).sort();
+      return names.map((name) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', crossorigin: '', fetchpriority: 'low', href: `/${name}` }, injectTo: 'body' as const }));
+    },
   },
 };
 
@@ -79,7 +96,7 @@ const rightTime: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [place, rootIcon, rightTime, physicsFile, lightFiles, offlineFiles],
+  plugins: [place, rootIcon, rightTime, physicsFile, lightFiles, earlyFiles, offlineFiles],
   worker: { format: 'es', plugins: () => [physicsFile] },
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
 });

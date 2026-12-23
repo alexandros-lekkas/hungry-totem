@@ -39,8 +39,12 @@ export function slim(g: THREE.BufferGeometry, { far, cast, done }: { far?: numbe
   const cuts: Cuts = { full: { from, count: all, error: 0 }, seen: [] };
   known.set(g, cuts);
   if (all < 600) return;
-  const extra = new Float32Array(p.count * wide);
-  for (let i = 0; i < p.count; i++) {
+  // Plain lists go to the worker as they are, which costs the page nothing. Packed and shared ones are read out here.
+  const plain = (a?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, size?: number) => a instanceof THREE.BufferAttribute && !a.normalized && (!size || a.itemSize === size);
+  const lists = plain(p, 3) && plain(n, 3) && plain(c, 4) && (!skinIndex || (plain(skinIndex) && plain(skinWeight)))
+    ? { normal: new Float32Array(n.array), color: new Float32Array(c.array), ...(skinIndex && { bones: new Uint16Array(skinIndex.array), pull: new Float32Array(skinWeight.array) }) } : undefined;
+  const extra = new Float32Array(lists ? 0 : p.count * wide);
+  if (!lists) for (let i = 0; i < p.count; i++) {
     const at = i * wide;
     if (n) {
       extra[at] = n.getX(i);
@@ -58,11 +62,14 @@ export function slim(g: THREE.BufferGeometry, { far, cast, done }: { far?: numbe
   const jobs: Cut[] = ERRORS.map((error) => ({ from, count: error > 0.02 ? far ?? all : all, error }));
   jobs.push({ from, count: cast ?? all, error: SHADE });
   const position = p instanceof THREE.BufferAttribute && p.itemSize === 3 ? new Float32Array(p.array) : Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent(Math.floor(i / 3), i % 3));
+  const { length } = index;
   waiting.set(++count, (lists) => {
-    const total = lists.reduce((sum, l) => sum + l.length, index.length);
+    const total = lists.reduce((sum, l) => sum + l.length, length);
     const next = p.count > 65535 ? new Uint32Array(total) : new Uint16Array(total);
-    next.set(index);
-    let at = index.length;
+    // As it is now: the worker has the copy.
+    if (g.index) next.set((g.index.array as Uint32Array).subarray(0, length));
+    else for (let i = 0; i < length; i++) next[i] = i;
+    let at = length;
     const made = lists.map((l, i) => {
       next.set(l, at);
       at += l.length;
@@ -84,8 +91,8 @@ export function slim(g: THREE.BufferGeometry, { far, cast, done }: { far?: numbe
       waiting.delete(id);
     };
   }
-  const task: Task = { id: count, position, extra, wide, index, cuts: jobs };
-  worker.postMessage(task, [position.buffer, extra.buffer]);
+  const task: Task = { id: count, position, extra, wide, index, cuts: jobs, lists };
+  worker.postMessage(task, [position.buffer, extra.buffer, index.buffer as ArrayBuffer, ...Object.values(lists ?? {}).map((l) => l.buffer)]);
 }
 
 /** How far a shape may stray, `away` metres off, before anybody could see it. */

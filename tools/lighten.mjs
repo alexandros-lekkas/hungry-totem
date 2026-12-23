@@ -4,8 +4,8 @@
  */
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
-import { pack, unpack } from '../src/render/pack.ts';
-import { packThing, unpackThing } from '../src/render/thingfile.ts';
+import { pressed, unpack } from '../src/render/pack.ts';
+import { packThing, pressedThing, unpackThing } from '../src/render/thingfile.ts';
 import { follows } from '../src/render/follows.ts';
 import { thin } from '../src/render/thin.worker.ts';
 
@@ -32,17 +32,18 @@ function fewer(m, error) {
   return out;
 }
 
-export async function lighten(file, person, name) {
+/** `kind`: the folder it comes from. Your own hands fill the lens, so they keep every triangle. */
+export async function lighten(file, kind, name) {
   // Killers are bigger and never as close as friends.
-  const error = !person ? 0.001 : /^\d/.test(name) ? 0.0008 : 0.0012;
+  const error = kind === 'things' ? 0.001 : /^\d/.test(name) ? 0.0008 : 0.0012;
   await MeshoptSimplifier.ready;
   const raw = new Uint8Array(inflateRawSync(file));
-  let next;
-  if (person) {
-    const parts = unpack(raw);
-    for (const name of Object.keys(parts)) parts[name] = fewer(parts[name], error);
-    next = pack(parts);
-  } else next = packThing(fewer(unpackThing(raw), error));
-  const small = deflateRawSync(next, { level: 9 });
-  return small.length < file.length ? small : file;
+  if (kind === 'things') {
+    const less = packThing(fewer(unpackThing(raw), error));
+    return squeezed(pressedThing(less.length < raw.length ? less : raw));
+  }
+  const parts = unpack(raw);
+  if (kind === 'people') for (const part of Object.keys(parts)) parts[part] = fewer(parts[part], error);
+  return squeezed(pressed(parts));
 }
+const squeezed = (data) => deflateRawSync(data, { level: 9, memLevel: 9 });

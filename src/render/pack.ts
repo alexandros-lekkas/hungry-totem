@@ -1,5 +1,6 @@
 /** Meshes as small files. Written by tools/people.mjs, read by bodies.ts. */
 import type { Mould } from './mould';
+import { HEAD, isPressed, joined, press, unpress, walk, type Column } from './press';
 
 /** How each list of numbers is stored: numbers per point, bytes per number, and what one step is worth. */
 type Field = readonly [name: 'position' | 'normal' | 'color' | 'uv' | 'skinIndex' | 'skinWeight', wide: number, bytes: number, step: number];
@@ -54,7 +55,56 @@ export function pack(moulds: Record<string, Mould | undefined>): Uint8Array<Arra
   return new Uint8Array(out);
 }
 
+/** What the build sends out: the same numbers in a third less room (press.ts). */
+export function pressed(moulds: Record<string, Mould | undefined>): Uint8Array<ArrayBuffer> {
+  const parts: ArrayLike<number>[] = [];
+  for (const [name, m] of Object.entries(moulds)) {
+    if (!m) continue;
+    const count = m.position.length / 3;
+    const steps = (data: ArrayLike<number>, wide: number, step: number, from = 0, all = wide) => Int32Array.from({ length: count * wide }, (_, i) => Math.round(data[Math.floor(i / wide) * all + (i % wide) + from] / step));
+    const columns: Column[] = [
+      { kind: 'place', wide: 3, bits: 16, signed: true, data: steps(m.position, 3, 1 / 16000) },
+      { kind: 'way', wide: 3, bits: 16, signed: true, data: steps(m.normal, 3, 1 / 1000) },
+      { kind: 'paint', wide: 3, bits: 8, signed: false, data: steps(m.color, 3, 1 / 255, 0, 4) },
+      { kind: 'plain', wide: 1, bits: 16, signed: false, data: steps(m.color, 1, 1 / FINISH, 3, 4) },
+    ];
+    if (m.uv) columns.push(
+      { kind: 'plain', wide: 2, bits: 16, signed: false, data: steps(m.uv, 2, 1 / 32000) },
+      { kind: 'plain', wide: 4, bits: 8, signed: false, data: steps(m.skinIndex!, 4, 1) },
+      { kind: 'pull', wide: 4, bits: 8, signed: false, data: steps(m.skinWeight!, 4, 1 / 255) },
+    );
+    parts.push([name.length, ...[...name].map((c) => c.charCodeAt(0))], press(walk({ count, index: m.index, columns })));
+  }
+  return joined(parts);
+}
+function unpressed(file: Uint8Array): Record<string, Mould> {
+  const result: Record<string, Mould> = {};
+  for (let at = HEAD; at < file.length; ) {
+    const length = file[at++];
+    const name = String.fromCharCode(...file.subarray(at, (at += length)));
+    const [{ count, index, columns }, end] = unpress(file, at);
+    at = end;
+    const floats = ({ data }: Column, step: number) => {
+      const out = new Float32Array(data.length);
+      for (let i = 0; i < out.length; i++) out[i] = data[i] * step;
+      return out;
+    };
+    const [place, way, paint, finish, uv, bones, pull] = columns;
+    const color = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 3; k++) color[i * 4 + k] = paint.data[i * 3 + k] * (1 / 255);
+      color[i * 4 + 3] = finish.data[i] / FINISH;
+    }
+    result[name] = {
+      position: floats(place, 1 / 16000), normal: floats(way, 1 / 1000), color, index,
+      ...(uv && { uv: floats(uv, 1 / 32000), skinIndex: Uint16Array.from(bones.data), skinWeight: floats(pull, 1 / 255) }),
+    };
+  }
+  return result;
+}
+
 export function unpack(file: Uint8Array): Record<string, Mould> {
+  if (isPressed(file)) return unpressed(file);
   let at = 0;
   const u32 = () => file[at++] | (file[at++] << 8) | (file[at++] << 16) | (file[at++] << 24);
   const result: Record<string, Mould> = {};

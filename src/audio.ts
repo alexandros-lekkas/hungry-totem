@@ -88,6 +88,9 @@ export class Sound {
   muted = false;
   /** A phone, or an old laptop: fewer voices, shorter echo, fewer takes of each sound. */
   private small: boolean;
+  /** Making the sounds takes a phone half a minute of work, so it begins only after this. */
+  static after?: Promise<unknown>;
+
   /** Every sound has been made. */
   readonly made: Promise<void>;
 
@@ -104,7 +107,9 @@ export class Sound {
         w.onerror = () => { w.terminate(); left(again ? hire(job, heard, left, false) : undefined); };
         return w;
       };
-      this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; if (!next) done(); });
+      const begin = () => void (this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; if (!next) done(); }));
+      if (Sound.after) void Sound.after.then(begin);
+      else begin();
       this.mouth = hire('mouth', (m) => {
         if (m.t === 'said') { this.asked.get(m.id)?.(m); this.asked.delete(m.id); }
         else if (m.t === 'got') this.needed.set(m.need, true);

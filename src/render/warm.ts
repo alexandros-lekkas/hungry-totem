@@ -77,8 +77,8 @@ function forget(shapes: WeakMap<THREE.BufferGeometry, unknown>, geometry: THREE.
   geometry.addEventListener('dispose', () => void shapes.delete(geometry));
 }
 
-/** `target`: where the scene is drawn in the end, or nothing for the canvas. `alive`: false once nobody needs this any more. */
-export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target?: THREE.WebGLRenderTarget, alive: () => boolean = () => true): Promise<void> {
+/** `target`: where the scene is drawn in the end, or nothing for the canvas. `alive`: false once nobody needs this any more. `told` hears how much is done. */
+export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target?: THREE.WebGLRenderTarget, alive: () => boolean = () => true, told: (share: number) => void = () => undefined): Promise<void> {
   if (OFF) {
     renderer.setRenderTarget(target ?? null);
     const ready = renderer.compileAsync(scene, camera);
@@ -138,6 +138,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   }
 
   performance.measure('warm shaders', 'warm');
+  told(0.4);
   // Pictures. The largest are the painted clothes, which would otherwise be sent when somebody first comes near.
   const pictures = new Set<THREE.Texture>();
   for (const o of all) for (const m of materials(o)) for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture && !(v as THREE.Texture).isRenderTargetTexture) pictures.add(v as THREE.Texture);
@@ -174,6 +175,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const line = [...first, ...rest];
   const marks: WebGLSync[] = [];
   let many = 2;
+  let quarter = 0;
   for (let at = 0; at < line.length && alive(); ) {
     const began = performance.now();
     const batch = line.slice(at, at + many);
@@ -218,6 +220,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       // Taken off the card, for simpler triangles or for good.
       forget(had.shapes, geometry);
     }
+    if (Math.floor((at / line.length) * 4) > quarter) told(0.5 + ++quarter / 8);
     const took = performance.now() - began;
     many = took < SPEND / 3 ? Math.min(many * 2, 64) : took > SPEND ? Math.max(1, many >> 1) : many;
     // The card may be a few groups behind, but no more, or all of it would pile up in front of the next picture.
