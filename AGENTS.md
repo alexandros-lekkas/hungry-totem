@@ -37,4 +37,4 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 - Normal push: `npm run push -- [name] "<message>"` puts the working tree, or a version saved under `refs/climb/`, on `staging` without touching your branch or files. The repository is public, so it leaves out `docs/hill-climb` and refuses private paths.
 - Go live: `npm run release` moves `main` to the newest commit of `staging`, `npm run release -- <commit>` to an older one. It refuses a commit whose checks have not passed.
 - To go back, revert the commit on `staging` and release that. `npx wrangler rollback` is quicker, but cannot go back to before 22 December 2026, when the log store was added.
-- `public/playlog.js` sends each device's graphics card, frame times and errors to `/log`. `LOG_KEY=... npm run logs` shows them.
+- `public/playlog.js` sends each device's graphics card, frame times and errors to `/log`. `LOG_KEY=... npm run logs` shows them. Anybody can send there, so `deploy/worker.js` limits it and `deploy/clean.js` lists every field it takes: a new field goes there too. `node tools/flood.mjs` attacks a copy on your own machine.

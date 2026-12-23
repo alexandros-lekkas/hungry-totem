@@ -1,19 +1,27 @@
 // Sends how the game runs on this device (graphics card, browser, frame times, errors, what was happening) to /log.
-// No names, nothing typed. deploy/worker.js keeps the last few thousand reports; `npm run logs` shows them.
+// No names, nothing typed. deploy/worker.js keeps the reports for about three months; `npm run logs` shows them.
+// The game does not need it: refused once, or without an answer three times, it is quiet until the page opens again.
 (() => {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const start = performance.now();
   const lines = [];
   const at = () => Math.round((performance.now() - start) / 100) / 10;
-  const log = (kind, more) => { if (lines.length < 400) lines.push({ t: at(), kind, ...more }); };
+  let quiet = false, lost = 0, texts = 0;
+  // Our own test browsers, which are kept apart.
+  const test = navigator.webdriver === true || /[?&]test\b/.test(location.search) || undefined;
+  const log = (kind, more) => { if (!quiet && lines.length < 400 && !(more?.text && ++texts > 100)) lines.push({ t: at(), kind, ...more }); };
   const safe = (f, other) => { try { return f() ?? other; } catch { return other; } };
   let url = 0;
   const send = (last) => {
-    if (!lines.length) return;
+    if (quiet || !lines.length) return;
     device.card ??= card();
-    const body = JSON.stringify({ id, n: url++, lines: lines.splice(0) });
+    const n = url++;
+    let body = JSON.stringify({ id, n, test, lines });
+    // More than the store takes at once is only ever a heap of errors.
+    if (body.length > 40000) body = JSON.stringify({ id, n, test, lines: lines.filter((l) => !l.text).slice(0, 150) });
+    lines.length = 0;
     if (last && navigator.sendBeacon) navigator.sendBeacon('/log', body);
-    else fetch('/log', { method: 'POST', body, keepalive: body.length < 60000 }).catch(() => {});
+    else fetch('/log', { method: 'POST', body, keepalive: true }).then((r) => { lost = 0; quiet ||= !r.ok; }, () => { quiet ||= ++lost > 2; });
   };
   // The game's own canvas once it draws. One of our own costs the page over half a second, so only when the game did not come up.
   const card = () => safe(() => {
