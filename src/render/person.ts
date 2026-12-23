@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose } from '../sim/move';
 import { clamp, floorAt } from '../sim/island';
-import { ARM, BONES, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
+import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, step, type Mood } from './motion';
-import { proportion, type Frame, type Outfit } from './outfits';
+import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
 import { Signs } from './signs';
 import { PLAIN, rimmed } from './surface';
 import { roomFor, thrifty } from './thrift';
+import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
+import { Girth } from './girth';
 
 export { heard, moodOf, type Mood } from './motion';
 export { inFront } from './firstperson';
@@ -25,66 +27,9 @@ function pivots(f: Frame): THREE.Vector3[] {
   const list = [new THREE.Vector3(0, f.waist - 0.06, 0), new THREE.Vector3(0, f.waist + 0.06, 0), new THREE.Vector3(0, f.neck, 0)];
   for (const joint of [f.shoulder, f.elbow, f.hip, f.knee, f.ankle]) for (const s of [0, 1]) list.push(sideOf(joint, s));
   list.push(new THREE.Vector3(0, f.waist, 0), new THREE.Vector3(0, f.neck + 0.16, 0), new THREE.Vector3(0, f.neck - 0.12, -0.12));
+  // The bones that turn half as far sit in the same joints.
+  for (const joint of [f.shoulder, f.elbow, f.hip, f.knee]) for (const s of [0, 1]) list.push(sideOf(joint, s));
   return list;
-}
-
-/** The joints of the finished figure. */
-function finished(o: Outfit): Frame {
-  const at = (v: V) => proportion(o, v, false);
-  const { frame: f } = o;
-  return {
-    hip: at(f.hip), knee: at(f.knee), ankle: at(f.ankle), shoulder: at(f.shoulder), elbow: at(f.elbow), hand: at(f.hand),
-    waist: at([0, f.waist, 0])[1], neck: at([0, f.neck, 0])[1],
-  };
-}
-
-/** The upper bone of each limb. */
-const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
-/** How fast a knee or elbow may go out, in or round, in metres a second for somebody of normal size. */
-const SWING = 3;
-
-/** Extra bones for what hangs loose: cloth below the waist, hair with hats and beards, and packs. */
-const [SKIRT, HAIR, PACK] = [BONES, BONES + 1, BONES + 2];
-
-/** Hands part of the skin over to the loose bones. Once for each look. */
-function loosen(body: Body, f: Frame, killer: boolean): void {
-  const g = body.geometry;
-  if (g.userData.loose) return;
-  g.userData.loose = true;
-  const [pos, index, weight] = [g.getAttribute('position'), g.getAttribute('skinIndex'), g.getAttribute('skinWeight')];
-  const hairy = body.key === 'hermit';
-  for (let i = 0; i < pos.count; i++) {
-    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-    let least = 0;
-    let most = 0;
-    for (let k = 1; k < 4; k++) {
-      if (weight.getComponent(i, k) < weight.getComponent(i, least)) least = k;
-      if (weight.getComponent(i, k) > weight.getComponent(i, most)) most = k;
-    }
-    const bone = index.getComponent(i, most);
-    let to = -1;
-    let share = 0;
-    if (bone === HEAD) {
-      to = HAIR;
-      share = 0.75 * step(0.23, 0.4, Math.hypot(x, y - f.neck - 0.2, z));
-      if (hairy && z > 0.05) share = Math.max(share, 0.85 * step(f.neck + 0.08, f.neck - 0.35, y));
-      if (hairy && z < 0) share = Math.max(share, 0.6 * step(f.neck + 0.2, f.neck - 0.1, y));
-    } else if (bone === CHEST && !killer) {
-      to = PACK;
-      share = 0.9 * step(-0.165, -0.215, z);
-    } else if (bone === HIPS || (bone >= THIGH && bone < FOOT)) {
-      const leg = Math.hypot(Math.abs(x) - f.hip[0], z);
-      to = SKIRT;
-      share = 0.75 * step(0.14, 0.21, leg) * step(f.waist, f.waist - 0.22, y) * step(0.12, 0.18, y);
-    }
-    if (share < 0.02) continue;
-    const had = weight.getComponent(i, most);
-    const lost = weight.getComponent(i, least);
-    weight.setComponent(i, most, had * (1 - share) + lost);
-    weight.setComponent(i, least, had * share);
-    index.setComponent(i, least, to);
-  }
-  index.needsUpdate = weight.needsUpdate = true;
 }
 
 // --- Drawing ------------------------------------------------------------------------------------------
@@ -97,8 +42,17 @@ const EULER = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
 // Room to work in, so nothing is made anew every frame.
 const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
-const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, OVER] = Array.from({ length: 12 }, () => vec());
+const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE] = Array.from({ length: 11 }, () => vec());
+const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
+const BACK_Q = new THREE.Quaternion();
+const [OVER, AXIS] = [vec(), vec()];
 const CALM: Mood = { scared: 0 };
+/** The upper bone of each limb. */
+const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
+/** How fast a knee or elbow may go round, in metres a second for somebody of normal size. */
+const SWING = 3;
+/** An elbow and a knee close no further than this, in radians between the two halves. */
+const SHUT = [0.62, 0.68];
 
 Motion.ground = (x, z, y) => {
   const at = floorAt(x, z, y - 0.1, 0.12).y;
@@ -151,8 +105,13 @@ export class Person {
   private f: Frame;
   private motion: Motion;
   private hands = [vec(), vec()];
-  /** Where each knee and elbow points, seen from hips or chest, and how far out it is. */
-  private bends = [0, 1, 2, 3].map(() => ({ way: vec(NaN), off: 0 }));
+  /** Where each knee and elbow pointed a frame ago, and points now, seen from hips or chest. */
+  private bends = LIMBS.map(() => [vec(NaN), vec(NaN)]);
+  private swing = 0;
+  /** How far out the body reaches, so hands and what they hold stay outside. */
+  private girth?: Girth;
+  /** Whether the left hand holds the weapon too, 0 to 1. */
+  private both = 0;
   private lastY = NaN;
   /** Metres a second the ground under them rises. */
   private climbs = 0;
@@ -219,7 +178,7 @@ export class Person {
   }
 
   update(p: Player, dt: number, time: number, mood: Mood = CALM): void {
-    if (this.body.ready) loosen(this.body, this.f, this.killer);
+    if (this.body.ready) this.girth ??= Girth.of(this.body.geometry, this.f, this.body.outfit.eyes.z * (this.body.outfit.build?.head ?? 1));
     dt = Math.min(dt, 0.05);
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.
@@ -270,7 +229,7 @@ export class Person {
       this.lampOut = p.lantern && !this.killer && p.status === 'up' && p.carry < 0 && p.grip < 0 && !loose;
       this.pose(p, dt, loose);
       this.root.updateMatrixWorld(true);
-      this.handAt.copy(this.hands[1]).applyMatrix4(this.root.matrixWorld);
+      this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5).applyMatrix4(this.root.matrixWorld);
     }
     this.hang(p, dt);
@@ -394,8 +353,12 @@ export class Person {
   /** From the row of numbers to bones. */
   private pose(p: Player, dt: number, loose: boolean): void {
     const { f, rest, motion: m } = this;
+    // Your own view starts afresh.
+    this.swing = this.first || this.wasFirst ? 99 : SWING * dt;
+    for (const [was, now] of this.bends) was.copy(now);
     const w = m.pose;
-    const tall = m.tall;
+    // Only a hint of squash, or cloth and limbs come apart.
+    const tall = clamp(m.tall, 0.97, 1.03);
     const wide = 1 / Math.sqrt(tall);
     turnOf(HIP_Q, w[C.hp], w[C.hw], w[C.hr]);
     HIP_AT.set(w[C.hx], w[C.hy], w[C.hz]);
@@ -405,6 +368,8 @@ export class Person {
     this.set(CHEST, CHEST_AT, CHEST_Q);
     this.bones[CHEST].scale.set(wide, tall, wide);
     this.bones[HIPS].scale.set(wide, tall, wide);
+    this.bones[SKIRT].scale.copy(this.bones[HIPS].scale);
+    this.bones[PACK].scale.copy(this.bones[CHEST].scale);
     NECK_AT.set(0, (f.neck - f.waist - 0.06) * tall, 0).applyQuaternion(CHEST_Q).add(CHEST_AT);
     // A body lying any way up turns its head with itself.
     turnOf(HEAD_Q, w[C.np], w[C.nw], w[C.nr]);
@@ -426,35 +391,113 @@ export class Person {
       POLE.set(k * 0.12 + Math.sin(toes) * 0.6, LINE.z, -LINE.y);
       if (flat > 0) POLE.lerp(WAY.set(k * 0.35, 0, 1).applyQuaternion(HIP_Q), flat);
       if (loose) POLE.set(k * 0.3, 0, 1);
-      this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, 1.13, HIP_Q, dt);
+      this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, HIP_Q);
       this.set(FOOT + s, TIP, turnOf(FOOT_Q, w[s ? C.gp : C.fp], toes, 0));
-      // Arms.
-      this.at(FROM, rest[ARM + s], CHEST, CHEST_Q, CHEST_AT);
+    }
+    // Arms, the right one first: the left may have to follow what it holds.
+    for (const s of [1, 0]) {
+      const k = s ? -1 : 1;
       const h = s ? C.rx : C.lx;
       this.at(TO, WAY.set(w[h], w[h + 1], w[h + 2]), CHEST, CHEST_Q, CHEST_AT);
       const hand = this.hands[s];
       if (this.wasFirst || !Number.isFinite(hand.x)) hand.copy(TO);
       else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : 42, dt));
+      this.shoulder(s, hand);
+      this.clear(hand, 0.05, k);
+      if (!s) this.grasp(hand, dt);
       POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
-      this.bend(ARM + s, FORE + s, FROM, hand, POLE, w[h + 1] > f.neck + 0.3 ? 1.25 : 1.12, CHEST_Q, dt);
+      this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+      if (s || this.both < 0.5) this.freeElbow(s, hand);
       hand.copy(TIP);
+      if (s && this.weapon) this.wield(this.weapon, p);
+    }
+    for (const [i, [a, b]] of BETWEEN.entries()) {
+      const half = this.bones[HALF + i];
+      half.position.copy(this.bones[b].position);
+      half.quaternion.slerpQuaternions(this.bones[a].quaternion, this.bones[b].quaternion, 0.5);
     }
     // An emote may want another hand than the one they were made with.
     const says = m.acting.signs;
     if (this.signs || says[0] || says[1]) (this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, f)).update(says, !this.first, this.bones, this.hands, CHEST_Q);
     this.wasFirst = this.first;
+  }
 
-    const held = this.weapon;
-    if (!held) return;
+  /** The weapon lies in the right fist. */
+  private wield(held: THREE.Mesh, p: Player): void {
+    const w = this.motion.pose;
     held.visible = p.carry < 0 && p.grip < 0;
     held.quaternion.copy(CHEST_Q).multiply(turnOf(TMP_Q, w[C.wp], w[C.ww], w[C.wr]));
-    // The middle of the fist is a little past the wrist.
-    held.position.copy(this.hands[1]).addScaledVector(WAY.copy(this.hands[1]).sub(this.bones[FORE + 1].position).normalize(), 0.055);
+    this.palm(1, held.position);
+  }
+
+  /** The middle of a closed hand. */
+  private palm(s: number, out: THREE.Vector3): THREE.Vector3 {
+    const fore = this.bones[FORE + s];
+    return this.girth ? out.fromArray(this.girth.fists[s]).applyQuaternion(fore.quaternion).add(fore.position) : out.copy(this.hands[s]);
+  }
+
+  /** The other hand closes round the handle, where it can reach it. */
+  private grasp(hand: THREE.Vector3, dt: number): void {
+    const held = this.weapon;
+    this.both += ((held?.visible && this.motion.twoHanded ? 1 : 0) - this.both) * ease(12, dt);
+    if (!held || !this.girth || this.both < 0.01) return;
+    // The handle runs along z, the head of the weapon at the far end.
+    WAY.set(0, 0, 1).applyQuaternion(held.quaternion);
+    const most = (this.along[ARM].long + this.along[FORE].long) * 0.985;
+    let at = clamp(LINE.copy(hand).sub(held.position).dot(WAY), -0.46, 0.4);
+    const side = Math.sign(at) || -1;
+    if (Math.abs(at) < 0.15) at = side * 0.15;
+    // A place too far off is given up for one nearer the first hand.
+    for (let i = 0; i < 10; i++, at -= side * 0.03) {
+      TO.copy(held.position).addScaledVector(WAY, at);
+      if (Math.abs(at) <= 0.13 || TO.distanceTo(SHOULDER) < most - 0.05) break;
+    }
+    // The wrist is a little before the middle of the fist.
+    hand.lerp(TO.addScaledVector(LINE.copy(TO).sub(SHOULDER).normalize(), this.along[FORE].long - Math.hypot(...this.girth!.fists[0])), this.both);
+  }
+
+  /** A raised arm takes its shoulder along, up and in, as collar bones do. */
+  private shoulder(s: number, hand: THREE.Vector3): void {
+    this.at(SHOULDER, this.rest[ARM + s], CHEST, CHEST_Q, CHEST_AT);
+    LOCAL.copy(hand).sub(SHOULDER).applyQuaternion(BACK_Q.copy(CHEST_Q).invert()).normalize();
+    const up = step(-0.1, 1, LOCAL.y);
+    const long = this.along[ARM].long;
+    WAY.set((s ? 1 : -1) * 0.1 * up, 0.2 * up, 0.06 * clamp(LOCAL.z, 0, 1)).multiplyScalar(long).applyQuaternion(CHEST_Q);
+    SHOULDER.add(WAY);
+  }
+
+  /** Moves a point out of the trunk, the head and the legs. */
+  private clear(point: THREE.Vector3, room: number, k: number): void {
+    const { girth } = this;
+    if (!girth) return;
+    for (const [bone, q, at] of [[CHEST, CHEST_Q, CHEST_AT], [HIPS, HIP_Q, HIP_AT], [HEAD, HEAD_Q, NECK_AT]] as const) {
+      LOCAL.copy(point).sub(at).applyQuaternion(BACK_Q.copy(q).invert()).add(this.rest[bone]);
+      if (!(bone === HEAD ? girth.head(LOCAL, room) : girth.trunk(LOCAL, room, bone === HIPS, k))) continue;
+      point.copy(LOCAL.sub(this.rest[bone]).applyQuaternion(q).add(at));
+    }
+  }
+
+  /** Elbow and forearm stay outside the body too: the hand gives way a little, or the elbow turns out. */
+  private freeElbow(s: number, hand: THREE.Vector3): void {
+    if (!this.girth) return;
+    const k = s ? -1 : 1;
+    for (let i = 0; i < 3; i++) {
+      LAMP.copy(JOINT).lerp(TIP, 0.45);
+      const [x, y, z] = [LAMP.x, LAMP.y, LAMP.z];
+      this.clear(LAMP, 0.035, k);
+      LAMP.x -= x; LAMP.y -= y; LAMP.z -= z;
+      const deep = LAMP.length();
+      if (deep < 0.004) return;
+      hand.addScaledVector(LAMP, 1.1);
+      this.clear(hand, 0.05, k);
+      POLE.copy(LAMP).multiplyScalar(1 / deep).add(WAY.set(k * 0.6, -0.3, -0.3).applyQuaternion(CHEST_Q));
+      this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+    }
   }
 
   /** Where a point of the resting body is now. */
   private at(out: THREE.Vector3, rest: THREE.Vector3, bone: number, q: THREE.Quaternion, at: THREE.Vector3): THREE.Vector3 {
-    return out.copy(rest).sub(this.rest[bone]).applyQuaternion(q).add(at);
+    return out.copy(rest).sub(this.rest[bone]).multiply(this.bones[bone].scale).applyQuaternion(q).add(at);
   }
 
   private loose(bone: number, _at: THREE.Vector3, q: THREE.Quaternion, on: number, [pitch, roll]: Motion['hair']): void {
@@ -468,49 +511,41 @@ export class Person {
     this.bones[bone].quaternion.copy(turn);
   }
 
-  /** Bends an elbow or knee so the end lands on its target. TIP is where the end really is. */
-  private bend(upper: number, lower: number, from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, rubber: number, on: THREE.Quaternion, dt: number): void {
+  /** Bends an elbow or knee so the end comes as near its target as the limb allows: it never gets longer. TIP is where it really is. */
+  private bend(upper: number, lower: number, from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, base: THREE.Quaternion): void {
     const [a, b] = [this.along[upper].long, this.along[lower].long];
     LINE.copy(to).sub(from);
-    // Limbs may stretch a little, like rubber.
-    const far = clamp(LINE.length(), 0.08, (a + b) * rubber);
+    const shut = SHUT[upper < THIGH ? 0 : 1];
+    const far = clamp(LINE.length(), Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(shut)), (a + b) * 0.998);
     LINE.normalize();
-    const stretch = Math.max(1, far / (a + b - 0.003));
-    const [la, lb] = [a * stretch, b * stretch];
-    const along = (la * la - lb * lb + far * far) / (2 * far);
-    let off = Math.sqrt(Math.max(0, la * la - along * along));
+    const along = (a * a - b * b + far * far) / (2 * far);
+    const off = Math.sqrt(Math.max(0, a * a - along * along));
     pole.addScaledVector(LINE, -pole.dot(LINE)).normalize();
-    // A joint swings round to its new side and never flips there. What it lacks on the way is rubber too.
-    const was = this.bends[LIMBS.indexOf(upper)];
-    if (Number.isFinite(was.way.x) && !this.first && !this.wasFirst) {
-      // Bones may give a tenth, no more.
-      const least = Math.sqrt(Math.max(0, 0.81 * la * la - along * along, 0.81 * lb * lb - (far - along) ** 2));
-      const wide = Math.sqrt(Math.max(0, Math.min(1.21 * la * la - along * along, 1.21 * lb * lb - (far - along) ** 2)));
-      off = clamp(clamp(off, was.off - SWING * dt, was.off + SWING * dt), least, wide);
-      WAY.copy(was.way).applyQuaternion(on);
-      WAY.addScaledVector(LINE, -WAY.dot(LINE));
-      if (WAY.lengthSq() > 0.01) {
-        WAY.normalize();
-        const turn = Math.atan2(OVER.crossVectors(WAY, pole).dot(LINE), WAY.dot(pole));
-        const most = (SWING * dt) / Math.max(off, 0.02);
-        if (Math.abs(turn) > most) pole.copy(WAY.applyAxisAngle(LINE, Math.sign(turn) * most));
+    // The joint swings round to its new side and never flips there.
+    const [was, now] = this.bends[LIMBS.indexOf(upper)];
+    if (Number.isFinite(was.x)) {
+      AXIS.copy(was).applyQuaternion(base);
+      AXIS.addScaledVector(LINE, -AXIS.dot(LINE));
+      if (AXIS.lengthSq() > 0.01) {
+        AXIS.normalize();
+        const turn = Math.atan2(OVER.crossVectors(AXIS, pole).dot(LINE), AXIS.dot(pole));
+        const most = this.swing / Math.max(off, 0.02);
+        if (Math.abs(turn) > most) pole.copy(AXIS.applyAxisAngle(LINE, Math.sign(turn) * most));
       }
     }
-    was.off = off;
-    was.way.copy(pole).applyQuaternion(TMP_Q.copy(on).invert());
+    now.copy(pole).applyQuaternion(BACK_Q.copy(base).invert());
     JOINT.copy(from).addScaledVector(LINE, along).addScaledVector(pole, off);
     TIP.copy(from).addScaledVector(LINE, far);
-    this.aim(upper, from, JOINT);
-    this.aim(lower, JOINT, TIP);
+    this.aim(upper, from, JOINT, base);
+    this.aim(lower, JOINT, TIP, this.bones[upper].quaternion);
   }
 
-  private aim(bone: number, from: THREE.Vector3, to: THREE.Vector3): void {
+  /** Turns a bone the shortest way from how it hangs on the one before it, so skin is never wrung. */
+  private aim(bone: number, from: THREE.Vector3, to: THREE.Vector3, base: THREE.Quaternion): void {
     const b = this.bones[bone];
-    const { way, long } = this.along[bone];
     b.position.copy(from);
-    WAY.copy(to).sub(from);
-    b.scale.set(1, WAY.length() / long, 1);
-    b.quaternion.setFromUnitVectors(way, WAY.normalize());
+    WAY.copy(to).sub(from).normalize().applyQuaternion(BACK_Q.copy(base).invert());
+    b.quaternion.copy(base).multiply(TMP_Q.setFromUnitVectors(this.along[bone].way, WAY));
   }
 
   /** The lantern is a weight on a short string. */

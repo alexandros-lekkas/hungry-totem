@@ -12,6 +12,8 @@ export class Girth {
   private back = new Float32Array(ROWS);
   private from: number;
   private to: number;
+  /** The middle of each fist, from its elbow, with the arm at rest. */
+  readonly fists: [number, number, number][];
   private skull: number;
   private neck: number;
   private waist: number;
@@ -27,18 +29,39 @@ export class Girth {
     this.to = f.neck;
     this.neck = f.neck;
     this.waist = f.waist;
-    this.skull = face * 1.05;
+    const skull: number[] = [];
     const [at, bone, much] = [g.getAttribute('position'), g.getAttribute('skinIndex'), g.getAttribute('skinWeight')];
     const seen: number[][][] = Array.from({ length: ROWS }, () => [[], [], []]);
     for (let i = 0; i < at.count; i++) {
       // Trunk, thighs and what hangs from them.
       let trunk = 0;
       for (let k = 0; k < 4; k++) { const b = bone.getComponent(i, k); if (b < 2 || b === 7 || b === 8 || b === 13 || b === 20 || b === 21) trunk += much.getComponent(i, k); }
+      let head = 0;
+      for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) === 2 || bone.getComponent(i, k) === 14) head += much.getComponent(i, k);
+      if (head > 0.7 && at.getY(i) > f.neck + 0.05 && at.getY(i) < f.neck + 0.4) skull.push(Math.hypot(at.getX(i), at.getY(i) - f.neck - 0.18, at.getZ(i)));
       const row = Math.floor(((at.getY(i) - this.from) / (this.to - this.from)) * ROWS);
       if (trunk < 0.7 || row < 0 || row >= ROWS) continue;
       seen[row][0].push(Math.abs(at.getX(i)));
       seen[row][at.getZ(i) > 0 ? 1 : 2].push(Math.abs(at.getZ(i)));
     }
+    // Hair and hats count, the end of a brim does not.
+    this.skull = Math.max(face * 1.05, skull.sort((a, b) => a - b)[Math.floor(skull.length * 0.7)] ?? 0);
+    this.fists = [0, 1].map((s) => {
+      const k = s ? -1 : 1;
+      const [ex, ey, ez] = [k * f.elbow[0], f.elbow[1], f.elbow[2]];
+      const [dx, dy, dz] = [k * f.hand[0] - ex, f.hand[1] - ey, f.hand[2] - ez];
+      const long = Math.hypot(dx, dy, dz);
+      const [low, high] = [[9, 9, 9], [-9, -9, -9]];
+      for (let i = 0; i < at.count; i++) {
+        let fore = 0;
+        for (let j = 0; j < 4; j++) if (bone.getComponent(i, j) === 5 + s) fore += much.getComponent(i, j);
+        const v = [at.getX(i) - ex, at.getY(i) - ey, at.getZ(i) - ez];
+        if (fore < 0.9 || (v[0] * dx + v[1] * dy + v[2] * dz) / long < long) continue;
+        for (let j = 0; j < 3; j++) { low[j] = Math.min(low[j], v[j]); high[j] = Math.max(high[j], v[j]); }
+      }
+      if (low[0] > 8) return [dx, dy, dz];
+      return [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
+    });
     const most = (l: number[]) => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * 0.96)] : 0.1);
     seen.forEach(([x, a, b], i) => { this.wide[i] = most(x); this.front[i] = most(a); this.back[i] = most(b); });
   }

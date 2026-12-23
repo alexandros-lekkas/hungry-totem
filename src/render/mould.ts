@@ -1,4 +1,5 @@
 /** Makes the meshes of people. Slow, so tools/people.mjs runs it ahead of time and saves the result in src/people. */
+import { apart } from './armpit';
 import { Color } from 'three';
 import type { KillerLook } from '../sim/game';
 import { KILLERS, proportion, tourist, type Frame, type Outfit, type Part } from './outfits';
@@ -232,6 +233,10 @@ function together(shapes: Shape[], boxes: [V, V][]): Shape {
 }
 
 function build(o: Outfit, fine: number, thin: Thin): Mould {
+  // Arm and body are cut apart below the armpit.
+  const whole = o.parts.map((p) => tight(p.shape, [-0.98, -0.06, -0.66], [0.98, 1.86, 0.66]));
+  const slotted = apart(o.parts, o.frame, together(o.parts.map((p) => p.shape), whole));
+  o = { ...o, parts: o.parts.map((p, i) => ({ ...p, shape: slotted[i] })) };
   const boxes = o.parts.map((p) => tight(p.shape, [-0.98, -0.06, -0.66], [0.98, 1.86, 0.66]));
   const all = together(o.parts.map((p) => p.shape), boxes);
   const bones = segments(o.frame);

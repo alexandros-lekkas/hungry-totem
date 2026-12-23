@@ -684,6 +684,9 @@ const fisher = (): Outfit => {
       { color: '#c0b094', on: 'chest', fine: 0.5, shape: join(mirror(patch(trunk, [[0.03, 0.86], [0.085, 0.86], [0.1, 0.8], [0.062, 0.765]], 0.007, 0.007)), ...[0.73, 0.66, 0.59].map((y) => egg(front(trunk, 0, y, 0.004), [0.011, 0.011, 0.006]))) },
       { color: '#54362a', stuff: 'leather', on: 'chest', fine: 0.45, shape: join(mirror(chain([front(trunk, 0.07, 0.83, 0.008), front(trunk, 0.045, 0.765, 0.008), front(trunk, 0, 0.7, 0.012)].map((p) => [p, 0.006] as const))), egg(front(trunk, 0, 0.685, 0.014), [0.017, 0.023, 0.009])) },
       { color: '#c98830', fine: 0.5, shape: grow(melt(0.008, melt(0.018, coat, hood), mirror(edge), cut(piping(cloth, (_x, y) => y - 0.27, 0.0125, 0.008), open)), (x, y, z) => (z < 0.05 ? 0 : 0.0085 * smooth(0.004, -0.018, box(abs(x), y)) + 0.0065 * smooth(0.003, -0.014, lid(abs(x), y)))) },
+      // The coat is a thin shell with a slot at the armpit (armpit.ts). This is what one sees through it when the arm goes up: more coat.
+      { color: '#c98830', on: 'body', fine: 2, shape: both(grow(trunk, 0.011), (x, y, z) => max(0.13 - abs(x), 0.4 - y, y - 0.73, abs(z) - 0.14)) },
+      { color: '#c98830', on: 'arms', fine: 1.4, shape: mirror((x, y, z) => max(abs(tube(x, y, z) + 0.014) - 0.009, past(x, y) + 0.008, -0.12 - past(x, y))) },
       { color: '#4a3328', stuff: 'gloss', on: 'body', fine: 0.4, shape: join(...[0.685, 0.6, 0.5].map((y) => button(-gap(y) - 0.034, y)), ...[0.6, 0.5].map((y) => patch(cloth, [[gap(y) + 0.022, y - 0.004], [gap(y) + 0.05, y - 0.004], [gap(y) + 0.05, y + 0.004], [gap(y) + 0.022, y + 0.004]], 0.001, 0.0035, 0.001))) },
       { color: '#412c26', on: 'legs', fine: 0.85, shape: pants },
       { color: '#33211c', stuff: 'leather', on: 'body', fine: 0.6, shape: (x: number, y: number, z: number) => round(trunk(x, y, z) - 0.012, abs(y - 0.43) - 0.024, 0.005) },

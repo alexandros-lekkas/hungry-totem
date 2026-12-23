@@ -339,6 +339,8 @@ export class Motion {
   toss = 9;
   /** What was thrown was small, with one hand. */
   overarm = false;
+  /** Both hands are on the weapon. */
+  twoHanded = false;
   /** Half the width of what is carried. */
   girth = 0.16;
   /** How hard the feet hit the ground this very frame, in metres a second. */
@@ -698,7 +700,7 @@ export class Motion {
       this.acting.pose(this, p, time);
       busy = `emote${p.emote}`;
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
-    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun') this.secondHand(p);
+    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
 
     // --- From one thing to the next without a jump ---
     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
@@ -2008,6 +2010,8 @@ export class Motion {
       w[C.nr] += 0.1 * sin(beatIt / 2);
       for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.31, n + 0.3 + 0.13 * sin(beatIt + s * 0.6), 0.08);
       w[C.el] = w[C.er] = 1.2;
+      // Whoever has a lantern cheers with the other hand.
+      this.lamp(p, 0, hop, 0.1);
       return 'win';
     }
     if (mood.act === 'lose' && !this.killer) {
@@ -2017,6 +2021,7 @@ export class Motion {
       w[C.np] += 0.62;
       w[C.nw] = 0.24 * sin(time * 1.9 + p.id) * step(0.1, 0.5, sin(time * 0.6 + p.id) * 0.5 + 0.5);
       for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.23, f.hand[1] + 0.0, 0.2);
+      this.lamp(p, 0, 0, -0.12);
       return 'lose';
     }
     if (this.killer && mood.act === 'win') {

@@ -209,8 +209,8 @@ function refine(m: Mould, f: Frame): void {
   const [at, no] = [fields[0].list, fields[1].list];
   const k = f.neck / 1.2;
   const joints: { at: readonly number[]; way: number[]; near: number; most: number }[] = [
-    { at: f.elbow, way: unit(sub(f.hand, f.shoulder)), near: 0.12 * k, most: 0.021 * k }, { at: f.knee, way: unit(sub(f.ankle, f.hip)), near: 0.12 * k, most: 0.021 * k },
-    { at: f.shoulder, way: unit(sub(f.elbow, f.shoulder)), near: 0.17 * k, most: 0.036 * k }, { at: f.hip, way: [0, -1, 0], near: 0.17 * k, most: 0.036 * k },
+    { at: f.elbow, way: unit(sub(f.hand, f.shoulder)), near: 0.12 * k, most: 0.036 * k }, { at: f.knee, way: unit(sub(f.ankle, f.hip)), near: 0.12 * k, most: 0.036 * k },
+    { at: f.shoulder, way: unit(sub(f.elbow, f.shoulder)), near: 0.17 * k, most: 0.062 * k }, { at: f.hip, way: [0, -1, 0], near: 0.17 * k, most: 0.062 * k },
   ];
   let tris = Array.from(m.index);
   for (let pass = 0; pass < 5; pass++) {
@@ -274,23 +274,85 @@ function refine(m: Mould, f: Frame): void {
     if (next.length === tris.length) break;
     tris = next;
   }
-  // Points in the order they are used, which is how the files keep them small.
+  tidy(m, tris, fields.map(({ list }) => list));
+}
+
+/** Puts the lists back, with points in the order they are used, which is how the files need them. */
+function tidy(m: Mould, tris: number[], lists: number[][]): void {
   const renamed = new Map<number, number>();
   const order: number[] = [];
   m.index = new Uint32Array(tris.map((v) => { let j = renamed.get(v); if (j === undefined) { renamed.set(v, (j = order.length)); order.push(v); } return j; }));
-  const put = (i: number) => order.flatMap((v) => { const { list, wide } = fields[i]; return list.slice(v * wide, v * wide + wide); });
-  m.position = new Float32Array(put(0));
-  m.normal = new Float32Array(put(1));
-  m.color = new Float32Array(put(2));
-  if (m.uv) m.uv = new Float32Array(put(3));
-  m.skinIndex = new Uint16Array(put(4));
-  m.skinWeight = new Float32Array(put(5));
+  const put = (i: number, wide: number) => order.flatMap((v) => lists[i].slice(v * wide, v * wide + wide));
+  m.position = new Float32Array(put(0, 3));
+  m.normal = new Float32Array(put(1, 3));
+  m.color = new Float32Array(put(2, 4));
+  if (m.uv) m.uv = new Float32Array(put(3, 2));
+  m.skinIndex = new Uint16Array(put(4, 4));
+  m.skinWeight = new Float32Array(put(5, 4));
 }
 
-export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void {
+/**
+ * Where one leg lies against the other, the sculptor melts both into one skin, which would
+ * tear or fold as soon as they move apart. The skin is cut there, and each side gets a lid of its own.
+ */
+function unstick(m: Mould, of: Int32Array, apart: (a: number, b: number) => boolean): boolean {
+  const kept: number[] = [];
+  /** Edges left open, by where they start. */
+  const open = new Map<number, [number, number][]>();
+  const ends = new Set<number>();
+  for (let i = 0; i < m.index.length; i += 3) {
+    const t = [m.index[i], m.index[i + 1], m.index[i + 2]];
+    const cut = [0, 1, 2].map((k) => apart(of[t[k]], of[t[(k + 1) % 3]]));
+    if (!cut.some(Boolean)) { kept.push(...t); continue; }
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [t[k], t[(k + 1) % 3]];
+      if (cut[k] || of[a] === of[b]) continue;
+      const l = open.get(of[a]);
+      if (l) l.push([a, b]); else open.set(of[a], [[a, b]]);
+      ends.add(of[b]);
+    }
+  }
+  if (kept.length === m.index.length) return false;
+  // An edge between two cut triangles is open on neither side.
+  for (const [a, l] of open) open.set(a, l.filter(([, b]) => {
+    const back = open.get(of[b]);
+    const k = back?.findIndex(([, c]) => of[c] === a) ?? -1;
+    if (k < 0) return true;
+    back!.splice(k, 1);
+    return false;
+  }));
+  const at = (v: number) => [0, 1, 2].map((c) => m.position[v * 3 + c]);
+  const starts = [...open.keys()].sort((a, b) => Number(ends.has(a)) - Number(ends.has(b)));
+  for (const from of starts) for (let e = open.get(from)!.pop(); e; e = open.get(from)!.pop()) {
+    // Along the rim to its end, or once round.
+    const rim = [e[0]];
+    let next: [number, number] | undefined = e;
+    while (next) {
+      if (of[next[1]] === from) break;
+      rim.push(next[1]);
+      next = open.get(of[next[1]])?.pop();
+    }
+    // The lid is laid from rim to rim over the shortest ways, so it bends as the limb does.
+    while (rim.length > 2) {
+      let best = 0; let least = Infinity;
+      for (let k = 0; k < rim.length; k++) {
+        const d = hypot(...sub(at(rim[(k + rim.length - 1) % rim.length]), at(rim[(k + 1) % rim.length])));
+        if (d < least) [best, least] = [k, d];
+      }
+      kept.push(rim[(best + rim.length - 1) % rim.length], rim[best], rim[(best + 1) % rim.length]);
+      rim.splice(best, 1);
+    }
+  }
+  tidy(m, kept, [m.position, m.normal, m.color, m.uv, m.skinIndex, m.skinWeight].map((l) => Array.from(l ?? [])));
+  return true;
+}
+
+export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string, again = false): void {
+  // Bodies sculpted in Blender bring their own weights.
+  if (key === 'clown' || key === 'hermit' || key === 'fisherman') return;
   if (!m.skinIndex || !m.skinWeight) return;
   const f = finished(o);
-  refine(m, f);
+  if (!again) refine(m, f);
   const g = net(m);
   const n = g.at.length;
   // What was sculpted for the head stays with the head.
@@ -336,19 +398,55 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void
     if (d < r * 1.25 + 0.012 && off > r * 0.45) holds[g.part[i]]++;
     if (d < r * 1.25 + 0.012) own[g.part[i]]++;
   }
-  const arm = new Float64Array(n);
+  // What was made without arms in mind never follows one.
+  const armless = new Uint8Array(g.parts).fill(1);
+  g.of.forEach((j, i) => { for (let k = 0; k < 4; k++) if (m.skinIndex![i * 4 + k] >= ARM && m.skinIndex![i * 4 + k] < THIGH && m.skinWeight![i * 4 + k] > 0.02) armless[g.part[j]] = 0; });
+  // First what is sure, 1 for arm and 0 for trunk. The rest goes with whatever is nearer along the surface.
+  const arm = new Float64Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
     const { d, t, off } = where[i];
-    if (headed[i] || t < 0.02 || (t > 0.3 && holds[g.part[i]] < max(2, own[g.part[i]] * 0.08))) continue;
+    if (headed[i] || armless[g.part[i]] || t < 0.02 || (t > 0.3 && holds[g.part[i]] < max(2, own[g.part[i]] * 0.08))) { arm[i] = 0; continue; }
     const r = girth[min(13, Math.floor(t * 6))];
-    // A big fist or cuff stands out further than the arm, but only on its own side.
-    if (d > r * 1.22 + 0.012 && !(t > 1 && off > -r * 0.2 && d < 0.32)) continue;
+    const room = r * 1.22 + 0.012;
     // The side of the trunk faces the arm. The inside of the arm faces the trunk.
     const facing = g.normal[i][0] * Math.sign(g.at[i][0]);
-    if (t < 1.7 && ((off < -r * 0.6 && facing > -0.3) || (off < -r * 0.25 && facing > 0.5))) continue;
-    if (t < 0.75 && off < -r * 1.02) continue;
-    arm[i] = 1;
+    if (off > r * 0.15 && (d < room || (t > 1 && d < 0.32))) arm[i] = 1;
+    else if (t > 1 ? mirrored[i][0] < f.hand[0] * 0.62 || d > 0.34 : d > room * 1.15 || off < -r * 1.02 || (off < -r * 0.6 && facing > -0.3) || (off < -r * 0.25 && facing > 0.5)) arm[i] = 0;
   }
+  // Below the armpit nothing joins the two (see armpit.ts), so there every piece is one or the other as a whole.
+  const pit = clamp((girth[1] * 0.95) / hypot(...sub(f.elbow, f.shoulder)) + 0.06, 0.2, 0.39);
+  const seen = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (seen[i] || headed[i] || armless[g.part[i]] || where[i].t < pit) continue;
+    const piece = [i];
+    seen[i] = 1;
+    let [inmost, outside] = [9, 0];
+    for (let k = 0; k < piece.length; k++) {
+      const v = piece[k];
+      const { d, t, off } = where[v];
+      const r = girth[min(13, Math.floor(t * 6))];
+      inmost = min(inmost, mirrored[v][0]);
+      if (off > r * 0.45 && d < r * 1.25 + 0.012) outside++;
+      for (const w of g.next[v]) if (!seen[w] && g.part[w] === g.part[v] && where[w].t >= pit) { seen[w] = 1; piece.push(w); }
+    }
+    if (inmost < 0.05) for (const v of piece) arm[v] = 0;
+    else if (outside > piece.length * 0.08) for (const v of piece) arm[v] = 1;
+  }
+  const far = new Float64Array(n).fill(Infinity);
+  const rows0: number[][] = Array.from({ length: 402 }, () => []);
+  for (let i = 0; i < n; i++) if (arm[i] >= 0) { far[i] = 0; rows0[0].push(i); }
+  for (let r = 0; r < rows0.length; r++) for (let k = 0; k < rows0[r].length; k++) {
+    const v = rows0[r][k];
+    if (Math.floor(far[v] * 1000) !== r) continue;
+    g.next[v].forEach((w, e) => {
+      const d = far[v] + g.far[v][e];
+      if (g.part[w] !== g.part[v] || d >= far[w] || d > 0.4) return;
+      far[w] = d;
+      arm[w] = arm[v];
+      rows0[Math.floor(d * 1000)].push(w);
+    });
+  }
+  for (let i = 0; i < n; i++) if (arm[i] < 0) arm[i] = where[i].d < 0.2 && where[i].off > -0.05 ? 1 : 0;
   // Specks of one in the other are mistakes: folds and fingers face every way.
   for (const kind of [0, 1, 0]) {
     const mark = new Int32Array(n);
@@ -379,18 +477,33 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void
   // --- Legs ---
   const leg = new Float64Array(n);
   const crotch = f.hip[1] - f.hip[0] * 0.55;
-  // One piece of cloth round both legs is a skirt.
-  const low = new Int32Array(g.parts);
-  for (let i = 0; i < n; i++) if (abs(g.at[i][0]) < 0.03 && g.at[i][1] < crotch - 0.05 && g.at[i][1] > f.knee[1] - 0.05) low[g.part[i]]++;
-  const skirt = (i: number) => low[g.part[i]] > 3;
+  // A dress, a coat and rags hang round both legs. Shorts must not: their legs only touch in the middle. Nor does what goes down into the shoes.
+  const skirted = key === '5' || key === '7' || key === 'fisherman';
+  const foot = new Float64Array(g.parts).fill(Infinity);
+  const middle = new Float64Array(g.parts).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    foot[g.part[i]] = min(foot[g.part[i]], g.at[i][1]);
+    if (abs(g.at[i][0]) < 0.03) middle[g.part[i]] = min(middle[g.part[i]], g.at[i][1]);
+  }
+  // The tail of a coat ends higher than a dress, but level. Trousers end much lower at the sides than in the middle.
+  const skirt = (i: number) => skirted && foot[g.part[i]] > f.ankle[1] + 0.02 && (middle[g.part[i]] < crotch - 0.05 || (middle[g.part[i]] < f.hip[1] - 0.02 && middle[g.part[i]] < foot[g.part[i]] + 0.06));
   for (let i = 0; i < n; i++) {
     if (headed[i] || arm[i]) continue;
     const [x, y] = mirrored[i];
     leg[i] = y < crotch + (x / f.hip[0]) * (f.hip[1] - crotch) * 1.05 ? 1 : 0;
   }
+  const divided = (a: number, b: number) => leg[a] > 0 && leg[b] > 0 && !skirt(a) && g.at[a][0] * g.at[b][0] < 0 && max(g.at[a][1], g.at[b][1]) < crotch;
+  if (!again && unstick(m, g.of, divided)) return reweigh(m, o, killer, key, true);
+  // A sleeve that touches the side of a coat is not sewn to it, nor one leg to the other.
+  for (let i = 0; i < n; i++) {
+    const keep = g.next[i].map((j) => g.part[j] === g.part[i] || ((arm[i] === arm[j] || min(where[i].t, where[j].t) < 0.45) && (!leg[i] || !leg[j] || g.at[i][0] * g.at[j][0] > 0)));
+    if (keep.every(Boolean)) continue;
+    g.next[i] = g.next[i].filter((_, k) => keep[k]);
+    g.far[i] = g.far[i].filter((_, k) => keep[k]);
+  }
   const scale = f.neck / 1.2;
   const few = coarse(g, 0.012);
-  const armed = spreadAll(g, few, arm, 0.085 * scale * (killer ? 1.35 : 1), headed);
+  const armed = spreadAll(g, few, arm, 0.065 * scale * (killer ? 1.35 : 1), headed);
   const legged = spreadAll(g, few, leg, 0.07 * scale * (killer ? 1.3 : 1), headed);
 
   // --- Rows of weights ---
@@ -406,7 +519,7 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void
   const behind = new Float64Array(g.parts);
   const weight = new Float64Array(g.parts);
   for (let i = 0; i < n; i++) { behind[g.part[i]] += g.at[i][2] * g.area[i]; weight[g.part[i]] += g.area[i]; }
-  const bag = (i: number) => key === '6' && !headed[i] && behind[g.part[i]] / weight[g.part[i]] < -0.21;
+  const bag = (i: number) => (key === '6' || key === '7') && !headed[i] && behind[g.part[i]] / weight[g.part[i]] < -0.21;
   const rows = g.at.map((p, i) => {
     const row = new Map<number, number>();
     const [x, y, z] = p;
@@ -442,26 +555,30 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void
       const add = (bone: number, w: number) => { if (w > 0) row.set(bone, (row.get(bone) ?? 0) + w * body); };
       if (legs > 0) {
         const cloth = skirt(i);
-        // Cloth between the legs goes with both.
-        const wide = cloth ? f.hip[0] * 1.9 : 0.022;
-        const left = smooth(-wide, wide, x);
+        if (cloth) {
+          // A skirt or the tail of a coat hangs from the hips, swings, and is pushed by both legs. No more bones than four, or it would jump.
+          const left = smooth(-f.hip[0] * 2.2, f.hip[0] * 2.2, x);
+          add(SKIRT, legs * 0.4);
+          add(THIGH, legs * 0.6 * left);
+          add(THIGH + 1, legs * 0.6 * (1 - left));
+          add(HIPS, (1 - legs) * (1 - up));
+          add(CHEST, (1 - legs) * up);
+          return row;
+        }
+        const left = smooth(-0.022, 0.022, x);
         const k = max(0.04, f.hip[0] * 0.5);
-        const u = smooth(-k, k, past(q, f.knee, f.hip, f.ankle)) * (cloth ? 0.5 : 1);
+        const u = smooth(-k, k, past(q, f.knee, f.hip, f.ankle));
         for (const t of [0, 1]) {
           const w = (t ? 1 - left : left) * body;
           if (w <= 0) continue;
           bend(row, w * max(0, legs * 2 - 1), u, THIGH + t, SHIN + t, HALF + 6 + t);
           row.set(HALF + 4 + t, (row.get(HALF + 4 + t) ?? 0) + w * (1 - abs(2 * legs - 1)));
         }
-        const heel = cloth ? 0 : smooth(f.ankle[1] + 0.035, f.ankle[1] - 0.025, y - max(0, z - 0.05) * 1.1);
+        // A hem that sticks out in front is no shoe.
+        const heel = foot[g.part[i]] > f.ankle[1] + 0.02 ? 0 : smooth(f.ankle[1] + 0.035, f.ankle[1] - 0.025, y - max(0, z - 0.05) * 1.1);
         if (heel > 0) {
           for (const [bone, w] of [...row]) row.set(bone, w * (1 - heel));
           row.set(FOOT + s, (row.get(FOOT + s) ?? 0) + heel * body);
-        }
-        if (cloth) {
-          const free = 0.4 * step(f.hip[1], f.knee[1], y) * legs;
-          for (const [bone, w] of [...row]) row.set(bone, w * (1 - free));
-          row.set(SKIRT, free * body);
         }
       }
       add(HIPS, rest * (1 - up));
@@ -487,13 +604,16 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string): void
   g.of.forEach((j, i) => {
     const top = [...rows[j]].filter(([, w]) => w > 0.003).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const all = top.reduce((sum, [, w]) => sum + w, 0);
-    // In whole steps of 1/255 that add up to exactly one, or the skin would shrink towards the ground.
-    const parts = top.map(([, w]) => round((w / all) * 255));
+    // In steps of 1/85 that add up to exactly one, or the skin would shrink towards the ground.
+    const parts = top.map(([, w]) => round((w / all) * 85) * 3);
     parts[0] += 255 - parts.reduce((a, b) => a + b, 0);
-    for (let k = 0; k < 4; k++) {
-      m.skinIndex![i * 4 + k] = top[k]?.[0] ?? 0;
-      m.skinWeight![i * 4 + k] = (parts[k] ?? 0) / 255;
-    }
+    // Neighbours with the same bones list them alike, which makes small files.
+    const said = top.map(([b], k) => [b, parts[k]]).filter(([, w]) => w).sort((a, b) => a[0] - b[0]);
+    while (said.length < 4) said.push([0, 0]);
+    said.forEach(([b, w], k) => {
+      m.skinIndex![i * 4 + k] = b;
+      m.skinWeight![i * 4 + k] = w / 255;
+    });
   });
 }
 /** From 0 to 1 between two places, straight in the middle: a sharper curve would stretch the skin there more. */
