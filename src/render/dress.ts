@@ -198,8 +198,8 @@ export function strawPaint(c: Brush, light: string, dark: string): void {
 /** Rings of woven straw seen from above, for a brim. */
 export function strawRings(c: Brush, x: number, y: number, size: number, light: string, dark: string): void {
   rect(c, light, x - size, y - size, x + size, y + size);
-  const r = (i: number) => size * 0.2 + i * 0.0085;
-  weave(c, 0.0092, Math.floor((size * 0.8) / 0.0085), (i) => r(i) * Math.PI * 2, (i, u) => { const a = u / r(i); return [x + Math.cos(a) * r(i), y + Math.sin(a) * r(i)]; }, dark);
+  const r = (i: number) => size * 0.2 + i * 0.0125;
+  weave(c, 0.0135, Math.floor((size * 0.8) / 0.0125), (i) => r(i) * Math.PI * 2, (i, u) => { const a = u / r(i); return [x + Math.cos(a) * r(i), y + Math.sin(a) * r(i)]; }, dark);
 }
 /** Thread along any lines, on the painting. */
 export function thread(c: Brush, lines: readonly (readonly (readonly [number, number])[])[], color: string, wide = 0.0026): void {

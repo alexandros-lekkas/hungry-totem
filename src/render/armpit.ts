@@ -17,6 +17,8 @@ const LOW = 1.7;
 const GAP = 0.018;
 /** How little light the darkest place of a body gets, 0 to 1. */
 const DARKEST = 0.5;
+/** How much deeper the inner side of bare arms is. Legs half as much. */
+const INSIDE = 0.36;
 
 export function apart(parts: Part[], f: Frame, all: Shape): Shape[] {
   const [a, b, c] = [f.shoulder, f.elbow, f.hand];
@@ -104,6 +106,8 @@ export function apart(parts: Part[], f: Frame, all: Shape): Shape[] {
   };
   const sleeves = parts.filter((q) => q.stuff !== 'skin' && q.on !== 'head' && q.on !== 'legs').map(around);
   const sleeved = thick.map((_, i) => (sleeves.some((l) => l[i]) ? 1 : 0));
+  // The same without watches and bracelets.
+  const covered = thick.map((_, i) => (sleeves.some((l) => l[i] && l.indexOf(1) < N * 0.6) ? 1 : 0));
   return parts.map((part) => {
     if (part.on === 'head' || part.on === 'legs') return part.shape;
     // A watch or a glove has nothing to keep apart.
@@ -113,12 +117,14 @@ export function apart(parts: Part[], f: Frame, all: Shape): Shape[] {
     const holds = around(part);
     // Skin gives way further than the cloth over it, or the two would lie in one place and flicker.
     const deep = part.stuff === 'skin' ? 0.014 : 0;
+    const bare = part.stuff === 'skin' ? 0.007 : 0;
     const slot: Shape = (px, y, z) => {
       const x = abs(px);
       const [t, r, inner] = place(x, y, z);
       if (t >= LOW || r > 0.3) return 0.1;
       // All of it is taken from the body, where nobody sees it.
-      const s = at(thick, t) + GAP / 2 + 0.001 + 0.005 * at(sleeved, t);
+      // Bare arms are not quite round: any closer and it shaves their front and back, which shows as a seam.
+      const s = at(thick, t) + GAP / 2 + 0.001 + 0.005 * at(sleeved, t) + bare * (1 - at(covered, t));
       const ring = at(holds, t) > 0.5 ? max(s - r - deep * at(sleeved, t), r - s - deep) - GAP / 2 : r - s - GAP / 2;
       // Closed at the armpit. A wide coat reaches round the arm in front and behind, and so does the slot.
       return max(ring, (top - t) * long, -(0.6 - 0.4 * smooth(0.6, 0.95, t)) * r - inner, (t - LOW + 0.05) * long);
@@ -161,6 +167,9 @@ export function airy(m: Mould, f: Frame): void {
     }
     const faces = (m.normal[i * 3] * (m.position[i * 3] < 0 ? -1 : 1) * in_[0] + m.normal[i * 3 + 1] * in_[1]) * (arm > 0.5 ? 1 : -1);
     const much = smooth(-0.5, 0.2, faces) * smooth(0.3, 0.2, near) * smooth(0, 0.12, t + (arm > 0.5 ? 0.12 : 0)) * smooth(2, 1.7, t);
-    m.color[i * 4 + 3] = kind * 2 + 1.875 * (open + much * 0.85 * max(0, 0.72 - open));
+    open += much * 0.85 * max(0, 0.72 - open);
+    // Bare arms and legs are pale outside and deep and warm on the side that looks at the other one, as in the drawings.
+    if (kind === 1) open *= 1 - INSIDE * (arm > 0.5 ? 1 : 0.5) * smooth(-0.15, 0.95, -m.normal[i * 3] * (m.position[i * 3] < 0 ? -1 : 1)) * smooth(0.05, 0.1, x);
+    m.color[i * 4 + 3] = kind * 2 + 1.875 * open;
   }
 }

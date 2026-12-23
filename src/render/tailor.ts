@@ -190,10 +190,40 @@ export const loft = (rows: readonly (readonly number[])[], p = 2.2, round = 0.02
 /** A soft tube through points: [x, y, z, radius]. */
 export const tube = (rows: readonly (readonly number[])[], each = 8): Shape => {
   const p = smooth(rows, each);
-  return join(...p.slice(1).map((b, i) => limb([p[i][0], p[i][1], p[i][2]], [b[0], b[1], b[2]], p[i][3], b[3])));
+  const all = join(...p.slice(1).map((b, i) => limb([p[i][0], p[i][1], p[i][2]], [b[0], b[1], b[2]], p[i][3], b[3])));
+  const [lo, hi] = [-1, 1].map((s) => [0, 1, 2].map((k) => Math.max(...p.map((q) => s * q[k] + q[3])) * s));
+  // Far away, the distance to its box will do. Sculpting takes a third of the time.
+  return (x, y, z) => {
+    const d = Math.hypot(Math.max(0, lo[0] - x, x - hi[0]), Math.max(0, lo[1] - y, y - hi[1]), Math.max(0, lo[2] - z, z - hi[2]));
+    return d > 0.1 ? d : all(x, y, z);
+  };
+};
+/** An arm with muscles. The first row leads to the ball of the shoulder; from there it is sliced straight across to the last: middle and thickness change smoothly on the way, so it can narrow between two swellings without a crease. */
+export const swell = (all: readonly (readonly number[])[]): Shape => {
+  const [ball, rows] = [tube(all.slice(0, 2)), all.slice(1)];
+  const [a, b] = [rows[0], rows[rows.length - 1]];
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const way = [0, 1, 2].map((k) => (b[k] - a[k]) / long);
+  const along = (x: number, y: number, z: number) => (x - a[0]) * way[0] + (y - a[1]) * way[1] + (z - a[2]) * way[2];
+  const at = rows.map((r) => along(r[0], r[1], r[2]));
+  const slope = rows.map((_, i) => { const [p, q] = [Math.max(0, i - 1), Math.min(rows.length - 1, i + 1)]; return rows[i].map((_, k) => (rows[q][k] - rows[p][k]) / (at[q] - at[p])); });
+  const N = 256;
+  const table = Array.from({ length: N + 1 }, (_, n) => {
+    const s = (n / N) * long;
+    const i = Math.max(0, Math.min(rows.length - 2, at.findIndex((v) => v > s) - 1 + (n === N ? rows.length : 0)));
+    const h = at[i + 1] - at[i];
+    const t = (s - at[i]) / h;
+    return rows[i].map((v, k) => v * (1 + 2 * t) * (1 - t) ** 2 + slope[i][k] * h * t * (1 - t) ** 2 + rows[i + 1][k] * t * t * (3 - 2 * t) + slope[i + 1][k] * h * t * t * (t - 1));
+  });
+  return (x, y, z) => {
+    const s = Math.max(0, Math.min(N - 1e-6, (along(x, y, z) / long) * N));
+    const [p, q, t] = [table[s | 0], table[(s | 0) + 1], s % 1];
+    const c = (k: number) => p[k] + (q[k] - p[k]) * t;
+    return Math.min(ball(x, y, z), (Math.hypot(x - c(0), y - c(1), z - c(2)) - c(3)) * 0.8);
+  };
 };
 /** A long soft arm on the +x side with an open hand. `rows` run from the shoulder to the wrist: [x, y, z, radius]. */
-export const softArm = (f: Frame, rows: readonly (readonly number[])[], k: number, shut = 0.12): Shape => {
+export const softArm = (f: Frame, rows: readonly (readonly number[])[], k: number, shut = 0.12, of = tube): Shape => {
   const h = f.hand;
   const w = rows[rows.length - 1];
   const l = Math.hypot(h[0] - w[0], h[1] - w[1], h[2] - w[2]);
@@ -205,7 +235,7 @@ export const softArm = (f: Frame, rows: readonly (readonly number[])[], k: numbe
   const y: V = [y0[0] / n, y0[1] / n, y0[2] / n];
   const x: V = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
   const right = hand(shut, 1);
-  return melt(0.075, tube(rows), facing((a, b, c) => right(-a, b, c), h, x, y, z, k));
+  return melt(0.075, of(rows), facing((a, b, c) => right(-a, b, c), h, x, y, z, k));
 };
 /** Turns the feet out a little and puts them where they belong. */
 export const feet = (a: Shape, x: number, z = 0, turn = 0.2, size = 1): Shape => mirror(put(a, [x, 0, z], [0, turn, 0], size));
@@ -241,18 +271,6 @@ export const folds = (a: Shape, list: readonly { at: V; to: V; wide: number; dee
     let by = 0;
     for (const f of lines) by += f.deep * Math.exp(-((f.line(x, y, z) / f.wide) ** 2));
     return (d - by) * 0.9;
-  };
-};
-/** A sleeve or trouser leg: a cone round a line, flat and rounded at the far end. */
-export const cone = (a: V, b: V, ra: number, rb: number, r = 0.008): Shape => {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
-  return (x, y, z) => {
-    const [px, py, pz] = [x - a[0], y - a[1], z - a[2]];
-    const t = px * d[0] + py * d[1] + pz * d[2];
-    const side = Math.hypot(px - d[0] * t, py - d[1] * t, pz - d[2] * t) - (ra + (rb - ra) * Math.max(0, Math.min(1, t / l))) + r;
-    const end = Math.max(t - l, -t - ra * 0.6) + r;
-    return Math.min(Math.max(side, end), 0) + Math.hypot(Math.max(side, 0), Math.max(end, 0)) - r;
   };
 };
 /** Hair that follows a skull, above a line that is `front` high over the face, `ear` high at the ears and `nape` high behind. */

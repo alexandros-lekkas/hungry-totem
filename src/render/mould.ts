@@ -105,8 +105,27 @@ const RAYS: V[] = Array.from({ length: 120 }, (_, i) => {
   const r = Math.sqrt(1 - y * y);
   return [Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r];
 });
+/** The same shape remembered on a grid of 6 mm, worked out where it is asked for. Good enough a few centimetres away, and many times quicker. */
+function remembered(all: Shape): Shape {
+  const [cell, nx, ny, nz] = [0.006, 352, 352, 248];
+  const [x0, y0, z0] = [-1.05, -0.12, -0.74];
+  const known = new Float32Array(nx * ny * nz).fill(NaN);
+  const at = (i: number, j: number, k: number): number => {
+    const q = (k * ny + j) * nx + i;
+    const v = known[q];
+    return v === v ? v : (known[q] = all(x0 + i * cell, y0 + j * cell, z0 + k * cell));
+  };
+  return (x, y, z) => {
+    const [a, b, c] = [(x - x0) / cell, (y - y0) / cell, (z - z0) / cell];
+    const [i, j, k] = [Math.floor(a), Math.floor(b), Math.floor(c)];
+    if (i < 0 || j < 0 || k < 0 || i > nx - 2 || j > ny - 2 || k > nz - 2) return all(x, y, z);
+    const [u, v, w] = [a - i, b - j, c - k];
+    const row = (jj: number, kk: number) => at(i, jj, kk) * (1 - u) + at(i + 1, jj, kk) * u;
+    return (row(j, k) * (1 - v) + row(j + 1, k) * v) * (1 - w) + (row(j, k + 1) * (1 - v) + row(j + 1, k + 1) * v) * w;
+  };
+}
 /** Always looks the same ways, whichever way the surface faces, so that shade changes smoothly round a limb. */
-function openness(all: Shape, p: V, n: V, far: number): number {
+function openness(all: Shape, p: V, n: V, far: number, rough = all): number {
   let sum = 0;
   let total = 0;
   for (const d of RAYS) {
@@ -115,7 +134,7 @@ function openness(all: Shape, p: V, n: V, far: number): number {
     let at = 0.012;
     let seen = 1;
     while (at < far) {
-      const h = all(p[0] + d[0] * at, p[1] + d[1] * at, p[2] + d[2] * at);
+      const h = (at < 0.02 ? all : rough)(p[0] + d[0] * at, p[1] + d[1] * at, p[2] + d[2] * at);
       seen = Math.min(seen, clamp(0.5 + (h * 5) / at, 0, 1));
       if (seen < 0.02) break;
       at += Math.max(0.012, h * 0.9);
@@ -142,7 +161,7 @@ function bent(part: Part, p: V, q: V, m: V): boolean {
  * Works out the shade in every point, and adds points where it changes in the middle of a triangle. Without them the dark
  * under a shirt or a headband runs far down a leg or a face in streaks.
  */
-function shaded(all: Shape, part: Part, position: Float32Array, normals: Float32Array, index: Uint32Array): { at: V[]; normal: V[]; open: number[]; tris: number[] } {
+function shaded(all: Shape, part: Part, position: Float32Array, normals: Float32Array, index: Uint32Array, rough: Shape): { at: V[]; normal: V[]; open: number[]; tris: number[] } {
   const [at, normal, open]: [V[], V[], number[]] = [[], [], []];
   const renamed = new Map<number, number>();
   let tris = Array.from(index, (i) => {
@@ -151,7 +170,7 @@ function shaded(all: Shape, part: Part, position: Float32Array, normals: Float32
       renamed.set(i, (j = at.length));
       at.push([position[i * 3], position[i * 3 + 1], position[i * 3 + 2]]);
       normal.push([normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]]);
-      open.push(openness(all, at[j], normal[j], 0.3));
+      open.push(openness(all, at[j], normal[j], 0.3, rough));
     }
     return j;
   });
@@ -176,7 +195,7 @@ function shaded(all: Shape, part: Part, position: Float32Array, normals: Float32
         const by = Math.max(-0.006, Math.min(0.006, d * Math.min(2, e / l)));
         for (let i = 0; i < 3; i++) m[i] -= n[i] * by;
       }
-      const light = openness(all, m as unknown as V, n, 0.3);
+      const light = openness(all, m as unknown as V, n, 0.3, rough);
       if (Math.abs(light - (open[a] + open[b]) / 2) < (part.stuff === 'skin' ? 0.05 : part.stuff === 'hair' ? 0.22 : 0.1) && !creased(normal[a], normal[b], n, part.stuff === 'skin' ? 0.994 : 0.985) && !bent(part, p, q, m as unknown as V)) return -1;
       at.push(m as unknown as V);
       normal.push(n);
@@ -239,6 +258,7 @@ function build(o: Outfit, fine: number, thin: Thin): Mould {
   o = { ...o, parts: o.parts.map((p, i) => ({ ...p, shape: slotted[i] })) };
   const boxes = o.parts.map((p) => tight(p.shape, [-0.98, -0.06, -0.66], [0.98, 1.86, 0.66]));
   const all = together(o.parts.map((p) => p.shape), boxes);
+  const rough = remembered(all);
   const bones = segments(o.frame);
   const pos: number[] = [];
   const nor: number[] = [];
@@ -275,7 +295,7 @@ function build(o: Outfit, fine: number, thin: Thin): Mould {
       const t = [m.index[i], m.index[i + 1], m.index[i + 2]];
       if (!(buried[t[0]] && buried[t[1]] && buried[t[2]])) kept.push(...t);
     }
-    const { at: P, normal: N, open: lit, tris } = shaded(all, part, m.position, m.normal, thin(new Uint32Array(kept), m.position, extra, width, [...Array(3).fill(part.stuff === 'skin' ? 0.018 : 0.012), ...Array(BONES).fill(0.006)], part.stuff === 'skin' ? 0.0005 : part.stuff === 'gloss' ? 0.0005 : 0.0012));
+    const { at: P, normal: N, open: lit, tris } = shaded(all, part, m.position, m.normal, thin(new Uint32Array(kept), m.position, extra, width, [...Array(3).fill(part.stuff === 'skin' ? 0.018 : 0.012), ...Array(BONES).fill(0.006)], part.stuff === 'skin' ? 0.0005 : part.stuff === 'gloss' ? 0.0005 : 0.0012), rough);
     // Front and back are painted apart, so points on the seam are needed twice.
     const twin = new Map<number, number>();
     const add = (i: number, back: boolean): number => {

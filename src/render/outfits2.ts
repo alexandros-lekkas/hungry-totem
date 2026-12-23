@@ -271,7 +271,7 @@ function hawaii(c: Brush, back: boolean): void {
     const y = 0.64 + (i % 50) * 0.0145;
     const x = -0.52 + rand(i + seed) * 1.04;
     const band = floorMod(y + 0.03 * sin(x * 13 + seed) + 0.018 * sin(x * 29 + 2), 0.15) / 0.15;
-    if (band > 0.66) continue;
+    if (band > 0.74) continue;
     const l = (0.05 + rand(i * 3 + seed) * 0.15) * (band > 0.1 && band < 0.6 ? 1.25 : 0.7);
     const h = 0.008 + rand(i * 7) * 0.007;
     blob(c, ['#2e9cc4', '#46abcb', '#86cbd0', '#2a86b6', '#5fb8cf', '#349fc4'][(i * 5) % 6], [[x - l, y], [x - l * 0.7, y + h * 0.5], [x - l * 0.4, y + h], [x, y + h * 0.7], [x + l * 0.6, y + h * 1.1], [x + l, y + h * 0.1], [x + l * 0.5, y - h], [x - l * 0.2, y - h * 0.6], [x - l * 0.6, y - h]]);
@@ -324,7 +324,7 @@ const dad = (): Outfit => {
     hip: [0.113, 0.62, 0], knee: [0.119, 0.37, 0.012], ankle: [0.124, 0.1, 0], shoulder: [0.215, 1.135, 0], elbow: [0.306, 0.89, 0],
     hand: [0.348, 0.62, 0.012], waist: 0.71, neck: 1.28,
   };
-  const pink = '#ee9b9e';
+  const pink = '#e49fa0';
   const skull = melt(0.05, egg([0, 1.478, 0.004], [0.15, 0.178, 0.152]), egg([0, 1.41, 0.012], [0.139, 0.114, 0.142]));
   const trunk = loft([[0.66, 0.243, 0.177], [0.8, 0.234, 0.173, 0, 0.006], [0.95, 0.22, 0.163, 0, 0.004], [1.07, 0.218, 0.15], [1.15, 0.212, 0.134], [1.215, 0.178, 0.114], [1.255, 0.11, 0.095], [1.3, 0.08, 0.085]], 2.35, 0.02);
   // Sleeves hang out from the shoulder and end square across.
@@ -334,7 +334,7 @@ const dad = (): Outfit => {
   const tube = limb(s, [s[0] + way[0] * 0.4, s[1] + way[1] * 0.4, 0], 0.079, 0.076);
   const past = (x: number, y: number) => (x - e[0]) * way[0] + (y - e[1]) * way[1];
   const sleeve = mirror((x, y, z) => max(round(tube(x, y, z), past(x, y), 0.007), -round(tube(x, y, z) + 0.0155, -0.03 - past(x, y), 0.004)));
-  const cloth = folds(melt(0.02, trunk, sleeve), 0.0032, 0.72, 1.1);
+  const cloth = folds(melt(0.055, trunk, sleeve), 0.0045, 0.72, 1.1);
   const hem = 0.712;
   const v: Shape = (x, y, z) => max((abs(x) - (y - 1.142) * 0.42) * 0.9, 0.02 - z);
   const shirt = cut(cut(cut(above(cloth, hem), (x, y, z) => max(cloth(x, y, z) + 0.016, y - hem - 0.03)), v), egg([0, 1.305, 0.025], [0.092, 0.088, 0.115]));
@@ -351,12 +351,12 @@ const dad = (): Outfit => {
   // Side pockets swell out of the trouser leg itself, a flap over a box.
   const pockets = (a: Shape): Shape => grow(a, (x, y, z) => {
     const side = abs(atan2(abs(x) - 0.12, z) - 1.12);
-    const swell = (half: number, mid: number, high: number, by: number) => by * smooth(0.002, -0.016, max((side - half) * 0.125, abs(y - mid) - high));
+    const swell = (half: number, mid: number, high: number, by: number) => by * smooth(0.002, -0.008, max((side - half) * 0.125, abs(y - mid) - high));
     return abs(x) < 0.125 ? 0 : swell(0.44, 0.535, 0.083, 0.019) + swell(0.5, 0.605, 0.031, 0.009);
   });
   const strap = (from: V, turn: number, wide: number): Shape => both(grow(foot, (_x, y) => 0.0075 + 0.013 * smooth(0.075, 0.03, y)), put(brick([0, 0, 0], [0.2, 0.2, wide], 0.004), from, [turn, 0, 0]));
   const cam = front(cloth, 0, 0.955, 0.036);
-  const hair = cut(both(grow(skull, 0.007), (_x, y, z) => 1.44 + 0.07 * smooth(-0.02, 0.06, z) - y), (_x, _y, z) => 0.084 - z);
+  const hair = cut(both(grow(skull, 0.007), (x, y, z) => 1.418 + x * x * 1.6 + 0.07 * smooth(-0.02, 0.06, z) - y), (_x, _y, z) => 0.084 - z);
   return {
     frame: f, rough: 0.72, loose: 0.06, eyes: { x: 0.055, y: 1.486, z: 0.147, w: 0.0205, h: 0.0345, glow: false },
     parts: [
@@ -402,7 +402,9 @@ const grandma = (): Outfit => {
   const arms = mirror(egg([0.226, 0.93, 0], [0.1, 0.155, 0.3]));
   const bodice = folds(cut(cut(cloth, scoop), arms), 0.002, 0.65, 0.85);
   const edge: Shape = (x, y, z) => hypot(max(0, abs(cloth(x, y, z) + 0.002) - 0.001), min(abs(scoop(x, y, z)), abs(arms(x, y, z)))) - 0.0085;
-  const pleat = (a: number, _r: number, y: number): [number, number] => [0.0115 * smooth(0.62, 0.36, y) * sin(a * 7 + 0.7) + 0.004 * smooth(0.6, 0.34, y) * sin(a * 5), 0];
+  // Flat straps right over the shoulders.
+  const straps = mirror(join(...[0.099, 0.108, 0.117].map((x) => chain([[[x, 0.885, 0.082], 0.0095], [[x, 0.925, 0.055], 0.0095], [[x, 0.943, 0], 0.0095], [[x, 0.925, -0.053], 0.0095], [[x, 0.885, -0.08], 0.0095]]))));
+  const pleat = (a: number, _r: number, y: number): [number, number] => [0.019 * smooth(0.64, 0.36, y) * sin(a * 7 + 0.7) + 0.007 * smooth(0.6, 0.34, y) * sin(a * 4), 0];
   const skirt = sheet([[0.172, 0.665], [0.188, 0.61], [0.213, 0.52], [0.241, 0.42], [0.26, 0.348]], 0.0085, 0.9, pleat);
   const rim = sheet([[0.2595, 0.35], [0.261, 0.344]], 0.0115, 0.9, pleat);
   const wrap = unroll(0.3);
@@ -423,7 +425,7 @@ const grandma = (): Outfit => {
     const a = i * 0.325;
     curls.push(orb([sin(a) * 0.194, 1.325 - 0.05 * (1 - cos(a * 1.25)) - (i % 2 ? 0.004 : 0.012), cos(a) * 0.184 - 0.004], 0.047));
   }
-  for (const [x, y, z, r] of [[0.2, 1.262, 0.066, 0.031], [0.212, 1.222, 0.044, 0.028], [0.218, 1.098, -0.02, 0.031], [0.192, 1.064, -0.01, 0.031], [0.155, 1.034, -0.014, 0.031], [0.25, 1.16, -0.05, 0.042], [0.222, 1.1, -0.06, 0.042], [0.176, 1.058, -0.07, 0.046]]) curls.push(mirror(orb([x, y, z], r)));
+  for (const [x, y, z, r] of [[0.2, 1.262, 0.066, 0.031], [0.212, 1.222, 0.044, 0.028], [0.218, 1.098, -0.02, 0.031], [0.192, 1.064, -0.01, 0.031], [0.155, 1.034, -0.014, 0.031], [0.25, 1.16, -0.05, 0.042], [0.222, 1.1, -0.06, 0.042], [0.176, 1.058, -0.07, 0.046], [0.13, 1.05, -0.12, 0.052], [0.045, 1.046, -0.158, 0.054]]) curls.push(mirror(orb([x, y, z], r)));
   const hair = melt(0.008, both(grow(skull, 0.022), (_x, y, z) => max(z + 0.01 - max(0, y - 1.3) * 2, 1.02 - y)), ...curls);
   const brim: Shape = (x, y, z) => {
     const r = hypot(x, z);
@@ -433,7 +435,7 @@ const grandma = (): Outfit => {
   };
   const visor = melt(0.012, brim, both(sheet([[0.231, 1.352], [0.222, 1.412]], 0.0095, 0.97), (_x, y, z) => max(0.1 - z, y - 1.352 - 0.075 * smooth(0.1, 0.19, z))));
   const glasses = (a: Shape): Shape => put(a, [0, 1.418, 0.256], [-0.24, 0, 0], 0.95);
-  const lens: V = [0.094, 0, 0];
+  const lens: V = [0.101, 0, 0];
   const tilt = (a: Shape): Shape => mirror(put(a, lens, [0, 0.2, -0.05]));
   const shoe = above(melt(0.045, egg([0, 0.058, 0.07], [0.086, 0.074, 0.118]), limb([0, 0.07, -0.012], [0, 0.112, -0.012], 0.081, 0.077)), 0.022);
   const print = (y0: number, y1: number, by: number): Shape => loft([[y0, 0.089 + by, 0.15 + by, 0, 0.04], [y1, 0.087 + by, 0.146 + by, 0, 0.04]], 2.3, 0.008);
@@ -455,7 +457,7 @@ const grandma = (): Outfit => {
       { color: tan, stuff: 'skin', on: 'head', fine: 0.85, shape: melt(0.03, skull, egg([0, 1.158, 0.176], [0.02, 0.018, 0.014]), mirror(cut(egg([0.211, 1.158, -0.005], [0.034, 0.046, 0.03]), egg([0.234, 1.158, 0.022], [0.013, 0.026, 0.016])))) },
       { color: tan, stuff: 'skin', on: 'arms', fine: 0.7, shape: melt(0.03, limb([0, 0.92, 0], [0, 1.06, 0.004], 0.064), both(grow(trunk, -0.003), (_x, y) => 0.77 - y), mirror(melt(0.02, chain([[[0.142, 0.892, 0], 0.054], [[0.194, 0.79, 0], 0.06], [[0.24, 0.69, 0.002], 0.058], [[0.292, 0.59, 0.006], 0.049], [[0.31, 0.545, 0.008], 0.041]]), hand([0.313, 0.55, 0.008], 0.84)))) },
       { color: tan, stuff: 'skin', on: 'legs', shape: mirror(chain([[[0.092, 0.5, 0], 0.086], [[0.098, 0.3, 0.004], 0.076], [[0.102, 0.12, -0.007], 0.07]])) },
-      { color: '#ffffff', painted: true, wrap, on: 'body', fine: 0.55, shape: melt(0.009, bodice, skirt, rim, edge) },
+      { color: '#ffffff', painted: true, wrap, on: 'body', fine: 0.55, shape: melt(0.009, bodice, skirt, rim, edge, straps) },
       { color: '#8c7d5b', stuff: 'leather', on: 'body', fine: 0.5, shape: hang(melt(0.008, pouch, put(brick([0, 0, 0], [0.07, 0.034, 0.02], 0.016), [0.012, -0.012, 0.044]))) },
       { color: '#7c6e50', stuff: 'leather', on: 'body', fine: 0.55, shape: join(waist, hang(piping(pouch, (_x, y) => y - 0.036, 0.0048, 0))) },
       { color: '#b9b9ba', stuff: 'metal', on: 'body', fine: 0.35, shape: hang(brick([-0.09, 0.026, 0.048], [0.006, 0.016, 0.006], 0.004)) },
@@ -464,8 +466,8 @@ const grandma = (): Outfit => {
       { color: '#ffffff', on: 'legs', fine: 0.4, shape: feet(lace, 0.107, 0.1) },
       { color: '#b3b4b6', stuff: 'hair', on: 'head', fine: 0.8, shape: hair },
       { color: '#f3f3f1', on: 'head', fine: 0.62, shape: visor },
-      { color: '#3d3732', stuff: 'gloss', on: 'head', fine: 0.5, shape: glasses(melt(0.006, tilt(cut(plate(0.092, 0.069, 0.014, 0.047), put(plate(0.077, 0.056, 0.05, 0.039), [0.002, -0.003, 0]))), chain([[[-0.02, 0.02, 0.008], 0.017], [[0, 0.026, 0.01], 0.0145], [[0.02, 0.02, 0.008], 0.017]]), mirror(chain([[[0.18, 0.034, -0.02], 0.0115], [[0.214, 0.026, -0.07], 0.0105], [[0.225, -0.012, -0.22], 0.0095]])))) },
-      { color: '#5a5552', stuff: 'gloss', on: 'head', fine: 0.6, shape: glasses(tilt(put(plate(0.081, 0.06, 0.0085, 0.041), [0.002, -0.003, -0.001]))) },
+      { color: '#3d3732', stuff: 'gloss', on: 'head', fine: 0.5, shape: glasses(melt(0.006, tilt(cut(plate(0.086, 0.063, 0.013, 0.046), put(plate(0.072, 0.05, 0.05, 0.036), [0.002, -0.002, 0]))), chain([[[-0.024, 0.016, 0.008], 0.0105], [[0, 0.026, 0.012], 0.0095], [[0.024, 0.016, 0.008], 0.0105]]), mirror(chain([[[0.18, 0.034, -0.02], 0.0115], [[0.214, 0.026, -0.07], 0.0105], [[0.225, -0.012, -0.22], 0.0095]])))) },
+      { color: '#5a5552', stuff: 'gloss', on: 'head', fine: 0.6, shape: glasses(tilt(put(plate(0.077, 0.056, 0.0075, 0.03), [0.002, -0.002, -0.001]))) },
       { color: '#c6cacc', stuff: 'hair', on: 'head', fine: 0.45, shape: mirror(chain([[front(skull, 0.05, 1.239, 0.002), 0.0105], [front(skull, 0.074, 1.246, 0.002), 0.0115], [front(skull, 0.1, 1.236, 0.002), 0.01]])) },
     ],
     paint: drawn(0.3, garden),
@@ -525,8 +527,9 @@ const camper = (): Outfit => {
   const wrap = unroll(0.35, s, e);
   const seat = loft([[0.3, 0.15, 0.13], [0.35, 0.182, 0.156], [0.4, 0.18, 0.158], [0.43, 0.162, 0.142]], 2.2);
   const leg = loft([[0.17, 0.106, 0.122, 0.142, 0.004], [0.215, 0.108, 0.124, 0.138, 0.004], [0.245, 0.112, 0.128, 0.131, 0.004], [0.32, 0.114, 0.14, 0.108], [0.4, 0.092, 0.13, 0.09]], 2.2, 0.012);
-  const shorts = folds(melt(0.03, seat, mirror((x, y, z) => max(leg(x, y, z), 0.23 - y))), 0.004, 0.22, 0.4);
-  const boot = above(melt(0.05, egg([0, 0.062, 0.058], [0.098, 0.084, 0.128]), limb([0, 0.08, -0.018], [0, 0.115, -0.016], 0.09, 0.086)), 0.02);
+  const fray = (x: number, z: number) => { const a = atan2(z, x - 0.138); return 0.232 + 0.007 * sin(a * 6 + 1) + 0.004 * sin(a * 13 + 0.4); };
+  const shorts = folds(melt(0.03, seat, mirror((x, y, z) => max(leg(x, y, z), (fray(x, z) - y) * 0.8))), 0.004, 0.22, 0.4);
+  const boot = above(melt(0.05, egg([0, 0.062, 0.058], [0.098, 0.084, 0.128]), limb([0, 0.07, -0.018], [0, 0.082, -0.016], 0.09, 0.084)), 0.02);
   const print = (y0: number, y1: number, by: number): Shape => loft([[y0, 0.1 + by, 0.152 + by, 0, 0.034], [y1, 0.097 + by, 0.147 + by, 0, 0.034]], 2.3, 0.008);
   // The cap sits tipped back, its panel and badge painted on.
   const TILT = -0.16;
@@ -556,9 +559,8 @@ const camper = (): Outfit => {
     if (p[2] > 0.0 || p[1] < 0.8 || (p[2] > -0.05 && p[1] < 0.96)) continue;
     curls.push(orb(p, 0.076 + rand(i) * 0.018));
   }
-  const lock = (x: number, y: number, z: number, wide: number, long: number, turn: number): Shape => put(egg([0, 0, 0], [wide, long, 0.034]), [x, y, z], [-0.15, x * 2.6, turn]);
-  const fringe = melt(0.008, lock(-0.182, 1.11, 0.14, 0.066, 0.064, 0.5), lock(-0.085, 1.145, 0.205, 0.072, 0.05, 0.45), lock(0.03, 1.118, 0.222, 0.06, 0.066, -0.5), lock(0.125, 1.138, 0.19, 0.066, 0.056, -0.55), lock(0.205, 1.1, 0.115, 0.05, 0.07, -0.3),
-    mirror(join(orb([0.238, 1.078, 0.07], 0.05), orb([0.252, 1.018, 0.044], 0.036))));
+  const fringe = melt(0.008, ...([[-0.205, 1.105, 0.115, 0.058], [-0.15, 1.135, 0.165, 0.056], [-0.075, 1.16, 0.205, 0.05], [0.005, 1.14, 0.212, 0.06], [0.085, 1.128, 0.196, 0.066], [0.155, 1.14, 0.16, 0.05], [0.205, 1.098, 0.115, 0.055]] as const).map(([x, y, z, r]) => orb([x, y, z], r)),
+    mirror(join(orb([0.238, 1.078, 0.07], 0.05), orb([0.252, 1.018, 0.044], 0.036), orb([0.236, 1.112, 0.03], 0.044))));
   const hair = melt(0.012, both(grow(skull, 0.018), (_x, y, z) => max(z + 0.0 - max(0, y - 1.12) * 3, 1.0 - y)), ...curls, mirror(join(...([[0.232, 1.1, 0.004, 0.05], [0.248, 1.03, -0.05, 0.046], [0.246, 0.955, -0.062, 0.048], [0.22, 0.885, -0.066, 0.048]] as const).map(([x, y, z, r]) => orb([x, y, z], r)))));
   const chest = above(cloth, 0.4);
   const knot = grow(patch(chest, [[-0.118, 0.752], [0.118, 0.752], [0.085, 0.68], [0.03, 0.594], [0.012, 0.59], [-0.085, 0.68]], 0.016, 0.011), (x, y) => 0.0032 * sin(atan2(x - 0.01, 0.86 - y) * 9 + 0.8) * smooth(0.75, 0.68, y));
@@ -575,13 +577,13 @@ const camper = (): Outfit => {
       { color: '#dccaa9', on: 'chest', fine: 0.5, shape: join(mirror(patch(cloth, [[0.02, 0.755], [0.088, 0.765], [0.125, 0.715], [0.088, 0.67]], 0.009, 0.006)), patch(cloth, [[-0.017, 0.7], [0.017, 0.7], [0.017, 0.42], [-0.017, 0.42]], 0.0015, 0.0065)) },
       { color: '#7d6a50', on: 'body', fine: 0.4, shape: join(...[0.545, 0.475].map((y) => egg(front(cloth, 0, y, 0.006), [0.0105, 0.0105, 0.006]))) },
       { color: '#ac2d30', on: 'chest', fine: 0.7, shape: melt(0.018, neck, knot, egg(front(cloth, 0, 0.71, 0.024), [0.034, 0.03, 0.02])) },
-      { color: '#566131', on: 'legs', fine: 0.65, shape: melt(0.008, shorts, mirror(piping(leg, (_x, y) => y - 0.234, 0.0115, 0.001))) },
-      { color: '#8a8553', on: 'legs', fine: 0.6, shape: join(patch(shorts, [[-0.17, 0.33], [-0.105, 0.34], [-0.1, 0.285], [-0.165, 0.275]], 0.002, 0.0055), patch(shorts, [[0.1, 0.3], [0.155, 0.31], [0.165, 0.262], [0.108, 0.255]], 0.002, 0.0055)) },
+      { color: '#566131', on: 'legs', fine: 0.65, shape: shorts },
+      { color: '#b98f62', on: 'legs', fine: 0.6, shape: join(patch(shorts, [[-0.174, 0.318], [-0.158, 0.334], [-0.134, 0.331], [-0.108, 0.339], [-0.09, 0.327], [-0.096, 0.311], [-0.089, 0.297], [-0.112, 0.289], [-0.136, 0.293], [-0.16, 0.285], [-0.167, 0.3]], 0.002, 0.0055), patch(shorts, [[0.098, 0.292], [0.108, 0.307], [0.127, 0.304], [0.143, 0.313], [0.163, 0.303], [0.158, 0.287], [0.168, 0.27], [0.15, 0.261], [0.128, 0.266], [0.107, 0.258], [0.103, 0.275]], 0.002, 0.0055)) },
       { color: '#6a3f27', stuff: 'leather', on: 'body', fine: 0.6, shape: waist(0.412, 0.016, 0.021) },
       { color: '#c79a4a', stuff: 'metal', on: 'body', fine: 0.4, shape: put(join(cut(brick([0, 0, 0], [0.034, 0.028, 0.008], 0.008), brick([0, 0, 0], [0.021, 0.016, 0.03], 0.004)), brick([0.008, 0, 0.003], [0.018, 0.0035, 0.005], 0.003)), buckle) },
-      { color: '#5e382a', stuff: 'leather', on: 'legs', fine: 0.75, shape: feet(melt(0.01, boot, put(ring([0, 0, 0], 0.083, 0.0165), [0, 0.142, -0.016]), both(grow(boot, 0.007), (_x, y, z) => max(0.115 - z, y - 0.1))), 0.172, 0.26, 0.92) },
+      { color: '#5e382a', stuff: 'leather', on: 'legs', fine: 0.75, shape: feet(melt(0.01, boot, put(ring([0, 0, 0], 0.08, 0.0165), [0, 0.112, -0.016]), both(grow(boot, 0.007), (_x, y, z) => max(0.115 - z, y - 0.1))), 0.172, 0.26, 0.92) },
       { color: '#3a241d', stuff: 'leather', on: 'legs', fine: 0.75, shape: feet(print(0, 0.034, 0.004), 0.172, 0.26, 0.92) },
-      { color: '#c9a274', on: 'legs', fine: 0.45, shape: feet(join(...[0, 1, 2].map((i) => limb([-0.034, 0.14 - i * 0.013, 0.066 + i * 0.024], [0.034, 0.14 - i * 0.013, 0.066 + i * 0.024], 0.0075))), 0.172, 0.26, 0.92) },
+      { color: '#c9a274', on: 'legs', fine: 0.45, shape: feet(join(...[0, 1, 2].map((i) => limb([-0.034, 0.133 - i * 0.012, 0.07 + i * 0.024], [0.034, 0.133 - i * 0.012, 0.07 + i * 0.024], 0.0075))), 0.172, 0.26, 0.92) },
       { color: '#46291f', stuff: 'hair', on: 'head', fine: 0.8, shape: hair },
       { color: '#46291f', stuff: 'hair', on: 'head', fine: 0.7, shape: fringe },
       { color: '#ffffff', painted: true, wrap: badge, on: 'head', fine: 0.62, shape: cap(shell) },
@@ -594,7 +596,7 @@ const camper = (): Outfit => {
     paint: drawn(0.35, (c, back) => {
       // Shirt below, then the cap, then the shorts off to the side.
       rect(c, '#e6d9c0', -1, 0, 1, 0.82);
-      const dirt = (x: number, y: number, r: number, k: number) => blob(c, 'rgba(150,104,72,0.3)', Array.from({ length: 9 }, (_, i) => [x + cos(i * 0.698) * r * (0.6 + rand(i + k) * 0.7), y + sin(i * 0.698) * r * (0.5 + rand(i + k + 9) * 0.6)] as const));
+      const dirt = (x: number, y: number, r: number, k: number) => blob(c, 'rgba(128,82,54,0.5)', Array.from({ length: 9 }, (_, i) => [x + cos(i * 0.698) * r * (0.6 + rand(i + k) * 0.7), y + sin(i * 0.698) * r * (0.5 + rand(i + k + 9) * 0.6)] as const));
       for (const [x, y, r, k] of [[-0.12, 0.6, 0.02, 1], [-0.3, 0.61, 0.028, 2], [0.1, 0.47, 0.022, 3], [0.29, 0.58, 0.02, 4], [-0.09, 0.45, 0.016, 5], [0.07, 0.56, 0.012, 6], [-0.27, 0.56, 0.012, 7]]) dirt(back ? -x : x, y, r, k + (back ? 20 : 0));
       rect(c, '#a02c3a', -1, 0.8, 1, 2);
       if (!back) {
@@ -628,7 +630,7 @@ const fisher = (): Outfit => {
     hip: [0.114, 0.33, 0], knee: [0.148, 0.215, 0.012], ankle: [0.176, 0.1, 0], shoulder: [0.222, 0.775, 0], elbow: [0.332, 0.625, 0.008],
     hand: [0.393, 0.455, 0.045], waist: 0.45, neck: 0.875,
   };
-  const tan = '#bc8464';
+  const tan = '#a9724f';
   const skull = melt(0.06, egg([0, 1.125, 0], [0.25, 0.24, 0.238]), egg([0, 1.04, 0.02], [0.24, 0.178, 0.222]));
   const trunk = loft([[0.36, 0.2, 0.175], [0.5, 0.206, 0.186, 0, 0.008], [0.64, 0.202, 0.17, 0, 0.004], [0.76, 0.18, 0.14], [0.83, 0.13, 0.11], [0.88, 0.09, 0.09]], 2.2, 0.015);
   const [s, e]: [V, V] = [[0.205, 0.775, 0], [0.33, 0.572, 0.012]];
@@ -662,10 +664,10 @@ const fisher = (): Outfit => {
   const box = outline([[0.112, 0.408], [0.222, 0.408], [0.222, 0.312], [0.112, 0.312]]);
   const lid = outline([[0.108, 0.422], [0.226, 0.422], [0.226, 0.378], [0.108, 0.378]]);
   // The hood lies down round the neck: a fat roll, deep at the back, open in front.
-  const hood = melt(0.04, mirror(chain([[[0, 0.868, -0.21], 0.078], [[0.13, 0.868, -0.165], 0.074], [[0.205, 0.862, -0.045], 0.062], [[0.186, 0.838, 0.085], 0.05], [[0.138, 0.796, 0.142], 0.038], [[0.1, 0.752, 0.166], 0.024]])), egg([0, 0.83, -0.2], [0.2, 0.14, 0.1]));
+  const hood = melt(0.04, mirror(chain([[[0, 0.868, -0.21], 0.078], [[0.13, 0.868, -0.165], 0.074], [[0.205, 0.862, -0.045], 0.062], [[0.186, 0.838, 0.085], 0.05], [[0.138, 0.796, 0.142], 0.038], [[0.1, 0.752, 0.166], 0.024]], 12)), egg([0, 0.83, -0.2], [0.2, 0.14, 0.1]));
   // Beard: thick on the jaw, up to the ears, with a moustache over a small mouth.
   const jaw: Shape = (x, y, z) => {
-    const line = 1.02 + 0.06 * smooth(0.18, 0.25, abs(x));
+    const line = 1.02 - 0.03 * smooth(0.09, 0.15, abs(x)) + 0.09 * smooth(0.19, 0.25, abs(x));
     return round(skull(x, y, z) - 0.017 - 0.012 * smooth(1.05, 0.9, y), max(y - line, -0.045 - z, 0.86 - y), 0.03);
   };
   const chin = melt(0.03, egg([0, 0.93, 0.186], [0.125, 0.066, 0.064]), mirror(egg([0.12, 0.945, 0.142], [0.098, 0.076, 0.08])));
@@ -678,17 +680,17 @@ const fisher = (): Outfit => {
   const ribs = (n: number, deep: number) => (x: number, _y: number, z: number) => -deep * pow(abs(cos((atan2(z, x) * n) / 2)), 14);
   const knit = (a: Shape, deep = 0.008): Shape => { const cutIn = ribs(22, deep); return (x, y, z) => a(x, y, z) - cutIn(x, y, z); };
   return {
-    frame: f, rough: 0.76, loose: 0.06, build: { tall: 1.15, slim: 1.2, head: 1.13 }, eyes: { x: 0.094, y: 1.115, z: 0.226, w: 0.042, h: 0.06, glow: false },
+    frame: f, rough: 0.76, loose: 0.06, build: { tall: 1.15, slim: 1.3, head: 1.19 }, eyes: { x: 0.094, y: 1.115, z: 0.226, w: 0.042, h: 0.06, glow: false },
     parts: [
       { color: tan, stuff: 'skin', on: 'head', fine: 0.9, shape: melt(0.02, skull, egg([0, 1.066, 0.24], [0.034, 0.026, 0.026]), mirror(cut(egg([0.264, 1.06, -0.012], [0.038, 0.054, 0.034]), egg([0.29, 1.062, 0.014], [0.014, 0.03, 0.018])))) },
       { color: tan, stuff: 'skin', on: 'arms', fine: 0.75, shape: melt(0.03, limb([0, 0.78, 0], [0, 0.94, 0], 0.09), punchy([[[0.205, 0.77, 0], 0.075], [[0.3, 0.65, 0.008], 0.088], [[0.362, 0.57, 0.016], 0.086], [[0.396, 0.5, 0.03], 0.072]], 1.42)) },
       { color: '#cdbea6', on: 'body', fine: 0.8, shape: folds(above(cut(trunk, egg([0, 0.9, 0.06], [0.06, 0.1, 0.12])), 0.43), 0.003, 0.45, 0.7) },
       { color: '#c0b094', on: 'chest', fine: 0.5, shape: join(mirror(patch(trunk, [[0.03, 0.86], [0.085, 0.86], [0.1, 0.8], [0.062, 0.765]], 0.007, 0.007)), ...[0.73, 0.66, 0.59].map((y) => egg(front(trunk, 0, y, 0.004), [0.011, 0.011, 0.006]))) },
       { color: '#54362a', stuff: 'leather', on: 'chest', fine: 0.45, shape: join(mirror(chain([front(trunk, 0.07, 0.83, 0.008), front(trunk, 0.045, 0.765, 0.008), front(trunk, 0, 0.7, 0.012)].map((p) => [p, 0.006] as const))), egg(front(trunk, 0, 0.685, 0.014), [0.017, 0.023, 0.009])) },
-      { color: '#c98830', fine: 0.5, shape: grow(melt(0.008, melt(0.018, coat, hood), mirror(edge), cut(piping(cloth, (_x, y) => y - 0.27, 0.0125, 0.008), open)), (x, y, z) => (z < 0.05 ? 0 : 0.0085 * smooth(0.004, -0.018, box(abs(x), y)) + 0.0065 * smooth(0.003, -0.014, lid(abs(x), y)))) },
+      { color: '#be7c2a', fine: 0.5, shape: grow(melt(0.008, melt(0.018, coat, hood), mirror(edge), cut(piping(cloth, (_x, y) => y - 0.27, 0.0125, 0.008), open)), (x, y, z) => (z < 0.05 ? 0 : 0.0085 * smooth(0.004, -0.018, box(abs(x), y)) + 0.0065 * smooth(0.003, -0.014, lid(abs(x), y)))) },
       // The coat is a thin shell with a slot at the armpit (armpit.ts). This is what one sees through it when the arm goes up: more coat.
-      { color: '#c98830', on: 'body', fine: 2, shape: both(grow(trunk, 0.011), (x, y, z) => max(0.13 - abs(x), 0.4 - y, y - 0.73, abs(z) - 0.14)) },
-      { color: '#c98830', on: 'arms', fine: 1.4, shape: mirror((x, y, z) => max(abs(tube(x, y, z) + 0.014) - 0.009, past(x, y) + 0.008, -0.12 - past(x, y))) },
+      { color: '#be7c2a', on: 'body', fine: 2, shape: both(grow(trunk, 0.011), (x, y, z) => max(0.13 - abs(x), 0.4 - y, y - 0.73, abs(z) - 0.14)) },
+      { color: '#be7c2a', on: 'arms', fine: 1.4, shape: mirror((x, y, z) => max(abs(tube(x, y, z) + 0.014) - 0.009, past(x, y) + 0.008, -0.12 - past(x, y))) },
       { color: '#4a3328', stuff: 'gloss', on: 'body', fine: 0.4, shape: join(...[0.685, 0.6, 0.5].map((y) => button(-gap(y) - 0.034, y)), ...[0.6, 0.5].map((y) => patch(cloth, [[gap(y) + 0.022, y - 0.004], [gap(y) + 0.05, y - 0.004], [gap(y) + 0.05, y + 0.004], [gap(y) + 0.022, y + 0.004]], 0.001, 0.0035, 0.001))) },
       { color: '#412c26', on: 'legs', fine: 0.85, shape: pants },
       { color: '#33211c', stuff: 'leather', on: 'body', fine: 0.6, shape: (x: number, y: number, z: number) => round(trunk(x, y, z) - 0.012, abs(y - 0.43) - 0.024, 0.005) },

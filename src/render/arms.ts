@@ -35,7 +35,7 @@ export function hand(shut: number, soft = 0): Shape {
   const mix = (a: V, b: V): V => [a[0] + (b[0] - a[0]) * shut, a[1] + (b[1] - a[1]) * shut, a[2] + (b[2] - a[2]) * shut];
   const fingers = [0, 1, 2, 3].map((i): Shape => {
     const x = 0.054 - i * 0.036;
-    const r = (0.0262 + 0.0062 * soft) * [0.98, 1.04, 1, 0.88][i];
+    const r = (0.0262 + 0.0044 * soft) * [0.98, 1.04, 1, 0.9][i];
     const [a, b, c, d] = SHUT(x).map((s, k) => mix((soft ? SOFT : OPEN)(x, i)[k], s));
     if (!soft) return melt(0.012, limb(a, b, r, r * 0.99), limb(b, c, r * 0.99, r * 0.96), limb(c, d, r * 0.96, r * 0.9));
     return bow([a, b, c, d], r, r * 0.85);
@@ -43,5 +43,5 @@ export function hand(shut: number, soft = 0): Shape {
   const [t0, t1, t2] = [mix([0.044, -0.004, -0.044], [0.05, 0.0, -0.034]), mix([0.07, -0.044, 0.0], [0.082, -0.03, 0.006]), mix([0.06, -0.064, 0.05], [0.046, -0.05, 0.05])];
   const thumb = soft ? bow([mix([0.028, -0.01, -0.055], t0), mix([0.05, -0.04, -0.014], t1), mix([0.058, -0.066, 0.034], t2)], 0.034, 0.0255) : melt(0.014, limb(t0, t1, 0.034, 0.031 + 0.002 * soft), limb(t1, t2, 0.03 + 0.002 * soft, 0.026 + 0.003 * soft));
   const palm = melt(0.035, brick([0, 0.014 - 0.012 * soft, -0.012], [0.072, 0.036 + 0.01 * soft, 0.052], 0.034), egg([0, 0.004, -0.058], [0.056, 0.044, 0.05]));
-  return melt(0.016, palm, melt(0.0045 + 0.0135 * soft, ...fingers), thumb);
+  return melt(0.016, palm, melt(0.0045 + 0.0055 * soft, ...fingers), thumb);
 }

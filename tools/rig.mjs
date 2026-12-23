@@ -28,6 +28,8 @@ if (args.includes('--one')) {
   globalThis.window ??= globalThis;
   globalThis.location ??= { search: '', href: 'http://none/', origin: 'http://none' };
   globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  // Clothes are painted by a worker in the game: here it hands back one white spot at once. What unpacks bodies does not load, so the page does it.
+  globalThis.Worker ??= class { postMessage(key) { setTimeout(() => (typeof key === 'string' ? this.onmessage({ data: { key, picture: { width: 1, height: 1, data: new Uint8ClampedArray(4) } } }) : this.onerror?.())); } };
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
   globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: blank, addEventListener() {} }), createElementNS: () => ({ style: {}, addEventListener() {} }), addEventListener() {}, body: { dataset: {} } };
   globalThis.fetch = async (url) => new Response(await readFile(join(root, 'src/people', String(url).split('/').pop().replace(/-[\w-]{8}\.bin/, '.bin').split('?')[0])));
@@ -52,7 +54,7 @@ if (args.includes('--one')) {
 } else {
   const out = mkdtempSync(join(tmpdir(), 'totem-rig-'));
   try {
-    await build({ root, configFile: false, logLevel: 'error', build: { ssr: join(root, 'tools/rig.ts'), outDir: out, emptyOutDir: true, target: 'es2023', rollupOptions: { output: { entryFileNames: 'rig.mjs' } } }, ssr: { noExternal: true } });
+    await build({ root, configFile: false, logLevel: 'error', resolve: { extensions: ['.ts', '.mjs', '.js', '.json'] }, build: { ssr: join(root, 'tools/rig.ts'), outDir: out, emptyOutDir: true, target: 'es2023', rollupOptions: { output: { entryFileNames: 'rig.mjs' } } }, ssr: { noExternal: true } });
     const todo = (words.length ? words.join(',').split(',') : ALL).slice();
     const order = todo.slice();
     const done = {};

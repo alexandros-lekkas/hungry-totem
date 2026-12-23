@@ -134,8 +134,12 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
           vec3 bent = abs(det) * normal + sign(det) * (slope.x * r1 + slope.y * r2);
           if ((cloth || hide) && dot(bent, bent) > 1e-20) normal = normalize(bent);
         #endif`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      .replace('#include <lights_physical_fragment>', `
         float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+        // Round limbs: the sides that turn away are deeper, and on skin redder, whatever light there is. The pale rim comes on top.
+        float aside = smoothstep(0.2, 0.95, edge) * (1.0 - WORN);
+        diffuseColor.rgb *= mix(vec3(1.0), flesh ? vec3(0.72, 0.55, 0.46) : cloth || hair ? vec3(0.68, 0.66, 0.66) : vec3(1.0), aside);
+        #include <lights_physical_fragment>
         fuzz = cloth || hair ? edge * edge * edge : flesh ? 1.2 * edge * edge * edge : 0.0;`)
       .replace('#include <aomap_fragment>', `
         // In a fold of skin light bounces about and comes out redder.
@@ -165,7 +169,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         outgoingLight = max(sane, vec3(0.0));
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `person17${worn}${holed}`;
+  material.customProgramCacheKey = () => `person18${worn}${holed}`;
   return material;
 }
 
