@@ -69,6 +69,14 @@ function shadowOf(o: Drawn, m: THREE.Material): THREE.Material {
   return depth;
 }
 
+/**
+ * Out here, because a listener keeps everything its function could see. Some shapes live as long as the tab, and written down
+ * where it is needed it kept every mesh of its round with them: 90 MB a round.
+ */
+function forget(shapes: WeakMap<THREE.BufferGeometry, unknown>, geometry: THREE.BufferGeometry): void {
+  geometry.addEventListener('dispose', () => void shapes.delete(geometry));
+}
+
 /** `target`: where the scene is drawn in the end, or nothing for the canvas. `alive`: false once nobody needs this any more. */
 export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target?: THREE.WebGLRenderTarget, alive: () => boolean = () => true): Promise<void> {
   if (OFF) {
@@ -206,7 +214,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       if (watched.has(geometry)) continue;
       watched.add(geometry);
       // Taken off the card, for simpler triangles or for good.
-      geometry.addEventListener('dispose', () => void had.shapes.delete(geometry));
+      forget(had.shapes, geometry);
     }
     const took = performance.now() - began;
     many = took < SPEND / 3 ? Math.min(many * 2, 64) : took > SPEND ? Math.max(1, many >> 1) : many;
