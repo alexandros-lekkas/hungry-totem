@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { join, unseal } from '../src/net/heir';
 import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { GuestSession, HostSession, type Session } from '../src/net/session';
+import { MOST_INPUTS, writeKeys, type PackedInput } from '../src/net/wire';
 import { TICK, idleInput, type Input } from '../src/sim/game';
 import { setMovable } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
@@ -279,6 +280,28 @@ describe('the match moves to a friend', () => {
     expect(back).toBeLessThan(1);
     await flow(all, 1);
     together(all, seats, roles);
+  });
+
+  it('and nobody who stays is frozen: old keys that come late do not make the new ones look older', async () => {
+    const { host, all, g } = match(2);
+    // Long enough for a high count.
+    await flow(all, 8);
+    const old = g.map((b) => writeKeys({ match: (b.session as GuestSession).match, got: 0, heard: 0, inputs: (b.session as unknown as { pending: PackedInput[] }).pending.slice(-MOST_INPUTS) }));
+    void host.lobby.handOver();
+    for (let i = 0; i < 20; i++) await breathe();
+    host.session = undefined;
+    const remotes = (b: Tab) => [...((b.session as unknown as { remotes?: Map<string, { quiet: number }> }).remotes ?? [])];
+    let heir: Tab | undefined;
+    await flow(g, 10, () => (heir = g.find((b) => b.session instanceof HostSession && remotes(b).length)));
+    const other = g.find((b) => b !== heir)!;
+    const [[peer, remote]] = remotes(heir!);
+    heir!.host.receive(peer, old[g.indexOf(other)]);
+    await flow(g, 3, () => other.session instanceof GuestSession && !other.lobby.awaited && !heir!.host.paused);
+    let quiet = 0;
+    for (let i = 0; i < 12; i++) { await flow(g, 0.25); if (i > 2) quiet = Math.max(quiet, remote.quiet); }
+    expect(remotes(heir!)[0][1]).toBe(remote);
+    // In moments: his keys are used all the time.
+    expect(quiet).toBeLessThan(15);
   });
 
   it('when the host is gone for good, and again when the next one is', async () => {

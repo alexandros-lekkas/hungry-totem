@@ -201,6 +201,8 @@ export class Lobby {
   private hostPeer = '';
   private opening?: { match: number; seat: number; info: Info };
   private guest?: GuestSession;
+  /** My keys are counted on when somebody else becomes the host. From 0 again, late old ones would make every new one look older, and I would stand frozen. */
+  private count = { seq: 0 };
   private blocked = false;
   private refused = 0;
   /** The host has answered, now or earlier. */
@@ -1039,7 +1041,7 @@ export class Lobby {
     if (this.guest) return this.guest.receive(bytes);
     if (!this.opening) return;
     const { match, seat, info } = this.opening;
-    this.guest = GuestSession.begin(bytes, match, info, seat, (keys) => { if (this.hostPeer && !this.closed) this.link.toss(this.hostPeer, keys); });
+    this.guest = GuestSession.begin(bytes, match, info, seat, (keys) => { if (this.hostPeer && !this.closed) this.link.toss(this.hostPeer, keys); }, undefined, this.count);
     if (!this.guest) return;
     this.stopAlone();
     this.on.start(this.guest);

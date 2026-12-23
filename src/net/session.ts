@@ -472,7 +472,6 @@ export class GuestSession implements Session {
   private shown: Place = { x: 0, y: 0, z: 0 };
   private wasLoose = false;
   private pending: PackedInput[] = [];
-  private seq = 0;
   private ticks = 0;
   private frames = new Map<number, Frame>();
   private got = 0;
@@ -488,17 +487,17 @@ export class GuestSession implements Session {
   private blow?: { seq: number; ticks: number; swings: number };
 
   /** Gives nothing until a whole snapshot has arrived. */
-  static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now()): GuestSession | undefined {
+  static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now(), count = { seq: 0 }): GuestSession | undefined {
     const snap = readSnap(first, match, new Map());
     const info = cleanInfo(told);
     if (!snap || snap.base || !info) return undefined;
     const world = unpackFrame(snap.frame, info);
     if (!world.players[me]) return undefined;
-    return new GuestSession(first, world, match, info, me, send, now);
+    return new GuestSession(first, world, match, info, me, send, now, count);
   }
 
   private constructor(first: Uint8Array, world: Shared, readonly match: number, private info: Info, readonly me: number,
-    private send: (message: Uint8Array) => void, private now: () => number) {
+    private send: (message: Uint8Array) => void, private now: () => number, private count: { seq: number }) {
     buildIsland(world.map, world.size);
     this.world = { ...structuredClone(world), hunger: 0 };
     this.self = structuredClone(world.players[me]);
@@ -583,11 +582,11 @@ export class GuestSession implements Session {
     const { x, y, z, yaw } = this.self;
     this.before = { x, y, z, yaw };
     if (this.pending.length < PENDING_MOST) {
-      const keys = packInput(++this.seq, input);
+      const keys = packInput(++this.count.seq, input);
       setMovable(looseSolids(this.newest));
       this.move(keys);
       this.pending.push(keys);
-      if (input.act && !this.blow && mayStrike(this.world, this.self)) this.blow = { seq: this.seq, ticks: 0, swings: this.self.swings };
+      if (input.act && !this.blow && mayStrike(this.world, this.self)) this.blow = { seq: this.count.seq, ticks: 0, swings: this.self.swings };
       else if (this.blow) this.blow.ticks++;
     }
     if (++this.ticks % 2) return;
@@ -656,7 +655,7 @@ export class GuestSession implements Session {
     if (!blow) return;
     const left = STRIKE - blow.ticks * TICK;
     // The host has struck too, or has had the key and did not.
-    const heard = (this.pending[0]?.[0] ?? this.seq + 1) > blow.seq + 1;
+    const heard = (this.pending[0]?.[0] ?? this.count.seq + 1) > blow.seq + 1;
     if (self.swings !== blow.swings ? left <= 0 : (heard && self.windup <= 0) || left < -1.5) this.blow = undefined;
     else if (self.status === 'up' && self.limp <= 0) Object.assign(out, { windup: Math.max(0, left), swings: blow.swings + (left > 0 ? 0 : 1) });
   }
