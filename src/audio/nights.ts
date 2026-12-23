@@ -87,6 +87,49 @@ export const NIGHTS: Record<string, Recipe> = {
     return x;
   } },
 
+  // The totem is fed up with him (audio/bored.ts). A long low grumble that ends on a question.
+  'gimmick-fedup': { lufs: -24, takes: 3, near: 4, far: 20, make: (rng, k) => {
+    const x = blank(2.1);
+    const base = [58, 52, 64][k];
+    mix(x, voiced({ rng, seconds: 1.9, size: 0.5, breath: 0.3, rough: 1, pitch: line([0, base], [0.7, base * 1.25], [1.3, base * 0.9], [1.9, base * 1.35]), mouth: [[0, 'm'], [0.5, 'o'], [1.1, 'u'], [1.6, 'o'], [1.9, 'm']], loud: swell(0.8, 1.9, 0.8) }), 0, 1);
+    for (let i = 0; i < 5; i++) mix(x, bubble(between(rng, 120, 240), 0.11), between(rng, 0.2, 1.6), 0.25);
+    return x;
+  } },
+  // Stone breaks through, takes hold, and drags. The earth shuts with a gulp.
+  'gimmick-pulled': { lufs: -17, takes: 2, near: 8, far: 60, make: (rng) => {
+    const x = blank(2);
+    mix(x, level(puff(rng, 160, 2600, 0.004, 0.3)), 0, 0.9);
+    for (let i = 0; i < 6; i++) mix(x, strike(jitter(rng, [[310, 1, 0.05], [720, 0.6, 0.03], [1500, 0.25, 0.02]]), 0.12, 0.001), 0.02 + i * between(rng, 0.03, 0.06), 0.7);
+    mix(x, thump(120, 46, 0.4), 0.3, 1);
+    mix(x, level(shape(filter(pink(0.85, rng), 'band', line([0, 900], [0.85, 210]), 1.3), swell(0.55, 0.85, 1))), 0.36, 0.9);
+    mix(x, band(specks(0.9, (t) => 220 * (1 - t), rng, 1.7), 300, 3200), 0.34, 0.8);
+    mix(x, thump(170, 40, 0.5, 0.06), 1.12, 1.2);
+    mix(x, bubble(95, 0.22), 1.18, 1.1);
+    return x;
+  } },
+  // Under your feet, somewhere: a growl with stones rolling in it. Heard far off.
+  'gimmick-rumble': { lufs: -18, takes: 2, near: 14, far: 95, make: (rng, k) => {
+    const x = blank(3);
+    const y = saw((t) => (k ? 47 : 52) + 26 * Math.min(1, t / 1.6) + 2 * Math.sin(t * 23), 2.8, 0.2);
+    mix(x, shape(drive(filter(y, 'low', line([0, 240], [1.5, 620], [2.8, 260])), 2), (t) => swell(1.4, 2.8, 0.9)(t) * (0.7 + 0.3 * Math.sin(t * 61))), 0, 0.9);
+    mix(x, level(shape(filter(pink(2.8, rng), 'low', line([0, 160], [1.5, 420], [2.8, 150])), swell(1.4, 2.8, 0.8))), 0, 0.8);
+    // Small speakers have no such depth: a throat over it, and gravel, carry it there.
+    mix(x, voiced({ rng, seconds: 2.5, size: 0.46, breath: 0.45, rough: 1, pitch: line([0, 62], [1.3, 96 + k * 8], [2.5, 58]), mouth: [[0, 'u'], [0.9, 'o'], [1.5, 'a'], [2.5, 'o']], loud: swell(1.3, 2.5, 0.9) }), 0.15, 1.5);
+    mix(x, level(shape(band(pink(2.7, rng), 350, 2400), (t) => swell(1.4, 2.7, 0.9)(t) * (0.6 + 0.4 * Math.sin(t * 61)))), 0.1, 0.6);
+    for (let i = 0; i < 18; i++) mix(x, strike(jitter(rng, [[between(rng, 240, 620), 1, 0.05], [1380, 0.5, 0.03]]), 0.1, 0.001), 0.3 + rng() * 2, between(rng, 0.4, 1));
+    return x;
+  } },
+  // The ground lets go of him: a burst of earth, and clods that fall back.
+  'gimmick-out': { lufs: -17, takes: 2, near: 8, far: 60, make: (rng) => {
+    const x = blank(1.7);
+    mix(x, thump(130, 42, 0.45, 0.05), 0, 1.2);
+    mix(x, level(puff(rng, 140, 2200, 0.006, 0.45)), 0, 0.9);
+    mix(x, level(band(specks(1.4, (t) => 260 * (1 - t / 1.4) ** 2, rng, 1.7), 260, 3400)), 0.05, 1.1);
+    mix(x, level(puff(rng, 500, 3000, 0.004, 0.3)), 0, 0.7);
+    for (let i = 0; i < 7; i++) mix(x, thump(between(rng, 150, 260), 80, 0.07), 0.35 + rng() * 0.9, between(rng, 0.2, 0.5));
+    return x;
+  } },
+
   // --- Twists ---
   // A plane nobody sees, a crate under silk, and a red light that beeps until somebody comes.
   'airdrop-plane': { lufs: -20, near: 60, far: 400, make: (rng) => {

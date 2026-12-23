@@ -1,6 +1,7 @@
 /** All sound is made in code, so there are no files to load. This is the way in: the rest is in src/audio/. */
 import { Ambience, type Creature } from './audio/ambience';
 import { RATE } from './audio/dsp';
+import { Bored } from './audio/bored';
 import { Foley } from './audio/foley';
 import { hideKind } from './audio/ground';
 import { Mixer, type Playing } from './audio/mixer';
@@ -36,6 +37,7 @@ export class Sound {
   private mix?: Mixer;
   private ambience!: Ambience;
   private foley!: Foley;
+  private bored = new Bored();
   private score!: Score;
   private worker?: Worker;
   /** Speech has a worker of its own, or an early tip would wait behind the menu music. */
@@ -504,6 +506,7 @@ export class Sound {
     Object.assign(mix.ear, { x: me.x, y: me.y + 1.3, z: me.z, yaw: me.aim });
     this.foley.hot = me.role === 'killer' ? 0 : this.score.hot;
     this.foley.update(dt, world, index);
+    this.bored.update(mix, world.phase === 'play' ? world.players.find((p) => p.role === 'killer') : undefined, me.role === 'killer', dt);
     if (world.phase !== 'over') this.score.update(dt, world, me);
     else this.score.settle(dt);
     this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, hot: me.role === 'killer' ? 0 : this.score.hot, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down', busy: world.engine > 0 || this.stings.some((s) => !s.over) });

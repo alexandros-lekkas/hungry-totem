@@ -51,3 +51,11 @@
 #prowl[data-guise='plants'] > .leaves { transform: none; opacity: 1; }
 /* Green enough here: stand still and it closes. */
 #prowl[data-guise='near'] > .leaves { transform: scale(1.14); opacity: 0.75; }
+
+/* The totem has had enough of his waiting (sim/bored.ts): earth closes in from the edge, and then over him. */
+#prowl > .sulk, #prowl > .dark { position: absolute; inset: 0; opacity: 0; }
+#prowl > .sulk { z-index: -1; background: radial-gradient(ellipse 66% 66% at center, transparent 22%, #0d0805b0 62%, #050302 100%); }
+#prowl > .dark { z-index: 5; background: #050302; }
+#prowl > .tell:has(.cross) { bottom: 40px; }
+#prowl .tell .cross > svg, #prowl .tell .cross > img { width: 54px; height: 54px; animation: prowl-cross 2.1s infinite; }
+@keyframes prowl-cross { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-7deg); } 74%, 86% { transform: rotate(7deg); } }

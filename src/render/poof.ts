@@ -18,7 +18,7 @@ interface Puff { x: number; y: number; z: number; r: number; out: THREE.Vector3;
 interface Scrap { at: THREE.Vector3; v: THREE.Vector3; turn: THREE.Euler; spin: THREE.Vector3; down: boolean }
 
 /** Round and thick in the middle, torn at the edge, lit from above. `state`: how solid, and which cloud. */
-function smokeMaterial(solid = false): THREE.ShaderMaterial {
+export function smokeMaterial(solid = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: solid, colorWrite: !solid, fog: true, defines: solid ? { SOLID: 1 } : {},
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { warm: { value: 0 }, mid: { value: new THREE.Vector3() } }]),

@@ -19,7 +19,7 @@ export const waking = (w: World) => w.phase === 'play' && w.killerWait > 0 && w.
 /** The computer sits out its wait. A person never has dead keys. */
 export const bound = (w: World, p: { role: string; bot?: boolean }) => p.role === 'killer' && w.killerWait > 0 && (!!p.bot || w.killerWait > KILLER_WAIT);
 /** Until he is awake his feet are free, his hands are not: no blow, trick, grip or search in the others' head start. */
-export const unarmed = (w: World, p: { role: string }) => p.role === 'killer' && w.killerWait > 0;
+export const unarmed = (w: World, p: { role: string; under?: number }) => p.role === 'killer' && (w.killerWait > 0 || (p.under ?? 0) > 0);
 /** How much of the boat is mended, 0 to 1. The nearer they are to leaving, the worse he gets. */
 export const anger = (w: World) => {
   const parts = w.items.filter(isPart);

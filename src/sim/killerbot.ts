@@ -2,6 +2,7 @@
 import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
+import { STANDS } from './bored';
 import { angleBetween, reach } from './move';
 import { open } from './path';
 import { Body, angleTo } from './botbody';
@@ -120,6 +121,14 @@ export class KillerBrain implements Brain {
       this.body.halt();
       this.lookAbout(1.4, 3);
       return;
+    }
+    // In the ground, or just out of it: he has no idea yet where he is.
+    if (this.p.under > 0) {
+      if (this.mood !== 'roam') this.quit();
+      this.route = [];
+      this.noise = this.haunt = undefined;
+      this.body.halt();
+      return this.p.under > STANDS ? this.lookAbout(1.6, 0.8) : undefined;
     }
     this.sense();
     const q = this.pick();

@@ -1,5 +1,6 @@
 import './kept';
 import { asSeen } from './sim/gimmick';
+import { MOVED } from './sim/bored';
 import { Sound } from './audio';
 import { $, Hud } from './hud';
 import { Emoting } from './emotes';
@@ -321,6 +322,7 @@ let last = performance.now();
 /** Seconds since the menu was last drawn. */
 let idle = 0;
 let wasGhost = false;
+let wasUnder = 0;
 function draw(now: number): void {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -348,6 +350,13 @@ function draw(now: number): void {
     controls.pitch = 0.05;
   }
   wasGhost = mine.status === 'ghost';
+  // The ground lets him out somewhere else, in the black: he looks at open ground towards whoever is nearest.
+  if (mine.under >= MOVED && wasUnder < MOVED) {
+    const prey = world.players.filter((p) => p !== mine && p.status === 'up').sort((a, b) => dist(a, mine) - dist(b, mine))[0];
+    controls.yaw = lookOut(mine, prey);
+    controls.pitch = 0;
+  }
+  wasUnder = mine.under;
 
   tutorial.update(session, time);
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {

@@ -317,6 +317,8 @@ export class View {
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
+    const { maw } = this.guises;
+    if (maw.quake) this.eye.jolt(maw.quake);
     // The camera first: what you hold hangs from it.
     this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
     if (!this.still) finale.shoot(this.camera, time);
@@ -335,7 +337,8 @@ export class View {
       if (!finale.play(i, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
-        person.update(p, dt, time, mood);
+        person.update(maw.pose(p), dt, time, mood);
+        if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
       // Nothing of the Fisherman is above the water but his eyes.

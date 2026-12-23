@@ -90,6 +90,8 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const lights: THREE.Light[] = [];
   scene.traverse((o) => {
     if ((o as THREE.Light).isLight) lights.push(o as THREE.Light);
+    // Somebody whose shape is still on its way: a shader made for a shape without colours does not work.
+    else if (!Object.keys((o as THREE.Mesh).geometry?.attributes ?? { none: 1 }).length) return;
     else if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) all.push(o as Drawn);
   });
   performance.mark('warm');

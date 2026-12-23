@@ -1,7 +1,8 @@
 /** Everybody's finished shapes and materials, loaded from the files tools/people.mjs makes. */
 import * as THREE from 'three';
 import type { KillerLook } from '../sim/game';
-import { VIEW, outfitFor, type Mould } from './mould';
+import { clothesOf } from './clothes';
+import { outfitFor, type Mould } from './mould';
 import { KILLERS, LOOKS, type Outfit } from './outfits';
 import { unpack } from './pack';
 import { skinned } from './skin';
@@ -41,13 +42,14 @@ export function makeBody(key: string, _fine?: number): Body {
     g.userData.keep = true;
     return g;
   };
+  const [map, painted] = clothesOf(key, outfit);
   const body: Body = {
     key, outfit, ready: false, geometry: shape(), weapon: outfit.weapon && shape(),
-    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map: paint(outfit) }), outfit.eyes.glow),
+    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map }), outfit.eyes.glow),
   };
   made.set(key, body);
   waiting++;
-  void load(key).then((m) => {
+  void Promise.all([load(key), painted]).then(([m]) => {
     fill(body.geometry, m.body);
     slim(body.geometry);
     if (body.weapon) {
@@ -88,28 +90,3 @@ export function sculptAhead(_fine?: number): void {
   setTimeout(next, 300);
 }
 export const lookKey = (p: { role: string; look: number }, killer: KillerLook) => (p.role === 'killer' ? killer : String(((p.look % LOOKS) + LOOKS) % LOOKS));
-
-function paint(o: Outfit): THREE.Texture | null {
-  if (!o.paint) return null;
-  const size = o.eyes.glow ? 1024 : 768;
-  const canvas = document.createElement('canvas');
-  canvas.width = size * 2;
-  canvas.height = size;
-  const c = canvas.getContext('2d', { willReadFrequently: true })!;
-  for (const back of [false, true]) {
-    c.save();
-    c.beginPath();
-    c.rect(back ? size : 0, 0, size, size);
-    c.clip();
-    c.translate(back ? size * 1.5 : size / 2, size);
-    c.scale(size / VIEW, -size / VIEW);
-    o.paint(c, back);
-    c.restore();
-  }
-  c.fillStyle = '#fff';
-  c.fillRect(0, 0, size * 0.02, size * 0.01);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}

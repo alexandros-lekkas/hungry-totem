@@ -11,6 +11,9 @@ import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightO
 import { Emotes } from './emotes';
 import { lookOut, roomy, spotFor, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
+import { Ground } from './bored';
+import { Vigil, comeUp } from './vigil';
+import { gripped } from './bored';
 import { Prowl, bound, unarmed } from './prowl';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -53,6 +56,9 @@ export interface Player extends Mover {
   /** What they are saying without words (emotes.ts), or 0, and how far up or down they point. */
   emote: number;
   tilt: number;
+  /** The killer: how fed up the totem is with his waiting, 0 to 1, which only he is told, and seconds since the ground took him, or 0 (bored.ts). */
+  bored: number;
+  under: number;
   /** Has finished loading. Everybody starts together. */
   here: boolean;
 }
@@ -133,6 +139,9 @@ export const REVEAL_TIME = 3.5;
 const LONGEST_WAIT = 6;
 export const KILLER_WAIT = 18;
 const ENGINE_TIME = 12;
+/** A whole boat waits this long for hands, and then takes this long without. */
+const LEFT_ALONE = 20;
+const WARM_TIME = 55;
 export const SAIL_TIME = 45;
 /** Bigger groups play on a bigger island, and everyone should have a chance to get there. */
 export const sailTime = (players: number) => SAIL_TIME + players * 4;
@@ -243,6 +252,12 @@ export class Game {
   private nests = new Nests();
   private prowl = new Prowl();
   private gimmick = new Gimmick();
+  /** Takes the killer down here and lets him out there (bored.ts). */
+  readonly ground = new Ground();
+  /** When it has had enough of him sitting by the boat (vigil.ts). */
+  readonly vigil = new Vigil();
+  /** How long the boat has been whole. */
+  private whole = 0;
   private twists = new Twists(this, () => this.rng());
 
   /** Guests are told `map` but never `seed`, which would give the roles away. */
@@ -294,7 +309,7 @@ export class Game {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, guise: HIMSELF, here: seat.bot,
+      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot,
     };
   }
 
@@ -443,6 +458,8 @@ export class Game {
 
   /** Puts someone on the floor. */
   topple(p: Player, seconds: number, vx: number, vy: number, vz: number): void {
+    // The ground has him: nothing else moves him now.
+    if (gripped(p)) return;
     // A hard blow, such as a killer's, sends them over straight or twisting to either side. They land as far away.
     this.physics.tumble(p.id, vx, vy, vz, 1.1, Math.hypot(vx, vz) > 8 ? TWISTS[Math.floor(this.turns() * TWISTS.length)] : undefined);
     p.limp = Math.max(p.limp, seconds);
@@ -487,6 +504,7 @@ export class Game {
 
   /** Knocks the killer out for a while. It cannot happen again straight away. */
   private floor(p: Player, seconds: number, vx: number, vy: number, vz: number): void {
+    if (gripped(p)) return;
     this.steady.set(p.id, seconds + 4);
     this.topple(p, seconds, vx, vy, vz);
   }
@@ -513,6 +531,15 @@ export class Game {
     this.tickStalls(dt);
     this.nests.step(w, dt);
     this.twists.step(dt);
+    // A whole boat that nobody gets to starts by itself in the end, so that nobody can wait for ever.
+    this.whole = this.boatReady() && !w.lesson ? this.whole + dt : 0;
+    if (w.sailing <= 0 && this.whole > LEFT_ALONE) w.engine = Math.min(1, w.engine + dt / WARM_TIME);
+    if (w.engine >= 1 && w.sailing <= 0) {
+      w.sailing = sailTime(w.players.length);
+      this.sailPing = 6;
+      for (const q of w.players) this.cranking.add(q.id);
+      this.ping(BOAT, 'boat');
+    }
     if (w.sailing > 0) {
       // It never leaves empty: it waits for the first one aboard.
       w.sailing = Math.max(TICK, w.sailing - dt);
@@ -580,7 +607,9 @@ export class Game {
     // Two carry a battery better than one.
     if (p.role === 'killer') {
       this.prowl.step(this.world, p, dt);
-      const heard = this.gimmick.step(this.world, p, dt);
+      this.ground.step(p, dt);
+      if (p.under > 0) this.gimmick.show(p);
+      const heard = p.under > 0 ? undefined : this.gimmick.step(this.world, p, dt);
       if (heard) this.sound(heard, p);
     } else p.load = this.world.items[p.carry]?.kind === 'battery'
       && !this.world.players.some((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) < HELPING) ? HEAVY : 1;
@@ -872,13 +901,7 @@ export class Game {
         w.engine = clamp(w.engine + TICK / ENGINE_TIME, 0, 1);
         if (Math.floor(p.hold * 2) !== Math.floor((p.hold - TICK) * 2)) this.sound('engine', BOAT);
         if (p.hold <= TICK * 1.5) this.ping(BOAT, 'boat');
-        if (w.engine >= 1) {
-          w.sailing = sailTime(w.players.length);
-          this.sailPing = 6;
-          p.hold = 0;
-          for (const q of w.players) this.cranking.add(q.id);
-          this.ping(BOAT, 'boat');
-        }
+        if (w.engine >= 1) p.hold = 0;
       }
       return;
     }
@@ -1267,6 +1290,7 @@ export class Game {
       this.met.set(p.id, w.time);
     }
     this.lonely = near ? 0 : this.lonely + dt;
+    if (killer && !w.lesson && this.vigil.step(w, killer, this.sinceHit, dt)) this.sendOff(killer);
     // Few people get more time to breathe than many. It gets worse with every part, and after the moon by the minute.
     // Until he has met anybody at all, it helps him sooner.
     if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
@@ -1280,6 +1304,17 @@ export class Game {
       const part = this.parts.find((i) => i.holder === ON_GROUND && i.lost <= 0);
       if (part) this.story.mercy(part);
     }
+  }
+
+  /** Down he goes, and up where the others are. */
+  private sendOff(k: Player): void {
+    const to = comeUp(this.world, k, this.rng);
+    if (!to) return;
+    if (k.grip >= 0) this.letGo(k, undefined, false);
+    if (k.carry >= 0) this.release(k, 1, 1);
+    this.hook = undefined;
+    this.lonely = 0;
+    this.ground.pull(k, to);
   }
 
   // --- Tricks -----------------------------------------------------------------------

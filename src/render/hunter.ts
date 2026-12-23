@@ -11,6 +11,7 @@ import { clamp, dist } from '../sim/island';
 import { anger, carries, waking } from '../sim/prowl';
 import { capOf, type Deed } from '../settings';
 import { lush, masked } from '../sim/gimmick';
+import { ARMED, MOVED, OPENS, STANDS } from '../sim/bored';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -71,7 +72,7 @@ export class Hunter {
   constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
     this.box.id = 'prowl';
     this.box.hidden = true;
-    this.box.innerHTML = '<div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div><div class="as"></div>';
+    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div><div class="as"></div>';
     document.getElementById('hud')!.append(this.box);
     const map = heartMap();
     for (let i = 0; i < 8; i++) {
@@ -123,9 +124,21 @@ export class Hunter {
     this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
     this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
     this.set('as', masked(k) ? icon(face(k.guise!)) : '');
+    this.buried(k, dt, time);
     this.listen(world, k, dt, awake);
     this.blow(world, k, time);
     this.tell(world, k, dt, awake);
+  }
+
+  private sulk = 0;
+  /** The totem is fed up with him: the edge darkens in its slow breath. Then black, while he is below, and earth in his eyes until he can strike. */
+  private buried(k: Player, dt: number, time: number): void {
+    const [bored, t] = [k.bored ?? 0, k.under ?? 0];
+    this.sulk += (bored - this.sulk) * (1 - Math.exp(-(bored > this.sulk ? 5 : 8) * dt));
+    const soil = t <= 0 ? 0 : t < MOVED ? 0.6 + 0.4 * (t / MOVED) : t < OPENS ? 1 : t < STANDS ? 0.6 : (0.6 * (ARMED - t)) / (ARMED - STANDS);
+    const breath = this.sulk * (0.86 + 0.14 * Math.sin(time * 3.4));
+    this.part('sulk').style.opacity = Math.max(breath, soil * 0.9).toFixed(3);
+    this.part('dark').style.opacity = (t <= 0 ? 0 : clamp(t < OPENS - 0.1 ? (t - 0.93) / 0.14 : 1 - (t - OPENS + 0.1) / 0.45, 0, 1)).toFixed(3);
   }
 
   private listen(world: World, k: Player, dt: number, awake: boolean): void {
@@ -209,7 +222,9 @@ export class Hunter {
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
     const cap = (key: Deed) => (this.touch ? '' : `<kbd>${capOf(key, icon)}</kbd>`);
     let html = '';
-    if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
+    if (k.under > 0) html = '';
+    else if (k.bored > 0.04) html = `<div class="cross">${icon('angry totem')}<span>Go and hunt.</span></div>`;
+    else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
     this.set('tell', html);
   }

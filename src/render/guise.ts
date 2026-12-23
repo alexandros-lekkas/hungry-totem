@@ -8,6 +8,7 @@ import type { Player, World } from '../sim/game';
 import { Poof } from './poof';
 import { Person, lookKey, makeBody } from './person';
 import { Thicket } from './thicket';
+import { Maw } from './bored';
 
 const LIFT = 9;
 /** Into a face: he squashes this long while the smoke closes, and only then is somebody else in it. Out of it he is quicker. */
@@ -24,6 +25,8 @@ export class Guises {
   private was: number | undefined;
   private poof = new Poof();
   private thicket = new Thicket();
+  /** The ground that takes him (bored.ts). */
+  readonly maw = new Maw();
   /** Seconds since he began to change. */
   private turning = 99;
   private swapAt = 0;
@@ -46,7 +49,7 @@ export class Guises {
       this.eyes.add(eye);
     }
     this.eyes.visible = false;
-    this.root.add(this.balloon, this.eyes, this.poof.root, this.thicket.root);
+    this.root.add(this.balloon, this.eyes, this.poof.root, this.thicket.root, this.maw.root);
   }
 
   begin(): void {
@@ -54,9 +57,16 @@ export class Guises {
     this.worn = HIMSELF;
     this.was = undefined;
     this.turning = 99;
+    this.sweep();
+  }
+
+  /** Takes every effect out of the scene, which outlives the match. */
+  private sweep(): void {
     this.poof.clear();
     this.thicket.clear();
+    this.maw.clear();
     this.up = 99;
+    this.glow = 0;
     this.balloon.visible = this.eyes.visible = false;
   }
 
@@ -111,7 +121,10 @@ export class Guises {
       root.scale.set(usual / Math.sqrt(tall), usual * tall, usual / Math.sqrt(tall));
       if (after >= 1) root.scale.setScalar(usual);
     }
+    // Nothing of a trick stands about in the last picture.
+    if (real.phase !== 'play') return this.sweep();
     this.poof.update(dt, camera);
+    this.maw.update(real.phase === 'play' ? k : undefined, i === me, own, camera, dt, time);
     this.thicket.update(k.guise === UNSEEN && real.phase === 'play', i === me, k.x, k.y, k.z, dt, time);
     const cam = camera.position;
     this.up += dt;

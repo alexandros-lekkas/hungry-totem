@@ -139,7 +139,7 @@ describe('sound', () => {
     const nothing = (): unknown => new Proxy(() => undefined, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : nothing()), apply: () => undefined, set: () => true });
     let begun = 0;
     // Only what `tick` touches: there is no sound card here.
-    const sound: Sound = Object.assign(Object.create(Sound.prototype), { stings: [], carried: [], needed: new Map(), stale: false, slow: 0, mix: nothing(), score: nothing(), ambience: nothing(), foley: Object.assign({}, { begin: () => { begun++; }, update: () => undefined }), moments: () => undefined });
+    const sound: Sound = Object.assign(Object.create(Sound.prototype), { stings: [], carried: [], needed: new Map(), stale: false, slow: 0, mix: nothing(), score: nothing(), ambience: nothing(), foley: Object.assign({}, { begin: () => { begun++; }, update: () => undefined }), bored: { update: () => undefined }, moments: () => undefined });
     const until = (from: typeof world, n: number) => { for (let i = 0; i < n; i++) sound.tick(1 / 60, from, 0); return begun; };
     const first = until(world, 5);
     // A borrowed face: a fresh copy of the world for every picture.
