@@ -197,12 +197,17 @@ async function show(req, env, url, logs) {
   return Response.json(await logs().since(Number(url.searchParams.get('since')) || 0), { headers: { 'cache-control': 'no-store' } });
 }
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const logs = () => env.LOGS.get(env.LOGS.idFromName('all'));
     if (url.pathname === '/art/cover.mp4') return part(req, await env.ASSETS.fetch(url));
     try {
-      if (url.pathname === '/log') return await take(req, env, url, logs);
+      if (url.pathname === '/log') {
+        // A page that closes sends its last report and is gone. Without waitUntil Cloudflare then drops what is not done yet.
+        const taken = take(req, env, url, logs);
+        ctx.waitUntil(taken.catch(() => {}));
+        return await taken;
+      }
       if (url.pathname === '/logs') return await show(req, env, url, logs);
     } catch { return none(503); }
     return none(404);

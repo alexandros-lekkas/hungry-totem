@@ -78,12 +78,13 @@ it('makes room when it is full: our own tests first, then the oldest day, never 
 
 const line = { t: 1, kind: 'graphics-lost' };
 const post = (body, more = {}, headers = {}) => new Request(`${HOME}/log`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { origin: HOME, 'content-type': 'text/plain', ...headers }, ...more });
+const ctx = { waitUntil() {} };
 const env = (more) => {
   const added = [];
   return { added, LOG_KEY: 'right', LOGS: { idFromName: () => 0, get: () => ({ add: async (r) => { added.push(r); return 'ok'; }, since: async () => [{ n: 1 }] }) }, ...more };
 };
 it('opens only for a small report from its own page', async () => {
-  const e = env(), ask = async (req) => (await site.fetch(req, e)).status;
+  const e = env(), ask = async (req) => (await site.fetch(req, e, ctx)).status;
   const good = { id: 'abcdef1', n: 0, lines: [line] };
   expect(await ask(new Request(`${HOME}/log`))).toBe(405);
   expect(await ask(post(good, {}, { origin: 'https://other.example' }))).toBe(403);
@@ -99,16 +100,28 @@ it('opens only for a small report from its own page', async () => {
 it('stops reading a body that never ends', async () => {
   let read = 0;
   const body = new ReadableStream({ pull(c) { read++; c.enqueue(new Uint8Array(10_000)); } });
-  expect((await site.fetch(post('', { body, duplex: 'half' }), env())).status).toBe(413);
+  expect((await site.fetch(post('', { body, duplex: 'half' }), env(), ctx)).status).toBe(413);
   expect(read).toBeLessThan(12);
 });
 it('says no before the store is woken, and never breaks', async () => {
   const good = { id: 'abcdef1', n: 0, lines: [line] };
   const e = env({ EACH: { limit: async () => ({ success: false }) } });
-  const answer = await site.fetch(post(good), e);
+  const answer = await site.fetch(post(good), e, ctx);
   expect([answer.status, await answer.text(), e.added.length]).toEqual([429, '', 0]);
   const broken = env({ LOGS: { idFromName: () => 0, get: () => ({ add: async () => { throw new Error('full'); } }) } });
-  expect((await site.fetch(post(good), broken)).status).toBe(503);
+  expect((await site.fetch(post(good), broken, ctx)).status).toBe(503);
+});
+it('holds on until the report is in, also when the page is gone', async () => {
+  const held = [], good = { id: 'abcdef1', n: 0, lines: [line] };
+  let done;
+  const slow = env({ LOGS: { idFromName: () => 0, get: () => ({ add: () => new Promise((r) => { done = () => r('ok'); }) }) } });
+  const answer = site.fetch(post(good), slow, { waitUntil: (p) => held.push(p) });
+  while (!done) await new Promise((r) => { setTimeout(r); });
+  expect(held).toHaveLength(1);
+  expect(await Promise.race([held[0].then(() => 'in'), new Promise((r) => { setTimeout(r, 20, 'waiting'); })])).toBe('waiting');
+  done();
+  await held[0];
+  expect((await answer).status).toBe(204);
 });
 it('shows the log only for the key, and tires of wrong ones', async () => {
   let used = 0;
