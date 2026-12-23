@@ -40,7 +40,7 @@ async function nursery(): Promise<void> {
   const n = floor.attributes.position.count;
   const c = new THREE.Color('#46512c');
   floor.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b, GROUND]).flat(), 4));
-  floor.setAttribute('soil', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [floor.attributes.position.getX(i) > num('path', 99) ? 1 : 0, 0, 0]).flat(), 3));
+  floor.setAttribute('soil', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => [floor.attributes.position.getX(i) > num('path', 99) ? 1 : 0, 0, 0, 9]).flat(), 4));
   const ground = new THREE.Mesh(floor, rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true }));
   ground.receiveShadow = true;
   scene.add(ground);
@@ -48,7 +48,7 @@ async function nursery(): Promise<void> {
   const sizes: Record<string, string> = {};
   of.forEach((name, i) => {
     const from = performance.now();
-    const big = name === 'tree' ? 0.75 : name === 'jungle' ? 1.1 : true;
+    const big = name === 'tree' ? 0.75 : name === 'jungle' || name === 'giant' ? 1.1 : true;
     const g = ask.has('far') && name !== 'tuft' ? make[name](big) : make[name]();
     sizes[name] = `${g.index!.count / 3} tris ${Math.round(performance.now() - from)} ms`;
     for (const k of name === 'tuft' ? [...Array(120).keys()] : [0]) {

@@ -24,6 +24,8 @@ const near = (d: Decor, away: number, turn = 0): Shot => {
 };
 const shots: Record<string, () => Shot> = {
   camp: () => ({ x: CAMP.x + 5, z: CAMP.z + 5, yaw: -2.36 }),
+  // Beside the fire, looking out in four directions: is there a way to go?
+  ...Object.fromEntries([0, 1, 2, 3].map((k) => [`out${'abcd'[k]}`, () => ({ x: CAMP.x + Math.sin(k * 1.5708 + 0.4) * 2.6, z: CAMP.z + Math.cos(k * 1.5708 + 0.4) * 2.6, yaw: k * 1.5708 + 0.4 })])),
   // From the other side of the fire, and with your back to it.
   camp2: () => ({ x: CAMP.x - 6, z: CAMP.z + 4, yaw: 2.16 }),
   leave: () => ({ x: CAMP.x + 2, z: CAMP.z - 2, yaw: 2.2 }),
@@ -68,8 +70,12 @@ export async function walk(ask: URLSearchParams): Promise<void> {
     if (s.lamp !== false) lamps.unshift({ x: from[0] + Math.sin(s.yaw - 0.7) * 0.6, y: from[1] + 0.3, z: from[2] + Math.cos(s.yaw - 0.7) * 0.6, power: 9 });
     view.lights.forEach((l: THREE.PointLight, i: number) => { l.intensity = lamps[i]?.power ?? 0; if (lamps[i]) l.position.set(lamps[i].x, lamps[i].y, lamps[i].z); });
   };
+  // Nobody is here, but the game warms up somebody's ghost.
+  let [people, starting] = [[] as object, true];
+  Object.defineProperty(view, 'people', { get: () => people, set: (v: object) => (people = new Proxy(v, { get: (t, k) => (k === '0' && starting ? { spirit: () => new THREE.Group() } : Reflect.get(t, k)) })) });
   await tilesReady;
   await view.begin(world, 0);
+  starting = false;
   const time = Number(ask.get('time') ?? 3);
   view.render(world, 0, { yaw: 0, pitch: 0, first: true }, 0.016, time);
   // Simpler shapes for far things are made in the background.

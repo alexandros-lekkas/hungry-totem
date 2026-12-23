@@ -2,32 +2,35 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  CAMP, DECOR, EDGE, FALLS, STREAMS, LAMPS, LAVA, PLACES,
+  CAMP, DECOR, EDGE, FALLS, GRID, STREAMS, LAMPS, LAVA, PLACES,
   clamp, floorAt, isBlocked, landHeight, noise, pavedAt, smooth, type Decor, type DecorKind,
 } from '../sim/island';
 import { clayed, shadowy } from './clay';
 import { Houses } from './houses';
 import { surface } from './kit';
-import { SCENERY, buildPlaces } from './models';
+import { clearing, dress, lanes, type Planted } from './dressing';
+import { SCENERY as BUILT, buildPlaces, type Scenery } from './models';
 import { GROUND } from './patterns';
-import { FAR, SHADE, lily, pebbles, tuft } from './plants';
+import { FAR, LEAN, SHADE, blades, giant, lily, pebbles, thick, tuft } from './plants';
 import { Fires } from './effects';
 import { GLOW_MAP } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
 import { Quilt, type Piece } from './quilt';
-import { PLAIN, WIND, rimmed } from './surface';
-import { CHEAP, draws, shades, slim, whole } from './thrift';
+import { HEARTH, PLAIN, SEEN, WIND, rimmed } from './surface';
+import { draws, shades, slim, whole } from './thrift';
 
 const CHUNK = 32;
+type Kind = Planted['kind'] | 'giant';
+const SCENERY = { ...BUILT, blades: { near: blades }, thick: { near: thick }, giant: { near: giant, big: true } } as Record<Kind, Scenery>;
 const soil = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true });
 
 const TONES = Object.fromEntries(Object.entries({
-  grass: '#45532b', deep: '#2f3f20', dry: '#5a5d33', sand: '#98835f', wet: '#5a4d3e', bed: '#27433f', rock: '#59504a', ash: '#2f2a2a',
+  grass: '#3e4b2c', deep: '#2b3920', dry: '#4f4f2f', sand: '#98835f', wet: '#5a4d3e', bed: '#27433f', rock: '#59504a', ash: '#2f2a2a',
 }).map(([k, v]) => [k, new THREE.Color(v)])) as Record<string, THREE.Color>;
 
 /** Returns the colour, and how much of path, sand and rock there is in it. */
-function groundColor(c: THREE.Color, soilOf: THREE.Vector3, x: number, z: number, h: number, steep: number): void {
+function groundColor(c: THREE.Color, soilOf: THREE.Vector4, x: number, z: number, h: number, steep: number): void {
   const patch = noise(x / 11 + 70, z / 11);
   c.copy(TONES.grass).lerp(TONES.deep, smooth(patch * 1.6 - 0.35)).lerp(TONES.dry, smooth(noise(x / 26, z / 26 + 40) * 2.4 - 1.35) * 0.7);
   let [path, sand, rock] = [0, 0, 0];
@@ -47,9 +50,14 @@ function groundColor(c: THREE.Color, soilOf: THREE.Vector3, x: number, z: number
   lay('path', pavedAt(x, z) * (0.6 + 0.4 * patch), 'path');
   for (const p of PLACES) {
     const d = Math.hypot(p.x - x, p.z - z);
+    if (p === CAMP) {
+      // Trodden earth, not round and not wide.
+      if (d < p.flat) lay('path', 0.95 * smooth((1.12 - clearing(x, z)) / 0.22), 'path');
+      continue;
+    }
     if (d < p.flat) lay('path', 0.8 * smooth((p.flat - d + (patch - 0.5) * 8) / 4) * smooth((h - 1.4) / 0.6) * smooth(noise(x / 5 + 9, z / 5) * 2.2), 'path');
   }
-  soilOf.set(path, sand, rock);
+  soilOf.set(path, sand, rock, 9);
 }
 
 /** The triangles of a chunk in squares of `s` metres. Its border keeps every point, so no gap opens beside a finer chunk. */
@@ -75,7 +83,8 @@ function* ground(): Generator<void, Quilt> {
   const pieces: Piece[] = [];
   const points: Float32Array[][] = [];
   const c = new THREE.Color();
-  const mix = new THREE.Vector3();
+  const mix = new THREE.Vector4();
+  const lane = lanes();
   const n = CHUNK + 1;
   const index: number[] = [];
   for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
@@ -91,7 +100,7 @@ function* ground(): Generator<void, Quilt> {
       const pos = new Float32Array(n * n * 3);
       const nor = new Float32Array(n * n * 3);
       const col = new Float32Array(n * n * 4);
-      const soils = new Float32Array(n * n * 3);
+      const soils = new Float32Array(n * n * 4);
       for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
         const x = cx + i;
         const z = cz + j;
@@ -106,7 +115,9 @@ function* ground(): Generator<void, Quilt> {
         nor[k * 3 + 1] = 1 / l;
         nor[k * 3 + 2] = -gz / l;
         groundColor(c, mix, x, z, h, Math.hypot(gx, gz));
-        mix.toArray(soils, k * 3);
+        const at = (z + EDGE) * GRID + x + EDGE;
+        mix.w = x + EDGE >= 0 && x + EDGE < GRID ? lane[at] ?? 9 : 9;
+        mix.toArray(soils, k * 4);
         c.toArray(col, k * 4);
         // The fraction says how much road there is, apart from the bare ground of camps.
         col[k * 4 + 3] = GROUND + 0.4 * pavedAt(x, z);
@@ -118,7 +129,7 @@ function* ground(): Generator<void, Quilt> {
   }
   const g = new THREE.BufferGeometry();
   (['position', 'normal', 'color', 'soil'] as const).forEach((name, k) => {
-    const wide = name === 'color' ? 4 : 3;
+    const wide = name === 'color' || name === 'soil' ? 4 : 3;
     const all = new Float32Array(points.length * n * n * wide);
     points.forEach((p, i) => all.set(p[k], i * n * n * wide));
     g.setAttribute(name, new THREE.BufferAttribute(all, wide));
@@ -134,11 +145,12 @@ function* ground(): Generator<void, Quilt> {
 // --- Plants and scenery ---------------------------------------------------------------------------
 
 const shapes = new Map<string, THREE.BufferGeometry>();
-export function shapeOf(kind: DecorKind, far: boolean): THREE.BufferGeometry {
+export function shapeOf(kind: Kind, far: boolean): THREE.BufferGeometry {
   const key = kind + far;
   let g = shapes.get(key);
   if (!g) {
-    g = far ? farOf(kind)!() : SCENERY[kind].near();
+    const lean = PLAIN ? LEAN[kind] : undefined;
+    g = lean ? lean(far) : far ? farOf(kind)!() : SCENERY[kind].near();
     if (!far && farOf(kind)) g = withShade(g, SHADE[kind]?.() ?? shapeOf(kind, true));
     g.userData.keep = true;
     shapes.set(key, g);
@@ -155,16 +167,23 @@ function withShade(full: THREE.BufferGeometry, simple: THREE.BufferGeometry): TH
   both.userData.shade = [n, simple.index.count];
   return both;
 }
-const farOf = (kind: DecorKind) => FAR[kind] ?? SCENERY[kind].far;
-const SMALL: DecorKind[] = ['fern', 'flower', 'reeds', 'stump'];
+const farOf = (kind: Kind) => FAR[kind] ?? SCENERY[kind].far;
+const SMALL: Kind[] = ['fern', 'flower', 'reeds', 'stump', 'blades', 'thick'];
 
+/** From here on the simpler shape does. */
+const nearOf = (kind: Kind) => (PLAIN ? (SMALL.includes(kind) ? 0 : 9) : kind === 'blades' ? 8 : kind === 'fern' || kind === 'flower' ? 9 : SMALL.includes(kind) ? 13 : kind === 'jungle' || kind === 'giant' ? 17 : 21);
+const wideOf = (kind: Kind) => (SCENERY[kind].big ? 16 : 7);
 /** All of one kind. Only what is near and in front of the camera is drawn. */
 class Crowd {
   readonly meshes: THREE.InstancedMesh[] = [];
   private matrices: Float32Array;
   private reach: number;
+  /** Few of a kind, or small ones without a simpler shape, share a call, as fine as the nearest of them asks for. */
+  private few: boolean;
+  private nearest = 0;
+  private close: number;
 
-  constructor(private kind: DecorKind, private list: Decor[]) {
+  constructor(private kind: Kind, private list: Planted[]) {
     const m = new THREE.Object3D();
     this.matrices = new Float32Array(list.length * 16);
     list.forEach((o, i) => {
@@ -175,7 +194,7 @@ class Crowd {
       m.rotation.set(0, o.turn, 0);
       m.scale.setScalar(o.scale);
       // No two trees alike: some tall and slim, some low and wide, most a little crooked.
-      if (kind === 'jungle' || kind === 'tree' || kind === 'palm') {
+      if (kind === 'jungle' || kind === 'giant' || kind === 'tree' || kind === 'palm') {
         const luck = (n: number) => { const v = Math.sin(o.x * 12.99 + o.z * 78.23 + n) * 43758.5; return v - Math.floor(v); };
         const tall = 0.86 + 0.52 * luck(1) ** 1.6;
         m.scale.set(o.scale * (1.12 - 0.22 * (tall - 0.86) / 0.52), o.scale * tall, o.scale * (1.12 - 0.22 * (tall - 0.86) / 0.52));
@@ -184,19 +203,21 @@ class Crowd {
       m.updateMatrix();
       m.matrix.toArray(this.matrices, i * 16);
     });
-    this.reach = SCENERY[kind].big ? 110 : SMALL.includes(kind) ? 42 : 88;
+    this.reach = SCENERY[kind].big ? 110 : kind === 'blades' ? 34 : kind === 'thick' ? 38 : SMALL.includes(kind) ? 42 : 88;
     // Close by, further off, and what is only a shape in the mist. thrift.ts picks simpler triangles for each.
-    for (const [level, away] of (SMALL.includes(kind) ? [4, 13] : [4, 21, 55]).entries()) {
+    this.few = !farOf(kind) && (list.length < 5 || SMALL.includes(kind) || kind === 'dead');
+    const near = (this.close = nearOf(kind));
+    for (const [level, away] of (this.few ? [0] : SMALL.includes(kind) ? [4, near] : farOf(kind) ? [4, near, 55] : [4, near]).entries()) {
       const far = level > 0 && !!farOf(kind);
       const mesh = new THREE.InstancedMesh(shapeOf(kind, far), SCENERY[kind].material ?? surface, list.length);
       mesh.name = kind + (level ? ` far${level}` : '');
       slim(mesh.geometry);
-      mesh.onBeforeRender = () => draws(mesh.geometry, level || !SMALL.includes(kind) ? away : 0);
+      mesh.onBeforeRender = () => draws(mesh.geometry, this.few ? this.nearest - wideOf(kind) : level || !SMALL.includes(kind) ? away : 0);
       mesh.onAfterRender = mesh.onAfterShadow = () => whole(mesh.geometry);
       mesh.onBeforeShadow = () => shades(mesh.geometry);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = !level && !['fern', 'flower', 'reeds'].includes(kind);
+      mesh.castShadow = !level && !['fern', 'flower', 'reeds', 'blades', 'thick'].includes(kind);
       mesh.receiveShadow = true;
       const { index, userData: { shade } } = mesh.geometry;
       if (shade) {
@@ -209,26 +230,32 @@ class Crowd {
 
   update(x: number, z: number, dx: number, dz: number, pictures: Pictures): void {
     const counts = [0, 0, 0];
-    const painted = pictures.has(this.kind);
+    this.nearest = 1e9;
+    const painted = pictures.has(this.kind as DecorKind);
     const near = quality.now.reach * (PLAIN ? 0.75 : 1);
-    const wide = SCENERY[this.kind].big ? 16 : 7;
-    this.list.forEach((o, i) => {
+    const wide = wideOf(this.kind);
+    const { list, matrices, meshes } = this;
+    const reach = this.reach * near;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
       const ox = o.x - x;
       const oz = o.z - z;
-      const d = Math.hypot(ox, oz);
-      if (d > this.reach * near) return;
+      const square = ox * ox + oz * oz;
+      if (square > reach * reach) continue;
+      const d = Math.sqrt(square);
       // Things just behind still throw shadows into view.
       const ahead = ox * dx + oz * dz;
-      if (d > 24 && ahead + wide < d * 0.42) return;
-      const level = d > 55 * near && this.meshes[2] ? 2 : d > (PLAIN ? 14 : SMALL.includes(this.kind) ? 13 : 21) ? 1 : 0;
-      if (level === 2 && painted) return pictures.add(o, this.matrices, i * 16);
-      const { array } = this.meshes[level].instanceMatrix;
+      if (d > 24 && ahead + wide < d * 0.42) continue;
+      this.nearest = Math.min(this.nearest, d);
+      const level = this.few ? 0 : d > 55 * near && meshes[2] ? 2 : d > this.close ? 1 : 0;
+      if (painted && d > (PLAIN ? 33 : 55) * near) { pictures.add(this.kind as DecorKind, o.turn, matrices, i * 16); continue; }
+      const { array } = meshes[level].instanceMatrix;
       const to = counts[level]++ * 16;
-      array.set(this.matrices.subarray(i * 16, i * 16 + 16), to);
+      for (let k = 0; k < 16; k++) array[to + k] = matrices[i * 16 + k];
       // Sinks away at the end of its reach instead of popping up.
-      const left = (this.reach * near - d) / (this.reach * near * 0.2);
+      const left = (reach - d) / (reach * 0.2);
       if (left < 1) for (let k = 0; k < 12; k++) array[to + k] *= left;
-    });
+    }
     this.meshes.forEach((m, level) => {
       m.count = counts[level];
       m.visible = m.count > 0;
@@ -334,8 +361,8 @@ class Grass {
     const paved = pavedAt(px, pz);
     const y = landHeight(px, pz);
     const pebbly = paved > 0.2 && paved < 0.75 && (f * 31) % 1 < 0.22;
-    if (y < 1.7 || (!pebbly && (paved > 0.3 || lush(px, pz) + f * 0.16 + (paved > 0.03 ? 0.12 : 0) < (PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat + 6) ? 0.46 : 0.55) || this.wet(px, pz).some((w) => Math.hypot(w.x - px, w.z - pz) < w.r)))) return null;
-    if (isBlocked(px, pz) || PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat * (p === CAMP ? 0.48 : 0.86))) return null;
+    if (y < 1.7 || (!pebbly && (paved > 0.5 || lush(px, pz) + f * 0.16 + (paved > 0.03 ? 0.24 : 0) < (PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat + 6) ? 0.53 : 0.58) || this.wet(px, pz).some((w) => Math.hypot(w.x - px, w.z - pz) < w.r)))) return null;
+    if (isBlocked(px, pz) || PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat * 0.86 && p !== CAMP) || clearing(px, pz) < 0.98) return null;
     // Not up through the floor of a hut.
     if (floorAt(px, pz, y, 0.35).y > y + 0.02) return null;
     // Leans with the ground, so no blade floats on a slope.
@@ -423,8 +450,16 @@ export class Land {
     this.root.add(this.pictures.mesh, this.soil.mesh, this.grass.mesh, this.grass.thin, this.grass.stones);
     this.root.add(...(yield* buildPlaces()));
 
-    const kinds = new Map<DecorKind, Decor[]>();
-    for (const o of DECOR) kinds.set(o.kind, [...(kinds.get(o.kind) ?? []), o]);
+    const kinds = new Map<Kind, Planted[]>();
+    // Weak machines keep what closes the view, not what lies at your feet, and one kind of big tree.
+    const green = (yield* dress()).filter((o, i) => !PLAIN || (o.kind === 'blades' && i % 3 === 0));
+    for (const o of [...DECOR, ...green]) {
+      // Two shapes of big tree, side by side. Which is which depends only on where it stands.
+      const kind = !PLAIN && o.kind === 'jungle' && Math.abs(Math.sin(o.x * 5.3 + o.z * 3.1)) < 0.6 ? 'giant' : o.kind;
+      const list = kinds.get(kind);
+      if (list) list.push(o);
+      else kinds.set(kind, [o]);
+    }
     const crowds: Crowd[] = [];
     const furniture = new Houses(110);
     for (const [kind, list] of kinds) {
@@ -433,7 +468,7 @@ export class Land {
       yield;
       // Tents, signs, graves and so on: few of each, so all of them share one call.
       const g = shapeOf(kind, false);
-      if (SCENERY[kind].material === clayed && list.length * g.attributes.position.count < 60000) furniture.spread(g, list, SCENERY[kind].big ? 0.05 : 0);
+      if (SCENERY[kind].material === clayed && list.length * g.attributes.position.count < 60000) furniture.spread(g, list as Decor[], SCENERY[kind].big ? 0.05 : 0);
       else crowds.push(new Crowd(kind, list));
     }
     yield;
@@ -474,6 +509,8 @@ export class Land {
     if (this.fires) this.fires.mesh.material.uniforms.time.value = time;
     if (this.lava) (this.lava.material as THREE.ShaderMaterial).uniforms.time.value = time;
     WIND.value = time;
+    SEEN.value.set(focus.x, focus.z);
+    HEARTH.value.set(CAMP.x, landHeight(CAMP.x, CAMP.z) + 1.1, CAMP.z, 1 + 0.12 * Math.sin(WIND.value * 9.1) + 0.1 * Math.sin(WIND.value * 5.3 + 1));
     const way = camera.getWorldDirection(new THREE.Vector3());
     const l = Math.hypot(way.x, way.z) || 1;
     const a = Math.atan2(way.x, way.z);
@@ -491,10 +528,9 @@ export class Land {
     this.pictures.done();
   }
 
-  /** Makes the pictures that stand for far trees and rocks, of each kind once. Not on high: side by side one can tell them apart. */
+  /** Makes the pictures that stand for far trees and rocks, of each kind once. */
   paint(renderer: THREE.WebGLRenderer): void {
-    if (!CHEAP) return;
-    this.pictures.paint(renderer, new Set(DECOR.map((o) => o.kind)), (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
+    this.pictures.paint(renderer, new Set([...DECOR.map((o) => o.kind), ...(PLAIN ? [] : ['giant' as DecorKind])]), (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
     this.seen.x = 1e9;
   }
 }

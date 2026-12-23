@@ -9,6 +9,7 @@
  * the places in landmarks.ts, the small unnamed ones in nooks.ts.
  */
 import { atan2, clamp, cos, hypot, makeRng, mix, noise, sin, smooth } from './exact';
+import { frame } from './frame';
 import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
@@ -1121,6 +1122,8 @@ function* making(map: number, size: number): Steps {
   yield* plant(rng);
   yield;
   fillHiding();
+  // With luck of its own, so nothing after it changes.
+  frame(makeRng(map + 77003));
   // The first night's island (NIGHT_MAP and NIGHT_SIZE in firstnight.ts) teaches hiding beside its pier: two more bushes there.
   if (map === 89 && size === sizeFor(3)) for (const [x, z] of [[73, 91.5], [91, 92.5]]) addDecor('bush', x, z, 1, x);
   yield;

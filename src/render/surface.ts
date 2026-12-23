@@ -1,5 +1,6 @@
 /** How surfaces look up close. */
 import * as THREE from 'three';
+import { MOON_WAY } from './mist';
 import { PLAIN } from './quality';
 import { CHEAP, GRAINS } from './thrift';
 import { TILE_UNIFORMS } from './tiles';
@@ -7,6 +8,10 @@ import { EYES_GLSL, TREADS, TREAD_GLSL } from './tread';
 
 /** Seconds, for everything that moves in the wind. */
 export const WIND = { value: 0 };
+/** The campfire, and how high it burns. Its own light ends after a few steps; this is the glow on the edge of the clearing. */
+export const HEARTH = { value: new THREE.Vector4(0, -999, 0, 0) };
+/** Whom the camera follows, x and z. Plants between the two make way. */
+export const SEEN = { value: new THREE.Vector2() };
 
 /** Phones and weak computers draw a simpler version. */
 export { PLAIN } from './quality';
@@ -22,17 +27,18 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
-    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, treads: TREADS });
+    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, hearth: HEARTH, treads: TREADS });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 vRest;
         varying float vUp;
         varying vec3 vSide;
         varying float vOdd;
         uniform float wind;
+        uniform vec2 seen;
         uniform vec4 treads[4];
         #ifdef LAND
-          attribute vec3 soil;
-          varying vec3 vSoil;
+          attribute vec4 soil;
+          varying vec4 vSoil;
         #endif
         #ifdef REST
           attribute vec3 rest;
@@ -68,8 +74,12 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             #if defined(USE_INSTANCING) && !defined(LAND)
               // Grass and small plants right before your eyes make way.
               float off = length(root.xz - cameraPosition.xz);
+              // From behind, so do those that stand between the camera and whom it follows.
+              vec2 gap = seen - cameraPosition.xz;
+              float reach = dot(gap, gap);
+              if (reach > 1.0) off = min(off, length(cameraPosition.xz + gap * clamp(dot(root.xz - cameraPosition.xz, gap) / reach, 0.0, 1.0) - root.xz) + 0.1);
               if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
-              else transformed *= mix(1.0, smoothstep(0.35, 0.95, off), (1.0 - smoothstep(1.8, 2.3, position.y)) * (1.0 - smoothstep(1.4, 2.8, dot(position.xz, position.xz))));
+              else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz))));
             #endif
             float when = wind - (root.x * 0.7 + root.z * 0.4) * 0.35;
             float gust = 0.55 + 0.45 * sin(when * 0.37) * sin(when * 0.23 + 1.0);
@@ -84,12 +94,14 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform vec3 rim;
+        uniform vec4 hearth;
         varying vec3 vRest;
         varying float vUp;
         varying vec3 vSide;
         varying float vOdd;
         #ifdef LAND
-          varying vec3 vSoil;
+          varying vec4 vSoil;
+          float wet = 0.0;
         #endif
         #ifdef CHEAP
           uniform highp sampler3D grains;
@@ -192,7 +204,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         float away = length(vViewPosition);
         if (worn > 13.9 && worn < 15.0) {
           leafy = 1.0;
-          diffuseColor.rgb *= 0.86 + 0.28 * noise3(vRest * 1.7);
+          diffuseColor.rgb *= (0.86 + 0.28 * noise3(vRest * 1.7)) * mix(0.5, 1.0, smoothstep(0.7, 3.4, away));
           worn = 0.0;
         } else if (worn > 16.5 && worn < 18.5) {
           // Painted plaster and canvas: clean, with broad soft changes of tone.
@@ -213,13 +225,27 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           #ifdef LAND
             vec3 flatly = vec3(0.0, 1.0, 0.0);
             // Paths end in a soft wavy edge with a slight step down.
-            float ragged = vSoil.x + (noise3(vRest * 1.1) - 0.5) * 0.45 + (noise3(vRest * 3.7) - 0.5) * 0.16;
-            float path = smoothstep(0.3, 0.52, ragged);
+            // Roads are trodden narrow in the middle, and plants creep in from the sides.
+            float lane = abs(vSoil.w);
+            // Only the edge wanders: no holes where the ground is all trodden.
+            float ragged = vSoil.x + ((noise3(vRest * 0.9) - 0.5) * 0.75 + (noise3(vRest * 3.1) - 0.5) * 0.3) * smoothstep(0.75, 0.5, vSoil.x);
+            // Where two roads meet the side changes at once. Neither there nor on the open ground of a camp are there edges or ruts.
+            float jump = max(abs(dFdx(vSoil.w)) / max(length(dFdx(vRest.xz)), 1e-5), abs(dFdy(vSoil.w)) / max(length(dFdy(vRest.xz)), 1e-5));
+            float lone = smoothstep(1.7, 1.2, jump) * smoothstep(0.3, 0.05, vSoil.x - (worn - 8.0) / 0.4);
+            ragged -= 0.62 * lone * smoothstep(0.9, 2.3, lane) * smoothstep(4.0, 3.2, lane);
+            // A crumbling edge: the ground breaks off where the grass ends.
+            float path = smoothstep(0.3, 0.5, ragged + (noise3(vRest * 9.0) - 0.5) * 0.16 * smoothstep(26.0, 12.0, away));
             float road = path * smoothstep(0.35, 0.8, (worn - 8.0) / 0.4 + (noise3(vRest * 0.9 + 4.0) - 0.5) * 0.5);
             float rest1 = (1.0 - path) / max(1.0 - vSoil.x, 0.02);
             vec2 other = min(vSoil.yz * rest1, vec2(1.0 - path));
             float grassy = max(0.0, 1.0 - path - other.x - other.y);
-            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.105, 0.094, 0.058), vec3(0.2, 0.172, 0.112), road), path) * (1.0 - 1.1 * path * (1.0 - path));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.105, 0.094, 0.058), vec3(0.158, 0.146, 0.108), road), path) * (1.0 - 1.1 * path * (1.0 - path));
+            // Two wheel ruts that come and go, and hollows that hold water.
+            float worn2 = lane + (noise3(vec3(vRest.xz * 0.5, 31.0)) - 0.5) * 0.5;
+            float rut = road * lone * smoothstep(0.3, 0.05, abs(worn2 - 0.62)) * smoothstep(0.3, 0.55, noise3(vec3(vRest.xz * 0.28, 3.0)));
+            float hollow = noise3(vec3(vRest.xz * 0.72, 21.0)) * 0.78 + noise3(vec3(vRest.xz * 1.9, 5.0)) * 0.22 + 0.13 * rut;
+            float brim = smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path);
+            wet = smoothstep(0.735, 0.83, hollow + 0.03 * (noise3(vRest * 6.0) - 0.5)) * smoothstep(0.75, 1.0, path);
             c = vec3(0.0);
             if (grassy > 0.02) c += grassy * tile(1, 0.42, flatly, pdx, pdy) * (0.45 + 0.55 * tile(1, 0.09, flatly, pdx, pdy));
             if (path > 0.02) c += path * tile(0, 0.36, flatly, pdx, pdy) * (0.5 + 0.5 * tile(0, 0.083, flatly, pdx, pdy));
@@ -237,11 +263,11 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             #endif
             // Damp and mossy patches, so no wide stretch is one tone.
             float patchy = noise3(vec3(vRest.xz * 0.23, 9.0)) * 0.75 + noise3(vec3(vRest.xz * 0.8, 2.0)) * 0.25;
-            float soft = path * smoothstep(0.48, 0.56, patchy + 0.06 * (noise3(vRest * 4.0) - 0.5));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.1, 0.03), soft * 0.8 * (1.0 - road));
-            c *= 1.0 - 0.5 * (path + grassy) * smoothstep(0.46, 0.3, patchy);
+            float soft = path * smoothstep(0.42, 0.62, patchy + 0.08 * (noise3(vRest * 4.0) - 0.5));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.1, 0.03), soft * 0.6 * (1.0 - road));
+            c *= 1.0 - 0.4 * (path + grassy) * smoothstep(0.5, 0.26, patchy);
             #ifndef PLAIN
-              if (away < 26.0) {
+              if (away < 26.0 && wet < 0.9) {
               float many = 0.1 + 0.8 * smoothstep(0.46, 0.66, noise3(vec3(vRest.xz * 0.3, 17.0)));
               many *= (1.0 - 0.75 * road) * smoothstep(26.0, 17.0, away);
               vec2 fallen = litter(vRest.xz * 2.6, many) * vec2((path + grassy), 1.0);
@@ -251,6 +277,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               c = mix(c, vec3(1.0), fallen.x * 0.8);
               }
             #endif
+            c *= (1.0 - 0.42 * rut) * (1.0 + 0.16 * lone * road * smoothstep(0.42, 0.34, abs(worn2 - 0.62)) * smoothstep(0.24, 0.32, abs(worn2 - 0.62))) * (1.0 - 0.68 * brim);
+            if (wet > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.012, 0.012), wet); bump *= 1.0 - wet; }
             if (other.x > 0.02) c += other.x * tile(2, 0.3, flatly, pdx, pdy) * (0.5 + 0.5 * tile(2, 0.07, flatly, pdx, pdy));
             if (other.y > 0.02) c += other.y * tile(3, 0.22, side, pdx, pdy);
           #else
@@ -288,10 +316,10 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
                 #ifndef PLAIN
                   if (away < 18.0 && laid > 0.12) plump = mix(plump, cushions(vRest * 4.6 + 2.4 * noise3(vRest * 2.3) + 0.9 * noise3(vRest.zxy * 7.0)), smoothstep(18.0, 11.0, away));
                 #endif
-                laid += (plump - 0.5) * 0.3 * smoothstep(0.85, 0.6, laid);
+                laid += (plump - 0.5) * 0.12 * smoothstep(0.85, 0.6, laid);
                 // Only the edge wanders: no holes in the middle of a coat.
-                laid += ((noise3(q * 3.2) - 0.5) * 0.44 + (noise3(q * 9.0) - 0.5) * 0.2) * smoothstep(0.8, 0.55, laid);
-                moss = smoothstep(0.46, 0.51, laid);
+                laid += ((noise3(q * 3.2) - 0.5) * 0.44 + (noise3(q * 9.0) - 0.5) * 0.2 + (noise3(q * vec3(26.0, 9.0, 26.0)) - 0.5) * 0.26) * smoothstep(0.85, 0.55, laid);
+                moss = smoothstep(0.43, 0.58, laid);
                 c *= 1.0 - 0.4 * smoothstep(0.3, 0.47, laid);
 
               }
@@ -299,7 +327,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               vec3 soft = (0.62 + 0.38 * tile(8, 0.5, side, pdx, pdy)) * (0.68 + 0.34 * noise3(q * 0.9) + 0.16 * noise3(q * 5.0) + 0.16 * noise3(q.zxy * 3.1 + q.yzx * 1.7)) * (0.85 + 0.3 * max(vUp, 0.0));
               if (laid > 0.02) {
                 soft *= 0.84 + 0.32 * smoothstep(0.1, 0.9, plump);
-                soft *= 1.0 + 0.3 * smoothstep(0.47, 0.52, laid) * smoothstep(0.66, 0.54, laid);
+                soft *= 1.0 + 0.16 * smoothstep(0.5, 0.58, laid) * smoothstep(0.78, 0.62, laid);
               }
               // The moss on a rock takes the tone of the face under it, so the planes stay clear.
               if (stony > 0.5 && laid > 0.02) soft *= clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.13, 0.55, 1.7);
@@ -359,12 +387,24 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         // Fine relief only shimmers from far away.
         worn *= 1.0 - smoothstep(12.0, 32.0, length(vViewPosition));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        if (leafy > 0.5) roughnessFactor = 0.62;`)
+        if (leafy > 0.5) roughnessFactor = 0.62;
+        #ifdef LAND
+          #ifndef PLAIN
+            roughnessFactor = mix(roughnessFactor, 0.16, wet);
+          #endif
+        #endif`)
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
         /float dotNL = saturate\([^;]*directLight\.direction[^;]*;/,
         // Light goes round the edges of leaves and through them.
         `float facing = dot( geometryNormal, directLight.direction );
         float dotNL = mix( saturate( facing ), max( facing * 0.75 + 0.25, -facing * 0.4 ), leafy );`))
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef LAND
+          // Water shows the fire and the lamps.
+          #ifndef PLAIN
+            material.specularColor = mix(material.specularColor, vec3(0.55), wet);
+          #endif
+        #endif`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         // Only the lit upper parts of leaves are glossy, not the dark stalks.
         if (leafy > 0.5) reflectedLight.directSpecular *= 0.22 * min(1.0, 9.0 * diffuseColor.g);`)
@@ -378,6 +418,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef LAND
           normal = normalize(normal + (viewMatrix * vec4(bump.x, 0.0, bump.y, 0.0)).xyz * 0.55);
+          if (wet > 0.0) normal = normalize(mix(normal, viewMatrix[1].xyz, wet));
         #endif
         if (worn > 0.01) {
           vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
@@ -388,17 +429,68 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           normal = normalize(max(abs(det), 1e-9) * normal + slope);
         }`)
       .replace('#include <opaque_fragment>', `
+        #ifdef LAND
+          float wetness = wet;
+        #else
+          const float wetness = 0.0;
+        #endif
         float edge = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
-        outgoingLight += rim * edge * mix(0.35 + 0.65 * diffuseColor.rgb, 4.0 * diffuseColor.rgb, leafy) * (0.5 + 0.5 * normalize(normal).y);
+        #ifdef LAND
+          // Water is no blue paint: what it shows is added below.
+          outgoingLight *= mix(vec3(1.0), vec3(0.34, 0.27, 0.21), wet);
+        #endif
+        outgoingLight += (1.0 - wetness) * rim * edge * mix(0.35 + 0.65 * diffuseColor.rgb, 4.0 * diffuseColor.rgb, leafy) * (0.5 + 0.5 * normalize(normal).y);
         #ifdef USE_FOG
           // The mist glows faintly from every side, so nothing is pure black.
           #ifdef PLAIN
             const vec3 LEAF_FILL = vec3(0.07, 0.1, 0.1);
           #else
-            const vec3 LEAF_FILL = vec3(0.11, 0.18, 0.2);
+            const vec3 LEAF_FILL = vec3(0.09, 0.145, 0.168);
           #endif
           outgoingLight += diffuseColor.rgb * mix(vec3(0.04, 0.055, 0.08) * (1.0 + 1.2 * stony), LEAF_FILL, leafy) * (0.72 + 0.4 * vUp);
-          outgoingLight += diffuseColor.rgb * pow(fogColor, vec3(2.2)) * mix(1.3 - 0.9 * vUp, 9.0, leafy);
+          outgoingLight += diffuseColor.rgb * pow(fogColor, vec3(2.2)) * mix(1.5 - 0.9 * vUp, 7.0, leafy);
+          vec3 toFire = hearth.xyz - cameraPosition - vFogWay;
+          float fireFar = length(toFire);
+          if (fireFar < 21.0) {
+            float facing = dot(normalize(normal), (viewMatrix * vec4(toFire / fireFar, 0.0)).xyz);
+            float glow = hearth.w * smoothstep(18.0, 5.0, fireFar) * smoothstep(2.0, 7.0, fireFar) * mix(0.3, 0.6, leafy);
+            #ifdef LAND
+              glow *= 0.5 * (1.0 - wet);
+            #endif
+            outgoingLight += diffuseColor.rgb * vec3(1.0, 0.4, 0.12) * glow * (0.9 * clamp(facing * 0.8 + 0.2, 0.0, 1.0) + 1.6 * edge * smoothstep(-0.2, 0.5, facing));
+          }
+          #ifdef LAND
+            if (wet > 0.0) {
+              // Still water: the night sky, and the moon where it stands.
+              vec3 eye = normalize(vFogWay);
+              vec3 ripple = vec3(noise3(vRest * 7.0) - 0.5, 0.0, noise3(vRest.zyx * 7.0) - 0.5) * 0.07;
+              float skin = smoothstep(0.15, 1.0, wet);
+              vec3 back = reflect(eye, normalize(vec3(0.0, 1.0, 0.0) + ripple));
+              float glance = 0.1 + 0.9 * pow(1.0 - clamp(-eye.y, 0.0, 1.0), 3.0);
+              #ifdef PLAIN
+                // Without the soft glow of the stronger machines a mirrored moon is a white hole: only a little sky, and the fire.
+                const float STREAK = 0.05;
+                outgoingLight += skin * (0.25 + glance) * vec3(0.022, 0.03, 0.041);
+              #else
+              const float STREAK = 0.16;
+              float disc = max(dot(back, vec3(${MOON_WAY.toArray().map((v) => v.toFixed(4)).join(', ')})), 0.0);
+              // Trees stand in it too, so the sky shows only in torn pieces.
+              float gaps = smoothstep(0.4, 0.66, noise3(vec3(vRest.xz * 0.55 + back.xz * 1.6, 40.0)));
+              outgoingLight += skin * (0.25 + glance) * (vec3(0.034, 0.043, 0.056) * (0.25 + 1.0 * gaps) + fogColor * (0.25 * pow(disc, 5.0) + 8.0 * pow(disc, 60.0) + 60.0 * pow(disc, 900.0)));
+              #endif
+              #if NUM_POINT_LIGHTS > 0
+                // Every fire and lamp stands in the water as a long broken streak.
+                vec3 seen = (viewMatrix * vec4(back, 0.0)).xyz;
+                for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+                  vec3 to = pointLights[i].position + vViewPosition;
+                  float off = length(to);
+                  vec3 miss = seen - to / off;
+                  miss -= viewMatrix[1].xyz * dot(miss, viewMatrix[1].xyz) * 0.72;
+                  outgoingLight += skin * (0.3 + 0.7 * glance) * pointLights[i].color * vec3(1.0, 0.8, 0.6) * min(STREAK, 8.1 * STREAK / max(pointLights[i].color.r, 0.001)) * exp(-dot(miss, miss) * 26.0) * smoothstep(26.0, 6.0, off);
+                }
+              #endif
+            }
+          #endif
         #endif
         #ifdef USE_COLOR_ALPHA
           outgoingLight = mix(outgoingLight, vColor.rgb * 1.7, shine);

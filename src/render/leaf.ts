@@ -47,6 +47,8 @@ export interface LeafLook {
   splits?: number;
   deep?: number;
   round?: boolean;
+  /** Fewer points along each finger, for plants there are many of. */
+  light?: boolean;
   /** How far the sides hang below the middle, and how far split ends sweep forwards. */
   fold?: number;
   sweep?: number;
@@ -69,13 +71,13 @@ export interface LeafLook {
 
 /** A leaf along some points. `wide` is half its width, from 0 at the root to 1 at the tip. */
 export function leaf(points: V[], wide: (t: number) => number, color: string, look: LeafLook = {}): THREE.BufferGeometry {
-  const { splits = 0, deep = 0.5, round = false, fold = 0.35, sweep = 0.5, rows = 4, blunt = false, curved = false, vein = false, tip, root = 0.55, sway = [0.05, 0.6], lit, side } = look;
+  const { splits = 0, deep = 0.5, round = false, light = false, fold = 0.35, sweep = 0.5, rows = 4, blunt = false, curved = false, vein = false, tip, root = 0.55, sway = [0.05, 0.6], lit, side } = look;
   const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
   const stops: [t: number, w: number, on: number][] = [];
   if (!splits) for (let i = 0; i <= rows; i++) stops.push([blunt ? 1 - (1 - i / rows) ** 1.6 : (i / rows) ** 1.15, 1, 0]);
   else for (let k = 0; k < splits; k++) {
     stops.push([k / splits, k ? 1 - deep : 1, 0]);
-    if (round) for (const [at, w, on] of [[0.05, 0.8, 0.12], [0.12, 0.92, 0.2], [0.26, 0.98, 0.32], [0.45, 1, 0.45], [0.64, 1, 0.58], [0.8, 0.96, 0.68], [0.91, 0.87, 0.73], [0.97, 0.74, 0.75]]) stops.push([(k + at) / splits, w, on]);
+    if (round) for (const [at, w, on] of light ? [[0.1, 0.88, 0.18], [0.45, 1, 0.5], [0.88, 0.88, 0.78]] : [[0.06, 0.82, 0.13], [0.2, 0.97, 0.28], [0.45, 1, 0.45], [0.74, 0.98, 0.65], [0.93, 0.82, 0.74]]) stops.push([(k + at) / splits, w, on]);
     else stops.push([(k + 0.3) / splits, 1, 1]);
   }
   if (splits) stops.push([1, 1, 0]);
@@ -215,7 +217,7 @@ export function crown(puffs: Puff[], { leaves, long, wide = 0.3, seed, dark, lig
     const at = heartOf.attributes.position;
     for (let i = 0; i < n; i++) {
       const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
-      const q = 0.83 + 0.05 * sin(x * 5 + b) * sin(z * 5 + y * 3);
+      const q = 0.8 + 0.05 * sin(x * 5 + b) * sin(z * 5 + y * 3);
       at.setXYZ(i, c[0] + x * r[0] * q, c[1] + y * r[1] * q * (y < 0 ? 0.92 : 1), c[2] + z * r[2] * q);
       const m = mixed(dark, light, 0.24 + 0.24 * max(0, y)).multiplyScalar(1.15 - 0.15 * step(-0.6, 0.3, y));
       col.set([m.r, m.g, m.b, FOLIAGE + sway * 0.4], i * 4);
@@ -249,12 +251,59 @@ export function crown(puffs: Puff[], { leaves, long, wide = 0.3, seed, dark, lig
         return new THREE.Vector3(c[0] + sin(turned) * sin(min(b2, 3)) * r[0] * off, c[1] + cos(min(b2, 3)) * r[1] * off, c[2] + cos(turned) * sin(min(b2, 3)) * r[2] * off);
       };
       // Like roof tiles: each tip lies over the root of the next, so no leaf cuts through another.
-      const mid = along(0.5, 1.01);
-      const end = along(1, 1.1);
+      const mid = along(0.5, 1.01 + 0.09 * roll(k + 21));
+      const end = along(1, 1.12);
+      // Large leaves hang by their weight, so a crown is no ball.
+      if (under < 0.5) end.y -= l * l * 0.3 * (1 - max(0, up) * 0.6);
       const high = (from.y - lows) / (highs - lows);
       const t = min(1, 0.1 + 0.62 * high * high + 0.38 * roll(k + 11) * (0.35 + high) + 0.12 * max(0, up));
       const color = `#${mixed(dark, light, t).getHexString()}`;
       parts.push(leaf([(under > 0.5 ? along(0, 0.9) : from).toArray() as unknown as V, mid.toArray() as unknown as V, end.toArray() as unknown as V], oval(l * wide), color, { rows: core[0] > 7 ? 3 : 2, blunt: true, fold: under > 0.5 ? 0.12 : 0.32, root: 0.5, sway: [sway * 0.5, sway], lit: { from: middle, much: 0.82 } }));
+    }
+  });
+  return parts;
+}
+
+/** A jungle crown: every mass is a dark heart under long pointed leaves that arch out and hang over its edge. */
+export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wide = 0.2 }: { leaves: number; seed: number; dark: string; light: string; rows?: number; wide?: number }): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const lows = min(...puffs.map(([c, r]) => c[1] - r[1]));
+  const highs = max(...puffs.map(([c, r]) => c[1] + r[1]));
+  puffs.forEach(([c, r], b) => {
+    // Inside hangs a dark skirt with a torn hem, so between the leaves there are only more leaves.
+    const skirt = new Sheet();
+    const sides = leaves > 24 ? 18 : rows > 2 ? 10 : 8;
+    const ring = [[0, 0.94, 0.5], [0.34, 0.78, 0.42], [0.6, 0.36, 0.26], [0.7, -0.08, 0.1]];
+    ring.forEach(([out, high, t], j) => {
+      const shade = mixed(dark, light, t * 0.8);
+      for (let i = 0; i <= sides; i++) {
+        const [w, n] = [((i % sides) / sides) * PI * 2, seed + b * 57 + (i % sides) * 3 + 900];
+        const torn = j < 3 ? 0 : i % 2 ? 0.34 + 0.45 * roll(n) : -0.12 * roll(n);
+        const o = out * (1 + (j ? 0.16 * (roll(n + j) - 0.5) : 0) + (j === 3 && i % 2 ? 0.12 : 0));
+        skirt.add(new THREE.Vector3(c[0] + sin(w) * r[0] * o, c[1] + r[1] * (high - torn), c[2] + cos(w) * r[2] * o), shade, 1, FOLIAGE + 0.2);
+      }
+      if (j) for (let i = 0; i < sides; i++) {
+        const [p, q] = [(j - 1) * (sides + 1) + i, j * (sides + 1) + i];
+        skirt.idx.push(p, q, q + 1, p, q + 1, p + 1);
+      }
+    });
+    parts.push(skirt.build());
+    const middle = new THREE.Vector3(c[0], c[1] - r[1] * 0.6, c[2]);
+    for (let i = 0; i < leaves; i++) {
+      const k = seed + b * 131 + i;
+      const t = (i + 0.5) / leaves;
+      const a = i * 2.39996 + b * 1.7;
+      const long = 0.86 + 0.34 * roll(k + 2);
+      // The first ones lie on top, the last ones hang from the lower edge.
+      const [out, high, drop] = [0.5 + 0.62 * t ** 0.6, 1.02 - 0.92 * t, 0.3 + 0.6 * t + 0.4 * roll(k + 9)];
+      const p = (far: number, up: number): V => {
+        const turn = a + (roll(k + 5) - 0.5) * 0.5 * far;
+        return [c[0] + sin(turn) * r[0] * out * far, c[1] + r[1] * up, c[2] + cos(turn) * r[2] * out * far];
+      };
+      const tone = min(1, 0.08 + 0.7 * ((c[1] + high * r[1] - lows) / (highs - lows)) ** 1.6 * (0.55 + 0.45 * high) + 0.22 * roll(k + 11));
+      const color = mixed(dark, light, tone);
+      parts.push(leaf([p(0.2 + 0.3 * t, high * 0.92), p(0.72, high + 0.1), p(1.02, high - 0.1 * long), p(1.16, high - drop * long)], (u) => r[0] * wide * sin(PI * (0.1 + 0.9 * u) ** 0.85) ** 0.62 + 0.004, `#${color.getHexString()}`,
+        { rows, blunt: true, fold: 0.4, tip: `#${color.clone().multiplyScalar(1.5).getHexString()}`, root: 0.22, sway: [0.12, 0.42], lit: { from: middle, much: 0.6 } }));
     }
   });
   return parts;

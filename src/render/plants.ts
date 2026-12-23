@@ -1,11 +1,11 @@
 /** Everything that grows, and the rocks. */
 import * as THREE from 'three';
-import { bow, bundle, crown, hanging, heart, leaf, mixed, roll, spun, stem, step, type Puff } from './leaf';
+import { bow, bundle, crown, heart, leaf, mixed, plumes, roll, spun, stem, step, type Puff } from './leaf';
 import { rand } from './kit';
 import { FOLIAGE, SMOOTH, STONE } from './patterns';
 import { egg, grow, sculpt, type Shape, type V } from './sculpt';
 
-const { sin, cos, max, PI } = Math;
+const { sin, cos, max, min, PI } = Math;
 
 // --- Trees -------------------------------------------------------------------------------------
 
@@ -37,49 +37,133 @@ const trunk = (path: V[], low: number, high: number, roots: number, spread: numb
 };
 const branch = (path: V[], low: number, high: number, far: boolean) => stem(path, (t) => low + (high - low) * t ** 0.55, (t, a) => mixed(WOOD, WOOD_LIGHT, 0.4 + 0.3 * cos(a * 3)).multiplyScalar(1 - 0.35 * t), { sides: far ? 5 : 8, rows: far ? 2 : 5, cap: !far });
 
-/** Hanging creepers under the edge of a crown. */
-const drapes = (puffs: Puff[], n: number, long: number, seed: number) => Array.from({ length: n }, (_, i) => {
-  const [c, r] = puffs[i % puffs.length];
-  const a = i * 2.4 + seed;
-  const d = 0.45 + 0.42 * roll(i + seed);
-  const at = (off: number): V => [c[0] + sin(a + off) * r[0] * d, c[1] - r[1] * 0.5 * (1 - d * 0.5), c[2] + cos(a + off) * r[2] * d];
-  const l = long * (0.35 + 0.65 * roll(i * 3 + seed));
-  // Three together, of different lengths.
-  return bundle([hanging(at(0), l, i + seed), hanging(at(0.1), l * 0.62, i + seed + 50), hanging(at(-0.09), l * 0.42, i + seed + 90)]);
-});
+/** Moss that hangs in thick uneven ropes, thinning to a drip. */
+const strand = (at: V, long: number, seed: number, fat = 0.075, far = false) => {
+  const a = roll(seed) * 6.28;
+  const drift = 0.08 * long * (0.4 + roll(seed + 1));
+  return stem([at, [at[0] + sin(a) * drift, at[1] - long * 0.5, at[2] + cos(a) * drift], [at[0] + sin(a + 1) * drift, at[1] - long, at[2] + cos(a + 1) * drift]],
+    (t, b) => fat * (1 - t) ** 0.7 * (0.62 + 0.38 * roll(Math.round(t * long * 9) + seed) + 0.25 * sin(b * 2 + t * 19 + seed)) + 0.005, (t, b) => mixed('#222e18', '#445229', t * 0.6 + 0.3 * roll(Math.round(t * long * 9) + seed + 30)).multiplyScalar(0.85 + 0.2 * cos(b)),
+    { sides: far ? 3 : 4, rows: far ? 3 : max(4, Math.round(long * 8)), kind: FOLIAGE, cap: false, sway: 0.35 });
+};
+/** A thick crooked bough low over the ground, its back deep in moss that hangs down in a torn curtain. */
+const bough = (from: V, long: number, seed: number, far: boolean) => {
+  const [x, y, z] = from;
+  const path: V[] = [from, [x + 0.35, y + 0.75, z + long * 0.26], [x - 0.35, y + 0.5, z + long * 0.55], [x + 0.1, y + 0.15, z + long * 0.8], [x + 0.55, y + 0.3, z + long]];
+  const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
+  const twig = (t: number, dx: number, dy: number, dz: number) => { const p = curve.getPoint(t); return stem([[p.x, p.y, p.z], [p.x + dx * 0.5, p.y + dy * 0.2, p.z + dz * 0.6], [p.x + dx, p.y + dy, p.z + dz]], (u) => 0.075 * (1 - u) + 0.008, () => mixed(WOOD, WOOD_LIGHT, 0.3), { sides: far ? 3 : 5, rows: far ? 2 : 4, cap: false }); };
+  const n = far ? 7 : 19;
+  return bundle([
+    stem(path, (t, a) => (0.27 - 0.22 * t ** 1.2) * (1 + 0.14 * sin(t * 15 + a) + 0.1 * sin(a * 2 + t * 9)), (t, a) => mixed(WOOD, WOOD_LIGHT, 0.4 + 0.3 * cos(a * 3)).multiplyScalar((far ? 0.45 : 0.9) - 0.3 * t), { sides: far ? 5 : 9, rows: far ? 4 : 11, cap: false, more: (t, a) => (far ? 0.1 : 0.42) * step(0.25, 0.75, 0.5 + 0.5 * sin(a - 1.6) + 0.2 * sin(t * 13)) }),
+    twig(0.5, 0.9, -0.35, 0.7), twig(0.74, -0.8, 0.25, 0.8), twig(0.9, -0.3, -0.45, 0.5),
+    ...Array.from({ length: n }, (_, i) => {
+      const t = 0.1 + 0.86 * ((i + roll(i + seed) * 0.8) / n);
+      const p = curve.getPoint(t);
+      // Long and short ones stand together, so it hangs in tatters.
+      const reach = 0.25 + 1.35 * (0.5 + 0.5 * sin(i * 1.1 + seed)) * roll(i * 5 + seed) ** 0.8;
+      const side = (roll(i * 7 + seed) - 0.5) * 0.3 * (1 - t);
+      const rope = strand([p.x + side, p.y - 0.02, p.z], reach, i * 3 + seed, far ? 0.15 : 0.135, far);
+      if (far) return rope;
+      return bundle([rope, ...Array.from({ length: Math.round(reach * 6) }, (_, k) => {
+        const h = p.y - 0.05 - (reach * 0.85 * k) / (reach * 6);
+        const b = k * 2.4 + i;
+        const l = 0.21 - 0.09 * roll(k + i);
+        return leaf([[p.x + side, h, p.z], [p.x + side + sin(b) * l * 0.6, h - l * 0.3, p.z + cos(b) * l * 0.6], [p.x + side + sin(b) * l * 0.8, h - l * 1.3, p.z + cos(b) * l * 0.8]], (t) => 0.06 * sin(PI * (0.12 + 0.86 * t)), '#263619', { rows: 2, tip: '#48592c', root: 0.8, sway: [0.1, 0.2] });
+      })]);
+    }),
+  ]);
+};
 
 const TREE_TOP: Puff[] = [
-  [[0, 5.35, 0], [1.35, 1.05, 1.3]], [[1.35, 4.65, 0.35], [1.05, 0.78, 1.0]], [[-1.2, 4.75, -0.45], [1.1, 0.82, 1.05]], [[0.1, 4.55, 1.2], [0.95, 0.7, 0.9]], [[0.25, 4.7, -1.25], [0.95, 0.72, 0.9]],
+  [[0.1, 5.7, 0], [1.25, 1.15, 1.2]], [[1.2, 4.7, 0.35], [1.2, 0.95, 1.1]], [[-1.1, 5.0, -0.45], [1.2, 1.0, 1.1]], [[0.1, 4.3, 1.1], [1.1, 0.85, 1.0]], [[0.25, 4.6, -1.2], [1.1, 0.9, 1.0]],
 ];
-export function tree(cell = 0.36, bare = false): THREE.BufferGeometry {
+export function tree(cell = 0.36, bare = false, lean = false): THREE.BufferGeometry {
   const far = cell > 0.5;
   return bundle([
     trunk([[0, -DEEP, 0], [0.14, 1.4, 0.03], [0.02, 2.9, -0.04], [-0.05, 5, 0.05]], 0.33, 0.06, 4, 0.42, 1, far, 5.9),
     branch([[0.05, 2.7, 0], [0.7, 3.4, 0.15], [1.3, 4.5, 0.35]], 0.15, 0.07, far), branch([[0, 2.95, 0], [-0.6, 3.6, -0.2], [-1.15, 4.5, -0.45]], 0.14, 0.07, far),
-    ...crown(TREE_TOP, { leaves: bare ? 0 : far ? 32 : 72, long: far ? 0.7 : 0.48, wide: far ? 0.45 : 0.34, seed: 3, dark: '#2a4c2d', light: '#4a763d', core: far ? [7, 5] : [11, 8] }),
-    ...(far ? [] : drapes(TREE_TOP, 9, 1.5, 3)),
+    ...plumes(TREE_TOP, { leaves: bare ? 0 : lean ? 11 : far ? 20 : 36, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.22 : 0.185, seed: 3, dark: '#112018', light: '#547546' }),
+    ...(far || lean ? [] : Array.from({ length: 9 }, (_, i) => { const [c, q] = TREE_TOP[i % 5]; const a = i * 2.4 + 1; return strand([c[0] + sin(a) * q[0] * 0.6, c[1] - q[1] * 0.45, c[2] + cos(a) * q[2] * 0.6], 0.6 + 1.1 * roll(i + 4), i + 60, 0.06); })),
   ]);
 }
 
+/** Crowns are lopsided, with masses hanging at every height, never one umbrella. */
 const JUNGLE_TOP: Puff[] = [
-  [[0.2, 11, 0], [2.0, 1.6, 1.9]], [[2.4, 9.4, 0.8], [1.9, 1.3, 1.8]], [[-2.1, 9.7, -0.8], [1.9, 1.35, 1.85]], [[0.3, 8.9, -2.3], [1.8, 1.15, 1.65]], [[-0.4, 8.8, 2.3], [1.75, 1.1, 1.65]],
-  [[2.9, 7.2, -0.6], [1.5, 0.95, 1.4]], [[-2.7, 6.9, 1.3], [1.5, 0.95, 1.4]],
+  [[0.4, 11.1, 0.2], [2.5, 1.7, 2.4]], [[2.3, 9.9, 0.9], [2.4, 1.6, 2.2]], [[-1.9, 10.0, -0.8], [2.4, 1.7, 2.3]], [[0.5, 9.1, -2.1], [2.3, 1.45, 1.9]], [[-0.9, 8.9, 2.0], [2.3, 1.5, 1.9]],
+  [[3.1, 7.9, -0.6], [1.9, 1.35, 1.7]], [[-2.9, 7.5, 1.1], [1.9, 1.5, 1.7]],
 ];
-export function jungle(cell = 0.5, bare = false): THREE.BufferGeometry {
+/** A tall one, with its leaves in tiers down the trunk. */
+const GIANT_TOP: Puff[] = [
+  [[0.1, 13.0, 0], [1.7, 2.0, 1.7]], [[1.2, 11.5, 0.5], [2.0, 1.6, 1.9]], [[-1.2, 11.0, -0.5], [2.0, 1.7, 1.9]], [[0.4, 9.7, -1.4], [2.1, 1.5, 1.7]], [[-0.6, 9.2, 1.4], [2.1, 1.6, 1.7]],
+  [[1.7, 8.2, 0.1], [1.7, 1.5, 1.6]], [[-1.6, 7.3, -0.3], [1.6, 1.6, 1.5]],
+];
+const veils = (puffs: Puff[], n: number, seed: number) => Array.from({ length: n }, (_, i) => {
+  const [c, q] = puffs[i % puffs.length];
+  const a = i * 2.4 + seed;
+  return strand([c[0] + sin(a) * q[0] * 0.62, c[1] - q[1] * 0.5, c[2] + cos(a) * q[2] * 0.62], 0.9 + 2.4 * roll(i * 3 + seed) ** 1.4, i + seed * 9, 0.07);
+});
+/** `lean`: fewer, broader leaves, for weak machines. */
+const CROWN = (far: boolean, bare: boolean, seed: number, lean = false) => ({ leaves: bare ? 0 : lean ? 11 : far ? 22 : 42, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.21 : 0.18, seed, dark: '#0f1d15', light: '#527546' });
+export function jungle(cell = 0.5, bare = false, lean = false): THREE.BufferGeometry {
   const far = cell > 0.6;
   return bundle([
     trunk([[0, -DEEP, 0], [0.12, 2.6, 0.05], [-0.06, 5.6, 0], [0, 10, 0.1]], 0.62, 0.07, 5, 0.95, 2, far, 10.9),
-    branch([[0, 5.4, 0], [1.2, 6.4, -0.2], [2.8, 7.1, -0.5]], 0.24, 0.05, far), branch([[0, 5.1, 0], [-1.3, 5.9, 0.6], [-2.6, 6.8, 1.15]], 0.22, 0.05, far),
-    branch([[0, 6.9, 0], [1.1, 7.9, 0.3], [2.2, 9, 0.7]], 0.25, 0.06, far), branch([[0, 7.1, 0], [-1, 8, -0.4], [-2.1, 9, -0.8]], 0.23, 0.06, far),
-    // Forks that carry the rest of the crown.
-    ...(far ? [] : ([[[0, 7.7, 0], [-0.1, 8.3, 0.9], [-0.4, 9, 2]], [[0, 7.4, 0], [0.15, 8.1, -0.9], [0.3, 9.1, -2]], [[1.1, 7.9, 0.3], [1.3, 8.6, 1], [1.2, 9.3, 1.7]], [[-1, 8, -0.4], [-1.2, 8.7, -1.1], [-1, 9.3, -1.8]], [[1.3, 6.45, -0.2], [1.9, 6.7, -0.9], [2.4, 7.2, -1.1]], [[-1.4, 5.95, 0.6], [-1.6, 6.5, 1.3], [-2.2, 7, 1.8]]] as V[][]).map((p) => branch(p, 0.12, 0.03, false))),
-    ...crown(JUNGLE_TOP, { leaves: bare ? 0 : far ? 34 : 78, long: far ? 1.05 : 0.74, wide: far ? 0.45 : 0.34, seed: 31, dark: '#28482d', light: '#456e3a', core: far ? [7, 5] : [11, 8] }),
-    ...(far ? [] : drapes(JUNGLE_TOP, 20, 3.2, 8)),
+    branch([[0, 5.4, 0], [1.2, 6.2, -0.2], [3.0, 7.1, -0.6]], 0.24, 0.05, far), branch([[0, 5.1, 0], [-1.3, 5.9, 0.6], [-2.8, 6.8, 1.1]], 0.22, 0.05, far),
+    branch([[0, 6.9, 0], [1.1, 8.1, 0.4], [2.3, 9.3, 0.9]], 0.25, 0.06, far), branch([[0, 7.1, 0], [-1, 8.4, -0.4], [-1.9, 9.8, -0.8]], 0.23, 0.06, far),
+    ...(far ? [] : ([[[0, 7.7, 0], [-0.4, 8.2, 0.9], [-0.8, 8.6, 2]], [[0, 7.4, 0], [0.15, 8.1, -0.9], [0.4, 9.1, -2.1]]] as V[][]).map((p) => branch(p, 0.13, 0.04, false))),
+    bough([0.1, 3.9, 0.1], 5.0, 5, far || lean),
+    ...plumes(JUNGLE_TOP, CROWN(far, bare, 31, lean)),
+    ...(far || lean ? [] : veils(JUNGLE_TOP, 11, 8)),
+  ]);
+}
+export function giant(cell = 0.5, bare = false): THREE.BufferGeometry {
+  const far = cell > 0.6;
+  return bundle([
+    trunk([[0, -DEEP, 0], [-0.1, 3, 0.1], [0.12, 7, 0], [0, 12.6, 0]], 0.58, 0.07, 4, 1.05, 4, far, 13.5),
+    ...([[[0, 5.9, 0], [-0.9, 6.4, -0.2], [-1.8, 6.9, -0.4]], [[0, 7, 0], [1, 7.5, 0.1], [1.9, 8, 0.2]], [[0, 8, 0], [-0.4, 8.5, 0.8], [-0.7, 8.9, 1.6]], [[0, 8.6, 0], [0.2, 9, -0.9], [0.4, 9.5, -1.7]]] as V[][]).map((p) => branch(p, 0.17, 0.05, far)),
+    bough([-0.1, 4.3, 0.05], 4.3, 9, far),
+    ...plumes(GIANT_TOP, CROWN(far, bare, 77)),
+    ...(far ? [] : veils(GIANT_TOP, 10, 3)),
   ]);
 }
 
 const PALM = '#263f1c';
 const PALM_TIP = '#6c8a3e';
+/** A rib with long separate leaflets that hang from both sides. */
+function frond(points: V[], pairs: number, color: THREE.Color, far: boolean): THREE.BufferGeometry {
+  const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
+  const [pos, col, nor, idx] = [[], [], [], []] as number[][];
+  const tip = new THREE.Color(PALM_TIP);
+  const add = (p: THREE.Vector3, n: THREE.Vector3, c: THREE.Color, k: number, t: number) => {
+    col.push(c.r * k, c.g * k, c.b * k, FOLIAGE + 0.04 + 0.86 * t * t);
+    nor.push(n.x, n.y, n.z);
+    return pos.push(p.x, p.y, p.z) / 3 - 1;
+  };
+  for (let i = 0; i < pairs; i++) for (const s of [-1, 1]) {
+    const t = 0.1 + 0.9 * ((i + (s > 0 ? 0.3 : 0)) / pairs);
+    const here = path.getPoint(min(1, t));
+    const way = path.getTangent(min(0.99, t));
+    const out = new THREE.Vector3(way.z, 0, -way.x).normalize().multiplyScalar(s);
+    const l = (far ? 0.92 : 0.86) * (0.35 + 0.65 * step(0, 0.3, t)) * (1 - 0.62 * t ** 3) * (0.9 + 0.2 * roll(i * 2 + s));
+    const w = (far ? 0.13 : 0.075) * (1 - 0.3 * t);
+    const lean = 0.45 + 0.75 * t;
+    const mid = here.clone().addScaledVector(out, l * 0.52).addScaledVector(way, l * lean * 0.35).add(new THREE.Vector3(0, -l * 0.1, 0));
+    const end = here.clone().addScaledVector(out, l * 0.86).addScaledVector(way, l * lean).add(new THREE.Vector3(0, -l * 0.52, 0));
+    const n = new THREE.Vector3(out.x * 0.35, 1, out.z * 0.35).normalize();
+    const c = color.clone().lerp(tip, t * t * 0.6 + 0.12 * roll(i + 40));
+    const a = add(here.clone().addScaledVector(way, -w * 0.5), n, c, 0.5, t);
+    const b = add(here.clone().addScaledVector(way, w * 0.5), n, c, 0.5, t);
+    const e = add(mid.clone().addScaledVector(way, w), n, c, 1.05, t);
+    const d = add(mid.clone().addScaledVector(way, -w), n, c, 0.85, t);
+    const f = add(end, n, c, 1.25, min(1, t + 0.1));
+    idx.push(a, b, e, a, e, d, d, e, f);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  return bundle([g, stem(points, (t) => 0.034 * (1 - t * 0.8), (t) => mixed('#5d6431', '#7f8840', t), { sides: 3, rows: far ? 3 : 6, kind: FOLIAGE, cap: false, sway: 0.88 })]);
+}
 export function palm(far = false): THREE.BufferGeometry {
   const lean = (y: number) => 0.95 * (y / 6) ** 2;
   const top: V = [lean(6.1), 6.1, 0];
@@ -91,7 +175,7 @@ export function palm(far = false): THREE.BufferGeometry {
       return (0.225 - 0.08 * t + 0.26 * Math.exp(-t * 13) + (far ? 0.02 : (0.016 + 0.024 * roll(Math.floor(t * rings))) * k ** 1.4 * (k > 0.955 ? 0.35 : 1))) * (far ? 0.88 : 1);
     }, (t, a) => {
       const k = (t * rings) % 1;
-      const c = mixed('#463b33', '#6b5c4e', step(0, 0.55, k)).multiplyScalar(k > 0.955 || k < 0.03 ? 0.5 : k > 0.8 ? 1.22 : 1);
+      const c = mixed('#302d2b', '#4b4540', step(0, 0.55, k)).multiplyScalar(k > 0.955 || k < 0.03 ? 0.5 : k > 0.8 ? 1.16 : 1);
       return c.lerp(new THREE.Color(MOSS_LIGHT), (1 - step(0.02, 0.16, t + 0.05 * sin(a * 3) + 0.03 * sin(a * 7 + 1))) * 0.7);
     }, { sides: far ? 7 : 12, rows: 6, stops: far ? undefined : [...Array.from({ length: rings * 5 }, (_, i) => (Math.floor(i / 5) + [0, 0.12, 0.5, 0.84, 0.95][i % 5]) / rings), 1], kind: SMOOTH }),
   ];
@@ -101,10 +185,7 @@ export function palm(far = false): THREE.BufferGeometry {
     const a = i * 2.39996;
     const out = [2.35, 2.75, 2.2][high] + roll(i) * 0.4;
     const path = bow(a, out, [0.5, 1.15, 1.75][high], [2.1, 1.75, 1.25][high] + roll(i + 9) * 0.3, top, 5);
-    parts.push(leaf(path, (t) => 0.5 * (0.28 + 0.72 * step(0, 0.3, t)) * (1 - t ** 2.6) ** 0.75 + 0.01, `#${mixed(PALM, '#46672c', high * 0.3 + roll(i + 4) * 0.35).getHexString()}`, {
-      splits: far ? 6 : 11, deep: 0.5, fold: 0.62, sweep: 0.75, curved: !far, tip: PALM_TIP, root: 0.5, sway: [0.04, 0.9],
-    }));
-    if (!far) parts.push(stem(path.slice(0, 5).map(([x, y, z]) => [x, y + 0.012, z] as V), (t) => 0.035 * (1 - t * 0.85), (t) => mixed('#7c7a3c', '#8d9446', t), { sides: 4, rows: 6, kind: FOLIAGE, cap: false, sway: 0.55 }));
+    parts.push(frond(path, far ? 8 : 15, mixed(PALM, '#46672c', high * 0.3 + roll(i + 4) * 0.35), far));
   }
   parts.push(spun([[0.12, -0.3, '#5d4a34'], [0.24, -0.1, '#6d5a3a'], [0.2, 0.14, '#4e6130'], [0.02, 0.3, '#5d7034']], SMOOTH, 8, top));
   for (let i = 0; i < (far ? 0 : 4); i++) parts.push(nut([top[0] + sin(i * 1.7) * 0.27, top[1] - 0.24, cos(i * 1.7) * 0.27], 0.16));
@@ -112,12 +193,15 @@ export function palm(far = false): THREE.BufferGeometry {
 }
 const nut = (at: V, r: number) => spun([[0.01, -r, '#4a3324'], [r * 0.72, -r * 0.7, '#593e2b'], [r, 0, '#70503a'], [r * 0.72, r * 0.7, '#80604a'], [0.01, r, '#80604a']], SMOOTH, 9, at);
 
+/** A dead tree, hunched like somebody who waits: bent back, a knot for a head and two long arms that end in claws. */
 export const dead = () => {
-  const arms: V[][] = [[[0.17, 2.2, 0], [0.8, 3.0, 0.1], [1.45, 3.75, 0.3]], [[0.05, 2.9, 0], [-0.55, 3.35, -0.2], [-1.1, 4.05, -0.5]], [[0.95, 3.15, 0.16], [1.1, 3.6, 0], [1.2, 4.3, -0.2]]];
+  const claw = (at: V, way: number) => [-0.5, 0, 0.55].map((o, i) => branch([at, [at[0] + sin(way + o) * 0.28, at[1] - 0.12 - 0.08 * i, at[2] + cos(way + o) * 0.28], [at[0] + sin(way + o) * 0.42, at[1] - 0.55 - 0.1 * i, at[2] + cos(way + o) * 0.42]], 0.05, 0.008, false));
   return bundle([
-    trunk([[0, -DEEP, 0], [0.18, 1.3, 0], [0.16, 2.5, 0], [-0.12, 3.6, 0.1], [-0.25, 4.7, 0.2]], 0.3, 0.05, 4, 0.42, 5, false, 5.6),
-    ...arms.map((p, i) => branch(p, [0.14, 0.12, 0.07][i], 0.03, false)),
-    ...([[1.0, 3.2, 0.17], [1.38, 3.68, 0.28], [-0.62, 3.42, -0.24], [-1.02, 3.95, -0.45], [0.55, 2.72, 0.05]] as V[]).map((p, i) => hanging(p, 0.7 + roll(i + 2) * 0.9, i * 7 + 2, '#36472a', '#5f7340', 0.09)),
+    trunk([[0, -DEEP, 0], [0.1, 1, -0.15], [0.05, 2.2, -0.25], [0, 3.0, 0.1], [0, 3.3, 0.5]], 0.3, 0.2, 4, 0.34, 5, false, 4.5),
+    stem([[0, 3.1, 0.3], [0, 3.36, 0.62], [0, 3.12, 1.0], [0, 2.7, 1.12]], (t) => 0.25 * sin(PI * (0.25 + 0.7 * t)) ** 0.6, (_t, a) => mixed(WOOD, WOOD_LIGHT, 0.4 + 0.3 * cos(a * 3)).multiplyScalar(0.8), { sides: 9, rows: 7 }),
+    branch([[0.05, 2.75, -0.05], [0.95, 2.95, 0.2], [1.5, 2.2, 0.75], [1.45, 1.5, 1.15]], 0.19, 0.06, false), ...claw([1.45, 1.5, 1.15], 0.3),
+    branch([[-0.05, 2.6, -0.1], [-0.9, 2.95, -0.1], [-1.55, 2.5, 0.3], [-1.75, 1.75, 0.7]], 0.18, 0.055, false), ...claw([-1.75, 1.75, 0.7], -0.3),
+    ...([[0.7, 2.86, 0.12], [1.2, 2.55, 0.45], [-0.6, 2.8, -0.1], [-1.15, 2.7, 0.1], [0.12, 3.05, 0.95], [-0.14, 3.05, 0.9]] as V[]).map((p, i) => strand(p, 0.5 + roll(i + 2) * 0.8, i * 7 + 2, 0.09)),
   ]);
 };
 
@@ -198,6 +282,29 @@ export const tuft = (blades = 14, rows = 5) => bundle(Array.from({ length: blade
   return g;
 }));
 
+/** Big dark leaves cut into broad fingers, drooping from thin stalks: what stands right before you in a jungle. */
+export const blades = (far = false) => bundle(Array.from({ length: far ? 5 : 6 }, (_, i) => {
+  const a = i * 2.39996 + 0.4;
+  const k = i % 3;
+  const tall = [0.5, 0.86, 1.18][k] * (0.92 + 0.2 * roll(i + 12));
+  const out = [0.62, 0.42, 0.2][k];
+  const at = (r: number, y: number): V => [sin(a) * r, y, cos(a) * r];
+  const long = 1.02 - 0.1 * k;
+  return bundle([
+    stem([at(0.02, -0.05), at(out * 0.45, tall * 0.7), at(out, tall)], () => 0.02, () => mixed('#2a3a1f', '#4a5c2f', 0.4), { sides: 3, rows: far ? 1 : 3, kind: FOLIAGE, cap: false, sway: 0.12 }),
+    leaf([at(out - 0.12, tall - 0.04), at(out + long * 0.3, tall + 0.1), at(out + long * 0.72, tall - 0.08), at(out + long, tall - 0.44)], (t) => heart(0.47)(t) * (1 - 0.12 * k), `#${mixed('#162b1b', '#28472a', roll(i + 31)).getHexString()}`, { splits: 4, deep: 0.7, round: !far, light: true, vein: !far, fold: 0.42, sweep: 0.5, tip: '#3f5a2c', root: 0.45, sway: [0.12, 0.34] }),
+  ]);
+}));
+/** Taller than a man: long blades that rise and hang over, close enough to end the view. */
+export const thick = () => bundle(Array.from({ length: 9 }, (_, i) => {
+  const a = i * 2.39996 + 1;
+  const k = i % 3;
+  const [out, up, drop] = [[1.15, 1.3, 0.9], [0.95, 2.05, 1.1], [0.62, 2.6, 1.0]][k];
+  const s = 0.9 + 0.25 * roll(i + 3);
+  const at = (r: number, y: number): V => [sin(a + r * 0.2) * r * s, y * s, cos(a + r * 0.2) * r * s];
+  return leaf([at(0.06, -0.05), at(out * 0.3, up * 0.55), at(out * 0.62, up * 0.92), at(out * 1.02, up), at(out * 1.45, up - drop * 0.35), at(out * 1.75, up - drop)], (t) => 0.3 * step(0.06, 0.4, t) * (1 - t) ** 0.75 * (1 - 0.25 * t) + 0.012, `#${mixed('#14281a', '#264529', roll(i + 50)).getHexString()}`,
+    { rows: 10, fold: 0.45, tip: '#3a5630', root: 0.45, sway: [0.02, 0.5] });
+}));
 // --- Rocks -------------------------------------------------------------------------------------
 
 /** The larger of two distances, with a round edge of size k. */
@@ -307,7 +414,9 @@ export const lily = () => bundle([...Array.from({ length: 4 }, (_, i) => {
 })]);
 
 /** What casts the shadow, where the far shape would throw jagged ones. */
-export const SHADE: Record<string, () => THREE.BufferGeometry> = { tree: () => tree(0.75, true), jungle: () => jungle(1.1, true) };
+export const SHADE: Record<string, () => THREE.BufferGeometry> = { tree: () => tree(0.75, true), jungle: () => jungle(1.1, true), giant: () => giant(1.1, true) };
 
 /** Simpler shapes for what stands far off. */
-export const FAR: Record<string, () => THREE.BufferGeometry> = { palm: () => palm(true), bush: () => bush(true), fern: () => fern(true), flower: () => flower(true), reeds: () => reeds(true) };
+export const FAR: Record<string, () => THREE.BufferGeometry> = { palm: () => palm(true), bush: () => bush(true), fern: () => fern(true), flower: () => flower(true), reeds: () => reeds(true), blades: () => blades(true), giant: () => giant(1.1) };
+/** On weak machines: near and far off. */
+export const LEAN: Record<string, (far: boolean) => THREE.BufferGeometry> = { jungle: (far) => jungle(far ? 1.1 : 0.5, false, true), tree: (far) => tree(far ? 0.75 : 0.36, false, true) };

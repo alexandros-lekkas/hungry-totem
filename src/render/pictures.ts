@@ -3,17 +3,17 @@
  * from eight sides: its colours, and which way every bit of it faces. So the moon and the mist light a picture like the real thing.
  */
 import * as THREE from 'three';
-import type { Decor, DecorKind } from '../sim/island';
+import type { DecorKind } from '../sim/island';
 import { PLAIN, rimmed } from './surface';
 
 /** What is worth a picture, and the size of one side of it in pixels. */
-const KINDS: Partial<Record<DecorKind, number>> = {
-  jungle: 256, tree: 256, palm: 256, dead: 128, bush: 128, boulder: 128, rock: 128,
+const KINDS: Partial<Record<DecorKind | 'giant', number>> = {
+  jungle: 256, giant: 256, tree: 256, palm: 256, dead: 128, bush: 128, boulder: 128, rock: 128,
   tent: 64, suitcase: 64, sign: 64, grave: 64, hammock: 64, cart: 64, rack: 64, dummy: 64, fallen: 64, well: 64, bones: 64, umbrella: 64, lounger: 64, rowboat: 64, trampoline: 64, locker: 64,
 };
 const SIDES = 8;
 const WIDE = 2048;
-const HIGH = 1280;
+const HIGH = 1536;
 /** Room round the edge of a picture, so its neighbour never shows. */
 const PAD = 0.03;
 const MOST = 1600;
@@ -170,15 +170,18 @@ export class Pictures {
     this.n = 0;
   }
   /** `m` holds the place of the thing from number `at` on. */
-  add(o: Decor, m: Float32Array, at: number): void {
-    const cell = this.cells.get(o.kind)!;
+  add(kind: DecorKind, turn: number, m: Float32Array, at: number): void {
+    const cell = this.cells.get(kind)!;
     const { n } = this;
     if (n >= MOST) return;
     this.n++;
-    const wide = Math.hypot(m[at], m[at + 1], m[at + 2]);
-    this.spots.set([m[at + 12], m[at + 13] + cell.low * m[at + 5], m[at + 14], cell.long * wide], n * 4);
-    this.frames.set([cell.x / WIDE, cell.y / HIGH, cell.size / WIDE, cell.size / HIGH], n * 4);
-    this.turns.set([o.turn, m[at + 5] / wide, m[at + 4] / wide, m[at + 6] / wide], n * 4);
+    // Hundreds of these in every frame you walk, so nothing is made here, only written.
+    const { spots, frames, turns } = this;
+    const to = n * 4;
+    const wide = Math.sqrt(m[at] * m[at] + m[at + 1] * m[at + 1] + m[at + 2] * m[at + 2]);
+    spots[to] = m[at + 12]; spots[to + 1] = m[at + 13] + cell.low * m[at + 5]; spots[to + 2] = m[at + 14]; spots[to + 3] = cell.long * wide;
+    frames[to] = cell.x / WIDE; frames[to + 1] = cell.y / HIGH; frames[to + 2] = cell.size / WIDE; frames[to + 3] = cell.size / HIGH;
+    turns[to] = turn; turns[to + 1] = m[at + 5] / wide; turns[to + 2] = m[at + 4] / wide; turns[to + 3] = m[at + 6] / wide;
   }
   done(): void {
     const { geometry: g } = this.mesh;
