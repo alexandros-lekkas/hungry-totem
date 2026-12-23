@@ -60,6 +60,8 @@ const AWAY = 5.6;
 const PULL = 2.6;
 const HELD = 0.65;
 const FLIGHT = 0.8;
+/** Where it comes up for them, behind the stern. */
+const MAW = -5.3;
 
 interface Part {
   p: Player;
@@ -437,7 +439,18 @@ export class Finale {
     p.y = this.boats && top.out > 0.6 && Math.abs(top.side) < PIER_SIZE.halfWidth ? PIER_SIZE.top : p.y + (max(floor, -0.4) - p.y) * ease(20, dt);
   }
 
-  /** Up out of the boat as if by the collar, a moment in the air with everybody looking, and back to the pier. By weight. */
+  /** The totem behind the boat while it takes what it is owed: where, how far up out of the water, and whether its mouth is open. */
+  get due(): { x: number; z: number; yaw: number; up: number; maw: number } | undefined {
+    if (!this.on || !this.boats || !this.cast.some((a) => a.owes)) return undefined;
+    const since = this.t - PULL;
+    const eaten = since - HELD - FLIGHT;
+    const up = smooth((since + 1) / 0.9) * (1 - smooth((eaten - 0.7) / 1.1));
+    if (up <= 0) return undefined;
+    this.deck.localToWorld(V.set(0, 0, MAW));
+    return { x: V.x, z: V.z, yaw: this.deck.rotation.y, up, maw: eaten < -0.05 ? 1 : 0 };
+  }
+
+  /** Up out of the boat as if by the collar, a moment in the air with everybody looking, and into its mouth. By weight. */
   private pulled(a: Part): void {
     const { p, leap, since } = a;
     a.mood.act = undefined;
@@ -452,12 +465,14 @@ export class Finale {
       Object.assign(leap, { x: p.x, y: p.y, z: p.z });
       return;
     }
-    const goal = pierPoint(...EDGE[0]);
-    const y = leap.y + (PIER_SIZE.top - leap.y) * k + 1.6 * 4 * k * (1 - k);
-    Object.assign(p, { x: leap.x + (goal.x - leap.x) * k, y, z: leap.z + (goal.z - leap.z) * k, vy: k < 0.5 ? 3 : -5 });
+    // Into the mouth that has come up behind the boat. What is left of them drifts back to the pier.
+    this.deck.localToWorld(V.set(0, 0.85, MAW + 1.4));
+    const y = leap.y + (V.y - leap.y) * k + 0.7 * 4 * k * (1 - k);
+    Object.assign(p, { x: leap.x + (V.x - leap.x) * k, y, z: leap.z + (V.z - leap.z) * k, vy: k < 0.5 ? 3 : -5 });
     if (k < 1) return;
+    const goal = pierPoint(...EDGE[0]);
     Object.assign(p, { status: 'ghost', mark: 0, limp: 0, grounded: true, vy: 0, speed: 0 });
-    Object.assign(a, { how: 'drift', since: 0, path: [], turn: PIER.yaw + 0.12 });
+    Object.assign(a, { how: 'drift', since: 0, wait: 0.35, pace: 4.2, path: [goal], turn: PIER.yaw + 0.12 });
   }
 
   /** They have come as far as they can. */

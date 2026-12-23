@@ -8,6 +8,7 @@ import { makeCake } from './twists/cake';
 import type { LooseKind } from '../sim/island';
 import { PLAIN, WIND, rimmed } from './surface';
 import { shapes } from './shapes';
+import { lips } from './lips';
 import { slim, thrifty } from './thrift';
 
 const FILES = import.meta.glob<string>('../things/*.bin', { query: '?url', import: 'default', eager: true });
@@ -16,6 +17,8 @@ const FILES = import.meta.glob<string>('../things/*.bin', { query: '?url', impor
 
 const made = new Map<string, THREE.BufferGeometry>();
 const waiting: Promise<void>[] = [];
+/** Moving parts of the totem that shapes are fixed to, see tools/things/totem.ts. */
+const [HEAD, MOSS] = [5, 6];
 const IDOLS = new Set(['totem', 'giant', 'idol']);
 
 /** A baked shape. Empty at first, filled in as soon as its file is here. */
@@ -47,6 +50,15 @@ function thing(name: string): THREE.BufferGeometry {
         bone[i * 4] &= 7;
       }
       g.setAttribute('crack', new THREE.BufferAttribute(crack, 4, true));
+    }
+    if (name === 'totem') for (let i = 0; i < count; i++) {
+      // Moss hangs on the head above and on the collar below, and gives in between.
+      if (bone[i * 4] !== MOSS) continue;
+      const k = Math.min(1, Math.max(0, (m.position[i * 3 + 1] - 0.3) / 0.1));
+      bone[i * 4] = HEAD;
+      bone[i * 4 + 1] = 0;
+      all[i * 4] = Math.round(255 * k);
+      all[i * 4 + 1] = 255 - all[i * 4];
     }
     if (name === 'totem') g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)).setAttribute('skinWeight', new THREE.BufferAttribute(all, 4, true));
     g.setIndex(new THREE.BufferAttribute(count > 65535 ? m.index : new Uint16Array(m.index), 1));
@@ -103,7 +115,7 @@ function matter(own: Own): THREE.MeshStandardMaterial {
 export const stuff = matter(plainOwn('#ff6a1f', 1.5, 0.12));
 const lamplit = matter(plainOwn('#ffae52', 1.15, 0.1));
 /** The old one at its landmark. */
-export const ancient = matter(plainOwn('#9fd07a', 0.5, 0.3));
+export const ancient = matter(plainOwn('#d99a52', 0.45, 0.3));
 
 const solid = (name: string, material = stuff): THREE.Mesh => {
   const mesh = new THREE.Mesh(thing(name), material);
@@ -276,15 +288,36 @@ export interface Mood {
   bloodMoon: boolean;
   /** Where it looks, from -1 to 1. Without it, wherever it likes. */
   gaze?: { x: number; y: number };
+  /** Who stands near, seen from its own front, in radians. It turns its head to them, and takes its time. */
+  near?: { yaw: number; pitch: number };
+  /** 0 to 1: it makes its offer. The only green it has. */
+  tempt?: number;
+  /** It bites: 1 wide open, 0 shut. Goes before everything else its mouth does. */
+  maw?: number;
+  /** 0 to 1: stone moves against the ground, so there is dust. */
+  moved?: number;
+  /** Its lines are heard from this one, so its mouth follows them. */
+  speaks?: boolean;
 }
 export interface Totem {
   root: THREE.Group;
   update(mood: Mood, dt: number, time: number): void;
 }
-/** Where each moving part turns: stone, jaw, the coals in the eyes, what drips. The same order as in tools/things/totem.ts. */
-const PIVOTS: [number, number, number][] = [[0, 0, 0], [0, 0.4, 0.1], [0.19, 0.886, 0.16], [-0.19, 0.886, 0.16], [0.13, 0.475, 0.455]];
+/** Where each moving part turns: stone, jaw, the coals in the eyes, what drips, the head. The same order as in tools/things/totem.ts. */
+const PIVOTS: [number, number, number][] = [[0, 0, 0], [0, 0.4, 0.1], [0.19, 0.886, 0.16], [-0.19, 0.886, 0.16], [0.13, 0.475, 0.455], [0, 0.26, 0]];
 const [JAW, COAL, DRIP] = [1, 2, 4];
-const FED = new THREE.Color('#9fd873'), WEAK = new THREE.Color('#c2b45c'), MAD = new THREE.Color('#ff2a10');
+/** Four steps from fed to furious, each to be told from the next without a word. The same borders as `moodOf` in story.ts. */
+const STEPS = [
+  // Asleep on a full stomach: the mouth shut, next to no light.
+  { light: new THREE.Color('#c89a62'), coal: 0.05, jaw: 0.1, nod: 0.05, dry: 0, crack: 0 },
+  // Awake.
+  { light: new THREE.Color('#e0953c'), coal: 0.5, jaw: 0.045, nod: 0, dry: 0.18, crack: 0 },
+  // Starving: it hangs forward with its mouth open, and the moss dies.
+  { light: new THREE.Color('#ff7a1c'), coal: 0.95, jaw: -0.032, nod: 0.09, dry: 0.6, crack: 0.35 },
+  // Furious.
+  { light: new THREE.Color('#ff2a10'), coal: 1.25, jaw: -0.06, nod: 0.05, dry: 0.75, crack: 1 },
+];
+const TEMPTING = new THREE.Color('#4dff62');
 
 /** Smoke that seeps from its eyes and mouth, or dust and crumbs that fall while the stone grinds. One draw. */
 function makeMotes(smoke: boolean): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
@@ -346,7 +379,7 @@ export function makeTotem(): Totem {
   // It is carried around, so it is a little smaller than the formula.
   inner.scale.setScalar(0.93);
   root.add(inner);
-  const own: Own = { ...plainOwn('#ffffff', 1, 0.1), light: { value: FED.clone() }, bright: { value: FED.clone() } };
+  const own: Own = { ...plainOwn('#ffffff', 1, 0.1), light: { value: new THREE.Color() }, bright: { value: new THREE.Color() } };
   const mesh = new THREE.SkinnedMesh(thing('totem'), matter(own));
   thrifty(mesh);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -359,24 +392,64 @@ export function makeTotem(): Totem {
     if (i === DRIP) b.position.sub(new THREE.Vector3(...PIVOTS[JAW]));
     return b;
   });
-  bones.forEach((b, i) => i && bones[i === DRIP ? JAW : 0].add(b));
+  const head = bones[HEAD];
+  // Everything but the collar goes with the head.
+  bones.forEach((b, i) => {
+    if (!i) return;
+    if (i !== HEAD && i !== DRIP) b.position.sub(head.position);
+    (i === HEAD ? bones[0] : i === DRIP ? bones[JAW] : head).add(b);
+  });
+  const rest = bones.map((b) => b.position.clone());
   mesh.add(bones[0]);
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
   const smoke = makeMotes(true), dust = makeMotes(false);
   inner.add(mesh, smoke, dust);
 
-  const now = { hunger: 0.4, mad: 0, jaw: 0, x: 0, y: 0, coal: 0.5, voice: 0 };
+  const now = { step: 1, jaw: 0, x: 0, y: 0, coal: 0.3, voice: 0, tempt: 0, awake: 0, nod: 0, tilt: 0 };
   const look = { x: 0, y: 0, next: 0, dim: 6, out: 0 };
+  /** How far the head has turned on its collar, where it wants to, and whether it is on its way. */
+  const turn = { at: 0, to: 0, goes: false, still: 0 };
+  let ate = 0, was = -1;
   const light = new THREE.Color();
   return {
     root,
-    update({ belly, talk, bloodMoon, gaze }, dt, time) {
+    update({ belly, talk, bloodMoon, gaze, near, tempt = 0, moved = 0, maw, speaks }, dt, time) {
       const ease = (k: keyof typeof now, to: number, speed: number) => (now[k] += (to - now[k]) * (1 - Math.exp(-speed * dt)));
-      const hunger = ease('hunger', Math.min(1, Math.max(0, 1 - belly / 78)), 2);
-      const mad = ease('mad', belly < 18 || bloodMoon ? 1 : 0, 1.6);
-      const voice = ease('voice', talk > 0 ? 1 : 0, 6);
-      // --- Eyes: the light moves in the dark, slowly, and then stays on something for a long time ---
+      const past = (at: number) => Math.min(1, Math.max(0, (at + 2 - belly) / 4));
+      const step = ease('step', bloodMoon ? 3 : past(62) + past(36) + past(18), 1.8);
+      const low = STEPS[Math.min(2, Math.floor(step))], high = STEPS[Math.min(2, Math.floor(step)) + 1];
+      const between = step - Math.min(2, Math.floor(step));
+      const of = (k: 'coal' | 'jaw' | 'nod' | 'dry' | 'crack') => low[k] + (high[k] - low[k]) * between;
+      const mad = Math.max(0, step - 2);
+      const green = ease('tempt', tempt, 5);
+      // Its line as it is heard. With the sound off it still moves its mouth.
+      const heard = speaks ? lips() : undefined;
+      const voice = ease('voice', heard !== undefined || talk > 0 ? 1 : 0, 6);
+      const speech = heard ?? (talk > 0 ? voice * (0.3 + 0.7 * Math.abs(Math.sin(time * 7.5) * Math.sin(time * 3.1 + 1))) : 0);
+      // It has been fed: three slow bites, and then the lights go down.
+      if (was >= 0 && belly > was + 5) ate = 2.4;
+      was = belly;
+      ate = Math.max(0, ate - dt);
+      const awake = ease('awake', near || voice > 0.5 || green > 0.3 ? 1 : 0, near ? 1.2 : 0.4);
+
+      // --- The head: a stone on a stone. It lets go late, grinds round in jerks and stops dead ---
+      const want = near ? Math.min(0.27, Math.max(-0.27, near.yaw)) * (Math.abs(near.yaw) > 2.4 ? 0.4 : 1) : 0;
+      turn.still += dt;
+      if (!turn.goes && Math.abs(want - turn.at) > (near ? 0.16 : 0.05) && turn.still > 0.7) turn.goes = true;
+      let grinds = 0;
+      if (turn.goes) {
+        const left = want - turn.at;
+        grinds = Math.max(0, 0.35 + Math.sin(time * 8.5)) / 1.35;
+        turn.at += Math.sign(left) * Math.min(Math.abs(left), dt * 0.62 * grinds);
+        if (Math.abs(left) < 0.02) { turn.goes = false; turn.still = 0; grinds = 0; }
+      }
+      const nod = ease('nod', of('nod') * (1 - 0.7 * voice) - (near ? Math.min(0.12, Math.max(-0.1, near.pitch * 0.4)) : 0) * awake + speech * 0.02, 1.6);
+      // It hears you out with its head a little to one side.
+      const tilt = ease('tilt', (near ? 0.045 * Math.sin(Math.floor(time / 9) * 2.4) : 0) + green * 0.05, 0.9);
+      head.rotation.set(nod, turn.at, tilt, 'YXZ');
+
+      // --- Eyes: first the light moves in the dark, then the stone follows ---
       if (time > look.next) {
         look.next = time + 2.5 + Math.random() * (mad > 0.5 ? 2 : 5);
         look.x = (Math.random() - 0.5) * 0.036;
@@ -388,39 +461,47 @@ export function makeTotem(): Totem {
         look.out = 0.5;
       }
       look.out -= dt;
-      ease('x', gaze ? gaze.x * 0.075 : look.x, 3);
-      ease('y', gaze ? -gaze.y * 0.05 : look.y, 3);
-      const speech = voice * (0.35 + 0.65 * Math.abs(Math.sin(time * 9.5) * Math.sin(time * 4.1 + 1)));
-      ease('coal', look.out > 0 && mad < 0.5 ? 0.12 : 0.42 - hunger * 0.15 * (1 - mad) + voice * 0.2 + speech * 0.3 + mad * 0.75, look.out > 0 ? 9 : 5);
+      const aside = near ? Math.min(1, Math.max(-1, (near.yaw - turn.at) * 1.4)) : 0;
+      ease('x', gaze ? gaze.x * 0.075 : near ? aside * 0.06 : look.x, 3);
+      ease('y', gaze ? -gaze.y * 0.05 : near ? Math.min(0.025, Math.max(-0.03, near.pitch * 0.06)) : look.y - (1 - Math.min(1, step)) * 0.03, 3);
+      const sated = ate > 0 && ate < 1.1;
+      ease('coal', (sated || look.out > 0) && mad < 0.5 && green < 0.3 ? 0.03 : of('coal') + awake * 0.16 * Math.min(1, step + 0.3) + speech * 0.3 + green * 0.7, look.out > 0 || sated ? 9 : 4);
       for (const i of [0, 1]) {
-        const coal = bones[COAL + i];
-        coal.position.set(PIVOTS[COAL + i][0] + now.x, PIVOTS[COAL + i][1] + now.y, PIVOTS[COAL + i][2]);
-        coal.scale.setScalar((0.75 + now.coal * 0.55) * (1 + 0.05 * Math.sin(time * 1.7 + i * 2.4)));
+        const coal = bones[COAL + i], at = rest[COAL + i];
+        coal.position.set(at.x + now.x, at.y + now.y, at.z);
+        coal.scale.setScalar((0.55 + now.coal * 0.5) * (1 + 0.05 * Math.sin(time * 1.7 + i * 2.4)));
       }
-      // --- The slab: it drops a finger's width and grinds from side to side ---
-      const jaw = ease('jaw', Math.max(speech * 0.75, hunger * hunger * 0.25, mad * 0.8), 18);
-      bones[JAW].position.set(voice * Math.sin(time * 6.7) * 0.006 + mad * Math.sin(time * 57) * 0.002, PIVOTS[JAW][1] - jaw * 0.055, PIVOTS[JAW][2]);
+
+      // --- The slab: the voice drops it, food shuts it, and hunger lets it hang ---
+      const chews = ate > 1.1 ? 0.5 + 0.5 * Math.cos((2.4 - ate) * 14.5) : -1;
+      const open = maw !== undefined ? 0.1 - 0.165 * maw : chews >= 0 ? 0.1 - 0.14 * chews : Math.max(-0.065, (of('jaw') * (1 - green) - 0.05 * green) * (1 - voice * 0.4) - speech * 0.11);
+      const jaw = ease('jaw', open, heard !== undefined ? 30 : maw !== undefined ? 16 : chews >= 0 ? 24 : tempt || green < 0.05 ? 7 : 30);
+      const at = rest[JAW];
+      bones[JAW].position.set(at.x + voice * Math.sin(time * 6.7) * 0.004 + mad * Math.sin(time * 57) * 0.002, at.y + jaw, at.z);
       // Something dark gathers on the lip, grows long and lets go.
       const drop = (time * (0.22 + mad * 0.3)) % 1;
       const falls = Math.max(0, drop - 0.82) / 0.18;
-      const wet = hunger > 0.5 ? 1 : 1e-3;
+      const wet = step > 1.5 && green < 0.3 ? 1 : 1e-3;
       bones[DRIP].scale.set(wet, wet * Math.max(0.05, falls ? 0.5 : (drop / 0.82) ** 2 * 1.5), wet);
-      bones[DRIP].position.y = PIVOTS[DRIP][1] - PIVOTS[JAW][1] - (falls ? 0.1 + falls * falls * 0.42 : 0);
-      // --- Light: a dim old green, then a thin yellow, then red that beats ---
+      bones[DRIP].position.y = rest[DRIP].y - (falls ? 0.1 + falls * falls * 0.42 : 0);
+
+      // --- Light: embers from warm to red, and green for one thing only ---
       const beat = Math.max(0, Math.sin(time * 4.6)) ** 3;
-      light.copy(FED).lerp(WEAK, hunger * 0.8).lerp(MAD, mad);
-      own.light.value.copy(light).multiplyScalar(now.coal * (1 + mad * 0.5 * beat));
-      own.bright.value.copy(light).multiplyScalar(0.35 + now.coal * 1.1 + mad * 0.5 * beat);
-      own.crack.value.copy(light).multiplyScalar(Math.max(0, hunger - 0.35) * 0.3 * (1 - mad) + mad * (0.75 + 0.8 * beat));
-      own.flicker.value = 0.08 + hunger * 0.25 * (1 - mad);
-      own.dry.value = Math.max(hunger - 0.25, 0) * 1.1 * (1 - mad * 0.4);
+      light.copy(low.light).lerp(high.light, between).lerp(TEMPTING, green);
+      own.light.value.copy(light).multiplyScalar(now.coal * (1.5 + mad * 0.5 + mad * 0.5 * beat + green));
+      own.bright.value.copy(light).multiplyScalar(0.12 + now.coal * 1.15 + mad * 0.5 * beat);
+      own.crack.value.copy(light).multiplyScalar(Math.max(of('crack') * (0.75 + mad * (0.25 + 0.8 * beat)), green * (0.55 + 0.25 * Math.sin(time * 2.1))));
+      own.flicker.value = 0.08 + Math.min(1, step * 0.5) * 0.2 * (1 - mad);
+      own.dry.value = of('dry') * (1 - green);
+
       // --- The whole stone trembles, it never dances ---
-      const shake = mad * 0.007 * (0.4 + 0.6 * beat) + speech * 0.002;
+      const shake = mad * 0.007 * (0.4 + 0.6 * beat) + speech * 0.0015 + grinds * 0.0015;
       mesh.position.set(Math.sin(time * 61) * shake, Math.max(0, Math.sin(time * 47)) * shake, Math.cos(time * 53) * shake);
       smoke.visible = mad > 0.03;
       smoke.material.uniforms.amount.value = mad;
-      dust.visible = voice > 0.03 || mad > 0.03;
-      dust.material.uniforms.amount.value = Math.max(voice, mad * 0.7);
+      const crumbs = Math.max(voice * 0.8, mad * 0.7, turn.goes ? 0.8 : 0, moved, chews > 0 ? 1 : 0);
+      dust.visible = crumbs > 0.03;
+      dust.material.uniforms.amount.value = crumbs;
     },
   };
 }

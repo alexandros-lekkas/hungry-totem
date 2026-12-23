@@ -23,6 +23,7 @@ import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
+import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { quality } from './quality';
 import { settings } from '../settings';
@@ -100,6 +101,8 @@ export class View {
   private props: THREE.Mesh[] = [];
   private glows: THREE.Sprite[] = [];
   private totem: Totem = makeTotem();
+  private tempter = new Tempter();
+  private regard = new Regard();
   private match = new THREE.Group();
   private names: THREE.Sprite[] = [];
   private called: string[] = [];
@@ -295,7 +298,7 @@ export class View {
       return mesh;
     });
     this.glows = world.items.map((i) => {
-      const halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#8fb088' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.9));
+      const halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#a89c88' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.9));
       halo.scale.setScalar(1.9);
       // After the sea, which would paint over it.
       halo.renderOrder = 4;
@@ -306,6 +309,9 @@ export class View {
     this.called = world.players.map((p) => p.name);
     this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
     this.guises.begin();
+    // Neither is the totem's other head, which comes up anywhere.
+    this.tempter.begin();
+    this.scene.add(this.tempter.root);
     // Not in `match`: it lies at the middle of the island, and mistHides would take it away far from there.
     this.scene.add(this.guises.root);
     this.night = nightScene(world);
@@ -465,7 +471,7 @@ export class View {
       blow.lerp(new THREE.Vector3(k ? p.x - k.x : 0, 0, k ? p.z - k.z : 0).multiplyScalar(fear / Math.max(d, 0.5)), 1 - Math.exp(-4 * dt));
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
-    this.placeItems(world, dt, time, hunting);
+    this.placeItems(world, me, dt, time, hunting);
     // Backed against a wall, the camera ends up in your own head.
     if (mine && !finale.on && !this.still?.film && this.eye.hidesMe(mine)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
@@ -580,7 +586,7 @@ export class View {
     if (read) this.effects.dots.smoke(renderer, camera, this.dread, this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0);
   }
 
-  private placeItems(world: World, dt: number, time: number, hunting: boolean): void {
+  private placeItems(world: World, me: number, dt: number, time: number, hunting: boolean): void {
     this.talk = Math.max(0, this.talk - dt);
     const ease = 1 - Math.exp(-26 * dt);
     const turn = new THREE.Quaternion();
@@ -632,7 +638,13 @@ export class View {
         glow.position.y += 0.55;
       }
     });
-    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon }, dt, time);
+    const n = world.items.findIndex((i) => i.kind === 'totem');
+    const idol = world.items[n];
+    // The weakest machines get the cards alone.
+    this.tempter.update(world, me, quality.about.level === 'low' || this.finale.on || !!this.still?.film, dt, time, this.camera);
+    if (this.finale.due) this.tempter.take(this.finale.due, this.camera.position, dt, time);
+    const near = idol && this.items[n]?.visible && idol.holder !== IN_BOAT && !this.finale.on ? this.regard.look(world, this.totem.root, idol.holder, this.talk > 0, time) : undefined;
+    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon, near, speaks: true }, dt, time);
   }
 
 
@@ -690,13 +702,15 @@ export class View {
       .map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter(({ q, d }) => d < (hunts ? 5.5 : 9) && (q.x - p.x) * Math.sin(p.aim) + (q.z - p.z) * Math.cos(p.aim) > 0.5 * d).sort((a, b) => a.d - b.d)[0]?.q;
     this.seeThrough(p, near, dt);
     const v = FACED.value;
-    if (near) {
+    // Or the totem while it asks you, but he comes first.
+    const keep = near ?? this.tempter.stands;
+    if (keep) {
       const k = v.z < 0.02 ? 1 : 1 - Math.exp(-14 * dt);
-      v.x += (near.x - v.x) * k;
-      v.y += (near.z - v.y) * k;
+      v.x += (keep.x - v.x) * k;
+      v.y += (keep.z - v.y) * k;
     }
-    v.z += ((near ? 1 : 0) - v.z) * (1 - Math.exp(-(near ? 7 : 3) * dt));
-    if (v.z < 0.01 && !near) v.z = 0;
+    v.z += ((keep ? 1 : 0) - v.z) * (1 - Math.exp(-(keep ? 7 : 3) * dt));
+    if (v.z < 0.01 && !keep) v.z = 0;
   }
 
   private placeLights(world: World, me: number, time: number): void {
@@ -732,6 +746,7 @@ export class View {
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
     const at = idol && this.totem.root.position;
     if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
+    if (this.tempter.light.power > 0) sparks.push(this.tempter.light);
     // What a killer sees by: a cold light over his own shoulders, on his own screen only.
     const mine = world.players[me];
     if (mine?.role === 'killer' && mine.status === 'up' && !this.finale.on) {

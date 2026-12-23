@@ -2,6 +2,7 @@
  * How the totem talks. It mumbles, but the mumble follows the words: one syllable per syllable, the
  * vowels it reads, up at the end of a question, slow and sly on dots, loud on capitals.
  */
+import { LIPS_RATE } from '../render/lips';
 import { RATE, between, blank, filter, finish, hiss, line, mix, pluck, shape, sing, swell, type Rng, type Vowel, type Wave } from './dsp';
 
 interface Syllable {
@@ -18,6 +19,8 @@ export interface Line {
   wave: Wave;
   /** When each syllable starts, in seconds, for anyone who wants to move a mouth. */
   beats: number[];
+  /** How far the mouth is open, LIPS_RATE times a second. */
+  open: Float32Array<ArrayBuffer>;
 }
 
 const SOUNDS: Record<string, Vowel> = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i' };
@@ -61,6 +64,7 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
   const size = [0.7, 0.74, 0.84, 0.74][mood];
   const count = parts.filter((p) => typeof p !== 'number').length || 1;
   const beats: number[] = [];
+  const wide: number[] = [];
   const pieces: [number, Wave, number][] = [];
   let t = 0.03;
   // Now and then it does something else first: smacks its lips, thinks, laughs to itself, sniffs. It means nothing.
@@ -110,6 +114,7 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
     const air = p.before + p.after;
     if (/[sfhzx]/.test(air)) pieces.push([/[sfhzx]/.test(p.before) ? t - 0.05 : t + long - 0.02, shape(filter(hiss(0.09, rng), 'band', /[sc]h/.test(air) ? 2200 : /th/.test(air) ? 1500 : /[szx]/.test(air) ? 3300 : 1800, /[sc]h/.test(air) ? 1.8 : 1.1), swell(0.045, 0.09, 1.8)), (sly ? 0.12 : 0.155) * (/th/.test(air) ? 0.6 : 1)]);
     beats.push(t);
+    wide.push(WIDE[p.vowel] ?? 0.6);
     t += long + (p.last ? 0.028 : 0);
     n++;
     since++;
@@ -122,5 +127,28 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
   const hollow = blank(x.length / RATE);
   for (const [ms, g] of [[3.1, 0.5], [7.4, 0.35], [12.7, 0.22]]) mix(hollow, x, ms / 1000, g);
   mix(x, filter(hollow, 'band', 330, 0.9), 0, 0.9);
-  return { wave: finish(x, shout ? -17 : sly ? -25 : -23.5), beats };
+  const wave = finish(x, shout ? -17 : sly ? -25 : -23.5);
+  return { wave, beats, open: opening(wave, beats, wide) };
+}
+
+/** How far a stone jaw drops for each sound. */
+const WIDE: Record<string, number> = { a: 1, o: 0.8, e: 0.65, u: 0.45, i: 0.4 };
+/** As loud as it is, and as wide as the vowel. */
+function opening(wave: Wave, beats: number[], wide: number[]): Float32Array<ArrayBuffer> {
+  const step = Math.floor(RATE / LIPS_RATE);
+  const out = new Float32Array(Math.ceil(wave.length / step));
+  let top = 1e-6;
+  for (let i = 0; i < out.length; i++) {
+    let sum = 0;
+    // Every fourth point will do.
+    for (let j = i * step; j < Math.min(wave.length, (i + 1) * step); j += 4) sum += wave[j] * wave[j];
+    out[i] = Math.sqrt((sum * 4) / step);
+    top = Math.max(top, out[i]);
+  }
+  let n = -1;
+  for (let i = 0; i < out.length; i++) {
+    while (n + 1 < beats.length && beats[n + 1] <= i / LIPS_RATE) n++;
+    out[i] = Math.min(1, (out[i] / top) * 1.5) * (n < 0 ? 0.3 : wide[n]);
+  }
+  return out;
 }

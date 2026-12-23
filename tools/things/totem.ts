@@ -5,7 +5,7 @@ import { abs, around, blend, col, dice, facing, floor, hash, hit, hypot, max, mi
 const STONE = col('#6c636b'), PALE = col('#9a9092'), DEEP = col('#322c34'), WARMER = col('#74625c'), BLACK = col('#070608');
 const MOSS = col('#3b4e29'), MOSS_TIP = col('#5d7039'), MOSS_DEEP = col('#16220f');
 
-/** Bones: 0 stone, 1 jaw, 2 and 3 what glows far inside the eyes, 4 what drips. The left one of each pair is on +x. Pivots are in things.ts. */
+/** Bones: 5 the head, 6 what grows from the collar up to it, 0 the collar, 1 jaw, 2 and 3 what glows far inside the eyes, 4 what drips. The left one of each pair is on +x. Pivots are in things.ts. */
 const EYE: V = [0.19, 0.886, 0.16];
 
 /** The larger of many distances, with the edges between them broken by `k`. */
@@ -25,7 +25,7 @@ const chisel = (k: number, ...planes: [n: V, at: V][]): Shape => {
 export function totem(old = false, hairs = 1): Thing {
   const roll = dice(old ? 5 : 3);
   // --- The head: flat planes, a little out of true, narrower above ---
-  const block = chisel(0.06, [[0, -1, 0], [0, 0.08, 0]],
+  const block = chisel(0.06, [[0, -1, 0], [0, old ? 0.08 : 0.2, 0]],
     [[0.02, 0.11, 1], [0, 0.3, 0.425]], [[-0.01, 0.1, -1], [0, 0.3, -0.42]], [[1, 0.13, 0.02], [0.475, 0.3, 0]], [[-1, 0.12, -0.03], [-0.475, 0.3, 0]],
     [[1, 0.12, 1.0], [0.435, 0.3, 0.385]], [[-1, 0.13, 0.9], [-0.44, 0.3, 0.385]], [[1, 0.1, -1.1], [0.425, 0.3, -0.37]], [[-1, 0.1, -1], [-0.425, 0.3, -0.37]],
     [[0.05, 1, 0.02], [0, 1.27, 0]], [[0.05, 1, 0.6], [0, 1.225, 0.2]], [[0.62, 1, 0.1], [0.24, 1.2, 0]], [[-0.55, 1, 0.1], [-0.26, 1.2, 0]], [[0, 1, -0.55], [0, 1.22, -0.2]], [[1, 0.8, 0.9], [0.31, 1.12, 0.24]], [[-1, 0.9, 0.8], [-0.31, 1.12, 0.25]]);
@@ -48,7 +48,7 @@ export function totem(old = false, hairs = 1): Thing {
   const lipTop = (x: number) => 0.655 - 1.62 * x * x + jag(x, 3.35);
   const lipLow = (x: number) => 0.474 - 0.62 * x * x + jag(x, 8.8) * 0.4;
   /** Half as wide as the slab is at this height: it stands on a broad foot. */
-  const chin = (y: number) => 0.262 + max(0, 0.45 - y) * 0.3;
+  const chin = (y: number) => 0.262 + max(0, 0.45 - max(y, old ? 0 : 0.24)) * 0.3;
   // Behind the slab it goes on down, so that there is room for it to move. The corners hook down past it.
   const mouth: Shape = (x, y, z) => max((y - lipTop(x)) * 0.7, min(max(abs(x) - 0.335, (lipTop(x) - 0.062 + abs(x) * 0.06 - y) * 0.7, 0.3 - z), max(abs(x) - chin(y) - 0.01, min(max(0.02 - z, 0.4 - y), max(0.17 - z, 0.3 - y)))));
   const crack = (seed: number, x0: number, y0: number, lean: number): Shape => (x, y, z) => abs((x - x0) + (y - y0) * lean + (noise(seed, y * 7, z * 4) - 0.5) * 0.12 + (abs(((y * 9 + seed) % 1 + 1) % 1 - 0.5) - 0.25) * 0.045);
@@ -83,7 +83,7 @@ export function totem(old = false, hairs = 1): Thing {
   const holed = cut(cut(head, cut(niche, ear)), mouth);
   const carved = near(block, groove(groove(groove(holed, joints, 0.02, 0.02), cracks, old ? 0.021 : 0.018, old ? 0.034 : 0.026), carve, 0.03, 0.034));
   // --- The slab for a lower lip ---
-  const jaw = near(block, grow(both(grow(block, (x, y) => 0.012 + 0.03 * smooth(0.16, 0.02, lipLow(x) - y) * smooth(0.3, 0.1, abs(x))), (x, y, z) => max((y - lipLow(x)) * 0.9, abs(x) - chin(y), 0.17 - y, 0.2 - z)), swell));
+  const jaw = near(block, grow(both(grow(block, (x, y) => 0.012 + 0.03 * smooth(0.16, 0.02, lipLow(x) - y) * smooth(0.3, 0.1, abs(x))), (x, y, z) => max((y - lipLow(x)) * 0.9, abs(x) - chin(y), (old ? 0.17 : 0.09) - y, 0.2 - z)), swell));
   // --- The collar: big cut stones ---
   const TURNS = 7;
   const slot = (x: number, z: number) => Math.atan2(x, z) / 6.2832 * TURNS + TURNS + 0.62;
@@ -219,6 +219,8 @@ export function totem(old = false, hairs = 1): Thing {
     return { color: c.multiplyScalar(dark), rough: 0.84, glow: mark * 0.08, crack: own ? 0 : max(smooth(0.013, 0.003, cracks(p.x, p.y, p.z)) * smooth(0.28, 0.33, p.y), mark * 0.45) };
   };
   const plain = stone();
+  /** Far back in the dark something smoulders, round the coal. */
+  const smoulder = (p: Spot) => old || p.z > 0.3 ? 0 : Math.exp(-(((abs(p.x) - EYE[0]) / 0.07) ** 2 + ((p.y - EYE[1]) / 0.07) ** 2));
   const headPaint = (p: Spot): Paint => {
     const made = plain(p);
     // Black inside. A breath of green is left in the bottom of the eyes, as in old wells.
@@ -226,7 +228,7 @@ export function totem(old = false, hairs = 1): Thing {
     const gap = smooth(0.012, -0.004, mouth(p.x, p.y, p.z) - 0.004) * smooth(0.405, 0.33, p.z);
     return { ...made, color: blend(blend(made.color, blend(BLACK, MOSS_DEEP, smooth(0.2, 0.32, p.z) * 0.7), eye * 0.96), BLACK, gap * 0.96), rough: mixn(0.84, 1, max(eye, gap)),
       // The light never reaches the dark. It only touches the inner rim, from below.
-      glow: (made.glow ?? 0) + smooth(0.012, 0, sockets(p.x, p.y, p.z)) * smooth(0.27, 0.36, p.z) * smooth(0.43, 0.39, p.z) * 0.3, crack: (made.crack ?? 0) * (1 - max(eye, gap)) + gap * 0.2 * smooth(0.12, 0.02, p.z) * smooth(0.62, 0.45, p.y) };
+      glow: (made.glow ?? 0) + smooth(0.012, 0, sockets(p.x, p.y, p.z)) * smooth(0.27, 0.36, p.z) * smooth(0.43, 0.39, p.z) * (old ? 0.3 : 0.2) + eye * smoulder(p), crack: (made.crack ?? 0) * (1 - max(eye, gap)) + gap * 0.2 * smooth(0.12, 0.02, p.z) * smooth(0.62, 0.45, p.y) };
   };
   const mossPaint = (p: Spot & { tip?: number }): Paint => {
     let c = blend(MOSS_DEEP, MOSS, p.tip === undefined ? 0.15 + smooth(0.05, 0.6, cushion(p.x, p.y, p.z)) * 0.8 : mixn(0.3, 1, smooth(0, 0.6, p.tip)));
@@ -234,13 +236,13 @@ export function totem(old = false, hairs = 1): Thing {
     return { color: c.multiplyScalar(mixn(0.84, 1.08, noise(p.x * 7, p.y * 7, p.z * 7))), rough: 1 };
   };
   /** Not a pupil: a coal, round and small, far back in the dark. */
-  const coal = (s: number): Shape => egg([EYE[0] * s, EYE[1], EYE[2]], [0.017, 0.017, 0.011]);
+  const coal = (s: number): Shape => egg([EYE[0] * s, EYE[1], EYE[2]], old ? [0.017, 0.017, 0.011] : [0.012, 0.012, 0.009]);
   const cell = 0.0092;
   const parts: Part[] = [
-    { shape: carved, paint: headPaint, loose: 2.2 },
+    { shape: carved, paint: headPaint, bone: old ? 0 : 5, loose: 2.2 },
     { shape: base, paint: stone(0.92), loose: 3.4 },
-    { shape: moss, paint: mossPaint, loose: 3.2 },
-    { shape: moss, tufts, paint: mossPaint, clear: true, shade: 0.55 },
+    { shape: moss, paint: mossPaint, bone: old ? 0 : 6, loose: 3.2 },
+    { shape: moss, tufts, paint: mossPaint, bone: old ? 0 : 6, clear: true, shade: 0.55 },
     { shape: jaw, paint: stone(0.97, jaw), bone: 1, loose: 2.6 },
     // What runs out of the gap when it is hungry. The old one ran dry long ago.
     ...(old ? [] : [{ shape: melt(0.02, limb([0.13, 0.475, 0.455], [0.13, 0.36, 0.474], 0.008, 0.006), egg([0.13, 0.352, 0.475], [0.011, 0.018, 0.011])), paint: () => ({ color: col('#0d0f0a'), rough: 0.1, glow: 0.25 }), bone: 4, clear: true, cell: 0.006, loose: 0.8 }] as Part[]),

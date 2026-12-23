@@ -1,4 +1,5 @@
 /** All sound is made in code, so there are no files to load. This is the way in: the rest is in src/audio/. */
+import { mouthing } from './render/lips';
 import { Ambience, type Creature } from './audio/ambience';
 import { RATE } from './audio/dsp';
 import { Bored } from './audio/bored';
@@ -323,6 +324,9 @@ export class Sound {
     // Farther off it carries by some magic, or it would be gone at forty metres and in your head at forty-one.
     this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain: mine ? gain : gain * 0.5, wait } : { at: totem, near: 5 + 9 * clamp((away - 12) / 28, 0, 1), far: 90, gain, wait });
     if (!this.speech) return;
+    const { speech } = this;
+    const from = mix.now + wait;
+    mouthing(said.open, () => mix.now - from, () => speech.over || this.speech !== speech);
     // While it talks the engine and his steps make room for it.
     if (away < 12) this.foley.tame = mix.now + wait + buffer.duration;
     if (this.running && world.sailing > 0) { this.running.fade(0.6, 0.15); this.bowed = mix.now + wait + buffer.duration; }

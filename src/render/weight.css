@@ -48,3 +48,13 @@
   .fingers #bargain .offer { bottom: 26%; }
 }
 @media (max-height: 380px) and (max-width: 600px) { .fingers #bargain .offer { margin-left: 8px; gap: 8px; } }
+/* The totem itself asks (tempter.ts): its face stands between the cards, all three together beside your body. Without it they hang as above. */
+#hud #bargain.faced .offer { left: calc(50% - 1vh); right: auto; bottom: 25%; translate: none; gap: clamp(150px, 28vh, 250px); transform-origin: 0 100%; }
+@media (max-width: 1400px) { body:not(.fingers) #hud #bargain.faced .offer { scale: 0.92; } }
+@media (max-width: 1240px) { body:not(.fingers) #hud #bargain.faced .offer { scale: 0.78; } }
+@media (max-width: 960px) { body:not(.fingers) #hud #bargain.faced .offer { left: auto; right: var(--right); scale: 0.66; transform-origin: 100% 100%; } }
+.fingers #hud #bargain.faced .offer { bottom: 26%; gap: 24vh; }
+/* Upright: over your head, where its face is. */
+@media (orientation: portrait) { .fingers #hud #bargain.faced .offer { left: 50%; top: 36%; bottom: auto; translate: -50% 0; gap: min(38vw, 28vh); scale: 0.86; transform-origin: 50% 0; } }
+/* Lying down: between you and the fist. */
+@media (max-height: 460px) and (orientation: landscape) { .fingers #hud #bargain.faced .offer { left: 50%; bottom: 22%; gap: 112px; scale: 0.82; } }
