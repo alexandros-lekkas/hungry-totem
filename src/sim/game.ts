@@ -4,7 +4,7 @@
  */
 import {
   BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, SOLIDS, TRAILS,
-  buildIsland, clamp, clearLine, dist, floorAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
+  LOCKS, buildIsland, clamp, clearLine, dist, floorAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
   type Decor, type Vec2,
 } from './island';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
@@ -15,9 +15,10 @@ import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
-import { Prowl, bound, unarmed } from './prowl';
+import { Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
+import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { Story, type Mood, type Sign } from '../story';
@@ -65,6 +66,8 @@ export interface Player extends Mover {
   under: number;
   /** Has finished loading. Everybody starts together. */
   here: boolean;
+  /** Seconds for which there is still paint on their hands (vaults.ts). */
+  paint: number;
 }
 
 export interface Item extends Vec2 {
@@ -91,6 +94,7 @@ export const IN_BOAT = -2;
 export const GONE = -3;
 /** What E is held for when it is the night's own business. */
 const TWIST = -4;
+const VAULT = -5;
 
 export type GameEvent =
   /** Said to one player: how hungry the totem sounds, 0 to 3, or something written down. */
@@ -111,6 +115,7 @@ export type SoundName =
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
   | 'rattle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
+  | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack'
   | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
 
 export type Phase = 'reveal' | 'play' | 'over';
@@ -140,6 +145,8 @@ export interface World {
   lesson?: Lesson;
   /** What is different tonight (twists/). */
   twist?: Twist;
+  /** Parts behind locks (vaults.ts), in the order of LOCKS. */
+  vaults?: Vault[];
 }
 
 /** Who you are can be read for this long. Whoever is still loading then is waited for a little longer. */
@@ -268,6 +275,7 @@ export class Game {
   private whole = 0;
   private twists = new Twists(this, () => this.rng());
   readonly musket = new Musket();
+  readonly vaults = new Vaults(this, () => this.rng());
 
   /** Guests are told `map` but never `seed`, which would give the roles away. */
   constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName) {
@@ -292,6 +300,10 @@ export class Game {
       nests: [],
     };
     if (twist) this.world.twist = firstTwist(twist, this.world.items);
+    if (LOCKS.length) {
+      this.world.vaults = firstVaults(this.world.items, () => this.rng());
+      this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
+    }
     this.world.nests = firstNests(this.world);
     this.placePlayers();
     Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
@@ -319,7 +331,7 @@ export class Game {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot,
+      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0,
     };
   }
 
@@ -344,7 +356,7 @@ export class Game {
       const a = this.rng() * Math.PI * 2;
       const d = 1.5 + this.rng() * (far + i * 0.12);
       const spot = { x: place.x + Math.cos(a) * d, z: place.z + Math.sin(a) * d };
-      if (isBlocked(spot.x, spot.z) || landHeight(spot.x, spot.z) < 0.25) continue;
+      if (isBlocked(spot.x, spot.z) || landHeight(spot.x, spot.z) < 0.25 || caged(spot)) continue;
       return { ...spot, y: floorAt(spot.x, spot.z, landHeight(spot.x, spot.z) + 0.5, 0.3).y };
     }
     return { x: place.x, z: place.z, y: floorAt(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3).y };
@@ -358,7 +370,8 @@ export class Game {
     const items: Item[] = [];
     const add = (kind: ItemKind, place: Vec2, reach: number) => {
       const s = this.spotNear(place, reach);
-      items.push({ ...this.thing(kind, s, items.length), stuck: kind === 'fuel can' ? LOCK : kind === 'propeller' ? JAM : 0 });
+      // On an island with a cage the can needs no chain.
+      items.push({ ...this.thing(kind, s, items.length), stuck: kind === 'fuel can' && !LOCKS.length ? LOCK : kind === 'propeller' ? JAM : 0 });
     };
     // Worth a trip, but not to the other end of the island and back.
     const out = PLACES.filter((p) => p !== DOCK && p !== CAMP && dist(p, DOCK) > 60).sort((a, b) => dist(a, DOCK) - dist(b, DOCK));
@@ -420,7 +433,17 @@ export class Game {
     return this.world.items.filter(isPart);
   }
 
-  private sound(name: SoundName, at: Vec2): void {
+  /** Something got the crew further. */
+  progress(): void {
+    this.sinceProgress = 0;
+  }
+
+  /** Only the killer is told. */
+  reveal(at: Vec2): void {
+    this.ping(at, 'reveal');
+  }
+
+  sound(name: SoundName, at: Vec2): void {
     this.events.push({ type: 'sound', name, x: at.x, z: at.z });
   }
 
@@ -530,6 +553,7 @@ export class Game {
     if (w.phase === 'reveal' && w.time >= (w.players.every((p) => p.here || p.bot) ? REVEAL_TIME : LONGEST_WAIT)) w.phase = 'play';
     this.moveHeld();
     jostle(w.players, dt);
+    this.physics.doors(vaultSolids(w));
     this.physics.step(w.props, w.items, ON_GROUND);
     setMovable(looseSolids(w));
     this.flyingThings(dt);
@@ -555,6 +579,7 @@ export class Game {
       for (const q of w.players) this.cranking.add(q.id);
       this.ping(BOAT, 'boat');
     }
+    this.vaults.step(dt);
     if (w.sailing > 0) {
       // It never leaves empty: it waits for the first one aboard.
       w.sailing = Math.max(TICK, w.sailing - dt);
@@ -685,7 +710,7 @@ export class Game {
           p.cooldown = 0.1;
           this.eager.set(p.id, 0.3);
         } else if (p.role === 'killer') {
-          p.windup = 0.3;
+          p.windup = STRIKE;
           p.cooldown = 1.1;
           this.sound('swing', p);
         } else this.jab(p);
@@ -831,7 +856,7 @@ export class Game {
       const d = dist(o, p);
       return d < far && Math.abs(o.y - p.y) < 1.7 && (d < 0.4 || (sin * (o.x - p.x) + cos * (o.z - p.z)) / d > 0.35);
     };
-    const q = this.world.players.filter((o) => o !== p && o.status === 'up' && o.hiding < 0 && o.limp <= 0 && inFront(o, 1.15 + radiusOf(o)) && canTouch(p, o))
+    const q = this.world.players.filter((o) => o !== p && o.status === 'up' && o.hiding < 0 && o.limp <= 0 && inFront(o, 1.15 + radiusOf(o)) && canTouch(p, o) && !barred(this.world, p, o))
       .sort((a, b) => dist(a, p) - dist(b, p))[0];
     if (q) {
       this.sound('punch', q);
@@ -862,6 +887,7 @@ export class Game {
       this.sound('snap', snare);
       return;
     }
+    if (this.vaults.punch(p)) return;
     const chained = this.world.items.find((i) => isLocked(i) && i.holder === ON_GROUND && inFront(i, 1.9));
     if (chained) {
       chained.stuck--;
@@ -931,8 +957,13 @@ export class Game {
       this.holding.set(p.id, TWIST);
       return;
     }
+    if (input.use && !input.tapUse && this.vaults.hold(p, this.holding.get(p.id) === VAULT ? p.hold : 0, TICK)) {
+      p.hold = this.holding.get(p.id) === VAULT ? p.hold + TICK : TICK;
+      this.holding.set(p.id, VAULT);
+      return;
+    }
     p.hold = 0;
-    if (!input.tapUse || this.twists.tap(p)) return;
+    if (!input.tapUse || this.twists.tap(p) || this.vaults.tap(p)) return;
 
     const stuck = p.role === 'killer' ? undefined : w.players.find((q) => q !== p && q.snared > 0 && reach(p, q) < REACH);
     if (stuck) {
@@ -1016,7 +1047,7 @@ export class Game {
     if (isFood(item)) return p.food < 3;
     if (item.kind === 'powder') return p.role !== 'killer' && p.powder < 1;
     if (isPart(item) && (p.role === 'killer' || item.stuck > 0)) return false;
-    return p.carry < 0;
+    return p.carry < 0 && !barred(this.world, p, item);
   }
 
   private release(p: Player, push: number, lift: number): void {
@@ -1128,22 +1159,20 @@ export class Game {
 
   // --- Fighting --------------------------------------------------------------
 
+  /** Where a killer who plays from afar saw the others when his blow came down. The host knows (session.ts). */
+  seenBy?: (id: number) => ((q: Player) => { x: number; y: number; z: number }) | undefined;
+
   private swing(killer: Player): void {
     if (killer.stun > 0 || killer.status !== 'up' || killer.limp > 0) return;
     killer.swings++;
-    const target = this.world.players
-      .filter((q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && dist(q, killer) < 2.75 && Math.abs(q.y - killer.y) < 2 && canTouch(killer, q))
-      .filter((q) => {
-        const facing = Math.sin(killer.aim) * (q.x - killer.x) + Math.cos(killer.aim) * (q.z - killer.z);
-        // At arm's length he cannot miss, unless you are behind him.
-        const d = dist(q, killer);
-        return facing > (d < 1.7 ? -0.2 : 0.2) * d;
-      })
-      .sort((a, b) => dist(a, killer) - dist(b, killer))[0];
+    const target = struckBy(this.world, killer, this.seenBy?.(killer.id));
     if (target) {
       this.prowl.landed(killer);
       this.hurt(target, killer);
-    } else this.prowl.missed(killer);
+    } else {
+      this.vaults.smash(killer);
+      this.prowl.missed(killer);
+    }
     // The swing also sends crates flying.
     this.world.props.forEach((o, i) => {
       const d = dist(o, killer);
@@ -1443,7 +1472,7 @@ export class Game {
     for (; far < LONG_LINE && !hit; far += 0.3) {
       const at = { x: p.x + sin * far, z: p.z + cos * far };
       if (!lineHolds(p, at.x, at.z, far) || !clearLine({ ...p, y }, at)) break;
-      hit = this.world.players.find((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && dist(q, at) < 0.85 && Math.abs(q.y - y + 1.2) < 2.2);
+      hit = this.world.players.find((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && dist(q, at) < 0.85 && Math.abs(q.y - y + 1.2) < 2.2 && canTouch(p, q) && !barred(this.world, p, q));
     }
     this.events.push({ type: 'hook', x: p.x, y, z: p.z, tx: p.x + sin * far, ty: hit ? hit.y + 0.8 : y, tz: p.z + cos * far, hit: hit?.id ?? -1 });
     this.sound('hook', p);

@@ -1,4 +1,5 @@
 /** The furniture, temples and small unnamed places of sim/landmarks.ts and sim/nooks.ts, and the scenery only they use. */
+import { cupboard } from './interiors';
 import type { Block, Roof } from '../sim/island';
 import { Clay, type Chunk, type P3 } from './clay';
 import { CANVAS, IRON, MOSSY, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
@@ -34,7 +35,7 @@ export function plain(c: Clay, blocks: Block[]): void {
       // Low walls stand on a row of stones that is half in the ground.
       if (s[1] < 1.7 && b.y - b.hy > -0.75 && b.y < 1.2 && s[1] > 0.7) c.stones([b.x, b.y - b.hy - 0.1, b.z], [s[0] + 0.16, 0.6, s[2] + 0.2], { turn: b.turn, color, size: 0.9, rough: 0.04, rows: 1 });
       const long = Math.max(b.hx, b.hz);
-      if (long > 0.9) c.at([b.x, b.y + b.hy - 0.03, b.z], b.turn + (b.hz > b.hx ? Math.PI / 2 : 0), () => {
+      if (long > 0.9 && s[0] * s[2] < 40) c.at([b.x, b.y + b.hy - 0.03, b.z], b.turn + (b.hz > b.hx ? Math.PI / 2 : 0), () => {
         const edge = Math.min(b.hx, b.hz) * 0.7;
         const from = c.rand(-long, long * 0.2);
         for (const k of [-1, 1]) if (c.chance(0.75)) c.moss([from, 0, k * edge], [from + c.rand(0.5, 1.1) * long, 0, k * edge], Math.min(0.17, edge * 0.5), 0.35);
@@ -43,6 +44,7 @@ export function plain(c: Clay, blocks: Block[]): void {
     }
     if (chair(c, b)) continue;
     const [color, pattern] = PAINT[b.color] ?? [b.color, PLASTER];
+    if (Math.abs(b.hz - 0.31) < 1e-6 && b.hy > 0.29 && b.hx > 0.25) { cupboard(c, b, color); continue; }
     const small = Math.min(...s);
     const look: Chunk = { color, pattern, bevel: Math.min(0.06, small * 0.3), rough: pattern === PLANKS && small > 0.1 ? 0.012 : 0 };
     c.at([b.x, b.y, b.z], b.turn, () => {

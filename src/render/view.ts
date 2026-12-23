@@ -24,11 +24,12 @@ import { Finale } from './finale';
 import { Fit } from './fit';
 import { quality } from './quality';
 import { settings } from '../settings';
-import { PLAIN } from './surface';
+import { PLAIN, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { breathe, warm } from './warm';
 import { nightScene, type Night } from './twists';
+import { VaultScene } from './vaults';
 import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
 
@@ -53,6 +54,7 @@ interface Spark {
   z: number;
   power: number;
   color?: THREE.Color;
+  reach?: number;
   /** Which lamp it is, so its flicker stays its own. */
   flame?: number;
 }
@@ -127,6 +129,7 @@ export class View {
   private drawn = false;
   private clues = new Clues();
   private night?: Night;
+  private vaults?: VaultScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
     const { renderer, post, moon, ambient, fog } = this;
@@ -136,7 +139,7 @@ export class View {
   /** For interact.ts, which lights what can be used. */
   get touchables() {
     const { scene, items, props, people } = this;
-    return { scene, items, props, people };
+    return { scene, items, props, people, lock: (id: number) => this.vaults?.thing(id) };
   }
 
   /** For pictures: look from one place at another instead of following the player. */
@@ -255,6 +258,9 @@ export class View {
     this.night = nightScene(world);
     // Not with the loose things, which the mist hides when their middle is far away: this moves about inside.
     if (this.night) this.scene.add(this.night.root);
+    this.vaults?.dispose();
+    this.vaults = new VaultScene(world);
+    this.scene.add(this.vaults.root);
     this.red = 0;
     this.eye.begin();
     const { people: bodies, items, props, boat, camera, lights } = this;
@@ -323,6 +329,7 @@ export class View {
     const { maw } = this.guises;
     if (maw.quake) this.eye.jolt(maw.quake);
     // The camera first: what you hold hangs from it.
+    this.eye.regard = world.players[me] && this.vaults?.regard(world, world.players[me]);
     this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
     if (!this.still) finale.shoot(this.camera, time);
     // The boat before the people, who may sit in it.
@@ -383,6 +390,7 @@ export class View {
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
+    this.vaults?.update(world, this.camera, dt, time);
     this.placeLights(world, me, time);
 
     if (this.still) {
@@ -395,6 +403,8 @@ export class View {
     const cam = this.camera.position;
     tread(world.players, cam, dt);
     this.land.update(this.camera, mine ?? cam, time);
+    // The bush you hide in stays, though the camera is behind you.
+    if (mine && mine.hiding >= 0) SEEN.value.set(cam.x, cam.z);
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
     const { haze, red, time: clock } = this.sky.material.uniforms;
     haze.value.copy(this.fog.color);
@@ -532,7 +542,7 @@ export class View {
     const sparks: Spark[] = [];
     LAMPS.forEach((l, flame) => {
       // Taken in long before it shines, or it would push another out as it comes.
-      if (Math.abs(l.x - centre.x) < 46 && Math.abs(l.z - centre.z) < 46) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE, flame } : { ...l, power: 10, flame });
+      if (Math.abs(l.x - centre.x) < 46 && Math.abs(l.z - centre.z) < 46) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE, flame } : { power: 10, ...l, flame });
     });
     world.players.forEach((p, i) => {
       if (!p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
@@ -555,6 +565,7 @@ export class View {
     sparks.push(...gunSparks(world));
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
+    if (this.vaults) sparks.push(...this.vaults.sparks);
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);
     // Only so many shine at once. The strong ones come first, and each is dark by the time another takes its place, so none jumps on or off.
     const rank = (s: Spark) => far(s) * Math.sqrt(10 / Math.max(s.power, 1));
@@ -570,7 +581,7 @@ export class View {
         light.color.copy(s.color ?? WARM);
         light.position.set(s.x, s.y, s.z);
         // shade.ts knows the campfire by its reach.
-        light.distance = s.color === FIRE ? 9 : 7.5;
+        light.distance = s.color === FIRE ? 9 : s.reach ?? 7.5;
       }
     });
     if (!this.post) return;
@@ -581,7 +592,7 @@ export class View {
     // For the killer: the people.
     const hunts = world.players[me]?.role === 'killer';
     const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : 9), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
-    const far2 = [...LAMPS.map((l) => ({ ...l, power: 14 })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
+    const far2 = [...LAMPS.map((l) => ({ ...l, power: 1.4 * (l.power ?? 10) })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
     // Always the same number, or a sign that comes or goes would switch a lamp. Whatever is next to be left out has faded by then.
     const most = Math.max(0, Math.min(6, 9 - signs.length));
     const edge = Math.min(75, far2[most]?.d ?? 75);

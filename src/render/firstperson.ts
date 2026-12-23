@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { clamp } from '../sim/island';
-import { Pose, angleBetween } from '../sim/move';
+import { Pose, angleBetween, WALK } from '../sim/move';
 import { HELD, type Body as Shape } from './bodies';
 import { OwnArms } from './ownarms';
 import { OwnSigns } from './ownsigns';
@@ -352,8 +352,8 @@ export class FirstPerson {
     const big = m.isKiller;
     const ground = p.grounded && p.status === 'up' && p.pose !== Pose.swim ? 1 : 0;
     const swim = p.pose === Pose.swim ? 1 : 0;
-    this.pace += (ground * min(1, p.speed / 5) - this.pace) * (1 - exp(-9 * dt));
-    this.run += (ground * step(5.2, 6.6, p.speed) - this.run) * (1 - exp(-7 * dt));
+    this.pace += (ground * min(1, p.speed / WALK) - this.pace) * (1 - exp(-9 * dt));
+    this.run += (ground * step(4.7, 6.5, p.speed) - this.run) * (1 - exp(-7 * dt));
     const body: Body = {
       turn: clamp(angleBetween(this.yaw, yaw) / h, -7, 7), nod: clamp((pitch - this.pitch) / h, -5, 5),
       gait: swim ? time * 2.1 : m.cycle * PI * 2, pace: max(this.pace, swim * 0.8), run: this.run,

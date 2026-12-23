@@ -39,7 +39,7 @@ const TIRED = 32;
 const DEEP = 20;
 export const GIRTH = 1.05;
 /** How far each noise carries to its ears when it is awake. Asleep it is half as much. */
-const NOISE: Record<string, number> = { punch: 16, hit: 18, clang: 34, thud: 15, splash: 12, yell: 40, engine: 34, rattle: 22, honk: 34, snap: 30, pull: 18, revive: 12, boo: 16, bounce: 14, unlock: 16, squeak: 10, throw: 9, install: 14 };
+const NOISE: Record<string, number> = { punch: 16, hit: 18, clang: 34, bars: 30, gate: 24, gatefall: 32, wreck: 36, crack: 20, thud: 15, splash: 12, yell: 40, engine: 34, rattle: 22, honk: 34, snap: 30, pull: 18, revive: 12, boo: 16, bounce: 14, unlock: 16, squeak: 10, throw: 9, install: 14 };
 
 export function beastAt(t: Beast, time: number): Vec2 | undefined {
   if (!t.at) return undefined;

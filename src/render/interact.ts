@@ -21,6 +21,8 @@ export interface Touchables {
   items: THREE.Object3D[];
   props: THREE.Object3D[];
   people: { root: THREE.Object3D }[];
+  /** Drums, covers and gates of the locked houses. */
+  lock?(id: number): THREE.Object3D | undefined;
 }
 interface Eye {
   touchables: Touchables;
@@ -470,6 +472,7 @@ export class Interact {
     if (on.kind === 'item') return items[on.id];
     if (on.kind === 'prop') return props[on.id];
     if (on.kind === 'person') return people[on.id]?.root;
+    if (on.kind === 'vault') return this.eye.touchables.lock?.(on.id);
     if (on.kind !== 'spot') return undefined;
     let made = this.spots.get(on.id);
     if (!made) {

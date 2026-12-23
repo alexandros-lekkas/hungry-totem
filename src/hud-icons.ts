@@ -54,6 +54,9 @@ const DRAWN = {
 } as const;
 
 const FLAT = {
+  turn: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
+  smudge: '<path d="M10 11c9-6 13 5 22-1M8 22c10-6 15 6 28 0M13 33c8-5 12 4 20 0" stroke-width="6.500"/><path d="M36 22v13M20 33v9" stroke-width="4"/>',
+  pull: '<path d="M8 9h32M12 9c-1 10 1 17 0 25 8-5 14 4 24-1-1-8 1-15 0-24" /><path d="M24 17v17M17.500 28L24 35l6.500-7" stroke-width="4.400"/>',
   take: '<path d="M15 27V13a3 3 0 0 1 6 0v9-13a3 3 0 0 1 6 0v13-10a3 3 0 0 1 6 0v11-6a3 3 0 0 1 6 0v12c0 8-5 14-13 14-7 0-9-3-12-8l-6-9c-2-4 3-6 5-4z" fill="currentColor" stroke-width="1"/>',
   fist: '<path d="M9 21a6 6 0 0 1 6-6h17a7 7 0 0 1 7 7v7c0 7-5 12-12 12h-7C13 41 9 37 9 31z" fill="currentColor" stroke-width="1"/><g stroke="#13202a" stroke-width="2.6"><path d="M16.5 15.5v9M24 15.5v9M31.5 15.5v9M10 28h15a4 4 0 0 0 0-3.5"/></g>',
   claw: '<path d="M30 5v9c10 3 12 12 8 19-5 9-19 9-24-3" stroke-width="5.4"/><path d="M23 5h14" stroke-width="6.5"/>',

@@ -6,17 +6,18 @@ import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
-import { BOAT, HIDING_SPOTS, dist, landHeight, type Vec2 } from './island';
+import { BOAT, HIDING_SPOTS, LOCKS, dist, landHeight, type Vec2 } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { lineHolds } from './gimmick';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
+import { SMEAR, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, touchFor } from './vaults';
 import { crateFor, type Drop } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
 
 export type Key = 'E' | 'F' | 'G' | 'Space' | 'hit' | 'grab';
 /** The thing itself, so it can be lit. */
-export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self'; id: number };
+export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self' | 'vault'; id: number };
 
 export interface Offer {
   key: Key;
@@ -60,6 +61,7 @@ const facing = (p: Player, o: Vec2) => Math.abs(angleBetween(p.aim, Math.atan2(o
 export const frozen = (world: World, p: Player) => world.phase !== 'play' || p.limp > 0 || unarmed(world, p);
 const canTake = (p: Player, i: Item) => i.kind !== 'snare' && (i.kind === 'bandage' ? p.role !== 'killer' && p.hp < 3
   : isFood(i) ? p.food < 3 : i.kind === 'powder' ? p.role !== 'killer' && p.powder < 1 : p.carry < 0 && !(isPart(i) && (p.role === 'killer' || i.stuck > 0)));
+const through = (world: World, p: Player) => (i: Item) => !barred(world, p, i);
 const boatReady = (world: World) => (world.lesson?.step ?? 'engine') === 'engine' && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT);
 const atBoat = (): Offer['at'] => ({ x: BOAT.x, z: BOAT.z, y: 1.9 });
 
@@ -71,7 +73,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   // Shot by a friend, nobody can do anything for a moment.
   if (frozen(world, p) || (p.stun > 0.3 && p.role !== 'killer')) return undefined;
   const self = { kind: 'self', id: p.id } as const;
-  const near = lies(p);
+  const [open, close] = [through(world, p), lies(p)];
+  const near = (i: Item) => close(i) && open(i);
   if (p.status === 'down') {
     const i = p.heldBy < 0 ? nearest(world.items.filter((o) => o.kind === 'bandage' && near(o)), p) : undefined;
     return i && { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: 'heart', uses: 'bandage', text: 'Heal' };
@@ -92,6 +95,21 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };
     }
     if (atHelm(p) && world.sailing <= 0 && boatReady(world)) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'run', hold: true, share: world.engine, text: 'Hold to start' };
+    const touch = touchFor(world, p);
+    if (touch) {
+      const l = LOCKS[touch.vault];
+      const on = { kind: 'vault', id: touch.vault * 10 + (touch.do === 'turn' ? touch.drum : touch.do === 'pull' ? 3 + touch.cover : 6) } as const;
+      if (touch.do === 'turn') return { key: 'E', on, at: { ...drumAt(l, touch.drum), y: l.y + 1.72 }, does: 'turn', text: 'Turn' };
+      if (touch.do === 'pull') return { key: 'E', on, at: coverAt(l, touch.cover), does: 'pull', lesson: 'cover', text: 'Pull it off' };
+      // Anybody could. It says so only to somebody who stays and looks at it.
+      return { key: 'E', on, at: { ...coverAt(l, world.vaults![touch.vault].under), y: l.y + 1 }, does: 'smudge', hold: true, extra: true, dark: true, share: p.hold / SMEAR, text: 'Hold to paint over it' };
+    }
+    const blow = held ? undefined : blowAt(world, p);
+    // Shut in, or a lock that has begun to give way: only then is hitting it worth a sign.
+    if (blow && (blow.on === 'boards' || world.vaults![blow.vault].helps)) {
+      const [l, v] = [LOCKS[blow.vault], world.vaults![blow.vault]];
+      return { key: 'hit', on: { kind: 'vault', id: blow.vault * 10 + 7 }, at: blow.on === 'boards' ? boardsAt(l) : gateAt(l), does: 'fist', uses: 'noise', share: blow.on === 'boards' ? 1 - v.boards / 4 : v.bent / 8, lesson: 'gate', text: 'Break it. The killer hears' };
+    }
     const jam = held ? undefined : world.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     if (jam) {
       const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
@@ -224,7 +242,9 @@ export function refusal(world: World, p: Player, key: Key): Refusal | undefined 
   if (key !== 'E' || p.status !== 'up') return undefined;
   const good = p.role !== 'killer';
   const held = world.items[p.carry] as Item | undefined;
-  const i = wanted(world.items.filter((o) => lies(p)(o) && o.kind !== 'snare'), p);
+  const i = wanted(world.items.filter((o) => lies(p)(o) && o.kind !== 'snare' && !barred(world, p, o)), p);
+  const bars = world.items.find((o) => lies(p)(o) && barred(world, p, o));
+  if (!i && bars && good) return { on: { kind: 'item', id: bars.id }, at: top(bars), lacks: 'lock' };
   if (i) {
     const base = { on: { kind: 'item', id: i.id } as const, at: top(i) };
     if (isLocked(i) && good) return { ...base, lacks: held ? held.kind : 'lock', full: !!held };

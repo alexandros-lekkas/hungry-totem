@@ -4,6 +4,7 @@ import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type In
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable } from '../sim/island';
 import { dragged, jostle } from '../sim/move';
+import { STRIKE, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
@@ -82,6 +83,10 @@ const FRAMES_KEPT = 64;
 /** Without keys for this long a body stops where it is, and after a while a bot takes over until they are back. */
 const STILL_AFTER = 12;
 const BOT_AFTER = 8 / TICK;
+/** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a quarter of a second. */
+const LATE_MOST = 15;
+/** How long before the newest news he has the picture is, about. See Playback. */
+const LATE = 2;
 const QUEUE_MOST = 60;
 
 /** Runs the real match. Used for practice and by whoever hosts. */
@@ -99,6 +104,8 @@ export class HostSession implements Session {
   private ticks = 0;
   private info: string;
   private ended = false;
+  /** Where everybody was, the newest last. */
+  private past: Place[][] = [];
 
   /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
   constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
@@ -109,6 +116,7 @@ export class HostSession implements Session {
     this.game.musket.late.clear();
     this.world = structuredClone(this.game.world);
     this.info = JSON.stringify(packInfo(this.game.world));
+    this.game.seenBy = (id) => this.seenBy(id);
     for (const [peer, seat] of peers) this.connect(peer, seat);
   }
 
@@ -234,6 +242,8 @@ export class HostSession implements Session {
     game.step();
     this.night?.tick();
     this.ticks++;
+    this.past.push(game.world.players.map(({ x, y, z }) => ({ x, y, z })));
+    if (this.past.length > LATE_MOST + 1) this.past.shift();
     for (const e of game.events) {
       this.bots.hear(e);
       if (mayHear(e, game.world.players[this.me], game.world)) this.mine.push(e);
@@ -269,6 +279,16 @@ export class HostSession implements Session {
       remote.credit = Math.max(0, remote.credit - 1);
       this.game.drive(p, idleInput(p.aim));
     }
+  }
+
+  /** Where this guest saw the others when he struck, judged by the last news he said he had. */
+  private seenBy(id: number): ((p: Player) => Place) | undefined {
+    const remote = [...this.remotes.values()].find((r) => r.seat === id && r.got);
+    if (!remote) return undefined;
+    const ago = Math.min(LATE_MOST, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + LATE);
+    const then = this.past.at(-1 - ago);
+    // Whoever was somewhere else altogether is where they are now.
+    return then && ((p) => (then[p.id] && !far(then[p.id], p) ? then[p.id] : p));
   }
 
   private broadcast(): void {
@@ -393,6 +413,8 @@ export class GuestSession implements Session {
   private lastHeard: number;
   private lastFrame = 0;
   private showing = 0;
+  /** My own blow, seen at once and not when the host says so: the key it came from, how many ticks ago, and how many blows there were before. */
+  private blow?: { seq: number; ticks: number; swings: number };
 
   /** Gives nothing until a whole snapshot has arrived. */
   static begin(first: Uint8Array, match: number, info: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now()): GuestSession | undefined {
@@ -491,6 +513,8 @@ export class GuestSession implements Session {
       setMovable(looseSolids(this.newest));
       this.move(keys);
       this.pending.push(keys);
+      if (input.act && !this.blow && mayStrike(this.world, this.self)) this.blow = { seq: this.seq, ticks: 0, swings: this.self.swings };
+      else if (this.blow) this.blow.ticks++;
     }
     if (++this.ticks % 2) return;
     // Everything unanswered goes again, so a lost message costs nothing.
@@ -540,6 +564,7 @@ export class GuestSession implements Session {
     }
     if (loose !== this.wasLoose) Object.assign(error, { x: this.shown.x - out.x, y: this.shown.y - out.y, z: this.shown.z - out.z });
     this.wasLoose = loose;
+    this.showBlow(out);
     const size = Math.hypot(error.x, error.y, error.z);
     const keep = size > JUMP || size < 0.001 ? 0 : Math.exp(-dt * 11);
     error.x *= keep;
@@ -549,6 +574,16 @@ export class GuestSession implements Session {
     out.y += error.y;
     out.z += error.z;
     this.shown = { x: out.x, y: out.y, z: out.z };
+  }
+
+  private showBlow(out: Player): void {
+    const { blow, self } = this;
+    if (!blow) return;
+    const left = STRIKE - blow.ticks * TICK;
+    // The host has struck too, or has had the key and did not.
+    const heard = (this.pending[0]?.[0] ?? this.seq + 1) > blow.seq + 1;
+    if (self.swings !== blow.swings ? left <= 0 : (heard && self.windup <= 0) || left < -1.5) this.blow = undefined;
+    else if (self.status === 'up' && self.limp <= 0) Object.assign(out, { windup: Math.max(0, left), swings: blow.swings + (left > 0 ? 0 : 1) });
   }
 
   /** What the totem says to me comes at once. Everything else when the picture gets there. */

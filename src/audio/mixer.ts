@@ -41,6 +41,7 @@ interface Voice extends Playing {
   near: number;
   far: number;
   tune?: BiquadFilterNode;
+  dull: number;
   pan?: StereoPannerNode;
   send?: GainNode;
   /** Loudness here and now, to decide who gives way. */
@@ -74,6 +75,8 @@ export interface Options {
   pan?: number;
   /** Let go after this many seconds, however long the take is. */
   hold?: number;
+  /** Nothing much above this many hertz, wherever it is. */
+  dull?: number;
 }
 
 const MOST = 30;
@@ -104,7 +107,8 @@ export class Mixer {
   private rooms: { night: GainNode; room: GainNode };
   private wet: Record<'night' | 'room', GainNode>;
   private buffers = new Map<string, AudioBuffer[]>();
-  private lastTake = new Map<string, number>();
+  /** The last takes of each sound, newest first. */
+  private lastTakes = new Map<string, number[]>();
   private voices: Voice[] = [];
   ear = { x: 0, y: 0, z: 0, yaw: 0 };
   indoors = 0;
@@ -273,8 +277,10 @@ export class Mixer {
     const takes = this.buffers.get(name)?.filter(Boolean);
     if (!takes?.length) return undefined;
     let k = o.take ?? Math.floor(Math.random() * takes.length);
-    if (o.take === undefined && takes.length > 1 && k === this.lastTake.get(name)) k = (k + 1) % takes.length;
-    this.lastTake.set(name, k);
+    // Of five takes, none that was among the last two.
+    const last = (this.lastTakes.get(name) ?? []).slice(0, Math.floor(takes.length / 2));
+    if (o.take === undefined) while (last.includes(k)) k = (k + 1) % takes.length;
+    this.lastTakes.set(name, [k, ...last]);
     const r = BANK[name];
     return this.start(name, takes[k % takes.length], r.lufs, { loop: r.loop, near: r.near, far: r.far, ...o });
   }
@@ -297,7 +303,7 @@ export class Mixer {
     const own = (o.gain ?? 1) * (o.loop || o.bus === 'music' || o.bus === 'ui' ? 1 : 0.9 + 0.2 * Math.random());
     const near = o.near ?? 4;
     const far = o.far ?? 40;
-    const v = { name, own, full: own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
+    const v = { name, own, full: own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), dull: o.dull ?? 15000, loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
     const here = this.place(v);
     v.heard = lufs + 20 * Math.log10(own * here.gain + 1e-6);
     // Loops may start silent and be turned up later.
@@ -331,6 +337,9 @@ export class Mixer {
     } else if (o.pan !== undefined) {
       v.pan = new StereoPannerNode(ctx, { pan: o.pan });
       v.src.connect(v.gain).connect(v.pan).connect(this.bus[v.bus]);
+    } else if (o.dull) {
+      v.tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: o.dull, Q: 0.4 });
+      v.src.connect(v.tune).connect(v.gain).connect(this.bus[v.bus]);
     } else v.src.connect(v.gain).connect(this.bus[v.bus]);
     v.ends = v.loop ? Infinity : at + buffer.duration / rate + 0.1;
     const { gain, src } = v;
@@ -412,7 +421,7 @@ export class Mixer {
     const pan = side * (v.loop ? 0.55 * clamp01(flat / 6) : 0.8 * clamp01(flat / 2));
     // Behind you it is duller and a little quieter, as ears make it.
     if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune = Math.min(tune * (1 - 0.78 * back), 15000 * 0.1 ** back); gain *= 1 - 0.4 * back; }
-    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 1.15 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
+    return { gain, pan, tune: Math.max(200, Math.min(tune, v.dull)), send: 0.12 + 1.15 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
   }
 
   /** Follows moving sounds and moving ears. Call it about twenty times a second. */

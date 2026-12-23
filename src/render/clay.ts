@@ -63,6 +63,9 @@ export interface Chunk extends Look {
   vary?: number;
 }
 
+/** What is indoors gets less of the night's light. Kept with the pattern of a point, in three steps: see surface.ts. */
+export const indoors = (dark: number) => Math.round(dark * 3) * 32;
+
 export class Clay {
   private pos: number[] = [];
   private nor: number[] = [];
@@ -78,6 +81,8 @@ export class Clay {
   private paints = new Map<string, THREE.Color>();
   /** Darkness from things nearby, by place in the model. */
   shade: (x: number, y: number, z: number) => number = () => 1;
+  /** How dark the room is, from 0 to 1, by place in the model. */
+  room?: (x: number, y: number, z: number) => number;
 
   constructor(seed = 1) {
     this.seed = (seed * 7919) | 0;
@@ -135,7 +140,7 @@ export class Clay {
     const l = pattern === GLOW ? light : light * this.shade(p.x, p.y, p.z);
     this.pos.push(p.x, p.y, p.z);
     this.nor.push(n.x, n.y, n.z);
-    this.col.push(c.r * l, c.g * l, c.b * l, pattern);
+    this.col.push(c.r * l, c.g * l, c.b * l, pattern + (this.room ? indoors(this.room(p.x, p.y, p.z)) : 0));
     this.rest.push(u, v, w);
     return this.pos.length / 3 - 1;
   }

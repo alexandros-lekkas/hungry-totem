@@ -13,6 +13,8 @@ const CLOSE = 40;
 const CLEAR = 65;
 /** Seconds of waiting until he is taken, seconds to forget them all, and how many before the end he is warned. */
 const PATIENCE = 25;
+/** Faster than a walk he is on his way somewhere: that counts half. */
+const HASTE = 5.6;
 const FORGETS = 50;
 export const WARNING = 8;
 /** What is left of it when he has just been taken: the next time comes sooner. */
@@ -52,7 +54,7 @@ export class Vigil {
     const near = clamp((CLEAR - dist(k, BOAT)) / (CLEAR - CLOSE), 0, 1);
     // After a hunt he gets the whole warning again.
     if (hunting) this.full = Math.min(this.full, 1 - WARNING / PATIENCE);
-    else if (!busy) this.full = clamp(this.full + (near > 0 ? (near * dt) / PATIENCE : -dt / FORGETS), 0, 1);
+    else if (!busy) this.full = clamp(this.full + (near > 0 ? (near * dt * (k.speed > HASTE ? 0.5 : 1)) / PATIENCE : -dt / FORGETS), 0, 1);
     k.bored = hunting || near <= 0 ? 0 : clamp(1 - ((1 - this.full) * PATIENCE) / WARNING, 0, 1);
     if (this.full < 1 || hunting || busy || (chasing && noticed.some((p) => dist(p, k) < BESIDE))) return false;
     this.full = REMEMBERS;

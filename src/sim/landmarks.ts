@@ -328,25 +328,35 @@ export const KINDS: Kind[] = [
       const wall = pickFrom(rng, ['#cdb68e', '#c49f8c', '#a9bcc2']);
       const trim = '#fff6e8';
       const floor = '#c98f5d';
+      const up = h + 0.24;
       s.plain = false;
       s.block(0, -1.2, 0, w + 1, 1.35, d + 1, '#d8c3a5');
       s.block(0, -0.65, d / 2 + 1.1, 5, 0.5, 1.6, '#d8c3a5');
-      s.block(5, -0.65, -d / 2 - 0.9, 3, 0.5, 1.2, '#d8c3a5');
+      s.block(5.8, -0.65, -d / 2 - 0.9, 3, 0.5, 1.2, '#d8c3a5');
       s.block(-2.6, -0.6, -d / 2 - 0.6, 1.9, 12, 0.95, '#7c5a4c');
-      s.wall(0, d / 2, w, h, wall, false, [windowAt(-8), windowAt(-4.6), doorAt(0, 3.2), windowAt(4.6), windowAt(8)]);
-      s.wall(0, -d / 2, w, h, wall, false, [windowAt(-8), doorAt(5, 2.6), windowAt(9)]);
-      s.wall(-w / 2, 0, d, h, wall, true, [windowAt(-3.5), windowAt(3)]);
-      s.wall(w / 2, 0, d, h, wall, true, [windowAt(-3), windowAt(3.5)]);
-      // Lobby in the middle, a room on each side.
-      s.wall(-4.2, 1, d - 2, h, trim, true, [doorAt(3, 2.2), windowAt(-2.4, 1.6, 0.9, 2.3)]);
-      s.wall(4.2, 2, d - 4, h, trim, true, [doorAt(-1.5, 2.2)]);
+      // Under the windows at the front end the corridor and the larder.
+      s.wall(0, d / 2, w, h, wall, false, [windowAt(-8.9), windowAt(-5.5), doorAt(0, 3.2), windowAt(5.5), windowAt(9.2)]);
+      s.wall(0, -d / 2, w, h, wall, false, [windowAt(-8.9), doorAt(5.8, 2.4), windowAt(9)]);
+      s.wall(-w / 2, 0, d, h, wall, true, [windowAt(-3.5), windowAt(3.6)]);
+      s.wall(w / 2, 0, d, h, wall, true, [windowAt(-5), windowAt(1.4)]);
+      // Left of the hall a corridor with two rooms, open at its far end beside the stairs. Right of it the kitchen, and a scullery behind.
+      s.wall(-4.2, 1.7, d - 3.4, h, trim, true, [doorAt(2.6, 2.2, 2.75)]);
+      s.wall(-6.8, 0, d, h, trim, true, [doorAt(-2.2, 2.2, 2.75), doorAt(2.4, 2.2, 2.75)]);
+      s.wall(-8.9, 0.4, 4.2, h, trim);
+      s.wall(4.2, 0, d, h, trim, true, [doorAt(-4.8, 2.2, 2.75), doorAt(1.2, 2.2, 2.75)]);
+      s.wall(7.6, -2.6, 6.8, h, trim, false, [doorAt(1.4, 2.1, 2.75)]);
+      // The corridor is low.
+      s.trim(-5.5, 3.02, 0, 2.6, 0.1, d - 0.3, floor);
+      s.room(0, 0, 8.4, d, up + 3);
+      s.room(-7.6, 0, 6.8, d, up + 3);
+      s.room(7.6, 0, 6.8, d, up + 3);
+      s.corner(9.35, 5.35, -2.36);
       // Upstairs: two wings and a gallery over the front door, with stairs inside and out.
       s.stairs(-2.4, -d / 2 + 1.4, 12, 0.31, 0.42, 2.2, '#e0705a', 0, true);
       s.block(-7.6, h, 0, 6.8, 0.24, d, floor);
       s.block(7.6, h, 0, 6.8, 0.24, d, floor);
       s.block(3.4, h, -d / 2 + 1.4, 1.8, 0.24, 2.7, floor);
       s.block(0, h, d / 2 - 1.6, 8.4, 0.24, 3.2, floor);
-      const up = h + 0.24;
       s.plain = true;
       for (const x of [-3.9, -2, 0, 2, 3.9]) s.trim(x, up, d / 2 - 3.1, 0.1, 0.8, 0.1, trim);
       s.trim(0, up + 0.8, d / 2 - 3.1, 8, 0.1, 0.14, trim);
@@ -366,33 +376,41 @@ export const KINDS: Kind[] = [
         for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) s.block(x, 0, z, 0.6, up + 3.4, 0.6, trim);
         s.trim(0, up + 3.3, d / 2 + 0.2, 9, 1.6, 0.4, '#8f3f42');
       });
-      // Lobby: the desk, and the plinth where something small and hungry was going to stand.
-      s.block(0, 0.15, -2.6, 3.6, 1.05, 0.9, floor);
-      s.trim(0, 1.2, -2.6, 3.8, 0.08, 1.05, WOOD);
+      // Hall: the desk with its pigeonholes, and the plinth where something small and hungry was going to stand.
+      s.dressed(() => {
+        s.block(0, 0.15, -2.6, 3.6, 1.05, 0.9, '#a5623f');
+        s.block(1.1, 0.15, -4.22, 2.6, 2.1, 0.3, '#a5623e');
+        s.block(-3.87, 0.15, -0.5, 0.36, 2.2, 0.62, '#a5623d');
+      });
       s.block(0, 0.15, 1.6, 1.5, 0.6, 1.5, STONE);
-      for (const [x, z] of [[-1.3, 0.3], [1.3, 0.3], [-1.3, 2.9], [1.3, 2.9]]) s.trim(x, 0.15, z, 0.1, 0.95, 0.1, '#b0892f');
-      for (const z of [0.3, 2.9]) {
-        s.trim(0, 0.9, z, 2.6, 0.06, 0.06, RED);
-        s.solid(0, 0.15, z, 2.7, 0.95, 0.1);
-      }
-      s.trim(0.4, 0.75, 1.4, 0.14, 1.3, 0.1, WOOD, 0.4);
-      s.trim(-0.5, 0.75, 1.9, 0.14, 1.2, 0.1, WOOD, 1.2);
+      for (const z of [0.3, 2.9]) s.solid(0, 0.15, z, 2.7, 0.95, 0.1);
       s.decor('suitcase', -3, 5.4, 1, 0.4, 0.15);
       s.decor('suitcase', -2.4, 5.8, 0.85, 1, 0.15);
-      // Dining room.
-      s.table(-7.6, -3.4, 2.2, 1.2);
-      s.table(-7.6, 1.2, 2.2, 1.2);
-      for (const z of [-3.4, 1.2]) for (const k of [-1, 1]) s.chair(-7.6, z + k * 1.05, k > 0 ? Math.PI : 0);
-      s.fallenChair(-6, 3.6, 0.6);
-      s.shelf(-10.6, 5.5, Math.PI / 2);
-      s.decor('locker', -10.3, 0, 1, Math.PI / 2, 0.15);
+      // Dinner was laid for five in the back room.
+      s.table(-10, -3.6, 1.25, 3, 0);
+      for (const z of [-4.5, -2.7]) s.chair(-8.95, z, -Math.PI / 2);
+      s.chair(-10, -1.7, Math.PI);
+      s.chair(-10, -5.6);
+      s.fallenChair(-8.3, -3.4, 0.8);
+      s.cupboard(-8.9, 0.02, Math.PI, 0.15, 2.4, 0.95, '#8a6b45');
+      // The front room: bed, wardrobe, and somebody's bag, still packed.
+      s.bed(-9.85, 2.05);
+      s.cupboard(-8.75, 0.95, 0, 0.15, 0.55, 0.6, '#8a6b45');
+      s.decor('locker', -7.42, 5.7, 1, -Math.PI / 2, 0.15);
+      s.decor('suitcase', -9, 4.6, 1, 0.7, 0.15);
+      // At the end of the corridor somebody sat and watched the road.
+      s.chair(-5.35, 5.95);
       // Kitchen, with a block to run around.
-      s.block(8, 0.15, 0.2, 1.3, 0.95, 3, STEEL);
-      s.trim(8, 1.1, 0.2, 1.45, 0.08, 3.15, CREAM);
-      s.cupboard(10.45, 0.4, -Math.PI / 2, 0.15, 2.2, 0.95, STEEL);
-      s.shelf(7.6, 6.55, Math.PI);
-      s.decor('locker', 10.3, -5.4, 1, -Math.PI / 2, 0.15);
-      s.decor('barrel', 5.1, 5.8, 1, 0, 0.15);
+      s.dressed(() => {
+        s.block(7.3, 0.15, 1, 1.2, 0.95, 2.4, '#8f9a92');
+        s.block(10.35, 0.15, -1.3, 0.95, 1.05, 1.5, '#3b3f42');
+      });
+      s.decor('barrel', 5, 6.2, 1, 0, 0.15);
+      s.shelf(9.9, 6.6, Math.PI);
+      // Scullery.
+      s.dressed(() => s.block(8.9, 0.15, -6.4, 2.6, 0.9, 0.75, '#8f9a92'));
+      s.decor('locker', 10.35, -3.35, 1, -Math.PI / 2, 0.15);
+      s.shelf(5.1, -2.98, Math.PI, 0.15, 1.5);
       // Bedrooms.
       for (const x of [-9.6, 9.6]) {
         s.bed(x, -5.4, 0, up);
@@ -404,9 +422,14 @@ export const KINDS: Kind[] = [
       s.decor('locker', -7.4, 6.3, 1, Math.PI, up);
       s.rug(-6.6, 2.6, 2.6, 1.8, RED, 0, up);
       s.rug(7, 2.8, 2.6, 1.8, '#4b6480', 0, up);
-      for (const [x, z] of [[-6, 5.6], [6, -5.4], [2.6, 5.2]]) s.loose('crate', x, z, 0.8);
+      for (const [x, z] of [[9.8, 4.6], [7.4, -4.6], [2.6, 5.2]]) s.loose('crate', x, z, 0.8);
       s.loose('ball', 7, 3, 5);
-      for (const [x, y, z] of [[0, 3, 2], [-7.6, 3, 0], [7.6, 3, 0], [-7.6, 6.2, 1.5], [7.6, 6.2, 1.5]]) s.lamp(x, y, z);
+      // Weak ones, and the glow of the stove.
+      s.lamp(0, 3.1, 1.8, 8, 6.5);
+      s.lamp(-6.35, 2.5, -4.9, 4, 4.2);
+      s.lamp(-9.9, 1.75, -3.6, 4.5, 4.2);
+      s.lamp(9.5, 0.75, -1.3, 4.5, 4.4);
+      s.lamp(-7.6, 6.2, 1.5, 6, 5.5);
       s.decor('lamp', -4, 9.8, 1, 0.5);
       s.decor('lamp', 4, 9.8, 1, -0.5);
     },
@@ -514,12 +537,18 @@ export const KINDS: Kind[] = [
       s.block(0, -1.2, 0, w + 0.8, 1.35, d + 0.8, '#c9d8df');
       s.block(-4, -0.65, d / 2 + 1, 4, 0.5, 1.4, '#c9d8df');
       s.block(6, -0.65, -d / 2 - 1, 3.4, 0.5, 1.4, '#c9d8df');
-      s.wall(0, d / 2, w, h, white, false, [doorAt(-4), windowAt(1.5), windowAt(6.5)]);
+      s.wall(0, d / 2, w, h, white, false, [doorAt(-4), windowAt(0.4), windowAt(7.3)]);
       s.wall(0, -d / 2, w, h, white, false, [windowAt(-6.5), windowAt(-1.6), doorAt(6)]);
       s.wall(-w / 2, 0, d, h, white, true, [windowAt(3.6)]);
       s.wall(w / 2, 0, d, h, white, true, [windowAt(1)]);
       // Two doors between the ward and the theatre, so there is a way round.
-      s.wall(2, 0, d, h, pale, true, [doorAt(-3.8, 2.1), doorAt(rng() < 0.5 ? 3.6 : 1.4, 2.1)]);
+      s.wall(2, 0, d, h, pale, true, [doorAt(-3.6, 2.1, 2.75), doorAt(rng() < 0.5 ? 3.4 : 1.6, 2.1, 2.75)]);
+      // Reception in front, the ward behind it, and behind the theatre the cold store: one goes all the way round.
+      s.wall(-3.75, 0.3, 11.5, h, pale, false, [doorAt(3, 2.1, 2.75)]);
+      s.wall(5.75, -1.6, 7.5, h, pale, false, [doorAt(-1.9, 2.1, 2.75)]);
+      s.room(-3.75, 0, 11.5, d, h);
+      s.room(5.75, 0, 7.5, d, h);
+      s.corner(7.85, 4.35, -2.36);
       s.block(0, h, 0, w + 0.5, 0.35, d + 0.5, mint);
       s.block(-4, h + 0.35, 2.9, 6.6, 2.5, 5.6, pale);
       s.block(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', { turn: -2.7 });
@@ -534,29 +563,36 @@ export const KINDS: Kind[] = [
       s.solid(5.4, h + 0.3, -2, 2, 2.2, 2);
       s.solid(1.4, h + 0.3, 1, 1.4, 0.8, 1.1);
       s.loose('crate', -8.4, -4.6, h + 0.9);
-      // The ward: beds behind curtains. One is not empty.
-      for (const [i, x] of [-8.2, -5.2, -2.2].entries()) {
-        s.bed(x, -4.6, 0, 0.15, true);
-        if (i) s.trim(x - 1.5, 0.3, -4.7, 0.06, 2.2, 2.4, mint);
-      }
-      s.decor('dummy', -5.2, -4.4, 1, 0, 0.6);
-      s.block(-4.2, 0.15, 0.6, 3.2, 1, 0.9, pale);
-      s.trim(-4.2, 1.15, 0.6, 3.4, 0.08, 1.05, white);
-      s.chair(-3.8, -0.6, Math.PI);
-      s.decor('locker', -8.9, 0.2, 1, Math.PI / 2, 0.15);
-      s.decor('locker', -8.9, 1.2, 1, Math.PI / 2, 0.15);
+      // The ward: three beds. Between the last one and the door the curtain is drawn, and it is not empty.
+      for (const x of [-8.2, -5.2, -1.65]) s.bed(x, -4.6, 0, 0.15, true);
+      s.decor('dummy', -1.65, -4.4, 1, 0, 0.6);
+      // Open on the side of the other beds, or it would be a place no killer gets into.
+      s.solid(-0.85, 0.15, -4.55, 0.1, 2.3, 2.5);
+      s.solid(-1.25, 0.15, -3.25, 0.9, 2.3, 0.1);
+      s.decor('locker', -8.95, -1.2, 1, Math.PI / 2, 0.15);
+      s.cupboard(-6.6, -0.17, Math.PI, 0.15, 1.9, 0.95, mint);
+      s.fallenChair(-4.4, -1.8, 0.7);
+      // Reception: a counter to stand behind, the files, and a row of chairs for those who waited.
+      s.dressed(() => s.block(-7.4, 0.15, 3.1, 3.2, 1.05, 0.75, '#9fb3ae'));
+      s.cupboard(-7.4, 0.78, 0, 0.15, 2.6, 1.7, STEEL);
+      for (const z of [4.9, 5.5]) s.chair(1.55, z, -Math.PI / 2);
+      s.chair(1.5, 0.85, -Math.PI / 2);
       // The theatre: one table under one lamp.
-      s.block(5.8, 0.15, 0.4, 1.2, 0.85, 2.4, STEEL);
-      s.trim(5.8, 1, 0.4, 1.1, 0.12, 2.2, white);
-      s.trim(5.8, 2.7, 0.4, 0.9, 0.18, 0.9, STEEL);
-      s.cupboard(9, -2.4, -Math.PI / 2, 0.15, 2, 1.9, white);
-      s.shelf(8.4, 5.6, Math.PI, 0.15, 1.7, ['#b8434b', white, mint]);
-      s.decor('bones', 3.6, 0.6, 1, 0.3, 0.15);
-      s.decor('barrel', 3, 5.2, 1, 0, 0.15);
-      s.loose('crate', 4, -5, 0.8);
-      s.loose('keg', 0.8, 4.8, 0.8);
-      s.lamp(-5, 3, 0);
-      s.lamp(5.8, 2.5, 0.4);
+      s.dressed(() => s.block(7.5, 0.15, 0.7, 2.4, 0.85, 1.1, '#8f9a92'));
+      s.decor('bones', 3.2, 5.1, 1, 0.3, 0.15);
+      s.shelf(2.42, -0.35, Math.PI / 2, 0.15, 1.5, ['#b8434b', white, mint]);
+      // The cold store: a wall of drawers for people. One stands open.
+      s.dressed(() => {
+        s.block(8.75, 0.15, -4.15, 1.2, 1.95, 2.9, '#8f9a93');
+        s.block(7.7, 0.85, -4.15, 0.95, 0.24, 0.8, '#8f9a94');
+      });
+      s.decor('barrel', 2.75, -5.2, 1, 0, 0.15);
+      s.decor('locker', 6.3, -2.2, 1, Math.PI, 0.15);
+      s.loose('crate', 8.4, 4.9, 0.8);
+      s.loose('keg', -8.6, 5.2, 0.8);
+      s.lamp(-7.4, 1.72, 3.1, 4.5, 4.4);
+      s.lamp(-4.8, 2.9, -2.4, 5, 4.6);
+      s.lamp(7.5, 2.45, 0.7, 7, 5);
       s.decor('lamp', -7.6, 8.6, 1, 0.5);
     },
   },
@@ -756,6 +792,11 @@ export const KINDS: Kind[] = [
       s.block(5.4, 0, -d / 2 - 1.4, 3.2, h + 0.4, 1.8, STONE);
       for (const [x, z] of [[-6.6, 5.6], [6.6, 5.6], [6.6, -5.6]]) s.block(x, h + 0.4, z, 1.5, 0.95, 1.5, STONE);
       for (const x of [-3.7, 3.7]) for (const z of [-3, 3]) s.block(x, 0.15, z, 1.1, h - 0.15, 1.1, dark);
+      // Behind the altar a wall shuts off the room of those who were given. Round it on either side.
+      s.wall(0, -2.75, 6.3, h - 0.02, STONE, false, [windowAt(1.3, 1.5, 1.05, 2.3)], 0.02, 0.6);
+      s.block(-0.4, 0.15, -5.72, 2.6, 0.75, 0.6, dark);
+      s.room(0, 1.8, w - 0.9, 8.3, h, 0.34);
+      s.room(0, -4.2, w - 0.9, 3.7, h, 0.7);
       s.block(0, 0.15, 0, 2.6, 0.4, 2.6, dark);
       s.block(0, 0.55, 0, 1.5, 0.45, 1.5, STONE);
       s.decor('idol', 0, 0, 1.1, 0, 1);
@@ -792,18 +833,25 @@ export const KINDS: Kind[] = [
       s.roof(6.1, 12.5, 4.8, 3.8, 3.8, 3.1, '#4b6480');
       s.trim(6.1, 11.1, 4.8, 0.9, 1, 0.9, '#b0892f');
       // Pews. The last prayer was not for God.
-      for (let i = 0; i < 4; i++) for (const k of [-1, 1]) {
-        if (i === 1 && k === 1) s.in(2.3, 0.4, 0.5, () => { s.block(0, 0.15, 0, 2.6, 0.5, 0.5, WOOD); });
+      for (let i = 0; i < 3; i++) for (const k of [-1, 1]) {
+        if (i === 1 && k === 1) s.in(2.3, 2.3, 0.4, () => { s.block(0, 0.15, 0, 2.6, 0.5, 0.5, WOOD); });
         else s.in(k * 2.4, 4.4 - i * 2, Math.PI, () => { s.block(0, 0.15, 0, 2.7, 0.45, 0.5, WOOD); s.trim(0, 0.6, -0.22, 2.7, 0.5, 0.08, WOOD); });
       }
-      s.block(0, 0.15, -5, 4.4, 0.3, 2.6, STONE);
-      s.block(0, 0.45, -5, 2.2, 0.8, 0.9, CREAM);
-      s.decor('idol', 0, -5, 0.62, 0, 1.25);
-      s.block(3.4, 0.15, -6.72, 1.3, 2.2, 0.16, WOOD);
-      s.lamp(0, 2.6, -3.6);
-      s.lamp(0, 3.2, 3.6);
-      s.decor('locker', 3.8, -2.6, 1, -Math.PI / 2, 0.15);
-      s.decor('bones', 1.2, -3.4, 0.8, 0.2, 0.15);
+      s.block(0, 0.15, -1.95, 2.9, 0.3, 1.9, STONE);
+      s.block(0, 0.45, -2.15, 2.2, 0.8, 0.9, CREAM);
+      s.decor('idol', 0, -2.2, 0.62, 0, 1.25);
+      // Behind the altar, where the priest put on his robe: a low room with a door of its own.
+      s.wall(0, -3.1, w - 0.28, h, wall, false, [doorAt(-2.6, 2.1, 2.8)]);
+      s.block(0, 3.06, -5.03, w - 0.1, 0.12, 3.78, WOOD);
+      s.room(0, 2, w, 10, 3.9, 0.7);
+      s.room(0, -5.05, w, 3.9, 3);
+      s.corner(2.85, -5.35, -Math.PI / 4);
+      s.table(-2.75, -6.42, 1.5, 0.75);
+      s.cupboard(0.2, -3.57, Math.PI, 0.15, 1.5, 0.95, '#8a6b45');
+      s.decor('locker', -0.7, -6.35, 1, 0, 0.15);
+      s.lamp(0, 2.6, -1.1, 7, 6.5);
+      s.lamp(-2.75, 1.75, -6.1, 4.5, 4.2);
+      s.decor('bones', 2.6, -1.9, 0.8, 0.2, 0.15);
       // The graveyard. The newest hole is still open.
       for (let i = 0; i < 9; i++) if (i !== 4) s.decor('grave', -8 - (i % 3) * 2.2 + (rng() - 0.5) * 0.4, -3.4 + Math.floor(i / 3) * 3 + (rng() - 0.5) * 0.4, 0.9 + rng() * 0.3, Math.PI / 2 + (rng() - 0.5) * 0.3);
       s.trim(-9.6, -0.02, -0.4, 2, 0.06, 0.9, '#1d1712');

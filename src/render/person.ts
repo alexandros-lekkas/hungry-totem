@@ -179,6 +179,8 @@ export class Person {
   dispose(): void {
     this.face.dispose();
     this.mesh.skeleton.dispose();
+    this.stained?.geometry.dispose();
+    (this.stained?.material as THREE.Material | undefined)?.dispose();
   }
 
   get ready(): boolean {
@@ -227,6 +229,7 @@ export class Person {
     if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.body.material;
     this.grab.age += dt;
     if (p.carry < 0) this.grab.thing = undefined;
+    this.stain(p.paint ?? 0);
     if (this.first && this.view) {
       this.pose(p, dt, loose);
       if (!this.own) this.root.add((this.own = new FirstPerson(this.body.key, this.weapon, this.body)).root);
@@ -464,6 +467,42 @@ export class Person {
     held.visible = p.carry < 0 && p.grip < 0;
     held.quaternion.copy(CHEST_Q).multiply(turnOf(TMP_Q, w[C.wp], w[C.ww], w[C.wr]));
     this.palm(1, held.position);
+  }
+
+  private stained?: THREE.SkinnedMesh;
+  /** Pale paint on both hands, for everybody to see: their own skin a second time, only the hands of it. */
+  private stain(left: number): void {
+    if (left > 0 && !this.stained && this.girth) {
+      const { geometry: g, skeleton } = this.mesh;
+      const [at, bone, much, index] = [g.getAttribute('position'), g.getAttribute('skinIndex'), g.getAttribute('skinWeight'), g.index];
+      const hands = [0, 1].map((s) => ({ elbow: new THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[FORE + s].clone().invert()), way: new THREE.Vector3(...this.girth!.fists[s]) }));
+      const v = new THREE.Vector3();
+      const on = (i: number) => {
+        for (let k = 0; k < 4; k++) {
+          const s = bone.getComponent(i, k) - FORE;
+          if ((s === 0 || s === 1) && much.getComponent(i, k) > 0.6) return v.fromBufferAttribute(at, i).sub(hands[s].elbow).dot(hands[s].way) / hands[s].way.lengthSq() > 0.78;
+        }
+        return false;
+      };
+      const list: number[] = [];
+      const n = index ? index.count : at.count;
+      for (let i = 0; i < n; i += 3) {
+        const tri = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+        if (tri.every(on)) list.push(...tri);
+      }
+      const own = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal', 'skinIndex', 'skinWeight']) own.setAttribute(name, g.getAttribute(name));
+      own.setIndex(list);
+      this.stained = new THREE.SkinnedMesh(own, new THREE.MeshStandardMaterial({ color: '#d9e2c4', roughness: 0.7, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+      this.stained.bind(skeleton, this.mesh.bindMatrix);
+      this.stained.frustumCulled = false;
+      this.stained.receiveShadow = true;
+      this.mesh.parent!.add(this.stained);
+    }
+    if (!this.stained) return;
+    this.stained.visible = left > 0 && !this.first && !this.ghost && this.mesh.visible;
+    // It wears off towards the end.
+    (this.stained.material as THREE.MeshStandardMaterial).opacity = 0.85 * Math.min(1, left / 12);
   }
 
   /** The middle of a closed hand. */

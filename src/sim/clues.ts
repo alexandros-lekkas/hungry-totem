@@ -113,8 +113,8 @@ function levels(): Float32Array {
 interface Reached { cost: Int32Array; back: Int32Array; walked: Int32Array }
 let room: Reached | undefined;
 
-/** Walking distance from one spot, as far as `most` metres, and the way back to it. Good until the next call. */
-function flood(at: Vec2, most: number): Reached {
+/** Walking distance from one spot, as far as `most` metres, and the way back to it. `ford`: through shallow water too. Good until the next call. */
+function flood(at: Vec2, most: number, ford = false): Reached {
   const high = levels();
   if (room?.cost.length !== high.length) room = { cost: new Int32Array(high.length), back: new Int32Array(high.length), walked: new Int32Array(high.length) };
   const { cost, back, walked } = room;
@@ -137,12 +137,12 @@ function flood(at: Vec2, most: number): Reached {
       const out = walked[c] > 40;
       for (let k = 0; k < 8; k++) {
         const to = c + steps[k];
-        if (to < 0 || to >= high.length || (out && (BLOCKED[to] || high[to] < 0.15 || Math.abs(high[to] - high[c]) > 0.9))) continue;
+        if (to < 0 || to >= high.length || (out && (BLOCKED[to] || high[to] < (ford ? -1.2 : 0.15) || Math.abs(high[to] - high[c]) > 0.9))) continue;
         const long = k < 4 ? 10 : 14;
         const far = walked[c] + long;
         if (far > most * 10) continue;
         // Whoever dragged it liked roads, and kept off trees.
-        const rough = PAVED[to] > 100 ? 6 : 13 + Math.floor(bits(to >> 2, 5) * 8) + (BLOCKED[to] ? 40 : 0);
+        const rough = PAVED[to] > 100 ? 6 : 13 + Math.floor(bits(to >> 2, 5) * 8) + (BLOCKED[to] ? 40 : 0) + (high[to] < 0.15 ? 30 : 0);
         const next = price + Math.round((rough * long) / 10);
         if (next >= cost[to]) continue;
         cost[to] = next;
@@ -193,7 +193,10 @@ function along(line: Vec2[], kind: MarkKind, way: number, stop: number, even = 0
 
 /** Every mark that belongs to a nest. Some 10 ms, so keep the answer. */
 export function marksOf(nest: Nest): Mark[] {
-  const { back, walked } = flood(nest, REACHES);
+  let { back, walked } = flood(nest, REACHES);
+  // On an islet in the swamp. People wade there, so the marks lead to the water and go on behind it.
+  const islet = !walked.some((far) => far > 300);
+  if (islet) ({ back, walked } = flood(nest, REACHES, true));
   const marks: Mark[] = [];
   // Marks begin on roads, where people walk, on different sides.
   const starts: { c: number; from: number; score: number }[] = [];
@@ -211,7 +214,7 @@ export function marksOf(nest: Nest): Mark[] {
     if (used.some((a) => between(a, s.from) < 1.25)) continue;
     used.push(s.from);
     // Where two ways meet, one line of marks is enough.
-    for (const m of along(wayBack(s.c, back, nest), nest.kind, used.length - 1, 1.3)) if (marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
+    for (const m of along(wayBack(s.c, back, nest), nest.kind, used.length - 1, 1.3)) if ((!islet || m.y > 0.04) && marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
   }
   if (nest.went !== undefined) {
     const line: Vec2[] = [];

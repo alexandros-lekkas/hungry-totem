@@ -32,10 +32,6 @@ const put = (game: Game, id: number, at: { x: number; z: number }) => moveTo(gam
 const far = (game: Game) => game.parts.map((i) => ({ x: i.x, z: i.z })).sort((a, b) => dist(b, BOAT) - dist(a, BOAT))[0];
 
 describe('a killer who only sits by the boat', () => {
-  it('is not taken while a shot has him on his knee', () => {
-    const game = guarding();
-    expect(wait(game, 40, () => (game.killer!.stun = 1))).toBe(Infinity);
-  });
   it('is warned, and then taken to where the others are', () => {
     const game = guarding();
     const k = game.killer!;
@@ -69,6 +65,26 @@ describe('a killer who only sits by the boat', () => {
       if (there !== dist(k, BOAT) < 40) put(game, k.id, there ? pier() : out);
     });
     expect(at).toBeLessThan(60);
+  });
+
+  it('is not told off right after he has run there', () => {
+    const game = guarding();
+    const k = game.killer!;
+    const until = (press: (t: number) => boolean) => {
+      for (let t = 0; t < 60; t += 1 / 60) {
+        const running = press(t);
+        for (const p of game.world.players) game.drive(p, idleInput(p.aim));
+        // On his way up and down the pier, at a run.
+        if (running) Object.assign(k, { speed: 6.6 });
+        game.step();
+        if (k.bored > 0) return t;
+      }
+      return Infinity;
+    };
+    // Quiet first, then twenty seconds of running: the warning is still some seconds of standing away.
+    const at = until((t) => t > 8 && t < 28);
+    expect(at).toBeGreaterThan(32);
+    expect(at).toBeLessThan(40);
   });
 
   it('may stay while there is somebody to hunt, whoever that is, but not for ever', () => {

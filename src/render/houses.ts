@@ -4,6 +4,8 @@
  * the simple versions of the blocks the moon throws into view. It is put together again only when that changes.
  */
 import * as THREE from 'three';
+import { indoors } from './clay';
+import { roomAt } from '../sim/island';
 import { quality } from './quality';
 import { fits, slim, zoomed } from './thrift';
 
@@ -121,6 +123,9 @@ export class Houses {
       const v = (o.x + o.z) * 0.37;
       const odd = (v - Math.floor(v)) * 23;
       for (let k = 0; k < rest.count; k++) if (color.getW(k) > 5.5 && color.getW(k) < 6.5) rest.setXYZ(k, rest.getX(k) + odd, rest.getY(k) + odd, rest.getZ(k) + odd);
+      // The wardrobe in a dark room is dark as well.
+      const dark = indoors(roomAt(o.x, o.y, o.z));
+      if (dark) for (let k = 0; k < color.count; k++) color.setW(k, color.getW(k) + dark);
       this.add(own, own.index!.count, own.index!.count);
     }
   }

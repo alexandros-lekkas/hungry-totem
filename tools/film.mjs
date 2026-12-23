@@ -271,6 +271,52 @@ const CLIPS = {
   'gun-load': ram('first'), 'gun-load-free': ram('free'),
   'gun-first': gun('first', 'killer'), 'gun-third': gun('third', 'killer', 'hermit'), 'gun-free': gun('free', 'killer'), 'gun-clown': gun('free', 'killer', 'clown'),
   'gun-friend': gun('first', 'friend'), 'gun-friend-third': gun('third', 'friend'), 'gun-friend-free': gun('free', 'friend'),
+  // The house with the cage, through your own eyes: in, look, search, read, turn, in, take, out.
+  vault: {
+    role: 'survivor', sec: 26, files: ['vaults'],
+    setup: () => {
+      const g = window.game(), w = t.world(), l = g.locks[0], v = w.vaults[0], [me] = w.players;
+      const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
+      const at = (x, z) => ({ x: l.x + x * c + z * s, z: l.z - x * s + z * c });
+      crew.only(me);
+      w.killerWait = 600;
+      Object.assign(v, { under: 0, answer: [3, 1, 5], paint: [3, 1, 5], drums: [1, 5, 4], off: [0, 0, 0], open: false, helps: false });
+      const a = at(1.3, 10), b = at(1.2, 3);
+      t.put(me, a.x, a.z, Math.atan2(b.x - a.x, b.z - a.z));
+      // go: where to walk. see: what to look at, how far down. For so many seconds, or until there. tap: at the end.
+      const steps = [
+        { go: [1.2, 3.2], see: [1.6, -2, 0.05] }, { go: [1.8, 0.7], see: [3.1, -2.4, 0.12] }, { see: [3.1, -2.4, 0.16], for: 1.4 },
+        { see: [0.95, -1, 0.12], for: 0.7 }, { go: [0.95, 0.3], see: [0.95, -1, 0.2] }, { see: [0.95, -1, 0.2], for: 0.9, tap: 1 }, { see: [0.95, -1, 0.2], for: 1.3 },
+        { see: [-2.1, 3.3, 0], for: 0.9 }, { go: [-1.9, 1.3], see: [-4.3, 0.3, 0.05] }, { go: [-2.75, 0.3], see: [-4.3, 0.3, 0.06] }, { see: [-4.3, 0.3, 0.06], for: 0.6, tap: 1 }, { see: [-4.3, 0.3, 0.06], for: 3 },
+        { see: [0.42, -1, 0.1], for: 0.6 }, { go: [0.45, 0.1], see: [0.42, -1, 0.2] },
+        ...[2].flatMap((n) => Array.from({ length: n }, () => ({ see: [0.42, -1, 0.2], for: 0.62, tap: 1 }))), { see: [0.42, -1, 0.2], for: 0.6 },
+        { go: [0.95, 0.1], see: [0.95, -1, 0.2] }, { see: [0.95, -1, 0.2], for: 0.62, tap: 1 }, { see: [0.95, -1, 0.2], for: 0.6 },
+        { go: [1.45, 0.15], see: [1.48, -1, 0.2] }, { see: [1.48, -1, 0.2], for: 0.8, tap: 1 }, { see: [2.6, -0.9, 0.0], for: 2.3 },
+        { go: [3.1, 0.2], see: [3.1, -2.4, 0.15] }, { go: [3.1, -1.1], see: [3.1, -2.4, 0.3] }, { see: [3.1, -2.4, 0.4], for: 0.5, tap: 1 }, { see: [3.1, -2.4, 0.2], for: 0.7 },
+        { go: [3.1, 0.3], see: [1.2, 3.5, 0.05] }, { go: [1.2, 6], see: [1.2, 12, 0.05] },
+      ];
+      let n = 0, from = -1, yaw = me.aim, pitch = 0.05;
+      crew.cast[0] = (p, time) => {
+        const step = steps[n];
+        if (from < 0) from = time;
+        if (!step) return { yaw, pitch };
+        const to = at(step.see[0], step.see[1]);
+        const want = Math.atan2(to.x - p.x, to.z - p.z);
+        yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * 0.085;
+        pitch += (step.see[2] - pitch) * 0.08;
+        const input = { yaw, pitch };
+        let done;
+        if (step.go) {
+          const o = at(...step.go), far = Math.hypot(o.x - p.x, o.z - p.z);
+          const way = Math.atan2(o.x - p.x, o.z - p.z);
+          if (far > 0.18) Object.assign(input, { mx: Math.sin(way) * 0.9, mz: Math.cos(way) * 0.9 });
+          done = far <= 0.18 || time - from > 6;
+        } else done = time - from >= step.for;
+        if (done) { if (step.tap) Object.assign(input, { tapUse: true, use: true }); n++; from = time; }
+        return input;
+      };
+    },
+  },
   walk: { role: 'survivor', sec: 6, files: ['plants', 'land', 'things', 'motion', 'viewarms', 'view', 'mist', 'sky', 'shade', 'post'], setup: () => {
     const [me] = t.world().players;
     const l = crew.lane(26, { sprint: false });
@@ -520,7 +566,7 @@ async function film(name) {
     page.on('pageerror', (e) => complain(e.stack ?? e.message));
     page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && complain(m.text()));
     await page.addInitScript(ownClock);
-    await page.goto(`${url}/?test&map=${opt('map', '7')}&seed=3`);
+    await page.goto(`${url}/?test${process.env.FILM_CLIP === 'vault' ? '&escape' : ''}&map=${opt('map', '7')}&seed=3`);
     await page.waitForFunction(() => window.game);
     say('page is up');
     // Chrome starts its graphics again about a second in.
@@ -581,6 +627,8 @@ async function film(name) {
       notes.push(`me ${Math.hypot(b[0].x - a[0].x, b[0].z - a[0].z).toFixed(1)} m`, ...b.filter((p, i) => p.hp < a[i].hp).map((p) => `hurt to ${p.hp}`));
     }
     const gif = (w, colors) => spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', join(frames, '%04d.jpg'), '-vf', `scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', join(out, `${name}.gif`)], { encoding: 'utf8' });
+    // Long clips are far smaller and sharper as a video: --mp4.
+    if (args.includes('--mp4') || process.env.FILM_MP4) spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', join(frames, '%04d.jpg'), '-c:v', 'libx264', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(out, `${name}.mp4`)]);
     const size = () => statSync(join(out, `${name}.gif`)).size / 1e6;
     for (const [w, colors] of [[wide, 256], [wide, 128], [480, 128], [480, 80], [480, 56], [420, 56]]) { const r = gif(w, colors); if (r.status) throw new Error(r.stderr); if (size() < 5) break; }
     // The middle one stands for the clip; the strip is for looking through it.

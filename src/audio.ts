@@ -522,7 +522,7 @@ export class Sound {
   }
 
   /** The animals in the scene and how the swimmers are drawn, once per picture. */
-  wild(all: Creature[], arms?: readonly { cycle: number }[]): void {
+  wild(all: Creature[], arms?: readonly { cycle: number; steps: number }[]): void {
     this.foley && (this.foley.arms = arms);
     if (this.world && this.mix?.live) this.ambience.wild(all);
   }

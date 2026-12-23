@@ -15,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
+/** --escape: with the locked house on them (withLock in island.ts). */
+const locked = args.includes('--escape') ? 2 ** 32 : 0;
 const dir = mkdtempSync(join(tmpdir(), 'islands-'));
 const bundle = (format, ...more) => {
   const out = join(dir, `${format}.${format === 'esm' ? 'mjs' : 'js'}`);
@@ -47,7 +49,7 @@ if (args[0] === 'sheet') {
   const all = {};
   let failed = 0;
   for (let i = 0; i < count; i++) {
-    const map = i < 100 ? i : i * 7919 + 1;
+    const map = (i < 100 ? i : i * 7919 + 1) + locked;
     const players = 2 + (i % 7);
     const { bad, stats } = check(map, players, i < deep);
     if (bad.length) { failed++; console.log(`map ${map}, ${players} players:`, bad.join('; ')); }
@@ -62,13 +64,13 @@ if (args[0] === 'sheet') {
 } else if (args[0] === 'same') {
   const count = Number(opt('count', 40));
   const { buildIsland, hash, sizeFor } = await inNode();
-  const list = (n) => Array.from({ length: n }, (_, i) => { islands.buildIsland(i * 31 + 5, islands.sizeFor(2 + (i % 7))); return islands.hash(); }).join();
-  const node = Array.from({ length: count }, (_, i) => { buildIsland(i * 31 + 5, sizeFor(2 + (i % 7))); return hash(); }).join();
+  const list = ([n, locked]) => Array.from({ length: n }, (_, i) => { islands.buildIsland(i * 31 + 5 + locked, islands.sizeFor(2 + (i % 7))); return islands.hash(); }).join();
+  const node = Array.from({ length: count }, (_, i) => { buildIsland(i * 31 + 5 + locked, sizeFor(2 + (i % 7))); return hash(); }).join();
   const { chromium, firefox } = playwright();
   for (const [name, type, options] of [['Chrome', chromium, { channel: 'chrome' }], ['Firefox', firefox, {}]]) {
     const browser = await type.launch(options);
     const page = await inPage(browser);
-    const got = await page.evaluate(list, count);
+    const got = await page.evaluate(list, [count, locked]);
     console.log(name, browser.version(), got === node ? `same as Node on ${count} islands` : 'DIFFERENT');
     if (got !== node) process.exitCode = 1;
     await browser.close();

@@ -83,7 +83,7 @@ export class Site {
     this.sin = sin(turn);
     this.cos = cos(turn);
     this.y = y ?? landHeight(cx, cz);
-    SPOTS.push((this.spot = { kind, x: cx, z: cz, y: this.y, turn, blocks: [], gaps: [] }));
+    SPOTS.push((this.spot = { kind, x: cx, z: cz, y: this.y, turn, blocks: [], gaps: [], rooms: [] }));
   }
 
   /** Runs `build` with x and z measured from a spot in this site, turned. */
@@ -168,8 +168,17 @@ export class Site {
   loose(kind: LooseKind, x: number, z: number, y = 0.2): void {
     LOOSE.push({ kind, ...this.at(x, z), y: this.y + y });
   }
-  lamp(x: number, y: number, z: number): void {
-    LAMPS.push({ ...this.at(x, z), y: this.y + y });
+  /** Indoors a weak one that ends before the next room, as light goes through walls here. */
+  lamp(x: number, y: number, z: number, power?: number, reach?: number): void {
+    LAMPS.push({ ...this.at(x, z), y: this.y + y, ...(power && { power }), ...(reach && { reach }) });
+  }
+  /** The air of a room, from wall to wall. */
+  room(x: number, z: number, w: number, d: number, h: number, dark = 1, y = 0): void {
+    this.spot.rooms.push({ x, z, w, d, y0: y, y1: y + h, dark });
+  }
+  /** See `corner` of Spot. */
+  corner(x: number, z: number, turn: number): void {
+    this.spot.corner = { ...this.at(x, z), y: this.y + 0.15, turn: this.turn + turn };
   }
 
   // --- Furniture. Backs are towards -z, so turn it to stand against a wall. ---

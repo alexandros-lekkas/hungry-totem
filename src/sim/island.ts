@@ -14,6 +14,7 @@ import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
+import { GATE, HOUSE, boathouse, toHouse, type Lock } from './vaulthouse';
 import { coastSpot, inlandOf, makeCoast, makeHeights, makeRiver, measureRiver, type Terrain } from './terrain';
 
 export interface Vec2 {
@@ -40,6 +41,8 @@ export interface Solid extends Vec2 {
   bounce: number;
   /** Which loose thing this is, for the ones that move. */
   id?: number;
+  /** Bars: they stop bodies, not eyes. */
+  thin?: boolean;
 }
 
 /** A visible block of a building. */
@@ -71,6 +74,10 @@ export interface Spot extends Vec2 {
   turn: number;
   blocks: Block[];
   gaps: { x: number; z: number; side: boolean; y0: number; y1: number; width: number }[];
+  /** What is indoors, and how little of the night's light gets in there: 0 none is kept out, 1 all of it. */
+  rooms: { x: number; z: number; w: number; d: number; y0: number; y1: number; dark: number }[];
+  /** A corner of 3 x 3 m that is no way through, for something to be locked up in. `turn` looks out of the corner into the room. */
+  corner?: Vec2 & { y: number; turn: number };
 }
 
 export type DecorKind =
@@ -115,7 +122,7 @@ export let DECOR: Decor[] = [];
 export let LOOSE: Loose[] = [];
 export let HIDING_SPOTS: Decor[] = [];
 /** Warm lights, with their height. */
-export let LAMPS: (Vec2 & { y: number })[] = [];
+export let LAMPS: (Vec2 & { y: number; /** How strong, where 10 is a lamp outside. */ power?: number; /** Metres its light goes. */ reach?: number })[] = [];
 export let SOLIDS: Solid[] = [];
 /** The pool in the volcano. */
 export let LAVA: (Vec2 & { y: number }) | undefined;
@@ -128,6 +135,8 @@ export let FALLS: (Vec2 & { yaw: number; y0: number; y1: number; w: number })[] 
 export let BRIDGES: (Vec2 & { dx: number; dz: number; half: number; wide: number; y: number })[] = [];
 /** The small places between the landmarks. */
 export let SPARE: (Vec2 & { kind: string; r: number })[] = [];
+/** Houses with a cage in them: vaulthouse.ts. */
+export let LOCKS: Lock[] = [];
 /** Small paths, besides the roads. */
 export let TRAILS: Vec2[][] = [];
 
@@ -528,6 +537,16 @@ function* shapeGround(rng: Rng): Steps {
   buildBridges();
   yield;
   yield* makeRoads(rng);
+}
+
+/** Which of the small places becomes the house with the cage: a walk from the boat, not at the other end of the island, and near the sea if there is a choice. */
+function lockedSpot(rng: Rng): number {
+  const fine = (near: number, far: number) => SPARE.flatMap((o, i) => (!['Lookout', 'Islet'].includes(o.kind) && inlandAt(o.x, o.z) > 15 && dist(o, DOCK) > near && dist(o, DOCK) < far && dist(o, CAMP) > 34 ? [i] : []));
+  const list = [fine(60, SIZE), fine(45, SIZE * 1.5), fine(30, 999)].find((l) => l.length) ?? [];
+  // In order without sort(), so every browser agrees.
+  const shore: number[] = [];
+  while (list.length && shore.length < 3) shore.push(...list.splice(list.reduce((a, i, k) => (inlandAt(SPARE[i].x, SPARE[i].z) < inlandAt(SPARE[list[a]].x, SPARE[list[a]].z) ? k : a), 0), 1));
+  return shore.length ? shore[Math.floor(rng() * shore.length)] : -1;
 }
 
 /** The little stream that feeds the waterfall. */
@@ -1064,6 +1083,12 @@ function markBlocked(): void {
       if (Math.abs(g.side ? pz : px) < 0.74 && Math.abs(g.side ? px : pz) < 1.2) BLOCKED[at] = 0;
     });
   }
+  // In the cage only the way in counts: nobody goes round it. Its boarded side is no way for anybody until it is broken.
+  for (const l of LOCKS) each(l, 8, (at, _d, x, z) => {
+    const q = toHouse(l, { x, z });
+    if (q.x > 3.5 && q.x < 5.7 && q.z < -0.9 && q.z > -3.6) BLOCKED[at] = 1;
+    if (Math.abs(q.x - GATE.x) < 0.72 && q.z < 0.3 && q.z > -1.95) BLOCKED[at] = 0;
+  });
   // So are bridges, over the ravine. This map has one floor, so the way beneath them does not count.
   for (const b of BRIDGES) each(b, b.half + 5, (at, _d, x, z) => {
     const [px, pz] = [x - b.x, z - b.z];
@@ -1085,6 +1110,12 @@ function markBlocked(): void {
   for (let at = 0; at < seen.length; at++) if (!seen[at]) BLOCKED[at] = 1;
 }
 
+/**
+ * An island number of 2^32 and up is the same island, but with a locked house on it (vaults.ts). So whoever knows the island
+ * knows about the lock, and islands without one stay exactly as they are.
+ */
+export const LOCKED = 2 ** 32;
+export const withLock = (map: number): number => (map >= LOCKED ? map : map + LOCKED);
 export function buildIsland(map: number, size: number): void {
   if (whole && map === MAP && size === SIZE) return;
   builds++;
@@ -1124,9 +1155,15 @@ function* making(map: number, size: number): Steps {
   FALLS = [];
   BRIDGES = [];
   SPARE = [];
+  LOCKS = [];
   const kinds = yield* layOut(rng);
   yield;
   const nooks = layOutSmall(rng);
+  const locked = map < LOCKED ? -1 : lockedSpot(makeRng(map + 91007));
+  if (locked >= 0) {
+    nooks[locked] = { kind: 'Boathouse', r: HOUSE.r, build: boathouse };
+    Object.assign(SPARE[locked], { kind: 'Boathouse', r: HOUSE.r });
+  }
   yield;
   yield* shapeGround(rng);
   yield;
@@ -1285,9 +1322,21 @@ export function clearLine(a: Vec2 & { y?: number }, b: Vec2): boolean {
     const x = a.x + ((b.x - a.x) * d) / length;
     const z = a.z + ((b.z - a.z) * d) / length;
     if (landHeight(x, z) > eye + 1.2) return false;
-    for (const o of solidsAt(x, z)) if (o.y0 < eye && o.y1 > eye && gapTo(o, x, z) < 0) return false;
+    for (const o of solidsAt(x, z)) if (!o.thin && o.y0 < eye && o.y1 > eye && gapTo(o, x, z) < 0) return false;
   }
   return true;
+}
+
+/** How dark the room is here, from 0 outside to 1. */
+export function roomAt(x: number, y: number, z: number): number {
+  let most = 0;
+  for (const s of SPOTS) {
+    if (!s.rooms.length || Math.abs(x - s.x) > 20 || Math.abs(z - s.z) > 20) continue;
+    const [dx, dz, si, co] = [x - s.x, z - s.z, sin(s.turn), cos(s.turn)];
+    const [px, pz] = [dx * co - dz * si, dx * si + dz * co];
+    for (const r of s.rooms) if (Math.abs(px - r.x) < r.w / 2 && Math.abs(pz - r.z) < r.d / 2 && y > s.y + r.y0 - 0.4 && y < s.y + r.y1) most = Math.max(most, r.dark);
+  }
+  return most;
 }
 
 export function nearestPlace(p: Vec2): Place {

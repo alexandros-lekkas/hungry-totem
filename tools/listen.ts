@@ -62,7 +62,99 @@ let spots: Record<'wet' | 'sea' | 'beach' | 'land', Vec2> | undefined;
 let quiet: Vec2 | undefined;
 let path: { yaw: number; at(r: number): Vec2 } | undefined;
 
+/** How far somebody has come after `t` seconds of walking, standing, running and walking again. */
+const PLAN: [seconds: number, speed: number][] = [[8, 5], [1.3, 0], [5, 5], [4, 7], [1.7, 5]];
+const LAP = PLAN.reduce((n, [s]) => n + s, 0);
+function gone(t: number): { far: number; speed: number } {
+  let far = Math.floor(t / LAP) * PLAN.reduce((n, [s, v]) => n + s * v, 0);
+  let left = t % LAP;
+  for (const [s, v] of PLAN) { if (left < s) return { far: far + left * v, speed: v }; far += s * v; left -= s; }
+  return { far, speed: 0 };
+}
+/** Round and round a circle, by the plan above. */
+function roam(p: Player, c: Vec2 & { y?: number }, radius: number, t: number, from = 0, steady = false): void {
+  const { far, speed } = steady ? { far: t * 5, speed: 5 } : gone(t);
+  const a = from + far / radius;
+  const [x, z] = [c.x + Math.sin(a) * radius, c.z + Math.cos(a) * radius];
+  Object.assign(p, { x, z, y: c.y ?? Math.max(0, landHeight(x, z)), yaw: a + 1.57, aim: a + 1.57, speed, vx: 0, vy: 0, vz: 0, grounded: true, limp: 0, pose: Pose.stand });
+}
+/** The middle of a ring of ground of one kind with nothing standing on it, and trees or not about it. */
+function ring(radius: number, kind: string, ok: (x: number, z: number) => boolean = () => true): Vec2 {
+  for (let r = 0; r < 200; r += 3) for (let a = 0; a < 6.28; a += 0.13) {
+    const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+    if (!ok(x, z)) continue;
+    let good = true;
+    for (let i = 0; good && i < 24; i++) {
+      const [u, v] = [x + Math.sin(i * 0.262) * radius, z + Math.cos(i * 0.262) * radius];
+      good = groundAt({ x: u, z: v, y: landHeight(u, v) }) === kind && !DECOR.some((d) => Math.hypot(d.x - u, d.z - v) < 1) && !BLOCKS.some((b) => Math.hypot(b.x - u, b.z - v) < Math.hypot(b.hx, b.hz) + 0.4);
+    }
+    if (good) return { x, z };
+  }
+  throw new Error(`no ring of ${kind}`);
+}
+const jungle = () => ring(9, 'grass', (x, z) => sea({ x, z }).away > 25 && DECOR.filter((d) => ['jungle', 'tree', 'palm'].includes(d.kind) && Math.hypot(d.x - x, d.z - z) < 22).length > 8);
+/** A wooden floor under a roof. */
+const indoors = () => {
+  for (const b of BLOCKS) {
+    const y = b.y + b.hy;
+    if (b.hx > 2.2 && b.hz > 2.2 && roofed({ x: b.x, z: b.z, y }) && [0, 1, 2, 3].every((i) => { const q = { x: b.x + Math.sin(i * 1.57) * 1.6, z: b.z + Math.cos(i * 1.57) * 1.6, y }; return groundAt(q) === 'planks' && roofed(q); })) return { x: b.x, z: b.z, y };
+  }
+  throw new Error('no floor');
+};
+const memo = new Map<string, Vec2 & { y?: number }>();
+const spot = (name: string, make: () => Vec2 & { y?: number }) => { if (!memo.has(name)) { memo.set(name, make()); console.log(name, JSON.stringify(memo.get(name))); } return memo.get(name)!; };
+const alone = (s: Stage, ...but: Player[]) => s.world.players.forEach((p, i) => { if (p !== s.me && !but.includes(p)) s.put(p, { x: 185 + i, z: 185 }); });
+
 const SCENES: Record<string, Scene> = {
+  /** One walk on grass among trees, then the same on a wooden floor. */
+  steps: {
+    seconds: 40, hush: true, begin: (s) => alone(s),
+    step: (s) => {
+      alone(s);
+      if (s.t < 20) roam(s.me, spot('jungle', jungle), 9, s.t);
+      else roam(s.me, spot('indoors', indoors), 1.7, s.t - 20);
+      s.once(20, 'wood', () => undefined);
+    },
+  },
+  'steps-steady': { seconds: 20, hush: true, begin: (s) => alone(s), step: (s) => { alone(s); roam(s.me, spot('jungle', jungle), 9, s.t, 0, true); } },
+  'mix-alone': { seconds: 120, begin: (s) => alone(s), step: (s) => { alone(s); roam(s.me, spot('jungle', jungle), 9, s.t); } },
+  'mix-friends': { seconds: 120, begin: (s) => alone(s), step: (s) => {
+    const c = spot('jungle', jungle);
+    const friends = s.world.players.filter((p) => p !== s.me && p !== s.killer);
+    alone(s, ...friends);
+    roam(s.me, c, 9, s.t);
+    friends.slice(0, 3).forEach((p, i) => { roam(p, c, 9 - i * 1.5, s.t, 0.35 + i * 0.3); p.lantern = i < 2; });
+    friends.slice(3).forEach((p) => s.put(p, { x: 185, z: 185 }));
+  } },
+  'mix-part': { seconds: 120, begin: (s) => alone(s), step: (s) => {
+    alone(s);
+    const k = s.world.items.findIndex((i) => i.kind === (s.t < 60 ? 'fuel can' : 'battery'));
+    s.world.items.forEach((o, i) => { if (o.holder === 0 && i !== k) { o.holder = -1; Object.assign(o, { x: 180, z: 180 }); } });
+    s.world.items[k].holder = 0; s.me.carry = k;
+    roam(s.me, spot('jungle', jungle), 9, s.t);
+  } },
+  /** He comes from forty metres, runs after you, loses you, and comes again. */
+  'mix-hunted': { seconds: 120, begin: (s) => { alone(s); s.world.killerWait = 0; }, step: (s) => {
+    alone(s, s.killer); s.world.killerWait = 0;
+    const c = spot('jungle', jungle);
+    roam(s.me, c, 9, s.t);
+    const u = s.t % 40;
+    const gap = u < 14 ? 45 - u * 2.6 : u < 28 ? 7 - 3.5 * Math.sin((u - 14) / 14 * 3.14) : 7 + (u - 28) * 4;
+    const a = Math.atan2(s.me.x - c.x, s.me.z - c.z) - Math.min(2.2, gap / 9);
+    const out = 9 + Math.max(0, gap - 14);
+    const at = { x: c.x + Math.sin(a) * out, z: c.z + Math.cos(a) * out };
+    const speed = u < 14 ? 5.3 : 6.6;
+    Object.assign(s.killer, { ...at, y: Math.max(0, landHeight(at.x, at.z)), yaw: a + 1.57, aim: a + 1.57, speed, vx: 0, vy: 0, vz: 0, grounded: true, limp: 0 });
+    s.me.stamina = u > 14 && u < 28 ? 40 : 90;
+  } },
+  'mix-sea': { seconds: 120, begin: (s) => alone(s), step: (s) => { alone(s); roam(s.me, spot('beach', () => ring(5, 'sand', (x, z) => sea({ x, z }).away < 12)), 5, s.t); } },
+  'mix-house': { seconds: 120, begin: (s) => alone(s), step: (s) => { alone(s); roam(s.me, spot('indoors', indoors), 1.7, s.t); } },
+  'mix-killer': { seconds: 120, role: 'killer', begin: (s) => { s.world.killerWait = 0; }, step: (s) => {
+    s.world.killerWait = 0;
+    const c = spot('jungle', jungle);
+    roam(s.me, c, 9, s.t);
+    s.world.players.filter((p) => p !== s.me).forEach((p, i) => roam(p, c, i < 2 ? 13 + 2 * i : 28 + 3 * i, s.t + i * 5, 0.4 + i * 0.6));
+  } },
   match: { seconds: 300, bots: true },
   match2: { seconds: 240, bots: true, look: 'clown' },
   huntmatch: { seconds: 150, bots: true, role: 'killer' },
@@ -312,14 +404,50 @@ s.once(6, 'crates and kegs', () => s.game.world.props.forEach((p, n) => { if (Ma
 
 const STEP = 1 / 30;
 
-async function record(name: string, map: number, seed: number): Promise<{ rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string][]; stats: unknown; left: string; right: string; spent: number }> {
+/** Whose sound is whose, each on a channel of its own beside the finished mix. */
+const GROUPS = ['own steps', 'friends', 'killer', 'totem', 'interface', 'effects', 'own body', 'music', 'ambience'] as const;
+const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|swing$|growl-)/;
+const FEET = /^(step-|lantern$|cloth$|squish$|wade$|clank-|land$)/;
+function tap(ctx: OfflineAudioContext, mix: { bus: Record<string, AudioNode>; air: AudioNode }): (v: { gain: AudioNode; loop: boolean; at?: unknown; bus: string; name: string }, name: string) => void {
+  ctx.destination.channelInterpretation = 'discrete';
+  const all = new ChannelMergerNode(ctx, { numberOfInputs: 2 + GROUPS.length, channelInterpretation: 'discrete' });
+  all.connect(ctx.destination);
+  const into = GROUPS.map((_, i) => { const g = new GainNode(ctx, { channelCount: 1, channelCountMode: 'explicit' }); g.connect(all, 0, 2 + i); return g; });
+  mix.bus.music.connect(into[7]);
+  mix.bus.pulse.connect(into[6]);
+  mix.air.connect(into[8]);
+  return (v, name) => {
+    if (v.loop && v.at && v.bus === 'world' && name !== 'running') return; // Those go through the air.
+    if (v.loop && v.bus === 'world' && !v.at) return;
+    if (v.bus === 'music' || v.bus === 'pulse') return;
+    const g = name === 'speech' ? 3 : v.bus === 'ui' ? 4 : HIS.test(name) ? 2 : FEET.test(name) ? (v.bus === 'body' ? 0 : 1) : v.bus === 'body' ? 6 : 5;
+    v.gain.connect(into[g]);
+  };
+}
+/** Energy as ears weigh it (BS.1770), in pieces of 50 thousandths of a second. */
+function weighed(x: Float32Array): number[] {
+  const out: number[] = [];
+  let [a1, a2, b1, b2, c1, c2, d1, d2, sum] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i];
+    const y = 1.53512485958697 * v - 2.69169618940638 * a1 + 1.19839281085285 * a2 + 1.69065929318241 * b1 - 0.73248077421585 * b2;
+    a2 = a1; a1 = v; b2 = b1; b1 = y;
+    const z = y - 2 * c1 + c2 + 1.99004745483398 * d1 - 0.99007225036621 * d2;
+    c2 = c1; c1 = y; d2 = d1; d1 = z;
+    sum += z * z;
+    if (i % 2400 === 2399) { out.push(+(-0.691 + 10 * Math.log10(sum / 2400 + 1e-12)).toFixed(1)); sum = 0; }
+  }
+  return out;
+}
+
+async function record(name: string, map: number, seed: number): Promise<{ rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string][]; groups: Record<string, number[]>; stats: unknown; left: string; right: string; spent: number }> {
   await physicsReady;
   const scene = SCENES[name];
   // The game's dice are thrown the same way each time, so two versions can be compared.
   let a = seed * 7919;
   Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rate = 48000;
-  const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: rate * scene.seconds, sampleRate: rate });
+  const ctx = new OfflineAudioContext({ numberOfChannels: 2 + GROUPS.length, length: rate * scene.seconds, sampleRate: rate });
   const sound = new Sound(ctx);
   await sound.made;
   const labels: [number, string][] = [];
@@ -329,7 +457,8 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
   if (scene.hush) sound.speak = async () => undefined;
   const mix = (sound as unknown as { mix: { start(name: string, ...rest: unknown[]): unknown } }).mix;
   const start = mix.start.bind(mix);
-  mix.start = (name, ...rest) => { const v = start(name, ...rest); if (v) played.push([+ctx.currentTime.toFixed(2), name]); return v; };
+  const taps = tap(ctx, mix as never);
+  mix.start = (name, ...rest) => { const v = start(name, ...rest); if (v) { played.push([+ctx.currentTime.toFixed(2), name]); taps(v as never, name); } return v; };
   const track: unknown[] = [];
   const done = new Set<string>();
   let stage: Stage | undefined;
@@ -416,7 +545,7 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(s);
   };
-  return { rate, seconds: scene.seconds, labels, track, played, stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
+  return { rate, seconds: scene.seconds, labels, track, played, groups: Object.fromEntries([...GROUPS.map((g, i) => [g, weighed(out.getChannelData(2 + i))]), ['all', weighed(out.getChannelData(0))]]), stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
 }
 
 Object.assign(window, { record, scenes: Object.keys(SCENES) });

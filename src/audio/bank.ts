@@ -42,7 +42,7 @@ function boot(ground: Ground, rng: Rng): Wave {
   return drive(mix(drive(low, 1.6), edge, 0, 2), 1.3);
 }
 const steps = Object.fromEntries(GROUNDS.flatMap((g): [string, Recipe][] => [
-  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: g === 'grass' || g === 'dirt' ? 8 : 5, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
+  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: 8, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
   [`boot-${g}`, { lufs: -20, takes: 4, near: 7, far: 58, make: (rng) => boot(g, rng) }],
 ]));
 
@@ -210,6 +210,46 @@ export const BANK: Record<string, Recipe> = {
     play(x, 0.1, [[4, 69, 4], [5, 74, 6]], (n, s) => xylo(n, s, rng), 0.3);
     return room(x, 0.2, 1);
   } },
+  // --- Locks that want thinking ---
+  drum: { lufs: -25, takes: 4, near: 3.5, far: 22, make: (rng) => {
+    // Stone on stone, and it drops into its notch.
+    const x = blank(0.5);
+    mix(x, shape(filter(hiss(0.24, rng), 'band', line([0, 240], [0.24, 420]), 1.4), swell(0.08, 0.24, 1)), 0, 0.9);
+    mix(x, creak(rng, 0.2, 60, 84, 0.7), 0, 0.3);
+    mix(x, strike(jitter(rng, [[310, 1, 0.05], [760, 0.6, 0.035], [1650, 0.3, 0.02]]), 0.14, 0.0005), 0.2, 1);
+    return mix(x, thump(130, 74, 0.09), 0.2, 0.8);
+  } },
+  latch: { lufs: -21, takes: 2, near: 4, far: 26, make: (rng) => {
+    // The same, and behind it something heavy falls into place.
+    const x = blank(0.9);
+    mix(x, shape(filter(hiss(0.24, rng), 'band', line([0, 240], [0.24, 420]), 1.4), swell(0.08, 0.24, 1)), 0, 0.7);
+    mix(x, strike(jitter(rng, [[310, 1, 0.05], [760, 0.6, 0.035]]), 0.14, 0.0005), 0.2, 0.8);
+    mix(x, strike(jitter(rng, [[172, 1, 0.3], [431, 0.6, 0.22], [1034, 0.3, 0.12]]), 0.55, 0.001), 0.28, 0.9);
+    return mix(x, thump(110, 52, 0.2), 0.28, 1.2);
+  } },
+  gate: { lufs: -17, near: 6, far: 50, make: (rng) => {
+    // Three teeth let go, the winch takes the weight, and the chain runs, link by link, until it hits the top.
+    const x = blank(2.4);
+    for (let i = 0; i < 3; i++) mix(x, strike(jitter(rng, [[190 + i * 40, 1, 0.12], [620, 0.6, 0.07], [1500, 0.4, 0.04]]), 0.24, 0.0005), i * 0.11, 0.9);
+    mix(x, creak(rng, 1.1, 30, 74, 0.8), 0.42, 0.45);
+    for (let i = 0; i < 15; i++) mix(x, strike(jitter(rng, TIN.map(([f, g, d]): Mode => [f * 0.62, g, d]), 0.07), 0.2, 0.0004), 0.46 + i * 0.07 + rng() * 0.012, 0.24 + 0.012 * i);
+    mix(x, strike(jitter(rng, higher(CAN, 0.6)), 0.6, 0.0008), 1.55, 1);
+    mix(x, thump(120, 48, 0.24), 1.55, 1.1);
+    return room(x, 0.3, 1.2);
+  } },
+  gatefall: { lufs: -13, near: 7, far: 62, make: (rng) => {
+    const x = blank(1.6);
+    for (let i = 0; i < 4; i++) mix(x, strike(jitter(rng, TIN), 0.12, 0.0004), i * 0.05, 0.35);
+    mix(x, strike(jitter(rng, higher(CAN, 0.5)), 0.9, 0.0006), 0.22, 1.2);
+    mix(x, strike(jitter(rng, PLATE), 0.7, 0.0006), 0.22, 0.4);
+    mix(x, thump(130, 38, 0.36), 0.22, 1.6);
+    return room(x, 0.35, 1.3);
+  } },
+  bars: { lufs: -19, takes: 3, near: 5, far: 46, make: (rng) => blend(1, [strike(jitter(rng, higher(CAN, 0.72)), 0.8, 0.0006), 0, 1], [thump(140, 66, 0.1), 0, 0.5], [strike(jitter(rng, TIN), 0.24, 0.001), 0.05, 0.25]) },
+  wreck: { lufs: -14, near: 7, far: 60, make: (rng) => room(blend(1.6, [strike(jitter(rng, higher(CAN, 0.55)), 0.9, 0.0006), 0, 1], [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0.03, 0.8], [thump(130, 40, 0.34), 0, 1.4], [strike(jitter(rng, PLATE), 0.7, 0.0008), 0.34, 0.5], [strike(jitter(rng, higher(CAN, 0.7)), 0.6, 0.001), 0.46, 0.5]), 0.3, 1.2) },
+  crack: { lufs: -18, takes: 2, near: 5, far: 44, make: (rng) => blend(0.6, [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0, 1], [shape(band(specks(0.2, 1500, rng, 1.8), 500, 5200), pluck(0.002, 0.16)), 0.01, 0.9], [thump(150, 62, 0.13), 0, 0.8]) },
+  tug: { lufs: -26, takes: 2, near: 3, far: 18, make: (rng) => blend(0.7, [cloth(rng, 0.34, 1.2), 0, 1], [whoosh(rng, 0.3, 260, 900, 1.1, 0.4), 0.04, 0.4], [thump(130, 70, 0.1), 0.42, 0.5]) },
+  smear: { lufs: -28, takes: 2, near: 2.5, far: 14, make: (rng) => blend(0.6, [bubble(210, 0.1), 0.05, 0.3], [cloth(rng, 0.4, 0.8), 0, 1]) },
   honk: { lufs: -17, near: 7, far: 80, make: () => {
     const toot = (f: number, long: number) => shape(filter(filter(saw(line([0, f * 0.9], [0.03, f], [long, f * 0.93]), long), 'band', 1050, 1.1), 'low', 2600), (t) => Math.min(1, t / 0.02) * Math.min(1, (long - t) / 0.06));
     return blend(0.75, [toot(349, 0.2)], [toot(277, 0.42), 0.26]);
@@ -735,7 +775,7 @@ export function order(most: number): [name: string, take: number][] {
   const all = [...new Set([...urgent, ...names])];
   // The echo of the night needs both its halves before it can start.
   const list = all.flatMap((n): [string, number][] => (n.startsWith('air-') ? [[n, 0], [n, 1]] : [[n, 0]]));
-  for (let take = 1; take < 8; take++) for (const n of all) if (!n.startsWith('air-') && take < (BANK[n].takes ?? 1) && (take < most || BANK[n].all)) list.push([n, take]);
+  for (let take = 1; take < 8; take++) for (const n of all) if (!n.startsWith('air-') && take < (BANK[n].takes ?? 1) && (take < most || BANK[n].all || (take < 4 && n.startsWith('step-')))) list.push([n, take]);
   return list;
 }
 

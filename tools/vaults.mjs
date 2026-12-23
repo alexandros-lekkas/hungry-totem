@@ -1,0 +1,102 @@
+/**
+ * Pictures of the house with the cage, through your own eyes: ~/.local/share/totem-climb/gpu-turn node tools/vaults.mjs --out dir [--dist dir] [--map 7] [names]
+ */
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { helpers } from './helpers.mjs';
+import { serve } from './serve.mjs';
+
+const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
+const args = process.argv.slice(2);
+const opt = (name, or) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : or);
+const out = resolve(opt('out', 'out'));
+mkdirSync(out, { recursive: true });
+/** In the house: where you stand, what you look at (x, z, how far down). `more` first. */
+const SCENES = {
+  outside: ['', [1.5, 9.5], [0, 0, 0]],
+  behind: ['', [-3, -8], [0, 0, 0]],
+  door: ['', [1.2, 3.1], [1.5, -2, 0.12]],
+  back: ['', [-2, -2.9], [1.2, 1.5, 0.1]],
+  drums: ['', [0.95, 0.15], [0.95, -1, 0.22]],
+  side: ['', [2.2, 0.1], [0.95, -1, 0.15]],
+  left: ['', [-0.5, 0.2], [0.95, -1, 0.15]],
+  far: ['', [0.95, 0.65], [0.95, -1, 0.1]],
+  gate: ['', [2.6, 0.6], [3.1, -2.4, 0.2]],
+  cloth: ['', [-2.7, 0.3], [-4.34, 0.3, 0.05]],
+  picture: ['', [-2.1, 1.9], [-2.1, 3.34, 0]],
+  mat: ['', [-1.5, 2.3], [-1.5, 0.75, 0.75]],
+  paint: ['v.under = 0; v.off[0] = w.time;', [-2.7, 0.3], [-4.34, 0.3, 0.05]],
+  paintpicture: ['v.under = 1; v.off[1] = w.time;', [-2.1, 1.7], [-2.1, 3.34, 0]],
+  paintmat: ['v.under = 2; v.off[2] = w.time;', [-1.5, 2.3], [-1.5, 0.75, 0.75]],
+  wrong: ['v.under = 0; v.off[0] = w.time; v.paint[1] = (v.paint[1] + 2) % 6; v.wet = w.time; p.paint = 40;', [-2.7, 0.3], [-4.34, 0.3, 0.05]],
+  hands: ['const f = w.players.find((q) => q.id && q.role !== "killer"); const s = Math.sin(l.turn), c = Math.cos(l.turn); t.put(f, l.x - 2.2 * c + 0 * s, l.z + 2.2 * s, l.turn + 0.3); f.y = l.y; f.paint = 40; f.lantern = false;', [-1.9, 2], [-2.2, 0, 0.12]],
+  helps: ['v.helps = true; v.drums[0] = v.answer[0];', [0.95, 0.35], [0.95, -1, 0.16]],
+  open: ['v.drums = [...v.answer]; v.open = true; v.since = w.time;', [2.2, 1.6], [2.6, -1.5, 0.08]],
+  inside: ['', [2.6, -2.9], [3, 0, 0.05]],
+  boards: ['', [3.2, -1.6], [4.5, -2.2, 0.05]],
+  broken: ['v.broken = v.open = true; v.since = w.time;', [2.2, 1.6], [2.6, -1.5, 0.08]],
+};
+let dist = opt('dist');
+let temp;
+if (!dist) {
+  temp = dist = mkdtempSync(join(tmpdir(), 'totem-vaults-'));
+  const r = spawnSync('npx', ['vite', 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], { encoding: 'utf8' });
+  if (r.status) { console.log('BUILD FAILED', r.stdout, r.stderr); process.exit(1); }
+}
+const names = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
+const url = await serve(dist);
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
+const context = await browser.newContext({ viewport: { width: 1120, height: 630 } });
+await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map"]'));
+const page = await context.newPage();
+page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));
+page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
+const files = [];
+try {
+  await page.goto(`${url}/?test&escape&map=${opt('map', '7')}&seed=${opt('seed', '3')}`);
+  await page.waitForFunction(() => window.game);
+  await page.waitForTimeout(1000);
+  await page.click('#practice');
+  await page.click('[data-role=survivor]');
+  await page.waitForFunction(() => window.game().session?.world.phase === 'play' && window.game().view.ready, null, { timeout: 120000 });
+  await page.evaluate(helpers);
+  if (args.includes('--first')) await page.evaluate(() => { window.game().controls.first = true; });
+  await page.evaluate(() => {
+    const g = window.game();
+    g.session.bots.think = (p) => g.idleInput(p.aim);
+    const w = t.world();
+    w.killerWait = 600;
+    w.players.forEach((p, i) => i && t.put(p, p.role === 'killer' ? -80 : 60 + i * 3, p.role === 'killer' ? 20 : 60));
+    window.first = structuredClone(w.vaults[0]);
+  });
+  for (const name of names.length ? names : Object.keys(SCENES)) {
+    const [more, at, to] = SCENES[name];
+    const info = await page.evaluate(([more, at, to]) => {
+      const g = window.game(), w = t.world(), l = g.locks[0], p = w.players[0];
+      const v = Object.assign(w.vaults[0], structuredClone(window.first));
+      p.paint = 0;
+      const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
+      const put = (x, z) => ({ x: l.x + x * c + z * s, z: l.z - x * s + z * c });
+      const a = put(...at), b = put(to[0], to[1]);
+      t.put(p, a.x, a.z);
+      if (Math.abs(at[0]) < 4.5 && Math.abs(at[1]) < 3.6) p.y = l.y + 0.05;
+      p.carry = -1; p.hp = 3;
+      (0, eval)(`((w, v, p, l) => { ${more.replace('l.v.off', '')} })`)(w, v, p, l);
+      t.aim(Math.atan2(b.x - a.x, b.z - a.z), to[2]);
+      return JSON.stringify({ d: v.drums, a: v.answer, u: v.under });
+    }, [more, at, to]);
+    await page.waitForTimeout(1900);
+    const file = join(out, `${name}.jpg`);
+    await page.screenshot({ path: file, type: 'jpeg', quality: 92 });
+    files.push(file);
+    const cost = await page.evaluate(() => { const s = window.game().view.stats; return [s.calls, s.triangles]; });
+    console.log(name, info, cost.join(' '));
+  }
+} catch (e) { console.log('FAILED', e.message.slice(0, 600)); }
+await browser.close();
+if (files.length) spawnSync('montage', ['-label', '%t', ...files, '-resize', '800x', '-tile', '3x', '-geometry', '+4+4', '-background', '#111', '-fill', '#ddd', join(out, 'sheet.jpg')]);
+if (temp) rmSync(temp, { recursive: true, force: true });
+process.exit(0);

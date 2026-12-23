@@ -23,6 +23,9 @@ export function nightOver(): void {
   }
 }
 
+/** `?escape` in the host's address: the fuel can stands in a locked house. Guests learn it from the island's number. */
+export const escaping = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).has('escape');
+
 /** `?twist=drop` asks for one, for tests and pictures. */
 const asked = (): TwistName | undefined => {
   const name = typeof location === 'undefined' ? undefined : new URLSearchParams(location.search).get('twist');

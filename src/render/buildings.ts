@@ -6,6 +6,7 @@ import { Clay, clayed, shadowy, type Chunk, type P3 } from './clay';
 import { Houses } from './houses';
 import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
 import { fern, tree } from './plants';
+import { chapelRooms, hospitalRooms, oldHotel, templeRooms } from './interiors';
 
 const DARK = '#3f2f22';
 const OAK = '#6b4c33';
@@ -70,6 +71,9 @@ function boards(c: Clay, b: Block, colors: string[], { row = 0.38, gone = 0.03 }
 }
 
 /** Painted plaster, with places where it has come off. */
+/** What stands against the walls of the building being drawn, other walls too: no hole is cut off by it. */
+let walls: Block[] = [];
+
 function plaster(c: Clay, b: Block, color: string, under = '#7d5f4c', margin = 0.25): void {
   along(c, b, (long, deep) => {
     // A little too long, so no light shows between two pieces.
@@ -79,8 +83,15 @@ function plaster(c: Clay, b: Block, color: string, under = '#7d5f4c', margin = 0
       const r = Math.min(free * 0.7, c.rand(0.4, 0.85));
       if (r < 0.4) continue;
       const tall = b.hy - 0.5;
+      const side = b.hz > b.hx;
       // Often at the top or low down, where the wet gets in.
       const [x, y] = [c.rand(-1, 1) * Math.max(0, free - r), c.pick([tall - 0.35, tall - 0.2, c.rand(1.35 - b.y, tall - 0.6)])];
+      const cut = walls.some((o) => {
+        const [out, run] = side ? [o.x - b.x, b.z - o.z] : [o.z - b.z, o.x - b.x];
+        const [far, half] = side ? [o.hx, o.hz] : [o.hz, o.hx];
+        return out * s > 0.2 && Math.abs(out) - far < deep && Math.abs(o.y - b.y) < o.hy + b.hy && Math.abs(run - x) < half + r * 1.3 + 0.6;
+      });
+      if (cut) continue;
       c.at([0, 0, (s * deep) / 2], s > 0 ? 0 : Math.PI, () => hole(c, x * s, y, r, color, under, long / 2 - 0.1, b.hy - 0.06));
       if (b.y - b.hy < 0.3) c.part(2, () => { for (let i = 0; i < 4; i++) c.box([x + c.rand(-0.5, 0.5), 0.07 - b.hy, s * (deep / 2 + c.rand(0.12, 0.34))], [0.27, 0.12, 0.13], { color: under, pattern: PLASTER, bevel: 0.03, turn: [c.rand(-0.2, 0.2), c.rand(0, 3), 0], vary: 0.2 }); });
     }
@@ -475,7 +486,8 @@ function hotel(c: Clay, spot: Spot, slab: Block): void {
     const [bw, bh, bd] = [b.hx * 2, b.hy * 2, b.hz * 2];
     if (isWall(b)) {
       const inner = Math.abs(b.x) < w - 0.5 && Math.abs(b.z) < d - 0.5;
-      if (inner) plaster(c, b, '#8c8069');
+      // Each room has walls of its own: the corridor's old rose, the kitchen's bare white.
+      if (inner) plaster(c, b, b.y > up || b.x > 0 ? '#8c8069' : b.x < -8 ? '#6c705f' : '#77564c', undefined, b.y > up || b.x > 0 ? 0.4 : 9);
       else if (b.y > up) boards(c, b, clap, { row: 0.3, gone: 0.015 });
       else plaster(c, b, wall, '#7d5f4c', 0.9);
       if (b.y - b.hy < 0.1 && b.hy > 0.4) along(c, b, (long, deep) => {
@@ -502,6 +514,8 @@ function hotel(c: Clay, spot: Spot, slab: Block): void {
         for (const x of [-3.4, 3.4]) c.beam([x, -0.9, -0.1], [x, 0.7, -1.7], 0.16, 0.16, { color: DARK });
         c.moss([-4.6, 1.26, 0.05], [-1.8, 1.26, 0.05], 0.17, 0.7);
       });
+    } else if (['#a5623f', '#a5623e', '#a5623d', '#8f9a92', '#3b3f42'].includes(b.color)) {
+      // In interiors.ts.
     } else if (b.color === '#7c5a4c') {
       // A great chimney up the back, leaning a little, with a lit crack.
       c.at([b.x, b.y - b.hy, b.z], [0, 0, 0.008], () => {
@@ -553,8 +567,9 @@ function hotel(c: Clay, spot: Spot, slab: Block): void {
     }
     c.rope([-1.3, 1.02, 0.3], [-1.3, 1.02, 2.9], 0.22, 0.045, '#8a2f2c');
   });
+  oldHotel(c);
   // The back: a tin roof on brackets over the kitchen door, a lamp, a line of forgotten washing, bare bricks.
-  c.at([5, 0, -d - 0.15], Math.PI, () => {
+  c.at([5.8, 0, -d - 0.15], Math.PI, () => {
     for (let i = 0; i < 9; i++) c.box([(i - 4) * 0.42, 3.14 + c.rand(-0.02, 0.02), 0.86], [0.4, 0.07, 1.75], { color: c.pick(['#5a6663', '#6a5348', '#4e5957']), pattern: IRON, bevel: 0.025, turn: [0.2, 0, c.rand(-0.02, 0.02)] });
     c.box([0, 2.93, 1.62], [3.9, 0.15, 0.15], { color: OAK, rough: 0.015 });
     for (const s of [-1, 1]) { c.beam([s * 1.75, 2.1, 0.08], [s * 1.75, 2.92, 1.55], 0.13, 0.13, { color: OAK }); c.beam([s * 1.75, 3.2, 0.1], [s * 1.75, 2.9, 1.66], 0.12, 0.12, { color: OAK }); }
@@ -565,7 +580,7 @@ function hotel(c: Clay, spot: Spot, slab: Block): void {
     c.rope([2.1, 3.35, 0.3], [6.6, 3.4, 0.3], 0.16, 0.02);
     for (const [x, w1, l, color] of [[2.9, 0.9, 1.1, '#a39a82'], [3.9, 0.55, 0.75, '#7a4a44'], [4.75, 0.7, 1.25, '#8f9a92']] as [number, number, number, string][]) c.sheet((u, v) => [x + (u - 0.5) * w1, 3.2 - v * l - 0.05 * Math.sin(u * 6), 0.3 + 0.07 * Math.sin(u * 7 + v * 2) * v], 8, 5, { color, pattern: CANVAS, light: (u) => 0.92 + 0.12 * Math.sin(u * 7) });
   });
-  for (const [x, y, r] of [[8.0, 2.55, 0.55], [-6.4, 1.9, 0.62], [-1.2, 2.7, 0.5]]) c.at([0, 0, -d - 0.142], Math.PI, () => hole(c, x, y, r, wall, '#7d5f4c', w, 3.5));
+  for (const [x, y, r] of [[6.3, 2.75, 0.55], [-3.3, 1.9, 0.62], [-1.2, 2.7, 0.5]]) c.at([0, 0, -d - 0.142], Math.PI, () => hole(c, x, y, r, wall, '#7d5f4c', w, 3.5));
   c.tube([[-w + 1.2, 0, -d - 0.26], [-w + 1.2, 3.4, -d - 0.26], [-w + 1.3, 6.9, -d - 0.26]], 0.1, { color: '#56605d', pattern: IRON, sides: 8, steps: 4 });
   // Iron beams under the stairs outside.
   const fire = slab.hx - 0.5 + 1.2;
@@ -675,6 +690,8 @@ function hospital(c: Clay, spot: Spot, slab: Block): void {
   for (const b of spot.blocks) {
     if (b === slab) continue;
     if (b.color === '#f0f0f1') { ambulance(c, b); continue; }
+    // In interiors.ts.
+    if (['#9fb3ae', '#8f9a92', '#8f9a93', '#8f9a94'].includes(b.color)) continue;
     const [bw, bh, bd] = [b.hx * 2, b.hy * 2, b.hz * 2];
     if (isWall(b)) {
       plaster(c, b, white, '#80584a', 1.05);
@@ -762,6 +779,7 @@ function hospital(c: Clay, spot: Spot, slab: Block): void {
       for (const s of [-1, 1]) c.beam([s * (r - 0.25), 2.7, 0.14], [s * (r - 0.25), 3.25, 1.2], 0.1, 0.1, { color: METAL, pattern: IRON });
     }
   });
+  hospitalRooms(c);
   // The way in stands higher than the rest, with the cross on top.
   const door = spot.gaps.find((g) => g.y0 < 0.1 && !g.side && g.z > d - 0.5);
   if (door) c.at([door.x, 0, d + 0.18], 0, () => {
@@ -790,7 +808,7 @@ function hospital(c: Clay, spot: Spot, slab: Block): void {
   for (const x of [-0.45, 0.45]) c.beam([w * 0.52 + x, 2.95, -d - 0.2], [w * 0.52 + x, 2.95, -d - 0.66], 0.07, 0.07, { color: METAL, pattern: IRON });
   c.moss([-w, 4.45, -d - 0.2], [-w + 6, 4.45, -d - 0.2], 0.17, 0.9);
   // The long front has suffered most: bare bricks, a wet stain, and creepers over the edge.
-  for (const [x, y, r] of [[3.05, 3.0, 0.5], [w - 0.95, 2.5, 0.55], [-0.75, 2.2, 0.55]]) c.at([0, 0, d + 0.142], 0, () => hole(c, x, y, r, white, '#80584a', w, 3.95));
+  for (const [x, y, r] of [[3.05, 3.0, 0.5], [5.2, 2.6, 0.5]]) c.at([0, 0, d + 0.142], 0, () => hole(c, x, y, r, white, '#80584a', w, 3.95));
   c.moss([4.6, 4.03, d + 0.22], [7.4, 4.03, d + 0.22], 0.2, 1.5);
   c.moss([w + 0.2, 4.45, -d], [w + 0.2, 4.45, 0], 0.17, 0.8);
   creeper(c, [w + 0.3, 0.1, d + 0.3], 3.9);
@@ -980,7 +998,7 @@ function chapel(c: Clay, all: Spot, slab: Block): void {
     c.moss([-0.6, 0.11, 0.26], [0.1, 0.11, 0.26], 0.08, 0.5);
   });
   for (const b of all.blocks) if (b.color === '#d9cfb8') {
-    plaster(c, b, white, '#6d5546', isWall(b) ? 0.25 : 9);
+    plaster(c, b, white, '#6d5546', isWall(b) && Math.abs(b.z + 3.1) > 0.01 ? 0.25 : 9);
     if (isWall(b) && b.y - b.hy < 0.1 && b.hy > 0.4) along(c, b, (long, deep) => c.stones([0, 0.4 - b.y, 0], [long, 0.7, deep + 0.16], { color: stone, size: 0.8, rows: 1 }));
   }
   const corner = (x: number, z: number, y0: number, y1: number, r: number) => {
@@ -1249,6 +1267,7 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
     const spot = { ...all, blocks: all.blocks.filter((b) => !b.plain) };
     const c = near(spot);
     const slab = slabOf(spot);
+    walls = all.blocks.filter((b) => isWall(b) || (b.hy > 0.4 && b.hy < 1.3 && b.hx * b.hz < 2));
     const top = ROOFS.find((r) => Math.hypot(r.x - spot.x, r.z - spot.z) < 0.5);
     const [sin, cos] = [Math.sin(spot.turn), Math.cos(spot.turn)];
     const inside = slab && (([hx, hz]) => (x: number, z: number) => Math.abs(x) < hx && Math.abs(z) < hz)([slab.hx - 0.45, slab.hz - 0.45]);
@@ -1257,12 +1276,18 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
       const foot = 0.68 + 0.32 * Math.min(1, Math.max(0, (h + 0.3) / 1.1));
       return inside?.(dx * cos - dz * sin, dx * sin + dz * cos) ? Math.min(0.92, foot + 0.1) : foot;
     };
+    // A hand's breadth into the walls, so their inner faces count.
+    c.room = all.rooms.length ? (x, y, z) => {
+      const [dx, dz, h] = [x - spot.x, z - spot.z, y - spot.y];
+      const [px, pz] = [dx * cos - dz * sin, dx * sin + dz * cos];
+      return all.rooms.reduce((most, r) => (Math.abs(px - r.x) < r.w / 2 + 0.02 && Math.abs(pz - r.z) < r.d / 2 + 0.02 && h > r.y0 - 0.4 && h < r.y1 + 0.02 ? Math.max(most, r.dark) : most), 0);
+    } : undefined;
     c.at([spot.x, spot.y, spot.z], spot.turn, () => {
       const church = all.kind === 'Chapel' ? slabOf(all) : undefined;
       const dug = (b: Block) => all.kind === 'Old Hotel' && Math.abs(b.x) < 1.4 && b.z > 0.2 && b.z < 3 && b.y < 2;
-      plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
-      if (church) chapel(c, all, church);
-      if (all.kind === 'Temple') temple(c, all.blocks);
+      plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
+      if (church) { chapel(c, all, church); chapelRooms(c); }
+      if (all.kind === 'Temple') { temple(c, all.blocks); templeRooms(c); }
       if (all.kind === 'Beach Club') party(c, all.blocks);
       if (all.kind === 'Campground') camp(c);
       if (all.kind === 'Fishing Village' && !slab) supper(c);
@@ -1272,11 +1297,14 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
       else hut(c, spot, slab, top);
     });
     c.shade = () => 1;
+    c.room = undefined;
     // A real lamp where the light comes from.
     if (slab) for (const l of LAMPS) {
       const [dx, dz] = [l.x - spot.x, l.z - spot.z];
       if (Math.abs(dx * cos - dz * sin) > slab.hx || Math.abs(dx * sin + dz * cos) > slab.hz || Math.abs(l.y - spot.y) > 9) continue;
       const [lx, lz, ly] = [dx * cos - dz * sin, dx * sin + dz * cos, l.y - spot.y];
+      // The stove, and the lamp over the operating table, are in interiors.ts.
+      if (ly < 1 || (spot.kind === 'Hospital' && lx > 5)) continue;
       const over = all.blocks.filter((b) => b.hy < 0.2 && b.y - b.hy > ly + 0.1 && Math.abs(b.x - lx) < b.hx && Math.abs(b.z - lz) < b.hz).map((b) => b.y - b.hy);
       const up = Math.min(ly + 4.2, ...over, spot.kind === 'Old Hotel' ? 6.8 : top ? top.y - spot.y + top.h * 0.8 : ly + 0.7);
       c.rope([l.x, spot.y + up, l.z], [l.x, l.y + 0.18, l.z], 0, 0.02, '#3a3028');

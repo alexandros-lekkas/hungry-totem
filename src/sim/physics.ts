@@ -3,7 +3,7 @@
  * Only the host runs this. Guests are sent where things ended up.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
-import { EDGE, GRID, HEIGHTS, SOLIDS, clamp, landHeight } from './island';
+import { EDGE, GRID, HEIGHTS, SOLIDS, clamp, landHeight, type Solid } from './island';
 import { Pose, angleBetween, holdPoint, type Mover } from './move';
 import { PROP_SIZE, type Prop, type Quat } from './props';
 
@@ -106,6 +106,25 @@ export class Physics {
       this.world.createCollider(desc.setTranslation(o.x, (o.y0 + o.y1) / 2, o.z).setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) })
         .setRestitution(o.bounce ? 1.3 : 0).setCollisionGroups(groups(STATIC, 0xffff)));
     }
+  }
+
+  private shutters = new Map<string, RAPIER.Collider>();
+  /** Gates and boards that are in the way right now, and no others. */
+  doors(now: Solid[]): void {
+    const seen = new Set<string>();
+    for (const o of now) {
+      const key = `${o.x.toFixed(2)},${o.z.toFixed(2)}`;
+      seen.add(key);
+      const old = this.shutters.get(key);
+      if (old) {
+        if (!old.isEnabled()) old.setEnabled(true);
+        continue;
+      }
+      const turn = Math.atan2(o.sin, o.cos) / 2;
+      this.shutters.set(key, this.world.createCollider(RAPIER.ColliderDesc.cuboid(o.hx, (o.y1 - o.y0) / 2, o.hz).setTranslation(o.x, (o.y0 + o.y1) / 2, o.z)
+        .setRotation({ x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }).setCollisionGroups(groups(STATIC, 0xffff))));
+    }
+    for (const [key, c] of this.shutters) if (!seen.has(key) && c.isEnabled()) c.setEnabled(false);
   }
 
   /** Knock someone over. Physics moves them until standUp(). They go over by `spin`, and `round` like a top meanwhile. */

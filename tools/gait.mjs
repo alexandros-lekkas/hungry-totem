@@ -18,7 +18,8 @@ globalThis.location ??= { search: '', href: 'http://none/', origin: 'http://none
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: blank, addEventListener() {} }), createElementNS: () => ({ style: {}, addEventListener() {} }), addEventListener() {}, body: { dataset: {} } };
-globalThis.Worker = class { postMessage() {} };
+// The one that paints clothes gets its answer, or nobody is ever dressed.
+globalThis.Worker = class { postMessage(key) { if (typeof key === 'string') queueMicrotask(() => this.onmessage?.({ data: { key, picture: { width: 1, height: 1, data: new Uint8Array(4) } } })); } };
 globalThis.fetch = async (url) => new Response(await readFile(join(root, 'src/people', String(url).split('/').pop().replace(/-[\w-]{8}\.bin/, '.bin').split('?')[0])));
 // The same luck each time, so two versions can be compared.
 let luck = 7;

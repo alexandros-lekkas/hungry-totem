@@ -5,7 +5,8 @@
 import { Emote } from '../sim/emotes';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
-import { Pose } from '../sim/move';
+import { Pose, KILLER_WALK, WALK } from '../sim/move';
+import { Gait, choose } from './gait';
 import { groundAt, hideKind, hides } from './ground';
 import type { Mixer, Playing } from './mixer';
 
@@ -18,6 +19,8 @@ interface Track {
   /** Left or right goes next. */
   foot: number;
   steps: number;
+  /** Steps of the drawn feet when last looked at. */
+  down: number;
   air: boolean;
   airTime: number;
   pose: number;
@@ -76,24 +79,28 @@ const SOAKED = 11;
 const CLANK: Record<string, string> = { 'fuel can': 'clank-fuel', battery: 'clank-battery', propeller: 'clank-propeller', totem: 'clank-totem' };
 const GAIT = { fisherman: 'boot-squelch', clown: 'shoe-squeak', hermit: 'bone-rattle' } as const;
 /** Metres from one foot to the next, walking and running, as in render/motion.ts. */
-const STRIDE = { fisherman: [1.61, 1.82], clown: [1.4, 1.67], hermit: [1.74, 2.05] } as const;
+const STRIDE = { fisherman: [1.53, 1.82], clown: [1.35, 1.67], hermit: [1.71, 2.05] } as const;
 /** Each killer walks at its own pitch. */
 const WEIGHT = { fisherman: 0.94, clown: 1.06, hermit: 1.0 } as const;
 
 export class Foley {
   private people: Track[] = [];
+  private gaits: Gait[] = [];
+  private you = 0;
   private things = new Map<string, Flight>();
   /** Things glide between moments here, as on a guest's screen. On the host's they move once a tick. */
   private smooth = false;
   private worldTime = -1;
   private breath = 0;
   private inhale = false;
+  /** Breaths in a row. The first ones tell you that you are spent, the twentieth tells you nothing. */
+  private breaths = 0;
   private time = 0;
   private shake = false;
   /** You are the killer. */
   private hunts = false;
   /** Swimmers as they are drawn, so that a hand is heard when it is seen to go in. */
-  arms?: readonly { cycle: number }[];
+  arms?: readonly { cycle: number; steps: number }[];
   private parts = new Map<number, number>();
   private stir = 2;
   private look = 0;
@@ -112,6 +119,7 @@ export class Foley {
 
   begin(): void {
     this.people = [];
+    this.gaits = [];
     this.things.clear();
     this.parts.clear();
     this.smooth = false;
@@ -166,6 +174,7 @@ export class Foley {
     if (!this.smooth && world.time === this.worldTime && this.anyMoved(world)) { this.smooth = true; this.things.clear(); }
     this.worldTime = world.time;
     const time = this.smooth ? this.time : world.time;
+    this.you = world.players[me].id;
     this.hunts = world.players[me].role === 'killer';
     world.players.forEach((p, i) => this.person(p, i, world, me, dt));
     this.breathe(world.players[me], dt);
@@ -189,7 +198,7 @@ export class Foley {
     const was = this.people[i];
     const now: Track = {
       killer,
-      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0,
+      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0,
       windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
       fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
     };
@@ -240,12 +249,13 @@ export class Foley {
       const fall = Math.max(0, -was.vy);
       if (now.limp || was.limp) { if (fall > 2.5) mix.play('slam', { ...spot, gain: clamp(fall / 9, 0.4, 1) }); }
       else if (fall > 3 && !now.inside) {
-        mix.play('land', { ...spot, gain: loud * clamp(fall / 9, 0.45, 1.7), rate: killer ? 0.72 : 1 });
-        mix.play(`${killer ? 'boot' : 'step'}-${groundAt(p)}`, { ...spot, gain: loud * 1.2 });
+        mix.play('land', { ...spot, gain: loud * (mine ? 0.75 : 1) * clamp(fall / 9, 0.45, 1.7), rate: killer ? 0.72 : 1 });
+        mix.play(`${killer ? 'boot' : 'step'}-${groundAt(p)}`, { ...spot, gain: loud * (killer ? 1.2 : 0.8) });
+        this.gait(p.id).wake(this.time);
       }
       now.stride = 0;
     }
-    if (now.air && !was.air && p.vy > 4 && !now.limp) mix.play('jump', { ...spot, gain: loud, rate: killer ? 0.55 : 0.92 + p.look * 0.024 });
+    if (now.air && !was.air && p.vy > 4 && !now.limp) mix.play('jump', { ...spot, gain: loud * this.gait(p.id).hop(this.time), rate: killer ? 0.55 : 0.92 + p.look * 0.024 });
 
     if (p.pose === Pose.swim) {
       this.stroke(now, moved / Math.max(dt, 1e-3), this.arms?.[i]?.cycle, dt, killer, loud, spot);
@@ -259,11 +269,19 @@ export class Foley {
     }
     const speed = moved / Math.max(dt, 1e-3);
     const [walk, dash] = STRIDE[world.killerLook];
-    if (now.stride < (killer ? walk + (dash - walk) * clamp((speed - 5.3) / 1.3, 0, 1) : 0.275 + 0.161 * clamp(speed, 1.5, 8)) || speed < 0.5) return;
+    const long = killer ? walk + (dash - walk) * clamp((speed - KILLER_WALK) / (6.6 - KILLER_WALK), 0, 1) : 0.3 + 0.165 * clamp(speed, 1.5, 8);
+    const down = this.arms?.[i]?.steps ?? now.down;
+    const met = down !== now.down;
+    now.down = down;
+    if (speed < 0.5 || (met ? now.stride < long * 0.4 : now.stride < long * 1.5)) return;
     now.stride = 0;
     now.foot = 1 - now.foot;
     now.steps++;
     this.step(p, now, speed, killer, mine, world, spot);
+  }
+
+  private gait(id: number): Gait {
+    return (this.gaits[id] ??= new Gait());
   }
 
   /** Standing still he is not silent. That is how you know, in your bush, that he has not gone. */
@@ -370,12 +388,17 @@ export class Foley {
 
   private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
     const { mix } = this;
-    const run = clamp((speed - (killer ? 4.3 : 4.35)) / (killer ? 3 : 2.65), 0, 1);
+    const run = clamp((speed - (killer ? KILLER_WALK - 0.7 : WALK - 0.6)) / (killer ? 2.6 : 3.2), 0, 1);
     const side = foot ? 1.12 : 0.9;
     const low = p.pose === Pose.low;
     const ground = groundAt(p);
     // Left and right shoes are never quite the same.
     const rate = (foot ? 0.97 : 1.03) * (0.96 + Math.random() * 0.08);
+    const gait = this.gait(p.id);
+    const now = this.time;
+    // A part in somebody's arms is news, however many people walk about.
+    const held = p.carry >= 0 ? CLANK[world.items[p.carry]?.kind] : undefined;
+    if (held && gait.loose('clank', now, mine)) mix.play(held, { ...spot, gain: (0.5 + run * 0.35) * (mine ? 0.5 : 1), rate: 0.95 + Math.random() * 0.1, wait: 0.04 + Math.random() * 0.12 });
     if (killer) {
       // The last nine metres are the ones that matter: each one closer is plainly louder.
       const away = Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z);
@@ -384,24 +407,28 @@ export class Foley {
       // From thirty metres to fifteen he would vanish between his song and his feet.
       const close = (1 + 0.3 * near + 0.5 * clamp((31 - away) / 7, 0, 1) * clamp((away - 4) / 8, 0, 1)) * (1 - run * (0.3 - 0.2 * near)) * (mix.now < this.tame ? 0.72 : 1);
       if (!mine && away < 9) this.tread?.();
+      // His own he hears as everybody hears their own: one foot and hardly the other, and less the longer he walks.
+      const own = mine ? gait.step(now, ground, run, true, false).gain : 0;
       // Through your own boots it would drown out the prey you are listening for.
-      mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
+      mix.play(`boot-${ground}`, { ...spot, gain: (mine ? own * 0.27 : side * (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
       // At a run only two steps of three, each a little different, or one squeak becomes the only thing you hear.
       if (mine ? steps % 3 === 0 : run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
-    } else {
-      // With him at your heels you stop hearing yourself.
-      // The hunter lives by his ears.
-      const own = mine ? 0.9 * (1 - 0.5 * this.hot) : this.hunts ? 1.35 : 1;
-      mix.play(`step-${ground}`, { ...spot, gain: side * (low ? 0.3 : 0.7 + run * 0.6) * own, rate });
-      if (p.lantern && (mine ? foot && (run > 0.4 || steps % 6 < 2) : run > 0.3)) mix.play('lantern', { ...spot, gain: (0.35 + run * 0.6) * own, rate: 0.94 + Math.random() * 0.12, wait: 0.02 });
-      if (mine && run > 0.5 && foot) mix.play('cloth', { ...spot, gain: 0.8 * own });
+      if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2) mix.play('wade', { ...spot, gain: side * (0.4 + 0.6 * deep) * (0.6 + 0.5 * run) * (mine ? 0.5 : 1), rate: rate * 0.78 }); }
+      else if (wet > 0 && steps % 2 === 0) mix.play('squish', { ...spot, gain: (0.35 + 0.65 * (wet / SOAKED)) * (mine ? 0.5 : 1), rate: rate * 0.75, wait: 0.05 });
+      return;
     }
+    gait.away = mine ? 0 : Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z);
+    const how = gait.step(now, ground, run, mine, this.hunts);
+    if (!mine) choose(this.gaits.filter((_, k) => k !== this.you), now, this.hunts);
+    // With him at your heels you stop hearing yourself.
+    const own = (low ? 0.45 : 1) * (mine ? 1 - 0.5 * this.hot : 1);
+    if (!mine && !gait.heard) return;
+    mix.play(`step-${ground}`, { ...spot, gain: how.gain * own, rate: how.rate, dull: how.dull, fadeIn: how.fadeIn });
+    if (p.lantern && gait.loose('lantern', now, mine)) mix.play('lantern', { ...spot, gain: (0.3 + run * 0.35) * own, rate: 0.94 + Math.random() * 0.12, wait: 0.05 + Math.random() * 0.13 });
+    if (mine && run > 0.5 && gait.loose('cloth', now, mine)) mix.play('cloth', { ...spot, gain: 0.6 * own, wait: Math.random() * 0.1 });
     // Up to the knee the water has to be pushed. On land afterwards the shoes are full of it.
-    if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2) mix.play('wade', { ...spot, gain: side * (0.4 + 0.6 * deep) * (0.6 + 0.5 * run) * (mine ? 0.85 : 1), rate: rate * (killer ? 0.78 : 1.05 - 0.15 * deep) }); }
-    else if (wet > 0) mix.play('squish', { ...spot, gain: (0.35 + 0.65 * (wet / SOAKED)) * (low ? 0.5 : 1), rate: rate * (killer ? 0.75 : 1), wait: 0.05 });
-    const held = p.carry >= 0 ? CLANK[world.items[p.carry]?.kind] : undefined;
-    // You carry the totem for minutes on end, and a part for one. You know you have it.
-    if (held && !(mine && steps % (held === 'clank-totem' ? 3 : 2))) mix.play(held, { ...spot, gain: (0.55 + run * 0.45) * (mine ? 0.55 : 1), rate: 0.95 + Math.random() * 0.1, wait: 0.05 });
+    if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2 && gait.loose('wade', now, mine)) mix.play('wade', { ...spot, gain: (0.4 + 0.6 * deep) * (0.6 + 0.4 * run) * (mine ? 0.5 : 0.8), rate: how.rate * (1.05 - 0.15 * deep) }); }
+    else if (wet > 0 && gait.loose('squish', now, mine)) mix.play('squish', { ...spot, gain: (0.35 + 0.65 * (wet / SOAKED)) * (mine ? 0.45 : 0.7) * own, rate: how.rate, wait: 0.05 });
   }
 
   /** Out of breath after running, and held breath while hiding. */
@@ -417,8 +444,8 @@ export class Foley {
       return;
     }
     const spent = p.tired ? 1 : clamp((55 - p.stamina) / 55, 0, 1);
-    if (spent <= 0.05) { this.breath = 0.2; return; }
-    this.mix.play(this.inhale ? 'breath-in' : 'breath-out', { gain: 0.35 + 0.65 * spent, rate: 0.93 + p.look * 0.02 });
+    if (spent <= 0.05) { this.breath = 0.2; this.breaths = 0; return; }
+    this.mix.play(this.inhale ? 'breath-in' : 'breath-out', { gain: (0.35 + 0.65 * spent) * (1 - 0.5 * clamp((this.breaths++ - 6) / 8, 0, 1)), rate: 0.93 + p.look * 0.02 });
     this.breath = (this.inhale ? 0.42 : 0.5) * (1.5 - 0.55 * spent);
   }
 

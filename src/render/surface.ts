@@ -33,6 +33,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         varying float vUp;
         varying vec3 vSide;
         varying float vOdd;
+        varying float vRoom;
         uniform float wind;
         uniform vec2 seen;
         uniform vec4 treads[4];
@@ -50,6 +51,13 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           vRest = position;
         #endif
         vSide = normal;
+        // How far indoors it is comes with the number of the pattern.
+        vRoom = 0.0;
+        #if defined(USE_COLOR_ALPHA) && defined(REST)
+          float shell = floor(color.a / 32.0);
+          vRoom = shell / 3.0;
+          vColor.a -= shell * 32.0;
+        #endif
         // A number of its own for each plant and rock, so no two have the same moss.
         vOdd = 0.0;
         #ifdef USE_INSTANCING
@@ -99,6 +107,9 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         varying float vUp;
         varying vec3 vSide;
         varying float vOdd;
+        varying float vRoom;
+        // How much of the night gets to it. What is right before your eyes keeps its tone.
+        float night() { return 1.0 - 0.86 * vRoom * (1.0 - exp(-0.35 * dot(vViewPosition, vViewPosition))); }
         #ifdef LAND
           varying vec4 vSoil;
           float wet = 0.0;
@@ -413,6 +424,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           #endif
         #endif`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        reflectedLight.indirectDiffuse *= night();
         // Only the lit upper parts of leaves are glossy, not the dark stalks.
         if (leafy > 0.5) reflectedLight.directSpecular *= 0.22 * min(1.0, 9.0 * diffuseColor.g);`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -446,7 +458,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           // Water is no blue paint: what it shows is added below.
           outgoingLight *= mix(vec3(1.0), vec3(0.34, 0.27, 0.21), wet);
         #endif
-        outgoingLight += (1.0 - wetness) * rim * edge * mix(0.35 + 0.65 * diffuseColor.rgb, 4.0 * diffuseColor.rgb, leafy) * (0.5 + 0.5 * normalize(normal).y);
+        outgoingLight += night() * (1.0 - wetness) * rim * edge * mix(0.35 + 0.65 * diffuseColor.rgb, 4.0 * diffuseColor.rgb, leafy) * (0.5 + 0.5 * normalize(normal).y);
         #ifdef USE_FOG
           // The mist glows faintly from every side, so nothing is pure black.
           #ifdef PLAIN
@@ -454,8 +466,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           #else
             const vec3 LEAF_FILL = vec3(0.09, 0.145, 0.168);
           #endif
-          outgoingLight += diffuseColor.rgb * mix(vec3(0.04, 0.055, 0.08) * (1.0 + 1.2 * stony), LEAF_FILL, leafy) * (0.72 + 0.4 * vUp);
-          outgoingLight += diffuseColor.rgb * pow(fogColor, vec3(2.2)) * mix(1.5 - 0.9 * vUp, 7.0, leafy);
+          outgoingLight += night() * diffuseColor.rgb * mix(vec3(0.04, 0.055, 0.08) * (1.0 + 1.2 * stony), LEAF_FILL, leafy) * (0.72 + 0.4 * vUp);
+          outgoingLight += night() * diffuseColor.rgb * pow(fogColor, vec3(2.2)) * mix(1.5 - 0.9 * vUp, 7.0, leafy);
           vec3 toFire = hearth.xyz - cameraPosition - vFogWay;
           float fireFar = length(toFire);
           if (fireFar < 21.0) {

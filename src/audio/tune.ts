@@ -442,7 +442,8 @@ export class Tunesmith {
     const speaks = his && !talk && near > 0.18 && bar % 4 > 1;
     if (speaks) this.say(out, 'other', his.play, his.stalk, (bar % 2) * 7 + n, 0.34 + 0.4 * near, 0, his.ring);
     const every = near < 0.35 ? 2 : 1;
-    const loud = 0.3 + 0.62 * near;
+    // Under his feet, which are what you listen for.
+    const loud = 0.25 + 0.41 * near;
     // The two danger notes, on the two feet of the limp.
     if (bar % every === 0) {
       if (n === 0) this.put(out, 'low', 'bass', 0.95 * loud, 38);
@@ -460,7 +461,8 @@ export class Tunesmith {
   private prowl(out: Step, near: number, killer?: Killer): void {
     const { n, bar } = this;
     this.part = '';
-    const loud = 0.35 + 0.5 * near;
+    // Under the night until they are close: he hunts by ear, and this goes on for minutes.
+    const loud = 0.2 + 0.33 * near;
     if (n === 0) this.put(out, 'low', 'bass', 0.7 * loud, bar % 2 ? 44 : 38);
     if (n === 0 || n === 4) this.put(out, 'drum', n ? 'skin-low' : 'skin-deep', 0.7 * loud);
     if (near > 0.35 && bar % 2 === 0) this.sing(out, TUNE, (bar % 8 === 6 ? 7 : 0) + n, 0.75 * loud, -12);
@@ -481,7 +483,7 @@ export class Tunesmith {
     const b = Math.max(0, this.chaseBar - 1);
     const block = Math.floor(b / 4) % 6;
     // Loud enough to push, and never so loud that a blow has nowhere left to go.
-    const loud = 0.8 * (0.28 + 0.72 * Math.min(1, Math.max(0, (near - 0.25) / 0.65))) * Math.min(1, hot * 1.5);
+    const loud = 0.62 * (0.28 + 0.72 * Math.min(1, Math.max(0, (near - 0.25) / 0.65))) * Math.min(1, hot * 1.5);
     const close = Math.min(1, Math.max(0, (near - 0.3) / 0.6));
     // One bar in sixteen everything stops but the heart. That is when you look back.
     if (b % 16 === 15) { if (n === 0) this.put(out, 'drum', 'skin-deep', 0.9); if (n > 4) this.put(out, 'drum', 'skin-mid', 0.4); return; }

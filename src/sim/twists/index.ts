@@ -7,6 +7,7 @@
 import { GONE, type Game, type Item, type Player, type World } from '../game';
 import type { Solid } from '../island';
 import { UPRIGHT, propSolids } from '../props';
+import { vaultSolids } from '../vaults';
 import { Boar, beastSolids, calmTemper, type Beast } from './beast';
 import { Cake, type Drop } from './drop';
 import { Flock, noMemory, parrotSolids, type Parrots } from './parrots';
@@ -36,8 +37,8 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
 }
 
 /** Everything you bump into that moves or comes later: crates, and what the night has brought. */
-export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time'>): Solid[] => {
-  const list = propSolids(world.props);
+export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time' | 'vaults'>): Solid[] => {
+  const list = [...propSolids(world.props), ...vaultSolids(world)];
   const { twist, time } = world;
   if (twist) list.push(...(twist.name === 'drop' ? Cake.solids(twist, time) : twist.name === 'rowboat' ? rowboatSolids(twist, time) : twist.name === 'beast' ? beastSolids(twist, time) : parrotSolids(twist)));
   return list;

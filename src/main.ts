@@ -17,8 +17,8 @@ import { Loading } from './loading';
 import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
-import { nightOver, toLearn, tonight } from './nights';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
+import { escaping, nightOver, toLearn, tonight } from './nights';
 import type { TwistName } from './sim/twists';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
@@ -189,7 +189,7 @@ async function play(next: Session): Promise<void> {
 
 /** The island already standing behind the menu, for the first practice. */
 let spare: number | undefined;
-const anyMap = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const anyMap = () => { const one = map() ?? crypto.getRandomValues(new Uint32Array(1))[0]; return escaping() ? withLock(one) : one; };
 /** How often a match has been asked for. */
 let asked = 0;
 /** An island for that match is being built. */
@@ -231,7 +231,7 @@ async function warmUp(): Promise<void> {
   // Somebody who came by a link has the island of that room already.
   if (standing) return;
   if (teaches && !Tutorial.seen) return standBy(NIGHT_MAP, NIGHT_SIZE);
-  await standBy((spare = map() ?? anyMap()), sizeFor(5));
+  await standBy((spare = anyMap()), sizeFor(5));
 }
 /** The island that stands or is being built behind the menu or the room. */
 let standing = '';
@@ -267,7 +267,7 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   practiceRole = role;
   if (!taught) return learn(role);
   const me = { ...member(), bot: false, wants: role };
-  const isle = spare ?? map() ?? anyMap();
+  const isle = spare ?? anyMap();
   spare = undefined;
   waiting.begin(role);
   if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
@@ -654,7 +654,7 @@ if (invited.length === 5) {
   }
 } else void comeback.listen();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, boat: BOAT, pier: PIER, land: landHeight, isle: { SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp(), 200);
 // The copy for playing offline is the whole game: on a slow line it waits until the menu and its people have come.

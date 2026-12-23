@@ -3,6 +3,8 @@
  *   node tools/matches.mjs --n 60 --players 5,8 [--killer clown] [--seed 1] [--traitor yes|no] [--story 3] [--json file]
  * --calm leaves the killer asleep: how long the work takes by itself.
  * --make F only writes the rules to F, --bundle F uses them (to run on another machine), --report A,B adds up --json files.
+ * --escape: islands with a locked house. --person solver|stuck|away: seat 0 counts as somebody at a keyboard (never the killer), who solves
+ * the lock like a computer player, stands before it and gets nowhere, or never goes there.
  * --story N prints a timeline of the match with seed N instead of numbers.
  */
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +15,7 @@ const TICK = 1 / 60;
 const LOOKS = ['fisherman', 'clown', 'hermit'];
 
 /** One match, watched from outside, so rules can change without touching this. */
-async function play({ bundle, seed, players, killer, traitor, story, calm, twist }) {
+async function play({ bundle, seed, players, killer, traitor, story, calm, twist, locked, person }) {
   const sim = await import(bundle);
   await sim.physicsReady;
   const { Game, Bots, didWin, dist, clearLine, nearestPlace, IN_BOAT } = sim;
@@ -24,12 +26,27 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     if (traitor) seats[(seed + 1) % players].wants = 'traitor';
     else seats.forEach((s) => (s.wants ??= 'survivor'));
   }
-  const game = new Game(seats, seed, seed, undefined, undefined, twist);
+  if (person) Object.assign(seats[0], { bot: false, wants: seats[0].wants === 'killer' ? 'survivor' : seats[0].wants ?? 'survivor' });
+  if (person && !seats.some((s) => s.wants === 'killer')) seats[1 + (seed % (players - 1))].wants = 'killer';
+  const game = new Game(seats, seed, locked ? sim.withLock(seed) : seed, undefined, undefined, twist);
   const w = game.world;
   if (killer) w.killerLook = killer;
   if (calm) game.killer.status = 'ghost';
   const bots = new Bots(game, seed);
   const lines = [];
+  let turn = -1;
+  if (person) {
+    w.players[0].here = true;
+    const may = game.vaults.mayHelp.bind(game.vaults);
+    game.vaults.mayHelp = (i) => (turn === 0 ? person !== 'away' : may(i));
+  }
+  const mind = (p) => {
+    turn = p.id;
+    const input = bots.think(p);
+    if (p.id === 0 && person && person !== 'solver' && sim.touchFor(w, p)) input.tapUse = input.use = false;
+    turn = -1;
+    return input;
+  };
   const at = () => `${String(Math.floor((w.time - 6) / 60)).padStart(2)}:${String(Math.floor((w.time - 6) % 60)).padStart(2, '0')}`;
   const tell = (text) => story && lines.push(`${at()} ${text}`);
   const where = (p) => nearestPlace(p).name;
@@ -77,10 +94,11 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     m.quiet = Math.max(m.quiet, w.time - m.stir);
     m.stir = w.time;
   };
+  const touched = new Map(), by = new Map();
   const limit = 1500;
   while (w.phase !== 'over' && w.time < limit) {
     // Asleep: how long the work itself takes, with nobody in the way.
-    for (const p of w.players) game.drive(p, calm && p.role === 'killer' ? sim.idleInput(0) : bots.think(p));
+    for (const p of w.players) game.drive(p, calm && p.role === 'killer' ? sim.idleInput(0) : mind(p));
     game.step();
     for (const e of game.events) {
       bots.hear(e);
@@ -106,6 +124,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
         if (!['swing', 'pickup', 'hide', 'thud', 'punch', 'eat', 'splash', 'grab', 'throw', 'bounce', 'hook'].includes(e.name)) s.uses[e.name] = (s.uses[e.name] ?? 0) + 1;
       }
     }
+    for (const v of w.vaults ?? []) if (!touched.has(v) && Math.max(...v.turned) > 0) touched.set(v, w.time - 6), by.set(v, w.players.filter((p) => p.role !== 'killer').reduce((a, b) => (dist(a, sim.LOCKS[0]) < dist(b, sim.LOCKS[0]) ? a : b)).id);
     if (w.twist) nightly(s, w, game.events, tell, who);
     game.events = [];
     if (w.phase === 'reveal') continue;
@@ -229,6 +248,8 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     if (w.bloodMoon) s.moon ||= w.time;
     if (w.sailing > 0) s.sailAt ||= w.time;
   }
+  // The locks: when first touched, when open, and how.
+  s.locks = (w.vaults ?? []).map((v) => ({ touched: touched.get(v), by: by.get(v), open: v.open || v.broken ? v.since - 6 : 0, forced: v.broken, boards: v.boards < 4 }));
   w.players.forEach((p) => busy(p.id));
   const minutes = w.players.reduce((a, p) => a + w.time - 6, 0);
   const crew = w.players.filter((p) => p.role === 'survivor');
@@ -316,7 +337,7 @@ if (!isMainThread) {
   const tmp = mkdtempSync(`${tmpdir()}/totem-matches-`);
   const root = new URL('..', import.meta.url).pathname;
   // A copy of the rules as they are now, so saving a file halfway through changes nothing.
-  writeFileSync(`${tmp}/entry.ts`, ['game', 'bots', 'island', 'physics', 'clues'].map((f) => `export * from '${root}src/sim/${f}';`).join('\n'));
+  writeFileSync(`${tmp}/entry.ts`, ['game', 'bots', 'island', 'physics', 'clues', 'vaults'].map((f) => `export * from '${root}src/sim/${f}';`).join('\n'));
   const ready = arg('bundle');
   if (arg('report')) {
     report(arg('report').split(',').flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))));
@@ -331,7 +352,7 @@ if (!isMainThread) {
     process.exit();
   }
   const traitor = { yes: true, no: false }[arg('traitor')];
-  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, twist: arg('twist'), calm: process.argv.includes('--calm') };
+  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, twist: arg('twist'), locked: process.argv.includes('--escape'), person: arg('person'), calm: process.argv.includes('--calm') };
   const first = Number(arg('seed', 1));
   const finish = () => rmSync(tmp, { recursive: true, force: true });
   if (process.argv.includes('--story')) {

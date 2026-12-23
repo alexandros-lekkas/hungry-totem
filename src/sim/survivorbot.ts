@@ -8,6 +8,7 @@ import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
 import { nearestFirst } from './killerbot';
 import { Fixer } from './fixerbot';
+import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
 import { Tracker } from './trackerbot';
@@ -17,6 +18,7 @@ type Job =
   | { do: 'fetch'; item: number; shown: number }
   | { do: 'deliver' }
   | { do: 'free'; item: number }
+  | { do: 'crack'; item: number }
   | { do: 'trail'; nest: number }
   | { do: 'wait'; until: number }
   | { do: 'boat' }
@@ -45,6 +47,7 @@ export class SurvivorBrain implements Brain {
   readonly body: Body;
   private readonly fixer: Fixer;
   private gunner: Gunner;
+  private readonly cracker: Cracker;
   private readonly tracker: Tracker;
   readonly fan?: Fan;
   job?: Job;
@@ -118,6 +121,7 @@ export class SurvivorBrain implements Brain {
     const { rng } = bots;
     this.body = new Body(bots.game, bots.planner, rng, p, 0.8 + rng() * 0.45);
     this.fixer = new Fixer(bots, p, this.body, this.known);
+    this.cracker = new Cracker(bots, p, this.body, this.known);
     this.tracker = new Tracker(bots, p, this.body, this.known);
     this.nerve = rng();
     this.calm = rng();
@@ -177,10 +181,16 @@ export class SurvivorBrain implements Brain {
     }
     this.lamp();
     if (p.hiding >= 0) return this.hidden();
+    const cage = this.cracker.trapped();
+    if (cage >= 0) {
+      this.mood = 'shut in';
+      return this.cracker.escape(cage);
+    }
     if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
     if (this.danger()) return;
     if (this.untie()) return;
     if (this.wary()) return;
+    if (this.cracker.aside()) return void (this.mood = 'looks on');
     if (p.role === 'traitor') this.whisper();
     if (this.gunner.loads(this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'load');
     this.work();
@@ -652,6 +662,12 @@ export class SurvivorBrain implements Brain {
         if (!on) this.ban(keyOf(job), worried ? 15 : 3);
         return on;
       }
+      case 'crack': {
+        const worried = this.heartbeat() > 0.3 + this.nerve * 0.25;
+        const on = this.cracker.step(this.world.items[job.item], worried);
+        if (!on) this.ban(keyOf(job), worried ? 12 : 1);
+        return on;
+      }
       case 'trail': return this.tracker.step();
       case 'night': {
         const on = this.fan!.step();
@@ -734,7 +750,7 @@ export class SurvivorBrain implements Brain {
       return doing === 'deliver' || doing === 'stash' ? undefined : { do: 'deliver' };
     }
     if (traitor && doing !== 'rob' && this.due && this.harm < 2 && this.now > this.robNext && world.items.some((i) => i.holder === IN_BOAT)) return { do: 'rob', until: this.now + 45 + dist(p, BOAT) / 4 };
-    if (doing === 'rob' || doing === 'lead' || doing === 'free') return undefined;
+    if (doing === 'rob' || doing === 'lead' || doing === 'free' || doing === 'crack') return undefined;
 
     if (held?.kind === 'totem' && [...this.known.keys()].some((i) => isPart(world.items[i]) && dist(this.known.get(i)!, p) < 30)) {
       this.totemNext = this.now + 90;
@@ -772,6 +788,8 @@ export class SurvivorBrain implements Brain {
     // Locked or wedged: see fixerbot.ts.
     const stuck = guest ? undefined : this.fixer.find();
     if (stuck && this.allowed(`fetch${stuck.id}`) && !(traitor && this.due && !this.witness())) return { do: 'free', item: stuck.id };
+    const locked = guest && dist(guest, p) > 30 ? undefined : this.cracker.find();
+    if (locked && this.allowed(`crack${locked.id}`) && !(traitor && this.due && !this.witness())) return { do: 'crack', item: locked.id };
     // A friend with the battery is slow alone.
     const porter = doing === 'follow' || doing === 'trail' ? undefined : bots.near(p, 30, (q) => q.status === 'up' && q.carry >= 0 && (q.load ?? 1) < 1 && !bots.claimed(`with${q.id}`, p.id));
     if (porter && this.social > 0.25) return { do: 'follow', who: porter.id, until: this.now + 40, side: 1, still: 0 };
@@ -845,7 +863,7 @@ export class SurvivorBrain implements Brain {
     let best: Item | undefined;
     for (const [id, at] of this.known) {
       const i = this.world.items[id];
-      if (!kind(i) || !this.bots.game.canTake(this.p, i) || !this.allowed(`fetch${id}`) || this.bots.claimed(`fetch${id}`, this.p.id)) continue;
+      if (!kind(i) || !this.bots.game.canTake(this.p, i) || this.cracker.theirs(i) || !this.allowed(`fetch${id}`) || this.bots.claimed(`fetch${id}`, this.p.id)) continue;
       const d = dist(at, this.p);
       if (d < far) {
         far = d;
@@ -1368,4 +1386,4 @@ export class SurvivorBrain implements Brain {
   }
 }
 
-const keyOf = (job: Job) => ('haunt' in job ? `explore${job.haunt.name}` : 'item' in job ? `fetch${job.item}` : 'who' in job ? `${job.do}${job.who}` : job.do);
+const keyOf = (job: Job) => (job.do === 'crack' ? `crack${job.item}` : 'haunt' in job ? `explore${job.haunt.name}` : 'item' in job ? `fetch${job.item}` : 'who' in job ? `${job.do}${job.who}` : job.do);

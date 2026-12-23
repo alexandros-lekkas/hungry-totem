@@ -4,8 +4,10 @@
  */
 import { IN_BOAT, KILLER_WAIT, isPart, type Player, type World } from './game';
 import { masked } from './gimmick';
+import { cos, sin } from './exact';
 import { dist } from './island';
-import { Pose, runs } from './move';
+import { Pose, canTouch, runs } from './move';
+import { barred } from './vaults';
 
 /** A miss: this much longer until the next blow, and heavy feet meanwhile. */
 export const MISS = 0.6;
@@ -27,6 +29,28 @@ export const anger = (w: World) => {
   return Math.min(1, (parts.filter((i) => i.holder === IN_BOAT).length / Math.max(1, parts.length)) * 0.75 + (w.bloodMoon ? 0.25 : 0));
 };
 
+
+/** Seconds from the key to the blow. */
+export const STRIKE = 0.3;
+/** Whether a strike key would start a blow now, as in game.ts. A guest asks, to see his own without waiting for the host. */
+export const mayStrike = (w: World, p: Player) => p.role === 'killer' && w.phase === 'play' && !unarmed(w, p) && p.status === 'up' && p.limp <= 0 && p.stun <= 0 && p.snared <= 0
+  && p.hiding < 0 && p.carry < 0 && p.grip < 0 && p.cooldown <= 0 && p.windup <= 0 && !masked(p) && p.pose !== Pose.dive && p.pose !== Pose.slide;
+/** Metres from him to them that a blow carries, middle to middle: as far as the head of the weapon is drawn (test/blow.test.ts measures it). */
+export const reachOf = (w: World) => (w.killerLook === 'fisherman' ? 2.75 : 3);
+/** Whom his blow lands on if it lands now, the nearest. The drawing asks as well, so that it goes where it hits. `at`: where he sees them. */
+export function struckBy(w: World, k: Player, at: (q: Player) => Pick<Player, 'x' | 'y' | 'z'> = (q) => q, far = reachOf(w)): Player | undefined {
+  let best: Player | undefined;
+  let least = far;
+  for (const q of w.players) {
+    if (q.role === 'killer' || q.status !== 'up' || q.hiding >= 0) continue;
+    const s = at(q);
+    const d = dist(s, k);
+    // At arm's length he cannot miss, unless you are behind him.
+    const facing = sin(k.aim) * (s.x - k.x) + cos(k.aim) * (s.z - k.z);
+    if (d < least && Math.abs(s.y - k.y) < 2 && facing > (d < 1.7 ? -0.2 : 0.2) * d && canTouch(k, s) && !barred(w, k, s)) [least, best] = [d, q];
+  }
+  return best;
+}
 
 export class Prowl {
   private slow = 0;

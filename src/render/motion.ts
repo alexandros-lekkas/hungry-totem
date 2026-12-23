@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/island';
 import { PERSON, Pose, angleBetween } from '../sim/move';
+import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
 import { Acting } from './emotes';
 import type { Frame } from './outfits';
@@ -82,7 +83,7 @@ export interface Mood {
 
 const moods = new WeakMap<Player, Mood>();
 /** Loud things, and how far off heads turn for them. */
-const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, honk: 18, yell: 18, splash: 11, hit: 14, bounce: 10, thud: 11, punch: 9, cough: 8, unlock: 9, rattle: 8, engine: 9 };
+const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, gatefall: 16, wreck: 16, bars: 13, gate: 10, crack: 11, honk: 18, yell: 18, splash: 11, hit: 14, bounce: 10, thud: 11, punch: 9, cough: 8, unlock: 9, rattle: 8, engine: 9 };
 const noises: { x: number; z: number; far: number; at: number }[] = [];
 /** Everything the match lets people hear also turns heads. */
 export function heard(e: GameEvent): void {
@@ -193,8 +194,7 @@ const WAYS: Record<string, Row12[]> = {
     [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
     [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
     // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
-    [4, 1.82, 0.27, 0.08, 0.024, 0.08, 0.3, -0.24, 0.66, 0.09, 0.2, 0.045],
-    [5, 2.12, 0.21, 0.1, 0.032, 0.095, 0.33, -0.25, 0.68, 0.1, 0.21, 0.045],
+    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.32, -0.16, 0.5, 0.1, 0.19, 0.035],
     // Flat out: longer, folded knees, elbows up.
     [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
   ],
@@ -202,21 +202,21 @@ const WAYS: Record<string, Row12[]> = {
   fisherman: [
     [0, 0.7, 0.64, 0.05, 0.01, 0, 0.05, 0.02, 0.18, 0.04, 0.06, 0.08],
     [1.2, 1.05, 0.56, 0.05, 0.018, 0.005, 0.12, 0.02, 0.2, 0.06, 0.1, 0.08],
-    [3.42, 2.08, 0.235, 0.088, 0.052, 0.04, 0.18, 0.02, 0.25, 0.095, 0.16, 0.08],
+    [3.03, 1.98, 0.25, 0.075, 0.05, 0.03, 0.18, 0.02, 0.25, 0.095, 0.16, 0.08],
     [4.3, 2.6, 0.195, 0.125, 0.065, 0.21, 0.36, 0, 0.72, 0.11, 0.2, 0.12],
   ],
   // Glides. Nothing above the waist gives the steps away.
   clown: [
     [0, 0.7, 0.64, 0.03, 0.0, 0, 0.05, 0, 0.3, 0.03, 0.03, 0.0],
     [1.2, 1.05, 0.56, 0.035, 0.016, 0.0, 0.1, 0, 0.3, 0.06, 0.06, 0.0],
-    [3.42, 1.8, 0.24, 0.075, 0.048, 0.01, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
+    [3.03, 1.74, 0.27, 0.07, 0.046, 0.005, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
     [4.3, 2.5, 0.195, 0.1, 0.06, 0.28, 0.15, 0, 0.3, 0.12, 0.24, 0.02],
   ],
   // A long low lope.
   hermit: [
     [0, 0.75, 0.62, 0.05, 0.035, 0.02, 0.06, 0.06, 0.3, 0.05, 0.08, 0.2],
     [1.2, 1.1, 0.54, 0.06, 0.045, 0.03, 0.14, 0.06, 0.32, 0.07, 0.13, 0.2],
-    [3.42, 2.25, 0.21, 0.105, 0.088, 0.1, 0.26, 0.04, 0.39, 0.125, 0.23, 0.21],
+    [3.03, 2.2, 0.235, 0.098, 0.085, 0.09, 0.26, 0.04, 0.39, 0.125, 0.23, 0.21],
     [4.3, 2.95, 0.175, 0.145, 0.11, 0.26, 0.36, 0.02, 0.55, 0.15, 0.28, 0.25],
   ],
 };
@@ -342,6 +342,8 @@ export class Motion {
   /** How stretched the trunk is, and how open the eyes are. */
   tall = 1;
   lid = 1;
+  /** Whom the killer's blow goes to: how far to turn, and how far to lean in (or back), in his own metres. */
+  private to = { turn: 0, lean: 0, on: false };
   /** Seconds since the last punch, swing or throw. */
   punch = 9;
   strike = 9;
@@ -575,6 +577,7 @@ export class Motion {
       }
     }
     if (p.windup > 0.32) this.casting = true;
+    if (this.killer) this.takeAim(p, mood.world, dt);
     if (p.windup <= 0 && this.windup > 0 && this.casting) { this.casting = false; this.cast = 0; }
     this.windup = p.windup;
     this.punch += dt;
@@ -904,7 +907,7 @@ export class Motion {
     w[C.nr] = roll * 0.2 - shift * 0.025;
     if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
 
-    const fast = step(3.55, 4.2, this.pace);
+    const fast = step(3.2, 4.2, this.pace);
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
       // An arm swings with the other leg, a little late, and the forearm later still.
@@ -1019,7 +1022,7 @@ export class Motion {
     if (moving) this.cyc = frac(this.cyc + turnRate);
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
-    const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(5.2, 6.6, this.pace));
+    const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
     const kneel = p.hold > 0 && p.role !== 'killer';
     // Nobody stands with both feet in line for long: now and then one of them finds a new place.
     const turnOut = moving || kneel || this.fear > 0.3 ? 0 : 1;
@@ -1958,6 +1961,26 @@ export class Motion {
     this.want[h + 2] = z;
   }
 
+  /** The blow is drawn to whoever it will land on. On the way down it no longer looks for another. */
+  private takeAim(p: Player, world: Mood['world'], dt: number): void {
+    const { to, size } = this;
+    if (p.windup > 0 && !this.casting) {
+      const q = world && struckBy(world, p, undefined, reachOf(world) + 0.5);
+      let [turned, lean] = [0, 0];
+      if (q) {
+        const d = hypot(q.x - p.x, q.z - p.z);
+        turned = clamp(angleBetween(p.yaw, Math.atan2(q.x - p.x, q.z - p.z)), -1.2, 1.2);
+        // Too far off: he only looks their way, or he would touch them and not hit.
+        if (d < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
+      }
+      if (!to.on) [to.turn, to.lean] = [turned, lean / size];
+      const k = 1 - exp(-20 * dt);
+      to.turn += (turned - to.turn) * k;
+      to.lean += (lean / size - to.lean) * k;
+    }
+    to.on = p.windup > 0;
+  }
+
   /** What the arms do on top of standing, walking or jumping. Returns its name, so a change can be blended. */
   private work(p: Player, mood: Mood, time: number, first: boolean, snared: boolean, flying: boolean, dt: number): string {
     const { want: w, f, run, going, fear, key } = this;
@@ -1980,6 +2003,17 @@ export class Motion {
             const to = beat(list, clamp(t, list[0][0], end), i + 1) + (c === C.ry ? n : c === C.hy ? w[C.hy] : 0);
             // Hips first, then the chest, the arm last.
             w[c] = lerp(w[c], to, rest > 0.6 ? 1 - step(i < 4 ? end : i < 7 ? 0.48 : 0.55, i < 4 ? min(0.8, rest - 0.15) : i < 7 ? min(0.9, rest - 0.07) : rest, t) : k);
+          }
+          if (!thrown) {
+            const { turn: away, lean } = this.to;
+            const come = step(-0.16, 0.01, t) * (1 - step(0.2, 0.5, t));
+            // Hips and chest share the turn. The step in is hips, back and arm.
+            w[C.hw] += away * 0.5 * come;
+            w[C.cw] += away * 0.5 * come;
+            w[C.hx] += sin(away) * 0.6 * lean * come;
+            w[C.hz] += cos(away) * 0.6 * lean * come;
+            w[C.hp] += max(0, lean) * 0.25 * come;
+            w[C.rz] += lean * 0.4 * come;
           }
           // The fisherman looks over the shoulder with the rope on it, not into it.
           w[C.np] += (key === 'fisherman' && !thrown ? lerp(0.12, -0.24, step(-0.02, 0.12, t)) : 0.12) * k;

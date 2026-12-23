@@ -142,7 +142,7 @@ const THUMP = look(Shape.ring, '#d8cdb8', { alpha: 0.13, life: [0.32, 0.38], siz
 const POW = look(Shape.burst, '#ffa63c', { bright: 1.05, life: [0.17, 0.2], size: [0.42, 0.46], grow: 1.35, glow: 0.6, lit: 0 });
 const SMACK = { ...POW, life: [0.2, 0.23], size: [0.52, 0.58] } as Look;
 const SPARK = look(Shape.line, '#ffc65c', { bright: 1.3, life: [0.2, 0.36], size: [0.016, 0.028], drag: 4.5, gravity: 4, stretch: 0.75, glow: 1, lit: 0 });
-const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [1.35, 1.35], grow: 1.12, lit: 0.55, glow: 0.3 });
+const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [0.85, 0.85], grow: 1.12, lit: 0.55, glow: 0.3 });
 const DAZE = look(Shape.glow, '#c9d3e2', { bright: 0.75, alpha: 0.6, size: [0.035, 0.035], lit: 0, glow: 1 });
 const DAZED = look(Shape.puff, '#a9adb8', { alpha: 0.42, life: [0.8, 1.3], size: [0.12, 0.2], grow: 2.6, drag: 1.4, gravity: -0.35 });
 const MOTE = look(Shape.glow, '#ffc05a', { bright: 1.6, life: [0.5, 0.95], size: [0.045, 0.08], grow: 0.4, lit: 0, glow: 1, drag: 1.4, gravity: -0.8 });
@@ -500,7 +500,8 @@ export class Effects {
       // Your own weapon draws its own trail.
       if (p.swings !== m.swings && big && !own) {
         const [s, c] = [Math.sin(p.aim), Math.cos(p.aim)];
-        this.dots.spawn(AIR, p.x + s * 1.5, p.y + 1.55, p.z + c * 1.5, s * 1.5, -0.5, c * 1.5);
+        // No further out than the weapon itself, or a miss would look like a hit.
+        this.dots.spawn(AIR, p.x + s * 1.1, p.y + 1.45, p.z + c * 1.1, s, -0.5, c);
       }
       if (p.swings !== m.swings && !big && !own && p.status === 'up') {
         // A small rush of air off the fist, also when it hits nothing. From your own eyes it would be spikes.

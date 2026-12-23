@@ -52,7 +52,7 @@ for (const name of wanted) {
   }
   const file = join(out, `${name}.wav`);
   writeFileSync(file, wav);
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ labels: r.labels, played: r.played, track: r.track, stats: r.stats }));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ labels: r.labels, played: r.played, track: r.track, groups: r.groups, stats: r.stats }));
   // Loudness over time, ten times a second.
   const log = sh('-i', file, '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-').stderr;
   const m = [...log.matchAll(/t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+|nan)\s+S:\s*(-?[\d.]+|nan)/g)].map((x) => [Number(x[1]), Number(x[2])]).filter((x) => x[1] > -100);

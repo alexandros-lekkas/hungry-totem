@@ -114,10 +114,10 @@ const reachOf = (p: { role: Role }) => (p.role === 'killer' ? 0.7 : 1.2);
 const floatOf = (p: { role: Role }) => (p.role === 'killer' ? -1.7 : -1.05);
 
 /** Metres a second. */
-const WALK = 5;
-const KILLER_WALK = 5.3;
+export const WALK = 4.4;
+export const KILLER_WALK = 4.7;
 /** Out of breath after a run, a survivor walks this much slower until he has some back. */
-const WINDED = 0.5;
+const WINDED = 0.3;
 /** Faster than this counts as running: for ears, tracks, animals, the music and the computer players. */
 export const RUNS = 5.6;
 /** With something in your arms both paces are slower, and so is the line between them. */
@@ -257,8 +257,9 @@ function burn(p: Mover): void {
 /** Gets up from a slide, and ducks under low things, such as the top of a window. */
 function stance(p: Mover, flat: boolean, upright: boolean, wants: number, dx: number, dz: number, radius: number): void {
   // Jump cuts a slide short.
-  if (p.pose === Pose.slide && (p.poseTime > 0.9 || p.speed < 1.4 || (p.poseTime > 0.45 && p.buffer > 0))) setPose(p, Pose.rise);
-  if (p.pose === Pose.rise && p.poseTime > 0.32) setPose(p, Pose.stand);
+  // These times lie halfway between two ticks, so that host and guest count the same one.
+  if (p.pose === Pose.slide && (p.poseTime > 0.908 || p.speed < 1.4 || (p.poseTime > 0.458 && p.buffer > 0))) setPose(p, Pose.rise);
+  if (p.pose === Pose.rise && p.poseTime > 0.325) setPose(p, Pose.stand);
   // Slid in under something: stay down.
   if (p.pose === Pose.rise && upright && ducks(p, 0, 0, radius)) setPose(p, Pose.low);
   if (!flat && p.pose !== Pose.swim && p.pose !== Pose.rise) {
@@ -282,7 +283,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
   else if (p.pose === Pose.low) top = Math.min(top, p.grounded ? 3 : 5);
   else if (p.pose === Pose.rise) top *= 0.3;
   else if (p.grounded && p.y < -0.35) top = p.guise === SUNK ? SEA_PACE * wants : top * 0.65;
-  if (facing < 0) top += (Math.min(top, 4.2) - top) * Math.min(1, facing * -2);
+  if (facing < 0) top += (Math.min(top, 3.7) - top) * Math.min(1, facing * -2);
   if (wants && p.grounded && !swimming && heavyAhead(p, dx, dz, radius)) top = Math.min(top, p.role === 'killer' ? 4 : 2.9);
   let push = 0;
   if (p.grounded && p.y - landHeight(p.x, p.z) < 0.05) {
@@ -309,7 +310,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
   } else {
     const speeding = top > 0;
     // Turning round bites harder than setting off, so changes of mind feel crisp.
-    let grip = !speeding ? 40 : p.vx * dx + p.vz * dz < 0 ? 40 : 35;
+    let grip = !speeding ? 35 : p.vx * dx + p.vz * dz < 0 ? 40 : 31;
     if (swimming) grip = 8;
     else if (!p.grounded) grip *= speeding ? 0.3 : 0.15;
     else if (p.stun > 0) grip = 12;
