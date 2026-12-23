@@ -8,7 +8,9 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
 .sets.keys .row { grid-area: 9 / 2; }
 .sets.keys .set:nth-child(n + 9) { grid-column: 2; }
 .sets.keys .row .btn { min-height: 50px; }
-.sets .sure { color: #ffb0a0; }
+.sets .row .btn.quiet { font-size: 20px; color: #c3b49b; }
+.sets .row .btn.quiet:is(:hover, :focus-visible) { color: var(--ui-paper); }
+.sets .row .btn.quiet.sure { color: #ffb0a0; }
 
 /* What there is to choose takes the room it needs. */
 .set:has(> .picks) { grid-template-columns: auto minmax(0, 1fr); }
@@ -56,6 +58,7 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   .picks span { font-size: 15px; padding: 0 7px; height: 42px; }
   .set.mics { margin-left: 0; }
   .sets .row { justify-content: center; }
+  .sets .row .btn.quiet { font-size: 17px; }
 }
 @media (max-aspect-ratio: 11/10) {
   #settings > .btn.round, #gear { width: 50px; height: 50px; --icon: 25px; }
@@ -69,12 +72,13 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   .mics .btn.round { width: 38px; height: 38px; }
   .set { min-height: 43px; font-size: 16px; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; }
   .set .range { min-height: 42px; }
-  .set .range::-webkit-slider-thumb { transform: scale(0.8); }
-  .set .range::-moz-range-thumb { transform: scale(0.8); }
+  .set .range::-webkit-slider-thumb { width: 38px; height: 38px; margin-top: -9px; }
+  .set .range::-moz-range-thumb { width: 38px; height: 38px; }
   .picks span { height: 38px; padding: 0 8px; font-size: 15px; }
   .keys button.set { min-height: 42px; }
   .keys .key { height: 38px; font-size: 18px; }
   .sets .row .btn { min-height: 46px; }
+  .sets .row .btn.quiet { font-size: 16px; }
   #settings > .btn.round, #gear { width: 56px; height: 56px; }
   #gear { right: calc(var(--r) + 64px); }
 }

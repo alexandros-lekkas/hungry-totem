@@ -6,7 +6,7 @@
  * of all that, the last step takes it out of anything solid. tools/eyes.mjs looks at every frame of whole matches.
  */
 import * as THREE from 'three';
-import { ROOFS, STREAMS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { HIDING_SPOTS, ROOFS, STREAMS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { Pose } from '../sim/move';
@@ -62,6 +62,9 @@ function roofGap(r: Roof, x: number, y: number, z: number): number {
   return out > 0 ? hypot(out, max(0, skin)) : skin;
 }
 
+/** Metres from the middle of a locker to just before its doors. */
+const PEEP = 0.72;
+const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
 /** What you stand on, or the water over it. The sea has waves and is asked for apart. */
@@ -79,6 +82,10 @@ function ground(x: number, z: number): number {
   }
   return land + deep;
 }
+
+/** Lockers near you as they are drawn: a box round the thin post that stops people. */
+let lockers: Solid[] = [];
+const near = (x: number, z: number) => (lockers.length ? [...solidsAt(x, z), ...lockers.filter((o) => abs(o.x - x) < 2 && abs(o.z - z) < 2)] : solidsAt(x, z));
 
 export class Eye {
   /** 0 through your own eyes, 1 from behind. */
@@ -115,6 +122,9 @@ export class Eye {
   private fell = 0;
   private yaw = 0;
   private roofs: Roof[] = [];
+  /** 1 while you look out of a locker, and where from. */
+  private peep = 0;
+  private door = new THREE.Vector3();
 
   constructor(private camera: THREE.PerspectiveCamera) {}
 
@@ -164,6 +174,8 @@ export class Eye {
     this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
     this.back = smooth(this.turn);
     brooks = STREAMS.flatMap((line) => line.slice(1).map((b, i) => [line[i], b] as [typeof b, typeof b])).filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
+    lockers = HIDING_SPOTS.filter((h) => h.kind === 'locker' && abs(h.x - p.x) < 9 && abs(h.z - p.z) < 9)
+      .map((h) => ({ x: h.x, z: h.z, y0: h.y, y1: h.y + 2.24, r: 0, hx: 0.58, hz: 0.47, sin: sin(h.turn), cos: cos(h.turn), bounce: 0 }));
     this.roofs = ROOFS.filter((r) => abs(r.x - p.x) < 16 && abs(r.z - p.z) < 16);
 
     this.behind(world, p, pose, big, fresh, dt, time);
@@ -185,9 +197,10 @@ export class Eye {
     const lying = p.limp > 0 || p.status === 'down';
     const far = big ? 6.2 : 4.6;
     // From inside a barrel or a bush, and lying down, you see yourself from above instead of the floor.
-    const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
+    const locker = HIDING_SPOTS[p.hiding]?.kind === 'locker' ? HIDING_SPOTS[p.hiding] : undefined;
+    const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 && !locker ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
     // You look exactly where the mouse says. Only when that changes by itself, as when you fall, it glides.
-    const bound = lying ? 1 : p.hiding >= 0 ? 2 : 0;
+    const bound = lying ? 1 : p.hiding >= 0 && !locker ? 2 : 0;
     if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
     this.bound = bound;
     this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
@@ -235,18 +248,33 @@ export class Eye {
     if (kept < 1) this.zoom *= kept;
     // What you are in yourself is no wall on the way, but no place for the camera either.
     if (skip.length && !this.clear(eye.x, eye.y, eye.z, NONE)) this.out(eye);
+
+    // Lockers stand against walls, so there is no room behind you: you look out through the doors. Whoever turns round
+    // sees the locker from the front.
+    this.peep = fresh ? (locker ? 1 : 0) : clamp(this.peep + ((locker ? 1 : -1) * dt) / 0.3, 0, 1);
+    if (locker) {
+      const back = 1.5 * smooth(0.6 - cos(pose.yaw - locker.turn));
+      DOOR.set(locker.x + sin(locker.turn) * PEEP, locker.y + 1.55, locker.z + cos(locker.turn) * PEEP);
+      this.door.set(DOOR.x + sin(locker.turn) * back, DOOR.y, DOOR.z + cos(locker.turn) * back);
+      this.free(DOOR, this.door, p);
+    }
+    if (this.peep) {
+      const from = this.peep < 1 ? eye.clone() : undefined;
+      eye.copy(this.door);
+      if (from) { eye.lerp(from, 1 - smooth(this.peep)); this.free(this.door, eye, p); }
+    }
   }
 
   /** What you are in yourself, such as a barrel you hide in or the edge you climb over, is no wall. */
   private around(p: Player, y: number): Solid[] {
     const loose = p.hiding >= 0 || p.status === 'ghost' ? 0.1 : -0.05;
-    return solidsAt(p.x, p.z).filter((o) => gapTo(o, p.x, y, p.z) < loose);
+    return near(p.x, p.z).filter((o) => gapTo(o, p.x, y, p.z) < loose);
   }
 
   /** How high up from the chest there is air, at most to `want`. */
   private ceiling(p: Player, from: number, want: number, skip: Solid[], wide = 0.2): number {
     let top = want;
-    for (const o of solidsAt(p.x, p.z)) {
+    for (const o of near(p.x, p.z)) {
       if (o.y1 <= from || o.y0 - SKIN * 2 >= top || skip.includes(o) || o.bounce) continue;
       // Only what is really overhead. Nearer than that at the side, a body would not stand here.
       if (gapTo(o, p.x, clamp((o.y0 + o.y1) / 2, o.y0, o.y1), p.z) < wide && o.y0 > from) top = min(top, o.y0 - SKIN * 2);
@@ -263,7 +291,7 @@ export class Eye {
     for (let d = 0.12; d < far; ) {
       const [x, y, z] = [from.x - fx * d, from.y - fy * d, from.z - fz * d];
       let gap = 9;
-      for (const o of solidsAt(x, z)) if (isBig(o) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
+      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
       for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
       // Over a hill it rises instead of coming closer, as long as you stay in the picture. Up a cliff it cannot.
       const rise = ground(x, z) + 0.4 - y;
@@ -299,7 +327,7 @@ export class Eye {
     let way = 1;
     // Two looks, because each finds only what is close to it.
     const [ax, az] = [sin(yaw) * 1.3, cos(yaw) * 1.3];
-    for (const o of [...solidsAt(eye.x + ax, eye.z + az), ...solidsAt(eye.x - ax, eye.z - az)]) {
+    for (const o of [...near(eye.x + ax, eye.z + az), ...near(eye.x - ax, eye.z - az)]) {
       if (isBig(o) || o.bounce || skip.includes(o) || eye.y < o.y0 - 0.3 || eye.y > o.y1 + 0.3) continue;
       const [dx, dz] = [eye.x - o.x, eye.z - o.z];
       const along = abs(dx * sin(yaw) + dz * cos(yaw));
@@ -321,7 +349,7 @@ export class Eye {
   /** Air all round a point, at least so much. */
   private clear(x: number, y: number, z: number, skip: Solid[]): boolean {
     if (y < ground(x, z) + SKIN) return false;
-    for (const o of solidsAt(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
+    for (const o of near(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
     for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
     return true;
@@ -349,7 +377,7 @@ export class Eye {
   /** Ghosts drift through walls. Their eyes leave each one by the nearest side. */
   private out(at: THREE.Vector3): void {
     for (let i = 0; i < 4; i++) {
-      const o = solidsAt(at.x, at.z).find((q) => gapTo(q, at.x, at.y, at.z) < SKIN);
+      const o = near(at.x, at.z).find((q) => gapTo(q, at.x, at.y, at.z) < SKIN);
       if (!o) break;
       const [dx, dz] = [at.x - o.x, at.z - o.z];
       const need = SKIN + 0.01;

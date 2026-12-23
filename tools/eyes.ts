@@ -81,7 +81,7 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
     else if (kind === 4) at = any(wet) ?? BOAT;
     else if (kind === 5) at = rng() < 0.4 ? { x: BOAT.x, z: BOAT.z, y: 0.8 } : { ...pierPoint(PIER_SIZE.length - 2 - rng() * 8, (rng() - 0.5) * 3), y: PIER_SIZE.top + 0.05 };
     else if (kind === 6) { const d = any(DECOR.filter((q) => ['jungle', 'tree', 'palm', 'rock', 'boulder'].includes(q.kind))); at = { x: d.x + 1.2, z: d.z + 0.6 }; }
-    else if (kind === 7) { const h = any(HIDING_SPOTS); at = { x: h.x + Math.sin(h.turn) * 0.9, z: h.z + Math.cos(h.turn) * 0.9, y: h.y + 0.1 }; }
+    else if (kind === 7) { const lockers = HIDING_SPOTS.filter((q) => q.kind === 'locker'), h = any(round % 2 && lockers.length ? lockers : HIDING_SPOTS); at = { x: h.x + Math.sin(h.turn) * 0.9, z: h.z + Math.cos(h.turn) * 0.9, y: h.y + 0.1 }; }
     else { const f = FALLS[0] ?? STREAMS[0]?.[0] ?? any(SPOTS); at = { x: f.x + (rng() - 0.5) * 6, z: f.z + (rng() - 0.5) * 6 }; }
     const y = floorAt(at.x, at.z, at.y ?? landHeight(at.x, at.z) + 0.2, 0.3).y;
     Object.assign(p, { x: at.x, z: at.z, y, vx: 0, vy: 0, vz: 0, limp: 0, stun: 0, hiding: -1, grounded: y > -0.5, pose: Pose.stand, stamina: 100 });
@@ -152,6 +152,11 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
     for (const list of [solidsAt(c.x, c.z), movable]) for (const o of list) {
       const g = gap(o, c.x, c.y, c.z);
       if (g < NEAR) fault(o.id !== undefined ? 'in a crate' : g < 0 ? 'inside something' : 'cuts something open', s, p, NEAR - g, state, pose, o.r ? `r ${o.r.toFixed(2)}` : `box ${(o.hx * 2).toFixed(1)}x${(o.y1 - o.y0).toFixed(1)}x${(o.hz * 2).toFixed(1)}`);
+    }
+    // A locker is drawn as a box, wider and higher than the post that stops people.
+    for (const h of HIDING_SPOTS) if (h.kind === 'locker' && Math.abs(c.x - h.x) < 1 && Math.abs(c.z - h.z) < 1) {
+      const [dx, dz] = [c.x - h.x, c.z - h.z], [side, out] = [dx * Math.cos(h.turn) - dz * Math.sin(h.turn), dx * Math.sin(h.turn) + dz * Math.cos(h.turn)];
+      if (Math.abs(side) < 0.57 && Math.abs(out) < 0.46 && c.y > h.y && c.y < h.y + 2.23) fault('in a locker', s, p, 1, state, pose, p.hiding >= 0 ? 'hiding' : '');
     }
     // Some roofs are only for show: whoever falls through one sees it from within for a moment.
     const falls = Array.from({ length: 28 }, (_, i) => i / 10).some((h) => inRoof(p.x, p.y + h, p.z));
