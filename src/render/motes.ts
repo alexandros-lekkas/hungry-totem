@@ -82,6 +82,7 @@ export class Motes {
       glow *= exp(-pow(max(0.0, away) * 0.03, 1.6));
       // Nothing swells up right before your eyes.
       if (sort < 0.5) glow *= smoothstep(0.5, 1.6, away);
+      else if (sort > 1.5) glow *= smoothstep(0.35, 0.9, away);
       // Never smaller than a spark on the screen.
       size = max(size, away * (sort > 0.5 && sort < 1.5 ? 0.014 : 0.0028));
       float turn = sort > 1.5 ? sin(time * 2.0 * (1.0 - step(0.5, mood.y)) + s) * 0.8 : sort > 0.5 ? (seed - 0.5) * 0.3 : 0.0;

@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Eye } from '../src/render/camera';
 import type { Player, World } from '../src/sim/game';
-import { BLOCKS, DECOR, LOCKS, SPOTS, buildIsland, floorAt, landHeight, makeRng, sizeFor, solidsAt, withLock, type Solid } from '../src/sim/island';
+import { BLOCKS, DECOR, LAMPS, LOCKS, SPOTS, buildIsland, floorAt, landHeight, makeRng, sizeFor, solidsAt, withLock, type Solid } from '../src/sim/island';
 import { CAGE, fromHouse, toHouse } from '../src/sim/vaulthouse';
 import { drumAt } from '../src/sim/vaults';
+import { Pose } from '../src/sim/move';
+import { swell } from '../src/render/sea';
 
 const gap = (o: Solid, x: number, y: number, z: number) => {
   const [dx, dz] = [x - o.x, z - o.z];
@@ -148,5 +150,46 @@ describe('the house with the cage', () => {
     }
     const c = toHouse(l, cam.position);
     expect(Math.abs(c.x - 0.95)).toBeLessThan(0.05);
+  });
+});
+
+describe('what is drawn and not solid', () => {
+  beforeAll(() => buildIsland(3, sizeFor(5)));
+  it('never lets a wave roll over the camera of a swimmer', () => {
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150), eye = new Eye(cam);
+    let frames = 0, hidden = 0;
+    for (let a = 0; a < 6.28; a += 0.9) {
+      let r = 160;
+      while (r > 0 && landHeight(Math.sin(a) * r, Math.cos(a) * r) < -1.4) r -= 0.5;
+      const [x, z] = [Math.sin(a) * (r + 1), Math.cos(a) * (r + 1)], y = -1.05;
+      for (const turn of [0, 1.57, 3.14, 4.71]) for (let i = 0; i < 240; i++) {
+        const time = i / 30 + a * 9, yaw = a + turn;
+        if (!i) eye.begin();
+        eye.update({ players: [{ ...stand(x, z, y), pose: Pose.swim }] } as unknown as World, 0, { yaw, pitch: 0.05, first: false }, undefined, 0, 1 / 30, time);
+        if (i < 30) continue;
+        const c = cam.position, head = y + swell(x, z, time) + 1.15;
+        frames++;
+        if (landHeight(c.x, c.z) < 0) expect(c.y).toBeGreaterThan(swell(c.x, c.z, time) + 0.1);
+        for (let k = 0.05; k < 0.95; k += 0.05) if (swell(c.x + (x - c.x) * k, c.z + (z - c.z) * k, time) > c.y + (head - c.y) * k + 0.08) { hidden++; break; }
+      }
+    }
+    expect(hidden / frames).toBeLessThan(0.003);
+  });
+  it('keeps clear of a lamp it goes past', () => {
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150), eye = new Eye(cam);
+    let frames = 0, close = 0;
+    for (const l of LAMPS) for (let a = 0; a < 6.28; a += 1.57) {
+      const y = floorAt(l.x, l.z, l.y - 0.6, 0.3).y;
+      if (l.y - y > 4) continue;
+      eye.begin();
+      for (let i = 0; i < 60; i++) {
+        const s = -1 + i / 10;
+        eye.update({ players: [stand(l.x + Math.sin(a) * s + Math.cos(a) * 0.6, l.z + Math.cos(a) * s - Math.sin(a) * 0.6, y)] } as unknown as World, 0, { yaw: a, pitch: 0.1, first: false }, undefined, 0, 1 / 30, i / 30);
+        if ((eye as unknown as { indoors: number }).indoors > 0.05) continue; // Rooms have rules of their own.
+        frames++;
+        if (cam.position.distanceTo(new THREE.Vector3(l.x, l.y, l.z)) < 0.5) close++;
+      }
+    }
+    expect(close / frames).toBeLessThan(0.002);
   });
 });

@@ -29,6 +29,8 @@ export function uncut<T extends THREE.PointsMaterial | THREE.SpriteMaterial>(mat
       float d = texelFetch(deep, min(ivec2(gl_FragCoord.xy), textureSize(deep, 0) - 1), 0).x;
       diffuseColor.a *= smoothstep(${(-by * 0.75).toFixed(2)}, ${(-by * 0.12).toFixed(2)}, reach.x * reach.y / (reach.y - d * (reach.y - reach.x)) - far);
     }
+    // Right before your eyes it would fill the picture.
+    diffuseColor.a *= smoothstep(0.4, 1.7, far);
     #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => `uncut${by}`;

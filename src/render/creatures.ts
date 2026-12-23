@@ -1372,8 +1372,8 @@ export class Creatures {
       const i = pen.n++;
       const wide = a.kind === 'liana' ? 1 : a.size * (1 + (1 - a.tall) * 0.8);
       // Fades by shrinking, right at the edge of what is drawn.
-      // And small ones that fly do, right before your eyes.
-      const edge = smooth((reach - d) / 3) * (a.kind === 'dragonfly' || a.kind === 'bat' ? smooth((hypot(d, a.y - eye.y) - 0.6) / 0.7) : 1);
+      // And those that fly do, right before your eyes.
+      const edge = smooth((reach - d) / 3) * (a.kind === 'dragonfly' || a.kind === 'bat' ? smooth((hypot(d, a.y - eye.y) - 0.6) / 0.7) : a.kind === 'gull' || a.kind === 'parrot' || a.kind === 'owl' ? smooth((hypot(d, a.y - eye.y) - 0.7) / 0.7) : 1);
       this.place.position.set(a.x, a.y, a.z);
       this.place.rotation.set(a.pitch, a.yaw, a.roll);
       this.place.scale.set(wide * edge, a.size * a.tall * edge, wide * edge);

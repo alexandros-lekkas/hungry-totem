@@ -518,17 +518,20 @@ export class Land {
     this.root.add(this.fires.mesh);
     this.lava = undefined;
     if (LAVA) {
-      this.lava = new THREE.Mesh(new THREE.CircleGeometry(4.2, 26).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      this.lava = new THREE.Mesh(new THREE.CircleGeometry(4.7, 26).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
         uniforms: { time: { value: 0 } },
         vertexShader: 'varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `varying vec2 p; uniform float time;
           void main() {
             float a = sin(p.x * 2.1 + time * 0.5) + sin(p.y * 2.7 - time * 0.4 + sin(p.x * 1.7 + time * 0.3)) + sin((p.x + p.y) * 3.1 + time * 0.2);
             float hot = smoothstep(-0.9, 1.1, a);
-            gl_FragColor = vec4(mix(vec3(0.16, 0.02, 0.01), vec3(1.0, 0.38, 0.05), hot) * (0.6 + hot), 1.0);
+            // A dark crust along the shore, torn by the same waves.
+            hot *= smoothstep(4.25, 3.35, length(p) + a * 0.12);
+            gl_FragColor = vec4(mix(vec3(0.16, 0.02, 0.01), vec3(1.0, 0.38, 0.05), hot) * (0.6 + hot) * smoothstep(4.5, 3.6, length(p) + a * 0.1), 1.0);
           }`,
       }));
-      this.lava.position.set(LAVA.x, LAVA.y, LAVA.z);
+      // The floor of the crater rises through it at its rim: any higher, and its edge would hang in the air.
+      this.lava.position.set(LAVA.x, LAVA.y - 0.29, LAVA.z);
       this.root.add(this.lava);
     }
     this.seen.x = 1e9;

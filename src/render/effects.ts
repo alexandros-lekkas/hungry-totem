@@ -858,13 +858,13 @@ export class Effects {
     const d = this.away(LAVA.x, LAVA.z);
     if (d < 280 && this.often('plume', 2.2)) this.dots.spawn(PLUME, LAVA.x + rnd(-1.6, 1.6), LAVA.y + rnd(0.6, 1.8), LAVA.z + rnd(-1.6, 1.6), rnd(-0.2, 0.7), rnd(1.5, 2.4), rnd(-0.3, 0.4));
     if (d > 55) return;
-    if (this.often('spatter', 5)) this.dots.spawn(EMBER, LAVA.x + rnd(-3, 3), LAVA.y + 0.2, LAVA.z + rnd(-3, 3), rnd(-0.6, 0.6), rnd(1.6, 3.6), rnd(-0.6, 0.6), 1.9);
+    if (this.often('spatter', 5)) this.dots.spawn(EMBER, LAVA.x + rnd(-3, 3), LAVA.y - 0.09, LAVA.z + rnd(-3, 3), rnd(-0.6, 0.6), rnd(1.6, 3.6), rnd(-0.6, 0.6), 1.9);
     if (!this.often('bubble', 4)) return;
     const a = Math.random() * TAU;
     const r = Math.sqrt(Math.random()) * 3.5;
     const [x, z] = [LAVA.x + Math.sin(a) * r, LAVA.z + Math.cos(a) * r];
-    this.dots.spawn(BUBBLE, x, LAVA.y + 0.05, z, 0, 0.1, 0);
-    for (let i = 0; i < 5 * MANY; i++) this.dots.spawn(LAVA_DROP, x, LAVA.y + 0.25, z, rnd(-1.3, 1.3), rnd(1.6, 3.2), rnd(-1.3, 1.3), 1, LAVA.y - 0.2, 1);
+    this.dots.spawn(BUBBLE, x, LAVA.y - 0.24, z, 0, 0.1, 0);
+    for (let i = 0; i < 5 * MANY; i++) this.dots.spawn(LAVA_DROP, x, LAVA.y - 0.04, z, rnd(-1.3, 1.3), rnd(1.6, 3.2), rnd(-1.3, 1.3), 1, LAVA.y - 0.3, 1);
   }
 
   /** In the red night the killer's cold is no longer blue. */

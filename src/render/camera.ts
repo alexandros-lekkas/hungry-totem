@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
-import { HIDING_SPOTS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { HIDING_SPOTS, LAMPS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { Pose, RUNS } from '../sim/move';
@@ -169,6 +169,11 @@ export class Eye {
   /** The same for your own head, when there is hardly room behind you. */
   private duck = 0;
   private capped = false;
+  /** Swimming: how high the waves carry you, and how much higher the camera goes to look over the next one. */
+  private float = 0;
+  private crest = 0;
+  /** How far a lamp right before the lens moves it up or down. */
+  private glare = 0;
   /** 1 with somebody within the killer's reach. */
   private strike = 0;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
@@ -293,7 +298,10 @@ export class Eye {
     // The point it circles is beside your head. Side to side it stays right on you. Up and down it follows softly, so steps
     // and hops do not shake it.
     // The Fisherman walks on the bottom of the sea, and is seen on the water.
-    const base = p.guise === SUNK ? max(p.y, -1.45) : p.y;
+    // A swimmer goes up and down with the waves, and the camera with them, softer.
+    const swims = p.pose === Pose.swim && p.guise !== SUNK;
+    this.float = fresh ? 0 : this.float + ((swims ? swell(p.x, p.z, time) : 0) - this.float) * ease(5, dt);
+    const base = (p.guise === SUNK ? max(p.y, -1.45) : p.y) + this.float;
     const chest = base + (lying ? 0.35 : big ? 1.7 : 1);
     // Lower with him at your heels, higher in a room, where you would cover those before you.
     const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted + 0.2 * this.indoors + FRAME.up) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
@@ -381,6 +389,8 @@ export class Eye {
     eye.y += this.lift;
     const plain = eye.y;
     eye.y = this.over(eye, time);
+    this.crest = fresh ? 0 : glide(this.crest, swims ? this.waves(p, base + 1.15, time) : 0, swims ? 6 : 2);
+    eye.y += this.crest;
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
     this.bow = glide(this.bow, lying || hides ? 0 : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
     // Squeezed against a wall it nods until head and shoulders are in the picture. A cap at the lower edge is nobody.
@@ -392,6 +402,10 @@ export class Eye {
     // Where not even that helps it is better not there at all for a moment.
     this.capped = !big && !lying && !hides && p.pose !== Pose.swim && low > this.camera.fov * (this.capped ? 0.0086 : 0.0095);
     this.dodge(pose.yaw, skip, fresh, dt);
+    // Never quicker than a nod.
+    const glare = lying ? 0 : this.dazzled(p) * (1 - this.indoors);
+    this.glare = fresh ? glare : this.glare + clamp((glare - this.glare) * ease(13, dt), -3.6 * dt, 3.6 * dt);
+    eye.y += this.glare;
     const kept = this.free(pivot, eye, p, skip);
     if (kept < 1) this.zoom *= kept;
     // What you are in yourself is no wall on the way, but no place for the camera either.
@@ -530,6 +544,31 @@ export class Eye {
     return min(softMax(at.y, floor, 0.5), land < 0 ? 1e6 : at.y + 2.2);
   }
 
+  /** How much higher it has to be so that no wave stands between it and a swimmer. It looks a moment ahead, for a breaker comes quickly. */
+  private waves(p: Player, head: number, time: number): number {
+    const { eye } = this;
+    let most = 0;
+    for (const soon of [0, 0.3, 0.6]) for (let k = 0.18; k < 1.2; k += 0.14) {
+      const [x, z] = [p.x + (eye.x - p.x) * k, p.z + (eye.z - p.z) * k];
+      if (landHeight(x, z) < 0) most = max(most, (swell(x, z, time + soon) + 0.22 - head - (eye.y - head) * k) / k);
+    }
+    return min(most, 1.5);
+  }
+
+  /** Lamps are drawn and not solid: under one that hangs, over one that stands low. */
+  private dazzled(p: Player): number {
+    const { eye } = this;
+    let by = 0;
+    for (const l of LAMPS) {
+      const flat = hypot(l.x - eye.x, l.z - eye.z);
+      if (flat > 2 || abs(l.y - eye.y) > 1.3) continue;
+      const near = smooth((2 - flat) / 1.1) * smooth((1.3 - abs(l.y - eye.y)) / 0.4);
+      const to = l.y - p.y > 1.9 && eye.y < l.y + 0.3 ? min(0, l.y - 0.95 - eye.y) : max(0, l.y + 0.9 - eye.y);
+      if (abs(to * near) > abs(by)) by = to * near;
+    }
+    return by;
+  }
+
   /** A tree or a post where the camera wants to be: it passes by on the side it is on. */
   private dodge(yaw: number, skip: Solid[], fresh: boolean, dt: number): void {
     const { eye, dodged } = this;
@@ -544,7 +583,8 @@ export class Eye {
       const along = abs(dx * sin(yaw) + dz * cos(yaw));
       const side = dx * sx + dz * sz;
       const r = o.r || hypot(o.hx, o.hz);
-      const need = r + 0.3;
+      // Round a torch in a wider curve, or its fire would fill the picture.
+      const need = r + (o.r && LAMPS.some((l) => abs(l.x - o.x) + abs(l.z - o.z) < 0.1) ? 0.75 : 0.3);
       if (along > r + 1.7 || abs(side) > need) continue;
       const to = o === dodged.o && abs(side) < need * 0.8 ? dodged.way : sign(side) || 1;
       const shift = (need - side * to) * smooth((r + 1.7 - along) / 1.4);

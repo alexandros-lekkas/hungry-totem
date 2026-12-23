@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Bots } from '../src/sim/bots';
 import { Game, TICK, idleInput, type Input, type Player, type World } from '../src/sim/game';
-import { BLOCKS, BOAT, DECOR, FALLS, HIDING_SPOTS, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, floorAt, landHeight, makeRng, movable, pierPoint, sizeFor, slopeAt, solidsAt, type Solid } from '../src/sim/island';
+import { BLOCKS, BOAT, DECOR, FALLS, HIDING_SPOTS, LAMPS, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, floorAt, landHeight, makeRng, movable, pierPoint, sizeFor, slopeAt, solidsAt, type Solid } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Emote } from '../src/sim/emotes';
 import { Pose } from '../src/sim/move';
@@ -169,6 +169,8 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
       if (land < y && land > y - 1 && c.y < y + 0.05 && Math.hypot(c.x - a.x - dx * k, c.z - a.z - dz * k) < (a.w + (b.w - a.w) * k) / 2 - 0.1) { fault('under fresh water', s, p, y + 0.05 - c.y, state, pose); break; }
     }
     if (land < 0) { const sea = swell(c.x, c.z, time); if (c.y < sea + 0.08) fault('under the sea', s, p, sea + 0.08 - c.y, state, pose); }
+    // Its light would fill the picture.
+    if (s.view === 'third' && p.hiding < 0) for (const l of LAMPS) { const d = Math.hypot(c.x - l.x, c.y - l.y, c.z - l.z); if (d < 0.6) fault('right at a lamp', s, p, 0.6 - d, state, pose); }
     // In somebody.
     for (const q of shown.players) {
       if (q.hiding >= 0 || q.status === 'escaped' || (q.status === 'ghost' && p.status !== 'ghost')) continue;
