@@ -93,17 +93,20 @@ const THINGS: Record<string, string> = {
 export const LOOKS = 8;
 /** People are named by their look, `face-0` to `face-7`, or by which killer they are. */
 export const face = (look: number | string) => `face-${typeof look === 'number' ? ((look % LOOKS) + LOOKS) % LOOKS : look}`;
-const file = (name: string) => (name in THINGS ? `/art/thing-${THINGS[name]}.webp` : name.startsWith('face-') ? `/art/${name}.webp` : undefined);
+/** Names come from other browsers too, and these end up in markup. */
+const FACE = /^face-[a-z0-9]{1,20}$/;
+const has = (list: object, name: string) => Object.hasOwn(list, name);
+const file = (name: string) => (has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
 
 /** Whether there is a picture of it. */
-export const hasIcon = (name: string) => name in THINGS || name in FLAT || name in DRAWN;
+export const hasIcon = (name: string) => has(THINGS, name) || has(FLAT, name) || has(DRAWN, name);
 /** The picture as markup. Unknown names get a map pin, so a new landmark still shows. */
 export function icon(name: string): string {
   // The boat is where everything goes: one sign for it, on the map, in the tray and over the water.
   if (name === 'boat') return mapSign('boat');
   const src = file(name);
-  if (src) return name in THINGS ? `<img src="${src}" alt=""/>` : `<span class="person" style="background-image:url(${src})"></span>`;
-  return name in FLAT ? plain(FLAT[name as keyof typeof FLAT]) : wrap(DRAWN[name as keyof typeof DRAWN] ?? DRAWN.place);
+  if (src) return has(THINGS, name) ? `<img src="${src}" alt=""/>` : `<span class="person" style="background-image:url(${src})"></span>`;
+  return has(FLAT, name) ? plain(FLAT[name as keyof typeof FLAT]) : wrap(has(DRAWN, name) ? DRAWN[name as keyof typeof DRAWN] : DRAWN.place);
 }
 
 const pictures = new Map<string, HTMLImageElement>();

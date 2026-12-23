@@ -13,10 +13,11 @@
  *   SECRET     nobody is told.
  * After changing a table, raise the number in APP in lobby.ts.
  */
-import { ON_GROUND, type GameEvent, type Input, type Item, type Player, type Role, type World } from '../sim/game';
+import { ON_GROUND, type GameEvent, type Input, type Item, type KillerLook, type Player, type Role, type World } from '../sim/game';
 import { EMOTES } from '../sim/emotes';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
+import { nth, plain } from '../safe';
 
 const FLAG = 'flag';
 const TURN = 'turn';
@@ -173,6 +174,22 @@ export const packInfo = (world: World): Info => ({
   items: world.items.map((i) => pick(i, TEXTS.items)),
   props: world.props.map((o) => pick(o, TEXTS.props)),
 });
+
+/** Every killer there is. The compiler asks for a new one here. */
+const KILLERS: Record<KillerLook, true> = { fisherman: true, clown: true, hermit: true };
+/** What things are called: words of our own, never markup. */
+const isKind = (v: unknown) => typeof v === 'string' && /^[a-z][a-z -]{0,23}$/.test(v);
+
+/** A host may send anything. Names are made plain as in the room, and with anything else that is no word of ours it all counts for nothing. */
+export function cleanInfo(info: unknown): Info | undefined {
+  const { world, players, items, props } = (info ?? {}) as Partial<Info>;
+  if (!world || typeof world !== 'object' || typeof world.killerLook !== 'string' || !Object.hasOwn(KILLERS, world.killerLook)) return undefined;
+  if (![players, items, props].every((list) => Array.isArray(list) && list.every(Array.isArray))) return undefined;
+  const at = (kind: 'players' | 'items' | 'props', key: string) => TEXTS[kind].indexOf(key);
+  if (!items!.every((i) => isKind(i[at('items', 'kind')])) || !props!.every((o) => isKind(o[at('props', 'kind')]))) return undefined;
+  const [name, look] = [at('players', 'name'), at('players', 'look')];
+  return { world, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
+}
 
 export type Shared = Omit<World, 'hunger'>;
 

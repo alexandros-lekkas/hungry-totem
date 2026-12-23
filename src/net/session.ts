@@ -12,7 +12,7 @@ import { FirstNight } from '../sim/firstnight';
 import type { Tape } from '../reel/tape';
 import { saveGame, type Saved } from '../sim/save';
 import {
-  MOST_INPUTS, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
+  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
   type Frame, type Info, type Numbered, type PackedInput, type Shared,
 } from './wire';
 
@@ -482,9 +482,10 @@ export class GuestSession implements Session {
   private blow?: { seq: number; ticks: number; swings: number };
 
   /** Gives nothing until a whole snapshot has arrived. */
-  static begin(first: Uint8Array, match: number, info: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now()): GuestSession | undefined {
+  static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now()): GuestSession | undefined {
     const snap = readSnap(first, match, new Map());
-    if (!snap || snap.base) return undefined;
+    const info = cleanInfo(told);
+    if (!snap || snap.base || !info) return undefined;
     const world = unpackFrame(snap.frame, info);
     if (!world.players[me]) return undefined;
     return new GuestSession(first, world, match, info, me, send, now);
@@ -527,7 +528,7 @@ export class GuestSession implements Session {
 
   /** Names and such have changed. */
   learn(info: Info): void {
-    this.info = info;
+    this.info = cleanInfo(info) ?? this.info;
   }
 
   receive(message: Uint8Array): void {
