@@ -72,6 +72,7 @@ class Student {
       if (nearestSpot(p) >= 0) this.body.halt(), tap();
       else go(free, 1.2);
     } else if (step === 'friend') { if (at(w.players[lesson!.who!], 1.7)) o.use = true; }
+    else if (step === 'lob') { if (at(w.players.at(-1)!, 11) && w.time % 1.2 < TICK) o.press.push('feed'); }
     else if (step === 'heal') { if (lesson!.item !== undefined && at(w.items[lesson!.item])) tap(); }
     else if (step === 'thief') { if (at(w.players[lesson!.who!], 1.7) && w.time % 0.5 < TICK) o.press.push('act'); }
     else if (step === 'gift' && at(boat, 3)) o.press.push(this.id % 2 ? 'feed' : 'tapUse');
@@ -107,7 +108,7 @@ describe('the first night', () => {
         vi.advanceTimersByTime(TICK * 1000);
         if (w.lesson!.n !== n) times.push(`${w.lesson!.step} ${w.time.toFixed(0)}`), (n = w.lesson!.n);
       }
-      expect(times.map((x) => x.split(' ')[0])).toEqual(['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'heal', 'engine', 'thief', 'engine', 'gift', 'end']);
+      expect(times.map((x) => x.split(' ')[0])).toEqual(['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'lob', 'heal', 'engine', 'thief', 'engine', 'gift', 'end']);
       expect(ended).toBe(false);
       host.end();
     }
@@ -175,7 +176,7 @@ describe('the first night of a room', () => {
     const { t, seen } = play(all, host);
     console.log(`${n} people: ${t} s`);
     expect(t).toBeLessThan(120);
-    for (const steps of seen.values()) expect(steps).toEqual(['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'engine', 'thief', 'engine', 'gift', 'end']);
+    for (const steps of seen.values()) expect(steps).toEqual(['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'lob', 'engine', 'thief', 'engine', 'gift', 'end']);
     run(all, 2);
     for (const b of all) {
       expect(b.session!.world.lesson).toBeFalsy();

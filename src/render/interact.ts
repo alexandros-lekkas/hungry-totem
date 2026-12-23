@@ -55,6 +55,8 @@ const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal'
   : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);
 /** It takes time or many presses. */
 const slow = (o: Offer) => !!o.hold || o.share !== undefined;
+/** What gets you out of a chase. Its sign may stay while you are in one, and looking at it is not yet knowing it. */
+const SAVES = new Set(['lob', 'hurl']);
 /** This long on the screen counts as once. */
 const SEEN = 6;
 /** Noises that mean somebody finished something. */
@@ -410,7 +412,7 @@ export class Interact {
     // With him at your heels the middle is free: you see him, and what glows.
     const chased = p.role !== 'killer' && document.getElementById('hud')!.classList.contains('chased');
     const news = (o?: Offer) => {
-      if (!o || (chased && o.key !== 'Space')) return undefined;
+      if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
       return !knows(lessonOf(o)) || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;
     };
@@ -429,6 +431,7 @@ export class Interact {
       // Only what you may do or leave: a key you need stays until you have pressed it.
       if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
       const lesson = lessonOf(o);
+      if (SAVES.has(lesson)) continue;
       this.seen[lesson] = (this.seen[lesson] ?? 0) + dt;
       if (this.seen[lesson] < SEEN) continue;
       this.seen[lesson] = 0;

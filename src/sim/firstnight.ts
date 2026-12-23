@@ -14,9 +14,9 @@ import type { Bots } from './bots';
 export const NIGHT_MAP = 89;
 export const NIGHT_SIZE = sizeFor(3);
 
-export type Step = 'walk' | 'run' | 'lantern' | 'part' | 'boat' | 'hide' | 'friend' | 'heal' | 'engine' | 'thief' | 'gift' | 'end';
+export type Step = 'walk' | 'run' | 'lantern' | 'part' | 'boat' | 'hide' | 'friend' | 'lob' | 'heal' | 'engine' | 'thief' | 'gift' | 'end';
 /** In a room it has to be short. Alone you also learn to take a blow. */
-const TOGETHER: Step[] = ['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'engine', 'thief', 'engine', 'gift', 'end'];
+const TOGETHER: Step[] = ['walk', 'run', 'lantern', 'part', 'boat', 'hide', 'friend', 'lob', 'engine', 'thief', 'engine', 'gift', 'end'];
 const ALONE: Step[] = TOGETHER.toSpliced(TOGETHER.indexOf('engine'), 0, 'heal');
 
 /** How many steps there are, so that everybody can see how far along they are. */
@@ -70,7 +70,9 @@ export class FirstNight {
   private readonly part: Item;
   private bandage: Item;
   /** What the killer is up to. */
-  private hunt: 'away' | 'lurk' | 'friend' | 'you' | 'leave' = 'away';
+  private hunt: 'away' | 'lurk' | 'friend' | 'bait' | 'you' | 'leave' = 'away';
+  /** When each last threw something at him. */
+  private threw = new Map<number, number>();
   private huntFrom = 0;
   private robbed = false;
   /** How long the engine has waited for the thief. */
@@ -131,6 +133,7 @@ export class FirstNight {
       // It is not also for a bush close by.
       input.tapUse = false;
     }
+    if (step === 'lob' && input.feed && p.food > 0) this.threw.set(p.id, this.now);
     if (step === 'gift' && (input.feed || input.tapUse)) this.done.add(p.id);
     if (step === 'thief' && input.act && this.friend.carry >= 0 && this.friend.limp <= 0 && dist(p, this.friend) < 2.5) {
       const d = dist(p, this.friend) || 1;
@@ -228,6 +231,13 @@ export class FirstNight {
       this.friend.hp = 1;
       this.arrive(spots.wood, 'lurk');
     }
+    // Everybody has something to throw, and he stands where they look. Afterwards F means other things.
+    for (const p of this.people) p.food = step === 'lob' ? 2 : 0;
+    if (step === 'lob') {
+      const p = this.people[0];
+      if (p) this.arrive(around(p, 13, AHEAD), 'bait');
+      this.sound('pickup', p ?? spots.shore);
+    }
     if (step === 'heal') this.struck = false;
     if (step === 'thief') this.robbed = true;
     if (step === 'end') this.sound('engine', BOAT);
@@ -242,7 +252,7 @@ export class FirstNight {
       for (const p of w.players) if (p.carry === part.id) p.carry = -1;
       this.put(part, IN_BOAT);
     }
-    if (step === 'hide' || step === 'friend' || step === 'heal') {
+    if (step === 'hide' || step === 'friend' || step === 'lob' || step === 'heal') {
       if (friend.status !== 'up') Object.assign(friend, { status: 'up', hp: 3, bleed: 0 });
       if (step === 'heal') for (const p of people) p.hp = 3;
       this.away();
@@ -274,7 +284,13 @@ export class FirstNight {
       if (this.hunt === 'friend' && friend.status === 'down') this.setHunt('leave');
       ready = friend.status === 'down' && (this.hunt === 'away' || dist(this.hunter, friend) > 15);
     } else if (step === 'friend') ready = friend.status === 'up';
-    else if (step === 'heal') ready = this.wounds(people[0]);
+    else if (step === 'lob') {
+      const hit = this.hunter.limp > 0 || this.hunter.stun > 0.2;
+      each((p) => hit && this.now - (this.threw.get(p.id) ?? -9) < 2);
+      for (const p of people) if (p.food < 1) p.food = 1;
+      ready = this.enough();
+      if (ready) this.setHunt('leave');
+    } else if (step === 'heal') ready = this.wounds(people[0]);
     else if (step === 'engine') ready = this.crank();
     else if (step === 'thief') ready = friend.carry < 0 && (friend.limp <= 0 || part.holder !== ON_GROUND);
     else if (step === 'gift') w.sailing = 6;
@@ -298,7 +314,7 @@ export class FirstNight {
   private wounds(p: Player | undefined): boolean {
     if (!p) return false;
     if (!this.struck) {
-      if (this.hunt === 'away' || (this.hunt === 'you' && this.now - this.huntFrom > 14 && dist(p, this.hunter) > 7)) this.arrive(behind(p, this.hunt === 'away' ? 15 : 8), 'you');
+      if (this.hunt === 'away' || (this.hunt === 'you' && this.now - this.huntFrom > 14 && dist(p, this.hunter) > 7)) this.arrive(around(p, this.hunt === 'away' ? 15 : 8), 'you');
       if (p.hp >= 3) return false;
       this.struck = true;
       this.setHunt('leave');
@@ -347,7 +363,7 @@ export class FirstNight {
     else if (step === 'part') go(this.part, 2.6);
     else if (step === 'boat') go(pierPoint(14, 0.8), 1);
     else if (step === 'hide') go(spots.shore, 0.8);
-    else if (step === 'friend' || step === 'heal') go(near, 3);
+    else if (step === 'friend' || step === 'lob' || step === 'heal') go(near, 3);
     else if (step === 'engine') {
       if (this.robbed) go(spots.wood, 2, true);
       else go(pierPoint(22, 0.5), 0.5, true);
@@ -393,6 +409,8 @@ export class FirstNight {
     }
     const prey = hunt === 'friend' ? friend : this.people[0];
     if (!prey) return;
+    // He comes closer, step by step, and gives them all the time they need.
+    if (hunt === 'bait') return void Object.assign(o, { to: prey, stop: 6, run: false, look: angleTo(hunter, prey) });
     Object.assign(o, { to: prey, stop: 1.3, run: true, look: dist(prey, hunter) < 6 ? angleTo(hunter, prey) : undefined });
     if (hunter.cooldown > 0 || hunter.windup > 0 || this.now - this.huntFrom < 0.5) return;
     if (prey.hiding >= 0) {
@@ -470,10 +488,12 @@ function clear(out: number, side: number): Spot {
   return { ...at, y: ground(at) };
 }
 
-/** Clear ground behind someone's back, where a killer can come from. */
-function behind(p: Player, far: number): Spot {
+const BEHIND = [Math.PI, 2.6, -2.6, 2, -2, 1.4, -1.4, 0];
+const AHEAD = [0, 0.4, -0.4, 0.8, -0.8, 1.4, -1.4, 2.2, -2.2, Math.PI];
+/** Clear ground near somebody, where a killer can come from: behind their back, or in front of them. */
+function around(p: Player, far: number, turns = BEHIND): Spot {
   for (const d of [far, far + 4, far - 3, far + 8]) {
-    for (const a of [Math.PI, 2.6, -2.6, 2, -2, 1.4, -1.4, 0]) {
+    for (const a of turns) {
       const at = { x: p.x + Math.sin(p.aim + a) * d, z: p.z + Math.cos(p.aim + a) * d };
       if (safe(at)) return { ...at, y: ground(at) };
     }

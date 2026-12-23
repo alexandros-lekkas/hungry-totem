@@ -146,6 +146,9 @@ const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [
 const DAZE = look(Shape.glow, '#c9d3e2', { bright: 0.75, alpha: 0.6, size: [0.035, 0.035], lit: 0, glow: 1 });
 const DAZED = look(Shape.puff, '#a9adb8', { alpha: 0.42, life: [0.8, 1.3], size: [0.12, 0.2], grow: 2.6, drag: 1.4, gravity: -0.35 });
 const MOTE = look(Shape.glow, '#ffc05a', { bright: 1.6, life: [0.5, 0.95], size: [0.045, 0.08], grow: 0.4, lit: 0, glow: 1, drag: 1.4, gravity: -0.8 });
+const GLINT = look(Shape.glow, '#ffc05a', { bright: 1.7, life: [1.1, 1.7], size: [0.06, 0.1], grow: 0.4, lit: 0, glow: 1, drag: 0.35, gravity: -0.2 });
+/** From how far one sees them, in metres. */
+const GLINTS = 26;
 const EMBER = look(Shape.glow, '#ff6410', { bright: 1.7, life: [1, 2.4], size: [0.022, 0.045], grow: 0.35, lit: 0, glow: 1, drag: 0.7, gravity: -0.5 });
 const SMOKE = look(Shape.puff, '#5b5a63', { alpha: 0.2, life: [2.4, 3.6], size: [0.12, 0.2], grow: 5.5, drag: 0.35, gravity: -0.1, glow: 0.16 });
 const SOOT = look(Shape.puff, '#7d7b84', { alpha: 0.5, life: [1, 1.8], size: [0.12, 0.2], grow: 4.2, drag: 1.6, gravity: -0.7 });
@@ -256,6 +259,7 @@ export class Effects {
     this.water.begin(world.players);
     this.gun.begin(world);
     this.holders = world.items.map((i) => i.holder);
+    this.fallen.clear();
     this.moving = [...world.props, ...world.items].map((o) => ({ x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0, quiet: 1 }));
     this.fires = fireSpots();
     this.waters = FALLS;
@@ -447,6 +451,7 @@ export class Effects {
     this.water.tick(this.dt, time, stage.camera);
     this.burn();
     this.mine = me;
+    this.killing = world.players[me]?.role === 'killer';
     world.players.forEach((p, i) => this.person(p, i, world));
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
@@ -686,10 +691,13 @@ export class Effects {
 
   private things(world: World): void {
     const { stage } = this;
+    this.lying(world);
     world.items.forEach((item, i) => {
       const was = this.holders[i];
       this.holders[i] = item.holder;
       if (was === item.holder) return;
+      if (item.holder === ON_GROUND && was >= 0 && isPart(item)) this.fallen.set(i, this.time);
+      else this.fallen.delete(i);
       const from = this.moving[world.props.length + i];
       if (item.holder === IN_BOAT) this.fitted();
       else if (was === IN_BOAT) this.crown(SOOT, 8, ...this.motor(), 1.6, 1);
@@ -746,6 +754,22 @@ export class Effects {
       o.z = z;
     });
   }
+
+  /** A part that fell out of somebody's hands: embers rise from it, above any grass, thickest at first, and for as long as it lies. Not through walls, and nobody sees them from afar. */
+  private lying(world: World): void {
+    for (const [i, since] of this.fallen) {
+      const { x, y, z } = this.stage!.items[i].position;
+      const item = world.items[i];
+      if (item.lost > 0 || this.killing || this.away(x, z) > GLINTS) continue;
+      const fresh = this.time - since < 10;
+      const top = Math.max(y, this.water.level(x, z));
+      // From further off each one is larger, or nobody would see them in the mist.
+      if (this.often(`lies${i}`, fresh ? 10 : 7)) this.dots.spawn(GLINT, x + rnd(-0.16, 0.16), top + 0.3, z + rnd(-0.16, 0.16), rnd(-0.05, 0.05), rnd(1.1, 1.7), rnd(-0.05, 0.05), (fresh ? 1.25 : 1.1) * Math.max(1, this.away(x, z) / 4.5));
+    }
+  }
+  private fallen = new Map<number, number>();
+  /** I am him. */
+  private killing = false;
 
   /** Sparkles fly from where it lay into the hands that took it. */
   private taken(from: { x: number; y: number; z: number }, who: Player, own: boolean, special: boolean): void {

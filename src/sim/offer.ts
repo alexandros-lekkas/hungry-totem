@@ -7,7 +7,7 @@ import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
-import { BOAT, HIDING_SPOTS, LOCKS, dist, landHeight, type Vec2 } from './island';
+import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2 } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { lineHolds } from './gimmick';
 import { gunOf } from './musket';
@@ -160,6 +160,27 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   return { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'hide', text: 'Hide' };
 }
 
+/** From further off hardly any throw hits. The traitor's F throws food as well while he is this close (game.ts). */
+const LOB = 14;
+/** A part flies less far than a coconut, and a friend catches only from close by. */
+const HURL = 7;
+const TOSS = 10;
+/** Somebody in plain sight, straight ahead and on their feet, whom a throw would reach. */
+const target = (world: World, p: Player, far: number, want: (q: Player) => boolean): Player | undefined =>
+  nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.limp <= 0 && want(q) && dist(p, q) > 2 && dist(p, q) < far && facing(p, q) < 0.5 && clearLine(p, q)), p);
+
+/** What food is good for besides eating: it floors him, and a hurt friend catches it. The first night has a sign of its own for it. */
+function lob(world: World, p: Player): Offer | undefined {
+  if (world.lesson || p.food <= 0) return undefined;
+  const totem = world.items.find((i) => i.kind === 'totem')!;
+  // Beside the totem the same key feeds it.
+  if (p.role === 'survivor' && (totem.holder === p.id || lies(p)(totem))) return undefined;
+  const killer = target(world, p, LOB, (q) => q.role === 'killer');
+  if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'throw', uses: 'coconut', lesson: 'lob', text: 'Throw food at the killer' };
+  const friend = p.role === 'survivor' ? target(world, p, TOSS, (q) => q.role !== 'killer' && q.hp < 3 && !q.caught && q.carry < 0 && q.grip < 0) : undefined;
+  return friend && { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'throw', uses: 'heart', lesson: 'treat', text: 'Throw food to your friend' };
+}
+
 /** What F does: always something of your own, never the thing in front of you. */
 export function ownOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.hiding >= 0 || p.stun > 0) return undefined;
@@ -171,15 +192,18 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
   }
   if (p.status !== 'up') return undefined;
   if (p.role !== 'killer' && world.items[p.carry]?.kind === 'cake') return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'heart', uses: 'cake', text: 'Eat it all yourself' };
+  const throws = p.role === 'killer' ? undefined : lob(world, p);
   if (p.role === 'traitor' && !p.caught) {
     if (p.carry < 0 && p.trick <= 0 && dist(p, BOAT) < BOAT_REACH && world.sailing <= 0) {
       const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT);
       if (part) return { key: 'F', on: { kind: 'boat', id: 0 }, at: { ...atBoat(), y: 1.3 }, does: 'steal', uses: part.kind, dark: true, text: 'Steal' };
     }
+    if (throws) return throws;
     const friend = p.trick <= 0 ? victim(world, p) : undefined;
     if (friend && facing(p, friend) < 0.6) return { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: `face-${world.killerLook}`, dark: true, text: `Tell the killer where ${friend.name} is` };
     if (!friend && p.trick <= 0 && !victim(world, p) && cryAt(p)) return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'noise', dark: true, text: 'Scream over there' };
   }
+  if (throws) return throws;
   if (p.role !== 'killer' || p.trick > 0 || p.windup > 0 || p.carry >= 0 || p.grip >= 0) return undefined;
   // Something to leave here needs no sign in the middle: the button says it, and somebody may be standing there.
   if (world.killerLook !== 'fisherman') return undefined;
@@ -199,7 +223,12 @@ export function handOffer(world: World, p: Player): Offer | undefined {
     const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
     return { key: 'hit', on: { kind: 'self', id: p.id }, at, does: 'ball', lesson: 'musket', text: 'Fire. Everybody hears it' };
   }
-  if (p.carry >= 0) return undefined;
+  if (p.carry >= 0) {
+    // Not the gun: that one is for loading. What you throw at him is on the ground beside him afterwards.
+    const held = world.items[p.carry];
+    const killer = world.lesson || p.role === 'killer' || p.stun > 0 || held.kind === 'musket' ? undefined : target(world, p, HURL, (q) => q.role === 'killer');
+    return killer && { key: 'hit', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'throw', uses: held.kind, lesson: 'hurl', text: `Throw the ${held.kind} at the killer` };
+  }
   if (p.grip >= 0) {
     const o = p.grip >= PERSON ? undefined : world.props[p.grip];
     return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: 'toss', text: 'Throw' };

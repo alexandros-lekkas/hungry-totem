@@ -47,7 +47,7 @@
 /* The parts fly to their corner first, then the totem speaks. */
 #hud:not(.opening) #tip { transition-delay: 0.7s; }
 /* With the killer on your heels only what saves you stays. */
-.chased :is(#tip, #news, #hint, #bag), .chased :is(#goal, #crew) { visibility: hidden; }
+.chased :is(#tip, #news, #hint, #bag:not(.saves)), .chased :is(#goal, #crew) { visibility: hidden; }
 /* One thing to read at a time: news first, then the totem. */
 .told #tip, .engaged :is(#tip, #news) { display: none; }
 .teaching :is(#trick, #state) { visibility: hidden; }
@@ -56,6 +56,9 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hud:has(#bargain .offer:not([hidden])) #chart { opacity: 0; }
 .slot.carried > img { filter: drop-shadow(0 0 1.5px var(--ui-edge)) drop-shadow(0 0 7px var(--ui-lamp)); }
 .slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--ui-moss); color: var(--ui-ink); box-shadow: 0 0 0 2.5px var(--ui-edge); }
+/* Found once, and lying about somewhere. */
+.slot.dropped > img { opacity: 0.85; }
+.slot > b.lies { background: var(--ui-paper); color: var(--ui-ink); }
 .slot > b.who { right: -4px; bottom: -4px; width: 34px; height: 34px; padding: 3px; background: var(--ui-lamp); color: var(--ui-ink); }
 /* The traitor wants it the other way round: out of the boat. */
 [data-role=traitor] #goal { flex-direction: row-reverse; }
@@ -142,6 +145,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #bag.rest { opacity: 0; }
 #bag img, #bag svg { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag img + img, #bag svg + svg { margin-left: -14px; }
+/* What it is thrown with, until you know. */
+#hud #status #bag kbd { align-self: flex-end; min-width: 32px; height: 33px; margin: 0 6px -4px -12px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; z-index: 1; }
 #bag svg:first-of-type + svg { margin-left: -4px; }
 #trick { position: relative; transition: opacity 0.6s; }
 #trick.lit { opacity: 1; }
@@ -158,7 +163,14 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #trick span { width: 54px; height: 54px; padding: 5px; border-radius: 50%; background: var(--ui-disc); }
 #hud #trick kbd { position: absolute; left: 46px; top: -10px; min-width: 32px; height: 33px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
 [data-role=traitor] #trick > div { background: conic-gradient(var(--violet) var(--full), #ffffff26 0); }
-#stamina { grid-column: 1 / -1; width: 196px; height: 10px; overflow: hidden; border-radius: 5px; background: #24161ab8; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0; transition: opacity 0.35s; }
+#breath { grid-column: 1 / -1; display: flex; align-items: center; height: 10px; }
+/* Why you go no faster. It hangs at the end of the bar and takes no room. */
+#slow { order: 1; width: 0; opacity: 0; transition: opacity 0.25s; }
+#slow.on { opacity: 1; }
+#slow > * { width: 40px !important; height: 40px !important; margin: -15px 0 0 10px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 2px 3px #0009); }
+#slow.out { color: #f08a72; }
+.fingers #slow { display: none; }
+#stamina { width: 196px; height: 10px; overflow: hidden; border-radius: 5px; background: #24161ab8; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0; transition: opacity 0.35s; }
 #stamina.used { opacity: 1; }
 #stamina i { display: block; height: 100%; background: var(--ui-paper); transform-origin: left; }
 #stamina.tired i { background: var(--ui-blood); }
@@ -185,6 +197,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
 #hud #marks .mark.down > div { padding: 5px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
+#marks .mark.part > div { width: 40px; height: 40px; left: -20px; top: -20px; padding: 4px; }
 #marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }
 #marks .mark.friend > small { top: 18px; }
 #marks .mark.friend > i { color: var(--paper); }
@@ -271,7 +284,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
   @keyframes pop { from { transform: scale(0.75); opacity: 0; } }
   #tip.yell > i { animation: shake 0.12s linear infinite alternate; }
   @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
-  #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }
+  #slow.on.out > *, #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }
   .fingers .whisper #thumbs .trick { animation: throb 0.9s ease-in-out infinite; }
   #state.soon .ring, #marks .mark.boat.soon > div { animation: beat 0.5s ease-in-out infinite; }
   @keyframes beat { 50% { transform: scale(1.35); } }

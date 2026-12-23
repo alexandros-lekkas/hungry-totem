@@ -1,6 +1,8 @@
 /** Nobody can find out who the traitor is by looking at what their browser is sent. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hideSecrets, mayHear, packFrame, packInfo, readSnap, writeSnap, type Frame } from '../src/net/wire';
+import { unpackFrame } from '../src/net/wire';
+import { Fallen } from '../src/fallen';
 import { LONG } from './play';
 import { Bots } from '../src/sim/bots';
 import { HostSession } from '../src/net/session';
@@ -145,6 +147,34 @@ describe('at any moment', () => {
         expect(seen.size, `viewer ${viewer}, ${status}`).toBe(1);
       }
     }
+  });
+
+  it('the map remembers a dropped part only for who was near when it fell', () => {
+    const drop = (traitor: number) => {
+      const game = new Game(people(6), 3, 7);
+      const { world } = game;
+      world.phase = 'play';
+      world.players.forEach((p) => p.id && (p.role = p.id === 5 ? 'killer' : p.id === traitor ? 'traitor' : 'survivor'));
+      const part = game.parts[0];
+      // P1 lets it fall. P2 and the killer stand near, P3 and P4 are far away.
+      world.players.forEach((p, i) => Object.assign(p, { x: [90, 1, 10, 40, 90, 5][i], z: 0 }));
+      // P4 comes back into the match only when it lies there already.
+      const maps = world.players.map(() => new Fallen());
+      const sent = (from: number) => maps.forEach((map, i) => {
+        if (i === 4 && from === 0) return;
+        const seen = unpackFrame(packFrame(world, i), packInfo(world));
+        map.update(seen, seen.players[i], from);
+      });
+      Object.assign(part, { holder: 1, x: 0, z: 0 });
+      sent(0);
+      part.holder = -1;
+      sent(1);
+      // Going there later does not show that it was seen to fall.
+      world.players[3].x = world.players[4].x = 3;
+      sent(2);
+      return maps.map((map) => [...map.fell.keys()].includes(part.id));
+    };
+    for (const traitor of [2, 3]) expect(drop(traitor)).toEqual([false, true, true, false, false, false]);
   });
 
   it('a thief shows only the part in their hands', () => {

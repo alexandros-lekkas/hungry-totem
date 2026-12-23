@@ -62,6 +62,7 @@ const FLAT = {
   fist: '<path d="M9 21a6 6 0 0 1 6-6h17a7 7 0 0 1 7 7v7c0 7-5 12-12 12h-7C13 41 9 37 9 31z" fill="currentColor" stroke-width="1"/><g stroke="#13202a" stroke-width="2.6"><path d="M16.5 15.5v9M24 15.5v9M31.5 15.5v9M10 28h15a4 4 0 0 0 0-3.5"/></g>',
   claw: '<path d="M30 5v9c10 3 12 12 8 19-5 9-19 9-24-3" stroke-width="5.4"/><path d="M23 5h14" stroke-width="6.5"/>',
   jump: '<path d="M10 23L24 9l14 14M24 10v20M12 41h24"/>',
+  breath: '<path d="M5 18h23a6.500 6.500 0 1 0-6.500-6.500M5 28h31a6.500 6.500 0 1 1-6.500 6.500M5 38h13" stroke-width="5"/>',
   drop: '<path d="M24 5v17M15 15l9 9 9-9M7 29v7a5 5 0 0 0 5 5h24a5 5 0 0 0 5-5v-7"/>',
   lantern: '<path d="M17 12a7 7 0 0 1 14 0"/><path d="M13 14h22l3 7H10zM11 37h26v5H11z" fill="currentColor" stroke-width="2.4"/><path d="M14 22v14M34 22v14" stroke-width="3.4"/><path d="M24 24c3 3 4 4 4 6.5a4 4 0 0 1-8 0c0-2.5 1-3.5 4-6.5z" fill="currentColor" stroke="none"/>',
   hide: '<path d="M8 8l32 32M18 13c2-.7 4-1 6-1 13 0 20 12 20 12s-2 4-6.5 7.5M12 17c-5 3-8 7-8 7s7 12 20 12c2.5 0 5-.5 7-1.2"/>',

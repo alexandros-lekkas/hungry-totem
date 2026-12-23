@@ -13,6 +13,7 @@ import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from '.
 import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
+import { NEAR, Fallen } from './fallen';
 import { knows } from './known';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
@@ -30,7 +31,7 @@ const LAYOUT = `
   <div id="chart"><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
-  <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="stamina"><i></i></div></div>
+  <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
   <div id="as" role="status"></div><ul class="can" id="mine"></ul>
   <canvas id="atlas" hidden></canvas>`;
 
@@ -48,6 +49,8 @@ interface Mark extends Vec2 {
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
+/** For so many seconds a sign shows where a part fell. */
+const SHOWN = 7;
 const LESSONS = ['move', 'run', 'map', 'throw', 'heavy'] as const;
 type Lesson = (typeof LESSONS)[number];
 
@@ -88,12 +91,14 @@ export class Hud {
   private bagUntil = 0;
   private trickUntil = 0;
   private jokeFrom = 0;
+  private parts = new Fallen();
   private hinted?: Lesson;
   private from = 0;
   private near = 0;
   private beat = 0;
   private struck = 0;
   private winded = 0;
+  private slowUntil = 0;
   private frame = 0;
   private walked = 0;
   private lastHp: number[] = [];
@@ -150,8 +155,9 @@ export class Hud {
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
     this.tipUntil = this.newsUntil = this.bannerUntil = this.playFrom = 0;
-    this.hurt = this.near = this.struck = this.winded = this.walked = 0;
+    this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
+    this.parts.begin();
     this.lay = 0;
     this.friends = '';
     this.last = this.told = undefined;
@@ -297,6 +303,7 @@ export class Hud {
     hud.dataset.state = p.status === 'up' && p.hiding >= 0 ? 'hiding' : p.status;
 
     this.danger(world, p, dt);
+    this.parts.update(world, p, time);
     this.goals(world, p, time);
     this.crew(world, p, time);
     this.body(world, p, time, dt);
@@ -306,13 +313,13 @@ export class Hud {
     // Both hands on a friend: only the ring, and who else is down.
     const does = mainOffer(world, p);
     $('hud').classList.toggle('helping', does?.does === 'heart' && (does.share ?? 0) > 0);
-    this.hints(p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
+    this.hints(world, p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
     $('atlas').hidden = !big;
     hud.classList.toggle('mapped', big);
-    if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches);
+    if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
   }
 
   /** Only what moves with the picture: the signs over places and people. */
@@ -361,8 +368,8 @@ export class Hud {
     const ready = parts.every((i) => i.holder === IN_BOAT);
     const slot = (i: Item) => {
       const holder = p.role === 'killer' ? undefined : world.players[i.holder];
-      const state = i.holder === IN_BOAT ? 'fitted' : holder ? 'carried' : 'missing';
-      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : '';
+      const state = i.holder === IN_BOAT ? 'fitted' : holder ? 'carried' : p.role !== 'killer' && this.parts.handled.has(i.id) && i.lost <= 0 ? 'dropped' : 'missing';
+      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : state === 'dropped' ? `<b class="lies">${icon('drop')}</b>` : '';
       return `<div class="slot ${state}" role="img" aria-label="${safe(i.kind)}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
     if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
@@ -406,8 +413,12 @@ export class Hud {
     // It fills up while you load.
     const rammed = Math.floor(clamp((p.ram - 0.4) / RAM, 0, 1) * 6);
     const filled = rammed ? `<circle cx="24" cy="24" r="${rammed * 2.4}" fill="#aab4bb" stroke="none"/>` : '';
-    if (this.set('bag', alive ? icon('coconut').repeat(p.food) + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(p.powder) : '')) this.bagUntil = time + 6;
-    $('bag').classList.toggle('rest', p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
+    // The key hangs on it until you have thrown it at him twice. In a chase it is what may save you, so it stays.
+    const key = p.food > 0 && p.role === 'survivor' && !this.touch && !knows('lob') ? `<kbd>${capOf('KeyF', icon)}</kbd>` : '';
+    const saves = p.food > 0 && p.role !== 'killer' && this.near > 0.03;
+    $('bag').classList.toggle('saves', saves);
+    if (this.set('bag', alive ? icon('coconut').repeat(p.food) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(p.powder) : '')) this.bagUntil = time + 6;
+    $('bag').classList.toggle('rest', !saves && p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
     const breath = p.hiding >= 0 ? clamp(1 - (time - this.hidFrom) / BREATH, 0, 1) : p.stamina / 100;
@@ -416,6 +427,13 @@ export class Hud {
     bar.classList.toggle('used', alive && this.winded > 0);
     bar.classList.toggle('tired', p.tired || breath < 0.25);
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${breath})`;
+    // Why it goes no faster: what is in my arms, or no breath left.
+    const drags = p.carry >= 0 ? world.items[p.carry].kind : '';
+    const slowed = alive && p.role !== 'killer' && p.hiding < 0 && p.speed > 3 && (!!drags || p.tired);
+    if (slowed) this.slowUntil = time + 1;
+    $('slow').classList.toggle('on', alive && p.role !== 'killer' && time < this.slowUntil);
+    if (slowed) this.set('slow', icon(p.tired ? 'breath' : drags));
+    $('slow').classList.toggle('out', p.tired);
 
     // What F does for you, filling up until it works again.
     // A ghost has only this one, so it is big and in the middle until they know it.
@@ -538,7 +556,7 @@ export class Hud {
 
   // --- Hints ---------------------------------------------------------------------------------
 
-  private hints(p: Player, heavy: boolean, time: number, map: boolean): void {
+  private hints(world: World, p: Player, heavy: boolean, time: number, map: boolean): void {
     if (this.last) {
       const d = dist(this.last, p);
       if (d > 0.005) this.walked += Math.min(d, 3);
@@ -548,8 +566,10 @@ export class Hud {
     if (p.stamina < 92) this.done('run');
     if (map) this.done('map');
     const things = p.carry >= 0;
-    if (!things && this.cache.get('carrying')) this.done('throw');
-    this.cache.set('carrying', things ? 'yes' : '');
+    // Thrown, not put down or fitted: only then it is known.
+    const had = this.cache.get('carrying');
+    if (!things && had && (world.items[Number(had)]?.hot ?? 0) > 0.5) this.done('throw');
+    this.cache.set('carrying', things ? String(p.carry) : '');
 
     const need = (l: Lesson) => !this.learned.has(l);
     const cap = (k: Deed) => `<kbd>${capOf(k, icon)}</kbd>`;
@@ -603,6 +623,11 @@ export class Hud {
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
           const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
           for (const q of friends.slice(0, 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
+        }
+        // Just fallen, close by: here it is. In reach the thing has a sign of its own.
+        if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
+          const i = world.items[id];
+          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: icon(i.kind) });
         }
       } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(({ boat: 'boat', yell: 'totem', boo: 'ghost' } as Record<string, string>)[q.why] ?? 'noise') });
     }

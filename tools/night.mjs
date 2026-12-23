@@ -61,6 +61,7 @@ const person = () => {
       if (part && part.holder < 0) { to = part; does = () => tap('KeyE'); } else { to = boat; reach = 4; does = () => (part ? tap('KeyE') : now - clicked > 200 && want('KeyE', true)); }
     } else if (l.step === 'hide') { to = hides.map((h, i) => ({ ...h, i })).filter((h) => !w.players.some((q) => q.hiding === h.i)).sort((a, b) => d(a) - d(b))[0]; reach = 1.7; does = () => tap('KeyE'); }
     else if (l.step === 'friend') { to = w.players[l.who]; does = () => want('KeyE', true); }
+    else if (l.step === 'lob') { to = w.players.at(-1); reach = 11; does = () => tap('KeyF', 1200); }
     else if (l.step === 'heal' && l.item !== undefined) { to = w.items[l.item]; does = () => tap('KeyE'); }
     else if (l.step === 'thief' && w.players[l.who].carry >= 0) { to = w.players[l.who]; does = () => tap('Click', 500); }
     else if (l.step === 'gift') { if (d(boat) > 7) to = boat; else if (now - (window.offered ??= now) > 2500) tap('KeyF'); }
@@ -121,7 +122,7 @@ if (has('room')) {
   for (const p of [host, guest]) await p.waitForFunction(() => window.game().session?.world.lesson, null, { timeout: 60000 });
   await Promise.all([host, guest].map((p) => p.evaluate(person)));
   const [a, b] = await Promise.all([follow(host, 'host'), follow(guest, 'guest')]);
-  check(a.length === 12 && b.length === 12, 'both saw every step');
+  check(a.length === 13 && b.length === 13, 'both saw every step');
   for (const p of [host, guest]) await p.waitForFunction(() => { const s = window.game().session; return s && !s.world.lesson && s.world.players.length === 5; }, null, { timeout: 60000 });
   check(true, 'straight into the match');
 } else {
@@ -132,7 +133,7 @@ if (has('room')) {
   await page.waitForFunction(() => window.game().session?.world.lesson, null, { timeout: 60000 });
   await page.evaluate(person);
   const times = await follow(page, 'solo');
-  check(times.length === 13, 'every step');
+  check(times.length === 14, 'every step');
   await page.waitForFunction(() => { const s = window.game().session; return s && !s.world.lesson && s.world.players.length === 5; }, null, { timeout: 60000 });
   check(true, 'straight into the match');
   await page.waitForTimeout(4000);

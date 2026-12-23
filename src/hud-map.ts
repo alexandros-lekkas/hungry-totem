@@ -188,7 +188,7 @@ let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; 
 /** The small map turns with you, so ahead is up. The big one has north up and names on it. */
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
-  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean,
+  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [],
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
@@ -298,6 +298,8 @@ export function drawMap(
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
   for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
   if (!big) spot('boat', 'boat', BOAT, goal, true);
+  // What I saw fall is remembered, on the big map only.
+  if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
   if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
   const { twist } = world;
   const cake = world.items.find((i) => i.kind === 'cake');

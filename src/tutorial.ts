@@ -23,6 +23,7 @@ const LINES: Record<Step, [say: string, help?: string]> = {
   boat: ['Put it back on the boat. It is your only way off.', 'End of the pier. Your boat.'],
   hide: ['He heard you. Hide!', 'Into a bush. Before he sees you.'],
   friend: ['He got {name}. Help them up.', 'Stay close and hold it.'],
+  lob: ['He is back. Coconut. His head.', 'Look at him. Then throw.'],
   heal: ['Not you too. Run!', 'You are hurt. Find the bandage.'],
   engine: ['All parts in. Start it.', 'Hold it until it runs.'],
   thief: ['{name} is a traitor! They took your part. Hit them!', 'Get close. Hit {name}.'],
@@ -37,7 +38,7 @@ const PATCH = 'Three hits and you are down. Patch up.';
 /** Seconds before an arrow shows the way, and before the totem says it once more. */
 const LOST = 3;
 const STUCK = 13;
-const HURRY: Step[] = ['hide', 'heal', 'thief', 'friend'];
+const HURRY: Step[] = ['hide', 'lob', 'heal', 'thief', 'friend'];
 
 interface Sign {
   at?: Vec2 & { y: number };
@@ -227,6 +228,11 @@ export class Tutorial {
       const friend = world.players[who!];
       return friend.status === 'down' ? { at: { x: friend.x, y: friend.y + 1.1, z: friend.z }, near: reach(p, friend) < REACH, html: this.deed('KeyE', 'heart', true) } : undefined;
     }
+    if (step === 'lob') {
+      const him = world.players.at(-1)!;
+      const near = dist(p, him) < 13;
+      return him.limp > 0 ? undefined : { at: { x: him.x, y: him.y + 2.9, z: him.z }, near, html: this.deed('KeyF', 'toss', false, 'coconut', near) };
+    }
     if (step === 'thief') {
       const thief = world.players[who!];
       if (thief.carry < 0) return undefined;
@@ -253,7 +259,7 @@ export class Tutorial {
   private show(sign: Sign | undefined, since: number, step: Step): void {
     const el = this.sign;
     // Within reach the sign on the thing itself says it, as in every match.
-    el.hidden = !sign || (!!sign.near && step !== 'thief');
+    el.hidden = !sign || (!!sign.near && step !== 'thief' && step !== 'lob');
     if (!sign || el.hidden) return;
     this.set(el.lastElementChild as HTMLElement, sign.html);
     el.classList.toggle('near', !!sign.near);
