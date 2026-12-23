@@ -8,7 +8,7 @@ import '../react.css';
 import { type Moment, type Shown } from '../react';
 import { settings } from '../settings';
 import { makeBody, type Body } from './bodies';
-import { Face, REST, type Look } from './faces';
+import { Face, REST, SKIN, type Look } from './faces';
 import { CHEST, HEAD } from './mould';
 import { proportion } from './outfits';
 import { EYE, pivots } from './person';
@@ -16,6 +16,7 @@ import { PHONE, quality } from './quality';
 import { folk } from './shade';
 import { ownSkin } from './skin';
 import { PLAIN } from './surface';
+import { ahead } from './warm';
 import { HAIR, finished } from './weights';
 
 const { abs, exp, max, min, sin, PI } = Math;
@@ -159,6 +160,7 @@ class Bust {
     // `Face` makes the ovals of a shape once and keeps them there. These are the same.
     this.face = new Face(body, SHINE, this.eyes - f.neck, f.neck, false);
     this.bones[HEAD].add(this.face.eyes);
+    this.face.ahead(MOVING);
     this.size = this.eyes - f.neck;
     this.drops = [0, 1, 2].map(() => {
       const drop = new THREE.Mesh(DROP, SHINE);
@@ -207,6 +209,7 @@ const AT = new THREE.Vector3();
 /** Not the eyes of the match themselves: what two scenes share is set up anew at every change between them. */
 const SHINE = EYE.clone();
 SHINE.onBeforeCompile = EYE.onBeforeCompile;
+const MOVING = ownSkin(SKIN);
 /** Round below and pointed above. */
 const DROP = (() => {
   const g = new THREE.SphereGeometry(1, 14, 12);
@@ -249,7 +252,7 @@ export class Portrait {
   private bytes?: Uint8Array;
   private waits = 0;
   private last = -1;
-  /** Pixels across the frame, measured once for each face. */
+  /** Pixels across the frame. Asked for while loading and when the window changes: at a blow the page would have to lay itself out for it. */
   private wide = 132;
   private leaving: ReturnType<typeof setTimeout> | undefined;
   /** Milliseconds the last drawing took here. For tools. */
@@ -264,6 +267,7 @@ export class Portrait {
     this.box.style.setProperty('--over', String(OVER));
     this.box.hidden = true;
     parent.append(this.box);
+    addEventListener('resize', () => this.measure());
     // As many lights as in a match, and the moon's shadow counted but never drawn: the shaders are the same.
     const moon = tools.moon.clone();
     moon.shadow = tools.moon.shadow.clone();
@@ -275,6 +279,10 @@ export class Portrait {
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) this.lamps.push(new THREE.PointLight('#fff', 0, 7.5, 1.7));
     this.scene.fog = new THREE.FogExp2('#24344c', 0.0001);
     this.scene.add(moon, moon.target, sky, ...this.lamps);
+  }
+
+  private measure(): void {
+    this.wide = parseFloat(getComputedStyle(this.box).getPropertyValue('--d')) || 132;
   }
 
   /** While a match loads: everybody in it, and their shaders, off to the side. */
@@ -290,22 +298,21 @@ export class Portrait {
       this.scene.add(b.root);
       await new Promise((done) => setTimeout(done));
     }
-    const one = [...this.busts.values()][0];
-    if (!one) return;
-    one.face.show({ ...REST, lid: 0.5, mouth: 0.3, up: 0.1 });
-    one.root.visible = true;
-    const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.paperOf(64));
-    const ready = renderer.compileAsync(this.scene, this.camera);
-    renderer.setRenderTarget(before);
-    one.root.visible = false;
-    await ready;
+    if (!this.busts.size) return;
+    this.measure();
+    await ahead(renderer, this.scene, this.camera, this.sheet());
     // Everybody once as they will be drawn: the first time their shape and clothes go to the card, which in a match is a jolt.
-    this.wide = parseFloat(getComputedStyle(this.box).getPropertyValue('--d')) || 132;
+    // With all that moves in a face, lids, mouth and sweat: at rest none of that is drawn, and the first blow paid for it.
     for (const b of this.busts.values()) {
-      this.draw(b, 'hurt', 0, 0);
+      Object.assign(this.pose, STILL, { lid: 0.5, low: 0.3, mouth: 0.4, up: 0.1, down: 0.2 });
+      this.draw(b, 'tempted', 1.3, 0);
       do await new Promise((done) => setTimeout(done)); while (this.waits > 2);
     }
+  }
+
+  /** What it is drawn on, as large as it shows. */
+  private sheet(): THREE.WebGLRenderTarget {
+    return this.paperOf(min(MOST / ACROSS, Math.round(this.wide * min(devicePixelRatio, PLAIN || quality.now.size < 0.8 ? 1.5 : 2))));
   }
 
   private paperOf(size: number): THREE.WebGLRenderTarget {
@@ -342,7 +349,6 @@ export class Portrait {
       // It opens with the first picture, never empty.
       box.classList.add('wait');
       box.hidden = false;
-      this.wide = (this.canvas.parentElement!.clientWidth || 132 * ACROSS) / ACROSS;
     }
     if (!shown || !this.busts.has(look)) return;
     this.act(shown.what, time - shown.at, dt);
@@ -375,7 +381,7 @@ export class Portrait {
     if (this.waits > 2) return;
     const began = performance.now();
     const { renderer } = this.tools;
-    const to = this.paperOf(min(MOST / ACROSS, Math.round(this.wide * min(devicePixelRatio, PLAIN || quality.now.size < 0.8 ? 1.5 : 2))));
+    const to = this.sheet();
     const { pose, lamps } = this;
     b.pose(pose, this.shrug, time);
     b.face.show(pose);

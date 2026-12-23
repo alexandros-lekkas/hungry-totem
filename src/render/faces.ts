@@ -372,7 +372,7 @@ function slope(c: Chart, x: number, y: number): void {
 
 // --- Drawing it ------------------------------------------------------------------------------------------------
 
-const SKIN = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }));
+export const SKIN = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }));
 /** Further off than this a face is two pale dots, and stays so. */
 const NEAR = 15;
 /** Half as deep as this, and turned out by this much, the eyes lie on the head. */
@@ -535,12 +535,12 @@ export class Face {
   }
 
   /** Makes the skin that moves before anybody looks, so that its shader is built with all the others. */
-  ahead(): void {
+  ahead(skin = SKIN): void {
     if (this.own) return;
-    this.make();
+    this.make(skin);
     if (this.skin) this.skin.visible = false;
   }
-  private make(): void {
+  private make(skin = SKIN): void {
     const g = this.oval();
     g.boundingSphere!.radius *= 1.5;
     (g.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
@@ -550,7 +550,7 @@ export class Face {
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4]] as const) s.setAttribute(name, new THREE.BufferAttribute(new Float32Array(POINTS * size), size).setUsage(THREE.DynamicDrawUsage));
     s.setIndex(skinIndex);
     s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, this.y, this.z), this.x * 4);
-    this.skin = new THREE.Mesh(s, SKIN);
+    this.skin = new THREE.Mesh(s, skin);
     this.skin.receiveShadow = true;
     this.eyes.parent!.add(this.skin);
   }
