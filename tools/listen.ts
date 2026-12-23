@@ -194,6 +194,9 @@ const SCENES: Record<string, Scene> = {
     s.once(52, 'wreck', () => push('wreck'));
   } },
   match: { seconds: 300, bots: true },
+  /** From the first second to the results: give it --seconds, and a --map and --seed that end in time. */
+  whole: { seconds: 240, bots: true },
+  wholehunt: { seconds: 240, bots: true, role: 'killer' },
   match2: { seconds: 240, bots: true, look: 'clown' },
   huntmatch: { seconds: 150, bots: true, role: 'killer' },
   guestmatch: { seconds: 150, bots: true, guest: true },
@@ -517,12 +520,16 @@ function weighed(x: Float32Array): number[] {
   return out;
 }
 
-async function record(name: string, map: number, seed: number, talk?: Talk, light = false): Promise<{ voice: string; squeeze: number[]; rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string, number][]; groups: Record<string, number[]>; stats: unknown; left: string; right: string; spent: number }> {
+async function record(name: string, map: number, seed: number, talk?: Talk, light = false, seconds = 0): Promise<{ silent: [number, string, number][]; voice: string; squeeze: number[]; rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string, number][]; groups: Record<string, number[]>; stats: unknown; left: string; right: string; spent: number }> {
   await physicsReady;
-  const scene = SCENES[name];
+  const scene = seconds ? { ...SCENES[name], seconds } : SCENES[name];
   // The game's dice are thrown the same way each time, so two versions can be compared.
   let a = seed * 7919;
   Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  // The match throws dice of its own: a sound more or less must not make it another match.
+  const heard = Math.random;
+  let c = seed * 104729;
+  const rules = () => { c = (c + 0x6d2b79f5) >>> 0; let t = Math.imul(c ^ (c >>> 15), c | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rate = 48000;
   const ctx = new OfflineAudioContext({ numberOfChannels: 3 + GROUPS.length, length: rate * scene.seconds, sampleRate: rate });
   // What the limiter takes away, thirty times a second.
@@ -609,6 +616,20 @@ async function record(name: string, map: number, seed: number, talk?: Talk, ligh
     if (scene.bots) bots!.think = think;
     scene.begin?.(stage);
   }
+  // The feet as they are drawn, or steps would be told from the ground covered alone, which hears a third too few.
+  const arms: { cycle: number; steps: number; x: number; z: number; gone: number }[] = [];
+  const feet = (world: World) => world.players.forEach((p, i) => {
+    const a = (arms[i] ??= { cycle: 0, steps: 0, x: p.x, z: p.z, gone: 0 });
+    a.gone += Math.min(1, Math.hypot(p.x - a.x, p.z - a.z));
+    Object.assign(a, { x: p.x, z: p.z });
+    if (p.pose === Pose.swim) a.cycle = (a.cycle + STEP * (0.75 + 0.5 * Math.min(1, p.speed / 2))) % 1;
+    if (a.gone > (p.role === 'killer' ? 1.55 : 0.3 + 0.165 * Math.min(8, Math.max(1.5, p.speed)))) { a.gone = 0; a.steps++; }
+  });
+  // What the rules said should be heard, and nothing was: when, what, how far off.
+  const silent: [number, string, number][] = [];
+  const band = (sound as unknown as { score: { band: { sting(...a: unknown[]): void } } }).score.band;
+  const sting = band.sting.bind(band);
+  band.sting = (...a) => { played.push([+ctx.currentTime.toFixed(2), `~${String(a[0])}`, -20]); sting(...a); };
   let owed = 0;
   let spent = 0;
   let over = false;
@@ -620,12 +641,14 @@ async function record(name: string, map: number, seed: number, talk?: Talk, ligh
     stage.t = now;
     const input = scene.step?.(stage) ?? idleInput(stage.me.aim);
     owed += STEP;
+    Math.random = rules;
     while (owed >= TICK) {
       owed -= TICK;
       session.tick(scene.bots ? { ...bots!.think(game.world.players[0]), first: true } : input);
       if (guest) guest.tick(bots!.think(game.world.players[1]));
     }
     session.frame(1);
+    Math.random = heard;
     for (const m of post.splice(0)) m.due <= now ? m.go() : post.push(m);
     if (scene.guest && !guest) return;
     guest?.frame(1);
@@ -633,10 +656,14 @@ async function record(name: string, map: number, seed: number, talk?: Talk, ligh
     const seen = guest?.world ?? session.world;
     const from = clock();
     for (const e of (guest ?? session).takeEvents()) {
+      const n = played.length;
       sound.hear(e);
+      if (e.type === 'sound' && played.length === n) silent.push([+now.toFixed(2), e.name, Math.round(Math.hypot(e.x - seen.players[mine].x, e.z - seen.players[mine].z))]);
       if (e.type === 'sound' && scene.bots) labels.push([now, e.name]);
       if (e.type === 'news' || e.type === 'tip') labels.push([now, `${e.type}: ${e.text}`]);
     }
+    feet(seen);
+    sound.wild([], arms);
     sound.tick(STEP, seen, mine);
     if (seen.phase === 'over' && !over) { over = true; labels.push([now, 'over']); if (!done.has('41away') && !done.has('31away') && !done.has('1win')) sound.play(seen.players[mine].status === 'escaped' ? 'win' : 'lose'); }
     sound.idle();
@@ -661,7 +688,7 @@ async function record(name: string, map: number, seed: number, talk?: Talk, ligh
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(s);
   };
-  return { voice: pack(out.getChannelData(2 + GROUPS.length)), squeeze, rate, seconds: scene.seconds, labels, track, played, groups: Object.fromEntries([...GROUPS.map((g, i) => [g, weighed(out.getChannelData(2 + i))]), ['all', weighed(out.getChannelData(0))]]), stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
+  return { silent, voice: pack(out.getChannelData(2 + GROUPS.length)), squeeze, rate, seconds: scene.seconds, labels, track, played, groups: Object.fromEntries([...GROUPS.map((g, i) => [g, weighed(out.getChannelData(2 + i))]), ['all', weighed(out.getChannelData(0))]]), stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
 }
 
 Object.assign(window, { record, scenes: Object.keys(SCENES) });

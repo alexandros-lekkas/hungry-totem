@@ -264,8 +264,8 @@ export class Foley {
       const fall = Math.max(0, -was.vy);
       if (now.limp || was.limp) { if (fall > 2.5) mix.play('slam', { ...spot, gain: clamp(fall / 9, 0.4, 1) }); }
       else if (fall > 3 && !now.inside) {
-        mix.play('land', { ...spot, gain: loud * (mine ? 0.75 : 1) * clamp(fall / 9, 0.45, 1.7), rate: killer ? 0.72 : 1 });
-        mix.play(`${killer ? 'boot' : 'step'}-${groundAt(p)}`, { ...spot, gain: loud * (killer ? 1.2 : 0.8) });
+        mix.play('land', { ...spot, gain: loud * (mine ? 0.75 : 1) * this.gait(p.id).again(this.time) * clamp(fall / 9, 0.45, 1.7), rate: killer ? 0.72 : 1 });
+        mix.play(`${killer ? 'boot' : 'step'}-${groundAt(p)}`, { ...spot, gain: loud * (killer ? (mine ? 0.36 : 1.2) : 0.8 * this.gait(p.id).again(this.time)) });
         this.gait(p.id).wake(this.time);
       }
       now.stride = 0;

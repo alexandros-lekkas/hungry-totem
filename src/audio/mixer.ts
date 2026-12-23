@@ -442,6 +442,8 @@ export class Mixer {
     const pan = side * (v.loop ? 0.55 * clamp01(flat / 6) : 0.8 * clamp01(flat / 2));
     // Behind you it is duller and a little quieter, as ears make it.
     if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune = Math.min(tune * (1 - 0.78 * back), 15000 * 0.1 ** back); gain *= 1 - 0.4 * back; }
+    // What the totem says is in a bubble before everybody's eyes, so walls and a turned head may not swallow it.
+    if (v.name === 'speech') { gain = Math.max(gain, 0.4); tune = Math.max(tune, 2600); }
     return { gain, pan, tune: Math.max(200, Math.min(tune, v.dull)), send: 0.12 + 1.15 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
   }
 

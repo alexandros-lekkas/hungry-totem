@@ -57,7 +57,11 @@ export class Sound {
   private lastHorn = false;
   /** Seconds until the gong of the blood moon. */
   private moonIn = 0;
-  private crank = false;
+  /** When the cord was last pulled, and how many times in a row. */
+  private cranked = -9;
+  private pulls = 0;
+  /** Until when the engine is too loud for anybody to speak. */
+  private roars = 0;
   private blows = 0;
   private clangAt = -99;
   private yelled = -99;
@@ -319,11 +323,12 @@ export class Sound {
     const away = mine ? 0 : dist(totem, world.players[this.me]);
     if (world.sailing > 0) gain *= 1.25;
     // First the tune about what happened to you, then the comment.
-    const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling));
+    const busy = this.stings.some((s) => !s.over) || this.score.band.telling > 0;
+    const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling), Math.min(2, this.roars - mix.now));
     // In a chase it has to be heard over his boots.
     if (mine && this.score.hot > 0.3) { gain *= 1.35; mix.hush(/^(boot-|shoe-|bone-)/, 0.75); }
     // Farther off it carries by some magic, or it would be gone at forty metres and in your head at forty-one.
-    this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain: mine ? gain : gain * 0.5, wait } : { at: totem, near: 5 + 9 * clamp((away - 12) / 28, 0, 1), far: 90, gain, wait });
+    this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain: mine ? gain : gain * 0.5, wait } : { at: totem, near: 5 + 20 * clamp((away - 8) / 32, 0, 1), far: 90, gain, wait });
     if (!this.speech) return;
     const { speech } = this;
     const from = mix.now + wait;
@@ -331,7 +336,8 @@ export class Sound {
     // While it talks the engine and his steps make room for it.
     if (away < 12) this.foley.tame = mix.now + wait + buffer.duration;
     if (this.running && world.sailing > 0) { this.running.fade(0.6, 0.15); this.bowed = mix.now + wait + buffer.duration; }
-    if (away < 12 || away > 40) mix.duck(world.sailing > 0 || this.score.hot > 0.3 ? 0.35 : 0.6, buffer.duration - 0.3, wait);
+    // A long gong or tune that is not over yet goes on underneath.
+    mix.duck(busy ? 0.25 : world.sailing > 0 || this.score.hot > 0.3 ? 0.35 : 0.6, buffer.duration - 0.3, wait);
   }
 
   /** For the tests: everything asked for has arrived. */
@@ -451,10 +457,14 @@ export class Sound {
         // A thief at the boat stops the engine. That is no turn of the crank.
         // A guest may see the part gone before he hears of it.
         if (mix.now - this.robbedAt < 0.5 || world.items.filter((i) => i.holder === IN_BOAT).length < this.aboard) break;
-        // The gong of the moon and the band make room for it.
-        mix.hush(/^moon/, 0.6);
-        mix.duck(0.6, 0.5);
-        mix.play('crank', { at: BOAT, take: Math.min(3, Math.floor(world.engine * 4)), gain: (this.crank = !this.crank) ? 1 : 0.6, rate: (0.85 + world.engine * 0.35) * (0.97 + Math.random() * 0.06) }); break;
+        // Word comes twice a second, for eighteen seconds and more. One pull a second is work, two are a hammer.
+        if (mix.now - this.cranked < 0.8) break;
+        this.pulls = mix.now - this.cranked < 3 ? this.pulls + 1 : 0;
+        this.cranked = mix.now;
+        // The gong of the moon and the band make room for the first.
+        if (!this.pulls) { mix.hush(/^moon/, 0.6); mix.duck(0.6, 0.5); }
+        // After a few you know. It stays under whoever speaks.
+        mix.play('crank', { at: BOAT, take: Math.min(3, Math.floor(world.engine * 4)), gain: (this.pulls % 2 ? 0.6 : 0.85) * (1 - 0.35 * clamp((this.pulls - 3) / 4, 0, 1)) * (this.speech && !this.speech.over ? 0.6 : 1), rate: (0.85 + world.engine * 0.35) * (0.97 + Math.random() * 0.06) }); break;
       case 'clang':
         // Blow after blow the lock gives a little: higher each time, every other one lighter, and the chain begins to move.
         this.blows = mix.now - this.clangAt < 1.2 ? this.blows + 1 : 0;
@@ -628,6 +638,8 @@ export class Sound {
       mix.duck(0.12, 0.3);
       mix.hush(/^crank/, 0.3);
       mix.play('catch', { at: BOAT, wait: 0.22 });
+      // It barks and blows its horn for two seconds. Nobody can say anything into that.
+      this.roars = dist(BOAT, me) < 60 ? mix.now + 2.2 : 0;
       this.running = mix.play('running', { at: BOAT, fadeIn: 2.5, wait: 0.22 });
     }
     // Everyone is aboard: one long call, and away.

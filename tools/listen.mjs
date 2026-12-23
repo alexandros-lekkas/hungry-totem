@@ -2,6 +2,7 @@
  * Records parts of the game to wav files and draws what is in them, since scripts cannot hear.
  *   node tools/listen.mjs [scene,scene,...] [--out dir] [--map 7] [--seed 3]
  *   --talk -26,6  a friend speaks there, that loud (dB, metres), and is saved apart: NAME.voice.f32, 48000 a second
+ *   --seconds 230  longer or shorter than the scene says
  *   --side 4      so many scenes at a time
  *   --phone       as a phone plays it
  * Does not use the graphics card. --list prints the scenes.
@@ -39,7 +40,7 @@ async function one(name, page) {
   await page.goto(`${url}/listen.html`);
   await page.waitForFunction(() => window.record);
   const from = Date.now();
-  const r = await page.evaluate(([n, m, s, t, p]) => window.record(n, m, s, t, p), [name, Number(opt('map', 7)), Number(opt('seed', 3)), talk && { mic: talk[0], far: talk[1] }, args.includes('--phone')]);
+  const r = await page.evaluate(([n, m, s, t, p, l]) => window.record(n, m, s, t, p, l), [name, Number(opt('map', 7)), Number(opt('seed', 3)), talk && { mic: talk[0], far: talk[1] }, args.includes('--phone'), Number(opt('seconds', 0))]);
   const side = (s) => new Float32Array(Uint8Array.from(Buffer.from(s, 'base64')).buffer);
   const [L, R] = [side(r.left), side(r.right)];
   const wav = Buffer.alloc(44 + L.length * 4);
@@ -59,7 +60,7 @@ async function one(name, page) {
   }
   const file = join(out, `${name}.wav`);
   writeFileSync(file, wav);
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ labels: r.labels, played: r.played, track: r.track, groups: r.groups, squeeze: r.squeeze, stats: r.stats }));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ silent: r.silent, labels: r.labels, played: r.played, track: r.track, groups: r.groups, squeeze: r.squeeze, stats: r.stats }));
   if (talk) writeFileSync(join(out, `${name}.voice.f32`), Buffer.from(r.voice, 'base64'));
   // Loudness over time, ten times a second.
   const log = sh('-i', file, '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-').stderr;

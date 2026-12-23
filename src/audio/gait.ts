@@ -41,7 +41,12 @@ export class Gait {
   hop(now: number): number {
     this.hops = now - this.hopped < 3 ? Math.min(4, this.hops + 1) : 0;
     this.hopped = now;
-    return 0.8 ** this.hops;
+    return this.again(now);
+  }
+
+  /** How loud whatever belongs to that jump is: the landing as well. */
+  again(now: number): number {
+    return now - this.hopped < 3 ? 0.8 ** this.hops : 1;
   }
 
   /** `run` is 0 at a walk and 1 at full speed. Returns how this one step is to be struck. */
