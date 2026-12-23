@@ -69,7 +69,9 @@ describe('faces', () => {
     expect(f.now.lid).toBeGreaterThan(0.8);
     go(0.6);
     expect(f.name).toBe('scream');
-    expect(f.now.mouth).toBeGreaterThan(0.4);
+    // Open, and higher than wide.
+    expect(f.now.up + f.now.down).toBeGreaterThan(0.3);
+    expect(f.now.up + f.now.down).toBeGreaterThan(f.now.mouth);
     go(5);
     expect(f.resting).toBe(true);
   });

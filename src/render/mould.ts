@@ -263,7 +263,9 @@ function build(o: Outfit, fine: number, thin: Thin): Mould {
       const [x, y, z] = p;
       // Near the shoulders and hips it may come out when they bend, so more is kept there.
       const joint = Math.min(...bones.slice(ARM).map((b) => Math.hypot(x - b.a[0], y - b.a[1], z - b.a[2])));
-      const deep = joint < 0.13 ? -0.05 : -0.0115;
+      // The neck shows under the chin as soon as the head tips, so its skin goes on far into the head.
+      const neck = part.stuff === 'skin' && y > o.frame.neck - 0.08 && Math.hypot(x, y - o.frame.neck, z) < 0.22;
+      const deep = neck ? -0.2 : joint < 0.13 ? -0.05 : -0.0115;
       if (other.some(({ shape, lo, hi, slack }) => x > lo[0] && x < hi[0] && y > lo[1] && y < hi[1] && z > lo[2] && z < hi[2] && shape(x, y, z) < Math.min(deep, slack))) buried[i] = 1;
       extra.set(m.normal.subarray(i * 3, i * 3 + 3), i * width);
       for (const w of weigh(part, p, bones)) extra[i * width + 3 + w.bone] = w.w;

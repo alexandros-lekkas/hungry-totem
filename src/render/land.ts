@@ -247,6 +247,14 @@ const slope = new THREE.Vector3();
 const turn = new THREE.Quaternion();
 const place = new THREE.Matrix4();
 const wide = new THREE.Vector3();
+/** Grass, stones and lilies are the same on every island, so each shape is made once and stays on the card. */
+const made = new Map<string, THREE.BufferGeometry>();
+const once = (name: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry => {
+  let g = made.get(name);
+  if (!g) made.set(name, (g = make()));
+  g.userData.keep = true;
+  return g;
+};
 interface Tuft { x: number; y: number; z: number; q: THREE.Quaternion; size: number; pebbly: boolean; luck: number }
 
 /** Lily pads in loose groups on the still water of the swamp. */
@@ -266,7 +274,7 @@ function lilies(): THREE.InstancedMesh | undefined {
     at.push(m.matrix.clone());
   }
   if (!at.length) return;
-  const mesh = new THREE.InstancedMesh(lily(), surface, at.length);
+  const mesh = new THREE.InstancedMesh(once('lily', lily), surface, at.length);
   at.forEach((x, i) => mesh.setMatrixAt(i, x));
   mesh.receiveShadow = true;
   mesh.name = 'lily';
@@ -296,14 +304,12 @@ class Grass {
   private gap = PLAIN ? 1.1 : 0.72;
 
   constructor() {
-    const g = tuft(PLAIN ? 9 : 14, PLAIN ? 3 : 5);
-    g.userData.keep = true;
-    this.stones = new THREE.InstancedMesh(pebbles(), surface, 400);
+    const g = once('tuft', () => tuft(PLAIN ? 9 : 14, PLAIN ? 3 : 5));
+    this.stones = new THREE.InstancedMesh(once('pebbles', pebbles), surface, 400);
     this.stones.frustumCulled = false;
     this.stones.receiveShadow = true;
     this.mesh = new THREE.InstancedMesh(g, surface, Math.ceil((this.far * 2) / this.gap + 2) ** 2);
-    const h = tuft(5, 2);
-    h.userData.keep = true;
+    const h = once('thin', () => tuft(5, 2));
     this.thin = new THREE.InstancedMesh(h, surface, this.mesh.instanceMatrix.count);
     this.mesh.name = this.thin.name = 'grass';
     for (const mesh of [this.mesh, this.thin]) {

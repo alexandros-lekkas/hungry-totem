@@ -221,16 +221,16 @@ const SWINGS: Record<string, Beat[]> = {
     [-0.3, -0.02, -0.02, 0, -0.15, 0.1, -0.35, 0, -0.5, -0.45, 0.1, 0, -1.2, 0.8],
     [-0.14, -0.08, -0.07, -0.12, -0.38, -0.08, -1.0, 0.12, -0.62, -0.02, -0.2, -0.55, -2.0, 1.4],
     [-0.055, -0.08, -0.08, -0.12, -0.38, -0.08, -1.08, 0.12, -0.6, 0.02, -0.26, -0.55, -2.15, 1.4],
-    [0.02, 0.1, -0.05, 0.22, 0.12, 0.22, 0.15, 0, -0.26, -0.24, 0.55, 0.05, -0.1, 1.4],
-    [0.1, 0.14, -0.08, 0.28, 0.36, 0.28, 0.85, -0.1, 0.15, -0.42, 0.54, 0.25, 0.6, 1.25],
-    [0.22, 0.12, -0.09, 0.26, 0.4, 0.3, 0.86, -0.12, 0.17, -0.48, 0.58, 0.45, 0.45, 0.6],
-    [0.42, 0.07, -0.06, 0.18, 0.25, 0.3, 0.6, -0.06, 0.0, -0.55, 0.54, 0.45, 0.3, 0.4],
+    [0.02, 0.1, -0.05, 0.22, 0.12, 0.2, 0.15, 0.06, -0.26, -0.24, 0.55, 0.05, -0.1, 1.4],
+    [0.1, 0.14, -0.08, 0.28, 0.34, 0.2, 0.62, 0.14, 0.19, -0.42, 0.54, 0.25, 0.6, 1.25],
+    [0.22, 0.12, -0.09, 0.26, 0.36, 0.2, 0.62, 0.17, 0.21, -0.48, 0.58, 0.45, 0.45, 0.6],
+    [0.42, 0.07, -0.06, 0.18, 0.22, 0.2, 0.45, 0.12, 0.04, -0.55, 0.54, 0.45, 0.3, 0.4],
   ],
   // Both hands, up on his toes, then straight down into the ground, where it stays a moment.
   clown: [
     [-0.3, 0, 0, 0, -0.1, 0, -0.1, 0, -0.18, -0.1, 0.3, -1.2, -0.8, 0],
-    [-0.15, -0.04, 0.03, -0.14, 0, -0.26, 0, 0, -0.07, 0.4, 0.08, -2.35, 0, 0],
-    [-0.055, -0.06, 0.035, -0.17, 0, -0.32, 0, 0, -0.07, 0.42, 0.0, -2.65, 0, 0],
+    [-0.15, 0.0, -0.05, -0.06, 0, -0.32, 0, 0, -0.07, 0.4, 0.08, -2.35, 0, 0],
+    [-0.055, 0.01, -0.06, -0.07, 0, -0.4, 0, 0, -0.07, 0.42, 0.0, -2.65, 0, 0],
     [0.02, 0.06, -0.06, 0.3, 0, 0.26, 0, 0, -0.07, -0.22, 0.52, 0.05, 0, 0],
     [0.09, 0.09, -0.15, 0.48, 0, 0.42, 0, 0, -0.07, -0.52, 0.5, 0.62, 0, 0],
     [0.17, 0.07, -0.1, 0.36, 0, 0.3, 0, 0, -0.07, -0.37, 0.5, 0.16, 0, 0],
@@ -443,7 +443,15 @@ export class Motion {
   /** Whether the killer's trick, not a swing, is under way. */
   get throwing(): boolean { return this.casting || this.cast < 0.6; }
   /** Seconds from the moment of the hit: below zero while winding up. */
-  swingTime(p: Player): number { return p.windup > 0 ? -p.windup : this.throwing ? this.cast : this.strike; }
+  swingTime(p: Player): number {
+    if (p.windup > 0) return -p.windup;
+    if (this.throwing) return this.cast;
+    const t = this.strike;
+    // On a body it stops for three frames, then goes through with the rest.
+    return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? min(t, (this.key === 'fisherman' ? 0.012 : 0) + 0.1 * t) : lerp(this.key === 'fisherman' ? 0.019 : 0.007, 0.2, (t - 0.07) / 0.13);
+  }
+  private struck = 9;
+  private won = 0;
 
   private get leg(): number {
     return this.f.hip[1] - this.f.ankle[1];
@@ -526,8 +534,16 @@ export class Motion {
     this.food = p.food;
     if (p.swings !== this.swings) {
       this.swings = p.swings;
-      if (this.killer) this.strike = 0;
-      else {
+      if (this.killer) {
+        this.strike = 0;
+        // Did it land on somebody? Then the weapon stops at them for a moment.
+        this.struck = 9;
+        for (const q of mood.world?.players ?? []) {
+          const [x, z] = [q.x - p.x, q.z - p.z];
+          if (q !== p && q.limp > 0.6 && q.hiding < 0 && abs(q.y - p.y) < 1.6 && abs(angleBetween(p.yaw, Math.atan2(x, z))) < 1.5) this.struck = min(this.struck, hypot(x, z) / size);
+        }
+        if (this.struck > 2.6) this.struck = 9;
+      } else {
         // The hand with the lantern keeps holding it.
         this.fist = p.lantern ? 0 : this.punch < 0.75 ? 1 - this.fist : 1;
         this.punch = 0;
@@ -1693,6 +1709,7 @@ export class Motion {
   private still = 0;
   private fold = 0;
   private curl = new Spring(0, 13, 0.45);
+  private smack = 0;
   private sat = 0;
   private nod = new Spring(0, 14, 0.35);
   private hop = new Spring(0, 13, 0.4);
@@ -1741,8 +1758,13 @@ export class Motion {
         this.curl.v = 13;
         this.nod.v += 9;
       }
+      // A blow that throws people: they fold round it, the head whips, arms and legs stay behind.
+      this.smack = this.killer ? 0 : step(5, 9, pace);
+      const from = (p.vx * sin(p.yaw) + p.vz * cos(p.yaw)) / max(pace, 1) < 0 ? 1 : -0.7;
+      this.curl.v += 15 * from * this.smack;
+      this.nod.v += 13 * this.smack;
     }
-    const fold = (this.fold += ((p.grounded ? 0 : clamp(pace / 5, 0, 1) * (this.killer ? 0.8 : 1)) - this.fold) * ease(this.killer ? 20 : 12, dt));
+    const fold = (this.fold += ((p.grounded ? 0 : clamp(pace / 5, 0, 1) * (this.killer ? 0.8 : 1)) - this.fold) * ease(this.killer ? 20 : 12 + 22 * this.smack, dt));
     const lie = 1 - step(1, 3, pace);
     // Hitting something: chest and head whip on after the seat.
     const bang = clamp((this.rush - pace) - 0.6, 0, 6);
@@ -1793,6 +1815,7 @@ export class Motion {
       const o = rag[i];
       const at = isArm ? (s ? C.rx : C.lx) : s ? C.gx : C.fx;
       if (begin) Object.assign(o, { x: pose[at], y: pose[at + 1], z: pose[at + 2], vx: 0, vy: 0, vz: 0 });
+      if (begin && isArm) { o.vz += 7 * this.smack; o.vx += k * 5 * this.smack; o.vy += (s ? 3 : 5) * this.smack; }
       const [jx, jy, jz] = isArm ? [k * f.shoulder[0], f.shoulder[1], 0] : [k * f.hip[0], f.hip[1], 0];
       let [x, y, z] = isArm ? [k * 0.75 + gx * 0.7 + dx, 0.1 + gy * 0.7 + dy, 0.18 + gz * 0.7 + dz] : [k * 0.2 + gx * 0.45 + dx, -0.8 + gy * 0.45 + dy, (s ? 0.05 : 0.25) + gz * 0.45 + dz];
       const wave = 0.42 * fold * sin(this.air * 8 + s * 2.1 + i);
@@ -1917,7 +1940,7 @@ export class Motion {
       const thrown = this.throwing;
       const t = this.swingTime(p);
       // The heaviest one takes his time to come back up.
-      const rest = this.key === 'fisherman' && !thrown ? 0.95 : 0.6;
+      const rest = thrown ? 0.6 : this.key === 'fisherman' ? 0.95 : 0.85;
       if (t < rest) {
         const list = thrown ? SWINGS.cast : SWINGS[key];
         const end = list[list.length - 1][0];
@@ -1927,37 +1950,43 @@ export class Motion {
             const c = BEAT[i];
             const to = beat(list, clamp(t, list[0][0], end), i + 1) + (c === C.ry ? n : c === C.hy ? w[C.hy] : 0);
             // Hips first, then the chest, the arm last.
-            w[c] = lerp(w[c], to, rest > 0.6 ? 1 - step(i < 4 ? end : i < 7 ? 0.48 : 0.55, i < 4 ? 0.8 : i < 7 ? 0.88 : rest, t) : k);
+            w[c] = lerp(w[c], to, rest > 0.6 ? 1 - step(i < 4 ? end : i < 7 ? 0.48 : 0.55, i < 4 ? rest - 0.15 : i < 7 ? rest - 0.07 : rest, t) : k);
           }
-          w[C.np] += 0.12 * k;
+          // The fisherman looks over the shoulder with the rope on it, not into it.
+          w[C.np] += (key === 'fisherman' && !thrown ? lerp(0.12, -0.24, step(-0.02, 0.12, t)) : 0.12) * k;
+          // Right before him, he makes room for his own arms.
+          if (this.struck < 8 && p.windup <= 0) w[C.hz] -= clamp((this.key === 'fisherman' ? 1.15 : 1.35) - this.struck, 0, 0.24) * (1 - step(0.1, 0.4, this.strike));
           if (!this.clown) {
             // The empty hand takes aim, then is thrown back.
             const hit = step(-0.05, 0.14, t);
             const sag = step(0.14, 0.42, t);
             const reach = step(-0.3, -0.12, t) * (1 - hit);
-            this.hand(0, lerp(w[C.lx], lerp(lerp(0.4, 0.52, hit) - 0.08 * sag, 0.22, reach), k), lerp(w[C.ly], n + lerp(lerp(-0.56, -0.5, hit) - 0.16 * sag, -0.26, reach), k), lerp(w[C.lz], lerp(lerp(0.2, -0.27, hit) + 0.24 * sag, 0.42, reach), k));
+            this.hand(0, lerp(w[C.lx], lerp(lerp(0.4, 0.52, hit) - 0.08 * sag, 0.22, reach), k), lerp(w[C.ly], n + lerp(lerp(-0.56, -0.64, hit) - 0.08 * sag, -0.26, reach), k), lerp(w[C.lz], lerp(lerp(0.2, -0.12, hit) + 0.14 * sag, 0.42, reach), k));
           }
           return thrown ? 'cast' : 'swing';
         }
       }
       if (p.stun > 0.3 || (this.arms === 'stun' && p.stun > 0.05)) {
         // Sees stars.
-        const c = time * 2.7;
-        w[C.hx] += 0.06 * sin(c);
-        w[C.hz] += 0.04 * cos(c);
-        w[C.hy] -= 0.05;
-        w[C.hp] += 0.1 + 0.08 * cos(c);
-        w[C.hr] += 0.09 * sin(c);
-        w[C.cp] += 0.2 + 0.05 * sin(c * 0.5);
-        w[C.np] += 0.25 + 0.16 * cos(c - 0.7);
-        w[C.nr] += 0.28 * sin(c - 0.7);
-        w[C.nw] = 0;
-        this.hand(0, 0.15, n + 0.1, 0.27);
+        const c = time * 3.1;
+        const up = step(0.05, 0.5, p.stun);
+        w[C.hx] += 0.1 * sin(c) * up;
+        w[C.hz] += 0.07 * cos(c) * up;
+        w[C.hy] -= (0.07 + 0.03 * sin(c * 2)) * up;
+        w[C.hp] += (0.12 + 0.13 * cos(c)) * up;
+        w[C.hr] += 0.13 * sin(c) * up;
+        w[C.cp] += (0.2 + 0.1 * cos(c - 0.5)) * up;
+        w[C.cr] += 0.12 * sin(c - 0.5) * up;
+        w[C.np] += (0.22 + 0.24 * cos(c - 1)) * up;
+        w[C.nr] += 0.4 * sin(c - 1) * up;
+        w[C.nw] *= 1 - up;
+        // The hand holds the side of the head and leaves the face free.
+        this.hand(0, lerp(w[C.lx], 0.4, up), lerp(w[C.ly], n + 0.16, up), lerp(w[C.lz], 0.1, up) + 0.16 * sin(up * PI));
         w[C.el] = 1.3;
         if (this.clown) this.hand(1, -0.44, n - 0.68, 0.12);
         w[C.ry] -= 0.04;
         w[C.wp] = 0.8;
-        w[C.ww] = -0.2;
+        w[C.ww] = this.clown ? -0.6 : -0.2;
         return 'stun';
       }
     }
@@ -2200,14 +2229,24 @@ export class Motion {
         w[C.wp] = -1.1 + 0.8 * bow;
         w[C.ww] = -1.2;
       } else if (key === 'hermit') {
-        const drum = sin(time * 11);
-        w[C.hy] -= 0.04;
-        w[C.cp] -= 0.42;
-        w[C.np] -= 0.4;
-        this.hand(0, 0.12, n - 0.3, 0.3 + 0.1 * max(0, drum));
-        this.hand(1, -0.5, n + 0.34 + 0.03 * drum, 0.1);
-        w[C.wp] = -1.4;
-        w[C.ww] = 0;
+        // Down for it, then the weight goes up, and up again; between two of them he heaves for breath and looks round.
+        this.won = this.arms === 'win' ? this.won + dt : 0;
+        const t = this.won;
+        const got = step(0.22, 0.75, t);
+        const f = frac(max(0, t - 0.3) / 2.6);
+        const high = got * step(0, 0.17, f) * (1 - step(0.36, 0.66, f));
+        const load = step(0, 0.2, t) * (1 - got) + got * step(0.8, 0.95, f) * (1 - step(0.97, 1, f)) * 0.6;
+        const heave = sin(t * 5.2) * (1 - high);
+        const shake = sin(t * 23) * 0.012 * high;
+        w[C.hy] -= 0.05 + 0.1 * load - 0.03 * high;
+        w[C.hp] += 0.16 * load - 0.06 * high;
+        w[C.cp] += 0.22 * load - 0.42 * high + 0.07 * heave;
+        w[C.np] += 0.1 * load - 0.35 * high - 0.05 * heave;
+        w[C.nw] += 0.55 * sin(t * 1.3) * (1 - high);
+        this.hand(0, 0.5, n - lerp(0.62, 0.42, high) + 0.02 * heave, 0.2 + 0.06 * high);
+        this.hand(1, -0.58, n + lerp(-0.34, 0.3, high) - 0.14 * load + shake + 0.02 * heave, lerp(0.3, 0.16, high));
+        w[C.wp] = lerp(-0.7, -1.1, high);
+        w[C.ww] = lerp(0.35, 0.75, high);
       } else {
         const laugh = abs(sin(time * 5.4)) * step(0.2, 0.5, sin(time * 0.8) * 0.5 + 0.5);
         w[C.cp] += -0.2 + 0.09 * laugh;

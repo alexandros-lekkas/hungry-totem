@@ -21,36 +21,36 @@ const { abs, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
 /**
  * Eyes: width and height against the drawing, upper and lower lid from 0 open to 1 shut, slant (above 0 sad, below 0
  * angry), arch of the line they shut in, and where the ovals slide to. Mouth, in units of half the way between the eyes:
- * half its width, how far it opens up and down, its corners (above 0 up), and how much of it is teeth.
+ * half its width, how far it opens up and down, and its corners (above 0 up).
  */
-const NAMES = ['wide', 'tall', 'lid', 'low', 'slant', 'arch', 'dx', 'dy', 'mouth', 'up', 'down', 'smile', 'teeth'] as const;
+const NAMES = ['wide', 'tall', 'lid', 'low', 'slant', 'arch', 'dx', 'dy', 'mouth', 'up', 'down', 'smile'] as const;
 type Name = (typeof NAMES)[number];
 export type Look = Record<Name, number>;
-const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0, teeth: 0 };
+const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0 };
 const face = (l: Partial<Look>): Look => ({ ...REST, ...l });
 
 export const LOOKS_OF = {
   calm: face({}),
   // The killer in sight: first all of it, then only the eyes stay large.
-  startled: face({ wide: 1.2, tall: 1.28, mouth: 0.46, up: 0.3, down: 0.5, dy: 0.05 }),
-  afraid: face({ wide: 1.1, tall: 1.16, lid: 0.12, slant: 0.4 }),
-  scream: face({ wide: 1.16, tall: 1.2, lid: 0.16, slant: 0.5, mouth: 0.66, up: 0.62, down: 0.92, smile: -0.1 }),
-  pain: face({ wide: 1.12, lid: 1, low: 1, slant: -0.5, arch: -0.1, mouth: 0.72, up: 0.2, down: 0.24, smile: -0.25, teeth: 1 }),
-  falling: face({ wide: 1.2, tall: 1.3, mouth: 0.52, up: 0.5, down: 0.8, dy: 0.05 }),
-  tired: face({ lid: 0.6, low: 0.14, slant: 0.22, mouth: 0.56, up: 0.26, down: 0.6, dy: -0.04 }),
-  cold: face({ lid: 0.44, low: 0.36, slant: 0.5, mouth: 0.6, up: 0.13, down: 0.15, smile: -0.12, teeth: 1 }),
-  heavy: face({ wide: 1.05, lid: 0.5, low: 0.4, slant: -0.42, mouth: 0.62, up: 0.16, down: 0.17, smile: -0.12, teeth: 1 }),
-  joy: face({ wide: 1.12, tall: 1.05, low: 0.52, arch: 0.75, mouth: 0.78, up: 0.06, down: 0.62, smile: 0.42, teeth: 0.28 }),
-  smile: face({ low: 0.3, arch: 0.5, mouth: 0.6, up: 0.03, down: 0.07, smile: 0.42 }),
-  shock: face({ wide: 1.18, tall: 1.34, lid: 0.1, slant: 0.35, mouth: 0.4, up: 0.36, down: 0.62, dy: 0.04 }),
-  relief: face({ lid: 1, low: 1, arch: -0.45, slant: 0.2, mouth: 0.5, up: 0.04, down: 0.16, smile: 0.34 }),
+  startled: face({ wide: 1.07, tall: 1.15, mouth: 0.24, up: 0.17, down: 0.24, dy: 0.04 }),
+  afraid: face({ wide: 1.03, tall: 1.08, lid: 0.2, slant: 0.4, mouth: 0.34, up: 0.03, down: 0.04, smile: -0.25 }),
+  scream: face({ wide: 1.08, tall: 1.2, lid: 0.12, slant: 0.42, mouth: 0.36, up: 0.27, down: 0.46, smile: -0.16 }),
+  pain: face({ wide: 1.08, lid: 1, low: 1, slant: -0.45, arch: -0.1, mouth: 0.46, up: 0.07, down: 0.09, smile: -0.34 }),
+  falling: face({ wide: 1.08, tall: 1.17, mouth: 0.31, up: 0.28, down: 0.42, dy: 0.05 }),
+  tired: face({ lid: 0.5, low: 0.1, slant: 0.24, mouth: 0.28, up: 0.14, down: 0.2, dy: -0.04 }),
+  cold: face({ lid: 1, low: 1, slant: 0.4, arch: -0.05, mouth: 0.26, up: 0.03, down: 0.05, smile: -0.2 }),
+  heavy: face({ wide: 1.03, lid: 0.44, low: 0.14, slant: -0.28, mouth: 0.4, up: 0.035, down: 0.045, smile: -0.32 }),
+  joy: face({ wide: 1.06, tall: 0.84, dy: 0.06, mouth: 0.48, up: 0.035, down: 0.2, smile: 0.34 }),
+  smile: face({ wide: 1.03, tall: 0.9, dy: 0.04, mouth: 0.44, up: 0.025, down: 0.035, smile: 0.32 }),
+  shock: face({ wide: 1.06, tall: 1.17, lid: 0.16, slant: 0.4, mouth: 0.22, up: 0.17, down: 0.25, dy: 0.04 }),
+  relief: face({ lid: 1, low: 1, arch: -0.45, mouth: 0.44, up: 0.03, down: 0.06, smile: 0.32 }),
   doubt: face({ lid: 0.46, low: 0.26, slant: -0.12, dx: 0.3, mouth: 0.36, up: 0.03, down: 0.03, smile: -0.15 }),
   stern: face({ lid: 0.34, slant: -0.4, mouth: 0.36, up: 0.03, down: 0.03, smile: -0.08 }),
   sad: face({ lid: 0.42, slant: 0.7, dy: -0.08, mouth: 0.46, up: 0.04, down: 0.04, smile: -0.5 }),
-  calling: face({ tall: 1.06, mouth: 0.44, up: 0.24, down: 0.42 }),
-  shh: face({ wide: 1.05, tall: 1.05, lid: 0.26, low: 0.2, mouth: 0.16, up: 0.1, down: 0.1 }),
+  calling: face({ tall: 1.06, mouth: 0.33, up: 0.22, down: 0.28 }),
+  shh: face({ wide: 1.05, tall: 1.05, lid: 0.26, low: 0.2, mouth: 0.15, up: 0.1, down: 0.1 }),
   cosy: face({ lid: 0.55, low: 0.15, arch: -0.2, mouth: 0.44, up: 0.03, down: 0.03, smile: 0.3 }),
-  dazed: face({ lid: 0.62, low: 0.18, slant: 0.35, mouth: 0.36, up: 0.08, down: 0.2, smile: -0.2 }),
+  dazed: face({ lid: 0.5, low: 0.18, slant: 0.4, mouth: 0.3, up: 0.05, down: 0.12, smile: -0.2 }),
   // Killers have eyes only.
   hunting: face({ wide: 1.04, tall: 0.96, lid: 0.3, low: 0.1, slant: -0.35 }),
   flare: face({ wide: 1.22, tall: 1.32 }),
@@ -61,8 +61,9 @@ export type FeelingName = keyof typeof LOOKS_OF;
 
 /** What each emote looks like. In the order of their numbers, 1 first. */
 const EMOTE_FACE: FeelingName[] = ['smile', 'stern', 'calling', 'shh', 'joy', 'cold', 'cosy', 'joy', 'flare'];
+const STARES: ReadonlySet<FeelingName> = new Set(['startled', 'scream', 'falling', 'shock', 'flare', 'strike', 'pain']);
 /** Seconds each passing reaction stays before it goes. */
-const LASTS: Partial<Record<FeelingName, number>> = { startled: 1.5, pain: 0.38, scream: 1.0, joy: 1.9, shock: 1.8, relief: 2.4, flare: 0.8 };
+const LASTS: Partial<Record<FeelingName, number>> = { startled: 1.5, pain: 0.5, scream: 1.0, joy: 1.9, shock: 1.8, relief: 2.4, flare: 0.8, afraid: 1.2 };
 /** What a person carries that is worth a smile, and what makes them strain. */
 const PARTS: ReadonlySet<string | undefined> = new Set(PART_KINDS);
 const HEAVY: ReadonlySet<string | undefined> = new Set(['battery']);
@@ -87,6 +88,7 @@ export class Feeling {
   private loud = 0;
   private laid = new Set<number>();
   private known = false;
+  private posed = 0;
 
   constructor(private killer: boolean, private soft = 1) {}
 
@@ -99,9 +101,16 @@ export class Feeling {
   update(p: Player, mood: Mood, dt: number, time: number): Look {
     const passing = this.left > 0;
     this.left -= dt;
-    if (passing && this.left <= 0 && this.then) this.feel(this.then);
-    const lasting = this.killer ? this.hunter(p, mood) : this.person(p, mood, dt);
-    if (this.left <= 0) this.name = lasting;
+    if (passing && this.left <= 0) {
+      if (this.then) this.feel(this.then);
+      // Nobody goes from a scream to nothing.
+      else if (this.name === 'scream') this.feel('afraid');
+    }
+    const lasting = this.killer ? this.hunter(p, mood, dt) : this.person(p, mood, dt);
+    if (this.left <= 0) {
+      if (this.name === 'falling' && lasting === 'calm') this.feel('afraid');
+      else this.name = lasting;
+    }
     this.known = true;
     this.hp = p.hp;
     this.status = p.status;
@@ -141,7 +150,7 @@ export class Feeling {
     if (p.emote) return EMOTE_FACE[p.emote - 1] ?? 'calm';
     if (mood.act === 'win') return 'joy';
     if (mood.act === 'lose') return 'sad';
-    if (this.wet > 1.2) return 'cold';
+    if (this.wet > 0.6) return 'cold';
     if (p.carry >= 0 && HEAVY.has(world?.items[p.carry]?.kind)) return 'heavy';
     if (p.grip >= 0) return 'heavy';
     if (this.winded > 5.5 || (this.winded > 2 && speed < 4)) return 'tired';
@@ -174,14 +183,16 @@ export class Feeling {
     return this.clear;
   }
 
-  private hunter(p: Player, mood: Mood): FeelingName {
+  private hunter(p: Player, mood: Mood, dt: number): FeelingName {
     if (p.stun > 0) { this.left = 0; return 'dizzy'; }
     const prey = !!mood.look && this.sees(p, mood, 1 / 60);
     if (prey && !this.seen && this.known) this.feel('flare');
     this.saw = prey ? 90 : this.saw - 1;
     this.seen = prey || this.saw > 0;
     if (p.windup > 0) { this.left = 0; return 'strike'; }
-    if (p.emote) return 'flare';
+    // Late in a killer's emote comes the long stare.
+    this.posed = p.emote ? this.posed + dt : 0;
+    if (this.posed > 3.3) return 'flare';
     return prey ? 'hunting' : 'calm';
   }
 
@@ -192,20 +203,23 @@ export class Feeling {
     const t = time + p.id * 1.37;
     if (name === 'tired') {
       const breath = 0.5 + 0.5 * sin(t * 6.4);
-      want.up *= 0.5 + 0.8 * breath;
-      want.down *= 0.35 + 0.9 * breath;
-      want.lid += 0.12 * (1 - breath);
+      want.up *= 0.6 + 0.6 * breath;
+      want.down *= 0.5 + 0.7 * breath;
+      want.lid += 0.08 * (1 - breath);
     } else if (name === 'cold') {
-      const chatter = sin(time * 58) > 0 ? 1 : 0.35;
-      want.up *= chatter;
-      want.down *= chatter;
-      want.dx += 0.03 * sin(time * 47);
+      // Screwed up against the water, with a look now and then to see where they swim.
+      if (sin(t * 1.5) < -0.45) Object.assign(want, { lid: 0.42, low: 0.3 });
+      want.down *= 1 + 0.7 * sin(time * 58);
+      want.dx += 0.04 * sin(time * 47);
     } else if (name === 'heavy' || name === 'pain') want.dx += 0.025 * sin(time * 39);
-    else if (name === 'scream') { want.down *= 1 + 0.08 * sin(time * 31); want.dx += 0.02 * sin(time * 43); }
+    else if (name === 'scream') { const gust = 0.82 + 0.22 * sin(t * 3.7); want.up *= gust; want.down *= gust * (1 + 0.07 * sin(time * 31)); want.dx += 0.02 * sin(time * 43); }
     else if (name === 'afraid') {
+      // The lip trembles, now more, now less.
+      want.smile += 0.09 * sin(time * 23) * max(0, NOISE(t));
+      want.slant += 0.06 * NOISE(t * 0.8);
       // Low in the leaves the eyes go from side to side.
       const low = p.pose === Pose.low || p.heldBy >= 0;
-      want.dx += (low ? 0.42 : 0.2) * clamp(NOISE(floor(t * 2.6) * 7.3) * 3, -1, 1);
+      want.dx += (low ? 0.4 : 0.16) * clamp(NOISE(floor(t * 2.6) * 7.3) * 3, -1, 1);
     } else if (name === 'joy') want.down *= 0.9 + 0.18 * sin(t * 9);
     else if (name === 'dizzy') { want.dx += 0.2 * sin(time * 7); want.dy += 0.16 * sin(time * 7 + PI / 2); }
 
@@ -217,14 +231,18 @@ export class Feeling {
       want.mouth = max(want.mouth * 0.8, 0.3 + 0.16 * round);
       want.up = max(want.up * 0.4, 0.03) + this.loud * 0.16;
       want.down = max(want.down * 0.4, 0.03) + this.loud * (0.5 - 0.14 * round);
-      if (want.teeth > 0.5) want.teeth = 0.25;
     }
 
     // Shaking and speaking are fast; feelings come quickly and leave slowly.
-    const quick = 1 - exp(-(name === 'pain' || name === 'cold' || this.loud > 0.04 ? 42 : name === 'calm' ? 7 : 17) * dt);
+    const quick = 1 - exp(-(name === 'pain' || name === 'cold' || this.loud > 0.04 ? 42 : name === 'calm' ? 4.5 : 17) * dt);
+    // A mouth closes to a line as wide as it was, and then it is gone; it never shrinks to a dot.
+    if (want.mouth === 0) {
+      if (now.up + now.down > 0.045) want.mouth = now.mouth / this.soft;
+      else now.mouth = 0;
+    } else if (now.mouth < want.mouth * 0.7) now.mouth = want.mouth * 0.7 * this.soft;
     for (const n of NAMES) {
       const goal = REST[n] + (want[n] - REST[n]) * this.soft;
-      now[n] += (goal - now[n]) * (n === 'dx' && name === 'afraid' ? 1 - exp(-30 * dt) : quick);
+      now[n] += (goal - now[n]) * (n === 'dx' && name === 'afraid' ? 1 - exp(-30 * dt) : name === 'calm' && (n === 'up' || n === 'down') ? 1 - exp(-11 * dt) : quick);
       if (abs(now[n] - REST[n]) < 0.002 && want[n] === REST[n]) now[n] = REST[n];
     }
   }
@@ -348,8 +366,7 @@ const LID = COLS * ROWS.length;
 /** Mouth: steps round it, and rings: the dark inside, then the lip. */
 const [ROUND, RINGS] = [28, [0, 0.5, 0.85, 1, 1, 2, 3]];
 const LIPS = ROUND * RINGS.length;
-const [TOOTH, BITE] = [13, 3];
-const POINTS = LID * 4 + LIPS + TOOTH * BITE;
+const POINTS = LID * 4 + LIPS;
 
 const skinIndex = (() => {
   const list: number[] = [];
@@ -367,15 +384,13 @@ const skinIndex = (() => {
       quad(lips + r * ROUND + i, lips + (r + 1) * ROUND + i, lips + r * ROUND + j, lips + (r + 1) * ROUND + j, false);
     }
   }
-  const teeth = lips + LIPS;
-  for (let r = 0; r < BITE - 1; r++) for (let c = 0; c < TOOTH - 1; c++) quad(teeth + r * TOOTH + c, teeth + r * TOOTH + c + 1, teeth + (r + 1) * TOOTH + c, teeth + (r + 1) * TOOTH + c + 1, true);
   return new THREE.BufferAttribute(new Uint16Array(list), 1);
 })();
 
 /** Where the mouth is between eyes and chin, 0 to 1. The bearded man's is under his moustache. */
 const MOUTH_AT: Record<string, number> = { 7: 0.5, 6: 0.6, 3: 0.72 };
 /** Small faces have mouths a little larger, or nobody could read them from a few steps away. */
-const MOUTH_SIZE: Record<string, number> = { 0: 1.12, 1: 1.3, 2: 1.12, 4: 1.25 };
+const MOUTH_SIZE: Record<string, number> = { 0: 1.12, 1: 1.3, 2: 1.12, 4: 1.25, 7: 1.35 };
 /** How far each killer's eyes may go: the clown's stay in the holes of his mask. */
 const HELD_BACK: Record<string, number> = { clown: 0.45 };
 
@@ -417,6 +432,8 @@ export class Face {
   update(p: Player, mood: Mood, dt: number, time: number, lid: number, first: boolean, ghost: boolean): void {
     const { feeling, eyes, ball: mesh } = this;
     let look: Look = feeling.update(p, mood, dt, time);
+    // Nobody blinks at what frightens them.
+    if (STARES.has(feeling.name)) lid = max(lid, 1);
     eyes.visible = !first;
     const idle = (feeling.resting && (lid > 0.97 || ghost)) || first || this.far > NEAR || this.drawn-- <= 0 || !this.body.ready;
     if (idle) {
@@ -430,13 +447,14 @@ export class Face {
     this.idle = false;
     mesh.geometry = this.own!;
     // Close by, real lids do the blinking.
-    if (lid < 0.97 && !ghost) look = { ...look, lid: max(look.lid, min(1, 1.06 - lid)), low: max(look.low, min(1, 1.06 - lid)), arch: look.arch - 0.45 * (1 - lid) };
+    if (lid < 0.97 && !ghost) look = { ...look, lid: max(look.lid, min(1, 1.06 - lid)), low: max(look.low, min(1, 1.06 - lid) ** 3), arch: look.arch - 0.45 * (1 - lid) };
     eyes.scale.y = ghost ? lid : max(lid, 1);
-    // A ghost has no skin to make lids of.
+    // A ghost has no skin to make lids of, and cut without them its eyes look bitten: they stay whole and only get lower.
+    if (ghost) look = { ...look, tall: look.tall * (1 - 0.4 * look.lid), lid: 0, low: 0, slant: 0 };
     this.stretch(look, ghost ? 0.6 : 1);
     const skin = this.skin;
     if (!skin) return;
-    skin.visible = !ghost && (look.lid > 0.02 || look.low > 0.02 || look.mouth > 0.08);
+    skin.visible = !ghost && (look.lid > 0.02 || look.low > 0.02 || look.mouth > 0.02);
     if (skin.visible) this.flesh(look);
   }
 
@@ -485,23 +503,31 @@ export class Face {
     const [pos, nor] = [g.getAttribute('position').array, g.getAttribute('normal').array];
     const [w, h] = [this.w * (1 + (look.wide - 1) * much), this.h * (1 + (look.tall - 1) * much)];
     const [ox, oy] = [look.dx * this.w * much, look.dy * this.h * much];
+    const flat = 1 - 0.6 * closed(look);
+    const [left, right] = [this.follow(-1, ox, oy), this.follow(1, ox, oy)];
+    // Stretched, an eye must not sink into the cheek.
+    const cheek = g === this.own && this.skin && much === 1 ? this.chart() : undefined;
     let at = 0;
     for (const side of [-1, 1]) for (let i = 0; i < DOTS; i++, at += 3) {
       const x = BALL.getX(i);
       let y = BALL.getY(i);
       let z = BALL.getZ(i);
       const [top, bottom] = [upper(look, x, side), lower(look, x, side)];
-      if (top - bottom < 0.08) z = -0.6;
-      else if (y > top || y < bottom) {
-        y = y > top ? top : bottom;
-        const left = 1 - x * x - y * y;
-        z = left > 0 ? sqrt(left) * (z < 0 ? -1 : 1) : 0;
+      if (top - bottom < 0.08 || closed(look) > 0.85) z = -2;
+      else {
+        // What the lids leave open: the whole column is squeezed between them, so the mesh never folds.
+        const rim = sqrt(max(0, 1 - x * x));
+        const [hi, lo] = [clamp(top, -rim, rim), clamp(bottom, -rim, rim)];
+        if (rim > 1e-3 && (hi < rim || lo > -rim)) {
+          y = lo + ((y + rim) / (2 * rim)) * max(0, hi - lo);
+          z = sqrt(max(0, 1 - x * x - y * y)) * (z < -1e-6 ? -1 : 1);
+        }
       }
-      const [px, pz] = [x * w, z * DEEP];
+      const [px, pz] = [x * w, z * DEEP * flat];
       pos[at] = side * this.x + ox + px * COS + side * pz * SIN;
       pos[at + 1] = y * h + oy;
-      // A killer's eyes float in the dark, a little before the black, or it would bite into them.
-      pos[at + 2] = pz * COS - side * px * SIN + (this.body.outfit.eyes.glow ? 0.007 : 0);
+      pos[at + 2] = pz * COS - side * px * SIN + (side < 0 ? left : right);
+      if (cheek && z >= -1e-6) pos[at + 2] = max(pos[at + 2], spot(cheek, pos[at], this.y + pos[at + 1])[0] - this.z + 0.0012);
       const [nx, ny, nz] = [x / w, y / h, z / DEEP];
       const long = hypot(nx, ny, nz) || 1;
       nor[at] = (nx * COS + side * nz * SIN) / long;
@@ -510,11 +536,23 @@ export class Face {
     }
   }
 
+  private chart(): Chart {
+    return chartOf(this.body.geometry, this.neck, this.y, this.x, this.h);
+  }
+
+  /** An eye that slides to one side goes round the head with it. A killer's float in the dark. */
+  private follow(side: number, ox: number, oy: number): number {
+    if (this.body.outfit.eyes.glow || (ox === 0 && oy === 0)) return 0;
+    const chart = this.chart();
+    const from = spot(chart, side * this.x, this.y)[0];
+    return clamp(spot(chart, side * this.x + ox, this.y + oy)[0] - from, -0.02, 0.02) + 0.001;
+  }
+
   /** Lids over the eyes, and the mouth, in the paint of the skin they lie on. */
   private flesh(look: Look): void {
     const g = this.skin!.geometry;
     const [pos, nor, col] = [g.getAttribute('position').array, g.getAttribute('normal').array, g.getAttribute('color').array];
-    const chart = chartOf(this.body.geometry, this.neck, this.y, this.x, this.h);
+    const chart = this.chart();
     const put = (n: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, shade: number) => {
       const c = spot(chart, x, y);
       const long = hypot(nx, ny, nz) || 1;
@@ -526,39 +564,54 @@ export class Face {
     const lift = 0.0014 + this.far * 0.0007;
 
     // --- Lids ---
-    const [w, h, deep] = [this.w * look.wide * 1.07, this.h * look.tall * 1.05, DEEP * 1.16 + lift * 0.5];
+    const [w, h, deep] = [this.w * look.wide * 1.07, this.h * look.tall * 1.05, (DEEP * 1.16 + lift * 0.5) * (1 - 0.8 * closed(look))];
     let n = 0;
     for (const side of [-1, 1]) for (const low of [false, true]) {
       const shut = low ? look.low : look.lid;
-      // The skin under this eye, so nothing of a brow or a beard gets into the lid.
-      const under = spot(chart, side * this.x, this.y + (low ? -0.4 : 0.4) * this.h);
-      for (let k = 0; k < 4; k++) FLESH[k] = k < 3 ? under[k + 1] : clamp(under[4], 3.2, 3.87);
+      // The clearest skin round this eye: right at it the paint is in the shade of the eye, which made lids look bruised.
+      let best = -1;
+      for (let k = 0; k < 8; k++) {
+        const near = spot(chart, side * this.x + Math.cos(k * 0.785) * this.w * 1.7, this.y + sin(k * 0.785) * this.h * 1.45);
+        const bright = near[1] + near[2] + near[3];
+        if (near[4] < 2 || near[4] > 3.95 || bright <= best) continue;
+        best = bright;
+        for (let n = 0; n < 4; n++) FLESH[n] = near[n + 1];
+      }
+      FLESH[3] = 3.8;
+      const slid = this.follow(side, look.dx * this.w, look.dy * this.h);
       for (const row of ROWS) for (let c = 0; c < COLS; c++, n++) {
         const x = sin(((c / (COLS - 1)) * 2 - 1) * (PI / 2));
         const rim = sqrt(max(0, 1 - x * x)) * (low ? -1 : 1);
         const [top, bottom] = [upper(look, x, side), lower(look, x, side)];
-        // An open lid is folded away at the rim.
-        const edge = low ? max(min(bottom, top), rim) : min(max(top, -abs(rim)), rim);
-        const y = edge + (rim - edge) * clamp(row, 0, 1);
+        const done = closed(look);
+        // An open lid is folded away at the rim. Shut, the lower one leaves room for the line between them, and the inside of
+        // the upper one fills it: a strip with a width of its own, or it would break into dots.
+        const line = 0.09 * done * sqrt(max(0, 1 - x * x));
+        const edge = low ? max(min(bottom, top) - line, rim) : min(max(top, -abs(rim)), rim);
+        const y = edge + (rim - edge) * clamp(row, 0, 1) - (!low && row < 0 ? line * 1.15 : 0);
         let z = sqrt(max(0, 1 - x * x - y * y));
-        if (row < 0) z *= 0.62;
+        if (row < 0) z *= low ? 0.62 : 0.62 + 0.36 * done;
         if (shut < 0.02) z = -0.45;
         const out = row > 1 ? 1.2 : 1;
         const [px, pz] = [x * w * out, z * deep];
         // The fold where two lids meet is the only line on the whole face.
-        const closed = clamp((look.lid + look.low - 1.2) / 0.6, 0, 1);
-        const shade = row <= 0 ? 0.76 - 0.44 * closed : row < 0.2 ? 0.94 - 0.24 * closed : 1;
+        const shade = row < 0 ? 0.88 - 0.5 * done : row === 0 ? 0.88 - (low ? 0.1 : 0.25) * done : row < 0.2 ? 0.97 - 0.05 * done : 1;
         const [X, Y] = [side * this.x + look.dx * this.w + px * COS + side * pz * SIN, this.y + y * h * out + look.dy * this.h];
-        let Z = this.z + pz * COS - side * px * SIN;
-        // Towards its rim the lid turns into the face it grows from: no edge, no line.
-        const melt = shut < 0.02 ? 1 : clamp(row, 0, 1) ** 2;
+        let Z = this.z + slid + pz * COS - side * px * SIN;
+        // Half shut, a lid keeps some roundness of its own: lit just like the face, the eye looked cut instead of closing.
+        const melt = shut < 0.02 ? 1 : max(0.4, 0.8 * done, clamp(row, 0, 1) ** 2);
         slope(chart, X, Y);
         // Never over what grows there: a beard, a brow, a fringe.
-        if (shut >= 0.02 && row >= 1) Z = min(spot(chart, X, Y)[0], this.z - side * px * SIN) + (row > 1 ? -0.0025 : max(lift, 0.0022));
+        if (shut >= 0.02 && row >= 1) Z = min(spot(chart, X, Y)[0], this.z + slid - side * px * SIN) + (row > 1 ? -0.0025 : max(lift, 0.0022));
+        else if (shut >= 0.02) Z = max(Z, spot(chart, X, Y)[0] + 0.0024);
+        // Shut, both lie flat in the face, without a ring round them, and the upper one over the lower one.
+        if (shut >= 0.02 && row <= 1) Z += (spot(chart, X, Y)[0] + 0.0026 - Z) * done;
+        if (low && row <= 0) Z -= 0.0012 * done;
         const [ax, ay, az] = [(x / w) * COS + side * (max(z, 0.1) / deep) * SIN, (y / h) * 0.7, (max(z, 0.1) / deep) * COS - side * (x / w) * SIN];
         const m = (1 - melt) / (hypot(ax, ay, az) || 1);
         put(n, X, Y, Z, ax * m + SLOPE[0] * melt, ay * m + SLOPE[1] * melt, az * m + SLOPE[2] * melt, shade);
-        col[n * 4] = FLESH[0] * shade; col[n * 4 + 1] = FLESH[1] * shade * (0.75 + 0.25 * shade); col[n * 4 + 2] = FLESH[2] * shade * (0.75 + 0.25 * shade); col[n * 4 + 3] = FLESH[3];
+        for (let k = 0; k < 3; k++) col[n * 4 + k] = FLESH[k] * shade;
+        col[n * 4 + 3] = FLESH[3];
       }
     }
 
@@ -566,60 +619,69 @@ export class Face {
     const u = this.x;
     const my = this.y + (chart.chin - this.y) * (MOUTH_AT[this.body.key] ?? 0.58);
     const big = MOUTH_SIZE[this.body.key] ?? 1;
+    const [beard, gone] = [this.body.key === '7', look.mouth <= 0.02];
     const W = max(look.mouth, 0.001) * u * big;
-    const there = clamp((look.mouth - 0.08) / 0.12, 0, 1);
+    const there = clamp((look.up + look.down - 0.04) / 0.16, 0, 1);
+    // The bearded man shows a lower lip under the dark, as drawn, or nobody could find his mouth.
+    if (beard) look = { ...look, down: look.down + 0.13 };
     const [U, D] = [max(look.up, 0.016) * u * big, min(max(look.down, 0.016) * u * big, (my - chart.chin) * 0.86)];
     const bend = (c: number) => look.smile * W * (c * c - 0.4);
     for (const [r, ring] of RINGS.entries()) for (let i = 0; i < ROUND; i++, n++) {
       const a = (i / ROUND) * PI * 2;
-      const [c, s] = [Math.cos(a), sin(a)];
+      // Rounder than an egg: full at the bottom and at the corners.
+      const [ca, sa] = [Math.cos(a), sin(a)];
+      const [c, s] = [ca, Math.sign(sa) * abs(sa) ** 0.86];
       const t = min(ring, 1);
       const tall = s > 0 ? U : D;
-      let x = c * W * t;
+      // Open, the jaw goes down and takes the corners in a little.
+      let x = c * W * t * (1 - 0.07 * max(0, -s) * clamp(D / W, 0, 1));
       let y = my + bend(c * t) + s * tall * t;
       if (r < 4) {
-        const z = spot(chart, x, y)[0] + lift;
+        const z = spot(chart, x, y)[0] + (gone ? -0.03 : lift);
         put(n, x, y, z, 0, 0, 1, 1);
-        // Dark, with a tongue lying at the bottom of a wide open one.
-        const tongue = clamp((-s * t - 0.25) * 2, 0, 1) * clamp((D / u - 0.25) * 2.5, 0, 1) * (1 - abs(c * t));
-        col[n * 4] = 0.022 + 0.17 * tongue; col[n * 4 + 1] = 0.007 + 0.028 * tongue; col[n * 4 + 2] = 0.008 + 0.03 * tongue; col[n * 4 + 3] = 0;
+        // A hollow: black under the upper lip, and further down and out the light still finds a little warm red.
+        const lit = (beard ? 0 : there) * clamp(t * 1.5 - 0.5, 0, 1) * clamp(0.35 - s * 0.75, 0, 1);
+        // Shut it is a crease in the skin, not a stroke of ink.
+        const crease = (1 - there) * (0.1 + 0.16 * t * t);
+        const skin = spot(chart, x, y);
+        col[n * 4] = 0.03 + 0.3 * lit + skin[1] ** 2 * crease; col[n * 4 + 1] = 0.01 + 0.075 * lit + skin[2] ** 2 * crease * 0.75; col[n * 4 + 2] = 0.009 + 0.06 * lit + skin[3] ** 2 * crease * 0.7; col[n * 4 + 3] = 0;
+        if (beard) {
+          const lip = clamp((-s * t - 0.12 - 0.3 * there) * 3.5, 0, 1) * (0.3 - 0.16 * t ** 3);
+          for (let k = 0; k < 3; k++) col[n * 4 + k] = col[n * 4 + k] * (1 - lip) + FLESH[k] ** 2 * lip;
+        }
         continue;
       }
-      // The lip: a soft roll of skin that runs out into the face.
+      // Its edge: skin that turns inwards, darker right at the dark, and nothing at all a finger further out.
       const [gx, gy] = [c / W, s / max(tall, W * 0.3)];
       const long = hypot(gx, gy) || 1;
-      const off = [0, 0.05, 0.17][r - 4] * u * there;
+      const off = [0, 0.045, 0.15][r - 4] * u * there;
       x += (gx / long) * off;
       y += (gy / long) * off;
-      const z = spot(chart, x, y)[0] + [0.02 * u + lift, 0.055 * u + lift, -0.02 * u][r - 4] * there;
-      const tip = [-0.5, 0.2, 0.55][r - 4];
-      put(n, x, y, z, (gx / long) * tip + (x / u) * 0.3, (gy / long) * tip, 1, [0.5, 0.86, 1][r - 4]);
-    }
-    // --- Teeth: one pale band, as blank as the eyes ---
-    for (let b = 0; b < BITE; b++) for (let c = 0; c < TOOTH; c++, n++) {
-      const a = ((c / (TOOTH - 1)) * 2 - 1) * 0.88;
-      const open = sqrt(1 - a * a);
-      const x = a * W;
-      const top = my + bend(a) + open * U * 0.8;
-      const deepest = my + bend(a) - open * D * 0.8;
-      const y = top + (deepest - top) * look.teeth * (b / (BITE - 1));
-      put(n, x, y, spot(chart, x, y)[0] + lift * 1.6 + (look.teeth > 0.05 ? 0.006 * u : -0.2 * u), a * 0.4, 0.1, 1, 1);
-      const pale = 0.6 - 0.18 * abs(a);
-      col[n * 4] = pale; col[n * 4 + 1] = pale * 0.95; col[n * 4 + 2] = pale * 0.86; col[n * 4 + 3] = 0;
+      const z = spot(chart, x, y)[0] + (gone ? -0.03 : r < 6 ? lift : -0.0015);
+      slope(chart, x, y);
+      const tip = [-0.55, -0.2, 0][r - 4] * there;
+      put(n, x, y, z, SLOPE[0] + (gx / long) * tip, SLOPE[1] + (gy / long) * tip, SLOPE[2], [0.72, 0.94, 1][r - 4]);
     }
     for (const name of ['position', 'normal', 'color']) g.getAttribute(name).needsUpdate = true;
   }
 }
 
+/** 0 open, 1 shut. */
+const closed = (l: Look) => clamp((l.lid + l.low - 1.2) / 0.6, 0, 1);
 /** The line the lids shut in. `side` tells which end is the inner one. */
 const line = (l: Look, x: number) => -0.12 + l.arch * (0.5 - x * x) * 0.8;
+/** The slope of a sad or an angry lid. */
+const tilt = (l: Look, x: number, side: number) => l.slant * -side * x * 0.6 * min(1, l.lid * 4) * (1 - 0.4 * l.lid);
 /** How far down the upper lid is, and how far up the lower one, on an eye that reaches from -1 to 1. */
 function upper(l: Look, x: number, side: number): number {
   const open = 1.12;
-  const t = open + (line(l, x) - open) * l.lid + l.slant * -side * x * 0.6 * min(1, l.lid * 4) * (1 - 0.4 * l.lid);
-  return min(t, 1.12);
+  const t = open + (line(l, x) - open) * l.lid + tilt(l, x, side);
+  // Its edge bends round the ball of the eye.
+  return min(t + 0.5 * (0.4 - x * x) * min(1, l.lid * 3) * (1 - l.lid), 1.12);
 }
 function lower(l: Look, x: number, side: number): number {
-  const b = -1.12 + (line(l, x) + l.arch * 0.35 * (1 - min(1, l.lid)) + 1.12) * l.low;
-  return min(b, upper(l, x, side) - 0.01);
+  // Shut, both follow one line.
+  const b = -1.12 + (line(l, x) + 1.12) * l.low + tilt(l, x, side) * closed(l);
+  const bow = l.arch > 0.2 ? 0.5 * (0.75 - x * x) : -0.6 * (0.4 - x * x);
+  return min(b + bow * min(1, l.low * 3) * (1 - l.low), upper(l, x, side) - 0.01);
 }

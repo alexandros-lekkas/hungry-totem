@@ -53,13 +53,21 @@ const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
 const SWING = 3;
 /** An elbow and a knee close no further than this, in radians between the two halves. */
 const SHUT = [0.62, 0.68];
+/** The shortest a standing leg may get, as a part of its length. */
+const FOLD = 0.55;
+/** The shortest an arm with a lantern gets while it hangs, as a part of its length. */
+const LAMP_ARM = 0.8;
 
 Motion.ground = (x, z, y) => {
   const at = floorAt(x, z, y - 0.1, 0.12).y;
   return Math.abs(at - y) < 0.5 ? at : y;
 };
 
-const EYE = new THREE.MeshStandardMaterial({ color: '#d6d4d0', emissive: '#ffffff', emissiveIntensity: 0.1, roughness: 0.6 });
+const EYE = new THREE.MeshStandardMaterial({ color: '#e2e0dc', emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 1 });
+// An even white, as drawn: the whole oval takes the light of its middle, or one half goes grey like a bead.
+EYE.onBeforeCompile = (s) => {
+  s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(mix(normal, vec3(0.0, 0.3, 0.95), 0.88));');
+};
 const GLOW = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.2, 1.0), fog: false });
 const GHOST = rimmed(new THREE.MeshStandardMaterial({ color: '#bfe0ff', emissive: '#6fa8e8', emissiveIntensity: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), 1.5);
 /** Your own body in your own view: it only throws a shadow. */
@@ -362,6 +370,7 @@ export class Person {
     const wide = 1 / Math.sqrt(tall);
     turnOf(HIP_Q, w[C.hp], w[C.hw], w[C.hr]);
     HIP_AT.set(w[C.hx], w[C.hy], w[C.hz]);
+    if (!loose) HIP_AT.y += this.room(w);
     this.set(HIPS, HIP_AT, HIP_Q);
     CHEST_Q.copy(HIP_Q).multiply(turnOf(TMP_Q, w[C.cp], w[C.cw], w[C.cr]));
     CHEST_AT.set(0, 0.12 * tall, 0).applyQuaternion(HIP_Q).add(HIP_AT);
@@ -403,6 +412,12 @@ export class Person {
       if (this.wasFirst || !Number.isFinite(hand.x)) hand.copy(TO);
       else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : 42, dt));
       this.shoulder(s, hand);
+      if (s && this.lampOut && !loose) {
+        // A lantern is heavy: its arm hangs with a soft bend, also where it is longer than most.
+        const long = LAMP_ARM * (this.along[ARM].long + this.along[FORE].long);
+        const [flat, drop] = [Math.hypot(hand.x - SHOULDER.x, hand.z - SHOULDER.z), SHOULDER.y - hand.y];
+        if (flat < long) hand.y -= Math.max(0, Math.sqrt(long * long - flat * flat) - drop) * step(0, 0.12, drop);
+      }
       this.clear(hand, 0.05, k);
       if (!s) this.grasp(hand, dt);
       POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
@@ -498,6 +513,20 @@ export class Person {
   /** Where a point of the resting body is now. */
   private at(out: THREE.Vector3, rest: THREE.Vector3, bone: number, q: THREE.Quaternion, at: THREE.Vector3): THREE.Vector3 {
     return out.copy(rest).sub(this.rest[bone]).multiply(this.bones[bone].scale).applyQuaternion(q).add(at);
+  }
+
+  /** How much higher the hips must be, or a leg that stands is folded so tightly that the knee comes through the clothes. */
+  private room(w: ArrayLike<number>): number {
+    const low = Math.min(w[C.fx + 1], w[C.gx + 1]);
+    let up = 0;
+    for (const s of [0, 1]) {
+      const a = s ? C.gx : C.fx;
+      this.at(FROM, this.rest[THIGH + s], HIPS, HIP_Q, HIP_AT);
+      const most = FOLD * (this.along[THIGH + s].long + this.along[SHIN + s].long);
+      const flat = Math.hypot(w[a] - FROM.x, w[a + 2] - FROM.z);
+      if (flat < most) up = Math.max(up, (Math.sqrt(most * most - flat * flat) + w[a + 1] - FROM.y) * step(0.22, 0.04, w[a + 1] - low));
+    }
+    return up;
   }
 
   private loose(bone: number, _at: THREE.Vector3, q: THREE.Quaternion, on: number, [pitch, roll]: Motion['hair']): void {

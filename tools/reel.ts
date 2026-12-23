@@ -237,7 +237,19 @@ for (const k of KILLERS) {
     [`${k}-run`]: { who: [k], secs: 4, show: [2, 2.6], step: walk(6.6) },
     [`${k}-swing`]: { who: [k], secs: 2.6, show: [0.96, 2.1], wide: 4.4, step: ([p], t, dt) => swing(p, t, dt, 0) },
     [`${k}-swing-run`]: { who: [k], secs: 2.6, show: [0.96, 2.1], wide: 4.4, step: ([p], t, dt) => swing(p, t, dt, 5) },
+    // The blow on somebody, at the usual distance and as close as bodies get.
+    ...Object.fromEntries(([['lands', 1.75], ['lands-near', 1.05]] as [string, number][]).map(([name, far]) => [`${k}-${name}`, {
+      who: [k, '4'], secs: 2.4, show: [1.18, 1.9], wide: 3.2, setup: ([a, b]: Player[]) => { a.z = -0.6; b.z = far - 0.6; b.yaw = Math.PI; },
+      step: ([a, b]: Player[], t: number, dt: number) => {
+        const was = a.swings;
+        swing(a, t, dt, 0);
+        if (a.swings > was) { knock(b, 0, 9.5); b.vy = 5.2; }
+        if (b.limp > 0) tumble(b, dt, Math.max(0, t - 1.3), 0, true); else { go(b, dt, 0); live(b, dt); }
+      },
+      mood: (i: number, _t: number, ps: Player[]) => ({ scared: i, look: ps[1 - i], world: { players: ps } as never }),
+    } satisfies Move])),
     [`${k}-stunned`]: { who: [k], secs: 4, show: [0.9, 3.4], step: ([p], t, dt) => { if (once(t, 1, dt)) { p.stun = 2; p.vz -= 2.5; } go(p, dt, 0, p.yaw, 12); live(p, dt); } },
+    [`${k}-win`]: { who: [k], secs: 5, show: [1, 4.4], step: stand, mood: (_i, t) => ({ scared: 0, act: t > 1.2 ? 'win' : undefined }) },
     [`${k}-hit`]: { who: [k], secs: 2, show: [0.95, 1.7], step: ([p], t, dt) => { if (once(t, 1, dt)) p.vz -= 2.2; go(p, dt, 0, p.yaw, 12); live(p, dt); } },
     [`fp-${k}-swing`]: { who: [k], secs: 2.6, show: [0.96, 2.1], fp: true, step: ([p], t, dt) => swing(p, t, dt, 0) },
     [`fp-${k}-walk`]: { who: [k], secs: 3, show: [1.5, 2.1], fp: true, step: walk(4.3) },

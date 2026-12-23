@@ -47,7 +47,7 @@ const SCENES: Record<string, Scene> = {
 export interface Take {
   who: string; what: string; secs: number; fps?: number; wide?: number; tall?: number; yaw?: number;
   /** Metres from the camera, seen as in the game. Otherwise a portrait: how much of the head and shoulders, in metres. */
-  away?: number; room?: number;
+  away?: number; room?: number; bare?: boolean;
 }
 let now: { p: Player; person: Person; take: Take; scene: Scene; time: number; head: number; world: World; hunter: Player; friend: Player; aim?: THREE.Vector3 } | undefined;
 const people = new Map<string, Person>();
@@ -108,6 +108,8 @@ function frame(): void {
 
 Object.assign(window, {
   scenes: Object.keys(SCENES),
+  /** For looking into a picture that is wrong. */
+  lab: { scene, cam, r, frame, THREE },
   async begin(take: Take): Promise<number> {
     const { who, wide = 260, tall = 260 } = take;
     r.setSize(wide, tall, false);
@@ -128,6 +130,8 @@ Object.assign(window, {
     const world = { phase: 'play', killerWait: 0, players: killer ? [p, friend] : [p, hunter, friend], items, sailing: 0, engine: 0 } as unknown as World;
     now = { p, person, take, scene: what, time: -(what.before ?? 1), head: 0.36 + 3.7 * (person.root.getObjectByName('eyes')!.children[0] as THREE.Mesh).geometry.boundingSphere!.radius, world, hunter, friend };
     while (now.time < 0) { tick(1 / 60); if (Math.random() < 0.1) frame(); }
+    // To see whether something covers the eyes.
+    if (take.bare) person.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.layers.disableAll(); });
     now.aim = undefined;
     frame();
     return Math.round(take.secs * (take.fps ?? 15));

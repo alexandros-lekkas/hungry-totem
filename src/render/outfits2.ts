@@ -587,7 +587,9 @@ const camper = (): Outfit => {
       { color: '#ffffff', painted: true, wrap: badge, on: 'head', fine: 0.62, shape: cap(shell) },
       { color: '#a02c3a', on: 'head', fine: 0.62, shape: cap(join(peak, orb([0, 0.278, 0], 0.022))) },
       ...rucksack(0.555, 1.28, cloth, ['#5f3b36', '#472a24', '#6f4740'], 0.735),
-      { color: '#8e929b', stuff: 'metal', on: 'chest', fine: 0.5, shape: melt(0.006, cut(drum([-0.29, 0.39, -0.24], 0.062, 0.055, 0.06, 1, 0.012), drum([-0.29, 0.435, -0.24], 0.062, 0.046, 0.051, 1, 0.01)), put(ring([0, 0, 0], 0.034, 0.01), [-0.355, 0.395, -0.24], [PI / 2, 0, 0])) },
+      // The cup leans on the side pocket of the bag, held by a loop of leather.
+      { color: '#8e929b', stuff: 'metal', on: 'chest', fine: 0.5, shape: melt(0.006, cut(drum([-0.302, 0.45, -0.32], 0.062, 0.055, 0.06, 1, 0.012), drum([-0.302, 0.495, -0.32], 0.062, 0.046, 0.051, 1, 0.01)), put(ring([0, 0, 0], 0.034, 0.01), [-0.367, 0.455, -0.32], [PI / 2, 0, 0])) },
+      { color: '#472a24', stuff: 'leather', on: 'chest', fine: 0.5, shape: both(drum([-0.302, 0.45, -0.32], 0.014, 0.064, 0.064, 1, 0.005), (x, _y, z) => 0.05 - hypot(x + 0.302, z + 0.32)) },
     ],
     paint: drawn(0.35, (c, back) => {
       // Shirt below, then the cap, then the shorts off to the side.

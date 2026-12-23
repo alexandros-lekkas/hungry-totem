@@ -2,10 +2,10 @@
   <path d="M8 2h48l1 12 5 48-3 2H5l-3-2z" fill="#19141b"/>
   <path d="M10 3h44l5 41H5z" fill="#a5959c"/>
   <path d="M4 45h56l1 16-2 2H5l-2-2z" fill="#8b7b85"/>
-  <path d="M8 23l20 5v13l-3 3H9l-2-3zM56 23l-20 5v13l3 3h16l2-3z" fill="#08070a"/>
+  <path d="M8 24h20v17l-3 3H9l-2-3zM56 24H36v17l3 3h16l2-3z" fill="#08070a"/>
   <path d="M28 26h8l3 18H25z" fill="#bcacb0"/>
-  <path d="M7 15l23 8h4l23-8 1 9-22 7h-8L6 24z" fill="#c9babb"/>
-  <path d="M27 21l3 9" stroke="#19141b" stroke-width="2"/>
+  <path d="M7 16h50l1 9-21 1h-10L6 25z" fill="#c9babb"/>
+  <path d="M24 17l4 9" stroke="#19141b" stroke-width="2"/>
   <path d="M20 48h24l8 9v3H12v-3z" fill="#08070a"/>
   <path d="M15 58h34l2 6H13z" fill="#c9babb"/>
   <path d="M43 58l-2 6" stroke="#19141b" stroke-width="1.500"/>

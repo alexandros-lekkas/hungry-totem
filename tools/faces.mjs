@@ -52,7 +52,7 @@ const films = [];
 for (const [who, what] of takes) {
   const dir = join(temp, `${films.length}`);
   mkdirSync(dir);
-  const n = await page.evaluate((t) => window.begin(t), { who, what, secs, fps: FPS, wide: size, tall: size, away: Number(opt('away', 0)), room: Number(opt('room', 1)), yaw: Number(opt('yaw', 0.1)) });
+  const n = await page.evaluate((t) => window.begin(t), { who, what, secs, fps: FPS, wide: size, tall: size, away: Number(opt('away', 0)), room: Number(opt('room', 1)), yaw: Number(opt('yaw', 0.1)), bare: args.includes('--bare') });
   for (let f = 0; f < n; f++) writeFileSync(join(dir, `${String(f).padStart(3, '0')}.jpg`), Buffer.from((await page.evaluate(() => window.next())).split(',')[1], 'base64'));
   const pick = Array.from({ length: 8 }, (_, k) => join(dir, `${String(Math.min(n - 1, Math.round(FPS * 0.5 + (k / 7) * (n - 1 - FPS * 0.6)))).padStart(3, '0')}.jpg`));
   run('montage', [...pick, '-tile', '8x1', '-geometry', '+2+2', '-background', '#111', join(out, `strip-${String(films.length + 1).padStart(2, '0')}.jpg`)]);
@@ -65,6 +65,8 @@ const joined = films.length > 1 ? `${films.map((_, k) => `[${k}]`).join('')}xsta
 const name = `${opt('name', opt('set', 'first'))}.gif`;
 run('ffmpeg', ['-y', '-v', 'error', ...films.flatMap((d) => ['-framerate', String(FPS), '-i', join(d, '%03d.jpg')]), '-filter_complex', `${joined},split[a][b];[a]palettegen=max_colors=${opt('colors', 128)}[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, join(out, name)]);
 run('montage', [...films.map((_, i) => join(out, `strip-${String(i + 1).padStart(2, '0')}.jpg`)), '-tile', '1x', '-geometry', '+0+2', '-background', '#111', join(out, 'strips.jpg')]);
+// The same film with all its colours: a GIF's 256 lose the rarer skins.
+run('ffmpeg', ['-y', '-v', 'error', ...films.flatMap((d) => ['-framerate', String(FPS), '-i', join(d, '%03d.jpg')]), '-filter_complex', joined, '-crf', '10', '-pix_fmt', 'yuv444p', join(out, name.replace('.gif', '.mp4'))]);
 writeFileSync(join(out, 'strips.json'), JSON.stringify(takes));
 console.log(join(out, name), `${(statSync(join(out, name)).size / 1e6).toFixed(1)} MB`);
 rmSync(temp, { recursive: true, force: true });

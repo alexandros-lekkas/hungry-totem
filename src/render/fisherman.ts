@@ -30,11 +30,11 @@ function paint(c: C, back: boolean): void {
   c.fillStyle = '#ffffff'; c.fillRect(-0.9, 0, 1.8, 1.8);
   const [brown, pale, dark] = ['112,92,72', '255,246,226', '54,42,33'];
   if (!back) {
-    stains(c, -0.9, 0.05, 0.9, 1.36, 130, brown, 0.12, 0.3, 3); stains(c, -0.9, 0.1, 0.9, 0.62, 80, dark, 0.1, 0.3, 200); stains(c, -0.9, 0.2, 0.9, 1.36, 70, pale, 0.09, 0.28, 400);
+    stains(c, -0.9, 0.05, 0.9, 1.36, 130, brown, 0.12, 0.3, 3); stains(c, -0.9, 0.1, 0.9, 0.62, 60, dark, 0.1, 0.18, 200); stains(c, -0.9, 0.2, 0.9, 1.36, 70, pale, 0.09, 0.28, 400);
     // The skirt hangs in long folds and is darkest at its hem.
-    for (let i = 0; i < 26; i++) { const x = -0.88 + i * 0.07 + rand(i) * 0.03, b = (rand(i + 30) - 0.5) * 0.05; fold(c, [[x, 0.8], [x + b * 0.4, 0.62], [x + b, 0.42], [x + b * 1.3, 0.2 + rand(i + 7) * 0.15]], 0.014 + rand(i + 60) * 0.016, 0.75); }
+    for (let i = 0; i < 12; i++) { const x = -0.86 + i * 0.15 + rand(i) * 0.06, b = (rand(i + 30) - 0.5) * 0.1; fold(c, [[x, 0.8], [x + b * 0.4, 0.62], [x + b, 0.42], [x + b * 1.3, 0.2 + rand(i + 7) * 0.15]], 0.03 + rand(i + 60) * 0.03, 0.6); }
     // Coat and shirt: drawn in at the belt, pulled from the armpits.
-    for (let i = 0; i < 24; i++) { const x = -0.86 + i * 0.075; fold(c, [[x, 0.84], [x + 0.012, 0.9], [x + (rand(i + 5) - 0.5) * 0.07, 0.96 + rand(i) * 0.08]], 0.01 + 0.01 * rand(i + 2), 0.8); }
+    for (let i = 0; i < 13; i++) { const x = -0.86 + i * 0.14 + rand(i + 11) * 0.05; fold(c, [[x, 0.84], [x + 0.012, 0.9], [x + (rand(i + 5) - 0.5) * 0.07, 0.96 + rand(i) * 0.08]], 0.016 + 0.016 * rand(i + 2), 0.7); }
     for (const s of [-1, 1]) for (let i = 0; i < 5; i++) fold(c, [[s * 0.43, 1.16 - i * 0.05], [s * 0.34, 1.13 - i * 0.055], [s * (0.24 - 0.02 * i), 1.15 - i * 0.07]], 0.014, 0.8);
     // Down his back, one seam; on each side another.
     for (const x of [-0.45, 0.45]) { c.strokeStyle = 'rgba(50,38,30,.7)'; c.lineWidth = 0.004; c.beginPath(); c.moveTo(x, 0.84); c.lineTo(x * 0.98, 1.2); c.stroke(); stitch(c, [x + 0.012, 0.85], [x * 0.98 + 0.012, 1.2], 0.022, 0.0035, 'rgba(58,45,35,.8)'); }
@@ -50,6 +50,8 @@ function paint(c: C, back: boolean): void {
     for (let i = 0; i < 8; i++) { const y = 0.3 + i * 0.035; for (const h of [-1, 1]) fold(c, [[o + h * 0.03, y], [o + h * (0.14 + 0.05 * rand(i)), y + 0.02 * Math.sin(i * 2 + h)], [o + h * (0.28 + 0.1 * rand(i + 4)), y + 0.012]], 0.009 + 0.008 * rand(i + 20 + h), 0.8); }
     // The caps are patches, sewn on over the shoulder.
     for (const x of [-0.2, 0.17]) { c.strokeStyle = 'rgba(46,35,27,.75)'; c.lineWidth = 0.004; c.beginPath(); c.moveTo(o + x, 0.66); c.lineTo(o + x * 1.1, 0.92); c.stroke(); stitch(c, [o + x + 0.012, 0.67], [o + x * 1.1 + 0.012, 0.92], 0.024, 0.004, 'rgba(190,170,138,.9)'); }
+    // A square patch on top of each shoulder, and creases round it: this is what fills the screen when he strikes.
+    c.save(); c.translate(o + s * 0.1, 0.75); c.rotate(0.12 * s); c.fillStyle = 'rgba(92,74,56,.2)'; c.fillRect(-0.055, -0.05, 0.11, 0.1); for (const [a, b] of [[[-0.055, -0.05], [0.055, -0.05]], [[0.055, -0.05], [0.055, 0.05]], [[0.055, 0.05], [-0.055, 0.05]], [[-0.055, 0.05], [-0.055, -0.05]]] as [P2, P2][]) stitch(c, a, b, 0.02, 0.0045, 'rgba(48,37,29,.9)'); c.restore();
     // Hood: folds fall from the crown to the shoulder.
     for (let i = 0; i < 9; i++) { const x = s * (0.3 + i * 0.065); fold(c, [[x, 1.72 - 0.03 * i], [x + s * 0.02 * rand(i), 1.58], [x + s * (0.03 + 0.03 * rand(i + 3)), 1.42], [x + s * 0.05, 1.28]], 0.012 + 0.012 * rand(i + 40), 0.6); }
     c.strokeStyle = 'rgba(46,35,27,.6)'; c.lineWidth = 0.004; c.beginPath(); c.moveTo(s * 0.62, 1.74); c.lineTo(s * 0.6, 1.4); c.stroke(); stitch(c, [s * 0.61, 1.73], [s * 0.59, 1.41], 0.024, 0.004, 'rgba(58,45,35,.75)');
