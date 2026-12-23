@@ -17,7 +17,7 @@ import { View } from './render/view';
 import { breathe } from './render/warm';
 import { Loading } from './loading';
 import { mended } from './mended';
-import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
@@ -74,7 +74,7 @@ let clock = performance.now();
 let owed = 0;
 /** Voice chat. It looks after itself, buttons included. */
 const voice = new Voice({
-  around: () => ({ lobby, session, playing: playing && !finished }),
+  around: () => ({ lobby, session, loading, playing: playing && !finished }),
   dip: (to) => sound.dip(to),
   see: (x, y, z) => view.spot(x, y, z),
   talkers: view.talkers,
@@ -505,6 +505,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   fillRoom([member()]);
   stage.setFriends([member()]);
   $('start').hidden = !hosting;
+  fillBots(hosting ? 1 : SEATS);
   $('wait').textContent = hosting ? '' : 'Finding your friend';
   $('wait').classList.toggle('busy', !hosting);
   history.replaceState(history.state, '', `#${code}`);
@@ -520,6 +521,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     members(list, running) {
       fillRoom(list);
       stage.setFriends(list);
+      fillBots(running ? SEATS : list.length);
       $('wait').classList.remove('busy');
       const hosting = !lobby || lobby.hosting;
       if (!hosting) $('wait').textContent = running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';

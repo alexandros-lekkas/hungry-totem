@@ -110,6 +110,8 @@ body[data-stage=menu] #self { opacity: 1; }
 
 /* In the room the microphone beside Leave and the one on your own name do this already. */
 body:has(#menu:not([hidden])) #mic { display: none; }
+/* Those who come along without a person */
+#bots { --icon: 30px; display: flex; gap: 6px; margin: -6px 0 0 calc(var(--p) + 27px); color: var(--ui-paper); filter: drop-shadow(0 2px 2px #000a); }
 /* The code, and the one way to bring somebody here */
 #room { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #code { user-select: text; -webkit-user-select: text; }

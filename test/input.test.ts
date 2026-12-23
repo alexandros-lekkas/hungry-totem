@@ -166,6 +166,21 @@ describe('a browser that will not lock the mouse', () => {
     expect(doc.pointerLockElement).toBe(canvas);
     expect(c.active).toBe(true);
   });
+  it('plays at once for a friend who did not press Start, and the click that catches the mouse counts', async () => {
+    vi.stubGlobal('navigator', { getGamepads: () => pads, userActivation: { isActive: false } });
+    const { c, seen, canvas } = await start(false);
+    expect(c.active).toBe(true);
+    expect(seen).not.toContain(false);
+    key('keydown', 'KeyW');
+    Object.assign(canvas, { requestPointerLock: async () => { doc.pointerLockElement = canvas; fire('pointerlockchange'); } });
+    fire('mousedown', { button: 0 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(doc.pointerLockElement).toBe(canvas);
+    const input = c.read();
+    expect(input.act).toBe(true);
+    expect(Math.hypot(input.mx, input.mz)).toBeCloseTo(1);
+    expect(c.read().act).toBe(false);
+  });
   it('stays paused in a window behind others', async () => {
     doc.hasFocus = () => false;
     const { c } = await start(false);

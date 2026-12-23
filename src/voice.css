@@ -3,7 +3,16 @@
 #mic { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top)); right: calc(max(20px, env(safe-area-inset-right)) + 78px); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper, #ffe9c4); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
 .playing #mic { right: calc(max(20px, env(safe-area-inset-right)) + 228px); }
 #mic.muted { background: var(--ui-blood, #dc5444); color: #fff; --cross: #fff; }
-#mic.deaf, #mic.waits { opacity: 0.6; }
+#mic.waits { opacity: 0.6; }
+/* The browser asks whether we may. */
+#mic.asks, .voice[data-mic=ask] .ui-icon { animation: mic-asks 0.9s ease-in-out infinite alternate; }
+/* Off or blocked is red, in the room as in the match. */
+.btn.round.voice:is([data-mic=off], [data-mic=no]) { isolation: isolate; --cross: #fff; }
+.btn.round.voice:is([data-mic=off], [data-mic=no])::before { content: ''; position: absolute; z-index: -1; inset: 9px; border-radius: 50%; background: var(--ui-blood, #dc5444); }
+/* A friend talks, and I would not hear it. */
+.voice.calls .ui-icon { animation: mic-asks 0.7s ease-in-out infinite alternate; }
+@keyframes mic-asks { from { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { #mic.asks, .voice .ui-icon.ui-icon { animation: none; } }
 #mic kbd { position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: var(--ui-paper, #ffe9c4); color: var(--ui-ink, #3f2016); font: 700 14px/22px Cabin, sans-serif; text-align: center; }
 .fingers #mic kbd { display: none; }
 

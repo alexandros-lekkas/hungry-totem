@@ -21,6 +21,7 @@ const mouse = (d: string) => `<path d="${d}" fill="currentColor" stroke-width="1
 const HAND = '<path d="M14.5 28.5l-1-13c-.2-4.3 5.3-4.3 5.7-.3l.8 6-.3-12.7c0-4.3 6-4.3 6.2 0l.4 12.2 1.2-11c.5-4.2 6-3.6 5.9.6l-.5 11.5 1.7-6.3c1-3.7 5.9-2.7 5.4 1l-2 14.5c-1 7-5.5 11.5-12.5 11.5-6.5 0-9.7-2.7-12.5-7.5L6.5 27c-1.8-3.5 2.5-5.6 4.8-2.8z" fill="currentColor" stroke-width="1.5"/>';
 
 const SIGNS = {
+  bot: '<path d="M24 5.5v7" stroke-width="4.5"/><path d="M15 13h18a6.5 6.5 0 0 1 6.5 6.5V32a6.5 6.5 0 0 1-6.5 6.5H15A6.5 6.5 0 0 1 8.500 32V19.5A6.5 6.5 0 0 1 15 13z" fill="currentColor" stroke-width="3"/><g fill="#33191a" stroke="none"><circle cx="18" cy="25.5" r="3.8"/><circle cx="30" cy="25.5" r="3.8"/></g>',
   sound: `${SPEAKER}<path d="M33 18c2.7 3.5 2.7 8.5 0 12M39.5 12c5.3 7 5.3 17 0 24"/>`,
   mute: `${SPEAKER}<path d="M34.5 19l9 10M43.5 19l-9 10"/>`,
   copy: '<path d="M12 31.5H10.5a4.5 4.5 0 0 1-4.5-4.5V11A4.5 4.5 0 0 1 10.5 6.5H27A4.5 4.5 0 0 1 31.5 11v1"/><path d="M21.5 19l17-.8a3 3 0 0 1 3 3l-.6 17.3a3 3 0 0 1-3 3l-16.4.3a3 3 0 0 1-3-3v-16.8a3 3 0 0 1 3-3z" fill="currentColor" stroke-width="3"/>',

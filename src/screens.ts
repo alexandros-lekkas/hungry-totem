@@ -11,6 +11,15 @@ export const LOOKS = 8;
 /** A match never has fewer people than this; computer players fill the rest. */
 export const SEATS = 5;
 
+/** One small machine for every computer player who will come along. */
+export function fillBots(people: number): void {
+  const n = Math.max(0, SEATS - people);
+  const row = $('bots');
+  row.hidden = !n;
+  row.ariaLabel = `${n} computer player${n === 1 ? '' : 's'}`;
+  row.innerHTML = icon('bot').repeat(n);
+}
+
 /** What the pause screen says about the keys. */
 const KEYS: [keys: Deed[], does: string][] = [
   [['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Move'], [['ShiftLeft'], 'Run'], [['Space'], 'Jump'], [['Click'], 'Hit'], [['Grab'], 'Grab'], [['KeyE'], 'Use'],

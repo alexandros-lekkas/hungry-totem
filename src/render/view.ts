@@ -395,6 +395,8 @@ export class View {
       if (i === me && p.role === 'killer') person.root.position.y -= this.guises.crouch;
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
+      // A computer player has a machine where friends have their face. The killer is not told: it would say whom to go for.
+      tag.userData.bot?.(p.bot && mine?.role !== 'killer');
       tag.visible = !this.still?.film && person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
@@ -778,6 +780,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
   canvas.height = 64;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
+  let shows: ((bot: boolean) => void) | undefined;
   if (text) {
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
     c.font = '400 31px Stranded, Cabin';
@@ -790,6 +793,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
     c.strokeText(text, left + 52, 43, 230);
     c.fillText(text, left + 52, 43, 230);
     const image = picture(face(look));
+    let bot = false;
     const draw = () => {
       c.save();
       c.beginPath();
@@ -797,15 +801,29 @@ function nameTag(text: string, look: number): THREE.Sprite {
       c.fillStyle = '#26364a';
       c.fill();
       c.clip();
-      c.drawImage(image, left + 1, 11, 42, 42);
+      if (bot) {
+        c.fillStyle = '#ffe9c4';
+        c.fillRect(left + 20.5, 15, 3, 6);
+        c.beginPath();
+        c.roundRect(left + 9, 20, 26, 23, 6);
+        c.fill();
+        c.fillStyle = '#26364a';
+        for (const x of [16.5, 27.5]) {
+          c.beginPath();
+          c.arc(left + x, 31, 3, 0, 7);
+          c.fill();
+        }
+      } else if (image.complete && image.naturalWidth) c.drawImage(image, left + 1, 11, 42, 42);
       c.restore();
       map.needsUpdate = true;
     };
     if (image.complete && image.naturalWidth) draw();
     else image.addEventListener('load', draw, { once: true });
+    shows = (is) => { if (is !== bot) { bot = is; draw(); } };
   }
   // Dimmer than white, so names do not shine like lamps.
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#d8d8d8', depthWrite: false, transparent: true, fog: false }));
+  sprite.userData.bot = shows;
   sprite.scale.set(1.75, 0.35, 1);
   return sprite;
 }

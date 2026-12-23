@@ -113,11 +113,15 @@ export class Controls {
     });
     document.addEventListener('mouseleave', () => (this.side = 0));
     document.addEventListener('pointerlockchange', () => {
+      // The mouse was free in the middle of playing and is caught now: the click that did it counts, and what is held stays held.
+      const goesOn = this.loose && !!document.pointerLockElement;
       this.padded = false;
       if (document.pointerLockElement) this.denied = false;
       this.setLoose(false);
-      this.down.clear();
-      this.taps.clear();
+      if (!goesOn) {
+        this.down.clear();
+        this.taps.clear();
+      }
       this.onLock(this.active);
     });
     if (this.touch) this.fingers = new Touch(canvas, this);
@@ -166,10 +170,13 @@ export class Controls {
     }
     const nth = ++this.asking;
     const settled = () => nth !== this.asking || !this.playing || this.forced || this.padded || document.pointerLockElement === this.canvas;
-    if (this.denied) this.setLoose(true);
+    // A friend pressed Start. Nobody clicked here just now, and without that browsers keep the mouse free: play at once, the first click catches it.
+    const unasked = navigator.userActivation?.isActive === false && document.hasFocus();
+    if (this.denied || unasked) this.setLoose(true);
+    if (unasked) this.onLock(true);
     await this.ask();
     // Chrome refuses for about a second after Escape. Others say nothing at all, or lock a moment later.
-    for (const wait of this.denied ? [] : [300, 1200, 300]) {
+    for (const wait of this.denied || unasked ? [] : [300, 1200, 300]) {
       if (settled()) break;
       this.onLock(this.active);
       await new Promise((done) => setTimeout(done, wait));

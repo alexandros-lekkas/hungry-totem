@@ -50,7 +50,7 @@
     const now = safe(() => world()?.phase, 'menu');
     if (now === phase) return;
     phase = now;
-    log('phase', { phase, map: safe(() => world().map), players: safe(() => world().players.length) });
+    log('phase', { phase, map: safe(() => world().map), players: safe(() => world().players.length), voice: safe(() => { const v = window.game().voice; return { on: v.on, muted: v.muted, mic: !!v.insides.mic, problem: v.problem, friends: [...v.friends.values()].map((f) => (f.says.on ? (f.says.muted ? 'muted' : 'on') : 'off')).join() }; }) });
   };
   let frames = [];
   let before = 0;

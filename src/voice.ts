@@ -21,13 +21,17 @@ export const FAR = 25;
 /** Sending starts a little before anyone could hear it and stops a little after, so no word loses its beginning. */
 const START = FAR + 4;
 const STOP = FAR + 7;
+/** Until a match begins voices carry everywhere. Then they sink into the distance over this many seconds, so that one hears friends go. */
+export const SETTLE = 6;
+/** Whoever still loads hears that later, and gets everything so much longer. */
+const LATE = 6;
 /** In bits per second. Plenty for speech. */
 const RATE = 24000;
 
 /** Told to everyone in the room, so nobody sends to a person who is not listening. */
 export interface Says { on: boolean; muted: boolean }
 type Body = Pick<Player, 'x' | 'y' | 'z' | 'status'>;
-type Place = Pick<World, 'phase'> & { players: readonly Body[] };
+type Place = Pick<World, 'phase'> & { lesson?: unknown } & { players: readonly Body[] };
 
 /** Loudness from 0 to 1. It falls gently at first and arrives at nothing without a step. */
 export function loudness(distance: number): number {
@@ -36,6 +40,8 @@ export function loudness(distance: number): number {
 }
 /** Height counts for more, as with every other sound. */
 const apart = (a: Body, b: Body) => Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 1.5);
+/** The lesson, and the picture that says who you are: nobody has gone anywhere yet. */
+const early = (w: Place) => w.phase === 'reveal' || !!w.lesson;
 const gone = (p: Body) => p.status === 'ghost' || p.status === 'escaped';
 
 /**
@@ -49,12 +55,25 @@ export function hears(listener: number, speaker: number, world?: Place): 'no' | 
   if (world.phase === 'over') return 'plain';
   // Those who are out of the match talk among themselves. They may listen to the living, but not warn them.
   if (gone(from)) return gone(to) ? 'plain' : 'no';
-  return 'placed';
+  return early(world) ? 'plain' : 'placed';
 }
 
-/** Is it worth sending my voice there? `already` keeps it from switching back and forth on the edge. */
-export function shouldSend(listener: number, speaker: number, world: Place | undefined, already = false): boolean {
+/** How much distance counts, from 0 to 1, so many seconds into the match. */
+export function settled(seconds: number): number {
+  const t = Math.min(1, Math.max(0, seconds / SETTLE));
+  return t * t * (3 - 2 * t);
+}
+/** On the way from loud everywhere to where they stand. First one hears which way they went, and then how far. */
+export function sinking(to: { gain: number; pan: number; tune: number }, much: number): { gain: number; pan: number; tune: number } {
+  return { gain: PLAIN + (to.gain - PLAIN) * much, pan: to.pan * Math.min(1, much * 3), tune: 14000 * (to.tune / 14000) ** much };
+}
+/** How loud a voice is that comes from nowhere. */
+const PLAIN = 0.9;
+
+/** Is it worth sending my voice there? `already` keeps it from switching back and forth on the edge. `wide`: the match has just begun, and voices still carry. */
+export function shouldSend(listener: number, speaker: number, world: Place | undefined, already = false, wide = false): boolean {
   const how = hears(listener, speaker, world);
+  if (how === 'placed' && wide) return true;
   if (how !== 'placed') return how === 'plain';
   return apart(world!.players[listener], world!.players[speaker]) < (already ? STOP : START);
 }
@@ -74,8 +93,8 @@ export function mouthpiece(ctx: BaseAudioContext, volume: number): { into: Audio
 }
 
 /** Everything that has to be true before a single sound leaves for a friend. */
-export function sends(me: Says & { mic: boolean; seat: number }, friend: { says: Says; known: boolean; seat: number }, world: Place | undefined, already = false): boolean {
-  return me.mic && me.on && !me.muted && friend.known && friend.says.on && shouldSend(friend.seat, me.seat, world, already);
+export function sends(me: Says & { mic: boolean; seat: number }, friend: { says: Says; known: boolean; seat: number }, world: Place | undefined, already = false, wide = false): boolean {
+  return me.mic && me.on && !me.muted && friend.known && friend.says.on && shouldSend(friend.seat, me.seat, world, already, wide);
 }
 
 /** What distance and direction make of a voice. `wall` goes from 0 to 1. The same sums as the game's other sounds. */
@@ -103,6 +122,8 @@ const MIC = '<path d="M24 6.5c4 0 6.3 2.6 6.3 6.3v9c0 3.8-2.3 6.4-6.3 6.4s-6.3-2
 const ICON = {
   mic: svg(MIC),
   off: svg(`${MIC}<path d="M8 7l32 34" stroke="var(--ui-edge, #24161a)" stroke-width="11"/><path d="M8 7l32 34" stroke="var(--cross, #dc5444)" stroke-width="5.8"/>`),
+  /** Blocked, or there is none. */
+  no: svg(`${MIC}<path d="M8 7l32 34" stroke="var(--ui-edge, #24161a)" stroke-width="11"/><path d="M8 7l32 34" stroke="var(--cross, #dc5444)" stroke-width="5.8"/><path d="M39.5 4.5v11M39.5 23.5v.2" stroke="var(--ui-edge, #24161a)" stroke-width="13"/><path d="M39.5 4.5v11M39.5 23.5v.2" stroke="#ffd772" stroke-width="6.5"/>`),
   ear: svg('<path d="M13 19.5C13 11.5 17.5 7 24 7s11 4.5 11 11.5c0 8.5-7.5 9-7.5 16 0 7-8.5 9-11.5 3.5M19.5 20c0-7.5 9-7.5 9-.5"/>'),
 };
 
@@ -202,6 +223,8 @@ export interface Around {
   session?: Session;
   /** In a match and looking at it, with no results on screen. */
   playing: boolean;
+  /** The loading picture is still up. */
+  loading?: boolean;
 }
 export interface Parts {
   around(): Around;
@@ -259,7 +282,7 @@ export class Voice {
     byId('quit')?.before(this.list);
     byId('hud')?.append(this.signs);
     document.body.append(this.badge);
-    this.badge.onclick = () => { if (!settings.push) this.mute(!this.muted); };
+    this.badge.onclick = () => { if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); };
     // Phones have no key to hold down, so they hold the picture.
     this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
     this.badge.onpointerup = this.badge.onpointercancel = () => this.talk(false);
@@ -317,7 +340,12 @@ export class Voice {
   /** Nothing leaves this browser: muted, or the key to talk is not down. */
   private get shut(): boolean { return settings.push ? !this.pressing : this.muted; }
   private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
-    if (meant(e) !== 'KeyT' || !this.on || !this.room) return;
+    if (meant(e) !== 'KeyT' || !this.room) return;
+    if (!this.on || this.problem) {
+      // Off or blocked: the same key asks for the microphone, wherever its picture says so.
+      if (down && !this.badge.hidden && this.parts.around().session) this.on ? void this.take() : this.turn(true);
+      return;
+    }
     if (settings.push) this.talk(down);
     else if (down) this.mute(!this.muted);
   }
@@ -468,6 +496,8 @@ export class Voice {
       const says: Says = { on: this.on, muted: this.muted || !this.mic };
       void action.send(says as any, peer ? { target: peer } : undefined).catch(() => undefined);
     };
+    this.gathered = -Infinity;
+    this.sawStart = false;
     this.leaveRoom = [
       action.onMessage((m: unknown, { peerId }: { peerId: string }) => {
         const says = (m && typeof m === 'object' ? m : {}) as Partial<Says>;
@@ -502,12 +532,43 @@ export class Voice {
     return this.parts.around().session?.me ?? -1;
   }
 
+  /** The last moment all of us sat in the room, with no match on. */
+  private gathered = -Infinity;
+  /** The match has places for us, and I have not seen it yet. Until then we go on talking as in the room. */
+  private get between(): boolean {
+    return !this.parts.around().session && performance.now() - this.gathered < 15000;
+  }
+  private seatOf(f: Friend): number {
+    return this.between ? -1 : f.seat;
+  }
+
+  /** I saw this match before it began. Whoever comes back in the middle of one hears everybody where they are. */
+  private sawStart = false;
+  /** When it began, and when I first saw it. */
+  private startAt = 0;
+  private seenAt = 0;
+  private watchStart(world: World | undefined, loading: boolean, now: number): void {
+    if (!world || world.phase === 'over') this.sawStart = false;
+    else if (early(world)) {
+      this.sawStart = true;
+      this.startAt = this.seenAt = 0;
+    } else if (this.sawStart) {
+      this.startAt ||= now;
+      if (!loading) this.seenAt ||= now;
+    }
+  }
+  /** How much distance counts by now. */
+  private distance(now: number): number {
+    return !this.sawStart ? 1 : this.seenAt ? settled((now - this.seenAt) / 1000) : 0;
+  }
+
   /** Opens and closes the line to each friend. Once open it stays, and is only filled or left empty: that is instant. */
   private send(): void {
     const world = this.parts.around().session?.world;
     const me = { mic: !!this.mic, on: this.on, muted: this.shut, seat: this.seat };
+    const wide = this.sawStart && (!this.startAt || performance.now() - this.startAt < (SETTLE + LATE) * 1000);
     for (const f of this.friends.values()) {
-      const want = sends(me, f, world, f.sending);
+      const want = sends(me, { says: f.says, known: f.known, seat: this.seatOf(f) }, world, f.sending, wide);
       if (want === f.sending) continue;
       f.sending = want;
       if (f.line === 'open') void f.sender!.replaceTrack(want ? this.mic! : null).catch(() => undefined);
@@ -568,8 +629,8 @@ export class Voice {
   }
 
   private place(f: Friend, h: Heard, world: World | undefined, me: number, now: number): void {
-    const how = f.known && !f.silenced && f.says.on ? hears(me, f.seat, world) : 'no';
-    let [gain, pan, tune] = [how === 'plain' ? 0.9 : 0, 0, 14000];
+    const how = f.known && !f.silenced && f.says.on ? hears(me, this.seatOf(f), world) : 'no';
+    let [gain, pan, tune] = [how === 'plain' ? PLAIN : 0, 0, 14000];
     if (how === 'placed') {
       const [ear, from] = [world!.players[me], world!.players[f.seat]];
       const d = apart(ear, from);
@@ -578,7 +639,7 @@ export class Voice {
         h.wall = h.wallAt < 0 ? blocked : h.wall + (blocked - h.wall) * 0.6;
         h.wallAt = now;
       } else if (d <= 2) h.wall *= 0.9;
-      ({ gain, pan, tune } = placed(ear, from, h.wall));
+      ({ gain, pan, tune } = sinking(placed(ear, from, h.wall), this.distance(now)));
     }
     h.loud = gain;
     const t = this.ctx!.currentTime;
@@ -590,7 +651,7 @@ export class Voice {
   // --- All the time -----------------------------------------------------------------------------------
 
   private step(): void {
-    const { lobby, session, playing } = this.parts.around();
+    const { lobby, session, playing, loading } = this.parts.around();
     if (lobby?.room !== this.room) this.enter(lobby?.room);
     if (!this.room) return;
     const now = performance.now();
@@ -598,7 +659,10 @@ export class Voice {
     if (slow) {
       this.slow = now;
       this.meet(lobby!);
+      if (session) this.gathered = -Infinity;
+      else if (lobby!.who.length > 1 && lobby!.who.every((w) => w.seat < 0)) this.gathered = now;
     }
+    this.watchStart(session?.world, !!loading, now);
     this.send();
     const { talkers } = this.parts;
     talkers.clear();
@@ -673,42 +737,50 @@ export class Voice {
     const { lobby, session, playing } = this.parts.around();
     document.body.classList.toggle('playing', playing);
     this.faces(lobby, session);
-    const state = !this.on ? 'off' : this.problem ? 'ear' : 'mic';
-    const key = [state, this.shut, !!this.mic, !!this.room, !!session].join();
+    const state = !this.on ? 'off' : this.problem ? 'no' : this.mic ? 'mic' : 'ask';
+    const others = [...this.friends.values()].some((f) => f.known && f.says.on);
+    // With voice off it shows while a match gathers, and whenever a friend could be heard.
+    const offered = this.on || others || (!!session && this.friends.size > 0 && (early(session.world) || this.distance(performance.now()) < 1));
+    const key = [state, this.shut, !!this.mic, !!this.room, !!session, others, offered].join();
     if (key === this.drawn) return;
     this.drawn = key;
-    const label = { off: 'Voice off', mic: 'Voice on', ear: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
+    const label = { off: 'Voice off', mic: 'Voice on', ask: 'Allow the microphone', no: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
+    const picture = { off: ICON.off, mic: ICON.mic, ask: ICON.mic, no: ICON.no }[state];
     for (const b of this.switches) {
       const round = b.classList.contains('round');
-      b.innerHTML = round ? ICON[state] : `${ICON[state]}<span>${label}</span>`;
+      b.innerHTML = round ? picture : `${picture}<span>${label}</span>`;
+      b.dataset.mic = state;
+      // A friend is talking to somebody who cannot hear it.
+      b.classList.toggle('calls', others && state === 'off');
       if (round) b.title = label;
       if (round) b.setAttribute('aria-label', label);
       b.setAttribute('aria-pressed', String(this.on));
     }
     // Alone there is nobody to talk to.
     if (this.switches[1]) this.switches[1].hidden = !this.room;
-    this.badge.hidden = !this.on || !this.room;
-    this.badge.className = this.problem ? 'deaf' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
-    this.badge.disabled = !this.mic;
-    this.badge.innerHTML = this.problem ? ICON.ear : `${this.muted ? ICON.off : ICON.mic}<kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
-    this.badge.setAttribute('aria-label', this.problem ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
+    this.badge.hidden = !offered || !this.room;
+    this.badge.className = state === 'off' ? 'muted off' : state === 'no' ? 'muted deaf' : state === 'ask' ? 'asks' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
+    this.badge.disabled = state === 'ask';
+    this.badge.innerHTML = `${state !== 'mic' ? picture : this.muted ? ICON.off : ICON.mic}<kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
+    this.badge.setAttribute('aria-label', state !== 'mic' ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
   }
 
   /** The little microphones on faces, in the waiting room and on the pause screen. */
   private faces(lobby: Lobby | undefined, session: Session | undefined): void {
     const rows = document.querySelectorAll<HTMLElement>('#members > li:not(.empty)');
+    // As soon as one of us talks here, everybody's sign says who does and who cannot.
+    const some = this.on || [...this.friends.values()].some((f) => f.known && f.says.on);
     if (!session) rows.forEach((row, i) => {
       const who = lobby?.who[i];
       const f = who && this.friends.get(who.peer);
       const self = !!who && (who.peer === this.self || (!who.peer && lobby!.hosting));
-      const on = self ? this.on : !!f?.says.on;
       row.classList.toggle('speaks', self ? this.mouth.talking : !!f?.mouth.talking);
       let b = row.querySelector<HTMLButtonElement>('.hush');
-      if (!on) return b?.remove();
+      if (!some) return b?.remove();
       if (!b) (row.querySelector('.sign') ?? row).append((b = Object.assign(document.createElement('button'), { type: 'button', className: 'hush' })));
       this.paint(b, f, self);
     });
-    const talking = [...this.friends.values()].filter((f) => f.known && f.says.on && this.on);
+    const talking = [...this.friends.values()].filter((f) => f.known && this.on);
     this.list.hidden = !talking.length || !session;
     if (this.list.hidden) return;
     for (const old of [...this.list.children]) if (!talking.some((f) => f.id === (old as HTMLElement).dataset.peer)) old.remove();
@@ -731,16 +803,16 @@ export class Voice {
   }
 
   private paint(b: HTMLElement, f: Friend | undefined, self: boolean): void {
-    const crossed = self ? this.muted : !!f?.silenced;
-    const quiet = self ? !this.mic : !!f?.says.muted;
+    const crossed = self ? this.muted || !this.on || !!this.problem : !!f?.silenced;
+    const quiet = self ? !this.mic : !f?.says.on || f.says.muted;
     const key = `${crossed}${quiet}`;
     if (b.dataset.is === key) return;
     b.dataset.is = key;
     b.classList.toggle('off', crossed);
     b.innerHTML = crossed || quiet ? ICON.off : ICON.mic;
     if (!(b instanceof HTMLButtonElement)) return;
-    b.setAttribute('aria-label', self ? (this.muted ? 'Unmute' : 'Mute') : `${crossed ? 'Unmute' : 'Mute'} ${f?.name ?? ''}`);
-    b.onclick = () => { self ? this.mute(!this.muted) : f && this.silence(f, !f.silenced); this.show(); };
+    b.setAttribute('aria-label', self ? (crossed ? 'Unmute' : 'Mute') : `${crossed ? 'Unmute' : 'Mute'} ${f?.name ?? ''}`);
+    b.onclick = () => { self ? this.badge.click() : f && this.silence(f, !f.silenced); this.show(); };
   }
 
   /** For the tests: the level heard from each friend in each ear is measured on `out`. */
