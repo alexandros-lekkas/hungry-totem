@@ -440,6 +440,23 @@ describe('tricks', () => {
     expect(a.status).toBe('ghost');
   });
 
+  it('under the blood moon a blow takes two hearts in a big room, one in a small one', () => {
+    for (const [n, left] of [[5, 2], [7, 1]]) {
+      const { game, a } = facing('clown', 1.6, n);
+      game.world.bloodMoon = true;
+      run(game, TICK, press(0, { act: true }));
+      run(game, 0.5);
+      expect(a.hp, `${n} players`).toBe(left);
+    }
+    // It never kills outright: from two hearts he puts you down, like from one.
+    const { game, a } = facing('clown', 1.6, 8);
+    Object.assign(game.world, { bloodMoon: true });
+    a.hp = 2;
+    run(game, TICK, press(0, { act: true }));
+    run(game, 0.5);
+    expect(a.status).toBe('down');
+  });
+
   it('a ghost can make the killer flinch', () => {
     const { game, a, killer } = facing('clown', 3);
     a.status = 'ghost';

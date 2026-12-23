@@ -20,8 +20,9 @@ export interface Member {
 
 type FromHost =
   /** `who` goes with members: their peer ('' is the host) and their place in the match, or -1. */
+  /** `isle`: the island of the next match, never its seed, so that it can be built while people wait. */
   /** `away`: places whose people are gone for now. `pause`: nobody moves until those named are back. */
-  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number }
+  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number] }
   /** My share of the key to the sealed match, and who takes over when I am gone, first come first. */
   | { t: 'heir'; id: string; need: number; share: Share; heirs: string[] }
   | { t: 'sealed'; id: string; data: string }
@@ -68,6 +69,8 @@ interface Pack {
 export interface LobbyEvents {
   members(list: Member[], playing: boolean): void;
   start(session: Session): void;
+  /** The next match will be on this island. */
+  ahead?(map: number, size: number): void;
   /** `who` in the list of members did something, `seat` in the match that is over. */
   emote?(who: number, seat: number, emote: number): void;
   closed(reason: string): void;
@@ -389,7 +392,9 @@ export class Lobby {
     const who: [string, number][] = [['', this.host?.me ?? -1], ...[...this.guests].map(([peer, { key }]): [string, number] => [peer, this.places.get(key) ?? -1])];
     this.who = members.map((m, i) => ({ ...m, peer: who[i][0], seat: who[i][1] }));
     if (!only) this.on.members(members, playing);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }) });
+    const isle = !playing && this.plan ? this.ahead(...this.plan) : undefined;
+    if (isle && !only) this.on.ahead?.(...isle);
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -758,6 +763,12 @@ export class Lobby {
   taught = false;
 
   private isle = crypto.getRandomValues(new Uint32Array(1))[0];
+  private plan?: [totalSeats: number, teach: boolean];
+  /** Everybody builds the next island while they wait. `standing`: one that is already there. */
+  prepare(totalSeats: number, teach: boolean, standing?: number): void {
+    this.plan = [totalSeats, teach];
+    if (this.hosting && !this.host && standing !== undefined) this.isle = standing;
+  }
   /** The map and size `start` will ask for, so that the island can be built ahead of time. */
   ahead(totalSeats: number, teach = false): [map: number, size: number] {
     return teach && !this.taught ? [NIGHT_MAP, NIGHT_SIZE] : [this.isle, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
@@ -883,6 +894,8 @@ export class Lobby {
       this.who = members.map((m, i) => ({ ...m, peer: String(message.who?.[i]?.[0] || peer), seat: Number(message.who?.[i]?.[1] ?? -1) }));
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
       this.on.members(members, !!message.playing);
+      const isle = message.isle;
+      if (!message.playing && Array.isArray(isle) && isle.length === 2 && Number.isInteger(isle[0]) && isle[0] >= 0 && isle[0] < 2 ** 32 && [3, 4, 5, 6, 7, 8].some((n) => sizeFor(n) === isle[1])) this.on.ahead?.(isle[0], isle[1]);
       // They slept and woke, and I had gone on without them.
       if (this.alone && !this.opening && performance.now() - this.asked > 2000) this.hello(peer);
     }

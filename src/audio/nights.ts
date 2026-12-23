@@ -3,8 +3,20 @@
  * pays for them otherwise: `sound.need('musket')` has them made in the background, about a tenth of a second of work each.
  */
 import type { Recipe } from './bank';
-import { between, blank, blend, drive, filter, hiss, level, line, mix, pink, pluck, saw, shape, specks, strike, swell, tone, type Vowel } from './dsp';
+import { between, blank, blend, drive, filter, hiss, level, line, mix, pink, pluck, saw, shape, specks, strike, swell, tone, type Rng, type Vowel, type Wave } from './dsp';
 import { CAN, CRATE, KEG, TIN, band, bubble, creak, higher, jitter, leaves, puff, thump, voiced } from './stuff';
+
+type Call = [at: number, seconds: number, from: number, to: number, how: Vowel | '!'];
+/** The things a parrot repeats, as it would: when, how long, from which pitch to which. `!` is a click of the tongue. */
+const PARROT: Record<string, Call[]> = {
+  down: [[0, 0.62, 1050, 420, 'a']], yell: [[0, 0.2, 700, 860, 'i'], [0.26, 0.42, 900, 620, 'i']], hit: [[0, 0.05, 900, 1700, '!'], [0.07, 0.24, 980, 520, 'a']],
+  engine: [[0, 0.16, 330, 460, 'u'], [0.2, 0.16, 330, 470, 'u'], [0.4, 0.34, 350, 560, 'u']], unlock: [[0, 0.05, 1300, 2300, '!'], [0.12, 0.05, 1500, 2700, '!'], [0.26, 0.05, 800, 1500, '!']],
+  honk: [[0, 0.16, 640, 620, 'e'], [0.24, 0.32, 510, 480, 'e']], snap: [[0, 0.05, 1900, 3100, '!'], [0.05, 0.3, 1200, 700, 'a']], clang: [[0, 0.05, 2100, 3400, '!'], [0.02, 0.36, 1320, 1290, 'i']],
+  pull: [[0, 0.2, 520, 820, 'i'], [0.26, 0.22, 760, 470, 'o']], boo: [[0, 0.5, 560, 640, 'u']], punch: [[0, 0.05, 620, 1100, '!'], [0.05, 0.14, 640, 420, 'o']],
+};
+/** A voice out of a throat as wide as a thumb, that rattles. */
+const beak = (rng: Rng, seconds: number, from: number, to: number, vowel: Vowel): Wave =>
+  shape(voiced({ rng, seconds, size: 1.5, breath: 0.3, rough: 1, pitch: line([0, from * 0.8], [seconds * 0.15, from], [seconds, to]), mouth: [[0, 'e'], [seconds * 0.2, vowel], [seconds, vowel]], loud: swell(Math.min(0.05, seconds * 0.4), seconds, 0.8) }), (t) => 0.62 + 0.38 * Math.sin(t * 6.283 * 47));
 
 /** By what they belong to. A name before the first dash is what `need` takes. */
 export const NIGHTS: Record<string, Recipe> = {
@@ -166,4 +178,19 @@ export const NIGHTS: Record<string, Recipe> = {
     for (let i = 0; i < 9; i++) { const f = between(rng, 480, 760); mix(x, voiced({ rng, seconds: 0.26, size: 1.45, breath: 0.35, rough: 1, pitch: line([0, f * 0.7], [0.05, f * 1.15], [0.26, f * 0.75]), mouth: [[0, 'e'], [0.08, 'a'], [0.26, 'e']], loud: swell(0.05, 0.26, 0.9) }), 0.08 + rng() ** 1.3 * 1.9, between(rng, 0.2, 0.6) * (1 - i / 14)); }
     return mix(x, leaves(rng, 1.1, 4), 0, 0.5);
   } },
+  // What they heard, told again by something with a beak: the tune of it is right and everything else is wrong.
+  ...Object.fromEntries(Object.entries(PARROT).map(([word, calls]) => [`parrots-${word}`, { lufs: -21, takes: 2, near: 9, far: 75, make: (rng) => {
+    const last = calls[calls.length - 1];
+    const x = blank(last[0] + last[1] + 0.75);
+    // It clears its throat first and is very pleased with itself afterwards.
+    mix(x, beak(rng, 0.1, 520, 760, 'e'), 0, 0.55);
+    for (const [at, long, from, to, vowel] of calls) mix(x, vowel === '!' ? strike(jitter(rng, [[from, 1, 0.03], [to, 0.6, 0.02], [to * 1.7, 0.3, 0.012]]), 0.08, 0.0003) : beak(rng, long, from, to, vowel), 0.22 + at, 0.9);
+    return mix(x, beak(rng, 0.2, 980, 560, 'a'), last[0] + last[1] + 0.42, 0.7);
+  } } satisfies Recipe])),
+};
+
+/** What the rules call the sounds of the twists, and what they are here. */
+export const TWISTS: Record<string, string> = {
+  plane: 'airdrop-plane', landing: 'airdrop-land', beep: 'airdrop-beep', shove: 'rowboat-push', launch: 'rowboat-launch', oar: 'rowboat-oar',
+  snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst',
 };

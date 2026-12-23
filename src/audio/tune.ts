@@ -277,7 +277,8 @@ export class Tunesmith {
     const bar = this.partBar;
     const at = bar * 7 + this.n;
     const { part } = this;
-    out.fog = part === 'deep' ? 0.35 : part === 'still' || part === 'rest' ? 0.8 : 0.55;
+    // The mist holds the pieces together: the less there is of anything else, the more of it.
+    out.fog = part === 'deep' ? 0.6 : part === 'still' ? 2 : part === 'rest' ? 2.3 : part === 'open' ? 1.6 : 1;
     if (part === 'open') {
       // A thumb piano says it, and out of the dark the stones say it back.
       if (bar === 0 && this.n === 0) this.put(out, 'drum', 'skin-deep', 0.5);
@@ -296,6 +297,8 @@ export class Tunesmith {
     }
     if (part === 'rest') {
       this.drums(out, bar === 1 ? 'd..o...' : 'd...m..', 0.5);
+      // Two notes of it stay in the air.
+      this.say(out, 'wood', 'tine', [[4, 74, 3], [9, 69, 5]], at, 0.26);
       if (bar === 2) this.taps(out);
       return;
     }
@@ -477,24 +480,32 @@ export class Tunesmith {
     const b = this.chaseBar - 1;
     const block = Math.floor(b / 4) % 6;
     // Loud enough to push, and never so loud that a blow has nowhere left to go.
-    const loud = 0.76 * (0.4 + 0.6 * Math.min(1, Math.max(0, (near - 0.25) / 0.65))) * Math.min(1, hot * 1.5);
+    const loud = 0.8 * (0.28 + 0.72 * Math.min(1, Math.max(0, (near - 0.25) / 0.65))) * Math.min(1, hot * 1.5);
     const close = Math.min(1, Math.max(0, (near - 0.3) / 0.6));
     // One bar in sixteen everything stops but the heart. That is when you look back.
     if (b % 16 === 15) { if (n === 0) this.put(out, 'drum', 'skin-deep', 0.9); if (n > 4) this.put(out, 'drum', 'skin-mid', 0.4); return; }
     // Three bars that push and one that holds its breath: there you hear his feet, and how far behind they are.
     if (b % 4 === 3) {
-      if (n === 0) { this.put(out, 'drum', 'skin-deep', 0.5 * loud); this.put(out, 'low', 'bass', 0.34 * loud, b % 8 === 7 ? 32 : 38); }
+      if (n === 0) {
+        out.cut = ['wood', 'other'];
+        this.put(out, 'drum', 'skin-deep', 0.5 * loud);
+        this.put(out, 'low', 'bass', 0.34 * loud, b % 8 === 7 ? 32 : 38);
+      }
       if (n > 3 && b % 8 === 7) this.put(out, 'drum', n === 6 ? 'slap' : 'skin-low', (0.2 + 0.14 * (n - 3)) * loud);
       return;
     }
     this.drums(out, close < 0.25 ? CREEPING[block % 5] : this.pattern, loud * (b % 4 ? 0.95 : 1.15));
+    // One bar in eight is skins and heart alone.
+    if (b % 8 === 5) return;
+    // An arm's length behind you something sharp joins in, and nowhere else.
+    if (close > 0.8 && n % 2 === 0) this.put(out, 'drum', 'scrape', 0.5 * (close - 0.8) / 0.2 * (n === 4 ? 1 : 0.7));
     const up = block === 2 ? 1 : block === 5 ? 3 : 0;
     if (block !== 4) {
       const low = [38, 0, 38, 0, 44, 0, b % 2 ? 37 : 38][n];
       if (low) this.put(out, 'low', 'bass', loud * 0.7, low + up);
     } else if (n === 0) this.put(out, 'low', 'bass', loud * 0.7, 38);
     // The call and he take turns.
-    if (his && block % 2 === 1 && near > 0.3) this.say(out, 'other', his.play, his.chase, (b % 2) * 7 + n, loud * (0.5 + 0.25 * close), up > 2 ? 0 : up, Math.min(his.ring, 0.5));
+    if (his && block % 2 === 1 && near > 0.3) this.say(out, 'other', his.play, his.chase, (b % 2) * 7 + n, loud * (0.7 + 0.35 * close), up > 2 ? 0 : up, Math.min(his.ring, 0.5));
     else if (near > 0.4 && block !== 3) {
       const note = this.riff[n];
       if (note) { this.put(out, 'wood', 'wood', loud * (0.5 + 0.25 * close), note + up); this.put(out, 'wood', 'tine', loud * 0.2, note + up + 12); }
@@ -529,7 +540,7 @@ export class Tunesmith {
     out.fog = 0.3 * (1 - u);
     out.bad = 0.3;
     if (busy) { this.drums(out, 'D...L..', 0.6); return; }
-    const loud = 0.62 + 0.5 * u;
+    const loud = 0.5 + 0.68 * u;
     if (toGo <= 2) {
       // Two bars that lean on the door: A, waiting to fall home to D.
       const c = k % 2 ? 'm' : 'l';

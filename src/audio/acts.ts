@@ -59,12 +59,16 @@ export const ACTS: Record<string, Recipe> = {
   'hit-fisherman': { lufs: -13, takes: 3, near: 5, far: 48, make: (rng) => {
     // A wet iron hook: it bites, it rings, and water comes off it.
     const x = blow(rng, 1.3, { edge: 0.5, crack: 0.55, push: 0.8, back: 0.6 });
-    mix(x, strike(jitter(rng, higher(PLATE, 1.2, 1.4)), 1.2, 0.0004), 0, 0.3);
+    mix(x, strike(jitter(rng, higher(PLATE, 1.7, 0.75)), 0.6, 0.0004), 0, 0.75);
+    mix(x, strike(jitter(rng, [[1100, 1, 0.42], [1850, 0.7, 0.34], [3020, 0.35, 0.2]], 0.01), 0.7, 0.0004), 0.004, 0.32);
+    // And it gives: this is somebody, not a tin.
+    mix(x, level(shape(filter(pink(0.24, rng), 'band', line([0, 240], [0.05, 390], [0.24, 170]), 1.6), swell(0.035, 0.24, 1.1))), 0.02, 0.4);
     // The point drags on through whatever it caught.
     mix(x, level(shape(filter(hiss(0.5, rng), 'band', line([0, 3700], [0.5, 2100]), 3.5), (t) => swell(0.1, 0.5, 1.1)(t) * (0.6 + 0.4 * Math.sin(t * 190)))), 0.09, 0.2);
-    mix(x, strike(jitter(rng, higher(CAN, 0.8)), 0.4, 0.0006), 0, 0.3);
+    mix(x, strike(jitter(rng, higher(CAN, 0.8, 0.5)), 0.3, 0.0006), 0, 0.2);
     mix(x, level(puff(rng, 700, 3000, 0.004, 0.11)), 0.012, 0.3);
-    for (let i = 0; i < 6; i++) mix(x, bubble(between(rng, 500, 1300), 0.04), 0.2 + rng() * 0.5, 0.1);
+    // Two links of its chain fall after it.
+    for (const t of [0.24, 0.33]) mix(x, strike(jitter(rng, higher(TIN, 0.9)), 0.15, 0.0004), t + rng() * 0.03, 0.16);
     return x;
   } },
   'hit-clown': { lufs: -13, takes: 3, near: 5, far: 48, make: (rng, k) => {
@@ -81,11 +85,13 @@ export const ACTS: Record<string, Recipe> = {
     // A club hung with bones. They go on knocking after it has stopped.
     const x = blow(rng, 0.8, { edge: 0.2, crack: 1, low: 43, tail: 0.1, back: 0.4 });
     mix(x, strike(jitter(rng, [[182, 1, 0.3], [311, 0.95, 0.24], [523, 0.85, 0.17], [905, 0.35, 0.07]], 0.03), 0.42, 0.0006), 0, 1.25);
+    // The first splinter of a sound: something cracks.
+    mix(x, level(puff(rng, 2300, 5200, 0.0004, 0.007)), 0, 0.42); mix(x, level(puff(rng, 1900, 4200, 0.0004, 0.005)), 0.021, 0.2);
     for (let i = 0; i < 4; i++) mix(x, bone(between(rng, 70, 80), rng), 0.16 + i * 0.1 + rng() * 0.03, 0.22 * (1 - i / 5));
     return x;
   } },
-  punch: { lufs: -19, takes: 4, near: 3, far: 28, make: (rng) => mix(blow(rng, 0.42, { edge: 0.2, crack: 0.85, low: 74, push: 0.8, tail: 0.08 }), cloth(rng, 0.2, 1), 0.03, 0.25) },
-  thwack: { lufs: -18, takes: 3, near: 3, far: 30, make: (rng) => blend(0.55, [blow(rng, 0.55, { crack: 0.9, low: 50, tail: 0.1 })], [strike(jitter(rng, [[240, 1, 0.09], [395, 0.5, 0.06], [930, 0.3, 0.03]]), 0.2, 0.001), 0, 0.5], [cloth(rng, 0.3, 2), 0.05, 0.22]) },
+  punch: { lufs: -19, takes: 4, near: 3, far: 28, make: (rng) => blend(0.42, [blow(rng, 0.42, { edge: 0.2, crack: 0.85, low: 74, push: 0.8, tail: 0.08 })], [level(puff(rng, 1500, 3200, 0.0006, 0.016)), 0, 0.5], [cloth(rng, 0.2, 1), 0.03, 0.25]) },
+  thwack: { lufs: -18, takes: 3, near: 3, far: 30, make: (rng) => blend(0.55, [blow(rng, 0.55, { crack: 0.9, low: 50, tail: 0.1 })], [strike(jitter(rng, [[240, 1, 0.09], [395, 0.5, 0.06], [930, 0.3, 0.03]]), 0.2, 0.001), 0, 0.5], [level(puff(rng, 1500, 3200, 0.0006, 0.016)), 0, 0.5], [cloth(rng, 0.3, 2), 0.05, 0.22]) },
   bonk: { lufs: -17, takes: 3, near: 4, far: 34, make: (rng) => {
     // Hollow, a little funny, and it rolls off afterwards.
     const x = blend(0.8, [strike(jitter(rng, [[430, 1, 0.13], [1010, 0.6, 0.07], [1720, 0.3, 0.035]], 0.08), 0.3, 0.0005), 0, 1], [thump(180, 68, 0.15), 0, 0.8], [level(puff(rng, 500, 2500, 0.001, 0.03)), 0, 0.35]);
@@ -120,22 +126,29 @@ export const ACTS: Record<string, Recipe> = {
   dip: { lufs: -24, takes: 3, near: 4, far: 30, make: (rng) => plunge(rng, 0.25) },
   wade: { lufs: -29, takes: 4, near: 3, far: 26, make: (rng) => {
     // The shin pushes a wave ahead of it, and it closes behind.
-    // No slap in it: it is all weight, slowly up and slowly down, and then the drops off the knee.
-    const x = blank(0.8);
-    mix(x, level(shape(filter(pink(0.62, rng), 'band', line([0, 170], [0.24, 560], [0.62, 230]), 0.8), swell(0.24, 0.62, 1.3))), 0, 1);
+    // No slap in it: it is all weight, slowly up and slowly down, twice, with a crest that breaks in between.
+    const x = blank(0.86);
+    // The foot goes down through it.
+    mix(x, thump(105, 62, 0.14), 0, 0.4); mix(x, level(puff(rng, 450, 3200, 0.012, 0.06)), 0, 0.4);
+    mix(x, level(shape(band(specks(0.5, (t) => 1500 * swell(0.2, 0.5, 1)(t) + 40, rng, 2), 1900, 6200), swell(0.2, 0.5, 1))), 0.12, 0.34);
+    mix(x, level(shape(filter(pink(0.62, rng), 'band', line([0, 170], [0.24, 560], [0.62, 230]), 0.8), swell(0.24, 0.62, 1.3))), 0, 0.65);
+    // Deep gulps, where the leg was.
+    for (let i = 0; i < 4; i++) mix(x, bubble(between(rng, 210, 520), between(rng, 0.05, 0.09)), 0.3 + i * 0.1 + rng() * 0.05, between(rng, 0.45, 0.8));
     mix(x, level(shape(filter(hiss(0.4, rng), 'band', line([0, 900], [0.2, 2100], [0.4, 1200]), 0.9), swell(0.2, 0.4, 1.6))), 0.1, 0.2);
-    for (let i = 0; i < 6; i++) mix(x, bubble(between(rng, 1100, 2300), between(rng, 0.018, 0.035)), 0.5 + rng() * 0.25, between(rng, 0.08, 0.2));
+    // The other half of the step: lower, as the wave closes behind the knee.
+    mix(x, level(shape(filter(pink(0.36, rng), 'band', line([0, 300], [0.36, 130]), 1.1), swell(0.14, 0.36, 1.3))), 0.4, 0.55);
     return x;
   } },
   stroke: { lufs: -27, takes: 4, near: 3, far: 28, make: (rng) => {
     // A hand goes in, pulls, and lets the water off again.
     // Short, or two hands a second run together into one long hiss.
-    const x = blank(0.55);
-    mix(x, level(puff(rng, 900, 6000, 0.001, 0.04)), 0, 1.1);
-    mix(x, thump(190, 90, 0.08), 0, 0.35);
-    mix(x, bubble(between(rng, 260, 340), 0.1), 0.03, 0.55);
-    mix(x, level(shape(filter(pink(0.3, rng), 'band', line([0, 360], [0.12, 820], [0.3, 340]), 1.2), swell(0.1, 0.3, 1.5))), 0.04, 0.4);
-    for (let i = 0; i < 6; i++) mix(x, bubble(between(rng, 420, 1500), between(rng, 0.02, 0.05)), 0.2 + rng() * 0.28, between(rng, 0.08, 0.25));
+    const x = blank(0.62);
+    mix(x, level(puff(rng, 600, 4200, 0.02, 0.07)), 0, 1.1);
+    // Bubbles go down with the hand.
+    for (let i = 0; i < 4; i++) mix(x, bubble(between(rng, 380, 800), between(rng, 0.03, 0.06)), 0.03 + i * 0.035 + rng() * 0.02, between(rng, 0.35, 0.6));
+    mix(x, level(shape(filter(pink(0.4, rng), 'band', line([0, 420], [0.18, 1150], [0.4, 480]), 1.2), swell(0.17, 0.4, 1.4))), 0.05, 0.6);
+    // The arm comes out, and it runs off the elbow, here a drop and there a drop.
+    for (let i = 0; i < 5; i++) mix(x, bubble(between(rng, 750, 1900), between(rng, 0.02, 0.045)), 0.33 + rng() * 0.22, between(rng, 0.12, 0.35));
     return x;
   } },
   squish: { lufs: -34, takes: 4, near: 2.2, far: 16, make: (rng) => blend(0.24, [level(shape(filter(pink(0.17, rng), 'band', line([0, 420], [0.06, 300], [0.17, 1050]), 2.6), swell(0.07, 0.17, 1.2))), 0, 1], [bubble(between(rng, 700, 1100), 0.035), 0.12, 0.35], [bubble(between(rng, 900, 1600), 0.03), 0.17, 0.2]) },
@@ -193,15 +206,20 @@ export const ACTS: Record<string, Recipe> = {
   // --- He stands there. He has not seen you, or he wants you to think so ---
   'idle-fisherman': { lufs: -28, takes: 3, near: 4, far: 20, make: (rng, k) => {
     // Lungs with water in them.
-    const long = 1.05 + k * 0.12;
-    const x = blend(1.5, [breathe(rng, long, k % 2 === 0, 0.62), 0, 1], [voiced({ rng, seconds: long * 0.8, size: 0.66, breath: 0.9, rough: 1, pitch: line([0, 58], [long * 0.8, 47]), mouth: [[0, 'o'], [long * 0.8, 'm']], loud: swell(long * 0.3, long * 0.8, 1.2) }), 0.05, 0.4]);
-    for (let i = 0; i < 9; i++) mix(x, bubble(between(rng, 190, 520), between(rng, 0.03, 0.07)), 0.15 + rng() * long * 0.8, between(rng, 0.35, 0.8));
+    // In through the teeth, a gap, and out with a rattle in it. Then his coat drips on whatever he stands on.
+    const [into, out] = [0.5 + k * 0.05, 0.75 + k * 0.08];
+    const x = blend(1.75, [breathe(rng, into, false, 0.62), 0, 0.75], [breathe(rng, out, true, 0.62), into + 0.13, 1], [voiced({ rng, seconds: out * 0.85, size: 0.62, breath: 0.6, rough: 1, pitch: line([0, 62], [out * 0.85, 46]), mouth: [[0, 'a'], [out * 0.85, 'm']], loud: swell(out * 0.25, out * 0.85, 1.2) }), into + 0.13, 0.7]);
+    for (let i = 0; i < 4; i++) mix(x, bubble(between(rng, 180, 330), between(rng, 0.04, 0.07)), into + 0.2 + rng() * out * 0.6, between(rng, 0.25, 0.45));
+    for (const [t, g] of [[0.2 + rng() * 0.1, 0.4], [into + out + 0.12, 0.55]]) { mix(x, tick(rng, 1900), t, g * 0.5); mix(x, bubble(between(rng, 1150, 1500), 0.04), t + 0.012, g); }
     return x;
   } },
   'idle-clown': { lufs: -29, takes: 3, near: 4, far: 20, make: (rng, k) => {
     // A blocked nose that whistles, and something he has just thought of.
-    const x = blend(1.4, [breathe(rng, 0.8, k % 2 === 0, 0.95), 0, 0.8], [shape(tone((t) => 1560 + 240 * Math.sin(t * 3.4 + k) + 14 * Math.sin(t * 47), 0.75, [1, 0.12]), swell(0.35, 0.75, 1.6)), 0.03, 0.17]);
-    if (k) for (let i = 0; i < 1 + k; i++) mix(x, voiced({ rng, seconds: 0.11, size: 1.05, breath: 0.5, rough: 0.2, pitch: line([0, 330 - i * 30], [0.11, 270 - i * 30]), mouth: [[0, 'i'], [0.11, 'e']], loud: swell(0.03, 0.11, 1) }), 0.88 + i * 0.15, 0.4);
+    const x = blend(1.4, [breathe(rng, 0.8, k % 2 === 0, 0.95), 0, 0.8], [shape(tone((t) => 1560 + 240 * Math.sin(t * 3.4 + k) + 14 * Math.sin(t * 47), 0.75, [1, 0.12]), swell(0.35, 0.75, 1.6)), 0.03, 0.08]);
+    // A bell on his collar gives him away, and one shoe.
+    for (const [t, g] of [[0.02, 0.5], [0.11, 0.3], [0.17, 0.18]]) mix(x, strike(jitter(rng, [[3150, 1, 0.2], [4980, 0.5, 0.12]], 0.05), 0.3, 0.0005), t, g * 0.5);
+    if (k !== 1) mix(x, shape(filter(saw(line([0, 480], [0.05, 830], [0.13, 610]), 0.13), 'band', 1500, 1.6), swell(0.05, 0.13, 1)), 0.62, 0.35);
+    for (let i = 0; i < 2 + k; i++) mix(x, voiced({ rng, seconds: 0.11, size: 1.05, breath: 0.5, rough: 0.2, pitch: line([0, 330 - i * 30], [0.11, 270 - i * 30]), mouth: [[0, 'i'], [0.11, 'e']], loud: swell(0.03, 0.11, 1) }), 0.88 + i * 0.15, 0.4);
     return x;
   } },
   'idle-hermit': { lufs: -28, takes: 3, near: 4, far: 20, make: (rng, k) => {
@@ -211,7 +229,22 @@ export const ACTS: Record<string, Recipe> = {
     for (let i = 0; i < 2; i++) mix(x, bone(between(rng, 70, 80), rng), 0.95 + i * 0.13, 0.35);
     return x;
   } },
-  mend: { lufs: -29, takes: 3, near: 3, far: 18, make: (rng, k) => blend(0.6, [cloth(rng, 0.5, 2), 0, 1], [breathe(rng, 0.34, k % 2 === 0, CHILD), 0.1, 0.5]) },
+  // Two short pulls on a bandage, and a breath between the teeth.
+  mend: { lufs: -29, takes: 3, near: 3, far: 18, make: (rng, k) => {
+    const rub = (up: boolean) => level(shape(band(specks(0.17, 2400, rng, 1.2), 900, up ? 5200 : 3600), swell(0.07, 0.17, 1)));
+    return blend(0.66, [rub(true), 0, 1], [rub(false), 0.23, 0.8], [puff(rng, 300, 1400, 0.002, 0.03), 0.4, 0.9], [breathe(rng, 0.24, k % 2 === 0, CHILD), 0.41, 0.6]);
+  } },
+
+  // --- He swings, and it is not you. What it hits instead tells you how close it was ---
+  'miss-fisherman': { lufs: -18, takes: 2, near: 5, far: 40, make: (rng) => blend(0.8, [level(puff(rng, 1200, 5200, 0.0005, 0.03)), 0, 0.6], [strike(jitter(rng, higher(PLATE, 1.7, 0.7)), 0.6, 0.0004), 0, 0.7], [thump(130, 70, 0.1), 0, 0.5], [level(shape(filter(hiss(0.3, rng), 'band', line([0, 3400], [0.3, 1800]), 3), swell(0.06, 0.3, 1.1))), 0.05, 0.4]) },
+  'miss-clown': { lufs: -18, takes: 2, near: 5, far: 40, make: (rng) => blend(0.9, [strike(jitter(rng, [[390, 1, 0.16], [980, 0.8, 0.08], [1720, 0.5, 0.05]]), 0.3, 0.0006), 0, 0.9], [level(puff(rng, 900, 3800, 0.0006, 0.03)), 0, 0.5], [thump(140, 70, 0.12), 0, 0.5],
+    // Boing, all the way down the handle.
+    [shape(tone((t) => 520 * (1 - 0.5 * t) * (1 + 0.16 * Math.sin(t * (150 - 90 * t))), 0.6, [1, 0.6, 0.4, 0.2]), pluck(0.004, 0.55)), 0.04, 0.4]) },
+  'miss-hermit': { lufs: -18, takes: 2, near: 5, far: 40, make: (rng) => {
+    const x = blend(0.9, [level(puff(rng, 1300, 4200, 0.0005, 0.02)), 0, 0.7], [strike(jitter(rng, [[240, 1, 0.14], [610, 0.8, 0.09], [1330, 0.5, 0.04]]), 0.3, 0.0006), 0, 0.8], [thump(120, 55, 0.14), 0, 0.6], [level(shape(band(specks(0.3, 900, rng, 2), 900, 4200), swell(0.02, 0.3, 1.2))), 0.03, 0.4]);
+    for (let i = 0; i < 4; i++) mix(x, bone(between(rng, 74, 86), rng), 0.12 + i * 0.09 + rng() * 0.03, 0.35 * (1 - i / 5));
+    return x;
+  } },
 
   // --- Without words. The same for every survivor ---
   gasp: { lufs: -28, takes: 3, near: 3, far: 18, make: (rng) => blend(0.42, [breathe(rng, 0.34, false, CHILD * 1.05), 0, 1], [grunt(rng, 0.15, 400, 560, 'u', 'a', CHILD, 0.1, 1.1), 0.06, 0.28]) },

@@ -1,6 +1,4 @@
 /** Plays what `tune.ts` writes, a fifth of a second ahead, on the sound clock. */
-import { RATE } from './dsp';
-import { hall } from './instruments';
 import type { Mixer } from './mixer';
 import { voicing } from './pitch';
 import { Tunesmith, type Ending, type Layer, type Mood, type Sting } from './tune';
@@ -18,14 +16,12 @@ export const LAYERS: Record<Layer, { gain: number; pan: number; echo: number }> 
 };
 /** All the music, so that the menu is about -21 LUFS. */
 export const MASTER = 1.45;
-/** Seconds the hall rings. It is most of what the band costs, and costs nothing while the band is silent. */
-export const HALL = 1.8;
 /** The last thing the menu needs, in the order they are made. */
 const READY = 'flute-moan';
 /** Quieter parts are left out on a phone when this many notes are already sounding. */
 const MOST_LIGHT = 16;
 
-interface Strip { into: GainNode; pan: StereoPannerNode; echo?: GainNode }
+interface Strip { into: GainNode; top?: BiquadFilterNode; pan: StereoPannerNode; echo?: GainNode }
 export const CALM_MOOD: Mood = { place: 'silent', near: 0, hot: 0, left: 0, talk: false, blood: false, gone: false, hunter: false };
 
 export class Band {
@@ -33,6 +29,8 @@ export class Band {
   private smith = new Tunesmith(Math.random);
   private strips = {} as Record<Layer, Strip>;
   private master: GainNode;
+  /** What of it comes back from far away. */
+  private send: GainNode;
   /** Drums and bass, which share the bottom with his boots. */
   private floor: GainNode;
   private next = -1;
@@ -48,23 +46,27 @@ export class Band {
     this.master.connect(mix.bus.music);
     this.floor = new GainNode(ctx);
     this.floor.connect(this.master);
-    const send = new GainNode(ctx);
-    const ears = [5, 6].map((seed) => hall(mix.light ? HALL * 0.45 : HALL, seed));
-    send.connect(new ConvolverNode(ctx, { buffer: resampled(ears, ctx.sampleRate) })).connect(this.master);
+    // The band plays in the same night as everything else. A hall of its own cost half as much as all other sound together.
+    this.send = new GainNode(ctx, { gain: MASTER });
+    this.send.connect(mix.far);
     for (const [layer, { gain, pan, echo }] of Object.entries(LAYERS) as [Layer, (typeof LAYERS)[Layer]][]) {
       const into = new GainNode(ctx, { gain });
       const side = new StereoPannerNode(ctx, { pan });
       side.connect(layer === 'heart' ? mix.bus.pulse : layer === 'drum' || layer === 'low' ? this.floor : this.master);
-      into.connect(side);
+      // Mallets and breath stand out in front of the drums, also on a laptop.
+      const top = layer === 'wood' || layer === 'flute' ? new BiquadFilterNode(ctx, { type: 'highshelf', frequency: 2300, gain: 5 }) : undefined;
+      if (top) into.connect(top).connect(side);
+      else into.connect(side);
       const far = echo ? new GainNode(ctx, { gain: echo }) : undefined;
-      if (far) { into.connect(far); far.connect(send); }
-      this.strips[layer] = { into, pan: side, echo: far };
+      if (far) { into.connect(far); far.connect(this.send); }
+      this.strips[layer] = { into, top, pan: side, echo: far };
     }
   }
 
   /** Everything at once, for when a results page is talking over it. */
   loud(to: number, seconds: number): void {
     this.master.gain.setTargetAtTime(MASTER * to, this.mix.now, seconds / 3);
+    this.send.gain.setTargetAtTime(MASTER * to, this.mix.now, seconds / 3);
   }
   /** Which side the chase comes from, -1 to 1. */
   lean(side: number): void {
@@ -147,7 +149,7 @@ export class Band {
     const strip = this.strips[layer];
     const old = strip.into;
     const fresh = new GainNode(ctx, { gain: LAYERS[layer].gain });
-    fresh.connect(strip.pan);
+    fresh.connect(strip.top ?? strip.pan);
     if (strip.echo) fresh.connect(strip.echo);
     strip.into = fresh;
     old.gain.setTargetAtTime(0, at, 0.09);
@@ -178,16 +180,4 @@ export class Band {
       this.fogs = undefined;
     }
   }
-}
-
-/** The convolver wants its echo at the speed the speakers run at. */
-function resampled(ears: Float32Array[], rate: number): AudioBuffer {
-  const ratio = RATE / rate;
-  const length = Math.floor(ears[0].length / ratio);
-  const both = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: 2 });
-  ears.forEach((from, side) => {
-    const to = both.getChannelData(side);
-    for (let i = 0; i < length; i++) { const p = i * ratio; const n = Math.floor(p); to[i] = from[n] + ((from[n + 1] ?? 0) - from[n]) * (p - n); }
-  });
-  return both;
 }

@@ -42,6 +42,7 @@ function face(p: Player, dt: number, way: number): void {
 }
 /** Moves and falls. */
 function live(p: Player, dt: number, floor = 0): void {
+  p.aim = p.yaw;
   p.x += p.vx * dt;
   p.z += p.vz * dt;
   p.poseTime += dt;
@@ -81,7 +82,8 @@ function knock(p: Player, way: number, power = 6): void {
   p.grounded = false;
   p.vx = Math.sin(way) * power;
   p.vz = Math.cos(way) * power;
-  p.vy = 5;
+  // As in the game: a tackled killer hardly leaves the ground.
+  p.vy = p.role === 'killer' ? 2.5 : 5;
 }
 const stand = (ps: Player[], t: number, dt: number) => { void t; for (const p of ps) { go(p, dt, 0); live(p, dt); } };
 const walk = (v: number) => (ps: Player[], _t: number, dt: number) => { for (const p of ps) { go(p, dt, v); live(p, dt); } };
@@ -93,6 +95,8 @@ const over = (v: number, ground: (x: number, z: number) => number) => ({ ground,
 const HILL = (_x: number, z: number) => Math.max(0, z - 3) * 0.36;
 const DOWNHILL = (_x: number, z: number) => -Math.max(0, z - 3) * 0.36;
 const STAIRS = (_x: number, z: number) => Math.max(0, Math.floor((z - 3) / 0.42)) * 0.2;
+/** Down into the sea and up again: the water is at 0. */
+const SHORE = (_x: number, z: number) => -Math.max(0, Math.min(1.5, (z - 3) * 0.3, (17 - z) * 0.3));
 const KILLERS = ['fisherman', 'clown', 'hermit'];
 
 export const MOVES: Record<string, Move> = {
@@ -110,12 +114,21 @@ export const MOVES: Record<string, Move> = {
   stairs: { who: ['2'], secs: 3, show: [1.5, 2.5], ...over(4, STAIRS) },
   friends: { who: ['2', '0', '6'], secs: 11, show: [1, 10], wide: 3.4, setup: ([a, b, c]) => { a.x = -0.95; a.yaw = 0.7; c.x = 0.95; c.yaw = -0.8; b.z = 0.75; b.yaw = 2.6; }, step: stand, mood: (i, t, ps) => ({ scared: 0, look: ps[(i + 1 + (Math.floor(t / 4) % 2)) % 3] }) },
   'into-water': { who: ['3'], secs: 4, show: [0.9, 3.4], step: ([p], t, dt) => { pose(p, t > 1.2 && t < 2.8 ? 5 : 0); go(p, dt, p.pose === 5 ? 2.4 : 5, p.yaw, p.pose === 5 ? 8 : 28); live(p, dt); } },
+  wade: {
+    who: ['3'], secs: 8.5, show: [0.6, 8], ground: SHORE, step: ([p], _t, dt) => {
+      const bed = SHORE(p.x, p.z);
+      pose(p, bed < -0.95 && (p.pose === 5 || bed < -1.05) ? 5 : 0);
+      go(p, dt, p.pose === 5 ? 2.4 : bed < -0.35 ? 2.6 : 4, p.yaw, p.pose === 5 ? 8 : 28);
+      live(p, dt);
+      p.y += ((p.pose === 5 ? -1.05 : bed) - p.y) * Math.min(1, 18 * dt);
+    },
+  },
   'pick-up': { who: ['1'], secs: 2.6, show: [0.9, 2.2], step: ([p], t, dt) => { if (once(t, 1, dt)) p.carry = 1; go(p, dt, t > 1.6 ? 4 : 0); live(p, dt); } },
   creep: { who: ['3'], secs: 4, show: [1.5, 2.6], step: walk(1.4) },
   start: { who: ['0'], secs: 1.6, show: [0.95, 1.55], step: ([p], t, dt) => { go(p, dt, t > 1 ? 7 : 0); live(p, dt); } },
   stop: { who: ['0'], secs: 2.4, show: [1.42, 2.3], step: ([p], t, dt) => { go(p, dt, t > 1.5 ? 0 : 7); live(p, dt); } },
   'turn-on-spot': { who: ['6'], secs: 2.6, show: [0.8, 2.3], fixed: true, step: ([p], t, dt) => { if (t > 0.9) p.yaw += angle(p.yaw, 0.3 + Math.PI) * Math.min(1, 5 * dt); p.aim = p.yaw; go(p, dt, 0); live(p, dt); } },
-  'turn-back': { who: ['0'], secs: 2.4, show: [1.4, 2.2], wide: 4, fixed: true, step: ([p], t, dt) => { const w = t > 1.5 ? Math.PI : 0; face(p, dt, w); go(p, dt, 7, w); live(p, dt); } },
+  'turn-back': { who: ['0'], secs: 2.4, show: [1.4, 2.2], wide: 4, fixed: true, step: ([p], t, dt) => { const w = t > 1.5 ? Math.PI : 0; face(p, dt, w); go(p, dt, 7, w); live(p, dt); p.aim = w; } },
   curve: { who: ['7'], secs: 3, show: [1.5, 2.3], step: ([p], t, dt) => { face(p, dt, t * 2.6); go(p, dt, 7, p.yaw); live(p, dt); } },
   strafe: { who: ['3'], secs: 3, show: [1.5, 2], step: ([p], _t, dt) => { go(p, dt, 4, p.yaw + Math.PI / 2); live(p, dt); } },
   backwards: { who: ['3'], secs: 3, show: [1.5, 2], step: ([p], _t, dt) => { go(p, dt, 4, p.yaw + Math.PI); live(p, dt); } },
@@ -487,6 +500,8 @@ export async function strips(): Promise<void> {
     way.computeVertexNormals();
     const path = new THREE.Mesh(way, floor.material);
     path.receiveShadow = true;
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f6f86', transparent: true, opacity: 0.55, roughness: 0.4 }));
+    if (names[0] === 'wade') scene.add(sea);
     floor.visible = !m.ground;
     if (m.ground) scene.add(path);
     for (let k = 0; k * D < to; k++) {
@@ -529,7 +544,7 @@ export async function strips(): Promise<void> {
     }
     floor.visible = true;
     way.dispose();
-    scene.remove(path, part, ...lamps, ...casts.flat().map((a) => a.person.root));
+    scene.remove(sea, path, part, ...lamps, ...casts.flat().map((a) => a.person.root));
     return shots;
   };
 

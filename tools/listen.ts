@@ -151,7 +151,7 @@ const SCENES: Record<string, Scene> = {
       ];
       spots.forEach(([name, me, it], n) => {
         s.once(n * 2.5, '', () => s.put(s.me, me));
-        s.once(n * 2.5 + 1.2, name, () => mix.play('boot-planks', { at: { ...it, y: landHeight(it.x, it.z) }, take: 0, far: 60, near: 4 }));
+        s.once(n * 2.5 + 1.2, name, () => mix.play('boot-planks', { at: { ...it, y: n === 6 ? s.me.y + 1 : landHeight(it.x, it.z) }, take: 0, far: 60, near: 4 }));
       });
       return idleInput(0);
     },

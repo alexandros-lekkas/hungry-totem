@@ -29,6 +29,7 @@ export class Score {
   talk = false;
   private ghost?: Playing;
   private songIn = 6;
+  private farther = 0;
   private song?: Playing;
   private take = 0;
   private scareIn = 0;
@@ -90,7 +91,7 @@ export class Score {
     const hunter = killer === me;
     const prey = loose && hunter ? Math.min(...world.players.filter((p) => p !== me && p.role !== 'killer' && p.status === 'up' && p.hiding < 0).map((p) => dist(p, me))) : Infinity;
     this.band.mood = {
-      place: boat ? 'boat' : 'match', near: hunter ? clamp(1 - prey / 16, 0, 1) : d, hot: this.hot, left: world.sailing,
+      place: boat ? 'boat' : 'match', near: hunter ? clamp(1 - prey / 24, 0, 1) : d, hot: this.hot, left: world.sailing,
       talk: this.talk, blood: world.bloodMoon, gone: !alive || me.status === 'down', hunter,
       killer: world.killerLook, hidden: me.hiding >= 0, camp: d === 0 && !world.bloodMoon && dist(me, CAMP) < 13,
       alone: !world.players.some((p) => p !== me && p.role !== 'killer' && p.status === 'up' && dist(p, me) < 28), fitted: this.fitted,
@@ -100,18 +101,27 @@ export class Score {
     this.band.update();
 
     this.scareIn -= dt;
-    if (killer && hunted && me.status === 'up' && me.hiding < 0 && away < 11 && this.scareIn <= 0) {
+    if (killer && hunted && me.status === 'up' && me.hiding < 0 && away < 11) {
       const ahead = (Math.sin(me.aim) * (killer.x - me.x) + Math.cos(me.aim) * (killer.z - me.z)) / (away || 1);
-      if (ahead > 0.6 && clearLine(me, killer)) { this.scareIn = 25; mix.play('shriek', { bus: 'body' }); mix.duck(0.2, 0.9); }
+      if (ahead > 0.6 && clearLine(me, killer)) {
+        // Once for each time he turns up, not again and again while he is after you.
+        if (this.scareIn <= 0) { mix.play('shriek', { bus: 'body' }); mix.duck(0.2, 0.9); }
+        this.scareIn = 18;
+      } else if (this.hot > 0.25) this.scareIn = Math.max(this.scareIn, 12);
     }
 
     if (this.song && (this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
     // The killer sings to itself while it looks for you, and stops when it has found you.
     this.songIn -= dt;
+    // You hear him the first time while he is still far off, and not just as he jumps out at you.
+    if (this.farther > 44 && away <= 44) this.songIn = Math.min(this.songIn, 0.8);
+    this.farther = away;
     if (loose && killer !== me && this.songIn <= 0) {
       this.songIn = away < 45 ? 7 + Math.random() * 3 : 9 + Math.random() * 8;
-      if (killer.status === 'up' && killer.limp <= 0 && near < 0.65 && this.hot < 0.2) this.song = mix.play(`song-${world.killerLook}`, { at: killer, take: this.take++ % 2 });
-      if (this.song && away < 50) mix.duck(0.6, 1.5);
+      if (killer.status === 'up' && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
+        this.song = mix.play(`song-${world.killerLook}`, { at: killer, take: this.take++ % 2 });
+        if (this.song && away < 50) mix.duck(0.6, 1.5);
+      }
     }
     if (me.status === 'ghost' && world.phase === 'play') this.ghost ??= mix.play('ghostbox', { bus: 'music', fadeIn: 5, wait: 3 });
     else if (this.ghost) { this.ghost.stop(1); this.ghost = undefined; }

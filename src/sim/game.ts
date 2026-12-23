@@ -51,6 +51,8 @@ export interface Player extends Mover {
   /** What they are saying without words (emotes.ts), or 0, and how far up or down they point. */
   emote: number;
   tilt: number;
+  /** Has finished loading. Everybody starts together. */
+  here: boolean;
 }
 
 export interface Item extends Vec2 {
@@ -119,7 +121,9 @@ export interface World {
   lesson?: Lesson;
 }
 
-const REVEAL_TIME = 6;
+/** Who you are can be read for this long. Whoever is still loading then is waited for a little longer. */
+export const REVEAL_TIME = 3.5;
+const LONGEST_WAIT = 6;
 export const KILLER_WAIT = 18;
 const ENGINE_TIME = 12;
 export const SAIL_TIME = 45;
@@ -147,15 +151,17 @@ export const TRICKS = { fisherman: 13, clown: 14, hermit: 12, whisper: 30, boo: 
 /** After a theft, before the traitor can do anything else. */
 const STOLE = 45;
 /** Each kind of part is its own small problem. The fuel can is chained: this many loud blows. */
-export const LOCK = 22;
+export const LOCK = 30;
 /** The propeller is jammed: this many seconds of pulling for one person. */
-export const JAM = 7;
+export const JAM = 10;
 /** Two pull better than twice as well. */
 const TEAM = 1.25;
 /** The battery is heavy: how fast you go with it alone. */
 const HEAVY = 0.6;
 /** This close, a friend takes the other end. */
 export const HELPING = 2.6;
+/** From this many players a blow under the blood moon takes two hearts. */
+export const MAUL_FROM = 7;
 export const partsFor = (players: number) => (players >= 6 ? 4 : 3);
 export const REACH = 2.1;
 /** With two things in reach, E means the one you look at. Smaller is more meant. */
@@ -275,7 +281,7 @@ export class Game {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0,
+      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, here: seat.bot,
     };
   }
 
@@ -396,6 +402,7 @@ export class Game {
 
   /** Advance one player by one input. Kept apart from step() so late inputs can catch up. */
   drive(p: Player, input: Input): void {
+    p.here ||= input.here;
     const falling = p.vy;
     const pose = p.pose;
     const tapped = input.jump && !p.jumpHeld;
@@ -474,7 +481,7 @@ export class Game {
     const w = this.world;
     const dt = TICK;
     w.time += dt;
-    if (w.phase === 'reveal' && w.time >= REVEAL_TIME) w.phase = 'play';
+    if (w.phase === 'reveal' && w.time >= (w.players.every((p) => p.here || p.bot) ? REVEAL_TIME : LONGEST_WAIT)) w.phase = 'play';
     this.moveHeld();
     jostle(w.players, dt);
     this.physics.step(w.props, w.items, ON_GROUND);
@@ -1083,6 +1090,8 @@ export class Game {
     this.topple(p, 0.95, ((p.x - by.x) / d) * 9.5, 5.2, ((p.z - by.z) / d) * 9.5);
     this.flung.set(p.id, { by: by.id, left: 0.8 });
     this.sound('hit', p);
+    // With this many to hunt he has to be worse to be feared at all.
+    if (w.bloodMoon && w.players.length >= MAUL_FROM) p.hp = Math.max(1, p.hp - 1);
     this.wound(p);
   }
 

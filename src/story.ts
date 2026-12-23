@@ -610,6 +610,7 @@ export class Story {
   private turn = 0;
   /** Just picked up, and nothing useful said yet. */
   private lifted = false;
+  private decoys = new Map<number, { real: Place; place: Place }>();
   private yellAt = 0;
   private showAt = 0;
   private lastHint = '';
@@ -1121,7 +1122,7 @@ export class Story {
           if (times === 2) options.push({ key: 'known', about: part.kind as Sign, pool: KNOWN, words: {}, item: part.id });
           continue;
         }
-        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: somewhere(nearestPlace(part), known) }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known });
+        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: lie && !known ? this.decoy(part.id, nearestPlace(part), holder).name : nearestPlace(part).name }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known });
       }
       const pocketed = w.items.find((i) => isPart(i) && w.players[i.holder] && i.holder !== holder.id && w.time - (this.heldSince.get(i.id) ?? 0) > 30
         // Only somebody who is truly walking the wrong way.
@@ -1243,6 +1244,40 @@ export class Story {
     this.say(p.id, parts && this.rng() < 0.5 ? TEMPT_PARTS : TEMPT, 3, { n: parts });
   }
 
+  /** The wrong place it names for a part. It sticks to its lie, for everybody, until it would tell it to somebody who stands there, or the part moves. */
+  private decoy(part: number, real: Place, to: Player): Place {
+    const old = this.decoys.get(part);
+    if (old && old.real === real && dist(old.place, to) > 30) return old.place;
+    const place = this.pick(PLACES.filter((q) => q !== real && dist(q, to) > 30));
+    this.decoys.set(part, { real, place });
+    return place;
+  }
+
+  /**
+   * Half a hint for whoever walks about alone with nothing going on: a riddle about where a part lies.
+   * Like everything it says about parts, the hungrier it is the likelier it is wrong. True when it said something.
+   */
+  private nudge(w: World, p: Player): boolean {
+    const { killer } = this.game;
+    if (p.carry >= 0 || w.sailing > 0 || w.time < Math.max(50, this.quiet[p.id] + 40) || this.next.has(p.id)) return false;
+    if (w.players.some((q) => q !== p && q.status === 'up' && dist(q, p) < (q === killer ? 30 : 15))) return false;
+    const others = w.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up');
+    const parts = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) > 30 && !others.some((q) => dist(q, i) < 15));
+    if (!parts.length) return false;
+    const part = this.pick(parts);
+    const real = nearestPlace(part);
+    const { name } = this.rng() < this.game.lieChance ? this.decoy(part.id, real, p) : real;
+    const line = this.fresh(HALF) ?? '{Part}. {Riddle}';
+    const text = fill(line, { part: part.kind, riddle: RIDDLE[name] ?? name });
+    // Not the same words to the same person twice.
+    if (this.seen.has(`${p.id}${text}`)) return false;
+    this.seen.add(`${p.id}${text}`);
+    // A computer player solves every other riddle.
+    const solved = p.bot && this.rng() < 0.5;
+    this.send(p.id, text, { about: part.kind as Sign, ...(solved ? { place: name } : {}) });
+    return true;
+  }
+
   /** For those it has not talked to in a while. Only about what they did themselves, or could see. */
   private whisper(w: World): void {
     const alive = w.players.filter((p) => p.role !== 'killer' && (p.status === 'up' || p.status === 'down'));
@@ -1256,6 +1291,7 @@ export class Story {
       for (const p of alive) this.say(p.id, TWO_LEFT, 7, {}, 5, 14);
     }
     for (const p of alive) {
+      if (p.status === 'up' && p.hiding < 0 && p.id !== this.game.totem.holder && this.nudge(w, p)) continue;
       if (p.status !== 'up' || p.id === this.game.totem.holder || w.time < Math.max(70, this.quiet[p.id] + 75) || this.next.has(p.id)) continue;
       const part = w.items.find((i) => i.holder === p.id && isPart(i));
       const t = this.tales[p.id];

@@ -9,6 +9,7 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 - `src/net/` connects browsers. `lobby.ts` finds friends, `session.ts` runs a match as host or guest, `wire.ts` is the message format.
 - `src/render/` draws. `models.ts` builds every model in code, `view.ts` is the scene and camera.
 - `src/voice.ts` is proximity voice chat. The speaker's browser decides who gets the sound; its rules must never look at roles.
+- `src/loading.ts` is what you see while a match loads. `src/ui.css` is the look of all menus: boards from `tools/blender/boards.py`, letters from `tools/board/letters.py`, how it is made in `docs/hill-climb/board.md`.
 - `src/main.ts` ties menus, clock and matches together. `src/hud.ts` is the overlay.
 
 ## Rules

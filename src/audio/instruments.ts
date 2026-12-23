@@ -4,7 +4,7 @@
  * Each is a handful of single notes. `band.ts` plays them live, so a long piece costs no more memory than a short one.
  */
 import {
-  RATE, between, blank, blend, clamp01, drive, filter, hiss, level, lerp, line, looped, midi, mix, pink, pluck, saw, seeded, shape, sing, string, strike, swell, tone,
+  RATE, between, blank, blend, clamp01, drive, filter, hiss, level, lerp, line, looped, midi, mix, pink, pluck, saw, shape, sing, string, strike, swell, tone,
   type Rng, type Vowel, type Wave,
 } from './dsp';
 import { CHANTS, FLUTES, type FluteLine } from './tune';
@@ -232,10 +232,3 @@ export const INSTRUMENTS: Record<string, Made> = {
   ...Object.fromEntries(Object.entries(CHANTS).map(([name, call]) => [`choir-${name}`, { lufs: -20, make: (rng: Rng) => chant(call, rng) } satisfies Made])),
   ...Object.fromEntries(Object.entries(FLUTES).map(([name, line]) => [`flute-${name}`, { lufs: -20, make: (rng: Rng) => flute(line, line.step, rng) } satisfies Made])),
 };
-
-/** The hall the band plays in: big, dark and far from the microphone. Two takes, one for each ear. */
-export function hall(seconds: number, seed: number): Wave {
-  const rng = seeded(seed);
-  const x = shape(hiss(seconds, rng), (t) => (t < 0.018 ? 0 : Math.exp((-6.9 * t) / seconds) * Math.min(1, (t - 0.018) / 0.05)));
-  return filter(filter(x, 'low', (t) => 4200 * Math.exp((-2.4 * t) / seconds), 0.6), 'high', 170);
-}

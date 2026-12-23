@@ -707,7 +707,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
   map.colorSpace = THREE.SRGBColorSpace;
   if (text) {
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
-    c.font = "400 31px 'Totem Cut', Cabin";
+    c.font = '400 31px Stranded, Cabin';
     const wide = Math.min(230, c.measureText(text).width);
     const left = 160 - (wide + 52) / 2;
     c.lineWidth = 7;

@@ -51,6 +51,8 @@ export function contact(ground: Ground, rng: Rng, heavy: boolean): Wave {
       mix(x, shape(filter(hiss(0.3, rng), 'band', line([0, 2400], [0.07, heavy ? 3000 : 3900], [0.25, 2600]), 0.8), swell(0.03, 0.15 * slow, 1.6)), 0, heavy ? 0.22 : 0.36);
       mix(x, shape(band(specks(0.24, 700, rng), 1700, heavy ? 4600 : 6500), swell(0.035, 0.19, 1.2)), 0, 0.8);
       mix(x, thump(heavy ? 88 : 130, heavy ? 46 : 78, 0.1 * slow), 0.004, 0.45);
+      // Two or three stems give way.
+      for (let i = 0; i < 3; i++) mix(x, puff(rng, 2000, 4600, 0.0004, 0.006), 0.03 + rng() * 0.11, heavy ? 0.7 : 1.1);
       break;
     case 'planks': {
       // Boards over a hollow: a few low woody modes that die fast, and a click from the shoe.
@@ -66,6 +68,11 @@ export function contact(ground: Ground, rng: Rng, heavy: boolean): Wave {
       mix(x, strike(jitter(rng, [[1350, 0.2, 0.024], [2280, 0.16, 0.018], [3350, 0.1, 0.012]]), 0.08, 0.0003));
       mix(x, thump(heavy ? 120 : 210, heavy ? 62 : 120, 0.055 * slow), 0, heavy ? 0.9 : 0.5);
       mix(x, puff(rng, 1500, 5000, 0.01, 0.07), 0.014, 0.12);
+      if (heavy) {
+        // An iron heel on rock, and grit that turns under it.
+        mix(x, strike(jitter(rng, [[1520, 1, 0.045], [2390, 0.8, 0.03], [3640, 0.45, 0.018]], 0.06), 0.06, 0.0002), 0, 2.2);
+        mix(x, level(shape(band(specks(0.16, 900, rng, 2), 1500, 5200), swell(0.03, 0.16, 1.2))), 0.02, 0.7);
+      }
       break;
     case 'water':
       mix(x, splash(rng, heavy ? 0.5 : 0.32, heavy ? 0.7 : 0.4), 0, 1);

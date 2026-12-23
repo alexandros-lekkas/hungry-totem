@@ -95,6 +95,11 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
 /** Your own sign, to write on. */
 export function watchSelf(): void {
   measure.observe($('self'));
+  // A long name is written smaller, so that all of it stays on its cloth.
+  const box = $<HTMLInputElement>('name');
+  const fit = () => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
+  box.addEventListener('input', fit);
+  fit();
 }
 
 /** Everyone in the room. Empty places are the logs round the fire. */

@@ -5,9 +5,10 @@ import { Foley } from './audio/foley';
 import { hideKind } from './audio/ground';
 import { Mixer, type Playing } from './audio/mixer';
 import { Score } from './audio/score';
+import { TWISTS } from './audio/nights';
 import type { Made } from './audio/worker';
-import { IN_BOAT, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
-import { BOAT, dist, type Vec2 } from './sim/island';
+import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
+import { BOAT, clamp, dist, type Vec2 } from './sim/island';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
 const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. No feet.', 'Somebody? Anybody? Meat?', 'Left a bit. No. Forget it.', 'La la la. Bones.', 'My nose itches. I have no hands.', 'Nobody ever visits...', 'Seven. Eight. Lost count.', 'What a lovely night to be a rock.', 'Mmm. Hungry.', 'Hello?', 'So hungry...', 'Coconut. Coconut. Fish.', 'Who is there?', 'Bored. Bored. Bored.', 'I smell you...'];
@@ -23,6 +24,9 @@ export const tidings = (said: string, names: string[] = []) => {
 };
 
 const offlineClock = (ctx?: BaseAudioContext) => ctx instanceof OfflineAudioContext;
+
+/** What is different tonight, if anything is. */
+const twistOf = (world: World) => (world as { twist?: { name: string; says?: string } }).twist;
 
 export class Sound {
   private ctx?: BaseAudioContext;
@@ -63,6 +67,10 @@ export class Sound {
   private hp = 3;
   private aboard = 0;
   private mutterIn = 12;
+  private told = -30;
+  private late?: { how: 'win' | 'lose'; at: number };
+  /** Who carries what, and since when. */
+  private carried: { what: number; at: number }[] = [];
   private hidden = -1;
   private inside: (typeof INSIDE)[keyof typeof INSIDE] = INSIDE.bush;
   muted = false;
@@ -77,16 +85,25 @@ export class Sound {
     this.made = new Promise((r) => (done = r));
     this.small = !offline && (matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4);
     try {
-      this.worker = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: this.small ? 'small' : 'all' });
-      this.worker.onerror = () => done();
-      this.mouth = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: this.small ? 'small mouth' : 'mouth' });
-      this.mouth.onmessage = ({ data }: MessageEvent<Made>) => { if (data.t === 'said') { this.asked.get(data.id)?.(data); this.asked.delete(data.id); } else if (data.t === 'got') this.making--; else this.take(data); };
-      // Nobody may wait for a line that never comes.
-      this.mouth.onerror = () => { this.mouth = undefined; this.making = 0; for (const answer of this.asked.values()) answer(); this.asked.clear(); };
-      this.worker.onmessage = ({ data }: MessageEvent<Made>) => {
-        if (data.t === 'done') { done(); this.worker?.terminate(); }
-        else this.take(data);
+      // One that breaks is replaced, once.
+      const hire = (job: '' | 'mouth', heard: (m: Made) => void, left: (next?: Worker) => void, again = true): Worker => {
+        const w = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: `${this.small ? 'small' : 'all'} ${job}`.trim() });
+        w.onmessage = ({ data }: MessageEvent<Made>) => heard(data);
+        w.onerror = () => { w.terminate(); left(again ? hire(job, heard, left, false) : undefined); };
+        return w;
       };
+      this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; if (!next) done(); });
+      this.mouth = hire('mouth', (m) => {
+        if (m.t === 'said') { this.asked.get(m.id)?.(m); this.asked.delete(m.id); }
+        else if (m.t === 'got') this.needed.set(m.need, true);
+        else this.take(m);
+      }, (next) => {
+        this.mouth = next;
+        // Nobody may wait for a line that never comes.
+        for (const answer of this.asked.values()) answer();
+        this.asked.clear();
+        for (const [need, got] of this.needed) if (!got) next?.postMessage({ need });
+      });
     } catch { /* No workers here: the game is silent but still runs. */ }
     if (offline) {
       this.open(offline, false);
@@ -111,10 +128,10 @@ export class Sound {
 
   /** Has sounds made that most nights can do without (nights.ts): 'musket', 'gimmick', 'airdrop', 'rowboat', 'beast', 'parrots'. Ask as soon as it is known that tonight has them. */
   need(...what: string[]): void {
-    for (const w of what) if (!this.needed.has(w)) { this.needed.add(w); if (this.mouth) this.making++; this.mouth?.postMessage({ need: w }); }
+    for (const w of what) if (!this.needed.has(w)) { this.needed.set(w, false); this.mouth?.postMessage({ need: w }); }
   }
-  private needed = new Set<string>();
-  private making = 0;
+  /** What was asked for, and whether it has come. */
+  private needed = new Map<string, boolean>();
 
   wake(): void {
     if (!this.ctx) {
@@ -144,7 +161,12 @@ export class Sound {
     this.foley = new Foley(this.mix);
     this.score = new Score(this.mix);
     this.foley.tread = () => this.score.band.yield();
-    for (const w of this.waiting.splice(0)) this.mix.add(w.name, w.take, w.wave, w.rate);
+    // What was made before the first click is seventy megabytes by now. A few at a time, the most urgent first.
+    const few = () => {
+      for (const w of this.waiting.splice(0, offlineClock(ctx) ? Infinity : 40)) this.mix!.add(w.name, w.take, w.wave, w.rate);
+      if (this.waiting.length) setTimeout(few, 4);
+    };
+    few();
     this.mix.lean(this.low);
     this.mix.loud(this.muted ? 0 : 1, 0.3);
     // A phone call or another app may stop the clock without telling anyone else.
@@ -169,6 +191,11 @@ export class Sound {
     if (!offlineClock(mix?.ctx) && document.hidden) return;
     this.missed++;
     if (!mix?.live) return;
+    if (this.late) {
+      // Long ago by now: straight on to what plays behind the results.
+      if (performance.now() - this.late.at < 20000) this.play(this.late.how);
+      else { this.late = undefined; this.overAt = mix.now - 2; this.score.stop(); }
+    }
     const playing = this.missed < 9;
     if (!playing && this.world) {
       this.world = undefined;
@@ -216,12 +243,19 @@ export class Sound {
     else if (e.type === 'news') {
       const me = this.world?.players[this.me];
       // The moon has a gong of its own.
-      if (/moon/i.test(e.text)) return;
+      const names = this.world?.players.map((p) => p.name) ?? [];
+      const said = names.reduce((t, n) => t.replaceAll(n, ''), e.text);
+      if (/moon/i.test(said)) return;
       // What happened to you has its own tune, and so has a part that goes in beside you.
-      if (me && (e.text.startsWith(`${me.name} `) || /fitted|ready/.test(e.text))) return;
-      this.mix?.play(tidings(e.text, this.world?.players.map((p) => p.name)), { bus: 'ui', gain: 0.6 });
+      if (me && (e.text.startsWith(`${me.name} `) || /fitted|ready|took|caught/.test(said))) return;
+      this.mix?.play(tidings(said), { bus: 'ui', gain: 0.6 });
     }
-    else if (e.type === 'ping' && e.why === 'reveal') this.mix?.play('whisper', { at: { x: e.x, z: e.z } });
+    else if (e.type === 'ping' && e.why === 'reveal') {
+      // The first is a shock. While it goes on it is only a reminder.
+      const now = this.mix?.now ?? 0;
+      this.mix?.play('whisper', { at: { x: e.x, z: e.z }, gain: now - this.told < 20 ? 0.4 : 1 });
+      this.told = now;
+    }
   }
 
   /** The totem reads its line out loud, more or less. */
@@ -244,13 +278,14 @@ export class Sound {
     const away = mine ? 0 : dist(totem, world.players[this.me]);
     // First the tune about what happened to you, then the comment.
     const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling));
-    this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain, wait } : { at: totem, near: 5, far: 40, gain, wait });
-    if (this.speech && (away < 12 || away > 40)) mix.duck(world.sailing > 0 ? 0.4 : 0.6, wait + buffer.duration);
+    // Farther off it carries by some magic, or it would be gone at forty metres and in your head at forty-one.
+    this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain: mine ? gain : gain * 0.5, wait } : { at: totem, near: 5 + 9 * clamp((away - 12) / 28, 0, 1), far: 90, gain, wait });
+    if (this.speech && (away < 12 || away > 40)) mix.duck(world.sailing > 0 || this.score.hot > 0.3 ? 0.35 : 0.6, buffer.duration - 0.3, wait);
   }
 
   /** For the tests: everything asked for has arrived. */
   get settled(): boolean {
-    return this.asked.size === 0 && this.making === 0;
+    return this.asked.size === 0 && (!this.mouth || [...this.needed.values()].every(Boolean));
   }
 
   get stats(): { voices: number; most: number; stolen: number; played: number; danger: number; omen: number; around: string } | undefined {
@@ -273,8 +308,10 @@ export class Sound {
 
   play(name: SoundName | 'win' | 'lose', e?: Vec2): void {
     const { mix, world } = this;
-    if (!mix?.live) return;
+    // It ended while the sound was off: its last tune is still owed.
+    if (!mix?.live) { if (name === 'win' || name === 'lose') this.late = { how: name, at: performance.now() }; return; }
     if (name === 'win' || name === 'lose') {
+      this.late = undefined;
       this.overAt = mix.now;
       this.score.stop();
       this.stopBoat();
@@ -296,22 +333,32 @@ export class Sound {
     const spot = mine ? { bus: 'body' as const, rate } : { at, rate };
     // Foley heard whoever goes into the water, and how hard. Here it is only for things.
     if (name === 'splash') { if (dist(who, e) > 1.2) mix.play('dip', { at }); return; }
+    // What only some nights have (sim/twists). A parrot tells what it heard, in its own way.
+    const rare = name as string;
+    const twist = twistOf(world);
+    if (rare === 'mimic') { if (twist?.says) mix.play(`parrots-${twist.says}`, { at, rate }); return; }
+    if (rare === 'feast') { mix.play('eat', { at, rate }); this.score.band.sting('fed'); return; }
+    if (TWISTS[rare]) { mix.play(TWISTS[rare], { at, rate: rare === 'plane' ? 1 : rate }); return; }
     // Big moments get a hole cut for them.
     const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, snap: 0.3, down: 0.6 }[name as string];
     if (big && dist(me, e) < 22) mix.duck(mine ? 0.2 : 0.35, mine && name === 'hit' ? 0.6 : big);
     if (name === 'hit' && dist(me, e) < 8 && this.foley.blow) mix.duck(0.2, 0.6);
     switch (name) {
       case 'hit':
-        if (killer && dist(killer, e) < 4.5 && this.foley.blow) {
+        this.foley.landed();
+        // When he is the one who is hit, it was not his own weapon.
+        if (killer && who !== killer && dist(killer, e) < 4.5 && this.foley.blow) {
           // His own boots make room for the blow.
           mix.hush(/^(boot-|shoe-|bone-)/, 0.4);
-          mix.play(`hit-${world.killerLook}`, spot);
+          // His own sounds are made as the match begins. Before that any blow is better than none.
+          if (!mix.play(`hit-${world.killerLook}`, spot)) mix.play('thwack', spot);
         }
         else { mix.duck(0.5, 0.2); mix.play(world.items.some((i) => i.holder === -1 && dist(i, e) < 1.3) ? 'bonk' : 'thwack', spot); }
         break;
       case 'swing':
         if (who.role === 'killer' && who.windup > 0.35) break;
-        if (who.role === 'killer') mix.play('swing', { ...spot, wait: 0.1 });
+        // His arm goes back first. The air moves just before it arrives.
+        if (who.role === 'killer') mix.play('swing', { ...spot, wait: 0.12 });
         else mix.play('swish', spot);
         break;
       case 'thud': {
@@ -322,14 +369,27 @@ export class Sound {
       case 'pickup': {
         const held = world.items[who.carry];
         mix.play('pickup', spot);
-        if (held && isPart(held)) mix.play('found', mine ? { bus: 'music', gain: 0.8 } : { at });
+        // A bite to eat with your arms full is not a find.
+        const since = this.carried[who.id];
+        if (held && isPart(held) && (since?.what !== who.carry || mix.now - since.at < 0.4)) mix.play('found', mine ? { bus: 'music', gain: 0.8 } : { at });
         break;
       }
       case 'rattle': this.foley.rattle(who === me && dist(me, e) < 1.5, at); break;
-      case 'hide': this.foley.hide(e, who.role === 'killer'); break;
+      case 'hide':
+        // The same word for looking into a hiding place and for laying a trap: that is him bending down.
+        if (who.role === 'killer' && who.hiding < 0 && world.killerLook !== 'fisherman' && world.items.some((i) => i.holder === ON_GROUND && (i.kind === 'snare' || world.killerLook === 'clown') && dist(i, e) < 2)) {
+          mix.play('cloth', { ...spot, gain: 1.5 });
+          mix.play('drop-earth', { ...spot, gain: 0.7, wait: 0.12 });
+        } else this.foley.hide(e, who.role === 'killer');
+        break;
       case 'engine':
         // It has just blown twice as the engine caught. After that every other call, further back.
         if (world.sailing > 0) { if ((this.lastHorn = !this.lastHorn)) mix.play('horn', { at: BOAT, gain: 0.45 }); break; }
+        // A thief at the boat stops the engine. That is no turn of the crank.
+        if (world.items.filter((i) => i.holder === IN_BOAT).length < this.aboard) break;
+        // The gong of the moon and the band make room for it.
+        mix.hush(/^moon/, 0.6);
+        mix.duck(0.6, 0.5);
         mix.play('crank', { at: BOAT, take: Math.min(3, Math.floor(world.engine * 4)), gain: (this.crank = !this.crank) ? 1 : 0.6, rate: (0.85 + world.engine * 0.35) * (0.97 + Math.random() * 0.06) }); break;
       case 'clang':
         // Blow after blow the lock gives a little: higher each time, every other one lighter, and the chain begins to move.
@@ -347,7 +407,8 @@ export class Sound {
         mix.play('yell', { at, gain: mix.now - this.yelled < 20 ? 0.75 : 1 });
         this.yelled = mix.now;
         break;
-      case 'revive': dist(me, e) < 6 ? this.score.band.sting('saved') : mix.play('revive', { at }); break;
+      // Back from the dead has a sound of its own.
+      case 'revive': if (who === me && this.status === 'ghost') break; dist(me, e) < 6 ? this.score.band.sting('saved') : mix.play('revive', { at }); break;
       case 'eat':
         mix.play('eat', { at, rate });
         // Only when it was you, and nobody is after you.
@@ -374,6 +435,9 @@ export class Sound {
       this.foley.begin();
       this.score.begin();
       this.overAt = -1;
+      // Heard for the first time when it is over: the last tune is still owed.
+      if (world.phase !== 'over') this.late = undefined;
+      this.carried = [];
       this.wasWaiting = world.phase === 'reveal' || world.killerWait > 0;
       this.status = me.status;
       this.hp = me.hp;
@@ -383,12 +447,14 @@ export class Sound {
       this.lastHorn = true;
       for (const v of this.stings.splice(0)) v.stop(0.4);
       this.mutterIn = 12;
-      // Came late, and the engine is already going.
-      if (world.sailing > 0) this.stale = true;
+      // Came late: parts are fitted, and the engine may be going.
+      if (world.phase !== 'reveal') this.stale = true;
       if (world.phase === 'reveal') this.sting(me.role === 'killer' ? 'role-killer' : 'role-survivor', 0.4);
     }
     this.world = world;
     this.need(world.killerLook);
+    const twist = twistOf(world);
+    if (twist) this.need(twist.name === 'drop' ? 'airdrop' : twist.name);
     if (this.stale) this.catchUp(world, me);
     this.me = index;
     this.missed = 0;
@@ -397,8 +463,9 @@ export class Sound {
     this.foley.update(dt, world, index);
     if (world.phase !== 'over') this.score.update(dt, world, me);
     else this.score.settle(dt);
-    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down' });
+    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, hot: me.role === 'killer' ? 0 : this.score.hot, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down', busy: world.engine > 0 || this.stings.some((s) => !s.over) });
     this.moments(dt, world, me);
+    world.players.forEach((p, i) => { if (this.carried[i]?.what !== p.carry) this.carried[i] = { what: p.carry, at: mix.now }; });
     this.slow -= dt;
     if (this.slow <= 0) { this.slow = 0.05; mix.update(); }
   }
@@ -417,6 +484,7 @@ export class Sound {
     this.hp = me.hp;
     this.status = me.status;
     this.aboard = world.items.filter((i) => i.holder === IN_BOAT).length;
+    this.caught = world.players.some((p) => p.caught);
     if (world.sailing > 0 && world.phase === 'play') this.running ??= this.mix!.play('running', { at: BOAT, fadeIn: 1 });
   }
 
@@ -449,7 +517,7 @@ export class Sound {
     const parts = world.items.filter(isPart).length;
     this.score.fitted = aboard / Math.max(1, parts);
     // First the clunk, then one piece more of the tune, for everybody wherever they are.
-    if (aboard > this.aboard && world.phase === 'play') this.score.band.sting('fitted', 0.8, this.score.fitted);
+    if (aboard > this.aboard && world.phase === 'play') this.score.band.sting('fitted', 1.1, this.score.fitted);
     // The last part wakes the moon in the same breath: let it ring first.
     if (aboard > this.aboard && this.moonIn > 0) this.moonIn = 1.7;
     if (this.moonIn > 0 && (this.moonIn -= dt) <= 0 && world.phase === 'play') this.sting('moon');

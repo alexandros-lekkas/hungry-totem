@@ -42,14 +42,17 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 /* Everything to press stands in one column on the calm side of the picture. The big button sets the measure: it follows
    the window, and everything else in the column follows it, so nothing can grow out of the column. */
-:root { --w: clamp(190px, min(31vw, 62vh), 390px); --h: max(74px, var(--w) * 0.31); }
+:root { --w: clamp(190px, min(31vw, 62vh), 390px); --big: max(74px, var(--w) * 0.27); --p: calc(var(--w) * 0.16); }
 .panel { position: absolute; z-index: 1; left: var(--l); top: var(--t); bottom: var(--b); width: var(--w); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; pointer-events: none; }
-.panel > *, #post > * { pointer-events: auto; }
-/* The way out: a short dark plank. */
-.out { min-width: 128px; min-height: 60px; font-size: 23px; filter: brightness(0.86); }
-.out:hover { filter: brightness(1.05); }
-/* Boards have a bit of air round them in their picture; letters get the same. */
-.panel > :is(h2, .title, .say, #tiles, #room) { margin-left: 7px; }
+.panel > *, .post > * { pointer-events: auto; }
+.panel > .post { pointer-events: none; }
+/* The way out: a short board. */
+.out { --h: 60px; font-size: 23px; }
+/* Whatever is pressed hangs on one post, each by its own rope: `--p` is the middle of the post. */
+.post { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: var(--w); }
+.post::before { content: ''; position: absolute; z-index: -1; left: calc(var(--p) - 19px); top: -18px; width: 38px; height: 130vh; background: url(./ui/post.webp) 50% 0 / 100% min(130vh, 900px) no-repeat; pointer-events: none; }
+.panel .btn { margin-left: calc(var(--p) - var(--k) * 48); }
+.panel .btn.main { margin-left: calc(var(--p) - var(--k) * 61); }
 
 /* --- Menu --------------------------------------------------------------------------------------------------- */
 
@@ -60,7 +63,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 body[data-stage] :is(#menu, #end, #card) { background: none; }
 body[data-stage] #scene { opacity: 0; }
 #menu::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #060a12a6, #060a1257 26%, transparent 46%); }
-.panel .btn.main { width: var(--w); min-width: 0; min-height: var(--h); padding-left: 20px; padding-right: 20px; }
+.panel .btn.main { --h: var(--big); width: calc(var(--w) - var(--p) + var(--k) * 61); min-width: 0; font-size: min(var(--ui-large), var(--w) * 0.118); }
 h1 { width: min(var(--w) * 1.12, 56vh); margin: 0 0 2px; line-height: 0; }
 h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-shadow(0 14px 22px #0008); }
 #hush { position: absolute; top: var(--t); right: var(--r); }
@@ -74,34 +77,34 @@ h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-
 :where(#self, .signs) .sign.sign { position: relative; width: auto; height: 42px; will-change: auto; }
 #self { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.4s; }
 body[data-stage=menu] #self { opacity: 1; }
-#self .btn { width: 48px; height: 48px; --icon: 24px; }
-#name { position: relative; z-index: 1; field-sizing: content; min-width: 104px; max-width: 240px; height: 50px; padding: 0 36px 7px 16px; font-size: 24px; text-align: center; cursor: text; }
-/* A pencil: this one is for writing on. */
+#self .btn { width: 48px; height: 48px; --icon: 24px; font-size: 22px; }
+#name { position: relative; z-index: 1; field-sizing: content; min-width: 104px; max-width: 300px; height: 50px; padding: 0 34px 1px 26px; font-size: calc(24px * var(--fit, 1)); text-align: center; cursor: text; }
+/* The stub of a pencil: this one is for writing on. */
 #self label { position: relative; display: block; }
-#self label::after { content: ''; position: absolute; z-index: 1; right: 9px; top: 8px; width: 22px; height: 26px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-14 -16 28 32'%3E%3Cg transform='rotate(42)' stroke='%2324161a' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M-4-13h8v19l-4 8-4-8z' fill='%23d9943a'/%3E%3Cpath d='M-4-13h8v5h-8z' fill='%23c9503f'/%3E%3Cpath d='M-4 6h8l-4 8z' fill='%23f4e4c3'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
-#name::placeholder { color: var(--ui-ink); opacity: 0.82; }
+#self label::after { content: ''; position: absolute; z-index: 1; right: 11px; top: 11px; width: 20px; height: 24px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-13 -14 26 28'%3E%3Cg transform='rotate(40)'%3E%3Cpath d='M-4.2-12L3.6-12.6 4-1 4.3 5.400.4 12.500-3.800 5.600z' fill='%23a8452c'/%3E%3Cpath d='M-3.800 5.600L4.300 5.400.4 12.500z' fill='%23d9bd8c'/%3E%3Cpath d='M-1.200 9.800L2 9.700.4 12.500z' fill='%23241712'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+#name::placeholder { color: var(--ui-ink); opacity: 0.8; }
 #name:hover { filter: brightness(1.08); }
 #name:focus-visible { outline: none; filter: drop-shadow(2px 0 0 #fff3d6) drop-shadow(-2px 0 0 #fff3d6) drop-shadow(0 2px 0 #fff3d6) drop-shadow(0 -2px 0 #fff3d6); }
 
-/* Boards on a post, the logo nailed to the top of it. The fire lights its right side. */
-#home { align-items: center; }
-#post { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-#post::before { content: ''; position: absolute; z-index: -1; left: calc(50% - 21px); top: -60px; bottom: -60vh; width: 42px; background: linear-gradient(90deg, #3a211c, #5e3728 40%, #7a4a34 78%, #c98350 96%); box-shadow: 0 0 0 3px #24161a; border-radius: 12px 14px 0 0; pointer-events: none; }
-#host { font-size: max(30px, var(--w) * 0.133); }
-#rejoin { font-size: max(28px, var(--w) * 0.115); }
+/* The signpost: a surfboard, and what the sea brought. The logo stands on top of it. */
+#home { --p: calc(var(--w) * 0.255); }
+#post { gap: max(7px, var(--w) * 0.024); }
+#post::before { top: -40px; }
+#post .btn:not(.main) { --h: max(58px, var(--w) * 0.162); width: calc(var(--w) * 0.7); font-size: max(22px, var(--w) * 0.077); }
+#post #learn { width: calc(var(--w) * 0.78); }
+.panel #host.main { position: relative; width: var(--w); height: calc(var(--w) * 0.387); min-height: 0; margin: 0 0 max(2px, var(--w) * 0.01); padding: 0 calc(var(--w) * 0.12) calc(var(--w) * 0.055) calc(var(--w) * 0.36); border-image-source: none; background: url(./ui/surf.webp) center / 100% 100% no-repeat; font-size: calc(var(--w) * 0.2); transform-origin: 25.5% 50%; --tilt: -1.6deg; }
 /* With a match to go back to, Play is an ordinary board. */
-#host:not(.main) { font-size: max(22px, var(--w) * 0.08); min-height: 58px; }
-#learn, #joiner, #practice, #host:not(.main) { width: max(166px, var(--w) * 0.66); padding-left: 16px; padding-right: 16px; }
-#joiner { --tilt: 1.3deg; }
-#practice { --tilt: -1.4deg; }
+#rejoin { font-size: max(28px, var(--w) * 0.105); }
 
 /* A friend's code */
-#join .title { margin-bottom: -2px; }
-#tiles { --size: calc((var(--w) - 40px) / 5); }
-#code { --size: calc((var(--w) - 40px) / 5); }
+#join .title, #named { margin-bottom: -2px; font-size: min(var(--ui-large), var(--w) * 0.1); }
+#tiles, #code { --size: calc(var(--w) / 5.2); }
 
 /* Who to practice as */
-#solo .btn:not(.out) { width: max(190px, var(--w) * 0.77); min-height: max(62px, var(--w) * 0.22); padding-left: 16px; padding-right: 16px; font-size: max(22px, var(--w) * 0.08); }
+#solo .btn:not(.out) { --h: max(62px, var(--w) * 0.19); width: max(176px, var(--w) * var(--long, 0.8)); font-size: max(22px, var(--w) * 0.08); }
+#solo [data-role=killer] { --long: 0.68; }
+#solo [data-role=traitor] { --long: 0.75; }
+#solo #relearn { width: max(172px, var(--w) * 0.66); font-size: min(23px, var(--w) * 0.066); margin-top: max(10px, var(--w) * 0.06); }
 
 /* --- The room -------------------------------------------------------------------------------------------------- */
 
@@ -110,150 +113,141 @@ body:has(#menu:not([hidden])) #mic { display: none; }
 /* The code, and the one way to bring somebody here */
 #room { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #code { user-select: text; -webkit-user-select: text; }
-#invite { width: var(--w); min-height: 66px; margin-left: -7px; padding-left: 14px; padding-right: 14px; font-size: 25px; --icon: 27px; }
-#invite.done { color: #dcea8c; }
+#invite { --h: 66px; width: calc(var(--w) * 0.8); font-size: 25px; --icon: 27px; }
 #lobby .voice span { position: absolute; opacity: 0; }
 #lobby .row { flex-direction: row-reverse; gap: 10px; }
+#lobby .row .btn.round { margin: 0; }
 .signs { list-style: none; padding: 0; }
 .signs > li { display: flex; flex-direction: column; align-items: center; }
 .signs .sign { font-size: calc(var(--s, var(--ui-small)) * var(--fit, 1)); }
 /* In a full room there are two rows of names, so they are smaller. */
-#members:has(li:nth-child(6)) .sign { --s: 18px; height: 36px; padding: 0 13px 5px; min-width: 44px; }
-#self label::before { bottom: -3px; rotate: 45deg; }
-#self label::before, .signs > [data-points] .sign::before { content: ''; position: absolute; z-index: -1; left: calc(50% + var(--to, 0px) - 8px); width: 16px; height: 16px; background: #cdb78e; border: solid var(--ui-edge); border-width: 0 2.5px 2.5px 0; }
-.signs > [data-points=down] .sign::before { bottom: -4px; rotate: 45deg; }
-.signs > [data-points=up] .sign::before { top: -5px; rotate: 225deg; }
+#members:has(li:nth-child(6)) .sign { --s: 18px; height: 36px; padding: 0 16px 1px 19px; min-width: 44px; }
+/* A strip of cloth has a corner that points at its owner. */
+#self label::before, .signs > [data-points] .sign::before { content: ''; position: absolute; z-index: -1; left: calc(50% + var(--to, 0px) - 8px); width: 16px; height: 11px; background: #b9a686; clip-path: polygon(0 0, 100% 0, 58% 100%); }
+#self label::before, .signs > [data-points=down] .sign::before { bottom: -9px; }
+.signs > [data-points=up] .sign::before { top: -9px; rotate: 180deg; }
 .signs > [data-points=up] .tab ~ .sign::before { display: none; }
-.speaks .sign { filter: brightness(1.1) drop-shadow(0 0 0 #dcea8c) drop-shadow(0 0 8px #dcea8c); }
+.speaks .sign { filter: brightness(1.15) drop-shadow(2px 0 0 #d5e08f) drop-shadow(-2px 0 0 #d5e08f) drop-shadow(0 2px 0 #d5e08f) drop-shadow(0 -2px 0 #d5e08f); }
 body:not([data-stage=lobby]) #members, body:not([data-stage=end]) #results { opacity: 0; }
-
-/* --- Who you are, while the island is built --------------------------------------------------------------------- */
-
-#card { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 14px; padding: 0 var(--r) max(9vh, var(--b)) var(--l); background: var(--ink); pointer-events: none; overflow: hidden; --tint: #e86a55; --art: none; }
-/* The picture is only for when the live scene is late. */
-#card::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) 70% 30% / cover; opacity: 0; transition: opacity 0.6s 0.9s; }
-body:not([data-stage]) #card:not([hidden])::before { opacity: 1; }
-#card::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(40deg, #060a12d9, #060a1280 26%, transparent 48%); }
-#card h2 { font: 400 var(--ui-huge) / 1 var(--ui-cut); color: var(--tint); -webkit-text-stroke: 0.14em var(--ui-edge); paint-order: stroke fill; text-shadow: 0 0.075em 0 var(--ui-edge), 0 0.12em 0.2em #0008; }
-#card p { font-size: clamp(19px, 1.9vw, 27px); max-width: 24ch; text-wrap: balance; }
-#card > i { width: min(300px, 60vw); margin-top: 6px; }
-#card[data-art=survivor] { --tint: #b9ca6b; --art: url(/art/load-survivor.webp); }
-#card[data-art=traitor] { --tint: var(--ui-violet); --art: url(/art/load-traitor.webp); }
-#card[data-art=fisherman] { --art: url(/art/load-fisherman.webp); }
-#card[data-art=clown] { --art: url(/art/load-clown.webp); }
-#card[data-art=hermit] { --art: url(/art/load-hermit.webp); }
 
 /* --- Pause ------------------------------------------------------------------------------------------------------- */
 
-#pause { z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 30px; background: radial-gradient(ellipse at center, #060a1259, #060a12c7); overflow: hidden auto; }
+#pause { z-index: 3; background: linear-gradient(90deg, #060a12d9, #060a12a6 40%, #060a1280); overflow: hidden; }
 body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { opacity: 0; }
-#choices { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 430px; max-width: 92vw; padding-top: 58px; padding-bottom: 44px; }
-#resume { min-width: 300px; }
-#speed { display: flex; align-items: center; gap: 12px; width: 100%; --icon: 32px; }
-#keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 30px; max-width: min(940px, 94vw); --icon: 24px; }
+/* A rope from the post, with a slice of wood to pull along it. */
+#speed { display: grid; justify-items: center; width: calc(var(--w) - var(--p)); margin: 4px 0 6px var(--p); --icon: 30px; }
+#speed .range { order: -1; }
+#speed i { display: none; }
+#speed b, .named { font: 400 21px / 1 var(--ui-hand); color: var(--ui-paper); text-align: center; text-shadow: var(--ui-cutout); }
+.named { display: grid; justify-items: center; gap: 4px; }
+#choices .row { width: calc(var(--w) - var(--p)); margin: 0 0 8px var(--p); gap: 26px; }
+#choices .row .btn { margin: 0; }
+#choices .out { width: calc(var(--w) * 0.5); }
+#choices #quit { width: calc(var(--w) * 0.58); }
+#keys { position: absolute; right: var(--r); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: auto auto; gap: 14px 34px; --icon: 26px; }
 #keys div { display: flex; align-items: center; gap: 9px; }
 #keys dt { display: flex; gap: 2px; }
-#keys .key { min-width: 40px; height: 42px; font-size: 20px; }
-#keys dd { font: 400 21px / 1 var(--ui-cut); }
-.fingers #keys { display: none; }
+#keys .key { min-width: 44px; height: 46px; font-size: 23px; }
+#keys dd { font: 400 27px / 1 var(--ui-cut); }
+.fingers :is(#keys, #which) { display: none; }
 
 /* --- Results ------------------------------------------------------------------------------------------------------- */
 
+/* finale.css puts everything in its place. Here is only what it is made of: who won, painted on a strip of sail. */
 #end { z-index: 1; background: var(--ink); }
+#end .panel h2 { --tint: #b2331f; position: relative; color: var(--ui-ink); margin-top: 4px; font-size: clamp(22px, min(8.2vh, 7.4vw), 88px); padding: 0.28em 1.15em 0.46em 1.3em; text-shadow: none; border: 0 solid transparent; border-image: url(./ui/tag.webp) 0 70 0 80 fill / 0 0.95em 0 1.08em; rotate: -0.7deg; }
+#end[data-won=free] .panel h2 { --tint: #5f7a1c; }
+/* One stroke of the brush under it: green or red. */
+#end .panel h2::after { content: ''; position: absolute; left: 1.3em; right: 1.15em; bottom: 0.3em; height: 0.1em; border-radius: 60% 30% 70% 20% / 90% 60% 90% 40%; background: var(--tint); rotate: -0.5deg; }
+#end .panel .btn.main { --h: clamp(66px, 10vh, 92px); width: auto; min-width: 0; height: auto; min-height: var(--h); margin: 0; padding: 0 calc(var(--k) * 56) calc(var(--k) * 20) calc(var(--k) * 118); font-size: clamp(26px, 3.8vh, 38px); }
 
 /* --- Moving from one to the next ------------------------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  #menu, #card, #pause, #end { transition: opacity 0.35s, display 0.35s allow-discrete; }
-  :is(#menu, #card, #pause, #end)[hidden] { opacity: 0; pointer-events: none; }
-  @starting-style { #card, #pause, #end { opacity: 0; } }
+  #menu, #pause, #end { transition: opacity 0.35s, display 0.35s allow-discrete; }
+  :is(#menu, #pause, #end)[hidden] { opacity: 0; pointer-events: none; }
+  @starting-style { #pause, #end { opacity: 0; } }
   #pause { transition-duration: 0.15s; }
   /* Boards drop into place one after the other. */
-  #menu .panel:not([hidden]) > :not(#post, ul), #post > * { animation: ui-drop 0.5s var(--ui-spring) backwards; }
-  :is(.panel, #post) > :nth-child(2) { animation-delay: 60ms !important; }
-  :is(.panel, #post) > :nth-child(3) { animation-delay: 120ms !important; }
-  :is(.panel, #post) > :nth-child(n + 4) { animation-delay: 180ms !important; }
+  #menu .panel:not([hidden]) > :not(.post, ul), #menu .panel:not([hidden]) .post > * { animation: ui-drop 0.5s var(--ui-spring) backwards; }
+  :is(.panel, .post) > :nth-child(2) { animation-delay: 60ms !important; }
+  :is(.panel, .post) > :nth-child(3) { animation-delay: 120ms !important; }
+  :is(.panel, .post) > :nth-child(n + 4) { animation-delay: 180ms !important; }
   #members .sign { animation: ui-pop 0.34s var(--ui-spring) backwards; }
-  #card:not([hidden]) > i::before { animation: fill 6.5s cubic-bezier(0.2, 0.6, 0.4, 1) both; }
-  @keyframes fill { from { clip-path: inset(0 100% 0 0 round 7px); } to { clip-path: inset(0 4% 0 0 round 7px); } }
   .busy::after { content: ''; animation: dots 1.4s steps(4) infinite; }
   @keyframes dots { 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 }
 
-/* Low windows with a keyboard: the keys beside the board, not under it. */
-@media (max-height: 640px) and (min-width: 740px) {
-  #pause { flex-direction: row; }
-  #choices { flex: none; width: 400px; }
-  #keys { flex: 0 1 320px; gap: 9px 18px; }
+/* Low windows with a keyboard. */
+@media (max-height: 640px) {
+  #keys { gap: 7px 22px; padding: 22px 34px 24px; }
+  #keys .key { min-width: 36px; height: 37px; font-size: 19px; }
+  #keys dd { font-size: 21px; }
 }
 
 /* --- Upright and square windows: the scene above, everything to press below ----------------------------------------- */
 
 @media (max-aspect-ratio: 11/10) {
-  :root { --l: 20px; --r: 16px; --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom)); --w: clamp(240px, min(86vw, 46vh), 390px); --h: clamp(70px, 13vh, 112px); }
+  :root { --l: 20px; --r: 16px; --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom) + 6px); --w: clamp(240px, min(86vw, 46vh), 390px); --big: clamp(66px, 11.5vh, 104px); }
   .panel { left: 0; right: 0; width: auto; padding: 0 12px; justify-content: flex-end; align-items: center; gap: clamp(4px, 1.2vh, 10px); text-align: center; }
   .panel > :is(h2, .title, .say, #tiles, #room) { margin-left: 0; }
   #menu::before { background: linear-gradient(0deg, #060a12d9 12%, #060a1259 36%, transparent 48%); }
   h1 { position: absolute; top: 1.4vh; left: calc(50% - 14px); width: min(290px, 57vw, 29vh); margin: 0; transform: translateX(-50%); }
-  #post { flex-flow: row wrap; justify-content: center; gap: 4px 10px; width: var(--w); }
-  #post::before { display: none; }
-  #host { flex: 1 0 100%; font-size: clamp(30px, 5.2vh, 46px); }
-  #learn { flex: 1 0 100%; order: 1; }
-  #joiner, #practice { flex: 1 1 40%; width: auto; min-width: 0; }
-  #solo { flex-flow: row wrap; justify-content: center; align-content: flex-end; padding: 0 calc(50% - var(--w) / 2); }
-  #solo .btn:not(.out) { flex: 1 0 40%; width: auto; min-width: 0; min-height: clamp(62px, 9vh, 80px); font-size: min(3.2vh, var(--w) * 0.062, 25px); padding-left: 8px; padding-right: 8px; }
+  #post .btn:not(.main) { --h: clamp(50px, 6.6vh, 62px); font-size: clamp(20px, var(--w) * 0.07, 25px); }
+  .post { gap: clamp(4px, 1vh, 10px); text-align: left; }
+  #solo .btn:not(.out) { --h: clamp(54px, 7.4vh, 68px); }
   #hush { width: 50px; height: 50px; --icon: 25px; }
   #self .btn { width: 44px; height: 44px; --icon: 22px; }
-  #name { height: 44px; min-width: 84px; max-width: 170px; padding: 0 31px 6px 12px; font-size: 19px; }
-  #self label::after { right: 7px; top: 7px; width: 19px; height: 23px; }
-  #tiles { --size: min(54px, (var(--w) - 30px) / 5); }
-  #code { --size: min(50px, 6.4vh); }
+  #name { height: 44px; min-width: 84px; max-width: 240px; padding: 0 29px 1px 21px; font-size: calc(20px * var(--fit, 1)); }
+  #self label::after { right: 8px; top: 9px; width: 18px; height: 22px; }
+  #tiles { --size: min(58px, var(--w) / 5.2); }
+  #code { --size: min(54px, 6.6vh); }
   #room { align-items: center; }
   #invite { margin: 0; width: max(190px, var(--w) * 0.62); }
-  .signs .sign { --s: 18px; height: 36px; padding: 0 12px 5px; min-width: 44px; }
-  #card { align-items: center; text-align: center; padding-left: 20px; padding-right: 20px; }
-  #card::after { background: linear-gradient(0deg, #060a12e6 14%, #060a1266 36%, transparent 52%); }
-  #choices { padding: 54px 44px 44px; }
-  #resume { min-width: 240px; }
-  .out { min-height: 56px; }
-  #members:has(li:nth-child(3)) .sign { --s: 15px; height: 31px; padding: 0 9px 4px; }
+  .signs .sign { --s: 18px; height: 36px; padding: 0 16px 1px 19px; min-width: 44px; }
+  #keys { left: 50%; right: auto; top: var(--t); translate: -50% 0; width: max-content; max-width: 94vw; gap: 8px 20px; padding: 24px 30px; }
+  #keys .key { min-width: 34px; height: 36px; font-size: 18px; }
+  #keys dd { font-size: 20px; }
+  .out { --h: 56px; }
+  #members:has(li:nth-child(3)) .sign { --s: 15px; height: 31px; padding: 0 13px 1px 16px; }
 }
 /* --- Phones on their side, and other low windows ------------------------------------------------------------------------ */
 @media (max-height: 520px) {
-  :root { --t: max(12px, env(safe-area-inset-top)); --b: max(10px, env(safe-area-inset-bottom)); --r: max(14px, env(safe-area-inset-right)); --l: max(28px, env(safe-area-inset-left)); }
+  :root { --t: max(12px, env(safe-area-inset-top)); --b: max(10px, env(safe-area-inset-bottom)); --r: max(14px, env(safe-area-inset-right)); --l: max(28px, env(safe-area-inset-left) + 6px); }
   .panel { gap: 5px; }
   h1 { width: min(208px, 50vh); margin-bottom: 0; }
-  #post { flex-flow: row wrap; justify-content: center; gap: 5px; width: var(--w); }
-  #post::before { left: calc(50% - 14px); width: 28px; top: -30px; }
-  #learn { flex: 1 0 100%; order: 1; min-height: 58px; font-size: 22px; }
-  #joiner, #practice { flex: 1 1 40%; width: auto; min-width: 0; min-height: 58px; padding-left: 6px; padding-right: 6px; font-size: clamp(16px, var(--w) * 0.084, 22px); }
-  #solo .btn:not(.out) { min-height: 62px; }
+  #post { gap: 4px; }
+  #rejoin:not([hidden]) ~ #learn { display: none; }
+  .post::before { width: 28px; margin-left: 5px; }
+  .post { gap: 5px; }
+  #named { display: none; }
+  #post .btn:not(.main) { --h: 48px; font-size: 20px; }
+  .panel #host.main { height: min(var(--w) * 0.387, 24vh); }
+  #solo .btn:not(.out) { --h: 54px; font-size: 21px; }
   #room { gap: 2px; }
   #code { --size: 34px; }
   #tiles { --size: min(40px, (var(--w) - 30px) / 5); }
-  #invite { min-height: 50px; font-size: 21px; --icon: 23px; }
+  #invite { --h: 50px; font-size: 21px; --icon: 23px; }
   #self .btn { width: 44px; height: 44px; }
-  #name { height: 42px; font-size: 19px; min-width: 90px; padding: 0 31px 6px 12px; }
-  #self label::after { right: 7px; top: 6px; width: 19px; height: 23px; }
-  .out { min-height: 48px; min-width: 104px; font-size: 20px; }
-  .signs .sign { --s: 16px; height: 32px; padding: 0 10px 4px; min-width: 40px; }
-  #card h2 { font-size: 40px; }
-  #choices { padding: 24px 50px 30px; gap: 2px; }
+  #name { height: 42px; font-size: calc(20px * var(--fit, 1)); min-width: 90px; padding: 0 29px 1px 21px; }
+  #self label::after { right: 8px; top: 8px; width: 18px; height: 22px; }
+  .out { --h: 48px; min-width: 104px; font-size: 20px; }
+  .signs .sign { --s: 16px; height: 32px; padding: 0 14px 1px 16px; min-width: 40px; }
   #keys { gap: 5px 16px; --icon: 19px; }
   #keys .key { min-width: 32px; height: 34px; font-size: 16px; }
   #keys dd { font-size: 17px; }
 }
 @media (max-height: 520px) and (max-width: 640px) {
-  #name { max-width: 116px; }
+  #name { max-width: 180px; }
   /* What went wrong matters more than the name of the game. */
   #home:has(#note:not(:empty)) :is(h1, #learn) { display: none; }
 }
 /* Low and narrow at once: code and Invite share a row, the logo gives way to the people. */
 @media (max-aspect-ratio: 11/10) and (max-height: 520px) {
-  :root { --w: min(330px, 92vw); --h: 70px; }
+  :root { --w: min(330px, 92vw); --big: 66px; }
   h1 { width: min(150px, 34vh); left: 50%; }
   #room { flex-direction: row; gap: 8px; }
   #code { --size: 28px; }
-  .signs .sign, #members:has(li:nth-child(3)) .sign { --s: 14px; height: 25px; padding: 0 7px 3px; min-width: 30px; }
+  .signs .sign, #members:has(li:nth-child(3)) .sign { --s: 14px; height: 25px; padding: 0 10px 0 12px; min-width: 30px; }
   #invite { width: 150px; }
 }

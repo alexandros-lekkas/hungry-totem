@@ -3,7 +3,7 @@
  * It watches the world and works out what must have made a noise, so guests need no extra messages.
  */
 import { Emote } from '../sim/emotes';
-import { ON_GROUND, isPart, type Player, type World } from '../sim/game';
+import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
 import { Pose } from '../sim/move';
 import { groundAt, hideKind } from './ground';
@@ -89,6 +89,8 @@ export class Foley {
   private inhale = false;
   private time = 0;
   private shake = false;
+  /** You are the killer. */
+  private hunts = false;
   /** Swimmers as they are drawn, so that a hand is heard when it is seen to go in. */
   arms?: readonly { cycle: number }[];
   private parts = new Map<number, number>();
@@ -113,13 +115,36 @@ export class Foley {
     this.parts.clear();
     this.smooth = false;
     this.breath = 0;
-    this.struck = -99;
+    this.struck = this.hitAt = -99;
+    this.missIn = 0;
   }
 
   /** Whether a blow that lands now is likely the killer's. */
   get blow(): boolean {
     return this.time - this.struck < 0.9;
   }
+
+  /** Something was hit. Call it for every hit: then that swing was no miss. */
+  landed(): void {
+    this.hitAt = this.time;
+    this.missIn = 0;
+  }
+  private hitAt = -99;
+  /** Counts down from the end of a swing. A guest may hear of the hit a moment later than of the arm. */
+  private missIn = 0;
+
+  private swung(he: Player, was: Track, dt: number, mine: boolean, you: Player, look: string): void {
+    if (he.windup > 0.35) this.hooking = true;
+    if (was.windup > 0 && he.windup <= 0) {
+      if (!this.hooking && this.time - this.hitAt > 0.3) this.missIn = 0.12;
+      this.hooking = false;
+    }
+    if (this.missIn <= 0 || (this.missIn -= dt) > 0 || he.limp > 0 || he.stun > 0.2) return;
+    this.mix.play(`miss-${look}`, mine ? { bus: 'body', gain: 0.8 } : { at: { x: he.x + Math.sin(he.aim) * 1.3, z: he.z + Math.cos(he.aim) * 1.3, y: he.y } });
+    if (Math.hypot(he.x - you.x, he.z - you.z) < 6) this.mix.duck(0.5, 0.25);
+  }
+  /** What he winds up for is the hook, which has sounds of its own. */
+  private hooking = false;
 
   update(dt: number, world: World, me: number): void {
     // Its own clock: the sound card's moves in jumps, which would look like things changing speed.
@@ -128,6 +153,7 @@ export class Foley {
     if (!this.smooth && world.time === this.worldTime && this.anyMoved(world)) { this.smooth = true; this.things.clear(); }
     this.worldTime = world.time;
     const time = this.smooth ? this.time : world.time;
+    this.hunts = world.players[me].role === 'killer';
     world.players.forEach((p, i) => this.person(p, i, world, me, dt));
     this.breathe(world.players[me], dt);
     this.waiting(world, world.players[me]);
@@ -176,6 +202,7 @@ export class Foley {
       const you = world.players[me];
       if (!mine && Math.hypot(p.x - you.x, p.z - you.z) < 7) mix.duck(0.2, 0.55);
     }
+    if (killer && world.phase === 'play') this.swung(p, was, dt, mine, world.players[me], world.killerLook);
     if (p.hp > was.hp && p.status === 'up' && was.status === 'up') mix.play(mine ? 'heal' : 'bandage', spot);
     if (now.limp && !was.limp && p.status === 'up') mix.play(killer ? 'stunned' : 'oof', { ...spot, wait: killer ? 0.12 : 0, rate: killer ? 1 : 0.92 + p.look * 0.024 });
     if (was.limp && !now.limp) mix.play('cloth', { ...spot, gain: 1.4 });
@@ -226,7 +253,7 @@ export class Foley {
 
   /** Hands that help a friend up: cloth and a breath, a little higher each time, until they stand. */
   private mend(p: Player, now: Track, world: World, dt: number, spot: Where, mine: boolean): void {
-    if (p.hold <= 0 || !world.players.some((q) => q !== p && q.status === 'down' && Math.hypot(q.x - p.x, q.z - p.z) < 2.6)) { now.work = 0; return; }
+    if (p.hold <= 0 || !world.players.some((q) => q !== p && q.status === 'down' && q.heldBy < 0 && q.limp <= 0 && Math.hypot(q.x - p.x, q.z - p.z) < REACH + 0.1)) { now.work = 0; return; }
     if ((now.work -= dt) > 0) return;
     now.work = 0.72;
     this.mix.play('mend', { ...spot, gain: mine ? 0.9 : 1, rate: 0.92 + 0.07 * p.hold });
@@ -328,14 +355,19 @@ export class Foley {
     if (killer) {
       // The last nine metres are the ones that matter: each one closer is plainly louder.
       const away = Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z);
-      const close = 1 + 0.4 * clamp((9 - away) / 7, 0, 1);
+      // Once he runs, step runs into step: each is cut short, and all of them are a little softer than the blow that ends it.
+      const near = clamp((9 - away) / 7, 0, 1);
+      // From thirty metres to fifteen he would vanish between his song and his feet.
+      const close = (1 + 0.25 * near + 0.5 * clamp((31 - away) / 7, 0, 1)) * (1 - run * (0.3 - 0.2 * near));
       if (!mine && away < 9) this.tread?.();
       // Through your own boots it would drown out the prey you are listening for.
-      mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.25) * close), rate: rate * WEIGHT[world.killerLook] });
-      mix.play(GAIT[world.killerLook], { ...spot, gain: mine ? 0.17 : 0.8 * close * (mix.light ? 1.5 : 1), rate, wait: 0.03 });
+      mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
+      // At a run only two steps of three, each a little different, or one squeak becomes the only thing you hear.
+      if (run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
     } else {
       // With him at your heels you stop hearing yourself.
-      const own = mine ? 0.9 * (1 - 0.35 * this.hot) : 1;
+      // The hunter lives by his ears.
+      const own = mine ? 0.9 * (1 - 0.5 * this.hot) : this.hunts ? 1.35 : 1;
       mix.play(`step-${ground}`, { ...spot, gain: side * (low ? 0.3 : 0.7 + run * 0.6) * own, rate });
       if (p.lantern && (mine ? foot && (run > 0.4 || steps % 6 < 2) : run > 0.3)) mix.play('lantern', { ...spot, gain: (0.35 + run * 0.6) * own, rate: 0.94 + Math.random() * 0.12, wait: 0.02 });
       if (mine && run > 0.5 && foot) mix.play('cloth', { ...spot, gain: 0.8 * own });

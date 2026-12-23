@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TWISTS } from '../src/audio/nights';
 import { BANK, only, order, render } from '../src/audio/bank';
 import { RATE, loudness, peak, seeded, thinned, tone } from '../src/audio/dsp';
 import { speak } from '../src/audio/voice';
@@ -16,6 +17,9 @@ import score from '../src/audio/score.ts?raw';
 import rules from '../src/sim/game.ts?raw';
 
 describe('sound', () => {
+  it('has a sound for every twist and every word a parrot says', () => {
+    for (const n of [...Object.values(TWISTS), ...['down', 'yell', 'hit', 'engine', 'unlock', 'honk', 'snap', 'clang', 'pull', 'boo', 'punch'].map((w) => `parrots-${w}`)]) expect(BANK, n).toHaveProperty([n]);
+  });
   it('has something to play for every sound the rules can ask for', () => {
     const list = rules.match(/export type SoundName =([^;]+);/)![1];
     const names = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]);
@@ -87,6 +91,30 @@ describe('sound', () => {
       expect(heard.length, `${fps} a second, ${guest ? 'guest' : 'host'}`).toBe(1);
     }
   // Building the island takes seconds on a full machine.
+  }, 30_000);
+
+  it('hears a miss when he misses, and never before a blow that lands', () => {
+    const { world } = started(2, 3);
+    Object.assign(world, { items: [], props: [], phase: 'play', killerWait: 0 });
+    const he = world.players.find((p) => p.role === 'killer')!;
+    const you = world.players.findIndex((p) => p !== he);
+    // The event of the hit comes with the picture in which his arm arrives, or a little before or after it.
+    const heard = (hit: number | undefined, most: number) => {
+      const names: string[] = [];
+      const mix = { ear: { ...he, yaw: 0 }, light: false, indoors: 0, play: (name: string) => { names.push(name); }, duck: () => undefined };
+      const foley = new Foley(mix as unknown as Mixer);
+      for (let n = 0; n < 90; n++) {
+        const t = n / 60;
+        he.windup = t < 0.2 ? 0 : Math.max(0, most - (t - 0.2));
+        if (hit !== undefined && Math.abs(t - (0.2 + most + hit)) < 0.008) foley.landed();
+        foley.update(1 / 60, world, you);
+      }
+      return names.filter((n) => n.startsWith('miss-')).length;
+    };
+    expect(heard(undefined, 0.3)).toBe(1);
+    for (const late of [-0.1, -0.02, 0, 0.05, 0.1]) expect(heard(late, 0.3), `${late}`).toBe(0);
+    // The hook is another matter.
+    expect(heard(undefined, 0.6)).toBe(0);
   }, 30_000);
 
   it('keeps the beat it is given, fast or slow, and through a hitch', () => {

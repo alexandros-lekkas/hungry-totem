@@ -34,11 +34,13 @@ export interface Input {
   lantern: boolean;
   /** The number of an emote (emotes.ts), only on the tick it was chosen. */
   emote: number;
+  /** Their island is built and they see it. */
+  here: boolean;
 }
 
 export const idleInput = (yaw = 0): Input => ({
   mx: 0, mz: 0, yaw, pitch: 0, sprint: false, jump: false, use: false, grab: false, first: false,
-  tapUse: false, act: false, feed: false, drop: false, lantern: false, emote: 0,
+  tapUse: false, act: false, feed: false, drop: false, lantern: false, emote: 0, here: false,
 });
 
 /** Everything movement needs. */

@@ -35,6 +35,8 @@ interface Voice extends Playing {
   loop: boolean;
   /** Its own volume before distance. */
   own: number;
+  /** The same when it began. */
+  full: number;
   at?: Spot;
   near: number;
   far: number;
@@ -44,6 +46,8 @@ interface Voice extends Playing {
   /** Loudness here and now, to decide who gives way. */
   heard: number;
   wall: number;
+  /** When it is let go early. */
+  held?: number;
   wallAt: number;
   /** How slowly its volume is changing, and until when. */
   slow: number;
@@ -68,10 +72,14 @@ export interface Options {
   take?: number;
   /** Left or right, -1 to 1, for something that has no place in the world. */
   pan?: number;
+  /** Let go after this many seconds, however long the take is. */
+  hold?: number;
 }
 
 const MOST = 30;
 const MOST_LIGHT = 18;
+/** What the killer himself makes. Blows are heard where they land. */
+const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|swing$|growl-)/;
 /** Quieter than this at the ear is not worth a voice. */
 const FLOOR = -62;
 
@@ -84,6 +92,11 @@ export class Mixer {
   private air: GainNode;
   /** Under a roof the night comes in through the door: all of it duller, not only quieter. */
   private door: BiquadFilterNode;
+  /** The way into the echo for the band. It steps back with the band. */
+  readonly far: GainNode;
+  /** All that the killer does comes from one place, so one pair of delays lets it reach the far ear a hair later. That is how ears know a side. */
+  private his: GainNode;
+  private ears: DelayNode[] = [];
   /** How loud the steady things are when nothing is ducking them. */
   private rest = 1;
   private rooms: { night: GainNode; room: GainNode };
@@ -117,8 +130,23 @@ export class Mixer {
     const safety = new WaveShaperNode(ctx, { curve: ceiling(), oversample: light ? 'none' : '2x' });
     this.volume = gain(0);
     sum.connect(limit).connect(trim).connect(safety).connect(this.volume).connect(ctx.destination);
+    this.his = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' });
+    if (light) this.his.connect(this.bus.world);
+    else {
+      const split = ctx.createChannelSplitter(2);
+      const join = ctx.createChannelMerger(2);
+      this.his.connect(split);
+      this.ears = [0, 1].map((side) => {
+        const late = new DelayNode(ctx, { maxDelayTime: 0.01, delayTime: 0 });
+        split.connect(late, side).connect(join, 0, side);
+        return late;
+      });
+      join.connect(this.bus.world);
+    }
     this.rooms = { night: gain(), room: gain() };
-    this.wet = { night: gain(0.5), room: gain(0) };
+    this.wet = { night: gain(1), room: gain(0) };
+    this.far = gain();
+    this.far.connect(this.rooms.night);
     this.wet.night.connect(this.muffle);
     this.wet.room.connect(this.muffle);
   }
@@ -143,29 +171,32 @@ export class Mixer {
   }
 
   /** Everything steady steps back for a moment, so one loud thing can be loud without being louder. */
-  duck(to: number, hold: number): void {
-    this.ducks.push({ to, until: this.now + hold });
+  duck(to: number, hold: number, wait = 0): void {
+    this.ducks.push({ to, from: this.now + wait, until: this.now + wait + hold });
     this.settle(0.015);
   }
 
   /** The deepest of the ducks counts, and each ends when it is due: a blow does not hold the night down for a whole speech. */
   private settle(fast: number): void {
     const { now } = this;
-    this.ducks = this.ducks.filter((d) => d.until > now).sort((a, b) => a.until - b.until);
-    const levels = this.ducks.map((_, i) => Math.min(...this.ducks.slice(i).map((d) => d.to)));
-    for (const g of [this.bus.music.gain, this.bus.pulse.gain, this.air.gain]) {
+    this.ducks = this.ducks.filter((d) => d.until > now);
+    const level = (t: number) => Math.min(1, ...this.ducks.filter((d) => d.from <= t && t < d.until).map((d) => d.to));
+    const turns = this.ducks.flatMap((d) => [d.from, d.until]).filter((t) => t > now).sort((a, b) => a - b);
+    for (const g of [this.bus.music.gain, this.far.gain, this.bus.pulse.gain, this.air.gain]) {
       g.cancelScheduledValues(now);
-      g.setTargetAtTime((levels[0] ?? 1) * this.rest, now, fast);
-      this.ducks.forEach((d, i) => g.setTargetAtTime((levels[i + 1] ?? 1) * this.rest, d.until, 0.3));
+      let was = level(now);
+      g.setTargetAtTime(was * this.rest, now, fast);
+      for (const t of turns) { const to = level(t); if (to !== was) g.setTargetAtTime(to * this.rest, t, to < was ? 0.05 : 0.3); was = to; }
     }
   }
 
   /** Turns down short sounds that are already playing. */
   hush(which: RegExp, to: number): void {
-    for (const v of this.voices) if (!v.loop && !v.over && which.test(v.name)) { v.own *= to; v.gain.gain.setTargetAtTime(v.own * this.place(v).gain, this.now, 0.01); }
+    // One that has already been let go stays on its way out.
+    for (const v of this.voices) if (!v.loop && !v.over && !(v.held && this.now > v.held - 0.06) && which.test(v.name)) { v.own = Math.min(v.own, v.full * to); v.gain.gain.setTargetAtTime(v.own * this.place(v).gain, this.now, 0.01); }
   }
   private tint = 0;
-  private ducks: { to: number; until: number }[] = [];
+  private ducks: { to: number; from: number; until: number }[] = [];
 
   /** Everything steady steps back for as long as a friend is speaking. What the killer does stays as loud as it was. */
   lean(to: number): void {
@@ -181,8 +212,8 @@ export class Mixer {
   space(indoors: number, open: number): void {
     this.indoors = indoors;
     this.door.frequency.setTargetAtTime(15000 * (1400 / 15000) ** indoors, this.now, 0.3);
-    this.wet.night.gain.setTargetAtTime(0.5 * (1 - indoors) * open, this.now, 0.3);
-    this.wet.room.gain.setTargetAtTime(0.7 * indoors, this.now, 0.3);
+    this.wet.night.gain.setTargetAtTime((1 - indoors) * open, this.now, 0.3);
+    this.wet.room.gain.setTargetAtTime(1.8 * indoors, this.now, 0.3);
   }
 
   add(name: string, take: number, wave: Wave, rate = RATE): void {
@@ -210,6 +241,8 @@ export class Mixer {
         to[i] = (from[n] + ((from[n + 1] ?? 0) - from[n]) * (p - n)) * Math.min(1, (length - i) / 2000);
       }
     }
+    // One echo, however often its halves arrive.
+    this.rooms[which].disconnect();
     const node = new ConvolverNode(this.ctx, { buffer: both });
     this.rooms[which].connect(node).connect(this.wet[which]);
   }
@@ -252,7 +285,7 @@ export class Mixer {
     const own = (o.gain ?? 1) * (o.loop || o.bus === 'music' || o.bus === 'ui' ? 1 : 0.9 + 0.2 * Math.random());
     const near = o.near ?? 4;
     const far = o.far ?? 40;
-    const v = { name, own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
+    const v = { name, own, full: own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
     const here = this.place(v);
     v.heard = lufs + 20 * Math.log10(own * here.gain + 1e-6);
     // Loops may start silent and be turned up later.
@@ -274,7 +307,8 @@ export class Mixer {
     if (v.at) {
       v.tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: here.tune, Q: 0.4 });
       v.pan = new StereoPannerNode(ctx, { pan: here.pan });
-      v.src.connect(v.tune).connect(v.gain).connect(v.pan).connect(v.loop && v.bus === 'world' ? this.air : this.bus[v.bus]);
+      v.src.connect(v.tune).connect(v.gain).connect(v.pan).connect(v.loop && v.bus === 'world' && name !== 'running' ? this.air : v.bus === 'world' && HIS.test(name) ? this.his : this.bus[v.bus]);
+      if (HIS.test(name) && !this.voices.some((w) => !w.over && w.at && HIS.test(w.name))) this.turn(here.pan, 0.001);
       if (!v.loop) {
         v.send = new GainNode(ctx, { gain: here.send });
         v.gain.connect(v.send);
@@ -309,6 +343,7 @@ export class Mixer {
       for (const n of [src, v.tune, gain, v.pan, v.send]) n?.disconnect();
     };
     src.start(at, (o.from ?? 0) % buffer.duration);
+    if (o.hold && o.hold < buffer.duration / rate) { v.gain.gain.setTargetAtTime(0, at + o.hold, 0.03); v.src.stop(at + o.hold + 0.2); v.ends = at + o.hold + 0.3; v.held = at + o.hold; }
     this.voices.push(v);
     this.tally.played++;
     this.tally.most = Math.max(this.tally.most, this.voices.filter((w) => !w.loop).length);
@@ -327,6 +362,11 @@ export class Mixer {
     return true;
   }
 
+  /** Lets the killer be heard first by the ear he is nearer to, by up to 0.6 thousandths of a second. */
+  private turn(pan: number, seconds: number): void {
+    this.ears.forEach((late, side) => late.delayTime.setTargetAtTime(Math.max(0, side ? -pan : pan) * 0.00073, this.now, seconds));
+  }
+
   /** What distance, direction and walls do to a sound. */
   private place(v: Voice): { gain: number; pan: number; tune: number; send: number } {
     if (!v.at) return { gain: 1, pan: 0, tune: 15000, send: 0 };
@@ -337,13 +377,15 @@ export class Mixer {
     const edge = clamp01((v.far - d) / (v.far * 0.35));
     let gain = (v.near / Math.max(v.near, d)) ** 1.15 * edge * edge * (3 - 2 * edge);
     // The high end goes first, as it does through night air.
-    let tune = 15000 / (1 + (d / 14) ** 1.6);
+    let tune = 15000 / (1 + (d / 10) ** 1.6);
     if (d > 2.5 && gain > 0.003) {
       if (this.now - v.wallAt > 0.25 || v.wallAt < 0) {
         const first = v.wallAt < 0;
         v.wallAt = this.now;
         const from = { x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) };
-        const blocked = clearLine(from, v.at) ? 0 : 1;
+        let blocked = clearLine(from, v.at) ? 0 : 1;
+        // Half behind a post or the corner of a hut he is only half as dull.
+        if (blocked && d < 30 && HIS.test(v.name)) for (const s of [-1.1, 1.1]) if (clearLine(from, { ...v.at, x: v.at.x + (s * dz) / d, z: v.at.z - (s * dx) / d })) blocked -= 0.3;
         v.wall = first ? blocked : v.wall + (blocked - v.wall) * 0.6;
       }
       gain *= 1 - 0.5 * v.wall;
@@ -356,8 +398,8 @@ export class Mixer {
     // Sixteen decibels between the ears at most: a head never leaves one ear with nothing, and on headphones that would feel broken.
     const pan = side * 0.82 * clamp01(flat / 2);
     // Behind you it is duller and a little quieter, as ears make it.
-    if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune *= 1 - 0.78 * back; gain *= 1 - 0.28 * back; }
-    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.8 * clamp01(d / 40) + 0.2 * v.wall };
+    if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune = Math.min(tune * (1 - 0.78 * back), 15000 * 0.1 ** back); gain *= 1 - 0.4 * back; }
+    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.8 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
   }
 
   /** Follows moving sounds and moving ears. Call it about twenty times a second. */
@@ -368,8 +410,9 @@ export class Mixer {
     for (const v of this.voices) {
       if (!v.at) continue;
       const p = this.place(v);
-      v.gain.gain.setTargetAtTime(v.own * p.gain, now, now < v.slowUntil ? v.slow : 0.04);
+      if (!v.held || now < v.held - 0.06) v.gain.gain.setTargetAtTime(v.own * p.gain, now, now < v.slowUntil ? v.slow : 0.04);
       v.pan!.pan.setTargetAtTime(p.pan, now, 0.04);
+      if (this.ears.length && HIS.test(v.name)) this.turn(p.pan, 0.05);
       v.tune!.frequency.setTargetAtTime(p.tune, now, 0.05);
       v.send?.gain.setTargetAtTime(p.send, now, 0.05);
       v.heard = BANK[v.name] ? BANK[v.name].lufs + 20 * Math.log10(v.own * p.gain + 1e-6) : v.heard;

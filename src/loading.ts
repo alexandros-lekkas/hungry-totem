@@ -1,0 +1,186 @@
+import './loading.css';
+/**
+ * The moment between a click and the match: who you are, as a picture with depth, and a rope that burns down while the
+ * island is built. Everything that moves here is `transform` and `opacity` in CSS, which the browser moves by itself, because
+ * loading needs the whole processor. It lasts as long as the loading and never longer.
+ */
+import type { Role } from './sim/game';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+type At = [x: number, y: number];
+interface View {
+  /** Share of the picture that whoever stands in front covers: left, top, width, height. */
+  front: [number, number, number, number];
+  /** The killer's eyes, and how large one is, as shares of the picture's width and height. */
+  eyes: [left: At, right: At, w: number, h: number];
+  /** Lamps and fires that flicker. */
+  lamps: [...At, size: number][];
+  /** What the camera goes into at the end, and what stays in the window when there is no room for all of it. */
+  into: At;
+}
+/** `behind`: the eyes belong to the picture behind, not to whoever stands in front. `lid`: the colour of what closes over them. */
+interface Picture { wide: View; tall: View; behind?: boolean; lid?: string }
+/** `front` is printed by tools/board/layers.py. */
+export const PICTURES: Record<string, Picture> = {
+  survivor: {
+    behind: true,
+    wide: { front: [0.2128, 0.2115, 0.605, 0.6986], eyes: [[0.3493, 0.2836], [0.3733, 0.2845], 0.019, 0.05], lamps: [[0.4665, 0.61, 0.3], [0.65, 0.7, 0.2]], into: [0.585, 0.36] },
+    tall: { front: [0.2481, 0.2815, 0.6198, 0.4142], eyes: [[0.1039, 0.2853], [0.1682, 0.2857], 0.045, 0.029], lamps: [[0.315, 0.525, 0.7]], into: [0.62, 0.38] },
+  },
+  traitor: {
+    lid: '#aa4f43',
+    wide: { front: [0.5472, 0.085, 0.3356, 0.915], eyes: [[0.683, 0.323], [0.755, 0.322], 0.031, 0.084], lamps: [[0.285, 0.64, 0.36]], into: [0.72, 0.33] },
+    tall: { front: [0.2111, 0.2085, 0.7025, 0.5829], eyes: [[0.479, 0.334], [0.613, 0.336], 0.058, 0.048], lamps: [], into: [0.545, 0.335] },
+  },
+  fisherman: {
+    lid: '#0c0b0f',
+    wide: { front: [0.2572, 0.0603, 0.7183, 0.9397], eyes: [[0.5241, 0.3884], [0.5722, 0.3806], 0.024, 0.07], lamps: [], into: [0.548, 0.385] },
+    tall: { front: [0, 0.1875, 1, 0.5179], eyes: [[0.3529, 0.3385], [0.4316, 0.335], 0.05, 0.034], lamps: [[0.14, 0.75, 0.9]], into: [0.39, 0.337] },
+  },
+  clown: {
+    lid: '#14100f',
+    wide: { front: [0.3922, 0.1176, 0.59, 0.8824], eyes: [[0.6576, 0.3351], [0.7027, 0.3202], 0.022, 0.04], lamps: [], into: [0.68, 0.33] },
+    tall: { front: [0, 0.2074, 1, 0.5419], eyes: [[0.4919, 0.3163], [0.5724, 0.3095], 0.052, 0.022], lamps: [], into: [0.53, 0.313] },
+  },
+  hermit: {
+    lid: '#15100d',
+    wide: { front: [0.3233, 0.0089, 0.5989, 0.9911], eyes: [[0.5837, 0.31], [0.6271, 0.3128], 0.023, 0.068], lamps: [], into: [0.605, 0.31] },
+    tall: { front: [0, 0.1715, 1, 0.5368], eyes: [[0.4126, 0.3121], [0.4886, 0.3134], 0.048, 0.034], lamps: [[0.06, 0.765, 0.9]], into: [0.45, 0.313] },
+  },
+};
+
+/** One thing worth knowing at a time. The first is what the role is about; it shows until it was seen twice. */
+const TIPS: Record<Role, string[]> = {
+  survivor: ['Three parts, one boat. It waits at the Old Dock.', 'He hears you run. Walk when he is near.', 'A lantern shows you the way, and shows him you.', 'A coconut in his face buys you time.', 'Feed the totem and it lies less.', 'Bushes and cupboards hide you. Not if he saw you go in.', 'Somebody is down? Hold on to them and help them up.', 'Your voice carries. To him as well.'],
+  traitor: ['Three parts, one boat. Do not let them leave.', 'Help them a little. They trust helpers.', 'He knows you are his. Nobody else does.', 'A part you carry is a part they look for.'],
+  killer: ['Three parts, one boat. Nobody leaves.', 'They need the dock. Sooner or later they come.', 'A lantern in the dark is somebody.', 'They hide. Stand still and listen.', 'Parts make noise when they are pulled loose.'],
+};
+function tip(role: Role): string {
+  const key = `told-${role}`;
+  let n = 0;
+  try {
+    n = Number(localStorage.getItem(key)) || 0;
+    localStorage.setItem(key, String(n + 1));
+  } catch { /* Then always the first one. */ }
+  const all = TIPS[role];
+  return n < 2 ? all[0] : all[1 + ((n - 2) % (all.length - 1))];
+}
+
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+const part = (kind: string, inside = '') => `<i class="${kind}">${inside}</i>`;
+
+export class Loading {
+  private card = $('card');
+  private from = 0;
+  private at = 0;
+  private burning: Animation[] = [];
+  private took = Number(localStorage.getItem('took')) || 5000;
+
+  constructor() {
+    const { card } = this;
+    card.querySelector('.bar')?.remove();
+    // After the title and the sentence: hud.ts finds those two by their place.
+    card.insertAdjacentHTML('beforeend', `<ul id="here"></ul><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
+      <div id="shot" aria-hidden="true">${part('behind')}${part('mist one')}${part('front')}${part('mist two')}${part('dark')}</div>`);
+    card.insertAdjacentHTML('afterend', '<div id="lids" aria-hidden="true"><i></i><i></i></div>');
+    // hud.ts takes the card away the moment there is something to see.
+    new MutationObserver(() => card.hidden && this.from && this.open()).observe(card, { attributeFilter: ['hidden'] });
+  }
+
+  /** `key`: the killer you play. What a friend beside you sees is the same for a survivor and a traitor; only the words differ, and one eye. */
+  begin(role: Role, key = '', watching = false): void {
+    const { card } = this;
+    if (this.from && card.dataset.role === role) {
+      // Shown since the click. Only which killer it is had to wait for the island.
+      return this.show(role === 'killer' ? key : this.art);
+    }
+    this.from = performance.now();
+    this.at = 0;
+    const art = role === 'killer' ? key : ['survivor', 'traitor'][Math.floor(Math.random() * 2)];
+    card.dataset.role = role;
+    if (!watching) card.children[0].textContent = role[0].toUpperCase() + role.slice(1);
+    this.tip = watching ? card.children[1].textContent! : tip(role);
+    this.art = '-';
+    this.show(art);
+    this.step(0, true);
+    card.hidden = false;
+  }
+  private tip = '';
+  private art = '';
+
+  private show(art: string): void {
+    const { card } = this;
+    // hud.ts writes its own words and the role in here when a match begins.
+    card.children[1].textContent = this.tip;
+    if (art === this.art) return;
+    this.art = card.dataset.art = art;
+    const picture = PICTURES[art];
+    $('shot').classList.toggle('none', !picture);
+    if (picture) this.lay(art, picture, innerWidth / innerHeight < 0.8);
+  }
+
+  private lay(art: string, picture: Picture, tall: boolean): void {
+    const shot = $('shot');
+    const v = picture[tall ? 'tall' : 'wide'];
+    shot.style.setProperty('--lid', picture.lid ?? '#15141a');
+    const file = `/art/load-${art}${tall ? '-tall' : ''}`;
+    const box = ([x, y, w, h]: number[]) => `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
+    shot.style.setProperty('--ratio', String(tall ? 1080 / 2340 : 16 / 9));
+    shot.style.setProperty('--ix', `${v.into[0] * 100}%`);
+    shot.style.setProperty('--iy', `${v.into[1] * 100}%`);
+    const [behind, front] = [shot.querySelector<HTMLElement>('.behind')!, shot.querySelector<HTMLElement>('.front')!];
+    const img = (name: string, style = '') => `<img src="${file}-${name}.webp" alt="" decoding="async" style="${style}">`;
+    const [l, r, w, h] = v.eyes;
+    const eyes = [l, r].map(([x, y], i) => `<i class="lid ${i ? 'right' : 'left'}" style="${box([x - w / 2, y - h / 2, w, h])}"></i>`).join('');
+    const lamps = v.lamps.map(([x, y, s], i) => `<i class="lamp" style="--n:${i};left:${x * 100}%;top:${y * 100}%;width:${s * 100}%"></i>`).join('');
+    behind.innerHTML = img('behind') + (picture.behind ? eyes : '');
+    front.innerHTML = img('front', box(v.front)) + (picture.behind ? '' : eyes) + lamps;
+  }
+
+  /** How much is done, 0 to 1. In between the rope burns on at the speed of the last time. */
+  step(done: number, fresh = false): void {
+    if (!this.from) return;
+    const left = Math.max(400, this.took - (performance.now() - this.from));
+    const now = fresh ? 0 : Math.max(done, this.shown());
+    this.burn(now, Math.max(now, 0.94), left);
+  }
+  private shown(): number {
+    const p = this.burning[0]?.effect?.getComputedTiming().progress;
+    return this.at + (this.to - this.at) * (p ?? 1);
+  }
+  private to = 0;
+  private burn(from: number, to: number, ms: number): void {
+    [this.at, this.to] = [from, to];
+    const [left, rope, spark] = ['.left', '.rope', '.at'].map((s) => $('fuse').querySelector(s)!);
+    const x = (k: number) => `translateX(${k * 100}%)`;
+    this.burning.forEach((a) => a.cancel());
+    this.burning = [[left, 1], [rope, -1], [spark, 1]].map(([e, way]) => (e as Element).animate([{ transform: x(from * (way as number)) }, { transform: x(to * (way as number)) }], { duration: ms, easing: 'cubic-bezier(0.3, 0.5, 0.6, 1)', fill: 'forwards' }));
+  }
+
+  /** Friends, and who of them is already there. Alone there is nobody to wait for. */
+  people(players: { name: string; bot: boolean; here: boolean }[], me: number): void {
+    const list = players.filter((p, i) => i === me || !p.bot).map((p) => ({ name: p.name, here: p.here }));
+    const now = JSON.stringify(list);
+    const box = $('here');
+    if (box.dataset.now === now) return;
+    box.dataset.now = now;
+    box.replaceChildren(...(list.length > 1 ? list : []).map(({ name, here }) => Object.assign(document.createElement('li'), { textContent: name, className: here ? 'here' : '' })));
+  }
+
+  /** Into your own eyes: they fall shut in the picture and open in the match. */
+  private open(): void {
+    if (!$('menu').hidden) return void (this.from = 0);
+    const took = performance.now() - this.from;
+    this.from = 0;
+    this.took = this.took * 0.4 + took * 0.6;
+    localStorage.setItem('took', String(Math.round(this.took)));
+    this.burn(this.shown(), 1, 120);
+    if (CALM.matches) return;
+    const lids = $('lids');
+    lids.classList.remove('blink');
+    void lids.offsetWidth;
+    lids.classList.add('blink');
+    setTimeout(() => lids.classList.remove('blink'), 900);
+  }
+}

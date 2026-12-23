@@ -67,6 +67,25 @@ describe('story', () => {
     expect(honest(95)).toBeGreaterThan(honest(3) + 0.2);
   });
 
+  it('gives half a hint to whoever walks alone with nothing going on, and to nobody else', () => {
+    const { game, events } = told(6, 150, (g) => {
+      g.world.killerWait = 99;
+      // One is with a friend, one carries a part, one is alone.
+      const [, a, b, c, d] = g.world.players;
+      Object.assign(b, { x: a.x + 2, y: a.y, z: a.z });
+      c.carry = g.parts[0].id;
+      g.parts[0].holder = c.id;
+      d.food = 0;
+    });
+    const half = (id: number) => tips(events, id).filter((e) => game.parts.some((i) => i.kind === e.about));
+    // In between the totem takes pity on everybody at once, which also counts.
+    expect(half(4).length).toBeGreaterThan(0);
+    expect(half(4).length).toBeLessThan(4);
+    // A riddle, never the name of the place.
+    for (const e of half(4)) expect(e.place).toBeUndefined();
+    for (const id of [0, 1, 2, 3]) expect(half(id)).toEqual([]);
+  });
+
   it('makes its offer to the traitor alone, and shows the end only when it is over', () => {
     const { game, events } = told(4, 100, (g, s) => { if (s === 90) g.world.players.forEach((p) => p.role !== 'killer' && (p.status = 'escaped')); }, true);
     const end = events.filter((e) => e.type === 'end');

@@ -11,15 +11,16 @@ import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { View } from './render/view';
 import { breathe } from './render/warm';
+import { Loading } from './loading';
 import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
-import { TICK, idleInput, type Role } from './sim/game';
+import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
 import { Tutorial } from './tutorial';
-import { boards, icon, range, shake, slots } from './ui';
+import { icon, range, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
 import { Comeback } from './comeback';
@@ -38,7 +39,9 @@ await Promise.all([physicsReady, codeReady]);
 const hud = new Hud();
 hud.see = (x, y, z) => view.spot(x, y, z);
 const sound = new Sound();
-/** The live sets behind the menu, the room, the card and the results. */
+/** What there is to see while the island is built. */
+const waiting = new Loading();
+/** The live sets behind the menu, the room and the results. */
 const stage = new Stage(view);
 
 let session: Session | undefined;
@@ -142,8 +145,10 @@ async function play(next: Session): Promise<void> {
   hud.begin(mine, next.world.killerLook);
   interact.begin();
   hunter.begin(next.world, next.me);
+  waiting.begin(mine.role, next.world.killerLook, !!(next as { watching?: boolean }).watching);
   $('card').hidden = false;
-  pose(mine.role === 'killer' ? next.world.killerLook : String(mine.look % LOOKS));
+  // Loading gets the whole computer.
+  stage.show();
   $('menu').hidden = true;
   $('end').hidden = true;
   $('hud').hidden = false;
@@ -159,8 +164,14 @@ async function play(next: Session): Promise<void> {
   });
   if (session !== next) return;
   // The island goes to the graphics card behind the picture, not in your first step.
-  stage.under(() => view.render(next.world, next.me, controls, 0.016, 0));
+  waiting.step(0.96);
+  await breathe();
+  if (session !== next) return;
+  view.render(next.world, next.me, controls, 0.016, 0);
   next.takeEvents();
+  // Alone you chose who you are, and there is nobody to wait for.
+  const night = next === solitary ? solitary.game.world : undefined;
+  if (night?.phase === 'reveal') night.time = Math.max(night.time, REVEAL_TIME);
   loading = false;
 }
 
@@ -169,6 +180,8 @@ let spare: number | undefined;
 const anyMap = () => crypto.getRandomValues(new Uint32Array(1))[0];
 /** How often a match has been asked for. */
 let asked = 0;
+/** An island for that match is being built. */
+let raising = false;
 /** Builds an island a few milliseconds at a time, so that the page never stands still. The match that follows finds it ready. */
 function raiseIsland(isle: number, size: number): Promise<void> {
   let from = performance.now();
@@ -181,30 +194,53 @@ function raiseIsland(isle: number, size: number): Promise<void> {
 /** The same for a match somebody waits for. False when they changed their mind. The last match ends first: it needs its own island. */
 async function raiseFor(isle: number, size: number): Promise<boolean> {
   const turn = ++asked;
+  raising = true;
+  standing = '';
   session = undefined;
   // Browsers allow this only right after a click.
   void controls.lock();
   await raiseIsland(isle, size);
+  if (turn === asked) raising = false;
   return turn === asked && !session;
 }
 
+const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 5000))]);
 /** Get the graphics card going on a match nobody plays, while people are still in the menu. */
 async function warmUp(): Promise<void> {
   // The set behind the menu first: it uses the same shaders.
-  await Promise.race([stage.ready, new Promise((done) => setTimeout(done, 5000))]);
+  await setReady;
   if (session || asked) return;
+  // Somebody who came by a link has the island of that room already.
+  if (standing) return;
+  if (teaches && !Tutorial.seen) return standBy(NIGHT_MAP, NIGHT_SIZE);
+  await standBy((spare = map() ?? anyMap()), sizeFor(5));
+}
+/** The island that stands or is being built behind the menu or the room. */
+let standing = '';
+async function standBy(isle: number, size: number): Promise<void> {
+  const key = `${isle}/${size}`;
+  if (session || raising || standing === key) return;
+  standing = key;
+  // One after the other: the ground of one island is never drawn on the next.
+  const before = building;
+  let done = () => {};
+  building = new Promise<void>((ok) => (done = ok));
+  await before;
+  try { await stand(isle, size, () => !session && !raising && standing === key); } finally { done(); }
+}
+let building: Promise<unknown> = setReady;
+async function stand(isle: number, size: number, wanted: () => boolean): Promise<void> {
+  if (!wanted()) return;
   const me = { ...member(), bot: false };
-  const night = teaches && !Tutorial.seen;
-  const [isle, size] = night ? [NIGHT_MAP, NIGHT_SIZE] : [map() ?? anyMap(), sizeFor(5)];
+  const night = isle === NIGHT_MAP && size === NIGHT_SIZE;
   await raiseIsland(isle, size);
-  if (session || asked) return;
+  if (!wanted()) return;
   const still = new HostSession(night ? nightSeats([me], false) : fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, size);
   const { world } = still;
   // Only its island is looked at, nothing in it ever moves.
   still.end();
-  if (!night) spare = world.map;
   await view.begin(world, 0);
-  if (!session && !asked) stage.under(() => view.render(world, 0, controls, 0.016, 0));
+  if (wanted()) stage.under(() => view.render(world, 0, controls, 0.016, 0));
 }
 
 async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
@@ -213,6 +249,7 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   const me = { ...member(), bot: false, wants: role };
   const isle = spare ?? map() ?? anyMap();
   spare = undefined;
+  waiting.begin(role);
   if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
   const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle);
   // The first rounds alone are easier.
@@ -253,6 +290,7 @@ startTicker(1000 / 120, () => {
   while (owed >= TICK && !(loading && performance.now() - now > 8)) {
     owed -= TICK;
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
+    input.here = playing && !loading;
     if (session && playing && !finished) interact.press(input, session.world, session.me);
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
@@ -275,7 +313,8 @@ function draw(now: number): void {
     // Menus and loading pictures move slowly: 30 pictures a second save half the battery, and loading gets the rest.
     idle += dt;
     if (idle < (document.hasFocus() ? 0.03 : 0.06)) return;
-    stage.render(idle, time);
+    if (session) waiting.people(session.world.players, session.me);
+    else if ($('card').hidden) stage.render(idle, time);
     idle = 0;
     signs();
     return;
@@ -308,6 +347,7 @@ function draw(now: number): void {
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
   }
+  if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {
     hud.update(world, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
     interact.update(world, me, dt, time);
@@ -392,6 +432,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (!hosting) $('wait').textContent = running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
       if (!hosting && !running && session) showMenu('lobby');
     },
+    ahead: (isle, size) => void standBy(isle, size),
     start(next) {
       remember(code);
       void play(next);
@@ -414,6 +455,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       else showMenu('home', reason);
     },
   }, undefined, key, old);
+  // Practice takes another one from here on.
+  if (lobby.hosting) lobby.prepare(SEATS, teaches, spare);
+  spare = undefined;
 }
 
 function leaveRoom(): void {
@@ -501,6 +545,7 @@ function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite
 inviteSays();
 $('invite').onclick = () => void invite();
 $('resume').onclick = () => void controls.lock();
+$('which').onclick = () => $('which').setAttribute('aria-expanded', String(!($('keys').hidden = !$('keys').hidden)));
 $('again').onclick = () => {
   if (!lobby) practice(practiceRole);
   else {
@@ -536,7 +581,6 @@ $('speed').firstElementChild!.innerHTML = icon(controls.touch ? 'look-finger' : 
 document.querySelector('#lobby .voice')?.classList.add('round');
 sense.dispatchEvent(new Event('input'));
 fillKeys();
-boards();
 watchSelf();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');

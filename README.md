@@ -67,6 +67,6 @@ Every push to `main` is tested and goes live. [AGENTS.md](AGENTS.md) explains ho
 
 Based on *Escape! Curse of the Totem*, a game designed by [adavid05](https://github.com/adavid05), rebuilt from scratch with permission and with none of the original's models or sounds.
 
-[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT). [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type and [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). `Totem Cut` in `src/ui/` is [Skranji](https://fonts.google.com/specimen/Skranji) by Font Diner, cut down and renamed, under the [same OFL licence](src/ui/totem-cut-LICENSE.txt).
+[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT). [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type and [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). The letters on the boards are our own, painted by `tools/board/letters.py`.
 
 Code is [MIT](LICENSE).

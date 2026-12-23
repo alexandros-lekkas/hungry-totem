@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <script src="/playlog.js"></script>
+    <script async src="/playlog.js"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Hungry Totem</title>
@@ -20,6 +20,12 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/art/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="/src/ui/stranded.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      /* The camp out of focus, 28 pixels wide, until the picture has come. */
+      #scene { background: url("data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAACwBACdASocABEAPu1kqE2ppaOiMAgBMB2JYwC7ACFQ7lWkvMHBLdeHchZ92dxAAP7ukRE2mWskRyfXkqoNdimbIsRhh/qfmYBJdiYqGKv2PTDt2Hz114qPkY1TNAs8ZbXeWufDu3IUrzVwwAA=") 70% 50% / cover; }
+      @media (max-aspect-ratio: 4/5) { #scene { background-image: url("data:image/webp;base64,UklGRvYAAABXRUJQVlA4IOoAAABQBwCdASocAD0APulkpE2pJaMmM/ZqqSAdCWUAsPRoIf42h3neAEezbacu3CF1UEPB/OIRXlZbh/prKnFJjBnL8pgAAP5FD/DkbowCj2GhXZMVoTBiIYzIWurNg7rhReCsJSizawxVrcGtNykWXzJ+JEfS1yCweJIxIzSq7lEivxJXO5MfF5XMNhlfh2dKG0dU6VyXYiZYgLeeyqLBEbm1OILn/1eLbMeJTSoH3ZBp2ZFFKFLAQCRC1TFoZIPvpxrwOEyh2a4Y3kO1l3x3Urw8VeRW4OlVTcfxXPSajyzJ7OJTRomUbMuAAAA="); } }
+    </style>
     <link rel="stylesheet" href="/src/ui.css" />
     <link rel="stylesheet" href="/src/screens.css" />
   </head>
@@ -33,8 +39,8 @@
         <picture><source media="(max-aspect-ratio: 4/5)" srcset="/art/menu-tall.webp" /><img src="/art/menu.webp" alt="" fetchpriority="high" /></picture>
       </div>
       <div class="panel" id="home">
-        <h1><img src="/art/logo.webp" width="1200" height="520" alt="Hungry Totem" /></h1>
-        <div id="post">
+        <h1><img src="/art/logo.webp" width="1200" height="520" alt="Hungry Totem" fetchpriority="high" /></h1>
+        <div id="post" class="post">
           <button class="btn main" id="rejoin" hidden>Rejoin</button>
           <button class="btn main" id="host">Play</button>
           <button class="btn" id="joiner">Join</button>
@@ -45,45 +51,55 @@
       </div>
       <form class="panel" id="join" novalidate hidden>
         <label class="title" for="joincode">Room code</label>
+        <div class="post">
         <div id="tiles"><input id="joincode" required pattern="[A-Za-z]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" /></div>
         <button class="btn main" disabled>Join</button>
         <button type="button" class="btn out" data-back>Back</button>
+        </div>
       </form>
       <div class="panel" id="solo" hidden>
-        <button class="btn" id="relearn">How to play</button>
+        <div class="post">
         <button class="btn" data-role="survivor">Survivor</button>
         <button class="btn" data-role="killer">Killer</button>
         <button class="btn" data-role="traitor">Traitor</button>
+        <button class="btn out" id="relearn">How to play</button>
         <button class="btn out" data-back>Back</button>
+        </div>
       </div>
       <div class="panel" id="lobby" hidden>
+        <p class="title" id="named">Room code</p>
+        <div class="post">
         <div id="room"><div id="code"></div><button class="btn" id="invite" aria-live="polite"></button></div>
         <button class="btn main" id="start" hidden>Start</button>
         <p class="say" id="wait" role="status"></p>
         <div class="row"><button class="btn out" id="leave">Leave</button></div>
+        </div>
         <ul class="signs" id="members"></ul>
       </div>
       <div id="self">
-        <button class="btn round" data-look="-1" aria-label="Last character"></button>
+        <button class="btn round" data-look="-1" aria-label="Last character"><i class="ui-icon painted">&#xe000;</i></button>
         <label><input class="sign" id="name" maxlength="14" size="9" placeholder="Your name" aria-label="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
-        <button class="btn round" data-look="1" aria-label="Next character"></button>
+        <button class="btn round" data-look="1" aria-label="Next character"><i class="ui-icon painted">&#xe001;</i></button>
       </div>
-      <button class="btn round toggle" id="hush" aria-label="Sound"></button>
+      <button class="btn round toggle" id="hush" aria-label="Sound"><i class="ui-icon painted">&#xe002;</i></button>
     </main>
 
-    <div id="card" hidden><h2></h2><p class="say"></p><i class="bar thin"></i></div>
+    <div id="card" hidden><h2></h2><p class="say"></p></div>
 
     <div id="pause" class="screen" hidden>
-      <div class="board" id="choices">
+      <div class="panel" id="choices">
+        <div class="post">
         <button class="btn main" id="resume">Resume</button>
-        <label id="speed" title="Look speed"><i></i><input class="range" type="range" id="sense" min="0.3" max="2.5" step="0.1" aria-label="Look speed" /></label>
+        <label id="speed" title="Look speed"><i></i><b>Look speed</b><input class="range" type="range" id="sense" min="0.3" max="2.5" step="0.1" aria-label="Look speed" /></label>
         <div class="row">
-          <button class="btn round" id="viewpoint"></button>
-          <button class="btn round toggle" id="sound" aria-label="Sound"></button>
+          <span class="named"><button class="btn round" id="viewpoint"></button>View</span>
+          <span class="named"><button class="btn round toggle" id="sound" aria-label="Sound"></button>Sound</span>
         </div>
+        <button class="btn out" id="which" aria-expanded="false" aria-controls="keys">Keys</button>
         <button class="btn out" id="quit">Leave</button>
+        </div>
       </div>
-      <dl class="note" id="keys"></dl>
+      <dl class="note" id="keys" hidden></dl>
     </div>
 
     <div id="end" class="screen" hidden>

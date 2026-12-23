@@ -1,0 +1,89 @@
+/* Who you are, while the island is built. Only transform and opacity move, so the browser does it without the busy script. */
+#card { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 0; padding: 0 var(--r) calc(var(--b) + 48px) var(--l); text-align: left; background: #0b1119; overflow: hidden; }
+#card::before, #card::after { content: none; }
+#shot { position: absolute; z-index: -1; --w: max(100vw, calc(100vh * var(--ratio, 1.778))); width: var(--w); height: calc(var(--w) / var(--ratio, 1.778)); left: calc((100vw - var(--w)) * 0.62); top: calc((100vh - var(--w) / var(--ratio, 1.778)) * 0.4); transform-origin: var(--ix, 50%) var(--iy, 45%); }
+#shot > i, #shot > i > * { position: absolute; display: block; }
+#shot > :is(.behind, .front) { inset: 0; transform-origin: var(--ix, 50%) var(--iy, 45%); will-change: transform; }
+#shot .behind > img { inset: 0; width: 100%; height: 100%; }
+#shot.none > :not(.dark) { display: none; }
+/* Lids over painted eyes: the darkness of the hood, pulled away. */
+#shot .lid { background: var(--lid); border-radius: 48%; filter: blur(0.12vw); transform: scaleY(0); transform-origin: 50% 0; }
+#shot .lamp { aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, #ffb75a5c, #ff9a3a1f 45%, transparent); mix-blend-mode: screen; opacity: 0.7; }
+#shot > .mist { left: -60%; width: 240%; height: 52%; bottom: -6%; background: url(/art/mist.webp) 0 0 / 50% 100% repeat-x; opacity: 0.5; will-change: transform; }
+#shot > .mist.two { bottom: -22%; opacity: 0.6; }
+#shot > .dark { inset: -2%; background: linear-gradient(0deg, #070b12e8 4%, #070b128c 24%, transparent 46%); }
+
+/* The sentence grows upwards and lifts the word. */
+#card h2 { margin: 0 0 12px; white-space: nowrap; font: 400 clamp(64px, 11vh, 118px) / 0.95 var(--ui-hand); letter-spacing: 0.01em; color: var(--ui-chalk); -webkit-text-stroke: 0; text-shadow: 0 0.04em 0.18em #000a; }
+#card p { margin: 0; max-width: 48vw; font-size: clamp(24px, 3.5vh, 36px); line-height: 1.2; text-wrap: balance; }
+/* The rope burns towards its end. */
+#fuse { position: absolute; left: var(--l); right: var(--r); bottom: var(--b); height: 26px; }
+#fuse > i { position: absolute; inset: 0; display: block; }
+#fuse .burnt { background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; filter: brightness(0.13); transform: scaleY(0.42); }
+#fuse .left { overflow: hidden; }
+#fuse .rope { position: absolute; inset: 0; background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; }
+#fuse .spark { position: absolute; left: -30px; top: 50%; width: 60px; height: 60px; margin-top: -30px; border-radius: 50%; background: radial-gradient(closest-side, #fff3c8 8%, #ffb24a 17%, #e8601f88 30%, #e8601f22 58%, transparent); }
+/* Whoever is there has their name lit. */
+#here { position: absolute; right: var(--r); bottom: calc(var(--b) + 48px); display: flex; flex-flow: row wrap-reverse; justify-content: flex-end; gap: 4px 22px; max-width: 46vw; margin: 0; padding: 0; list-style: none; font: 400 22px / 1.2 var(--ui-hand); color: #e6dabd; }
+#here li { opacity: 0.66; }
+#here li::after { content: ' '; display: inline-block; min-width: 1em; }
+#here .here { opacity: 1; }
+#here .here::after { content: '\e005'; margin-left: 0.3em; }
+
+#lids { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; visibility: hidden; }
+#lids i { position: absolute; left: -15%; width: 130%; height: 68%; background: #05070a; }
+#lids i:first-child { top: 0; border-radius: 0 0 50% 50% / 0 0 34% 34%; transform: translateY(-101%); }
+#lids i:last-child { bottom: 0; border-radius: 50% 50% 0 0 / 34% 34% 0 0; transform: translateY(101%); }
+
+@media (max-aspect-ratio: 8/10) {
+  #shot { left: calc((100vw - var(--w)) * 0.5); }
+  #card { padding: 0 20px calc(var(--b) + 42px); }
+  #card h2 { font-size: clamp(54px, 17vw, 88px); }
+  #card p { max-width: none; min-height: 2.4em; font-size: 22px; text-align: left; }
+  #fuse { left: 20px; right: 20px; height: 22px; }
+}
+@media (max-height: 520px) {
+  #card { padding-bottom: calc(var(--b) + 28px); }
+  #card h2 { margin-bottom: 4px; font-size: 58px; }
+  #card p { max-width: 62vw; font-size: 21px; }
+  #fuse { height: 18px; }
+}
+
+/* No room beside the sentence: the names go to the top. */
+@media (max-aspect-ratio: 11/10), (max-height: 520px) {
+  #here { left: max(20px, env(safe-area-inset-left)); right: 20px; max-width: none; justify-content: flex-start; bottom: auto; top: max(18px, env(safe-area-inset-top)); font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* What is behind comes closer faster than who is in front. Slower and slower, so it never arrives. */
+  #card:not([hidden]) .behind { animation: near 14s cubic-bezier(0.1, 0.5, 0.4, 1) both; --a: 1.02; --z: 1.13; }
+  #card:not([hidden]) .front { animation: near 14s cubic-bezier(0.1, 0.5, 0.4, 1) both; --a: 1; --z: 1.055; }
+  @keyframes near { from { transform: scale(var(--a)); } to { transform: scale(var(--z)); } }
+  #card:not([hidden]) .mist { animation: drift 46s linear infinite; }
+  #card:not([hidden]) .mist.two { animation-duration: 29s; animation-direction: reverse; }
+  @keyframes drift { to { transform: translateX(-50%); } }
+  #card:not([hidden]) .lamp { animation: flicker 2.3s steps(1) infinite; animation-delay: calc(var(--n) * -0.77s); }
+  @keyframes flicker { 0% { opacity: 0.72; } 9% { opacity: 0.55; } 13% { opacity: 0.8; } 31% { opacity: 0.66; } 38% { opacity: 0.86; } 52% { opacity: 0.6; } 57% { opacity: 0.78; } 74% { opacity: 0.7; } 83% { opacity: 0.5; } 88% { opacity: 0.82; } }
+  #card:not([hidden]) .spark { animation: spit 0.7s steps(1) infinite; }
+  @keyframes spit { 0% { transform: scale(1); } 20% { transform: scale(0.78) rotate(40deg); } 45% { transform: scale(1.12) rotate(90deg); } 70% { transform: scale(0.88) rotate(160deg); } }
+  /* Somebody blinks. For one of you it is a wink. */
+  #card:not([hidden]) .lid { animation: blink 5.3s 1.9s infinite; }
+  #card[data-role=traitor] .lid.left { animation: none !important; }
+  @keyframes blink { 0%, 3.4% { transform: scaleY(0); } 1.2%, 2.2% { transform: scaleY(1); } }
+  /* A killer: first the eyes, then the rest of him. */
+  #card[data-role=killer]:not([hidden]) .lid { animation: wake 0.5s 0.12s cubic-bezier(0.5, 0, 0.2, 1) backwards, blink 5.3s 3.4s infinite; }
+  @keyframes wake { from { transform: scaleY(1); } }
+  /* The word, as it is painted. */
+  #card:not([hidden]) h2 { animation: word 0.45s 0.1s cubic-bezier(0.4, 0.1, 0.4, 1) backwards; }
+  @keyframes word { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+
+  /* Into it. The card is gone behind closed lids. */
+  #card { transition: opacity 0s 0.17s, display 0s 0.17s allow-discrete; }
+  #card[hidden] { opacity: 0; }
+  #card[hidden] #shot { transform: scale(1.5); transition: transform 0.19s cubic-bezier(0.6, 0, 1, 0.7); }
+  #lids.blink { visibility: visible; }
+  #lids.blink i:first-child { animation: upper 0.62s both; }
+  #lids.blink i:last-child { animation: lower 0.62s both; }
+  @keyframes upper { from { transform: translateY(-101%); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); } 26%, 32% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } to { transform: translateY(-101%); } }
+  @keyframes lower { from { transform: translateY(101%); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6); } 26%, 32% { transform: translateY(0); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } to { transform: translateY(101%); } }
+}

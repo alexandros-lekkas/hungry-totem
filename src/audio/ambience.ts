@@ -11,6 +11,8 @@ export interface Mood {
   danger: number;
   /** 0 to 1: he is on his way, still far off. */
   omen?: number;
+  /** 0 to 1: he is running after you. */
+  hot?: number;
   blood: boolean;
   /** The match has been decided: nothing more is out there. */
   over?: boolean;
@@ -18,6 +20,8 @@ export interface Mood {
   gone?: boolean;
   /** Someone hiding or lying down hears less of the world and more of themselves. */
   hushed: boolean;
+  /** Something is happening that everybody should hear. */
+  busy?: boolean;
 }
 
 /** One layer: the same take twice, started far apart, one for each ear. That is wide and costs one buffer. */
@@ -99,6 +103,8 @@ export class Ambience {
   private shore = 60;
   indoors = 0;
   private gorge = 0;
+  /** Now and then the insects have nothing to say either, and it means nothing. Never as deep as when he comes. */
+  private lull = 30;
   /** Seconds the moon has been red. */
   private red = 0;
   private doing = new Map<Creature, string>();
@@ -148,7 +154,7 @@ export class Ambience {
 
   update(dt: number, ear: { x: number; y: number; z: number; yaw: number }, mood: Mood): void {
     this.windWait -= dt;
-    if (this.windWait <= 0) { this.windWait = 5 + Math.random() * 9; this.windTo = 0.25 + Math.random() * 0.75; }
+    if (this.windWait <= 0) { this.windWait = 5 + Math.random() * 9; this.windTo = 0.05 + Math.random() * 0.95; }
     this.wind += (this.windTo - this.wind) * Math.min(1, dt * 0.35);
     this.wait -= dt;
     if (this.wait <= 0) {
@@ -162,9 +168,12 @@ export class Ambience {
     if (this.nextFar <= 0) this.faraway(ear, mood);
   }
 
-  private layers(ear: { x: number; y: number; z: number; yaw: number }, { danger, omen = 0, blood, hushed, gone }: Mood): void {
+  private layers(ear: { x: number; y: number; z: number; yaw: number }, { danger, omen = 0, hot = 0, blood, hushed, gone }: Mood): void {
     this.red = blood ? this.red + 0.25 : 0;
+    const was = this.indoors;
     this.indoors += (roofed(ear) - this.indoors) * 0.35;
+    // A house says something as you come in.
+    if (was < 0.5 && this.indoors >= 0.5) this.nextNear = Math.min(this.nextNear, 0.8);
     const water = sea(ear);
     const shore = (this.shore += (water.away - this.shore) * 0.25);
     // The sea is over there, so it is louder in that ear.
@@ -176,7 +185,8 @@ export class Ambience {
     // Insects stop when something big walks past. You notice the silence before you know why.
     // First the crickets round him, forty metres away, then the far ones, and the leaves last: the night thins out before he can be heard.
     const scared = (1 - 0.9 * clamp(danger * 1.5, 0, 1)) * (blood ? 0.35 : 1);
-    const thin = 1 - 0.9 * omen;
+    if ((this.lull -= 0.25) < -6) this.lull = 40 + Math.random() * 30;
+    const thin = (1 - 0.9 * omen) * (this.lull < 0 && omen < 0.05 ? 0.45 : 1) * (0.8 + 0.2 * Math.sin(this.mix.now * 0.31) * Math.sin(this.mix.now * 0.19 + 1));
     const deep = this.gorge = this.gorge + ((inRavine(ear) ? walled(ear) : 0) - this.gorge) * 0.35;
     const beach = clamp(1 - (shore - 4) / 42, 0.05, 1) ** 1.5;
     const barren = here.name === 'Volcano' ? 1 - 0.85 * here.in : 1;
@@ -194,8 +204,8 @@ export class Ambience {
       blood: blood ? (0.9 - 0.5 * clamp((this.red - 11) / 8, 0, 1)) * (1 - 0.4 * clamp(this.red / 20, 0, 1) * (0.5 + 0.5 * Math.sin(this.red * 0.26))) * inside * (gone ? 0.35 : 1) : 0,
     };
     for (const b of this.beds) b.set(want[b.name], b.name === 'crickets' || b.name === 'chorus' ? 1.2 : 1.6, b.name === 'surf' || b.name === 'lap' ? side : 0);
-    // Rock on both sides answers everything.
-    this.mix.space(this.indoors, Math.max(0.45 + 0.55 * trees, 1.7 * deep));
+    // Rock on both sides answers everything. In a chase it keeps quiet: you need to hear from which side.
+    this.mix.space(this.indoors, Math.max(0.45 + 0.55 * trees, 1.15 * deep) * (1 - 0.55 * hot));
     this.now = `${here.name} ${here.in.toFixed(1)} shore ${shore.toFixed(0)} trees ${trees.toFixed(1)} in ${this.indoors.toFixed(1)} ${this.beds.map((b) => `${b.name} ${b.level.toFixed(2)}`).join(' ')}`;
   }
 
@@ -205,7 +215,7 @@ export class Ambience {
     // One that already burns in your ear stays until another is clearly closer.
     const far = (f: (typeof this.burning)[number]) => (dist(f, ear) / f.big) * (this.steady.has(f) ? 0.8 : 1);
     const flames = this.burning.filter((f) => dist(f, ear) < 27).sort((a, b) => far(a) - far(b));
-    for (const f of flames.slice(0, 2)) want.set(f, ['fire', f, { gain: f.big, rate: f.big < 1 ? 1.18 : 0.96 }]);
+    for (const f of flames.slice(0, 2)) want.set(f, ['fire', f, { gain: 1.3 * f.big, rate: f.big < 1 ? 1.18 : 0.96 }]);
     const here = place(ear);
     const steady = here.in > 0 ? LANDMARKS[here.name]?.steady : undefined;
     if (steady) want.set(here.name, [steady, here.name === 'Old Dock' ? { ...pierPoint(12), y: 1 } : { x: here.x, z: here.z, y: landHeight(here.x, here.z) + 2 }, { rate: LANDMARKS[here.name].rate ?? 1 }]);
@@ -217,6 +227,8 @@ export class Ambience {
     const brook = nearest(this.brooks, ear);
     if (brook && dist(brook, ear) < 23) want.set('stream', ['stream', brook]);
 
+    // Under any roof there is a draught.
+    if (this.indoors > 0.6 && !steady) want.set('roof', ['draft', ear, { rate: 1.15, gain: 0.7, near: 6 }]);
     // Wind over the top of the gorge, like breath over a bottle.
     if (this.gorge > 0.4) want.set('gorge', ['draft', ear, { rate: 0.6, gain: 1.1, near: 6 }]);
 
@@ -224,7 +236,7 @@ export class Ambience {
     for (const [key, [name, at, how]] of want) {
       const v = this.steady.get(key);
       // Ropes, canvas and draughts fall still with the insects. Fire and falling water do not care.
-      if (v) { v.move(at); if (key === here.name || key === 'gorge') v.fade((how?.gain ?? 1) * (1 - 0.65 * omen), 1.4); continue; }
+      if (v) { v.move(at); if (key === here.name || key === 'gorge' || key === 'roof') v.fade((how?.gain ?? 1) * (1 - 0.65 * omen), 1.4); continue; }
       const made = this.mix.play(name, { at, from: Math.random() * 5, fadeIn: 1, ...how });
       if (!made) continue;
       this.steady.set(key, made);
@@ -245,7 +257,7 @@ export class Ambience {
   private nearby(ear: Vec2 & { y: number }, mood: Mood): void {
     const here = place(ear);
     const own = here.in > 0.15 ? LANDMARKS[here.name] : undefined;
-    this.nextNear = (own?.every ?? (this.gorge > 0.5 ? 2.6 : this.indoors > 0.5 ? 4.5 : 6)) * (0.6 + Math.random() * 0.9) * (mood.danger > 0.5 ? 1.5 : 1);
+    this.nextNear = (own?.every ?? (this.gorge > 0.5 ? 2.6 : this.indoors > 0.5 ? 3.2 : 6)) * (0.6 + Math.random() * 0.9) * (mood.danger > 0.5 ? 1.5 : 1);
     // The closer he is on his way, the less is left to say.
     if ((mood.omen ?? 0) > 0.35 && Math.random() < (mood.omen ?? 0)) return;
     let name = 'rustle';
@@ -268,10 +280,10 @@ export class Ambience {
   }
 
   /** Something you will never see. */
-  private faraway(ear: Vec2, { danger, blood, over }: Mood): void {
+  private faraway(ear: Vec2, { danger, blood, over, busy }: Mood): void {
     this.nextFar = (blood ? 11 : 14) * (0.6 + Math.random() * 0.9);
     // What you will never see stays strange only while it is rare, and it must not cover him.
-    const beast = !over && danger < 0.3 && this.mix.now - this.beastAt > (blood ? 30 : 60) && Math.random() < (blood ? 0.8 : 0.3);
+    const beast = !over && !busy && danger < 0.3 && this.mix.now - this.beastAt > (blood ? 30 : 120) && Math.random() < (blood ? 0.8 : 0.3);
     if (beast) this.beastAt = this.mix.now;
     const name = beast ? 'beast' : danger > 0.4 ? 'twig' : ['owl', 'owl', 'twig', 'shutter', 'gull'][Math.floor(Math.random() * 5)];
     const at = this.around(ear, name === 'twig' ? 9 : 34, name === 'twig' ? 20 : 45, 4);

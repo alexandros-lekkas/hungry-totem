@@ -1,8 +1,5 @@
-import { panel as drawPanel } from './ui-draw';
-
 /**
- * The look shared by the menus and the overlay: pictures and the few parts that need a script. Styles are in ui.css,
- * every part on one page in tools/uikit.html. Pictures sit on a 48 by 48 grid: fat, rounded, a little uneven.
+ * The look shared by the menus and the overlay: pictures and the few parts that need a script. Styles are in ui.css. Pictures sit on a 48 by 48 grid: fat, rounded, a little uneven.
  * Signs take the colour of the letters around them; things have their own colours and a dark edge.
  */
 
@@ -90,8 +87,12 @@ export type IconName = SignName | ThingName;
 export const SIGN_NAMES = Object.keys(SIGNS) as SignName[];
 export const THING_NAMES = Object.keys(THINGS) as ThingName[];
 
+/** Signs written with the same brush as the letters (tools/board/letters.py). */
+const PAINTED: Partial<Record<IconName, string>> = { left: '\ue000', right: '\ue001', sound: '\ue002', mic: '\ue003', invite: '\ue004', done: '\ue005' };
+
 /** A picture as markup. It is as tall as `--icon`, or 1.35 times the letters beside it. */
 export function icon(name: IconName): string {
+  if (PAINTED[name]) return `<i class="ui-icon painted" aria-hidden="true">${PAINTED[name]}</i>`;
   const thing = name in THINGS;
   const inside = thing ? THINGS[name as ThingName] : SIGNS[name as SignName];
   return `<svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="${thing ? EDGE : 'currentColor'}" stroke-width="${thing ? 3.6 : 5.4}" stroke-linejoin="round" stroke-linecap="round">${inside}</g></svg>`;
@@ -99,28 +100,8 @@ export function icon(name: IconName): string {
 
 // --- Parts that need a script ------------------------------------------------------------------------------
 
-/** Lash boards together behind every `.board` in here, always at its real size. Safe to call again for new ones. */
-export function boards(within: ParentNode = document): void {
-  for (const box of within.querySelectorAll<HTMLElement>('.board')) if (!known.has(box)) { known.add(box); watch.observe(box); }
-}
-/** The empty strips between the rows inside a panel: a seam between two boards belongs there, not behind a slider. */
-function gaps(box: HTMLElement): number[] {
-  const rows = ([...box.children] as HTMLElement[]).filter((c) => c.offsetHeight).map((c) => [c.offsetTop, c.offsetTop + c.offsetHeight]).sort((a, b) => a[0] - b[0]);
-  return rows.slice(1).flatMap(([top], i) => { const end = Math.max(...rows.slice(0, i + 1).map((r) => r[1])); return top >= end ? [(top + end) / 2] : []; });
-}
-const known = new WeakSet<Element>();
-const watch = new ResizeObserver((list) => {
-  for (const { target } of list) {
-    const box = target as HTMLElement;
-    const [w, h] = [box.offsetWidth, box.offsetHeight];
-    if (!w || !h || box.dataset.drawn === `${w} ${h}`) continue;
-    box.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(drawPanel(w, h, Number(box.dataset.seed ?? 5), { small: box.classList.contains('tray'), gaps: gaps(box) }))}")`;
-    box.dataset.drawn = `${w} ${h}`;
-  }
-});
-
 /**
- * A room code on five pieces of paper. With an `<input>` inside `box` people type on them: the input stays the real
+ * A room code on one plank. With an `<input>` inside `box` people type on it: the input stays the real
  * one, so pasting, forms and `input` events work as always. Without one it shows a code. Call `show` after setting the value by hand.
  */
 export function slots(box: HTMLElement, count = 5): { show(code?: string): void } {

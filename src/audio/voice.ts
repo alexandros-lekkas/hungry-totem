@@ -7,6 +7,8 @@ import { RATE, between, blank, filter, finish, hiss, line, mix, pluck, shape, si
 interface Syllable {
   before: string;
   vowel: Vowel;
+  /** Where the mouth has moved by the end of it. */
+  to: Vowel;
   after: string;
   word: number;
   last: boolean;
@@ -19,6 +21,10 @@ export interface Line {
 }
 
 const SOUNDS: Record<string, Vowel> = { a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', y: 'i' };
+/** Two letters, one sound, or a slide from one to another. */
+const PAIRS: Record<string, [from: Vowel, to?: Vowel]> = {
+  ee: ['i'], ea: ['i'], oo: ['u'], ai: ['e', 'i'], ay: ['e', 'i'], ey: ['e', 'i'], oi: ['o', 'i'], oy: ['o', 'i'], ou: ['a', 'u'], au: ['o'], oa: ['o', 'u'], ie: ['a', 'i'], you: ['i', 'u'],
+};
 
 function syllables(text: string): (Syllable | number)[] {
   const out: (Syllable | number)[] = [];
@@ -27,7 +33,8 @@ function syllables(text: string): (Syllable | number)[] {
     const parts = letters.match(/[^aeiouy]*[aeiouy]+(?:[^aeiouy]+$)?/g) ?? (letters ? [`${letters}y`] : []);
     parts.slice(0, 4).forEach((p, i) => {
       const v = p.search(/[aeiouy]/);
-      out.push({ before: p.slice(0, v), vowel: SOUNDS[p[v]], after: p.slice(v).replace(/[aeiouy]/g, ''), word, last: i === parts.length - 1 });
+      const [vowel, to] = PAIRS[p.slice(v).match(/^[aeiouy]+/)![0]] ?? [SOUNDS[p[v]]];
+      out.push({ before: p.slice(0, v), vowel, to: to ?? vowel, after: p.slice(v).replace(/[aeiouy]/g, ''), word, last: i === parts.length - 1 });
     });
     if (/\.\.\.$/.test(raw)) out.push(0.42);
     else if (/[.!?]$/.test(raw)) out.push(0.24);
@@ -77,21 +84,28 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
     const u = Math.min(1, since / Math.max(4, count * 0.7));
     const fall = [1.16 - 0.3 * u, 0.94 + 0.9 * u * (1 - u), 1.1 - 0.62 * u + 0.5 * u * u, u < 0.6 ? 1.02 : 1.02 - 0.45 * (u - 0.6), 0.88 + 0.3 * Math.abs(1 - 2 * u)][tune];
     const rise = ends && asks && !parts.slice(i + 1).some((q) => typeof q !== 'number' && text.indexOf('?') < 0) ? 1.45 : ends ? 0.8 : 1;
-    const from = low * fall * (strong ? 1.16 : 1) * between(rng, 0.95, 1.06);
-    const closed: Vowel = /[mnbpwv]/.test(p.before) || !p.before ? 'm' : 'u';
-    const shut = /[mn]/.test(p.after) ? 'm' : p.vowel === 'i' ? 'e' : 'y';
-    const dip = Math.min(0.045, long * 0.3);
+    const from = low * fall * (strong ? 1.27 : 1) * between(rng, 0.95, 1.06);
+    // l, r and w are nothing but the way the mouth opens, so it takes its time over them.
+    const glide = /[lrwj]$/.test(p.before);
+    const closed: Vowel = /[wr]$/.test(p.before) ? 'u' : /[lj]$/.test(p.before) ? 'i' : /[mnbpv]/.test(p.before) || !p.before ? 'm' : 'u';
+    const shut = /[mn]/.test(p.after) ? 'm' : p.to === 'i' ? 'e' : 'y';
+    const dip = Math.min(glide ? 0.075 : 0.045, long * (glide ? 0.45 : 0.3));
     const wave = sing({
       rng, seconds: long + 0.03, size,
       breath: sly ? 0.17 : mood === 2 ? 0.24 : 0.1, rough: shout ? 1 : sad ? 0.5 : 0.72,
       pitch: line([0, from], [long * 0.6, from * (1 + (rise - 1) * 0.5)], [long, from * rise]),
-      mouth: [[0, closed], [dip, p.vowel], [long * 0.72, p.vowel], [long, shut]],
+      mouth: [[0, closed], [dip * (glide ? 0.35 : 0.01), closed], [dip, p.vowel], [long * (p.to === p.vowel ? 0.72 : 0.5), p.vowel], [long * 0.82, p.to], [long, shut]],
       loud: line([0, 0], [dip, strong ? 1 : 0.72], [long * 0.7, strong ? 0.85 : 0.6], [long + 0.03, 0]),
     });
     pieces.push([t, wave, 1]);
     // Consonants: a pop for p, t, k; a hiss for s, f, h.
-    if (/[ptkcqbdg]/.test(p.before)) pieces.push([t - 0.012, shape(filter(hiss(0.04, rng), 'band', /[ptd]/.test(p.before) ? 1900 : 1000, 1.1), pluck(0.004, 0.036)), 0.24]);
-    if (/[sfhzx]/.test(p.before + p.after)) pieces.push([/[sfhzx]/.test(p.before) ? t - 0.05 : t + long - 0.02, shape(filter(hiss(0.09, rng), 'band', /[sz]/.test(p.before + p.after) ? 3300 : 1800, 1.1), swell(0.045, 0.09, 1.8)), sly ? 0.07 : 0.085]);
+    // b, d and g hum before they open. p, t and k are only a pop.
+    const soft = /[bdg]/.test(p.before);
+    if (soft) pieces.push([t - 0.045, sing({ rng, seconds: 0.055, size, breath: 0.05, rough: 0.5, pitch: () => from * 0.9, mouth: [[0, 'm'], [0.055, 'm']], loud: swell(0.03, 0.055, 0.8) }), 0.55]);
+    if (/[ptkcqbdg]/.test(p.before)) pieces.push([t - 0.012, shape(filter(hiss(0.04, rng), 'band', /[ptd]/.test(p.before) ? 1900 : 1000, 1.1), pluck(0.004, 0.036)), soft ? 0.18 : 0.38]);
+    // sh and ch are lower than s. th is hardly there.
+    const air = p.before + p.after;
+    if (/[sfhzx]/.test(air)) pieces.push([/[sfhzx]/.test(p.before) ? t - 0.05 : t + long - 0.02, shape(filter(hiss(0.09, rng), 'band', /[sc]h/.test(air) ? 2200 : /th/.test(air) ? 1500 : /[szx]/.test(air) ? 3300 : 1800, /[sc]h/.test(air) ? 1.8 : 1.1), swell(0.045, 0.09, 1.8)), (sly ? 0.12 : 0.155) * (/th/.test(air) ? 0.6 : 1)]);
     beats.push(t);
     t += long + (p.last ? 0.028 : 0);
     n++;
@@ -99,8 +113,9 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
   });
   const x = blank(t + 0.25);
   // It is stone: whatever it does with its mouth, there is no air above this in it.
-  for (const [at, w, g] of pieces) mix(x, w.length < 0.14 * RATE ? filter(w, 'low', 4600) : w, Math.max(0, at), g);
+  for (const [at, w, g] of pieces) mix(x, w, Math.max(0, at), g);
   // The voice comes out of a hollow in stone: a short boxy ring, and a rumble an octave down.
+  x.set(filter(filter(x, 'low', 5200), 'low', 5200));
   const hollow = blank(x.length / RATE);
   for (const [ms, g] of [[3.1, 0.5], [7.4, 0.35], [12.7, 0.22]]) mix(hollow, x, ms / 1000, g);
   mix(x, filter(hollow, 'band', 330, 0.9), 0, 0.9);

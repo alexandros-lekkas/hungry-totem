@@ -42,7 +42,7 @@ function boot(ground: Ground, rng: Rng): Wave {
   return drive(mix(drive(low, 1.6), edge, 0, 2), 1.3);
 }
 const steps = Object.fromEntries(GROUNDS.flatMap((g): [string, Recipe][] => [
-  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: 5, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
+  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: g === 'grass' || g === 'dirt' ? 8 : 5, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
   [`boot-${g}`, { lufs: -20, takes: 4, near: 7, far: 58, make: (rng) => boot(g, rng) }],
 ]));
 
@@ -60,14 +60,14 @@ export const BANK: Record<string, Recipe> = {
   ...NIGHTS,
 
   // --- The body ---
-  'boot-squelch': { lufs: -27, takes: 3, near: 8, far: 44, make: (rng) => blend(0.3, [contact('mud', rng, false)], [creak(rng, 0.14, 60, 90, 1.6), 0.02, 0.3]) },
-  'shoe-squeak': { lufs: -28, takes: 3, near: 8, far: 44, make: (_, k) => {
+  'boot-squelch': { lufs: -25, takes: 6, near: 8, far: 44, make: (rng) => blend(0.3, [contact('mud', rng, false)], [creak(rng, 0.14, 60, 90, 1.6), 0.02, 0.3]) },
+  'shoe-squeak': { lufs: -28, takes: 6, near: 8, far: 44, make: (_, k) => {
     // A rubber horn: the pitch is squeezed up and let go.
-    const top = [760, 830, 700][k];
+    const top = [760, 830, 700, 910, 640, 790][k];
     const x = saw(line([0, top * 0.7], [0.03, top], [0.08, top * 0.86], [0.13, top * 0.62]), 0.13, 0.2);
     return shape(filter(filter(x, 'band', 1500, 1.4), 'low', 3400), swell(0.03, 0.13, 1.2));
   } },
-  'bone-rattle': { lufs: -28, takes: 3, near: 8, far: 44, make: (rng) => {
+  'bone-rattle': { lufs: -28, takes: 6, near: 8, far: 44, make: (rng) => {
     const x = blank(0.34);
     for (let i = 0; i < 5; i++) mix(x, bone(between(rng, 80, 93), rng), i * 0.036 + rng() * 0.02, between(rng, 0.3, 1));
     return x;
@@ -75,7 +75,7 @@ export const BANK: Record<string, Recipe> = {
   jump: { lufs: -31, takes: 3, near: 2.5, far: 18, make: (rng) => blend(0.3, [grunt(rng, 0.13, between(rng, 250, 290), 350, 'u', 'a'), 0, 0.5], [cloth(rng, 0.26, 2), 0, 0.7]) },
   land: { lufs: -28, takes: 3, near: 3, far: 26, make: (rng) => blend(0.4, [thump(140, 62, 0.16), 0, 1], [cloth(rng, 0.26, 2), 0.01, 0.8], [contact('dirt', rng, false), 0, 0.6]) },
   slam: { lufs: -19, takes: 3, near: 4, far: 36, make: (rng) => blend(0.7, [thump(120, 44, 0.3, 0.04), 0, 1.1], [puff(rng, 90, 900, 0.004, 0.16), 0, 1.1], [cloth(rng, 0.45, 4), 0.02, 0.8], [thump(100, 55, 0.13), 0.19, 0.4]) },
-  dive: { lufs: -28, takes: 2, near: 3, far: 20, make: (rng) => blend(0.45, [whoosh(rng, 0.36, 300, 1300, 1), 0, 1], [cloth(rng, 0.4, 4), 0, 0.5]) },
+  dive: { lufs: -26, takes: 2, near: 3, far: 22, make: (rng) => blend(0.62, [grunt(rng, 0.16, 330, 240, 'a', 'u', CHILD, 0.4), 0, 0.5], [whoosh(rng, 0.26, 300, 1300, 1), 0, 0.6], [thump(135, 62, 0.16), 0.24, 1.2], [level(puff(rng, 250, 1500, 0.003, 0.08)), 0.24, 0.6], [cloth(rng, 0.3, 4), 0.27, 0.6]) },
   slide: { lufs: -28, takes: 2, near: 3, far: 20, make: (rng) => shape(blend(0.55, [band(pink(0.55, rng), 250, 2600), 0, 1], [band(specks(0.55, 1600, rng), 900, 5000), 0, 1.8]), swell(0.08, 0.55, 1.2)) },
   climb: { lufs: -31, takes: 2, near: 2.5, far: 16, make: (rng) => blend(0.5, [contact('stone', rng, false), 0, 0.5], [contact('dirt', rng, false), 0.12, 0.5], [cloth(rng, 0.42, 3), 0.05, 0.7], [grunt(rng, 0.24, 240, 205, 'y', 'u', CHILD, 0.35), 0.1, 0.3]) },
   cloth: { lufs: -40, takes: 4, near: 2, far: 9, make: (rng) => cloth(rng, 0.24, 1) },
@@ -99,7 +99,7 @@ export const BANK: Record<string, Recipe> = {
   } },
 
   // --- What you hold ---
-  lantern: { lufs: -40, takes: 5, near: 1.5, far: 14, make: (rng) => rattle(rng, 2 + Math.floor(rng() * 2), 0.26) },
+  lantern: { lufs: -40, takes: 5, near: 1.5, far: 14, make: (rng) => blend(0.4, [rattle(rng, 2 + Math.floor(rng() * 2), 0.26)], /* The handle wants oil. */ [level(shape(tone(line([0, 1250], [0.09, 1620], [0.2, 1380]), 0.2, [1, 0.5, 0.2]), swell(0.08, 0.2, 1.3))), 0.06, 0.3]) },
   'lamp-on': { lufs: -32, near: 2, far: 14, make: (rng) => blend(0.6, [rattle(rng, 2, 0.24), 0, 0.5], [shape(filter(hiss(0.5, rng), 'band', line([0, 500], [0.1, 1500], [0.5, 700]), 0.8), swell(0.09, 0.5, 1.5)), 0.08, 0.7]) },
   'lamp-off': { lufs: -33, near: 2, far: 14, make: (rng) => blend(0.45, [breathe(rng, 0.28, true, 1.5), 0, 1], [rattle(rng, 1, 0.2), 0.2, 0.4]) },
   'clank-fuel': { lufs: -31, takes: 4, near: 3, far: 28, make: (rng) => blend(0.5, [strike(jitter(rng, CAN, 0.04), 0.4, 0.0015), 0, 0.4], [slosh(rng, 0.48), 0.02, 0.9]) },
@@ -124,13 +124,16 @@ export const BANK: Record<string, Recipe> = {
     return room(x, 0.35, 1.2);
   } },
   install: { lufs: -17, near: 7, far: 60, make: (rng) => {
-    // A ratchet and a heavy clunk. The band says that it fits.
-    const x = blank(2.1);
-    for (let i = 0; i < 6; i++) mix(x, strike(jitter(rng, TIN.map(([f, g, t]): Mode => [f * 0.6, g, t * 0.5]), 0.03), 0.08, 0.0003), i * 0.052, 0.35 + i * 0.05);
-    mix(x, strike(jitter(rng, CAN), 0.5, 0.001), 0.42, 0.7);
-    mix(x, thump(130, 52, 0.26), 0.42, 1);
-    mix(x, tuba(38, 0.8, rng, 0.6), 0.6, 0.35);
-    return room(x, 0.2, 1);
+    // It drops into its seat with a dull knock, a spanner takes two long turns, and it is tight. The band says that it fits.
+    const x = blank(1.7);
+    mix(x, thump(120, 50, 0.24), 0, 1.1);
+    mix(x, strike(jitter(rng, [[176, 1, 0.09], [410, 0.7, 0.06], [860, 0.4, 0.035]]), 0.2, 0.001), 0, 0.9);
+    // Click by click, slower and higher as it gets harder to turn.
+    for (let i = 0, t = 0.24; i < 8; i++, t += 0.045 + i * 0.012) mix(x, strike(jitter(rng, [[980 * 1.05 ** i, 1, 0.025], [2150 * 1.05 ** i, 0.7, 0.016], [3600, 0.3, 0.008]], 0.01), 0.05, 0.0002), t, 0.45 + 0.06 * i);
+    // It sits, and the hull answers.
+    mix(x, strike(jitter(rng, [[112, 1, 0.42], [236, 0.6, 0.3], [505, 0.35, 0.16]]), 0.5, 0.002), 1.02, 1.1);
+    mix(x, thump(140, 66, 0.12), 1.02, 0.9);
+    return room(x, 0.12, 0.8);
   } },
   ripped: { lufs: -19, near: 7, far: 60, make: (rng) => blend(1.1, [creak(rng, 0.5, 90, 40, 1.5), 0, 0.5], [strike(jitter(rng, CAN), 0.5, 0.001), 0.44, 0.7], [strike(jitter(rng, PLATE), 0.6, 0.001), 0.5, 0.25], [thump(120, 50, 0.2), 0.44, 0.7]) },
 
@@ -199,11 +202,13 @@ export const BANK: Record<string, Recipe> = {
     const x = blank(1.3);
     mix(x, strike(jitter(rng, CAN.map(([f, g, t]): Mode => [f * 1.5, g, t * 0.4])), 0.2, 0.0004), 0, 1);
     mix(x, thump(150, 70, 0.1), 0.02, 0.9);
-    for (let i = 0; i < 9; i++) mix(x, strike(jitter(rng, TIN.map(([f, g, t]): Mode => [f * 0.5, g, t])), 0.2, 0.0003), 0.12 + (i / 9) ** 0.8 * 0.45 + rng() * 0.02, 0.45 * (1 - i / 12));
-    play(x, 0.1, [[4, 69, 4], [5, 74, 6]], (n, s) => xylo(n, s, rng), 0.4);
+    // Nothing for a moment. Then the chain slides through the handles, link after link, faster and faster, into a heap.
+    for (let i = 0, t = 0.26; i < 13; i++, t += 0.085 * 0.86 ** i) mix(x, strike(jitter(rng, TIN.map(([f, g, d]): Mode => [f * (0.75 - 0.018 * i), g, d * 1.3]), 0.06), 0.25, 0.0003), t, 0.35 + 0.045 * i);
+    mix(x, strike(jitter(rng, higher(TIN, 0.42)), 0.35, 0.0006), 0.8, 0.8); mix(x, level(shape(band(specks(0.22, 700, rng, 2), 1500, 6000), pluck(0.004, 0.2))), 0.8, 0.5);
+    play(x, 0.1, [[4, 69, 4], [5, 74, 6]], (n, s) => xylo(n, s, rng), 0.3);
     return room(x, 0.2, 1);
   } },
-  honk: { lufs: -15, near: 7, far: 80, make: () => {
+  honk: { lufs: -17, near: 7, far: 80, make: () => {
     const toot = (f: number, long: number) => shape(filter(filter(saw(line([0, f * 0.9], [0.03, f], [long, f * 0.93]), long), 'band', 1050, 1.1), 'low', 2600), (t) => Math.min(1, t / 0.02) * Math.min(1, (long - t) / 0.06));
     return blend(0.75, [toot(349, 0.2)], [toot(277, 0.42), 0.26]);
   } },
@@ -222,16 +227,16 @@ export const BANK: Record<string, Recipe> = {
     mix(x, voiced({ rng, seconds: 0.6, size: 0.68, breath: 0.2, rough: 1, pitch: line([0, 78], [0.6, 60]), mouth: [[0, 'm'], [0.6, 'm']], loud: swell(0.15, 0.6, 1) }), 0.8, 0.5);
     return x;
   } },
-  boo: { lufs: -19, takes: 2, near: 6, far: 50, make: (rng) => {
+  boo: { lufs: -21, takes: 2, near: 6, far: 50, make: (rng) => {
     const x = blank(1.5);
     mix(x, voiced({ rng, seconds: 1.3, size: 1.05, breath: 1.2, rough: 0.05, pitch: (t) => line([0, 300], [0.25, 520], [1.3, 260])(t) * (1 + 0.03 * Math.sin(t * 38)), mouth: [[0, 'm'], [0.16, 'u'], [1.3, 'u']], loud: swell(0.3, 1.3, 1.3) }), 0, 1);
     mix(x, whoosh(rng, 0.9, 300, 1200, 2.5, 0.4), 0, 0.8);
     return room(x, 0.5, 1.6);
   } },
-  whisper: { lufs: -23, near: 30, far: 200, make: (rng) => {
+  whisper: { lufs: -23, takes: 3, near: 30, far: 200, make: (rng, k) => {
     // Three breathy syllables with no voice in them: somebody is telling the killer something.
     const x = blank(1.3);
-    for (const [t, long, a, b, c, d] of [[0, 0.2, 520, 760, 1750, 1200], [0.24, 0.16, 330, 520, 2150, 1700], [0.46, 0.42, 700, 380, 1300, 900]]) {
+    for (const [t, long, a, b, c, d] of [[0, 0.2, 520, 760, 1750, 1200], [0.24, 0.16, 330, 520, 2150, 1700], [0.46, 0.42, 700, 380, 1300, 900]].slice(k === 1 ? 1 : 0, k === 2 ? 2 : 3)) {
       const air = hiss(long, rng);
       mix(x, shape(filter(air, 'band', line([0, a], [long, b]), 4), swell(long * 0.35, long, 1.2)), t, 1);
       mix(x, shape(filter(air, 'band', line([0, c], [long, d]), 6), swell(long * 0.35, long, 1.2)), t, 0.9);
@@ -291,7 +296,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, shape(tone((t) => 620 - 190 * t + 18 * Math.sin(t * 40), 0.9, [1, 0.1]), swell(0.2, 0.9, 1.2)), 1.25, 0.28);
     return mix(x, breathe(rng, 0.9, true, 0.8), 1.2, 0.35);
   } },
-  yell: { lufs: -15, takes: 3, near: 9, far: 160, make: (rng, k) => {
+  yell: { lufs: -17, takes: 3, near: 9, far: 160, make: (rng, k) => {
     // FEED ME. Two words, the second longer, with a scream on top of the growl.
     const up = [1, 0.94, 1.07][k];
     const drag = [0, 0.1, -0.1][k];
@@ -305,23 +310,24 @@ export const BANK: Record<string, Recipe> = {
   } },
 
   // --- The boat ---
-  crank: { lufs: -16, takes: 4, all: true, near: 9, far: 95, make: (rng, k) => {
+  crank: { lufs: -17, takes: 4, all: true, near: 9, far: 95, make: (rng, k) => {
     // The cord whirrs, then a few cylinders fire and give up.
-    const x = blank(0.7);
-    mix(x, shape(filter(saw(line([0, 60], [0.1, 190], [0.2, 90]), 0.2), 'band', 900, 1), swell(0.1, 0.2)), 0, 0.5);
+    const x = blank(0.92);
+    mix(x, shape(filter(saw(line([0, 55], [0.22, 200], [0.36, 90]), 0.36), 'band', 900, 1), swell(0.2, 0.36)), 0, 0.35);
     // The ratchet the cord turns: quicker, then slower.
-    for (let i = 0; i < 9; i++) mix(x, strike(jitter(rng, [[1240, 1, 0.022], [2270, 0.7, 0.014], [3400, 0.3, 0.01]]), 0.05, 0.0002), 0.012 + 0.02 * i + 0.0008 * i * i, 0.55);
-    const fires = 2 + k;
+    for (let i = 0; i < 12; i++) mix(x, strike(jitter(rng, [[1240, 1, 0.022], [2270, 0.7, 0.014], [3400, 0.3, 0.01]]), 0.05, 0.0002), 0.006 + 0.34 * (i / 12) ** 0.8, 0.85);
+    // Four at least, close together: two sound like a door that slams.
+    const fires = 4 + k;
     for (let i = 0; i < fires; i++) {
-      const [t, g] = [0.13 + i * (0.098 - k * 0.006), 1 - (i / fires) * 0.55];
+      const [t, g] = [0.35 + i * (0.076 - k * 0.005), 1 - (i / fires) * (0.8 - 0.12 * k)];
       mix(x, firing(rng, 0.11), t, g);
       mix(x, level(puff(rng, 600, 2600, 0.0015, 0.05)), t, 0.55 * g);
     }
     // It coughs and gives up, later each time.
-    mix(x, level(shape(filter(hiss(0.16, rng), 'band', line([0, 1500], [0.16, 500]), 1), swell(0.03, 0.16, 1.2))), 0.13 + fires * 0.09, 0.28);
+    mix(x, level(shape(filter(hiss(0.16, rng), 'band', line([0, 1500], [0.16, 500]), 1), swell(0.03, 0.16, 1.2))), 0.35 + fires * 0.073, 0.28);
     return x;
   } },
-  catch: { lufs: -13, near: 12, far: 200, make: (rng) => {
+  catch: { lufs: -14, near: 12, far: 200, make: (rng) => {
     const x = blank(2.4);
     let t = 0.05;
     let gap = 0.13;
@@ -360,6 +366,9 @@ export const BANK: Record<string, Recipe> = {
     const x = band(pink(8, rng), 160, 5200);
     mix(x, shape(filter(pink(8, rng), 'band', 420, 0.8), (t) => 0.7 + 0.3 * Math.sin(t * 2.4) * Math.sin(t * 5.3)), 0, 0.8);
     for (let i = 0; i < 60; i++) mix(x, bubble(between(rng, 200, 700), between(rng, 0.04, 0.1)), between(rng, 0, 7.8), between(rng, 0.05, 0.2));
+    // It comes in sheets: fuller, then thinner, and now and then a whole armful lands at once.
+    shape(x, (t) => 0.8 + 0.2 * Math.sin((t * 6.283 * 2) / 7.2) * Math.sin((t * 6.283 * 3) / 7.2 + 1));
+    for (const t of [0.9, 2.7, 3.9, 6.1]) mix(x, level(puff(rng, 140, 900, 0.05, between(rng, 0.25, 0.45))), t + rng() * 0.3, between(rng, 0.3, 0.5));
     return looped(x, 0.8);
   } },
   stream: { lufs: -34, near: 4, far: 24, loop: true, dull: true, make: (rng) => {
@@ -417,7 +426,7 @@ export const BANK: Record<string, Recipe> = {
   } },
 
   // --- The night, in layers. Each is one long take, played twice at different points for left and right. ---
-  surf: { lufs: -30, takes: 2, all: true, loop: true, dull: true, make: (rng, k) => {
+  surf: { lufs: -30, takes: 2, all: true, loop: true, make: (rng, k) => {
     const long = k ? 13.4 : 14.1;
     const x = blank(long);
     const deep = filter(pink(long, rng), 'low', 260);
@@ -451,7 +460,7 @@ export const BANK: Record<string, Recipe> = {
   } },
   crickets: { lufs: -36, takes: 2, all: true, loop: true, make: (rng) => {
     // Each cricket scrapes a file: a burst of short pulses at its own pitch, then a rest.
-    const x = blank(12);
+    const x = blank(9.6);
     for (let c = 0; c < 6; c++) {
       const f = between(rng, 2600, 5200);
       const near = between(rng, 0.25, 1);
@@ -459,7 +468,7 @@ export const BANK: Record<string, Recipe> = {
       const rest = between(rng, 0.38, 0.85);
       const chirp = blank(pulses * 0.026 + 0.01);
       for (let p = 0; p < pulses; p++) mix(chirp, shape(tone((t) => f * (1 - t * 0.9), 0.02, [1, 0.06]), swell(0.008, 0.02, 1.3)), p * 0.026, 0.7 + p * 0.1);
-      for (let t = rng(); t < 11.8; t += rest * between(rng, 0.93, 1.07)) if (Math.sin(t * 0.55 + c * 1.9) > -0.45) mix(x, chirp, t, near);
+      for (let t = rng(); t < 9.4; t += rest * between(rng, 0.93, 1.07)) if (Math.sin(t * 0.55 + c * 1.9) > -0.45) mix(x, chirp, t, near);
     }
     return looped(x, 0.6);
   } },
@@ -672,7 +681,7 @@ export const BANK: Record<string, Recipe> = {
 
   // --- What the air itself does ---
   'air-night': { lufs: -20, takes: 2, make: (rng) => impulse(rng, 1.5, 2600, 0.012) },
-  'air-room': { lufs: -20, takes: 2, make: (rng) => impulse(rng, 0.55, 4200, 0.003) },
+  'air-room': { lufs: -20, takes: 2, make: (rng) => impulse(rng, 0.8, 4200, 0.003) },
 };
 
 /** You have arrived. */
@@ -707,7 +716,7 @@ export function render(name: string, take: number, rng: Rng): Wave {
 export const only = (name: string): string | undefined => /-(fisherman|clown|hermit)$/.exec(name)?.[1] ?? (NIGHTS[name] ? name.split('-')[0] : undefined);
 
 /** What the first minute of a match cannot do without. */
-const FIRST = [/^(click|hover)$/, /^(skin|log|tine|wood|bass|fog|flute|shell|slap|seeds|scrape)/, /^(heart|swing|swish|punch|loosed|hurt)$/, /^(boot|step)-/, /^role-/, /^(shriek|crickets|leaves|night|surf|chorus|yell|eat|pickup|found)$/, /^(choir|stone|squeeze|organ|bone)-/, /^air-/];
+const FIRST = [/^(click|hover)$/, /^air-night/, /^(skin|log|tine|wood|bass|fog|flute|shell|slap|seeds|scrape)/, /^(heart|swing|swish|punch|loosed|hurt)$/, /^(boot|step)-/, /^role-/, /^(shriek|crickets|leaves|night|surf|chorus|yell|eat|pickup|found)$/, /^(choir|stone|squeeze|organ|bone)-/];
 /** Every sound and take in the order to make them: urgent ones first, then the menu, then the rest, then more takes. */
 export function order(most: number): [name: string, take: number][] {
   const names = Object.keys(BANK).filter((n) => !only(n));
