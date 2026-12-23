@@ -20,8 +20,8 @@ jobs:
       - run: npm run build
       - run: npm test
       # Pages that are open keep finding their files.
-      - run: node deploy/keep.mjs
-        if: github.ref_name == 'main'
+      - run: node deploy/keep.mjs dist "https://$SITE"
+        if: github.ref_name == 'main' || github.ref_name == 'staging'
         continue-on-error: true
         timeout-minutes: 3
       - run: npx wrangler deploy --env="$TARGET"

@@ -9,21 +9,29 @@ export class Door {
   readonly tape = new Tape();
   reel?: Reel;
   private turn = 0;
+  private code?: Promise<typeof import('./reel') | undefined>;
   private knob = Object.assign(document.createElement('button'), { className: 'btn', id: 'replay', hidden: true });
 
   constructor(private view: View, private sound: Sound, beside: HTMLElement) {
     this.knob.innerHTML = icon('play') + 'Best moments';
     this.knob.onclick = () => void this.reel?.play();
     beside.before(this.knob);
+    // Long before it is needed: after a release the server may not have the files of this page any more.
+    setTimeout(() => void this.fetch(), 8000);
+  }
+
+  /** Without it a match ends as always, only without its best moments. The next match asks again. */
+  private fetch() {
+    return (this.code ??= import('./reel').catch(() => (this.code = undefined)));
   }
 
   /** The match is over: see what there is to show. The last seconds are still being told. */
   async offer(): Promise<void> {
     const turn = ++this.turn;
     this.knob.hidden = true;
-    const [{ Reel }] = await Promise.all([import('./reel'), new Promise((done) => setTimeout(done, 4600))]);
-    if (turn !== this.turn) return;
-    this.reel ??= new Reel(this.view, this.sound, this.tape);
+    const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, 4600))]);
+    if (turn !== this.turn || !code) return;
+    this.reel ??= new code.Reel(this.view, this.sound, this.tape);
     const some = await this.reel.find();
     if (turn === this.turn) this.knob.hidden = !some;
   }
