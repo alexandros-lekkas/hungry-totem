@@ -59,6 +59,7 @@ export class KillerBrain implements Brain {
   private noise?: { x: number; z: number; time: number; loud: number };
   private shunned?: { x: number; z: number; until: number };
   private boatUntil = 0;
+  private scolded = 0;
   private gaze = 0;
   private gazeTime = 0;
   private pause = 0;
@@ -136,6 +137,14 @@ export class KillerBrain implements Brain {
       return this.p.under > STANDS ? this.lookAbout(1.6, 0.8) : undefined;
     }
     this.sense();
+    // The totem grumbles: he looks for them somewhere else, unless he has somebody.
+    if (this.p.bored > 0.3 && this.now > this.scolded && !['stare', 'creep', 'chase', 'gloat'].includes(this.mood)) {
+      this.scolded = this.now + 30;
+      this.boatUntil = Math.max(this.boatUntil, this.now + 30);
+      this.dryUntil = Math.max(this.dryUntil, this.now + 50);
+      this.quit();
+      this.route = [];
+    }
     const q = this.pick();
     const hunting = this.mood === 'stare' || this.mood === 'creep' || this.mood === 'chase';
     if (this.mood === 'gloat') return this.gloat();

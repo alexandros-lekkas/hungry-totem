@@ -55,5 +55,6 @@
 #prowl > .sulk { z-index: -1; background: radial-gradient(ellipse 66% 66% at center, transparent 22%, #0d0805b0 62%, #050302 100%); }
 #prowl > .dark { z-index: 5; background: #050302; }
 #prowl > .tell:has(.cross) { bottom: 40px; }
+#hud:has(#prowl > .tell .cross) #hint { visibility: hidden; }
 #prowl .tell .cross > svg, #prowl .tell .cross > img { width: 54px; height: 54px; animation: prowl-cross 2.1s infinite; }
 @keyframes prowl-cross { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-7deg); } 74%, 86% { transform: rotate(7deg); } }

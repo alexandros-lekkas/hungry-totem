@@ -3,64 +3,70 @@
  * bored.ts is how that goes. Pure logic. It never asks whose side anybody is on: he would learn who the traitor is.
  */
 import { lookOut, spotFor } from './arrive';
-import type { Player, World } from './game';
-import { BOAT, clamp, clearLine, dist } from './island';
+import { IN_BOAT, isPart, type Player, type World } from './game';
+import { BOAT, PLACES, clamp, clearLine, dist } from './island';
 import { cos, sin } from './exact';
 import { hears } from './prowl';
 
-/** Waiting counts in full this close to the boat, and not at all from there on. */
+/** Time by the boat costs in full this close to it, and nothing from there on. */
 const CLOSE = 40;
 const CLEAR = 65;
-/** Seconds of waiting until he is taken, seconds to forget them all, and how many before the end he is warned. */
-const PATIENCE = 25;
-/** Faster than a walk he is on his way somewhere: that counts half. */
-const HASTE = 5.6;
-const FORGETS = 50;
-export const WARNING = 8;
-/** What is left of it when he has just been taken: the next time comes sooner. */
-const REMEMBERS = 0.4;
-/** A blow keeps it quiet this long. */
-const FED = 8;
-/** With somebody near it waits, but only for this long without a blow. Alone, that comes back at half the speed. */
-const SPORT = 40;
-/** A chase is what the totem wants to see: no grumbling and no ground. After this long without a blow it doubts it. */
-const CHASE = 60;
+/** Seconds by the boat that he has to spend. A hunt that ends at the dock is well inside it. The last ones are the warning. */
+const PURSE = 60;
+const WARNING = 15;
+/** What a second away from it brings back: with somebody to hunt, and without. And what a heart brings that he takes out there. */
+const HUNTS = 1;
+const STROLLS = 0.3;
+const BLOOD = 10;
+/** When they come here in the middle of a chase, it costs only this much of the time, for so many seconds. */
+const FREE = 0.25;
+const TRAIL = 15;
+/** Once the boat is whole everybody must go there, and so may he, for this much of the time. */
+const LAST = 0.3;
+/** So much he has again when it has taken him: every time the same, so that he can learn it. */
+const LEFT = 25;
+/** With nothing left the ground waits for the end of a blow, and for as long as he hunts or holds somebody. */
+const AFTER = 1.2;
 /** Out of sight, or turned the wrong way, for this long: still the same chase. */
 const LOST = 5;
-/** Never in a chase with somebody this close, however long it has gone on. */
-const BESIDE = 12;
 
 export class Vigil {
-  /** How much it has had of this, 0 to 1. */
-  private full = 0;
-  private sport = SPORT;
-  private chase = CHASE;
+  /** Seconds he may still spend by the boat. Nothing he does here brings any back. */
+  private left = PURSE;
+  private trail = 0;
+  private struck = 0;
   private seen = new Map<number, number>();
   private chased = -LOST;
 
   /** True: now. */
   step(w: World, k: Player, sinceHit: number, dt: number): boolean {
     if (w.killerWait > 0 || k.status !== 'up' || k.under > 0) return false;
-    // Whoever he could not know about must not stop the grumbling, or it would tell him.
+    // The last stand, with the engine running, is everybody's.
+    if (w.engine > 0 || w.sailing > 0) { k.bored = 0; return false; }
+    // Only whom he could know about: it must not tell him that somebody is near.
     const noticed = w.players.filter((p) => p !== k && p.status === 'up' && p.hiding < 0 && (hears(w, k, p) || (dist(p, k) < 35 && clearLine(k, p))));
     for (const p of noticed) this.seen.set(p.id, w.time);
     if (w.players.some((p) => p !== k && p.status === 'up' && w.time - (this.seen.get(p.id) ?? -LOST) < LOST && runs(k, p))) this.chased = w.time;
     const chasing = w.time - this.chased < LOST;
-    const struck = sinceHit < 1;
-    this.sport = struck ? SPORT : clamp(this.sport + (noticed.length ? -dt : dt / 2), 0, SPORT);
-    this.chase = struck ? CHASE : clamp(this.chase + (chasing ? -dt : dt / 2), 0, CHASE);
-    const hunting = sinceHit < FED || (chasing && this.chase > 0) || (noticed.length > 0 && this.sport > 0);
-    const busy = k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || k.grip >= 0;
+    // The clock is also turned back to 20 when nothing happens for long (game.ts): that is no blow.
+    const blow = sinceHit < 1 && sinceHit < this.struck;
+    this.struck = sinceHit;
     const near = clamp((CLEAR - dist(k, BOAT)) / (CLEAR - CLOSE), 0, 1);
-    // After a hunt he gets the whole warning again.
-    if (hunting) this.full = Math.min(this.full, 1 - WARNING / PATIENCE);
-    else if (!busy) this.full = clamp(this.full + (near > 0 ? (near * dt * (k.speed > HASTE ? 0.5 : 1)) / PATIENCE : -dt / FORGETS), 0, 1);
-    k.bored = hunting || near <= 0 ? 0 : clamp(1 - ((1 - this.full) * PATIENCE) / WARNING, 0, 1);
-    if (this.full < 1 || hunting || busy || (chasing && noticed.some((p) => dist(p, k) < BESIDE))) return false;
-    this.full = REMEMBERS;
+    if (near <= 0) {
+      this.left = Math.min(PURSE, this.left + (noticed.length ? HUNTS : STROLLS) * dt + (blow ? BLOOD : 0));
+      this.trail = chasing ? TRAIL : 0;
+    } else {
+      this.trail = chasing ? Math.max(0, this.trail - dt) : 0;
+      this.left = Math.max(0, this.left - near * dt * (this.trail > 0 ? FREE : whole(w) ? LAST : 1));
+    }
+    k.bored = near > 0 ? clamp(1 - this.left / WARNING, 0, 1) : 0;
+    if (this.left > 0 || near <= 0 || chasing || k.grip >= 0 || k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || sinceHit < AFTER) return false;
+    this.left = LEFT;
     return true;
   }
 }
+
+const whole = (w: World) => w.items.every((i) => !isPart(i) || i.holder === IN_BOAT);
 
 /** He runs after them, or they run from him. From how they move, so it is the same for people and for the computer. */
 function runs(k: Player, p: Player): boolean {
@@ -72,25 +78,27 @@ function runs(k: Player, p: Player): boolean {
   return both || (d < 35 && along(k, 2.5)) || (d < 25 && along(p, 3));
 }
 
-/** Near somebody who is far from the boat: in earshot, in nobody's sight and beside nobody who is down. */
+/**
+ * Near somebody who is far from the boat: in earshot, in nobody's sight and beside nobody who is down. Whoever hides is not given away.
+ * With nobody out there it is some place at the other end of the island, and they have the boat to themselves for a while.
+ */
 export function comeUp(w: World, k: Player, rng: () => number): { x: number; y: number; z: number; yaw: number } | undefined {
   const others = w.players.filter((p) => p !== k && (p.status === 'up' || p.status === 'down'));
   const away = (p: Player) => Math.min(90, dist(p, BOAT));
-  const up = others.filter((p) => p.status === 'up');
-  const furthest = Math.max(...up.map(away));
-  const far = up.filter((p) => away(p) === furthest);
-  const prey = far[Math.floor(rng() * far.length)];
-  if (!prey) return undefined;
+  const out = others.filter((p) => p.status === 'up' && p.hiding < 0 && away(p) > CLEAR);
+  const furthest = Math.max(...out.map(away));
+  const far = out.length ? out.filter((p) => away(p) === furthest) : [...PLACES].sort((a, b) => dist(b, BOAT) - dist(a, BOAT)).slice(0, 3);
+  const goal = far[Math.floor(rng() * far.length)];
   let best: { x: number; y: number; z: number } | undefined;
   let least = Infinity;
   for (let i = 0; i < 60 && least >= 1; i++) {
     const a = rng() * Math.PI * 2;
     const r = 35 + rng() * 15;
-    const s = spotFor({ x: prey.x + cos(a) * r, z: prey.z + sin(a) * r }, 3, rng);
-    if (!s || dist(s, BOAT) < CLOSE + 20) continue;
-    let bad = Math.max(0, Math.abs(dist(s, prey) - 42) - 8);
+    const s = spotFor({ x: goal.x + cos(a) * r, z: goal.z + sin(a) * r }, 3, rng);
+    if (!s || dist(s, BOAT) < CLEAR + 5) continue;
+    let bad = Math.max(0, Math.abs(dist(s, goal) - 42) - 8);
     for (const p of others) bad += Math.max(0, 33 - dist(p, s)) * 2 + (p.status === 'up' && dist(p, s) < 60 && clearLine(p, s) ? 4 : 0);
     if (bad < least) [least, best] = [bad, s];
   }
-  return best && { ...best, yaw: lookOut(best, prey) };
+  return best && { ...best, yaw: lookOut(best, goal) };
 }

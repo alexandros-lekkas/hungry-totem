@@ -12,6 +12,7 @@ import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
 import { Tracker } from './trackerbot';
+import { MOVED } from './bored';
 import { Deal, OFFER_TIME, listener } from './weight';
 
 type Job =
@@ -255,6 +256,12 @@ export class SurvivorBrain implements Brain {
   private watch(): void {
     const { p, bots } = this;
     const k = this.killer;
+    // The ground has him, all over the island one can hear it. Whatever he was guarding is free for a while.
+    if (k && k.under > 0 && k.under < MOVED && this.threat) {
+      this.threat = undefined;
+      this.notice = 0;
+      this.fleeing = false;
+    }
     if (k) {
       const d = dist(p, k);
       const sharp = !!this.threat && this.now - this.threat.seen < 2;

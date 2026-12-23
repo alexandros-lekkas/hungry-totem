@@ -222,8 +222,9 @@ export class Hunter {
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
     const cap = (key: Deed) => (this.touch ? '' : `<kbd>${capOf(key, icon)}</kbd>`);
     let html = '';
-    if (k.under > 0) html = '';
-    else if (k.bored > 0.04) html = `<div class="cross">${icon('angry totem')}<span>Go and hunt.</span></div>`;
+    // The sign stays until the ground has him: that is why.
+    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<span>Go and hunt.</span></div>`;
+    else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
     this.set('tell', html);
