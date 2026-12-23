@@ -63,6 +63,9 @@ export interface Chunk extends Look {
   vary?: number;
 }
 
+let turn = 0;
+/** A hair to take off a box's size, another for each of seven in a row: two faces in one plane flicker. */
+export const thinner = () => (turn = (turn + 1) % 7) * 0.0024;
 /** What is indoors gets less of the night's light. Kept with the pattern of a point, in three steps: see surface.ts. */
 export const indoors = (dark: number) => Math.round(dark * 3) * 32;
 

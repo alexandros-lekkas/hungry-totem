@@ -1,7 +1,7 @@
 /** The furniture, temples and small unnamed places of sim/landmarks.ts and sim/nooks.ts, and the scenery only they use. */
 import { cupboard } from './interiors';
 import type { Block, Roof } from '../sim/island';
-import { Clay, type Chunk, type P3 } from './clay';
+import { Clay, thinner, type Chunk, type P3 } from './clay';
 import { CANVAS, IRON, MOSSY, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
 
 const ROCK = '#786d63';
@@ -50,6 +50,7 @@ export function plain(c: Clay, blocks: Block[]): void {
     c.at([b.x, b.y, b.z], b.turn, () => {
       // Big wooden faces are made of boards.
       const wide = Math.max(s[0], s[2]);
+      const less = Math.min(thinner(), small * 0.2);
       if (pattern === PLANKS && s[1] < 0.35 && s[0] > 1.2 && s[2] > 0.8) {
         const n = Math.max(3, Math.round(wide / 0.42));
         const alongX = s[0] >= s[2];
@@ -64,10 +65,10 @@ export function plain(c: Clay, blocks: Block[]): void {
         for (let i = 0; i < n; i++) {
           const at = ((i + 0.5) / n - 0.5) * wide;
           const h = s[1] - 0.06 + c.rand(-0.03, 0.03);
-          c.box([alongX ? at : 0, -0.03, alongX ? 0 : at], alongX ? [wide / n - 0.02, h, s[2] - 0.06] : [s[0] - 0.06, h, wide / n - 0.02], { ...look, grain: 1, vary: 0.16 });
+          c.box([alongX ? at : 0, -0.03, alongX ? 0 : at], alongX ? [wide / n - 0.02, h, s[2] - 0.04] : [s[0] - 0.04, h, wide / n - 0.02], { ...look, grain: 1, vary: 0.16 });
         }
-        c.box([0, s[1] / 2 - 0.05, 0], [s[0] + 0.06, 0.11, s[2] + 0.06], { ...look, color: OAK });
-      } else c.box([0, 0, 0], s, look);
+        c.box([0, s[1] / 2 - 0.05, 0], [s[0] + 0.085 - less, 0.11, s[2] + 0.085 - less], { ...look, color: OAK });
+      } else c.box([0, 0, 0], [s[0] - less, s[1] - less, s[2] - less], look);
     });
   }
 }

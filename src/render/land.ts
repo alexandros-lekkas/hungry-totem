@@ -188,6 +188,7 @@ class Crowd {
 
   constructor(private kind: Kind, private list: Planted[]) {
     const m = new THREE.Object3D();
+    const out = new THREE.Vector3();
     this.matrices = new Float32Array(list.length * 16);
     this.order = new Float64Array(list.length);
     list.forEach((o, i) => {
@@ -197,6 +198,15 @@ class Crowd {
       m.position.set(o.x, o.y - clamp((o.y - low) * 0.6, 0, r * 0.45) - (SCENERY[kind].big || SMALL.includes(kind) ? 0.05 : 0), o.z);
       m.rotation.set(0, o.turn, 0);
       m.scale.setScalar(o.scale);
+      // High in a cliff there is nothing to stand on: it lies on its side in the wall and sticks out of it.
+      if (kind === 'boulder' && o.y - low > r * 1.1) {
+        const at = (a: number) => landHeight(o.x + Math.sin(a) * r, o.z + Math.cos(a) * r);
+        out.set(at(4.71) - at(1.57), 0, at(3.14) - at(0));
+        const steep = out.length() / (r * 2);
+        out.normalize();
+        for (let i = 0; i < 12 && landHeight(m.position.x, m.position.z) < m.position.y + 0.3; i++) m.position.addScaledVector(out, -0.12);
+        m.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(out.set(out.z, 0, -out.x), 1.2 * Math.min(1, steep)));
+      }
       // No two trees alike: some tall and slim, some low and wide, most a little crooked.
       if (kind === 'jungle' || kind === 'giant' || kind === 'tree' || kind === 'palm') {
         const luck = (n: number) => { const v = Math.sin(o.x * 12.99 + o.z * 78.23 + n) * 43758.5; return v - Math.floor(v); };

@@ -116,7 +116,7 @@ export function oldHotel(c: Clay): void {
   });
   // Behind it a hole for every room. All the keys are home but one.
   c.at([1.1, 0.15, -4.22], 0, () => {
-    c.box([0, 1.05, -0.12], [2.6, 2.1, 0.06], { color: '#33261c', bevel: 0.01 });
+    c.box([0, 1.05, -0.114], [2.6, 2.1, 0.06], { color: '#33261c', bevel: 0.01 });
     for (const x of [-1.27, 1.27]) c.box([x, 1.05, 0], [0.08, 2.1, 0.3], { color: '#5e4030', bevel: 0.02 });
     c.box([0, 2.12, 0.01], [2.8, 0.12, 0.38], { color: '#6a4530', bevel: 0.035 });
     c.box([0, 0.4, 0], [2.5, 0.78, 0.28], { color: '#4c3325', bevel: 0.02 });
