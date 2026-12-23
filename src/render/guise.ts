@@ -103,7 +103,7 @@ export class Guises {
     if (!own && this.turning < this.swapAt + POP + 0.1) {
       const t = this.turning;
       const after = (t - this.swapAt) / POP;
-      const tall = after < 0 ? 1 - 0.55 * (t / Math.max(0.01, this.swapAt)) : 1 + 0.22 * Math.sin(Math.min(1, after) * Math.PI * 1.5) * (1 - Math.min(1, after));
+      const tall = after < 0 ? 1 - 0.3 * (t / Math.max(0.01, this.swapAt)) : 1 + 0.22 * Math.sin(Math.min(1, after) * Math.PI * 1.5) * (1 - Math.min(1, after));
       const { root } = people[i];
       this.size ??= new Map();
       const usual = this.size.get(people[i]) ?? root.scale.x;
@@ -112,7 +112,7 @@ export class Guises {
       if (after >= 1) root.scale.setScalar(usual);
     }
     this.poof.update(dt, camera);
-    this.thicket.update(k.guise === UNSEEN && i !== me && real.phase === 'play', k.x, k.y, k.z, dt, time);
+    this.thicket.update(k.guise === UNSEEN && real.phase === 'play', i === me, k.x, k.y, k.z, dt, time);
     const cam = camera.position;
     this.up += dt;
     this.balloon.visible = this.up < LIFT;

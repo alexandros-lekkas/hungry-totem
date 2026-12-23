@@ -213,6 +213,11 @@ async function raiseFor(isle: number, size: number): Promise<boolean> {
   return turn === asked && !session;
 }
 
+// The first step of the physics compiles it, a tenth of a second or two. A worker takes it first, and Chrome shares the result.
+void physicsReady.then(() => {
+  const worker = new Worker(new URL('./sim/rehearse.worker.ts', import.meta.url), { type: 'module', name: 'rehearse' });
+  worker.onmessage = worker.onerror = () => worker.terminate();
+}).catch(() => undefined);
 const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 5000))]);
 /** Get the graphics card going on a match nobody plays, while people are still in the menu. */
 async function warmUp(): Promise<void> {

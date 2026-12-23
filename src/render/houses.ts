@@ -16,6 +16,7 @@ interface Block {
   now: number;
   want: number;
   lit: boolean;
+  away: number;
 }
 
 const WIDE = 9;
@@ -92,7 +93,7 @@ export class Houses {
         own.setAttribute(name, new THREE.BufferAttribute(data, size));
       }
       own.setIndex(new THREE.BufferAttribute(list, 1));
-      const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list, error: 0 }], shade: list.subarray(0, part.cast), now: -1, want: 0, lit: false };
+      const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list, error: 0 }], shade: list.subarray(0, part.cast), now: -1, want: 0, lit: false, away: 0 };
       slim(own, { far: part.far, cast: part.cast, done: (cuts, all) => {
         for (const c of cuts.seen) block.lists.push({ list: all.subarray(c.from, c.from + c.count), error: c.error });
         if (cuts.shade) block.shade = all.subarray(cuts.shade.from, cuts.shade.from + cuts.shade.count);
@@ -181,7 +182,7 @@ export class Houses {
       b.want = 0;
       b.lists.forEach((o, i) => { if (o.error <= miss) b.want = i; });
       wide.copy(b.box).expandByScalar(4);
-      const away = b.box.distanceToPoint(eye) / lens;
+      const away = (b.away = b.box.distanceToPoint(eye) / lens);
       if (away > this.reach * quality.now.reach || !frustum.intersectsBox(wide)) b.want = -1;
       // What just left may stay for a moment.
       if (b.want !== b.now && b.want >= 0) changed = true;
@@ -192,12 +193,14 @@ export class Houses {
         b.lit = now;
       }
     }
+    // What is near is drawn first, here and among the plants, so the card does not colour what is then covered.
+    this.mesh!.renderOrder = Math.min(this.blocks.reduce((n, b) => (b.want >= 0 ? Math.min(n, b.away) : n), 110), 110) / 110 - 2;
     if (!changed) return;
     this.stale = false;
     const g = this.mesh!.geometry;
     const index = g.index!;
     let at = 0;
-    for (const b of this.blocks) {
+    for (const b of [...this.blocks].sort((a, b) => a.away - b.away)) {
       b.now = b.want;
       if (b.now >= 0) at = put(index.array as Uint32Array, at, b.lists[b.now].list, b.first);
     }

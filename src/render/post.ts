@@ -107,7 +107,10 @@ export class Post {
 
         // Soft shade where things meet.
         float open = 1.0;
-        if (fine > 0.5 && z < 24.0) {
+        // Not on the sea: its folds would show as rows of dark dots along every breaker.
+        vec3 here = eye + r * z;
+        bool wet = here.y < 1.0 && texture2D(bed, (here.xz + edge + 0.5) / (2.0 * edge + 1.0)).r < -0.1;
+        if (fine > 0.5 && z < 24.0 && !wet) {
           vec3 p = spot(uv0);
           vec2 px = 1.0 / size;
           vec3 right = spot(uv0 + vec2(px.x, 0.0)) - p, left = p - spot(uv0 - vec2(px.x, 0.0));
@@ -119,21 +122,28 @@ export class Post {
           for (int i = 0; i < 9; i++) {
             float a = (float(i) + speck) * 2.39996, d = sqrt((float(i) + 0.5) / 9.0);
             vec2 at = uv0 + vec2(cos(a), sin(a)) * d * wide;
-            vec3 v = spot(at) - p;
+            vec3 v = spot(at);
+            float near = dot(v, ahead);
+            v -= p;
             float l = dot(v, v);
-            shut += max(dot(v, n) / sqrt(l + 1e-4) - 0.12, 0.0) * smoothstep(reach * reach * 2.0, 0.0, l);
+            // What you hold up casts none on the wall behind it.
+            if (near > 0.9 || z - near < 0.15) shut += max(dot(v, n) / sqrt(l + 1e-4) - 0.12, 0.0) * smoothstep(reach * reach * 2.0, 0.0, l);
           }
           open = 1.0 - min(shut / 9.0 * 2.7, 0.8) * smoothstep(24.0, 11.0, z);
         }
 
         // Lamps light the mist round them.
         vec3 warm = vec3(0.0);
+        // What stands close to you does hide a lamp.
+        float spill = 0.9 * smoothstep(5.0, 22.0, z * stretch);
         for (int i = 0; i < ${GLOWS}; i++) {
           if (spots[i].w <= 0.0) continue;
           vec3 to = spots[i].xyz - eye;
           float b = dot(to, way);
           float h = sqrt(max(dot(to, to) - b * b, 0.0) + 0.05);
-          float sum = (atan((z * stretch - b) / h) + atan(b / h)) / h;
+          float upTo = atan((z * stretch - b) / h);
+          // A lamp behind a far hill or below the horizon still glows round the edge, softer, so its halo is never cut in a line.
+          float sum = (upTo + atan(b / h)) / h + spill * (1.5708 - upTo) / sqrt(h * h + 0.3 / (tints[i].w * tints[i].w));
           warm += tints[i].rgb * spots[i].w * sum * exp(-h * tints[i].w - max(b, 0.0) * 0.04 * tints[i].w);
         }
 
@@ -153,13 +163,17 @@ export class Post {
           float up = p.y - ground(p.xz);
           // Separate banks, thick in the middle and as high as they are thick, with clear dark air between them.
           float puff = texture2D(noise, p.xz * 0.018 + vec2(time * 0.0035 + p.y * 0.017, time * 0.0015 - p.y * 0.026)).r;
-          float bank = smoothstep(0.56, 0.66, puff);
+          // Far off they run together, or the gaps between them would stand in the sky as dark wedges.
+          float bank = mix(smoothstep(0.46, 0.74, puff), 0.28, 0.6 * smoothstep(12.0, 30.0, t));
           // They float a little over the ground, so they do not end in a line on the grass.
-          float thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.5 * (1.0 + clamp((eye.y - 6.0) * 0.2, 0.0, 4.0)) * smoothstep(7.0, 16.0, t);
-          vec3 toHunter = p - hunter.xyz;
-          thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 6.0 - max(toHunter.y, 0.0) * 2.2) * smoothstep(0.3, 0.7, puff) * 0.3 * smoothstep(8.0, 16.0, t);
+          float thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.5 * (1.0 + clamp((eye.y - 6.0) * 0.06, 0.0, 0.8)) * smoothstep(7.0, 16.0, t);
+          // Behind the killer it is thicker and taller than he is, so he stands dark before it.
+          vec3 toHunter = p - hunter.xyz - way * 2.8;
+          thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 7.0 - max(toHunter.y - 0.8, 0.0) * 0.9) * smoothstep(0.1, 0.5, puff) * 0.42 * smoothstep(4.0, 7.0, t);
           vec3 s = (toShade * vec4(p, 1.0)).xyz;
-          float sun = all(lessThan(abs(s.xy - 0.5), vec2(0.5))) && s.z < 1.0 ? texture(shade, vec3(s.xy, s.z - 0.002)) : 0.0;
+          vec2 edgeward = abs(s.xy - 0.5);
+          float inside = smoothstep(0.5, 0.42, max(edgeward.x, edgeward.y));
+          float sun = inside > 0.0 && s.z < 1.0 ? inside * texture(shade, vec3(s.xy, s.z - 0.002)) : 0.0;
           float left = exp(-veil);
           veil += thick * dt;
           beam += left * dt * sun * exp(-max(up, 0.0) / 9.0) * (0.35 + 1.3 * puff) * exp(-t * 0.03);

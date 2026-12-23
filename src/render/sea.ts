@@ -102,11 +102,15 @@ const WAVES = `
     float a = texture2D(sand, uv).r;
     return a + (texture2D(sand, uv + one.xy).r - a) * f.x + (texture2D(sand, uv + one.yx).r - a) * f.y;
   }
+  float lumps(vec2 p) { return 0.24 * sin((texture2D(spume, p * 0.07 + vec2(time * 0.007, -time * 0.01)).g - 0.5) * 7.0); }
   // Where the water at p is right now.
   vec3 placeAt(vec2 p) {
     vec4 b = bedAt(p);
     float s = outFrom(b.r);
-    float high = breakerAt(breakers(p, s, time / ${f(BEAT)} + wander(p)), s).x * b.g;
+    vec4 w = breakers(p, s, time / ${f(BEAT)} + wander(p));
+    float high = breakerAt(w, s).x * b.g;
+    // Once it has broken the crest tumbles and is lumpy.
+    if (high > 0.08) high *= 1.0 + lumps(p) * max(smoothstep(2.0, -2.0, s - mix(-0.5, 8.0, w.w)) * exp(-w.y * w.y), smoothstep(2.0, -2.0, s - mix(-0.5, 8.0, w.z)) * exp(-w.x * w.x * 0.3));
     float y = swellAt(p).x * smoothstep(0.1, 2.6, -b.r) * b.g + high;
     // The top leans over towards the beach.
     vec2 q = p + b.ba * high * smoothstep(1.0, 5.0, s);
@@ -132,7 +136,9 @@ const FROTH = `
       float close = smoothstep(0.022, 0.005, length(fwidth(p)));
       float bits = texture2D(spume, q * 5.7 + 0.6).r - 0.5;
       v += bits * 0.3 * close * (0.35 + 0.65 * old);
-      soft *= 1.0 - 0.45 * close;
+      // Right before you the picture is stretched wide, and soft edges would be dough.
+      float here1 = smoothstep(0.009, 0.003, length(fwidth(p)));
+      soft *= (1.0 - 0.45 * close) * (1.0 - 0.6 * here1);
     #endif
     float line = 1.04 - amount * 1.12;
     // Bubbles open up in it from the middle of each lump.
@@ -146,6 +152,7 @@ const FROTH = `
       float lit = 0.68 + 0.45 * big;
     #else
       float lit = clamp(0.88 + (big - texture2D(spume, q + moonWay.xz * 0.03).r) * 0.8 + (small - 0.5) * 0.42 + bits * 0.25 * close, 0.5, 1.15);
+      lit = mix(lit, 0.9, 0.75 * here1);
     #endif
     // Two clean tones: the tops of the lumps, and what lies between them.
     lit *= mix(0.74 + 0.3 * smoothstep(line + 0.3, line + 0.3 + soft * 0.8, v), 0.95, old);
@@ -172,7 +179,8 @@ export class Sea {
   private fresh = new Fresh(this.uniforms);
 
   constructor() {
-    const mat = new THREE.MeshStandardMaterial({ color: '#092636', roughness: 0.75, transparent: true, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // No factor: it grows with the slope, and the depth it leaves behind showed as a row of dark dashes along a crest.
+    const mat = new THREE.MeshStandardMaterial({ color: '#092636', roughness: 0.75, transparent: true, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
     if (PLAIN) mat.defines = { ...mat.defines, PLAIN: '' };
     mat.customProgramCacheKey = () => 'sea';
     mat.onBeforeCompile = (s) => {
@@ -255,7 +263,7 @@ export class Sea {
 
           // Foam: a solid front, a trail that breaks up behind it, and what the last wave leaves on the sand.
           float broke1 = smoothstep(2.0, -2.0, s - mix(-0.5, 8.0, b.z)), broke2 = smoothstep(3.2, -2.0, s - mix(-0.5, 8.0, b.w));
-          float amount = broke1 * max(smoothstep(1.1 + 2.2 * smoothstep(0.38, 0.62, r1.g), 0.1, b.x), 0.66* (1.0 - b.x / ${f(GAP)}) * (1.0 - b.x / ${f(GAP)}));
+          float amount = broke1 * max(smoothstep(1.1 + 2.2 * smoothstep(0.38, 0.62, r1.g), 0.1, b.x), 0.72 * pow(1.0 - b.x / ${f(GAP)}, 1.4));
           amount = max(amount, smoothstep(0.0, 0.75, broke2) * smoothstep(0.45, 0.0, b.y - mix(0.0, 1.35, broke2)));
           amount = max(amount, 0.8 * smoothstep(0.45, 0.0, min(b.x, b.y)) * smoothstep(0.22, 0.45, rise.x));
           amount *= smoothstep(-0.6, 0.6, s);
@@ -320,6 +328,8 @@ export class Sea {
           float fresher = max(min(trail * 1.2, 1.0),max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
           vec2 white = vec2(0.0, 0.9);
           if (amount > 0.035) white = froth(lace,min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
+          // The lumps of a broken wave: their tops catch the moon.
+          if (max(broke1 * exp(-b.x * b.x * 0.3), broke2 * exp(-b.y * b.y)) > 0.05) white.y *= 1.0 + 0.9 * lumps(at) * max(broke1 * exp(-b.x * b.x * 0.3), broke2 * exp(-b.y * b.y));
           // Thin foam lets the water through.
           // The foot of a breaker is in its own shadow.
           white.y *= mix(1.0, mix(0.62, 1.1, smoothstep(0.02, 0.5, rise.x)), smoothstep(1.6, 0.8, b.y) * smoothstep(0.0, 0.5, b.y) * broke2);
@@ -372,7 +382,10 @@ export class Sea {
           bounce.y = abs(bounce.y);
           float toMoon = max(dot(bounce, moonWay), 0.0);
           vec3 seen = sky * (1.0 + 1.6 * pow(toMoon, 5.0)) * mix(1.2, 0.2 + 0.55 * drained, smoothstep(0.02, 0.55, bounce.y));
-          float mirror = min(fresnel * (1.0 + 0.4 * drained) + (0.08 + 0.4 * r1.g) * drained, 0.85) * film;
+          float mirror = min(fresnel * (1.0 + 0.4 * drained) + (0.2 + 0.42 * r1.g) * drained, 0.85) * film;
+          // Foam stays cool under a lantern, or it looks like batter.
+          float tan1 = clamp(2.5 * (outgoingLight.r - outgoingLight.b) / (outgoingLight.r + outgoingLight.b + 0.001), 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, vec3(0.84, 1.0, 1.2) * dot(outgoingLight, vec3(0.25, 0.6, 0.15)), 0.75 * tan1 * foam * (1.0 - red));
           outgoingLight = mix(outgoingLight, seen, mirror);
           // Never quite black, or deep water close by is a hole.
           outgoingLight += mix(vec3(0.001, 0.006, 0.008), vec3(0.005, 0.001, 0.001), red) * film * (1.0 - foam) * (1.0 + 1.2 * smoothstep(0.04, 0.3, depth) * smoothstep(1.6, 0.4, depth) * sea);
@@ -424,8 +437,9 @@ export class Sea {
     foam.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec4 spot;\nattribute vec4 kind;\nvarying vec2 at;\nvarying vec4 about;\n${WAVES}`)
+        .replace('#include <common>', `#include <common>\nattribute vec4 spot;\nattribute vec4 kind;\nvarying vec2 at;\nvarying vec4 about;\nvarying vec4 stands;\n${WAVES}`)
         .replace('#include <begin_vertex>', `
+          stands = vec4(spot.xy, min(spot.z, spot.w) * 1.15, step(0.99, kind.w) * step(kind.w, 1.01));
           // Measured from the edge of the thing: position.y goes from 0 there to 1 at the rim.
           vec2 side = position.xz * (spot.zw + position.y * kind.z);
           side = vec2(side.x * kind.y + side.y * kind.x, side.y * kind.y - side.x * kind.x);
@@ -441,8 +455,14 @@ export class Sea {
           vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(0.42, -mvPosition.z * 0.1), 0.0));
           gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\nuniform vec4 ship;\nfloat soft1;\n${WAVES}\n${FROTH}`)
+        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\nvarying vec4 stands;\nuniform vec4 ship;\nfloat soft1;\n${WAVES}\n${FROTH}`)
         .replace('#include <color_fragment>', `
+          // Drawn a little towards you, the foam behind a post would lie over the post.
+          if (stands.w > 0.5) {
+            vec2 way1 = at - cameraPosition.xz, post1 = stands.xy - cameraPosition.xz;
+            float far1 = length(way1);
+            if (dot(post1, way1) < far1 * far1 && abs(post1.x * way1.y - post1.y * way1.x) < far1 * stands.z) discard;
+          }
           // None inside the boat, whoever stands in it.
           vec2 rel = at - ship.xy;
           float along = dot(rel, ship.zw) / 3.3, beside = rel.x * ship.w - rel.y * ship.z;
@@ -464,8 +484,10 @@ export class Sea {
           if (soft1 > 0.5) {
             float bits = texture2D(spume, at * 0.42 + vec2(time * 0.03, -time * 0.02)).g - 0.5;
             float left = clamp(1.0 - about.x - 0.12 * pulse + bits * 0.7, 0.0, 1.0);
+            float ripple1 = 0.24 * smoothstep(0.07, 0.0, abs(about.x + bits * 0.12 - 0.25 - 0.7 * ring)) * (1.0 - ring);
             // Thinner in the middle, but no hole: that would trail a swimmer as a dark disc.
             diffuseColor.a = mix(0.3, 0.6, smoothstep(0.0, 0.45, about.x)) * left * left * (3.0 - 2.0 * left) * smoothstep(1.0, 0.55, about.x) * smoothstep(0.12, -0.03, out1) * smoothstep(0.5, 1.8, length(vViewPosition));
+            diffuseColor.a = max(diffuseColor.a, ripple1 * smoothstep(0.12, -0.03, out1));
           }
           if (diffuseColor.a < 0.01) discard;`)
         // A lantern right above it would make it glow.
@@ -495,11 +517,11 @@ export class Sea {
 
     // Everything that stands in the water gets a ring of foam.
     const list: number[][] = [];
-    const add = (x: number, z: number, a: number, b: number, sin = 0, cos = 1) => landHeight(x, z) < 0.2 && list.push([x, z, a, b, sin, cos, 0.75 + Math.min(0.6, a * 0.5), 1]);
+    const add = (x: number, z: number, a: number, b: number, sin = 0, cos = 1, tall = true) => landHeight(x, z) < 0.2 && list.push([x, z, a, b, sin, cos, 0.75 + Math.min(0.6, a * 0.5), tall ? 1 : 0.98]);
     // Not the boat, whose foam is in the water itself and goes with it, nor what keeps swimmers out from under the pier.
     const [ps, pc] = [Math.sin(PIER.yaw), Math.cos(PIER.yaw)];
     const berth = (x: number, z: number) => { const [out, side] = [x * ps + z * pc, x * pc - z * ps]; return out > 0 && out < 28 && side > -1.6 && side < 5.4; };
-    for (const o of SOLIDS) if (o.y0 < 0.1 && o.y1 > 0.15 && !berth(o.x - PIER.x, o.z - PIER.z)) add(o.x, o.z, (o.r || o.hx) * 0.94, (o.r || o.hz) * 0.94, o.sin, o.cos);
+    for (const o of SOLIDS) if (o.y0 < 0.1 && o.y1 > 0.15 && !berth(o.x - PIER.x, o.z - PIER.z)) add(o.x, o.z, (o.r || o.hx) * 0.94, (o.r || o.hz) * 0.94, o.sin, o.cos, o.y1 > 1.5);
     this.fixed = [];
     for (let out = 0.6, i = 0; out < 24; out += 3.6, i++) for (const side of [-1.98, 1.98]) {
       const p = pierPoint(out, side);

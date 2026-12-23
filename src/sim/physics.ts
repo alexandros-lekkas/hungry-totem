@@ -99,8 +99,8 @@ export class Physics {
     }
   }
 
-  /** Knock someone over. Physics moves them until standUp(). */
-  tumble(id: number, vx: number, vy: number, vz: number, spin: number): void {
+  /** Knock someone over. Physics moves them until standUp(). They go over by `spin`, and `round` like a top meanwhile. */
+  tumble(id: number, vx: number, vy: number, vz: number, spin: number, round = spin): void {
     const p = this.players[id];
     const body = this.dolls[id];
     const big = dollSize(p);
@@ -111,7 +111,7 @@ export class Physics {
     if (!lying) body.setRotation({ x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) }, true);
     body.setLinvel({ x: vx, y: vy, z: vz }, true);
     // Fall over in the direction of the blow.
-    body.setAngvel({ x: vz * spin, y: spin, z: -vx * spin }, true);
+    body.setAngvel({ x: vz * spin, y: round, z: -vx * spin }, true);
   }
 
   standUp(id: number): void {

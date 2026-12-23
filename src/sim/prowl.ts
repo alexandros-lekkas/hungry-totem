@@ -26,6 +26,13 @@ export const anger = (w: World) => {
   return Math.min(1, (parts.filter((i) => i.holder === IN_BOAT).length / Math.max(1, parts.length)) * 0.75 + (w.bloodMoon ? 0.25 : 0));
 };
 
+
+const LUNGE = 1.5;
+/** Somebody in front of him whom a blow would only just miss. */
+const ahead = (w: World, p: Player) => w.players.some((q) => {
+  const d = dist(p, q);
+  return q !== p && q.status === 'up' && q.hiding < 0 && d > 1.6 && d < 4.2 && Math.sin(p.aim) * (q.x - p.x) + Math.cos(p.aim) * (q.z - p.z) > 0.7 * d;
+});
 export class Prowl {
   private slow = 0;
   private floored = 0;
@@ -42,7 +49,8 @@ export class Prowl {
     if (this.slow > 0) return 0.55;
     if (p.bot) return 1;
     // A person's blow carries him forward, and late in the match he keeps up with whoever runs.
-    return (p.windup > 0 && p.speed > 3 ? 1.25 : 1) + 0.05 * anger(w);
+    // With somebody just out of reach before him he lunges further.
+    return (p.windup > 0 && p.speed > 3 ? (ahead(w, p) ? LUNGE : 1.25) : 1) + 0.05 * anger(w);
   }
 
   landed(p: Player): void {

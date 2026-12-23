@@ -15,6 +15,10 @@ const swap = (chunk: keyof typeof THREE.ShaderChunk, from: string, to: string) =
   THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, to);
 };
 
+// The moon's shadows are drawn in a square round you. They fade out towards its border instead of ending in a line.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );',
+  'return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.42, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) ) );');
+
 // A lamp is a ball of light, not a point, so nothing close to it burns out. The campfire, which reaches 9 m, is the widest.
 swap('lights_pars_begin', '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( ( abs( cutoffDistance - 9.0 ) < 0.5 ? 2.0 : 1.4 ) + pow( lightDistance, decayExponent ) )');
 swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambientLightColor;

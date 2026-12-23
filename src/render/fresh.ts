@@ -1,6 +1,8 @@
 /** Fresh water: the streams in the ravine, the waterfall and the pool under it. One mesh, one draw. */
 import * as THREE from 'three';
 import { FALLS, STREAMS, landHeight } from '../sim/island';
+import { Clay } from './clay';
+import { STONE } from './patterns';
 import { PLAIN } from './surface';
 
 /** What each part of the mesh is. A stream goes from 0 in the middle to -1 at the edge. */
@@ -64,7 +66,8 @@ export class Fresh {
             // Solid where it comes over the lip, or the sky would show through above the rock.
             body = mix(0.98, 0.72, smoothstep(0.1, 0.5, vFlow.z)) * edge;
             // The sheets in front come out of the one behind, or their upper ends would be a collar round the lip.
-            float born = vPart > 0.9 ? 1.0 : smoothstep(0.02, 0.2, vFlow.z - 0.15 * a.g);
+            // That one comes out of the stream.
+            float born = vPart > 0.9 ? smoothstep(0.0, 0.7, along + (a.g - 0.5) * 0.4) : smoothstep(0.02, 0.2, vFlow.z - 0.15 * a.g);
             foam *= born;
             body *= born;
             glow = born;
@@ -76,7 +79,9 @@ export class Fresh {
             float ragged = along + (a.g - 0.5) * 3.0 + (b.g - 0.5) * 2.0;
             amount = smoothstep(4.4, 0.5, ragged) * (0.5 + 0.5 * mix(beat, 1.0, smoothstep(1.9, 0.9, ragged)));
             float line = 1.02 - amount * 1.05;
-            foam = 0.92 * smoothstep(line, line + 0.09, a.r * 0.6 + b.r * 0.4) * smoothstep(0.02, 0.2, amount) * smoothstep(0.0, 0.06, vFlow.z);
+            // Two soft tones, or it is cut out of paper.
+            float lump = a.r * 0.6 + b.r * 0.4;
+            foam = (0.5 * smoothstep(line - 0.04, line + 0.12, lump) + 0.42 * smoothstep(line + 0.14, line + 0.34, lump)) * smoothstep(0.02, 0.3, amount) * smoothstep(0.0, 0.07, vFlow.z);
             body = smoothstep(-0.03, 0.1, vFlow.z) * smoothstep(1.0, 0.75, vFlow.w) * 0.8;
             glow = amount;
           } else {
@@ -93,13 +98,25 @@ export class Fresh {
             foam *= side * (0.72 + 0.28 * smoothstep(line + 0.25, line + 0.32, a.r * 0.6 + b.r * 0.4));
             // Soft streaks that the water draws out along its way.
             // They wind from side to side, and come in groups.
-            float wind = across + (texture2D(spume, vec2(across * 0.04, (along - time * 0.4) * 0.05)).g - 0.5) * 2.2;
+            // They part round the stones of build().
+            float cell = floor(along / 3.2);
+            vec2 stone = vec2(across - (fract(cell * 0.75488 + 0.4) - 0.5) * 1.5, along - (cell + 0.25 + 0.3 * fract(cell * 0.61803 + 0.2)) * 3.2);
+            float big1 = 0.2 + 0.22* fract(cell * 0.38197), out1 = length(stone) - big1;
+            float wind = across - stone.x * exp(-dot(stone, stone) * 1.6) * 0.8 + (texture2D(spume, vec2(across * 0.04, (along - time * 0.4) * 0.05)).g - 0.5) * 2.2;
             float drawn = texture2D(spume, vec2(wind * 0.8, (along - time * 1.5) * 0.045)).r;
             foam = max(foam, smoothstep(0.84, 0.95, drawn) * smoothstep(0.4, 0.6, texture2D(spume, vec2(across * 0.12, (along - time * 1.5) * 0.04 + 0.4)).g + 0.5 * smoothstep(0.1, 0.4, drop)) * smoothstep(0.95, 0.55, rand) * (0.26 + 0.5 * smoothstep(0.08, 0.5, drop)));
             // A clear edge with a thin broken white lip, and the bed showing through where it is shallow.
             float rim1 = min(vFlow.z * 10.0, (0.9 - rand) * 7.0);
-            foam = max(foam, 0.6 * smoothstep(0.0, 0.12, rim1) * smoothstep(0.55, 0.2, rim1) * smoothstep(0.42, 0.56, a.g + b.r * 0.2));
-            body = smoothstep(0.0, 0.2, rim1) * mix(0.42, 0.88, smoothstep(0.08, 0.6, vFlow.z));
+            if (cell > 0.5) {
+              // Foam where the water runs up against a stone, and two lines that trail behind it.
+              float ragged1 = (b.g - 0.5) * 0.16;
+              foam = max(foam, 0.6 * smoothstep(0.16, 0.04, out1 + ragged1 * 1.6 + 0.12 * smoothstep(-0.1, 0.3, stone.y)));
+              float tail = abs(abs(stone.x) - big1 * 0.85 - stone.y * 0.13) + ragged1 * 0.6;
+              foam = max(foam, 0.55 * smoothstep(0.075, 0.02, tail) * smoothstep(0.0, 0.15, stone.y) * smoothstep(1.3, 0.3, stone.y));
+            }
+            foam = max(foam, 0.36 * smoothstep(0.0, 0.12, rim1) * smoothstep(0.55, 0.2, rim1) * smoothstep(0.42, 0.56, a.g + b.r * 0.2));
+            // Not clear right round a stone, or its foot would show as a pedestal.
+            body = smoothstep(0.0, 0.2, rim1) * max(mix(0.42, 0.88, smoothstep(0.08, 0.6, vFlow.z)), cell > 0.5 ? 0.97 * smoothstep(0.3, 0.12, out1) : 0.0);
             damp = smoothstep(-0.2, -0.02, vFlow.z) * 0.55 * smoothstep(1.0, 0.8, -vPart);
             glow = 0.2 + smoothstep(0.2, 0.7, drop);
             // Ripples that run with the water, longer than they are wide.
@@ -161,6 +178,7 @@ export class Fresh {
       for (let i = 0; i < row - 1; i++) index.push(from + i, from + i + 1, from + row + i, from + i + 1, from + row + i + 1, from + row + i);
     };
     const across = PLAIN ? 7 : 13;
+    const stones = new Clay(41);
     for (const points of STREAMS) {
       // Three steps between points, so the edge follows the bank.
       const line = points.flatMap((p, i) => {
@@ -172,7 +190,15 @@ export class Fresh {
         const [a, b] = [line[Math.max(0, i - 3)], line[Math.min(line.length - 1, i + 3)]];
         const long = Math.hypot(b.x - a.x, b.z - a.z) || 1;
         const [dx, dz] = [(b.x - a.x) / long, (b.z - a.z) / long];
-        if (i) far += Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z);
+        const step = i ? Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) : 0;
+        far += step;
+        // Low wet stones. The shader finds them again by the same sum.
+        const cell = Math.floor(far / 3.2), at = (cell + 0.25 + 0.3 * ((cell * 0.61803 + 0.2) % 1)) * 3.2;
+        if (cell > 0 && at <= far && at > far - step) {
+          const side = ((cell * 0.75488 + 0.4) % 1 - 0.5) * 1.5, r = 0.2 + 0.22 *((cell * 0.38197) % 1), back = far - at;
+          const [x, z] = [p.x - dz * side - dx * back, p.z + dx * side - dz * back];
+          if (landHeight(x, z) < p.y - 0.09) stones.blob([x, p.y - 0.12, z], [r * 1.05, r * 0.5, r * 1.3], { color: '#4a5054', pattern: STONE, lump: 0.13, fine: PLAIN ? 8 : 14, turn: [0, cell * 1.7, 0] });
+        }
         for (let k = 0; k < across; k++) {
           // Wider than the water, so it always reaches the banks.
           const side = (k / (across - 1) - 0.5) * (p.w * 1.3 + 0.8);
@@ -199,20 +225,25 @@ export class Fresh {
       path.forEach((p, r) => r && (p.long = path[r - 1].long + Math.hypot(p.ahead - path[r - 1].ahead, p.y - path[r - 1].y)));
       // The edge of the rock is jagged. Go out as far as it takes to fall clear of it.
       let clear = 0;
-      const push = (fallen: number) => clear * Math.min(1, fallen * 6);
+      const push = (fallen: number) => clear * Math.min(1, fallen * 18);
       for (const p of path) for (let k = -2; k <= 2; k++) {
         const side = (k / 6) * f.w;
-        while (clear < 1.5 && p.fallen > 0.06 && p.fallen < 0.8 && landHeight(f.x + s * (p.ahead + push(p.fallen)) + c * side, f.z + c * (p.ahead + push(p.fallen)) - s * side) > p.y - 0.15) clear += 0.1;
+        while (clear < 1.5 && p.fallen > 0.035 &&p.fallen < 0.8 && landHeight(f.x + s * (p.ahead + push(p.fallen)) + c * side, f.z + c * (p.ahead + push(p.fallen)) - s * side) > p.y - 0.15) clear += 0.1;
       }
       const foot = path[rows].ahead + clear;
-      // Two sheets, the front one narrower, so the strands slide over each other.
+      const lip: number[] = [];
+      // Three sheets, the front ones narrower, so the strands slide over each other.
       for (const [out, wide, shift] of [[0, 1.25, 0], [0.24, 0.8, 3.3], [0.42, 0.42, 7.1]]) for (let r = 0; r <= rows; r++) {
         const { fallen, ahead: way, y, long } = path[r];
         for (let k = 0; k < across; k++) {
           const u = (k / (across - 1)) * 2 - 1;
           const side = u * f.w * 0.5 * wide * (1 + 0.4 * fallen);
           const ahead = way + push(fallen) +(out + (1 - u * u) * 0.22) * Math.min(1, fallen * 3);
-          pos.push(f.x + s * ahead + c * side, y - (u * u * 0.22 + out * 0.35) * (1 - fallen), f.z + c * ahead - s * side);
+          const [x, z] = [f.x + s * ahead + c * side, f.z + c * ahead - s * side];
+          // At the lip it lies on the rock and follows its jagged edge, or that would stick through it as teeth.
+          const [rock, free] = [Math.min(landHeight(x, z) + 0.11, f.y1 + 0.2), y - (u * u * 0.22 + out * 0.35) * (1 - fallen)];
+          if (r < 2) lip[k] = Math.max(rock, f.y1 - 0.4);
+          pos.push(x, r < 2 ? lip[k] : fallen < 0.12 ? Math.max(rock, Math.min(free, lip[k])) : free, z);
           flow.push(long + shift, side + shift, fallen, Math.abs(u));
           part.push(out ? FALL - 0.3 : FALL);
         }
@@ -229,7 +260,7 @@ export class Fresh {
           const bed = landHeight(x, z);
           pos.push(x, Math.max(f.y0 + 0.035, Math.min(bed + 0.05, f.y0 + 0.35)), z);
           // Whole pictures around the ring, so it closes.
-          flow.push(reach, (k / around) * 12.5, Math.max(f.y0 - bed, 0.07 - Math.max(0, bed - f.y0 - 0.2)), r / 5);
+          flow.push(reach, (k / around) * 12.5, Math.max(f.y0 - bed, 0.07 - Math.max(0, bed - f.y0) * 1.1), r / 5);
           part.push(POOL);
         }
         if (r) join(around + 1);
@@ -242,6 +273,8 @@ export class Fresh {
     g.setIndex(index);
     g.computeVertexNormals();
     this.mesh.geometry = g;
+    for (const old of [...this.mesh.children] as THREE.Mesh[]) (this.mesh.remove(old), old.geometry.dispose());
+    if (stones.cuts[1] > 0) this.mesh.add(stones.mesh());
     this.mesh.visible = pos.length > 0;
   }
 }

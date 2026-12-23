@@ -55,7 +55,7 @@
 #signs .lie div { position: absolute; left: -27px; top: -62px; width: 54px; height: 54px; box-sizing: border-box; padding: 6px; border-radius: 50% 50% 50% 12%; background: #8a62bb; box-shadow: 0 0 0 3px #24161a, 0 0 18px #a274e6; }
 
 #stalk { position: absolute; left: 50%; top: 50%; width: min(78vmin, 720px); height: min(78vmin, 720px); translate: -50% -50%; opacity: 0; }
-#stalk path { fill: #8c1f22; stroke: #24161a; stroke-width: 1.4; }
+#stalk path { fill: #d5342c; filter: blur(1.6px) drop-shadow(0 0 5px #d5342c); }
 
 
 /* The sign on the thing says it now. The row stays in the page for thumbs and screen readers. */

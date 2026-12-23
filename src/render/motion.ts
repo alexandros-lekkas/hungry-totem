@@ -193,7 +193,7 @@ const WAYS: Record<string, Row12[]> = {
     // An easy jog, which is what this speed takes on legs this short.
     [4, 1.82, 0.27, 0.085, 0.02, 0.17, 0.3, -0.32, 0.88, 0.09, 0.25, 0.06],
     // Flat out: longer, folded knees, elbows up.
-    [7, 2.75, 0.175, 0.28, 0.06, 0.25, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
+    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
   ],
   // Slow, heavy, upright. Boots stay low.
   fisherman: [
@@ -453,7 +453,7 @@ export class Motion {
     if (this.throwing) return this.cast;
     const t = this.strike;
     // On a body it stops for three frames, then goes through with the rest.
-    return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? min(t, (this.key === 'fisherman' ? 0.012 : 0) + 0.1 * t) : lerp(this.key === 'fisherman' ? 0.019 : 0.007, 0.2, (t - 0.07) / 0.13);
+    return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? 0.02 + 0.1 * t : lerp(0.027, 0.2, (t - 0.07) / 0.13);
   }
   private struck = 9;
   private won = 0;
@@ -775,17 +775,20 @@ export class Motion {
       let d = pose[i] - want[i];
       if (i === C.wp || i === C.ww || i === C.wr) d = angleBetween(0, d);
       gap[i] = d;
-      gapV[i] = still ? 0 : clamp(speedOf[i], -6, 6) * 0.5;
+      gapV[i] = still && !(this.swam === 0 && this.prone > 0.05 && i >= C.fx && i <= C.gw) ? 0 : clamp(speedOf[i], -6, 6) * 0.5;
     }
     this.blend = rate;
   }
 
   private settle(dt: number, planted: boolean): void {
-    const { pose, want, gap, gapV, speedOf, blend: k } = this;
+    const { pose, want, gap, gapV, speedOf } = this;
     for (let i = 0; i < CHANNELS; i++) {
       const foot = i >= C.fx && i <= C.gw;
-      if (planted && foot) gap[i] = gapV[i] = 0;
+      // Straight out of the water the feet go on from where they trailed.
+      const wet = foot && this.body === 'ground' && this.prone > 0.05;
+      if (planted && foot && !wet) gap[i] = gapV[i] = 0;
       // Exact answer for something pulled back as fast as it can be without swinging past.
+      const k = wet ? 14 : this.blend;
       const drop = exp(-k * dt);
       const b = gapV[i] + k * gap[i];
       const x = (gap[i] + b * dt) * drop;
@@ -941,7 +944,7 @@ export class Motion {
       const drop = cos(TAU * q2 - 1.3) * m;
       w[C.ry] += 0.04 + 0.03 * fast - 0.012 * drop;
       w[C.rz] += 0.04;
-      w[C.wp] = -0.36 - 0.08 * fast + lead * 0.05 + 0.06 * drop - max(0, this.hill) * 1.2;
+      w[C.wp] = -0.36 + 0.24 * still - 0.08 * fast + lead * 0.05 + 0.06 * drop - max(0, this.hill) * 1.2;
       w[C.ww] = -0.22 + 0.08 * cos(a - 0.8) * m;
     }
     if (this.clown) {
@@ -1192,7 +1195,7 @@ export class Motion {
       const o = feet[s];
       o.down = was === 'air' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
       if (o.down) { this.steps++; continue; }
-      Object.assign(o, { u: 0, ax: o.x - root.position.x, az: o.z - root.position.z, bx: o.x - root.position.x, bz: o.z - root.position.z, long: 0.2 });
+      Object.assign(o, { u: 0, ax: o.x - root.position.x, az: o.z - root.position.z, bx: o.x - root.position.x, bz: o.z - root.position.z, long: was === 'swim' ? 0.34 : 0.2 });
     }
     this.cyc = front ? 0.52 : 0.02;
     this.wait = !moving;
@@ -1491,6 +1494,8 @@ export class Motion {
     w[C.hz] = V2.z;
     w[C.hp] = hp - tilt;
     w[C.np] -= tilt;
+    // Beside the leg while he heaves himself up, not through it.
+    if (this.clown) { w[C.wp] = -0.3; w[C.ww] = 0.6; }
     const floored = 1 - step(0.45, 0.8, t);
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
@@ -1529,7 +1534,7 @@ export class Motion {
           V2.lerp(V1, 1 - k2);
         }
       }
-      this.handTo(s, V2.x, V2.y, V2.z);
+      this.handTo(s, V2.x - (this.clown && s ? 0.2 : 0), V2.y, V2.z);
       const a = s ? C.gx : C.fx;
       if (heavy) {
         // The left foot is planted, the right leg goes under him, knee down.
@@ -1583,13 +1588,14 @@ export class Motion {
     this.cyc = frac(this.cyc + dt * lerp(0.75, 1.25 + 0.14 * vary, go));
     const a = this.cyc * TAU;
     const float = sin(time * 1.7 + this.seed * 9) * 0.02;
-    w[C.hy] = lerp(f.waist - 0.09, 0.66, go) + float;
-    w[C.hp] = lerp(0.1, 1.12, go);
+    // Flat on the water: shoulders and back show, not only a head.
+    w[C.hy] = lerp(f.waist - 0.09, 0.84, go) + float;
+    w[C.hp] = lerp(0.1, 1.3, go);
     w[C.hz] = lerp(0, -0.12, go);
     w[C.hr] = roll + sin(a) * 0.32 * go;
     w[C.cp] = lerp(0.06, -0.1, go);
     w[C.cw] = sin(a) * 0.3 * go;
-    w[C.np] = lerp(-0.08, 0.05, go);
+    w[C.np] = lerp(-0.08, -0.14, go);
     w[C.nr] = -sin(a) * 0.22 * go;
     w[C.nw] = -max(0, sin(a - 0.5)) * lerp(0.25, 0.85, step(-0.5, 0.3, vary)) * go;
     w[C.hz] += 0.05 * sin(2 * a + 0.8) * go;
@@ -1602,7 +1608,7 @@ export class Motion {
       const scull = time * 3.6 + (s ? 0 : 0.3);
       w[h] = lerp(k * (0.36 + 0.09 * cos(scull)), k * (0.24 + 0.1 * max(0, -cos(b))), go);
       w[h + 1] = lerp(f.neck - 0.17 + 0.05 * sin(scull * 2), f.neck - 0.02 + (0.35 + 0.05 * vary * k) * cos(b), go);
-      w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.12 + 0.24 * sin(b), go);
+      w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.03 + 0.34 * sin(b), go);
       const kick = sin(time * 9.5 + s * PI) * go;
       const tread = time * 4.4 + s * PI;
       // Going in, the legs come up one after the other.
@@ -1614,7 +1620,8 @@ export class Motion {
       w[h] = lerp(w[h], k * 0.16, first);
       w[h + 1] = lerp(w[h + 1], f.neck + 0.2, first);
       w[h + 2] = lerp(w[h + 2], 0.26, first);
-      w[s ? C.er : C.el] = 0.9;
+      // The elbow leads the arm out of the water.
+      w[s ? C.er : C.el] = 0.9 + 0.5 * max(0, -sin(b)) * go;
     }
     // Off the bottom with one leg, the other knee already drawn up.
     const off = 1 - step(0.05, 0.55, this.swam);
@@ -1994,10 +2001,10 @@ export class Motion {
         // The hand holds the side of the head and leaves the face free.
         this.hand(0, lerp(w[C.lx], 0.4, up), lerp(w[C.ly], n + 0.16, up), lerp(w[C.lz], 0.1, up) + 0.16 * sin(up * PI));
         w[C.el] = 1.3;
-        if (this.clown) this.hand(1, -0.44, n - 0.68, 0.12);
+        if (this.clown) this.hand(1, -0.34, n - 0.52, 0.38);
         w[C.ry] -= 0.04;
         w[C.wp] = 0.8;
-        w[C.ww] = this.clown ? -0.6 : -0.2;
+        w[C.ww] = this.clown ? -1.35 : -0.2;
         return 'stun';
       }
     }
@@ -2231,15 +2238,19 @@ export class Motion {
     if (this.killer && mood.act === 'win') {
       if (this.clown) {
         // Takes a bow, arms wide.
-        const bow = step(0.1, 0.4, frac(time * 0.33)) * (1 - step(0.68, 0.95, frac(time * 0.33)));
+        this.won = this.arms === 'win' ? this.won + dt : 0;
+        const turn = frac(this.won * 0.33);
+        const bow = step(0.16, 0.44, turn) * (1 - step(0.7, 0.96, turn));
         w[C.hp] += 0.62 * bow;
         w[C.cp] += 0.4 * bow - 0.1;
         w[C.hz] -= 0.1 * bow;
         w[C.np] += 0.7 * bow - 0.12;
         this.hand(0, 0.62, n - 0.22 + 0.12 * bow, 0.05);
-        this.hand(1, -0.6, n - 0.2, 0.08);
-        w[C.wp] = -1.1 + 0.8 * bow;
-        w[C.ww] = -1.2;
+        // The hammer goes round in front of him, not through him.
+        const out = step(0.1, 0.42, this.won);
+        this.hand(1, lerp(-0.4, -0.64, out), n - 0.2, lerp(0.46, 0.16, step(0.3, 0.6, this.won)));
+        w[C.wp] = -1.1 + 0.5 * bow;
+        w[C.ww] = lerp(-1.45, 0, out);
       } else if (key === 'hermit') {
         // Down for it, then the weight goes up, and up again; between two of them he heaves for breath and looks round.
         this.won = this.arms === 'win' ? this.won + dt : 0;

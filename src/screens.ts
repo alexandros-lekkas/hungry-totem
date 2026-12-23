@@ -128,12 +128,16 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
     const fits = (at: (typeof places)[number], slack = 0) =>
       at.x - w / 2 > 4 && at.x + w / 2 < innerWidth - 4 && at.y - h > 4
       && [...taken, ...(role ? [] : bodies.filter((_, n) => n !== i))].every((t) => Math.abs(t.x - at.x) > (t.w + w) / 2 + 2 - slack || at.y < t.y - t.h - 1 + slack || at.y - h > t.y + 1 - slack);
+    // No room at all: right over them, but never behind the title. Then it hangs lower, on the hat.
+    const cloth = document.querySelector('#end h2')?.getBoundingClientRect().bottom ?? 0;
+    const low = () => ({ ...places[0], y: Math.max(places[0].y, cloth + h + 3) });
     // Back to a better place only when there is plenty of room.
     const better = had === undefined ? undefined : places.find((at, n) => n < had && fits(at, -9));
-    const spot = (better ?? (had !== undefined && fits(places[had], 7) ? places[had] : places.find((at) => fits(at)))) ?? (role && s.x > w / 2 && s.x < innerWidth - w / 2 ? places[0] : undefined);
+    const spot = (better ?? (had !== undefined && fits(places[had], 7) ? places[had] : places.find((at) => fits(at)))) ?? (role && s.x > w / 2 && s.x < innerWidth - w / 2 ? low() : undefined);
     row.classList.toggle('off', !spot);
     if (!spot) return;
-    held.set(row, places.indexOf(spot));
+    if (places.includes(spot)) held.set(row, places.indexOf(spot));
+    else held.delete(row);
     taken.push(spot);
     row.style.translate = `${spot.x.toFixed(1)}px ${spot.y.toFixed(1)}px`;
   });

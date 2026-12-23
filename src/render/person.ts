@@ -55,6 +55,8 @@ const SWING = 3;
 const SHUT = [0.62, 0.68];
 /** The shortest a standing leg may get, as a part of its length. */
 const FOLD = 0.55;
+/** How far a knee stays above the lower ankle at least, in metres: about as deep as kneeling. */
+const KNEE = -0.02;
 /** The shortest an arm with a lantern gets while it hangs, as a part of its length. */
 const LAMP_ARM = 0.8;
 
@@ -418,10 +420,18 @@ export class Person {
         const [flat, drop] = [Math.hypot(hand.x - SHOULDER.x, hand.z - SHOULDER.z), SHOULDER.y - hand.y];
         if (flat < long) hand.y -= Math.max(0, Math.sqrt(long * long - flat * flat) - drop) * step(0, 0.12, drop);
       }
-      this.clear(hand, 0.05, k);
+      this.clear(hand, 0.05, k, true);
       if (!s) this.grasp(hand, dt);
       POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
       this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+      // An arm that is raised so high that its elbow would come through the hat goes up less.
+      for (let i = 0; i < 3; i++) {
+        const over = this.girth?.over(LOCAL.copy(JOINT).sub(NECK_AT).applyQuaternion(BACK_Q.copy(HEAD_Q).invert()).add(rest[HEAD])) ?? 0;
+        if (over <= 0) break;
+        hand.add(WAY.set(0, -over * 1.4, 0).applyQuaternion(HEAD_Q));
+        POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
+        this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+      }
       if (s || this.both < 0.5) this.freeElbow(s, hand);
       hand.copy(TIP);
       if (s && this.weapon) this.wield(this.weapon, p);
@@ -481,13 +491,13 @@ export class Person {
     SHOULDER.add(WAY);
   }
 
-  /** Moves a point out of the trunk, the head and the legs. */
-  private clear(point: THREE.Vector3, room: number, k: number): void {
+  /** Moves a point out of the trunk, the head and the legs. Hands also go round the brim of a hat. */
+  private clear(point: THREE.Vector3, room: number, k: number, hand = false): void {
     const { girth } = this;
     if (!girth) return;
     for (const [bone, q, at] of [[CHEST, CHEST_Q, CHEST_AT], [HIPS, HIP_Q, HIP_AT], [HEAD, HEAD_Q, NECK_AT]] as const) {
       LOCAL.copy(point).sub(at).applyQuaternion(BACK_Q.copy(q).invert()).add(this.rest[bone]);
-      if (!(bone === HEAD ? girth.head(LOCAL, room) : girth.trunk(LOCAL, room, bone === HIPS, k))) continue;
+      if (!(bone === HEAD ? girth.head(LOCAL, room, hand) : girth.trunk(LOCAL, room, bone === HIPS, k))) continue;
       point.copy(LOCAL.sub(this.rest[bone]).applyQuaternion(q).add(at));
     }
   }
@@ -504,7 +514,7 @@ export class Person {
       const deep = LAMP.length();
       if (deep < 0.004) return;
       hand.addScaledVector(LAMP, 1.1);
-      this.clear(hand, 0.05, k);
+      this.clear(hand, 0.05, k, true);
       POLE.copy(LAMP).multiplyScalar(1 / deep).add(WAY.set(k * 0.6, -0.3, -0.3).applyQuaternion(CHEST_Q));
       this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
     }
@@ -524,7 +534,22 @@ export class Person {
       this.at(FROM, this.rest[THIGH + s], HIPS, HIP_Q, HIP_AT);
       const most = FOLD * (this.along[THIGH + s].long + this.along[SHIN + s].long);
       const flat = Math.hypot(w[a] - FROM.x, w[a + 2] - FROM.z);
-      if (flat < most) up = Math.max(up, (Math.sqrt(most * most - flat * flat) + w[a + 1] - FROM.y) * step(0.22, 0.04, w[a + 1] - low));
+      const stands = step(0.22, 0.04, w[a + 1] - low);
+      if (flat < most) up = Math.max(up, (Math.sqrt(most * most - flat * flat) + w[a + 1] - FROM.y) * stands);
+      // Nor may the knee of a leg that is left behind go through the ground. In swimming the legs lie far behind.
+      const back = FROM.z - w[a + 2];
+      if (back < 0.05 || stands <= 0) continue;
+      const [upper, lower] = [this.along[THIGH + s].long, this.along[SHIN + s].long];
+      const under = (more: number): boolean => {
+        const hip = FROM.y + more;
+        const drop = hip - w[a + 1];
+        const long = Math.min(Math.hypot(back, drop), (upper + lower) * 0.998);
+        const along = (upper * upper - lower * lower + long * long) / (2 * long);
+        return hip - (along * drop + Math.sqrt(Math.max(0, upper * upper - along * along)) * back) / long < low + KNEE;
+      };
+      let more = 0;
+      if (under(0)) for (let half = 0.15; half > 0.001; half /= 2) if (under(more + half)) more += half;
+      up = Math.max(up, more * stands * step(0.05, 0.15, back) * step(0.8, 0.6, back / (upper + lower)));
     }
     return up;
   }

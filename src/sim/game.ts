@@ -184,6 +184,7 @@ export const scaresFor = (players: number) => (players >= 6 ? 4 : 3);
 /** How near the killer a living friend must be for it to count. */
 const GUARD = 14;
 const ALONE = -1;
+const TWISTS = [1.1, 7, -7];
 
 export interface Seat {
   name: string;
@@ -199,6 +200,8 @@ export class Game {
   readonly world: World;
   events: GameEvent[] = [];
   private rng: () => number;
+  /** Which way people fly. From the island's number, which everybody knows: it gives nothing away and shifts no other draw. */
+  private turns: () => number;
   private sinceProgress = 0;
   /** How long the killer has been near nobody. */
   private lonely = 0;
@@ -248,6 +251,7 @@ export class Game {
     // On the same island as last time the crates of that match would still be in the way.
     setMovable([]);
     this.rng = makeRng(seed);
+    this.turns = makeRng(map ^ 0x7e57);
     // A full room, and the two who play their parts in the first night.
     const players = seats.slice(0, MAX_PLAYERS + 2).map((s, id) => this.makePlayer(s, id));
     // The seed can be worked out from where things lie. So between friends nothing secret, and nothing later on, comes from it.
@@ -439,7 +443,8 @@ export class Game {
 
   /** Puts someone on the floor. */
   topple(p: Player, seconds: number, vx: number, vy: number, vz: number): void {
-    this.physics.tumble(p.id, vx, vy, vz, 1.1);
+    // A hard blow, such as a killer's, sends them over straight or twisting to either side. They land as far away.
+    this.physics.tumble(p.id, vx, vy, vz, 1.1, Math.hypot(vx, vz) > 8 ? TWISTS[Math.floor(this.turns() * TWISTS.length)] : undefined);
     p.limp = Math.max(p.limp, seconds);
     p.windup = p.hold = p.snared = 0;
     p.grounded = false;
@@ -1081,7 +1086,9 @@ export class Game {
       .filter((q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && dist(q, killer) < 2.75 && Math.abs(q.y - killer.y) < 2 && canTouch(killer, q))
       .filter((q) => {
         const facing = Math.sin(killer.aim) * (q.x - killer.x) + Math.cos(killer.aim) * (q.z - killer.z);
-        return facing > 0.2 * dist(q, killer);
+        // At arm's length he cannot miss, unless you are behind him.
+        const d = dist(q, killer);
+        return facing > (d < 1.7 ? -0.2 : 0.2) * d;
       })
       .sort((a, b) => dist(a, killer) - dist(b, killer))[0];
     if (target) {

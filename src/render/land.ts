@@ -13,7 +13,7 @@ import { SCENERY as BUILT, buildPlaces, type Scenery } from './models';
 import { GROUND } from './patterns';
 import { FAR, LEAN, SHADE, blades, giant, lily, pebbles, thick, tuft } from './plants';
 import { Fires } from './effects';
-import { GLOW_MAP } from './sky';
+import { GLOW_MAP, uncut } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
 import { Quilt, type Piece } from './quilt';
@@ -182,10 +182,14 @@ class Crowd {
   private few: boolean;
   private nearest = 0;
   private close: number;
+  /** Nearest first, as seen from `from`, so the card does not colour leaves that others then cover. */
+  private order: Float64Array;
+  private from = { x: 1e9, z: 0 };
 
   constructor(private kind: Kind, private list: Planted[]) {
     const m = new THREE.Object3D();
     this.matrices = new Float32Array(list.length * 16);
+    this.order = new Float64Array(list.length);
     list.forEach((o, i) => {
       // Rocks sit in a slope, not on its lower edge.
       const r = kind === 'boulder' ? 1.7 * o.scale : kind === 'rock' ? 0.8 * o.scale : 0;
@@ -230,13 +234,22 @@ class Crowd {
 
   update(x: number, z: number, dx: number, dz: number, pictures: Pictures): void {
     const counts = [0, 0, 0];
+    const first = [110, 110, 110];
     this.nearest = 1e9;
     const painted = pictures.has(this.kind as DecorKind);
     const near = quality.now.reach * (PLAIN ? 0.75 : 1);
     const wide = wideOf(this.kind);
     const { list, matrices, meshes } = this;
     const reach = this.reach * near;
-    for (let i = 0; i < list.length; i++) {
+    const { order, from } = this;
+    if (Math.hypot(x - from.x, z - from.z) > 2) {
+      this.from = { x, z };
+      // The distance in quarters of a metre, and after it which one it is.
+      for (let i = 0; i < list.length; i++) order[i] = Math.floor(Math.hypot(list[i].x - x, list[i].z - z) * 4) * 65536 + i;
+      order.sort();
+    }
+    for (const key of order) {
+      const i = key % 65536;
       const o = list[i];
       const ox = o.x - x;
       const oz = o.z - z;
@@ -249,6 +262,7 @@ class Crowd {
       this.nearest = Math.min(this.nearest, d);
       const level = this.few ? 0 : d > 55 * near && meshes[2] ? 2 : d > this.close ? 1 : 0;
       if (painted && d > (PLAIN ? 33 : 55) * near) { pictures.add(this.kind as DecorKind, o.turn, matrices, i * 16); continue; }
+      first[level] = Math.min(first[level], d);
       const { array } = meshes[level].instanceMatrix;
       const to = counts[level]++ * 16;
       for (let k = 0; k < 16; k++) array[to + k] = matrices[i * 16 + k];
@@ -259,6 +273,7 @@ class Crowd {
     this.meshes.forEach((m, level) => {
       m.count = counts[level];
       m.visible = m.count > 0;
+      m.renderOrder = first[level] / 110 - 2;
       m.instanceMatrix.clearUpdateRanges();
       m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
@@ -339,6 +354,9 @@ class Grass {
     const h = once('thin', () => tuft(5, 2));
     this.thin = new THREE.InstancedMesh(h, surface, this.mesh.instanceMatrix.count);
     this.mesh.name = this.thin.name = 'grass';
+    // After the plants close by and before the ground.
+    this.mesh.renderOrder = -1.9;
+    this.thin.renderOrder = -1.85;
     for (const mesh of [this.mesh, this.thin]) {
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
@@ -480,7 +498,7 @@ export class Land {
     for (const c of this.crowds) this.root.add(...c.meshes);
 
     const lights = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(LAMPS.flatMap((l) => [l.x, l.y, l.z]), 3));
-    const halo = new THREE.Points(lights, new THREE.PointsMaterial({ map: GLOW_MAP, color: '#ffa04a', size: 3.4, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const halo = new THREE.Points(lights, uncut(new THREE.PointsMaterial({ map: GLOW_MAP, color: '#ffa04a', size: 3.4, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 1.2));
     halo.frustumCulled = false;
     // After the sea, or the water would paint over the lower half of a halo in front of it.
     halo.renderOrder = 4;

@@ -268,7 +268,7 @@ export class Interact {
     this.home.id = 'signs';
     document.getElementById('hud')!.append(this.home);
     [this.own, this.hand, this.main, this.no] = Array.from({ length: 4 }, () => new Sign(this.home));
-    this.home.insertAdjacentHTML('beforeend', `<svg id="stalk" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>`);
+    this.home.insertAdjacentHTML('beforeend', `<svg id="stalk" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-44 -82A93 93 0 0 1 44 -82A124 124 0 0 0 -44 -82Z"/></svg>`);
     this.stalk = this.home.querySelector('#stalk')!;
     this.rim.enter(eye.touchables.scene);
   }
@@ -497,8 +497,13 @@ export class Interact {
     let [x, y] = this.keepIn(seen.x, seen.y);
     // Beside somebody on their feet, so their face, their name and your aim stay clear.
     if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
-    // The killer aims at the whole body, so his hangs beside the crosshair.
-    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.max(150, innerWidth / 6 + 50), innerHeight / 2 + 60];
+    // His prey is wide when it is close, so the sign hangs at its shoulder, wherever that is, and never on the aim.
+    if (o.on.kind === 'person' && p.role === 'killer') {
+      const q = world.players[o.on.id];
+      const [ax, az] = [Math.cos(p.aim) * 0.62, -Math.sin(p.aim) * 0.62];
+      const [a, b] = [this.eye.spot(q.x + ax, q.y + 1.25, q.z + az), this.eye.spot(q.x - ax, q.y + 1.25, q.z - az)];
+      [x, y] = this.keepIn(Math.max(a.x, b.x, innerWidth / 2 + 60) + 44, Math.min(Math.max(a.y, innerHeight / 2 + 40), innerHeight * 0.78));
+    }
     // What is in your hands is low on the right, and the middle stays free.
     if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
     // Two signs never share a place, and nothing hangs in front of the killer's face.
@@ -517,7 +522,7 @@ export class Interact {
   }
   private mainAt: [number, number] = [-999, -999];
 
-  /** The shape of his bite, before the bite: it points to where he comes from when you do not see him. */
+  /** A red glow on the side he is on: it points to where he comes from when you do not see him. */
   private chased(world: World, p: Player, dt: number): void {
     const k = p.role === 'killer' || p.status !== 'up' || p.hiding >= 0 || world.killerWait > 0 || world.phase !== 'play' ? undefined
       : world.players.find((q) => q.role === 'killer' && q.status === 'up' && q.limp <= 0);

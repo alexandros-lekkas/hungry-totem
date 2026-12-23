@@ -62,7 +62,7 @@ export class Thicket {
   }
 
   /** `there`: he stands among plants, unseen, and this screen may show the bush he makes. */
-  update(there: boolean, x: number, y: number, z: number, dt: number, time: number): void {
+  update(there: boolean, mine: boolean, x: number, y: number, z: number, dt: number, time: number): void {
     const { m, q, s } = this;
     if (there) {
       if (this.flown < 99) this.clear();
@@ -82,7 +82,8 @@ export class Thicket {
       }
     } else if (this.flown >= 99) this.grown = 0;
     if (!there && this.flown < 99) this.flown += dt;
-    this.root.visible = this.grown > 0 || this.flown < LIES;
+    // From inside he sees it only when it flies apart.
+    this.root.visible = (this.grown > 0 && !mine) || this.flown < LIES;
     if (!this.root.visible) return;
     const flies = this.flown < 99;
     this.leaves.forEach((o, i) => {

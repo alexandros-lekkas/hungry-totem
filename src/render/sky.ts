@@ -15,6 +15,16 @@ function glowTexture(): THREE.Texture {
 }
 export const GLOW_MAP = glowTexture();
 
+/** A halo is a flat picture, so the ground and the wall beside it would cut it in a line. This moves it towards your eyes without changing where or how large you see it. */
+export function uncut<T extends THREE.PointsMaterial | THREE.SpriteMaterial>(material: T, by: number): T {
+  const line = material instanceof THREE.PointsMaterial ? '#include <project_vertex>' : 'gl_Position = projectionMatrix * mvPosition;';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(line, `${line}\n gl_Position = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${by.toFixed(2)} / length(mvPosition.xyz), 0.3), 1.0);`);
+  };
+  material.customProgramCacheKey = () => `uncut${by}`;
+  return material;
+}
+
 /** Random numbers for the clouds, which repeat. */
 function heapTile(): THREE.DataTexture {
   const data = Uint8Array.from({ length: 64 * 64 }, (_, i) => { const v = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return (v - Math.floor(v)) * 256; });
@@ -87,6 +97,10 @@ export function makeSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #ifdef TONE_MAPPING
+          // Straight to the screen: a grain too small to see keeps the dark from falling into steps.
+          gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+        #endif
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat);

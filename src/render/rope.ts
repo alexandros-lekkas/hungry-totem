@@ -5,6 +5,8 @@ import { IRON, TRUNK } from './patterns';
 
 const OUT = 0.2;
 const BACK = 0.34;
+/** As long as somebody hangs on it. */
+const HAUL = 0.95;
 const STEPS = 28;
 
 export class Rope {
@@ -77,14 +79,17 @@ export class Rope {
   }
 
   /** Where the hook is now, or nothing when it is back. */
-  update(hand: THREE.Vector3, dt: number, time: number): THREE.Vector3 | undefined {
-    const flying = this.age < OUT + BACK;
+  update(hand: THREE.Vector3, dt: number, time: number, prey?: { x: number; y: number; z: number }): THREE.Vector3 | undefined {
+    const hauls = this.caught && !!prey;
+    const flying = this.age < OUT + (hauls ? HAUL : BACK) && !(hauls && this.age > OUT + 0.15 && Math.hypot(prey!.x - hand.x, prey!.z - hand.z) < 1.4);
     this.root.visible = flying;
     if (!flying) return undefined;
     this.age += dt;
     const out = Math.min(1, this.age / OUT);
     const back = Math.min(1, Math.max(0, (this.age - OUT) / BACK));
     this.tip.lerpVectors(hand, this.far, (1 - (1 - out) ** 2) * (1 - back * back));
+    // Whoever is caught comes along on the end of it.
+    if (hauls && this.age > OUT) this.tip.set(prey!.x, prey!.y + 0.8, prey!.z);
     const { from, to, slack, time: clock } = this.line.material.uniforms;
     from.value.copy(hand);
     to.value.copy(this.tip);

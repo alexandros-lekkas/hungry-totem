@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Input, Player, World } from '../src/sim/game';
 import { APP, type LinkEvents } from '../src/net/link';
-import { cleanCode, codeReady, newCode } from '../src/net/lobby';
+import { cleanCode, codeReady, fillWithBots, newCode } from '../src/net/lobby';
 import { GuestSession, HostSession } from '../src/net/session';
 import { Reader, Writer, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap, type Frame } from '../src/net/wire';
 import { Game, idleInput, type Seat } from '../src/sim/game';
@@ -782,5 +782,18 @@ describe('the wire', () => {
     const half = writeSnap({ match: id, n: 9, base: 8, tick: 0, ack: 0, events: [] }, frame, frame);
     expect(GuestSession.begin(half, id, about, 1, () => undefined)).toBeUndefined();
     expect(host.session).toBeInstanceOf(HostSession);
+  });
+});
+
+describe('empty seats', () => {
+  it('go to computer players who look like nobody else', () => {
+    for (const total of [5, 8]) for (const worn of [[0], [3], [7], [3, 0, 4]]) {
+      const people = worn.map((look, i) => ({ name: `P${i}`, bot: false, look }));
+      const seats = fillWithBots(people, total);
+      expect(seats.slice(0, people.length)).toEqual(people);
+      expect(seats.length).toBe(total);
+      expect(new Set(seats.map((s) => s.look)).size).toBe(total);
+      expect(seats.every((s) => s.look >= 0 && s.look < 8)).toBe(true);
+    }
   });
 });

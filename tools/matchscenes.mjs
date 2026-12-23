@@ -55,6 +55,8 @@ export const MATCH = {
   aboard: ['survivor', boat(`${all} t.world().sailing = 40; ${aboard} t.put(f, b.x, b.z, 0, { y: 0.3 });`), 1.5],
   lastseconds: ['survivor', field(`${all} t.world().sailing = 9;`), 1.5],
   firstlie: ['traitor:new', field(`t.put(f, o.x + 0.4, o.z + 7, 3.1); document.getElementById('hud').classList.remove('teaching');`), 6],
+  // At the bottom of the ravine, in front of its wall, a friend is down on the bank. Places on island 7, by how many play.
+  ravine: ['survivor', `(() => { const p = t.me(); ${pals} const [x, z, a, b] = { 4: [83, 9, 75.5, 26.4], 5: [80, -49, 90, -65.2] }[t.world().players.length] ?? [93, -54, 100.7, -71.4]; t.put(p, x, z); t.put(f, a, b, 0, { status: 'down', bleed: 26, hp: 0 }); t.aim(Math.atan2(a - x, b - z), 0); })()`],
   lie: ['traitor', field(`t.put(f, o.x + 0.4, o.z + 5, 3.1);`)],
   traitorwalk: ['traitor', field(`t.sim().parts[0].holder = -2; ${talk}`)],
   steal: ['traitor', boat('t.sim().parts[1].holder = -2;')],

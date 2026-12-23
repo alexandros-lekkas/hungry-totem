@@ -15,6 +15,11 @@ export class Girth {
   /** The middle of each fist, from its elbow, with the arm at rest. */
   readonly fists: [number, number, number][];
   private skull: number;
+  /** The edge of a hat that is wide all round: how far out, and how high. */
+  private brim = 0;
+  private edge = 0;
+  /** How much higher the edge is for each metre to the front. */
+  private tilt = 0;
   private neck: number;
   private waist: number;
 
@@ -46,6 +51,22 @@ export class Girth {
     }
     // Hair and hats count, the end of a brim does not.
     this.skull = Math.max(face * 1.05, skull.sort((a, b) => a - b)[Math.floor(skull.length * 0.7)] ?? 0);
+    // Only what is wide at the sides counts, not the peak of a cap.
+    const rim: number[][] = [];
+    for (let i = 0; i < at.count; i++) {
+      let head = 0;
+      for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) === 2 || bone.getComponent(i, k) === 14) head += much.getComponent(i, k);
+      if (head > 0.7 && Math.hypot(at.getX(i), at.getZ(i)) > this.skull * 1.35 && at.getY(i) > f.neck - 0.1) rim.push([Math.abs(at.getX(i)), at.getY(i), at.getZ(i)]);
+    }
+    const sides = rim.filter((q) => q[0] > this.skull * 1.35);
+    if (sides.length > 30) {
+      const mean = (k: number) => rim.reduce((sum, q) => sum + q[k], 0) / rim.length;
+      const [y, z] = [mean(1), mean(2)];
+      this.tilt = rim.reduce((sum, q) => sum + (q[1] - y) * (q[2] - z), 0) / rim.reduce((sum, q) => sum + (q[2] - z) ** 2, 0);
+      this.edge = y - this.tilt * z;
+      // A brim lies about level. A wide beard does not.
+      if (Math.abs(this.tilt) < 0.45) this.brim = Math.max(...sides.map((q) => q[0]));
+    }
     this.fists = [0, 1].map((s) => {
       const k = s ? -1 : 1;
       const [ex, ey, ez] = [k * f.elbow[0], f.elbow[1], f.elbow[2]];
@@ -82,11 +103,25 @@ export class Girth {
     return true;
   }
 
-  head(p: THREE.Vector3, room: number): boolean {
+  /** How far an elbow is up in the brim of a hat, in metres. */
+  over(p: THREE.Vector3): number {
+    if (!this.brim) return 0;
+    return Math.max(0, p.y - this.edge - this.tilt * p.z + 0.09) * Math.max(0, Math.min(1, (this.brim + 0.06 - Math.hypot(p.x, p.z)) / 0.1));
+  }
+
+  head(p: THREE.Vector3, room: number, hand: boolean): boolean {
     const y = p.y - this.neck - 0.18;
+    let round = false;
+    if (hand && this.brim) {
+      // From below the hand comes out in time; above it stays out far enough for the forearm to miss the brim too.
+      const [out, up] = [Math.max(0.01, Math.hypot(p.x, p.z)), p.y - this.edge - this.tilt * p.z];
+      const near = Math.max(0, Math.min(1, up < 0 ? 1 + up / 0.22 : 1.6 - up / 0.5));
+      const most = (this.brim + 0.03 + 0.6 * Math.max(0, up)) * near * near * (3 - 2 * near);
+      if (out < most) { p.x *= most / out; p.z *= most / out; round = true; }
+    }
     const far = Math.hypot(p.x, y, p.z);
     const r = this.skull + room;
-    if (far >= r || far < 0.01) return false;
+    if (far >= r || far < 0.01) return round;
     p.x *= r / far;
     p.z *= r / far;
     p.y = this.neck + 0.18 + y * (r / far);

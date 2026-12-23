@@ -168,7 +168,7 @@ export class Poof {
       const away = Math.hypot(tx, tz) || 1;
       const list = this.puffs.map((o, i) => {
         const go = Math.max(0, age - holds - o.late * (this.quick ? 0.3 : 1));
-        const drift = 1 - Math.exp(-(this.quick ? 6 : 3.2) * go);
+        const drift = 1 - Math.exp(-(this.quick ? 9 : 3.2) * go);
         const solid = Math.max(0, 1 - go / (lasts - holds));
         if (this.own) {
           const a = i * 2.4;
@@ -179,7 +179,7 @@ export class Poof {
         const front = i < 5;
         const [ox, oz] = front ? [(tx / away) * 0.75, (tz / away) * 0.75] : [o.x, o.z];
         const [x, y, z] = [at.x + ox + o.out.x * drift * (this.quick ? 1.7 : 1), at.y + (front ? 0.35 + i * 0.62 : o.y) + o.out.y * drift * 0.8, at.z + oz + o.out.z * drift * (this.quick ? 1.7 : 1)];
-        return { x, y, z, r: (front ? 0.95 : o.r * 1.45) * grow * (1 + 0.35 * drift), solid: front ? Math.max(0, 1 - go / (this.quick ? 0.22 : 0.34)) : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
+        return { x, y, z, r: (front ? 0.95 : o.r * 1.45) * grow * (1 + 0.35 * drift), solid: front ? Math.max(0, 1 - go / (this.quick ? 0.12 : 0.34)) : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
       }).sort((a, b) => a.d - b.d);
       // Furthest first, or the near ones would be drawn under them.
       list.forEach((o, n) => {

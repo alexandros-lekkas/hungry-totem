@@ -308,8 +308,13 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               mossy = 0.001;
             }
             else c = tile(8, 0.7, side, pdx, pdy);
-            if (mossy > 0.0) {
-              float moss = smoothstep(0.42, 0.66, vUp * 0.4 + noise3(q * 1.9) * 0.52 + noise3(q * 5.0) * 0.11) * mossy;
+            if (mossy > 0.002 || laid > 0.02) {
+              float moss = 0.0;
+              if (laid <= 0.02) {
+                float base = vUp * 0.4 + noise3(q * 1.9) * 0.52;
+                // Too little or too much for the small noise to count.
+                if (base > 0.31) moss = (base > 0.66 ? 1.0 : smoothstep(0.42, 0.66, base + noise3(q * 5.0) * 0.11)) * mossy;
+              }
               // Rocks say themselves where their moss is.
               float plump = 0.5;
               if (laid > 0.02) {
@@ -318,11 +323,12 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
                 #endif
                 laid += (plump - 0.5) * 0.12 * smoothstep(0.85, 0.6, laid);
                 // Only the edge wanders: no holes in the middle of a coat.
-                laid += ((noise3(q * 3.2) - 0.5) * 0.44 + (noise3(q * 9.0) - 0.5) * 0.2 + (noise3(q * vec3(26.0, 9.0, 26.0)) - 0.5) * 0.26) * smoothstep(0.85, 0.55, laid);
+                if (laid < 0.85) laid += ((noise3(q * 3.2) - 0.5) * 0.44 + (noise3(q * 9.0) - 0.5) * 0.2 + (noise3(q * vec3(26.0, 9.0, 26.0)) - 0.5) * 0.26) * smoothstep(0.85, 0.55, laid);
                 moss = smoothstep(0.43, 0.58, laid);
                 c *= 1.0 - 0.4 * smoothstep(0.3, 0.47, laid);
 
               }
+              if (moss > 0.0) {
               // Soft cushions, brighter on top and along a raised lip.
               vec3 soft = (0.62 + 0.38 * tile(8, 0.5, side, pdx, pdy)) * (0.68 + 0.34 * noise3(q * 0.9) + 0.16 * noise3(q * 5.0) + 0.16 * noise3(q.zxy * 3.1 + q.yzx * 1.7)) * (0.85 + 0.3 * max(vUp, 0.0));
               if (laid > 0.02) {
@@ -331,10 +337,11 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               }
               // The moss on a rock takes the tone of the face under it, so the planes stay clear.
               if (stony > 0.5 && laid > 0.02) soft *= clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.13, 0.55, 1.7);
-              // Darker where a trunk meets the ground, so it stands in it.
-              if (worn > 15.5) { float foot = 0.55 + 0.45 * smoothstep(-0.15, 0.75, vRest.y); soft *= foot; c *= foot; }
               c = mix(c, mix(vec3(0.042, 0.1, 0.042), vec3(0.055, 0.114, 0.038), noise3(q * 0.8)) / max(diffuseColor.rgb, vec3(0.02)) * soft, moss);
+              }
             }
+            // Darker where a trunk meets the ground, so it stands in it.
+            if (worn > 15.5 && worn < 18.5) c *= 0.55 + 0.45 * smoothstep(-0.15, 0.75, vRest.y);
           #endif
           diffuseColor.rgb *= c;
           // Smooth like a toy: the picture has its own soft light and shade, so no relief.

@@ -520,6 +520,8 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string, again
   const weight = new Float64Array(g.parts);
   for (let i = 0; i < n; i++) { behind[g.part[i]] += g.at[i][2] * g.area[i]; weight[g.part[i]] += g.area[i]; }
   const bag = (i: number) => (key === '6' || key === '7') && !headed[i] && behind[g.part[i]] / weight[g.part[i]] < -0.21;
+  const cloth = key === '2' ? new Uint8Array(n) : undefined;
+  if (cloth) g.of.forEach((j, i) => { if (Math.floor(m.color[i * 4 + 3] / 2) === 2) cloth[j] = 1; });
   const rows = g.at.map((p, i) => {
     const row = new Map<number, number>();
     const [x, y, z] = p;
@@ -546,6 +548,7 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string, again
       bend(row, a >= 0.5 ? (a - 0.5) * 2 : 0, u, ARM + s, FORE + s, HALF + 2 + s);
       // Half way between chest and arm lies the bone in between.
       row.set(HALF + s, (row.get(HALF + s) ?? 0) + (1 - abs(2 * a - 1)));
+      if (cloth?.[i]) cuff(row);
     }
     const body = a > 0 ? max(0, 1 - 2 * a) : 1;
     if (body > 0) {
@@ -563,6 +566,7 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string, again
           add(THIGH + 1, legs * 0.6 * (1 - left));
           add(HIPS, (1 - legs) * (1 - up));
           add(CHEST, (1 - legs) * up);
+          if (key === '7') flap(row, x, z, f.hip[0]);
           return row;
         }
         const left = smooth(-0.022, 0.022, x);
@@ -620,4 +624,34 @@ export function reweigh(m: Mould, o: Outfit, killer: boolean, key: string, again
 function smooth(a: number, b: number, v: number): number {
   const t = clamp((v - a) / (b - a));
   return t < 0.15 ? (t * t) / 0.255 : t > 0.85 ? 1 - (1 - t) ** 2 / 0.255 : (t - 0.075) / 0.85;
+}
+
+/** A sleeve that ends above the elbow hardly follows the forearm, or its end is drawn out to a point when the arm bends. */
+export function cuff(row: Map<number, number>): boolean {
+  let done = false;
+  for (const s of [0, 1]) {
+    const [half, fore] = [row.get(HALF + 2 + s) ?? 0, row.get(FORE + s) ?? 0];
+    if (half + fore <= 0) continue;
+    const all = half + fore + (row.get(ARM + s) ?? 0);
+    const keep = min(half + fore, all * 0.2);
+    row.set(ARM + s, all - keep);
+    row.set(HALF + 2 + s, keep);
+    row.delete(FORE + s);
+    done = true;
+  }
+  return done;
+}
+
+/** An open coat: in front each side lies on its own thigh, so the knee takes it along and does not come through. */
+export function flap(row: Map<number, number>, x: number, z: number, hip: number): boolean {
+  const all = (row.get(SKIRT) ?? 0) + (row.get(THIGH) ?? 0) + (row.get(THIGH + 1) ?? 0);
+  const front = smooth(0, 0.09, z);
+  if (!row.has(SKIRT) || front <= 0) return false;
+  const wide = hip * (2.2 - 1.9 * front);
+  const left = smooth(-wide, wide, x);
+  const share = 0.6 + 0.3 * front;
+  row.set(SKIRT, all * (1 - share));
+  row.set(THIGH, all * share * left);
+  row.set(THIGH + 1, all * share * (1 - left));
+  return true;
 }

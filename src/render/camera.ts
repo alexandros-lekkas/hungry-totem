@@ -117,6 +117,9 @@ export class Eye {
   private push = { x: 0, y: 0, z: 0 };
   /** Which way your head leans, and how far it has sunk after a landing. */
   private lean = 0;
+  /** How far the killer looks down at whoever stands close before him. */
+  private stoop = 0;
+  private struck = 9;
   private dip = 0;
   private sink = 0;
   private fell = 0;
@@ -433,12 +436,19 @@ export class Eye {
 
     // Whoever stands nose to nose with you must not end up inside your head.
     let [px, py, pz] = [0, 0, 0];
+    let stoop = 0;
+    // Only while he strikes. Walking past somebody never steers his view.
+    this.struck = p.windup > 0 ? 0 : this.struck + dt;
     for (const o of world.players) {
       if (o === p || o.status !== 'up' || o.hiding >= 0 || p.status === 'ghost') continue;
       // Nearer than this only cloth, or a hat, would fill the picture.
       const need = o.role === 'killer' ? 1.55 : big ? 1.75 : 1.15;
       const [ox, oz] = [p.x + sin(pose.yaw) * ahead - o.x, p.z + cos(pose.yaw) * ahead - o.z];
       const d = hypot(ox, oz);
+      // Small people close by are below the picture, so his eyes follow them down.
+      if (big && this.struck < 0.4 && d < 3.4 && abs(p.y - o.y) < 1.8 && -(ox * sin(pose.yaw) + oz * cos(pose.yaw)) > 0.6 * d) {
+        stoop = max(stoop, clamp(Math.atan2(p.y + 2 - o.y - 0.95, d + 0.2) - pose.pitch - 0.12, 0, 0.4) * min(1, (3.4 - d) / 0.8));
+      }
       if (d >= need || d < 0.01 || abs(p.y - o.y) > 1.8) continue;
       // Friends at your side or back do not move your view, only one before your eyes.
       const before = -(ox * sin(pose.yaw) + oz * cos(pose.yaw)) / d;
@@ -447,6 +457,7 @@ export class Eye {
       // The killer bends down to whoever is within his reach. Otherwise only a hat shows under the edge.
       if (big) py = min(py, -0.45 * clamp(before * 2, 0, 1) * min(1, (need - d) / 0.6));
     }
+    this.stoop += (stoop - this.stoop) * ease(stoop > this.stoop ? 9 : 4, dt);
     const { push } = this;
     const least = min(1, 0.65 / max(0.01, hypot(px, pz)));
     [px, pz] = [px * least, pz * least];
@@ -495,7 +506,7 @@ export class Eye {
     const tilt = pose.pitch + (this.tilt - pose.pitch) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + Math.PI + sin(time * 41) * jolt * 0.22,
+    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + Math.PI + sin(time * 41) * jolt * 0.22,
       (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }

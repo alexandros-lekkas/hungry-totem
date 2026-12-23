@@ -44,6 +44,8 @@
 .mapped #goal, .mapped #crew { opacity: 1; transform: none; }
 #chart, #status, #tip, #news, #marks { transition: opacity 0.5s; }
 .opening :is(#chart, #status, #tip, #news, #marks, #crew) { opacity: 0; }
+/* The parts fly to their corner first, then the totem speaks. */
+#hud:not(.opening) #tip { transition-delay: 0.7s; }
 /* With the killer on your heels only what saves you stays. */
 .chased :is(#tip, #news, #hint, #bag), .chased :is(#goal, #crew) { visibility: hidden; }
 /* One thing to read at a time: news first, then the totem. */
@@ -166,6 +168,11 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #marks .mark.off { opacity: 0; }
 #marks .mark.boat > div { padding: 0; box-shadow: none; }
 #marks .mark.boat > div:has(g[stroke=currentColor]) { padding: 9px; background: var(--gold); color: var(--ui-ink); box-shadow: 0 0 0 3px var(--ui-edge); }
+#hud #marks .mark.boat.timed > div { padding: 6px; background: conic-gradient(var(--gold) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#hud #marks .mark.boat.soon > div { background: conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
+#marks .mark.boat.soon > small { color: var(--danger); }
+/* One countdown at a time: on the boat while you run there, at the top once it is under your feet or out of sight. */
+#hud:has(#marks .mark.boat.timed:not(.off)) #state .ring, .helping :is(#goal, #redmoon) { display: none; }
 #marks .mark > small { position: absolute; top: 27px; left: -50px; width: 100px; text-align: center; font: 400 21px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 /* The arrow points down: the distance moves out of its way. */
 #marks .mark.edge.low > small { top: -50px; }
@@ -264,7 +271,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
   @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
   #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }
   .fingers .whisper #thumbs .trick { animation: throb 0.9s ease-in-out infinite; }
-  #state.soon .ring { animation: beat 0.5s ease-in-out infinite; }
+  #state.soon .ring, #marks .mark.boat.soon > div { animation: beat 0.5s ease-in-out infinite; }
   @keyframes beat { 50% { transform: scale(1.35); } }
   @keyframes throb { 50% { transform: scale(1.1); } }
   .slot.fitted > b, .slot.carried > b { animation: pop 0.3s cubic-bezier(0.2, 1.8, 0.5, 1); }}

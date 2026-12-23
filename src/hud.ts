@@ -8,7 +8,7 @@ import {
 } from './sim/game';
 import { capOf, type Deed } from './settings';
 import { CARD, type Ending } from './story';
-import { BOAT, PIER, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
+import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { knows } from './known';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
@@ -34,6 +34,8 @@ interface Mark extends Vec2 {
   kind: string;
   /** How much time they have, 0 to 1. */
   left?: number;
+  /** The sign shows a way round first, not the place itself. */
+  round?: boolean;
 }
 
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
@@ -278,6 +280,9 @@ export class Hud {
     this.set('prompt', prompt(world, p));
     this.aim(world, p, dt);
     this.state(world, p, time, dt);
+    // Both hands on a friend: only the ring, and who else is down.
+    const does = mainOffer(world, p);
+    $('hud').classList.toggle('helping', does?.does === 'heart' && (does.share ?? 0) > 0);
     this.hints(p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
     this.placeMarks(world, p, time);
 
@@ -522,11 +527,11 @@ export class Hud {
     if (world.phase === 'play' && this.see) {
       // What matters most comes first: it gets the middle, and the room.
       if (p.role !== 'killer') {
-        for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, x: q.x, y: q.y + 1.3, z: q.z, kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
+        for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, ...round(p, { x: q.x, y: q.y + 1.3, z: q.z }), kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon('boat') });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: icon('boat'), ...(world.sailing > 0 ? { left: this.left } : {}) });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
         // A ghost who can scare somebody looks at him.
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
@@ -591,11 +596,23 @@ export class Hud {
       el.style.transform = `translate(${Math.round(w + dx)}px, ${Math.round(h + dy)}px)`;
       (el.firstElementChild as HTMLElement).style.transform = `rotate(${Math.atan2(dx, -dy)}rad)`;
       // How far matters when there is somewhere to run to.
+      // The countdown runs round the boat itself, for whoever still has to get there.
+      if (m.kind === 'boat') {
+        el.classList.toggle('timed', m.left !== undefined);
+        el.classList.toggle('soon', world.sailing > 0 && world.sailing < 10);
+      }
       if (m.left !== undefined) el.style.setProperty('--left', `${Math.round(m.left * 50) * 2}%`);
-      const text = m.kind === 'boat' || m.kind === 'down' ? `${Math.round(dist(m, p))} m` : '';
+      // Out of the ravine the way round can be much longer than it looks, so no number there.
+      const text = !m.round && (m.kind === 'boat' || m.kind === 'down') ? `${Math.round(dist(m, p))} m` : '';
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
   }
+}
+
+/** Out of the ravine a sign shows the slope first. */
+function round(p: Player, to: Vec2 & { y: number }): Vec2 & { y: number; round?: boolean } {
+  const way = wayOut(p, to);
+  return way ? { x: way.x, y: landHeight(way.x, way.z) + 1.3, z: way.z, round: true } : to;
 }
 
 /** A key hangs on something right now (render/interact.ts). */

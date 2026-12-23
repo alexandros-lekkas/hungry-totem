@@ -429,6 +429,49 @@ const waysDown = (): Vec2[] => land.river.ramps.map((r) => {
   return { x: line[k].x + ((line[k].z - line[k - 1].z) / l) * r.side * 10, z: line[k].z - ((line[k].x - line[k - 1].x) / l) * r.side * 10 };
 });
 
+/** The ground rises too steeply to be walked somewhere on this line. */
+function tooSteep(from: Vec2, to: Vec2): boolean {
+  const far = dist(from, to) || 1;
+  let last = landHeight(from.x, from.z);
+  for (let d = 1; d < far; d++) {
+    const h = landHeight(from.x + ((to.x - from.x) / far) * d, from.z + ((to.z - from.z) / far) * d);
+    if (h - last > 1.15) return true;
+    last = h;
+  }
+  return false;
+}
+
+/**
+ * For signs only: where to walk first when somebody up on the bank cannot be reached in a straight line from the bed of the ravine.
+ * Along the stream to the better one of its two slopes, then up. `far`: metres on foot. Nothing when the straight line will do.
+ */
+export function wayOut(from: Vec2, to: Vec2): (Vec2 & { far: number }) | undefined {
+  if (!inRavine(from) || inRavine(to)) return;
+  const { line, ramps } = land.river;
+  const here = clamp(Math.round(land.along[cell(from.x, from.z)]), 0, line.length - 1);
+  // Up on the edge there is no wall ahead that the slopes would help with.
+  if (landHeight(from.x, from.z) > line[here].bed + 4.5 || !tooSteep(from, to)) return;
+  let best: (Vec2 & { far: number }) | undefined;
+  for (const r of ramps) {
+    const k = clamp(line.findIndex((b) => b.s >= r.s), 1, line.length - 1);
+    const [a, b] = [line[k - 1], line[k]];
+    const l = dist(a, b) || 1;
+    const up = (out: number): Vec2 => ({ x: b.x + ((b.z - a.z) / l) * r.side * out, z: b.z - ((b.x - a.x) / l) * r.side * out });
+    const middle = up(b.w + 6);
+    const far = Math.max(Math.abs(line[here].s - b.s), dist(from, middle)) + dist(middle, to);
+    if (best && best.far <= far) continue;
+    // The slope itself once it lies open, and from its middle the upper end. Until then a few steps ahead in the bed.
+    let next: Vec2 = dist(from, middle) < 5 ? up(b.w + 20) : middle;
+    if (next === middle && tooSteep(from, middle)) {
+      let n = here;
+      while (n !== k && dist(line[n], from) < 9) n += Math.sign(k - n);
+      next = line[n];
+    }
+    best = { x: next.x, z: next.z, far };
+  }
+  return best;
+}
+
 /** Visits every grid point within reach of a spot. */
 const each = (p: Vec2, reach: number, visit: (at: number, d: number, x: number, z: number) => void) => {
   for (let j = Math.max(0, Math.ceil(p.z + EDGE - reach)); j <= Math.min(GRID - 1, p.z + EDGE + reach); j++) {

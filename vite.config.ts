@@ -80,5 +80,6 @@ const rightTime: Plugin = {
 
 export default defineConfig({
   plugins: [place, rootIcon, rightTime, physicsFile, lightFiles, offlineFiles],
+  worker: { format: 'es', plugins: () => [physicsFile] },
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
 });

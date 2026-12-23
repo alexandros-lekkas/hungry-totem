@@ -11,7 +11,7 @@ import { Eye, type CameraPose } from './camera';
 import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
-import { GLOW_MAP, makeSky } from './sky';
+import { GLOW_MAP, makeSky, uncut } from './sky';
 import { Sea, swell } from './sea';
 import { Creatures } from './creatures';
 import { Guises } from './guise';
@@ -51,6 +51,8 @@ interface Spark {
   z: number;
   power: number;
   color?: THREE.Color;
+  /** Which lamp it is, so its flicker stays its own. */
+  flame?: number;
 }
 
 const propShapes = new Map<LooseKind, THREE.BufferGeometry>();
@@ -235,7 +237,7 @@ export class View {
       return mesh;
     });
     this.glows = world.items.map((i) => {
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#8fb088' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#8fb088' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.9));
       halo.scale.setScalar(1.9);
       // After the sea, which would paint over it.
       halo.renderOrder = 4;
@@ -517,7 +519,10 @@ export class View {
 
     this.totem.root.getWorldDirection(this.gaze).multiplyScalar(0.6);
     const sparks: Spark[] = [];
-    for (const l of LAMPS) if (Math.abs(l.x - centre.x) < 34 && Math.abs(l.z - centre.z) < 34) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE } : { ...l, power: 10 });
+    LAMPS.forEach((l, flame) => {
+      // Taken in long before it shines, or it would push another out as it comes.
+      if (Math.abs(l.x - centre.x) < 46 && Math.abs(l.z - centre.z) < 46) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE, flame } : { ...l, power: 10, flame });
+    });
     world.players.forEach((p, i) => {
       if (!p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
       const h = this.people[i]?.handAt;
@@ -527,7 +532,7 @@ export class View {
       // It swings wider than the lantern does, so you see the light move on the ground.
       const lean = this.people[i]?.lean ?? { x: 0, z: 0 };
       if (h && i === me && this.eye.inside) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75 + 0.3 * this.laden, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (14.5 + 2 * this.laden) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
-      else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 }, p));
+      else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6, flame: i }, p));
     });
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
@@ -537,10 +542,16 @@ export class View {
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);
-    sparks.sort((a, b) => far(a) - far(b));
+    // Only so many shine at once. The strong ones come first, and each is dark by the time another takes its place, so none jumps on or off.
+    const rank = (s: Spark) => far(s) * Math.sqrt(10 / Math.max(s.power, 1));
+    sparks.sort((a, b) => rank(a) - rank(b));
+    const next = sparks[this.lights.length];
+    // Never further than where new ones come in, or the first to come would switch others off.
+    const limit = Math.min(30, next ? rank(next) : 30);
     this.lights.forEach((light, i) => {
       const s = sparks[i];
-      light.intensity = s ? s.power * Math.min(1, Math.max(0, (32 - far(s)) / 10)) * (1 + Math.sin(time * 11 + i * 2) * 0.05 + Math.sin(time * 23 + i) * 0.03) : 0;
+      const flame = s?.flame ?? 0;
+      light.intensity = s ? s.power * Math.min(1, Math.max(0, (32 - far(s)) / 10)) * Math.min(1, Math.max(0, limit - rank(s)) / Math.min(4, limit * 0.25)) * (1 + Math.sin(time * 11 + flame * 2) * 0.05 + Math.sin(time * 23 + flame) * 0.03) : 0;
       if (s) {
         light.color.copy(s.color ?? WARM);
         light.position.set(s.x, s.y, s.z);
@@ -556,8 +567,11 @@ export class View {
     // For the killer: the people.
     const hunts = world.players[me]?.role === 'killer';
     const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : 9), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
-    const far2 = [...LAMPS.map((l) => ({ ...l, power: 14 })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d).slice(0, 9 - signs.length);
-    this.glare = [...signs, ...far2.map((s) => ({ x: s.x, y: s.y, z: s.z, color: WARM, tight: 0.6, power: s.power * 0.0008 * Math.min(1, (75 - s.d) / 20) * Math.min(1, 0.15 + s.d / 5) }))];
+    const far2 = [...LAMPS.map((l) => ({ ...l, power: 14 })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
+    // Always the same number, or a sign that comes or goes would switch a lamp. Whatever is next to be left out has faded by then.
+    const most = Math.max(0, Math.min(6, 9 - signs.length));
+    const edge = Math.min(75, far2[most]?.d ?? 75);
+    this.glare = [...signs, ...far2.slice(0, most).map((s) => ({ x: s.x, y: s.y, z: s.z, color: WARM, tight: 0.6, power: s.power * 0.0008 * Math.min(1, (75 - s.d) / 20) * Math.min(1, (edge - s.d) / Math.min(8, edge * 0.25)) * Math.min(1, 0.15 + s.d / 5) }))];
     // The volcano shows red through the mist from anywhere, to find your way by.
     if (LAVA) this.glare.push({ x: LAVA.x, y: LAVA.y + 3, z: LAVA.z, color: EMBER, tight: 0.07, power: 0.05 * Math.min(1, Math.max(0, (Math.hypot(LAVA.x - cam.x, LAVA.z - cam.z) - 22) / 40)) * (1 + this.red * 0.6 + Math.sin(time * 0.7) * 0.12) });
   }

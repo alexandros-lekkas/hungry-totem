@@ -136,7 +136,12 @@ const BOT_NAMES = ['Gary', 'Linda', 'Kevin', 'Brenda', 'Todd', 'Susan', 'Craig',
 export function fillWithBots(seats: Seat[], total: number): Seat[] {
   const names = BOT_NAMES.filter((n) => !seats.some((s) => s.name === n));
   const full = [...seats];
-  while (full.length < total) full.push({ name: names[full.length % names.length], bot: true, look: full.length });
+  while (full.length < total) {
+    // Nobody looks like somebody else, whatever clothes people picked.
+    let look = 0;
+    while (full.some((s) => s.look === look)) look++;
+    full.push({ name: names[full.length % names.length], bot: true, look });
+  }
   return full;
 }
 

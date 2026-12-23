@@ -16,16 +16,34 @@ export interface Done { id: number; lists: Uint32Array[] }
 type Flags = Parameters<typeof MeshoptSimplifier.simplifyWithAttributes>[9];
 /** How far a point would be off if it followed the wrong bone, in metres. */
 const BEND = 0.12;
+/** Sunglasses and watches are thin pieces of their own: with more error than this (metres) they fold flat and are gone. */
+const GLOSS = 7;
+const PIECE = 0.006;
+/** From here on (metres of error, over 30 m away) nobody can tell. */
+const GONE = 0.05;
 
 export function thin({ id, position, extra, wide, index, cuts }: Task): Done {
   const lists: Uint32Array[] = [];
+  const glossy = (t: number, l: Uint32Array) => (extra[l[t] * wide + 6] >> 1) === GLOSS;
+  let pieces: Uint32Array | undefined;
   cuts.forEach(({ from, count, error }, i) => {
     // Each version starts from the one before it, where they come from the same triangles.
-    const last = i && cuts[i - 1].from === from && cuts[i - 1].count === count ? lists[i - 1] : index.slice(from, from + count);
+    // The shadow's version comes after the coarsest and must not start from that, or people throw the shadow of a lump.
+    const last = i && cuts[i - 1].from === from && cuts[i - 1].count === count && (wide === 7 || cuts[i - 1].error <= error) ? lists[i - 1] : index.slice(from, from + count);
     const [n, c] = [error * 0.8, error * 2.5];
     const weights = [n, n, n, c, c, c, 0.05, BEND, BEND, BEND].slice(0, wide);
     const flags = (error > 0.006 ? ['ErrorAbsolute', 'Sparse', 'Prune', 'Permissive'] : ['ErrorAbsolute', 'Sparse']) as Flags;
-    lists.push(MeshoptSimplifier.simplifyWithAttributes(last, position, 3, extra, wide, weights, null, 0, error, flags)[0]);
+    const simple = (l: Uint32Array) => MeshoptSimplifier.simplifyWithAttributes(l, position, 3, extra, wide, weights, null, 0, error, flags)[0];
+    if (wide === 7 || error <= PIECE || error > GONE) return void lists.push(simple(last));
+    // The pieces as they were at the finest of these, the rest simpler and simpler.
+    const [rest, own]: number[][] = [[], []];
+    for (let t = 0; t < last.length; t += 3) (glossy(t, last) ? own : rest).push(last[t], last[t + 1], last[t + 2]);
+    pieces ??= Uint32Array.from(own);
+    const less = simple(Uint32Array.from(rest));
+    const both = new Uint32Array(less.length + pieces.length);
+    both.set(less);
+    both.set(pieces, less.length);
+    lists.push(both);
   });
   return { id, lists };
 }

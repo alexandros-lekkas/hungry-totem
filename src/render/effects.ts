@@ -218,6 +218,8 @@ interface Moving {
 export class Effects {
   readonly dots = new Particles();
   private rope = new Rope();
+  private hooked = -1;
+  private hookedAt = -9;
   /** Everything that happens in water. */
   readonly water = new Splash(this.dots);
   readonly mesh = new THREE.Group().add(this.dots.mesh, this.rope.root, this.water.lens.mesh);
@@ -318,6 +320,8 @@ export class Effects {
     if (!this.stage) return;
     if (e.type === 'hook') {
       this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0);
+      this.hooked = e.hit;
+      this.hookedAt = this.time;
       if (e.hit < 0) this.bump(e.tx, e.ty, e.tz, undefined, 0.3);
     }
     if (e.type === 'ping' && e.why === 'yell') this.hungry = 10;
@@ -331,6 +335,8 @@ export class Effects {
       const d = Math.hypot(cam.x - e.x, cam.z - e.z) || 1;
       const out = Math.min(0.5 * tall, d * 0.4);
       const mine = who && this.stage.people[who.id]?.first;
+      // The hook itself is what you should see coming, not a star beside it.
+      if (mine && who.id === this.hooked && this.time - this.hookedAt < 0.15) return;
       if (!mine) this.smack(e.x + ((cam.x - e.x) / d) * out, y + 1.2 * tall, e.z + ((cam.z - e.z) / d) * out, e.name === 'hit');
       else {
         // You are the one hit: it bursts in front of your eyes, off to the side.
@@ -432,10 +438,11 @@ export class Effects {
     this.dots.begin(this.dt);
     this.water.tick(this.dt, time, stage.camera);
     this.burn();
+    this.mine = me;
     world.players.forEach((p, i) => this.person(p, i, world));
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
-    if (hand) this.rope.update(hand, this.dt, time);
+    if (hand) this.rope.update(hand, this.dt, time, world.players[this.hooked]);
     this.things(world);
     this.totem(world, talk);
     this.sailing(world);
@@ -610,13 +617,15 @@ export class Effects {
     if (this.often('daze', 5)) this.dots.spawn(DAZED, at.x + rnd(-0.3, 0.3) * size, at.y + rnd(-0.1, 0.1), at.z + rnd(-0.3, 0.3) * size, rnd(-0.3, 0.3), rnd(0.2, 0.5), rnd(-0.3, 0.3), size);
   }
 
-  /** A heart that beats over somebody who needs help, faster as time runs out. */
+  private mine = 0;
+  /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */
   private downed(p: Player, world: World, own: boolean): void {
     const pace = 0.75 + (1 - Math.min(1, p.bleed / 40)) * 1.1;
     const beat = (this.dots.now * pace) % 1;
     const thump = Math.max(0, Math.sin(beat * 9)) * Math.exp(-beat * 5);
     const helper = world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && dist(p, q) < REACH + 0.4);
-    if (!own) this.dots.pin(HEART, p.x, p.y + 1.18 + (helper ? helper.hold * 0.06 : 0), p.z, 1 + thump * 0.45 + (helper ? helper.hold * 0.12 : 0), 1, Math.sin(this.dots.now * 1.6) * 0.1);
+    const close = Math.min(1, Math.max(0.3, this.away(p.x, p.z) / 6));
+    if (!own && helper?.id !== this.mine) this.dots.pin(HEART, p.x, p.y + 1.18 + (helper ? helper.hold * 0.06 : 0), p.z, (1 + thump * 0.45 + (helper ? helper.hold * 0.12 : 0)) * close, 1, Math.sin(this.dots.now * 1.6) * 0.1);
     // Held, not thrown, so that it is gone the moment they are helped or lost.
     if (p.heldBy < 0) this.dots.pin(CALL, p.x, p.y + 0.07, p.z, 0.8 + 1.9 * (1 - (1 - beat) ** 2), Math.min(1, beat * 9) * (1 - beat) ** 1.3);
     if (!helper) return;
