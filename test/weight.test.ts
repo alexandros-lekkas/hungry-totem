@@ -187,7 +187,7 @@ describe('the debt', () => {
     for (const p of game.world.players.slice(2)) moveTo(p, m.x + 40 + p.id, m.z);
     const far = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => k * 0.785).find((aim) => cryAt({ ...a, aim }))!;
     a.aim = far;
-    expect(ownOffer(game.world, a)).toMatchObject({ key: 'F', does: 'noise', dark: true });
+    expect(ownOffer(game.world, a)).toMatchObject({ key: 'F', does: 'scream', dark: true });
     const { mark, deal } = a;
     game.events = [];
     run(game, TICK, (id) => (id === 1 ? { feed: true } : {}));

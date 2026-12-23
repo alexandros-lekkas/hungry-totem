@@ -201,7 +201,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
     if (throws) return throws;
     const friend = p.trick <= 0 ? victim(world, p) : undefined;
     if (friend && facing(p, friend) < 0.6) return { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: `face-${world.killerLook}`, dark: true, text: `Tell the killer where ${friend.name} is` };
-    if (!friend && p.trick <= 0 && !victim(world, p) && cryAt(p)) return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'noise', dark: true, text: 'Scream over there' };
+    if (!friend && p.trick <= 0 && !victim(world, p) && cryAt(p)) return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'scream', dark: true, text: 'Scream over there' };
   }
   if (throws) return throws;
   if (p.role !== 'killer' || p.trick > 0 || p.windup > 0 || p.carry >= 0 || p.grip >= 0) return undefined;

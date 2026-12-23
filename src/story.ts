@@ -1266,7 +1266,7 @@ export class Story {
   /** What it wants, said once it has let that sink in. */
   private dun(w: World): void {
     for (const p of w.players) {
-      if (p.role !== 'traitor' || p.deal !== Deal.paid || this.taughtCry.has(p.id) || ownOffer(w, p)?.does !== 'noise') continue;
+      if (p.role !== 'traitor' || p.deal !== Deal.paid || this.taughtCry.has(p.id) || ownOffer(w, p)?.does !== 'scream') continue;
       this.taughtCry.add(p.id);
       this.say(p.id, CRY, 7, {}, 1, 12);
     }

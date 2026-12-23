@@ -442,7 +442,7 @@ export class Hud {
     const lesson = trick === 'boo' ? 'ghost' : 'lie';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
     const cry = trick === 'whisper' && !victim(world, p);
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'noise' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
