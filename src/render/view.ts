@@ -18,6 +18,7 @@ import { Sea, swell } from './sea';
 import { Creatures } from './creatures';
 import { Guises } from './guise';
 import { HIMSELF, SUNK } from '../sim/gimmick';
+import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
@@ -46,6 +47,7 @@ const FILL_RED = new THREE.Color('#645a80');
 const WARM = new THREE.Color('#ffb670');
 const FIRE = new THREE.Color('#ff8a2c');
 const SPIRIT = new THREE.Color('#9fb2d0');
+const COLD = new THREE.Color('#9dbbe6');
 const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
 
@@ -141,12 +143,12 @@ export class View {
 
   /** For interact.ts, which lights what can be used. */
   get touchables() {
-    const { scene, items, props, people } = this;
-    return { scene, items, props, people, lock: (id: number) => this.vaults?.thing(id) };
+    const { scene, items, props, people, land } = this;
+    return { scene, items, props, people, solid: land.root, lock: (id: number) => this.vaults?.thing(id) };
   }
 
   /** For pictures: look from one place at another instead of following the player. */
-  still?: { from: [number, number, number]; to: [number, number, number]; fov?: number };
+  still?: { from: [number, number, number]; to: [number, number, number]; fov?: number; /** For the reel, which writes names itself: how much brighter than in play. */ film?: number; /** How far the boat is out. */ out?: number };
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: PLAIN, powerPreference: 'high-performance' });
@@ -165,6 +167,7 @@ export class View {
     Object.assign(this.moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
     this.boat.rotation.order = 'YXZ';
     this.stare.renderOrder = 4;
+    thriftyScene(this.scene);
     this.scene.add(this.stare, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.sea.mesh, this.match, this.boat, this.effects.mesh, this.creatures.root, this.clues.root);
     // The number of lights never changes, because that would rebuild every shader.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
@@ -178,9 +181,27 @@ export class View {
     addEventListener('resize', () => this.resize());
   }
 
+  /** The best moments play while the ending waits where it was. */
+  reeling(on: boolean): void {
+    if (on === !!this.ended) return;
+    if (on) [this.ended, this.finale] = [this.finale, new Finale()];
+    else [this.finale, this.ended] = [this.ended!, undefined];
+    // The ending seats people inside the boat. In the film they stand where they stood in the match.
+    if (on) this.match.add(...this.people.map((p) => p.root));
+    this.camera.clearViewOffset();
+  }
+  private ended?: Finale;
+
+  /** For a film: a picture of exactly this many pixels, whatever the window. Without, the window again. */
+  frame(size?: [number, number]): void {
+    this.fit.size = size;
+    this.resize();
+  }
+
   private resize(): void {
     this.fit.resize();
-    this.camera.aspect = innerWidth / innerHeight;
+    const [w, h] = this.fit.size ?? [innerWidth, innerHeight];
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
@@ -266,8 +287,7 @@ export class View {
     this.scene.add(this.vaults.root);
     this.red = 0;
     this.eye.begin();
-    const { people: bodies, items, props, boat, camera, lights } = this;
-    this.effects.begin(world, { people: bodies, items, props, boat, camera, lights });
+    this.anew(world);
     // Shaders depend on the finished bodies, and compile off to the side so the page never freezes.
     const { people } = this;
     while (people === this.people && !this.ready) await new Promise((done) => setTimeout(done, 30));
@@ -279,6 +299,16 @@ export class View {
     this.match.add(spirit);
     await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
     spirit.removeFromParent();
+  }
+
+  /** Another place or another time: no smoke or splash is left over from before. */
+  anew(world: World): void {
+    const { people, items, props, boat, camera, lights } = this;
+    this.effects.begin(world, { people, items, props, boat, camera, lights });
+    if (!this.ended) return;
+    // In the film: no puff for a face he already wore, and a boar that lies where it lay.
+    this.guises.cut();
+    this.night?.update(world, camera, 3, 0);
   }
 
   /** Where a point in the world is on screen, in CSS pixels. */
@@ -299,7 +329,7 @@ export class View {
   }
 
   /** Once it is over, people act out how it ended. */
-  readonly finale = new Finale();
+  finale = new Finale();
 
   /** For stage.ts: the match is over, and what comes now plays right here. False when this match was never drawn. */
   ending(world: World, me: number): boolean {
@@ -311,13 +341,14 @@ export class View {
   render(eyes: World, me: number, pose: CameraPose, dt: number, time: number, real = eyes): void {
     const { finale } = this;
     const world = finale.step(eyes, me, this.camera, this.people, this.match, dt);
+    if (this.still?.out) finale.out = this.still.out;
     this.guises.update(world, real, me, this.people, this.match, this.camera, this.eye.inside, dt, time);
     const hunting = real.players[me]?.role === 'killer';
     const mine = world.players[me];
     const began = performance.now();
     this.fit.update(dt, this.busy);
     // The red night lets go when it is over.
-    this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * Math.min(1, dt * (finale.on ? 1.3 : 0.7));
+    this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * (this.still?.film ? 1 : Math.min(1, dt * (finale.on ? 1.3 : 0.7)));
     this.relief += ((finale.on && finale.won ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.loss += ((finale.on && !finale.won ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.moon.intensity = 0.55 * (1 + 0.8 * this.relief);
@@ -345,6 +376,7 @@ export class View {
       const person = this.people[i];
       if (!person) return;
       person.view = this.camera;
+      person.watched = !this.still;
       person.first = i === me && this.eye.inside;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
       if (!finale.play(i, person, dt, time)) {
@@ -356,9 +388,10 @@ export class View {
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
       // Nothing of the Fisherman is above the water but his eyes. From behind himself he has to know where he is.
       if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
+      if (i === me && p.role === 'killer') person.root.position.y -= this.guises.crouch;
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
-      tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
+      tag.visible = !this.still?.film && person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);
@@ -386,7 +419,7 @@ export class View {
     });
     this.placeItems(world, dt, time, hunting);
     // Backed against a wall, the camera ends up in your own head.
-    if (mine && !finale.on && this.eye.hidesMe(mine)) {
+    if (mine && !finale.on && !this.still?.film && this.eye.hidesMe(mine)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
     }
     // Nor do you want to see somebody else from within.
@@ -418,7 +451,7 @@ export class View {
     this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
     this.clues.update(world, time);
     // The killer finds people, not parts.
-    this.clues.root.visible = !hunting;
+    this.clues.root.visible = !this.still?.film && !hunting;
     // No gull in front of the last picture, and no moths round the faces.
     this.creatures.root.visible = !finale.on || finale.t < 0.6;
     if (this.creatures.root.visible) this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
@@ -440,7 +473,7 @@ export class View {
     // Down or hidden your eyes get used to the dark, so there is still something to watch.
     const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
     this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
-    renderer.toneMappingExposure = EXPOSURE * this.strain * this.finale.bright * 1.3 ** settings.light;
+    renderer.toneMappingExposure = EXPOSURE * (this.still?.film ?? this.strain * this.finale.bright) * 1.3 ** settings.light;
     this.stare.visible = false;
     const eyes = seen && hunter !== mine && hunter!.status === 'up' ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     if (eyes) {
@@ -608,6 +641,14 @@ export class View {
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
     const at = idol && this.totem.root.position;
     if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
+    // What a killer sees by: a cold light over his own shoulders, on his own screen only.
+    const mine = world.players[me];
+    if (mine?.role === 'killer' && mine.status === 'up' && !this.finale.on) {
+      // The Hermit waits in the dark for somebody to come by: his light lies further out, on what he looks at.
+      const waits = world.killerLook === 'hermit';
+      const out = waits ? 6 : 1.2;
+      sparks.push({ x: mine.x + Math.sin(mine.aim) * out, y: mine.y + (waits ? 4 : 3.6), z: mine.z + Math.cos(mine.aim) * out, power: landHeight(mine.x, mine.z) < 0 ? 4 : waits ? 34 : 10, color: COLD, reach: waits ? 18 : 11 });
+    }
     if (this.lent) sparks.push(this.lent);
     sparks.push(...gunSparks(world));
     sparks.push(...finale.lamps(world, time));

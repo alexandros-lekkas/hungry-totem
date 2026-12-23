@@ -150,6 +150,7 @@ export class Houses {
     this.seen = at;
     const mesh = (this.mesh = new THREE.Mesh(g, material));
     mesh.name = 'houses';
+    mesh.userData.pieces = this.blocks.map(({ box, first, lists }) => ({ box, first, lists: [lists[0].list] }));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = depth;
     // Its blocks are looked at one by one.

@@ -15,7 +15,7 @@ import { clearLine, landHeight } from './sim/island';
 // --- Who hears whom ----------------------------------------------------------------------------
 
 /** Within this many metres a voice is as loud as it gets. */
-export const NEAR = 2.5;
+export const NEAR = 4;
 /** From here on there is silence. */
 export const FAR = 25;
 /** Sending starts a little before anyone could hear it and stops a little after, so no word loses its beginning. */
@@ -32,7 +32,7 @@ type Place = Pick<World, 'phase'> & { players: readonly Body[] };
 /** Loudness from 0 to 1. It falls gently at first and arrives at nothing without a step. */
 export function loudness(distance: number): number {
   const t = Math.min(1, Math.max(0, (distance - NEAR) / (FAR - NEAR)));
-  return (1 - t) ** 2.2;
+  return (1 - t) ** 1.8;
 }
 /** Height counts for more, as with every other sound. */
 const apart = (a: Body, b: Body) => Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 1.5);
@@ -155,7 +155,7 @@ export interface Around {
 }
 export interface Parts {
   around(): Around;
-  /** Turns the game down a little while someone speaks. 1 is normal. */
+  /** Turns the game down while someone speaks. 1 is normal. */
   dip(to: number): void;
   /** Where a point in the world is on screen. */
   see(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
@@ -221,7 +221,7 @@ export class Voice {
     addEventListener('blur', () => this.talk(false));
     let [mic, push] = [settings.mic, settings.push];
     follow(() => {
-      if (this.trim) this.trim.gain.value = 0.8 * settings.voices ** 1.7;
+      if (this.trim) this.trim.gain.value = settings.voices ** 1.7;
       if (push !== settings.push) { this.pressing = false; this.mute(false); }
       if (mic !== settings.mic && this.mic) void this.take();
       [mic, push] = [settings.mic, settings.push];
@@ -327,9 +327,12 @@ export class Voice {
       const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
       // Five people shouting at once must not crackle.
       const limit = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 8, ratio: 12, attack: 0.003, release: 0.2 });
-      const trim = (this.trim = new GainNode(ctx, { gain: 0.8 * settings.voices ** 1.7 }));
+      const trim = (this.trim = new GainNode(ctx, { gain: settings.voices ** 1.7 }));
+      // Microphones are quiet next to a chase. The limiter above takes what this makes too loud.
+      const lift = new GainNode(ctx, { gain: 2 });
+      lift.connect(limit);
       limit.connect(trim).connect(ctx.destination);
-      this.out = limit;
+      this.out = lift;
       this.tapMic();
     }
     if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => undefined);
@@ -570,7 +573,9 @@ export class Voice {
         loudest = Math.max(loudest, h!.loud);
       }
     }
-    this.dip(1 - 0.4 * Math.min(1, loudest * 2));
+    // All of the game steps back under a friend's voice: by 9 dB up close, less the further off they are. A little always, while anybody could speak.
+    const company = this.on && [...this.friends.values()].some((f) => f.known && f.says.on && !f.silenced);
+    this.dip((company ? 0.85 : 1) * (1 - 0.58 * Math.min(1, loudest * 2)));
     this.sign(playing ? session : undefined);
     if (slow) this.show();
   }

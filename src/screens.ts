@@ -40,6 +40,10 @@ function sign(name: string, kind = ''): HTMLLIElement {
 interface Box { x: number; y: number; w: number; h: number }
 const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, #offer, .screen > .btn';
 let fixed: Box[] = [];
+/** The window without what lies under a notch or an iPhone's home bar. */
+let safe = { left: 0, right: 0, bottom: 0 };
+const inner = Object.assign(document.createElement('i'), { ariaHidden: 'true' });
+inner.style.cssText = 'position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none';
 let looked = '';
 /** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
 function controls(): Box[] {
@@ -47,6 +51,8 @@ function controls(): Box[] {
   const now = `${innerWidth} ${innerHeight} ${Math.floor(performance.now() / 200)}`;
   if (now === looked) return fixed;
   looked = now;
+  if (!inner.isConnected) document.body.append(inner);
+  safe = inner.getBoundingClientRect();
   fixed = [...document.querySelectorAll<HTMLElement>(FIXED)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }));
   return fixed;
 }
@@ -59,8 +65,8 @@ const kept = new WeakMap<HTMLElement, (typeof PLACES)[number]>();
 function anywhere(want: Box, taken: Box[]): Box {
   const { w, h } = want;
   let [best, least] = [want, Infinity];
-  for (let y = h + 6; y < innerHeight - 4; y += 8) {
-    for (let x = w / 2 + 6; x <= innerWidth - w / 2 - 6; x += 12) {
+  for (let y = h + 6; y < safe.bottom - 4; y += 8) {
+    for (let x = safe.left + w / 2 + 6; x <= safe.right - w / 2 - 6; x += 12) {
       const far = Math.hypot(x - want.x, (y - want.y) * 1.5);
       if (far < least && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 || y < t.y - t.h || y - h > t.y)) [best, least] = [{ x, y, w, h }, far];
     }
@@ -75,10 +81,10 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
   spots.map((s, i) => ({ s, row: rows[i] })).sort((a, b) => a.s.feet - b.s.feet).forEach(({ s, row }) => {
     if (!row) return;
     const [w, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
-    const at = ({ aside, up }: (typeof PLACES)[number]) => ({ x: Math.min(innerWidth - w * 0.56 - 4, Math.max(w * 0.56 + 4, s.x + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
+    const at = ({ aside, up }: (typeof PLACES)[number]) => ({ x: Math.min(safe.right - w * 0.56 - 4, Math.max(safe.left + w * 0.56 + 4, s.x + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
     const free = (p: (typeof PLACES)[number], air: number) => {
       const { x, y } = at(p);
-      return y < innerHeight - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
+      return y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
     };
     // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
     const old = kept.get(row);
@@ -126,7 +132,7 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
     // Who was the traitor, or where you are, is worth more than a bit of somebody's hat, and has to hang right over them.
     const had = held.get(row);
     const fits = (at: (typeof places)[number], slack = 0) =>
-      at.x - w / 2 > 4 && at.x + w / 2 < innerWidth - 4 && at.y - h > 4
+      at.x - w / 2 > safe.left + 4 && at.x + w / 2 < safe.right - 4 && at.y - h > 4
       && [...taken, ...(role ? [] : bodies.filter((_, n) => n !== i))].every((t) => Math.abs(t.x - at.x) > (t.w + w) / 2 + 2 - slack || at.y < t.y - t.h - 1 + slack || at.y - h > t.y + 1 - slack);
     // No room at all: right over them, but never behind the title. Then it hangs lower, on the hat.
     const cloth = document.querySelector('#end h2')?.getBoundingClientRect().bottom ?? 0;

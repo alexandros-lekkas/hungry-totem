@@ -158,13 +158,24 @@ export class Sound {
     this.mix!.loud(1, 0.3);
   }
 
-  /** Voice chat: steps back a little while a friend speaks. 1 is normal. */
+  /** The game's own sound for a film. Voice chat has its own way to the speakers and is never in it. */
+  tap(): { stream: MediaStream; end(): void } | undefined {
+    return this.ctx instanceof AudioContext ? this.mix?.tap() : undefined;
+  }
+
+  /** Voice chat: steps back while a friend speaks. 1 is normal. */
   dip(to: number): void {
     this.low = to;
-    this.mix?.lean(to);
-    if (this.score) this.score.talk = to < 1;
+    this.under(to);
+    // Somebody is speaking, not only there.
+    if (this.score) this.score.talk = to < 0.8;
   }
   private low = 1;
+  /** Everything makes room, and what is always there makes a little more. */
+  private under(to: number): void {
+    this.mix?.beneath(to);
+    this.mix?.lean(to < 0.8 ? 0.75 : 1);
+  }
 
   private open(ctx: BaseAudioContext, light: boolean): void {
     this.ctx = ctx;
@@ -179,7 +190,7 @@ export class Sound {
       if (this.waiting.length) setTimeout(few, 4);
     };
     few();
-    this.mix.lean(this.low);
+    this.under(this.low);
     this.mix.levels(...this.chosen);
     this.mix.loud(this.muted ? 0 : 1, 0.3);
     // A phone call or another app may stop the clock without telling anyone else.

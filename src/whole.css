@@ -1,9 +1,9 @@
 /* The way to the whole screen: a round button that stays, a sign that hangs in the menu now and then, and the guide for iPhones (whole.ts). */
 #whole { position: absolute; top: var(--t); right: calc(var(--r) + 156px); }
 
-/* The game on a phone. */
-.handy { position: relative; display: block; width: var(--phone, 92px); aspect-ratio: 1.86; padding: calc(var(--phone, 92px) * 0.045); border-radius: calc(var(--phone, 92px) * 0.12); background: #17110f; box-shadow: 0 0 0 2.5px #6e5a4a, 0 4px 8px #0009; }
-.handy img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; border-radius: calc(var(--phone, 92px) * 0.08); }
+/* What will be on the home screen: the app's icon. */
+.app { position: relative; display: block; width: var(--app, 72px); aspect-ratio: 1; box-shadow: 0 3px 8px #0009; border-radius: 22%; }
+.app img { display: block; width: 100%; height: 100%; border-radius: 22%; }
 
 #offer { position: absolute; z-index: 2; left: 50%; top: 0; padding: 26px 24px 20px; translate: -50% 0; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; }
 #offer.hang::before, #offer.hang::after { top: -20px; }
@@ -18,7 +18,7 @@
 
 #guide { z-index: 6; display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top)) max(76px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(76px, env(safe-area-inset-left)); background: #060a12d0; }
 body:has(#guide:not([hidden])) :is(#menu > :not(#scene), #settings, #pause) { visibility: hidden; }
-#guide .board { display: flex; align-items: center; gap: 34px; padding: 40px 54px 42px; --phone: 128px; }
+#guide .board { display: flex; align-items: center; gap: 34px; padding: 40px 54px 42px; --app: 112px; }
 #guide ol { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
 #guide li { display: flex; align-items: center; gap: 14px; }
 /* Apple's own buttons, so that they are known again. */
@@ -39,8 +39,7 @@ body:has(#guide:not([hidden])) :is(#menu > :not(#scene), #settings, #pause) { vi
   #whole { width: 50px; height: 50px; --icon: 25px; top: calc(var(--t) + 120px); right: var(--r); }
   /* Upright, in the corner beside the logo: a phone upright too. */
   #offer { left: 12px; top: var(--t); display: grid; justify-items: center; gap: 8px; padding: 0; border: none; translate: none; }
-  #offer .handy { width: 42px; aspect-ratio: 0.56; padding: 3px; border-radius: 9px; }
-  #offer .handy img { border-radius: 6px; object-fit: contain; background: #0a141c; }
+  #offer { --app: 50px; }
   #offer b { width: 26px; height: 26px; right: -9px; bottom: -7px; --icon: 15px; }
   #offer .take::after { inset: -8px -10px -4px; }
   #offer.hang::before, #offer.hang::after { content: none; }
@@ -51,11 +50,11 @@ body:has(#guide:not([hidden])) :is(#menu > :not(#scene), #settings, #pause) { vi
 }
 @media (max-height: 560px) and (min-aspect-ratio: 11/10) { #whole { width: 56px; height: 56px; right: calc(var(--r) + 128px); } }
 @media (max-height: 520px) and (min-aspect-ratio: 11/10) {
-  #offer { --phone: 74px; padding: 20px 24px 16px 18px; }
+  #offer { --app: 54px; padding: 20px 24px 16px 18px; }
   #offer .shut { right: -24px; }
   #guide .board { padding: 34px 48px 36px; }
 }
-@media (max-width: 640px) and (min-aspect-ratio: 11/10) { #guide .board { gap: 20px; padding: 30px 34px 32px; --phone: 92px; } }
+@media (max-width: 640px) and (min-aspect-ratio: 11/10) { #guide .board { gap: 20px; padding: 30px 34px 32px; --app: 84px; } }
 @media (prefers-reduced-motion: no-preference) {
   #offer { animation: ui-drop 0.5s 1.2s var(--ui-spring) backwards; }
   #guide .here { animation: here 0.8s ease-in-out infinite alternate; }

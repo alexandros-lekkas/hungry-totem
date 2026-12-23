@@ -12,6 +12,7 @@ import { C, Motion, step, type Mood } from './motion';
 import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
 import { Signs } from './signs';
+import { settle } from './still';
 import { PLAIN, rimmed } from './surface';
 import { roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
@@ -97,6 +98,8 @@ export class Person {
   first = false;
   /** The camera, already where it will be this frame. */
   view?: THREE.PerspectiveCamera;
+  /** Whether `view` is really where the picture is taken from. */
+  watched = false;
   /** Counts the feet that land. */
   get steps(): number { return this.motion.steps; }
   /** Where they are in their steps: one foot lands at 0, the other at 0.5. */
@@ -240,7 +243,7 @@ export class Person {
       if (!this.own) this.root.add((this.own = new FirstPerson(this.body.key, this.weapon, this.body)).root);
       this.own.update(p, this.motion, this.root, this.view, dt, time, this.snack);
       this.lampOut = this.own.lit;
-      this.root.updateMatrixWorld(true);
+      settle(this.root);
       this.handAt.copy(this.own.lantern).applyMatrix4(this.root.matrixWorld);
       this.overhead.copy(this.own.load).applyMatrix4(this.root.matrixWorld);
       this.snackAt.copy(this.own.snack).applyMatrix4(this.root.matrixWorld);
@@ -248,13 +251,22 @@ export class Person {
       this.own?.hide();
       this.lampOut = p.lantern && !this.killer && p.status === 'up' && p.carry < 0 && p.grip < 0 && !loose;
       this.pose(p, dt, loose);
-      this.root.updateMatrixWorld(true);
+      settle(this.root);
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5).applyMatrix4(this.root.matrixWorld);
     }
+    this.near();
     this.hang(p, dt);
     if (p.status === 'ghost' && !this.ghost) this.haunt();
     if (p.status !== 'ghost' && this.ghost) this.comeBack();
+  }
+
+  /** Spares the card what nobody sees of them. */
+  private near(): void {
+    const cam = this.watched && !this.first ? this.view?.position : undefined;
+    // Whoever stands close covers much: drawn first, so the card does not colour what is behind them.
+    this.mesh.renderOrder = cam && !this.ghost && cam.distanceTo(this.centre) < 8 ? -3 : 0;
+    this.face.turned(cam && !this.ghost ? cam : undefined, this.bones[HEAD].matrixWorld.elements);
   }
 
   /** Puts what this person carries into their hands, or low in their own view. */

@@ -62,15 +62,19 @@ export class Thicket {
   }
 
   /** `there`: he stands among plants, unseen, and this screen may show the bush he makes. */
-  update(there: boolean, mine: boolean, x: number, y: number, z: number, dt: number, time: number): void {
+  update(there: boolean, mine: boolean, x: number, y: number, z: number, dt: number, time: number, low = false): void {
     const { m, q, s } = this;
     if (there) {
       if (this.flown < 99) this.clear();
       this.root.position.set(x, y, z);
+      // He himself looks over the top of it, or he would see leaves and nobody coming.
+      if (low) this.root.scale.set(1.45, 0.5, 1.45); else this.root.scale.setScalar(1);
+      (this.root.material as THREE.MeshStandardMaterial).emissiveIntensity = low ? 3.2 : 0.5;
       this.grown = Math.min(1, this.grown + dt * 2.5);
     } else if (this.grown > 0.3) {
       this.grown = 0;
       this.flown = 0;
+      this.root.scale.setScalar(1);
       for (const o of this.leaves) {
         const push = 1.6 + Math.random() * 3.4;
         const flat = Math.hypot(o.at.x, o.at.z) || 1;
@@ -82,7 +86,7 @@ export class Thicket {
       }
     } else if (this.flown >= 99) this.grown = 0;
     if (!there && this.flown < 99) this.flown += dt;
-    // From inside he sees it only when it flies apart.
+    // From his own eyes he sees it only when it flies apart.
     this.root.visible = (this.grown > 0 && !mine) || this.flown < LIES;
     if (!this.root.visible) return;
     const flies = this.flown < 99;

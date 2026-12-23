@@ -153,6 +153,9 @@ export class Eye {
   private lift = 0;
   /** Pushed up by a slope behind you, it looks down by as much as keeps you in the picture. */
   private bow = 0;
+  /** The same for your own head, when there is hardly room behind you. */
+  private duck = 0;
+  private capped = false;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
   private cramp = 0;
   private dodged = { o: undefined as Solid | undefined, way: 1 };
@@ -211,7 +214,7 @@ export class Eye {
     const least = (p.role === 'killer' ? 1.7 : 0.95) * (this.back < 1 ? 1.5 : 1);
     // Not on and off again on the edge.
     this.near = far < (this.near ? least + 0.2 : least);
-    return this.near;
+    return this.near || (this.capped && this.back === 1);
   }
 
   /** Somebody else stands where the camera is: nobody wants to see them from within. */
@@ -358,6 +361,12 @@ export class Eye {
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
     const at = big ? min(9, ...world.players.filter((o) => o !== p && o.hiding < 0 && (o.status === 'up' || o.status === 'down') && sin(pose.yaw) * (o.x - p.x) + cos(pose.yaw) * (o.z - p.z) > 0.3).map((o) => hypot(o.x - p.x, o.z - p.z))) : 9;
     this.bow = glide(this.bow, lying || hides ? 0 : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
+    // Squeezed against a wall it nods until head and shoulders are in the picture. A cap at the lower edge is nobody.
+    const under = Math.atan2(eye.y - base - (p.pose === Pose.low ? 0.75 : 1.25), max(0.15, (p.x - eye.x) * sin(pose.yaw) + (p.z - eye.z) * cos(pose.yaw)));
+    this.duck = glide(this.duck, big || lying || hides || p.pose === Pose.swim || this.near ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, 0.44), this.near ? 2.5 : 7);
+    const low = under - this.tilt - this.bow - this.duck;
+    // Where not even that helps it is better not there at all for a moment.
+    this.capped = !big && !lying && !hides && p.pose !== Pose.swim && low > this.camera.fov * (this.capped ? 0.0086 : 0.0095);
     this.dodge(pose.yaw, skip, fresh, dt);
     const kept = this.free(pivot, eye, p, skip);
     if (kept < 1) this.zoom *= kept;
@@ -673,7 +682,7 @@ export class Eye {
   private aim(world: World, p: Player, pose: CameraPose, big: boolean, fresh: boolean, dt: number): void {
     const { eye, lead, back } = this;
     if (back === 0 || p.hiding >= 0 || p.limp > 0) { lead.yaw = lead.pitch = 0; return; }
-    const tilt = this.tilt + this.bow;
+    const tilt = this.tilt + this.bow + this.duck * (1 - smooth(this.square));
     const flat = cos(tilt);
     const yaw = pose.yaw + this.swing * smooth(this.square);
     const [fx, fy, fz] = [sin(yaw) * flat, -sin(tilt), cos(yaw) * flat];
@@ -723,7 +732,7 @@ export class Eye {
     const drift = sway ? back * (1 - this.peep) : 0;
     const beat = (body?.cycle ?? 0) * Math.PI * 2;
     cam.position.y += drift * (sin(time * 0.83) * 0.012 + sin(time * 0.37 + 2) * 0.012 + cos(beat * 2) * (0.012 + 0.01 * this.hunted) * this.gait);
-    const tilt = pose.pitch + (this.tilt + this.bow - pose.pitch) * back;
+    const tilt = pose.pitch + (this.tilt + this.bow + this.duck * (1 - smooth(this.square)) - pose.pitch) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
     TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22 + drift * (sin(time * 0.61) * 0.003 + sin(time * 1.9) * 0.004 * this.hunted), pose.yaw + this.swing * smooth(this.square) * back + Math.PI + drift * sin(time * 0.43 + 1) * 0.004 + sin(time * 41) * jolt * 0.22,

@@ -461,6 +461,16 @@ export class Face {
     if (skin.visible) this.flesh(look);
   }
 
+  /** Seen from well behind, the head hides the eyes: then they are neither drawn nor worked out. A killer's float in the dark. */
+  turned(cam: THREE.Vector3 | undefined, head: ArrayLike<number>): void {
+    let shows = true;
+    if (cam && !this.body.outfit.eyes.glow) {
+      const [x, y, z] = [cam.x - head[12], cam.y - head[13], cam.z - head[14]];
+      shows = x * head[8] + y * head[9] + z * head[10] > -0.85 * hypot(x, y, z);
+    }
+    this.ball.visible = shows;
+  }
+
   /** Gives back what only this face has. The ovals at rest belong to everybody with this look. */
   dispose(): void {
     this.ball.geometry = this.rest;

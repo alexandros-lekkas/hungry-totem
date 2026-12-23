@@ -100,6 +100,7 @@ export class Poof {
   private quick = false;
   private age = 99;
   private own = false;
+  private behind = false;
   private at = new THREE.Vector3();
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -129,12 +130,13 @@ export class Poof {
     this.smoke.visible = this.paper.visible = false;
   }
 
-  /** `own`: he looks out from the middle of it, so it stays at the edges. */
-  burst(x: number, y: number, z: number, own: boolean, quick: boolean, warm: number): void {
+  /** `own`: he looks out from the middle of it, so it stays at the edges. `behind`: he sees himself from behind, and past it whoever he is about to strike. */
+  burst(x: number, y: number, z: number, own: boolean, quick: boolean, warm: number, behind = false): void {
     this.age = 0;
     this.quick = quick;
     (this.smoke.material as THREE.ShaderMaterial).uniforms.warm.value = warm;
     this.own = own;
+    this.behind = behind;
     this.at.set(x, y, z);
     this.puffs = Array.from({ length: PUFFS }, (_, i) => {
       // Winds up from the feet to over his hat, so no piece of him looks out.
@@ -161,8 +163,9 @@ export class Poof {
       const mid = (this.near.material as THREE.ShaderMaterial).uniforms.mid.value as THREE.Vector3;
       if (this.own) mid.set(0, 0, -1.6).applyMatrix4(cam.matrixWorld);
       else mid.set(at.x, at.y + 1.2, at.z).lerp(cam.position, Math.min(0.5, 1 / Math.max(0.1, cam.position.distanceTo(at))));
-      const holds = this.quick ? 0.13 : 0.24;
-      const lasts = HANGS - (this.quick ? 0.15 : 0);
+      const holds = this.behind ? (this.quick ? 0.07 : 0.12) : this.quick ? 0.13 : 0.24;
+      const thin = this.behind ? 0.62 : 1;
+      const lasts = this.behind ? 0.42 : HANGS - (this.quick ? 0.15 : 0);
       const grow = Math.min(1, age / (this.quick ? 0.06 : 0.09));
       const [tx, tz] = [cam.position.x - at.x, cam.position.z - at.z];
       const away = Math.hypot(tx, tz) || 1;
@@ -179,7 +182,7 @@ export class Poof {
         const front = i < 5;
         const [ox, oz] = front ? [(tx / away) * 0.75, (tz / away) * 0.75] : [o.x, o.z];
         const [x, y, z] = [at.x + ox + o.out.x * drift * (this.quick ? 1.7 : 1), at.y + (front ? 0.35 + i * 0.62 : o.y) + o.out.y * drift * 0.8, at.z + oz + o.out.z * drift * (this.quick ? 1.7 : 1)];
-        return { x, y, z, r: (front ? 0.95 : o.r * 1.45) * grow * (1 + 0.35 * drift), solid: front ? Math.max(0, 1 - go / (this.quick ? 0.12 : 0.34)) : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
+        return { x, y, z, r: (front ? 0.95 : o.r * 1.45) * thin * grow * (1 + 0.35 * drift), solid: front ? (this.behind ? 0 : Math.max(0, 1 - go / (this.quick ? 0.12 : 0.34))) : this.behind && o.y > 1.9 ? 0 : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
       }).sort((a, b) => a.d - b.d);
       // Furthest first, or the near ones would be drawn under them.
       list.forEach((o, n) => {

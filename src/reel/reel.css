@@ -1,0 +1,10 @@
+#reel { position: fixed; inset: 0; z-index: 5; }
+#reel[hidden] { display: none; }
+#reel > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#reel.film { background: #060a12; }
+#reel > .btn { position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
+#reel > .row { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; translate: -50% 0; }
+#reel .btn:disabled { opacity: 1; pointer-events: none; }
+#reel.film > .bar { height: 12px; }
+#reel > .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--ui-lamp); transform-origin: 0 0; transform: scaleX(var(--at, 0)); }
+body.reeling :is(#end, #hud, #menu, #card) { visibility: hidden; }

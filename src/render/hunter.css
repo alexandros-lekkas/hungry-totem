@@ -6,9 +6,9 @@
 /* The world goes dark, the signs do not. */
 #prowl > .rage, #prowl > .ears { z-index: -1; }
 #prowl > .ears { background: radial-gradient(ellipse 62% 62% at center, #02040833 30%, #020408b8 80%, #020408ee 108%); }
-#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(58vw, 640px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; }
+#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(34vw, 380px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; }
 #prowl > .slash path { fill: #e23a26; filter: drop-shadow(0 0 14px #ff2a10aa); }
-#prowl > .slash.on { animation: prowl-cut 0.42s ease-out; }
+#prowl > .slash.on { animation: prowl-cut 0.3s ease-out; }
 @keyframes prowl-cut { 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }
 #prowl > .prey { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); }
 #prowl .prey > div { display: flex; align-items: center; gap: 10px; animation: prowl-in 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }

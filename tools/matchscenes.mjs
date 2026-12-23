@@ -60,6 +60,11 @@ export const MATCH = {
   lie: ['traitor', field(`t.put(f, o.x + 0.4, o.z + 5, 3.1);`)],
   traitorwalk: ['traitor', field(`t.sim().parts[0].holder = -2; ${talk}`)],
   steal: ['traitor', boat('t.sim().parts[1].holder = -2;')],
+  // The totem's bargain (sim/weight.ts): what it asks, twice, what you owe it, and somebody to tell it to.
+  deal: ['survivor', field(`t.put(f, o.x + 1.2, o.z + 6, 3.1); p.hp = 1; ${talk} t.every(() => { p.deal = 1; p.dealTime = 6; }, 20);`)],
+  dealboat: ['survivor', field(`t.every(() => { p.deal = 2; p.dealTime = 6; }, 20);`)],
+  owes: ['survivor', field(`t.put(f, o.x + 0.4, o.z + 7, 3.1); p.role = 'traitor'; t.every(() => { p.deal = 3; p.mark = 1; }, 20);`)],
+  confess: ['survivor', field(`t.put(f, o.x + 0.2, o.z + 1.7, 3.1); p.role = 'traitor'; t.sim().weight.acts.push({ what: 'told', by: p.id, to: 2, at: 1 }); t.every(() => { p.deal = 4; t.sim().weight.glow[p.id] = 2; }, 20);`)],
   wait: ['killer', field('t.world().killerWait = 11;')],
   hunt: ['killer', field('t.world().killerWait = 0; t.look(1);'), 9],
   prey: ['killer', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 2.3, 3.1); t.aim(0, 0.12);`)],
@@ -74,6 +79,7 @@ export const MATCH = {
 export const stage = () => {
   const { session, idleInput, controls } = window.game();
   const timers = [];
+  const role = session.world.players[0].role;
   const quiet = () => { session.bots.think = (p) => idleInput(p.aim); const s = t.sim().story; s?.next.clear(); };
   t.me = () => t.world().players[0];
   t.look = () => undefined;
@@ -88,7 +94,8 @@ export const stage = () => {
     const c = t.place('camp');
     const w = t.world();
     Object.assign(w, { killerWait: 600, engine: 0, sailing: 0, phase: 'play', bloodMoon: false, time: 60 });
-    w.players.forEach((p, n) => t.put(p, c.x + 60 + n * 2, c.z + 60, 0, { status: 'up', hp: 3, food: 0, carry: -1, grip: -1, heldBy: -1, stun: 0, limp: 0, snared: 0, trick: 0, hold: 0, bleed: 0, stamina: 100, tired: false }));
+    w.players[0].role = role;
+    w.players.forEach((p, n) => t.put(p, c.x + 60 + n * 2, c.z + 60, 0, { status: 'up', deal: 0, dealTime: 0, mark: 0, grace: 0, hp: 3, food: 0, carry: -1, grip: -1, heldBy: -1, stun: 0, limp: 0, snared: 0, trick: 0, hold: 0, bleed: 0, stamina: 100, tired: false }));
     w.items.forEach((i, n) => { if (i.holder !== -3) t.drop(i, c.x + 30 + n * 2, c.z + 75); });
     // The totem and the island keep to themselves, so that a state holds only what it asks for.
     t.every(() => { w.time = 60; t.sim().story?.quiet.fill(1e9); }, 200);
@@ -101,7 +108,7 @@ export const stage = () => {
 export const lookMatch = () => {
   const NAMES = { '.slot': 'part', '.face': 'friend', '#map': 'map', '#here': 'place', '#redmoon': 'moon', '#state > *, #state .seats': 'state', '#news': 'news', '#tip': 'talk', '#hearts i': 'heart', '#bag img': 'food', '#trick > div': 'trick', '#stamina': 'breath', '#hint': 'hint',
     '#marks .mark > div': 'mark', '#marks .mark > small': 'metres', '#signs .cue > div': 'sign', '#signs .cue kbd': 'key', '#signs .cue em': 'badge', '#signs .cue u': 'lack', '#signs .cue p > *': 'more', '#cross.hold > svg': 'helped', '#prowl .prey > div': 'cut', '#prowl .tell > div': 'tell',
-    '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name' };
+    '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#bargain button': 'card', '#bargain .owes': 'owes', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name' };
   const seen = (e) => {
     if (!e.checkVisibility({ visibilityProperty: true })) return false;
     for (let o = e; o && o.id !== 'hud' && o !== document.body; o = o.parentElement) if (Number(getComputedStyle(o).opacity) < 0.12) return false;

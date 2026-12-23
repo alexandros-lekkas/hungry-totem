@@ -185,6 +185,7 @@ const lookSmall = ([top = 0, right = 0, bottom = 0, left = 0]) => {
     if (size < 12) bad.push(`tiny words ${size.toFixed(1)}: ${name(e)}`);
     if (out(r) && !e.closest('#settings, #marks, #tags')) bad.push(`words in the notch: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
   }
+  for (const e of document.querySelectorAll('#hud kbd')) if (seen(e) && e.textContent.trim() && e.getBoundingClientRect().width > 3) bad.push(`a key by touch: ${e.textContent}`);
   return [...new Set(bad)];
 };
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';

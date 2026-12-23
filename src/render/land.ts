@@ -228,6 +228,7 @@ class Crowd {
         mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(shade[0], shade[1]);
         mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, index!.count - shade[1]);
       }
+      mesh.userData.all = level ? new Float32Array() : this.matrices;
       this.meshes.push(mesh);
     }
   }

@@ -32,6 +32,7 @@ import { Bargain } from './render/weight';
 import { icon, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
+import { Door } from './reel/door';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
 import { codeIn, mindBack, watchPhone } from './phone';
@@ -55,6 +56,9 @@ const sound = new Sound();
 const waiting = new Loading();
 /** The live sets behind the menu, the room and the results. */
 const stage = new Stage(view);
+
+/** The best moments, after a match. */
+const reel = new Door(view, sound, $('again'));
 
 let session: Session | undefined;
 let lobby: Lobby | undefined;
@@ -139,6 +143,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   playing = false;
   finished = false;
   controls.unlock();
+  reel.close();
   session = undefined;
   alone();
   $('note').textContent = note;
@@ -152,8 +157,10 @@ const same = (next: Session) => playing && !loading && !!session && session.me =
 async function play(next: Session): Promise<void> {
   const mended = same(next);
   session = next;
+  next.tape = reel.tape;
   next.frame(1);
   if (mended) return;
+  reel.close();
   next.takeEvents();
   begun(next.world);
   playing = true;
@@ -305,6 +312,7 @@ function finish(): void {
   $('again').hidden = !!lobby && !lobby.hosting;
   $('hold2').hidden = !$('again').hidden;
   sound.play(won ? 'win' : 'lose');
+  void reel.offer();
 }
 
 // --- The clock ---------------------------------------------------------------------------
@@ -368,6 +376,7 @@ function draw(now: number): void {
     signs();
     return;
   }
+  if (reel.step(now)) return;
   session.frame(Math.min(1, Math.max(0, owed + Math.min(0, now - clock) / 1000) / TICK), now);
   const { world, me } = session;
   const seen = asSeen(world, me);
@@ -708,7 +717,7 @@ if (invited.length === 5) {
   }
 } else void comeback.listen();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp(), 200);
 // The copy for playing offline is the whole game: on a slow line it waits until the menu and its people have come.

@@ -70,3 +70,23 @@ html { overscroll-behavior: none; }
 }
 /* Muting a friend: as easy to hit as the rest. */
 .fingers .signs .hush::after { inset: -8px; }
+
+/* The first night upright: what the totem says stands under the parts, beside the pause button, and the hearts under it. */
+@media (orientation: portrait) {
+  .fingers #hud[data-night] #top { left: var(--edge); right: calc(var(--right) + 58px); top: calc(max(8px, env(safe-area-inset-top)) + 58px); width: auto; max-width: none; transform: none; }
+  .fingers #hud[data-night] #status { top: calc(max(12px, env(safe-area-inset-top)) + 140px); }
+}
+
+/* The totem's offer by touch: two cards between stick and buttons, or above them, and nothing round them but its words. */
+.fingers #hud #bargain .offer::after { width: 100%; height: 6px; bottom: -14px; }
+.fingers #hud:has(#bargain .offer:not([hidden])) #thumbs :is(.lamp, .say, .toss, .trick, .jump) { visibility: hidden; }
+.fingers #hud:has(#bargain .offer:not([hidden])) #thumbs .stop { top: var(--t); right: var(--r); }
+@media (orientation: portrait) {
+  .fingers #hud #bargain .offer { bottom: 200px; }
+  .fingers #hud:has(#bargain .offer:not([hidden])) #top { left: var(--edge); right: calc(var(--right) + 58px); top: max(10px, env(safe-area-inset-top)); width: auto; max-width: none; transform: none; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .fingers #hud #bargain .offer { bottom: max(34px, calc(env(safe-area-inset-bottom) + 20px)); }
+}
+/* What you owe: above the trick's button, not on it. */
+@media (orientation: portrait) { .fingers #hud #bargain .owes { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 168px); } }

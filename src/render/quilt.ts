@@ -33,6 +33,7 @@ export class Quilt {
     for (const { lists: [list], first } of pieces) for (let k = 0; k < list.length; k++) index[at++] = list[k] + first;
     g.setIndex(new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage));
     this.mesh = new THREE.Mesh(g, material);
+    this.mesh.userData.pieces = pieces;
     // Its pieces are looked at one by one.
     this.mesh.frustumCulled = false;
   }

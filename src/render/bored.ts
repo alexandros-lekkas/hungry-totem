@@ -307,7 +307,7 @@ export class Maw {
     const opens = OPENS - MOVED;
     const stands = STANDS - MOVED;
     // The column stands high, so it is seen over bushes from afar.
-    if (b.root.visible) b.draw({ reach: step(opens - 0.45, opens + 0.05, s) - 1.25 * step(opens + 0.75, stands + 0.35, s), shut: 0.2 + 0.35 * step(opens, opens + 0.5, s), torn: step(0, opens, s) * (1 - step(HEALS - 3, HEALS, s)), hop: 0.5 * step(0, 0.3, s) + 0.5 * step(opens - 0.2, opens, s) - step(stands - 0.3, stands + 0.2, s), fume: (own ? 0.3 : 1) * step(0, 0.35, s) * (1 - step(stands, stands + 1.8, s)), tall: own ? 0.7 : 3.1, room: own ? 1.8 : 1.25, wide: own ? 2.4 : 1, glow: step(0, 0.5, s) * (1 - step(stands, stands + 1.6, s)) }, cam, time);
+    if (b.root.visible) b.draw({ reach: step(opens - 0.45, opens + 0.05, s) - 1.25 * step(opens + 0.75, stands + 0.35, s), shut: 0.2 + 0.35 * step(opens, opens + 0.5, s), torn: step(0, opens, s) * (1 - step(HEALS - 3, HEALS, s)), hop: 0.5 * step(0, 0.3, s) + 0.5 * step(opens - 0.2, opens, s) - step(stands - 0.3, stands + 0.2, s), fume: (own ? 0.3 : mine ? 0.6 : 1) * step(0, 0.35, s) * (1 - step(stands, stands + 1.8, s)), tall: own ? 0.7 : mine ? 1.9 : 3.1, room: own ? 1.8 : 1.25, wide: own ? 2.4 : 1, glow: step(0, 0.5, s) * (1 - step(stands, stands + 1.6, s)) }, cam, time);
     const live = t > 0 && t < STANDS ? 1 : 0;
     const where = this.there ? b.at : a.at;
     if (live) this.quake = 0.62 * max(0, 1 - Math.hypot(cam.position.x - where.x, cam.position.z - where.z) / 26);

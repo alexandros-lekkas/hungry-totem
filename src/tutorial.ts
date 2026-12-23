@@ -264,7 +264,7 @@ export class Tutorial {
       edge = s.behind || Math.abs(x) > rx;
       if (edge) [x, y] = [x / out, clamp(y / out, -h * 0.3, ry)];
       // Right in front of your nose it stays where you can read it.
-      else y = clamp(y, -h * 0.5, ry);
+      else y = clamp(y, -h * (this.touch && h > w ? 0.3 : 0.5), ry);
       // On a phone on its side it keeps off the thumb's buttons.
       if (edge && this.touch && w > h && x > 0) [x, y] = [Math.min(x, w - 200), Math.min(y, h - 150)];
       if (edge && since < (HURRY.includes(step) ? 0.8 : LOST)) el.hidden = true;

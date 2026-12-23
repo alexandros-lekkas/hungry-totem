@@ -34,6 +34,8 @@ export class Guises {
   private up = 99;
   private eyes: THREE.Group;
   private glow = 0;
+  /** Metres he sinks into his bush, on his own screen. */
+  crouch = 0;
   private size?: Map<Person, number>;
 
   constructor() {
@@ -66,8 +68,17 @@ export class Guises {
     this.thicket.clear();
     this.maw.clear();
     this.up = 99;
-    this.glow = 0;
+    this.glow = this.crouch = 0;
     this.balloon.visible = this.eyes.visible = false;
+  }
+
+  /** Another place or another time, as in a film: he is as he is, without a puff. */
+  cut(): void {
+    this.size?.forEach((usual, person) => person.root.scale.setScalar(usual));
+    this.size = this.was = undefined;
+    this.turning = this.up = 99;
+    this.poof.clear();
+    this.thicket.clear();
   }
 
   /** `world` is what this screen may show, `real` what is so. Changes who stands in the killer's place. */
@@ -82,7 +93,7 @@ export class Guises {
     if (changed) {
       const near = Math.hypot(camera.position.x - k.x, camera.position.z - k.z);
       // Lanterns light it: his own as a friend, and that of whoever looks.
-      this.poof.burst(k.x, k.y, k.z, own, !masked(k), Math.max(own || masked(k) ? 0.4 : 0.25, 0.75 - near * 0.06));
+      this.poof.burst(k.x, k.y, k.z, own, !masked(k), Math.max(own || masked(k) ? 0.4 : 0.25, 0.75 - near * 0.06), i === me && !first);
       this.turning = 0;
       this.swapAt = own ? 0 : masked(k) ? SWAP_IN : SWAP_OUT;
       if (!masked(k)) {
@@ -109,6 +120,8 @@ export class Guises {
       }
       this.worn = face;
     }
+    // On his own screen he crouches in the bush, hair and shoulders out of the leaves, and rises when he leaps.
+    this.crouch += ((k.guise === UNSEEN && i === me && !first ? 1.35 : 0) - this.crouch) * (1 - Math.exp(-(k.guise === UNSEEN ? 7 : 16) * dt));
     // Down into the smoke, and up out of it a little too tall.
     if (!own && this.turning < this.swapAt + POP + 0.1) {
       const t = this.turning;
@@ -125,7 +138,7 @@ export class Guises {
     if (real.phase !== 'play') return this.sweep();
     this.poof.update(dt, camera);
     this.maw.update(real.phase === 'play' ? k : undefined, i === me, own, camera, dt, time);
-    this.thicket.update(k.guise === UNSEEN && real.phase === 'play', i === me, k.x, k.y, k.z, dt, time);
+    this.thicket.update(k.guise === UNSEEN && real.phase === 'play', own, k.x, k.y, k.z, dt, time, i === me);
     const cam = camera.position;
     this.up += dt;
     this.balloon.visible = this.up < LIFT;

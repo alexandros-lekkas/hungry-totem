@@ -9,6 +9,7 @@ import { STRIKE, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
+import type { Tape } from '../reel/tape';
 import { saveGame, type Saved } from '../sim/save';
 import {
   MOST_INPUTS, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
@@ -27,6 +28,8 @@ export interface Session {
   takeEvents(): GameEvent[];
   /** Seconds since the host was last heard. Always 0 for the host. */
   readonly silence: number;
+  /** Is given all that this browser is told, for the best moments after the match (src/reel). */
+  tape?: Tape;
 }
 
 /** Further than this in one go is a jump to another place, not a movement. */
@@ -40,7 +43,7 @@ type Place = { x: number; y: number; z: number };
 const far = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) > JUMP;
 
 /** Puts `out` part of the way from one moment to the next. */
-function between(out: Player, a: Player, b: Player, t: number): void {
+export function between(out: Player, a: Player, b: Player, t: number): void {
   Object.assign(out, b);
   if (far(a, b)) return;
   for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'speed'] as const) out[key] = mix(a[key], b[key], t);
@@ -118,6 +121,7 @@ const QUEUE_MOST = 60;
 
 /** Runs the real match. Used for practice and by whoever hosts. */
 export class HostSession implements Session {
+  tape?: Tape;
   readonly silence = 0;
   readonly game: Game;
   readonly world: World;
@@ -275,7 +279,7 @@ export class HostSession implements Session {
     if (this.past.length > LATE_MOST + 1) this.past.shift();
     for (const e of game.events) {
       this.bots.hear(e);
-      if (mayHear(e, game.world.players[this.me], game.world)) this.mine.push(e);
+      if (mayHear(e, game.world.players[this.me], game.world)) { this.mine.push(e); this.tape?.hear(e); }
       for (const remote of this.remotes.values()) {
         if (mayHear(e, game.world.players[remote.seat], game.world)) remote.unheard.push({ n: ++remote.events, tick: this.ticks, e });
       }
@@ -332,15 +336,17 @@ export class HostSession implements Session {
   }
 
   private broadcast(): void {
-    if (!this.remotes.size) return;
+    if (!this.remotes.size && !this.tape) return;
     const { world } = this.game;
     const info = this.about;
+    const common = packCommon(world);
+    this.tape?.take(packFrame(world, this.me, common), info, this.ticks, this.me);
+    if (!this.remotes.size) return;
     const text = JSON.stringify(info);
     if (text !== this.info) {
       this.info = text;
       this.tell(info);
     }
-    const common = packCommon(world);
     for (const [peer, remote] of this.remotes) {
       const n = ++remote.n;
       const frame = packFrame(world, remote.seat, common);
@@ -437,6 +443,7 @@ interface Moment { time: number; world: Shared }
 
 /** Follows a match that a friend's browser is running. */
 export class GuestSession implements Session {
+  tape?: Tape;
   readonly world: World;
   /** For measuring the connection: how far off my own guesses were, in metres, and bytes received. */
   readonly stats = { fixes: [] as number[], bytes: 0, snaps: 0, broken: 0 };
@@ -535,8 +542,10 @@ export class GuestSession implements Session {
       if (e.n <= this.heard) continue;
       this.heard = e.n;
       this.events.push(e);
+      this.tape?.hear(e.e);
     }
     this.events.splice(0, this.events.length - EVENTS_KEPT);
+    this.tape?.take(snap.frame, this.info, snap.tick, this.me);
 
     // Take the host's word for where I was, then replay the keys it has not seen yet.
     const { x, y, z } = this.self;
@@ -647,7 +656,7 @@ export class GuestSession implements Session {
   }
 }
 
-function drift<T extends Place & { q: Player['q'] }>(out: T, a: T, b: T, t: number): void {
+export function drift<T extends Place & { q: Player['q'] }>(out: T, a: T, b: T, t: number): void {
   Object.assign(out, b);
   if (far(a, b)) return;
   Object.assign(out, { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t) });

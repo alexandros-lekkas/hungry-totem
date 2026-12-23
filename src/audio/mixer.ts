@@ -93,6 +93,10 @@ export class Mixer {
   private muffle: BiquadFilterNode;
   private thin: BiquadFilterNode;
   private volume: GainNode;
+  /** Down while a friend speaks: steps and blows as well, or nobody would hear a word in a chase. */
+  private below: GainNode;
+  /** Everything as it is heard, before the volume. */
+  private whole: AudioNode;
   /** The layers of the night, apart from everything that happens in it. */
   private air: GainNode;
   /** Under a roof the night comes in through the door: all of it duller, not only quieter. */
@@ -139,7 +143,9 @@ export class Mixer {
     const trim = gain(db(-3));
     const safety = new WaveShaperNode(ctx, { curve: ceiling(), oversample: light ? 'none' : '2x' });
     this.volume = gain(0);
-    sum.connect(limit).connect(trim).connect(safety).connect(this.volume).connect(ctx.destination);
+    this.whole = safety;
+    this.below = gain();
+    sum.connect(this.below).connect(limit).connect(trim).connect(safety).connect(this.volume).connect(ctx.destination);
     this.his = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' });
     if (light) this.his.connect(this.bus.world);
     else {
@@ -159,6 +165,13 @@ export class Mixer {
     this.far.connect(this.rooms.night);
     this.wet.night.connect(this.muffle);
     this.wet.room.connect(this.muffle);
+  }
+
+  /** A second way out, for a film of the best moments (src/reel). */
+  tap(): { stream: MediaStream; end(): void } {
+    const out = (this.ctx as AudioContext).createMediaStreamDestination();
+    this.whole.connect(out);
+    return { stream: out.stream, end: () => this.whole.disconnect(out) };
   }
 
   get now(): number {
@@ -214,7 +227,14 @@ export class Mixer {
   private tint = 0;
   private ducks: { to: number; from: number; until: number }[] = [];
 
-  /** Everything steady steps back for as long as a friend is speaking. What the killer does stays as loud as it was. */
+  /** All of the game under a voice. Down at once, up again slowly, so it does not pump between two words. */
+  beneath(to: number): void {
+    this.below.gain.setTargetAtTime(to, this.now, to < this.under ? 0.05 : 0.35);
+    this.under = to;
+  }
+  private under = 1;
+
+  /** Everything steady steps back for as long as a friend is speaking. */
   lean(to: number): void {
     this.rest = to;
     this.settle(to < 1 ? 0.05 : 0.3);

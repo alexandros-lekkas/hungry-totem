@@ -57,8 +57,8 @@ interface InstallEvent extends Event { prompt(): Promise<unknown>; userChoice: P
 const $ = (id: string) => document.getElementById(id)!;
 const make = (tag: string, id: string, html = '', className = '') => Object.assign(document.createElement(tag), { id, innerHTML: html, className });
 
-/** A phone on its side with the game all over it. */
-const PHONE = '<span class="handy"><img src="/art/icon-180.png" alt="" /></span>';
+/** The app as it will look among the others. */
+const APP = '<span class="app"><img src="/art/icon-180.png" alt="" /></span>';
 const drawn = (inside: string) => `<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${inside}</g></svg>`;
 /** As Apple draws them, because that is what has to be found. */
 const MORE = drawn('<g fill="currentColor" stroke="none"><circle cx="12" cy="24" r="3.6"/><circle cx="24" cy="24" r="3.6"/><circle cx="36" cy="24" r="3.6"/></g>');
@@ -74,7 +74,7 @@ export class Whole {
   readonly way: Way;
   private install?: InstallEvent;
   private button = make('button', 'whole', icon('whole'), 'btn round') as HTMLButtonElement;
-  private sign = make('div', 'offer', `<button class="take" aria-label="Add to Home Screen">${PHONE}<b>${icon('plus')}</b></button><button class="shut" aria-label="Close">${icon('close')}</button>`, 'hang');
+  private sign = make('div', 'offer', `<button class="take" aria-label="Add to Home Screen">${APP}<b>${icon('plus')}</b></button><button class="shut" aria-label="Close">${icon('close')}</button>`, 'hang');
   private guide?: HTMLElement;
   private invited = false;
 
@@ -155,7 +155,7 @@ export class Whole {
       const version = versionOf(this.ua);
       // Since iOS 26 the button hides behind three dots, or not, as people have set it. Before, it stood in the bar.
       const dots = this.way === 'safari' && version >= 26;
-      this.guide = make('div', 'guide', `<div class="board">${PHONE}<ol><li>${dots ? `<span class="key-ios small">${MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
+      this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
       // There its place is known: below, or at the top right of a phone on its side.
       if (this.way === 'safari' && version && version < 26) this.guide.append(make('i', '', DOWN, 'here'));
       this.guide.setAttribute('role', 'dialog');

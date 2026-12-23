@@ -4,6 +4,8 @@ import type { Post } from './post';
 import { quality } from './quality';
 
 export class Fit {
+  /** Set while a film is made: this many pixels, and no judging how fast the machine is. */
+  size?: [number, number];
   private done = -1;
   private frame = 0;
   private mark: WebGLSync | null = null;
@@ -12,10 +14,10 @@ export class Fit {
 
   /** The page has a new size, or the picture gets more or fewer pixels. */
   resize(): void {
-    const { innerWidth: w, innerHeight: h } = window;
+    const [w, h] = this.size ?? [innerWidth, innerHeight];
     const { shadow, samples } = quality.now;
     this.done = quality.version;
-    this.renderer.setPixelRatio(quality.ratio(w, h));
+    this.renderer.setPixelRatio(this.size ? 1 : quality.ratio(w, h));
     this.renderer.setSize(w, h, false);
     const { post, moon } = this;
     if (post && post.scene.samples !== samples) {
@@ -55,8 +57,8 @@ export class Fit {
 
   /** Once for each frame of a match, before anything is drawn. */
   update(dt: number, busy: number): void {
-    quality.frame(dt, busy);
-    if (this.frame % 12 === 0) this.clock();
+    if (!this.size) quality.frame(dt, busy);
+    if (!this.size && this.frame % 12 === 0) this.clock();
     if (this.done !== quality.version) this.resize();
     // People move a few centimetres between two shadows, which nobody sees.
     if (this.frame++ % quality.now.every === 0) return;
