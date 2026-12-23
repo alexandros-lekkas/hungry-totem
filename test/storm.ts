@@ -302,6 +302,8 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
     }
     // Everybody comes to their senses: from anywhere it got to, the match can still be played to its end.
     const from = w().time;
+    // Really computer players: friends leave the lock to people, and would wait for each other for ever.
+    for (const p of w().players) p.bot = true;
     while (w().phase !== 'over' && w().time < from + finish) step((p) => bots.think(p));
     if (finish >= 900 && w().phase !== 'over') fault('never ends', `after ${Math.round(w().time)} s, parts ${game.parts.map((i) => `${i.kind} ${i.holder} (${i.x.toFixed()}, ${i.y.toFixed(1)}, ${i.z.toFixed()}) stuck ${i.stuck.toFixed()} lost ${i.lost.toFixed()}`).join(', ')}; ${w().players.map((p) => `${p.role} ${p.status} hiding ${p.hiding} ${near(p)}`).join(', ')}`);
   } catch (e) {
