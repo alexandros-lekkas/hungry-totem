@@ -245,7 +245,8 @@ export class View {
     this.names = world.players.map((p) => nameTag(p.id === me ? '' : p.name, p.look));
     this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
     this.guises.begin();
-    this.match.add(this.guises.root);
+    // Not in `match`: it lies at the middle of the island, and mistHides would take it away far from there.
+    this.scene.add(this.guises.root);
     this.night = nightScene(world);
     // Not with the loose things, which the mist hides when their middle is far away: this moves about inside.
     if (this.night) this.scene.add(this.night.root);
