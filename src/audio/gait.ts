@@ -80,8 +80,8 @@ export class Gait {
 }
 
 /** Picks whose steps are heard: the nearest few, and whoever is heard already stays a little longer. */
-export function choose(gaits: (Gait | undefined)[], now: number, hunts: boolean): void {
+export function choose(gaits: (Gait | undefined)[], now: number, hunts: boolean, more = 0): void {
   const walking = gaits.filter((g): g is Gait => !!g && now - g.last < STOPPED);
   const score = (g: Gait) => g.away - (g.heard ? 2 : 0);
-  walking.sort((a, b) => score(a) - score(b)).forEach((g, i) => { g.heard = i < HEARD + (hunts ? 1 : 0); });
+  walking.sort((a, b) => score(a) - score(b)).forEach((g, i) => { g.heard = i < HEARD + (hunts ? 1 : 0) + more; });
 }

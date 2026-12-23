@@ -26,6 +26,21 @@
 #prowl .prey .done .person { filter: grayscale(0.8) brightness(0.6); }
 @keyframes prowl-in { from { transform: scale(0.4); opacity: 0; } }
 @keyframes prowl-torn { 0% { transform: scale(2) rotate(-18deg); filter: brightness(2); } }
+/* His ear: crossed out while he moves, a ring that fills once he stands. */
+#prowl > .hark { position: absolute; left: 50%; bottom: 142px; width: 58px; height: 58px; margin-left: -29px; opacity: 0; transition: opacity 0.25s; }
+#prowl > .hark > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#prowl > .hark > :nth-child(2) { inset: 12px; width: 34px; height: 34px; }
+#prowl > .hark circle { fill: #0a0d10a0; stroke: #f3ecdc40; stroke-width: 4; }
+#prowl > .hark .on { fill: none; stroke: #ffb25e; stroke-linecap: round; stroke-dasharray: var(--full, 0) 200; transform: rotate(-90deg); transform-origin: center; }
+#prowl > .hark .cut { opacity: 0; }
+#prowl > .hark .cut path { stroke: #e2503a; stroke-width: 5; stroke-linecap: round; }
+#prowl > .hark span { inset: auto; left: 50%; bottom: 66px; width: auto; height: auto; transform: translateX(-50%); white-space: nowrap; color: #f3ecdc; font: 400 26px/1 var(--ui-cut, inherit); text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity 0.3s; }
+#prowl > .hark:is([data-state='fills'], [data-state='hears']) { opacity: 1; }
+#prowl > .hark[data-state='deaf'] { opacity: 0.62; }
+#prowl > .hark[data-state='deaf'] .on { opacity: 0; }
+#prowl > .hark[data-state='deaf'] .cut { opacity: 1; }
+#prowl > .hark[data-word='true'] { opacity: 1; }
+#prowl > .hark[data-word='true'] span { opacity: 1; }
 #prowl > .tell { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); }
 #prowl .tell > div { display: flex; align-items: center; gap: 10px; color: #f3ecdc; font: 400 26px/1 var(--ui-cut, inherit); text-shadow: 0 2px 6px #000; animation: prowl-in 0.25s ease-out; }
 #prowl .tell :is(svg, img) { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 2px 4px #0009); }
@@ -36,7 +51,7 @@
 @keyframes prowl-tap { 50% { transform: scale(0.86); } }
 @media (prefers-reduced-motion: reduce) { #prowl .up, #prowl .tell * { animation: none !important; } }
 @media (max-width: 700px), (max-height: 500px) {
-  #prowl .tell > div { font-size: 20px; }
+  #prowl .tell > div, #prowl > .hark span { font-size: 20px; }
   #prowl .tell :is(b, i, .person) { width: 36px; height: 36px; }
 }
 

@@ -6,7 +6,8 @@ import { IN_BOAT, KILLER_WAIT, isPart, type Player, type World } from './game';
 import { masked } from './gimmick';
 import { cos, sin } from './exact';
 import { dist } from './island';
-import { Pose, canTouch, runs } from './move';
+import { Pose, canTouch } from './move';
+import { carries } from './noise';
 import { barred } from './vaults';
 
 /** A miss: this much longer until the next blow, and heavy feet meanwhile. */
@@ -85,10 +86,5 @@ export class Prowl {
   }
 }
 
-/** How far off he hears each of them when he stands still. Whoever stays quiet, low or hidden is only heard close by. */
-export function carries(w: World, q: Player): number {
-  if (q.role === 'killer' || q.status !== 'up') return 0;
-  const far = q.hiding >= 0 ? 7 : q.pose === Pose.low || q.speed < 0.5 ? 12 : q.pose === Pose.swim ? 24 : runs(q) ? 44 : 28;
-  return far * (1 + 0.35 * anger(w));
-}
+export { carries };
 export const hears = (w: World, k: Player, q: Player) => dist(k, q) < carries(w, q);

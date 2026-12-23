@@ -1,5 +1,5 @@
 /**
- * What only the killer sees: hearts he hears while he stands still, what his trick does, how to get up again,
+ * What only the killer sees: whom he hears while he stands still (echo.ts), what his trick does, how to get up again,
  * and what his blow did. Everything comes from what his browser knows anyway. The rules are in sim/prowl.ts.
  */
 import { runs } from '../sim/move';
@@ -8,11 +8,14 @@ import './hunter.css';
 import { LEAVES } from './leaves';
 import { face, hasIcon, icon } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
-import { clamp, dist } from '../sim/island';
+import { clamp, dist, landHeight } from '../sim/island';
+import { treads } from '../sim/noise';
 import { anger, carries, waking } from '../sim/prowl';
+import { did, knows } from '../known';
 import { capOf, type Deed } from '../settings';
 import { lush, masked } from '../sim/gimmick';
 import { ARMED, MOVED, OPENS, STANDS } from '../sim/bored';
+import { Echoes, Kind } from './echo';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -21,29 +24,12 @@ const LAMP = new THREE.Color('#ffb25e');
 /** What caught them. */
 const TOOL: Record<KillerLook, string> = { fisherman: 'hook', clown: 'gift', hermit: 'snare' };
 
-/** A heart drawn soft, so it says who is near but not exactly where. */
-function heartMap(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, 128, 128);
-  for (const [blur, light] of [[16, 0.5], [6, 0.8]] as const) {
-    g.shadowColor = `rgba(255,255,255,${light})`;
-    g.shadowBlur = blur;
-    // Only the shadow is drawn: the shape itself lies outside.
-    g.shadowOffsetX = 400;
-    g.beginPath();
-    g.moveTo(64 - 400, 92);
-    g.bezierCurveTo(20 - 400, 62, 30 - 400, 34, 48 - 400, 34);
-    g.bezierCurveTo(58 - 400, 34, 64 - 400, 42, 64 - 400, 48);
-    g.bezierCurveTo(64 - 400, 42, 70 - 400, 34, 80 - 400, 34);
-    g.bezierCurveTo(98 - 400, 34, 108 - 400, 62, 64 - 400, 92);
-    g.fillStyle = '#fff';
-    g.fill();
-  }
-  return new THREE.CanvasTexture(c);
-}
+/** For this long the first time, one friend's steps alone show him what hearing looks like. */
+const EXAMPLE = 8;
+/** Seconds between two shapes of the same person. */
+const APART = 0.42;
+
+interface Heard { off: THREE.Vector3; shown: number; foot: number; way: number; x: number; z: number; walked: number; voiceIn: number; stoodAt: number }
 
 /** Lanterns of the others, seen by him: the mist carries them far, and they shiver when he is close. */
 export function preyLamps(world: World, me: number, at: (i: number) => { x: number; y: number; z: number } | undefined, cam: { x: number; z: number }, time: number): Glow[] {
@@ -59,29 +45,27 @@ export function preyLamps(world: World, me: number, at: (i: number) => { x: numb
 
 export class Hunter {
   private box = document.createElement('div');
-  private hearts: { sprite: THREE.Sprite; beat: number; off: THREE.Vector3; shown: number }[] = [];
+  private echoes = new Echoes();
+  private folk: Heard[] = [];
+  /** He stands still long enough: he hears. The ears of audio.ts follow it. */
+  hears = false;
+  private example = -1;
+  private exampleFor = 0;
+  private spell = 0;
   private still = 0;
   private level = 0;
   private hp: number[] = [];
   private cache = new Map<string, string>();
   private lonely = 0;
-  private heardOnce = 0;
   private slashUntil = 0;
   private snared: number[] = [];
   private lay = 0;
 
-  constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
+  constructor(private eye: { above: THREE.Scene; camera: THREE.PerspectiveCamera; talkers: ReadonlySet<number> }, private touch: boolean) {
     this.box.id = 'prowl';
     this.box.hidden = true;
-    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div>';
+    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="hark"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><circle class="on" cx="32" cy="32" r="29" pathLength="100"/></svg>' + icon('ear') + '<svg class="cut" viewBox="0 0 64 64" aria-hidden="true"><path d="M13 51 51 13"/></svg><span>Stand still</span></div><div class="tell"></div>';
     document.getElementById('hud')!.append(this.box);
-    const map = heartMap();
-    for (let i = 0; i < 8; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#ff4a2e', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false }));
-      sprite.renderOrder = 9;
-      sprite.visible = false;
-      this.hearts.push({ sprite, beat: i * 0.37, off: new THREE.Vector3(), shown: 0 });
-    }
   }
 
   begin(world: World, me: number): void {
@@ -89,12 +73,13 @@ export class Hunter {
     this.hp = [];
     this.snared = [];
     this.lay = 0;
-    this.still = this.level = this.lonely = this.heardOnce = this.slashUntil = 0;
-    for (const h of this.hearts) {
-      h.sprite.visible = false;
-      h.shown = 0;
-      if (!h.sprite.parent) this.eye.touchables.scene.add(h.sprite);
-    }
+    this.still = this.level = this.lonely = this.slashUntil = 0;
+    this.hears = false;
+    this.example = -1;
+    this.exampleFor = this.spell = 0;
+    this.folk = [];
+    this.echoes.clear();
+    if (!this.echoes.mesh.parent) this.eye.above.add(this.echoes.mesh);
     for (const n of ['prey', 'tell']) this.set(n, '');
   }
 
@@ -108,11 +93,13 @@ export class Hunter {
     return this.box.querySelector(`.${name}`)!;
   }
 
-  update(world: World, me: number, dt: number, time: number): void {
+  /** `deaf` when no sound card runs: then he sees the feet all the same. */
+  update(world: World, me: number, dt: number, time: number, deaf = false): void {
     const k = world.players[me];
-    if (this.box.hidden || !k) return;
+    if (this.box.hidden || !k) { this.hears = false; return; }
     if (world.phase !== 'play') {
-      if (world.phase === 'over') this.hearts.forEach((h) => (h.sprite.visible = false));
+      this.hears = false;
+      if (world.phase === 'over') this.echoes.clear();
       return;
     }
     this.now = time;
@@ -120,14 +107,16 @@ export class Hunter {
     const awake = !waking(world);
     this.still = k.status === 'up' && k.speed < 0.4 && k.limp <= 0 && k.windup <= 0 ? this.still + dt : 0;
     const listening = this.still > (awake ? HUSH : 0.1);
+    this.hears = listening;
     this.level += ((listening ? 1 : 0) - this.level) * (1 - Math.exp(-(listening ? 4 : 7) * dt));
     this.part('ears').style.opacity = (this.level * (awake ? 0.6 : 0.25)).toFixed(3);
     this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
     this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
     this.buried(k, dt, time);
-    this.listen(world, k, dt, awake);
+    this.listen(world, k, dt, time, awake, deaf);
     this.blow(world, k, time);
     this.tell(world, k, dt, awake);
+    this.hark(k, awake);
   }
 
   private sulk = 0;
@@ -141,35 +130,77 @@ export class Hunter {
     this.part('dark').style.opacity = (t <= 0 ? 0 : clamp(t < OPENS - 0.1 ? (t - 0.93) / 0.14 : 1 - (t - OPENS + 0.1) / 0.45, 0, 1)).toFixed(3);
   }
 
-  private listen(world: World, k: Player, dt: number, awake: boolean): void {
+  /** A step he hears, at the moment he hears it (audio/foley.ts), or one that he would hear with the sound on. */
+  trod(i: number, run: number): void {
+    const h = this.folk[i];
+    if (!h || h.shown < 0.05) return;
+    h.foot = -h.foot;
+    const fast = run > 0.45 ? 1 : 0;
+    // The shape stays where the foot fell and fades: a trail to read, nobody to watch. One at a time, so of a runner every second step.
+    if (this.now - h.stoodAt > APART) {
+      h.stoodAt = this.now;
+      this.echoes.add(Kind.body, this.where(h), this.now, h.shown, fast, h.foot, h.way);
+    }
+    this.echoes.add(Kind.step, this.where(h), this.now, h.shown, fast);
+    this.beat();
+  }
+
+  private spot = new THREE.Vector3();
+  private where(h: Heard): THREE.Vector3 {
+    const [x, z] = [h.x + h.off.x, h.z + h.off.z];
+    return this.spot.set(x, Math.max(0, landHeight(x, z)), z);
+  }
+
+  /** The ear moves with what it hears. */
+  private beat(): void {
+    if (this.level < 0.5) return;
+    this.part('hark').querySelector('.icon, svg:nth-of-type(2), img')?.animate?.([{ transform: 'scale(1.16)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+  }
+
+  private listen(world: World, k: Player, dt: number, time: number, awake: boolean, deaf: boolean): void {
+    const { camera, talkers } = this.eye;
+    const reach = (q: Player) => carries(world, q) * (awake ? 1 : 4.5); // By the fire he hears all who walk, so he can choose a way to go.
+    // The very first time, one friend alone, the one most in the middle of the picture: that is what steps look like.
+    const teach = !awake && !knows('listen') && this.exampleFor < EXAMPLE;
+    if (teach) {
+      if (this.example < 0) {
+        const look = camera.getWorldDirection(new THREE.Vector3());
+        const front = (q: Player) => ((q.x - k.x) * look.x + (q.z - k.z) * look.z) / (dist(k, q) + 0.01);
+        this.example = world.players.map((q, i) => ({ q, i })).filter(({ q }) => q !== k && q.speed > 0.5 && dist(k, q) < reach(q)).sort((a, b) => front(b.q) - front(a.q))[0]?.i ?? -1;
+      } else this.exampleFor += dt;
+    }
     let any = false;
+    this.echoes.begin(time);
     world.players.forEach((q, i) => {
-      const h = this.hearts[i];
-      if (!h) return;
+      const h = (this.folk[i] ??= { off: new THREE.Vector3(), shown: 0, foot: 1, way: 1, x: q.x, z: q.z, walked: 0, voiceIn: 0, stoodAt: -99 });
       const d = dist(k, q);
-      // They start about 90 m away. By the fire he hears all who walk, so he can choose a way to go.
-      const far = carries(world, q) * (awake ? 1 : 4.5);
+      const far = !treads(q) || (teach && i !== this.example) ? 0 : reach(q);
       const near = far > 0 ? clamp(1 - d / far, 0, 1) : 0;
       // Right in front of him he needs no ears.
       const want = near > 0 && d > 3 ? this.level * (0.3 + 0.7 * near) : 0;
       if (h.shown < 0.02 && want > 0.02) {
         // Anew each time: about there, no closer than an eighth of the way.
         const a = Math.random() * 6.283;
-        h.off.set(Math.cos(a), (Math.random() - 0.5) * 0.5, Math.sin(a)).multiplyScalar(d * 0.12);
+        h.off.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(d * 0.12);
       }
       h.shown += (want - h.shown) * (1 - Math.exp(-5 * dt));
-      const { sprite } = h;
-      sprite.visible = h.shown > 0.015;
-      if (!sprite.visible) return;
+      const [dx, dz] = [q.x - h.x, q.z - h.z];
+      const moved = Math.hypot(dx, dz);
+      Object.assign(h, { x: q.x, z: q.z });
+      if (h.shown < 0.015 || !treads(q)) return;
       any = true;
-      h.beat = (h.beat + dt * (1 + (runs(q) ? 0.7 : 0) + clamp(1 - d / 20, 0, 1) * 0.8)) % 1;
-      const t = h.beat;
-      const thump = Math.max(Math.exp(-(((t - 0.12) / 0.07) ** 2)), 0.75 * Math.exp(-(((t - 0.38) / 0.09) ** 2)));
-      sprite.position.set(q.x + h.off.x, q.y + 1.3 + h.off.y, q.z + h.off.z);
-      sprite.scale.setScalar((0.7 + d * 0.085) * (1 + thump * 0.28));
-      sprite.material.opacity = h.shown * (0.22 + 0.78 * thump);
+      if (moved > 0.005 && moved < 3) {
+        const across = dx * camera.matrixWorldInverse.elements[0] + dz * camera.matrixWorldInverse.elements[8];
+        if (Math.abs(across) > moved * 0.25) h.way = across;
+      }
+      if (deaf && (h.walked += moved < 3 ? moved : 0) > 0.3 + 0.165 * clamp(q.speed, 1.5, 8)) { h.walked = 0; this.trod(i, runs(q) ? 1 : 0); }
+      h.voiceIn -= dt;
+      if (talkers.has(i) && h.voiceIn <= 0) { h.voiceIn = 0.55; this.echoes.add(Kind.voice, this.where(h), time, h.shown); }
     });
-    if (any && awake) this.heardOnce += dt;
+    this.echoes.end(time, camera, this.level);
+    // He has done it once when he stood and heard somebody for two seconds.
+    if (!any || !awake) this.spell = 0;
+    else if (this.spell < 2 && (this.spell += dt) >= 2) did('listen');
   }
 
   /** His blow lands: a claw across the picture, the face, and what is left of them. */
@@ -209,12 +240,25 @@ export class Hunter {
 
   /** The clown's present went off: only that somebody opened it is heard, so whoever lies beside it. */
   event(e: GameEvent, world: World): void {
-    if (e.type !== 'sound' || e.name !== 'honk' || this.box.hidden) return;
+    if (e.type !== 'sound' || this.box.hidden) return;
+    if (e.name !== 'honk') return;
     const q = world.players.filter((o) => o.role !== 'killer' && dist(o, e) < 3).sort((a, b) => dist(a, e) - dist(b, e))[0];
     if (q) this.caught(q, this.now);
   }
   private now = 0;
   private look: KillerLook = 'fisherman';
+
+  /** The ear: crossed out while he moves, a ring that fills when he stops, and then it hears. Who knows it sees it only while he stands. */
+  private hark(k: Player, awake: boolean): void {
+    const el = this.part('hark');
+    const new_ = !knows('listen');
+    const on = k.status === 'up' && !this.cache.get('tell') && (this.still > 0.05 || (new_ && awake));
+    const state = !on ? '' : this.still <= 0.05 ? 'deaf' : this.hears ? 'hears' : 'fills';
+    if (el.dataset.state !== state) el.dataset.state = state;
+    const word = String(state === 'deaf' && this.lonely > 3);
+    if (el.dataset.word !== word) el.dataset.word = word;
+    if (state) el.style.setProperty('--full', String(Math.round(clamp(this.still / (awake ? HUSH : 0.1), 0, 1) * 100)));
+  }
 
   /** One picture at a time, by what he needs most. Hardly any words. */
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
@@ -226,7 +270,6 @@ export class Hunter {
     if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<span>Go and hunt.</span></div>`;
     else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
-    else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
     this.set('tell', html);
   }
 }

@@ -196,6 +196,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #marks .mark b { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--danger); color: #fff; }
 #marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
 #hud #marks .mark.down > div { padding: 5px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#marks .mark.noise > div { color: var(--ui-ink); }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
 #marks .mark.part > div { width: 40px; height: 40px; left: -20px; top: -20px; padding: 4px; }
 #marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }

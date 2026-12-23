@@ -6,6 +6,7 @@ import { Emote } from '../sim/emotes';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
 import { Pose, KILLER_WALK, WALK } from '../sim/move';
+import { treads } from '../sim/noise';
 import { Gait, choose } from './gait';
 import { groundAt, hideKind, hides } from './ground';
 import type { Mixer, Playing } from './mixer';
@@ -136,6 +137,20 @@ export class Foley {
   /** That blow has been heard. */
   spent(): void {
     this.struck = -99;
+  }
+
+  /** The killer stands still and listens: then he hears everybody's feet that he sees (render/hunter.ts), however far. */
+  listening = false;
+  /** A friend's step is heard right now. */
+  trod?: (i: number, run: number) => void;
+
+  /** From the right side, but no further off than he can hear. Far ones stay softer than near ones. */
+  private closer(p: Player): Vec2 & { y: number } {
+    const { ear } = this.mix;
+    const [dx, dz] = [p.x - ear.x, p.z - ear.z];
+    const d = Math.hypot(dx, dz);
+    const to = d <= 8 ? 1 : (8 + 9 * (1 - Math.exp((8 - d) / 28))) / d;
+    return { x: ear.x + dx * to, y: ear.y + (p.y - ear.y) * to, z: ear.z + dz * to };
   }
 
   /** The totem talks until then, and his steps are a little further back. */
@@ -419,11 +434,13 @@ export class Foley {
     }
     gait.away = mine ? 0 : Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z);
     const how = gait.step(now, ground, run, mine, this.hunts);
-    if (!mine) choose(this.gaits.filter((_, k) => k !== this.you), now, this.hunts);
+    if (!mine) choose(this.gaits.filter((_, k) => k !== this.you), now, this.hunts, this.listening ? 3 : 0);
     // With him at your heels you stop hearing yourself.
     const own = (low ? 0.45 : 1) * (mine ? 1 - 0.5 * this.hot : 1);
     if (!mine && !gait.heard) return;
-    mix.play(`step-${ground}`, { ...spot, gain: how.gain * own, rate: how.rate, dull: how.dull, fadeIn: how.fadeIn });
+    const hark = this.listening && !mine && treads(p);
+    mix.play(`step-${ground}`, { ...spot, ...(hark && { at: this.closer(p) }), gain: how.gain * own, rate: how.rate, dull: hark ? Math.min(how.dull, Math.max(1500, 9000 - gait.away * 190)) : how.dull, fadeIn: how.fadeIn });
+    if (hark) this.trod?.(world.players.indexOf(p), run);
     if (p.lantern && gait.loose('lantern', now, mine)) mix.play('lantern', { ...spot, gain: (0.3 + run * 0.35) * own, rate: 0.94 + Math.random() * 0.12, wait: 0.05 + Math.random() * 0.13 });
     if (mine && run > 0.5 && gait.loose('cloth', now, mine)) mix.play('cloth', { ...spot, gain: 0.6 * own, wait: Math.random() * 0.1 });
     // Up to the knee the water has to be pushed. On land afterwards the shoes are full of it.

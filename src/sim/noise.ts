@@ -1,0 +1,21 @@
+/**
+ * How far everything is heard. One place for the rules, for both killers. Pure logic.
+ */
+import type { Player, SoundName, World } from './game';
+import { Pose, runs } from './move';
+import { anger } from './prowl';
+
+/** Metres that a noise carries. What is not here is too soft to give anybody away. */
+export const LOUD: Partial<Record<SoundName, number>> = {
+  splash: 24, thud: 16, punch: 18, throw: 14, eat: 12, revive: 20, engine: 45, hide: 8, pickup: 8, bounce: 20, rattle: 32, cough: 12, honk: 40, snap: 40, clang: 45, pull: 25,
+  drum: 9, latch: 9, gate: 45, gatefall: 45, wreck: 50, tug: 7, bars: 45, crack: 30, beep: 45, shove: 50, launch: 50, roar: 60, burst: 55,
+};
+/** How far somebody's feet and breath are heard by a killer who stands still. Whoever stays quiet, low or hidden is only heard close by. */
+export function carries(w: World, q: Player): number {
+  if (q.role === 'killer' || q.status !== 'up') return 0;
+  const far = q.hiding >= 0 ? 7 : q.pose === Pose.low || q.speed < 0.5 ? 12 : q.pose === Pose.swim ? 24 : runs(q) ? 44 : 28;
+  return far * (1 + 0.35 * anger(w));
+}
+
+/** Whoever stands, creeps or hides makes no steps to hear from afar, so nothing shows of them (render/hunter.ts). */
+export const treads = (q: Player): boolean => q.status === 'up' && q.hiding < 0 && q.pose !== Pose.low && q.speed >= 0.5;

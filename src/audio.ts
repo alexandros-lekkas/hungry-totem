@@ -189,6 +189,7 @@ export class Sound {
     this.ambience = new Ambience(this.mix);
     this.foley = new Foley(this.mix);
     this.score = new Score(this.mix);
+    Object.assign(this.foley, this.heard);
     this.foley.tread = () => this.score.band.yield();
     // What was made before the first click is seventy megabytes by now. A few at a time, the most urgent first.
     const few = () => {
@@ -529,6 +530,9 @@ export class Sound {
     this.me = index;
     this.missed = 0;
     Object.assign(mix.ear, { x: me.x, y: me.y + 1.3, z: me.z, yaw: me.aim });
+    // The night steps back while the killer listens, so that feet stand out.
+    this.foley.listening = this.listening && me.role === 'killer';
+    if (this.foley.listening && (this.hushIn -= dt) <= 0) { this.hushIn = 0.25; mix.duck(0.35, 0.45); }
     this.foley.hot = me.role === 'killer' ? 0 : this.score.hot;
     this.foley.update(dt, world, index);
     this.bored.update(mix, world.phase === 'play' ? world.players.find((p) => p.role === 'killer') : undefined, me.role === 'killer', dt);
@@ -566,6 +570,19 @@ export class Sound {
     const v = this.mix!.play(name, { bus, wait, gain: bus === 'music' ? 0.7 : 1 });
     this.stings = this.stings.filter((s) => !s.over);
     if (v) this.stings.push(v);
+  }
+
+  /** Whether the killer stands and listens, and what he hears then (render/hunter.ts). */
+  listening = false;
+  private hushIn = 0;
+  ears(trod: (i: number, run: number) => void): void {
+    this.heard = { trod };
+    if (this.foley) Object.assign(this.foley, this.heard);
+  }
+  private heard?: { trod: (i: number, run: number) => void };
+  /** Whether anything can be heard at all. */
+  get live(): boolean {
+    return !!this.mix?.live;
   }
 
   private gun = new GunSound();

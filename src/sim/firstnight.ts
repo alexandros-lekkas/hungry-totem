@@ -6,7 +6,8 @@
 import { BOAT_REACH, GONE, IN_BOAT, MAX_PLAYERS, ON_GROUND, REACH, TICK, idleInput, isPart, type Game, type Input, type Item, type Player, type Seat } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, dist, floorAt, landHeight, pierPoint, sizeFor, type Vec2 } from './island';
 import { Body, angleTo } from './botbody';
-import { reach } from './move';
+import { reach, runs } from './move';
+import { carries } from './noise';
 import { open } from './path';
 import type { Bots } from './bots';
 
@@ -74,6 +75,7 @@ export class FirstNight {
   /** When each last threw something at him. */
   private threw = new Map<number, number>();
   private huntFrom = 0;
+  private heard = { x: 0, z: 0, until: 0 };
   private robbed = false;
   /** How long the engine has waited for the thief. */
   private late = 0;
@@ -228,6 +230,8 @@ export class FirstNight {
     const guide: Partial<Record<Step, Spot>> = { walk: spots.first, run: spots.second, part: clear(-6, 2.5), boat: spots.helm, hide: clear(-9, -5), engine: spots.helm, gift: spots.helm };
     if (guide[step]) this.lay(game.totem, guide[step]);
     if (step === 'hide') {
+      // The part drops into the boat with a clang, and that is what he heard.
+      this.sound('clang', BOAT);
       this.friend.hp = 1;
       this.arrive(spots.wood, 'lurk');
     }
@@ -405,6 +409,11 @@ export class FirstNight {
     if (hunt === 'lurk') {
       Object.assign(o, { to: this.spots.lurk, stop: 1, run: false });
       if (body.arrived()) o.look = angleTo(hunter, this.spots.shore) + Math.sin(this.now * 0.9) * 0.7;
+      // His head goes round to whoever is loud: first to the boat, then to anybody who runs.
+      const loud = this.people.find((p) => p.hiding < 0 && runs(p) && dist(p, hunter) < carries(this.game.world, p));
+      if (loud) this.heard = { x: loud.x, z: loud.z, until: this.now + 1.2 };
+      else if (this.now - this.huntFrom < 0.1) this.heard = { x: BOAT.x, z: BOAT.z, until: this.now + 1.8 };
+      if (this.now < this.heard.until) Object.assign(o, { look: angleTo(hunter, this.heard), stop: 99 });
       return;
     }
     const prey = hunt === 'friend' ? friend : this.people[0];
@@ -466,7 +475,7 @@ export class FirstNight {
     this.game.physics.placeItem(item.id, item.x, item.y, item.z);
   }
 
-  private sound(name: 'pickup' | 'punch' | 'engine', at: Vec2): void {
+  private sound(name: 'pickup' | 'punch' | 'engine' | 'clang', at: Vec2): void {
     this.game.events.push({ type: 'sound', name, x: at.x, z: at.z });
   }
 }

@@ -93,6 +93,7 @@ const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)'
 /** Faces that pop up at big moments. */
 const reactions = new Reactions();
 const portrait = new Portrait(view.tools, $('hud'));
+sound.ears((i, run) => hunter.trod(i, run));
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   offerEnd();
@@ -456,6 +457,10 @@ function draw(now: number): void {
   wasUnder = mine.under;
 
   tutorial.update(session, time);
+  if (tutorial.watch) {
+    const off = Math.atan2(tutorial.watch.x - mine.x, tutorial.watch.z - mine.z) - controls.yaw;
+    controls.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-4 * dt));
+  }
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
     hud.event(e, time);
     interact.event(e, world, me);
@@ -491,7 +496,8 @@ function draw(now: number): void {
       since.signs = 0;
     } else hud.follow(seen.signs, me, time);
     interact.update(seen.signs, me, dt, time);
-    hunter.update(world, me, dt, time);
+    hunter.update(world, me, dt, time, !sound.live);
+    sound.listening = hunter.hears;
     bargain.update(world, me);
     // Not with the map or the pause open, nor in the first moments.
     const face = settings.faces ? reactions.update(seen.signs, me, time, dt, !$('pause').hidden || !$('card').hidden || $('hud').matches('.mapped, .opening')) : undefined;

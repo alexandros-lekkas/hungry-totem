@@ -140,6 +140,8 @@ export class View {
   readonly effects = new Effects();
   private drawn = false;
   private clues = new Clues();
+  /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
+  readonly above = new THREE.Scene();
   private night?: Night;
   private vaults?: VaultScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
@@ -340,6 +342,7 @@ export class View {
     this.match.add(spirit);
     await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people, (share) => told(0.55 + share * 0.4)), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
     spirit.removeFromParent();
+    await this.renderer.compileAsync(this.above, this.camera);
   }
 
   /** Another place or another time: no smoke or splash is left over from before. */
@@ -574,7 +577,10 @@ export class View {
       folk[k * 4 + 3] = who ? (who.role === 'killer' ? 2.5 : 1.65) : 0;
     }
     renderer.info.reset();
-    if (!post) return renderer.render(scene, camera);
+    if (!post) {
+      renderer.render(scene, camera);
+      return this.overlay();
+    }
     // The picture before this one, one frame old: soft enough for smoke. Some headsets draw straight into it, and then it cannot be read.
     // With smoothed edges off (slow computers) that depth is part of the very picture being drawn: the browser then drops every spark, splash and puff.
     const read = this.drawn && post.scene.samples > 0 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
@@ -584,6 +590,16 @@ export class View {
     renderer.render(scene, camera);
     post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine });
     if (read) this.effects.dots.smoke(renderer, camera, this.dread, this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0);
+    this.overlay();
+  }
+
+  private overlay(): void {
+    if (!this.above.children.some((o) => o.visible)) return;
+    const { renderer } = this;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.render(this.above, this.camera);
+    renderer.autoClear = true;
   }
 
   private placeItems(world: World, me: number, dt: number, time: number, hunting: boolean): void {

@@ -66,6 +66,9 @@ export class Tutorial {
   private helped = false;
   private patched = false;
   private robbed = false;
+  private turning = 0;
+  /** Whom the view turns to by itself for a moment. */
+  watch?: Vec2;
   private world?: World;
   private says: GameEvent[] = [];
   private session?: Session;
@@ -126,7 +129,7 @@ export class Tutorial {
         delete hud.dataset.night;
         this.view.lent = undefined;
       }
-      this.world = this.lamp = undefined;
+      this.world = this.lamp = this.watch = undefined;
       this.n = -1;
       return;
     }
@@ -163,8 +166,11 @@ export class Tutorial {
     }
     if (step === 'hide' && p.hiding >= 0 && !this.patched) {
       this.patched = true;
+      this.turning = time + 1.6;
       this.say(HIDDEN, world, me);
     }
+    // Out of the bush you watch him: what he hears, he goes for.
+    this.watch = step === 'hide' && p.hiding >= 0 && time < this.turning ? world.players.find((q) => q.role === 'killer') : undefined;
     const done = lesson.done.includes(me);
     const since = time - this.from;
     if (since > STUCK && !done && !this.helped && LINES[step][1]) {

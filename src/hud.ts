@@ -48,6 +48,8 @@ interface Mark extends Vec2 {
 
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
+/** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
+const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
@@ -629,7 +631,7 @@ export class Hud {
           const i = world.items[id];
           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: icon(i.kind) });
         }
-      } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(({ boat: 'boat', yell: 'totem', boo: 'ghost' } as Record<string, string>)[q.why] ?? 'noise') });
+      } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(CALLS[q.why]) });
     }
     const taken: Vec2[] = [];
     const gap = this.touch ? 66 : 80;
