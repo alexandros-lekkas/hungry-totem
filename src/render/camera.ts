@@ -753,14 +753,11 @@ export class Eye {
     const jolt = sway ? this.shake * this.shake * 0.1 : 0;
     cam.position.copy(this.eye);
     cam.position.y -= dip * (1 - back);
-    // Held by somebody who follows you and breathes. Less than the room it keeps from every wall.
-    const drift = sway ? back * (1 - this.peep) : 0;
-    const beat = (body?.cycle ?? 0) * Math.PI * 2;
-    cam.position.y += drift * (sin(time * 0.83) * 0.012 + sin(time * 0.37 + 2) * 0.012 + cos(beat * 2) * (0.012 + 0.01 * this.hunted) * this.gait);
+    // Behind you it is still: no steps and no breath in the picture, only blows.
     const tilt = pose.pitch + (this.tilt + this.bow + this.duck * (1 - smooth(this.square)) - pose.pitch) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22 + drift * (sin(time * 0.61) * 0.003 + sin(time * 1.9) * 0.004 * this.hunted), pose.yaw + this.swing * smooth(this.square) * back + Math.PI + drift * sin(time * 0.43 + 1) * 0.004 + sin(time * 41) * jolt * 0.22,
+    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
       (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }
