@@ -400,8 +400,12 @@ export class Sea {
           vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(0.18, -mvPosition.z * 0.1), 0.0));
           gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\n${WAVES}\n${FROTH}`)
+        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\nuniform vec4 ship;\n${WAVES}\n${FROTH}`)
         .replace('#include <color_fragment>', `
+          // None inside the boat, whoever stands in it.
+          vec2 rel = at - ship.xy;
+          float along = dot(rel, ship.zw) / 3.3, beside = rel.x * ship.w - rel.y * ship.z;
+          if (along * along * along * along + beside * beside * 0.95 < 1.0) discard;
           float t = about.x + (texture2D(spume, at * 0.23 + time * 0.012).g - 0.5) * 0.4;
           float pulse = 0.5 + 0.5 * sin(time * 1.4 + about.z);
           float ring = fract(time * 0.33 + about.z);

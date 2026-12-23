@@ -347,6 +347,15 @@ export class Stage {
     this.now = what;
     if (!what) this.below = undefined;
     this.late = 0;
+    delete document.body.dataset.finale;
+    if (what !== 'end') this.here = undefined;
+    if (this.here) {
+      this.drawn = what;
+      this.owed = 0;
+      document.body.dataset.stage = 'end';
+      document.body.dataset.finale = 'leap';
+      return;
+    }
     if (what !== this.drawn) this.flag();
   }
 
@@ -412,6 +421,9 @@ export class Stage {
   results(world: World, me: number): void {
     this.crew.forEach((a) => this.leave(a));
     this.crew = [];
+    // On the island itself, with the same people. The sets below are for pictures without a match.
+    this.here = this.view.ending(world, me) ? { world, me } : undefined;
+    if (this.here) return;
     const away = world.players.filter((p) => p.status === 'escaped').sort((a, b) => +(b.id === me) - +(a.id === me));
     const key = (p: Player) => (p.role === 'killer' ? world.killerLook as KillerLook : String(((p.look % LOOKS) + LOOKS) % LOOKS));
     const rest = world.players.filter((p) => p.status !== 'escaped');
@@ -444,10 +456,25 @@ export class Stage {
       a.mood = { scared: 0, act: 'lose' };
     }
   }
+  private here?: { world: World; me: number };
+  /** The end of a match goes on where it was. finale.ts moves people and camera, the boards come when the picture stands. */
+  private goOn(dt: number, time: number): boolean {
+    const { finale } = this.view;
+    const { world, me } = this.here!;
+    this.slow += ((dt > 1 / 40 ? 1 : 0) - this.slow) * min(1, dt);
+    this.skip = !this.skip && finale.beat === 'quiet' && (PLAIN || this.slow > 0.6);
+    this.owed += dt;
+    if (this.skip) return true;
+    this.view.render(world, me, { yaw: 0, pitch: 0, first: false }, min(0.1, this.owed), time);
+    this.owed = 0;
+    if (document.body.dataset.finale !== finale.beat) document.body.dataset.finale = finale.beat;
+    return true;
+  }
   /** Which set stands there. */
   get showing(): Show | undefined { return this.now; }
   /** Somebody waves, or sits down: by place in the room, on the results by number. */
   emote(who: number, emote: number): void {
+    if (this.now === 'end' && this.here) return this.view.finale.emote(who, emote);
     (this.now === 'end' ? this.crew.find((a) => a.p.id === who) : this.friends[who])?.act(emote, this.clock);
   }
   private riders: { a: Actor; seat: At }[] = [];
@@ -499,6 +526,7 @@ export class Stage {
   /** Draws, and says whether it did. If not, the canvas belongs to the match. */
   render(dt: number, time: number): boolean {
     const { now } = this;
+    if (now === 'end' && this.here) return this.goOn(dt, time);
     if (!now || !this.loaded) return false;
     this.clock = time;
     const people = this.who(now);
@@ -555,6 +583,10 @@ export class Stage {
   /** Where the page hangs name signs, in CSS pixels: over heads (`y`), at the `feet`. In the room, empty places up to `seats` follow. */
   spots(seats = 0): { x: number; y: number; feet: number; id: number }[] {
     if (!this.now) return [];
+    if (this.now === 'end' && this.here) return this.view.finale.people.map((p) => {
+      const [head, foot] = [p.y + this.view.finale.tall(p), p.y].map((y) => this.view.spot(p.x, y, p.z));
+      return { x: head.x, y: head.y, feet: foot.y, id: p.id };
+    });
     const at = (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x / 2 + 0.5) * innerWidth, (0.5 - v.y / 2) * innerHeight]; };
     const spot = ([x, y, z]: number[], tall: number, id: number) => { const [[sx, sy], [, feet]] = [at(x, y + tall, z), at(x, y, z)]; return { x: sx, y: sy, feet, id }; };
     const taken = this.who(this.now).map((a) => spot([a.p.x, a.p.y, a.p.z], a.key in KILLERS ? 2.65 : 1.76, a.p.id));

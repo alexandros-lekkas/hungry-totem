@@ -1,0 +1,31 @@
+/*
+ * The end of a match (finale.ts), one thing at a time: first only the picture and who won, then who was what, then quiet.
+ * body[data-finale] says which: leap, title, roles or quiet.
+ */
+#end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #060a12a6, transparent 32%, transparent 72%, #060a1280); transition: opacity 0.8s; }
+#end .panel { position: absolute; inset: 0; width: auto; padding: max(3.5vh, env(safe-area-inset-top)) 16px max(3vh, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; text-align: center; }
+#end h2 { --tint: #e86a55; margin: 0; font-size: clamp(34px, min(8.6vh, 10vw), 96px); white-space: nowrap; }
+#end[data-won=free] h2 { --tint: #b9ca6b; }
+#tale { margin: 0.35em 0 0; max-width: 46ch; font-size: clamp(17px, 3vh, 28px); text-wrap: balance; }
+#end .row { margin-top: auto; position: relative; gap: 22px; }
+#again { min-height: 0; height: clamp(58px, 9.5vh, 84px); width: auto; min-width: 0; padding-left: 34px; padding-right: 34px; font-size: clamp(24px, 3.6vh, 34px); }
+#home2 { min-height: 44px; padding: 0 8px; border: 0; background: none; font: 400 clamp(18px, 2.5vh, 22px) / 1 var(--ui-cut); color: var(--ui-paper); opacity: 0.75; text-shadow: 0 1px 4px #000c; cursor: pointer; }
+#home2:hover { opacity: 1; }
+#results { list-style: none; margin: 0; padding: 0; }
+#results li { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); font: 600 clamp(15px, 2.3vh, 22px) / 1.15 Cabin, system-ui, sans-serif; color: #f3e3c6; text-shadow: 0 1px 3px #000, 0 0 8px #000a; white-space: nowrap; transition: opacity 0.35s; }
+#results .me { color: #ffc277; font-weight: 700; font-size: 1.3em; }
+#results .tab { height: clamp(27px, 4vh, 38px); margin-bottom: 2px; font-size: clamp(17px, 2.5vh, 24px); padding: 0 12px 3px; text-shadow: none; }
+#results .off { opacity: 0; }
+
+#end h2, #results, #tale, #end .row, #end::before { transition: opacity 0.6s; }
+body[data-finale=leap] #end :is(h2, .row, #tale), body[data-finale=leap] #end::before, body[data-finale=title] #end :is(.row, #tale), body[data-finale=roles] #end :is(.row, #tale) { opacity: 0; pointer-events: none; }
+body #end #results { opacity: 0; }
+body[data-finale=roles] #end #results { opacity: 1; }
+/* Nothing of the match stays on the screen once the boat goes. */
+body[data-finale] #hud { opacity: 0; visibility: hidden; transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  body[data-finale=title] #end h2 { animation: won 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  @keyframes won { from { opacity: 0; scale: 1.25; } }
+}
+/* Gone at once, not faded out: it was never there. */
+body[data-finale=leap] #end :is(h2, .row, #tale), body[data-finale=leap] #end::before { transition: none; }

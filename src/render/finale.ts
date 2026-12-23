@@ -1,0 +1,697 @@
+/**
+ * The last minute of a match and what comes right after it, on the island itself: nobody is moved to another place and
+ * nobody is swapped for a copy. The match says who got away. From then on the people here only act it out: the ones
+ * aboard run and leap into the boat and ride with it, the others stop at the end of the pier, and the camera swings
+ * out over the water and turns back. When nobody got away, everybody gathers round the killer instead.
+ */
+import * as THREE from 'three';
+import { didWin, type Player, type World } from '../sim/game';
+import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHeight, pierPoint, walled } from '../sim/island';
+import { Pose } from '../sim/move';
+import { EMOTE_TIME, Emote } from '../sim/emotes';
+import { Motion, type Mood } from './motion';
+import type { Person } from './person';
+import { swell } from './sea';
+import './finale.css';
+
+const { sin, cos, min, max, hypot, atan2, exp } = Math;
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
+const smooth = (t: number) => { const k = min(1, max(0, t)); return k * k * k * (k * (k * 6 - 15) + 10); };
+const turnBy = (from: number, to: number) => atan2(sin(to - from), cos(to - from));
+
+const LAMP = new THREE.Color('#ffb670');
+const COLD = new THREE.Color('#8fb4ff');
+
+/** What is on the screen besides the picture: nothing, who won, who was what, and then only that and how to go on. */
+export type Beat = 'leap' | 'title' | 'roles' | 'quiet';
+const BEATS: [Beat, number][] = [['quiet', 6.2], ['roles', 1.9], ['title', 0]];
+
+/**
+ * Places in the boat, measured from its middle: to the side, along to the bow, which way they face, and on a bench or standing.
+ * Everybody 0.75 m from everybody else, 0.9 m from the mast, and nobody standing in a bench or in the tiller.
+ * The best place is yours, the second row is for a full boat.
+ */
+interface Seat { x: number; z: number; turn: number; bench: boolean }
+const SEATS: Seat[] = [
+  { x: 0.1, z: 0.85, turn: 0.95, bench: false }, { x: 0.35, z: -1.61, turn: 0.95, bench: true }, { x: 0.35, z: -0.1, turn: 0.95, bench: true }, { x: -0.15, z: -0.84, turn: 0.95, bench: false },
+  { x: -0.62, z: -0.05, turn: 1, bench: true }, { x: -0.6, z: -1.61, turn: 1, bench: true }, { x: -0.62, z: 0.75, turn: 1, bench: false },
+];
+/** The boards you stand on in the boat, and the benches over them. */
+const FLOOR = -0.52;
+const BENCH = 0.42;
+/** The boat lies beside this part of the pier. */
+const BERTH = PIER_SIZE.length - 4;
+/** Where parts lie once the motor runs, out of the way of feet. */
+const HOLD: [number, number][] = [[-0.5, -0.8], [0.55, -0.8], [-0.1, 0.62], [0.1, -2.5], [0, 1.25], [0, -0.75]];
+/** At the end of the pier: how far out, how far to the side. The killer behind them has room for his shoulders. */
+const EDGE: [number, number][] = [[23.3, -0.75], [23.2, 0.65], [22.2, -0.1], [21.9, -1.2], [21.8, 1.05], [20.9, -1.25], [20.7, 1.25]];
+const LAST: [number, number] = [20.2, 0];
+/** Round the killer: to the right of the picture, towards the camera, and how high ghosts float there. The first is yours. */
+type Place = [right: number, near: number, up: number];
+const ROUND: Place[] = [[1.5, 0.4, 0], [2.5, -0.6, 0], [-2.5, -0.6, 0], [-3.5, -1.0, 0], [3.6, -1.0, 0], [-1.5, -1.0, 0.9], [1.5, -1.2, 0.9], [-4.7, -1.2, 0], [4.8, -1.2, 0]];
+/** In a narrow window they float over each other instead of standing in a row. */
+const STACK: Place[] = [[0.95, 1.35, 0], [1.05, 1.2, 0.85], [1.6, -0.5, 1.75], [-1.6, -0.5, 1.75], [-2.6, -1.4, 0.2], [2.7, -1.4, 0.2], [0.9, -1.4, 3.3], [-0.95, 1.3, 0]];
+/** How far from the killer the camera ends up. */
+const AWAY = 5.6;
+/** When the totem takes somebody out of the boat, once the camera is there to see it, how long it holds them up, and how long they fly. */
+const PULL = 2.6;
+const HELD = 0.65;
+const FLIGHT = 0.8;
+
+interface Part {
+  p: Player;
+  how: 'run' | 'leap' | 'ride' | 'pulled' | 'walk' | 'drift' | 'stay';
+  path: { x: number; z: number }[];
+  wait: number;
+  pace: number;
+  /** Which way to face at the end of the path. */
+  turn: number;
+  mood: Mood;
+  won: boolean;
+  seat?: Seat;
+  leap: { t: number; long: number; high: number; x: number; y: number; z: number };
+  since: number;
+  until: number;
+  /** Ghosts float this high. */
+  up: number;
+  /** Sat in the boat and was a ghost when it left: the totem has them out of it again. */
+  owes: boolean;
+}
+
+export class Finale {
+  /** The match is over and people act out how it ended. */
+  on = false;
+  /** Seconds since then. */
+  t = 0;
+  /** How far the boat has left the pier. */
+  out = 0;
+  /** 0 to 1: a new place comes up out of the dark. */
+  bright = 1;
+  /** Where to look for lamps. */
+  readonly focus = { x: 0, z: 0 };
+  /** What moves with the boat. */
+  readonly deck = new THREE.Group();
+  boats = false;
+  /** You are not aboard. */
+  private stays = false;
+  /** Seconds since the boat let go. */
+  private away = 0;
+  private cast: Part[] = [];
+  private world?: World;
+  private persons: Person[] = [];
+  private group?: THREE.Group;
+  /** You won: the red night lets go and the moon comes through. */
+  won = false;
+  /** How everybody was a moment before it ended: the match itself forgets who had to be carried. */
+  private before: Player['status'][] = [];
+  private from = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 60 };
+  private far = false;
+  /** The way from the killer to the camera. */
+  private side = 0;
+  private stowed = 0;
+  private was = 0;
+  /** Where the camera is, to look into it. */
+  private eye = { x: 0, y: 2, z: 0 };
+  private readonly lens = new THREE.Vector3();
+  /** Seconds since the motor caught. */
+  private runs = 0;
+  /** How strong its wake is, 0 to 1. */
+  rush = 0;
+
+  constructor() {
+    this.deck.rotation.order = 'YXZ';
+    // Whoever has seen enough goes straight on.
+    for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { if (this.on && this.t > this.stands + 0.5) this.hurried = true; });
+  }
+  private hurried = false;
+  /** When the camera has arrived, more or less. */
+  private get stands(): number { return this.far ? 0.5 : this.boats ? (this.cast.some((a) => a.owes) ? PULL + HELD + FLIGHT + 0.4 : 3.1) : 2.4; }
+  get beat(): Beat {
+    if (this.hurried) return 'quiet';
+    const since = this.t - this.stands;
+    return BEATS.find(([, from]) => since >= from)?.[0] ?? 'leap';
+  }
+
+  /** Call first in every frame. Gives the match as it should be drawn. */
+  step(world: World, me: number, camera: THREE.PerspectiveCamera, people: Person[], group: THREE.Group, dt: number): World {
+    this.stowed += ((world.engine >= 1 ? 1 : 0) - this.stowed) * ease(2, dt);
+    if (world.phase !== 'over' || people.length !== world.players.length) {
+      if (this.on) camera.clearViewOffset();
+      this.on = false;
+      this.t = this.out = this.away = 0;
+      this.bright = 1;
+      this.before = world.players.map((p) => p.status);
+      return world;
+    }
+    this.persons = people;
+    if (!this.on) {
+      group.add(this.deck);
+      this.group = group;
+      this.begin(world, me, camera);
+    }
+    this.t += dt;
+    this.bright = min(1, this.bright + dt * 1.3);
+    // It lets go when the last one jumps, but waits for nobody long.
+    if (this.t > 0.55 && (this.t > 2 || !this.cast.some((a) => a.how === 'run'))) this.away += dt;
+    const { away } = this;
+    // Slowly at first, then with the whole engine: soon the pier lies behind them, small and to the side.
+    if (this.boats) this.out = (innerWidth < innerHeight ? 6.4 : this.stays ? 11.5 : 14) * ((away * away) / (away * away + 6)) + 2.4 * (1 - exp(-away / 25));
+    this.cast.forEach((a) => this.act(a, dt));
+    if (this.boats) Object.assign(this.focus, pierPoint(BERTH + this.out * 0.7, 2.4));
+    return this.world!;
+  }
+
+  private begin(world: World, me: number, camera: THREE.PerspectiveCamera): void {
+    const { players } = world;
+    this.on = true;
+    this.hurried = false;
+    this.t = this.out = this.away = 0;
+    this.from.at.copy(camera.position);
+    this.from.turn.copy(camera.quaternion);
+    this.from.fov = camera.fov;
+    const sailed = players.some((q) => q.status === 'escaped');
+    this.cast = players.map((q, i) => {
+      const p: Player = { ...q, q: [...q.q] as Player['q'], limp: 0, heldBy: -1, grip: -1, hiding: -1, windup: 0, stun: 0, snared: 0, hold: 0, emote: 0, vx: 0, vy: 0, vz: 0, speed: 0, pose: Pose.stand, grounded: true };
+      if (this.before[i] === 'down' && p.status === 'escaped') p.status = 'down';
+      return { p, how: 'stay', path: [], wait: 0, pace: 5.6, turn: p.yaw, mood: { scared: 0 }, won: didWin(q, players), leap: { t: 0, long: 0.55, high: 0.7, x: 0, y: 0, z: 0 }, since: 0, until: 0, up: 0,
+        owes: sailed && q.role === 'traitor' && q.status === 'ghost' && this.before[i] !== 'ghost' && hypot(q.x - BOAT.x, q.z - BOAT.z) < 4 };
+    });
+    this.won = !!this.cast[me]?.won;
+    const riders = this.cast.filter((a, i) => players[i].status === 'escaped' || a.owes);
+    const rest = this.cast.filter((a) => !riders.includes(a));
+    this.boats = riders.length > 0 || (world.engine >= 1 && rest.some((a) => a.p.role !== 'killer' && a.p.status === 'up'));
+    this.stays = players[me]?.status !== 'escaped';
+    if (this.boats) this.sail(riders, rest, me);
+    else this.gather(rest, me, world.props);
+    const mine = players[me];
+    const { focus } = this;
+    this.far = CALM || !mine || hypot(camera.position.x - focus.x, camera.position.z - focus.z) > (this.boats ? 30 : 13);
+    this.bright = this.far ? 0 : 1;
+    this.world = { ...world, players: this.cast.map((a) => a.p) };
+  }
+
+  // --- Who goes where ----------------------------------------------------------------------------------------
+
+  private sail(riders: Part[], rest: Part[], me: number): void {
+    Object.assign(this.focus, BOAT);
+    const gap = (a: Part) => hypot(a.p.x - BOAT.x, a.p.z - BOAT.z);
+    // You get the best place, whoever has the furthest to run leaps last.
+    [...riders].sort((a, b) => +(b.p.id === me) - +(a.p.id === me)).forEach((a, i) => (a.seat = SEATS[i % SEATS.length]));
+    riders.sort((a, b) => gap(a) - gap(b)).forEach((a, i) => {
+      const { p } = a;
+      p.status = 'up';
+      // One lamp is enough, and hands are free to wave.
+      p.lantern = false;
+      const seat = a.seat!;
+      // Whoever the match last saw far away has only just made it.
+      if (gap(a) > 12) this.put(a, pierPoint(BERTH - 3 - i, i % 2 ? 0.6 : -0.4), PIER_SIZE.top);
+      const wet = p.y < 0.8;
+      a.how = 'run';
+      a.pace = 6.4;
+      a.wait = 0.05 + i * 0.24;
+      a.path = wet ? [] : [pierPoint(BERTH + seat.z * 0.8, 1.45)];
+      a.leap.long = wet ? 0.8 : 0.56;
+      a.leap.high = wet ? 1.0 : 0.62;
+    });
+    let n = riders.some((a) => a.owes) ? 1 : 0;
+    for (const a of rest.sort((q, r) => gap(q) - gap(r))) {
+      const { p } = a;
+      const killer = p.role === 'killer';
+      const { out, side } = alongPier(p);
+      const onPier = out > -1 && out < PIER_SIZE.length && Math.abs(side) < PIER_SIZE.halfWidth + 0.3 && p.y > 0.8;
+      const [far, aside] = killer ? LAST : EDGE[n++ % EDGE.length];
+      const goal = pierPoint(far, aside);
+      a.turn = PIER.yaw + 0.12;
+      if (p.status === 'ghost') {
+        a.how = 'drift';
+        a.pace = 3;
+        a.path = [goal];
+        if (gap(a) > 26) this.put(a, pierPoint(far - 9, aside * 2), PIER_SIZE.top);
+        continue;
+      }
+      if (p.status === 'down') {
+        if (!onPier) this.put(a, pierPoint(13 + n, aside), PIER_SIZE.top);
+        continue;
+      }
+      a.how = 'walk';
+      a.pace = killer ? 3.1 : 5.4;
+      a.path = [goal];
+      if (onPier) continue;
+      // Up from the beach, or out of the mist at the far end of the pier.
+      if (gap(a) < 34) a.path.unshift(pierPoint(0.5));
+      else this.put(a, pierPoint(killer ? 5 : 9 + n, aside * 0.5), PIER_SIZE.top);
+    }
+  }
+
+  private put(a: Part, at: { x: number; z: number }, y: number): void {
+    Object.assign(a.p, { x: at.x, y, z: at.z, yaw: PIER.yaw, aim: PIER.yaw });
+    a.turn = PIER.yaw;
+  }
+
+  private gather(rest: Part[], me: number, props: World['props']): void {
+    const killer = rest.find((a) => a.p.role === 'killer') ?? rest[0];
+    const { p } = killer;
+    p.status = 'up';
+    p.y = floorAt(p.x, p.z, p.y, 0.3).y;
+    Object.assign(this.focus, { x: p.x, z: p.z });
+    const [cx, cz] = [this.from.at.x - p.x, this.from.at.z - p.z];
+    // Through his own eyes: out in front of him, and round.
+    const now = hypot(cx, cz) < 1.5 ? p.yaw : atan2(cx, cz);
+    let best = -1e9;
+    for (let i = 0; i < 24; i++) {
+      const a = now + (i / 24) * Math.PI * 2;
+      // The shortest swing of the camera, where nothing stands in the way.
+      const score = this.open(p, a, props) - (hypot(cx, cz) < 13 ? Math.abs(turnBy(now, a)) * 1.3 : 0);
+      if (score > best) [best, this.side] = [score, a];
+    }
+    const [s, c] = [sin(this.side), cos(this.side)];
+    // To the right as the camera sees it, and towards it.
+    const spot = (right: number, near: number) => ({ x: p.x + c * right + s * near, z: p.z - s * right + c * near });
+    let n = 0;
+    const tall = innerWidth < innerHeight;
+    const across = ([right, near]: readonly number[]) => (right * AWAY) / (AWAY - near);
+    // The traitor stands beside him, not in a log.
+    const beside: Place[] = tall ? [[-1.1, 0.7, 0], [-1.25, 0, 0], [-0.95, 1.4, 0]] : [[-1.4, 0.45, 0], [-1.7, -0.2, 0], [-1.3, 1.2, 0], [-2.2, 0.3, 0]];
+    const wood = [...props, ...SOLIDS.filter((o) => o.y1 > p.y + 0.15 && o.y0 < p.y + 1.5 && hypot(o.hx, o.hz) < 3)];
+    const sold = beside.find((b) => { const q = spot(b[0], b[1]); return !wood.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1); }) ?? beside[0];
+    const taken: Place[] = rest.some((a) => a.p.role === 'traitor') ? [sold] : [];
+    const places = tall ? STACK : ROUND;
+    // Nobody in the fire or behind it, in a log, or behind somebody else.
+    const free = places.filter((r) => {
+      const [right, near, up] = r;
+      const q = spot(right, near);
+      const [dx, dz] = [CAMP.x - q.x, CAMP.z - q.z];
+      const along = dx * s + dz * c;
+      // From there to the camera, which stands in the middle.
+      const aside = dx * c - dz * s + (right * along) / (AWAY - near);
+      // In a narrow window you may float in front of it: that place is the only one where you are easy to find.
+      if (up < 0.8 && along > (tall && near > 1 ? 0.2 : -1.6) && along < AWAY && Math.abs(aside) < 1.35 || up < 0.8 && hypot(dx, dz) < 1.5) return false;
+      const y = landHeight(q.x, q.z) + up;
+      if (SOLIDS.some((o) => o.y1 > y + 0.15 && o.y0 < y + 1.5 && hypot(o.x - q.x, o.z - q.z) < max(o.r, o.hx, o.hz) + 0.3)) return false;
+      if (up < 0.8 && props.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1)) return false;
+      if (taken.some((o) => Math.abs(across(o) - across(r)) < 0.88 && Math.abs(o[2] - up) < (tall ? 1.5 : 1.1))) return false;
+      taken.push(r);
+      return true;
+    });
+    free.push(...places.filter((r) => !free.includes(r)));
+    // You first: the place in front is the easiest to find.
+    rest.sort((a, b) => +(b.p.id === me) - +(a.p.id === me));
+    for (const a of rest) {
+      a.turn = this.side;
+      if (a === killer) continue;
+      if (a.p.role === 'traitor') {
+        a.p.status = 'up';
+        a.how = 'walk';
+        a.pace = 2.2;
+        a.path = [spot(sold[0], sold[1])];
+        if (hypot(a.p.x - p.x, a.p.z - p.z) > 7) this.set(a, spot(-4.6, -1.6));
+        continue;
+      }
+      const [right, near, up] = free[n++ % free.length];
+      a.p.status = 'ghost';
+      a.how = 'drift';
+      a.pace = 1.5;
+      a.up = up;
+      a.wait = 0.3 * n;
+      a.path = [spot(right, near)];
+      if (a.p.id !== me || hypot(a.p.x - p.x, a.p.z - p.z) > 6) this.set(a, spot(right * 1.7, near - 3.4));
+    }
+  }
+
+  private set(a: Part, at: { x: number; z: number }): void {
+    Object.assign(a.p, at, { y: landHeight(at.x, at.z), yaw: this.side, aim: this.side });
+  }
+
+  /** How free the view from here towards a direction is. */
+  private open(p: Player, a: number, props: World['props']): number {
+    const [s, c] = [sin(a), cos(a)];
+    let score = 0;
+    for (let d = 1; d < AWAY + 1; d += 0.5) {
+      const [x, z] = [p.x + s * d, p.z + c * d];
+      const land = landHeight(x, z);
+      if (walled(x, p.y + 1.1, z, 0.4) || land > p.y + 0.7) { score -= (9 - d) * 1.2; break; }
+      score -= Math.abs(land - p.y) * 0.08;
+    }
+    // Logs and stones right in front of the camera, or where people should be.
+    for (const o of SOLIDS) {
+      const [dx, dz] = [o.x - p.x, o.z - p.z];
+      if (o.y1 < p.y + 0.2 || o.y0 > p.y + 1 || dx * dx + dz * dz > 90) continue;
+      const [along, aside] = [dx * s + dz * c, Math.abs(dx * c - dz * s)];
+      if (along > 0.4 && along < AWAY + 1 && aside < 1.2 + max(o.r, o.hx, o.hz)) score -= 2;
+    }
+    for (const o of props) {
+      const [dx, dz] = [o.x - p.x, o.z - p.z];
+      const [along, aside] = [dx * s + dz * c, Math.abs(dx * c - dz * s)];
+      if (along > 0.6 && along < AWAY + 1.5) score -= 8 * min(1, max(0, (3 - aside) / 1.2));
+    }
+    // A fire in front of them hides half of them.
+    for (const o of [CAMP, ...DECOR]) {
+      const [dx, dz] = [o.x - p.x, o.z - p.z];
+      const along = dx * s + dz * c;
+      if (along > 0.6 && along < AWAY + 1 && Math.abs(dx * c - dz * s) < (o === CAMP ? 2.6 : 0.9) + along * 0.12) score -= o === CAMP ? 6 : 1.1;
+      // Beside him it takes the place of two people.
+      else if (o === CAMP && along > -1.8 && along <= 0.6 && Math.abs(dx * c - dz * s) < 3) score -= 4;
+    }
+    return score;
+  }
+
+  // --- Every frame -------------------------------------------------------------------------------------------
+
+  private act(a: Part, dt: number): void {
+    const { p } = a;
+    a.wait -= dt;
+    a.since += dt;
+    const { t } = this;
+    if (p.emote && (t > a.until || a.how === 'run' || a.how === 'leap')) p.emote = 0;
+    if (a.how === 'ride' && a.owes && t > PULL) Object.assign(a, { how: 'pulled', since: 0, leap: { ...a.leap, x: p.x, y: p.y, z: p.z } });
+    if (a.how === 'pulled') return this.pulled(a);
+    if (a.how === 'ride') {
+      this.deck.localToWorld(V.set(a.seat!.x, FLOOR, a.seat!.z));
+      Object.assign(p, { x: V.x, y: V.y, z: V.z, yaw: PIER.yaw + a.seat!.turn, aim: PIER.yaw + a.seat!.turn });
+      const turn = sin(t * 0.9 + p.id * 2.4);
+      // Whoever lost sits still and looks at you: hanging their head, only a hat would be left of them.
+      a.mood.act = a.won && a.since > 0.5 && turn > 0.15 ? 'win' : undefined;
+      // One look back at those who stay, by turns.
+      const left = this.cast.find((b) => b.how === 'pulled') ?? this.cast.find((b) => b.how !== 'ride' && b.p.status !== 'ghost') ?? this.cast.find((b) => b.how !== 'ride');
+      a.mood.look = (turn < -0.75 || left?.how === 'pulled') && left && this.t < this.stands + 1.5 ? { x: left.p.x, y: left.p.y, z: left.p.z } : this.eye;
+      if (a.won && turn < -0.5 && !p.emote && a.since > 2) this.does(a, Emote.wave);
+      return;
+    }
+    if (a.how === 'leap') {
+      const { leap } = a;
+      leap.t = min(leap.long, leap.t + dt);
+      const k = leap.t / leap.long;
+      this.deck.localToWorld(V.set(a.seat!.x, FLOOR, a.seat!.z));
+      const [x, z] = [leap.x + (V.x - leap.x) * k, leap.z + (V.z - leap.z) * k];
+      p.vx = (V.x - leap.x) / leap.long;
+      p.vz = (V.z - leap.z) / leap.long;
+      p.vy = (V.y - leap.y + leap.high * 4 * (1 - 2 * k)) / leap.long;
+      Object.assign(p, { x, z, y: leap.y + (V.y - leap.y) * k + leap.high * 4 * k * (1 - k), grounded: false });
+      p.yaw += turnBy(p.yaw, k < 0.5 ? atan2(p.vx, p.vz) : PIER.yaw + a.seat!.turn) * ease(9, dt);
+      p.aim = p.yaw;
+      if (k >= 1) {
+        a.how = 'ride';
+        a.since = 0;
+        Object.assign(p, { grounded: true, vx: 0, vy: 0, vz: 0, speed: 0 });
+      }
+      return;
+    }
+    const goal = a.path[0];
+    if (a.wait > 0) return;
+    if (!goal) {
+      if (a.how === 'run') {
+        a.how = 'leap';
+        Object.assign(a.leap, { t: 0, x: p.x, y: p.y, z: p.z });
+        return;
+      }
+      p.speed += (0 - p.speed) * ease(12, dt);
+      if (p.speed < 0.05) p.speed = 0;
+      this.end(a);
+    } else {
+      const [dx, dz] = [goal.x - p.x, goal.z - p.z];
+      const left = hypot(dx, dz);
+      const last = a.path.length === 1 && a.how !== 'run';
+      const top = last ? min(a.pace, 0.7 + left * 2.4) : a.pace;
+      p.speed += (top - p.speed) * ease(8, dt);
+      const go = p.speed * dt;
+      if (left <= max(go, 0.05)) a.path.shift();
+      else {
+        p.x += (dx / left) * go;
+        p.z += (dz / left) * go;
+        p.vx = (dx / left) * p.speed;
+        p.vz = (dz / left) * p.speed;
+        p.yaw += turnBy(p.yaw, a.how === 'drift' && left < 1.5 ? a.turn : atan2(dx, dz)) * ease(10, dt);
+      }
+    }
+    if (!a.path.length && a.how !== 'run') {
+      p.vx = sin(p.yaw) * p.speed;
+      p.vz = cos(p.yaw) * p.speed;
+      p.yaw += turnBy(p.yaw, a.turn) * ease(5, dt);
+    }
+    p.aim = p.yaw;
+    const top = alongPier(p);
+    const floor = a.how === 'drift' && this.boats ? PIER_SIZE.top : a.how === 'drift' ? landHeight(p.x, p.z) + a.up : floorAt(p.x, p.z, p.y, 0.3).y;
+    p.y = this.boats && top.out > 0.6 && Math.abs(top.side) < PIER_SIZE.halfWidth ? PIER_SIZE.top : p.y + (max(floor, -0.4) - p.y) * ease(20, dt);
+  }
+
+  /** Up out of the boat as if by the collar, a moment in the air with everybody looking, and back to the pier. By weight. */
+  private pulled(a: Part): void {
+    const { p, leap, since } = a;
+    a.mood.act = undefined;
+    this.deck.localToWorld(V.set(a.seat!.x, FLOOR, a.seat!.z));
+    const up = 2.1 * smooth(since / (HELD * 0.7));
+    const k = min(1, max(0, (since - HELD) / FLIGHT));
+    if (k <= 0) {
+      Object.assign(p, { x: V.x, y: V.y + up, z: V.z, grounded: false, vx: 0, vz: 0, vy: 0 });
+      Object.assign(leap, { x: p.x, y: p.y, z: p.z });
+      return;
+    }
+    const goal = pierPoint(...EDGE[0]);
+    const y = leap.y + (PIER_SIZE.top - leap.y) * k + 1.6 * 4 * k * (1 - k);
+    Object.assign(p, { x: leap.x + (goal.x - leap.x) * k, y, z: leap.z + (goal.z - leap.z) * k, vy: k < 0.5 ? 3 : -5 });
+    if (k < 1) return;
+    Object.assign(p, { status: 'ghost', grounded: true, vy: 0, speed: 0 });
+    Object.assign(a, { how: 'drift', since: 0, path: [], turn: PIER.yaw + 0.12 });
+  }
+
+  /** They have come as far as they can. */
+  private end(a: Part): void {
+    const { p, mood } = a;
+    const killer = p.role === 'killer';
+    if (!this.boats) {
+      mood.act = p.status === 'down' ? undefined : a.won ? 'win' : 'lose';
+      return;
+    }
+    mood.look = { x: this.deck.position.x, y: this.deck.position.y, z: this.deck.position.z };
+    const turn = sin(this.t * 0.7 + p.id * 1.9);
+    mood.act = a.won ? 'win' : killer || turn > 0 ? 'lose' : undefined;
+    // Wait! Come back!
+    if (!killer && !a.won && p.status === 'up' && turn < -0.3 && !p.emote) this.does(a, p.id % 2 ? Emote.come : Emote.wave);
+  }
+
+  private does(a: Part, emote: number): void {
+    a.p.emote = emote;
+    a.until = this.t + min(EMOTE_TIME[emote], 8);
+  }
+
+  /** Somebody asks for an emote with a key. */
+  emote(who: number, emote: number): void {
+    const a = this.cast.find((b) => b.p.id === who);
+    if (a) this.does(a, a.p.emote === emote ? 0 : emote);
+  }
+
+  /** Draws one person as they act now. False: they are as the match says. */
+  play(i: number, person: Person, dt: number, time: number): boolean {
+    const a = this.on ? this.cast[i] : undefined;
+    if (!a) return false;
+    const { p, mood } = a;
+    if (a.how !== 'ride') {
+      if (person.root.parent === this.deck) {
+        this.group!.add(person.root);
+        person.moved(p);
+      }
+      person.update(p, dt, time, mood);
+      // The camera starts where your own head was.
+      if (hypot(p.x - this.lens.x, p.z - this.lens.z) < (p.role === 'killer' ? 1.8 : 1.1)) person.root.visible = false;
+      return true;
+    }
+    const seat = a.seat!;
+    const q: Player = { ...p, x: seat.x, y: FLOOR, z: seat.z, yaw: seat.turn, aim: seat.turn };
+    if (person.root.parent !== this.deck) {
+      this.deck.add(person.root);
+      person.moved(q);
+    }
+    const look = mood.look && this.deck.worldToLocal(V.set(mood.look.x, mood.look.y ?? 0, mood.look.z));
+    // The boards of the boat are flat, whatever lies under the sea there.
+    const { ground } = Motion;
+    Motion.ground = (_x, _z, y) => y;
+    person.update(q, dt, time, { ...mood, look: look && { x: look.x, y: look.y, z: look.z }, bench: seat.bench ? BENCH : undefined });
+    Motion.ground = ground;
+    return true;
+  }
+
+  /** The boat: it lies on the waves, pulls at its ropes when the motor runs, and leans back when it goes. */
+  float(boat: THREE.Object3D, world: World, dt: number, time: number): number {
+    const [s, c] = [sin(PIER.yaw), cos(PIER.yaw)];
+    const { out } = this;
+    // Before it leaves, the motor coughs, catches, and pulls at the ropes, harder and harder.
+    this.runs = world.engine >= 1 ? this.runs + dt : 0;
+    const cough = world.engine > 0 && world.engine < 1 ? max(0, sin(time * 9)) ** 3 * 0.5 : this.runs > 0 ? exp(-this.runs * 1.6) : 0;
+    const hurry = !this.on && world.sailing > 0 ? 1 - min(1, world.sailing / 12) : 0;
+    const tug = hurry * (0.1 + 0.16 * max(0, sin(time * 2.6)) ** 2);
+    const [x, z] = [BOAT.x + s * (out + tug), BOAT.z + c * (out + tug)];
+    // Bow, stern and both sides each sit on their own bit of wave.
+    const pitch = swell(x + s * 2, z + c * 2, time) - swell(x - s * 2, z - c * 2, time);
+    const roll = swell(x + c, z - s, time) - swell(x - c, z + s, time);
+    const afloat = swell(x, z, time) * 0.8;
+    // Everybody who lands in it pushes it down a little.
+    let [dip, tip] = [0, 0];
+    for (const a of this.cast) if (this.on && a.how === 'ride' && a.since < 1.6) {
+      const k = exp(-a.since * 3.2) * sin(a.since * 9);
+      dip -= k * 0.09;
+      tip -= k * a.seat!.x * 0.16;
+    }
+    const push = this.on && this.boats ? min(1, out / 1.5) * exp(-max(0, out - 3) * 0.22) : 0;
+    boat.position.set(x, 0.6 + afloat + dip, z);
+    boat.rotation.set(-pitch * 0.2 - push * 0.085 - tug * 0.12, PIER.yaw, roll * 0.4 + tip + (world.engine > 0 ? sin(time * 40) * (0.006 + 0.007 * hurry + 0.03 * cough) : 0));
+    const { deck } = this;
+    deck.position.copy(boat.position);
+    deck.rotation.copy(boat.rotation);
+    deck.updateMatrix();
+    deck.matrixWorld.copy(deck.matrix);
+    // Its wake is as strong as it is fast.
+    this.rush += ((this.on ? min(1, (out - this.was) / max(dt, 1e-3) / 3.5) : world.engine >= 1 ? 0.12 : 0) - this.rush) * ease(3, dt);
+    this.was = out;
+    return afloat;
+  }
+
+  /** Where the n-th part lies in the boat. */
+  stow(n: number, obj: THREE.Object3D): void {
+    const [x, z] = HOLD[n % HOLD.length];
+    // They have done their work: from here on the picture belongs to the people.
+    if (this.on && this.t > 0.8) obj.visible = false;
+    const k = this.stowed;
+    this.deck.localToWorld(obj.position.set(-0.5 + (x + 0.5) * k, -0.05 + (FLOOR + 0.06) * k, -0.6 + n * 0.9 + (z + 0.6 - n * 0.9) * k));
+    obj.quaternion.setFromRotationMatrix(this.deck.matrixWorld);
+  }
+
+  /** The lamp on the mast burns once the motor does. Round the killer: moonlight from behind, and a little from below. */
+  lamps(world: World, time: number): { x: number; y: number; z: number; power: number; color?: THREE.Color }[] {
+    if (this.on && !this.boats) {
+      const [s, c] = [sin(this.side), cos(this.side)];
+      const y = this.cast.find((a) => a.p.role === 'killer')?.p.y ?? 0;
+      const at = (right: number, up: number, near: number) => ({ x: this.focus.x + c * right + s * near, y: y + up, z: this.focus.z - s * right + c * near });
+      return [{ ...at(1.3, 2.9, -1.7), power: 22, color: COLD }, { ...at(-1.2, 1.2, 2.3), power: 13, color: LAMP }];
+    }
+    if (world.engine < 1 && !this.on) return [];
+    const { x, y, z } = this.deck.localToWorld(new THREE.Vector3(0, 1.55, 2.25));
+    // It swings on its hook, wilder the closer the end is.
+    const wild = this.on ? 0.3 : 0.1 + 0.2 * (1 - min(1, world.sailing / 12));
+    // On their faces, from where you look at them.
+    const face = this.on ? this.deck.localToWorld(new THREE.Vector3(2.3, 1.5, 0.3)) : undefined;
+    return [...(face ? [{ x: face.x, y: face.y, z: face.z, power: 12 * min(1, this.t / 2), color: LAMP }, ...this.left()] : []), { x: x + sin(time * 2.7) * wild, y: y + 0.1 * cos(time * 5.4) * wild, z: z + sin(time * 2.3 + 1) * wild, power: 10 }];
+  }
+
+  /** Enough light on the killer to see how he takes it. */
+  private left(): { x: number; y: number; z: number; power: number; color?: THREE.Color }[] {
+    const p = this.cast.find((a) => a.p.role === 'killer')?.p;
+    if (!p) return [];
+    const [s, c] = [sin(PIER.yaw + 0.5), cos(PIER.yaw + 0.5)];
+    return [{ x: p.x + s * 1.9, y: p.y + 2.1, z: p.z + c * 1.9, power: 9 * min(1, this.t / 2), color: COLD }];
+  }
+
+  // --- The camera --------------------------------------------------------------------------------------------
+
+  /** Turns the camera so far, and opens it so wide, that nobody is cut by the edge of the window. Those far behind only count when it costs little. */
+  private fit(at: THREE.Vector3, to: THREE.Vector3, most: number): number {
+    const way = atan2(to.x - at.x, to.z - at.z);
+    const reach = (a: Part): [number, number] => {
+      const goal = a.path.at(-1) ?? a.p;
+      const [x, z] = a.seat && a.how !== 'pulled' && a.how !== 'drift' ? (this.deck.localToWorld(V.set(a.seat.x, 0, a.seat.z)), [V.x, V.z]) : [goal.x, goal.z];
+      const [side, off] = [turnBy(way, atan2(x - at.x, z - at.z)), hypot(x - at.x, z - at.z)];
+      const wide = (a.p.role === 'killer' ? 1.0 : 0.6) / max(off, 1);
+      return [side - wide, side + wide];
+    };
+    const near = this.cast.filter((a) => !this.boats || a.seat).map(reach);
+    if (!near.length) return most;
+    const open = (low: number, top: number) => min(most, (innerWidth * 0.485) / Math.tan(min(1.2, (top - low) / 2)));
+    let [low, top] = [min(...near.map((r) => r[0])), max(...near.map((r) => r[1]))];
+    const least = open(low, top) * 0.82;
+    if (this.boats) for (const [a, b] of this.cast.filter((c) => !c.seat && c.p.status !== 'down').sort((c, d) => +(d.p.role === 'killer') - +(c.p.role === 'killer')).map(reach)) {
+      if (open(min(low, a), max(top, b)) >= least) [low, top] = [min(low, a), max(top, b)];
+    }
+    // Whatever is left over goes to both sides.
+    const turn = way + (low + top) / 2;
+    const off = hypot(to.x - at.x, to.z - at.z);
+    const k = this.boats ? smooth((this.t - 1) / 2) : 1;
+    to.x += (at.x + sin(turn) * off - to.x) * k;
+    to.z += (at.z + cos(turn) * off - to.z) * k;
+    return open(low, top);
+  }
+
+  shoot(camera: THREE.PerspectiveCamera, time: number): void {
+    if (!this.on) return;
+    const { t } = this;
+    const [at, to] = [new THREE.Vector3(), new THREE.Vector3()];
+    const drift = CALM ? 0 : 1;
+    const tall = innerWidth < innerHeight;
+    const { from } = this;
+    // How wide what matters is, seen from there, and where the middle of it stands in the window.
+    let span: number;
+    let high: number;
+    const k = this.far ? 1 : smooth((t - (this.boats ? 0.35 : 0.2)) / (this.boats ? 3.4 : 2.8));
+    if (this.boats) {
+      const o = BERTH + this.out;
+      const [ahead, side, up] = tall ? [4.6, 8.4, 3.1] : [2.4, 9.6, 2.0];
+      const [sway, rise] = [sin(time * 0.13) * 0.35 * drift, sin(time * 0.6) * 0.05 * drift];
+      const end = pierPoint(o + ahead + sway, side);
+      const look = tall ? pierPoint(o - 2.0, 2.4) : pierPoint(o - 1.9, 2.8);
+      at.set(end.x, up + rise, end.z);
+      to.set(look.x, tall ? 1.3 : 1.25, look.z);
+      [span, high] = tall ? [0.56, 0.52] : [0.95, 0.57];
+      // Round the bow, so it never flies over anybody's head, with the people in the boat in sight all the way.
+      const [b, c] = [pierPoint(o + 5.5, 0.6), pierPoint(o + 8.5, 5.8)];
+      BOW.set([from.at, V1.set(b.x, 3.6, b.z), V2.set(c.x, 3.2, c.z), at], k, camera.position);
+      to.lerp(this.deck.localToWorld(V.set(0, 0.45, -0.3)), 1 - smooth((t - 1.8) / 2));
+    } else {
+      const { x, z } = this.focus;
+      const a = this.side + sin(time * 0.12) * 0.05 * drift;
+      const y = this.cast.find((b) => b.p.role === 'killer')?.p.y ?? landHeight(x, z);
+      at.set(x + sin(a) * AWAY, 0, z + cos(a) * AWAY);
+      at.y = max(landHeight(at.x, at.z) + 0.6, y + 1.3);
+      to.set(x, y + 1.3, z);
+      [span, high] = [tall ? 0.6 : 1.2, tall ? 0.58 : 0.6];
+      // Round him in an arc, never through him.
+      const [rx, rz] = [from.at.x - x, from.at.z - z];
+      const r = hypot(rx, rz);
+      const turn = r < 1.5 ? a : atan2(rx, rz) + turnBy(atan2(rx, rz), a) * k;
+      const far = r + (AWAY - r) * (r < AWAY ? 1 - (1 - k) ** 2 : k);
+      // Out of his own eyes there is no round, only back.
+      if (r < 1.5) camera.position.lerpVectors(from.at, at, k);
+      else camera.position.set(x + sin(turn) * far, from.at.y + (at.y - from.at.y) * k, z + cos(turn) * far);
+    }
+    const f = this.fit(at, to, min(innerWidth / span, innerHeight * (this.boats ? 1.2 : 0.95)));
+    const fov = (2 * Math.atan(innerHeight / 2 / f) * 180) / Math.PI;
+    LOOK.position.copy(camera.position);
+    LOOK.lookAt(to);
+    // Straight from your eyes to those who leap, or to the killer.
+    // Never upside down or over the ground on the way: only round and up or down.
+    const w = this.far ? 1 : smooth(t / (this.boats ? 0.8 : 1.5));
+    const [e, g] = [E1.setFromQuaternion(from.turn), E2.setFromQuaternion(LOOK.quaternion)];
+    camera.quaternion.setFromEuler(E1.set(e.x + (g.x - e.x) * w, e.y + turnBy(e.y, g.y) * w, e.z * (1 - w)));
+    Object.assign(this.eye, { x: at.x, y: at.y - 1.2, z: at.z });
+    camera.fov = from.fov + (fov - from.fov) * k;
+    // The sky over them stays free for who won.
+    camera.setViewOffset(innerWidth, innerHeight, 0, (0.5 - high) * innerHeight * k, innerWidth, innerHeight);
+    camera.updateMatrixWorld();
+    this.lens.copy(camera.position);
+  }
+
+  /** For tools: sitting or standing in the boat. */
+  riding(id: number): boolean { return this.cast.find((a) => a.p.id === id)?.how === 'ride'; }
+
+  /** How high over somebody's feet their sign hangs: right over the head, wherever they hold it. */
+  tall(p: Player): number {
+    const neck = this.persons[p.id]?.root.getObjectByName('eyes')?.parent;
+    if (!neck) return p.role === 'killer' ? 2.65 : 1.5;
+    return neck.getWorldPosition(V).y - p.y + (p.role === 'killer' ? 0.75 : 0.62);
+  }
+
+  /** Everybody, where they stand now. */
+  get people(): Player[] { return this.on ? this.cast.map((a) => a.p) : []; }
+}
+const E1 = new THREE.Euler(0, 0, 0, 'YXZ');
+const E2 = new THREE.Euler(0, 0, 0, 'YXZ');
+const V = new THREE.Vector3();
+const V1 = new THREE.Vector3();
+const V2 = new THREE.Vector3();
+/** A curve through the air by four points. */
+const BOW = {
+  set([a, b, c, d]: THREE.Vector3[], k: number, out: THREE.Vector3): void {
+    const j = 1 - k;
+    out.set(0, 0, 0).addScaledVector(a, j * j * j).addScaledVector(b, 3 * j * j * k).addScaledVector(c, 3 * j * k * k).addScaledVector(d, k * k * k);
+  },
+};
+/** A camera, because those look the other way than things do. */
+const LOOK = new THREE.PerspectiveCamera();

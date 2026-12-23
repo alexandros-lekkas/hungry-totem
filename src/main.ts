@@ -11,7 +11,7 @@ import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { View } from './render/view';
 import { breathe } from './render/warm';
-import { LOOKS, SEATS, fillKeys, fillRoom, hangSigns, showResults, watchSelf } from './screens';
+import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
@@ -327,7 +327,7 @@ function draw(now: number): void {
 /** Names hang over the people on the set, wherever the camera drifts. */
 function signs(): void {
   if (!stage.covers) return;
-  if (finished) hangSigns([...$('results').children] as HTMLElement[], stage.spots());
+  if (finished) hangNames([...$('results').children] as HTMLElement[], stage.spots());
   else if (!$('lobby').hidden) hangSigns([...$('members').children] as HTMLElement[], stage.spots());
   else if (!$('home').hidden) hangSigns([$('self')], stage.spots().slice(0, 1));
 }

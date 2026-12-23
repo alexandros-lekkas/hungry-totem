@@ -168,6 +168,17 @@ const crew = () => {
     t.look(at.x, at.z, { away, angle: best, up, at: high, fov });
     return best;
   };
+  /** On the pier, by how far out: who will be aboard and who will not; the last ones are dead. The boat leaves in a moment. */
+  window.ends = (on, off, dead) => {
+    const boat = g.boat, dock = t.place('dock'), yaw = g.view.boat.rotation.y, u = { x: Math.sin(yaw), z: Math.cos(yaw) }, n = { x: u.z, z: -u.x };
+    // The boat lies 20 m out, 3.6 m beside the middle.
+    const at = (out, side) => ({ x: boat.x + u.x * (out - 20) + n.x * (side - 3.6), z: boat.z + u.z * (out - 20) + n.z * (side - 3.6) });
+    const w = t.world();
+    [...on, ...off].forEach(([p, out], i) => { const q = at(out, (i % 3 - 1) * 0.8); t.put(p, q.x, q.z, yaw, { y: 1.3 }); if (off.some(([o]) => o === p) || out < 19) c.cast[p.id] = () => c.go(yaw, off.some(([o]) => o === p) ? (p.role === 'killer' ? { mx: u.x * 0.6, mz: u.z * 0.6 } : { mx: 0, mz: 0 }) : { mx: u.x * 0.3, mz: u.z * 0.3 }); });
+    dead.forEach((p) => { p.status = 'ghost'; });
+    t.sim().parts.forEach((i) => { i.holder = -2; });
+    w.engine = 1; w.sailing = 2.2;
+  };
   c.mates = sim.world.players.filter((p) => p.id && p.role !== 'killer');
   sim.world.killerWait = 0;
   // While the match loaded, bots may have picked something up. The totem in someone's arms bites the killer.
@@ -319,6 +330,44 @@ const CLIPS = {
     crew.each = (s) => t.look(fire.x, fire.z, { away: 7.5 - s * 0.15, angle: from - 0.15 + s * 0.06, up: 2.3, at: 0.9, fov: 46 });
   } },
   menu: { page: true, sec: 5, files: ['index.html', 'style.css', 'ui.css', 'screens', 'stage', 'menu.webp', 'logo.webp'] },
+  // How a match ends, through your own eyes and on into the results. `ends(who is aboard, who stays, who is dead)`.
+  ending: { role: 'survivor', sec: 11, page: false, files: ['finale'], setup: () => {
+    const [me] = t.world().players, [a, b, c] = crew.mates, k = t.sim().killer;
+    window.ends([[me, 20], [a, 17.5], [b, 13]], [[c, 9.5], [k, 2]], []);
+  } },
+  leftbehind: { role: 'survivor', sec: 11, files: ['finale'], setup: () => {
+    const [me] = t.world().players, [a, b, c] = crew.mates, k = t.sim().killer;
+    window.ends([[a, 20], [b, 17]], [[me, 9], [k, 1]], [c]);
+  } },
+  // Whoever still owes the totem is pulled out of the boat (weight). The rule for it is played here by hand.
+  betrayer: { role: 'survivor', sec: 12, files: ['finale'], setup: () => {
+    const [me] = t.world().players, k = t.sim().killer, sim = t.sim(), sold = t.world().players.find((p) => p.role === 'traitor'), rest = crew.mates.filter((p) => p !== sold);
+    window.ends([[me, 20], [sold, 18], ...rest.slice(0, 2).map((p, i) => [p, 16 - i * 2])], [[k, 2]], []);
+    const sail = sim.sail.bind(sim);
+    sim.sail = () => { sail(); sold.status = 'ghost'; };
+  } },
+  nobody: { role: 'survivor', sec: 9, files: ['finale'], setup: () => {
+    const [me] = t.world().players, k = t.sim().killer, others = crew.mates, camp = t.place('camp');
+    others.forEach((p, i) => { p.status = i ? 'ghost' : p.status; });
+    crew.only(me, k);
+    const l = crew.lane(8, { near: camp, lush: false });
+    const [p, q] = [l.at(3), l.at(6)];
+    t.put(me, p.x, p.z, l.way); t.put(k, q.x, q.z, l.way + Math.PI);
+    crew.each = (s) => { if (s > 1.2) for (const p of t.sim().world.players) if (p.role !== 'killer' && p.status !== 'ghost') p.status = p === t.sim().world.players[0] ? 'down' : 'ghost'; };
+  } },
+  killerwon: { role: 'killer', sec: 9, files: ['finale'], setup: () => {
+    const [me] = t.world().players, others = t.world().players.slice(1), camp = t.place('camp');
+    others.forEach((p, i) => { p.status = i ? 'ghost' : p.status; });
+    crew.only(me, others[0]);
+    const l = crew.lane(8, { near: camp, lush: false });
+    const [p, q] = [l.at(3), l.at(6)];
+    t.put(me, p.x, p.z, l.way); t.put(others[0], q.x, q.z, l.way + Math.PI);
+    crew.each = (s) => { if (s > 1.2) for (const p of t.sim().world.players) if (p.role !== 'killer' && p.status !== 'ghost') p.status = 'ghost'; };
+  } },
+  killerlost: { role: 'killer', sec: 11, files: ['finale'], setup: () => {
+    const [me, a, b, c, d] = t.world().players;
+    window.ends([[a, 20], [b, 17], [c, 19]], [[me, 13]], [d].filter(Boolean));
+  } },
   boat: { role: 'survivor', sec: 6.5, free: true, files: ['models', 'buildings', 'sea', 'effects', 'game', 'view', 'motion'], setup: () => {
     const [me] = t.world().players, [a, b] = crew.mates, { boat } = window.game(), d = t.place('dock');
     crew.only(me, a, b);
@@ -374,7 +423,7 @@ if (!process.env.FILM_CLIP) {
     // on a busy evening those who only try never get in. 75 means nobody left for a while.
     for (let i = process.pid % 6; ; i = (i + 1) % 6) {
       spawnSync('flock', ['-s', `${LOCK}-gate.lock`, 'true']);
-      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide)], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name } });
+      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide), '--view', opt('view') ?? '1280x720'], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name } });
       if (status !== 75) { bad += status; break; }
     }
   }
@@ -402,7 +451,7 @@ async function film(name) {
   mkdirSync(frames);
   let failed = 0;
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage((opt('view') ?? '1280x720').startsWith('390') ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } });
     page.setDefaultTimeout(180000);
     const seen = new Set();
     const complain = (m) => { const s = m.slice(0, 260); if (!seen.has(s)) console.log(name, 'PAGE', s); seen.add(s); };

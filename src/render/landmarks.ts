@@ -576,7 +576,8 @@ export function makeBoat(): THREE.Group {
   // A pale stripe under the rim.
   for (const s of [-1, 1]) c.sheet((u, v) => { const p = at(s, u, 0.8 + v * 0.13); return [p[0] + s * 0.055, p[1], p[2]]; }, 16, 1, { color: '#b5a684', pattern: PLASTER });
   c.sheet((u, v) => { const p = at(1, 0.03 + v * 0.8, 0.32); return [p[0] * (2 * u - 1), -0.55, p[2]]; }, 2, 10, { color: '#6b5039', pattern: PLANKS, rest: (u, v) => [v * 5, u * 2, 0.18] });
-  for (const t of [0.24, 0.5, 0.74]) { const p = at(1, t, 0.78); for (const k of [-0.13, 0.13]) c.box([0, p[1] + 0.02, p[2] + k], [p[0] * 2, 0.1, 0.25], { color: LIGHT, bevel: 0.035 }); }
+  // Benches, cut to the narrowest bit of hull they touch, so no corner sticks out through it.
+  for (const t of [0.24, 0.5, 0.74]) { const p = at(1, t, 0.78); for (const k of [-0.13, 0.13]) c.box([0, p[1] + 0.02, p[2] + k], [2 * Math.min(...[-0.125, 0.125].map((e) => at(1, t + (k + e) / 6.2, 0.7)[0])) - 0.04, 0.1, 0.25], { color: LIGHT, bevel: 0.035 }); }
   // The motor on the stern, waiting for its parts.
   c.at([0, 0.2, -3.2], [0.06, 0, 0], () => {
     c.box([0, 0.02, 0.12], [0.62, 0.5, 0.14], { color: OAK });

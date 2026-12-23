@@ -49,7 +49,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .out { min-width: 128px; min-height: 60px; font-size: 23px; filter: brightness(0.86); }
 .out:hover { filter: brightness(1.05); }
 /* Boards have a bit of air round them in their picture; letters get the same. */
-.panel > :is(h2, .title, .say, #lost, #tiles, #room) { margin-left: 7px; }
+.panel > :is(h2, .title, .say, #tiles, #room) { margin-left: 7px; }
 
 /* --- Menu --------------------------------------------------------------------------------------------------- */
 
@@ -71,7 +71,7 @@ h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-
 /* You, on a sign over your own head */
 #self, .signs > li { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); }
 /* Named in full, because the signs on things in the match are called .sign as well. */
-:where(#self, .signs, #lost) .sign.sign { position: relative; width: auto; height: 42px; will-change: auto; }
+:where(#self, .signs) .sign.sign { position: relative; width: auto; height: 42px; will-change: auto; }
 #self { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.4s; }
 body[data-stage=menu] #self { opacity: 1; }
 #self .btn { width: 48px; height: 48px; --icon: 24px; }
@@ -114,7 +114,7 @@ body:has(#menu:not([hidden])) #mic { display: none; }
 #invite.done { color: #dcea8c; }
 #lobby .voice span { position: absolute; opacity: 0; }
 #lobby .row { flex-direction: row-reverse; gap: 10px; }
-.signs, #lost { list-style: none; padding: 0; }
+.signs { list-style: none; padding: 0; }
 .signs > li { display: flex; flex-direction: column; align-items: center; }
 .signs .sign { font-size: calc(var(--s, var(--ui-small)) * var(--fit, 1)); }
 /* In a full room there are two rows of names, so they are smaller. */
@@ -160,27 +160,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 /* --- Results ------------------------------------------------------------------------------------------------------- */
 
 #end { z-index: 1; background: var(--ink); }
-#end::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #060a12b3, #060a1266 28%, transparent 50%); }
-#end h2 { --tint: #e86a55; margin-bottom: 10px; font-size: max(38px, min(var(--w) * 0.2, 10vh)); }
-/* Winning is gold, whoever you were. */
-#end:is([data-won=free], [data-won=dark]) h2 { --tint: var(--gold); }
-#lost { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-#lost:empty { display: none; }
-#lost li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-/* Crossed off the passenger list */
-#lost .sign { position: relative; }
-#lost .sign::after { content: ''; position: absolute; left: 9px; right: 9px; top: 45%; height: 3px; border-radius: 2px; background: #c8452fb0; rotate: -3deg; }
-:is(#lost, #results) .sign { transition: scale 0.3s var(--ui-spring); }
-#results .now .sign { scale: 1.12; }
-#lost .now .sign { scale: 1.05; }
-/* One line each: what became of them */
-#tale { min-height: 3.9em; max-width: 30ch; font-size: clamp(19px, var(--w) * 0.062, 24px); }
-#tale > span { display: block; text-wrap: balance; }
-#tale b { display: block; font: 400 24px / 1 var(--ui-cut); color: var(--ui-paper); }
-#tale .me { color: #ffb765; }
-#tale .escaped { color: #c3d477; }
-#tale .killer { color: #ff9484; }
-#tale .traitor { color: #d3b8ff; }
 
 /* --- Moving from one to the next ------------------------------------------------------------------------------------- */
 
@@ -190,13 +169,11 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   @starting-style { #card, #pause, #end { opacity: 0; } }
   #pause { transition-duration: 0.15s; }
   /* Boards drop into place one after the other. */
-  #menu .panel:not([hidden]) > :not(#post, ul), #post > *, #end:not([hidden]) .panel > * { animation: ui-drop 0.5s var(--ui-spring) backwards; }
+  #menu .panel:not([hidden]) > :not(#post, ul), #post > * { animation: ui-drop 0.5s var(--ui-spring) backwards; }
   :is(.panel, #post) > :nth-child(2) { animation-delay: 60ms !important; }
   :is(.panel, #post) > :nth-child(3) { animation-delay: 120ms !important; }
   :is(.panel, #post) > :nth-child(n + 4) { animation-delay: 180ms !important; }
-  #members .sign, #results .sign { animation: ui-pop 0.34s var(--ui-spring) backwards; }
-  #tale > span { animation: tale 0.35s ease-out; }
-  @keyframes tale { from { opacity: 0; translate: 0 8px; } }
+  #members .sign { animation: ui-pop 0.34s var(--ui-spring) backwards; }
   #card:not([hidden]) > i::before { animation: fill 6.5s cubic-bezier(0.2, 0.6, 0.4, 1) both; }
   @keyframes fill { from { clip-path: inset(0 100% 0 0 round 7px); } to { clip-path: inset(0 4% 0 0 round 7px); } }
   .busy::after { content: ''; animation: dots 1.4s steps(4) infinite; }
@@ -215,8 +192,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 @media (max-aspect-ratio: 11/10) {
   :root { --l: 20px; --r: 16px; --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom)); --w: clamp(240px, min(86vw, 46vh), 390px); --h: clamp(70px, 13vh, 112px); }
   .panel { left: 0; right: 0; width: auto; padding: 0 12px; justify-content: flex-end; align-items: center; gap: clamp(4px, 1.2vh, 10px); text-align: center; }
-  .panel > :is(h2, .title, .say, #lost, #tiles, #room) { margin-left: 0; }
-  #menu::before, #end::before { background: linear-gradient(0deg, #060a12d9 12%, #060a1259 36%, transparent 48%); }
+  .panel > :is(h2, .title, .say, #tiles, #room) { margin-left: 0; }
+  #menu::before { background: linear-gradient(0deg, #060a12d9 12%, #060a1259 36%, transparent 48%); }
   h1 { position: absolute; top: 1.4vh; left: calc(50% - 14px); width: min(290px, 57vw, 29vh); margin: 0; transform: translateX(-50%); }
   #post { flex-flow: row wrap; justify-content: center; gap: 4px 10px; width: var(--w); }
   #post::before { display: none; }
@@ -236,15 +213,10 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .signs .sign { --s: 18px; height: 36px; padding: 0 12px 5px; min-width: 44px; }
   #card { align-items: center; text-align: center; padding-left: 20px; padding-right: 20px; }
   #card::after { background: linear-gradient(0deg, #060a12e6 14%, #060a1266 36%, transparent 52%); }
-  #end h2 { font-size: min(44px, 9.6vw, 7vh); margin: 0 0 4px; }
   #choices { padding: 54px 44px 44px; }
   #resume { min-width: 240px; }
-  #results .tab { height: 23px; font-size: 14px; padding: 0 9px 3px; }
   .out { min-height: 56px; }
   #members:has(li:nth-child(3)) .sign { --s: 15px; height: 31px; padding: 0 9px 4px; }
-  #lost { justify-content: center; margin: 0; }
-  #lost .sign { font-size: 17px; height: 34px; padding: 0 11px 5px; min-width: 40px; }
-  #tale { font-size: 19px; }
 }
 /* --- Phones on their side, and other low windows ------------------------------------------------------------------------ */
 @media (max-height: 520px) {
@@ -264,18 +236,12 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #name { height: 42px; font-size: 19px; min-width: 90px; padding: 0 31px 6px 12px; }
   #self label::after { right: 7px; top: 6px; width: 19px; height: 23px; }
   .out { min-height: 48px; min-width: 104px; font-size: 20px; }
-  #results .tab { height: 23px; font-size: 14px; padding: 0 9px 3px; }
   .signs .sign { --s: 16px; height: 32px; padding: 0 10px 4px; min-width: 40px; }
   #card h2 { font-size: 40px; }
-  #end h2 { font-size: min(32px, var(--w) * 0.13); margin-bottom: 7px; }
-  #lost { gap: 2px 6px; }
-  #tale { font-size: 16px; min-height: 2.7em; }
-  #tale b { font-size: 18px; }
   #choices { padding: 24px 50px 30px; gap: 2px; }
   #keys { gap: 5px 16px; --icon: 19px; }
   #keys .key { min-width: 32px; height: 34px; font-size: 16px; }
   #keys dd { font-size: 17px; }
-  #lost .sign { font-size: 13px; height: 24px; padding: 0 8px 3px; min-width: 32px; }
 }
 @media (max-height: 520px) and (max-width: 640px) {
   #name { max-width: 116px; }
@@ -290,6 +256,4 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #code { --size: 28px; }
   .signs .sign, #members:has(li:nth-child(3)) .sign { --s: 14px; height: 25px; padding: 0 7px 3px; min-width: 30px; }
   #invite { width: 150px; }
-  #end h2 { font-size: 28px; }
-  #tale, #lost { display: none; }
 }

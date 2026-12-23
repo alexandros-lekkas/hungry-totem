@@ -40,7 +40,7 @@ const match = (role, after) => async (p) => {
   await p.waitForFunction(() => window.game().session?.world.phase === 'reveal' && window.game().view.ready);
   await after?.(p);
 };
-const over = (kind) => async (p) => {
+const over = (kind, beat = 'quiet') => async (p) => {
   await p.evaluate(() => { window.game().session.game.world.time = 0; });
   await p.waitForFunction(() => window.game().session.world.phase === 'play');
   await p.evaluate((kind) => {
@@ -52,9 +52,13 @@ const over = (kind) => async (p) => {
     // With nobody left the rules end the match themselves, and tell its story.
   }, kind);
   await p.waitForFunction(() => !document.getElementById('end').hidden);
-  await p.waitForFunction(() => document.getElementById('tale').textContent.length > 20, undefined, { timeout: 5000 }).catch(() => { throw new Error('the results tell no story'); });
-  // The longest line there may be.
-  await p.evaluate(() => { document.querySelector('#tale > span').lastChild.textContent = 'Fixed the boat, rowed the whole way standing up and forgot his hat.'; });
+  // The longest line there may be. The ending comes in three beats: `beat` is the one to look at.
+  await p.evaluate(() => { document.getElementById('tale').textContent = 'Fixed the boat, rowed the whole way standing up and forgot his hat.'; });
+  await p.waitForFunction((beat) => document.body.dataset.finale === beat, beat, { timeout: 30000, polling: 50 });
+  // A boat that got away has everybody in it who did.
+  const missing = await p.evaluate(() => { const { view, session } = window.game(); return session.world.players.filter((q) => q.status === 'escaped' && !view.finale.riding(q.id)).length; });
+  if (missing) throw new Error(`${missing} of those who escaped not in the boat`);
+  if (beat === 'roles') await p.evaluate(() => { const { finale } = window.game().view; Object.defineProperty(finale, 'beat', { get: () => 'roles' }); });
 };
 const SCREENS = {
   menu: async () => {},
@@ -79,11 +83,13 @@ const SCREENS = {
   endsome: match('survivor', over('some')),
   endaway: match('survivor', over('away')),
   endnone: match('killer', over('none')),
+  endnames: match('survivor', over('some', 'roles')),
+  endnone2: match('survivor', over('none', 'roles')),
 };
 
 /** In the page: everything with words, a picture or a click, and what is wrong with where it is. */
 const look = () => {
-  const WHAT = 'button, input:not(.slots input), a, h1, h2, dt, dd, p, .slots, .sign, .tab, label.title, kbd';
+  const WHAT = 'button, input:not(.slots input), a, h1, h2, dt, dd, p, .slots, .sign, .tab, #results li > span, label.title, kbd';
   const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('#scene, #hud');
   // A paragraph is as large as its words, not as its column.
   const box = (e) => {
@@ -116,7 +122,7 @@ const look = () => {
   const { stage } = window.game();
   const menu = document.body.dataset.stage === 'menu';
   if (stage.covers && document.body.dataset.stage !== 'card' && !document.querySelector('#solo:not([hidden])')) {
-    const boards = all.filter(({ e }) => e.matches('.panel button:not(.signs button), h1, .panel .slots, #hush'));
+    const boards = all.filter(({ e }) => e.matches('.panel button:not(.signs button), h1, #end h2, .panel .slots, #hush'));
     stage.spots().slice(0, menu ? 1 : 99).forEach((s, i) => {
       const tall = s.feet - s.y;
       const head = { left: s.x - tall * 0.13, right: s.x + tall * 0.13, top: s.y + tall * 0.08, bottom: s.y + tall * 0.55 };

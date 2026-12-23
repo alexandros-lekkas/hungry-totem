@@ -157,7 +157,6 @@ const WISP = look(Shape.wisp, '#9cd0ff', { alpha: 0.24, life: [1, 1.7], size: [0
 const BREATH = look(Shape.puff, '#8497b4', { alpha: 0.15, life: [1.2, 1.9], size: [0.13, 0.21], grow: 4, drag: 2, gravity: 0.1 });
 const CREEP = look(Shape.puff, '#7288a2', { alpha: 0.34, life: [1.8, 2.9], size: [0.34, 0.55], grow: 2.3, drag: 1.3, gravity: -0.02 });
 const BLUSH = new THREE.Color('#5a2430');
-const CLOSING = { ...CREEP, color: new THREE.Color('#8494ab'), alpha: 0.36, life: [3, 5] as const, size: [0.7, 1.1] as const };
 const RED_MIST = look(Shape.puff, '#7a2430', { alpha: 0.2, life: [2.4, 4], size: [0.8, 1.3], grow: 2.4, drag: 0.8, gravity: -0.06, lit: 0.5 });
 const RED_WAVE = look(Shape.ring, '#ff3a22', { bright: 0.9, alpha: 0.34, life: [2.1, 2.1], size: [1.2, 1.2], grow: 24, lit: 0, glow: 0.8, stretch: 1 });
 export const ASH_FALL = look(Shape.chip, '#a3a2ad', { alpha: 0.75, life: [4, 7], size: [0.022, 0.04], gravity: 0.5, drag: 1.1, spin: 1.6 });
@@ -467,7 +466,8 @@ export class Effects {
     if (seen || own) {
       if (p.status === 'ghost') this.haunt(p, m, world);
       else {
-        this.water.watch(p, i, size, own, body.steps, body.cycle, this.dt);
+        // Nobody in the boat stands in the water, however low its floor is.
+        if (world.phase !== 'over' && !this.aboard(p)) this.water.watch(p, i, size, own, body.steps, body.cycle, this.dt);
         this.legs(p, m, size, own);
         this.head(p, body, own, size);
       }
@@ -492,7 +492,7 @@ export class Effects {
       // Everybody is told when somebody becomes a ghost, so everybody may see them go.
       if (p.status === 'ghost') for (let k = 0; k < 9; k++) this.dots.spawn(WISP, p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.7), p.z + rnd(-0.3, 0.3), rnd(-0.4, 0.4), rnd(0.9, 2.2), rnd(-0.4, 0.4), rnd(1, 2), -1e3, k * 0.06);
     }
-    if (big && p.status === 'up' && p.limp <= 0 && seen) this.cold(p, m, own);
+    if (big && p.status === 'up' && p.limp <= 0 && seen && world.phase !== 'over') this.cold(p, m, own);
     m.grounded = p.grounded;
     m.pose = p.pose;
     m.hp = p.hp;
@@ -618,8 +618,14 @@ export class Effects {
     }
   }
 
+  private aboard(p: Player): boolean {
+    const { x, y, z } = this.stage!.boat.worldToLocal(this.at.set(p.x, p.y, p.z));
+    return Math.abs(x) < 1.2 && Math.abs(z) < 3 && y > -0.75;
+  }
+
   private haunt(p: Player, m: Memory, world: World): void {
-    if (!this.stage!.people[p.id].root.visible && world.phase !== 'over') return;
+    // At the end they float elsewhere than the match says.
+    if (!this.stage!.people[p.id].root.visible || world.phase === 'over') return;
     m.trail += this.dt * (3 + p.speed * 1.2) * MANY;
     if (m.trail < 1) return;
     m.trail = 0;
@@ -834,14 +840,12 @@ export class Effects {
     if (world.phase === 'over' && mine) {
       const won = didWin(mine, world.players);
       if (!this.over) {
-        if (won) for (let i = 0; i < 46 * MANY; i++) around(LANTERN, 0.2, 5, 0.1, 0.5, 0, 3, 16);
-        else for (let i = 0; i < 22 * MANY; i++) around(CLOSING, 0.2, 1.1, 0, 0.15, 0, 3, 11);
+        if (won) for (let i = 0; i < 9 * MANY; i++) around(LANTERN, 0.2, 5, 0.1, 0.5, 0, 3, 16);
       }
       this.over = true;
-      if (won && this.often('lanterns', 7)) around(LANTERN, 0, 2.5, 0.1, 0.5, 0, 4, 17);
+      if (won && this.often('lanterns', 0.7)) around(LANTERN, 0, 2.5, 0.1, 0.5, 0, 4, 17);
       if (!won) {
-        if (this.often('ash', 16)) around(ASH_FALL, 2.5, 5, 0.35, 0, 0.1, 1.5, 9);
-        if (this.often('close', 3)) around(CLOSING, 0.1, 0.8, 0, 0.1, 0, 3, 10);
+        if (this.often('ash', 3)) around(ASH_FALL, 2.5, 5, 0.35, 0, 0.1, 1.5, 9);
       }
     } else if (world.bloodMoon) {
       if (this.often('red', 12)) around(RED_EMBER, 0, 3.4, 0.4, 0.4, 0.1, 2, 14);

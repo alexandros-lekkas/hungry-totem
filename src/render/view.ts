@@ -1,7 +1,7 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
 import { GONE, IN_BOAT, isPart, type World } from '../sim/game';
-import { BOAT, CAMP, LAMPS, LAVA, MAP, PIER, PIER_SIZE, SIZE, dist, landHeight, pierPoint, walled, type LooseKind } from '../sim/island';
+import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
@@ -16,6 +16,7 @@ import { Creatures } from './creatures';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Emote } from '../sim/emotes';
 import { Pose } from '../sim/move';
+import { Finale } from './finale';
 import { Fit } from './fit';
 import { quality } from './quality';
 import { PLAIN } from './surface';
@@ -27,6 +28,7 @@ import { face, picture } from '../hud-icons';
 const EXPOSURE = 1.6;
 const NIGHT = new THREE.Color('#324660').multiplyScalar(0.68 / EXPOSURE);
 const BLOOD = new THREE.Color('#33212f').multiplyScalar(0.6 / EXPOSURE);
+const MOONLIT = new THREE.Color('#3d6690');
 const MOON = new THREE.Color('#a4bbea');
 const MOON_RED = new THREE.Color('#ea3420');
 const FILL = new THREE.Color('#566fa0');
@@ -85,6 +87,9 @@ export class View {
   private names: THREE.Sprite[] = [];
   private built = '';
   private red = 0;
+  /** How far a win has lit up the night, and a loss taken its colours. */
+  private relief = 0;
+  private loss = 0;
   private shake = 0;
   private talk = 0;
   /** Seats of the people speaking right now. Voice chat fills it. */
@@ -263,22 +268,45 @@ export class View {
     for (const person of this.people) if (person?.first) person.jar();
   }
 
-  render(world: World, me: number, pose: CameraPose, dt: number, time: number): void {
+  /** Once it is over, people act out how it ended. */
+  readonly finale = new Finale();
+
+  /** For stage.ts: the match is over, and what comes now plays right here. False when this match was never drawn. */
+  ending(world: World, me: number): boolean {
+    if (!this.people.length || this.people.length !== world.players.length || !this.ready) return false;
+    this.finale.step(world, me, this.camera, this.people, this.match, 0);
+    return this.finale.on;
+  }
+
+  render(real: World, me: number, pose: CameraPose, dt: number, time: number): void {
+    const { finale } = this;
+    const world = finale.step(real, me, this.camera, this.people, this.match, dt);
     const mine = world.players[me];
     const began = performance.now();
     this.fit.update(dt, this.busy);
-    this.red += ((world.bloodMoon ? 1 : 0) - this.red) * Math.min(1, dt * 0.7);
-    this.fog.color.copy(NIGHT).lerp(BLOOD, this.red);
-    this.fog.density = 0.016 + this.red * 0.004;
+    // The red night lets go when it is over.
+    this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * Math.min(1, dt * (finale.on ? 1.3 : 0.7));
+    this.relief += ((finale.on && finale.won ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
+    this.loss += ((finale.on && !finale.won ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
+    this.moon.intensity = 0.55 * (1 + 0.8 * this.relief);
+    this.ambient.intensity = 0.55 * (1 + 0.7 * this.relief);
+    // Out at sea with everybody aboard the sky opens.
+    const open = finale.boats ? this.relief : 0;
+    this.fog.color.copy(NIGHT).lerp(BLOOD, this.red).lerp(MOONLIT, open * 0.62);
+    this.fog.density = 0.016 + this.red * 0.004 - open * 0.004;
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
     // Tumbling and hiding are easier to follow from outside.
-    const outside = !!this.still || !pose.first || !mine || mine.hiding >= 0 || mine.limp > 0 || mine.status === 'escaped' || mine.status === 'down' || mine.emote >= Emote.shiver;
+    const outside = !!this.still || finale.on || !pose.first || !mine || mine.hiding >= 0 || mine.limp > 0 || mine.status === 'escaped' || mine.status === 'down' || mine.emote >= Emote.shiver;
     this.back += ((outside ? 1 : 0) - this.back) * (1 - Math.exp(-11 * dt));
     if (Math.abs((outside ? 1 : 0) - this.back) < 0.02) this.back = outside ? 1 : 0;
     // The camera first: what you hold hangs from it.
     this.placeCamera(world, me, pose, dt, time);
+    if (!this.still) finale.shoot(this.camera, time);
+    // The boat before the people, who may sit in it.
+    finale.float(this.boat, real, dt, time);
+    this.sea.sail(this.boat.position.x, this.boat.position.z, finale.out, finale.rush);
     // One name at a time: of the friend you look at.
     const off = (p: World['players'][number]) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw), Math.cos(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw)));
     const named = mine ? world.players.filter((p) => p !== mine && p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && dist(p, mine) < 12 && off(p) < 0.3).sort((a, b) => off(a) - off(b))[0]?.id : undefined;
@@ -288,13 +316,15 @@ export class View {
       person.view = this.camera;
       person.first = i === me && this.back < 0.25;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
-      const mood = moodOf(world, p, this.talk > 0);
-      if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
-      person.update(p, dt, time, mood);
+      if (!finale.play(i, person, dt, time)) {
+        const mood = moodOf(world, p, this.talk > 0);
+        if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
+        person.update(p, dt, time, mood);
+      }
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time);
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
-      tag.visible = person.root.visible && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
+      tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 1.6) * 2);
@@ -318,7 +348,7 @@ export class View {
     });
     this.placeItems(world, dt, time, mine?.role === 'killer');
     // Backed against a wall, the camera ends up in your own head.
-    if (mine && this.back >= 0.25 && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.2, this.eye.z - mine.z) < (mine.role === 'killer' ? 2 : 1.25)) {
+    if (mine && !finale.on && this.back >= 0.25 && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.2, this.eye.z - mine.z) < (mine.role === 'killer' ? 2 : 1.25)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
     }
     this.placeLights(world, me, time);
@@ -338,22 +368,13 @@ export class View {
     red.value = this.red;
     clock.value = time;
 
-    const leaving = world.sailing > 0 && world.sailing < 2 ? 2 - world.sailing : world.phase === 'over' && world.engine >= 1 ? 2 : 0;
-    const out = (this.sailed = leaving * leaving * 2);
-    const [bx, bz] = [BOAT.x + Math.sin(PIER.yaw) * out, BOAT.z + Math.cos(PIER.yaw) * out];
-    // Bow, stern and both sides each sit on their own bit of wave.
-    const [sin, cos] = [Math.sin(PIER.yaw), Math.cos(PIER.yaw)];
-    const pitch = swell(bx + sin * 2, bz + cos * 2, time) - swell(bx - sin * 2, bz - cos * 2, time);
-    const roll = swell(bx + cos, bz - sin, time) - swell(bx - cos, bz + sin, time);
-    this.afloat = swell(bx, bz, time) * 0.8;
-    this.boat.position.set(bx, 0.6 + this.afloat, bz);
-    this.sea.sail(bx, bz, out);
-    this.boat.rotation.set(-pitch * 0.2 - Math.min(0.12, out * 0.02), PIER.yaw, roll * 0.4 + (world.engine > 0 ? Math.sin(time * 40) * 0.008 : 0));
-    this.effects.update(world, me, dt, time, this.talk);
+    this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
     this.clues.update(world, time);
     // The killer finds people, not parts.
     this.clues.root.visible = mine?.role !== 'killer';
-    this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
+    // No gull in front of the last picture, and no moths round the faces.
+    this.creatures.root.visible = !finale.on || finale.t < 0.6;
+    if (this.creatures.root.visible) this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
     mistHides(this.match.children, this.camera, 78);
     this.finish(world, me, dt, time);
     this.busy = (performance.now() - began) / 1000;
@@ -372,7 +393,7 @@ export class View {
     // Down or hidden your eyes get used to the dark, so there is still something to watch.
     const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
     this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
-    renderer.toneMappingExposure = EXPOSURE * this.strain;
+    renderer.toneMappingExposure = EXPOSURE * this.strain * this.finale.bright;
     this.stare.visible = false;
     const eyes = seen && hunter !== mine && hunter!.status === 'up' ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     if (eyes) {
@@ -401,7 +422,7 @@ export class View {
     if (!post) return renderer.render(scene, camera);
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
-    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: mine?.status === 'ghost', hunter: this.hunter, fine: quality.now.fine });
+    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine });
   }
 
   private placeItems(world: World, dt: number, time: number, hunting: boolean): void {
@@ -441,9 +462,7 @@ export class View {
         this.people[item.holder].hold(obj, holder.yaw, item.kind);
         obj.visible = holder.hiding < 0;
       } else if (item.holder === IN_BOAT) {
-        const seat = pierPoint(PIER_SIZE.length - 4.6 + slot++ * 0.9, 3.1);
-        obj.position.set(seat.x + Math.sin(PIER.yaw) * this.sailed, 0.55 + this.afloat, seat.z + Math.cos(PIER.yaw) * this.sailed);
-        obj.rotation.set(0, PIER.yaw, 0);
+        this.finale.stow(slot++, obj);
       } else {
         glide(obj, item);
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
@@ -573,13 +592,11 @@ export class View {
   private stepped = 0;
   private gait = 0;
   private rush = 0;
-  private afloat = 0;
-  /** How far the boat has left the pier. */
-  private sailed = 0;
 
   private placeLights(world: World, me: number, time: number): void {
-    const centre = world.players[me] ?? CAMP;
-    const y = landHeight(centre.x, centre.z);
+    const { finale } = this;
+    const centre = finale.on ? finale.focus : world.players[me] ?? CAMP;
+    const y = Math.max(finale.on ? 0 : -99, landHeight(centre.x, centre.z));
     // Move in whole steps so shadow edges do not crawl.
     const x = Math.round(centre.x * 2) / 2;
     const z = Math.round(centre.z * 2) / 2;
@@ -604,6 +621,7 @@ export class View {
     const at = idol && this.totem.root.position;
     if (at) sparks.push({ x: at.x + this.gaze.x, y: at.y + 0.7, z: at.z + this.gaze.z, power: 3.5, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
     if (this.lent) sparks.push(this.lent);
+    sparks.push(...finale.lamps(world, time));
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);
     sparks.sort((a, b) => far(a) - far(b));
     this.lights.forEach((light, i) => {

@@ -170,12 +170,12 @@ try {
     await host.evaluate(() => { window.game().session.game.world.phase = 'over'; });
     for (const p of [host, guest]) await until(p, () => !document.querySelector('#end').hidden && window.game().stage.covers, null, 40000);
     await host.waitForTimeout(1500);
-    const there = await host.evaluate(([a, b]) => window.game().stage.crew.map((c) => c.p.id).filter((i) => i === a || i === b), seats);
+    const there = await host.evaluate(([a, b]) => window.game().view.finale.people.map((p) => p.id).filter((i) => i === a || i === b), seats);
     console.log('     on the results stand', there);
     await guest.keyboard.press('5');
     await host.waitForTimeout(800);
     await shot(host, 'end');
-    if (there.includes(seats[1])) say(await host.evaluate((b) => window.game().stage.crew.find((c) => c.p.id === b).p.emote === 5, seats[1]), 'results: the host sees a thumb up');
+    if (there.includes(seats[1])) say(await host.evaluate((b) => window.game().view.finale.people.find((p) => p.id === b).emote === 5, seats[1]), 'results: the host sees a thumb up');
     await fox.close();
   }
 

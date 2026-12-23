@@ -1,6 +1,6 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
 import type { Member } from './net/lobby';
-import { didWin, type Player, type World } from './sim/game';
+import { didWin, type World } from './sim/game';
 import type { Ending } from './story';
 import { icon } from './ui';
 
@@ -36,7 +36,7 @@ function sign(name: string, kind = ''): HTMLLIElement {
 }
 
 interface Box { x: number; y: number; w: number; h: number }
-const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code, #lost .sign), #hush, .screen > .btn';
+const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, .screen > .btn';
 let fixed: Box[] = [];
 let looked = '';
 /** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
@@ -104,50 +104,55 @@ export function fillRoom(list: Member[]): void {
 
 // --- Results -------------------------------------------------------------------------------------------------
 
-const kindOf = (p: Player) => (p.role !== 'survivor' ? p.role : p.status === 'escaped' ? 'escaped' : '');
-let turning = 0;
+/** The place each sign took: it stays there as long as it can, whatever the boat does under it. */
+const held = new WeakMap<HTMLElement, number>();
+/** Small names over heads, for a moment. A name that would cover somebody, a button or another name stays away. */
+export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
+  const taken = [...controls()];
+  const bodies = spots.map((s) => ({ x: s.x, y: s.feet, w: (s.feet - s.y) * 0.42, h: s.feet - s.y }));
+  // Those with a role first: they have something to say.
+  spots.map((s, i) => ({ s, i, row: rows[i] })).filter(({ row }) => row?.childElementCount).sort((a, b) => +!!b.row.querySelector('.tab') - +!!a.row.querySelector('.tab')).forEach(({ s, i, row }) => {
+    const [w, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
+    const role = !!row.querySelector('.tab, .me');
+    const line = (ups: number[], asides: number[]) => ups.flatMap((up) => asides.map((aside) => ({ x: s.x + aside * w, y: s.y - 4 - up * 16, w, h })));
+    const places = role ? [...line([0, 1, 2, 3, 4], [0, 0.3, -0.3]), ...line([0, 1, 2], [0.7, -0.7])] : line([0, 1, 2], [0, 0.3, -0.3]);
+    // Who was the traitor, or where you are, is worth more than a bit of somebody's hat, and has to hang right over them.
+    const had = held.get(row);
+    const fits = (at: (typeof places)[number], slack = 0) =>
+      at.x - w / 2 > 4 && at.x + w / 2 < innerWidth - 4 && at.y - h > 4
+      && [...taken, ...(role ? [] : bodies.filter((_, n) => n !== i))].every((t) => Math.abs(t.x - at.x) > (t.w + w) / 2 + 2 - slack || at.y < t.y - t.h - 1 + slack || at.y - h > t.y + 1 - slack);
+    // Back to a better place only when there is plenty of room.
+    const better = had === undefined ? undefined : places.find((at, n) => n < had && fits(at, -9));
+    const spot = (better ?? (had !== undefined && fits(places[had], 7) ? places[had] : places.find((at) => fits(at)))) ?? (role && s.x > w / 2 && s.x < innerWidth - w / 2 ? places[0] : undefined);
+    row.classList.toggle('off', !spot);
+    if (!spot) return;
+    held.set(row, places.indexOf(spot));
+    taken.push(spot);
+    row.style.translate = `${spot.x.toFixed(1)}px ${spot.y.toFixed(1)}px`;
+  });
+}
 
-/** Who won, who everyone really was, and what became of them, one after the other. `seen`: who stands on the set. */
+/** Who won and who everyone really was. `seen`: who can be seen in the picture. */
 export function showResults(world: World, me: number, seen: Spot[], story?: Ending): boolean {
   const mine = world.players[me];
   const won = didWin(mine, world.players);
   const away = world.players.filter((p) => p.role === 'survivor' && p.status === 'escaped').length;
   const title = $('end').querySelector('h2')!;
   title.textContent = mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')
-    : !away ? 'Nobody got away' : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
-  $('end').dataset.won = !won ? '' : mine.role === 'survivor' ? 'free' : 'dark';
-  const signs = new Map<number, HTMLElement>();
-  const make = (p: Player) => {
-    const row = sign(p.name, `${kindOf(p)} ${p === mine ? 'me' : ''}`);
-    row.dataset.id = String(p.id);
-    if (p.role !== 'survivor') row.prepend(Object.assign(document.createElement('b'), { className: `tab ${p.role}`, textContent: p.role === 'killer' ? 'Killer' : 'Traitor' }));
-    signs.set(p.id, row);
-    return row;
-  };
-  const here = new Set(seen.map((s) => s.id));
-  $('results').replaceChildren(...seen.map((s) => make(world.players[s.id])));
-  $('lost').replaceChildren(...world.players.filter((p) => !here.has(p.id)).map(make));
-
-  clearInterval(turning);
-  const order = { survivor: 0, traitor: 1, killer: 2 };
-  const tales = story ? [...world.players].sort((a, b) => +(b === mine) - +(a === mine) || order[a.role] - order[b.role]).map((p) => ({ id: p.id, text: story.lines[p.id] })) : [];
-  if (story?.last) tales.push({ id: -1, text: story.last });
-  let at = -1;
-  const next = () => {
-    if ($('end').hidden && at >= 0) return clearInterval(turning);
-    at = (at + 1) % tales.length;
-    const { id, text } = tales[at];
+    : !away && mine.status === 'escaped' ? 'Only you got away' : !away ? (mine.role === 'killer' ? 'You got them all' : 'Nobody got away') : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
+  $('end').dataset.won = won ? 'free' : '';
+  // Once, and for a moment: who was what. Only the killer and the traitor get a sign.
+  const crowd = world.players.length >= 5;
+  $('results').replaceChildren(...seen.map(({ id }) => {
     const p = world.players[id];
-    const line = document.createElement('span');
-    if (p) line.append(Object.assign(document.createElement('b'), { className: `${kindOf(p)} ${p === mine ? 'me' : ''}`, textContent: p.name }), ' ');
-    line.append(text);
-    $('tale').replaceChildren(line);
-    for (const [who, row] of signs) row.classList.toggle('now', who === id);
-  };
-  $('tale').replaceChildren();
-  if (tales.length) {
-    next();
-    turning = window.setInterval(next, 4200);
-  }
+    const row = document.createElement('li');
+    if (p.role !== 'survivor') row.append(Object.assign(document.createElement('b'), { className: `tab ${p.role}`, textContent: p.role === 'killer' ? 'Killer' : 'Traitor' }));
+    // Computer players have names nobody needs to remember.
+    if (!p.bot || !crowd) row.append(Object.assign(document.createElement('span'), { className: p === mine ? 'me' : '', textContent: p === mine ? 'You' : p.name }));
+    measure.observe(row);
+    return row;
+  }));
+  // One line in the whole ending: what became of you.
+  $('tale').textContent = story?.lines[mine.id] ?? '';
   return won;
 }

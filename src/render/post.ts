@@ -285,7 +285,7 @@ export class Post {
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: boolean; hunter: THREE.Vector4; fine: boolean }): void {
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean }): void {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
     if (!map) return;
@@ -345,7 +345,7 @@ export class Post {
     l.exposure.value = this.renderer.toneMappingExposure;
     l.dread.value = o.dread;
     l.red.value = o.red;
-    l.ghost.value = o.ghost ? 1 : 0;
+    l.ghost.value = o.ghost ?? 0;
     l.fine.value = u.fine.value;
     l.time.value = o.time;
     this.run(this.last, null);
