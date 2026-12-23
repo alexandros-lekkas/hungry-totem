@@ -1,7 +1,7 @@
 /** Fire, and what everybody's actions look like: dust, splashes, hits, sparkles, smoke. It only watches the match and never changes it. */
 import * as THREE from 'three';
 import { rowedOff } from '../sim/twists';
-import { GONE, IN_BOAT, ON_GROUND, REACH, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
+import { GONE, IN_BOAT, ON_GROUND, REACH, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
 import { Pose } from '../sim/move';
 import { Particles, Shape, look, type Lamps, type Look } from './particles';
@@ -896,7 +896,7 @@ export class Effects {
     }
     if (world.bloodMoon !== this.red) this.blush(world.bloodMoon);
     this.red = world.bloodMoon;
-    if (world.phase === 'over' && mine) {
+    if (world.phase === 'over' && mine && !calledOff(world)) {
       const won = didWin(mine, world.players, rowedOff(world));
       if (!this.over) {
         if (won) for (let i = 0; i < 9 * MANY; i++) around(LANTERN, 0.2, 5, 0.1, 0.5, 0, 3, 16);

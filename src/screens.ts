@@ -1,7 +1,7 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
 import type { Member } from './net/lobby';
 import { rowedOff } from './sim/twists';
-import { didWin, type World } from './sim/game';
+import { calledOff, didWin, type World } from './sim/game';
 import { capOf, type Deed } from './settings';
 import type { Ending } from './story';
 import { icon } from './ui';
@@ -170,12 +170,13 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
 }
 
 /** Who won and who everyone really was. `seen`: who can be seen in the picture. */
-export function showResults(world: World, me: number, seen: Spot[], story?: Ending): boolean {
+export function showResults(world: World, me: number, seen: Spot[], story?: Ending): boolean | undefined {
   const mine = world.players[me];
-  const won = didWin(mine, world.players, rowedOff(world));
+  const off = calledOff(world);
+  const won = !off && didWin(mine, world.players, rowedOff(world));
   const away = world.players.filter((p) => p.role === 'survivor' && p.status === 'escaped').length;
   const title = $('end').querySelector('h2')!;
-  title.textContent = mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')
+  title.textContent = off ? 'Called off' : mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')
     : !away && mine.status === 'escaped' ? 'Only you got away' : !away ? (mine.role === 'killer' ? 'You got them all' : 'Nobody got away') : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
   $('end').dataset.won = won ? 'free' : '';
   // Once, and for a moment: who was what. Only the killer and the traitor get a sign.
@@ -190,6 +191,6 @@ export function showResults(world: World, me: number, seen: Spot[], story?: Endi
     return row;
   }));
   // One line in the whole ending: what became of you.
-  $('tale').textContent = story?.lines[mine.id] ?? '';
-  return won;
+  $('tale').textContent = off ? '' : story?.lines[mine.id] ?? '';
+  return off ? undefined : won;
 }

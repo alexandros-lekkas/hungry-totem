@@ -156,6 +156,8 @@ body:not([data-stage=lobby]) #members, body:not([data-stage=end]) #results { opa
 body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { opacity: 0; }
 #choices .out { width: calc(var(--w) * 0.5); }
 #choices #quit { width: calc(var(--w) * 0.58); }
+#choices #calloff { width: calc(var(--w) * 0.7); }
+#calloff.sure { color: var(--ui-lamp); }
 #keys { position: absolute; right: var(--r); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: auto auto; gap: 14px 34px; --icon: 26px; }
 #keys div { display: flex; align-items: center; gap: 9px; }
 #keys dt { display: flex; gap: 2px; }

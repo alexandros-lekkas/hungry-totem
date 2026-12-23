@@ -43,6 +43,7 @@ import { Door } from './reel/door';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
 import { WhatsNew } from './whatsnew';
+import { sure } from './sure';
 import { codeIn, mindBack, watchPhone } from './phone';
 import { busy, goTo, otherPage } from './net/newpage';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
@@ -94,6 +95,7 @@ const reactions = new Reactions();
 const portrait = new Portrait(view.tools, $('hud'));
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
+  offerEnd();
   if ($('pause').hidden) renameBox.blur();
   // Alone nobody calls you anything.
   else $('call').hidden = !lobby;
@@ -203,6 +205,7 @@ async function play(next: Session): Promise<void> {
   $('end').hidden = true;
   $('hud').hidden = false;
   $('pause').hidden = controls.active;
+  offerEnd();
   void controls.lock();
   // Let the loading picture appear before the heavy work starts.
   loading = true;
@@ -338,6 +341,18 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   void play(alone(round));
 }
 
+const askEnd = sure($<HTMLButtonElement>('calloff'), () => {
+  if (session instanceof HostSession) session.callOff();
+  $('pause').hidden = true;
+});
+/** Whoever runs the match can go straight to its ending, for everybody in it. */
+function offerEnd(): void {
+  const may = session instanceof HostSession && session.mayCallOff;
+  askEnd.calm();
+  $('calloff').hidden = !may;
+  $('calloff').textContent = lobby && may && (session as HostSession).crowd ? 'End for all' : 'End match';
+}
+
 function finish(): void {
   if (!session) return;
   finished = true;
@@ -351,7 +366,7 @@ function finish(): void {
   const won = showResults(session.world, session.me, stage.spots(), hud.ending);
   $('again').hidden = !!lobby && !lobby.hosting;
   $('hold2').hidden = !$('again').hidden;
-  sound.play(won ? 'win' : 'lose');
+  if (won !== undefined) sound.play(won ? 'win' : 'lose');
   void reel.offer();
 }
 

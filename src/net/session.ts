@@ -219,6 +219,19 @@ export class HostSession implements Session {
     return this.ended || this.night ? undefined : saveGame(this.game);
   }
 
+  /** Whether I may end it for everybody: whoever plays the killer would win that way. */
+  get mayCallOff(): boolean {
+    return !this.night && this.game.world.phase !== 'over' && this.game.world.players[this.me]?.role !== 'killer';
+  }
+  /** Other people are in it. */
+  get crowd(): boolean {
+    return this.remotes.size > 0;
+  }
+  /** Straight to the ending, with everything that belongs to it. */
+  callOff(): void {
+    if (this.mayCallOff) this.game.calledOff = this.me;
+  }
+
   /** Gentler bots, 0 to 1, for someone's first rounds alone. */
   soften(ease: number): void {
     this.bots.ease = ease;
@@ -262,7 +275,7 @@ export class HostSession implements Session {
     const { game } = this;
     this.before = game.world.players.map(({ x, y, z }) => ({ x, y, z }));
     this.turns = game.world.players.map((p) => p.yaw);
-    if (this.paused) {
+    if (this.paused && this.game.calledOff < 0) {
       if (++this.ticks % SNAP_EVERY === 0) this.broadcast();
       return;
     }

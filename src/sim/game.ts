@@ -291,6 +291,8 @@ export class Game {
   readonly ground = new Ground();
   /** When it has had enough of him sitting by the boat (vigil.ts). */
   readonly vigil = new Vigil();
+  /** Who called it a night for everybody, or -1. */
+  calledOff = -1;
   /** How long the boat has been whole. */
   private whole = 0;
   private twists = new Twists(this, () => this.rng());
@@ -632,7 +634,7 @@ export class Game {
     } else this.overdue = 0;
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
     this.untouched += dt;
-    if ((playing.length === 0 || this.deserted) && w.phase === 'play') this.finish();
+    if ((playing.length === 0 || this.deserted || this.calledOff >= 0) && w.phase === 'play') this.finish();
     this.story.step(dt);
   }
 
@@ -1714,6 +1716,9 @@ export class Game {
   private finish(): void {
     this.world.phase = 'over';
     this.weight.settle();
+    // Nobody wins by calling it off.
+    const quitter = this.world.players[this.calledOff];
+    if (quitter) quitter.paid = false;
   }
 }
 
@@ -1724,6 +1729,10 @@ export const isJammed = (i: Item) => i.kind === 'propeller' && i.stuck > 0;
 export const snareAhead = (w: World, p: Mover) => w.items.find((i) => i.kind === 'snare' && i.holder === ON_GROUND && i.hot <= 0 && reach(p, i) < REACH
   && Math.abs(angleBetween(p.aim, Math.atan2(i.x - p.x, i.z - p.z))) < 0.6);
 export const isFood = (i: { kind: ItemKind }) => i.kind === 'coconut' || i.kind === 'fish';
+
+/** Over with somebody still standing, though the engine never ran and nobody got away: called off, or left lying. Nobody wins or loses. */
+export const calledOff = (w: Pick<World, 'players' | 'engine' | 'twist'>): boolean => w.engine < 1 && !(w.twist?.name === 'rowboat' && w.twist.rower >= 0)
+  && w.players.some((p) => p.role === 'survivor' && p.status === 'up') && w.players.every((p) => p.status !== 'escaped');
 
 /** Who won, worked out the same way in every browser. */
 export function didWin(p: Player, players: Player[], alone = -1): boolean {

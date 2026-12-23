@@ -391,7 +391,7 @@ export class View {
     // The red night lets go when it is over.
     this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * (this.still?.film ? 1 : Math.min(1, dt * (finale.on ? 1.3 : 0.7)));
     this.relief += ((finale.on && finale.won ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
-    this.loss += ((finale.on && !finale.won ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
+    this.loss += ((finale.on && !finale.won && !finale.off ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.moon.intensity = 0.55 * (1 + 0.8 * this.relief);
     this.ambient.intensity = 0.55 * (1 + 0.7 * this.relief);
     // Out at sea with everybody aboard the sky opens.

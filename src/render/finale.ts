@@ -6,7 +6,7 @@
  */
 import { rowedOff } from '../sim/twists';
 import * as THREE from 'three';
-import { didWin, type Player, type World } from '../sim/game';
+import { calledOff, didWin, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHeight, pierPoint, walled } from '../sim/island';
 import { Pose } from '../sim/move';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
@@ -54,6 +54,9 @@ type Place = [right: number, near: number, up: number];
 const ROUND: Place[] = [[1.5, 0.4, 0], [2.5, -0.6, 0], [-2.5, -0.6, 0], [-3.5, -1.0, 0], [3.6, -1.0, 0], [-1.5, -1.0, 0.9], [1.5, -1.2, 0.9], [-4.7, -1.2, 0], [4.8, -1.2, 0]];
 /** In a narrow window they float over each other instead of standing in a row. */
 const STACK: Place[] = [[0.95, 1.35, 0], [1.05, 1.2, 0.85], [1.6, -0.5, 1.75], [-1.6, -0.5, 1.75], [-2.6, -1.4, 0.2], [2.7, -1.4, 0.2], [0.9, -1.4, 3.3], [-0.95, 1.3, 0]];
+/** Called off: everybody stands there alive, he among them. */
+const LINE: Place[] = [[1.25, 0.7, 0], [-1.25, 0.7, 0], [2.3, 0.3, 0], [-2.3, 0.3, 0], [3.2, -0.2, 0], [-3.2, -0.2, 0], [4.1, -0.7, 0], [-4.1, -0.7, 0]];
+const HUDDLE: Place[] = [[0.75, 1.5, 0], [-0.75, 1.5, 0], [1.3, 0.3, 0], [-1.3, 0.3, 0], [1.5, -1.1, 0], [-1.5, -1.1, 0], [0.6, -2.2, 0], [-0.6, -2.2, 0]];
 /** How far from the killer the camera ends up. */
 const AWAY = 5.6;
 /** When the totem takes somebody out of the boat, once the camera is there to see it, how long it holds them up, and how long they fly. */
@@ -105,6 +108,8 @@ export class Finale {
   private world?: World;
   private persons: Person[] = [];
   private group?: THREE.Group;
+  /** Called off: no joy and no gloom. */
+  off = false;
   /** You won: the red night lets go and the moon comes through. */
   won = false;
   /** How everybody was a moment before it ended: the match itself forgets who had to be carried. */
@@ -175,10 +180,11 @@ export class Finale {
     this.from.turn.copy(camera.quaternion);
     this.from.fov = camera.fov;
     const sailed = players.some((q) => q.status === 'escaped');
+    this.off = calledOff(world);
     this.cast = players.map((q, i) => {
       const p: Player = { ...q, q: [...q.q] as Player['q'], limp: 0, heldBy: -1, grip: -1, hiding: -1, windup: 0, stun: 0, snared: 0, hold: 0, emote: 0, vx: 0, vy: 0, vz: 0, speed: 0, pose: Pose.stand, grounded: true };
       if (this.before[i] === 'down' && p.status === 'escaped') p.status = 'down';
-      return { p, how: 'stay', path: [], wait: 0, pace: 5.6, turn: p.yaw, mood: { scared: 0 }, won: didWin(q, players, rowedOff(world)), leap: { t: 0, long: 0.55, high: 0.7, x: 0, y: 0, z: 0 }, since: 0, until: 0, up: 0,
+      return { p, how: 'stay', path: [], wait: 0, pace: 5.6, turn: p.yaw, mood: { scared: 0 }, won: !this.off && didWin(q, players, rowedOff(world)), leap: { t: 0, long: 0.55, high: 0.7, x: 0, y: 0, z: 0 }, since: 0, until: 0, up: 0,
         owes: sailed && q.role === 'traitor' && q.status === 'ghost' && this.before[i] !== 'ghost' && hypot(q.x - BOAT.x, q.z - BOAT.z) < 4 };
     });
     this.won = !!this.cast[me]?.won;
@@ -279,8 +285,8 @@ export class Finale {
     const beside: Place[] = tall ? [[-1.1, 0.7, 0], [-1.25, 0, 0], [-0.95, 1.4, 0]] : [[-1.4, 0.45, 0], [-1.7, -0.2, 0], [-1.3, 1.2, 0], [-2.2, 0.3, 0]];
     const wood = [...props, ...SOLIDS.filter((o) => o.y1 > p.y + 0.15 && o.y0 < p.y + 1.5 && hypot(o.hx, o.hz) < 3)];
     const sold = beside.find((b) => { const q = spot(b[0], b[1]); return !wood.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1); }) ?? beside[0];
-    const taken: Place[] = rest.some((a) => a.p.role === 'traitor') ? [sold] : [];
-    const places = tall ? STACK : ROUND;
+    const taken: Place[] = !this.off && rest.some((a) => a.p.role === 'traitor') ? [sold] : [];
+    const places = this.off ? (tall ? HUDDLE : LINE) : tall ? STACK : ROUND;
     // Nobody in the fire or behind it, in a log, or behind somebody else.
     const free = places.filter((r) => {
       const [right, near, up] = r;
@@ -304,7 +310,7 @@ export class Finale {
     for (const a of rest) {
       a.turn = this.side;
       if (a === killer) continue;
-      if (a.p.role === 'traitor') {
+      if (a.p.role === 'traitor' && !this.off) {
         a.p.status = 'up';
         a.how = 'walk';
         a.pace = 2.2;
@@ -313,9 +319,9 @@ export class Finale {
         continue;
       }
       const [right, near, up] = free[n++ % free.length];
-      a.p.status = 'ghost';
-      a.how = 'drift';
-      a.pace = 1.5;
+      a.p.status = this.off ? 'up' : 'ghost';
+      a.how = this.off ? 'walk' : 'drift';
+      a.pace = this.off ? 2.2 : 1.5;
       a.up = up;
       a.wait = 0.3 * n;
       a.path = [spot(right, near)];
@@ -480,7 +486,7 @@ export class Finale {
     const { p, mood } = a;
     const killer = p.role === 'killer';
     if (!this.boats) {
-      mood.act = p.status === 'down' ? undefined : a.won ? 'win' : 'lose';
+      mood.act = p.status === 'down' || this.off ? undefined : a.won ? 'win' : 'lose';
       return;
     }
     mood.look = { x: this.deck.position.x, y: this.deck.position.y, z: this.deck.position.z };
