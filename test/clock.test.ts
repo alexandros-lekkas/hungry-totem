@@ -1,7 +1,9 @@
 /** Relays refuse messages with a wrong time, so a device whose clock is off must find out the right one. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import hears from '../node_modules/@trystero-p2p/nostr/dist/index.mjs?raw';
 import library from '../node_modules/@trystero-p2p/nostr/dist/protocol.mjs?raw';
 import { setClock } from '../src/net/clock';
+import { freshStart } from '../src/net/stale';
 
 const RIGHT = Date.parse('2026-12-23T01:00:00Z');
 const rightTime = () => (globalThis as unknown as { rightTime(): number }).rightTime();
@@ -73,4 +75,13 @@ it('the build makes the library ask for the right time', async () => {
   const id = 'node_modules/@trystero-p2p/nostr/dist/protocol.mjs';
   const fail = (why: string) => { throw new Error(why); };
   expect(plugin.transform.call({ error: fail }, library, id).code).toContain('rightTime');
+  expect(plugin.transform.call({ error: fail }, hears, 'node_modules/@trystero-p2p/nostr/dist/index.mjs').code).toContain('oldSignal');
+});
+it('an offer from before I came into the room again is not answered, through whichever relay it comes', () => {
+  const old = (id: string, content: object) => (globalThis as unknown as { oldSignal(event: object): boolean }).oldSignal({ id, content: JSON.stringify(content) });
+  freshStart();
+  const offer = { peerId: 'Fiona', offerId: '1', offer: 'x' };
+  expect([old('a', offer), old('a', offer), old('b', { peerId: 'Fiona' })]).toEqual([false, false, false]);
+  freshStart();
+  expect([old('a', offer), old('a', offer), old('b', { peerId: 'Fiona' }), old('c', offer), old('c', offer)]).toEqual([true, true, false, false, false]);
 });

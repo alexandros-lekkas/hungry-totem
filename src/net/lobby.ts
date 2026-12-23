@@ -42,7 +42,7 @@ type FromGuest =
   | { t: 'hello'; build: string; key: string; member: Member; rest?: boolean }
   | { t: 'emote'; emote: number }
   /** To a host nobody heard for a while: somebody else runs the match now. */
-  | { t: 'newer'; term: number };
+  | { t: 'newer'; term: number; match?: number; guests?: number; dice?: number };
 /** Among guests, once the host is gone: a piece of the key, for whoever is to run the match. */
 type FromFriend = { t: 'share'; id: string; share: Share };
 
@@ -209,18 +209,20 @@ export class Lobby {
   private call(): void {
     this.link?.close();
     this.near.clear();
+    this.claims.clear();
+    this.said.clear();
     this.called = performance.now();
     this.waited = 0;
-    const { hosting } = this;
     let link: Link | undefined;
     const open = () => !this.closed && (!link || link === this.link);
     this.proved = '';
-    link = this.link = this.join(this.code, hosting, {
+    link = this.link = this.join(this.code, this.hosting, {
       joined: (peer) => {
         if (open()) this.near.add(peer);
       },
       host: (peer) => {
-        if (!open() || hosting) return;
+        if (!open()) return;
+        if (this.hosting) return this.meet(peer);
         // A host who reloads can be back before the old line is seen to be dead. Or one comes back whose match somebody else runs now.
         // Which it is shows in the first list they send. Until then I stay where I am.
         if (this.hostPeer && peer !== this.hostPeer) this.rival = peer;
@@ -235,13 +237,15 @@ export class Lobby {
         this.sitting.delete(peer);
         if (peer === this.proved) this.proved = '';
         if (peer === this.rival) this.rival = '';
-        if (hosting) this.lose(peer);
+        this.claims.delete(peer);
+        this.said.delete(peer);
+        if (this.hosting) this.lose(peer);
         else if (peer === this.hostPeer) this.lostHost();
       },
       told: (peer, message) => {
         // Not even a late word from somebody who has left: they would sit here for ever.
         if (!open() || !this.near.has(peer) || !message || typeof message !== 'object') return;
-        if (!hosting) {
+        if (!this.hosting) {
           if (peer === this.proved) return this.fromHost(peer, message as FromHost);
           if (!this.limit(peer).told.ok()) return;
           return peer === this.rival ? this.fromRival(peer, message as FromHost) : this.fromFriend(peer, message as FromFriend);
@@ -250,13 +254,13 @@ export class Lobby {
       },
       tossed: (peer, message) => {
         if (!open()) return;
-        if (!hosting) return peer === this.hostPeer ? this.snapshot(message) : undefined;
+        if (!this.hosting) return peer === this.hostPeer ? this.snapshot(message) : undefined;
         if (this.limit(peer).tossed.ok()) this.host?.receive(peer, message);
       },
       failed: (why) => open() && this.failed(why),
     });
     clearTimeout(this.seeker);
-    if (!hosting) this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
+    if (!this.hosting) this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
   }
 
   private waited = 0;
@@ -272,7 +276,8 @@ export class Lobby {
     // A slow host may take longer than this to answer a line that is already up.
     const nearly = !this.found && this.waited < 2 && this.reaching;
     if (nearly) this.waited++;
-    if (!nearly && (!this.near.size || !this.found)) this.call();
+    // Going on alone, I look for them for as long as it takes, whoever else is here.
+    if (!nearly && (!this.near.size || !this.found || this.alone)) this.call();
     else this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
   }
 
@@ -313,6 +318,10 @@ export class Lobby {
   private fromGuest(peer: string, message: FromGuest): void {
     if (message.t === 'emote') return this.guests.has(peer) ? this.pass([...this.guests.keys()].indexOf(peer) + 1, message.emote) : undefined;
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
+    if (message.t === 'newer' && typeof message.dice === 'number') {
+      this.claims.set(peer, message);
+      return this.settle(peer);
+    }
     if (message.t === 'newer') {
       if (!this.guests.has(peer)) return;
       this.lose(peer);
@@ -634,7 +643,9 @@ export class Lobby {
     this.pieces = [];
     this.stopAlone();
     this.me = 0;
-    this.call();
+    // The others are on the line already. Finding them again would take seconds.
+    if (this.near.size && this.link.lead) this.link.lead();
+    else this.call();
     this.on.moved?.(true);
     this.revive(pack);
     this.term += more;
@@ -679,6 +690,26 @@ export class Lobby {
     };
     clearTimeout(this.timer);
     this.timer = setTimeout(look, 0) as unknown as number;
+  }
+
+  /** What I said to somebody else who hosts this room, and what they said. */
+  private said = new Map<string, number[]>();
+  private claims = new Map<string, { term: number; match?: number; guests?: number; dice?: number }>();
+  /** Somebody else has proved to host this room as well. Both say how things stand with them, and both come to the same end. */
+  private meet(peer: string): void {
+    const [match, term, guests, dice] = [this.host ? 1 : 0, this.term, this.guests.size, chance()];
+    this.said.set(peer, [match, term, guests, dice]);
+    this.tell(peer, { t: 'newer', term, match, guests, dice });
+    this.settle(peer);
+  }
+  /** A match goes before none, then the one that was handed over last, then the one with more people. */
+  private settle(peer: string): void {
+    const mine = this.said.get(peer);
+    const claim = this.claims.get(peer);
+    if (!mine || !claim || !this.hosting) return;
+    const theirs = [claim.match, this.termOf(claim.term), claim.guests, claim.dice].map(Number);
+    const at = theirs.findIndex((v, i) => v !== mine[i]);
+    if (at >= 0 && theirs[at] > mine[at]) this.stepAside(true);
   }
 
   /** Two say they run the match. The one it was handed to last does. With the same term it is one host who reloaded, and the newer page is alive. */

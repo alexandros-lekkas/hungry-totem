@@ -5,6 +5,7 @@
 import { getRelaySockets, joinRoom, type Room } from 'trystero';
 import { setClock } from './clock';
 import { lineOf, prove, proves } from './proof';
+import { freshStart } from './stale';
 
 export interface LinkEvents {
   joined(peer: string): void;
@@ -21,6 +22,8 @@ export interface Link {
   tell(peer: string, message: object): void;
   toss(peer: string, message: Uint8Array): void;
   close(): void;
+  /** From now on I host. The lines stay as they are, and everybody on them gets my proof. */
+  lead?(): void;
   /** Somebody has answered and the line to them is being made. On a busy phone that alone can take ten seconds. */
   making?(): boolean;
   /** For voice chat, which goes straight between all browsers. */
@@ -56,6 +59,7 @@ export const connect: Connect = (code, hosting, on) => {
       lines.add(this);
     }
   }
+  freshStart();
   // 'none': two tabs in one browser count as two players.
   const room = joinRoom({
     appId: APP, identity: 'none', maxReceiveBytes: MOST_BYTES, rtcPolyfill: Line as typeof RTCPeerConnection,
@@ -67,14 +71,19 @@ export const connect: Connect = (code, hosting, on) => {
   const proof = room.makeAction<any>('proof');
   const tries = new Map<string, number>();
   const line = (peer: string) => lineOf(room.getPeers()[peer]?.connection ?? undefined);
+  const show = (peer: string) => {
+    const mine = line(peer);
+    void prove(code, mine).then((p) => { if (p && mine) quietly(proof.send(p, { target: peer })); });
+  };
   proof.onMessage((message: unknown, { peerId }: { peerId: string }) => {
     const nth = (tries.get(peerId) ?? 0) + 1;
     tries.set(peerId, nth);
     // Checking takes a moment, so nobody gets to ask for it all day.
     if (nth > 5) return;
     const mine = line(peerId);
-    if (hosting) void prove(code, mine).then((p) => { if (p && mine) quietly(proof.send(p, { target: peerId })); });
-    else void proves(message, code, mine).then((yes) => { if (yes && mine === line(peerId)) on.host(peerId); });
+    const asks = !message || typeof message !== 'object' || !Object.keys(message).length;
+    if (asks && hosting) show(peerId);
+    else if (!asks) void proves(message, code, mine).then((yes) => { if (yes && mine === line(peerId)) on.host(peerId); });
   });
   const channels = new Map<string, RTCDataChannel>();
   const got = (peer: string, data: unknown) => {
@@ -97,7 +106,8 @@ export const connect: Connect = (code, hosting, on) => {
     }
     tries.delete(peerId);
     on.joined(peerId);
-    if (!hosting) quietly(proof.send({}, { target: peerId }));
+    // A host asks too: two can believe that they run the same match.
+    quietly(proof.send({}, { target: peerId }));
   });
   room.onPeerLeave(({ peerId }) => {
     channels.delete(peerId);
@@ -128,6 +138,10 @@ export const connect: Connect = (code, hosting, on) => {
       } catch {
         // Closing. The room will say so.
       }
+    },
+    lead() {
+      hosting = true;
+      for (const peer of Object.keys(room.getPeers())) show(peer);
     },
     making() {
       for (const l of lines) if (l.connectionState === 'closed') lines.delete(l);

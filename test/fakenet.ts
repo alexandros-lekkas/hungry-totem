@@ -31,6 +31,9 @@ export class FakeNet {
   cut = new Set<string>();
   /** Nobody hears of anybody new. */
   deaf = false;
+  /** As with real relays: whoever leaves the room and enters it again under the same name is not found by those they had met, for so many ms. */
+  stale = 0;
+  private met = new Map<string, number>();
   /** Pairs whose networks do not let them connect, as `a>b`. The first one is told. */
   refused = new Set<string>();
 
@@ -78,6 +81,9 @@ export class FakeNet {
     for (const [other, theirs] of this.deaf ? [] : room) {
       setTimeout(() => {
         if (room.get(other) !== theirs || room.get(id) !== on) return;
+        const pair = [id, other].sort().join();
+        if (this.stale && this.met.has(pair) && performance.now() - this.met.get(pair)! < this.stale) return;
+        this.met.set(pair, performance.now());
         if (this.refused.has(`${id}>${other}`)) return on.failed('peer');
         this.meet(room, id, other);
         this.meet(room, other, id);
@@ -92,6 +98,10 @@ export class FakeNet {
       toss: (peer, message) => {
         const copy = message.slice();
         this.carry(id, peer, room, copy, false, copy.length, (to) => to.tossed(id, copy));
+      },
+      lead: () => {
+        this.hosts.add(on);
+        for (const [other, theirs] of room) if (other !== id) setTimeout(() => { if (room.get(id) === on && room.get(other) === theirs && !this.cut.has(id) && !this.cut.has(other)) theirs.host(id); }, this.weather.delay ?? 1);
       },
       close: () => {
         room.delete(id);

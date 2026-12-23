@@ -373,3 +373,76 @@ describe('the match moves to a friend', () => {
     for (const b of g) expect([b.session instanceof GuestSession, b.lobby.awaited]).toEqual([true, '']);
   });
 });
+
+/** Bug 47: a friend who had left and come back played on alone, while another one ran the match for everybody else. */
+describe('a room never splits', () => {
+  const matchOf = (b: Tab) => (b.session as HostSession | GuestSession | undefined)?.match;
+  /** Who runs a match, for others or alone. */
+  const running = (all: Tab[]) => all.filter((b) => b.session instanceof HostSession);
+  const together = (all: Tab[]) => running(all).length === 1 && new Set(all.map(matchOf)).size === 1 && all.every((b) => b.session && !b.lobby.awaited)
+    && Math.max(...all.map((b) => b.session!.world.time)) - Math.min(...all.map((b) => b.session!.world.time)) < 1;
+  const split = (all: Tab[]) => all.map((b) => `${b.name} ${b.lobby.hosting ? 'hosts' : 'is a guest'}, ${b.session ? (b.session instanceof HostSession ? 'runs it' : 'plays') : 'no match'} ${b.session?.world.time.toFixed(1)}`).join('; ');
+  const back = async (all: Tab[], b: Tab) => {
+    b.crash();
+    await flow(all.filter((o) => o !== b), 6);
+    b.open();
+    await flow(all, 6);
+  };
+  it.each([[[1]], [[0]], [[0, 1]], [[]]])('when friends %j had come back before and the host is gone for 15 s, and then returns', async (who) => {
+    const { net, host, all, g } = match(2);
+    net.stale = 60_000;
+    await flow(all, 5);
+    for (const i of who) await back(all, g[i]);
+    host.crash();
+    await flow(g, 35);
+    expect(running(g).length, split(g)).toBe(1);
+    expect(together(g), split(g)).toBe(true);
+    // Away for more than 12 s, the old host comes as a guest (main.ts, longAgo).
+    host.open(false);
+    await flow(all, 12);
+    expect(together(all), split(all)).toBe(true);
+    expect(host.lobby.hosting).toBe(false);
+  });
+  it('when a friend comes back exactly while the host is gone', async () => {
+    const { net, host, all, g } = match(2);
+    net.stale = 60_000;
+    await flow(all, 5);
+    g[1].crash();
+    await flow([host, g[0]], 3);
+    host.crash();
+    await flow([g[0]], 5);
+    g[1].open();
+    await flow(g, 10);
+    host.open(false);
+    await flow(all, 30);
+    if (g[1].reason) g[1].open();
+    await flow(all, 15);
+    expect(together(all), split(all)).toBe(true);
+  });
+  it('and two who both believe that they host it become one again: the match that was handed over last goes on', async () => {
+    const { host, all, g } = match(2);
+    await flow(all, 5);
+    host.crash();
+    await flow(g, 25);
+    const heir = running(g)[0];
+    expect(heir.lobby.hosting).toBe(true);
+    host.open(true);
+    // In a browser the match is open before anybody can be found.
+    await breathe();
+    await flow(all, 20);
+    expect(together(all), split(all)).toBe(true);
+    expect(running(all)[0]).toBe(heir);
+  });
+  it('and the same when both were handed nothing: one of the two goes on', async () => {
+    const { host, all, g } = match(2);
+    await flow(all, 5);
+    const twin = new Tab(host.net, 'Twin', true);
+    twin.lobby.close();
+    twin.pack = host.pack;
+    twin.open(true);
+    await breathe();
+    await flow([...all, twin], 25);
+    expect(running([...all, twin]).length, split([...all, twin])).toBe(1);
+    expect(new Set(g.map(matchOf)).size).toBe(1);
+  });
+});
