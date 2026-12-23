@@ -3,7 +3,7 @@ import { TWISTS } from '../src/audio/nights';
 import { BANK, only, order, render } from '../src/audio/bank';
 import { RATE, loudness, peak, seeded, thinned, tone } from '../src/audio/dsp';
 import { speak } from '../src/audio/voice';
-import { tidings } from '../src/audio';
+import { Sound, tidings } from '../src/audio';
 import { Beat } from '../src/audio/score';
 import { Foley } from '../src/audio/foley';
 import type { Mixer } from '../src/audio/mixer';
@@ -131,6 +131,23 @@ describe('sound', () => {
     foley.hide({ x: 1e3, z: 1e3 }, true);
     expect(foley.blow).toBe(false);
     expect(names.length).toBe(3);
+  }, 30_000);
+
+  it('knows a disguised killer from a new match', () => {
+    const { world } = started(2, 3);
+    Object.assign(world, { phase: 'play', killerWait: 0, time: 60 });
+    const nothing = (): unknown => new Proxy(() => undefined, { get: (_, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : nothing()), apply: () => undefined, set: () => true });
+    let begun = 0;
+    // Only what `tick` touches: there is no sound card here.
+    const sound: Sound = Object.assign(Object.create(Sound.prototype), { stings: [], carried: [], needed: new Map(), stale: false, slow: 0, mix: nothing(), score: nothing(), ambience: nothing(), foley: Object.assign({}, { begin: () => { begun++; }, update: () => undefined }), moments: () => undefined });
+    const until = (from: typeof world, n: number) => { for (let i = 0; i < n; i++) sound.tick(1 / 60, from, 0); return begun; };
+    const first = until(world, 5);
+    // A borrowed face: a fresh copy of the world for every picture.
+    for (let i = 0; i < 90; i++) { world.time += 1 / 60; sound.tick(1 / 60, { ...world, players: [...world.players] }, 0); }
+    expect(begun).toBe(first);
+    expect(until(world, 5)).toBe(first);
+    // The same island again is still a new match.
+    expect(until({ ...world, time: 0 }, 5)).toBeGreaterThan(first);
   }, 30_000);
 
   it('keeps the beat it is given, fast or slow, and through a hitch', () => {

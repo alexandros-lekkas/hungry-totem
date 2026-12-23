@@ -67,6 +67,8 @@ export interface Mood {
   act?: 'talk' | 'win' | 'lose' | 'search';
   /** What they look at made a noise just now: heads turn at once. */
   start?: boolean;
+  /** The killer in front of them has his weapon up. */
+  duck?: boolean;
   /** The person in these hands is lying down. */
   lifting?: boolean;
   /** Sits on something this high over the floor (finale.ts). */
@@ -91,7 +93,7 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
   let m = moods.get(p);
   if (!m) moods.set(p, (m = { scared: 0 }));
   m.scared = 0;
-  m.look = m.act = m.loud = m.start = undefined;
+  m.look = m.act = m.loud = m.start = m.duck = undefined;
   m.world = world;
   m.lifting = world.players[p.grip - PERSON]?.status === 'down';
   const hunter = world.players.find((q) => q.role === 'killer');
@@ -116,6 +118,7 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
     if (d < 13 && abs(hunter.y - p.y) < 6) {
       m.scared = clamp(1.25 - d / 11, 0, 1);
       m.look = hunter;
+      m.duck = hunter.windup > 0 && d < 3.8 && abs(angleBetween(p.aim, Math.atan2(hunter.x - p.x, hunter.z - p.z))) < 1.4;
     }
   }
   const totem = world.items.find((i) => i.kind === 'totem');
@@ -131,11 +134,13 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
     if (d > 1.2 && d < n.far && since > 0 && since < 1.7) { m.look = n; m.start = true; }
   }
   if (m.look) return m;
-  let best = p.hold > 0 ? 3 : 5;
+  let best = p.hold > 0 ? 3 : 6;
+  // Eyes go from one friend to the next, not always to the closest.
+  const turn = Math.floor(world.time / 2.9 + p.id * 0.37);
   for (const q of world.players) {
     if (q === p || q.hiding >= 0 || q.status === 'escaped' || (q.status === 'ghost' && p.status !== 'ghost')) continue;
     // Whoever waves, falls or fights is worth more than whoever stands closest.
-    const d = near(q) - (q.emote || q.limp > 0 || q.status === 'down' ? 3 : 0);
+    const d = near(q) + 2 * hash(turn * 5 + p.id * 17 + q.id) - (q.emote || q.limp > 0 || q.status === 'down' ? 5 : q.speed > 3 ? 2.5 : 0);
     if (d < best && (p.hold <= 0 || q.status === 'down')) { best = d; m.look = q; }
   }
   return m;
@@ -248,7 +253,7 @@ const SWINGS: Record<string, Beat[]> = {
     [0.15, 0.1, -0.1, 0.31, 0.2, 0.26, 0.46, -0.08, -0.04, -0.39, 0.55, 0.1, 0.2, 0.5],
     [0.27, 0.13, -0.17, 0.44, 0.22, 0.4, 0.5, -0.1, -0.06, -0.54, 0.54, 0.5, 0.18, 0.5],
     [0.38, 0.06, -0.14, 0.3, 0.16, 0.26, 0.4, -0.08, -0.1, -0.5, 0.48, 0.42, 0.1, 0.45],
-    [0.5, 0.02, -0.07, 0.14, 0.06, 0.12, 0.2, -0.03, -0.18, -0.46, 0.4, 0.05, 0, 0.25],
+    [0.5, 0.02, -0.07, 0.14, 0.06, 0.16, 0.2, -0.03, -0.18, -0.5, 0.4, 0.36, 0, 0.25],
   ],
   // The fisherman's trick: whirled behind the head, then cast overarm.
   cast: [
@@ -452,6 +457,7 @@ export class Motion {
   }
   private struck = 9;
   private won = 0;
+  private cower = 0;
 
   private get leg(): number {
     return this.f.hip[1] - this.f.ankle[1];
@@ -851,7 +857,8 @@ export class Motion {
     const forwards = clamp(ahead / (hypot(ahead, side) + 0.2), -1, 1);
     const lead = cos(a) * m * forwards;
     const breath = this.breath(time);
-    const shift = Math.tanh(3.2 * sin(time * 0.55 + this.seed * 20 + p.id * 2.1)) * still * (1 - fear * 0.6);
+    const sway = time * (this.killer ? 0.55 : 0.8) + this.seed * 20 + p.id * 2.1;
+    const shift = Math.tanh((this.killer ? 3.2 : 2) * sin(sway + 0.9 * sin(sway * 0.37))) * still * (1 - fear * 0.6);
     // 0 when the body passes over a foot, half way to the next at 0.5. Weight drops fast and rises slowly.
     const q = frac(2 * this.cyc - duty + 0.06);
     const q2 = q - 0.045 * sin(TAU * q);
@@ -1878,7 +1885,9 @@ export class Motion {
     let tip = 0;
     let quick = 9;
     const hunting = mood.act === 'search';
-    if (mood.look && !loose) {
+    // At their friends most of the time, then somewhere else.
+    const met = still > 0.5 && hash(Math.floor(time * 0.4 + this.seed * 5) + p.id * 13) > 0.38;
+    if (mood.look && !loose && (mood.scared > 0 || this.killer || p.hold > 0 || mood.start || (this.helped && this.upFor < 3.5) || met || still <= 0.4)) {
       const [x, z] = [mood.look.x - root.position.x, mood.look.z - root.position.z];
       const way = angleBetween(p.yaw, Math.atan2(x, z));
       const near = hypot(x, z);
@@ -1891,7 +1900,7 @@ export class Motion {
         w = clamp(way, -1.25, 1.25) * peek;
         tip = down * peek;
         quick = 14;
-      } else if (this.killer || p.hold > 0 || (this.helped && this.upFor < 3.5) || (mood.start && still > 0.3) || (still > 0.5 && hash(Math.floor(time * 0.3 + this.seed * 5) + p.id * 13) > 0.45)) {
+      } else if (this.killer || p.hold > 0 || (this.helped && this.upFor < 3.5) || (mood.start && still > 0.3) || met) {
         if (mood.start) quick = 13;
         if (abs(way) < 2.2) { w = clamp(way, -1.15, 1.15); tip = down; }
       }
@@ -1914,6 +1923,8 @@ export class Motion {
       this.lookW.v = a.v;
       this.lookP.v = b.v;
     }
+    if (this.glance && !loose && !mood.start && still > 0.5) w = lerp(w, sin(this.glance) * 1.3, min(1, abs(this.glance) * 1.4));
+    this.glance = 0;
     GAZE.w = this.lookW.step(w, dt);
     GAZE.p = this.lookP.step(tip, dt);
     return GAZE;
@@ -1940,7 +1951,7 @@ export class Motion {
       const thrown = this.throwing;
       const t = this.swingTime(p);
       // The heaviest one takes his time to come back up.
-      const rest = thrown ? 0.6 : this.key === 'fisherman' ? 0.95 : 0.85;
+      const rest = thrown ? 0.6 : this.key === 'fisherman' ? 0.95 : 1.1;
       if (t < rest) {
         const list = thrown ? SWINGS.cast : SWINGS[key];
         const end = list[list.length - 1][0];
@@ -1950,7 +1961,7 @@ export class Motion {
             const c = BEAT[i];
             const to = beat(list, clamp(t, list[0][0], end), i + 1) + (c === C.ry ? n : c === C.hy ? w[C.hy] : 0);
             // Hips first, then the chest, the arm last.
-            w[c] = lerp(w[c], to, rest > 0.6 ? 1 - step(i < 4 ? end : i < 7 ? 0.48 : 0.55, i < 4 ? rest - 0.15 : i < 7 ? rest - 0.07 : rest, t) : k);
+            w[c] = lerp(w[c], to, rest > 0.6 ? 1 - step(i < 4 ? end : i < 7 ? 0.48 : 0.55, i < 4 ? min(0.8, rest - 0.15) : i < 7 ? min(0.9, rest - 0.07) : rest, t) : k);
           }
           // The fisherman looks over the shoulder with the rope on it, not into it.
           w[C.np] += (key === 'fisherman' && !thrown ? lerp(0.12, -0.24, step(-0.02, 0.12, t)) : 0.12) * k;
@@ -2156,10 +2167,11 @@ export class Motion {
       // helper leans over, a head's width to the side.
       const lack = clamp(far * 0.5 - 0.3, 0, 0.3);
       const haul = p.hold > 0 ? 0 : step(0, 0.4, AID - this.aid) * step(0, 0.2, this.aid);
-      const down = p.hold > 0 ? 1 : 1 - step(0, 0.45, AID - this.aid);
+      // Up together with them, not before.
+      const down = p.hold > 0 ? 1 : 1 - step(0.25, 1.1, AID - this.aid);
       this.tug += (heave(p.hold) - this.tug) * ease(18, dt);
       const pull = (this.tug * 1.3 - 0.5) * down;
-      w[C.hy] -= 0.23 * down + 0.05 * haul * (1 - step(0.4, 0.9, AID - this.aid));
+      w[C.hy] -= 0.23 * down + 0.05 * haul * (1 - step(0.7, 1.2, AID - this.aid));
       w[C.hp] += (0.02 + 1.1 * lack - 0.1 * pull) * down + (0.16 + 0.6 * lack - 0.28 * step(0.2, 0.5, AID - this.aid) * step(0, 0.35, this.aid)) * haul;
       w[C.cp] += (0.04 - 0.16 * pull) * down;
       w[C.np] += (0.1 - 1.2 * lack) * down - 2.4 * lack * haul;
@@ -2169,7 +2181,7 @@ export class Motion {
       w[C.hz] -= (0.25 - 0.5 * lack + 0.05 * pull) * down + (0.15 - 0.9 * lack) * haul;
       // One hand holds on. The other lets go as soon as they are off the ground.
       const grip = side > 0 ? 0 : 1;
-      const free = p.hold > 0 ? 0 : step(0.5, 0.9, AID - this.aid);
+      const free = p.hold > 0 ? 0 : step(0.8, 1.2, AID - this.aid);
       for (const s of [0, 1]) {
         const k = max(down, haul) * (s === grip ? 1 : 1 - free);
         const h = s ? C.rx : C.lx;
@@ -2278,6 +2290,21 @@ export class Motion {
       w[h] = lerp(w[h], 0.07, near);
       w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);
       w[h + 2] = lerp(w[h + 2], 0.23, near);
+      // The weapon goes up: knees give, head between the shoulders, an arm over it.
+      this.cower += ((mood.duck ? 1 : 0) - this.cower) * ease(mood.duck ? 16 : 6, dt);
+      const low = this.cower;
+      if (low > 0.01) {
+        w[C.hy] -= 0.15 * low;
+        w[C.hz] -= 0.09 * low;
+        w[C.hp] += 0.1 * low;
+        w[C.cp] += 0.32 * low;
+        w[C.cw] -= 0.3 * low;
+        w[C.np] += 0.3 * low;
+        w[C.lx] = lerp(w[C.lx], 0.02, low);
+        w[C.ly] = lerp(w[C.ly], n + 0.24, low);
+        w[C.lz] = lerp(w[C.lz], 0.24, low);
+        w[C.el] = lerp(w[C.el], 1.3, low);
+      }
       if (p.lantern) this.lamp(p, lead, beatUp, 0.06 * near + shake);
       else {
         w[C.rx] = lerp(w[C.rx], -0.09, near);
@@ -2294,12 +2321,73 @@ export class Motion {
       if (p.lantern) this.lamp(p, lead, beatUp);
       return 'talk';
     }
+    const lift = first || flying ? 0 : this.habit(p, time, dt);
     if (p.lantern && !first) {
-      this.lamp(p, lead, beatUp);
+      this.lamp(p, lead, beatUp, lift);
+      // Waiting, the arm gets tired and sinks, and sways a little.
+      const slack = clamp(1 - abs(lift) * 9, 0, 1) * step(0.8, 1.6, this.eased);
+      w[C.ry] -= 0.1 * slack;
+      w[C.rz] -= (0.09 - 0.02 * sin(time * 0.9 + p.id)) * slack;
+      w[C.rx] += 0.015 * sin(time * 1.3 + p.id * 2) * slack;
+      w[C.er] = lerp(w[C.er], 0.6, slack);
       return flying ? 'lampAir' : 'lamp';
     }
     return '';
   }
+
+  /** What people do while they wait: look round, look at their feet, a hand on the hip, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
+  private habit(p: Player, time: number, dt: number): number {
+    const { want: w, f } = this;
+    this.eased = clamp(this.eased + (this.going < 0.05 && p.hold <= 0 ? dt : -dt * 5), 0, 1.6);
+    this.glance = 0;
+    const calm = step(0.8, 1.6, this.eased);
+    if (calm <= 0) return 0;
+    const n = time / 3.7 + this.seed * 17 + p.id * 0.37;
+    const u = frac(n) * 3.7;
+    const kind = hash(Math.floor(n) * 7 + p.id * 31);
+    const side = hash(Math.floor(n) * 3 + p.id) > 0.5 ? 1 : -1;
+    const k = calm * step(0.1, 0.55, u) * (1 - step(2.1, 2.8, u));
+    // The free arm is never quite still.
+    w[C.lz] += 0.025 * sin(time * 1.1 + p.id) * calm;
+    if (kind < 0.26) {
+      this.glance = side * k;
+      w[C.cw] += side * 0.3 * k;
+      w[C.hw] += side * 0.1 * k;
+      return 0.13 * k;
+    }
+    if (kind < 0.42) {
+      w[C.np] += 0.4 * k;
+      w[C.cp] += 0.1 * k;
+      w[C.nr] += side * 0.08 * k;
+      return 0.07 * k;
+    }
+    if (kind < 0.62) {
+      const h = calm * step(0.1, 0.6, u) * (1 - step(3, 3.6, u));
+      this.hand(0, lerp(w[C.lx], this.girth + 0.07, h), lerp(w[C.ly], f.waist + 0.05, h), lerp(w[C.lz], 0.05, h) + 0.1 * sin(h * PI));
+      w[C.el] = lerp(w[C.el], 1.25, h);
+      w[C.hx] += 0.03 * h;
+      w[C.hr] += 0.05 * h;
+      w[C.cr] -= 0.06 * h;
+      return 0;
+    }
+    if (kind < 0.8) {
+      const full = calm * step(0.1, 1, u) * (1 - step(1.3, 1.9, u));
+      const out = calm * step(1.4, 2, u) * (1 - step(2.4, 3.3, u));
+      w[C.cp] += -0.14 * full + 0.12 * out;
+      w[C.np] += -0.16 * full + 0.12 * out;
+      w[C.hy] += 0.008 * full - 0.02 * out;
+      w[C.ly] += 0.03 * full - 0.02 * out;
+      return 0.03 * full - 0.02 * out;
+    }
+    const rock = k * sin(u * 4.2);
+    w[C.hz] += 0.035 * rock;
+    w[C.hp] += 0.05 * rock;
+    w[C.cp] -= 0.03 * rock;
+    w[C.lz] -= 0.05 * rock;
+    return 0;
+  }
+  private eased = 0;
+  private glance = 0;
 
   /** The lantern goes in front, held steady, whatever the rest is doing. */
   private lamp(p: Player, lead: number, beatUp: number, high = 0): void {

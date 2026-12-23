@@ -73,6 +73,7 @@ export class Sound {
   private aboard = 0;
   private mutterIn = 12;
   private told = -30;
+  private tellings = 0;
   /** When a part was last taken out of the boat, and when you last came back from the dead. */
   private robbedAt = -9;
   private roseAt = -9;
@@ -270,7 +271,9 @@ export class Sound {
     else if (e.type === 'ping' && e.why === 'reveal') {
       // The first is a shock. While it goes on it is only a reminder.
       const now = this.mix?.now ?? 0;
-      this.mix?.play('whisper', { at: { x: e.x, z: e.z }, gain: now - this.told < 20 ? 0.4 : 1 });
+      this.tellings = now - this.told < 20 ? this.tellings + 1 : 0;
+      // Every six seconds to the tick would be a clock, so from the fourth on only now and then, and never quite on time.
+      if (this.tellings < 3 || Math.random() < 0.4) this.mix?.play('whisper', { at: { x: e.x, z: e.z }, gain: this.tellings ? 0.4 : 1, wait: this.tellings ? Math.random() * 0.9 : 0 });
       this.told = now;
     }
   }
@@ -293,6 +296,7 @@ export class Sound {
     const mine = totem.holder === this.me;
     // Held against your chest it is in both ears. A whisper meant for you arrives from nowhere.
     const away = mine ? 0 : dist(totem, world.players[this.me]);
+    if (world.sailing > 0) gain *= 1.25;
     // First the tune about what happened to you, then the comment.
     const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling));
     // In a chase it has to be heard over his boots.
@@ -464,8 +468,10 @@ export class Sound {
     // A new match, whatever the last one left behind.
     const old = this.world;
     // The line was mended, or a friend runs the match now. It is still the same match.
-    if (old && old !== world && old.map === world.map && old.phase !== 'over' && world.time > Math.max(20, old.time - 30)) { this.world = world; this.stale = true; }
-    if (this.world !== world) {
+    if (old && old !== world && Math.abs(world.time - old.time) >= 1.5 && old.map === world.map && old.phase !== 'over' && world.time > Math.max(20, old.time - 30)) { this.world = world; this.stale = true; }
+    // While he wears a borrowed face every picture brings a copy of the world. The clock tells that it is still this match.
+    const same = !!old && old.map === world.map && old.players.length === world.players.length && Math.abs(world.time - old.time) < 1.5 && (old.phase !== 'over' || world.phase === 'over');
+    if (this.world !== world && !same) {
       if (this.world) { mix.clear(0.3); this.stopBoat(); }
       this.ambience.begin();
       this.foley.begin();

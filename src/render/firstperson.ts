@@ -37,8 +37,8 @@ const WAYS: Partial<Record<ItemKind, Way>> = {
   battery: { at: [0.56, -0.74, 1.04], long: 0.47, turn: [-0.12, 3.5, 0.1], heavy: 1 },
   propeller: { at: [0.56, -0.7, 1.0], long: 0.54, turn: [0.1, 3.5, 0.25], heavy: 0.6 },
   totem: { at: [0.58, -0.6, 1.06], long: 0.51, turn: [0.1, -0.36, -0.05], heavy: 0.9 },
-  coconut: { at: [0.54, -0.68, 0.72], long: 0.19, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
-  fish: { at: [0.54, -0.64, 0.74], long: 0.32, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
+  coconut: { at: [0.54, -0.88, 0.7], long: 0.21, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
+  fish: { at: [0.54, -0.78, 0.74], long: 0.33, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
 };
 const PLAIN = WAYS['fuel can']!;
 
@@ -81,14 +81,17 @@ const SWINGS: Record<string, Moment[]> = {
   // Both hands, out of the top of your view and straight down into the ground. It stays there, then drags.
   clown: [
     [-0.3, 0.68, -1.24, 0.95, 0, 0.9, 0.42, -0.7, 0.0, 0.7],
-    [-0.16, 0.44, -0.78, 0.88, 0.02, 0.98, -0.16, -0.3, 0.2, 0.93],
-    [-0.05, 0.38, -0.66, 0.86, 0, 0.88, -0.46, -0.2, 0.46, 0.86],
+    // Never nearer than this, or the wide view would blow its head up.
+    [-0.16, 0.44, -0.82, 0.98, 0.04, 0.99, 0.06, -0.3, 0.0, 0.95],
+    [-0.05, 0.38, -0.72, 0.98, 0.02, 0.99, -0.1, -0.2, 0.1, 0.97],
     [-0.012, 0.3, -0.78, 0.88, -0.1, 0.72, 0.68, -0.15, -0.66, 0.7],
     [0.02, 0.22, -1.0, 0.92, -0.2, 0.2, 0.96, -0.1, -0.98, 0.18],
     [0.04, 0.21, -1.04, 0.92, -0.18, 0.1, 0.98, -0.1, -1, 0.08],
     [0.09, 0.2, -1.16, 0.94, -0.14, -0.27, 0.95, -0.1, -0.95, -0.27],
-    [0.4, 0.2, -1.18, 0.94, -0.14, -0.25, 0.95, -0.1, -0.95, -0.25],
-    [0.6, 0.5, -1.6, 0.92, 0, 0.4, 0.9, -0.5, -0.6, 0.4],
+    // Down in the earth, then the hand hauls it out to the side.
+    [0.26, 0.21, -1.06, 0.94, -0.16, -0.24, 0.95, -0.2, -0.95, -0.25],
+    [0.42, 0.42, -0.98, 0.94, -0.3, -0.1, 0.94, -0.5, -0.8, -0.2],
+    [0.6, 0.72, -1.3, 0.96, -0.1, 0.5, 0.84, -0.7, -0.4, 0.45],
   ],
   // The fisherman throws his hook.
   cast: [
@@ -127,10 +130,32 @@ const BACK = 0.86;
 
 // --- Drawing over the world --------------------------------------------------------------------------------------
 
+/** So near to your own lantern a thing would shine like noon in a dark wood: it gives back only this much of the light. */
+export const NEAR_LIGHT = 0.4;
+/** Paints one thing darker, not its likes: it gets its own copy of its materials, and its old ones back at 1. */
+function shade(thing: THREE.Object3D, light: number): void {
+  thing.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const own = o.userData as { full?: THREE.MeshStandardMaterial; dim?: THREE.MeshStandardMaterial };
+    if (light >= 1) { if (own.full) o.material = own.full; return; }
+    if (o.material !== own.dim) {
+      if (!(o.material instanceof THREE.MeshStandardMaterial) || o.material.transparent) return;
+      if (own.full !== o.material) {
+        own.dim?.dispose();
+        const { onBeforeCompile, customProgramCacheKey } = own.full = o.material;
+        own.dim = Object.assign(own.full.clone(), { onBeforeCompile, customProgramCacheKey });
+      }
+      o.material = own.dim!;
+    }
+    own.dim!.color.copy(own.full!.color).multiplyScalar(light);
+  });
+}
+
 /** Draws a thing in front of the whole world, so what you hold never sticks into a wall. It keeps its light and shape. */
-export function inFront(thing: THREE.Object3D, on: boolean): void {
+export function inFront(thing: THREE.Object3D, on: boolean, light = 1): void {
   if (!!thing.userData.inFront === on) return;
   thing.userData.inFront = on;
+  if (on ? light < 1 : !thing.userData.leaving) shade(thing, on ? light : 1);
   thing.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const gl = (r: THREE.WebGLRenderer) => r.getContext();
@@ -212,8 +237,8 @@ class Weight {
     const since = (((late / PI) % 1) + 1) % 1;
     const thump = (1 - exp(-since * 22)) * exp(-since * 4.2);
     const lift = (Math.sqrt(sin(late) ** 2 + 0.05) - 0.66) * (1 - heavy * 0.45) - (thump - 0.2) * heavy * 1.5;
-    const tall = (0.017 + heavy * 0.013 + b.run * (0.017 + heavy * 0.012)) * b.pace;
-    const wide = (0.012 + heavy * 0.02 + b.run * (0.02 + heavy * 0.008)) * b.pace;
+    const tall = (0.013 + heavy * 0.027 + b.run * (0.019 + heavy * 0.016)) * b.pace;
+    const wide = (0.008 + heavy * 0.032 + b.run * (0.02 + heavy * 0.012)) * b.pace;
     if (b.landed) { this.y.v -= min(1.5, b.landed * (0.13 + heavy * 0.05)); this.nod.v += min(1.6, b.landed * 0.16); }
     const lag = 0.021 + heavy * 0.011;
     const dx = this.x.step(clamp(b.turn * lag, -0.17, 0.17), dt);
@@ -271,6 +296,7 @@ export class FirstPerson {
   private look = 0;
   private hit = 0;
   private late = 0;
+  private after = 0;
   private struck = false;
   private punched = 9;
   private quick = 0;
@@ -409,9 +435,11 @@ export class FirstPerson {
     const put = (w: Weight, at: Way['at'], turn: Way['turn']) => {
       w.push(0, 0, shove);
       const z = at[2] * far;
-      w.carry(px(at[0] * (upright ? 1.15 : 1), z), upright ? 0.17 * tall * z * (w === this.lamp ? -1 : -2) : py(at[1], z), z, turn, body, dt);
+      w.carry(px(at[0] * (upright ? 1.15 : 1), z), upright ? 0.17 * tall * z * (w === this.lamp ? -1 : w === this.hug ? -3.9 : -2) : py(at[1], z), z, turn, body, dt);
     };
-    this.lamp.show(lit, dt);
+    // The lantern waits until what you let go is out of its way.
+    this.after = p.carry >= 0 ? 0.24 : max(0, this.after - dt);
+    this.lamp.show(lit && !this.after, dt);
     put(this.lamp, LANTERN.at, NONE);
     out(this.lantern, this.lamp.at);
 
@@ -637,8 +665,9 @@ export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: 
   if (!go) return false;
   go.t += dt;
   const u = go.t / go.long;
-  if (u >= 1) { userData.leaving = undefined; thing.scale.setScalar(1); return false; }
+  if (u >= 1) { userData.leaving = undefined; thing.scale.setScalar(1); shade(thing, 1); return false; }
   const k = u * u * (3 - 2 * u);
+  shade(thing, min(0.999, NEAR_LIGHT + (1 - NEAR_LIGHT) * k));
   P.set(item.x, item.y, item.z);
   // Put down, it never rises before your eyes: it sinks from the hand at once.
   const down = go.long > 0.4;

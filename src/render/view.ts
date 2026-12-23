@@ -108,6 +108,8 @@ export class View {
   private strain = 1;
   /** How far your own flame shrinks from the killer. */
   private cower = 0;
+  /** How much your lamp has made room for what you carry, 0 to 1. */
+  private laden = 0;
   private hunter = new THREE.Vector4();
   /** Which way the totem looks. */
   private gaze = new THREE.Vector3();
@@ -355,6 +357,7 @@ export class View {
     }
     // Nor do you want to see somebody else from within.
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
+    this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.placeLights(world, me, time);
 
     if (this.still) {
@@ -500,10 +503,11 @@ export class View {
       if (!p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
       const h = this.people[i]?.handAt;
       // Your own shines from just above what you hold, on the side you see.
-      const near = p.carry >= 0 ? -0.75 : 0.55;
+      // A load is kept further from it, or it would glow; the light is stronger by as much. It moves over, never jumps.
+      const near = 0.55 - 2.25 * this.laden;
       // It swings wider than the lantern does, so you see the light move on the ground.
       const lean = this.people[i]?.lean ?? { x: 0, z: 0 };
-      if (h && i === me && this.eye.inside) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 10 : 14.5) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
+      if (h && i === me && this.eye.inside) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75 + 0.3 * this.laden, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (14.5 + 2 * this.laden) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
       else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 }, p));
     });
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.

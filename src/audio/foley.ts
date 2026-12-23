@@ -10,6 +10,7 @@ import { groundAt, hideKind, hides } from './ground';
 import type { Mixer, Playing } from './mixer';
 
 interface Track {
+  killer: boolean;
   x: number;
   z: number;
   vy: number;
@@ -144,7 +145,7 @@ export class Foley {
   private swung(he: Player, was: Track, dt: number, mine: boolean, you: Player, look: string): void {
     if (he.windup > 0.35) this.hooking = true;
     if (was.windup > 0 && he.windup <= 0) {
-      if (!this.hooking && this.time - this.hitAt > 0.3) this.missIn = 0.12;
+      if (!this.hooking && this.time - this.hitAt > 0.3) this.missIn = mine && this.smooth ? 0.3 : 0.12; // Your own arm is ahead of what the host tells you.
       this.hooking = false;
     }
     if (this.missIn <= 0 || (this.missIn -= dt) > 0 || he.limp > 0 || he.stun > 0.2) return;
@@ -187,6 +188,7 @@ export class Foley {
     const killer = p.role === 'killer';
     const was = this.people[i];
     const now: Track = {
+      killer,
       x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0,
       windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
       fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
@@ -215,7 +217,8 @@ export class Foley {
     this.water(p, now, dt, moved, killer, loud, spot);
     if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
     this.mend(p, now, world, dt, spot, mine);
-    if (p.lantern !== was.lantern) mix.play(p.lantern ? 'lamp-on' : 'lamp-off', { ...spot, gain: loud });
+    // A borrowed face comes with a lamp that nobody lit.
+    if (p.lantern !== was.lantern && killer === was.killer) mix.play(p.lantern ? 'lamp-on' : 'lamp-off', { ...spot, gain: loud });
     if (p.windup > 0 && was.windup <= 0) {
       mix.play(p.windup > 0.35 ? 'wind-hook' : `wind-${world.killerLook}`, spot);
       if (killer && p.windup <= 0.35) this.struck = this.time;
@@ -384,7 +387,7 @@ export class Foley {
       // Through your own boots it would drown out the prey you are listening for.
       mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
       // At a run only two steps of three, each a little different, or one squeak becomes the only thing you hear.
-      if (run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
+      if (mine ? steps % 3 === 0 : run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
     } else {
       // With him at your heels you stop hearing yourself.
       // The hunter lives by his ears.

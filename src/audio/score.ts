@@ -114,9 +114,10 @@ export class Score {
     // The killer sings to itself while it looks for you, and stops when it has found you.
     this.songIn -= dt;
     // You hear him the first time while he is still far off, and not just as he jumps out at you.
-    if (this.farther > 44 && away <= 44) this.songIn = Math.min(this.songIn, 0.8);
+    const singing = !!this.song && !this.song.over;
+    if (!singing && this.farther > 44 && away <= 44) this.songIn = Math.min(this.songIn, 0.8);
     this.farther = away;
-    if (loose && killer !== me && this.songIn <= 0) {
+    if (loose && killer !== me && this.songIn <= 0 && !singing) {
       this.songIn = away < 45 ? 7 + Math.random() * 3 : 9 + Math.random() * 8;
       if (killer.status === 'up' && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
         this.song = mix.play(`song-${world.killerLook}`, { at: killer, take: this.take++ % 2 });

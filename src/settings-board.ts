@@ -4,6 +4,9 @@ import { nudge } from './padmenu';
 import { quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { icon, range } from './ui';
+import raft from './ui/raft.webp';
+import keydark from './ui/keydark.webp';
+import knob from './ui/round.webp';
 
 const NAMES: Record<Deed, string> = {
   KeyW: 'Forward', KeyS: 'Back', KeyA: 'Left', KeyD: 'Right', ShiftLeft: 'Run', Space: 'Jump', Click: 'Hit', Grab: 'Grab',
@@ -24,6 +27,8 @@ export class SettingsBoard {
   private asks?: Deed;
   private from?: Element | null;
   private mics: MediaDeviceInfo[] = [];
+  /** Its wood, fetched before anybody opens it, or slow browsers show the words first. */
+  private wood = [raft, keydark, knob].map((src) => Object.assign(new Image(), { src }));
 
   constructor(private touch: boolean) {
     // All rows directly in the board, so that its seams run between them.
@@ -44,7 +49,7 @@ export class SettingsBoard {
     }
     const foot = make('div', 'row');
     if (!touch) foot.append(Object.assign(make('button', 'btn', 'Keys'), { id: 'rekey', onclick: () => this.turn(true) }));
-    foot.append(this.fresh());
+    foot.append(this.fresh(() => { quality.choose('auto'); reset('rest'); }));
     this.main.append(foot);
     this.fillKeys();
     this.out.ariaLabel = 'Back';
@@ -52,6 +57,7 @@ export class SettingsBoard {
     this.box.append(this.main, this.keys, this.out);
     this.keys.hidden = true;
     document.body.append(this.box);
+    for (const w of this.wood) void w.decode().catch(() => undefined);
     for (const b of this.box.querySelectorAll('button')) b.type = 'button';
     this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !this.asks && !e.button) this.close(); });
     // Before the game hears of it.
@@ -175,13 +181,13 @@ export class SettingsBoard {
     if (this.isOpen) this.show();
   }
 
-  /** The first press only asks, because it also takes back every key. */
-  private fresh(): HTMLElement {
-    const b = make('button', 'btn out', 'Reset');
+  /** Takes back what its board shows. The first press only asks. */
+  private fresh(back: () => void): HTMLElement {
+    const b = make('button', 'btn quiet', 'Reset');
     let sure = 0;
     const calm = () => { clearTimeout(sure); sure = 0; b.textContent = 'Reset'; b.classList.remove('sure'); };
     b.onclick = () => {
-      if (sure) { calm(); quality.choose('auto'); return reset(); }
+      if (sure) { calm(); return back(); }
       b.textContent = 'Sure?';
       b.classList.add('sure');
       sure = window.setTimeout(calm, 3000);
@@ -202,6 +208,9 @@ export class SettingsBoard {
         b.classList.toggle('asks', this.asks === d);
       });
     }
+    const foot = make('div', 'row');
+    foot.append(this.fresh(() => reset('keys')));
+    this.keys.append(foot);
   }
   private ask(d?: Deed): void {
     this.asks = d;

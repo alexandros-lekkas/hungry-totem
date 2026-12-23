@@ -158,6 +158,11 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
     if (!falls && inRoof(c.x, c.y, c.z)) fault('in a roof', s, p, 1, state, pose);
     const land = landHeight(c.x, c.z);
     if (c.y < land + 0.1) fault('under the ground', s, p, land + 0.1 - c.y, state, pose);
+    for (const line of STREAMS) for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]], [dx, dz] = [b.x - a.x, b.z - a.z];
+      const k = Math.min(1, Math.max(0, ((c.x - a.x) * dx + (c.z - a.z) * dz) / (dx * dx + dz * dz || 1))), y = a.y + (b.y - a.y) * k;
+      if (land < y && land > y - 1 && c.y < y + 0.05 && Math.hypot(c.x - a.x - dx * k, c.z - a.z - dz * k) < (a.w + (b.w - a.w) * k) / 2 - 0.1) { fault('under fresh water', s, p, y + 0.05 - c.y, state, pose); break; }
+    }
     if (land < 0) { const sea = swell(c.x, c.z, time); if (c.y < sea + 0.08) fault('under the sea', s, p, sea + 0.08 - c.y, state, pose); }
     // In somebody.
     for (const q of shown.players) {

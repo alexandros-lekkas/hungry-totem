@@ -143,8 +143,9 @@ export function choose<K extends keyof Settings>(key: K, value: Settings[K]): vo
   changed();
 }
 /** Everything as the game comes. */
-export function reset(): void {
-  Object.assign(settings, FRESH, { keys: {} });
+/** Everything back, or only the keys, or all but them. */
+export function reset(what?: 'keys' | 'rest'): void {
+  Object.assign(settings, what === 'keys' ? {} : FRESH, { keys: what === 'rest' ? settings.keys : {} });
   changed();
 }
 

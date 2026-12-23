@@ -70,6 +70,13 @@ describe('keys', () => {
     moveKey('KeyW', 'KeyZ');
     reset();
     expect([settings.look, keyOf('KeyW'), meant({ code: 'KeyW' })]).toEqual([1, 'KeyW', 'KeyW']);
+    choose('look', 2);
+    moveKey('KeyW', 'KeyZ');
+    reset('rest');
+    expect([settings.look, keyOf('KeyW')]).toEqual([1, 'KeyZ']);
+    choose('look', 2);
+    reset('keys');
+    expect([settings.look, keyOf('KeyW')]).toEqual([2, 'KeyW']);
   });
 });
 

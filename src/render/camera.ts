@@ -6,7 +6,7 @@
  * of all that, the last step takes it out of anything solid. tools/eyes.mjs looks at every frame of whole matches.
  */
 import * as THREE from 'three';
-import { ROOFS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { ROOFS, STREAMS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { Pose } from '../sim/move';
@@ -59,6 +59,24 @@ function roofGap(r: Roof, x: number, y: number, z: number): number {
   const slope = (2 * r.h) / r.w;
   const skin = abs(y - r.y - r.h * (1 - (2 * a) / r.w)) / hypot(1, slope) - 0.1;
   return out > 0 ? hypot(out, max(0, skin)) : skin;
+}
+
+/** Water near you that runs over land: both ends of each piece. */
+let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
+/** What you stand on, or the water over it. The sea has waves and is asked for apart. */
+function ground(x: number, z: number): number {
+  const land = landHeight(x, z);
+  let deep = 0;
+  for (const [a, b] of brooks) {
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const k = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const over = a.y + (b.y - a.y) * k - land;
+    if (over <= deep) continue;
+    // Beside its edge it fades, for a step would throw the camera up. Metres over your head it is a fall, not a pond.
+    const beyond = hypot(x - a.x - dx * k, z - a.z - dz * k) - (a.w + (b.w - a.w) * k) / 2;
+    deep = max(deep, over * (1 - smooth(beyond / 0.8)) * (1 - smooth((over - 1) / 0.8)));
+  }
+  return land + deep;
 }
 
 export class Eye {
@@ -144,6 +162,7 @@ export class Eye {
     const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
     this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
     this.back = smooth(this.turn);
+    brooks = STREAMS.flatMap((line) => line.slice(1).map((b, i) => [line[i], b] as [typeof b, typeof b])).filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
     this.roofs = ROOFS.filter((r) => abs(r.x - p.x) < 16 && abs(r.z - p.z) < 16);
 
     this.behind(world, p, pose, big, fresh, dt, time);
@@ -152,7 +171,7 @@ export class Eye {
     if (this.back < 1) {
       eye.lerp(own, 1 - this.back);
       if (this.back > 0) this.free(own, eye, p);
-      const land = landHeight(eye.x, eye.z);
+      const land = ground(eye.x, eye.z);
       eye.y = max(eye.y, land < 0 ? max(0, swell(eye.x, eye.z, time)) + 0.2 : land + SKIN);
     }
     this.point(p, pose, body, dip, dt, time);
@@ -246,7 +265,7 @@ export class Eye {
       for (const o of solidsAt(x, z)) if (isBig(o) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
       for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
       // Over a hill it rises instead of coming closer, as long as you stay in the picture. Up a cliff it cannot.
-      const rise = landHeight(x, z) + 0.4 - y;
+      const rise = ground(x, z) + 0.4 - y;
       if (hill === far && rise > clamp(0.45 * d - 0.5, 0.05, 1.3)) hill = d;
       gap -= SKIN + 0.07;
       if (gap <= 0) return [min(open, hill, max(0, d - 0.05)), max(0, d - 0.05), hill < min(open, d)];
@@ -265,7 +284,7 @@ export class Eye {
 
   /** Above the ground and the waves, without a corner where they begin. */
   private over(at: THREE.Vector3, time: number): number {
-    const land = landHeight(at.x, at.z);
+    const land = ground(at.x, at.z);
     const floor = land < 0 ? max(swell(at.x, at.z, time), 0) + 0.3 : land + 0.34;
     // Over a slope, but not up a cliff: there `free` brings it in.
     return min(softMax(at.y, floor, 0.5), land < 0 ? 1e6 : at.y + 2.2);
@@ -300,7 +319,7 @@ export class Eye {
 
   /** Air all round a point, at least so much. */
   private clear(x: number, y: number, z: number, skip: Solid[]): boolean {
-    if (y < landHeight(x, z) + SKIN) return false;
+    if (y < ground(x, z) + SKIN) return false;
     for (const o of solidsAt(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
     for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
@@ -342,7 +361,7 @@ export class Eye {
         at.z = o.z - lx * o.sin + lz * o.cos;
       }
     }
-    at.y = max(at.y, landHeight(at.x, at.z) + SKIN);
+    at.y = max(at.y, ground(at.x, at.z) + SKIN);
   }
 
   // --- Your own eyes ------------------------------------------------------------------------------------------
@@ -422,7 +441,7 @@ export class Eye {
     this.ahead = fresh ? kept : min(kept, this.ahead + dt * 5);
     if (this.ahead < kept) OWN.lerpVectors(NECK, OWN, this.ahead / kept);
     // Never under the ground or the sea, however you are thrown.
-    const bed = landHeight(OWN.x, OWN.z);
+    const bed = ground(OWN.x, OWN.z);
     OWN.y = max(OWN.y, bed + 0.2, bed < 0 ? max(0, swell(OWN.x, OWN.z, time)) + 0.22 : -99);
     return OWN;
   }

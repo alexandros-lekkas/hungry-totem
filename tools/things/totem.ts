@@ -83,7 +83,7 @@ export function totem(old = false, hairs = 1): Thing {
   const holed = cut(cut(head, cut(niche, ear)), mouth);
   const carved = near(block, groove(groove(groove(holed, joints, 0.02, 0.02), cracks, old ? 0.021 : 0.018, old ? 0.034 : 0.026), carve, 0.03, 0.034));
   // --- The slab for a lower lip ---
-  const jaw = near(block, grow(both(grow(block, 0.02), (x, y, z) => max((y - lipLow(x)) * 0.9, abs(x) - chin(y), 0.17 - y, 0.2 - z)), swell));
+  const jaw = near(block, grow(both(grow(block, (x, y) => 0.012 + 0.03 * smooth(0.16, 0.02, lipLow(x) - y) * smooth(0.3, 0.1, abs(x))), (x, y, z) => max((y - lipLow(x)) * 0.9, abs(x) - chin(y), 0.17 - y, 0.2 - z)), swell));
   // --- The collar: big cut stones ---
   const TURNS = 7;
   const slot = (x: number, z: number) => Math.atan2(x, z) / 6.2832 * TURNS + TURNS + 0.62;
@@ -133,7 +133,7 @@ export function totem(old = false, hairs = 1): Thing {
   };
   const tufts: Tufts = { position: [], normal: [], index: [], tip: [] };
   const spike = (from: V, n: V, way: V, wide: number, long: number, bends: number, start = 0.25) => {
-    if (min(sockets(...from), mouth(...from)) < 0.012) return;
+    if (min(sockets(...from), mouth(...from)) < 0.03) return;
     // Three-sided and tapering. It takes its light from the mat it grows on, so it reads as fuzz and not as thorns.
     const up = way.map((v) => v / (hypot(...way) || 1)) as unknown as V;
     let side: V = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]];
@@ -162,8 +162,8 @@ export function totem(old = false, hairs = 1): Thing {
     }
   };
   const comb = (p: V, n: V, size: number) => {
-    const out = 0.3 + max(0, n[1]) * 0.15;
-    spike([p[0] - n[0] * 0.008, p[1] - n[1] * 0.008, p[2] - n[2] * 0.008], n, [n[0] * out + p[0] * n[1] * 0.9 + roll(-0.35, 0.35), n[1] * out * 0.8 - 0.75 * (1 - max(0, n[1]) * 0.8), n[2] * out + p[2] * n[1] * 0.9 + roll(-0.35, 0.35)], size * 0.3, size, 2, 0.2 + 0.3 * smooth(0.9, 0.3, n[1]));
+    const out = 0.1;
+    spike([p[0] - n[0] * 0.008, p[1] - n[1] * 0.008, p[2] - n[2] * 0.008], n, [n[0] * out + p[0] * n[1] * 1.6 + roll(-0.35, 0.35), n[1] * out * 0.8 - 0.75 * (1 - max(0, n[1]) * 0.7), n[2] * out + p[2] * n[1] * 1.6 + roll(-0.35, 0.35)], size * 0.36, size, 2, 0.2 + 0.3 * smooth(0.9, 0.3, n[1]));
   };
   const thread = (p: V, n: V, long: number) => spike([p[0] - n[0] * 0.006, p[1] + 0.02, p[2] - n[2] * 0.006], n, [n[0] * 0.22 + roll(-0.1, 0.1), -1, n[2] * 0.22 + roll(-0.1, 0.1)], roll(0.011, 0.02), long, 3, 0);
   const mossy = (p: V, need: number) => mat(p[0], p[1], p[2]) > need && abs(moss(...p)) < 0.01;
@@ -202,16 +202,16 @@ export function totem(old = false, hairs = 1): Thing {
 
   // --- Paint ---
   /** Green tears under the eyes and the corners of the mouth. */
-  const green = (p: Spot) => p.z < 0.2 ? 0 : smooth(0.42, 0.62, noise(p.x * 16, p.y * 1.6, 7)) * max(smooth(0.1, 0.02, abs(abs(p.x) - 0.2)) * smooth(0.6, 0.76, p.y) * smooth(0.8, 0.74, p.y), smooth(0.07, 0.02, abs(abs(p.x) - 0.3)) * smooth(0.28, 0.46, p.y) * smooth(0.52, 0.46, p.y));
+  const green = (p: Spot) => p.z < 0.2 ? 0 : smooth(0.42, 0.62, noise(p.x * 16, p.y * 1.6, 7)) * 1.3 * max(smooth(0.1, 0.02, abs(abs(p.x) - 0.2)) * smooth(0.6, 0.76, p.y) * smooth(0.8, 0.74, p.y), smooth(0.07, 0.02, abs(abs(p.x) - 0.3)) * smooth(0.28, 0.46, p.y) * smooth(0.52, 0.46, p.y));
   const stone = (dark = 1, own?: Shape) => (p: Spot): Paint => {
     const broad = noise(p.x * 2.6 + 7, p.y * 2.6, p.z * 2.6);
-    let c = blend(blend(STONE, WARMER, smooth(0.4, 0.85, noise(p.x * 3.3, p.y * 3.3 + 9, p.z * 3.3)) * 0.8), PALE, smooth(0.46, 0.66, broad) * 0.55);
+    let c = blend(blend(STONE, WARMER, smooth(0.4, 0.7, noise(p.x * 3.3, p.y * 3.3 + 9, p.z * 3.3))), PALE, smooth(0.46, 0.66, broad) * 0.55);
     c = blend(c, PALE, max(0, p.edge) * 0.7);
     c = blend(c, DEEP, max(0, -p.edge) * 0.8);
     // Rain has drawn dark streaks down the walls, and green has crept in under the moss.
-    c = blend(c, DEEP, smooth(0.55, 0.78, noise(p.x * 9, p.y * 0.9, p.z * 9)) * (1 - abs(p.ny)) * 0.38);
+    c = blend(c, DEEP, smooth(0.5, 0.72, noise(p.x * 8, p.y * 0.9, p.z * 8)) * (1 - abs(p.ny)) * 0.5);
     const near = moss(p.x, p.y, p.z);
-    c = blend(c, blend(MOSS, MOSS_DEEP, 0.45), max(smooth(0.06, 0.0, near) * 0.55, smooth(0.6, 0.76, noise(p.x * 4 + 30, p.y * 1.7, p.z * 4)) * 0.38, smooth(0.3, 0.8, p.ny) * 0.5, green(p) * 0.6));
+    c = blend(c, blend(MOSS, MOSS_DEEP, 0.45), max(smooth(0.06, 0.0, near) * 0.55, smooth(0.5, 0.7, noise(p.x * 4 + 30, p.y * 1.9, p.z * 4)) * 0.5, smooth(0.3, 0.8, p.ny) * 0.5, green(p) * 0.6));
     const deep = own ? 1 : min(cracks(p.x, p.y, p.z), joints(p.x, p.y, p.z), p.y < 0.28 ? seams(p.x, p.y, p.z) : 1);
     c = blend(c, BLACK, smooth(0.015, 0.004, deep) * 0.75);
     const mark = own ? 0 : smooth(0.026, 0.01, carve(p.x, p.y, p.z)) * smooth(0.3, 0.7, -p.nz);
@@ -224,7 +224,7 @@ export function totem(old = false, hairs = 1): Thing {
     // Black inside. A breath of green is left in the bottom of the eyes, as in old wells.
     const eye = smooth(0.012, -0.004, sockets(p.x, p.y, p.z) - 0.004) * smooth(0.40, 0.27, p.z);
     const gap = smooth(0.012, -0.004, mouth(p.x, p.y, p.z) - 0.004) * smooth(0.405, 0.33, p.z);
-    return { ...made, color: blend(blend(made.color, BLACK, eye * 0.96), BLACK, gap * 0.96), rough: mixn(0.84, 1, max(eye, gap)),
+    return { ...made, color: blend(blend(made.color, blend(BLACK, MOSS_DEEP, smooth(0.2, 0.32, p.z) * 0.7), eye * 0.96), BLACK, gap * 0.96), rough: mixn(0.84, 1, max(eye, gap)),
       // The light never reaches the dark. It only touches the inner rim, from below.
       glow: (made.glow ?? 0) + smooth(0.012, 0, sockets(p.x, p.y, p.z)) * smooth(0.27, 0.36, p.z) * smooth(0.43, 0.39, p.z) * 0.3, crack: (made.crack ?? 0) * (1 - max(eye, gap)) + gap * 0.2 * smooth(0.12, 0.02, p.z) * smooth(0.62, 0.45, p.y) };
   };
@@ -239,7 +239,7 @@ export function totem(old = false, hairs = 1): Thing {
   const parts: Part[] = [
     { shape: carved, paint: headPaint, loose: 2.2 },
     { shape: base, paint: stone(0.92), loose: 3.4 },
-    { shape: moss, paint: mossPaint, loose: 4.2 },
+    { shape: moss, paint: mossPaint, loose: 3.2 },
     { shape: moss, tufts, paint: mossPaint, clear: true, shade: 0.55 },
     { shape: jaw, paint: stone(0.97, jaw), bone: 1, loose: 2.6 },
     // What runs out of the gap when it is hungry. The old one ran dry long ago.

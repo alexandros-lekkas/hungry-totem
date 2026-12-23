@@ -193,7 +193,7 @@ export class Ambience {
     // First the crickets round him, forty metres away, then the far ones, and the leaves last: the night thins out before he can be heard.
     const scared = (1 - 0.9 * clamp(danger * 1.5, 0, 1)) * (blood ? 0.35 : 1);
     if ((this.lull -= 0.25) < -6) this.lull = 40 + Math.random() * 30;
-    const thin = (1 - 0.9 * omen) * (this.lull < 0 && omen < 0.05 ? 0.45 : 1) * (0.8 + 0.2 * Math.sin(this.mix.now * 0.31) * Math.sin(this.mix.now * 0.19 + 1));
+    const thin = (1 - 0.9 * omen) * (this.lull < 0 && omen < 0.05 ? 0.35 : 1) * (0.8 + 0.2 * Math.sin(this.mix.now * 0.31) * Math.sin(this.mix.now * 0.19 + 1));
     const deep = this.gorge = this.gorge + ((inRavine(ear) ? walled(ear) : 0) - this.gorge) * 0.35;
     const beach = clamp(1 - (shore - 4) / 42, 0.05, 1) ** 1.5;
     const barren = here.name === 'Volcano' ? 1 - 0.85 * here.in : 1;

@@ -6,7 +6,7 @@ import { clamp, floorAt } from '../sim/island';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
-import { FirstPerson, inFront, sizeOf, type Snack } from './firstperson';
+import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, step, type Mood } from './motion';
 import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
@@ -247,7 +247,7 @@ export class Person {
 
   /** Puts what this person carries into their hands, or low in their own view. */
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
-    inFront(thing, this.first);
+    inFront(thing, this.first, NEAR_LIGHT);
     const { middle, long, wide } = sizeOf(thing);
     if (!this.first && this.grab.thing !== thing) {
       const near = thing.position.distanceTo(this.root.position) < 3;

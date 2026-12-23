@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { World } from '../sim/game';
+import { Pose } from '../sim/move';
 import { EDGE, GRID, HEIGHTS, PIER, SOLIDS, landHeight, pierPoint } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { Fresh } from './fresh';
@@ -238,14 +239,16 @@ export class Sea {
           float turn = floor(beat), u = beat - turn;
           float reach = 0.7 + 3.0 * strength(turn, at), reached = 0.7 + 3.0 * strength(turn - 1.0, at);
           float run = reach * 6.75 * u * (1.0 - u) * (1.0 - u);
-          float lobes = (texture2D(spume, at * 0.045).g - 0.5) * 2.4 + (texture2D(spume, at * 0.12 + 0.4).g - 0.5) * 2.0;
+          // Each picture is read only where it can be seen: most of the sea is deep and plain.
+          bool shore = s < 7.0 && sea > 0.0;
+          float lobes = shore ? (texture2D(spume, at * 0.045).g - 0.5) * 2.4 + (texture2D(spume, at * 0.12 + 0.4).g - 0.5) * 2.0 : 0.0;
           float covered = s + run + lobes * clamp(run, 0.4, 1.0);
           float over = smoothstep(0.0, 0.1 + away * 0.004, covered);
           // Sand it has left is dark, and dries slowly.
           float most = u < 0.3333 ? run : reach;
           // Its edge is in tongues, as each bit of the wave ran out of breath somewhere else.
           // Round towards the land, with a cusp between each two.
-          float tongues = lobes + abs(texture2D(spume, at * 0.24 + 0.2).g - 0.5) * 5.0 - 0.9;
+          float tongues = s < 1.0 && shore ? lobes + abs(texture2D(spume, at * 0.24 + 0.2).g - 0.5) * 5.0 - 0.9 : lobes;
           float wet = max(smoothstep(-0.05, 0.12 + 0.3 * u * u, s + most + mix(lobes, tongues, smoothstep(0.33, 0.5, u)) * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
             smoothstep(-0.05, 0.4, s + reached + tongues) * 0.65 * (1.0 - smoothstep(0.1, 1.0, u))) * sea;
 
@@ -277,11 +280,12 @@ export class Sea {
             // The outline of the hull where the water meets it: none inside, and a hem of foam around it.
             float t = clamp((3.1 - behind) / 6.2, 0.0, 1.0);
             float half1 = t < 0.45 ? 0.62 + 0.38 * sin(t * 3.4907) : cos(pow((t - 0.45) / 0.55, 1.7) * 1.5708);
-            float gap = max(aside - half1 * (0.92 + 0.3 * clamp(level, -0.4, 0.4)), abs(behind) - 3.1);
+            float beside = aside - half1 * (0.92 + 0.3 * clamp(level, -0.4, 0.4)), gap = max(beside, abs(behind) - 3.1);
             // On the side away from you the boat hides what lies close to it, and as it rocks that water would show inside.
             float eye1 = (cameraPosition.x - ship.x) * ship.w - (cameraPosition.z - ship.y) * ship.z;
-            if (gap < (abs(eye1) < 1.0 || eye1 * across < 0.0 ? 0.12 : -0.02)) discard;
-            amount = max(amount, (0.7 + 0.3 * rush) * smoothstep(0.34 + 0.1 * sin(time * 1.4), 0.04, gap + (r1.g - 0.5) * 0.25));
+            float hid = abs(eye1) < 1.0 ? 0.12 : eye1 * across < 0.0 ? clamp(0.4 * abs(eye1) / max(cameraPosition.y - 0.5, 0.3), 0.12, 0.4) : -0.02;
+            if (max(beside - hid, abs(behind) - 3.1) < 0.0) discard;
+            amount = max(amount, (0.95 + 0.25 * rush) * smoothstep(0.78 + 0.08 * sin(time * 1.4), 0.28, gap + (r1.g - 0.5) * 0.4));
           }
           if (rush > 0.01 && behind > -3.1 &&behind < sailed + 2.6 && aside < 3.0 + behind * 0.6) {
             // From the bow, and how much is left of it there.
@@ -312,7 +316,8 @@ export class Sea {
           }
 
           float fresher = max(min(trail * 1.2, 1.0),max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
-          vec2 white = froth(lace, min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
+          vec2 white = vec2(0.0, 0.9);
+          if (amount > 0.035) white = froth(lace,min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
           // Thin foam lets the water through.
           // The foot of a breaker is in its own shadow.
           white.y *= mix(1.0, mix(0.62, 1.1, smoothstep(0.02, 0.5, rise.x)), smoothstep(1.6, 0.8, b.y) * smoothstep(0.0, 0.5, b.y) * broke2);
@@ -326,7 +331,8 @@ export class Sea {
           vec3 water = mix(teal, diffuseColor.rgb, smoothstep(0.1, 3.0, depth)) + teal * 0.6 * smoothstep(0.0, 0.4, open.x);
           float body = mix(0.16, 0.97, 1.0 - exp(-depth * (0.3 + 2.4 * depth)));
           // Clouds of sand and air in the thin top of a wave, so the light in it is not one flat colour.
-          float haze = 0.35 + 1.1 * smoothstep(0.3, 0.75, r1.g * 0.6 + texture2D(spume, at * vec2(0.16, 0.16)).g * 0.4);
+          float haze = 0.9;
+          if (rise.y > 0.2 || wave > 0.12) haze = 0.35 + 1.1 * smoothstep(0.3, 0.75, r1.g * 0.6 + texture2D(spume, at * vec2(0.16, 0.16)).g * 0.4);
           water += teal * 0.6 * haze * smoothstep(0.25, 0.9, rise.y);
           // Air in the water makes it pale under the foam of the wake.
           water = mix(water, mix(vec3(0.05, 0.17, 0.19), vec3(0.12, 0.03, 0.035), red), max(boil * 0.75, trail * 0.4) * min(1.0, rush * 1.5));
@@ -335,11 +341,12 @@ export class Sea {
           // Dark in the hollow under the lip.
           water *= 1.0 - 0.6 * smoothstep(0.35, 0.8, b.y) * smoothstep(1.7, 1.0, b.y) * smoothstep(0.35, 0.8, b.w) * smoothstep(12.0, 7.0, s) * sea;
           #ifndef PLAIN
-            float net = smoothstep(0.26, 0.0, texture2D(spume, at * 0.5 + ripples * 0.35 - time * 0.02).r);
+            float net = depth > 1.3 || near <= 0.0 ? 0.0 : smoothstep(0.26, 0.0,texture2D(spume, at * 0.5 + ripples * 0.35 - time * 0.02).r);
             water += mix(vec3(0.07, 0.24, 0.21), vec3(0.1, 0.025, 0.025), red) * net * near * smoothstep(0.03, 0.2, depth) * smoothstep(1.3, 0.3, depth) * sea;
           #endif
           // Swamp: brown and thick, with green scum that drifts.
-          vec2 scum = froth(at * 0.8 + 40.0, 0.6 * smoothstep(0.48, 0.72, texture2D(spume, at * 0.023 + time * 0.0006).g) * murk, 0.08, 0.0);
+          vec2 scum = vec2(0.0);
+          if (murk > 0.0) scum = froth(at * 0.8 + 40.0, 0.6 * smoothstep(0.48, 0.72, texture2D(spume, at * 0.023 + time * 0.0006).g) * murk, 0.08, 0.0);
           water = mix(water, vec3(0.006, 0.013, 0.008), murk);
           body = mix(body, 1.0 - exp(-depth * 6.0), murk) * mix(over, 1.0, murk);
           water = mix(water, vec3(0.075, 0.13, 0.025) * scum.y, scum.x * murk);
@@ -395,6 +402,7 @@ export class Sea {
           #endif
           float warm = 0.0;
           for (int i = 0; i < ${LAMPS_SEEN}; i++) {
+            if (lamps[i].w <= 0.0 || film < 0.01) break; // They come nearest first, the empty ones last.
             vec3 to = lamps[i].xyz - here;
             float far = length(to);
             float g = glint(to / far, look, fine, rough);
@@ -436,6 +444,9 @@ export class Sea {
           // None inside the boat, whoever stands in it.
           vec2 rel = at - ship.xy;
           float along = dot(rel, ship.zw) / 3.3, beside = rel.x * ship.w - rel.y * ship.z;
+          // Drawn a little towards you, it would show through the far side.
+          float eye1 = (cameraPosition.x - ship.x) * ship.w - (cameraPosition.z - ship.y) * ship.z;
+          if (eye1 * beside < 0.0) beside *= 0.58;
           if (along * along * along * along + beside * beside * 0.95 < 1.0) discard;
           float t = about.x + (texture2D(spume, at * 0.23 + time * 0.012).g - 0.5) * 0.4;
           float pulse = 0.5 + 0.5 * sin(time * 1.4 + about.z);
@@ -451,7 +462,8 @@ export class Sea {
           if (soft1 > 0.5) {
             float bits = texture2D(spume, at * 0.42 + vec2(time * 0.03, -time * 0.02)).g - 0.5;
             float left = clamp(1.0 - about.x - 0.12 * pulse + bits * 0.7, 0.0, 1.0);
-            diffuseColor.a = 0.62 * left * left * (3.0 - 2.0 * left) * smoothstep(1.0, 0.55, about.x) * smoothstep(0.12, -0.03, out1) * smoothstep(0.5, 1.8, length(vViewPosition));
+            // Thinner in the middle, but no hole: that would trail a swimmer as a dark disc.
+            diffuseColor.a = mix(0.3, 0.6, smoothstep(0.0, 0.45, about.x)) * left * left * (3.0 - 2.0 * left) * smoothstep(1.0, 0.55, about.x) * smoothstep(0.12, -0.03, out1) * smoothstep(0.5, 1.8, length(vViewPosition));
           }
           if (diffuseColor.a < 0.01) discard;`)
         // A lantern right above it would make it glow.
@@ -482,11 +494,14 @@ export class Sea {
     // Everything that stands in the water gets a ring of foam.
     const list: number[][] = [];
     const add = (x: number, z: number, a: number, b: number, sin = 0, cos = 1) => landHeight(x, z) < 0.2 && list.push([x, z, a, b, sin, cos, 0.75 + Math.min(0.6, a * 0.5), 1]);
-    for (const o of SOLIDS) if (o.y0 < 0.1 && o.y1 > 0.15) add(o.x, o.z, (o.r || o.hx) * 0.94, (o.r || o.hz) * 0.94, o.sin, o.cos);
+    // Not the boat, whose foam is in the water itself and goes with it, nor what keeps swimmers out from under the pier.
+    const [ps, pc] = [Math.sin(PIER.yaw), Math.cos(PIER.yaw)];
+    const berth = (x: number, z: number) => { const [out, side] = [x * ps + z * pc, x * pc - z * ps]; return out > 0 && out < 28 && side > -1.6 && side < 5.4; };
+    for (const o of SOLIDS) if (o.y0 < 0.1 && o.y1 > 0.15 && !berth(o.x - PIER.x, o.z - PIER.z)) add(o.x, o.z, (o.r || o.hx) * 0.94, (o.r || o.hz) * 0.94, o.sin, o.cos);
     this.fixed = [];
     for (let out = 0.6, i = 0; out < 24; out += 3.6, i++) for (const side of [-1.98, 1.98]) {
       const p = pierPoint(out, side);
-      add(p.x, p.z, 0.4, 0.4);
+      add(p.x, p.z, 0.26, 0.26);
       if (i % 2 && side > 0) this.fixed.push(new THREE.Vector4(p.x, 2.88, p.z, 0.8));
     }
     const g = this.rings.geometry;
@@ -523,7 +538,11 @@ export class Sea {
       kind.setXYZW(n++, 0, 1, wide, much);
     };
     if (world) {
-      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05 && p.y < swell(p.x, p.z, time) + 0.02 && Math.hypot(p.x - x, p.z - z) > 0.9) ring(p.x, p.z, 0.26, 0.5 + Math.min(0.16, p.speed * 0.05), 2); // 2: the soft kind. Your own would fill the lower half of the picture.
+      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05 && p.y < swell(p.x, p.z, time) + 0.02 && Math.hypot(p.x - x, p.z - z) > 0.9) {
+        // A swimmer lies forward. 2: the soft kind. Your own would fill the lower half of the picture.
+        const ahead = p.pose === Pose.swim ? 0.3 : 0;
+        ring(p.x + Math.sin(p.yaw) * ahead, p.z + Math.cos(p.yaw) * ahead, 0.02, 0.76 + Math.min(0.16, p.speed * 0.05), 2);
+      }
       for (const o of world.props) if (o.y < 0.6 && landHeight(o.x, o.z) < -0.25) ring(o.x, o.z, 0.42, 0.55, 0.9);
     }
     while (n < MOVERS) ring(0, 0, 0, 0, 0);
