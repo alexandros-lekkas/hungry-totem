@@ -133,8 +133,9 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           // Fallen leaves: how much, and which.
           vec2 litter(vec2 p, float some) {
             vec2 cell = floor(p), f = fract(p);
-            vec2 h = hash2(cell + 13.0), k = hash2(cell + 57.0);
+            vec2 k = hash2(cell + 57.0);
             if (k.x > some) return vec2(0.0);
+            vec2 h = hash2(cell + 13.0);
             vec2 d = f - 0.35 - 0.3 * h;
             float a = k.y * 6.28;
             d = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)) / (0.2 + 0.12 * h.x);
@@ -149,11 +150,14 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             vec2 got = vec2(0.0);
             for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
               vec2 c = vec2(float(i), float(j));
-              vec2 h = hash2(cell + c), k = hash2(cell + c + 71.0);
+              vec2 k = hash2(cell + c + 71.0);
               if (k.x > some) continue;
+              vec2 h = hash2(cell + c);
               vec2 d = f - c - 0.25 - 0.5 * h;
               float a = k.y * 6.28, r = 0.09 + 0.36 * h.x * h.y + 0.05 * k.y;
               d = vec2(d.x * cos(a) - d.y * sin(a), (d.x * sin(a) + d.y * cos(a)) * 1.35);
+              // Too far for the stone and for the dent it sits in.
+              if (dot(d, d) > 2.98 * r * r) continue;
               float turn = atan(d.y, d.x);
               float l = length(d) / (r * (1.0 + 0.09 * sin(turn * 3.0 + a) + 0.06 * sin(turn * 5.0 + a * 3.0)));
               float on = smoothstep(1.0, 0.86, l);
@@ -216,11 +220,13 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             #ifndef PLAIN
               if (path > 0.5 && away < 34.0) {
                 float some = smoothstep(34.0, 24.0, away) * 0.95 * smoothstep(0.56, 0.68, noise3(vec3(vRest.xz * 0.6, 4.0)) + 0.06 * road);
+                if (some > 0.0) {
                 vec2 flat1 = stones(vRest.xz * 1.7, some);
                 flat1.x *= smoothstep(0.6, 0.95, path);
                 bump *= flat1.x;
                 c *= 1.0 - 0.32 * seat * path;
                 c = mix(c, vec3(1.05, 1.08, 1.12) * flat1.y, flat1.x * 0.8);
+                }
               }
             #endif
             // Damp and mossy patches, so no wide stretch is one tone.

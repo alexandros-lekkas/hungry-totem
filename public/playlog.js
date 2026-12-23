@@ -10,18 +10,21 @@
   let url = 0;
   const send = (last) => {
     if (!lines.length) return;
+    device.card ??= card();
     const body = JSON.stringify({ id, n: url++, lines: lines.splice(0) });
     if (last && navigator.sendBeacon) navigator.sendBeacon('/log', body);
     else fetch('/log', { method: 'POST', body, keepalive: body.length < 60000 }).catch(() => {});
   };
-  const card = safe(() => {
-    const gl = document.createElement('canvas').getContext('webgl2');
+  // The game's own canvas once it draws. One of our own costs the page over half a second, so only when the game did not come up.
+  const card = () => safe(() => {
+    const gl = window.game ? document.querySelector('#view').getContext('webgl2') : document.createElement('canvas').getContext('webgl2');
     const e = gl.getExtension('WEBGL_debug_renderer_info');
     const name = gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (!window.game) gl.getExtension('WEBGL_lose_context')?.loseContext();
     return name;
   }, 'no webgl2');
-  log('device', { card, browser: navigator.userAgent, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, screen: [screen.width, screen.height, devicePixelRatio], window: [innerWidth, innerHeight], touch: navigator.maxTouchPoints });
+  log('device', { browser: navigator.userAgent, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, screen: [screen.width, screen.height, devicePixelRatio], window: [innerWidth, innerHeight], touch: navigator.maxTouchPoints });
+  const [device] = lines;
   addEventListener('error', (e) => log('error', { text: String(e.message).slice(0, 300), where: `${String(e.filename).split('/').pop()}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack ?? '').slice(0, 900) }));
   addEventListener('unhandledrejection', (e) => log('error', { text: `promise: ${String(e.reason?.message ?? e.reason).slice(0, 300)}`, stack: String(e.reason?.stack ?? '').slice(0, 900) }));
   for (const kind of ['error', 'warn']) {

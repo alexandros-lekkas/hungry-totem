@@ -322,7 +322,7 @@ const BUTT = -0.25;
 const heave = (time: number) => { const t = frac(time * 0.6); return step(0, 0.2, t) * (1 - step(0.42, 0.85, t)); };
 
 /** Seconds a helper goes on pulling after the friend can stand. */
-const AID = 1.2;
+const AID = 1.35;
 
 /** Seconds it takes to get up from the ground. */
 export const RISE = 1.1;
@@ -828,7 +828,7 @@ export class Motion {
     w[C.hz] = -dip * 0.15;
     const pant = this.pant * 0.26 * still * (1 - fear);
     // Into a hill, and back from one going down.
-    w[C.hp] = lean + dip * 0.45 + fear * 0.04 + this.hill * 0.4 * m * forwards;
+    w[C.hp] = lean + dip * 0.45 + fear * 0.04 + (this.hill < 0 ? this.hill * 0.4 : 0.6 * max(this.hill, this.grade)) * m * forwards;
     w[C.hw] = -lead * way[W.hips] - this.spinning * 0.024;
     // The hip over the lifted leg hangs a little lower.
     w[C.hr] = over * (this.killer ? 0.02 : 0.03) + shift * 0.075 + roll;
@@ -895,6 +895,9 @@ export class Motion {
     const wideWay = speed > 0.3 ? abs(p.vx * cos(p.yaw) - p.vz * sin(p.yaw)) / (speed * size) : 0;
     const small = (1 - 0.3 * wideWay) * (p.carry >= 0 ? 0.86 : 1) * (this.low > 0.5 ? 0.75 : 1);
     const { way } = this;
+    const rose = root.position.y - this.level;
+    this.level = root.position.y;
+    this.grade += ((speed > 0.45 && abs(rose) < 0.3 ? clamp(rose / (speed * size * dt), 0, 0.6) : 0) - this.grade) * ease(6, dt);
     // Shorter steps on a hill, or the leg behind stretches.
     this.hill += (((feet[0].hill * cos(angleBetween(p.yaw, feet[0].yaw)) + feet[1].hill * cos(angleBetween(p.yaw, feet[1].yaw))) / 2) - this.hill) * ease(8, dt);
     // The foot also lands further ahead and leaves sooner, or the hips have to sink to reach it.
@@ -918,6 +921,9 @@ export class Motion {
       this.cyc = duty + 0.01 + (s ? 0.5 : 0);
     }
     this.wait = !moving;
+    // A foot in the air changes over from walking to standing still, not from one frame to the next.
+    this.flow += ((moving ? 1 : 0) - this.flow) * ease(12, dt);
+    const { flow } = this;
     if (moving) this.cyc = frac(this.cyc + turnRate);
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
@@ -952,7 +958,7 @@ export class Motion {
       o.over *= exp(-16 * dt);
       if (!o.down) {
         const left = 1 - o.u;
-        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / 0.14) : dt / (this.killer ? 0.42 : quick), dt / 0.7, dt / 0.09);
+        const du = o.u === 0 ? 1e-4 : clamp(moving ? (lp > duty ? (turnRate * left) / max(1 - lp, 0.02) : dt / (this.killer ? 0.3 : 0.2)) : dt / (this.killer ? 0.42 : quick), dt / 0.7, dt / 0.09);
         o.u += du;
         const { u } = o;
         // Slowing down, the foot reaches out in front to brake.
@@ -974,13 +980,13 @@ export class Motion {
         } else {
           // Leaves the ground moving with it, swings through, and is already coming back when it lands.
           // At both ends it moves exactly with the ground, in between it swings through.
-          const mid = moving ? step(0.04, 0.9, u) : step(0.14, 0.86, u);
+          const mid = lerp(step(0.14, 0.86, u), step(0.04, 0.9, u), flow);
           const [e, l] = [min(1, u / 0.26), max(0, (u - 0.72) / 0.28)];
-          const drag = -o.long * (0.26 * (e * e * e - 2 * e * e + e) + 0.28 * (l * l * l - l * l) * (moving ? 1 : 0));
+          const drag = -o.long * (0.26 * (e * e * e - 2 * e * e + e) + 0.28 * (l * l * l - l * l) * flow);
           o.x = rx + lerp(o.ax, o.bx, mid) + this.vx * drag;
           o.z = rz + lerp(o.az, o.bz, mid) + this.vz * drag;
         }
-        const high = moving ? way[W.lift] * min(1, this.leg / (this.killer ? 0.37 : 0.41)) ** (1.6 - 2 * climb) * (1 + (this.killer ? -1 : 0.3) * min(climb, 0.4)) : 0.045 + 0.05 * min(1, abs(angleBetween(o.yaw, p.yaw)) + abs(this.spinning) * 0.3);
+        const high = moving ? way[W.lift] * min(1, this.leg / (this.killer ? 0.37 : 0.41)) ** (1.6 - 2 * climb) * (1 + (this.killer ? -1 : 0.3) * min(climb, 0.4)) * (1 - 0.8 * min(drop, 0.5)) : 0.045 + 0.05 * min(1, abs(angleBetween(o.yaw, p.yaw)) + abs(this.spinning) * 0.3);
         // Low steps have to clear the ground at once, high ones have time to rise.
         const steep = moving ? step(0.1, 0.24, way[W.lift]) : 0;
         o.up = u >= 1 ? 0 : sin(PI * u ** lerp(0.82 - 0.22 * soar, 0.68, steep)) ** lerp(0.75, 0.92, steep) * high * size + o.over;
@@ -1027,8 +1033,8 @@ export class Motion {
       V1.sub(root.position).applyQuaternion(Q1.copy(root.quaternion).invert()).divideScalar(size);
       const at = s ? C.gx : C.fx;
       w[at] = V1.x;
-      // Short legs cannot fold any further than this.
-      const most = f.hip[1] - way[W.crouch] - (0.4 - 0.5 * climb) * this.leg + (o.over + 0.5 * max(0, o.y - root.position.y)) / size;
+      // Short legs cannot fold any further than this, a little more on the way up.
+      const most = f.hip[1] - way[W.crouch] - max(0.1 * this.leg, 0.4 * this.leg - (0.5 * max(0, o.y - root.position.y)) / size) + o.over / size;
       const near = V1.y - most + 0.09;
       w[at + 1] = near > 0 ? most - 0.09 + 0.09 * Math.tanh(near / 0.09) : V1.y;
       w[at + 2] = V1.z;
@@ -1048,6 +1054,8 @@ export class Motion {
     }
   }
   private wait = true;
+  /** 1 while walking, 0 while standing. */
+  private flow = 0;
   /** Where a shove sends the feet, and which one goes first. */
   private offX2 = 0;
   private offZ2 = 0;
@@ -1061,6 +1069,9 @@ export class Motion {
   private aidZ = 0;
   private rest = Math.random() * 40;
   private hill = 0;
+  /** How steeply the body rises, on stairs as well. */
+  private grade = 0;
+  private level = 0;
   private offX = 0;
   private offZ = 0;
 
@@ -1155,6 +1166,22 @@ export class Motion {
     const [cx, cy, cz] = [V1.x + w[C.hx], V1.y + w[C.hy], V1.z + w[C.hz]];
     const chest = Q2.copy(hips).multiply(turn(Q1, w[C.cp], w[C.cw], w[C.cr]));
     const lying = this.body === 'loose';
+    if (lying && this.still > 0) {
+      // Beside somebody who lies still it lies still too, whatever the chest does.
+      const { fell, laid } = this;
+      const on = Q3.copy(root.quaternion).multiply(chest);
+      if (this.still <= dt * 1.01) {
+        fell.copy(on).multiply(turn(Q1, w[C.wp], w[C.ww], w[C.wr]));
+        V1.set(0, 0, 1).applyQuaternion(fell);
+        // The hook on its side, a hammer on its head.
+        const hook = this.key === 'fisherman';
+        turn(laid, hook ? 0 : -0.3, Math.atan2(V1.x, V1.z), hook ? PI / 2 : 0);
+      }
+      Q1.copy(fell).slerp(laid, step(0, 0.2, this.still)).premultiply(on.invert());
+      E1.setFromQuaternion(Q1, 'YXZ');
+      [w[C.wp], w[C.ww], w[C.wr], this.raised] = [E1.x, E1.y, E1.z, 0];
+      return;
+    }
     // An arm is only so long.
     V2.set(-f.shoulder[0], f.shoulder[1], f.shoulder[2]);
     V1.set(w[C.rx], w[C.ry], w[C.rz]).sub(V2).clampLength(0, (this.body === 'loose' || this.body === 'rise' ? 1.12 : 1.4) * (hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]) + hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]))).add(V2);
@@ -1182,6 +1209,9 @@ export class Motion {
     w[C.wp] -= this.raised;
   }
   private raised = 0;
+  /** How the weapon came down, and how it lies. */
+  private fell = new THREE.Quaternion();
+  private laid = new THREE.Quaternion();
   /** Down until a friend came. */
   private helped = false;
   /** The head comes after the blow. */
@@ -1333,7 +1363,20 @@ export class Motion {
     const seen = (x: number, y: number, z: number) => V2.set(p.x + (c0 * x + s0 * z) * size, floor + y * size, p.z + (c0 * z - s0 * x) * size).sub(root.position).applyQuaternion(inv).divideScalar(size);
     const stand = f.waist - 0.06;
     let [hy, hz, hp] = [0, 0, 0];
-    if (supine) {
+    // The heavy ones heave themselves round over a fist and a knee, wait there, and only then push up.
+    const heavy = this.killer && supine;
+    const knee = heavy ? step(0.3, 0.5, t) * (1 - step(0.64, 0.9, t)) : 0;
+    if (heavy) {
+      const [half, up] = [step(0.02, 0.4, t), step(0.64, 1, t)];
+      const turn = half * (1 - step(0.38, 0.58, t));
+      hy = lerp(lerp(0.17, stand - 0.46 * this.leg, step(0.26, 0.5, t)) - 0.02 * step(0.5, 0.6, t) * (1 - up), stand - 0.09, up);
+      hz = lerp(lerp(-0.34, -0.1, step(0.26, 0.5, t)), 0.07, up);
+      hp = lerp(lerp(lerp(-1.35, -0.55, half), 0.85, step(0.32, 0.56, t)), 0.4, step(0.68, 1, t));
+      w[C.cp] = lerp(0.1, 0.5, half) + 0.12 * knee;
+      w[C.cw] = -0.75 * turn;
+      w[C.cr] = 0.4 * turn;
+      w[C.np] = lerp(lerp(-0.9, 0.05, step(0, 0.3, t)), 0.6, step(0.36, 0.58, t)) - 0.35 * step(0.8, 1, t);
+    } else if (supine) {
       const over = step(0.4, 0.66, t);
       hy = lerp(0.17, stand - 0.09, step(0.54, 1, t));
       hz = lerp(-0.34, 0.07, over);
@@ -1352,7 +1395,7 @@ export class Motion {
       w[C.cp] = lerp(-0.1, 0.42, up);
       w[C.np] = lerp(0.5, 0.35, up);
     }
-    w[C.hr] = 0.12 * sin(step(0.15, 1, t) * PI);
+    w[C.hr] = heavy ? 0.3 * step(0.04, 0.28, t) * (1 - step(0.32, 0.54, t)) - 0.12 * knee : 0.12 * sin(step(0.15, 1, t) * PI);
     seen(0, hy, hz);
     w[C.hx] = V2.x;
     w[C.hy] = V2.y;
@@ -1363,7 +1406,12 @@ export class Motion {
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
       const under = step(s ? 0.35 : 0.0, s ? 0.95 : 0.6, t);
-      if (supine) {
+      if (heavy) {
+        // The right arm props, then its fist lands in front. The left hand goes to the knee.
+        const [round, off] = [step(0.28, 0.48, t), step(0.7, 0.92, t)];
+        if (s) seen(lerp(lerp(-0.36, -0.24, round), -0.36, off), lerp(0.05 + 0.3 * sin(round * PI), f.ankle[1] + 0.4, off), lerp(lerp(hz - 0.16, 0.42, round), 0.12, off));
+        else seen(lerp(lerp(0.36, 0.2, round), 0.34, off), lerp(lerp(0.1, f.ankle[1] + 0.62 * this.leg, round), f.ankle[1] + 0.4, off), lerp(lerp(hz, 0.26, round), 0.12, off));
+      } else if (supine) {
         const push = 1 - (s ? step(0.6, 0.84, t) : step(0.44, 0.62, t));
         seen(k * lerp(0.2, 0.3, push), lerp(f.ankle[1] + 0.32, 0.05 + (s ? 0 : 0.2 * step(0, 0.15, t) * (1 - step(0.2, 0.36, t))), push), lerp(0.2, hz - lerp(0.3, 0.2, step(0, 0.35, t)), push));
       } else {
@@ -1376,21 +1424,27 @@ export class Motion {
         const near = hypot(ax, az);
         const side = ax * c0 - az * s0;
         if (near < 1.7 && near > 0.2 && s === (side > 0 ? 0 : 1)) {
-          const k2 = step(0.06, 0.24, t) * (1 - step(0.93, 1, t));
+          const k2 = step(0.06, 0.24, t) * (1 - step(0.96, 1, t));
           const out = min(0.5, near / 2) / near;
           V1.copy(V2);
-          seen(side * out, lerp(0.4, 0.72, step(0.1, 0.7, t)), (ax * s0 + az * c0) * out);
+          seen(side * out, lerp(0.36, 0.6, step(0.1, 0.8, t)), (ax * s0 + az * c0) * out);
           V2.lerp(V1, 1 - k2);
         }
       }
       this.handTo(s, V2.x, V2.y, V2.z);
       const a = s ? C.gx : C.fx;
-      if (supine) seen(k * (f.ankle[0] + 0.03 * (1 - under)), f.ankle[1] + 0.03 * sin(under * PI), lerp(0.14, s ? -0.1 : 0.1, under));
+      if (heavy) {
+        // The left foot is planted, the right leg goes under him, knee down.
+        const [set, last] = [step(0.12, 0.42, t), step(0.64, 0.92, t)];
+        const lift = 0.05 * sin(set * PI) + 0.04 * sin(last * PI);
+        if (s) seen(-f.ankle[0], f.ankle[1] + 0.05 * knee + lift, lerp(lerp(0.14, -0.4, set), -0.1, last));
+        else seen(f.ankle[0], f.ankle[1] + 0.05 * sin(set * PI), lerp(0.14, 0.16, set));
+      } else if (supine) seen(k * (f.ankle[0] + 0.03 * (1 - under)), f.ankle[1] + 0.03 * sin(under * PI), lerp(0.14, s ? -0.1 : 0.1, under));
       else seen(k * (f.ankle[0] + 0.05 * (1 - under)), f.ankle[1] + 0.05 * sin(under * PI), lerp(-0.42, s ? -0.1 : 0.1, under));
       w[a] = V2.x;
       w[a + 1] = V2.y;
       w[a + 2] = V2.z;
-      w[s ? C.gp : C.fp] = (supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(1.3, s ? 0.4 : 0, under)) - tilt;
+      w[s ? C.gp : C.fp] = (heavy ? (s ? lerp(lerp(-0.1, 1.2, step(0.12, 0.42, t)), 0.4, step(0.64, 0.92, t)) : -0.1 * (1 - step(0.12, 0.4, t))) : supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(1.3, s ? 0.4 : 0, under)) - tilt;
     }
   }
 
@@ -1564,7 +1618,7 @@ export class Motion {
     // Flying, a body folds up. Lying, everything rests on the ground.
     const pace = hypot(p.vx, p.vy, p.vz);
     if (begin) this.fold = this.sat = this.curl.x = this.curl.v = this.hop.x = this.hop.v = 0;
-    const fold = (this.fold += ((p.grounded ? 0 : clamp(pace / 5, 0, 1)) - this.fold) * ease(12, dt));
+    const fold = (this.fold += ((p.grounded ? 0 : clamp(pace / 5, 0, 1) * (this.killer ? 0.5 : 1)) - this.fold) * ease(12, dt));
     const lie = 1 - step(1, 3, pace);
     // Hitting something: chest and head whip on after the seat.
     const bang = clamp((this.rush - pace) - 0.6, 0, 6);
@@ -1792,10 +1846,10 @@ export class Motion {
       const hookArm = this.fist === 0 && p.lantern ? 1 : 0;
       w[C.hw] += -k * 0.36 * out * guard;
       w[C.cw] += -k * (0.62 * out - 0.16 * (1 - out)) * guard;
-      w[C.hp] += 0.12 * out;
+      w[C.hp] += 0.2 * out;
       w[C.cp] += (0.1 + 0.06 * out) * guard;
       const go = this.lunge * (t < 0.075 ? out : 1 - step(0.16, 0.5, t));
-      w[C.hz] += 0.075 * out + 0.62 * go;
+      w[C.hz] += 0.12 * out + 0.62 * go;
       w[C.hp] += 0.26 * go;
       w[C.hy] -= 0.035 * guard + 0.05 * go;
       w[C.np] -= 0.06 * out;
@@ -1926,7 +1980,7 @@ export class Motion {
       for (const s of [0, 1]) {
         const h = s ? C.rx : C.lx;
         const [x, y, z] = [w[h], w[h + 1], w[h + 2]];
-        this.handTo(s, side + (s ? -0.1 : 0.1), lerp(0.36, 0.7, haul) + 0.05 * pull, lerp(ahead - 0.05 * pull, ahead * min(1, (far * 0.5) / (reach * far)), haul));
+        this.handTo(s, side + (s ? -0.1 : 0.1), lerp(0.36, 0.6, haul) + 0.05 * pull, lerp(ahead - 0.05 * pull, ahead * min(1, (far * 0.5) / (reach * far)), haul));
         w[h] = lerp(x, w[h], k);
         w[h + 1] = lerp(y, w[h + 1], k);
         w[h + 2] = lerp(z, w[h + 2], k);

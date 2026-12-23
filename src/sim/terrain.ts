@@ -140,7 +140,7 @@ function distances(from: Uint8Array, mark: number, n: number): Float64Array {
 }
 
 /** How far inland every square is. */
-export function makeCoast(rng: Rng, size: number, edge: number): Float32Array {
+export function* makeCoast(rng: Rng, size: number, edge: number): Generator<void, Float32Array> {
   const outline = OUTLINES[Math.floor(rng() * OUTLINES.length)](rng);
   const turn = rng() * TAU;
   const flip = rng() < 0.5 ? -1 : 1;
@@ -154,6 +154,7 @@ export function makeCoast(rng: Rng, size: number, edge: number): Float32Array {
   const m = Math.ceil((n - 1) / 2) + 1;
   const wide = new Float32Array(m * m);
   for (let j = 0, at = 0; j < m; j++) {
+    if (j % 8 === 0) yield;
     for (let i = 0; i < m; i++, at++) {
       const px = i * 4 - edge;
       const pz = j * 4 - edge;
@@ -169,6 +170,7 @@ export function makeCoast(rng: Rng, size: number, edge: number): Float32Array {
       wide[at] = Math.min(Math.max(d, r - size * 1.3, rim * 2.5), r - 34);
     }
   }
+  yield;
   const field = new Float32Array(n * n);
   const count = new Int32Array(1200);
   for (let j = 0, at = 0; j < n; j++) {
@@ -201,10 +203,12 @@ export function makeCoast(rng: Rng, size: number, edge: number): Float32Array {
       queue.push(to);
     }
   }
+  yield;
   const [a, b] = [distances(mark, 0, n), distances(mark, 1, n)];
   let d = new Float32Array(n * n);
   for (let at = 0; at < d.length; at++) d[at] = mark[at] ? a[at] * 2 - 1 : 1 - b[at] * 2;
   for (let pass = 0; pass < 3; pass++) {
+    yield;
     const to = d.slice();
     for (let j = 1; j < n - 1; j++) for (let i = 1, at = j * n + 1; i < n - 1; i++, at++) {
       to[at] = (d[at] * 2 + d[at - 1] + d[at + 1] + d[at - n] + d[at + n]) / 6;
@@ -338,7 +342,8 @@ export function measureRiver(t: Terrain): void {
 // --- Heights --------------------------------------------------------------------------------------------
 
 /** The land before anything is built on it. `calm` is 0 where the coast must stay low, such as at the dock. */
-export function makeHeights(t: Terrain, heights: Float32Array, calm: (x: number, z: number) => number): void {
+/** In steps, so that the page can draw in between. */
+export function* makeHeights(t: Terrain, heights: Float32Array, calm: (x: number, z: number) => number): Generator<void, void> {
   const { edge, grid, inland, volcano, river, hills } = t;
   const last = river.line.length - 1;
   // Each slope into the ravine: where it starts, and the way the water runs there.
@@ -358,6 +363,7 @@ export function makeHeights(t: Terrain, heights: Float32Array, calm: (x: number,
     hilly[j * half + i] = (noise(hx / 64, hz / 64) - 0.35) * 14 + (noise(hx / 23 + 40, hz / 23) - 0.5) * 3.6;
   }
   for (let j = 0, at = 0; j < grid; j++) {
+    if (j % 16 === 0) yield;
     for (let i = 0; i < grid; i++, at++) {
       const x = i - edge;
       const z = j - edge;

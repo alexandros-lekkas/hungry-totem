@@ -238,7 +238,7 @@ function* layOut(rng: Rng): Steps<Kind[]> {
   PAVED = new Uint8Array(GRID * GRID);
   BLOCKED = new Uint8Array(GRID * GRID);
   yield;
-  const inland = makeCoast(rng, SIZE, EDGE);
+  const inland = yield* makeCoast(rng, SIZE, EDGE);
   yield;
   land = {
     edge: EDGE, grid: GRID, inland, volcano: { x: 0, z: 0, r: SIZE * 0.29, h: SIZE * 0.2, bent: 1, sx: 0, sz: 0 }, river: { line: [], length: 0, ramps: [] },
@@ -442,7 +442,7 @@ const each = (p: Vec2, reach: number, visit: (at: number, d: number, x: number, 
 
 function* shapeGround(rng: Rng): Steps {
   const low = [...PLACES.filter((p) => p === DOCK || p.name === 'Swamp' || inlandAt(p.x, p.z) < 30), land.river.line[land.river.line.length - 1]];
-  makeHeights(land, HEIGHTS, (x, z) => {
+  yield* makeHeights(land, HEIGHTS, (x, z) => {
     let calm = 1;
     for (const p of low) calm = Math.min(calm, smooth((hypot(p.x - x, p.z - z) - ('flat' in p ? p.flat : 8) - 6) / 14));
     return calm;
@@ -472,13 +472,17 @@ function* shapeGround(rng: Rng): Steps {
   });
   for (const p of PLACES) {
     if (!p.flat) continue;
+    yield;
     const swamp = p.name === 'Swamp';
     level(p, p.flat, 15, p === DOCK ? 1.1 : swamp ? 0.12 : clamp(landHeight(p.x, p.z), 1.3, 12), swamp);
   }
+  yield;
   for (const o of SPARE) level(o, o.kind === 'Lookout' ? 5 : o.r, o.kind === 'Lookout' ? 3 : 7, Math.max(o.kind === 'Islet' ? 1.2 : 1.3, landHeight(o.x, o.z)));
   yield;
   carveBrook();
+  yield;
   buildBridges();
+  yield;
   yield* makeRoads(rng);
 }
 

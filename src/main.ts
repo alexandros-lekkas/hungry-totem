@@ -249,7 +249,8 @@ startTicker(1000 / 120, () => {
   owed = Math.min(owed + (now - clock) / 1000, 0.25);
   clock = now;
   if (studio.still) owed = 0;
-  while (owed >= TICK) {
+  // Behind the loading picture the match may fall behind, but the page may not stand still.
+  while (owed >= TICK && !(loading && performance.now() - now > 8)) {
     owed -= TICK;
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     if (session && playing && !finished) interact.press(input, session.world, session.me);

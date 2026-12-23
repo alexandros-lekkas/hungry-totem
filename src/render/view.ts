@@ -134,6 +134,8 @@ export class View {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: PLAIN, powerPreference: 'high-performance' });
+    // Asked now, while the card has nothing to do. three.js asks at the first picture, and then waits for every shader before it.
+    this.renderer.capabilities.getMaxAnisotropy();
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = EXPOSURE;

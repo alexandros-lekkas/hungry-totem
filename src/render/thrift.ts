@@ -41,8 +41,18 @@ export function slim(g: THREE.BufferGeometry, { far, cast, done }: { far?: numbe
   if (all < 600) return;
   const extra = new Float32Array(p.count * wide);
   for (let i = 0; i < p.count; i++) {
-    if (n) extra.set([n.getX(i), n.getY(i), n.getZ(i)], i * wide);
-    if (c) extra.set([c.getX(i), c.getY(i), c.getZ(i), c.itemSize > 3 ? c.getW(i) : 0], i * wide + 3);
+    const at = i * wide;
+    if (n) {
+      extra[at] = n.getX(i);
+      extra[at + 1] = n.getY(i);
+      extra[at + 2] = n.getZ(i);
+    }
+    if (c) {
+      extra[at + 3] = c.getX(i);
+      extra[at + 4] = c.getY(i);
+      extra[at + 5] = c.getZ(i);
+      if (c.itemSize > 3) extra[at + 6] = c.getW(i);
+    }
     if (skinIndex) follows(extra, i * wide + 7, skinIndex.array, skinWeight.array, i);
   }
   const jobs: Cut[] = ERRORS.map((error) => ({ from, count: error > 0.02 ? far ?? all : all, error }));

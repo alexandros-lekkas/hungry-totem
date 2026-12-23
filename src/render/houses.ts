@@ -41,42 +41,55 @@ export class Houses {
 
   /** `cast` and `far`: how many numbers of the list of triangles throw shadows, and how many count from further off. */
   add(g: THREE.BufferGeometry, cast: number, far: number): void {
+    for (const _ of this.adding(g, cast, far));
+  }
+
+  /** The same in steps, so that the page can draw in between. */
+  *adding(g: THREE.BufferGeometry, cast: number, far: number): Generator<void, void> {
     const { position: p } = g.attributes;
     const index = g.index!.array;
     // Points that hang together stay together, so no wall opens where two blocks meet.
-    const root = Uint32Array.from({ length: p.count }, (_, i) => i);
+    const root = new Uint32Array(p.count);
+    for (let i = 0; i < root.length; i++) root[i] = i;
     const top = (i: number) => {
       while (root[i] !== i) i = root[i] = root[root[i]];
       return i;
     };
-    for (let i = 0; i < index.length; i += 3) for (const k of [1, 2]) {
-      const [a, b] = [top(index[i]), top(index[i + k])];
-      if (a !== b) root[Math.max(a, b)] = Math.min(a, b);
+    for (let i = 0; i < index.length; i += 3) for (let k = 1; k < 3; k++) {
+      const a = top(index[i]);
+      const b = top(index[i + k]);
+      if (a < b) root[b] = a;
+      else if (b < a) root[a] = b;
     }
-    const parts = new Map<string, { list: number[]; cast: number; far: number }>();
+    yield;
+    const parts = new Map<number, { list: number[]; cast: number; far: number }>();
     for (let i = 0; i < index.length; i += 3) {
       const at = top(index[i]);
-      const key = `${Math.floor(p.getX(at) / WIDE)},${Math.floor(p.getZ(at) / WIDE)}`;
+      const key = Math.floor(p.array[at * 3] / WIDE) * 4096 + Math.floor(p.array[at * 3 + 2] / WIDE);
       let part = parts.get(key);
       if (!part) parts.set(key, (part = { list: [], cast: 0, far: 0 }));
       part.list.push(index[i], index[i + 1], index[i + 2]);
       if (i < cast) part.cast += 3;
       if (i < far) part.far += 3;
     }
+    // No point is in two parts, so one list of new numbers does for all of them.
+    const to = new Int32Array(p.count).fill(-1);
     for (const part of parts.values()) {
+      yield;
       const old: number[] = [];
-      const to = new Map<number, number>();
-      const list = Uint32Array.from(part.list, (i) => {
-        let n = to.get(i);
-        if (n === undefined) to.set(i, (n = old.push(i) - 1));
-        return n;
-      });
+      const list = new Uint32Array(part.list.length);
+      for (let i = 0; i < list.length; i++) {
+        const was = part.list[i];
+        if (to[was] < 0) to[was] = old.push(was) - 1;
+        list[i] = to[was];
+      }
       const own = new THREE.BufferGeometry();
       for (const name of NAMES) {
         const a = g.attributes[name] as THREE.BufferAttribute;
-        const data = new Float32Array(old.length * a.itemSize);
-        old.forEach((i, n) => { for (let k = 0; k < a.itemSize; k++) data[n * a.itemSize + k] = a.array[i * a.itemSize + k]; });
-        own.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
+        const { array, itemSize: size } = a;
+        const data = new Float32Array(old.length * size);
+        for (let n = 0; n < old.length; n++) for (let k = 0; k < size; k++) data[n * size + k] = array[old[n] * size + k];
+        own.setAttribute(name, new THREE.BufferAttribute(data, size));
       }
       own.setIndex(new THREE.BufferAttribute(list, 1));
       const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list, error: 0 }], shade: list.subarray(0, part.cast), now: -1, want: 0, lit: false };

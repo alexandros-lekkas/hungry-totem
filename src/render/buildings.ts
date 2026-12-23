@@ -1294,7 +1294,9 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
   for (const c of areas.values()) {
     if (c.empty) continue;
     yield;
-    houses.add(c.geometry(), ...c.cuts);
+    const g = c.geometry();
+    yield;
+    yield* houses.adding(g, ...c.cuts);
   }
   yield;
   return [houses.build(clayed, shadowy)];

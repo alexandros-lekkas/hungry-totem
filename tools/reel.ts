@@ -137,7 +137,7 @@ export const MOVES: Record<string, Move> = {
   climb: {
     who: ['7'], secs: 2.6, show: [0.85, 2], wide: 2.8, step: ([p], t, dt) => {
       if (once(t, 0.9, dt)) jump(p);
-      if (p.pose === 0 && t > 0.9 && p.y > 0.75) { pose(p, 4); p.ledge = 2; p.vx = p.vz = p.vy = 0; }
+      if (p.pose === 0 && t > 0.9 && p.y > 0.75 && p.y < 1.9) { pose(p, 4); p.ledge = 2; p.vx = p.vz = p.vy = 0; }
       if (p.pose === 4) { p.y += 3.6 * dt; p.poseTime += dt; if (p.y >= 1.96) { p.y = 2; p.vx = Math.sin(p.yaw) * 3; p.vz = Math.cos(p.yaw) * 3; p.grounded = true; pose(p, 6); } return; }
       if (p.pose === 6 && p.poseTime > 0.15) pose(p, 0);
       go(p, dt, 0);
