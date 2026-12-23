@@ -33,7 +33,8 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 
 ## Going live
 
-- Every push to `main` goes live at hungry-totem.aflekkas.com: `.github/workflows/deploy.yml` checks types, builds, tests, deploys to Cloudflare Workers (`wrangler.jsonc`, `deploy/worker.js`) and looks at the live page. A failed check stops it.
-- `npm run release` puts the working tree on `main` without touching your branch or files; `npm run release -- <name> "<message>"` does it for a version saved under `refs/climb/`. The repository is public, so it leaves out `docs/hill-climb` and refuses private paths.
-- To go back, revert the commit on `main`. `npx wrangler rollback` is quicker, but cannot go back to before 22 December 2026, when the log store was added.
+- Two branches. **`staging`** takes every normal push: checked and put on staging-hungry-totem.aflekkas.com, which has a log store of its own. **`main`** is live at hungry-totem.aflekkas.com and only ever moves forward to a commit that is on `staging` and passed there. `.github/workflows/deploy.yml` checks types, builds, tests, deploys to Cloudflare Workers (`wrangler.jsonc`, `deploy/worker.js`) and looks at the page, for both. A failed check stops it.
+- Normal push: `npm run push -- [name] "<message>"` puts the working tree, or a version saved under `refs/climb/`, on `staging` without touching your branch or files. The repository is public, so it leaves out `docs/hill-climb` and refuses private paths.
+- Go live: `npm run release` moves `main` to the newest commit of `staging`, `npm run release -- <commit>` to an older one. It refuses a commit whose checks have not passed.
+- To go back, revert the commit on `staging` and release that. `npx wrangler rollback` is quicker, but cannot go back to before 22 December 2026, when the log store was added.
 - `public/playlog.js` sends each device's graphics card, frame times and errors to `/log`. `LOG_KEY=... npm run logs` shows them.

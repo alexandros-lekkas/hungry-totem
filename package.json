@@ -12,6 +12,7 @@
     "test:long": "vitest run --mode long",
     "people": "node tools/people.mjs",
     "deploy": "npm test && npm run build && wrangler deploy",
+    "push": "tools/push.sh",
     "release": "tools/release.sh",
     "logs": "node tools/logs.mjs"
   },

@@ -8,4 +8,11 @@
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/log", "/logs", "/art/cover.mp4"] },
   "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Logs"] }],
+  // The staging branch: a site and a log store of its own.
+  "env": {
+    "staging": {
+      "routes": [{ "pattern": "staging-hungry-totem.aflekkas.com", "custom_domain": true }],
+      "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
+    },
+  },
 }

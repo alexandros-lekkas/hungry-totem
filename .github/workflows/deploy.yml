@@ -1,13 +1,16 @@
-# Every push to main is checked, built and put live. A version that fails a check never goes out.
+# A push to staging is checked and put on the staging site. A push to main (npm run release) is checked and put live.
+# A version that fails a check goes nowhere.
 name: Deploy
 on:
-  push: { branches: [main] }
+  push: { branches: [staging, main] }
   workflow_dispatch:
 permissions: { contents: read }
-concurrency: { group: deploy }
+concurrency: { group: 'deploy-${{ github.ref_name }}' }
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      SITE: ${{ github.ref_name == 'main' && 'hungry-totem' || 'staging-hungry-totem' }}.aflekkas.com
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
@@ -18,14 +21,18 @@ jobs:
       - run: npm test
       # Pages that are open keep finding their files.
       - run: node deploy/keep.mjs
+        if: github.ref_name == 'main'
         continue-on-error: true
         timeout-minutes: 3
-      - run: npx wrangler deploy
+      - run: npx wrangler deploy --env="$TARGET"
+        if: github.ref_name == 'main' || github.ref_name == 'staging'
         env:
+          # Empty means the live site.
+          TARGET: ${{ github.ref_name != 'main' && 'staging' || '' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Check that the live page is this build
+      - name: Check that the page is this build
         run: |
           file=$(grep -oE '/assets/index-[^"]+\.js' dist/index.html | head -1)
-          for i in $(seq 20); do curl -fsS https://hungry-totem.aflekkas.com/ | grep -q "$file" && exit 0; sleep 6; done
+          for i in $(seq 20); do curl -fsS "https://$SITE/" | grep -q "$file" && exit 0; sleep 6; done
           exit 1

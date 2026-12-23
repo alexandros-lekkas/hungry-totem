@@ -61,7 +61,7 @@ npm run dev
 npm test
 ```
 
-Every push to `main` is tested and goes live. [AGENTS.md](AGENTS.md) explains how the code fits together.
+Everyday work is pushed to `staging`, tested and put on a staging site. `main` is what is live. [AGENTS.md](AGENTS.md) explains how the code fits together.
 
 ## Credits
 
