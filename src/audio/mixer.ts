@@ -230,7 +230,7 @@ export class Mixer {
 
   /** All of the game under a voice. Down at once, up again slowly, so it does not pump between two words. */
   beneath(to: number): void {
-    this.below.gain.setTargetAtTime(to, this.now, to < this.under ? 0.05 : 0.35);
+    this.below.gain.setTargetAtTime(to, this.now, to < this.under ? 0.05 : 1);
     this.under = to;
   }
   private under = 1;
@@ -238,7 +238,7 @@ export class Mixer {
   /** Everything steady steps back for as long as a friend is speaking. */
   lean(to: number): void {
     this.rest = to;
-    this.settle(to < 1 ? 0.05 : 0.3);
+    this.settle(to < 1 ? 0.05 : 1);
   }
 
   /** Whether the clock is going. Nothing may be started on a stopped one, or it would all come out at once later. */
