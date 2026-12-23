@@ -16,6 +16,7 @@ import { PLAIN } from './render/quality';
 import { View } from './render/view';
 import { breathe } from './render/warm';
 import { Loading } from './loading';
+import { mended } from './mended';
 import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
@@ -146,6 +147,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   whole.menu(cleanCode(location.hash).length === 5);
   playing = false;
   finished = false;
+  loading = false;
   controls.unlock();
   reel.close();
   session = undefined;
@@ -156,14 +158,12 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   show(screen);
 }
 
-/** Same island, same body: the line was mended or somebody else runs the match now. Nothing is built again. */
-const same = (next: Session) => playing && !loading && !!session && session.me === next.me && session.world.map === next.world.map && next.world.time > session.world.time - 60;
 async function play(next: Session): Promise<void> {
-  const mended = same(next);
+  const goesOn = playing && !loading && !!session && mended(session, next, finished);
   session = next;
   next.tape = reel.tape;
   next.frame(1);
-  if (mended) return;
+  if (goesOn) return;
   reel.close();
   next.takeEvents();
   begun(next.world);

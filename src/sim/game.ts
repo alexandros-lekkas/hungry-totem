@@ -3,8 +3,8 @@
  * The host's browser runs this and sends the result to everyone else.
  */
 import {
-  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, SOLIDS, TRAILS,
-  LOCKS, buildIsland, clamp, clearLine, dist, floorAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
+  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, TRAILS,
+  LOCKS, buildIsland, clamp, clearLine, dist, fits, floorAt, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
   type Decor, type Vec2,
 } from './island';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
@@ -21,6 +21,7 @@ import { Physics } from './physics';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
+import { joined, stranded } from './stranded';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
 import type { Lesson } from './firstnight';
@@ -296,6 +297,8 @@ export class Game {
   /** Guests are told `map` but never `seed`, which would give the roles away. */
   constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName) {
     buildIsland(map, size);
+    // Drawn now, so that no frame waits for it later.
+    joined(0, 0);
     // On the same island as last time the crates of that match would still be in the way.
     setMovable([]);
     this.rng = makeRng(seed);
@@ -534,7 +537,7 @@ export class Game {
   /** Nobody holds this person any more. */
   private freeFrom(p: Player): void {
     const holder = this.world.players[p.heldBy];
-    if (holder) {
+    if (holder && holder.grip === PERSON + p.id) {
       holder.grip = -1;
       this.spent.add(holder.id);
     }
@@ -607,7 +610,7 @@ export class Game {
       // It never leaves empty: it waits for the first one aboard.
       w.sailing = Math.max(TICK, w.sailing - dt);
       // Nobody left to wait for.
-      if (w.sailing > 3 && w.players.every((p) => p.role === 'killer' || p.status === 'ghost' || this.aboard(p))) w.sailing = 3;
+      if (w.sailing > 3 && w.players.every((p) => p.role === 'killer' || p.status === 'ghost' || p.status === 'escaped' || this.aboard(p))) w.sailing = 3;
       this.sailPing -= dt;
       if (this.sailPing <= 0) {
         this.sailPing = 6;
@@ -617,7 +620,7 @@ export class Game {
       if (w.sailing <= TICK) this.overdue += dt;
       // Not for ever, though: someone may have walked away from their keyboard.
       if (this.overdue > 60 || (w.sailing <= TICK && w.players.some((p) => p.status === 'up' && this.aboard(p)))) this.sail();
-    }
+    } else this.overdue = 0;
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
     if (playing.length === 0 && w.phase === 'play') this.finish();
     this.story.step(dt);
@@ -850,6 +853,7 @@ export class Game {
       }
       const q = w.players[p.grip - PERSON];
       if (q.heldBy !== p.id || q.status === 'ghost' || q.status === 'escaped') {
+        if (q.heldBy === p.id) q.heldBy = ALONE;
         p.grip = -1;
         continue;
       }
@@ -1097,6 +1101,7 @@ export class Game {
     const hard = Math.hypot(push, lift) > 5;
     item.hot = hard ? 1.6 : 0.25;
     item.thrower = p.id;
+    this.perched.delete(item.id);
     // Not through the wall you are leaning on.
     const out = handRoom(p, 0.7);
     item.x = p.x + Math.sin(p.aim) * out;
@@ -1169,8 +1174,16 @@ export class Game {
     p.hiding = -1;
     p.buffer = 0;
     // Cupboards and tents open at the front.
-    const out = spot.kind === 'locker' || spot.kind === 'tent' ? spot.turn : p.aim;
+    const fixed = spot.kind === 'locker' || spot.kind === 'tent';
     const far = spot.kind === 'tent' ? 1.75 : 1.05;
+    // Out of a bush where you look, or as near to it as there is room: not into the wall behind it.
+    // A bush may have grown round a trunk.
+    const inside = !fits({ ...spot, y: spot.y + 0.75 }, 0.02, 0.5);
+    const free = (a: number) => {
+      const to = { x: spot.x + Math.sin(a) * far, z: spot.z + Math.cos(a) * far };
+      return (inside || canTouch(spot, to)) && fits({ ...to, y: Math.max(spot.y, landHeight(to.x, to.z)) }, radiusOf(p), heightOf(p));
+    };
+    const out = fixed ? spot.turn : [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI].map((a) => p.aim + a).find(free) ?? p.aim;
     p.x = spot.x + Math.sin(out) * far;
     p.z = spot.z + Math.cos(out) * far;
     p.y = Math.max(spot.y, landHeight(p.x, p.z));
@@ -1271,6 +1284,9 @@ export class Game {
     p.status = 'down';
     p.bleed = BLEED_TIME;
     p.hold = 0;
+    // Not every wound knocks you over first: whoever confesses with their last heart just sinks down.
+    if (p.grip >= 0) this.letGo(p, undefined, false);
+    if (p.carry >= 0) this.release(p, 1, 1);
     this.sound('down', p);
   }
 
@@ -1295,7 +1311,8 @@ export class Game {
         continue;
       }
       if (i.holder !== ON_GROUND) continue;
-      if (i.y < -0.5) {
+      // Things float, and the wind takes them further out than anybody can swim.
+      if (i.y < -0.5 || (i.y < 0 && inlandAt(i.x, i.z) < -28)) {
         // Lost at sea. It washes up somewhere else.
         i.lost = 6;
         // Wet powder.
@@ -1305,14 +1322,11 @@ export class Game {
         continue;
       }
       if (i.hot <= 0) {
-        // Up a tree. It falls down after a while.
-        const high = i.thrower >= 0 && i.y > landHeight(i.x, i.z) + 3.5 && SOLIDS.some((o) => o.r > 0 && o.r < 1.2 && dist(o, i) < o.r + 0.6 && Math.abs(o.y1 - i.y) < 1.2);
-        const left = high ? (this.perched.get(i.id) ?? 15) - dt : 15;
+        // Up a tree, on a roof or on a rock that nobody can climb. It falls down after a while.
+        if (i.thrower < 0 || i.y < landHeight(i.x, i.z) + 1.2) continue;
+        const left = (this.perched.get(i.id) ?? 15) - dt;
         this.perched.set(i.id, left);
-        if (left <= 0) {
-          this.perched.delete(i.id);
-          this.putDown(i, this.spotNear(i, 3));
-        }
+        if (left <= 0 && left > -dt && stranded(i, REACH)) this.putDown(i, this.spotNear(i, 3));
         continue;
       }
       i.hot -= dt;
@@ -1640,7 +1654,9 @@ export class Game {
     for (const place of places) if ((s = spotFor(place, 8, this.rng))) break;
     s ??= this.spotNear(places[0] ?? CAMP, 8);
     const yaw = lookOut(s);
-    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true });
+    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true, limp: 0, stun: 0 });
+    // Whoever died while still tumbling does not get up over there.
+    this.physics.standUp(p.id);
     this.standAgain(p, hp);
     this.sound('rise', p);
   }

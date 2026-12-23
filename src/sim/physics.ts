@@ -290,7 +290,9 @@ export class Physics {
       const at = body.translation();
       const to = { x: p.x - at.x, y: middle(p) - at.y, z: p.z - at.z };
       const far = Math.hypot(to.x, to.y, to.z);
-      const most = far > 2 ? 1 : Math.min(1, (Math.max(6, Math.hypot(p.vx, p.vy, p.vz) * 1.2) / 60) / (far || 1));
+      // Put somewhere else, not walked there: all that lies between would be hit at 300 m/s.
+      if (far > 2) return body.setTranslation({ x: p.x, y: middle(p), z: p.z }, true);
+      const most = Math.min(1, (Math.max(6, Math.hypot(p.vx, p.vy, p.vz) * 1.2) / 60) / (far || 1));
       body.setNextKinematicTranslation({ x: at.x + to.x * most, y: at.y + to.y * most, z: at.z + to.z * most });
     });
     if (this.quiet(props)) {
