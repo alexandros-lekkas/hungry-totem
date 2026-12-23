@@ -29,3 +29,11 @@ body[data-finale] #hud { opacity: 0; visibility: hidden; transition: none; }
 }
 /* Gone at once, not faded out: it was never there. */
 body[data-finale=leap] #end :is(h2, .row, #tale), body[data-finale=leap] #end::before { transition: none; }
+/* No room for three on a narrow phone: the sign alone says enough. */
+@media (max-width: 600px) {
+  #end .row { gap: clamp(8px, 3vw, 14px); }
+  /* As large as the width allows, whatever the height would like. */
+  #end .row #again { --h: clamp(50px, 15.5vw, 76px); font-size: clamp(19px, 5.8vw, 30px); }
+  #end .row #replay { --h: clamp(50px, 15.5vw, 72px); min-width: 0; margin: 0; padding-left: 28px; padding-right: 14px; }
+  #replay span { display: none; }
+}

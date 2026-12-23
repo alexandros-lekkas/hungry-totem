@@ -13,7 +13,8 @@ export class Door {
   private knob = Object.assign(document.createElement('button'), { className: 'btn', id: 'replay', hidden: true });
 
   constructor(private view: View, private sound: Sound, beside: HTMLElement) {
-    this.knob.innerHTML = icon('play') + 'Best moments';
+    this.knob.innerHTML = `${icon('play')}<span>Best moments</span>`;
+    this.knob.ariaLabel = 'Best moments';
     this.knob.onclick = () => void this.reel?.play();
     beside.before(this.knob);
     // Long before it is needed: after a release the server may not have the files of this page any more.
