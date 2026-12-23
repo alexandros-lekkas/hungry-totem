@@ -740,10 +740,18 @@ function buildPier(): void {
   const s = new Site('Old Dock', PIER.x, PIER.z, PIER.yaw, 0);
   const { length, halfWidth, top } = PIER_SIZE;
   s.solid(0, top - 0.35, length / 2, halfWidth * 2, 0.35, length);
+  // Nobody swims in among the piles, where the only thing to see is planks from below.
+  s.solid(0, -3, length / 2 + 2.5, halfWidth * 2, 3.9, length - 5);
   // Rails, with gaps to climb out of the water and into the boat.
   for (const [side, from, to] of [[-1, 4.2, 11.4], [-1, 18, 22.2], [1, 4.2, 11.4]]) s.solid(side * halfWidth, top, (from + to) / 2, 0.16, 1, to - from);
-  // The boat's floor and hull (makeBoat draws it), so nobody falls through or swims about inside.
-  s.solid(3.6, -0.9, length - 4, 2.2, 1, 5);
+  // The boat's floor and hull (makeBoat draws it), so nobody falls through or swims in through its planks.
+  const berth = length - 4;
+  s.solid(3.6, -3, berth - 0.5, 2.7, 3.1, 4);
+  for (const side of [-1, 1]) s.solid(3.6 + side * 1.33, -3, berth - 0.3, 0.16, 3.66, 4.4);
+  s.solid(3.6, -3, berth - 2.85, 2.1, 3.7, 0.7);
+  for (const [z, w, d] of [[2.15, 2.1, 0.7], [2.75, 1.4, 0.5], [3.25, 0.6, 0.5]]) s.solid(3.6, -3, berth + z, w, 3.75, d);
+  // No gap between boat and pier to get stuck in.
+  s.solid((halfWidth + 2.2) / 2, -3, berth - 0.3, 2.2 - halfWidth, 3.66, 5.6);
   for (const [x, z] of [[-3.4, -1], [3.4, -1]]) s.decor('torch', x, z);
   s.lamp(-1.5, top + 2.7, length - 1);
   // Still waiting for the last boat.
@@ -1168,6 +1176,13 @@ export function walled(x: number, y: number, z: number, pad: number): boolean {
 /** The same with every post, trunk and shelf, for eyes in a head: nothing may be cut open right before them. */
 export const tight = (x: number, y: number, z: number, pad: number) =>
   solidsAt(x, z).some((o) => !o.bounce && y > o.y0 - pad && y < o.y1 + pad && gapTo(o, x, z) < pad);
+
+/** The top of furniture and the like under or right around a camera at height `y`. -Infinity without any. */
+export function under(x: number, y: number, z: number, pad: number): number {
+  let top = -Infinity;
+  for (const o of solidsAt(x, z)) if (o.y0 < y && o.y1 < y + 0.5 && o.y1 > y - 1.2 && o.y1 > top && gapTo(o, x, z) < pad) top = o.y1;
+  return top;
+}
 
 export interface Body extends Vec2 {
   y: number;

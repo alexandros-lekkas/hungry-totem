@@ -2,7 +2,7 @@
  * How bodies move. The host and the player's own browser both run movePlayer, so it must give
  * the same answer in both: no randomness, no clock, nothing the guest has not been told.
  */
-import { STEP, clamp, dist, fits, floorAt, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
+import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import type { Quat } from './props';
 
@@ -198,7 +198,9 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
 
   // --- Jumping and diving ---
   if (free && pressed && !flat && !swimming && mayDive(p, go)) dive(p, dx, dz, wants);
-  if (free && pressed && swimming && climbOut(p, dx, dz, wants)) return;
+  // Swimming or wading, whoever goes on against the pier or the boat gets out by themselves.
+  const wet = swimming || (p.y < -0.2 && p.grounded && !flat && atPier(p));
+  if (free && wet && ((swimming && pressed) || (wants > 0.3 && atPier(p))) && climbOut(p, dx, dz, wants)) return;
   if (free && p.buffer > 0 && !flat && (p.grounded || p.coyote > 0) && p.pose !== Pose.low) {
     p.vy = swimming ? 5 : JUMP;
     p.grounded = false;
@@ -443,13 +445,21 @@ function slip(p: Mover, wall: Vec2, { dx, dz, radius, height }: Go, top: number)
 
 const open = (p: Mover, x: number, z: number, radius: number, height: number) => !pushOut({ x, z, y: p.y }, radius - 0.02, height, p.grip);
 
+/** In the water beside the pier or the boat. Here swimming on is enough to get out, also over the rails. */
+function atPier(p: Mover): boolean {
+  const { out, side } = alongPier(p);
+  return out > -2 && out < PIER_SIZE.length + 2 && side > -4 && side < 7;
+}
+
 /** From the water onto a pier or a rock, even when it hangs over your head. */
 function climbOut(p: Mover, dx: number, dz: number, wants: number): boolean {
   const sx = wants ? dx : sin(p.yaw);
   const sz = wants ? dz : cos(p.yaw);
-  for (const d of [0.1, 0.45, 0.8]) {
-    const top = floorAt(p.x + sx * d, p.z + sz * d, p.y + 2.5 - STEP, 0.1, p.grip).y;
-    if (top < p.y + 1.2 || top > p.y + 2.5) continue;
+  const high = atPier(p) ? PIER_SIZE.top + 1.05 : p.y + 2.5;
+  for (const d of [0.1, 0.45, 0.8, 1.1]) {
+    if (d > radiusOf(p) + 0.5) break;
+    const top = floorAt(p.x + sx * d, p.z + sz * d, high - STEP, 0.1, p.grip).y;
+    if (top < p.y + 1.2 || top > high) continue;
     // Not up into a railing or a crate on the deck.
     if (pushOut({ x: p.x, y: top, z: p.z }, radiusOf(p) - 0.02, LOW, p.grip)) continue;
     p.ledge = top;
@@ -468,6 +478,13 @@ function climb(p: Mover, dt: number, v: number, radius: number): void {
   p.y += (3.4 + 2.6 * clamp(1.2 - (p.ledge - p.y), 0, 1)) * dt;
   p.vx = p.vy = p.vz = p.speed = 0;
   if (p.y < p.ledge - 0.04) return;
+  // Out of the water at the pier: over the edge before letting go, or whoever is slow drops back in.
+  if (atPier(p) && p.poseTime < 3 && floorAt(p.x, p.z, p.ledge, radius).y < p.ledge - 0.5) {
+    p.y = p.ledge + 0.02;
+    p.x += sin(p.yaw) * 3 * dt;
+    p.z += cos(p.yaw) * 3 * dt;
+    return;
+  }
   p.y = p.ledge + 0.02;
   p.vx = sin(p.yaw) * v;
   p.vz = cos(p.yaw) * v;

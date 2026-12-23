@@ -727,7 +727,7 @@ export class Stage {
   private stone(dt: number, time: number): void {
     const { totem, mouse, gaze } = this;
     if (!totem || !this.camp.root.visible) return;
-    totem.update({ belly: 62, talk: 0, bloodMoon: false }, dt, time);
+    totem.update({ belly: 62, talk: 0, bloodMoon: false, gaze }, dt, time);
     const alone = time - mouse.seen > 7;
     const at = totem.root.getWorldPosition(new THREE.Vector3());
     const [mx, my] = alone ? [0.3 + 0.3 * sin(time * 0.19), 0.55 + 0.2 * sin(time * 0.13)] : [mouse.x, mouse.y];
@@ -735,11 +735,6 @@ export class Stage {
     const y = max(-0.3, min(0.42, (my - 0.3) * 0.7));
     gaze.x += (x - gaze.x) * ease(1.5, dt);
     gaze.y += (y - gaze.y) * ease(1.5, dt);
-    totem.root.traverse((o) => {
-      if (!(o instanceof THREE.SkinnedMesh)) return;
-      // Stone, jaw, two brows, two lids, then the eyes.
-      for (const i of [6, 7]) o.skeleton.bones[i].rotation.set(gaze.y, gaze.x, 0);
-    });
   }
 
   private float(dt: number, time: number): void {

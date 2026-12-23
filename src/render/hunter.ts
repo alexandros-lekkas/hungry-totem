@@ -13,7 +13,7 @@ import type { Glow } from './post';
 /** Seconds of standing still before he hears anything. */
 const HUSH = 0.55;
 const LAMP = new THREE.Color('#ffb25e');
-/** What he does to them, as one picture that moves: pulled in, knocked over, caught. */
+/** What caught them. */
 const TOOL: Record<KillerLook, string> = { fisherman: 'hook', clown: 'gift', hermit: 'snare' };
 
 /** A heart drawn soft, so it says who is near but not exactly where. */
@@ -61,9 +61,6 @@ export class Hunter {
   private cache = new Map<string, string>();
   private lonely = 0;
   private heardOnce = 0;
-  private tricks = 0;
-  private trick = 0;
-  private from = 0;
   private slashUntil = 0;
   private snared: number[] = [];
   private lay = 0;
@@ -87,8 +84,7 @@ export class Hunter {
     this.hp = [];
     this.snared = [];
     this.lay = 0;
-    this.still = this.level = this.lonely = this.heardOnce = this.trick = this.from = this.slashUntil = 0;
-    this.tricks = Number(localStorage.getItem('tricks') ?? 0);
+    this.still = this.level = this.lonely = this.heardOnce = this.slashUntil = 0;
     for (const h of this.hearts) {
       h.sprite.visible = false;
       h.shown = 0;
@@ -114,7 +110,6 @@ export class Hunter {
       if (world.phase === 'over') this.hearts.forEach((h) => (h.sprite.visible = false));
       return;
     }
-    this.from ||= time;
     this.now = time;
     this.look = world.killerLook;
     const awake = !waking(world);
@@ -125,7 +120,7 @@ export class Hunter {
     this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
     this.listen(world, k, dt, awake);
     this.blow(world, k, time);
-    this.tell(world, k, time, dt, awake);
+    this.tell(world, k, dt, awake);
   }
 
   private listen(world: World, k: Player, dt: number, awake: boolean): void {
@@ -204,18 +199,13 @@ export class Hunter {
   private look: KillerLook = 'fisherman';
 
   /** One picture at a time, by what he needs most. Hardly any words. */
-  private tell(world: World, k: Player, time: number, dt: number, awake: boolean): void {
-    if (k.trick > this.trick + 5 && this.tricks < 9) localStorage.setItem('tricks', String(++this.tricks));
-    this.trick = k.trick;
+  private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
     const cap = (key: string) => (this.touch ? '' : `<kbd>${key}</kbd>`);
     let html = '';
     if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
-    else if (this.tricks < 3 && k.trick <= 0 && time - this.from < 45 && this.lonely < 9) {
-      const tool = TOOL[world.killerLook];
-      html = `<div class="trick ${tool}">${icon(face(prey?.look ?? 0))}<i>${icon(tool)}</i></div>`;
-    } else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
+    else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;
     this.set('tell', html);
   }
 }

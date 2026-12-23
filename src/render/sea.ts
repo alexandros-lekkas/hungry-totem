@@ -36,7 +36,7 @@ export function swell(x: number, z: number, time: number): number {
   if (s > 18 || high < 0.02) return level(x, z, time);
   // The top of a breaker leans over towards the beach: what is here now has come from further out.
   const [gx, gz] = [landHeight(x + 3, z) - landHeight(x - 3, z), landHeight(x, z + 3) - landHeight(x, z - 3)];
-  const lean = (high * 1.2 * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
+  const lean = (high * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
   return level(x - gx * lean, z - gz * lean, time);
 }
 
@@ -108,7 +108,7 @@ const WAVES = `
     float high = breakerAt(breakers(p, s, time / ${f(BEAT)} + wander(p)), s).x * b.g;
     float y = swellAt(p).x * smoothstep(0.1, 2.6, -b.r) * b.g + high;
     // The top leans over towards the beach.
-    vec2 q = p + b.ba * high * 1.2 * smoothstep(1.0, 5.0, s);
+    vec2 q = p + b.ba * high * smoothstep(1.0, 5.0, s);
     // On the beach it is a thin film that follows the sand.
     if (b.r > -0.9) {
       float under = sandAt(q);
@@ -123,7 +123,7 @@ const FROTH = `
   // Round soft lumps that grow and join up as there is more foam. Old foam has gone thin inside, and only its rims are left.
   // x: how solid, y: lit side of each lump.
   vec2 froth(vec2 p, float amount, float soft, float old) {
-    vec2 q = p * 0.17 + (texture2D(spume, p * 0.05 + time * 0.004).ba - 0.5) * 0.16;
+    vec2 q = p * 0.17 + (texture2D(spume, p * 0.05 + time * 0.004).ba - 0.5) * 0.06;
     float big = texture2D(spume, q).r, small = texture2D(spume, q * 2.3 + 0.3).r;
     float v = big * 0.62 + small * 0.38;
     #ifndef PLAIN
@@ -135,7 +135,12 @@ const FROTH = `
     #endif
     float line = 1.04 - amount * 1.12;
     // Bubbles open up in it from the middle of each lump.
-    float hole = old * smoothstep(0.42, 0.62, small) * (1.0 - 0.75 * smoothstep(line + 0.2, line + 0.55, v));
+    // They grow with age and are quite open: half open ones look like jellyfish. Thin scraps have none, or only their rims would be left.
+    // Some are big, most are small.
+    float open1 = small - mix(1.0, 0.72 - 0.36 * big, old * smoothstep(0.3, 0.6, amount));
+    float hole = smoothstep(0.0, 0.07, open1);
+    // Thinner towards every edge, without a line, or old foam is spilt paint.
+    float thin = old * (1.0 - smoothstep(line, line + 0.34, v) * smoothstep(0.02, -0.22, open1));
     #ifdef PLAIN
       float lit = 0.68 + 0.45 * big;
     #else
@@ -143,7 +148,7 @@ const FROTH = `
     #endif
     // Two clean tones: the tops of the lumps, and what lies between them.
     lit *= mix(0.74 + 0.3 * smoothstep(line + 0.3, line + 0.3 + soft * 0.8, v), 0.95, old);
-    return vec2(smoothstep(line, line + soft, v) * (1.0 - 0.8 * hole), lit);
+    return vec2(smoothstep(line, line + soft, v) * (1.0 - hole) * (1.0 - 0.6 * thin),mix(lit, 0.95, 0.7 * old));
   }`;
 
 const LAMPS_SEEN = PLAIN ? 3 : 8;
@@ -225,7 +230,7 @@ export class Sea {
           #ifndef PLAIN
             ripples += (texture2D(spume, at * 0.19 - vec2(time * 0.03, -time * 0.021)).ba - 0.5) * 0.2 * near;
             vec2 tiny = texture2D(spume, at * 0.52 + vec2(time * 0.05, -time * 0.04)).ba - 0.5;
-            ripples += tiny * 0.24 * smoothstep(22.0, 4.0, away);
+            ripples += tiny * 0.16 * smoothstep(22.0, 4.0, away);
           #endif
           slope += ripples * mix(0.3, 1.0, sea) * (0.3 + 0.7 * smoothstep(-0.5, 2.5, s));
 
@@ -233,17 +238,20 @@ export class Sea {
           float turn = floor(beat), u = beat - turn;
           float reach = 0.7 + 3.0 * strength(turn, at), reached = 0.7 + 3.0 * strength(turn - 1.0, at);
           float run = reach * 6.75 * u * (1.0 - u) * (1.0 - u);
-          float lobes = (texture2D(spume, at * 0.045).g - 0.5) * 2.6 + (r1.g - 0.5) * 1.5;
+          float lobes = (texture2D(spume, at * 0.045).g - 0.5) * 2.4 + (texture2D(spume, at * 0.12 + 0.4).g - 0.5) * 2.0;
           float covered = s + run + lobes * clamp(run, 0.4, 1.0);
           float over = smoothstep(0.0, 0.1 + away * 0.004, covered);
           // Sand it has left is dark, and dries slowly.
           float most = u < 0.3333 ? run : reach;
-          float wet = max(smoothstep(-0.05, 0.16 + 0.9 * u * u, s + most + lobes * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
-            smoothstep(-0.05, 0.7, s + reached + lobes) * 0.65 * (1.0 - smoothstep(0.1, 1.0, u))) * sea;
+          // Its edge is in tongues, as each bit of the wave ran out of breath somewhere else.
+          // Round towards the land, with a cusp between each two.
+          float tongues = lobes + abs(texture2D(spume, at * 0.24 + 0.2).g - 0.5) * 5.0 - 0.9;
+          float wet = max(smoothstep(-0.05, 0.12 + 0.3 * u * u, s + most + mix(lobes, tongues, smoothstep(0.33, 0.5, u)) * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
+            smoothstep(-0.05, 0.4, s + reached + tongues) * 0.65 * (1.0 - smoothstep(0.1, 1.0, u))) * sea;
 
           // Foam: a solid front, a trail that breaks up behind it, and what the last wave leaves on the sand.
           float broke1 = smoothstep(2.0, -2.0, s - mix(-0.5, 8.0, b.z)), broke2 = smoothstep(3.2, -2.0, s - mix(-0.5, 8.0, b.w));
-          float amount = broke1 * max(smoothstep(1.5, 0.1, b.x), 0.66 * (1.0 - b.x / ${f(GAP)}) * (1.0 - b.x / ${f(GAP)}));
+          float amount = broke1 * max(smoothstep(1.1 + 2.2 * smoothstep(0.38, 0.62, r1.g), 0.1, b.x), 0.66* (1.0 - b.x / ${f(GAP)}) * (1.0 - b.x / ${f(GAP)}));
           amount = max(amount, smoothstep(0.0, 0.75, broke2) * smoothstep(0.45, 0.0, b.y - mix(0.0, 1.35, broke2)));
           amount = max(amount, 0.8 * smoothstep(0.45, 0.0, min(b.x, b.y)) * smoothstep(0.22, 0.45, rise.x));
           amount *= smoothstep(-0.6, 0.6, s);
@@ -257,19 +265,22 @@ export class Sea {
           drained = (1.0 - over) * sea;
 
           // The boat, and the wake behind it.
-          float trail = 0.0, boil = 0.0;
-          vec2 rel = at - ship.xy;
-          vec2 shift = ground.ba * run * smoothstep(6.0, -1.0, s) * 0.85;
+          float trail = 0.0, boil = 0.0, core = 0.0;
+          // Where a breaker leans, the water you see here lies further in.
+          vec2 rel = at + ground.ba * rise.x * smoothstep(1.0, 5.0, s) - ship.xy;
+          vec2 shift = ground.ba * run * smoothstep(8.0, -1.0, s) * 0.4;
           // Foam lies where the wave has leaned to. On the steep front that would pull it long, so there it moves as one with the crest.
           float tall = ${f(HIGH)} * smoothstep(18.0, 8.0, s) * (0.3 + 0.7 * smoothstep(0.0, 4.5, s)) * smoothstep(1.0, 5.0, s) * sea;
-          vec2 lace = at - shift + ground.ba * 1.2 * tall * (b.w * smoothstep(7.0, 0.0, b.y) + b.z * exp(-b.x * b.x * 0.17));
+          vec2 lace = at - shift + ground.ba * tall * (b.w * smoothstep(7.0, 0.0, b.y) + b.z * exp(-b.x * b.x * 0.17));
           float behind = -dot(rel, ship.zw), across = rel.x * ship.w - rel.y * ship.z, aside = abs(across);
           if (abs(behind) < 3.7 && aside < 2.0) {
             // The outline of the hull where the water meets it: none inside, and a hem of foam around it.
             float t = clamp((3.1 - behind) / 6.2, 0.0, 1.0);
             float half1 = t < 0.45 ? 0.62 + 0.38 * sin(t * 3.4907) : cos(pow((t - 0.45) / 0.55, 1.7) * 1.5708);
             float gap = max(aside - half1 * (0.92 + 0.3 * clamp(level, -0.4, 0.4)), abs(behind) - 3.1);
-            if (gap < -0.02) discard;
+            // On the side away from you the boat hides what lies close to it, and as it rocks that water would show inside.
+            float eye1 = (cameraPosition.x - ship.x) * ship.w - (cameraPosition.z - ship.y) * ship.z;
+            if (gap < (abs(eye1) < 1.0 || eye1 * across < 0.0 ? 0.12 : -0.02)) discard;
             amount = max(amount, (0.7 + 0.3 * rush) * smoothstep(0.34 + 0.1 * sin(time * 1.4), 0.04, gap + (r1.g - 0.5) * 0.25));
           }
           if (rush > 0.01 && behind > -3.1 &&behind < sailed + 2.6 && aside < 3.0 + behind * 0.6) {
@@ -279,12 +290,18 @@ export class Sea {
             // Two arms: a sharp outer edge, and foam that thins out towards the middle.
             float wide = 0.2 + min(b * 0.045, 0.75);
             float arm = aside - 0.3 - b * 0.33 + (texture2D(spume, vec2(track * 0.045, side * 0.3)).g - 0.5) * min(b * 0.12, 0.7);
+            // The outer edge is frayed, or the arm is a ribbon.
+            arm += (texture2D(spume, vec2(track * 0.3, side * 0.3 + 0.6)).r - 0.5) * wide * 0.14 *smoothstep(0.5, 4.0, b);
             float line = max(smoothstep(wide * 0.5, 0.0, arm) * smoothstep(-wide * 1.9, 0.0, arm), 1.35 * smoothstep(wide * 0.45, wide * 0.1, abs(arm + wide * 0.1)) * smoothstep(18.0, 5.0, b)) * smoothstep(0.0, 0.8, b);
             // What the propeller churns up.
             float stern = behind - 3.0, band = 0.5 + stern * 0.05;
             boil = smoothstep(-0.2, 0.6, stern) * smoothstep(band + 0.35, band * 0.4, aside + (r1.g - 0.5) * 0.3) * left;
             float arms = line * left * (0.45 + 0.55 * rush), wash = boil * (0.46 + 0.7 * exp(-stern * 0.14));
             trail = max(arms, wash) * min(1.0, rush * 2.0);
+            // Torn along both sides, more so the older it is.
+            float torn = texture2D(spume, vec2(track * 0.16, side * 0.3 + arm * 0.1)).r;
+            float thin = wide * (0.12 + 0.62 * torn) * exp(-b * 0.05);
+            core = (0.72 - 0.62 * smoothstep(0.75, 0.3, torn) * smoothstep(1.0, 7.0, b)) * smoothstep(thin, thin * 0.6, abs(arm + (torn - 0.5) * wide * 0.18)) * smoothstep(0.0, 1.0, b) * smoothstep(22.0, 6.0, b) * smoothstep(0.1, 0.7, rush) * smoothstep(sailed + 2.6, sailed * 0.55, behind);
             // The lumps lie along the arm.
             if (trail > amount) lace = arms > wash ? vec2(track * 0.6, arm * 1.5 + side * 23.0) : vec2(across * 1.2, track * 0.75 - time * 0.25);
             amount = max(amount, trail);
@@ -294,21 +311,27 @@ export class Sea {
               - ship.zw * 0.2 * cos(behind * 2.1 + aside * aside * 0.12 - 0.6) * smoothstep(0.3, -0.6, arm) * smoothstep(1.5, 4.0, b)) * left * rush;
           }
 
-          float fresher = max(trail * 0.8,max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
+          float fresher = max(min(trail * 1.2, 1.0),max(smoothstep(1.6, 0.2, b.x) * broke1, max(smoothstep(0.0, 0.3, broke2) * smoothstep(2.0, 1.2, b.y), fresh * smoothstep(1.2, 0.3, covered) * smoothstep(1.5, 0.0, s))));
           vec2 white = froth(lace, min(amount * (0.86 + 0.5 * (r1.g - 0.4)), 0.86), 0.1 + 0.45 * (1.0 - near), (1.0 - fresher) * near);
           // Thin foam lets the water through.
           // The foot of a breaker is in its own shadow.
           white.y *= mix(1.0, mix(0.62, 1.1, smoothstep(0.02, 0.5, rise.x)), smoothstep(1.6, 0.8, b.y) * smoothstep(0.0, 0.5, b.y) * broke2);
           foam = white.x * smoothstep(0.04, 0.34, amount) * mix(0.8, 0.97, smoothstep(0.35, 0.9, amount));
+          // A thin white lip all along the edge on the sand, and an unbroken line in the arms of the wake.
+          foam = max(foam, max(0.6 * smoothstep(0.0, 0.03, covered) * smoothstep(0.1 + 1.1 * max(r1.g - 0.38, 0.0), 0.05, covered) * smoothstep(1.5, 0.3, s) * sea, core));
 
           // Water: clear at the edge, teal in the shallows, nearly black further out.
           float depth = max(level - ground.r, 0.0) * smoothstep(0.0, 0.3, s) + 0.02;
           vec3 teal = mix(vec3(0.008, 0.15, 0.15), vec3(0.03, 0.007, 0.009), red);
           vec3 water = mix(teal, diffuseColor.rgb, smoothstep(0.1, 3.0, depth)) + teal * 0.6 * smoothstep(0.0, 0.4, open.x);
           float body = mix(0.16, 0.97, 1.0 - exp(-depth * (0.3 + 2.4 * depth)));
-          water += teal * 0.8 * smoothstep(0.25, 0.9, rise.y);
+          // Clouds of sand and air in the thin top of a wave, so the light in it is not one flat colour.
+          float haze = 0.35 + 1.1 * smoothstep(0.3, 0.75, r1.g * 0.6 + texture2D(spume, at * vec2(0.16, 0.16)).g * 0.4);
+          water += teal * 0.6 * haze * smoothstep(0.25, 0.9, rise.y);
           // Air in the water makes it pale under the foam of the wake.
           water = mix(water, mix(vec3(0.05, 0.17, 0.19), vec3(0.12, 0.03, 0.035), red), max(boil * 0.75, trail * 0.4) * min(1.0, rush * 1.5));
+          // The rolling foam throws a shadow on the water before it.
+          water *= 1.0 - 0.65 * broke2 * smoothstep(2.6, 1.3, b.y) * smoothstep(0.0, 2.0, s) * sea;
           // Dark in the hollow under the lip.
           water *= 1.0 - 0.6 * smoothstep(0.35, 0.8, b.y) * smoothstep(1.7, 1.0, b.y) * smoothstep(0.35, 0.8, b.w) * smoothstep(12.0, 7.0, s) * sea;
           #ifndef PLAIN
@@ -320,8 +343,9 @@ export class Sea {
           water = mix(water, vec3(0.006, 0.013, 0.008), murk);
           body = mix(body, 1.0 - exp(-depth * 6.0), murk) * mix(over, 1.0, murk);
           water = mix(water, vec3(0.075, 0.13, 0.025) * scum.y, scum.x * murk);
-          foam *= sea;
-          float damp = max(wet, murk * smoothstep(-1.4, -0.1, s)) * 0.72;
+          foam *= sea * mix(0.35, 1.0, smoothstep(0.4, 2.0, away));
+          // Under the first thin water the sand shows through.
+          float damp = max(wet * mix(0.7, 0.45, over), murk * smoothstep(-1.4, -0.1, s) * 0.72);
           // What covers the ground: wet, then water, then foam.
           diffuseColor.a = max(max(body * step(-0.02, s + murk) , damp), max(foam, body));
           if (murk > 0.5) diffuseColor.a = max(damp, body * smoothstep(-0.1, 0.25, s));
@@ -339,10 +363,12 @@ export class Sea {
           bounce.y = abs(bounce.y);
           float toMoon = max(dot(bounce, moonWay), 0.0);
           vec3 seen = sky * (1.0 + 1.6 * pow(toMoon, 5.0)) * mix(1.2, 0.2 + 0.55 * drained, smoothstep(0.02, 0.55, bounce.y));
-          float mirror = min(fresnel * (1.0 + 0.4 * drained) + (0.04 + 0.24 * r1.g) * drained, 0.85) * film;
+          float mirror = min(fresnel * (1.0 + 0.4 * drained) + (0.08 + 0.4 * r1.g) * drained, 0.85) * film;
           outgoingLight = mix(outgoingLight, seen, mirror);
+          // Never quite black, or deep water close by is a hole.
+          outgoingLight += mix(vec3(0.001, 0.006, 0.008), vec3(0.005, 0.001, 0.001), red) * film * (1.0 - foam) * (1.0 + 1.2 * smoothstep(0.04, 0.3, depth) * smoothstep(1.6, 0.4, depth) * sea);
           // Light shines through the thin top of a wave.
-          outgoingLight += mix(vec3(0.0, 0.05, 0.055), vec3(0.014, 0.002, 0.002), red) * smoothstep(0.15, 0.7, wave - open.x * 0.6) * film;
+          outgoingLight += mix(vec3(0.0, 0.036, 0.042),vec3(0.014, 0.002, 0.002), red) * haze * smoothstep(0.15, 0.7, wave - open.x * 0.6) * smoothstep(0.8, 0.15, look.y) * film; // Not from above: there you look into the deep, not through the crest.
           diffuseColor.a = max(diffuseColor.a, mirror);
           #include <opaque_fragment>`)
         .replace('#include <fog_fragment>', `
@@ -362,13 +388,17 @@ export class Sea {
             fine += (texture2D(spume, flat1 * 0.4 + vec2(time * 0.05, -time * 0.04)).ba - 0.5) * 0.4 * smoothstep(30.0, 6.0, away) * mix(0.35, 1.0, max(sea - drained, 0.0));
           #endif
           float moonlit = glint(moonWay, look, fine, rough);
-          vec3 lights = moonColor * ((smoothstep(0.25, 0.55, moonlit) * 1.1 + smoothstep(0.6, 0.95, moonlit) * 1.6) * (1.0 - drained) + moonlit * 0.5) * exp(-away * 0.009);
+          vec3 lights = moonColor * ((smoothstep(0.25, 0.55, moonlit) * 1.1 + smoothstep(0.6, 0.95, moonlit) * 1.6) * (1.0 - drained) * smoothstep(0.0, 2.0, s) + moonlit * 0.6) * exp(-away * 0.009);
+          #ifdef PLAIN
+            // Nothing here makes bright light spill over into white.
+            lights = mix(lights, vec3(dot(lights, vec3(0.3, 0.5, 0.2))), 0.5);
+          #endif
           float warm = 0.0;
           for (int i = 0; i < ${LAMPS_SEEN}; i++) {
             vec3 to = lamps[i].xyz - here;
             float far = length(to);
             float g = glint(to / far, look, fine, rough);
-            warm += lamps[i].w * ((smoothstep(0.3, 0.55, g) * 0.5 + smoothstep(0.6, 0.95, g) * 1.2) * (1.0 - 0.8 * drained) + g * (0.35 + 0.3 * drained)) / (1.0 + far * 0.09);
+            warm += lamps[i].w * ((smoothstep(0.3, 0.55, g) * 0.5 + smoothstep(0.6, 0.95, g) * 1.2) * (1.0 - 0.8 * drained) + g * (0.55 + 0.1 * drained)) /(1.0 + far * 0.09);
           }
           lights += mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.72, 0.34), smoothstep(0.45, 1.3, warm)) * min(warm, 2.0) * exp(-away * 0.014);
           gl_FragColor.rgb += lights * film * (0.1 + 1.1 * fresnel) * (1.0 - 0.4 * drained);`);
@@ -393,14 +423,15 @@ export class Sea {
           about = vec4(position.y, kind.w, spot.x + spot.y, bedAt(at).g);
           // Breakers lean over, so look for the water that has come to lie here.
           vec2 lean = placeAt(at).xz - at;
+          lean = placeAt(at - lean).xz - at + lean;
           vec3 transformed = vec3(at.x, placeAt(at - lean).y + 0.05, at.y);
           if (bedAt(at).r > 0.35) transformed.y = -1.0;`)
         // A little towards you, or the bigger triangles of the sea would hide it.
         .replace('#include <project_vertex>', `#include <project_vertex>
-          vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(0.18, -mvPosition.z * 0.1), 0.0));
+          vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(0.42, -mvPosition.z * 0.1), 0.0));
           gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\nuniform vec4 ship;\n${WAVES}\n${FROTH}`)
+        .replace('#include <common>', `#include <common>\nvarying vec2 at;\nvarying vec4 about;\nuniform vec4 ship;\nfloat soft1;\n${WAVES}\n${FROTH}`)
         .replace('#include <color_fragment>', `
           // None inside the boat, whoever stands in it.
           vec2 rel = at - ship.xy;
@@ -409,11 +440,25 @@ export class Sea {
           float t = about.x + (texture2D(spume, at * 0.23 + time * 0.012).g - 0.5) * 0.4;
           float pulse = 0.5 + 0.5 * sin(time * 1.4 + about.z);
           float ring = fract(time * 0.33 + about.z);
-          float amount = max(1.05 * smoothstep(0.5 + 0.2 * pulse, 0.08, t), 0.62 * smoothstep(0.13, 0.0, abs(t - 0.15 - ring * 0.8)) * (1.0 - ring));
-          vec2 white = froth(at * 1.2, amount * about.y, 0.3, 0.4);
+          float amount = max(1.2 * smoothstep(0.6 + 0.2 * pulse, 0.08, t), 0.62 * smoothstep(0.13, 0.0, abs(t - 0.15 - ring * 0.8)) * (1.0 - ring));
+          vec2 white = froth(at * 1.2, amount * about.y, 0.24, 0.12);
+          // Soft where it ends, and gone right before your eyes.
+          white *= vec2(smoothstep(0.5, 1.8, length(vViewPosition)), 0.95);
           float out1 = bedAt(at).r;
-          diffuseColor = vec4(mix(vec3(0.16, 0.2, 0.12), vec3(0.6, 0.68, 0.72), about.w) * white.y, white.x * smoothstep(0.0, 0.1, amount) * smoothstep(1.0, 0.8, about.x) * smoothstep(0.12, -0.03, out1) * mix(0.35, 0.95, about.w));
-          if (diffuseColor.a < 0.01) discard;`);
+          diffuseColor = vec4(mix(vec3(0.16, 0.2, 0.12), vec3(0.74, 0.82, 0.85), about.w) * white.y, white.x * smoothstep(0.0, 0.1, amount) * smoothstep(1.0, 0.8, about.x) * smoothstep(0.12, -0.03, out1) * mix(0.35, 0.95, about.w));
+          // Round people only a breath of foam that fades out: lumps and holes under a lantern look like a slice of cheese.
+          soft1 = step(1.5, about.y);
+          if (soft1 > 0.5) {
+            float bits = texture2D(spume, at * 0.42 + vec2(time * 0.03, -time * 0.02)).g - 0.5;
+            float left = clamp(1.0 - about.x - 0.12 * pulse + bits * 0.7, 0.0, 1.0);
+            diffuseColor.a = 0.62 * left * left * (3.0 - 2.0 * left) * smoothstep(1.0, 0.55, about.x) * smoothstep(0.12, -0.03, out1) * smoothstep(0.5, 1.8, length(vViewPosition));
+          }
+          if (diffuseColor.a < 0.01) discard;`)
+        // A lantern right above it would make it glow.
+        .replace('#include <opaque_fragment>', `
+          float bright = dot(outgoingLight, vec3(0.25, 0.6, 0.15));
+          outgoingLight = mix(outgoingLight, vec3(0.86, 1.0, 1.08) * bright / (1.0 + 2.5 * bright), 0.8 * soft1);
+          #include <opaque_fragment>`);
     };
     this.rings = new THREE.Mesh(collar(PLAIN ? 14 : 26, PLAIN ? 2 : 4), foam);
     this.rings.renderOrder = 2;
@@ -478,7 +523,7 @@ export class Sea {
       kind.setXYZW(n++, 0, 1, wide, much);
     };
     if (world) {
-      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05 && Math.hypot(p.x - x, p.z - z) > 0.9) ring(p.x, p.z, 0.3, 0.75 + Math.min(0.7, p.speed * 0.2), Math.hypot(p.x - x, p.z - z) < 0.6 ? 0.12 : 1); // Your own would fill the lower half of the picture.
+      for (const p of world.players) if (p.status !== 'ghost' && p.status !== 'escaped' && p.y < 0.3 && landHeight(p.x, p.z) < -0.05 && p.y < swell(p.x, p.z, time) + 0.02 && Math.hypot(p.x - x, p.z - z) > 0.9) ring(p.x, p.z, 0.26, 0.5 + Math.min(0.16, p.speed * 0.05), 2); // 2: the soft kind. Your own would fill the lower half of the picture.
       for (const o of world.props) if (o.y < 0.6 && landHeight(o.x, o.z) < -0.25) ring(o.x, o.z, 0.42, 0.55, 0.9);
     }
     while (n < MOVERS) ring(0, 0, 0, 0, 0);

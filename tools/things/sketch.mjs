@@ -1,6 +1,6 @@
 /**
  * Quick looks without a browser or graphics card: node tools/things/sketch.mjs <out.png> name[:turn[:tilt]] ...
- * Draws the baked files in src/things with plain lights, twelve degrees from above unless `tilt` says otherwise.
+ * Draws the baked files in src/things with plain lights, twelve degrees from above unless `tilt` says otherwise. `--from=folder` takes other files.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,8 @@ import { inflateRawSync } from 'node:zlib';
 
 const code = stripTypeScriptTypes(readFileSync('src/render/thingfile.ts', 'utf8'), { mode: 'strip' });
 const { unpackThing } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-const [out, ...shots] = process.argv.slice(2);
+const from = process.argv.find((a) => a.startsWith('--from='))?.slice(7) ?? 'src/things';
+const [out, ...shots] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const S = 560, K = 2, N = S * K;
 const across = Math.min(3, shots.length), down = Math.ceil(shots.length / across);
 const picture = Buffer.alloc(S * across * S * down * 3);
@@ -18,7 +19,7 @@ const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l
 const LIGHTS = [[unit([0.55, 0.5, 0.75]), [1.9, 1.5, 1.1]], [unit([-0.7, 0.5, -0.4]), [0.5, 0.7, 1.1]]];
 shots.forEach((shot, n) => {
   const [name, turn = '20', tilt = '12'] = shot.split(':');
-  const m = unpackThing(new Uint8Array(inflateRawSync(readFileSync(`src/things/${name}.bin`))));
+  const m = unpackThing(new Uint8Array(inflateRawSync(readFileSync(`${from}/${name}.bin`))));
   const [a, b] = [turn * Math.PI / 180, tilt * Math.PI / 180];
   const spin = (x, y, z) => { const [p, q] = [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)]; return [p, y * Math.cos(b) - q * Math.sin(b), y * Math.sin(b) + q * Math.cos(b)]; };
   const count = m.position.length / 3;

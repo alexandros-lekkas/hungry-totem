@@ -54,7 +54,7 @@
 
 #night .skip { position: absolute; right: max(26px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 24px; pointer-events: auto; }
 #hud #night .skip kbd { min-width: 0; height: 38px; padding: 0 10px 5px; font-size: 18px; border-image-width: 16px 15px 19px 15px; }
-#night .skip.guest { pointer-events: none; background: none; padding: 0; font-size: 19px; opacity: 0.85; }
+#night .skip.guest { pointer-events: none; background: none; border: 0; border-image: none; box-shadow: none; padding: 0; font-size: 19px; opacity: 0.85; }
 
 .fingers #night .offer { gap: 14px; top: 60%; }
 .fingers #night .offer button { width: 150px; font-size: 20px; }

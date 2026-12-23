@@ -61,14 +61,20 @@ export class Fresh {
             // The foot dissolves into round spray.
             vec4 spray = texture2D(spume, vec2(across * 0.5, (along - time * 3.0) * 0.3));
             foam = max(foam, 0.95 * edge * smoothstep(0.78, 1.0, vFlow.z + (spray.r - 0.5) * 0.3));
-            body = 0.72 * edge;
-            glow = 1.0;
+            // Solid where it comes over the lip, or the sky would show through above the rock.
+            body = mix(0.98, 0.72, smoothstep(0.1, 0.5, vFlow.z)) * edge;
+            // The sheets in front come out of the one behind, or their upper ends would be a collar round the lip.
+            float born = vPart > 0.9 ? 1.0 : smoothstep(0.02, 0.2, vFlow.z - 0.15 * a.g);
+            foam *= born;
+            body *= born;
+            glow = born;
           } else if (vPart > 1.5) {
             // Foam that boils where it lands and is pushed out in broken rings.
             a = texture2D(spume, ground * 0.21 + time * 0.01);
             b = texture2D(spume, ground * 0.52 - time * 0.015);
             float beat = 0.5 + 0.5 * sin((along + (b.g - 0.5) * 0.8 - time * 1.1) * 3.4);
-            amount = smoothstep(4.4, 0.5, along + (a.g - 0.5)) * (0.5 + 0.5 * mix(beat, 1.0, smoothstep(1.9, 0.9, along)));
+            float ragged = along + (a.g - 0.5) * 3.0 + (b.g - 0.5) * 2.0;
+            amount = smoothstep(4.4, 0.5, ragged) * (0.5 + 0.5 * mix(beat, 1.0, smoothstep(1.9, 0.9, ragged)));
             float line = 1.02 - amount * 1.05;
             foam = 0.92 * smoothstep(line, line + 0.09, a.r * 0.6 + b.r * 0.4) * smoothstep(0.02, 0.2, amount) * smoothstep(0.0, 0.06, vFlow.z);
             body = smoothstep(-0.03, 0.1, vFlow.z) * smoothstep(1.0, 0.75, vFlow.w) * 0.8;
@@ -86,33 +92,43 @@ export class Fresh {
             foam = 0.92 * smoothstep(line, line + 0.09, a.r * 0.6 + b.r * 0.4) * smoothstep(0.03, 0.3, amount);
             foam *= side * (0.72 + 0.28 * smoothstep(line + 0.25, line + 0.32, a.r * 0.6 + b.r * 0.4));
             // Soft streaks that the water draws out along its way.
-            float drawn = texture2D(spume, vec2(across * 0.62 + (a.g - 0.5) * 0.12, (along - time * 1.5) * 0.085)).r;
-            foam = max(foam, smoothstep(0.66, 0.98, drawn) * smoothstep(0.95, 0.55, rand) * (0.3 + 0.45 * smoothstep(0.08, 0.5, drop)));
-            body = smoothstep(0.0, 0.1, vFlow.z) * mix(0.55, 0.9, smoothstep(0.1, 0.5, vFlow.z)) * side;
+            // They wind from side to side, and come in groups.
+            float wind = across + (texture2D(spume, vec2(across * 0.04, (along - time * 0.4) * 0.05)).g - 0.5) * 2.2;
+            float drawn = texture2D(spume, vec2(wind * 0.8, (along - time * 1.5) * 0.045)).r;
+            foam = max(foam, smoothstep(0.84, 0.95, drawn) * smoothstep(0.4, 0.6, texture2D(spume, vec2(across * 0.12, (along - time * 1.5) * 0.04 + 0.4)).g + 0.5 * smoothstep(0.1, 0.4, drop)) * smoothstep(0.95, 0.55, rand) * (0.26 + 0.5 * smoothstep(0.08, 0.5, drop)));
+            // A clear edge with a thin broken white lip, and the bed showing through where it is shallow.
+            float rim1 = min(vFlow.z * 10.0, (0.9 - rand) * 7.0);
+            foam = max(foam, 0.6 * smoothstep(0.0, 0.12, rim1) * smoothstep(0.55, 0.2, rim1) * smoothstep(0.42, 0.56, a.g + b.r * 0.2));
+            body = smoothstep(0.0, 0.2, rim1) * mix(0.42, 0.88, smoothstep(0.08, 0.6, vFlow.z));
             damp = smoothstep(-0.2, -0.02, vFlow.z) * 0.55 * smoothstep(1.0, 0.8, -vPart);
             glow = 0.2 + smoothstep(0.2, 0.7, drop);
             // Ripples that run with the water, longer than they are wide.
-            a = texture2D(spume, vec2(across, along - time * 1.3) * vec2(0.34, 0.2));
-            b = texture2D(spume, vec2(across, along - time * 1.7) * vec2(0.62, 0.42) + 0.6);
+            a = texture2D(spume, vec2(across, along - time * 1.3) * vec2(0.36, 0.09));
+            b = texture2D(spume, vec2(across, along - time * 1.7) * vec2(0.62, 0.2) + 0.6);
+            // It comes out of the pool, not out of a straight line.
+            float begun = smoothstep(0.0, 2.2, along + (a.g - 0.5) * 2.0);
+            foam *= begun;
+            body *= begun;
+            damp *= begun;
           }
           bend = ((a.ba - 0.5) * 0.42 + (b.ba - 0.5) * 0.2) * smoothstep(0.0, 0.4, body);
-          foam *= vPart < 0.5 ? smoothstep(0.0, 0.05, vFlow.z) : 1.0;
+          foam *= vPart < 0.5 ? smoothstep(0.0, 0.02, vFlow.z) : 1.0;
           diffuseColor.a = max(max(foam, body), damp);
           if (diffuseColor.a < 0.01) discard;
           vec3 teal = mix(vec3(0.012, 0.1, 0.105), vec3(0.03, 0.008, 0.01), red);
-          diffuseColor.rgb = mix(mix(diffuseColor.rgb, teal, 0.9 * smoothstep(0.0, 0.3, body)) + (falling ? teal * 1.6 : vec3(0.0)), vec3(0.72, 0.82, 0.86), foam);`)
+          diffuseColor.rgb = mix(mix(diffuseColor.rgb, teal, 0.9 * smoothstep(0.0, 0.3, body)) + teal * (falling ? 1.6 : 0.9 * smoothstep(0.12, 0.45, vFlow.z)), vec3(0.72, 0.82, 0.86), foam);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.95;')
         .replace('#include <normal_fragment_maps>', `
           normal = normalize(normal + (viewMatrix * vec4(bend.x, 0.0, bend.y, 0.0)).xyz * (1.0 - 0.5 * foam));`)
         .replace('#include <opaque_fragment>', `
-          float rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 4.0);
+          float rim = falling ? pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 4.0) * smoothstep(0.02, 0.2, vFlow.z) : 0.0;
           outgoingLight = mix(outgoingLight, sky, rim * 0.6 * (1.0 - foam) * (falling ? 1.0 : 0.0));
           // Moonlight in clean strokes, as on the sea.
           if (vPart < 0.5 || vPart > 1.5) {
             vec3 look = normalize(cameraPosition - here), way = moonWay + look;
             // The sky lies in every ripple that leans away.
             float tip = 1.0 - clamp(dot(look, normalize(vec3(-bend.x * 1.5, 1.0, -bend.y * 1.5))), 0.0, 1.0);
-            float shine = 0.05 + 0.5 * tip * tip * tip + 0.22 * smoothstep(0.5, 0.62, tip);
+            float shine = 0.05 + 0.5 * tip * tip * tip + 0.3 * smoothstep(0.5, 0.6, tip);
             outgoingLight = mix(outgoingLight, sky * 1.25, shine * (1.0 - foam) * smoothstep(0.1, 0.5, body));
             vec2 need = -way.xz / max(way.y, 0.01);
             float steep = length(need) + 1e-4;
@@ -123,6 +139,8 @@ export class Fresh {
             outgoingLight += moonColor * (smoothstep(0.3, 0.55, lit) * 0.22 + smoothstep(0.65, 0.9, lit) * 0.4 + 0.05 * exp(-steep * steep * 9.0)) * (1.0 - foam) * smoothstep(0.1, 0.5, body);
             diffuseColor.a = max(diffuseColor.a, 0.9 * smoothstep(0.3, 0.55, lit) * smoothstep(0.1, 0.5, body));
           }
+          // The stream and the pool are blue against the brown of their banks, or they would be a road.
+          if (vPart < 0.5 || vPart > 1.5) outgoingLight += mix(vec3(0.0, 0.017, 0.024), vec3(0.014, 0.002, 0.003), red) * (0.25 + 1.5 * smoothstep(0.4, 0.68, b.g * 0.6 + a.g * 0.4)) * smoothstep(0.05, 0.6, body) * (1.0 - foam);
           // White water catches what light there is, so it reads in the dark.
           outgoingLight += mix(vec3(0.035, 0.07, 0.085), vec3(0.06, 0.018, 0.018), red) * glow * (0.25 + 0.75 * foam) * smoothstep(0.0, 0.4, max(body, foam));
           #include <opaque_fragment>`);
@@ -172,35 +190,46 @@ export class Fresh {
       const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
       const high = f.y1 - f.y0;
       const rows = PLAIN ? 10 : 20;
+      // Two rows on the rock, whose edge is 1.4 m back, then down as water falls: at once, and ever steeper. Most rows lie at the lip.
+      const path = Array.from({ length: rows + 1 }, (_, r) => {
+        const fallen = Math.max(0, (r - 1) / (rows - 1)) ** 1.7;
+        const y = f.y1 + 0.05 - high * fallen;
+        return { fallen, y, ahead: r ? -1.5 + Math.sqrt(high * fallen) * 0.85 : -2.3, long: 0 };
+      });
+      path.forEach((p, r) => r && (p.long = path[r - 1].long + Math.hypot(p.ahead - path[r - 1].ahead, p.y - path[r - 1].y)));
+      // The edge of the rock is jagged. Go out as far as it takes to fall clear of it.
+      let clear = 0;
+      const push = (fallen: number) => clear * Math.min(1, fallen * 6);
+      for (const p of path) for (let k = -2; k <= 2; k++) {
+        const side = (k / 6) * f.w;
+        while (clear < 1.5 && p.fallen > 0.06 && p.fallen < 0.8 && landHeight(f.x + s * (p.ahead + push(p.fallen)) + c * side, f.z + c * (p.ahead + push(p.fallen)) - s * side) > p.y - 0.15) clear += 0.1;
+      }
+      const foot = path[rows].ahead + clear;
       // Two sheets, the front one narrower, so the strands slide over each other.
       for (const [out, wide, shift] of [[0, 1.25, 0], [0.24, 0.8, 3.3], [0.42, 0.42, 7.1]]) for (let r = 0; r <= rows; r++) {
-        // Most rows lie at the lip, which is round.
-        const t = (r / rows) ** 1.7;
-        // Over the lip, then down in a curve.
-        const over = Math.sin((Math.min(1, t / 0.15) * Math.PI) / 2);
-        const down = Math.max(0, (t - 0.1) / 0.9);
-        const fallen = down ** 1.25;
+        const { fallen, ahead: way, y, long } = path[r];
         for (let k = 0; k < across; k++) {
           const u = (k / (across - 1)) * 2 - 1;
           const side = u * f.w * 0.5 * wide * (1 + 0.4 * fallen);
-          // Well clear of the edge of the rock, which is jagged.
-          const ahead = -1.5 + over * 2.15 + (Math.sqrt(fallen + 0.01) - 0.1) * 0.95 + (out + (1 - u * u) * 0.22) * Math.min(1, fallen * 3);
-          pos.push(f.x + s * ahead + c * side, f.y1 + 0.05 + (over * 0.2 - u * u * 0.22 - out * 0.35) * (1 - fallen) - high * fallen, f.z + c * ahead - s * side);
-          flow.push(t * (high + 1.5) + shift, side + shift, fallen, Math.abs(u));
-          part.push(FALL);
+          const ahead = way + push(fallen) +(out + (1 - u * u) * 0.22) * Math.min(1, fallen * 3);
+          pos.push(f.x + s * ahead + c * side, y - (u * u * 0.22 + out * 0.35) * (1 - fallen), f.z + c * ahead - s * side);
+          flow.push(long + shift, side + shift, fallen, Math.abs(u));
+          part.push(out ? FALL - 0.3 : FALL);
         }
-        if (r) join(across);
+        if (r > (out ? 2 : 0)) join(across);
       }
-      const [px, pz] = [f.x + s * 1.7, f.z + c * 1.7];
+      const [px, pz] = [f.x + s * foot, f.z + c * foot];
       const around = PLAIN ? 14 : 24;
       for (let r = 0; r <= 5; r++) {
         for (let k = 0; k <= around; k++) {
           const a = (k / around) * Math.PI * 2;
           const reach = 0.15 + (r / 5) * 4.6;
           const [x, z] = [px + Math.sin(a) * reach, pz + Math.cos(a) * reach];
-          pos.push(x, f.y0 + 0.035, z);
+          // Where the bottom comes up it lies on it as a thin film, so nothing cuts it off in a straight line.
+          const bed = landHeight(x, z);
+          pos.push(x, Math.max(f.y0 + 0.035, Math.min(bed + 0.05, f.y0 + 0.35)), z);
           // Whole pictures around the ring, so it closes.
-          flow.push(reach, (k / around) * 12.5, f.y0 - landHeight(x, z), r / 5);
+          flow.push(reach, (k / around) * 12.5, Math.max(f.y0 - bed, 0.07 - Math.max(0, bed - f.y0 - 0.2)), r / 5);
           part.push(POOL);
         }
         if (r) join(around + 1);

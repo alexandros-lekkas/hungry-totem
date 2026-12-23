@@ -53,38 +53,42 @@ const RESTS: Record<string, Moment> = {
   clown: [0.88, -1.38, 1.0, 0.0, 0.76, 0.66, -0.8, 0.0, 0.6],
 };
 const SWINGS: Record<string, Moment[]> = {
-  // A flat rake from right to left, point first.
+  // A flat rake right across at the height of a belly, point first. The hand stays on its side.
   fisherman: [
-    [-0.3, 0.74, -1.0, 0.78, 0.0, 0.9, 0.34, 0.9, 0.05, -0.3],
-    [-0.16, 0.82, -0.86, 0.7, 0.1, 0.97, 0.02, 0.92, -0.18, 0.25],
-    [-0.05, 0.86, -0.82, 0.68, 0.18, 0.96, -0.1, 0.9, -0.28, 0.3],
-    [0.0, 0.54, -0.86, 0.78, 0.02, 0.72, 0.7, 0.95, 0.12, -0.2],
-    [0.05, 0.02, -0.92, 0.86, -0.32, 0.42, 0.85, 0.75, 0.62, -0.05],
-    [0.11, -0.44, -1.06, 0.82, -0.7, 0.18, 0.68, 0.38, 0.9, 0.2],
-    [0.24, -0.62, -1.3, 0.72, -0.86, -0.1, 0.48, 0.2, 0.95, 0.2],
-    [0.4, -0.1, -1.6, 0.7, -0.5, 0.5, 0.6, 0.6, 0.7, 0.0],
+    [-0.3, 0.8, -0.86, 0.72, 0.3, 0.8, 0.5, 0.9, -0.3, -0.2],
+    [-0.15, 0.74, -0.8, 0.8, 0.36, 0.92, -0.02, 0.62, -0.4, -0.66],
+    [-0.05, 0.78, -0.76, 0.78, 0.5, 0.84, -0.14, 0.4, -0.4, -0.84],
+    [-0.012, 0.6, -0.72, 0.8, 0.3, 0.5, 0.8, 0.8, 0.0, -0.4],
+    // The hit stops it here for a moment, on whoever stands before you.
+    [0.02, 0.36, -0.78, 0.8, -0.5, 0.22, 0.84, 0.95, 0.1, 0.3],
+    [0.04, 0.32, -0.79, 0.8, -0.58, 0.2, 0.79, 0.85, 0.1, 0.45],
+    [0.1, 0.18, -0.88, 0.74, -0.86, 0.14, 0.5, 0.5, 0.1, 0.86],
+    [0.2, 0.0, -1.06, 0.66, -0.97, 0.0, 0.1, 0.1, 0.1, 1],
+    [0.38, 0.4, -1.5, 0.7, -0.2, 0.5, 0.8, 0.8, 0.5, 0.1],
   ],
-  // A chop from high on the right down to the left knee.
+  // From over his right shoulder down across you to the left knee.
   hermit: [
-    [-0.3, 0.76, -1.06, 0.88, 0.05, 0.92, 0.36, -0.85, 0.1, 0.45],
-    [-0.16, 0.74, -0.74, 0.8, 0.12, 0.97, -0.05, -0.8, 0.25, 0.5],
-    [-0.05, 0.74, -0.68, 0.78, 0.16, 0.94, -0.2, -0.75, 0.35, 0.5],
-    [0.0, 0.46, -0.8, 0.84, 0.02, 0.62, 0.78, -0.6, -0.6, 0.45],
-    [0.05, 0.12, -0.98, 0.86, -0.22, 0.02, 0.98, -0.45, -0.86, 0.05],
-    [0.11, -0.1, -1.18, 0.84, -0.34, -0.26, 0.9, -0.4, -0.85, -0.3],
-    [0.24, -0.16, -1.3, 0.8, -0.36, -0.3, 0.88, -0.4, -0.85, -0.3],
-    [0.42, 0.24, -1.5, 0.8, -0.2, 0.4, 0.88, -0.7, -0.5, 0.2],
+    [-0.3, 0.78, -1.02, 0.86, 0.12, 0.92, 0.36, -0.8, 0.1, 0.5],
+    [-0.15, 0.68, -0.84, 0.88, 0.22, 0.96, -0.08, -0.72, 0.3, 0.6],
+    [-0.05, 0.72, -0.8, 0.86, 0.32, 0.9, -0.24, -0.66, 0.3, 0.68],
+    [-0.012, 0.58, -0.82, 0.86, 0.1, 0.72, 0.68, -0.76, -0.2, 0.5],
+    [0.02, 0.42, -0.92, 0.86, -0.5, 0.22, 0.85, -0.74, -0.6, -0.1],
+    [0.04, 0.38, -0.95, 0.85, -0.56, 0.14, 0.82, -0.7, -0.64, -0.2],
+    [0.1, 0.26, -1.02, 0.8, -0.72, -0.18, 0.67, -0.55, -0.75, -0.38],
+    [0.22, 0.16, -1.14, 0.76, -0.82, -0.32, 0.48, -0.45, -0.7, -0.5],
+    [0.4, 0.42, -1.5, 0.8, -0.1, 0.5, 0.86, -0.75, -0.4, 0.3],
   ],
-  // Both hands, over the head and straight down. It stays down longest.
+  // Both hands, out of the top of your view and straight down into the ground. It stays there, then drags.
   clown: [
-    [-0.3, 0.72, -1.2, 0.95, 0, 0.9, 0.42, -0.85, 0.0, 0.5],
-    [-0.16, 0.44, -0.62, 0.84, 0.03, 0.99, 0.02, -0.75, 0.1, 0.65],
-    [-0.05, 0.36, -0.54, 0.82, 0.04, 0.95, -0.24, -0.7, 0.16, 0.7],
-    [0.0, 0.2, -0.62, 0.86, -0.02, 0.66, 0.75, -0.55, -0.6, 0.5],
-    [0.05, 0.12, -1.02, 0.92, -0.05, 0.02, 0.99, -0.3, -0.95, 0.03],
-    [0.1, 0.1, -1.26, 0.92, -0.06, -0.24, 0.96, -0.28, -0.92, -0.25],
-    [0.32, 0.1, -1.3, 0.9, -0.06, -0.22, 0.96, -0.28, -0.92, -0.22],
-    [0.54, 0.34, -1.6, 0.92, -0.03, 0.4, 0.9, -0.6, -0.5, 0.3],
+    [-0.3, 0.68, -1.24, 0.95, 0, 0.9, 0.42, -0.7, 0.0, 0.7],
+    [-0.16, 0.44, -0.78, 0.88, 0.02, 0.98, -0.16, -0.3, 0.2, 0.93],
+    [-0.05, 0.38, -0.66, 0.86, 0, 0.88, -0.46, -0.2, 0.46, 0.86],
+    [-0.012, 0.3, -0.78, 0.88, -0.1, 0.72, 0.68, -0.15, -0.66, 0.7],
+    [0.02, 0.22, -1.0, 0.92, -0.2, 0.2, 0.96, -0.1, -0.98, 0.18],
+    [0.04, 0.21, -1.04, 0.92, -0.18, 0.1, 0.98, -0.1, -1, 0.08],
+    [0.09, 0.2, -1.16, 0.94, -0.14, -0.27, 0.95, -0.1, -0.95, -0.27],
+    [0.4, 0.2, -1.18, 0.94, -0.14, -0.25, 0.95, -0.1, -0.95, -0.25],
+    [0.6, 0.5, -1.6, 0.92, 0, 0.4, 0.9, -0.5, -0.6, 0.4],
   ],
   // The fisherman throws his hook.
   cast: [
@@ -98,12 +102,12 @@ const SWINGS: Record<string, Moment[]> = {
 };
 /** Your own hands, seen from the eye: seconds, the palm (right for the right hand, up, ahead) and the way its back looks. */
 const PUNCH: Moment[] = [
-  [0, 0.36, -0.42, 0.42, 0.9, 0.5, 0],
-  [0.016, 0.31, -0.3, 0.46, 0.9, 0.5, 0],
-  [0.058, 0.05, -0.125, 0.78, 0.25, 1, 0],
-  [0.08, 0.05, -0.125, 0.78, 0.25, 1, 0],
-  [0.16, 0.19, -0.27, 0.56, 0.6, 0.8, 0],
-  [0.28, 0.32, -0.56, 0.42, 0.9, 0.5, 0],
+  [0, 0.34, -0.4, 0.42, 0.7, 0.7, 0],
+  [0.014, 0.16, -0.18, 0.42, 0.5, 0.85, 0],
+  [0.033, 0.018, -0.04, 0.48, 0.3, 1, 0],
+  [0.1, 0.018, -0.042, 0.48, 0.3, 1, 0],
+  [0.15, 0.17, -0.24, 0.42, 0.5, 0.85, 0],
+  [0.23, 0.36, -0.56, 0.36, 0.7, 0.7, 0],
 ];
 /** Resting in the water, palms down. */
 const FLOAT: Moment = [0.3, -0.225, 0.52, 0.1, 1, 0];
@@ -183,7 +187,7 @@ class Weight {
   private rise: Spring;
   private x: Spring; private y: Spring; private z: Spring;
   private side: Spring; private nod: Spring;
-  constructor(private heavy: number) {
+  constructor(readonly heavy: number) {
     const quick = 14 - heavy * 6;
     this.rise = new Spring(0, 13 - heavy * 3.5, 0.68 + heavy * 0.14);
     this.x = new Spring(0, quick, 0.62);
@@ -202,11 +206,14 @@ class Weight {
   /** Works out `at` and `turn`, seen from the eye. `much` is less while something else moves it. */
   carry(x: number, y: number, z: number, [pitch, yaw, roll]: readonly [number, number, number], b: Body, dt: number, much = 1): void {
     const { heavy } = this;
-    // The feet move it: down as each lands, a little later the heavier it is, and over to that side.
-    const late = b.gait - 0.35 - heavy * 0.45;
-    const lift = Math.sqrt(sin(late) ** 2 + 0.05) - 0.66;
-    const tall = (0.024 + heavy * 0.008 + b.run * 0.01) * b.pace;
-    const wide = (0.021 + heavy * 0.009 + b.run * 0.008) * b.pace;
+    // The feet move it, a little later the heavier it is, and over to that side. What is light hops along with each step;
+    // what is heavy drops with it and is slow to come up. Running, everything pumps.
+    const late = b.gait - 0.3 - heavy * 0.5;
+    const since = (((late / PI) % 1) + 1) % 1;
+    const thump = (1 - exp(-since * 22)) * exp(-since * 4.2);
+    const lift = (Math.sqrt(sin(late) ** 2 + 0.05) - 0.66) * (1 - heavy * 0.45) - (thump - 0.2) * heavy * 1.5;
+    const tall = (0.017 + heavy * 0.013 + b.run * (0.017 + heavy * 0.012)) * b.pace;
+    const wide = (0.012 + heavy * 0.02 + b.run * (0.02 + heavy * 0.008)) * b.pace;
     if (b.landed) { this.y.v -= min(1.5, b.landed * (0.13 + heavy * 0.05)); this.nod.v += min(1.6, b.landed * 0.16); }
     const lag = 0.021 + heavy * 0.011;
     const dx = this.x.step(clamp(b.turn * lag, -0.17, 0.17), dt);
@@ -216,10 +223,10 @@ class Weight {
     const nod2 = this.nod.step(clamp(-b.nod * 0.035, -0.2, 0.2), dt);
     this.at.set(
       x + (dx + sin(late) * wide + b.shake) * much,
-      y + (dy + lift * tall + b.breath * (1 + heavy * 0.4) - b.run * b.pace * 0.025) * much - max(0, 1 - this.up) * (0.62 + heavy * 0.2) * z,
-      z + dz - abs(dx) * 0.3,
+      y + (dy + lift * tall + b.breath * (1 + heavy * 0.4) - b.run * b.pace * (0.035 + heavy * 0.02)) * much - max(0, 1 - this.up) * (0.62 + heavy * 0.2) * z,
+      z + dz - abs(dx) * 0.3 + Math.cos(late * 2) * b.run * b.pace * 0.022 * (1 - heavy * 0.5) * much,
     );
-    const lean = sin(late) * (0.045 + b.run * 0.015) * b.pace;
+    const lean = sin(late) * (0.03 + heavy * 0.04 + b.run * 0.03) * b.pace;
     this.turn.setFromEuler(E.set(pitch + (nod2 + lift * 0.05 * b.pace + b.breath * 1.2) * much - (1 - min(1, this.up)) * 0.7, yaw - (roll2 * 0.5 + lean) * much, roll - (roll2 + lean) * much, 'YXZ'));
   }
 }
@@ -285,7 +292,11 @@ export class FirstPerson {
 
   /** The swing bit into something: it sticks for a moment. */
   jar(): void {
-    this.hit = 0.075;
+    if (!this.struck && this.punched > 0.2) return;
+    const { heavy } = this.blade;
+    this.hit = this.weapon ? 0.05 + heavy * 0.07 : 0.05;
+    // It bites, and the handle kicks back into the hand.
+    this.blade.push(0.35 - heavy * 0.3, 0.5 + heavy * 0.5, -0.7);
   }
 
   /** What is being carried. A new thing starts from below. */
@@ -359,6 +370,10 @@ export class FirstPerson {
       nod = 0.018 * out;
       ahead = 0.08 * out;
     }
+    // A load pulls your whole view a little to each side and down with every step.
+    const load = p.carry >= 0 ? (WAYS[this.loaded ?? 'fuel can'] ?? PLAIN).heavy * this.pace : 0;
+    nod += load * 0.007 * (0.5 - abs(sin(body.gait - 0.7)));
+    tilt += load * 0.0075 * sin(body.gait - 0.5);
     const follow = 1 - exp(-34 * dt);
     const was = kick.ahead;
     kick.ahead += (ahead - kick.ahead) * follow;
@@ -496,10 +511,11 @@ export class FirstPerson {
         to.ahead.y = max(0.5, to.ahead.y);
         to.back.crossVectors(to.ahead.normalize(), X);
       } else {
-        for (let i = 0; i < 6; i++) GOAL[i] = beat(PUNCH, clamp(m.punch, 0, 0.28), i + 1);
+        for (let i = 0; i < 6; i++) GOAL[i] = beat(PUNCH, clamp(m.punch - this.late, 0, 0.28), i + 1);
         to.at.set(k * GOAL[0] * (upright ? 0.75 : 1), GOAL[1], -GOAL[2]);
         to.back.set(k * GOAL[3], GOAL[4], -GOAL[5]);
-        to.ahead.copy(to.at).sub(X.set(k * 0.36, -0.52, 0.05));
+        // Seen almost along its length, so it is a fist and a short piece of arm.
+        to.ahead.copy(to.at).sub(X.set(k * 0.2, -0.36, 0.02));
       }
       arms.pose(s);
       arms.show(s, true);
@@ -578,7 +594,7 @@ class Trail {
         void main() {
           float old = clamp(at.x, 0.0, 1.0);
           float a = (1.0 - old) * (1.0 - old) * smoothstep(0.0, 0.16, old) * smoothstep(0.0, 0.7, at.y) * smoothstep(1.0, 0.8, at.y);
-          gl_FragColor = vec4(vec3(0.17, 0.2, 0.28), a * much * 0.5);
+          gl_FragColor = vec4(vec3(0.17, 0.2, 0.28), a * much * 0.34);
         }`,
     }));
     this.mesh.frustumCulled = false;
@@ -604,4 +620,31 @@ class Trail {
     if (keep === LONG) for (let i = 1; i < LONG; i++) write(i);
     mesh.geometry.getAttribute('position').needsUpdate = true;
   }
+}
+
+// --- Letting go ----------------------------------------------------------------------------------------------------
+
+/** A thing on its way out of your hands. The game lets it go in front of your chest; you see it leave from where you held it. */
+interface Leaving { t: number; long: number; at: THREE.Vector3; turn: THREE.Quaternion; scale: number }
+/**
+ * Draws a thing that has just left your own hands, until it is where the game has it. Down it goes low and to the side,
+ * a throw goes quickly. False when it is not under way.
+ */
+export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: number; q: readonly number[]; hot: number }, mine: boolean, dt: number): boolean {
+  const { userData } = thing;
+  if (userData.inFront && mine) userData.leaving = { t: 0, long: item.hot > 0.5 ? 0.26 : 0.5, at: thing.position.clone(), turn: thing.quaternion.clone(), scale: thing.scale.x } satisfies Leaving;
+  const go = userData.leaving as Leaving | undefined;
+  if (!go) return false;
+  go.t += dt;
+  const u = go.t / go.long;
+  if (u >= 1) { userData.leaving = undefined; thing.scale.setScalar(1); return false; }
+  const k = u * u * (3 - 2 * u);
+  P.set(item.x, item.y, item.z);
+  // Put down, it never rises before your eyes: it sinks from the hand at once.
+  const down = go.long > 0.4;
+  thing.position.lerpVectors(go.at, P, k);
+  if (down) thing.position.y = go.at.y + (min(P.y, go.at.y) - go.at.y) * min(1, k * 1.4);
+  thing.quaternion.slerpQuaternions(go.turn, TO.set(item.q[0], item.q[1], item.q[2], item.q[3]), k);
+  thing.scale.setScalar(go.scale + (1 - go.scale) * k * k);
+  return true;
 }

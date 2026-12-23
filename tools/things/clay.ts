@@ -8,12 +8,18 @@ export interface Paint {
   rough?: number;
   /** How much of the thing's own light this point gives off, before anything stands in the way. */
   glow?: number;
+  /** How much it lights up when the totem starves. */
+  crack?: number;
 }
+/** Hair, given as finished triangles. `tip`: 0 at the root, 1 at the end. */
+export interface Tufts { position: number[]; normal: number[]; index: number[]; tip: number[] }
 export interface Part {
+  /** Used in place of the shape's own surface, and never thinned out. */
+  tufts?: Tufts;
   shape: Shape;
   /** Which part of a moving thing this belongs to. */
   bone?: number;
-  paint: (p: Spot) => Paint;
+  paint: (p: Spot & { tip?: number }) => Paint;
   /** Lights itself completely. */
   bright?: boolean;
   /** How far the finished surface may stray from the formula, in cells. */
@@ -43,7 +49,7 @@ export const clamp = (v: number, a = 0, b = 1) => max(a, min(b, v));
 export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const mixn = (a: number, b: number, t: number) => a + (b - a) * t;
 
-const hash = (x: number, y: number, z: number) => {
+export const hash = (x: number, y: number, z: number) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 - 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;

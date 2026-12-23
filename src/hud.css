@@ -36,30 +36,27 @@
 #goal .slot { display: block; background: none; }
 .slot:not(.missing) > img { padding: 5px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #goal, #crew { transition: opacity 0.6s, transform 0.6s; transform-origin: 0 0; }
-#goal.quiet { transform: scale(0.74); }
+#goal.quiet { opacity: 0; }
 /* The outline is what says "missing": it stays when they are small and the night is dark. */
-.slot.missing > img { filter: brightness(1.7) drop-shadow(0 0 1.6px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
+.slot.missing > img { filter: brightness(1.4) drop-shadow(0 0 1.6px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
 #goal.gone { opacity: 0; }
-/* Where they go is told at the start and once it is time to go. */
-#goal :is(em, .boat) { display: none; }
-.opening #goal :is(em, .boat) { display: block; }
 #crew.quiet { opacity: 0; }
 .mapped #goal, .mapped #crew { opacity: 1; transform: none; }
 #chart, #status, #tip, #news, #marks { transition: opacity 0.5s; }
 .opening :is(#chart, #status, #tip, #news, #marks, #crew) { opacity: 0; }
 /* With the killer on your heels only what saves you stays. */
-.chased :is(#tip, #news, #hint) { visibility: hidden; }
+.chased :is(#tip, #news, #hint, #bag), .chased :is(#goal, #crew) { visibility: hidden; }
 /* One thing to read at a time: news first, then the totem. */
-.told #tip { display: none; }
+.told #tip, .busy :is(#tip, #news) { display: none; }
+.teaching :is(#trick, #state) { visibility: hidden; }
+/* While you choose an emote or an answer to the totem there is only that. */
+body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
+#hud:has(#bargain .offer:not([hidden])) #chart { opacity: 0; }
 .slot.carried > img { filter: drop-shadow(0 0 1.5px var(--ui-edge)) drop-shadow(0 0 7px var(--ui-lamp)); }
 .slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: #c8ea9f; color: #1c3410; box-shadow: 0 0 0 2.5px var(--ui-edge); }
 .slot > b.who { right: -4px; bottom: -4px; width: 34px; height: 34px; padding: 3px; background: var(--ui-lamp); color: var(--ui-ink); }
-#goal em { width: 22px; height: 22px; color: #ecd0a0; }
-#goal em g { stroke-width: 9; }
-.slot.boat { padding: 7px; border-radius: 50%; }
 /* The traitor wants it the other way round: out of the boat. */
 [data-role=traitor] #goal { flex-direction: row-reverse; }
-[data-role=traitor] #goal em { color: var(--ui-violet); }
 #crew { display: flex; gap: 9px; padding-left: 3px; }
 .face { position: relative; width: 48px; height: 48px; padding: 2.5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px var(--ui-edge); }
 .face > b { width: 23px; height: 23px; padding: 4px; right: -4px; bottom: -4px; background: var(--ui-blood); color: #fff; }
@@ -75,8 +72,6 @@
 /* Top right: the map */
 #chart { position: absolute; top: max(18px, env(safe-area-inset-top)); right: var(--right); width: var(--map); --map: clamp(124px, 19vmin, 168px); }
 #map { display: block; width: var(--map); height: var(--map); filter: drop-shadow(0 4px 7px #0009); }
-#here { margin-top: 7px; text-align: right; font: 400 23px / 1.05 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); opacity: 0; transition: opacity 0.4s; }
-#here.on { opacity: 1; }
 #redmoon { position: absolute; left: -2px; bottom: 26px; width: 36px; height: 36px; }
 #atlas { position: absolute; left: 50%; top: 50%; width: min(90vh, 94vw); height: min(90vh, 94vw); transform: translate(-50%, -50%) rotate(-1.2deg); filter: drop-shadow(0 18px 40px #000c); }
 .mapped #veil { background: #060d13b8 !important; }
@@ -98,6 +93,8 @@
 .ring > span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #4b2f27; }
 #hud #state .ring :is(svg, img) { width: 34px; height: 34px; }
 #state.moon { color: #ffb3a3; }
+#state .back { position: relative; width: 60px; height: 60px; }
+#state .back b { position: absolute; right: -12px; bottom: -8px; width: 32px; height: 32px; }
 #news { display: flex; align-items: center; gap: 11px; font: 400 23px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #hud #news :is(svg, img, .person) { width: 38px; height: 38px; flex: none; }
 #hud #news .person { box-shadow: 0 0 0 2.5px var(--ui-edge); }
@@ -137,14 +134,16 @@
 #bag img { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag img + img { margin-left: -14px; }
 #trick { position: relative; transition: opacity 0.6s; }
-#trick.rest { opacity: 0.45; }
 #trick.lit { opacity: 1; }
-#trick.there { opacity: 0; }
+/* Comes last: a sign that hangs on something hides it, lit or not. */
+#trick.rest { opacity: 0; }
 #trick.lit > div { box-shadow: 0 0 0 3px var(--ui-edge), 0 0 16px 4px var(--gold); }
 #trick:empty { display: none; }
 #trick > div { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); box-shadow: 0 0 0 3px var(--ui-edge); }
 #trick > div.wait { background: conic-gradient(#ece6d8a0 var(--full), #ffffff1f 0); }
-#trick .wait :is(svg, img) { filter: grayscale(1); opacity: 0.5; }
+#trick .wait :is(svg, img) { filter: grayscale(1); opacity: 0.7; }
+/* Iron on a dark night. */
+#trick span img { filter: brightness(1.6) drop-shadow(0 0 1px #000); }
 #trick span { width: 54px; height: 54px; padding: 5px; border-radius: 50%; background: #4b2f27; }
 #hud #trick kbd { position: absolute; left: 46px; top: -10px; min-width: 32px; height: 33px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
 [data-role=traitor] #trick > div { background: conic-gradient(var(--violet) var(--full), #ffffff26 0); }
@@ -185,16 +184,12 @@
 .fingers #corner { top: max(12px, env(safe-area-inset-top)); gap: 7px; }
 .fingers #goal { gap: 5px; }
 .fingers .slot { width: 46px; height: 46px; }
-.fingers .slot.boat { padding: 4px; }
 .fingers .slot > b { width: 18px; height: 18px; padding: 3px; }
 .fingers .slot > b.who { width: 24px; height: 24px; }
-.fingers #goal em { width: 13px; height: 13px; }
-.fingers #goal.quiet { transform: scale(0.8); }
 .fingers .face { width: 34px; height: 34px; padding: 2px; }
 .fingers .face > b { width: 17px; height: 17px; padding: 3px; }
 .fingers [data-role=killer] .face { width: 36px; height: 36px; }
 .fingers #chart { --map: 104px; top: max(8px, env(safe-area-inset-top)); pointer-events: auto; touch-action: none; }
-.fingers #here { font-size: 17px; margin-top: 4px; }
 .fingers #redmoon { width: 28px; height: 28px; bottom: 18px; }
 .fingers #atlas { pointer-events: auto; touch-action: none; }
 .fingers #status { top: calc(max(12px, env(safe-area-inset-top)) + 100px); bottom: auto; }
@@ -212,7 +207,7 @@
 .fingers #hud #news :is(svg, img, .person) { width: 28px; height: 28px; }
 .fingers #tip { gap: 9px; }
 .fingers #tip > i { width: 54px; height: 54px; }
-.fingers #tip p { font-size: 16px; padding: 7px 15px 11px; }
+.fingers #tip p { font-size: 16px; padding: 7px 15px 16px; }
 .fingers #tip.yell p { font-size: 21px; }
 .fingers #state { font-size: 24px; gap: 9px; }
 .fingers #state > :is(svg, img, .mug) { width: 34px; height: 34px; }
@@ -240,6 +235,10 @@
   body:not(.fingers) #tip > i { width: 62px; height: 62px; }
   body:not(.fingers) #tip p { font-size: 18px; }
   body:not(.fingers) #hearts i { width: 56px; height: 56px; }
+}
+/* Too narrow between the parts and the map: under both. */
+@media (max-width: 700px) {
+  body:not(.fingers) #top { left: var(--edge); right: var(--right); top: 164px; }
 }
 
 /* At the start the goal is alone at the top, then flies to its corner. */

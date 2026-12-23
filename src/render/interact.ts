@@ -5,6 +5,7 @@
 import '../interact.css';
 import * as THREE from 'three';
 import { icon as portrait } from '../hud-icons';
+import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
@@ -42,11 +43,12 @@ const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as
 
 const CAPS: Record<Key, string> = { E: 'E', F: 'F', G: 'G', Space: '', hit: pic('mouse-left'), grab: pic('mouse-right') };
 /** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
-const lessonOf = (o: Offer): string | undefined => o.lesson ?? (o.does === 'hook' ? 'hook' : o.dark && o.on.kind === 'person' ? 'lie' : o.does === 'door' ? 'out' : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : undefined);
+const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal' : o.dark && o.on.kind === 'person' ? 'lie' : o.key === 'hit' ? 'chain'
+  : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);
+/** It takes time or many presses. */
+const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 /** This long on the screen counts as once. */
 const SEEN = 6;
-/** Enough times to know it for good. */
-const ENOUGH = 3;
 /** Noises that mean somebody finished something. */
 const DONE = new Set(['pickup', 'install', 'unlock', 'eat', 'revive', 'snap', 'hide', 'boo']);
 const RING = 2 * Math.PI * 29;
@@ -125,7 +127,7 @@ class Rim {
     this.uniforms.power.value = this.level * (0.85 + 0.15 * Math.sin(time * 3.2));
     if (this.host && !this.host.parent) this.host.updateMatrixWorld();
     for (const { from, to } of this.copies) {
-      let shown = this.level > 0.01;
+      let shown = this.level > 0.01 && !this.host?.userData.inFront && !this.host?.userData.leaving;
       for (let o: THREE.Object3D | null = from; o; o = o.parent) shown &&= o.visible;
       to.visible = shown;
       if (!shown) continue;
@@ -251,7 +253,6 @@ export class Interact {
   /** The killer looked in here, and it says so if nobody is found. */
   private empty?: { at: Offer['at']; when: number };
   private flash = 0;
-  private known: Record<string, number> = {};
   private seen: Record<string, number> = {};
   private time = 0;
   private told?: { who: number; until: number };
@@ -265,9 +266,6 @@ export class Interact {
     [this.own, this.hand, this.main, this.no] = Array.from({ length: 4 }, () => new Sign(this.home));
     this.home.insertAdjacentHTML('beforeend', `<svg id="stalk" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>`);
     this.stalk = this.home.querySelector('#stalk')!;
-    try {
-      this.known = JSON.parse(localStorage.getItem('signs') ?? '{}') as Record<string, number>;
-    } catch { /* Then they show again. */ }
     this.rim.enter(eye.touchables.scene);
   }
 
@@ -296,27 +294,20 @@ export class Interact {
       this.held = 0;
     }
     if (input.use && main?.key === 'E') Object.assign(this, { last: main, pressed: this.time });
-    if (input.tapUse && main && lessonOf(main)) this.learn(lessonOf(main)!);
+    if (input.tapUse && main?.key === 'E' && !slow(main)) did(lessonOf(main));
     if (input.tapUse && main?.key !== 'E') this.refuse(world, p, 'E');
     if (input.feed) {
       if (own) Object.assign(this, { last: own, pressed: this.time });
       else this.refuse(world, p, 'F');
-      if (own && lessonOf(own)) this.learn(lessonOf(own)!);
+      if (own) did(lessonOf(own));
     }
     if (input.drop) this.refuse(world, p, 'G');
-    if (input.act && hand?.key === 'hit' && hand.lesson) this.learn(hand.lesson);
+    if (input.act && hand?.key === 'hit' && hand.lesson) did(hand.lesson);
     if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = true;
-    if (this.grabbing && p.grip >= 0) this.learn('grab');
+    if (this.grabbing && p.grip >= 0) did('grab');
     if (p.grip >= 0 || !input.grab) this.grabbing = false;
   }
   private grabbing = false;
-
-  private learn(lesson: string): void {
-    this.known[lesson] = (this.known[lesson] ?? 0) + 1;
-    try {
-      localStorage.setItem('signs', JSON.stringify(this.known));
-    } catch { /* A full or closed store only means it shows again. */ }
-  }
 
   private refuse(world: World, p: Player, key: Key): void {
     if (this.time - this.refused < 0.35) return;
@@ -337,8 +328,10 @@ export class Interact {
     this.no.hide();
     // Not armed yet is a matter of time, not of a key.
     const does = why.lacks === 'lock' && !why.on ? 'wait' : why.lacks || 'close';
-    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, text: '' }, this.touch);
-    this.no.box.classList.toggle('full', does !== 'wait' && (!!why.full || !why.lacks));
+    // A bandage when you are well: you have all your hearts.
+    const well = does === 'heart';
+    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, pips: well ? [3, 3] : undefined, text: '' }, this.touch);
+    this.no.box.classList.toggle('full', does !== 'wait' && !well && (!!why.full || !why.lacks));
     this.no.play('no');
   }
 
@@ -350,8 +343,10 @@ export class Interact {
     // The totem chews on what it gets.
     if (e.name === 'eat') this.eye.speak();
     if (e.name === 'hit' || e.name === 'bite') this.empty = undefined;
+    if (p && e.name === 'unlock' && dist(e, p) < 3) did('chain');
     if (!p || !DONE.has(e.name) || !this.last || dist(e, p) > 6 || this.time - this.pressed > 0.9) return;
     const { at, on, does } = this.last;
+    if (slow(this.last)) did(lessonOf(this.last));
     this.pressed = -9;
     // Whoever was in there cries out at once. If nobody does, it was empty.
     if (does === 'search') {
@@ -378,8 +373,10 @@ export class Interact {
   }
 
   private keepIn(x: number, y: number): [number, number] {
-    const low = this.touch ? innerHeight * 0.62 : innerHeight - 130;
-    return [Math.min(innerWidth - 64, Math.max(64, x)), Math.min(low, Math.max(this.touch ? 250 : 176, y))];
+    // The bottom left of a phone is the stick's.
+    const low = !this.touch ? innerHeight - 130 : x < 190 ? Math.min(innerHeight * 0.62, innerHeight - 235) : innerHeight * 0.62;
+    const high = this.touch ? Math.min(250, innerHeight * 0.36) : 176;
+    return [Math.min(innerWidth - 64, Math.max(64, x)), Math.max(Math.min(low, high), Math.min(low, Math.max(high, y)))];
   }
 
   // --- Every frame --------------------------------------------------------------------------------------------
@@ -402,27 +399,31 @@ export class Interact {
     }
     const main = mainOffer(world, p);
     const own = ownOffer(world, p);
+    // With him at your heels the middle is free: you see him, and what glows.
+    const chased = p.role !== 'killer' && document.getElementById('hud')!.classList.contains('chased');
     const news = (o?: Offer) => {
-      const lesson = o && lessonOf(o);
-      return !lesson || (this.known[lesson] ?? 0) < ENOUGH ? o : undefined;
+      if (!o || (chased && o.key !== 'Space')) return undefined;
+      // What you know shows only while it fills, or when there is something else to say.
+      return !knows(lessonOf(o)) || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;
     };
     // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
-    this.hang(this.main, this.no.shown || steals ? undefined : news(main), world, p, dt);
+    this.hang(this.main, this.no.shown || news(steals) ? undefined : news(main), world, p, dt);
     // A bush behind your back must not take the sign off the crate in front of you.
     const hand = main && this.main.shown ? undefined : handOffer(world, p);
     this.offers = [main, own, hand];
     // A trap lies nowhere yet: its picture is the one in the corner.
-    const mine = steals ?? (this.main.shown || (p.role === 'killer' && own?.on.kind === 'self') ? undefined : news(own));
+    const mine = news(steals) ?? (steals || this.main.shown || (p.role === 'killer' && own?.on.kind === 'self') ? undefined : news(own));
     this.hang(this.own, this.no.shown ? undefined : mine, world, p, dt);
     this.hang(this.hand, this.no.shown || this.own.shown ? undefined : news(hand), world, p, dt);
     for (const [s, o] of [[this.main, main], [this.own, mine], [this.hand, hand]] as const) {
-      const lesson = s.shown && o ? lessonOf(o) : undefined;
-      if (!lesson) continue;
+      // Only what you may do or leave: a key you need stays until you have pressed it.
+      if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
+      const lesson = lessonOf(o);
       this.seen[lesson] = (this.seen[lesson] ?? 0) + dt;
       if (this.seen[lesson] < SEEN) continue;
       this.seen[lesson] = 0;
-      this.learn(lesson);
+      did(lesson);
     }
     if (this.no.shown) {
       if (time > this.noUntil) this.no.hide();
@@ -435,7 +436,7 @@ export class Interact {
     // In reach it is bright. A few steps off, and looked at, only a hint.
     const lit = hand?.on.kind === 'prop' ? hand.on : main && main.on.kind !== 'self' && main.on.kind !== 'boat' ? main.on : own?.on.kind === 'prop' ? own.on : undefined;
     const hint = lit ?? this.ahead(world, p);
-    this.rim.show(hint ? `${hint.kind}${hint.id}` : '', hint && this.body(hint), lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : '#ffb45e', dt, time);
+    this.rim.show(hint ? `${hint.kind}${hint.id}` : '', hint && this.body(hint), lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
   }
 
   /** Something you could use, up to 7 m off and close to the middle of your view. */
@@ -478,21 +479,24 @@ export class Interact {
     return made;
   }
 
-  private hang(s: Sign, o: Offer | undefined, world: World, p: Player, dt: number): void {
+  private hang(s: Sign, offer: Offer | undefined, world: World, p: Player, dt: number): void {
+    // Who would stay behind is shown once you begin to leave, while there is time to let go.
+    const o = offer?.behind && !((offer.share ?? 0) > 0) ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
     if (!o || (this.touch && !o.lacks && !o.behind && !o.pips)) return s.hide();
     s.box.classList.toggle('bare', this.touch);
     const self = o.on.kind === 'self' && !o.lesson;
-    const tight = innerHeight < 620;
     const seen = self ? { x: innerWidth / 2, y: innerHeight * 0.66, behind: false } : this.eye.spot(o.at.x, o.at.y, o.at.z);
+    // Whoever stands in the boat has it round them: then the sign hangs below the aim.
+    if (o.on.kind === 'boat' && dist(p, o.at) < 3.5) Object.assign(seen, { x: innerWidth / 2, y: innerHeight / 2 + 146, behind: false });
     if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
     let [x, y] = this.keepIn(seen.x, seen.y);
     // The countdown stands above it.
-    if (o.behind) y = Math.max(y, this.touch ? 345 : 250);
+    if (o.behind) y = Math.max(y, this.touch ? Math.min(345, innerHeight * 0.55) : 250);
     // Beside somebody on their feet, so their face, their name and your aim stay clear.
     if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
     // The killer aims at the whole body, so his hangs beside the crosshair.
-    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.min(tight ? 210 : 190, innerWidth * 0.32), innerHeight / 2 + 60];
+    if (o.on.kind === 'person' && p.role === 'killer') [x, y] = [innerWidth / 2 + Math.max(150, innerWidth / 6 + 50), innerHeight / 2 + 60];
     // What is in your hands is low on the right, and the middle stays free.
     if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
     // Two signs never share a place, and nothing hangs in front of the killer's face.
@@ -502,6 +506,9 @@ export class Interact {
       const face = this.eye.spot(killer.x, killer.y + 2.2, killer.z);
       if (!face.behind && Math.abs(face.x - x) < 90 && y > face.y - 90 && y < face.y + 130) y = Math.min(innerHeight - 130, face.y + 210);
     }
+    // A head's width round the aim stays free: below it, or above for what is higher.
+    const mid = innerHeight / 2;
+    if (!self && Math.abs(x - innerWidth / 2) < 84 && y > mid - 50 && y < mid + 146) y = o.on.kind === 'boat' ? mid - 62 : mid + 146;
     if (s === this.main) this.mainAt = [x, y];
     s.show(o, this.touch);
     s.place(x, y, dt);

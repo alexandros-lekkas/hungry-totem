@@ -151,7 +151,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
 
 /** Scaring him off a friend wins a heart back. */
 const comeback = (world: World, p: Player, killer: Player): Partial<Offer> => (world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < 14)
-  ? { pips: [p.hp, scaresFor(world.players.length)] } : {});
+  && p.hp > 0 ? { pips: [p.hp, scaresFor(world.players.length)] } : {});
 
 /** What the hands could do: hit someone, grab a crate. */
 export function handOffer(world: World, p: Player): Offer | undefined {

@@ -561,9 +561,11 @@ export function makePier(length: number): THREE.Mesh {
     c.beam([0, 2.95, 0.05], [0.42, 3.05, 0.05], 0.07, 0.07, { color: OAK });
     c.lamp([0.4, 3.02, 0.05], 1.5);
   });
-  // Ladder and a tyre for the boat, and a coil of rope.
-  for (const z of [-0.28, 0.28]) c.beam([2.12, 0.35, length - 2.2 + z], [2.18, -2.2, length - 2.2 + z], 0.09, 0.09, { color: OAK });
-  for (let i = 0; i < 6; i++) c.beam([2.14, 0.1 - i * 0.36, length - 2.5], [2.14, 0.1 - i * 0.36, length - 1.9], 0.07, 0.07, { color: LIGHT });
+  // Ladders on both sides where there is no rail, and a coil of rope.
+  for (const [x, at] of [[2.12, 13.2], [-2.12, 13.2]]) {
+    for (const z of [-0.28, 0.28]) c.beam([x, 0.35, at + z], [x * 1.03, -2.2, at + z], 0.09, 0.09, { color: OAK });
+    for (let i = 0; i < 6; i++) c.beam([x * 1.01, 0.1 - i * 0.36, at - 0.3], [x * 1.01, 0.1 - i * 0.36, at + 0.3], 0.07, 0.07, { color: LIGHT });
+  }
   for (let i = 0; i < 4; i++) c.lathe([-1.35, 0.02 + i * 0.075, length - 0.8], [[0.17, 0], [0.24 - i * 0.012, 0.04], [0.17, 0.08]], 12, { color: ROPE });
   for (const z of [0.6, 7.8, 15]) c.moss([-1.7, 0, z + 0.4], [-1.7, 0, z + 2], 0.09, 0.3);
   return c.mesh();

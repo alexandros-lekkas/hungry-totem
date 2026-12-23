@@ -134,7 +134,7 @@ for (const key of who.length ? who : ['0', '1', '2', '3', '4', '5', '6', '7', 'f
     person.add(eyes.root);
     const m = new Motion(made.frame, key, big ? 1.6 : 1);
     m.fist = 0;
-    const cam = new THREE.PerspectiveCamera(60, W / H, 0.06, 100);
+    const cam = new THREE.PerspectiveCamera(72, W / H, 0.06, 100);
     cam.position.set(0, big ? 2.3 : 1.5, 0.3);
     cam.rotation.y = Math.PI;
     cam.updateMatrixWorld(true);

@@ -47,6 +47,9 @@ export type Lamps = readonly THREE.PointLight[];
 
 export class Particles {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private near: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  /** Until when there is a wall of water somewhere. */
+  private walls = 0;
   /** Seconds since the match began. */
   now = 0;
   lamps: Lamps = [];
@@ -61,14 +64,23 @@ export class Particles {
   private heldBefore = 0;
   private from = -1;
   private wrapped = false;
+  private pinned = 0;
   private ranges = [{ start: 0, count: 0 }, { start: 0, count: 0 }, { start: 0, count: 0 }];
   private light = new THREE.Color();
 
   constructor() {
     const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    // A few pieces above each other, so that a wall of water can bend.
+    const rows = Array.from({ length: PLAIN ? 3 : 5 }, (_, i) => i);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...rows, rows.length].flatMap((i) => [-1, (i / rows.length) * 2 - 1, 0, 1, (i / rows.length) * 2 - 1, 0]), 3));
+    g.setIndex(rows.flatMap((i) => [i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2]));
     this.buffer.setUsage(THREE.DynamicDrawUsage);
+    // Not every step is drawn. What is new waits until it has really been sent.
+    this.buffer.onUploadCallback = () => {
+      this.from = -1;
+      this.wrapped = false;
+      this.pinned = this.held;
+    };
     ['born', 'move', 'form', 'tint', 'kind', 'rest'].forEach((name, i) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, i * 4)));
     g.instanceCount = ROOM;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -80,13 +92,22 @@ export class Particles {
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
+    // Mist is added later by how far away things are. Without this, a crown of water before the sky would drown in it.
+    this.near = new THREE.Mesh(g, this.mesh.material.clone());
+    this.near.material.uniforms = this.mesh.material.uniforms;
+    this.near.material.defines = { NEAR: 1 };
+    this.near.material.colorWrite = false;
+    this.near.material.depthWrite = true;
+    this.near.frustumCulled = false;
+    this.near.renderOrder = 5;
+    this.mesh.add(this.near);
     this.clear();
   }
 
   clear(): void {
     this.data.fill(0);
     for (let i = 0; i < ROOM; i++) this.data[i * WIDE + 3] = -99;
-    this.now = 0;
+    this.now = this.walls = 0;
     this.next = HELD;
     this.held = this.heldBefore = 0;
     this.from = 0;
@@ -110,14 +131,15 @@ export class Particles {
   }
 
   /** One new particle. `floor` is the height it will not fall below, `delay` how long until it appears. */
-  spawn(l: Look, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0, scale = 1, floor = -1e3, delay = 0, alpha = 1, life = l.life[0] + Math.random() * (l.life[1] - l.life[0])): void {
+  spawn(l: Look, x: number, y: number, z: number, vx = 0, vy = 0, vz = 0, scale = 1, floor = -1e3, delay = 0, alpha = 1, life = l.life[0] + Math.random() * (l.life[1] - l.life[0]), angle = Math.random() * TAU): void {
     const slot = this.next;
     if (++this.next >= ROOM) {
       this.next = HELD;
       this.wrapped = true;
     }
     if (this.from < 0) this.from = slot;
-    this.write(slot, l, x, y, z, vx, vy, vz, scale, floor, this.now + delay, life, alpha, Math.random() * TAU);
+    if (l.shape >= Shape.sheet) this.walls = Math.max(this.walls, this.now + delay + life);
+    this.write(slot, l, x, y, z, vx, vy, vz, scale, floor, this.now + delay, life, alpha, angle);
     this.born++;
   }
 
@@ -157,16 +179,16 @@ export class Particles {
       this.ranges[n].count = (to - from) * WIDE;
       list.push(this.ranges[n]);
     };
-    add(0, 0, Math.max(this.held, this.heldBefore));
+    this.pinned = Math.max(this.pinned, this.held);
+    add(0, 0, this.pinned);
     if (this.from >= 0) {
       if (this.wrapped) add(1, HELD, this.next);
       add(2, this.from, this.wrapped ? ROOM : this.next);
     }
     this.heldBefore = this.held;
-    this.from = -1;
-    this.wrapped = false;
     if (list.length) this.buffer.needsUpdate = true;
     this.mesh.material.uniforms.now.value = this.now;
+    this.near.visible = !PLAIN && this.now < this.walls;
   }
 }
 
@@ -186,6 +208,10 @@ const VERTEX = `
     float t = now - born.w;
     age = t / move.w;
     if (age < 0.0 || age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    #ifdef NEAR
+      if (int(kind.x + 0.5) < ${Shape.sheet}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    #endif
+    float facing = 1.0;
     at = position.xy;
     color4 = tint;
     what = kind;
@@ -213,12 +239,26 @@ const VERTEX = `
       // it opens, how high it goes and half the strip's angle. It shoots up, then falls outwards.
       float turn = rest.y + q.x * move.z;
       float up1 = q.y * 0.5 + 0.5;
-      float far = form.x + move.x * (0.3 * age + up1 * up1 * (0.2 + 0.95 * age));
-      p = born.xyz + vec3(sin(turn), 0.0, cos(turn)) * far;
-      p.y += up1 * move.y * sin(3.1416 * pow(age, 0.55));
+      // Higher and wider on the side it was thrown to.
+      float lean = 0.1 * cos(turn - kind.y);
+      float open = move.x * (0.5 + 0.45 * age) * (1.0 + 0.4 * lean);
+      // The foot runs outwards as well, until the wall lies down as a ring. Standing still it is a cup.
+      float foot = move.x * pow(age, 0.7);
+      float tall = move.y * sin(3.1416 * pow(age, 0.58)) * (1.0 + lean);
+      // Steep at the foot, curling outwards at the top, more and more.
+      float curl = 0.16 + 0.4 * smoothstep(0.15, 0.9, age);
+      vec3 out1 = vec3(sin(turn), 0.0, cos(turn));
+      p = born.xyz + out1 * (form.x + 0.8 * foot + open * pow(up1, 1.4));
+      p.y += (up1 - curl * up1 * up1 * up1) * tall;
       at = vec2(turn, up1);
+      // It is thin, so it goes where you look along it. Otherwise its edges look like glass or paper.
+      facing = dot(normalize(cameraPosition - p), normalize(out1 * tall * (1.0 - 3.0 * curl * up1 * up1) - vec3(0.0, 1.4 * pow(up1, 0.4) * open + 0.001, 0.0)));
       // All strips of one wall are torn by the same pattern.
       what.w = fract(born.x * 3.17 + born.z * 1.73 + move.y * 0.7);
+      // How high and how wide it stands now, so that the beads on its lip are round. Small walls have small beads.
+      float big = (form.x + move.x) / 1.4;
+      what.y = move.y * max(0.28, sin(3.1416 * pow(age, 0.58))) * 0.9 / big;
+      what.z = (form.x + move.x * 0.15 + foot) * 0.85 / big;
     } else if (shape == ${Shape.drop} || shape == ${Shape.line}) {
       vec3 look = normalize(cameraPosition - p);
       // Close to your eyes a drop stays a drop and does not become a plate.
@@ -248,8 +288,11 @@ const VERTEX = `
     // Nor may a spark that drifts past your eyes turn into a disc.
     if (shape == ${Shape.glow} && size < 0.2) veil = smoothstep(0.2 + size * 5.0, 0.6 + size * 13.0, -mvPosition.z);
     // A wall of water is for others to see. Before your own eyes it is only a blot.
-    // It is thin, so it also goes where you look along it. Otherwise its sides look like a glass.
-    if (shape == ${Shape.sheet}) veil = smoothstep(1.8, 3.0, -mvPosition.z) * smoothstep(0.02, 0.6, abs(dot(normalize(cameraPosition.xz - p.xz), vec2(sin(at.x), cos(at.x)))));
+    if (shape == ${Shape.sheet}) {
+      veil = smoothstep(1.8, 3.0, -mvPosition.z);
+      // With its sign, so that it is nothing exactly where the wall turns away and not at the nearest corner.
+      lightWay.x = facing;
+    }
     gl_Position = projectionMatrix * mvPosition;
     if (flat1 && rest.z > 0.5) {
       // As deep as if it were a little nearer, so no wave cuts through it.
@@ -334,14 +377,47 @@ const FRAGMENT = `
       float inner = smoothstep(0.35, 0.95, r) * step(r, 0.96 - wide) * 0.16;
       a = (line + inner) * (1.0 - age) * smoothstep(0.0, 0.05, age) * (1.0 - water * 0.75 * smoothstep(-0.2, 0.9, sin(turn * 2.0 + seed * 3.0) + 0.5 * sin(turn * 5.0 + seed)));
     } else if (shape == ${Shape.sheet}) {
-      // A thin film that is eaten away from the top down, until only shreds are left. Dark as the sea at its foot, lit where it tears.
-      float film = 0.62 * cells(at.x, at.y * 1.7, 13.0, seed) + 0.38 * cells(at.x, at.y * 4.0, 29.0, seed + 5.0);
-      float cut = at.y * 0.55 + age * 1.25 - 0.32 + 0.9 * pow(at.y, 6.0);
-      float d = film - cut;
-      float edge = smoothstep(0.22, 0.05, d) * (0.35 + 0.65 * cells(at.x, at.y * 2.0, 7.0, seed + 9.0));
-      a = smoothstep(0.0, 0.13, d) * (mix(0.7, 0.16 + 0.26 * film, smoothstep(0.0, 0.55, at.y)) + 0.4 * edge);
-      a *= smoothstep(0.0, 0.14, at.y) * (1.0 - smoothstep(0.65, 1.0, age));
-      c = mix(mix(vec3(0.012, 0.034, 0.052), c * vec3(0.34, 0.5, 0.6), smoothstep(0.05, 0.8, at.y) * (0.5 + 0.6 * film)), c * 0.95, edge * smoothstep(0.1, 0.45, at.y));
+      // A thin film with a thick rolled lip that grows round fingers, which come off as it falls. Dark as the sea at its foot.
+      // Tried before: an outline makes it a flower or a glass, streaks and points make it ice, loose beads look stuck on.
+      float bead = 0.0;
+      vec2 slope = vec2(0.0);
+      float k = floor(at.x / 6.28319 * 17.0);
+      for (int i = -1; i < 2; i++) {
+        float n = mod(k + float(i), 17.0) + floor(seed);
+        float turn = (k + float(i) + 0.25 + 0.5 * dice(vec2(n, 1.0))) / 17.0 * 6.28319;
+        float big = dice(vec2(n, 4.0));
+        // Small and uneven, and drops before the wall lies down. Big ones look like petals or mittens.
+        big = (0.05 + 0.085 * big * big) * (1.2 - 0.75 * age);
+        vec2 o = vec2((at.x - turn) * what.z, (at.y - 0.46 - 0.27 * cells(turn, 0.0, 9.0, seed) - 0.2 * dice(vec2(n, 7.0)) * smoothstep(0.0, 0.6, age)) * what.y) / big;
+        // Drawn out downwards, so it hangs together with the wall until late.
+        if (o.y < 0.0) o.y *= 0.45 + 0.55 * smoothstep(0.35, 0.7, age);
+        float w = max(0.0, 1.0 - dot(o, o));
+        w *= w;
+        bead += w;
+        slope += o * w;
+      }
+      // Never low, or the lip would not reach where the wall curls and it would be a cup.
+      float low = 0.43 + 0.27 * cells(at.x, 0.0, 9.0, seed) - at.y;
+      // Round holes open in the film.
+      float film = smoothstep(-0.03, 0.05, low) * smoothstep(0.0, 0.09,0.6 * cells(at.x, at.y * 1.3, 9.0, seed + 3.0) + 0.4 * cells(at.x, at.y * 2.4, 17.0, seed + 6.0) + 0.62 - 1.5 * age - 0.5 * at.y * age);
+      float lip = low * what.y / (0.094 - 0.064 * age);
+      float roll = max(0.0, 1.0 - lip * lip);
+      // Only in pieces, fewer and fewer. A lip all the way round makes it a cup or a paper boat.
+      roll *= roll * 0.8 * smoothstep(0.35, 0.6, cells(at.x, 0.5, 13.0, seed + 12.0) - 0.35 * age);
+      bead += roll;
+      slope.y -= lip * roll;
+      float thick = smoothstep(0.1, 0.55, bead + 0.12 * film);
+      // Light from above and a little from the left makes it round.
+      float lit = clamp(0.5 + 0.5 * dot(slope / max(bead, 0.05), vec2(-0.35, 0.9)), 0.0, 1.0);
+      float streak = cells(at.x + 0.2 * at.y, at.y * 1.2, 41.0, seed + 9.0);
+      float top = 1.0 - smoothstep(0.0, 0.45, low);
+      float foam = clamp(thick + (0.75 * top + 0.3 * age) * film * (0.5 + 0.8 * streak), 0.0, 1.0);
+      // The film is a veil in streaks that gets denser towards its lip, so that lip and wall are one.
+      // Lumps of water let the night through where the light does not hit them. Seen along itself the film would pile up to a spike.
+      film *= smoothstep(0.1, 0.6, abs(lightWay.x));
+      a = max(film * min(0.8, 0.18 + 0.55 * streak * streak + 0.6 * top * (0.4 + 0.6 * streak) * (1.0 - age)), thick * (0.42 + 0.4 * lit - 0.2 * age));
+      a *= smoothstep(0.0, 0.2, at.y) * (1.0 - smoothstep(0.82, 1.0, age)) * smoothstep(0.02, 0.4, abs(lightWay.x));
+      c = mix(mix(vec3(0.012, 0.034, 0.052), c * vec3(0.15, 0.43, 0.46) * (0.6 + 0.7 * streak), smoothstep(0.05, 0.75, at.y)), c * mix(vec3(0.27, 0.5, 0.53), vec3(1.0), lit), foam);
     } else if (shape == ${Shape.foam}) {
       // Round lumps that touch at first, then part and shrink.
       float f = 0.0;
@@ -402,6 +478,11 @@ const FRAGMENT = `
       c = mix(c * 1.7, c * 0.45, smoothstep(0.2, 0.95, dome)) + vec3(0.9, 0.6, 0.3) * smoothstep(0.24, 0.1, length(at - vec2(-0.3, 0.38)));
     }
     a *= color4.a * veil;
+    #ifdef NEAR
+      if (a < 0.55) discard;
+      gl_FragColor = vec4(0.0);
+      return;
+    #endif
     if (a < 0.004) discard;
     vec3 hazed = vec3(0.0);
     if (add > 0.5) {

@@ -135,6 +135,8 @@ const look = () => {
   return [...new Set(bad)];
 };
 
+/** Which number gives which killer. */
+const SEEDS = { clown: 6, hermit: 5 };
 /** Computers and phones have controls of their own, so each has its own page. */
 const PLAY = { mouse: '789x839 960x540 1440x900', finger: '390x844 844x390' };
 const wanted = (name, part) => !only || only.split(',').some((o) => o === name || o === part);
@@ -147,24 +149,28 @@ async function measure(page, title, how, list) {
   for (const [width, height] of list) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(700);
-    let { bad, count } = await page.evaluate(lookMatch);
-    if (bad.length) { await page.waitForTimeout(900); ({ bad, count } = await page.evaluate(lookMatch)); }
+    let { bad, count, press, aim } = await page.evaluate(lookMatch);
+    if (bad.length) { await page.waitForTimeout(900); ({ bad, count, press, aim } = await page.evaluate(lookMatch)); }
     checked++;
     if (shots) await page.screenshot({ path: `${shots}/${title}-${width}x${height}.jpg`, quality: 85, type: 'jpeg' });
     if (bad.length) wrong++;
-    if (bad.length || args.includes('--count')) console.log(`${title} ${width}x${height} (${count} signs)${bad.slice(0, 9).map((b) => `\n    ${b}`).join('')}`);
+    if (bad.length || args.includes('--count')) console.log(`${title} ${width}x${height} (${count} signs, ${press} to press${aim ? `, ${aim} at the aim` : ''})${bad.slice(0, 9).map((b) => `\n    ${b}`).join('')}`);
   }
 }
 /** Opens a match and leaves only what a state asks for. */
-async function enter(how, role, night) {
+async function enter(how, kind, night) {
+  // `killer:clown`: which one. `killer:new`: somebody who has never played, who is told the keys.
+  const [role, more] = kind.split(':');
   const finger = how === 'finger';
   const context = await browser.newContext(finger ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1440, height: 900 } });
   // In the middle of a match you know the keys. What is shown to somebody new has its own states.
-  await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map","throw","food","heavy"]'));
+  if (more !== 'new') await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map","throw","food","heavy"]'));
+  // `old`: has used every key more than once.
+  if (more === 'old') await context.addInitScript(() => localStorage.setItem('signs', JSON.stringify(Object.fromEntries(['hook', 'lie', 'trap', 'steal', 'chain', 'fed', 'totem', 'take', 'hide', 'door', 'search', 'lantern', 'ghost', 'hit', 'grab', 'toss', 'heart item', 'heart person', 'heart self', 'boat part', 'boat run', 'boat next'].map((k) => [k, 9])))));
   const page = await context.newPage();
   page.setDefaultTimeout(90000);
   page.on('pageerror', (e) => console.log(`${role}: page error: ${e.message.slice(0, 200)}`));
-  await page.goto(`${url}/?test&map=7&seed=3${night ? '&night' : ''}`);
+  await page.goto(`${url}/?test&map=7&seed=${SEEDS[more] ?? 3}${night ? '&night' : ''}`);
   await page.waitForFunction(() => window.game && document.body.dataset.stage);
   await page.waitForTimeout(600);
   await press(page, '#practice');
@@ -185,7 +191,7 @@ async function playing() {
     const finger = how === 'finger';
     const list = sizes ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
     if (!list.length) continue;
-    for (const role of ['survivor', 'traitor', 'killer']) {
+    for (const role of ['survivor', 'survivor:new', 'traitor', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old']) {
       const states = Object.entries(MATCH).filter(([n, [r]]) => r === role && wanted(n, 'match'));
       if (!states.length) continue;
       const page = await enter(how, role);
@@ -200,10 +206,16 @@ async function playing() {
           await measure(page, name, how, list);
         } catch (e) { wrong++; console.log(`${name}: did not open: ${e.message.slice(0, 200)}`); }
       }
-      if (role !== 'traitor' && wanted('emotes', 'emotes')) {
-        await page.evaluate(() => { t.clear(); if (!window.game().controls.touch) t.hold('KeyB'); else document.querySelector('.say')?.dispatchEvent(new PointerEvent('pointerdown')); });
-        await page.waitForTimeout(700);
-        await measure(page, `emotes-${role}`, how, list);
+      if (['survivor', 'killer'].includes(role) && wanted('emotes', 'emotes')) {
+        // The wheel opens where the window is, so once for each size.
+        for (const size of list) {
+          await page.evaluate(() => { t.clear(); });
+          await page.setViewportSize({ width: size[0], height: size[1] });
+          await page.waitForTimeout(300);
+          await page.evaluate(() => { if (!window.game().controls.touch) t.hold('KeyB'); else document.querySelector('.say')?.dispatchEvent(new PointerEvent('pointerdown')); });
+          await page.waitForTimeout(700);
+          await measure(page, `emotes-${role}`, how, [size]);
+        }
       }
       await page.context().close();
     }

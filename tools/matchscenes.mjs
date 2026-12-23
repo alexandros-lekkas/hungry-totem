@@ -3,6 +3,8 @@ const pals = "const [f, g] = t.world().players.filter((q) => q.id && q.role !== 
 const field = (more = '') => `(() => { const p = t.me(); const o = t.open(0, 0, 5); ${pals} t.put(p, o.x, o.z); t.aim(0, 0.05); ${more} })()`;
 const near = (kind, more = '') => field(`const i = t.world().items.find((i) => i.kind === '${kind}'); t.drop(i, o.x, o.z + 1.5); t.aim(0, 0.5); ${more}`);
 const boat = (more, far = 4.2) => `(() => { const p = t.me(); ${pals} const b = window.game().boat; const d = t.place('dock'); const l = Math.hypot(b.x - d.x, b.z - d.z); t.put(p, b.x - ((b.x - d.x) / l) * ${far}, b.z - ((b.z - d.z) / l) * ${far}, 0, { y: 1.3 }); t.aim(Math.atan2(b.x - d.x, b.z - d.z), 0.15); ${more} })()`;
+// Inside the boat, looking out over the pier.
+const aboard = 't.put(p, b.x, b.z, 0, { y: 0.3 }); t.aim(Math.atan2(d.x - b.x, d.z - b.z), 0.05);';
 const talk = "t.sim().events.push({ type: 'tip', to: 0, text: `The battery? Look by the ${(t.place('lighthouse') ?? t.place('dock')).name}.`, about: 'battery', place: (t.place('lighthouse') ?? t.place('dock')).name });";
 const news = (text) => `t.sim().events.push({ type: 'news', text: ${JSON.stringify(text)} });`;
 const all = 't.sim().parts.forEach((i) => (i.holder = -2)); t.world().engine = 1;';
@@ -22,9 +24,11 @@ export const MATCH = {
   carry: ['survivor', field(`const i = t.sim().parts.find((i) => i.kind === 'battery'); ${hold} p.food = 1;`)],
   totem: ['survivor', field(`const i = t.sim().totem; ${hold} p.food = 2; ${talk}`)],
   fit: ['survivor', boat(`const i = t.sim().parts.find((i) => i.kind === 'battery'); ${hold}`)],
-  engine: ['survivor', boat(`${all} t.world().engine = 0.4;`), 2],
+  engine: ['survivor', boat(`${all} t.world().engine = 0.4; ${aboard}`), 2],
   sail: ['survivor', field(`${all} t.world().sailing = 40; t.world().players.slice(1).forEach((q) => q !== k && t.put(q, window.game().boat.x, window.game().boat.z));`)],
-  leave: ['survivor', boat(`${all} t.world().sailing = 40;`)],
+  leave: ['survivor', boat(`${all} t.world().sailing = 40; ${aboard} t.hold('KeyE');`), 0.9],
+  swimmer: ['survivor', boat(`${all} t.put(p, b.x + (b.x - d.x) * 0.3, b.z + (b.z - d.z) * 0.3, 0);`)],
+  edgename: ['survivor', field(`t.put(f, o.x + 3.4, o.z + 4, 3.1);`)],
   hurt: ['survivor', field(`p.hp = 1; p.food = 1; p.stamina = 40; t.put(k, o.x - 3, o.z - 3, 0.8); ${still}`)],
   chased: ['survivor', field(`p.stamina = 50; t.put(k, o.x + 2, o.z - 4, 0.3); ${still} ${talk}`)],
   faced: ['survivor', field(`t.put(k, o.x + 0.3, o.z + 5, 3.14); ${still} ${talk} ${news('Todd is down')}`)],
@@ -37,6 +41,16 @@ export const MATCH = {
   ghostlone: ['survivor', field(`Object.assign(p, { status: 'ghost', hp: 0 }); t.put(f, o.x - 3, o.z + 19, 3); t.put(g, o.x + 40, o.z);`)],
   bloodmoon: ['survivor', field(`t.world().bloodMoon = true; ${talk}`)],
   map: ['survivor', field("t.wide(true);")],
+  start: ['survivor:new', field(`${talk}`), 1.2],
+  firstitem: ['survivor:new', near('coconut'), 2],
+  killerstart: ['killer:new', field(`t.world().killerWait = 11; ${talk}`), 1.2],
+  clownprey: ['killer:clown', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 2.3, 3.1); t.aim(0, 0.12);`)],
+  clownhunt: ['killer:clown', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 9, 3.1);`)],
+  hermitprey: ['killer:hermit', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 2.3, 3.1); t.aim(0, 0.12);`)],
+  hermithunt: ['killer:hermit', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 9, 3.1);`)],
+  olditem: ['survivor:old', near('coconut')],
+  oldhelp: ['survivor:old', field(`t.put(f, o.x, o.z + 1.4, 0, { status: 'down', bleed: 26, hp: 0 }); t.aim(0, 0.5); t.hold('KeyE');`)],
+  oldhook: ['killer:old', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 7, 3.1); t.aim(0, 0.08);`)],
   lie: ['traitor', field(`t.put(f, o.x + 0.4, o.z + 5, 3.1);`)],
   traitorwalk: ['traitor', field(`t.sim().parts[0].holder = -2; ${talk}`)],
   steal: ['traitor', boat('t.sim().parts[1].holder = -2;')],
@@ -143,7 +157,12 @@ export const lookMatch = () => {
     twice.get(name).add(group(o) ?? o.e);
   }
   // The row of parts is the list; the sign on the thing is the key for it. A sign says what it uses up.
-  for (const [name, where] of twice) if ([...where].some((e) => e.matches('.cue'))) for (const e of [...where]) if (e.id === 'goal' || e.id === 'bag') where.delete(e);
+  for (const [name, where] of twice) if ([...where].some((e) => e.matches('.cue, .act, .trick'))) for (const e of [...where]) if (['goal', 'bag', 'tip'].includes(e.id)) where.delete(e);
   for (const [name, where] of twice) if (where.size > 1) bad.push(`twice: ${name} in ${[...where].map((e) => e.id || e.className).join(' and ')}`);
-  return { bad: [...new Set(bad)], count: list.filter((o) => !['key', 'badge', 'metres'].includes(o.kind)).length };
+  // Small things lost in a corner.
+  for (const e of document.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.width < 24 && r.left < 13 && r.left > -12 && r.top < 22 && r.bottom > 12 && seen(e)) bad.push(`corner: ${e.tagName} ${e.id} ${e.getAttribute('class')} in ${e.parentElement.id || e.parentElement.className} ${[r.left, r.top, r.width, r.height].map(Math.round)}`); }
+  // Every key or button named on the screen, the thumbs' own buttons apart, and what lies within a head of the aim.
+  const press = [...document.querySelectorAll('#hud kbd, #hint > :is(svg, img)')].filter((e) => seen(e) && e.getBoundingClientRect().width > 3 && !e.closest('#thumbs')).map((e) => e.closest('.wasd') ?? e);
+  const aim = list.filter(({ r, kind }) => !['button', 'stick', 'helped', 'emote', 'map'].includes(kind) && Math.hypot(Math.max(r.left - innerWidth / 2, 0, innerWidth / 2 - r.right), Math.max(r.top - innerHeight / 2, 0, innerHeight / 2 - r.bottom)) < 34);
+  return { press: new Set(press).size, aim: aim.length, bad: [...new Set(bad)], count: list.filter((o) => !['key', 'badge', 'metres', 'button', 'stick', 'mic'].includes(o.kind)).length };
 };

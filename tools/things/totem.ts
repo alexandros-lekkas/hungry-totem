@@ -1,233 +1,252 @@
-/** The hungry one: a rounded, mossy stone head on its collar. Small enough to carry, or as old as the island. */
-import { both, brick, cut, egg, grow, join, limb, melt, mirror, orb, put, type Shape, type V } from '../../src/render/sculpt';
-import { abs, around, blend, clamp, col, cos, dice, facing, hit, hypot, max, min, mixn, noise, sin, smooth, swarm, type Paint, type Part, type Spot, type Thing } from './clay';
+/** The hungry one: a dead stone idol, cut from two courses of rock, that watches. Small enough to carry, or as old as the island. */
+import { both, cut, egg, grow, join, limb, melt, mirror, type Shape, type V } from '../../src/render/sculpt';
+import { abs, around, blend, col, dice, facing, floor, hash, hit, hypot, max, min, mixn, noise, sin, cos, smooth, type Paint, type Part, type Spot, type Thing, type Tufts } from './clay';
 
-const STONE = col('#7c6f70'), PALE = col('#a3938c'), DEEP = col('#453b42'), WARMER = col('#83695c');
-const MOSS = col('#4b6126'), MOSS_TIP = col('#7f9648'), MOSS_DEEP = col('#22361a');
+const STONE = col('#6c636b'), PALE = col('#9a9092'), DEEP = col('#322c34'), WARMER = col('#74625c'), BLACK = col('#070608');
+const MOSS = col('#3b4e29'), MOSS_TIP = col('#5d7039'), MOSS_DEEP = col('#16220f');
 
-/** Bones: 0 stone, 1 jaw, 2 and 3 brows, 4 and 5 lids, 6 and 7 eyes, 8 drool. The left one of each pair is on +x. Pivots are in things.ts. */
-const EYE: V = [0.194, 0.868, 0.205];
+/** Bones: 0 stone, 1 jaw, 2 and 3 what glows far inside the eyes, 4 what drips. The left one of each pair is on +x. Pivots are in things.ts. */
+const EYE: V = [0.19, 0.886, 0.16];
 
-/** An arch lying in the face: middle height, bend radius, half width, thickness in the middle and at the ends. */
-const arch = (y: number, r: number, wide: number, z: number, thick: number, thin: number, deep = 1): Shape => (x, py, pz) => {
-  const a = clamp(Math.atan2(abs(x), py - (y - r)), 0, wide / r);
-  const t = a / (wide / r);
-  const [cx, cy] = [sin(a) * r, y - r + cos(a) * r];
-  // The face curves back towards the sides.
-  const cz = z - cx * cx * 0.75;
-  return (hypot(abs(x) - cx, py - cy, (pz - cz) / deep) - mixn(thick, thin, t * t)) * min(1, deep);
+/** The larger of many distances, with the edges between them broken by `k`. */
+const chisel = (k: number, ...planes: [n: V, at: V][]): Shape => {
+  const flat = planes.map(([n, p]) => { const l = hypot(...n); const u = n.map((v) => v / l); return [u[0], u[1], u[2], u[0] * p[0] + u[1] * p[1] + u[2] * p[2]]; });
+  return (x, y, z) => {
+    let d = -9;
+    for (const [a, b, c, e] of flat) {
+      const f = a * x + b * y + c * z - e;
+      const h = max(k - abs(d - f), 0) / k;
+      d = max(d, f) + h * h * k * 0.25;
+    }
+    return d;
+  };
 };
 
-const taper = (s: Shape, y0: number, k: number): Shape => (x, y, z) => {
-  const w = 1 + k * (y0 - clamp(y, 0, 1.4));
-  return s(x / w, y, z / w) * min(1, w);
-};
-
-export function totem(old = false): Thing {
+export function totem(old = false, hairs = 1): Thing {
   const roll = dice(old ? 5 : 3);
-  // --- Stone ---
-  const block = taper(melt(0.12, brick([0, 0.72, -0.02], [0.43, 0.52, 0.39], 0.13), egg([0, 1.08, -0.02], [0.42, 0.25, 0.385])), 0.75, 0.2);
-  const face = melt(0.07, block,
-    // A heavy forehead over the eyes, and cheeks under them.
-    arch(1.06, 0.9, 0.36, 0.345, 0.085, 0.06),
-    mirror(limb([0.13, 0.665, 0.38], [0.37, 0.7, 0.275], 0.05, 0.05)));
-  const nose = melt(0.05, limb([0, 0.99, 0.385], [0, 0.715, 0.485], 0.046, 0.066), mirror(orb([0.062, 0.69, 0.445], 0.046)));
-  const ears = mirror(melt(0.03, brick([0.485, 0.83, -0.03], [0.055, 0.2, 0.12], 0.05), orb([0.5, 0.62, -0.03], 0.075)));
-  const earHole = mirror(both(brick([0.56, 0.85, -0.03], [0.045, 0.125, 0.06], 0.035), () => -1));
-  const sockets = mirror(egg([0.2, 0.872, 0.40], [0.162, 0.152, 0.29]));
-  const mouth = melt(0.03, arch(0.575, 0.42, 0.295, 0.42, 0.086, 0.05, 2.4), egg([0, 0.52, 0.17], [0.23, 0.12, 0.2]));
-  // Carved into the back: a sun with rays, and steps below.
+  // --- The head: flat planes, a little out of true, narrower above ---
+  const block = chisel(0.06, [[0, -1, 0], [0, 0.08, 0]],
+    [[0.02, 0.11, 1], [0, 0.3, 0.425]], [[-0.01, 0.1, -1], [0, 0.3, -0.42]], [[1, 0.13, 0.02], [0.475, 0.3, 0]], [[-1, 0.12, -0.03], [-0.475, 0.3, 0]],
+    [[1, 0.12, 1.0], [0.435, 0.3, 0.385]], [[-1, 0.13, 0.9], [-0.44, 0.3, 0.385]], [[1, 0.1, -1.1], [0.425, 0.3, -0.37]], [[-1, 0.1, -1], [-0.425, 0.3, -0.37]],
+    [[0.05, 1, 0.02], [0, 1.27, 0]], [[0.05, 1, 0.6], [0, 1.225, 0.2]], [[0.62, 1, 0.1], [0.24, 1.2, 0]], [[-0.55, 1, 0.1], [-0.26, 1.2, 0]], [[0, 1, -0.55], [0, 1.22, -0.2]], [[1, 0.8, 0.9], [0.31, 1.12, 0.24]], [[-1, 0.9, 0.8], [-0.31, 1.12, 0.25]]);
+  /** Far from the stone a rough answer will do, and is many times quicker. */
+  const near = (guard: Shape, s: Shape): Shape => (x, y, z) => { const d = guard(x, y, z); return d > 0.3 ? d - 0.17 : s(x, y, z); };
+  const wave = (x: number, z: number) => (noise(x * 3 + 5, 2, z * 3) - 0.5) * 0.05;
+  const SEAM = 0.7;
+  // The lower course stands a finger proud of the upper one: a ledge for moss.
+  const lower = both(grow(block, 0.024), (x, y, z) => y - SEAM - wave(x, z));
+  // The forehead is one slab whose hard lower edge hangs over the eyes.
+  const slab = both(grow(block, 0.034), (x, y, z) => max(1.05 + (noise(x * 2.4 + 3, 1, 2) - 0.5) * 0.02 - y, 0.12 - z));
+  // Short, flat and knocked off at the tip.
+  const nose = chisel(0.03, [[0, -1, 0.1], [0, 0.735, 0.4]], [[0, 0.24, 1], [0, 0.8, 0.497]], [[0.3, -0.75, 0.8], [0, 0.775, 0.49]], [[1, 0.3, 0.3], [0.074, 0.76, 0.44]], [[-1, 0.3, 0.3], [-0.074, 0.76, 0.44]], [[0, 1, 0.8], [0, 0.965, 0.44]], [[0, 0, -1], [0, 0.8, 0.25]]);
+  const sockets = mirror(melt(0.02, egg([0.196, 0.888, 0.42], [0.152, 0.152, 0.2]), limb([0.196, 0.888, 0.4], [0.19, 0.886, 0.1], 0.146, 0.112)));
+  // Sides: a long ear carved in its niche.
+  const niche = mirror((x, y, z) => max(abs(z + 0.03) - 0.135 + max(0, y - 0.93) * 0.9, 0.56 - y, y - 1.06, 0.405 - x + (y - 0.6) * -0.12));
+  const ear = mirror(melt(0.02, both(grow(block, 0.012), (x, y, z) => max(hypot((z + 0.03) / 0.075, (y - 0.86) / 0.17) * 0.075 - 0.075, 0.3 - x)), both(grow(block, 0.02), (x, y, z) => max(hypot(z + 0.03, y - 0.65) - 0.055, 0.3 - x))));
+  // --- The mouth: one broken gap, corners down ---
+  const jag = (x: number, seed: number) => (noise(x * 6 + seed, 1, 1) - 0.5) * 0.022;
+  const lipTop = (x: number) => 0.655 - 1.62 * x * x + jag(x, 3.35);
+  const lipLow = (x: number) => 0.474 - 0.62 * x * x + jag(x, 8.8) * 0.4;
+  /** Half as wide as the slab is at this height: it stands on a broad foot. */
+  const chin = (y: number) => 0.262 + max(0, 0.45 - y) * 0.3;
+  // Behind the slab it goes on down, so that there is room for it to move. The corners hook down past it.
+  const mouth: Shape = (x, y, z) => max((y - lipTop(x)) * 0.7, min(max(abs(x) - 0.335, (lipTop(x) - 0.062 + abs(x) * 0.06 - y) * 0.7, 0.3 - z), max(abs(x) - chin(y) - 0.01, min(max(0.02 - z, 0.4 - y), max(0.17 - z, 0.3 - y)))));
+  const crack = (seed: number, x0: number, y0: number, lean: number): Shape => (x, y, z) => abs((x - x0) + (y - y0) * lean + (noise(seed, y * 7, z * 4) - 0.5) * 0.12 + (abs(((y * 9 + seed) % 1 + 1) % 1 - 0.5) - 0.25) * 0.045);
+  // Three good ones, and one on the back.
+  const [c1, c2, c3] = [crack(3, 0.27, 1.1, 0.3), crack(9, -0.36, 0.62, -0.35), crack(14, 0.12, 0.7, -0.5)];
+  /** Breaks in the stone. When it starves they light up. */
+  const cracks: Shape = (x, y, z) => min(
+    z > 0.1 ? min(max(c1(x, y, z), 0.98 - y), max(c2(x, y, z), y - 0.74, 0.28 - y)) : 1, z < -0.1 ? max(c3(x, y, z), y - 0.68) : 1);
+  const joints: Shape = (x, y, z) => min(abs(y - SEAM - wave(x, z)), z < -0.2 && y < SEAM ? abs(x + 0.06) : 1);
+  // One old sign, cut deep and wide into the back: a sun.
   const carve: Shape = (x, y, z) => {
-    if (z > -0.15) return 1;
-    const [cx, cy] = [x, y - 0.8];
+    if (z > -0.2) return 1;
+    const [cx, cy] = [x, y - 0.89];
     const r = hypot(cx, cy);
-    const turn = Math.atan2(cx, cy) / 6.2832 * 8 + 8.5;
-    const ray = abs((turn % 1) - 0.5) * 6.2832 / 8 * r;
-    const zig = abs(y - 0.44 + abs((((x + 1.0) % 0.24) + 0.24) % 0.24 - 0.12) * 0.62) * 0.85;
-    return min(abs(r - 0.125), r - 0.035, hypot(ray, max(0, abs(r - 0.225) - 0.022)), max(zig, abs(x) - 0.3));
+    const ray = abs((((Math.atan2(cx, cy) / 6.2832) * 8 + 8.5) % 1) - 0.5) * 0.7854 * r;
+    return min(abs(r - 0.082), hypot(ray, max(0, abs(r - 0.16) - 0.026)));
   };
-  // Joints between the old blocks the head was built from.
-  const joints: Shape = (x, y, z) => {
-    const wave = (noise(x * 5, y * 5, z * 5) - 0.5) * 0.05;
-    const rows = z < -0.2 ? 1 : abs(y - 0.655 - wave);
-    const post = y < 0.65 ? abs(z + 0.02 + wave) : y < 1.0 ? abs(z - 0.13 - wave) : 1;
-    return z > 0.24 ? 1 : min(rows, abs(x) > 0.3 ? post : 1);
-  };
-  const crack = (seed: number, y: number): Shape => (x, py, z) => {
-    const w = (noise(x * 4 + seed, py * 4, z * 4) - 0.5) * 0.35 + (noise(x * 13, py * 13 + seed, z * 13) - 0.5) * 0.07;
-    return abs(x * 0.8 + (py - y) * 0.75 + w);
-  };
-  const [c1, c2] = [crack(3, 1.15), crack(17, 0.42)];
-  const cracks: Shape = (x, y, z) => min(max(c1(x, y, z), 0.75 - y, 0.05 - x), max(c2(-x, y, z), y - 0.72, 0.12 - abs(x), -0.12 - z));
-  const chips = old
-    ? join(put(brick([0, 0, 0], [0.3, 0.24, 0.34], 0.03), [-0.52, 1.28, 0.12], [0.3, 0.5, 0.7]), put(brick([0, 0, 0], [0.16, 0.2, 0.2], 0.02), [0.62, 0.98, 0.0], [0.3, 0.2, 0.5]), put(brick([0, 0, 0], [0.13, 0.12, 0.14], 0.02), [0.47, 0.52, 0.4], [0.3, 0.8, 0.4]), put(brick([0, 0, 0], [0.12, 0.1, 0.16], 0.02), [-0.5, 0.5, -0.34], [0.5, 0.4, 0.2]))
-    : join(put(brick([0, 0, 0], [0.09, 0.06, 0.1], 0.02), [-0.45, 0.6, 0.35], [0.3, 0.8, 0.4]), put(brick([0, 0, 0], [0.1, 0.07, 0.1], 0.02), [0.55, 1.04, 0.02], [0.3, 0.2, 0.7]));
-  const swell: Shape = (x, y, z) => (noise(x * 3.2 + 4, y * 3.2, z * 3.2) - 0.5) * 0.045 + (noise(x * 8, y * 8 + 3, z * 8) - 0.5) * 0.012;
-  const rough = grow(melt(0.045, cut(melt(0.05, face, nose), sockets), ears), swell);
+  const chip = (at: V, way: V): [V, V] => [way, at];
+  const chips = [
+    chip([0.44, 0.97, 0.33], [1, 0.4, 1]), chip([-0.45, 0.665, 0.4], [-1, 0.9, 1.2]), chip([-0.42, 1.14, -0.3], [-1, 0.6, -1]), chip([0.45, 0.6, -0.39], [1, 0.3, -1]),
+    ...(old ? [chip([0.34, 1.1, 0.24], [1, 0.8, 0.7]), chip([-0.49, 0.5, 0.36], [-1, -0.2, 0.8]), chip([0.03, 0.735, 0.53], [0.5, -0.9, 1]), chip([0.46, 0.8, -0.3], [1, 0.1, -0.7])] : []),
+  ].map(([n, p]) => { const flat = chisel(0.001, [n, p]); return (x: number, y: number, z: number) => min(flat(x, y, z), 0.15 - hypot(x - p[0], y - p[1], z - p[2])); });
+  /** Knocked off where a corner was hit, no further than a hand around it. */
+  const chipped = (s: Shape): Shape => (x, y, z) => { let d = s(x, y, z); for (const c of chips) { const e = c(x, y, z); if (e > -0.03) { const h = max(0.012 - abs(d - e), 0); d = max(d, e) + h * h * 20; } } return d; };
+  const swell: Shape = (x, y, z) => (noise(x * 2.7 + 4, y * 2.7, z * 2.7) - 0.5) * 0.026;
   const groove = (s: Shape, line: Shape, wide: number, deep: number): Shape => (x, y, z) => {
     const d = s(x, y, z);
-    return abs(d) > 0.08 ? d : d + deep * smooth(wide, wide * 0.25, line(x, y, z));
+    return abs(d) > 0.07 ? d : d + deep * smooth(wide, wide * 0.2, line(x, y, z));
   };
-  const lines: Shape = (x, y, z) => min(joints(x, y, z), cracks(x, y, z) * 1.5);
-  const carved = groove(groove(cut(cut(cut(rough, mouth), earHole), chips), lines, old ? 0.034 : 0.026, old ? 0.04 : 0.024), carve, 0.034, 0.034);
-  // --- The collar ---
-  const collarAt = (y: number, w: number, h: number, r: number) => brick([0, y, -0.01], [w, h, w * 0.9], r);
-  const ring = old
-    ? join(melt(0.03, collarAt(0.14, 0.6, 0.14, 0.06), collarAt(-0.01, 0.7, 0.1, 0.05)))
-    : collarAt(0.13, 0.565, 0.13, 0.095);
-  const seams: Shape = (x, y, z) => {
-    const a = Math.atan2(x, z) / 6.2832 * 9 + 9.2 + (noise(x * 3, y * 6, z * 3) - 0.5) * 0.25;
-    return abs(((a % 1) + 1) % 1 - 0.5) * 0.38;
-  };
-  const base = groove(grow(ring, (x, y, z) => swell(x + 3, y, z) + (noise(Math.round(Math.atan2(x, z) / 6.2832 * 9 + 9.2) * 7.7, 1.5, 0.5) - 0.5) * 0.035), seams, 0.03, 0.035);
-  // --- What moves ---
-  const lowerLip = arch(0.438, 0.5, 0.285, 0.425, 0.05, 0.04);
-  const chin = both(grow(block, 0.034), (x, y, z) => max(y - (0.44 - x * x * 1.05), abs(x) - 0.315 + 0.02 * smooth(0.3, 0.2, y), 0.02 - z));
-  const jaw = grow(melt(0.075, cut(chin, egg([0, 0.47, 0.15], [0.24, 0.09, 0.2])), lowerLip), swell);
-  const brow = (s: number) => grow(melt(0.03, limb([0.055 * s, 1.025, 0.42], [0.21 * s, 1.045, 0.395], 0.042, 0.05), limb([0.21 * s, 1.045, 0.395], [0.355 * s, 0.965, 0.31], 0.05, 0.036)), swell);
-  const lid = (s: number): Shape => {
-    const [x0, y0, z0] = [EYE[0] * s, EYE[1], EYE[2]];
-    const shell = cut(orb([x0, y0, z0], 0.134), orb([x0, y0, z0], 0.114));
-    return both(shell, (_x, y, z) => max(-(z - z0) * 0.9 - (y - y0) * 0.42, 0));
-  };
-  const ball = (s: number) => orb([EYE[0] * s, EYE[1], EYE[2]], old ? 0.09 : 0.108);
-  const pupil = (s: number) => egg([EYE[0] * s, EYE[1], EYE[2] + (old ? 0.072 : 0.088)], old ? [0.034, 0.04, 0.026] : [0.043, 0.05, 0.03]);
+  const head = grow(chipped(join(cut(join(block, lower), sockets), cut(slab, grow(sockets, -0.022)), nose)), swell);
 
-  // --- Moss ---
+  const holed = cut(cut(head, cut(niche, ear)), mouth);
+  const carved = near(block, groove(groove(groove(holed, joints, 0.02, 0.02), cracks, old ? 0.021 : 0.018, old ? 0.034 : 0.026), carve, 0.03, 0.034));
+  // --- The slab for a lower lip ---
+  const jaw = near(block, grow(both(grow(block, 0.02), (x, y, z) => max((y - lipLow(x)) * 0.9, abs(x) - chin(y), 0.17 - y, 0.2 - z)), swell));
+  // --- The collar: big cut stones ---
+  const TURNS = 7;
+  const slot = (x: number, z: number) => Math.atan2(x, z) / 6.2832 * TURNS + TURNS + 0.62;
+  const collar = chisel(0.06, [[0, 0.24, 1], [0, 0, 0.575]], [[0, 0.24, -1], [0, 0, -0.56]], [[1, 0.24, 0], [0.63, 0, 0]], [[-1, 0.24, 0], [-0.63, 0, 0]], [[1, 0.24, 1], [0.48, 0, 0.49]], [[-1, 0.24, 1], [-0.48, 0, 0.49]], [[1, 0.24, -1], [0.48, 0, -0.48]], [[-1, 0.24, -1], [-0.48, 0, -0.48]], [[0, 1, 0.12], [0, 0.262, 0.5]], [[0, -1, 0], [0, 0, 0]]);
+  const step = chisel(0.04, [[0, 0.1, 1], [0, 0, 0.7]], [[0, 0.1, -1], [0, 0, -0.69]], [[1, 0.1, 0], [0.75, 0, 0]], [[-1, 0.1, 0], [-0.75, 0, 0]], [[1, 0, 1], [0.6, 0, 0.6]], [[-1, 0, 1], [-0.6, 0, 0.6]], [[1, 0, -1], [0.6, 0, -0.6]], [[-1, 0, -1], [-0.6, 0, -0.6]], [[0, 1, 0.06], [0, 0.07, 0.6]], [[0, -1, 0], [0, -0.09, 0]]);
+  const seams: Shape = (x, y, z) => abs((((slot(x, z) + (noise(x * 2, y * 7, z * 2) - 0.5) * 0.12) % 1) + 1) % 1 - 0.5) * 0.52;
+  const base = near(old ? step : collar, groove(grow(old ? join(grow(collar, -0.01), step) : collar, (x, y, z) => swell(x + 3, y, z) + (noise(Math.round(slot(x, z)) * 7.7, 1.5, 0.5) - 0.5) * 0.045), seams, 0.03, 0.045));
+
+  // --- Moss: a thin mat on whatever lies flat, fingers of it down the cracks ---
   const body = join(carved, base);
   const hem = (x: number, z: number) => {
     const a = Math.atan2(x, z);
-    return (old ? 1.02 : 1.07) + 0.05 * sin(a * 3 + 1) + 0.045 * sin(a * 7 + 2) + (noise(x * 6 + 9, 1, z * 6) - 0.5) * 0.12 + (z > 0.1 ? 0.075 : z < -0.2 ? 0.06 : -0.02);
+    const finger = smooth(0.62, 0.86, noise(a * 5.5 + 20, old ? 4 : 2, 0)) * (z < -0.2 && abs(x) < 0.26 ? 0 : z > 0.2 && abs(x) < 0.3 ? 0.05 : 0.3);
+    return 1.12 + smooth(0.3, 0.18, abs(x)) * smooth(-0.15, -0.25, z) * 0.12 + (z > 0.2 && abs(x) < 0.36 ? 0.035 : 0) + (noise(a * 2.2 + 9, 1, 3) - 0.5) * 0.14 - finger - (abs(x) > 0.3 ? 0.05 : 0) - (old ? 0.03 : 0);
   };
-  const cap = (x: number, y: number, z: number) => smooth(-0.02, 0.06, y - hem(x, z));
-  const sill = (x: number, y: number, z: number) => {
-    const d = max(abs(x) / 0.545, abs(z + 0.01) / 0.49);
-    return smooth(0.17, 0.21, y) * smooth(0.38, 0.32, y) * smooth(0.74, 0.86, d) * smooth(0.38, 0.5, noise(x * 3.1 + (old ? 7 : 2), 3, z * 3.1) + (z < 0 ? 0.1 : 0) + (old ? 0.18 : 0.12));
+  const mat = (x: number, y: number, z: number) => {
+    const cap = smooth(-0.015, 0.03, y - hem(x, z));
+    const n = noise(x * 4.3 + (old ? 7 : 2), 3, z * 4.3 + 1);
+    const drop = smooth(0.55, 0.8, noise(x * 9 + 2, 5, z * 9)) * 0.13;
+    const out = max(abs(x) / 0.45, abs(z) / 0.41);
+    const ledge = smooth(SEAM - 0.03 - drop, SEAM - 0.01 - drop, y) * smooth(SEAM + 0.035, SEAM + 0.015, y) * smooth(0.42, 0.52, n + (abs(x) > 0.1 ? 0.08 : -0.3)) * smooth(0.8, 0.9, out);
+    const low = drop * (z > 0.2 && abs(x) < 0.45 ? 0.3 : 1);
+    const sill = smooth(0.19 - low, 0.215 - low, y) * smooth(0.34, 0.3, y) * smooth(0.36, 0.46, n + 0.1 + (abs(x) > 0.3 || z < 0 ? 0.08 : -0.06)) * smooth(0.96, 1.05, out);
+    // The holes stay bare and black.
+    return max(cap, ledge, sill) * smooth(-0.004, 0.012, min(sockets(x, y, z), mouth(x, y, z)));
   };
-  const tufts: { shape: Shape; at: V; r: number }[] = [];
-  const tuft = (p: V, n: V, size: number, hang: number) => {
-    // Combed downhill, like wet hair, with a soft tip.
-    const flat = hypot(n[0], n[2]) || 1;
-    const way: V = [n[0] / flat * max(0.15, n[1]) + n[0] * 0.3 + roll(-0.4, 0.4), n[1] * 0.3 - (1 - max(0, n[1])) - hang * 0.4, n[2] / flat * max(0.15, n[1]) + n[2] * 0.3 + roll(-0.4, 0.4)];
-    const l = hypot(...way) || 1;
-    const on = (k: number): V => [p[0] + way[0] / l * size * k, p[1] + way[1] / l * size * k - (k * size) ** 2 * 1.6, p[2] + way[2] / l * size * k];
-    tufts.push({ shape: join(limb(p, on(0.8), size * 0.72, size * 0.7), limb(on(0.8), on(1.75), size * 0.66, size * 0.3)), at: on(0.95), r: size * 1.8 });
+  /** Cushions grown into each other, as moss does: 1 in the middle of one, 0 where two meet. */
+  const cushion: Shape = (x, y, z) => {
+    const [a, b, c] = [x / 0.115, y / 0.095, z / 0.115];
+    const [i, j, k] = [floor(a), floor(b), floor(c)];
+    let near1 = 9;
+    for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) for (let w = k - 1; w <= k + 1; w++) near1 = min(near1, hypot(a - u - hash(u, v, w), b - v - hash(v, w, u + 9), c - w - hash(w, u + 5, v)));
+    return max(0, 1 - near1 * near1 * 1.35);
   };
-  /** A strand creeping down over the stone, with little leaves on both sides. */
-  const strand = (from: V, long: number, size: number) => {
+  const lumps: Shape = (x, y, z) => cushion(x, y, z) * mixn(0.018, 0.04, smooth(0.9, 1.1, y)) - 0.012;
+  /** A thick cap, and only a skin of it further down. */
+  const thick = (y: number) => mixn(0.02, 0.046, smooth(0.9, 1.1, y));
+  const smoothBody = join(grow(join(block, lower), swell), slab, collar, ...(old ? [step] : []));
+  const moss: Shape = (x, y, z) => {
+    const rough = body(x, y, z);
+    if (abs(rough) > 0.12) return rough * 0.6;
+    // It lies over small breaks without following them in.
+    const d = min(rough, max(smoothBody(x, y, z) + 0.012, rough - 0.022));
+    const m = mat(x, y, z);
+    // Kept small, because its edges come suddenly and must not be stepped over.
+    return (d - mixn(-0.05, thick(y), m) - (m > 0 ? lumps(x, y, z) * m : 0)) * 0.6;
+  };
+  const tufts: Tufts = { position: [], normal: [], index: [], tip: [] };
+  const spike = (from: V, n: V, way: V, wide: number, long: number, bends: number, start = 0.25) => {
+    if (min(sockets(...from), mouth(...from)) < 0.012) return;
+    // Three-sided and tapering. It takes its light from the mat it grows on, so it reads as fuzz and not as thorns.
+    const up = way.map((v) => v / (hypot(...way) || 1)) as unknown as V;
+    let side: V = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]];
+    const l = hypot(...side) || 1;
+    side = [side[0] / l, side[1] / l, side[2] / l];
+    const first = tufts.position.length / 3;
     let p = from;
-    // Never down to the collar, where it would stand like a post.
-    const steps = Math.ceil(min(long, max(0.08, from[1] - 0.42)) / (size * 1.05));
-    for (let i = 0; i < steps; i++) {
-      const t = i / steps;
-      const n = facing(body, ...p, 0.01);
-      const down: V = [p[0] + n[0] * size * 0.2 + roll(-0.012, 0.012), p[1] - size * 1.05, p[2] + n[2] * size * 0.2];
-      const m = facing(body, ...down, 0.01);
-      // Stay on the surface where there is one, and hang free where there is not.
-      const d = body(...down);
-      const k = d < 0.03 ? d - 0.012 : 0;
-      const next: V = [down[0] - m[0] * k, down[1] - m[1] * k, down[2] - m[2] * k];
-      // A soft drip: swelling here and there, blunt at the end.
-      const w = size * mixn(1.2, 0.42, t) * (1 + 0.2 * sin(i * 1.9 + from[0] * 9));
-      tufts.push({ shape: limb(p, next, w * 0.72, w * 0.7), at: p, r: w * 2 });
-      p = next;
+    for (let j = 0; j <= bends; j++) {
+      const t = j / bends;
+      const w = j === bends ? 0 : wide * (bends === 1 ? 1 : (j ? 1 : 0.7) + 0.22 * sin(j * 2.6 + from[0] * 40) * (j ? 1 : 0));
+      for (const [a, b] of j === bends ? [[0, 0]] : [[-1, -0.25], [1, -0.25], [0, 0.8]]) {
+        tufts.position.push(p[0] + side[0] * w * a + n[0] * w * b, p[1] + side[1] * w * a + n[1] * w * b, p[2] + side[2] * w * a + n[2] * w * b);
+        const q = [n[0] + side[0] * a * 0.5, n[1] + side[1] * a * 0.5 + 0.12, n[2] + side[2] * a * 0.5];
+        const k = hypot(...q);
+        tufts.normal.push(q[0] / k, q[1] / k, q[2] / k);
+        tufts.tip.push(mixn(start, 1, t));
+      }
+      // The last piece is short, so that it ends blunt.
+      const s = bends === 1 ? long : (long / (bends - 0.6)) * (j === bends - 1 ? 0.4 : 1);
+      p = [p[0] + up[0] * s * (1 - t * 0.6), p[1] + up[1] * s - s * t * 0.45, p[2] + up[2] * s * (1 - t * 0.6)];
+    }
+    for (let j = 0; j < bends; j++) for (let e = 0; e < 3; e++) {
+      const [a, b] = [first + j * 3 + e, first + j * 3 + ((e + 1) % 3)];
+      if (j === bends - 1) tufts.index.push(a, b, first + bends * 3);
+      else tufts.index.push(a, b, b + 3, a, b + 3, a + 3);
     }
   };
-  for (const way of around(old ? 400 : 270)) {
-    const p = hit(body, [way[0] * 1.6, 0.8 + way[1] * 1.6, way[2] * 1.6], [-way[0], -way[1], -way[2]]);
-    if (!p) continue;
-    const n = facing(body, ...p);
-    const top = cap(...p);
-    if (top > 0.35 && p[1] > 0.95) tuft(p, n, roll(0.05, 0.095) * (old ? 0.85 : 1), 0.4 + (1 - n[1]) * 0.9);
-  }
-  for (let i = 0; i < (old ? 170 : 110); i++) {
-    const a = roll(-PI2, PI2);
-    const k = roll(0.9, 1.04) * (old ? 1.08 : 0.98);
-    const [x, z] = [clamp(sin(a) * 0.72, -0.53, 0.53) * k, clamp(cos(a) * 0.68, -0.47, 0.47) * k - 0.01];
-    if (sill(x, 0.255, z) < 0.3) continue;
-    const p = hit(body, [x, 0.6, z], [0, -1, 0]);
-    if (p && p[1] < (old ? 0.36 : 0.31) && p[1] > 0.1) tuft(p, facing(body, ...p), roll(0.055, 0.085) * (old ? 0.9 : 1), 0.5);
-  }
-  // Where strands start: degrees round the head from the front, height, length.
-  const strands: [number, number, number][] = [
-    [-0.9, 1.0, 0.3], [0.95, 1.04, 0.3], [1.3, 1.02, 0.42], [1.75, 1.0, 0.3], [2.2, 1.03, 0.34], [2.55, 1.0, 0.2], [3.95, 1.02, 0.45], [4.4, 1.0, 0.28], [4.75, 1.02, 0.48], [5.15, 1.05, 0.3], ...(old ? [] : [[0.3, 1.1, 0.12] as [number, number, number]]),
-    ...(old ? [[0.86, 1.0, 0.5], [1.1, 1.0, 0.62], [5.22, 1.0, 0.6], [2.0, 1.0, 0.6], [2.8, 1.0, 0.5], [3.3, 1.0, 0.6], [4.2, 1.0, 0.65]] as [number, number, number][] : []),
-  ];
-  for (const [a, y, long] of strands) {
-    const p = hit(body, [sin(a) * 1.4, y, cos(a) * 1.4], [-sin(a), 0, -cos(a)]);
-    // Every one grows out of the edge of the cap.
-    const top = p && hit(body, [sin(a) * 1.4, max(y, hem(p[0], p[2]) + 0.02), cos(a) * 1.4], [-sin(a), 0, -cos(a)]);
-    if (top) strand(top, long * 1.1, (old ? 0.036 : 0.04) * roll(0.8, 1.3));
-  }
-  // Over the ears, so what hangs there grows from somewhere.
-  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const p: V = [s * mixn(0.4, 0.55, i / 5), mixn(1.1, 1.03, i / 5), -0.04 + roll(-0.07, 0.07)]; tuft(p, [s * 0.5, 0.8, 0], 0.07, 0.4); }
-  // Moss resting under the eyes and spilling down.
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
-    const p = hit(body, [s * mixn(0.1, 0.36, i / 6), 0.9, 0.62 - i * 0.012], [0, -0.75, -0.66]);
-    if (p && p[1] > 0.6 && p[1] < 0.78 && (s < 0 ? i > 1 : i > 3)) tuft(p, facing(body, ...p), roll(0.02, 0.032), 0.5);
-  }
-  for (const [x, long] of (old ? [[-0.3, 0.24], [-0.2, 0.14], [0.33, 0.3]] : [[-0.31, 0.17], [0.34, 0.12]]) as [number, number][]) {
-    const p = hit(body, [x, 0.67, 1], [0, 0, -1]);
-    if (p) strand(p, long, 0.026);
-  }
-  const fluff = swarm(tufts, 0.05, 0.1);
-  const pad: Shape = (x, y, z) => {
-    if (y < 0.94 || y > 1.5) return 0.1;
-    return grow(face, 0.05 * cap(x, y, z) - 0.012)(x, y, z) + max(0, hem(x, z) - y) * 0.6;
+  const comb = (p: V, n: V, size: number) => {
+    const out = 0.3 + max(0, n[1]) * 0.15;
+    spike([p[0] - n[0] * 0.008, p[1] - n[1] * 0.008, p[2] - n[2] * 0.008], n, [n[0] * out + p[0] * n[1] * 0.9 + roll(-0.35, 0.35), n[1] * out * 0.8 - 0.75 * (1 - max(0, n[1]) * 0.8), n[2] * out + p[2] * n[1] * 0.9 + roll(-0.35, 0.35)], size * 0.3, size, 2, 0.2 + 0.3 * smooth(0.9, 0.3, n[1]));
   };
-  const moss = grow(melt(0.05, fluff, pad), (x, y, z) => (noise(x * 22, y * 22, z * 22) - 0.5) * 0.008);
+  const thread = (p: V, n: V, long: number) => spike([p[0] - n[0] * 0.006, p[1] + 0.02, p[2] - n[2] * 0.006], n, [n[0] * 0.22 + roll(-0.1, 0.1), -1, n[2] * 0.22 + roll(-0.1, 0.1)], roll(0.011, 0.02), long, 3, 0);
+  const mossy = (p: V, need: number) => mat(p[0], p[1], p[2]) > need && abs(moss(...p)) < 0.01;
+  for (const way of around(Math.round((old ? 900 : 620) * hairs))) {
+    const p = hit(moss, [way[0] * 1.6, 0.8 + way[1] * 1.6, way[2] * 1.6], [-way[0], -way[1], -way[2]]);
+    if (p && p[1] > 0.6 && mossy(p, 0.5)) comb(p, facing(moss, ...p, 0.02), roll(0.036, 0.058));
+  }
+  // The rims, where it thickens and lets threads down.
+  const rim = Math.round(120 * hairs);
+  for (let i = 0; i < rim; i++) {
+    const a = (i / rim) * 6.2832 + roll(-0.02, 0.02);
+    const n: V = [sin(a), 0, cos(a)];
+    for (const [top, bottom, keep, long] of [[1.2, 0.8, 0.62, 0.23], [0.735, 0.56, 0.3, 0.11], [0.31, 0.06, 0.45, 0.11]]) {
+      // Down the wall until the mat ends.
+      let last: V | undefined;
+      for (let y = top; y > bottom; y -= 0.012) {
+        const p = hit(moss, [n[0] * 1.5, y, n[2] * 1.5], [-n[0], 0, -n[2]]);
+        if (p && mossy(p, 0.5)) last = p; else if (last) break;
+      }
+      if (!last) continue;
+      const m = facing(moss, ...last, 0.02);
+      comb([last[0], last[1] + roll(0, 0.02), last[2]], [m[0], max(0.1, m[1]), m[2]], roll(0.042, 0.062));
+      // None across the face itself: it has to be read.
+      const face = last[2] > 0.25 && abs(last[0]) < 0.36 && last[1] > 0.5;
+      // The sign on the back stays clear.
+      if (last[2] < -0.2 && abs(last[0]) < 0.27 && last[1] > 0.8) continue;
+      if (roll() < keep * (face ? 0.5 : 1)) thread(last, n, long * roll(0.35, face ? 0.5 : 1) * (roll() < 0.3 ? 1.7 : 1));
+    }
+  }
+  for (let i = 0; i < 130 * hairs; i++) {
+    const a = roll(0, 6.2832);
+    const k = roll(0.44, 0.66);
+    const p = hit(moss, [sin(a) * k * 1.05, 0.6, cos(a) * k], [0, -1, 0]);
+    if (p && p[1] > 0.1 && p[1] < 0.36 && mossy(p, 0.5)) comb(p, facing(moss, ...p, 0.02), roll(0.036, 0.055));
+  }
+
   // --- Paint ---
-  const stonePaint = (dark = 1) => (p: Spot): Paint => {
+  /** Green tears under the eyes and the corners of the mouth. */
+  const green = (p: Spot) => p.z < 0.2 ? 0 : smooth(0.42, 0.62, noise(p.x * 16, p.y * 1.6, 7)) * max(smooth(0.1, 0.02, abs(abs(p.x) - 0.2)) * smooth(0.6, 0.76, p.y) * smooth(0.8, 0.74, p.y), smooth(0.07, 0.02, abs(abs(p.x) - 0.3)) * smooth(0.28, 0.46, p.y) * smooth(0.52, 0.46, p.y));
+  const stone = (dark = 1, own?: Shape) => (p: Spot): Paint => {
     const broad = noise(p.x * 2.6 + 7, p.y * 2.6, p.z * 2.6);
-    let c = blend(blend(STONE, WARMER, smooth(0.35, 0.8, noise(p.x * 3.7, p.y * 3.7 + 9, p.z * 3.7))), PALE, smooth(0.45, 0.85, broad) * 0.55);
-    c = blend(c, PALE, max(0, p.edge) * 0.75);
-    c = blend(c, DEEP, max(0, -p.edge) * 0.85);
-    // Rain has drawn dark streaks down from the moss, and green has crept up from the ground.
-    const streak = smooth(0.52, 0.72, noise(p.x * 11, p.y * 1.1, p.z * 11)) * smooth(0.55, 1.05, p.y) * (1 - abs(p.ny));
-    c = blend(c, DEEP, streak * 0.35);
-    const under = moss(p.x, p.y, p.z);
-    const stain = smooth(0.085, 0.0, under) * 0.7 + smooth(0.25, 0.75, p.ny) * smooth(0.42, 0.62, noise(p.x * 6 + 3, p.y * 6, p.z * 6)) * 0.75 + smooth(0.62, 0.74, noise(p.x * 4.4 + 30, p.y * 3, p.z * 4.4)) * 0.4;
-    c = blend(c, blend(MOSS, MOSS_DEEP, 0.35), stain);
-    const line = min(lines(p.x, p.y, p.z), p.y < 0.3 ? 1 : 1);
-    c = blend(c, DEEP, smooth(0.02, 0.006, line) * 0.75);
-    const mark = p.z < -0.15 && p.y > 0.28 ? smooth(0.03, 0.008, carve(p.x, p.y, p.z)) * smooth(0.02, 0.1, -p.nz + 0.5) : 0;
-    c = blend(c, DEEP, mark * 0.7);
-    return { color: c.multiplyScalar(dark), rough: 0.82, glow: mark * 0.2 + smooth(0.012, 0.0, cracks(p.x, p.y, p.z)) * smooth(0.34, 0.4, p.y) * 0.4 };
+    let c = blend(blend(STONE, WARMER, smooth(0.4, 0.85, noise(p.x * 3.3, p.y * 3.3 + 9, p.z * 3.3)) * 0.8), PALE, smooth(0.46, 0.66, broad) * 0.55);
+    c = blend(c, PALE, max(0, p.edge) * 0.7);
+    c = blend(c, DEEP, max(0, -p.edge) * 0.8);
+    // Rain has drawn dark streaks down the walls, and green has crept in under the moss.
+    c = blend(c, DEEP, smooth(0.55, 0.78, noise(p.x * 9, p.y * 0.9, p.z * 9)) * (1 - abs(p.ny)) * 0.38);
+    const near = moss(p.x, p.y, p.z);
+    c = blend(c, blend(MOSS, MOSS_DEEP, 0.45), max(smooth(0.06, 0.0, near) * 0.55, smooth(0.6, 0.76, noise(p.x * 4 + 30, p.y * 1.7, p.z * 4)) * 0.38, smooth(0.3, 0.8, p.ny) * 0.5, green(p) * 0.6));
+    const deep = own ? 1 : min(cracks(p.x, p.y, p.z), joints(p.x, p.y, p.z), p.y < 0.28 ? seams(p.x, p.y, p.z) : 1);
+    c = blend(c, BLACK, smooth(0.015, 0.004, deep) * 0.75);
+    const mark = own ? 0 : smooth(0.026, 0.01, carve(p.x, p.y, p.z)) * smooth(0.3, 0.7, -p.nz);
+    c = blend(c, DEEP, mark * 0.75);
+    return { color: c.multiplyScalar(dark), rough: 0.84, glow: mark * 0.08, crack: own ? 0 : max(smooth(0.013, 0.003, cracks(p.x, p.y, p.z)) * smooth(0.28, 0.33, p.y), mark * 0.45) };
   };
-  const inside = stonePaint();
-  const paintHead = (p: Spot): Paint => {
-    const made = inside(p);
-    // Deep in the eye holes and the mouth it is dark.
-    const hole = max(smooth(0.02, -0.05, sockets(p.x, p.y, p.z) - 0.02), smooth(0.02, -0.06, mouth(p.x, p.y, p.z) - 0.02)) * smooth(0.40, 0.26, p.z);
-    return { ...made, color: blend(made.color, col('#1d1a1a'), hole * 0.75) };
+  const plain = stone();
+  const headPaint = (p: Spot): Paint => {
+    const made = plain(p);
+    // Black inside. A breath of green is left in the bottom of the eyes, as in old wells.
+    const eye = smooth(0.012, -0.004, sockets(p.x, p.y, p.z) - 0.004) * smooth(0.40, 0.27, p.z);
+    const gap = smooth(0.012, -0.004, mouth(p.x, p.y, p.z) - 0.004) * smooth(0.405, 0.33, p.z);
+    return { ...made, color: blend(blend(made.color, BLACK, eye * 0.96), BLACK, gap * 0.96), rough: mixn(0.84, 1, max(eye, gap)),
+      // The light never reaches the dark. It only touches the inner rim, from below.
+      glow: (made.glow ?? 0) + smooth(0.012, 0, sockets(p.x, p.y, p.z)) * smooth(0.27, 0.36, p.z) * smooth(0.43, 0.39, p.z) * 0.3, crack: (made.crack ?? 0) * (1 - max(eye, gap)) + gap * 0.2 * smooth(0.12, 0.02, p.z) * smooth(0.62, 0.45, p.y) };
   };
-  const mossPaint = (p: Spot): Paint => {
-    const lift = body(p.x, p.y, p.z);
-    let c = blend(MOSS_DEEP, MOSS, smooth(-0.005, 0.035, lift));
-    c = blend(c, MOSS_TIP, smooth(0.03, 0.085, lift) * 0.55 + max(0, p.edge) * 0.4 + smooth(0.5, 0.85, noise(p.x * 4, p.y * 4, p.z * 4)) * 0.35);
-    return { color: c.multiplyScalar(mixn(0.85, 1.1, noise(p.x * 9, p.y * 9, p.z * 9))), rough: 0.95 };
+  const mossPaint = (p: Spot & { tip?: number }): Paint => {
+    let c = blend(MOSS_DEEP, MOSS, p.tip === undefined ? 0.15 + smooth(0.05, 0.6, cushion(p.x, p.y, p.z)) * 0.8 : mixn(0.3, 1, smooth(0, 0.6, p.tip)));
+    c = blend(c, MOSS_TIP, (p.tip === undefined ? 0.16 : 0.1 + p.tip * 0.28) + smooth(0.45, 0.62, noise(p.x * 3.4, p.y * 3.4, p.z * 3.4)) * 0.45);
+    return { color: c.multiplyScalar(mixn(0.84, 1.08, noise(p.x * 7, p.y * 7, p.z * 7))), rough: 1 };
   };
-  const plain = (hex: string, rough = 0.8, glow = 0) => (p: Spot): Paint => ({ color: blend(col(hex), col('#ffffff'), max(0, p.edge) * 0.12), rough, glow });
-  const cell = old ? 0.0095 : 0.0092;
+  /** Not a pupil: a coal, round and small, far back in the dark. */
+  const coal = (s: number): Shape => egg([EYE[0] * s, EYE[1], EYE[2]], [0.017, 0.017, 0.011]);
+  const cell = 0.0092;
   const parts: Part[] = [
-    { shape: carved, paint: paintHead, loose: old ? 1.1 : 0.85 },
-    { shape: base, paint: stonePaint(0.94), loose: 0.9 },
-    { shape: moss, paint: mossPaint, loose: old ? 1.8 : 1.5 },
-    { shape: jaw, paint: stonePaint(), bone: 1 },
-    { shape: egg([0, 0.425, 0.2], [0.18, 0.045, 0.2]), paint: plain('#7a3a41', 0.45), bone: 1 },
-    { shape: mirror(brick([0.14, 0.462, 0.372], [0.04, 0.05, 0.032], 0.024)), paint: (p) => ({ color: blend(col('#a99a80'), DEEP, smooth(0.47, 0.43, p.y) * 0.6), rough: 0.6 }), bone: 1 },
-    // Drool, shrunk to nothing until it is hungry. The old one ran dry long ago.
-    ...(old ? [] : [{ shape: join(...([[-0.1, 0.2, 0.021], [0.08, 0.07, 0.016]] as const).map(([x, long, r]) => melt(0.03, limb([x, 0.475, 0.46 - x * x * 0.8], [x, 0.445 - long, 0.5 - x * x * 0.8], r * 0.9, r * 0.45), egg([x, 0.445 - long, 0.5 - x * x * 0.8], [r, r * 1.35, r])))), paint: () => ({ color: col('#9dba66'), rough: 0.12, glow: 0.1 }), bone: 8, clear: true, cell: 0.0075 }] as Part[]),
-    ...[1, -1].flatMap((s, i): Part[] => [
-      { shape: brow(s), paint: stonePaint(1.04), bone: 2 + i },
-      { shape: lid(s), paint: (p) => ({ ...stonePaint(0.9)(p), glow: 0 }), bone: 4 + i, clear: true },
-      { shape: ball(s), paint: (p) => ({ color: blend(col('#1c2413'), col('#3c4a1e'), smooth(0.12, 0.05, hypot(p.x - EYE[0] * s, p.y - EYE[1], p.z - EYE[2] - 0.1))), rough: 0.25, glow: smooth(0.1, 0.035, hypot(p.x - EYE[0] * s, p.y - EYE[1], p.z - EYE[2] - 0.1)) * 0.85 }), bone: 6 + i },
-      { shape: pupil(s), paint: () => ({ color: col('#d9ffb0'), rough: 0.3, glow: 1 }), bone: 6 + i, bright: true, clear: true, cell: 0.0036, loose: 0.12 },
-    ]),
+    { shape: carved, paint: headPaint, loose: 2.2 },
+    { shape: base, paint: stone(0.92), loose: 3.4 },
+    { shape: moss, paint: mossPaint, loose: 4.2 },
+    { shape: moss, tufts, paint: mossPaint, clear: true, shade: 0.55 },
+    { shape: jaw, paint: stone(0.97, jaw), bone: 1, loose: 2.6 },
+    // What runs out of the gap when it is hungry. The old one ran dry long ago.
+    ...(old ? [] : [{ shape: melt(0.02, limb([0.13, 0.475, 0.455], [0.13, 0.36, 0.474], 0.008, 0.006), egg([0.13, 0.352, 0.475], [0.011, 0.018, 0.011])), paint: () => ({ color: col('#0d0f0a'), rough: 0.1, glow: 0.25 }), bone: 4, clear: true, cell: 0.006, loose: 0.8 }] as Part[]),
+    ...[1, -1].map((s, i): Part => ({ shape: coal(s), paint: () => ({ color: col('#b9d98a'), rough: 0.5, glow: 1 }), bone: 2 + i, bright: true, clear: true, cell: 0.003, loose: 0.25 })),
   ];
   return {
-    parts, cell, lo: [-0.78, -0.08, -0.72], hi: [0.78, 1.6, 0.74], crowd: 0.26,
-    lights: [...[1, -1].map((s) => ({ at: [EYE[0] * s, EYE[1], EYE[2] + 0.135] as V, reach: 0.12, power: 0.6 })), { at: [0, 0.5, 0.2], reach: 0.13, power: 0.35 }],
+    parts, cell, lo: [-0.82, -0.1, -0.78], hi: [0.82, 1.36, 0.78], crowd: 0.26,
   };
 }
-const PI2 = Math.PI;

@@ -8,7 +8,8 @@ import {
 } from './sim/game';
 import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
-import { angleBetween, reach } from './sim/move';
+import { knows } from './known';
+import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer } from './sim/offer';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -19,7 +20,7 @@ const LAYOUT = `
   <div id="marks"></div>
   <div id="cross"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle id="turn" cx="32" cy="32" r="28" pathLength="1"/></svg><span></span></div>
   <div id="corner"><div id="goal"></div><div id="crew"></div></div>
-  <div id="chart"><canvas id="map"></canvas><div id="here"></div><div id="redmoon" hidden>${icon('moon')}</div></div>
+  <div id="chart"><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
   <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="stamina"><i></i></div></div>
@@ -35,7 +36,7 @@ interface Mark extends Vec2 {
 }
 
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
-const LESSONS = ['move', 'run', 'map', 'throw', 'food', 'heavy'] as const;
+const LESSONS = ['move', 'run', 'map', 'throw', 'heavy'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 export class Hud {
@@ -57,12 +58,9 @@ export class Hud {
   private tipUntil = 0;
   /** A hint waits for a chase to end, but not for ever. */
   private tipLast = 0;
-  /** Places already named in this match. */
-  private named = new Set<Place>();
   private ghostFrom = 0;
   private newsUntil = 0;
   private bannerUntil = 0;
-  private hereUntil = 0;
   private playFrom = 0;
   private hurt = 0;
   private hidFrom = 0;
@@ -86,7 +84,6 @@ export class Hud {
   private lay = 0;
   private friends = '';
   private last?: Vec2;
-  private here?: Place;
   private told?: Place;
   private wasRed = false;
   private killer = 'fisherman';
@@ -120,16 +117,15 @@ export class Hud {
     this.killer = killer;
     this.name = me.name;
     this.pings = [];
-    this.named.clear();
     this.tipLast = this.ghostFrom = 0;
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
-    this.tipUntil = this.newsUntil = this.bannerUntil = this.hereUntil = this.playFrom = 0;
+    this.tipUntil = this.newsUntil = this.bannerUntil = this.playFrom = 0;
     this.hurt = this.near = this.struck = this.winded = this.walked = 0;
     this.lastHp = [];
     this.lay = 0;
     this.friends = '';
-    this.last = this.here = this.told = undefined;
+    this.last = this.told = undefined;
     this.wasRed = this.open = false;
     this.marks.forEach((m) => m.remove());
     this.marks.clear();
@@ -141,7 +137,6 @@ export class Hud {
     this.hinted = undefined;
     this.hintFrom = 0;
     this.cache.delete('carrying');
-    this.cache.delete('eating');
     $('hud').dataset.role = me.role;
     this.ending = undefined;
     const words = [
@@ -225,7 +220,7 @@ export class Hud {
     this.playFrom ||= time;
     // First only the goal, large, in the middle. The totem and the rest wait their turn.
     const since = time - this.playFrom;
-    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !$('prompt').firstElementChild && !world.players.some((q) => q.status === 'down') && (since < 3 || (this.walked < 2.5 && since < 7));
+    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !$('prompt').firstElementChild && !world.players.some((q) => q.status === 'down') && since < 4;
     hud.classList.toggle('opening', opening);
     // Chased, only what saves you is on screen. Words wait until it is over.
     const killer = p.role === 'killer' ? undefined : world.players.find((q) => q.role === 'killer');
@@ -235,7 +230,12 @@ export class Hud {
     const hunting = p.role === 'killer' && world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 20);
     const chased = faced || hunting || this.near > (hud.classList.contains('chased') ? 0.03 : 0.1);
     hud.classList.toggle('chased', chased);
-    if (opening || chased) {
+    // What everybody has to know has the top to itself, and somebody new learns one key at a time.
+    const busy = !!this.cache.get('state') || !!this.cache.get('hint');
+    hud.classList.toggle('busy', busy);
+    hud.classList.toggle('teaching', !!this.cache.get('hint'));
+    if (busy && this.newsUntil > time) this.newsUntil += dt;
+    if (opening || chased || busy) {
       if (this.tipUntil && time < this.tipLast) this.tipUntil += dt;
     }
     // One thing to read at a time: the totem waits for the news.
@@ -246,7 +246,7 @@ export class Hud {
       $('tip').hidden = true;
       this.told = undefined;
     }
-    if (time > this.newsUntil) this.set('news', '');
+    if (time > this.newsUntil || world.sailing > 0) this.set('news', '');
     if (p.status !== this.was) this.turned = time;
     this.was = p.status;
     if (this.heard) {
@@ -271,7 +271,6 @@ export class Hud {
     this.aim(world, p, dt);
     this.state(world, p, time);
     this.hints(p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
-    this.place(p, time);
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
@@ -325,11 +324,10 @@ export class Hud {
       const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : '';
       return `<div class="slot ${state}" role="img" aria-label="${i.kind}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
-    const boat = `<em>${icon('next')}</em><div class="slot boat" role="img" aria-label="boat" >${icon('boat')}</div>`;
-    if (this.set('goal', parts.map(slot).join('') + boat)) this.goalUntil = Math.max(this.goalUntil, time + 7);
-    // Small until something changes or the boat is close by. Gone once the boat runs: then there is only the boat.
+    if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
+    // Only when something changes or the boat is close by. The big map has them too.
     const matters = !ready && dist(p, BOAT) < BOAT_REACH * 2;
-    $('goal').classList.toggle('quiet', !matters && time > this.goalUntil);
+    $('goal').classList.toggle('quiet', p.status !== 'up' || (!matters && time > this.goalUntil));
     $('goal').classList.toggle('gone', world.sailing > 0);
     $('goal').classList.toggle('many', parts.length > 3);
   }
@@ -359,7 +357,7 @@ export class Hud {
     this.set('hearts', [0, 1, 2].map((i) => `<i class="${i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
     // Food shows when it changed, and when it can win a heart back.
     if (this.set('bag', alive ? icon('coconut').repeat(p.food) : '')) this.bagUntil = time + 6;
-    $('bag').classList.toggle('rest', time > this.bagUntil && p.hp === 3);
+    $('bag').classList.toggle('rest', p.hp === 3 && (time > this.bagUntil || p.carry >= 0));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
     const breath = p.hiding >= 0 ? clamp(1 - (time - this.hidFrom) / BREATH, 0, 1) : p.stamina / 100;
@@ -372,13 +370,15 @@ export class Hud {
     // What F does for you, filling up until it works again.
     // A ghost's hangs on whoever it can scare.
     const trick = !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+    const lesson = { fisherman: 'hook', whisper: 'lie' }[trick as string] ?? 'trap';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch ? '' : '<kbd>F</kbd>'}`);
-    if (full < 100 || this.playFrom > time - 8) this.trickUntil = time + 5;
-    $('trick').classList.toggle('rest', time > this.trickUntil);
-    // It would work on somebody right now. Then its key hangs there, until you know it: not here as well.
-    $('trick').classList.toggle('lit', full === 100 && !!ownOffer(world, p));
-    $('trick').classList.toggle('there', !!document.querySelector('#signs .cue:not([hidden]) kbd[data-key=F]'));
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch || knows(lesson) ? '' : '<kbd>F</kbd>'}`);
+    if (full < 100) this.trickUntil = time + 2;
+    // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
+    const own = full === 100 ? ownOffer(world, p) : undefined;
+    const near = own && (own.on.kind !== 'self' || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
+    $('trick').classList.toggle('lit', !!near);
+    $('trick').classList.toggle('rest', (!near && time > this.trickUntil) || signs());
   }
 
   // --- The middle of the screen -----------------------------------------------------------
@@ -413,7 +413,7 @@ export class Hud {
   private state(world: World, p: Player, time: number): void {
     if (world.bloodMoon && !this.wasRed) this.bannerUntil = time + 5;
     this.wasRed = world.bloodMoon;
-    $('redmoon').hidden = !world.bloodMoon;
+    $('redmoon').hidden = !world.bloodMoon || time < this.bannerUntil;
     const ring = (inside: string, share: number, kind = '') => `<div class="ring ${kind}" style="--full:${Math.round(clamp(share, 0, 1) * 100)}%"><span>${inside}</span></div>`;
     let html = '';
     let kind = '';
@@ -430,10 +430,10 @@ export class Hud {
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(icon('heart'), p.bleed / BLEED_TIME, 'red');
-    } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9) {
+    } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9 && !signs()) {
       kind = 'ghost';
       // The dead come back when the moon turns red.
-      html = `${icon('ghost')}<i class="dim">${icon('next')}</i>${icon('moon')}<i class="dim">${icon('next')}</i>${icon('heart')}`;
+      html = `<div class="back">${icon('moon')}<b>${icon('heart')}</b></div>`;
     } else if (time < this.bannerUntil) {
       kind = 'moon';
       html = icon('moon');
@@ -456,19 +456,18 @@ export class Hud {
     const things = p.carry >= 0;
     if (!things && this.cache.get('carrying')) this.done('throw');
     this.cache.set('carrying', things ? 'yes' : '');
-    if (!p.food && this.cache.get('eating')) this.done('food');
-    this.cache.set('eating', p.food ? 'yes' : '');
 
     const need = (l: Lesson) => !this.learned.has(l);
     const cap = (k: string) => `<kbd>${k}</kbd>`;
     let html = '';
-    if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 1) {
+    if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
-      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : p.food && need('food') ? 'food' : (['move', 'run', 'map'] as const).find(need);
+      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : (['move', 'run', 'map'] as const).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
-      const busy = !!$('prompt').firstElementChild || time < this.tipUntil;
-      const which = next === 'move' ? ($('prompt').firstElementChild ? undefined : next) : (time > this.hintRest && !busy) ? next : undefined;
+      const sign = !!$('prompt').firstElementChild || signs();
+      const busy = sign || (time < this.tipUntil && next !== this.hinted) || !!this.cache.get('state');
+      const which = next === 'move' ? (sign ? undefined : next) : (time > this.hintRest && !busy) ? next : undefined;
       if (which !== this.hinted) {
         this.hintFrom = time;
         if (this.hinted && this.learned.has(this.hinted)) this.hintRest = time + 9;
@@ -481,27 +480,13 @@ export class Hud {
           move: `<div class="wasd">${['W', 'A', 'S', 'D'].map(cap).join('')}</div>`,
           run: `${cap('Shift')}${icon('run')}`,
           map: `${cap('Tab')}${icon('map')}`,
-          throw: `${icon('mouse')}${icon('toss')}<u></u>${cap('G')}${icon('drop')}`,
-          heavy: `${icon('battery')}${icon('people')}`,
-          food: `${cap('E')}${icon('coconut')}${icon('next')}${icon('totem')}`,
+          throw: `${icon('mouse')}${icon('toss')}`,
+          heavy: icon('people'),
         }[which];
       }
       $('chart').classList.toggle('nudge', this.touch && which === 'map');
     }
     this.set('hint', html);
-  }
-
-  /** The name of the place you have just walked into. */
-  private place(p: Player, time: number): void {
-    const now = PLACES.find((q) => dist(q, p) < Math.max(q.flat, 12) + 3);
-    if (now && now !== this.here && this.island) {
-      this.here = now;
-      // Once is enough: after that you know it.
-      if (!this.named.has(now)) this.hereUntil = time + 4;
-      this.named.add(now);
-      this.set('here', safe(now.name));
-    } else if (!now && time > this.hereUntil) this.here = undefined;
-    $('here').classList.toggle('on', time < this.hereUntil);
   }
 
   // --- Things worth walking to ------------------------------------------------------------------
@@ -517,17 +502,18 @@ export class Hud {
         for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, x: q.x, y: q.y + 1.3, z: q.z, kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
-        const way = (p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5 ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && !atHelm(p)) list.push({ id: `boat${world.sailing > 0}`, x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon(world.sailing > 0 ? 'run' : 'boat') });
+        const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: `boat${world.sailing > 0}`, x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon(world.sailing > 0 ? 'run' : 'boat') });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
-        if (p.status !== 'up') {
+        // A ghost who can scare somebody looks at him.
+        if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
           const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
-          for (const q of friends.slice(0, p.status === 'down' ? 1 : 2)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
+          for (const q of friends.slice(0, 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
         }
       } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(({ boat: 'boat', yell: 'totem', boo: 'ghost' } as Record<string, string>)[q.why] ?? 'noise') });
     }
     const taken: Vec2[] = [];
-    const gap = this.touch ? 52 : 74;
+    const gap = this.touch ? 66 : 80;
     const box = $('marks');
     for (const [id, el] of this.marks) {
       if (list.some((m) => m.id === id)) continue;
@@ -535,7 +521,8 @@ export class Hud {
       this.marks.delete(id);
     }
     // One sign in the middle of the screen: what you can do now, then the first of these.
-    let middle = !!$('prompt').firstElementChild || $('cross').classList.contains('hold') || !!document.querySelector('#signs .cue:not([hidden])');
+    let middle = !!$('prompt').firstElementChild || $('cross').classList.contains('hold') || signs();
+    const chased = $('hud').classList.contains('chased');
     for (const m of list) {
       let el = this.marks.get(m.id);
       if (!el) {
@@ -568,8 +555,11 @@ export class Hud {
         continue;
       }
       const inside = !edge && Math.abs(dx) < w * 0.56 && Math.abs(dy) < h * 0.62;
-      el.classList.toggle('off', inside && middle);
-      if (inside && middle) continue;
+      const off = inside && (middle || chased);
+      el.classList.toggle('off', off);
+      if (off) continue;
+      // Never on what you aim at.
+      if (Math.abs(dx) < 70 && Math.abs(dy) < 100) dy = -100;
       middle ||= inside;
       for (let i = 0; i < 6 && taken.some((o) => Math.abs(o.x - dx) < gap && Math.abs(o.z - dy) < gap); i++) dy -= gap * 0.5;
       taken.push({ x: dx, z: dy });
@@ -584,6 +574,9 @@ export class Hud {
     }
   }
 }
+
+/** A key hangs on something right now (render/interact.ts). */
+const signs = () => !!document.querySelector('#signs .cue:not([hidden])');
 
 // --- Words ---------------------------------------------------------------------------------------------
 

@@ -1,7 +1,7 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
-import { GONE, IN_BOAT, isPart, type World } from '../sim/game';
-import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, tight, walled, type LooseKind } from '../sim/island';
+import { GONE, IN_BOAT, ON_GROUND, isPart, type World } from '../sim/game';
+import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, tight, under, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
@@ -24,6 +24,7 @@ import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { breathe, warm } from './warm';
 import { face, picture } from '../hud-icons';
+import { leaving } from './firstperson';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
@@ -36,7 +37,7 @@ const FILL = new THREE.Color('#566fa0');
 const FILL_RED = new THREE.Color('#645a80');
 const WARM = new THREE.Color('#ffb670');
 const FIRE = new THREE.Color('#ff8a2c');
-const SPIRIT = new THREE.Color('#8dffa0');
+const SPIRIT = new THREE.Color('#9fb2d0');
 const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -230,7 +231,7 @@ export class View {
       return mesh;
     });
     this.glows = world.items.map((i) => {
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#6bff8a' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#8fb088' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       halo.scale.setScalar(1.9);
       // After the sea, which would paint over it.
       halo.renderOrder = 4;
@@ -326,15 +327,19 @@ export class View {
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
         person.update(p, dt, time, mood);
       }
-      if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time);
+      if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
       tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
-        tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 1.6) * 2);
-        // The same size on the screen however far or near, and on small windows as well.
+        tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);
+        // Whoever stands right in front of you needs no name across your aim. The same size on the screen however far or near, and on small windows as well.
         tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / innerHeight)));
+        // A name is whole or not there: never cut by the edge of the window.
+        const at = this.spot(p.x, p.y + 2.05, p.z);
+        const half = Math.abs(this.spot(p.x + Math.cos(pose.yaw) * tag.scale.x * 0.5, p.y + 2.05, p.z - Math.sin(pose.yaw) * tag.scale.x * 0.5).x - at.x);
+        if (at.behind || at.x - half < 4 || at.x + half > innerWidth - 4) tag.visible = false;
       }
       tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05), p.z);
       const lamp = this.lanterns[i];
@@ -456,10 +461,12 @@ export class View {
       if (thrower?.first) {
         obj.position.copy(thrower.snackAt);
         obj.scale.setScalar(0.5);
+        inFront(obj, true);
       }
       obj.visible = there;
       // Out of your hands it grows back to its own size as it flies.
       obj.scale.setScalar(obj.scale.x + (1 - obj.scale.x) * (1 - Math.exp(-5 * dt)));
+      const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt);
       if (item.holder < 0) inFront(obj, false);
       if (isPart(item)) showStuck(obj, item.stuck, time);
       glow.visible = false;
@@ -471,10 +478,10 @@ export class View {
       } else if (item.holder === IN_BOAT) {
         this.finale.stow(slot++, obj);
       } else {
-        glide(obj, item);
+        if (!goes) glide(obj, item);
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
-        glow.visible = special && obj.visible;
-        (glow.material as THREE.SpriteMaterial).opacity = 0.3 + Math.sin(time * 2.4) * 0.1;
+        glow.visible = special && obj.visible && !goes;
+        (glow.material as THREE.SpriteMaterial).opacity = (0.3 + Math.sin(time * 2.4) * 0.1) * (item.kind === 'totem' ? Math.min(1, Math.max(0, glow.position.distanceTo(this.camera.position) / 8 - 0.6)) : 1);
         glow.position.copy(obj.position);
         glow.position.y += 0.55;
       }
@@ -560,22 +567,38 @@ export class View {
     for (const o of world.players) {
       if (o === p || o.status !== 'up') continue;
       // Nearer than this only cloth, or a hat, would fill the picture.
-      const need = o.role === 'killer' ? 1.55 : 1.15;
+      const need = o.role === 'killer' ? 1.55 : big ? 1.75 : 1.15;
       const [ox, oz] = [own.x - o.x, own.z - o.z];
       const d = Math.hypot(ox, oz);
       if (d >= need || d < 0.01 || Math.abs(own.y - o.y - 1.4) > 1.6) continue;
       // Friends at your side or back do not move your view, only one before your eyes.
       const before = -(ox * Math.sin(pose.yaw) + oz * Math.cos(pose.yaw)) / d;
       const push = (Math.min(need - d, 0.65) / d) * (o.role === 'killer' ? 1 : Math.max(0, Math.min(1, before * 2)));
+      // The killer bends down to whoever is within his reach. Otherwise only a hat shows under the edge.
+      if (big) room.y = Math.min(room.y, -0.45 * Math.max(0, Math.min(1, before * 2)) * Math.min(1, (need - d) / 0.6));
       room.x += ox * push;
       room.z += oz * push;
     }
     this.shy.lerp(room.clampLength(0, 0.65), 1 - Math.exp(-14 * dt));
     if (this.shy.lengthSq() > 1e-4 && !walled(own.x + this.shy.x, own.y, own.z + this.shy.z, 0.1)) own.add(this.shy);
-    // Over hills it rises instead of coming closer.
-    const ground = Math.max(landHeight(this.eye.x, this.eye.z), landHeight(this.eye.x + fx, this.eye.z + fz)) + 0.45;
-    this.lift += (Math.max(0, ground - this.eye.y) - this.lift) * (1 - Math.exp(-14 * dt));
-    this.eye.y = Math.max(this.eye.y + this.lift, landHeight(this.eye.x, this.eye.z) + 0.25);
+    // Over hills it rises instead of coming closer, and over the heads of friends who walk behind you.
+    const ground = Math.max(landHeight(this.eye.x, this.eye.z), landHeight(this.eye.x + fx, this.eye.z + fz)) + 0.95;
+    // Guests on benches have hats and arms above what one bumps into.
+    const hill = Math.max(0, ground - this.eye.y);
+    // Guests on benches have hats and arms above what one bumps into.
+    let rise = Math.max(0, under(this.eye.x, this.eye.y, this.eye.z, 1.2) + 1.1 - this.eye.y);
+    for (const o of world.players) {
+      if (o === p || (o.status !== 'up' && o.status !== 'down')) continue;
+      const over = o.y + (o.status === 'down' ? 0.6 : o.role === 'killer' ? 2.7 : 1.75) + 0.4 - this.eye.y;
+      const close = Math.max(0, Math.min(1, (2.2 - Math.hypot(this.eye.x - o.x, this.eye.z - o.z)) / 1.1));
+      if (close > 0 && this.eye.y > o.y) rise = Math.max(rise, over * close * close * (3 - 2 * close));
+    }
+    // Not so high that you leave the picture yourself, and gently.
+    rise = Math.min(rise, 1);
+    if (rise > hill && walled(this.eye.x, this.eye.y + rise, this.eye.z, 0.15)) rise = 0;
+    const goal = Math.max(hill, rise);
+    this.lift += (goal - this.lift) * (1 - Math.exp((goal > hill ? -5 : -14) * dt));
+    this.eye.y = Math.max(this.eye.y + this.lift, landHeight(this.eye.x, this.eye.z) + 0.7);
     this.eye.lerp(own, 1 - this.back);
     // Never under the ground or the sea, however you are thrown.
     const bed = landHeight(this.eye.x, this.eye.z);
@@ -632,10 +655,10 @@ export class View {
       if (h && i === me && this.back < 0.25) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 10 : 14.5) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
       else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 }, p));
     });
-    // The totem's eyes light a small pool of their own, so whoever carries it can see.
+    // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
     const at = idol && this.totem.root.position;
-    if (at) sparks.push({ x: at.x + this.gaze.x, y: at.y + 0.7, z: at.z + this.gaze.z, power: 3.5, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
+    if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
     if (this.lent) sparks.push(this.lent);
     sparks.push(...finale.lamps(world, time));
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);

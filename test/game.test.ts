@@ -484,7 +484,7 @@ describe('tricks', () => {
     const part = game.parts[0];
     part.holder = IN_BOAT;
     game.physics.takeItem(part.id);
-    moveTo(a, HELM.x, HELM.z);
+    moveTo(a, HELM.x, HELM.z, PIER_SIZE.top);
     run(game, TICK, press(1, { feed: true }));
     expect(a.carry).toBe(part.id);
     const m = meadow();
@@ -562,7 +562,7 @@ describe('tricks', () => {
     run(game, 2.5, press(1, { mx: dx, mz: dz, jump: true }));
     expect(a.y).toBeGreaterThan(1);
     // Behind the boat, in the water, as near as the helm.
-    const wet = pierPoint(PIER_SIZE.length - 4 + 3.6, 3.6);
+    const wet = pierPoint(PIER_SIZE.length - 4 + 4.1, 3.6);
     moveTo(a, wet.x, wet.z, -0.9);
     run(game, 1);
     expect(a.pose).toBe(Pose.swim);
@@ -570,6 +570,38 @@ describe('tricks', () => {
     world.engine = 0;
     run(game, 1, press(1, { use: true }));
     expect(world.engine).toBe(0);
+  });
+
+  it('whoever swims against the pier or the boat gets out by swimming on, and nobody gets inside the hull', () => {
+    const berth = PIER_SIZE.length - 4;
+    // From, and the way to swim: across the pier, over a rail, at its end, and at the boat from three sides.
+    const ways: [number, number, number, number][] = [
+      [14, -5, 14, 0], [9, -5, 9, 0], [20, -5, 20, 0], [14, 5, 14, 0], [8, 5, 8, 0], [28, 0, 20, 0], [27, 1.5, 20, 1.5],
+      [berth, 8, berth, 3.6], [berth - 0.7, 8, berth - 0.7, 3.6], [berth + 1.5, 8, berth, 2], [berth - 2, 8, berth, 2], [berth + 8, 3.6, berth, 3.6], [berth - 7, 4.5, berth, 3.6], [berth - 7, 2.6, berth, 2.6],
+    ];
+    const { game, a } = facing('clown', 9);
+    const killer = game.world.players.find((p) => p.role === 'killer')!;
+    // The killer also as slow as he is when a match begins.
+    for (const [p, wait] of [[a, 0], [killer, 0], [killer, KILLER_WAIT]] as const) for (const [out, side, toOut, toSide] of ways) {
+      const [from, to] = [pierPoint(out, side), pierPoint(toOut, toSide)];
+      const [dx, dz] = [to.x - from.x, to.z - from.z].map((v) => v / dist(from, to));
+      moveTo(p, from.x, from.z, -1);
+      p.stun = 0;
+      p.yaw = p.aim = Math.atan2(dx, dz);
+      let dry = false;
+      for (let t = 0; t < 120 && !dry; t++) {
+        game.world.killerWait = wait;
+        run(game, 0.1, press(p.id, { mx: dx, mz: dz }));
+        // On something for a while, not hanging at the rim.
+        dry = p.grounded && p.pose === Pose.stand && p.y > 0.05 && Math.abs(p.vy) < 0.1;
+        // The planks of the hull, a little narrower than drawn.
+        const { x, z } = { x: p.x - BOAT.x, z: p.z - BOAT.z };
+        const yaw = Math.atan2(BOAT.x - pierPoint(0, 3.6).x, BOAT.z - pierPoint(0, 3.6).z);
+        const [along, across] = [x * Math.sin(yaw) + z * Math.cos(yaw), x * Math.cos(yaw) - z * Math.sin(yaw)];
+        if (p.pose === Pose.swim) expect(Math.abs(along) < 2.4 && Math.abs(across) < 1.3, `${p.role} swims in the hull from ${out}, ${side}`).toBe(false);
+      }
+      expect(dry, `${p.role} gets out of the water from ${out}, ${side}: ${p.pose} at ${p.y.toFixed(2)}`).toBe(true);
+    }
   });
 
   it('whoever holds the helm can leave early, unless a friend pulls them off', () => {

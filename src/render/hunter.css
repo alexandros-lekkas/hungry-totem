@@ -18,7 +18,6 @@
 #prowl .prey span i { width: 30px; height: 30px; display: block; }
 #prowl .prey :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
 #prowl .prey .what { display: block; width: 58px; height: 58px; filter: drop-shadow(0 3px 4px #0009); }
-#hud:has(#prowl .prey > div) #here { opacity: 0; }
 .fingers #prowl .prey > div { gap: 7px; }
 .fingers #prowl .prey .person { width: 46px; height: 46px; }
 .fingers #prowl .prey span i { width: 23px; height: 23px; }
@@ -28,25 +27,11 @@
 @keyframes prowl-in { from { transform: scale(0.4); opacity: 0; } }
 @keyframes prowl-torn { 0% { transform: scale(2) rotate(-18deg); filter: brightness(2); } }
 #prowl > .tell { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); }
-/* What his trick does stands beside the trick itself. */
-#prowl > .tell:has(.trick) { left: calc(var(--edge) + 88px); bottom: 50px; transform: none; }
-.fingers #prowl > .tell:has(.trick) { left: var(--edge); top: calc(max(12px, env(safe-area-inset-top)) + 100px); bottom: auto; }
 #prowl .tell > div { display: flex; align-items: center; gap: 10px; color: #f3ecdc; font: 400 26px/1 var(--ui-cut, inherit); text-shadow: 0 2px 6px #000; animation: prowl-in 0.25s ease-out; }
 #prowl .tell :is(svg, img) { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 2px 4px #0009); }
 #prowl .tell :is(b, i, u, .person) { display: block; width: 48px; height: 48px; text-decoration: none; }
 #prowl .tell .person { border-radius: 50%; background-size: cover; }
 #prowl .tell > div > svg { width: 48px; height: 48px; }
-/* The face and what happens to it. */
-#prowl .tell .trick { position: relative; width: 62px; height: 62px; }
-#prowl .tell .trick .person { width: 56px; height: 56px; box-shadow: 0 0 0 3px var(--ui-edge); }
-#prowl .tell .trick > i { position: absolute; left: -8px; top: 16px; width: 40px; height: 40px; }
-#prowl .tell .trick.gift > i, #prowl .tell .trick.snare > i { left: 26px; top: 28px; }
-#prowl .tell .hook { animation: prowl-reel 1.6s ease-in infinite; }
-#prowl .tell .gift .person { animation: prowl-fall 1.6s ease-in infinite; }
-#prowl .tell .snare .person { animation: prowl-tug 0.4s ease-in-out infinite; }
-@keyframes prowl-reel { 0%, 30% { translate: 46px 0; } 70%, 100% { translate: 0 0; } }
-@keyframes prowl-fall { 0%, 35% { rotate: 0deg; } 60%, 100% { rotate: 100deg; } }
-@keyframes prowl-tug { 50% { translate: 4px 0; } }
 #prowl .up { animation: prowl-tap 0.32s infinite !important; }
 @keyframes prowl-tap { 50% { transform: scale(0.86); } }
 @media (prefers-reduced-motion: reduce) { #prowl .up, #prowl .tell * { animation: none !important; } }

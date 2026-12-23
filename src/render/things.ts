@@ -15,6 +15,7 @@ const FILES = import.meta.glob<string>('../things/*.bin', { query: '?url', impor
 
 const made = new Map<string, THREE.BufferGeometry>();
 const waiting: Promise<void>[] = [];
+const IDOLS = new Set(['totem', 'giant', 'idol']);
 
 /** A baked shape. Empty at first, filled in as soon as its file is here. */
 function thing(name: string): THREE.BufferGeometry {
@@ -37,6 +38,15 @@ function thing(name: string): THREE.BufferGeometry {
       all[i * 4] = 255;
     }
     g.setAttribute('own', new THREE.BufferAttribute(own, 2, true));
+    if (IDOLS.has(name)) {
+      // The bone and the glow of the cracks share a number.
+      const crack = new Uint8Array(count * 4);
+      for (let i = 0; i < count; i++) {
+        crack[i * 4] = (bone[i * 4] >> 3) * 8.2;
+        bone[i * 4] &= 7;
+      }
+      g.setAttribute('crack', new THREE.BufferAttribute(crack, 4, true));
+    }
     if (name === 'totem') g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)).setAttribute('skinWeight', new THREE.BufferAttribute(all, 4, true));
     g.setIndex(new THREE.BufferAttribute(count > 65535 ? m.index : new Uint16Array(m.index), 1));
     g.computeBoundingSphere();
@@ -62,10 +72,10 @@ export const thingsReady = Promise.all(waiting);
 
 // --- What they are made of -------------------------------------------------------------------------------------
 
-/** A thing's own light: its colour, how fast it flickers, and how dry and dead it has become. */
-interface Own { light: { value: THREE.Color }; bright: { value: THREE.Color }; flicker: { value: number }; dry: { value: number } }
+/** A thing's own light: its colour, how fast it flickers, how dry and dead it has become, and what shines through its cracks. */
+interface Own { light: { value: THREE.Color }; bright: { value: THREE.Color }; flicker: { value: number }; dry: { value: number }; crack: { value: THREE.Color } }
 const plainOwn = (color: string, power: number, flicker: number): Own => ({
-  light: { value: new THREE.Color(color).multiplyScalar(power) }, bright: { value: new THREE.Color(1, 1, 1) }, flicker: { value: flicker }, dry: { value: 0 },
+  light: { value: new THREE.Color(color).multiplyScalar(power) }, bright: { value: new THREE.Color(1, 1, 1) }, flicker: { value: flicker }, dry: { value: 0 }, crack: { value: new THREE.Color(0, 0, 0) },
 });
 
 function matter(own: Own): THREE.MeshStandardMaterial {
@@ -73,16 +83,16 @@ function matter(own: Own): THREE.MeshStandardMaterial {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (s, r) => {
     before.call(material, s, r);
-    Object.assign(s.uniforms, { ownLight: own.light, ownBright: own.bright, ownFlicker: own.flicker, dry: own.dry, ownTime: WIND });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 own;\nvarying vec2 vOwn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = own;');
+    Object.assign(s.uniforms, { ownLight: own.light, ownBright: own.bright, ownFlicker: own.flicker, dry: own.dry, ownCrack: own.crack, ownTime: WIND });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 own;\nattribute float crack;\nvarying vec2 vOwn;\nvarying float vCrack;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = own;\nvCrack = crack;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vOwn;\nuniform vec3 ownLight, ownBright;\nuniform float ownFlicker, dry, ownTime;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vOwn;\nvarying float vCrack;\nuniform vec3 ownLight, ownBright, ownCrack;\nuniform float ownFlicker, dry, ownTime;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(vOwn.x, 0.08, 1.0);
-        // Without food its colours drain, and the moss turns to straw.
+        // Without food its colours drain, and the moss goes grey and brown.
         float mossy = smoothstep(0.0, 0.05, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.92);
-        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * mix(vec3(0.82, 0.76, 0.8), vec3(1.15, 0.86, 0.5), mossy), dry * 0.75);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * mix(vec3(0.82, 0.76, 0.8), vec3(0.92, 0.84, 0.62), mossy), dry * 0.75);`)
       .replace('#include <opaque_fragment>', `
         vec3 base = max(diffuseColor.rgb, vec3(0.012));
         // Next to a lamp it gets warm, never white.
@@ -92,7 +102,7 @@ function matter(own: Own): THREE.MeshStandardMaterial {
         vec3 shone = outgoingLight / base;
         outgoingLight = mix(outgoingLight, base * dot(shone, vec3(0.3, 0.55, 0.15)), smoothstep(0.0, 0.8, (shone.g - max(shone.r, shone.b)) / max(shone.g, 0.001)) * 0.7);
         float beat = 1.0 + ownFlicker * (sin(ownTime * 11.0) * 0.5 + sin(ownTime * 23.0 + 1.0) * 0.3 + sin(ownTime * 5.3 + 2.0) * 0.4);
-        outgoingLight += ownLight * vOwn.y * beat * (0.12 + sqrt(base)) * (1.0 - shine);
+        outgoingLight += ownLight * vOwn.y * beat * (0.12 + sqrt(base)) * (1.0 - shine) + ownCrack * vCrack * vCrack * beat;
         outgoingLight = mix(outgoingLight, outgoingLight * ownBright, shine);
         #include <opaque_fragment>`);
   };
@@ -103,7 +113,7 @@ function matter(own: Own): THREE.MeshStandardMaterial {
 export const stuff = matter(plainOwn('#ff6a1f', 1.5, 0.12));
 const lamplit = matter(plainOwn('#ffae52', 1.15, 0.1));
 /** The old one at its landmark. */
-export const ancient = matter(plainOwn('#86ff72', 0.55, 0.25));
+export const ancient = matter(plainOwn('#9fd07a', 0.5, 0.3));
 
 const solid = (name: string, material = stuff): THREE.Mesh => {
   const mesh = new THREE.Mesh(thing(name), material);
@@ -121,14 +131,14 @@ export const makeNote = () => thing('note');
 let old: THREE.BufferGeometry | undefined;
 export const tiki = () => {
   if (!old) {
-    old = thing('giant').clone().scale(6, 5.4, 5.7);
+    old = thing('giant').clone().scale(6, 6.1, 6);
     old.computeBoundingSphere();
   }
   return old;
 };
 /** Its small brothers in stone, light enough to stand about in numbers. */
 let small: THREE.BufferGeometry | undefined;
-export const idol = () => (small ??= thing('idol').clone().scale(1, 0.9, 0.95));
+export const idol = () => (small ??= thing('idol').clone());
 export const makeProp = (kind: LooseKind): THREE.BufferGeometry => thing(kind);
 
 const FILE: Record<Exclude<ItemKind, 'totem'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare' };
@@ -272,43 +282,61 @@ export interface Mood {
   /** Seconds it still wants to talk. */
   talk: number;
   bloodMoon: boolean;
+  /** Where it looks, from -1 to 1. Without it, wherever it likes. */
+  gaze?: { x: number; y: number };
 }
 export interface Totem {
   root: THREE.Group;
   update(mood: Mood, dt: number, time: number): void;
 }
-const EYE = [0.194, 0.868, 0.205] as const;
-/** Where each moving part turns: stone, jaw, brows, lids, eyes, drool. The same order as in tools/things/totem.ts. */
-const PIVOTS: [number, number, number][] = [[0, 0, 0], [0, 0.44, 0.05], [0.205, 1.03, 0.39], [-0.205, 1.03, 0.39], [...EYE], [-EYE[0], EYE[1], EYE[2]], [...EYE], [-EYE[0], EYE[1], EYE[2]], [0, 0.45, 0.46]];
-const [JAW, BROW, LID, BALL, DROOL] = [1, 2, 4, 6, 8];
-const FED = new THREE.Color('#7dff62'), WEAK = new THREE.Color('#c9d66a'), MAD = new THREE.Color('#ff2f14');
+/** Where each moving part turns: stone, jaw, the coals in the eyes, what drips. The same order as in tools/things/totem.ts. */
+const PIVOTS: [number, number, number][] = [[0, 0, 0], [0, 0.4, 0.1], [0.19, 0.886, 0.16], [-0.19, 0.886, 0.16], [0.13, 0.475, 0.455]];
+const [JAW, COAL, DRIP] = [1, 2, 4];
+const FED = new THREE.Color('#9fd873'), WEAK = new THREE.Color('#c2b45c'), MAD = new THREE.Color('#ff2a10');
 
-/** Puffs of steam. One draw. */
-function makeSteam(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+/** Smoke that seeps from its eyes and mouth, or dust and crumbs that fall while the stone grinds. One draw. */
+function makeMotes(smoke: boolean): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   const g = new THREE.InstancedBufferGeometry();
+  const count = smoke ? 12 : 16;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('puff', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: 12 }, (_, i) => i)), 1));
-  g.instanceCount = 12;
+  g.setAttribute('puff', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => i)), 1));
+  g.instanceCount = count;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { time: WIND, amount: { value: 0 } },
+    transparent: true, depthWrite: false, uniforms: { time: WIND, amount: { value: 0 } }, defines: smoke ? { SMOKE: '' } : {},
     vertexShader: `attribute float puff; uniform float time, amount; varying vec2 at; varying float fade;
       void main() {
-        float life = fract(time * 0.75 + puff * 0.0833);
-        float side = mod(puff, 2.0) < 1.0 ? 1.0 : -1.0;
-        // Out of both ears, then up.
-        vec3 c = vec3(side * (0.56 + life * 0.4 - life * life * 0.2), 0.86 + life * life * 0.75, -0.03 + sin(puff * 2.4) * 0.12 * life);
+        #ifdef SMOKE
+          float life = fract(time * 0.4 + puff * 0.0833);
+          float from = mod(puff, 3.0);
+          vec3 c = from < 0.5 ? vec3(0.19, 0.95, 0.4) : from < 1.5 ? vec3(-0.19, 0.95, 0.4) : vec3(0.06 * sin(puff * 5.0), 0.6, 0.44);
+          c += vec3(sin(puff * 2.4 + life * 4.0) * 0.05 * life, life * 0.62, 0.1 * sqrt(life));
+          float size = 0.03 + 0.12 * life;
+          fade = smoothstep(0.0, 0.15, life) * (1.0 - life) * amount;
+        #else
+          float life = fract(time * (0.9 + 0.3 * fract(puff * 0.37)) + puff * 0.413);
+          float under = mod(puff, 3.0) < 1.0 ? 1.0 : 0.0;
+          vec3 c = vec3((fract(puff * 0.618) - 0.5) * 0.56, mix(0.45, 1.0, under), mix(0.5, 0.45, under));
+          c += vec3(0.0, -life * life * 0.55, 0.05 * life);
+          float crumb = step(0.7, fract(puff * 0.29));
+          float size = mix(0.012 + 0.05 * life, 0.006, crumb);
+          fade = smoothstep(0.0, 0.05, life) * (1.0 - life) * amount * mix(0.5, 1.6, crumb);
+        #endif
         vec4 p = modelViewMatrix * vec4(c, 1.0);
         float a = puff + life * 2.0;
-        float size = (0.045 + 0.17 * life) * length(modelMatrix[1].xyz);
-        p.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size;
-        at = position.xy; fade = smoothstep(0.0, 0.12, life) * (1.0 - life) * amount;
+        p.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size * length(modelMatrix[1].xyz);
+        at = position.xy;
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: `varying vec2 at; varying float fade;
       void main() {
-        float r = length(at + 0.12 * sin(at.yx * 5.0));
-        gl_FragColor = vec4(vec3(0.42, 0.3, 0.3), smoothstep(1.0, 0.15, r) * fade * 0.55);
+        float r = length(at);
+        #ifdef SMOKE
+          r = length(at + 0.12 * sin(at.yx * 5.0));
+          gl_FragColor = vec4(vec3(0.16, 0.12, 0.13), smoothstep(1.0, 0.1, r) * fade * 0.7);
+        #else
+          gl_FragColor = vec4(vec3(0.2, 0.18, 0.18), smoothstep(1.0, 0.1, r) * min(1.0, fade * 0.6));
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -319,92 +347,88 @@ function makeSteam(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMate
   return mesh;
 }
 
+/** It is stone: nothing on it bends. It has a slab that grinds, a dim light far inside its eyes, and cracks. */
 export function makeTotem(): Totem {
   const root = new THREE.Group();
   const inner = new THREE.Group();
-  // It is carried around, so it is a little smaller than the formula, and squatter.
-  inner.scale.set(0.95, 0.9, 0.92);
+  // It is carried around, so it is a little smaller than the formula.
+  inner.scale.setScalar(0.93);
   root.add(inner);
-  const own: Own = { light: { value: FED.clone() }, bright: { value: FED.clone() }, flicker: { value: 0.1 }, dry: { value: 0 } };
+  const own: Own = { ...plainOwn('#ffffff', 1, 0.1), light: { value: FED.clone() }, bright: { value: FED.clone() } };
   const mesh = new THREE.SkinnedMesh(thing('totem'), matter(own));
   thrifty(mesh);
   mesh.castShadow = mesh.receiveShadow = true;
   // Its parts never leave the space round the stone.
-  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 1.1);
-  mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8, -0.1, -0.8), new THREE.Vector3(0.8, 1.6, 0.8));
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.65, 0), 1.05);
+  mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8, -0.1, -0.8), new THREE.Vector3(0.8, 1.4, 0.8));
   const bones = PIVOTS.map((p, i) => {
     const b = new THREE.Bone();
     b.position.set(...p);
-    if (i === DROOL) b.position.sub(new THREE.Vector3(...PIVOTS[JAW]));
+    if (i === DRIP) b.position.sub(new THREE.Vector3(...PIVOTS[JAW]));
     return b;
   });
-  bones.forEach((b, i) => i && bones[i === DROOL ? JAW : 0].add(b));
+  bones.forEach((b, i) => i && bones[i === DRIP ? JAW : 0].add(b));
   mesh.add(bones[0]);
   mesh.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
-  const steam = makeSteam();
-  inner.add(mesh, steam);
+  const smoke = makeMotes(true), dust = makeMotes(false);
+  inner.add(mesh, smoke, dust);
 
-  const now = { hunger: 0.4, mad: 0, jaw: 0, x: 0, y: 0, lid: 0.2, brow: 0, tilt: 0, drool: 0 };
-  const look = { x: 0, y: 0, next: 0, blink: 2, shut: 0 };
+  const now = { hunger: 0.4, mad: 0, jaw: 0, x: 0, y: 0, coal: 0.5, voice: 0 };
+  const look = { x: 0, y: 0, next: 0, dim: 6, out: 0 };
   const light = new THREE.Color();
   return {
     root,
-    update({ belly, talk, bloodMoon }, dt, time) {
+    update({ belly, talk, bloodMoon, gaze }, dt, time) {
       const ease = (k: keyof typeof now, to: number, speed: number) => (now[k] += (to - now[k]) * (1 - Math.exp(-speed * dt)));
       const hunger = ease('hunger', Math.min(1, Math.max(0, 1 - belly / 78)), 2);
       const mad = ease('mad', belly < 18 || bloodMoon ? 1 : 0, 1.6);
-      const talking = talk > 0;
-      // --- Eyes: a glance here and there, longer looks when it is talking to you ---
+      const voice = ease('voice', talk > 0 ? 1 : 0, 6);
+      // --- Eyes: the light moves in the dark, slowly, and then stays on something for a long time ---
       if (time > look.next) {
-        look.next = time + (mad > 0.5 ? 0.25 : 0.7) + Math.random() * (talking ? 1.4 : 2.6);
-        look.x = (Math.random() - 0.5) * (talking ? 0.5 : 1.15);
-        look.y = talking ? -0.12 : (Math.random() - 0.62) * 0.6;
+        look.next = time + 2.5 + Math.random() * (mad > 0.5 ? 2 : 5);
+        look.x = (Math.random() - 0.5) * 0.036;
+        look.y = (Math.random() - 0.5) * 0.02;
       }
-      if (time > look.blink) {
-        look.blink = time + (Math.random() < 0.2 ? 0.28 : 2 + Math.random() * 3.5);
-        look.shut = 0.17;
+      // Now and then it gutters, as if there were nobody in there.
+      if (time > look.dim) {
+        look.dim = time + 5 + Math.random() * 8;
+        look.out = 0.5;
       }
-      look.shut -= dt;
-      ease('x', look.x, 16);
-      ease('y', look.y, 16);
-      // Full, its lids are heavy. Hungry, it stares.
-      const rest = mad > 0.5 ? -0.25 : hunger < 0.22 ? 0.42 : hunger < 0.6 ? 0.18 : -0.12;
-      ease('lid', look.shut > 0 ? 1 : rest, look.shut > 0 ? 60 : 22);
-      for (const [i, s] of [[0, 1], [1, -1]]) {
-        bones[BALL + i].rotation.set(now.y, now.x, 0);
-        bones[BALL + i].scale.setScalar(1 + mad * 0.07);
-        bones[LID + i].rotation.x = -(1 - Math.min(1, now.lid)) * 1.35;
-        // Worried when it wants something, furious when it is starving.
-        const bone = bones[BROW + i];
-        bone.position.y = PIVOTS[BROW + i][1] + now.brow + (s > 0 ? 1 : 0) * Math.max(0, Math.sin(time * 0.47)) ** 8 * 0.03;
-        bone.rotation.z = s * now.tilt;
+      look.out -= dt;
+      ease('x', gaze ? gaze.x * 0.075 : look.x, 3);
+      ease('y', gaze ? -gaze.y * 0.05 : look.y, 3);
+      const speech = voice * (0.35 + 0.65 * Math.abs(Math.sin(time * 9.5) * Math.sin(time * 4.1 + 1)));
+      ease('coal', look.out > 0 && mad < 0.5 ? 0.12 : 0.42 - hunger * 0.15 * (1 - mad) + voice * 0.2 + speech * 0.3 + mad * 0.75, look.out > 0 ? 9 : 5);
+      for (const i of [0, 1]) {
+        const coal = bones[COAL + i];
+        coal.position.set(PIVOTS[COAL + i][0] + now.x, PIVOTS[COAL + i][1] + now.y, PIVOTS[COAL + i][2]);
+        coal.scale.setScalar((0.75 + now.coal * 0.55) * (1 + 0.05 * Math.sin(time * 1.7 + i * 2.4)));
       }
-      const speech = talking ? 0.25 + 0.75 * Math.abs(Math.sin(time * 12.5) * Math.sin(time * 5.1 + 1)) : 0;
-      ease('brow', mad * -0.012 + (1 - mad) * hunger * 0.045 + speech * 0.025, 14);
-      ease('tilt', mad * 0.3 - (1 - mad) * (0.04 + hunger * 0.42), 8);
-      // --- Mouth ---
-      const breath = 0.5 + 0.5 * Math.sin(time * (1.2 + mad * 3));
-      ease('jaw', Math.max(speech, 0.06 + breath * (0.07 + hunger * 0.12) + hunger * hunger * (1 - mad) * 0.75 + mad * (0.55 + 0.2 * Math.sin(time * 31))), 24);
-      bones[JAW].position.y = PIVOTS[JAW][1] - now.jaw * 0.085;
-      bones[JAW].position.z = PIVOTS[JAW][2] + now.jaw * 0.012;
-      bones[JAW].rotation.x = now.jaw * 0.17;
-      const drool = ease('drool', hunger > 0.52 ? 0.75 + 0.45 * Math.sin(time * 0.9) : 0, 1.5);
-      bones[DROOL].scale.set(Math.min(1, drool * 2) || 1e-3, Math.max(1e-3, drool), Math.min(1, drool * 2) || 1e-3);
-      // --- Light: green and calm, then thin and unsteady, then red ---
-      const pulse = mad * (0.75 + 0.35 * Math.sin(time * 7)) + (1 - mad);
-      const weak = 1 - hunger * 0.62 * (1 - mad);
+      // --- The slab: it drops a finger's width and grinds from side to side ---
+      const jaw = ease('jaw', Math.max(speech * 0.75, hunger * hunger * 0.25, mad * 0.8), 18);
+      bones[JAW].position.set(voice * Math.sin(time * 6.7) * 0.006 + mad * Math.sin(time * 57) * 0.002, PIVOTS[JAW][1] - jaw * 0.055, PIVOTS[JAW][2]);
+      // Something dark gathers on the lip, grows long and lets go.
+      const drop = (time * (0.22 + mad * 0.3)) % 1;
+      const falls = Math.max(0, drop - 0.82) / 0.18;
+      const wet = hunger > 0.5 ? 1 : 1e-3;
+      bones[DRIP].scale.set(wet, wet * Math.max(0.05, falls ? 0.5 : (drop / 0.82) ** 2 * 1.5), wet);
+      bones[DRIP].position.y = PIVOTS[DRIP][1] - PIVOTS[JAW][1] - (falls ? 0.1 + falls * falls * 0.42 : 0);
+      // --- Light: a dim old green, then a thin yellow, then red that beats ---
+      const beat = Math.max(0, Math.sin(time * 4.6)) ** 3;
       light.copy(FED).lerp(WEAK, hunger * 0.8).lerp(MAD, mad);
-      own.light.value.copy(light).multiplyScalar((0.75 * weak + mad * 1.3) * pulse);
-      own.bright.value.copy(light).multiplyScalar((1.25 * weak + mad * 0.9) * pulse * (1 + speech * 0.4));
-      own.flicker.value = 0.05 + hunger * 0.25 * (1 - mad);
+      own.light.value.copy(light).multiplyScalar(now.coal * (1 + mad * 0.5 * beat));
+      own.bright.value.copy(light).multiplyScalar(0.35 + now.coal * 1.1 + mad * 0.5 * beat);
+      own.crack.value.copy(light).multiplyScalar(Math.max(0, hunger - 0.35) * 0.3 * (1 - mad) + mad * (0.75 + 0.8 * beat));
+      own.flicker.value = 0.08 + hunger * 0.25 * (1 - mad);
       own.dry.value = Math.max(hunger - 0.25, 0) * 1.1 * (1 - mad * 0.4);
-      // --- The whole stone ---
-      const shake = mad * 0.011;
-      mesh.position.set(Math.sin(time * 61) * shake, Math.max(0, Math.sin(time * 47)) * shake + speech * 0.008, Math.cos(time * 53) * shake);
-      mesh.rotation.z = Math.sin(time * 43) * mad * 0.012 + (talking ? Math.sin(time * 6.3) * 0.018 : 0);
-      steam.visible = mad > 0.03;
-      steam.material.uniforms.amount.value = mad;
+      // --- The whole stone trembles, it never dances ---
+      const shake = mad * 0.007 * (0.4 + 0.6 * beat) + speech * 0.002;
+      mesh.position.set(Math.sin(time * 61) * shake, Math.max(0, Math.sin(time * 47)) * shake, Math.cos(time * 53) * shake);
+      smoke.visible = mad > 0.03;
+      smoke.material.uniforms.amount.value = mad;
+      dust.visible = voice > 0.03 || mad > 0.03;
+      dust.material.uniforms.amount.value = Math.max(voice, mad * 0.7);
     },
   };
 }

@@ -59,19 +59,21 @@ export class Fires {
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: { value: 0 } },
       vertexShader: `
         #include <fog_pars_vertex>
-        attribute vec3 spot, shape; varying vec2 at; varying float seed;
+        attribute vec3 spot, shape; varying vec2 at; varying float seed, near;
         void main() {
           at = position.xy * vec2(2.0, 1.25); seed = shape.z;
           vec3 side = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]));
           vec3 p = spot + side * position.x * shape.x + vec3(0.0, at.y * shape.y, 0.0);
           vec4 mvPosition = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mvPosition;
+          // A flame at arm's length would stand flat across your whole view. As far as its foot is, so all of it goes together.
+          near = smoothstep(0.8, 2.0, distance(cameraPosition.xz, spot.xz));
           #include <fog_vertex>
         }`,
       fragmentShader: `
         #include <common>
         #include <fog_pars_fragment>
-        varying vec2 at; varying float seed; uniform float time;
+        varying vec2 at; varying float seed, near; uniform float time;
         // How far inside a tongue of flame: fat below, one soft tip that whips about.
         float tongue(vec2 p, float wide, float high) {
           float y = p.y / high;
@@ -92,7 +94,7 @@ export class Fires {
           vec2 q = p - vec2(0.16 * sin(floor(t * 0.62) * 5.0), 0.74 + up * 0.46);
           float lick = 0.13 * (1.0 - up) * smoothstep(0.0, 0.2, up) - length(q * vec2(1.0, 0.62));
           float edge = max(body, lick * 1.4);
-          float a = smoothstep(0.0, 0.07, edge);
+          float a = smoothstep(0.0, 0.07, edge) * near;
           if (a < 0.01) discard;
           float mid = smoothstep(0.0, 0.1, max(tongue(p - vec2(0.0, 0.02), 0.55, reach * 0.72), lick - 0.03));
           float core = smoothstep(0.0, 0.14, tongue(p - vec2(0.0, 0.03), 0.38, reach * 0.47));
@@ -166,7 +168,7 @@ const PLUME = look(Shape.puff, '#352b32', { alpha: 0.5, life: [6.5, 9], size: [1
 const BUBBLE = look(Shape.bubble, '#ff4d00', { bright: 0.75, life: [0.9, 1.2], size: [0.07, 0.13], grow: 4.2, lit: 0 });
 const LAVA_DROP = look(Shape.drop, '#ff7a10', { bright: 0.75, life: [0.5, 0.8], size: [0.05, 0.1], gravity: 8, stretch: 0.14, lit: 0 });
 
-const SPRAY = look(Shape.puff, '#c3d3e2', { alpha: 0.22, life: [2.6, 4.4], size: [0.8, 1.3], grow: 2.6, drag: 0.5, gravity: -0.03, lit: 0.6 });
+const SPRAY = look(Shape.puff, '#a9bccd', { alpha: 0.07, life: [2.6, 4.4], size: [1.3, 2.1], grow: 2.2, drag: 0.5, gravity: -0.03, lit: 0.6 });
 
 const FAR = 42;
 const MANY = PLAIN ? 0.5 : 1;
@@ -450,7 +452,7 @@ export class Effects {
       this.smokeDue[i] += this.dt * (big ? 2.4 : 0.9) * MANY;
       if (this.smokeDue[i] >= 1) {
         this.smokeDue[i] %= 1;
-        this.dots.spawn(SMOKE, f.x + rnd(-0.12, 0.12), top + rnd(0.15, 0.6) * f.size, f.z + rnd(-0.12, 0.12), rnd(-0.1, 0.25), rnd(0.75, 1.15), rnd(-0.15, 0.15), big ? 1.15 : 0.6);
+        this.dots.spawn(SMOKE, f.x + rnd(-0.12, 0.12), top + rnd(0.15, 0.6) * f.size, f.z + rnd(-0.12, 0.12), rnd(-0.1, 0.25), rnd(0.75, 1.15), rnd(-0.15, 0.15), big ? 1.15 : 0.6, -1e3, 0, big ? 1 : 0.4); // A torch smokes one puff at a time: a disc if you can see it well.
       }
     });
   }
@@ -477,8 +479,8 @@ export class Effects {
         const [s, c] = [Math.sin(p.aim), Math.cos(p.aim)];
         this.dots.spawn(AIR, p.x + s * 1.5, p.y + 1.55, p.z + c * 1.5, s * 1.5, -0.5, c * 1.5);
       }
-      if (p.swings !== m.swings && !big && p.status === 'up') {
-        // A small rush of air off the fist, also when it hits nothing.
+      if (p.swings !== m.swings && !big && !own && p.status === 'up') {
+        // A small rush of air off the fist, also when it hits nothing. From your own eyes it would be spikes.
         const [s, c] = [Math.sin(p.aim), Math.cos(p.aim)];
         for (let i = 0; i < 3; i++) this.dots.spawn(RUSH, p.x + s * 0.8 + c * rnd(-0.25, 0.25), p.y + rnd(0.95, 1.3), p.z + c * 0.8 - s * rnd(-0.25, 0.25), s * 4, 0, c * 4, 0.9, -1e3, 0.05);
       }
@@ -509,7 +511,7 @@ export class Effects {
     const speed = Math.hypot(p.vx, p.vz);
     const [dx, dz] = speed > 0.3 ? [p.vx / speed, p.vz / speed] : [Math.sin(p.yaw), Math.cos(p.yaw)];
     // In the water `splash.ts` does everything.
-    if (p.pose === Pose.swim || this.water.level(p.x, p.z) - p.y > 0.04) return;
+    if (p.pose === Pose.swim || this.water.level(p.x, p.z) - p.y > 0.04 || (p.y < 0.9 && landHeight(p.x, p.z) < 0.3)) return;
     if (p.limp > 0) {
       // Rolling over the ground.
       if (speed > 2 && p.y - landHeight(p.x, p.z) < 0.6) this.scrape(p, m, dx, dz, speed * 0.6);
@@ -641,11 +643,13 @@ export class Effects {
       // Your own breath is only a hint at the bottom of the view.
       const out = own ? 1.1 : 0.85;
       const y = p.y + (own ? 1.35 : MOUTH);
-      // It leaves below the hood and sinks away to one side, so it never covers his eyes.
+      // It leaves below the hood and blows off past one shoulder, so it covers neither his eyes nor his chest.
       const side = Math.random() < 0.5 ? -1 : 1;
+      const wide = own ? 0.35 : 0.6;
+      const thin = own || this.away(p.x, p.z) < 3 ? 0.5 : 1;
       for (let i = 0; i < (own ? 2 : 7) * MANY; i++) {
-        const over = side * rnd(0.6, 1.3);
-        this.dots.spawn(BREATH, p.x + s * out + c * side * 0.35, y, p.z + c * out - s * side * 0.35, s * 0.4 + c * over + p.vx * 0.9, rnd(-0.6, -0.2), c * 0.4 - s * over + p.vz * 0.9, rnd(0.8, 1.3) * (own ? 0.6 : 1), -1e3, i * 0.07, own ? 0.5 : 1);
+        const over = side * (own ? rnd(0.6, 1.3) : rnd(1.1, 2));
+        this.dots.spawn(BREATH, p.x + s * out + c * side * wide, y, p.z + c * out - s * side * wide, s * 0.4 + c * over + p.vx * 0.9, own ? rnd(-0.6, -0.2) : rnd(-0.1, 0.25), c * 0.4 - s * over + p.vz * 0.9, rnd(0.8, 1.3) * (own ? 0.6 : 1), -1e3, i * 0.07, thin);
       }
     }
     // Not close to your eyes: there it only hides his legs.
@@ -815,6 +819,9 @@ export class Effects {
   private blush(red: boolean): void {
     BREATH.color.set('#8497b4').lerp(BLUSH, red ? 0.7 : 0);
     CREEP.color.set('#7288a2').lerp(BLUSH, red ? 0.7 : 0);
+    // Water and dust too, or a splash is pale blue in a red night.
+    if (red) this.dots.ambient.setRGB(0.44, 0.19, 0.2);
+    else this.dots.ambient.setRGB(0.2, 0.27, 0.4);
   }
 
   /** The big moments: the blood moon, getting away, and not getting away. */

@@ -47,12 +47,11 @@ export const TREAD_GLSL = `
     transformed += transpose(m) * away / dot(m[1], m[1]);
   }`;
 
-/** After it: no leaf hangs right before your eyes. It bends down, out of the picture; what is above your head stays. */
+/** After it: a plant you stand in lies low before your eyes, all of it by the same measure, so no petal is drawn out into a spike. */
 export const EYES_GLSL = `
-  if (abs(root.x - cameraPosition.x) < 5.0 && abs(root.z - cameraPosition.z) < 5.0) {
+  float squat = 1.0 - smoothstep(0.45, 1.4, length(root.xz - cameraPosition.xz));
+  if (squat > 0.0 && abs(root.y - cameraPosition.y) < 3.5) {
     mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
-    vec3 up3 = m * transformed;
-    vec3 rel = root + up3 - cameraPosition;
-    float down = max(0.0, 1.1 - length(rel)) * 1.2 * (1.0 - smoothstep(0.1, 0.4, rel.y)) * smoothstep(0.02, 0.3, up3.y);
-    if (down > 0.0) transformed += transpose(m) * vec3(0.0, -min(down, max(0.0, up3.y - 0.04)), 0.0) / dot(m[1], m[1]);
+    float up = (m * transformed).y;
+    transformed -= transpose(m) * vec3(0.0, max(0.0, up) * 0.65 * squat * (1.0 - smoothstep(1.9, 3.2, up)), 0.0) / dot(m[1], m[1]);
   }`;
