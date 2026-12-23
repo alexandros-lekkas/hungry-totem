@@ -219,6 +219,20 @@ describe('the first night of a room', () => {
     one.end();
   });
 
+  it('shows what a traitor does, also to friends who never start the engine', () => {
+    clock();
+    const { all, host } = room(2, ['Ann', 'Ben']);
+    host.lobby.start(5, true);
+    let robbed = 0;
+    for (let i = 0; i < 200 / TICK && host.session!.world.lesson?.step !== 'gift'; i++) {
+      run(all, TICK);
+      const w = host.session!.world;
+      if (w.lesson?.step === 'thief' && w.players[w.lesson.who!].carry >= 0) robbed += TICK;
+    }
+    expect(robbed).toBeGreaterThan(5);
+    all.forEach((b) => b.lobby.close());
+  });
+
   it('is skipped by the host for everybody, and does not come back', () => {
     clock();
     const { all, host } = room(3);

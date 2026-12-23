@@ -249,6 +249,12 @@ export class FirstNight {
     }
     // The friend is already found out, or is not going to be.
     if (step === 'engine') Object.assign(w, this.robbed ? { engine: 1, sailing: 6 } : { engine: 0 });
+    // However slow they are, everybody gets to see what a traitor does.
+    if (step === 'engine' && !this.robbed) {
+      this.stand(friend, { ...pierPoint(20.5, -0.6), y: 1.2 });
+      this.put(part, friend.id);
+      friend.carry = part.id;
+    }
     this.next();
   }
 

@@ -207,7 +207,8 @@ function roomLeft(): Room {
   }
   if (!boards.length) return room;
   const [l, r] = [min(...boards.map((b) => b.left)), max(...boards.map((b) => b.right))];
-  room.under = (l + r) / 2 > innerWidth * 0.4;
+  // On an upright phone a narrow column of boards still leaves nothing useful beside it: they stand above.
+  room.under ||= (l + r) / 2 > innerWidth * 0.4;
   if (room.under) room.bottom = max(innerHeight * 0.4, min(...boards.map((b) => b.top)));
   else room.left = min(innerWidth * 0.66, max(...all.map((b) => b.right)) + 16);
   return room;

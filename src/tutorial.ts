@@ -150,7 +150,8 @@ export class Tutorial {
       this.from = time;
       this.helped = this.patched = false;
       this.bush = -1;
-      this.say(lesson.step === 'engine' && this.robbed ? AGAIN : LINES[lesson.step][0], world, me);
+      const missing = world.items.some((i) => isPart(i) && i.holder !== IN_BOAT);
+      this.say(lesson.step === 'engine' && this.robbed && missing ? AGAIN : LINES[lesson.step][0], world, me);
       this.robbed ||= lesson.step === 'thief';
     }
     const { step } = lesson;
