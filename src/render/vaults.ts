@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Player, World } from '../sim/game';
 import { LOCKS } from '../sim/island';
 import { BOARDS, CAGE, COVERS, DRUM, DRUMS, GATE, HOUSE, SHELF, inCage, inHouse, type Lock } from '../sim/vaulthouse';
-import { DROP, RISE, SIGNS, coverAt, drumAt, fits, touchFor, type Vault } from '../sim/vaults';
+import { DROP, RISE, SIGNS, coverAt, drumAt, coverOf, fits, touchFor, type Vault } from '../sim/vaults';
 import { Clay } from './clay';
 import { CANVAS, IRON, PLANKS, PLASTER, STONE } from './patterns';
 import type { Spark } from './twists';
@@ -132,18 +132,22 @@ function drumSkin(): [map: THREE.Texture, bump: THREE.Texture] {
   }) as THREE.Texture[] as [THREE.Texture, THREE.Texture];
 }
 
-/** Only the field that looks out of the front counts, so only that one is bright, from wherever you look. The others lie in the shade. */
-function foremost(look: THREE.MeshStandardMaterial, turn: number): void {
+/** Only the field that looks out of the front counts, so only that one is plain to see, from wherever you look. The others
+ * lie in the shade. Gives back how far this drum is the one your hand is on, 0 to 1. */
+function foremost(look: THREE.MeshStandardMaterial, turn: number): { value: number } {
   const out = { value: new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn)) };
+  const chosen = { value: 0 };
   look.onBeforeCompile = (shader) => {
     shader.uniforms.vaultOut = out;
+    shader.uniforms.vaultChosen = chosen;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 vaultOut;\nvarying float vOut;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = dot(normalize(mat3(modelMatrix) * normal), vaultOut);');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOut;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat front = smoothstep(0.80, 0.90, vOut);\ndiffuseColor.rgb *= mix(0.2, 1.25, front);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = totalEmissiveRadiance * front + diffuseColor.rgb * 0.16 * front;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOut;\nuniform float vaultChosen;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat front = smoothstep(0.80, 0.90, vOut);\ndiffuseColor.rgb *= mix(0.2, 0.8 + 0.55 * vaultChosen, front);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = totalEmissiveRadiance * front + diffuseColor.rgb * vec3(1.0, 0.86, 0.6) * (0.1 + 0.42 * vaultChosen) * front;');
   };
   look.customProgramCacheKey = () => 'vault-drum';
+  return chosen;
 }
 
 /** Three signs with a wide brush, in the order of the drums, and what has run down since. */
@@ -159,6 +163,13 @@ function paintOver(c: Pen, signs: number[], wrong: number[]): void {
       c.globalAlpha = 1;
     }
     glyph(c, s, x, h * 0.46, 62, 0.25, '#fff');
+    // One, two, three dabs: which drum it is for, from whatever side it is read.
+    c.fillStyle = '#fff';
+    for (let i = 0; i <= k; i++) {
+      c.beginPath();
+      c.ellipse(x + (i - k / 2) * 26, 26 + luck(i + k * 3) * 4, 8.5, 7.5, 0.4, 0, 7);
+      c.fill();
+    }
     glyph(c, s, x + 2, h * 0.46 + 2, 61, 0.17, '#fff');
     for (let i = 0; i < 3; i++) {
       const [dx, long] = [(luck(k * 7 + i + s) - 0.5) * 90, 20 + luck(k + i * 3 + s) * 46];
@@ -239,6 +250,8 @@ class Cage {
   private hint: THREE.Mesh;
   private readonly peek: THREE.Mesh;
   private planks: THREE.Mesh[] = [];
+  private arrows: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>[] = [];
+  private chosen: { value: number }[] = [];
   private wall = new THREE.Group();
   private under = -1;
   private was = '';
@@ -254,7 +267,7 @@ class Cage {
     const [map, bump] = drumSkin();
     DRUMS.forEach((d, k) => {
       const look = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 5, roughness: 0.95, emissive: '#ffb14a', emissiveIntensity: 0, emissiveMap: bump });
-      foremost(look, l.turn);
+      this.chosen.push(foremost(look, l.turn));
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(DRUM.r, DRUM.r, DRUM.y1 - DRUM.y0, 36, 1, false), [look, plainStone, plainStone]);
       drum.position.set(d.x, (DRUM.y0 + DRUM.y1) / 2, d.z);
       drum.castShadow = drum.receiveShadow = true;
@@ -263,6 +276,13 @@ class Cage {
       this.stones.push(look);
       this.drums.push(drum);
       root.add(drum);
+      const gold = new THREE.MeshStandardMaterial({ color: '#b09a52', roughness: 0.5, metalness: 0.35, emissive: '#ffb14a', emissiveIntensity: 0 });
+      const arrow = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.07), gold);
+      arrow.position.set(d.x, 1.53, -0.755);
+      arrow.rotation.z = Math.PI / 4;
+      arrow.castShadow = true;
+      this.arrows.push(arrow);
+      root.add(arrow);
     });
     for (const [x, y, r] of [[0.55, 1.45, 0.42], [1.2, 1.72, 0.3]] as const) {
       const c = new Clay(9 + r * 10);
@@ -279,7 +299,8 @@ class Cage {
     }
     // What hangs over it.
     COVERS.forEach((o, k) => {
-      const cover = o.is === 'cloth' ? cloth() : o.is === 'picture' ? framed() : mat();
+      const is = coverOf(v, k);
+      const cover = is === 'cloth' ? cloth() : is === 'picture' ? framed() : mat();
       const at = new THREE.Group();
       at.position.set(o.x, o.y, o.z);
       at.rotation.y = o.out;
@@ -365,7 +386,9 @@ class Cage {
     c.box([0.95, 1.6, -1.05], [1.84, 0.17, 0.52], { color: '#8f8576', pattern: PLASTER, bevel: 0.03 });
     for (const x of [0.12, 1.78]) c.box([x, 1.25, -1.1], [0.16, 0.6, 0.36], { color: ROCK, pattern: STONE, bevel: 0.03 });
     for (const d of DRUMS) {
-      c.box([d.x, 1.53, -0.755], [0.13, 0.13, 0.07], { color: '#b09a52', pattern: IRON, bevel: 0.015, turn: [0, 0, Math.PI / 4] });
+      // One, two, three studs, as under the paint: so the order is plain from every side.
+      const at = DRUMS.indexOf(d);
+      for (let i = 0; i <= at; i++) c.box([d.x + (i - at / 2) * 0.062, 1.648, -0.785], [0.036, 0.036, 0.03], { color: '#d9c98e', pattern: IRON, bevel: 0.012 });
       // A frame of brass round the one sign that counts.
       const brass = { color: '#b09a52', pattern: IRON, bevel: 0.008 };
       for (const s of [-1, 1]) c.box([d.x + s * 0.132, 1.25, -0.752], [0.026, 0.5, 0.05], brass);
@@ -412,7 +435,12 @@ class Cage {
     return gate;
   }
 
-  update(v: Vault, l: Lock, world: World, camera: THREE.Camera, dt: number, time: number): void {
+  owns(o: THREE.Object3D): boolean {
+    return this.arrows.some((a) => a === o);
+  }
+
+  /** `hand`: the drum E would turn for whoever looks, or -1. */
+  update(v: Vault, l: Lock, world: World, camera: THREE.Camera, dt: number, time: number, hand: number): void {
     const { root, gate } = this;
     this.far = Math.hypot(camera.position.x - l.x, camera.position.z - l.z);
     root.visible = this.far < 48;
@@ -446,17 +474,26 @@ class Cage {
       const since = now - v.turned[k];
       d.rotation.y = this.spins[k] + (since > 0 && since < 0.6 ? Math.sin(since * 34) * 0.02 * Math.exp(-since * 9) : 0);
       const lit = v.broken ? 0 : v.open ? 0.55 : v.helps && fits(v, k) ? 0.4 + 0.12 * Math.sin(time * 2.2 + k) : 0;
+      // The one your hand is on comes forward and lights up, its arrow with it. The other two stay plain.
+      const on = this.chosen[k];
+      on.value += ((hand === k ? 1 : 0) - on.value) * (1 - Math.exp(-18 * dt));
+      d.position.z = DRUMS[k].z + 0.034 * on.value;
+      const arrow = this.arrows[k];
+      arrow.position.z = -0.755 + 0.04 * on.value;
+      arrow.scale.setScalar(1 + 0.3 * on.value);
+      arrow.material.emissiveIntensity = 1.5 * on.value;
       this.stones[k].emissiveIntensity += (lit - this.stones[k].emissiveIntensity) * (1 - Math.exp(-5 * dt));
     });
     COVERS.forEach((o, k) => {
       const cover = this.covers[k];
       const gone = v.off[k] ? ease((now - v.off[k]) / 0.55) : 0;
-      if (o.is === 'cloth') {
+      const is = coverOf(v, k);
+      if (is === 'cloth') {
         // Off its nails: it slides down the wall and lies there.
         cover.position.y = -gone * (o.y - 0.16);
         cover.scale.set(1 - gone * 0.18, 1 - gone * 0.84, 1 + gone * 5);
         cover.rotation.z = gone * 0.05;
-      } else if (o.is === 'picture') {
+      } else if (is === 'picture') {
         // It hangs askew on its one nail, and a hand's breadth off the wall below.
         cover.position.set(gone * 0.25, -gone * (o.y - 0.42), 0.03 + gone * 0.11);
         cover.rotation.set(-0.05 - gone * 0.15, 0, 0.09 + gone * 0.03);
@@ -605,24 +642,26 @@ export class VaultScene {
   }
 
   /** What the camera should lean in at: all three drums from in front of them, or bare paint. */
-  regard(world: World, p: Player): { x: number; y: number; z: number } | undefined {
+  regard(world: World, p: Player): { x: number; y: number; z: number; turn?: number } | undefined {
     for (const [i, v] of (world.vaults ?? []).entries()) {
       const l = LOCKS[i];
       if (!l || p.status !== 'up' || p.role === 'killer' || !inHouse(l, p) || inCage(l, p) || Math.hypot(p.x - l.x, p.z - l.z) > 9) continue;
       const touch = touchFor(world, p);
-      if (touch?.do === 'turn') return drumAt(l, 1);
+      if (touch?.do === 'turn') return { ...drumAt(l, 1), turn: l.turn };
       const at = coverAt(l, v.under);
       if (v.off[v.under] && Math.hypot(p.x - at.x, p.z - at.z) < 2.6) return at;
     }
     return undefined;
   }
 
-  update(world: World, camera: THREE.Camera, dt: number, time: number): void {
+  update(world: World, camera: THREE.Camera, dt: number, time: number, me: number): void {
     this.sparks.length = 0;
+    const mine = world.players[me];
+    const touch = mine?.status === 'up' && mine.limp <= 0 ? touchFor(world, mine) : undefined;
     this.cages.forEach((cage, i) => {
       const [v, l] = [world.vaults?.[i], LOCKS[i]];
       if (!v || !l) return;
-      cage.update(v, l, world, camera, dt, time);
+      cage.update(v, l, world, camera, dt, time, touch?.do === 'turn' && touch.vault === i ? touch.drum : -1);
       const on = v.open ? ease((world.time - v.since - 0.2) / 0.5) : 0;
       const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
       const [x, z] = [SHELF.x, SHELF.z + 0.3];
@@ -636,6 +675,7 @@ export class VaultScene {
     this.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
+      if (this.cages.some((c) => c.owns(o))) o.material.dispose();
       for (const m of [o.material].flat()) if (m.map) { m.map.dispose(); m.bumpMap?.dispose(); m.dispose(); }
     });
   }

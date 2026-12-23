@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Game, IN_BOAT, TICK, idleInput, type Input, type Player } from '../src/sim/game';
+import { begun, nextIsland } from '../src/nights';
 import { Bots } from '../src/sim/bots';
 import { BOAT, LOCKS, buildIsland, clearLine, dist, isBlocked, sizeFor, withLock } from '../src/sim/island';
 import { NIGHT_MAP, NIGHT_SIZE } from '../src/sim/firstnight';
 import { mainOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
-import { FORCE, HELP, SIGNS, coverAt, drumAt, firstVaults, gateAt } from '../src/sim/vaults';
+import { FORCE, HELP, SIGNS, coverAt, drumAt, firstVaults, gateAt, planOf, type Vault } from '../src/sim/vaults';
 import { BOARDS, COVERS, DRUMS, GATE, fromHouse, inCage, toHouse } from '../src/sim/vaulthouse';
 
 beforeAll(() => physicsReady);
@@ -90,8 +91,16 @@ describe('the house with the cage', () => {
     });
     expect(v.paint).toEqual(v.answer);
     const c = COVERS[v.under];
-    put(me, c.x + Math.sin(c.out) * 1.1, c.z + Math.cos(c.out) * 1.1, coverAt(l, v.under));
-    run(3);
+    put(me, c.x + Math.sin(c.out) * 1.4, c.z + Math.cos(c.out) * 1.4, coverAt(l, v.under));
+    run(8);
+    // From where one reads it there is nothing to press by mistake.
+    expect(mainOffer(world, me)?.does).not.toBe('smudge');
+    put(me, c.x + Math.sin(c.out) * 0.65, c.z + Math.cos(c.out) * 0.65, coverAt(l, v.under));
+    run(0.1);
+    expect(mainOffer(world, me)).toMatchObject({ does: 'smudge', dark: false });
+    me.role = 'traitor';
+    expect(mainOffer(world, me)).toMatchObject({ does: 'smudge', dark: true });
+    me.role = 'survivor';
     run(2.1, { 0: { use: true } });
     expect(v.paint.filter((s, k) => s !== v.answer[k])).toHaveLength(1);
     expect(me.paint).toBeGreaterThan(40);
@@ -186,8 +195,7 @@ describe('the house with the cage', () => {
 
   it('never starts with a drum that is right', () => {
     const { world } = begin(6);
-    let i = 0;
-    for (const v of firstVaults(world.items, () => (i = (i + 0.137) % 1))) v.drums.forEach((d, k) => expect(d).not.toBe(v.answer[k]));
+    for (let map = 0; map < 40; map++) for (const v of firstVaults(world.items, map)) v.drums.forEach((d, k) => expect(d).not.toBe(v.answer[k]));
   });
 
   it('is there only on islands that ask for it, which are otherwise the same', () => {
@@ -198,6 +206,45 @@ describe('the house with the cage', () => {
     buildIsland(withLock(7), sizeFor(5));
     expect(LOCKS.length).toBe(1);
     expect({ ...BOAT }).toEqual(boat);
+  });
+
+  it('is somewhere else and says something else than last time', () => {
+    vi.stubGlobal('location', { search: '?escape' });
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, s: string) => void kept.set(k, s) });
+    let n = 0;
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint32Array) => a.fill((n += 7919)) });
+    let last = planOf(nextIsland());
+    const looks = new Set<string>();
+    for (let k = 0; k < 40; k++) {
+      begun({ vaults: [last as unknown as Vault] });
+      const map = nextIsland();
+      const now = planOf(map);
+      expect(now.under).not.toBe(last.under);
+      expect(now.answer).not.toEqual(last.answer);
+      looks.add(`${now.under}/${now.swap}`);
+      last = now;
+    }
+    expect(looks.size).toBe(6);
+    vi.stubGlobal('location', { search: '' });
+    expect(nextIsland()).toBeLessThan(2 ** 32);
+    vi.unstubAllGlobals();
+  });
+
+  it('turns the drum that is looked at, from wherever', () => {
+    const { l, v, me, put, press } = begin();
+    // Too far off for the third: then nothing turns, and not the first one instead.
+    put(me, -0.6, 0.4, drumAt(l, 2));
+    const all = [...v.drums];
+    press(0, 'tapUse');
+    expect(v.drums).toEqual(all);
+    for (const [x, z] of [[0.95, 0.2], [0.2, 0.1], [1.7, 0.1], [0.95, 0.5]]) DRUMS.forEach((_, k) => {
+      put(me, x, z, drumAt(l, k));
+      const before = [...v.drums];
+      v.open = false;
+      press(0, 'tapUse');
+      expect(v.drums.flatMap((s, n) => (s === before[n] ? [] : [n]))).toEqual([k]);
+    });
   });
 
   it('is left to people: computer friends help only somebody who is stuck, or when nobody comes', () => {

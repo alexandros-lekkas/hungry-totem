@@ -1,7 +1,7 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
-import { GONE, IN_BOAT, ON_GROUND, isPart, type World } from '../sim/game';
-import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, walled, type LooseKind } from '../sim/island';
+import { GONE, IN_BOAT, ON_GROUND, isPart, type Player, type World } from '../sim/game';
+import { CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
 import { gunSparks } from './musket';
@@ -17,14 +17,15 @@ import { GLOW_MAP, makeSky, uncut } from './sky';
 import { Sea, swell } from './sea';
 import { Creatures } from './creatures';
 import { Guises } from './guise';
-import { SUNK } from '../sim/gimmick';
+import { HIMSELF, SUNK } from '../sim/gimmick';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
 import { Fit } from './fit';
 import { quality } from './quality';
 import { settings } from '../settings';
-import { PLAIN, SEEN } from './surface';
+import { HOLE } from './skin';
+import { FACED, PLAIN, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { breathe, warm } from './warm';
@@ -47,6 +48,8 @@ const FIRE = new THREE.Color('#ff8a2c');
 const SPIRIT = new THREE.Color('#9fb2d0');
 const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
+
+const AHEAD = new THREE.Vector3();
 
 interface Spark {
   x: number;
@@ -75,7 +78,7 @@ export type { CameraPose };
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(60, 1, 0.06, 150);
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.06, 150);
   private moon = new THREE.DirectionalLight(MOON, 0.55);
   private ambient = new THREE.HemisphereLight(FILL, '#262430', 0.55);
   private fog = new THREE.FogExp2(NIGHT, 0.02);
@@ -390,7 +393,7 @@ export class View {
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
-    this.vaults?.update(world, this.camera, dt, time);
+    this.vaults?.update(world, this.camera, dt, time, me);
     this.placeLights(world, me, time);
 
     if (this.still) {
@@ -402,8 +405,9 @@ export class View {
     }
     const cam = this.camera.position;
     tread(world.players, cam, dt);
+    this.face(world, me, dt);
     this.land.update(this.camera, mine ?? cam, time);
-    // The bush you hide in stays, though the camera is behind you.
+    // The bush you hide in is what you see of yourself: it does not make way.
     if (mine && mine.hiding >= 0) SEEN.value.set(cam.x, cam.z);
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
     const { haze, red, time: clock } = this.sky.material.uniforms;
@@ -527,6 +531,49 @@ export class View {
     this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon }, dt, time);
   }
 
+
+  /**
+   * From behind, no leaf hides whom you are about to strike, or him when he comes for you. Only close by and on the move:
+   * who stands still behind a fern stays hidden.
+   */
+  private gone = false;
+  /** Whoever the killer is after shows through his own back. */
+  private seeThrough(p: Player | undefined, prey: Player | undefined, dt: number): void {
+    const { camera } = this;
+    const h = HOLE.value;
+    const hunts = p?.role === 'killer' && !this.still && !this.finale.on;
+    if (hunts) camera.updateMatrixWorld();
+    const at = hunts && prey && AHEAD.set(prey.x, prey.y + 0.85, prey.z).applyMatrix4(camera.matrixWorldInverse);
+    const clear = !!at && at.z < -1 && clearLine(p!, prey!);
+    // Between narrow walls he fades altogether. A coat with a window in it frightens nobody.
+    this.gone = hunts && this.eye.pressed > (this.gone ? 0.5 : 0.95);
+    const want = this.gone ? 1.01 : clear ? 0.86 : 0;
+    if (want) {
+      const k = h.w < 0.02 ? 1 : 1 - Math.exp(-12 * dt);
+      const to = clear ? [at!.x / at!.z, at!.y / at!.z, 1.15 / -at!.z] : [0, 0, 0.3];
+      h.set(h.x + (to[0] - h.x) * k, h.y + (to[1] - h.y) * k, h.z + ((this.gone ? 9 : to[2]) - h.z) * k, h.w);
+    }
+    // Nor do his own eyes shine through from the front.
+    const eyes = p && (want || h.w) ? this.people[p.id]?.root.getObjectByName('eyes') : undefined;
+    if (eyes) eyes.visible = !want && h.w < 0.05;
+    h.w += (want - h.w) * (1 - Math.exp(-10 * dt));
+    if (h.w < 0.02 && !want) h.w = 0;
+  }
+  private face(world: World, me: number, dt: number): void {
+    const p = world.players[me];
+    const hunts = p?.role === 'killer';
+    const near = !p || p.status === 'ghost' || this.eye.inside ? undefined : world.players.filter((q) => q !== p && (hunts ? q.status === 'up' : q.role === 'killer') && q.hiding < 0 && q.guise === HIMSELF && !(q.under > 0) && (q.speed > 2.5 || q.windup > 0 || Math.hypot(q.x - p.x, q.z - p.z) < (hunts ? 3.6 : 4.5)))
+      .map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter(({ q, d }) => d < (hunts ? 5.5 : 9) && (q.x - p.x) * Math.sin(p.aim) + (q.z - p.z) * Math.cos(p.aim) > 0.5 * d).sort((a, b) => a.d - b.d)[0]?.q;
+    this.seeThrough(p, near, dt);
+    const v = FACED.value;
+    if (near) {
+      const k = v.z < 0.02 ? 1 : 1 - Math.exp(-14 * dt);
+      v.x += (near.x - v.x) * k;
+      v.y += (near.z - v.y) * k;
+    }
+    v.z += ((near ? 1 : 0) - v.z) * (1 - Math.exp(-(near ? 7 : 3) * dt));
+    if (v.z < 0.01 && !near) v.z = 0;
+  }
 
   private placeLights(world: World, me: number, time: number): void {
     const { finale } = this;

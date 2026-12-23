@@ -13,6 +13,7 @@ import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, 
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, keyOf, settings, type Deed } from '../settings';
 import { shapeOf } from './land';
+import { makesWay } from './surface';
 import { thrifty } from './thrift';
 
 /** What can be lit, and where things are on screen. View gives this. */
@@ -26,6 +27,7 @@ export interface Touchables {
 }
 interface Eye {
   touchables: Touchables;
+  camera: THREE.Camera;
   spot(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
   speak(): void;
 }
@@ -443,7 +445,8 @@ export class Interact {
     // In reach it is bright. A few steps off, and looked at, only a hint.
     const lit = hand?.on.kind === 'prop' ? hand.on : main && main.on.kind !== 'self' && main.on.kind !== 'boat' ? main.on : own?.on.kind === 'prop' ? own.on : undefined;
     const hint = lit ?? this.ahead(world, p);
-    this.rim.show(hint ? `${hint.kind}${hint.id}` : '', hint && this.body(hint), lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
+    const body = hint && this.body(hint);
+    this.rim.show(hint && body ? `${hint.kind}${hint.id}` : '', body, lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
   }
 
   /** Something you could use, up to 7 m off and close to the middle of your view. */
@@ -474,6 +477,9 @@ export class Interact {
     if (on.kind === 'person') return people[on.id]?.root;
     if (on.kind === 'vault') return this.eye.touchables.lock?.(on.id);
     if (on.kind !== 'spot') return undefined;
+    // A bush that makes way for the camera has no edge to light: the light would stand there alone.
+    const spot = HIDING_SPOTS[on.id];
+    if (spot.kind === 'bush' && makesWay(spot.x, spot.z, this.eye.camera.position)) return undefined;
     let made = this.spots.get(on.id);
     if (!made) {
       // Scenery is drawn in crowds, so one of them needs a stand-in. It is never drawn itself.
@@ -507,7 +513,7 @@ export class Interact {
       const q = world.players[o.on.id];
       const [ax, az] = [Math.cos(p.aim) * 0.62, -Math.sin(p.aim) * 0.62];
       const [a, b] = [this.eye.spot(q.x + ax, q.y + 1.25, q.z + az), this.eye.spot(q.x - ax, q.y + 1.25, q.z - az)];
-      [x, y] = this.keepIn(Math.max(a.x, b.x, innerWidth / 2 + 60) + 44, Math.min(Math.max(a.y, innerHeight / 2 + 40), innerHeight * 0.78));
+      [x, y] = this.keepIn(Math.max(a.x, b.x, settings.first ? innerWidth / 2 + 60 : 0) + (settings.first ? 44 : 72), Math.min(Math.max(a.y, innerHeight / 2) + 40, innerHeight * 0.78));
     }
     // What is in your hands is low on the right, and the middle stays free.
     if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
@@ -523,8 +529,13 @@ export class Interact {
     // A head's width round the aim stays free: below it, or above for what is higher.
     const mid = innerHeight / 2;
     if (!self && (settings.first || o.on.kind === 'boat') && Math.abs(x - innerWidth / 2) < 84 && y > mid - 50 && y < mid + 146) y = o.on.kind === 'boat' ? mid - 62 : mid + 146;
-    // From behind, your own body stands in the middle: what would hang on it hangs at its right.
-    if (!settings.first && o.on.kind !== 'boat' && y > mid - 50 && Math.abs(x - innerWidth / 2) < 120) x = innerWidth / 2 + (s === this.main ? 120 : 230);
+    // From behind, what would hang on your own back hangs at its right.
+    if (!settings.first && o.on.kind !== 'boat' && y > mid - 50) {
+      const back = this.eye.spot(p.x, p.y + 1, p.z), wide = p.role === 'killer' ? 130 : 95;
+      if (!back.behind && (self || Math.abs(x - back.x) < wide)) x = back.x + (s === this.main ? wide : wide + 110);
+    }
+    // A row of drums: straight over its own one, never beside it, where it would mean the next.
+    if (o.does === 'turn') [x, y] = this.keepIn(seen.x, Math.min(seen.y, mid - 62));
     if (s === this.main) this.mainAt = [x, y];
     s.show(o, this.touch);
     s.place(x, y, dt);

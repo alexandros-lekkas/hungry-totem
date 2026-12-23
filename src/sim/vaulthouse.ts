@@ -36,6 +36,17 @@ export const COVERS = [
   { is: 'mat', x: -1.5, z: 0.75, y: 0.17, out: 0 },
 ] as const;
 
+/**
+ * For the camera: the free room inside the house and inside the cage, in the house's own metres, y from its floor (toHouse, fromHouse).
+ * Between the two stand bars. `spot` is what they are built round, and hangs or stands in the way: lamp, lock, winch.
+ */
+export const ROOMS = {
+  house: { x0: -4.36, x1: 4.36, y0: 0, y1: 3.03, z0: -3.36, z1: 3.36 },
+  cage: { x0: 1.97, x1: 4.36, y0: 0, y1: 3.03, z0: -3.36, z1: -0.97 },
+  lock: { x0: 0.03, x1: 1.87, y0: 0, y1: 1.7, z0: -1.32, z1: -0.68 },
+  winch: { x0: 0.02, x1: 1.82, y0: 0, y1: 2.1, z0: -3.45, z1: -1.32 },
+} as const;
+
 /** From the house to the island. */
 export function fromHouse(l: Lock, x: number, z: number): Vec2 {
   const [s, c] = [sin(l.turn), cos(l.turn)];

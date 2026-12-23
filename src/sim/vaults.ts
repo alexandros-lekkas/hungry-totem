@@ -6,7 +6,7 @@
  * Whoever does something here is seen doing it. Nothing here asks for a role, and nothing says who it was.
  */
 import { ON_GROUND, type Game, type Item, type Player, type World } from './game';
-import { BLOCKED, EDGE, GRID, LOCKS, dist, type Solid, type Vec2 } from './island';
+import { BLOCKED, EDGE, GRID, LOCKS, dist, makeRng, type Solid, type Vec2 } from './island';
 import { angleBetween, type Mover } from './move';
 import { BOARDS, CAGE, COVERS, DRUMS, GATE, SHELF, boxIn, fromHouse, inCage, inHouse, toHouse, type Lock } from './vaulthouse';
 
@@ -27,6 +27,8 @@ export interface Vault {
   wet: number;
   /** Which cover it is under, and when each was pulled away. 0: still there. */
   under: number;
+  /** Cloth and picture have changed places. */
+  swap: boolean;
   off: number[];
   /** They have tried for long enough: a drum that is right says so. */
   helps: boolean;
@@ -64,17 +66,29 @@ function other(not: (number | undefined)[], dice: () => number): number {
   return free[Math.floor(dice() * free.length)];
 }
 
-export function firstVaults(items: Item[], dice: () => number): Vault[] {
+type Plan = Pick<Vault, 'under' | 'swap' | 'answer' | 'drums'>;
+function draw(dice: () => number): Plan {
+  const answer: number[] = [];
+  // Never the same sign twice side by side: that looks like a mistake.
+  for (const _ of DRUMS) answer.push(other(answer.slice(-1), dice));
+  // No drum is right by luck.
+  const drums = answer.map((a) => (a + 1 + Math.floor(dice() * (SIGNS - 1))) % SIGNS);
+  return { under: Math.floor(dice() * COVERS.length), swap: dice() < 0.5, answer, drums };
+}
+const luckOf = (map: number) => makeRng(map + 60013);
+/** What the lock of an island will be like, so that the host can choose one that differs from the last (nights.ts). */
+export const planOf = (map: number): Plan => draw(luckOf(map));
+/** What hangs or lies there. */
+export const coverOf = (v: Pick<Vault, 'swap'>, k: number): 'cloth' | 'picture' | 'mat' => (k === 2 ? 'mat' : (k === 0) !== !!v.swap ? 'cloth' : 'picture');
+
+export function firstVaults(items: Item[], map: number): Vault[] {
+  const dice = luckOf(map);
   return LOCKS.map(() => {
     const item = items.find((i) => i.kind === 'fuel can')!;
-    const answer: number[] = [];
-    // Never the same sign twice side by side: that looks like a mistake.
-    for (const _ of DRUMS) answer.push(other(answer.slice(-1), dice));
-    // No drum is right by luck.
-    const drums = answer.map((a) => (a + 1 + Math.floor(dice() * (SIGNS - 1))) % SIGNS);
+    const { answer, drums, under, swap } = draw(dice);
     return {
       item: item.id, open: false, since: -9, broken: false, drums, turned: [-9, -9, -9], answer, paint: [...answer], wet: -99,
-      under: Math.floor(dice() * COVERS.length), off: COVERS.map(() => 0), helps: false, bent: 0, hit: -9, boards: PLANKS,
+      under, swap, off: COVERS.map(() => 0), helps: false, bent: 0, hit: -9, boards: PLANKS,
     };
   });
 }
@@ -130,16 +144,18 @@ export function touchFor(world: Seen, p: Player): Touch | undefined {
       DRUMS.forEach((_, k) => {
         const at = drumAt(l, k);
         const off = ahead(p, at);
-        if (dist(p, at) < 1.75 && off < best) [best, drum] = [off, k];
+        if (off < best) [best, drum] = [off, k];
       });
-      if (drum >= 0) return { do: 'turn', vault: i, drum };
+      // The one looked at or none: never a nearer one beside it.
+      if (drum >= 0 && dist(p, drumAt(l, drum)) < 1.95) return { do: 'turn', vault: i, drum };
     }
     for (let k = 0; k < COVERS.length; k++) {
       const at = coverAt(l, k);
       const flat = COVERS[k].is === 'mat';
       if (dist(p, at) > (flat ? 1.9 : 1.85) || (ahead(p, at) > 0.8 && dist(p, at) > 0.7)) continue;
       if (!v.off[k]) return { do: 'pull', vault: i, cover: k };
-      if (k === v.under && shut(v) && world.time > v.off[k] + 2.5 && world.time > v.wet + 4) return { do: 'smear', vault: i };
+      // Not to somebody who reads them: only right up against it, and not at once.
+      if (k === v.under && shut(v) && dist(p, at) < (flat ? 0.7 : 0.95) && world.time > v.off[k] + 6 && world.time > v.wet + 4) return { do: 'smear', vault: i };
     }
   }
   return undefined;

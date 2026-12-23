@@ -4,9 +4,9 @@
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from '../sim/firstnight';
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
-import { escaping, tonight } from '../nights';
+import { nextIsland, tonight } from '../nights';
 import type { TwistName } from '../sim/twists';
-import { LOCKED, sizeFor, withLock } from '../sim/island';
+import { LOCKED, sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
 import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
@@ -122,10 +122,6 @@ const WHY = {
 /** Cannot be worked out from what it gave before. */
 const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 export { codeReady, newCode } from './proof';
-const nextIsle = (): number => {
-  const [map] = crypto.getRandomValues(new Uint32Array(1));
-  return escaping() ? withLock(map) : map;
-};
 export const cleanCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 
 const text = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, 200) : '')
@@ -821,7 +817,7 @@ export class Lobby {
   /** This room has seen the first night, or skipped it. */
   taught = false;
 
-  private isle = nextIsle();
+  private isle = nextIsland();
   private plan?: [totalSeats: number, teach: boolean];
   /** Everybody builds the next island while they wait. `standing`: one that is already there. */
   prepare(totalSeats: number, teach: boolean, standing?: number): void {
@@ -869,7 +865,7 @@ export class Lobby {
     }
     const map = this.isle;
     const [seed] = crypto.getRandomValues(new Uint32Array(1));
-    this.isle = nextIsle();
+    this.isle = nextIsland();
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
     // New dice for the match itself: nothing done here says who anybody will be.

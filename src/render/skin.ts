@@ -49,20 +49,29 @@ const LIGHT = `
   #undef RE_Direct
   #define RE_Direct RE_Direct_Person`;
 
+/** The killer's own back is no wall between him and whoever runs before him: a round hole in it, where they are in the picture
+ *  (x and y over depth), how wide, and how clear. 0 for everybody else. */
+export const HOLE = { value: new THREE.Vector4() };
+
 /** `worn` is for killers: dull skin, and dirt and scuffs on all they wear. */
 export function skinned(material: THREE.MeshStandardMaterial, worn = false): THREE.MeshStandardMaterial {
   material.defines = { ...material.defines, ...(PLAIN && { PLAIN: '' }), WORN: worn ? '1.0' : '0.0' };
   material.onBeforeCompile = (s) => {
     // In the game shade.ts tells lamps from the moon.
     const lamps = THREE.ShaderChunk.lights_pars_begin.includes('float wrap') ? '#define LAMPS' : '';
+    s.uniforms.hole = HOLE;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nflat varying float vKind;')
       .replace('#include <color_pars_vertex>', INSIDE.vertex)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;\nvKind = floor(color.a * 0.5 + 0.02);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nflat varying float vKind;')
       .replace('#include <color_pars_fragment>', INSIDE.fragment)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}${LIGHT}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;${LIGHT}`)
       .replace('#include <color_fragment>', `
+        ${worn ? `if (hole.w > 0.0) {
+          float open = hole.w * smoothstep(1.0, 0.55, length((vViewPosition.xy / vViewPosition.z - hole.xy) * vec2(1.0, 0.72)) / hole.z);
+          if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < open) discard;
+        }` : ''}
         float kind = vKind;
         vec3 paint = saturate(vColor.rgb);
         bool flesh = kind == 1.0, cloth = kind == 2.0, hide = kind == 3.0, metal = kind == 4.0, glow = kind == 5.0, hair = kind == 6.0, gloss = kind == 7.0;

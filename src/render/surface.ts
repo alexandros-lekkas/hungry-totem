@@ -12,6 +12,19 @@ export const WIND = { value: 0 };
 export const HEARTH = { value: new THREE.Vector4(0, -999, 0, 0) };
 /** Whom the camera follows, x and z. Plants between the two make way. */
 export const SEEN = { value: new THREE.Vector2() };
+/** Does a plant that stands here make way for the camera? The same sum as in the shader below, without what it does for others. */
+export function makesWay(x: number, z: number, cam: { x: number; z: number }): boolean {
+  const [gx, gz] = [SEEN.value.x - cam.x, SEEN.value.y - cam.z];
+  const reach = gx * gx + gz * gz;
+  let off = Math.hypot(x - cam.x, z - cam.z);
+  if (reach > 1) {
+    const along = Math.min(1, Math.max(0, ((x - cam.x) * gx + (z - cam.z) * gz) / reach));
+    off = Math.min(Math.max(off - 0.3, off * 0.55), Math.hypot(cam.x + gx * along - x, cam.z + gz * along - z) * (0.4 + 0.35 * along * along) + 0.1);
+  }
+  return off < 1;
+}
+/** Somebody else you must not lose behind a leaf: x, z and how much (0 is nobody). */
+export const FACED = { value: new THREE.Vector3() };
 
 /** Phones and weak computers draw a simpler version. */
 export { PLAIN } from './quality';
@@ -27,7 +40,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
-    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, hearth: HEARTH, treads: TREADS });
+    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, faced: FACED, hearth: HEARTH, treads: TREADS });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 vRest;
         varying float vUp;
@@ -36,6 +49,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         varying float vRoom;
         uniform float wind;
         uniform vec2 seen;
+        uniform vec3 faced;
         uniform vec4 treads[4];
         #ifdef LAND
           attribute vec4 soil;
@@ -85,7 +99,15 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               // From behind, so do those that stand between the camera and whom it follows.
               vec2 gap = seen - cameraPosition.xz;
               float reach = dot(gap, gap);
-              if (reach > 1.0) off = min(max(off - 0.3, off * 0.55), length(cameraPosition.xz + gap * clamp(dot(root.xz - cameraPosition.xz, gap) / reach, 0.0, 1.0) - root.xz) + 0.1);
+              if (reach > 1.0) {
+                float along = clamp(dot(root.xz - cameraPosition.xz, gap) / reach, 0.0, 1.0);
+                off = min(max(off - 0.3, off * 0.55), length(cameraPosition.xz + gap * along - root.xz) * mix(0.4, 0.75, along * along) + 0.1);
+                if (faced.z > 0.0) {
+                  vec2 to = faced.xy - cameraPosition.xz;
+                  float at = clamp(dot(root.xz - cameraPosition.xz, to) / max(dot(to, to), 0.01), 0.0, 1.0);
+                  off = min(off, length(cameraPosition.xz + to * at - root.xz) * 0.6 + 0.1 + 2.0 * (1.0 - faced.z));
+                }
+              }
               if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
               else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz) * (reach > 1.0 ? 0.3 : 1.0))));
             #endif
@@ -96,6 +118,20 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             #if defined(USE_INSTANCING) && !defined(LAND)
               ${TREAD_GLSL}
               ${EYES_GLSL}
+              // A long leaf of a plant that stands well aside bows down where it would cross somebody you must see.
+              if (reach > 1.0) {
+                mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
+                vec3 tip = m * transformed;
+                vec2 here = root.xz + tip.xz - cameraPosition.xz;
+                float at = dot(here, gap) / reach;
+                float bows = (1.0 - smoothstep(0.45, 0.95, length(here - gap * at))) * smoothstep(-0.1, 0.1, at) * (1.0 - smoothstep(1.02, 1.12, at));
+                if (faced.z > 0.0) {
+                  vec2 to = faced.xy - cameraPosition.xz;
+                  at = dot(here, to) / max(dot(to, to), 0.01);
+                  bows = max(bows, faced.z * (1.0 - smoothstep(0.6, 1.1, length(here - to * at))) * smoothstep(-0.1, 0.1, at) * (1.0 - smoothstep(0.95, 1.1, at)));
+                }
+                if (bows > 0.0) transformed -= transpose(m) * vec3(0.0, max(0.0, tip.y) * 0.8 * bows * (1.0 - smoothstep(2.0, 3.2, tip.y)), 0.0) / dot(m[1], m[1]);
+              }
             #endif
           }
         #endif`);

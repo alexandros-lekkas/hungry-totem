@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Eye } from '../src/render/camera';
 import type { Player, World } from '../src/sim/game';
-import { BLOCKS, DECOR, buildIsland, floorAt, landHeight, makeRng, sizeFor, solidsAt, type Solid } from '../src/sim/island';
+import { BLOCKS, DECOR, LOCKS, SPOTS, buildIsland, floorAt, landHeight, makeRng, sizeFor, solidsAt, withLock, type Solid } from '../src/sim/island';
+import { CAGE, fromHouse, toHouse } from '../src/sim/vaulthouse';
+import { drumAt } from '../src/sim/vaults';
 
 const gap = (o: Solid, x: number, y: number, z: number) => {
   const [dx, dz] = [x - o.x, z - o.z];
@@ -45,6 +47,33 @@ describe.each([3, 8])('island %i', (map) => {
       }
     }
   });
+  it('never looks in or out through a window', () => {
+    const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
+    const eye = new Eye(cam);
+    let looked = 0;
+    for (const s of SPOTS) for (const g of s.gaps) {
+      if (g.y0 < 0.6 || g.y0 > 1.4) continue;
+      const [sn, cs] = [Math.sin(s.turn), Math.cos(s.turn)];
+      for (const off of [-1.4, -0.7, 0.7, 1.4]) {
+        const [a, b] = g.side ? [g.x + off, g.z] : [g.x, g.z + off];
+        const [x, z] = [s.x + a * cs + b * sn, s.z - a * sn + b * cs];
+        const y = floorAt(x, z, s.y + g.y0 - 0.6, 0.3).y;
+        if (!free(x, y, z, 0.3)) continue;
+        const world = { players: [stand(x, z, y)] } as unknown as World;
+        eye.begin();
+        for (let i = 0; i < 90; i++) {
+          eye.update(world, 0, { yaw: (i / 90) * Math.PI * 2, pitch: 0.1, first: false }, undefined, 0, 1 / 30, i / 30);
+          const [dx, dz] = [cam.position.x - s.x, cam.position.z - s.z];
+          const [u, v] = [dx * cs - dz * sn, dx * sn + dz * cs];
+          const [along, through] = g.side ? [v - g.z, u - g.x] : [u - g.x, v - g.z];
+          const cut = Math.abs((along * off) / (off - through));
+          if (through * off < 0 && cut < g.width / 2 - 0.05) throw new Error(`${s.kind} ${s.x.toFixed(1)} ${s.z.toFixed(1)} from ${off}: ${through.toFixed(2)}`);
+        }
+        looked++;
+      }
+    }
+    expect(looked).toBeGreaterThan(20);
+  });
   it('makes the dot true from behind: your own body aims at whoever is under it', () => {
     const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
     const eye = new Eye(cam);
@@ -74,5 +103,50 @@ describe.each([3, 8])('island %i', (map) => {
       expect(Math.abs(off)).toBeLessThan(0.3);
     }
     expect(seen).toBeGreaterThan(30);
+  });
+});
+
+describe('the house with the cage', () => {
+  beforeAll(() => buildIsland(withLock(7), sizeFor(5)));
+  const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
+  it('stays in the cage with you', () => {
+    const eye = new Eye(cam);
+    const l = LOCKS[0];
+    for (const [x, z] of [[2.4, -1.5], [3.1, -1.6], [3.9, -1.4], [3.9, -2.2], [4.1, -3], [2.4, -2.9]]) {
+      const world = { players: [stand(fromHouse(l, x, z).x, fromHouse(l, x, z).z, l.y)] } as unknown as World;
+      eye.begin();
+      for (let i = 0; i < 160; i++) {
+        eye.update(world, 0, { yaw: (i / 80) * Math.PI * 2, pitch: Math.sin(i / 11) * 0.5, first: false }, undefined, 0, 1 / 30, i / 30);
+        const c = toHouse(l, cam.position);
+        expect(c.x).toBeGreaterThan(CAGE.left);
+        expect(c.x).toBeLessThan(CAGE.right);
+        expect(c.z).toBeGreaterThan(CAGE.back);
+        expect(c.z).toBeLessThan(CAGE.front);
+      }
+    }
+  });
+  it('stands still before the drums, straight in front of all three', () => {
+    const eye = new Eye(cam);
+    const l = LOCKS[0];
+    const drums = { ...drumAt(l, 1), turn: l.turn };
+    const spot = new THREE.Vector3();
+    const p = stand(0, 0, l.y);
+    for (let i = 0; i < 300; i++) {
+      // Shuffling about before it, looking from one to the next, and at times just past the edge of what E would turn.
+      const at = fromHouse(l, 0.95 + Math.sin(i / 25) * 0.6, 0.35 + Math.sin(i / 17) * 0.35);
+      Object.assign(p, at);
+      eye.regard = i % 20 < 14 ? drums : undefined;
+      const yaw = Math.atan2(drums.x - p.x, drums.z - p.z) + Math.sin(i / 13) * 0.4;
+      eye.update({ players: [p] } as unknown as World, 0, { yaw, pitch: 0.15, first: false }, undefined, 0, 1 / 30, i / 30);
+      if (i === 60) spot.copy(cam.position);
+      // Looking at the middle one from the side, that is where the dot is.
+      if (i > 60) {
+        const to = cam.getWorldDirection(new THREE.Vector3());
+        expect(Math.abs(Math.atan2(to.x, to.z) - Math.atan2(drums.x - cam.position.x, drums.z - cam.position.z) - Math.sin(i / 13) * 0.4)).toBeLessThan(0.12);
+      }
+      if (i > 60) expect(spot.distanceTo(cam.position)).toBeLessThan(0.3);
+    }
+    const c = toHouse(l, cam.position);
+    expect(Math.abs(c.x - 0.95)).toBeLessThan(0.05);
   });
 });

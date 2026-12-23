@@ -101,8 +101,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       const on = { kind: 'vault', id: touch.vault * 10 + (touch.do === 'turn' ? touch.drum : touch.do === 'pull' ? 3 + touch.cover : 6) } as const;
       if (touch.do === 'turn') return { key: 'E', on, at: { ...drumAt(l, touch.drum), y: l.y + 1.72 }, does: 'turn', text: 'Turn' };
       if (touch.do === 'pull') return { key: 'E', on, at: coverAt(l, touch.cover), does: 'pull', lesson: 'cover', text: 'Pull it off' };
-      // Anybody could. It says so only to somebody who stays and looks at it.
-      return { key: 'E', on, at: { ...coverAt(l, world.vaults![touch.vault].under), y: l.y + 1 }, does: 'smudge', hold: true, extra: true, dark: true, share: p.hold / SMEAR, text: 'Hold to paint over it' };
+      // Anybody may, so it looks like anything else one can do. Only on the traitor's own screen has it their colour.
+      return { key: 'E', on, at: { ...coverAt(l, world.vaults![touch.vault].under), y: l.y + 1 }, does: 'smudge', hold: true, extra: true, dark: p.role === 'traitor' && !p.caught, share: p.hold / SMEAR, text: 'Hold to paint over it' };
     }
     const blow = held ? undefined : blowAt(world, p);
     // Shut in, or a lock that has begun to give way: only then is hitting it worth a sign.

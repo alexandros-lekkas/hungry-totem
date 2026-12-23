@@ -301,7 +301,7 @@ export class Game {
     };
     if (twist) this.world.twist = firstTwist(twist, this.world.items);
     if (LOCKS.length) {
-      this.world.vaults = firstVaults(this.world.items, () => this.rng());
+      this.world.vaults = firstVaults(this.world.items, map);
       this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
     }
     this.world.nests = firstNests(this.world);

@@ -17,8 +17,8 @@ import { Loading } from './loading';
 import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
-import { escaping, nightOver, toLearn, tonight } from './nights';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
+import { begun, escaping, nextIsland, nightOver, toLearn, tonight } from './nights';
 import type { TwistName } from './sim/twists';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
@@ -146,6 +146,7 @@ async function play(next: Session): Promise<void> {
   next.frame(1);
   if (mended) return;
   next.takeEvents();
+  begun(next.world);
   playing = true;
   finished = false;
   const mine = next.world.players[next.me];
@@ -189,7 +190,7 @@ async function play(next: Session): Promise<void> {
 
 /** The island already standing behind the menu, for the first practice. */
 let spare: number | undefined;
-const anyMap = () => { const one = map() ?? crypto.getRandomValues(new Uint32Array(1))[0]; return escaping() ? withLock(one) : one; };
+const anyMap = () => { const asked = map(); return asked === undefined ? nextIsland() : escaping() ? withLock(asked) : asked; };
 /** How often a match has been asked for. */
 let asked = 0;
 /** An island for that match is being built. */
@@ -654,7 +655,7 @@ if (invited.length === 5) {
   }
 } else void comeback.listen();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ studio, idleInput, session, lobby, controls, view, stage, voice, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp(), 200);
 // The copy for playing offline is the whole game: on a slow line it waits until the menu and its people have come.

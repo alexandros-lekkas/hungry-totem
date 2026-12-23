@@ -1,4 +1,7 @@
 /** Which twist the next match gets. The host chooses; whoever is new here first learns the game without one. */
+import { withLock } from './sim/island';
+import { planOf } from './sim/vaults';
+import type { World } from './sim/game';
 import { LIVE, drawTwist, isTwist, type TwistName } from './sim/twists';
 
 /** Matches without a twist for somebody new. */
@@ -25,6 +28,40 @@ export function nightOver(): void {
 
 /** `?escape` in the host's address: the fuel can stands in a locked house. Guests learn it from the island's number. */
 export const escaping = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).has('escape');
+
+/** Where the signs were hidden and what they said: in the match last begun here, and in the last island chosen for one. */
+type Secret = { under: number; answer: string };
+const secretOf = (v: { under: number; answer: number[] }): Secret => ({ under: v.under, answer: v.answer.join() });
+let chosen: Secret | undefined;
+let played: Secret | undefined;
+export function begun(world: Pick<World, 'vaults'>): void {
+  const [v] = world.vaults ?? [];
+  if (!v) return;
+  played = secretOf(v);
+  try {
+    localStorage.setItem('lock', JSON.stringify(played));
+  } catch {
+    // Then this page alone remembers it.
+  }
+}
+/** A number for the next island. With a lock it is one whose hiding place and answer are not those of last time. */
+export function nextIsland(): number {
+  const any = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  if (!escaping()) return any();
+  try {
+    played ??= JSON.parse(localStorage.getItem('lock') ?? 'null') ?? undefined;
+  } catch {
+    // Unreadable is as good as none.
+  }
+  let map = withLock(any());
+  for (let tries = 0; tries < 80; tries++) {
+    const now = secretOf(planOf(map));
+    if (![played, chosen].some((o) => o && (o.under === now.under || o.answer === now.answer))) break;
+    map = withLock(any());
+  }
+  chosen = secretOf(planOf(map));
+  return map;
+}
 
 /** `?twist=drop` asks for one, for tests and pictures. */
 const asked = (): TwistName | undefined => {

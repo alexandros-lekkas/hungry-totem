@@ -24,6 +24,12 @@ const SCENES = {
   side: ['', [2.2, 0.1], [0.95, -1, 0.15]],
   left: ['', [-0.5, 0.2], [0.95, -1, 0.15]],
   far: ['', [0.95, 0.65], [0.95, -1, 0.1]],
+  hand0: ['', [0.95, 0.2], [0.42, -1, 0.15]],
+  hand1: ['', [0.95, 0.2], [0.95, -1, 0.15]],
+  hand2: ['', [0.95, 0.2], [1.48, -1, 0.15]],
+  matside: ['v.under = 2; v.off[2] = w.time;', [0.1, 0.75], [-1.5, 0.75, 0.6]],
+  matback: ['v.under = 2; v.off[2] = w.time;', [-1.5, -0.9], [-1.5, 0.75, 0.6]],
+  smear: ['v.under = 0; v.off[0] = w.time - 9;', [-3.72, 0.3], [-4.34, 0.3, 0.05]],
   gate: ['', [2.6, 0.6], [3.1, -2.4, 0.2]],
   cloth: ['', [-2.7, 0.3], [-4.34, 0.3, 0.05]],
   picture: ['', [-2.1, 1.9], [-2.1, 3.34, 0]],
@@ -92,6 +98,15 @@ try {
     const file = join(out, `${name}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 92 });
     files.push(file);
+    // What is lit has to be what turns, and the sign hangs over it.
+    if (name.startsWith('hand')) {
+      const was = await page.evaluate(() => { const c = window.game().view.vaults.cages[0], v = window.game().view; return { lit: c.chosen.map((o) => o.value > 0.5), arrows: c.arrows.map((a) => { const p = a.getWorldPosition(a.position.clone()); return Math.round(v.spot(p.x, p.y, p.z).x); }), drums: [...t.world().vaults[0].drums] }; });
+      const sign = await page.evaluate(() => { const b = [...document.querySelectorAll('#hints *, #signs *, body *')].find((e) => e.textContent.trim() === 'E' && e.getBoundingClientRect().width > 5); const r = b?.getBoundingClientRect(); return r && Math.round(r.x + r.width / 2); });
+      await page.keyboard.press('KeyE', { delay: 60 });
+      await page.waitForTimeout(500);
+      const now = await page.evaluate(() => [...t.world().vaults[0].drums]);
+      console.log('  lit', was.lit.indexOf(true), 'turned', now.findIndex((s, k) => s !== was.drums[k]), 'arrows at', was.arrows.join(), 'sign at', sign);
+    }
     const cost = await page.evaluate(() => { const s = window.game().view.stats; return [s.calls, s.triangles]; });
     console.log(name, info, cost.join(' '));
   }
