@@ -20,7 +20,10 @@ import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
 import { Tutorial } from './tutorial';
-import { icon, range, shake, slots } from './ui';
+import { padMenu } from './padmenu';
+import { follow, hush, settings, silent } from './settings';
+import { SettingsBoard } from './settings-board';
+import { icon, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
 import { Comeback } from './comeback';
@@ -35,7 +38,7 @@ try {
   $('note').textContent = 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try another browser.';
   throw error;
 }
-await Promise.all([physicsReady, codeReady]);
+await codeReady;
 const hud = new Hud();
 hud.see = (x, y, z) => view.spot(x, y, z);
 const sound = new Sound();
@@ -157,6 +160,8 @@ async function play(next: Session): Promise<void> {
   // Let the loading picture appear before the heavy work starts.
   loading = true;
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)));
+  // Whoever is in a match may have to run it when the host leaves.
+  await physicsReady;
   if (session !== next) return;
   await view.begin(next.world, next.me).catch((error) => {
     if (session === next) showMenu('home', 'The match could not start. Reload the page.');
@@ -183,7 +188,8 @@ let asked = 0;
 /** An island for that match is being built. */
 let raising = false;
 /** Builds an island a few milliseconds at a time, so that the page never stands still. The match that follows finds it ready. */
-function raiseIsland(isle: number, size: number): Promise<void> {
+async function raiseIsland(isle: number, size: number): Promise<void> {
+  await physicsReady;
   let from = performance.now();
   return prepareIsland(isle, size, async () => {
     if (performance.now() - from < 8) return;
@@ -407,6 +413,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // Whoever made the room and closed the tab makes it again, with the match that was on.
   const hosting = made || isHost(code, key);
   const old = hosting ? keptMatch(code, key) : undefined;
+  // A match that was on goes on at once.
+  if (old) await physicsReady;
+  if (turn !== entering) return;
   lobby?.close();
   codeTiles.show(code);
   fillRoom([member()]);
@@ -553,33 +562,19 @@ $('again').onclick = () => {
     showMenu('lobby');
   }
 };
-function hush(on: boolean): void {
-  sound.mute(on);
-  localStorage.setItem('mute', on ? '1' : '');
-  for (const id of ['sound', 'hush']) $(id).setAttribute('aria-pressed', String(!on));
-}
+controls.onMenu = padMenu;
+const settingsBoard = new SettingsBoard(controls.touch);
+$('gear').innerHTML = icon('gear');
+$('gear').onclick = $('tune').onclick = () => settingsBoard.open();
 $('sound').innerHTML = $('hush').innerHTML = icon('sound');
-hush(localStorage.getItem('mute') === '1');
-$('sound').onclick = $('hush').onclick = () => hush(!sound.muted);
-const viewButton = () => {
-  $('viewpoint').innerHTML = icon(controls.first ? 'view' : 'body');
-  $('viewpoint').title = controls.first ? 'First person' : 'Third person';
-  $('viewpoint').setAttribute('aria-label', $('viewpoint').title);
-};
-controls.onView = viewButton;
-$('viewpoint').onclick = () => controls.setFirst(!controls.first);
-viewButton();
-const sense = $<HTMLInputElement>('sense');
-sense.value = localStorage.getItem('sense') ?? '1';
-sense.oninput = () => {
-  controls.sense = Number(sense.value) || 1;
-  localStorage.setItem('sense', sense.value);
-};
-range(sense);
-$('speed').firstElementChild!.innerHTML = icon(controls.touch ? 'look-finger' : 'look');
+$('sound').onclick = $('hush').onclick = () => hush(!silent());
+follow(() => {
+  sound.levels(settings.sounds, settings.music);
+  for (const id of ['sound', 'hush']) $(id).setAttribute('aria-pressed', String(!silent()));
+  fillKeys();
+});
 // Beside the way out it needs no board of its own.
 document.querySelector('#lobby .voice')?.classList.add('round');
-sense.dispatchEvent(new Event('input'));
 fillKeys();
 watchSelf();
 addEventListener('keydown', (e) => {

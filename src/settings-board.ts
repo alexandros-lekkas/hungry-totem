@@ -1,0 +1,239 @@
+/** The board people choose their settings on, the same one from the menu and from the pause. What they choose is in settings.ts. */
+import './settings.css';
+import { nudge } from './padmenu';
+import { quality, type Choice } from './render/quality';
+import { DEEDS, RANGE, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
+import { icon, range } from './ui';
+
+const NAMES: Record<Deed, string> = {
+  KeyW: 'Forward', KeyS: 'Back', KeyA: 'Left', KeyD: 'Right', ShiftLeft: 'Run', Space: 'Jump', Click: 'Hit', Grab: 'Grab',
+  KeyE: 'Use', KeyF: 'Feed', KeyG: 'Drop', KeyL: 'Lantern', Tab: 'Map', KeyV: 'View', KeyB: 'Emotes', KeyT: 'Talk',
+};
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', html = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, innerHTML: html });
+
+type Sliders = keyof typeof RANGE;
+
+export class SettingsBoard {
+  readonly box = Object.assign(make('div', 'screen'), { id: 'settings', hidden: true });
+  private main = make('div', 'board sets');
+  private keys = make('div', 'board sets keys');
+  private out = make('button', 'btn round', icon('back'));
+  /** Each row brings its control back to what is chosen. */
+  private rows: (() => void)[] = [];
+  /** The key that waits for a new one. */
+  private asks?: Deed;
+  private from?: Element | null;
+  private mics: MediaDeviceInfo[] = [];
+
+  constructor(private touch: boolean) {
+    // All rows directly in the board, so that its seams run between them.
+    this.main.append(
+      this.slider(touch ? 'finger' : 'look', touch ? 'Look speed' : 'Mouse speed'),
+      this.toggle('Invert up and down', () => settings.flip, (on) => choose('flip', on)),
+      this.pick('View', [['yes', 'First person'], ['no', 'Third person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
+      this.slider('fov', 'Field of view'),
+      this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
+      this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => quality.choice, (v) => quality.choose(v as Choice)),
+      this.slider('light', 'Brightness'),
+    );
+    this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone());
+    // A phone is full screen by itself where it can be.
+    if (!touch && document.fullscreenEnabled) {
+      this.main.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
+      document.addEventListener('fullscreenchange', () => this.show());
+    }
+    const foot = make('div', 'row');
+    if (!touch) foot.append(Object.assign(make('button', 'btn', 'Keys'), { id: 'rekey', onclick: () => this.turn(true) }));
+    foot.append(this.fresh());
+    this.main.append(foot);
+    this.fillKeys();
+    this.out.ariaLabel = 'Back';
+    this.out.onclick = () => this.back();
+    this.box.append(this.main, this.keys, this.out);
+    this.keys.hidden = true;
+    document.body.append(this.box);
+    for (const b of this.box.querySelectorAll('button')) b.type = 'button';
+    this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !this.asks && !e.button) this.close(); });
+    // Before the game hears of it.
+    addEventListener('keydown', (e) => this.key(e), { capture: true });
+    addEventListener('mousedown', (e) => this.mouse(e), { capture: true });
+    addEventListener('mouseup', (e) => { if (!this.box.hidden && e.button > 2) e.preventDefault(); });
+    follow(() => { if (!this.box.hidden) this.show(); });
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.listen());
+  }
+
+  get isOpen(): boolean { return !this.box.hidden; }
+
+  open(): void {
+    this.from = document.activeElement;
+    this.box.hidden = false;
+    this.turn(false);
+    void this.listen();
+  }
+  close(): void {
+    if (this.box.hidden) return;
+    this.ask();
+    this.box.hidden = true;
+    (this.from as HTMLElement | null)?.focus?.();
+  }
+  /** One step back: from the keys to the board, from the board to where you came from. */
+  back(): void {
+    if (this.asks) this.ask();
+    else if (!this.keys.hidden) this.turn(false);
+    else this.close();
+  }
+
+  private turn(keys: boolean): void {
+    this.keys.hidden = !keys;
+    this.main.hidden = keys;
+    this.box.scrollTop = 0;
+    this.show();
+  }
+  private show(): void {
+    for (const row of this.rows) row();
+  }
+
+  // --- Rows ------------------------------------------------------------------------------------------------------
+
+  private slider(key: Sliders, name: string): HTMLElement {
+    const row = make('label', 'set', `<span>${name}</span>`);
+    const [min, max] = RANGE[key];
+    // Speeds are felt in steps of so many times faster, so the middle is the speed everybody starts with.
+    const speed = key === 'look' || key === 'finger';
+    const input = Object.assign(make('input', 'range'), { type: 'range', min: speed ? '-1' : String(min), max: speed ? '1' : String(max), step: 'any' });
+    input.id = `set-${key}`;
+    const bar = range(input);
+    const [to, of] = speed
+      ? [(v: number) => (v < 0 ? min ** -v : max ** v), (v: number) => (v < 1 ? -Math.log(v) / Math.log(min) : Math.log(v) / Math.log(max))]
+      : [(v: number) => v, (v: number) => v];
+    input.addEventListener('input', () => choose(key, to(Number(input.value))));
+    // Arrow keys go in steps one can see.
+    input.addEventListener('keydown', (e) => {
+      const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+      if (!way) return;
+      e.preventDefault();
+      nudge(input, way);
+    });
+    this.rows.push(() => {
+      const at = of(settings[key] as number);
+      if (Math.abs(Number(input.value) - at) > 1e-6) input.value = String(at);
+      bar.show();
+    });
+    row.append(input);
+    return row;
+  }
+
+  private toggle(name: string, is: () => boolean, set: (on: boolean) => void): HTMLElement {
+    return this.pick(name, [['off', 'Off'], ['on', 'On']], () => (is() ? 'on' : 'off'), (v) => set(v === 'on'));
+  }
+
+  private pick(name: string, all: [value: string, name: string][], is: () => string, set: (value: string) => void): HTMLElement {
+    const row = make('div', 'set', `<span>${name}</span>`);
+    const picks = make('div', 'picks');
+    picks.setAttribute('role', 'radiogroup');
+    picks.ariaLabel = name;
+    for (const [value, words] of all) {
+      const one = make('label');
+      const input = Object.assign(make('input'), { type: 'radio', name: `set-${name}`, value, onchange: () => { set(value); this.show(); } });
+      one.append(input, make('span', '', words));
+      picks.append(one);
+      this.rows.push(() => (input.checked = is() === value));
+    }
+    row.append(picks);
+    return row;
+  }
+
+  private talk(): HTMLElement {
+    const row = this.pick('Microphone', [['open', 'Always on'], ['push', '']], () => (settings.push ? 'push' : 'open'), (v) => choose('push', v === 'push'));
+    const push = row.querySelectorAll('.picks span')[1];
+    this.rows.push(() => (push.innerHTML = this.touch ? 'Hold' : `Hold <kbd class="key small">${capOf('KeyT', icon)}</kbd>`));
+    return row;
+  }
+
+  /** Which one, when there are several. The browser names them only to a page that may use them. */
+  private microphone(): HTMLElement {
+    const row = make('div', 'set mics', '<button class="btn round" aria-label="Previous microphone"></button><span></span><button class="btn round" aria-label="Next microphone"></button>');
+    const [last, name, next] = [...row.children] as [HTMLButtonElement, HTMLElement, HTMLButtonElement];
+    last.innerHTML = icon('left');
+    next.innerHTML = icon('right');
+    const at = () => Math.max(0, this.mics.findIndex((m) => m.deviceId === settings.mic));
+    const step = (way: number) => choose('mic', this.mics[(at() + way + this.mics.length) % this.mics.length].deviceId);
+    last.onclick = () => step(-1);
+    next.onclick = () => step(1);
+    this.rows.push(() => {
+      row.hidden = this.mics.length < 2;
+      // "Headset (Jabra Link 380) (0b0e:24c8)": the numbers help nobody.
+      name.textContent = this.mics[at()]?.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, '') ?? '';
+      // Too long a name ends at a word.
+      while (name.scrollWidth > name.clientWidth && name.textContent.includes(' ')) name.textContent = name.textContent.replace(/[\s(,-]*\s\S*$/, '');
+    });
+    return row;
+  }
+  private async listen(): Promise<void> {
+    const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []);
+    this.mics = (all ?? []).filter((d) => d.kind === 'audioinput' && d.label && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    if (this.isOpen) this.show();
+  }
+
+  /** The first press only asks, because it also takes back every key. */
+  private fresh(): HTMLElement {
+    const b = make('button', 'btn out', 'Reset');
+    let sure = 0;
+    const calm = () => { clearTimeout(sure); sure = 0; b.textContent = 'Reset'; b.classList.remove('sure'); };
+    b.onclick = () => {
+      if (sure) { calm(); quality.choose('auto'); return reset(); }
+      b.textContent = 'Sure?';
+      b.classList.add('sure');
+      sure = window.setTimeout(calm, 3000);
+    };
+    return b;
+  }
+
+  // --- Keys --------------------------------------------------------------------------------------------------------
+
+  private fillKeys(): void {
+    for (const d of DEEDS) {
+      const b = make('button', 'set', `<span>${NAMES[d]}</span><kbd class="key"></kbd>`);
+      b.dataset.deed = d;
+      b.onclick = () => { if (this.asks !== d) this.ask(d); };
+      this.keys.append(b);
+      this.rows.push(() => {
+        b.lastElementChild!.innerHTML = this.asks === d ? '?' : capOf(d, icon);
+        b.classList.toggle('asks', this.asks === d);
+      });
+    }
+  }
+  private ask(d?: Deed): void {
+    this.asks = d;
+    this.show();
+  }
+  private take(code: string): void {
+    const d = this.asks;
+    if (!d || !usable(code)) return;
+    this.asks = undefined;
+    moveKey(d, code);
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (this.box.hidden) return;
+    if (this.asks) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape') this.ask();
+      else if (!e.repeat) this.take(e.code);
+    } else if (e.code === 'Escape' && !e.repeat) {
+      e.stopImmediatePropagation();
+      this.back();
+    }
+  }
+  private mouse(e: MouseEvent): void {
+    if (this.box.hidden) return;
+    if (e.button) e.preventDefault();
+    if (!this.asks) return;
+    // The left button counts on the key that waits. Anywhere else it means something else.
+    const here = (e.target as Element).closest<HTMLElement>('[data-deed]')?.dataset.deed === this.asks;
+    if (e.button === 0 && !here) return this.ask();
+    e.stopImmediatePropagation();
+    this.take(['Click', 'Mouse1', 'Grab', 'Mouse3', 'Mouse4'][e.button] ?? '');
+  }
+}

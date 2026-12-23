@@ -85,6 +85,8 @@ const FLOOR = -62;
 
 export class Mixer {
   readonly bus: Record<Bus, GainNode>;
+  /** What people chose themselves. The buses stay free for ducking. */
+  private chosen: { sounds: GainNode; music: GainNode };
   private muffle: BiquadFilterNode;
   private thin: BiquadFilterNode;
   private volume: GainNode;
@@ -118,12 +120,16 @@ export class Mixer {
     this.air = gain();
     this.door = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 15000, Q: 0.4 });
     this.air.connect(this.door).connect(this.bus.world);
-    this.bus.world.connect(this.muffle).connect(this.thin).connect(sum);
-    this.bus.body.connect(sum);
-    this.bus.pulse.connect(sum);
+    this.chosen = { sounds: gain(), music: gain() };
+    const { sounds, music } = this.chosen;
+    sounds.connect(sum);
+    music.connect(sum);
+    this.bus.world.connect(this.muffle).connect(this.thin).connect(sounds);
+    this.bus.body.connect(sounds);
+    this.bus.pulse.connect(sounds);
     // Below this a small speaker only shakes.
-    this.bus.music.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 45, Q: 0.6 })).connect(sum);
-    this.bus.ui.connect(sum);
+    this.bus.music.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 45, Q: 0.6 })).connect(music);
+    this.bus.ui.connect(sounds);
     // The browser's compressor turns itself up to make good what it takes away. `trim` undoes that.
     const limit = new DynamicsCompressorNode(ctx, { threshold: -14, knee: 8, ratio: 14, attack: 0.002, release: 0.16 });
     const trim = gain(db(-3));
@@ -158,6 +164,12 @@ export class Mixer {
   /** Overall volume. Never jumps, because a jump is a click. */
   loud(to: number, seconds = 0.08): void {
     this.volume.gain.setTargetAtTime(to, this.now, seconds / 3);
+  }
+
+  /** From 0 to 1, as a slider feels: half of it sounds about half as loud. */
+  levels(sounds: number, music: number): void {
+    this.chosen.sounds.gain.setTargetAtTime(sounds ** 1.7, this.now, 0.03);
+    this.chosen.music.gain.setTargetAtTime(music ** 1.7, this.now, 0.03);
   }
 
   /** The whole world heard from inside a barrel, or from the floor, or from beyond the grave. */
@@ -213,7 +225,7 @@ export class Mixer {
     this.indoors = indoors;
     this.door.frequency.setTargetAtTime(15000 * (1400 / 15000) ** indoors, this.now, 0.3);
     this.wet.night.gain.setTargetAtTime((1 - indoors) * open, this.now, 0.3);
-    this.wet.room.gain.setTargetAtTime(1.8 * indoors, this.now, 0.3);
+    this.wet.room.gain.setTargetAtTime(3.3 * indoors, this.now, 0.3);
   }
 
   add(name: string, take: number, wave: Wave, rate = RATE): void {
@@ -377,7 +389,7 @@ export class Mixer {
     const edge = clamp01((v.far - d) / (v.far * 0.35));
     let gain = (v.near / Math.max(v.near, d)) ** 1.15 * edge * edge * (3 - 2 * edge);
     // The high end goes first, as it does through night air.
-    let tune = 15000 / (1 + (d / 10) ** 1.6);
+    let tune = 15000 / (1 + (d / 9) ** 1.9);
     if (d > 2.5 && gain > 0.003) {
       if (this.now - v.wallAt > 0.25 || v.wallAt < 0) {
         const first = v.wallAt < 0;
@@ -396,10 +408,11 @@ export class Mixer {
     const side = (-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / flat;
     const ahead = (dx * Math.sin(ear.yaw) + dz * Math.cos(ear.yaw)) / flat;
     // Sixteen decibels between the ears at most: a head never leaves one ear with nothing, and on headphones that would feel broken.
-    const pan = side * 0.82 * clamp01(flat / 2);
+    // What never stops is given less of it: a fire at your elbow would press on one ear for minutes.
+    const pan = side * (v.loop ? 0.55 * clamp01(flat / 6) : 0.8 * clamp01(flat / 2));
     // Behind you it is duller and a little quieter, as ears make it.
     if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune = Math.min(tune * (1 - 0.78 * back), 15000 * 0.1 ** back); gain *= 1 - 0.4 * back; }
-    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.8 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
+    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 1.15 * clamp01(d / 40) + 0.2 * v.wall + 0.3 * this.indoors };
   }
 
   /** Follows moving sounds and moving ears. Call it about twenty times a second. */

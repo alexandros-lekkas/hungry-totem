@@ -215,16 +215,22 @@ const carved = ([cx, cy, cz]: V, [rx, ry, rz]: V, seed: number, soft: number): C
     const n = new THREE.Vector3(sin(a), i === 0 ? 2.6 : i < 4 ? 1 : i % 3 ? 0.02 + 0.3 * rand(i + seed + 9) : 0.55, cos(a)).normalize();
     return [n.x / rx, n.y / ry, n.z / rz, Math.hypot(n.x / rx, n.y / ry, n.z / rz), (i ? 0.6 : 0.64) + 0.16 * rand(i + seed + 30)] as const;
   });
+  // One plain list: this runs a million times while the menu comes up.
+  const flat = Float64Array.from(faces.flat());
   const shape = (x: number, y: number, z: number) => {
     let d = lump(x, y, z);
-    for (const [a, b, c, l, far] of faces) d = blunt(d, ((x - cx) * a + (y - cy) * b + (z - cz) * c - far) / l, soft);
+    for (let i = 0; i < flat.length; i += 5) d = blunt(d, ((x - cx) * flat[i] + (y - cy) * flat[i + 1] + (z - cz) * flat[i + 2] - flat[i + 4]) / flat[i + 3], soft);
     return d;
   };
   return Object.assign(shape, { faces: faces.map(([a, b, c]) => new THREE.Vector3(a, b, c).normalize()) });
 };
 /** Stone lumps with a thick soft coat of moss running down from the top. How much moss there is goes into the pattern number, and the shader draws its edge. */
 function mossy(lumps: Carved[], color: string, coat: number, from: number, lo: V, hi: V, cell: number, crowd: number): THREE.BufferGeometry {
-  const stone: Shape = (x, y, z) => lumps.reduce((d, f) => Math.min(d, f(x, y, z)), 1e9);
+  const stone: Shape = (x, y, z) => {
+    let d = 1e9;
+    for (let i = 0; i < lumps.length; i++) d = Math.min(d, lumps[i](x, y, z));
+    return d;
+  };
   const w = 6.4 / (hi[0] - lo[0]);
   const high = hi[1] - from;
   const moss = (x: number, y: number, z: number) => step(-0.22, 0.22, (y - from) / high - 0.3 * (sin(x * w + z * w * 0.6) * 0.6 + sin(z * w * 1.7 - x * w * 0.8) * 0.5 + sin((x + z) * w * 3.1) * 0.22));
@@ -237,8 +243,9 @@ function mossy(lumps: Carved[], color: string, coat: number, from: number, lo: V
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     // The bare stone's own slope, so the edge of the moss leaves no dents in the light.
     v.set(stone(x + 0.04, y, z) - stone(x - 0.04, y, z), stone(x, y + 0.04, z) - stone(x, y - 0.04, z), stone(x, y, z + 0.04) - stone(x, y, z - 0.04)).normalize();
-    const mine = lumps.reduce((a, b) => (b(p.getX(i), p.getY(i), p.getZ(i)) < a(p.getX(i), p.getY(i), p.getZ(i)) ? b : a));
-    const nearest = lumps.map((f) => f(p.getX(i), p.getY(i), p.getZ(i))).sort((a, b) => a - b);
+    const nearest = lumps.map((f) => f(x, y, z));
+    const mine = lumps[nearest.indexOf(Math.min(...nearest))];
+    nearest.sort((a, b) => a - b);
     const face = mine.faces.reduce((a, b) => (b.dot(v) > a.dot(v) ? b : a));
     // Edges between two faces are rubbed pale, but not the creases between two lumps.
     const edge = step(0.985, 0.93, face.dot(v)) * (nearest.length > 1 ? step(0.12, 0.3, nearest[1] - nearest[0]) : 1);

@@ -1177,13 +1177,6 @@ export function walled(x: number, y: number, z: number, pad: number): boolean {
 export const tight = (x: number, y: number, z: number, pad: number) =>
   solidsAt(x, z).some((o) => !o.bounce && y > o.y0 - pad && y < o.y1 + pad && gapTo(o, x, z) < pad);
 
-/** The top of furniture and the like under or right around a camera at height `y`. -Infinity without any. */
-export function under(x: number, y: number, z: number, pad: number): number {
-  let top = -Infinity;
-  for (const o of solidsAt(x, z)) if (o.y0 < y && o.y1 < y + 0.5 && o.y1 > y - 1.2 && o.y1 > top && gapTo(o, x, z) < pad) top = o.y1;
-  return top;
-}
-
 export interface Body extends Vec2 {
   y: number;
 }

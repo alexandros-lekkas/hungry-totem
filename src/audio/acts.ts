@@ -59,6 +59,7 @@ export const ACTS: Record<string, Recipe> = {
   'hit-fisherman': { lufs: -13, takes: 3, near: 5, far: 48, make: (rng) => {
     // A wet iron hook: it bites, it rings, and water comes off it.
     const x = blow(rng, 1.3, { edge: 0.5, crack: 0.55, push: 0.8, back: 0.6 });
+    mix(x, thump(135, 45, 0.24), 0, 0.6);
     mix(x, strike(jitter(rng, higher(PLATE, 1.7, 0.75)), 0.6, 0.0004), 0, 0.75);
     mix(x, strike(jitter(rng, [[1100, 1, 0.42], [1850, 0.7, 0.34], [3020, 0.35, 0.2]], 0.01), 0.7, 0.0004), 0.004, 0.32);
     // And it gives: this is somebody, not a tin.
@@ -73,8 +74,9 @@ export const ACTS: Record<string, Recipe> = {
   } },
   'hit-clown': { lufs: -13, takes: 3, near: 5, far: 48, make: (rng, k) => {
     // A big wooden mallet, then the toy inside it, then its bells.
-    const x = blow(rng, 1.05, { crack: 0.85, low: 50 });
+    const x = blow(rng, 1.05, { edge: 0.65, crack: 0.85, low: 50 });
     mix(x, strike(jitter(rng, [[262, 1, 0.2], [668, 0.75, 0.11], [1190, 0.5, 0.06], [2050, 0.2, 0.03]], 0.05), 0.4, 0.0007), 0, 0.75);
+    mix(x, level(puff(rng, 1700, 5000, 0.0005, 0.05)), 0, 1.4);
     // Rubber: it comes back off you, once.
     mix(x, shape(tone((t) => 150 + 190 * Math.exp(-t / 0.035), 0.16, [1, 0.5, 0.3, 0.12]), pluck(0.004, 0.16)), 0.125, 0.5);
     mix(x, shape(filter(saw(line([0, 520], [0.04, 980 + k * 60], [0.16, 560]), 0.16), 'band', 1700, 1.5), swell(0.04, 0.16, 1)), 0.05, 0.22);
@@ -83,10 +85,10 @@ export const ACTS: Record<string, Recipe> = {
   } },
   'hit-hermit': { lufs: -13, takes: 3, near: 5, far: 48, make: (rng) => {
     // A club hung with bones. They go on knocking after it has stopped.
-    const x = blow(rng, 0.8, { edge: 0.2, crack: 1, low: 43, tail: 0.1, back: 0.4 });
+    const x = blow(rng, 0.8, { edge: 0.6, crack: 1, low: 43, tail: 0.1, back: 0.4 });
     mix(x, strike(jitter(rng, [[182, 1, 0.3], [311, 0.95, 0.24], [523, 0.85, 0.17], [905, 0.35, 0.07]], 0.03), 0.42, 0.0006), 0, 1.25);
     // The first splinter of a sound: something cracks.
-    mix(x, level(puff(rng, 2300, 5200, 0.0004, 0.007)), 0, 0.42); mix(x, level(puff(rng, 1900, 4200, 0.0004, 0.005)), 0.021, 0.2);
+    mix(x, level(puff(rng, 1700, 5200, 0.0004, 0.05)), 0, 1.9); mix(x, level(puff(rng, 1900, 4200, 0.0004, 0.005)), 0.021, 0.2);
     for (let i = 0; i < 4; i++) mix(x, bone(between(rng, 70, 80), rng), 0.16 + i * 0.1 + rng() * 0.03, 0.22 * (1 - i / 5));
     return x;
   } },
@@ -125,30 +127,25 @@ export const ACTS: Record<string, Recipe> = {
   } },
   dip: { lufs: -24, takes: 3, near: 4, far: 30, make: (rng) => plunge(rng, 0.25) },
   wade: { lufs: -29, takes: 4, near: 3, far: 26, make: (rng) => {
-    // The shin pushes a wave ahead of it, and it closes behind.
-    // No slap in it: it is all weight, slowly up and slowly down, twice, with a crest that breaks in between.
-    const x = blank(0.86);
-    // The foot goes down through it.
-    mix(x, thump(105, 62, 0.14), 0, 0.4); mix(x, level(puff(rng, 450, 3200, 0.012, 0.06)), 0, 0.4);
-    mix(x, level(shape(band(specks(0.5, (t) => 1500 * swell(0.2, 0.5, 1)(t) + 40, rng, 2), 1900, 6200), swell(0.2, 0.5, 1))), 0.12, 0.34);
-    mix(x, level(shape(filter(pink(0.62, rng), 'band', line([0, 170], [0.24, 560], [0.62, 230]), 0.8), swell(0.24, 0.62, 1.3))), 0, 0.65);
-    // Deep gulps, where the leg was.
-    for (let i = 0; i < 4; i++) mix(x, bubble(between(rng, 210, 520), between(rng, 0.05, 0.09)), 0.3 + i * 0.1 + rng() * 0.05, between(rng, 0.45, 0.8));
-    mix(x, level(shape(filter(hiss(0.4, rng), 'band', line([0, 900], [0.2, 2100], [0.4, 1200]), 0.9), swell(0.2, 0.4, 1.6))), 0.1, 0.2);
-    // The other half of the step: lower, as the wave closes behind the knee.
-    mix(x, level(shape(filter(pink(0.36, rng), 'band', line([0, 300], [0.36, 130]), 1.1), swell(0.14, 0.36, 1.3))), 0.4, 0.55);
+    // The leg goes in, heavy, shoves a wave ahead of it, and what it lifted falls back.
+    const x = blank(0.8);
+    mix(x, thump(112, 54, 0.17), 0, 0.8); mix(x, level(puff(rng, 350, 2600, 0.01, 0.07)), 0, 0.4);
+    mix(x, level(shape(filter(pink(0.46, rng), 'band', line([0, 170], [0.17, 640], [0.46, 210]), 0.8), swell(0.17, 0.46, 1.3))), 0.02, 0.75);
+    // A deep gulp where the leg was.
+    for (let i = 0; i < 2; i++) mix(x, bubble(between(rng, 190, 330), between(rng, 0.06, 0.1)), 0.24 + i * 0.11 + rng() * 0.04, between(rng, 0.5, 0.8));
+    // The wave closes behind the knee, and drops come down on it, lower and lower.
+    mix(x, level(shape(filter(pink(0.3, rng), 'band', line([0, 300], [0.3, 130]), 1.1), swell(0.12, 0.3, 1.3))), 0.38, 0.45);
+    for (let i = 0; i < 7; i++) mix(x, bubble(between(rng, 0.85, 1.15) * (1500 - 130 * i), between(rng, 0.015, 0.035)), 0.3 + i * 0.055 + rng() * 0.03, between(rng, 0.12, 0.3));
     return x;
   } },
   stroke: { lufs: -27, takes: 4, near: 3, far: 28, make: (rng) => {
-    // A hand goes in, pulls, and lets the water off again.
-    // Short, or two hands a second run together into one long hiss.
-    const x = blank(0.62);
-    mix(x, level(puff(rng, 600, 4200, 0.02, 0.07)), 0, 1.1);
-    // Bubbles go down with the hand.
-    for (let i = 0; i < 4; i++) mix(x, bubble(between(rng, 380, 800), between(rng, 0.03, 0.06)), 0.03 + i * 0.035 + rng() * 0.02, between(rng, 0.35, 0.6));
-    mix(x, level(shape(filter(pink(0.4, rng), 'band', line([0, 420], [0.18, 1150], [0.4, 480]), 1.2), swell(0.17, 0.4, 1.4))), 0.05, 0.6);
-    // The arm comes out, and it runs off the elbow, here a drop and there a drop.
-    for (let i = 0; i < 5; i++) mix(x, bubble(between(rng, 750, 1900), between(rng, 0.02, 0.045)), 0.33 + rng() * 0.22, between(rng, 0.12, 0.35));
+    // A flat hand on the water, a long pull that sinks, and a few drops off the elbow.
+    const x = blank(0.72);
+    mix(x, level(puff(rng, 700, 4600, 0.0025, 0.045)), 0, 1.2); mix(x, thump(260, 130, 0.05), 0, 0.45);
+    mix(x, level(shape(filter(pink(0.44, rng), 'band', line([0, 1250], [0.16, 900], [0.44, 380]), 1.1), swell(0.13, 0.44, 1.3))), 0.03, 0.6);
+    // Air goes down with the hand.
+    for (let i = 0; i < 3; i++) mix(x, bubble(between(rng, 380, 700), between(rng, 0.03, 0.06)), 0.05 + i * 0.04 + rng() * 0.02, between(rng, 0.25, 0.45));
+    for (let i = 0; i < 5; i++) mix(x, bubble(between(rng, 1300, 2400), between(rng, 0.012, 0.025)), 0.4 + rng() * 0.28, between(rng, 0.06, 0.16));
     return x;
   } },
   squish: { lufs: -34, takes: 4, near: 2.2, far: 16, make: (rng) => blend(0.24, [level(shape(filter(pink(0.17, rng), 'band', line([0, 420], [0.06, 300], [0.17, 1050]), 2.6), swell(0.07, 0.17, 1.2))), 0, 1], [bubble(between(rng, 700, 1100), 0.035), 0.12, 0.35], [bubble(between(rng, 900, 1600), 0.03), 0.17, 0.2]) },
@@ -200,8 +197,18 @@ export const ACTS: Record<string, Recipe> = {
   // --- From inside a hiding place, only for whoever is in it ---
   'stir-bush': { lufs: -37, takes: 3, make: (rng) => { const x = leaves(rng, 0.8, 3); mix(x, strike(jitter(rng, [[1150, 1, 0.02], [2600, 0.6, 0.012]]), 0.05, 0.0002), 0.34, 0.9); return mix(x, strike(jitter(rng, [[1500, 1, 0.015], [3100, 0.5, 0.01]]), 0.05, 0.0002), 0.4, 0.5); } },
   'stir-tent': { lufs: -37, takes: 3, make: (rng) => blend(0.8, [cloth(rng, 0.6, 2), 0, 1], [level(shape(filter(pink(0.8, rng), 'band', 260, 1), swell(0.35, 0.8, 1.5))), 0, 0.8]) },
-  'stir-locker': { lufs: -37, takes: 3, make: (rng) => blend(0.9, [creak(rng, 0.6, 20, 34, 1.7), 0, 0.5], [strike(jitter(rng, higher(CAN, 0.6)), 0.4, 0.004), 0.55, 0.4]) },
+  'stir-locker': { lufs: -37, takes: 3, make: (rng) => blend(0.9, [creak(rng, 0.6, 20, 34, 1.7), 0, 0.5], [filter(strike(jitter(rng, higher(CAN, 0.6)), 0.3, 0.006), 'low', 800), 0.24, 0.13]) },
   'stir-barrel': { lufs: -37, takes: 3, make: (rng) => blend(0.9, [creak(rng, 0.8, 14, 26, 0.7), 0, 1], [strike(jitter(rng, [[128, 1, 0.12], [215, 0.6, 0.09]]), 0.25, 0.003), 0.4, 0.5]) },
+
+  // He has torn your bush or your tent open.
+  tear: { lufs: -18, takes: 2, near: 5, far: 46, make: (rng) => {
+    const x = blank(0.95);
+    mix(x, level(leaves(rng, 0.7, 3)), 0, 0.7);
+    mix(x, level(shape(filter(hiss(0.34, rng), 'band', line([0, 900], [0.3, 3600]), 1.4), (t) => swell(0.24, 0.34, 0.8)(t) * (0.55 + 0.45 * Math.sin(t * 330)))), 0, 0.7);
+    for (const t of [0.03, 0.11, 0.2]) mix(x, strike(jitter(rng, [[780, 1, 0.03], [1650, 0.8, 0.02], [3000, 0.5, 0.012]], 0.1), 0.08, 0.0002), t, 0.9);
+    mix(x, thump(130, 55, 0.18), 0.02, 0.8);
+    return mix(x, level(cloth(rng, 0.5, 3)), 0.32, 0.35);
+  } },
 
   // --- He stands there. He has not seen you, or he wants you to think so ---
   'idle-fisherman': { lufs: -28, takes: 3, near: 4, far: 20, make: (rng, k) => {

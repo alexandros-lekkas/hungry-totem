@@ -85,6 +85,7 @@
         <label><input class="sign" id="name" maxlength="14" size="9" placeholder="Your name" aria-label="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
         <button class="btn round" data-look="1" aria-label="Next character"><i class="ui-icon painted">&#xe001;</i></button>
       </div>
+      <button class="btn round" id="gear" aria-label="Settings"></button>
       <button class="btn round toggle" id="hush" aria-label="Sound"><i class="ui-icon painted">&#xe002;</i></button>
     </main>
 
@@ -94,9 +95,8 @@
       <div class="panel" id="choices">
         <div class="post">
         <button class="btn main" id="resume">Resume</button>
-        <label id="speed" title="Look speed"><i></i><b>Look speed</b><input class="range" type="range" id="sense" min="0.3" max="2.5" step="0.1" aria-label="Look speed" /></label>
+        <button class="btn" id="tune">Settings</button>
         <div class="row">
-          <span class="named"><button class="btn round" id="viewpoint"></button>View</span>
           <span class="named"><button class="btn round toggle" id="sound" aria-label="Sound"></button>Sound</span>
         </div>
         <button class="btn out" id="which" aria-expanded="false" aria-controls="keys">Keys</button>

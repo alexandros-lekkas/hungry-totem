@@ -323,7 +323,7 @@ const PULLS = [[0.45, 1.2, 0.65], [2.1, 2.2, 1.15]];
 const heave = (held: number) => PULLS.reduce((sum, [at, long, hard]) => sum + hard * step(0, 0.32, (held - at) / long) * (1 - step(0.5, 1, (held - at) / long)), 0);
 
 /** Seconds a helper goes on pulling after the friend can stand. */
-const AID = 1.5;
+const AID = 1.8;
 
 /** Seconds it takes to get up from the ground. */
 export const RISE = 1.1;
@@ -1431,7 +1431,7 @@ export class Motion {
     const heavy = this.killer && supine;
     const knee = heavy ? step(0.34, 0.62, t) * (1 - step(0.64, 0.9, t)) : 0;
     if (heavy) {
-      const [half, up] = [step(0.02, 0.4, t), step(0.64, 1, t)];
+      const [half, up] = [step(0.02, 0.48, t), step(0.64, 1, t)];
       const turn = half * (1 - step(0.4, 0.68, t));
       hy = lerp(lerp(0.17, stand - 0.46 * this.leg, step(0.38, 0.68, t)) - 0.02 * step(0.58, 0.68, t) * (1 - up), stand - 0.09, up);
       hz = lerp(lerp(-0.34, -0.1, step(0.26, 0.62, t)), 0.07, up);
@@ -1455,10 +1455,10 @@ export class Motion {
       const up = step(0.15, 1, t);
       // Whoever was pulled up this far does not sink back first.
       const held = this.helped ? 1 : 0;
-      hy = lerp(0.2 + 0.07 * held, stand - 0.09, up);
+      hy = lerp(0.2 + 0.2 * held, stand - 0.09, up);
       hz = lerp(-0.06, -0.03, up);
-      hp = lerp(1.25, 0.42, up);
-      w[C.cp] = lerp(-0.1 - 0.5 * held, 0.42, up);
+      hp = lerp(1.25 - 0.35 * held, 0.42, up);
+      w[C.cp] = lerp(-0.1 - 0.3 * held, 0.42, up);
       w[C.np] = lerp(0.5 - 0.3 * held, 0.35, up);
     }
     w[C.hr] = heavy ? 0.3 * step(0.04, 0.28, t) * (1 - step(0.32, 0.54, t)) - 0.12 * knee : 0.12 * sin(step(0.15, 1, t) * PI);
@@ -1515,11 +1515,11 @@ export class Motion {
         if (s) seen(-f.ankle[0], f.ankle[1] + 0.05 * knee + lift, lerp(lerp(0.14, -0.4, set), -0.1, last));
         else seen(f.ankle[0], f.ankle[1] + 0.05 * sin(set * PI), lerp(0.14, 0.16, set));
       } else if (supine) seen(k * (f.ankle[0] + 0.03 * (1 - under)), f.ankle[1] + 0.03 * sin(under * PI), lerp(0.14, s ? -0.1 : 0.1, under));
-      else seen(k * (f.ankle[0] + 0.05 * (1 - under)), f.ankle[1] + 0.05 * sin(under * PI), lerp(-0.42, s ? -0.1 : 0.1, under));
+      else seen(k * (f.ankle[0] + 0.05 * (1 - under)), f.ankle[1] + 0.05 * sin(under * PI), lerp(this.helped ? (s ? -0.4 : -0.1) : -0.42, s ? -0.1 : 0.1, under));
       w[a] = V2.x;
       w[a + 1] = V2.y;
       w[a + 2] = V2.z;
-      w[s ? C.gp : C.fp] = (heavy ? (s ? lerp(lerp(-0.1, 1.2, step(0.12, 0.42, t)), 0.4, step(0.64, 0.92, t)) : -0.1 * (1 - step(0.12, 0.4, t))) : supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(1.3, s ? 0.4 : 0, under)) - tilt;
+      w[s ? C.gp : C.fp] = (heavy ? (s ? lerp(lerp(-0.1, 1.2, step(0.12, 0.42, t)), 0.4, step(0.64, 0.92, t)) : -0.1 * (1 - step(0.12, 0.4, t))) : supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(this.helped && !s ? 0.5 : 1.3, s ? 0.4 : 0, under)) - tilt;
     }
   }
 
@@ -1652,7 +1652,16 @@ export class Motion {
       const gain = this.gain * this.saved;
       w[C.cp] -= 0.13 * pull + 0.26 * gain;
       w[C.hy] += 0.02 * pull + 0.09 * gain;
-      w[C.hp] -= 0.14 * gain;
+      // With the second pull they get a knee under them.
+      const knee = step(0.5, 1, this.gain) * this.saved;
+      w[C.hp] -= 0.14 * gain + 0.4 * knee;
+      w[C.hy] += 0.15 * knee;
+      w[C.hz] += 0.16 * knee;
+      w[C.cp] += 0.34 * knee;
+      w[C.fz] += 0.42 * knee;
+      w[C.fy] += 0.03 * knee;
+      w[C.fp] -= 1.1 * knee;
+      w[C.gz] += 0.16 * knee;
       w[C.cr] += 0.05 * pull + 0.14 * this.saved;
       w[C.hx] -= 0.06 * this.saved;
       w[C.np] -= 0.3 * this.saved;
@@ -1660,6 +1669,13 @@ export class Motion {
       const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
       const [side, ahead] = [ax * c0 - az * s0, ax * s0 + az * c0];
       const s = side > 0 ? 0 : 1;
+      // The other hand stays on the ground, then pushes off the knee.
+      const o = s ? C.lx : C.rx;
+      const [ox, oy, oz] = [w[o], w[o + 1], w[o + 2]];
+      this.handTo(1 - s, (s ? 1 : -1) * lerp(0.24, 0.17, knee), lerp(0.055, 0.3, knee), lerp(0.45, 0.02, knee));
+      w[o] = lerp(ox, w[o], this.saved);
+      w[o + 1] = lerp(oy, w[o + 1], this.saved);
+      w[o + 2] = lerp(oz, w[o + 2], this.saved);
       const out = min(0.62, near * 0.62) / max(near, 0.1);
       const h = s ? C.rx : C.lx;
       const [x, y, z] = [w[h], w[h + 1], w[h + 2]];
@@ -2075,7 +2091,7 @@ export class Motion {
       return 'held';
     }
     const stood = this.upFor - RISE;
-    if (this.helped && stood < 0.55 && mood.look && !this.killer && going < 0.4 && p.carry < 0) {
+    if (this.helped && stood < 0.8 && mood.look && !this.killer && going < 0.4 && p.carry < 0) {
       // On their feet, they hold on a moment longer, until they are steady.
       const [ax, az] = [(mood.look.x - this.atX) / this.size, (mood.look.z - this.atZ) / this.size];
       const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
@@ -2084,7 +2100,7 @@ export class Motion {
         const side = ax * c0 - az * s0;
         const s = side > 0 ? 0 : 1;
         const out = min(0.54, near * 0.6) / near;
-        const k = 1 - step(0.1, 0.4, stood);
+        const k = 1 - step(0.2, 0.7, stood);
         const h = s ? C.rx : C.lx;
         const [x, y, z] = [w[h], w[h + 1], w[h + 2]];
         this.handTo(s, side * out, 0.62, (ax * s0 + az * c0) * out);
@@ -2113,7 +2129,7 @@ export class Motion {
       const haul = p.hold > 0 ? 0 : step(0, 0.4, AID - this.aid) * step(0, 0.2, this.aid);
       const down = p.hold > 0 ? 1 : 1 - step(0, 0.45, AID - this.aid);
       this.tug += (heave(p.hold) - this.tug) * ease(18, dt);
-      const pull = (this.tug * 1.7 - 0.5) * down;
+      const pull = (this.tug * 1.3 - 0.5) * down;
       w[C.hy] -= 0.23 * down + 0.05 * haul * (1 - step(0.4, 0.9, AID - this.aid));
       w[C.hp] += (0.02 + 1.1 * lack - 0.1 * pull) * down + (0.16 + 0.6 * lack - 0.28 * step(0.2, 0.5, AID - this.aid) * step(0, 0.35, this.aid)) * haul;
       w[C.cp] += (0.04 - 0.16 * pull) * down;

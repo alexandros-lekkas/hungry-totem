@@ -1,12 +1,13 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
 import { GONE, IN_BOAT, ON_GROUND, isPart, type World } from '../sim/game';
-import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, tight, under, walled, type LooseKind } from '../sim/island';
+import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
 import { FOLK, folk } from './shade';
 import { Effects } from './effects';
+import { Eye, type CameraPose } from './camera';
 import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
@@ -14,11 +15,11 @@ import { GLOW_MAP, makeSky } from './sky';
 import { Sea, swell } from './sea';
 import { Creatures } from './creatures';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
-import { Emote } from '../sim/emotes';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
 import { Fit } from './fit';
 import { quality } from './quality';
+import { settings } from '../settings';
 import { PLAIN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
@@ -40,13 +41,7 @@ const FIRE = new THREE.Color('#ff8a2c');
 const SPIRIT = new THREE.Color('#9fb2d0');
 const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
-const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export interface CameraPose {
-  yaw: number;
-  pitch: number;
-  first: boolean;
-}
 interface Spark {
   x: number;
   y: number;
@@ -65,6 +60,8 @@ const propShape = (kind: LooseKind) => {
 
 /** Detail of the bodies, in metres. */
 const FINE = PLAIN ? 0.036 : 0.026;
+
+export type { CameraPose };
 
 export class View {
   private renderer: THREE.WebGLRenderer;
@@ -92,7 +89,6 @@ export class View {
   /** How far a win has lit up the night, and a loss taken its colours. */
   private relief = 0;
   private loss = 0;
-  private shake = 0;
   private talk = 0;
   /** Seats of the people speaking right now. Voice chat fills it. */
   readonly talkers = new Set<number>();
@@ -101,8 +97,8 @@ export class View {
   lend(thing: THREE.Object3D): void {
     this.match.add(thing);
   }
-  private eye = new THREE.Vector3();
-  private zoom = 5;
+  /** Where you look from: camera.ts. */
+  private eye = new Eye(this.camera);
   private post?: Post;
   /** Slow computers get less to draw instead of fewer frames. */
   private fit: Fit;
@@ -241,7 +237,7 @@ export class View {
     this.names = world.players.map((p) => nameTag(p.id === me ? '' : p.name, p.look));
     this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
     this.red = 0;
-    this.eye.set(1e6, 0, 0);
+    this.eye.begin();
     const { people: bodies, items, props, boat, camera, lights } = this;
     this.effects.begin(world, { people: bodies, items, props, boat, camera, lights });
     // Shaders depend on the finished bodies, and compile off to the side so the page never freezes.
@@ -270,7 +266,7 @@ export class View {
   }
 
   bump(amount: number): void {
-    this.shake = Math.max(this.shake, amount);
+    this.eye.jolt(amount);
     for (const person of this.people) if (person?.first) person.jar();
   }
 
@@ -303,12 +299,8 @@ export class View {
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
-    // Tumbling and hiding are easier to follow from outside.
-    const outside = !!this.still || finale.on || !pose.first || !mine || mine.hiding >= 0 || mine.limp > 0 || mine.status === 'escaped' || mine.status === 'down' || mine.emote >= Emote.shiver;
-    this.back += ((outside ? 1 : 0) - this.back) * (1 - Math.exp(-11 * dt));
-    if (Math.abs((outside ? 1 : 0) - this.back) < 0.02) this.back = outside ? 1 : 0;
     // The camera first: what you hold hangs from it.
-    this.placeCamera(world, me, pose, dt, time);
+    this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
     if (!this.still) finale.shoot(this.camera, time);
     // The boat before the people, who may sit in it.
     finale.float(this.boat, real, dt, time);
@@ -320,7 +312,7 @@ export class View {
       const person = this.people[i];
       if (!person) return;
       person.view = this.camera;
-      person.first = i === me && this.back < 0.25;
+      person.first = i === me && this.eye.inside;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
       if (!finale.play(i, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
@@ -357,11 +349,12 @@ export class View {
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
     this.placeItems(world, dt, time, mine?.role === 'killer');
-    // Backed against a wall, the camera ends up in your own head. On its way between your eyes and behind you it passes your limbs.
-    const moving = this.back < 1 ? 1.5 : 1;
-    if (mine && !finale.on && this.back >= 0.25 && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.2, this.eye.z - mine.z) < (mine.role === 'killer' ? 2 : 1.25) * moving) {
+    // Backed against a wall, the camera ends up in your own head.
+    if (mine && !finale.on && this.eye.hidesMe(mine)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
     }
+    // Nor do you want to see somebody else from within.
+    if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.placeLights(world, me, time);
 
     if (this.still) {
@@ -405,7 +398,7 @@ export class View {
     // Down or hidden your eyes get used to the dark, so there is still something to watch.
     const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
     this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
-    renderer.toneMappingExposure = EXPOSURE * this.strain * this.finale.bright;
+    renderer.toneMappingExposure = EXPOSURE * this.strain * this.finale.bright * 1.3 ** settings.light;
     this.stare.visible = false;
     const eyes = seen && hunter !== mine && hunter!.status === 'up' ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     if (eyes) {
@@ -489,148 +482,6 @@ export class View {
     this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon }, dt, time);
   }
 
-  /** Which way your head leans, and how far it has sunk after a landing. */
-  private sway = { lean: 0, dip: 0, sink: 0, fell: 0, yaw: 0 };
-
-  private placeCamera(world: World, me: number, pose: CameraPose, dt: number, time: number): void {
-    const cam = this.camera;
-    const p = world.players[me];
-    if (!p) return;
-    const big = p.role === 'killer';
-    const far = big ? 6.4 : 4.7;
-    const low = p.limp > 0 || p.status === 'down' ? 0.8 : 0;
-    // The camera circles a point just over your head, so you stand in the middle, a little below the dot.
-    const want = new THREE.Vector3(p.x, p.y + (big ? 2.9 : 1.85) - low, p.z);
-    const { pivot } = this;
-    if (pivot.distanceTo(want) > 5) {
-      pivot.copy(want);
-      this.zoom = far;
-    }
-    // Side to side it stays right on you. Up and down it follows softly, so steps and hops do not shake it.
-    pivot.x = want.x;
-    pivot.z = want.z;
-    pivot.y += (want.y - pivot.y) * (1 - Math.exp(-9 * dt));
-    // Lying down, you see yourself from above instead of the floor.
-    const tilt = p.status === 'down' ? Math.max(pose.pitch, 0.42) : pose.pitch;
-    const flat = Math.cos(tilt);
-    const fx = Math.sin(pose.yaw) * flat;
-    const fz = Math.cos(pose.yaw) * flat;
-    const fy = Math.sin(tilt);
-    let reach = far;
-    for (let d = 0.4; d < far; d += 0.15) {
-      if (walled(pivot.x - fx * d, pivot.y + fy * d, pivot.z - fz * d, 0.22)) {
-        reach = Math.max(0.5, d - 0.2);
-        break;
-      }
-    }
-    // In quickly, so walls never cut into view, and out slowly.
-    this.zoom += (reach - this.zoom) * (1 - Math.exp((reach < this.zoom ? -20 : -2.5) * dt));
-    this.eye.set(pivot.x - fx * this.zoom, pivot.y + fy * this.zoom, pivot.z - fz * this.zoom);
-    // Through your own eyes: at eye height, a little in front of the neck.
-    const flatOut = p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
-    const high = flatOut ? 0.5 : p.pose === Pose.low ? 0.72 : p.pose === Pose.swim ? 1.36 + swell(p.x, p.z, time) : big ? 2.3 : 1.5;
-    this.eyes += (high - this.eyes) * (1 - Math.exp(-12 * dt));
-    this.stepped += (p.y - this.stepped) * (Math.abs(p.y - this.stepped) > 1 || !p.grounded ? 1 : 1 - Math.exp(-16 * dt));
-    const walking = p.grounded && p.status === 'up' && !flatOut && !CALM ? Math.min(1, p.speed / 5) : 0;
-    this.gait += (walking - this.gait) * (1 - Math.exp(-9 * dt));
-    const { sway } = this;
-    // A landing pushes you down and your knees bring you back.
-    if (p.grounded && sway.fell < -2 && !CALM) sway.sink = Math.max(sway.sink, 0) + Math.min(1.7, -sway.fell * 0.16);
-    sway.fell = p.grounded ? 0 : Math.min(sway.fell, p.vy);
-    // In small steps: with a long frame a spring this stiff would swing further each time, without end.
-    for (let left = dt; left > 1e-5; left -= 1 / 90) {
-      const s = Math.min(left, 1 / 90);
-      sway.sink += (-sway.dip * 150 - sway.sink * 19) * s;
-      sway.dip += sway.sink * s;
-    }
-    const turned = Math.atan2(Math.sin(pose.yaw - sway.yaw), Math.cos(pose.yaw - sway.yaw)) / Math.max(dt, 0.004);
-    sway.yaw = pose.yaw;
-    const strafe = p.vx * Math.cos(pose.yaw) - p.vz * Math.sin(pose.yaw);
-    const lean = CALM ? 0 : Math.max(-0.022, Math.min(0.022, strafe * 0.0022 + turned * 0.0016));
-    sway.lean += (lean - sway.lean) * (1 - Math.exp(-7 * dt));
-    // Two steps up and down for each sway from side to side, and slow breath when you stand.
-    // Your own feet count them, so the sound, your view and what you hold agree. The weight sinks just after a foot lands.
-    const step = (this.people[me]?.cycle ?? 0) * Math.PI * 2 - 0.35;
-    const bounce = (Math.abs(Math.sin(step)) - 0.6) * (big ? 0.06 : 0.036) * this.gait + (CALM ? 0 : Math.sin(time * 1.5) * 0.006 * (1 - this.gait)) - sway.dip;
-    const aside = Math.sin(step) * (big ? 0.035 : 0.018) * this.gait;
-    // Swings, punches and throws move your view a little.
-    const kick = CALM ? undefined : this.people[me]?.kick;
-    let ahead = (big ? 0.42 : 0.27) + (kick?.ahead ?? 0);
-    const own = new THREE.Vector3();
-    // Leaning into a wall must not put your eyes through it.
-    for (; ; ahead -= 0.07) {
-      own.set(p.x + Math.sin(pose.yaw) * ahead + Math.cos(pose.yaw) * aside, this.stepped + this.eyes + bounce, p.z + Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * aside);
-      if (ahead <= 0 || !tight(own.x, own.y, own.z, 0.13)) break;
-    }
-    // Whoever stands nose to nose with you must not end up inside your head.
-    const room = new THREE.Vector3();
-    for (const o of world.players) {
-      if (o === p || o.status !== 'up') continue;
-      // Nearer than this only cloth, or a hat, would fill the picture.
-      const need = o.role === 'killer' ? 1.55 : big ? 1.75 : 1.15;
-      const [ox, oz] = [own.x - o.x, own.z - o.z];
-      const d = Math.hypot(ox, oz);
-      if (d >= need || d < 0.01 || Math.abs(own.y - o.y - 1.4) > 1.6) continue;
-      // Friends at your side or back do not move your view, only one before your eyes.
-      const before = -(ox * Math.sin(pose.yaw) + oz * Math.cos(pose.yaw)) / d;
-      const push = (Math.min(need - d, 0.65) / d) * (o.role === 'killer' ? 1 : Math.max(0, Math.min(1, before * 2)));
-      // The killer bends down to whoever is within his reach. Otherwise only a hat shows under the edge.
-      if (big) room.y = Math.min(room.y, -0.45 * Math.max(0, Math.min(1, before * 2)) * Math.min(1, (need - d) / 0.6));
-      room.x += ox * push;
-      room.z += oz * push;
-    }
-    this.shy.lerp(room.clampLength(0, 0.65), 1 - Math.exp(-14 * dt));
-    if (this.shy.lengthSq() > 1e-4 && !walled(own.x + this.shy.x, own.y, own.z + this.shy.z, 0.1)) own.add(this.shy);
-    // Over hills it rises instead of coming closer, and over the heads of friends who walk behind you.
-    const ground = Math.max(landHeight(this.eye.x, this.eye.z), landHeight(this.eye.x + fx, this.eye.z + fz)) + 0.95;
-    // Guests on benches have hats and arms above what one bumps into.
-    const hill = Math.max(0, ground - this.eye.y);
-    // Guests on benches have hats and arms above what one bumps into.
-    let rise = Math.max(0, under(this.eye.x, this.eye.y, this.eye.z, 1.2) + 1.1 - this.eye.y);
-    for (const o of world.players) {
-      if (o === p || (o.status !== 'up' && o.status !== 'down')) continue;
-      const over = o.y + (o.status === 'down' ? 0.6 : o.role === 'killer' ? 2.7 : 1.75) + 0.4 - this.eye.y;
-      const close = Math.max(0, Math.min(1, (2.2 - Math.hypot(this.eye.x - o.x, this.eye.z - o.z)) / 1.1));
-      if (close > 0 && this.eye.y > o.y) rise = Math.max(rise, over * close * close * (3 - 2 * close));
-    }
-    // Not so high that you leave the picture yourself, and gently.
-    rise = Math.min(rise, 1);
-    if (rise > hill && walled(this.eye.x, this.eye.y + rise, this.eye.z, 0.15)) rise = 0;
-    const goal = Math.max(hill, rise);
-    this.lift += (goal - this.lift) * (1 - Math.exp((goal > hill ? -5 : -14) * dt));
-    this.eye.y = Math.max(this.eye.y + this.lift, landHeight(this.eye.x, this.eye.z) + 0.7);
-    this.eye.lerp(own, 1 - this.back);
-    // Never under the ground or the sea, however you are thrown.
-    const bed = landHeight(this.eye.x, this.eye.z);
-    this.eye.y = Math.max(this.eye.y, bed < 0 ? 0.4 : bed + 0.2);
-    // Running widens the view a touch.
-    this.rush += ((p.speed > 5.6 && p.status === 'up' && !CALM ? 1 : 0) - this.rush) * (1 - Math.exp(-4 * dt));
-    const fov = (cam.aspect < 1 ? 78 : 60 + 12 * (1 - this.back)) + this.rush * 4;
-    if (Math.abs(cam.fov - fov) > 0.05) {
-      cam.fov = fov;
-      cam.updateProjectionMatrix();
-    }
-    this.shake = Math.max(0, this.shake - dt * 1.6);
-    cam.position.copy(this.eye);
-    const jolt = this.shake * this.shake * (CALM ? 0.03 : 0.1);
-    cam.position.x += Math.sin(time * 41) * jolt;
-    cam.position.y += Math.sin(time * 53 + 1) * jolt;
-    cam.lookAt(this.eye.x + fx * 10, this.eye.y - fy * 10, this.eye.z + fz * 10);
-    // Jumping into water takes your eyes under for a moment.
-    cam.position.y -= this.effects.water.dip * (1 - this.back);
-    if (kick) cam.rotateX(-kick.pitch);
-    cam.rotateZ((sway.lean + (kick?.roll ?? 0) + Math.sin(step) * 0.0035 * this.gait) * (1 - this.back) + Math.sin(time * 37) * jolt * 0.25);
-  }
-  /** 0 through your own eyes, 1 from behind. */
-  private back = 0;
-  private eyes = 1.4;
-  /** How far you lean back from whoever stands before you. */
-  private shy = new THREE.Vector3();
-  private pivot = new THREE.Vector3(1e6, 0, 0);
-  private lift = 0;
-  private stepped = 0;
-  private gait = 0;
-  private rush = 0;
 
   private placeLights(world: World, me: number, time: number): void {
     const { finale } = this;
@@ -652,7 +503,7 @@ export class View {
       const near = p.carry >= 0 ? -0.75 : 0.55;
       // It swings wider than the lantern does, so you see the light move on the ground.
       const lean = this.people[i]?.lean ?? { x: 0, z: 0 };
-      if (h && i === me && this.back < 0.25) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 10 : 14.5) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
+      if (h && i === me && this.eye.inside) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (p.carry >= 0 ? 10 : 14.5) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
       else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6 }, p));
     });
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.

@@ -6,6 +6,7 @@
  */
 import './voice.css';
 import type { Room } from 'trystero';
+import { capOf, follow, meant, settings } from './settings';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
@@ -179,6 +180,7 @@ export class Voice {
   private silencedNames = new Set<string>();
   private ctx?: AudioContext;
   private out?: AudioNode;
+  private trim?: GainNode;
   private mic?: MediaStreamTrack;
   /** What the line is opened with. It stays the same when the microphone changes. */
   private stream?: MediaStream;
@@ -206,10 +208,24 @@ export class Voice {
     byId('quit')?.before(this.list);
     byId('hud')?.append(this.signs);
     document.body.append(this.badge);
-    this.badge.onclick = () => this.mute(!this.muted);
+    this.badge.onclick = () => { if (!settings.push) this.mute(!this.muted); };
+    // Phones have no key to hold down, so they hold the picture.
+    this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
+    this.badge.onpointerup = this.badge.onpointercancel = () => this.talk(false);
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !this.on || !this.room) return;
-      if (!(e.target as Element | null)?.closest?.('input, textarea')) this.mute(!this.muted);
+      if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as Element | null)?.closest?.('input, textarea')) this.key(e, true);
+    });
+    addEventListener('keyup', (e) => this.key(e, false));
+    addEventListener('mousedown', (e) => this.key(e, true));
+    addEventListener('mouseup', (e) => this.key(e, false));
+    addEventListener('blur', () => this.talk(false));
+    let [mic, push] = [settings.mic, settings.push];
+    follow(() => {
+      if (this.trim) this.trim.gain.value = 0.8 * settings.voices ** 1.7;
+      if (push !== settings.push) { this.pressing = false; this.mute(false); }
+      if (mic !== settings.mic && this.mic) void this.take();
+      [mic, push] = [settings.mic, settings.push];
+      this.drawn = '';
     });
     // Browsers, phones most of all, start sound only after a touch or a key, and may stop it again.
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => this.wake(), { capture: true, passive: true });
@@ -239,10 +255,31 @@ export class Voice {
   }
 
   mute(on: boolean): void {
-    this.muted = on;
-    if (this.mic) this.mic.enabled = !on;
+    this.muted = on && !settings.push;
     this.save();
     this.tellAll();
+    this.open();
+  }
+
+  private pressing = false;
+  private closing = 0;
+  /** Nothing leaves this browser: muted, or the key to talk is not down. */
+  private get shut(): boolean { return settings.push ? !this.pressing : this.muted; }
+  private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
+    if (meant(e) !== 'KeyT' || !this.on || !this.room) return;
+    if (settings.push) this.talk(down);
+    else if (down) this.mute(!this.muted);
+  }
+  /** Opens at once and closes a moment late, so no word loses its end. */
+  private talk(on: boolean): void {
+    clearTimeout(this.closing);
+    if (on === this.pressing) return;
+    const now = () => { this.pressing = on; this.open(); };
+    if (on) now();
+    else this.closing = window.setTimeout(now, 250);
+  }
+  private open(): void {
+    if (this.mic) this.mic.enabled = !this.shut;
     this.send();
     this.show();
   }
@@ -290,7 +327,7 @@ export class Voice {
       const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
       // Five people shouting at once must not crackle.
       const limit = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 8, ratio: 12, attack: 0.003, release: 0.2 });
-      const trim = new GainNode(ctx, { gain: 0.8 });
+      const trim = (this.trim = new GainNode(ctx, { gain: 0.8 * settings.voices ** 1.7 }));
       limit.connect(trim).connect(ctx.destination);
       this.out = limit;
       this.tapMic();
@@ -304,14 +341,14 @@ export class Voice {
   private async take(): Promise<void> {
     const ask = ++this.asking;
     try {
-      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(settings.mic && { deviceId: { ideal: settings.mic } }) } });
       const track = got.getAudioTracks()[0];
       // Turned off again while the browser was asking.
       if (ask !== this.asking || !this.on || !this.room) return got.getTracks().forEach((t) => t.stop());
       this.drop();
       this.mic = track;
       track.contentHint = 'speech';
-      track.enabled = !this.muted;
+      track.enabled = !this.shut;
       track.onended = () => { if (this.mic === track) void this.take(); };
       this.stream ??= new MediaStream();
       this.stream.addTrack(track);
@@ -421,7 +458,7 @@ export class Voice {
   /** Opens and closes the line to each friend. Once open it stays, and is only filled or left empty: that is instant. */
   private send(): void {
     const world = this.parts.around().session?.world;
-    const me = { mic: !!this.mic, on: this.on, muted: this.muted, seat: this.seat };
+    const me = { mic: !!this.mic, on: this.on, muted: this.shut, seat: this.seat };
     for (const f of this.friends.values()) {
       const want = sends(me, f, world, f.sending);
       if (want === f.sending) continue;
@@ -429,12 +466,12 @@ export class Voice {
       if (f.line === 'open') void f.sender!.replaceTrack(want ? this.mic! : null).catch(() => undefined);
       else if (want && f.line === 'none') {
         if (performance.now() < f.again) f.sending = false;
-        else void this.open(f);
+        else void this.line(f);
       }
     }
   }
 
-  private async open(f: Friend): Promise<void> {
+  private async line(f: Friend): Promise<void> {
     const { room, stream } = this;
     f.line = 'opening';
     try {
@@ -521,7 +558,7 @@ export class Voice {
     let loudest = 0;
     if (this.on) {
       const me = this.seat;
-      this.mouth.listen(this.muted ? undefined : this.tap, now);
+      this.mouth.listen(this.shut ? undefined : this.tap, now);
       if (this.mouth.talking) talkers.add(me);
       this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
       for (const f of this.friends.values()) {
@@ -588,7 +625,7 @@ export class Voice {
     document.body.classList.toggle('playing', playing);
     this.faces(lobby, session);
     const state = !this.on ? 'off' : this.problem ? 'ear' : 'mic';
-    const key = [state, this.muted, !!this.mic, !!this.room, !!session].join();
+    const key = [state, this.shut, !!this.mic, !!this.room, !!session].join();
     if (key === this.drawn) return;
     this.drawn = key;
     const label = { off: 'Voice off', mic: 'Voice on', ear: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
@@ -602,10 +639,10 @@ export class Voice {
     // Alone there is nobody to talk to.
     if (this.switches[1]) this.switches[1].hidden = !this.room;
     this.badge.hidden = !this.on || !this.room;
-    this.badge.className = this.problem ? 'deaf' : this.muted ? 'muted' : '';
+    this.badge.className = this.problem ? 'deaf' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
     this.badge.disabled = !this.mic;
-    this.badge.innerHTML = this.problem ? ICON.ear : `${this.muted ? ICON.off : ICON.mic}<kbd>T</kbd>`;
-    this.badge.setAttribute('aria-label', this.problem ? label : this.muted ? 'Unmute' : 'Mute');
+    this.badge.innerHTML = this.problem ? ICON.ear : `${this.muted ? ICON.off : ICON.mic}<kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
+    this.badge.setAttribute('aria-label', this.problem ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
   }
 
   /** The little microphones on faces, in the waiting room and on the pause screen. */

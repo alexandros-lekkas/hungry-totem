@@ -31,7 +31,7 @@ export function contact(ground: Ground, rng: Rng, heavy: boolean): Wave {
   switch (ground) {
     case 'sand':
       mix(x, shape(band(pink(0.26, rng), 260, heavy ? 1700 : 2600), swell(0.03 * slow, 0.17 * slow, 1.4)), 0, 0.9);
-      mix(x, shape(band(specks(0.24, 1500, rng, 2), 900, 4200), swell(0.045, 0.2, 1.2)), 0, 1.5);
+      mix(x, shape(band(specks(0.24, 1500, rng, 2), 700, 2700), swell(0.05, 0.22, 1.2)), 0, 1.7);
       mix(x, thump(heavy ? 92 : 135, heavy ? 50 : 80, 0.08 * slow), 0, 0.35);
       mix(x, puff(rng, 500, 1600, 0.002, 0.03), 0, 0.8);
       break;
@@ -45,14 +45,14 @@ export function contact(ground: Ground, rng: Rng, heavy: boolean): Wave {
       mix(x, puff(rng, 1500, 4200, 0.001, 0.028), 0.002, 0.6);
       break;
     case 'grass':
-      mix(x, shape(band(pink(0.2, rng), 300, 1200), swell(0.03 * slow, 0.15 * slow, 1.4)), 0, 0.9);
+      mix(x, shape(band(pink(0.2, rng), heavy ? 300 : 480, 1300), swell(0.03 * slow, 0.15 * slow, 1.4)), 0, 0.75);
       // First the shoe, then the blades it bends. Without the knock a run is one long hiss.
       mix(x, puff(rng, 240, 1000, 0.0018, 0.045 * slow), 0, heavy ? 1.6 : 2.4);
       mix(x, shape(filter(hiss(0.3, rng), 'band', line([0, 2400], [0.07, heavy ? 3000 : 3900], [0.25, 2600]), 0.8), swell(0.03, 0.15 * slow, 1.6)), 0, heavy ? 0.22 : 0.36);
       mix(x, shape(band(specks(0.24, 700, rng), 1700, heavy ? 4600 : 6500), swell(0.035, 0.19, 1.2)), 0, 0.8);
-      mix(x, thump(heavy ? 88 : 130, heavy ? 46 : 78, 0.1 * slow), 0.004, 0.45);
+      mix(x, thump(heavy ? 88 : 130, heavy ? 46 : 78, 0.1 * slow), 0.004, heavy ? 0.45 : 0.27);
       // Two or three stems give way.
-      for (let i = 0; i < 3; i++) mix(x, puff(rng, 2000, 4600, 0.0004, 0.006), 0.03 + rng() * 0.11, heavy ? 0.7 : 1.1);
+      for (let i = 0; i < 3; i++) mix(x, puff(rng, 2000, 4600, 0.0004, 0.006), 0.03 + rng() * 0.13, heavy ? 0.7 : between(rng, 1.1, 1.9));
       break;
     case 'planks': {
       // Boards over a hollow: a few low woody modes that die fast, and a click from the shoe.

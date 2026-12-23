@@ -26,6 +26,9 @@ const PAIRS: Record<string, [from: Vowel, to?: Vowel]> = {
   ee: ['i'], ea: ['i'], oo: ['u'], ai: ['e', 'i'], ay: ['e', 'i'], ey: ['e', 'i'], oi: ['o', 'i'], oy: ['o', 'i'], ou: ['a', 'u'], au: ['o'], oa: ['o', 'u'], ie: ['a', 'i'], you: ['i', 'u'],
 };
 
+/** The pause after a question, which is how the sentence before it knows that it was one. */
+const ASKED = 0.26;
+
 function syllables(text: string): (Syllable | number)[] {
   const out: (Syllable | number)[] = [];
   text.split(/\s+/).forEach((raw, word) => {
@@ -37,7 +40,8 @@ function syllables(text: string): (Syllable | number)[] {
       out.push({ before: p.slice(0, v), vowel, to: to ?? vowel, after: p.slice(v).replace(/[aeiouy]/g, ''), word, last: i === parts.length - 1 });
     });
     if (/\.\.\.$/.test(raw)) out.push(0.42);
-    else if (/[.!?]$/.test(raw)) out.push(0.24);
+    else if (/\?[!"')]*$/.test(raw)) out.push(ASKED);
+    else if (/[.!]["')]*$/.test(raw)) out.push(0.24);
     else if (/[,;:]$/.test(raw)) out.push(0.12);
   });
   return out;
@@ -50,7 +54,6 @@ const LONGEST = 5;
 export function speak(text: string, rng: Rng, mood = 1): Line {
   const parts = syllables(text);
   const shout = mood === 3 || (text === text.toUpperCase() && /[A-Z]/.test(text));
-  const asks = /\?/.test(text);
   const sly = /\.\.\.|psst|snake|really/i.test(text);
   const sad = /hungry|boring|starv/i.test(text);
   const pace = (shout ? 0.24 : sly ? 0.165 : sad ? 0.19 : 0.155) * [1.14, 1, 0.8, 1][mood];
@@ -83,7 +86,7 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
     // Pitch sinks through a sentence. Stressed syllables poke out, and questions climb at the end.
     const u = Math.min(1, since / Math.max(4, count * 0.7));
     const fall = [1.16 - 0.3 * u, 0.94 + 0.9 * u * (1 - u), 1.1 - 0.62 * u + 0.5 * u * u, u < 0.6 ? 1.02 : 1.02 - 0.45 * (u - 0.6), 0.88 + 0.3 * Math.abs(1 - 2 * u)][tune];
-    const rise = ends && asks && !parts.slice(i + 1).some((q) => typeof q !== 'number' && text.indexOf('?') < 0) ? 1.45 : ends ? 0.8 : 1;
+    const rise = parts[i + 1] === ASKED ? 1.45 : ends ? 0.8 : 1;
     const from = low * fall * (strong ? 1.27 : 1) * between(rng, 0.95, 1.06);
     // l, r and w are nothing but the way the mouth opens, so it takes its time over them.
     const glide = /[lrwj]$/.test(p.before);

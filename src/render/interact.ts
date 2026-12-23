@@ -11,6 +11,7 @@ import { HIDING_SPOTS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
+import { capOf, keyOf, type Deed } from '../settings';
 import { shapeOf } from './land';
 import { thrifty } from './thrift';
 
@@ -41,7 +42,10 @@ const OWN: Record<string, string> = {
 const FROM_KIT = new Set(['jump', 'throw', 'take', 'fist', 'close', 'door', 'run', 'search', 'mouse-left', 'mouse-right']);
 const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
 
-const CAPS: Record<Key, string> = { E: 'E', F: 'F', G: 'G', Space: '', hit: pic('mouse-left'), grab: pic('mouse-right') };
+const DEED: Record<Key, Deed> = { E: 'KeyE', F: 'KeyF', G: 'KeyG', Space: 'Space', hit: 'Click', grab: 'Grab' };
+/** The space bar is drawn, not written. */
+const bar = (key: Key) => key === 'Space' && keyOf('Space') === 'Space';
+const capFor = (key: Key) => (bar(key) ? '' : capOf(DEED[key], pic));
 /** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
 const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal' : o.dark && o.on.kind === 'person' ? 'lie' : o.key === 'hit' ? 'chain'
   : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);
@@ -182,15 +186,15 @@ class Sign {
   }
 
   show(o: Offer, touch: boolean): void {
-    const is = [o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
+    const is = [capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
     if (is !== this.made) {
       this.made = is;
       const [, picture, uses, lacks, cap, row] = this.box.firstElementChild!.children as unknown as HTMLElement[];
       picture.innerHTML = pic(o.does);
       uses.innerHTML = o.uses ? pic(o.uses) : '';
       lacks.innerHTML = o.lacks ? `<i>${pic(o.lacks)}</i>` : '';
-      cap.innerHTML = touch ? pic('tap') : CAPS[o.key];
-      cap.dataset.key = o.key;
+      cap.innerHTML = touch ? pic('tap') : capFor(o.key);
+      cap.dataset.key = o.key === 'Space' && !bar(o.key) ? '' : o.key;
       row.innerHTML = o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
       this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
       this.box.classList.toggle('dark', !!o.dark);

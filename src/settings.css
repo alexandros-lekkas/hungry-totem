@@ -1,0 +1,76 @@
+/* The settings board. Its parts are in ui.css. */
+#settings { z-index: 5; display: flex; align-items: safe center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); overflow: hidden auto; background: radial-gradient(ellipse at center, #060a1259, #060a12c7); }
+body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility: hidden; }
+.sets { display: grid; grid: repeat(7, auto) / auto-flow minmax(0, 1fr); gap: 0 54px; width: min(1060px, 100%); padding: 50px 66px 52px; }
+.set { display: grid; grid-template-columns: 164px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 62px; font: 400 21px / 1.05 var(--ui-hand); color: var(--ui-paper); text-align: left; text-shadow: 0 1px 2px #0b0705, 0 0 4px #0b0705; }
+.sets .row { grid-area: 7 / 2; justify-content: flex-end; }
+.sets .row .btn { min-height: 60px; }
+.sets .sure { color: #ffb0a0; }
+
+/* What there is to choose takes the room it needs. */
+.set:has(> .picks) { grid-template-columns: auto minmax(0, 1fr); }
+
+/* One of a few: the chosen one has a stroke of the brush under it. */
+.picks { display: flex; justify-content: flex-end; }
+.picks label { position: relative; cursor: pointer; }
+.picks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.picks span { position: relative; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 11px; font-size: 19px; white-space: nowrap; opacity: 0.72; }
+.picks label:last-child span { padding-right: 4px; }
+.picks label:hover span { opacity: 1; }
+.picks input:checked + span { opacity: 1; }
+.picks input:checked + span::after { content: ''; position: absolute; left: 8px; right: 6px; bottom: 5px; height: 5px; border-radius: 60% 30% 70% 20% / 90% 60% 90% 40%; background: var(--ui-lamp); rotate: -0.8deg; }
+.picks label:last-child input:checked + span::after { right: 1px; }
+.picks input:focus-visible + span { filter: drop-shadow(3px 0 0 #fff3d6) drop-shadow(-3px 0 0 #fff3d6) drop-shadow(0 3px 0 #fff3d6) drop-shadow(0 -3px 0 #fff3d6); }
+.set .key { color: var(--ui-paper); border-image-source: url(./ui/keydark.webp); }
+.picks .key { min-width: 30px; height: 32px; padding: 0 7px 4px; font-size: 17px; --icon: 20px; }
+
+.set.mics { grid-template-columns: auto minmax(0, 1fr) auto; margin-left: 178px; gap: 6px; }
+.mics span { overflow: hidden; white-space: nowrap; text-align: center; font: 600 17px / 1.3 Cabin, sans-serif; }
+.mics .btn.round { width: 46px; height: 46px; --icon: 22px; }
+
+/* Keys: a row each, and the whole row is the button. */
+.sets.keys { grid-template-rows: repeat(8, auto); width: min(760px, 100%); }
+.keys button.set { grid-template-columns: 1fr auto; min-height: 58px; padding: 0 12px; border-radius: 10px; }
+.keys button.set:is(:hover, .asks) { background: #0003; }
+.keys button.set:focus-visible { outline: 3px solid #fff3d6; outline-offset: -3px; }
+.keys .asks .key { color: var(--ui-ink); border-image-source: url(./ui/key.webp); filter: brightness(1.5); }
+
+#settings > .btn.round { position: fixed; top: var(--t); right: var(--r); }
+#gear { position: absolute; top: var(--t); right: calc(var(--r) + 78px); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .keys .asks .key { animation: asks 0.8s infinite alternate; }
+  @keyframes asks { to { translate: 0 3px; } }
+}
+/* Upright phones: one row under the other. */
+@media (max-width: 1000px) and (max-aspect-ratio: 11/10) {
+  #settings { align-items: flex-start; padding-top: calc(max(14px, env(safe-area-inset-top)) + 54px); }
+  .sets, .sets.keys { grid: auto-flow / minmax(0, 1fr); width: min(540px, 100%); padding: 34px 42px 38px 46px; }
+  .sets .row { grid-area: auto; }
+  .set { grid-template-columns: 112px minmax(0, 1fr); font-size: 17px; min-height: 52px; gap: 8px; }
+  .picks span { font-size: 15px; padding: 0 7px; height: 42px; }
+  .set.mics { margin-left: 0; }
+  .sets .row { justify-content: center; }
+}
+@media (max-aspect-ratio: 11/10) {
+  #settings > .btn.round, #gear { width: 50px; height: 50px; --icon: 25px; }
+  #gear { top: calc(var(--t) + 60px); right: var(--r); }
+}
+/* Phones on their side, low windows. */
+@media (max-height: 560px) {
+  #settings { padding-right: calc(max(12px, env(safe-area-inset-right)) + 62px); }
+  .sets { padding: 24px 44px 28px 58px; gap: 0 34px; }
+  .set.mics { margin-left: 122px; }
+  .mics .btn.round { width: 38px; height: 38px; }
+  .set { min-height: 43px; font-size: 16px; grid-template-columns: 116px minmax(0, 1fr); gap: 6px; }
+  .set .range { min-height: 42px; }
+  .picks span { height: 38px; padding: 0 8px; font-size: 15px; }
+  .keys button.set { min-height: 42px; }
+  .keys .key { height: 38px; font-size: 18px; }
+  .sets .row .btn { min-height: 46px; }
+  #settings > .btn.round, #gear { width: 56px; height: 56px; }
+  #gear { right: calc(var(--r) + 64px); }
+}
+@media (min-width: 540px) and (max-width: 1000px) and (max-aspect-ratio: 11/10) {
+  .set { grid-template-columns: 136px minmax(0, 1fr); }
+}

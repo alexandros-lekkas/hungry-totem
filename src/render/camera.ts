@@ -1,0 +1,458 @@
+/**
+ * Where you look from: your own eyes, or over your own back.
+ *
+ * From behind, the camera hangs on a line from a point over your head. How far back it goes changes gradually with how much
+ * room there is, so it draws nearer before a wall reaches it and nothing jumps. It slides aside for a tree. Whatever comes
+ * of all that, the last step takes it out of anything solid. tools/eyes.mjs looks at every frame of whole matches.
+ */
+import * as THREE from 'three';
+import { ROOFS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import type { Player, World } from '../sim/game';
+import { Emote } from '../sim/emotes';
+import { Pose } from '../sim/move';
+import { settings, swaying } from '../settings';
+import type { Person } from './person';
+import { swell } from './sea';
+
+export interface CameraPose {
+  yaw: number;
+  pitch: number;
+  first: boolean;
+}
+
+/** Nothing solid comes nearer than this: the picture starts 6 cm in front of the eye, and its corners are 10 cm off. */
+const SKIN = 0.13;
+/** Seconds from your own eyes to behind your back, or home again. */
+const SWITCH = 0.34;
+
+const { abs, min, max, sin, cos, hypot, exp, sign } = Math;
+const clamp = (v: number, low: number, high: number) => min(high, max(low, v));
+const smooth = (t: number) => { const k = clamp(t, 0, 1); return k * k * (3 - 2 * k); };
+/** The share of the way to go in this frame, the same at any number of frames a second. */
+const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
+/** The larger of two, without a corner where they cross. */
+const softMax = (a: number, b: number, soft: number) => { const h = max(0, 1 - abs(a - b) / soft); return max(a, b) + (h * h * soft) / 4; };
+const wrap = (a: number) => Math.atan2(sin(a), cos(a));
+
+/** Metres from a point to a solid, negative inside it. */
+function gapTo(o: Solid, x: number, y: number, z: number): number {
+  const [dx, dz] = [x - o.x, z - o.z];
+  const up = max(o.y0 - y, y - o.y1);
+  let flat: number;
+  if (o.r) flat = hypot(dx, dz) - o.r;
+  else {
+    const ax = abs(dx * o.cos - dz * o.sin) - o.hx;
+    const az = abs(dx * o.sin + dz * o.cos) - o.hz;
+    flat = ax > 0 && az > 0 ? hypot(ax, az) : max(ax, az);
+  }
+  return up > 0 && flat > 0 ? hypot(up, flat) : max(up, flat);
+}
+/** Walls, cliffs of stone, floors: they hide you. Posts, trunks and furniture do not, but the camera cannot be in them either. */
+const isBig = (o: Solid) => !o.bounce && (o.r ? o.r > 0.75 : max(o.hx, o.hz) > 0.9);
+
+/** Metres to the skin of a pitched roof. The attic under it is air. */
+function roofGap(r: Roof, x: number, y: number, z: number): number {
+  const [dx, dz] = [x - r.x, z - r.z];
+  const [s, c] = [sin(r.turn), cos(r.turn)];
+  const [a, b] = [abs(dx * c - dz * s), abs(dx * s + dz * c)];
+  const out = max(a - r.w / 2, b - r.d / 2, r.y - 0.1 - y);
+  const slope = (2 * r.h) / r.w;
+  const skin = abs(y - r.y - r.h * (1 - (2 * a) / r.w)) / hypot(1, slope) - 0.1;
+  return out > 0 ? hypot(out, max(0, skin)) : skin;
+}
+
+export class Eye {
+  /** 0 through your own eyes, 1 from behind. */
+  private back = 0;
+  private turn = 0;
+  private eye = new THREE.Vector3(1e6, 0, 0);
+  private shake = 0;
+  /** Over your head: what the camera circles. */
+  private pivot = new THREE.Vector3(1e6, 0, 0);
+  private zoom = 0;
+  private slip = new THREE.Vector3();
+  private was = new THREE.Vector3();
+  private tilt = 0;
+  private nod = 0;
+  private bound = 0;
+  private aside = 0;
+  private lift = 0;
+  /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
+  private cramp = 0;
+  private dodged = { o: undefined as Solid | undefined, way: 1 };
+  private near = false;
+  /** Your own eyes. */
+  private high = 1.5;
+  private step = 0;
+  private lastY = 0;
+  private gait = 0;
+  private rush = 0;
+  private ahead = 0.27;
+  private push = { x: 0, y: 0, z: 0 };
+  /** Which way your head leans, and how far it has sunk after a landing. */
+  private lean = 0;
+  private dip = 0;
+  private sink = 0;
+  private fell = 0;
+  private yaw = 0;
+  private roofs: Roof[] = [];
+
+  constructor(private camera: THREE.PerspectiveCamera) {}
+
+  /** Another match. */
+  begin(): void {
+    this.pivot.set(1e6, 0, 0);
+    this.eye.set(1e6, 0, 0);
+    this.shake = 0;
+  }
+
+  jolt(amount: number): void {
+    this.shake = max(this.shake, amount);
+  }
+
+  /** Through your own eyes: your body is not there, only what you hold. */
+  get inside(): boolean {
+    return this.back < 0.25;
+  }
+
+  /** From outside but so close that you would look into your own head. */
+  hidesMe(p: { x: number; y: number; z: number; role: string }): boolean {
+    if (this.inside) return false;
+    const far = hypot(this.eye.x - p.x, this.eye.y - p.y - (p.role === 'killer' ? 1.7 : 1), this.eye.z - p.z);
+    // On its way between your eyes and behind you it passes your limbs.
+    const least = (p.role === 'killer' ? 1.95 : 1.25) * (this.back < 1 ? 1.5 : 1);
+    // Not on and off again on the edge.
+    this.near = far < (this.near ? least + 0.2 : least);
+    return this.near;
+  }
+
+  /** Somebody else stands where the camera is: nobody wants to see them from within. */
+  isIn(p: Player): boolean {
+    const [c, big] = [this.camera.position, p.role === 'killer'];
+    const lying = p.limp > 0 || p.status === 'down' || p.pose === Pose.dive || p.pose === Pose.slide;
+    return hypot(c.x - p.x, c.z - p.z) < (big ? (this.inside ? 0.8 : 1.1) : lying ? 0.9 : this.inside ? 0.5 : 0.7) && c.y > p.y - 0.2 && c.y < p.y + (lying ? 0.8 : big ? 2.8 : 1.95);
+  }
+
+  /** `body` is your own, whose feet and fists move your view. `dip`: how far a dive takes your eyes under. */
+  update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
+    const p = world.players[me];
+    // Tumbling and hiding are easier to follow from outside.
+    const outside = still || !pose.first || !p || p.hiding >= 0 || p.limp > 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= Emote.shiver;
+    if (!p) return;
+    const big = p.role === 'killer';
+    // Put down somewhere else: the camera is simply there.
+    const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
+    this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
+    this.back = smooth(this.turn);
+    this.roofs = ROOFS.filter((r) => abs(r.x - p.x) < 16 && abs(r.z - p.z) < 16);
+
+    this.behind(world, p, pose, big, fresh, dt, time);
+    const own = this.own(world, p, pose, body, big, fresh, dt, time);
+    const { eye } = this;
+    if (this.back < 1) {
+      eye.lerp(own, 1 - this.back);
+      if (this.back > 0) this.free(own, eye, p);
+      const land = landHeight(eye.x, eye.z);
+      eye.y = max(eye.y, land < 0 ? max(0, swell(eye.x, eye.z, time)) + 0.2 : land + SKIN);
+    }
+    this.point(p, pose, body, dip, dt, time);
+  }
+
+  // --- Over your back ---------------------------------------------------------------------------------------
+
+  private behind(world: World, p: Player, pose: CameraPose, big: boolean, fresh: boolean, dt: number, time: number): void {
+    const { pivot, eye } = this;
+    const lying = p.limp > 0 || p.status === 'down';
+    const far = big ? 6.2 : 4.6;
+    // From inside a barrel or a bush, and lying down, you see yourself from above instead of the floor.
+    const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
+    // You look exactly where the mouse says. Only when that changes by itself, as when you fall, it glides.
+    const bound = lying ? 1 : p.hiding >= 0 ? 2 : 0;
+    if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
+    this.bound = bound;
+    this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
+    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - this.zoom / (big ? 3 : 2)) - this.cramp) * ease(5, dt);
+    this.tilt = min(1.2, down + this.nod + 0.6 * this.cramp);
+    const flat = cos(this.tilt);
+    const [fx, fy, fz] = [sin(pose.yaw) * flat, -sin(this.tilt), cos(pose.yaw) * flat];
+
+    // The point it circles is a little over your head, so you stand in the middle, just below the dot. Side to side it
+    // stays right on you. Up and down it follows softly, so steps and hops do not shake it.
+    const chest = p.y + (lying ? 0.35 : big ? 1.7 : 1);
+    const want = p.y + (big ? 2.75 : 1.8) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
+    const skip = this.around(p, chest);
+    // It comes down before the lintel is there.
+    const room = this.ceiling(p, chest, want, skip, 0.7);
+    // Getting up, slipping into a bush: the body is somewhere else at once, the camera glides after it.
+    const { slip } = this;
+    const [mx, my, mz] = [p.x - this.was.x, p.y - this.was.y, p.z - this.was.z];
+    if (fresh) slip.set(0, 0, 0);
+    else if (hypot(mx, my, mz) > 16 * dt + 0.12) { slip.x -= mx; slip.z -= mz; }
+    slip.multiplyScalar(exp(-9 * dt));
+    this.was.set(p.x, p.y, p.z);
+    if (fresh) pivot.y = room;
+    pivot.y += (room - pivot.y) * ease(9, dt);
+    pivot.set(p.x, min(max(pivot.y, p.y + 0.3), this.ceiling(p, chest, max(pivot.y, p.y + 0.3), skip)), p.z);
+
+    const [open, hard, slope] = this.reach(pivot, fx, fy, fz, far, skip);
+    if (fresh) this.zoom = open;
+    // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
+    this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 40) : 2.6, dt), -26 * dt));
+    eye.set(pivot.x - fx * this.zoom, pivot.y - fy * this.zoom, pivot.z - fz * this.zoom);
+    eye.add(slip);
+    // Over the heads of friends who walk behind you, not so high that you leave the picture yourself.
+    let rise = 0;
+    for (const o of world.players) {
+      if (o === p || o.hiding >= 0 || (o.status !== 'up' && o.status !== 'down') || eye.y < o.y) continue;
+      const near = smooth((2.2 - hypot(eye.x - o.x, eye.z - o.z)) / 1.1);
+      if (near) rise = max(rise, near * (o.y + (o.status === 'down' ? 0.6 : o.role === 'killer' ? 2.7 : 1.75) + 0.4 - eye.y));
+    }
+    this.lift = fresh ? 0 : this.lift + (min(rise, 1) - this.lift) * ease(5, dt);
+    eye.y += this.lift;
+    eye.y = this.over(eye, time);
+    this.dodge(pose.yaw, skip, fresh, dt);
+    const kept = this.free(pivot, eye, p, skip);
+    if (kept < 1) this.zoom *= kept;
+    // What you are in yourself is no wall on the way, but no place for the camera either.
+    if (skip.length && !this.clear(eye.x, eye.y, eye.z, NONE)) this.out(eye);
+  }
+
+  /** What you are in yourself, such as a barrel you hide in or the edge you climb over, is no wall. */
+  private around(p: Player, y: number): Solid[] {
+    const loose = p.hiding >= 0 || p.status === 'ghost' ? 0.1 : -0.05;
+    return solidsAt(p.x, p.z).filter((o) => gapTo(o, p.x, y, p.z) < loose);
+  }
+
+  /** How high up from the chest there is air, at most to `want`. */
+  private ceiling(p: Player, from: number, want: number, skip: Solid[], wide = 0.2): number {
+    let top = want;
+    for (const o of solidsAt(p.x, p.z)) {
+      if (o.y1 <= from || o.y0 - SKIN * 2 >= top || skip.includes(o) || o.bounce) continue;
+      // Only what is really overhead. Nearer than that at the side, a body would not stand here.
+      if (gapTo(o, p.x, clamp((o.y0 + o.y1) / 2, o.y0, o.y1), p.z) < wide && o.y0 > from) top = min(top, o.y0 - SKIN * 2);
+    }
+    for (const r of this.roofs) for (let y = from; y < top; y += 0.1) if (roofGap(r, p.x, y, p.z) < SKIN * 2) { top = y; break; }
+    return max(min(from, want), top);
+  }
+
+  /** How far back there is room: where it would like to be, where the wall is, and if it is only a slope that keeps it near. */
+  private reach(from: THREE.Vector3, fx: number, fy: number, fz: number, far: number, skip: Solid[]): [open: number, hard: number, slope: boolean] {
+    let open = far;
+    let hill = far;
+    let [last, at, closing] = [9, 0, false];
+    for (let d = 0.12; d < far; ) {
+      const [x, y, z] = [from.x - fx * d, from.y - fy * d, from.z - fz * d];
+      let gap = 9;
+      for (const o of solidsAt(x, z)) if (isBig(o) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
+      for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+      // Over a hill it rises instead of coming closer, as long as you stay in the picture. Up a cliff it cannot.
+      const rise = landHeight(x, z) + 0.4 - y;
+      if (hill === far && rise > clamp(0.45 * d - 0.5, 0.05, 1.3)) hill = d;
+      gap -= SKIN + 0.07;
+      if (gap <= 0) return [min(open, hill, max(0, d - 0.05)), max(0, d - 0.05), hill < min(open, d)];
+      // It passes an edge here, such as a doorpost: a little to that side the wall would be right behind you. So it gives way
+      // already, the more the closer. Along a flat wall there is no need, for that one never comes all at once.
+      if (gap > last + 0.004 && closing) {
+        const width = 0.5 + at * 0.2;
+        if (last < width) open = min(open, at + (far - at) * smooth(last / width));
+        closing = false;
+      } else if (gap < last) [closing, at] = [true, d];
+      last = gap;
+      d += clamp(gap * 0.8, 0.06, 0.3);
+    }
+    return [min(open, hill), far, hill < open];
+  }
+
+  /** Above the ground and the waves, without a corner where they begin. */
+  private over(at: THREE.Vector3, time: number): number {
+    const land = landHeight(at.x, at.z);
+    const floor = land < 0 ? max(swell(at.x, at.z, time), 0) + 0.3 : land + 0.34;
+    // Over a slope, but not up a cliff: there `free` brings it in.
+    return min(softMax(at.y, floor, 0.5), land < 0 ? 1e6 : at.y + 2.2);
+  }
+
+  /** A tree or a post where the camera wants to be: it passes by on the side it is on. */
+  private dodge(yaw: number, skip: Solid[], fresh: boolean, dt: number): void {
+    const { eye, dodged } = this;
+    const [sx, sz] = [cos(yaw), -sin(yaw)];
+    let [most, by] = [0, undefined as Solid | undefined];
+    let way = 1;
+    // Two looks, because each finds only what is close to it.
+    const [ax, az] = [sin(yaw) * 1.3, cos(yaw) * 1.3];
+    for (const o of [...solidsAt(eye.x + ax, eye.z + az), ...solidsAt(eye.x - ax, eye.z - az)]) {
+      if (isBig(o) || o.bounce || skip.includes(o) || eye.y < o.y0 - 0.3 || eye.y > o.y1 + 0.3) continue;
+      const [dx, dz] = [eye.x - o.x, eye.z - o.z];
+      const along = abs(dx * sin(yaw) + dz * cos(yaw));
+      const side = dx * sx + dz * sz;
+      const r = o.r || hypot(o.hx, o.hz);
+      const need = r + 0.3;
+      if (along > r + 1.7 || abs(side) > need) continue;
+      const to = o === dodged.o && abs(side) < need * 0.8 ? dodged.way : sign(side) || 1;
+      const shift = (need - side * to) * smooth((r + 1.7 - along) / 1.4);
+      if (shift > most) [most, by, way] = [shift, o, to];
+    }
+    dodged.o = by;
+    dodged.way = way;
+    this.aside = fresh ? most * way : this.aside + (most * way - this.aside) * ease(by ? 16 : 6, dt);
+    eye.x += sx * this.aside;
+    eye.z += sz * this.aside;
+  }
+
+  /** Air all round a point, at least so much. */
+  private clear(x: number, y: number, z: number, skip: Solid[]): boolean {
+    if (y < landHeight(x, z) + SKIN) return false;
+    for (const o of solidsAt(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
+    for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
+    for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
+    return true;
+  }
+
+  /** The last word: brings a point back towards one that is certainly in the open, until it is so itself. Returns how much of the way is left. */
+  private free(from: THREE.Vector3, at: THREE.Vector3, p: Player, skip: Solid[] = NONE): number {
+    if (p.status === 'ghost') { this.out(at); return 1; }
+    if (this.clear(at.x, at.y, at.z, skip)) return 1;
+    const [dx, dy, dz] = [at.x - from.x, at.y - from.y, at.z - from.z];
+    const long = hypot(dx, dy, dz);
+    const step = 0.05 / max(long, 0.05);
+    let bad = 1;
+    let k = 1 - step;
+    while (k > 0 && !this.clear(from.x + dx * k, from.y + dy * k, from.z + dz * k, skip)) { bad = k; k -= step; }
+    k = max(0, k);
+    // As near to the wall as it goes, or it would move in steps.
+    for (let i = 0; i < 5; i++) { const mid = (k + bad) / 2; if (this.clear(from.x + dx * mid, from.y + dy * mid, from.z + dz * mid, skip)) k = mid; else bad = mid; }
+    at.set(from.x + dx * k, from.y + dy * k, from.z + dz * k);
+    // Not even your head is in the open, as when you squeeze under a floor.
+    if (k < 0.01 && !this.clear(at.x, at.y, at.z, NONE)) this.out(at);
+    return k;
+  }
+
+  /** Ghosts drift through walls. Their eyes leave each one by the nearest side. */
+  private out(at: THREE.Vector3): void {
+    for (let i = 0; i < 4; i++) {
+      const o = solidsAt(at.x, at.z).find((q) => gapTo(q, at.x, at.y, at.z) < SKIN);
+      if (!o) break;
+      const [dx, dz] = [at.x - o.x, at.z - o.z];
+      const need = SKIN + 0.01;
+      if (o.y1 - at.y < 0.7) at.y = o.y1 + need;
+      else if (o.r) { const d = hypot(dx, dz) || 1; at.x = o.x + (dx / d) * (o.r + need); at.z = o.z + (dz / d) * (o.r + need); }
+      else {
+        let [lx, lz] = [dx * o.cos - dz * o.sin, dx * o.sin + dz * o.cos];
+        if (o.hx - abs(lx) < o.hz - abs(lz)) lx = (sign(lx) || 1) * (o.hx + need); else lz = (sign(lz) || 1) * (o.hz + need);
+        at.x = o.x + lx * o.cos + lz * o.sin;
+        at.z = o.z - lx * o.sin + lz * o.cos;
+      }
+    }
+    at.y = max(at.y, landHeight(at.x, at.z) + SKIN);
+  }
+
+  // --- Your own eyes ------------------------------------------------------------------------------------------
+
+  private own(world: World, p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, big: boolean, fresh: boolean, dt: number, time: number): THREE.Vector3 {
+    const sway = swaying();
+    const low = p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
+    const high = low ? 0.5 : p.pose === Pose.low ? 0.72 : p.pose === Pose.swim ? 1.36 : big ? 2.3 : 1.5;
+    this.high = fresh ? high : this.high + (high - this.high) * ease(12, dt);
+    // Stairs lift you in steps, and your eyes glide after. A slope takes them along at once.
+    const rose = p.y - this.lastY;
+    this.lastY = p.y;
+    const most = p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
+    if (!fresh) this.step += clamp(rose, -most, most) - rose;
+    this.step = fresh ? 0 : clamp(this.step * exp(-13 * dt), -0.8, 0.8);
+
+    const walking = p.grounded && p.status === 'up' && !low && sway ? min(1, p.speed / 5) : 0;
+    this.gait += (walking - this.gait) * ease(9, dt);
+    // A landing pushes you down and your knees bring you back.
+    if (p.grounded && this.fell < -2 && sway) this.sink = max(this.sink, 0) + min(1.7, -this.fell * 0.16);
+    this.fell = p.grounded ? 0 : min(this.fell, p.vy);
+    // In small steps: with a long frame a spring this stiff would swing further each time, without end.
+    for (let left = dt; left > 1e-5; left -= 1 / 240) {
+      const s = min(left, 1 / 240);
+      this.sink += (-this.dip * 150 - this.sink * 19) * s;
+      this.dip += this.sink * s;
+    }
+    const turned = wrap(pose.yaw - this.yaw) / max(dt, 0.004);
+    this.yaw = pose.yaw;
+    const strafe = p.vx * cos(pose.yaw) - p.vz * sin(pose.yaw);
+    const lean = sway ? clamp(strafe * 0.002 + turned * 0.0012, -0.018, 0.018) : 0;
+    this.lean += (lean - this.lean) * ease(6, dt);
+    // Two steps up and down for each sway from side to side, and slow breath when you stand.
+    // Your own feet count them, so the sound, your view and what you hold agree. The weight sinks just after a foot lands.
+    const step = (body?.cycle ?? 0) * Math.PI * 2 - 0.35;
+    const bounce = (abs(sin(step)) - 0.6) * (big ? 0.06 : 0.036) * this.gait + (sway ? sin(time * 1.5) * 0.006 * (1 - this.gait) : 0) - this.dip;
+    const aside = sin(step) * (big ? 0.035 : 0.018) * this.gait;
+    // Swings, punches and throws move your view a little.
+    const ahead = (big ? 0.38 : 0.24) + (sway ? body?.kick?.ahead ?? 0 : 0);
+
+    // Whoever stands nose to nose with you must not end up inside your head.
+    let [px, py, pz] = [0, 0, 0];
+    for (const o of world.players) {
+      if (o === p || o.status !== 'up' || o.hiding >= 0 || p.status === 'ghost') continue;
+      // Nearer than this only cloth, or a hat, would fill the picture.
+      const need = o.role === 'killer' ? 1.55 : big ? 1.75 : 1.15;
+      const [ox, oz] = [p.x + sin(pose.yaw) * ahead - o.x, p.z + cos(pose.yaw) * ahead - o.z];
+      const d = hypot(ox, oz);
+      if (d >= need || d < 0.01 || abs(p.y - o.y) > 1.8) continue;
+      // Friends at your side or back do not move your view, only one before your eyes.
+      const before = -(ox * sin(pose.yaw) + oz * cos(pose.yaw)) / d;
+      const by = (min(need - d, 0.65) / d) * (o.role === 'killer' ? 1 : clamp(before * 2, 0, 1));
+      [px, pz] = [px + ox * by, pz + oz * by];
+      // The killer bends down to whoever is within his reach. Otherwise only a hat shows under the edge.
+      if (big) py = min(py, -0.45 * clamp(before * 2, 0, 1) * min(1, (need - d) / 0.6));
+    }
+    const { push } = this;
+    const least = min(1, 0.65 / max(0.01, hypot(px, pz)));
+    [px, pz] = [px * least, pz * least];
+    const quick = ease(14, dt);
+    push.x += (px - push.x) * quick;
+    push.y += (py - push.y) * quick;
+    push.z += (pz - push.z) * quick;
+
+    const y = p.y + this.step + this.high + bounce + push.y + (p.pose === Pose.swim ? swell(p.x, p.z, time) : 0);
+    const chest = p.y + (this.high < 1 ? 0.32 : big ? 1.5 : 0.9);
+    HEAD.set(p.x, chest, p.z);
+    // Up to the head first, under whatever hangs there. Then forward to the eyes.
+    const skip = this.around(p, chest);
+    NECK.set(p.x, p.status === 'ghost' ? y : this.ceiling(p, min(chest, y), y, skip), p.z);
+    // Pulled up over an edge, your chest goes right through it. Your eyes go round.
+    if (skip.length && p.hiding < 0) this.out(NECK);
+    else this.free(HEAD, NECK, p, skip);
+    OWN.set(NECK.x + sin(pose.yaw) * ahead + cos(pose.yaw) * aside + push.x, NECK.y, NECK.z + cos(pose.yaw) * ahead - sin(pose.yaw) * aside + push.z);
+    const kept = this.free(NECK, OWN, p, skip);
+    // Back out slowly, so a post beside you is no blow on the nose.
+    this.ahead = fresh ? kept : min(kept, this.ahead + dt * 5);
+    if (this.ahead < kept) OWN.lerpVectors(NECK, OWN, this.ahead / kept);
+    // Never under the ground or the sea, however you are thrown.
+    const bed = landHeight(OWN.x, OWN.z);
+    OWN.y = max(OWN.y, bed + 0.2, bed < 0 ? max(0, swell(OWN.x, OWN.z, time)) + 0.22 : -99);
+    return OWN;
+  }
+
+  // --- The picture --------------------------------------------------------------------------------------------------
+
+  private point(p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number): void {
+    const { camera: cam, back } = this;
+    const sway = swaying();
+    // Running widens the view a touch.
+    this.rush += ((p.speed > 5.6 && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
+    // Upright phones show little to the sides, so they get more above and below.
+    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 : settings.fov - 12 * back) + this.rush * 4);
+    if (abs(cam.fov - fov) > 0.02) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    this.shake = max(0, this.shake - dt * 1.6);
+    const jolt = sway ? this.shake * this.shake * 0.1 : 0;
+    cam.position.copy(this.eye);
+    cam.position.y -= dip * (1 - back);
+    const tilt = pose.pitch + (this.tilt - pose.pitch) * back;
+    const kick = sway ? body?.kick : undefined;
+    // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
+    TURN.set(-tilt - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + Math.PI + sin(time * 41) * jolt * 0.22,
+      (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
+    cam.quaternion.setFromEuler(TURN);
+  }
+}
+
+const NONE: Solid[] = [];
+const [HEAD, NECK, OWN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const TURN = new THREE.Euler();

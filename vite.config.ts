@@ -40,7 +40,7 @@ const physicsFile: Plugin = {
     if (!found) return this.error('The physics engine is packed in another way now. Look at physicsFile in vite.config.ts.');
     const file = this.emitFile({ type: 'asset', name: 'physics.wasm', source: Buffer.from(found[1], 'base64') });
     // A bad connection: keep trying, as bodies.ts does.
-    const get = `(async () => { for (let wait = 500; ; wait = Math.min(8000, wait * 2)) { try { const file = await fetch(import.meta.ROLLUP_FILE_URL_${file}); if (file.ok) return file; } catch {} await new Promise((done) => setTimeout(done, wait)); } })()`;
+    const get = `(async () => { for (let wait = 500; ; wait = Math.min(8000, wait * 2)) { try { const file = await fetch(import.meta.ROLLUP_FILE_URL_${file}, { priority: 'low' }); if (file.ok) return file; } catch {} await new Promise((done) => setTimeout(done, wait)); } })()`;
     return { code: code.replace(found[0], () => get), map: null };
   },
 };

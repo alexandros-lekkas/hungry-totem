@@ -6,7 +6,7 @@ import { Emote } from '../sim/emotes';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
 import { Pose } from '../sim/move';
-import { groundAt, hideKind } from './ground';
+import { groundAt, hideKind, hides } from './ground';
 import type { Mixer, Playing } from './mixer';
 
 interface Track {
@@ -124,6 +124,14 @@ export class Foley {
     return this.time - this.struck < 0.9;
   }
 
+  /** That blow has been heard. */
+  spent(): void {
+    this.struck = -99;
+  }
+
+  /** The totem talks until then, and his steps are a little further back. */
+  tame = 0;
+
   /** Something was hit. Call it for every hit: then that swing was no miss. */
   landed(): void {
     this.hitAt = this.time;
@@ -141,7 +149,11 @@ export class Foley {
     }
     if (this.missIn <= 0 || (this.missIn -= dt) > 0 || he.limp > 0 || he.stun > 0.2) return;
     this.mix.play(`miss-${look}`, mine ? { bus: 'body', gain: 0.8 } : { at: { x: he.x + Math.sin(he.aim) * 1.3, z: he.z + Math.cos(he.aim) * 1.3, y: he.y } });
-    if (Math.hypot(he.x - you.x, he.z - you.z) < 6) this.mix.duck(0.5, 0.25);
+    if (Math.hypot(he.x - you.x, he.z - you.z) < 6) {
+      // That was close: for a moment there is only the air it moved.
+      this.mix.hush(/^(boot-|shoe-|bone-)/, 0.45);
+      this.mix.duck(0.25, 0.4);
+    }
   }
   /** What he winds up for is the hook, which has sounds of its own. */
   private hooking = false;
@@ -189,7 +201,16 @@ export class Foley {
 
     // Whoever is hiding is out of the way, and jumps between places are not steps.
     const moved = Math.hypot(p.x - was.x, p.z - was.z);
-    if (p.hiding >= 0 || moved > 3) { now.inside = false; now.fell = 0; return; }
+    if (p.hiding >= 0 || moved > 3) {
+      now.inside = false;
+      now.fell = 0;
+      // He was gone, under water or among the leaves, and there he is: his chain runs over his shoulder, or the birds go up. An arm already raised is heard one picture later.
+      if (killer && moved > 3) {
+        now.windup = 0;
+        if (was.status === 'ghost' && !mine) mix.play(world.killerLook === 'fisherman' ? 'gimmick-chain' : 'gimmick-birds', { at: p });
+      }
+      return;
+    }
     if (p.emote) this.act(p, now, was, dt, killer ? world.killerLook : '', spot);
     this.water(p, now, dt, moved, killer, loud, spot);
     if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
@@ -275,7 +296,7 @@ export class Foley {
       const fell = -Math.min(now.fell, p.vy);
       if (fell > 2.2) {
         const force = Math.min(1.7, (0.12 + fell / 11) * (killer ? 1.35 : 1) * (p.limp > 0 || p.pose === Pose.dive ? 1.2 : 1)) * (landHeight(p.x, p.z) > -0.35 ? 0.5 : 1);
-        if (force > 0.55) { mix.play('splash', { ...spot, gain: loud * clamp(0.55 + force * 0.5, 0.6, 1.3), rate: clamp(1.18 - force * 0.18, 0.86, 1.1) }); if (spot.bus === 'body') { mix.duck(0.45, 0.4); if (landHeight(p.x, p.z) < -1) { this.sunk = this.time; mix.play('sunk', { wait: 0.05 }); } } }
+        if (force > 0.55) { mix.play('splash', { ...spot, gain: (spot.bus === 'body' ? 0.58 : 1) * clamp(0.55 + force * 0.5, 0.6, 1.3), rate: clamp(1.18 - force * 0.18, 0.86, 1.1) }); if (spot.bus === 'body') { mix.duck(0.45, 0.4); if (landHeight(p.x, p.z) < -1) { this.sunk = this.time; mix.play('sunk', { wait: 0.05, gain: 0.7 }); } } }
         else mix.play('dip', { ...spot, gain: loud * clamp(0.5 + force, 0.6, 1.1), rate: killer ? 0.85 : 1.05 - force * 0.1 });
       } else if (swims) mix.play('wade', { ...spot, gain: loud });
     }
@@ -358,7 +379,7 @@ export class Foley {
       // Once he runs, step runs into step: each is cut short, and all of them are a little softer than the blow that ends it.
       const near = clamp((9 - away) / 7, 0, 1);
       // From thirty metres to fifteen he would vanish between his song and his feet.
-      const close = (1 + 0.25 * near + 0.5 * clamp((31 - away) / 7, 0, 1)) * (1 - run * (0.3 - 0.2 * near));
+      const close = (1 + 0.3 * near + 0.5 * clamp((31 - away) / 7, 0, 1) * clamp((away - 4) / 8, 0, 1)) * (1 - run * (0.3 - 0.2 * near)) * (mix.now < this.tame ? 0.72 : 1);
       if (!mine && away < 9) this.tread?.();
       // Through your own boots it would drown out the prey you are listening for.
       mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
@@ -434,8 +455,9 @@ export class Foley {
   hide(at: Vec2, search: boolean): void {
     const kind = hideKind(at);
     // Found: whatever lands next is his.
-    if (search) this.struck = this.time;
+    const real = hides(at);
+    if (search && real) this.struck = this.time;
     this.mix.play(`hide-${kind}`, { at: { ...at } });
-    if (search) this.mix.play(kind === 'bush' || kind === 'tent' ? 'swish' : 'search', { at: { ...at } });
+    if (search && real) this.mix.play(kind === 'bush' || kind === 'tent' ? 'tear' : 'search', { at: { ...at } });
   }
 }

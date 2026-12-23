@@ -110,7 +110,7 @@ export class Score {
       } else if (this.hot > 0.25) this.scareIn = Math.max(this.scareIn, 12);
     }
 
-    if (this.song && (this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
+    if (this.song && (!loose || this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
     // The killer sings to itself while it looks for you, and stops when it has found you.
     this.songIn -= dt;
     // You hear him the first time while he is still far off, and not just as he jumps out at you.

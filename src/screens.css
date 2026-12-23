@@ -134,11 +134,7 @@ body:not([data-stage=lobby]) #members, body:not([data-stage=end]) #results { opa
 
 #pause { z-index: 3; background: linear-gradient(90deg, #060a12d9, #060a12a6 40%, #060a1280); overflow: hidden; }
 body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { opacity: 0; }
-/* A rope from the post, with a slice of wood to pull along it. */
-#speed { display: grid; justify-items: center; width: calc(var(--w) - var(--p)); margin: 4px 0 6px var(--p); --icon: 30px; }
-#speed .range { order: -1; }
-#speed i { display: none; }
-#speed b, .named { font: 400 21px / 1 var(--ui-hand); color: var(--ui-paper); text-align: center; text-shadow: var(--ui-cutout); }
+.named { font: 400 21px / 1 var(--ui-hand); color: var(--ui-paper); text-align: center; text-shadow: var(--ui-cutout); }
 .named { display: grid; justify-items: center; gap: 4px; }
 #choices .row { width: calc(var(--w) - var(--p)); margin: 0 0 8px var(--p); gap: 26px; }
 #choices .row .btn { margin: 0; }

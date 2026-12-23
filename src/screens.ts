@@ -1,6 +1,7 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
 import type { Member } from './net/lobby';
 import { didWin, type World } from './sim/game';
+import { capOf, type Deed } from './settings';
 import type { Ending } from './story';
 import { icon } from './ui';
 
@@ -10,12 +11,12 @@ export const LOOKS = 8;
 export const SEATS = 5;
 
 /** What the pause screen says about the keys. */
-const KEYS: [keys: string[], does: string][] = [
-  [['W', 'A', 'S', 'D'], 'Move'], [['Shift'], 'Run'], [['Space'], 'Jump'], [[icon('mouse-left')], 'Hit'], [[icon('mouse-right')], 'Grab'], [['E'], 'Use'],
-  [['F'], 'Feed'], [['G'], 'Drop'], [['L'], 'Lantern'], [['Tab'], 'Map'], [['V'], 'View'],
+const KEYS: [keys: Deed[], does: string][] = [
+  [['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Move'], [['ShiftLeft'], 'Run'], [['Space'], 'Jump'], [['Click'], 'Hit'], [['Grab'], 'Grab'], [['KeyE'], 'Use'],
+  [['KeyF'], 'Feed'], [['KeyG'], 'Drop'], [['KeyL'], 'Lantern'], [['Tab'], 'Map'], [['KeyV'], 'View'],
 ];
 export function fillKeys(): void {
-  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.map((k) => `<kbd class="key small">${k}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
+  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.map((k) => `<kbd class="key small">${capOf(k, icon)}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
 }
 
 export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });

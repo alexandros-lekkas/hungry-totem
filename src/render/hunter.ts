@@ -8,6 +8,7 @@ import { face, hasIcon, icon } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
 import { clamp, dist } from '../sim/island';
 import { anger, carries, waking } from '../sim/prowl';
+import { capOf, type Deed } from '../settings';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -202,7 +203,7 @@ export class Hunter {
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
-    const cap = (key: string) => (this.touch ? '' : `<kbd>${key}</kbd>`);
+    const cap = (key: Deed) => (this.touch ? '' : `<kbd>${capOf(key, icon)}</kbd>`);
     let html = '';
     if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     else if (this.lonely > 9 && this.lonely < 15 && this.level < 0.3 && this.heardOnce < 6 && !document.querySelector('#signs .cue:not([hidden])')) html = `<div class="hush">${icon('noise')}<span>Stand still</span></div>`;

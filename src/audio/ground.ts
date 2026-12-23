@@ -83,6 +83,9 @@ export function fires(): (Vec2 & { y: number; big: number })[] {
 
 export const lavaAt = () => LAVA;
 
+/** Whether there is a hiding place here at all, and not only leaves. */
+export const hides = (p: Vec2) => HIDING_SPOTS.some((h) => dist(h, p) < 3);
+
 /** What you hear when someone gets into, or looks inside, the hiding place nearest to a point. */
 export function hideKind(p: Vec2): 'bush' | 'tent' | 'locker' | 'barrel' {
   let best = 3;

@@ -1,6 +1,7 @@
 /** Keyboard and mouse, fingers, or a gamepad. */
 import { idleInput, type Input } from './sim/game';
 import { clamp } from './sim/island';
+import { choose, meant, settings, usable } from './settings';
 import { Touch } from './touch';
 
 /** Gamepad buttons, by the key they stand for. Numbers are the standard layout: 0 is the bottom button, 7 the right trigger. */
@@ -19,9 +20,10 @@ export class Controls {
   yaw = 0;
   pitch = 0.05;
   /** First person. V switches. */
-  first = localStorage.getItem('view') !== 'third';
-  /** How far the view turns for a move of the mouse or finger. 1 is normal. */
-  sense = 1;
+  get first(): boolean { return settings.first; }
+  set first(on: boolean) { choose('first', on); }
+  /** How far the view turns for a move of the mouse, the stick or a finger. 1 is normal. */
+  get sense(): number { return this.touch ? settings.finger : settings.look; }
   private lastMove = 0;
   private lastTime = 0;
   private down = new Set<string>();
@@ -54,13 +56,14 @@ export class Controls {
       // Many crouch with Control out of habit. That must not swallow the other keys.
       if (e.ctrlKey) e.preventDefault();
       if (e.code === 'Escape' && (this.padded || this.loose)) return this.pause();
-      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
-      if (e.code === 'KeyV' && !e.repeat) this.setFirst(!this.first);
-      if (!e.repeat) this.tap(e.code);
-      this.down.add(e.code);
+      if (usable(e.code) && !e.altKey) e.preventDefault();
+      const key = meant(e);
+      if (key === 'KeyV' && !e.repeat) this.setFirst(!this.first);
+      if (!e.repeat) this.tap(key);
+      this.down.add(key);
     });
     addEventListener('keyup', (e) => {
-      this.down.delete(e.code);
+      this.down.delete(meant(e));
       // A Mac never says which keys came up while Command was down.
       if (e.code.startsWith('Meta')) this.down.clear();
     });
@@ -76,10 +79,16 @@ export class Controls {
       if (this.padded) return void this.lock();
       // It may have been refused only because nobody had clicked yet.
       if (this.loose) void this.ask();
-      if (e.button === 0) this.taps.add('Click');
-      if (e.button === 2) this.down.add('Grab');
+      // The buttons at the side would go back a page, the wheel would scroll.
+      if (e.button) e.preventDefault();
+      const key = meant(e);
+      if (key === 'KeyV') this.setFirst(!this.first);
+      this.press(key);
     });
-    addEventListener('mouseup', (e) => e.button === 2 && this.down.delete('Grab'));
+    addEventListener('mouseup', (e) => {
+      if (e.button > 2 && this.playing) e.preventDefault();
+      this.lift(meant(e));
+    });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => {
       if (!this.active || this.touch || this.padded) return;
@@ -113,7 +122,7 @@ export class Controls {
   }
 
   tilt(by: number): void {
-    this.pitch = clamp(this.pitch + by, this.first ? -1.35 : -0.6, this.first ? 1.4 : 1.1);
+    this.pitch = clamp(this.pitch + (settings.flip ? -by : by), this.first ? -1.35 : -0.6, this.first ? 1.4 : 1.1);
   }
 
   /** Of two opposite keys, the one pressed last counts. */
@@ -214,15 +223,17 @@ export class Controls {
 
   setFirst(on: boolean): void {
     this.first = on;
-    localStorage.setItem('view', on ? 'first' : 'third');
-    this.onView?.();
+    // From behind you cannot look as far up and down.
+    this.tilt(0);
   }
-  onView?: () => void;
 
   /** Is this key down right now? */
   held(code: string): boolean {
     return this.active && this.down.has(code);
   }
+
+  /** What a gamepad does while nobody plays: padmenu.ts. */
+  onMenu?: (pad: Gamepad | undefined, now: number) => void;
 
   private padLoop = 0;
   private padDown = new Set<number>();
@@ -247,6 +258,7 @@ export class Controls {
       } else if (was && !pressed.has(n) && !PAD.some(([o, same]) => same === key && pressed.has(o))) this.lift(key);
     }
     this.padDown = pressed;
+    if (!this.active) this.onMenu?.(pad ?? undefined, now);
     this.padWalk = pad && this.active ? bend(pad.axes[0], pad.axes[1]) : { x: 0, y: 0 };
     // Click the stick once to run until you stop.
     if (pressed.has(10)) this.padRun = true;

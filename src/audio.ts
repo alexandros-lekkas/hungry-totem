@@ -16,9 +16,12 @@ const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. N
 /** What gets in from outside: all of it but the top through leaves, half through cloth, and only a boxy rest through tin or staves. */
 const INSIDE = { bush: [4200, 20, 0.5], tent: [2100, 20, 0.5], locker: [950, 130, 3.2], barrel: [640, 20, 2.4] } as const;
 
+/** Without the players' names, or somebody called 'back' would be good news. Whole words only: 'it' is not in 'fitted'. */
+const unnamed = (said: string, names: string[]) => names.filter(Boolean).reduce((t, n) => t.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), '$1'), said);
+
 /** Good news rises, bad news sinks, and the rest is one low bell. */
 export const tidings = (said: string, names: string[] = []) => {
-  const text = names.reduce((t, n) => t.replaceAll(n, ''), said);
+  const text = unnamed(said, names);
   if (/dead are back/i.test(text)) return 'news';
   return /fitted|ready|back/i.test(text) ? 'news-good' : /is down|ghost|took|went home|caught/i.test(text) ? 'news-bad' : 'news';
 };
@@ -54,6 +57,8 @@ export class Sound {
   private blows = 0;
   private clangAt = -99;
   private yelled = -99;
+  /** The engine is turned down for a line of the totem until then. */
+  private bowed = 0;
   private slow = 0;
   private running?: Playing;
   private fedAt = -99;
@@ -68,6 +73,9 @@ export class Sound {
   private aboard = 0;
   private mutterIn = 12;
   private told = -30;
+  /** When a part was last taken out of the boat, and when you last came back from the dead. */
+  private robbedAt = -9;
+  private roseAt = -9;
   private late?: { how: 'win' | 'lose'; at: number };
   /** Who carries what, and since when. */
   private carried: { what: number; at: number }[] = [];
@@ -168,6 +176,7 @@ export class Sound {
     };
     few();
     this.mix.lean(this.low);
+    this.mix.levels(...this.chosen);
     this.mix.loud(this.muted ? 0 : 1, 0.3);
     // A phone call or another app may stop the clock without telling anyone else.
     ctx.onstatechange = () => { if (ctx.state === 'suspended' && !this.muted && !offlineClock(ctx) && !document.hidden) void (ctx as AudioContext).resume().catch(() => undefined); };
@@ -178,6 +187,14 @@ export class Sound {
     this.mix?.loud(0, 0.1);
     setTimeout(() => { if (this.ctx && (document.hidden || this.muted)) void (this.ctx as AudioContext).suspend(); }, 250);
   }
+
+  /** How loud people want it, each from 0 to 1. With both at nothing the clock stops too. */
+  levels(sounds: number, music: number): void {
+    this.chosen = [sounds, music];
+    this.mix?.levels(sounds, music);
+    if (this.muted !== (sounds + music === 0)) this.mute(!this.muted);
+  }
+  private chosen: [number, number] = [1, 1];
 
   mute(on: boolean): void {
     this.muted = on;
@@ -212,7 +229,7 @@ export class Sound {
     const { band } = this.score;
     if ((!playing || over) && !band.busy) {
       band.mood = { ...band.mood, place: 'menu' };
-      band.loud(over && playing ? 0.5 : 1, 2);
+      band.loud(over && playing ? 0.5 : 0.85, 2);
     }
     this.night(!playing);
     // Also while the pictures stutter: the band must not trip over a slow one.
@@ -244,7 +261,7 @@ export class Sound {
       const me = this.world?.players[this.me];
       // The moon has a gong of its own.
       const names = this.world?.players.map((p) => p.name) ?? [];
-      const said = names.reduce((t, n) => t.replaceAll(n, ''), e.text);
+      const said = unnamed(e.text, names);
       if (/moon/i.test(said)) return;
       // What happened to you has its own tune, and so has a part that goes in beside you.
       if (me && (e.text.startsWith(`${me.name} `) || /fitted|ready|took|caught/.test(said))) return;
@@ -278,9 +295,15 @@ export class Sound {
     const away = mine ? 0 : dist(totem, world.players[this.me]);
     // First the tune about what happened to you, then the comment.
     const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling));
+    // In a chase it has to be heard over his boots.
+    if (mine && this.score.hot > 0.3) { gain *= 1.35; mix.hush(/^(boot-|shoe-|bone-)/, 0.75); }
     // Farther off it carries by some magic, or it would be gone at forty metres and in your head at forty-one.
     this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain: mine ? gain : gain * 0.5, wait } : { at: totem, near: 5 + 9 * clamp((away - 12) / 28, 0, 1), far: 90, gain, wait });
-    if (this.speech && (away < 12 || away > 40)) mix.duck(world.sailing > 0 || this.score.hot > 0.3 ? 0.35 : 0.6, buffer.duration - 0.3, wait);
+    if (!this.speech) return;
+    // While it talks the engine and his steps make room for it.
+    if (away < 12) this.foley.tame = mix.now + wait + buffer.duration;
+    if (this.running && world.sailing > 0) { this.running.fade(0.6, 0.15); this.bowed = mix.now + wait + buffer.duration; }
+    if (away < 12 || away > 40) mix.duck(world.sailing > 0 || this.score.hot > 0.3 ? 0.35 : 0.6, buffer.duration - 0.3, wait);
   }
 
   /** For the tests: everything asked for has arrived. */
@@ -303,7 +326,8 @@ export class Sound {
     if (!mix?.live) return;
     this.speech?.stop(0.2);
     mix.duck(what === 'collected' ? 0.2 : 0.45, what === 'offer' ? 3 : 1.4);
-    this.sting(what);
+    // Not with the band, which has just been told to step back.
+    this.sting(what, 0, 'ui');
   }
 
   play(name: SoundName | 'win' | 'lose', e?: Vec2): void {
@@ -325,7 +349,9 @@ export class Sound {
     if (!e || !world) return;
     const me = world.players[this.me];
     const who = world.players.reduce((a, b) => (dist(b, e) < dist(a, e) ? b : a));
-    const mine = who === me && dist(me, e) < 1.2;
+    // A guest is a few steps ahead of what the host says he did.
+    const lead = Math.min(2.2, me.speed * 0.28);
+    const mine = who === me && dist(me, e) < 1.2 + lead;
     const killer = world.players.find((p) => p.role === 'killer');
     const at = { x: e.x, z: e.z, y: dist(who, e) < 1.5 ? who.y + 1 : undefined };
     // The same act a hundred times a night, and never at quite the same pitch.
@@ -338,6 +364,13 @@ export class Sound {
     const twist = twistOf(world);
     if (rare === 'mimic') { if (twist?.says) mix.play(`parrots-${twist.says}`, { at, rate }); return; }
     if (rare === 'feast') { mix.play('eat', { at, rate }); this.score.band.sting('fed'); return; }
+    // He puts on somebody's face, or he is himself again. Whoever was fooled gets the laugh as well.
+    switch (rare) {
+      case 'poof':
+        if (!mix.play('gimmick-balloon', { at, rate })) { mix.play('bounce', { at, rate: 0.7 }); mix.play('squeak', { at, wait: 0.08 }); }
+        if (!killer) mix.play('gimmick-laugh', { at, wait: 0.25 });
+        return;
+    }
     if (TWISTS[rare]) { mix.play(TWISTS[rare], { at, rate: rare === 'plane' ? 1 : rate }); return; }
     // Big moments get a hole cut for them.
     const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, snap: 0.3, down: 0.6 }[name as string];
@@ -351,7 +384,9 @@ export class Sound {
           // His own boots make room for the blow.
           mix.hush(/^(boot-|shoe-|bone-)/, 0.4);
           // His own sounds are made as the match begins. Before that any blow is better than none.
-          if (!mix.play(`hit-${world.killerLook}`, spot)) mix.play('thwack', spot);
+          if (!mix.play(`hit-${world.killerLook}`, { ...spot, gain: killer === me ? 0.8 : 1 })) mix.play('thwack', spot);
+          // Who is bowled over by the one he hit was not hit by him.
+          this.foley.spent();
         }
         else { mix.duck(0.5, 0.2); mix.play(world.items.some((i) => i.holder === -1 && dist(i, e) < 1.3) ? 'bonk' : 'thwack', spot); }
         break;
@@ -374,10 +409,10 @@ export class Sound {
         if (held && isPart(held) && (since?.what !== who.carry || mix.now - since.at < 0.4)) mix.play('found', mine ? { bus: 'music', gain: 0.8 } : { at });
         break;
       }
-      case 'rattle': this.foley.rattle(who === me && dist(me, e) < 1.5, at); break;
+      case 'rattle': this.foley.rattle(who === me && dist(me, e) < 1.5 + lead, at); break;
       case 'hide':
         // The same word for looking into a hiding place and for laying a trap: that is him bending down.
-        if (who.role === 'killer' && who.hiding < 0 && world.killerLook !== 'fisherman' && world.items.some((i) => i.holder === ON_GROUND && (i.kind === 'snare' || world.killerLook === 'clown') && dist(i, e) < 2)) {
+        if (who.role === 'killer' && who.hiding < 0 && world.killerLook !== 'fisherman' && world.items.some((i) => i.holder === ON_GROUND && i.hot > 0 && (i.kind === 'snare' || world.killerLook === 'clown') && dist(i, e) < 2)) {
           mix.play('cloth', { ...spot, gain: 1.5 });
           mix.play('drop-earth', { ...spot, gain: 0.7, wait: 0.12 });
         } else this.foley.hide(e, who.role === 'killer');
@@ -386,7 +421,8 @@ export class Sound {
         // It has just blown twice as the engine caught. After that every other call, further back.
         if (world.sailing > 0) { if ((this.lastHorn = !this.lastHorn)) mix.play('horn', { at: BOAT, gain: 0.45 }); break; }
         // A thief at the boat stops the engine. That is no turn of the crank.
-        if (world.items.filter((i) => i.holder === IN_BOAT).length < this.aboard) break;
+        // A guest may see the part gone before he hears of it.
+        if (mix.now - this.robbedAt < 0.5 || world.items.filter((i) => i.holder === IN_BOAT).length < this.aboard) break;
         // The gong of the moon and the band make room for it.
         mix.hush(/^moon/, 0.6);
         mix.duck(0.6, 0.5);
@@ -408,7 +444,7 @@ export class Sound {
         this.yelled = mix.now;
         break;
       // Back from the dead has a sound of its own.
-      case 'revive': if (who === me && this.status === 'ghost') break; dist(me, e) < 6 ? this.score.band.sting('saved') : mix.play('revive', { at }); break;
+      case 'revive': if (who === me && (this.status === 'ghost' || mix.now - this.roseAt < 1)) break; dist(me, e) < 6 && me.role !== 'killer' ? this.score.band.sting('saved') : mix.play('revive', { at }); break;
       case 'eat':
         mix.play('eat', { at, rate });
         // Only when it was you, and nobody is after you.
@@ -453,6 +489,7 @@ export class Sound {
     }
     this.world = world;
     this.need(world.killerLook);
+    if ('guise' in me) this.need('gimmick');
     const twist = twistOf(world);
     if (twist) this.need(twist.name === 'drop' ? 'airdrop' : twist.name);
     if (this.stale) this.catchUp(world, me);
@@ -479,6 +516,7 @@ export class Sound {
   /** After a silence: note how things are now without playing how they got there. */
   private catchUp(world: World, me: Player): void {
     this.stale = false;
+    this.left = world.sailing;
     this.foley.begin();
     this.wasWaiting &&= world.phase === 'reveal' || world.killerWait > 0;
     this.hp = me.hp;
@@ -489,8 +527,8 @@ export class Sound {
   }
 
   /** A short tune for something that just happened to you. */
-  private sting(name: string, wait = 0): void {
-    const v = this.mix!.play(name, { bus: 'music', wait });
+  private sting(name: string, wait = 0, bus: 'music' | 'ui' = 'music'): void {
+    const v = this.mix!.play(name, { bus, wait });
     this.stings = this.stings.filter((s) => !s.over);
     if (v) this.stings.push(v);
   }
@@ -502,6 +540,7 @@ export class Sound {
     if (me.hp < this.hp && me.status === 'up' && this.status === 'up') this.sting('hurt', 0.6); // After the hole that the blow cuts, or nobody hears it.
     this.hp = me.hp;
     if (me.status !== this.status) {
+      if (this.status === 'ghost') this.roseAt = mix.now;
       // When that ended the match, the last tune says it all.
       if (world.phase !== 'over' && me.status === 'down') this.score.band.sting('caught', 0.75);
       if (world.phase !== 'over' && me.status === 'ghost') this.sting('ghost');
@@ -521,19 +560,23 @@ export class Sound {
     // The last part wakes the moon in the same breath: let it ring first.
     if (aboard > this.aboard && this.moonIn > 0) this.moonIn = 1.7;
     if (this.moonIn > 0 && (this.moonIn -= dt) <= 0 && world.phase === 'play') this.sting('moon');
-    if (aboard < this.aboard) mix.play('ripped', { at: BOAT });
+    if (aboard < this.aboard) { this.robbedAt = mix.now; mix.play('ripped', { at: BOAT }); }
     if ((aboard < this.aboard || (caught && !this.caught)) && world.phase === 'play') this.score.band.sting('betrayed');
     this.aboard = aboard;
     this.caught = caught;
 
     const leaving = world.sailing > 0 && world.phase === 'play';
     if (leaving && !this.running) {
-      mix.play('catch', { at: BOAT });
-      this.running = mix.play('running', { at: BOAT, fadeIn: 2.5 });
+      // A quarter of a second of nothing, and then it goes.
+      mix.duck(0.12, 0.3);
+      mix.hush(/^crank/, 0.3);
+      mix.play('catch', { at: BOAT, wait: 0.22 });
+      this.running = mix.play('running', { at: BOAT, fadeIn: 2.5, wait: 0.22 });
     }
     // Everyone is aboard: one long call, and away.
     if (leaving && this.left - world.sailing > 1 && world.sailing > 0.3 && world.sailing < 3.5) mix.play('horn', { at: BOAT, rate: 0.9 });
     this.left = world.sailing;
+    if (this.bowed && mix.now > this.bowed) { this.bowed = 0; this.running?.fade(1, 0.4); }
     if (!leaving && this.running) this.stopBoat();
 
     // Left alone, the totem talks to itself, which is also how you find it.

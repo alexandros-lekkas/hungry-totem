@@ -102,6 +102,8 @@ export class Ambience {
   private windWait = 0;
   private shore = 60;
   indoors = 0;
+  /** 0 to 1: how much of a forest this is. */
+  private dense = 0;
   private gorge = 0;
   /** Now and then the insects have nothing to say either, and it means nothing. Never as deep as when he comes. */
   private lull = 30;
@@ -162,6 +164,8 @@ export class Ambience {
       this.layers(ear, mood);
       this.fixtures(ear, mood.omen ?? 0);
     }
+    // A draught is wherever you are. Left behind, even by a step, it would beat like a pulse.
+    for (const key of ['roof', 'gorge']) this.steady.get(key)?.move(ear);
     this.nextNear -= dt;
     this.nextFar -= dt * (1 + 0.6 * mood.danger);
     if (this.nextNear <= 0) this.nearby(ear, mood);
@@ -180,6 +184,9 @@ export class Ambience {
     const side = (-water.x * Math.cos(ear.yaw) + water.z * Math.sin(ear.yaw)) * clamp(shore / 6, 0, 1);
     const here = place(ear);
     const trees = clamp(this.trees.reduce((n, t) => n + (dist(t, ear) < 22 ? 1 : 0), 0) / 16, 0, 1);
+    this.dense = trees;
+    // Falling water leaves nothing of the insects.
+    const roar = 1 - 0.7 * clamp(1 - ((nearest(FALLS, ear) ? dist(nearest(FALLS, ear)!, ear) : 99) - 8) / 24, 0, 1);
     const inside = 1 - 0.4 * this.indoors;
     const calm = inside * (hushed ? 0.55 : 1);
     // Insects stop when something big walks past. You notice the silence before you know why.
@@ -198,8 +205,8 @@ export class Ambience {
       surf: beach * calm * (1.35 + 0.5 * this.wind) * (landHeight(ear.x, ear.z) < -0.6 ? 0.55 : 1) * (1 - 0.35 * omen),
       lap: shore < 9 && landHeight(ear.x, ear.z) < 1.2 ? clamp((9 - shore) / 9, 0, 1) * calm : 0,
       leaves: (0.22 + 0.6 * trees + 0.35 * high) * (0.45 + 0.75 * this.wind) * calm * (1 - 0.35 * beach) * (here.in > 0.5 ? 0.63 : 1) * (1 - 0.7 * omen) * (1 - 0.5 * deep),
-      crickets: (0.22 + 0.78 * (1 - beach)) * scared * thin * barren * calm * (1 - 0.6 * deep),
-      chorus: (0.25 + 1.15 * trees + (here.name === 'Swamp' ? 0.5 * here.in : 0)) * (1 - 0.7 * beach) * scared * (1 - 0.85 * omen) * barren * calm,
+      crickets: (0.22 + 0.78 * (1 - beach)) * scared * thin * barren * calm * roar * (1 - 0.6 * deep),
+      chorus: (0.25 + 1.15 * trees + (here.name === 'Swamp' ? 0.5 * here.in : 0)) * (1 - 0.7 * beach) * scared * (1 - 0.85 * omen) * barren * calm * roar,
       // It rises, and then it is a tide that comes and goes far below everything else, or nobody could bear it for minutes.
       blood: blood ? (0.9 - 0.5 * clamp((this.red - 11) / 8, 0, 1)) * (1 - 0.4 * clamp(this.red / 20, 0, 1) * (0.5 + 0.5 * Math.sin(this.red * 0.26))) * inside * (gone ? 0.35 : 1) : 0,
     };
@@ -257,7 +264,7 @@ export class Ambience {
   private nearby(ear: Vec2 & { y: number }, mood: Mood): void {
     const here = place(ear);
     const own = here.in > 0.15 ? LANDMARKS[here.name] : undefined;
-    this.nextNear = (own?.every ?? (this.gorge > 0.5 ? 2.6 : this.indoors > 0.5 ? 3.2 : 6)) * (0.6 + Math.random() * 0.9) * (mood.danger > 0.5 ? 1.5 : 1);
+    this.nextNear = (own?.every ?? (this.gorge > 0.5 ? 2.6 : this.indoors > 0.5 ? 3.2 : this.dense > 0.6 ? 3.4 : 6)) * (0.6 + Math.random() * 0.9) * (mood.danger > 0.5 ? 1.5 : 1);
     // The closer he is on his way, the less is left to say.
     if ((mood.omen ?? 0) > 0.35 && Math.random() < (mood.omen ?? 0)) return;
     let name = 'rustle';
@@ -272,10 +279,15 @@ export class Ambience {
       at = this.around(ear, 1.5, 4, 2.4);
     } else if (this.gorge > 0.5) name = Math.random() < 0.7 ? 'drip' : 'frog';
     else if (this.shore < 14) name = Math.random() < 0.5 ? 'gull' : 'drip';
+    // Under the trees it drips, chatters and falls all the time, mostly from above.
+    else if (this.dense > 0.6) {
+      name = ['drip', 'rustle', 'chatter', 'drip', 'twig', 'frog', 'rustle', 'bat'][Math.floor(Math.random() * 8)];
+      if (name !== 'frog' && name !== 'twig') at.y += 4;
+    }
     else name = ['rustle', 'twig', 'frog', 'bat', 'rustle', 'creak', 'drip'][Math.floor(Math.random() * 7)];
     if (name === 'bat') at.y += 5;
     // Frogs and birds hold their breath as well.
-    if (mood.danger > 0.45 && ['frog', 'gull', 'bat', 'owl'].includes(name)) return;
+    if (mood.danger > 0.45 && ['frog', 'gull', 'bat', 'owl', 'chatter'].includes(name)) return;
     this.mix.play(name, { at, gain: 0.7 + Math.random() * 0.4, rate: 0.93 + Math.random() * 0.14 });
   }
 

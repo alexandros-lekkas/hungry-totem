@@ -8,7 +8,7 @@ import { Beat } from '../src/audio/score';
 import { Foley } from '../src/audio/foley';
 import type { Mixer } from '../src/audio/mixer';
 import { TICK } from '../src/sim/game';
-import { landHeight } from '../src/sim/island';
+import { HIDING_SPOTS, landHeight } from '../src/sim/island';
 import { meadow, started } from './play';
 import facade from '../src/audio.ts?raw';
 import ambience from '../src/audio/ambience.ts?raw';
@@ -101,7 +101,7 @@ describe('sound', () => {
     // The event of the hit comes with the picture in which his arm arrives, or a little before or after it.
     const heard = (hit: number | undefined, most: number) => {
       const names: string[] = [];
-      const mix = { ear: { ...he, yaw: 0 }, light: false, indoors: 0, play: (name: string) => { names.push(name); }, duck: () => undefined };
+      const mix = { ear: { ...he, yaw: 0 }, light: false, indoors: 0, play: (name: string) => { names.push(name); }, duck: () => undefined, hush: () => undefined };
       const foley = new Foley(mix as unknown as Mixer);
       for (let n = 0; n < 90; n++) {
         const t = n / 60;
@@ -115,6 +115,22 @@ describe('sound', () => {
     for (const late of [-0.1, -0.02, 0, 0.05, 0.1]) expect(heard(late, 0.3), `${late}`).toBe(0);
     // The hook is another matter.
     expect(heard(undefined, 0.6)).toBe(0);
+  }, 30_000);
+
+  it('gives one swing one blow, and knows leaves from a hiding place', () => {
+    started(2, 3);
+    const names: string[] = [];
+    const foley = new Foley({ play: (name: string) => { names.push(name); } } as unknown as Mixer);
+    foley.hide(HIDING_SPOTS[0], true);
+    expect(foley.blow).toBe(true);
+    expect(names.length).toBe(2);
+    foley.landed();
+    foley.spent();
+    expect(foley.blow).toBe(false);
+    // He settles among ferns: nobody was found there.
+    foley.hide({ x: 1e3, z: 1e3 }, true);
+    expect(foley.blow).toBe(false);
+    expect(names.length).toBe(3);
   }, 30_000);
 
   it('keeps the beat it is given, fast or slow, and through a hitch', () => {
@@ -133,6 +149,9 @@ describe('sound', () => {
     expect(tidings('Battery fitted. 2 to go', ['Ann'])).toBe('news-good');
     expect(tidings('Ann is back', ['Ann'])).toBe('news-good');
     expect(tidings('The Fisherman is awake', ['Ready'])).toBe('news');
+    // Whole words only, and whatever somebody types.
+    expect(tidings('Battery fitted. 2 to go', ['it', 'a+b(', 'x-y'])).toBe('news-good');
+    expect(tidings('a+b( is back', ['a+b('])).toBe('news-good');
   });
 
   it('speaks for longer when there is more to say', () => {

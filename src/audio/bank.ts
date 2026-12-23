@@ -198,13 +198,15 @@ export const BANK: Record<string, Recipe> = {
     return mix(x, grunt(rng, 0.24, 250, 300, 'u', 'y', CHILD, 0.5), 0.05, 0.22);
   } },
   unlock: { lufs: -19, near: 5, far: 44, make: (rng) => {
-    // Clack, and everything that was holding on lets go.
-    const x = blank(1.3);
-    mix(x, strike(jitter(rng, CAN.map(([f, g, t]): Mode => [f * 1.5, g, t * 0.4])), 0.2, 0.0004), 0, 1);
-    mix(x, thump(150, 70, 0.1), 0.02, 0.9);
+    // Two teeth of the lock, the shackle jumps, and everything that was holding on lets go.
+    const x = blank(1.5);
+    for (const [t, f] of [[0, 1], [0.085, 1.18]]) { mix(x, strike(jitter(rng, [[2150 * f, 1, 0.022], [3300 * f, 0.7, 0.014], [820 * f, 0.6, 0.03]]), 0.08, 0.0002), t, 0.9); mix(x, thump(210, 120, 0.04), t, 0.35); }
+    mix(x, strike(jitter(rng, CAN.map(([f, g, t]): Mode => [f * 1.7, g, t * 0.4])), 0.2, 0.0003), 0.19, 1.1);
+    mix(x, shape(tone((t) => 2350 + 320 * Math.sin(t * 190) * Math.exp(-t * 22), 0.2, [1, 0.3]), pluck(0.001, 0.2)), 0.19, 0.3);
+    mix(x, thump(150, 70, 0.1), 0.195, 0.9);
     // Nothing for a moment. Then the chain slides through the handles, link after link, faster and faster, into a heap.
-    for (let i = 0, t = 0.26; i < 13; i++, t += 0.085 * 0.86 ** i) mix(x, strike(jitter(rng, TIN.map(([f, g, d]): Mode => [f * (0.75 - 0.018 * i), g, d * 1.3]), 0.06), 0.25, 0.0003), t, 0.35 + 0.045 * i);
-    mix(x, strike(jitter(rng, higher(TIN, 0.42)), 0.35, 0.0006), 0.8, 0.8); mix(x, level(shape(band(specks(0.22, 700, rng, 2), 1500, 6000), pluck(0.004, 0.2))), 0.8, 0.5);
+    for (let i = 0, t = 0.44; i < 13; i++, t += 0.085 * 0.86 ** i) mix(x, strike(jitter(rng, TIN.map(([f, g, d]): Mode => [f * (0.75 - 0.018 * i), g, d * 1.3]), 0.06), 0.25, 0.0003), t, 0.2 + 0.024 * i);
+    mix(x, strike(jitter(rng, higher(TIN, 0.42)), 0.35, 0.0006), 0.98, 0.45); mix(x, level(shape(band(specks(0.22, 700, rng, 2), 1500, 6000), pluck(0.004, 0.2))), 0.98, 0.28);
     play(x, 0.1, [[4, 69, 4], [5, 74, 6]], (n, s) => xylo(n, s, rng), 0.3);
     return room(x, 0.2, 1);
   } },
@@ -332,6 +334,8 @@ export const BANK: Record<string, Recipe> = {
     let t = 0.05;
     let gap = 0.13;
     while (t < 2.3) { mix(x, firing(rng, 0.12), t, Math.min(1, 0.5 + t) * Math.min(1, (2.35 - t) * 2)); t += gap * between(rng, 0.9, 1.1); gap = Math.max(0.052, gap * 0.9); }
+    // The exhaust barks: all of it that a phone can play.
+    mix(x, level(drive(filter(x.slice(), 'band', 1200, 0.7), 4)), 0, 1.4);
     mix(x, horn(0.35), 0.9, 0.32);
     mix(x, horn(0.8), 1.4, 0.32);
     return x;
@@ -361,7 +365,7 @@ export const BANK: Record<string, Recipe> = {
     for (let i = 0; i < 22; i++) mix(x, bubble(between(rng, 60, 130), between(rng, 0.18, 0.4)), between(rng, 0, 7.4), between(rng, 0.1, 0.4));
     return looped(x, 0.8);
   } },
-  falls: { lufs: -22, near: 7, far: 60, loop: true, make: (rng) => {
+  falls: { lufs: -22, near: 10, far: 60, loop: true, make: (rng) => {
     // A sheet of water landing in a pool: a wide roar that never quite repeats, with gulps in it.
     const x = band(pink(8, rng), 160, 5200);
     mix(x, shape(filter(pink(8, rng), 'band', 420, 0.8), (t) => 0.7 + 0.3 * Math.sin(t * 2.4) * Math.sin(t * 5.3)), 0, 0.8);
@@ -681,7 +685,14 @@ export const BANK: Record<string, Recipe> = {
 
   // --- What the air itself does ---
   'air-night': { lufs: -20, takes: 2, make: (rng) => impulse(rng, 1.5, 2600, 0.012) },
-  'air-room': { lufs: -20, takes: 2, make: (rng) => impulse(rng, 0.8, 4200, 0.003) },
+  'air-room': { lufs: -20, takes: 2, make: (rng, k) => {
+    // First the walls, one after the other, then all of them at once.
+    const x = impulse(rng, 0.8, 4200, 0.003);
+    let top = 0;
+    for (const v of x) top = Math.max(top, Math.abs(v));
+    [0.0071, 0.0113, 0.0172, 0.0246].forEach((t, i) => { x[Math.round((t + (k ? 0.0013 * (i + 1) : 0)) * RATE)] += top * (2.4 - 0.4 * i) * (i % 2 ? -1 : 1); });
+    return x;
+  } },
 };
 
 /** You have arrived. */

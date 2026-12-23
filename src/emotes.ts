@@ -5,6 +5,7 @@
  */
 import './emotes.css';
 import type { Controls } from './input';
+import { meant } from './settings';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Stage } from './render/stage';
@@ -46,7 +47,7 @@ export class Emoting {
     box.addEventListener('contextmenu', (e) => e.preventDefault());
     controls.wheel = this;
     addEventListener('keydown', (e) => this.key(e));
-    addEventListener('keyup', (e) => { if (e.code === 'KeyB' && this.open && this.held && this.stage.covers) this.close(this.chosen); });
+    addEventListener('keyup', (e) => { if (meant(e) === 'KeyB' && this.open && this.held && this.stage.covers) this.close(this.chosen); });
     addEventListener('pointermove', (e) => { if (this.open && this.held && this.stage.covers) this.aim(e.clientX - this.x, e.clientY - this.y); });
     canvas.addEventListener('click', (e) => this.touchSelf(e));
     if (controls.touch) this.addButton();
@@ -148,9 +149,9 @@ export class Emoting {
     if (e.key === 'Escape' && this.open) return this.close(0);
     const me = this.self();
     if (!me) return;
-    const n = Number(/^Digit([1-9])$/.exec(e.code)?.[1] ?? 0);
+    const n = Number(/^Digit([1-9])$/.exec(meant(e))?.[1] ?? 0);
     if (n && (n < Emote.own || me.own)) this.say(n);
-    if (e.code === 'KeyB' && !this.open) {
+    if (meant(e) === 'KeyB' && !this.open) {
       this.held = true;
       this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
     }

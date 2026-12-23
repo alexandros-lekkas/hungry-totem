@@ -6,6 +6,7 @@ import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart,
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
+import { capOf, type Deed } from './settings';
 import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
 import { knows } from './known';
@@ -372,7 +373,7 @@ export class Hud {
     const trick = !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     const lesson = { fisherman: 'hook', whisper: 'lie' }[trick as string] ?? 'trap';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch || knows(lesson) ? '' : '<kbd>F</kbd>'}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
@@ -458,7 +459,7 @@ export class Hud {
     this.cache.set('carrying', things ? 'yes' : '');
 
     const need = (l: Lesson) => !this.learned.has(l);
-    const cap = (k: string) => `<kbd>${k}</kbd>`;
+    const cap = (k: Deed) => `<kbd>${capOf(k, icon)}</kbd>`;
     let html = '';
     if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4) {
       // The battery is slow going alone and light for two.
@@ -477,8 +478,8 @@ export class Hud {
       if (which && time - this.hintFrom > 10) this.done(which);
       if (which && !this.touch) {
         html = {
-          move: `<div class="wasd">${['W', 'A', 'S', 'D'].map(cap).join('')}</div>`,
-          run: `${cap('Shift')}${icon('run')}`,
+          move: `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(cap).join('')}</div>`,
+          run: `${cap('ShiftLeft')}${icon('run')}`,
           map: `${cap('Tab')}${icon('map')}`,
           throw: `${icon('mouse')}${icon('toss')}`,
           heavy: icon('people'),
