@@ -4,6 +4,7 @@ import { plain, roofLook } from './nooks';
 import { LAMPS, ROOFS, SPOTS, type Block, type Roof, type Spot } from '../sim/island';
 import { Clay, clayed, shadowy, thinner, type Chunk, type P3 } from './clay';
 import { Houses } from './houses';
+import { bridge } from './bridges';
 import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
 import { fern, tree } from './plants';
 import { chapelRooms, hospitalRooms, oldHotel, templeRooms } from './interiors';
@@ -1303,6 +1304,8 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
   };
   for (const all of SPOTS) {
     if (!all.blocks.length) continue;
+    const own = new Clay(areas.size + 3);
+    if (bridge(own, all)) { areas.set(`bridge ${all.x}`, own); yield; continue; }
     // Furniture and temples are drawn as they are, in nooks.ts.
     const spot = { ...all, blocks: all.blocks.filter((b) => !b.plain) };
     const c = near(spot);

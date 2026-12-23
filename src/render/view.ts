@@ -1,5 +1,6 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
+import { lieAt } from './bridges';
 import { GONE, IN_BOAT, ON_GROUND, isPart, type Player, type World } from '../sim/game';
 import { CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
@@ -595,7 +596,7 @@ export class View {
       obj.position.z += (o.z - obj.position.z) * k;
       obj.quaternion.slerp(turn.set(o.q[0], o.q[1], o.q[2], o.q[3]), k);
     };
-    world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? { ...o, y: o.y + swell(o.x, o.z, time) } : o));
+    world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? { ...o, y: o.y + swell(o.x, o.z, time) } : { ...o, y: lieAt(o.x, o.z, o.y) }));
     let slot = 0;
     world.items.forEach((item, i) => {
       const obj = this.items[i];
@@ -623,7 +624,7 @@ export class View {
       } else if (item.holder === IN_BOAT) {
         this.finale.stow(slot++, obj);
       } else {
-        if (!goes) glide(obj, item);
+        if (!goes) glide(obj, { ...item, y: lieAt(item.x, item.z, item.y) });
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
         glow.visible = special && obj.visible && !goes;
         (glow.material as THREE.SpriteMaterial).opacity = (0.3 + Math.sin(time * 2.4) * 0.1) * (item.kind === 'totem' ? Math.min(1, Math.max(0, glow.position.distanceTo(this.camera.position) / 8 - 0.6)) : 1);

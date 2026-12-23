@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
+import { deckAt } from './bridges';
 import { clues, type MarkKind, type Nest } from '../sim/clues';
 import type { Glow } from './post';
 
@@ -240,7 +241,7 @@ export class Clues {
       clues(nest).forEach((m, i) => {
         const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;
         const feet = m.kind === 'feet';
-        spot.push(m.x, m.y, m.z, feet ? 0.27 : 0.46 * m.size);
+        spot.push(m.x, deckAt(m.x, m.z, m.y), m.z, feet ? 0.27 : 0.46 * m.size);
         look.push(m.yaw, KIND[m.kind], m.left, chance);
         lean.push(...slope(m), end);
         if (feet) return;

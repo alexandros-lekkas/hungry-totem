@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose, angleBetween } from '../sim/move';
 import { clamp, floorAt } from '../sim/island';
+import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
@@ -66,7 +67,7 @@ const LAMP_ARM = 0.8;
 
 Motion.ground = (x, z, y) => {
   const at = floorAt(x, z, y - 0.1, 0.12).y;
-  return Math.abs(at - y) < 0.5 ? at : y;
+  return Math.abs(at - y) < 0.5 ? deckAt(x, z, at) : y;
 };
 
 export const EYE = new THREE.MeshStandardMaterial({ color: '#e2e0dc', emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 1 });
@@ -138,6 +139,9 @@ export class Person {
   private lastY = NaN;
   /** Metres a second the ground under them rises. */
   private climbs = 0;
+  /** From the flat steps of a bridge to its drawn boards, in metres, and how much of that counts: nothing in the air. */
+  private lift = 0;
+  private lifted = 0;
   private centre = vec();
   private spin = new THREE.Quaternion();
   private loosened = false;
@@ -261,6 +265,10 @@ export class Person {
         p = { ...p, x: den.x + (p.x - den.x) * k, z: den.z + (p.z - den.z) * k, vx: p.vx + ((p.x - den.x) * (k - a)) / dt, vz: p.vz + ((p.z - den.z) * (k - a)) / dt, pose: p.pose === Pose.stand && this.out < CREEP * 0.75 ? Pose.low : p.pose };
       }
     }
+    // A bridge is drawn as one smooth line through the steps of the rules.
+    if (p.grounded && !(p.limp > 0)) this.lift = deckAt(p.x, p.z, p.y) - p.y;
+    this.lifted = this.started ? clamp(this.lifted + (p.grounded ? dt : -dt) * 8, 0, 1) : 1;
+    if (this.lift && this.lifted && !(p.limp > 0)) p = { ...p, y: p.y + this.lift * this.lifted };
     this.place(p, dt);
     this.motion.update(p, this.root, mood, dt, time, this.first);
 
