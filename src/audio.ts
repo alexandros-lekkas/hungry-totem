@@ -1,8 +1,8 @@
 /** All sound is made in code, so there are no files to load. This is the way in: the rest is in src/audio/. */
 import { Ambience, type Creature } from './audio/ambience';
 import { RATE } from './audio/dsp';
-import { HOLD_OUT } from './audio/bank';
 import { Foley } from './audio/foley';
+import { hideKind } from './audio/ground';
 import { Mixer, type Playing } from './audio/mixer';
 import { Score } from './audio/score';
 import type { Made } from './audio/worker';
@@ -11,6 +11,9 @@ import { BOAT, dist, type Vec2 } from './sim/island';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
 const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. No feet.', 'Somebody? Anybody? Meat?', 'Left a bit. No. Forget it.', 'La la la. Bones.', 'My nose itches. I have no hands.', 'Nobody ever visits...', 'Seven. Eight. Lost count.', 'What a lovely night to be a rock.', 'Mmm. Hungry.', 'Hello?', 'So hungry...', 'Coconut. Coconut. Fish.', 'Who is there?', 'Bored. Bored. Bored.', 'I smell you...'];
+
+/** What gets in from outside: all of it but the top through leaves, half through cloth, and only a boxy rest through tin or staves. */
+const INSIDE = { bush: [4200, 20, 0.5], tent: [2100, 20, 0.5], locker: [950, 130, 3.2], barrel: [640, 20, 2.4] } as const;
 
 /** Good news rises, bad news sinks, and the rest is one low bell. */
 export const tidings = (said: string, names: string[] = []) => {
@@ -40,20 +43,19 @@ export class Sound {
   /** The clock was stopped, so what happened meanwhile is old news. */
   private stale = false;
   private stings: Playing[] = [];
-  private escapeAt = 0;
   private lastHorn = false;
+  /** Seconds until the gong of the blood moon. */
+  private moonIn = 0;
   private crank = false;
   private blows = 0;
   private clangAt = -99;
-  private left = 0;
-  private watch = 0;
-  private farewell = false;
-  private round = false;
   private yelled = -99;
   private slow = 0;
-  private menu?: Playing;
   private running?: Playing;
-  private escape?: Playing;
+  private fedAt = -99;
+  private caught = false;
+  /** Seconds until the boat went, a moment ago. */
+  private left = 0;
   private speech?: Playing;
   private overAt = -1;
   private wasWaiting = true;
@@ -61,6 +63,8 @@ export class Sound {
   private hp = 3;
   private aboard = 0;
   private mutterIn = 12;
+  private hidden = -1;
+  private inside: (typeof INSIDE)[keyof typeof INSIDE] = INSIDE.bush;
   muted = false;
   /** A phone, or an old laptop: fewer voices, shorter echo, fewer takes of each sound. */
   private small: boolean;
@@ -75,15 +79,13 @@ export class Sound {
     try {
       this.worker = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: this.small ? 'small' : 'all' });
       this.worker.onerror = () => done();
-      this.mouth = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: 'mouth' });
-      this.mouth.onmessage = ({ data }: MessageEvent<Made>) => { if (data.t === 'said') { this.asked.get(data.id)?.(data); this.asked.delete(data.id); } };
+      this.mouth = new Worker(new URL('./audio/worker.ts', import.meta.url), { type: 'module', name: this.small ? 'small mouth' : 'mouth' });
+      this.mouth.onmessage = ({ data }: MessageEvent<Made>) => { if (data.t === 'said') { this.asked.get(data.id)?.(data); this.asked.delete(data.id); } else if (data.t === 'got') this.making--; else this.take(data); };
       // Nobody may wait for a line that never comes.
-      this.mouth.onerror = () => { this.mouth = undefined; for (const answer of this.asked.values()) answer(); this.asked.clear(); };
+      this.mouth.onerror = () => { this.mouth = undefined; this.making = 0; for (const answer of this.asked.values()) answer(); this.asked.clear(); };
       this.worker.onmessage = ({ data }: MessageEvent<Made>) => {
         if (data.t === 'done') { done(); this.worker?.terminate(); }
-        else if (data.t === 'said') return;
-        else if (this.mix) this.mix.add(data.name, data.take, data.wave, data.rate);
-        else this.waiting.push(data);
+        else this.take(data);
       };
     } catch { /* No workers here: the game is silent but still runs. */ }
     if (offline) {
@@ -100,6 +102,19 @@ export class Sound {
     });
     setInterval(() => this.idle(), 120);
   }
+
+  private take(m: Made): void {
+    if (m.t !== 'sound') return;
+    if (this.mix) this.mix.add(m.name, m.take, m.wave, m.rate);
+    else this.waiting.push(m);
+  }
+
+  /** Has sounds made that most nights can do without (nights.ts): 'musket', 'gimmick', 'airdrop', 'rowboat', 'beast', 'parrots'. Ask as soon as it is known that tonight has them. */
+  need(...what: string[]): void {
+    for (const w of what) if (!this.needed.has(w)) { this.needed.add(w); if (this.mouth) this.making++; this.mouth?.postMessage({ need: w }); }
+  }
+  private needed = new Set<string>();
+  private making = 0;
 
   wake(): void {
     if (!this.ctx) {
@@ -118,6 +133,7 @@ export class Sound {
   dip(to: number): void {
     this.low = to;
     this.mix?.lean(to);
+    if (this.score) this.score.talk = to < 1;
   }
   private low = 1;
 
@@ -127,6 +143,7 @@ export class Sound {
     this.ambience = new Ambience(this.mix);
     this.foley = new Foley(this.mix);
     this.score = new Score(this.mix);
+    this.foley.tread = () => this.score.band.yield();
     for (const w of this.waiting.splice(0)) this.mix.add(w.name, w.take, w.wave, w.rate);
     this.mix.lean(this.low);
     this.mix.loud(this.muted ? 0 : 1, 0.3);
@@ -164,18 +181,32 @@ export class Sound {
       mix.colour(15000, 20);
       mix.space(0, 1);
     }
-    const over = this.overAt >= 0 && mix.now - this.overAt > 8;
-    if (!playing || over) {
-      if (!this.menu) this.menu = mix.play('menu', { bus: 'music', fadeIn: 2, gain: 1 });
-      this.menu?.fade(over && playing ? 0.5 : 1, 2);
-    } else if (this.menu) { this.menu.stop(1.6); this.menu = undefined; }
+    const over = this.overAt >= 0 && mix.now - this.overAt > 1;
+    const { band } = this.score;
+    if ((!playing || over) && !band.busy) {
+      band.mood = { ...band.mood, place: 'menu' };
+      band.loud(over && playing ? 0.5 : 1, 2);
+    }
+    this.night(!playing);
+    // Also while the pictures stutter: the band must not trip over a slow one.
+    band.update();
     if (!playing) mix.update();
+  }
+
+  /** Behind the menu: the same night, seen from a safe fire. */
+  private evening: Playing[] = [];
+  private night(on: boolean): void {
+    if (!on) { for (const v of this.evening.splice(0)) v.stop(1.5); return; }
+    if (this.evening.length || !this.mix!.has('fire') || !this.mix!.has('crickets')) return;
+    for (const [name, gain, side] of [['crickets', 0.5, -0.35], ['fire', 0.3, 0.3]] as const) {
+      const v = this.mix!.play(name, { gain, pan: side, fadeIn: 3 });
+      if (v) this.evening.push(v);
+    }
   }
 
   private stopBoat(): void {
     this.running?.stop(0.8);
-    this.escape?.stop(0.3);
-    this.running = this.escape = undefined;
+    this.running = undefined;
   }
 
   /** Call for every event of the match. */
@@ -184,9 +215,11 @@ export class Sound {
     else if (e.type === 'tip') e.by ? this.mix?.play('note') : void this.speak(e.text, e.mood);
     else if (e.type === 'news') {
       const me = this.world?.players[this.me];
+      // The moon has a gong of its own.
+      if (/moon/i.test(e.text)) return;
       // What happened to you has its own tune, and so has a part that goes in beside you.
-      if (me && (e.text.startsWith(`${me.name} `) || (/fitted/.test(e.text) && dist(me, BOAT) < 40))) return;
-      this.mix?.play(tidings(e.text, this.world?.players.map((p) => p.name)), { bus: 'ui', gain: 0.6, wait: /ready/.test(e.text) ? 1.2 : 0 });
+      if (me && (e.text.startsWith(`${me.name} `) || /fitted|ready/.test(e.text))) return;
+      this.mix?.play(tidings(e.text, this.world?.players.map((p) => p.name)), { bus: 'ui', gain: 0.6 });
     }
     else if (e.type === 'ping' && e.why === 'reveal') this.mix?.play('whisper', { at: { x: e.x, z: e.z } });
   }
@@ -210,23 +243,32 @@ export class Sound {
     // Held against your chest it is in both ears. A whisper meant for you arrives from nowhere.
     const away = mine ? 0 : dist(totem, world.players[this.me]);
     // First the tune about what happened to you, then the comment.
-    const wait = this.stings.some((s) => !s.over) ? 0.8 : 0;
+    const wait = Math.max(this.stings.some((s) => !s.over) ? 0.8 : 0, Math.min(1.5, this.score.band.telling));
     this.speech = mix.start('speech', buffer, -22, mine || away > 40 ? { bus: 'body', gain, wait } : { at: totem, near: 5, far: 40, gain, wait });
     if (this.speech && (away < 12 || away > 40)) mix.duck(world.sailing > 0 ? 0.4 : 0.6, wait + buffer.duration);
   }
 
   /** For the tests: everything asked for has arrived. */
   get settled(): boolean {
-    return this.asked.size === 0;
+    return this.asked.size === 0 && this.making === 0;
   }
 
-  get stats(): { voices: number; most: number; stolen: number; played: number; danger: number; around: string } | undefined {
-    return this.mix && { voices: this.mix.count, ...this.mix.tally, danger: this.score.danger, around: this.ambience.now };
+  get stats(): { voices: number; most: number; stolen: number; played: number; danger: number; omen: number; around: string } | undefined {
+    return this.mix && { voices: this.mix.count, ...this.mix.tally, danger: this.score.danger, omen: this.score.omen, around: this.ambience.now };
   }
 
-  /** The two answers to a press: done, or not now. The same everywhere. */
-  sign(what: 'yes' | 'no'): void {
-    this.mix?.play(what === 'yes' ? 'heal' : 'knock', { bus: 'ui', gain: 0.5 });
+  /** The two answers to a press: done, or not now. The same everywhere. Before either, your hand goes out. */
+  sign(what: 'yes' | 'no' | 'press'): void {
+    this.mix?.play(what === 'press' ? 'reach' : what, what === 'press' ? {} : { bus: 'ui' });
+  }
+
+  /** What passes between you and the totem, and nobody else hears: it asks, you answered (never which way), it wants its due. `collected` is for everybody. */
+  moment(what: 'offer' | 'sworn' | 'debt' | 'collected'): void {
+    const { mix } = this;
+    if (!mix?.live) return;
+    this.speech?.stop(0.2);
+    mix.duck(what === 'collected' ? 0.2 : 0.45, what === 'offer' ? 3 : 1.4);
+    this.sting(what);
   }
 
   play(name: SoundName | 'win' | 'lose', e?: Vec2): void {
@@ -238,7 +280,9 @@ export class Sound {
       this.stopBoat();
       this.speech?.stop(0.2);
       for (const v of this.stings.splice(0)) v.stop(0.15);
-      this.sting(name);
+      const role = world?.players[this.me].role;
+      this.score.band.loud(1, 0.1);
+      this.score.band.end(name === 'lose' ? 'killed' : role === 'killer' ? 'hunter' : role === 'traitor' ? 'traitor' : 'escaped');
       return;
     }
     if (!e || !world) return;
@@ -247,7 +291,11 @@ export class Sound {
     const mine = who === me && dist(me, e) < 1.2;
     const killer = world.players.find((p) => p.role === 'killer');
     const at = { x: e.x, z: e.z, y: dist(who, e) < 1.5 ? who.y + 1 : undefined };
-    const spot = mine ? { bus: 'body' as const } : { at };
+    // The same act a hundred times a night, and never at quite the same pitch.
+    const rate = 0.95 + Math.random() * 0.1;
+    const spot = mine ? { bus: 'body' as const, rate } : { at, rate };
+    // Foley heard whoever goes into the water, and how hard. Here it is only for things.
+    if (name === 'splash') { if (dist(who, e) > 1.2) mix.play('dip', { at }); return; }
     // Big moments get a hole cut for them.
     const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, snap: 0.3, down: 0.6 }[name as string];
     if (big && dist(me, e) < 22) mix.duck(mine ? 0.2 : 0.35, mine && name === 'hit' ? 0.6 : big);
@@ -268,7 +316,7 @@ export class Sound {
         break;
       case 'thud': {
         const o = world.props.reduce((a, b) => (dist(b, e) < dist(a, e) ? b : a), world.props[0]);
-        mix.play(o?.kind ?? 'crate', { at });
+        mix.play(o?.kind ?? 'crate', { at, rate });
         break;
       }
       case 'pickup': {
@@ -299,35 +347,16 @@ export class Sound {
         mix.play('yell', { at, gain: mix.now - this.yelled < 20 ? 0.75 : 1 });
         this.yelled = mix.now;
         break;
-      case 'moon': this.sting('moon'); break;
+      case 'revive': dist(me, e) < 6 ? this.score.band.sting('saved') : mix.play('revive', { at }); break;
+      case 'eat':
+        mix.play('eat', { at, rate });
+        // Only when it was you, and nobody is after you.
+        if (mine && this.score.danger < 0.4 && mix.now - this.fedAt > 25) { this.fedAt = mix.now; this.score.band.sting('fed'); }
+        break;
+      case 'moon': this.moonIn = 0.12; this.score.band.sting('moon', 2.3); break;
       case 'rise': mix.play('rise', mine ? { bus: 'music' } : { at }); break;
       default: mix.play(name, ['punch', 'grab', 'throw', 'cough', 'boo'].includes(name) ? spot : { at });
     }
-  }
-
-  /** The tune ends when the boat goes, even when that suddenly gets nearer, or it has to wait for someone. */
-  private hurry(left: number, dt: number): void {
-    const mix = this.mix!;
-    if (left > HOLD_OUT) return;
-    if (this.escape) {
-      if ((this.watch += dt) < 0.25) return;
-      // Somebody at the helm makes the time run. The tune waits until that is over, then jumps once.
-      const rush = (this.left - left) / this.watch > 2;
-      this.left = left;
-      this.watch = 0;
-      if (rush) return;
-    } else this.left = left;
-    // Nobody aboard yet: a stretch without the last bars, round and round, so it never pretends to end.
-    const late = left < 0.3;
-    const due = late ? HOLD_OUT - 16 : HOLD_OUT - left;
-    const at = mix.now - this.escapeAt;
-    if (this.escape && !this.escape.over && (late ? at < HOLD_OUT - (this.round ? 4 : 1.2) : Math.abs(at - due) <= 1)) return;
-    this.round = late;
-    // Everyone is aboard: one long call, and away.
-    if (this.escape && !late && left < 3.5 && !this.farewell) { this.farewell = true; mix.play('horn', { at: BOAT, rate: 0.9 }); }
-    this.escape?.stop(0.25);
-    this.escape = mix.play('escape', { bus: 'music', from: due, fadeIn: 0.12 });
-    this.escapeAt = mix.now - due;
   }
 
   /** Once per picture, while playing. */
@@ -348,7 +377,9 @@ export class Sound {
       this.wasWaiting = world.phase === 'reveal' || world.killerWait > 0;
       this.status = me.status;
       this.hp = me.hp;
-      this.aboard = 0;
+      this.aboard = this.moonIn = 0;
+      this.caught = false;
+      this.score.band.loud(1, 0.5);
       this.lastHorn = true;
       for (const v of this.stings.splice(0)) v.stop(0.4);
       this.mutterIn = 12;
@@ -357,6 +388,7 @@ export class Sound {
       if (world.phase === 'reveal') this.sting(me.role === 'killer' ? 'role-killer' : 'role-survivor', 0.4);
     }
     this.world = world;
+    this.need(world.killerLook);
     if (this.stale) this.catchUp(world, me);
     this.me = index;
     this.missed = 0;
@@ -365,14 +397,15 @@ export class Sound {
     this.foley.update(dt, world, index);
     if (world.phase !== 'over') this.score.update(dt, world, me);
     else this.score.settle(dt);
-    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, blood: world.bloodMoon, hushed: me.hiding >= 0 || me.status === 'down' });
+    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down' });
     this.moments(dt, world, me);
     this.slow -= dt;
     if (this.slow <= 0) { this.slow = 0.05; mix.update(); }
   }
 
-  /** The animals in the scene, once per picture. */
-  wild(all: Creature[]): void {
+  /** The animals in the scene and how the swimmers are drawn, once per picture. */
+  wild(all: Creature[], arms?: readonly { cycle: number }[]): void {
+    this.foley && (this.foley.arms = arms);
     if (this.world && this.mix?.live) this.ambience.wild(all);
   }
 
@@ -402,24 +435,37 @@ export class Sound {
     this.hp = me.hp;
     if (me.status !== this.status) {
       // When that ended the match, the last tune says it all.
-      if (world.phase !== 'over' && me.status === 'down') this.sting('down', 0.75);
+      if (world.phase !== 'over' && me.status === 'down') this.score.band.sting('caught', 0.75);
       if (world.phase !== 'over' && me.status === 'ghost') this.sting('ghost');
       this.status = me.status;
     }
-    const [low, high] = world.phase === 'over' ? [15000, 20] : me.status === 'down' ? [1400, 20] : me.status === 'ghost' ? [3200, 280] : me.hiding >= 0 ? [1100, 20] : [15000, 20];
-    mix.colour(low, high);
+    if (me.hiding !== this.hidden) { this.hidden = me.hiding; this.inside = INSIDE[hideKind(me)]; }
+    const [low, high, ring = 0.5] = this.foley.under ? [420, 20, 1.4] : world.phase === 'over' ? [15000, 20] : me.status === 'down' ? [1400, 20] : me.status === 'ghost' ? [3200, 280] : me.hiding >= 0 ? this.inside : [15000, 20];
+    mix.colour(low, high, this.foley.under ? 0.05 : 0.35, ring);
 
     const aboard = world.items.filter((i) => i.holder === IN_BOAT).length;
+    // Everyone learns at once that one of them is not a friend: a part is gone from the boat, or a thief was caught.
+    const caught = world.players.some((p) => p.caught);
+    const parts = world.items.filter(isPart).length;
+    this.score.fitted = aboard / Math.max(1, parts);
+    // First the clunk, then one piece more of the tune, for everybody wherever they are.
+    if (aboard > this.aboard && world.phase === 'play') this.score.band.sting('fitted', 0.8, this.score.fitted);
+    // The last part wakes the moon in the same breath: let it ring first.
+    if (aboard > this.aboard && this.moonIn > 0) this.moonIn = 1.7;
+    if (this.moonIn > 0 && (this.moonIn -= dt) <= 0 && world.phase === 'play') this.sting('moon');
     if (aboard < this.aboard) mix.play('ripped', { at: BOAT });
+    if ((aboard < this.aboard || (caught && !this.caught)) && world.phase === 'play') this.score.band.sting('betrayed');
     this.aboard = aboard;
+    this.caught = caught;
 
     const leaving = world.sailing > 0 && world.phase === 'play';
     if (leaving && !this.running) {
       mix.play('catch', { at: BOAT });
-      this.farewell = this.round = false;
       this.running = mix.play('running', { at: BOAT, fadeIn: 2.5 });
     }
-    if (leaving) this.hurry(world.sailing, dt);
+    // Everyone is aboard: one long call, and away.
+    if (leaving && this.left - world.sailing > 1 && world.sailing > 0.3 && world.sailing < 3.5) mix.play('horn', { at: BOAT, rate: 0.9 });
+    this.left = world.sailing;
     if (!leaving && this.running) this.stopBoat();
 
     // Left alone, the totem talks to itself, which is also how you find it.

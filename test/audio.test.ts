@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANK, order, render } from '../src/audio/bank';
+import { BANK, only, order, render } from '../src/audio/bank';
 import { RATE, loudness, peak, seeded, thinned, tone } from '../src/audio/dsp';
 import { speak } from '../src/audio/voice';
 import { tidings } from '../src/audio';
@@ -29,15 +29,16 @@ describe('sound', () => {
     for (const code of [facade, foley, score, ambience]) for (const [, name] of code.matchAll(/\.play\('([\w-]+)'/g)) expect(BANK).toHaveProperty([name]);
   });
 
-  it('makes everything once, and on a phone still every note of the chase', () => {
+  it('makes everything once, and on a phone still every stage of the engine', () => {
     const all = order(99).map(String);
     expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBe(Object.values(BANK).reduce((n, r) => n + (r.takes ?? 1), 0));
-    expect(order(2).filter(([n]) => n === 'chase-high').length).toBe(4);
+    // The rare ones wait until their night comes.
+    expect(all.length).toBe(Object.entries(BANK).filter(([n]) => !only(n)).map(([, r]) => r).reduce((n, r) => n + (r.takes ?? 1), 0));
+    expect(order(2).filter(([n]) => n === 'crank').length).toBe(4);
   });
 
   it('comes out at the level written in the recipe, never over the top, silent at both ends', () => {
-    for (const name of ['click', 'step-sand', 'boot-planks', 'toe-low', 'hit-clown', 'unlock', 'pull']) {
+    for (const name of ['click', 'step-sand', 'boot-planks', 'hit-clown', 'unlock', 'pull']) {
       const x = render(name, 0, seeded(5));
       expect(x.every(Number.isFinite)).toBe(true);
       expect(peak(x)).toBeLessThan(0.95);

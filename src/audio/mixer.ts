@@ -82,6 +82,8 @@ export class Mixer {
   private volume: GainNode;
   /** The layers of the night, apart from everything that happens in it. */
   private air: GainNode;
+  /** Under a roof the night comes in through the door: all of it duller, not only quieter. */
+  private door: BiquadFilterNode;
   /** How loud the steady things are when nothing is ducking them. */
   private rest = 1;
   private rooms: { night: GainNode; room: GainNode };
@@ -101,7 +103,8 @@ export class Mixer {
     this.thin = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 20, Q: 0.5 });
     const sum = gain();
     this.air = gain();
-    this.air.connect(this.bus.world);
+    this.door = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 15000, Q: 0.4 });
+    this.air.connect(this.door).connect(this.bus.world);
     this.bus.world.connect(this.muffle).connect(this.thin).connect(sum);
     this.bus.body.connect(sum);
     this.bus.pulse.connect(sum);
@@ -130,9 +133,11 @@ export class Mixer {
   }
 
   /** The whole world heard from inside a barrel, or from the floor, or from beyond the grave. */
-  colour(low: number, high: number, seconds = 0.35): void {
+  colour(low: number, high: number, seconds = 0.35, ring = 0.5): void {
     if (this.tint === low + high * 1e5) return;
     this.tint = low + high * 1e5;
+    // A tin box and a barrel ring at the edge of what they let through.
+    this.muffle.Q.setTargetAtTime(ring, this.now, seconds / 3);
     this.muffle.frequency.setTargetAtTime(low, this.now, seconds / 3);
     this.thin.frequency.setTargetAtTime(high, this.now, seconds / 3);
   }
@@ -175,6 +180,7 @@ export class Mixer {
 
   space(indoors: number, open: number): void {
     this.indoors = indoors;
+    this.door.frequency.setTargetAtTime(15000 * (1400 / 15000) ** indoors, this.now, 0.3);
     this.wet.night.gain.setTargetAtTime(0.5 * (1 - indoors) * open, this.now, 0.3);
     this.wet.room.gain.setTargetAtTime(0.7 * indoors, this.now, 0.3);
   }
@@ -208,6 +214,12 @@ export class Mixer {
     this.rooms[which].connect(node).connect(this.wet[which]);
   }
 
+  /** One take of a sound, for whoever plays it themselves: the band. */
+  sample(name: string): AudioBuffer | undefined {
+    const takes = this.buffers.get(name)?.filter(Boolean);
+    return takes?.[Math.floor(Math.random() * takes.length)];
+  }
+
   has(name: string): boolean {
     return !!this.buffers.get(name)?.length;
   }
@@ -236,7 +248,8 @@ export class Mixer {
   start(name: string, buffer: AudioBuffer, lufs: number, o: Options): Playing | undefined {
     const { ctx } = this;
     if (!this.live) return undefined;
-    const own = o.gain ?? 1;
+    // Nothing that happens twice is ever quite as loud. Notes and layers are left alone.
+    const own = (o.gain ?? 1) * (o.loop || o.bus === 'music' || o.bus === 'ui' ? 1 : 0.9 + 0.2 * Math.random());
     const near = o.near ?? 4;
     const far = o.far ?? 40;
     const v = { name, own, near, far, at: o.at, bus: o.bus ?? (o.at ? 'world' : 'body'), loop: !!o.loop, over: false, wall: 0, wallAt: -1, slow: 0.04, slowUntil: 0 } as Voice;
@@ -324,7 +337,7 @@ export class Mixer {
     const edge = clamp01((v.far - d) / (v.far * 0.35));
     let gain = (v.near / Math.max(v.near, d)) ** 1.15 * edge * edge * (3 - 2 * edge);
     // The high end goes first, as it does through night air.
-    let tune = 15000 / (1 + (d / 26) ** 1.6);
+    let tune = 15000 / (1 + (d / 14) ** 1.6);
     if (d > 2.5 && gain > 0.003) {
       if (this.now - v.wallAt > 0.25 || v.wallAt < 0) {
         const first = v.wallAt < 0;
@@ -333,17 +346,18 @@ export class Mixer {
         const blocked = clearLine(from, v.at) ? 0 : 1;
         v.wall = first ? blocked : v.wall + (blocked - v.wall) * 0.6;
       }
-      gain *= 1 - 0.42 * v.wall;
+      gain *= 1 - 0.5 * v.wall;
       tune = Math.min(tune, 15000 * (1 - v.wall) + 850 * v.wall);
     }
     const flat = Math.hypot(dx, dz) || 1;
     // Right beside you a sound is on both sides at once.
     const side = (-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / flat;
     const ahead = (dx * Math.sin(ear.yaw) + dz * Math.cos(ear.yaw)) / flat;
-    const pan = side * 0.95 * clamp01(flat / 2);
+    // Sixteen decibels between the ears at most: a head never leaves one ear with nothing, and on headphones that would feel broken.
+    const pan = side * 0.82 * clamp01(flat / 2);
     // Behind you it is duller and a little quieter, as ears make it.
-    if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune *= 1 - 0.55 * back; gain *= 1 - 0.2 * back; }
-    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.55 * clamp01(d / 40) + 0.2 * v.wall };
+    if (ahead < 0) { const back = -ahead * clamp01(flat / 3); tune *= 1 - 0.78 * back; gain *= 1 - 0.28 * back; }
+    return { gain, pan, tune: Math.max(200, tune), send: 0.12 + 0.8 * clamp01(d / 40) + 0.2 * v.wall };
   }
 
   /** Follows moving sounds and moving ears. Call it about twenty times a second. */

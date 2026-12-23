@@ -311,7 +311,7 @@ function draw(now: number): void {
     hunter.update(world, me, dt, time);
     controls.fingers?.update(world, me);
     sound.tick(dt, world, me);
-    sound.wild(view.creatures.animals);
+    sound.wild(view.creatures.animals, view.touchables.people);
     // The first night goes straight on into the real match.
     if (world.phase === 'over' && !finished && !world.lesson) finish();
   }

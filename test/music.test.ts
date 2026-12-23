@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { seeded } from '../src/audio/dsp';
+import { INSTRUMENTS } from '../src/audio/instruments';
+import { voicing } from '../src/audio/pitch';
+import { Tunesmith, type Ending, type Mood, type Note, type Sting } from '../src/audio/tune';
+
+const calm: Mood = { place: 'match', near: 0, hot: 0, left: 0, talk: false, blood: false, gone: false, hunter: false };
+function play(seconds: number, mood: (t: number) => Partial<Mood>, begin?: (s: Tunesmith) => void, seed = 1) {
+  const smith = new Tunesmith(seeded(seed));
+  const notes: (Note & { t: number })[] = [];
+  const steps: { t: number; seconds: number }[] = [];
+  let t = 0;
+  smith.next({ ...calm, place: 'silent' });
+  // Coming into a match clears whatever was promised before it.
+  if (begin) smith.next({ ...calm, ...mood(0) });
+  begin?.(smith);
+  while (t < seconds) {
+    const s = smith.next({ ...calm, ...mood(t) });
+    steps.push({ t, seconds: s.seconds });
+    for (const n of s.notes) notes.push({ ...n, t: t + n.wait });
+    t += s.seconds;
+  }
+  return { notes, steps };
+}
+const loud = (notes: { gain: number }[]) => notes.reduce((a, n) => a + n.gain ** 2, 0);
+
+describe('the band', () => {
+  it('only asks for notes that exist, at a playable speed', () => {
+    const all = [
+      play(400, () => ({ place: 'menu' })), play(400, (t) => ({ blood: t > 200 })), play(120, (t) => ({ near: t / 120 })), play(120, () => ({ near: 0.9, hunter: true })),
+      play(120, (t) => ({ near: t / 120, hot: 1 })), play(45, (t) => ({ place: 'boat', left: 45 - t })),
+      ...(['fisherman', 'clown', 'hermit'] as const).flatMap((killer) => [play(60, (t) => ({ killer, near: t / 60 })), play(60, (t) => ({ killer, near: t / 60, hot: 1 })), play(30, () => ({ killer, near: 0.6, hidden: true }))]),
+      play(200, () => ({ camp: true })), play(200, () => ({ alone: true, fitted: 0.7 })), ...[0.3, 0.7, 1].map((share) => play(8, () => ({}), (s) => s.sting('fitted', 0, share))), play(8, () => ({}), (s) => s.sting('moon')),
+      ...(['caught', 'saved', 'betrayed', 'fed'] as Sting[]).map((w) => play(8, () => ({}), (s) => s.sting(w))),
+      ...(['escaped', 'killed', 'traitor', 'hunter'] as Ending[]).map((w) => play(14, () => ({ place: 'silent' }), (s) => s.end(w))),
+    ].flatMap((p) => p.notes);
+    for (const n of all) {
+      const { name, rate } = voicing(n.play, n.note);
+      if (name !== 'heart') expect(INSTRUMENTS, name).toHaveProperty([name]);
+      expect(rate).toBeGreaterThan(0.7);
+      expect(rate).toBeLessThan(1.45);
+      expect(n.gain).toBeLessThan(2);
+    }
+  });
+  it('plays the ending, whatever was playing before it', () => {
+    for (const place of ['match', 'boat', 'silent'] as const) for (const how of ['escaped', 'killed', 'traitor', 'hunter'] as Ending[]) {
+      const smith = new Tunesmith(seeded(2));
+      for (let i = 0; i < 20; i++) smith.next({ ...calm, place, left: 30 });
+      smith.end(how);
+      const notes = Array.from({ length: 30 }, () => smith.next({ ...calm, place: 'silent' }).notes).flat();
+      expect(notes.length, `${how} after ${place}`).toBeGreaterThan(15);
+    }
+  });
+  it('ends exactly when the boat goes, however long that is and even if it stutters', () => {
+    for (const long of [45, 69, 20]) {
+      const { steps } = play(long + 3, (t) => ({ place: 'boat', left: Math.max(0, long - t - (t > 10 && t < 11 ? 0.3 : 0)) }));
+      const runs = steps.filter((s) => s.t < long - 0.05);
+      const last = runs[runs.length - 1];
+      expect(Math.abs(last.t + last.seconds - long)).toBeLessThan(0.05);
+      expect(last.seconds).toBeLessThan(runs[3].seconds * 0.75);
+    }
+  });
+  it('still ends on time when the boat decides to leave early', () => {
+    const { steps } = play(30, (t) => ({ place: 'boat', left: Math.max(0, t < 15 ? 45 - t : 21.3 - t) }));
+    const last = steps.filter((s) => s.t < 21.25).at(-1)!;
+    expect(Math.abs(last.t + last.seconds - 21.3)).toBeLessThan(0.08);
+  });
+  it('leaves the island mostly quiet, and waits while a friend speaks', () => {
+    const { notes } = play(600, () => ({}));
+    const busy = new Set(notes.map((n) => Math.floor(n.t)));
+    expect(busy.size).toBeLessThan(600 * 0.25);
+    expect(busy.size).toBeGreaterThan(20);
+    expect(play(600, () => ({ talk: true })).notes.length).toBe(0);
+  });
+  it('grows as he gets closer', () => {
+    const at = (near: number, hot: number) => loud(play(40, () => ({ near, hot })).notes.filter((n) => n.layer !== 'heart'));
+    expect(at(0.5, 0)).toBeGreaterThan(at(0.2, 0) * 1.5);
+    expect(at(0.9, 0)).toBeGreaterThan(at(0.5, 0) * 1.5);
+    expect(at(0.6, 1)).toBeGreaterThan(at(0.3, 1) * 1.5);
+    expect(at(0.95, 1)).toBeGreaterThan(at(0.6, 1) * 1.5);
+  });
+  it('lets a chase breathe: one bar in four is nearly empty', () => {
+    const { notes } = play(60, () => ({ near: 0.9, hot: 1 }));
+    const parts = Array.from({ length: 200 }, (_, i) => loud(notes.filter((n) => n.t >= 3 + i * 0.25 && n.t < 3.8 + i * 0.25))).sort((a, b) => a - b);
+    expect(parts[100] / parts[20]).toBeGreaterThan(3);
+  });
+  it('hears the last part out before the moon it wakes, whichever is told first', () => {
+    for (const order of [['fitted', 'moon'], ['moon', 'fitted']] as Sting[][]) {
+      const { notes } = play(14, () => ({}), (s) => order.forEach((w) => s.sting(w, w === 'moon' ? 2.3 : 0.8, 1)));
+      const at = (what: string) => notes.find((n) => n.play === what)!.t;
+      expect(at('choir-home')).toBeLessThan(1.5);
+      expect(at('choir-feed')).toBeGreaterThan(at('choir-home') + 2);
+      expect(at('choir-feed')).toBeLessThan(6);
+    }
+  });
+  it('does not let a snack talk over a blow', () => {
+    const count = (stings: Sting[]) => play(6, () => ({}), (s) => stings.forEach((w) => s.sting(w))).notes.length;
+    expect(count(['caught', 'fed'])).toBe(count(['caught']));
+  });
+  it('gives each killer a sound of his own', () => {
+    const own = (['fisherman', 'clown', 'hermit'] as const).map((killer) => new Set(play(60, () => ({ killer, near: 0.7 })).notes.map((n) => n.play)));
+    ['squeeze', 'organ', 'bone'].forEach((mine, i) => own.forEach((set, k) => expect(set.has(mine), `${mine} ${k}`).toBe(i === k)));
+  });
+  it('says a little more of the tune with every part that goes in', () => {
+    const long = [1 / 3, 2 / 3, 1].map((share) => new Set(play(6, () => ({}), (s) => s.sting('fitted', 0, share)).notes.filter((n) => n.play === 'wood').map((n) => Math.round(n.t * 8))).size);
+    expect(long[1]).toBeGreaterThan(long[0]);
+    expect(long[2]).toBeGreaterThan(long[1]);
+  });
+  it('sinks to nearly nothing while you hide', () => {
+    const at = (hidden: boolean) => loud(play(40, () => ({ near: 0.7, hidden })).notes.filter((n) => n.layer !== 'heart'));
+    expect(at(true)).toBeLessThan(at(false) * 0.5);
+  });
+  it('does not play the menu the same way twice', () => {
+    const { notes } = play(400, () => ({ place: 'menu' }));
+    const bar = (from: number) => notes.filter((n) => n.t >= from && n.t < from + 60).map((n) => `${n.play}${n.note ?? ''}`).join();
+    expect(bar(0)).not.toBe(bar(133));
+  });
+});

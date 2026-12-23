@@ -11,6 +11,13 @@ const stony = (color: string) => {
   return Math.max(r, g, b) - Math.min(r, g, b) < 40 || (r > 200 && g > 180);
 };
 
+/** 0 to 1: how much ground stands up around this spot. 1 is the floor of the ravine. */
+export function walled(p: Vec2): number {
+  let up = 0;
+  for (let i = 0; i < 8; i++) up += landHeight(p.x + Math.sin(i * 0.785) * 16, p.z + Math.cos(i * 0.785) * 16);
+  return clamp((up / 8 - landHeight(p.x, p.z) - 2) / 2.5, 0, 1);
+}
+
 /** How far the sea is, up to 45 metres, and which way. It feels its way out, so it works on any coast. */
 export function sea(p: Vec2): { away: number; x: number; z: number } {
   if (landHeight(p.x, p.z) < 0) return { away: 0, x: 0, z: 0 };

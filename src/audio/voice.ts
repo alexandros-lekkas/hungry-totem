@@ -53,21 +53,29 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
   const beats: number[] = [];
   const pieces: [number, Wave, number][] = [];
   let t = 0.03;
+  // Now and then it does something else first: smacks its lips, thinks, laughs to itself, sniffs. It means nothing.
+  const first = shout || rng() > 0.28 ? -1 : Math.floor(rng() * 4);
+  if (first === 0) { for (const at of [0.03, 0.19]) pieces.push([at, shape(filter(hiss(0.05, rng), 'band', line([0, 700], [0.05, 1900]), 3), pluck(0.003, 0.045)), 0.7]); t = 0.42; }
+  if (first === 1) { pieces.push([0.03, sing({ rng, seconds: 0.42, size, breath: 0.12, rough: 0.6, pitch: line([0, low * 0.95], [0.2, low * 1.2], [0.42, low * 0.85]), mouth: [[0, 'm'], [0.42, 'm']], loud: swell(0.15, 0.42, 1.1) }), 1]); t = 0.58; }
+  if (first === 2) { for (let i = 0; i < 3; i++) pieces.push([0.03 + i * 0.15, sing({ rng, seconds: 0.12, size, breath: 0.35, rough: 0.8, pitch: line([0, low * (1.15 - i * 0.07)], [0.12, low * (0.95 - i * 0.07)]), mouth: [[0, 'u'], [0.12, 'o']], loud: swell(0.035, 0.12, 1) }), 0.9 - i * 0.15]); t = 0.6; }
+  if (first === 3) { for (const at of [0.03, 0.2]) pieces.push([at, shape(filter(hiss(0.13, rng), 'band', line([0, 1300], [0.13, 2400]), 1.6), swell(0.09, 0.13, 1.4)), 0.16]); t = 0.44; }
+  /** One word it likes the taste of. */
+  const savour = Math.floor(rng() * count * 1.6);
   let n = 0;
   let since = 0;
   // Nobody says every sentence to the same tune. Which one it is means nothing.
-  let tune = Math.floor(rng() * 3);
+  let tune = Math.floor(rng() * 5);
   let hurry = 1;
   parts.forEach((p, i) => {
-    if (typeof p === 'number') { t += p; since = 0; tune = (tune + 1 + Math.floor(rng() * 2)) % 3; hurry = between(rng, 0.89, 1.12); return; }
+    if (typeof p === 'number') { t += p; since = 0; tune = (tune + 1 + Math.floor(rng() * 4)) % 5; hurry = between(rng, 0.89, 1.12); return; }
     if (t > LONGEST) return;
     // The end of a sentence is slower, as it is when people talk.
     const ends = typeof parts[i + 1] === 'number' || i === parts.length - 1 || t + pace * 1.3 > LONGEST;
     const strong = since === 0 || p.before.length > 1 || n % 3 === 0;
-    const long = pace * hurry * between(rng, 0.85, 1.12) * (ends ? 1.7 : strong ? 1.12 : 0.88);
+    const long = pace * hurry * between(rng, 0.85, 1.12) * (ends ? 1.7 : n === savour && p.last ? 1.55 : strong ? 1.12 : 0.88);
     // Pitch sinks through a sentence. Stressed syllables poke out, and questions climb at the end.
     const u = Math.min(1, since / Math.max(4, count * 0.7));
-    const fall = [1.16 - 0.3 * u, 0.94 + 0.9 * u * (1 - u), 1.1 - 0.62 * u + 0.5 * u * u][tune];
+    const fall = [1.16 - 0.3 * u, 0.94 + 0.9 * u * (1 - u), 1.1 - 0.62 * u + 0.5 * u * u, u < 0.6 ? 1.02 : 1.02 - 0.45 * (u - 0.6), 0.88 + 0.3 * Math.abs(1 - 2 * u)][tune];
     const rise = ends && asks && !parts.slice(i + 1).some((q) => typeof q !== 'number' && text.indexOf('?') < 0) ? 1.45 : ends ? 0.8 : 1;
     const from = low * fall * (strong ? 1.16 : 1) * between(rng, 0.95, 1.06);
     const closed: Vowel = /[mnbpwv]/.test(p.before) || !p.before ? 'm' : 'u';
@@ -82,15 +90,16 @@ export function speak(text: string, rng: Rng, mood = 1): Line {
     });
     pieces.push([t, wave, 1]);
     // Consonants: a pop for p, t, k; a hiss for s, f, h.
-    if (/[ptkcqbdg]/.test(p.before)) pieces.push([t - 0.012, shape(filter(hiss(0.03, rng), 'band', /[ptd]/.test(p.before) ? 2600 : 1300, 1.4), pluck(0.001, 0.028)), 0.35]);
-    if (/[sfhzx]/.test(p.before + p.after)) pieces.push([/[sfhzx]/.test(p.before) ? t - 0.05 : t + long - 0.02, shape(filter(hiss(0.09, rng), 'band', /[sz]/.test(p.before + p.after) ? 4300 : 2100, 1.6), swell(0.04, 0.09, 1.4)), sly ? 0.09 : 0.12]);
+    if (/[ptkcqbdg]/.test(p.before)) pieces.push([t - 0.012, shape(filter(hiss(0.04, rng), 'band', /[ptd]/.test(p.before) ? 1900 : 1000, 1.1), pluck(0.004, 0.036)), 0.24]);
+    if (/[sfhzx]/.test(p.before + p.after)) pieces.push([/[sfhzx]/.test(p.before) ? t - 0.05 : t + long - 0.02, shape(filter(hiss(0.09, rng), 'band', /[sz]/.test(p.before + p.after) ? 3300 : 1800, 1.1), swell(0.045, 0.09, 1.8)), sly ? 0.07 : 0.085]);
     beats.push(t);
     t += long + (p.last ? 0.028 : 0);
     n++;
     since++;
   });
   const x = blank(t + 0.25);
-  for (const [at, w, g] of pieces) mix(x, w, Math.max(0, at), g);
+  // It is stone: whatever it does with its mouth, there is no air above this in it.
+  for (const [at, w, g] of pieces) mix(x, w.length < 0.14 * RATE ? filter(w, 'low', 4600) : w, Math.max(0, at), g);
   // The voice comes out of a hollow in stone: a short boxy ring, and a rumble an octave down.
   const hollow = blank(x.length / RATE);
   for (const [ms, g] of [[3.1, 0.5], [7.4, 0.35], [12.7, 0.22]]) mix(hollow, x, ms / 1000, g);

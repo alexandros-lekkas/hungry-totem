@@ -156,7 +156,11 @@ export function filter(x: Wave, kind: 'low' | 'high' | 'band', freq: Curve, q = 
   const y = new Float32Array(x.length);
   const k = 1 / q;
   const moving = typeof freq !== 'number';
-  let [s1, s2, a1, a2, a3] = [0, 0, 0, 0, 0];
+  // What each kind takes of the sound itself and of the two poles.
+  const m0 = kind === 'high' ? 1 : 0;
+  const m1 = kind === 'low' ? 0 : kind === 'band' ? k : -k;
+  const m2 = kind === 'low' ? 1 : kind === 'band' ? 0 : -1;
+  let s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0;
   for (let i = 0; i < x.length; i++) {
     if (i === 0 || (moving && (i & 15) === 0)) {
       const g = Math.tan(Math.PI * Math.min(0.46, Math.max(12, at(freq, i / RATE)) / RATE));
@@ -169,7 +173,7 @@ export function filter(x: Wave, kind: 'low' | 'high' | 'band', freq: Curve, q = 
     const v2 = s2 + a2 * s1 + a3 * v3;
     s1 = 2 * v1 - s1;
     s2 = 2 * v2 - s2;
-    y[i] = kind === 'low' ? v2 : kind === 'band' ? v1 * k : x[i] - k * v1 - v2;
+    y[i] = m0 * x[i] + m1 * v1 + m2 * v2;
   }
   return y;
 }
@@ -231,6 +235,14 @@ export function looped(x: Wave, over: number): Wave {
   return y;
 }
 
+/** Whether anything worth hearing is left above 6.5 kHz. Most knocks and voices have nothing there, and then half the memory does. */
+export function bright(x: Wave): boolean {
+  const top = filter(filter(x, 'high', 6500), 'high', 6500);
+  let [all, high] = [1e-12, 0];
+  for (let i = 0; i < x.length; i++) { all += x[i] ** 2; high += top[i] ** 2; }
+  return high / all > 0.0006;
+}
+
 /** Keeps a finished sound at a lower speed: everything above the new limit goes, and so does the memory. */
 export function thinned(x: Wave, by: number, loop: boolean): Wave {
   if (by === 1) return x;
@@ -239,7 +251,9 @@ export function thinned(x: Wave, by: number, loop: boolean): Wave {
   const long = new Float32Array(x.length + edge * 2);
   long.set(x, edge);
   if (loop) { long.set(x.subarray(x.length - edge), 0); long.set(x.subarray(0, edge), x.length + edge); }
-  const low = filter(filter(long, 'low', (RATE / by) * 0.43, 0.54), 'low', (RATE / by) * 0.43, 1.31);
+  // Browsers draw straight lines between the points of a slow sound, which mirrors whatever sits just under the limit. So stop well short of it.
+  const top = (RATE / by) * (by >= 2 ? 0.36 : 0.4);
+  const low = filter(filter(long, 'low', top, 0.54), 'low', top, 1.31);
   const from = edge / by;
   return pitched(low, by).slice(from, from + Math.floor(x.length / by));
 }
@@ -351,7 +365,11 @@ export function sing({ pitch, seconds, mouth, loud, size = 1, breath = 0.06, rou
     const place = formant(f);
     const amount = formant(f + 3);
     const band = filter(src, 'band', (t) => place(t) * size, [5, 8, 9][f]);
-    for (let i = 0; i < out.length; i++) out[i] += band[i] * amount(i / RATE);
+    // Lips are slow: half a millisecond is close enough.
+    for (let i = 0; i < out.length; i += 16) {
+      const a = amount(i / RATE);
+      for (let j = i; j < i + 16 && j < out.length; j++) out[j] += band[j] * a;
+    }
   }
   // A little of the raw voice keeps the bottom full.
   mix(out, filter(src, 'low', 240 * size + 60, 0.7), 0, 0.25);

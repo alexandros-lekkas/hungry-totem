@@ -2,11 +2,12 @@
  * Bodies and things: feet, breath, cloth, lanterns, whatever is carried, thrown or dropped.
  * It watches the world and works out what must have made a noise, so guests need no extra messages.
  */
-import type { Player, World } from '../sim/game';
-import { clamp, landHeight, type Vec2 } from '../sim/island';
+import { Emote } from '../sim/emotes';
+import { ON_GROUND, isPart, type Player, type World } from '../sim/game';
+import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
 import { Pose } from '../sim/move';
 import { groundAt, hideKind } from './ground';
-import type { Mixer } from './mixer';
+import type { Mixer, Playing } from './mixer';
 
 interface Track {
   x: number;
@@ -25,7 +26,27 @@ interface Track {
   status: Player['status'];
   carry: number;
   hp: number;
+  /** Fastest fall since the last footing. */
+  fell: number;
+  /** In the water, and seconds of dripping left. */
+  inside: boolean;
+  wet: number;
+  /** Where in a stroke the arms are. */
+  cycle: number;
+  emote: number;
+  /** Seconds into it, and what it plays. */
+  acting: number;
+  humming?: Playing;
+  /** When they last had the killer before their eyes. */
+  sawAt: number;
+  /** Seconds the killer has stood still, and when he is next heard doing it. */
+  still: number;
+  stillNext: number;
+  /** Seconds until hands at work are heard again. */
+  work: number;
 }
+
+type Where = { at?: Player; bus: 'body' | 'world' };
 
 interface Flight {
   x: number;
@@ -40,9 +61,17 @@ interface Flight {
 }
 
 const THINGS: Record<string, string> = {
-  coconut: 'coconut', fish: 'fish', bandage: 'cloth', totem: 'knock', 'fuel can': 'clang', battery: 'clang', propeller: 'clang', snare: 'cloth',
+  coconut: 'coconut', fish: 'fish', bandage: 'cloth', totem: 'drop-totem', 'fuel can': 'drop-fuel', battery: 'drop-battery', propeller: 'drop-propeller', snare: 'cloth',
   crate: 'crate', keg: 'keg', ball: 'ball', log: 'log',
 };
+const WAITING: Record<string, string> = { 'fuel can': 'part-fuel', battery: 'part-battery', propeller: 'part-propeller' };
+const GESTURE: Record<number, string> = { [Emote.wave]: 'em-wave', [Emote.point]: 'em-point', [Emote.come]: 'em-come', [Emote.hush]: 'em-hush', [Emote.thumb]: 'em-thumb', [Emote.shiver]: 'em-shiver', [Emote.sit]: 'em-sit' };
+/** Seconds between two steps of the dance, as in render/emotes.ts. */
+const BEAT = 0.52;
+/** Where in a stroke each hand goes in, as in render/splash.ts. */
+const HANDS_IN = [0.3, 0.8];
+/** Seconds that wet shoes squelch. */
+const SOAKED = 11;
 const CLANK: Record<string, string> = { 'fuel can': 'clank-fuel', battery: 'clank-battery', propeller: 'clank-propeller', totem: 'clank-totem' };
 const GAIT = { fisherman: 'boot-squelch', clown: 'shoe-squeak', hermit: 'bone-rattle' } as const;
 /** Metres from one foot to the next, walking and running, as in render/motion.ts. */
@@ -60,16 +89,28 @@ export class Foley {
   private inhale = false;
   private time = 0;
   private shake = false;
+  /** Swimmers as they are drawn, so that a hand is heard when it is seen to go in. */
+  arms?: readonly { cycle: number }[];
+  private parts = new Map<number, number>();
+  private stir = 2;
+  private look = 0;
+  private sunk = -9;
+  /** Your ears are below the surface, for the half second after a jump. */
+  get under(): boolean { return this.time - this.sunk > 0.06 && this.time - this.sunk < 0.5; }
   /** When the killer last drew back his arm. Guests are not told about his cooldown, but they see this. */
   private struck = -99;
   /** 0 to 1: someone is running for their life. Set from outside. */
   hot = 0;
+
+  /** Called when his foot comes down close to you. */
+  tread?: () => void;
 
   constructor(private mix: Mixer) {}
 
   begin(): void {
     this.people = [];
     this.things.clear();
+    this.parts.clear();
     this.smooth = false;
     this.breath = 0;
     this.struck = -99;
@@ -89,6 +130,8 @@ export class Foley {
     const time = this.smooth ? this.time : world.time;
     world.players.forEach((p, i) => this.person(p, i, world, me, dt));
     this.breathe(world.players[me], dt);
+    this.waiting(world, world.players[me]);
+    this.sights(world, me);
     if (world.phase !== 'reveal') {
       world.items.forEach((o, i) => o.holder === -1 && o.lost <= 0 ? this.flight(`i${i}`, o.kind, o, time) : this.things.delete(`i${i}`));
       world.props.forEach((o, i) => this.flight(`p${i}`, o.kind, o, time));
@@ -108,8 +151,10 @@ export class Foley {
     const now: Track = {
       x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0,
       windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
+      fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
     };
     this.people[i] = now;
+    if (now.humming && !p.emote) { now.humming.stop(0.15); now.humming = undefined; }
     if (!was || p.status === 'ghost' || p.status === 'escaped') return;
     // Your own body is close to your ears, so it is not placed in the world.
     const spot = { ...(mine ? {} : { at: p }), bus: mine ? 'body' : 'world' } as const;
@@ -118,7 +163,11 @@ export class Foley {
 
     // Whoever is hiding is out of the way, and jumps between places are not steps.
     const moved = Math.hypot(p.x - was.x, p.z - was.z);
-    if (p.hiding >= 0 || moved > 3) return;
+    if (p.hiding >= 0 || moved > 3) { now.inside = false; now.fell = 0; return; }
+    if (p.emote) this.act(p, now, was, dt, killer ? world.killerLook : '', spot);
+    this.water(p, now, dt, moved, killer, loud, spot);
+    if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
+    this.mend(p, now, world, dt, spot, mine);
     if (p.lantern !== was.lantern) mix.play(p.lantern ? 'lamp-on' : 'lamp-off', { ...spot, gain: loud });
     if (p.windup > 0 && was.windup <= 0) {
       mix.play(p.windup > 0.35 ? 'wind-hook' : `wind-${world.killerLook}`, spot);
@@ -139,7 +188,7 @@ export class Foley {
     if (was.air && !now.air && was.airTime > 0.12) {
       const fall = Math.max(0, -was.vy);
       if (now.limp || was.limp) { if (fall > 2.5) mix.play('slam', { ...spot, gain: clamp(fall / 9, 0.4, 1) }); }
-      else if (fall > 3) {
+      else if (fall > 3 && !now.inside) {
         mix.play('land', { ...spot, gain: loud * clamp(fall / 9, 0.45, 1.7), rate: killer ? 0.72 : 1 });
         mix.play(`${killer ? 'boot' : 'step'}-${groundAt(p)}`, { ...spot, gain: loud * 1.2 });
       }
@@ -148,8 +197,7 @@ export class Foley {
     if (now.air && !was.air && p.vy > 4 && !now.limp) mix.play('jump', { ...spot, gain: loud, rate: killer ? 0.55 : 0.92 + p.look * 0.024 });
 
     if (p.pose === Pose.swim) {
-      now.stride += moved;
-      if (now.stride > 1.7) { now.stride = 0; mix.play('stroke', { ...spot, gain: loud }); }
+      this.stroke(now, moved / Math.max(dt, 1e-3), this.arms?.[i]?.cycle, dt, killer, loud, spot);
       return;
     }
     if (p.heldBy >= 0 || now.limp || now.air || p.pose === Pose.slide || p.pose === Pose.climb) return;
@@ -167,7 +215,109 @@ export class Foley {
     this.step(p, now, speed, killer, mine, world, spot);
   }
 
-  private step(p: Player, { foot, steps }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: { at?: Player; bus: 'body' | 'world' }): void {
+  /** Standing still he is not silent. That is how you know, in your bush, that he has not gone. */
+  private lurk(p: Player, now: Track, speed: number, dt: number, look: string): void {
+    if (speed > 0.7 || p.status !== 'up' || p.limp > 0 || p.windup > 0 || p.emote || now.air) { now.still = 0; now.stillNext = 0.6; return; }
+    now.still += dt;
+    if (now.still < now.stillNext) return;
+    now.stillNext = now.still + 1.7 + Math.random() * 0.9;
+    this.mix.play(`idle-${look}`, { at: p, rate: 0.96 + Math.random() * 0.08 });
+  }
+
+  /** Hands that help a friend up: cloth and a breath, a little higher each time, until they stand. */
+  private mend(p: Player, now: Track, world: World, dt: number, spot: Where, mine: boolean): void {
+    if (p.hold <= 0 || !world.players.some((q) => q !== p && q.status === 'down' && Math.hypot(q.x - p.x, q.z - p.z) < 2.6)) { now.work = 0; return; }
+    if ((now.work -= dt) > 0) return;
+    now.work = 0.72;
+    this.mix.play('mend', { ...spot, gain: mine ? 0.9 : 1, rate: 0.92 + 0.07 * p.hold });
+  }
+
+  /** Metres of sea above their feet. */
+  private depth(p: Player): number {
+    return landHeight(p.x, p.z) < 0 ? Math.max(0, -p.y) : 0;
+  }
+
+  /** The moment somebody touches the water, by the same rules as render/splash.ts, and the moment they are out again. */
+  private water(p: Player, now: Track, dt: number, moved: number, killer: boolean, loud: number, spot: Where): void {
+    const { mix } = this;
+    const deep = this.depth(p);
+    const swims = p.pose === Pose.swim;
+    const was = now.inside;
+    now.inside = swims || deep > 0.04 || (p.grounded && now.fell < -2.2 && groundAt(p) === 'water');
+    if (now.inside && !was) {
+      const fell = -Math.min(now.fell, p.vy);
+      if (fell > 2.2) {
+        const force = Math.min(1.7, (0.12 + fell / 11) * (killer ? 1.35 : 1) * (p.limp > 0 || p.pose === Pose.dive ? 1.2 : 1)) * (landHeight(p.x, p.z) > -0.35 ? 0.5 : 1);
+        if (force > 0.55) { mix.play('splash', { ...spot, gain: loud * clamp(0.55 + force * 0.5, 0.6, 1.3), rate: clamp(1.18 - force * 0.18, 0.86, 1.1) }); if (spot.bus === 'body') { mix.duck(0.45, 0.4); if (landHeight(p.x, p.z) < -1) { this.sunk = this.time; mix.play('sunk', { wait: 0.05 }); } } }
+        else mix.play('dip', { ...spot, gain: loud * clamp(0.5 + force, 0.6, 1.1), rate: killer ? 0.85 : 1.05 - force * 0.1 });
+      } else if (swims) mix.play('wade', { ...spot, gain: loud });
+    }
+    if (swims || deep > 0.5) now.wet = SOAKED;
+    else if (!now.inside) {
+      // Out of it, once: it all runs off.
+      if (was && now.wet > SOAKED - 0.5 && moved < 1) mix.play('dribble', { ...spot, gain: loud, wait: 0.1 });
+      now.wet = Math.max(0, now.wet - dt);
+    }
+    now.fell = p.grounded || now.inside ? 0 : Math.min(now.fell, p.vy);
+  }
+
+  private stroke(now: Track, speed: number, drawn: number | undefined, dt: number, killer: boolean, loud: number, spot: Where): void {
+    const from = now.cycle;
+    now.cycle = drawn ?? (from + dt * (0.75 + 0.5 * clamp(speed / 2, 0, 1))) % 1;
+    if (speed < 0.6) return;
+    HANDS_IN.forEach((at, h) => {
+      if ((from < at && now.cycle >= at) || (now.cycle < from && (at <= now.cycle || at > from))) this.mix.play('stroke', { ...spot, gain: loud * (0.6 + 0.4 * clamp(speed / 2, 0, 1)), rate: (h ? 0.96 : 1.04) * (killer ? 0.8 : 1), ...(spot.bus === 'body' ? { pan: h ? -0.3 : 0.3 } : {}) });
+    });
+  }
+
+  /** What somebody does without words. Everybody makes the same sounds, whoever they are; only the killer has one of his own. */
+  private act(p: Player, now: Track, was: Track, dt: number, look: string, spot: Where): void {
+    const { mix } = this;
+    const fresh = p.emote !== was.emote;
+    now.acting = fresh ? 0 : was.acting + dt;
+    if (fresh) { now.humming?.stop(0.15); now.humming = undefined; }
+    if (p.emote === Emote.dance) {
+      const beat = Math.floor(now.acting / BEAT);
+      if (fresh || beat > Math.floor(was.acting / BEAT)) {
+        mix.play('em-tap', { ...spot, rate: beat % 2 ? 1.1 : 0.94, gain: look ? 1.4 : 1 });
+        if (!look && beat % 8 === 0) now.humming = mix.play('em-hum', { ...spot, gain: 0.8, take: beat % 16 ? 1 : 0, rate: 0.95 + p.look * 0.02 });
+      }
+    } else if (fresh) {
+      const name = p.emote === Emote.own ? `own-${look}` : GESTURE[p.emote];
+      if (name && (p.emote !== Emote.own || look)) now.humming = mix.play(name, { ...spot, rate: look ? 1 : 0.94 + p.look * 0.024 });
+    }
+  }
+
+  /** Parts that lie about drip, spit and squeak, for everybody alike. */
+  private waiting(world: World, me: Player): void {
+    if (world.phase !== 'play') return;
+    for (const o of world.items) {
+      if (o.holder !== ON_GROUND || o.lost > 0 || !isPart(o) || Math.hypot(o.x - me.x, o.z - me.z) > 34) continue;
+      const next = this.parts.get(o.id) ?? 0;
+      if (this.time < next) continue;
+      this.parts.set(o.id, this.time + 3.2 + Math.random() * 2.6);
+      if (next) this.mix.play(WAITING[o.kind], { at: { x: o.x, y: o.y + 0.3, z: o.z }, gain: 1 - 0.6 * this.hot, rate: 0.95 + Math.random() * 0.1 });
+    }
+  }
+
+  /** Somebody close by has him before their eyes, for the first time in a while. Told by places and looks alone. The killer does not hear it. */
+  private sights(world: World, me: number): void {
+    if (this.time < this.look) return;
+    this.look = this.time + 0.2;
+    const killer = world.players.find((p) => p.role === 'killer');
+    if (!killer || killer.id === world.players[me].id || world.phase !== 'play' || world.killerWait > 0 || killer.hiding >= 0) return;
+    world.players.forEach((p, i) => {
+      const t = this.people[i];
+      if (!t || p === killer || p.status !== 'up' || p.hiding >= 0) return;
+      const [dx, dz] = [killer.x - p.x, killer.z - p.z];
+      const far = Math.hypot(dx, dz);
+      if (far > 14 || (dx * Math.sin(p.aim) + dz * Math.cos(p.aim)) / (far + 0.01) < 0.5 || !clearLine({ x: p.x, y: p.y, z: p.z }, killer)) return;
+      if (this.time - t.sawAt > 25 && p.limp <= 0) this.mix.play('gasp', i === me ? { gain: 0.8, wait: 0.12 } : { at: p, wait: 0.12, rate: 0.93 + p.look * 0.024 });
+      t.sawAt = this.time;
+    });
+  }
+
+  private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
     const { mix } = this;
     const run = clamp((speed - 3) / 4, 0, 1);
     const side = foot ? 1.12 : 0.9;
@@ -177,15 +327,22 @@ export class Foley {
     const rate = (foot ? 0.97 : 1.03) * (0.96 + Math.random() * 0.08);
     if (killer) {
       // The last nine metres are the ones that matter: each one closer is plainly louder.
-      const close = (1 + 0.15 * clamp((9 - Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z)) / 7, 0, 1));
+      const away = Math.hypot(p.x - mix.ear.x, p.z - mix.ear.z);
+      const close = 1 + 0.4 * clamp((9 - away) / 7, 0, 1);
+      if (!mine && away < 9) this.tread?.();
       // Through your own boots it would drown out the prey you are listening for.
       mix.play(`boot-${ground}`, { ...spot, gain: side * (mine ? 0.18 + run * 0.08 : (0.75 + run * 0.25) * close), rate: rate * WEIGHT[world.killerLook] });
       mix.play(GAIT[world.killerLook], { ...spot, gain: mine ? 0.17 : 0.8 * close * (mix.light ? 1.5 : 1), rate, wait: 0.03 });
     } else {
-      mix.play(`step-${ground}`, { ...spot, gain: side * (low ? 0.3 : 0.7 + run * 0.6) * (mine ? 0.9 : 1), rate });
-      if (p.lantern && (mine ? foot : run > 0.3)) mix.play('lantern', { ...spot, gain: 0.35 + run * 0.6, rate: 0.94 + Math.random() * 0.12, wait: 0.02 });
-      if (mine && run > 0.5 && foot) mix.play('cloth', { ...spot, gain: 0.8 });
+      // With him at your heels you stop hearing yourself.
+      const own = mine ? 0.9 * (1 - 0.35 * this.hot) : 1;
+      mix.play(`step-${ground}`, { ...spot, gain: side * (low ? 0.3 : 0.7 + run * 0.6) * own, rate });
+      if (p.lantern && (mine ? foot && (run > 0.4 || steps % 6 < 2) : run > 0.3)) mix.play('lantern', { ...spot, gain: (0.35 + run * 0.6) * own, rate: 0.94 + Math.random() * 0.12, wait: 0.02 });
+      if (mine && run > 0.5 && foot) mix.play('cloth', { ...spot, gain: 0.8 * own });
     }
+    // Up to the knee the water has to be pushed. On land afterwards the shoes are full of it.
+    if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2) mix.play('wade', { ...spot, gain: side * (0.4 + 0.6 * deep) * (0.6 + 0.5 * run) * (mine ? 0.85 : 1), rate: rate * (killer ? 0.78 : 1.05 - 0.15 * deep) }); }
+    else if (wet > 0) mix.play('squish', { ...spot, gain: (0.35 + 0.65 * (wet / SOAKED)) * (low ? 0.5 : 1), rate: rate * (killer ? 0.75 : 1), wait: 0.05 });
     const held = p.carry >= 0 ? CLANK[world.items[p.carry]?.kind] : undefined;
     // You carry the totem for minutes on end, and a part for one. You know you have it.
     if (held && !(mine && steps % (held === 'clank-totem' ? 3 : 2))) mix.play(held, { ...spot, gain: (0.55 + run * 0.45) * (mine ? 0.55 : 1), rate: 0.95 + Math.random() * 0.1, wait: 0.05 });
@@ -197,6 +354,8 @@ export class Foley {
     if (this.breath > 0 || p.status !== 'up' || p.role === 'killer') return;
     this.inhale = !this.inhale;
     if (p.hiding >= 0) {
+      // Leaves, cloth, tin or wood close round you, and none of it quite still.
+      if (--this.stir <= 0) { this.stir = 2 + Math.floor(Math.random() * 3); this.mix.play(`stir-${hideKind(p)}`, { pan: Math.random() * 1.4 - 0.7 }); }
       this.mix.play(this.inhale ? 'hush-in' : 'hush-out', { gain: 1 });
       this.breath = this.inhale ? 1.25 : 1.9;
       return;
@@ -227,7 +386,11 @@ export class Foley {
     const hard = clamp((hit - 2) / 9, 0.12, 1);
     if (o.y < 0.25 && landHeight(o.x, o.z) < -0.25) { this.mix.play('plop', { at: { ...o }, gain: hard }); return; }
     const soft = ['sand', 'mud', 'grass'].includes(groundAt({ x: o.x, z: o.z, y: Math.max(landHeight(o.x, o.z), o.y - 0.4) }));
-    this.mix.play(THINGS[kind] ?? 'knock', { at: { ...o }, gain: hard * (soft ? 0.6 : 1), rate: (soft ? 0.86 : 1) * (0.94 + Math.random() * 0.12) });
+    const name = THINGS[kind] ?? 'knock';
+    // What is heavy is heavy also when it is put down with care, and soft ground gives under it.
+    const heavy = name.startsWith('drop-');
+    this.mix.play(name, { at: { ...o }, gain: (heavy ? Math.max(0.55, hard) : hard) * (soft ? (heavy ? 0.75 : 0.6) : 1), rate: (soft ? 0.88 : 1) * (0.95 + Math.random() * 0.1) });
+    if (heavy && soft) this.mix.play('drop-earth', { at: { ...o }, gain: Math.max(0.6, hard) });
   }
 
   /** Your own rattling part would drown out everything else, so you hear every other shake, and softer. */

@@ -259,7 +259,7 @@ export class Interact {
   private spots = new Map<number, THREE.Object3D>();
   private island = -1;
 
-  constructor(private eye: Eye, private touch: boolean, private say: (what: 'yes' | 'no') => void) {
+  constructor(private eye: Eye, private touch: boolean, private say: (what: 'yes' | 'no' | 'press') => void) {
     this.home.id = 'signs';
     document.getElementById('hud')!.append(this.home);
     [this.own, this.hand, this.main, this.no] = Array.from({ length: 4 }, () => new Sign(this.home));
@@ -287,6 +287,8 @@ export class Interact {
     const p = world.players[me];
     if (!p) return;
     const [main, own, hand] = this.offers;
+    // Heard at once, also by a guest who waits for the host.
+    if ((input.tapUse && main?.key === 'E') || (input.feed && own)) this.say('press');
     if (input.use) this.held += 1 / 60;
     else {
       // Let go too early: show that it wants holding.

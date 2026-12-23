@@ -3,8 +3,9 @@ import { Sound } from '../src/audio';
 import { GuestSession, HostSession } from '../src/net/session';
 import { fillWithBots } from '../src/net/lobby';
 import { TICK, idleInput, type Game, type Input, type KillerLook, type Player, type World } from '../src/sim/game';
-import { BOAT, DECOR, HIDING_SPOTS, PIER, PLACES, landHeight, pavedAt, pierPoint, type Vec2 } from '../src/sim/island';
-import { groundAt } from '../src/audio/ground';
+import { BLOCKS, BOAT, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, STREAMS, clearLine, inRavine, landHeight, pavedAt, pierPoint, type Vec2 } from '../src/sim/island';
+import { groundAt, roofed, sea, walled } from '../src/audio/ground';
+import { Pose } from '../src/sim/move';
 import { physicsReady } from '../src/sim/physics';
 
 interface Stage {
@@ -29,6 +30,8 @@ interface Scene {
   step?(s: Stage): Input | void;
   /** You are a friend in someone else's room and know only what the host sends. */
   guest?: boolean;
+  /** The totem keeps its mouth shut. */
+  hush?: boolean;
   /** No match at all. */
   menu?: boolean;
 }
@@ -54,6 +57,10 @@ const glide = (p: Player, from: Vec2, to: Vec2, t: number, speed: number) => {
   const yaw = Math.atan2(to.x - from.x, to.z - from.z);
   Object.assign(p, { x, z, y: Math.max(0, landHeight(x, z)), yaw, aim: yaw, speed: u < 1 ? speed : 0, vx: 0, vz: 0, vy: 0, grounded: true, limp: 0 });
 };
+
+let spots: Record<'wet' | 'sea' | 'beach' | 'land', Vec2> | undefined;
+let quiet: Vec2 | undefined;
+let path: { yaw: number; at(r: number): Vec2 } | undefined;
 
 const SCENES: Record<string, Scene> = {
   match: { seconds: 300, bots: true },
@@ -105,6 +112,48 @@ const SCENES: Record<string, Scene> = {
       const n = Math.min(all.length - 1, Math.floor(s.t / 6));
       s.once(n * 6, all[n].name, () => { const p = all[n]; s.put(s.me, { x: p.x + 4, z: p.z + 3 }); });
       return idleInput(s.t);
+    },
+  },
+  /** Eyes closed: seven kinds of place, seven seconds each, nobody near. */
+  rooms: {
+    seconds: 57, hush: true,
+    begin: (s) => { s.world.players.forEach((p) => { if (p !== s.me) s.put(p, { x: 190, z: 190 }); }); },
+    step: (s) => {
+      const trees = DECOR.filter((d) => ['jungle', 'tree', 'palm'].includes(d.kind));
+      const count = (x: number, z: number) => trees.reduce((n, d) => n + (Math.hypot(d.x - x, d.z - z) < 22 ? 1 : 0), 0);
+      const kinds: [string, () => Vec2 & { y?: number }][] = [
+        ['beach', () => find((x, z, h) => h > 0.4 && h < 0.9 && !inRavine({ x, z }) && sea({ x, z }).away < 8 && FALLS.every((f) => Math.hypot(f.x - x, f.z - z) > 60))], ['jungle', () => find((x, z, h) => h > 2 && sea({ x, z }).away > 30 && !inRavine({ x, z }) && place('Waterfall') && Math.hypot(place('Waterfall').x - x, place('Waterfall').z - z) > 70 && count(x, z) > 17)],
+        ['ravine', () => find((x, z, h) => h > 0.1 && inRavine({ x, z }) && walled({ x, z }) > 0.9 && FALLS.every((f) => Math.hypot(f.x - x, f.z - z) > 48))], ['dock', () => ({ ...pierPoint(12), y: 1.25 })], ['camp', () => ({ x: 3, z: 3 })],
+        ['hut', () => { for (const b of BLOCKS) { const y = landHeight(b.x, b.z); if (!inRavine(b) && STREAMS.flat().every((q) => Math.hypot(q.x - b.x, q.z - b.z) > 26) && roofed({ x: b.x, z: b.z, y })) return { x: b.x, z: b.z, y }; } return { x: 0, z: 0 }; }], ['waterfall', () => ({ x: FALLS[0].x + 6, z: FALLS[0].z + 3 })], ['under water', () => find((_, __, h) => h < -1.2)],
+      ];
+      const n = Math.min(kinds.length - 1, Math.floor(s.t / 7));
+      s.once(n * 7, kinds[n][0], () => { const at = kinds[n][1](); s.put(s.me, at, at.y === undefined ? {} : { y: at.y }); });
+      if (n === 7) Object.assign(s.me, { y: Math.max(-0.6, 5 - 11 * (s.t - 49) ** 2), vy: -22 * (s.t - 49), grounded: false, pose: s.t > 49.8 ? Pose.swim : 0 });
+      return idleInput(0.6);
+    },
+  },
+  /** The same blow on the same planks from seven places: only distance, direction, walls and roofs differ. */
+  where: {
+    seconds: 18, hush: true,
+    begin: (s) => {
+      // Only the blow: no night, no frogs, no band.
+      const { mix, ambience, score } = s.sound as unknown as { mix: { air: GainNode }; ambience: Record<string, () => void>; score: { band: { update(): void } } };
+      mix.air.disconnect(); ambience.nearby = ambience.faraway = ambience.fixtures = () => undefined; score.band.update = () => undefined;
+      s.world.players.forEach((p) => { if (p !== s.me) s.put(p, { x: 190, z: 190 }); }); },
+    step: (s) => {
+      const { mix } = s.sound as unknown as { mix: { play(name: string, o: object): void } };
+      const free = quiet ??= find((x, z, h) => h > 2.2 && Math.hypot(x, z) > 45 && Array.from({ length: 24 }, (_, a) => ({ x: x + Math.sin(a / 3.8) * 6, z: z + Math.cos(a / 3.8) * 6 })).every((p) => clearLine({ x, z }, p)) && clearLine({ x, z }, { x, z: z + 24 }));
+      const house = BLOCKS.find((b) => roofed({ x: b.x, z: b.z, y: landHeight(b.x, b.z) })) ?? BLOCKS[0];
+      const hidden = [0, 1, 2, 3, 4, 5].map((n) => ({ x: house.x + Math.sin(n * 1.047) * 16, z: house.z + Math.cos(n * 1.047) * 16 })).find((p) => !clearLine(p, house)) ?? free;
+      const spots: [string, Vec2, Vec2, boolean][] = [
+        ['5 m ahead', free, { x: free.x, z: free.z + 5 }, false], ['5 m to one side', free, { x: free.x + 5, z: free.z }, false], ['5 m to the other', free, { x: free.x - 5, z: free.z }, false], ['5 m behind', free, { x: free.x, z: free.z - 5 }, false],
+        ['24 m ahead', free, { x: free.x, z: free.z + 24 }, false], ['16 m, behind a wall', hidden, house, false], ['3 m, both under a roof', house, { x: house.x, z: house.z + 3 }, true],
+      ];
+      spots.forEach(([name, me, it], n) => {
+        s.once(n * 2.5, '', () => s.put(s.me, me));
+        s.once(n * 2.5 + 1.2, name, () => mix.play('boot-planks', { at: { ...it, y: landHeight(it.x, it.z) }, take: 0, far: 60, near: 4 }));
+      });
+      return idleInput(0);
     },
   },
   /** From the middle of the island to the water. */
@@ -181,7 +230,84 @@ s.once(6, 'crates and kegs', () => s.game.world.props.forEach((p, n) => { if (Ma
       return idleInput(PIER.yaw);
     },
   },
-  ends: { seconds: 15, step: (s) => { s.once(1, 'win', () => s.sound.play('win')); s.once(8, 'lose', () => s.sound.play('lose')); } },
+  /** Into the water by a hop and by a jump, swimming, out again on wet feet, and loads put down. Then gestures, what the totem wants, a part near by. */
+  body: {
+    seconds: 66, hush: true,
+    begin: (s) => { s.world.killerWait = 900; s.put(s.killer, { x: 150, z: 0 }); s.world.players.forEach((p) => { if (p !== s.me) s.put(p, { x: 150, z: 5 }); }); },
+    step: (s) => {
+      const w = s.game.world;
+      const { wet, sea, beach, land } = (spots ??= { wet: find((_, __, h) => h < -1.2), sea: find((_, __, h) => h < -0.45 && h > -0.7), beach: find((_, __, h) => h > 0.5 && h < 1.2), land: find((x, z, h) => h > 2.2 && Math.hypot(x, z) > 45 && pavedAt(x, z) < 0.1 && FALLS.every((f) => Math.hypot(f.x - x, f.z - z) > 60)) });
+      const fall = (from: number, high: number) => { const t = s.t - from; const y = high - 11 * t * t; Object.assign(s.me, { x: wet.x, z: wet.z, y: Math.max(-0.6, y), vy: y > -0.6 ? -22 * t : 0, grounded: false, pose: y > -0.6 ? 0 : Pose.swim }); };
+      s.once(0, 'hop in', () => undefined); s.once(3, 'jump in', () => undefined); s.once(6, 'swim', () => undefined); s.once(12, 'wade out', () => undefined); s.once(15, 'wet feet', () => undefined);
+      if (s.t < 3) fall(0.5, 0.6);
+      else if (s.t < 6) fall(3.5, 5);
+      else if (s.t < 12) { Object.assign(s.me, { x: wet.x + (s.t - 6) * 1.8, z: wet.z, y: -0.6, pose: Pose.swim, grounded: false, vy: 0 }); }
+      else if (s.t < 15) { glide(s.me, sea, { x: sea.x + 5, z: sea.z }, s.t - 12, 1.7); Object.assign(s.me, { pose: 0, y: -0.5 }); }
+      else if (s.t < 24) { glide(s.me, { x: beach.x, z: beach.z }, { x: beach.x + 25, z: beach.z }, s.t - 15, 2.6); s.me.pose = 0; }
+      s.once(24, '', () => { s.put(s.me, land); });
+      ['fuel can', 'battery', 'propeller', 'totem'].forEach((kind, n) => s.once(25 + n * 2, `${kind} put down`, () => { const i = w.items.find((o) => o.kind === kind); if (i) { i.holder = -1; s.game.physics.placeItem(i.id, land.x + 1.5, landHeight(land.x + 1.5, land.z) + 1.3, land.z, 0, 0, 0); } }));
+      ['wave', 'point', 'come', 'hush', 'thumb', 'shiver'].forEach((name, n) => { s.once(33 + n * 2.6, name, () => { s.me.emote = n + 1; }); s.once(35 + n * 2.6, '', () => { s.me.emote = 0; }); });
+      s.once(48.8, 'dance', () => { s.me.emote = 8; }); s.once(53.5, '', () => { s.me.emote = 0; });
+      (['offer', 'sworn', 'debt', 'collected'] as const).forEach((what, n) => s.once(54 + n * 3, what, () => s.sound.moment(what)));
+      return idleInput(0);
+    },
+  },
+  /** For a listener: a quiet walk, he comes, the chase, and into a bush while he looks for you. */
+  tale: {
+    seconds: 43, look: 'fisherman', hush: true,
+    begin: (s) => {
+      const bushes = HIDING_SPOTS.filter((h) => h.kind === 'bush');
+      for (const far of [true, false]) for (const h of bushes) for (let a = 0; a < 6.28; a += 0.2) {
+        const at = (r: number) => ({ x: h.x - Math.sin(a) * r, z: h.z - Math.cos(a) * r });
+        if (!path && Array.from({ length: 50 }, (_, i) => at(i * 2.2)).every((p) => landHeight(p.x, p.z) > 1.6 && Math.hypot(p.x, p.z) > 22 && [...STREAMS.flat(), ...FALLS].every((q) => Math.hypot(q.x - p.x, q.z - p.z) > (far ? 34 : 14)))) path = { yaw: a, at };
+      }
+      path ??= { yaw: 0, at: (r) => ({ x: bushes[0].x, z: bushes[0].z - r }) };
+      s.world.killerWait = 0;
+      s.world.time = 60;
+      s.put(s.me, path.at(84));
+      s.put(s.killer, path.at(145));
+    },
+    step: (s) => {
+      const { yaw, at } = path!;
+      const stand = (p: Player, r: number, speed: number, dir = yaw) => { const q = at(r); Object.assign(p, { ...q, y: Math.max(0, landHeight(q.x, q.z)), yaw: dir, aim: dir, speed, vx: 0, vy: 0, vz: 0, grounded: true, limp: 0 }); };
+      s.once(0, 'a quiet walk', () => undefined); s.once(11, 'he comes', () => undefined); s.once(19, 'chase', () => undefined); s.once(30, 'into a bush', () => { s.me.hiding = HIDING_SPOTS.findIndex((h) => Math.hypot(h.x - at(0).x, h.z - at(0).z) < 0.1); const h = HIDING_SPOTS[s.me.hiding]; Object.assign(s.me, { x: h.x, z: h.z, y: h.y }); s.game.events.push({ type: 'sound', name: 'hide', x: h.x, z: h.z }); });
+      const mine = s.t < 14 ? 84 - s.t * 2 : s.t < 19 ? 56 : 56 - (s.t - 19) * 5.1;
+      if (s.t < 30) stand(s.me, Math.max(0, mine), s.t < 14 ? 2 : s.t < 19 ? 0 : 5.1, s.t > 14 && s.t < 19 ? yaw + Math.PI : yaw);
+      const gap = s.t < 9 ? 55 : s.t < 19 ? 55 - (s.t - 9) * 4.6 : s.t < 25 ? 9 - (s.t - 19) * 1.1 : 2.6 + (s.t - 25) * 1.1;
+      if (s.t < 30) stand(s.killer, Math.max(0, mine) + gap, 5);
+      else if (s.t < 36) stand(s.killer, Math.max(3.5, 8.1 - (s.t - 30) * 1.2), 1.2);
+      else stand(s.killer, 3.5 + (s.t - 36) * 4, 4, yaw + Math.PI);
+      s.me.stamina = s.t < 19 ? 100 : Math.max(8, 100 - (s.t - 19) * 9);
+      s.once(24.2, 'he swings', () => { s.killer.windup = 0.3; });
+      s.once(24.5, 'and misses', () => { s.killer.windup = 0; s.game.events.push({ type: 'sound', name: 'swing', x: s.killer.x, z: s.killer.z }); });
+      return idleInput(s.me.aim);
+    },
+  },
+  /** For a listener: the last part goes in, the engine starts, and everybody is away. */
+  cast: {
+    seconds: 43,
+    begin: (s) => { s.put(s.me, pierPoint(15)); s.game.parts.slice(1).forEach((p) => { p.holder = -2; }); s.world.time = 200; },
+    step: (s) => {
+      const w = s.game.world;
+      const push = (name: 'install' | 'engine') => s.game.events.push({ type: 'sound', name, x: BOAT.x, z: BOAT.z });
+      s.once(2, 'last part fitted', () => { s.game.parts[0].holder = -2; push('install'); });
+      for (let i = 0; i < 8; i++) s.once(6.5 + i * 0.5, i ? '' : 'crank', () => { w.engine = i / 8; push('engine'); });
+      s.once(10.6, 'it starts', () => { w.engine = 1; w.sailing = 20; });
+      s.once(31, 'away', () => { w.phase = 'over'; s.sound.play('win'); });
+      return idleInput(PIER.yaw);
+    },
+  },
+  /** Got away, then caught: each from the middle of a match, as in the game. */
+  ends: {
+    seconds: 32, hush: true,
+    step: (s) => {
+      const over = (how: 'win' | 'lose') => () => { s.world.phase = 'over'; s.sound.play(how); };
+      s.once(1, 'win', over('win'));
+      s.once(15.5, '', () => { s.world.phase = 'play'; Object.assign(s.sound, { world: undefined }); });
+      s.once(17, 'lose', over('lose'));
+      return idleInput(s.me.aim);
+    },
+  },
 };
 
 const STEP = 1 / 30;
@@ -199,6 +325,8 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
   const labels: [number, string][] = [];
   // Every sound that was really started, and when.
   const played: [number, string][] = [];
+  // The totem's chatter would lie over everything in a scene about something else.
+  if (scene.hush) sound.speak = async () => undefined;
   const mix = (sound as unknown as { mix: { start(name: string, ...rest: unknown[]): unknown } }).mix;
   const start = mix.start.bind(mix);
   mix.start = (name, ...rest) => { const v = start(name, ...rest); if (v) played.push([+ctx.currentTime.toFixed(2), name]); return v; };
@@ -265,7 +393,7 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
       if (e.type === 'news' || e.type === 'tip') labels.push([now, `${e.type}: ${e.text}`]);
     }
     sound.tick(STEP, seen, mine);
-    if (seen.phase === 'over' && !over) { over = true; labels.push([now, 'over']); sound.play(seen.players[mine].status === 'escaped' ? 'win' : 'lose'); }
+    if (seen.phase === 'over' && !over) { over = true; labels.push([now, 'over']); if (!done.has('41away') && !done.has('31away') && !done.has('1win')) sound.play(seen.players[mine].status === 'escaped' ? 'win' : 'lose'); }
     sound.idle();
     spent += clock() - from;
     const me = seen.players[mine];
