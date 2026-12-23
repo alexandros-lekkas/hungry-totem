@@ -5,8 +5,8 @@ export const NEWS: News[] = [
     'A match ends with a short show: who got away, who sold whom, and awards.',
     'Stand still as the killer, and you see where people walk.',
     'Hide too long and you start to cough.',
-    'A killer who waits at the boat gets swallowed by the ground.',
-    'A smooth new home screen, and the survivors and bridges look better.',
+    'A killer who waits at the boat is told to leave, or the ground swallows him.',
+    'When one boat part is missing, moths from your lantern show the way.',
   ] },
   { day: '2026-12-23', lines: [
     'You can hear your friends in a chase: the whole game gets quieter while somebody talks.',
