@@ -54,6 +54,8 @@ const DRAWN = {
   ball: '<circle cx="24" cy="24" r="18" fill="#aab4bb"/><path d="M14.500 19c2-4.500 5-6.500 9.500-6.500" stroke="#eef3f5" stroke-width="3.4"/>',
   'no ball': '<circle cx="24" cy="24" r="17" stroke-width="9.500"/><circle cx="24" cy="24" r="17" stroke="#8d9aa3" stroke-width="3.8"/>',
   ear: EAR,
+  // The boat leaves without you.
+  noseat: '<path d="M3 29h42l-7 14.500H10z" fill="#e39a45" stroke-width="2.2"/><path d="M27 29V3" stroke-width="3.6"/><path d="M26 3v23H4z" fill="#fff3dc" stroke-width="2.2"/><path d="M8 46L45 9" stroke-width="5.400"/><path d="M8 46L45 9" stroke="#ff3b2b" stroke-width="3.200"/>',
   noise: EAR,
   // A scream: wide open, and it carries.
   scream: '<path d="M4 24C4 13 10 6 17 6s13 7 13 18-6 18-13 18S4 35 4 24z" fill="#d8574a"/><path d="M9 24c0-7 3-12 8-12s8 5 8 12-3 12-8 12-8-5-8-12z" fill="#3a1016" stroke="none"/><path d="M10.500 17c1.300-3.300 3.500-5 6.500-5s5.200 1.700 6.500 5z" fill="#fff3dc" stroke="none"/><path d="M11 30c3-4 9-4 12 0-1.300 3.800-3.400 6-6 6s-4.700-2.200-6-6z" fill="#f08a86" stroke="none"/><path d="M35 15c3 5.500 3 12.500 0 18M41 9c5 9 5 21 0 30" stroke-width="8"/><path d="M35 15c3 5.500 3 12.500 0 18M41 9c5 9 5 21 0 30" stroke="#ffb25e" stroke-width="4"/>',

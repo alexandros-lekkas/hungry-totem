@@ -8,7 +8,7 @@ import './weight.css';
 import { ownSkin } from './skin';
 import { uncut } from './sky';
 import { face, icon } from '../hud-icons';
-import type { Player, World } from '../sim/game';
+import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
 import { dist } from '../sim/island';
 import { DEAF, Deal, FLARE, OFFER_TIME, listener } from '../sim/weight';
 
@@ -120,7 +120,9 @@ export class Bargain {
     const pic = (name: string) => `<i>${icon(name)}</i>`;
     const hunt = `${pic(face(world.killerLook))}${icon('next')}${pic(friend ? face(friend.look) : 'people')}`;
     const key = (k: string) => (this.touch ? '' : `<kbd>${k}</kbd>`);
-    const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${ear?.id}`;
+    // The one that F would take.
+    const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT)?.kind ?? 'fuel can';
+    const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${ear?.id}/${part}`;
     if (what === this.cache) return;
     this.cache = what;
     if (asked) {
@@ -129,6 +131,7 @@ export class Bargain {
         + `<button data-key="KeyE" class="no">${key('E')}<div>${calm}</div><span>${no}</span><em><b>+</b>${icon('heart')}</em></button>`;
     }
     owes.innerHTML = ear ? `${key('E')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`
-      : debt ? `${pic('angry totem')}${p.deal === Deal.tell ? hunt : p.deal === Deal.paid ? `${pic('boat')}${icon('lock')}` : `${pic('boat')}${icon('next')}${pic('snake')}`}` : '';
+      : debt ? (p.deal === Deal.paid ? `${pic('people')}<span>Keep them here</span>`
+        : `${p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>Tell on a friend</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal it</span>`}<b>or</b>${pic('noseat')}`) : '';
   }
 }
