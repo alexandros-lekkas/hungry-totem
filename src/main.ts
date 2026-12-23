@@ -65,7 +65,6 @@ let loading = false;
 let practiceRole: Role = 'survivor';
 let clock = performance.now();
 let owed = 0;
-let shownTick = performance.now();
 /** Voice chat. It looks after itself, buttons included. */
 const voice = new Voice({
   around: () => ({ lobby, session, playing: playing && !finished }),
@@ -313,25 +312,37 @@ function finish(): void {
 let wall = Date.now();
 addEventListener('online', () => { if (lobby?.awaited) lobby.wake(); });
 const away = new Away((x, y, z) => view.spot(x, y, z));
+/** When the last picture was drawn, on the picture's own clock. */
+let drawnAt = 0;
+/**
+ * Pictures set the pace: each first brings the match up to its own moment, so everybody glides. Read off the clock whenever the code
+ * gets round to it, bodies would tremble by centimetres. The ticker takes over when no pictures come: a hidden tab, or loading.
+ * It keeps a little behind, so the next picture never finds the match ahead of it.
+ */
 startTicker(1000 / 120, () => {
   const now = performance.now();
   // The computer slept, or the phone was locked.
   if (Date.now() - wall > 12000 && !loading) lobby?.wake();
   wall = Date.now();
+  if (loading || now - drawnAt > 50) run(now - 25);
+});
+
+function run(now: number): void {
+  if (now <= clock) return;
+  const begun = performance.now();
   owed = Math.min(owed + (now - clock) / 1000, 0.25);
   clock = now;
   if (studio.still) owed = 0;
   // Behind the loading picture the match may fall behind, but the page may not stand still.
-  while (owed >= TICK && !(loading && performance.now() - now > 8)) {
+  while (owed >= TICK && !(loading && performance.now() - begun > 8)) {
     owed -= TICK;
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     input.here = playing && !loading;
     if (session && playing && !finished) interact.press(input, session.world, session.me);
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
-    shownTick = now;
   }
-});
+}
 
 let last = performance.now();
 /** Seconds since the menu was last drawn. */
@@ -342,6 +353,8 @@ function draw(now: number): void {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  if (!loading) run(now);
+  drawnAt = now;
   const time = now / 1000;
   away.update(lobby, playing && !finished && !loading ? session : undefined, time);
   if (!session || loading) {
@@ -355,7 +368,7 @@ function draw(now: number): void {
     signs();
     return;
   }
-  session.frame(Math.min(1, Math.max(0, (performance.now() - shownTick) / 1000 + owed) / TICK));
+  session.frame(Math.min(1, Math.max(0, owed + Math.min(0, now - clock) / 1000) / TICK), now);
   const { world, me } = session;
   const seen = asSeen(world, me);
   const mine = world.players[me];

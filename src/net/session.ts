@@ -22,7 +22,8 @@ export interface Session {
   /** Run one simulation tick with the local player's keys. */
   tick(input: Input): void;
   /** Update display positions. alpha is how far we are between two ticks. */
-  frame(alpha: number): void;
+  /** `now`: the moment the picture is for. */
+  frame(alpha: number, now?: number): void;
   takeEvents(): GameEvent[];
   /** Seconds since the host was last heard. Always 0 for the host. */
   readonly silence: number;
@@ -567,8 +568,7 @@ export class GuestSession implements Session {
     this.send(writeKeys({ match: this.match, got: this.got, heard: this.heard, inputs: this.pending.slice(-MOST_INPUTS) }));
   }
 
-  frame(alpha: number): void {
-    const now = this.now();
+  frame(alpha: number, now = this.now()): void {
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const time = (this.showing = this.playback.show(now));

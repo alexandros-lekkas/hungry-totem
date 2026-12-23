@@ -178,19 +178,19 @@ export class Acting {
       case Emote.shiver: {
         // Arms wrapped tight, knees together, shaking in fits, head pulled in.
         const fit = 0.55 + 0.45 * max(0, sin(t * 5.2));
-        const shake = sin(t * 47) * fit;
-        w[C.hy] -= 0.13 + 0.008 * shake;
-        w[C.hx] += 0.022 * shake;
+        const shake = sin(t * 19) * fit;
+        w[C.hy] -= 0.13 + 0.003 * shake;
+        w[C.hx] += 0.006 * shake;
         w[C.hp] += 0.2;
         w[C.cp] += 0.3;
-        w[C.cw] += 0.05 * sin(t * 41) * fit;
+        w[C.cw] += 0.015 * sin(t * 17) * fit;
         w[C.fx] -= 0.03;
         w[C.gx] += 0.03;
         w[C.fw] = -0.2;
         w[C.gw] = 0.2;
-        w[C.nw] = 0.05 * shake;
+        w[C.nw] = 0.015 * shake;
         w[C.np] = 0.2;
-        w[C.nr] += 0.03 * shake;
+        w[C.nr] += 0.01 * shake;
         const rub = 0.06 * sin(t * 9);
         for (const side of killer ? [0] : p.lantern ? [0] : [0, 1]) {
           const h = side ? C.rx : C.lx;

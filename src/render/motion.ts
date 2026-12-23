@@ -2343,9 +2343,9 @@ export class Motion {
     if (this.killer) return '';
     const calm = fear < 0.35;
     if (!calm || (this.arms === 'scared' && fear > 0.2)) {
-      const shake = sin(time * 43 + p.id) * 0.007;
+      // Hardly more than breath: from behind, a body that rattles looks like a fault.
+      const shake = sin(time * 11 + p.id) * 0.003;
       const near = (1 - going * 0.75) * step(0.15, 0.6, fear);
-      w[C.hx] += shake * near;
       const h = C.lx;
       w[h] = lerp(w[h], 0.07, near);
       w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);

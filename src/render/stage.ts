@@ -407,7 +407,7 @@ export class Stage {
     // In the room your own body is yours.
     const who = people.slice(now === 'lobby' ? 1 : 0).filter((a) => a.there && !a.p.emote);
     const a = who[Math.floor(Math.random() * who.length)];
-    const does = [Emote.shiver, Emote.thumb, Emote.come, Emote.wave, Emote.shiver, Emote.hush];
+    const does = [Emote.thumb, Emote.come, Emote.wave, Emote.hush];
     if (a) this.soon(a, does[Math.floor(Math.random() * does.length)], 0);
   }
 
