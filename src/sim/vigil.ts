@@ -11,9 +11,15 @@ import { hears } from './prowl';
 /** Time by the boat costs in full this close to it, and nothing from there on. */
 const CLOSE = 40;
 const CLEAR = 65;
-/** Seconds by the boat that he has to spend. A hunt that ends at the dock is well inside it. The last ones are the warning. */
-const PURSE = 60;
+/** Seconds by the boat that he has to spend. A hunt that ends at the dock is well inside it. */
+const PURSE = 30;
+/** Then the sign lights, and so long after it the ground opens: real seconds, the same every time, or it means nothing. */
 const WARNING = 15;
+/** If he still hunts so long after that, the sign goes out: he does what the totem wants. After the hunt it is there again for these seconds. */
+const PATIENT = 3;
+const AGAIN = 5;
+/** Walking away puts the sign out here already, so he sees that this is what helps. */
+const ENOUGH = 50;
 /** What a second away from it brings back: with somebody to hunt, and without. And what a heart brings that he takes out there. */
 const HUNTS = 1;
 const STROLLS = 0.3;
@@ -24,15 +30,19 @@ const TRAIL = 15;
 /** Once the boat is whole everybody must go there, and so may he, for this much of the time. */
 const LAST = 0.3;
 /** So much he has again when it has taken him: every time the same, so that he can learn it. */
-const LEFT = 25;
-/** With nothing left the ground waits for the end of a blow, and for as long as he hunts or holds somebody. */
+const LEFT = 5;
+/** After the warning the ground still waits for the end of a blow, and for as long as he hunts or holds somebody. */
 const AFTER = 1.2;
 /** Out of sight, or turned the wrong way, for this long: still the same chase. */
 const LOST = 5;
+/** But the ground waits only this much longer than the running: a few steps after somebody now and then are no hunt. */
+const BREATH = 1.5;
 
 export class Vigil {
   /** Seconds he may still spend by the boat. Nothing he does here brings any back. */
   private left = PURSE;
+  private warned = 0;
+  private hunts = false;
   private trail = 0;
   private struck = 0;
   private seen = new Map<number, number>();
@@ -51,16 +61,28 @@ export class Vigil {
     // The clock is also turned back to 20 when nothing happens for long (game.ts): that is no blow.
     const blow = sinceHit < 1 && sinceHit < this.struck;
     this.struck = sinceHit;
-    const near = clamp((CLEAR - dist(k, BOAT)) / (CLEAR - CLOSE), 0, 1);
+    const far = dist(k, BOAT);
+    const near = clamp((CLEAR - far) / (CLEAR - CLOSE), 0, 1);
     if (near <= 0) {
-      this.left = Math.min(PURSE, this.left + (noticed.length ? HUNTS : STROLLS) * dt + (blow ? BLOOD : 0));
+      // First what the warning took, then the rest. Out for a moment and back again, the sign goes on where it was.
+      const back = (noticed.length ? HUNTS : STROLLS) * dt + (blow ? BLOOD : 0) - this.warned;
+      this.warned = Math.max(0, -back);
+      this.left = Math.min(PURSE, this.left + Math.max(0, back));
       this.trail = chasing ? TRAIL : 0;
-    } else {
-      this.trail = chasing ? Math.max(0, this.trail - dt) : 0;
-      this.left = Math.max(0, this.left - near * dt * (this.trail > 0 ? FREE : whole(w) ? LAST : 1));
+      k.bored = 0;
+      return false;
     }
-    k.bored = near > 0 ? clamp(1 - this.left / WARNING, 0, 1) : 0;
-    if (this.left > 0 || near <= 0 || chasing || k.grip >= 0 || k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || sinceHit < AFTER) return false;
+    this.trail = chasing ? Math.max(0, this.trail - dt) : 0;
+    this.left = Math.max(0, this.left - near * dt * (this.trail > 0 ? FREE : whole(w) ? LAST : 1));
+    if (this.left > 0 || far > ENOUGH) { k.bored = 0; return false; }
+    const hunting = w.time - this.chased < BREATH || k.grip >= 0;
+    if (hunting && this.warned > WARNING + PATIENT) [this.hunts, this.warned] = [true, WARNING - AGAIN];
+    this.hunts &&= hunting;
+    if (this.hunts) { k.bored = 0; return false; }
+    this.warned += dt;
+    k.bored = clamp(this.warned / WARNING, 0.05, 1);
+    if (this.warned < WARNING || hunting || k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || sinceHit < AFTER) return false;
+    this.warned = 0;
     this.left = LEFT;
     return true;
   }

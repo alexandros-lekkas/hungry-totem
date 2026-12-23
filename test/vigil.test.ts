@@ -26,7 +26,9 @@ function step(game: Game): void {
   game.step();
   game.events = [];
 }
-const purse = (game: Game) => game.vigil as unknown as { left: number };
+const purse = (game: Game) => game.vigil as unknown as { left: number; warned: number };
+/** So many seconds until the ground opens. The last fifteen are the warning. */
+const spend = (game: Game, seconds: number) => Object.assign(purse(game), { left: Math.max(0, seconds - 15), warned: Math.max(0, 15 - seconds) });
 /** Far from the boat and from everybody. */
 const out = (game: Game) => game.parts.map((i) => ({ x: i.x + 2, z: i.z })).filter((i) => dist(i, BOAT) > 75)[0];
 function guarding(seed = 3): Game {
@@ -45,9 +47,9 @@ describe('a killer who only sits by the boat', () => {
     const k = game.killer!;
     let warned = Infinity;
     const at = wait(game, 80, (t) => k.bored > 0 && (warned = Math.min(warned, t)));
-    expect(at).toBeGreaterThan(50);
-    expect(at).toBeLessThan(70);
-    expect(at - warned).toBeGreaterThan(12);
+    expect(at).toBeGreaterThan(40);
+    expect(at).toBeLessThan(50);
+    expect(at - warned).toBeGreaterThan(14);
     wait(game, 0.1);
     for (let i = 0; i < 400; i++) {
       for (const p of game.world.players) game.drive(p, idleInput(p.aim));
@@ -59,18 +61,19 @@ describe('a killer who only sits by the boat', () => {
     expect(near).toBeLessThan(60);
   });
 
-  it('is left alone elsewhere, and gains nothing by stepping out for a moment', () => {
+  it('is left alone elsewhere, and gains little by stepping out for a moment', () => {
     const game = guarding();
     const k = game.killer!;
     put(game, k.id, out(game));
     expect(wait(game, 40)).toBe(Infinity);
     // Ten seconds there, five away.
-    purse(game).left = 20;
+    spend(game, 20);
     const at = wait(game, 60, (t) => {
       const there = t % 15 < 10;
       if (there !== dist(k, BOAT) < 40) put(game, k.id, there ? pier() : out(game));
     });
-    expect(at).toBeLessThan(45);
+    // Only the seconds out there, one for one.
+    expect(at).toBeLessThan(57);
   });
 
   it('gains nothing by company, whoever that is', () => {
@@ -78,7 +81,7 @@ describe('a killer who only sits by the boat', () => {
       const game = guarding();
       const friend = game.world.players[2];
       friend.role = role;
-      purse(game).left = 20;
+      spend(game, 20);
       return wait(game, 60, () => {
         const at = pierPoint(-12);
         if (dist(friend, at) > 4) put(game, friend.id, at);
@@ -93,7 +96,7 @@ describe('a killer who only sits by the boat', () => {
     const game = guarding();
     const friend = game.world.players[1];
     put(game, friend.id, pierPoint(-12));
-    purse(game).left = 20;
+    spend(game, 20);
     let left = 2;
     expect(wait(game, 60, (t) => { if (left && t > 5 * (3 - left)) { left--; game.wound(friend); } })).toBeLessThan(27);
   });
@@ -102,7 +105,7 @@ describe('a killer who only sits by the boat', () => {
     const second = (company: boolean) => {
       const game = guarding();
       const k = game.killer!;
-      purse(game).left = 0.5;
+      spend(game, 0.5);
       expect(wait(game, 5)).toBeLessThan(5);
       const again = purse(game).left;
       const at = out(game);
@@ -124,12 +127,12 @@ describe('a killer who only sits by the boat', () => {
   it('may stand at a whole boat for longer, and is never taken once the engine runs', () => {
     const stand = (whole: boolean, engine: number) => {
       const game = guarding();
-      purse(game).left = 8;
+      spend(game, 20);
       if (whole) for (const i of game.parts) i.holder = IN_BOAT;
       game.world.engine = engine;
-      return wait(game, 15);
+      return wait(game, 25);
     };
-    expect(stand(false, 0)).toBeLessThan(10);
+    expect(stand(false, 0)).toBeLessThan(22);
     expect(stand(true, 0)).toBe(Infinity);
     expect(stand(true, 0.5)).toBe(Infinity);
   });
@@ -159,11 +162,71 @@ describe('a killer who only sits by the boat', () => {
     expect(before - vigil.left).toBeLessThan(5);
   });
 
+  it('sees the sign for the same fifteen seconds before the ground opens, wherever he stands and whatever he does', () => {
+    const lit = (o: number, whole: boolean, runs = 0) => {
+      const game = guarding();
+      const [k, friend] = [game.killer!, game.world.players[1]];
+      if (whole) for (const i of game.parts) i.holder = IN_BOAT;
+      const at = pierPoint(o);
+      put(game, k.id, at);
+      spend(game, 16);
+      let first = Infinity;
+      const taken = wait(game, 40, (t) => {
+        // Now and then he runs a few steps after somebody.
+        if (runs && t % 6 < runs) { Object.assign(friend, { x: at.x + 6, z: at.z, vx: 4, vz: 0 }); Object.assign(k, { x: at.x, z: at.z, vx: 4, vz: 0 }); }
+        if (k.bored > 0) first = Math.min(first, t);
+        // Once it is there it stays.
+        else expect(first).toBe(Infinity);
+      });
+      return taken - first;
+    };
+    for (const seconds of [lit(-3, false), lit(-3, true), lit(-14, false, 2)]) {
+      expect(seconds).toBeGreaterThan(14);
+      expect(seconds).toBeLessThan(18.5);
+    }
+  });
+
+  it('sees no sign during a long hunt there, and is warned again when it is over', () => {
+    const game = guarding();
+    const [k, friend] = [game.killer!, game.world.players[1]];
+    const at = pierPoint(-14);
+    spend(game, 10);
+    let lit = 0;
+    for (let t = 0; t < 30; t += 1 / 60) {
+      Object.assign(friend, { x: at.x + 6, z: at.z, vx: 4, vz: 0 });
+      Object.assign(k, { x: at.x, z: at.z, vx: 4, vz: 0 });
+      step(game);
+      expect(k.under).toBe(0);
+      if (k.bored > 0) lit += 1 / 60;
+    }
+    expect(lit).toBeLessThan(14);
+    expect(k.bored).toBe(0);
+    put(game, friend.id, far(game));
+    let first = Infinity;
+    const taken = wait(game, 20, (t) => { if (k.bored > 0) first = Math.min(first, t); });
+    expect(taken - first).toBeGreaterThan(4);
+    expect(taken - first).toBeLessThan(7);
+  });
+
+  it('sees the sign go out on the way, before he is all the way out', () => {
+    const game = guarding();
+    const k = game.killer!;
+    spend(game, 15);
+    wait(game, 5);
+    expect(k.bored).toBeGreaterThan(0.2);
+    const [a, b] = [BOAT, out(game)];
+    const way = Array.from({ length: 80 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / 80, z: a.z + ((b.z - a.z) * i) / 80 })).find((p) => dist(p, BOAT) > 52)!;
+    put(game, k.id, way);
+    step(game);
+    expect(k.bored).toBe(0);
+    expect(dist(k, BOAT)).toBeLessThan(65);
+  });
+
   it('is never taken while he hunts somebody, only when that is over', () => {
     const game = guarding();
     const [k, friend] = [game.killer!, game.world.players[1]];
     const from = pierPoint(-14);
-    purse(game).left = 0.5;
+    spend(game, 0.5);
     for (let t = 0; t < 12; t += 1 / 60) {
       Object.assign(friend, { x: from.x + 6, z: from.z, vx: 4, vz: 0 });
       Object.assign(k, { x: from.x, z: from.z, vx: 4, vz: 0 });

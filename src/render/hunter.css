@@ -72,4 +72,8 @@
 #prowl > .tell:has(.cross) { bottom: 40px; }
 #hud:has(#prowl > .tell .cross) #hint { visibility: hidden; }
 #prowl .tell .cross > svg, #prowl .tell .cross > img { width: 54px; height: 54px; animation: prowl-cross 2.1s infinite; }
+/* The boat, crossed out: one stroke, so that it is still a boat. */
+#prowl .tell .not { position: relative; width: 74px; height: 74px; margin: 0 4px; }
+#prowl .tell .not::after { content: ''; position: absolute; left: -8%; width: 116%; top: calc(50% - 4px); height: 8px; border-radius: 4px; rotate: -45deg; background: #e23a26; box-shadow: 0 0 0 2.5px #2c0303; }
+@media (max-width: 700px), (max-height: 500px) { #prowl .tell .not { width: 56px; height: 56px; } #prowl .tell .not::after { height: 6px; top: calc(50% - 3px); } }
 @keyframes prowl-cross { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-7deg); } 74%, 86% { transform: rotate(7deg); } }

@@ -267,7 +267,7 @@ export class Hunter {
     const cap = (key: Deed) => (this.touch ? '' : `<kbd>${capOf(key, icon)}</kbd>`);
     let html = '';
     // The sign stays until the ground has him: that is why.
-    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<span>Go and hunt.</span></div>`;
+    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${icon('boat')}</b><span>Leave the boat.</span></div>`;
     else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     this.set('tell', html);
