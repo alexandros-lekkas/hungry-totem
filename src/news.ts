@@ -2,10 +2,10 @@
 export interface News { day: string; lines: string[] }
 export const NEWS: News[] = [
   { day: '2026-12-24', lines: [
+    'A match ends with a short show: who got away, who sold whom, and awards.',
     'Stand still as the killer, and you see where people walk.',
     'Hide too long and you start to cough.',
     'A killer who waits at the boat gets swallowed by the ground.',
-    'You see where a boat part fell, and when a coconut would help.',
     'A smooth new home screen, and the survivors and bridges look better.',
   ] },
   { day: '2026-12-23', lines: [
