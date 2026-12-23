@@ -271,5 +271,7 @@ export class Hunter {
     else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
     this.set('tell', html);
+    // The ring round the boat: what is left of the warning.
+    this.part('tell').style.setProperty('--left', (k.under > 0 ? 0 : 1 - (k.bored ?? 0)).toFixed(3));
   }
 }
