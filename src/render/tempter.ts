@@ -15,6 +15,8 @@ export const TEMPT = new THREE.Color('#4dff62');
 const AWAY = [3.4, 4.2, 2.7, 5, 2.1];
 /** On an upright screen it stands further off, or your own head would hide its mouth. */
 const UPRIGHT = [7, 6, 5, 4.2, 3.4, 2.7];
+/** On a slope as near as can be, or it would stand high above the cards. */
+const NEAR = [2.1, 2.7, 3.4];
 /** Its share of the height of the picture, if there is room for that between the cards. */
 const WIDE = 0.27;
 /** The cards come first, then it comes between them. */
@@ -108,7 +110,7 @@ export class Tempter {
     const shift = this.spot.set(this.at.x, this.at.y + 0.6 * this.size, this.at.z).project(camera).z < 1 ? Math.abs(((this.spot.x + 1) / 2) * innerWidth - this.aimed) : 1e4;
     const astray = early || dist(p, this.at) > this.away + 4 || dist(p, this.at) < 1.2 || shift > this.gap.wide * 0.4;
     // You walked off, past it or looked away. It is there before you.
-    if (asks && astray) { this.up -= dt * 3; if (this.up <= 0 && !early) this.come(p, camera); }
+    if (asks && astray) { this.up = max(0, this.up - dt * 3); if (this.up <= 0 && !early) this.come(p, camera); }
     // The view may still be settling while it comes up.
     else if (asks && this.up < 1) this.between(p, camera, this.away, this.at.y);
     else if (asks && this.since < SETTLE) {
@@ -197,18 +199,18 @@ export class Tempter {
     const [a, b] = [...(this.cards?.querySelectorAll('.offer button') ?? [])].map((e) => e.getBoundingClientRect());
     Object.assign(gap, b?.width ? { x: (a.right + b.left) / 2, wide: b.left - a.right } : { x: innerWidth / 2, wide: innerWidth });
     const eye = camera.position;
-    // First where nothing stands between it and the camera either.
-    for (const clear of [true, false]) for (const away of innerWidth < innerHeight ? UPRIGHT : AWAY) {
+    // First on level ground where nothing stands between it and the camera either, then on a slope.
+    for (const [clear, step] of [[true, 0.9], [false, 0.9], [false, 2.6]] as const) for (const away of step > 1 ? NEAR : innerWidth < innerHeight ? UPRIGHT : AWAY) {
       this.between(p, camera, away, p.y);
       const y = floorAt(at.x, at.z, p.y + 0.4, 0.4).y;
-      if (Math.abs(y - p.y) > 0.9) continue;
+      if (Math.abs(y - p.y) > step) continue;
       this.between(p, camera, away, y);
       const r = this.size * 0.3;
       const around = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([u, v]) => isBlocked(at.x + u, at.z + v));
       if (landHeight(at.x, at.z) >= 0.1 && !around && clearLine(p, at) && (!clear || clearLine({ x: eye.x, y: p.y, z: eye.z }, at))) return;
     }
-    // In a narrow place it comes close, as big as there is room for.
-    this.between(p, camera, 1.5, p.y);
+    // No room anywhere: then it comes through whatever is there. Better than nobody asking.
+    this.between(p, camera, 2.4, p.y);
   }
 
   /** Puts it that far from you where it is seen between the cards, as big as they leave room for. */
