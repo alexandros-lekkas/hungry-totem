@@ -149,7 +149,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   performance.measure('warm pictures', 'warm');
   // Shapes and pictures, by really drawing them, where nobody sees it. The same kind of picture as the real one:
   // some cards finish a shader only when they know where it draws to.
-  const spot = new THREE.WebGLRenderTarget(4, 4, target ? { type: target.texture.type, samples: target.samples, depthTexture: new THREE.DepthTexture(4, 4, target.depthTexture?.type ?? THREE.UnsignedIntType) } : {});
+  const spot = new THREE.WebGLRenderTarget(4, 4, target ? { type: target.texture.type, format: target.texture.format as THREE.PixelFormat, samples: target.samples, depthTexture: new THREE.DepthTexture(4, 4, target.depthTexture?.type ?? THREE.UnsignedIntType) } : {});
   const eye = camera.clone();
   eye.layers.set(LAYER);
   for (const light of lights) light.layers.enable(LAYER);
