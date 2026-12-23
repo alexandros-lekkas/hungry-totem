@@ -67,6 +67,6 @@ Everyday work is pushed to `staging`, tested and put on a staging site. `main` i
 
 Based on *Escape! Curse of the Totem*, a game designed by [adavid05](https://github.com/adavid05), rebuilt from scratch with permission and with none of the original's models or sounds.
 
-[Three.js](https://threejs.org) and [Trystero](https://github.com/dmotz/trystero) (MIT). [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type and [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). The letters on the boards are our own, painted by `tools/board/letters.py`.
+[Three.js](https://threejs.org), [Trystero](https://github.com/dmotz/trystero) and [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) (MIT), [Rapier](https://rapier.rs) (Apache 2.0). Their licences go out with the game in `public/licences.txt`. [Cabin](https://fonts.google.com/specimen/Cabin) by Impallari Type and [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano (OFL). The letters on the boards are our own, painted by `tools/board/letters.py`.
 
 Code is [MIT](LICENSE).
