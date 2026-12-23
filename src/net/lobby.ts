@@ -6,12 +6,12 @@ import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
 import { nextIsland, tonight } from '../nights';
 import type { TwistName } from '../sim/twists';
-import { LOCKED, sizeFor } from '../sim/island';
+import { sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
 import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
-import type { Info } from './wire';
+import { fits, isIsland, type Info } from './wire';
 import { physicsHere, physicsReady } from '../sim/physics';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
@@ -70,6 +70,9 @@ interface Pack {
   match?: { id: number; game: Saved };
   /** How often the match has changed hands. */
   term: number;
+  /** Whom the host sent away, and whether newcomers are still let in. */
+  barred?: string[];
+  shut?: boolean;
   /** The room's own key pair, so the next host can prove to be one. */
   room?: string;
   /** Everybody looks at the results. */
@@ -137,12 +140,15 @@ const cleanMember = (m: unknown): Member => {
 const changed = (old: Member, to: Member): Member => ({ ...old, name: to.name, look: to.look });
 const alike = (a: Member, b: Member) => a.name === b.name && a.look === b.look;
 
+/** Only words and numbers. Anything deeper may not even be turned into one. */
+const flat = (m: unknown) => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {}).filter(([, v]) => typeof v === 'string' || typeof v === 'number'));
+
 const BOT_NAMES = ['Gary', 'Linda', 'Kevin', 'Brenda', 'Todd', 'Susan', 'Craig', 'Pam'];
 
 export function fillWithBots(seats: Seat[], total: number): Seat[] {
   const names = BOT_NAMES.filter((n) => !seats.some((s) => s.name === n));
   const full = [...seats];
-  while (full.length < total) {
+  while (full.length < Math.min(total, MAX_PLAYERS)) {
     // Nobody looks like somebody else, whatever clothes people picked.
     let look = 0;
     while (full.some((s) => s.look === look)) look++;
@@ -158,6 +164,10 @@ function kept(name: string): string | null {
     return null;
   }
 }
+
+/** Hellos a second from one line, and people on it one after the other. A copied tab makes two or three. */
+const HELLOS = 4;
+const PEOPLE = 12;
 
 /** Lets only so many messages through each second. */
 class Limit {
@@ -184,7 +194,7 @@ export class Lobby {
   private seeker = 0;
   private cutOff = 0;
   private guests = new Map<string, Guest>();
-  private limits = new Map<string, { told: Limit; tossed: Limit }>();
+  private limits = new Map<string, { told: Limit; tossed: Limit; hello: Limit; people: Set<string> }>();
   private host?: HostSession;
   /** Whose place in the match is whose, also while they are away. */
   private places = new Map<string, number>();
@@ -310,7 +320,7 @@ export class Lobby {
 
   private limit(peer: string) {
     let limit = this.limits.get(peer);
-    if (!limit) this.limits.set(peer, (limit = { told: new Limit(30), tossed: new Limit(150) }));
+    if (!limit) this.limits.set(peer, (limit = { told: new Limit(30), tossed: new Limit(150), hello: new Limit(HELLOS), people: new Set() }));
     return limit;
   }
 
@@ -361,13 +371,15 @@ export class Lobby {
       this.aside = performance.now();
       return this.stepAside(true);
     }
-    if (message.t !== 'hello') return;
+    // Each one is told to everybody, and may put a new person into the match.
+    if (message.t !== 'hello' || !this.limit(peer).hello.ok()) return;
     if (message.build !== BUILD) {
       this.on.other?.(false, false);
       return this.tell(peer, { t: 'old', playing: !!this.host });
     }
-    const member = cleanMember(message.member);
+    const member = cleanMember(flat(message.member));
     const key = plain(message.key, 32) || peer;
+    if (this.barred.has(key) || (this.shut && !this.welcome.has(key))) return this.tell(peer, { t: 'full' });
     const known = this.guests.get(peer);
     if (message.rest === true) {
       // Not a word about who sits where: this could be anybody.
@@ -382,6 +394,10 @@ export class Lobby {
       if (this.host) this.seatLate(peer, key, known.member.name);
       return;
     }
+    // Somebody who waits at a full room asks again and again, with the same key.
+    const { people } = this.limit(peer);
+    if (!people.has(key) && people.size >= PEOPLE) return;
+    people.add(key);
     // A new key on the same line is a new person. Their old body must not be left with nobody in it.
     if (known) this.lose(peer);
     // The same tab again, before the old connection was noticed to be gone.
@@ -392,6 +408,7 @@ export class Lobby {
     }
     if (this.guests.size >= MAX_PLAYERS - 1) return this.tell(peer, { t: 'full' });
     this.guests.set(peer, { member, key });
+    this.welcome.add(key);
     this.announce();
     if (this.host) this.seatLate(peer, key, member.name);
   }
@@ -437,7 +454,11 @@ export class Lobby {
     this.missing.delete(key);
     if (host.paused && !this.missing.size) this.goOn();
     if (old === seat) return this.announce();
-    for (const [other, taken] of this.places) if (taken === seat) this.places.delete(other);
+    for (const [other, taken] of this.places) if (taken === seat) {
+      this.places.delete(other);
+      // Nobody is remembered for ever: the match would become too big to hand over.
+      this.late.delete(other);
+    }
     this.places.set(key, seat);
     this.late.add(key);
     this.announce();
@@ -474,6 +495,24 @@ export class Lobby {
   private sitting = new Set<string>();
   /** After a reload of the host: who has not come back yet, by key. */
   private missing = new Map<string, string>();
+  /** Keys of those the host sent away, and of all who were ever let in. */
+  private barred = new Set<string>();
+  private welcome = new Set<string>();
+  /** Only those who were here before are let in. A key costs nothing, so keeping one person out means letting nobody new in. */
+  shut = false;
+
+  /** The host sends somebody away, by their place in the list of members. They hear that the room is full, and friends who reload still come back. */
+  remove(who: number): void {
+    const { peer = '' } = this.who[who] ?? {};
+    const guest = this.guests.get(peer);
+    if (!this.hosting || !guest) return;
+    this.barred.add(guest.key);
+    this.shut = true;
+    this.places.delete(guest.key);
+    this.late.delete(guest.key);
+    this.tell(peer, { t: 'full' });
+    this.lose(peer);
+  }
   private total = 5;
   private keeper = 0;
 
@@ -499,7 +538,7 @@ export class Lobby {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       ...(game && { match: { id: host.match, game } }),
-      term: this.term, room: roomSecret(this.code), over,
+      term: this.term, room: roomSecret(this.code), over, ...(this.shut && { barred: [...this.barred], shut: true }),
     };
     return JSON.stringify(pack);
   }
@@ -513,9 +552,13 @@ export class Lobby {
       this.places = new Map(pack.places);
       this.late = new Set(pack.late);
       this.turns = new Turns(pack.turns);
-      this.total = pack.total;
-      this.missing = new Map(pack.here.filter(([key]) => key !== this.key));
+      if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
+      this.total = Math.max(1, Math.min(MAX_PLAYERS, Math.trunc(pack.total) || 5));
+      this.missing = new Map(pack.here.filter(([key]) => key !== this.key).map(([key, name]) => [key, cleanMember({ name }).name]));
       this.term = pack.term;
+      this.barred = new Set(pack.barred);
+      this.shut = pack.shut === true;
+      this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
       this.taught = pack.taught && (!!pack.match || !!pack.over);
       // The room goes on, and the next match keeps to whose turn it is.
       if (pack.over) return this.missing.clear(), false;
@@ -1010,7 +1053,7 @@ export class Lobby {
         this.guest = this.opening = undefined;
         this.stopAlone();
       }
-      const members = message.members.slice(0, MAX_PLAYERS).map(cleanMember);
+      const members = message.members.slice(0, MAX_PLAYERS).map((m) => cleanMember(flat(m)));
       // About myself I know better: this may have been on its way when I changed, or I changed before they knew me.
       const [me, self] = [members[message.you ?? -1], cleanMember(this.self)];
       if (me && !alike(me, self)) {
@@ -1021,17 +1064,18 @@ export class Lobby {
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
       this.on.members(members, !!message.playing);
       const isle = message.isle;
-      if (!message.playing && Array.isArray(isle) && isle.length === 2 && Number.isInteger(isle[0]) && isle[0] >= 0 && isle[0] < 2 * LOCKED && [3, 4, 5, 6, 7, 8].some((n) => sizeFor(n) === isle[1])) this.on.ahead?.(isle[0], isle[1]);
+      if (!message.playing && Array.isArray(isle) && isle.length === 2 && isIsland(isle[0], isle[1])) this.on.ahead?.(isle[0], isle[1]);
       // They slept and woke, and I had gone on without them.
       if (this.alone && !this.opening && performance.now() - this.asked > 2000) this.hello(peer);
     }
     if (message.t === 'emote' && this.who[message.who] && cleanEmote(message.emote)) this.on.emote?.(message.who, this.who[message.who].seat, cleanEmote(message.emote));
     if (!this.hostPeer) return;
-    if (message.t === 'start') {
+    if (message.t === 'start' && fits(message.info) && Number.isInteger(message.match) && Number.isInteger(message.seat) && message.seat >= 0) {
       this.opening = { match: message.match, seat: message.seat, info: message.info };
       this.guest = undefined;
     }
-    if (message.t === 'info') {
+    // An island never changes in the middle of a match.
+    if (message.t === 'info' && fits(message.info) && (this.guest?.match !== message.match || (this.guest.world.map === message.info.world.map && this.guest.world.size === message.info.world.size))) {
       if (this.guest?.match === message.match) this.guest.learn(message.info);
       if (this.opening?.match === message.match) this.opening.info = message.info;
     }

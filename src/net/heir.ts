@@ -57,8 +57,21 @@ export const cleanShare = (s: unknown): Share | undefined => {
 
 // --- The seal --------------------------------------------------------------------------------------------
 
+/** A whole match is 70 to 200 KB. A few bytes can be made to unfold into a thousand times as many. */
+const MOST_OPEN = 4_000_000;
 async function through(data: Uint8Array, by: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by as ReadableWritablePair<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>)).arrayBuffer());
+  const from = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(by as ReadableWritablePair<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>).getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  for (let next = await from.read(); !next.done; next = await from.read()) {
+    size += next.value.length;
+    if (size > MOST_OPEN) {
+      void from.cancel().catch(() => undefined);
+      throw new Error('too big');
+    }
+    parts.push(next.value);
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 export const squeeze = (text: string) => through(new TextEncoder().encode(text), new CompressionStream('deflate-raw'));
 export const unsqueeze = async (data: Uint8Array) => new TextDecoder().decode(await through(data, new DecompressionStream('deflate-raw')));

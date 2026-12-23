@@ -98,7 +98,7 @@ export function loadGame(saved: Saved, chance?: () => number): Game {
   known = new Map([...machines(game)].map(([machine, name]) => [name, machine]));
   for (const [name, fields] of Object.entries(saved.parts)) {
     const machine = known.get(name) as Row;
-    for (const [key, v] of Object.entries(fields)) if (key in machine) machine[key] = get(v);
+    for (const [key, v] of Object.entries(fields)) if (Object.hasOwn(machine, key)) machine[key] = get(v);
   }
   rebody(game, saved.bodies);
   return game;

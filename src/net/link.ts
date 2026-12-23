@@ -6,6 +6,7 @@ import { getRelaySockets, joinRoom, type Room } from 'trystero';
 import { setClock } from './clock';
 import { lineOf, prove, proves } from './proof';
 import { freshStart } from './stale';
+import { Loud } from './wire';
 
 export interface LinkEvents {
   joined(peer: string): void;
@@ -45,6 +46,8 @@ export const APP = 'hungry-totem.aflekkas.com/14';
 
 /** Bigger than any honest message. */
 const MOST_BYTES = 32768;
+/** Eight players, pages that have just been reloaded, and people who only listen from the menu. */
+const MOST_LINES = 32;
 /** The lossy channel has the same number on both sides, so neither has to announce it. */
 const CHANNEL = 77;
 /** This much still waiting to go out means the line is full. The next snapshot replaces this one anyway. */
@@ -62,7 +65,7 @@ export const connect: Connect = (code, hosting, on) => {
   freshStart();
   // 'none': two tabs in one browser count as two players.
   const room = joinRoom({
-    appId: APP, identity: 'none', maxReceiveBytes: MOST_BYTES, rtcPolyfill: Line as typeof RTCPeerConnection,
+    appId: APP, identity: 'none', maxUsers: MOST_LINES, maxReceiveBytes: MOST_BYTES, rtcPolyfill: Line as typeof RTCPeerConnection,
     relayConfig: { urls: RELAYS, redundancy: RELAYS.length, warnOnRelayFailure: false },
   }, code);
   const said = room.makeAction<any>('said');
@@ -85,12 +88,22 @@ export const connect: Connect = (code, hosting, on) => {
     if (asks && hosting) show(peerId);
     else if (!asks) void proves(message, code, mine).then((yes) => { if (yes && mine === line(peerId)) on.host(peerId); });
   });
+  const counts = new Map<string, Loud>();
+  /** False once this line has been cut for sending without end. */
+  const calm = (peer: string): boolean => {
+    let loud = counts.get(peer);
+    if (!loud) counts.set(peer, (loud = new Loud()));
+    if (loud.ok(performance.now())) return true;
+    room.getPeers()[peer]?.connection?.close();
+    return false;
+  };
   const channels = new Map<string, RTCDataChannel>();
   const got = (peer: string, data: unknown) => {
+    if (!calm(peer)) return;
     const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : undefined;
     if (bytes && bytes.length <= MOST_BYTES) on.tossed(peer, bytes);
   };
-  said.onMessage((message: unknown, { peerId }: { peerId: string }) => on.told(peerId, message));
+  said.onMessage((message: unknown, { peerId }: { peerId: string }) => { if (calm(peerId)) on.told(peerId, message); });
   spare.onMessage((message: unknown, { peerId }: { peerId: string }) => got(peerId, message));
 
   room.onPeerJoin(({ peerId }) => {
@@ -111,6 +124,7 @@ export const connect: Connect = (code, hosting, on) => {
   });
   room.onPeerLeave(({ peerId }) => {
     channels.delete(peerId);
+    counts.delete(peerId);
     on.left(peerId);
   });
   room.onError((error) => {

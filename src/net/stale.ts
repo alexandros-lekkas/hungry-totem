@@ -19,5 +19,6 @@ export function freshStart(): void {
   if (typeof id !== 'string' || typeof content !== 'string' || !/"(offer|answer|candidate)":/.test(content)) return false;
   const first = heard.get(id);
   if (first === undefined) heard.set(id, joining);
+  if (heard.size > 4 * MOST) heard.delete(heard.keys().next().value!);
   return first !== undefined && first < joining;
 };

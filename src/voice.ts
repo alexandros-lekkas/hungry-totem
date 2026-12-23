@@ -673,7 +673,8 @@ export class Voice {
       if (this.mouth.talking) talkers.add(me);
       this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
       for (const f of this.friends.values()) {
-        const h = this.hear(f);
+        // Nothing is unpacked for somebody who is not in the host's list.
+        const h = f.known ? this.hear(f) : f.heard;
         if (h) this.place(f, h, session?.world, me, now);
         f.mouth.listen(h && h.loud > 0 ? h.tap : undefined, now);
         if (!f.mouth.talking) continue;

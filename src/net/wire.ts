@@ -15,6 +15,7 @@
  */
 import { ON_GROUND, type GameEvent, type Input, type Item, type KillerLook, type Player, type Role, type World } from '../sim/game';
 import { EMOTES } from '../sim/emotes';
+import { LOCKED, sizeFor } from '../sim/island';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { nth, plain } from '../safe';
@@ -193,6 +194,25 @@ export function cleanInfo(info: unknown): Info | undefined {
 
 export type Shared = Omit<World, 'hunger'>;
 
+/** An island is some 500 m across. Lines of sight are walked in steps, so a place a million metres off would stop the page. */
+const MOST_FAR = 2000;
+const MOST_FAST = 200;
+const keepIn = (row: Row, keys: string[], most: number) => {
+  for (const key of keys) if (Math.abs(row[key]) > most) row[key] = Math.sign(row[key]) * most;
+};
+
+/** Only islands there are: one a hundred times as large would stop the page that builds it. */
+export const isIsland = (map: unknown, size: unknown): boolean => Number.isInteger(map) && (map as number) >= 0 && (map as number) < 2 * LOCKED
+  && Array.from({ length: 12 }, (_, n) => sizeFor(n + 1)).includes(size as number);
+
+/** What a host says about a match, before anything is built from it. No list is much longer than an honest one. */
+export function fits(info: unknown): info is Info {
+  const { world, players, items, props } = (info ?? {}) as Partial<Info>;
+  const list = (v: unknown, most: number) => Array.isArray(v) && v.length <= most;
+  return !!world && typeof world === 'object' && isIsland(world.map, world.size) && list(world.nests ?? [], 16) && list(world.vaults ?? [], 16)
+    && ([[players, 16], [items, 250], [props, 400]] as const).every(([rows, most]) => list(rows, most) && (rows as unknown[]).every(Array.isArray));
+}
+
 /** Puts a match back together from what was sent. */
 export function unpackFrame(frame: Frame, info: Info): Shared {
   const list = (n: number, kind: 'players' | 'items' | 'props', rest: Row) => {
@@ -201,6 +221,8 @@ export function unpackFrame(frame: Frame, info: Info): Shared {
       const row: Row = { id: rows.length, ...rest };
       TEXTS[kind].forEach((key, i) => (row[key] = info[kind][rows.length][i]));
       at = unpack(frame[n], at, COLUMNS[kind], row);
+      keepIn(row, ['x', 'y', 'z'], MOST_FAR);
+      if (kind === 'players') keepIn(row, ['vx', 'vy', 'vz', 'speed'], MOST_FAST);
       rows.push(row);
     }
     return rows as any[];
@@ -270,7 +292,8 @@ export class Reader {
     for (let scale = 1; ; scale *= 128) {
       const b = this.byte();
       v += (b & 127) * scale;
-      if (v > most) throw new Error('number too big');
+      // Empty bytes without end would make this NaN, which gets past every comparison and spreads from one player to all.
+      if (!(v <= most) || scale > 2 ** 28) throw new Error('number too big');
       if (b < 128) return v;
     }
   }
@@ -310,7 +333,11 @@ function readList(r: Reader, old: number[]): number[] {
   for (let i = 0; i < size;) {
     i += r.uint(size - i);
     if (i === size) break;
-    for (let n = r.uint(size - i); n > 0; n--) now[i++] += r.int();
+    for (let n = r.uint(size - i); n > 0; n--) {
+      now[i] += r.int();
+      // `whole` never writes more than this.
+      if (!(Math.abs(now[i++]) <= 2e9)) throw new Error('number too big');
+    }
   }
   return now;
 }
@@ -443,7 +470,7 @@ export function readKeys(bytes: Uint8Array): Keys | undefined {
     for (let n = 0; n < count; n++) {
       const changed = r.byte();
       const now = old.map((v, i) => (i && changed & (1 << i) ? v + r.int() : v));
-      if (now[5] < 0 || now[5] >= (EMOTES.length + 1) * 2 ** KEYS.length || now.some((v) => Math.abs(v) > 2 ** 31)) return undefined;
+      if (now[5] < 0 || now[5] >= (EMOTES.length + 1) * 2 ** KEYS.length || !now.every((v) => Math.abs(v) <= 2 ** 31)) return undefined;
       now[0] = seq++;
       inputs.push(now as PackedInput);
       old = now;
@@ -451,6 +478,28 @@ export function readKeys(bytes: Uint8Array): Keys | undefined {
     return r.left ? undefined : { match, got, heard, inputs };
   } catch {
     return undefined;
+  }
+}
+
+/** More messages a second than this from one line, two seconds running, is no game. */
+const LOUD = 700;
+
+/**
+ * Tells a line that sends without end from a page that was frozen and gets all it missed at once. Such a clump is
+ * over in a moment, and nothing of it may be lost: a `start` is said only once. The seconds begin with a message,
+ * not with the clock, so no clump falls into two of them.
+ */
+export class Loud {
+  private since = -Infinity;
+  private count = 0;
+  private before = false;
+  ok(now: number): boolean {
+    if (now - this.since >= 1000) {
+      this.before = this.count > LOUD && now - this.since < 2000;
+      this.since = now;
+      this.count = 0;
+    }
+    return ++this.count <= LOUD || !this.before;
   }
 }
 
