@@ -197,13 +197,13 @@ async function film(killer) {
       if (w.killerWait > 0) {
         const yaw = controls.yaw + Math.sin(t * 0.9) * 0.012;
         const go = t > 1.2 ? 1 : 0;
-        input = { ...idleInput(yaw), mx: Math.sin(yaw) * go, mz: Math.cos(yaw) * go, pitch: 0.03, first: true };
+        input = { ...idleInput(yaw), mx: Math.sin(yaw) * go, mz: Math.cos(yaw) * go, pitch: 0.03, first: controls.first };
       } else {
-        const b = { ...session.bots.think(p), first: true };
+        const b = { ...session.bots.think(p), first: controls.first };
         h.calm = near > 24 ? h.calm + 1 / 60 : 0;
         if (h.calm > 5) { h.quiet = 2.6; h.calm = -6; }
         h.quiet -= 1 / 60;
-        input = h.quiet > 0 ? { ...idleInput(controls.yaw - 0.008), pitch: 0.02, first: true } : b;
+        input = h.quiet > 0 ? { ...idleInput(controls.yaw - 0.008), pitch: 0.02, first: controls.first } : b;
       }
       controls.yaw = input.yaw;
       controls.pitch = input.pitch;

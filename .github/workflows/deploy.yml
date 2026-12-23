@@ -16,6 +16,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      # Pages that are open keep finding their files.
+      - run: node deploy/keep.mjs
+        continue-on-error: true
+        timeout-minutes: 3
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

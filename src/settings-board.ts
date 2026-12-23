@@ -35,7 +35,7 @@ export class SettingsBoard {
     this.main.append(
       this.slider(touch ? 'finger' : 'look', touch ? 'Look speed' : 'Mouse speed'),
       this.toggle('Invert up and down', () => settings.flip, (on) => choose('flip', on)),
-      this.pick('View', [['yes', 'First person'], ['no', 'Third person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
+      this.pick('View', [['no', 'Third person'], ['yes', 'First person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
       this.slider('fov', 'Field of view'),
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
       this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => quality.choice, (v) => quality.choose(v as Choice)),

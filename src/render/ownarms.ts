@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import type { Mould } from './mould';
 import { unpack } from './pack';
+import { lost } from '../net/newpage';
 
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -18,7 +19,10 @@ async function fetched(key: string): Promise<Record<string, Mould>> {
   for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
     try {
       const file = await fetch(FILES[`../hands/${key}.bin`]);
-      if (!file.ok) throw new Error(`${file.status}`);
+      if (!file.ok) {
+        void lost();
+        throw new Error(`${file.status}`);
+      }
       return unpack(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
     } catch {
       await new Promise((done) => setTimeout(done, wait));

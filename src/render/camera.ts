@@ -1,7 +1,8 @@
 /**
- * Where you look from: your own eyes, or over your own back.
+ * Where you look from: over your own right shoulder, or your own eyes.
  *
- * From behind, the camera hangs on a line from a point over your head. How far back it goes changes gradually with how much
+ * From behind, the camera hangs on a line from a point beside your head, so you stand a little left of the middle and see
+ * what is before you. It comes closer in a room, before a clue, and when somebody hunts you. How far back it goes changes gradually with how much
  * room there is, so it draws nearer before a wall reaches it and nothing jumps. It slides aside for a tree. Whatever comes
  * of all that, the last step takes it out of anything solid. tools/eyes.mjs looks at every frame of whole matches.
  */
@@ -13,9 +14,8 @@ import { Pose, RUNS } from '../sim/move';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
-import { SUNK } from '../sim/gimmick';
+import { HIMSELF, SUNK } from '../sim/gimmick';
 import { sunk } from '../sim/bored';
-import { gunOf, shoulder } from '../sim/musket';
 
 export interface CameraPose {
   yaw: number;
@@ -89,6 +89,13 @@ function ground(x: number, z: number): number {
 let lockers: Solid[] = [];
 const near = (x: number, z: number) => (lockers.length ? [...solidsAt(x, z), ...lockers.filter((o) => abs(o.x - x) < 2 && abs(o.z - z) < 2)] : solidsAt(x, z));
 
+/** 1 with the killer at your heels, nothing beyond 13 m. Only of one you could see yourself. */
+function threat(world: World, p: Player): number {
+  if (p.role === 'killer' || p.status !== 'up' || world.killerWait > 0) return 0;
+  const k = world.players.find((q) => q.role === 'killer');
+  return k && k.status === 'up' && k.hiding < 0 && k.guise === HIMSELF && !(k.under > 0) ? smooth((13 - hypot(k.x - p.x, k.z - p.z)) / 7) : 0;
+}
+
 export class Eye {
   /** 0 through your own eyes, 1 from behind. */
   private back = 0;
@@ -96,10 +103,18 @@ export class Eye {
   private eye = new THREE.Vector3(1e6, 0, 0);
   private shake = 0;
   /** Over your head: what the camera circles. */
-  /** How far to your right it hangs. */
-  private past = 0;
   private pivot = new THREE.Vector3(1e6, 0, 0);
   private zoom = 0;
+  /** Metres to the right of you, how much of a room you are in, how hunted you are, how close you look at something: each glides. */
+  private side = 0;
+  private indoors = 0;
+  private hunted = 0;
+  private intent = 0;
+  /** A clue you stand before: the camera leans in while you look at it. Set by whoever hangs it there. */
+  regard?: { x: number; y: number; z: number };
+  /** Turns what is under the dot into what you aim at with your own body: added to where the mouse looks (input.ts). */
+  readonly lead = { yaw: 0, pitch: 0 };
+  private depth = 8;
   private slip = new THREE.Vector3();
   private was = new THREE.Vector3();
   private tilt = 0;
@@ -156,7 +171,7 @@ export class Eye {
     if (this.inside) return false;
     const far = hypot(this.eye.x - p.x, this.eye.y - p.y - (p.role === 'killer' ? 1.7 : 1), this.eye.z - p.z);
     // On its way between your eyes and behind you it passes your limbs.
-    const least = (p.role === 'killer' ? 1.95 : 1.25) * (this.back < 1 ? 1.5 : 1);
+    const least = (p.role === 'killer' ? 1.7 : 0.95) * (this.back < 1 ? 1.5 : 1);
     // Not on and off again on the edge.
     this.near = far < (this.near ? least + 0.2 : least);
     return this.near;
@@ -195,6 +210,7 @@ export class Eye {
       eye.y = max(eye.y, land < 0 ? max(0, swell(eye.x, eye.z, time)) + 0.2 : land + SKIN);
     }
     this.point(p, pose, body, dip, dt, time);
+    this.aim(world, p, pose, big, fresh, dt);
   }
 
   // --- Over your back ---------------------------------------------------------------------------------------
@@ -202,7 +218,6 @@ export class Eye {
   private behind(world: World, p: Player, pose: CameraPose, big: boolean, fresh: boolean, dt: number, time: number): void {
     const { pivot, eye } = this;
     const lying = p.limp > 0 || p.status === 'down';
-    const far = big ? 6.2 : 4.6;
     // From inside a barrel or a bush, and lying down, you see yourself from above instead of the floor.
     const locker = HIDING_SPOTS[p.hiding]?.kind === 'locker' ? HIDING_SPOTS[p.hiding] : undefined;
     const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 && !locker ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
@@ -211,15 +226,17 @@ export class Eye {
     if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
     this.bound = bound;
     this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
-    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - this.zoom / (big ? 3 : 2)) - this.cramp) * ease(5, dt);
+    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - (this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.9)) - this.cramp) * ease(5, dt);
     this.tilt = min(1.2, down + this.nod + 0.6 * this.cramp);
     const flat = cos(this.tilt);
     const [fx, fy, fz] = [sin(pose.yaw) * flat, -sin(this.tilt), cos(pose.yaw) * flat];
 
-    // The point it circles is a little over your head, so you stand in the middle, just below the dot. Side to side it
-    // stays right on you. Up and down it follows softly, so steps and hops do not shake it.
-    const chest = p.y + (lying ? 0.35 : big ? 1.7 : 1);
-    const want = p.y + (big ? 2.75 : 1.8) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
+    // The point it circles is beside your head. Side to side it stays right on you. Up and down it follows softly, so steps
+    // and hops do not shake it.
+    // The Fisherman walks on the bottom of the sea, and is seen on the water.
+    const base = p.guise === SUNK ? max(p.y, -1.45) : p.y;
+    const chest = base + (lying ? 0.35 : big ? 1.7 : 1);
+    const want = base + (big ? 2.85 : 1.66) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
     const skip = this.around(p, chest);
     // It comes down before the lintel is there.
     const room = this.ceiling(p, chest, want, skip, 0.7);
@@ -232,21 +249,38 @@ export class Eye {
     this.was.set(p.x, p.y, p.z);
     if (fresh) pivot.y = room;
     pivot.y += (room - pivot.y) * ease(9, dt);
-    pivot.set(p.x, min(max(pivot.y, p.y + 0.3), this.ceiling(p, chest, max(pivot.y, p.y + 0.3), skip)), p.z);
-    // With a musket you look past your own shoulder instead of at your back. The shot starts there too.
-    const gun = this.back > 0.01 && !lying && !!gunOf(world, p);
-    const aside = gun ? shoulder({ x: p.x, y: p.y + 1.5, z: p.z }, pose.yaw) : p;
-    this.past = fresh ? 0 : this.past + (hypot(aside.x - p.x, aside.z - p.z) - this.past) * ease(gun ? 9 : 3, dt);
-    // Up here a ledge may be nearer than at the height of the gun.
-    for (let d = 0.05; d < this.past + 0.05; d += 0.05) if (!this.clear(p.x - cos(pose.yaw) * d, pivot.y, p.z + sin(pose.yaw) * d, skip)) { this.past = d - 0.05; break; }
-    pivot.x -= cos(pose.yaw) * this.past;
-    pivot.z += sin(pose.yaw) * this.past;
+    pivot.set(p.x, min(max(pivot.y, base + 0.3), this.ceiling(p, chest, max(pivot.y, base + 0.3), skip)), p.z);
 
-    const [open, hard, slope] = this.reach(pivot, fx, fy, fz, far, skip);
+    const hides = p.hiding >= 0;
+    const glide = (was: number, to: number, rate: number) => (fresh ? to : was + (to - was) * ease(rate, dt));
+    // A room draws it in before the walls do, slowly, so nothing happens at the door itself.
+    const roof = chest + 2.6 + (big ? 0.6 : 0);
+    this.indoors = glide(this.indoors, !hides && this.ceiling(p, chest, roof, skip, 0.7) < roof ? 1 : 0, 2.2);
+    this.hunted = glide(this.hunted, hides ? 0 : threat(world, p), 1.3);
+    const { regard } = this;
+    const [rx, rz] = regard ? [regard.x - p.x, regard.z - p.z] : [0, 0];
+    this.intent = glide(this.intent, regard && !lying && hypot(rx, rz) < 2.8 && abs(regard.y - p.y) < 3 && rx * sin(pose.yaw) + rz * cos(pose.yaw) > 0.75 * hypot(rx, rz) ? 1 : 0, 4);
+    const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
+    const far = max(1.15, usual * (1 - 0.24 * this.indoors) * (1 - 0.14 * this.hunted) * (1 - 0.55 * this.intent));
+    // To the right as far as there is room.
+    const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
+    const wide = hides ? 0 : lying ? 0.3 : (big ? 1.25 : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors);
+    const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
+    let beside = min(wall, wide);
+    // Past a big trunk at your side it goes over behind you before that is where the camera is.
+    let best = 0;
+    if (beside) for (const share of SHARES) {
+      const air = this.lane(pivot, sx * wide * share, sz * wide * share, fx, fy, fz, far, skip);
+      if (air > best) [best, beside] = [air, min(wall, wide * share)];
+      if (air >= 0.5) break;
+    }
+    this.side = clamp(glide(this.side, beside, beside < this.side ? 7 : 2.5), this.side < 0 || beside < 0 ? -this.beside(pivot, -sx, -sz, wide / 2, skip) : 0, wall);
+    SHOULDER.set(pivot.x + sx * this.side, pivot.y, pivot.z + sz * this.side);
+    const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
     // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
     this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 40) : 2.6, dt), -26 * dt));
-    eye.set(pivot.x - fx * this.zoom, pivot.y - fy * this.zoom, pivot.z - fz * this.zoom);
+    eye.set(SHOULDER.x - fx * this.zoom, SHOULDER.y - fy * this.zoom, SHOULDER.z - fz * this.zoom);
     eye.add(slip);
     // Over the heads of friends who walk behind you, not so high that you leave the picture yourself.
     let rise = 0;
@@ -296,6 +330,28 @@ export class Eye {
     }
     for (const r of this.roofs) for (let y = from; y < top; y += 0.1) if (roofGap(r, p.x, y, p.z) < SKIN * 2) { top = y; break; }
     return max(min(from, want), top);
+  }
+
+  /** How far to the side there is room, at most `want`. */
+  private beside(from: THREE.Vector3, sx: number, sz: number, want: number, skip: Solid[]): number {
+    for (let d = 0; d < want; d += 0.05) {
+      const [x, y, z] = [from.x + sx * d, from.y, from.z + sz * d];
+      let gap = y - ground(x, z);
+      for (const o of near(x, z)) if (!o.bounce && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
+      for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+      if (gap < SKIN + 0.12) return max(0, d - 0.05);
+    }
+    return want;
+  }
+
+  /** How much air there is round a line behind you, at most half a metre. */
+  private lane(from: THREE.Vector3, ax: number, az: number, fx: number, fy: number, fz: number, far: number, skip: Solid[]): number {
+    let air = 0.5;
+    for (let d = 0; d <= far && air > 0; d += 0.4) {
+      const [x, y, z] = [from.x + ax - fx * d, from.y - fy * d, from.z + az - fz * d];
+      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o)) air = min(air, gapTo(o, x, y, z));
+    }
+    return air;
   }
 
   /** How far back there is room: where it would like to be, where the wall is, and if it is only a slope that keeps it near. */
@@ -498,6 +554,39 @@ export class Eye {
     return OWN;
   }
 
+  /**
+   * The camera looks past you, so what is under the dot lies a little to the right of where you look yourself. This finds
+   * out how far off it is, and what your body has to aim at to hit it.
+   */
+  private aim(world: World, p: Player, pose: CameraPose, big: boolean, fresh: boolean, dt: number): void {
+    const { eye, lead, back } = this;
+    if (back === 0 || p.hiding >= 0 || p.limp > 0) { lead.yaw = lead.pitch = 0; return; }
+    const flat = cos(this.tilt);
+    const [fx, fy, fz] = [sin(pose.yaw) * flat, -sin(this.tilt), cos(pose.yaw) * flat];
+    const from = this.zoom + 0.9;
+    let far = 40;
+    for (const o of world.players) {
+      if (o === p || o.hiding >= 0 || (o.status !== 'up' && o.status !== 'down')) continue;
+      const [ox, oz] = [o.x - eye.x, o.z - eye.z];
+      const d = (ox * sin(pose.yaw) + oz * cos(pose.yaw)) / max(0.3, flat);
+      const y = eye.y + fy * d - o.y;
+      if (d > from && d < far && abs(ox * cos(pose.yaw) - oz * sin(pose.yaw)) < 0.8 && y > -0.5 && y < (o.role === 'killer' ? 3.2 : 2.3)) far = d;
+    }
+    for (let d = from; d < far; ) {
+      const [x, y, z] = [eye.x + fx * d, eye.y + fy * d, eye.z + fz * d];
+      let gap = max(0, y - landHeight(x, z)) * 0.8;
+      for (const o of near(x, z)) if (!o.bounce) gap = min(gap, gapTo(o, x, y, z));
+      if (gap < 0.05) { far = d; break; }
+      d += clamp(gap, 0.12, 1.2);
+    }
+    // In steps of the same share, so near things do not whip your body round.
+    this.depth = fresh ? far : this.depth * (far / this.depth) ** ease(12, dt);
+    const own = p.y + (big ? 2.3 : p.pose === Pose.low ? 0.8 : 1.5);
+    const [tx, ty, tz] = [eye.x + fx * this.depth - p.x, eye.y + fy * this.depth - own, eye.z + fz * this.depth - p.z];
+    lead.yaw = clamp(wrap(Math.atan2(tx, tz) - pose.yaw), -0.5, 0.5) * back;
+    lead.pitch = clamp(-Math.atan2(ty, hypot(tx, tz)) - pose.pitch, -0.6, 0.6) * back;
+  }
+
   // --- The picture --------------------------------------------------------------------------------------------------
 
   private point(p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number): void {
@@ -515,15 +604,21 @@ export class Eye {
     const jolt = sway ? this.shake * this.shake * 0.1 : 0;
     cam.position.copy(this.eye);
     cam.position.y -= dip * (1 - back);
+    // Held by somebody who follows you and breathes. Less than the room it keeps from every wall.
+    const drift = sway ? back * (1 - this.peep) : 0;
+    const beat = (body?.cycle ?? 0) * Math.PI * 2;
+    cam.position.y += drift * (sin(time * 0.83) * 0.012 + sin(time * 0.37 + 2) * 0.012 + cos(beat * 2) * 0.008 * this.gait);
     const tilt = pose.pitch + (this.tilt - pose.pitch) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + Math.PI + sin(time * 41) * jolt * 0.22,
+    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22 + drift * sin(time * 0.61) * 0.003, pose.yaw + Math.PI + drift * sin(time * 0.43 + 1) * 0.004 + sin(time * 41) * jolt * 0.22,
       (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }
 }
 
 const NONE: Solid[] = [];
-const [HEAD, NECK, OWN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+/** Shares of the usual distance to your side that it tries. */
+const SHARES = [1, 0.55, 0.1, -0.5];
+const [SHOULDER, HEAD, NECK, OWN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const TURN = new THREE.Euler();

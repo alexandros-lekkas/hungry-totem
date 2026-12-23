@@ -5,6 +5,7 @@ import { clothesOf } from './clothes';
 import { outfitFor, type Mould } from './mould';
 import { KILLERS, LOOKS, type Outfit } from './outfits';
 import { unpack } from './pack';
+import { lost } from '../net/newpage';
 import { skinned } from './skin';
 import { slim } from './thrift';
 
@@ -66,7 +67,10 @@ async function load(key: string): Promise<Record<string, Mould>> {
   for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
     try {
       const file = await fetch(FILES[`../people/${key}.bin`]);
-      if (!file.ok) throw new Error(`${file.status}`);
+      if (!file.ok) {
+        void lost();
+        throw new Error(`${file.status}`);
+      }
       return unpack(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
     } catch {
       // A bad connection: try again rather than leaving somebody invisible.

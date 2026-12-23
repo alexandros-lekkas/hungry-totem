@@ -50,7 +50,7 @@ try {
     bots.ease = 0;
     const me = () => sim.world.players[0];
     controls.read = () => {
-      const input = { ...bots.think(me()), first: true };
+      const input = { ...bots.think(me()), first: controls.first };
       controls.yaw = input.yaw;
       controls.pitch = input.pitch;
       return input;

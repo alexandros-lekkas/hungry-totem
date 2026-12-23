@@ -29,8 +29,6 @@ const SETTLE = 0.4;
 export const HORNS = 2;
 /** People on a slow line shoot at what they saw. Not at what was there longer ago than this, in ticks. */
 export const LATE = 15;
-/** From behind you look past your own shoulder with a musket, this far to the right, and the ball keeps to that line. */
-const BESIDE = 1;
 /** A ball is not much, but a miss by a hair feels like a mistake of the game. */
 const BALL = 0.12;
 
@@ -129,10 +127,9 @@ export class Musket {
     return was < SETTLE && p.ram >= SETTLE ? 'ram' : undefined;
   }
 
-  /** The ball, from the shooter's eyes along the dot. */
+  /** The ball, from the shooter's eyes along the dot. From behind, input.ts has turned the aim to what is under it. */
   fire(w: World, p: Player, input: Input): Shot {
-    const from = { x: p.x, y: p.y + (p.pose === Pose.low ? 0.72 : input.first ? 1.5 : 1.85), z: p.z };
-    if (!input.first) Object.assign(from, shoulder(from, input.yaw));
+    const from = { x: p.x, y: p.y + (p.pose === Pose.low ? 0.72 : 1.5), z: p.z };
     const flat = cos(input.pitch);
     const [dx, dy, dz] = [sin(input.yaw) * flat, -sin(input.pitch), cos(input.yaw) * flat];
     const end = (d: number) => ({ x: from.x + dx * d, y: from.y + dy * d, z: from.z + dz * d });
@@ -149,14 +146,6 @@ export class Musket {
     }
     return { from, to: end(far), hit };
   }
-}
-
-/** Past the right shoulder, or less far with a wall there. The camera asks too (view.ts), so the dot tells the truth. */
-export function shoulder(eye: Spot, yaw: number): Vec2 {
-  const to = (d: number) => ({ x: eye.x - cos(yaw) * d, y: eye.y, z: eye.z + sin(yaw) * d });
-  const free = Math.max(0, Math.min(BESIDE, flight(eye, to(BESIDE + 0.3)) - 0.3));
-  const { x, z } = to(free);
-  return { x, z };
 }
 
 /** How far along the line it meets an upright body, or Infinity. */

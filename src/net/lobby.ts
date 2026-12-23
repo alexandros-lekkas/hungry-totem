@@ -8,6 +8,7 @@ import { tonight } from '../nights';
 import type { TwistName } from '../sim/twists';
 import { sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
+import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
 import type { Info } from './wire';
@@ -37,7 +38,8 @@ type FromHost =
   | { t: 'start'; match: number; seat: number; info: Info }
   | { t: 'info'; match: number; info: Info }
   /** full: no room. old: not the same version of the game. bye: the host closed the room on purpose. twin: another tab has your key, as a copy of a tab does. */
-  | { t: 'full' | 'old' | 'twin' }
+  | { t: 'full' | 'twin' }
+  | { t: 'old'; playing?: boolean }
   /** `heir`: one of the others goes on hosting. */
   | { t: 'bye'; heir?: boolean };
 /** `key` is how someone who reloads gets their own place back. */
@@ -84,10 +86,10 @@ export interface LobbyEvents {
   keep?(pack: string | undefined): void;
   /** The room is mine to host now, or somebody else's. */
   moved?(hosting: boolean): void;
+  /** Somebody here has another version of the game. For a guest that is the host, who may be in a match, and it is said `again` until one of the two has a new page. */
+  other?(playing: boolean, again: boolean): void;
 }
 
-/** Friends on different versions would build different islands. The name of the built file changes with every version. */
-const BUILD = import.meta.env.PROD ? import.meta.url.split('/').pop()! : 'dev';
 const FIND_TIME = 30000;
 const SEEK_AGAIN = 8000;
 const RETURN_TIME = 25000;
@@ -244,7 +246,16 @@ export class Lobby {
         this.limits.delete(peer);
         this.gone.set(peer, performance.now());
         this.sitting.delete(peer);
-        if (peer === this.proved) this.proved = '';
+        if (peer === this.proved) {
+          this.proved = '';
+          // Gone to get the new page, I hope.
+          if (this.differs && !this.playing) {
+            this.giveUpAfter(RETURN_TIME, WHY.left);
+            // Their new page finds me by itself. Coming in anew just then would cut that short.
+            clearTimeout(this.seeker);
+            this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
+          }
+        }
         if (peer === this.rival) this.rival = '';
         this.claims.delete(peer);
         this.said.delete(peer);
@@ -281,6 +292,7 @@ export class Lobby {
 
   private seekAgain(): void {
     if (this.closed) return;
+    if (this.differs && this.proved) this.hello(this.proved);
     // Reaching the other guests is no use while the host was missed. Once found, stay: friends talk while they wait for a host to return.
     // A slow host may take longer than this to answer a line that is already up.
     const nearly = !this.found && this.waited < 2 && this.reaching;
@@ -340,7 +352,10 @@ export class Lobby {
       return this.stepAside(true);
     }
     if (message.t !== 'hello') return;
-    if (message.build !== BUILD) return this.tell(peer, { t: 'old' });
+    if (message.build !== BUILD) {
+      this.on.other?.(false, false);
+      return this.tell(peer, { t: 'old', playing: !!this.host });
+    }
     const member = cleanMember(message.member);
     const key = text(message.key, 32) || peer;
     const known = this.guests.get(peer);
@@ -897,8 +912,20 @@ export class Lobby {
   }
   private twins = 0;
 
+  /** The host has another version of the game. I stay, and am let in as soon as both are the same. */
+  private differs = false;
   private fromHost(peer: string, message: FromHost): void {
-    if (message.t === 'full' || message.t === 'old') return this.close(WHY[message.t]);
+    if (message.t === 'full' || (message.t === 'old' && !this.on.other)) return this.close(WHY[message.t]);
+    if (message.t === 'old') {
+      const again = this.differs;
+      this.differs = this.found = true;
+      if (!this.playing) clearTimeout(this.timer);
+      if (this.looking) {
+        this.looking = false;
+        this.on.moved?.(false);
+      }
+      return this.on.other!(message.playing === true, again);
+    }
     if (message.t === 'bye' && this.hostPeer) {
       if (!this.playing && message.heir !== true) return this.close(WHY.left);
       // They handed the match to one of us, who will be here in a moment. If not, there is still the sealed one.
@@ -930,6 +957,7 @@ export class Lobby {
     if (message.t === 'lobby' && Array.isArray(message.members)) {
       this.hostPeer = peer;
       this.found = true;
+      this.differs = false;
       if (this.looking) {
         this.looking = false;
         this.on.moved?.(false);

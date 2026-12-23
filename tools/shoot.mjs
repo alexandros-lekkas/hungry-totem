@@ -184,6 +184,7 @@ for (const name of list) {
       else if (SCENES[name]) jobs = [[name, SCENES[name]]];
       else { console.log('no such scene', name); continue; }
       for (const [n, [, setup, wait = 1500, still, strip]] of jobs) {
+        await page.evaluate((own) => { window.game().controls.first = own; }, n.startsWith('fp-'));
         await page.evaluate(() => { window.game().studio.still = false; window.game().view.still = undefined; window.game().session.game.world.killerWait = 600; });
         await page.evaluate(typeof setup === 'string' ? setup : `(${setup})()`);
         await page.waitForTimeout(wait);

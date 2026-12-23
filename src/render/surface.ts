@@ -77,9 +77,9 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               // From behind, so do those that stand between the camera and whom it follows.
               vec2 gap = seen - cameraPosition.xz;
               float reach = dot(gap, gap);
-              if (reach > 1.0) off = min(off, length(cameraPosition.xz + gap * clamp(dot(root.xz - cameraPosition.xz, gap) / reach, 0.0, 1.0) - root.xz) + 0.1);
+              if (reach > 1.0) off = min(max(off - 0.3, off * 0.55), length(cameraPosition.xz + gap * clamp(dot(root.xz - cameraPosition.xz, gap) / reach, 0.0, 1.0) - root.xz) + 0.1);
               if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
-              else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz))));
+              else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz) * (reach > 1.0 ? 0.3 : 1.0))));
             #endif
             float when = wind - (root.x * 0.7 + root.z * 0.4) * 0.35;
             float gust = 0.55 + 0.45 * sin(when * 0.37) * sin(when * 0.23 + 1.0);

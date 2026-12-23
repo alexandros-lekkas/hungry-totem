@@ -13,7 +13,7 @@ describe('what is stored', () => {
   it.each(['', 'null', '[]', '7', '{"look":"fast","fov":null,"keys":[1],"music":{},"first":0}', '{"look":', '{"keys":{"KeyW":"F5","KeyE":"ControlLeft"}}'])('falls back to how the game comes: %s', async (text) => {
     store.set('settings', text);
     const { settings } = await load();
-    expect(settings).toMatchObject({ look: 1, fov: 72, music: 1, first: true, keys: {} });
+    expect(settings).toMatchObject({ look: 1, fov: 72, music: 1, first: false, keys: {} });
   });
   it('keeps numbers within their range, and the good ones beside a broken one', async () => {
     store.set('settings', '{"look":99,"fov":1e999,"music":-4,"light":8,"sounds":0.3,"push":"yes"}');
@@ -25,6 +25,18 @@ describe('what is stored', () => {
     const { settings, silent } = await load();
     expect(settings).toMatchObject({ look: 1.6, finger: 1.6, first: false });
     expect(silent()).toBe(true);
+  });
+  it('starts everybody from behind once, and keeps what they choose after that', async () => {
+    store.set('settings', '{"first":true,"fov":80}');
+    const one = await load();
+    expect(one.settings).toMatchObject({ first: false, fov: 80 });
+    one.choose('first', true);
+    vi.runAllTimers();
+    const two = await load();
+    expect(two.settings.first).toBe(true);
+    two.choose('first', false);
+    vi.runAllTimers();
+    expect((await load()).settings.first).toBe(false);
   });
   it('comes back after the page is loaded again', async () => {
     const one = await load();

@@ -3,6 +3,7 @@
  * baked into src/things by `node tools/things.mjs`. This file loads them, gives them their light and moves the totem's face.
  */
 import * as THREE from 'three';
+import { lost } from '../net/newpage';
 import type { ItemKind } from '../sim/game';
 import { makeCake } from './twists/cake';
 import type { LooseKind } from '../sim/island';
@@ -60,7 +61,10 @@ async function load(name: string): Promise<ReturnType<typeof unpackThing>> {
   for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
     try {
       const file = await fetch(FILES[`../things/${name}.bin`]);
-      if (!file.ok) throw new Error(`${file.status}`);
+      if (!file.ok) {
+        void lost();
+        throw new Error(`${file.status}`);
+      }
       return unpackThing(new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()));
     } catch {
       await new Promise((done) => setTimeout(done, wait));

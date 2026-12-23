@@ -477,7 +477,8 @@ export class Tunesmith {
       this.chaseBar++;
       if (this.chaseBar % 4 === 1 && this.chaseBar > 1) { this.riff = this.pick(RIFFS, this.riff); this.pattern = this.pick(run, this.pattern); }
     }
-    const b = this.chaseBar - 1;
+    // A chase that begins under a short tune has no first beat of its own.
+    const b = Math.max(0, this.chaseBar - 1);
     const block = Math.floor(b / 4) % 6;
     // Loud enough to push, and never so loud that a blow has nowhere left to go.
     const loud = 0.8 * (0.28 + 0.72 * Math.min(1, Math.max(0, (near - 0.25) / 0.65))) * Math.min(1, hot * 1.5);

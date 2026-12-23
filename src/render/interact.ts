@@ -11,7 +11,7 @@ import { HIDING_SPOTS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
-import { capOf, keyOf, type Deed } from '../settings';
+import { capOf, keyOf, settings, type Deed } from '../settings';
 import { shapeOf } from './land';
 import { thrifty } from './thrift';
 
@@ -519,7 +519,9 @@ export class Interact {
     }
     // A head's width round the aim stays free: below it, or above for what is higher.
     const mid = innerHeight / 2;
-    if (!self && Math.abs(x - innerWidth / 2) < 84 && y > mid - 50 && y < mid + 146) y = o.on.kind === 'boat' ? mid - 62 : mid + 146;
+    if (!self && (settings.first || o.on.kind === 'boat') && Math.abs(x - innerWidth / 2) < 84 && y > mid - 50 && y < mid + 146) y = o.on.kind === 'boat' ? mid - 62 : mid + 146;
+    // From behind, your own body stands in the middle: what would hang on it hangs at its right.
+    if (!settings.first && o.on.kind !== 'boat' && y > mid - 50 && Math.abs(x - innerWidth / 2) < 120) x = innerWidth / 2 + (s === this.main ? 120 : 230);
     if (s === this.main) this.mainAt = [x, y];
     s.show(o, this.touch);
     s.place(x, y, dt);

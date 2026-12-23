@@ -31,6 +31,7 @@ import { icon, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
 import { Comeback } from './comeback';
+import { busy, goTo, otherPage } from './net/newpage';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
 
 const params = new URLSearchParams(location.search);
@@ -75,6 +76,7 @@ const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   if (locked) sound.wake();
 });
+controls.lead = view.eye.lead;
 controls.forced = params.has('test') && !controls.touch;
 if (controls.touch) {
   $('keys').hidden = true;
@@ -106,6 +108,7 @@ const seed = () => (params.has('test') && params.has('seed') ? Number(params.get
 /** Pictures are easier to compare on the same island every time: ?test&map=7&seed=1 */
 const map = () => (params.has('test') && params.has('map') ? Number(params.get('map')) : undefined);
 const studio = { still: false };
+busy.now = () => playing && !loading;
 
 type Screen = 'home' | 'join' | 'solo' | 'lobby';
 let hero = '';
@@ -478,6 +481,13 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       keepRoom(code, key);
       keepMatch(code, key, pack);
     },
+    other(playing, again) {
+      if (!lobby) return;
+      void renew(lobby);
+      if (lobby.hosting || !(playing || again)) return;
+      $('wait').classList.remove('busy');
+      $('wait').textContent = playing ? 'A match is on. You join the next one.' : 'Your friend has an older page. Ask them to reload it.';
+    },
     emote: (who, seat, emote) => stage.emote(stage.showing === 'end' ? seat : who, emote),
     waiting() {
       // The results stay up until they have been read, and in a match everybody stands still.
@@ -495,6 +505,22 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // Practice takes another one from here on.
   if (lobby.hosting) lobby.prepare(SEATS, teaches, spare);
   spare = undefined;
+}
+
+/** Two versions of the game met in a room. Whoever has the old page gets the new one, a host only when no match is on. */
+let renewing: Lobby | undefined;
+async function renew(room: Lobby): Promise<void> {
+  if (renewing === room) return;
+  renewing = room;
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  // Right after a release the server may hand out the old page for a little longer.
+  for (let n = 0; n < 12 && room === lobby; n++) {
+    const script = await otherPage();
+    while (script && room === lobby && room.hosting && (session || raising)) await pause(500);
+    if (script && room === lobby) return goTo(script);
+    await pause(5000);
+  }
+  if (renewing === room) renewing = undefined;
 }
 
 function leaveRoom(): void {

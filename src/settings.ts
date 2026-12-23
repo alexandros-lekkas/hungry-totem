@@ -10,6 +10,7 @@ export interface Settings {
   flip: boolean;
   /** Up and down through your own eyes, in degrees. */
   fov: number;
+  /** Through your own eyes instead of from behind. */
   first: boolean;
   /** Steps, landings and blows move the picture. Undecided, it is as the system asks. */
   sway?: boolean;
@@ -27,7 +28,7 @@ export interface Settings {
   keys: Record<string, string>;
 }
 
-const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: true, sway: undefined, sounds: 1, music: 1, voices: 1, push: false, mic: '', light: 0, keys: {} };
+const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, sounds: 1, music: 1, voices: 1, push: false, mic: '', light: 0, keys: {} };
 
 const within = (low: number, high: number) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : undefined);
 const yes = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
@@ -98,14 +99,18 @@ export function capOf(d: Deed, pic: (name: 'mouse-left' | 'mouse-right') => stri
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const parsed = (text: string | null): any => { try { return JSON.parse(text ?? ''); } catch { return undefined; } };
 
+/** Goes up when everybody has to start with the usual view again. */
+const SINCE = 3;
+
 function recall(): Settings {
   const old = parsed(stored('settings'));
   const saved: Record<string, unknown> = old && typeof old === 'object' ? old : {};
+  // Until 23 December 2026 everybody began in their own eyes. What was kept from then says nothing about today.
+  if (saved.since !== SINCE) delete saved.first;
   if (!stored('settings')) {
     // From before there was a board.
     const sense = Number(stored('sense'));
     if (sense) saved.look = saved.finger = sense;
-    if (stored('view') === 'third') saved.first = false;
     if (stored('mute') === '1') saved.sounds = saved.music = 0;
   }
   const all = { ...FRESH, keys: {} } as Record<string, unknown>;
@@ -128,7 +133,7 @@ const save = () => {
   clearTimeout(later);
   later = undefined;
   const mine = Object.fromEntries(Object.entries(settings).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(FRESH[k as keyof Settings])));
-  try { localStorage.setItem('settings', JSON.stringify(mine)); } catch { /* A private window: they last as long as it does. */ }
+  try { localStorage.setItem('settings', JSON.stringify({ ...mine, since: SINCE })); } catch { /* A private window: they last as long as it does. */ }
 };
 function changed(): void {
   learnKeys();

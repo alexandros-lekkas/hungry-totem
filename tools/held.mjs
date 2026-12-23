@@ -1,6 +1,6 @@
 /**
  * Films what you hold in the real game, frame by frame, so a slow computer gives the same pictures as a fast one.
- *   node tools/held.mjs [take,take,...] [--out dir] [--shapes desk,phone,side,wide] [--dist dir] [--stills] [--map 7] [--look 0]
+ *   node tools/held.mjs [take,take,...] [--out dir] [--shapes desk,phone,side,wide] [--dist dir] [--stills] [--third] [--map 7] [--look 0]
  * A take gives a looping GIF, a strip of frames and one still. --list prints the takes. --stills skips the GIFs and strips.
  */
 import { spawnSync } from 'node:child_process';
@@ -160,7 +160,7 @@ for (const shape of opt('shapes', 'desk').split(',')) for (const name of list) {
     await play(role, role === 'killer' ? KILLERS[name.split('-')[0]] : 3);
     await page.evaluate(`(() => {
       const c = window.game().controls; const w = t.world(); const p = w.players[0];
-      c.down.clear(); c.first = true; window.game().view.still = undefined;
+      c.down.clear(); c.first = ${!args.includes('--third')}; window.game().view.still = undefined;
       w.killerWait = p.role === 'killer' ? 0 : 600;
       const o0 = t.open(0, 0, 5);
       w.players.forEach((q, i) => q !== p && t.put(q, o0.x + 60 + i * 2, o0.z + 40, 0, { hp: 3, status: 'up', limp: 0, stun: q.role === 'killer' ? 99 : 0 }));

@@ -106,7 +106,7 @@ export class View {
     this.match.add(thing);
   }
   /** Where you look from: camera.ts. */
-  private eye = new Eye(this.camera);
+  readonly eye = new Eye(this.camera);
   private post?: Post;
   /** Slow computers get less to draw instead of fewer frames. */
   private fit: Fit;
@@ -344,8 +344,8 @@ export class View {
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
-      // Nothing of the Fisherman is above the water but his eyes.
-      if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - 1.82;
+      // Nothing of the Fisherman is above the water but his eyes. From behind himself he has to know where he is.
+      if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
       tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
@@ -543,7 +543,9 @@ export class View {
       // It swings wider than the lantern does, so you see the light move on the ground.
       const lean = this.people[i]?.lean ?? { x: 0, z: 0 };
       if (h && i === me && this.eye.inside) sparks.push(outOfWalls({ x: h.x + Math.sin(p.aim) * near + lean.x * 3, y: h.y + 0.75 + 0.3 * this.laden, z: h.z + Math.cos(p.aim) * near + lean.z * 3, power: (14.5 + 2 * this.laden) * (1 - 0.45 * this.cower) * (1 - 0.25 * this.red) }, p));
-      else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + (i === me ? 0.6 : 0.12), z: h.z + Math.cos(p.yaw) * 0.45, power: i === me ? 12 : 4.6, flame: i }, p));
+      // From behind it goes before you, so you stand dark against what it shows.
+      else if (h && i === me) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.8 + lean.x * 2, y: Math.max(h.y, p.y + 0.5) + 0.55, z: h.z + Math.cos(p.yaw) * 0.8 + lean.z * 2, power: 14 * (1 - 0.3 * this.cower) * (1 - 0.25 * this.red), flame: i }, p));
+      else if (h) sparks.push(outOfWalls({ x: h.x + Math.sin(p.yaw) * 0.45, y: Math.max(h.y, p.y + 0.5) + 0.12, z: h.z + Math.cos(p.yaw) * 0.45, power: 4.6, flame: i }, p));
     });
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);

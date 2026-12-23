@@ -115,12 +115,12 @@ describe('the musket', () => {
     expect(killer.stun).toBeGreaterThan(3);
   });
 
-  it('from behind, shoots along the line you see, past your right shoulder', () => {
-    for (const [aside, hit] of [[-0.8, 2], [0.8, -1]]) {
+  it('shoots the same from behind as through your own eyes: where the body aims', () => {
+    for (const first of [true, false]) for (const [aside, hit] of [[0, 2], [0.9, -1]]) {
       const { game, friend, at } = armed();
       moveTo(friend, at.x + aside, at.z + 4);
-      tap(game, 1, { act: true, pitch: 0.07 });
-      run(game, lit, (id) => (id === 1 ? { pitch: 0.07 } : {}));
+      tap(game, 1, { act: true, first, pitch: 0.04 });
+      run(game, lit, (id) => (id === 1 ? { first, pitch: 0.04 } : {}));
       expect(shots(game)).toMatchObject([{ hit }]);
       game.physics.free();
     }
