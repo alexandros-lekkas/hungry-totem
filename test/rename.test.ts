@@ -102,11 +102,15 @@ describe('another name, another character', () => {
     one.lobby.change({ name: 'Heir', look: 1 });
     two.lobby.change({ name: 'Other', look: 1 });
     run(all, 0.5);
+    // Packing and unpacking the match takes real time, however much the machine has to do. The pretend clock stands still for it.
+    const until = async (done: () => boolean) => {
+      while (!done()) await new Promise((next) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); next(0); }; c.port2.postMessage(0); });
+    };
     const left = host.lobby.handOver();
-    for (let i = 0; i < 40; i++) {
-      await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); done(0); }; c.port2.postMessage(0); });
-      run([one, two], 0.1);
-    }
+    await until(() => (host.lobby as unknown as { closed: boolean }).closed);
+    run([one, two], 0.2);
+    await until(() => one.lobby.hosting);
+    run([one, two], 2);
     await left;
     expect(one.lobby.hosting).toBe(true);
     for (const b of [one, two]) expect(names(b).slice(1, 3)).toEqual(['Heir', 'Other']);
