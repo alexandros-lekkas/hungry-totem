@@ -19,13 +19,18 @@
     <meta property="og:video:width" content="1200" />
     <meta property="og:video:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#10212c" />
+    <meta name="theme-color" content="#0a141c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hungry Totem" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/art/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/src/ui/stranded.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      /* Night from the first moment, and behind the page wherever a phone lets it show. */
+      html, body { background: #0a141c; }
       /* The camp out of focus, 28 pixels wide, until the picture has come. */
       #scene { background: url("data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAACwBACdASocABEAPu1kqE2ppaOiMAgBMB2JYwC7ACFQ7lWkvMHBLdeHchZ92dxAAP7ukRE2mWskRyfXkqoNdimbIsRhh/qfmYBJdiYqGKv2PTDt2Hz114qPkY1TNAs8ZbXeWufDu3IUrzVwwAA=") 70% 50% / cover; }
       @media (max-aspect-ratio: 4/5) { #scene { background-image: url("data:image/webp;base64,UklGRvYAAABXRUJQVlA4IOoAAABQBwCdASocAD0APulkpE2pJaMmM/ZqqSAdCWUAsPRoIf42h3neAEezbacu3CF1UEPB/OIRXlZbh/prKnFJjBnL8pgAAP5FD/DkbowCj2GhXZMVoTBiIYzIWurNg7rhReCsJSizawxVrcGtNykWXzJ+JEfS1yCweJIxIzSq7lEivxJXO5MfF5XMNhlfh2dKG0dU6VyXYiZYgLeeyqLBEbm1OILn/1eLbMeJTSoH3ZBp2ZFFKFLAQCRC1TFoZIPvpxrwOEyh2a4Y3kO1l3x3Urw8VeRW4OlVTcfxXPSajyzJ7OJTRomUbMuAAAA="); } }

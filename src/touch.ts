@@ -120,11 +120,17 @@ export class Touch {
       this.rest();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.playing) this.hands.unlock();
+      if (!this.playing) return;
+      if (document.hidden) this.hands.unlock();
+      // The lock on the screen went when the page did.
+      else {
+        this.awake = undefined;
+        void this.stayAwake();
+      }
     });
-    // Leaving full screen on Android is how people look for a way out.
+    // Leaving full screen on Android is how people look for a way out. On an iPad a swipe down does it, which is only looking around.
     document.addEventListener('fullscreenchange', () => {
-      if (!document.fullscreenElement && this.playing) this.hands.unlock();
+      if (/Android/.test(navigator.userAgent) && !document.fullscreenElement && this.playing) this.hands.unlock();
     });
     this.keepStill();
   }

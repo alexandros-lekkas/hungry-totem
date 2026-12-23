@@ -4,6 +4,7 @@ import { nudge } from './padmenu';
 import { quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { icon, range } from './ui';
+import type { Whole } from './whole';
 import raft from './ui/raft.webp';
 import keydark from './ui/keydark.webp';
 import knob from './ui/round.webp';
@@ -30,7 +31,7 @@ export class SettingsBoard {
   /** Its wood, fetched before anybody opens it, or slow browsers show the words first. */
   private wood = [raft, keydark, knob].map((src) => Object.assign(new Image(), { src }));
 
-  constructor(private touch: boolean) {
+  constructor(private touch: boolean, whole: Whole) {
     // All rows directly in the board, so that its seams run between them.
     this.main.append(
       this.slider(touch ? 'finger' : 'look', touch ? 'Look speed' : 'Mouse speed'),
@@ -42,8 +43,15 @@ export class SettingsBoard {
       this.slider('light', 'Brightness'),
     );
     this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone());
-    // A phone is full screen by itself where it can be.
-    if (!touch && document.fullscreenEnabled) {
+    // An iPhone needs its home screen for that, and gets the guide.
+    if (whole.way === 'safari' || whole.way === 'chrome') {
+      const row = make('div', 'set', '<span>Full screen</span>');
+      const b = make('button', 'btn round', icon('whole'));
+      b.ariaLabel = 'Full screen';
+      b.onclick = () => whole.open();
+      row.append(b);
+      this.main.append(row);
+    } else if ((!touch || whole.way === 'full') && document.fullscreenEnabled) {
       this.main.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
       document.addEventListener('fullscreenchange', () => this.show());
     }

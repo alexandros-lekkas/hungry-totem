@@ -1,0 +1,72 @@
+/* Phones. Loaded last, so what is said here counts. What only whole.ts needs is in whole.css. */
+html { overscroll-behavior: none; }
+.fingers { touch-action: none; overscroll-behavior: none; }
+/* Safari zooms into any field with smaller letters. */
+.fingers #name:focus { font-size: max(16px, 20px * var(--fit, 1)); }
+
+/* The keyboard is up: only the field and its button, above it. */
+.typing #menu > :is(#gear, #hush, #whole, #offer) { visibility: hidden; }
+.typing #join { top: var(--from, 0px); bottom: auto; height: var(--seen, 50vh); padding-block: 6px; justify-content: center; }
+.typing #join .out, .typing #join .post::before { display: none; }
+.typing:has(#name:focus) #home { visibility: hidden; }
+.typing #self:has(#name:focus) { top: calc(var(--from, 0px) + var(--seen, 50vh) / 2) !important; left: 50% !important; translate: 0 0 !important; transform: translate(-50%, -50%); }
+
+/* Low: all four boards above the edge of the phone. The logo pays for it, and gives way to news altogether. */
+@media (max-height: 460px) and (min-aspect-ratio: 11/10) {
+  .fingers h1 { width: 40vh; }
+  .fingers #home:has(#note:not(:empty)) :is(h1, #learn) { display: none; }
+  .fingers #note { font-size: 19px; }
+}
+@media (max-height: 560px) {
+  .fingers .set .range { min-height: 44px; }
+  .fingers .mics .btn.round { width: 44px; height: 44px; }
+  .fingers .picks span { height: 42px; }
+}
+
+/* The narrowest: stick and jump would touch. */
+@media (orientation: portrait) and (max-width: 350px) {
+  #thumbs { --u: 0.84px; }
+  #thumbs .stick { left: calc(var(--l) + 62px); }
+}
+/* The start: the three parts are alone up there, at the top of the sky, with the pause button where the map will be. */
+.fingers .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
+.fingers .opening #thumbs .stop { top: var(--t); right: var(--r); }
+@media (orientation: portrait) {
+  .fingers .opening #corner { top: max(14px, env(safe-area-inset-top)); left: calc(50% - 14px); transform: translateX(-50%); }
+}
+/* Settings: the word and its choices side by side. */
+@media (max-width: 385px), (max-height: 520px) and (max-width: 740px) {
+  .fingers .picks span { padding: 0 5px; font-size: 14px; }
+  .fingers .set { font-size: 15px; gap: 6px; }
+  .fingers .sets { padding-inline: 34px 30px; }
+}
+@media (orientation: portrait) and (max-width: 350px) {
+  .fingers #name { max-width: 142px; font-size: calc(18px * var(--fit, 1)); }
+  .fingers #self { margin-left: -10px; }
+}
+/* Up there: the totem's words end before the emote button, which makes way while somebody is after you. */
+@media (max-height: 460px) { .fingers #top { right: calc(var(--right) + 218px); } }
+.fingers .chased #thumbs .say { visibility: hidden; }
+@media (orientation: portrait) and (max-width: 350px) { .fingers #hearts i { width: 40px; height: 40px; } }
+/* A keyboard over a phone on its side leaves about 120 px. */
+@media (max-height: 460px) { .typing #join .title { display: none; } }
+/* The parts fly to their corner first, then the news. */
+.fingers #hud:not(.opening) #news { transition-delay: 0.7s; }
+/* The first night on a phone on its side: what the totem says stays at the top, not across the middle. */
+@media (max-height: 460px) { .fingers #hud[data-night] #top { top: 10px; right: calc(var(--right) + 130px); } }
+.fingers #hud[data-night=gift] #thumbs .stick { visibility: hidden; }
+.fingers #night .skip { top: max(8px, env(safe-area-inset-top) + 4px); }
+/* Down, there are no buttons below the map to keep clear of. */
+@media (orientation: portrait) { .fingers #hud[data-state=down] #top { top: calc(max(10px, env(safe-area-inset-top)) + 112px); } }
+/* Low: the hearts stand right under the parts, off the stick, and at the top when the parts make way. */
+@media (max-height: 380px) {
+  .fingers #hud:has(#crew.quiet) #status { top: calc(max(12px, env(safe-area-inset-top)) + 52px); }
+  .fingers #hud.chased #status { top: max(12px, env(safe-area-inset-top)); }
+}
+@media (max-height: 460px) and (max-width: 600px) {
+  .fingers #tip { gap: 7px; }
+  .fingers #tip > i { width: 34px; height: 34px; }
+  .fingers #tip p { font-size: 14px; padding-inline: 10px; }
+}
+/* Muting a friend: as easy to hit as the rest. */
+.fingers .signs .hush::after { inset: -8px; }

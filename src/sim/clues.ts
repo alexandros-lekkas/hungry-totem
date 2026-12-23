@@ -195,7 +195,7 @@ function along(line: Vec2[], kind: MarkKind, way: number, stop: number, even = 0
 export function marksOf(nest: Nest): Mark[] {
   let { back, walked } = flood(nest, REACHES);
   // On an islet in the swamp. People wade there, so the marks lead to the water and go on behind it.
-  const islet = !walked.some((far) => far > 300);
+  const islet = !walked.some((far) => far > 600);
   if (islet) ({ back, walked } = flood(nest, REACHES, true));
   const marks: Mark[] = [];
   // Marks begin on roads, where people walk, on different sides.
@@ -209,12 +209,21 @@ export function marksOf(nest: Nest): Mark[] {
   if (starts.length < 12) for (let c = 0; c < walked.length; c += 7) if (walked[c] > 300) add(spot(c), -40);
   starts.sort((a, b) => b.score - a.score || a.c - b.c);
   const used: number[] = [];
+  let last: Vec2[] = [];
   for (const s of starts) {
     if (used.length === 3) break;
     if (used.some((a) => between(a, s.from) < 1.25)) continue;
     used.push(s.from);
     // Where two ways meet, one line of marks is enough.
-    for (const m of along(wayBack(s.c, back, nest), nest.kind, used.length - 1, 1.3)) if ((!islet || m.y > 0.04) && marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
+    last = wayBack(s.c, back, nest);
+    for (const m of along(last, nest.kind, used.length - 1, 1.3)) if ((!islet || m.y > 0.04) && marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
+  }
+  // The last steps are the ones that count: nobody should have to guess there.
+  if (last.length && !marks.some((m) => dist(m, nest) < 3)) {
+    const end = along(last, nest.kind, used.length - 1, 0.6, 0.5).filter((m) => m.left < 3.5 && m.left > 0.9 && (!islet || m.y > 0.04)).at(-1);
+    // Water all round: then on the dry spot itself, beside the part.
+    const [x, z] = [1, -1].flatMap((d) => [[nest.x + d, nest.z], [nest.x, nest.z + d]]).sort((p, q) => landHeight(q[0], q[1]) - landHeight(p[0], p[1]))[0];
+    marks.push({ ...(end ?? { x, z, y: floorAt(x, z, landHeight(x, z) + 0.6, 0.2).y, kind: nest.kind, yaw: turn({ x, z }, nest), left: 1, way: used.length - 1 }), size: 1.35 });
   }
   if (nest.went !== undefined) {
     const line: Vec2[] = [];

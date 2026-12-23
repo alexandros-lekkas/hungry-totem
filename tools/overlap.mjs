@@ -1,5 +1,5 @@
 // Fails when two things on a screen cover one another, a person stands behind a board, or anything is outside the window.
-//   node tools/overlap.mjs [dir of a build = dist] [--quick] [--only menu,lobby3] [--sizes 789x839,390x844] [--shots dir]
+//   node tools/overlap.mjs [dir of a build = dist] [--quick] [--only menu,lobby3] [--sizes 789x839,390x844] [--phones] [--shots dir]
 // Every screen opens once and is then pulled through every window size. Needs a GPU.
 // The match, the first night and the emotes too: `match` (all of its states, tools/matchscenes.mjs), `night`, `emotes`, or one state by name.
 // There it also counts signs in the middle, pictures shown twice, and signs in front of the killer or his prey.
@@ -14,12 +14,16 @@ const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : undefined);
 const [only, sizes, shots] = ['--only', '--sizes', '--shots'].map(option);
 const quick = args.includes('--quick');
+// --phones: every screen by touch, on the phones people have, with the parts of the page under a notch or home bar (top, right, bottom, left). There it
+// also asks for buttons of 44 px, words of 12 px, and nothing to read or press outside the safe area.
+const phones = args.includes('--phones');
+const PHONES = { '320x568': [], '568x320': [], '360x640': [], '375x667': [], '390x664': [], '750x342': [0, 0, 21, 0], '844x340': [0, 47, 21, 47], '667x300': [], '844x390': [0, 47, 21, 47], '390x844': [47, 0, 34, 0], '932x430': [0, 59, 21, 59] };
 const dist = args.find((a) => !a.startsWith('--')) ?? 'dist';
 if (shots) mkdirSync(shots, { recursive: true });
 
 const FEW = '320x568 390x844 789x839 844x390 1024x768 1280x760 1440x900';
 const ALL = '320x360 320x568 360x640 390x844 430x932 480x360 568x320+40 600x600 640x480 700x900 768x1024 789x839 844x390 900x780 932x430 1024x768 1024x1366 1100x600 1280x720 1280x760 1440x900 1920x1080 2560x1080 2560x1440';
-const windows = (sizes?.split(',') ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
+const windows = (sizes?.split(',') ?? (phones ? Object.keys(PHONES) : null) ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
 
 const FRIENDS = [['Bartholomew XI', 6], ['Maria', 5], ['Dimitris Kostas', 7], ['WWWWWWWWWWWWWW', 2], ['jo', 0], ['Sam', 3], ['Old Tom', 4], ['Kay', 1]];
 const press = (p, css) => p.evaluate((c) => document.querySelector(c).click(), css);
@@ -67,8 +71,10 @@ const SCREENS = {
   rejoin: (p) => p.evaluate(() => { document.getElementById('rejoin').hidden = false; document.getElementById('host').classList.remove('main'); document.getElementById('learn').hidden = true; }),
   join: (p) => press(p, '#joiner'),
   solo: (p) => press(p, '#practice'),
+  settings: (p) => press(p, '#gear'),
+  guide: (p) => press(p, '#whole'),
   lobby1: room(1),
-  copied: async (p) => { await room(1)(p); await p.evaluate(() => { const b = document.getElementById('invite'); b.lastChild.textContent = 'Link copied'; }); },
+  copied: async (p) => { await room(1)(p); await p.evaluate(() => { const b = document.getElementById('invite'); b.lastChild.textContent = 'Copied'; }); },
   lobby2: room(2),
   lobby3: room(3, true),
   lobby5: room(5),
@@ -112,7 +118,7 @@ const look = () => {
       if (e.matches('.sign') && f.matches('.sign') && Math.min(w, h) < 9) continue;
       if (w > 3 && h > 3 && (w * h) / Math.min(r.width * r.height, q.width * q.height) > 0.06) bad.push(`${name(e)} on ${name(f)} ${Math.round(w)}x${Math.round(h)}`);
     }
-    const scroller = e.closest('#pause');
+    const scroller = e.closest('#pause, #settings, #guide');
     const scrolls = scroller && scroller.scrollHeight > scroller.clientHeight;
     if (r.left < -1 || r.right > innerWidth + 1 || (!scrolls && (r.top < -1 || r.bottom > innerHeight + 1))) bad.push(`outside: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
     // Words that do not fit on their board.
@@ -145,12 +151,51 @@ const url = dist.startsWith('http') ? dist : await serve(dist);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 let wrong = 0;
 let checked = 0;
+const lines = new WeakMap();
+async function resize(page, width, height) {
+  await page.setViewportSize({ width, height });
+  if (!phones) return;
+  if (!lines.has(page)) lines.set(page, await page.context().newCDPSession(page));
+  const [top = 0, right = 0, bottom = 0, left = 0] = PHONES[`${width}x${height}`] ?? [];
+  await lines.get(page).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, right, rightMax: right, bottom, bottomMax: bottom, left, leftMax: left } });
+}
+/** In the page: what a thumb cannot hit, what nobody can read, and what lies under the notch. */
+const lookSmall = ([top = 0, right = 0, bottom = 0, left = 0]) => {
+  const seen = (e) => { for (let o = e; o && o !== document.body; o = o.parentElement) if (Number(getComputedStyle(o).opacity) < 0.12) return false; return e.checkVisibility({ visibilityProperty: true }) && !e.closest('#scene, [aria-hidden=true], #prompt, .off'); };
+  const name = (e) => `${e.id ? `#${e.id}` : e.className ? `.${String(e.className?.baseVal ?? e.className).split(' ').join('.')}` : e.tagName.toLowerCase()} "${(e.ariaLabel || e.value || e.textContent || '').trim().slice(0, 16)}"`;
+  const bad = [];
+  const out = (r) => r.left < left - 1 || r.top < top - 1 || r.right > innerWidth - right + 1 || r.bottom > innerHeight - bottom + 1;
+  for (const e of document.querySelectorAll('button, input, a, [role=button], #chart')) {
+    if (!seen(e)) continue;
+    // A round one that is pressed beside its picture as well says so with ::after.
+    const r = (e.type === 'radio' ? e.closest('label') : e).getBoundingClientRect();
+    if (!r.width) continue;
+    const more = Math.max(0, -parseFloat(getComputedStyle(e, '::after').inset) || 0) * (getComputedStyle(e, '::after').content === 'none' ? 0 : 2);
+    if (r.width + more < 43.5 || r.height + more < 43.5) bad.push(`small: ${name(e)} ${Math.round(r.width + more)}x${Math.round(r.height + more)}`);
+    if (out(r) && !e.closest('#settings, .slots')) bad.push(`in the notch: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+  }
+  const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = words.nextNode());) {
+    const e = n.parentElement;
+    if (!n.data.trim() || e.closest('script, style, noscript, .ui-icon, .slots') || !seen(e)) continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    const r = range.getBoundingClientRect();
+    if (r.width < 3 || e.closest('#prompt')) continue;
+    const size = parseFloat(getComputedStyle(e).fontSize) * (e.offsetWidth ? Math.min(1, Math.hypot(e.getBoundingClientRect().height) / e.offsetHeight || 1) : 1);
+    if (size < 12) bad.push(`tiny words ${size.toFixed(1)}: ${name(e)}`);
+    if (out(r) && !e.closest('#settings, #marks, #tags')) bad.push(`words in the notch: ${name(e)} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`);
+  }
+  return [...new Set(bad)];
+};
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+const small = async (page, width, height) => (phones ? await page.evaluate(lookSmall, PHONES[`${width}x${height}`] ?? []) : []);
 async function measure(page, title, how, list) {
   for (const [width, height] of list) {
-    await page.setViewportSize({ width, height });
+    await resize(page, width, height);
     await page.waitForTimeout(700);
     let { bad, count, press, aim } = await page.evaluate(lookMatch);
     if (bad.length) { await page.waitForTimeout(900); ({ bad, count, press, aim } = await page.evaluate(lookMatch)); }
+    bad.push(...await small(page, width, height));
     checked++;
     if (shots) await page.screenshot({ path: `${shots}/${title}-${width}x${height}.jpg`, quality: 85, type: 'jpeg' });
     if (bad.length) wrong++;
@@ -188,8 +233,9 @@ async function enter(how, kind, night) {
 }
 async function playing() {
   for (const [how, usual] of Object.entries(PLAY)) {
+    if (phones && how === 'mouse') continue;
     const finger = how === 'finger';
-    const list = sizes ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
+    const list = sizes || phones ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
     if (!list.length) continue;
     for (const role of ['survivor', 'survivor:new', 'traitor', 'traitor:new', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old']) {
       const states = Object.entries(MATCH).filter(([n, [r]]) => r === role && wanted(n, 'match'));
@@ -240,7 +286,7 @@ async function playing() {
 try {
   for (const [title, open] of Object.entries(SCREENS)) {
     if (only && !only.split(',').includes(title)) continue;
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const page = await browser.newPage(phones ? { viewport: { width: 390, height: 664 }, userAgent: IPHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 720 } });
     page.setDefaultTimeout(90000);
     page.on('pageerror', (e) => console.log(`${title}: page error: ${e.message.slice(0, 200)}`));
     try {
@@ -249,11 +295,12 @@ try {
       await open(page);
       await page.waitForTimeout(1500);
       for (const [width, height] of windows) {
-        await page.setViewportSize({ width, height });
+        await resize(page, width, height);
         // The camera takes a moment to walk to its new place.
         await page.waitForTimeout(1500);
         let bad = await page.evaluate(look);
         if (bad.length) { await page.waitForTimeout(2500); bad = await page.evaluate(look); }
+        bad.push(...await small(page, width, height));
         checked++;
         if (shots) await page.screenshot({ path: `${shots}/${title}-${width}x${height}.jpg`, quality: 80, type: 'jpeg' });
         if (!bad.length) continue;

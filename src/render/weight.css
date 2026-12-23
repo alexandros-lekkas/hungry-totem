@@ -40,3 +40,10 @@
 @keyframes bargain-in { from { opacity: 0; transform: translateY(24px) scale(0.9); } }
 /* Upright, the jump button lies where the sign would. */
 @media (orientation: portrait) { .fingers #bargain .owes { bottom: 27%; } }
+/* Small phones: the sign stands above the trick button, and what lies behind the cards waits. */
+@media (orientation: portrait) and (max-height: 700px) { .fingers #bargain .owes { bottom: calc(27% + 26px); } }
+@media (max-height: 380px) {
+  .fingers #hud:has(#bargain .offer:not([hidden])) :is(#tip, #thumbs .say, #thumbs .lamp) { visibility: hidden; }
+  .fingers #bargain .offer { bottom: 26%; }
+}
+@media (max-height: 380px) and (max-width: 600px) { .fingers #bargain .offer { margin-left: 8px; gap: 8px; } }

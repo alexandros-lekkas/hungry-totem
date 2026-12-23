@@ -57,6 +57,7 @@ const SIGNS = {
   'mouse-right': mouse('M25.3 6v14H36v-3c0-7-4-11-10.7-11z'),
   look: '<path d="M24 11c-5.500 0-8.500 3.500-8.500 8.500v9c0 5 3 8.500 8.500 8.500s8.500-3.500 8.500-8.500v-9c0-5-3-8.500-8.500-8.500zM24 17.500v4.500" stroke-width="4.200"/><path d="M9 16.500L2.500 24 9 31.500zM39 16.500l6.500 7.500-6.500 7.500z" fill="currentColor" stroke-width="2.500"/>',
   'look-finger': '<path d="M20.500 27.500v-15c0-4.500 6.500-4.500 6.500 0V23l7 1.600c3 .7 4.300 2.500 4 5.500-.5 7-3.500 10.900-9.500 10.900-5 0-7.500-2-9.600-5.300l-4.700-7.700c-1.500-3 2-4.700 4-2.500z" fill="currentColor" stroke-width="2"/><path d="M12 6.500L5 13.500l7 7zM36 6.500l7 7-7 7z" fill="currentColor" stroke-width="2.500"/>',
+  whole: '<path d="M7 18V7h11M30 7h11v11M41 30v11H30M18 41H7V30" stroke-width="7"/>',
   view: '<path d="M5 14V6.500h8.500M34.500 6.500H43V14M43 34v7.500h-8.500M13.500 41.500H5V34" stroke-width="4.500"/><circle cx="24" cy="18" r="5.500" fill="currentColor" stroke-width="2"/><path d="M14 35.500c0-6.500 4-9 10-9s10 2.500 10 9z" fill="currentColor" stroke-width="3"/>',
   finger: '<path d="M18 27.5V10c0-5 7.5-5 7.5 0v11.5l9.5 2.2c3.7.9 5.5 3 5.2 6.8-.5 8-4.2 12-11.2 12-6 0-9-2-11.5-6l-6-9.5c-2-3.7 2.5-6 5-3z" fill="currentColor" stroke-width="2"/>',
   people: '<circle cx="17" cy="15" r="6.5" fill="currentColor" stroke-width="3"/><path d="M4.5 38.5c0-8 5-12 12.5-12s12.5 4 12.5 12z" fill="currentColor" stroke-width="4"/><path d="M31.5 9.5a6.5 6.5 0 0 1 0 11.5M36 27.5c5 1.5 7.5 5 7.5 11"/>',

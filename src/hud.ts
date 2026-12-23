@@ -580,7 +580,8 @@ export class Hud {
       if (this.touch) {
         dy = Math.min(dy, h * 0.3);
         // Its metres stay clear of the big button.
-        if (dx > w - 190 && dy > h - 230) dx = w - 190;
+        const thumb = w > h ? 245 : 190;
+        if (dx > w - thumb && dy > h - 230) dx = w - thumb;
         // The bottom left is the stick's.
         if (dx < 190 - w) dy = Math.min(dy, h - 230);
       }

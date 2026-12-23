@@ -1,4 +1,5 @@
 import './kept';
+import './carry';
 import { asSeen } from './sim/gimmick';
 import { MOVED } from './sim/bored';
 import { Sound } from './audio';
@@ -32,6 +33,8 @@ import { icon, shake, slots } from './ui';
 import { Voice } from './voice';
 import { Away } from './away';
 import { Comeback } from './comeback';
+import { Whole } from './whole';
+import { codeIn, mindBack, watchPhone } from './phone';
 import { busy, goTo, otherPage } from './net/newpage';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
 
@@ -84,6 +87,9 @@ if (controls.touch) {
   document.body.classList.add('fingers');
 }
 
+/** The way to a screen without the browser's bars. */
+const whole = new Whole(controls.touch);
+
 const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading }));
 
 /** The first night. It plays by itself before a room's first match and somebody's first practice. Scripts ask for it with ?test&night. */
@@ -130,6 +136,7 @@ function show(screen: Screen): void {
 }
 
 function showMenu(screen: Screen = 'home', note = ''): void {
+  whole.menu(cleanCode(location.hash).length === 5);
   playing = false;
   finished = false;
   controls.unlock();
@@ -288,6 +295,7 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
 function finish(): void {
   if (!session) return;
   finished = true;
+  whole.played();
   nightOver();
   controls.unlock();
   $('pause').hidden = true;
@@ -459,7 +467,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   $('start').hidden = !hosting;
   $('wait').textContent = hosting ? '' : 'Finding your friend';
   $('wait').classList.toggle('busy', !hosting);
-  history.replaceState(null, '', `#${code}`);
+  history.replaceState(history.state, '', `#${code}`);
   show('lobby');
   // Away for long, a friend may be running it by now. Then I am a guest in it.
   lobby = new Lobby(code, hosting && !(old && longAgo(code, key)), member(), {
@@ -502,7 +510,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     },
     closed(reason) {
       lobby = undefined;
-      history.replaceState(null, '', location.pathname + location.search);
+      history.replaceState(history.state, '', location.pathname + location.search);
       if (finished) $('hold2').hidden = true;
       else showMenu('home', reason);
     },
@@ -540,7 +548,7 @@ function leaveRoom(): void {
   });
   if (!on) remember(undefined);
   lobby = undefined;
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(history.state, '', location.pathname + location.search);
   showMenu();
 }
 
@@ -601,7 +609,7 @@ async function invite(): Promise<void> {
     said = window.setTimeout(inviteSays, 2200);
     return;
   }
-  inviteSays('done', 'Link copied');
+  inviteSays('done', 'Copied');
   clearTimeout(said);
   said = window.setTimeout(inviteSays, 2200);
 }
@@ -622,7 +630,7 @@ $('again').onclick = () => {
   }
 };
 controls.onMenu = padMenu;
-const settingsBoard = new SettingsBoard(controls.touch);
+const settingsBoard = new SettingsBoard(controls.touch, whole);
 $('gear').innerHTML = icon('gear');
 $('gear').onclick = $('tune').onclick = () => settingsBoard.open();
 $('sound').innerHTML = $('hush').innerHTML = icon('sound');
@@ -645,6 +653,34 @@ addEventListener('pagehide', () => {
 });
 // Phones keep a page they left as it was, and show it again with every line cut.
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
+if (controls.touch) {
+  watchPhone();
+  // Going back stops a match, closes what is open, and leaves only from the menu itself.
+  mindBack(() => {
+    if (settingsBoard.isOpen) settingsBoard.back();
+    else if (whole.back()) return true;
+    else if (playing && !finished) controls.unlock();
+    else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');
+    else return playing || !!lobby;
+    return true;
+  });
+  // The whole link pasted where the code belongs.
+  $('joincode').addEventListener('paste', (e) => {
+    const code = codeIn(e.clipboardData?.getData('text') ?? '');
+    if (code.length !== 5) return;
+    e.preventDefault();
+    $<HTMLInputElement>('joincode').value = code;
+    $('joincode').dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+// An installed app that is open already gets a friend's link as a new end of its address.
+addEventListener('hashchange', () => {
+  const code = cleanCode(location.hash);
+  if (code.length !== 5 || code === lobby?.code) return;
+  if (playing && !finished) return history.replaceState(history.state, '', lobby ? `#${lobby.code}` : location.pathname + location.search);
+  void openRoom(code, false);
+});
 
 const invited = cleanCode(location.hash);
 // From here the buttons work. Until then the script in index.html answers.

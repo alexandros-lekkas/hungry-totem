@@ -38,7 +38,7 @@ function sign(name: string, kind = ''): HTMLLIElement {
 }
 
 interface Box { x: number; y: number; w: number; h: number }
-const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, .screen > .btn';
+const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, #offer, .screen > .btn';
 let fixed: Box[] = [];
 let looked = '';
 /** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
