@@ -174,7 +174,7 @@ async function take(req, env, url, logs) {
     if (typeof id !== 'string' || !/^[a-z0-9]{6,20}$/.test(id) || !Array.isArray(lines)) return none(400);
     const kept = clean(lines);
     if (!kept.length) return none(400);
-    report = { id, share: group, test: test === true || /Headless/.test(req.headers.get('user-agent') ?? ''), body: JSON.stringify({ n: Math.trunc(Number(n)) || 0, lines: kept }) };
+    report = { id, share: group, test: test === true || /Headless/.test(req.headers.get('user-agent') ?? ''), body: JSON.stringify({ n: Math.min(1e6, Math.max(0, Math.trunc(Number(n)) || 0)), lines: kept }) };
   } catch { return none(400); }
   const answer = await logs().add(report);
   if (answer === 'ok') return none(204);

@@ -152,3 +152,9 @@ it('is quiet after one no, and after three times without an answer', async () =>
   expect([refused.sent.length, blocked.sent.length, fine.sent.length]).toEqual([1, 3, 6]);
   expect([refused.sent[0].test, fine.sent[0].test]).toEqual([undefined, true]);
 });
+it('goes on after the store was away for a moment, says so, and gives up when it stays away', async () => {
+  const back = page(async (n) => ({ ok: n !== 2, status: n === 2 ? 503 : 204 })), gone = page(async () => ({ ok: false, status: 503 }));
+  for (let i = 0; i < 6; i++) { await back.turn(); await gone.turn(); }
+  expect([back.sent.length, gone.sent.length]).toEqual([6, 3]);
+  expect(back.sent.map((s) => clean(s.lines).filter((l) => l.kind === 'unsent').map((l) => l.status))).toEqual([[], [], [503], [], [], []]);
+});

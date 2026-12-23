@@ -21,7 +21,7 @@
     if (body.length > 40000) body = JSON.stringify({ id, n, test, lines: lines.filter((l) => !l.text).slice(0, 150) });
     lines.length = 0;
     if (last && navigator.sendBeacon) navigator.sendBeacon('/log', body);
-    else fetch('/log', { method: 'POST', body, keepalive: true }).then((r) => { lost = 0; quiet ||= !r.ok; }, () => { quiet ||= ++lost > 2; });
+    else fetch('/log', { method: 'POST', body, keepalive: true }).then((r) => { if (r.status > 499) throw r; lost = 0; quiet ||= !r.ok; }).catch((r) => { quiet ||= ++lost > 2; log('unsent', { status: r?.status }); });
   };
   // The game's own canvas once it draws. One of our own costs the page over half a second, so only when the game did not come up.
   const card = () => safe(() => {
