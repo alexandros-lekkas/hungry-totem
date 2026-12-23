@@ -8,8 +8,8 @@ import * as THREE from 'three';
 type Drawn = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
 type Program = { isReady(): boolean };
 
-/** Off until a measurement shows it does not make loading longer. `?warm` in the address turns it on. */
-const FULL = new URLSearchParams(location.search).has('warm');
+/** `?warm=off` leaves shadows, shapes and pictures for when they are needed. Only for measuring. */
+const OFF = new URLSearchParams(location.search).get('warm') === 'off';
 /** Milliseconds of work before the page gets a turn. */
 const SPEND = 6;
 /** A layer nothing else uses. */
@@ -32,6 +32,25 @@ export function breathe(): Promise<void> {
   });
 }
 
+/** What of a scene the card has already, so that the next match on the same island warms up only its people. */
+interface Has {
+  /** What all its shaders depend on. */
+  under: string;
+  shaders: Set<string>;
+  shapes: WeakMap<THREE.BufferGeometry, Set<string>>;
+}
+let has = new WeakMap<THREE.Scene, Has>();
+const watched = new WeakSet<THREE.BufferGeometry | THREE.WebGLRenderer>();
+function hasOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, under: string): Has {
+  let it = has.get(scene);
+  if (it?.under !== under) has.set(scene, (it = { under, shaders: new Set(), shapes: new WeakMap() }));
+  if (!watched.has(renderer)) {
+    watched.add(renderer);
+    renderer.domElement.addEventListener('webglcontextlost', () => void (has = new WeakMap()));
+  }
+  return it!;
+}
+
 const materials = (o: Drawn): THREE.Material[] => (Array.isArray(o.material) ? o.material : [o.material]);
 /** What decides, besides the material, which shader an object gets. */
 function build(o: Drawn): string {
@@ -52,7 +71,7 @@ function shadowOf(o: Drawn, m: THREE.Material): THREE.Material {
 
 /** `target`: where the scene is drawn in the end, or nothing for the canvas. `alive`: false once nobody needs this any more. */
 export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target?: THREE.WebGLRenderTarget, alive: () => boolean = () => true): Promise<void> {
-  if (!FULL) {
+  if (OFF) {
     renderer.setRenderTarget(target ?? null);
     const ready = renderer.compileAsync(scene, camera);
     renderer.setRenderTarget(null);
@@ -77,11 +96,12 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const only = (list: Drawn[]) => ({ traverse: (f: (o: Drawn) => void) => list.forEach(f), traverseVisible: () => undefined }) as unknown as THREE.Object3D;
   // The shadows are drawn without a scene, so without mist, but with as many lights.
   const dark = { isScene: true, fog: null, environment: null, traverseVisible: (f: (o: THREE.Object3D) => void) => lights.forEach(f) } as unknown as THREE.Scene;
-  const seen = new Set<string>();
+  const had = hasOf(renderer, scene, [lights.map((l) => `${l.type}${l.castShadow}`), renderer.shadowMap.type, renderer.shadowMap.enabled, renderer.toneMapping, !!scene.fog, !!scene.environment, target?.texture.type, target?.samples].join());
+  const { shaders: seen } = had;
   for (const o of all) {
     const kind = build(o);
     for (const m of materials(o)) {
-      const key = `${m.uuid} ${kind}`;
+      const key = `${m.uuid} ${m.version} ${kind}`;
       if (seen.has(key)) continue;
       seen.add(key);
       renderer.setRenderTarget(target ?? null);
@@ -108,6 +128,15 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   }
 
   performance.measure('warm shaders', 'warm');
+  // Pictures. The largest are the painted clothes, which would otherwise be sent when somebody first comes near.
+  const pictures = new Set<THREE.Texture>();
+  for (const o of all) for (const m of materials(o)) for (const v of Object.values(m)) if ((v as THREE.Texture | null)?.isTexture && !(v as THREE.Texture).isRenderTargetTexture) pictures.add(v as THREE.Texture);
+  for (const picture of pictures) {
+    renderer.initTexture(picture);
+    await pause();
+    if (!alive()) return;
+  }
+  performance.measure('warm pictures', 'warm');
   // Shapes and pictures, by really drawing them, where nobody sees it. The same kind of picture as the real one:
   // some cards finish a shader only when they know where it draws to.
   const spot = new THREE.WebGLRenderTarget(4, 4, target ? { type: target.texture.type, samples: target.samples, depthTexture: new THREE.DepthTexture(4, 4, target.depthTexture?.type ?? THREE.UnsignedIntType) } : {});
@@ -127,6 +156,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     const own = (o as THREE.InstancedMesh).isInstancedMesh || (o as THREE.SkinnedMesh).isSkinnedMesh ? o.uuid : '';
     if (once.has(`${o.geometry.uuid} ${look} ${own}`)) continue;
     once.add(`${o.geometry.uuid} ${look} ${own}`);
+    if (had.shapes.get(o.geometry)?.has(`${look} ${own}`)) continue;
     const kind = `${look} ${build(o)}`;
     (kinds.has(kind) ? rest : first).push(o);
     kinds.add(kind);
@@ -166,6 +196,17 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       renderer.setRenderTarget(null);
       Object.assign(scene, { overrideMaterial, matrixWorldAutoUpdate });
       back.reverse().forEach((undo) => undo());
+    }
+    for (const o of batch) {
+      const { geometry } = o;
+      let looks = had.shapes.get(geometry);
+      if (!looks) had.shapes.set(geometry, (looks = new Set()));
+      const own = (o as THREE.InstancedMesh).isInstancedMesh || (o as THREE.SkinnedMesh).isSkinnedMesh ? o.uuid : '';
+      looks.add(`${materials(o).map((m) => m.uuid).join()} ${own}`);
+      if (watched.has(geometry)) continue;
+      watched.add(geometry);
+      // Taken off the card, for simpler triangles or for good.
+      geometry.addEventListener('dispose', () => void had.shapes.delete(geometry));
     }
     const took = performance.now() - began;
     many = took < SPEND / 3 ? Math.min(many * 2, 64) : took > SPEND ? Math.max(1, many >> 1) : many;

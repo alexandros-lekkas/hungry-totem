@@ -268,6 +268,18 @@ function lilies(): THREE.InstancedMesh | undefined {
   return mesh;
 }
 
+interface Round { x: number; z: number; r: number }
+/** Which of these circles may cover a point, without asking all of them. */
+function byPlace(list: Round[]): (x: number, z: number) => Round[] {
+  const cells = new Map<string, Round[]>();
+  const at = (v: number) => Math.floor(v / 4);
+  for (const o of list) for (let i = at(o.x - o.r); i <= at(o.x + o.r); i++) for (let j = at(o.z - o.r); j <= at(o.z + o.r); j++) {
+    const key = `${i} ${j}`;
+    cells.set(key, [...(cells.get(key) ?? []), o]);
+  }
+  return (x, z) => cells.get(`${at(x)} ${at(z)}`) ?? [];
+}
+
 /** Grass, and small stones beside the paths, always around you. Where each tuft stands depends only on the place. */
 class Grass {
   readonly mesh: THREE.InstancedMesh;
@@ -297,9 +309,11 @@ class Grass {
 
   /** What stands in each square that was near once. Working it out takes long, so it happens a few squares at a time. */
   private known = new Map<number, Tuft | null>();
-  private wet = [...STREAMS.flat().map((p) => ({ x: p.x, z: p.z, r: p.w / 2 + 0.6 })), ...FALLS.map((p) => ({ x: p.x, z: p.z, r: 4 })),
+  /** Some squares are still to do. */
+  private more = false;
+  private wet = byPlace([...STREAMS.flat().map((p) => ({ x: p.x, z: p.z, r: p.w / 2 + 0.6 })), ...FALLS.map((p) => ({ x: p.x, z: p.z, r: 4 })),
     // Nor grass out of a trunk.
-    ...DECOR.filter((o) => o.kind === 'jungle' || o.kind === 'tree').map((o) => ({ x: o.x, z: o.z, r: (o.kind === 'jungle' ? 1.5 : 0.75) * o.scale }))];
+    ...DECOR.filter((o) => o.kind === 'jungle' || o.kind === 'tree').map((o) => ({ x: o.x, z: o.z, r: (o.kind === 'jungle' ? 1.5 : 0.75) * o.scale }))]);
 
   private grow(i: number, j: number): Tuft | null {
     const a = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
@@ -309,7 +323,7 @@ class Grass {
     const paved = pavedAt(px, pz);
     const y = landHeight(px, pz);
     const pebbly = paved > 0.2 && paved < 0.75 && (f * 31) % 1 < 0.22;
-    if (y < 1.7 || (!pebbly && (paved > 0.3 || lush(px, pz) + f * 0.16 + (paved > 0.03 ? 0.12 : 0) < (PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat + 6) ? 0.46 : 0.55) || this.wet.some((w) => Math.hypot(w.x - px, w.z - pz) < w.r)))) return null;
+    if (y < 1.7 || (!pebbly && (paved > 0.3 || lush(px, pz) + f * 0.16 + (paved > 0.03 ? 0.12 : 0) < (PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat + 6) ? 0.46 : 0.55) || this.wet(px, pz).some((w) => Math.hypot(w.x - px, w.z - pz) < w.r)))) return null;
     if (isBlocked(px, pz) || PLACES.some((p) => Math.hypot(p.x - px, p.z - pz) < p.flat * (p === CAMP ? 0.48 : 0.86))) return null;
     // Not up through the floor of a hut.
     if (floorAt(px, pz, y, 0.35).y > y + 0.02) return null;
@@ -326,16 +340,25 @@ class Grass {
   update(x: number, z: number, cx: number, cz: number, dx: number, dz: number): void {
     const share = quality.now.grass;
     const { at } = this;
-    if (Math.hypot(x - at.x, z - at.z) < 1.5 && Math.hypot(cx - at.cx, cz - at.cz) < 1.5 && dx * at.dx + dz * at.dz > 0.985 && at.share === share) return;
+    if (!this.more && Math.hypot(x - at.x, z - at.z) < 1.5 && Math.hypot(cx - at.cx, cz - at.cz) < 1.5 && dx * at.dx + dz * at.dz > 0.985 && at.share === share) return;
     this.at = { x, z, cx, cz, dx, dz, share };
     const counts = [0, 0, 0];
     const meshes = [this.mesh, this.thin, this.stones];
     const [ci, cj] = [Math.round(x / this.gap), Math.round(z / this.gap)];
     const r = Math.floor(this.far / this.gap);
+    // Somewhere new, as when you come back to life: from your feet outwards, over a few frames. Behind the loading picture at once.
+    const until = this.known.size ? performance.now() + 5 : Infinity;
+    this.more = false;
+    for (let k = 0; k <= r && !this.more; k++) {
+      this.more = performance.now() > until;
+      for (let j = -k; j <= k && !this.more; j++) for (let i = -k; i <= k; i += Math.abs(j) === k || !k ? 1 : 2 * k) {
+        const key = (cj + j + 4096) * 8192 + ci + i + 4096;
+        if (!this.known.has(key)) this.known.set(key, this.grow(ci + i, cj + j));
+      }
+    }
     for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
       const key = (j + 4096) * 8192 + i + 4096;
-      let o = this.known.get(key);
-      if (o === undefined) this.known.set(key, (o = this.grow(i, j)));
+      const o = this.known.get(key);
       if (!o || o.luck > share) continue;
       const d = Math.hypot(o.x - x, o.z - z);
       if (d > this.far) continue;
