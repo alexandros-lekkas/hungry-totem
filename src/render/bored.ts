@@ -10,7 +10,7 @@ import { Pose } from '../sim/move';
 import { join, shape } from './kit';
 import { STONE } from './patterns';
 import { smokeMaterial } from './poof';
-import { GLOW_MAP } from './sky';
+import { GLOW_MAP, uncut } from './sky';
 import { PLAIN, rimmed } from './surface';
 
 const HANDS = 5;
@@ -123,7 +123,7 @@ class Hole {
   private clods = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#6e573f', roughness: 1 }), CLODS);
   /** Embers light the stone from below. */
   private stone = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, emissive: '#ff6a24', emissiveIntensity: 0 }), 0.3);
-  private halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ff7a2a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  private halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ff7a2a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.8));
   private smoke: THREE.InstancedMesh;
   private near: THREE.InstancedMesh;
   private state = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 2), 2);

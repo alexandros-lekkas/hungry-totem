@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GONE, type World } from '../../sim/game';
 import { landHeight } from '../../sim/island';
 import { CRATE, CRUMBS, FALL, landed, type Drop } from '../../sim/twists/drop';
-import { GLOW_MAP } from '../sky';
+import { GLOW_MAP, uncut } from '../sky';
 import type { Night, Spark } from './index';
 import { makeChute, makeCrate, makePlane } from './crate';
 
@@ -23,7 +23,7 @@ export class DropScene implements Night {
   private crate = makeCrate();
   private chute = makeChute();
   private plane = makePlane();
-  private lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: RED, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  private lamp = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: RED, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.7));
   private crumbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.045, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), MOST);
   private fallen = 0;
   private last?: { x: number; z: number };

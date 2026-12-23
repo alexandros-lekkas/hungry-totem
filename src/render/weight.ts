@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import './weight.css';
 import { ownSkin } from './skin';
+import { uncut } from './sky';
 import { face, icon } from '../hud-icons';
 import type { Player, World } from '../sim/game';
 import { dist } from '../sim/island';
@@ -46,7 +47,7 @@ export class Mark {
       ball.material = mark ? GREEN[Math.min(mark, 3) - 1] : this.plain;
     }
     if (flare && !this.light) {
-      this.light = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo(), color: '#4dff62', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      this.light = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: halo(), color: '#4dff62', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.8));
       this.light.name = 'flare';
       this.root.add(this.light);
     }

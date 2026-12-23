@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ball, shape, solid, tube, type Vec3 } from '../kit';
 import { SMOOTH } from '../patterns';
-import { GLOW_MAP } from '../sky';
+import { GLOW_MAP, uncut } from '../sky';
 
 const TAU = Math.PI * 2;
 export function makeCake(): THREE.Object3D {
@@ -41,7 +41,7 @@ export function makeCake(): THREE.Object3D {
     flame.scale.set(0.8, 1.9, 0.8);
     cake.add(flame);
   }
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ffb45a', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ffb45a', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.5));
   halo.position.y = 0.6;
   halo.scale.setScalar(1.1);
   cake.add(halo);

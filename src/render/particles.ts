@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { MOON_WAY } from './mist';
+import { veil } from './sky';
 import { GRADE } from './shade';
 import { PLAIN } from './surface';
 
@@ -122,6 +123,8 @@ export class Particles {
     deep.value = depth;
     mist.value = air;
     reach.value.set(camera.near, camera.far, depth ? 1 : 0);
+    veil.deep.value = depth;
+    veil.reach.value.copy(reach.value);
   }
 
   /** Before the match, or the first shot would stop the page while its smoke is prepared. */

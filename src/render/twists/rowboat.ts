@@ -8,7 +8,7 @@ import { MADE } from '../landmarks';
 import { shape, solid, surface, tube, ball } from '../kit';
 import { IRON, SMOOTH, WOOD_Z } from '../patterns';
 import { swell } from '../sea';
-import { GLOW_MAP } from '../sky';
+import { GLOW_MAP, uncut } from '../sky';
 import type { Night, Spark } from './index';
 
 const WARM = new THREE.Color('#ffb45a');
@@ -20,7 +20,7 @@ export class RowScene implements Night {
   spark?: Spark;
   private boat = new THREE.Group();
   private oars: THREE.Object3D[] = [];
-  private glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: WARM, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  private glow = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: WARM, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.6));
   private out = NaN;
 
   constructor() {

@@ -15,11 +15,21 @@ function glowTexture(): THREE.Texture {
 }
 export const GLOW_MAP = glowTexture();
 
-/** A halo is a flat picture, so the ground and the wall beside it would cut it in a line. This moves it towards your eyes without changing where or how large you see it. */
+/** How deep the last picture was, for halos: near, far, and 1 when it can be read. Set by particles.ts. */
+export const veil = { deep: { value: null as THREE.Texture | null }, reach: { value: new THREE.Vector3() } };
+
+/** A halo is a flat picture, so the ground and the wall beside it would cut it in a line. This moves it towards your eyes without changing where or how large you see it.
+ *  Whoever stands before the light then still hides it: it fades softly behind what is nearer than the light itself. */
 export function uncut<T extends THREE.PointsMaterial | THREE.SpriteMaterial>(material: T, by: number): T {
   const line = material instanceof THREE.PointsMaterial ? '#include <project_vertex>' : 'gl_Position = projectionMatrix * mvPosition;';
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(line, `${line}\n gl_Position = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${by.toFixed(2)} / length(mvPosition.xyz), 0.3), 1.0);`);
+    shader.vertexShader = shader.vertexShader.replace(line, `${line}\n gl_Position = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${by.toFixed(2)} / length(mvPosition.xyz), 0.3), 1.0);\n far = -mvPosition.z;`).replace('void main() {', 'varying float far;\nvoid main() {');
+    Object.assign(shader.uniforms, veil);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform highp sampler2D deep;\nuniform vec3 reach;\nvarying float far;\nvoid main() {').replace('#include <opaque_fragment>', `if (reach.z > 0.5) {
+      float d = texelFetch(deep, min(ivec2(gl_FragCoord.xy), textureSize(deep, 0) - 1), 0).x;
+      diffuseColor.a *= smoothstep(${(-by * 0.75).toFixed(2)}, ${(-by * 0.12).toFixed(2)}, reach.x * reach.y / (reach.y - d * (reach.y - reach.x)) - far);
+    }
+    #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => `uncut${by}`;
   return material;
