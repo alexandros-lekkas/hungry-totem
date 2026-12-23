@@ -1010,7 +1010,7 @@ const NONE: Solid[] = [];
 export const solidsAt = (x: number, z: number): Solid[] => buckets.get(bucket(x, z)) ?? NONE;
 
 /** How far a point is outside a solid, seen from above. Negative inside. */
-function gapTo(o: Solid, x: number, z: number): number {
+export function gapTo(o: Solid, x: number, z: number): number {
   const dx = x - o.x;
   const dz = z - o.z;
   if (o.r) return hypot(dx, dz) - o.r;

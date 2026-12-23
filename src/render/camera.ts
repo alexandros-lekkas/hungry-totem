@@ -9,12 +9,13 @@ import * as THREE from 'three';
 import { HIDING_SPOTS, ROOFS, STREAMS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
-import { Pose } from '../sim/move';
+import { Pose, RUNS } from '../sim/move';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
 import { SUNK } from '../sim/gimmick';
 import { sunk } from '../sim/bored';
+import { gunOf, shoulder } from '../sim/musket';
 
 export interface CameraPose {
   yaw: number;
@@ -95,6 +96,8 @@ export class Eye {
   private eye = new THREE.Vector3(1e6, 0, 0);
   private shake = 0;
   /** Over your head: what the camera circles. */
+  /** How far to your right it hangs. */
+  private past = 0;
   private pivot = new THREE.Vector3(1e6, 0, 0);
   private zoom = 0;
   private slip = new THREE.Vector3();
@@ -230,6 +233,14 @@ export class Eye {
     if (fresh) pivot.y = room;
     pivot.y += (room - pivot.y) * ease(9, dt);
     pivot.set(p.x, min(max(pivot.y, p.y + 0.3), this.ceiling(p, chest, max(pivot.y, p.y + 0.3), skip)), p.z);
+    // With a musket you look past your own shoulder instead of at your back. The shot starts there too.
+    const gun = this.back > 0.01 && !lying && !!gunOf(world, p);
+    const aside = gun ? shoulder({ x: p.x, y: p.y + 1.5, z: p.z }, pose.yaw) : p;
+    this.past = fresh ? 0 : this.past + (hypot(aside.x - p.x, aside.z - p.z) - this.past) * ease(gun ? 9 : 3, dt);
+    // Up here a ledge may be nearer than at the height of the gun.
+    for (let d = 0.05; d < this.past + 0.05; d += 0.05) if (!this.clear(p.x - cos(pose.yaw) * d, pivot.y, p.z + sin(pose.yaw) * d, skip)) { this.past = d - 0.05; break; }
+    pivot.x -= cos(pose.yaw) * this.past;
+    pivot.z += sin(pose.yaw) * this.past;
 
     const [open, hard, slope] = this.reach(pivot, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
@@ -493,7 +504,7 @@ export class Eye {
     const { camera: cam, back } = this;
     const sway = swaying();
     // Running widens the view a touch.
-    this.rush += ((p.speed > 5.6 && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
+    this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
     // Upright phones show little to the sides, so they get more above and below.
     const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 : settings.fov - 12 * back) + this.rush * 4);
     if (abs(cam.fov - fov) > 0.02) {

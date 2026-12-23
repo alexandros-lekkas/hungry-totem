@@ -343,6 +343,7 @@ export class Touch {
     this.jump.hidden = !up || !mayAct || deed?.key === 'Space';
     const held = world.items[p.carry];
     this.set(this.toss, !up || !mayAct ? undefined
+      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true } : undefined
       : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true }
       : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true } : undefined);
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';

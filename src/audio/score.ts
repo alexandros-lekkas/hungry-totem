@@ -1,4 +1,5 @@
 /** Tells the band what the match feels like, and has each killer hum as he looks for you. */
+import { RUNS } from '../sim/move';
 import { BLEED_TIME, type Player, type World } from '../sim/game';
 import { CAMP, clamp, clearLine, dist } from '../sim/island';
 import { Band, CALM_MOOD } from './band';
@@ -81,7 +82,7 @@ export class Score {
     this.omen += (coming - this.omen) * Math.min(1, dt * (coming > this.omen ? 2 : 0.35));
     const boat = world.sailing > 0;
 
-    const running = me.speed > 5 && near > 0.45 && !boat;
+    const running = me.speed > RUNS && near > 0.45 && !boat;
     this.hot = me.status === 'up' ? clamp(this.hot + (running ? dt * 1.6 : -dt * 0.5), 0, 1) : 0;
 
     // On the ground your own heart is the clock: it slows as time runs out. The rest of the time the band keeps it.

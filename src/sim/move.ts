@@ -5,7 +5,7 @@
 import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import type { Quat } from './props';
-import { SEA_PACE, SUNK, paceOf } from './gimmick';
+import { SEA_PACE, SUNK, masked } from './gimmick';
 
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
@@ -84,9 +84,15 @@ export interface Mover extends Vec2 {
   /** Knocked over: physics has the body until this runs out. */
   limp: number;
   q: Quat;
+  /** The musket: ticks until it goes off, and below zero until the hands are steady again. */
+  fuse: number;
 }
 
 export const PERSON = 1000;
+/** Ticks from the spark to the shot, and from the shot until the hands are steady. */
+export const FUSE = 24;
+export const KICKED = 40;
+const KICK = 4.5;
 
 /** Falling is quicker than rising, and letting go of the key early cuts a jump short. */
 const RISE = 23;
@@ -107,12 +113,25 @@ export const heightOf = (p: { role: Role }) => (p.role === 'killer' ? 2.55 : 1.6
 const reachOf = (p: { role: Role }) => (p.role === 'killer' ? 0.7 : 1.2);
 const floatOf = (p: { role: Role }) => (p.role === 'killer' ? -1.7 : -1.05);
 
+/** Metres a second. */
+const WALK = 5;
+const KILLER_WALK = 5.3;
+/** Out of breath after a run, a survivor walks this much slower until he has some back. */
+const WINDED = 0.5;
+/** Faster than this counts as running: for ears, tracks, animals, the music and the computer players. */
+export const RUNS = 5.6;
+/** With something in your arms both paces are slower, and so is the line between them. */
+export const runs = (p: { speed: number; carry: number }) => p.speed > (p.carry >= 0 ? 4.4 : RUNS);
+
 export function topSpeed(p: Mover, sprint: boolean, bloodMoon: boolean): number {
   if (p.status === 'down') return 0.8;
-  let v = p.role === 'killer' ? (paceOf(p, sprint) ? 6.6 : 4.3) * (bloodMoon ? 1.15 : 1) : sprint ? 7 : 4;
+  // In a friend's face he walks exactly like that friend.
+  let v = p.role !== 'killer' ? (sprint ? 7 : WALK - WINDED * clamp((60 - p.stamina) / 40, 0, 1)) : masked(p) ? WALK : (sprint ? 6.6 : KILLER_WALK) * (bloodMoon ? 1.15 : 1);
   if (p.carry >= 0) v *= 0.82;
   if (p.carry >= 0 || p.role === 'killer') v *= p.load ?? 1;
   if (p.grip >= 0) v *= 0.7;
+  // Nobody runs with a burning fuse at their cheek.
+  if (p.fuse > 0) v *= 0.45;
   if (p.heldBy >= 0) v *= 0.35;
   return v;
 }
@@ -161,6 +180,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
     setPose(p, Pose.stand);
     return;
   }
+  if (p.fuse) burn(p);
   const length = Math.min(1, hypot(input.mx, input.mz));
   const wants = !frozen && p.stun <= 0 && length > 0.05 ? length : 0;
   const dx = wants ? input.mx / hypot(input.mx, input.mz) : 0;
@@ -223,6 +243,17 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.speed = hypot(p.vx, p.vz);
 }
 
+/** The fuse burns whatever you do, and the kick pushes you back. */
+function burn(p: Mover): void {
+  p.face = Math.max(p.face, 0.3);
+  if (p.fuse < 0) return void p.fuse++;
+  if (--p.fuse > 0) return;
+  p.fuse = -KICKED;
+  p.vx -= sin(p.aim) * KICK;
+  p.vz -= cos(p.aim) * KICK;
+  p.stun = Math.max(p.stun, 0.16);
+}
+
 /** Gets up from a slide, and ducks under low things, such as the top of a window. */
 function stance(p: Mover, flat: boolean, upright: boolean, wants: number, dx: number, dz: number, radius: number): void {
   // Jump cuts a slide short.
@@ -251,7 +282,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
   else if (p.pose === Pose.low) top = Math.min(top, p.grounded ? 3 : 5);
   else if (p.pose === Pose.rise) top *= 0.3;
   else if (p.grounded && p.y < -0.35) top = p.guise === SUNK ? SEA_PACE * wants : top * 0.65;
-  if (facing < 0) top += (Math.min(top, 3.4) - top) * Math.min(1, facing * -2);
+  if (facing < 0) top += (Math.min(top, 4.2) - top) * Math.min(1, facing * -2);
   if (wants && p.grounded && !swimming && heavyAhead(p, dx, dz, radius)) top = Math.min(top, p.role === 'killer' ? 4 : 2.9);
   let push = 0;
   if (p.grounded && p.y - landHeight(p.x, p.z) < 0.05) {
@@ -278,7 +309,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
   } else {
     const speeding = top > 0;
     // Turning round bites harder than setting off, so changes of mind feel crisp.
-    let grip = !speeding ? 32 : p.vx * dx + p.vz * dz < 0 ? 40 : 28;
+    let grip = !speeding ? 40 : p.vx * dx + p.vz * dz < 0 ? 40 : 35;
     if (swimming) grip = 8;
     else if (!p.grounded) grip *= speeding ? 0.3 : 0.15;
     else if (p.stun > 0) grip = 12;

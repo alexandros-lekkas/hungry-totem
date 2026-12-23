@@ -9,6 +9,7 @@ import {
 import { BOAT, HIDING_SPOTS, dist, landHeight, type Vec2 } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { lineHolds } from './gimmick';
+import { gunOf } from './musket';
 import { unarmed } from './prowl';
 import { crateFor, type Drop } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
@@ -58,7 +59,7 @@ const facing = (p: Player, o: Vec2) => Math.abs(angleBetween(p.aim, Math.atan2(o
 
 export const frozen = (world: World, p: Player) => world.phase !== 'play' || p.limp > 0 || unarmed(world, p);
 const canTake = (p: Player, i: Item) => i.kind !== 'snare' && (i.kind === 'bandage' ? p.role !== 'killer' && p.hp < 3
-  : isFood(i) ? p.food < 3 : p.carry < 0 && !(isPart(i) && (p.role === 'killer' || i.stuck > 0)));
+  : isFood(i) ? p.food < 3 : i.kind === 'powder' ? p.role !== 'killer' && p.powder < 1 : p.carry < 0 && !(isPart(i) && (p.role === 'killer' || i.stuck > 0)));
 const boatReady = (world: World) => (world.lesson?.step ?? 'engine') === 'engine' && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT);
 const atBoat = (): Offer['at'] => ({ x: BOAT.x, z: BOAT.z, y: 1.9 });
 
@@ -67,7 +68,8 @@ const thanks = (p: Player): Partial<Offer> => (p.hp < 3 ? { pips: [1, 1] } : {})
 
 /** What E does, or Space when something holds you. At most one thing. */
 export function mainOffer(world: World, p: Player): Offer | undefined {
-  if (frozen(world, p)) return undefined;
+  // Shot by a friend, nobody can do anything for a moment.
+  if (frozen(world, p) || (p.stun > 0.3 && p.role !== 'killer')) return undefined;
   const self = { kind: 'self', id: p.id } as const;
   const near = lies(p);
   if (p.status === 'down') {
@@ -171,7 +173,13 @@ const comeback = (world: World, p: Player, killer: Player): Partial<Offer> => (w
 
 /** What the hands could do: hit someone, grab a crate. */
 export function handOffer(world: World, p: Player): Offer | undefined {
-  if (frozen(world, p) || p.status !== 'up' || p.hiding >= 0 || p.carry >= 0 || p.snared > 0) return undefined;
+  if (frozen(world, p) || p.status !== 'up' || p.hiding >= 0 || p.snared > 0) return undefined;
+  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && gunOf(world, p)?.loaded) {
+    // Low in front of you, clear of what you aim at.
+    const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
+    return { key: 'hit', on: { kind: 'self', id: p.id }, at, does: 'ball', lesson: 'musket', text: 'Fire. Everybody hears it' };
+  }
+  if (p.carry >= 0) return undefined;
   if (p.grip >= 0) {
     const o = p.grip >= PERSON ? undefined : world.props[p.grip];
     return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: 'toss', text: 'Throw' };

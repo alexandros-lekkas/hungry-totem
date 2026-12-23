@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { GONE, IN_BOAT, ON_GROUND, isPart, type World } from '../sim/game';
 import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
+import { WAKES } from '../sim/musket';
+import { gunSparks } from './musket';
 import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
 import { FOLK, folk } from './shade';
@@ -122,6 +124,7 @@ export class View {
   /** The light in the killer's eyes, which reaches you before the rest does. */
   private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   readonly effects = new Effects();
+  private drawn = false;
   private clues = new Clues();
   private night?: Night;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
@@ -265,7 +268,7 @@ export class View {
     // Also what is drawn only when somebody dies, or the first death would stop the page.
     const spirit = this.people[0].spirit();
     this.match.add(spirit);
-    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people), this.post?.compile()]);
+    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
     spirit.removeFromParent();
   }
 
@@ -438,7 +441,7 @@ export class View {
       this.stare.position.addScaledVector(to, dead ? Math.min(0.7, d * 0.4) : 0.18);
       // Further off it spreads in the mist instead of shrinking to nothing.
       this.stare.scale.set(1, 0.7, 1).multiplyScalar(0.55 + d * 0.035);
-      this.stare.material.opacity = glow * Math.min(0.75, Math.max(dead ? 0.6 : PLAIN ? 0.3 : 0, (d - 4) * 0.036)) * (1 + this.red * 0.8);
+      this.stare.material.opacity = glow * Math.min(0.75, Math.max(dead ? 0.6 : PLAIN ? 0.3 : 0, (d - 4) * 0.036)) * (1 + this.red * 0.8) * (hunter!.stun > WAKES ? 0 : 1);
       this.stare.material.color.set('#fff0cf').lerp(MOON_RED, this.red * 0.2);
     }
     // Whoever is nearest casts soft shadows from lamps.
@@ -452,9 +455,14 @@ export class View {
     }
     renderer.info.reset();
     if (!post) return renderer.render(scene, camera);
+    // The picture before this one, one frame old: soft enough for smoke. Some headsets draw straight into it, and then it cannot be read.
+    const read = this.drawn && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
+    this.effects.dots.fades(read ? post.scene.depthTexture : null, read ? post.air.texture : null, camera);
+    this.drawn = true;
     renderer.setRenderTarget(post.scene);
     renderer.render(scene, camera);
     post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine });
+    if (read) this.effects.dots.smoke(renderer, camera, this.dread, this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0);
   }
 
   private placeItems(world: World, dt: number, time: number, hunting: boolean): void {
@@ -542,6 +550,7 @@ export class View {
     const at = idol && this.totem.root.position;
     if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
     if (this.lent) sparks.push(this.lent);
+    sparks.push(...gunSparks(world));
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);

@@ -15,7 +15,7 @@ export function calm(world: World, p: Player, since: number, input: Input): Inpu
     return input;
   }
   // Letting go of a part, or throwing it, is for its owner to decide.
-  if (held && (isPart(held) || held.kind === 'totem')) input.drop = input.act = false;
+  if (held && (isPart(held) || held.kind === 'totem' || held.kind === 'musket')) input.drop = input.act = false;
   // A blow or a throw at a friend, a whisper, a part torn out of the boat.
   if (p.role === 'traitor') input.act = input.feed = input.grab = false;
   return input;

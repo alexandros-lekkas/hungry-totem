@@ -139,8 +139,9 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hearts img:not([src*=none]) { padding: 6px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag { transition: opacity 0.7s; }
 #bag.rest { opacity: 0; }
-#bag img { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
-#bag img + img { margin-left: -14px; }
+#bag img, #bag svg { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#bag img + img, #bag svg + svg { margin-left: -14px; }
+#bag svg:first-of-type + svg { margin-left: -4px; }
 #trick { position: relative; transition: opacity 0.6s; }
 #trick.lit { opacity: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
@@ -209,7 +210,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .fingers #status { top: calc(max(12px, env(safe-area-inset-top)) + 100px); bottom: auto; }
 .fingers #hearts i { width: 44px; height: 44px; }
 .fingers #hearts img:not([src*=none]) { padding: 4px; }
-.fingers #bag img { width: 34px; height: 34px; }
+.fingers #bag img, .fingers #bag svg { width: 34px; height: 34px; }
 .fingers #trick { display: none; }
 .fingers #hud[data-state=ghost] #thumbs .act { --s: calc(136 * var(--u)); }
 /* The button that throws them has their picture. */

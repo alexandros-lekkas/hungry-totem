@@ -375,6 +375,11 @@ function draw(now: number): void {
       if (e.name === 'yell') view.speak();
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
+    if (e.type === 'shot') {
+      if (e.hit === me) view.bump(1);
+      // Birds go up over the place, so everybody can see where it was.
+      view.creatures.scare(e.x, e.z);
+    }
   }
   if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {

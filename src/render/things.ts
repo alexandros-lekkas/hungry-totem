@@ -142,7 +142,7 @@ let small: THREE.BufferGeometry | undefined;
 export const idol = () => (small ??= thing('idol').clone());
 export const makeProp = (kind: LooseKind): THREE.BufferGeometry => thing(kind);
 
-const FILE: Record<Exclude<ItemKind, 'totem' | 'cake'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare' };
+const FILE: Record<Exclude<ItemKind, 'totem' | 'cake'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare', musket: 'musket', powder: 'powder' };
 export const makeItem = (kind: ItemKind): THREE.Object3D => {
   if (kind === 'totem') return makeTotem().root;
   if (kind === 'cake') return makeCake();
@@ -152,6 +152,7 @@ export const makeItem = (kind: ItemKind): THREE.Object3D => {
     holds.visible = false;
     mesh.add(holds);
   }
+  if (kind === 'musket') mesh.add(solid('cock'));
   return mesh;
 };
 /** Chains on the fuel can, and a log over the propeller. They rattle whenever somebody works on them. */

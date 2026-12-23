@@ -1,4 +1,5 @@
 /** The smallest living things, and the marks animals leave: two draws in all, both moved by the graphics card. */
+import { RUNS } from '../sim/move';
 import * as THREE from 'three';
 import { landHeight } from '../sim/island';
 
@@ -161,10 +162,10 @@ export class Motes {
     this.uniforms.time.value = time;
     this.uniforms.you.value.set(you.x, you.y, you.z);
     const { mood } = this.uniforms;
-    const hurry = you.speed > 5 ? 1 : 0;
+    const hurry = you.speed > RUNS ? 1 : 0;
     mood.value.set(mood.value.x + (hurry - mood.value.x) * (1 - Math.exp(-(hurry ? 5 : 1.2) * dt)), dread);
     // They let you come close if you walk in the dark. A light or a run gives you away.
-    const near = you.speed > 5 ? 13 : you.lamp ? 9.5 : 6.5;
+    const near = you.speed > RUNS ? 13 : you.lamp ? 9.5 : 6.5;
     const { spot, kind } = this.mesh.geometry.attributes as Record<string, THREE.InstancedBufferAttribute>;
     if (!spot) return;
     for (const i of this.eyes) {

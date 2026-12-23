@@ -76,7 +76,7 @@ const SOAKED = 11;
 const CLANK: Record<string, string> = { 'fuel can': 'clank-fuel', battery: 'clank-battery', propeller: 'clank-propeller', totem: 'clank-totem' };
 const GAIT = { fisherman: 'boot-squelch', clown: 'shoe-squeak', hermit: 'bone-rattle' } as const;
 /** Metres from one foot to the next, walking and running, as in render/motion.ts. */
-const STRIDE = { fisherman: [1.32, 1.82], clown: [1.16, 1.67], hermit: [1.49, 2.05] } as const;
+const STRIDE = { fisherman: [1.61, 1.82], clown: [1.4, 1.67], hermit: [1.74, 2.05] } as const;
 /** Each killer walks at its own pitch. */
 const WEIGHT = { fisherman: 0.94, clown: 1.06, hermit: 1.0 } as const;
 
@@ -259,7 +259,7 @@ export class Foley {
     }
     const speed = moved / Math.max(dt, 1e-3);
     const [walk, dash] = STRIDE[world.killerLook];
-    if (now.stride < (killer ? walk + (dash - walk) * clamp((speed - 3.4) / 3, 0, 1) : 0.255 + 0.161 * clamp(speed, 1.5, 8)) || speed < 0.5) return;
+    if (now.stride < (killer ? walk + (dash - walk) * clamp((speed - 5.3) / 1.3, 0, 1) : 0.275 + 0.161 * clamp(speed, 1.5, 8)) || speed < 0.5) return;
     now.stride = 0;
     now.foot = 1 - now.foot;
     now.steps++;
@@ -370,7 +370,7 @@ export class Foley {
 
   private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
     const { mix } = this;
-    const run = clamp((speed - 3) / 4, 0, 1);
+    const run = clamp((speed - (killer ? 4.3 : 4.35)) / (killer ? 3 : 2.65), 0, 1);
     const side = foot ? 1.12 : 0.9;
     const low = p.pose === Pose.low;
     const ground = groundAt(p);

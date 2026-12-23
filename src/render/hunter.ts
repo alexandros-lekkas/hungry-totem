@@ -2,6 +2,7 @@
  * What only the killer sees: hearts he hears while he stands still, what his trick does, how to get up again,
  * and what his blow did. Everything comes from what his browser knows anyway. The rules are in sim/prowl.ts.
  */
+import { runs } from '../sim/move';
 import * as THREE from 'three';
 import './hunter.css';
 import { LEAVES } from './leaves';
@@ -162,7 +163,7 @@ export class Hunter {
       sprite.visible = h.shown > 0.015;
       if (!sprite.visible) return;
       any = true;
-      h.beat = (h.beat + dt * (1 + (q.speed > 4.6 ? 0.7 : 0) + clamp(1 - d / 20, 0, 1) * 0.8)) % 1;
+      h.beat = (h.beat + dt * (1 + (runs(q) ? 0.7 : 0) + clamp(1 - d / 20, 0, 1) * 0.8)) % 1;
       const t = h.beat;
       const thump = Math.max(Math.exp(-(((t - 0.12) / 0.07) ** 2)), 0.75 * Math.exp(-(((t - 0.38) / 0.09) ** 2)));
       sprite.position.set(q.x + h.off.x, q.y + 1.3 + h.off.y, q.z + h.off.z);

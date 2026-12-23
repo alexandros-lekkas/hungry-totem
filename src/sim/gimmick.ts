@@ -4,7 +4,7 @@
  */
 import type { Player, World } from './game';
 import { CAMP, DECOR, clearLine, dist, landHeight, type Vec2 } from './island';
-import { Pose, type Mover } from './move';
+import { Pose } from './move';
 import { waking } from './prowl';
 
 /** `Player.guise`: himself, or the look he wears (0 to 7), or one of these. */
@@ -70,7 +70,8 @@ export class Gimmick {
   /** After prowl.ts has set his pace. Gives back a sound he makes, if any. */
   step(w: World, p: Player, dt: number): 'squeak' | 'hide' | 'poof' | undefined {
     if (waking(w) || p.status !== 'up') return void (p.guise = HIMSELF);
-    const busy = p.windup > 0 || p.limp > 0;
+    // On his knee after a musket shot nobody keeps up a trick.
+    const busy = p.windup > 0 || p.limp > 0 || p.stun > 1;
     if (w.killerLook === 'fisherman') {
       // Wading counts too: he goes under wherever it reaches his knees.
       const swims = p.pose === Pose.swim || (p.y < -0.45 && p.grounded);
@@ -122,8 +123,7 @@ export class Gimmick {
   }
 }
 
-/** In a face he walks like the rest. In the sea he is quicker than anybody on land. */
-export const paceOf = (p: Mover, sprint: boolean) => sprint && !masked(p);
+/** In the sea he is quicker than anybody on land. */
 export const SEA_PACE = 6.9;
 
 const lent = (k: Player): Player => ({ ...k, role: 'survivor', look: k.guise!, name: '', lantern: true, load: 1 });

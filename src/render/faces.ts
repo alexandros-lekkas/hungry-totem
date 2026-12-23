@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { PART_KINDS, type Player, type World } from '../sim/game';
 import { clamp, clearLine } from '../sim/island';
-import { Pose } from '../sim/move';
+import { Pose, RUNS } from '../sim/move';
+import { WAKES } from '../sim/musket';
 import type { Body } from './bodies';
 import type { Mood } from './motion';
 import { skinned } from './skin';
@@ -126,7 +127,7 @@ export class Feeling {
     this.air = p.grounded || !up || p.limp > 0 || p.pose === Pose.swim ? 0 : this.air + dt;
     this.wet = p.pose === Pose.swim ? min(this.wet + dt, 6) : max(0, this.wet - dt * 0.8);
     // Nobody is told how tired somebody else is, but everybody sees how long they have been running.
-    this.winded = clamp(this.winded + dt * (speed > 4.6 && up ? 1 : speed < 1 ? -1.6 : -0.5), 0, 9);
+    this.winded = clamp(this.winded + dt * (speed > RUNS && up ? 1 : speed < 1 ? -1.6 : -0.5), 0, 9);
 
     if (this.known) {
       if (this.status === 'up' && p.status === 'down') this.feel('pain', 'dazed');
@@ -146,6 +147,7 @@ export class Feeling {
     if (danger && this.name !== 'pain' && mood.scared > 0.85 && up && (speed > 3 || p.snared > 0)) return 'scream';
     if (this.air > 0.42 && p.vy < -4) return 'falling';
     if (p.limp > 0) return 'pain';
+    if (p.stun > 0.2) return 'dazed';
     if (danger) return 'afraid';
     if (p.emote) return EMOTE_FACE[p.emote - 1] ?? 'calm';
     if (mood.act === 'win') return 'joy';
@@ -153,7 +155,7 @@ export class Feeling {
     if (this.wet > 0.6) return 'cold';
     if (p.carry >= 0 && HEAVY.has(world?.items[p.carry]?.kind)) return 'heavy';
     if (p.grip >= 0) return 'heavy';
-    if (this.winded > 5.5 || (this.winded > 2 && speed < 4)) return 'tired';
+    if (this.winded > 5.5 || (this.winded > 2 && speed < RUNS)) return 'tired';
     // Whatever the stone says, true or not, people listen with half an eye on it.
     if (mood.act === 'talk' && mood.look && mood.loud === undefined) return 'doubt';
     return 'calm';
@@ -184,7 +186,7 @@ export class Feeling {
   }
 
   private hunter(p: Player, mood: Mood, dt: number): FeelingName {
-    if (p.stun > 0) { this.left = 0; return 'dizzy'; }
+    if (p.stun > 0) { this.left = 0; return p.stun > WAKES ? 'dizzy' : 'flare'; }
     const prey = !!mood.look && this.sees(p, mood, 1 / 60);
     if (prey && !this.seen && this.known) this.feel('flare');
     this.saw = prey ? 90 : this.saw - 1;
@@ -446,9 +448,10 @@ export class Face {
     if (!this.own) this.make();
     this.idle = false;
     mesh.geometry = this.own!;
-    // Close by, real lids do the blinking.
-    if (lid < 0.97 && !ghost) look = { ...look, lid: max(look.lid, min(1, 1.06 - lid)), low: max(look.low, min(1, 1.06 - lid) ** 3), arch: look.arch - 0.45 * (1 - lid) };
-    eyes.scale.y = ghost ? lid : max(lid, 1);
+    // Close by, real lids do the blinking. A killer has none: his eyes float in the dark and only get narrow.
+    const bare = ghost || this.body.outfit.eyes.glow;
+    if (lid < 0.97 && !bare) look = { ...look, lid: max(look.lid, min(1, 1.06 - lid)), low: max(look.low, min(1, 1.06 - lid) ** 3), arch: look.arch - 0.45 * (1 - lid) };
+    eyes.scale.y = bare ? lid : max(lid, 1);
     // A ghost has no skin to make lids of, and cut without them its eyes look bitten: they stay whole and only get lower.
     if (ghost) look = { ...look, tall: look.tall * (1 - 0.4 * look.lid), lid: 0, low: 0, slant: 0 };
     this.stretch(look, ghost ? 0.6 : 1);

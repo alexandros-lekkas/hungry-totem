@@ -26,12 +26,12 @@ describe.each([3, 8])('island %i', (map) => {
       if (free(x, y, z, 0.35)) spots.push([x, y, z]);
     }
   });
-  it.each([['first', true], ['third', false]] as const)('stays in the open, %s person', (_, first) => {
+  it.each([['first person', true, -1], ['third person', false, -1], ['third person with a musket', false, 0]] as const)('stays in the open, %s', (_, first, carry) => {
     expect(spots.length).toBe(40);
     const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
     const eye = new Eye(cam);
     for (const [x, y, z] of spots) {
-      const world = { players: [stand(x, z, y)] } as unknown as World;
+      const world = { players: [{ ...stand(x, z, y), carry }], items: [{ kind: 'musket' }] } as unknown as World;
       eye.begin();
       for (let i = 0; i < 120; i++) {
         const pose = { yaw: (i / 120) * Math.PI * 2, pitch: Math.sin(i / 9) * 0.5, first };

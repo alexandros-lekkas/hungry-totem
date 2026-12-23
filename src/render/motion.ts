@@ -12,6 +12,8 @@ import { PERSON, Pose, angleBetween } from '../sim/move';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
 import { Acting } from './emotes';
 import type { Frame } from './outfits';
+import { WAKES } from '../sim/musket';
+import { dazed, gunArms, kneel } from './gunpose';
 
 const { sin, cos, abs, min, max, hypot, exp, PI } = Math;
 const TAU = PI * 2;
@@ -190,8 +192,9 @@ const WAYS: Record<string, Row12[]> = {
     [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.02, 0.24, 0.04, 0.07, 0.03],
     [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
     [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
-    // An easy jog, which is what this speed takes on legs this short.
-    [4, 1.82, 0.27, 0.085, 0.02, 0.17, 0.3, -0.32, 0.88, 0.09, 0.25, 0.06],
+    // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
+    [4, 1.82, 0.27, 0.08, 0.024, 0.08, 0.3, -0.24, 0.66, 0.09, 0.2, 0.045],
+    [5, 2.12, 0.21, 0.1, 0.032, 0.095, 0.33, -0.25, 0.68, 0.1, 0.21, 0.045],
     // Flat out: longer, folded knees, elbows up.
     [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
   ],
@@ -199,21 +202,21 @@ const WAYS: Record<string, Row12[]> = {
   fisherman: [
     [0, 0.7, 0.64, 0.05, 0.01, 0, 0.05, 0.02, 0.18, 0.04, 0.06, 0.08],
     [1.2, 1.05, 0.56, 0.05, 0.018, 0.005, 0.12, 0.02, 0.2, 0.06, 0.1, 0.08],
-    [2.77, 1.7, 0.27, 0.065, 0.04, 0.035, 0.17, 0.02, 0.24, 0.09, 0.15, 0.08],
+    [3.42, 2.08, 0.235, 0.088, 0.052, 0.04, 0.18, 0.02, 0.25, 0.095, 0.16, 0.08],
     [4.3, 2.6, 0.195, 0.125, 0.065, 0.21, 0.36, 0, 0.72, 0.11, 0.2, 0.12],
   ],
   // Glides. Nothing above the waist gives the steps away.
   clown: [
     [0, 0.7, 0.64, 0.03, 0.0, 0, 0.05, 0, 0.3, 0.03, 0.03, 0.0],
     [1.2, 1.05, 0.56, 0.035, 0.016, 0.0, 0.1, 0, 0.3, 0.06, 0.06, 0.0],
-    [2.77, 1.5, 0.3, 0.065, 0.036, 0.005, 0.12, 0, 0.3, 0.1, 0.17, 0.0],
+    [3.42, 1.8, 0.24, 0.075, 0.048, 0.01, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
     [4.3, 2.5, 0.195, 0.1, 0.06, 0.28, 0.15, 0, 0.3, 0.12, 0.24, 0.02],
   ],
   // A long low lope.
   hermit: [
     [0, 0.75, 0.62, 0.05, 0.035, 0.02, 0.06, 0.06, 0.3, 0.05, 0.08, 0.2],
     [1.2, 1.1, 0.54, 0.06, 0.045, 0.03, 0.14, 0.06, 0.32, 0.07, 0.13, 0.2],
-    [2.77, 1.92, 0.26, 0.09, 0.072, 0.09, 0.25, 0.04, 0.38, 0.12, 0.22, 0.21],
+    [3.42, 2.25, 0.21, 0.105, 0.088, 0.1, 0.26, 0.04, 0.39, 0.125, 0.23, 0.21],
     [4.3, 2.95, 0.175, 0.145, 0.11, 0.26, 0.36, 0.02, 0.55, 0.15, 0.28, 0.25],
   ],
 };
@@ -345,6 +348,12 @@ export class Motion {
   toss = 9;
   /** What was thrown was small, with one hand. */
   overarm = false;
+  /** Shot: down on one knee. */
+  private floored = false;
+  /** What is carried is the musket (musket.ts). */
+  gun = false;
+  /** What the arms are doing. */
+  get busy(): string { return this.arms; }
   /** Both hands are on the weapon. */
   twoHanded = false;
   /** Half the width of what is carried. */
@@ -522,7 +531,7 @@ export class Motion {
     const speed = hypot(ahead, side);
     this.spinning += (clamp(angleBetween(this.lastYaw, p.yaw) / max(dt, 0.004), -12, 12) - this.spinning) * ease(14, dt);
     this.lastYaw = p.yaw;
-    this.run += (clamp((speed - 1.2) / (g.top - 1.2), 0, 1) - this.run) * ease(12, dt);
+    this.run += (clamp((speed - 1.2) / (g.top - 1.2), 0, 1) ** 1.8 - this.run) * ease(12, dt);
     this.going += (min(1, speed / 0.9) - this.going) * ease(13, dt);
     const { run, going } = this;
     const still = 1 - going;
@@ -607,6 +616,8 @@ export class Motion {
     else if (p.pose === Pose.swim) mode = 'swim';
     else if (p.pose === Pose.dive) mode = 'dive';
     else if (p.pose === Pose.slide) mode = 'slide';
+    // Shot by a friend: first sits there for a moment.
+    else if (!this.killer && p.stun > 0.2 && p.grounded) mode = 'ground';
     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
     else if (!grounded && this.air > 0.03) mode = 'air';
     this.acting.follow(p, dt);
@@ -760,7 +771,7 @@ export class Motion {
     if (mode === 'ground') this.reachDown(dt);
     if (this.killer) this.clear(p, root, dt);
     this.tall = clamp(1 + (mode === 'loose' ? 0 : -dip * 0.35) + this.breath(time) * (0.006 + 0.012 * this.pant), 0.88, 1.06);
-    const shut = p.status === 'down' ? 0.4 : loose ? 0.18 : p.stun > 0 || abs(hitP) + abs(hitR) > 0.12 ? 0.35 : mood.act === 'lose' ? 0.55
+    const shut = p.status === 'down' ? 0.4 : loose ? 0.18 : this.killer && p.stun > WAKES ? 0.03 : p.stun > 0 || abs(hitP) + abs(hitR) > 0.12 ? 0.35 : mood.act === 'lose' ? 0.55
       : sin(time * 0.83 + p.id * 1.9) > 0.988 ? 0.08 : quick ? 0.72 : 1 + 0.16 * this.fear - 0.15 * tired;
     this.lid += (shut - this.lid) * ease(26, dt);
     this.trail(pushA, pushS, ahead, side, p.vy, dt, loose);
@@ -893,7 +904,7 @@ export class Motion {
     w[C.nr] = roll * 0.2 - shift * 0.025;
     if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
 
-    const fast = step(3, 4.2, this.pace);
+    const fast = step(3.55, 4.2, this.pace);
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
       // An arm swings with the other leg, a little late, and the forearm later still.
@@ -1008,7 +1019,7 @@ export class Motion {
     if (moving) this.cyc = frac(this.cyc + turnRate);
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
-    const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.2, 6.4, this.pace));
+    const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(5.2, 6.6, this.pace));
     const kneel = p.hold > 0 && p.role !== 'killer';
     // Nobody stands with both feet in line for long: now and then one of them finds a new place.
     const turnOut = moving || kneel || this.fear > 0.3 ? 0 : 1;
@@ -1940,7 +1951,7 @@ export class Motion {
 
   // --- Hands and hitting ------------------------------------------------------------------------------------
 
-  private hand(s: number, x: number, y: number, z: number): void {
+  hand(s: number, x: number, y: number, z: number): void {
     const h = s ? C.rx : C.lx;
     this.want[h] = x;
     this.want[h + 1] = y;
@@ -1984,6 +1995,8 @@ export class Motion {
           return thrown ? 'cast' : 'swing';
         }
       }
+      this.floored = p.stun > 0.8 || (this.floored && p.stun > 0.2);
+      if (this.floored) return kneel(this, f.waist, p, n, time, this.clown);
       if (p.stun > 0.3 || (this.arms === 'stun' && p.stun > 0.05)) {
         // Sees stars.
         const c = time * 3.1;
@@ -2008,6 +2021,7 @@ export class Motion {
         return 'stun';
       }
     }
+    if (!this.killer && p.stun > 0.17) return dazed(this, f.waist, p, n, time);
     if (snared) {
       const tug = max(0, sin(time * 6.5));
       w[C.hp] += 0.35;
@@ -2070,6 +2084,7 @@ export class Motion {
       w[C.el] = w[C.er] = 0.9;
       return 'grip';
     }
+    if (p.carry >= 0 && this.gun && !this.killer) return gunArms(this, p, n, run, time, beatUp * 0.014 + this.breath(time) * 0.004);
     if (p.carry >= 0) {
       const talk = mood.act === 'talk' ? 1 : 0;
       const nod = talk * max(0, sin(time * 3.1)) * 0.12;

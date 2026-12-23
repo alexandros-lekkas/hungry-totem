@@ -6,7 +6,7 @@
  * your own screen does not show. Bushes and other hiding places never hold any animals either.
  */
 import * as THREE from 'three';
-import { Pose } from '../sim/move';
+import { Pose, RUNS } from '../sim/move';
 import type { Player, World } from '../sim/game';
 import {
   BLOCKS, BOAT, DECOR, HIDING_SPOTS, LAMPS, LAVA, MAP, PIER, PIER_SIZE, PLACES, ROOFS, STREAMS,
@@ -174,7 +174,7 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
   const [who, d] = nearest(a, noticed);
   // One that runs sets off its neighbours, a moment later.
   const caught = a.alarm > 0 && (a.alarm -= dt) <= 0;
-  const bolt = who && (caught || d < 1.5 || (who.speed > 5 && d < 6.5) || (who.killer && d < 10));
+  const bolt = who && (caught || d < 1.5 || (who.speed > RUNS && d < 6.5) || (who.killer && d < 10));
   const still = a.still > 0.5;
   let go = 0;
   let [left, right] = [0.12 + 0.1 * sin(time * 1.3 + a.seed * 9), 0.2 + 0.12 * sin(time * 1.1 + a.seed * 5)];
@@ -324,7 +324,7 @@ function owl(a: Animal, { you, dt, time, dice }: Watch): void {
     a.wait = 1.5 + dice() * 4;
   }
   const near = smooth((7 - d) / 3);
-  const puff = you.speed > 5 && d < 11 ? 1 : 0;
+  const puff = you.speed > RUNS && d < 11 ? 1 : 0;
   a.fuss += (puff - a.fuss) * ease(puff ? 9 : 0.9, dt);
   const fuss = a.fuss * (1 - a.still);
   const glare = you.lamp ? smooth((9 - d) / 4) : 0;
@@ -371,10 +371,10 @@ function parrot(a: Animal, { you, before, dt, time, dice }: Watch): void {
   a.deep += (duck - a.deep) * ease(16, dt);
   a.y = a.home.y + a.stride - a.deep * 0.06;
   const trot = copy * clamp(before.speed / 4, 0, 1.6);
-  const step = time * (before.speed > 5 ? 22 : 14);
+  const step = time * (before.speed > RUNS ? 22 : 14);
   a.spring(1, a.still > 0.5 ? a.joints[0] : a.way, 320, 21, dt);
   a.spring(2, (d < 10 ? 0.15 : 0) + duck * 0.3 + trot * 0.2 * sin(step), 200, 16, dt);
-  a.spring(3, a.stride > 0 ? 1.1 + sin(time * 45) * 0.5 : before.speed > 5 ? copy * 0.22 : 0, 260, 17, dt);
+  a.spring(3, a.stride > 0 ? 1.1 + sin(time * 45) * 0.5 : before.speed > RUNS ? copy * 0.22 : 0, 260, 17, dt);
   a.bend(6, a.stride > 0 ? 0.8 : sin(time * 0.9 + a.seed * 9) * 0.1 - trot * 0.12 * sin(step) + duck * 0.35, ease(18, dt));
   a.y += trot * 0.04 * abs(sin(step * 0.5));
   a.roll = trot * 0.17 * sin(step * 0.5);
@@ -394,14 +394,14 @@ function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
     // Head sunk right down on its back.
     [turn, nod, shut] = [a.seed > 0.5 ? 1.2 : -1.2, 0.34, 1];
     tall = 0.84 + sin(time * 1.4 + a.seed * 9) * 0.025;
-    if (level && d < (who.speed > 5 ? 10 : 7.5)) a.become('awake', 1.6 + dice());
+    if (level && d < (who.speed > RUNS ? 10 : 7.5)) a.become('awake', 1.6 + dice());
   } else if (a.state === 'awake') {
     if (who) turn = clamp(wrap(atan2(who.x - a.x, who.z - a.z) - a.yaw), -2.4, 2.4);
     nod = 0.12;
     // It leans to look at you, then shuffles on the spot.
     tall = 1.06;
     a.roll = sin(a.t * 9) * 0.07 * max(0, 1 - a.t);
-    if (level && a.still < 0.5 && (d < 1.9 || (d < 3 && a.t > 1.2) || (d < 6.5 && who.speed > 5 && a.t > 0.25) || (who.killer && d < 12))) a.become('crouch', 0.24);
+    if (level && a.still < 0.5 && (d < 1.9 || (d < 3 && a.t > 1.2) || (d < 6.5 && who.speed > RUNS && a.t > 0.25) || (who.killer && d < 12))) a.become('crouch', 0.24);
     else if (d > 7 && a.t > a.wait + 2) a.become('idle');
   } else if (a.state === 'crouch') {
     // Down first, then up.
@@ -523,9 +523,9 @@ function frog(a: Animal, w: Watch, pads: Animal[], mates: Animal[], ripple: (x: 
     const y = wet ? a.next + swell(a.x, a.z, time) - 0.19 - a.still * 0.12 - (a.t < 1.6 ? 0.2 * smooth((1.6 - a.t) / 0.7) : 0) : seat ? seat.y + 0.03 : landHeight(a.x, a.z);
     a.y += (y - a.y) * ease(wet ? 6 : 30, dt);
     // Dazzled by a lantern, it only turns to stare, until you nearly step on it.
-    const dazed = who?.lamp && who.speed < 5 && d < 6;
+    const dazed = who?.lamp && who.speed < RUNS && d < 6;
     if (dazed && a.still < 0.5) a.yaw += clamp(wrap(atan2(who.x - a.x, who.z - a.z) - a.yaw), -1, 1) * ease(3, dt);
-    const scared = who && d < (dazed ? 1.5 : who.speed > 5 ? 5 : 2.8) && (a.still < 0.05 || d < 1.4);
+    const scared = who && d < (dazed ? 1.5 : who.speed > RUNS ? 5 : 2.8) && (a.still < 0.05 || d < 1.4);
     tall = tall * (1 - a.still * 0.24);
     if (scared && a.speed <= 0) {
       a.speed = 2;
@@ -596,7 +596,7 @@ function rat(a: Animal, { noticed, dt, time, dice }: Watch): void {
   const line = a.to.clone().sub(a.from);
   const long = max(0.1, hypot(line.x, line.z));
   const lit = level && who.lamp && d < 5.5;
-  const bolt = level && (d < 2.2 || (who.speed > 5 && d < 7) || (lit && a.fuss > 0.7) || (who.killer && d < 10));
+  const bolt = level && (d < 2.2 || (who.speed > RUNS && d < 7) || (lit && a.fuss > 0.7) || (who.killer && d < 10));
   let go = 0;
   let sit = 0;
   a.fuss = lit && a.state === 'stare' ? a.fuss + dt : a.state === 'gone' ? 0 : a.fuss;
@@ -726,7 +726,7 @@ function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void 
       // Tips its head to one side now and then, thinking about you.
       a.bend(7, clamp((a.y - you.y - 1) / max(3, d), 0, 0.6), ease(5, dt));
     }
-    if (a.state === 'idle' && a.still < 0.5 && (a.t > a.wait || d < 5 || (you.speed > 5 && d < 15 && a.t > 0.8)) && abs(time - swung) > 1.6) {
+    if (a.state === 'idle' && a.still < 0.5 && (a.t > a.wait || d < 5 || (you.speed > RUNS && d < 15 && a.t > 0.8)) && abs(time - swung) > 1.6) {
       // Keeps its distance, but does not like to lose sight of you.
       let low = Infinity;
       for (const n of here.next) {
@@ -1308,7 +1308,7 @@ export class Creatures {
     this.hush -= dt;
     if (this.hush < 0) {
       for (const p of w.noticed) {
-        if (p.speed < 5) continue;
+        if (p.speed < RUNS) continue;
         const tree = this.roosts.find((r) => r.rest < time && hypot(r.x - p.x, r.z - p.z) < 11 && abs(wrap(atan2(r.x - p.x, r.z - p.z) - p.aim)) < 0.9);
         if (!tree) continue;
         tree.rest = time + 120;

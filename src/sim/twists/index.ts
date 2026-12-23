@@ -31,7 +31,7 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
   if (name === 'rowboat') return { name, yaw: 0, run: 0, comes: 0, push: 0, floats: 0, left: 0, rower: -1 };
   if (name === 'beast') return { name, mode: 'sleep', since: 0, to: { x: 0, z: 0 }, speed: 0, yaw: 0 };
   if (name === 'parrots') return { name, trees: [], on: 0, from: 0, since: 0 };
-  items.push({ id: items.length, kind: 'cake', x: 0, y: 0, z: 0, q: UPRIGHT, holder: GONE, thrower: -1, hot: 0, lost: 0, fake: false, stuck: 0 });
+  items.push({ id: items.length, kind: 'cake', x: 0, y: 0, z: 0, q: UPRIGHT, holder: GONE, thrower: -1, hot: 0, lost: 0, fake: false, stuck: 0, loaded: false });
   return { name, lands: 0, open: 0 };
 }
 

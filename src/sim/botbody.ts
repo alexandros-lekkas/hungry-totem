@@ -309,6 +309,8 @@ export class Body {
     this.spin += clamp(speed - this.spin, -jerk, jerk);
     input.yaw = p.aim + this.spin * FLAT;
     input.pitch = o.pitch;
+    // Aiming a musket it looks along the barrel, not past its shoulder.
+    if (p.fuse > 0) input.first = true;
   }
 
   private dive = 0;

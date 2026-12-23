@@ -14,6 +14,7 @@ import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
+import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
 import { Prowl, bound, unarmed } from './prowl';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -29,7 +30,7 @@ export const TICK = 1 / 60;
 export const MAX_PLAYERS = 8;
 export const PART_KINDS = ['fuel can', 'battery', 'propeller'] as const;
 export type PartKind = (typeof PART_KINDS)[number];
-export type ItemKind = PartKind | 'coconut' | 'fish' | 'bandage' | 'totem' | 'snare' | 'cake';
+export type ItemKind = PartKind | 'coconut' | 'fish' | 'bandage' | 'totem' | 'snare' | 'cake' | 'musket' | 'powder';
 export type KillerLook = 'fisherman' | 'clown' | 'hermit';
 
 export interface Player extends Mover {
@@ -45,6 +46,9 @@ export interface Player extends Mover {
   cooldown: number;
   bleed: number;
   hold: number;
+  /** Powder horns in the pocket, and how long this one has been loading the musket. */
+  powder: number;
+  ram: number;
   /** Counts punches and swings, so everyone sees each one. */
   swings: number;
   /** Seconds until this player's trick works again: hook, snare, joke, whisper or boo. */
@@ -78,6 +82,8 @@ export interface Item extends Vec2 {
   fake: boolean;
   /** What still holds a part where it lies: blows for a lock, seconds of pulling for a jam. */
   stuck: number;
+  /** The musket: a ball is in it. */
+  loaded: boolean;
 }
 
 export const ON_GROUND = -1;
@@ -92,18 +98,20 @@ export type GameEvent =
   | { type: 'ping'; x: number; z: number; why: PingWhy }
   /** The fisherman's hook: from his hand to where it stopped, and who it caught, or -1. */
   | { type: 'hook'; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: number }
+  /** A musket shot: from the eyes of who fired to where the ball stopped, and who it hit, or -1. */
+  | { type: 'shot'; by: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: number }
   | { type: 'sound'; name: SoundName; x: number; z: number }
   | { type: 'news'; text: string }
   /** Only once the match is over. */
   | { type: 'end'; lines: string[]; last: string };
 /** Only the killer is told of a 'reveal'. */
-export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo';
+export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot';
 export type SoundName =
   | 'hit' | 'swing' | 'throw' | 'thud' | 'eat' | 'yell' | 'pickup' | 'install'
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
   | 'rattle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
-  | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic';
+  | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -259,6 +267,7 @@ export class Game {
   /** How long the boat has been whole. */
   private whole = 0;
   private twists = new Twists(this, () => this.rng());
+  readonly musket = new Musket();
 
   /** Guests are told `map` but never `seed`, which would give the roles away. */
   constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName) {
@@ -285,6 +294,7 @@ export class Game {
     if (twist) this.world.twist = firstTwist(twist, this.world.items);
     this.world.nests = firstNests(this.world);
     this.placePlayers();
+    Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
     this.physics = new Physics(this.world.props, this.world.items, players);
     setMovable(looseSolids(this.world));
     if (chance) this.rng = chance;
@@ -309,7 +319,7 @@ export class Game {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot,
+      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot,
     };
   }
 
@@ -340,14 +350,15 @@ export class Game {
     return { x: place.x, z: place.z, y: floorAt(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3).y };
   }
 
+  private thing(kind: ItemKind, at: Vec2 & { y: number }, id = this.world.items.length): Item {
+    return { id, kind, x: at.x, z: at.z, y: at.y + 0.1, q: UPRIGHT, holder: ON_GROUND, thrower: -1, hot: 0, lost: 0, fake: false, stuck: 0, loaded: false };
+  }
+
   private scatterItems(parts: number): Item[] {
     const items: Item[] = [];
     const add = (kind: ItemKind, place: Vec2, reach: number) => {
       const s = this.spotNear(place, reach);
-      items.push({
-        id: items.length, kind, ...s, y: s.y + 0.1, q: UPRIGHT, holder: ON_GROUND, thrower: -1, hot: 0, lost: 0, fake: false,
-        stuck: kind === 'fuel can' ? LOCK : kind === 'propeller' ? JAM : 0,
-      });
+      items.push({ ...this.thing(kind, s, items.length), stuck: kind === 'fuel can' ? LOCK : kind === 'propeller' ? JAM : 0 });
     };
     // Worth a trip, but not to the other end of the island and back.
     const out = PLACES.filter((p) => p !== DOCK && p !== CAMP && dist(p, DOCK) > 60).sort((a, b) => dist(a, DOCK) - dist(b, DOCK));
@@ -434,7 +445,10 @@ export class Game {
     const falling = p.vy;
     const pose = p.pose;
     const tapped = input.jump && !p.jumpHeld;
+    const { fuse } = p;
     movePlayer(p, input, TICK, this.world.bloodMoon, this.frozen(p));
+    if (fuse > 0 && p.fuse < 0) this.shoot(p, input);
+    if (p.fuse) p.tilt = input.pitch;
     if (falling < -5 && p.vy > 8) this.sound('bounce', p);
     // A long drop knows no mercy.
     if (falling < -19 && p.grounded && p.pose !== Pose.swim && p.status === 'up') this.topple(p, 0.9, p.vx, 3, p.vz);
@@ -520,6 +534,7 @@ export class Game {
     setMovable(looseSolids(w));
     this.flyingThings(dt);
     for (const p of w.players) this.recover(p, dt);
+    this.musket.step(w);
     this.emotes.step(w.players, w.time);
     if (w.phase !== 'play') return;
 
@@ -574,7 +589,7 @@ export class Game {
     this.physics.standUp(p.id);
     // Face the way the body fell.
     const [x, y, z, qw] = p.q;
-    p.yaw = Math.atan2(2 * (x * z + qw * y), 1 - 2 * (x * x + y * y));
+    p.yaw = (p.stun > 0.5 ? this.musket.blame.get(p.id) : undefined) ?? Math.atan2(2 * (x * z + qw * y), 1 - 2 * (x * x + y * y));
     p.y = Math.max(p.y, floorAt(p.x, p.z, p.y + 0.3, 0.3).y);
     p.vx *= 0.5;
     p.vz *= 0.5;
@@ -619,10 +634,13 @@ export class Game {
       this.rattle.set(p.id, left <= 0 ? 0.8 : left);
       if (left <= 0) this.sound('rattle', p);
     }
+    const loading = this.musket.load(this.world, p, dt);
+    if (loading) this.sound(loading, p);
     if (p.status === 'down') {
       p.bleed -= dt;
       if (p.bleed <= 0) {
         p.status = 'ghost';
+        this.spill(p);
       }
     }
   }
@@ -656,7 +674,10 @@ export class Game {
     const wait = input.act && !full ? 0.15 : (this.eager.get(p.id) ?? 0) - TICK;
     this.eager.set(p.id, p.cooldown > 0 || p.pose === Pose.dive || p.pose === Pose.slide ? wait : 0);
     if ((input.act || (wait > 0 && !full)) && p.pose !== Pose.dive && p.pose !== Pose.slide) {
-      if (p.carry >= 0) this.release(p, Math.cos(input.pitch) * 11, 3 - Math.sin(input.pitch) * 11);
+      if (gunOf(w, p) && p.role !== 'killer') {
+        if (light(w, p, input)) this.sound('fuse', p);
+        else if (input.act && p.fuse === 0) this.sound('empty', p);
+      } else if (p.carry >= 0) this.release(p, Math.cos(input.pitch) * 11, 3 - Math.sin(input.pitch) * 11);
       else if (!full && p.grip < 0 && p.cooldown <= 0) {
         if (masked(p)) {
           // Out of the borrowed face first, and the blow follows by itself: 0.4 s from the puff to the hit.
@@ -979,6 +1000,9 @@ export class Game {
     } else if (isFood(near)) {
       p.food++;
       near.holder = GONE;
+    } else if (near.kind === 'powder') {
+      p.powder++;
+      near.holder = GONE;
     } else {
       near.holder = p.id;
       p.carry = near.id;
@@ -990,6 +1014,7 @@ export class Game {
     if (item.kind === 'snare') return false;
     if (item.kind === 'bandage') return p.role !== 'killer' && p.hp < 3;
     if (isFood(item)) return p.food < 3;
+    if (item.kind === 'powder') return p.role !== 'killer' && p.powder < 1;
     if (isPart(item) && (p.role === 'killer' || item.stuck > 0)) return false;
     return p.carry < 0;
   }
@@ -997,6 +1022,7 @@ export class Game {
   private release(p: Player, push: number, lift: number): void {
     const item = this.world.items[p.carry];
     p.carry = -1;
+    p.fuse = 0;
     this.launch(item, p, push, lift);
   }
 
@@ -1137,7 +1163,7 @@ export class Game {
       w.belly = 10;
       p.safe = 2;
       this.sound('bite', p);
-      this.floor(by, 2.4, ((by.x - p.x) / d) * 7, 5, ((by.z - p.z) / d) * 7);
+      if (!this.musket.firm(w)) this.floor(by, 2.4, ((by.x - p.x) / d) * 7, 5, ((by.z - p.z) / d) * 7);
       return;
     }
     p.safe = 2.6;
@@ -1184,6 +1210,8 @@ export class Game {
       if (i.y < -0.5) {
         // Lost at sea. It washes up somewhere else.
         i.lost = 6;
+        // Wet powder.
+        i.loaded = false;
         this.physics.takeItem(i.id);
         this.sound('splash', i);
         continue;
@@ -1241,9 +1269,47 @@ export class Game {
     this.sound('hit', p);
     if (p.role !== 'killer' && (this.steady.get(p.id) ?? 0) <= 0) return this.topple(p, Math.min(0.9, heavy * 0.5), vx * 0.5, 3, vz * 0.5);
     if (p.role === 'killer' && (this.steady.get(p.id) ?? 0) <= 0) return this.floor(p, heavy, vx * 0.45, 3, vz * 0.45);
-    p.stun = p.role === 'killer' ? 0.5 : 0.15;
+    p.stun = Math.max(p.stun, p.role === 'killer' ? 0.5 : 0.15);
     p.vx += vx * 0.3;
     p.vz += vz * 0.3;
+  }
+
+  /** The musket goes off. Whoever is in the way is out for a moment, friend or not. It costs no heart. */
+  private shoot(p: Player, input: Input): void {
+    const gun = gunOf(this.world, p);
+    if (!gun?.loaded) return;
+    gun.loaded = false;
+    const { from, to, hit } = this.musket.fire(this.world, p, input);
+    this.events.push({ type: 'shot', by: p.id, x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, hit });
+    this.ping(p, 'shot');
+    const q = this.world.players[hit];
+    if (!q) return;
+    const [sin, cos] = [Math.sin(p.aim), Math.cos(p.aim)];
+    if (q.role !== 'killer') {
+      this.topple(q, FLAT, sin * 6, 4, cos * 6);
+      q.stun = FLOORED;
+      this.musket.blame.set(q.id, Math.atan2(-sin, -cos));
+      this.unmask(q, p);
+    } else if ((this.steady.get(q.id) ?? 0) <= 0) {
+      // Down on one knee, whatever he was doing.
+      this.steady.set(q.id, KNEEL + HARDENED);
+      this.musket.struck = this.world.time;
+      if (q.grip >= 0) this.letGo(q, undefined, false);
+      if (q.carry >= 0) this.release(q, 1.5, 2);
+      this.hook = undefined;
+      q.windup = 0;
+      q.stun = KNEEL;
+      q.vx = sin * 3;
+      q.vz = cos * 3;
+    }
+  }
+
+  /** The dead keep no powder. */
+  private spill(p: Player): void {
+    for (; p.powder > 0; p.powder--) {
+      const horn = this.world.items.find((i) => i.kind === 'powder' && i.holder === GONE);
+      if (horn) this.putDown(horn, p);
+    }
   }
 
   // --- The totem ---------------------------------------------------------------
@@ -1454,7 +1520,7 @@ export class Game {
     });
     const { killer } = this;
     if (!killer || killer.limp > 0 || dist(killer, p) > 5) return;
-    killer.stun = Math.max(killer.stun, 0.7);
+    if (!this.musket.firm(this.world)) killer.stun = Math.max(killer.stun, 0.7);
     killer.windup = 0;
     // Guarding a friend earns the way back.
     if (!this.world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < GUARD)) return;

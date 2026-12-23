@@ -47,11 +47,11 @@ const PLAYER: Table<Player> = {
   stun: 1000, hiding: 1, carry: 1, grip: 1, heldBy: 1, grounded: FLAG, face: 100, pose: 1, poseTime: 100, ledge: 1000, limp: 100, q: TURN,
   hp: 1, food: 1, lantern: FLAG, safe: 10, windup: 100, hold: 100, swings: 1,
   stamina: mine(100), tired: mine(FLAG), rest: mine(100), coyote: mine(1000), buffer: mine(1000), jumpHeld: mine(FLAG), cooldown: mine(100), bleed: mine(10),
-  trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100, guise: 1, bored: mine(100), under: 100, here: FLAG,
+  trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100, fuse: 1, powder: 1, ram: 100, guise: 1, bored: mine(100), under: 100, here: FLAG,
 };
 const ITEM: Table<Item> = {
   id: SECRET, kind: TEXT, x: 100, y: 100, z: 100, q: TURN, holder: 1, hot: 1, lost: 1,
-  thrower: SECRET, fake: SECRET, stuck: 10,
+  thrower: SECRET, fake: SECRET, stuck: 10, loaded: FLAG,
 };
 const PROP: Table<Prop> = { kind: TEXT, x: 100, y: 100, z: 100, q: TURN };
 
@@ -62,6 +62,7 @@ const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, ove
   sound: () => true,
   news: () => true,
   hook: () => true,
+  shot: () => true,
   end: (_e, _viewer, over) => over,
 };
 export const mayHear = (e: GameEvent, viewer: Player | undefined, world: World) => EVENTS[e.type]?.(e, viewer, world.phase === 'over') ?? false;

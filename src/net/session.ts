@@ -5,6 +5,7 @@ import { mix } from '../sim/exact';
 import { buildIsland, setMovable } from '../sim/island';
 import { dragged, jostle } from '../sim/move';
 import { looseSolids, type TwistName } from '../sim/twists';
+import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
 import { saveGame, type Saved } from '../sim/save';
 import {
@@ -105,6 +106,7 @@ export class HostSession implements Session {
     if (match) this.match = match;
     this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist);
     this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);
+    this.game.musket.late.clear();
     this.world = structuredClone(this.game.world);
     this.info = JSON.stringify(packInfo(this.game.world));
     for (const [peer, seat] of peers) this.connect(peer, seat);
@@ -158,6 +160,7 @@ export class HostSession implements Session {
   mind(seat: number): void {
     if (this.ended || !this.game.world.players[seat]) return;
     this.game.leave(seat);
+    this.game.musket.late.delete(seat);
     if (!this.bots.minded.has(seat)) this.bots.minded.set(seat, this.game.world.time);
   }
 
@@ -246,6 +249,8 @@ export class HostSession implements Session {
   private drive(remote: Remote): void {
     const p = this.game.world.players[remote.seat];
     const { queue } = remote;
+    // How old the picture is they aim at: what they have not answered yet, and what they are shown in the past.
+    this.game.musket.late.set(remote.seat, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + 4);
     const now = performance.now();
     remote.credit = Math.min(remote.credit + (now - remote.paid) / TICK_MS, QUEUE_MOST);
     remote.paid = now;
@@ -423,7 +428,9 @@ export class GuestSession implements Session {
     const { self } = this;
     // Caught in a snare, as in game.ts.
     if (self.snared > 0) self.stun = Math.max(self.stun, Math.min(self.snared, 0.15));
-    movePlayer(self, unpackInput(keys), TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
+    const input = unpackInput(keys);
+    movePlayer(self, input, TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
+    light(this.newest, self, input);
     // What others do to me, as far as I can see them: pulling me along, or being in the way. They themselves stay where they are.
     const { players } = this.newest;
     if (self.heldBy >= 0 && self.status === 'up' && players[self.heldBy]) dragged(self, players[self.heldBy], TICK);

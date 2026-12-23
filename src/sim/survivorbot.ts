@@ -1,7 +1,7 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
-import { angleBetween, reach } from './move';
+import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN } from './gimmick';
 import { clearWalk, open } from './path';
 import { Body, angleTo, type Goal } from './botbody';
@@ -9,6 +9,7 @@ import type { Bots, Brain, Haunt } from './bots';
 import { nearestFirst } from './killerbot';
 import { Fixer } from './fixerbot';
 import { fanOf, type Fan } from './twists/fans';
+import { Gunner } from './gunnerbot';
 import { Tracker } from './trackerbot';
 
 type Job =
@@ -43,6 +44,7 @@ const SMALL = new Set(['explore', 'follow', 'feed']);
 export class SurvivorBrain implements Brain {
   readonly body: Body;
   private readonly fixer: Fixer;
+  private gunner: Gunner;
   private readonly tracker: Tracker;
   readonly fan?: Fan;
   job?: Job;
@@ -119,6 +121,7 @@ export class SurvivorBrain implements Brain {
     this.tracker = new Tracker(bots, p, this.body, this.known);
     this.nerve = rng();
     this.calm = rng();
+    this.gunner = new Gunner(bots, p, this.body, this.known, this.calm);
     this.social = rng();
     this.greedy = rng();
     this.fan = fanOf(bots, p, this.body, this.greedy);
@@ -174,11 +177,18 @@ export class SurvivorBrain implements Brain {
     }
     this.lamp();
     if (p.hiding >= 0) return this.hidden();
+    if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
     if (this.danger()) return;
     if (this.untie()) return;
     if (this.wary()) return;
     if (p.role === 'traitor') this.whisper();
+    if (this.gunner.loads(this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'load');
     this.work();
+  }
+
+  /** A traitor with a musket, a friend close to the killer, and the best excuse there is. */
+  private wicked(): boolean {
+    return this.p.role === 'traitor' && !this.p.caught && this.due;
   }
 
   // --- Eyes, ears and memory -----------------------------------------------------------
@@ -231,7 +241,7 @@ export class SurvivorBrain implements Brain {
       } else {
         this.notice = Math.max(0, Math.min(1, this.notice) - 0.04);
         // Boots behind you, and you can hear from which side.
-        if (this.world.killerWait <= 0 && k.grounded && d < (k.speed > 4.5 ? 13 : k.speed > 1.5 ? 7.5 : 0) && bots.chance(0.1 + this.calm * 0.1)) {
+        if (this.world.killerWait <= 0 && k.grounded && d < (runs(k) ? 13 : k.speed > 1.5 ? 7.5 : 0) && bots.chance(0.1 + this.calm * 0.1)) {
           this.notice = 1;
           const off = d * 0.15;
           this.threat = { x: k.x + bots.range(-off, off), z: k.z + bots.range(-off, off), y: k.y, vx: k.vx, vz: k.vz, aim: k.aim, seen: this.now };
@@ -256,7 +266,7 @@ export class SurvivorBrain implements Brain {
     for (const i of this.world.items) {
       const seenAt = this.known.get(i.id);
       if (i.holder === ON_GROUND && i.lost <= 0) {
-        const far = isPart(i) ? 21 : i.kind === 'totem' ? 24 : 12;
+        const far = isPart(i) ? 21 : i.kind === 'totem' ? 24 : i.kind === 'musket' ? 20 : 12;
         if (dist(i, p) < 1.8 || bots.sees(p, i, far, 1)) {
           this.known.set(i.id, { x: i.x, z: i.z, y: i.y });
           continue;
@@ -377,7 +387,7 @@ export class SurvivorBrain implements Brain {
       const held = this.world.items[p.carry];
       // A totem that sounds well fed looks after whoever holds it.
       const safe = held.kind === 'totem' && this.world.belly > 52 + (1 - this.calm) * 12;
-      if (!safe) {
+      if (!safe && !this.gunner.armed) {
         this.known.set(held.id, { x: p.x, z: p.z, y: p.y });
         o.press.push('drop');
       }
@@ -480,7 +490,7 @@ export class SurvivorBrain implements Brain {
     o.to = to;
     o.stop = spot >= 0 ? 1.2 : 0.8;
     o.shun = d < 14 ? { x: t.x, z: t.z } : undefined;
-    const close = Math.hypot(t.vx, t.vz) > 5 ? 17 : 11;
+    const close = Math.hypot(t.vx, t.vz) > RUNS ? 17 : 11;
     o.run = d < close && (gone < 2.5 || p.stamina > 40);
     // A look over the shoulder.
     if (o.look === undefined && this.now > this.lookBack) {
@@ -752,6 +762,10 @@ export class SurvivorBrain implements Brain {
     this.leaving = false;
     if (doing === 'night') return undefined;
     if (this.allowed('night') && this.fan?.wants()) return { do: 'night' };
+    // Loaded, it is worth more next to whoever carries a part.
+    const ward = guest ? undefined : this.gunner.ward();
+    if (ward) return job?.do === 'follow' && job.who === ward.id ? undefined : { do: 'follow', who: ward.id, until: this.now + 60, side: bots.range(-1, 1), still: 0, far: 150 };
+    if (held && this.gunner.done()) this.o.press.push('drop');
     const part = guest ? undefined : this.wanted((i) => isPart(i), 260);
     if (part && (doing !== 'fetch' || !isPart(world.items[(job as { item: number }).item]))) return { do: 'fetch', item: part.id, shown: 0 };
     if (doing === 'fetch') return undefined;
@@ -769,6 +783,8 @@ export class SurvivorBrain implements Brain {
       const food = this.wanted(isFood, p.food ? 9 : 16);
       if (food) return { do: 'fetch', item: food.id, shown: 0 };
     }
+    const arms = this.wanted((i) => this.gunner.wants(i), 45);
+    if (arms) return { do: 'fetch', item: arms.id, shown: 0 };
     // Everybody sees where the totem is. A few minutes without food and somebody should go.
     const { totem } = game;
     if (doing !== 'feed' && p.food > 0 && this.allowed('feed') && !bots.claimed('feed', p.id) && (totem.holder === ON_GROUND || totem.holder === p.id)) {
@@ -964,7 +980,7 @@ export class SurvivorBrain implements Brain {
     const { p, o, world, bots } = this;
     if (world.sailing <= 0 && !bots.game.boatReady()) return false;
     if (this.boatSince < 0) this.boatSince = this.now;
-    if (p.carry >= 0 && world.items[p.carry].kind !== 'totem') o.press.push('drop');
+    if (p.carry >= 0 && world.items[p.carry].kind !== 'totem' && !this.gunner.armed) o.press.push('drop');
     const place = pierPoint(PIER_SIZE.length - 3.2 - (p.id % 4) * 1.5, (p.id % 2 ? 1 : -1) * 0.8);
     o.to = place;
     o.stop = 0.7;
@@ -1143,7 +1159,7 @@ export class SurvivorBrain implements Brain {
     o.to = job.at;
     o.stop = 1.2;
     const d = dist(p, q);
-    o.run = (d > 9 || q.speed > 5) && p.stamina > 15;
+    o.run = (d > 9 || runs(q)) && p.stamina > 15;
     if (!this.body.arrived()) {
       job.still = 0;
       return true;
@@ -1293,7 +1309,7 @@ export class SurvivorBrain implements Brain {
     else if (aimed && d > 2.5 && p.food > 0 && this.now > this.throwNext) {
       o.press.push('feed');
       this.throwNext = this.now + 1.5;
-    } else if (d < 3 && p.speed > 5.5 && p.grounded && bots.chance(0.15)) o.press.push('dive');
+    } else if (d < 3 && runs(p) && p.grounded && bots.chance(0.15)) o.press.push('dive');
     return true;
   }
 

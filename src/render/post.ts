@@ -62,7 +62,8 @@ function clouds(): THREE.DataTexture {
 export class Post {
   /** The 3D picture, in light rather than screen colours. */
   readonly scene: THREE.WebGLRenderTarget;
-  private air = target();
+  /** The mist, half as large: its light, and how much of the picture is left behind it. */
+  readonly air = target();
   private blooms = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(4, 4, { ...THRIFTY, depthBuffer: false }));
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private stage = new THREE.Scene();

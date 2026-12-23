@@ -207,8 +207,70 @@ const killerView = (look) => ({
   },
 });
 
+/** The musket: who holds it, who runs into it, from where it is seen. */
+const gun = (view, hit, look = 'fisherman') => ({ role: 'survivor', look, sec: hit === 'friend' && view !== 'free' ? 5.6 : 6.6, free: view === 'free', files: ['musket', 'motion', 'firstperson'], setup: `(${(view, hit) => {
+  const w = t.world(), sim = t.sim(), [me] = w.players, k = sim.killer, [a] = crew.mates;
+  const l = crew.lane(26, { room: 2.2, lush: false, back: 6 });
+  crew.only(...(hit === 'friend' ? [me, k, a] : [me, k]));
+  t.put(me, l.x, l.z, l.way);
+  const g = w.items.find((i) => i.kind === 'musket');
+  sim.physics.takeItem(g.id); g.holder = 0; g.loaded = true; me.carry = g.id;
+  const p = l.at(hit === 'friend' ? 13 : 15, 0.4), q = l.at(3.8, -5.5);
+  t.put(k, p.x, p.z, l.way + 3.14);
+  if (hit === 'friend') t.put(a, q.x, q.z, l.way + 1.5);
+  window.game().controls.first = view !== 'third';
+  if (view === 'free') { const m = l.at(4.5); crew.shoot(m, { away: 8.5, angle: l.way + 1.35, up: 2, high: 1, fov: 42 }); }
+  const once = crew.once();
+  let shot = 0;
+  // How far beside the line the friend will be when the fuse is through.
+  const lead = 0.42;
+  const soon = (o, way, s = lead) => (a.x + a.vx * s - o.x) * Math.cos(way) - (a.z + a.vz * s - o.z) * Math.sin(way);
+  const side = Math.sign(soon(me, l.way)) || 1;
+  crew.cast[k.id] = (o, s) => (s < 0.5 ? {} : crew.go(crew.to(o, me), { sprint: hit !== 'friend', act: crew.gap(o, me) < 2.4 }));
+  crew.cast[a.id] = (o, s) => { const over = l.at(4, 7); const stop = view === 'free' && soon(me, crew.to(me, k), 0.05) * side < 0.12; return s > 1.15 && s < 2.9 && o.limp <= 0 && !stop ? crew.go(crew.to(o, over), { sprint: true }) : {}; };
+  crew.cast[0] = (o, s) => {
+    const way = crew.to(o, k), far = crew.gap(o, k);
+    const act = hit === 'friend' ? once('bang', s > 1.2 && soon(o, way, view === 'free' ? 0.15 : 0.42) * side <= 0.1) : once('bang', far < 9.4);
+    if (act) shot = s;
+    // After the shot a moment to look, then away.
+    const flee = false;
+    const want = flee ? l.way + 2.6 : way + (view === 'third' ? Math.asin(Math.min(1, 1 / Math.max(far, 1))) : 0);
+    const yaw = o.aim + Math.atan2(Math.sin(want - o.aim), Math.cos(want - o.aim)) * 0.16;
+    return { yaw, pitch: hit === 'friend' && view === 'third' ? 0.16 : 0.06, act, ...(flee ? { mx: Math.sin(yaw), mz: Math.cos(yaw), sprint: true } : {}) };
+  };
+}})('${view}', '${hit}')`.replace(/^/, '() => ') });
+
 /** role, killer's look, seconds, what to set up (in the page), which files change it. */
+const ram = (view) => ({ role: 'survivor', look: 'fisherman', sec: 6, free: view === 'free', files: ['musket', 'motion', 'firstperson'], setup: `(${(view) => {
+  const w = t.world(), sim = t.sim(), [me] = w.players;
+  const l = crew.lane(12, { room: 2.2, lush: false });
+  crew.only(me);
+  t.put(me, l.x, l.z, l.way);
+  const g = w.items.find((i) => i.kind === 'musket');
+  sim.physics.takeItem(g.id); g.holder = 0; g.loaded = false; me.carry = g.id; me.powder = 2;
+  window.game().controls.first = view === 'first';
+  if (view === 'free') crew.shoot(l.at(0.2), { away: 3.6, angle: l.way + 0.7, up: 1.1, high: 0.9, fov: 42 });
+  const once = crew.once();
+  crew.cast[0] = (o, s) => ({ yaw: l.way, pitch: 0.06, act: once('click', s > 0.3) });
+}})('${view}')`.replace(/^/, '() => ') });
+/** The killer finds the musket, takes it and throws it away. */
+const toss = (view) => ({ role: 'killer', look: 'fisherman', sec: 5, free: view === 'free', files: ['musket', 'motion', 'firstperson'], setup: `(${(view) => {
+  const w = t.world(), sim = t.sim(), k = sim.killer;
+  const l = crew.lane(16, { room: 2.2, lush: false });
+  crew.only(k);
+  t.put(k, l.x, l.z, l.way);
+  const g = w.items.find((i) => i.kind === 'musket'), p = l.at(2.6);
+  sim.physics.placeItem(g.id, p.x, k.y + 0.4, p.z); g.holder = -1; g.loaded = true;
+  window.game().controls.first = view === 'first';
+  if (view === 'free') crew.shoot(l.at(4), { away: 7.5, angle: l.way + 1.35, up: 1.8, high: 1, fov: 42 });
+  const once = crew.once();
+  crew.cast[k.id] = (o, s) => ({ ...(o.carry < 0 && s > 0.4 && s < 2.6 && crew.gap(o, g) > 0.9 ? crew.go(crew.to(o, g)) : { yaw: l.way }), pitch: s < 2 ? 0.35 : -0.05, tapUse: once('take', s > 1.2 && crew.gap(o, g) < 1.3), act: once('toss', s > 3) });
+}})('${view}')`.replace(/^/, '() => ') });
 const CLIPS = {
+  'gun-toss': toss('first'), 'gun-toss-free': toss('free'),
+  'gun-load': ram('first'), 'gun-load-free': ram('free'),
+  'gun-first': gun('first', 'killer'), 'gun-third': gun('third', 'killer', 'hermit'), 'gun-free': gun('free', 'killer'), 'gun-clown': gun('free', 'killer', 'clown'),
+  'gun-friend': gun('first', 'friend'), 'gun-friend-third': gun('third', 'friend'), 'gun-friend-free': gun('free', 'friend'),
   walk: { role: 'survivor', sec: 6, files: ['plants', 'land', 'things', 'motion', 'viewarms', 'view', 'mist', 'sky', 'shade', 'post'], setup: () => {
     const [me] = t.world().players;
     const l = crew.lane(26, { sprint: false });

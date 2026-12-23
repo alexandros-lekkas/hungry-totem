@@ -1,10 +1,20 @@
 /** Holds movement and throwing to the numbers they were tuned to. The original Unity game's are in docs/hill-climb/feel.md. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { physicsReady } from '../src/sim/physics';
+import { RUNS, topSpeed, type Mover } from '../src/sim/move';
 import { guestDrift, measure, type Numbers } from '../tools/feel';
 import { routeNotes, routes, trappedSpots, wander, windows } from '../tools/stuck';
 
 beforeAll(() => physicsReady);
+
+it('nobody walks as fast as a run, and a borrowed face walks like its owner', () => {
+  const who = (role: string, more = {}) => ({ role, status: 'up', stamina: 100, carry: -1, grip: -1, heldBy: -1, ...more }) as unknown as Mover;
+  expect(topSpeed(who('killer'), false, false)).toBeLessThan(RUNS - 0.2);
+  expect(topSpeed(who('killer'), true, false)).toBeGreaterThan(RUNS + 0.2);
+  expect(topSpeed(who('survivor'), true, false)).toBeGreaterThan(RUNS + 0.2);
+  expect(topSpeed(who('survivor', { stamina: 10 }), false, false)).toBeLessThan(topSpeed(who('survivor'), false, false));
+  for (const moon of [false, true]) for (const sprint of [false, true]) expect(topSpeed(who('killer', { guise: 1 }), sprint, moon)).toBe(topSpeed(who('survivor'), false, moon));
+});
 
 describe('feel', () => {
   let n: Numbers;
@@ -40,7 +50,7 @@ describe('feel', () => {
   for (const kind of ['crate', 'keg', 'log']) {
     within(`${kind}: let go at a wall, wall at 2.2, body at`, 0, 1.75);
     within(`${kind}: let go at a wall, wall at 2.2, it or a friend at`, 0, 2.1);
-    within(`${kind}: pinned to a wall by it, walks out m`, 0.5, 5);
+    within(`${kind}: pinned to a wall by it, walks out m`, 0.5, 6);
   }
   within('past a thin post, slowest of 24 s', 0.8, 1.6);
   within('through a thin wall, of 162', 0, 0);

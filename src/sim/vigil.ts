@@ -48,7 +48,7 @@ export class Vigil {
     this.sport = struck ? SPORT : clamp(this.sport + (noticed.length ? -dt : dt / 2), 0, SPORT);
     this.chase = struck ? CHASE : clamp(this.chase + (chasing ? -dt : dt / 2), 0, CHASE);
     const hunting = sinceHit < FED || (chasing && this.chase > 0) || (noticed.length > 0 && this.sport > 0);
-    const busy = k.windup > 0 || k.limp > 0 || k.snared > 0 || k.grip >= 0;
+    const busy = k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || k.grip >= 0;
     const near = clamp((CLEAR - dist(k, BOAT)) / (CLEAR - CLOSE), 0, 1);
     // After a hunt he gets the whole warning again.
     if (hunting) this.full = Math.min(this.full, 1 - WARNING / PATIENCE);

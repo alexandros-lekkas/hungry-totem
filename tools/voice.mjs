@@ -1,8 +1,8 @@
 /**
  * Voice chat between real browsers over the real internet, each with a pretend microphone that babbles.
- *   node tools/voice.mjs [main,trouble,firefox] [--people 3] [--dist dir] [--shots dir] [--phone]
+ *   node tools/voice.mjs [main,sides,trouble,firefox] [--people 3] [--dist dir] [--shots dir] [--phone]
  * main measures what arrives at each ear, near, far, beside, behind and out of earshot, and what is still sent.
- * trouble refuses the microphone, takes it away, reloads and cuts the line. firefox puts Firefox in the room.
+ * sides puts the killer and a survivor next to each other: hiding, down, held, shot. trouble refuses the microphone, takes it away, reloads and cuts the line. firefox puts Firefox in the room.
  * --shots draws for real and saves pictures. Who hears whom is tested without a browser in test/voice.test.ts.
  * It waits for its turn on the graphics card by itself, and never runs twice at once.
  * It exits with 1 when something is wrong. The relays are public and free, so it makes one room for each part.
@@ -250,6 +250,45 @@ async function main() {
   say(await host.p.evaluate(() => window.game().voice.insides.dipped === 1), 'and the game is back at full volume');
 }
 
+/** Killer and survivors hear each other, both ways, whatever happens to them. Then the same with the sides changed. */
+async function sides() {
+  const { host, come } = await makeRoom();
+  const near = await come('Near', 210);
+  await Promise.all([turnOn(host), turnOn(near)]);
+  await hearsHim(host, near, 'both speak in the room'); await hearsHim(near, host, 'and both hear');
+  await host.p.click('#start');
+  for (const b of [near, host]) await until(b.p, () => window.game().session?.world.players.length, null, 90000);
+  await host.p.evaluate(() => {
+    const g = window.game(); const { session: s } = g; const w = s.game.world;
+    s.bots.think = (p) => g.idleInput(p.aim);
+    Object.assign(w, { phase: 'play', killerWait: 1e6 });
+    s.game.step = () => { w.time += 1 / 60; };
+    s.game.drive = () => undefined;
+    window.meet = (killer, his, hers) => {
+      const [me, you] = w.players;
+      w.players.forEach((p, i) => { p.role = i === killer ? 'killer' : 'survivor'; });
+      for (const p of [me, you]) Object.assign(p, { status: 'up', hiding: -1, stun: 0, limp: 0, heldBy: -1, snared: 0, vx: 0, vy: 0, vz: 0 });
+      Object.assign(me, killer ? hers : his); Object.assign(you, { x: me.x, z: me.z + 6, y: me.y }, killer ? his : hers);
+    };
+  });
+  await near.p.evaluate(() => { window.game().session.tick = () => undefined; });
+  const loud = async (ear, mouth, what) => { const e = await ears(ear, mouth); say(both(e) > -50, what, line(e)); };
+  for (const killer of [0, 1]) for (const [what, his, hers] of [
+    ['both on their feet', {}, {}], ['survivor hides', {}, { hiding: 0 }], ['survivor down', {}, { status: 'down', hp: 0 }], ['survivor carried', {}, { status: 'down', hp: 0, heldBy: killer }],
+    ['killer shot', { stun: 3.5 }, {}], ['survivor shot', {}, { limp: 2.5 }],
+  ]) {
+    await host.p.evaluate((a) => window.meet(...a), [killer, his, hers]); await wait(1500);
+    // The first time they have just come from the waiting room, each at the speed of their own computer.
+    if (!killer && what === 'both on their feet') {
+      const t = Date.now();
+      for (const [a, b] of [[host, near], [near, host]]) await until(a.p, heardFrom, b.name, 20000).then(() => say(true, `${a.name} hears ${b.name} after the start`, `${Date.now() - t + 1500} ms`), () => say(false, `${a.name} does not hear ${b.name} after the start`));
+      console.log('     on Near\'s side:', await near.p.evaluate(() => { const g = window.game(); const w = g.session.world; return JSON.stringify({ phase: w.phase, time: w.time, me: g.session.me, at: w.players.slice(0, 2).map((p) => [p.x, p.z, p.status, p.role]) }); }));
+    }
+    await loud(host, near, `${killer ? 'survivor hears killer' : 'killer hears survivor'}, ${what}`);
+    await loud(near, host, `${killer ? 'killer hears survivor' : 'survivor hears killer'}, ${what}`);
+  }
+}
+
 async function trouble() {
   const { host, come, code } = await makeRoom();
   await turnOn(host);
@@ -313,7 +352,7 @@ async function mixed() {
 
 for (const part of parts) {
   console.log(`--- ${part}`);
-  try { await { main, trouble, firefox: mixed }[part](); } catch (e) { say(false, 'the test itself', String(e.stack ?? e).slice(0, 600)); }
+  try { await { main, sides, trouble, firefox: mixed }[part](); } catch (e) { say(false, 'the test itself', String(e.stack ?? e).slice(0, 600)); }
   await finishAll();
 }
 rmSync(temp, { recursive: true, force: true });

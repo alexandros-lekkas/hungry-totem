@@ -26,10 +26,14 @@ const groups = (is: number, hits: number) => (is << 16) | hits;
 const FREE_PROP = groups(PROP, STATIC | PROP | PEOPLE | DOLL | ITEM);
 const HELD_PROP = groups(PROP, STATIC | PROP);
 
+const ON_ITS_SIDE = { x: 0, y: 0, z: Math.sin(-0.65), w: Math.cos(-0.65) };
+
 export class Physics {
   private world = new RAPIER.World({ x: 0, y: -22, z: 0 });
   private props: RAPIER.RigidBody[];
   private items: RAPIER.RigidBody[];
+  /** What does not stand but lies: the musket. */
+  private long = new Set<number>();
   private people: RAPIER.RigidBody[];
   private dolls: RAPIER.RigidBody[];
 
@@ -59,7 +63,12 @@ export class Physics {
     this.items = items.map((i) => {
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(i.x, i.y, i.z).setLinearDamping(0.1).setAngularDamping(2.5).setCcdEnabled(true));
       // Items stand on y, so their shape sits above it.
-      world.createCollider(RAPIER.ColliderDesc.roundCuboid(0.2, 0.2, 0.16, 0.06).setTranslation(0, 0.26, 0).setMass(2).setFriction(0.9)
+      const long = (i as { kind?: string }).kind === 'musket';
+      if (long) {
+        this.long.add(body.handle);
+        body.setRotation(ON_ITS_SIDE, true);
+      }
+      world.createCollider((long ? RAPIER.ColliderDesc.roundCuboid(0.03, 0.06, 0.55, 0.03) : RAPIER.ColliderDesc.roundCuboid(0.2, 0.2, 0.16, 0.06).setTranslation(0, 0.26, 0)).setMass(2).setFriction(0.9)
         .setRestitution(0.35).setCollisionGroups(groups(ITEM, STATIC | PROP)), body);
       return body;
     });
@@ -196,7 +205,7 @@ export class Physics {
     const body = this.items[id];
     body.setEnabled(true);
     body.setTranslation({ x, y, z }, true);
-    body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    body.setRotation(this.long.has(body.handle) ? ON_ITS_SIDE : { x: 0, y: 0, z: 0, w: 1 }, true);
     body.setLinvel({ x: vx, y: vy, z: vz }, true);
     body.setAngvel({ x: vz * 0.7, y: 0, z: -vx * 0.7 }, true);
   }

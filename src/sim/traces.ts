@@ -3,7 +3,7 @@
  * Works from positions alone, so every browser can keep its own list and nothing is sent.
  */
 import { dist, type Vec2 } from './island';
-import { Pose, type Mover } from './move';
+import { Pose, type Mover, runs } from './move';
 
 export interface Print extends Vec2 {
   y: number;
@@ -17,8 +17,6 @@ export interface Print extends Vec2 {
 /** Seconds until a print is gone. */
 export const PRINT_TIME = 32;
 const STRIDE = 1.5;
-/** Walking leaves nothing. */
-const RUNNING = 4.6;
 
 export class Tracks {
   /** Oldest first. */
@@ -33,7 +31,7 @@ export class Tracks {
     for (const p of players) {
       if (p.pose === Pose.swim) this.wet.set(p.id, now);
       const drips = p.role === 'killer' && now - (this.wet.get(p.id) ?? -99) < 12;
-      if ((p.role === 'killer' && !drips) || p.status !== 'up' || p.hiding >= 0 || !p.grounded || p.pose !== Pose.stand || p.speed < (drips ? 1 : RUNNING)) continue;
+      if ((p.role === 'killer' && !drips) || p.status !== 'up' || p.hiding >= 0 || !p.grounded || p.pose !== Pose.stand || (drips ? p.speed < 1 : !runs(p))) continue;
       const before = this.last.get(p.id);
       if (before && dist(before, p) < STRIDE) continue;
       const print = { x: p.x, y: p.y, z: p.z, aim: Math.atan2(p.vx, p.vz), time: now, by: p.id, left: !before?.left };

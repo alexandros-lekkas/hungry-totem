@@ -419,7 +419,8 @@ export class Interact {
     // A trap lies nowhere yet: its picture is the one in the corner.
     const mine = news(steals) ?? (steals || this.main.shown || (p.role === 'killer' && own?.on.kind === 'self') ? undefined : news(own));
     this.hang(this.own, this.no.shown ? undefined : mine, world, p, dt);
-    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : news(hand), world, p, dt);
+    // On a phone the button itself shows the ball, and a sign here would lie on the aim.
+    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), world, p, dt);
     for (const [s, o] of [[this.main, main], [this.own, mine], [this.hand, hand]] as const) {
       // Only what you may do or leave: a key you need stays until you have pressed it.
       if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
@@ -455,7 +456,8 @@ export class Interact {
       if (off < best) [best, found] = [off, { kind, id }];
     };
     for (const i of world.items) {
-      if (i.holder !== -1 || i.lost > 0 || i.kind === 'snare') continue;
+      // What still flies after a throw is not something to take yet.
+      if (i.holder !== -1 || i.lost > 0 || i.hot > 0 || i.kind === 'snare') continue;
       if (p.role === 'killer' && (i.stuck > 0 || i.kind === 'bandage')) continue;
       look(i, 'item', i.id);
     }
@@ -506,6 +508,8 @@ export class Interact {
     }
     // What is in your hands is low on the right, and the middle stays free.
     if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
+    // Below the aim, and beside yourself when you see your own back.
+    if (o.does === 'ball') [x, y] = [innerWidth * 0.53, innerHeight * 0.76];
     // Two signs never share a place, and nothing hangs in front of the killer's face.
     if (s !== this.main && this.main.shown && Math.hypot(x - this.mainAt[0], y - this.mainAt[1]) < 110) x += x < this.mainAt[0] ? -110 : 110;
     const killer = world.players.find((q) => q.role === 'killer');

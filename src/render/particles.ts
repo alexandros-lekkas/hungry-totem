@@ -4,10 +4,11 @@
  */
 import * as THREE from 'three';
 import { MOON_WAY } from './mist';
+import { GRADE } from './shade';
 import { PLAIN } from './surface';
 
-/** What a particle looks like. The numbers are used by the shader. */
-export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, sheet: 13 } as const;
+/** What a particle looks like. The numbers are used by the shader. Smoke is a puff that is drawn after the mist, so it hides it. */
+export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, sheet: 13, smoke: 14 } as const;
 
 /** One kind of particle. Pairs are a lowest and a highest value. */
 export interface Look {
@@ -48,6 +49,10 @@ export type Lamps = readonly THREE.PointLight[];
 export class Particles {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private near: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private over: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private late = new THREE.Scene();
+  /** When the last smoke will be gone. */
+  private smokes = 0;
   /** Until when there is a wall of water somewhere. */
   private walls = 0;
   /** Seconds since the match began. */
@@ -87,7 +92,7 @@ export class Particles {
       // Light adds up and smoke covers, both in one go: the colour is multiplied by how solid it is beforehand.
       transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), now: { value: 0 }, moon: { value: MOON_WAY } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), now: { value: 0 }, moon: { value: MOON_WAY }, deep: { value: null }, air: { value: null }, mood: { value: new THREE.Vector3() }, reach: { value: new THREE.Vector3() } },
       vertexShader: VERTEX, fragmentShader: FRAGMENT,
     }));
     this.mesh.frustumCulled = false;
@@ -101,13 +106,48 @@ export class Particles {
     this.near.frustumCulled = false;
     this.near.renderOrder = 5;
     this.mesh.add(this.near);
+    this.over = new THREE.Mesh(g, this.mesh.material.clone());
+    this.over.material.uniforms = this.mesh.material.uniforms;
+    this.over.material.defines = { OVER: 1 };
+    // It brings the colours of the screen itself.
+    this.over.material.depthTest = this.over.material.fog = this.over.material.toneMapped = false;
+    this.over.frustumCulled = false;
+    this.late.add(this.over);
     this.clear();
+  }
+
+  /** How deep the last picture was and the mist over it (post.ts), so that puffs fade where they meet things. Without them, edges stay hard. */
+  fades(depth: THREE.Texture | null, air: THREE.Texture | null, camera: THREE.PerspectiveCamera): void {
+    const { deep, air: mist, reach } = this.mesh.material.uniforms;
+    deep.value = depth;
+    mist.value = air;
+    reach.value.set(camera.near, camera.far, depth ? 1 : 0);
+  }
+
+  /** Before the match, or the first shot would stop the page while its smoke is prepared. */
+  warm(renderer: THREE.WebGLRenderer, camera: THREE.Camera): Promise<unknown> {
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(null);
+    const done = renderer.compileAsync(this.late, camera);
+    renderer.setRenderTarget(was);
+    return done;
+  }
+
+  /** Smoke, onto the finished picture. Drawn before the mist it would show on leaves and be gone between them. */
+  smoke(renderer: THREE.WebGLRenderer, camera: THREE.Camera, dread: number, ghost: number): void {
+    // Nearly always there is none.
+    if (this.now > this.smokes || !this.mesh.material.uniforms.reach.value.z) return;
+    this.mesh.material.uniforms.mood.value.set(renderer.toneMappingExposure, dread, ghost);
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.render(this.late, camera);
+    renderer.autoClear = true;
   }
 
   clear(): void {
     this.data.fill(0);
     for (let i = 0; i < ROOM; i++) this.data[i * WIDE + 3] = -99;
-    this.now = this.walls = 0;
+    this.now = this.walls = this.smokes = 0;
     this.next = HELD;
     this.held = this.heldBefore = 0;
     this.from = 0;
@@ -151,6 +191,7 @@ export class Particles {
 
   private write(slot: number, l: Look, x: number, y: number, z: number, vx: number, vy: number, vz: number, scale: number, floor: number, at: number, life: number, alpha: number, angle: number): void {
     const d = this.data;
+    if (l.shape === Shape.smoke) this.smokes = Math.max(this.smokes, at + life);
     const c = l.lit > 0 ? this.shine(x, y, z) : this.light;
     const size = (l.size[0] + Math.random() * (l.size[1] - l.size[0]) * (at < this.now ? 0 : 1)) * scale;
     let i = slot * WIDE;
@@ -197,11 +238,12 @@ const VERTEX = `
   #include <fog_pars_vertex>
   attribute vec4 born, move, form, tint, kind, rest;
   uniform float now;
-  uniform vec3 moon;
+  uniform vec3 moon, reach;
   varying vec2 at;
   varying vec4 color4;
   varying vec3 lightWay;
   varying float age, veil;
+  varying vec2 self;
   flat varying vec4 what;
   flat varying vec2 shine;
   void main() {
@@ -209,7 +251,13 @@ const VERTEX = `
     age = t / move.w;
     if (age < 0.0 || age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     #ifdef NEAR
-      if (int(kind.x + 0.5) < ${Shape.sheet}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      if (int(kind.x + 0.5) != ${Shape.sheet}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    #endif
+    // With a mist (post.ts) smoke comes last. Without one it is a puff like the others.
+    #ifdef OVER
+      if (int(kind.x + 0.5) != ${Shape.smoke}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    #else
+      if (reach.z > 0.5 && int(kind.x + 0.5) == ${Shape.smoke}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     #endif
     float facing = 1.0;
     at = position.xy;
@@ -275,13 +323,14 @@ const VERTEX = `
       float a = kind.y + kind.z * t;
       if (shape == ${Shape.heart}) a = sin(t * 2.0 + kind.w * 6.0) * 0.16;
       if (shape == ${Shape.wisp}) a = sin(t * 1.3 + kind.w * 6.0) * 0.25;
-      if (shape == ${Shape.puff} || shape == ${Shape.bubble}) a = 0.0;
+      if (shape == ${Shape.puff} || shape == ${Shape.smoke} || shape == ${Shape.bubble}) a = 0.0;
       q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
       // Leaves and chips tumble.
       if (shape == ${Shape.leaf} || shape == ${Shape.chip}) q *= down ? vec2(1.0, 0.45) : vec2(1.0, 0.35 + 0.65 * abs(sin(t * 7.0 + kind.w * 9.0)));
       p += (right * q.x + up * q.y) * size;
     }
     vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+    self = vec2(-mvPosition.z, size);
     lightWay = (viewMatrix * vec4(normalize(moon + vec3(0.0, 0.8, 0.0)), 0.0)).xyz;
     // Nothing big may cover the view.
     veil = smoothstep(0.2 + size * 0.7, 0.6 + size * 2.6, -mvPosition.z);
@@ -313,9 +362,17 @@ const FRAGMENT = `
   varying vec4 color4;
   varying vec3 lightWay;
   varying float age, veil;
+  varying vec2 self;
   flat varying vec4 what;
   flat varying vec2 shine;
   float soft(float edge, float d) { return smoothstep(-edge, edge, d); }
+  uniform highp sampler2D deep;
+  uniform sampler2D air;
+  uniform vec3 mood;
+  #ifdef OVER
+  ${GRADE}
+  #endif
+  uniform vec3 reach;
   float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   /** Smooth random numbers from 0 to 1 round a circle that is cut into \`many\` parts. */
   float cells(float turn, float y, float many, float seed) {
@@ -327,13 +384,14 @@ const FRAGMENT = `
   }
   void main() {
     int shape = int(what.x + 0.5);
+    float behind = 0.0;
     float seed = what.w * 43.0;
     vec3 c = color4.rgb;
     float a = 0.0;
     float add = shine.x;
     float r = length(at);
     float out1 = 1.0 - smoothstep(0.55, 1.0, age);
-    if (shape == ${Shape.puff}) {
+    if (shape == ${Shape.puff} || shape == ${Shape.smoke}) {
       // A few round lumps melted together. It breaks up into them as it fades.
       float f = 0.0;
       vec2 n = vec2(0.0);
@@ -355,6 +413,12 @@ const FRAGMENT = `
       c += vec3(1.7, 0.36, 0.05) * shine.x * pow(1.0 - age, 1.6) * smoothstep(0.75, -0.75, n.y + at.y * 0.5);
       float worn = smoothstep(0.35, 1.0, age);
       a = smoothstep(worn * 0.4, 0.75 + worn * 0.6, f) * smoothstep(0.0, 0.1, age) * (1.0 - worn * worn);
+      if (reach.z > 0.5) {
+        // Thinner towards whatever stands in it or behind it, so nothing cuts it like paper.
+        float d = texelFetch(deep, min(ivec2(gl_FragCoord.xy), textureSize(deep, 0) - 1), 0).x;
+        behind = reach.x * reach.y / (reach.y - d * (reach.y - reach.x));
+        a *= smoothstep(0.0, clamp(self.y * 0.7, 0.06, 0.9), behind - self.x);
+      }
       add = 0.0;
     } else if (shape == ${Shape.glow}) {
       float core = smoothstep(0.34, 0.2, r);
@@ -501,5 +565,30 @@ const FRAGMENT = `
     vec3 clear = gl_FragColor.rgb;
     #include <fog_fragment>
     gl_FragColor.rgb = mix(clear + hazed, gl_FragColor.rgb, shine.y);
+    #ifdef OVER
+      // Only the mist up to here lies over it. The mist was drawn smaller: take it from beside, where the same thing stands behind.
+      vec2 wide = vec2(textureSize(deep, 0));
+      vec4 all = vec4(0.0);
+      float sure = 0.0;
+      for (int i = 0; i < 9; i++) {
+        vec2 q = clamp(gl_FragCoord.xy + 1.5 * vec2(float(i % 3 - 1), float(i / 3 - 1)), vec2(0.5), wide - 0.5);
+        float z = texelFetch(deep, ivec2(q), 0).x;
+        float k = 1.0 / (0.02 + abs(reach.x * reach.y / (reach.y - z * (reach.y - reach.x)) - behind) / behind);
+        all += texture2D(air, q / wide) * k;
+        sure += k;
+      }
+      all /= sure;
+      float left = clamp(all.a, 0.02, 0.999);
+      float mine = pow(left, clamp(self.x / behind, 0.0, 1.0));
+      c = mine * c + all.rgb * (1.0 - mine) / (1.0 - left);
+      // The last steps of post.ts.
+      vec2 o = gl_FragCoord.xy / wide - 0.5;
+      c *= 1.0 - smoothstep(0.12, 1.0, dot(o, o) * 2.0) * (0.32 + mood.y * 0.42);
+      c = grade(c * mood.x);
+      c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+      c = min(mix(c, vec3(dot(c, vec3(0.213, 0.715, 0.072))), 0.65 * mood.z), 1.0);
+      gl_FragColor = vec4(c * a, a);
+      return;
+    #endif
     gl_FragColor = vec4(max(gl_FragColor.rgb - hazed, 0.0) * a, a * (1.0 - add));
   }`;

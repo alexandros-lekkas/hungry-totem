@@ -12,6 +12,7 @@ import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type V
 import { knows } from './known';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
+import { RAM, gunOf } from './sim/musket';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -369,8 +370,12 @@ export class Hud {
     $('hearts').hidden = p.role === 'killer' || !alive;
     this.set('hearts', [0, 1, 2].map((i) => `<i class="${i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
     // Food shows when it changed, and when it can win a heart back.
-    if (this.set('bag', alive ? icon('coconut').repeat(p.food) : '')) this.bagUntil = time + 6;
-    $('bag').classList.toggle('rest', p.hp === 3 && (time > this.bagUntil || p.carry >= 0));
+    const gun = p.role === 'killer' ? undefined : gunOf(world, p);
+    // It fills up while you load.
+    const rammed = Math.floor(clamp((p.ram - 0.4) / RAM, 0, 1) * 6);
+    const filled = rammed ? `<circle cx="24" cy="24" r="${rammed * 2.4}" fill="#aab4bb" stroke="none"/>` : '';
+    if (this.set('bag', alive ? icon('coconut').repeat(p.food) + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(p.powder) : '')) this.bagUntil = time + 6;
+    $('bag').classList.toggle('rest', p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
     const breath = p.hiding >= 0 ? clamp(1 - (time - this.hidFrom) / BREATH, 0, 1) : p.stamina / 100;

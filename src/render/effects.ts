@@ -9,6 +9,7 @@ import { Rope } from './rope';
 import { swell } from './sea';
 import { Splash } from './splash';
 import { PLAIN } from './surface';
+import { GunSmoke } from './musket';
 
 // --- Fire -----------------------------------------------------------------------------------------
 
@@ -220,6 +221,7 @@ export class Effects {
   private rope = new Rope();
   private hooked = -1;
   private hookedAt = -9;
+  private gun = new GunSmoke(this.dots);
   /** Everything that happens in water. */
   readonly water = new Splash(this.dots);
   readonly mesh = new THREE.Group().add(this.dots.mesh, this.rope.root, this.water.lens.mesh);
@@ -252,6 +254,7 @@ export class Effects {
       grounded: true, fell: 0, steps: 0, foot: 1, pose: p.pose, hp: p.hp, swings: p.swings, status: p.status, limp: 0, breath: Math.random() * 2, trail: 0,
     }));
     this.water.begin(world.players);
+    this.gun.begin(world);
     this.holders = world.items.map((i) => i.holder);
     this.moving = [...world.props, ...world.items].map((o) => ({ x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0, quiet: 1 }));
     this.fires = fireSpots();
@@ -323,6 +326,11 @@ export class Effects {
       this.hooked = e.hit;
       this.hookedAt = this.time;
       if (e.hit < 0) this.bump(e.tx, e.ty, e.tz, undefined, 0.3);
+    }
+    if (e.type === 'shot') {
+      this.gun.land(e);
+      const q = world.players[e.hit];
+      if (q && !this.stage.people[q.id]?.first) this.smack(e.tx, e.ty, e.tz, true);
     }
     if (e.type === 'ping' && e.why === 'yell') this.hungry = 10;
     if (e.type !== 'sound' || this.away(e.x, e.z) > FAR) return;
@@ -443,6 +451,7 @@ export class Effects {
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
     if (hand) this.rope.update(hand, this.dt, time, world.players[this.hooked]);
+    this.gun.update(world, stage, this.dt);
     this.things(world);
     this.totem(world, talk);
     this.sailing(world);
@@ -571,7 +580,7 @@ export class Effects {
     if (!p.grounded || speed < 1.2) return;
 
     // Footsteps: one puff for every step, bigger when running.
-    const run = Math.min(1, speed / (6 * (size > 1 ? 0.85 : 1)));
+    const run = Math.min(1, speed / (7 * (size > 1 ? 0.95 : 1))) ** 2;
     // Whenever a foot really comes down.
     const steps = this.stage!.people[p.id]?.steps ?? 0;
     if (steps === m.steps) return;
@@ -607,12 +616,14 @@ export class Effects {
   private head(p: Player, body: { root: THREE.Object3D }, own: boolean, size: number): void {
     if (own || p.status !== 'up' || (p.limp <= 0 && p.stun < 0.3)) return;
     body.root.updateMatrixWorld();
-    const at = body.root.localToWorld(this.at.set(0, 1.42, 0));
+    // A friend who was shot sits on the ground, and sees more stars.
+    const sits = p.role !== 'killer' && p.stun > 0.3;
+    const at = body.root.localToWorld(this.at.set(0, sits ? 0.86 : 1.42, 0));
     // Quiet: three pale specks that wander round, and dust that comes off now and then.
     const fade = Math.min(1, Math.max(p.limp, p.stun) * 2);
     for (let i = 0; i < 3; i++) {
       const a = this.dots.now * 2.6 + (i / 3) * TAU;
-      this.dots.pin(DAZE, at.x + Math.sin(a) * 0.4 * size, at.y + (0.24 + Math.sin(a * 2 + i) * 0.07) * size, at.z + Math.cos(a) * 0.4 * size, 1 + 0.3 * Math.cos(a * 1.7), fade);
+      this.dots.pin(DAZE, at.x + Math.sin(a) * 0.4 * size, at.y + (0.24 + Math.sin(a * 2 + i) * 0.07) * size, at.z + Math.cos(a) * 0.4 * size, (1 + 0.3 * Math.cos(a * 1.7)) * (sits ? 2 : 1), fade);
     }
     if (this.often('daze', 5)) this.dots.spawn(DAZED, at.x + rnd(-0.3, 0.3) * size, at.y + rnd(-0.1, 0.1), at.z + rnd(-0.3, 0.3) * size, rnd(-0.3, 0.3), rnd(0.2, 0.5), rnd(-0.3, 0.3), size);
   }

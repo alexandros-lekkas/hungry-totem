@@ -27,7 +27,7 @@ export function hash(): string {
 
 const mover = (killer: boolean, x: number, z: number, y: number): Mover => ({
   x, z, y, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, stamina: 100, tired: false, rest: 0, speed: 0, stun: 0, status: 'up', role: killer ? 'killer' : 'survivor',
-  hiding: -1, carry: -1, grip: -1, heldBy: -1, grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: 0, poseTime: 0, ledge: 0, limp: 0, q: [0, 0, 0, 1],
+  hiding: -1, carry: -1, grip: -1, heldBy: -1, grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: 0, poseTime: 0, ledge: 0, limp: 0, q: [0, 0, 0, 1], fuse: 0,
 });
 
 /** Walks and jumps out of a spot in eight directions. True when none of them gets anywhere. */

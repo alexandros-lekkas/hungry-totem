@@ -5,7 +5,7 @@ import { HostSession } from '../src/net/session';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Input, type Phase, type Seat } from '../src/sim/game';
 import { HELM, makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import { moveTo, people } from './play';
+import { meadow, moveTo, people } from './play';
 
 beforeAll(() => physicsReady);
 beforeEach(() => void vi.useFakeTimers({ toFake: ['performance'] }));
@@ -74,6 +74,32 @@ describe('a guest', () => {
     for (const peer of ['b', 'c', 'd']) expect(same(peer), peer).toBe(true);
     // The traitor does learn it.
     expect(same('a')).toBe(false);
+  });
+
+  it('learns nothing from a shot, whoever fires it and whoever it hits', () => {
+    // P1 shoots P2, once as the traitor and once with the traitor somewhere else.
+    const act = (g: Game, s: number) => {
+      if (s !== 8) return;
+      const [, by, hit] = g.world.players;
+      const gun = g.world.items.find((i) => i.kind === 'musket')!;
+      g.physics.takeItem(gun.id);
+      Object.assign(gun, { holder: by.id, loaded: true });
+      by.carry = gun.id;
+      const at = meadow();
+      moveTo(by, at.x, at.z);
+      by.aim = by.yaw = 0;
+      moveTo(hit, at.x, at.z + 3);
+    };
+    const [one, other] = [1, 4].map((traitor) => evening(traitor, 12, act, (id, s) => (id === 1 && s >= 8 ? { yaw: 0, first: true, act: s > 8.1 && s < 8.13 } : {})));
+    for (const peer of ['b', 'c', 'd']) {
+      const [a, b] = [one, other].map((e) => read(e.sent.get(peer)!, e.host.match));
+      // Until they are confirmed, the same ones are sent again.
+      const once = (type: string) => [...new Set(a.events.filter((e) => e.type === type).map((e) => JSON.stringify(e)))].map((e) => JSON.parse(e));
+      expect(once('shot')).toMatchObject([{ by: 1, hit: 2 }]);
+      expect(once('ping').filter((e) => e.why === 'shot')).toHaveLength(1);
+      expect(JSON.stringify(a.frames)).toBe(JSON.stringify(b.frames));
+      expect(a.events.map((e) => ({ ...e, text: '' }))).toEqual(b.events.map((e) => ({ ...e, text: '' })));
+    }
   });
 
   it('is told of the whisper only as the killer, and never by name', () => {

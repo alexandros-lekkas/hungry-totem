@@ -4,6 +4,7 @@
  * the next tree it tells what it heard in the last one. So it warns, it gives away, and it lies about where.
  * Only sounds of the game, never a voice.
  */
+import { runs } from '../move';
 import { ON_GROUND, type Game, type Player, type SoundName } from '../game';
 import { cos, sin } from '../exact';
 import { BOAT, DECOR, ROADS, SIZE, dist, isBlocked, landHeight, type Solid, type Vec2 } from '../island';
@@ -44,7 +45,7 @@ export const flight = (t: Parrots): number => (t.from === t.on ? 0 : 1 + dist(t.
 export const perched = (t: Parrots, time: number): boolean => t.trees.length > 0 && time >= t.since + flight(t);
 /** Whoever does this is too much for them. */
 export const scares = (tree: Vec2, p: Player): boolean =>
-  p.status === 'up' && p.hiding < 0 && p.limp <= 0 && dist(p, tree) < (p.speed > 4.6 ? 13 : p.speed > 1.8 ? 3.2 : 0);
+  p.status === 'up' && p.hiding < 0 && p.limp <= 0 && dist(p, tree) < (runs(p) ? 13 : p.speed > 1.8 ? 3.2 : 0);
 
 export const parrotSolids = (t: Parrots): Solid[] =>
   t.trees.map(({ x, z }, i) => ({ x, z, y0: landHeight(x, z) - 0.5, y1: landHeight(x, z) + 4, r: TRUNK, hx: 0, hz: 0, cos: 1, sin: 0, bounce: 0, id: -20 - i }));

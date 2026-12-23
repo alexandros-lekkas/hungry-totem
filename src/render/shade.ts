@@ -35,6 +35,7 @@ swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambie
       float rise = dot(way, up);
       way -= up * rise;
       float wide = max(dot(way, way), 1e-4);
+      float reach = sqrt(wide);
       for (int k = 0; k < ${FOLK}; k++) {
         float tall = folk[k].w;
         if (tall < 0.1) continue;
@@ -43,7 +44,6 @@ swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambie
         a -= up * h;
         float r = tall * 0.17;
         float t = clamp(-dot(a, way) / wide, 0.0, 1.0);
-        float miss = length(a + way * t);
         h += rise * t;
         // The killer takes less lamplight than anything else near him, and shows by his edge.
         if (tall > 2.0) {
@@ -51,7 +51,12 @@ swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambie
           open *= 1.0 - 0.4 * him;
           grim = max(grim, him);
         }
-        float soft = r * 0.5 + 0.4 * t * sqrt(wide);
+        // Most people are nowhere near this ray, and the rest of the sums would come to nothing.
+        float soft = r * 0.5 + 0.4 * t * reach;
+        vec3 off = a + way * t;
+        float miss = dot(off, off);
+        if (miss >= (r + soft) * (r + soft) || h >= tall + 0.15 || h <= -0.4) continue;
+        miss = sqrt(miss);
         float hit = smoothstep(r + soft, max(r - soft, 0.0), miss) * smoothstep(tall + 0.15, tall - 0.25, h) * smoothstep(-0.4, 0.05, h);
         // Nobody shades themselves here: the way they are shaped does that.
         hit *= smoothstep(r * 1.5, r * 2.1, length(a)) * smoothstep(r * 0.9, r * 1.4, length(a + way));

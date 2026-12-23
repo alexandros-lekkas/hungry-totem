@@ -115,6 +115,24 @@ try {
   const offered = await t.p.evaluate(() => { const b = document.querySelector('#thumbs .act'); return `${b.dataset.key} ${b.ariaLabel}`; });
   await t.p.tap('#thumbs .act'); await t.wait(700);
   say(free && (await t.me()).carry < 0, 'and puts it down again', `the button said ${offered}`);
+  // The musket: the small button fires it, the big one puts it down, loaded or not.
+  await t.p.evaluate(() => {
+    const { session: s } = window.game(), w = s.game.world, i = w.items.find((o) => o.kind === 'musket'), q = w.players[s.me];
+    Object.assign(i, { holder: q.id, loaded: true });
+    Object.assign(q, { carry: i.id, stun: 0, limp: 0, pose: 0 });
+  });
+  await t.wait(600); await t.picture('musket');
+  const gun = () => t.p.evaluate(() => { const w = window.game().session.world, [toss, act] = ['.toss', '.act'].map((c) => document.querySelector(`#thumbs ${c}`)); return { loaded: w.items.find((o) => o.kind === 'musket').loaded, toss: toss.hidden ? '' : toss.ariaLabel, act: act.ariaLabel }; });
+  const full = await gun();
+  await t.p.tap('#thumbs .toss'); await t.wait(1500); await t.picture('musket-empty');
+  const spent = await gun();
+  say(full.loaded && full.toss === 'Fire' && !spent.loaded && !spent.toss, 'the small button fires the musket', JSON.stringify([full, spent]));
+  // The kick may have pushed you next to something else to do.
+  await t.touch('touchStart', [150, 280, 1]); await t.touch('touchMove', [150, 240, 1]);
+  await t.p.waitForFunction(() => document.querySelector('#thumbs .act').dataset.key === 'KeyG', null, { timeout: 8000 }).catch(() => {});
+  await t.touch('touchEnd'); await t.wait(500);
+  await t.p.tap('#thumbs .act'); await t.wait(600);
+  say((await t.me()).carry < 0, 'and the big one puts it down');
   await t.p.tap('#thumbs .stop'); await t.wait(400); await t.picture('pause');
   const paused = await t.p.evaluate(() => !document.querySelector('#pause').hidden);
   await t.p.tap('#resume'); await t.wait(300);

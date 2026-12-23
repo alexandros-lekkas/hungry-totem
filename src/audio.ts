@@ -10,6 +10,7 @@ import { TWISTS } from './audio/nights';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
 import { BOAT, clamp, dist, type Vec2 } from './sim/island';
+import { GunSound } from './audio/musket';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
 const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. No feet.', 'Somebody? Anybody? Meat?', 'Left a bit. No. Forget it.', 'La la la. Bones.', 'My nose itches. I have no hands.', 'Nobody ever visits...', 'Seven. Eight. Lost count.', 'What a lovely night to be a rock.', 'Mmm. Hungry.', 'Hello?', 'So hungry...', 'Coconut. Coconut. Fish.', 'Who is there?', 'Bored. Bored. Bored.', 'I smell you...'];
@@ -440,6 +441,9 @@ export class Sound {
         mix.play('clang', { at, gain: this.blows % 2 ? 0.65 : 1, rate: 0.94 + 0.012 * Math.min(18, this.blows) });
         if (this.blows > 8 && this.blows % 3 === 0) mix.play('chain', { at, wait: 0.05 });
         break;
+      // The fuse, the bang and the rod follow what is seen (audio/musket.ts).
+      case 'fuse': case 'ram': break;
+      case 'empty': case 'loaded': mix.play('musket-click', spot); break;
       case 'install': mix.play('install', { at: BOAT }); break;
       case 'down': mix.play('wail', { ...spot, rate: 0.9 + who.look * 0.03 }); break;
       case 'yell':
@@ -475,6 +479,7 @@ export class Sound {
     const same = !!old && old.map === world.map && old.players.length === world.players.length && Math.abs(world.time - old.time) < 1.5 && (old.phase !== 'over' || world.phase === 'over');
     if (this.world !== world && !same) {
       if (this.world) { mix.clear(0.3); this.stopBoat(); }
+      this.need('musket');
       this.ambience.begin();
       this.foley.begin();
       this.score.begin();
@@ -542,9 +547,12 @@ export class Sound {
     if (v) this.stings.push(v);
   }
 
+  private gun = new GunSound();
+
   /** Things that happen once. */
   private moments(dt: number, world: World, me: Player): void {
     const mix = this.mix!;
+    this.gun.update(mix, world, me);
     if (this.wasWaiting && world.phase === 'play' && world.killerWait <= 0) { this.wasWaiting = false; this.sting('loosed'); }
     if (me.hp < this.hp && me.status === 'up' && this.status === 'up') this.sting('hurt', 0.6); // After the hole that the blow cuts, or nobody hears it.
     this.hp = me.hp;

@@ -32,6 +32,10 @@ const put = (game: Game, id: number, at: { x: number; z: number }) => moveTo(gam
 const far = (game: Game) => game.parts.map((i) => ({ x: i.x, z: i.z })).sort((a, b) => dist(b, BOAT) - dist(a, BOAT))[0];
 
 describe('a killer who only sits by the boat', () => {
+  it('is not taken while a shot has him on his knee', () => {
+    const game = guarding();
+    expect(wait(game, 40, () => (game.killer!.stun = 1))).toBe(Infinity);
+  });
   it('is warned, and then taken to where the others are', () => {
     const game = guarding();
     const k = game.killer!;

@@ -3,6 +3,7 @@
  * wakes it, and then it charges at whatever is loudest, friend or killer. It runs in a straight line, so one can step aside.
  * Whoever is hit flies, but loses no heart. A thrown coconut keeps it busy. Quiet around it sends it back to sleep.
  */
+import { runs } from '../move';
 import { GONE, ON_GROUND, isFood, type Game, type Player } from '../game';
 import { cos, sin } from '../exact';
 import { BOAT, CAMP, DECOR, dist, isBlocked, landHeight, type Solid, type Vec2 } from '../island';
@@ -182,7 +183,7 @@ export class Boar {
     }
     listened.set(events, events.length);
     // Feet. Whoever walks slowly is not heard at all while it sleeps.
-    for (const p of world.players) if (p.status === 'up' && p.hiding < 0 && p.grounded && p.limp <= 0) hear(p, p.speed > 4.6 ? 15 : p.speed > 1.8 ? (asleep(t) ? 3 : 7) : 0);
+    for (const p of world.players) if (p.status === 'up' && p.hiding < 0 && p.grounded && p.limp <= 0) hear(p, runs(p) ? 15 : p.speed > 1.8 ? (asleep(t) ? 3 : 7) : 0);
   }
 
   /** Something to eat was thrown here. */

@@ -3,8 +3,9 @@
  * Pure logic. game.ts asks here; render/hunter.ts draws what he hears.
  */
 import { IN_BOAT, KILLER_WAIT, isPart, type Player, type World } from './game';
+import { masked } from './gimmick';
 import { dist } from './island';
-import { Pose } from './move';
+import { Pose, runs } from './move';
 
 /** A miss: this much longer until the next blow, and heavy feet meanwhile. */
 export const MISS = 0.6;
@@ -27,12 +28,6 @@ export const anger = (w: World) => {
 };
 
 
-const LUNGE = 1.5;
-/** Somebody in front of him whom a blow would only just miss. */
-const ahead = (w: World, p: Player) => w.players.some((q) => {
-  const d = dist(p, q);
-  return q !== p && q.status === 'up' && q.hiding < 0 && d > 1.6 && d < 4.2 && Math.sin(p.aim) * (q.x - p.x) + Math.cos(p.aim) * (q.z - p.z) > 0.7 * d;
-});
 export class Prowl {
   private slow = 0;
   private floored = 0;
@@ -49,8 +44,7 @@ export class Prowl {
     if (this.slow > 0) return 0.55;
     if (p.bot) return 1;
     // A person's blow carries him forward, and late in the match he keeps up with whoever runs.
-    // With somebody just out of reach before him he lunges further.
-    return (p.windup > 0 && p.speed > 3 ? (ahead(w, p) ? LUNGE : 1.25) : 1) + 0.05 * anger(w);
+    return (p.windup > 0 && p.speed > 3 ? 1.25 : 1) + (masked(p) ? 0 : 0.05 * anger(w));
   }
 
   landed(p: Player): void {
@@ -70,7 +64,7 @@ export class Prowl {
 /** How far off he hears each of them when he stands still. Whoever stays quiet, low or hidden is only heard close by. */
 export function carries(w: World, q: Player): number {
   if (q.role === 'killer' || q.status !== 'up') return 0;
-  const far = q.hiding >= 0 ? 7 : q.pose === Pose.low || q.speed < 0.5 ? 12 : q.pose === Pose.swim ? 24 : q.speed > 4.6 ? 44 : 28;
+  const far = q.hiding >= 0 ? 7 : q.pose === Pose.low || q.speed < 0.5 ? 12 : q.pose === Pose.swim ? 24 : runs(q) ? 44 : 28;
   return far * (1 + 0.35 * anger(w));
 }
 export const hears = (w: World, k: Player, q: Player) => dist(k, q) < carries(w, q);

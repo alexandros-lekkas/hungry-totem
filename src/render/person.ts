@@ -15,6 +15,7 @@ import { PLAIN, rimmed } from './surface';
 import { roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
 import { Girth } from './girth';
+import { GunHold } from './musket';
 
 export { heard, moodOf, type Mood } from './motion';
 export { inFront } from './firstperson';
@@ -139,6 +140,7 @@ export class Person {
   private hungFirst = false;
   private handWas = vec();
   /** The thing just picked up, on its way from where it lay into your view. */
+  private gun = new GunHold();
   private grab: { thing?: THREE.Object3D; age: number; at: THREE.Vector3; turn: THREE.Quaternion; scale: number } = { age: 9, at: vec(), turn: new THREE.Quaternion(), scale: 1 };
 
   constructor(private body: Body, private killer: boolean) {
@@ -251,6 +253,7 @@ export class Person {
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
     inFront(thing, this.first, NEAR_LIGHT);
     const { middle, long, wide } = sizeOf(thing);
+    this.motion.gun = kind === 'musket';
     if (!this.first && this.grab.thing !== thing) {
       const near = thing.position.distanceTo(this.root.position) < 3;
       Object.assign(this.grab, { thing, age: near ? 0 : 9, scale: 1 });
@@ -276,6 +279,14 @@ export class Person {
         thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion)).lerp(grab.at, 1 - k);
         return;
       }
+    } else if (this.motion.gun) {
+      this.gun.place(thing, this.root, this.hands, this.motion.busy, this.grab.age === 0 || this.grab.age > 9);
+      const got = step(0.1, 0.3, this.grab.age);
+      if (got < 1) {
+        thing.position.lerp(this.grab.at, 1 - got);
+        thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
+      }
+      return;
     } else {
       thing.scale.setScalar(1);
       thing.quaternion.setFromAxisAngle(UP, yaw);

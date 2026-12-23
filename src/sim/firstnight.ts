@@ -96,7 +96,7 @@ export class FirstNight {
     for (const i of w.items) {
       if (i.holder !== ON_GROUND) continue;
       if (isPart(i) && i !== this.part) this.put(i, IN_BOAT);
-      else if (i === this.bandage || dist(i, BOAT) < 90) this.put(i, GONE);
+      else if (i === this.bandage || i.kind === 'musket' || i.kind === 'powder' || dist(i, BOAT) < 90) this.put(i, GONE);
     }
     this.part.stuck = 0;
     this.lay(this.part, this.spots.can);
@@ -121,7 +121,7 @@ export class FirstNight {
   press(p: Player, input: Input): void {
     if (p.status !== 'up' || p.limp > 0) return;
     const { step } = this;
-    if (step === 'run' && input.sprint && p.speed > 4) this.sprinted.set(p.id, (this.sprinted.get(p.id) ?? 0) + TICK);
+    if (step === 'run' && input.sprint && p.speed > 5) this.sprinted.set(p.id, (this.sprinted.get(p.id) ?? 0) + TICK);
     if (step === 'lantern' && input.tapUse && !p.lantern && reach(p, this.spots.lamp) < REACH) {
       p.lantern = true;
       this.sound('pickup', p);

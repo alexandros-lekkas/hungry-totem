@@ -45,6 +45,11 @@ const DRAWN = {
   rowboat: '<path d="M15 28c0-8 4-11 9-11s9 3 9 11z" fill="#c8281e"/><circle cx="24" cy="9" r="6.5" fill="#f2c79a"/><path d="M3 28h42l-8 14H11z" fill="#a9794a"/><path d="M12 40L38 18" stroke-width="5"/>',
   cake: '<path d="M8 27h32v15H8z" fill="#f0a3a6"/><path d="M14 16h20v11H14z" fill="#f6dfc0"/><path d="M8 27h32v4c-3 5-6 5-8 0-2 6-6 6-8 0-2 6-6 6-8 0-2 5-6 5-8 0z" fill="#fff3df" stroke-width="2.2"/><path d="M24 16v-5" stroke-width="5"/><path d="M24 2c3 3 3 7 0 8-3-1-3-5 0-8z" fill="#ffd772" stroke-width="2"/>',
   place: '<path d="M24 44C14 32 9 26 9 19a15 15 0 0 1 30 0c0 7-5 13-15 25z" fill="#efe6d2"/><circle cx="24" cy="19" r="5.5" fill="#0c151d" stroke="none"/>',
+  // The musket
+  musket: '<path d="M22 27L43 6" stroke-width="9"/><path d="M22 27L43 6" stroke="#8d9aa3" stroke-width="4"/><path d="M4 36l15-13 13-7 3 4-9 11-6 1-6 12c-5 1-9-3-10-8z" fill="#a8693d"/><path d="M19 32c1 5 5 6 8 3" stroke-width="2.6"/><path d="M20 21l-3-6 6 1 2 4z" fill="#e0ad55"/>',
+  powder: '<path d="M7 9c0 21 13 34 29 34 5 0 6-6 2-8-9-4-13-13-13-26z" fill="#e8d5ae"/><path d="M5 5h22v7H5z" fill="#8a5636"/><path d="M36 35l7 1v7l-7-.500z" fill="#ffd772"/><path d="M13 18c2 9 7 15 14 18" stroke="#b99a68" stroke-width="2.4"/>',
+  ball: '<circle cx="24" cy="24" r="18" fill="#aab4bb"/><path d="M14.500 19c2-4.500 5-6.500 9.500-6.500" stroke="#eef3f5" stroke-width="3.4"/>',
+  'no ball': '<circle cx="24" cy="24" r="17" stroke-width="9.500"/><circle cx="24" cy="24" r="17" stroke="#8d9aa3" stroke-width="3.8"/>',
   noise: '<path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6" stroke-width="9"/><path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6M17 19a7 7 0 0 1 14 0c0 4-4 4-4 8" stroke="#efe6d2" stroke-width="3.8"/>',
 } as const;
 

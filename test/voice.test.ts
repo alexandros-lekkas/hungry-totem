@@ -61,6 +61,22 @@ describe('who hears whom', () => {
     expect(hears(0, 3, w)).toBe('placed');
   });
 
+  it('lets the killer and the people near him hear each other, both ways, whatever happens to them', () => {
+    const states = {
+      standing: {}, hiding: { hiding: 3 }, stunned: { stun: 3.5 }, 'off their feet': { limp: 2.5 }, held: { heldBy: 0 }, 'in a snare': { snared: 4 },
+      holding: { carry: 7 }, 'in disguise': { guise: 2 }, down: { status: 'down' as const },
+    };
+    const says = { on: true, muted: false };
+    for (const [a, b] of [['killer', 'survivor'], ['killer', 'traitor'], ['survivor', 'traitor'], ['survivor', 'survivor']]) for (const [name, his] of Object.entries(states)) for (const [other, hers] of Object.entries(states)) {
+      const players: object[] = [{ ...at(0, 0), role: a, ...his }, { ...at(9, 0), role: b, ...hers }];
+      const w = world(players as ReturnType<typeof at>[]);
+      for (const [ear, mouth] of [[0, 1], [1, 0]]) {
+        expect(hears(ear, mouth, w), `${a} ${name}, ${b} ${other}`).toBe('placed');
+        expect(sends({ ...says, mic: true, seat: mouth }, { says, known: true, seat: ear }, w)).toBe(true);
+      }
+    }
+  });
+
   it('sends nothing to anyone out of earshot, and does not flicker at the edge', () => {
     const w = (d: number) => world([at(0, 0), at(d, 0)]);
     expect(shouldSend(0, 1, w(FAR))).toBe(true);

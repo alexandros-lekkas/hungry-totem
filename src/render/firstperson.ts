@@ -12,6 +12,7 @@ import { OwnArms } from './ownarms';
 import { OwnSigns } from './ownsigns';
 import { makeItem } from './things';
 import { Spring, beat, step, type Motion } from './motion';
+import { GUN_WAY, gunKick, gunWay } from './musket';
 
 const { sin, abs, min, max, exp, PI } = Math;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -40,6 +41,7 @@ const WAYS: Partial<Record<ItemKind, Way>> = {
   cake: { at: [0.5, -0.56, 1.0], long: 0.56, turn: [0.16, 0.3, 0], heavy: 0.5 },
   coconut: { at: [0.54, -0.88, 0.7], long: 0.21, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
   fish: { at: [0.54, -0.78, 0.74], long: 0.33, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
+  musket: GUN_WAY,
 };
 const PLAIN = WAYS['fuel can']!;
 
@@ -350,8 +352,8 @@ export class FirstPerson {
     const big = m.isKiller;
     const ground = p.grounded && p.status === 'up' && p.pose !== Pose.swim ? 1 : 0;
     const swim = p.pose === Pose.swim ? 1 : 0;
-    this.pace += (ground * min(1, p.speed / 4) - this.pace) * (1 - exp(-9 * dt));
-    this.run += (ground * step(4.2, 6.4, p.speed) - this.run) * (1 - exp(-7 * dt));
+    this.pace += (ground * min(1, p.speed / 5) - this.pace) * (1 - exp(-9 * dt));
+    this.run += (ground * step(5.2, 6.6, p.speed) - this.run) * (1 - exp(-7 * dt));
     const body: Body = {
       turn: clamp(angleBetween(this.yaw, yaw) / h, -7, 7), nod: clamp((pitch - this.pitch) / h, -5, 5),
       gait: swim ? time * 2.1 : m.cycle * PI * 2, pace: max(this.pace, swim * 0.8), run: this.run,
@@ -398,6 +400,7 @@ export class FirstPerson {
       nod = 0.018 * out;
       ahead = 0.08 * out;
     }
+    if (p.fuse < 0) [ahead, nod, tilt] = gunKick(p);
     // A load pulls your whole view a little to each side and down with every step.
     const load = p.carry >= 0 ? (WAYS[this.loaded ?? 'fuel can'] ?? PLAIN).heavy * this.pace : 0;
     nod += load * 0.007 * (0.5 - abs(sin(body.gait - 0.7)));
@@ -446,7 +449,7 @@ export class FirstPerson {
     out(this.lantern, this.lamp.at);
 
     if (p.carry < 0) { this.hug.set(0); this.loaded = undefined; } else {
-      const hold = WAYS[this.loaded ?? 'fuel can'] ?? PLAIN;
+      const hold = this.loaded === 'musket' ? gunWay(p, dt) : WAYS[this.loaded ?? 'fuel can'] ?? PLAIN;
       this.hug.show(true, dt);
       put(this.hug, hold.at, hold.turn);
       out(this.load, this.hug.at);

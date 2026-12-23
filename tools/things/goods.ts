@@ -4,7 +4,7 @@ import { abs, blend, clamp, col, cos, dice, floor, hypot, max, min, mixn, noise,
 
 const wobble = (s: Shape, deep: number, size: number, seed = 0): Shape => grow(s, (x, y, z) => (noise(x * size + seed, y * size, z * size + seed) - 0.5) * deep);
 /** One colour that is lighter on worn edges, darker in creases and never quite even. */
-const coat = (hex: string, { worn = '', rough = 0.7, grime = 0.12, glow = 0, wear = 0.6, vary = 0.07, size = 5 } = {}) => {
+export const coat = (hex: string, { worn = '', rough = 0.7, grime = 0.12, glow = 0, wear = 0.6, vary = 0.07, size = 5 } = {}) => {
   const [base, deep, bare] = [col(hex), col(hex).multiplyScalar(0.32).lerp(col('#2a1f22'), 0.35), worn ? col(worn) : col(hex).lerp(col('#ffe9cc'), 0.4)];
   return (p: Spot): Paint => {
     const n = noise(p.x * size + 3, p.y * size, p.z * size);
@@ -15,18 +15,18 @@ const coat = (hex: string, { worn = '', rough = 0.7, grime = 0.12, glow = 0, wea
   };
 };
 /** A shape drawn on x and y, given thickness. */
-const slab = (f: (x: number, y: number) => number, z: number, half: number, r = 0.008): Shape => (x, y, pz) => {
+export const slab = (f: (x: number, y: number) => number, z: number, half: number, r = 0.008): Shape => (x, y, pz) => {
   const [a, b] = [f(x, y) + r, abs(pz - z) - half + r];
   return hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - r;
 };
-const torus = (at: V, big: number, small: number, axis: 0 | 1 | 2, half = false): Shape => (x, y, z) => {
+export const torus = (at: V, big: number, small: number, axis: 0 | 1 | 2, half = false): Shape => (x, y, z) => {
   const p = [x - at[0], y - at[1], z - at[2]];
   const [a, b] = axis === 0 ? [p[2], p[1]] : axis === 1 ? [p[0], p[2]] : [p[0], p[1]];
   const d = hypot(hypot(a, b) - big, p[axis]) - small;
   return half && b < 0 ? hypot(abs(a) - big, p[axis], b) - small : d;
 };
 /** A bent rod through some points, without corners. */
-const bar = (points: V[], r: number, k = r * 0.3): Shape => {
+export const bar = (points: V[], r: number, k = r * 0.3): Shape => {
   const at = (i: number) => points[max(0, min(points.length - 1, i))];
   const fine: V[] = [];
   for (let i = 0; i < points.length - 1; i++) for (let j = 0; j < 5; j++) {

@@ -3,7 +3,7 @@ import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
 import { STANDS } from './bored';
-import { angleBetween, reach } from './move';
+import { angleBetween, reach, runs } from './move';
 import { open } from './path';
 import { Body, angleTo } from './botbody';
 import { fanOf, type Fan } from './twists/fans';
@@ -85,7 +85,7 @@ export class KillerBrain implements Brain {
   private deaf = 0;
   hear(e: GameEvent): void {
     const { bots } = this;
-    if (e.type === 'ping') {
+    if (e.type === 'ping' && e.why !== 'shot') {
       // Everyone gets these on the map. A ghost is not worth much of a walk.
       if (e.why === 'boo') return this.bots.chance(0.3) && dist(e, this.p) < 40 ? this.listenTo(e, 5, 1) : undefined;
       if (e.why === 'boat' && this.now < this.boatUntil && this.bots.game.world.engine <= 0) return;
@@ -94,6 +94,11 @@ export class KillerBrain implements Brain {
       if (e.why !== 'boat' && (this.now < this.deaf || bots.chance(dist(e, this.p) > 85 ? 0.5 : 0.15))) return;
       this.deaf = this.now + bots.range(12, 28);
       this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
+      return;
+    }
+    if (e.type === 'shot') {
+      // Everybody on the island knows where that was. He goes and looks, unless he has something better.
+      if (e.hit !== this.p.id) this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
       return;
     }
     if (e.type !== 'sound') return;
@@ -181,7 +186,7 @@ export class KillerBrain implements Brain {
         continue;
       }
       const hunted = q.id === this.target && this.now - k.seen < 1.5;
-      const range = (q.lantern && q.carry < 0 ? 31 : 18) * (q.speed > 4.6 ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
+      const range = (q.lantern && q.carry < 0 ? 31 : 18) * (runs(q) ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
       // However gentle, it never looks past someone who stands in plain view.
       if (d < 2.2 || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
         const gain = Math.max(d < 12 ? 0.11 : 0.04, 0.1 * Math.min(3.2, (range / Math.max(d, 3)) ** 1.4) * (1 - ease * 0.5));
@@ -190,7 +195,7 @@ export class KillerBrain implements Brain {
       } else {
         k.notice = Math.max(0, k.notice - 0.05);
         // Running feet.
-        if (q.speed > 5 && q.grounded && d < 13 * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
+        if (runs(q) && q.grounded && d < 13 * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
       }
     }
   }
@@ -252,7 +257,7 @@ export class KillerBrain implements Brain {
     // Out of the bush only for somebody close by.
     if (this.p.guise === UNSEEN && this.mood === 'listen' && d > 7) { this.target = -1; return; }
     if (again || d < 8) return this.be('chase');
-    if (!aware && q.speed < 5 && this.bots.chance(0.65)) return this.be('creep', 13);
+    if (!aware && !runs(q) && this.bots.chance(0.65)) return this.be('creep', 13);
     if (d > 10 && this.bots.chance(0.55 + this.bots.ease * 0.4)) return this.be('stare', this.bots.range(0.9, 2.1) + this.bots.ease);
     this.be('chase');
   }
@@ -269,7 +274,7 @@ export class KillerBrain implements Brain {
     const k = this.known(q);
     this.body.halt();
     this.body.orders.look = angleTo(this.p, k);
-    if (this.now > this.until || dist(this.p, k) < 7 || (q.speed > 5 && this.now - this.since > 0.6)) this.be('chase');
+    if (this.now > this.until || dist(this.p, k) < 7 || (runs(q) && this.now - this.since > 0.6)) this.be('chase');
   }
 
   /** Walks up from behind and stops when you turn round. */
@@ -282,7 +287,7 @@ export class KillerBrain implements Brain {
     const sight = this.now - k.seen < 0.4;
     const face = masked(p);
     const watched = !face && sight && Math.abs(angleBetween(q.aim, angleTo(q, p))) < 0.6 && d < 24;
-    if (d < (face ? 2.6 : 6.5) || (sight && q.speed > 5.5 && d < 20) || this.now > this.until) return this.be('chase');
+    if (d < (face ? 2.6 : 6.5) || (sight && runs(q) && d < 20) || this.now > this.until) return this.be('chase');
     if (!sight && this.now - k.seen > 2.5) return this.lose();
     o.look = angleTo(p, k);
     if (watched) {
