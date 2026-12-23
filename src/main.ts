@@ -43,6 +43,7 @@ import { getRelaySockets } from 'trystero';
 import { Diary } from './diary';
 import { note, noted } from './note';
 import { Door } from './reel/door';
+import type { ShowTime } from './show/show';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
 import { WhatsNew } from './whatsnew';
@@ -73,6 +74,16 @@ const stage = new Stage(view);
 
 /** The best moments, after a match. */
 const reel = new Door(view, sound, $('again'));
+/** The end of a match, one thing at a time. */
+let ending: ShowTime | undefined;
+const theShow = () => import('./show/show');
+// Long before it is needed, like the reel: after a release the server may not have the files of this page any more.
+setTimeout(() => void theShow().catch(() => undefined), 8000);
+function curtain(): void {
+  ending?.close();
+  ending = emotes.crowd = undefined;
+  reel.close();
+}
 
 let session: Session | undefined;
 let lobby: Lobby | undefined;
@@ -176,7 +187,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   finished = false;
   loading = false;
   controls.unlock();
-  reel.close();
+  curtain();
   session = undefined;
   alone();
   $('note').textContent = note;
@@ -191,8 +202,8 @@ async function play(next: Session): Promise<void> {
   session = next;
   next.tape = reel.tape;
   next.frame(1);
-  if (goesOn) return;
-  reel.close();
+  if (goesOn) { ending?.follow(next); return; }
+  curtain();
   // What was being typed counts, and no key goes into the match.
   nameBox.blur();
   next.takeEvents();
@@ -381,7 +392,14 @@ function finish(): void {
   $('again').hidden = !!lobby && !lobby.hosting;
   $('hold2').hidden = !$('again').hidden;
   if (won !== undefined) sound.play(won ? 'win' : 'lose');
-  void reel.offer();
+  // Called off: nobody won, so there is nothing to tell.
+  if (won === undefined) return void reel.offer();
+  // Without it the ending is what it was.
+  const on = session;
+  view.finale.held = true;
+  void theShow().then(({ ShowTime }) => {
+    if (session === on && finished) ending = emotes.crowd = new ShowTime(view, sound, reel, on);
+  }, () => { view.finale.release(); void reel.offer(); });
 }
 
 // --- The clock ---------------------------------------------------------------------------
@@ -416,6 +434,7 @@ function run(now: number): void {
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     input.here = playing && !loading;
     if (session && playing && !finished) interact.press(input, session.world, session.me);
+    if (finished && ending?.takeWant()) input.act = true;
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
     // The engine may start while the pause is open.
@@ -456,6 +475,7 @@ function draw(now: number): void {
   }
   if (reel.step(now)) return;
   session.frame(Math.min(1, Math.max(0, owed + Math.min(0, now - clock) / 1000) / TICK), now);
+  if (ending?.step(now)) return;
   const { world, me } = session;
   const seen = asSeen(world, me);
   const mine = world.players[me];
@@ -668,7 +688,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').classList.remove('busy');
       $('wait').textContent = playing ? 'A match is on. You join the next one.' : 'Your friend has an older page. Ask them to reload it.';
     },
-    emote: (who, seat, emote) => stage.emote(stage.showing === 'end' ? seat : who, emote),
+    emote(who, seat, emote) {
+      stage.emote(stage.showing === 'end' ? seat : who, emote);
+      ending?.cheer(seat, emote);
+    },
     waiting() {
       // The results stay up until they have been read, and in a match everybody stands still.
       if (session && !finished && !lobby?.awaited) showMenu('lobby');
@@ -888,7 +911,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

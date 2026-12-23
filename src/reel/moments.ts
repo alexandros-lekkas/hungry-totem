@@ -32,12 +32,15 @@ class Line {
   status: Player['status'][] = [];
   hp: number[] = []; limp: number[] = []; hiding: number[] = []; carry: number[] = []; heldBy: number[] = []; pose: number[] = []; snared: number[] = []; guise: number[] = [];
   caught: boolean[] = [];
+  /** Only for the awards (src/show). */
+  food: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
   bot = true;
   role: Role = 'survivor';
   add(p: Player): void {
     this.x.push(p.x); this.y.push(p.y); this.z.push(p.z); this.vy.push(p.vy);
     this.status.push(p.status); this.hp.push(p.hp); this.limp.push(p.limp); this.hiding.push(p.hiding); this.carry.push(p.carry);
     this.heldBy.push(p.heldBy); this.pose.push(p.pose); this.snared.push(p.snared); this.caught.push(p.caught); this.guise.push(p.guise ?? HIMSELF);
+    this.food.push(p.food); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed);
     this.bot &&= p.bot;
     this.role = p.role;
   }
@@ -293,6 +296,15 @@ function boat(t: Track, tell: Tell): void {
 }
 
 export function moments(t: Track): Moment[] {
+  const search = searching(t);
+  for (;;) { const { done, value } = search.next(); if (done) return value; }
+}
+/** The same with a breath after each kind, while people look at the game. */
+export async function calmly(t: Track, pause?: () => Promise<void>): Promise<Moment[]> {
+  const search = searching(t);
+  for (;;) { const { done, value } = search.next(); if (done) return value; await pause?.(); }
+}
+function* searching(t: Track): Generator<void, Moment[]> {
   const found: Moment[] = [];
   if (!t.told) return found;
   for (const find of FINDERS) {
@@ -313,6 +325,7 @@ export function moments(t: Track): Moment[] {
       const friends = who.slice(0, 2).filter((i) => !t.people[i].bot).length;
       found.push({ kind, at: t.time(k), from: t.time(a), to: t.time(b), who: [...new Set(who)], score: Math.round((score + friends * 0.8 + (t.red[k] ? 0.4 : 0)) * 100) / 100 });
     });
+    yield;
   }
   return found.sort((a, b) => a.at - b.at || b.score - a.score);
 }

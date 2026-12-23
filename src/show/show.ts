@@ -1,0 +1,432 @@
+/**
+ * The end of a match as a short show: who sold whom, then a few awards. One or two people stand in the firelight close to
+ * the camera, and behind them their moment plays again. Which awards, and when each begins, comes from the host (`world.show`).
+ */
+import * as THREE from 'three';
+import type { Sound } from '../audio';
+import { HostSession, type Session } from '../net/session';
+import type { Door } from '../reel/door';
+import type { Piece } from '../reel/cut';
+import type { Moment } from '../reel/moments';
+import type { Reel } from '../reel/reel';
+import type { Player } from '../sim/game';
+import { HIMSELF } from '../sim/gimmick';
+import { Pose } from '../sim/move';
+import { OUTCOME, beatAt, beats, shortened, skip, type Beat, type Show } from '../sim/show';
+import { EMOTE_TIME, Emote } from '../sim/emotes';
+import { inFront } from '../render/firstperson';
+import { Motion, type Mood } from '../render/motion';
+import { Person, lookKey, makeBody } from '../render/person';
+import type { View } from '../render/view';
+import { breathe } from '../render/warm';
+import { icon } from '../ui';
+import { remember, type Night } from './awards';
+import { plan } from './plan';
+import { TITLES, factOf } from './titles';
+import './show.css';
+
+const { max, min, sin, tan, exp } = Math;
+const FIRE = new THREE.Color('#ff9f52');
+const FINE = 0.026;
+const DRY = 2;
+/** After this long without a word from the host there is no show. */
+const PATIENCE = 14;
+/** With fewer pictures a second than this a film would only stutter: one picture of it then. */
+const SLOW = 110;
+
+/** Some have more to say than a raised arm. */
+const DOES: Record<string, number> = {
+  dancer: Emote.dance, medic: Emote.thumb, engineer: Emote.thumb, taxi: Emote.thumb, judge: Emote.shiver, whisker: Emote.shiver, limping: Emote.shiver, hooked: Emote.shiver, bush: Emote.hush, thief: Emote.hush, redhand: Emote.hush,
+  waved: Emote.wave, close: Emote.come, luggage: Emote.wave, solo: Emote.wave, gnome: Emote.sit, alone: Emote.sit, packed: Emote.sit, oneofus: Emote.own, fullhouse: Emote.own, busy: Emote.own, angler: Emote.own,
+};
+
+/** Where somebody stands on the screen: middle from left to right and the feet, both from -1 to 1, and how much of the height they take. */
+interface Place { x: number; feet: number; tall: number; turn: number }
+interface Star { p: Player; person: Person; group: THREE.Group; place: Place; mood: Mood; big: boolean; until: number; /** What they do once they stand there. */ does: number; /** How many pieces they were made of a moment ago. */ parts: number; /** How far their ground is moved, in metres. */ down: number }
+
+/** What this browser remembers of the evening, in case it runs the next match. */
+export const night: Night = (() => {
+  try { return { titles: [], people: [], ...JSON.parse(sessionStorage.getItem('shown') ?? '{}') }; } catch { return { titles: [], people: [] }; }
+})();
+
+export class ShowTime {
+  private box = Object.assign(document.createElement('div'), { id: 'show', hidden: true });
+  private words = Object.assign(document.createElement('div'), { className: 'words' });
+  private next = Object.assign(document.createElement('button'), { className: 'btn round next', innerHTML: icon('right') });
+  /** How much there is, and how much of it is left. */
+  private pips = Object.assign(document.createElement('span'), { className: 'pips' });
+  private reel?: Reel;
+  private life = 0;
+  private bodies = new Map<number, Person>();
+  private stars: Star[] = [];
+  private films = new Map<number, Piece>();
+  private on = false;
+  private waited = 0;
+  private clock = 0;
+  private last = 0;
+  private at = -2;
+  private playing?: Piece;
+  private want = false;
+  private pace = 16;
+  private preparing = false;
+  /** For tools. */
+  readonly seen: { beat: string; pictures: number; film: boolean; late: number }[] = [];
+
+  constructor(private view: View, private sound: Sound, private door: Door, private session: Session) {
+    this.next.setAttribute('aria-label', 'Next');
+    this.next.onclick = () => this.enough();
+    this.box.append(this.words, this.pips, this.next);
+    document.body.append(this.box);
+    addEventListener('keydown', this.key);
+    this.on = true;
+    this.box.hidden = false;
+    this.words.hidden = true;
+    this.box.classList.add('live');
+    view.finale.held = true;
+    void this.begin(++this.life);
+  }
+
+  private key = (e: KeyboardEvent): void => {
+    if (e.repeat || !['Space', 'Enter', 'KeyE'].includes(e.code) || (e.target as HTMLElement).closest?.('button, input')) return;
+    e.preventDefault();
+    this.enough();
+  };
+  private enough(): void {
+    this.want = true;
+    this.next.setAttribute('aria-pressed', 'true');
+  }
+  /** Asked with every tick: whether this player wants to go on. */
+  takeWant(): boolean {
+    if (!this.want || !this.session.world.show || this.alone) return false;
+    this.want = false;
+    return true;
+  }
+  get active(): boolean { return this.on && this.at >= 0; }
+
+  /** The line was mended, or somebody else runs the match now: the clock goes on there. */
+  follow(session: Session): void { this.session = session; }
+
+  /** For how long the clock of the match has stood still, in seconds, and what it said. */
+  private still = 0;
+  private told = -1;
+  /** Whoever ran the match is gone. The show goes on by itself, and each may go through it as they like. */
+  private get alone(): boolean { return this.still > 1.5; }
+  private mine?: Show;
+
+  private async begin(life: number): Promise<void> {
+    const alive = () => life === this.life;
+    this.reel = await this.door.projector();
+    if (!alive()) return;
+    if (!this.reel) return this.finish();
+    const { session } = this;
+    // Whoever runs the match writes the show. The last frames have to be on the tape first.
+    if (session instanceof HostSession && !session.game.world.show) {
+      await new Promise((done) => setTimeout(done, 250));
+      if (!alive()) return;
+      let from = performance.now();
+      const made = await plan(this.door.tape, session.game.weight.acts, session.game.world, night, async () => {
+        if (performance.now() - from < 10) return;
+        await breathe();
+        from = performance.now();
+      }).catch((e) => void console.error(e));
+      if (!alive()) return;
+      if (!made) return this.finish();
+      const { world } = session.game;
+      // Never in the middle of the picture before it.
+      world.show = shortened({ ...made.show, start: max(made.show.start + (this.view.finale.pulls ? 1 : 0), world.time + 1.2) }, made.show.start - OUTCOME);
+    }
+  }
+
+  /** Bodies and films, the first ones first, while the boat is still leaving. */
+  private async prepare(show: Show): Promise<void> {
+    this.preparing = true;
+    const life = this.life;
+    const alive = () => life === this.life;
+    const { world } = this.session;
+    if (!(this.session instanceof HostSession)) {
+      night.titles.push(...show.awards.map((a) => a.title));
+      remember(night, [show.reveal?.by ?? -1, show.reveal?.to ?? -1, ...show.awards.map((a) => a.who)].flatMap((i) => world.players[i]?.name ?? []));
+    }
+    try { sessionStorage.setItem('shown', JSON.stringify({ titles: night.titles.slice(-24), people: night.people })); } catch { /* Then it may repeat itself. */ }
+    const roles = world.players.map((p) => p.role);
+    const list = beats(show);
+    for (let n = 0; n < list.length; n++) {
+      const { beat } = list[n];
+      const film = beat.kind === 'reveal' ? show.reveal!.film : beat.kind === 'award' ? show.awards[beat.i].film : undefined;
+      for (const i of this.cast(beat, show)) {
+        if (this.bodies.has(i)) continue;
+        this.bodies.set(i, new Person(makeBody(lookKey(world.players[i], world.killerLook), FINE), world.players[i].role === 'killer'));
+        await breathe();
+        if (!alive()) return;
+      }
+      // What is over is not cut any more.
+      if (!film || beatAt(show, this.clock).n > n) continue;
+      // The boat has to have left first.
+      while (alive() && this.clock < film.to + 0.3) await new Promise((done) => setTimeout(done, 100));
+      if (!alive()) return;
+      const piece = await this.reel!.scene({ ...film, score: 0 } as Moment, roles, innerHeight > innerWidth, alive);
+      if (!alive()) return;
+      if (piece) this.films.set(n, piece);
+    }
+  }
+
+  private cast(beat: Beat, show: Show): number[] {
+    if (beat.kind === 'award') return [show.awards[beat.i].who];
+    return beat.kind === 'reveal' ? [show.reveal!.by, show.reveal!.to].filter((i) => i >= 0) : [];
+  }
+
+  /** One picture. True when the show has drawn it itself. */
+  step(now: number): boolean {
+    if (!this.on) return false;
+    const { world } = this.session;
+    const dt = this.last ? min((now - this.last) / 1000, 0.1) : 1 / 60;
+    if (this.last) this.pace += (min(now - this.last, 200) - this.pace) * 0.1;
+    this.last = now;
+    this.still = world.time === this.told ? this.still + dt : 0;
+    this.told = world.time;
+    if (!this.alone) this.mine = undefined;
+    if (!world.show) {
+      this.waited += dt;
+      if (this.waited > PATIENCE || this.still > 4) this.finish();
+      return false;
+    }
+    if (this.alone && this.want) {
+      this.want = false;
+      this.mine = skip(this.mine ?? world.show, this.clock);
+    }
+    const show = this.mine ?? world.show;
+    if (!this.preparing && this.reel) void this.prepare(show);
+    // The match tells the time twenty times a second. In between it runs by itself.
+    const off = world.time - this.clock - dt;
+    // With nobody to tell it, it never goes back.
+    this.clock = this.clock && this.still > 0.12 ? this.clock + dt : Math.abs(off) > 0.4 ? world.time : this.clock + dt + off * 0.08;
+    const { n, beat, since } = beatAt(show, this.clock);
+    if (beat.kind === 'done') {
+      this.finish();
+      return false;
+    }
+    if (n !== this.at) this.turn(n, beat, show, since);
+    if (n < 0) return false;
+    const film = this.films.get(n);
+    // Cut too late to be worth it: then the boat stays behind them.
+    if (film && film !== this.playing && since < 2) {
+      this.playing = film;
+      this.reel!.stand(film);
+      this.box.classList.remove('live');
+    }
+    const u = max(0, since - this.late);
+    const seen = this.seen.at(-1)!;
+    seen.pictures++;
+    if (film && film === this.playing && !seen.film) { seen.film = true; seen.late = since; }
+    if (this.playing) {
+      const tall = innerHeight > innerWidth;
+      const { camera } = this.view.touchables;
+      // The film makes room for whoever stands in front of it.
+      if (this.stars.length < 2) camera.setViewOffset(innerWidth, innerHeight, (tall ? -0.2 : -0.15) * innerWidth, tall ? 0.14 * innerHeight : 0, innerWidth, innerHeight);
+      else camera.clearViewOffset();
+      const t = this.pace > SLOW ? this.playing.long * 0.55 : u;
+      const look = this.playing.look(this.playing.time(t));
+      this.place(look, dt, now);
+      this.reel!.shoot(this.playing, t, dt, now);
+      return true;
+    }
+    this.place(undefined, dt, now);
+    return false;
+  }
+  private late = 0;
+
+  /** The next thing begins. */
+  private turn(n: number, beat: Beat, show: Show, since: number): void {
+    this.at = n;
+    this.clear();
+    this.next.setAttribute('aria-pressed', 'false');
+    const all = beats(show).length - 1;
+    this.pips.replaceChildren(...Array.from({ length: all }, (_, i) => Object.assign(document.createElement('i'), { className: i < n ? 'was' : i === n ? 'now' : '' })));
+    if (n < 0) return;
+    document.body.classList.add('showing');
+    this.seen.push({ beat: beat.kind === 'award' ? show.awards[beat.i].title : beat.kind, pictures: 0, film: false, late: 0 });
+    const film = this.films.get(n);
+    // Without a film the end of the match goes on behind them.
+    if (!film && this.playing) {
+      this.playing = undefined;
+      this.reel!.leave();
+      this.box.classList.add('live');
+    }
+    this.late = 0;
+    this.words.hidden = false;
+    this.words.classList.remove('in');
+    void this.words.offsetWidth;
+    if (since < 1) this.words.classList.add('in');
+    this.box.classList.toggle('both', beat.kind === 'reveal' && show.reveal!.to >= 0);
+    const { world } = this.session;
+    const name = (i: number) => world.players[i]?.name ?? '';
+    const tall = innerHeight > innerWidth;
+    if (beat.kind === 'reveal') {
+      const { by, to, what } = show.reveal!;
+      const [title, fact] = to >= 0 ? [` sold ${name(to)}`, what === 'told' ? 'Told the killer where to look' : ''] : ['', { stole: 'Robbed the boat', stopped: 'Stopped the boat', taken: 'Thrown off the boat by the totem' }[what as string] ?? 'Took the deal'];
+      const h = document.createElement('h3');
+      const b = Object.assign(document.createElement('span'), { className: 'traitor', textContent: name(by) });
+      h.append(...(to >= 0 ? [b, title] : ['It was ', b]));
+      this.words.replaceChildren(h, ...(fact ? [Object.assign(document.createElement('p'), { textContent: fact })] : []));
+      const [x, feet, size] = tall ? [0.44, -0.62, 0.62] : [0.4, -1.5, 1.2];
+      // Alone they leave room for what they did.
+      this.star(by, { x: to >= 0 || !tall ? -x : -0.3, feet, tall: size, turn: to >= 0 ? 0.55 : 0.3 }, to >= 0 ? 'sly' : 'caught', to >= 0 ? Emote.hush : 0);
+      if (to >= 0) this.star(to, { x, feet, tall: size, turn: -0.6 }, 'sold');
+    } else if (beat.kind === 'award') {
+      const a = show.awards[beat.i];
+      const who = Object.assign(document.createElement('div'), { className: 'who' });
+      who.append(Object.assign(document.createElement('span'), { className: 'sign', textContent: name(a.who) }));
+      if (world.players[a.who]?.role === 'killer') who.append(Object.assign(document.createElement('b'), { className: 'tab killer', textContent: 'Killer' }));
+      this.words.replaceChildren(
+        who,
+        Object.assign(document.createElement('h3'), { textContent: TITLES[a.title]?.title ?? '' }),
+        Object.assign(document.createElement('p'), { textContent: factOf(a, name) }),
+      );
+      this.star(a.who, tall ? { x: -0.5, feet: -0.42, tall: 0.44, turn: 0.35 } : { x: -0.56, feet: -0.94, tall: 0.86, turn: 0.32 }, 'award', DOES[a.title] ?? 0);
+    }
+    this.sound.play('drum');
+  }
+
+  private star(i: number, place: Place, how: 'award' | 'sly' | 'caught' | 'sold', does = 0): void {
+    const { world } = this.session;
+    const person = this.bodies.get(i);
+    const q = world.players[i];
+    if (!person || !q) return;
+    const p: Player = { ...q, q: [...q.q] as Player['q'], x: 0, y: 0, z: 0, yaw: place.turn, aim: place.turn, vx: 0, vy: 0, vz: 0, speed: 0, status: 'up', limp: 0, stun: 0, hiding: -1, heldBy: -1, carry: -1, grip: -1, windup: 0, hold: 0, snared: 0,
+      guise: HIMSELF, under: 0, mark: 0, paint: 0, fuse: 0, emote: 0, lantern: false, pose: Pose.stand, grounded: true, hp: 3 };
+    const group = new THREE.Group();
+    group.add(person.root);
+    this.view.touchables.scene.add(group);
+    const mood: Mood = { scared: 0, ...(how === 'award' && !does && { act: 'win' as const }), ...(how === 'caught' && { act: 'lose' as const }), ...(how !== 'award' && { face: ({ sly: 'proud', caught: 'caught', sold: 'startled' } as const)[how] }) };
+    this.stars.push({ p, person, group, place, mood, big: q.role === 'killer', until: 0, does, parts: 0, down: 0 });
+    person.moved(p);
+  }
+
+  /** Puts them close before the lens, as large as they should be whatever the lens, and lights the fire. */
+  private place(look: ReturnType<Piece['look']> | undefined, dt: number, now: number): void {
+    const { camera } = this.view.touchables;
+    if (look) {
+      camera.position.set(...look.from);
+      camera.fov = look.fov;
+      camera.updateProjectionMatrix();
+      camera.lookAt(...look.to);
+    }
+    camera.updateMatrixWorld();
+    const m = camera.projectionMatrix.elements;
+    const since = (this.stars[0] && (this.age += dt)) || 0;
+    this.stars.forEach((s, n) => {
+      const { p, person, group, place } = s;
+      const high = s.big ? 2.95 : 1.72;
+      const size = s.big ? place.tall * 1.12 : place.tall;
+      // A killer is cut off at the legs, never at the head.
+      const feet = place.tall < 1 ? min(place.feet, 0.88 - 2 * size) : place.feet;
+      const d = high / (size * 2 * tan((camera.fov * Math.PI) / 360));
+      // From beside the picture into the light.
+      const side = place.x <= 0 ? -1 : 1;
+      const goal = (d * (place.x + m[8])) / m[0];
+      const from = (d * (side * 1.35 + m[8])) / m[0];
+      const k = min(1, since / 0.62);
+      const e = 1 - (1 - k) ** 2.2;
+      const x = from + (goal - from) * e;
+      const speed = k < 1 ? Math.abs(x - p.x) / max(dt, 0.005) : 0;
+      p.vx = k < 1 ? -side * min(speed, 5) : 0;
+      p.speed = min(speed, 5);
+      p.x = x;
+      // Never below zero: they would hold their arms out of the water. What is missing, the group goes down.
+      p.y = DRY;
+      s.down = (d * (feet + m[9])) / m[5] - DRY;
+      p.z = -d;
+      const to = k < 0.85 ? -side * Math.PI * 0.4 : place.turn;
+      p.yaw += (to - p.yaw) * (1 - exp(-11 * dt));
+      p.aim = p.yaw;
+      if (s.does && since > 1.3) {
+        p.emote = s.does;
+        s.until = now / 1000 + min(EMOTE_TIME[s.does], 6);
+        s.does = 0;
+      }
+      if (p.emote && now / 1000 > s.until) p.emote = 0;
+      // First it cannot be true, then it is.
+      if (s.mood.face === 'startled' && since > 2.4) s.mood.face = 'sad';
+      const other = this.stars[1 - n];
+      s.mood.look = other && (n === 0 ? since % 5 > 1.4 : since > 0.7) ? { x: other.p.x, y: DRY + (s.mood.face === 'sad' ? 0.6 : 1.4) + other.down - s.down, z: other.p.z + 0.5 } : { x: 0, y: -s.down, z: 0 };
+      group.quaternion.copy(camera.quaternion);
+      group.position.set(0, s.down, 0).applyQuaternion(camera.quaternion).add(camera.position);
+      group.updateMatrixWorld();
+      const { ground } = Motion;
+      Motion.ground = (_x, _z, y) => y;
+      person.update(p, dt, now / 1000, s.mood);
+      Motion.ground = ground;
+      // Mouth and lids are made with the first feeling, and have to come to the front as well.
+      let parts = 0;
+      person.root.traverse(() => parts++);
+      if (parts !== s.parts) person.root.userData.inFront = false;
+      s.parts = parts;
+      inFront(person.root, true);
+    });
+    const [s] = this.stars;
+    if (!s) return;
+    V.set(s.p.x + (this.stars[1] ? (this.stars[1].p.x - s.p.x) / 2 : 0.75), s.p.y + 0.8, s.p.z + 1.35);
+    s.group.localToWorld(V);
+    this.view.lent = { x: V.x, y: V.y, z: V.z, power: 11 * min(1, 1.5 / (this.view.still?.film ?? 1.5)) * min(1, since * 3) * (1 + 0.07 * sin(now * 0.013) + 0.05 * sin(now * 0.031)), color: FIRE, reach: 5.5 };
+  }
+  private age = 0;
+
+  /** Somebody claps, waves or dances while it runs. */
+  cheer(seat: number, emote: number): void {
+    if (!this.active) return;
+    const p = this.session.world.players[seat];
+    if (!p) return;
+    const star = this.stars.find((s) => s.p.id === seat);
+    if (star && emote) {
+      star.p.emote = emote;
+      star.until = performance.now() / 1000 + min(EMOTE_TIME[emote], 4);
+      star.mood.act = undefined;
+    }
+    const n = emote < Emote.own ? emote - 1 : 8 + max(0, ['fisherman', 'clown', 'hermit'].indexOf(this.session.world.killerLook));
+    const b = Object.assign(document.createElement('i'), { className: 'cheer' });
+    b.style.setProperty('--sheet', 'url(/art/emotes.webp)');
+    b.style.setProperty('--n', String(n));
+    // Beside the words, never on them.
+    b.style.right = `${3 + ((seat * 7 + this.cheers++ * 5) % 17)}%`;
+    b.append(Object.assign(document.createElement('img'), { src: `/art/face-${p.role === 'killer' ? this.session.world.killerLook : p.look % 8}.webp`, alt: '' }));
+    b.onanimationend = () => b.remove();
+    this.box.append(b);
+  }
+  private cheers = 0;
+
+  private clear(): void {
+    for (const s of this.stars) {
+      s.person.root.removeFromParent();
+      s.group.removeFromParent();
+    }
+    this.stars = [];
+    this.age = 0;
+    this.view.lent = undefined;
+  }
+
+  /** All seen: back to the boat, and on to the next round. */
+  private finish(): void {
+    if (!this.on) return;
+    this.close();
+    this.view.finale.release();
+    void this.door.offer(0);
+  }
+
+  /** Nothing of it stays. */
+  close(): void {
+    if (!this.on) return;
+    this.on = false;
+    this.life++;
+    this.clear();
+    if (this.playing) this.reel?.leave();
+    this.playing = undefined;
+    this.films.clear();
+    for (const b of this.bodies.values()) b.dispose();
+    this.bodies.clear();
+    this.box.remove();
+    removeEventListener('keydown', this.key);
+    document.body.classList.remove('showing');
+    this.view.finale.held = false;
+  }
+}
+const V = new THREE.Vector3();

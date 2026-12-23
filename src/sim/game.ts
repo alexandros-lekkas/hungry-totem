@@ -7,6 +7,7 @@ import {
   LOCKS, buildIsland, clamp, clearLine, dist, fits, floorAt, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
   type Decor, type Vec2,
 } from './island';
+import type { Show } from './show';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
 import { lookOut, roomy, spotFor, viewFrom } from './arrive';
@@ -160,6 +161,8 @@ export interface World {
   twist?: Twist;
   /** Parts behind locks (vaults.ts), in the order of LOCKS. */
   vaults?: Vault[];
+  /** How the evening is told (src/show). Only once the match is over. */
+  show?: Show;
 }
 
 /** Who you are can be read for this long. Whoever is still loading then is waited for a little longer. */

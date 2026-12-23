@@ -6,6 +6,7 @@
  * gap between the old pose and the new one is kept and shrinks away on its own, so nothing ever snaps. Feet are placed
  * in the world and stay there until the leg lifts them.
  */
+import type { FeelingName } from './faces';
 import * as THREE from 'three';
 import { clamp } from '../sim/island';
 import { PERSON, Pose, angleBetween, reach } from '../sim/move';
@@ -81,6 +82,8 @@ export interface Mood {
   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
   world?: World;
   loud?: number;
+  /** The face they make, whatever else goes on (show.ts). */
+  face?: FeelingName;
 }
 
 const moods = new WeakMap<Player, Mood>();

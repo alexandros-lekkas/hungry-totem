@@ -10,6 +10,8 @@ import { Game, TICK, idleInput, type World } from '../src/sim/game';
 import { HIMSELF } from '../src/sim/gimmick';
 import { BOAT, makeRng } from '../src/sim/island';
 import { beastAt, type Beast } from '../src/sim/twists/beast';
+import { packInfo } from '../src/net/wire';
+import { plan } from '../src/show/plan';
 import { physicsReady } from '../src/sim/physics';
 import { LONG, moveTo, people, sameLuck } from './play';
 
@@ -53,7 +55,7 @@ function together(seed: number, loss = 0) {
   }
   const { world } = host.game;
   host.end();
-  return { tapes, world, secret };
+  return { tapes, world, secret, acts: host.game.weight.acts };
 }
 
 describe('the reel', () => {
@@ -99,6 +101,24 @@ describe('the reel', () => {
     const [a, b] = await Promise.all(match.tapes.map((t) => find(t)));
     expect(told(b.best)).toEqual(told(a.best));
     for (const tape of match.tapes) for (const m of (await find(tape, tape.me)).best) expect(m.who).toContain(tape.me);
+  });
+
+  it('gives the show after it: awards that can be filmed, and nothing of it before the end', async () => {
+    const [tape] = match.tapes;
+    expect([...tape.read()].some((s) => s.world.show)).toBe(false);
+    const night = { titles: [] as string[], people: [] as string[][] };
+    const { show } = (await plan(tape, match.acts, match.world, night))!;
+    expect(show.awards.length).toBe(3);
+    expect(night.titles).toEqual(show.awards.map((a) => a.title));
+    for (const { film } of [...show.awards, ...(show.reveal ? [show.reveal] : [])]) {
+      expect([...match.tapes[1].read(film.from, film.to)].length).toBeGreaterThan((film.to - film.from) * 18);
+      expect(film.to - film.from).toBeGreaterThan(2);
+    }
+    if (show.reveal) expect(match.world.players[show.reveal.by].role).toBe('traitor');
+    // It travels with the names, small and whole.
+    const info = JSON.parse(JSON.stringify(packInfo({ ...match.world, show })));
+    expect(info.world.show).toEqual(show);
+    expect(JSON.stringify(show).length).toBeLessThan(1500);
   });
 
   it('shows nothing across a gap', async () => {

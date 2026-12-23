@@ -1459,7 +1459,7 @@ export class Story {
     if (p.role === 'traitor') {
       const helper = t.savedBy.length ? name(t.savedBy[0]) : '';
       return [
-        ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')} for a heart. The totem kept the seat.`],
+        ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')} for a heart. Got thrown off the boat anyway.`],
         ['taken', did('taken'), this.vary(['Sat down in the boat. The totem had other plans.', 'Had a seat. The totem wanted it back.'])],
         ['told', did('told') && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
         ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],

@@ -10,7 +10,7 @@ import { breathe } from '../render/warm';
 import { icon } from '../ui';
 import { cut, type Piece } from './cut';
 import { around } from './sight';
-import { Track, choose, moments, rolesOf, type Moment } from './moments';
+import { Track, choose, calmly, rolesOf, type Moment } from './moments';
 import { ADDRESS, endCard, nameSign, signsReady, stamp } from './signs';
 import { give, record, sends, still, videoType, type Recording } from './share';
 import type { Tape } from './tape';
@@ -86,7 +86,7 @@ export class Reel {
     const start = performance.now();
     const track = await Track.from(this.tape, this.slices());
     this.took[0] = performance.now() - start;
-    const all = moments(track);
+    const all = await calmly(track, this.slices());
     this.roles = rolesOf(track);
     this.found = { all: choose(all, 4), mine: choose(all, 4, this.tape.me) };
     // A weak machine shows the best three of them.
@@ -178,6 +178,11 @@ export class Reel {
     if (!piece) return false;
     this.at++;
     this.u = 0;
+    this.open(piece);
+    return true;
+  }
+  /** Everybody takes their places for a scene. */
+  private open(piece: Piece): void {
     piece.rewind();
     // Bodies need a moment to fall into step, or they would start with a jerk.
     const { people } = this.view.touchables;
@@ -189,9 +194,29 @@ export class Reel {
     piece.rewind();
     this.view.anew(piece.world);
     this.subject = who[0];
-    return true;
   }
   private subject = 0;
+
+  /** One scene by itself, for the show after the match (src/show). */
+  async scene(moment: Moment, roles: ReturnType<typeof rolesOf>, tall: boolean, alive: () => boolean): Promise<Piece | undefined> {
+    return (await cut(this.tape, [moment], roles, tall, around(this.view.touchables.solid), slices(alive)))[0];
+  }
+  /** The screen is the show's: the ending waits, and this scene stands ready. */
+  stand(piece: Piece): void {
+    this.view.reeling(true);
+    this.jolt = 0;
+    this.open(piece);
+  }
+  /** One picture of a scene, `u` seconds into it. After its end everything still breathes. */
+  shoot(piece: Piece, u: number, dt: number, now: number): void {
+    const t = piece.time(u);
+    const passed = u >= piece.long ? dt * 0.25 : Math.max(0.0005, t - piece.time(Math.max(0, u - dt)));
+    this.picture(piece, t, passed, dt, now);
+  }
+  leave(): void {
+    this.view.still = undefined;
+    this.view.reeling(false);
+  }
 
   /** One picture. True while the reel has the screen. */
   step(now: number): boolean {
@@ -212,6 +237,12 @@ export class Reel {
     const t = piece.time(this.u);
     // Behind the last card everything still breathes.
     const passed = over ? dt * 0.25 : Math.max(0.0005, this.u ? t - old : 0.016);
+    const look = this.picture(piece, t, passed, dt, now);
+    this.paint(piece, t, look);
+    if (this.card > LAST_CARD) this.finish();
+    return true;
+  }
+  private picture(piece: Piece, t: number, passed: number, dt: number, now: number): ReturnType<Piece['look']> {
     this.clock += passed;
     const { view, sound, subject } = this;
     const { world } = piece;
@@ -227,9 +258,7 @@ export class Reel {
     view.still = { from: shaken(look.from, 0), to: shaken(look.to, 1), fov: look.fov, film: (world.bloodMoon ? 2.5 : 1.4) * piece.light, out: piece.sailed(t) };
     view.render(seen(world), subject, { yaw: 0, pitch: 0, first: false }, passed, this.clock, world);
     sound.tick(dt, world, subject);
-    this.paint(piece, t, look);
-    if (this.card > LAST_CARD) this.finish();
-    return true;
+    return look;
   }
   private jolt = 0;
   /** Milliseconds from one picture to the next, of late. */

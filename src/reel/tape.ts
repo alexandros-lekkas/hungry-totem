@@ -158,7 +158,9 @@ export class Tape {
         if (!snap) break;
         older = new Map([[snap.n, snap.frame]]);
         if (time < from) continue;
-        yield { time, world: { ...unpackFrame(snap.frame, info), hunger: 0 } as World, events: snap.events.map((e) => e.e) };
+        // Unpacking is most of the work, so only for those that are looked at.
+        let world: World | undefined;
+        yield { time, get world() { return (world ??= { ...unpackFrame(snap.frame, info), hunger: 0 } as World); }, events: snap.events.map((e) => e.e) };
       }
     }
   }

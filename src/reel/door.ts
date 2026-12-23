@@ -25,11 +25,17 @@ export class Door {
     return (this.code ??= import('./reel').catch(() => (this.code = undefined)));
   }
 
+  /** What plays a scene. */
+  async projector(): Promise<Reel | undefined> {
+    const code = await this.fetch();
+    return code && (this.reel ??= new code.Reel(this.view, this.sound, this.tape));
+  }
+
   /** The match is over: see what there is to show. The last seconds are still being told. */
-  async offer(): Promise<void> {
+  async offer(wait = 4600): Promise<void> {
     const turn = ++this.turn;
     this.knob.hidden = true;
-    const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, 4600))]);
+    const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, wait))]);
     if (turn !== this.turn || !code) return;
     this.reel ??= new code.Reel(this.view, this.sound, this.tape);
     const some = await this.reel.find();

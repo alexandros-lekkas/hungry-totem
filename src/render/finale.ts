@@ -11,6 +11,7 @@ import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHei
 import { Pose } from '../sim/move';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import { FLARE } from '../sim/weight';
+import { hide } from './thrift';
 import { Motion, type Mood } from './motion';
 import type { Person } from './person';
 import { swell } from './sea';
@@ -131,14 +132,24 @@ export class Finale {
   constructor() {
     this.deck.rotation.order = 'YXZ';
     // Whoever has seen enough goes straight on.
-    for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { if (this.on && this.t > this.stands + 0.5) this.hurried = true; });
+    for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { if (this.on && !this.held && this.t > this.stands + 0.5) this.hurried = true; });
   }
   private hurried = false;
+  /** A show follows (src/show): it says who was what, and when it is over. */
+  held = false;
+  release(): void {
+    this.held = false;
+    this.hurried = true;
+  }
+  /** Whether the totem still pulls somebody out of the boat: that takes longer. */
+  get pulls(): boolean { return this.boats && this.cast.some((a) => a.owes); }
   /** When the camera has arrived, more or less. */
   private get stands(): number { return this.far ? 0.5 : this.boats ? (this.cast.some((a) => a.owes) ? PULL + HELD + FLIGHT + 0.4 : 3.1) : 2.4; }
   get beat(): Beat {
     if (this.hurried) return 'quiet';
     const since = this.t - this.stands;
+    // With a show to come the words are there while the camera is still on its way.
+    if (this.held) return since >= -1.1 ? 'title' : 'leap';
     return BEATS.find(([, from]) => since >= from)?.[0] ?? 'leap';
   }
 
@@ -526,6 +537,8 @@ export class Finale {
     const q: Player = { ...p, x: seat.x, y: FLOOR, z: seat.z, yaw: seat.turn, aim: seat.turn };
     if (person.root.parent !== this.deck) {
       this.deck.add(person.root);
+      // The mist may have hidden them where they were, and it does not look after the boat.
+      hide(person.root, false);
       person.moved(q);
     }
     const look = mood.look && this.deck.worldToLocal(V.set(mood.look.x, mood.look.y ?? 0, mood.look.z));

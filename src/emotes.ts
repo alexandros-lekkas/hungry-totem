@@ -53,6 +53,9 @@ export class Emoting {
     if (controls.touch) this.addButton();
   }
 
+  /** While the show runs (src/show) nobody needs to find themselves first. */
+  crowd?: { active: boolean; cheer(seat: number, emote: number): void };
+
   get open(): boolean { return !this.box.hidden; }
 
   /** Called with every picture: B opens it in a match, and letting go chooses. */
@@ -122,6 +125,11 @@ export class Emoting {
   /** You on the set: in the room by your place in the list, on the results by your number. */
   private self(): { x: number; y: number; feet: number; own: boolean; look: string } | undefined {
     const { stage } = this;
+    if (this.crowd?.active) {
+      const w = this.now().session?.world;
+      const mine = w?.players[this.now().session!.me];
+      return { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: mine?.role === 'killer', look: w?.killerLook ?? '' };
+    }
     if (!stage.covers || !['menu', 'lobby', 'end'].includes(stage.showing ?? '')) return;
     const { session, lobby } = this.now();
     const ended = stage.showing === 'end';
@@ -134,7 +142,10 @@ export class Emoting {
     const ended = this.stage.showing === 'end';
     // In a room it shows once the host has passed it on.
     if (lobby) lobby.emote(emote);
-    else this.stage.emote(ended ? session!.me : 0, emote);
+    else {
+      this.stage.emote(ended ? session!.me : 0, emote);
+      this.crowd?.cheer(session?.me ?? 0, emote);
+    }
   };
 
   private touchSelf(e: MouseEvent): void {

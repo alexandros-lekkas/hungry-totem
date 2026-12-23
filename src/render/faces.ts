@@ -52,6 +52,9 @@ export const LOOKS_OF = {
   shh: face({ wide: 1.05, tall: 1.05, lid: 0.26, low: 0.2, mouth: 0.15, up: 0.1, down: 0.1 }),
   cosy: face({ lid: 0.55, low: 0.15, arch: -0.2, mouth: 0.44, up: 0.03, down: 0.03, smile: 0.3 }),
   dazed: face({ lid: 0.5, low: 0.18, slant: 0.4, mouth: 0.3, up: 0.05, down: 0.12, smile: -0.2 }),
+  // At the end of a match, by the fire: got away with it, and did not.
+  proud: face({ lid: 0.3, low: 0.3, arch: -0.2, mouth: 0.5, up: 0.02, down: 0.08, smile: 0.4 }),
+  caught: face({ wide: 1.14, tall: 1.36, slant: 0.35, lid: 0.1, dx: 0.5, mouth: 0.36, up: 0.05, down: 0.06, smile: -0.3 }),
   // Killers have eyes only.
   hunting: face({ wide: 1.04, tall: 0.96, lid: 0.3, low: 0.1, slant: -0.35 }),
   flare: face({ wide: 1.22, tall: 1.32 }),
@@ -152,6 +155,7 @@ export class Feeling {
       else if (this.status === 'down' && up) this.feel('relief');
       else if (this.carry < 0 && p.carry >= 0 && PARTS.has(world?.items[p.carry]?.kind)) this.feel('joy');
     }
+    if (mood.face) return mood.face;
     if (p.status === 'ghost') return mood.act === 'lose' ? 'sad' : 'calm';
     this.friends(p, world);
     if (p.heldBy >= 0) return 'afraid';

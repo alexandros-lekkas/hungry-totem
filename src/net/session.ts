@@ -10,6 +10,7 @@ import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
 import type { Tape } from '../reel/tape';
+import { skip } from '../sim/show';
 import { saveGame, type Saved } from '../sim/save';
 import {
   MOST_INPUTS, cleanInfo, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
@@ -289,6 +290,7 @@ export class HostSession implements Session {
       }
     }
     this.night?.press(game.world.players[this.me], input);
+    if (game.world.show) this.goOn(input);
     for (const p of game.world.players) {
       if (p.id === this.me) game.drive(p, input);
       else if (p.bot) game.drive(p, (this.night ?? this.bots).think(p));
@@ -309,6 +311,23 @@ export class HostSession implements Session {
     this.mine.splice(0, this.mine.length - EVENTS_KEPT);
     game.events = [];
     if (this.ticks % SNAP_EVERY === 0) this.broadcast();
+  }
+
+  /** Everybody who has seen enough of this part of the show. The host alone moves it on, and so do all the others together. */
+  private enough = new Set<number>();
+  private told = 0;
+  private goOn(input: Input): void {
+    const { world } = this.game;
+    const show = world.show!;
+    if (show.start !== this.told) {
+      this.told = show.start;
+      this.enough.clear();
+    }
+    const guests = [...this.remotes.values()].map((r) => r.seat);
+    if (!input.act && !(guests.length > 1 && guests.every((s) => this.enough.has(s)))) return;
+    this.enough.clear();
+    world.show = skip(show, world.time);
+    this.told = world.show.start;
   }
 
   private drive(remote: Remote): void {
@@ -340,6 +359,7 @@ export class HostSession implements Session {
       remote.credit--;
       const input = unpackInput(next);
       this.night?.press(p, input);
+      if (input.act && this.game.world.show) this.enough.add(remote.seat);
       this.game.drive(p, input);
     }
     remote.spare = this.ticks % 20 === 0 ? queue.length : Math.min(remote.spare, queue.length);
