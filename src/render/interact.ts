@@ -484,10 +484,10 @@ export class Interact {
   }
 
   private hang(s: Sign, offer: Offer | undefined, world: World, p: Player, dt: number): void {
-    // Who would stay behind is shown once you begin to leave, while there is time to let go.
-    const o = offer?.behind && !((offer.share ?? 0) > 0) ? { ...offer, behind: undefined } : offer;
+    // Who would stay behind lights up in the row of heads beside the countdown (hud.ts).
+    const o = offer?.behind ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
-    if (!o || (this.touch && !o.lacks && !o.behind && !o.pips)) return s.hide();
+    if (!o || (this.touch && !o.lacks && !o.pips)) return s.hide();
     s.box.classList.toggle('bare', this.touch);
     const self = o.on.kind === 'self' && !o.lesson;
     const seen = self ? { x: innerWidth / 2, y: innerHeight * 0.66, behind: false } : this.eye.spot(o.at.x, o.at.y, o.at.z);
@@ -495,8 +495,6 @@ export class Interact {
     if (o.on.kind === 'boat' && dist(p, o.at) < 3.5) Object.assign(seen, { x: innerWidth / 2, y: innerHeight / 2 + 146, behind: false });
     if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
     let [x, y] = this.keepIn(seen.x, seen.y);
-    // The countdown stands above it.
-    if (o.behind) y = Math.max(y, this.touch ? Math.min(345, innerHeight * 0.55) : 250);
     // Beside somebody on their feet, so their face, their name and your aim stay clear.
     if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
     // The killer aims at the whole body, so his hangs beside the crosshair.
@@ -546,6 +544,8 @@ export class Interact {
         this.home.append(el);
         this.lieFrom = this.time;
         this.lieAt = [innerWidth / 2, innerHeight * 0.9];
+        // It worked, wherever you were looking.
+        this.say('yes');
       }
     }
     this.trick = now;

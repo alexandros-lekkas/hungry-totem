@@ -5,6 +5,7 @@
 import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import type { Quat } from './props';
+import { SEA_PACE, SUNK, paceOf } from './gimmick';
 
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
@@ -65,6 +66,8 @@ export interface Mover extends Vec2 {
   carry: number;
   /** How fast you go with what you carry: less than 1 when it is too heavy for one. */
   load?: number;
+  /** What the killer passes for right now (gimmick.ts). */
+  guise?: number;
   /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. */
   grip: number;
   heldBy: number;
@@ -106,7 +109,7 @@ const floatOf = (p: { role: Role }) => (p.role === 'killer' ? -1.7 : -1.05);
 
 export function topSpeed(p: Mover, sprint: boolean, bloodMoon: boolean): number {
   if (p.status === 'down') return 0.8;
-  let v = p.role === 'killer' ? (sprint ? 6.6 : 4.3) * (bloodMoon ? 1.15 : 1) : sprint ? 7 : 4;
+  let v = p.role === 'killer' ? (paceOf(p, sprint) ? 6.6 : 4.3) * (bloodMoon ? 1.15 : 1) : sprint ? 7 : 4;
   if (p.carry >= 0) v *= 0.82;
   if (p.carry >= 0 || p.role === 'killer') v *= p.load ?? 1;
   if (p.grip >= 0) v *= 0.7;
@@ -244,10 +247,10 @@ function mayDive(p: Mover, { dx, dz, wants, radius }: Go): boolean {
 function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, facing: number, bloodMoon: boolean): number {
   const swimming = p.pose === Pose.swim;
   let top = topSpeed(p, sprinting, bloodMoon) * wants;
-  if (swimming) top = Math.min(top, sprinting ? 3.6 : 2.4);
+  if (swimming) top = p.guise === SUNK ? SEA_PACE * wants : Math.min(top, sprinting ? 3.6 : 2.4);
   else if (p.pose === Pose.low) top = Math.min(top, p.grounded ? 3 : 5);
   else if (p.pose === Pose.rise) top *= 0.3;
-  else if (p.grounded && p.y < -0.35) top *= 0.65;
+  else if (p.grounded && p.y < -0.35) top = p.guise === SUNK ? SEA_PACE * wants : top * 0.65;
   if (facing < 0) top += (Math.min(top, 3.4) - top) * Math.min(1, facing * -2);
   if (wants && p.grounded && !swimming && heavyAhead(p, dx, dz, radius)) top = Math.min(top, p.role === 'killer' ? 4 : 2.9);
   let push = 0;

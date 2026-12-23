@@ -3,12 +3,15 @@
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
 import {
-  ABOARD, BOAT_REACH, CAST_OFF, HOOK_REACH, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
+  ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
-import { BOAT, HIDING_SPOTS, dist, type Vec2 } from './island';
+import { BOAT, HIDING_SPOTS, dist, landHeight, type Vec2 } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
+import { lineHolds } from './gimmick';
 import { unarmed } from './prowl';
+import { crateFor, type Drop } from './twists/drop';
+import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
 
 export type Key = 'E' | 'F' | 'G' | 'Space' | 'hit' | 'grab';
 /** The thing itself, so it can be lit. */
@@ -102,7 +105,22 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       if (!other) return { key: 'hit', on: { kind: 'item', id: locked.id }, at: top(locked), does: 'fist', uses: 'noise', share: 1 - locked.stuck / LOCK, text: 'Locked. Hit it, but the killer hears' };
     }
   }
+  const crate = held || p.grip >= 0 || world.twist?.name !== 'drop' ? undefined : crateFor(world.twist, world.time, p);
+  if (crate) {
+    const alone = good && !world.players.some((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, crate) < REACH);
+    return { key: 'E', on: self, at: { x: crate.x, z: crate.z, y: crate.y + 1.5 }, does: 'cake', uses: 'take', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: (world.twist as Drop).open, text: 'Hold to open' };
+  }
+  const rowing = world.twist?.name === 'rowboat' ? world.twist : undefined;
+  const does = held ? undefined : rowboatFor(rowing, world.time, p);
+  if (rowing && does) {
+    const { x, z } = spotOf(rowing, world.time)!;
+    const at = { x, z, y: Math.max(-0.3, landHeight(x, z)) + 1.5 };
+    if (does === 'sit') return { key: 'E', on: self, at, does: 'rowboat', uses: 'next', extra: true, hold: true, share: climbing(rowing, world.time, p) / CLIMB, text: 'Hold to row off alone' };
+    return { key: 'E', on: self, at, does: 'rowboat', uses: 'take', extra: true, hold: true, share: rowing.push, text: 'Hold to push it out' };
+  }
   const totem = world.items.find((i) => i.kind === 'totem')!;
+  const host = world.players[totem.holder];
+  if (held?.kind === 'cake' && totem.lost <= 0 && (host ? reach(p, host) < REACH : near(totem))) return { key: 'E', on: { kind: 'item', id: totem.id }, at: host ? over(host) : top(totem), does: 'totem', uses: 'cake', text: 'Feed it the cake' };
   if (p.food > 0 && near(totem)) return { key: 'E', on: { kind: 'item', id: totem.id }, at: top(totem), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   if (p.grip < 0) {
     const i = wanted(world.items.filter((o) => near(o) && canTake(p, o)), p);
@@ -131,6 +149,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
     return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'ghost', text: 'Boo' };
   }
   if (p.status !== 'up') return undefined;
+  if (p.role !== 'killer' && world.items[p.carry]?.kind === 'cake') return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'heart', uses: 'cake', text: 'Eat it all yourself' };
   if (p.role === 'traitor' && !p.caught) {
     if (p.carry < 0 && p.trick <= 0 && dist(p, BOAT) < BOAT_REACH && world.sailing <= 0) {
       const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT);
@@ -140,13 +159,10 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
     if (friend && facing(p, friend) < 0.6) return { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: `face-${world.killerLook}`, dark: true, text: `Tell the killer where ${friend.name} is` };
   }
   if (p.role !== 'killer' || p.trick > 0 || p.windup > 0 || p.carry >= 0 || p.grip >= 0) return undefined;
-  if (world.killerLook === 'fisherman') {
-    const prey = nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && dist(p, q) < HOOK_REACH && dist(p, q) > 3 && facing(p, q) < 0.3 && canTouch(p, q)), p);
-    return prey && { key: 'F', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'hook', text: 'Hook' };
-  }
-  // It lands just in front of him.
-  const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
-  return { key: 'F', on: { kind: 'self', id: p.id }, at, does: world.killerLook === 'clown' ? 'coconut' : 'snare', uses: world.killerLook === 'clown' ? 'gift' : undefined, lesson: 'trap', text: 'Leave it here' };
+  // Something to leave here needs no sign in the middle: the button says it, and somebody may be standing there.
+  if (world.killerLook !== 'fisherman') return undefined;
+  const prey = nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && lineHolds(p, q.x, q.z, dist(p, q)) && dist(p, q) > 3 && facing(p, q) < 0.3 && canTouch(p, q)), p);
+  return prey && { key: 'F', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'hook', text: 'Hook' };
 }
 
 /** Scaring him off a friend wins a heart back. */
@@ -161,7 +177,9 @@ export function handOffer(world: World, p: Player): Offer | undefined {
     return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: 'toss', text: 'Throw' };
   }
   const far = p.role === 'killer' ? 2.75 : 1.5;
-  const prey = nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || q.role === 'killer') && dist(p, q) < far && facing(p, q) < 1), p);
+  // His blow falls 0.3 s from now: no sign for somebody who will be out of its way, or cannot be hurt yet.
+  const lands = (q: Player) => p.role !== 'killer' || q.safe <= 0.3 && Math.hypot(q.x + q.vx * 0.3 - p.x - p.vx * 0.3, q.z + q.vz * 0.3 - p.z - p.vz * 0.3) < far;
+  const prey = nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || q.role === 'killer') && dist(p, q) < far && facing(p, q) < 1 && lands(q)), p);
   if (prey) return p.role === 'killer' ? { key: 'hit', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'swipe', lesson: 'hit', text: 'Hit' } : undefined;
   if (p.role === 'killer') return undefined;
   const prop = loose(world, p, radiusOf(p) + 1.3);

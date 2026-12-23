@@ -34,7 +34,8 @@ interface Deed {
   /** Said by screen readers only. */
   name: string;
   /** Gold: there is something to do here. Red: someone is in reach. Plain: what the hands do anyway. */
-  tone: 'gold' | 'red' | 'plain';
+  /** Dark: what only the traitor does. */
+  tone: 'gold' | 'red' | 'dark' | 'plain';
   hold?: boolean;
   /** How far along it is, 0 to 1. */
   share?: number;
@@ -347,7 +348,7 @@ export class Touch {
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
-    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon(own.uses!)}<em>${icon('take')}</em>`, name: own.text, tone: 'gold' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` } : {}), tone: own && !own.lesson ? 'gold' : 'plain' } : undefined);
+    this.set(this.trick, own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'whisper' ? { picture: `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
     this.toss.classList.toggle('food', !held);
     if (trick) this.full(this.trick, 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     this.lamp.hidden = !up || p.role === 'killer';

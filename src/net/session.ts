@@ -4,7 +4,7 @@ import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type In
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable } from '../sim/island';
 import { dragged, jostle } from '../sim/move';
-import { propSolids } from '../sim/props';
+import { looseSolids, type TwistName } from '../sim/twists';
 import { FirstNight } from '../sim/firstnight';
 import { saveGame, type Saved } from '../sim/save';
 import {
@@ -101,9 +101,9 @@ export class HostSession implements Session {
 
   /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
   constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number) {
+    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: TwistName) {
     if (match) this.match = match;
-    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size);
+    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist);
     this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);
     this.world = structuredClone(this.game.world);
     this.info = JSON.stringify(packInfo(this.game.world));
@@ -466,7 +466,7 @@ export class GuestSession implements Session {
     const { x, y, z } = this.self;
     Object.assign(this.self, structuredClone(world.players[this.me]));
     this.pending = this.pending.filter(([seq]) => seq > snap.ack);
-    setMovable(propSolids(world.props));
+    setMovable(looseSolids(world));
     for (const keys of this.pending) this.move(keys);
     if (this.wasLoose || isLoose(this.self)) return;
     const [dx, dy, dz] = [this.self.x - x, this.self.y - y, this.self.z - z];
@@ -481,7 +481,7 @@ export class GuestSession implements Session {
     this.before = { x, y, z, yaw };
     if (this.pending.length < PENDING_MOST) {
       const keys = packInput(++this.seq, input);
-      setMovable(propSolids(this.newest.props));
+      setMovable(looseSolids(this.newest));
       this.move(keys);
       this.pending.push(keys);
     }

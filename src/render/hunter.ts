@@ -4,11 +4,13 @@
  */
 import * as THREE from 'three';
 import './hunter.css';
+import { LEAVES } from './leaves';
 import { face, hasIcon, icon } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
 import { clamp, dist } from '../sim/island';
 import { anger, carries, waking } from '../sim/prowl';
 import { capOf, type Deed } from '../settings';
+import { lush, masked } from '../sim/gimmick';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -69,7 +71,7 @@ export class Hunter {
   constructor(private eye: { touchables: { scene: THREE.Scene } }, private touch: boolean) {
     this.box.id = 'prowl';
     this.box.hidden = true;
-    this.box.innerHTML = '<div class="rage"></div><div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div>';
+    this.box.innerHTML = '<div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="tell"></div><div class="as"></div>';
     document.getElementById('hud')!.append(this.box);
     const map = heartMap();
     for (let i = 0; i < 8; i++) {
@@ -91,7 +93,7 @@ export class Hunter {
       h.shown = 0;
       if (!h.sprite.parent) this.eye.touchables.scene.add(h.sprite);
     }
-    for (const n of ['prey', 'tell']) this.set(n, '');
+    for (const n of ['prey', 'tell', 'as']) this.set(n, '');
   }
 
   private set(name: string, html: string): void {
@@ -119,6 +121,8 @@ export class Hunter {
     this.level += ((listening ? 1 : 0) - this.level) * (1 - Math.exp(-(listening ? 4 : 7) * dt));
     this.part('ears').style.opacity = (this.level * (awake ? 0.6 : 0.25)).toFixed(3);
     this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
+    this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
+    this.set('as', masked(k) ? icon(face(k.guise!)) : '');
     this.listen(world, k, dt, awake);
     this.blow(world, k, time);
     this.tell(world, k, dt, awake);

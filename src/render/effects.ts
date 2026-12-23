@@ -1,5 +1,6 @@
 /** Fire, and what everybody's actions look like: dust, splashes, hits, sparkles, smoke. It only watches the match and never changes it. */
 import * as THREE from 'three';
+import { rowedOff } from '../sim/twists';
 import { GONE, IN_BOAT, ON_GROUND, REACH, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
 import { Pose } from '../sim/move';
@@ -153,6 +154,7 @@ const DROOL = look(Shape.drop, '#93b878', { life: [0.6, 0.8], size: [0.008, 0.01
 const RAGE = look(Shape.glow, '#ff2a12', { bright: 1.1, alpha: 0.5, size: [1.15, 1.15], lit: 0, glow: 1 });
 const RAGE_RING = look(Shape.ring, '#ff4a2a', { bright: 1.1, alpha: 0.26, life: [0.8, 0.9], size: [0.4, 0.4], grow: 7, lit: 0, glow: 0.7 });
 const HEART = look(Shape.heart, '#e8443a', { bright: 1.15, size: [0.2, 0.2], lit: 0.1 });
+const LOVE = { ...HEART, life: [0.9, 1.3], size: [0.11, 0.16], grow: 1.3, drag: 0.6, gravity: -0.4 } as Look;
 const COLD_RING = look(Shape.ring, '#9cd0ff', { alpha: 0.4, life: [0.7, 0.8], size: [0.5, 0.5], grow: 7, lit: 0, glow: 0.7 });
 const CALL = look(Shape.ring, '#ff6a4c', { bright: 0.9, alpha: 0.6, size: [0.5, 0.5], lit: 0.1, glow: 0.4 });
 const WISP = look(Shape.wisp, '#9cd0ff', { alpha: 0.24, life: [1, 1.7], size: [0.14, 0.24], grow: 1.6, lit: 0, glow: 0.6, drag: 1.2, gravity: -0.5 });
@@ -340,6 +342,11 @@ export class Effects {
       const o = nearest(world.props, e.x, e.z, 1);
       if (o) this.bump(o.x, o.y, o.z, o.kind === 'ball' ? undefined : CHIP, 1);
     } else if (e.name === 'eat') this.fed(world);
+    else if (e.name === 'feast') {
+      this.fed(world);
+      if (this.mouth(world)) this.crown(CRUMB, 20, this.at.x, this.at.y, this.at.z, 2.4, 3.4, 1.7);
+      for (const p of world.players) if (p.role !== 'killer' && p.status === 'up') for (let i = 0; i < 3; i++) this.dots.spawn(LOVE, p.x + rnd(-0.35, 0.35), p.y + 1.5, p.z + rnd(-0.35, 0.35), 0, rnd(0.7, 1.1), 0, 1, -1e3, 0.5 + i * 0.22);
+    }
     else if (e.name === 'yell') this.scream(world);
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
     else if (e.name === 'hide') this.rustle(e.x, e.z);
@@ -845,7 +852,7 @@ export class Effects {
     if (world.bloodMoon !== this.red) this.blush(world.bloodMoon);
     this.red = world.bloodMoon;
     if (world.phase === 'over' && mine) {
-      const won = didWin(mine, world.players);
+      const won = didWin(mine, world.players, rowedOff(world));
       if (!this.over) {
         if (won) for (let i = 0; i < 9 * MANY; i++) around(LANTERN, 0.2, 5, 0.1, 0.5, 0, 3, 16);
       }

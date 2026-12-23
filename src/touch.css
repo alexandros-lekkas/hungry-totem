@@ -39,6 +39,9 @@
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }
 
 #thumbs .trick[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
+#thumbs .trick[data-tone=dark] { --up: url(./touch-art/violet.svg); --down: url(./touch-art/violet-down.svg); opacity: 1; }
+/* Somebody is in reach of his claws: they stand alone. */
+#thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.3; }
 #thumbs .trick em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
 
 /* Seldom needed: next to the map, out of the way */

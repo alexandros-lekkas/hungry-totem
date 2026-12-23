@@ -4,6 +4,7 @@
  *
  * Here: what all of them share. survivorbot.ts and killerbot.ts decide, botbody.ts walks and looks.
  */
+import type { Fan } from './twists/fans';
 import { IN_BOAT, ON_GROUND, idleInput, isPart, type Game, type GameEvent, type Input, type Player } from './game';
 import { CAMP, DOCK, PLACES, SPOTS, clamp, clearLine, dist, landHeight, makeRng, type Vec2 } from './island';
 import { angleBetween } from './move';
@@ -22,6 +23,8 @@ export interface Haunt extends Vec2 {
 }
 
 export interface Brain {
+  /** What they make of the night's own business. */
+  readonly fan?: Fan;
   readonly body: Body;
   /** About ten times a second. */
   think(): void;
@@ -83,7 +86,10 @@ export class Bots {
       brain = p.role === 'killer' ? new KillerBrain(this, p) : new SurvivorBrain(this, p);
       this.brains.set(p.id, brain);
     }
-    if ((this.ticks + p.id) % EVERY === 0 && p.limp <= 0) brain.think();
+    if ((this.ticks + p.id) % EVERY === 0 && p.limp <= 0) {
+      brain.think();
+      if (brain.fan && 'mind' in brain.fan) brain.fan.mind();
+    }
     const input = this.manners.add(this.game.world, p, brain.body.drive());
     const since = this.minded.get(p.id);
     return since === undefined ? input : calm(this.game.world, p, since, input);

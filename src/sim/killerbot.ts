@@ -1,9 +1,11 @@
 /** How a computer killer hunts: looks, listens, creeps up, chases, loses people and gives up. */
+import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player } from './game';
-import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, type Vec2 } from './island';
+import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
 import { angleBetween, reach } from './move';
 import { open } from './path';
 import { Body, angleTo } from './botbody';
+import { fanOf, type Fan } from './twists/fans';
 import type { Bots, Brain, Haunt } from './bots';
 
 type Mood = 'roam' | 'listen' | 'check' | 'stare' | 'creep' | 'chase' | 'search' | 'gloat';
@@ -61,10 +63,12 @@ export class KillerBrain implements Brain {
   private pause = 0;
   private curious = 0;
   private temper: number;
+  readonly fan?: Fan;
 
   constructor(private bots: Bots, private p: Player) {
     this.body = new Body(bots.game, bots.planner, bots.rng, p, 0.85 + bots.rng() * 0.2);
     this.temper = bots.rng();
+    this.fan = fanOf(bots, p, this.body, 0);
   }
 
   private get now() {
@@ -92,7 +96,7 @@ export class KillerBrain implements Brain {
       return;
     }
     if (e.type !== 'sound') return;
-    const loud = { splash: 24, thud: 16, punch: 18, hit: 0, throw: 14, eat: 12, revive: 20, engine: 45, hide: 8, pickup: 8, bounce: 20, rattle: 32, cough: 12, honk: 40, snap: 40, clang: 45, pull: 25 }[e.name as string] ?? 0;
+    const loud = { splash: 24, thud: 16, punch: 18, hit: 0, throw: 14, eat: 12, revive: 20, engine: 45, hide: 8, pickup: 8, bounce: 20, rattle: 32, cough: 12, honk: 40, snap: 40, clang: 45, pull: 25, beep: 45, shove: 50, launch: 50, roar: 60, burst: 55 }[e.name as string] ?? 0;
     const d = dist(this.p, e);
     if (!loud || d > loud * (1 - this.bots.ease * 0.4) || d < 2.5) return;
     this.listenTo(e, d, 1);
@@ -121,6 +125,10 @@ export class KillerBrain implements Brain {
     const q = this.pick();
     const hunting = this.mood === 'stare' || this.mood === 'creep' || this.mood === 'chase';
     if (this.mood === 'gloat') return this.gloat();
+    if (!hunting && !q && this.fan?.wants(90)) {
+      if (this.fan.step()) return;
+      this.fan.over();
+    }
     if (q && (!hunting || q.id !== this.target)) this.spot(q);
     switch (this.mood) {
       case 'stare': return this.stare();
@@ -227,6 +235,13 @@ export class KillerBrain implements Brain {
     this.bestGap = 99;
     this.bestGapTime = this.now;
     this.inRange = 0;
+    if (this.bots.game.world.killerLook === 'clown' && this.p.trick <= 0 && !masked(this.p) && this.p.carry < 0 && d > 8 && !(aware && d < 16)) {
+      // Nobody is looking: he puts on a friend's face and strolls over.
+      this.body.orders.press.push('feed');
+      return this.be('creep', 13);
+    }
+    // Out of the bush only for somebody close by.
+    if (this.p.guise === UNSEEN && this.mood === 'listen' && d > 7) { this.target = -1; return; }
     if (again || d < 8) return this.be('chase');
     if (!aware && q.speed < 5 && this.bots.chance(0.65)) return this.be('creep', 13);
     if (d > 10 && this.bots.chance(0.55 + this.bots.ease * 0.4)) return this.be('stare', this.bots.range(0.9, 2.1) + this.bots.ease);
@@ -256,8 +271,9 @@ export class KillerBrain implements Brain {
     const o = this.body.orders;
     const d = dist(p, k);
     const sight = this.now - k.seen < 0.4;
-    const watched = sight && Math.abs(angleBetween(q.aim, angleTo(q, p))) < 0.6 && d < 24;
-    if (d < 6.5 || (sight && q.speed > 5.5 && d < 20) || this.now > this.until) return this.be('chase');
+    const face = masked(p);
+    const watched = !face && sight && Math.abs(angleBetween(q.aim, angleTo(q, p))) < 0.6 && d < 24;
+    if (d < (face ? 2.6 : 6.5) || (sight && q.speed > 5.5 && d < 20) || this.now > this.until) return this.be('chase');
     if (!sight && this.now - k.seen > 2.5) return this.lose();
     o.look = angleTo(p, k);
     if (watched) {
@@ -282,6 +298,8 @@ export class KillerBrain implements Brain {
       this.bestGap = d;
       this.bestGapTime = this.now;
     }
+    // Found out: no use in strolling any more.
+    if (masked(p) && d > 3.2) o.press.push('feed');
     const patience = (24 + this.temper * 10) * (1 - bots.ease * 0.45);
     if (this.now - this.chaseFrom > patience && d > 3.2) {
       // Enough. Somebody else will be easier.
@@ -345,7 +363,7 @@ export class KillerBrain implements Brain {
       o.look = ahead(Math.max(0, this.hooking - this.now)) + miss;
       return true;
     }
-    if (p.trick > 0 || p.windup > 0 || p.carry >= 0 || gone > 0.15 || d < 5 || d > 11 || q.safe > 0 || q.limp > 0) return false;
+    if (p.trick > 0 || p.windup > 0 || p.carry >= 0 || gone > 0.15 || d < 5 || d > (overWater(k.x + (p.x - k.x) * 0.4, k.z + (p.z - k.z) * 0.4) ? 16 : 11) || q.safe > 0 || q.limp > 0) return false;
     if (this.now - this.since < 0.8 + bots.ease * 3 || !bots.chance(0.12) || !clearLine(p, { x: k.x + k.vx * 0.5, z: k.z + k.vz * 0.5 })) return false;
     if (Math.abs(angleBetween(p.aim, ahead(0.5))) > 0.5) return false;
     o.press.push('feed');
@@ -441,7 +459,7 @@ export class KillerBrain implements Brain {
       return this.quit();
     }
     o.to = next.at;
-    o.stop = next.spot >= 0 ? 1.35 : 1.4;
+    o.stop = next.spot >= 0 ? 1.35 : this.waits ? 0.45 : 1.4;
     o.run = this.now - this.since < 2.2;
     if (this.body.lost) {
       this.body.lost = false;
@@ -461,6 +479,11 @@ export class KillerBrain implements Brain {
     if (this.body.arrived()) {
       this.checks.shift();
       this.body.halt();
+      if (this.waits) {
+        this.waits = false;
+        this.checks = [];
+        return this.be('listen', this.bots.range(8, 16));
+      }
       this.be2('listen', 1 + this.bots.rng() * 1.2);
     }
   }
@@ -493,6 +516,11 @@ export class KillerBrain implements Brain {
       this.body.lost = false;
       return this.quit();
     }
+    // A noise at the boat: he comes to it from the sea.
+    if (dist(n, BOAT) < 12 && this.dip(70)) {
+      this.noise = undefined;
+      return this.be('roam');
+    }
     o.to = n;
     o.stop = 2.5;
     const far = dist(this.p, n);
@@ -516,10 +544,12 @@ export class KillerBrain implements Brain {
       this.noise = { x: BOAT.x, z: BOAT.z, time: this.now, loud: 3 };
     }
     const n = this.noise;
-    if (n && this.now - n.time < 8 && !(this.shunned && this.now < this.shunned.until && dist(n, this.shunned) < 14)) {
+    // On his way into the sea a rustle does not turn him round.
+    const dips = this.now < this.dryUntil - 20 && bots.game.world.killerLook === 'fisherman';
+    if (n && !dips && this.now - n.time < 8 && !(this.shunned && this.now < this.shunned.until && dist(n, this.shunned) < 14)) {
       if (n.loud > 1 || dist(p, n) > 3) return this.be('check', 14 + dist(p, n) / 4);
     }
-    if (!this.haunt || !this.route.length) this.plan();
+    if (!this.route.length) this.plan();
     const to = this.route[0];
     if (!to) return;
     o.to = to;
@@ -543,11 +573,49 @@ export class KillerBrain implements Brain {
     this.body.halt();
     this.leaveSomething();
     // Sometimes a glance, sometimes a long hard listen, sometimes straight on.
+    if (p.guise === SUNK && !this.route.length) return this.be('listen', bots.range(8, 16));
+    if (this.lurk()) return;
     if (bots.chance(0.68)) this.be('listen', bots.chance(0.2) ? bots.range(2.5, 4.5) : bots.range(0.5, 1.8));
   }
 
+  /** The Hermit steps in among the plants by the way and waits for somebody to come past. */
+  private lurk(): boolean {
+    const { p, bots } = this;
+    if (bots.game.world.killerLook !== 'hermit' || !bots.chance(0.6)) return false;
+    let best: Vec2 | undefined;
+    for (let r = 0; r <= 9 && !best; r += 1.5) for (let i = 0; i < 8 && !best; i++) {
+      const at = { x: p.x + Math.sin(i * 0.785) * r, z: p.z + Math.cos(i * 0.785) * r };
+      if (lush(at) && open(at) && clearLine(p, at)) best = at;
+    }
+    if (!best) return false;
+    this.checks = [{ at: best, spot: -1 }];
+    this.waits = true;
+    this.be('search', 24);
+    return true;
+  }
+  private waits = false;
+
+  /** The Fisherman goes into the water beside the dock and waits there: everybody has to come to the boat. */
+  private dip(far = 120): boolean {
+    const { p, bots } = this;
+    if (bots.game.world.killerLook !== 'fisherman' || dist(p, BOAT) > far || this.now < this.dryUntil || !bots.chance(0.6)) return false;
+    const side = dist(p, pierPoint(6, 12)) < dist(p, pierPoint(6, -12)) ? 1 : -1;
+    for (const s of [side, -side]) {
+      const sea = [pierPoint(9, s * 13), pierPoint(17, s * 11), pierPoint(22, s * 10)].filter((q) => landHeight(q.x, q.z) < -0.55);
+      const beach = [-2, -6, -10, 2, -14].map((o) => pierPoint(o, s * 12)).find((q) => landHeight(q.x, q.z) > 0.15 && open(q));
+      if (sea.length < 2 || !beach) continue;
+      this.dryUntil = this.now + 50;
+      this.haunt = undefined;
+      this.route = [beach, ...sea];
+      return true;
+    }
+    return false;
+  }
+  private dryUntil = 25;
+
   private plan(): void {
     const { p, bots } = this;
+    if (this.dip()) return;
     let best: Haunt | undefined;
     let bestScore = -Infinity;
     const last = Math.max(20, ...[...this.prey.values()].map((k) => k.seen));

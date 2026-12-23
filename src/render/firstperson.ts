@@ -37,6 +37,7 @@ const WAYS: Partial<Record<ItemKind, Way>> = {
   battery: { at: [0.56, -0.74, 1.04], long: 0.47, turn: [-0.12, 3.5, 0.1], heavy: 1 },
   propeller: { at: [0.56, -0.7, 1.0], long: 0.54, turn: [0.1, 3.5, 0.25], heavy: 0.6 },
   totem: { at: [0.58, -0.6, 1.06], long: 0.51, turn: [0.1, -0.36, -0.05], heavy: 0.9 },
+  cake: { at: [0.5, -0.56, 1.0], long: 0.56, turn: [0.16, 0.3, 0], heavy: 0.5 },
   coconut: { at: [0.54, -0.88, 0.7], long: 0.21, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
   fish: { at: [0.54, -0.78, 0.74], long: 0.33, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
 };

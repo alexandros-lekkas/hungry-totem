@@ -191,7 +191,7 @@ async function playing() {
     const finger = how === 'finger';
     const list = sizes ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
     if (!list.length) continue;
-    for (const role of ['survivor', 'survivor:new', 'traitor', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old']) {
+    for (const role of ['survivor', 'survivor:new', 'traitor', 'traitor:new', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old']) {
       const states = Object.entries(MATCH).filter(([n, [r]]) => r === role && wanted(n, 'match'));
       if (!states.length) continue;
       const page = await enter(how, role);

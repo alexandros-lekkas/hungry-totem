@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { ItemKind } from '../sim/game';
+import { makeCake } from './twists/cake';
 import type { LooseKind } from '../sim/island';
 import { PLAIN, WIND, rimmed } from './surface';
 import { unpackThing } from './thingfile';
@@ -141,9 +142,10 @@ let small: THREE.BufferGeometry | undefined;
 export const idol = () => (small ??= thing('idol').clone());
 export const makeProp = (kind: LooseKind): THREE.BufferGeometry => thing(kind);
 
-const FILE: Record<Exclude<ItemKind, 'totem'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare' };
+const FILE: Record<Exclude<ItemKind, 'totem' | 'cake'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare' };
 export const makeItem = (kind: ItemKind): THREE.Object3D => {
   if (kind === 'totem') return makeTotem().root;
+  if (kind === 'cake') return makeCake();
   const mesh = solid(FILE[kind]);
   if (kind === 'fuel can' || kind === 'propeller') {
     const holds = solid(kind === 'propeller' ? 'wedge' : 'chains');

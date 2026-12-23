@@ -51,6 +51,10 @@ export const MATCH = {
   olditem: ['survivor:old', near('coconut')],
   oldhelp: ['survivor:old', field(`t.put(f, o.x, o.z + 1.4, 0, { status: 'down', bleed: 26, hp: 0 }); t.aim(0, 0.5); t.hold('KeyE');`)],
   oldhook: ['killer:old', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 7, 3.1); t.aim(0, 0.08);`)],
+  ghostalone: ['survivor:new', field(`Object.assign(p, { status: 'ghost', hp: 0 }); t.put(f, o.x + 30, o.z); t.put(g, o.x + 40, o.z);`)],
+  aboard: ['survivor', boat(`${all} t.world().sailing = 40; ${aboard} t.put(f, b.x, b.z, 0, { y: 0.3 });`), 1.5],
+  lastseconds: ['survivor', field(`${all} t.world().sailing = 9;`), 1.5],
+  firstlie: ['traitor:new', field(`t.put(f, o.x + 0.4, o.z + 7, 3.1); document.getElementById('hud').classList.remove('teaching');`), 6],
   lie: ['traitor', field(`t.put(f, o.x + 0.4, o.z + 5, 3.1);`)],
   traitorwalk: ['traitor', field(`t.sim().parts[0].holder = -2; ${talk}`)],
   steal: ['traitor', boat('t.sim().parts[1].holder = -2;')],
@@ -93,7 +97,7 @@ export const stage = () => {
 
 /** In the page: every sign on the match screen, what covers what, what is said twice, and how much hangs in the middle. */
 export const lookMatch = () => {
-  const NAMES = { '.slot': 'part', '.face': 'friend', '#map': 'map', '#here': 'place', '#redmoon': 'moon', '#state > *': 'state', '#news': 'news', '#tip': 'talk', '#hearts i': 'heart', '#bag img': 'food', '#trick > div': 'trick', '#stamina': 'breath', '#hint': 'hint',
+  const NAMES = { '.slot': 'part', '.face': 'friend', '#map': 'map', '#here': 'place', '#redmoon': 'moon', '#state > *, #state .seats': 'state', '#news': 'news', '#tip': 'talk', '#hearts i': 'heart', '#bag img': 'food', '#trick > div': 'trick', '#stamina': 'breath', '#hint': 'hint',
     '#marks .mark > div': 'mark', '#marks .mark > small': 'metres', '#signs .cue > div': 'sign', '#signs .cue kbd': 'key', '#signs .cue em': 'badge', '#signs .cue u': 'lack', '#signs .cue p > *': 'more', '#cross.hold > svg': 'helped', '#prowl .prey > div': 'cut', '#prowl .tell > div': 'tell',
     '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name' };
   const seen = (e) => {

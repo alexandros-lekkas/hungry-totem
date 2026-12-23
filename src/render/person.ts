@@ -197,7 +197,7 @@ export class Person {
       this.sneak += dt;
     }
     const slipping = p.hiding >= 0 && this.sneak < SNEAK && !this.first;
-    const visible = p.status !== 'escaped' && (p.hiding < 0 || slipping);
+    const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping);
     this.root.visible = visible && this.body.ready;
     if (!visible) {
       this.started = false;

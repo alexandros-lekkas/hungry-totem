@@ -25,7 +25,7 @@ describe('sound', () => {
     const names = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(20);
     // These are played under another name, in `Sound.play`.
-    const own = [...facade.matchAll(/case '(\w+)':/g)].map((m) => m[1]);
+    const own = [...facade.matchAll(/(?:case |rare === )'(\w+)'/g)].map((m) => m[1]).concat(Object.keys(TWISTS));
     expect(names.filter((n) => !BANK[n] && !own.includes(n))).toEqual([]);
   });
 

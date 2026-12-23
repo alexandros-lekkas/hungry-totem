@@ -1,4 +1,5 @@
 import './kept';
+import { asSeen } from './sim/gimmick';
 import { Sound } from './audio';
 import { $, Hud } from './hud';
 import { Emoting } from './emotes';
@@ -16,6 +17,8 @@ import { LOOKS, SEATS, fillKeys, fillRoom, hangNames, hangSigns, showResults, wa
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, ROADS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
+import { nightOver, toLearn, tonight } from './nights';
+import type { TwistName } from './sim/twists';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
@@ -249,6 +252,8 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   if (wanted()) stage.under(() => view.render(world, 0, controls, 0.016, 0));
 }
 
+/** The last one played alone, so that the next is another. */
+let lastTwist: TwistName | undefined;
 async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
   practiceRole = role;
   if (!taught) return learn(role);
@@ -257,7 +262,9 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   spare = undefined;
   waiting.begin(role);
   if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
-  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle);
+  const twist = tonight(toLearn() > 0, lastTwist);
+  lastTwist = twist ?? lastTwist;
+  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, twist);
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);
   round.soften([0.9, 0.65, 0.4][rounds] ?? 0.2);
@@ -268,6 +275,7 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
 function finish(): void {
   if (!session) return;
   finished = true;
+  nightOver();
   controls.unlock();
   $('pause').hidden = true;
   $('end').hidden = false;
@@ -327,6 +335,7 @@ function draw(now: number): void {
   }
   session.frame(Math.min(1, Math.max(0, (performance.now() - shownTick) / 1000 + owed) / TICK));
   const { world, me } = session;
+  const seen = asSeen(world, me);
   const mine = world.players[me];
   // Back from the dead, somewhere else: look at open ground, not at whatever the ghost was looking at.
   if (wasGhost && mine.status === 'up') {
@@ -355,18 +364,18 @@ function draw(now: number): void {
   }
   if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {
-    hud.update(world, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
-    interact.update(world, me, dt, time);
+    hud.update(seen.signs, me, time, dt, controls.held('Tab') || controls.held('KeyM'), view.ready);
+    interact.update(seen.signs, me, dt, time);
     hunter.update(world, me, dt, time);
     controls.fingers?.update(world, me);
-    sound.tick(dt, world, me);
+    sound.tick(dt, seen.ears, me);
     sound.wild(view.creatures.animals, view.touchables.people);
     // The first night goes straight on into the real match.
     if (world.phase === 'over' && !finished && !world.lesson) finish();
   }
   emotes.update();
   if (playing && !finished && $('card').hidden) stage.show();
-  if (!stage.covers) view.render(world, me, controls, dt, time);
+  if (!stage.covers) view.render(seen.eyes, me, controls, dt, time, world);
   stage.render(dt, time);
   if (finished) signs();
 }
@@ -398,7 +407,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
 function member(): Member {
   const name = nameBox.value.trim();
   localStorage.setItem('name', name);
-  return { name: name || 'Tourist', look };
+  return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}) };
 }
 
 slots($('tiles'));

@@ -4,6 +4,8 @@
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from '../sim/firstnight';
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
+import { tonight } from '../nights';
+import type { TwistName } from '../sim/twists';
 import { sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
 import { connect, type Connect, type Link } from './link';
@@ -16,6 +18,8 @@ import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbas
 export interface Member {
   name: string;
   look: number;
+  /** New here: so many matches must still be plain ones. */
+  fresh?: number;
 }
 
 type FromHost =
@@ -124,7 +128,7 @@ const text = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, 2
 const cleanEmote = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 && (n as number) <= EMOTES.length ? (n as number) : 0);
 const cleanMember = (m: unknown): Member => {
   const raw = (m && typeof m === 'object' ? m : {}) as Partial<Member>;
-  return { name: text(raw.name, 14) || 'Tourist', look: Math.abs(Math.trunc(Number(raw.look) || 0)) % 8 };
+  return { name: text(raw.name, 14) || 'Tourist', look: Math.abs(Math.trunc(Number(raw.look) || 0)) % 8, ...(Number(raw.fresh) > 0 ? { fresh: Math.min(2, Math.trunc(Number(raw.fresh))) } : {}) };
 };
 
 const BOT_NAMES = ['Gary', 'Linda', 'Kevin', 'Brenda', 'Todd', 'Susan', 'Craig', 'Pam'];
@@ -805,6 +809,11 @@ export class Lobby {
     return teach && !this.taught ? [NIGHT_MAP, NIGHT_SIZE] : [this.isle, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
   }
 
+  /** The last twist this room had. */
+  private lastTwist?: TwistName;
+  /** A room's first match is the plain game, whoever is in it. */
+  private plain = true;
+
   /** `teach`: before its first match a room plays the first night together, and goes from there straight into the match. */
   start(totalSeats: number, teach = false): void {
     const night = teach && !this.taught;
@@ -826,11 +835,19 @@ export class Lobby {
     this.places.set(this.key, 0);
     const waiting = night ? [] : this.turns.waiting(keys);
     seats.forEach((s, i) => (s.waits = waiting.includes(keys[i])));
+    let twist: TwistName | undefined;
+    if (!night) {
+      const here = [this.self, ...[...this.guests.values()].map((g) => g.member)];
+      twist = tonight(this.plain || here.some((m) => m.fresh), this.lastTwist);
+      this.lastTwist = twist ?? this.lastTwist;
+      this.plain = false;
+      for (const m of here) if (m.fresh) m.fresh--;
+    }
     const map = this.isle;
     const [seed, later] = crypto.getRandomValues(new Uint32Array(2));
     this.isle = later;
     this.host?.end();
-    const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined));
+    const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
     // New dice for the match itself: nothing done here says who anybody will be.
     if (night) host.teach(true, () => { if (this.host === host && !this.closed) this.start(totalSeats); });
     else this.remember(keys[host.game.killer?.id ?? -1]);

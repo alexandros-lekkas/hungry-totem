@@ -13,6 +13,7 @@ const palm = (x: number, y: number, s: number) => `<g transform="translate(${x} 
 
 const DRAWN = {
   // States
+  mask: '<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="#f3e6ff"/><g fill="#24161a" stroke="none"><ellipse cx="15.5" cy="22" rx="4" ry="3"/><ellipse cx="32.5" cy="22" rx="4" ry="3"/></g>',
   ghost: '<path d="M9 42V22a15 15 0 0 1 30 0v20l-5-4-5 4-5-4-5 4-5-4z" fill="#d7ebf5"/><g fill="#0c151d" stroke="none"><ellipse cx="18.5" cy="23" rx="2.8" ry="4"/><ellipse cx="29.5" cy="23" rx="2.8" ry="4"/></g>',
   moon: '<circle cx="24" cy="24" r="18" fill="#e2574a"/><g fill="#b93b38" stroke="none"><circle cx="18" cy="19" r="4.2"/><circle cx="30" cy="28" r="5"/><circle cx="29" cy="14.5" r="2.4"/><circle cx="18" cy="32" r="2.6"/></g><path d="M10 20c1.5-4.5 4-7 8-8.5" stroke="#ffb09c" stroke-width="2.8"/>',
   snake: '<path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke-width="10.5"/><path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke="#a97be6" stroke-width="5.4"/><path d="M25 12.5c0-4 4-6 9-6s9 3 9 7-4 7-9 7-9-3-9-8z" fill="#a97be6"/><circle cx="35.5" cy="12" r="2" fill="#fff" stroke="none"/><path d="M43 14l3.5-1.5" stroke="#e0645a" stroke-width="2.2"/>',
@@ -37,10 +38,12 @@ const DRAWN = {
   Temple: '<path d="M4 43h40v-8h-6v-8h-6v-8h-6v-6h-4v6h-6v8h-6v8H4z" fill="#b9a49e"/><path d="M20 43V31h8v12z" fill="#2a2030" stroke-width="2.2"/><path d="M4 35h40v3c-3 0-3 3-6 2s-4-2-7-1M4 35v3c3 2 5 0 8 1" fill="#86a043" stroke="none"/><path d="M4 43h40v-8h-6v-8h-6v-8h-6v-6h-4v6h-6v8h-6v8H4z"/>',
   Chapel: '<path d="M8 25h32v18H8z" fill="#cdbfae"/><path d="M5 27l19-13 19 13z" fill="#6d4a5c"/><path d="M24 14V3M20 7h8" stroke-width="7"/><path d="M24 14V3M20 7h8" stroke="#ffd772" stroke-width="2.8"/><path d="M20 43v-7a4 4 0 0 1 8 0v7z" fill="#4a2c1c"/>',
   Waterfall: '<path d="M4 43V14c0-5 5-8 10-8h20c5 0 10 3 10 8v29z" fill="#6f7f78"/><path d="M16 6h16v33H16z" fill="#7cc4e0"/><path d="M21 10v20M27 14v18" stroke="#e4f6fb" stroke-width="2.6"/><path d="M8 42c0-5 5-6 8-4 2-4 8-4 10-1 4-3 8-1 8 2 4-1 6 1 6 3z" fill="#e4f6fb"/>',
-  key: '<g stroke-width="11"><circle cx="14.500" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><g stroke="#f0ae4e" stroke-width="5.600"><circle cx="14.500" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><path d="M9.500 14a5.500 5.500 0 0 1 5-4.800" stroke="#ffe1a6" stroke-width="2.200"/>',
+  key: '<g stroke-width="11"><circle cx="14.500" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><g stroke="#f0ae4e" stroke-width="5.600"><circle cx="14.5" cy="15" r="7.500"/><path d="M20 20.500L41 41M34 34l6-6M27.500 27.500l5-5"/></g><path d="M9.500 14a5.500 5.500 0 0 1 5-4.800" stroke="#ffe1a6" stroke-width="2.200"/>',
   // Tricks
   gift: '<path d="M8 22h32v20H8z" fill="#c9413a"/><path d="M5 14h38v9H5z" fill="#de5a4e"/><path d="M21 14h6v28h-6z" fill="#ffd772" stroke-width="2"/><path d="M24 14C14 14 11 9 14 6s9 1 10 8c1-7 7-11 10-8s0 8-10 8z" fill="#ffd772"/>',
   whisper: '<path d="M6 21C6 12 14 6 24 6s18 6 18 15-8 14-18 14c-2 0-4 0-6-.6L9 42l1.5-10C7.500 29 6 25 6 21z" fill="#a97be6"/><g fill="#0c151d" stroke="none"><circle cx="16" cy="21" r="2.6"/><circle cx="24" cy="21" r="2.6"/><circle cx="32" cy="21" r="2.6"/></g>',
+  rowboat: '<path d="M15 28c0-8 4-11 9-11s9 3 9 11z" fill="#c8281e"/><circle cx="24" cy="9" r="6.5" fill="#f2c79a"/><path d="M3 28h42l-8 14H11z" fill="#a9794a"/><path d="M12 40L38 18" stroke-width="5"/>',
+  cake: '<path d="M8 27h32v15H8z" fill="#f0a3a6"/><path d="M14 16h20v11H14z" fill="#f6dfc0"/><path d="M8 27h32v4c-3 5-6 5-8 0-2 6-6 6-8 0-2 6-6 6-8 0-2 5-6 5-8 0z" fill="#fff3df" stroke-width="2.2"/><path d="M24 16v-5" stroke-width="5"/><path d="M24 2c3 3 3 7 0 8-3-1-3-5 0-8z" fill="#ffd772" stroke-width="2"/>',
   place: '<path d="M24 44C14 32 9 26 9 19a15 15 0 0 1 30 0c0 7-5 13-15 25z" fill="#efe6d2"/><circle cx="24" cy="19" r="5.5" fill="#0c151d" stroke="none"/>',
   noise: '<path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6" stroke-width="9"/><path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6M17 19a7 7 0 0 1 14 0c0 4-4 4-4 8" stroke="#efe6d2" stroke-width="3.8"/>',
 } as const;

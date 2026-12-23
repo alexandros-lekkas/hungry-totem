@@ -1,5 +1,6 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
 import type { Member } from './net/lobby';
+import { rowedOff } from './sim/twists';
 import { didWin, type World } from './sim/game';
 import { capOf, type Deed } from './settings';
 import type { Ending } from './story';
@@ -141,7 +142,7 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
 /** Who won and who everyone really was. `seen`: who can be seen in the picture. */
 export function showResults(world: World, me: number, seen: Spot[], story?: Ending): boolean {
   const mine = world.players[me];
-  const won = didWin(mine, world.players);
+  const won = didWin(mine, world.players, rowedOff(world));
   const away = world.players.filter((p) => p.role === 'survivor' && p.status === 'escaped').length;
   const title = $('end').querySelector('h2')!;
   title.textContent = mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')

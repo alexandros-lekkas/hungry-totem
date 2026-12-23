@@ -2,11 +2,13 @@
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
 import { angleBetween, reach } from './move';
+import { HIMSELF, SUNK, UNSEEN } from './gimmick';
 import { clearWalk, open } from './path';
 import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
 import { nearestFirst } from './killerbot';
 import { Fixer } from './fixerbot';
+import { fanOf, type Fan } from './twists/fans';
 import { Tracker } from './trackerbot';
 
 type Job =
@@ -17,6 +19,7 @@ type Job =
   | { do: 'trail'; nest: number }
   | { do: 'wait'; until: number }
   | { do: 'boat' }
+  | { do: 'night' }
   | { do: 'rescue'; who: number }
   | { do: 'feed' }
   | { do: 'follow'; who: number; until: number; side: number; at?: Vec2; still: number; far?: number }
@@ -41,6 +44,7 @@ export class SurvivorBrain implements Brain {
   readonly body: Body;
   private readonly fixer: Fixer;
   private readonly tracker: Tracker;
+  readonly fan?: Fan;
   job?: Job;
   /** What it is up to, for the test bench. */
   mood = 'new';
@@ -117,6 +121,7 @@ export class SurvivorBrain implements Brain {
     this.calm = rng();
     this.social = rng();
     this.greedy = rng();
+    this.fan = fanOf(bots, p, this.body, this.greedy);
     this.followNext = 15 + rng() * 40;
     this.turn = 60 + rng() * 70;
     this.trailFrom = 35 + rng() * 110;
@@ -180,8 +185,33 @@ export class SurvivorBrain implements Brain {
 
   private get killer(): Player | undefined {
     const k = this.bots.game.killer;
-    return k && k.status === 'up' ? k : undefined;
+    return k && k.status === 'up' && !this.fooled(k) ? k : undefined;
   }
+
+  private guise = HIMSELF;
+  /** Seen through until then. */
+  private onto = 0;
+  private doubt = 0;
+  /** A friend with no name who squeaks, a bush that was empty a moment ago. It takes a while to see it. */
+  private fooled(k: Player): boolean {
+    const now = k.guise ?? HIMSELF;
+    if (now !== this.guise) {
+      // Nobody is fooled who watched him do it.
+      const watched = (!!this.threat && this.now - this.threat.seen < 1.2) || this.bots.sees(this.p, k, 20, 0.9);
+      this.onto = watched ? this.now + (now === UNSEEN ? 6 : 20) : 0;
+      this.doubt = 0;
+      this.guise = now;
+    }
+    if (now === HIMSELF || this.now < this.onto) return false;
+    const d = dist(k, this.p);
+    if (now === SUNK) return d > 9 || !this.bots.sees(this.p, k, 9, 0.9);
+    if (now === UNSEEN) return true;
+    if (this.now !== this.asked && d < 9 && this.bots.sees(this.p, k, 9, 1)) this.doubt += 0.1 * (0.6 + this.calm);
+    this.asked = this.now;
+    if (this.doubt > 3) this.onto = this.now + 20;
+    return true;
+  }
+  private asked = -1;
 
   /** The pounding heart everyone gets when the killer is near. It says how close, not where. */
   private heartbeat(): number {
@@ -613,6 +643,11 @@ export class SurvivorBrain implements Brain {
         return on;
       }
       case 'trail': return this.tracker.step();
+      case 'night': {
+        const on = this.fan!.step();
+        if (!on) this.fan!.over();
+        return on;
+      }
       case 'wait': return this.wait(job);
       case 'boat': return this.boat();
       case 'rescue': return this.rescue(job);
@@ -715,6 +750,8 @@ export class SurvivorBrain implements Brain {
     // Nothing else on its mind until then.
     if (ashamed) return undefined;
     this.leaving = false;
+    if (doing === 'night') return undefined;
+    if (this.allowed('night') && this.fan?.wants()) return { do: 'night' };
     const part = guest ? undefined : this.wanted((i) => isPart(i), 260);
     if (part && (doing !== 'fetch' || !isPart(world.items[(job as { item: number }).item]))) return { do: 'fetch', item: part.id, shown: 0 };
     if (doing === 'fetch') return undefined;

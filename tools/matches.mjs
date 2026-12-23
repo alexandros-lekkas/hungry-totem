@@ -13,7 +13,7 @@ const TICK = 1 / 60;
 const LOOKS = ['fisherman', 'clown', 'hermit'];
 
 /** One match, watched from outside, so rules can change without touching this. */
-async function play({ bundle, seed, players, killer, traitor, story, calm }) {
+async function play({ bundle, seed, players, killer, traitor, story, calm, twist }) {
   const sim = await import(bundle);
   await sim.physicsReady;
   const { Game, Bots, didWin, dist, clearLine, nearestPlace, IN_BOAT } = sim;
@@ -24,7 +24,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm }) {
     if (traitor) seats[(seed + 1) % players].wants = 'traitor';
     else seats.forEach((s) => (s.wants ??= 'survivor'));
   }
-  const game = new Game(seats, seed);
+  const game = new Game(seats, seed, seed, undefined, undefined, twist);
   const w = game.world;
   if (killer) w.killerLook = killer;
   if (calm) game.killer.status = 'ghost';
@@ -106,6 +106,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm }) {
         if (!['swing', 'pickup', 'hide', 'thud', 'punch', 'eat', 'splash', 'grab', 'throw', 'bounce', 'hook'].includes(e.name)) s.uses[e.name] = (s.uses[e.name] ?? 0) + 1;
       }
     }
+    if (w.twist) nightly(s, w, game.events, tell, who);
     game.events = [];
     if (w.phase === 'reveal') continue;
     const k = game.killer;
@@ -233,16 +234,79 @@ async function play({ bundle, seed, players, killer, traitor, story, calm }) {
   const crew = w.players.filter((p) => p.role === 'survivor');
   const away = crew.filter((p) => p.status === 'escaped').length;
   const sneak = w.players.find((p) => p.role === 'traitor');
-  tell(`END. ${away} of ${crew.length} got away. ${w.players.map((p) => `${who(p)}: ${p.status}${didWin(p, w.players) ? ', won' : ''}`).join('. ')}`);
+  tell(`END. ${away} of ${crew.length} got away. ${w.players.map((p) => `${who(p)}: ${p.status}${didWin(p, w.players, alone(w)) ? ', won' : ''}`).join('. ')}`);
   game.physics.free();
   const living = seen.filter((_, id) => w.players[id].role !== 'killer');
   const k = game.killer;
   return {
     ...s, gaps, minutes, seed, players, look: w.killerLook, time: w.time - 6, finished: w.phase === 'over', away, crew: crew.length,
-    killerWon: didWin(k, w.players), traitor: !!sneak, traitorWon: !!sneak && didWin(sneak, w.players),
+    killerWon: didWin(k, w.players, alone(w)), traitor: !!sneak, traitorWon: !!sneak && didWin(sneak, w.players, alone(w)),
     empty: w.players.map((p) => Math.max(0, ...gaps.filter((g) => g.id === p.id).map((g) => g.long))), quiet: living.map((m) => m.quiet), fates: crew.map((p) => p.status), close: dist(k, sim.BOAT) < 20, behind: crew.filter((p) => p.status === 'up').map((p) => Math.round(dist(p, sim.BOAT))), sailed: s.sailAt, dull: living.map((m) => m.dull), dullAt: living.map((m) => m.dullEnd), killerDull: seen[k.id].dull,
     caught: !!sneak?.caught, ghostTime: seen.map((m) => m.ghostTime), haunts: seen.reduce((n, m) => n + m.haunts, 0), lines,
   };
+}
+
+/** What tonight's twist came to. */
+const alone = (w) => (w.twist?.name === 'rowboat' ? w.twist.rower : -1);
+function nightly(s, w, events, tell, who) {
+  const n = (s.night ??= { near: [] });
+  if (w.twist.name === 'beast') {
+    const t = w.twist;
+    n.plane ??= 0;
+    n.end ??= 'slept';
+    if (t.mode !== n.mode) {
+      n.mode = t.mode;
+      if (t.mode === 'rise') { n.wakes = (n.wakes ?? 0) + 1; n.end = `woke ${n.wakes}`; }
+      if (t.at) tell(`~~ the beast: ${t.mode} at ${t.at.x}, ${t.at.z}`);
+    }
+    if (t.mode === 'run') for (const p of w.players) {
+      const [x, z] = [t.at.x + Math.sin(t.yaw) * t.speed * (w.time - t.since), t.at.z + Math.cos(t.yaw) * t.speed * (w.time - t.since)];
+      if (p.limp > 1 && Math.hypot(p.x - x, p.z - z) < 3 && w.time - (n[`t${p.id}`] ?? -9) > 3) {
+        n[`t${p.id}`] = w.time;
+        n[p.role === 'killer' ? 'k' : 'c'] = (n[p.role === 'killer' ? 'k' : 'c'] ?? 0) + 1;
+        tell(`~~ the beast knocks over ${who(p)}`);
+      }
+    }
+    if (t.at) for (const p of w.players) if (!n.near.includes(p.id) && p.status === 'up' && Math.hypot(p.x - t.at.x, p.z - t.at.z) < 14) n.near.push(p.id);
+    return;
+  }
+  if (w.twist.name === 'rowboat') {
+    const t = w.twist;
+    if (t.at && !n.plane) { n.plane = w.time; tell(`~~ a small boat drifts in at ${t.at.x}, ${t.at.z}, ${t.run} m from floating`); }
+    if (t.at && !t.left) for (const p of w.players) if (!n.near.includes(p.id) && p.status === 'up' && Math.hypot(p.x - t.at.x, p.z - t.at.z) < 14 && w.time > t.comes) n.near.push(p.id);
+    if (t.push > 0 && !n.pushed) { n.pushed = w.time; tell('~~ somebody pushes it'); }
+    if (t.floats && !n.open) { n.open = w.time; tell('~~ it floats'); }
+    if (t.left && !n.end) { n.end = t.rower < 0 ? 'empty' : `${w.players[t.rower].role} rowed off`; tell(`~~ ${t.rower < 0 ? 'it drifts off empty' : `${who(w.players[t.rower])} rows off alone`}`); }
+    return;
+  }
+  if (w.twist.name === 'parrots') {
+    const t = w.twist;
+    n.plane ??= 0;
+    if (t.since !== n.since && t.from !== t.on) {
+      n.since = t.since;
+      n.flown = (n.flown ?? 0) + 1;
+      n.end = `flew ${Math.min(9, n.flown - (n.flown % 3))}+`;
+      const by = w.players.filter((p) => p.status === 'up').reduce((a, b) => (Math.hypot(a.x - t.trees[t.from].x, a.z - t.trees[t.from].z) < Math.hypot(b.x - t.trees[t.from].x, b.z - t.trees[t.from].z) ? a : b), w.players[0]);
+      tell(`~~ the parrots fly up from tree ${t.from} to ${t.on}; nearest: ${who(by)}`);
+    }
+    if (t.said !== n.said) { n.said = t.said; n.says = (n.says ?? 0) + 1; tell(`~~ the parrots say: ${t.says}`); }
+    const tree = t.trees[t.on];
+    if (tree) for (const p of w.players) if (!n.near.includes(p.id) && p.status === 'up' && Math.hypot(p.x - tree.x, p.z - tree.z) < 16) n.near.push(p.id);
+    n.end ??= 'sat';
+    return;
+  }
+  const cake = w.items.find((i) => i.kind === 'cake');
+  const { at, open } = w.twist;
+  if (at) for (const p of w.players) if (!n.near.includes(p.id) && p.status === 'up' && Math.hypot(p.x - at.x, p.z - at.z) < 12 && w.time > w.twist.lands) n.near.push(p.id);
+  const names = events.filter((e) => e.type === 'sound').map((e) => e.name);
+  if (names.includes('plane')) { n.plane = w.time; tell(`~~ a plane, the crate comes down at ${at.x}, ${at.z}`); }
+  if (open >= 1 && !n.open) { n.open = w.time; tell('~~ the crate is open'); }
+  const p = w.players[cake.holder];
+  if (p && n.last !== p.id) { n.last = p.id; tell(`~~ ${who(p)} has the cake`); }
+  if (n.open && cake.holder === -3 && !n.end) {
+    n.end = names.includes('feast') ? 'crew' : names.includes('yell') ? 'killer' : 'eaten';
+    tell(`~~ the cake: ${n.end}`);
+  }
 }
 
 if (!isMainThread) {
@@ -267,7 +331,7 @@ if (!isMainThread) {
     process.exit();
   }
   const traitor = { yes: true, no: false }[arg('traitor')];
-  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, calm: process.argv.includes('--calm') };
+  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, twist: arg('twist'), calm: process.argv.includes('--calm') };
   const first = Number(arg('seed', 1));
   const finish = () => rmSync(tmp, { recursive: true, force: true });
   if (process.argv.includes('--story')) {
@@ -341,6 +405,15 @@ function report(all) {
     };
   }
   console.table(rows);
+  const nights = all.filter((r) => r.night);
+  if (nights.length) {
+    const c = {};
+    for (const r of nights) c[r.night.end ?? (r.night.open ? 'open, left' : r.night.plane ? 'closed' : 'no plane')] = (c[r.night.end ?? (r.night.open ? 'open, left' : r.night.plane ? 'closed' : 'no plane')] ?? 0) + 1;
+    const came = nights.filter((r) => r.night.plane);
+    const sum = (k) => nights.reduce((a, r) => a + (r.night[k] ?? 0), 0) / nights.length;
+    if (nights[0].night.mode) console.log('beast per match: woken', sum('wakes').toFixed(1), 'crew knocked over', sum('c').toFixed(1), 'killer', sum('k').toFixed(1));
+    console.log('the night:', c, `people near it: ${pc(came.flatMap((r) => Array.from({ length: r.players }, (_, i) => r.night.near.includes(i))), Boolean)}`);
+  }
   const uses = {};
   for (const r of all) for (const [k, v] of Object.entries(r.uses)) uses[k] = (uses[k] ?? 0) + v / all.length;
   if (all[0].gaps) {

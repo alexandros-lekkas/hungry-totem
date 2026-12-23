@@ -1,6 +1,7 @@
 /** The map: ink and watercolour on an old sheet of paper. */
 import { mapSign, signAt } from './map-icons';
-import { ON_GROUND, isPart, type Player, type World } from './sim/game';
+import { spotOf } from './sim/twists/rowboat';
+import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
 import { BOAT, DECOR, DOCK, EDGE, PLACES, ROADS, clamp, dist, landHeight, noise, pavedAt, smooth, type Place, type Vec2 } from './sim/island';
 
 /** How far the small map shows, in metres. */
@@ -298,6 +299,11 @@ export function drawMap(
   for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
   if (!big) spot('boat', 'boat', BOAT, goal, true);
   if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
+  const { twist } = world;
+  const cake = world.items.find((i) => i.kind === 'cake');
+  if (twist?.name === 'drop' && twist.at && twist.open < 1) spot('cake', 'cake', twist.at, goal, true);
+  else if (twist?.name === 'rowboat' && twist.at && !twist.left) spot('rowboat', 'rowboat', spotOf(twist, world.time)!, goal, true);
+  else if (cake && cake.holder !== GONE && cake.lost <= 0) spot('cake', 'cake', world.players[cake.holder] ?? cake, goal, true);
   if (!big) {
     if (told && told !== DOCK) spot(told.name, told.name, told, art, true);
     // Where you stand is written under the map already.

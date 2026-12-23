@@ -47,7 +47,7 @@
 /* With the killer on your heels only what saves you stays. */
 .chased :is(#tip, #news, #hint, #bag), .chased :is(#goal, #crew) { visibility: hidden; }
 /* One thing to read at a time: news first, then the totem. */
-.told #tip, .busy :is(#tip, #news) { display: none; }
+.told #tip, .engaged :is(#tip, #news) { display: none; }
 .teaching :is(#trick, #state) { visibility: hidden; }
 /* While you choose an emote or an answer to the totem there is only that. */
 body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
@@ -85,7 +85,12 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #state > :is(svg, img, .mug) { width: 56px; height: 56px; }
 #state strong { font-size: 46px; font-weight: 400; line-height: 1; min-width: 1.1em; text-align: center; font-variant-numeric: tabular-nums; }
 #state > i { width: 30px; height: 30px; }
-#state .ok { color: #b7dd8b; }
+#state .seats { display: flex; gap: 7px; }
+#hud #state .seats i { width: 40px; height: 40px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0.85; filter: grayscale(1) brightness(0.8); transition: 0.4s; }
+#hud #state .seats i.in { opacity: 1; filter: none; box-shadow: 0 0 0 3px #b7dd8b, 0 0 0 5px var(--ui-edge); }
+/* You hold to leave: whoever would stay behind lights up. */
+#hud #state.leaving .seats i:not(.in) { opacity: 1; filter: none; box-shadow: 0 0 0 3px var(--danger), 0 0 0 5px var(--ui-edge); }
+#state.soon .ring { margin-right: 10px; background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
 #state .go { color: var(--gold); }
 #state .dim { width: 18px; height: 18px; opacity: 0.6; }
 #state .ring { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); font: 400 27px / 1 var(--ui-cut); }
@@ -94,6 +99,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hud #state .ring :is(svg, img) { width: 34px; height: 34px; }
 #state.moon { color: #ffb3a3; }
 #state .back { position: relative; width: 60px; height: 60px; }
+#hud #state .back i { display: block; width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); filter: grayscale(0.7); }
 #state .back b { position: absolute; right: -12px; bottom: -8px; width: 32px; height: 32px; }
 #news { display: flex; align-items: center; gap: 11px; font: 400 23px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #hud #news :is(svg, img, .person) { width: 38px; height: 38px; flex: none; }
@@ -137,6 +143,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #trick.lit { opacity: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
 #trick.rest { opacity: 0; }
+#trick.dead { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%) scale(1.5); }
 #trick.lit > div { box-shadow: 0 0 0 3px var(--ui-edge), 0 0 16px 4px var(--gold); }
 #trick:empty { display: none; }
 #trick > div { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); box-shadow: 0 0 0 3px var(--ui-edge); }
@@ -197,6 +204,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .fingers #hearts img:not([src*=none]) { padding: 4px; }
 .fingers #bag img { width: 34px; height: 34px; }
 .fingers #trick { display: none; }
+.fingers #hud[data-state=ghost] #thumbs .act { --s: calc(136 * var(--u)); }
 /* The button that throws them has their picture. */
 .fingers #bag { display: none; }
 .fingers #goal.many { gap: 3px; }
@@ -212,6 +220,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .fingers #state { font-size: 24px; gap: 9px; }
 .fingers #state > :is(svg, img, .mug) { width: 34px; height: 34px; }
 .fingers #state strong { font-size: 31px; }
+.fingers #hud #state .seats i { width: 28px; height: 28px; }
+.fingers #state .seats { gap: 6px; }
 .fingers #state .ring { width: 48px; height: 48px; font-size: 20px; }
 .fingers .ring > span { width: 38px; height: 38px; }
 .fingers #hud #state .ring :is(svg, img) { width: 27px; height: 27px; }
@@ -253,5 +263,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
   #tip.yell > i { animation: shake 0.12s linear infinite alternate; }
   @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
   #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }
+  .fingers .whisper #thumbs .trick { animation: throb 0.9s ease-in-out infinite; }
+  #state.soon .ring { animation: beat 0.5s ease-in-out infinite; }
+  @keyframes beat { 50% { transform: scale(1.35); } }
   @keyframes throb { 50% { transform: scale(1.1); } }
   .slot.fitted > b, .slot.carried > b { animation: pop 0.3s cubic-bezier(0.2, 1.8, 0.5, 1); }}

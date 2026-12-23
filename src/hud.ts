@@ -11,7 +11,7 @@ import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, type Place, type Vec2 } from './sim/island';
 import { knows } from './known';
 import { Pose, angleBetween, reach } from './sim/move';
-import { REVIVE, mainOffer, ownOffer } from './sim/offer';
+import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,6 +60,10 @@ export class Hud {
   /** A hint waits for a chase to end, but not for ever. */
   private tipLast = 0;
   private ghostFrom = 0;
+  /** The whole time the boat waits, and how much of it the ring shows: it runs to a new time instead of jumping. */
+  private wait = 0;
+  private left = 1;
+  private taught = false;
   private newsUntil = 0;
   private bannerUntil = 0;
   private playFrom = 0;
@@ -118,7 +122,9 @@ export class Hud {
     this.killer = killer;
     this.name = me.name;
     this.pings = [];
-    this.tipLast = this.ghostFrom = 0;
+    this.tipLast = this.ghostFrom = this.wait = 0;
+    this.left = 1;
+    this.taught = false;
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
     this.tipUntil = this.newsUntil = this.bannerUntil = this.playFrom = 0;
@@ -233,7 +239,8 @@ export class Hud {
     hud.classList.toggle('chased', chased);
     // What everybody has to know has the top to itself, and somebody new learns one key at a time.
     const busy = !!this.cache.get('state') || !!this.cache.get('hint');
-    hud.classList.toggle('busy', busy);
+    // Not `busy`: that name draws loading dots.
+    hud.classList.toggle('engaged', busy);
     hud.classList.toggle('teaching', !!this.cache.get('hint'));
     if (busy && this.newsUntil > time) this.newsUntil += dt;
     if (opening || chased || busy) {
@@ -270,7 +277,7 @@ export class Hud {
     this.body(world, p, time, dt);
     this.set('prompt', prompt(world, p));
     this.aim(world, p, dt);
-    this.state(world, p, time);
+    this.state(world, p, time, dt);
     this.hints(p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
     this.placeMarks(world, p, time);
 
@@ -337,7 +344,7 @@ export class Hud {
     const others = world.players.filter((q) => q !== p && q.role !== 'killer');
     // Friends show when something happens to one of them, and while the big map is open.
     // Who is down hangs over them already, with the time they have left.
-    $('crew').classList.toggle('quiet', time > this.crewUntil);
+    $('crew').classList.toggle('quiet', time > this.crewUntil || world.sailing > 0);
     this.set('crew', others.map((q) => {
       const left = Math.round((q.bleed / BLEED_TIME) * 20) * 5;
       const inside = q.status === 'ghost' ? icon('ghost') : icon(face(q.look));
@@ -369,17 +376,28 @@ export class Hud {
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${breath})`;
 
     // What F does for you, filling up until it works again.
-    // A ghost's hangs on whoever it can scare.
-    const trick = !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
-    const lesson = { fisherman: 'hook', whisper: 'lie' }[trick as string] ?? 'trap';
+    // A ghost has only this one, so it is big and in the middle until they know it.
+    const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+    const lesson = { fisherman: 'hook', whisper: 'lie', boo: 'ghost' }[trick as string] ?? 'trap';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer) }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon({ fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: face(this.killer), boo: 'ghost' }[trick])}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
-    const near = own && (own.on.kind !== 'self' || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
+    const near = trick === 'boo' ? full === 100 && !knows('ghost') : own && (own.on.kind !== 'self' || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
+    $('trick').classList.toggle('dead', trick === 'boo');
     $('trick').classList.toggle('lit', !!near);
+    this.teachLie(world, own, time);
     $('trick').classList.toggle('rest', (!near && time > this.trickUntil) || signs());
+  }
+
+  /** What the traitor's one power is good for: said once, the first time it would work. Only ever on their own screen. */
+  private teachLie(world: World, own: Offer | undefined, time: number): void {
+    const now = !!own?.dark && own.on.kind === 'person' && !knows('lie');
+    $('hud').classList.toggle('whisper', now);
+    if (!now || this.taught || time < this.tipUntil || time < this.newsUntil) return;
+    this.taught = true;
+    this.say({ type: 'tip', to: 0, text: `Tell him where ${world.players[own!.on.id].name} is. He'll come.`, about: 'snake' }, time);
   }
 
   // --- The middle of the screen -----------------------------------------------------------
@@ -411,7 +429,7 @@ export class Hud {
   }
 
   /** One line at the top for the few moments that change what everybody should do. */
-  private state(world: World, p: Player, time: number): void {
+  private state(world: World, p: Player, time: number, dt: number): void {
     if (world.bloodMoon && !this.wasRed) this.bannerUntil = time + 5;
     this.wasRed = world.bloodMoon;
     $('redmoon').hidden = !world.bloodMoon || time < this.bannerUntil;
@@ -424,17 +442,21 @@ export class Hud {
       kind = 'wait';
       html = ring(icon(face(this.killer)), 1 - world.killerWait / KILLER_WAIT, 'red');
     } else if (world.sailing > 0) {
-      const on = dist(p, BOAT) < ABOARD;
-      kind = 'sail';
-      const sign = p.role !== 'killer' && p.status !== 'ghost' && on ? `<i class="ok">${icon('tick')}</i>` : '';
-      html = `${icon('boat')}<strong>${Math.ceil(world.sailing)}</strong>${sign}`;
+      // The boat waits: its ring runs out, and beside it sits who is aboard. Whoever is not is grey.
+      this.wait = Math.max(this.wait, world.sailing);
+      this.left += (world.sailing / this.wait - this.left) * (1 - Math.exp(-3 * dt));
+      const go = mainOffer(world, p);
+      kind = `sail${world.sailing < 10 ? ' soon' : ''}${go?.behind && (go.share ?? 0) > 0 ? ' leaving' : ''}`;
+      const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost').sort((a, b) => Number(b === p) - Number(a === p));
+      const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
+      html = ring(icon('boat'), this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(icon('heart'), p.bleed / BLEED_TIME, 'red');
     } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9 && !signs()) {
       kind = 'ghost';
       // The dead come back when the moon turns red.
-      html = `<div class="back">${icon('moon')}<b>${icon('heart')}</b></div>`;
+      html = `<div class="back"><i>${icon(face(p.look))}</i><b>${icon('moon')}</b></div>`;
     } else if (time < this.bannerUntil) {
       kind = 'moon';
       html = icon('moon');
@@ -504,7 +526,7 @@ export class Hud {
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: `boat${world.sailing > 0}`, x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon(world.sailing > 0 ? 'run' : 'boat') });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z, kind: 'boat', html: icon('boat') });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
         // A ghost who can scare somebody looks at him.
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {

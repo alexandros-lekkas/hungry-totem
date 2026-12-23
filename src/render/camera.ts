@@ -13,6 +13,7 @@ import { Pose } from '../sim/move';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
+import { SUNK } from '../sim/gimmick';
 
 export interface CameraPose {
   yaw: number;
@@ -369,7 +370,7 @@ export class Eye {
   private own(world: World, p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, big: boolean, fresh: boolean, dt: number, time: number): THREE.Vector3 {
     const sway = swaying();
     const low = p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
-    const high = low ? 0.5 : p.pose === Pose.low ? 0.72 : p.pose === Pose.swim ? 1.36 : big ? 2.3 : 1.5;
+    const high = low ? 0.5 : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : big ? 2.3 : 1.5;
     this.high = fresh ? high : this.high + (high - this.high) * ease(12, dt);
     // Stairs lift you in steps, and your eyes glide after. A slope takes them along at once.
     const rose = p.y - this.lastY;

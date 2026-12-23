@@ -4,6 +4,7 @@
  * aboard run and leap into the boat and ride with it, the others stop at the end of the pier, and the camera swings
  * out over the water and turns back. When nobody got away, everybody gathers round the killer instead.
  */
+import { rowedOff } from '../sim/twists';
 import * as THREE from 'three';
 import { didWin, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHeight, pierPoint, walled } from '../sim/island';
@@ -174,7 +175,7 @@ export class Finale {
     this.cast = players.map((q, i) => {
       const p: Player = { ...q, q: [...q.q] as Player['q'], limp: 0, heldBy: -1, grip: -1, hiding: -1, windup: 0, stun: 0, snared: 0, hold: 0, emote: 0, vx: 0, vy: 0, vz: 0, speed: 0, pose: Pose.stand, grounded: true };
       if (this.before[i] === 'down' && p.status === 'escaped') p.status = 'down';
-      return { p, how: 'stay', path: [], wait: 0, pace: 5.6, turn: p.yaw, mood: { scared: 0 }, won: didWin(q, players), leap: { t: 0, long: 0.55, high: 0.7, x: 0, y: 0, z: 0 }, since: 0, until: 0, up: 0,
+      return { p, how: 'stay', path: [], wait: 0, pace: 5.6, turn: p.yaw, mood: { scared: 0 }, won: didWin(q, players, rowedOff(world)), leap: { t: 0, long: 0.55, high: 0.7, x: 0, y: 0, z: 0 }, since: 0, until: 0, up: 0,
         owes: sailed && q.role === 'traitor' && q.status === 'ghost' && this.before[i] !== 'ghost' && hypot(q.x - BOAT.x, q.z - BOAT.z) < 4 };
     });
     this.won = !!this.cast[me]?.won;

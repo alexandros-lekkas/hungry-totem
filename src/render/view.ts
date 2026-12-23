@@ -14,6 +14,8 @@ import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff,
 import { GLOW_MAP, makeSky } from './sky';
 import { Sea, swell } from './sea';
 import { Creatures } from './creatures';
+import { Guises } from './guise';
+import { SUNK } from '../sim/gimmick';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
@@ -24,6 +26,7 @@ import { PLAIN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { breathe, warm } from './warm';
+import { nightScene, type Night } from './twists';
 import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
 
@@ -77,6 +80,7 @@ export class View {
   private sky = makeSky();
   private boat = makeBoat();
   private people: Person[] = [];
+  private guises = new Guises();
   private lanterns: THREE.Object3D[] = [];
   private items: THREE.Object3D[] = [];
   private props: THREE.Mesh[] = [];
@@ -117,6 +121,7 @@ export class View {
   private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   readonly effects = new Effects();
   private clues = new Clues();
+  private night?: Night;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
     const { renderer, post, moon, ambient, fog } = this;
@@ -216,6 +221,7 @@ export class View {
     quality.between();
     if (!(await this.buildLand())) return;
     for (const p of this.people) p.dispose();
+    if (this.night) this.match.add(this.night.root);
     empty(this.match);
     this.people = world.players.map((p) => new Person(makeBody(lookKey(p, world.killerLook), FINE), p.role === 'killer'));
     this.lanterns = world.players.map(() => makeLantern());
@@ -238,6 +244,11 @@ export class View {
     });
     this.names = world.players.map((p) => nameTag(p.id === me ? '' : p.name, p.look));
     this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
+    this.guises.begin();
+    this.match.add(this.guises.root);
+    this.night = nightScene(world);
+    // Not with the loose things, which the mist hides when their middle is far away: this moves about inside.
+    if (this.night) this.scene.add(this.night.root);
     this.red = 0;
     this.eye.begin();
     const { people: bodies, items, props, boat, camera, lights } = this;
@@ -282,9 +293,11 @@ export class View {
     return this.finale.on;
   }
 
-  render(real: World, me: number, pose: CameraPose, dt: number, time: number): void {
+  render(eyes: World, me: number, pose: CameraPose, dt: number, time: number, real = eyes): void {
     const { finale } = this;
-    const world = finale.step(real, me, this.camera, this.people, this.match, dt);
+    const world = finale.step(eyes, me, this.camera, this.people, this.match, dt);
+    this.guises.update(world, real, me, this.people, this.match, this.camera, this.eye.inside, dt, time);
+    const hunting = real.players[me]?.role === 'killer';
     const mine = world.players[me];
     const began = performance.now();
     this.fit.update(dt, this.busy);
@@ -322,9 +335,11 @@ export class View {
         person.update(p, dt, time, mood);
       }
       if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
+      // Nothing of the Fisherman is above the water but his eyes.
+      if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - 1.82;
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       const tag = this.names[i];
-      tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
+      tag.visible = person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);
@@ -350,7 +365,7 @@ export class View {
       blow.lerp(new THREE.Vector3(k ? p.x - k.x : 0, 0, k ? p.z - k.z : 0).multiplyScalar(fear / Math.max(d, 0.5)), 1 - Math.exp(-4 * dt));
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
-    this.placeItems(world, dt, time, mine?.role === 'killer');
+    this.placeItems(world, dt, time, hunting);
     // Backed against a wall, the camera ends up in your own head.
     if (mine && !finale.on && this.eye.hidesMe(mine)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
@@ -358,6 +373,7 @@ export class View {
     // Nor do you want to see somebody else from within.
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
+    this.night?.update(world, this.camera, dt, time);
     this.placeLights(world, me, time);
 
     if (this.still) {
@@ -379,7 +395,7 @@ export class View {
     this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
     this.clues.update(world, time);
     // The killer finds people, not parts.
-    this.clues.root.visible = mine?.role !== 'killer';
+    this.clues.root.visible = !hunting;
     // No gull in front of the last picture, and no moths round the faces.
     this.creatures.root.visible = !finale.on || finale.t < 0.6;
     if (this.creatures.root.visible) this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
@@ -411,10 +427,12 @@ export class View {
       const facing = eyes.getWorldDirection(new THREE.Vector3()).dot(to.divideScalar(d));
       const glow = Math.min(1, Math.max(0, (facing - 0.3) * 2));
       this.stare.visible = glow > 0;
-      this.stare.position.addScaledVector(to, 0.18);
+      // The dead always know him: the light stands clear of his sleeve and stays on up close.
+      const dead = mine?.status === 'ghost';
+      this.stare.position.addScaledVector(to, dead ? Math.min(0.7, d * 0.4) : 0.18);
       // Further off it spreads in the mist instead of shrinking to nothing.
       this.stare.scale.set(1, 0.7, 1).multiplyScalar(0.55 + d * 0.035);
-      this.stare.material.opacity = glow * Math.min(0.75, Math.max(PLAIN ? 0.3 : 0, (d - 4) * 0.036)) * (1 + this.red * 0.8);
+      this.stare.material.opacity = glow * Math.min(0.75, Math.max(dead ? 0.6 : PLAIN ? 0.3 : 0, (d - 4) * 0.036)) * (1 + this.red * 0.8);
       this.stare.material.color.set('#fff0cf').lerp(MOON_RED, this.red * 0.2);
     }
     // Whoever is nearest casts soft shadows from lamps.
@@ -516,6 +534,7 @@ export class View {
     if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
     if (this.lent) sparks.push(this.lent);
     sparks.push(...finale.lamps(world, time));
+    if (this.night?.spark) sparks.push(this.night.spark);
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);
     sparks.sort((a, b) => far(a) - far(b));
     this.lights.forEach((light, i) => {

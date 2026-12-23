@@ -3,6 +3,7 @@ import { Game, KILLER_WAIT, TICK, idleInput, type Player } from '../src/sim/game
 import { dist } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { MISS, bound, carries, waking } from '../src/sim/prowl';
+import { handOffer } from '../src/sim/offer';
 import { meadow, moveTo, people, run, started, tap } from './play';
 
 beforeAll(() => physicsReady);
@@ -110,5 +111,21 @@ describe('playing the killer', () => {
     expect(at(3)).toBeGreaterThan(at(0));
     expect(at(0)).toBeGreaterThan(at(0, 2));
     expect(carries(g.world, { ...q, status: 'down' })).toBe(0);
+  });
+
+  it('shows the sign to hit only when the blow would land', () => {
+    const g = started();
+    const [k, q] = g.world.players;
+    const at = meadow();
+    moveTo(k, at.x, at.z);
+    moveTo(q, at.x, at.z + 2.4);
+    Object.assign(k, { aim: 0, vx: 0, vz: 0 });
+    Object.assign(q, { vx: 0, vz: 0, safe: 0 });
+    expect(k.role).toBe('killer');
+    expect(handOffer(g.world, k)?.does).toBe('swipe');
+    q.vz = 5;
+    expect(handOffer(g.world, k)).toBeUndefined();
+    Object.assign(q, { vz: 0, safe: 2 });
+    expect(handOffer(g.world, k)).toBeUndefined();
   });
 });

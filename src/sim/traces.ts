@@ -24,12 +24,16 @@ export class Tracks {
   /** Oldest first. */
   prints: Print[] = [];
   private last = new Map<number, Print>();
+  /** When each was last in the sea. Whoever comes out of it leaves wet feet, the killer too. */
+  private wet = new Map<number, number>();
 
   /** Once a tick is plenty, five times a second is enough. */
   step(players: readonly (Mover & { id: number })[], now: number): void {
     while (this.prints.length && now - this.prints[0].time > PRINT_TIME) this.prints.shift();
     for (const p of players) {
-      if (p.role === 'killer' || p.status !== 'up' || p.hiding >= 0 || !p.grounded || p.pose !== Pose.stand || p.speed < RUNNING) continue;
+      if (p.pose === Pose.swim) this.wet.set(p.id, now);
+      const drips = p.role === 'killer' && now - (this.wet.get(p.id) ?? -99) < 12;
+      if ((p.role === 'killer' && !drips) || p.status !== 'up' || p.hiding >= 0 || !p.grounded || p.pose !== Pose.stand || p.speed < (drips ? 1 : RUNNING)) continue;
       const before = this.last.get(p.id);
       if (before && dist(before, p) < STRIDE) continue;
       const print = { x: p.x, y: p.y, z: p.z, aim: Math.atan2(p.vx, p.vz), time: now, by: p.id, left: !before?.left };
