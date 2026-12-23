@@ -76,7 +76,11 @@ export class ShowTime {
 
   constructor(private view: View, private sound: Sound, private door: Door, private session: Session) {
     this.next.setAttribute('aria-label', 'Next');
-    this.next.onclick = () => this.enough();
+    this.next.onclick = () => {
+      // Or the space bar would belong to the button from now on.
+      this.next.blur();
+      this.enough();
+    };
     this.box.append(this.words, this.pips, this.next);
     document.body.append(this.box);
     addEventListener('keydown', this.key);
