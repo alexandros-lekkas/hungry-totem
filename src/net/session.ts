@@ -190,6 +190,12 @@ export class HostSession implements Session {
     return true;
   }
 
+  /** Everybody hears of it with the next news of names. */
+  rename(seat: number, name: string): void {
+    const p = this.game.world.players[seat];
+    if (p && !this.ended) p.name = name;
+  }
+
   // --- People who are away, and matches that change hands (docs/hill-climb/rejoin.md) ---
 
   /** Nobody and nothing moves: somebody who runs the match has just come, and the others are not back yet. */

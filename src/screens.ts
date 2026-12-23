@@ -37,11 +37,12 @@ export interface Spot { x: number; y: number; feet: number; id: number }
 const sizes = new WeakMap<HTMLElement, [w: number, h: number]>();
 const measure = new ResizeObserver((list) => list.forEach(({ target }) => sizes.set(target as HTMLElement, [(target as HTMLElement).offsetWidth, (target as HTMLElement).offsetHeight])));
 
+const fitOf = (name: string) => String(Math.max(0.86, Math.min(1, 11 / name.length)));
 function sign(name: string, kind = ''): HTMLLIElement {
   const row = document.createElement('li');
   row.append(Object.assign(document.createElement('span'), { className: `sign ${kind}`, textContent: name }));
   // Long names are written smaller, so no sign is much wider than its owner.
-  row.style.setProperty('--fit', String(Math.max(0.86, Math.min(1, 11 / name.length))));
+  row.style.setProperty('--fit', fitOf(name));
   measure.observe(row);
   return row;
 }
@@ -113,15 +114,25 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
 export function watchSelf(): void {
   measure.observe($('self'));
   // A long name is written smaller, so that all of it stays on its cloth.
-  const box = $<HTMLInputElement>('name');
-  const fit = () => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
-  box.addEventListener('input', fit);
-  fit();
+  for (const box of [$<HTMLInputElement>('name'), $<HTMLInputElement>('rename')]) {
+    box.addEventListener('input', () => fitName(box));
+    fitName(box);
+  }
 }
+export const fitName = (box: HTMLInputElement) => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
 
-/** Everyone in the room. Empty places are the logs round the fire. */
-export function fillRoom(list: Member[]): void {
-  $('members').replaceChildren(...list.map((m, i) => sign(m.name, i ? '' : 'me')));
+/** Everyone in the room. Empty places are the logs round the fire. Over your own head hangs the sign you can write on (#self) instead. */
+export function fillRoom(list: Member[], me: number): void {
+  const rows = [...$('members').children] as HTMLElement[];
+  list.forEach((m, i) => {
+    // A sign that hangs already stays, whatever is written on it now.
+    const row = rows[i] ?? $('members').appendChild(sign(m.name));
+    const cloth = row.querySelector('.sign')!.firstChild!;
+    if (cloth.textContent !== m.name) cloth.textContent = m.name;
+    row.style.setProperty('--fit', fitOf(m.name));
+    row.classList.toggle('mine', i === me);
+  });
+  rows.slice(list.length).forEach((row) => row.remove());
 }
 
 // --- Results -------------------------------------------------------------------------------------------------

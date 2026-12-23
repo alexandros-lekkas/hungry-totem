@@ -17,7 +17,7 @@ import { View } from './render/view';
 import { breathe } from './render/warm';
 import { Loading } from './loading';
 import { mended } from './mended';
-import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
@@ -87,6 +87,9 @@ const interact = new Interact(view, matchMedia('(hover: none) and (pointer: coar
 const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)').matches);
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
+  if ($('pause').hidden) renameBox.blur();
+  // Alone nobody calls you anything.
+  else $('call').hidden = !lobby;
   if (locked) sound.wake();
 });
 controls.lead = view.eye.lead;
@@ -140,7 +143,8 @@ function pose(key: string): void {
 
 function show(screen: Screen): void {
   for (const id of ['home', 'join', 'solo', 'lobby']) $(id).hidden = id !== screen;
-  $('self').hidden = screen !== 'home';
+  $('self').hidden = screen !== 'home' && screen !== 'lobby';
+  askName();
   if (screen === 'solo') pose(String(look));
   else stage.show(screen === 'lobby' ? 'lobby' : 'menu');
   if (screen !== 'lobby') stage.setFriends([member()]);
@@ -168,6 +172,8 @@ async function play(next: Session): Promise<void> {
   next.frame(1);
   if (goesOn) return;
   reel.close();
+  // What was being typed counts, and no key goes into the match.
+  nameBox.blur();
   next.takeEvents();
   begun(next.world);
   playing = true;
@@ -467,7 +473,7 @@ function draw(now: number): void {
 function signs(): void {
   if (!stage.covers) return;
   if (finished) hangNames([...$('results').children] as HTMLElement[], stage.spots());
-  else if (!$('lobby').hidden) hangSigns([...$('members').children] as HTMLElement[], stage.spots());
+  else if (!$('lobby').hidden) hangSigns(([...$('members').children] as HTMLElement[]).map((row) => (row.classList.contains('mine') ? $('self') : row)), stage.spots());
   else if (!$('home').hidden) hangSigns([$('self')], stage.spots().slice(0, 1));
 }
 
@@ -479,7 +485,14 @@ let look = nth(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS)
 function wear(next: number): void {
   look = (next + LOOKS) % LOOKS;
   localStorage.setItem('look', String(look));
-  stage.setFriends([member()]);
+  if (!lobby) return stage.setFriends([member()]);
+  lobby.change(member());
+  gather();
+}
+/** Everybody round the fire. */
+function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
+  fillRoom(list, lobby?.me ?? 0);
+  stage.setFriends(list);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
   const step = Number(b.dataset.look);
@@ -491,6 +504,33 @@ function member(): Member {
   const name = plain(nameBox.value, 14);
   localStorage.setItem('name', name);
   return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}) };
+}
+
+/** The same name on the sign over your head and in the pause. Friends see it a moment after the last letter, or when you are done. */
+const renameBox = $<HTMLInputElement>('rename');
+renameBox.value = nameBox.value;
+let naming = 0;
+function call(): void {
+  clearTimeout(naming);
+  lobby?.change(member());
+}
+for (const [box, other] of [[nameBox, renameBox], [renameBox, nameBox]]) {
+  box.addEventListener('input', () => {
+    other.value = box.value;
+    fitName(other);
+    localStorage.setItem('name', box.value.trim());
+    askName();
+    clearTimeout(naming);
+    naming = window.setTimeout(call, 250);
+  });
+  box.addEventListener('blur', call);
+}
+renameBox.onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === 'Escape') renameBox.blur();
+};
+/** Among friends the sign asks for a name until there is one. Nothing waits for it. */
+function askName(): void {
+  $('self').classList.toggle('asks', !nameBox.value.trim() && (!!guestOf || !!lobby));
 }
 
 slots($('tiles'));
@@ -510,8 +550,8 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   if (turn !== entering) return;
   lobby?.close();
   codeTiles.show(code);
-  fillRoom([member()]);
-  stage.setFriends([member()]);
+  lobby = undefined;
+  gather();
   $('start').hidden = !hosting;
   fillBots(hosting ? 1 : SEATS);
   $('wait').textContent = hosting ? '' : 'Finding your friend';
@@ -527,8 +567,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
     members(list, running) {
-      fillRoom(list);
-      stage.setFriends(list);
+      gather(list);
       fillBots(running ? SEATS : list.length);
       $('wait').classList.remove('busy');
       const hosting = !lobby || lobby.hosting;
@@ -565,6 +604,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       else showMenu('home', reason);
     },
   }, undefined, key, old);
+  guestOf = '';
+  askName();
+  // With a keyboard one can type at once.
+  if (!nameBox.value.trim() && !controls.touch) nameBox.focus();
   // Practice takes another one from here on.
   if (lobby.hosting) lobby.prepare(SEATS, teaches, spare);
   spare = undefined;
@@ -627,9 +670,10 @@ $<HTMLInputElement>('joincode').addEventListener('input', () => {
   $('joincode').removeAttribute('aria-invalid');
   $('join').querySelector<HTMLButtonElement>('.main')!.disabled = !$<HTMLInputElement>('joincode').validity.valid;
 });
-nameBox.oninput = () => localStorage.setItem('name', nameBox.value.trim());
 nameBox.onkeydown = (e) => {
-  if (e.key === 'Enter') controls.touch ? nameBox.blur() : $('host').focus();
+  // In the room Enter must not run on into Start.
+  if (e.key === 'Enter') controls.touch || lobby ? nameBox.blur() : $('host').focus();
+  if (e.key === 'Escape') nameBox.blur();
 };
 $('practice').onclick = () => show('solo');
 document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
@@ -748,6 +792,8 @@ if (invited.length === 5) {
     guestOf = invited;
     $('host').textContent = 'Join';
     $('joiner').hidden = true;
+    askName();
+    if (!controls.touch) nameBox.focus();
   }
 } else void comeback.listen();
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.

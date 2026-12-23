@@ -49,6 +49,8 @@ type FromGuest =
   /** `rest`: left the match and sits in the menu, but wants to hear whether it still runs. */
   | { t: 'hello'; build: string; key: string; member: Member; rest?: boolean }
   | { t: 'emote'; emote: number }
+  /** Another name or other clothes. */
+  | { t: 'member'; member: Member }
   /** To a host nobody heard for a while: somebody else runs the match now. */
   | { t: 'newer'; term: number; match?: number; guests?: number; dice?: number };
 /** Among guests, once the host is gone: a piece of the key, for whoever is to run the match. */
@@ -131,6 +133,9 @@ const cleanMember = (m: unknown): Member => {
   const raw = (m && typeof m === 'object' ? m : {}) as Partial<Member>;
   return { name: plain(raw.name, 14) || 'Tourist', look: nth(raw.look, 8), ...(Number(raw.fresh) > 0 ? { fresh: Math.min(2, Math.trunc(Number(raw.fresh))) } : {}) };
 };
+/** How many matches are still to be plain ones is counted here, and not by what they say. */
+const changed = (old: Member, to: Member): Member => ({ ...old, name: to.name, look: to.look });
+const alike = (a: Member, b: Member) => a.name === b.name && a.look === b.look;
 
 const BOT_NAMES = ['Gary', 'Linda', 'Kevin', 'Brenda', 'Todd', 'Susan', 'Craig', 'Pam'];
 
@@ -336,6 +341,10 @@ export class Lobby {
   // --- Hosting ---------------------------------------------------------------------
 
   private fromGuest(peer: string, message: FromGuest): void {
+    if (message.t === 'member') {
+      const guest = this.guests.get(peer);
+      return guest && this.wear(guest, cleanMember(message.member)) ? this.announce() : undefined;
+    }
     if (message.t === 'emote') return this.guests.has(peer) ? this.pass([...this.guests.keys()].indexOf(peer) + 1, message.emote) : undefined;
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
     if (message.t === 'newer' && typeof message.dice === 'number') {
@@ -366,8 +375,8 @@ export class Lobby {
     }
     this.sitting.delete(peer);
     if (known?.key === key) {
-      // They saw the line break and I did not. Nothing is new for the others.
-      this.announce(peer);
+      // They saw the line break and I did not. Nothing is new for the others, unless they changed meanwhile.
+      this.announce(this.wear(known, member) ? undefined : peer);
       if (this.host) this.seatLate(peer, key, known.member.name);
       return;
     }
@@ -383,6 +392,29 @@ export class Lobby {
     this.guests.set(peer, { member, key });
     this.announce();
     if (this.host) this.seatLate(peer, key, member.name);
+  }
+
+  /** False when nothing is new. In a match only the name changes: the body stays what it is until the next one. */
+  private wear(guest: Guest, to: Member): boolean {
+    if (alike(guest.member, to)) return false;
+    guest.member = changed(guest.member, to);
+    const seat = this.places.get(guest.key);
+    if (seat !== undefined) this.host?.rename(seat, to.name);
+    return true;
+  }
+
+  /** I am called something else now, or look different. */
+  change(to: Member): void {
+    const next = cleanMember(to);
+    if (this.closed || alike(cleanMember(this.self), next)) return;
+    this.self = changed(this.self, next);
+    if (this.hosting) {
+      this.host?.rename(this.host.me, next.name);
+      return this.announce();
+    }
+    this.alone?.rename(this.alone.me, next.name);
+    if (this.who[this.me]) Object.assign(this.who[this.me], { name: next.name, look: next.look });
+    if (this.hostPeer) this.tell(this.hostPeer, { t: 'member', member: next });
   }
 
   /** Coming in during a match: back to your own place, or into a bot's. */
@@ -502,7 +534,7 @@ export class Lobby {
     const host: HostSession = (this.host = new HostSession(game, new Map(), me, 0, (peer, bytes) => this.link.toss(peer, bytes), undefined, (info) => this.spread(host, info), chance, undefined, match));
     const people = new Set(this.places.values());
     for (const p of game.world.players) if (p.id !== me && (people.has(p.id) || !p.bot)) host.mind(p.id);
-    game.world.players[me].bot = false;
+    Object.assign(game.world.players[me], { bot: false, name: cleanMember(this.self).name });
     host.paused = wait && this.missing.size > 0;
     if (host.paused) setTimeout(() => this.goOn(host), GATHER);
     this.announce();
@@ -977,6 +1009,12 @@ export class Lobby {
         this.stopAlone();
       }
       const members = message.members.slice(0, MAX_PLAYERS).map(cleanMember);
+      // About myself I know better: this may have been on its way when I changed, or I changed before they knew me.
+      const [me, self] = [members[message.you ?? -1], cleanMember(this.self)];
+      if (me && !alike(me, self)) {
+        members[message.you!] = changed(me, self);
+        this.tell(peer, { t: 'member', member: self });
+      }
       this.who = members.map((m, i) => ({ ...m, peer: String(message.who?.[i]?.[0] || peer), seat: Number(message.who?.[i]?.[1] ?? -1) }));
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
       this.on.members(members, !!message.playing);

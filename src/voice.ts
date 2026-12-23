@@ -796,6 +796,8 @@ export class Voice {
       }
       row.classList.toggle('off', f.silenced);
       row.classList.toggle('speaks', f.mouth.talking);
+      const called = row.querySelector('b')!;
+      if (called.textContent !== f.name) called.textContent = f.name;
       const mug = row.querySelector('button')!;
       mug.setAttribute('aria-label', `${f.silenced ? 'Unmute' : 'Mute'} ${f.name}`);
       this.paint(row.querySelector<HTMLElement>('.hush')!, f, false);

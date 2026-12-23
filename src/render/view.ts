@@ -101,6 +101,7 @@ export class View {
   private totem: Totem = makeTotem();
   private match = new THREE.Group();
   private names: THREE.Sprite[] = [];
+  private called: string[] = [];
   private built = '';
   private red = 0;
   /** How far a win has lit up the night, and a loss taken its colours. */
@@ -284,6 +285,7 @@ export class View {
       return halo;
     });
     this.names = world.players.map((p) => nameTag(p.id === me ? '' : p.name, p.look));
+    this.called = world.players.map((p) => p.name);
     this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
     this.guises.begin();
     // Not in `match`: it lies at the middle of the island, and mistHides would take it away far from there.
@@ -402,6 +404,13 @@ export class View {
       if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
       if (i === me && p.role === 'killer') person.root.position.y -= this.guises.crouch;
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
+      // Somebody goes by another name now.
+      if (this.called[i] !== p.name && i !== me) {
+        const { material } = this.names[i].removeFromParent();
+        material.map!.dispose();
+        material.dispose();
+        this.match.add((this.names[i] = nameTag((this.called[i] = p.name), p.look)));
+      }
       const tag = this.names[i];
       // A computer player has a machine where friends have their face. The killer is not told: it would say whom to go for.
       tag.userData.bot?.(p.bot && mine?.role !== 'killer');
