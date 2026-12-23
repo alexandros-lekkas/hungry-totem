@@ -249,7 +249,7 @@ export class Sound {
     const { band } = this.score;
     if ((!playing || over) && !band.busy) {
       band.mood = { ...band.mood, place: 'menu' };
-      band.loud(over && playing ? 0.5 : 0.85, 2);
+      band.loud(over && playing ? 0.6 : 0.85, 2);
     }
     this.night(!playing);
     // Also while the pictures stutter: the band must not trip over a slow one.
@@ -407,7 +407,7 @@ export class Sound {
           // His own boots make room for the blow.
           mix.hush(/^(boot-|shoe-|bone-)/, 0.4);
           // His own sounds are made as the match begins. Before that any blow is better than none.
-          if (!mix.play(`hit-${world.killerLook}`, { ...spot, gain: killer === me ? 0.8 : 1 })) mix.play('thwack', spot);
+          if (!mix.play(`hit-${world.killerLook}`, { ...spot, gain: killer === me || mine ? 0.8 : 1 })) mix.play('thwack', spot);
           // Who is bowled over by the one he hit was not hit by him.
           this.foley.spent();
         }

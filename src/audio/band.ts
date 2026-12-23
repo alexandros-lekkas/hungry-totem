@@ -99,6 +99,9 @@ export class Band {
   get busy(): boolean { return this.mix.now < this.until; }
   private get at(): number { return Math.max(this.next, this.mix.now); }
 
+  /** With the engine going, in the menu and at the end the whole band plays at once. Next to a quiet night that was ten decibels too much. */
+  private get held(): number { return this.busy ? 0.8 : this.mood.place === 'boat' ? 0.7 : this.mood.place === 'menu' ? 0.8 : 1; }
+
   /** Call it often. It keeps a little ahead of the clock, and further ahead in the menu, where it is called less. */
   update(): void {
     const { mix, mood } = this;
@@ -126,7 +129,7 @@ export class Band {
       const buffer = mix.sample(name);
       if (!buffer) continue;
       const src = new AudioBufferSourceNode(mix.ctx, { buffer, playbackRate: rate });
-      const gain = new GainNode(mix.ctx, { gain: m.gain });
+      const gain = new GainNode(mix.ctx, { gain: m.gain * this.held });
       src.connect(gain).connect(this.strips[m.layer].into);
       src.onended = () => { src.disconnect(); gain.disconnect(); };
       const at = next + m.wait;

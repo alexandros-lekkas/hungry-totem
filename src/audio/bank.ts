@@ -219,7 +219,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, strike(jitter(rng, [[310, 1, 0.05], [760, 0.6, 0.035], [1650, 0.3, 0.02]]), 0.14, 0.0005), 0.2, 1);
     return mix(x, thump(130, 74, 0.09), 0.2, 0.8);
   } },
-  latch: { lufs: -21, takes: 2, near: 4, far: 26, make: (rng) => {
+  latch: { lufs: -23, takes: 2, near: 4, far: 26, make: (rng) => {
     // The same, and behind it something heavy falls into place.
     const x = blank(0.9);
     mix(x, shape(filter(hiss(0.24, rng), 'band', line([0, 240], [0.24, 420]), 1.4), swell(0.08, 0.24, 1)), 0, 0.7);
@@ -237,7 +237,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, thump(120, 48, 0.24), 1.55, 1.1);
     return room(x, 0.3, 1.2);
   } },
-  gatefall: { lufs: -13, near: 7, far: 62, make: (rng) => {
+  gatefall: { lufs: -15, near: 7, far: 62, make: (rng) => {
     const x = blank(1.6);
     for (let i = 0; i < 4; i++) mix(x, strike(jitter(rng, TIN), 0.12, 0.0004), i * 0.05, 0.35);
     mix(x, strike(jitter(rng, higher(CAN, 0.5)), 0.9, 0.0006), 0.22, 1.2);
@@ -245,9 +245,9 @@ export const BANK: Record<string, Recipe> = {
     mix(x, thump(130, 38, 0.36), 0.22, 1.6);
     return room(x, 0.35, 1.3);
   } },
-  bars: { lufs: -19, takes: 3, near: 5, far: 46, make: (rng) => blend(1, [strike(jitter(rng, higher(CAN, 0.72)), 0.8, 0.0006), 0, 1], [thump(140, 66, 0.1), 0, 0.5], [strike(jitter(rng, TIN), 0.24, 0.001), 0.05, 0.25]) },
-  wreck: { lufs: -14, near: 7, far: 60, make: (rng) => room(blend(1.6, [strike(jitter(rng, higher(CAN, 0.55)), 0.9, 0.0006), 0, 1], [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0.03, 0.8], [thump(130, 40, 0.34), 0, 1.4], [strike(jitter(rng, PLATE), 0.7, 0.0008), 0.34, 0.5], [strike(jitter(rng, higher(CAN, 0.7)), 0.6, 0.001), 0.46, 0.5]), 0.3, 1.2) },
-  crack: { lufs: -18, takes: 2, near: 5, far: 44, make: (rng) => blend(0.6, [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0, 1], [shape(band(specks(0.2, 1500, rng, 1.8), 500, 5200), pluck(0.002, 0.16)), 0.01, 0.9], [thump(150, 62, 0.13), 0, 0.8]) },
+  bars: { lufs: -23, takes: 3, near: 5, far: 46, make: (rng) => blend(1, [strike(jitter(rng, higher(CAN, 0.72)), 0.8, 0.0006), 0, 1], [thump(140, 66, 0.1), 0, 0.5], [strike(jitter(rng, TIN), 0.24, 0.001), 0.05, 0.25]) },
+  wreck: { lufs: -16, near: 7, far: 60, make: (rng) => room(blend(1.6, [strike(jitter(rng, higher(CAN, 0.55)), 0.9, 0.0006), 0, 1], [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0.03, 0.8], [thump(130, 40, 0.34), 0, 1.4], [strike(jitter(rng, PLATE), 0.7, 0.0008), 0.34, 0.5], [strike(jitter(rng, higher(CAN, 0.7)), 0.6, 0.001), 0.46, 0.5]), 0.3, 1.2) },
+  crack: { lufs: -20, takes: 2, near: 5, far: 44, make: (rng) => blend(0.6, [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0, 1], [shape(band(specks(0.2, 1500, rng, 1.8), 500, 5200), pluck(0.002, 0.16)), 0.01, 0.9], [thump(150, 62, 0.13), 0, 0.8]) },
   tug: { lufs: -26, takes: 2, near: 3, far: 18, make: (rng) => blend(0.7, [cloth(rng, 0.34, 1.2), 0, 1], [whoosh(rng, 0.3, 260, 900, 1.1, 0.4), 0.04, 0.4], [thump(130, 70, 0.1), 0.42, 0.5]) },
   smear: { lufs: -28, takes: 2, near: 2.5, far: 14, make: (rng) => blend(0.6, [bubble(210, 0.1), 0.05, 0.3], [cloth(rng, 0.4, 0.8), 0, 1]) },
   honk: { lufs: -17, near: 7, far: 80, make: () => {
@@ -352,7 +352,7 @@ export const BANK: Record<string, Recipe> = {
   } },
 
   // --- The boat ---
-  crank: { lufs: -17, takes: 4, all: true, near: 9, far: 95, make: (rng, k) => {
+  crank: { lufs: -20, takes: 4, all: true, near: 9, far: 95, make: (rng, k) => {
     // The cord whirrs, then a few cylinders fire and give up.
     const x = blank(0.92);
     mix(x, shape(filter(saw(line([0, 55], [0.22, 200], [0.36, 90]), 0.36), 'band', 900, 1), swell(0.2, 0.36)), 0, 0.35);
@@ -369,7 +369,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, level(shape(filter(hiss(0.16, rng), 'band', line([0, 1500], [0.16, 500]), 1), swell(0.03, 0.16, 1.2))), 0.35 + fires * 0.073, 0.28);
     return x;
   } },
-  catch: { lufs: -14, near: 12, far: 200, make: (rng) => {
+  catch: { lufs: -16, near: 12, far: 200, make: (rng) => {
     const x = blank(2.4);
     let t = 0.05;
     let gap = 0.13;
@@ -380,7 +380,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, horn(0.8), 1.4, 0.32);
     return x;
   } },
-  horn: { lufs: -16, near: 12, far: 200, make: () => blend(1.5, [horn(0.4)], [horn(0.8), 0.6]) },
+  horn: { lufs: -18, near: 12, far: 200, make: () => blend(1.5, [horn(0.4)], [horn(0.8), 0.6]) },
   running: { lufs: -27, near: 11, far: 200, loop: true, dull: true, make: (rng) => {
     const x = blank(2.4);
     for (let t = 0; t < 2.36; t += 0.05) mix(x, firing(rng, 0.09), t + rng() * 0.003, between(rng, 0.7, 1));
@@ -680,7 +680,7 @@ export const BANK: Record<string, Recipe> = {
     mix(x, tuba(26, 1.8, rng, 0.9), 0.1, 0.5);
     return x;
   } },
-  moon: { lufs: -14.5, make: (rng) => {
+  moon: { lufs: -17, make: (rng) => {
     // Bowed metal swelling into a gong, and a choir that slides down out of tune.
     const x = blank(6.4);
     const bow = blank(1.9);
