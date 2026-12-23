@@ -100,6 +100,8 @@ export interface LobbyEvents {
 const FIND_TIME = 30000;
 const SEEK_AGAIN = 8000;
 const RETURN_TIME = 25000;
+/** On the results nobody loses anything by waiting, and a friend may be about to go on. */
+const STAY_TIME = 600000;
 /** With the host gone this long, a guest goes on without them, alone. */
 const ALONE_AFTER = 15000;
 /** A guest whose turn it is to host and who does not come up within this is passed over. */
@@ -528,6 +530,11 @@ export class Lobby {
     this.keeper = setTimeout(() => this.keepUp(), KEEP_EVERY) as unknown as number;
   }
 
+  /** A match is on, and not over yet. */
+  private get running(): boolean {
+    return !!this.host && this.host.world.phase !== 'over';
+  }
+
   /** Everything, as it is this moment. */
   pack(): string | undefined {
     const { host } = this;
@@ -536,7 +543,7 @@ export class Lobby {
     const game = over ? undefined : host.save();
     const pack: Pack = {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, places: [...this.places], late: [...this.late],
-      here: [...this.guests.values()].filter((g) => this.places.has(g.key)).map((g) => [g.key, g.member.name]),
+      here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       ...(game && { match: { id: host.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(this.shut && { barred: [...this.barred], shut: true }),
     };
@@ -626,17 +633,19 @@ export class Lobby {
   private sealed?: { id: string; data: string };
   private successor = 0;
 
-  /** Those who can take over: in the match, and those from its start first. */
+  /** Those who can take over: in the match, and those from its start first. Once it is over everybody can. */
   private get next(): string[] {
-    const here = [...this.guests].filter(([, g]) => this.places.has(g.key));
-    return [...here.filter(([, g]) => !this.late.has(g.key)), ...here.filter(([, g]) => this.late.has(g.key))].map(([peer]) => peer);
+    const rank = ({ key }: Guest) => (!this.places.has(key) ? 2 : this.late.has(key) ? 1 : 0);
+    return [0, 1, ...(this.running ? [] : [2])].flatMap((n) => [...this.guests].filter(([, g]) => rank(g) === n).map(([peer]) => peer));
   }
 
-  /** Gives the sealed match to a few guests, and each a share of its key. Whoever came late gets none: a cheat could come in several times. */
+  /** Gives the sealed match to a few guests, and each a share of its key. Until it is over whoever came late gets none: a cheat could come in several times. */
   private async entrust(pack: string): Promise<void> {
-    const list = this.next.filter((peer) => !this.late.has(this.guests.get(peer)!.key));
+    const { running } = this;
+    const list = this.next.filter((peer) => !running || !this.late.has(this.guests.get(peer)!.key));
     if (list.length < 2) return void (this.trust = undefined);
-    const who = list.join();
+    // The results get a key of their own, and at once.
+    const who = [this.host?.match, running, ...list].join();
     if (this.trust?.who !== who) {
       const key = freshKey();
       this.trust = { id: base64(freshKey()).slice(0, 12), key, who };
@@ -678,13 +687,15 @@ export class Lobby {
   /** Every now and then while the host is away for good. My share goes to whoever is next, by the host's own last list. */
   private succeed(since: number): void {
     clearTimeout(this.successor);
-    if (this.closed || this.hosting || this.hostPeer || !this.playing) return;
+    if (this.closed || this.hosting || this.hostPeer || !(this.playing || this.sawEnd)) return;
     // lostHost would begin the whole order again.
-    clearTimeout(this.timer);
+    if (this.playing) clearTimeout(this.timer);
     const passed = Math.floor((performance.now() - since) / HEIR_TIME);
     const mine = this.heirs[this.myPlace];
     const now = performance.now();
     const heir = this.heirs.filter((peer) => peer === mine || this.near.has(peer) || now - (this.gone.get(peer) ?? -1e9) < HEIR_TIME)[passed];
+    // On the results there is nothing to go on with alone. The order begins again, for as long as I stay.
+    if (!heir && this.sawEnd) return void (this.successor = setTimeout(() => this.succeed(this.heirs.length ? performance.now() : since), 1500) as unknown as number);
     // Whoever came late is no heir, but friends who are still here may be about to take over.
     if (!heir && (passed > 1 || !this.near.size || mine !== undefined)) return this.goAlone();
     if (heir && heir === mine) void this.open();
@@ -726,9 +737,11 @@ export class Lobby {
   /** I run the match from here. `more`: it changes hands. */
   private become(pack: string, more: number): void {
     try {
-      const { room, over } = JSON.parse(pack) as Pack;
-      setRoomSecret(room);
-      this.reading = more > 0 && !!over;
+      const all = JSON.parse(pack) as Pack;
+      // It may have been sealed a moment before the end. I have seen that there was one.
+      if (more && this.sawEnd) pack = JSON.stringify(Object.assign(all, { match: undefined, over: true }));
+      setRoomSecret(all.room);
+      this.reading = more > 0 && !!all.over;
     } catch {
       return;
     }
@@ -1096,6 +1109,11 @@ export class Lobby {
     return !this.resting && !!this.guest && this.guest.world.phase !== 'over';
   }
 
+  /** I have seen how the match ended, and nobody has begun another one. */
+  private get sawEnd(): boolean {
+    return !this.resting && this.guest?.world.phase === 'over';
+  }
+
   private lostHost(): void {
     if (this.closed) return;
     this.hostPeer = '';
@@ -1112,9 +1130,11 @@ export class Lobby {
       this.timer = setTimeout(() => this.succeed(performance.now()), ALONE_AFTER) as unknown as number;
       return this.on.waiting?.();
     }
-    this.guest = undefined;
     this.on.waiting?.();
-    this.giveUpAfter(RETURN_TIME, WHY.left);
+    this.giveUpAfter(this.sawEnd ? STAY_TIME : RETURN_TIME, WHY.left);
+    clearTimeout(this.successor);
+    if (this.sawEnd) this.successor = setTimeout(() => this.succeed(performance.now()), ALONE_AFTER) as unknown as number;
+    else this.guest = undefined;
   }
 
   /** `returning`: the page is only being reloaded, so friends should wait a moment. */

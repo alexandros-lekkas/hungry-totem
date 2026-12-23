@@ -28,6 +28,7 @@ class Tab {
   reason = '';
   starts = 0;
   count = 0;
+  look = 1;
   keys: Partial<Input> = {};
   constructor(readonly net: FakeNet, readonly name: string, readonly hosting = false, readonly resting = false) {
     this.open();
@@ -45,7 +46,7 @@ class Tab {
       waiting: () => undefined,
       keep: (pack) => { this.pack = pack; },
     };
-    this.lobby = new Lobby(CODE, hosting, { name: this.name, look: 1 }, on, this.net.join(`${this.name}${++this.count}`), `key-${this.name}`, this.pack, resting);
+    this.lobby = new Lobby(CODE, hosting, { name: this.name, look: this.look }, on, this.net.join(`${this.name}${++this.count}`), `key-${this.name}`, this.pack, resting);
   }
   /** The page goes and comes back. */
   reload(hosting = this.hosting): void {
@@ -467,5 +468,79 @@ describe('a room never splits', () => {
     await flow([...all, twin], 25);
     expect(running([...all, twin]).length, split([...all, twin])).toBe(1);
     expect(new Set(g.map(matchOf)).size).toBe(1);
+  });
+});
+
+describe('the host is gone and the match is over', () => {
+  const PLACES = ['results'] as const;
+  async function evening(guests: number) {
+    const { host, all, w } = match(guests);
+    await flow(all, 1);
+    w.phase = 'over';
+    all.forEach((b, i) => b.lobby.change({ name: b.name, look: (b.look = i) }));
+    await flow(all, 3);
+    return { host, all, g: all.slice(1) };
+  }
+  const hosts = (list: Tab[]) => list.filter((b) => b.lobby.hosting);
+  const turns = (b: Tab) => (b.lobby as unknown as { turns: { saved: string } }).turns.saved;
+  /** Time goes by, and at no moment do two of them host. */
+  async function alone(list: Tab[], seconds: number, until?: () => unknown): Promise<void> {
+    let most = 0;
+    await flow(list, seconds, () => { most = Math.max(most, hosts(list).length); return until?.(); });
+    expect(most).toBeLessThan(2);
+  }
+  /** One of them hosts, and everybody named is in the next match, as themselves. */
+  async function next(list: Tab[]): Promise<Tab> {
+    expect(list.map((b) => b.reason)).toEqual(list.map(() => ''));
+    const [heir, ...more] = hosts(list);
+    expect([!!heir, more.length]).toEqual([true, 0]);
+    const starts = list.map((b) => b.starts);
+    heir.lobby.start(5);
+    await flow(list, 1.5);
+    expect(list.map((b, i) => b.starts - starts[i])).toEqual(list.map(() => 1));
+    expect(new Set(list.map((b) => b.session!.world.map)).size).toBe(1);
+    expect(new Set(list.map((b) => b.session!.me)).size).toBe(list.length);
+    for (const b of list) expect([b.me.bot, b.me.name, b.me.look]).toEqual([false, b.name, b.look]);
+    return heir;
+  }
+
+  it.each(PLACES.flatMap((at) => [2, 3].map((n) => [at, n] as const)))('%s, %i friends: one of them goes on, and the old host comes back as a friend', async (_at, guests) => {
+    const { host, all, g } = await evening(guests);
+    const before = turns(host);
+    host.crash();
+    await alone(g, 40, () => hosts(g).length);
+    await alone(g, 1);
+    // Nobody is sent off the results while they read them.
+    for (const b of g) expect([!!b.session, b.running]).toEqual([true, true]);
+    expect(turns(hosts(g)[0])).toBe(before);
+    // By the link, with what the browser kept.
+    host.open(false);
+    await alone(all, 12);
+    expect(host.lobby.hosting).toBe(false);
+    await next(all);
+  });
+
+  it('dies in the same moment as the match ends, and nobody has to play the end again', async () => {
+    const { host, all, g, w } = match(2);
+    await flow(all, 5);
+    w.phase = 'over';
+    run(all, 0.4);
+    host.crash();
+    await alone(g, 40, () => hosts(g).length);
+    await alone(g, 1);
+    for (const b of g) expect(b.session!.world.phase).toBe('over');
+    hosts(g)[0].lobby.start(5);
+    await flow(g, 1.5);
+    for (const b of g) expect([b.starts, b.session!.world.phase === 'over']).toEqual([2, false]);
+  });
+
+  it.each(PLACES)('%s, one friend: stays as long as it takes, and both go on together', async () => {
+    const { host, all, g } = await evening(1);
+    host.crash();
+    await alone(g, 120);
+    expect([g[0].reason, g[0].lobby.hosting]).toEqual(['', false]);
+    host.open(false);
+    await alone(all, 15);
+    await next(all);
   });
 });
