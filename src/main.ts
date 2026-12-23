@@ -406,9 +406,9 @@ function draw(now: number): void {
   away.update(lobby, playing && !finished && !loading ? session : undefined, time);
   if (!session || loading) {
     tutorial.update(undefined, time);
-    // Menus and loading pictures move slowly: 30 pictures a second save half the battery, and loading gets the rest.
+    // The menu moves as smoothly as the screen can. Loading pictures move slowly: 30 a second, and loading gets the rest.
     idle += dt;
-    if (idle < (document.hasFocus() ? 0.03 : 0.06)) return;
+    if (idle < (!document.hasFocus() ? 0.06 : session ? 0.03 : 0)) return;
     if (session) waiting.people(session.world.players, session.me);
     else if ($('card').hidden) stage.render(idle, time);
     idle = 0;
@@ -494,7 +494,7 @@ function draw(now: number): void {
 
 /** Names hang over the people on the set, wherever the camera drifts. */
 function signs(): void {
-  if (!stage.covers) return;
+  if (!stage.covers && stage.showing !== 'menu') return;
   if (finished) hangNames([...$('results').children] as HTMLElement[], stage.spots());
   else if (!$('lobby').hidden) hangSigns(([...$('members').children] as HTMLElement[]).map((row) => (row.classList.contains('mine') ? $('self') : row)), stage.spots());
   else if (!$('home').hidden) hangSigns([$('self')], stage.spots().slice(0, 1));
@@ -505,9 +505,13 @@ function signs(): void {
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = localStorage.getItem('name') ?? '';
 let look = nth(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS), LOOKS);
+let posing = 0;
 function wear(next: number): void {
   look = (next + LOOKS) % LOOKS;
   localStorage.setItem('look', String(look));
+  // The photograph behind the scene shows you as well. Only the last one you stop at is fetched.
+  clearTimeout(posing);
+  posing = window.setTimeout(() => (window as { pose?: (look: number) => void }).pose?.(look), 2500);
   if (!lobby) return stage.setFriends([member()]);
   lobby.change(member());
   gather();
@@ -834,7 +838,7 @@ if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?
 // For scripts, and for public/playlog.js to say what was going on.
 Object.assign(window, { game: () => ({ portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
-setTimeout(() => void warmUp(), 200);
+setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.
 function keepCopy(): void {
   if (loading || raising || (session && !playing)) return void setTimeout(keepCopy, 4000);

@@ -14,7 +14,7 @@ const rootIcon: Plugin = {
 };
 
 /** The film and its picture are for link previews, and the flat loading pictures only for the pages in tools/. */
-const UNUSED = /\.mp4$|^art\/(share\.jpg|load-[a-z]+(-tall)?\.webp)$/;
+const UNUSED = /\.mp4$|^art\/(share\.jpg|load-[a-z]+(-tall)?\.webp|home-[a-z]+-\d\.webp)$/;
 
 /** Tells the service worker which files to save, so one visit is enough to play offline. */
 const offlineFiles: Plugin = {

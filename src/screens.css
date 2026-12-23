@@ -42,7 +42,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 /* Everything to press stands in one column on the calm side of the picture. The big button sets the measure: it follows
    the window, and everything else in the column follows it, so nothing can grow out of the column. */
-:root { --w: clamp(190px, min(31vw, 62vh), 390px); --big: max(74px, var(--w) * 0.27); --p: calc(var(--w) * 0.16); }
+:root { --w: clamp(180px, min(26vw, 52vh), 390px); --big: max(74px, var(--w) * 0.27); --p: calc(var(--w) * 0.16); }
 .panel { position: absolute; z-index: 1; left: var(--l); top: var(--t); bottom: var(--b); width: var(--w); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; pointer-events: none; }
 .panel > *, .post > * { pointer-events: auto; }
 .panel > .post { pointer-events: none; }
@@ -59,10 +59,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #menu { background: var(--ink); isolation: isolate; }
 /* One picture until the live scene has been drawn */
 #scene { position: absolute; inset: 0; z-index: -1; transition: opacity 0.8s; }
-#scene img { width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; display: block; }
+#scene img { width: 100%; height: 100%; object-fit: cover; object-position: 47% 80%; display: block; }
 body[data-stage] :is(#menu, #end, #card) { background: none; }
 body[data-stage] #scene { opacity: 0; }
-#menu::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #060a12a6, #060a1257 26%, transparent 46%); }
+#menu::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #04070cd1, #04070c73 24%, transparent 42%); }
 .panel .btn.main { --h: var(--big); width: calc(var(--w) - var(--p) + var(--k) * 61); min-width: 0; font-size: min(var(--ui-large), var(--w) * 0.118); }
 h1 { width: min(var(--w) * 1.12, 56vh); margin: 0 0 2px; line-height: 0; }
 h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-shadow(0 14px 22px #0008); }
@@ -80,7 +80,8 @@ h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-
 /* Named in full, because the signs on things in the match are called .sign as well. */
 :where(#self, .signs) .sign.sign { position: relative; width: auto; height: 42px; will-change: auto; }
 #self { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.4s; }
-body:is([data-stage=menu], [data-stage=lobby]) #self { opacity: 1; }
+/* From the first moment: the photograph has you in it already. */
+body:is([data-stage=menu], [data-stage=lobby]) #self, body:has(#home:not([hidden])) #self[style*=translate] { opacity: 1; }
 #self .btn { width: 48px; height: 48px; --icon: 24px; font-size: 22px; }
 :is(#name, #rename) { position: relative; z-index: 1; field-sizing: content; min-width: 104px; max-width: 300px; height: 50px; padding: 0 34px 1px 26px; font-size: calc(24px * var(--fit, 1)); text-align: center; cursor: text; }
 /* The stub of a pencil: this one is for writing on. */
@@ -98,8 +99,12 @@ body:is([data-stage=menu], [data-stage=lobby]) #self { opacity: 1; }
 #home { --p: calc(var(--w) * 0.255); }
 #post { gap: max(7px, var(--w) * 0.024); }
 #post::before { top: -40px; }
-#post .btn:not(.main) { --h: max(58px, var(--w) * 0.162); width: calc(var(--w) * 0.7); font-size: max(22px, var(--w) * 0.077); }
-#post #learn { width: calc(var(--w) * 0.78); }
+#post > .btn:not(.main) { --h: max(56px, var(--w) * 0.178); width: calc(var(--w) * 0.7); font-size: max(22px, var(--w) * 0.086); }
+/* Both ways to play alone share one small board. */
+#alone { --h: max(48px, var(--w) * 0.145); --k: calc(var(--h) / 150); display: flex; height: var(--h); margin-left: calc(var(--p) - var(--k) * 48); padding: 0 calc(var(--k) * 40) calc(var(--k) * 14) calc(var(--k) * 118); border: 0 solid transparent; border-image: url(./ui/b3.webp) 0 95 0 125 fill / 0 calc(var(--k) * 95) 0 calc(var(--k) * 125); transform: rotate(-0.5deg); }
+#post #alone .btn { --tilt: 0deg; --near: 1; width: auto; min-width: 0; min-height: 0; height: 100%; margin: 0; padding: 0 calc(var(--w) * 0.026); border-image-source: none; font-size: max(17px, var(--w) * 0.057); transform: none; }
+#alone #practice { position: relative; }
+#alone #learn:not([hidden]) + .btn::before { content: ''; position: absolute; left: -1px; top: 26%; height: 48%; width: 2px; border-radius: 2px; background: #1c0f08a6; }
 .panel #host.main { position: relative; width: var(--w); height: calc(var(--w) * 0.387); min-height: 0; margin: 0 0 max(2px, var(--w) * 0.01); padding: 0 calc(var(--w) * 0.12) calc(var(--w) * 0.055) calc(var(--w) * 0.36); border-image-source: none; background: url(./ui/surf.webp) center / 100% 100% no-repeat; font-size: calc(var(--w) * 0.2); transform-origin: 25.5% 50%; --tilt: -1.6deg; }
 /* With a match to go back to, Play is an ordinary board. */
 #rejoin { font-size: max(28px, var(--w) * 0.105); }
@@ -198,12 +203,15 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 /* --- Upright and square windows: the scene above, everything to press below ----------------------------------------- */
 
 @media (max-aspect-ratio: 11/10) {
-  :root { --l: 20px; --r: 16px; --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom) + 6px); --w: clamp(240px, min(86vw, 46vh), 390px); --big: clamp(66px, 11.5vh, 104px); }
+  :root { --l: 20px; --r: 16px; --t: max(14px, env(safe-area-inset-top)); --b: max(18px, env(safe-area-inset-bottom) + 6px); --w: clamp(220px, min(70vw, 34vh), 390px); --big: clamp(66px, 11.5vh, 104px); }
   .panel { left: 0; right: 0; width: auto; padding: 0 12px; justify-content: flex-end; align-items: center; gap: clamp(4px, 1.2vh, 10px); text-align: center; }
   .panel > :is(h2, .title, .say, #tiles, #room) { margin-left: 0; }
-  #menu::before { background: linear-gradient(0deg, #060a12d9 12%, #060a1259 36%, transparent 48%); }
+  #menu::after { background: linear-gradient(0deg, #04070c26, transparent 20%); }
+  #scene img { object-position: 50% 60%; }
+  /* The sign lies at your feet here, so its corner would point at nobody. */
+  #self label::before { display: none; }
   h1 { position: absolute; top: 1.4vh; left: calc(50% - 14px); width: min(290px, 57vw, 29vh); margin: 0; transform: translateX(-50%); }
-  #post .btn:not(.main) { --h: clamp(50px, 6.6vh, 62px); font-size: clamp(20px, var(--w) * 0.07, 25px); }
+  #post > .btn:not(.main) { --h: clamp(50px, 6.6vh, 62px); font-size: clamp(20px, var(--w) * 0.075, 27px); }
   .post { gap: clamp(4px, 1vh, 10px); text-align: left; }
   #solo .btn:not(.out) { --h: clamp(54px, 7.4vh, 68px); }
   #hush, #sound, #pause > .voice { width: 50px; height: 50px; --icon: 25px; }
@@ -231,7 +239,7 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .panel { gap: 5px; }
   h1 { width: min(208px, 50vh); margin-bottom: 0; }
   #post { gap: 4px; }
-  #rejoin:not([hidden]) ~ #learn { display: none; }
+  #rejoin:not([hidden]) ~ #alone #learn { display: none; }
   .post::before { width: 28px; margin-left: 5px; }
   .post { gap: 5px; }
   #pause > .voice { right: calc(var(--r) + 64px); }

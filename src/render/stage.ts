@@ -9,6 +9,7 @@ import type { KillerLook } from '../sim/game';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import { GLOW_MAP, makeSky } from './sky';
 import { ASH_FALL, Fires, LANTERN } from './effects';
+import { TURN, cut, homeOf, partOf, type At } from './home';
 import { rand, surface } from './kit';
 import { shapeOf } from './land';
 import { MOON_WAY } from './mist';
@@ -19,18 +20,18 @@ import { step as smooth } from './motion';
 import { GROUND, WOOD_X, WORN } from './patterns';
 import { Person, makeBody, type Mood } from './person';
 import { tuft } from './plants';
+import { Governor } from './governor';
 import type { Glow } from './post';
 import { quality } from './quality';
-import { Sea } from './sea';
+import { Sea, paintFoam } from './sea';
 import { FOLK, folk } from './shade';
 import { PLAIN, WIND, rimmed } from './surface';
 import { draws, shades, slim, whole } from './thrift';
-import { warm } from './warm';
+import { breathe, warm } from './warm';
 import type { View } from './view';
 import type { DecorKind } from '../sim/island';
 
 export type Show = 'menu' | 'lobby' | 'end' | 'card';
-type At = [x: number, z: number];
 interface Shot {
   from: THREE.Vector3;
   to: THREE.Vector3;
@@ -43,11 +44,12 @@ interface Shot {
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const WARM = new THREE.Color('#ffb670');
 const COLD = new THREE.Color('#9fbcff');
+const DEEP = new THREE.Color('#ff7a2c');
+const glow = (color: string) => new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
 /** Far outside every island, so nothing of the match is ever in the way. */
 const FAR = 3000;
-/** Turned so the moon stands a little to the left of the stone. */
-const TURN = 0.36;
-const [SIN, COS] = [Math.sin(TURN), Math.cos(TURN)];
+/** Which way the water lies. The camp has its own in home.ts. */
+const SHORE = 0.36;
 const { min, max, sin, cos, exp, hypot, atan2 } = Math;
 const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
 
@@ -58,12 +60,15 @@ const FLY = look(Shape.glow, '#cfe873', { bright: 1.1, life: [3, 6], size: [0.02
 /** A place of its own. x goes right, z comes towards you. */
 class Place {
   readonly root = new THREE.Group();
-  constructor(private x: number, private z: number) {
+  private sin: number;
+  private cos: number;
+  constructor(private x: number, private z: number, readonly turn: number) {
     this.root.position.set(x, 0, z);
-    this.root.rotation.y = TURN;
+    this.root.rotation.y = turn;
+    [this.sin, this.cos] = [Math.sin(turn), Math.cos(turn)];
   }
   out(x: number, y: number, z: number, to = new THREE.Vector3()): THREE.Vector3 {
-    return to.set(this.x + x * COS + z * SIN, y, this.z - x * SIN + z * COS);
+    return to.set(this.x + x * this.cos + z * this.sin, y, this.z - x * this.sin + z * this.cos);
   }
 }
 
@@ -77,6 +82,8 @@ class Actor {
   face = 0;
   speed = 1.9;
   shown = true;
+  /** Whoever stands there until this one has been sent to the graphics card. */
+  before?: Actor;
   private bored = 0;
   private x: number;
   private z: number;
@@ -92,7 +99,7 @@ class Actor {
     [this.x, this.z] = at;
     this.goal = at;
     this.face = face;
-    this.p.yaw = this.p.aim = face + TURN;
+    this.p.yaw = this.p.aim = face + place.turn;
     place.out(this.x, 0, this.z, this.spot);
     Object.assign(this.p, { x: this.spot.x, z: this.spot.z });
   }
@@ -105,7 +112,7 @@ class Actor {
     [this.x, this.z] = to;
     this.goal = to;
     this.face = face;
-    this.p.yaw = face + TURN;
+    this.p.yaw = face + this.place.turn;
   }
 
   update(dt: number, time: number, looks: THREE.Vector3[]): void {
@@ -121,7 +128,7 @@ class Actor {
       this.x += (dx / left) * go;
       this.z += (dz / left) * go;
     } else p.speed = 0;
-    const off = Math.atan2(sin(to + TURN - p.yaw), cos(to + TURN - p.yaw));
+    const off = Math.atan2(sin(to + this.place.turn - p.yaw), cos(to + this.place.turn - p.yaw));
     p.yaw += off * ease(left > 0.06 ? 7 : 3.5, dt);
     p.aim = p.yaw;
     this.place.out(this.x, 0, this.z, this.spot);
@@ -131,14 +138,15 @@ class Actor {
     p.z = this.spot.z;
     p.y = this.spot.y + this.lift;
     // A glance at the fire, at each other, up at the stone, and now and then at you.
-    if (time > this.bored && looks.length) {
+    if (this.until > time) this.mood.look = this.fixed;
+    else if (time > this.bored && looks.length) {
       this.bored = time + 1.8 + Math.random() * 4;
       this.mood.look = Math.random() < 0.18 ? undefined : looks[Math.floor(Math.random() * looks.length)];
     }
     // Everybody is busy with something, by turns.
     const turn = sin(time * 0.37 + this.seed * 3);
     const { habit } = this;
-    p.hold = habit === 'warm' && this.there && turn > -0.6 ? 1 : 0;
+    p.hold = habit === 'warm' && this.there && (turn > -0.6 || time < this.until) ? 1 : 0;
     if (habit === 'talk') this.mood.act = turn > 0.93 ? 'win' : turn < -0.8 ? 'lose' : undefined;
     if (habit === 'cheer') this.mood.act = turn > 0.85 ? 'win' : undefined;
     if (habit === 'afraid') this.mood.scared = 0.35 + 0.3 * max(0, turn);
@@ -152,6 +160,16 @@ class Actor {
     this.lamp.visible = this.person.root.visible;
     this.lamp.position.copy(this.person.handAt);
     this.lamp.quaternion.copy(this.person.lampTurn);
+  }
+  /** What it looks at, and until when, before it looks about. */
+  private fixed?: THREE.Vector3;
+  private until = 0;
+  /** Takes its place for the opening picture: as if it had stood there for a while. */
+  pose(at: At, face: number, look: THREE.Vector3 | undefined, habit: Habit | undefined, emote: number, until: number): void {
+    this.jump(at, face);
+    Object.assign(this, { fixed: look, until, habit, alarm: undefined, bored: until, enough: until + 6 });
+    this.mood.act = undefined;
+    this.p.emote = emote;
   }
   lift = 0;
   habit?: Habit;
@@ -198,22 +216,34 @@ function roomLeft(): Room {
 let tight = false;
 const seatOf = ([x, z]: At): At => (tight ? [x * 0.78, z] : [x, z]);
 const HABITS: (Habit | undefined)[] = ['cheer', 'warm', 'talk', 'afraid', 'talk', 'cheer', 'talk', 'afraid'];
-/** The others in the menu, whoever of these is not you. */
-const CAST = ['5', '3', '1', '4'];
-const PLACES: { at: At; habit: Habit }[] = [{ at: [1.2, -0.55], habit: 'warm' }, { at: [2.45, -0.3], habit: 'talk' }, { at: [-0.8, -2.2], habit: 'afraid' }];
+/** The others in the menu, whoever of these is not you: who warms their hands, who sits, who has turned round. */
+const CAST = ['5', '1', '3', '4'];
+/** Everything about the opening picture is settled, chance included, so that it is the same as its photograph. */
+function settled<T>(seed: number, make: () => T): T {
+  const chance = Math.random;
+  let n = seed;
+  Math.random = () => rand(n++);
+  try { return make(); } finally { Math.random = chance; }
+}
+/** tools/still.mjs photographs the first moment. */
+const HOLD = new URLSearchParams(location.search).has('hold');
+/** Seconds the opening picture holds before people start to look about. */
+const HELD = 4;
 /** Where the killer may stand, always half behind something. */
-const LAIRS: At[] = [[-5.4, -6.1], [5.9, -6.0], [4.7, -9.4], [-5.6, -11]];
+const LAIRS: At[] = [[-3.95, -7], [-3.9, -5], [7.4, -5.6], [-2.6, -9.5]];
 /** On a narrow picture there is less to hide in. */
-const NEAR_LAIRS: At[] = [[2.6, -6.0], [-3.3, -7.2]];
+const NEAR_LAIRS: At[] = [[-4, -7.4], [-3.5, -5], [-3, -8.6]];
 const TREES: [DecorKind, number, number, number, number][] = [
   ['jungle', -10.4, -6.5, 1.0, 0.4], ['jungle', 8.6, -8.4, 1.05, 2.1], ['jungle', -16, -14, 1.2, 1], ['jungle', 14, -17, 1.25, 3], ['jungle', 5.4, -21, 1.3, 5],
-  ['palm', 6.4, -4.3, 1.05, 2.6], ['palm', -8.4, -4.4, 0.95, 0.9], ['tree', -10.5, -5, 1.1, 2], ['tree', 10.8, -4.5, 1.1, 3.3],
+  ['palm', 9.2, -5.2, 1.05, 2.6], ['palm', -8.4, -4.4, 0.95, 0.9], ['tree', -10.5, -5, 1.1, 2], ['tree', 10.8, -4.5, 1.1, 3.3],
   ['tent', 4.6, -3.0, 0.9, -0.75], ['bush', -3.6, -5.6, 1.2, 0], ['bush', 3.4, -5.4, 1.15, 2], ['bush', -7.2, -3.2, 1.3, 1], ['bush', 7.6, -2.4, 1.3, 4],
   ['fern', -4.6, -3.6, 1.3, 0], ['fern', 5.3, -4.6, 1.3, 1], ['fern', -2.7, -4.3, 1, 2], ['fern', 2.9, -4.2, 1, 3], ['flower', -5.3, -2.3, 1.1, 0], ['flower', 6.4, -1.2, 1.1, 2],
   ['rock', -3.4, -3.1, 0.8, 1], ['boulder', 7.4, -6.2, 0.9, 2], ['boulder', -6.2, -7.8, 0.9, 4], ['stump', -2.9, 0.75, 0.8, 0], ['bonfire', 0, 0, 0.74, 0],
   // Close to the camera, dark against the light.
   ['fern', -4.3, 5.6, 1.5, 0.5], ['bush', -5.2, 5.0, 1.2, 2], ['fern', 4.4, 5.8, 1.35, 1.5], ['bush', 5.3, 4.9, 1.1, 3],
 ];
+
+const PACE = [1, 0.85, 0.72, 0.6, 0.5].map((size) => ({ size, more: false }));
 
 export class Stage {
   private scene = new THREE.Scene();
@@ -223,8 +253,8 @@ export class Stage {
   private sky = makeSky();
   private lights: THREE.PointLight[] = [];
   private bits = new Particles();
-  private camp = new Place(FAR, 0);
-  private water = new Place(FAR, 700);
+  private camp = new Place(FAR, 0, TURN);
+  private water = new Place(FAR, 700, SHORE);
   private totem?: Totem;
   private cast: Actor[] = [];
   private friends: Actor[] = [];
@@ -235,8 +265,25 @@ export class Stage {
   private sea?: Sea;
   private fires?: Fires;
   private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  /** The two coals in its eyes, their glow, the glow in its mouth and the moonlit mist behind it. */
+  private coals: THREE.Object3D[] = [];
+  private embers = [0, 1].map(() => glow('#ff7a1c'));
+  private maw = glow('#ff5a1c');
+  private halo = glow('#7f9fd8');
+  private fill: THREE.HemisphereLight;
+  private air: { fill: number; moon: number; mist: THREE.Color };
   private now?: Show;
   private drawn?: Show;
+  /** The opening picture has been shown, and since when on the page's clock. The camp's own clock starts there. */
+  private opened = true;
+  private zero = 0;
+  /** Nothing heavy is left to do behind the menu, or somebody wants to see the scene now. */
+  private rested = false;
+  private waited = 0;
+  private even = 0;
+  private changed = false;
+  /** Everything a match needs has been built and warmed up: from here nothing holds the page up any more. */
+  settle(): void { this.rested = true; }
   private loaded = false;
   private afloat = false;
   private bright = 0;
@@ -245,7 +292,7 @@ export class Stage {
   private slow = 0;
   private skip = false;
   private sail = 0;
-  private lair = { at: 0, until: 0, seen: 0, gone: true };
+  private lair = { at: 0, until: 0, seen: 0, gone: true, first: true, over: 0 };
   private mouse = { x: 0.2, y: 0.1, seen: -99 };
   private gaze = { x: 0, y: 0 };
   private shot: Shot = { from: new THREE.Vector3(), to: new THREE.Vector3(), fov: 42, aside: 0, up: 0 };
@@ -268,7 +315,10 @@ export class Stage {
     this.fog.color.multiplyScalar(0.7);
     this.scene.fog = this.fog;
     this.stare.renderOrder = 4;
-    this.scene.add(this.sky, ambient.clone(), this.moon, this.moon.target, this.camp.root, this.water.root, this.bits.mesh, this.stare);
+    this.sky.material.uniforms.moon.value = this.high;
+    this.fill = ambient.clone();
+    this.air = { fill: this.fill.intensity, moon: this.moon.intensity, mist: this.fog.color.clone() };
+    this.scene.add(this.sky, this.fill, this.moon, this.moon.target, this.camp.root, this.water.root, this.bits.mesh, this.stare);
     // As many as in a match, so both use the same shaders.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
       const light = new THREE.PointLight(WARM, 0, 15, 1.7);
@@ -289,13 +339,19 @@ export class Stage {
     await thingsReady;
     performance.mark('stage: things here');
     const { camp } = this;
+    // One thing at a time, with room for the page in between.
     camp.root.add(ground());
+    await breathe();
     for (const list of sorted(TREES.filter((t) => !PLAIN || t[2] > -18))) {
-      camp.root.add(crowd(list[0][0], list));
-      // Shapes take a moment to make. Let the page breathe in between.
-      await new Promise((done) => setTimeout(done));
+      const plants = crowd(list[0][0], list);
+      camp.root.add(plants);
+      if (list[0][0] === 'fern') this.ferns = { mesh: plants, from: list.length - 2 };
+      await breathe();
     }
-    camp.root.add(grass(), ...LOGS.map(bench));
+    camp.root.add(grass());
+    await breathe();
+    camp.root.add(...LOGS.map(bench));
+    await breathe();
     for (let i = 0; i < 5; i++) {
       const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ffc987', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       mark.scale.set(0.85, 0.34, 1);
@@ -304,26 +360,43 @@ export class Stage {
       camp.root.add(mark);
     }
     this.totem = makeTotem();
-    this.totem.root.position.set(0.5, -0.45, -10.2);
-    this.totem.root.scale.setScalar(6.9);
-    this.totem.root.rotation.y = -0.04;
+    this.totem.root.traverse((o) => { if (o instanceof THREE.Bone && o.position.y > 0.6 && Math.abs(o.position.x) > 0.1) this.coals.push(o); });
     camp.root.add(this.totem.root);
+    await breathe();
+    // Moonlit mist far behind, so the stone and whoever walks there stand dark before it.
+    this.halo.position.set(0.6, 3.5, -16);
+    this.halo.scale.set(26, 15, 1);
+    this.halo.renderOrder = 11;
+    this.maw.scale.set(3.6, 1.7, 1);
+    camp.root.add(this.halo);
+    this.scene.add(this.maw, ...this.embers);
     const f = camp.out(0, 0.05, 0);
     this.fires = new Fires([{ x: f.x, y: f.y, z: f.z, size: 0.72 }]);
     this.scene.add(this.fires.mesh);
-    this.cast = CAST.map((key, i) => this.enter(new Actor(camp, key, PLACES[min(i, 2)].at, 0, i === 1)));
+    for (const [i, key] of CAST.entries()) {
+      await breathe();
+      this.cast.push(this.enter(settled(Number(key) * 40, () => new Actor(camp, key, [i, -1], 0, i === 1, Number(key) + 0.3))));
+    }
+    await breathe();
     // What nobody will come back for.
     this.dropped.position.set(-1.15, 0.1, 0.75);
     this.dropped.rotation.set(0, 0.6, 1.35);
     const bag = crowd('suitcase', [['suitcase', -1.9, 0.1, 1, 0.7]]);
     this.left.add(this.dropped, bag);
     camp.root.add(this.left);
-    this.hunter = this.enter(new Actor(camp, Object.keys(KILLERS)[Math.floor(Math.random() * 3)], LAIRS[1], -0.6));
-    this.hunter.shown = false;
+    this.haunted();
     this.loaded = true;
     performance.mark('stage: built');
   }
 
+  /** Which of the three stands out there goes by who you are, so the photograph knows. */
+  private haunted(): void {
+    const kinds = Object.keys(KILLERS), kind = kinds[(Number(this.friends[0]?.key) || 0) % kinds.length];
+    if (this.hunter?.key === kind) return;
+    if (this.hunter) this.leave(this.hunter);
+    this.hunter = this.enter(settled(7, () => new Actor(this.camp, kind, LAIRS[0], 0.3, false, 0.7)));
+    this.hunter.shown = false;
+  }
   private enter(a: Actor): Actor {
     this.scene.add(a.person.root);
     if (a.lamp) this.scene.add(a.lamp);
@@ -342,10 +415,16 @@ export class Stage {
     // From the menu to the room the camera walks over. Everything else is a new picture.
     if (!(this.now && what && this.camp && ['menu', 'lobby'].includes(this.now) && ['menu', 'lobby'].includes(what))) {
       this.cut = true;
-      this.bright = 0;
+      // The photograph hands over to the same picture, so that one is there at once.
+      this.bright = what === 'menu' ? 1 : 0;
+      if (what === 'menu') this.opened = false;
     }
     this.now = what;
-    if (!what) this.below = undefined;
+    if (!what) {
+      this.below = undefined;
+      this.view.share(1);
+      this.pace = new Governor(this.pace.step, PACE, 1 / 50);
+    } else this.view.share(PACE[this.pace.step].size);
     this.late = 0;
     delete document.body.dataset.finale;
     if (what !== 'end') this.here = undefined;
@@ -362,14 +441,45 @@ export class Stage {
   /** Everybody in the room, you first. Whoever is new walks in out of the dark. */
   setFriends(list: { look: number }[]): void {
     const keys = list.slice(0, SEATS.length).map((m) => String(((m.look % LOOKS) + LOOKS) % LOOKS));
-    this.friends.slice(keys.length).forEach((a) => this.leave(a));
+    this.friends.slice(keys.length).forEach((a) => {
+      if (a.before) this.leave(a.before);
+      this.leave(a);
+    });
     this.friends = keys.map((key, i) => {
       const old = this.friends[i];
       if (old?.key === key) return old;
-      if (old) this.leave(old);
+      const live = this.opened && !!this.drawn;
+      const known = this.rack.get(key);
+      if (known && !i && live && this.now === 'menu') {
+        this.rack.delete(key);
+        this.seat(known, 0);
+        known.shown = true;
+        this.hang(old);
+        return known;
+      }
+      if (old && !live) this.leave(old);
       const side = SEATS[i][0] < 0 ? -1 : 1;
       const from: At = old ? old.at : i ? seatOf([side * ENTRY[0], ENTRY[1] - rand(i) * 0.5]) : seatOf(SEATS[i]);
-      const a = this.enter(new Actor(this.camp, key, from, atan2(-SEATS[i][0], 1.7 - SEATS[i][1]), i % 2 === 0));
+      const a = this.enter(settled(Number(key) * 40 + i, () => new Actor(this.camp, key, from, atan2(-SEATS[i][0], 1.7 - SEATS[i][1]), i % 2 === 0, Number(key) + 0.3)));
+      // Nobody is shown half ready, and nothing waits for them.
+      if (live) {
+        a.shown = false;
+        a.before = old?.shown ? old : old?.before;
+        if (old && !old.shown) {
+          old.before = undefined;
+          this.leave(old);
+        }
+        void this.dress(a).then((done) => {
+          if (a.before) this.leave(a.before);
+          a.before = undefined;
+          a.shown = done;
+        });
+      }
+      if (!i && this.now === 'menu') {
+        this.seat(a, 0);
+        // The photograph shows somebody else now.
+        if (!this.opened && this.drawn) this.rested = this.changed = true;
+      }
       a.goal = SEATS[i];
       a.habit = HABITS[i];
       // Hello! The ones already here wave at whoever comes, one a little later than the other, and get a wave back.
@@ -381,6 +491,92 @@ export class Stage {
     });
   }
 
+  /** The ones to the left and right of you in the row, ready to step in when an arrow is pressed. */
+  private rack = new Map<string, Actor>();
+  private wore?: string;
+  private hang(a?: Actor): void {
+    if (!a) return;
+    if (a.before) this.leave(a.before);
+    a.before = undefined;
+    const twin = this.rack.get(a.key);
+    if (twin && twin !== a) this.leave(twin);
+    if (!a.shown) {
+      this.rack.delete(a.key);
+      return this.leave(a);
+    }
+    a.shown = a.person.root.visible = false;
+    if (a.lamp) a.lamp.visible = false;
+    this.rack.set(a.key, a);
+    for (const [key, one] of this.rack) {
+      if (this.rack.size <= 4) break;
+      this.rack.delete(key);
+      this.leave(one);
+    }
+  }
+  /** Gets somebody onto the graphics card, a little at a time. */
+  private async dress(a: Actor): Promise<boolean> {
+    const here = () => a.person.root.parent === this.scene;
+    a.person.root.visible = false;
+    if (a.lamp) a.lamp.visible = false;
+    while (!a.ready) {
+      await new Promise((done) => setTimeout(done, 40));
+      if (!here()) return false;
+    }
+    a.update(0.016, this.clock, []);
+    await breathe();
+    const { renderer, post } = this.view.tools;
+    await warm(renderer, this.scene, this.camera, post?.scene, here);
+    return here();
+  }
+  private racking?: Promise<void>;
+  /** One after the other, while nobody presses anything. */
+  private prepare(): Promise<void> {
+    return (this.racking ??= (async () => {
+      for (const step of [1, LOOKS - 1]) {
+        const key = String((Number(this.friends[0]?.key) + step) % LOOKS);
+        if (this.now !== 'menu' || !this.friends[0] || this.rack.has(key) || this.friends[0].key === key) continue;
+        const a = this.enter(settled(Number(key) * 40, () => new Actor(this.camp, key, SEATS[0], 0, true, Number(key) + 0.3)));
+        a.shown = false;
+        if (!(await this.dress(a))) continue;
+        if (this.rack.has(key) || this.friends[0]?.key === key) this.leave(a);
+        else this.rack.set(key, a);
+      }
+    })().finally(() => (this.racking = undefined)));
+  }
+
+  /** Somebody's place in the opening picture. */
+  private seat(a: Actor, i: number): void {
+    const { at, face, look, habit, emote = 0 } = homeOf(innerWidth, innerHeight).people[i];
+    a.pose(at, face, look && this.camp.out(...look), habit, emote, HELD + i * 0.8);
+  }
+  /** Sets up the opening picture, the same every time: everybody has stood there for three seconds already. */
+  private open(people: Actor[]): void {
+    this.lair = { at: 0, until: 11, seen: 0, gone: false, first: false, over: 0 };
+    this.crack = { from: -99, next: 13, at: new THREE.Vector3() };
+    this.plans = [];
+    this.idle = 8;
+    this.measured = 0;
+    this.spark = 0;
+    this.mouse.seen = -99;
+    this.gaze = { x: 0, y: 0.35 };
+    this.cut = true;
+    const { killer, from } = homeOf(innerWidth, innerHeight);
+    this.mouse = { x: 0.7, y: 0.5, seen: -99 };
+    settled(1, () => {
+      people.forEach((a, i) => this.seat(a, i));
+      this.stand();
+      if (this.hunter) {
+        this.hunter.jump(killer.at, killer.face);
+        this.hunter.shown = true;
+        this.hunter.mood.look = this.camp.out(...from);
+      }
+      for (let t = -24; t < 0; t++) {
+        for (const a of people) a.update(0.125, t / 8, []);
+        this.hunter?.update(0.125, t / 8, []);
+        this.stone(0.125, t / 8);
+      }
+    });
+  }
   private plans: { a: Actor; emote: number; at: number }[] = [];
   private idle = 6;
   private soon(a: Actor, emote: number, wait: number): void {
@@ -499,6 +695,7 @@ export class Stage {
     hill.scale.set(46, 1.5, 14);
     hill.position.set(0, -0.4, -40);
     root.add(hill);
+    for (const _ of paintFoam());
     this.sea = new Sea();
     this.sea.mesh.children[1].visible = false;
     // Deep water everywhere.
@@ -524,45 +721,101 @@ export class Stage {
   }
 
   /** Draws, and says whether it did. If not, the canvas belongs to the match. */
-  render(dt: number, time: number): boolean {
+  render(dt: number, page: number): boolean {
     const { now } = this;
-    if (now === 'end' && this.here) return this.goOn(dt, time);
+    if (now === 'end' && this.here) return this.goOn(dt, page);
     if (!now || !this.loaded) return false;
+    const opening = now === 'menu' && !this.opened;
+    if (opening) {
+      this.zero = page;
+      this.haunted();
+    }
+    const time = page - this.zero;
+    if (opening && this.drawn === now) return this.handOver(page, dt);
     this.clock = time;
     const people = this.who(now);
     if (this.drawn !== now) {
       // Wait for bodies a little while, but not for ever on a slow line.
       this.late += dt;
       if (this.compiled !== undefined && !this.compiled) return false;
-      if (this.late < 4 && people.some((a) => !a.ready)) return false;
+      if (this.late < 4 && (people.some((a) => !a.ready) || (opening && !this.hunter?.ready))) return false;
       if (this.compiled === undefined) {
         this.compiled = false;
         performance.mark('stage: bodies here');
+        if (opening) this.open(people);
         this.step(now, people, 0.016, time);
         void this.compile().then(() => (this.compiled = true));
         return false;
       }
     }
-    // Phones and slow computers draw every other frame. Nobody has to aim here.
-    this.slow += ((dt > 1 / 40 ? 1 : 0) - this.slow) * min(1, dt);
-    this.skip = !this.skip && (PLAIN || this.slow > 0.6);
+    // Too many pixels for this machine: fewer. A hopeless one draws every other frame, so that the buttons still answer.
+    if (!opening && this.pace.frame(dt, this.busy)) this.view.share(PACE[this.pace.step].size);
+    this.slow += ((dt > 1 / 22 ? 1 : 0) - this.slow) * min(1, dt);
+    this.skip = !this.skip && this.slow > 0.6;
     this.owed += dt;
-    if (this.skip) return true;
+    if (this.skip && !opening) return true;
     this.below?.();
     this.below = undefined;
+    const began = performance.now();
     // On a slow computer they walk as fast as anywhere else.
-    this.step(now, people, min(0.15, this.owed), time);
+    if (opening) this.open(people);
+    this.step(now, people, opening ? 0.016 : min(0.15, this.owed), time);
     this.owed = 0;
     this.draw(time);
+    this.busy = (performance.now() - began) / 1000;
     if (this.drawn !== now) {
       this.drawn = now;
       this.compiled = undefined;
       this.wake();
       performance.mark('stage: drawn');
-      requestAnimationFrame(() => { if (this.now === now) document.body.dataset.stage = now; });
+      [this.waited, this.even] = [0, 0];
+      if (!opening || HOLD) requestAnimationFrame(() => { if (this.now === now) document.body.dataset.stage = now; });
     }
     return true;
   }
+  /**
+   * The photograph stands in front of the same picture, so there is no hurry: nothing is drawn until the page has done its heavy
+   * work, and the scene comes forward when it runs without a stop.
+   */
+  private handOver(page: number, dt: number): boolean {
+    if (HOLD) return true;
+    this.waited += dt;
+    const { below } = this;
+    this.below = undefined;
+    below?.();
+    if (below || !(this.rested || this.waited > 40)) return true;
+    // Your neighbours in the row first, or the first press of an arrow would stop the picture.
+    if (!this.racked) {
+      this.racked = true;
+      this.dressing = true;
+      void Promise.race([this.prepare(), new Promise((done) => setTimeout(done, 5000))]).finally(() => (this.dressing = false));
+    }
+    if (this.dressing && !this.changed) return true;
+    if (this.changed) {
+      this.changed = false;
+      const people = this.who('menu');
+      this.open(people);
+      this.step('menu', people, 0.016, 0);
+    }
+    this.even = dt < 0.09 ? this.even + 1 : this.even - 1;
+    this.draw(0);
+    // A machine that never runs evenly gets it all the same, after a while.
+    if (this.even < 8 && ++this.tries < 90) return true;
+    this.tries = 0;
+    this.zero = page;
+    this.owed = 0;
+    this.opened = true;
+    document.body.dataset.stage = 'menu';
+    performance.mark('stage: live');
+    return true;
+  }
+  private tries = 0;
+  private racked = false;
+  private dressing = false;
+  private rackAt = 0;
+  /** The menu looks after its own speed: what holds here says nothing about a match. */
+  private pace = new Governor(0, PACE, 1 / 50);
+  private busy = 0;
   /** Draws something else first, once, where nobody sees it: the graphics card then has it when it is needed. */
   under(draw: () => void): void {
     this.below = draw;
@@ -583,6 +836,15 @@ export class Stage {
   /** Where the page hangs name signs, in CSS pixels: over heads (`y`), at the `feet`. In the room, empty places up to `seats` follow. */
   spots(seats = 0): { x: number; y: number; feet: number; id: number }[] {
     if (!this.now) return [];
+    if (this.now === 'menu') {
+      // Your sign hangs there before the 3D does. On an upright screen it lies at your feet, or it would cover the stone.
+      const home = homeOf(innerWidth, innerHeight), low = home.wide < home.high;
+      const [x, z] = home.people[0].at, you = this.covers ? this.friends[0]?.p : undefined;
+      if (!you) { this.cut = true; this.frame('menu', false, low, [], 0, 0); }
+      const on = (y: number) => (you ? new THREE.Vector3(you.x, you.y + y, you.z) : this.camp.out(x, y, z)).project(this.camera);
+      const [head, feet] = [on(1.76), on(0)].map((v) => ({ x: (v.x / 2 + 0.5) * innerWidth, y: (0.5 - v.y / 2) * innerHeight }));
+      return [low ? { x: feet.x, y: feet.y + 68, feet: feet.y + 68, id: 0 } : { ...head, feet: feet.y, id: 0 }];
+    }
     if (this.now === 'end' && this.here) return this.view.finale.people.map((p) => {
       const [head, foot] = [p.y + this.view.finale.tall(p), p.y].map((y) => this.view.spot(p.x, y, p.z));
       return { x: head.x, y: head.y, feet: foot.y, id: p.id };
@@ -599,12 +861,13 @@ export class Stage {
       // You, and three others who are not dressed like you.
       const you = this.friends.slice(0, 1);
       const rest = this.cast.filter((a) => a.key !== you[0]?.key).slice(0, 3);
-      rest.forEach((a, i) => {
-        const { at, habit } = PLACES[i];
-        const to = seatOf(at);
+      const { people } = homeOf(innerWidth, innerHeight);
+      [...you, ...rest].forEach((a, i) => {
+        const { at, face, habit } = people[i];
         a.habit = habit;
-        if (hypot(a.goal[0] - to[0], a.goal[1] - to[1]) > 1.5) a.jump(to, atan2(-at[0], 1.6 - at[1]));
-        else a.goal = to;
+        if (i && hypot(a.goal[0] - at[0], a.goal[1] - at[1]) > 1.5) a.jump(at, face);
+        else a.goal = at;
+        a.face = face;
       });
       return [...you, ...rest];
     }
@@ -636,10 +899,18 @@ export class Stage {
       tight = (this.room.right - this.room.left) / this.room.bottom < 0.95;
     }
     const tall = innerWidth / innerHeight < 0.9;
+    if (!sea) this.stand();
+    const night = now === 'menu' || now === 'lobby';
+    this.fog.density = night ? 0.022 : 0.015;
+    this.fog.color.copy(this.air.mist).multiplyScalar(night ? 0.75 : 1);
+    this.fill.intensity = this.air.fill * (night ? (tall ? 0.8 : 0.5) : 1);
+    this.moon.intensity = this.air.moon * (night ? 1.6 : 1);
+    this.halo.visible = this.maw.visible = night;
+    for (const e of this.embers) e.visible = night;
 
     if (sea) this.float(dt, time);
     // Everybody not on this set is off.
-    for (const a of [...this.cast, ...this.friends, ...this.crew, ...(this.self ? [this.self] : []), ...(this.hunter ? [this.hunter] : [])]) {
+    for (const a of [...this.cast, ...this.friends, ...this.crew, ...this.rack.values(), ...(this.self ? [this.self] : []), ...(this.hunter ? [this.hunter] : [])]) {
       if (people.includes(a) || a === this.hunter) continue;
       a.person.root.visible = false;
       if (a.lamp) a.lamp.visible = false;
@@ -656,6 +927,16 @@ export class Stage {
     this.moments(now, people, time);
     this.stone(dt, time);
     this.frame(now, sea, tall, people, dt, time);
+    if (now === 'menu') {
+      this.shadeUnder(people);
+      // A moment after you have changed, the next ones get ready.
+      if (this.friends[0]?.key !== this.wore) [this.wore, this.rackAt] = [this.friends[0]?.key, time + 0.25];
+      if (this.opened && this.rackAt && time > this.rackAt && !this.racking) {
+        this.rackAt = 0;
+        void this.prepare();
+      }
+    }
+    if (night) this.smoulder(time);
     this.light(now, sea, place, people, time);
     this.sparks(sea, place, dt);
   }
@@ -669,21 +950,26 @@ export class Stage {
       a.person.root.visible = false;
       return;
     }
+    // In a room you stand further left than on the home screen, right before him: he moves over.
+    const over = now === 'lobby' && !this.room.under ? 1.7 : 0;
+    if (over !== lair.over && !lair.gone && a.at[0] < 0) a.goal = [a.at[0] + lair.over - over, a.at[1]];
+    lair.over = over;
     const at = this.spotOf(a.spot.x, 1.6, a.spot.z);
     const watched = Math.abs(this.mouse.x - at) < 0.22;
     if (watched) lair.seen = time;
     if (lair.gone) {
       a.shown = false;
-      if (time > lair.until && (!watched || lair.until === 0)) {
+      if (time > lair.until && (!watched || lair.first)) {
         // Somebody always hears him come.
         this.crack.next = min(this.crack.next, time + 1.5);
         // The first time in the clearest place.
         const lairs = (this.room.right - this.room.left) / this.room.bottom < 1.5 && this.room.under ? NEAR_LAIRS : LAIRS;
-        const next = lair.until === 0 ? 0 : (lair.at + 1 + Math.floor(Math.random() * (lairs.length - 1))) % lairs.length;
+        const next = lair.first ? 0 : (lair.at + 1 + Math.floor(Math.random() * (lairs.length - 1))) % lairs.length;
         lair.at = next;
-        lair.gone = false;
+        lair.gone = lair.first = false;
         lair.until = time + 9 + Math.random() * 12;
-        a.jump(lairs[next], atan2(-lairs[next][0], 6 - lairs[next][1]));
+        const [x, z] = lairs[next];
+        a.jump([x < 0 ? x - over : x, z], atan2(-x, 6 - z));
         a.shown = true;
       }
     } else if (time > lair.until && (!watched || time > lair.until + 10)) {
@@ -723,11 +1009,60 @@ export class Stage {
     return new THREE.Vector3(x, y, z).project(this.camera).x / 2 + 0.5;
   }
 
+  /** Where this moon stands. The one in a match has its own place. */
+  private high = MOON_WAY.clone();
+  /** The two nearest ferns: beside the picture on a wide screen, in its lower corners on an upright one. */
+  private ferns?: { mesh: THREE.InstancedMesh; from: number; tall?: boolean };
+  /** Puts stone and moon where the window wants them. */
+  private stand(): void {
+    if (!this.totem) return;
+    const tall = innerWidth / innerHeight <= 1.1, { ferns } = this;
+    if (ferns && ferns.tall !== tall) {
+      ferns.tall = tall;
+      const m = new THREE.Object3D();
+      (tall ? [[-1.75, 3.6, 0.8, 0.5], [1.85, 3.3, 0.9, 1.5]] : [[-4.3, 5.6, 1.5, 0.5], [4.4, 5.8, 1.35, 1.5]]).forEach(([x, z, scale, turn], i) => {
+        m.position.set(x, bump(x, z) - 0.05, z);
+        m.rotation.y = turn;
+        m.scale.setScalar(scale);
+        m.updateMatrix();
+        ferns.mesh.setMatrixAt(ferns.from + i, m.matrix);
+      });
+      ferns.mesh.instanceMatrix.needsUpdate = true;
+    }
+    const { moon, stone: { at, size, tilt, turn } } = homeOf(innerWidth, innerHeight);
+    const [right, up] = moon.map((a) => (a * Math.PI) / 180);
+    this.camp.out(sin(right) * cos(up), sin(up), -cos(right) * cos(up), this.high).sub(this.camp.root.position).setY(sin(up));
+    // Many people on an upright screen: larger, so that no name hangs in front of its eyes.
+    const crowded = tall && this.now === 'lobby' && this.friends.length > 5;
+    this.totem.root.position.set(at[0] - (crowded ? 0.7 : 0), at[1], at[2]);
+    this.totem.root.rotation.set(tilt, turn, 0, 'YXZ');
+    this.totem.root.scale.setScalar(crowded ? size * 1.35 : size);
+  }
+  /** What smoulders in it: larger than the coals themselves, so the sockets are full of it. */
+  private smoulder(time: number): void {
+    const { totem, embers, maw, camera } = this;
+    if (!totem) return;
+    totem.root.updateWorldMatrix(true, true);
+    const size = totem.root.scale.x / 7.4;
+    this.coals.forEach((c, i) => {
+      c.getWorldPosition(embers[i].position).lerp(camera.position, 0.03);
+      embers[i].scale.set(1.7 * size, 1.6 * size, 1);
+      // Phones have no bloom to help.
+      if (PLAIN) embers[i].scale.multiplyScalar(1.3);
+      embers[i].material.opacity = (PLAIN ? 1 : 0.8) + 0.08 * sin(time * 1.3 + i) + 0.05 * sin(time * 3.7);
+    });
+    maw.position.set(0, 0.48, 0.34).applyMatrix4(totem.root.matrixWorld);
+    maw.scale.set(3.6 * size, 1.7 * size, 1);
+    maw.material.opacity = 0.22 + 0.05 * sin(time * 0.9);
+    this.halo.material.opacity = 0.2;
+  }
   /** The huge one. Its eyes come slowly after you. */
   private stone(dt: number, time: number): void {
     const { totem, mouse, gaze } = this;
     if (!totem || !this.camp.root.visible) return;
-    totem.update({ belly: 62, talk: 0, bloodMoon: false, gaze }, dt, time);
+    totem.update({ belly: this.now === 'menu' || this.now === 'lobby' ? 26 : 62, talk: 0, bloodMoon: false, gaze }, dt, time);
+    // First it stares straight ahead.
+    if (this.now === 'menu' && time < HELD) return;
     const alone = time - mouse.seen > 7;
     const at = totem.root.getWorldPosition(new THREE.Vector3());
     const [mx, my] = alone ? [0.3 + 0.3 * sin(time * 0.19), 0.55 + 0.2 * sin(time * 0.13)] : [mouse.x, mouse.y];
@@ -757,15 +1092,16 @@ export class Stage {
     // The first one cheers now and then, the next ones look back at who is left.
     this.riders.forEach(({ a }, i) => (a.habit = i % 2 ? undefined : 'cheer'));
     const w = this.water.out(x, 0, z);
-    sea['uniforms'].ship.value.set(w.x, w.z, sin(HEADING + TURN), cos(HEADING + TURN));
+    sea['uniforms'].ship.value.set(w.x, w.z, sin(HEADING + SHORE), cos(HEADING + SHORE));
     // A short soft wake: seen from so low, the full one is a white carpet.
     sea['uniforms'].sailed.value = min(out, 0.5);
     sea.update(time, this.camera.position.x, this.camera.position.z, this.fog.color, this.moon.color, this.lights);
   }
   private ship = new THREE.Vector2();
+  /** Which part of the home screen's whole picture the window shows: size, and where from the lower left. */
+  private part = new THREE.Vector4(1, 1, 0, 0);
 
   private frame(now: Show, sea: boolean, tall: boolean, people: Actor[], dt: number, time: number): void {
-    const { shot, camera } = this;
     const place = sea ? this.water : this.camp;
     const big = !!this.self && this.self.key in KILLERS;
     const { room } = this;
@@ -773,11 +1109,9 @@ export class Stage {
     const seats = SEATS.slice(0, max(5, this.friends.length)).map((s) => seatOf(s)[0]);
     const [left, right, depth, floor] = sea ? [this.ship.x - 4.5, this.ship.x + 2.3, this.ship.y, 0.4]
       : now === 'lobby' ? [min(...seats) - 0.55, max(...seats) + (this.friends.length > 5 ? 1.2 : 0.55), -0.6, 0]
-        : now === 'end' ? [-2.4, 4.2, -0.8, 0] : [seatOf(SEATS[0])[0] - 0.6, seatOf(PLACES[1].at)[0] + 0.55, -0.6, 0];
+        : now === 'end' ? [-2.4, 4.2, -0.8, 0] : [-2, 2, -0.6, 0];
     // As large as the free part of the window allows, but no larger than leaves the stone its place.
-    let size = min((room.right - room.left) / (right - left), room.bottom * (sea ? 0.15 : 0.16));
-    // The sign with your name is wider than you are.
-    if (now === 'menu' && !room.under) size = min(size, (room.right - room.left - 135) / (right - left - 0.6));
+    const size = min((room.right - room.left) / (right - left), room.bottom * (sea ? 0.15 : 0.16));
     let far = sea ? 7.7 : 8.2;
     let lens = innerHeight / (2 * size * far);
     if (lens > 0.56) {
@@ -790,9 +1124,10 @@ export class Stage {
     const [from, to, fov, long, back] = now === 'card'
       ? big ? [[0.3, 1.0, 7.8], [0, 1.65, 2.4], 36, 50, 1.4] : [[-0.25, 1.1, 7.1], [0, 1.0, 3.1], 33, 46, 0.3]
       : sea ? [[this.ship.x - 0.8, 1.6, this.ship.y + far], [this.ship.x - 0.05, 2.35, this.ship.y], wideAs, wideAs, 0]
-        : [[now === 'menu' ? 0 : 0.3, 1.55, depth + far], [now === 'menu' ? 0 : 0.3, 1.55 + far * 0.14, depth - 0.4], wideAs, wideAs, 0];
+        : [[0.3, 1.1, depth + far], [0.3, 1.1 + far * 0.2, depth - 0.4], wideAs, wideAs, 0];
     const drift = CALM ? 0 : now === 'card' ? 0.35 : 1;
     const near = CALM ? 0 : 0.25;
+    if (now === 'menu') return this.aimHome(dt, time);
     const want = place.out(
       from[0] + sin(time * 0.11) * 0.42 * drift + (this.mouse.x - 0.5) * near, from[1] + sin(time * 0.083 + 1) * 0.12 * drift - (this.mouse.y - 0.5) * near * 0.4,
       from[2] + sin(time * 0.071 + 2) * 0.35 * drift + (tall ? back : 0),
@@ -811,27 +1146,41 @@ export class Stage {
       probe.updateMatrixWorld();
       const at = place.out((left + right) / 2, floor, depth).project(probe);
       goal.aside = (room.left + (room.right - room.left) * (room.under ? 0.5 : 0.53)) / innerWidth - (at.x / 2 + 0.5);
-      if (now === 'menu' && !room.under) {
-        // The sign with your name is wider than you are.
-        const you = place.out(seatOf(SEATS[0])[0], 1, depth).project(probe);
-        goal.aside += max(0, (room.left + 135) / innerWidth - (you.x / 2 + 0.5 + goal.aside));
-      }
       goal.up = 0.5 - at.y / 2 - (room.bottom - size * (sea ? 0.9 : 0.52)) / innerHeight;
     }
     const k = this.cut ? 1 : ease(sea ? 6 : 1.7, dt);
     this.cut = false;
+    this.move(want, aim, goal, k);
+    this.shadeUnder(people);
+  }
+  /** The whole picture of home.ts, cut to the window as its photograph is. It hangs still at first, then begins to sway. */
+  private aimHome(dt: number, time: number): void {
+    const home = homeOf(innerWidth, innerHeight);
+    const sway = CALM ? 0 : smooth(1, 7, time);
+    const [x, y, z] = home.from;
+    const want = this.camp.out(x + (sin(time * 0.11) * 0.34 + (this.mouse.x - 0.5) * 0.25) * sway, y + (sin(time * 0.083 + 1) * 0.08 - (this.mouse.y - 0.5) * 0.1) * sway, z + sin(time * 0.071 + 2) * 0.3 * sway);
+    const k = this.cut ? 1 : ease(1.7, dt);
+    this.cut = false;
+    this.move(want, this.camp.out(...home.to), cut(home, innerWidth, innerHeight), k, partOf(home, innerWidth, innerHeight));
+  }
+  private move(want: THREE.Vector3, aim: THREE.Vector3, goal: { fov: number; aside: number; up: number }, k: number, [w, h, x, y] = [1, 1, 0, 0]): void {
+    const { shot, camera } = this;
     shot.from.lerp(want, k);
     shot.to.lerp(aim, k);
     shot.fov += (goal.fov - shot.fov) * k;
     shot.aside += (goal.aside - shot.aside) * k;
     shot.up += (goal.up - shot.up) * k;
+    this.part.lerp(new THREE.Vector4(w, h, x, y), k);
     camera.position.copy(shot.from);
     camera.lookAt(shot.to);
     camera.fov = shot.fov;
     // Takes its shape from these numbers, so they must be the real ones.
     camera.setViewOffset(innerWidth, innerHeight, -shot.aside * innerWidth, shot.up * innerHeight, innerWidth, innerHeight);
     camera.updateMatrixWorld();
-    // The nearest people shade the ground.
+  }
+  /** The nearest people shade the ground. */
+  private shadeUnder(people: Actor[]): void {
+    const { camera } = this;
     const at = new THREE.Vector3();
     const list = [...people, ...(this.hunter ? [this.hunter] : [])].filter((a) => a.person.root.visible && a.p.status !== 'ghost').sort((a, b) => a.spot.distanceTo(camera.position) - b.spot.distanceTo(camera.position));
     for (let i = 0; i < FOLK; i++) {
@@ -846,15 +1195,23 @@ export class Stage {
     this.moon.position.copy(centre).addScaledVector(MOON_WAY, 60);
     this.moon.target.position.copy(centre);
     this.moon.target.updateMatrixWorld();
-    const list: { at: THREE.Vector3; power: number; cold?: boolean }[] = [];
+    const list: { at: THREE.Vector3; power: number; cold?: boolean; deep?: boolean }[] = [];
+    const night = now === 'menu' || now === 'lobby';
     if (sea) {
       const [s, c] = [sin(HEADING), cos(HEADING)];
       list.push({ at: place.out(this.ship.x + s * 2.3, 2.35, this.ship.y + c * 2.3), power: 13 });
       list.push({ at: place.out(PIER_AT[0] + 1.98, 2.9, PIER_AT[1] - 3.2), power: 14 }, { at: place.out(PIER_AT[0] + 1.98, 2.9, PIER_AT[1] - 10.4), power: 12 });
     } else {
-      list.push({ at: place.out(0, 1.05, 0.12), power: 11.5 });
+      if (night) {
+        // The fire; its light from below on the face of the stone; the moon round the edge of people, and of the stone.
+        const [x, , z] = homeOf(innerWidth, innerHeight).stone.at;
+        list.push({ at: place.out(0, 1.05, 0.9), power: 21 }, { at: place.out(x - 1.2, 1.7, z + 4), power: 7, deep: true });
+        list.push({ at: place.out(-3.2, 3.2, -3), power: 14, cold: true }, { at: place.out(x - 6.7, 6.5, z), power: 70, cold: true });
+        // You are the brightest.
+        if (now === 'menu') list.push({ at: people[0].spot.clone().add(new THREE.Vector3(0.9, 1.7, 1.7)), power: 5 });
+      } else list.push({ at: place.out(0, 1.05, 0.12), power: 11.5 });
       // Firelight on the face of the stone.
-      if (now !== 'card') list.push({ at: place.out(-0.6, 1.1, -4.7), power: 13 });
+      if (now === 'end') list.push({ at: place.out(-0.6, 1.1, -4.7), power: 13 });
       // Moonlight round the edge of the one who stayed.
       if (now === 'end') list.push({ at: place.out(4.0, 3.2, -1.7), power: 20, cold: true });
       // On the card a lamp stands beside the camera, and one behind for the edge.
@@ -866,16 +1223,14 @@ export class Stage {
       }
     }
     for (const a of people) if (a.lamp?.visible) list.push({ at: a.person.handAt.clone().add(new THREE.Vector3(sin(a.p.yaw) * 0.25, 0.1, cos(a.p.yaw) * 0.25)), power: 3.2 });
-    // An edge of light on you.
-    const glows = list.length;
-    if (now === 'menu') list.push({ at: place.out(-2.5, 2.1, -2.0), power: 6 });
     this.lights.forEach((l, i) => {
-      const s = list[i];
+      // Five burn at most: the fire and the moon do the work.
+      const s = i < 5 ? list[i] : undefined;
       l.intensity = s ? s.power * (1 + sin(time * 11 + i * 2) * 0.05 + sin(time * 23 + i) * 0.03 + (i || sea ? 0 : sin(time * 5.3) * 0.05)) : 0;
-      l.color.copy(s?.cold ? COLD : WARM);
+      l.color.copy(s?.cold ? COLD : s?.deep ? DEEP : WARM);
       if (s) l.position.copy(s.at);
     });
-    this.glare = list.slice(0, glows).filter((l) => !l.cold).map(({ at, power }) => ({ x: at.x, y: at.y, z: at.z, color: WARM, tight: 0.6, power: power * 0.0009 }));
+    this.glare = list.filter((l) => !l.cold).map(({ at, power }) => ({ x: at.x, y: at.y, z: at.z, color: WARM, tight: 0.6, power: power * 0.0009 }));
     const { haze, time: clock } = this.sky.material.uniforms;
     haze.value.copy(this.fog.color);
     clock.value = time;
@@ -926,14 +1281,14 @@ export class Stage {
     renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright);
     renderer.info.reset();
     // People here move little, so their shadows may be a frame or two old. A new picture gets new ones.
-    renderer.shadowMap.autoUpdate = this.drawn !== this.now || this.beat++ % max(2, quality.now.every) === 0;
+    renderer.shadowMap.autoUpdate = this.drawn !== this.now || this.beat++ % max(3, quality.now.every) === 0;
     if (!post) renderer.render(scene, camera);
     else {
       const h = this.hunter;
       const mist = new THREE.Vector4(h?.p.x ?? 0, 0.2, h?.p.z ?? 0, h?.person.root.visible ? 1 : 0);
       renderer.setRenderTarget(post.scene);
       renderer.render(scene, camera);
-      post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: 0, dread: 0, hunter: mist, fine: quality.now.fine });
+      post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: 0, dread: 0, hunter: mist, fine: quality.now.fine, part: this.part });
     }
     renderer.shadowMap.autoUpdate = true;
     renderer.toneMappingExposure = this.exposure;
@@ -1030,7 +1385,7 @@ function ground(): THREE.Mesh {
   const g = new THREE.PlaneGeometry(90, 90, 90, 90).rotateX(-Math.PI / 2);
   const pos = g.attributes.position;
   const color = new Float32Array(pos.count * 4);
-  const soil = new Float32Array(pos.count * 3);
+  const soil = new Float32Array(pos.count * 4);
   const [c, grass, dry] = [new THREE.Color(), new THREE.Color('#36462a'), new THREE.Color('#4d5030')];
   for (let i = 0; i < pos.count; i++) {
     const [x, z] = [pos.getX(i), pos.getZ(i)];
@@ -1040,10 +1395,11 @@ function ground(): THREE.Mesh {
     // Trodden earth round the fire, and a path that leads up to the stone.
     const path = max(smooth(4.6, 2.6, hypot(x, z * 1.15) + wave), smooth(1.9, 0.7, Math.abs(x + sin(z * 0.5) * 0.5) + wave * 0.5) * smooth(2, -1, z), smooth(1.9, 0.8, Math.abs(x - 0.4)) * smooth(1, 4, z) * 0.9);
     color.set([c.r, c.g, c.b, GROUND], i * 4);
-    soil[i * 3] = path;
+    // The last number says that no water stands here: a puddle would mirror every lamp at once.
+    soil.set([path, 0, 0, 99], i * 4);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 4));
-  g.setAttribute('soil', new THREE.BufferAttribute(soil, 3));
+  g.setAttribute('soil', new THREE.BufferAttribute(soil, 4));
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true }));
   mesh.receiveShadow = true;
@@ -1060,8 +1416,10 @@ function grass(): THREE.InstancedMesh {
   for (let i = 0; count < n && i < n * 4; i++) {
     const a = rand(i * 3 + 1) * Math.PI * 2;
     const r = 3.4 + rand(i * 3 + 2) * 13;
-    const [x, z] = [sin(a) * r, cos(a) * r];
-    if (z > 5.5 || (Math.abs(x) < 1.4 && z < 0) || (Math.abs(x) < 1.6 && z > 0)) continue;
+    // On a phone some stand close to the camera, where the picture would be empty.
+    const near = PLAIN && i < 90;
+    const [x, z] = near ? [(rand(i * 3 + 1) - 0.5) * 4.4, 3.3 + rand(i * 3 + 2) * 3.1] : [sin(a) * r, cos(a) * r];
+    if (!near && (z > 5.5 || (Math.abs(x) < 1.4 && z < 0) || (Math.abs(x) < 1.6 && z > 0))) continue;
     m.position.set(x, bump(x, z), z);
     m.rotation.y = rand(i) * 9;
     m.scale.setScalar(0.45 + rand(i * 3) * 0.6);

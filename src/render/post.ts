@@ -212,10 +212,10 @@ export class Post {
       }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
     this.last = pass({
       picture: { value: this.scene.texture }, air: { value: this.air.texture }, bloom: { value: this.blooms[0].texture }, depth: { value: depth },
-      px: { value: new THREE.Vector2() }, exposure: { value: 1 }, dread: { value: 0 }, red: { value: 0 }, ghost: { value: 0 }, time: { value: 0 }, clip: { value: new THREE.Vector2() }, fine: { value: 1 },
+      px: { value: new THREE.Vector2() }, exposure: { value: 1 }, dread: { value: 0 }, red: { value: 0 }, ghost: { value: 0 }, time: { value: 0 }, clip: { value: new THREE.Vector2() }, fine: { value: 1 }, part: { value: new THREE.Vector4(1, 1, 0, 0) },
     }, `
       uniform sampler2D picture; uniform sampler2D air; uniform sampler2D bloom; uniform highp sampler2D depth;
-      uniform vec2 px; uniform vec2 clip; uniform float exposure; uniform float dread; uniform float red; uniform float ghost; uniform float time; uniform float fine;
+      uniform vec2 px; uniform vec2 clip; uniform float exposure; uniform float dread; uniform float red; uniform float ghost; uniform float time; uniform float fine; uniform vec4 part;
       ${GRADE}
       float away(vec2 uv) { float d = texture2D(depth, uv).x; return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
       void main() {
@@ -244,7 +244,7 @@ export class Post {
           sum /= all;
         }
         c = c * sum.a + sum.rgb + texture2D(bloom, uv0).rgb * 0.32;
-        vec2 o = uv0 - 0.5;
+        vec2 o = uv0 * part.xy + part.zw - 0.5;
         float rim = dot(o, o) * 2.0;
         // It is close: the edges close in, in time with your heart.
         float beat = pow(0.5 + 0.5 * sin(time * 8.5), 6.0);
@@ -300,7 +300,7 @@ export class Post {
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean }): void {
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; part?: THREE.Vector4 }): void {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
     if (!map) return;
@@ -363,6 +363,9 @@ export class Post {
     l.ghost.value = o.ghost ?? 0;
     l.fine.value = u.fine.value;
     l.time.value = o.time;
+    // The window may be a cutting of a larger picture, whose edges are the dark ones.
+    if (o.part) l.part.value.copy(o.part);
+    else l.part.value.set(1, 1, 0, 0);
     this.run(this.last, null);
   }
 }

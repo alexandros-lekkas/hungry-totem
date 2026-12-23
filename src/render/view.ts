@@ -14,7 +14,7 @@ import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
 import { GLOW_MAP, makeSky, uncut } from './sky';
-import { Sea, swell } from './sea';
+import { Sea, paintFoam, swell } from './sea';
 import { Creatures } from './creatures';
 import { Guises } from './guise';
 import { HIMSELF, SUNK } from '../sim/gimmick';
@@ -202,6 +202,13 @@ export class View {
     this.resize();
   }
 
+  /** The sets behind the menus may draw fewer pixels than a match. */
+  share(part: number): void {
+    if (part === this.fit.share) return;
+    this.fit.share = part;
+    this.resize();
+  }
+
   private resize(): void {
     this.fit.resize();
     const [w, h] = this.fit.size ?? [innerWidth, innerHeight];
@@ -228,6 +235,7 @@ export class View {
   private *pieces(): Generator<void, void> {
     yield* this.land.raise();
     yield;
+    yield* paintFoam();
     this.sea.build();
     yield;
     yield* this.creatures.raise(this.land.root, shapeOf);

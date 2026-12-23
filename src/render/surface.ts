@@ -287,12 +287,12 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             vec2 other = min(vSoil.yz * rest1, vec2(1.0 - path));
             float grassy = max(0.0, 1.0 - path - other.x - other.y);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.105, 0.094, 0.058), vec3(0.158, 0.146, 0.108), road), path) * (1.0 - 1.1 * path * (1.0 - path));
-            // Two wheel ruts that come and go, and hollows that hold water.
+            // Two wheel ruts that come and go, and hollows that hold water. None where the last number of the soil says so.
             float worn2 = lane + (noise3(vec3(vRest.xz * 0.5, 31.0)) - 0.5) * 0.5;
             float rut = road * lone * smoothstep(0.3, 0.05, abs(worn2 - 0.62)) * smoothstep(0.3, 0.55, noise3(vec3(vRest.xz * 0.28, 3.0)));
             float hollow = noise3(vec3(vRest.xz * 0.72, 21.0)) * 0.78 + noise3(vec3(vRest.xz * 1.9, 5.0)) * 0.22 + 0.13 * rut;
-            float brim = smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path);
-            wet = smoothstep(0.735, 0.83, hollow + 0.03 * (noise3(vRest * 6.0) - 0.5)) * smoothstep(0.75, 1.0, path);
+            float brim = smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path) * step(lane, 50.0);
+            wet = smoothstep(0.735, 0.83, hollow + 0.03 * (noise3(vRest * 6.0) - 0.5)) * smoothstep(0.75, 1.0, path) * step(lane, 50.0);
             c = vec3(0.0);
             if (grassy > 0.02) c += grassy * tile(1, 0.42, flatly, pdx, pdy) * (0.45 + 0.55 * tile(1, 0.09, flatly, pdx, pdy));
             if (path > 0.02) c += path * tile(0, 0.36, flatly, pdx, pdy) * (0.5 + 0.5 * tile(0, 0.083, flatly, pdx, pdy));

@@ -167,7 +167,7 @@ export class Sea {
   /** Middles of the squares of 8 m with ground low enough for water. */
   private wet: THREE.Vector2[] = [];
   private uniforms = {
-    time: { value: 0 }, edge: { value: 1 }, bed: { value: null as THREE.Texture | null }, sand: { value: null as THREE.Texture | null }, spume: { value: spume(PLAIN ? 128 : 256) },
+    time: { value: 0 }, edge: { value: 1 }, bed: { value: null as THREE.Texture | null }, sand: { value: null as THREE.Texture | null }, spume: { value: FOAM },
     sky: { value: new THREE.Color() }, moonWay: { value: MOON_WAY }, moonColor: { value: new THREE.Color() }, red: { value: 0 },
     lamps: { value: Array.from({ length: LAMPS_SEEN }, () => new THREE.Vector4(0, 1, 0, 0)) },
     ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, hold: { value: new THREE.Matrix4() }, sailed: { value: 0 }, rush: { value: 0 },
@@ -645,7 +645,14 @@ const nearSea = (open: Uint8Array, i: number, j: number) => {
 };
 
 /** A picture that repeats: round lumps of foam, soft clouds, and the slope of smooth ripples. */
-function spume(size: number): THREE.DataTexture {
+const FOAM_SIZE = PLAIN ? 128 : 256;
+/** Foam and ripples, the same for every sea. Empty until paintFoam has been through: nobody sees water in the menu. */
+const FOAM = new THREE.DataTexture(new Uint8Array(FOAM_SIZE * FOAM_SIZE * 4), FOAM_SIZE, FOAM_SIZE, THREE.RGBAFormat);
+let painted = false;
+/** Works it out a few rows at a time, once. */
+export function* paintFoam(): Generator<void, void> {
+  if (painted) return;
+  const size = FOAM_SIZE;
   let seed = 7;
   const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff);
   const cells = 9;
@@ -659,13 +666,14 @@ function spume(size: number): THREE.DataTexture {
     return [Math.round(Math.cos(a) * k), Math.round(Math.sin(a) * k), rand() * Math.PI * 2];
   });
   const [clouds, ripples] = [waves(1, 4, 9), waves(3, 9, 12)];
-  const data = new Uint8Array(size * size * 4);
+  const data = FOAM.image.data as Uint8Array;
   // So each wave takes only `size` different values, worked out once.
   const cloudAt = clouds.map(([, , c]) => Float64Array.from({ length: size }, (_, n) => Math.sin((n / size) * Math.PI * 2 + c)));
   const rippleAt = ripples.map(([, , c]) => Float64Array.from({ length: size }, (_, n) => Math.cos((n / size) * Math.PI * 2 + c)));
   const long = ripples.map(([a, b]) => Math.hypot(a, b));
   const wrap = size - 1;
   for (let j = 0, at = 0; j < size; j++) for (let i = 0; i < size; i++, at++) {
+    if (!i && j % 8 === 0) yield;
     const x = i / size;
     const y = j / size;
     const cx = Math.floor(x * cells);
@@ -692,6 +700,7 @@ function spume(size: number): THREE.DataTexture {
     data[at * 4 + 3] = Math.max(0, Math.min(255, 128 + sy * 36));
   }
   // By rank, so that half the foam is half the picture.
+  yield;
   const order = Float32Array.from(lumps).sort();
   const levels = Array.from({ length: 256 }, (_, i) => order[Math.floor((i / 256) * order.length)]);
   for (let at = 0; at < lumps.length; at++) {
@@ -703,14 +712,13 @@ function spume(size: number): THREE.DataTexture {
     }
     data[at * 4] = lo;
   }
-  const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.anisotropy = PLAIN ? 1 : 4;
-  map.needsUpdate = true;
-  return map;
+  FOAM.wrapS = FOAM.wrapT = THREE.RepeatWrapping;
+  FOAM.magFilter = THREE.LinearFilter;
+  FOAM.minFilter = THREE.LinearMipmapLinearFilter;
+  FOAM.generateMipmaps = true;
+  FOAM.anisotropy = PLAIN ? 1 : 4;
+  FOAM.needsUpdate = true;
+  painted = true;
 }
 
 /** A flat sheet of squares, small near the middle and twice as big in each ring around it, joined without gaps. */

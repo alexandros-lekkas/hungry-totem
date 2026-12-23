@@ -6,6 +6,8 @@ import { quality } from './quality';
 export class Fit {
   /** Set while a film is made: this many pixels, and no judging how fast the machine is. */
   size?: [number, number];
+  /** The menu's part of the pixels, on a machine that cannot keep up. */
+  share = 1;
   private done = -1;
   private frame = 0;
   private mark: WebGLSync | null = null;
@@ -17,7 +19,7 @@ export class Fit {
     const [w, h] = this.size ?? [innerWidth, innerHeight];
     const { shadow, samples } = quality.now;
     this.done = quality.version;
-    this.renderer.setPixelRatio(this.size ? 1 : quality.ratio(w, h));
+    this.renderer.setPixelRatio(this.size ? 1 : quality.ratio(w, h) * this.share);
     this.renderer.setSize(w, h, false);
     const { post, moon } = this;
     if (post && post.scene.samples !== samples) {
