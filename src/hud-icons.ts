@@ -11,6 +11,9 @@ const plain = (inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewB
 
 const palm = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M22 44c1-10 2-16 1-24h5c0 9 0 16 1 24z" fill="#a8693d"/><path d="M25 21c-2-7-9-10-17-6 5 0 7 2 9 5-6 0-9 4-9 10 3-5 8-8 17-9zM25 21c2-7 9-10 17-6-5 0-7 2-9 5 6 0 9 4 9 10-3-5-8-8-17-9z" fill="#7fa84f"/><path d="M25 21c-5-6-4-12 1-16 4 4 4 10-1 16z" fill="#97bf5e"/></g>`;
 
+/** An ear with a filled hollow and a lobe: drawn in lines alone it looked like a racetrack. */
+const EAR = '<g transform="translate(2.200 0)"><path d="M17 20C15.500 10 21.500 4 29 4c9.500 0 15 7 14 16-.8 7-5.500 9.500-8 14-2 3.700-3.200 10-9.500 10-4.700 0-7.500-3.500-6.800-8 .4-2.700 1.200-4.500.6-7.500-.6-3-1.900-5-2.300-8.500z" fill="#f0b48a"/><path d="M23.500 20.500c-1-6 2.200-9.500 6.200-9.500 4.800 0 7.800 3.700 7 8.500-.7 4-4 5.500-5.800 8.500-1.200 2-2 4.500-4 4.500-2.400 0-2.400-2.800-1.600-4.700.7-1.700-.2-2.300-.6-3.300-.4-1.200-1-2.500-1.200-4z" fill="#8c4632" stroke="none"/><path d="M28.500 17c3-1.500 5 .8 3.800 3.200-.8 1.700-2.300 2.500-3 4.300" stroke="#f0b48a" stroke-width="2.600"/></g><path d="M9 14c-3 6-3 13 0 19" stroke-width="8"/><path d="M9 14c-3 6-3 13 0 19" stroke="#ffb25e" stroke-width="4"/>';
+
 const DRAWN = {
   // States
   mask: '<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="#f3e6ff"/><g fill="#24161a" stroke="none"><ellipse cx="15.5" cy="22" rx="4" ry="3"/><ellipse cx="32.5" cy="22" rx="4" ry="3"/></g>',
@@ -50,8 +53,8 @@ const DRAWN = {
   powder: '<path d="M7 9c0 21 13 34 29 34 5 0 6-6 2-8-9-4-13-13-13-26z" fill="#e8d5ae"/><path d="M5 5h22v7H5z" fill="#8a5636"/><path d="M36 35l7 1v7l-7-.500z" fill="#ffd772"/><path d="M13 18c2 9 7 15 14 18" stroke="#b99a68" stroke-width="2.4"/>',
   ball: '<circle cx="24" cy="24" r="18" fill="#aab4bb"/><path d="M14.500 19c2-4.500 5-6.500 9.500-6.500" stroke="#eef3f5" stroke-width="3.4"/>',
   'no ball': '<circle cx="24" cy="24" r="17" stroke-width="9.500"/><circle cx="24" cy="24" r="17" stroke="#8d9aa3" stroke-width="3.8"/>',
-  ear: '<path d="M15 21c-1-10 6-17 15-17 9 0 15 7 15 15 0 7-4 10-7.500 13.500C34 36 35 44 27 44c-5 0-8-3-8.500-7" fill="#f0b48a"/><path d="M22.500 21c0-5.500 3-9 7.500-9s7.500 3 7.500 7.500c0 6-7.500 6-7.500 12.500" fill="none" stroke="#7a3b2a" stroke-width="3.500"/><path d="M9 17c-2.500 5-2.500 10 0 15" stroke-width="8"/><path d="M9 17c-2.500 5-2.500 10 0 15" stroke="#ffb25e" stroke-width="4"/>',
-  noise: '<path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6" stroke-width="9"/><path d="M10 18a14 14 0 0 1 28 0c0 9-8 10-8 17 0 5-3 9-8 9-4 0-6-3-6-6M17 19a7 7 0 0 1 14 0c0 4-4 4-4 8" stroke="#efe6d2" stroke-width="3.8"/>',
+  ear: EAR,
+  noise: EAR,
 } as const;
 
 const FLAT = {

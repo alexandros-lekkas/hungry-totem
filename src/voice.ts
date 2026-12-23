@@ -124,7 +124,6 @@ const ICON = {
   off: svg(`${MIC}<path d="M8 7l32 34" stroke="var(--ui-edge, #24161a)" stroke-width="11"/><path d="M8 7l32 34" stroke="var(--cross, #dc5444)" stroke-width="5.8"/>`),
   /** Blocked, or there is none. */
   no: svg(`${MIC}<path d="M8 7l32 34" stroke="var(--ui-edge, #24161a)" stroke-width="11"/><path d="M8 7l32 34" stroke="var(--cross, #dc5444)" stroke-width="5.8"/><path d="M39.5 4.5v11M39.5 23.5v.2" stroke="var(--ui-edge, #24161a)" stroke-width="13"/><path d="M39.5 4.5v11M39.5 23.5v.2" stroke="#ffd772" stroke-width="6.5"/>`),
-  ear: svg('<path d="M13 19.5C13 11.5 17.5 7 24 7s11 4.5 11 11.5c0 8.5-7.5 9-7.5 16 0 7-8.5 9-11.5 3.5M19.5 20c0-7.5 9-7.5 9-.5"/>'),
 };
 
 interface Heard {
