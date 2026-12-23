@@ -1,5 +1,5 @@
 /* A face for a second (react.ts, render/portrait.ts). Your own beside the hearts, a friend's out of their portrait in the crew row. */
-#react { --d: 132px; position: absolute; left: calc(var(--edge) + 8px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 84px); width: var(--d); height: var(--d); z-index: 3; }
+#react { --d: 132px; position: absolute; left: calc(var(--edge) + 8px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 94px); width: var(--d); height: var(--d); z-index: 3; }
 #react[hidden] { display: none; }
 #react.wait { visibility: hidden; }
 #react.wait > div { animation: none !important; }
@@ -21,6 +21,8 @@
 /* Not over the totem's cards, not over the map. */
 #hud:has(#bargain .offer:not([hidden])) #react { bottom: auto; top: 26%; }
 .mapped #react { display: none; }
+/* Above the key of your trick too. */
+#hud:has(#trick:not(:empty, .rest, .dead)) #react:not([data-side=friend]) { margin-bottom: 20px; }
 .fingers #react { --d: 84px; bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 72px); left: calc(var(--edge) + 146px); }
 @media (orientation: portrait) { .fingers #react { top: calc(max(12px, env(safe-area-inset-top)) + 166px); left: calc(var(--edge) + 6px); } }
 

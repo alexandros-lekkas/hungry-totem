@@ -76,9 +76,8 @@
         </div>
       </div>
       <div class="panel" id="lobby" hidden>
-        <p class="title" id="named">Room code</p>
         <div class="post">
-        <div id="room"><div id="code"></div><button class="btn" id="invite" aria-live="polite"></button></div>
+        <div id="room"><div id="code" role="group" aria-label="Room code"></div><button class="btn" id="invite" aria-live="polite"></button></div>
         <button class="btn main" id="start" hidden>Start</button>
         <div id="bots" role="img" hidden></div>
         <p class="say" id="wait" role="status"></p>
@@ -103,14 +102,12 @@
         <div class="post">
         <button class="btn main" id="resume">Resume</button>
         <button class="btn" id="tune">Settings</button>
-        <div class="row">
-          <span class="named"><button class="btn round toggle" id="sound" aria-label="Sound"></button>Sound</span>
-        </div>
         <button class="btn out" id="which" aria-expanded="false" aria-controls="keys">Keys</button>
         <button class="btn out" id="quit">Leave</button>
         </div>
       </div>
       <dl class="note" id="keys" hidden></dl>
+      <button class="btn round toggle" id="sound" aria-label="Sound"></button>
     </div>
 
     <div id="end" class="screen" hidden>

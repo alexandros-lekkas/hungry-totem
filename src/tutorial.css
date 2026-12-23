@@ -8,7 +8,7 @@
 #hud[data-night].chased #tip { visibility: visible; }
 
 #night > .thing { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#night .thing > div { position: absolute; left: 0; bottom: 0; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 7px 16px 13px 12px; border: 0 solid transparent; border-image: url(./ui/plank.svg) 27 28 32 28 fill / 22px 23px 26px 23px; color: var(--ui-paper); scale: 0.82; transform-origin: 50% 100%; transition: scale 0.18s, filter 0.18s; }
+#night .thing > div { position: absolute; left: 0; bottom: 0; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 9px 18px 11px 16px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; color: var(--ui-paper); scale: 0.82; transform-origin: 50% 100%; transition: scale 0.18s, filter 0.18s; }
 #night .thing.near > div { scale: 1.12; filter: drop-shadow(0 0 9px #f0ae4ecc); }
 #night .thing.free > div { scale: 1.1; }
 #night .thing.edge > div { translate: -50% 50%; }
@@ -16,7 +16,7 @@
 #night .thing > i svg { width: 28px; height: 28px; margin: 0 auto; }
 #night .thing.edge > i { display: block; }
 #night .thing > div > em { position: relative; display: block; width: 50px; height: 50px; font-style: normal; filter: drop-shadow(0 2px 3px #0008); }
-#night .thing > div > em > b { position: absolute; right: -9px; bottom: -6px; width: 25px; height: 25px; padding: 4px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#night .thing > div > em > b { position: absolute; right: -9px; bottom: -6px; width: 25px; height: 25px; padding: 4px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #night .thing > div > kbd.hold { padding: 5px 13px 1px; border-image-source: url(./ui/key-down.svg); filter: drop-shadow(2px 0 0 var(--ui-lamp)) drop-shadow(-2px 0 0 var(--ui-lamp)) drop-shadow(0 2px 0 var(--ui-lamp)) drop-shadow(0 -2px 0 var(--ui-lamp)); }
 #night .wasd { grid-template-columns: repeat(3, 44px); }
 #hud #night .wasd kbd { min-width: 44px; height: 46px; padding: 0 9px 5px; font-size: 21px; }
@@ -24,10 +24,10 @@
 #night .thing > div:has(> .stick, > .swipe) { padding: 0; border-image-source: none; }
 /* From afar: the same round sign that hangs on the thing once you are there (interact.css). */
 #night .thing > div:has(.deed) { padding: 0 0 30px; border-image-source: none; scale: 1; }
-#night .deed { position: relative; width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; padding: 14px; background: #3a221ee8; box-shadow: inset 0 0 0 5px #24161a, 0 3px 5px #0007; color: #f0e2c3; }
+#night .deed { position: relative; width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; padding: 14px; background: #3a221ee8; box-shadow: inset 0 0 0 5px var(--ui-edge), 0 3px 5px #0007; color: var(--ui-paper); }
 #night .deed.held { box-shadow: inset 0 0 0 5px #8b6a50, 0 3px 5px #0007; }
 #hud #night .deed span > * { display: block; width: 36px; height: 36px; }
-#night .deed em { position: absolute; right: -9px; top: -8px; width: 30px; height: 30px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
+#night .deed em { position: absolute; right: -9px; top: -8px; width: 30px; height: 30px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #hud #night .deed em > * { display: block; width: 22px; height: 22px; }
 #hud #night .deed kbd { position: absolute; left: 50%; bottom: -29px; translate: -50% 0; min-width: 38px; height: 39px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
 #hud #night .deed kbd svg { width: 24px; height: 26px; }
@@ -43,11 +43,11 @@
 #hud:is([data-night=walk], [data-night=run]) #thumbs .stick { opacity: 1; }
 
 #night .late { position: absolute; left: 50%; bottom: 13vh; translate: -50% 0; display: flex; align-items: center; gap: 8px; }
-#night .late > svg { width: 38px; height: 38px; color: #b7dd8b; }
+#night .late > svg { width: 38px; height: 38px; color: var(--ui-moss); }
 #night .late > span { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0.8; }
 
-#night .offer { position: absolute; left: 50%; top: 56%; translate: -50% -50%; display: flex; gap: 26px; }
-#night .offer button { position: relative; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 22px 14px 26px; pointer-events: auto; border: 0 solid transparent; border-image: url(./ui/plank.svg) 27 28 32 28 fill / 27px 28px 32px 28px; font: 400 24px / 1.1 var(--ui-cut); color: var(--ui-paper); }
+#night .offer { position: absolute; left: min(63%, calc(100% - 232px)); top: 56%; translate: -50% -50%; display: flex; gap: 26px; }
+#night .offer button { position: relative; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 22px 14px 26px; pointer-events: auto; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; font: 400 24px / 1.1 var(--ui-cut); color: var(--ui-paper); }
 #night .offer button:first-child { color: #d9bcff; }
 #hud #night .offer svg { width: 92px; height: 92px; }
 #night .offer kbd { position: absolute; left: -14px; top: -16px; }
@@ -59,6 +59,8 @@
 #night .skip.guest { pointer-events: none; background: none; border: 0; border-image: none; box-shadow: none; padding: 0; font-size: 19px; opacity: 0.85; }
 
 .fingers #night .offer { gap: 14px; top: 60%; }
+/* Upright there is room over your head, so you see yourself while you choose. */
+@media (orientation: portrait) { .fingers #night .offer { left: 50%; top: 33%; } }
 .fingers #night .offer button { width: 150px; font-size: 20px; }
 .fingers #hud #night .offer svg { width: 70px; height: 70px; }
 .fingers #night .school { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); gap: 10px; }
@@ -81,7 +83,7 @@
   #night em.stick > i { animation: night-push 1.6s ease-in-out infinite; }
   #night em.stick.far > i { animation-name: night-far; }
 }
-@keyframes night-beat { 50% { translate: var(--nx, 0) -5px; filter: drop-shadow(0 0 14px #f0ae4e); } }
+@keyframes night-beat { 50% { translate: var(--nx, 0) -5px; filter: drop-shadow(0 0 14px var(--ui-lamp)); } }
 #night .thing > div { --nx: -50%; }
 @keyframes night-swipe { 0%, 100% { translate: -34px 0; } 50% { translate: 34px 0; } }
 @keyframes night-push { 0%, 100% { translate: 0 0; } 45%, 75% { translate: 0 -20px; } }

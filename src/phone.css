@@ -67,15 +67,15 @@ html { overscroll-behavior: none; }
 @media (max-height: 460px) and (max-width: 600px) {
   .fingers #tip { gap: 7px; }
   .fingers #tip > i { width: 34px; height: 34px; }
-  .fingers #tip p { font-size: 14px; padding-inline: 10px; }
+  .fingers #tip p { font-size: 14px; padding-inline: 17px 14px; }
 }
 /* Muting a friend: as easy to hit as the rest. */
 .fingers .signs .hush::after { inset: -8px; }
 
 /* The first night upright: what the totem says stands under the parts, beside the pause button, and the hearts under it. */
 @media (orientation: portrait) {
-  .fingers #hud[data-night] #top { left: var(--edge); right: calc(var(--right) + 58px); top: calc(max(8px, env(safe-area-inset-top)) + 58px); width: auto; max-width: none; transform: none; }
-  .fingers #hud[data-night] #status { top: calc(max(12px, env(safe-area-inset-top)) + 140px); }
+  .fingers #hud[data-night] #top { left: var(--edge); right: calc(var(--right) + 58px); top: calc(max(8px, env(safe-area-inset-top)) + 104px); width: auto; max-width: none; transform: none; }
+  .fingers #hud[data-night] #status { top: calc(max(12px, env(safe-area-inset-top)) + 186px); }
 }
 
 /* The totem's offer by touch: two cards between stick and buttons, or above them, and nothing round them but its words. */
@@ -83,11 +83,12 @@ html { overscroll-behavior: none; }
 .fingers #hud:has(#bargain .offer:not([hidden])) #thumbs :is(.lamp, .say, .toss, .trick, .jump) { visibility: hidden; }
 .fingers #hud:has(#bargain .offer:not([hidden])) #thumbs .stop { top: var(--t); right: var(--r); }
 @media (orientation: portrait) {
-  .fingers #hud #bargain .offer { bottom: 200px; }
+  /* In the sky over your head: under the hearts, clear of the thumbs. */
+  .fingers #hud #bargain .offer { left: 50%; bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 160px); }
   .fingers #hud:has(#bargain .offer:not([hidden])) #top { left: var(--edge); right: calc(var(--right) + 58px); top: max(10px, env(safe-area-inset-top)); width: auto; max-width: none; transform: none; }
 }
 @media (max-height: 460px) and (orientation: landscape) {
-  .fingers #hud #bargain .offer { bottom: max(34px, calc(env(safe-area-inset-bottom) + 20px)); }
+  /* Between you and the fist. */
+  .fingers #hud #bargain .offer { left: min(67%, calc(100% - 262px - var(--right))); bottom: max(34px, calc(env(safe-area-inset-bottom) + 20px)); }
 }
-/* What you owe: above the trick's button, not on it. */
-@media (orientation: portrait) { .fingers #hud #bargain .owes { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 168px); } }
+

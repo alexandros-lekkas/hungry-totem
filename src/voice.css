@@ -1,6 +1,6 @@
 /* Voice chat: the switch, the small microphone while it is on, and the waves over whoever speaks. */
 #lobby .voice { --icon: 30px; }
-#mic { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top)); right: calc(max(20px, env(safe-area-inset-right)) + 78px); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper, #ffe9c4); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
+#mic { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top)); right: calc(max(20px, env(safe-area-inset-right)) + 78px); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
 .playing #mic { right: calc(max(20px, env(safe-area-inset-right)) + 228px); }
 #mic.muted { background: var(--ui-blood, #dc5444); color: #fff; --cross: #fff; }
 #mic.waits { opacity: 0.6; }
@@ -13,25 +13,25 @@
 .voice.calls .ui-icon { animation: mic-asks 0.7s ease-in-out infinite alternate; }
 @keyframes mic-asks { from { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { #mic.asks, .voice .ui-icon.ui-icon { animation: none; } }
-#mic kbd { position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: var(--ui-paper, #ffe9c4); color: var(--ui-ink, #3f2016); font: 700 14px/22px Cabin, sans-serif; text-align: center; }
+#mic kbd { position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 6px; background: var(--ui-paper); color: var(--ui-ink, #3f2016); font: 700 14px/22px Cabin, sans-serif; text-align: center; }
 .fingers #mic kbd { display: none; }
 
 /* On a name: this friend can be heard. Pressing it silences them for you alone. The screens have the last word on looks. */
-:where(.hush) { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; padding: 0; margin-right: -8px; border: 0; border-radius: 50%; --icon: 20px; background: #0c1822d9; color: var(--ui-paper, #ffe9c4); box-shadow: none; cursor: pointer; }
+:where(.hush) { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; padding: 0; margin-right: -8px; border: 0; border-radius: 50%; --icon: 20px; background: #0c1822d9; color: var(--ui-paper); box-shadow: none; cursor: pointer; }
 :where(.hush)::after { content: ''; position: absolute; inset: -6px; }
 :where(.hush.off) { background: var(--ui-blood, #dc5444); --cross: #fff; }
 #voices { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; max-width: 300px; }
-#voices button { position: relative; width: 52px; height: 52px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0c1822; box-shadow: 0 0 0 3px var(--ui-edge, #24161a); cursor: pointer; }
+#voices button { position: relative; width: 52px; height: 52px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0c1822; box-shadow: 0 0 0 3px var(--ui-edge); cursor: pointer; }
 #voices img { width: 100%; height: 100%; border-radius: 50%; display: block; }
 #voices li { position: relative; width: 60px; display: grid; justify-items: center; }
 #voices b { font: 600 14px/1.3 Cabin, sans-serif; margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #voices .hush { position: absolute; right: 0; top: 30px; width: 26px; height: 26px; margin: 0; --icon: 18px; pointer-events: none; }
 #voices .off img { opacity: 0.35; }
-#voices .speaks button { box-shadow: 0 0 0 4px #dcea8c; }
+#voices .speaks button { box-shadow: 0 0 0 4px var(--ui-moss); }
 
 /* Over whoever speaks */
 #speaking { position: absolute; inset: 0; }
-#speaking > i { position: absolute; left: -17px; top: -28px; width: 34px; height: 26px; display: flex; align-items: center; justify-content: center; gap: 3.5px; border-radius: 13px; background: var(--ui-paper, #ffe9c4); box-shadow: 0 2px 0 var(--ui-edge, #24161a); }
+#speaking > i { position: absolute; left: -17px; top: -28px; width: 34px; height: 26px; display: flex; align-items: center; justify-content: center; gap: 3.5px; border-radius: 13px; background: var(--ui-paper); box-shadow: 0 2px 0 var(--ui-edge); }
 #speaking b { width: 4.5px; height: 15px; border-radius: 3px; background: var(--ui-ink, #3f2016); transform: scaleY(calc(0.28 + var(--level) * var(--much))); }
 #speaking b:nth-child(1), #speaking b:nth-child(3) { --much: 0.5; }
 #speaking b:nth-child(2) { --much: 0.85; }

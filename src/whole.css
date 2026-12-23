@@ -12,9 +12,9 @@
 #offer .take::after { content: ''; position: absolute; inset: -16px -4px -16px -14px; }
 /* Only where one starts, not beside a code or a room. */
 #menu:has(#home[hidden]) #offer { display: none; }
-#offer b { position: absolute; right: -11px; bottom: -11px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #c8ea9f; color: #1c3410; box-shadow: 0 0 0 2.5px var(--ui-edge); --icon: 19px; }
+#offer b { position: absolute; right: -11px; bottom: -11px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ui-moss); color: var(--ui-ink); box-shadow: 0 0 0 2.5px var(--ui-edge); --icon: 19px; }
 #offer .shut { position: absolute; z-index: 1; right: -21px; top: 0; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ui-paper); --icon: 17px; }
-#offer .shut::before { content: ''; position: absolute; z-index: -1; inset: 6px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#offer .shut::before { content: ''; position: absolute; z-index: -1; inset: 6px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 
 #guide { z-index: 6; display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top)) max(76px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(76px, env(safe-area-inset-left)); background: #060a12d0; }
 body:has(#guide:not([hidden])) :is(#menu > :not(#scene), #settings, #pause) { visibility: hidden; }

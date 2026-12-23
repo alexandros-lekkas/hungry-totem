@@ -28,7 +28,7 @@
 #thumbs :is(.act, .trick).wait::before { content: ''; position: absolute; inset: 7% 8% 15%; border-radius: 50%; background: conic-gradient(#1a0e1000 calc(var(--full, 100%) - 3%), #1a0e10b0 calc(var(--full, 100%) + 1%) 99%, #1a0e1000); z-index: 1; }
 #thumbs .trick.wait > span { opacity: 0.85; }
 /* Keep your thumb on it: a groove round the wood that fills. */
-#thumbs .act.hold::before { z-index: auto; inset: -10% -10% -4%; background: radial-gradient(closest-side, #24161a, #3f2519 86%, #7a4c33 94%, #24161a 96%); mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); }
+#thumbs .act.hold::before { z-index: auto; inset: -10% -10% -4%; background: radial-gradient(closest-side, var(--ui-edge), #3f2519 86%, #7a4c33 94%, var(--ui-edge) 96%); mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); }
 #thumbs .act.hold::after { inset: calc(-10% + 3px) calc(-10% + 3px) calc(-4% + 3px); background: conic-gradient(#ffd98a, var(--ui-lamp) var(--full, 0%), transparent 0); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
 
 /* Round it, on the arc a thumb makes */

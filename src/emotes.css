@@ -11,7 +11,7 @@
 #emotes button.on { --big: 1.18; z-index: 1; }
 #emotes button.on > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
 @media (hover: hover) { #emotes.free button:hover { --big: 1.12; } #emotes.free button:hover > span { filter: brightness(1.15); } }
-#emotes > i { position: absolute; left: calc(var(--x) - 6px); top: calc(var(--y) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3e2bf; opacity: 0.75; box-shadow: 0 0 0 2px #24161a; }
+#emotes > i { position: absolute; left: calc(var(--x) - 6px); top: calc(var(--y) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3e2bf; opacity: 0.75; box-shadow: 0 0 0 2px var(--ui-edge); }
 #emotes.free > i { display: none; }
 @media (max-width: 520px), (max-height: 520px) { #emotes { --s: 74px; --far: 112px; } }
 #thumbs .say { --s: 46px; right: calc(var(--r) + 166px); top: calc(var(--t) + 50px); }
