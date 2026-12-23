@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mayHear } from '../src/net/wire';
-import { Game, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
+import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
 import { nearestPlace } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
+import { Deal } from '../src/sim/weight';
 import { CARD } from '../src/story';
 
 beforeAll(() => physicsReady);
@@ -97,6 +98,31 @@ describe('story', () => {
     for (const e of tips(events, traitor.id)) expect(mayHear(e, friend, playing)).toBe(false);
     // Nothing everyone reads may name the traitor before they are caught.
     expect(events.some((e) => e.type === 'news' && /traitor/i.test(e.text))).toBe(false);
+  });
+
+  it('does not sound finished while something is owed, nor ask for more when nothing is', () => {
+    const heard = (sailing: boolean) => {
+      const { game, events } = told(4, sailing ? 28 : 150, (g, s) => {
+        const p = g.world.players[1];
+        g.world.killerWait = 999;
+        if (sailing && s === 13) {
+          g.parts.forEach((i) => Object.assign(i, { holder: IN_BOAT, stuck: 0 }));
+          g.world.sailing = 60;
+        }
+        if (s !== 20) return;
+        Object.assign(p, { deal: sailing ? Deal.left : Deal.asked, dealTime: 5 });
+        g.weight.answer(p, { ...idleInput(p.aim), feed: true });
+      });
+      expect(game.world.players[1]).toMatchObject({ role: 'traitor', deal: sailing ? Deal.paid : Deal.tell });
+      return tips(events, 1).filter((e) => e.about === 'deal' || !sailing).map((e) => e.text);
+    };
+    const owed = heard(false);
+    expect(owed.some((t) => /my part|owe me|your part/i.test(t)), owed.join(' | ')).toBe(true);
+    expect(owed.some((t) => /gave you mine|No hurry|Dave was late/.test(t)), owed.join(' | ')).toBe(true);
+    for (const t of owed) expect(t).not.toMatch(/Still yours|doing very well|^Done|^Lovely/);
+    const even = heard(true);
+    expect(even.some((t) => /coughed|was your part|even/.test(t)), even.join(' | ')).toBe(true);
+    for (const t of even) expect(t).not.toMatch(/owe me|waiting/);
   });
 
   it('is brief', () => {

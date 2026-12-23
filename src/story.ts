@@ -62,7 +62,10 @@ const OFFER = {
   alone: ['Nobody came for you. Shall he go to them? If they leave, you stay.', 'All alone? I can send him to them. It may cost you the boat.', 'They\'re together. You\'re not. Give me one, and maybe your seat.'],
   left: ['They\'re leaving without you. I can stop that boat. I keep your seat.', 'Hear the engine? I can make it cough. Your seat is mine, then.', 'There goes your seat. I can stop it. Then you owe me.'],
 };
-const SIGNED = ['Lovely. You\'ll never get tired of this. For a while.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'Done. Dave took much longer.'];
+/** His part is done and theirs is not. */
+const SIGNED = ['I\'ve done my part. Run. Now I\'m waiting for yours.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'You won\'t tire for a while. I will, if your part is late.'];
+/** Signed by stopping the boat: that was their part already. */
+const STOPPED = ['There. It coughed. Now keep that boat here, or I keep you.', 'That boat was your part. If most of them leave, you stay.', 'Boat stopped. We\'re even. Unless they leave. Then you stay.'];
 const REFUSED = ['Suit yourself. Keep the heart.', 'How noble. I\'ll ask somebody less so.', 'Fine. I\'ll remember you said that. I won\'t mention it.'];
 const WANT_TELL = ['You owe me a friend. Go and stand near one.', 'Now show him one of them. Get close first.', 'Pick a friend. The slow one, if you like.'];
 const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now unmend the boat. One piece will do.'];
@@ -71,7 +74,7 @@ const PAID = ['Good. If most of them leave, you stay here with me.', 'One down. 
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
 const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];
 /** Said about the bargain, so never held back like small talk. */
-const BARGAIN: string[][] = [...Object.values(OFFER), SIGNED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
+const BARGAIN: string[][] = [...Object.values(OFFER), SIGNED, STOPPED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
 const WAKE: Record<KillerLook, string[]> = {
   fisherman: ['No fish again? Then bring me those.', 'Up. The tide brought people.', 'You owe me a dinner. There it goes, running.'],
   clown: ['Your audience is here. They think they can leave.', 'Curtain. And lock the doors this time.', 'Someone came to the show. Don\'t let them go early.'],
@@ -457,6 +460,8 @@ const TEMPT = [
   'There\'s one seat on my boat. Still yours. So far.', 'You could still help them. I\'d understand. I\'d remember.', 'Dave said yes faster.',
   'Get lost with one of them. It\'s romantic.', 'You\'re doing very well. Horribly well.',
 ];
+/** Instead of those, while they still owe him. */
+const TEMPT_OWED = ['I gave you mine. I\'m still waiting for yours.', 'No hurry. Well. That boat leaves at some point.', 'Dave was late with his part, too. He\'s still here.'];
 const TEMPT_PARTS = ['{N} fitted. Boats sink for less.', 'Every part they fit, your seat gets more company.', '{N} in the boat. That\'s {n} too many.', 'That boat is looking healthy. Do something.'];
 const TEMPT_ALONE = ['Nobody\'s watching. Take one.', 'Just you and the boat. Think of it as tidying.'];
 const TEMPT_WATCHED = ['Not now. Somebody\'s near.', 'Smile. You\'re being looked at.'];
@@ -1256,7 +1261,7 @@ export class Story {
     if (this.game.world.phase !== 'play') return;
     const asked = (d: number) => d === Deal.asked || d === Deal.left;
     if (asked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
-    if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, SIGNED, 9, {}, 0.2);
+    if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, p.deal === Deal.paid ? STOPPED : SIGNED, 9, {}, 0.2);
     else if (p.role !== 'traitor' && old.role === 'traitor') this.say(p.id, CONFESSED, 9, {}, 0.6);
     else if (asked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) this.say(p.id, REFUSED, 8, {}, 0.2);
     else if (p.deal === Deal.paid) this.say(p.id, PAID, 8, {}, 1.5);
@@ -1294,7 +1299,7 @@ export class Story {
       return this.say(p.id, alone !== this.rng() < this.game.lieChance ? TEMPT_ALONE : TEMPT_WATCHED, 6);
     }
     this.temptAt = w.time + 55 + this.rng() * 30;
-    this.say(p.id, parts && this.rng() < 0.5 ? TEMPT_PARTS : TEMPT, 3, { n: parts });
+    this.say(p.id, parts && this.rng() < 0.5 ? TEMPT_PARTS : p.deal === Deal.paid ? TEMPT : TEMPT_OWED, 3, { n: parts });
   }
 
   /** The wrong place it names for a part. It sticks to its lie, for everybody, until it would tell it to somebody who stands there, or the part moves. */
