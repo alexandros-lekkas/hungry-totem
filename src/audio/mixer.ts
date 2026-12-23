@@ -145,7 +145,8 @@ export class Mixer {
     this.volume = gain(0);
     this.whole = safety;
     this.below = gain();
-    sum.connect(this.below).connect(limit).connect(trim).connect(safety).connect(this.volume).connect(ctx.destination);
+    // Behind the limiter: before it, a blow that is held down anyway would hardly have become quieter.
+    sum.connect(limit).connect(trim).connect(this.below).connect(safety).connect(this.volume).connect(ctx.destination);
     this.his = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' });
     if (light) this.his.connect(this.bus.world);
     else {

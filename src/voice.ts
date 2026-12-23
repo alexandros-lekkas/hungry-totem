@@ -59,6 +59,20 @@ export function shouldSend(listener: number, speaker: number, world: Place | und
   return apart(world!.players[listener], world!.players[speaker]) < (already ? STOP : START);
 }
 
+/** How loud the game stays while a friend is heard at `loudest`, 0 to 1. By 9 dB less up close, less the further off they are. A little always, while anybody could speak. */
+export const aside = (loudest: number, company: boolean): number => (company ? 0.85 : 1) * (1 - 0.58 * Math.min(1, loudest * 3));
+
+/** The way of all voices to the speakers. */
+export function mouthpiece(ctx: BaseAudioContext, volume: number): { into: AudioNode; trim: GainNode } {
+  // Five people shouting at once must not crackle.
+  const limit = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 8, ratio: 12, attack: 0.003, release: 0.2 });
+  const trim = new GainNode(ctx, { gain: volume ** 1.7 });
+  // Microphones are quiet next to a chase. The limiter above takes what this makes too loud.
+  const into = new GainNode(ctx, { gain: 2 });
+  into.connect(limit).connect(trim).connect(ctx.destination);
+  return { into, trim };
+}
+
 /** Everything that has to be true before a single sound leaves for a friend. */
 export function sends(me: Says & { mic: boolean; seat: number }, friend: { says: Says; known: boolean; seat: number }, world: Place | undefined, already = false): boolean {
   return me.mic && me.on && !me.muted && friend.known && friend.says.on && shouldSend(friend.seat, me.seat, world, already);
@@ -106,11 +120,42 @@ interface Heard {
   loud: number;
 }
 
-/** Tells speech from a quiet room. */
-class Mouth {
+/** As loud as a good microphone hears somebody who talks. */
+const SPOKEN = 10 ** (-24 / 20);
+
+/** Brings a quiet microphone up and a loud one down, by what is heard while its owner speaks. Slowly, so nobody hears it at work, and at once for the first words. */
+export class Leveller {
+  /** What to multiply their voice by. */
+  gain = 1;
+  /** Until we know better they sound as they should: worth the first seven tenths of a second. */
+  private mean = SPOKEN ** 2;
+  private heard = 0.7;
+  /** `rms` of a piece of real speech, and the seconds it stands for. */
+  hear(rms: number, seconds: number): void {
+    this.heard += seconds;
+    this.mean += (rms * rms - this.mean) * Math.min(1, seconds / Math.min(6, this.heard));
+    this.gain = Math.min(4, Math.max(0.5, SPOKEN / Math.sqrt(this.mean + 1e-9)));
+  }
+}
+/** Between two sentences the game stays where it is, or it would go up and down with every breath they take. */
+export class Pause {
+  at = 1;
+  private until = 0;
+  next(want: number, now: number): number {
+    if (want < this.at + 0.04) this.until = now + 900;
+    return (this.at = now < this.until ? Math.min(want, this.at) : want);
+  }
+}
+
+/** Tells speech from a quiet room, and from one with a fan in it. */
+export class Mouth {
   level = 0;
   talking = false;
   private until = 0;
+  /** What never stops in their room. */
+  private floor = 0;
+  private last = 0;
+  readonly leveller = new Leveller();
   private wave = new Float32Array(1024);
   listen(tap: AnalyserNode | undefined, now: number): void {
     let rms = 0;
@@ -122,7 +167,12 @@ class Mouth {
     // 0 at a whisper, 1 at a shout.
     const level = Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-6) + 46) / 34));
     this.level += (level - this.level) * (level > this.level ? 0.6 : 0.2);
-    if (rms > (this.talking ? 0.006 : 0.012)) this.until = now + 350;
+    const seconds = Math.min(0.25, (now - this.last) / 1000);
+    this.last = now;
+    // Down at once, up by two decibels a second: any pause for breath brings it down again.
+    this.floor = Math.max(0.002, Math.min(rms, this.floor * 1.26 ** seconds));
+    const speaks = rms > Math.max(this.talking ? 0.005 : 0.008, this.floor * 3);
+    if (speaks) { this.until = now + 350; this.leveller.hear(rms, seconds); }
     this.talking = now < this.until;
   }
 }
@@ -189,6 +239,7 @@ export class Voice {
   private asking = 0;
   private mouth = new Mouth();
   private dipped = 1;
+  private pause = new Pause();
   private slow = 0;
   private drawn = '';
   private switches: HTMLButtonElement[] = [];
@@ -325,14 +376,7 @@ export class Voice {
     if (!this.ctx) {
       this.session('play-and-record');
       const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
-      // Five people shouting at once must not crackle.
-      const limit = new DynamicsCompressorNode(ctx, { threshold: -12, knee: 8, ratio: 12, attack: 0.003, release: 0.2 });
-      const trim = (this.trim = new GainNode(ctx, { gain: settings.voices ** 1.7 }));
-      // Microphones are quiet next to a chase. The limiter above takes what this makes too loud.
-      const lift = new GainNode(ctx, { gain: 2 });
-      lift.connect(limit);
-      limit.connect(trim).connect(ctx.destination);
-      this.out = lift;
+      ({ into: this.out, trim: this.trim } = mouthpiece(ctx, settings.voices));
       this.tapMic();
     }
     if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => undefined);
@@ -538,7 +582,7 @@ export class Voice {
     }
     h.loud = gain;
     const t = this.ctx!.currentTime;
-    h.gain.gain.setTargetAtTime(gain, t, 0.05);
+    h.gain.gain.setTargetAtTime(gain * f.mouth.leveller.gain, t, 0.05);
     h.pan.pan.setTargetAtTime(pan, t, 0.05);
     h.tune.frequency.setTargetAtTime(tune, t, 0.06);
   }
@@ -573,14 +617,14 @@ export class Voice {
         loudest = Math.max(loudest, h!.loud);
       }
     }
-    // All of the game steps back under a friend's voice: by 9 dB up close, less the further off they are. A little always, while anybody could speak.
     const company = this.on && [...this.friends.values()].some((f) => f.known && f.says.on && !f.silenced);
-    this.dip((company ? 0.85 : 1) * (1 - 0.58 * Math.min(1, loudest * 2)));
+    this.dip(aside(loudest, company));
     this.sign(playing ? session : undefined);
     if (slow) this.show();
   }
 
-  private dip(to: number): void {
+  private dip(want: number): void {
+    const to = this.on ? this.pause.next(want, performance.now()) : (this.pause.at = 1);
     if (Math.abs(to - this.dipped) < 0.04 && !(to === 1 && this.dipped !== 1)) return;
     this.dipped = to;
     this.parts.dip(to);

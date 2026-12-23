@@ -646,6 +646,8 @@ export class Tunesmith {
       this.cue(b * 6, 'low', 'bass', 0.6, 38); this.cue(b * 9, 'drum', 'log-low', 0.34);
       this.aside = b * 10;
     }
+    // Fifteen decibels over the night made people reach for the volume.
+    for (const c of this.cues) c.note.gain *= 0.68;
     // A held breath first, if something loud is in the way, in whole steps.
     const late = Math.ceil(wait / this.long) * this.long;
     for (const c of this.cues) c.at += late;

@@ -1,6 +1,9 @@
 /**
  * Records parts of the game to wav files and draws what is in them, since scripts cannot hear.
  *   node tools/listen.mjs [scene,scene,...] [--out dir] [--map 7] [--seed 3]
+ *   --talk -26,6  a friend speaks there, that loud (dB, metres), and is saved apart: NAME.voice.f32, 48000 a second
+ *   --side 4      so many scenes at a time
+ *   --phone       as a phone plays it
  * Does not use the graphics card. --list prints the scenes.
  */
 import { spawnSync } from 'node:child_process';
@@ -16,23 +19,27 @@ const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
 const out = resolve(opt('out', 'out'));
 mkdirSync(out, { recursive: true });
+const talk = opt('talk')?.split(',').map(Number);
 const temp = mkdtempSync(join(tmpdir(), 'totem-listen-'));
 await build({ configFile: false, publicDir: false, logLevel: 'error', build: { outDir: temp, emptyOutDir: true, target: 'es2023', minify: false, rolldownOptions: { input: 'listen.html' } } });
 const url = await serve(temp);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] });
-const page = await browser.newPage();
-page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));
-page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
-const names = await (async () => { await page.goto(`${url}/listen.html`); await page.waitForFunction(() => window.scenes); return page.evaluate(() => window.scenes); })();
+const open = async () => {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));
+  page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
+  return page;
+};
+const names = await (async () => { const page = await open(); await page.goto(`${url}/listen.html`); await page.waitForFunction(() => window.scenes); return page.evaluate(() => window.scenes); })();
 if (args.includes('--list')) { console.log(names.join('\n')); await browser.close(); process.exit(0); }
 const wanted = args[0] && !args[0].startsWith('--') ? args[0].split(',') : names;
 const sh = (...a) => spawnSync('ffmpeg', ['-y', '-hide_banner', ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
-for (const name of wanted) {
+async function one(name, page) {
   await page.goto(`${url}/listen.html`);
   await page.waitForFunction(() => window.record);
   const from = Date.now();
-  const r = await page.evaluate(([n, m, s]) => window.record(n, m, s), [name, Number(opt('map', 7)), Number(opt('seed', 3))]);
+  const r = await page.evaluate(([n, m, s, t, p]) => window.record(n, m, s, t, p), [name, Number(opt('map', 7)), Number(opt('seed', 3)), talk && { mic: talk[0], far: talk[1] }, args.includes('--phone')]);
   const side = (s) => new Float32Array(Uint8Array.from(Buffer.from(s, 'base64')).buffer);
   const [L, R] = [side(r.left), side(r.right)];
   const wav = Buffer.alloc(44 + L.length * 4);
@@ -52,7 +59,8 @@ for (const name of wanted) {
   }
   const file = join(out, `${name}.wav`);
   writeFileSync(file, wav);
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ labels: r.labels, played: r.played, track: r.track, groups: r.groups, stats: r.stats }));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ labels: r.labels, played: r.played, track: r.track, groups: r.groups, squeeze: r.squeeze, stats: r.stats }));
+  if (talk) writeFileSync(join(out, `${name}.voice.f32`), Buffer.from(r.voice, 'base64'));
   // Loudness over time, ten times a second.
   const log = sh('-i', file, '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-').stderr;
   const m = [...log.matchAll(/t:\s*([\d.]+)\s+TARGET.*?M:\s*(-?[\d.]+|nan)\s+S:\s*(-?[\d.]+|nan)/g)].map((x) => [Number(x[1]), Number(x[2])]).filter((x) => x[1] > -100);
@@ -61,6 +69,7 @@ for (const name of wanted) {
   const levels = m.map((x) => x[1]).sort((a, b) => a - b);
   const at = (q) => levels[Math.floor((levels.length - 1) * q)];
   console.log(`${name}: ${r.seconds} s, integrated ${get(/I:\s*(-?[\d.]+)/)} LUFS, range ${get(/LRA:\s*(-?[\d.]+)/)} LU, true peak ${get(/Peak:\s*(-?[\d.]+)/)} dBFS, momentary 5/50/95/max ${at(0.05)}/${at(0.5)}/${at(0.95)}/${at(1)}, sample peak ${peak.toFixed(3)}, clipped ${clipped}, bad ${bad}, sharpest jump ${click.toFixed(1)} at ${clickAt.toFixed(2)} s, voices most ${r.stats?.most} stolen ${r.stats?.stolen} played ${r.stats?.played}, main thread ${(r.spent / r.seconds).toFixed(2)} ms a second, took ${((Date.now() - from) / 1000).toFixed(0)} s`);
+  if (args.includes('--bare')) return;
   // Picture: spectrogram with the loudness and the names of what happened under it.
   const W = 1800;
   const x = (t) => (t / r.seconds) * W;
@@ -82,6 +91,8 @@ for (const name of wanted) {
   await pic.screenshot({ path: join(out, `${name}.png`) });
   await pic.close();
 }
+const line = [...wanted];
+await Promise.all(Array.from({ length: Math.min(line.length, Number(opt('side', 1))) }, async () => { const page = await open(); for (let name; (name = line.shift()); ) await one(name, page); }));
 await browser.close();
 rmSync(temp, { recursive: true, force: true });
 process.exit(0);

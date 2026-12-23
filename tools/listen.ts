@@ -7,6 +7,7 @@ import { BLOCKS, BOAT, DECOR, FALLS, HIDING_SPOTS, PIER, PLACES, STREAMS, clearL
 import { groundAt, roofed, sea, walled } from '../src/audio/ground';
 import { Pose } from '../src/sim/move';
 import { physicsReady } from '../src/sim/physics';
+import { Leveller, Pause, aside, loudness, mouthpiece } from '../src/voice';
 
 interface Stage {
   sound: Sound;
@@ -154,6 +155,43 @@ const SCENES: Record<string, Scene> = {
     const c = spot('jungle', jungle);
     roam(s.me, c, 9, s.t);
     s.world.players.filter((p) => p !== s.me).forEach((p, i) => roam(p, c, i < 2 ? 13 + 2 * i : 28 + 3 * i, s.t + i * 5, 0.4 + i * 0.6));
+  } },
+  /** He is on your heels and strikes every eight seconds; friends hit back in between. As loud as it gets. */
+  'mix-hits': { seconds: 60, begin: (s) => { alone(s); s.world.killerWait = 0; }, step: (s) => {
+    const mate = s.world.players.find((p) => p !== s.me && p !== s.killer)!;
+    alone(s, s.killer, mate); s.world.killerWait = 0; s.me.hp = 3; s.me.status = 'up';
+    const c = spot('jungle', jungle);
+    const a = (s.t * 6.4) / 9;
+    [[s.me, a], [s.killer, a - 0.32], [mate, a + 0.4]].forEach(([p, at]) => { const [q, w] = [p as Player, at as number]; const [x, z] = [c.x + Math.sin(w) * 9, c.z + Math.cos(w) * 9]; Object.assign(q, { x, z, y: Math.max(0, landHeight(x, z)), yaw: w + 1.57, aim: w + 1.57, speed: 6.4, vx: 0, vy: 0, vz: 0, grounded: true, limp: 0, pose: Pose.stand }); });
+    s.me.stamina = 40;
+    const push = (name: 'swing' | 'hit' | 'punch', p: Player) => s.game.events.push({ type: 'sound', name, x: p.x, z: p.z });
+    for (let i = 0; i < 7; i++) {
+      s.once(4 + i * 8, i ? '' : 'he swings', () => { s.killer.windup = 0.3; });
+      s.once(4.3 + i * 8, i ? '' : 'hit', () => { s.killer.windup = 0; push('swing', s.killer); push('hit', i % 2 ? mate : s.me); });
+      for (let k = 0; k < 4; k++) s.once(6.5 + i * 8 + k * 0.45, i || k ? '' : 'punches', () => { push('swing', mate); push('punch', s.killer); });
+    }
+  } },
+  'mix-moon': { seconds: 60, begin: (s) => alone(s), step: (s) => { alone(s); roam(s.me, spot('jungle', jungle), 9, s.t); s.once(5, 'blood moon', () => { s.game.world.bloodMoon = true; s.game.events.push({ type: 'sound', name: 'moon', x: 0, z: 0 }); }); } },
+  /** On the pier, the engine going, and he comes along it. */
+  'mix-boat': { seconds: 60, begin: (s) => { alone(s); s.game.parts.forEach((p) => { p.holder = -2; }); s.world.time = 200; }, step: (s) => {
+    alone(s, s.killer);
+    const w = s.game.world;
+    s.put(s.me, pierPoint(15 + 2 * Math.sin(s.t))); s.me.speed = 2;
+    s.put(s.killer, s.t > 30 ? pierPoint(Math.max(0, 11 - Math.abs(s.t - 42))) : { x: 185, z: 185 }); s.killer.speed = 5; s.world.killerWait = 0;
+    for (let i = 0; i < 8; i++) s.once(3 + i * 0.5, i ? '' : 'crank', () => { w.engine = i / 8; s.game.events.push({ type: 'sound', name: 'engine', x: BOAT.x, z: BOAT.z }); });
+    s.once(7.2, 'it starts', () => { w.engine = 1; w.sailing = 45; });
+  } },
+  /** Under a roof with a lock: drums turned, covers pulled, bars beaten, boards broken, the gate up and down. */
+  'mix-lock': { seconds: 60, hush: true, begin: (s) => alone(s), step: (s) => {
+    alone(s);
+    const c = spot('indoors', indoors);
+    roam(s.me, c, 1.7, s.t < 8 ? s.t : 9);
+    const push = (name: 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack') => s.game.events.push({ type: 'sound', name, x: c.x + 2.5, z: c.z });
+    for (let i = 0; i < 24; i++) s.once(8 + i * 0.4, i ? '' : 'drums', () => push(i % 6 === 5 ? 'latch' : 'drum'));
+    s.once(19, 'tug', () => push('tug')); s.once(21, 'smear', () => push('smear')); s.once(24, 'gate', () => push('gate')); s.once(28, 'gatefall', () => push('gatefall'));
+    for (let i = 0; i < 24; i++) s.once(32 + i * 0.5, i ? '' : 'bars', () => push('bars'));
+    for (let i = 0; i < 4; i++) s.once(46 + i * 1.2, i ? '' : 'boards', () => push('crack'));
+    s.once(52, 'wreck', () => push('wreck'));
   } },
   match: { seconds: 300, bots: true },
   match2: { seconds: 240, bots: true, look: 'clown' },
@@ -404,14 +442,17 @@ s.once(6, 'crates and kegs', () => s.game.world.props.forEach((p, n) => { if (Ma
 
 const STEP = 1 / 30;
 
+/** The last channel, for a friend's voice. */
+let spare: (from: AudioNode) => void;
 /** Whose sound is whose, each on a channel of its own beside the finished mix. */
 const GROUPS = ['own steps', 'friends', 'killer', 'totem', 'interface', 'effects', 'own body', 'music', 'ambience'] as const;
 const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|swing$|growl-)/;
 const FEET = /^(step-|lantern$|cloth$|squish$|wade$|clank-|land$)/;
 function tap(ctx: OfflineAudioContext, mix: { bus: Record<string, AudioNode>; air: AudioNode }): (v: { gain: AudioNode; loop: boolean; at?: unknown; bus: string; name: string }, name: string) => void {
   ctx.destination.channelInterpretation = 'discrete';
-  const all = new ChannelMergerNode(ctx, { numberOfInputs: 2 + GROUPS.length, channelInterpretation: 'discrete' });
+  const all = new ChannelMergerNode(ctx, { numberOfInputs: 3 + GROUPS.length, channelInterpretation: 'discrete' });
   all.connect(ctx.destination);
+  spare = (from) => from.connect(all, 0, 2 + GROUPS.length);
   const into = GROUPS.map((_, i) => { const g = new GainNode(ctx, { channelCount: 1, channelCountMode: 'explicit' }); g.connect(all, 0, 2 + i); return g; });
   mix.bus.music.connect(into[7]);
   mix.bus.pulse.connect(into[6]);
@@ -424,6 +465,42 @@ function tap(ctx: OfflineAudioContext, mix: { bus: Record<string, AudioNode>; ai
     v.gain.connect(into[g]);
   };
 }
+/** What a friend's microphone sends, put into the scene as src/voice.ts would. */
+export interface Talk { /** Loudness of the speech while it goes on, in dB below full. */ mic: number; /** Metres off. */ far: number }
+/** Seconds of speech and of silence, over and over: sentences, a word, a long story, a breath. */
+const SAYS = [[2.4, 1.1], [0.7, 1.6], [4.2, 0.5], [1.5, 3.4], [3.1, 0.8], [0.5, 2.6]];
+/** Long-term speech, a third of an octave at a time from 125 Hz (Byrne and others, 1994, men and women together). */
+const SPEECH = [57.7, 56.8, 60.2, 60.3, 59, 62.1, 62.1, 60.5, 56.8, 53.7, 53, 52, 48.7, 48.1, 46.8, 45.6, 44.5, 44.3, 43.7];
+async function chatter(seconds: number, mic: number): Promise<{ buffer: AudioBuffer; on: (t: number) => boolean }> {
+  const rate = 48000;
+  const spans: [number, number][] = [];
+  for (let t = 1.5, i = 0; t < seconds; i++) { const [a, b] = SAYS[i % SAYS.length]; spans.push([t, t + a]); t += a + b; }
+  const on = (t: number) => spans.some(([a, b]) => t >= a && t < b);
+  const ctx = new OfflineAudioContext(1, seconds * rate, rate);
+  const raw = ctx.createBuffer(1, seconds * rate, rate);
+  const d = raw.getChannelData(0);
+  let [seed, phase] = [1, 0];
+  for (let i = 0; i < d.length; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const t = i / rate;
+    phase += (150 * (1 + 0.14 * Math.sin(t * 4.1) + 0.07 * Math.sin(t * 11))) / rate;
+    const beat = (t * 4.3) % 1;
+    // Every third syllable starts or ends without the throat, as an s or a t does.
+    const throat = Math.floor(t * 4.3) % 3 === 0 && beat < 0.35 ? 0 : 1;
+    d[i] = on(t) ? Math.max(0.06, Math.sin(Math.PI * beat) ** 0.8) * ((phase % 1 < 0.06 ? 4 * throat : 0) + 0.45 * (seed / 1073741824 - 1)) : 0;
+  }
+  const src = new AudioBufferSourceNode(ctx, { buffer: raw });
+  SPEECH.forEach((level, k) => { const frequency = 125 * 2 ** (k / 3); src.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency, Q: 4.3 })).connect(new GainNode(ctx, { gain: 10 ** ((level - 62 - 10 * Math.log10(frequency / 125)) / 20) })).connect(ctx.destination); });
+  src.start();
+  const buffer = await ctx.startRendering();
+  const out = buffer.getChannelData(0);
+  let [sum, n] = [0, 0];
+  for (let i = 0; i < out.length; i++) if (on(i / rate)) { sum += out[i] ** 2; n++; }
+  const k = 10 ** (mic / 20) / Math.sqrt(sum / n);
+  for (let i = 0; i < out.length; i++) out[i] *= k;
+  return { buffer, on };
+}
+
 /** Energy as ears weigh it (BS.1770), in pieces of 50 thousandths of a second. */
 function weighed(x: Float32Array): number[] {
   const out: number[] = [];
@@ -440,25 +517,62 @@ function weighed(x: Float32Array): number[] {
   return out;
 }
 
-async function record(name: string, map: number, seed: number): Promise<{ rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string][]; groups: Record<string, number[]>; stats: unknown; left: string; right: string; spent: number }> {
+async function record(name: string, map: number, seed: number, talk?: Talk, light = false): Promise<{ voice: string; squeeze: number[]; rate: number; seconds: number; labels: [number, string][]; track: unknown[]; played: [number, string, number][]; groups: Record<string, number[]>; stats: unknown; left: string; right: string; spent: number }> {
   await physicsReady;
   const scene = SCENES[name];
   // The game's dice are thrown the same way each time, so two versions can be compared.
   let a = seed * 7919;
   Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const rate = 48000;
-  const ctx = new OfflineAudioContext({ numberOfChannels: 2 + GROUPS.length, length: rate * scene.seconds, sampleRate: rate });
-  const sound = new Sound(ctx);
+  const ctx = new OfflineAudioContext({ numberOfChannels: 3 + GROUPS.length, length: rate * scene.seconds, sampleRate: rate });
+  // What the limiter takes away, thirty times a second.
+  const Real = window.DynamicsCompressorNode;
+  const limits: DynamicsCompressorNode[] = [];
+  window.DynamicsCompressorNode = class extends Real { constructor(...a: ConstructorParameters<typeof Real>) { super(...a); limits.push(this); } };
+  const sound = new Sound(ctx, light);
+  window.DynamicsCompressorNode = Real;
+  const squeeze: number[] = [];
   await sound.made;
   const labels: [number, string][] = [];
   // Every sound that was really started, and when.
-  const played: [number, string][] = [];
+  const played: [number, string, number][] = [];
   // The totem's chatter would lie over everything in a scene about something else.
   if (scene.hush) sound.speak = async () => undefined;
   const mix = (sound as unknown as { mix: { start(name: string, ...rest: unknown[]): unknown } }).mix;
   const start = mix.start.bind(mix);
   const taps = tap(ctx, mix as never);
-  mix.start = (name, ...rest) => { const v = start(name, ...rest); if (v) { played.push([+ctx.currentTime.toFixed(2), name]); taps(v as never, name); } return v; };
+  mix.start = (name, ...rest) => { const v = start(name, ...rest); if (v) { played.push([+ctx.currentTime.toFixed(2), name, Math.round((v as { heard: number }).heard)]); taps(v as never, name); } return v; };
+  const speech = talk && (await chatter(scene.seconds, talk.mic));
+  let hold = -1;
+  let dipped = 1;
+  const pause = new Pause();
+  const leveller = new Leveller();
+  const lift = new GainNode(ctx);
+  if (speech) {
+    const mono = new GainNode(ctx, { channelCount: 1, channelCountMode: 'explicit' });
+    const { into, trim } = mouthpiece(ctx, 1);
+    trim.disconnect();
+    trim.connect(mono);
+    spare(mono);
+    const src = new AudioBufferSourceNode(ctx, { buffer: speech.buffer });
+    src.connect(new GainNode(ctx, { gain: loudness(talk.far) })).connect(lift).connect(into);
+    src.start();
+  }
+  /** As Voice.step and Voice.dip do. */
+  const listen = (now: number) => {
+    if (!speech) return;
+    if (speech.on(now)) {
+      hold = now + 0.35;
+      const from = Math.max(0, Math.round(now * 48000) - 1024);
+      const rms = Math.sqrt(speech.buffer.getChannelData(0).subarray(from, from + 1024).reduce((n, v) => n + v * v, 0) / 1024);
+      if (rms > 0.005) leveller.hear(rms, STEP);
+      lift.gain.setTargetAtTime(leveller.gain, now, 0.05);
+    }
+    const to = pause.next(aside(now < hold ? loudness(talk.far) : 0, true), now * 1000);
+    if (Math.abs(to - dipped) < 0.04 && !(to === 1 && dipped !== 1)) return;
+    dipped = to;
+    sound.dip(to);
+  };
   const track: unknown[] = [];
   const done = new Set<string>();
   let stage: Stage | undefined;
@@ -499,6 +613,8 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
   let spent = 0;
   let over = false;
   const run = (now: number) => {
+    listen(now);
+    squeeze.push(+(limits[0]?.reduction ?? 0).toFixed(1));
     if (!stage) { sound.idle(); return; }
     const { session, game } = stage;
     stage.t = now;
@@ -545,7 +661,7 @@ async function record(name: string, map: number, seed: number): Promise<{ rate: 
     for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
     return btoa(s);
   };
-  return { rate, seconds: scene.seconds, labels, track, played, groups: Object.fromEntries([...GROUPS.map((g, i) => [g, weighed(out.getChannelData(2 + i))]), ['all', weighed(out.getChannelData(0))]]), stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
+  return { voice: pack(out.getChannelData(2 + GROUPS.length)), squeeze, rate, seconds: scene.seconds, labels, track, played, groups: Object.fromEntries([...GROUPS.map((g, i) => [g, weighed(out.getChannelData(2 + i))]), ['all', weighed(out.getChannelData(0))]]), stats: sound.stats, left: pack(out.getChannelData(0)), right: pack(out.getChannelData(1)), spent };
 }
 
 Object.assign(window, { record, scenes: Object.keys(SCENES) });

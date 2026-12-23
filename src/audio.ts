@@ -92,10 +92,10 @@ export class Sound {
   readonly made: Promise<void>;
 
   /** A test may bring its own clock and speakers. */
-  constructor(offline?: OfflineAudioContext) {
+  constructor(offline?: OfflineAudioContext, light = false) {
     let done!: () => void;
     this.made = new Promise((r) => (done = r));
-    this.small = !offline && (matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4);
+    this.small = offline ? light : (matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4);
     try {
       // One that breaks is replaced, once.
       const hire = (job: '' | 'mouth', heard: (m: Made) => void, left: (next?: Worker) => void, again = true): Worker => {
@@ -118,7 +118,7 @@ export class Sound {
       });
     } catch { /* No workers here: the game is silent but still runs. */ }
     if (offline) {
-      this.open(offline, false);
+      this.open(offline, light);
       return;
     }
     // Browsers only allow sound after a click or a key, and may take it away again.

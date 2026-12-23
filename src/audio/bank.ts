@@ -405,7 +405,7 @@ export const BANK: Record<string, Recipe> = {
     for (let i = 0; i < 22; i++) mix(x, bubble(between(rng, 60, 130), between(rng, 0.18, 0.4)), between(rng, 0, 7.4), between(rng, 0.1, 0.4));
     return looped(x, 0.8);
   } },
-  falls: { lufs: -22, near: 10, far: 60, loop: true, make: (rng) => {
+  falls: { lufs: -26, near: 10, far: 60, loop: true, make: (rng) => {
     // A sheet of water landing in a pool: a wide roar that never quite repeats, with gulps in it.
     const x = band(pink(8, rng), 160, 5200);
     mix(x, shape(filter(pink(8, rng), 'band', 420, 0.8), (t) => 0.7 + 0.3 * Math.sin(t * 2.4) * Math.sin(t * 5.3)), 0, 0.8);

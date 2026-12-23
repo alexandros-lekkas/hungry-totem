@@ -178,6 +178,10 @@ async function main() {
   const put = async (seat, x, z, more) => { await host.p.evaluate(([a, b, c, d]) => window.put(a, b, c, d), [seat, x, z, more]); await wait(1500); };
   // Walls are tried on their own, so here there are none.
   const at = {};
+  // The match has just begun: until the line stands and their loudness is known, the first place would come out too quiet.
+  await put(1, 0, 1);
+  await until(host.p, (n) => { const f = [...window.game().voice.friends.values()].find((x) => x.name === n); return f?.heard && f.mouth.talking; }, near.name).catch(() => undefined);
+  await wait(4000);
   for (const [name, x, z] of [['1 m ahead', 0, 1], ['6 m ahead', 0, 6], ['12 m ahead', 0, 12], ['20 m ahead', 0, 20], ['6 m behind', 0, -6], ['6 m left', 6, 0], ['6 m right', -6, 0], ['27 m ahead', 0, 27], ['40 m ahead', 0, 40]]) {
     await put(1, x, z);
     at[name] = await ears(host, near);
