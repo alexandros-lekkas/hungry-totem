@@ -5,6 +5,7 @@
 import type * as THREE from 'three';
 import './tutorial.css';
 import { face, icon } from './hud-icons';
+import { safe } from './safe';
 import { capOf, type Deed } from './settings';
 import { HostSession, type Session } from './net/session';
 import { makeLantern } from './render/models';
@@ -274,5 +275,3 @@ export class Tutorial {
     (el.firstElementChild as HTMLElement).style.transform = edge ? `rotate(${Math.atan2(x, -y)}rad)` : '';
   }
 }
-
-const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

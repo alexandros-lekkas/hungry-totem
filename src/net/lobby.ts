@@ -15,6 +15,7 @@ import type { Info } from './wire';
 import { physicsHere, physicsReady } from '../sim/physics';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
+import { nth, plain } from '../safe';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
 
 export interface Member {
@@ -125,13 +126,10 @@ const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 export { codeReady, newCode } from './proof';
 export const cleanCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
 
-const text = (v: unknown, most: number) => (typeof v === 'string' ? v.slice(0, 200) : '')
-  // Letters, not the invisible marks that turn text around or stack up on it.
-  .replace(/[\p{C}<>&]/gu, '').replace(/\p{M}{3,}/gu, '').replace(/\s+/g, ' ').trim().slice(0, most);
 const cleanEmote = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 && (n as number) <= EMOTES.length ? (n as number) : 0);
 const cleanMember = (m: unknown): Member => {
   const raw = (m && typeof m === 'object' ? m : {}) as Partial<Member>;
-  return { name: text(raw.name, 14) || 'Tourist', look: Math.abs(Math.trunc(Number(raw.look) || 0)) % 8, ...(Number(raw.fresh) > 0 ? { fresh: Math.min(2, Math.trunc(Number(raw.fresh))) } : {}) };
+  return { name: plain(raw.name, 14) || 'Tourist', look: nth(raw.look, 8), ...(Number(raw.fresh) > 0 ? { fresh: Math.min(2, Math.trunc(Number(raw.fresh))) } : {}) };
 };
 
 const BOT_NAMES = ['Gary', 'Linda', 'Kevin', 'Brenda', 'Todd', 'Susan', 'Craig', 'Pam'];
@@ -358,7 +356,7 @@ export class Lobby {
       return this.tell(peer, { t: 'old', playing: !!this.host });
     }
     const member = cleanMember(message.member);
-    const key = text(message.key, 32) || peer;
+    const key = plain(message.key, 32) || peer;
     const known = this.guests.get(peer);
     if (message.rest === true) {
       // Not a word about who sits where: this could be anybody.
@@ -972,7 +970,7 @@ export class Lobby {
       this.term =this.termOf(message.term) ?? this.term;
       clearTimeout(this.timer);
       clearTimeout(this.successor);
-      this.awaited = text(message.pause, 60);
+      this.awaited = plain(message.pause, 60);
       this.away = (Array.isArray(message.away) ? message.away : []).filter(Number.isInteger).slice(0, 10);
       if (!message.playing) {
         this.guest = this.opening = undefined;

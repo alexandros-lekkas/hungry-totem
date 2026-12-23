@@ -3,10 +3,12 @@ const STORE = 'signs';
 const TWICE = 2;
 let times: Record<string, number> = {};
 try {
-  times = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, number>;
+  const kept: unknown = JSON.parse(localStorage.getItem(STORE) ?? '{}');
+  // Whatever was saved, by us or not.
+  if (kept && typeof kept === 'object') times = Object.fromEntries(Object.entries(kept).filter(([, n]) => Number.isFinite(n)));
 } catch { /* Then they show again. */ }
 
-export const knows = (what: string): boolean => (times[what] ?? 0) >= TWICE;
+export const knows = (what: string): boolean => Object.hasOwn(times, what) && times[what] >= TWICE;
 
 export function did(what: string): void {
   if (knows(what)) return;

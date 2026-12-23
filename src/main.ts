@@ -32,6 +32,7 @@ import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
 import { Bargain } from './render/weight';
 import { icon, shake, slots } from './ui';
+import { nth, plain } from './safe';
 import { Voice } from './voice';
 import { Away } from './away';
 import { Door } from './reel/door';
@@ -474,7 +475,7 @@ function signs(): void {
 
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = localStorage.getItem('name') ?? '';
-let look = Number(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS)) % LOOKS || 0;
+let look = nth(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS), LOOKS);
 function wear(next: number): void {
   look = (next + LOOKS) % LOOKS;
   localStorage.setItem('look', String(look));
@@ -487,7 +488,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
 });
 
 function member(): Member {
-  const name = nameBox.value.trim();
+  const name = plain(nameBox.value, 14);
   localStorage.setItem('name', name);
   return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}) };
 }

@@ -88,7 +88,7 @@ export class Loading {
   private from = 0;
   private at = 0;
   private burning: Animation[] = [];
-  private took = Number(localStorage.getItem('took')) || 5000;
+  private took = Math.min(120000, Number(localStorage.getItem('took')) || 5000);
 
   constructor() {
     const { card } = this;

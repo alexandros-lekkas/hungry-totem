@@ -11,6 +11,7 @@ import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { knows } from './known';
+import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
@@ -342,7 +343,7 @@ export class Hud {
       const holder = p.role === 'killer' ? undefined : world.players[i.holder];
       const state = i.holder === IN_BOAT ? 'fitted' : holder ? 'carried' : 'missing';
       const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : '';
-      return `<div class="slot ${state}" role="img" aria-label="${i.kind}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
+      return `<div class="slot ${state}" role="img" aria-label="${safe(i.kind)}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
     if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
     // Only when something changes or the boat is close by. The big map has them too.
@@ -632,8 +633,6 @@ function round(p: Player, to: Vec2 & { y: number }): Vec2 & { y: number; round?:
 const signs = () => !!document.querySelector('#signs .cue:not([hidden])');
 
 // --- Words ---------------------------------------------------------------------------------------------
-
-const safe = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function newsIcon(text: string, killer: string): string {
   const part = PART_KINDS.find((k) => text.includes(k));

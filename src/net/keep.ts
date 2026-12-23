@@ -29,6 +29,12 @@ function write(name: string, what: unknown, to = all): void {
   }
 }
 
+/** Somebody else may have written there, or an older version. Only words count, and lists of them. */
+const word = (name: string, from = all) => { const what = read(name, from); return typeof what === 'string' ? what : undefined; };
+const KEY = /^[A-Z]{16}$/;
+const keysIn = (name: string) => { const what = read(name); return Array.isArray(what) ? what.filter((k): k is string => typeof k === 'string' && KEY.test(k)) : []; };
+const ownKey = (name: string) => { const key = word(name, tab); return key && KEY.test(key) ? key : undefined; };
+
 /** Takes the lock on a key for as long as this page lives. */
 const held = new Set<string>();
 async function take(key: string, wait: number, steal = false): Promise<boolean> {
@@ -51,21 +57,21 @@ async function take(key: string, wait: number, steal = false): Promise<boolean> 
 /** This tab's key for a room: its own from before, or that of a tab which is gone, or a new one. */
 export async function claimKey(code: string): Promise<string> {
   const name = `keys ${code}`;
-  const mine = read<string>(name, tab);
+  const mine = ownKey(name);
   // The page before a reload may hold it a moment longer. A copied tab was not reloaded, so then it is surely mine.
   const again = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
   let key = mine && (await take(mine, 1500, again && !held.has(mine))) ? mine : undefined;
-  for (const old of read<string[]>(name) ?? []) if (!key && old !== mine && (await take(old, 0))) key = old;
+  for (const old of keysIn(name)) if (!key && old !== mine && (await take(old, 0))) key = old;
   return key ? note(code, key) : newKey(code);
 }
 
 /** This browser has been in that room before. */
-export const knowsRoom = (code: string) => !!read(`keys ${code}`, tab) || !!read(`keys ${code}`);
+export const knowsRoom = (code: string) => !!ownKey(`keys ${code}`) || !!keysIn(`keys ${code}`).length;
 
 function note(code: string, key: string): string {
   const name = `keys ${code}`;
   write(name, key, tab);
-  write(name, [key, ...(read<string[]>(name) ?? []).filter((k) => k !== key)].slice(0, 8));
+  write(name, [key, ...keysIn(name).filter((k) => k !== key)].slice(0, 8));
   return key;
 }
 
@@ -80,7 +86,7 @@ export function newKey(code: string): string {
 
 const ROOM = 'room';
 export const keepMatch = (code: string, key: string, match: string | undefined) => write(`match ${code} ${key}`, match);
-export const keptMatch = (code: string, key: string) => read<string>(`match ${code} ${key}`);
+export const keptMatch = (code: string, key: string) => word(`match ${code} ${key}`);
 /** Written down so long ago that a friend may run the match by now. */
 export function longAgo(code: string, key: string): boolean {
   try {
@@ -118,7 +124,7 @@ export function setRoomSecret(own: string | undefined): void {
 
 /** Did this tab, or the one it stands in for, make the room? Then the key pair is back where proof.ts looks for it. */
 export function isHost(code: string, key: string): boolean {
-  const own = read<string>(`own ${code} ${key}`);
+  const own = word(`own ${code} ${key}`);
   try {
     if (own) sessionStorage.setItem(ROOM, own);
     return !!own;
@@ -136,4 +142,4 @@ export function forgetRoom(code: string, key: string): void {
 
 /** The room this browser was last playing in, for the button on the menu. */
 export const remember = (code: string | undefined) => write('last room', code);
-export const lastRoom = () => read<string>('last room');
+export const lastRoom = () => { const code = word('last room'); return code && /^[A-Z]{5}$/.test(code) ? code : undefined; };
