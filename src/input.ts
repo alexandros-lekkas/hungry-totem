@@ -304,6 +304,8 @@ export class Controls {
     const on = (...codes: string[]) => codes.some((c) => this.down.has(c));
     const tapped = (code: string) => this.taps.has(code);
     const input = idleInput(this.yaw + (this.first ? 0 : this.lead.yaw));
+    // Paused too: a musket that is lit still goes off where it was aimed.
+    input.pitch = this.pitch + (this.first ? 0 : this.lead.pitch);
     const stick = this.fingers?.stick ?? { x: 0, y: 0, run: false };
     if (this.active) {
       const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) - stick.y - pad.y;
@@ -323,7 +325,6 @@ export class Controls {
       for (let n = 1; n < 10; n++) if (tapped(`Digit${n}`)) input.emote = n;
       input.emote ||= this.emote;
       input.grab = on('Grab', 'KeyQ');
-      input.pitch = this.pitch + (this.first ? 0 : this.lead.pitch);
       input.first = this.first;
     }
     this.emote = 0;

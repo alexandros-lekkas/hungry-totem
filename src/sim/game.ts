@@ -270,6 +270,9 @@ export class Game {
   private bruises = new Map<number, { count: number; left: number }>();
   /** Who was already shoved since the last blow that hurt them. */
   private shoved = new Set<number>();
+  /** Seconds since any person did anything, and where each last looked. */
+  private untouched = 0;
+  private looked = new Map<number, number>();
   private steady = new Map<number, number>();
   /** Hands that let go and have not been opened since. They do not grab again straight away. */
   private spent = new Set<number>();
@@ -493,6 +496,10 @@ export class Game {
   /** Advance one player by one input. Kept apart from step() so late inputs can catch up. */
   drive(p: Player, input: Input): void {
     p.here ||= input.here;
+    // The view sways a little by itself.
+    const turned = Math.abs(input.yaw - (this.looked.get(p.id) ?? Infinity)) > 0.02;
+    if (turned) this.looked.set(p.id, input.yaw);
+    if (!p.bot && (turned || input.mx || input.mz || input.jump || input.use || input.tapUse || input.act || input.grab || input.feed || input.drop || input.lantern || input.emote)) this.untouched = 0;
     const falling = p.vy;
     const pose = p.pose;
     const tapped = input.jump && !p.jumpHeld;
@@ -624,7 +631,8 @@ export class Game {
       if (this.overdue > 60 || (w.sailing <= TICK && w.players.some((p) => p.status === 'up' && this.aboard(p)))) this.sail();
     } else this.overdue = 0;
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
-    if (playing.length === 0 && w.phase === 'play') this.finish();
+    this.untouched += dt;
+    if ((playing.length === 0 || this.deserted) && w.phase === 'play') this.finish();
     this.story.step(dt);
   }
 
@@ -1682,6 +1690,13 @@ export class Game {
   /** How much of the boat is mended, 0 to 1. */
   private get fitted(): number {
     return this.parts.filter((i) => i.holder === IN_BOAT).length / this.parts.length;
+  }
+
+  /** After 20 minutes in which nobody has pressed a key or looked round for the last 5. Whoever only watches has none to press. */
+  private get deserted(): boolean {
+    const { time, players, lesson } = this.world;
+    const people = players.filter((p) => !p.bot);
+    return time > 1200 && this.untouched > 300 && !lesson && people.length > 0 && people.every((p) => p.status === 'up' || p.status === 'down');
   }
 
   private aboard(p: Player): boolean {

@@ -92,6 +92,30 @@ describe('keys and mouse', () => {
     c.unlock();
     expect([c.read().drop, c.read().drop]).toEqual([true, false]);
   });
+  it('lets go of everything when the mouse is lost in the middle of a match, and still looks where it looked', async () => {
+    const { c, seen } = await start();
+    fire('mousemove', { movementX: 100, movementY: 60 });
+    const { yaw, pitch } = c.read();
+    expect(pitch).not.toBe(0);
+    for (const k of ['KeyW', 'ShiftLeft', 'KeyE', 'Space']) key('keydown', k);
+    fire('mousedown', { button: 0 });
+    // Escape, another window, or the browser's own idea.
+    doc.exitPointerLock();
+    expect(seen.at(-1)).toBe(false);
+    for (const i of [c.read(), c.read()]) expect(i).toMatchObject({ mx: 0, mz: 0, sprint: false, jump: false, use: false, tapUse: false, act: false, yaw, pitch });
+    // Moving the free mouse over the menu turns nothing, and keys pressed there do nothing.
+    fire('mousemove', { movementX: 100, movementY: 60 });
+    key('keydown', 'KeyW');
+    expect([Math.hypot(c.read().mx, c.read().mz), c.read().yaw, c.read().pitch]).toEqual([0, yaw, pitch]);
+    // Back in: nothing goes on by itself, and a fresh key works at once.
+    await c.lock();
+    expect(seen.at(-1)).toBe(true);
+    const back = c.read();
+    expect(Math.hypot(back.mx, back.mz)).toBe(0);
+    expect(back).toMatchObject({ sprint: false, act: false, yaw, pitch });
+    key('keydown', 'KeyW');
+    expect(Math.hypot(c.read().mx, c.read().mz)).toBeCloseTo(1);
+  });
   it('is no faster on the diagonal', async () => {
     const { c } = await start();
     key('keydown', 'KeyW');

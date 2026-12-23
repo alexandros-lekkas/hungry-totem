@@ -1,7 +1,8 @@
 /**
  * Leaving at bad moments and coming back, in real browsers: a host in Chrome, a friend in Chrome and one in Firefox.
- *   node tools/rejoin.mjs [guest|firefox|host|gone|night ...] --dist dir [--pictures dir] [--public]
+ *   node tools/rejoin.mjs [guest|firefox|host|gone|night|end ...] --dist dir [--pictures dir] [--public] [--blind]
  * It prints one line for each time: who, how, at which moment, how long until they play again, and what was not as before.
+ * --blind draws no picture of the island in Chrome either, for a machine whose graphics card is taken.
  * --public goes through the real relays. Otherwise the script introduces the browsers itself, 40 to 240 ms late.
  */
 import { existsSync } from 'node:fs';
@@ -56,7 +57,7 @@ async function page(b, path = '') {
 async function person(name, kind, path = '') {
   const b = { name, kind, c: await context(kind) };
   await b.c.addInitScript((n) => { try { localStorage.setItem('name', n); } catch { /* An error page. */ } }, name);
-  if (kind === 'firefox') await b.c.addInitScript(blind);
+  if (kind === 'firefox' || args.includes('--blind')) await b.c.addInitScript(blind);
   await page(b, path);
   await until(b, () => document.body.dataset.up, null, 60000);
   return b;
@@ -81,7 +82,7 @@ const blind = () => {
     Object.assign(f().stage, { render: () => false, show() {}, spots: () => [] });
   } });
 };
-const shown = (b) => b.kind === 'firefox' ? until(b, () => window.game().session, null, 60000) : until(b, () => window.game().session && window.game().view.ready && document.querySelector('#menu').hidden && document.querySelector('#card').hidden, null, 60000);
+const shown = (b) => b.kind === 'firefox' || args.includes('--blind') ? until(b, () => window.game().session, null, 60000) : until(b, () => window.game().session && window.game().view.ready && document.querySelector('#menu').hidden && document.querySelector('#card').hidden, null, 60000);
 async function start(all, night = false) {
   await all[0].p.evaluate((n) => { const l = window.game().lobby; l.taught = !n; l.start(5, n); }, night);
   for (const b of all) await until(b, () => window.game().session, null, 60000);
@@ -227,6 +228,53 @@ const DO = {
       if (note) { wrong++; break; }
     }
     await close(all);
+  },
+  /** The host's page dies right after the end, before it was written down, and comes back: the match goes on and nobody is left with the results. */
+  async end() {
+    const host = await person('Hanna', 'chrome');
+    await host.p.click('#host');
+    host.code = await code(host);
+    const friend = await person('Carl', 'chrome', `#${host.code}`);
+    await until(host, () => window.game().lobby.guests.size === 1, null, 60000);
+    await start([host, friend]);
+    for (const b of [host, friend]) await shown(b);
+    await calm(host);
+    await nap(3000);
+    const look = (b) => b.p.evaluate(() => ({ phase: window.game().session?.world.phase, time: Math.round(window.game().session?.world.time * 10) / 10, results: !document.querySelector('#end').hidden, hud: !document.querySelector('#hud').hidden }));
+    // Just after the match was written down, so that the end is not.
+    await host.p.evaluate(() => new Promise((done) => {
+      const { on } = window.game().lobby;
+      const keep = on.keep;
+      on.keep = (pack) => {
+        keep(pack);
+        // The page dies before the next time.
+        on.keep = () => undefined;
+        window.game().session.game.world.phase = 'over';
+        done();
+      };
+    }));
+    await until(friend, () => !document.querySelector('#end').hidden, null, 5000);
+    const before = await look(friend);
+    if (opt('pictures')) await friend.p.screenshot({ path: join(opt('pictures'), 'end-before.png') });
+    await kill(host.p);
+    const from = Date.now();
+    let note = '';
+    await page(host, `#${host.code}`);
+    try {
+      await until(host, () => window.game?.()?.session && window.game().lobby.guests.size === 1, null, 40000);
+      await until(friend, () => window.game().session && !window.game().lobby.awaited, null, 40000);
+    } catch (error) { note = ` FAILED ${String(error).slice(0, 120)}`; }
+    const time = Date.now() - from;
+    await nap(9000);
+    const [h, f] = [await look(host), await look(friend)];
+    if (opt('pictures')) await friend.p.screenshot({ path: join(opt('pictures'), 'end-after.png') });
+    console.log('friend before', JSON.stringify(before), '\nhost after', JSON.stringify(h), '\nfriend after', JSON.stringify(f));
+    if (h.phase !== 'play') note += ' the match did not go on: this run proves nothing';
+    else if (f.results || !f.hud || f.phase !== 'play') note += ' the friend is left with the results';
+    if (note) wrong++;
+    rows.push(['host', 'crash', 'right after the end', time, '', note]);
+    console.log(note ? 'BAD ' : 'ok  ', ...rows.at(-1));
+    await close([host, friend]);
   },
   async night() {
     const all = await room();
