@@ -119,6 +119,9 @@ export type GameEvent =
   | { type: 'end'; lines: string[]; last: string; acts?: Act[] };
 /** Only the killer is told of a 'reveal'. */
 export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot';
+/** How hard a blow shoves somebody it cannot hurt yet, m/s. */
+const SHOVED = 5;
+
 export type SoundName =
   | 'hit' | 'swing' | 'throw' | 'thud' | 'eat' | 'yell' | 'pickup' | 'install'
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
@@ -264,6 +267,8 @@ export class Game {
   private flung = new Map<number, { by: number; left: number }>();
   /** Punches the killer has taken lately, and how long it cannot be knocked over again. */
   private bruises = new Map<number, { count: number; left: number }>();
+  /** Who was already shoved since the last blow that hurt them. */
+  private shoved = new Set<number>();
   private steady = new Map<number, number>();
   /** Hands that let go and have not been opened since. They do not grab again straight away. */
   private spent = new Set<number>();
@@ -1215,9 +1220,9 @@ export class Game {
   }
 
   private hurt(p: Player, by: Player): void {
-    if (p.safe > 0) return;
     const w = this.world;
     const d = dist(p, by) || 1;
+    if (p.safe > 0) return this.graze(p, (p.x - by.x) / d, (p.z - by.z) / d);
     if (this.totem.holder === p.id && w.belly >= BITE) {
       // Nobody hits whoever feeds it.
       w.belly = 10;
@@ -1227,12 +1232,35 @@ export class Game {
       return;
     }
     p.safe = 2.6;
+    this.shoved.delete(p.id);
     this.topple(p, 0.95, ((p.x - by.x) / d) * 9.5, 5.2, ((p.z - by.z) / d) * 9.5);
     this.flung.set(p.id, { by: by.id, left: 0.8 });
     this.sound('hit', p);
     // With this many to hunt he has to be worse to be feared at all.
     if (w.bloodMoon && w.players.length >= MAUL_FROM) p.hp = Math.max(1, p.hp - 1);
     this.wound(p);
+  }
+
+  /**
+   * Whoever was hit a moment ago loses no second heart, but no blow goes through anybody: it thumps, and once it shoves them on.
+   * Only ever the way they already run, or straight away from him if they stand; never towards him, into water or off an edge.
+   */
+  private graze(p: Player, x: number, z: number): void {
+    this.sound('punch', p);
+    if (this.shoved.has(p.id) || p.limp > 0 || p.stun > 0 || !p.grounded || p.pose === Pose.swim) return;
+    const v = Math.hypot(p.vx, p.vz);
+    if (v > 0.5) {
+      if (p.vx * x + p.vz * z < 0) return;
+      [x, z] = [p.vx / v, p.vz / v];
+    }
+    for (const m of [0.3, 0.6, 0.9, 1.2]) {
+      const at = { x: p.x + x * m, z: p.z + z * m };
+      const y = floorAt(at.x, at.z, p.y, 0.3).y;
+      if (Math.abs(y - p.y) > 0.4 || y < 0.3 || !clearLine(p, at)) return;
+    }
+    this.shoved.add(p.id);
+    p.vx += x * SHOVED;
+    p.vz += z * SHOVED;
   }
 
   /** One heart less. */

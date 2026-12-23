@@ -410,7 +410,7 @@ export class Foley {
       // His own he hears as everybody hears their own: one foot and hardly the other, and less the longer he walks.
       const own = mine ? gait.step(now, ground, run, true, false).gain : 0;
       // Through your own boots it would drown out the prey you are listening for.
-      mix.play(`boot-${ground}`, { ...spot, gain: (mine ? own * 0.27 : side * (0.75 + run * 0.1) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
+      mix.play(`boot-${ground}`, { ...spot, gain: (mine ? own * 0.27 : side * (0.68 - run * 0.02) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
       // At a run only two steps of three, each a little different, or one squeak becomes the only thing you hear.
       if (mine ? steps % 3 === 0 : run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
       if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2) mix.play('wade', { ...spot, gain: side * (0.4 + 0.6 * deep) * (0.6 + 0.5 * run) * (mine ? 0.5 : 1), rate: rate * 0.78 }); }

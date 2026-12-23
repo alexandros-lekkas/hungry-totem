@@ -553,7 +553,8 @@ export class Sound {
 
   /** A short tune for something that just happened to you. */
   private sting(name: string, wait = 0, bus: 'music' | 'ui' = 'music'): void {
-    const v = this.mix!.play(name, { bus, wait });
+    // Fifteen decibels over the night made people reach for the volume.
+    const v = this.mix!.play(name, { bus, wait, gain: bus === 'music' ? 0.7 : 1 });
     this.stings = this.stings.filter((s) => !s.over);
     if (v) this.stings.push(v);
   }

@@ -100,6 +100,8 @@ interface Remote {
   paid: number;
   /** The shortest the queue has been lately: what is left over even then only adds delay. */
   spare: number;
+  /** How many moments he was taken to stand still while his keys were on their way. He may have them back. */
+  owed: number;
   sent: Map<number, Frame>;
   got: number;
   n: number;
@@ -118,6 +120,7 @@ const LATE_MOST = 20;
 /** How long before the newest news he has the picture is, about. See Playback. */
 const LATE = 2;
 const QUEUE_MOST = 60;
+const OWED_MOST = 60;
 
 /** Runs the real match. Used for practice and by whoever hosts. */
 export class HostSession implements Session {
@@ -166,7 +169,7 @@ export class HostSession implements Session {
 
   private connect(peer: string, seat: number): void {
     // No credit to begin with: asking for the place again and again would be a way to run faster.
-    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: 0, credit: 0, paid: performance.now(), spare: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
+    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: 0, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
   }
 
   /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
@@ -298,14 +301,21 @@ export class HostSession implements Session {
     remote.credit = Math.min(remote.credit + (now - remote.paid) / TICK_MS, QUEUE_MOST);
     remote.paid = now;
     // Normally one input per tick. More when a slow connection delivered a clump, or to work off a delay.
-    // Keys that came after he had been taken to stand still find their moments gone, and would keep him late for the rest of the match. So
-    // now and then one is left out, never one that presses something.
-    if (remote.spare > 1 && remote.credit < 2 && this.ticks % 5 === 0 && queue.length > 2 && queue[0][5] === queue[1][5]) {
+    // Keys that came after he had been taken to stand still find their moments gone, and would keep him late for the rest of the match. He gets
+    // back the moments he stood, a few at a time. For more than that a key is left out, never one that presses something, and while he runs
+    // only if he is far behind: his own screen has taken that step already, and would jump back.
+    const late = remote.spare > 1 && remote.credit < 2 && queue.length > 2;
+    const back = late && remote.owed > 0 && this.ticks % 4 === 0;
+    if (back) {
+      remote.owed--;
+      remote.credit++;
+      remote.spare--;
+    } else if (late && !remote.owed && this.ticks % 5 === 0 && queue[0][5] === queue[1][5] && ((!queue[0][1] && !queue[0][2]) || (remote.spare > 7 && this.ticks % 20 === 0))) {
       remote.last = queue.shift()![0];
       remote.spare--;
     }
     const spare = this.ticks % 20 === 0 && remote.spare > 1;
-    for (let n = queue.length > 10 || spare ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
+    for (let n = queue.length > 10 || spare || back ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
       const next = queue.shift()!;
       remote.last = next[0];
       remote.credit--;
@@ -315,6 +325,7 @@ export class HostSession implements Session {
     }
     remote.spare = this.ticks % 20 === 0 ? queue.length : Math.min(remote.spare, queue.length);
     if (remote.quiet > STILL_AFTER && !queue.length && !p.bot) {
+      if (remote.credit >= 1) remote.owed = Math.min(remote.owed + 1, OWED_MOST);
       remote.credit = Math.max(0, remote.credit - 1);
       this.game.drive(p, idleInput(p.aim));
     }

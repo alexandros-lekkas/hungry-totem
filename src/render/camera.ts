@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
-import { HIDING_SPOTS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { HIDING_SPOTS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { Pose, RUNS } from '../sim/move';
@@ -156,6 +156,8 @@ export class Eye {
   /** The same for your own head, when there is hardly room behind you. */
   private duck = 0;
   private capped = false;
+  /** 1 with somebody within the killer's reach. */
+  private strike = 0;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
   private cramp = 0;
   private dodged = { o: undefined as Solid | undefined, way: 1 };
@@ -325,11 +327,18 @@ export class Eye {
     const swing = caged ? 0 : lock ? wrap(Math.atan2(lock.x - this.front.x, lock.z - this.front.z) - Math.atan2(lock.x - p.x, lock.z - p.z)) : this.swing;
     this.swing = fresh || this.square < 0.01 ? swing : this.swing + wrap(swing - this.swing) * ease(8, dt);
     this.square = clamp(fresh ? 0 : this.square + ((lock || caged ? 1 : -1) * dt) / 0.45, 0, 1);
+    let [at, prey] = [9, undefined as Player | undefined];
+    if (big) for (const o of world.players) {
+      const d = hypot(o.x - p.x, o.z - p.z);
+      if (o !== p && d < min(at, 4.6) && o.hiding < 0 && (o.status === 'up' || o.status === 'down') && sin(pose.yaw) * (o.x - p.x) + cos(pose.yaw) * (o.z - p.z) > 0.3 && clearLine(p, o)) [at, prey] = [d, o];
+    }
+    // Within reach of somebody in the open it comes nearer and further out, or his own back would be all that is there.
+    this.strike = glide(this.strike, lying || hides ? 0 : smooth((4.4 - at) / 1.6) * (1 - this.indoors), 3.5);
     const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
-    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent));
+    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - 0.18 * this.strike));
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
-    const wide = hides ? 0 : lying ? 0.3 : (big ? (world.killerLook === 'clown' ? 1.7 : 1.45) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
+    const wide = hides ? 0 : lying ? 0.3 : (big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     let beside = min(wall, wide);
     // Past a big trunk at your side it goes over behind you before that is where the camera is.
@@ -359,11 +368,12 @@ export class Eye {
     const plain = eye.y;
     eye.y = this.over(eye, time);
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
-    const at = big ? min(9, ...world.players.filter((o) => o !== p && o.hiding < 0 && (o.status === 'up' || o.status === 'down') && sin(pose.yaw) * (o.x - p.x) + cos(pose.yaw) * (o.z - p.z) > 0.3).map((o) => hypot(o.x - p.x, o.z - p.z))) : 9;
     this.bow = glide(this.bow, lying || hides ? 0 : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
     // Squeezed against a wall it nods until head and shoulders are in the picture. A cap at the lower edge is nobody.
-    const under = Math.atan2(eye.y - base - (p.pose === Pose.low ? 0.75 : 1.25), max(0.15, (p.x - eye.x) * sin(pose.yaw) + (p.z - eye.z) * cos(pose.yaw)));
-    this.duck = glide(this.duck, big || lying || hides || p.pose === Pose.swim || this.near ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, 0.44), this.near ? 2.5 : 7);
+    // The killer nods to whoever stands before him.
+    const [who, high] = prey ? [prey, prey.y + (prey.status === 'down' ? 0.3 : 0.8)] : [p, base + (p.pose === Pose.low ? 0.75 : 1.25)];
+    const under = Math.atan2(eye.y - high, max(0.15, (who.x - eye.x) * sin(pose.yaw) + (who.z - eye.z) * cos(pose.yaw)));
+    this.duck = glide(this.duck, (big && !prey) || lying || hides || p.pose === Pose.swim || (this.near && !big) ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, big ? 0.6 : 0.44), this.near && !big ? 2.5 : 7);
     const low = under - this.tilt - this.bow - this.duck;
     // Where not even that helps it is better not there at all for a moment.
     this.capped = !big && !lying && !hides && p.pose !== Pose.swim && low > this.camera.fov * (this.capped ? 0.0086 : 0.0095);
@@ -376,6 +386,7 @@ export class Eye {
     if (this.square) {
       eye.lerp(this.front, smooth(this.square));
       this.free(this.front, eye, p, skip);
+      if (skip.length && !this.clear(eye.x, eye.y, eye.z, NONE)) this.out(eye);
     }
     // Lockers stand against walls, so there is no room behind you: you look out through the doors. Whoever turns round
     // sees the locker from the front.
