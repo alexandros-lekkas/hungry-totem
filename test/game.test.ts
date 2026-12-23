@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BITE, BLEED_TIME, BOAT_REACH, BREATH, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
+import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
 import {
   BOAT, CAMP, DECOR, DOCK, EDGE, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SOLIDS,
   buildIsland, clearLine, dist, floorAt, isBlocked, landHeight, pierPoint, shoreRadius, sizeFor,
@@ -424,6 +424,40 @@ describe('tricks', () => {
     expect(heard(game, 'cough')).toBe(0);
     run(game, 2);
     expect(heard(game, 'cough')).toBe(1);
+  });
+
+  it('a breather in a bush is free, a long stay ends in loud fits that lead him to the place', () => {
+    const { game, a } = facing('clown', 9);
+    // Nobody else about, and the totem not helping him either.
+    game.killer!.limp = 99;
+    (game as unknown as { tickStalls: () => void }).tickStalls = () => undefined;
+    const sit = (seconds: number, hiding = 0) => {
+      const got = { coughs: 0, fits: 0, marks: [] as number[] };
+      a.hiding = hiding;
+      for (let t = 0; t < seconds / TICK; t++) {
+        a.hp = 3;
+        run(game, TICK);
+        for (const e of game.events.splice(0)) {
+          if (e.type === 'sound' && e.name === 'cough') got.coughs++;
+          if (e.type === 'sound' && e.name === 'fit') got.fits++;
+          if (e.type === 'ping' && e.why === 'cough') got.marks.push(Math.round(dist(e, a)));
+        }
+      }
+      return got;
+    };
+    const short = sit(25);
+    expect(short.coughs).toBeGreaterThan(0);
+    expect([short.fits, short.marks]).toEqual([0, []]);
+    sit(25, -1);
+    expect(sit(STALE - 5)).toMatchObject({ fits: 0, marks: [] });
+    // Out for a moment does not start it over.
+    sit(1, -1);
+    const long = sit(92);
+    expect(long.marks.slice(0, 5)).toEqual([...CLOSER, 0]);
+    expect(long.fits).toBe(long.marks.length);
+    // Away for as long as it takes to breathe freely, it begins from the start.
+    sit(STALE + 10, -1);
+    expect(sit(STALE + 6).marks).toEqual([CLOSER[0]]);
   });
 
   it('the blood moon brings back the dead, once, away from the killer', () => {

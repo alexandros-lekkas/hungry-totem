@@ -61,7 +61,7 @@ const PROP: Table<Prop> = { kind: TEXT, x: 100, y: 100, z: 100, q: TURN };
 /** Who hears about what happened. */
 const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, over: boolean) => boolean> = {
   tip: (e, viewer) => !!viewer && e.to === viewer.id,
-  ping: (e, viewer) => e.why !== 'reveal' || viewer?.role === 'killer',
+  ping: (e, viewer) => (e.why !== 'reveal' && e.why !== 'cough') || viewer?.role === 'killer',
   sound: () => true,
   news: () => true,
   hook: () => true,

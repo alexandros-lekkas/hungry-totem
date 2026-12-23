@@ -119,7 +119,7 @@ export type GameEvent =
   /** Only once the match is over. */
   | { type: 'end'; lines: string[]; last: string; acts?: Act[] };
 /** Only the killer is told of a 'reveal'. */
-export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot';
+export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough';
 /** How hard a blow shoves somebody it cannot hurt yet, m/s. */
 const SHOVED = 5;
 
@@ -129,7 +129,7 @@ export type SoundName =
   | 'rattle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack'
-  | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
+  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -183,6 +183,11 @@ const HUNGER_TIME = 270;
 export const BITE = 50;
 /** How long someone can hide before they cough. */
 export const BREATH = 18;
+/** Somebody who has hidden for this long has a loud fit of coughing that the killer hears, and again after so many seconds. A breather is free, a stay is not. */
+export const STALE = 45;
+const AGAIN = 14;
+/** How far off his mark lies, fit after fit, in metres. In the end it is the place itself. */
+export const CLOSER = [10, 6, 3, 0];
 export const SNARE_TIME = 3;
 const HOOK_WINDUP = 0.55;
 /** The hook flies where he looked this long before letting go. */
@@ -256,6 +261,9 @@ export class Game {
   private hook?: { aim: number };
   /** How long each player has been hiding, and running with a part. */
   private breath = new Map<number, number>();
+  private stay = new Map<number, number>();
+  /** How many fits each has had in this stay. */
+  private fits = new Map<number, number>();
   private rattle = new Map<number, number>();
   private sinceHit = 0;
   private yellClock = 0;
@@ -681,7 +689,20 @@ export class Game {
     // Nobody can hold their breath for ever.
     const held = p.hiding >= 0 ? (this.breath.get(p.id) ?? 0) + dt : 0;
     this.breath.set(p.id, held >= BREATH ? BREATH - 5 : held);
-    if (held >= BREATH) this.sound('cough', p);
+    // Getting out for a moment does not help: it wears off as slowly as it came.
+    const stay = Math.max(0, (this.stay.get(p.id) ?? 0) + (p.hiding >= 0 ? dt : -dt));
+    this.stay.set(p.id, stay);
+    if (stay <= 0) this.fits.delete(p.id);
+    if (held >= BREATH) {
+      const loud = stay >= STALE && p.role !== 'killer' && this.world.killerWait <= 0;
+      this.sound(loud ? 'fit' : 'cough', p);
+      if (loud) {
+        const n = this.fits.get(p.id) ?? 0;
+        this.fits.set(p.id, n + 1);
+        this.stay.set(p.id, STALE - AGAIN);
+        this.smell(p, CLOSER[Math.min(n, CLOSER.length - 1)], 'cough');
+      }
+    }
     // Two carry a battery better than one.
     if (p.role === 'killer') {
       this.prowl.step(this.world, p, dt);
@@ -1212,10 +1233,9 @@ export class Game {
   }
 
   /** The killer learns roughly where someone is. */
-  smell(q: Player): void {
+  smell(q: Player, off = 3 + this.rng() * 7, why: PingWhy = 'reveal'): void {
     const a = this.rng() * Math.PI * 2;
-    const off = 3 + this.rng() * 7;
-    this.ping({ x: q.x + Math.cos(a) * off, z: q.z + Math.sin(a) * off }, 'reveal');
+    this.ping({ x: q.x + Math.cos(a) * off, z: q.z + Math.sin(a) * off }, why);
   }
 
   // --- Fighting --------------------------------------------------------------

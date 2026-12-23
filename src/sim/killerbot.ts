@@ -1,6 +1,6 @@
 /** How a computer killer hunts: looks, listens, creeps up, chases, loses people and gives up. */
 import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
-import { ON_GROUND, isPart, type GameEvent, type Player } from './game';
+import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
 import { STANDS } from './bored';
 import { angleBetween, reach, runs } from './move';
@@ -57,7 +57,7 @@ export class KillerBrain implements Brain {
   private route: Vec2[] = [];
   /** Hiding spots to look into, or places to look around, after losing someone. */
   private checks: { at: Vec2 & { y?: number }; spot: number }[] = [];
-  private noise?: { x: number; z: number; time: number; loud: number };
+  private noise?: { x: number; z: number; time: number; loud: number; bush?: boolean };
   private shunned?: { x: number; z: number; until: number };
   private boatUntil = 0;
   private scolded = 0;
@@ -93,9 +93,11 @@ export class KillerBrain implements Brain {
       if (e.why === 'boat' && this.now < this.boatUntil && this.bots.game.world.engine <= 0) return;
       // It has just been there, or it does not feel like it.
       // Nor does it cross the whole island for a rumour.
-      if (e.why !== 'boat' && (this.now < this.deaf || bots.chance(dist(e, this.p) > 85 ? 0.5 : 0.15))) return;
+      const bush = e.why === 'cough';
+      // A loud fit close by he never lets pass.
+      if (e.why !== 'boat' && !(bush && dist(e, this.p) < 30) && (this.now < this.deaf || bots.chance(dist(e, this.p) > 85 ? 0.5 : 0.15))) return;
       this.deaf = this.now + bots.range(12, 28);
-      this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
+      this.noise = { x: e.x, z: e.z, time: this.now, loud: 3, bush };
       return;
     }
     if (e.type === 'shot') {
@@ -483,7 +485,9 @@ export class KillerBrain implements Brain {
       return this.quit();
     }
     o.to = next.at;
-    o.stop = next.spot >= 0 ? 1.35 : this.waits ? 0.45 : 1.4;
+    // Of two bushes side by side the hand goes to the nearer one: right up to the one he means.
+    const beside = next.spot >= 0 && ![-1, next.spot].includes(nearestSpot(p));
+    o.stop = beside ? 0.3 : next.spot >= 0 ? 1.35 : this.waits ? 0.45 : 1.4;
     o.run = this.now - this.since < 2.2;
     if (this.body.lost) {
       this.body.lost = false;
@@ -491,7 +495,7 @@ export class KillerBrain implements Brain {
       return;
     }
     if (next.spot >= 0 && dist(p, next.at) < 5) o.look = angleTo(p, next.at);
-    if (next.spot >= 0 && reach(p, HIDING_SPOTS[next.spot]) < 1.95) {
+    if (next.spot >= 0 && !beside && reach(p, HIDING_SPOTS[next.spot]) < 1.95) {
       if (!this.pause) this.pause = this.now + 0.55;
       this.body.halt();
       if (this.now < this.pause) return;
@@ -555,6 +559,11 @@ export class KillerBrain implements Brain {
     if (dist(this.p, BOAT) < 12) this.boatUntil = this.now + 45;
     this.noise = undefined;
     this.haunt = undefined;
+    if (n.bush) {
+      // Somebody coughs in there, about here. Which one it is he does not know.
+      this.checks = HIDING_SPOTS.map((at, spot) => ({ at, spot, d: dist(at, n) })).filter((s) => s.d < 12).sort((a, b) => a.d - b.d).slice(0, 2);
+      if (this.checks.length) return this.be('search', 14);
+    }
     this.be('listen', 1.5 + this.bots.rng() * 1.5);
   }
 

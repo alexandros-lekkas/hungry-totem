@@ -185,6 +185,17 @@ export const BANK: Record<string, Recipe> = {
     }
     return x;
   } },
+  fit: { lufs: -19, takes: 2, near: 11, far: 90, make: (rng) => {
+    // It has been held back for too long, and now all of it comes at once.
+    const x = blank(1.9);
+    for (const [t, g, up] of [[0, 0.75, 1], [0.24, 0.9, 1.08], [0.46, 1, 1.18], [0.66, 0.95, 1.12], [1.08, 1, 1.22], [1.34, 0.6, 1]]) {
+      mix(x, grunt(rng, 0.2, 330 * up, 200, 'a', 'y', CHILD, 0.9, 1.4), t, g);
+      mix(x, puff(rng, 620, 4200, 0.002, 0.13), t, 0.5 * g);
+    }
+    // The gasp in between.
+    mix(x, breathe(rng, 0.26, true, 1.2), 0.84, 0.35);
+    return room(x, 0.18, 0.9);
+  } },
   squeak: { lufs: -30, takes: 3, near: 4, far: 22, make: (rng, k) => {
     // A rubber toy pretending to be a bandage.
     const f = [1150, 1290, 1080][k];

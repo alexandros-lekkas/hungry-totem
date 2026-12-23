@@ -483,7 +483,9 @@ export class Sound {
         break;
       case 'moon': this.moonIn = 0.12; this.score.band.sting('moon', 2.3); break;
       case 'rise': mix.play('rise', mine ? { bus: 'music' } : { at }); break;
-      default: mix.play(name, ['punch', 'grab', 'throw', 'cough', 'boo'].includes(name) ? spot : { at });
+      // One can still hope that nobody heard.
+      case 'cough': mix.play('cough', { ...spot, gain: 0.55 }); break;
+      default: mix.play(name, ['punch', 'grab', 'throw', 'fit', 'boo'].includes(name) ? spot : { at });
     }
   }
 

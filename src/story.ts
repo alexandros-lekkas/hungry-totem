@@ -439,7 +439,7 @@ const CAUGHT: Record<KillerLook, string[]> = {
 
 const BIT = ['He\'ll limp. You run. That\'s the whole plan.', 'I bit him. Don\'t get used to it.', 'I bit him for you. That was my lunch. I\'ll want another.', 'He tastes awful. And now I\'m hungry again.', 'You\'re welcome. I\'m empty now. Fix that.'];
 const BITTEN = ['That was my mouth, not my opinion.', 'You put your hand where the food goes.', 'They asked nicely. With food.', 'I bit you. We\'ll get past it.', 'Sorry. Reflex. They feed me.'];
-const COUGHED = ['Everybody heard that. Everybody.', 'You\'d be terrible at being dead.'];
+const COUGHED = 'Everybody heard that. Everybody.';
 const HONKED = ['That was not a bandage.', 'He does that to everyone. It never gets old. You might.'];
 const HONKER = ['Somebody found your little joke.', 'They fell for it. I nearly laughed.'];
 const SNARED = ['That\'s his string. He tied it to find the way home.', 'He knots those himself. He has the evenings.', 'Wriggle. Quickly. He\'s on his way.'];
@@ -977,9 +977,10 @@ export class Story {
         this.toHolder(BIT, 10, {}, 0.6);
         if (killer) this.say(killer.id, BITTEN, 8, {}, 0.6);
       }
-      if (name === 'cough' && here && here.hiding >= 0 && !this.seen.has(`cough${here.id}`)) {
-        this.seen.add(`cough${here.id}`);
-        this.say(here.id, COUGHED, 6, {}, 0.3, 4);
+      if (name === 'fit' && here && here.hiding >= 0 && !this.seen.has(`fit${here.id}`)) {
+        this.seen.add(`fit${here.id}`);
+        // It explains why he comes, so nothing goes before it.
+        this.say(here.id, COUGHED, 12, {}, 0.3, 8);
       }
       const work = name === 'clang' ? CLANG : name === 'pull' ? PULL : undefined;
       if (work && here && !this.seen.has(`${name}${here.id}`)) {

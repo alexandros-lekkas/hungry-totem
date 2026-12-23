@@ -49,7 +49,7 @@ interface Mark extends Vec2 {
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
-const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye' };
+const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', cough: 'noise' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;

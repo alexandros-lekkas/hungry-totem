@@ -87,7 +87,7 @@ const moods = new WeakMap<Player, Mood>();
 /** Whom somebody is helping up: the same one the rules choose. */
 const patient = (world: World, p: Player) => (p.hold > 0 && p.role !== 'killer' && p.status === 'up' ? world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < 2.2) : undefined);
 /** Loud things, and how far off heads turn for them. */
-const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, gatefall: 16, wreck: 16, bars: 13, gate: 10, crack: 11, honk: 18, yell: 18, splash: 11, hit: 14, bounce: 10, thud: 11, punch: 9, cough: 8, unlock: 9, rattle: 8, engine: 9 };
+const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, gatefall: 16, wreck: 16, bars: 13, gate: 10, crack: 11, honk: 18, yell: 18, splash: 11, hit: 14, bounce: 10, thud: 11, punch: 9, cough: 6, fit: 20, unlock: 9, rattle: 8, engine: 9 };
 const noises: { x: number; z: number; far: number; at: number }[] = [];
 /** Everything the match lets people hear also turns heads. */
 export function heard(e: GameEvent): void {

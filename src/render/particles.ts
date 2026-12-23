@@ -346,7 +346,11 @@ const VERTEX = `
       lightWay.x = facing;
     }
     gl_Position = projectionMatrix * mvPosition;
-    if (flat1 && rest.z > 0.5) {
+    if (flat1 && rest.z > 1.5) {
+      // So wide that some of it lies behind the camera: only a depth that stays straight across it is not cut there.
+      gl_Position.z -= 0.008;
+      veil = 1.0;
+    } else if (flat1 && rest.z > 0.5) {
       // As deep as if it were a little nearer, so no wave cuts through it.
       vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 0.25, -0.12), 1.0);
       gl_Position.z = nearer.z / nearer.w * gl_Position.w;

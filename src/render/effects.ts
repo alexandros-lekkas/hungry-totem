@@ -160,6 +160,8 @@ const RAGE_RING = look(Shape.ring, '#ff4a2a', { bright: 1.1, alpha: 0.26, life: 
 const HEART = look(Shape.heart, '#e8443a', { bright: 1.15, size: [0.2, 0.2], lit: 0.1 });
 const LOVE = { ...HEART, life: [0.9, 1.3], size: [0.11, 0.16], grow: 1.3, drag: 0.6, gravity: -0.4 } as Look;
 const COLD_RING = look(Shape.ring, '#9cd0ff', { alpha: 0.4, life: [0.7, 0.8], size: [0.5, 0.5], grow: 7, lit: 0, glow: 0.7 });
+/** A sound that everybody hears, going out over the ground. */
+const OUT_LOUD = look(Shape.ring, '#dfe3e6', { alpha: 0.2, life: [1.7, 1.7], size: [1, 1], grow: 11, lit: 0.45, glow: 0.35, stretch: 2 });
 const CALL = look(Shape.ring, '#ff6a4c', { bright: 0.9, alpha: 0.6, size: [0.5, 0.5], lit: 0.1, glow: 0.4 });
 const WISP = look(Shape.wisp, '#9cd0ff', { alpha: 0.24, life: [1, 1.7], size: [0.14, 0.24], grow: 1.6, lit: 0, glow: 0.6, drag: 1.2, gravity: -0.5 });
 const BREATH = look(Shape.puff, '#8497b4', { alpha: 0.15, life: [1.2, 1.9], size: [0.13, 0.21], grow: 4, drag: 2, gravity: 0.1 });
@@ -368,7 +370,13 @@ export class Effects {
     else if (e.name === 'yell') this.scream(world);
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
     else if (e.name === 'hide') this.rustle(e.x, e.z);
-    else if (e.name === 'cough') for (let i = 0; i < 3; i++) this.crown(STEAM, 3, e.x, y + 0.9, e.z, 0.7, 0.4, 0.9, -1e3, 0.35);
+    else if (e.name === 'cough') this.crown(STEAM, 2, e.x, y + 0.9, e.z, 0.5, 0.3, 0.7, -1e3, 0.3);
+    else if (e.name === 'fit') {
+      // It shakes the whole bush, and one sees how far it goes out: ring after ring, with the coughs.
+      this.rustle(e.x, e.z);
+      for (let i = 0; i < 3; i++) this.crown(STEAM, 4, e.x, y + 0.9, e.z, 1.1, 0.5, 1.2, -1e3, 0.35);
+      for (const wait of [0, 0.46, 1.08]) this.dots.spawn(OUT_LOUD, e.x, y + 0.3, e.z, 0, 0, 0, 1, -1e3, wait);
+    }
     else if (e.name === 'snap') {
       this.crown(DUST, 8, e.x, y + 0.08, e.z, 1.7, 0.6, 1, y, 0.4);
       this.crown(CHIP, 5, e.x, y + 0.1, e.z, 1.2, 2.4, 0.7, y);

@@ -37,6 +37,28 @@ const hold = (g: Game, p: Player) => {
 const tips = (events: GameEvent[], to: number) => events.filter((e): e is Tip => e.type === 'tip' && e.to === to && !e.by);
 
 describe('story', () => {
+  it('says that everybody heard it at the first loud fit of coughing, every time, and not before', () => {
+    for (const seed of [3, 11, 27]) {
+      const { game, events } = told(seed, 130, (g, second) => {
+        g.world.killerWait = 0;
+        const p = g.world.players[2];
+        Object.assign(p, { hp: 3, status: 'up' });
+        if (second >= 40) p.hiding = 0;
+      });
+      const at = events.findIndex((e) => e.type === 'sound' && e.name === 'fit');
+      const quiet = events.slice(0, at).filter((e) => e.type === 'sound' && e.name === 'cough').length;
+      const fits = events.filter((e) => e.type === 'sound' && e.name === 'fit').length;
+      expect([quiet > 0, fits > 1], `match ${seed}`).toEqual([true, true]);
+      // Where it came from is for the killer alone.
+      const mark = events.find((e) => e.type === 'ping' && e.why === 'cough')!;
+      expect(game.world.players.slice(0, 3).map((p) => mayHear(mark, p, game.world)), `match ${seed}`).toEqual([true, false, false]);
+      const lines = tips(events, 2);
+      expect(lines.filter((l) => /heard that/.test(l.text)), `match ${seed}`).toHaveLength(1);
+      // The first thing said to them after it.
+      expect(tips(events.slice(at), 2)[0].text, `match ${seed}`).toMatch(/heard that/);
+    }
+  });
+
   it('tells the same story again for the same match', () => {
     const run = () => told(5, 60, (g) => hold(g, g.world.players[2])).events;
     expect(run()).toEqual(run());
