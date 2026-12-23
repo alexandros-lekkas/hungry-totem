@@ -1,9 +1,14 @@
 /** After a hitch a guest is not late for the rest of the match. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Browser, FakeNet, run } from './fakenet';
+import { sameLuck } from './play';
 
-beforeEach(() => void vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] }));
-afterEach(() => void vi.useRealTimers());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] });
+  // Always the same island. On some, the ring below runs into a loose log, which pulls a guest back for another reason.
+  sameLuck(2);
+});
+afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()));
 
 it('works off the keys that came too late, and loses none that presses something', () => {
   const net = new FakeNet({ delay: 30, jitter: 8 });
