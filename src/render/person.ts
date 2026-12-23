@@ -2,7 +2,7 @@
 import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
-import { Pose } from '../sim/move';
+import { Pose, angleBetween } from '../sim/move';
 import { clamp, floorAt } from '../sim/island';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
@@ -48,7 +48,8 @@ const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, 
 const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE] = Array.from({ length: 11 }, () => vec());
 const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
 const BACK_Q = new THREE.Quaternion();
-const [OVER, AXIS] = [vec(), vec()];
+const [OVER, AXIS, WAS_AT, SKY] = [vec(), vec(), vec(), vec()];
+const WAS_TURN = new THREE.Quaternion();
 const CALM: Mood = { scared: 0 };
 /** The upper bone of each limb. */
 const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
@@ -78,8 +79,12 @@ const GHOST = rimmed(new THREE.MeshStandardMaterial({ color: '#bfe0ff', emissive
 /** Your own body in your own view: it only throws a shadow. */
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
 
+/** Seconds until somebody who fell is turned the way they look. */
+const LAY = 1;
 /** Seconds it takes to slip into a hiding place. */
-const SNEAK = 0.26;
+const SNEAK = 0.34;
+/** And to come out again. */
+const CREEP = 0.42;
 
 export class Person {
   readonly root = new THREE.Group();
@@ -135,11 +140,14 @@ export class Person {
   private climbs = 0;
   private centre = vec();
   private spin = new THREE.Quaternion();
-  private fell = new THREE.Quaternion();
-  private fellY = 0;
+  private loosened = false;
   private up = 9;
   private started = false;
   private sneak = -1;
+  /** Where they hid, and how long ago they began to come out. */
+  private den = { x: 0, y: 0, z: 0 };
+  private out = CREEP;
+  private door = { x: 0, z: 0 };
   private ghost = false;
   private bob = vec();
   private bobWas = vec();
@@ -206,14 +214,21 @@ export class Person {
     dt = Math.min(dt, 0.05);
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.
-      if (this.sneak >= 0) this.motion.restart(p, this.root);
+      if (this.sneak >= 0) this.out = -0.05;
       this.sneak = -1;
     } else {
-      if (this.sneak < 0) this.sneak = this.started ? 0 : SNEAK;
+      if (this.sneak < 0) {
+        this.sneak = this.started ? 0 : SNEAK;
+        Object.assign(this.door, { x: this.centre.x, z: this.centre.z });
+      }
       this.sneak += dt;
+      Object.assign(this.den, { x: p.x, y: p.y, z: p.z });
+      this.out = CREEP;
     }
     const slipping = p.hiding >= 0 && this.sneak < SNEAK && !this.first;
-    const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping);
+    // Friends see them turn round on the way out, all within three pictures: not before that.
+    if (this.out < 0) this.out += dt;
+    const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
     this.root.visible = visible && this.body.ready;
     if (!visible) {
       this.started = false;
@@ -222,10 +237,21 @@ export class Person {
     }
     if (slipping) {
       // Ducks and slips in from where they stood.
-      const k = ease(16, dt);
-      p = { ...p, x: this.centre.x + (p.x - this.centre.x) * k, z: this.centre.z + (p.z - this.centre.z) * k, pose: Pose.low, grounded: true };
+      const k = step(-0.04, SNEAK, this.sneak);
+      const { door } = this;
+      p = { ...p, x: door.x + (p.x - door.x) * k, z: door.z + (p.z - door.z) * k, pose: Pose.low, grounded: true };
       p.vx = (p.x - this.centre.x) / dt;
       p.vz = (p.z - this.centre.z) / dt;
+    }
+    if (this.out < CREEP) {
+      const was = this.out;
+      this.out += dt * (p.limp > 0 ? 3 : 1);
+      if (Math.hypot(p.x - this.den.x, p.z - this.den.z) > 3 || this.first) this.out = CREEP;
+      else {
+        const [a, k] = [step(0, CREEP, was), step(0, CREEP, this.out)];
+        const { den } = this;
+        p = { ...p, x: den.x + (p.x - den.x) * k, z: den.z + (p.z - den.z) * k, vx: p.vx + ((p.x - den.x) * (k - a)) / dt, vz: p.vz + ((p.z - den.z) * (k - a)) / dt, pose: p.pose === Pose.stand && this.out < CREEP * 0.75 ? Pose.low : p.pose };
+      }
     }
     this.place(p, dt);
     this.motion.update(p, this.root, mood, dt, time, this.first);
@@ -359,40 +385,68 @@ export class Person {
     const middle = 0.8 * size;
     CENTRE.set(p.x, loose ? p.y + (this.killer ? 0.54 : 0.36) : this.lastY + middle, p.z);
     if (loose) SPIN.set(p.q[0], p.q[1], p.q[2], p.q[3]);
-    else SPIN.setFromAxisAngle(UP, p.yaw);
+    else SPIN.setFromAxisAngle(UP, (this.motion.heading = this.facing(p, dt)));
+    const turned = this.started && loose !== this.loosened;
+    this.loosened = loose;
     if (!this.started || this.centre.distanceTo(CENTRE) > 5) {
       this.started = true;
       this.centre.copy(CENTRE);
       this.spin.copy(SPIN);
       this.up = 9;
+      this.lay = NaN;
       this.motion.restart(p, this.root);
       this.bob.set(NaN, 0, 0);
+      // Limbs do not come from where they were.
+      for (const v of [...this.hands, ...this.bends.flat()]) v.x = NaN;
     }
     if (loose) {
-      this.spin.slerp(SPIN, ease(this.up > 0 ? 24 : 40, dt));
-      this.centre.y += (CENTRE.y - this.centre.y) * ease(34, dt);
-      this.fell.copy(this.spin);
-      this.fellY = this.centre.y;
+      this.spin.slerp(SPIN, turned ? 1 : ease(40, dt));
+      CENTRE.y += this.bedded(p, dt);
+      this.centre.y += (CENTRE.y - this.centre.y) * ease(p.heldBy >= 0 ? 14 : 34, dt);
       this.up = 0;
     } else {
-      // Getting up takes a moment: from however the body lay to standing on its feet.
+      // From lying to standing is one pose turning into the next (motion.ts). The root itself is upright at once.
       this.up += dt;
-      // First they sit up, then the feet come under them.
-      const slow = this.killer ? 1.7 : 1.3;
-      const k = this.up < 0.62 * slow ? step(0.1 * slow, 0.6 * slow, this.up) : 1;
-      if (k < 1) {
-        this.spin.slerpQuaternions(this.fell, SPIN, k);
-        this.centre.y = this.fellY + (CENTRE.y - this.fellY) * k;
-      } else {
-        this.spin.copy(SPIN);
-        this.centre.y = CENTRE.y;
-      }
+      this.spin.copy(SPIN);
+      this.centre.y = CENTRE.y;
     }
     this.centre.x = CENTRE.x;
     this.centre.z = CENTRE.z;
+    if (turned) {
+      WAS_AT.copy(this.root.position);
+      WAS_TURN.copy(this.root.quaternion);
+    }
     this.root.quaternion.copy(this.spin);
     this.root.position.set(0, -middle, 0).applyQuaternion(this.spin).add(this.centre);
+    if (turned) this.motion.rebase(WAS_AT, WAS_TURN, this.root, this.hands);
   }
+
+  /** How much higher a body must lie, so that neither head nor shoulder is in the ground. */
+  private bedded(p: Player, dt: number): number {
+    if (this.up > 0) this.bed = 0;
+    if (p.heldBy >= 0) return (this.bed = 0);
+    const ground = Motion.ground(p.x, p.z, p.y);
+    let deep = -1;
+    for (const b of [HEAD, ARM, ARM + 1]) deep = Math.max(deep, ground + 0.12 * this.size - WAY.copy(this.bones[b].position).multiplyScalar(this.size).applyQuaternion(this.root.quaternion).add(this.root.position).y);
+    return (this.bed = clamp(this.bed + deep * ease(20, dt), 0, 0.6));
+  }
+  private bed = 0;
+
+  /** Which way the body is turned: the way they look, but for a moment after a fall the way they lie. */
+  private facing(p: Player, dt: number): number {
+    if (this.up === 0) {
+      WAY.set(0, 1, 0).applyQuaternion(this.spin);
+      this.motion.supine = LINE.set(0, 0, 1).applyQuaternion(this.spin).y > 0.35;
+      // From the back they sit up and look at their feet. From the belly, and whoever stays down, they look where the head is.
+      const way = this.motion.supine && p.status !== 'down' ? -1 : 1;
+      this.lay = Math.hypot(WAY.x, WAY.z) > 0.3 ? Math.atan2(WAY.x * way, WAY.z * way) : NaN;
+    }
+    const now = this.up + dt;
+    if (now > LAY || Number.isNaN(this.lay)) return p.yaw;
+    return this.lay + angleBetween(this.lay, p.yaw) * step(0.3, LAY, now);
+  }
+  /** Which way they lay. */
+  private lay = NaN;
 
   /** From the row of numbers to bones. */
   private pose(p: Player, dt: number, loose: boolean): void {
@@ -439,6 +493,12 @@ export class Person {
       this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, HIP_Q);
       this.set(FOOT + s, TIP, turnOf(FOOT_Q, w[s ? C.gp : C.fp], toes, m.tilt(s)).multiply(this.straight[s]));
     }
+    // How low they may go, seen from the root.
+    let low: number | undefined;
+    if (m.lying && p.heldBy < 0) {
+      SKY.copy(UP).applyQuaternion(BACK_Q.copy(this.root.quaternion).invert());
+      low = (Motion.ground(p.x, p.z, p.y) - this.root.position.y) / this.size;
+    }
     // Arms, the right one first: the left may have to follow what it holds.
     for (const s of [1, 0]) {
       const k = s ? -1 : 1;
@@ -467,6 +527,16 @@ export class Person {
         this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
       }
       if (s || this.both < 0.5) this.freeElbow(s, hand);
+      if (low !== undefined) {
+        // Not through the ground they lie on: the hand comes up, the elbow turns out.
+        const deep = low + 0.05 - hand.dot(SKY);
+        const sunk = low + 0.05 - JOINT.dot(SKY);
+        if (deep > 0) hand.addScaledVector(SKY, deep);
+        if (deep > 0 || sunk > 0) {
+          POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q).addScaledVector(SKY, 14 * Math.max(0, sunk) + 2 * Math.max(0, deep));
+          this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+        }
+      }
       hand.copy(TIP);
       if (s && this.weapon) this.wield(this.weapon, p);
     }

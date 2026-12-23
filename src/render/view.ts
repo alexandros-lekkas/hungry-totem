@@ -405,8 +405,10 @@ export class View {
         const at = this.spot(p.x, p.y + 2.05, p.z);
         const half = Math.abs(this.spot(p.x + Math.cos(pose.yaw) * tag.scale.x * 0.5, p.y + 2.05, p.z - Math.sin(pose.yaw) * tag.scale.x * 0.5).x - at.x);
         if (at.behind || at.x - half < 4 || at.x + half > innerWidth - 4) tag.visible = false;
+        this.clearOfMe(i, mine, tag, at, half, d, dt);
       }
-      tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05), p.z);
+      tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05) + this.lift, p.z);
+      this.lift = 0;
       const lamp = this.lanterns[i];
       lamp.visible = person.root.visible && person.lampOut;
       inFront(lamp, person.first);
@@ -596,6 +598,24 @@ export class View {
    * who stands still behind a fern stays hidden.
    */
   private gone = false;
+  private blow = 0;
+  /** How far the name is lifted over the killer's own head, m: now, and gliding there. */
+  private lift = 0;
+  private lifts: number[] = [];
+  /** Seen from behind the killer his own head must not stand before a name: there it hangs over the head. */
+  private clearOfMe(i: number, mine: Player | undefined, tag: THREE.Sprite, at: { x: number; y: number }, half: number, d: number, dt: number): void {
+    const bone = !this.eye.inside && mine?.role === 'killer' ? this.people[mine.id]?.root.getObjectByName('eyes')?.parent : undefined;
+    let want = 0;
+    if (bone) {
+      bone.getWorldPosition(AHEAD);
+      const near = Math.max(0.5, Math.hypot(AHEAD.x - this.camera.position.x, AHEAD.z - this.camera.position.z));
+      const metre = this.spot(AHEAD.x, AHEAD.y, AHEAD.z).y - this.spot(AHEAD.x, AHEAD.y + 1, AHEAD.z).y;
+      const head = this.spot(AHEAD.x, AHEAD.y + 0.5, AHEAD.z);
+      if (near < d && Math.abs(head.x - at.x) < half + metre * 0.45) want = Math.max(0, Math.min(2.5, ((at.y - head.y) / metre) * (d / near) + tag.scale.y * 0.6));
+    }
+    const was = this.lifts[i] ?? want;
+    this.lift = this.lifts[i] = was + (want - was) * (1 - Math.exp((want > was ? -28 : -7) * dt));
+  }
   /** Whoever the killer is after shows through his own back. */
   private seeThrough(p: Player | undefined, prey: Player | undefined, dt: number): void {
     const { camera } = this;
@@ -606,10 +626,12 @@ export class View {
     const clear = !!at && at.z < -1 && clearLine(p!, prey!);
     // Between narrow walls he fades altogether. A coat with a window in it frightens nobody.
     this.gone = hunts && this.eye.pressed > (this.gone ? 0.5 : 0.95);
+    // As he strikes you look at his own back: only a small window in it, never bitten in two.
+    this.blow = p && p.windup > 0 ? 0.45 : Math.max(0, this.blow - dt);
     const want = this.gone ? 1.01 : clear ? 0.86 : 0;
     if (want) {
       const k = h.w < 0.02 ? 1 : 1 - Math.exp(-12 * dt);
-      const to = clear ? [at!.x / at!.z, at!.y / at!.z, 1.15 / -at!.z] : [0, 0, 0.3];
+      const to = clear ? [at!.x / at!.z, at!.y / at!.z, (this.blow > 0 ? 0.63 : 1.15) / -at!.z] : [0, 0, 0.3];
       h.set(h.x + (to[0] - h.x) * k, h.y + (to[1] - h.y) * k, h.z + ((this.gone ? 9 : to[2]) - h.z) * k, h.w);
     }
     // Nor do his own eyes shine through from the front.

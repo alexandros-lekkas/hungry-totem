@@ -328,18 +328,20 @@ function measure(m: Move) {
       }
       if (i === 0 && t > 1.5) [0, 2].forEach((b, j) => { const y = inner.bones[b].position.y * inner.size; span[j] = [min(span[j][0], y), max(span[j][1], y)]; });
       inner.bones.slice(0, 13).forEach((b, j) => {
+        // Over the ground, not seen from the root: that one turns at once when somebody falls or gets up.
+        const now = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).sub(pt.set(p.x, 0, p.z));
         const was = last[i][j];
         if (was) {
-          const d = b.position.clone().sub(was);
-          const l = d.length() * inner.size;
+          const d = now.clone().sub(was);
+          const l = d.length();
           if (l > jump) { jump = l; jumpAt = `${NAMES[j]}@${t.toFixed(2)}`; }
           if (move[i][j]) {
-            const k = d.distanceTo(move[i][j]) * inner.size;
+            const k = d.distanceTo(move[i][j]);
             if (k > jerk) { jerk = k; jerkAt = `${NAMES[j]}@${t.toFixed(2)}`; }
           }
           move[i][j] = d;
         }
-        last[i][j] = b.position.clone();
+        last[i][j] = now;
       });
     });
   }

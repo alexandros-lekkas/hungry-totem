@@ -55,6 +55,18 @@ describe('thrown by a hard blow', () => {
     expect(first).toEqual(second);
     expect(luck(a)).toBe(luck(calm));
   });
+  it('starts the way they faced, not the way they lay the last time', () => {
+    const game = started(3, 4);
+    const p = game.world.players[1];
+    for (const yaw of [0, 2, -2.5]) {
+      const at = meadow();
+      moveTo(p, at.x, at.z);
+      p.yaw = p.aim = yaw;
+      game.topple(p, 0.5, 5, 3.5, 0);
+      expect(apart(p.q, [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)])).toBeLessThan(0.01);
+      run(game, 3);
+    }
+  });
   it('a shove or a tackle stays a plain fall', () => {
     const game = started(3, 4);
     const seen = watch(game);

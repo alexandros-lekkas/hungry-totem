@@ -66,32 +66,47 @@ export function makeSky(): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial
         vec3 cell = floor(d * 90.0);
         c += step(0.988, hash(cell)) * smoothstep(0.2, 0.03, length(fract(d * 90.0) - 0.5)) * smoothstep(0.15, 0.5, d.y) * 0.3 * hash(cell + 3.0);
 
-        // The moon: a crisp disc with soft grey seas and a few craters.
+        // The moon: a ball lit a little from one side, with large soft seas and shallow craters. A ball, not a disc.
         // Measured on the screen, or a wide view would stretch it into an egg near the corners.
         vec3 v = mat3(viewMatrix) * d, m = mat3(viewMatrix) * moon;
         bool seen = v.z < -0.05 && m.z < -0.05;
-        vec2 at = seen ? (v.xy / v.z - m.xy / m.z) * vec2(-1.0) / 0.066 : vec2(99.0);
+        vec2 at = seen ? (v.xy / v.z - m.xy / m.z) * vec2(-1.0) / 0.056 : vec2(99.0);
         float r = length(at);
-        float soft = fwidth(r) * 1.2;
+        float soft = fwidth(r) * 1.4;
         float disc = seen ? smoothstep(1.0 + soft, 1.0 - soft, r) : 0.0;
-        float seas = disc > 0.0 ? smoothstep(0.38, 0.68, noise(vec3(at * 1.7 + 3.0, 1.0)) * 0.7 + noise(vec3(at * 4.0, 5.0)) * 0.3) : 0.0;
-        float pits = 0.0;
-        if (disc > 0.0) for (int i = 0; i < 6; i++) {
-          float a = float(i) * 2.4 + 0.6, k = 0.3 + 0.11 * float(i);
-          float e = length(at - vec2(cos(a), sin(a)) * k) / (0.09 + 0.05 * fract(float(i) * 0.37));
-          pits += smoothstep(1.0, 0.75, e) * 0.16 - smoothstep(0.25, 0.0, abs(e - 1.05)) * 0.1;
+        vec3 face = vec3(0.0);
+        if (disc > 0.0) {
+          vec3 n = vec3(at, sqrt(max(1.0 - r * r, 0.0)));
+          // Seas: few, large, with frayed shores.
+          vec3 w = n * 1.55 + vec3(2.3, 7.1, 4.4);
+          w += (vec3(noise(n * 3.1 + 11.0), noise(n * 3.1 + 23.0), 0.0) - 0.5) * 0.7;
+          float seas = smoothstep(0.38, 0.7, noise(w) * 0.8 + noise(n * 6.5 + 3.0) * 0.2);
+          float dust = noise(n * 13.0) * 0.6 + noise(n * 27.0) * 0.4;
+          // Craters: bowls whose far wall catches the light. Small ones many, large ones few.
+          float relief = 0.0;
+          for (int i = 0; i < 11; i++) {
+            float f = float(i), a = f * 2.39996 + 0.9, k = 0.2 + 0.72 * fract(f * 0.61803);
+            float size = 0.05 + 0.12 * pow(fract(f * 0.377 + 0.2), 3.0);
+            vec3 mid = vec3(cos(a) * k, sin(a) * k, sqrt(1.0 - k * k));
+            vec3 to = n - mid;
+            float e = length(to) / size;
+            float wall = smoothstep(1.25, 0.95, e) * smoothstep(0.35, 0.95, e);
+            relief += dot(to / size, vec3(0.55, -0.6, 0.0)) * wall * 0.17 - smoothstep(1.0, 0.5, e) * 0.035;
+          }
+          float lit = smoothstep(-0.25, 0.95, dot(n, normalize(vec3(-0.45, 0.4, 0.8))));
+          face = tint * (0.9 - 0.42 * seas + (dust - 0.5) * 0.1 + relief * 1.15) * (0.3 + 0.7 * lit);
         }
-        vec3 face = tint * (0.8 - 0.36 * seas - pits * 1.2) * (0.72 + 0.28 * sqrt(max(1.0 - r * r, 0.0)));
 
         float cloud = heap(d);
         float cover = smoothstep(0.42, 0.68, cloud) * smoothstep(0.0, 0.12, d.y);
         // Thinner where the moon is, so it always shows.
-        cover *= 1.0 - 0.72 * smoothstep(0.985, 0.9985, near);
+        cover *= 1.0 - 0.6 * smoothstep(0.985, 0.9985, near);
         // Edges that face the moon are bright, bellies are dark.
         float edge = clamp((cloud - heap(normalize(d + (moon - d * near) * 0.11 + moon * 0.02))) * 5.0 + 0.35, 0.0, 1.0);
         float lining = (1.0 - smoothstep(0.42, 0.75, cloud)) * 0.7 + edge * 0.8;
         vec3 puff = mix(deep * 1.5, fog, 0.36) + tint * lining * (0.013 + 0.018 * pow(near, 6.0) + 0.24 * pow(near, 40.0));
-        c += tint * (0.13 * exp(-max(r - 1.0, 0.0) * 1.1) + 0.03 * exp(-max(acos(min(near, 1.0)) / 0.064 - 1.0, 0.0) * 0.28)) * step(0.0, dot(d, moon));
+        float off = max(acos(min(near, 1.0)) / 0.055 - 1.0, 0.0);
+        c += tint * (0.075 / (1.0 + off * off * 2.2) + 0.045 * exp(-off * 0.42) + 0.022 * exp(-off * 0.16)) * step(0.0, dot(d, moon));
         c = mix(c, face * 1.15, disc);
         c = mix(c, puff, cover * 0.94);
         gl_FragColor = vec4(c, 1.0);

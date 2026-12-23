@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { clamp } from '../sim/island';
-import { PERSON, Pose, angleBetween } from '../sim/move';
+import { PERSON, Pose, angleBetween, reach } from '../sim/move';
 import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
 import { Acting } from './emotes';
@@ -74,6 +74,8 @@ export interface Mood {
   duck?: boolean;
   /** The person in these hands is lying down. */
   lifting?: boolean;
+  /** Whom they help up, or who helps them. Not always who they look at. */
+  tend?: Player;
   /** Sits on something this high over the floor (finale.ts). */
   bench?: number;
   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
@@ -82,6 +84,8 @@ export interface Mood {
 }
 
 const moods = new WeakMap<Player, Mood>();
+/** Whom somebody is helping up: the same one the rules choose. */
+const patient = (world: World, p: Player) => (p.hold > 0 && p.role !== 'killer' && p.status === 'up' ? world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < 2.2) : undefined);
 /** Loud things, and how far off heads turn for them. */
 const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, gatefall: 16, wreck: 16, bars: 13, gate: 10, crack: 11, honk: 18, yell: 18, splash: 11, hit: 14, bounce: 10, thud: 11, punch: 9, cough: 8, unlock: 9, rattle: 8, engine: 9 };
 const noises: { x: number; z: number; far: number; at: number }[] = [];
@@ -98,6 +102,7 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
   m.scared = 0;
   m.look = m.act = m.loud = m.start = m.duck = undefined;
   m.world = world;
+  m.tend = p.status === 'down' ? world.players.find((q) => patient(world, q) === p) : patient(world, p);
   m.lifting = world.players[p.grip - PERSON]?.status === 'down';
   const hunter = world.players.find((q) => q.role === 'killer');
   if (world.phase === 'over') {
@@ -329,6 +334,11 @@ const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
 const UPWARD = new THREE.Vector3();
 const E1 = new THREE.Euler();
+const Q4 = new THREE.Quaternion();
+const FROM = new THREE.Matrix4();
+const M1 = new THREE.Matrix4();
+const ONE = new THREE.Vector3(1, 1, 1);
+const NONE = new THREE.Quaternion();
 const turn = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(E1.set(x, y, z, 'YXZ'));
 
 /** The heavy end of each weapon, from the fist: along the handle from and to, then across it. */
@@ -383,6 +393,11 @@ export class Motion {
   readonly hair = [new Spring(0, 15, 0.3), new Spring(0, 15, 0.3)];
   readonly pack = [new Spring(0, 19, 0.32), new Spring(0, 19, 0.32)];
 
+  /** Which way the body itself is turned. Getting up, that is the way it lies, and only then the way they look (person.ts). */
+  heading = 0;
+  /** What is left of the turn from lying to standing, or back, of hips and head, and for how long it has been going. */
+  private rolls = [new THREE.Quaternion(), new THREE.Quaternion()];
+  private rolling = 9;
   /** What they say without words. */
   readonly acting: Acting;
   readonly want: Row = new Float32Array(CHANNELS);
@@ -468,6 +483,8 @@ export class Motion {
   get isKiller(): boolean { return this.killer; }
   get cycle(): number { return this.cyc; }
   get panting(): number { return this.pant; }
+  /** Lies, or is just getting up. */
+  get lying(): boolean { return this.body === 'loose' || this.body === 'crawl' || this.rolling < 1.2; }
   get afraid(): number { return this.fear; }
   /** Whether the killer's trick, not a swing, is under way. */
   get throwing(): boolean { return this.casting || this.cast < 0.6; }
@@ -480,6 +497,11 @@ export class Motion {
     return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? 0.02 + 0.1 * t : lerp(0.027, 0.2, (t - 0.07) / 0.13);
   }
   private struck = 9;
+  /** Seconds in which a shove may still show, how much of it has, and how dazed they were a picture ago. */
+  private shoved = 0;
+  private shoveX = 0;
+  private shoveZ = 0;
+  private stunned = 0;
   private won = 0;
   private cower = 0;
 
@@ -499,6 +521,10 @@ export class Motion {
     this.held = p.carry >= 0 || p.grip >= 0;
     this.windup = p.windup;
     this.upFor = 9;
+    this.atX = root.position.x;
+    this.atZ = root.position.z;
+    this.aid = this.shoved = 0;
+    this.low = p.pose === Pose.low ? 1 : 0;
     for (const s of [0, 1]) {
       const o = this.feet[s];
       const k = s ? -1 : 1;
@@ -530,8 +556,8 @@ export class Motion {
 
     // --- Speed and push, seen from the body ---
     const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
-    const jx = p.vx - this.lastX;
-    const jz = p.vz - this.lastZ;
+    let jx = p.vx - this.lastX;
+    let jz = p.vz - this.lastZ;
     const jolt = hypot(jx, jz);
     this.lastX = p.vx;
     this.lastZ = p.vz;
@@ -597,8 +623,18 @@ export class Motion {
     this.strike += dt;
     this.cast += dt;
     const flatOut = p.pose === Pose.dive || p.pose === Pose.slide;
-    // Something shoved this body: it did not do that by itself.
-    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && p.pose !== Pose.climb && jolt > 1.2 + 34 * dt) {
+    // Something shoved this body: it did not do that by itself. Friends see the shove spread over a few pictures: then they are
+    // dazed first, and the speed follows.
+    if (!(p.stun > this.stunned + 0.04 && p.stun < 0.3 && !snared)) this.shoved = max(0, this.shoved - dt);
+    else [this.shoved, this.shoveX, this.shoveZ] = [0.1, 0, 0];
+    this.stunned = p.stun;
+    this.shoveX += jx;
+    this.shoveZ += jz;
+    const at1 = jolt > 1.2 + 34 * dt;
+    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && p.pose !== Pose.climb && (at1 || (this.shoved > 0 && hypot(this.shoveX, this.shoveZ) > 1.6))) {
+      if (!at1) [jx, jz] = [this.shoveX, this.shoveZ];
+      this.shoved = 0;
+      const jolt = hypot(jx, jz);
       const [bz, bx] = [(jx * s0 + jz * c0) / size, (jx * c0 - jz * s0) / size];
       const hard = 5.2 / max(3, hypot(bx, bz));
       this.hitP.v += bz * hard * 0.95;
@@ -715,10 +751,10 @@ export class Motion {
       }
     } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
-    else if (mode === 'rise') this.rise(p, root, was, mood);
+    else if (mode === 'rise') this.rise(p, mood);
     else if (mode === 'climb') this.climb(p);
-    else if (mode === 'swim') this.swim(dt, time, roll);
-    else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.look);
+    else if (mode === 'swim') this.swim(p, dt, time, roll);
+    else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
     else if (mode === 'ghost') this.ghost(ahead, side, time);
     else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
     else if (mode === 'bench') this.perch(mood.bench! / size);
@@ -783,7 +819,8 @@ export class Motion {
     }
     this.body = mode;
     this.arms = busy;
-    this.settle(dt, mode === 'ground');
+    // On one knee or on the seat the feet leave their places, and slide there.
+    this.settle(dt, mode === 'ground' && busy !== 'kneel' && busy !== 'dazed');
     if (mode === 'ground') this.reachDown(dt);
     if (this.killer) this.clear(p, root, dt);
     this.tall = clamp(1 + (mode === 'loose' ? 0 : -dip * 0.35) + this.breath(time) * (0.006 + 0.012 * this.pant), 0.88, 1.06);
@@ -793,6 +830,48 @@ export class Motion {
     this.trail(pushA, pushS, ahead, side, p.vy, dt, loose);
   }
 
+  /**
+   * A body that falls or gets up is measured from another root from now on: lying the way it fell, or upright. The pose stays where
+   * it is in the world.
+   */
+  rebase(at: THREE.Vector3, turned: THREE.Quaternion, root: THREE.Object3D, hands: THREE.Vector3[]): void {
+    const { pose: w, size } = this;
+    FROM.compose(V1.copy(root.position), root.quaternion, ONE).invert().multiply(M1.compose(at, turned, ONE));
+    for (const i of [C.hx, C.fx, C.gx]) {
+      V1.set(w[i], w[i + 1], w[i + 2]).multiplyScalar(size).applyMatrix4(FROM).divideScalar(size);
+      [w[i], w[i + 1], w[i + 2]] = [V1.x, V1.y, V1.z];
+    }
+    for (const h of hands) h.multiplyScalar(size).applyMatrix4(FROM).divideScalar(size);
+    Q4.setFromRotationMatrix(FROM);
+    for (const i of [C.hp, C.np]) {
+      E1.setFromQuaternion(turn(Q1, w[i], w[i + 1], w[i + 2]).premultiply(Q4), 'YXZ');
+      [w[i], w[i + 1], w[i + 2]] = [E1.x, E1.y, E1.z];
+    }
+    for (const [pitch, yaw] of [[C.fp, C.fw], [C.gp, C.gw]]) {
+      E1.setFromQuaternion(turn(Q1, w[pitch], w[yaw], 0).premultiply(Q4), 'YXZ');
+      [w[pitch], w[yaw]] = [E1.x, E1.y];
+    }
+    this.speedOf.fill(0);
+    this.rolling = 0;
+  }
+
+  /** Hips and head turn the shortest way from how they lay, all at once. */
+  private rollOver(dt: number): void {
+    const { pose, want, gap, gapV, speedOf } = this;
+    this.rolling += dt;
+    const k = 1 - exp(-(this.body === 'loose' ? 16 : 9 * step(-0.02, 0.22, this.rolling)) * dt);
+    this.rolls.forEach((q, n) => {
+      const i = n ? C.np : C.hp;
+      q.slerp(NONE, k);
+      E1.setFromQuaternion(turn(Q1, want[i], want[i + 1], want[i + 2]).premultiply(q), 'YXZ');
+      [E1.x, E1.y, E1.z].forEach((v, j) => {
+        speedOf[i + j] = 0;
+        pose[i + j] = v;
+        gap[i + j] = gapV[i + j] = 0;
+      });
+    });
+  }
+
   // --- Blending -----------------------------------------------------------------------------------------
 
   /** Keeps the gap between where the body was and where it should now be. */
@@ -800,11 +879,15 @@ export class Motion {
     const { pose, want, gap, gapV, speedOf } = this;
     for (let i = from; i < to; i++) {
       let d = pose[i] - want[i];
-      if (i === C.wp || i === C.ww || i === C.wr) d = angleBetween(0, d);
+      if ((i >= C.wp && i <= C.wr) || (i >= C.hp && i <= C.hr) || (i >= C.np && i <= C.nr) || i >= C.fp && i <= C.gw) d = angleBetween(0, d);
       gap[i] = d;
       gapV[i] = still && !(this.swam === 0 && this.prone > 0.05 && i >= C.fx && i <= C.gw) ? 0 : clamp(speedOf[i], -6, 6) * 0.5;
     }
     this.blend = rate;
+    if (this.rolling < 1.2) this.rolls.forEach((q, n) => {
+      const j = n ? C.np : C.hp;
+      q.copy(turn(Q2, want[j], want[j + 1], want[j + 2])).invert().premultiply(turn(Q1, pose[j], pose[j + 1], pose[j + 2]));
+    });
   }
 
   private settle(dt: number, planted: boolean): void {
@@ -825,6 +908,7 @@ export class Motion {
       speedOf[i] = (now - pose[i]) / max(dt, 0.004);
       pose[i] = now;
     }
+    if (this.rolling < 1.2) this.rollOver(dt);
   }
 
   // --- Standing, walking and running ----------------------------------------------------------------------
@@ -1261,6 +1345,7 @@ export class Motion {
   private rush = 0;
   private aid = 0;
   private aidX = 0;
+  private patient = -1;
   private aidZ = 0;
   private rest = Math.random() * 40;
   private hill = 0;
@@ -1549,21 +1634,14 @@ export class Motion {
   /**
    * From the ground to the feet. From the front: hands under the shoulders, a foot under the hips, and up. From the
    * back: they sit up, the hands push off behind, and the weight rolls over the feet.
-   * The root still turns upright meanwhile, so every place is worked out over the ground and then seen from the root.
+   * Every place is worked out over the ground, for a body turned the way it lay.
    */
-  private rise(p: Player, root: THREE.Object3D, was: string, mood: Mood): void {
+  private rise(p: Player, mood: Mood): void {
     const { want: w, f, size } = this;
-    if (was !== 'rise') this.supine = V1.set(0, 0, 1).applyQuaternion(root.quaternion).y > 0.35;
     const t = p.pose === Pose.rise ? clamp(p.poseTime / 0.36, 0, 1) : clamp(this.upFor / RISE, 0, 1);
     const { supine } = this;
-    const inv = Q3.copy(root.quaternion).invert();
-    const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
-    // How far the root still leans, forward positive.
-    V1.set(0, 1, 0).applyQuaternion(root.quaternion);
-    const tilt = Math.atan2(V1.x * s0 + V1.z * c0, V1.y);
-    const floor = lerp(p.grounded ? Motion.ground(p.x, p.z, p.y) : p.y, root.position.y, step(0.9, 1, V1.y));
-    /** From over the ground to the root's own metres. */
-    const seen = (x: number, y: number, z: number) => V2.set(p.x + (c0 * x + s0 * z) * size, floor + y * size, p.z + (c0 * z - s0 * x) * size).sub(root.position).applyQuaternion(inv).divideScalar(size);
+    const [s0, c0] = [sin(this.heading), cos(this.heading)];
+    const seen = (x: number, y: number, z: number) => V2.set(x, y, z);
     const stand = f.waist - 0.06;
     let [hy, hz, hp] = [0, 0, 0];
     // The heavy ones heave themselves round over a fist and a knee, wait there, and only then push up.
@@ -1605,8 +1683,7 @@ export class Motion {
     w[C.hx] = V2.x;
     w[C.hy] = V2.y;
     w[C.hz] = V2.z;
-    w[C.hp] = hp - tilt;
-    w[C.np] -= tilt;
+    w[C.hp] = hp;
     // Beside the leg while he heaves himself up, not through it.
     if (this.clown) { w[C.wp] = -0.3; w[C.ww] = 0.6; }
     const floored = 1 - step(0.45, 0.8, t);
@@ -1629,14 +1706,15 @@ export class Motion {
         seen(k * 0.2, lerp(f.ankle[1] + 0.32, 0.05, on), lerp(0.22, 0.36, on));
       }
       // A friend pulls at the near hand, and the heads stay out of each other's way.
-      if (mood.look && this.helped) {
+      const by = this.helper(mood);
+      if (by && this.helped) {
         if (!s) {
-          const by = sin(PI * step(0, 0.95, t));
-          w[C.hx] -= 0.13 * by;
-          w[C.cr] += 0.16 * by;
-          w[C.np] -= 0.2 * by;
+          const aside = sin(PI * step(0, 0.95, t));
+          w[C.hx] -= 0.13 * aside;
+          w[C.cr] += 0.16 * aside;
+          w[C.np] -= 0.2 * aside;
         }
-        const [ax, az] = [(mood.look.x - p.x) / size, (mood.look.z - p.z) / size];
+        const [ax, az] = [(by.x - p.x) / size, (by.z - p.z) / size];
         const near = hypot(ax, az);
         const side = ax * c0 - az * s0;
         if (near < 1.7 && near > 0.2 && s === (side > 0 ? 0 : 1)) {
@@ -1660,7 +1738,7 @@ export class Motion {
       w[a] = V2.x;
       w[a + 1] = V2.y;
       w[a + 2] = V2.z;
-      w[s ? C.gp : C.fp] = (heavy ? (s ? lerp(lerp(-0.1, 1.2, step(0.12, 0.42, t)), 0.4, step(0.64, 0.92, t)) : -0.1 * (1 - step(0.12, 0.4, t))) : supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(this.helped && !s ? 0.5 : 1.3, s ? 0.4 : 0, under)) - tilt;
+      w[s ? C.gp : C.fp] = (heavy ? (s ? lerp(lerp(-0.1, 1.2, step(0.12, 0.42, t)), 0.4, step(0.64, 0.92, t)) : -0.1 * (1 - step(0.12, 0.4, t))) : supine ? lerp(-0.1, s ? 0.4 : 0, under) : lerp(this.helped && !s ? 0.5 : 1.3, s ? 0.4 : 0, under));
     }
   }
 
@@ -1693,7 +1771,7 @@ export class Motion {
     }
   }
 
-  private swim(dt: number, time: number, roll: number): void {
+  private swim(p: Player, dt: number, time: number, roll: number): void {
     const { want: w, f } = this;
     const go = this.prone;
     // No two strokes alike: some longer, some quicker, a breath now and then.
@@ -1736,6 +1814,15 @@ export class Motion {
       // The elbow leads the arm out of the water.
       w[s ? C.er : C.el] = 0.9 + 0.5 * max(0, -sin(b)) * go;
     }
+    if (p.carry >= 0 && !this.gun) {
+      // What they carry floats ahead of them between both hands. The legs do the work, and the face stays out of the water.
+      for (const i of [C.hr, C.cw, C.nr, C.nw]) w[i] *= 0.2;
+      w[C.np] -= 0.3 * go;
+      for (const s of [0, 1]) {
+        this.hand(s, (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go), lerp(0.36, 0.1, go));
+        w[s ? C.er : C.el] = 1;
+      }
+    }
     // Off the bottom with one leg, the other knee already drawn up.
     const off = 1 - step(0.05, 0.55, this.swam);
     if (off > 0) {
@@ -1748,7 +1835,7 @@ export class Motion {
   }
 
   /** Down but not out: hand over hand, dragging the rest along. */
-  private crawl(p: Player, dt: number, speed: number, time: number, look: Mood['look']): void {
+  private crawl(p: Player, dt: number, speed: number, time: number, look: Mood['look'], world?: World): void {
     const { want: w, f } = this;
     const go = clamp(speed / 0.5, 0, 1);
     this.crept += (go - this.crept) * ease(6, dt);
@@ -1784,7 +1871,9 @@ export class Motion {
       w[s ? C.er : C.el] = 1.1;
     }
     // Somebody is helping: one hand holds on to them, and the chest comes up with every pull.
-    const who = look as Partial<Player> | undefined;
+    // Let go of, they sink back; the arm does not jump.
+    if ((look as Partial<Player> | undefined)?.hold) this.friend = (look as Player).id ?? -1;
+    const who = (look ?? (this.saved > 0.01 ? world?.players[this.friend] : undefined)) as Partial<Player> | undefined;
     const near = who ? hypot(who.x! - p.x, who.z! - p.z) / this.size : 9;
     this.saved += ((who?.hold && near < 1.7 ? 1 : 0) - this.saved) * ease(7, dt);
     if (this.saved > 0.01 && who) {
@@ -1809,7 +1898,7 @@ export class Motion {
       w[C.hx] -= 0.06 * this.saved;
       w[C.np] -= 0.3 * this.saved;
       const [ax, az] = [(who.x! - p.x) / this.size, (who.z! - p.z) / this.size];
-      const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
+      const [s0, c0] = [sin(this.heading), cos(this.heading)];
       const [side, ahead] = [ax * c0 - az * s0, ax * s0 + az * c0];
       const s = side > 0 ? 0 : 1;
       // The other hand stays on the ground, then pushes off the knee.
@@ -1828,6 +1917,9 @@ export class Motion {
       w[h + 2] = lerp(z, w[h + 2], this.saved);
     }
   }
+  /** Who helped them up, as long as that matters. */
+  private helper(mood: Mood): Mood['look'] { return mood.world ? mood.world.players[this.friend] : mood.look; }
+  private friend = -1;
   private crept = 0;
   private saved = 0;
   private tug = 0;
@@ -1841,7 +1933,7 @@ export class Motion {
   private nod = new Spring(0, 14, 0.35);
   private hop = new Spring(0, 13, 0.4);
   /** Fell on the back. */
-  private supine = false;
+  supine = false;
 
   private ghost(ahead: number, side: number, time: number): void {
     const { want: w, f } = this;
@@ -2286,9 +2378,10 @@ export class Motion {
       return 'held';
     }
     const stood = this.upFor - RISE;
-    if (this.helped && stood < 0.8 && mood.look && !this.killer && going < 0.4 && p.carry < 0) {
+    const by = this.helper(mood);
+    if (this.helped && stood < 0.8 && by && !this.killer && going < 0.4 && p.carry < 0) {
       // On their feet, they hold on a moment longer, until they are steady.
-      const [ax, az] = [(mood.look.x - this.atX) / this.size, (mood.look.z - this.atZ) / this.size];
+      const [ax, az] = [(by.x - this.atX) / this.size, (by.z - this.atZ) / this.size];
       const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
       const near = hypot(ax, az);
       if (near < 1.7 && near > 0.2) {
@@ -2307,11 +2400,18 @@ export class Motion {
         w[C.hr] += 0.05 * sin(stood * 9) * k;
       }
     }
-    if (p.hold > 0 && mood.look) {
+    const whom = mood.world ? mood.tend : mood.look;
+    if (p.hold > 0 && whom) {
       this.aid = AID;
-      this.aidX = mood.look.x;
-      this.aidZ = mood.look.z;
-    } else this.aid = max(0, this.aid - dt);
+      this.aidX = whom.x;
+      this.aidZ = whom.z;
+      this.patient = mood.tend?.id ?? -1;
+    } else {
+      this.aid = max(0, this.aid - dt);
+      // Let go too early, or busy with something else by now: there is nobody to pull up.
+      const q = mood.world?.players[this.patient];
+      if (p.hold > 0 || (mood.world && (!q || q.status !== 'up' || q.limp > 0))) this.aid = 0;
+    }
     if (this.aid > 0 && !this.killer && going < 0.4 && (p.hold > 0 || this.aid < AID)) {
       const [ax, az] = [(this.aidX - this.atX) / this.size, (this.aidZ - this.atZ) / this.size];
       const [s0, c0] = [sin(p.yaw), cos(p.yaw)];

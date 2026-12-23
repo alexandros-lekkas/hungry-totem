@@ -144,6 +144,9 @@ export class Physics {
     body.setTranslation({ x: p.x, y: p.y + (lying ? 0.4 : 0.8) * big, z: p.z }, true);
     if (lying && p.limp <= 0) body.setRotation({ x: Math.SQRT1_2 * Math.cos(p.yaw / 2), y: Math.SQRT1_2 * Math.sin(p.yaw / 2), z: -Math.SQRT1_2 * Math.sin(p.yaw / 2), w: Math.SQRT1_2 * Math.cos(p.yaw / 2) }, true);
     if (!lying) body.setRotation({ x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) }, true);
+    // Seen before physics moves them for the first time, also by friends: not the way they lay the last time.
+    const r = body.rotation();
+    p.q = [r.x, r.y, r.z, r.w];
     body.setLinvel({ x: vx, y: vy, z: vz }, true);
     // Fall over in the direction of the blow.
     body.setAngvel({ x: vz * spin, y: round, z: -vx * spin }, true);
