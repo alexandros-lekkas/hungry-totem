@@ -932,6 +932,12 @@ export class SurvivorBrain implements Brain {
     o.to = place;
     o.stop = 0.7;
     o.run = dist(p, place) > 6 && p.stamina > 15;
+    if (world.sailing > 0 && world.sailing < 4 && dist(p, BOAT) < ABOARD - 0.2) {
+      // Close enough to be taken along. The way round to the pier may lead away from it again.
+      this.body.halt();
+      o.look = angleTo(p, BOAT);
+      return true;
+    }
     if (dist(p, BOAT) > BOAT_REACH + 2.5) return true;
     const guest = this.human();
     const holding = world.players.some((q) => q !== p && q.hold > 0 && dist(q, BOAT) < BOAT_REACH);
@@ -944,7 +950,7 @@ export class SurvivorBrain implements Brain {
       if (!this.guestTime && here) this.guestTime = this.now;
       // A friend at the other end of the island would not make it in time. Give them a start.
       const far = this.ashore.some((q) => q.status === 'up' && dist(q, BOAT) > sailTime(world.players.length) * 3.2);
-      const ready = holding || hurry || (!guest ? !far || waited > 25 : here ? this.now - this.guestTime > patience : waited > patience);
+      const ready = holding || hurry || (!guest ? !far || waited > 60 : here ? this.now - this.guestTime > patience : waited > patience);
       if (ready && dist(p, BOAT) < BOAT_REACH - 0.2) {
         const helpers = world.players.filter((q) => q !== p && q.hold > 0 && dist(q, BOAT) < BOAT_REACH).length;
         if (helpers < 1 || (p.hold > 0 && helpers < 2)) {

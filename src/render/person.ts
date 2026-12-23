@@ -14,7 +14,7 @@ import { Signs } from './signs';
 import { PLAIN, rimmed } from './surface';
 import { roomFor, thrifty } from './thrift';
 
-export { moodOf, type Mood } from './motion';
+export { heard, moodOf, type Mood } from './motion';
 export { inFront } from './firstperson';
 export { bodiesReady, lookKey, makeBody, sculptAhead, type Body } from './bodies';
 
@@ -37,6 +37,11 @@ function finished(o: Outfit): Frame {
     waist: at([0, f.waist, 0])[1], neck: at([0, f.neck, 0])[1],
   };
 }
+
+/** The upper bone of each limb. */
+const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
+/** How fast a knee or elbow may go out, in or round, in metres a second for somebody of normal size. */
+const SWING = 3;
 
 /** Extra bones for what hangs loose: cloth below the waist, hair with hats and beards, and packs. */
 const [SKIRT, HAIR, PACK] = [BONES, BONES + 1, BONES + 2];
@@ -92,7 +97,7 @@ const EULER = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
 // Room to work in, so nothing is made anew every frame.
 const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
-const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE] = Array.from({ length: 11 }, () => vec());
+const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, OVER] = Array.from({ length: 12 }, () => vec());
 const CALM: Mood = { scared: 0 };
 
 Motion.ground = (x, z, y) => {
@@ -146,6 +151,8 @@ export class Person {
   private f: Frame;
   private motion: Motion;
   private hands = [vec(), vec()];
+  /** Where each knee and elbow points, seen from hips or chest, and how far out it is. */
+  private bends = [0, 1, 2, 3].map(() => ({ way: vec(NaN), off: 0 }));
   private lastY = NaN;
   /** Metres a second the ground under them rises. */
   private climbs = 0;
@@ -275,6 +282,12 @@ export class Person {
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
     inFront(thing, this.first);
     const { middle, long, wide } = sizeOf(thing);
+    if (!this.first && this.grab.thing !== thing) {
+      const near = thing.position.distanceTo(this.root.position) < 3;
+      Object.assign(this.grab, { thing, age: near ? 0 : 9, scale: 1 });
+      this.grab.at.copy(thing.position);
+      this.grab.turn.copy(thing.quaternion);
+    }
     this.motion.girth = clamp(wide / 2, 0.12, 0.27);
     if (this.first && this.own) {
       const { grab } = this;
@@ -300,6 +313,12 @@ export class Person {
     }
     thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
     if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+    // It lies where it lay until the hands are there.
+    const got = this.first ? 1 : step(0.15, 0.32, this.grab.age);
+    if (got < 1) {
+      thing.position.lerp(this.grab.at, 1 - got);
+      thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
+    }
   }
 
   /** The same body, from now on measured from somewhere else: the boat it leapt into (finale.ts). */
@@ -355,7 +374,9 @@ export class Person {
     } else {
       // Getting up takes a moment: from however the body lay to standing on its feet.
       this.up += dt;
-      const k = this.up < 0.55 ? step(0, 0.5, this.up) : 1;
+      // First they sit up, then the feet come under them.
+      const slow = this.killer ? 1.7 : 1.3;
+      const k = this.up < 0.62 * slow ? step(0.1 * slow, 0.6 * slow, this.up) : 1;
       if (k < 1) {
         this.spin.slerpQuaternions(this.fell, SPIN, k);
         this.centre.y = this.fellY + (CENTRE.y - this.fellY) * k;
@@ -405,7 +426,7 @@ export class Person {
       POLE.set(k * 0.12 + Math.sin(toes) * 0.6, LINE.z, -LINE.y);
       if (flat > 0) POLE.lerp(WAY.set(k * 0.35, 0, 1).applyQuaternion(HIP_Q), flat);
       if (loose) POLE.set(k * 0.3, 0, 1);
-      this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, 1.13);
+      this.bend(THIGH + s, SHIN + s, FROM, TO, POLE, 1.13, HIP_Q, dt);
       this.set(FOOT + s, TIP, turnOf(FOOT_Q, w[s ? C.gp : C.fp], toes, 0));
       // Arms.
       this.at(FROM, rest[ARM + s], CHEST, CHEST_Q, CHEST_AT);
@@ -415,7 +436,7 @@ export class Person {
       if (this.wasFirst || !Number.isFinite(hand.x)) hand.copy(TO);
       else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : 42, dt));
       POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
-      this.bend(ARM + s, FORE + s, FROM, hand, POLE, w[h + 1] > f.neck + 0.3 ? 1.25 : 1.12);
+      this.bend(ARM + s, FORE + s, FROM, hand, POLE, w[h + 1] > f.neck + 0.3 ? 1.25 : 1.12, CHEST_Q, dt);
       hand.copy(TIP);
     }
     // An emote may want another hand than the one they were made with.
@@ -448,7 +469,7 @@ export class Person {
   }
 
   /** Bends an elbow or knee so the end lands on its target. TIP is where the end really is. */
-  private bend(upper: number, lower: number, from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, rubber: number): void {
+  private bend(upper: number, lower: number, from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, rubber: number, on: THREE.Quaternion, dt: number): void {
     const [a, b] = [this.along[upper].long, this.along[lower].long];
     LINE.copy(to).sub(from);
     // Limbs may stretch a little, like rubber.
@@ -457,19 +478,39 @@ export class Person {
     const stretch = Math.max(1, far / (a + b - 0.003));
     const [la, lb] = [a * stretch, b * stretch];
     const along = (la * la - lb * lb + far * far) / (2 * far);
-    const off = Math.sqrt(Math.max(0, la * la - along * along));
+    let off = Math.sqrt(Math.max(0, la * la - along * along));
     pole.addScaledVector(LINE, -pole.dot(LINE)).normalize();
+    // A joint swings round to its new side and never flips there. What it lacks on the way is rubber too.
+    const was = this.bends[LIMBS.indexOf(upper)];
+    if (Number.isFinite(was.way.x) && !this.first && !this.wasFirst) {
+      // Bones may give a tenth, no more.
+      const least = Math.sqrt(Math.max(0, 0.81 * la * la - along * along, 0.81 * lb * lb - (far - along) ** 2));
+      const wide = Math.sqrt(Math.max(0, Math.min(1.21 * la * la - along * along, 1.21 * lb * lb - (far - along) ** 2)));
+      off = clamp(clamp(off, was.off - SWING * dt, was.off + SWING * dt), least, wide);
+      WAY.copy(was.way).applyQuaternion(on);
+      WAY.addScaledVector(LINE, -WAY.dot(LINE));
+      if (WAY.lengthSq() > 0.01) {
+        WAY.normalize();
+        const turn = Math.atan2(OVER.crossVectors(WAY, pole).dot(LINE), WAY.dot(pole));
+        const most = (SWING * dt) / Math.max(off, 0.02);
+        if (Math.abs(turn) > most) pole.copy(WAY.applyAxisAngle(LINE, Math.sign(turn) * most));
+      }
+    }
+    was.off = off;
+    was.way.copy(pole).applyQuaternion(TMP_Q.copy(on).invert());
     JOINT.copy(from).addScaledVector(LINE, along).addScaledVector(pole, off);
     TIP.copy(from).addScaledVector(LINE, far);
-    this.aim(upper, from, JOINT, stretch);
-    this.aim(lower, JOINT, TIP, stretch);
+    this.aim(upper, from, JOINT);
+    this.aim(lower, JOINT, TIP);
   }
 
-  private aim(bone: number, from: THREE.Vector3, to: THREE.Vector3, stretch: number): void {
+  private aim(bone: number, from: THREE.Vector3, to: THREE.Vector3): void {
     const b = this.bones[bone];
+    const { way, long } = this.along[bone];
     b.position.copy(from);
-    b.quaternion.setFromUnitVectors(this.along[bone].way, WAY.copy(to).sub(from).normalize());
-    b.scale.set(1, stretch, 1);
+    WAY.copy(to).sub(from);
+    b.scale.set(1, WAY.length() / long, 1);
+    b.quaternion.setFromUnitVectors(way, WAY.normalize());
   }
 
   /** The lantern is a weight on a short string. */

@@ -24,6 +24,8 @@ interface Move {
   step: (ps: Player[], t: number, dt: number) => void;
   mood?: (i: number, t: number, ps: Player[]) => Mood;
   look?: (t: number) => { yaw: number; pitch: number };
+  /** How high the ground is, for hills and stairs. */
+  ground?: (x: number, z: number) => number;
 }
 
 const angle = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -85,6 +87,12 @@ const stand = (ps: Player[], t: number, dt: number) => { void t; for (const p of
 const walk = (v: number) => (ps: Player[], _t: number, dt: number) => { for (const p of ps) { go(p, dt, v); live(p, dt); } };
 const S = ['0', '2', '5', '7', '4', '3', '6', '1'];
 const lit = (ps: Player[]) => { for (const p of ps) p.lantern = true; };
+const FLAT = (_x: number, _z: number, y: number) => (y > 1.9 ? 2 : 0);
+/** Along ground that goes up and down, as the game puts them on it. */
+const over = (v: number, ground: (x: number, z: number) => number) => ({ ground, step: (ps: Player[], _t: number, dt: number) => { for (const p of ps) { go(p, dt, v); live(p, dt); p.y += (ground(p.x, p.z) - p.y) * Math.min(1, 18 * dt); } } });
+const HILL = (_x: number, z: number) => Math.max(0, z - 3) * 0.36;
+const DOWNHILL = (_x: number, z: number) => -Math.max(0, z - 3) * 0.36;
+const STAIRS = (_x: number, z: number) => Math.max(0, Math.floor((z - 3) / 0.42)) * 0.2;
 const KILLERS = ['fisherman', 'clown', 'hermit'];
 
 export const MOVES: Record<string, Move> = {
@@ -93,6 +101,16 @@ export const MOVES: Record<string, Move> = {
   walk: { who: ['4'], secs: 3, show: [1.5, 1.5 + 0.47], step: walk(4) },
   run: { who: ['0'], secs: 3, show: [1.5, 1.5 + 0.37], step: walk(7) },
   'run-lantern': { who: ['7'], secs: 3, show: [1.5, 1.5 + 0.37], step: walk(7), setup: lit },
+  uphill: { who: ['0'], secs: 3, show: [1.5, 2.5], ...over(4, HILL) },
+  downhill: { who: ['3'], secs: 3, show: [1.5, 2.5], ...over(4, DOWNHILL) },
+  'run-uphill': { who: ['6'], secs: 3, show: [1.5, 2.5], ...over(6.5, HILL) },
+  'run-steep': { who: ['0'], secs: 3, show: [1.5, 2.5], ...over(5.2, (_x, z) => Math.max(0, z - 3) * 0.55) },
+  'run-steep-down': { who: ['3'], secs: 3, show: [1.5, 2.5], ...over(6.5, (_x, z) => -Math.max(0, z - 3) * 0.55) },
+  'killer-uphill': { who: ['fisherman'], secs: 4, show: [1.5, 2.5], ...over(4.3, HILL) },
+  stairs: { who: ['2'], secs: 3, show: [1.5, 2.5], ...over(4, STAIRS) },
+  friends: { who: ['2', '0', '6'], secs: 11, show: [1, 10], wide: 3.4, setup: ([a, b, c]) => { a.x = -0.95; a.yaw = 0.7; c.x = 0.95; c.yaw = -0.8; b.z = 0.75; b.yaw = 2.6; }, step: stand, mood: (i, t, ps) => ({ scared: 0, look: ps[(i + 1 + (Math.floor(t / 4) % 2)) % 3] }) },
+  'into-water': { who: ['3'], secs: 4, show: [0.9, 3.4], step: ([p], t, dt) => { pose(p, t > 1.2 && t < 2.8 ? 5 : 0); go(p, dt, p.pose === 5 ? 2.4 : 5, p.yaw, p.pose === 5 ? 8 : 28); live(p, dt); } },
+  'pick-up': { who: ['1'], secs: 2.6, show: [0.9, 2.2], step: ([p], t, dt) => { if (once(t, 1, dt)) p.carry = 1; go(p, dt, t > 1.6 ? 4 : 0); live(p, dt); } },
   creep: { who: ['3'], secs: 4, show: [1.5, 2.6], step: walk(1.4) },
   start: { who: ['0'], secs: 1.6, show: [0.95, 1.55], step: ([p], t, dt) => { go(p, dt, t > 1 ? 7 : 0); live(p, dt); } },
   stop: { who: ['0'], secs: 2.4, show: [1.42, 2.3], step: ([p], t, dt) => { go(p, dt, t > 1.5 ? 0 : 7); live(p, dt); } },
@@ -135,6 +153,15 @@ export const MOVES: Record<string, Move> = {
   'throw-food': { who: ['3'], secs: 2, show: [0.94, 1.6], setup: ([p]) => { p.food = 2; }, step: ([p], t, dt) => { if (once(t, 1, dt)) p.food = 1; go(p, dt, 0); live(p, dt); } },
   punch: { who: ['1'], secs: 2, show: [0.96, 1.9], step: ([p], t, dt) => { if (once(t, 1, dt) || once(t, 1.4, dt)) p.swings++; go(p, dt, 0); live(p, dt); } },
   'punch-run': { who: ['7'], secs: 2, show: [0.96, 1.7], step: ([p], t, dt) => { if (once(t, 1, dt) || once(t, 1.36, dt)) p.swings++; go(p, dt, 5); live(p, dt); } },
+  // From as far as the game allows, and close up.
+  ...Object.fromEntries(([['punch-far', 1.42], ['punch-near', 0.95]] as [string, number][]).map(([name, far]) => [name, {
+    who: ['1', '0'], secs: 2.2, show: [0.96, 2.1], wide: 2.6, setup: ([a, b]: Player[]) => { a.z = -far / 2; b.z = far / 2; b.yaw = Math.PI; },
+    step: ([a, b]: Player[], t: number, dt: number) => {
+      if (once(t, 1, dt) || once(t, 1.5, dt)) { a.swings++; b.vz += 4; b.stun = 0.12; }
+      go(a, dt, 0); live(a, dt); go(b, dt, 0, b.yaw, b.stun > 0 ? 12 : 32); live(b, dt);
+    },
+    mood: (i: number, _t: number, ps: Player[]) => ({ scared: 0, look: ps[1 - i], world: { players: ps } as never }),
+  } satisfies Move])),
   grab: { who: ['0'], secs: 3, show: [0.9, 2.1], step: ([p], t, dt) => { if (once(t, 1, dt)) p.grip = 3; go(p, dt, t > 1.3 ? 4 : 0); live(p, dt); } },
   'hit-front': { who: ['4'], secs: 2, show: [0.95, 1.6], step: ([p], t, dt) => { go(p, dt, 0, p.yaw, p.stun > 0 ? 12 : 32); if (once(t, 1, dt)) { p.vz -= Math.cos(p.yaw) * 4; p.vx -= Math.sin(p.yaw) * 4; p.stun = 0.12; } live(p, dt); } },
   'hit-side': { who: ['4'], secs: 2, show: [0.95, 1.6], step: ([p], t, dt) => { go(p, dt, 0, p.yaw, p.stun > 0 ? 12 : 32); if (once(t, 1, dt)) { p.vz -= Math.sin(p.yaw) * 4; p.vx += Math.cos(p.yaw) * 4; p.stun = 0.12; } live(p, dt); } },
@@ -158,7 +185,7 @@ export const MOVES: Record<string, Move> = {
     },
   },
   'help-up': {
-    who: ['3', '6'], secs: 6.2, show: [0.8, 6], wide: 3, setup: ([a, b]) => { a.status = 'down'; a.z = 0.45; b.z = -0.55; b.yaw = 0; a.yaw = -0.6; },
+    who: ['3', '6'], secs: 6.2, show: [0.8, 6], wide: 3, setup: ([a, b]) => { a.status = 'down'; a.z = 0.45; b.z = -0.55; b.yaw = 0; a.yaw = 2.85; },
     step: ([a, b], t, dt) => { b.hold = t > 1 && t < 4.5 ? t - 1 : 0; if (once(t, 4.5, dt)) a.status = 'up'; for (const p of [a, b]) { go(p, dt, 0); live(p, dt); } },
     mood: (i, _t, ps) => ({ scared: 0, look: ps[1 - i] }),
   },
@@ -192,6 +219,7 @@ for (const k of KILLERS) {
   };
   Object.assign(MOVES, {
     [`${k}-idle`]: { who: [k], secs: 11, show: [1, 10.6], step: stand },
+    [`${k}-start-stop`]: { who: [k], secs: 4, show: [0.9, 3.4], step: ([p], t, dt) => { go(p, dt, t > 1 && t < 2.3 ? 6.6 : 0); live(p, dt); } },
     [`${k}-walk`]: { who: [k], secs: 4, show: [2, 2.66], step: walk(4.3) },
     [`${k}-run`]: { who: [k], secs: 4, show: [2, 2.6], step: walk(6.6) },
     [`${k}-swing`]: { who: [k], secs: 2.6, show: [0.96, 2.1], wide: 4.4, step: ([p], t, dt) => swing(p, t, dt, 0) },
@@ -242,6 +270,7 @@ export function cast(m: Move) {
 
 /** Runs a move without drawing it, and measures it. */
 function measure(m: Move) {
+  Motion.ground = m.ground ?? FLAT;
   const people = cast(m);
   const ps = people.map((a) => a.p);
   const soles = people.map(() => [0, 1].map(() => ({ on: false, x: 0, z: 0, by: 0, slid: 0, steps: [] as number[] })));
@@ -264,6 +293,7 @@ function measure(m: Move) {
         let low = Infinity; let by = 0; let x = 0; let z = 0;
         [heel, ball].forEach((d, k) => {
           pt.set(0, -inner.f.ankle[1], d).applyMatrix4(inner.bones[11 + s].matrixWorld);
+          if (m.ground) pt.y -= m.ground(pt.x, pt.z);
           if (pt.y < low - 0.004) { low = pt.y; by = k; x = pt.x; z = pt.z; }
         });
         const on = low < 0.022 && p.limp <= 0 && p.status === 'up' && p.pose !== 5;
@@ -363,6 +393,7 @@ export async function strips(): Promise<void> {
   const sheet = document.querySelector('canvas')!;
   const c = sheet.getContext('2d')!;
 
+  const STEADY = /walk|^run|(clown|hermit|fisherman)-run$|lantern|strafe|backwards|curve|creep|^carry$/;
   /** For moving pictures: every frame of a move at 25 a second, from one place, or through your own eyes. */
   const film = (name: string) => {
     const m = MOVES[name];
@@ -377,7 +408,7 @@ export async function strips(): Promise<void> {
     scene.add(...people.map((a) => a.person.root), ...lamps, part);
     const big = m.who.some((k) => KILLERS.includes(k));
     const wide = (m.wide ?? (big ? 3.5 : 2.1)) * 1.25;
-    const steady = !m.fixed && /walk|run$|lantern|strafe|backwards|curve|creep/.test(name);
+    const steady = !m.fixed && STEADY.test(name);
     const [from, to] = steady ? [1.5, 1.5 + (big ? 2.4 : 2)] : [max(0, (m.show?.[0] ?? 0) - 0.25), min(m.secs, (m.show?.[1] ?? m.secs) + 0.35)];
     let eyes = big ? 2.3 : 1.5;
     const shots: string[] = [];
@@ -442,14 +473,32 @@ export async function strips(): Promise<void> {
     const shots: string[] = [];
     const D = 0.01;
     const [m] = list;
-    const steady = !/start|stop|turn/.test(names[0]);
-    const [from, to] = steady ? [1.5, 3.3] : [max(0, m.show![0] - 0.3), m.show![1] + 0.4];
+    const steady = STEADY.test(names[0]);
+    const [from, to] = steady ? [1.5, 3.3] : [max(0, m.show![0] - 0.25), m.show![1] + 0.35];
+    Motion.ground = m.ground ?? FLAT;
+    const part = makeItem('fuel can');
+    part.visible = names[0] === 'pick-up';
+    part.position.set(0, 0, 0.42);
+    const fly = new THREE.Vector3();
+    scene.add(part);
+    const way = new THREE.PlaneGeometry(6, 24, 1, 1200).rotateX(-Math.PI / 2).translate(0, 0, 8);
+    const at = way.getAttribute('position');
+    if (m.ground) for (let i = 0; i < at.count; i++) at.setY(i, m.ground(at.getX(i), at.getZ(i)));
+    way.computeVertexNormals();
+    const path = new THREE.Mesh(way, floor.material);
+    path.receiveShadow = true;
+    floor.visible = !m.ground;
+    if (m.ground) scene.add(path);
     for (let k = 0; k * D < to; k++) {
       const t = k * D;
       casts.forEach((people, i) => {
         list[i].step(people.map((a) => a.p), steady ? min(t, 1.4) : t, D);
-        for (const { p, person } of people) { person.first = false; person.update(p, D, t); }
+        const ps = people.map((a) => a.p);
+        people.forEach(({ p, person }, j) => { person.first = false; person.update(p, D, t, list[i].mood?.(j, t, ps)); });
         const [{ p, person }] = people;
+        // Lies on the ground, is carried, or flies.
+        if (p.carry >= 0) { person.hold?.(part, p.yaw, 'fuel can'); fly.set(0, 3, 6); part.visible = true; }
+        else if (names[i] === 'throw' && fly.z > 0) { part.position.addScaledVector(fly, D); part.rotation.x += 5 * D; fly.y -= 18 * D; if (part.position.y <= 0) { part.position.y = 0.12; part.rotation.x = Math.PI / 2; fly.set(0, 0, 0); } }
         lamps[i].visible = p.lantern;
         lamps[i].position.copy(person.handAt);
         if (person.lampTurn) lamps[i].quaternion.copy(person.lampTurn);
@@ -459,8 +508,9 @@ export async function strips(): Promise<void> {
         casts.forEach((c2, j) => { for (const a of c2) a.person.root.visible = i === j; lamps[j].visible = i === j && c2[0].p.lantern; });
         const [{ p }] = people;
         const big = p.role === 'killer';
-        const wide = big ? 3.9 : 2.3;
-        const [x, z] = m.fixed ? [0, 10.4] : [p.x, p.z];
+        const wide = m.wide ?? (big ? 3.9 : 2.3);
+        const [x, z] = m.fixed && names[0] !== 'turn-back' ? [0, 0] : people.length > 1 ? [0, 0] : [p.x, p.z];
+        const y = m.ground ? people[0].person.root.position.y : 0;
         sun.position.set(x + 3, 7, z + 4);
         sun.target.position.set(x, 0, z);
         cam.aspect = w / h;
@@ -468,8 +518,8 @@ export async function strips(): Promise<void> {
           const game = row === 2;
           cam.fov = game ? 60 : 16;
           const away = game ? (big ? 5.2 : 3.6) : wide / 2 / Math.tan((8 * Math.PI) / 180);
-          cam.position.set(x + Math.sin(way) * away, game ? 1.7 : wide * 0.42 + away * 0.06, z + Math.cos(way) * away);
-          cam.lookAt(x, game ? (big ? 1.2 : 0.8) : wide * 0.42, z);
+          cam.position.set(x + Math.sin(way) * away, y + (game ? 1.7 : wide * 0.42 + away * 0.06), z + Math.cos(way) * away);
+          cam.lookAt(x, y + (game ? (big ? 1.2 : 0.8) : wide * 0.42), z);
           cam.updateProjectionMatrix();
           r.render(scene, cam);
           c.drawImage(r.domElement, i * w, row * h);
@@ -477,7 +527,9 @@ export async function strips(): Promise<void> {
       });
       shots.push(sheet.toDataURL('image/jpeg', 0.92));
     }
-    scene.remove(...lamps, ...casts.flat().map((a) => a.person.root));
+    floor.visible = true;
+    way.dispose();
+    scene.remove(path, part, ...lamps, ...casts.flat().map((a) => a.person.root));
     return shots;
   };
 

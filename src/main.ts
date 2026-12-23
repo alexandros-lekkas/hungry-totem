@@ -7,6 +7,7 @@ import { Lobby, cleanCode, codeReady, fillWithBots, newCode, type Member } from 
 import { HostSession, type Session } from './net/session';
 import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
+import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { View } from './render/view';
 import { breathe } from './render/warm';
@@ -300,6 +301,7 @@ function draw(now: number): void {
       view.speak();
     }
     sound.hear(e);
+    heard(e);
     if (e.type === 'sound') {
       if (e.name === 'yell') view.speak();
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);

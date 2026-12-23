@@ -57,6 +57,9 @@ export class Body {
   private glanceUntil = 0;
   private nextGlance: number;
   private airborne = 0;
+  /** Searches in a row that found no way. */
+  private fails = 0;
+  private off?: Vec2 & { until: number };
   private lay = false;
   private pressed = false;
 
@@ -160,7 +163,7 @@ export class Body {
     const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
     const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1);
     if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
-    if (!this.path.length) return clearWalk(p, to) ? to : undefined;
+    if (!this.path.length) return clearWalk(p, to) ? to : this.getOff();
     // How far along are we?
     let best = Infinity;
     for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
@@ -197,6 +200,17 @@ export class Body {
     return this.path[Math.min(limit, this.at + 1)];
   }
 
+  /** No way leads anywhere from here, on top of a cupboard for one: off it, whichever way, and look again. */
+  private getOff(): Vec2 | undefined {
+    const { p, now } = this;
+    if (this.fails < 3) return undefined;
+    if (!this.off || now > this.off.until || dist(p, this.off) < 0.5) {
+      const a = this.rng() * Math.PI * 2;
+      this.off = { x: p.x + Math.sin(a) * 3, z: p.z + Math.cos(a) * 3, until: now + 1.1 };
+    }
+    return this.off;
+  }
+
   private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }))): void {
     const { p, orders: o, now } = this;
     this.askTime = now;
@@ -209,6 +223,8 @@ export class Body {
         this.at = 0;
         this.pathTo = { x: to.x, z: to.z };
         this.pathTime = this.now;
+        // One that ends where it stands is none.
+        this.fails = path.length && (dist(p, path[path.length - 1]) > 1.2 || dist(p, to) < 2.5) ? 0 : this.fails + 1;
         if (!path.length) this.lost = true;
       },
     });
