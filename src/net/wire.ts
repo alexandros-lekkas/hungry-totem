@@ -18,6 +18,7 @@ import { EMOTES } from '../sim/emotes';
 import { LOCKED, sizeFor } from '../sim/island';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
+import { cleanShow } from '../sim/show';
 import { nth, plain } from '../safe';
 
 const FLAG = 'flag';
@@ -189,7 +190,7 @@ export function cleanInfo(info: unknown): Info | undefined {
   const at = (kind: 'players' | 'items' | 'props', key: string) => TEXTS[kind].indexOf(key);
   if (!items!.every((i) => isKind(i[at('items', 'kind')])) || !props!.every((o) => isKind(o[at('props', 'kind')]))) return undefined;
   const [name, look] = [at('players', 'name'), at('players', 'look')];
-  return { world, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
+  return { world: world.show === undefined ? world : { ...world, show: cleanShow(world.show, players!.length) }, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
 }
 
 export type Shared = Omit<World, 'hunger'>;

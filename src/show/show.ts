@@ -31,6 +31,8 @@ const FINE = 0.026;
 const DRY = 2;
 /** After this long without a word from the host there is no show. */
 const PATIENCE = 14;
+/** Nobody is held longer than this, whatever the host says: twice what the longest takes. */
+const ENOUGH = 60;
 /** With fewer pictures a second than this a film would only stutter: one picture of it then. */
 const SLOW = 110;
 
@@ -201,7 +203,8 @@ export class ShowTime {
     // With nobody to tell it, it never goes back.
     this.clock = this.clock && this.still > 0.12 ? this.clock + dt : Math.abs(off) > 0.4 ? world.time : this.clock + dt + off * 0.08;
     const { n, beat, since } = beatAt(show, this.clock);
-    if (beat.kind === 'done') {
+    this.lasted += dt;
+    if (beat.kind === 'done' || since < -PATIENCE || this.lasted > ENOUGH) {
       this.finish();
       return false;
     }
@@ -234,6 +237,8 @@ export class ShowTime {
     return false;
   }
   private late = 0;
+  /** For how long it has been on. */
+  private lasted = 0;
 
   /** The next thing begins. */
   private turn(n: number, beat: Beat, show: Show, since: number): void {

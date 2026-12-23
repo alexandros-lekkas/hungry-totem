@@ -4,11 +4,12 @@ import { squeeze, unsqueeze } from '../src/net/heir';
 import { Lobby, fillWithBots } from '../src/net/lobby';
 import type { LinkEvents } from '../src/net/link';
 import { GuestSession, HostSession } from '../src/net/session';
-import { Loud, Reader, fits, isIsland, packFrame, packInfo, packInput, readKeys, readSnap, writeKeys, writeSnap, type Frame, type Info } from '../src/net/wire';
+import { Loud, Reader, cleanInfo, fits, isIsland, packFrame, packInfo, packInput, readKeys, readSnap, writeKeys, writeSnap, type Frame, type Info } from '../src/net/wire';
 import { Game, TICK, idleInput } from '../src/sim/game';
 import { clearLine, makeRng, sizeFor } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
+import { beats, type Show } from '../src/sim/show';
 import { people, sameLuck, started } from './play';
 
 beforeAll(() => physicsReady);
@@ -195,6 +196,27 @@ describe('a hostile host', () => {
     // Nor with a snapshot that says a number is none, or adds up to one without end.
     expect(readSnap(Uint8Array.from([1, 7, 90, 0, 9, 0, 1, 0, 1, ...NAN, 0, 0, 0]), 7, new Map())).toBeUndefined();
     expect(readSnap(writeSnap({ match: 7, n: 90, base: 0, tick: 9, ack: 0, events: [] }, [[3e9], [], [], []], undefined), 7, new Map())).toBeUndefined();
+  });
+
+  it('cannot make a show that never ends, or that nobody can draw', () => {
+    const film = { kind: 'part', at: 50, from: 48, to: 52, who: [1, -1] };
+    const honest = (): Show => ({ start: 90, reveal: { by: 1, to: 2, what: 'told', film }, awards: [{ title: 'porter', who: 0, to: -1, n: 80, film }, { title: 'butter', who: 3, to: 1, n: 2, what: 'fuel can', film }] });
+    const hear = (show: unknown) => { const i = good(); i.world.show = show; return cleanInfo(JSON.parse(JSON.stringify(i)))!.world.show as Show | undefined; };
+    expect(hear(honest())).toEqual(honest());
+    expect('show' in cleanInfo(good())!.world).toBe(false);
+    for (const none of [5, 'x', null, [], {}, { start: 90 }, { start: null, awards: honest().awards }, { ...honest(), start: 1e9 }, { ...honest(), awards: [null, 3, {}] }]) expect(hear(none)).toBeUndefined();
+    expect(beats(hear({ ...honest(), awards: Array(20000).fill(honest().awards[0]) })!).length).toBeLessThan(8);
+    const one = (change: object) => hear({ ...honest(), awards: [honest().awards[1], { ...honest().awards[0], ...change }] })!.awards;
+    for (const bad of [{ who: 99 }, { who: -1 }, { who: 1.5 }, { to: 4 }, { n: 'many' }, { n: null }, { title: 'constructor' }, { title: '<b>' }, { what: 'x'.repeat(5000) }, { film: undefined },
+      ...[{ from: -1e9 }, { to: 1e9 }, { at: null }, { kind: '__proto__' }, { who: [99] }, { who: 3 }].map((f) => ({ film: { ...film, ...f } }))]) expect(one(bad)).toEqual([honest().awards[1]]);
+    expect(one({})).toHaveLength(2);
+    for (const bad of [{ by: 99 }, { to: 1e9 }, { what: 'toString' }, { film: undefined }]) expect(hear({ ...honest(), reveal: { ...honest().reveal, ...bad } })).toEqual({ start: 90, awards: honest().awards });
+    // Nor by handing the match over with one in it.
+    const game = new Game(people(4), 2);
+    game.world.show = { start: 90 } as Show;
+    const next = loadGame(saveGame(game));
+    expect(next.world.show).toBeUndefined();
+    for (const g of [game, next]) g.physics.free();
   });
 
   it('cannot hand over a match that never ends unfolding, or with a million seats', async () => {

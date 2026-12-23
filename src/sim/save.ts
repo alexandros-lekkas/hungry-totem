@@ -7,6 +7,7 @@
  */
 import { Game, type World } from './game';
 import { Physics } from './physics';
+import { cleanShow } from './show';
 
 type Plain = null | boolean | number | string | [string, ...unknown[]];
 type Row = Record<string, unknown>;
@@ -100,6 +101,7 @@ export function loadGame(saved: Saved, chance?: () => number): Game {
     const machine = known.get(name) as Row;
     for (const [key, v] of Object.entries(fields)) if (Object.hasOwn(machine, key)) machine[key] = get(v);
   }
+  if (game.world.show) game.world.show = cleanShow(game.world.show, seats.length);
   rebody(game, saved.bodies);
   return game;
 }

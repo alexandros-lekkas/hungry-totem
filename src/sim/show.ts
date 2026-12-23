@@ -23,6 +23,25 @@ export interface Show {
   awards: Award[];
 }
 
+/** An honest show has three awards, and its scenes last some seconds. Reading a long one from the tape would take minutes. */
+const FEW = 4;
+const LONGEST = 30;
+/** One of our own words, and none that every object knows, like "constructor". */
+const isWord = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z -]{0,23}$/.test(v) && !(v in {});
+
+/** What another browser says the show is. What makes no sense is left out, and with nothing left there is none. */
+export function cleanShow(show: unknown, seats: number): Show | undefined {
+  const { start, reveal, awards } = (show ?? {}) as Partial<Show>;
+  const seat = (v: unknown, least = 0) => Number.isInteger(v) && (v as number) >= least && (v as number) < seats;
+  const filmed = (f?: Partial<Award['film']>) => !!f && isWord(f.kind) && [f.at, f.from, f.to].every((v) => Number.isFinite(v) && v! >= 0 && v! < 1e5)
+    && f.to! >= f.from! && f.to! - f.from! <= LONGEST && Array.isArray(f.who) && f.who.length <= seats && f.who.every((i) => seat(i, -1));
+  if (!Number.isFinite(start) || Math.abs(start!) > 1e5 || !Array.isArray(awards)) return undefined;
+  const good = awards.slice(0, FEW).filter((a) => !!a && isWord(a.title) && seat(a.who) && seat(a.to, -1) && Number.isFinite(a.n) && Math.abs(a.n) < 1e6 && (a.what === undefined || isWord(a.what)) && filmed(a.film));
+  if (!good.length) return undefined;
+  const told = !!reveal && isWord(reveal.what) && seat(reveal.by) && seat(reveal.to, -1) && filmed(reveal.film);
+  return { start: start!, ...(told && { reveal }), awards: good };
+}
+
 /** How long each thing stays, in seconds. */
 export const OUTCOME = 4.2;
 export const REVEAL = 4.2;
