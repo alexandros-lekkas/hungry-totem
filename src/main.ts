@@ -39,6 +39,9 @@ import { icon, shake, slots } from './ui';
 import { nth, plain } from './safe';
 import { Voice } from './voice';
 import { Away } from './away';
+import { getRelaySockets } from 'trystero';
+import { Diary } from './diary';
+import { note, noted } from './note';
 import { Door } from './reel/door';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
@@ -143,6 +146,12 @@ const map = () => (params.has('test') && params.has('map') ? Number(params.get('
 const studio = { still: false };
 busy.now = () => playing && !loading;
 
+/** The story of each match, for the log. */
+const diary = new Diary();
+/** The host's own world, not the one drawn: that stands still in a hidden tab. */
+const observe = () => session && diary.look(session instanceof HostSession ? session.game.world : session.world, session.me, session instanceof HostSession);
+noted.leaving = () => diary.leave('closed');
+
 type Screen = 'home' | 'join' | 'solo' | 'lobby';
 let hero = '';
 /** Who stands on the card: your own body, or the killer you play. */
@@ -162,6 +171,7 @@ function show(screen: Screen): void {
 
 function showMenu(screen: Screen = 'home', note = ''): void {
   whole.menu(cleanCode(location.hash).length === 5);
+  diary.leave('menu');
   playing = false;
   finished = false;
   loading = false;
@@ -234,7 +244,9 @@ async function play(next: Session): Promise<void> {
   // Alone you chose who you are, and there is nobody to wait for.
   const night = next === solitary ? solitary.game.world : undefined;
   if (night?.phase === 'reveal') night.time = Math.max(night.time, REVEAL_TIME);
+  diary.begin(next.world, next.me, { match: (next as HostSession).match, people: next.world.players.filter((p) => !p.bot).length, host: next instanceof HostSession });
   loading = false;
+  note('step', { what: 'in the match', ms: performance.now() });
 }
 
 /** The island already standing behind the menu, for the first practice. */
@@ -357,6 +369,7 @@ function offerEnd(): void {
 function finish(): void {
   if (!session) return;
   finished = true;
+  observe();
   whole.played();
   nightOver();
   controls.unlock();
@@ -407,6 +420,10 @@ function run(now: number): void {
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
     // The engine may start while the pause is open.
     if (!$('calloff').hidden && !(session as HostSession | undefined)?.mayCallOff) offerEnd();
+  }
+  if (playing && !finished && !loading) {
+    diary.waits = !!lobby?.awaited;
+    observe();
   }
 }
 
@@ -612,6 +629,12 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   $('wait').classList.toggle('busy', !hosting);
   history.replaceState(history.state, '', `#${code}`);
   show('lobby');
+  const called = performance.now();
+  let met = hosting;
+  const reached = (failed: boolean) => {
+    if (!met) note('join', { ms: Math.round(performance.now() - called), relays: Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length, failed });
+    met = true;
+  };
   // Away for long, a friend may be running it by now. Then I am a guest in it.
   lobby = new Lobby(code, hosting && !(old && longAgo(code, key)), member(), {
     moved(mine) {
@@ -621,6 +644,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
     members(list, running) {
+      reached(false);
       gather(list);
       fillBots(running ? SEATS : list.length);
       $('wait').classList.remove('busy');
@@ -652,6 +676,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').classList.add('busy');
     },
     closed(reason) {
+      reached(true);
       lobby = undefined;
       history.replaceState(history.state, '', location.pathname + location.search);
       if (finished) $('hold2').hidden = true;
@@ -863,7 +888,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

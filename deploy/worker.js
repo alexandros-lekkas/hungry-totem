@@ -107,12 +107,23 @@ export class Logs extends DurableObject {
     }
     return this.sums.total + size <= this.most.total;
   }
-  /** Up to 200 reports after number n, those of the old store first. */
-  since(n) {
+  /** The number before the first report of that time, by halving: reports lie in the order of time. */
+  before(table, at) {
+    let low = 0, high = this.one(`SELECT COALESCE(MAX(n), 0) AS n FROM ${table}`).n;
+    while (low < high) {
+      const n = Math.floor((low + high) / 2), row = this.one(`SELECT n, at FROM ${table} WHERE n > ? ORDER BY n LIMIT 1`, n);
+      if (row && row.at < at) low = row.n;
+      else high = n;
+    }
+    return low;
+  }
+  /** Up to 200 reports after number n, those of the old store first. `days`: none that are older. */
+  since(n, days = 0, now = Date.now()) {
+    const at = days > 0 && days < 1000 ? new Date(now - days * 864e5).toISOString() : '';
     const out = [];
     let size = 0;
     for (const table of ['logs', 'reports']) {
-      for (const row of this.sql.exec(`SELECT * FROM ${table} WHERE n > ? ORDER BY n LIMIT ${200 - out.length}`, n)) {
+      for (const row of this.sql.exec(`SELECT * FROM ${table} WHERE n > ? ORDER BY n LIMIT ${200 - out.length}`, at ? Math.max(n, this.before(table, at)) : n)) {
         out.push(row);
         if ((size += row.body.length) > 8 * MB) return out;
       }
@@ -196,7 +207,7 @@ async function show(req, env, url, logs) {
     await allowed(env.READ, sender(req), 11);
     return none(404);
   }
-  return Response.json(await logs().since(Number(url.searchParams.get('since')) || 0), { headers: { 'cache-control': 'no-store' } });
+  return Response.json(await logs().since(Number(url.searchParams.get('since')) || 0, Number(url.searchParams.get('days')) || 0), { headers: { 'cache-control': 'no-store' } });
 }
 export default {
   async fetch(req, env, ctx) {

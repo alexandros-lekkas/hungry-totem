@@ -15,15 +15,35 @@ const parts = (fields) => (v) => {
   return out;
 };
 const word = text(24);
+const only = (form) => (v) => (typeof v === 'string' && form.test(v) ? v : undefined);
+const code = only(/^[a-z0-9]{1,16}$/), hex = only(/^[0-9a-f]{1,1024}$/);
 const fault = { text: text(400), where: text(120), stack: text(900) };
 const KINDS = {
   device: { browser: text(300), cores: number, memory: number, screen: numbers(3), window: numbers(2), touch: number, card: text(160) },
   error: fault, 'console-error': fault, 'console-warn': fault,
   unsent: { status: number }, 'graphics-lost': {}, 'graphics-back': {}, 'mouse-lock-refused': {},
   tab: { hidden: yes },
+  back: { visits: number, matches: number, days: number },
+  step: { what: word, ms: number },
+  press: { what: word },
+  stop: { ms: number, doing: word },
+  voice: { on: yes, mic: yes, muted: yes, problem: word, friends: number, heard: number },
+  net: { trip: number, delay: number, far: number, snaps: number, broken: number },
+  join: { ms: number, relays: number, failed: yes },
+  // The match, from src/diary.ts. `m` is its time in seconds, `who` and `by` are seats.
+  match: {
+    id: code, map: number, me: number, host: yes, players: number, people: number, role: word, look: number, killer: word, lesson: yes, round: number, twist: word, m: number, parts: number,
+    boat: numbers(2), half: number, land: hex, places: text(900), locks: text(120),
+  },
+  at: { m: number, p: numbers(40) },
+  ev: { m: number, what: word, who: number, x: number, z: number, n: number, s: number, by: number, item: word, lock: number },
+  sum: { m: number, who: number, up: number, hid: number, dull: number, camp: number, near: number, blows: number, hits: number, e: number, f: number, g: number, gate: number },
+  end: { m: number, won: yes, state: word, away: number, by: number },
+  leave: { m: number, state: word, how: word, s: number, lesson: yes },
+  whole: { m: number, roles: numbers(10), states: numbers(10), bots: numbers(10), won: numbers(10) },
   phase: { phase: word, map: number, players: number, voice: parts({ on: yes, muted: yes, mic: yes, problem: text(40), friends: text(60) }) },
-  speed: { phase: word, fps: number, mid: number, p99: number, worst: number, slow: number, draw: parts({ calls: number, triangles: number, sharp: number }), heap: number },
-  loaded: { build: text(40), load: number, files: number, bytes: number },
+  speed: { phase: word, doing: word, level: word, step: number, stops: number, stood: number, fps: number, mid: number, p99: number, worst: number, slow: number, draw: parts({ calls: number, triangles: number, sharp: number }), heap: number },
+  loaded: { build: text(40), down: number, paint: number, load: number, files: number, bytes: number },
 };
 /** The lines of one report, at most 400, as they may be kept. */
 export function clean(lines) {

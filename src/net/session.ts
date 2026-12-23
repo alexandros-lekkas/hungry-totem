@@ -476,7 +476,7 @@ export class GuestSession implements Session {
   tape?: Tape;
   readonly world: World;
   /** For measuring the connection: how far off my own guesses were, in metres, and bytes received. */
-  readonly stats = { fixes: [] as number[], bytes: 0, snaps: 0, broken: 0 };
+  readonly stats = { fixes: [] as number[], bytes: 0, snaps: 0, broken: 0, far: 0 };
   /** My own character, moved straight away without waiting for the host. */
   private self: Player;
   private before: Place & { yaw: number };
@@ -618,6 +618,8 @@ export class GuestSession implements Session {
     if (this.wasLoose || isLoose(this.self)) return;
     const [dx, dy, dz] = [this.self.x - x, this.self.y - y, this.self.z - z];
     this.stats.fixes.push(Math.hypot(dx, dy, dz));
+    // A put-back that can be seen.
+    if (Math.hypot(dx, dy, dz) > 0.25) this.stats.far++;
     if (this.stats.fixes.length > 2000) this.stats.fixes.shift();
     this.before = { ...this.before, x: this.before.x + dx, y: this.before.y + dy, z: this.before.z + dz };
     this.error = { x: this.error.x - dx, y: this.error.y - dy, z: this.error.z - dz };
@@ -717,6 +719,11 @@ export class GuestSession implements Session {
     const now = this.events.filter(ready);
     this.events = this.events.filter((e) => !ready(e));
     return now.map((e) => e.e);
+  }
+
+  /** Milliseconds until the host has answered a key, about. */
+  get trip(): number {
+    return this.pending.length * TICK_MS;
   }
 
   get delay(): number {

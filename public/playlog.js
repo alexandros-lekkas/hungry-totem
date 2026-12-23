@@ -1,18 +1,21 @@
-// Sends how the game runs on this device (graphics card, browser, frame times, errors, what was happening) to /log.
-// No names, nothing typed. deploy/worker.js keeps the reports for about three months; `npm run logs` shows them.
+// Sends how the game runs on this device (graphics card, browser, stops, errors) and what happened in a match (src/diary.ts) to /log.
+// No names, nothing typed, no room code, no voices, nothing that would know you again. deploy/worker.js keeps it for about three months; `npm run logs` shows it.
 // The game does not need it: refused once, or without an answer three times, it is quiet until the page opens again.
 (() => {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const start = performance.now();
   const lines = [];
-  const at = () => Math.round((performance.now() - start) / 100) / 10;
   let quiet = false, lost = 0, texts = 0;
   // Our own test browsers, which are kept apart.
   const test = navigator.webdriver === true || /[?&]test\b/.test(location.search) || undefined;
-  const log = (kind, more) => { if (!quiet && lines.length < 400 && !(more?.text && ++texts > 100)) lines.push({ t: at(), kind, ...more }); };
+  /** `at`: milliseconds since the page was opened. */
+  const log = (kind, more, at = performance.now()) => { if (!quiet && lines.length < 400 && !(more?.text && ++texts > 100)) lines.push({ t: Math.round(at / 100) / 10, kind, ...more }); };
   const safe = (f, other) => { try { return f() ?? other; } catch { return other; } };
+  /** What the game itself has to say (src/note.ts). */
+  const noted = (window.noted ??= []);
+  const gather = () => { for (const [kind, more, at] of noted.splice(0)) log(kind, more, at); };
   let url = 0;
   const send = (last) => {
+    gather();
     if (quiet || !lines.length) return;
     device.card ??= card();
     const n = url++;
@@ -35,7 +38,14 @@
   }, 'no webgl2');
   log('device', { browser: navigator.userAgent, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, screen: [screen.width, screen.height, devicePixelRatio], window: [innerWidth, innerHeight], touch: navigator.maxTouchPoints });
   const [device] = lines;
-  addEventListener('error', (e) => log('error', { text: String(e.message).slice(0, 300), where: `${String(e.filename).split('/').pop()}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack ?? '').slice(0, 900) }));
+  // Been here before? Three small numbers in this browser, which it counts itself. Nothing in them says who it is.
+  const kept = safe(() => JSON.parse(localStorage.getItem('visits') ?? '{}'), {});
+  const today = Math.floor(Date.now() / 864e5);
+  log('back', { visits: +kept.visits || 0, matches: +kept.matches || 0, days: kept.day ? Math.max(0, today - kept.day) : undefined });
+  const keep = (more) => safe(() => localStorage.setItem('visits', JSON.stringify(Object.assign(kept, more))));
+  keep({ visits: (+kept.visits || 0) + 1, day: today });
+
+  addEventListener('error', (e) => log('error', { text: String(e.message).slice(0, 300), where: `${String(e.filename).split('/').pop().split('#')[0]}:${e.lineno}:${e.colno}`, stack: String(e.error?.stack ?? '').slice(0, 900) }));
   addEventListener('unhandledrejection', (e) => log('error', { text: `promise: ${String(e.reason?.message ?? e.reason).slice(0, 300)}`, stack: String(e.reason?.stack ?? '').slice(0, 900) }));
   for (const kind of ['error', 'warn']) {
     const was = console[kind];
@@ -44,37 +54,95 @@
   addEventListener('webglcontextlost', () => log('graphics-lost'), true);
   addEventListener('webglcontextrestored', () => log('graphics-back'), true);
   addEventListener('pointerlockerror', () => log('mouse-lock-refused'), true);
-  let before = 0;
+  // Which button of the menus, by its own name in the page.
+  addEventListener('click', (e) => {
+    const b = e.target?.closest?.('button');
+    const what = b && (b.dataset.role ? `alone as ${b.dataset.role}` : b.id);
+    if (what) log('press', { what });
+  }, true);
   document.addEventListener('visibilitychange', () => {
     before = 0; // Hidden tabs draw nothing: the time away is not a stop.
-    log('tab', { hidden: document.hidden }); if (document.hidden) send(true);
+    log('tab', { hidden: document.hidden });
+    if (document.hidden) send(true);
   });
-  addEventListener('pagehide', () => send(true));
-  const world = () => { const s = window.game?.().session; return s && (s.game?.world ?? s.world); };
+  addEventListener('pagehide', () => { safe(() => noted.leaving?.()); send(true); });
+
+  const game = () => window.game?.();
+  const world = () => { const s = game()?.session; return s && (s.game?.world ?? s.world); };
+  /** What the game is doing: opening, menu, loading, first (the first seconds in a match), match, results. */
+  let doing = 'opening', since = 0;
+  const look = (now) => {
+    const next = safe(() => game().doing, 'opening');
+    const real = next === 'match' && (doing === 'loading' || (doing === 'first' && now - since < 8000)) ? 'first' : next;
+    if (real === doing) return;
+    doing = real;
+    since = now;
+  };
   let phase = '';
   const watch = () => {
     const now = safe(() => world()?.phase, 'menu');
     if (now === phase) return;
     phase = now;
-    log('phase', { phase, map: safe(() => world().map), players: safe(() => world().players.length), voice: safe(() => { const v = window.game().voice; return { on: v.on, muted: v.muted, mic: !!v.insides.mic, problem: v.problem, friends: [...v.friends.values()].map((f) => (f.says.on ? (f.says.muted ? 'muted' : 'on') : 'off')).join() }; }) });
+    if (phase === 'over' && !safe(() => world().lesson)) keep({ matches: (+kept.matches || 0) + 1 });
+    log('phase', { phase, map: safe(() => world().map), players: safe(() => world().players.length) });
   };
-  let frames = [];
+  let frames = [], before = 0, calm = 0, smooth = false;
+  /** Stops of a quarter of a second and more. After so many only their number and length. */
+  let stops = 0, stood = 0;
   const frame = (now) => {
-    if (before && !document.hidden) frames.push(now - before);
-    before = document.hidden ? 0 : now;
     requestAnimationFrame(frame);
+    if (document.hidden) return void (before = 0);
+    const gap = before ? now - before : 0;
+    before = now;
+    if (!gap) return;
+    frames.push(gap);
+    if (gap > 250) {
+      look(now);
+      stops++;
+      stood += gap;
+      if (stops <= 60) log('stop', { ms: Math.round(gap), doing }, now);
+    }
+    // Smooth for the first time: two seconds without a stop anybody sees.
+    calm = gap > 50 || !window.game ? 0 : calm + gap;
+    if (!smooth && calm > 2000) { smooth = true; log('step', { what: 'smooth', ms: Math.round(now - 2000) }, now); }
   };
   requestAnimationFrame(frame);
+  /** Friends whose voice was heard at all. Only how many. */
+  const voices = new Set();
+  const listen = () => safe(() => { for (const [who, f] of game()?.voice.friends ?? []) if (f.heard && f.mouth.talking) voices.add(who); });
+  let said = '';
+  const tellVoice = () => {
+    const v = safe(() => { const { voice } = game(); return { on: voice.on, mic: !!voice.insides.mic, muted: voice.muted, problem: voice.problem, friends: voice.friends.size, heard: voices.size }; });
+    const text = JSON.stringify(v);
+    if (!v || text === said) return;
+    said = text;
+    log('voice', v);
+  };
+  let turn = 0;
+  setInterval(() => { look(performance.now()); listen(); }, 1000);
   setInterval(() => {
     watch();
-    if (frames.length < 5) return;
+    gather();
+    tellVoice();
+    if (++turn % 2 || frames.length < 5) return;
     const f = frames.splice(0).sort((a, b) => a - b);
     const total = f.reduce((a, b) => a + b, 0);
+    const s = safe(() => game().view.stats, {});
     log('speed', {
-      phase, fps: Math.round((f.length * 1000) / total), mid: +f[f.length >> 1].toFixed(1), p99: +f[Math.floor(f.length * 0.99)].toFixed(1), worst: Math.round(f[f.length - 1]), slow: f.filter((v) => v > 50).length,
-      draw: safe(() => { const s = window.game().view.stats ?? {}; return { calls: s.calls, triangles: s.triangles, sharp: s.sharp }; }), heap: safe(() => Math.round(performance.memory.usedJSHeapSize / 1e6)),
+      phase, doing, fps: Math.round((f.length * 1000) / total), mid: +f[f.length >> 1].toFixed(1), p99: +f[Math.floor(f.length * 0.99)].toFixed(1), worst: Math.round(f[f.length - 1]), slow: f.filter((v) => v > 50).length,
+      draw: { calls: s.calls, triangles: s.triangles, sharp: s.sharp }, level: s.quality?.level, step: s.quality?.step, heap: safe(() => Math.round(performance.memory.usedJSHeapSize / 1e6)),
+      stops, stood: Math.round(stood),
     });
+    const net = safe(() => { const { stats, trip, delay } = game().session; return stats && { trip: Math.round(trip), delay: Math.round(delay), far: stats.far, snaps: stats.snaps, broken: stats.broken }; });
+    if (net) log('net', net);
   }, 5000);
   setInterval(() => send(false), 20000);
-  setTimeout(() => { log('loaded', { build: document.querySelector('script[src*="/assets/index-"]')?.src.split('index-')[1], load: safe(() => Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd)), files: performance.getEntriesByType('resource').length, bytes: performance.getEntriesByType('resource').reduce((a, r) => a + (r.transferSize || 0), 0) }); send(false); }, 4000);
+  setTimeout(() => {
+    const files = performance.getEntriesByType('resource');
+    log('loaded', {
+      build: document.querySelector('script[src*="/assets/index-"]')?.src.split('index-')[1], load: safe(() => Math.round(performance.getEntriesByType('navigation')[0].loadEventEnd)), files: files.length, bytes: files.reduce((a, r) => a + (r.transferSize || 0), 0),
+      down: Math.round(Math.max(0, ...files.map((r) => r.responseEnd || 0))), paint: safe(() => Math.round(performance.getEntriesByName('first-contentful-paint')[0].startTime)),
+    });
+    send(false);
+  }, 4000);
 })();

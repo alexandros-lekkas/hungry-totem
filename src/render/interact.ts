@@ -9,6 +9,7 @@ import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
+import { forNothing } from '../note';
 import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, keyOf, settings, type Deed } from '../settings';
@@ -320,6 +321,7 @@ export class Interact {
   private grabbing = false;
 
   private refuse(world: World, p: Player, key: Key): void {
+    if (key in forNothing) forNothing[key as keyof typeof forNothing]++;
     if (this.time - this.refused < 0.35) return;
     const why = refusal(world, p, key);
     if (!why) return;

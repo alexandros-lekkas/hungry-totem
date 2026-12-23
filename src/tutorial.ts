@@ -3,6 +3,7 @@
  * What is taught and when is decided by the host in src/sim/firstnight.ts. This only looks at `world.lesson`.
  */
 import type * as THREE from 'three';
+import { note } from './note';
 import './tutorial.css';
 import { face, icon } from './hud-icons';
 import { safe } from './safe';
@@ -106,6 +107,7 @@ export class Tutorial {
 
   /** Only whoever runs the match can end it, for everybody. */
   private leave(): void {
+    if (this.host?.night) note('step', { what: 'lesson skipped', ms: performance.now() });
     this.host?.night?.skip();
   }
 
