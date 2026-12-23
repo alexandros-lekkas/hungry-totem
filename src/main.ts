@@ -779,19 +779,29 @@ addEventListener('hashchange', () => {
   const code = cleanCode(location.hash);
   if (code.length !== 5 || code === lobby?.code) return;
   if (playing && !finished) return history.replaceState(history.state, '', lobby ? `#${lobby.code}` : location.pathname + location.search);
-  void openRoom(code, false);
+  if (goesIn(code)) void openRoom(code, false);
+  else {
+    if (lobby) leaveRoom();
+    askFirst(code);
+    showMenu();
+  }
 });
 
+/** A link goes straight in. But with voice left on, the microphone would open for whoever sent it, so a room I was never in takes one press first. */
+const goesIn = (code: string) => knowsRoom(code) || (!!nameBox.value && !voice.on);
+function askFirst(code: string): void {
+  guestOf = code;
+  $('host').textContent = 'Join';
+  $('joiner').hidden = true;
+}
 const invited = cleanCode(location.hash);
 // From here the buttons work. Until then the script in index.html answers.
 document.body.dataset.up = 'yes';
 showMenu();
 if (invited.length === 5) {
-  if (nameBox.value || knowsRoom(invited)) void openRoom(invited, false);
+  if (goesIn(invited)) void openRoom(invited, false);
   else {
-    guestOf = invited;
-    $('host').textContent = 'Join';
-    $('joiner').hidden = true;
+    askFirst(invited);
     askName();
     if (!controls.touch) nameBox.focus();
   }
