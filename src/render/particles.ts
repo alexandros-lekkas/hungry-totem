@@ -245,6 +245,8 @@ const VERTEX = `
     lightWay = (viewMatrix * vec4(normalize(moon + vec3(0.0, 0.8, 0.0)), 0.0)).xyz;
     // Nothing big may cover the view.
     veil = smoothstep(0.2 + size * 0.7, 0.6 + size * 2.6, -mvPosition.z);
+    // Nor may a spark that drifts past your eyes turn into a disc.
+    if (shape == ${Shape.glow} && size < 0.2) veil = smoothstep(0.2 + size * 5.0, 0.6 + size * 13.0, -mvPosition.z);
     // A wall of water is for others to see. Before your own eyes it is only a blot.
     // It is thin, so it also goes where you look along it. Otherwise its sides look like a glass.
     if (shape == ${Shape.sheet}) veil = smoothstep(1.8, 3.0, -mvPosition.z) * smoothstep(0.02, 0.6, abs(dot(normalize(cameraPosition.xz - p.xz), vec2(sin(at.x), cos(at.x)))));

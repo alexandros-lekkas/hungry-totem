@@ -224,6 +224,8 @@ export function lowWall(s: Site, points: [number, number][], h = 0.95, color = S
   for (let i = 1; i < points.length; i++) {
     const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
     if (Number.isNaN(ax + bx)) continue;
+    // Where a path comes through, there is a gap.
+    if ([0.15, 0.5, 0.85].some((k) => { const p = s.at(ax + (bx - ax) * k, az + (bz - az) * k); return pavedAt(p.x, p.z) > 0.85; })) continue;
     const l = hypot(bx - ax, bz - az);
     // The block's length runs along x, so find that turn from the ends.
     s.in((ax + bx) / 2, (az + bz) / 2, 0, () => s.along(bx - ax, bz - az, () => s.block(0, -0.5, 0, l, h + 0.5 - (i % 3) * 0.08, 0.5, color)));
@@ -288,10 +290,12 @@ export const KINDS: Kind[] = [
         const a = (i / 12) * Math.PI * 2;
         s.solid(cos(a) * 10.2, -1, sin(a) * 10.2, 0.5, 5, 5.5, -a);
       }
+      // The gold posts of the two gates.
+      for (const x of [-2.6, 2.6]) for (const z of [-10.8, 10.8]) s.solid(x, -1, z, 0.7, 5, 0.75);
       // The ring, and two rows of guests who never leave.
       ring(10, 4.6, 0.31, (x, z, a, i) => i % 5 !== 2 && s.block(x, 0, z, 0.5, 0.42, 2.3, i % 2 ? RED : CREAM, { turn: -a }));
       s.decor('trampoline', 0, 1.6);
-      s.decor('trampoline', -1.8, -2.4, 0.8);
+      s.decor('trampoline', -1.6, -2.1, 0.8);
       for (const [row, r] of [6.9, 8.6].entries()) for (let i = -2; i <= 2; i++) {
         const a = i * (row ? 0.27 : 0.33);
         const [x, z] = [cos(a) * r, sin(a) * r];
@@ -306,7 +310,7 @@ export const KINDS: Kind[] = [
       s.lamp(0, 4, 0);
       for (let i = 0; i < 4; i++) s.loose('ball', -3 + i * 1.6, -0.5 - i * 0.4, 0.8);
       // Behind the scenes.
-      s.decor('tent', 14.4, 4, 1, 1);
+      s.decor('tent', 13.4, 3.7, 1, 1);
       s.decor('tent', -14, -6, 1, 4);
       s.decor('cart', -13.6, 3.4, 1.1, 0.5);
       s.decor('cart', 12.6, -7.4, 1.1, 2.2);
@@ -346,6 +350,7 @@ export const KINDS: Kind[] = [
       s.plain = true;
       for (const x of [-3.9, -2, 0, 2, 3.9]) s.trim(x, up, d / 2 - 3.1, 0.1, 0.8, 0.1, trim);
       s.trim(0, up + 0.8, d / 2 - 3.1, 8, 0.1, 0.14, trim);
+      s.solid(0, up, d / 2 - 3.1, 8, 0.9, 0.14);
       s.plain = false;
       s.wall(0, d / 2, w, 3, wall, false, [windowAt(-8), windowAt(-3), windowAt(3), windowAt(8)], up);
       s.wall(0, -d / 2, w, 3, wall, false, [windowAt(-8), windowAt(0), windowAt(8)], up);
@@ -356,7 +361,7 @@ export const KINDS: Kind[] = [
       s.plain = true;
       s.block(-w / 2 - 1.2, h - 0.12, 4.6, 2.1, 0.36, 2.2, STEEL);
       s.in(-w / 2 - 1.2, -4.4, -Math.PI / 2, () => s.stairs(0, 0, 12, 0.315, 0.67, 1.7, STEEL));
-      for (const z of [3.7, 5.5]) s.trim(-w / 2 - 2.15, 0, z, 0.14, up + 1, 0.14, STEEL);
+      for (const z of [3.7, 5.5]) s.block(-w / 2 - 2.15, 0, z, 0.14, up + 1, 0.14, STEEL);
       s.dressed(() => {
         for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) s.block(x, 0, z, 0.6, up + 3.4, 0.6, trim);
         s.trim(0, up + 3.3, d / 2 + 0.2, 9, 1.6, 0.4, '#8f3f42');
@@ -366,7 +371,10 @@ export const KINDS: Kind[] = [
       s.trim(0, 1.2, -2.6, 3.8, 0.08, 1.05, WOOD);
       s.block(0, 0.15, 1.6, 1.5, 0.6, 1.5, STONE);
       for (const [x, z] of [[-1.3, 0.3], [1.3, 0.3], [-1.3, 2.9], [1.3, 2.9]]) s.trim(x, 0.15, z, 0.1, 0.95, 0.1, '#b0892f');
-      for (const z of [0.3, 2.9]) s.trim(0, 0.9, z, 2.6, 0.06, 0.06, RED);
+      for (const z of [0.3, 2.9]) {
+        s.trim(0, 0.9, z, 2.6, 0.06, 0.06, RED);
+        s.solid(0, 0.15, z, 2.7, 0.95, 0.1);
+      }
       s.trim(0.4, 0.75, 1.4, 0.14, 1.3, 0.1, WOOD, 0.4);
       s.trim(-0.5, 0.75, 1.9, 0.14, 1.2, 0.1, WOOD, 1.2);
       s.decor('suitcase', -3, 5.4, 1, 0.4, 0.15);
@@ -672,6 +680,10 @@ export const KINDS: Kind[] = [
       s.solid(1.75, -1, -2.6, 0.5, 3.2, 5.2, -0.05);
       s.solid(1.68, -1, 4.2, 0.5, 3.2, 2, -0.05);
       for (const k of [-1, 1]) s.solid(k * 0.86, -1, 6.5, 0.5, 3.6, 3.4, -k * 0.53);
+      // The stem, the foot of the mast, and the rudder that leans on the stern.
+      s.solid(0, -1, 8.2, 0.4, 3.6, 0.8);
+      s.solid(0.6, -1, -0.9, 0.5, 3.4, 0.5);
+      s.solid(-2.9, -1, -5.3, 0.9, 3, 1);
       s.decor('rowboat', 6.4, 5, 1, 0.8);
       s.decor('suitcase', 3.2, 2.2, 1, 0.8);
       s.decor('suitcase', 4.4, 3.4, 0.85, 2.4);
@@ -707,9 +719,9 @@ export const KINDS: Kind[] = [
       s.block(4.5, 0, -2.6, 2.4, 0.42, 0.45, PLANK, { turn: 0.7 });
       s.block(3.1, 0, -4.2, 2.4, 0.42, 0.45, PLANK, { turn: 0.7 });
       // One of them missed the boat. He has been counting.
-      s.block(-6.2, 0, -7.2, 0.3, 1.8, 2.2, WOOD, { turn: 0.6 });
-      for (let i = 0; i < 9; i++) s.in(-6.2, -7.2, 0.6, () => s.trim(0.17, 0.7 + (i % 3) * 0.34, -0.8 + i * 0.2, 0.03, 0.26, 0.05, CREAM));
-      s.decor('suitcase', -5, -6.6, 1, 0.6);
+      s.block(-5.4, -0.3, -3.8, 0.3, 2.1, 2.2, WOOD, { turn: -0.6 });
+      for (let i = 0; i < 9; i++) s.in(-5.4, -3.8, -0.6, () => s.trim(0.17, 0.7 + (i % 3) * 0.34, -0.8 + i * 0.2, 0.03, 0.26, 0.05, CREAM));
+      s.decor('suitcase', -4, -5.2, 1, 0.6);
       s.decor('cart', 11.6, 4.6, 1, 0.4);
       s.decor('lamp', -12, 2, 1, 1.6);
       s.decor('barrel', 6.8, 7.8);
@@ -787,7 +799,7 @@ export const KINDS: Kind[] = [
       s.block(0, 0.15, -5, 4.4, 0.3, 2.6, STONE);
       s.block(0, 0.45, -5, 2.2, 0.8, 0.9, CREAM);
       s.decor('idol', 0, -5, 0.62, 0, 1.25);
-      s.trim(3.4, 0.15, -5.6, 0.2, 2.2, 1.3, WOOD, 0.4);
+      s.block(3.4, 0.15, -6.72, 1.3, 2.2, 0.16, WOOD);
       s.lamp(0, 2.6, -3.6);
       s.lamp(0, 3.2, 3.6);
       s.decor('locker', 3.8, -2.6, 1, -Math.PI / 2, 0.15);

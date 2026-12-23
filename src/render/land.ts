@@ -222,7 +222,12 @@ class Crowd {
       if (d > 24 && ahead + wide < d * 0.42) return;
       const level = d > 55 * near && this.meshes[2] ? 2 : d > (PLAIN ? 14 : SMALL.includes(this.kind) ? 13 : 21) ? 1 : 0;
       if (level === 2 && painted) return pictures.add(o, this.matrices, i * 16);
-      this.meshes[level].instanceMatrix.array.set(this.matrices.subarray(i * 16, i * 16 + 16), counts[level]++ * 16);
+      const { array } = this.meshes[level].instanceMatrix;
+      const to = counts[level]++ * 16;
+      array.set(this.matrices.subarray(i * 16, i * 16 + 16), to);
+      // Sinks away at the end of its reach instead of popping up.
+      const left = (this.reach * near - d) / (this.reach * near * 0.2);
+      if (left < 1) for (let k = 0; k < 12; k++) array[to + k] *= left;
     });
     this.meshes.forEach((m, level) => {
       m.count = counts[level];
@@ -436,6 +441,8 @@ export class Land {
     const lights = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(LAMPS.flatMap((l) => [l.x, l.y, l.z]), 3));
     const halo = new THREE.Points(lights, new THREE.PointsMaterial({ map: GLOW_MAP, color: '#ffa04a', size: 3.4, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     halo.frustumCulled = false;
+    // After the sea, or the water would paint over the lower half of a halo in front of it.
+    halo.renderOrder = 4;
     this.root.add(halo);
     this.fires = new Fires(DECOR.flatMap((o) => (o.kind === 'torch' ? [{ x: o.x, y: o.y + 1.72 * o.scale, z: o.z, size: 0.55 }] : o.kind === 'bonfire' ? [{ x: o.x, y: o.y + 0.05, z: o.z, size: 1.05 * o.scale }] : [])));
     this.root.add(this.fires.mesh);

@@ -15,8 +15,10 @@ function mark(): string {
 describe('the island', () => {
   it.each(MAPS)('map %i for %i people can be walked from the camp to the dock and every place', (map, players) => {
     buildIsland(map, sizeFor(players));
-    expect(isBlocked(CAMP.x, CAMP.z)).toBe(false);
-    for (const to of [DOCK, ...PLACES]) expect(findPath(CAMP, to).length, 'name' in to ? String(to.name) : 'dock').toBeGreaterThan(0);
+    // Nobody walks through the fire, but beside it one can.
+    expect(isBlocked(CAMP.x, CAMP.z)).toBe(true);
+    const from = [[3, 0], [-3, 0], [0, 3], [0, -3]].map(([x, z]) => ({ x: CAMP.x + x, z: CAMP.z + z })).find((p) => !isBlocked(p.x, p.z))!;
+    for (const to of [DOCK, ...PLACES]) expect(findPath(from, to).length, 'name' in to ? String(to.name) : 'dock').toBeGreaterThan(0);
   });
 
   it('is the same for the same number, whatever stood before', () => {

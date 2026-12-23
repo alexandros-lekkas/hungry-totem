@@ -745,7 +745,7 @@ function buildPier(): void {
   // The boat's floor and hull (makeBoat draws it), so nobody falls through or swims about inside.
   s.solid(3.6, -0.9, length - 4, 2.2, 1, 5);
   for (const [x, z] of [[-3.4, -1], [3.4, -1]]) s.decor('torch', x, z);
-  s.lamp(-1.5, top + 1.6, length - 1);
+  s.lamp(-1.5, top + 2.7, length - 1);
   // Still waiting for the last boat.
   const y = landHeight(PIER.x, PIER.z);
   for (let i = 0; i < 4; i++) s.decor('suitcase', 2.6 + i * 0.75, -3.6 - i * 0.2, 0.85 + (i % 3) * 0.12, 0.2 - i * 0.15, y);
@@ -838,7 +838,7 @@ function* plant(rng: Rng): Steps {
   const taken = new Uint8Array(GRID * GRID);
   for (const o of SOLIDS) {
     const r = o.r || hypot(o.hx, o.hz);
-    each(o, r + 2.6, (at, d) => (taken[at] = Math.max(taken[at], d < r + 0.8 ? 2 : 1)));
+    each(o, r + 2.6, (at, d) => (taken[at] = Math.max(taken[at], d < r + 1.2 ? 2 : 1)));
   }
   const open = [...PLACES.map((p) => ({ x: p.x, z: p.z, r: p.flat + 0.5 })), ...SPARE.map((o) => ({ x: o.x, z: o.z, r: o.r - 0.6 }))];
   for (const p of open) each(p, p.r, (at) => (taken[at] = 2));
@@ -1164,6 +1164,10 @@ export function fits(b: Body, radius: number, height: number): boolean {
 export function walled(x: number, y: number, z: number, pad: number): boolean {
   return solidsAt(x, z).some((o) => (o.r ? o.r > 1.1 : Math.max(o.hx, o.hz) > 0.9 && o.y1 - o.y0 > 0.9) && !o.bounce && y > o.y0 - pad && y < o.y1 + pad && gapTo(o, x, z) < pad);
 }
+
+/** The same with every post, trunk and shelf, for eyes in a head: nothing may be cut open right before them. */
+export const tight = (x: number, y: number, z: number, pad: number) =>
+  solidsAt(x, z).some((o) => !o.bounce && y > o.y0 - pad && y < o.y1 + pad && gapTo(o, x, z) < pad);
 
 export interface Body extends Vec2 {
   y: number;

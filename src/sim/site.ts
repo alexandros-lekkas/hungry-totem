@@ -1,11 +1,14 @@
 /** Puts blocks, furniture and scenery on the island. What stands where is decided in landmarks.ts and nooks.ts. */
 import { atan2, cos, sin } from './exact';
 import {
-  BLOCKS, DECOR, LAMPS, LOOSE, ROOFS, SOLIDS, SPOTS, landHeight,
+  BLOCKS, DECOR, LAMPS, LOOSE, ROOFS, SOLIDS, SPOTS, landHeight, pavedAt,
   type Decor, type DecorKind, type LooseKind, type Spot, type Vec2,
 } from './island';
 
 export type Rng = () => number;
+
+/** What grows or lies about by itself, and so never in the middle of a path. */
+const WILD: DecorKind[] = ['bush', 'fern', 'flower', 'reeds', 'rock', 'boulder', 'stump', 'shroom', 'dead'];
 
 export const WOOD = '#7d5a3c';
 export const PLANK = '#97724e';
@@ -27,8 +30,8 @@ export const doorAt = (at: number, width = 2.4, to = 3): Gap => ({ at, width, fr
 /** Kinds you bump into: radius and height at scale 1, and how hard they throw you up. */
 export const BODY: Partial<Record<DecorKind, [r: number, h: number, bounce?: number]>> = {
   palm: [0.32, 6], tree: [0.42, 5], jungle: [0.85, 9], dead: [0.35, 5], rock: [0.85, 0.95], boulder: [2.1, 2.3], stump: [0.55, 0.55],
-  shroom: [1.05, 0.95], lamp: [0.14, 3], torch: [0.12, 1.8], lighthouse: [3, 18], mast: [1.3, 17], tiki: [2.6, 8], pillar: [0.65, 3.6],
-  umbrella: [0.08, 2.4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 0.5], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
+  shroom: [1.05, 0.95], lamp: [0.14, 3], torch: [0.12, 1.8], lighthouse: [3, 18], mast: [1.3, 17], pillar: [0.65, 3.6],
+  umbrella: [0.08, 2.4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
   grave: [0.3, 0.9], idol: [0.5, 1.3], well: [1.05, 0.9], dummy: [0.3, 1],
 };
 /** Long things are bumped into as boxes instead: middle x, z, bottom, then width, height and depth. */
@@ -38,7 +41,10 @@ const BOXES: Partial<Record<DecorKind, [x: number, z: number, y: number, w: numb
   rack: [[0, 0, -0.3, 2.5, 2.1, 0.3]],
   fallen: [[0, 0, -0.4, 6.8, 1.75, 1.25]],
   cart: [[0, 0, -0.2, 1.3, 1.2, 1.9]],
-  hammock: [[-1.6, 0, 0, 0.2, 1.6, 0.2], [1.6, 0, 0, 0.2, 1.6, 0.2]],
+  hammock: [[-1.6, 0, 0, 0.2, 1.6, 0.2], [1.6, 0, 0, 0.2, 1.6, 0.2], [0, 0, 0.3, 2.4, 0.7, 0.5]],
+  tent: [[0, 0, -0.3, 1.6, 2, 2.6]],
+  // Arms and all.
+  tiki: [[0, 0, -1, 7.3, 9, 7.3]],
 };
 
 export function addDecor(kind: DecorKind, x: number, z: number, scale = 1, turn = 0, y = landHeight(x, z)): Decor {
@@ -154,9 +160,10 @@ export class Site {
   roof(x: number, y: number, z: number, w: number, d: number, h: number, color: string): void {
     ROOFS.push({ ...this.at(x, z), y: this.y + y, w, d, h, turn: this.turn + this.oturn, color, plain: this.plain });
   }
-  decor(kind: DecorKind, x: number, z: number, scale = 1, turn = 0, y?: number): Decor {
+  decor(kind: DecorKind, x: number, z: number, scale = 1, turn = 0, y?: number): void {
     const p = this.at(x, z);
-    return addDecor(kind, p.x, p.z, scale, this.turn + this.oturn + turn, y === undefined ? undefined : this.y + y);
+    if (y === undefined && WILD.includes(kind) && pavedAt(p.x, p.z) > 0.4) return;
+    addDecor(kind, p.x, p.z, scale, this.turn + this.oturn + turn, y === undefined ? undefined : this.y + y);
   }
   loose(kind: LooseKind, x: number, z: number, y = 0.2): void {
     LOOSE.push({ kind, ...this.at(x, z), y: this.y + y });

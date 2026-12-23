@@ -143,7 +143,7 @@ export const NOOKS: Nook[] = [
       s.block(3.4, -0.2, -2, 0.6, 1.1, 2.4, STONE, { turn: 0.3 });
       s.decor('lamp', 2.4, 2.2, 1, -2.4);
       s.decor('bones', 1.7, -0.4, 0.8);
-      s.decor('bush', -2.4, -2.2);
+      s.decor('bush', -1.95, -1.85);
       s.loose('keg', 2, -3.4, 0.6);
     },
   },
@@ -207,7 +207,7 @@ export const NOOKS: Nook[] = [
     build(s, rng, p) {
       hut('Shack', rng, p.x, p.z, s.turn, s.y);
       s.decor('rack', -5, 2.4, 1, 0.9);
-      s.decor('rowboat', 4.8, 4.2, 1, 0.5);
+      s.decor('rowboat', 5.2, 4.4, 1, 0.5);
       s.decor('lamp', -2.6, 5.4, 1, 0.4);
       s.loose('keg', 5, 0.4, 0.6);
       s.decor('barrel', 4.8, -1.4);

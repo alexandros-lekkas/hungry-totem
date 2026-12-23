@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PLAIN } from './quality';
 import { CHEAP, GRAINS } from './thrift';
 import { TILE_UNIFORMS } from './tiles';
+import { EYES_GLSL, TREADS, TREAD_GLSL } from './tread';
 
 /** Seconds, for everything that moves in the wind. */
 export const WIND = { value: 0 };
@@ -21,13 +22,14 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
-    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND });
+    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, treads: TREADS });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 vRest;
         varying float vUp;
         varying vec3 vSide;
         varying float vOdd;
         uniform float wind;
+        uniform vec4 treads[4];
         #ifdef LAND
           attribute vec3 soil;
           varying vec3 vSoil;
@@ -67,12 +69,16 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               // Grass and small plants right before your eyes make way.
               float off = length(root.xz - cameraPosition.xz);
               if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
-              else if (position.y < 2.3 && dot(position.xz, position.xz) < 2.6) transformed *= smoothstep(0.35, 0.95, off);
+              else transformed *= mix(1.0, smoothstep(0.35, 0.95, off), (1.0 - smoothstep(1.8, 2.3, position.y)) * (1.0 - smoothstep(1.4, 2.8, dot(position.xz, position.xz))));
             #endif
             float when = wind - (root.x * 0.7 + root.z * 0.4) * 0.35;
             float gust = 0.55 + 0.45 * sin(when * 0.37) * sin(when * 0.23 + 1.0);
             float slow = sin(when * 1.15 + position.y * 0.25), quick = sin(when * 2.9 + position.x * 2.3 + position.z * 1.9);
             transformed += loose * gust * vec3(slow * 0.17 + quick * 0.05, quick * 0.045 - abs(slow) * 0.03, slow * 0.09 - quick * 0.05);
+            #if defined(USE_INSTANCING) && !defined(LAND)
+              ${TREAD_GLSL}
+              ${EYES_GLSL}
+            #endif
           }
         #endif`);
     s.fragmentShader = s.fragmentShader

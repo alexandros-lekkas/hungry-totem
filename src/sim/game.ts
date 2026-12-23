@@ -9,7 +9,7 @@ import {
 } from './island';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
-import { lookOut, roomy, spotFor } from './arrive';
+import { lookOut, roomy, spotFor, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Prowl, bound, unarmed } from './prowl';
 import { Physics } from './physics';
@@ -342,7 +342,7 @@ export class Game {
     const starts = this.shuffled(quiet.length > 1 ? quiet : away);
     this.world.players.forEach((p, i) => {
       const start = starts[i % starts.length];
-      const s = p.role === 'killer' ? this.spotNear(CAMP, 3) : spotFor(start, 9, this.rng) ?? this.spotNear(start, 9);
+      const s = p.role === 'killer' ? this.byTheFire() : spotFor(start, 9, this.rng) ?? this.spotNear(start, 9);
       p.x = s.x;
       p.z = s.z;
       p.y = s.y;
@@ -354,6 +354,13 @@ export class Game {
       const by = beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
+  }
+
+  /** The killer wakes with the fire before him, not in his face. */
+  private byTheFire(): Vec2 & { y: number } {
+    let s = this.spotNear(CAMP, 7);
+    for (let i = 0; i < 40 && (dist(s, CAMP) < 5 || !clearLine(s, CAMP) || viewFrom(s, Math.atan2(CAMP.x - s.x, CAMP.z - s.z)) < 3); i++) s = this.spotNear(CAMP, 7);
+    return s;
   }
 
   get killer(): Player | undefined {

@@ -1,7 +1,7 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
 import { GONE, IN_BOAT, isPart, type World } from '../sim/game';
-import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, walled, type LooseKind } from '../sim/island';
+import { CAMP, LAMPS, LAVA, MAP, SIZE, dist, landHeight, tight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
@@ -21,6 +21,7 @@ import { Fit } from './fit';
 import { quality } from './quality';
 import { PLAIN } from './surface';
 import { mistHides, thrifty } from './thrift';
+import { tread } from './tread';
 import { breathe, warm } from './warm';
 import { face, picture } from '../hud-icons';
 
@@ -231,6 +232,8 @@ export class View {
     this.glows = world.items.map((i) => {
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#6bff8a' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       halo.scale.setScalar(1.9);
+      // After the sea, which would paint over it.
+      halo.renderOrder = 4;
       halo.visible = false;
       return halo;
     });
@@ -349,8 +352,9 @@ export class View {
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
     this.placeItems(world, dt, time, mine?.role === 'killer');
-    // Backed against a wall, the camera ends up in your own head.
-    if (mine && !finale.on && this.back >= 0.25 && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.2, this.eye.z - mine.z) < (mine.role === 'killer' ? 2 : 1.25)) {
+    // Backed against a wall, the camera ends up in your own head. On its way between your eyes and behind you it passes your limbs.
+    const moving = this.back < 1 ? 1.5 : 1;
+    if (mine && !finale.on && this.back >= 0.25 && Math.hypot(this.eye.x - mine.x, this.eye.y - mine.y - 1.2, this.eye.z - mine.z) < (mine.role === 'killer' ? 2 : 1.25) * moving) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
     }
     this.placeLights(world, me, time);
@@ -363,6 +367,7 @@ export class View {
       this.camera.lookAt(...to);
     }
     const cam = this.camera.position;
+    tread(world.players, cam, dt);
     this.land.update(this.camera, mine ?? cam, time);
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
     const { haze, red, time: clock } = this.sky.material.uniforms;
@@ -548,18 +553,25 @@ export class View {
     // Leaning into a wall must not put your eyes through it.
     for (; ; ahead -= 0.07) {
       own.set(p.x + Math.sin(pose.yaw) * ahead + Math.cos(pose.yaw) * aside, this.stepped + this.eyes + bounce, p.z + Math.cos(pose.yaw) * ahead - Math.sin(pose.yaw) * aside);
-      if (ahead <= 0 || !walled(own.x, own.y, own.z, 0.1)) break;
+      if (ahead <= 0 || !tight(own.x, own.y, own.z, 0.13)) break;
     }
     // Whoever stands nose to nose with you must not end up inside your head.
+    const room = new THREE.Vector3();
     for (const o of world.players) {
       if (o === p || o.status !== 'up') continue;
-      const need = o.role === 'killer' ? 0.95 : 0.5;
+      // Nearer than this only cloth, or a hat, would fill the picture.
+      const need = o.role === 'killer' ? 1.55 : 1.15;
       const [ox, oz] = [own.x - o.x, own.z - o.z];
       const d = Math.hypot(ox, oz);
       if (d >= need || d < 0.01 || Math.abs(own.y - o.y - 1.4) > 1.6) continue;
-      const push = Math.min(need - d, 0.5) / d;
-      if (!walled(own.x + ox * push, own.y, own.z + oz * push, 0.1)) own.set(own.x + ox * push, own.y, own.z + oz * push);
+      // Friends at your side or back do not move your view, only one before your eyes.
+      const before = -(ox * Math.sin(pose.yaw) + oz * Math.cos(pose.yaw)) / d;
+      const push = (Math.min(need - d, 0.65) / d) * (o.role === 'killer' ? 1 : Math.max(0, Math.min(1, before * 2)));
+      room.x += ox * push;
+      room.z += oz * push;
     }
+    this.shy.lerp(room.clampLength(0, 0.65), 1 - Math.exp(-14 * dt));
+    if (this.shy.lengthSq() > 1e-4 && !walled(own.x + this.shy.x, own.y, own.z + this.shy.z, 0.1)) own.add(this.shy);
     // Over hills it rises instead of coming closer.
     const ground = Math.max(landHeight(this.eye.x, this.eye.z), landHeight(this.eye.x + fx, this.eye.z + fz)) + 0.45;
     this.lift += (Math.max(0, ground - this.eye.y) - this.lift) * (1 - Math.exp(-14 * dt));
@@ -589,6 +601,8 @@ export class View {
   /** 0 through your own eyes, 1 from behind. */
   private back = 0;
   private eyes = 1.4;
+  /** How far you lean back from whoever stands before you. */
+  private shy = new THREE.Vector3();
   private pivot = new THREE.Vector3(1e6, 0, 0);
   private lift = 0;
   private stepped = 0;

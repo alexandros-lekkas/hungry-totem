@@ -83,7 +83,9 @@ export class Clues {
         if (p.y < -0.95) d = 1.0;
         d = min(d, length(at - vec2(0.24 * (seed - 0.5) * 2.0, 0.78)) - 0.1);
         d = min(d, length(at - vec2(0.42 * (0.5 - seed), 0.9)) - 0.06);
-        a = smoothstep(0.03, -0.03, d) * 0.94;
+        a = smoothstep(0.03, -0.03, d) * 0.8;
+        // Spilt fuel is brown and lets the ground through. Black looks like a hole.
+        dark = vec3(0.034, 0.015, 0.004) * (1.0 + smoothstep(0.0, -0.4, d));
         // Wet: a bright edge on one side and a curl of light on top.
         shine = smoothstep(0.09, 0.0, abs(d + 0.06)) * (0.35 + 0.65 * smoothstep(-0.2, 0.6, at.y + at.x * 0.4)) + smoothstep(0.1, 0.02, abs(length(p - vec2(-0.12, 0.1)) - 0.16)) * step(0.0, p.y - p.x - 0.1) * 0.7;
       } else if (kind < 1.5) {
@@ -107,12 +109,15 @@ export class Clues {
         vec2 p = vec2(at.x, at.y);
         float w = 0.3 + 0.1 * p.y - 0.12 * smoothstep(0.35, 0.0, abs(p.y + 0.15));
         a = smoothstep(0.05, -0.05, max(abs(p.x) - w, abs(p.y) - 0.88)) * smoothstep(1.02, 0.9, length(p * vec2(0.9, 1.0))) * 0.72;
-        shine = smoothstep(0.08, 0.0, abs(max(abs(p.x) - w, abs(p.y) - 0.86))) * 0.6;
+        shine = smoothstep(0.08, 0.0, abs(max(abs(p.x) - w, abs(p.y) - 0.86))) * 0.16;
       } else {
         // The bed it lay in: a dent with a raised rim.
         float r = length(at) + 0.05 * sin(atan(at.x, at.y) * 5.0 + seed * 9.0);
-        a = smoothstep(0.86, 0.55, r) * 0.8;
-        shine = smoothstep(0.13, 0.0, abs(r - 0.8)) * 0.3;
+        r += 0.05 * sin(at.x * 13.0 + seed * 7.0) * sin(at.y * 11.0);
+        a = smoothstep(0.98, 0.2, r) * 0.5;
+        dark = vec3(0.02, 0.013, 0.007);
+        // Any brighter and the rim is a line drawn on the sand.
+        shine = smoothstep(0.3, 0.0, abs(r - 0.85)) * 0.008;
       }
       bool plain = kind > 2.5;
       vec3 c = plain ? vec3(0.62, 0.56, 0.42) : colour(kind);
@@ -176,6 +181,8 @@ export class Clues {
       glow *= live * exp(-pow(max(0.0, away) * (sort > 0.5 ? mix(0.021, 0.008, clear) : 0.04), 2.0));
       // Air between you and it takes its light. Give some back, so it still shows against the far dark.
       if (sort > 0.5) glow *= 1.0 + away * 0.045;
+      // Close by you see the part itself, and its sign would hang before your eyes as big discs.
+      if (sort > 0.5) glow *= smoothstep(1.6, 6.0, away);
       size = max(size, away * (sort > 0.5 ? 0.006 : 0.002));
       vec2 q = position.xy * stretch;
       v.xy += vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn)) * size;

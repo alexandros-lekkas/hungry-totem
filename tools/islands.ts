@@ -115,7 +115,9 @@ export function check(map: number, players: number, deep: boolean): Report {
     for (const o of SOLIDS) {
       if (o.y1 < landHeight(p.x, p.z) + 0.8 || o.y0 > landHeight(p.x, p.z) + 2 || o.y1 - o.y0 < 1 || Math.max(o.r, o.hx, o.hz) < 0.6) continue;
       const [dx, dz] = [p.x - o.x, p.z - o.z];
-      if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue;
+      if (Math.abs(dx) > 3 + o.r + o.hx + o.hz || Math.abs(dz) > 3 + o.r + o.hx + o.hz) continue;
+      // A path may lead up to a fire and go on behind it.
+      if (DECOR.some((d) => d.kind === 'bonfire' && d.x === o.x && d.z === o.z)) continue;
       if (o.r ? Math.hypot(dx, dz) < o.r : Math.abs(dx * o.cos - dz * o.sin) < o.hx && Math.abs(dx * o.sin + dz * o.cos) < o.hz) hits.add(DECOR.find((d) => d.x === o.x && d.z === o.z)?.kind ?? [...SPOTS].sort((a, b) => dist(a, o) - dist(b, o))[0].kind);
     }
   }

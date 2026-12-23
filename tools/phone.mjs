@@ -149,6 +149,11 @@ try {
     g.killer.role = 'survivor'; bot.role = 'killer'; bot.stun = 1e5;
   });
   await friend.wait(1500);
+  // Whoever was the killer stands before the campfire, facing it, and nobody runs through that. So turn round first.
+  await friend.p.evaluate(() => {
+    const { session: s, controls } = window.game(), q = s.world.players[s.me];
+    if (s.world.props.some((o) => o.kind === 'log' && Math.hypot(o.x - q.x, o.z - q.z) < 9)) controls.yaw += Math.PI;
+  });
   await thumbs('guest', friend);
   const here = await friend.me();
   const there = await host.evaluate(() => { const q = window.game().session.game.world.players[1]; return { x: q.x, z: q.z }; });
