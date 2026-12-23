@@ -319,7 +319,7 @@ export class View {
     if (!this.still) finale.shoot(this.camera, time);
     // The boat before the people, who may sit in it.
     finale.float(this.boat, real, dt, time);
-    this.sea.sail(this.boat.position.x, this.boat.position.z, finale.out, finale.rush);
+    this.sea.sail(this.boat.position.x, this.boat.position.z, finale.out, finale.rush, undefined, this.boat);
     // One name at a time: of the friend you look at.
     const off = (p: World['players'][number]) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw), Math.cos(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw)));
     const named = mine ? world.players.filter((p) => p !== mine && p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && dist(p, mine) < 12 && off(p) < 0.3).sort((a, b) => off(a) - off(b))[0]?.id : undefined;

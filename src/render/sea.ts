@@ -163,7 +163,7 @@ export class Sea {
     time: { value: 0 }, edge: { value: 1 }, bed: { value: null as THREE.Texture | null }, sand: { value: null as THREE.Texture | null }, spume: { value: spume(PLAIN ? 128 : 256) },
     sky: { value: new THREE.Color() }, moonWay: { value: MOON_WAY }, moonColor: { value: new THREE.Color() }, red: { value: 0 },
     lamps: { value: Array.from({ length: LAMPS_SEEN }, () => new THREE.Vector4(0, 1, 0, 0)) },
-    ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, sailed: { value: 0 }, rush: { value: 0 },
+    ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, hold: { value: new THREE.Matrix4() }, sailed: { value: 0 }, rush: { value: 0 },
   };
   private water: THREE.Mesh;
   private patches: Patches;
@@ -193,6 +193,7 @@ export class Sea {
           uniform float red;
           uniform vec4 lamps[${LAMPS_SEEN}];
           uniform vec4 ship;
+          uniform mat4 hold;
           uniform float sailed;
           uniform float rush;
           ${WAVES}
@@ -277,14 +278,15 @@ export class Sea {
           vec2 lace = at - shift + ground.ba * tall * (b.w * smoothstep(7.0, 0.0, b.y) + b.z * exp(-b.x * b.x * 0.17));
           float behind = -dot(rel, ship.zw), across = rel.x * ship.w - rel.y * ship.z, aside = abs(across);
           if (abs(behind) < 3.7 && aside < 2.0) {
-            // The outline of the hull where the water meets it: none inside, and a hem of foam around it.
-            float t = clamp((3.1 - behind) / 6.2, 0.0, 1.0);
+            // The hull of 'makeBoat' where this water meets it, as the boat lies now: none inside, and a hem of foam around it.
+            vec3 in1 = (hold * vec4(rel.x + ship.x, level, rel.y + ship.y, 1.0)).xyz;
+            float t = clamp(in1.z / 6.2 + 0.5, 0.0, 1.0), lift1 = 1.65 * pow(max(t - 0.72, 0.0), 1.4);
+            float deep1 = (in1.y + 1.0 - lift1) / (1.0 + 0.22 * (2.0 * t - 0.9) * (2.0 * t - 0.9) - lift1), high1 = clamp(deep1, 0.0, 1.0);
+            t = clamp((in1.z - 0.868 * high1 * max(t - 0.7, 0.0)) / 6.2 + 0.5, 0.0, 1.0);
             float half1 = t < 0.45 ? 0.62 + 0.38 * sin(t * 3.4907) : cos(pow((t - 0.45) / 0.55, 1.7) * 1.5708);
-            float beside = aside - half1 * (0.92 + 0.3 * clamp(level, -0.4, 0.4)), gap = max(beside, abs(behind) - 3.1);
-            // On the side away from you the boat hides what lies close to it, and as it rocks that water would show inside.
-            float eye1 = (cameraPosition.x - ship.x) * ship.w - (cameraPosition.z - ship.y) * ship.z;
-            float hid = abs(eye1) < 1.0 ? 0.12 : eye1 * across < 0.0 ? clamp(0.4 * abs(eye1) / max(cameraPosition.y - 0.5, 0.3), 0.12, 0.4) : -0.02;
-            if (max(beside - hid, abs(behind) - 3.1) < 0.0) discard;
+            float beside = abs(in1.x) - 1.35 * half1 * (0.16 + 0.84 * pow(sin(min(1.0, high1 * 1.02) * 1.5708), 0.75)), gap = max(beside, abs(behind) - 3.1);
+            // Not where the keel hangs above the water: one would look through the hole.
+            if (deep1 > 0.0 && beside < 0.0 && in1.z > -3.1) discard;
             amount = max(amount, (0.95 + 0.25 * rush) * smoothstep(0.78 + 0.08 * sin(time * 1.4), 0.28, gap + (r1.g - 0.5) * 0.4));
           }
           if (rush > 0.01 && behind > -3.1 &&behind < sailed + 2.6 && aside < 3.0 + behind * 0.6) {
@@ -554,7 +556,11 @@ export class Sea {
   }
 
   /** Where the boat is, how long its wake is in metres, how strong (0 to 1), and which way it goes. */
-  sail(x: number, z: number, out: number, rush = Math.min(1, out * 0.6), yaw = PIER.yaw): void {
+  sail(x: number, z: number, out: number, rush = Math.min(1, out * 0.6), yaw = PIER.yaw, boat?: THREE.Object3D): void {
+    const { value: hold } = this.uniforms.hold;
+    if (boat) boat.updateMatrixWorld();
+    // From the world into the boat, which rocks.
+    (boat ? hold.copy(boat.matrixWorld) : hold.makeRotationY(yaw).setPosition(x, 0.6, z)).invert();
     this.uniforms.ship.value.set(x, z, Math.sin(yaw), Math.cos(yaw));
     this.uniforms.sailed.value = out;
     this.uniforms.rush.value = rush;

@@ -36,7 +36,7 @@ const WAYS: Partial<Record<ItemKind, Way>> = {
   'fuel can': { at: [0.56, -0.74, 1.02], long: 0.52, turn: [-0.12, 3.62, 0.08], heavy: 0.85 },
   battery: { at: [0.56, -0.74, 1.04], long: 0.47, turn: [-0.12, 3.5, 0.1], heavy: 1 },
   propeller: { at: [0.56, -0.7, 1.0], long: 0.54, turn: [0.1, 3.5, 0.25], heavy: 0.6 },
-  totem: { at: [0.58, -0.6, 1.06], long: 0.51, turn: [0.1, -0.36, -0.05], heavy: 0.9 },
+  totem: { at: [0.58, -0.6, 1.06], long: 0.51, turn: [-0.12, -0.25, 0], heavy: 0.9 },
   cake: { at: [0.5, -0.56, 1.0], long: 0.56, turn: [0.16, 0.3, 0], heavy: 0.5 },
   coconut: { at: [0.54, -0.88, 0.7], long: 0.21, turn: [0.3, 0.9, 0.2], heavy: 0.1 },
   fish: { at: [0.54, -0.78, 0.74], long: 0.33, turn: [0.15, 0.35, 0.5], heavy: 0.12 },
@@ -70,14 +70,15 @@ const SWINGS: Record<string, Moment[]> = {
   // From over his right shoulder down across you to the left knee.
   hermit: [
     [-0.3, 0.78, -1.02, 0.86, 0.12, 0.92, 0.36, -0.8, 0.1, 0.5],
-    [-0.15, 0.68, -0.84, 0.88, 0.22, 0.96, -0.08, -0.72, 0.3, 0.6],
-    [-0.05, 0.72, -0.8, 0.86, 0.32, 0.9, -0.24, -0.66, 0.3, 0.68],
-    [-0.012, 0.58, -0.82, 0.86, 0.1, 0.72, 0.68, -0.76, -0.2, 0.5],
+    // Laid back over the shoulder, where the clown's stands upright.
+    [-0.15, 0.5, -0.86, 0.9, 0.5, 0.84, 0.12, -0.7, 0.4, 0.5],
+    [-0.05, 0.46, -0.84, 0.9, 0.7, 0.7, 0.0, -0.65, 0.5, 0.55],
+    [-0.012, 0.46, -0.84, 0.88, 0.32, 0.68, 0.66, -0.8, 0.0, 0.4],
     [0.02, 0.42, -0.92, 0.86, -0.5, 0.22, 0.85, -0.74, -0.6, -0.1],
     [0.04, 0.38, -0.95, 0.85, -0.56, 0.14, 0.82, -0.7, -0.64, -0.2],
-    [0.1, 0.26, -1.02, 0.8, -0.72, -0.18, 0.67, -0.55, -0.75, -0.38],
-    [0.22, 0.16, -1.14, 0.76, -0.82, -0.32, 0.48, -0.45, -0.7, -0.5],
-    [0.4, 0.42, -1.5, 0.8, -0.1, 0.5, 0.86, -0.75, -0.4, 0.3],
+    [0.1, 0.14, -0.94, 0.84, -0.84, -0.12, 0.54, -0.45, -0.78, -0.4],
+    [0.17, 0.0, -1.02, 0.82, -0.94, -0.18, 0.3, -0.3, -0.75, -0.55],
+    [0.34, 0.46, -1.5, 0.8, -0.1, 0.5, 0.86, -0.75, -0.4, 0.3],
   ],
   // Both hands, out of the top of your view and straight down into the ground. It stays there, then drags.
   clown: [
@@ -588,7 +589,7 @@ export class FirstPerson {
     X.crossVectors(Y, Z);
     w.quaternion.copy(root.quaternion).multiply(blade.turn).multiply(TO.setFromRotationMatrix(BASIS.makeBasis(X, Y, Z)));
     this.tip.set(now[3], now[4], -now[5]).normalize().applyQuaternion(blade.turn);
-    this.grip = on ? step(list[0][0] - 0.04, list[0][0] + 0.12, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
+    this.grip = on ? step(list[0][0] - 0.05, list[0][0] + 0.2, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
     w.visible = blade.up > 0.03;
     inFront(w, true);
     // --- A soft smear behind the blow ---
@@ -622,7 +623,7 @@ class Trail {
       fragmentShader: `varying vec2 at; uniform float much;
         void main() {
           float old = clamp(at.x, 0.0, 1.0);
-          float a = (1.0 - old) * (1.0 - old) * smoothstep(0.0, 0.16, old) * smoothstep(0.0, 0.7, at.y) * smoothstep(1.0, 0.8, at.y);
+          float a = (1.0 - old) * (1.0 - old) * smoothstep(0.0, 0.35, old) * smoothstep(0.0, 0.7, at.y) * smoothstep(1.0, 0.8, at.y);
           gl_FragColor = vec4(vec3(0.17, 0.2, 0.28), a * much * 0.34);
         }`,
     }));
@@ -647,6 +648,18 @@ class Trail {
     };
     write(0);
     if (keep === LONG) for (let i = 1; i < LONG; i++) write(i);
+    // It fades by the way gone, not by the count of places: they pile up where a hit stops the weapon, and that end would be cut off hard.
+    const uv = mesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+    const way = (i: number) => Math.hypot(spots[i * 6 + 3]! - spots[i * 6 - 3]!, spots[i * 6 + 4]! - spots[i * 6 - 2]!, spots[i * 6 + 5]! - spots[i * 6 - 1]!);
+    let all = 0;
+    for (let i = 1; i < LONG; i++) all += way(i);
+    for (let i = 0, gone = 0; i < LONG; i++) {
+      if (i) gone += way(i);
+      const old = all > 1e-4 ? gone / all : 1;
+      uv.setX(i * 2, old);
+      uv.setX(i * 2 + 1, old);
+    }
+    uv.needsUpdate = true;
     mesh.geometry.getAttribute('position').needsUpdate = true;
   }
 }
@@ -674,7 +687,7 @@ export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: 
   const down = go.long > 0.4;
   thing.position.lerpVectors(go.at, P, k);
   if (down) thing.position.y = go.at.y + (min(P.y, go.at.y) - go.at.y) * min(1, k * 1.4);
-  thing.quaternion.slerpQuaternions(go.turn, TO.set(item.q[0], item.q[1], item.q[2], item.q[3]), k);
+  thing.quaternion.slerpQuaternions(go.turn, TO.set(item.q[0], item.q[1], item.q[2], item.q[3]), down ? k * k * k : k);
   thing.scale.setScalar(go.scale + (1 - go.scale) * k * k);
   return true;
 }

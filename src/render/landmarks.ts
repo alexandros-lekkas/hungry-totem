@@ -321,7 +321,12 @@ function hull(c: Clay, w: number, h: number, l: number, color: string, { rows = 
     for (const t of [0.18, 0.34, 0.5, 0.66]) c.tube([0.1, 0.5, 0.97].map((v) => { const p = at(s, t, v); return [p[0] - s * 0.08, p[1] + 0.02, p[2]] as P3; }), 0.05, { color: OAK, pattern: PLANKS, sides: 5, steps: 5 });
   }
   // Stern board, stem post and keel.
-  c.sheet((u, v) => { const p = at(1, 0, v); return [p[0] * (2 * u - 1), p[1], p[2] - 0.02]; }, 4, 5, { color, pattern: PLANKS, rest: (u, v) => [u * w * 2, v * h, 0.18] });
+  c.sheet((u, v) => { const p = at(1, 0, v); return [(p[0] + 0.03) * (2 * u - 1), p[1], p[2] - 0.02]; }, 4, 10, { color, pattern: PLANKS, rest: (u, v) => [u * w * 2, v * h, 0.18] });
+  // The planks end in steps. A frame round the board closes them, and a bottom board the slit along the keel.
+  const frame = 0.045 + w * 0.012;
+  for (const s of [-1, 1]) c.tube(Array.from({ length: 9 }, (_, i) => { const p = at(s, 0, i / 8); return [p[0] + s * 0.02, p[1], p[2]] as P3; }), frame, { color, pattern: PLANKS, sides: 6, steps: 12 });
+  c.tube([at(-1, 0, 0), at(1, 0, 0)], frame, { color, pattern: PLANKS, sides: 6, steps: 2 });
+  c.sheet((u, v) => { const p = at(1, v, 0); return [(p[0] + 0.045) * (2 * u - 1), p[1] - 0.004, p[2]]; }, 2, 16, { color, pattern: PLANKS, light: () => 0.55, rest: (u, v) => [v * l * 2, u * 0.4, 0.18] });
   c.box([0, at(1, 0, 1)[1], at(1, 0, 1)[2]], [w * stern * 2 + 0.16, 0.14, 0.16], { color: LIGHT });
   c.tube([at(0, 0.3, 0), at(0, 0.8, 0), at(0, 0.97, 0.3), at(0, 1, 0.75), (([x, y, z]) => [x, y + 0.24, z + 0.05] as P3)(at(0, 1, 1))], 0.085, { color: LIGHT, pattern: PLANKS, steps: 10 });
   return at;
