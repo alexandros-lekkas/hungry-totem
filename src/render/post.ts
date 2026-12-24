@@ -59,6 +59,28 @@ function clouds(): THREE.DataTexture {
   return map;
 }
 
+/**
+ * The ground as the low mist knows it: the same, but it rises no steeper than `STEEP`. Mist hung on a cliff like a skin, bright along its edge and thin before its
+ * face, so a hill stood in it like a cut box. Now it lies at the foot and the top stands clear.
+ */
+const STEEP = 0.7;
+export function mistBed(heights: Float32Array, grid: number): Float32Array {
+  const bed = heights.map((h) => Math.max(h, 0));
+  const lean = (at: number, from: number, rise: number) => { if (bed[from] + rise < bed[at]) bed[at] = bed[from] + rise; };
+  for (const way of [1, -1]) {
+    for (let k = 0; k < bed.length; k++) {
+      const at = way > 0 ? k : bed.length - 1 - k, x = at % grid;
+      const row = at - way * grid, inside = row >= 0 && row < bed.length;
+      if (way > 0 ? x > 0 : x < grid - 1) lean(at, at - way, STEEP);
+      if (!inside) continue;
+      lean(at, row, STEEP);
+      if (x > 0) lean(at, row - 1, STEEP * Math.SQRT2);
+      if (x < grid - 1) lean(at, row + 1, STEEP * Math.SQRT2);
+    }
+  }
+  return bed;
+}
+
 export class Post {
   /** The 3D picture, in light rather than screen colours. */
   readonly scene: THREE.WebGLRenderTarget;
@@ -97,7 +119,7 @@ export class Post {
       // The point seen at a pixel, taken at the middle of that pixel, where its depth was measured.
       vec3 spot(vec2 uv) { vec2 full = vec2(textureSize(depth, 0)); uv = (floor(uv * full) + 0.5) / full; return ray(uv) * away(uv); }
       float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-      float ground(vec2 p) { return max(texture2D(bed, (p + edge + 0.5) / (2.0 * edge + 1.0)).r, 0.0); }
+      float ground(vec2 p) { return max(texture2D(bed, (p + edge + 0.5) / (2.0 * edge + 1.0)).g, 0.0); }
       void main() {
         float z = away(uv0);
         vec3 r = ray(uv0);
@@ -274,7 +296,9 @@ export class Post {
   build(): void {
     const u = this.airPass.uniforms;
     (u.bed.value as THREE.Texture | null)?.dispose();
-    const map = new THREE.DataTexture(Uint16Array.from(HEIGHTS, (h) => THREE.DataUtils.toHalfFloat(h)), GRID, GRID, THREE.RedFormat, THREE.HalfFloatType);
+    const bed = mistBed(HEIGHTS, GRID);
+    // The real ground first, then the ground as the mist knows it.
+    const map = new THREE.DataTexture(Uint16Array.from({ length: GRID * GRID * 2 }, (_, i) => THREE.DataUtils.toHalfFloat((i % 2 ? bed : HEIGHTS)[i >> 1])), GRID, GRID, THREE.RGFormat, THREE.HalfFloatType);
     map.minFilter = map.magFilter = THREE.LinearFilter;
     map.needsUpdate = true;
     u.bed.value = map;
