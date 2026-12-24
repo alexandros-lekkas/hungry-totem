@@ -7,21 +7,21 @@ import { BODY, addDecor, type Rng } from './site';
 const MOON = 3.72;
 const TALL: DecorKind[] = ['jungle', 'tree', 'palm', 'dead'];
 
-export function frame(rng: Rng): void {
+export function* frame(rng: Rng): Generator<void> {
   const trees = DECOR.filter((o) => TALL.includes(o.kind)) as Vec2[];
   const steep = (p: Vec2) => hypot(landHeight(p.x + 1, p.z) - landHeight(p.x - 1, p.z), landHeight(p.x, p.z + 1) - landHeight(p.x, p.z - 1)) / 2;
   const put = (kind: DecorKind, p: Vec2, scale: number, turn: number, apart: number): void => {
     const r = BODY[kind]![0] * scale;
     if (Math.abs(p.x) > EDGE - 34 || Math.abs(p.z) > EDGE - 34 || HEIGHTS.length !== GRID * GRID) return;
     if (landHeight(p.x, p.z) < 1.6 || steep(p) > 0.4) return;
-    // Two people side by side still fit between any two things.
-    if (SOLIDS.some((s) => hypot(s.x - p.x, s.z - p.z) < (s.r || hypot(s.hx, s.hz)) + r + 2.1)) return;
     if (trees.some((t) => hypot(t.x - p.x, t.z - p.z) < apart)) return;
     for (const d of [r + 0.7, r + 1.3]) for (let a = 0; a < 6.2; a += 0.8) if (pavedAt(p.x + sin(a) * d, p.z + cos(a) * d) > 0.3) return;
     if (SPOTS.some((s) => hypot(s.x - p.x, s.z - p.z) < 3) || SPARE.some((s) => hypot(s.x - p.x, s.z - p.z) < s.r + 2)) return;
     if (BRIDGES.some((b) => hypot(b.x - p.x, b.z - p.z) < b.half + 5) || STREAMS.some((l) => l.some((s) => hypot(s.x - p.x, s.z - p.z) < s.w / 2 + 4))) return;
     // The ways out of the camp stay wide open.
     if (hypot(p.x - CAMP.x, p.z - CAMP.z) < 22 && ROADS.some((l) => l.some((q) => hypot(q.x - p.x, q.z - p.z) < 5))) return;
+    // Two people side by side still fit between any two things. There are thousands, so this comes last.
+    if (SOLIDS.some((s) => hypot(s.x - p.x, s.z - p.z) < (s.r || hypot(s.hx, s.hz)) + r + 2.1)) return;
     trees.push(addDecor(kind, p.x, p.z, scale, turn));
   };
 
@@ -45,6 +45,7 @@ export function frame(rng: Rng): void {
     break;
   }
 
+  yield;
   // Here and there a dead tree beside the road looks like somebody who waits.
   for (const line of ROADS) for (let i = 16; i < line.length - 12; i += 24) {
     const [p, q] = [line[i], line[i + 1]];
@@ -55,6 +56,7 @@ export function frame(rng: Rng): void {
   }
 
   for (const line of ROADS) for (let i = 6; i < line.length - 6; i += 5) {
+    if (i % 60 === 6) yield;
     const [p, q] = [line[i], line[i + 1]];
     const l = hypot(q.x - p.x, q.z - p.z) || 1;
     const [nx, nz] = [(q.z - p.z) / l, (p.x - q.x) / l];

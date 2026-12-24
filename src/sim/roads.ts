@@ -19,8 +19,7 @@ export class Router {
   /** Which clearing each square is in, from 1. Only roads that start or end there may cross it. */
   private owner: Uint8Array;
 
-  /** `height` and `price` are asked once for every three metres. A price of 0 or less means no way through. */
-  constructor(private edge: number, height: (x: number, z: number) => number, price: (x: number, z: number) => number, wander: number) {
+  constructor(private edge: number) {
     const n = (this.n = Math.floor((edge * 2) / STEP) + 1);
     this.cost = new Float32Array(n * n);
     this.rough = new Float32Array(n * n);
@@ -30,7 +29,13 @@ export class Router {
     this.heap = new Int32Array(n * n * 8);
     this.rank = new Float64Array(n * n * 8);
     this.owner = new Uint8Array(n * n);
+  }
+
+  /** Before the first road, in steps. `height` and `price` are asked once for every three metres. A price of 0 or less means no way through. */
+  *survey(height: (x: number, z: number) => number, price: (x: number, z: number) => number, wander: number): Generator<void, void> {
+    const { n, edge } = this;
     for (let j = 0, at = 0; j < n; j++) for (let i = 0; i < n; i++, at++) {
+      if (!i && j % 8 === 0) yield;
       const [x, z] = [i * STEP - edge, j * STEP - edge];
       const bumps = noise(x / 21 + wander, z / 21);
       const p = i && j && i < n - 1 && j < n - 1 ? price(x, z) : 0;

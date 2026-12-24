@@ -275,8 +275,10 @@ function* layOut(rng: Rng): Steps<Kind[]> {
   const lean = rng() * Math.PI * 2;
   Object.assign(land.volcano, { h: SIZE * (0.18 + rng() * 0.045), bent: rng(), sx: sin(lean), sz: cos(lean) });
   const cone = land.volcano.r;
+  yield;
   Object.assign(land.volcano, take(roomiest(90, cone + 8, anywhere, (p) => Math.min(inlandAt(p.x, p.z) * 1.25, cone) + Math.min(8, dist(p, CAMP) - cone - 24) * 1.5)));
 
+  yield;
   // The dock: a stretch of coast with open water in front of it.
   let dockOut = 0;
   let best = -Infinity;
@@ -297,7 +299,9 @@ function* layOut(rng: Rng): Steps<Kind[]> {
   BOAT = pierPoint(PIER_SIZE.length - 4, 3.6);
 
   land.river = makeRiver(rng, land, SIZE, CAMP, DOCK);
+  yield;
   measureRiver(land);
+  yield;
   const pool = land.river.line[4];
   PLACES = [DOCK, CAMP, { name: 'Volcano', flat: 0, x: land.volcano.x, z: land.volcano.z }, { name: 'Waterfall', flat: 0, x: pool.x, z: pool.z }];
   const kinds: Kind[] = [undefined!, undefined!, VOLCANO, undefined!];
@@ -307,6 +311,7 @@ function* layOut(rng: Rng): Steps<Kind[]> {
   const ways = waysDown();
   for (let n = Math.round(SIZE / 22); n > 0; n--) picked.push(...deck.splice(Math.floor(rng() * deck.length), 1));
   for (const kind of [...picked.filter((k) => k.coast), ...picked.filter((k) => !k.coast)]) {
+    yield;
     const { flat, coast } = kind;
     const spot = roomiest(90, 24, coast ? () => coastSpot(land, rng() * Math.PI * 2, coast) : anywhere, (p) => {
       let room = Math.min(toRiver(p) - flat - 9, fromVolcano(p) - flat + 8);
@@ -330,7 +335,7 @@ function* layOut(rng: Rng): Steps<Kind[]> {
 const take = ({ x, z }: Vec2) => ({ x, z });
 
 /** Lookouts, sandbars, an islet, tidal pools, and the small places that fill the gaps between the landmarks. */
-function layOutSmall(rng: Rng): Nook[] {
+function* layOutSmall(rng: Rng): Steps<Nook[]> {
   const { mesas, bars, islets, pools, volcano, river } = land;
   const ways = waysDown();
   const angle = () => rng() * Math.PI * 2;
@@ -349,6 +354,7 @@ function layOutSmall(rng: Rng): Nook[] {
     const ramp = atan2(spot.x - volcano.x, spot.z - volcano.z) + (rng() - 0.5) * 0.8;
     mesas.push({ ...take(spot), r, h: 9.5 + rng() * 2.5, rx: sin(ramp), rz: cos(ramp) });
   }
+  yield;
   const mouth = river.line[river.line.length - 1];
   for (let tries = 0; tries < 40 && bars.length < 3; tries++) {
     const a = angle();
@@ -403,6 +409,7 @@ function layOutSmall(rng: Rng): Nook[] {
   // Again and again, the emptiest spot on the island gets the next one.
   const spots: (Vec2 & { room: number; wild: number })[] = [];
   for (let z = -EDGE + 20; z < EDGE - 20; z += 6) for (let x = -EDGE + 20; x < EDGE - 20; x += 6) {
+    if (x === -EDGE + 20) yield;
     if (inlandAt(x, z) < 8) continue;
     const p = { x: x + (rng() - 0.5) * 5, z: z + (rng() - 0.5) * 5 };
     if (inlandAt(p.x, p.z) < 13 || toRiver(p) < 17 || fromVolcano(p) < -volcano.r * 0.3 || ways.some((w) => dist(w, p) < 27)) continue;
@@ -410,6 +417,7 @@ function layOutSmall(rng: Rng): Nook[] {
     spots.push({ ...p, room, wild: rng() * 7 });
   }
   for (let n = 0; n < Math.round(SIZE / 6); n++) {
+    yield;
     let top = spots[0];
     for (const p of spots) if (p.room + p.wild > top.room + top.wild) top = p;
     if (!top || top.room < (n < SIZE / 8 ? 21 : 28)) break;
@@ -419,6 +427,7 @@ function layOutSmall(rng: Rng): Nook[] {
     add(nook, top);
     for (const p of spots) p.room = Math.min(p.room, dist(p, top) - nook.r);
   }
+  yield;
   // No tidal pool under a hut.
   land.pools = pools.filter((o) => SPARE.every((s) => dist(s, o) > s.r + o.r + 5));
   // The way out to an islet is not the open sea.
@@ -657,7 +666,8 @@ function onBridge(x: number, z: number, more = 0): { b: (typeof BRIDGES)[number]
 /** Roads between the landmarks, trails to the small places, and a few short cuts, so there are always loops. */
 function* makeRoads(rng: Rng): Steps {
   const { volcano } = land;
-  const router = new Router(EDGE, (x, z) => onBridge(x, z, 1.2)?.b.y ?? landHeight(x, z), (x, z) => {
+  const router = new Router(EDGE);
+  yield* router.survey((x, z) => onBridge(x, z, 1.2)?.b.y ?? landHeight(x, z), (x, z) => {
     for (const b of BRIDGES) {
       // Onto a bridge from its end, not from the side.
       const along = Math.abs((x - b.x) * b.dx + (z - b.z) * b.dz);
@@ -675,6 +685,7 @@ function* makeRoads(rng: Rng): Steps {
     return p;
   }, land.hills.x);
   [...PLACES.filter((p) => p.flat && p !== CAMP), ...SPARE].forEach((p, i) => router.own(p, 'r' in p ? p.r + 1 : p.flat, i + 1));
+  yield;
   // The road to the volcano ends at the edge of the crater.
   const gate = (p: Place): Vec2 => {
     if (p.name !== 'Volcano') return p;
@@ -760,7 +771,8 @@ function* makeRoads(rng: Rng): Steps {
     while (line.length > 6 && dist(line[line.length - 1], o) < o.r * 0.9) line.pop();
   }
 
-  const pave = (line: Vec2[], wide: number, most: number) => {
+  const pave = function* (line: Vec2[], wide: number, most: number): Steps {
+    yield;
     for (const c of line) {
       const on = onBridge(c.x, c.z, 2.4);
       if (on) {
@@ -774,8 +786,9 @@ function* makeRoads(rng: Rng): Steps {
     }
   };
   // Now wide, now narrow.
-  for (const line of ROADS) pave(line, 3.2, 255);
-  for (const line of TRAILS) pave(line, 2.3, 205);
+  for (const line of ROADS) yield* pave(line, 3.2, 255);
+  for (const line of TRAILS) yield* pave(line, 2.3, 205);
+  yield;
   // Smooth the ground under the roads, so they are easy to run on. Leave the ravine's walls alone.
   const soft = new Float32Array(PAVED.length);
   const paved: number[] = [];
@@ -788,6 +801,7 @@ function* makeRoads(rng: Rng): Steps {
   }
   const next = new Float32Array(paved.length);
   for (let pass = 0; pass < 7; pass++) {
+    yield;
     paved.forEach((at, i) => (next[i] = HEIGHTS[at] + ((HEIGHTS[at - 1] + HEIGHTS[at + 1] + HEIGHTS[at - GRID] + HEIGHTS[at + GRID]) / 4 - HEIGHTS[at]) * soft[at]));
     paved.forEach((at, i) => (HEIGHTS[at] = next[i]));
   }
@@ -970,9 +984,10 @@ function* plant(rng: Rng): Steps {
 }
 
 /** A bush wherever there is no hiding place within reach. */
-function fillHiding(): void {
+function* fillHiding(): Steps {
   const spots = DECOR.filter((o) => HIDES.includes(o.kind));
   for (let z = -EDGE + 30; z < EDGE - 30; z += 11) for (let x = -EDGE + 30; x < EDGE - 30; x += 11) {
+    if (x === -EDGE + 30) yield;
     if (inlandAt(x, z) < 6 || dist({ x, z }, land.volcano) < 14 || spots.some((o) => Math.abs(o.x - x) < 19 && Math.abs(o.z - z) < 19 && dist(o, { x, z }) < 19)) continue;
     for (const [dx, dz] of [[0, 0], [3, 1], [-2, 3], [-3, -2], [2, -4], [5, 4]]) {
       const p = { x: x + dx, z: z + dz };
@@ -1057,13 +1072,15 @@ const steepest = (at: number) => {
   return hypot(Math.max(Math.abs(HEIGHTS[at + 1] - h), Math.abs(HEIGHTS[at - 1] - h)), Math.max(Math.abs(HEIGHTS[at + GRID] - h), Math.abs(HEIGHTS[at - GRID] - h)));
 };
 
-function markBlocked(): void {
+function* markBlocked(): Steps {
   for (let j = 0, at = 0; j < GRID; j++) {
+    if (j % 64 === 0) yield;
     for (let i = 0; i < GRID; i++, at++) {
       // People slide back down anything steeper. The rim is always closed, so a search never leaves the map.
       if (j === 0 || j === GRID - 1 || i === 0 || i === GRID - 1 || HEIGHTS[at] < -0.75 || steepest(at) > 1.24) BLOCKED[at] = 1;
     }
   }
+  yield;
   for (const o of SOLIDS) {
     const reach = (o.r || hypot(o.hx, o.hz)) + 1;
     for (let j = Math.ceil(o.z - reach + EDGE); j <= o.z + reach + EDGE; j++) {
@@ -1165,7 +1182,7 @@ function* making(map: number, size: number): Steps {
   LOCKS = [];
   const kinds = yield* layOut(rng);
   yield;
-  const nooks = layOutSmall(rng);
+  const nooks = yield* layOutSmall(rng);
   const locked = map < LOCKED ? -1 : lockedSpot(makeRng(map + 91007));
   if (locked >= 0) {
     nooks[locked] = { kind: 'Boathouse', r: HOUSE.r, build: boathouse };
@@ -1208,14 +1225,15 @@ function* making(map: number, size: number): Steps {
   lightRoads();
   yield* plant(rng);
   yield;
-  fillHiding();
+  yield* fillHiding();
   // With luck of its own, so nothing after it changes.
-  frame(makeRng(map + 77003));
+  yield* frame(makeRng(map + 77003));
   // The first night's island (NIGHT_MAP and NIGHT_SIZE in firstnight.ts) teaches hiding beside its pier: two more bushes there.
   if (map === 89 && size === sizeFor(3)) for (const [x, z] of [[73, 91.5], [91, 92.5]]) addDecor('bush', x, z, 1, x);
   yield;
   indexSolids();
-  markBlocked();
+  yield;
+  yield* markBlocked();
   yield;
   // A bush nobody can get to is no use to anyone.
   DECOR = DECOR.filter((o) => o.kind !== 'bush' || [0, 1, 2, 3, 4].some((k) => !isBlocked(o.x + (k === 1 ? 1.2 : k === 2 ? -1.2 : 0), o.z + (k === 3 ? 1.2 : k === 4 ? -1.2 : 0))));

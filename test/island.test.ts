@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMP, DOCK, PLACES, buildIsland, isBlocked, landHeight, sizeFor } from '../src/sim/island';
+import { CAMP, DOCK, PLACES, buildIsland, isBlocked, landHeight, prepareIsland, sizeFor } from '../src/sim/island';
 import { findPath } from '../src/sim/path';
 
 // Numbers that once broke: floods that left the grid, and a volcano with no road.
@@ -29,4 +29,14 @@ describe('the island', () => {
     buildIsland(42, sizeFor(5));
     expect(mark()).toBe(first);
   });
+});
+
+it('is built in many small pieces, so that the page never stands still', async () => {
+  buildIsland(71, sizeFor(8));
+  const whole = mark();
+  buildIsland(3, sizeFor(5));
+  let pauses = 0;
+  await prepareIsland(71, sizeFor(8), () => void pauses++);
+  expect(mark()).toBe(whole);
+  expect(pauses).toBeGreaterThan(350);
 });

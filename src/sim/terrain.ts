@@ -432,6 +432,7 @@ export function* makeHeights(t: Terrain, heights: Float32Array, calm: (x: number
       heights[at] = h;
     }
   }
+  yield;
   const near = (p: P, reach: number, put: (at: number, q: number, x: number, z: number) => void) => {
     for (let z = Math.ceil(p.z - reach); z <= p.z + reach; z++) for (let x = Math.ceil(p.x - reach); x <= p.x + reach; x++) {
       const q = hypot(x - p.x, z - p.z);
@@ -445,6 +446,7 @@ export function* makeHeights(t: Terrain, heights: Float32Array, calm: (x: number
     const k = smooth((m.r + (noise(hx / 7, hz / 7) - 0.5) * 4 + run - q) / run);
     heights[at] = Math.max(heights[at], mix(heights[at], m.h + (noise(hx / 9, hz / 9) - 0.5) * 0.5, k));
   });
+  yield;
   for (const bar of t.bars) for (const p of bar.line) near(p, 8.4, (at, q, x, z) => {
     if (inland[at] < 3) heights[at] = Math.max(heights[at], 0.32 + (noise((x + hills.x) / 6, (z + hills.z) / 6) - 0.5) * 0.5 - q * q * 0.045);
   });
