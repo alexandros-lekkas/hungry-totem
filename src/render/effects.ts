@@ -326,7 +326,7 @@ export class Effects {
   private smack(x: number, y: number, z: number, big: boolean): void {
     const c = this.stage!.camera.position;
     // Close to your eyes it is drawn smaller, so you still see who you hit.
-    const near = Math.min(1, 0.25 + Math.hypot(c.x - x, c.y - y, c.z - z) * 0.2);
+    const near = Math.min(1, 0.2 + Math.hypot(c.x - x, c.y - y, c.z - z) * 0.1);
     this.dots.spawn(big ? SMACK : POW, x, y, z, 0, 0, 0, near);
     this.crown(SPARK, big ? 11 : 7, x, y, z, big ? 6.5 : 4.6, big ? 2.4 : 1.4, (big ? 1.25 : 1) * near);
     if (near > 0.6) this.crown(FAINT, big ? 5 : 3, x, y - 0.1, z, big ? 2.2 : 1.4, 0.8, (big ? 1.4 : 1) * near);

@@ -6,7 +6,8 @@
 /* The world goes dark, the signs do not. */
 #prowl > .rage, #prowl > .ears { z-index: -1; }
 #prowl > .ears { background: radial-gradient(ellipse 62% 62% at center, #02040833 30%, #020408b8 80%, #020408ee 108%); }
-#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(34vw, 380px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; visibility: hidden; }
+/* The claw is open in the middle: there is whom he hits. */
+#prowl > .slash { position: absolute; left: 50%; top: 50%; width: min(48vw, 560px); -webkit-mask: radial-gradient(closest-side, transparent 36%, #000 62%); mask: radial-gradient(closest-side, transparent 36%, #000 62%); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; visibility: hidden; }
 #prowl > .slash path { fill: #e23a26; filter: drop-shadow(0 0 14px #ff2a10aa); }
 #prowl > .slash.on { animation: prowl-cut 0.3s ease-out; }
 @keyframes prowl-cut { from { visibility: inherit; } 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }

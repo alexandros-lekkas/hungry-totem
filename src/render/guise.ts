@@ -99,7 +99,9 @@ export class Guises {
       if (!masked(k)) {
         this.up = 0;
         // Beside him, on the side of the empty hand: never in front of his face.
-        this.balloon.position.set(k.x + Math.cos(k.aim) * 0.95 - Math.sin(k.aim) * 0.35, k.y + 1.9, k.z - Math.sin(k.aim) * 0.95 - Math.cos(k.aim) * 0.35);
+        // Over his own shoulder it is further out, or it would hang before whom he strikes.
+        const out = i === me && !first ? 2.5 : 0.95;
+        this.balloon.position.set(k.x + Math.cos(k.aim) * out - Math.sin(k.aim) * 0.35, k.y + 1.9, k.z - Math.sin(k.aim) * out - Math.cos(k.aim) * 0.35);
       }
     }
     this.was = now;
