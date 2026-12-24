@@ -37,6 +37,7 @@ import { nightScene, type Night } from './twists';
 import { VaultScene } from './vaults';
 import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
+import { Covered } from './covered';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
@@ -321,7 +322,8 @@ export class View {
     });
     this.names = world.players.map((p) => nameTag(p.id === me ? '' : p.name, p.look));
     this.called = world.players.map((p) => p.name);
-    this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names);
+    this.covers = world.players.map(() => new Covered(this.camera));
+    this.match.add(...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.props, ...this.glows, ...this.names, ...this.covers.map((c) => c.plate));
     this.guises.begin();
     // Neither is the totem's other head, which comes up anywhere.
     this.tempter.begin();
@@ -472,6 +474,13 @@ export class View {
       }
       tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05) + this.lift, p.z);
       this.lift = 0;
+      // To the killer a name is whole, or not there: he reads it only where nothing at all covers it.
+      const hunts = mine?.role === 'killer';
+      const { plate } = this.covers[i];
+      plate.position.copy(tag.position);
+      plate.scale.set(tag.scale.x * (tag.userData.wide ?? 1), tag.scale.y * 0.6, 1);
+      const whole = this.covers[i].whole(tag.visible && hunts, dt);
+      if (hunts && !whole) tag.visible = false;
       const lamp = this.lanterns[i];
       lamp.visible = person.root.visible && person.lampOut;
       inFront(lamp, person.first);
@@ -694,6 +703,8 @@ export class View {
   private blow = 0;
   /** How far the name is lifted over the killer's own head, m: now, and gliding there. */
   private lift = 0;
+  /** For each name, whether something is in front of it. */
+  private covers: Covered[] = [];
   private lifts: number[] = [];
   /** Seen from behind the killer his own head must not stand before a name: there it hangs over the head. */
   private clearOfMe(i: number, mine: Player | undefined, tag: THREE.Sprite, at: { x: number; y: number }, half: number, d: number, dt: number): void {
@@ -875,11 +886,13 @@ function nameTag(text: string, look: number): THREE.Sprite {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   let shows: ((bot: boolean) => void) | undefined;
+  let part = 1;
   if (text) {
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
     c.font = '400 31px Stranded, Cabin';
     const wide = Math.min(230, c.measureText(text).width);
     const left = 160 - (wide + 52) / 2;
+    part = (wide + 52) / 320;
     c.lineWidth = 7;
     c.lineJoin = 'round';
     c.strokeStyle = '#24161a';
@@ -918,6 +931,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
   // Dimmer than white, so names do not shine like lamps.
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#d8d8d8', depthWrite: false, transparent: true, fog: false }));
   sprite.userData.bot = shows;
+  sprite.userData.wide = part;
   sprite.scale.set(1.75, 0.35, 1);
   return sprite;
 }
