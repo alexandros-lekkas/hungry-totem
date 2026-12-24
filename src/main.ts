@@ -446,11 +446,15 @@ function run(now: number): void {
   if (now <= clock) return;
   const alone = !lobby && playing && !finished && !loading && !$('pause').hidden;
   const begun = performance.now();
-  owed = Math.min(owed + (now - clock) / 1000, 0.25);
+  const passed = (now - clock) / 1000;
+  // A host's page that stopped for a moment makes up for it over the next pictures, a few steps more in each. Otherwise the match would run slow for all.
+  const crowd = !loading && !!(session as HostSession | undefined)?.crowd;
+  owed = Math.min(owed + passed, crowd ? 1 : 0.25);
+  let most = crowd ? Math.min(15, Math.ceil(passed / TICK) + 3) : 15;
   clock = now;
   if (studio.still || waiting.reading || (alone && still > 30)) owed = 0;
   // Behind the loading picture the match may fall behind, but the page may not stand still.
-  while (owed >= TICK && !(loading && performance.now() - begun > 8)) {
+  while (owed >= TICK && most-- > 0 && !(loading && performance.now() - begun > 8)) {
     owed -= TICK;
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     input.here = playing && !loading;

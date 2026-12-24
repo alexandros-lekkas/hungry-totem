@@ -125,8 +125,8 @@ const STILL_AFTER = 12;
 const BOT_AFTER = 8 / TICK;
 /** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a third of a second. */
 const LATE_MOST = 20;
-/** How long before the newest news he has the picture is, about. See Playback. */
-const LATE = 2;
+/** He names the news his picture has got to, and is on his way to the next one, so it is a little newer than that. The reach of a blow was tried out with this number. */
+const LATE = -3;
 const QUEUE_MOST = 60;
 const OWED_MOST = 60;
 
@@ -354,8 +354,8 @@ export class HostSession implements Session {
   private drive(remote: Remote): void {
     const p = this.game.world.players[remote.seat];
     const { queue } = remote;
-    // How old the picture is they aim at: what they have not answered yet, and what they are shown in the past.
-    this.game.musket.late.set(remote.seat, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + 4);
+    // How old the picture is they aim at.
+    this.game.musket.late.set(remote.seat, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + LATE + 2);
     const now = performance.now();
     remote.credit = Math.min(remote.credit + (now - remote.paid) / TICK_MS, QUEUE_MOST);
     remote.paid = now;
@@ -394,7 +394,7 @@ export class HostSession implements Session {
   /** How many ticks ago a guest saw what he sees now, judged by the last news he said he had. */
   private lateOf(id: number): number {
     const remote = [...this.remotes.values()].find((r) => r.seat === id && r.got);
-    return remote ? Math.min(LATE_MOST, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + remote.queue.length + LATE) : 0;
+    return remote ? Math.min(LATE_MOST, Math.max(0, (remote.n - remote.got) * SNAP_EVERY + (this.ticks % SNAP_EVERY) + remote.queue.length + LATE)) : 0;
   }
 
   /** Where this guest saw the others when he struck. */
@@ -466,6 +466,9 @@ const SNAP_MS = SNAP_EVERY * TICK_MS;
 /** With this many keys unanswered the host is gone for now, so walking on would only end in a jump back. */
 const PENDING_MOST = 75;
 
+/** When nothing newer has come, everybody carries on for this many milliseconds in the same direction. */
+const ONWARD = 80;
+
 /**
  * Decides which moment of the match to show. A little in the past, so the next snapshot has usually
  * arrived, and further in the past on a shaky connection.
@@ -474,7 +477,7 @@ class Playback {
   /** Milliseconds between a moment on the host's clock and showing it here. */
   shift = 0;
   private late: number[] = [];
-  private needed: number[] = [];
+  private needed: { now: number; ms: number }[] = [];
   private last = 0;
   private at = 0;
 
@@ -482,23 +485,26 @@ class Playback {
     const time = tick * TICK_MS;
     this.late.push(now - time);
     // Until this one came, the one before had to do.
-    if (this.last) this.needed.push(now - this.last);
+    // What a stop held up comes in one clump, and is one delay, not ten.
+    if (this.last && !(now - (this.needed.at(-1)?.now ?? -Infinity) < 5)) this.needed.push({ now, ms: now - this.last });
     this.last = time;
     if (this.late.length > WINDOW) this.late.shift();
-    if (this.needed.length > WINDOW) this.needed.shift();
+    while (this.needed.length && now - this.needed[0].now > WINDOW * SNAP_MS) this.needed.shift();
   }
 
   /** The host's time to show, in milliseconds. */
   show(now: number): number {
     const best = this.best;
-    const sorted = [...this.needed].sort((a, b) => a - b);
+    const sorted = this.needed.map((n) => n.ms).sort((a, b) => a - b);
     const want = best + Math.min(400, Math.max(SNAP_MS, (sorted[Math.floor(sorted.length * 0.97)] ?? best + 2 * SNAP_MS) - best) + 12);
     const passed = Math.min(100, now - this.at);
     this.at = now;
     const off = want - this.shift;
-    // Speeding up or slowing down a little is not seen. Jumping is.
-    if (Math.abs(off) > 600) this.shift = want;
-    else this.shift += Math.sign(off) * Math.min(Math.abs(off), passed * (off > 0 ? 0.12 : 0.08));
+    // Speeding up or slowing down a little is not seen, and far behind a little more is not either. Jumping is.
+    if (Math.abs(off) > 1200) this.shift = want;
+    else this.shift += Math.sign(off) * Math.min(Math.abs(off), passed * (off > 0 ? 0.12 : Math.min(0.3, Math.max(0.08, -off / 1000))));
+    // The host has stopped for a moment: the picture waits where it is and goes on from there, and does not leave out what it missed.
+    if (now - this.shift > this.last + ONWARD) this.shift = now - this.last - ONWARD;
     return now - this.shift;
   }
 
@@ -512,7 +518,7 @@ class Playback {
   }
 }
 
-interface Moment { time: number; world: Shared }
+interface Moment { n: number; time: number; world: Shared }
 
 /** Follows a match that a friend's browser is running. */
 export class GuestSession implements Session {
@@ -619,6 +625,11 @@ export class GuestSession implements Session {
     return { ...newest, props: newest.props.map((p, i) => { const by = rolling[i]; return by ? { ...p, x: p.x + by.x * n, z: p.z + by.z * n } : p; }) };
   }
 
+  /** The news my picture has got to, not the newest: a blow counts where I saw them, and the host reckons that from this number. */
+  private get seen(): number {
+    return (this.moments.findLast((m) => m.time <= this.showing) ?? this.moments[0]).n;
+  }
+
   /** Names and such have changed. */
   learn(info: Info): void {
     const next = cleanInfo(info);
@@ -644,7 +655,7 @@ export class GuestSession implements Session {
     if (this.frames.size > FRAMES_KEPT) this.frames.delete(this.frames.keys().next().value!);
     this.lastHeard = this.now();
     this.playback.arrived(snap.tick, this.lastHeard);
-    this.moments.push({ time: snap.tick * TICK_MS, world });
+    this.moments.push({ n: snap.n, time: snap.tick * TICK_MS, world });
     if (this.moments.length > 40) this.moments.shift();
     for (const e of snap.events) {
       if (e.n <= this.heard) continue;
@@ -688,7 +699,7 @@ export class GuestSession implements Session {
     }
     if (++this.ticks % 2) return;
     // Everything unanswered goes again, so a lost message costs nothing.
-    this.send(writeKeys({ match: this.match, got: this.got, heard: this.heard, inputs: this.pending.slice(-MOST_INPUTS) }));
+    this.send(writeKeys({ match: this.match, got: this.seen, heard: this.heard, inputs: this.pending.slice(-MOST_INPUTS) }));
   }
 
   frame(alpha: number, now = this.now()): void {
@@ -700,8 +711,7 @@ export class GuestSession implements Session {
     const b = this.moments[next];
     const a = this.moments[Math.max(0, next - 1)];
     const t = b.time > a.time ? Math.max(0, (time - a.time) / (b.time - a.time)) : 1;
-    // When nothing newer has come, carry on a moment longer in the same direction.
-    const past = Math.min(1 + 80 / (b.time - a.time || 1), t);
+    const past = Math.min(1 + ONWARD / (b.time - a.time || 1), t);
     const { world } = this;
     const { players, items, props, ...rest } = b.world;
     Object.assign(world, rest);
