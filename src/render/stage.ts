@@ -220,11 +220,15 @@ const HABITS: (Habit | undefined)[] = ['cheer', 'warm', 'talk', 'afraid', 'talk'
 /** The others in the menu, whoever of these is not you: who warms their hands, who sits, who has turned round. */
 const CAST = ['5', '1', '3', '4'];
 /** Everything about the opening picture is settled, chance included, so that it is the same as its photograph. */
-function settled<T>(seed: number, make: () => T): T {
-  const chance = Math.random;
+const settled = <T>(seed: number, make: () => T): T => dice(seed)(make);
+/** The same chance, for work done in several goes. */
+function dice(seed: number): <T>(make: () => T) => T {
   let n = seed;
-  Math.random = () => rand(n++);
-  try { return make(); } finally { Math.random = chance; }
+  return (make) => {
+    const chance = Math.random;
+    Math.random = () => rand(n++);
+    try { return make(); } finally { Math.random = chance; }
+  };
 }
 /** tools/still.mjs photographs the first moment. */
 const HOLD = new URLSearchParams(location.search).has('hold');
@@ -420,6 +424,7 @@ export class Stage {
       this.bright = what === 'menu' ? 1 : 0;
       if (what === 'menu') this.opened = false;
     }
+    this.setting = undefined;
     this.now = what;
     if (!what) {
       this.below = undefined;
@@ -550,8 +555,24 @@ export class Stage {
     const { at, face, look, habit, emote = 0 } = homeOf(innerWidth, innerHeight).people[i];
     a.pose(at, face, look && this.camp.out(...look), habit, emote, HELD + i * 0.8);
   }
-  /** Sets up the opening picture, the same every time: everybody has stood there for three seconds already. */
-  private open(people: Actor[]): void {
+  /** The opening picture as far as it has got. */
+  private setting?: { all: Actor[]; steps: Generator<void>; by: ReturnType<typeof dice> };
+  /**
+   * Sets up the opening picture, the same every time: everybody has stood there for three seconds already. That is a lot of work,
+   * and the photograph stands in front, so it takes several pictures. True once it is done; the next call begins anew.
+   */
+  private open(people: Actor[]): boolean {
+    const all = this.hunter ? [...people, this.hunter] : people;
+    const { setting: old } = this;
+    const now = (this.setting = old && old.all.length === all.length && old.all.every((a, i) => a === all[i]) ? old : { all, steps: this.stood(people), by: dice(1) });
+    const from = performance.now();
+    do if (now.by(() => now.steps.next().done)) {
+      this.setting = undefined;
+      return true;
+    } while (performance.now() - from < 6);
+    return false;
+  }
+  private *stood(people: Actor[]): Generator<void> {
     this.lair = { at: 0, until: 11, seen: 0, gone: false, first: false, over: 0 };
     this.crack = { from: -99, next: 13, at: new THREE.Vector3() };
     this.plans = [];
@@ -563,20 +584,21 @@ export class Stage {
     this.cut = true;
     const { killer, from } = homeOf(innerWidth, innerHeight);
     this.mouse = { x: 0.7, y: 0.5, seen: -99 };
-    settled(1, () => {
-      people.forEach((a, i) => this.seat(a, i));
-      this.stand();
-      if (this.hunter) {
-        this.hunter.jump(killer.at, killer.face);
-        this.hunter.shown = true;
-        this.hunter.mood.look = this.camp.out(...from);
+    people.forEach((a, i) => this.seat(a, i));
+    this.stand();
+    const { hunter } = this;
+    if (hunter) {
+      hunter.jump(killer.at, killer.face);
+      hunter.shown = true;
+      hunter.mood.look = this.camp.out(...from);
+    }
+    for (let t = -24; t < 0; t++) {
+      for (const a of hunter ? [...people, hunter] : people) {
+        a.update(0.125, t / 8, []);
+        yield;
       }
-      for (let t = -24; t < 0; t++) {
-        for (const a of people) a.update(0.125, t / 8, []);
-        this.hunter?.update(0.125, t / 8, []);
-        this.stone(0.125, t / 8);
-      }
-    });
+      this.stone(0.125, t / 8);
+    }
   }
   private plans: { a: Actor; emote: number; at: number }[] = [];
   private idle = 6;
@@ -742,14 +764,14 @@ export class Stage {
       if (this.compiled !== undefined && !this.compiled) return false;
       if (this.late < 4 && (people.some((a) => !a.ready) || (opening && !this.hunter?.ready))) return false;
       if (this.compiled === undefined) {
-        if (people.some((a) => a.person.fit())) return false;
+        if (people.some((a) => a.person.fit()) || (opening && !this.open(people))) return false;
         this.compiled = false;
         performance.mark('stage: bodies here');
-        if (opening) this.open(people);
         this.step(now, people, 0.016, time);
         void this.compile().then(() => (this.compiled = true));
         return false;
       }
+      if (opening && !this.open(people)) return false;
     }
     // Too many pixels for this machine: fewer. A hopeless one draws every other frame, so that the buttons still answer.
     if (!opening && this.pace.frame(dt, this.busy)) this.view.share(PACE[this.pace.step].size);
@@ -761,7 +783,6 @@ export class Stage {
     this.below = undefined;
     const began = performance.now();
     // On a slow computer they walk as fast as anywhere else.
-    if (opening) this.open(people);
     this.step(now, people, opening ? 0.016 : min(0.15, this.owed), time);
     this.owed = 0;
     this.draw(time);
@@ -795,9 +816,9 @@ export class Stage {
     }
     if (this.dressing && !this.changed) return true;
     if (this.changed) {
-      this.changed = false;
       const people = this.who('menu');
-      this.open(people);
+      if (!this.open(people)) return true;
+      this.changed = false;
       this.step('menu', people, 0.016, 0);
     }
     this.even = dt < 0.09 ? this.even + 1 : this.even - 1;
