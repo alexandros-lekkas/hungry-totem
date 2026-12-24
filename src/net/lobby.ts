@@ -538,13 +538,14 @@ export class Lobby {
   /** Everything, as it is this moment. */
   pack(): string | undefined {
     const { host } = this;
-    if (!host) return undefined;
-    const over = host.world.phase === 'over';
-    const game = over ? undefined : host.save();
+    // Whoever took over on the results has no match, but the room is theirs to hand on.
+    if (!host && !this.reading) return undefined;
+    const over = !host || host.world.phase === 'over';
+    const game = over ? undefined : host!.save();
     const pack: Pack = {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
-      ...(game && { match: { id: host.match, game } }),
+      ...(game && { match: { id: host!.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(this.shut && { barred: [...this.barred], shut: true }),
     };
     return JSON.stringify(pack);
@@ -667,7 +668,7 @@ export class Lobby {
     const pack = this.pack();
     const [heir, ...rest] = this.next;
     if (!this.hosting || !pack || !heir) return false;
-    this.host!.paused = true;
+    if (this.host) this.host.paused = true;
     const data = base64(await squeeze(pack));
     if (this.closed || !this.guests.has(heir) || data.length > MOST_SEALED) return false;
     this.tell(heir, { t: 'yours', data });
@@ -676,7 +677,7 @@ export class Lobby {
     this.closed = true;
     clearTimeout(this.keeper);
     clearTimeout(this.begin);
-    this.host!.end();
+    this.host?.end();
     this.on.keep?.(undefined);
     this.on.moved?.(false);
     await new Promise((done) => setTimeout(done, 400));
@@ -771,7 +772,7 @@ export class Lobby {
   /** `told`: a guest says so, and has already left me for them. */
   private stepAside(told = false): void {
     const pack = this.pack();
-    if (!pack) return;
+    if (!pack || !this.host) return;
     this.guests.clear();
     this.limits.clear();
     clearTimeout(this.keeper);

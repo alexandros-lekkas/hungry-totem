@@ -1,0 +1,126 @@
+/** One host after the other leaves while everybody looks at the results. */
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
+import { HostSession, type Session } from '../src/net/session';
+import { TICK, idleInput, type Input } from '../src/sim/game';
+import { setMovable } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
+import { propSolids } from '../src/sim/props';
+import { FakeNet } from './fakenet';
+import { sameLuck } from './play';
+
+beforeAll(() => physicsReady);
+beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
+afterEach(() => void vi.useRealTimers());
+const CODE = 'ABCDE';
+/** Sealing takes real time, whatever the pretend clock says. */
+const wait = setTimeout;
+const breathe = () => new Promise<void>((done) => void wait(done, 4));
+
+/** A browser as main.ts runs it: it keeps the island while the host is away, and the pack for a reload. */
+class Tab {
+  session?: Session;
+  lobby!: Lobby;
+  pack?: string;
+  running = false;
+  reason = '';
+  starts = 0;
+  count = 0;
+  look = 1;
+  keys: Partial<Input> = {};
+  constructor(readonly net: FakeNet, readonly name: string, readonly hosting = false, readonly resting = false) {
+    this.open();
+  }
+  open(hosting = this.hosting, resting = this.resting): void {
+    this.reason = '';
+    this.session = undefined;
+    const on: LobbyEvents = {
+      members: (_list: Member[], playing) => {
+        this.running = playing;
+        if (!playing && !this.lobby?.hosting) this.session = undefined;
+      },
+      start: (s) => { this.session = s; this.starts++; },
+      closed: (why) => { this.reason = why; this.session = undefined; },
+      waiting: () => undefined,
+      keep: (pack) => { this.pack = pack; },
+    };
+    this.lobby = new Lobby(CODE, hosting, { name: this.name, look: this.look }, on, this.net.join(`${this.name}${++this.count}`), `key-${this.name}`, this.pack, resting);
+  }
+  /** The page goes and comes back. */
+  reload(hosting = this.hosting): void {
+    this.lobby.close('', true);
+    this.open(hosting);
+  }
+  crash(): void {
+    this.net.kill(CODE, `${this.name}${this.count}`);
+    const { pack } = this;
+    this.lobby.close('', true);
+    this.pack = pack;
+    this.session = undefined;
+  }
+  get host() { return this.session as HostSession; }
+  get me() { return this.session!.world.players[this.session!.me]; }
+  tick(): void {
+    if (!this.session) return;
+    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
+    if (this.lobby.hosting || !this.lobby.awaited) this.session.tick({ ...idleInput(), ...this.keys });
+    this.session.frame(1);
+  }
+}
+function run(tabs: Tab[], seconds: number, until?: () => unknown): number {
+  for (let t = 0; t < seconds; t += TICK) {
+    if (until?.()) return t;
+    for (const b of tabs) b.tick();
+    vi.advanceTimersByTime(TICK * 1000);
+  }
+  return seconds;
+}
+/** The same, with time to seal and open. */
+async function flow(tabs: Tab[], seconds: number, until?: () => unknown): Promise<number> {
+  for (let t = 0; t < seconds; t += 0.25) {
+    if (until?.()) return t;
+    run(tabs, 0.25);
+    await breathe();
+  }
+  return seconds;
+}
+function match(guests: number) {
+  const net = new FakeNet({ delay: 20, jitter: 10 });
+  net.keep = true;
+  const host = new Tab(net, 'Host', true);
+  const all = [host, ...Array.from({ length: guests }, (_, i) => new Tab(net, `G${i + 1}`))];
+  run(all, 1);
+  host.lobby.start(5);
+  run(all, 1);
+  const w = host.host.game.world;
+  Object.assign(w, { phase: 'play', killerWait: 0 });
+  host.host.game.killer!.stun = 1e5;
+  return { net, host, all, g: all.slice(1), w };
+}
+
+/** As the button does it (main.ts, leaveRoom). */
+async function leave(b: Tab, rest: Tab[]): Promise<void> {
+  const taken = b.lobby.handOver();
+  for (let i = 0; i < 20; i++) await breathe();
+  await flow(rest, 0.5);
+  if (!(await taken)) b.lobby.close();
+  b.session = undefined;
+}
+
+it('the room stays with whoever is left, and they play on', async () => {
+  const { host, all, g, w } = match(3);
+  w.phase = 'over';
+  await flow(all, 3);
+  await leave(host, g);
+  await flow(g, 5);
+  const heir = g.find((b) => b.lobby.hosting)!;
+  const rest = g.filter((b) => b !== heir);
+  await leave(heir, rest);
+  await flow(rest, 5);
+  expect(rest.map((b) => b.reason)).toEqual(['', '']);
+  const next = rest.filter((b) => b.lobby.hosting);
+  expect(next).toHaveLength(1);
+  next[0].lobby.start(5);
+  await flow(rest, 1);
+  expect(new Set(rest.map((b) => b.session!.world.map)).size).toBe(1);
+});
