@@ -5,8 +5,10 @@
 import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { BOARD, DIVIDE, PANE, PICTURE, PLACES_ON_MAP, PROJECTOR, plateX } from '../sim/vaulthouse';
+import { paintMask } from './masks';
 import { found, out, type Vault } from '../sim/vaults';
-import { MAP as MAP_NUMBER, hardOf } from '../sim/island';
+import { MAP as MAP_NUMBER, hardOf, maskedOf } from '../sim/island';
+import { masksOf, type Mask } from '../sim/masks';
 import { Clay } from './clay';
 import { IRON, PLANKS } from './patterns';
 
@@ -141,13 +143,14 @@ function sky(c: Pen, from: string, to: string, down: number): void {
 }
 
 /** The picture as an old slide throws it: faded, soft at the edge, with dust on it. */
-function slide(c: Pen, place: number): void {
+function slide(c: Pen, place: number, masks?: Mask[]): void {
   c.globalCompositeOperation = 'source-over';
   c.globalAlpha = 1;
   if (place < 0) {
     c.fillStyle = '#e9dcb6';
     c.fillRect(0, 0, 400, 284);
-  } else PLACES[place].view(c);
+  } else if (masks) maskView(c, masks[place]);
+  else PLACES[place].view(c);
   c.globalAlpha = 0.16;
   c.fillStyle = '#c98f4a';
   c.fillRect(0, 0, 400, 284);
@@ -241,10 +244,35 @@ function plateSkin(k: number): THREE.CanvasTexture {
   return texture(c);
 }
 
+/** A mask on dark boards. */
+function maskSkin(mask: Mask): THREE.CanvasTexture {
+  const c = sheet(160, 288);
+  c.fillStyle = '#4d3b2a';
+  c.fillRect(0, 0, 160, 288);
+  c.translate(80, 146);
+  c.scale(76, 76);
+  paintMask(c, mask);
+  return texture(c);
+}
+/** A mask on a slide. */
+function maskView(c: Pen, mask: Mask): void {
+  sky(c, '#36433f', '#6b5c42', 284);
+  c.save();
+  c.translate(200, 146);
+  c.scale(79, 79);
+  paintMask(c, mask);
+  c.restore();
+}
+/** Taller than the brass, and at the height of the eyes. */
+const MASK = { w: 0.33, h: 0.594, y: 1.36 };
+
 const DIM = new THREE.Color('#75684c');
 const LIT = new THREE.Color('#ffffff');
 const FOUND = new THREE.Color('#7f9a72');
 const TINT = new THREE.Color(GREEN);
+
+/** The masks say no. So long the camera stays with them, though the lamp is out. */
+export const shaking = (v: Vault, now: number): boolean => maskedOf(MAP_NUMBER) && now < v.dead! && now >= v.push![1] && now < v.push![1] + 0.9;
 
 export class Slides {
   /** The map with its plates, and the projector with its picture: they need not stand in one room. */
@@ -265,6 +293,9 @@ export class Slides {
   private shown = -2;
   private light = 0;
   private spin = 0;
+  /** Round the mask in reach. */
+  private readonly edge = new THREE.Mesh(border(), new THREE.MeshBasicMaterial({ color: '#ffb45e', transparent: true }));
+  private readonly masks = maskedOf(MAP_NUMBER) ? masksOf(MAP_NUMBER) : undefined;
 
   constructor() {
     const c = new Clay(31);
@@ -274,7 +305,7 @@ export class Slides {
     c.box([BOARD.x, 0.46, -1.1], [2.3, 0.92, 0.32], { ...wood, rough: 0.006 });
     c.box([BOARD.x, 0.94, -1.06], [2.38, 0.07, 0.44], wood);
     c.box([BOARD.x, 1.75, -1.18], [2.3, 1.62, 0.1], wood);
-    for (const y of [MAP.y - MAP.h / 2 - 0.02, MAP.y + MAP.h / 2 + 0.03]) c.box([BOARD.x, y, -1.1], [2.3, 0.07, 0.09], wood);
+    for (const y of [...(this.masks ? [MASK.y + MASK.h / 2 + 0.08] : [MAP.y - MAP.h / 2 - 0.02]), MAP.y + MAP.h / 2 + 0.03]) c.box([BOARD.x, y, -1.1], [2.3, 0.07, 0.09], wood);
     for (const s of [-1, 1]) c.box([BOARD.x + s * 1.115, 1.76, -1.1], [0.075, 1.6, 0.1], wood);
     for (let k = 0; k < 3; k++) c.tube([[BOARD.x + (k - 1) * 0.3, 0.97, -0.92], [BOARD.x + (k - 1) * 0.3, 0.995, -0.92]], 0.045, { ...iron, sides: 10 });
     // The cable that lets the gate go.
@@ -291,19 +322,27 @@ export class Slides {
     m.tube([[x - 0.17, y, z], [x - 0.34, y + 0.03, z]], 0.075, { color: BRASS, pattern: IRON, sides: 14 });
     m.at([x - 0.06, y + 0.24, z], [Math.PI / 2, 0, 0], () => m.lathe([0, 0, 0], [[0, -0.035], [0.15, -0.035], [0.15, 0.035], [0, 0.035]], 18, { ...iron }));
     this.lamp.add(m.mesh());
-    const atlasMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.w, MAP.h), new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.95 }));
-    atlasMesh.position.set(BOARD.x, MAP.y, -1.12);
-    atlasMesh.receiveShadow = true;
-    this.map.add(atlasMesh);
+    if (!this.masks) {
+      const atlasMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.w, MAP.h), new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.95 }));
+      atlasMesh.position.set(BOARD.x, MAP.y, -1.12);
+      atlasMesh.receiveShadow = true;
+      this.map.add(atlasMesh);
+    }
     for (let k = 0; k < PLACES_ON_MAP; k++) {
-      const skin = plateSkin(k);
-      const look = new THREE.MeshStandardMaterial({ map: skin, color: '#75684c', roughness: 0.55, metalness: 0.15, emissive: '#ffdf9c', emissiveMap: skin, emissiveIntensity: 0.08 });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.27, 0.07), look);
-      mesh.position.set(plateX(k), BOARD.y, BOARD.z - 0.14);
+      const skin = this.masks ? maskSkin(this.masks[k]) : plateSkin(k);
+      const look = new THREE.MeshStandardMaterial({ map: skin, color: '#75684c', roughness: this.masks ? 1 : 0.55, metalness: this.masks ? 0 : 0.15, emissive: '#ffdf9c', emissiveMap: skin, emissiveIntensity: 0.08 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(this.masks ? MASK.w : 0.27, this.masks ? MASK.h : 0.27, 0.07), look);
+      mesh.position.set(plateX(k), this.masks ? MASK.y : BOARD.y, BOARD.z - 0.14);
+      // Only the front is painted: the edges are the dark boards of its corner.
+      if (this.masks) for (let i = 0, uv = mesh.geometry.getAttribute('uv'); i < 16; i++) uv.setXY(i, 0.02, 0.02);
       mesh.castShadow = true;
       this.plates.push({ mesh, look, on: 0, up: 0 });
       this.things.push(mesh);
       this.map.add(mesh);
+    }
+    if (this.masks) {
+      this.edge.visible = false;
+      this.map.add(this.edge);
     }
     for (let k = 0; k < 3; k++) {
       const look = new THREE.MeshStandardMaterial({ color: '#5a5342', roughness: 0.35, emissive: '#ffb14a', emissiveIntensity: 0 });
@@ -347,29 +386,46 @@ export class Slides {
     this.things.push(this.lamp);
   }
 
-  /** `hand`: the plate E would push, or -1. */
-  update(v: Vault, world: World, dt: number, time: number, hand: number): void {
+  /** `hand`: the plate E would push, or -1. `eye`: whoever looks at this screen, in the frame of the map. */
+  update(v: Vault, world: World, dt: number, time: number, hand: number, eye?: { x: number; z: number }): void {
     const now = world.time;
     const soon = 1 - Math.exp(-14 * dt);
     const [pushed, at] = v.push!;
     const ready = out(v, now) && !v.broken;
     // Everything right is green for a moment, in both rooms.
     const cheer = v.got! > 0 && !(now < v.dead!) && now >= at ? Math.max(0, 1 - (now - at) / 1.6) : 0;
+    // After a wrong push the masks shake their heads, all of them.
+    const since = now - at;
+    const no = this.masks && shaking(v, now);
+    // A mask in reach has only a warm edge and comes a little forward: a face that shines looked like the answer.
     this.plates.forEach((p, k) => {
       p.on += ((hand === k ? 1 : 0) - p.on) * soon;
       const is = found(v, k);
       // They jump out one after the other as the lamp comes on, and sink together when it goes out.
-      const want = is ? 0.35 : ready ? 1 : 0;
+      const want = is ? 0.35 : ready || no ? 1 : 0;
       p.up += (want - p.up) * (1 - Math.exp(-(want > p.up ? 16 - k * 1.6 : 9) * dt));
       const dip = pushed === k && now >= at && now < at + 0.35 ? Math.sin(((now - at) / 0.35) * Math.PI) : 0;
       // Whoever has tried for long enough sees the right one tremble.
       const hint = v.helps && !v.open && !v.broken && v.answer[v.got!] === k ? 1 : 0;
-      p.mesh.position.z = BOARD.z - 0.205 + 0.085 * p.up + 0.03 * p.on - 0.05 * dip;
+      p.mesh.position.z = BOARD.z - 0.205 + 0.085 * p.up + (this.masks ? 0.055 : 0.03) * p.on - 0.05 * dip;
       p.mesh.position.x = plateX(k) + hint * Math.sin(time * 47) * 0.004 * Math.max(0, Math.sin(time * 2));
-      p.look.color.copy(is ? FOUND : DIM).lerp(LIT, p.on).multiplyScalar(is ? 1 : 0.45 + 0.55 * p.up);
+      // Each on its own peg: they turn after whoever goes past. Every screen shows them looking at its own person.
+      if (this.masks) {
+        const turn = is ? 0 : no ? Math.sin(since * 21) * 0.24 * (1 - since / 0.9) : eye && ready ? Math.max(-0.2, Math.min(0.2, 0.4 * Math.atan2(eye.x - plateX(k), Math.max(0.3, eye.z - BOARD.z)))) : 0;
+        p.mesh.rotation.y += (turn - p.mesh.rotation.y) * (1 - Math.exp(-(no ? 40 : 5) * dt));
+      }
+      p.look.color.copy(is ? FOUND : DIM).lerp(LIT, this.masks ? 0 : p.on).multiplyScalar(is ? 1 : 0.45 + 0.55 * p.up);
       p.look.emissive.set(is ? GREEN : '#ffdf9c');
-      p.look.emissiveIntensity = is ? 0.32 + (pushed === k ? cheer : 0) : 0.14 * p.up + 0.5 * p.on + hint * 0.25 * (1 + Math.sin(time * 3));
+      p.look.emissiveIntensity = is ? 0.32 + (pushed === k ? cheer : 0) : 0.14 * p.up + (this.masks ? 0 : 0.5) * p.on + hint * 0.25 * (1 + Math.sin(time * 3));
     });
+    // One frame for all: it goes at once to the next, and out with the hand.
+    const held = this.masks ? this.plates[hand] : undefined;
+    this.edge.visible = !!held;
+    if (held) {
+      this.edge.position.copy(held.mesh.position);
+      this.edge.rotation.copy(held.mesh.rotation);
+      (this.edge.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.65 * held.on;
+    }
     const wrong = now < v.dead!;
     this.lamps.forEach((l, k) => {
       const on = v.open || k < v.got!;
@@ -388,7 +444,7 @@ export class Slides {
       this.pen.save();
       // Somebody put them in the wrong way up.
       if (hardOf(MAP_NUMBER)) { this.pen.translate(400, 284); this.pen.rotate(Math.PI); }
-      slide(this.pen, want);
+      slide(this.pen, want, this.masks);
       this.pen.restore();
       this.film.needsUpdate = true;
     }
@@ -403,6 +459,17 @@ export class Slides {
   }
   /** How bright the back room is from it. */
   get glow(): number { return this.light; }
+}
+
+/** A thin frame, a little larger than a mask. */
+function border(): THREE.BufferGeometry {
+  const [w, h, t] = [MASK.w / 2 + 0.004, MASK.h / 2 + 0.004, 0.012];
+  const box = (o: THREE.Path, x: number, y: number) => { o.moveTo(-x, -y); o.lineTo(x, -y); o.lineTo(x, y); o.lineTo(-x, y); o.closePath(); };
+  const frame = new THREE.Shape(), hole = new THREE.Path();
+  box(frame, w, h);
+  box(hole, w - t, h - t);
+  frame.holes.push(hole);
+  return new THREE.ShapeGeometry(frame).translate(0, 0, 0.038);
 }
 
 /** Four sides from the lens to the edges of the picture. */

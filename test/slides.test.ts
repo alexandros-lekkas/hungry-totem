@@ -124,7 +124,7 @@ describe('the post office', () => {
 
   it('is an island a guest accepts, for both riddles, and nothing beyond them', () => {
     for (const kind of ['wheels', 'slides'] as const) expect(isIsland(withLock(2 ** 32 - 1, kind), sizeFor(5))).toBe(true);
-    expect(isIsland(5 * 2 ** 32, sizeFor(5))).toBe(false);
+    expect(isIsland(6 * 2 ** 32, sizeFor(5))).toBe(false);
   });
 
   it('takes a right place once: the second friend who pushes it does no harm', () => {

@@ -1168,13 +1168,16 @@ function* markBlocked(): Steps {
 /**
  * An island number of 2^32 and up is the same island, but with a locked house on it (vaults.ts). So whoever knows the island
  * knows about the lock, and islands without one stay exactly as they are. From 2 x 2^32 up it is the other kind of house,
- * and from 3 x 2^32 up the same two again, for whoever has met them before.
+ * and from 3 x 2^32 up the same two again, for whoever has met them before. From 5 to 6 x 2^32 it is the second kind with masks (masks.ts).
  */
 export const LOCKED = 2 ** 32;
 export const withLock = (map: number, kind: LockKind = 'wheels', hard = false): number => (map % LOCKED) + ((kind === 'slides' ? 2 : 1) + (hard ? 2 : 0)) * LOCKED;
-export const lockOf = (map: number): LockKind | undefined => (map < LOCKED ? undefined : Math.floor(map / LOCKED) % 2 ? 'wheels' : 'slides');
+export const withMasks = (map: number): number => (map % LOCKED) + 5 * LOCKED;
+/** The projector shows a mask, and masks hang in front, instead of the places of the world. */
+export const maskedOf = (map: number): boolean => Math.floor(map / LOCKED) === 5;
+export const lockOf = (map: number): LockKind | undefined => (map < LOCKED ? undefined : Math.floor(map / LOCKED) % 2 && !maskedOf(map) ? 'wheels' : 'slides');
 /** Its clue is drawn harder to read. Nothing else differs. */
-export const hardOf = (map: number): boolean => map >= 3 * LOCKED;
+export const hardOf = (map: number): boolean => map >= 3 * LOCKED && !maskedOf(map);
 /** The building it stands in, by the island's own luck. */
 export function houseOf(map: number): House | undefined {
   const kind = lockOf(map);

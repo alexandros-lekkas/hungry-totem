@@ -7,7 +7,7 @@ import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
-import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2 } from './island';
+import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
@@ -101,7 +101,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const touch = touchFor(world, p);
     if (touch) {
       const l = LOCKS[touch.vault];
-      if (touch.do === 'push') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.place }, at: { ...plateAt(l, touch.place), y: l.y + 1.5 }, does: 'push', text: 'Push' };
+      if (touch.do === 'push') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.place }, at: { ...plateAt(l, touch.place), y: l.y + (maskedOf(MAP) ? 1.86 : 1.5) }, does: 'push', text: 'Push' };
       if (touch.do === 'wind') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + 6 }, at: { ...projectorAt(l), y: l.y + 0.8 }, does: 'wind', hold: true, share: Math.max(0, Math.min(1, ((world.vaults![touch.vault].lit ?? 0) - world.time) / WOUND)), text: 'Hold to crank' };
       const on = { kind: 'vault', id: touch.vault * 10 + (touch.do === 'turn' ? touch.drum : touch.do === 'pull' ? 3 + touch.cover : 6) } as const;
       if (touch.do === 'turn') return { key: 'E', on, at: { ...drumAt(l, touch.drum), y: l.y + 1.72 }, does: 'turn', text: 'Turn' };

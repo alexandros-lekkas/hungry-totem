@@ -13,7 +13,7 @@ import type { Regard } from './camera';
 import { Clay } from './clay';
 import { crankView } from './crankview';
 import { CANVAS, IRON, PLANKS, PLASTER, STONE } from './patterns';
-import { Slides, postHorn } from './slides';
+import { Slides, postHorn, shaking } from './slides';
 import type { Glow } from './post';
 import type { Spark } from './twists';
 
@@ -621,7 +621,7 @@ class Cage {
       arrow.material.emissiveIntensity = 1.5 * on.value;
       this.stones[k].emissiveIntensity += (lit - this.stones[k].emissiveIntensity) * (1 - Math.exp(-5 * dt));
     });
-    this.slides?.update(v, world, dt, time, hand);
+    this.slides?.update(v, world, dt, time, hand, toHouse(l.works, camera.position));
     if (!this.slides) COVERS.forEach((o, k) => {
       const cover = this.covers[k];
       const gone = v.off[k] ? ease((now - v.off[k]) / 0.55) : 0;
@@ -853,7 +853,7 @@ export class VaultScene {
       if (!l || p.status !== 'up' || p.role === 'killer' || !inHouse(l, p) || inCage(l, p) || Math.hypot(p.x - l.x, p.z - l.z) > l.r) continue;
       const touch = touchFor(world, p);
       // Before the map it stays, also between two plates and on one that is found already, until the lamp goes out.
-      if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && out(v, world.time) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
+      if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && (out(v, world.time) || shaking(v, world.time)) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
       if (touch?.do === 'wind') return crankView(l, p);
       if (l.kind === 'slides') continue;
       const at = coverAt(l, v.under);

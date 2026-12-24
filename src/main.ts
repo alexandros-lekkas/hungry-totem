@@ -29,9 +29,9 @@ import { LOOKS, SEATS, fillBots, fillRoom, fitName, hangNames, hangSigns, showRe
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { Deck, card } from './deck';
-import { begun, booming, escaping, hardAsked, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
+import { askedLock, begun, booming, escaping, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { Pace } from './pace';
@@ -332,7 +332,7 @@ const deck = new Deck(localStorage.getItem('deck'));
 const anyMap = () => {
   const { house } = card(deck.tonight(toLearn() > 0));
   const asked = map();
-  return asked === undefined ? nextIsland(undefined, house ?? 'none') : house || escaping() ? withLock(asked, wanted() ?? house, hardAsked()) : asked;
+  return asked === undefined ? nextIsland(undefined, house ?? 'none') : house || escaping() ? askedLock(asked, wanted() ?? house) : asked;
 };
 /** How often a match has been asked for. */
 let asked = 0;

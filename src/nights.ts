@@ -1,5 +1,5 @@
 /** How many matches this browser has seen, and a number for the next island. What is special about a match: deck.ts. */
-import { houseOf, lockOf, withLock } from './sim/island';
+import { houseOf, lockOf, maskedOf, withLock, withMasks } from './sim/island';
 import { HOUSES, type House, type LockKind } from './sim/vaulthouse';
 import { planOf } from './sim/vaults';
 import type { World } from './sim/game';
@@ -39,6 +39,10 @@ export const escaping = (): boolean => typeof location !== 'undefined' && new UR
 /** `&hard` beside it: the one for whoever has met it before. */
 export const hardAsked = (): boolean => new URLSearchParams(location.search).has('hard');
 
+/** What the address asks for on this island; `&masks` for the slides with masks. */
+export const askedLock = (map: number, kind?: LockKind): number =>
+  (kind === 'slides' && new URLSearchParams(location.search).has('masks') ? withMasks(map) : withLock(map, kind, hardAsked()));
+
 const KINDS = Object.keys(HOUSES) as LockKind[];
 const isKind = (k: unknown): k is LockKind => KINDS.includes(k as LockKind);
 export const wanted = (): LockKind | undefined => {
@@ -47,10 +51,10 @@ export const wanted = (): LockKind | undefined => {
 };
 
 /** What a locked house was like: in the match last begun here, and on the last island chosen for one. */
-interface Secret { kind: LockKind; house?: House; part: number; under: number; answer: string }
+interface Secret { kind: LockKind; house?: House; part: number; under: number; answer: string; masks?: boolean; both?: boolean }
 const secretOf = (map: number): Secret => {
   const { part, under, answer } = planOf(map);
-  return { kind: lockOf(map)!, house: houseOf(map), part, under, answer: answer.join() };
+  return { kind: lockOf(map)!, house: houseOf(map), part, under, answer: answer.join(), masks: maskedOf(map) };
 };
 /** By its kind, and which came last. */
 type Told = { last?: LockKind } & Partial<Record<LockKind, Secret>>;
@@ -85,6 +89,9 @@ function anyKind(last: LockKind | undefined, dice: number): LockKind {
 export function begun(world: Pick<World, 'vaults' | 'map'>): void {
   if (!world.vaults?.length) return;
   const now = secretOf(world.map);
+  const before = told()[now.kind];
+  // Places and masks: whoever has seen both meets the places again harder.
+  now.both = !!before && (!!before.both || !!before.masks !== now.masks);
   played = { ...told(), last: now.kind, [now.kind]: now };
   try {
     localStorage.setItem('lock', JSON.stringify(played));
@@ -100,17 +107,25 @@ export function begun(world: Pick<World, 'vaults' | 'map'>): void {
 export function nextIsland(before?: number, night: LockKind | 'none' = 'none'): number {
   const any = () => crypto.getRandomValues(new Uint32Array(1))[0];
   if (!escaping() && night === 'none') return any();
-  // Who has met that kind before finds its clue harder to read.
-  const met = (kind: LockKind) => (escaping() ? hardAsked() : !!told()[kind] || (before !== undefined && lockOf(before) === kind));
+  // Who has met that kind before finds its clue harder to read. The slides show places and masks in turn, and masks are new every time.
+  const now = before !== undefined && lockOf(before) === 'slides' ? maskedOf(before) : undefined;
+  const old = told().slides;
+  const last = now ?? (old && !!old.masks);
+  const places = now === false || (!!old && (!old.masks || !!old.both));
+  const lock = (map: number, kind: LockKind) => {
+    if (escaping()) return askedLock(map, kind);
+    if (kind === 'wheels') return withLock(map, kind, !!told()[kind] || (before !== undefined && lockOf(before) === kind));
+    return (last === undefined ? any() % 2 : !last) ? withMasks(map) : withLock(map, kind, places);
+  };
   const draw = () => {
     const kind = wanted() ?? (night !== 'none' ? night : undefined) ?? anyKind(chosen.last ?? told().last, any() / 2 ** 32);
-    return withLock(any(), kind, met(kind));
+    return lock(any(), kind);
   };
   let map = draw();
   // `?escape=slides` asks for the same one every time.
-  const old = wanted() ? [] : [told(), chosen];
-  for (let tries = 0; tries < 200 && old.some((o) => stale(secretOf(map), o)); tries++) map = draw();
-  const now = secretOf(map);
-  chosen = { ...chosen, last: now.kind, [now.kind]: now };
+  const seen = wanted() ? [] : [told(), chosen];
+  for (let tries = 0; tries < 200 && seen.some((o) => stale(secretOf(map), o)); tries++) map = draw();
+  const next = secretOf(map);
+  chosen = { ...chosen, last: next.kind, [next.kind]: next };
   return map;
 }

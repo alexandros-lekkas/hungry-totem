@@ -16,7 +16,7 @@ it.each(['wheels', 'slides'] as const)('the harder %s are the same island, house
   expect(withLock(hard, kind)).toBe(easy);
   expect(hard % LOCKED).toBe(7);
   for (const map of [7, 2 ** 32 - 1]) expect(isIsland(withLock(map, kind, true), sizeFor(5))).toBe(true);
-  expect(isIsland(5 * LOCKED, sizeFor(5))).toBe(false);
+  expect(isIsland(6 * LOCKED, sizeFor(5))).toBe(false);
   buildIsland(easy, sizeFor(5));
   const was = JSON.stringify(LOCKS);
   buildIsland(hard, sizeFor(5));
@@ -52,7 +52,7 @@ it('comes when that kind was played here before, not sooner', () => {
   night(withLock(3));
   expect(hardOf(nextIsland(undefined, 'wheels'))).toBe(true);
   expect(hardOf(nextIsland(undefined, 'slides'))).toBe(false);
-  // The next one is handed out while this one is played.
-  expect(hardOf(nextIsland(withLock(5, 'slides'), 'slides'))).toBe(true);
+  // The next one is handed out while this one is played. Slides show places and masks in turn (masks.test.ts).
+  expect(hardOf(nextIsland(withLock(5), 'wheels'))).toBe(true);
   expect(nextIsland(undefined, 'none')).toBeLessThan(LOCKED);
 });
