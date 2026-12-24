@@ -155,7 +155,8 @@ export class Houses {
     this.seen = at;
     const mesh = (this.mesh = new THREE.Mesh(g, material));
     mesh.name = 'houses';
-    mesh.userData.pieces = this.blocks.map(({ box, first, lists }) => ({ box, first, lists: [lists[0].list] }));
+    // These lists count among all points already, so nothing is to be added to them.
+    mesh.userData.pieces = this.blocks.map(({ box, lists }) => ({ box, first: 0, lists: [lists[0].list] }));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = depth;
     // Its blocks are looked at one by one.
