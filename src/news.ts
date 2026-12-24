@@ -1,23 +1,28 @@
-/** What changed, newest first, in a player's words. One entry a day at most five lines; whoever releases adds the line. */
-export interface News { day: string; lines: string[] }
+/**
+ * What changed, newest first, in a player's words: a picture and one short sentence each.
+ * To add one: put a picture from the real game, without signs or keys, in public/news as webp, 960x540, about 30 KB
+ * (convert shot.jpg -resize 960x540^ -gravity center -extent 960x540 -quality 62 public/news/boar.webp), then write its name and
+ * the sentence below. At most six a day: the biggest first, the smallest left out. test/news.test.ts checks all of this.
+ */
+export interface News { day: string; lines: [picture: string, words: string][] }
 export const NEWS: News[] = [
   { day: '2026-12-24', lines: [
-    'A match ends with a short show: who got away, who sold whom, and awards.',
-    'Stand still as the killer, and you see where people walk.',
-    'Hide too long and you start to cough.',
-    'A killer who waits at the boat is told to leave, or the ground swallows him.',
-    'When one boat part is missing, moths from your lantern show the way.',
+    ['boar', 'Every night is different. This one has a boar.'],
+    ['crate', 'Some nights a crate falls from the sky.'],
+    ['lock', 'Some nights a boat part is locked in a house.'],
+    ['keg', 'Light a powder keg, throw it and run.'],
+    ['ghost', 'The dead can throw things at the killer.'],
+    ['show', 'Every match ends with a show: betrayals and awards.'],
   ] },
   { day: '2026-12-23', lines: [
-    'You can hear your friends in a chase: the whole game gets quieter while somebody talks.',
-    'The totem now makes a wounded player an offer. Selling a friend is your choice.',
-    'You see yourself from behind now, not only through your own eyes.',
-    'The best moments play after every match, and you can share them.',
-    'The killers walk properly, and the game runs better on weak phones.',
+    ['offer', 'Hurt? The totem heals you, if you sell a friend.'],
+    ['behind', 'You now see yourself from behind.'],
+    ['chase', 'You hear your friends, even in a chase.'],
+    ['best', 'Watch the best moments again and share them.'],
   ] },
   { day: '2026-12-22', lines: [
-    'A new island every round.',
-    'Play on a phone, and offline after the first visit.',
-    'A friend plays the killer, and everybody gets a turn.',
+    ['islands', 'A new island every round.'],
+    ['phone', 'Play on your phone, even offline.'],
+    ['killer', 'Everybody gets a turn as the killer.'],
   ] },
 ];

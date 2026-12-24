@@ -1,4 +1,4 @@
-/** What changed since last time: a slice of wood in the corner of the menu, and a sheet of cloth over the camp. The words are in news.ts. */
+/** What changed since last time: a slice of wood in the corner of the menu, and a sheet of cloth over the camp. The words are in news.ts, the pictures in public/news. */
 import './whatsnew.css';
 import { NEWS, type News } from './news';
 import { icon } from './ui';
@@ -10,7 +10,7 @@ export function dayName(day: string, now = new Date()): string {
   return `${date} ${MONTHS[month - 1]}${year === now.getFullYear() ? '' : ` ${year}`}`;
 }
 /** What somebody has seen once they have seen all of it. Lines may still be added to a day. */
-export const latest = (news: News[]): string => (news[0] ? [news[0].day, ...news[0].lines].join('\n') : '');
+export const latest = (news: News[]): string => (news[0] ? [news[0].day, ...news[0].lines.map(([, words]) => words)].join('\n') : '');
 
 /** A small lantern on the edge of the sign. */
 const LAMP = '<svg class="lamp" viewBox="0 0 24 34" aria-hidden="true"><path d="M8 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="#17110f" stroke-width="2.6"/><path d="M5 12h14l1 17H4z" fill="#ffe2a3" stroke="#17110f" stroke-width="2"/><path d="M12 16c3 4 3.600 9 0 10-3.600-1-3-6 0-10z" fill="#ffa43c"/><path d="M4 9h16v3.500H4zM3 28h18v4H3z" fill="#4b2f27" stroke="#17110f" stroke-width="2"/></svg>';
@@ -47,18 +47,49 @@ export class WhatsNew {
   get isOpen(): boolean { return !this.box.hidden; }
 
   open(): void {
-    if (!this.roll.childElementCount) this.roll.append(...this.news.map(({ day, lines }) => {
-      const one = document.createElement('section');
-      one.append(Object.assign(document.createElement('h2'), { textContent: dayName(day) }), Object.assign(document.createElement('ul')));
-      one.lastElementChild!.append(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
-      return one;
-    }));
+    if (!this.roll.childElementCount) this.fill();
     this.box.hidden = false;
     this.roll.scrollTop = 0;
+    this.turned();
     // Arrow keys turn it from here.
     this.roll.focus({ preventScroll: true });
     this.saw();
     this.show();
+  }
+  /** Only now, and a picture only when it is nearly in sight. Its place is kept, so nothing jumps; until it comes, or without a line, the words are enough. */
+  private fill(): void {
+    let any = false;
+    const near = new IntersectionObserver((seen) => {
+      for (const { target, isIntersecting } of seen) if (isIntersecting) {
+        near.unobserve(target);
+        const img = Object.assign(new Image(960, 540), { alt: '', decoding: 'async' });
+        img.onload = () => { any = true; this.roll.classList.remove('bare'); target.append(img); };
+        // Not one of them came: no empty frames then.
+        img.onerror = () => { if (!any) this.roll.classList.add('bare'); };
+        img.src = `/news/${(target as HTMLElement).dataset.of}.webp`;
+      }
+    }, { root: this.roll, rootMargin: '240px 0px' });
+    this.roll.append(...this.news.map(({ day, lines }) => {
+      const one = document.createElement('section');
+      const list = document.createElement('ul');
+      list.append(...lines.map(([picture, words]) => {
+        const line = document.createElement('li');
+        const frame = document.createElement('div');
+        frame.dataset.of = picture;
+        line.append(frame, Object.assign(document.createElement('p'), { textContent: words }));
+        near.observe(frame);
+        return line;
+      }));
+      one.append(Object.assign(document.createElement('h2'), { textContent: dayName(day) }), list);
+      return one;
+    }));
+    this.roll.onscroll = () => this.turned();
+    new ResizeObserver(() => this.turned()).observe(this.roll);
+  }
+  /** It fades out at the foot as long as there is more below. */
+  private turned(): void {
+    const { scrollHeight, scrollTop, clientHeight } = this.roll;
+    this.roll.classList.toggle('more', scrollHeight - scrollTop - clientHeight > 12);
   }
   close(): void {
     if (!this.isOpen) return;

@@ -18,7 +18,7 @@ const rootIcon: Plugin = {
  * The film and its picture are for link previews, and the flat loading pictures only for the pages in tools/. Icons for a home
  * screen are fetched when it is put there, .woff is for browsers too old for the game, and nobody plays the licences.
  */
-const UNUSED = /\.mp4$|\.woff$|^(licences\.txt|favicon-lit\.svg)$|^art\/(share\.jpg|icon-(192|mask)\.png|load-[a-z]+(-tall)?\.webp|home-[a-z]+-\d\.webp)$/;
+const UNUSED = /\.mp4$|\.woff$|^news\/|^(licences\.txt|favicon-lit\.svg)$|^art\/(share\.jpg|icon-(192|mask)\.png|load-[a-z]+(-tall)?\.webp|home-[a-z]+-\d\.webp)$/;
 
 /** Tells the service worker which files to save, so one visit is enough to play offline. */
 const offlineFiles: Plugin = {
