@@ -940,7 +940,7 @@ export class Lobby {
     // A phone may close this page without a word. Its browser has to know by then that the room is mine.
     if (this.reading) this.keepUp();
     // Or nobody would build the next island while they wait, and the next match would begin with a page that stands still.
-    this.plan ??= [this.total, !this.taught];
+    this.plan ??= [this.total, false];
     this.announce();
   }
 

@@ -28,7 +28,7 @@ import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
-import { Deck, askedNight, card } from './deck';
+import { Deck, card } from './deck';
 import { begun, booming, escaping, hardAsked, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
@@ -145,15 +145,17 @@ const whatsNew = new WhatsNew();
 
 const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading }));
 
-/** The first night. It plays by itself before a room's first match and somebody's first practice. Scripts ask for it with ?test&night. */
+/** The first night. Only for whoever asks for it: no match and no room begins with it. */
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
 /** What the totem asks of you, and what you owe it. */
 const bargain = new Bargain(controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
-const teaches = !params.has('test') || (params.has('night') && !askedNight());
-async function learn(then: Role = 'survivor'): Promise<void> {
+async function learn(): Promise<void> {
   if (!(await raiseFor(NIGHT_MAP, NIGHT_SIZE)) || lobby) return;
   const round = new HostSession(nightSeats([{ ...member(), bot: false }], false), new Map(), 0, seed(), () => undefined, NIGHT_MAP, undefined, undefined, NIGHT_SIZE);
-  void play(alone(round).teach(false, () => { if (session === round) practice(then, true); }));
+  void play(alone(round).teach(false, (skipped) => {
+    if (!skipped) localStorage.setItem('taught', '1');
+    if (session === round) showMenu();
+  }));
 }
 /** The match somebody plays by themselves. The one before it gives its memory back, once nothing is in the middle of using it. */
 let solitary: HostSession | undefined;
@@ -199,6 +201,11 @@ function show(screen: Screen): void {
 }
 
 function showMenu(screen: Screen = 'home', note = ''): void {
+  // Once done, How to play goes back beside Practice (index.html).
+  if (Tutorial.seen) {
+    $('post').insertBefore($('joiner'), $('alone'));
+    $('alone').prepend($('learn'));
+  }
   whole.menu(cleanCode(location.hash).length === 5);
   diary.leave('menu');
   playing = false;
@@ -350,7 +357,6 @@ async function warmUp(): Promise<void> {
   if (session || asked) return;
   // Somebody who came by a link has the island of that room already.
   if (standing) return;
-  if (teaches && !Tutorial.seen) return standBy(NIGHT_MAP, NIGHT_SIZE);
   await standBy((spare = anyMap()), sizeFor(5));
 }
 /** The island that stands or is being built behind the menu or the room. */
@@ -370,7 +376,6 @@ let building: Promise<unknown> = setReady;
 async function stand(isle: number, size: number, wanted: () => boolean): Promise<void> {
   if (!wanted()) return;
   const me = { ...member(), bot: false };
-  const night = isle === NIGHT_MAP && size === NIGHT_SIZE;
   await raiseIsland(isle, size);
   if (!wanted()) return;
   await view.ahead();
@@ -379,15 +384,14 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   for (const _ of surveying()) await rest();
   if (!wanted()) return;
   // Only its island is looked at, nothing in it ever moves.
-  const still = new Game(night ? nightSeats([me], false) : fillWithBots([me], 5), seed(), isle, undefined, size, undefined, true);
+  const still = new Game(fillWithBots([me], 5), seed(), isle, undefined, size, undefined, true);
   await rest();
   // Nobody waits for this one.
   if (wanted()) await view.begin(still.world, 0, undefined, 300000);
 }
 
-async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
+async function practice(role: Role): Promise<void> {
   practiceRole = role;
-  if (!taught) return learn(role);
   const me = { ...member(), bot: false, wants: role };
   const tonight = deck.tonight(toLearn() > 0);
   // Since the spare one was built the night may have changed.
@@ -610,7 +614,7 @@ function draw(now: number): void {
       sound.wild(view.creatures.animals, view.touchables.people);
       since.ears = 0;
     }
-    // The first night goes straight on into the real match.
+    // The first night has no results.
     if (world.phase === 'over' && !finished && !world.lesson) finish();
   }
   emotes.update();
@@ -838,7 +842,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // Whoever holds a key down to talk would write it into the name.
   naming.open(!controls.touch && !(voice.on && settings.push));
   // Practice takes another one from here on.
-  if (lobby.hosting) lobby.prepare(SEATS, teaches, spare);
+  if (lobby.hosting) lobby.prepare(SEATS, false, spare);
   spare = undefined;
 }
 
@@ -920,10 +924,9 @@ $('quit').onclick = leaveRoom;
 $('home2').onclick = leaveRoom;
 $('start').onclick = async () => {
   const room = lobby;
-  if (room && await raiseFor(...room.ahead(SEATS, teaches)) && room === lobby) room.start(SEATS, teaches);
+  if (room && await raiseFor(...room.ahead(SEATS)) && room === lobby) room.start(SEATS);
 };
 $('learn').onclick = $('relearn').onclick = () => learn();
-$('learn').hidden = Tutorial.seen || !!localStorage.getItem('practised');
 /** Phones have their own way to send a link. Elsewhere it is copied. */
 async function invite(): Promise<void> {
   const url = `${location.origin}/#${lobby?.code}`;

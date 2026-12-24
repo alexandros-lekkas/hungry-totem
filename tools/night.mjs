@@ -1,7 +1,6 @@
 /**
  * Plays the first night in a real browser with the keys (or thumbs) a person has, and takes pictures on the way.
- *   node tools/night.mjs --out dir [--phone] [--dist dir] [--film]     alone, from the first visit to the real match
- *   node tools/night.mjs --out dir --room                               two browsers in one room, then the host skips
+ *   node tools/night.mjs --out dir [--phone] [--dist dir] [--film]     alone, from the first visit back to the menu
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -111,21 +110,7 @@ async function follow(page, name, until = 150) {
 }
 const check = (ok, what) => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL', what); };
 
-if (has('room')) {
-  const host = await open('host');
-  await host.click('#host');
-  await host.waitForTimeout(500);
-  const guest = await open('guest', `#${await host.evaluate(() => window.game().lobby.code)}`);
-  await guest.evaluate(() => document.getElementById('host').click());
-  await host.waitForFunction(() => window.game().lobby.who.length > 1, null, { timeout: 60000 });
-  await host.click('#start');
-  for (const p of [host, guest]) await p.waitForFunction(() => window.game().session?.world.lesson, null, { timeout: 60000 });
-  await Promise.all([host, guest].map((p) => p.evaluate(person)));
-  const [a, b] = await Promise.all([follow(host, 'host'), follow(guest, 'guest')]);
-  check(a.length === 13 && b.length === 13, 'both saw every step');
-  for (const p of [host, guest]) await p.waitForFunction(() => { const s = window.game().session; return s && !s.world.lesson && s.world.players.length === 5; }, null, { timeout: 60000 });
-  check(true, 'straight into the match');
-} else {
+{
   const page = await open('player');
   await page.waitForTimeout(1500);
   await shot(page, 'menu');
@@ -134,9 +119,9 @@ if (has('room')) {
   await page.evaluate(person);
   const times = await follow(page, 'solo');
   check(times.length === 14, 'every step');
-  await page.waitForFunction(() => { const s = window.game().session; return s && !s.world.lesson && s.world.players.length === 5; }, null, { timeout: 60000 });
-  check(true, 'straight into the match');
-  await page.waitForTimeout(4000);
+  await page.waitForFunction(() => { const s = window.game().session; return !s && !document.getElementById('home').hidden; }, null, { timeout: 60000 });
+  check(true, 'back in the menu');
+  await page.waitForTimeout(1500);
   await shot(page, 'after');
 }
 await browser.close();

@@ -104,7 +104,8 @@ body:is([data-stage=menu], [data-stage=lobby]) #self, body:not([data-stage=end])
 #alone { --h: max(48px, var(--w) * 0.145); --k: calc(var(--h) / 150); display: flex; height: var(--h); margin-left: calc(var(--p) - var(--k) * 48); padding: 0 calc(var(--k) * 40) calc(var(--k) * 14) calc(var(--k) * 118); border: 0 solid transparent; border-image: url(./ui/b3.webp) 0 95 0 125 fill / 0 calc(var(--k) * 95) 0 calc(var(--k) * 125); transform: rotate(-0.5deg); }
 #post #alone .btn { --tilt: 0deg; --near: 1; width: auto; min-width: 0; min-height: 0; height: 100%; margin: 0; padding: 0 calc(var(--w) * 0.026); border-image-source: none; font-size: max(17px, var(--w) * 0.057); transform: none; }
 #alone #practice { position: relative; }
-#alone #learn:not([hidden]) + .btn::before { content: ''; position: absolute; left: -1px; top: 26%; height: 48%; width: 2px; border-radius: 2px; background: #1c0f08a6; }
+#post > #learn.btn:not(.main) { width: max-content; min-width: calc(var(--w) * 0.8); color: var(--ui-lamp); }
+#alone .btn:not([hidden]) + .btn::before { content: ''; position: absolute; left: -1px; top: 26%; height: 48%; width: 2px; border-radius: 2px; background: #1c0f08a6; }
 .panel #host.main { position: relative; width: var(--w); height: calc(var(--w) * 0.387); min-height: 0; margin: 0 0 max(2px, var(--w) * 0.01); padding: 0 calc(var(--w) * 0.12) calc(var(--w) * 0.055) calc(var(--w) * 0.36); border-image-source: none; background: url(./ui/surf.webp) center / 100% 100% no-repeat; font-size: calc(var(--w) * 0.2); transform-origin: 25.5% 50%; --tilt: -1.6deg; }
 /* With a match to go back to, Play is an ordinary board. */
 #rejoin { font-size: max(28px, var(--w) * 0.105); }
@@ -256,7 +257,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .panel { gap: 5px; }
   h1 { width: min(208px, 50vh); margin-bottom: 0; }
   #post { gap: 4px; }
-  #rejoin:not([hidden]) ~ #alone #learn { display: none; }
   .post::before { width: 28px; margin-left: 5px; }
   .post { gap: 5px; }
   #pause > .voice { right: calc(var(--r) + 64px); }
@@ -283,7 +283,7 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 @media (max-height: 520px) and (max-width: 640px) {
   :is(#name, #rename) { max-width: 180px; }
   /* What went wrong matters more than the name of the game. */
-  #home:has(#note:not(:empty)) :is(h1, #learn) { display: none; }
+  #home:has(#note:not(:empty)) h1 { display: none; }
 }
 /* Low and narrow at once: code and Invite share a row, the logo gives way to the people. */
 @media (max-aspect-ratio: 11/10) and (max-height: 520px) {

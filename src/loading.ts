@@ -135,7 +135,7 @@ export class Loading {
     const who = whoIs(role, key);
     // Which killer it is comes with the island.
     const known = !!CARD[who];
-    if (this.lesson) [title.textContent, text.textContent] = ['Tutorial', 'Learn the island. Then the match begins by itself.'];
+    if (this.lesson) [title.textContent, text.textContent] = ['Tutorial', 'Learn the island.'];
     // Whoever only looks on has words of their own (hud.ts).
     else if (!watching) [title.textContent, text.textContent] = [titleOf(who), `${this.real ? 'Now for real. ' : ''}${known ? CARD[who] : CARD.clown}`];
     title.style.setProperty('--n', String(title.textContent!.length));

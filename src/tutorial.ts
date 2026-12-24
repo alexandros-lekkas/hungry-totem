@@ -74,7 +74,6 @@ export class Tutorial {
   private turning = 0;
   /** Whom the view turns to by itself for a moment. */
   watch?: Vec2;
-  private world?: World;
   private says: GameEvent[] = [];
   private session?: Session;
   private cache = new Map<HTMLElement, string>();
@@ -100,7 +99,7 @@ export class Tutorial {
     }
   }
 
-  /** Has this browser seen it, or skipped it? */
+  /** Has somebody in this browser done it to the end? */
   static get seen(): boolean {
     return !!localStorage.getItem('taught');
   }
@@ -129,13 +128,12 @@ export class Tutorial {
     const lesson = session?.world.lesson;
     const hud = document.getElementById('hud')!;
     if (!session || !lesson) {
-      if (this.world) localStorage.setItem('taught', '1');
       if (!this.box.hidden) {
         this.box.hidden = true;
         delete hud.dataset.night;
         this.view.lent = undefined;
       }
-      this.world = this.lamp = this.watch = undefined;
+      this.lamp = this.watch = undefined;
       this.n = -1;
       return;
     }
@@ -150,10 +148,9 @@ export class Tutorial {
       this.skip.innerHTML = kind;
       this.skip.classList.toggle('guest', !this.host);
     }
-    this.world = world;
     this.box.hidden = false;
     hud.dataset.night = lesson.step;
-    this.board.firstElementChild!.textContent = lesson.step === 'end' ? 'NOW THE MATCH' : 'TUTORIAL';
+    this.board.firstElementChild!.textContent = lesson.step === 'end' && this.host?.night?.room !== false ? 'NOW THE MATCH' : 'TUTORIAL';
     this.board.style.setProperty('--at', String(Math.min(1, (lesson.n + 1) / stepsOf(this.host?.night?.room ?? true))));
     if (this.n !== lesson.n) {
       this.n = lesson.n;

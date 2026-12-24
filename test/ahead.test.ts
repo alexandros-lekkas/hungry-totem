@@ -113,9 +113,7 @@ async function leave(b: Tab, rest: Tab[]): Promise<void> {
 }
 
 it('also by a friend who took over', async () => {
-  const { net, host, all, g, w } = match(2);
-  // As after the first evening in a room.
-  host.lobby.taught = true;
+  const { net, all, g, w, host } = match(2);
   w.phase = 'over';
   await flow(all, 3);
   await leave(host, g);

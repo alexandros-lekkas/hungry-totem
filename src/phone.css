@@ -15,7 +15,7 @@ html { overscroll-behavior: none; }
 /* Low: all four boards above the edge of the phone. The logo pays for it, and gives way to news altogether. */
 @media (max-height: 460px) and (min-aspect-ratio: 11/10) {
   .fingers h1 { width: 40vh; }
-  .fingers #home:has(#note:not(:empty)) :is(h1, #learn) { display: none; }
+  .fingers #home:has(#note:not(:empty)) h1 { display: none; }
   .fingers #note { font-size: 19px; }
 }
 @media (max-height: 560px) {
@@ -27,6 +27,7 @@ html { overscroll-behavior: none; }
 /* The narrowest: stick and jump would touch. */
 @media (orientation: portrait) and (max-width: 350px) {
   #thumbs { --u: 0.84px; }
+  .fingers #post #alone .btn { font-size: 14px; }
   #thumbs .stick { left: calc(var(--l) + 62px); }
 }
 /* The start: the three parts are alone up there, at the top of the sky, with the pause button where the map will be. */

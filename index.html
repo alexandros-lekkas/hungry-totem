@@ -83,12 +83,21 @@
           <button class="btn main" id="host">Play</button>
           <button class="btn" id="joiner">Join</button>
           <div id="alone">
-            <button class="btn" id="learn" hidden>How to play</button>
+            <button class="btn" id="learn">How to play</button>
             <button class="btn" id="practice">Practice</button>
           </div>
         </div>
         <p class="say" id="note" role="alert"></p>
       </div>
+      <script>
+        // Whoever has never done it sees How to play on a board of its own; Join waits beside Practice. main.ts puts them back.
+        try {
+          if (!localStorage.getItem('taught')) {
+            document.getElementById('post').insertBefore(document.getElementById('learn'), document.getElementById('alone'));
+            document.getElementById('alone').prepend(document.getElementById('joiner'));
+          }
+        } catch (e) {}
+      </script>
       <form class="panel" id="join" novalidate hidden>
         <label class="title" for="joincode">Room code</label>
         <div class="post">
