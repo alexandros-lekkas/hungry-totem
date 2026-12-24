@@ -424,12 +424,15 @@ startTicker(1000 / 120, () => {
   if (loading || now - drawnAt > 50) run(now - 25);
 });
 
+/** Alone nobody is kept waiting, so a pause is one: a call or a locked phone must not cost the match. Half a second still runs: hands put down what they hold, legs stop. */
+let still = 0;
 function run(now: number): void {
   if (now <= clock) return;
+  const alone = !lobby && playing && !finished && !loading && !$('pause').hidden;
   const begun = performance.now();
   owed = Math.min(owed + (now - clock) / 1000, 0.25);
   clock = now;
-  if (studio.still || waiting.reading) owed = 0;
+  if (studio.still || waiting.reading || (alone && still > 30)) owed = 0;
   // Behind the loading picture the match may fall behind, but the page may not stand still.
   while (owed >= TICK && !(loading && performance.now() - begun > 8)) {
     owed -= TICK;
@@ -439,6 +442,7 @@ function run(now: number): void {
     if (finished && ending?.takeWant()) input.act = true;
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
+    still = alone ? still + 1 : 0;
     // The engine may start while the pause is open.
     if (!$('calloff').hidden && !(session as HostSession | undefined)?.mayCallOff) offerEnd();
   }
