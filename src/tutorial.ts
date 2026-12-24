@@ -21,7 +21,7 @@ import { stepsOf, type Lesson, type Step } from './sim/firstnight';
 const LINES: Record<Step, [say: string, help?: string]> = {
   walk: ['Psst. Over here.', 'The big stone head. Over here.'],
   run: ['Now run.', 'Hold it while you walk.'],
-  lantern: ['Take the light. Its owner is finished with it.', 'The lantern. Beside me.'],
+  lantern: ['Take the lantern. Its owner is finished with it.', 'The lantern. Beside me.'],
   part: ['That fell off your boat. I may have pushed.', 'It shines. Pick it up.'],
   boat: ['Put it back on the boat. It is your only way off.', 'End of the pier. Your boat.'],
   hide: ['He heard you. Hide!', 'Into a bush. Before he sees you.'],
@@ -31,7 +31,7 @@ const LINES: Record<Step, [say: string, help?: string]> = {
   engine: ['All parts in. Start it.', 'Hold it until it runs.'],
   thief: ['{name} is a traitor! They took your part. Hit them!', 'Get close. Hit {name}.'],
   gift: ['Now you. Keep them here for me, and I let you live.', 'Yes or no?'],
-  end: ['Every night I ask one of you. You will not know who.'],
+  end: ['I may ask again. Nobody hears the answer.'],
 };
 /** On a phone there is no key to hold. */
 const FINGERS: Partial<Record<Step, string>> = { run: 'Push the stick all the way.' };

@@ -838,7 +838,7 @@ const signs = () => !!document.querySelector('#signs .cue:not([hidden])');
 
 function newsIcon(text: string, killer: string): string {
   const part = PART_KINDS.find((k) => text.includes(k));
-  return part ? '' : (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /down/i.test(text) ? 'lost' : 'boat');
+  return part ? '' : (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /caught/i.test(text) ? 'snake' : /down/i.test(text) ? 'lost' : 'boat');
 }
 
 /** One key and one symbol. The words are for screen readers. */

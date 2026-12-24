@@ -39,7 +39,7 @@ async function cards(sailed: number[]): Promise<string[]> {
 describe('the cards', () => {
   it('nobody left only when nobody sailed', async () => expect(await cards([])).toEqual(['0 fullhouse: Nobody left']));
   it('the traitor alone', async () => expect(await cards([T])).toEqual(['0 waved: One got away']));
-  it('one survivor alone', async () => expect(await cards([A])).toEqual(['0 waved: One got away', '2 solo: Left alone']));
+  it('one survivor alone', async () => expect(await cards([A])).toEqual(['0 waved: One got away', '2 solo: The only one who got away']));
   it('one survivor and the traitor: nobody left alone', async () => expect(await cards([T, A])).toEqual(['0 waved: 2 got away']));
   it('all of them', async () => expect(await cards([T, A, B, C])).toEqual(['0 waved: 4 got away']));
 });

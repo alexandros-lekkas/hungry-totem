@@ -79,17 +79,17 @@ const DEAL = [
 /** The offer, by what hurts. Each says what yes brings, and what it costs. */
 const OFFER = {
   hurt: ['Have a heart. It costs one friend. Perhaps your seat, too.', 'That looks sore. Give me a friend. If the rest leave, you stay.', 'You could use a heart. I want a friend for it, and maybe your seat.'],
-  alone: ['Nobody came for you. Shall he go to them? If they leave, you stay.', 'All alone? I can send him to them. It may cost you the boat.', 'They\'re together. You\'re not. Give me one, and maybe your seat.'],
+  alone: ['Shall he go to the others? If they leave, you stay.', 'I can send him to the others. It may cost you the boat.', 'Give me one of the others, and maybe your seat.'],
   left: ['They\'re leaving without you. I can stop that boat. I keep your seat.', 'Hear the engine? I can make it cough. Your seat is mine, then.', 'There goes your seat. I can stop it. Then you owe me.'],
 };
 /** His part is done and theirs is not. */
-const SIGNED = ['I\'ve done my part. Run. Now I\'m waiting for yours.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'You won\'t tire for a while. I will, if your part is late.'];
+const SIGNED = ['I kept my word. Run. Now keep yours.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'You won\'t tire for a while. You still owe me a friend.'];
 /** Signed by stopping the boat: that was their part already. */
-const STOPPED = ['There. It coughed. Now keep that boat here, or I keep you.', 'That boat was your part. If most of them leave, you stay.', 'Boat stopped. We\'re even. Unless they leave. Then you stay.'];
+const STOPPED = ['There. It coughed. Now keep that boat here, or I keep you.', 'That boat was what you owed. If half of them leave, you stay.', 'Boat stopped. We\'re even. Unless they leave. Then you stay.'];
 const REFUSED = ['Suit yourself. Keep the heart.', 'How noble. I\'ll ask somebody less so.', 'Fine. I\'ll remember you said that. I won\'t mention it.'];
 const WANT_TELL = ['You owe me a friend. Go and stand near one.', 'Now show him one of them. Get close first.', 'Pick a friend. The slow one, if you like.'];
 const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now break the boat again. One part will do.'];
-const PAID = ['Good. If most of them leave, you stay here with me.', 'One down. Now keep that boat here, or I keep you.', 'Nice hands. The boat stays, or you do.'];
+const PAID = ['Good. If half of them leave, you stay here with me.', 'Now keep that boat here, or I keep you.', 'Good. The boat stays, or you do.'];
 /** The first time nobody is near who could be told on. */
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
 const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];
@@ -138,7 +138,7 @@ const FED: Record<Mood, string[]> = {
 const FED_FISH = ['Fish. The old fisherman used to bring me fish.', 'You left the head on. You know how to treat a god.', 'It looked at me the whole way in.'];
 const FED_COCONUT = ['Coconut. Mostly water. Like you.', 'You left the shell on. I like the shell on.', 'Another coconut. How local.'];
 /** A meal gives the one who brings it a heart back. */
-const FED_HURT = ['Good. Here, have some blood back. It\'s mostly yours.', 'You feed me, I mend you. That\'s called a hotel.', 'There. Good as new. I like them fresh.'];
+const FED_HURT = ['Good. Here, have some blood back. It\'s mostly yours.', 'You feed me, I mend you. That\'s called a hotel.', 'There. I like them fresh.'];
 const FED_ALONE = ['{N} times. Nobody else even tries. Notice that?', '{N} meals. The others brought me their opinions.'];
 const FED_OFTEN = ['That\'s {n} meals. You\'re my favourite. Tell the others.', '{N} meals. If I had friends, you\'d be a good size for one.', 'I\'d save you, you know. If I did that.'];
 const FED_KILLER = ['Is this an apology?', 'I ordered something with shoes.', 'Lovely. And the main course?'];
@@ -272,17 +272,17 @@ const RECALL = {
   saved: ['You went back for {name}. I had a napkin on.', '{name} would be dinner now. You did that. To me.'],
   left: ['{name} is still lying there. I\'m not judging. I\'m salivating.', 'Are we not going back for {name}? No? Good.'],
   bonked: ['You hit him with a coconut. He hasn\'t stopped talking about it.', 'That coconut was food. You threw food. At staff.'],
-  hid: ['You were in that hole a long time. I heard you humming.', 'I know which cupboard was yours. It smells of you.'],
+  hid: ['You hid for a long time. I heard you humming.', 'I know where you hid. It smells of you.'],
   fitted: ['You fitted the {part}. I saw. I see everything. I sulked.', 'You put the {part} in so gently. You never hold me like that.'],
   threw: ['I still have the dent. From when you threw me.', 'You throw like someone who will be sorry.'],
   downed: ['You fell over at the {place}. I replay it sometimes.', 'He had you at the {place}. I\'d put the water on.'],
-  starved: ['You\'ve carried me for ages. Not one crumb. Not one.', 'Nobody has fed me tonight. I\'ve made a list. It\'s you.'],
+  starved: ['You\'ve carried me for ages. Not one crumb. Not one.', 'You haven\'t fed me tonight. I\'ve made a list. It\'s you.'],
 };
 
 /** Small things for people who are not holding it. One when they have heard nothing for a while. */
 const WHISPER = {
   carrying: ['You\'ve carried that a long way. In a circle.', 'That looks heavy. He runs with nothing in his hands.', 'I can hear the {part} rattle from here. So can he.'],
-  unmet: ['We haven\'t touched. I\'m the heavy one.', 'You haven\'t held me yet. I\'m not upset. I\'m writing it down.', 'I know where things are. I\'m the big one with the teeth.', 'You walked past me earlier. I said hello. You ran.', 'A coconut buys you a true answer. Think about it.', 'Your friends talk to me. You just talk about me.', 'I\'m on your side. Sometimes.'],
+  unmet: ['We haven\'t touched. I\'m the heavy one.', 'You haven\'t held me yet. I\'m not upset. I\'m writing it down.', 'I know where things are. I\'m the big one with the teeth.', 'A coconut buys you a true answer. Think about it.', 'Your friends talk to me. You just talk about me.', 'I\'m on your side. Sometimes.'],
   unhurt: ['Not a scratch on you. He\'s noticed.', 'You\'ve been very quiet. I like quiet. It carries.'],
   hurt: ['You\'re limping. It\'s a lovely rhythm.', 'You\'re leaking. Don\'t worry. He\'ll find you.'],
   any: ['The mist has got closer. You haven\'t noticed.', 'You passed somebody just now. They didn\'t wave.', 'Check your boat. No reason.', 'Your hotel called. It wants to know what you taste like.'],
@@ -308,7 +308,7 @@ const BONKED = [
   'You threw away food. I felt that.', 'He felt that. He\'s remembering your face.', 'Ha. Again. No, run. Then again.', 'That was a starter. He\'ll want the main course.', 'You threw it like you meant it. He noticed that too.', 'He wasn\'t expecting that. Neither was I.', 'He\'s limping. It suits him.', 'You hurt his feelings. He only had the one.', 'He\'ll need a minute. You\'ll need two.', 'I taught him everything except ducking.',
 ];
 /** Everybody else is gone. */
-const LAST = ['Only you left standing. I\'ll be brief. So will he.', 'Just you now. I\'ll try to make you last.', 'Everyone else is lying down. Notice that.'];
+const LAST = ['Only you left standing. I\'ll be brief. So will he.', 'Just you now. I\'ll try to make you last.'];
 const TWO_LEFT = ['Two left. I\'ll use the small table.', 'Two of you. He only has to be faster than one.'];
 /** It is leaving with them. */
 const SAILING_WITH = ['I\'m coming too. I packed nothing.', 'Which of you snores? We\'ll be sharing.', 'Hurry up. I\'ve never been anywhere.'];
@@ -353,10 +353,10 @@ const BEHIND = ['Don\'t turn round. He\'s enjoying this.', 'Stop breathing.', 'H
 const ALL_CLEAR = ['All quiet. Sit down a minute.', 'He\'s miles away. Sing something.', 'That noise behind you is me. Probably.', 'Nobody here but us. Rest your legs.', 'You\'re safe. Take your time.'];
 const DEAL_HINT = {
   yes: ['I offered one of you a deal. I got a yes.', 'One of you talks to me at night.', 'Somebody here doesn\'t want that boat fixed.', 'One of your friends has excellent manners. And a contract.'],
-  no: ['I offered everyone a deal. Not one yes. Rude.', 'Your friends are all honest. It\'s so boring.', 'Nobody has sold you out. I did ask.'],
+  no: ['Your friends are all honest. It\'s so boring.', 'Nobody has sold you out.'],
 };
 /** True: this person never took the deal. A lie: this is the one who did. */
-const CLEARED = ['{name} is fine. Dull, but fine.', 'I offered {name} the deal. {name} said no.', 'You can trust {name}. I tried everything.', '{name} would never. I was quite hurt.'];
+const CLEARED = ['{name} is fine. Dull, but fine.', '{name} has no deal with me.', 'You can trust {name}. How boring.'];
 const POCKET = ['{name} has the {part}. Has {name} mentioned it?', 'Ask {name} where the {part} is. Watch the hands.', '{name} is carrying the {part}. Not towards the boat, I think.'];
 const PREY: Record<Mood, string[]> = {
   0: [
@@ -378,10 +378,10 @@ const CLANG = ['Louder. I don\'t think he heard.', 'That lock is older than Dave
 const PULL = ['Pull. Think of home.', 'Pull harder. It\'s only rust and Dave.', 'Two people would be quicker. Have you got two people?', 'It moved. Or your back did.', 'Dave pulled on that for a day. Then something pulled Dave.', 'Lift with the legs. While you have them.'];
 /** It takes pity on a lost group, but only halfway: true, never plain. */
 export const RIDDLE: Record<string, string> = {
-  'Old Dock': 'Where you wanted to leave from.', Campfire: 'Where everyone sits the first night.', Lighthouse: 'Up where the light is.', 'Fishing Village': 'Where the table is laid.',
+  'Old Dock': 'Where you wanted to leave from.', Campfire: 'Where everyone sits the first night.', Lighthouse: 'Under the big light.', 'Fishing Village': 'Where the table is laid.',
   Circus: 'Where nobody claps.', 'Old Hotel': 'Four hundred beds. No guests.', 'Radio Tower': 'Where they called for help.', Ruins: 'Among my old fans.', 'Palm Grove': 'Where dinner falls on your head.',
   Hospital: 'Where nobody got better.', Volcano: 'Where the ground is still cooking.', Swamp: 'Somewhere it squelches.', 'Beach Club': 'Where happy hour was.', 'Giant Totem': 'Under my big chin.',
-  Shipwreck: 'On the last tour\'s boat.', Campground: 'Where one guest never checked out.', Temple: 'Up the steps. Mind the altar.', Chapel: 'Somewhere with pews.', Waterfall: 'Somewhere wet and loud.',
+  Shipwreck: 'On the last tour\'s boat.', Campground: 'Where one guest never checked out.', Temple: 'Near the altar.', Chapel: 'Somewhere with pews.', Waterfall: 'Somewhere wet and loud.',
   'locked house': 'In the house I locked.',
 };
 /** Where a part lies, in words. The locked house stands on no list of places, and the nearest one that does is a walk away from it. */
@@ -421,7 +421,7 @@ const UP_FRIEND = [
   'He heard that. He heard all of that.', 'You put {name} back. {name} was resting.', 'A hero. The last one is a hat now.', 'Lovely. Now there are two of you, not running.', 'You\'ve got {name} on your shirt.', 'Look at you. Medical.',
 ];
 const COUNT = [
-  '{name}\'s lantern went out.', 'That\'s one. The table has stopped wobbling.', '{name} won\'t be needing the return ticket.', 'It got quieter. That was {name}.', 'There were {n}. Say goodbye to {name}.', 'Nobody look for {name}.',
+  '{name}\'s lantern went out.', '{name} won\'t be needing the return ticket.', 'It got quieter. That was {name}.', 'There were {n}. Say goodbye to {name}.', 'Nobody look for {name}.',
 ];
 /** The second one and after. */
 const FRESH = ['Another lantern out. {name}.', '{name} too. Can you hear how quiet it is?', '{name} stopped answering.', '{name}. I\'ll keep the hat.', 'Don\'t answer if it sounds like {name}.', '{name}, then.', 'And {name}.', '{name} went down easily.'];
@@ -467,7 +467,7 @@ const REVEAL = ['There. On your map. Go.', 'You\'re slow tonight. Look, there\'s
 /** The same, in his own terms. */
 const REVEAL_BY: Record<KillerLook, string[]> = {
   fisherman: ['Something\'s biting. There.', 'That one has your brother\'s coat. There.', 'They ate at your table. There.', 'One slipped the net. There.', 'Cast over there. Trust me.', 'The sea\'s empty. That spot isn\'t.'],
-  clown: ['Someone\'s sneaking out of your show. There.', 'Empty seat. And there\'s who it belongs to.', 'That one hasn\'t clapped. There.', 'He\'s wearing the critic\'s hat. There.', 'A latecomer. Show them in.'],
+  clown: ['Someone\'s sneaking out of your show. There.', 'Empty seat. And there\'s who it belongs to.', 'That one hasn\'t clapped. There.', 'That one has the critic\'s hat. There.', 'A latecomer. Show them in.'],
   hermit: ['Someone\'s leaving without saying goodbye. There.', 'A visitor. Go and say hello. Hard.', 'That one has your sort of hat. There.', 'Somebody\'s taken your sunbed. There.', 'Footprints. Not yours. There.'],
 };
 const CAUGHT: Record<KillerLook, string[]> = {
@@ -479,7 +479,7 @@ const CAUGHT: Record<KillerLook, string[]> = {
 const BIT = ['He\'ll limp. You run. That\'s the whole plan.', 'I bit him. Don\'t get used to it.', 'I bit him for you. That was my lunch. I\'ll want another.', 'He tastes awful. And now I\'m hungry again.', 'You\'re welcome. I\'m empty now. Fix that.'];
 const BITTEN = ['That was my mouth, not my opinion.', 'You put your hand where the food goes.', 'They asked nicely. With food.', 'I bit you. We\'ll get past it.', 'Sorry. Reflex. They feed me.'];
 const COUGHED = 'Everybody heard that. Everybody.';
-const HONKED = ['That was not a bandage.', 'He does that to everyone. It never gets old. You might.'];
+const HONKED = ['That was not a coconut.', 'He does that to everyone. It never gets old. You might.'];
 const HONKER = ['Somebody found your little joke.', 'They fell for it. I nearly laughed.'];
 const SNARED = ['That\'s his string. He tied it to find the way home.', 'He knots those himself. He has the evenings.', 'Wriggle. Quickly. He\'s on his way.'];
 const SNARER = ['Your string moved.', 'Something\'s in the string. Go and see what you\'ve got.'];
@@ -500,7 +500,7 @@ const TEMPT = [
   'Get lost with one of them. It\'s romantic.', 'You\'re doing very well. Horribly well.',
 ];
 /** Instead of those, while they still owe him. */
-const TEMPT_OWED = ['I gave you mine. I\'m still waiting for yours.', 'No hurry. Well. That boat leaves at some point.', 'Dave was late with his part, too. He\'s still here.'];
+const TEMPT_OWED = ['I gave you mine. I\'m still waiting for yours.', 'No hurry. Well. That boat leaves at some point.', 'Dave was late, too. He\'s still here.'];
 const TEMPT_PARTS = ['{N} fitted. Boats sink for less.', 'Every part they fit, your seat gets more company.', '{N} in the boat. That\'s {n} too many.', 'That boat is looking healthy. Do something.'];
 const TEMPT_ALONE = ['Nobody\'s watching. Take one.', 'Just you and the boat. Think of it as tidying.'];
 const TEMPT_WATCHED = ['Not now. Somebody\'s near.', 'Smile. You\'re being looked at.'];
@@ -542,7 +542,7 @@ const DIARY: Record<KillerLook, { home: string; pages: string[] }> = {
 const LAST_TOUR: Record<string, string[]> = {
   'Old Dock': ['Boat\'s gone. Dave\'s gone. Dave\'s bag is still here.'],
   Campfire: ['Sat here all night. Counted us. One too many.', 'Dave tells good stories. None of them have an end.', 'If it says you\'re its favourite: it said that to Dave.'],
-  Lighthouse: ['I can see our boat from here. Someone is waving. We are all up here.', 'Lit it three nights. Something came. Not a boat.', 'The light\'s smashed. Dave was up here last.'],
+  Lighthouse: ['I can see our boat from here. Someone is waving. We are all up here.', 'Lit it three nights. Something came. Not a boat.'],
   'Fishing Village': ['Every house has the kettle on. Nobody is home.', 'Shoes by every door. Forty pairs.', 'Don\'t eat at the long table. It isn\'t laid for you.'],
   Circus: ['They were clapping when we came in. They stopped when we looked.', 'Free entry. Read the small print. There isn\'t any exit.', 'There\'s one empty seat. DO NOT SIT.'],
   'Old Hotel': ['Complaint: no towels, no staff, head in lobby asked for lunch.', 'Dave says it only wants a snack. Dave gave it ours.'],
@@ -562,7 +562,7 @@ const LAST_TOUR: Record<string, string[]> = {
 const SCRATCHED = [
   'he checks this one second', 'COUNT TO FORTY. THEN AGAIN.', 'dave was here. dave snores.', 'there were two of us in here', 'he looked right at me. he waved.',
   'DONT SNEEZE', 'roomier than the hotel', 'he knows. he just likes to wait.', 'we took turns outside. i won.', 'night 3. i\'ve started to like the smell',
-  'IIII IIII IIII II', 'if you can read this your lantern is on', 'it told him where i was. i\'d fed it twice.', 'HELP (someone has corrected the spelling)',
+  'IIII IIII IIII II', 'it told him where i was. i\'d fed it twice.', 'HELP (someone has corrected the spelling)',
   'mum, i\'m fine. the weather is misty.', 'occupied', 'don\'t come out when it goes quiet', 'one star', 'he\'s sitting on the lid', 'i can hear the boat',
 ];
 
@@ -661,6 +661,8 @@ export class Story {
   private before: Before[];
   private holders: number[];
   private pockets: string[][];
+  /** What was in the air a moment ago. */
+  private flying = new Set<number>();
   private tales: Tale[];
   private belly = 55;
   private mood: Mood = 1;
@@ -835,6 +837,7 @@ export class Story {
     this.whisper(w);
     this.utter();
     this.before = w.players.map(copy);
+    this.flying = new Set(w.items.filter((i) => i.hot > 0).map((i) => i.id));
   }
 
   private begin(): void {
@@ -954,8 +957,10 @@ export class Story {
         tale.downAt = { time: w.time, left: boat, place: nearestPlace(p).name, hiding: old.hiding >= 0, totem: held === 'totem', part: part ? held : '' };
         this.news(`${p.name} is down`);
         this.say(p.id, p.role === 'traitor' ? DEAL_DOWN : this.rng() < 0.4 && NEARLY[w.killerLook].some((l) => !this.used.has(l)) ? NEARLY[w.killerLook] : DOWN_SELF, 7, {}, 1.5);
-        if (w.players[this.game.totem.holder]?.role !== 'killer') this.toHolder(DOWN_HEARD, 5, { name: p.name }, 1, p.id);
-        if (killer) {
+        // A traitor who was found out goes down by the hands of friends, and whoever confesses by the totem's.
+        const his = !!killer && dist(killer, p) < 7;
+        if (his && w.players[this.game.totem.holder]?.role !== 'killer') this.toHolder(DOWN_HEARD, 5, { name: p.name }, 1, p.id);
+        if (his) {
           this.tales[killer.id].caught++;
           const nth = TALLY[w.killerLook][this.tales[killer.id].caught - 1];
           this.say(killer.id, nth ? [nth] : CAUGHT[w.killerLook], 5, {}, 1.2);
@@ -972,7 +977,7 @@ export class Story {
       }
       if (p.deal !== old.deal || p.role !== old.role) this.bargain(p, old);
       if (p.caught && !old.caught) {
-        this.news('Somebody was caught at the boat');
+        this.news('A traitor was caught');
         this.say(p.id, CAUGHT_OUT, 8, {}, 1);
         this.toHolder(killer && this.game.totem.holder === killer.id ? ['One of them is on your side. Badly.'] : CAUGHT_HEARD, 5, {}, 1.5, p.id);
       }
@@ -1016,7 +1021,8 @@ export class Story {
     }
     if (rose.length) this.news(rose.length === 1 ? `${rose[0]} is back` : 'The dead are back');
     if (killer && killer.limp > 0.5 && this.before[killer.id].limp <= 0) {
-      const thrown = w.items.find((i) => i.hot <= 0 && i.thrower >= 0 && i.thrower !== killer.id && i.holder === ON_GROUND && dist(i, killer) < 1.8);
+      // Only what has just hit him, not what lay there when he fell over something else. The words are all about a coconut.
+      const thrown = w.items.find((i) => i.kind === 'coconut' && this.flying.has(i.id) && i.hot <= 0 && i.thrower >= 0 && i.thrower !== killer.id && i.holder === ON_GROUND && dist(i, killer) < 1.8);
       if (thrown) {
         this.tales[thrown.thrower].bonks++;
         if (this.tales[thrown.thrower].bonks < 3) this.say(thrown.thrower, BONKED, 6, {}, 0.8, 4);
@@ -1064,6 +1070,8 @@ export class Story {
     this.belly = w.belly;
     this.mood = moodOf(w.belly);
     if (feeder) this.fedAt = w.time;
+    // What was thrown is not in the pocket any more.
+    for (const p of w.players) if (p !== feeder) this.pockets[p.id].splice(0, Math.max(0, this.before[p.id].food - p.food));
     if (feeder && feeder.role !== 'killer') this.owed = { to: feeder.id, at: w.time + 6 };
     if (feeder) this.thank(feeder, old);
     else if (this.mood > old && holder) this.say(holder.id, (holder.role === 'killer' ? TURNING_KILLER : TURNING)[this.mood], 4);
@@ -1176,8 +1184,10 @@ export class Story {
     if (this.sent?.to === holder.id && this.sent.place === place.name) {
       const { lie, item } = this.sent;
       this.sent = undefined;
-      const there = this.game.world.items[item].holder === ON_GROUND;
-      if (lie || there) this.say(holder.id, lie ? BROKE_WORD : KEPT_WORD, 5, { place: place.name, part: this.game.world.items[item].kind }, lie ? 3 : 0.5);
+      const part = this.game.world.items[item];
+      const there = part.holder === ON_GROUND && nearestPlace(part).name === place.name;
+      // Somebody may have carried it off since, or brought it here.
+      if (lie !== there) this.say(holder.id, lie ? BROKE_WORD : KEPT_WORD, 5, { place: place.name, part: this.game.world.items[item].kind }, lie ? 3 : 0.5);
     }
     if (this.seen.has(place.name)) return;
     this.seen.add(place.name);
@@ -1226,11 +1236,13 @@ export class Story {
       }
       if (killer && w.killerWait <= 0) {
         const near = dist(killer, holder) < 16;
-        if (near) options.push({ key: 'close', pool: lie && !w.sailing ? ALL_CLEAR : BEHIND, words: {} });
-        else if (lie && this.rng() < 0.2) options.push({ key: 'close', pool: BEHIND, words: {} });
+        const behind = holder.lantern ? BEHIND : BEHIND.filter((l) => !l.includes('lantern'));
+        if (near) options.push({ key: 'close', pool: lie && !w.sailing ? ALL_CLEAR : behind, words: {} });
+        else if (lie && this.rng() < 0.2) options.push({ key: 'close', pool: behind, words: {} });
         else options.push({ key: 'killer', about: 'hunter', pool: KILLER_HINT[this.mood], words: { place: somewhere(nearestPlace(killer)) }, rough: 'Him. {Place}.', spare: this.others(KILLER_HINT) });
       }
-      if (w.players.length >= 5 && holder.role !== 'traitor' && !w.players.some((p) => p.caught) && (!this.seen.has(`deal${holder.id}`) || (this.stolen.size && this.rng() < 0.3))) {
+      // Once somebody has given it back, none of these lines is quite true.
+      if (w.players.length >= 5 && holder.role !== 'traitor' && !w.players.some((p) => p.caught) && !this.game.weight.acts.some((a) => a.what === 'confessed') && (!this.seen.has(`deal${holder.id}`) || (this.stolen.size && this.rng() < 0.3))) {
         const traitor = w.players.find((p) => p.role === 'traitor');
         if (!this.stolen.size) options.push({ key: 'deal', about: 'snake', pool: (traitor !== undefined) !== lie ? DEAL_HINT.yes : DEAL_HINT.no, words: {} });
         const honest = others.filter((p) => p !== traitor);
@@ -1525,19 +1537,19 @@ export class Story {
     if (p.role === 'traitor') {
       const helper = t.savedBy.length ? name(t.savedBy[0]) : '';
       return [
-        ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')} for a heart. Got thrown off the boat anyway.`],
+        ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')}. Got thrown off the boat anyway.`],
         ['taken', did('taken'), this.vary(['Sat down in the boat. The totem had other plans.', 'Had a seat. The totem wanted it back.'])],
-        ['told', did('told') && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
+        ['told', did('told') && (this.tales[did('told')!.to].downAt?.time ?? 0) > did('told')!.at && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
         ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],
-        ['cried', did('cried') && !t.stole.length, 'Screamed for help from an empty bush. Was fine.'],
-        ['t0', p.caught && t.stole.length, `Caught with the ${t.stole.at(-1)}. Still says it was Dave.`],
+        ['cried', did('cried') && !t.stole.length, 'Screamed for help. Was fine.'],
+        ['t0', p.caught && t.stole.length, `Stole the ${t.stole.at(-1)}. Got caught. Says it was Dave.`],
         ['t1', away.length === 0 && p.status === 'escaped', 'Took the boat alone, as agreed. Waved.'],
         ['sold', t.stole.length && helper, `Stole the ${t.stole[0]}. ${helper} still stopped to help.`],
         ['t3', t.stole.length && p.status === 'escaped' && away.length, `Stole the ${t.stole[0]}, then sat down with everyone else.`],
         ['t4', t.stole.length, `Stole the ${t.stole[0]}. Helped look for it.`],
-        ['t5', p.status === 'ghost', 'Made a deal with the totem. Was eaten with the rest.'],
+        ['t5', p.status === 'ghost', 'Made a deal with the totem. Was eaten anyway.'],
         ['sold', helper, `Sold everyone. Was saved by ${helper} anyway.`],
-        ['t7', !sailed.length, 'Sold everybody for a seat on a boat. There is no boat.'],
+        ['t7', !sailed.length, 'Sold everybody for a seat on a boat. It never left.'],
         ['t8', p.status === 'escaped', 'Took the deal, then took the boat. Nobody has asked yet.'],
         ['t9', true, 'Betrayed everyone. Still here.'],
       ];
@@ -1547,21 +1559,25 @@ export class Story {
     const behind = guests.find((q) => q !== p && q.status !== 'escaped' && q.status !== 'up');
     const sold = traitor && saved.includes(traitor.id);
     const helper = t.savedBy.map((id) => w.players[id]).findLast((q) => q.status !== 'escaped');
+    // The same part twice, because it was stolen in between, is one part.
+    const kinds = [...new Set(t.fitted)];
+    /** Lay in the boat when it left. */
+    const lay = this.before[p.id].status === 'down';
     if (p.status === 'escaped') {
       return [
-        ['soldby', had('told'), `Sold by ${whom(had('told'), 'by')} for a heart. Got home anyway.`],
+        ['soldby', had('told'), `Sold by ${whom(had('told'), 'by')}. Got home anyway.`],
         ['aboard', totemHere, this.vary(['Took the totem home. Nobody checked the bag.', 'Brought back a souvenir. It\'s asking about dinner.'])],
         ['sold', sold, `Saved ${traitor?.name}. Didn\'t know. Knows now.`],
-        ['confessed', did('confessed'), `Sold everyone. Told ${whom(did('confessed'), 'to')}. Came home anyway.`],
+        ['confessed', did('confessed'), `Took the deal. Confessed to ${whom(did('confessed'), 'to')}. Got home.`],
         ['leaver', did('left'), `Left early. ${whom(did('left'), 'to')} watched the lights go.`],
         ['back', t.ghostAt, this.vary(['Died once. Didn\'t care for it.', 'Was eaten. Came back. Wants a partial refund.', 'Got home. Still a bit see-through.'])],
         ['alone', sailed.length === 1 && guests.length > 2, this.vary(['Got away alone. Tells it as a team effort.', 'One of a group of ' + count(guests.length) + '. Takes single rooms now.'])],
-        ['owes', helper, `${helper?.name} went back for them. ${helper?.name} is still there.`],
-        ['late', t.downAt && w.time - t.downAt.time < 100, this.vary(['Nearly dead when the boat left. Nearly.', 'Went down late. Got up later. Got home.'])],
+        ['owes', helper, `${helper?.name} came back for you. ${helper?.name} is still there.`],
+        ['late', !lay && t.downAt && w.time - t.downAt.time < 100, 'Went down late. Got up later. Got home.'],
         ['scrape', p.hp === 1 && t.hits, this.vary(['Made the boat with one good leg. Not saying whose.', 'One heart left. It was the good one.'])],
-        ['fixer', t.fitted.length >= 2, this.vary([`Fitted the ${t.fitted[0]} and the ${t.fitted[1]}. Nobody said thanks.`, 'Fixed most of the boat. Will mention it at every party.', 'Never fixed a boat before. Never will again.', 'Did the work of three people. Sat next to two of them.'])],
+        ['fixer', kinds.length >= 2, this.vary([`Fitted the ${kinds[0]} and the ${kinds[1]}. Nobody said thanks.`, 'Never fixed a boat before. Never will again.'])],
         ['saver', saved.length, this.vary([`Went back for ${saved.map(name)[0]}. Would like that noted.`, `Saved ${saved.map(name)[0]}. Has brought it up twice already.`])],
-        ['lift', t.lift >= 0, `Went home over ${name(Math.max(0, t.lift))}'s shoulder. Asked for a refund.`],
+        ['lift', lay && t.lift >= 0, `Went home over ${name(Math.max(0, t.lift))}'s shoulder. Asked for a refund.`],
         ['fed', t.fed >= 3, `Fed it ${times(t.fed)}. It never once said goodbye.`],
         ['savedby', t.savedBy.length, `Died ${times(t.downs)}, nearly. ${name(t.savedBy[0] ?? 0)} kept saying no.`],
         ['cupboard', t.hidden > 45, `Spent ${plenty(Math.max(1, Math.round(t.hidden / 60)), 'minute')} in hiding. No regrets.`],
@@ -1579,24 +1595,25 @@ export class Story {
       ['betrayed', ungrateful !== undefined, this.vary([`Saved ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} left.`, `Went back for ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} waved from the boat.`])],
       ['leftby', had('left'), `${whom(had('left'), 'by')} didn\'t wait.`],
       ['soldby', died && had('told'), `${whom(had('told'), 'by')} told him where to look.`],
-      ['confessed', did('confessed'), `Gave the deal back. Told ${whom(did('confessed'), 'to')}. Stayed.`],
-      ['gave', died && did('gave'), `Gave ${whom(did('gave'), 'to')} the last coconut.`],
+      ['confessed', did('confessed'), `Took the deal. Confessed to ${whom(did('confessed'), 'to')}. Stayed.`],
+      ['gave', died && did('gave'), `Gave ${whom(did('gave'), 'to')} lunch.`],
       ['close', died && d && d.left < 12, `Fell ${count(steps(d?.left ?? 0))} steps from the boat.`],
-      ['sold', sold, `Saved ${traitor?.name}, who had sold them already.`],
+      ['sold', sold, `Saved ${traitor?.name}. That was the traitor.`],
       ['missed', !died && dist(p, BOAT) < 32 && away.length + (traitor?.status === 'escaped' ? 1 : 0) > 0, `${big(count(steps(dist(p, BOAT))))} steps from the boat. ${w.killerLook === 'hermit' ? 'That\'s how the hermit started.' : this.vary(['Counts them at night.', 'Went back for a towel.', 'Will not discuss it.'])}`],
-      ['ready', died && d && d.left > 30 && d.time > this.readyAt && this.game.parts.every((i) => i.holder === IN_BOAT), this.vary(['The boat was ready. The legs weren\'t.', 'Heard the engine. Ran the wrong way.', 'Saw the boat finished. Was finished first.', 'Packed for home. Unpacked by somebody else.'])],
-      ['twice', died && t.downs > 1 && t.ghostAt && this.rose.has(p.id), t.fitted.length ? `Died. Came back. Fitted the ${t.fitted.at(-1)}. Died tired.` : 'Died twice. Got no better at it.'],
-      ['watched', p.status === 'ghost' && sailed.length, this.vary(['Watched the boat leave. Through their own hands.', 'Waved at the boat. Nobody could see it.'])],
+      ['ready', died && d && d.left > 30 && d.time > this.readyAt && this.game.parts.every((i) => i.holder === IN_BOAT), this.vary(['The boat was ready. The legs weren\'t.', 'Saw the boat finished. Was finished first.', 'Packed for home. Unpacked by somebody else.'])],
+      ['twice', p.status === 'ghost' && t.downs > 1 && t.ghostAt && this.rose.has(p.id), 'Died twice. Got no better at it.'],
+      ['watched', p.status === 'ghost' && sailed.length, this.vary(['Watched the boat leave. Through your own hands.', 'Waved at the boat. Nobody could see it.'])],
       ['threw', died && t.threw > 1, 'Threw the totem away. It kept coming back.'],
       ['held', died && d?.totem, this.vary(['Went down holding the totem. It asked for a napkin.', 'Held the totem to the end. It let go first.', 'Kept both hands on the totem. Should have used the legs.'])],
       ['part', died && d?.part, this.game.parts.filter((i) => i.holder !== IN_BOAT).length === 1 ? `Had the ${d?.part}. Nearly had the boat.` : `Had the ${d?.part}. Took it for a walk.`],
       ['found', died && d?.hiding, this.vary(['Found the perfect hiding place. So did he.', 'Hid very well. Breathed very loudly.'])],
-      ['used', t.fitted.length && sailed.length, this.vary(['Fixed the boat. It left without them.', 'Did the repairs. Missed the trip.'])],
-      ['fixer', t.fitted.length, this.vary([`Fitted the ${t.fitted[0]}. The rest of the boat never came.`, 'Fixed a boat. It still looks lovely at the dock.', 'Good with engines. Less good with corners.', `Left behind: one ${t.fitted[0]}, properly fitted.`])],
-      ['fed', t.fed >= 2, this.vary([`Fed it ${times(t.fed)}. It ate them anyway.`, 'Kept it well fed. Was dessert.', 'Fed the totem all night. It misses the service.'])],
+      ['used', t.fitted.length && sailed.length, this.vary(['Fixed the boat. It left without you.', 'Did the repairs. Missed the trip.'])],
+      ['fixer', t.fitted.length && !sailed.length, this.vary([...(this.game.boatReady() ? ['Fixed a boat. It still looks lovely at the dock.'] : [`Fitted the ${t.fitted[0]}. The rest of the boat never came.`]), 'Good with engines. Less good with corners.', `Left behind: one ${t.fitted[0]}, properly fitted.`])],
+      ['fed', died && t.fed >= 2, this.vary([`Fed it ${times(t.fed)}. It ate you anyway.`, 'Kept it well fed. Was dessert.', 'Fed the totem all night. It misses the service.'])],
       ['downs', died && t.downs >= 2, `Got up ${times(t.downs - 1)}. Should have stayed down.`],
-      ['first', first, this.vary([`First to go. Somebody has to be.`, 'Out first. Missed all the running.'])],
-      ['cupboard', t.hidden > 40, this.vary(['Hid all night. The night was longer.', 'Knows every cupboard on the island. Still in one.'])],
+      // Who has come back died before, and may have been the first.
+      ['first', first && !this.rose.size, this.vary([`First to go. Somebody has to be.`, 'Out first. Missed all the running.'])],
+      ['cupboard', t.hidden > 40, this.vary(['Hid all night. The night was longer.', 'Knows every hiding place on the island.'])],
       ['bonk', t.bonks, this.vary(['Hit him with a coconut. He remembered.', 'Very good aim. Very short legs.', 'Won the coconut fight. Lost the other one.'])],
       ['near', died && d, this.vary([`Last seen near the ${d?.place}. Still there, on quiet nights.`, `Left one flip-flop near the ${d?.place}.`])],
       ['stays', true, this.vary(['Lives here now. Has opinions about new arrivals.', 'Still waiting at the dock. Lovely evenings.', 'Has started talking to a stone head. It started first.'])],

@@ -178,11 +178,11 @@ describe('story', () => {
       return tips(events, 1).filter((e) => e.about === 'deal' || !sailing).map((e) => e.text);
     };
     const owed = heard(false);
-    expect(owed.some((t) => /my part|owe me|your part/i.test(t)), owed.join(' | ')).toBe(true);
+    expect(owed.some((t) => /my word|owe me/i.test(t)), owed.join(' | ')).toBe(true);
     expect(owed.some((t) => /gave you mine|No hurry|Dave was late/.test(t)), owed.join(' | ')).toBe(true);
     for (const t of owed) expect(t).not.toMatch(/Still yours|doing very well|^Done|^Lovely/);
     const even = heard(true);
-    expect(even.some((t) => /coughed|was your part|even/.test(t)), even.join(' | ')).toBe(true);
+    expect(even.some((t) => /coughed|what you owed|even/.test(t)), even.join(' | ')).toBe(true);
     for (const t of even) expect(t).not.toMatch(/owe me|waiting/);
   });
 
