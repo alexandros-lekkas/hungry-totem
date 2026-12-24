@@ -20,6 +20,7 @@ const run = (p: Player, speed: number) => { p.vx = Math.sin(p.yaw) * speed; p.vz
 const emote = (n: number): Scene => ({ play(p, t) { p.emote = after(t, 2.4) ? n : 0; } });
 const near = (h: Player, t: number, d = 7) => Object.assign(h, after(t) ? { x: 0.5, z: d } : { x: 60, z: 60 });
 
+const start = (what: string) => { const { motion } = now!.person as unknown as { motion: { startle?: { next?: object } } }; if (motion.startle) motion.startle.next = { what, wait: 0 }; };
 const SCENES: Record<string, Scene> = {
   calm: { play() {} },
   killer: { play(p, t, _d, { hunter }) { near(hunter, t); p.yaw = p.aim = 0.1; } },
@@ -34,6 +35,14 @@ const SCENES: Record<string, Scene> = {
   relief: { before: 2, lie: true, play(p, t) { p.status = t < 0 ? 'down' : 'up'; } },
   totem: { play(_p, t, _d, { world }, say) { Object.assign(world.items[0], after(t) ? { x: 1.6, z: 2.2 } : { x: 90, z: 90 }); say.talking = after(t, 2.8); } },
   hiding: { play(p, t, _d, { hunter }) { p.pose = Pose.low; near(hunter, t, 9); } },
+  // The whole body, with a lantern in the hand.
+  jump: { play(p, t, _d, { hunter }) { p.lantern = true; near(hunter, t, 8); p.yaw = p.aim = 0.1; } },
+  no: { play(p, t, _d, { friend }) { p.lantern = true; Object.assign(friend, { x: 1.2, z: 4, status: after(t) ? 'down' : 'up' }); } },
+  nohands: { play(_p, t, _d, { friend }) { Object.assign(friend, { x: 1.2, z: 4, status: after(t) ? 'down' : 'up' }); } },
+  // There is no boat in this room.
+  cheer: { play(p, t, dt) { p.lantern = true; if (t >= 0 && t < dt) start('cheer'); } },
+  // There is no boat in this room.
+  who: { play(p, t, dt) { p.lantern = true; if (t >= 0 && t < dt) start('who'); } },
   won: { play(_p, t, _d, _o, say) { if (after(t)) say.mood.act = 'win'; } },
   left: { play(_p, t, _d, _o, say) { if (after(t)) say.mood.act = 'lose'; } },
   talk: { play(_p, t, _d, _o, say) { if (after(t, 3)) { say.mood.act = 'talk'; say.mood.loud = Math.max(0, Math.sin(t * 13) * 0.6 + Math.sin(t * 21) * 0.4) * (Math.sin(t * 3.1) > -0.6 ? 1 : 0); } } },

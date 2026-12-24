@@ -324,6 +324,7 @@ export class Person {
     if (this.lift && this.lifted && !(p.limp > 0)) p = { ...p, y: p.y + this.lift * this.lifted };
     this.place(p, dt);
     this.motion.update(p, this.root, mood, dt, time, this.first);
+    this.root.position.y += this.motion.leap * this.size;
 
     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
     this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');

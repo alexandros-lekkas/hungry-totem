@@ -60,6 +60,11 @@ export class Acting {
     if (this.signs[0] || this.signs[1]) this.signs.fill(undefined);
   }
 
+  /** An open hand, palm up, whatever else they do. */
+  palm(side: number, much: number): void {
+    this.say(side, 'open', [0.8, 0.15, 0.6], [0, -1, 0.2], 0.1, much);
+  }
+
   private say(side: number, kind: SignKind, ahead: [number, number, number], back: [number, number, number], curl = 0, much = 1): void {
     const s = (this.spare[side] ??= { kind, ahead: new THREE.Vector3(), back: new THREE.Vector3(), curl: 0, much: 0 });
     const k = side ? -1 : 1;

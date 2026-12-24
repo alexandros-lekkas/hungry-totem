@@ -49,6 +49,8 @@ export const LOOKS_OF = {
   doubt: face({ lid: 0.46, low: 0.26, slant: -0.12, dx: 0.3, mouth: 0.36, up: 0.03, down: 0.03, smile: -0.15 }),
   stern: face({ lid: 0.34, slant: -0.4, mouth: 0.36, up: 0.03, down: 0.03, smile: -0.08 }),
   sad: face({ lid: 0.42, slant: 0.7, dy: -0.08, mouth: 0.46, up: 0.04, down: 0.04, smile: -0.5 }),
+  // Something is gone, and one of these did it.
+  accuse: face({ wide: 1.06, tall: 1.12, lid: 0.3, slant: -0.42, mouth: 0.36, up: 0.12, down: 0.26, smile: -0.2 }),
   calling: face({ tall: 1.06, mouth: 0.33, up: 0.22, down: 0.28 }),
   shh: face({ wide: 1.05, tall: 1.05, lid: 0.26, low: 0.2, mouth: 0.15, up: 0.1, down: 0.1 }),
   cosy: face({ lid: 0.55, low: 0.15, arch: -0.2, mouth: 0.44, up: 0.03, down: 0.03, smile: 0.3 }),
@@ -85,7 +87,7 @@ export function bold(l: Look, far: number): Look {
 const EMOTE_FACE: FeelingName[] = ['smile', 'stern', 'calling', 'shh', 'joy', 'cold', 'cosy', 'joy', 'flare'];
 const STARES: ReadonlySet<FeelingName> = new Set(['startled', 'scream', 'falling', 'shock', 'flare', 'strike', 'pain']);
 /** Seconds each passing reaction stays before it goes. */
-const LASTS: Partial<Record<FeelingName, number>> = { startled: 1.5, pain: 0.5, scream: 1.0, joy: 1.9, shock: 1.8, relief: 2.4, flare: 0.8, afraid: 1.2 };
+const LASTS: Partial<Record<FeelingName, number>> = { startled: 1.5, pain: 0.5, scream: 1.0, joy: 1.9, shock: 1.8, accuse: 1.8, relief: 2.4, flare: 0.8, afraid: 1.2 };
 /** What a person carries that is worth a smile, and what makes them strain. */
 const PARTS: ReadonlySet<string | undefined> = new Set(PART_KINDS);
 const HEAVY: ReadonlySet<string | undefined> = new Set(['battery']);
@@ -156,6 +158,8 @@ export class Feeling {
       else if (this.status === 'down' && up) this.feel('relief');
       else if (this.carry < 0 && p.carry >= 0 && PARTS.has(world?.items[p.carry]?.kind)) this.feel('joy');
     }
+    // The body starts (startle.ts), and the face goes with it.
+    if (mood.jolt && this.name !== 'pain' && this.name !== 'scream') this.feel(({ jump: 'startled', no: 'shock', cheer: 'joy', who: 'accuse' } as const)[mood.jolt]);
     if (mood.face) return mood.face;
     if (p.status === 'ghost') return mood.act === 'lose' ? 'sad' : 'calm';
     this.friends(p, world);
@@ -442,6 +446,19 @@ const MOUTH_SIZE: Record<string, number> = { 0: 1.12, 1: 1.3, 2: 1.12, 4: 1.25, 
 /** How far each killer's eyes may go: the clown's stay in the holes of his mask. */
 const HELD_BACK: Record<string, number> = { clown: 0.45 };
 
+/**
+ * Working out one face takes a quarter of a millisecond, and when a part goes into the boat all of them change at once.
+ * So one in every picture, whoever has waited longest. Close by nobody waits. `last`: when this one was worked out.
+ */
+let [picture, given, oldest, asks] = [NaN, false, Infinity, Infinity];
+export function mayShape(last: number, time: number): boolean {
+  if (time !== picture) [picture, given, oldest, asks] = [time, false, asks, Infinity];
+  if (!given && last <= oldest) return (given = true);
+  // Whoever just had their turn does not hold up the next picture.
+  asks = min(asks, last);
+  return false;
+}
+
 /** The eyes and what a reaction adds to them. Hangs from the head's bone. */
 export class Face {
   /** The eyes alone. `view.ts` and `stage.ts` find them by this name. */
@@ -453,6 +470,7 @@ export class Face {
   private own?: THREE.BufferGeometry;
   private far = 99;
   private drawn = 0;
+  private shaped = -1;
   private idle = true;
   /** What was last worked out: a look, how far away, and as a ghost or not. */
   private made?: { look: Look; far: number; ghost: boolean };
@@ -510,6 +528,8 @@ export class Face {
     // A ghost has no skin to make lids of, and cut without them its eyes look bitten: they stay whole and only get lower.
     if (ghost) look = { ...look, tall: look.tall * (1 - 0.4 * look.lid), lid: 0, low: 0, slant: 0 };
     if (this.same(look, ghost)) return;
+    if (this.made && this.made.ghost === ghost && this.far > 2.5 && !mayShape(this.shaped, time)) return;
+    this.shaped = time;
     // A copy: `look` may be the one that goes on changing.
     this.made = { look: { ...look }, far: this.far, ghost };
     this.stretch(look, ghost ? 0.6 : 1);

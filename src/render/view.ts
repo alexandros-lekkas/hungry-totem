@@ -533,6 +533,7 @@ export class View {
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
       if (!finale.play(i, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
+        mood.own = i === me && !this.still;
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
         person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;

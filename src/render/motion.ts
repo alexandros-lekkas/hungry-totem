@@ -8,7 +8,7 @@
  */
 import type { FeelingName } from './faces';
 import * as THREE from 'three';
-import { clamp } from '../sim/island';
+import { BOAT, clamp } from '../sim/island';
 import { PERSON, Pose, angleBetween, reach } from '../sim/move';
 import { Emote } from '../sim/emotes';
 import { reachOf, struckBy } from '../sim/prowl';
@@ -16,6 +16,7 @@ import type { GameEvent, Player, SoundName, World } from '../sim/game';
 import { HIMSELF } from '../sim/gimmick';
 import { Acting } from './emotes';
 import type { Frame } from './outfits';
+import { Startle, banged, type Jolt } from './startle';
 import { WAKES } from '../sim/musket';
 import { dazed, gunArms, kneel } from './gunpose';
 
@@ -84,6 +85,10 @@ export interface Mood {
   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
   world?: World;
   loud?: number;
+  /** What makes them start, in the picture it begins (startle.ts). */
+  jolt?: Jolt;
+  /** Your own body, seen from behind: its arms must not hide what everybody jumps at. */
+  own?: boolean;
   /** The face they make, whatever else goes on (show.ts). */
   face?: FeelingName;
 }
@@ -99,6 +104,7 @@ const LOUD: Partial<Record<SoundName, number>> = { snap: 16, clang: 14, gatefall
 const noises: { x: number; z: number; far: number; at: number }[] = [];
 /** Everything the match lets people hear also turns heads. */
 export function heard(e: GameEvent): void {
+  banged(e);
   if (e.type !== 'sound' || !LOUD[e.name]) return;
   noises.push({ x: e.x, z: e.z, far: LOUD[e.name]!, at: performance.now() });
   if (noises.length > 6) noises.shift();
@@ -110,6 +116,7 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
   m.scared = 0;
   m.look = m.act = m.loud = m.start = m.duck = undefined;
   m.world = world;
+  m.own = false;
   m.tend = p.status === 'down' ? world.players.find((q) => patient(world, q) === p) : patient(world, p);
   m.lifting = world.players[p.grip - PERSON]?.status === 'down';
   const hunter = world.players.find((q) => q.role === 'killer');
@@ -416,6 +423,9 @@ export class Motion {
   private handed = false;
   /** What they say without words. */
   readonly acting: Acting;
+  /** What makes them start, and how far that lifts them off the ground, in metres. */
+  readonly startle = new Startle();
+  leap = 0;
   readonly want: Row = new Float32Array(CHANNELS);
   private gap: Row = new Float32Array(CHANNELS);
   private gapV: Row = new Float32Array(CHANNELS);
@@ -696,6 +706,7 @@ export class Motion {
     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
     else if (!grounded && this.air > 0.03) mode = 'air';
     this.acting.follow(p, dt);
+    mood.jolt = this.killer ? undefined : this.startle.update(p, mood.world, dt);
     if (mode === 'ground') mode = mood.bench ? 'bench' : Acting.whole(p) || mode;
 
     const was = this.body;
@@ -834,6 +845,8 @@ export class Motion {
       if (mode === 'ghost' && p.emote !== Emote.sit) this.tail(ahead, time);
       busy = `emote${p.emote}`;
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
+    this.leap = 0;
+    if (!this.killer && !first && mode === 'ground' && this.startle.much > 0.01) busy = this.start(p, busy, !!mood.own);
     // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies.
     if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
 
@@ -842,6 +855,7 @@ export class Motion {
     if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
     else if (!fresh && busy !== this.arms) {
       if (quick) this.carryOver(0, CHANNELS, busy === 'punch' || busy === 'throw' ? 34 : 15, true);
+      else if (busy === 'jump') this.carryOver(0, CHANNELS, 30, true);
       else this.carryOver(0, CHANNELS, this.arms === 'swing' || this.arms === 'cast' ? 8 : 11);
     }
     this.body = mode;
@@ -2702,6 +2716,79 @@ export class Motion {
       return flying ? 'lampAir' : 'lamp';
     }
     return '';
+  }
+
+  /** The whole body starts at something. Read from ten metres off in the dark, so all of it is large, and the lantern goes along. */
+  private start(p: Player, busy: string, own: boolean): string {
+    const { want: w, f, startle, going } = this;
+    const what = startle.now;
+    if (!what) return busy;
+    const { t, much } = startle;
+    const n = f.neck;
+    const still = 1 - 0.7 * going;
+    const arms = p.carry < 0 && busy !== 'punch' && busy !== 'throw';
+    const put = (s: number, k: number, out: number, up: number, ahead: number, elbow: number) => {
+      if (!arms) return;
+      // Your own only half as high, and the lantern stays down beside you.
+      if (own && s && p.lantern) [out, up, ahead, elbow] = [0.42, n - 0.55, 0.1, 0.5];
+      else if (own) up -= 0.4;
+      const h = s ? C.rx : C.lx;
+      w[h] = lerp(w[h], (s ? -1 : 1) * out, k);
+      w[h + 1] = lerp(w[h + 1], up, k);
+      w[h + 2] = lerp(w[h + 2], ahead, k);
+      w[s ? C.er : C.el] = lerp(w[s ? C.er : C.el], elbow, k);
+    };
+    if (what === 'jump') {
+      // Off the ground with everything in the air, and then down small.
+      const up = step(0, 0.09, t) * (1 - step(0.34, 0.6, t)) * much;
+      const down = step(0.3, 0.42, t) * (1 - step(0.7, 0.95, t)) * much;
+      this.leap = 0.2 * sin(PI * clamp((t - 0.03) / 0.3, 0, 1)) * still * much;
+      w[C.hz] -= 0.1 * (up + down) * still;
+      w[C.hy] -= (0.07 * up + 0.15 * down) * still;
+      w[C.hp] += (0.16 * down - 0.14 * up) * still;
+      w[C.cp] += 0.3 * down - 0.34 * up;
+      w[C.np] += 0.16 * down - 0.2 * up;
+      w[C.fw] += 0.25 * up;
+      w[C.gw] -= 0.25 * up;
+      put(0, up, 0.6, n + 0.3, 0.16, 1.3);
+      put(1, up, 0.6, n + 0.26, 0.2, 1.3);
+    } else if (what === 'no') {
+      // Both hands to the head, and the lantern beside it lights the face.
+      const k = step(0, 0.2, t) * (1 - step(1.35, 1.7, t)) * much;
+      const shake = sin(t * 9) * step(0.35, 0.6, t);
+      w[C.hy] -= 0.1 * k * still;
+      w[C.hz] -= 0.05 * k * still;
+      w[C.cp] += (0.16 - 0.3 * (1 - step(0.1, 0.45, t))) * k;
+      w[C.np] += 0.06 * k;
+      w[C.nw] += 0.24 * shake * k;
+      for (const s of [0, 1]) put(s, k, s && p.lantern ? 0.2 : 0.15, n + 0.2, 0.09, 2);
+    } else if (what === 'cheer') {
+      // Two jumps, a fist and the light up each time.
+      const k = step(0, 0.12, t) * (1 - step(1.25, 1.6, t)) * much;
+      const beat = max(0, sin((t - 0.06) * PI * 1.75));
+      const pump = step(0.05, 0.8, beat);
+      this.leap = 0.13 * beat * (1 - step(1.15, 1.2, t)) * still * k;
+      w[C.hy] -= 0.09 * (1 - beat) * k * still;
+      w[C.cp] -= 0.16 * pump * k;
+      w[C.np] -= 0.22 * pump * k;
+      put(0, k, 0.3, n + lerp(0.08, 0.5, pump), 0.1, 1);
+      put(1, k, 0.42, n + lerp(-0.05, 0.52, pump), 0.14, 1);
+    } else {
+      // The light swings round to the boat at arm's length and stays there, the other hand asks: who did that?
+      const k = step(0, 0.18, t) * (1 - step(1.55, 1.9, t)) * much;
+      const swing = step(0.12, 0.6, t);
+      const shrug = 0.5 + 0.5 * sin(t * 7.5);
+      const side = angleBetween(p.yaw, Math.atan2(BOAT.x - p.x, BOAT.z - p.z));
+      const way = lerp(side > 0 ? -1.3 : 0.4, clamp(side, -1.9, 1.1), swing);
+      w[C.nw] = lerp(w[C.nw], clamp(side, -0.9, 0.9) * swing + 0.3 * sin(t * 6) * step(0.8, 1, t), k);
+      w[C.cw] += 0.5 * clamp(side, -1, 1) * swing * k;
+      w[C.hp] += 0.1 * k * still;
+      put(0, k, 0.66, n - 0.34 + 0.1 * shrug, 0.24, 0.5);
+      if (p.lantern) put(1, k, -0.68 * sin(way), n + 0.12, 0.68 * Math.cos(way), 0.3);
+      else put(1, k, 0.64, n - 0.34 + 0.1 * shrug, 0.26, 0.5);
+      if (arms) for (const s of p.lantern ? [0] : [0, 1]) this.acting.palm(s, own ? k * 0.5 : k);
+    }
+    return what;
   }
 
   /** What people do while they wait: look round, look at their feet, a hand on the hip, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
