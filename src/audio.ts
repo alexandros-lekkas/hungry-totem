@@ -213,9 +213,10 @@ export class Sound {
     this.score = new Score(this.mix);
     Object.assign(this.foley, this.heard);
     this.foley.tread = () => this.score.band.yield();
-    // What was made before the first click is seventy megabytes by now. A few at a time, the most urgent first.
+    // What was made before the first click is seventy megabytes by now. As much as eight thousandths of a second allow at a time, the most urgent first.
     const few = () => {
-      for (const w of this.waiting.splice(0, offlineClock(ctx) ? Infinity : 40)) this.mix!.add(w.name, w.take, w.wave, w.rate);
+      const from = performance.now();
+      for (let w; (offlineClock(ctx) || performance.now() - from < 8) && (w = this.waiting.shift()); ) this.mix!.add(w.name, w.take, w.wave, w.rate);
       if (this.waiting.length) setTimeout(few, 4);
     };
     few();

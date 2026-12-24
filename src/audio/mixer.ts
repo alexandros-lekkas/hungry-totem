@@ -279,7 +279,11 @@ export class Mixer {
     let list = this.buffers.get(name);
     if (!list) this.buffers.set(name, (list = []));
     list[take] = buffer;
-    if (name === 'air-night' || name === 'air-room') this.echo(name === 'air-night' ? 'night' : 'room', list);
+    if (name !== 'air-night' && name !== 'air-room') return;
+    // Taking an echo in is the longest stop of the first click. Each has a moment of its own.
+    const [which, takes] = [name === 'air-night' ? 'night' : 'room', list] as const;
+    if (this.ctx instanceof OfflineAudioContext) this.echo(which, takes);
+    else if (takes[0] && takes[1]) setTimeout(() => this.echo(which, takes), which === 'night' ? 60 : 300);
   }
 
   /** Echo is ready once its left and right takes both are. */
