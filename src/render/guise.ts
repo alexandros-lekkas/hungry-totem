@@ -118,6 +118,8 @@ export class Guises {
         this.own = people[i];
         this.own.root.visible = false;
         people[i] = new Person(makeBody(lookKey({ role: 'survivor', look: face }, real.killerLook)), false);
+        // Whoever he looks like may wear the flowers, and without them he would give himself away.
+        people[i].wears = people.some((q, n) => n !== i && q.wears && ((world.players[n].look % 8) + 8) % 8 === face);
         group.add(people[i].root);
       }
       this.worn = face;

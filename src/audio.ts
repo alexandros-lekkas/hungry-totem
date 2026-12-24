@@ -393,8 +393,13 @@ export class Sound {
   }
 
   /** The two answers to a press: done, or not now. The same everywhere. Before either, your hand goes out. */
-  sign(what: 'yes' | 'no' | 'press'): void {
-    this.mix?.play(what === 'press' ? 'reach' : what, what === 'press' ? {} : { bus: 'ui' });
+  sign(what: 'yes' | 'no' | 'press' | 'flowers' | 'crown'): void {
+    // The flowers lie on somebody's head: two bright answers, one over the other.
+    if (what === 'crown') {
+      this.mix?.play('yes', { bus: 'ui' });
+      return void this.mix?.play('yes', { bus: 'ui', rate: 1.335, wait: 0.17 });
+    }
+    this.mix?.play(what === 'press' ? 'reach' : what === 'flowers' ? 'rustle' : what, what === 'press' ? {} : { bus: 'ui' });
   }
 
   /** What passes between you and the totem, and nobody else hears: it asks, you answered (never which way), it wants its due. `collected` is for everybody. */

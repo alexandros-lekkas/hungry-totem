@@ -21,6 +21,7 @@ import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff,
 import { GLOW_MAP, makeSky, uncut } from './sky';
 import { Sea, paintFoam, swell } from './sea';
 import { Creatures } from './creatures';
+import { garland, gives } from '../garland';
 import { Guises } from './guise';
 import { HIMSELF, SUNK } from '../sim/gimmick';
 import { thriftyScene } from './still';
@@ -338,6 +339,12 @@ export class View {
     return this.people.every((p) => p.ready);
   }
 
+  /** Whoever has the garland wears it. Never the killer: flowers are for people. */
+  adorn(world: World): void {
+    const who = garland.wearer(world.players);
+    this.people.forEach((q, i) => (q.wears = i === who && world.players[i].role !== 'killer'));
+  }
+
   /** Build the people and things for a new match. `told` hears how much of it is done, 0 to 1. */
   async begin(world: World, me: number, told: (share: number) => void = () => undefined, most = SMOOTH): Promise<void> {
     await thingsReady;
@@ -348,6 +355,7 @@ export class View {
     if (this.night) this.match.add(this.night.root);
     empty(this.match);
     this.people = world.players.map((p) => new Person(makeBody(lookKey(p, world.killerLook), FINE), p.role === 'killer'));
+    this.adorn(world);
     this.lanterns = world.players.map(() => makeLantern());
     this.totem = makeTotem();
     this.items = world.items.map((i) => (i.kind === 'totem' ? this.totem.root : makeItem(i.kind)));
@@ -497,6 +505,7 @@ export class View {
       if (!person) return;
       person.view = this.camera;
       person.watched = !this.still;
+      person.dark = !gives(p, world.phase);
       person.first = i === me && this.eye.inside;
       if (PLAIN && i !== me && !this.still && !finale.on && this.rests(p, i, dt)) return;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';

@@ -49,6 +49,8 @@ export function cleanShow(show: unknown, seats: number): Show | undefined {
 export const OUTCOME = 4.2;
 export const REVEAL = 4.2;
 export const AWARD = 3.9;
+/** The last card is the big one: how much longer it stays. The same in every browser of a room (src/garland.ts). */
+export const LAST = 1.7;
 
 export type Beat = { kind: 'outcome' } | { kind: 'reveal' } | { kind: 'award'; i: number } | { kind: 'done' };
 
@@ -56,7 +58,7 @@ export type Beat = { kind: 'outcome' } | { kind: 'reveal' } | { kind: 'award'; i
 const MOST = 22;
 /** When the host took long to write it, one card less. Never the killer's, which comes first, nor the best, which comes last. */
 export function shortened(show: Show, over: number): Show {
-  const long = show.start - over + beats(show).at(-1)!.from;
+  const long = show.start - over + beats(show).at(-1)!.from - LAST;
   return long > MOST && show.awards.length > 2 ? { ...show, awards: show.awards.filter((_, i) => i !== 1) } : show;
 }
 
@@ -72,6 +74,7 @@ export function beats(show: Show): { from: number; beat: Beat }[] {
     list.push({ from: at, beat: { kind: 'award', i } });
     at += AWARD;
   });
+  if (show.awards.length) at += LAST;
   return [...list, { from: at, beat: { kind: 'done' } }];
 }
 

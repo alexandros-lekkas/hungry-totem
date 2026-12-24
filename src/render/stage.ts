@@ -19,6 +19,7 @@ import { makePier } from './landmarks';
 import { Particles, Shape, look } from './particles';
 import { step as smooth } from './motion';
 import { GROUND, WOOD_X, WORN } from './patterns';
+import { garland } from '../garland';
 import { Person, makeBody, type Mood } from './person';
 import { isPlant, tuft } from './plants';
 import { Governor } from './governor';
@@ -448,7 +449,7 @@ export class Stage {
   }
 
   /** Everybody in the room, you first. Whoever is new walks in out of the dark. */
-  setFriends(list: { look: number }[]): void {
+  setFriends(list: { look: number; name: string }[]): void {
     const keys = list.slice(0, SEATS.length).map((m) => String(((m.look % LOOKS) + LOOKS) % LOOKS));
     this.friends.slice(keys.length).forEach((a) => {
       if (a.before) this.leave(a.before);
@@ -498,6 +499,8 @@ export class Stage {
       }
       return a;
     });
+    const who = garland.wearer(list);
+    this.friends.forEach((a, i) => (a.person.wears = i === who));
   }
 
   /** The ones to the left and right of you in the row, ready to step in when an arrow is pressed. */

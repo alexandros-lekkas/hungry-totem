@@ -1,4 +1,5 @@
 /** People: puts a body on its bones and holds what they hold. How they move is in motion.ts. */
+import { makeGarland } from './flowers';
 import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
@@ -120,6 +121,14 @@ export class Person {
   /** How far the lantern swings out from under the hand, in metres. */
   readonly lean = vec();
 
+  /** Wears the flowers of the last show (src/garland.ts). */
+  wears = false;
+  /** Their light is out, and the flowers must not give them away. */
+  dark = false;
+  private flowers?: THREE.Mesh;
+  /** They come down from above: how much of the way is left, 1 to 0. */
+  private falls = 0;
+
   private mesh: THREE.SkinnedMesh;
   private bones: THREE.Bone[];
   private rest: THREE.Vector3[];
@@ -207,6 +216,27 @@ export class Person {
     }
   }
 
+  /** The flowers are put on their head while everybody looks. */
+  crown(): void {
+    this.wears = true;
+    this.falls = 1;
+  }
+  /** Made ahead of time, some ten milliseconds on a slow computer, so that nothing stops when they come down. */
+  sew(): void {
+    if (this.body.ready) makeGarland(this.body.geometry, this.f.neck, this.rest[HEAD]);
+  }
+  private adorn(dt: number): void {
+    if (this.wears && !this.flowers && this.body.ready) this.bones[HEAD].add((this.flowers = makeGarland(this.body.geometry, this.f.neck, this.rest[HEAD])));
+    const { flowers } = this;
+    if (!flowers) return;
+    // Your own head is not in your own picture, and ghosts have nothing on.
+    flowers.visible = this.wears && !this.dark && !this.first && !this.ghost;
+    if (!this.falls) return;
+    this.falls = Math.max(0, this.falls - dt / 0.55);
+    flowers.position.copy(this.rest[HEAD]).negate();
+    flowers.position.y += this.falls * this.falls * 0.95;
+  }
+
   /** Before this person is dropped: their own shapes leave the graphics card. */
   dispose(): void {
     this.face.dispose();
@@ -256,6 +286,7 @@ export class Person {
     if (this.out < 0) this.out += dt;
     const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
     this.root.visible = visible && this.body.ready;
+    if (this.wears || this.flowers) this.adorn(dt);
     if (!visible) {
       this.started = false;
       this.own?.hide();

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { hide } from '../src/render/thrift';
-import { AWARD, OUTCOME, REVEAL, beatAt, beats, shortened, skip, type Show } from '../src/sim/show';
+import { AWARD, LAST, OUTCOME, REVEAL, beatAt, beats, shortened, skip, type Show } from '../src/sim/show';
 import { pickAwards, remember, type Candidate, type Night } from '../src/show/awards';
 import { TITLES, factOf } from '../src/show/titles';
 
@@ -19,7 +19,7 @@ describe('the clock of the show', () => {
     expect(beatAt(show, 100 + REVEAL + 0.1).beat).toEqual({ kind: 'award', i: 0 });
     expect(beatAt(show, 100 + REVEAL + 2 * AWARD + 0.1).beat).toEqual({ kind: 'award', i: 2 });
     expect(beatAt(show, 200).beat.kind).toBe('done');
-    expect(beats(show).at(-1)!.from + OUTCOME).toBeLessThan(20.5);
+    expect(beats(show).at(-1)!.from + OUTCOME - LAST, 'without what the big last card stays longer').toBeLessThan(20.5);
   });
   it('has one card less when it would take more than 22 seconds, but keeps the first and the last', () => {
     expect(shortened(show, 100 - OUTCOME - 1).awards.length).toBe(3);

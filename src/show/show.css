@@ -19,10 +19,17 @@
 #show .pips i { width: 9px; height: 9px; border-radius: 50%; background: var(--ui-paper); opacity: 0.35; box-shadow: 0 0 0 2px #0006; transition: opacity 0.2s; }
 #show .pips .now { opacity: 1; }
 #show .pips .was { opacity: 0.1; }
+#show .pips .best { width: 15px; height: 15px; margin: -3px 0; background: #ffd27a; }
+/* The last card: everything but the one it is about goes dark, and the title turns gold as the flowers land. */
+#show::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 48% 110% at 23% 48%, #060a1200 42%, #060a12d9 100%); }
+#show.big::after { opacity: 1; }
+#show .words, #show .next, #show .pips, #show .cheer { z-index: 1; }
+#show.landed h3 { color: #ffd27a; }
 #show .cheer { position: absolute; bottom: 4%; width: 74px; height: 74px; border-radius: 50%; background: var(--sheet) calc(var(--n, 0) * 10%) 0 / 1100% 100% no-repeat; box-shadow: 0 0 0 3px #24161a, 0 4px 14px #000a; animation: cheer 2.3s ease-out forwards; }
 #show .cheer img { position: absolute; right: -14px; bottom: -8px; width: 38px; height: 38px; border-radius: 50%; background: #26364a; box-shadow: 0 0 0 2px #24161a; }
 @keyframes cheer { 0% { translate: 0 60px; opacity: 0; scale: 0.6; } 12% { opacity: 1; scale: 1.08; } 70% { opacity: 1; } 100% { translate: 0 -34vh; opacity: 0; scale: 0.95; } }
 @media (orientation: portrait) {
+  #show::after { background: radial-gradient(ellipse 100% 52% at 36% 46%, #060a1200 42%, #060a12d9 100%); }
   /* Below the words: never on a face. */
   #show .next { top: auto; right: max(16px, env(safe-area-inset-right)); bottom: max(1.8vh, env(safe-area-inset-bottom)); }
   #show .pips { top: auto; right: 0; left: 0; bottom: calc(max(1.8vh, env(safe-area-inset-bottom)) + 26px); justify-content: center; }
@@ -32,6 +39,8 @@
   #show p { font-size: clamp(17px, 2.5vh, 26px); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  #show::after { transition: opacity 0.5s; }
+  #show h3 { transition: color 0.25s; }
   #show .words.in .sign { animation: ui-pop 0.34s var(--ui-spring) 0.2s backwards; }
   #show .words.in .tab { animation: ui-pop 0.34s var(--ui-spring) 0.5s backwards; }
   #show .words.in h3 { animation: show-title 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) 0.45s backwards; }

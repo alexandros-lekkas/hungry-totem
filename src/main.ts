@@ -1,5 +1,6 @@
 import './kept';
 import './carry';
+import { garland } from './garland';
 import { stay } from './stay';
 import { asSeen } from './sim/gimmick';
 import { MOVED } from './sim/bored';
@@ -93,6 +94,7 @@ function curtain(): void {
   reel.close();
 }
 
+garland.enter('');
 let session: Session | undefined;
 let lobby: Lobby | undefined;
 let playing = false;
@@ -758,6 +760,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   if (turn !== entering) return;
   midway = !hosting && !known;
   lobby?.close();
+  garland.enter(code);
   codeTiles.show(code);
   lobby = undefined;
   gather();
@@ -873,6 +876,7 @@ async function renew(room: Lobby): Promise<void> {
 
 function leaveRoom(): void {
   entering++;
+  garland.enter('');
   // A match that is on can be gone back to. Without one the room closes with its host.
   const on = !!lobby && playing && !finished;
   const left = lobby;

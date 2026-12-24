@@ -20,6 +20,7 @@ import { Motion, type Mood } from '../render/motion';
 import { Person, lookKey, makeBody } from '../render/person';
 import type { View } from '../render/view';
 import { breathe } from '../render/warm';
+import { crownedLast, garland } from '../garland';
 import { icon } from '../ui';
 import { remember, type Night } from './awards';
 import { drawNumbers, hangNumbers, type Body } from './numbers';
@@ -28,6 +29,8 @@ import { TITLES, factOf } from './titles';
 import './show.css';
 
 const { max, min, sin, tan, exp } = Math;
+/** On the card that hands the garland over, in seconds: they come closer, the flowers fall, and lie on their head. */
+const [CLOSER, FALL, LANDS] = [1.7, 2.3, 2.85];
 const FIRE = new THREE.Color('#ff9f52');
 const FINE = 0.026;
 const DRY = 2;
@@ -47,6 +50,8 @@ const DOES: Record<string, number> = {
 /** Where somebody stands on the screen: middle from left to right and the feet, both from -1 to 1, and how much of the height they take. */
 interface Place { x: number; feet: number; tall: number; turn: number }
 interface Star { p: Player; person: Person; group: THREE.Group; place: Place; mood: Mood; big: boolean; until: number; /** What they do once they stand there. */ does: number; /** How many pieces they were made of a moment ago. */ parts: number; /** How far their ground is moved, in metres. */ down: number }
+
+const AWARDED: Record<'tall' | 'wide', Place> = { tall: { x: -0.5, feet: -0.42, tall: 0.44, turn: 0.35 }, wide: { x: -0.56, feet: -0.94, tall: 0.86, turn: 0.32 } };
 
 /** What this browser remembers of the evening, in case it runs the next match. */
 export const night: Night = (() => {
@@ -142,7 +147,8 @@ export class ShowTime {
       if (!made) return this.finish();
       const { world } = session.game;
       // Never in the middle of the picture before it.
-      world.show = shortened({ ...made.show, start: max(made.show.start + (this.view.finale.pulls ? 1 : 0), world.time + 1.2) }, made.show.start - OUTCOME);
+      const { awards } = crownedLast(made.show, world.players);
+      world.show = shortened({ ...made.show, awards, start: max(made.show.start + (this.view.finale.pulls ? 1 : 0), world.time + 1.2) }, made.show.start - OUTCOME);
     }
   }
 
@@ -168,6 +174,7 @@ export class ShowTime {
         await breathe();
         if (!alive()) return;
       }
+      if (beat.kind === 'award' && beat.i === this.flowers) spared('the garland', () => this.bodies.get(show.awards[beat.i].who)?.sew());
       // What is over is not cut any more.
       if (!film || beatAt(show, this.clock).n > n) continue;
       // The boat has to have left first.
@@ -228,6 +235,10 @@ export class ShowTime {
       this.mine = skip(this.mine ?? world.show, this.clock);
     }
     const show = this.mine ?? world.show;
+    if (!this.settled) {
+      this.settled = true;
+      this.flowers = garland.settle(world.show, world.players);
+    }
     if (!this.preparing && this.reel) this.prepare(show).catch((e) => failed('films of the show', e));
     // The match tells the time twenty times a second. In between it runs by itself.
     const off = world.time - this.clock - dt;
@@ -267,6 +278,37 @@ export class ShowTime {
     this.place(undefined, dt, now);
     return false;
   }
+  /** The garland comes down on whoever the last card is about, once they stand there. */
+  private crown(): void {
+    const [s] = this.stars;
+    if (!s || this.age < CLOSER) return;
+    this.box.classList.add('big');
+    const tall = innerHeight > innerWidth;
+    const k = 1 - (1 - min(1, (this.age - CLOSER) / 0.55)) ** 3;
+    const [from, to] = tall ? [AWARDED.tall, { x: -0.3, feet: -0.5, tall: 0.6 }] : [AWARDED.wide, { x: -0.54, feet: -1.62, tall: 1.17 }];
+    for (const what of ['x', 'feet', 'tall'] as const) s.place[what] = from[what] + (to[what] - from[what]) * k;
+    // They hold still for it, chin down: from below, a wide brim would hide what lies on the hat.
+    if (this.age > FALL - 0.35 && !this.bows) {
+      this.bows = true;
+      s.does = s.p.emote = 0;
+      s.mood.act = undefined;
+      s.mood.face = 'proud';
+    }
+    if (!s.person.wears && this.age > FALL) {
+      s.person.crown();
+      this.sound.sign('flowers');
+    }
+    if (!this.landed && this.age > LANDS) {
+      this.landed = true;
+      this.sound.sign('crown');
+      this.box.classList.add('landed');
+    }
+  }
+  private landed = false;
+  private bows = false;
+  private settled = false;
+  /** Who of those on the cards gets the garland: which card. */
+  private flowers = -1;
   private late = 0;
   /** For how long it has been on. */
   private lasted = 0;
@@ -277,7 +319,7 @@ export class ShowTime {
     this.clear();
     this.next.setAttribute('aria-pressed', 'false');
     const all = beats(show).length - 1;
-    this.pips.replaceChildren(...Array.from({ length: all }, (_, i) => Object.assign(document.createElement('i'), { className: i < n ? 'was' : i === n ? 'now' : '' })));
+    this.pips.replaceChildren(...Array.from({ length: all }, (_, i) => Object.assign(document.createElement('i'), { className: (i < n ? 'was' : i === n ? 'now' : '') + (i === all - 1 && this.flowers >= 0 && this.flowers === show.awards.length - 1 ? ' best' : '') })));
     if (n < 0) return;
     document.body.classList.add('showing');
     this.seen.push({ beat: beat.kind === 'award' ? show.awards[beat.i].title : beat.kind, pictures: 0, film: false, late: 0 });
@@ -318,7 +360,8 @@ export class ShowTime {
         Object.assign(document.createElement('h3'), { textContent: TITLES[a.title]?.title ?? '' }),
         Object.assign(document.createElement('p'), { textContent: factOf(a, name) }),
       );
-      this.star(a.who, tall ? { x: -0.5, feet: -0.42, tall: 0.44, turn: 0.35 } : { x: -0.56, feet: -0.94, tall: 0.86, turn: 0.32 }, 'award', DOES[a.title] ?? 0);
+      this.star(a.who, { ...(tall ? AWARDED.tall : AWARDED.wide) }, 'award', DOES[a.title] ?? 0);
+      this.crowns = beat.i === this.flowers;
     }
     this.sound.play('drum');
   }
@@ -351,6 +394,7 @@ export class ShowTime {
     camera.updateMatrixWorld();
     const m = camera.projectionMatrix.elements;
     const since = (this.stars[0] && (this.age += dt)) || 0;
+    if (this.crowns) this.crown();
     this.stars.forEach((s, n) => {
       const { p, person, group, place } = s;
       const high = s.big ? 2.95 : 1.72;
@@ -385,7 +429,7 @@ export class ShowTime {
       // First it cannot be true, then it is.
       if (s.mood.face === 'startled' && since > 2.4) s.mood.face = 'sad';
       const other = this.stars[1 - n];
-      s.mood.look = other && (n === 0 ? since % 5 > 1.4 : since > 0.7) ? { x: other.p.x, y: DRY + (s.mood.face === 'sad' ? 0.6 : 1.4) + other.down - s.down, z: other.p.z + 0.5 } : { x: 0, y: -s.down, z: 0 };
+      s.mood.look = other && (n === 0 ? since % 5 > 1.4 : since > 0.7) ? { x: other.p.x, y: DRY + (s.mood.face === 'sad' ? 0.6 : 1.4) + other.down - s.down, z: other.p.z + 0.5 } : { x: 0, y: -s.down - (this.bows ? 0.8 : 0), z: 0 };
       group.quaternion.copy(camera.quaternion);
       group.position.set(0, s.down, 0).applyQuaternion(camera.quaternion).add(camera.position);
       group.updateMatrixWorld();
@@ -430,6 +474,8 @@ export class ShowTime {
     this.box.append(b);
   }
   private cheers = 0;
+  /** This card is the one that hands the garland over. */
+  private crowns = false;
 
   private clear(): void {
     for (const s of this.stars) {
@@ -438,6 +484,8 @@ export class ShowTime {
     }
     this.stars = [];
     this.age = 0;
+    this.crowns = this.landed = this.bows = false;
+    this.box.classList.remove('big', 'landed');
     this.view.lent = undefined;
   }
 
@@ -447,6 +495,7 @@ export class ShowTime {
     try { this.close(); } catch (e) { failed('the end of the show', e); }
     document.body.classList.remove('showing');
     this.box.remove();
+    spared('the garland', () => this.view.adorn(this.session.world));
     this.view.finale.release();
     this.sum();
     void this.door.offer(0);
