@@ -92,3 +92,8 @@ html { overscroll-behavior: none; }
   .fingers #hud #bargain .offer { left: min(67%, calc(100% - 262px - var(--right))); bottom: max(34px, calc(env(safe-area-inset-bottom) + 20px)); }
 }
 
+/* Narrow and upright the lantern button is the lowest up there: what the traitor owes hangs under it, and the totem speaks below that. */
+@media (orientation: portrait) and (max-width: 385px) {
+  .fingers #hud #bargain .owes { top: calc(max(8px, env(safe-area-inset-top)) + 162px); }
+  .fingers #hud:has(#bargain .owes:not([hidden])) #top { top: calc(max(10px, env(safe-area-inset-top)) + 212px); }
+}
