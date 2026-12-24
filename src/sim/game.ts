@@ -374,6 +374,8 @@ export class Game {
     this.placePlayers();
     Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
     this.physics = new Physics(this.world.props, this.world.items, players);
+    // What the night still has up its sleeve would fall through the island for ever.
+    for (const i of this.world.items) if (i.holder === GONE) this.physics.takeItem(i.id);
     setMovable(looseSolids(this.world));
     if (chance) this.rng = chance;
     this.weight = new Weight(this, players.filter((p) => seats[p.id].owed).map((p) => p.id));
