@@ -32,6 +32,8 @@ const KINDS = {
   screen: { what: word, people: number },
   stop: { ms: number, doing: word },
   voice: { on: yes, mic: yes, muted: yes, problem: word, friends: number, heard: number },
+  // A moment that was shared: film or picture, and how it was made. Nothing of what is in it.
+  clip: { gave: word, why: word, sound: word, chip: yes, ready: yes, again: yes, stopped: yes, ms: number, long: number, kb: number, wide: number, high: number },
   net: { trip: number, delay: number, far: number, snaps: number, broken: number },
   join: { ms: number, relays: number, failed: yes, why: word },
   // The match, from src/diary.ts. `m` is its time in seconds, `who` and `by` are seats.

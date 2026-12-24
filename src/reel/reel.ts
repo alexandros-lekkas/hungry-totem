@@ -8,16 +8,28 @@ import { quality } from '../render/quality';
 import type { View } from '../render/view';
 import { breathe } from '../render/warm';
 import { icon } from '../ui';
+import { Quiet } from './clips';
 import { cut, type Piece } from './cut';
 import { around } from './sight';
 import { Track, choose, calmly, rolesOf, type Moment } from './moments';
+import { note } from '../note';
 import { ADDRESS, endCard, nameSign, signsReady, stamp } from './signs';
-import { give, record, sends, still, videoType, type Recording } from './share';
+import { give, phone, still } from './share';
 import { failed } from './spared';
 import type { Tape } from './tape';
 import './reel.css';
 
 const LAST_CARD = 1.6;
+/** Whoever makes the files: one for each moment, quietly, while people watch or read the results. */
+export interface Clips {
+  /** This moment is on the screen now: it is the one they may want first. */
+  want(piece: Piece): void;
+  ready(piece: Piece): File | undefined;
+  soon(piece: Piece): Promise<File | undefined>;
+  stop(): void;
+}
+/** Nobody waits longer than this for a film, ms. Then they get the picture. */
+const PATIENCE = 1700;
 /** Which reel: the one everybody sees, or your own. */
 type Whose = 'all' | 'mine';
 
@@ -51,8 +63,9 @@ export class Reel {
   private pen = this.sheet.getContext('2d')!;
   private skip = button('close', 'Close');
   private whose = button('body', 'Only you', 'You');
-  private share = button('share', 'Share', 'Share');
-  private bar = Object.assign(document.createElement('i'), { className: 'bar' });
+  private share = button('share', 'Send', 'Send');
+  /** One mark for each moment. */
+  private bar = Object.assign(document.createElement('div'), { className: 'marks' });
   private lens = new THREE.PerspectiveCamera();
   private found: Record<Whose, Moment[]> = { all: [], mine: [] };
   private roles: ReturnType<typeof rolesOf> = [];
@@ -64,9 +77,16 @@ export class Reel {
   private clock = 0;
   private kind: Whose = 'all';
   private turn = 0;
-  private recording?: Recording;
-  private tap?: { stream: MediaStream; end(): void };
-  private file?: File;
+  private clips?: Quiet;
+  /** Whose name may stand in a file that can be sent away: your own, and those of the computer players. */
+  may: (seat: number) => boolean = (seat) => seat === this.tape.me;
+  /** Who was a computer player from the first to the last moment: a friend whose line broke is not one, though the computer walks for them. */
+  private bots: boolean[] = [];
+  /** Files that wait for one more touch, because the browser asked for it. */
+  private files = new Map<Piece, File>();
+  /** Somebody is sending this moment: it stays on the screen meanwhile. */
+  private held = false;
+  /** A picture is drawn at the size of a file. */
   private filming = false;
   playing = false;
 
@@ -75,10 +95,30 @@ export class Reel {
     row.append(this.whose, this.share);
     this.box.append(this.sheet, this.skip, row, this.bar);
     document.body.append(this.box);
+    this.clips = new Quiet({
+      screen: view.element,
+      sound,
+      roles: () => this.roles,
+      slices: () => this.slices(),
+      at: () => this.u,
+      hold: (piece) => {
+        const t = piece.time(this.u);
+        this.pen.drawImage(view.element, 0, 0, this.sheet.width, this.sheet.height);
+        this.signs(this.pen, piece, t, piece.look(t));
+      },
+      begin: (piece) => { this.u = 0; this.open(piece); },
+      draw: (piece, u, dt) => {
+        const passed = Math.max(0.0005, piece.time(u) - piece.time(this.u));
+        this.u = u;
+        return this.picture(piece, piece.time(u), passed, dt, (this.last += dt * 1000), true);
+      },
+      signs: (pen, piece, u, look) => this.signs(pen, piece, piece.time(u), look, true),
+    });
     this.skip.onclick = () => this.close();
     this.whose.onclick = () => void this.play(this.kind === 'all' ? 'mine' : 'all');
-    this.share.onclick = () => void this.give();
-    addEventListener('keydown', (e) => { if (this.playing && e.key === 'Escape') this.close(); });
+    this.share.onclick = () => void this.give().catch((e) => failed('sharing a moment', e));
+    this.sheet.onclick = () => this.onward();
+    addEventListener('keydown', (e) => { if (this.playing && e.key === 'Escape') this.close(); else if (this.playing && e.key === 'ArrowRight') this.onward(); });
     addEventListener('resize', () => { if (this.playing && !this.filming) this.fit(); });
   }
 
@@ -87,6 +127,7 @@ export class Reel {
     const start = performance.now();
     const track = await Track.from(this.tape, this.slices());
     this.took[0] = performance.now() - start;
+    this.bots = track.people.map((p) => p.bot);
     const all = await calmly(track, this.slices());
     this.roles = rolesOf(track);
     this.found = { all: choose(all, 4), mine: choose(all, 4, this.tape.me) };
@@ -96,6 +137,7 @@ export class Reel {
     if (this.found.all.length < 2) return false;
     const film = await this.edit('all', innerHeight > innerWidth);
     this.took[1] = performance.now() - start - this.took[0];
+    void this.clips?.hear(film);
     return film.length > 0;
   }
   /** Cutting takes about a second, so it is done while the results are read. */
@@ -115,6 +157,8 @@ export class Reel {
   /** The next match begins, or everybody goes home: nothing of the old film stays, and whatever is still being cut stops. */
   forget(): void {
     this.close();
+    this.clips?.stop();
+    this.files.clear();
     this.life++;
     this.cuts.clear();
     this.found = { all: [], mine: [] };
@@ -127,7 +171,9 @@ export class Reel {
 
   async play(kind: Whose = 'all', size?: [number, number]): Promise<boolean> {
     const turn = ++this.turn;
-    this.stopFilm();
+    this.clips?.leave();
+    this.held = this.filming = false;
+    this.files.clear();
     this.kind = kind;
     const tall = size ? size[1] > size[0] : innerHeight > innerWidth;
     const [pieces] = await Promise.all([this.edit(kind, tall), signsReady()]);
@@ -140,7 +186,7 @@ export class Reel {
     this.whose.hidden = this.found.mine.length < 2;
     this.whose.innerHTML = icon(kind === 'all' ? 'body' : 'people') + (kind === 'all' ? 'You' : 'All');
     this.whose.setAttribute('aria-label', (this.whose.title = kind === 'all' ? 'Only you' : 'Everybody'));
-    this.say();
+    this.bar.replaceChildren(...pieces.map(() => document.createElement('i')));
     this.at = -1;
     this.card = -1;
     this.last = 0;
@@ -152,10 +198,11 @@ export class Reel {
   close(): void {
     this.turn++;
     if (!this.playing) return;
-    this.stopFilm();
+    this.held = this.filming = false;
     this.playing = false;
+    // Before the camera is given back, or a film that is still being drawn takes it again.
+    this.clips?.leave();
     this.pieces = [];
-    this.file = undefined;
     this.box.hidden = true;
     this.view.still = undefined;
     this.view.reeling(false);
@@ -180,7 +227,15 @@ export class Reel {
     this.at++;
     this.u = 0;
     this.open(piece);
+    this.say();
+    this.clips?.want(piece);
     return true;
+  }
+  /** A touch: on to the next moment, and after the last one round again. */
+  private onward(): void {
+    if (!this.playing || this.held) return;
+    this.files.delete(this.pieces[this.at]);
+    if (this.card >= 0 || !this.next()) this.finish();
   }
   /** Everybody takes their places for a scene. */
   private open(piece: Piece): void {
@@ -222,6 +277,7 @@ export class Reel {
   /** One picture. True while the reel has the screen. */
   step(now: number): boolean {
     if (!this.playing) return false;
+    if (this.clips?.busy) return true;
     try { return this.draw(now); } catch (e) {
       failed(`a scene in the film, ${this.pieces[this.at]?.moment.kind}`, e);
       return this.without();
@@ -232,7 +288,7 @@ export class Reel {
     const wrong = this.pieces[this.at];
     this.pieces.splice(this.at--, 1);
     // The film starts with the scene after it, or from the beginning.
-    if (wrong && this.pieces.length && !this.filming) try {
+    if (wrong && this.pieces.length) try {
       this.card = -1;
       if (!this.next()) { this.at = -1; this.next(); }
       return true;
@@ -241,34 +297,38 @@ export class Reel {
     return false;
   }
   private draw(now: number): boolean {
-    const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
-    if (this.last) this.pace += (Math.min(now - this.last, 200) - this.pace) * 0.1;
+    // Drawing a file runs ahead of the clock. Time never goes back for that, nor stands: without any between two pictures the lamps are nowhere and all is white.
+    const dt = this.last ? Math.min(Math.max((now - this.last) / 1000, 0.002), 0.1) : 1 / 60;
     this.last = now;
     let piece = this.pieces[this.at];
     const old = piece.time(this.u);
-    if (this.card < 0) {
+    if (this.rests) {
+      // It stands still until the file is on its way.
+    } else if (this.card < 0) {
       this.u += dt;
       if (this.u >= piece.long) {
+        this.clips?.over(piece);
         if (this.next()) piece = this.pieces[this.at];
         else this.card = 0;
       }
     } else this.card += dt;
-    const over = this.card >= 0;
+    const over = this.card >= 0 || this.rests;
     const t = piece.time(this.u);
     // Behind the last card everything still breathes.
     const passed = over ? dt * 0.25 : Math.max(0.0005, this.u ? t - old : 0.016);
     const look = this.picture(piece, t, passed, dt, now);
     this.paint(piece, t, look);
+    if (!over) this.clips?.seen(piece, this.u, look);
     if (this.card > LAST_CARD) this.finish();
     return true;
   }
-  private picture(piece: Piece, t: number, passed: number, dt: number, now: number): ReturnType<Piece['look']> {
+  private picture(piece: Piece, t: number, passed: number, dt: number, now: number, silent = false): ReturnType<Piece['look']> {
     this.clock += passed;
     const { view, sound, subject } = this;
     const { world } = piece;
     for (const e of piece.set(t)) {
       view.effects.event(e, world);
-      sound.hear(e);
+      if (!silent) sound.hear(e);
       if (e.type === 'sound' && ['hit', 'punch', 'thud'].includes(e.name)) this.jolt = 1;
     }
     this.jolt *= Math.exp(-dt * 7);
@@ -277,19 +337,27 @@ export class Reel {
     const shaken = (v: [number, number, number], k: number): [number, number, number] => [v[0] + Math.sin(now * 0.061 + k) * j, v[1] + Math.sin(now * 0.083 + k) * j, v[2]];
     view.still = { from: shaken(look.from, 0), to: shaken(look.to, 1), fov: look.fov, film: (world.bloodMoon ? 2.5 : 1.4) * piece.light, out: piece.sailed(t) };
     view.render(seen(world), subject, { yaw: 0, pitch: 0, first: false }, passed, this.clock, world);
-    sound.tick(dt, world, subject);
+    if (!silent) sound.tick(dt, world, subject);
     return look;
   }
   private jolt = 0;
-  /** Milliseconds from one picture to the next, of late. */
-  private pace = 16;
 
   private paint(piece: Piece, t: number, look: ReturnType<Piece['look']>): void {
-    const { pen: c, sheet, lens, u, card } = this;
+    const { pen: c, sheet, u, card } = this;
     const { width: w, height: h } = sheet;
     // On the screen the picture lies under this sheet. A film needs both in one.
     if (this.filming) c.drawImage(this.view.element, 0, 0, w, h);
     else c.clearRect(0, 0, w, h);
+    if (card < 0) this.signs(c, piece, t, look, this.filming);
+    else endCard(c, card / LAST_CARD);
+    // One less when a scene had to go.
+    while (this.bar.childElementCount > this.pieces.length) this.bar.lastElementChild!.remove();
+    for (const [i, mark] of [...this.bar.children].entries()) (mark as HTMLElement).style.setProperty('--at', String(i < this.at || card >= 0 ? 1 : i > this.at ? 0 : Math.min(1, u / piece.long)));
+  }
+  /** The names over the heads. `sent`: as they stand in a file. */
+  private signs(c: CanvasRenderingContext2D, piece: Piece, t: number, look: ReturnType<Piece['look']>, sent = false): void {
+    const { lens, u } = this;
+    const { width: w, height: h } = c.canvas;
     lens.aspect = w / h;
     lens.fov = look.fov;
     lens.near = 0.1;
@@ -298,7 +366,7 @@ export class Reel {
     lens.lookAt(...look.to);
     lens.updateMatrixWorld();
     const alpha = Math.min(1, Math.max(0, (u - 0.2) * 5), Math.max(0, (2.1 - u) * 5));
-    if (alpha > 0 && card < 0) {
+    if (alpha > 0) {
       const spot = new THREE.Vector3();
       const taken: Parameters<typeof nameSign>[7] = [];
       const at: number[] = [];
@@ -311,17 +379,12 @@ export class Reel {
         // A third name between two others tells nobody anything.
         if (at.length > 1 && at.some((x) => Math.abs(x - spot.x) < 0.3)) continue;
         at.push(spot.x);
-        nameSign(c, p.name, ((spot.x + 1) / 2) * w, ((1 - spot.y) / 2) * h, Math.min(w, h), alpha, p.role, taken);
+        nameSign(c, !sent || this.bots[i] || this.may(i) ? p.name : '', ((spot.x + 1) / 2) * w, ((1 - spot.y) / 2) * h, Math.min(w, h), alpha, p.role, taken);
       }
     }
-    if (card >= 0) endCard(c, card / LAST_CARD);
-    const all = this.pieces.reduce((n, p) => n + p.long, LAST_CARD);
-    const done = this.pieces.slice(0, this.at).reduce((n, p) => n + p.long, 0) + Math.min(u, piece.long) + Math.max(0, card);
-    this.bar.style.setProperty('--at', String(Math.min(1, done / all)));
   }
 
   private finish(): void {
-    if (this.recording) void this.wrap();
     // Round again until somebody has seen enough.
     this.card = -1;
     this.at = -1;
@@ -330,82 +393,109 @@ export class Reel {
 
   // --- Sharing ------------------------------------------------------------------------------------------------
 
+  /** Somebody is sending this moment, or it waits for the touch that sends it: it does not run away under their thumb. */
+  private get rests(): boolean { return this.held || this.files.has(this.pieces[this.at]); }
+
   private say(): void {
-    const { share, file, filming } = this;
-    share.disabled = filming;
-    const words = filming ? 'Filming' : file && sends(file) ? 'Send' : 'Share';
-    share.innerHTML = icon(file ? 'done' : 'share') + words;
-    share.setAttribute('aria-label', words);
-    this.whose.disabled = filming;
+    const { share, held } = this;
+    const waits = this.files.has(this.pieces[this.at]);
+    share.disabled = this.whose.disabled = held;
+    const word = phone() ? 'Send' : 'Save';
+    share.innerHTML = icon(waits ? 'done' : 'share') + word;
+    share.setAttribute('aria-label', word);
   }
 
-  /** Upright for phones, wide for everything else. Smaller where it would stutter. */
+  /** Upright for phones, wide for everything else. */
   private get size(): [number, number] {
-    const [a, b] = quality.now.pixels < 1 || this.pace > 30 ? [960, 540] : [1280, 720];
-    return innerHeight > innerWidth || matchMedia('(hover: none) and (pointer: coarse)').matches ? [b, a] : [a, b];
+    return innerHeight > innerWidth || matchMedia('(hover: none) and (pointer: coarse)').matches ? [720, 1280] : [1280, 720];
   }
 
-  /** Draws it all once more and records it. Without a recorder there is a picture instead. */
-  private async give(sized?: [number, number]): Promise<void> {
-    const size = sized ?? this.size;
-    if (this.file) return void give(this.file);
-    // Below some ten pictures a second a film would only stutter.
-    if (!videoType() || (this.pace > 100 && !sized)) {
-      const best = [...this.pieces].sort((a, b) => b.clean * 2 + b.moment.score - a.clean * 2 - a.moment.score)[0];
-      // Just after the blow, when everybody flies.
-      const t = best.moment.at + 0.12;
-      this.filming = true;
-      this.fit(size);
-      this.at = this.pieces.indexOf(best);
-      best.rewind();
-      this.view.still = { ...best.look(t), film: best.world.bloodMoon ? 2 : 1.5 };
-      best.set(t);
-      this.view.anew(best.world);
-      this.view.render(seen(best.world), best.moment.who[0], { yaw: 0, pitch: 0, first: false }, 0.016, this.clock, best.world);
-      this.u = 1;
-      this.paint(best, t, best.look(t));
-      stamp(this.pen);
-      const file = await still(this.sheet, 'hungry-totem');
-      this.filming = false;
-      this.fit();
-      if (file) await give(file);
-      return;
+  /** Sends the moment on the screen: its film if there is one or soon will be, else its picture. */
+  private async give(): Promise<void> {
+    const { turn } = this;
+    const piece = this.pieces[this.at];
+    if (!piece || this.held) return;
+    this.held = true;
+    this.say();
+    const waited = this.files.has(piece);
+    const { u, card } = this;
+    let sent = false;
+    const from = performance.now();
+    const ready = this.files.has(piece) || !!this.clips?.ready(piece);
+    try {
+      const film = this.files.get(piece) ?? this.clips?.ready(piece) ?? (await Promise.race([this.clips?.soon(piece), new Promise<undefined>((done) => setTimeout(done, this.clips ? PATIENCE : 0))]));
+      if (turn !== this.turn) return;
+      // Whatever was drawn for a film that came too late, they go on from where they were.
+      if (!film) [this.u, this.card] = [u, card];
+      const file = film ?? (await this.photo(piece));
+      if (turn !== this.turn || !file) return;
+      // How it went on this device, for the log. Nothing of what is in it.
+      const { why, ...told } = this.clips?.told ?? {};
+      const gave = file.type.startsWith('video') ? 'film' : 'picture';
+      note('clip', { gave, ready, ms: Math.round(performance.now() - from), kb: Math.round(file.size / 1000), long: piece.long, wide: this.sheet.width, high: this.sheet.height, ...told, ...(gave === 'picture' && { why }) });
+      const what = await give(file);
+      if (what === 'again') note('clip', { again: true });
+      // The window stood open until the next match had begun: that one keeps nothing of this.
+      if (turn !== this.turn) return;
+      if (what === 'again') {
+        this.files.set(piece, file);
+        this.stay(piece);
+      } else this.files.delete(piece);
+      sent = waited && what === 'done';
+    } finally {
+      if (turn === this.turn) {
+        this.held = false;
+        this.last = 0;
+        this.say();
+        // They have looked at this one long enough.
+        if (sent) this.onward();
+      }
     }
-    this.filming = true;
-    this.say();
-    const started = await this.play(this.kind, size);
-    if (!started) return;
-    this.filming = true;
-    this.say();
-    // Not a blank sheet for the first picture: that is the one a chat shows.
-    this.step(performance.now());
-    this.tap = this.sound.tap();
-    this.recording = record(this.sheet, this.tap?.stream, 'hungry-totem');
   }
 
-  /** The film is finished. */
-  private async wrap(): Promise<void> {
-    const { recording, turn } = this;
-    this.recording = undefined;
-    const file = await recording!.end();
-    this.tap?.end();
-    this.tap = undefined;
-    if (turn !== this.turn) return;
-    this.filming = false;
-    this.fit();
-    this.file = file;
-    this.say();
-    // A phone asks for a second touch before it lets anything be sent. A computer just saves it.
-    if (file && !sends(file)) void give(file);
+  /** The best instant of a moment: just after the blow, when everybody flies. */
+  private best(piece: Piece): number { return piece.moment.at + 0.12; }
+  /** It stands still there while its file waits for one more touch. */
+  private stay(piece: Piece): void {
+    this.card = -1;
+    this.u = 0;
+    while (this.u < piece.long && piece.time(this.u) < this.best(piece)) this.u += 1 / 60;
+    this.back(piece);
+  }
+  /** The screen shows `u` seconds into it again, without hearing it all once more. */
+  private back(piece: Piece): void {
+    this.open(piece);
+    piece.set(piece.time(this.u));
+    this.view.anew(piece.world);
+    this.draw(performance.now());
   }
 
-  private stopFilm(): void {
-    this.recording?.drop();
-    this.recording = undefined;
-    this.tap?.end();
-    this.tap = undefined;
-    this.filming = false;
-    this.file = undefined;
+  /** The best instant as a picture. */
+  private async photo(piece: Piece): Promise<File | undefined> {
+    const { u, card } = this;
+    const t = this.best(piece);
+    try {
+      this.filming = true;
+      this.fit(this.size);
+      piece.rewind();
+      this.view.still = { ...piece.look(t), film: piece.world.bloodMoon ? 2 : 1.5, out: piece.sailed(t) };
+      piece.set(t);
+      this.view.anew(piece.world);
+      this.view.render(seen(piece.world), piece.moment.who[0], { yaw: 0, pitch: 0, first: false }, 0.016, this.clock, piece.world);
+      this.u = 1;
+      this.card = -1;
+      this.paint(piece, t, piece.look(t));
+      stamp(this.pen);
+      // Copied right away: the sheet goes back to the screen.
+      const copy = Object.assign(document.createElement('canvas'), { width: this.sheet.width, height: this.sheet.height });
+      copy.getContext('2d')!.drawImage(this.sheet, 0, 0);
+      return still(copy, 'hungry-totem');
+    } finally {
+      this.filming = false;
+      [this.u, this.card] = [u, card];
+      this.fit();
+      this.back(piece);
+    }
   }
 }
 export { ADDRESS };

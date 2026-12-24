@@ -342,7 +342,7 @@ describe('moments', () => {
       const shown: number[] = [];
       const pieces = works.map((ok, i) => ({ i, ok, long: 1, moment: { kind: 'hit' }, time: (u: number) => u }));
       const reel = Object.assign(Object.create(Reel.prototype), {
-        pieces, playing: true, at: 0, u: 0, card: -1, last: 0, pace: 16, open: () => undefined, paint: () => undefined,
+        pieces, playing: true, at: 0, u: 0, card: -1, last: 0, files: new Map(), open: () => undefined, say: () => undefined, paint: () => undefined,
         picture: (piece: { i: number; ok: boolean }) => { if (!piece.ok) throw new Error('on purpose'); if (shown.at(-1) !== piece.i) shown.push(piece.i); },
         close(this: { playing: boolean }) { this.playing = false; },
       }) as { step(now: number): boolean; playing: boolean };

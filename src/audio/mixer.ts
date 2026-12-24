@@ -125,7 +125,8 @@ export class Mixer {
   /** For the tests: how many voices were ever playing at once, and how many had to give way. */
   readonly tally = { most: 0, stolen: 0, played: 0 };
 
-  constructor(readonly ctx: BaseAudioContext, readonly light: boolean) {
+  /** `hand`: a clock that somebody moves by hand. All is written down for its time, and worked out in one go when the film is over. */
+  constructor(readonly ctx: BaseAudioContext, readonly light: boolean, readonly hand?: { now: number }) {
     const gain = (v = 1) => { const g = ctx.createGain(); g.gain.value = v; return g; };
     this.bus = { world: gain(), body: gain(), pulse: gain(), music: gain(), ui: gain() };
     this.muffle = filter(ctx, { type: 'lowpass', frequency: 15000, Q: 0.5 });
@@ -182,7 +183,7 @@ export class Mixer {
   }
 
   get now(): number {
-    return this.ctx.currentTime;
+    return this.hand?.now ?? this.ctx.currentTime;
   }
 
   /** Overall volume. Never jumps, because a jump is a click. */
@@ -268,7 +269,8 @@ export class Mixer {
   private echoes: Partial<Record<'night' | 'room', { node: ConvolverNode; on: boolean }>> = {};
   private wire(which: 'night' | 'room', on: boolean): void {
     const e = this.echoes[which];
-    if (!e || e.on === on) return;
+    // What is unplugged now would have been unplugged from the start.
+    if (!e || e.on === on || this.hand) return;
     e.on = on;
     on ? this.rooms[which].connect(e.node) : this.rooms[which].disconnect(e.node);
   }
@@ -284,6 +286,12 @@ export class Mixer {
     const [which, takes] = [name === 'air-night' ? 'night' : 'room', list] as const;
     if (this.ctx instanceof OfflineAudioContext) this.echo(which, takes);
     else if (takes[0] && takes[1]) setTimeout(() => this.echo(which, takes), which === 'night' ? 60 : 300);
+  }
+
+  /** For a film: the same sounds on another clock. What is still being made comes to both. */
+  borrow(from: Mixer): void {
+    this.buffers = from.buffers;
+    for (const which of ['night', 'room'] as const) this.echo(which, this.buffers.get(`air-${which}`) ?? []);
   }
 
   /** Echo is ready once its left and right takes both are. */
@@ -356,7 +364,7 @@ export class Mixer {
     if (!v.loop && v.heard < FLOOR) return undefined;
     if (!this.room(v)) return undefined;
 
-    const at = ctx.currentTime + (o.wait ?? 0);
+    const at = this.now + (o.wait ?? 0);
     const rate = o.rate ?? 1;
     v.src = new AudioBufferSourceNode(ctx, { buffer, loop: v.loop, playbackRate: rate });
     v.gain = new GainNode(ctx, { gain: 0 });
@@ -392,7 +400,7 @@ export class Mixer {
     v.stop = (seconds = 0.05) => {
       if (v.over) return;
       v.over = true;
-      const t = ctx.currentTime;
+      const t = this.now;
       gain.gain.cancelScheduledValues(t);
       gain.gain.setTargetAtTime(0, t, seconds / 5);
       src.stop(t + seconds * 1.4);
@@ -401,8 +409,8 @@ export class Mixer {
       if (Math.abs(to - v.own) < 0.002) return;
       v.own = to;
       v.slow = seconds / 3;
-      v.slowUntil = ctx.currentTime + seconds;
-      if (!v.over) gain.gain.setTargetAtTime(to * this.place(v).gain, ctx.currentTime, seconds / 3);
+      v.slowUntil = this.now + seconds;
+      if (!v.over) gain.gain.setTargetAtTime(to * this.place(v).gain, this.now, seconds / 3);
     };
     v.move = (spot) => { v.at = spot; };
     src.onended = () => {
@@ -476,6 +484,8 @@ export class Mixer {
   update(): void {
     if (!this.live) return;
     const { now } = this;
+    // Nothing sounds yet, so nothing says that it is over.
+    if (this.hand) for (const v of this.voices) v.over ||= v.ends <= now;
     this.voices = this.voices.filter((v) => !v.over && v.ends > now);
     for (const v of this.voices) {
       if (!v.at) continue;

@@ -156,7 +156,7 @@ export class Band {
     if (strip.echo) fresh.connect(strip.echo);
     strip.into = fresh;
     old.gain.setTargetAtTime(0, at, 0.09);
-    setTimeout(() => old.disconnect(), 2500);
+    if (!this.mix.hand) setTimeout(() => old.disconnect(), 2500);
   }
 
   /** Two loops that never stop while there is any mist, turned up and down. */
@@ -179,7 +179,7 @@ export class Band {
     this.fogs[0].gain.gain.setTargetAtTime(fog * (1 - bad), at, 0.9);
     this.fogs[1].gain.gain.setTargetAtTime(fog * bad, at, 0.9);
     if (at - this.fogSince > 6) {
-      for (const { src, gain } of this.fogs) { src.stop(); src.onended = () => gain.disconnect(); }
+      for (const { src, gain } of this.fogs) { src.stop(at); src.onended = () => gain.disconnect(); }
       this.fogs = undefined;
     }
   }

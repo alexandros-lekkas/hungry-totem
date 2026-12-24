@@ -129,11 +129,24 @@ export class Sound {
   /** Every sound has been made. */
   readonly made: Promise<void>;
 
-  /** A test may bring its own clock and speakers. */
-  constructor(offline?: OfflineAudioContext, light = false) {
+  /** The same sounds for a film: on a clock moved by `hand`, and nobody hears it. */
+  copy(tape: OfflineAudioContext, hand: { now: number }): Sound {
+    return new Sound(tape, this.small, this, hand);
+  }
+
+  /** A test may bring its own clock and speakers. So does a film, with the sounds of the game `from` which it is made (none is made again) and a clock moved by `hand`. */
+  constructor(offline?: OfflineAudioContext, light = false, private from?: Sound, hand?: { now: number }) {
     let done!: () => void;
     this.made = new Promise((r) => (done = r));
     this.small = offline ? light : (matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 8) <= 4);
+    if (offline && from) {
+      done();
+      this.small = from.small;
+      this.open(offline, from.small, hand);
+      if (from.mix) this.mix!.borrow(from.mix);
+      for (const m of from.waiting) this.take(m);
+      return;
+    }
     try {
       // One that breaks is replaced, once.
       const hire = (job: '' | 'mouth', heard: (m: Made) => void, left: (next?: Worker) => void, again = true): Worker => {
@@ -232,9 +245,9 @@ export class Sound {
     this.mix?.lean(to < 0.8 ? 0.75 : 1);
   }
 
-  private open(ctx: BaseAudioContext, light: boolean): void {
+  private open(ctx: BaseAudioContext, light: boolean, hand?: { now: number }): void {
     this.ctx = ctx;
-    this.mix = new Mixer(ctx, light);
+    this.mix = new Mixer(ctx, light, hand);
     this.ambience = new Ambience(this.mix);
     this.foley = new Foley(this.mix);
     this.score = new Score(this.mix);
@@ -331,7 +344,7 @@ export class Sound {
   hear(e: GameEvent): void {
     if (e.type === 'sound') this.play(e.name, e);
     else if (e.type === 'blast') { if (this.mix?.live && this.world) this.kegs.bang(this.mix, this.world.players[this.me], e); }
-    else if (e.type === 'tip') e.by ? this.mix?.play('note') : void this.speak(e.text, e.mood);
+    else if (e.type === 'tip') e.by ? this.mix?.play('note') : void (this.saying = this.speak(e.text, e.mood));
     else if (e.type === 'news') {
       const me = this.world?.players[this.me];
       // The moon has a gong of its own, and so has he when he is let loose.
@@ -352,12 +365,19 @@ export class Sound {
     }
   }
 
+  private ask(text: string, mood: number): Promise<Extract<Made, { t: 'said' }> | undefined> {
+    if (this.from) return this.from.ask(text, mood);
+    if (!this.mouth) return Promise.resolve(undefined);
+    const id = ++this.asks;
+    return new Promise((done) => { this.asked.set(id, done); this.mouth!.postMessage({ id, text, mood }); });
+  }
+  /** A line on its way. A film stops its clock for it. */
+  saying?: Promise<void>;
   /** The totem reads its line out loud, more or less. */
   async speak(text: string, mood = 1, gain = 1): Promise<void> {
-    if (!this.mouth || !this.mix?.live || this.overAt >= 0 || (text === text.toUpperCase() && /FEED/.test(text))) return;
-    const id = ++this.asks;
+    if (!(this.mouth || this.from) || !this.mix?.live || this.overAt >= 0 || (text === text.toUpperCase() && /FEED/.test(text))) return;
     const asked = performance.now();
-    const said = await new Promise<Extract<Made, { t: 'said' }> | undefined>((done) => { this.asked.set(id, done); this.mouth!.postMessage({ id, text, mood }); });
+    const said = await this.ask(text, mood);
     if (!said || this.overAt >= 0) return;
     const { mix, world } = this;
     const totem = world?.items.find((i) => i.kind === 'totem');
@@ -381,7 +401,7 @@ export class Sound {
     if (!this.speech) return;
     const { speech } = this;
     const from = mix.now + wait;
-    mouthing(said.open, () => mix.now - from, () => speech.over || this.speech !== speech);
+    if (!this.from) mouthing(said.open, () => mix.now - from, () => speech.over || this.speech !== speech);
     // While it talks the engine and his steps make room for it.
     if (away < 12) this.foley.tame = mix.now + wait + buffer.duration;
     if (this.running && world.sailing > 0) { this.running.fade(0.6, 0.15); this.bowed = mix.now + wait + buffer.duration; }
@@ -756,7 +776,7 @@ export class Sound {
       if (world.phase === 'play' && totem?.holder === -1 && totem.lost <= 0 && dist(totem, me) < 38) {
         if (world.bloodMoon || Math.random() < 0.2) mix.play('growl', { at: totem });
         else if (Math.random() < 0.3) mix.play('snore', { at: totem });
-        else if (!this.speech || this.speech.over) void this.speak(MUTTER[Math.floor(Math.random() * MUTTER.length)], 1, 0.8);
+        else if (!this.speech || this.speech.over) this.saying = this.speak(MUTTER[Math.floor(Math.random() * MUTTER.length)], 1, 0.8);
       }
     }
   }
