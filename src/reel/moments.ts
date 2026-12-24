@@ -114,6 +114,17 @@ export class Track {
     });
     return best;
   }
+  /** Which friend knocked this one over, or -1: `near` is only whoever stands nearest. */
+  friend(k: number, i: number, near: number): number {
+    // His hook, from further off than one looks here.
+    if (this.hooks.some((h) => h.hit === i && Math.abs(h.k - k) < 4)) return -1;
+    const swung = this.people.flatMap((p, j) => (j !== i && j !== this.killer && this.far(k, i, j) < 3.4 && p.swings[k] !== p.swings[Math.max(0, k - 3)] ? [j] : []));
+    if (swung.length) return swung.includes(near) ? near : swung[0];
+    // Diving into somebody takes both down, and whoever dived is up again first: nobody knocked them over. Nor if both fell alike, under a crate.
+    const { limp } = this.people[near];
+    const fell = [k - 1, k, k + 1].find((j) => limp[j] > 0 && limp[j - 1] <= 0);
+    return this.people[i].limp[k] > (fell === undefined ? 0.45 : limp[fell] + (fell - k) * STEP + 0.1) ? near : -1;
+  }
   /** Who let go of something just before: what flies through the air has no name on it. */
   threw(k: number, not: number): number {
     for (let j = k; j > Math.max(0, k - secs(1.6)); j--) for (const h of this.held) if (h[j - 1] >= 0 && h[j] < 0 && h[j] !== IN_BOAT && h[j - 1] !== not) return h[j - 1];
@@ -195,7 +206,10 @@ function falls(t: Track, tell: Tell): void {
         const who = by >= 0 ? by : t.threw(k, K);
         tell('floored', k, who < 0 ? [K] : [K, who], who < 0 ? 2.8 : t.far(k, K, who) < 13 ? 6.7 : 4);
       }
-      else if (by >= 0 && by !== K && (K < 0 || t.close(i, K, k - 5, k + 5) > 6)) tell('oops', k, [i, by], 4.8);
+      else if (by >= 0 && by !== K && (K < 0 || t.close(i, K, k - 5, k + 5) > 6)) {
+        const who = t.friend(k, i, by);
+        if (who >= 0) tell('oops', k, [i, who], 4.8);
+      }
       else if (by < 0) {
         const from = Math.max(0, k - secs(1.6));
         const drop = Math.max(...p.y.slice(from, k)) - p.y[k];
