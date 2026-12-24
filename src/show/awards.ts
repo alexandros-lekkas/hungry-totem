@@ -36,17 +36,20 @@ const COMMON: Record<string, number> = { cardio: 0.6, hike: 0.6, tourist: 0.7, w
 const DULL = new Set(['picnic', 'late', 'hike']);
 
 /** Every award somebody could get. */
-export async function candidates(t: Track, all: Moment[], pause?: () => Promise<void>): Promise<Candidate[]> {
+export async function candidates(t: Track, every: Moment[], pause?: () => Promise<void>): Promise<Candidate[]> {
   const found: Candidate[] = [];
   const end = t.over < 0 ? t.length : t.over;
   const K = t.killer;
   const he = t.people[K];
   const free = (from: number, to: number) => from >= 1 && to < end && !t.gap.slice(from - 1, to + 1).some(Boolean);
 
+  /** What this person has been in, and not whoever had their place before. */
+  const of = (i: number) => (t.people[i].since ? every.filter((m) => m.at >= t.time(t.people[i].since)) : every);
+
   /** Something to show at this look, with these people in it. */
   const scene = (k: number, who: number[], kind: Kind = 'part'): Award['film'] => {
     // Everybody has to be there to be seen: the nearest moment that will do.
-    const good = (j: number) => free(j - looks(2.3), j + looks(1.8)) && t.people[who[0]].status[j] !== 'ghost' && t.people[who[0]].status[j] !== 'escaped' && t.people[who[0]].hiding[j] < 0;
+    const good = (j: number) => j >= t.people[who[0]].since && free(j - looks(2.3), j + looks(1.8)) && t.people[who[0]].status[j] !== 'ghost' && t.people[who[0]].status[j] !== 'escaped' && t.people[who[0]].hiding[j] < 0;
     let at = Math.round(clamp(k, looks(2.4), Math.max(looks(2.4), end - looks(2))));
     for (let d = 0; d < end; d++) {
       if (good(at - d)) { at -= d; break; }
@@ -56,42 +59,44 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
   };
   /** The best moment the reel has found with this person in the first place, or one of these kinds. */
   const best = (i: number, kinds: Kind[], near = -1, lead = true): Award['film'] | undefined => {
-    const m = all.filter((o) => kinds.includes(o.kind) && (lead ? o.who[0] === i : o.who.includes(i)) && (near < 0 || Math.abs(o.at - t.time(near)) < 3)).sort((a, b) => b.score - a.score)[0];
+    const m = of(i).filter((o) => kinds.includes(o.kind) && (lead ? o.who[0] === i : o.who.includes(i)) && (near < 0 || Math.abs(o.at - t.time(near)) < 3)).sort((a, b) => b.score - a.score)[0];
     return m && { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who };
   };
   /** A number says little by itself: then whatever was most worth seeing of this person. */
   const lively = (i: number, k: number): Award['film'] => {
-    const m = all.filter((o) => o.who.slice(0, 2).includes(i) && o.kind !== 'part' && o.kind !== 'away' && o.kind !== 'left').sort((a, b) => b.score + (b.who[0] === i ? 2 : 0) - a.score - (a.who[0] === i ? 2 : 0))[0];
+    const m = of(i).filter((o) => o.who.slice(0, 2).includes(i) && o.kind !== 'part' && o.kind !== 'away' && o.kind !== 'left').sort((a, b) => b.score + (b.who[0] === i ? 2 : 0) - a.score - (a.who[0] === i ? 2 : 0))[0];
     return m ? { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } : scene(k, [i]);
   };
   /** The boat leaves. These seconds are still to come when the host looks, so nobody can find them yet. */
   const sails = (kind: 'away' | 'left', who: number[]): Award['film'] => ({ kind, at: t.time(end), from: t.time(end), to: t.time(end) + 3.2, who });
   const give = (title: string, who: number, n: number, score: number, film: Award['film'], to = -1, what?: string) => {
-    if (score > 0) found.push({ title, who, to, n, film, score, ...(what && { what }) });
+    if (score > 0 && (to < 0 || film.from >= t.time(t.people[to].since))) found.push({ title, who, to, n, film, score, ...(what && { what }) });
   };
 
   // Whoever cannot be judged gets nothing, and the others theirs.
   for (const [i, p] of t.people.entries()) try {
     await pause?.();
     const killer = i === K;
+    const { since } = p;
+    const all = of(i);
     const awake = (k: number) => p.status[k] === 'up';
     const gap = (k: number, j: number) => t.far(k, i, j);
     /** The times something begins. */
-    const starts = (is: (k: number) => boolean) => { const l: number[] = []; for (let k = 1; k < end; k++) if (is(k) && !is(k - 1)) l.push(k); return l; };
+    const starts = (is: (k: number) => boolean) => { const l: number[] = []; for (let k = since + 1; k < end; k++) if (is(k) && !is(k - 1)) l.push(k); return l; };
     /** The longest stretch for which something holds: where it begins and how many looks it lasts. */
     const longest = (is: (k: number) => boolean) => {
       let [from, long, run] = [0, 0, 0];
-      for (let k = 0; k < end; k++) {
+      for (let k = since; k < end; k++) {
         run = is(k) ? run + 1 : 0;
         if (run > long) [from, long] = [k - run + 1, run];
       }
       return { from, long, mid: from + Math.floor(long / 2) };
     };
-    const count = (is: (k: number) => boolean) => { let n = 0; for (let k = 0; k < end; k++) if (is(k)) n++; return n; };
+    const count = (is: (k: number) => boolean) => { let n = 0; for (let k = since; k < end; k++) if (is(k)) n++; return n; };
     const middle = Math.floor(end / 2);
 
     let [walked, ran, fastest] = [0, 0, middle];
-    for (let k = 1; k < end; k++) {
+    for (let k = since + 1; k < end; k++) {
       if (!awake(k) || p.limp[k] > 0 || p.heldBy[k] >= 0) continue;
       const d = Math.hypot(p.x[k] - p.x[k - 1], p.z[k] - p.z[k - 1]);
       if (d > 1.5) continue;
@@ -148,7 +153,7 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
       if (!isPart(item)) return;
       const h = t.held[n];
       let from = 0;
-      for (let k = 1; k < end; k++) {
+      for (let k = since + 1; k < end; k++) {
         if (h[k] === i && h[k - 1] === i) { const d = Math.hypot(p.x[k] - p.x[k - 1], p.z[k] - p.z[k - 1]); if (d < 1.5) far += d; }
         if (h[k] === i && h[k - 1] !== i) { from = k; if (h[k - 1] === IN_BOAT) { robbed++; stolen = item.kind; robAt = k; } }
         if (h[k - 1] === i && h[k] !== i) {
@@ -167,9 +172,9 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
     if (caught) give('redhand', i, secs(caught), 8.5, best(i, ['unmasked']) ?? scene(caught, [i]));
     let snacks = 0;
     let snackAt = 0;
-    for (let k = 1; k < end; k++) if (p.food[k] > p.food[k - 1]) { snacks += p.food[k] - p.food[k - 1]; snackAt = k; }
+    for (let k = since + 1; k < end; k++) if (p.food[k] > p.food[k - 1]) { snacks += p.food[k] - p.food[k - 1]; snackAt = k; }
     if (snacks > 2) give('picnic', i, snacks, scale(snacks, 2, 11), scene(snackAt, [i]));
-    const seen = PLACES.filter((q) => { for (let k = 0; k < end; k += 5) if (Math.hypot(p.x[k] - q.x, p.z[k] - q.z) < q.flat + 3) return true; return false; }).length;
+    const seen = PLACES.filter((q) => { for (let k = since; k < end; k += 5) if (Math.hypot(p.x[k] - q.x, p.z[k] - q.z) < q.flat + 3) return true; return false; }).length;
     if (seen > 3) give('tourist', i, seen, scale(seen, 3, 11), lively(i, Math.floor(end * 0.4)));
 
     // Friends
@@ -191,7 +196,7 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
       await pause?.();
       const q = t.people[j];
       let [way, at] = [0, 0];
-      for (let k = 1; k < end; k++) if (q.heldBy[k] === i && q.status[k] === 'down') { way += Math.min(1, Math.hypot(q.x[k] - q.x[k - 1], q.z[k] - q.z[k - 1])); at ||= k; }
+      for (let k = Math.max(since, q.since) + 1; k < end; k++) if (q.heldBy[k] === i && q.status[k] === 'down') { way += Math.min(1, Math.hypot(q.x[k] - q.x[k - 1], q.z[k] - q.z[k - 1])); at ||= k; }
       if (way > 8) {
         give('taxi', i, Math.round(way), 4 + scale(way, 8, 60) * 0.6, best(j, ['carried']) ?? scene(at + 15, [i, j]), j);
         give('luggage', j, Math.round(way), 3.8 + scale(way, 8, 60) * 0.6, best(j, ['carried']) ?? scene(at + 15, [j, i]), i);
@@ -247,7 +252,7 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
     if (snares.length) give('snare', i, snares.length, 4.5 + snares.length * 1.5, best(i, ['snare']) ?? scene(snares[0], [i]));
     const boar = best(i, ['boar']);
     if (boar) give('boar', i, 1, 8.5, boar);
-    const hooks = t.hooks.filter((h) => h.hit === i);
+    const hooks = t.hooks.filter((h) => h.hit === i && h.k >= since);
     if (hooks.length) give('hooked', i, hooks.length, 4 + hooks.length * 1.8, best(i, ['hook']) ?? scene(hooks[0].k, [i, K]));
 
     // The end
@@ -311,8 +316,10 @@ const TELLING: Act['what'][] = ['told', 'taken', 'stole', 'stopped', 'left'];
 export function revealOf(t: Track, all: Moment[], acts: readonly Act[]): Show['reveal'] {
   const by = t.people.findIndex((p) => p.role === 'traitor');
   if (by < 0) return undefined;
-  const act = TELLING.map((what) => acts.find((a) => a.what === what && a.by === by)).find(Boolean);
-  const to = act && act.to !== by ? act.to : -1;
+  // Whoever has come since then neither did it nor was sold.
+  const there = (i: number, at: number) => at >= t.time(t.people[i].since);
+  const act = TELLING.map((what) => acts.find((a) => a.what === what && a.by === by && there(by, a.at))).find(Boolean);
+  const to = act && act.to !== by && there(act.to, act.at) ? act.to : -1;
   // What came of it: the one who was sold is found. Or the deed itself.
   const m = all.find((o) => to >= 0 && o.kind === 'down' && o.who[0] === to && o.at > act!.at && o.at < act!.at + 90)
     ?? all.find((o) => (o.kind === 'theft' || o.kind === 'unmasked') && o.who[0] === by)

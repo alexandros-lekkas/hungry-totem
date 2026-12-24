@@ -37,7 +37,18 @@ class Line {
   food: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
   bot = true;
   role: Role = 'survivor';
+  /** From this look on it is the person whose name it has. Whoever comes late takes over from a computer player and did nothing before. */
+  since = 0;
+  private name = '';
+  private woke = -99;
+  private was = true;
   add(p: Player): void {
+    const k = this.x.length;
+    if (!p.bot && this.was) this.woke = k;
+    this.was = p.bot;
+    // The name follows within a second. A name changed later, or somebody back in their own place, is the same person.
+    if (this.name && p.name !== this.name && k - this.woke <= secs(1.2)) this.since = this.woke;
+    this.name = p.name;
     this.x.push(p.x); this.y.push(p.y); this.z.push(p.z); this.vy.push(p.vy);
     this.status.push(p.status); this.hp.push(p.hp); this.limp.push(p.limp); this.hiding.push(p.hiding); this.carry.push(p.carry);
     this.heldBy.push(p.heldBy); this.pose.push(p.pose); this.snared.push(p.snared); this.caught.push(p.caught); this.guise.push(p.guise ?? HIMSELF);
