@@ -71,7 +71,8 @@ export class Twists {
     const { thing } = this;
     const share = thing?.work(p, dt);
     if (!thing || share === undefined) return false;
-    this.done += share;
+    // Whoever plays on alone was only told how far it was (guessGame).
+    this.done = Math.max(this.done, thing.told) + share;
     if (this.beep <= 0) this.beep = thing.noise();
     if (thing.progress(this.done, p)) this.done = 0;
     return true;

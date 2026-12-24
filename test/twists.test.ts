@@ -4,7 +4,7 @@ import { GONE, Game, ON_GROUND, didWin, TICK, type Player } from '../src/sim/gam
 import { BOAT, PIER, dist, isBlocked, landHeight, type Vec2 } from '../src/sim/island';
 import { mainOffer, ownOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
-import { loadGame, saveGame } from '../src/sim/save';
+import { guessGame, loadGame, saveGame } from '../src/sim/save';
 import { rowedOff } from '../src/sim/twists';
 import { beastAt, type Beast } from '../src/sim/twists/beast';
 import { FALL, PLANE, type Drop } from '../src/sim/twists/drop';
@@ -188,6 +188,17 @@ describe('leaving and coming back', () => {
     expect(back.world.twist).toEqual(game.world.twist);
     run(back, 6, (id) => ({ use: id === 1 }));
     expect(cake(back).holder).toBe(ON_GROUND);
+  });
+
+  it('goes on from what a friend saw of it when they play on alone', () => {
+    const game = atCrate(1);
+    run(game, 7, (id) => ({ use: id === 1 }));
+    expect(drop(game).open).toBe(0.7);
+    const alone = guessGame(structuredClone(game.world));
+    run(alone, 0.1, (id) => ({ use: id === 1 }));
+    expect(drop(alone).open).toBe(0.7);
+    run(alone, 3.1, (id) => ({ use: id === 1 }));
+    expect(drop(alone).open).toBe(1);
   });
 
   it('reaches a guest whole', () => {

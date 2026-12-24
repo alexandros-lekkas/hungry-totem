@@ -141,6 +141,9 @@ export class Rowing {
     return best;
   }
 
+  /** How far everybody knows it is. */
+  get told(): number { return this.t.push; }
+
   /** How much one tick of holding E does. */
   work(p: Player, dt: number): number | undefined {
     const what = rowboatFor(this.t, this.game.world.time, p);

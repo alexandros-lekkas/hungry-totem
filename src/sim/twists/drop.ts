@@ -113,6 +113,9 @@ export class Cake {
     return best ?? { x: p.x, z: p.z, y: landHeight(p.x, p.z) };
   }
 
+  /** How far everybody knows it is. */
+  get told(): number { return this.t.open; }
+
   /** How much one tick of holding E does, or nothing when there is no crate in reach. */
   work(p: Player, dt: number): number | undefined {
     const { t, game: { world } } = this;
