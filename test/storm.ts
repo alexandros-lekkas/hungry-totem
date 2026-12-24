@@ -149,7 +149,7 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
     const { players, items } = w();
     const p = any(players);
     const free = p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && p.grip < 0 && p.under <= 0 && p.snared <= 0 && p.pose !== Pose.climb;
-    const set = (q: Player, at: Vec2, high?: number) => Object.assign(q, { x: at.x, z: at.z, y: floorAt(at.x, at.z, high ?? landHeight(at.x, at.z) + 0.5, 0.3).y, vx: 0, vy: 0, vz: 0, grounded: true });
+    const set = (q: Player, at: Vec2, high?: number) => Object.assign(q, { x: at.x, z: at.z, y: floorAt(at.x, at.z, high ?? landHeight(at.x, at.z) + 0.5, 0.3).y, vx: 0, vy: 0, vz: 0, grounded: true, pose: Pose.stand, poseTime: 0 });
     const pick = rng();
     if (pick < 0.4 && free) {
       // A long walk.
@@ -203,7 +203,7 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
   // --- The judge ---
 
   const judge = () => {
-    const { players, items, props, phase } = w();
+    const { players, items, props, phase, twist } = w();
     for (const p of players) {
       for (const [key, v] of Object.entries(p)) if (typeof v === 'number' && !Number.isFinite(v)) fault(`${key} is ${v}`, p.name);
       const who = `${p.name} ${p.role} ${p.status} ${near(p)} y ${p.y.toFixed(1)}`;
@@ -213,14 +213,16 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
       if (p.carry >= 0 && p.grip >= 0) fault('hands twice full', who);
       if (p.hiding >= 0 && (p.status !== 'up' || p.carry >= 0 || p.grip >= 0 || p.limp > 0)) fault('hides, but', `${who} carry ${p.carry} grip ${p.grip} limp ${p.limp}`);
       if (p.hiding >= 0 && players.some((q) => q !== p && q.hiding === p.hiding)) fault('two in one hide', who);
-      if ((p.status === 'down' || p.status === 'ghost') && p.carry >= 0) fault('carries while not on their feet', who);
+      // The totem takes a traitor off the boat with whatever they hold, and the match is over (settle in weight.ts).
+      if ((p.status === 'down' || (p.status === 'ghost' && !(phase === 'over' && p.role === 'traitor'))) && p.carry >= 0) fault('carries while not on their feet', who);
       if (p.status === 'up' && p.hp <= 0) fault('up without a heart', who);
       if (p.hp > 3 && p.status !== 'ghost') fault('too many hearts', who);
       if (p.food > 3 || p.food < 0) fault('food', `${p.food}`);
       const ground = landHeight(p.x, p.z);
       if (ground > -0.3 && (p.status === 'up' || p.status === 'down') && !gripped(p) && p.y < ground - 0.9 && !(p.limp > 0 && p.y > ground - 1.6)) fault('under the ground', `${who} ground ${ground.toFixed(1)}`);
       if (p.y > ground + 40) fault('up in the sky', who);
-      if (p.status !== 'escaped' && inlandAt(p.x, p.z) < -46) fault('out at sea', who);
+      // Whoever rows off still owing the totem is taken by it out there, as the match ends (settle in weight.ts).
+      if (p.status !== 'escaped' && !(phase === 'over' && twist?.name === 'rowboat' && twist.rower === p.id) && inlandAt(p.x, p.z) < -46) fault('out at sea', who);
     }
     if (phase !== 'over' && !players.some((p) => p.role === 'survivor' && p.status === 'up') && phase === 'play') fault('goes on with nobody left');
     for (const i of items) {
