@@ -6,7 +6,7 @@
  * `test/rejoin.test.ts` or `test/twin.test.ts` fail. Dice are thrown anew. What computer players had in mind is forgotten.
  */
 import { Story } from '../story';
-import { Game, IN_BOAT, type World } from './game';
+import { Game, IN_BOAT, MAX_PLAYERS, type World } from './game';
 import { setMovable } from './island';
 import { Physics } from './physics';
 import { cleanShow } from './show';
@@ -65,8 +65,15 @@ export function saveGame(game: Game): Saved {
   return { map: game.world.map, size: game.world.size, parts, table, bodies: game.physics.where() };
 }
 
-/** `chance`: see Game. Throws when the save is broken or from other rules. */
-export function loadGame(saved: Saved, chance?: () => number): Game {
+/** The same sort of thing as a new match has there: rules that find another would throw at every step. Where a new match has nothing yet, anything goes. */
+const alike = (v: unknown, fresh: unknown): boolean => fresh === undefined || fresh === null
+  || (typeof v === typeof fresh && (typeof v !== 'object' || Object.getPrototypeOf(v) === Object.getPrototypeOf(fresh)));
+const check = (row: object, fresh: object, what: string) => {
+  for (const [key, v] of Object.entries(fresh)) if (!alike((row as Row)[key], v)) throw new Error(`the save has no good ${what} ${key}`);
+};
+
+/** `chance`: see Game. `honest`: a last look at the world before anything is built from it. Throws when the save is broken or from other rules. */
+export function loadGame(saved: Saved, chance?: () => number, honest: (world: World) => boolean = () => true): Game {
   const { table } = saved;
   const made: unknown[] = [];
   let known = new Map<string, object>();
@@ -98,13 +105,25 @@ export function loadGame(saved: Saved, chance?: () => number): Game {
     const row = table[(p as [string, number])[1]][1] as Record<string, Plain>;
     return { name: row.name as string, bot: row.bot as boolean, look: row.look as number };
   });
+  if (seats.length > MAX_PLAYERS) throw new Error('the save has too many players');
   const game = new Game(seats, 1, saved.map, chance, saved.size);
+  const { world } = game;
   known = new Map([...machines(game)].map(([machine, name]) => [name, machine]));
   for (const [name, fields] of Object.entries(saved.parts)) {
     const machine = known.get(name) as Row;
-    for (const [key, v] of Object.entries(fields)) if (Object.hasOwn(machine, key)) machine[key] = get(v);
+    for (const [key, v] of Object.entries(fields)) if (Object.hasOwn(machine, key)) {
+      const is = get(v);
+      if (!alike(is, machine[key])) throw new Error(`the save has no good ${name} ${key}`);
+      machine[key] = is;
+    }
   }
   if (game.world.show) game.world.show = cleanShow(game.world.show, seats.length);
+  check(game.world, world, 'world');
+  for (const kind of ['players', 'items', 'props'] as const) for (const row of game.world[kind]) check(row, world[kind][0], kind);
+  if (!honest(game.world)) {
+    game.physics.free();
+    throw new Error('the save is of no match');
+  }
   rebody(game, saved.bodies);
   return game;
 }

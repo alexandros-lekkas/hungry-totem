@@ -11,7 +11,7 @@ import { Turns } from '../sim/turns';
 import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
-import { fits, isIsland, type Info } from './wire';
+import { fits, isHonest, isIsland, type Info } from './wire';
 import { physicsHere, physicsReady } from '../sim/physics';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
@@ -553,8 +553,8 @@ export class Lobby {
     return JSON.stringify(pack);
   }
 
-  /** The match of before the reload goes on once the others are back. The first night begins again. */
-  private revive(resume?: string): boolean {
+  /** The match of before the reload goes on once the others are back. The first night begins again. `seen`: what I saw of it as a guest, for when the pack is no good. */
+  private revive(resume?: string, seen?: GuestSession): boolean {
     if (!resume) return false;
     try {
       const pack = JSON.parse(resume) as Pack;
@@ -573,12 +573,20 @@ export class Lobby {
       this.taught = pack.taught && (!!pack.match || !!pack.over);
       // The room goes on, and the next match keeps to whose turn it is.
       if (pack.over) return this.missing.clear(), false;
-      if (pack.match) this.run(loadGame(pack.match.game, chance), this.places.get(this.key) ?? 0, pack.match.id, true);
+      if (pack.match) this.run(loadGame(pack.match.game, chance, isHonest), this.places.get(this.key) ?? 0, pack.match.id, true);
       else this.begin = setTimeout(() => this.start(this.total, true), this.missing.size ? 4000 : 0) as unknown as number;
       if (pack.match) return true;
     } catch (error) {
       console.warn('The match before could not be opened.', error);
       this.host = undefined;
+      // Better a match guessed from what I saw than a picture that stands still.
+      if (seen && !seen.world.lesson && seen.world.phase !== 'over') {
+        this.places = new Map([[this.key, seen.me]]);
+        this.late.clear();
+        this.missing.clear();
+        this.run(guessGame(seen.world, chance), seen.me, seen.match, false);
+        return true;
+      }
     }
     return false;
   }
@@ -755,6 +763,7 @@ export class Lobby {
     clearTimeout(this.successor);
     clearTimeout(this.seeker);
     clearTimeout(this.watcher);
+    const seen = this.guest;
     this.hosting = true;
     this.looking = false;
     this.awaited = '';
@@ -767,7 +776,7 @@ export class Lobby {
     if (this.near.size && this.link.lead) this.link.lead();
     else this.call();
     this.on.moved?.(true);
-    this.revive(pack);
+    this.revive(pack, seen);
     // Or nobody would build the next island while they wait, and the next match would begin with a page that stands still.
     this.plan ??= [this.total, !this.taught];
     this.term += more;

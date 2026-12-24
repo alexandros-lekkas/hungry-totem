@@ -537,3 +537,12 @@ export class Loud {
 
 /** Is someone or something else moving this body? Then its own keys say nothing about where it is. */
 export const isLoose = (p: Mover) => p.limp > 0 || (p.heldBy >= 0 && p.status === 'down');
+
+/** For a match handed over whole: what a guest would not believe, no new host runs. */
+export function isHonest(world: World): boolean {
+  const info = JSON.parse(JSON.stringify(packInfo(world)));
+  const all = [...world.players, ...world.items, ...world.props];
+  if (!fits(info) || !cleanInfo(info) || all.some((o) => Number.isNaN(o.x + o.y + o.z))) return false;
+  for (const o of all) keepIn(o, ['x', 'y', 'z'], MOST_FAR);
+  return true;
+}
