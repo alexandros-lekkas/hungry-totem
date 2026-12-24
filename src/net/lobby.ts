@@ -609,7 +609,11 @@ export class Lobby {
     this.missing.delete(key);
     if (host.paused && !this.missing.size) this.goOn();
     this.left.delete(key);
-    if (old === seat) return this.announce();
+    if (old === seat) {
+      this.announce();
+      // Somebody new may have waited for this. Who is back only for a moment must not keep them waiting for another minute.
+      return this.seatWaiting();
+    }
     for (const [other, taken] of this.places) if (taken === seat) {
       this.left.delete(other);
       this.places.delete(other);
@@ -621,6 +625,11 @@ export class Lobby {
     this.late.add(key);
     this.taste(peer);
     this.announce();
+  }
+
+  /** A body for everybody here who has none, if there is one. */
+  private seatWaiting(): void {
+    if (this.running) for (const [peer, { key, member }] of [...this.guests]) if (!this.places.has(key)) this.seatLate(peer, key, member.name);
   }
 
   /** Until when a place is kept for whoever has just gone, by key. */
@@ -717,7 +726,7 @@ export class Lobby {
     this.on.keep?.(pack);
     if (pack) void this.entrust(pack);
     // A body may have become free for whoever found none.
-    if (host && this.running) for (const [peer, { key, member }] of [...this.guests]) if (!this.places.has(key)) this.seatLate(peer, key, member.name);
+    this.seatWaiting();
     if (host && (String(host.away) !== String(this.away) || this.ended === this.running)) this.announce();
     this.ended = !this.running;
     this.keeper = setTimeout(() => this.keepUp(), KEEP_EVERY) as unknown as number;
