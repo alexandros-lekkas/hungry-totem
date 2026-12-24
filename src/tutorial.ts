@@ -7,6 +7,7 @@ import { note } from './note';
 import './tutorial.css';
 import { face, icon } from './hud-icons';
 import { safe } from './safe';
+import { onPress } from './still';
 import { capOf, type Deed } from './settings';
 import { icon as button } from './ui';
 import { HostSession, type Session } from './net/session';
@@ -91,7 +92,7 @@ export class Tutorial {
     Object.assign(this, { sign, wait, offer, skip });
     [this.sign, this.wait, this.offer, this.skip] = [sign, wait, offer, skip];
     document.getElementById('hud')!.append(this.box);
-    skip.addEventListener('click', () => this.leave());
+    onPress(skip as HTMLButtonElement, () => this.leave());
     addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat && !this.box.hidden && document.getElementById('pause')!.hidden) this.leave(); });
     for (const b of offer.querySelectorAll('button')) {
       if (!touch) b.prepend(Object.assign(document.createElement('kbd'), { innerHTML: capOf(b.dataset.key as Deed, button) }));

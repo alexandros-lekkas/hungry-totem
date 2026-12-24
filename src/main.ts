@@ -517,6 +517,7 @@ function draw(now: number): void {
   last = now;
   if (!loading) run(now);
   drawnAt = now;
+  controls.fingers?.among(!!lobby);
   const time = now / 1000;
   away.update(lobby, playing && !finished && !loading ? session : undefined, time);
   if (!session || loading) {

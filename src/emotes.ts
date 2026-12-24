@@ -3,7 +3,7 @@
  * room you tap one. In the room and on the results the emote goes through the lobby, in a match with your keys.
  * What the emotes do is in sim/emotes.ts, how they look in render/emotes.ts.
  */
-import { hide } from './still';
+import { hide, onPress } from './still';
 import './emotes.css';
 import type { Controls } from './input';
 import { meant } from './settings';
@@ -38,7 +38,7 @@ export class Emoting {
       const b = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1 });
       b.ariaLabel = NAMES[i];
       b.append(document.createElement('span'));
-      b.onclick = () => this.close(i + 1);
+      onPress(b, () => this.close(i + 1));
       this.ring.push(b);
     }
     box.append(this.dot, ...this.ring);

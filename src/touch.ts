@@ -2,7 +2,7 @@
  * Phone controls. The left thumb gets a stick wherever it lands, the right thumb looks around and has one big button
  * that turns into whatever can be done now. It presses the same keys as everything else, so the game knows no difference.
  */
-import { hide, mark } from './still';
+import { hide, mark, stayed } from './still';
 import './touch.css';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
@@ -86,6 +86,8 @@ export class Touch {
   private calmUntil = 0;
   private awake?: WakeLockSentinel;
   private playing = false;
+  /** In a room with friends, match or not. */
+  private company = false;
   /** Before a lock the buttons make room for it. */
   private aside = false;
   /** Still waiting for full screen. */
@@ -113,21 +115,24 @@ export class Touch {
     this.lamp.dataset.key = 'KeyL';
     document.getElementById('hud')!.append(this.box);
     for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
-    this.pause.addEventListener('pointerup', () => { if (this.playing) this.hands.unlock(); });
+    // A look around may begin there.
+    this.pause.addEventListener('pointerdown', (e) => { if (this.hands.active && this.look.id < 0) this.aim(e, 9); });
+    this.pause.addEventListener('pointerup', (e) => { if (this.playing && stayed(this.pause, e)) this.hands.unlock(); });
     canvas.addEventListener('pointerdown', (e) => this.land(e));
     addEventListener('pointermove', (e) => this.move(e));
     addEventListener('pointerup', (e) => this.leave(e, true));
     addEventListener('pointercancel', (e) => this.leave(e, false));
-    // Turning the phone lets go. A browser bar that comes or goes only changes the height, and must not stop a run.
-    let wide = innerWidth;
+    // Turning the phone lets go. Bars that come or go, below or at the side, must not stop a run.
+    const upright = () => innerHeight > innerWidth;
+    let was = upright();
     addEventListener('resize', () => {
-      if (innerWidth === wide) return;
-      wide = innerWidth;
+      if (upright() === was) return;
+      was = upright();
       this.rest();
     });
     document.addEventListener('visibilitychange', () => {
-      if (!this.playing) return;
-      if (document.hidden) this.hands.unlock();
+      if (!this.playing && !this.company) return;
+      if (document.hidden) { if (this.playing) this.hands.unlock(); }
       // The lock on the screen went when the page did.
       else {
         this.awake = undefined;
@@ -173,6 +178,18 @@ export class Touch {
   stop(): void {
     this.playing = this.small = false;
     this.rest();
+    this.mayDim();
+  }
+
+  /** While friends wait for each other nobody touches the screen, and a phone that goes dark drops out of the room. */
+  among(friends: boolean): void {
+    if (friends === this.company) return;
+    this.company = friends;
+    if (friends) void this.stayAwake();
+    else this.mayDim();
+  }
+  private mayDim(): void {
+    if (this.playing || this.company) return;
     void this.awake?.release().catch(() => undefined);
     this.awake = undefined;
   }
@@ -180,7 +197,7 @@ export class Touch {
   private async stayAwake(): Promise<void> {
     try {
       const lock = await navigator.wakeLock?.request('screen');
-      if (this.playing && !this.awake) this.awake = lock;
+      if ((this.playing || this.company) && !this.awake) this.awake = lock;
       else await lock?.release();
     } catch { /* Low battery, or an old phone. */ }
   }

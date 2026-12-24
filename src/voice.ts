@@ -4,7 +4,7 @@
  * Whoever speaks decides who gets it. Nothing at all is sent to someone too far away to hear, and nothing
  * from the dead to the living, so a changed game cannot listen in. The listener checks the same rules again.
  */
-import { hide } from './still';
+import { hide, onPress } from './still';
 import './voice.css';
 import type { Room } from 'trystero';
 import { capOf, follow, meant, settings } from './settings';
@@ -305,7 +305,7 @@ export class Voice {
     byId('quit')?.before(this.list);
     byId('hud')?.append(this.signs);
     document.body.append(this.badge);
-    this.badge.onclick = () => { if (this.waking) return; if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); };
+    onPress(this.badge, () => { if (this.waking) return; if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); });
     // Phones have no key to hold down, so they hold the picture.
     this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
     this.badge.onpointerup = this.badge.onpointercancel = this.badge.onlostpointercapture = () => this.talk(false);

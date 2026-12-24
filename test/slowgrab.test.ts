@@ -16,6 +16,7 @@ const made: Part[] = [];
 Object.assign(document, { createElement: () => { made.push(part()); return made.at(-1); }, getElementById: part, addEventListener() {} });
 vi.stubGlobal('addEventListener', () => undefined);
 vi.stubGlobal('innerWidth', 800);
+vi.stubGlobal('innerHeight', 400);
 const { Touch } = await import('../src/touch');
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
 afterEach(() => void vi.useRealTimers());
