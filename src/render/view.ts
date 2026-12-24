@@ -40,6 +40,8 @@ import { leaving } from './firstperson';
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
 const AWAY = new THREE.Vector3();
+/** Seconds somebody may keep their pose unseen or far off. */
+const RESTED = 0.101;
 const BACK = new THREE.Quaternion();
 const NIGHT = new THREE.Color('#324660').multiplyScalar(0.68 / EXPOSURE);
 const BLOOD = new THREE.Color('#33212f').multiplyScalar(0.6 / EXPOSURE);
@@ -433,7 +435,7 @@ export class View {
       if (!finale.play(i, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
-        person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood);
+        person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       this.late[i] = { dt: 0, n: 0, x: p.x, y: p.y, z: p.z };
@@ -528,7 +530,7 @@ export class View {
   /** For weak machines: nobody sees that people out of view, or small in the distance, keep their pose for a picture or two. True while this one does. */
   private rests(p: World['players'][number], i: number, dt: number): boolean {
     const late = this.late[i];
-    if (!late || p.status !== 'up' || p.limp > 0 || p.pose === Pose.swim || (p.guise ?? -1) >= 0 || late.dt + dt > 0.05) return false;
+    if (!late || p.status !== 'up' || p.limp > 0 || p.pose === Pose.swim || (p.guise ?? -1) >= 0) return false;
     const { position: eye, quaternion, projectionMatrix } = this.camera;
     const at = AWAY.set(p.x - eye.x, p.y + 1 - eye.y, p.z - eye.z);
     const far = at.length();
@@ -536,9 +538,18 @@ export class View {
     // Wide enough for the longest arm and weapon.
     const shows = at.z < 3 && Math.abs(at.x) < Math.max(0, -at.z) / projectionMatrix.elements[0] + 3.5;
     const step = AWAY.set(p.x - late.x, p.y - late.y, p.z - late.z);
-    if (shows ? far < 16 || late.n >= 1 || step.lengthSq() > 1 : late.n >= 2) return false;
-    if (shows) for (const o of [this.people[i].root, this.lanterns[i]]) o.position.add(step);
-    this.late[i] = { dt: late.dt + dt, n: late.n + 1, x: p.x, y: p.y, z: p.z };
+    const since = late.dt + dt;
+    // In view the feet slide along for that one picture: the slower the machine, the further off it has to be. Close behind you their steps are heard, so they keep better time.
+    if (step.lengthSq() > 1 || (shows ? late.n >= 1 || far < 16 || far < 480 * since || since > RESTED : since > (far < 16 && late.n ? 0.07 : RESTED))) return false;
+    const person = this.people[i];
+    person.root.position.add(step);
+    person.handAt.add(step);
+    this.lanterns[i].position.add(step);
+    late.dt = since;
+    late.n++;
+    late.x = p.x;
+    late.y = p.y;
+    late.z = p.z;
     return true;
   }
 

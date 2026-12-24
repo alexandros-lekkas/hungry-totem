@@ -223,9 +223,10 @@ export class Person {
     return true;
   }
 
-  update(p: Player, dt: number, time: number, mood: Mood = CALM): void {
+  /** `most`: the longest step it takes, more for somebody who rested meanwhile. */
+  update(p: Player, dt: number, time: number, mood: Mood = CALM, most = 0.05): void {
     this.fit();
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, most);
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.
       if (this.sneak >= 0) this.out = -0.05;
