@@ -41,7 +41,10 @@ export const RELAYS = [
   'wss://relay.snort.social', 'wss://nostrelay.circum.space', 'wss://nostr.sathoarder.com', 'wss://nostr.hifish.org',
   'wss://nostr.azzamo.net', 'wss://relay.minibolt.info', 'wss://relay.primal.net', 'wss://relay.mostro.network',
 ];
-/** Raise the number when a message changes shape or a number gives another island, so old tabs do not join new rooms. */
+/**
+ * Pages with another name never meet. So leave it when the game changes: `BUILD` keeps other versions out of a match already, and
+ * then the old page hears of it and gets the new one. Raise the number only when `hello`, `old` or the proof change shape.
+ */
 export const APP = 'hungry-totem.aflekkas.com/15';
 
 /** Bigger than any honest message. */

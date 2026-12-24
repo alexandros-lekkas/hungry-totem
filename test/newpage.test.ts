@@ -1,6 +1,6 @@
 /** Two versions of the game in one room, as right after a release. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LinkEvents } from '../src/net/link';
+import { APP, type LinkEvents } from '../src/net/link';
 import { Lobby, type LobbyEvents } from '../src/net/lobby';
 import { busy, goTo, lost, otherPage } from '../src/net/newpage';
 import { FakeNet } from './fakenet';
@@ -27,6 +27,9 @@ describe('a friend with another version', () => {
     return link;
   };
 
+  it('can be met at all: a new number here would leave every open page alone in a room of its own, without a word', () => {
+    expect(APP).toBe('hungry-totem.aflekkas.com/15');
+  });
   it('stays in the room, and is in as soon as the host has the new page', () => {
     const net = new FakeNet();
     const old = elder(net);
