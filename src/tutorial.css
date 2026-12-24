@@ -53,7 +53,7 @@
 #night .offer kbd { position: absolute; left: -14px; top: -16px; }
 
 /* What this is, always, beside the way out of it. */
-#night .school { position: absolute; right: max(26px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 16px; }
+#night .school { position: absolute; right: max(26px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 #night .skip { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 24px; pointer-events: auto; }
 #hud #night .skip kbd { min-width: 0; height: 38px; padding: 0 10px 5px; font-size: 18px; border-image-width: 16px 15px 19px 15px; }
 #night .skip.guest { pointer-events: none; background: none; border: 0; border-image: none; box-shadow: none; padding: 0; font-size: 19px; opacity: 0.85; }
@@ -63,19 +63,17 @@
 @media (orientation: portrait) { .fingers #night .offer { left: 50%; top: 33%; } }
 .fingers #night .offer button { width: 150px; font-size: 20px; }
 .fingers #hud #night .offer svg { width: 70px; height: 70px; }
-.fingers #night .school { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); gap: 10px; }
+.fingers #night .school { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); }
 .fingers #night .skip { min-height: 50px; font-size: 20px; }
 /* Skip stands where the map will be, pause under it. What has no lesson waits for the real night. */
 .fingers #hud[data-night] #top { top: calc(max(10px, env(safe-area-inset-top)) + 158px); }
 .fingers #hud[data-night] #thumbs :is(.lamp, .say) { display: none; }
-.fingers #hud[data-night] #thumbs .stop { right: max(12px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 62px); }
+.fingers #hud[data-night] #thumbs .stop { right: max(12px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
 .fingers #hud:is([data-night=walk], [data-night=run], [data-night=lantern]) #thumbs :is(.act:not([data-tone=gold]), .jump) { opacity: 0; pointer-events: none; }
 .fingers #hud[data-night=gift] #thumbs button:not(.stop) { display: none; }
 
-@media (max-aspect-ratio: 8/10) {
-  .fingers #night .school { flex-direction: column; align-items: flex-end; gap: 4px; }
-  .fingers #hud[data-night] #thumbs .stop { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
-}
+/* In a narrow window with a mouse the totem's words end before Skip. */
+@media (min-width: 701px) and (max-width: 1000px) { body:not(.fingers) #hud[data-night] #top { right: calc(var(--right) + 214px); } }
 
 @media (prefers-reduced-motion: no-preference) {
   #night .thing.near > div, #night .thing.stuck > div, .fingers #hud[data-night] #thumbs .act[data-tone=gold] { animation: night-beat 0.9s ease-in-out infinite; }
