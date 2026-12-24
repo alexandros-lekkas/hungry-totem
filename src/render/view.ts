@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
+import { calling } from './calling';
 import { GONE, IN_BOAT, ON_GROUND, isPart, type Player, type World } from '../sim/game';
-import { CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
+import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
 import { gunSparks } from './musket';
@@ -143,6 +144,8 @@ export class View {
   private fit: Fit;
   private busy = 0;
   private glare: Glow[] = [];
+  /** How often the boat has called. */
+  private turn = 0;
   private dread = 0;
   private strain = 1;
   /** How far your own flame shrinks from the killer. */
@@ -531,7 +534,7 @@ export class View {
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
-    this.placeLights(world, me, time);
+    this.placeLights(world, me, time, dt);
 
     if (this.still) {
       const { from, to, fov = 50 } = this.still;
@@ -827,7 +830,7 @@ export class View {
     if (v.z < 0.01 && !keep) v.z = 0;
   }
 
-  private placeLights(world: World, me: number, time: number): void {
+  private placeLights(world: World, me: number, time: number, dt: number): void {
     const { finale } = this;
     const centre = finale.on ? finale.focus : world.players[me] ?? CAMP;
     const y = Math.max(finale.on ? 0 : -99, landHeight(centre.x, centre.z));
@@ -907,12 +910,21 @@ export class View {
     // First what shows people the way: the boat, and signs over parts nearby.
     // For the killer: the people.
     const hunts = world.players[me]?.role === 'killer';
-    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : 9), ...(this.vaults?.glows ?? []), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
+    // The boat needs a place of its own among the glows. There is room for ten.
+    const goes = world.sailing > 0 && world.phase === 'play' && !finale.on;
+    const room = goes ? 8 : 9;
+    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : room), ...(this.vaults?.glows ?? []), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
     const far2 = [...LAMPS.map((l) => ({ ...l, power: 1.4 * (l.power ?? 10) })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
     // Always the same number, or a sign that comes or goes would switch a lamp. Whatever is next to be left out has faded by then.
-    const most = Math.max(0, Math.min(6, 9 - signs.length));
+    const most = Math.max(0, Math.min(6, room - signs.length));
     const edge = Math.min(75, far2[most]?.d ?? 75);
     this.glare = [...signs, ...far2.slice(0, most).map((s) => ({ x: s.x, y: s.y, z: s.z, color: WARM, tight: 0.6, power: s.power * 0.0008 * Math.min(1, (75 - s.d) / 20) * Math.min(1, (edge - s.d) / Math.min(8, edge * 0.25)) * Math.min(1, 0.15 + s.d / 5) }))];
+    // The engine runs: seen in the mist from far off. Faster as time runs out, never twice a second, and faint when you stand beside it.
+    if (goes) {
+      const hurry = 1 - Math.min(1, world.sailing / 25);
+      this.turn += dt * (0.45 + 1.2 * hurry);
+      this.glare.push({ x: BOAT.x, y: 4, z: BOAT.z, color: WARM, tight: 0.07, power: calling(this.turn, hurry) * Math.min(1, Math.hypot(BOAT.x - cam.x, BOAT.z - cam.z) / 30) });
+    }
     // The volcano shows red through the mist from anywhere, to find your way by.
     if (LAVA) this.glare.push({ x: LAVA.x, y: LAVA.y + 3, z: LAVA.z, color: EMBER, tight: 0.07, power: 0.05 * Math.min(1, Math.max(0, (Math.hypot(LAVA.x - cam.x, LAVA.z - cam.z) - 22) / 40)) * (1 + this.red * 0.6 + Math.sin(time * 0.7) * 0.12) });
   }
