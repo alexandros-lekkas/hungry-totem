@@ -203,6 +203,8 @@ const start = async (host, guests) => {
   const t = Date.now();
   await host.p.evaluate(() => document.querySelector('#start').click());
   for (const g of guests) await until(g.p, () => window.game().session?.world.players.length && window.game().view.ready, null, 90000).catch(async () => say(false, `${g.name} did not start`, await state(g)));
+  // Ready is not in yet: behind the loading picture a friend's match stands still, and would seem to race when they come in.
+  for (const g of guests) await until(g.p, () => window.game().session.world.time > 0.5, null, 90000).catch(async () => say(false, `${g.name} stays behind the loading picture`, await state(g)));
   console.log('     everyone is on the island after', Date.now() - t, 'ms');
 };
 /** Skips the opening, and puts the killer to sleep. He is one of the people, but one who sleeps cannot walk: so it becomes a computer player's part, if there is one. */

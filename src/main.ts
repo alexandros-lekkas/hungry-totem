@@ -32,6 +32,7 @@ import { Deck, askedNight, card } from './deck';
 import { begun, booming, escaping, hardAsked, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
+import { Pace } from './pace';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
 import { Tutorial } from './tutorial';
 import { Naming } from './naming';
@@ -98,7 +99,7 @@ let finished = false;
 let loading = false;
 let practiceRole: Role = 'survivor';
 let clock = performance.now();
-let owed = 0;
+const pace = new Pace();
 /** Voice chat. It looks after itself, buttons included. */
 const voice = new Voice({
   around: () => ({ lobby, session, loading, playing: playing && !finished }),
@@ -466,15 +467,11 @@ function run(now: number): void {
   const alone = !lobby && playing && !finished && !loading && !$('pause').hidden;
   const begun = performance.now();
   const passed = (now - clock) / 1000;
-  // A host's page that stopped for a moment makes up for it over the next pictures, a few steps more in each. Otherwise the match would run slow for all.
-  const crowd = !loading && !!(session as HostSession | undefined)?.crowd;
-  owed = Math.min(owed + passed, crowd ? 1 : 0.25);
-  let most = crowd ? Math.min(15, Math.ceil(passed / TICK) + 3) : 15;
+  pace.pass(passed, !loading && !!(session as HostSession | undefined)?.crowd);
   clock = now;
-  if (studio.still || waiting.reading || (alone && still > 30)) owed = 0;
+  if (studio.still || waiting.reading || (alone && still > 30)) pace.forget();
   // Behind the loading picture the match may fall behind, but the page may not stand still.
-  while (owed >= TICK && most-- > 0 && !(loading && performance.now() - begun > 8)) {
-    owed -= TICK;
+  while (!(loading && performance.now() - begun > 8) && pace.step()) {
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     input.here = playing && !loading && !document.hidden;
     if (session && playing && !finished) interact.press(input, session.world, session.me);
@@ -524,7 +521,7 @@ function draw(now: number): void {
     return;
   }
   if (reel.step(now)) return;
-  session.frame(Math.min(1, Math.max(0, owed + Math.min(0, now - clock) / 1000) / TICK), now);
+  session.frame(Math.min(1, Math.max(0, pace.owed + Math.min(0, now - clock) / 1000) / TICK), now);
   if (ending?.step(now)) return;
   const { world, me } = session;
   const seen = asSeen(world, me);
