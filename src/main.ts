@@ -8,7 +8,7 @@ import { $, Hud } from './hud';
 import { Emoting } from './emotes';
 import { Controls } from './input';
 import { Lobby, cleanCode, codeReady, fillWithBots, newCode, type Member } from './net/lobby';
-import { HostSession, type Session } from './net/session';
+import { GuestSession, HostSession, type Session } from './net/session';
 import { Reactions } from './react';
 import { Portrait } from './render/portrait';
 import { lookKey } from './render/person';
@@ -548,7 +548,7 @@ function draw(now: number): void {
     const face = settings.faces ? reactions.update(seen.signs, me, time, dt, !$('pause').hidden || !$('card').hidden || $('hud').matches('.mapped, .opening')) : undefined;
     const whose = face && world.players[face.who];
     portrait.update(face, whose ? lookKey({ role: 'survivor', look: whose.look }, world.killerLook) : '', face?.who === me, dt, time, face && face.who !== me ? hud.portrait(face.who) : undefined);
-    controls.fingers?.update(world, me);
+    controls.fingers?.update(world, me, session instanceof GuestSession ? session.trip : 0);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
       sound.wild(view.creatures.animals, view.touchables.people);

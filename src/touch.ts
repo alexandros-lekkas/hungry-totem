@@ -329,14 +329,16 @@ export class Touch {
     b.classList.toggle('hold', !!deed.hold);
   }
 
-  update(world: World, me: number): void {
+  /** `trip`: milliseconds until the host has answered a key. */
+  update(world: World, me: number, trip = 0): void {
     const p = world.players[me];
     if (!p) return;
     const now = performance.now();
     this.feelIt(world, p);
     const up = p.status === 'up' && p.hiding < 0;
     const mayAct = world.phase === 'play' && p.limp <= 0 && !(p.role === 'killer' && world.killerWait > 0);
-    if (this.gripping && p.grip < 0 && now - this.gripFrom > 350) this.drop();
+    // Letting go before the host's answer is here would throw whom he has just picked up.
+    if (this.gripping && p.grip < 0 && now - this.gripFrom > Math.max(350, trip + 150)) this.drop();
 
     const prey = this.prey(world, p);
     const deed = mayAct ? this.best(world, p, prey) : undefined;
