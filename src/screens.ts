@@ -85,12 +85,20 @@ function anywhere(want: Box, taken: Box[]): Box {
   return best;
 }
 
+/** When the mouse last moved, for whoever has one. */
+let moved = -9999;
+if (typeof addEventListener === 'function') addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') moved = performance.now(); });
+/** Where each one hangs. */
+const hung = new WeakMap<HTMLElement, Box>();
+/** Somebody is about to press this one: it does not move away under the mouse. A mouse left lying there holds nothing. */
+const aimed = (row: HTMLElement | undefined): boolean => !!row && hung.has(row) && performance.now() - moved < 1200 && row.matches(':hover');
+
 /** Hang each sign over its head, inside the screen, never on a button and never one on top of another. */
 export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): void {
-  const taken = [...controls()];
+  const taken = [...controls(), ...rows.filter(aimed).map((row) => hung.get(row!)!)];
   // The furthest first, over their heads: whoever stands in front of them has free ground at the feet.
   spots.map((s, i) => ({ s, row: rows[i] })).sort((a, b) => a.s.feet - b.s.feet).forEach(({ s, row }) => {
-    if (!row) return;
+    if (!row || aimed(row)) return;
     const [w, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
     const at = ({ aside, up }: (typeof PLACES)[number]) => ({ x: Math.min(safe.right - w * 0.56 - 4, Math.max(safe.left + w * 0.56 + 4, s.x + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
     const free = (p: (typeof PLACES)[number], air: number) => {
@@ -104,6 +112,7 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
     if (place) kept.set(row, place);
     const { x, y } = place ? at(place) : anywhere(at(PLACES[0]), taken);
     taken.push({ x, y, w, h });
+    hung.set(row, { x, y, w, h });
     row.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     // Every sign points to its owner.
     mark(row, 'points', y - h > s.y ? 'up' : 'down');

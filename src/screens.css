@@ -81,7 +81,7 @@ h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-
 :where(#self, .signs) .sign.sign { position: relative; width: auto; height: 42px; will-change: auto; }
 #self { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 0.4s; }
 /* From the first moment: the photograph has you in it already. */
-body:is([data-stage=menu], [data-stage=lobby]) #self, body:has(#home:not([hidden])) #self[style*=translate] { opacity: 1; }
+body:is([data-stage=menu], [data-stage=lobby]) #self, body:not([data-stage=end]):has(:is(#home, #lobby):not([hidden])) #self[style*=translate] { opacity: 1; }
 #self .btn { width: 48px; height: 48px; --icon: 24px; font-size: 22px; }
 :is(#name, #rename) { position: relative; z-index: 1; field-sizing: content; min-width: 104px; max-width: 300px; height: 50px; padding: 0 34px 1px 26px; font-size: calc(24px * var(--fit, 1)); text-align: center; cursor: text; }
 /* The stub of a pencil: this one is for writing on. */
@@ -90,7 +90,7 @@ body:is([data-stage=menu], [data-stage=lobby]) #self, body:has(#home:not([hidden
 #call[hidden], #members .mine { display: none; }
 /* Low windows: beside the post, there is no room on top of it. */
 @media (max-height: 640px) and (min-aspect-ratio: 11/10) { #call { position: fixed; left: calc(var(--l) + var(--w) + 24px); top: var(--t); margin: 0; } }
-:is(#self label, #call)::after { content: ''; position: absolute; z-index: 1; right: 11px; top: 11px; width: 20px; height: 24px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-13 -14 26 28'%3E%3Cg transform='rotate(40)'%3E%3Cpath d='M-4.2-12L3.6-12.6 4-1 4.3 5.400.4 12.500-3.800 5.600z' fill='%23a8452c'/%3E%3Cpath d='M-3.800 5.600L4.300 5.400.4 12.500z' fill='%23d9bd8c'/%3E%3Cpath d='M-1.200 9.800L2 9.700.4 12.500z' fill='%23241712'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+:is(#self label, #call, #called)::after { content: ''; position: absolute; z-index: 1; right: 11px; top: 11px; width: 20px; height: 24px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-13 -14 26 28'%3E%3Cg transform='rotate(40)'%3E%3Cpath d='M-4.2-12L3.6-12.6 4-1 4.3 5.400.4 12.500-3.800 5.600z' fill='%23a8452c'/%3E%3Cpath d='M-3.800 5.600L4.300 5.400.4 12.500z' fill='%23d9bd8c'/%3E%3Cpath d='M-1.200 9.800L2 9.700.4 12.500z' fill='%23241712'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
 :is(#name, #rename)::placeholder { color: var(--ui-ink); opacity: 0.8; }
 :is(#name, #rename):hover { filter: brightness(1.08); }
 :is(#name, #rename):focus-visible { outline: none; filter: drop-shadow(2px 0 0 #fff3d6) drop-shadow(-2px 0 0 #fff3d6) drop-shadow(0 2px 0 #fff3d6) drop-shadow(0 -2px 0 #fff3d6); }
@@ -144,6 +144,19 @@ body:has(#menu:not([hidden])) #mic { display: none; }
 /* Nobody stays Tourist by accident. */
 #self.asks #name { filter: drop-shadow(2px 0 0 var(--ui-lamp)) drop-shadow(-2px 0 0 var(--ui-lamp)) drop-shadow(0 2px 0 var(--ui-lamp)) drop-shadow(0 -2px 0 var(--ui-lamp)); }
 #self.asks #name::placeholder { opacity: 1; }
+/* You have just come in: here your name is written. Larger than any other, and lit. */
+#self.opens { z-index: 2; }
+.opens :is(#name, #rename) { height: 68px; min-width: 190px; max-width: 380px; padding: 0 48px 1px 36px; font-size: calc(34px * var(--fit, 1)); caret-color: #241712; filter: brightness(1.12) drop-shadow(2px 0 0 #fff3d6) drop-shadow(-2px 0 0 #fff3d6) drop-shadow(0 2px 0 #fff3d6) drop-shadow(0 -2px 0 #fff3d6); }
+:is(#self.opens label, #call.opens)::after { right: 16px; top: 16px; width: 27px; height: 32px; }
+:is(#name, #rename)::selection { background: #a8452c; color: #fff3d6; }
+/* Put into a running match: what they call you, and the way to change it. */
+#called { position: fixed; z-index: 3; left: 24px; bottom: 190px; display: flex; align-items: center; gap: 10px; padding: 0; background: none; border: 0; box-shadow: none; pointer-events: none; }
+#called[hidden] { display: none; }
+#called .sign { position: relative; height: 50px; padding: 0 40px 1px 26px; font-size: 24px; will-change: auto; }
+#called .key { min-width: 48px; height: 46px; font-size: 20px; color: var(--ui-paper); }
+/* Not while somebody is after you. */
+body:has(.chased) #called { visibility: hidden; }
+.fingers #called { pointer-events: auto; }
 .signs > [data-points=up] .sign::before { top: -9px; rotate: 180deg; }
 .signs > [data-points=up] .tab ~ .sign::before { display: none; }
 .speaks .sign { filter: brightness(1.15) drop-shadow(2px 0 0 var(--ui-moss)) drop-shadow(-2px 0 0 var(--ui-moss)) drop-shadow(0 2px 0 var(--ui-moss)) drop-shadow(0 -2px 0 var(--ui-moss)); }
@@ -221,6 +234,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #self .btn { width: 44px; height: 44px; --icon: 22px; }
   :is(#name, #rename) { height: 44px; min-width: 84px; max-width: 240px; padding: 0 29px 1px 21px; font-size: calc(20px * var(--fit, 1)); }
   :is(#self label, #call)::after { right: 8px; top: 9px; width: 18px; height: 22px; }
+  .opens :is(#name, #rename) { height: 56px; min-width: 130px; max-width: 250px; padding: 0 38px 1px 28px; font-size: calc(27px * var(--fit, 1)); }
+  :is(#self.opens label, #call.opens)::after { right: 12px; top: 13px; width: 22px; height: 27px; }
   #tiles { --size: min(58px, var(--w) / 5.2); }
   #code { --size: min(54px, 6.6vh); }
   #room { align-items: center; }
@@ -232,8 +247,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .out { --h: 56px; }
   #members:has(li:nth-child(3)) .sign { --s: 15px; height: 31px; padding: 0 13px 1px 16px; }
   /* In a crowd your own sign makes way as well. */
-  body[data-stage=lobby]:has(#members li:nth-child(5)) #name:not(:focus) { height: 36px; min-width: 70px; padding: 0 25px 1px 16px; font-size: calc(17px * var(--fit, 1)); }
-  body[data-stage=lobby]:has(#members li:nth-child(5)) #self label:not(:focus-within)::after { top: 6px; right: 6px; width: 16px; height: 19px; }
+  body[data-stage=lobby]:has(#members li:nth-child(5)) #self:not(.opens) #name:not(:focus) { height: 36px; min-width: 70px; padding: 0 25px 1px 16px; font-size: calc(17px * var(--fit, 1)); }
+  body[data-stage=lobby]:has(#members li:nth-child(5)) #self:not(.opens) label:not(:focus-within)::after { top: 6px; right: 6px; width: 16px; height: 19px; }
 }
 /* --- Phones on their side, and other low windows ------------------------------------------------------------------------ */
 @media (max-height: 520px) {
@@ -255,6 +270,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #self .btn { width: 44px; height: 44px; }
   :is(#name, #rename) { height: 42px; font-size: calc(20px * var(--fit, 1)); min-width: 90px; padding: 0 29px 1px 21px; }
   :is(#self label, #call)::after { right: 8px; top: 8px; width: 18px; height: 22px; }
+  .opens :is(#name, #rename) { height: 54px; min-width: 130px; max-width: 240px; padding: 0 38px 1px 28px; font-size: calc(26px * var(--fit, 1)); }
+  :is(#self.opens label, #call.opens)::after { right: 12px; top: 12px; width: 22px; height: 27px; }
   .out { --h: 48px; min-width: 104px; font-size: 20px; }
   /* Everything to press stays on the screen: the pause does not scroll. */
   #choices .named { grid-template-columns: auto auto; gap: 0 12px; font-size: 0; }

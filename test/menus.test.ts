@@ -116,3 +116,23 @@ it('practice does not forget the match with friends that can be gone back to', a
   await press('quit');
   expect(lastRoom()).toBe('MAKER');
 });
+
+it('whoever is put straight into a running match is shown where their name is, whoever waited in the room is not', async () => {
+  const { HostSession } = await import('../src/net/session') as any;
+  const enter = async (code: string, waits: boolean) => {
+    await link(code);
+    // By a link somebody with voice on presses Join first.
+    if (!now.rooms.some((r) => r.code === code)) await press('host');
+    const room = now.rooms.at(-1);
+    if (waits) room.on.members([], false);
+    room.on.members([], true, true);
+    room.on.start(new HostSession());
+    await soon();
+    await soon();
+    return !$('called').hidden;
+  };
+  expect(await enter('ABCDE', false)).toBe(true);
+  await press('quit');
+  $('called').hidden = true;
+  expect(await enter('FGHIJ', true)).toBe(false);
+});

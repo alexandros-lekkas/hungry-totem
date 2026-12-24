@@ -861,11 +861,16 @@ export class Stage {
   /** Where the page hangs name signs, in CSS pixels: over heads (`y`), at the `feet`. In the room, empty places up to `seats` follow. */
   spots(seats = 0): { x: number; y: number; feet: number; id: number }[] {
     if (!this.now) return [];
-    if (this.now === 'menu') {
-      // Your sign hangs there before the 3D does. On an upright screen it lies at your feet, or it would cover the stone.
+    if (this.now === 'menu' || (this.now === 'lobby' && !this.covers)) {
+      // Your sign hangs there before the 3D does, in a room as well: until its picture is there, the one of the home screen stands. On an upright screen it lies at your feet, or it would cover the stone.
       const home = homeOf(innerWidth, innerHeight), low = home.wide < home.high;
       const [x, z] = home.people[0].at, you = this.covers ? this.friends[0]?.p : undefined;
-      if (!you) { this.cut = true; this.frame('menu', false, low, [], 0, 0); }
+      if (!you) {
+        const { cut } = this;
+        this.cut = true;
+        this.frame('menu', false, low, [], 0, 0);
+        this.cut = this.now === 'lobby' && cut;
+      }
       const on = (y: number) => (you ? new THREE.Vector3(you.x, you.y + y, you.z) : this.camp.out(x, y, z)).project(this.camera);
       const [head, feet] = [on(1.76), on(0)].map((v) => ({ x: (v.x / 2 + 0.5) * innerWidth, y: (0.5 - v.y / 2) * innerHeight }));
       return [low ? { x: feet.x, y: feet.y + 68, feet: feet.y + 68, id: 0 } : { ...head, feet: feet.y, id: 0 }];
