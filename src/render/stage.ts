@@ -725,6 +725,7 @@ export class Stage {
   render(dt: number, page: number): boolean {
     const { now } = this;
     if (now === 'end' && this.here) return this.goOn(dt, page);
+    if (!now) this.rest(dt);
     if (!now || !this.loaded) return false;
     const opening = now === 'menu' && !this.opened;
     if (opening) {
@@ -1277,6 +1278,17 @@ export class Stage {
     }
     bits.end();
   }
+
+  /** A match has a moon of its own, so this one's shadow goes after a while. The next picture here makes it anew. Not at once: what the menu began to prepare may still need it. */
+  private rest(dt: number): void {
+    const { shadow } = this.moon;
+    this.gone = shadow.map ? this.gone + dt : 0;
+    if (!shadow.map || this.gone < 10) return;
+    shadow.map.dispose();
+    shadow.map = null;
+    this.gone = this.beat = 0;
+  }
+  private gone = 0;
 
   private draw(time: number): void {
     const { renderer, post } = this.view.tools;
