@@ -98,6 +98,8 @@ export interface LobbyEvents {
   /** `who` in the list of members did something, `seat` in the match that is over. */
   emote?(who: number, seat: number, emote: number): void;
   closed(reason: string): void;
+  /** For whoever hosts: no relay answers, so no friend can come in yet. Or one does again. */
+  cut?(off: boolean): void;
   /** The host's connection dropped. They may come back. */
   waiting?(): void;
   /** For whoever hosts: what `resume` takes after a reload. Nothing when there is no match to go back to. */
@@ -330,6 +332,7 @@ export class Lobby {
         if (this.limit(peer).tossed.ok()) this.host?.receive(peer, message);
       },
       failed: (why) => open() && this.failed(why),
+      back: () => open() && this.on.cut?.(false),
     });
     clearTimeout(this.seeker);
     if (!this.hosting) this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
@@ -367,6 +370,8 @@ export class Lobby {
   private failed(why: 'relays' | 'peer'): void {
     // In a match nobody is sent away: it stands still, or goes on alone, and the line is tried again.
     if (this.hostPeer || this.guests.size || this.host || this.guest || this.alone) return;
+    // My own room stays, however long it takes. I may be in another app, sending the link.
+    if (why === 'relays' && (this.hosting || this.looking)) return this.on.cut?.(true);
     if (why === 'relays') return ++this.cutOff < 2 ? this.call() : this.close(WHY.offline);
     if (this.hosting || this.found || this.blocked) return;
     // It may only have been another guest, or bad luck. Try once more before blaming anybody's network.

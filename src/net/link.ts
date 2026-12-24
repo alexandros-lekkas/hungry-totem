@@ -17,6 +17,8 @@ export interface LinkEvents {
   tossed(peer: string, message: Uint8Array): void;
   /** Nobody can be reached: `relays` when the internet or every relay is down, `peer` when a friend's network refuses. */
   failed(why: 'relays' | 'peer'): void;
+  /** After `relays`: one of them answers now. */
+  back?(): void;
 }
 
 export interface Link {
@@ -133,15 +135,26 @@ export const connect: Connect = (code, hosting, on) => {
     on.left(peerId);
   });
   room.onError((error) => {
-    if (error.code === 'relay-failed') on.failed('relays');
+    if (error.code === 'relay-failed') miss();
     if (error.code === 'peer-connect-failed') on.failed('peer');
   });
 
   // With a new line every relay is asked again, with the right time.
   void setClock(() => { for (const s of Object.values(getRelaySockets())) s?.close(); });
-  const online = setTimeout(() => {
-    if (!Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) on.failed('relays');
-  }, 7000);
+  // The library goes on trying by itself, and at once when the page is seen again.
+  let missed = false;
+  const miss = () => {
+    if (missed) return;
+    missed = true;
+    on.failed('relays');
+  };
+  const look = () => {
+    if (Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) return missed ? on.back?.() : undefined;
+    // First: whoever hears of it may close this line.
+    online = setTimeout(look, 1000);
+    miss();
+  };
+  let online = setTimeout(look, 7000);
 
   // A peer that just left makes a send fail. onPeerLeave deals with that.
   const quietly = (sent: Promise<void>) => void sent.catch(() => undefined);
