@@ -64,24 +64,26 @@ export function slim(g: THREE.BufferGeometry, { far, cast, done }: { far?: numbe
   const position = p instanceof THREE.BufferAttribute && p.itemSize === 3 ? new Float32Array(p.array) : Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent(Math.floor(i / 3), i % 3));
   const { length } = index;
   waiting.set(++count, (lists) => {
-    const total = lists.reduce((sum, l) => sum + l.length, length);
+    const shade = lists.pop()!;
+    // A step that saves next to nothing is not worth having.
+    const worth = lists.map((l, i) => l.length < (i ? lists[i - 1].length : all) * 0.92);
+    const total = lists.reduce((sum, l, i) => sum + (worth[i] ? l.length : 0), length + shade.length);
     const next = p.count > 65535 ? new Uint32Array(total) : new Uint16Array(total);
     // As it is now: the worker has the copy.
     if (g.index) next.set((g.index.array as Uint32Array).subarray(0, length));
     else for (let i = 0; i < length; i++) next[i] = i;
     let at = length;
-    const made = lists.map((l, i) => {
+    const put = (l: Uint32Array, error: number): Cut => {
       next.set(l, at);
       at += l.length;
-      return { from: at - l.length, count: l.length, error: jobs[i].error };
-    });
+      return { from: at - l.length, count: l.length, error };
+    };
     // Takes the old list off the card. The rest goes back up with the next frame that needs it.
     g.dispose();
     g.setIndex(new THREE.BufferAttribute(next, 1));
     g.setDrawRange(from, all);
-    cuts.shade = made.pop();
-    // A step that saves next to nothing is not worth having.
-    cuts.seen = made.filter((m, i) => m.count < (i ? made[i - 1].count : all) * 0.92);
+    cuts.seen = lists.flatMap((l, i) => (worth[i] ? put(l, jobs[i].error) : []));
+    cuts.shade = put(shade, SHADE);
     done?.(cuts, next);
   });
   if (!worker) {

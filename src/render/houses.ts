@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { indoors } from './clay';
 import { roomAt } from '../sim/island';
 import { PLAIN, quality } from './quality';
-import { fits, slim, zoomed } from './thrift';
+import { type Cut, fits, slim, zoomed } from './thrift';
 
 interface Block {
   box: THREE.Box3;
@@ -98,9 +98,10 @@ export class Houses {
       const ready = shifted(list, this.points);
       const block: Block = { box: new THREE.Box3().setFromBufferAttribute(own.attributes.position as THREE.BufferAttribute), first: this.points, lists: [{ list: ready, error: 0 }], shade: ready.subarray(0, part.cast), now: -1, want: 0, lit: false, away: 0 };
       slim(own, { far: part.far, cast: part.cast, done: (cuts, plain) => {
-        const all = shifted(plain, block.first);
-        for (const c of cuts.seen) block.lists.push({ list: all.subarray(c.from, c.from + c.count), error: c.error });
-        if (cuts.shade) block.shade = all.subarray(cuts.shade.from, cuts.shade.from + cuts.shade.count);
+        // Not the full list, which is here already.
+        const part = (c: Cut) => shifted(plain.subarray(c.from, c.from + c.count), block.first);
+        for (const c of cuts.seen) block.lists.push({ list: part(c), error: c.error });
+        if (cuts.shade) block.shade = part(cuts.shade);
         this.stale = true;
       } });
       this.points += old.length;
