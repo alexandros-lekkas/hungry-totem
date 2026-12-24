@@ -24,6 +24,8 @@ import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { Finale } from './finale';
+import { berthOf } from './berth';
+import { Rocking, nearby } from './rocking';
 import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { quality } from './quality';
@@ -393,6 +395,8 @@ export class View {
     for (const person of this.people) if (person?.first) person.jar();
   }
 
+  /** How the boat gives way, knocks and bucks. */
+  readonly rocking = new Rocking();
   /** Once it is over, people act out how it ended. */
   finale = new Finale();
 
@@ -433,7 +437,10 @@ export class View {
     this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
     if (!this.still) finale.shoot(this.camera, time);
     // The boat before the people, who may sit in it.
-    finale.float(this.boat, real, dt, time);
+    this.rocking.step(real, this.boat, dt);
+    finale.float(this.boat, real, dt, time, this.rocking);
+    this.effects.knocks = this.rocking.knocks;
+    if (mine && !hunting && !finale.on && !this.still) for (const k of this.rocking.knocks) this.eye.nudge(k.who === me ? k.force : k.force * 0.7 * nearby(mine, k.at, 9));
     this.sea.sail(this.boat.position.x, this.boat.position.z, finale.out, finale.rush, undefined, this.boat);
     // One name at a time: of the friend you look at.
     const off = (p: World['players'][number]) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw), Math.cos(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw)));
@@ -457,6 +464,8 @@ export class View {
       // Nothing of the Fisherman is above the water but his eyes. From behind himself he has to know where he is.
       if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
       if (i === me && p.role === 'killer') person.root.position.y -= this.guises.crouch;
+      // It carries whoever stands in it.
+      if (!finale.on && this.rocking.dip && p.grounded && berthOf(p)) person.root.position.y += this.rocking.dip;
       if (p.status === 'ghost' && mine?.status !== 'ghost' && world.phase !== 'over') person.root.visible = false;
       // Somebody goes by another name now.
       if (this.called[i] !== p.name && i !== me) {
@@ -678,12 +687,16 @@ export class View {
       if (isPart(item)) showStuck(obj, item.stuck, time, item.holder === ON_GROUND);
       glow.visible = false;
       const holder = world.players[item.holder];
+      if (item.holder !== IN_BOAT) this.rocking.gone(i, item.holder);
       if (holder) {
         // Hugged to the chest, where everyone can see who has what.
         this.people[item.holder].hold(obj, holder.yaw, item.kind);
         obj.visible = holder.hiding < 0;
       } else if (item.holder === IN_BOAT) {
+        AHEAD.copy(obj.position);
+        turn.copy(obj.quaternion);
         this.finale.stow(slot++, obj);
+        this.rocking.fly(i, obj, AHEAD, turn, dt);
       } else {
         if (!goes) glide(obj, item, lieAt(item.x, item.z, item.y));
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));

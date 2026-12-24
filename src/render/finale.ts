@@ -14,6 +14,7 @@ import { FLARE } from '../sim/weight';
 import { hide } from './thrift';
 import { Motion, type Mood } from './motion';
 import type { Person } from './person';
+import type { Rocking } from './rocking';
 import { swell } from './sea';
 import './finale.css';
 
@@ -551,11 +552,13 @@ export class Finale {
   }
 
   /** The boat: it lies on the waves, pulls at its ropes when the motor runs, and leans back when it goes. */
-  float(boat: THREE.Object3D, world: World, dt: number, time: number): number {
+  float(boat: THREE.Object3D, world: World, dt: number, time: number, rocks?: Rocking): number {
     const [s, c] = [sin(PIER.yaw), cos(PIER.yaw)];
     const { out } = this;
     // Before it leaves, the motor coughs, catches, and pulls at the ropes, harder and harder.
-    this.runs = world.engine >= 1 ? this.runs + dt : 0;
+    // For a breath after the last turn nothing moves at all.
+    const holds = !!rocks?.still;
+    this.runs = world.engine >= 1 && !holds ? this.runs + dt : 0;
     const cough = world.engine > 0 && world.engine < 1 ? max(0, sin(time * 9)) ** 3 * 0.5 : this.runs > 0 ? exp(-this.runs * 1.6) : 0;
     const hurry = !this.on && world.sailing > 0 ? 1 - min(1, world.sailing / 12) : 0;
     const tug = hurry * (0.1 + 0.16 * max(0, sin(time * 2.6)) ** 2);
@@ -571,9 +574,11 @@ export class Finale {
       dip -= k * 0.09;
       tip -= k * a.seat!.x * 0.16;
     }
+    if (rocks && !this.on) { dip += rocks.dip; tip += rocks.tip; }
+    const [nod, surge] = rocks && !this.on ? [rocks.nod, rocks.surge] : [0, 0];
     const push = this.on && this.boats ? min(1, out / 1.5) * exp(-max(0, out - 3) * 0.22) : 0;
-    boat.position.set(x, 0.6 + afloat + dip, z);
-    boat.rotation.set(-pitch * 0.2 - push * 0.085 - tug * 0.12, PIER.yaw, roll * 0.4 + tip + (world.engine > 0 ? sin(time * 40) * (0.006 + 0.007 * hurry + 0.03 * cough) : 0));
+    boat.position.set(x + s * surge, 0.6 + afloat + dip, z + c * surge);
+    boat.rotation.set(-pitch * 0.2 - push * 0.085 - tug * 0.12 + nod, PIER.yaw, roll * 0.4 + tip + (world.engine > 0 && !holds ? sin(time * 40) * (0.006 + 0.007 * hurry + 0.03 * cough) : 0));
     const { deck } = this;
     deck.position.copy(boat.position);
     deck.rotation.copy(boat.rotation);

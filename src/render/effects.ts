@@ -1,5 +1,7 @@
 /** Fire, and what everybody's actions look like: dust, splashes, hits, sparkles, smoke. It only watches the match and never changes it. */
 import * as THREE from 'three';
+import { berthOf } from './berth';
+import type { Knock } from './rocking';
 import { rowedOff } from '../sim/twists';
 import { GONE, IN_BOAT, ON_GROUND, REACH, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
@@ -468,6 +470,7 @@ export class Effects {
     this.gun.update(world, stage, this.dt);
     this.things(world);
     this.totem(world, talk);
+    this.knocked(world);
     this.sailing(world);
     this.volcano();
     this.falls();
@@ -665,6 +668,8 @@ export class Effects {
   }
 
   private aboard(p: Player): boolean {
+    // However high a wave has just lifted the boat.
+    if (berthOf(p)) return true;
     const { x, y, z } = this.stage!.boat.worldToLocal(this.at.set(p.x, p.y, p.z));
     return Math.abs(x) < 1.2 && Math.abs(z) < 3 && y > -0.75;
   }
@@ -710,8 +715,9 @@ export class Effects {
       if (item.holder === ON_GROUND && was >= 0 && isPart(item)) this.fallen.set(i, this.time);
       else this.fallen.delete(i);
       const from = this.moving[world.props.length + i];
-      if (item.holder === IN_BOAT) this.fitted();
-      else if (was === IN_BOAT) this.crown(SOOT, 8, ...this.motor(), 1.6, 1);
+      // Into the boat: when it lands there (rocking.ts).
+      if (item.holder === IN_BOAT) return;
+      if (was === IN_BOAT) this.crown(SOOT, 8, ...this.motor(), 1.6, 1);
       else if (was === ON_GROUND && (item.holder >= 0 || item.holder === GONE)) {
         // Whoever stands closest took it.
         const who = world.players[item.holder] ?? nearest(world.players.filter((p) => p.status === 'up'), from.x, from.z, 3);
@@ -800,14 +806,48 @@ export class Effects {
     return [x, y, z];
   }
 
-  /** A part goes into the boat. */
-  private fitted(): void {
-    const [x, y, z] = this.motor();
-    if (this.away(x, z) > 60) return;
-    this.dots.spawn(POW, x, y, z, 0, 0, 0, 1.2);
-    this.crown(SPARK, 16, x, y, z, 4.5, 3.4, 1.1);
-    this.crown(MOTE, 14, x, y, z, 1.4, 2, 1.3);
-    this.crown(STEAM, 7, x, y, z, 1.2, 1.2, 1.4);
+  /** What the boat has just taken, set by view.ts before every update. */
+  knocks: readonly Knock[] = [];
+  private knocked(world: World): void {
+    for (const { why, force, at } of this.knocks) {
+      const { x, y, z } = at;
+      if (this.away(x, z) > 60) continue;
+      if (why === 'fit') {
+        // Where the part lands, so that there is one place to look.
+        // Beside your own back, if that stands before it.
+        const cam = this.stage!.camera.position;
+        const me = world.players[this.mine];
+        const [fx, fz] = [x - cam.x, z - cam.z];
+        const far = Math.hypot(fx, fz) || 1;
+        const [bx, bz] = me ? [me.x - cam.x, me.z - cam.z] : [0, 0];
+        const [before, off] = [(bx * fx + bz * fz) / far, (bx * -fz + bz * fx) / far];
+        const aside = !this.stage!.people[this.mine]?.first && before > 0.5 && before < far && Math.abs(off) < 0.75 ? ((off + 0.5) * far) / before : 0;
+        const [px, pz] = [x - (fz / far) * aside, z + (fx / far) * aside];
+        this.dots.spawn(POW, px, y + 0.4, pz, 0, 0, 0, 1.4);
+        this.crown(SPARK, 16, px, y + 0.3, pz, 3.4, 5, 1.25);
+        this.crown(MOTE, 14, px, y + 0.3, pz, 1.6, 3, 1.4);
+      } else if (why === 'land') this.crown(FAINT, 5 + force * 5, x, y + 0.06, z, 1.2 + force, 0.35, 0.8 + force * 0.4, y, 0.2);
+      else {
+        // It backfires as it catches.
+        this.dots.spawn(POW, x, y + 0.35, z, 0, 0, 0, 1.3);
+        this.crown(SPARK, 14, x, y + 0.3, z, 3.4, 4.2, 1.2);
+        // One fat cough, straight up, and the water behind it goes white.
+        for (let i = 0; i < 9 * MANY; i++) this.dots.spawn(SOOT, x + rnd(-0.12, 0.12), y + rnd(0, 0.15), z + rnd(-0.12, 0.12), rnd(-0.7, 0.7), rnd(1.6, 3.4), rnd(-0.7, 0.7), rnd(1.3, 2));
+        const { x: sx, z: sz } = this.stage!.boat.localToWorld(this.at.set(0, 0, -3.5));
+        const top = this.sea(sx, sz);
+        this.crown(FOAM, 12, sx, top + 0.05, sz, 2, 1.4, 1.5, top - 0.1, 0.25);
+        this.crown(DROP, 16, sx, top + 0.05, sz, 1.7, 3.6, 1.1, top - 0.1, 0.25);
+      }
+      if (why === 'start') continue;
+      // The hull presses the water out on both sides.
+      const { boat } = this.stage!;
+      for (const side of [-1, 1]) for (let i = 0; i < (6 + force * 12) * MANY; i++) {
+        const { x: hx, z: hz } = boat.localToWorld(this.at.set(side * 1.45, 0, rnd(-1.7, 1.7)));
+        const top = this.sea(hx, hz);
+        const [ox, oz] = [(hx - boat.position.x) * 0.5, (hz - boat.position.z) * 0.5];
+        this.dots.spawn(i % 3 ? DROP : FOAM, hx, top + 0.04, hz, ox * rnd(0.8, 2.4), rnd(0.9, 1.8 + force * 1.4), oz * rnd(0.8, 2.4), 1.5, top - 0.1);
+      }
+    }
   }
 
   private sailing(world: World): void {

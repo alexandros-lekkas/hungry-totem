@@ -220,12 +220,19 @@ export class Eye {
   begin(): void {
     this.pivot.set(1e6, 0, 0);
     this.eye.set(1e6, 0, 0);
-    this.shake = 0;
+    this.shake = this.knock = this.bend = 0;
   }
 
   jolt(amount: number): void {
     this.shake = max(this.shake, amount);
   }
+
+  /** Something heavy lands near you: one small nod and back, never a tremble. 1 is about half a degree. */
+  nudge(amount: number): void {
+    if (amount > 0.05) this.knock = min(0.34, this.knock + amount * 0.26);
+  }
+  private knock = 0;
+  private bend = 0;
 
   /** Through your own eyes: your body is not there, only what you hold. */
   get inside(): boolean {
@@ -857,6 +864,12 @@ export class Eye {
       cam.updateProjectionMatrix();
     }
     this.shake = max(0, this.shake - dt * 1.6);
+    // Without a swing back: down at once, home in a quarter of a second.
+    for (let left = dt; left > 1e-5; left -= 1 / 120) {
+      const h = min(left, 1 / 120);
+      this.knock += (-this.bend * 300 - this.knock * 34.6) * h;
+      this.bend += this.knock * h;
+    }
     const jolt = sway ? this.shake * this.shake * 0.1 : 0;
     cam.position.copy(this.eye);
     cam.position.y -= dip * (1 - back);
@@ -865,7 +878,7 @@ export class Eye {
     if (this.apart) tilt += (this.level - tilt) * 0.93 * smooth(this.square) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
+    TURN.set(-tilt - (sway ? this.bend : 0) - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
       (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }

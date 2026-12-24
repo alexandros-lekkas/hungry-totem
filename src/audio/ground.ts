@@ -1,5 +1,6 @@
 /** What is under someone's feet, and what kind of place they are in. */
 import { BLOCKS, DECOR, HIDING_SPOTS, LAVA, PLACES, STREAMS, alongPier, clamp, dist, landHeight, pavedAt, roofAt, PIER_SIZE, type Vec2 } from '../sim/island';
+import { berthOf } from '../render/berth';
 
 export type Ground = 'sand' | 'dirt' | 'grass' | 'planks' | 'stone' | 'water' | 'mud';
 type Body = Vec2 & { y: number };
@@ -34,6 +35,8 @@ export function sea(p: Vec2): { away: number; x: number; z: number } {
 
 export function groundAt(p: Body): Ground {
   const land = landHeight(p.x, p.z);
+  // The boat's own boards lie as low as the water.
+  if (berthOf(p)) return 'planks';
   if (p.y < 0.12 && land < 0.05) return 'water';
   if (p.y < land + 0.12) {
     for (const s of STREAMS) for (const w of s) if (Math.abs(w.x - p.x) + Math.abs(w.z - p.z) < w.w * 0.8) return 'water';
