@@ -1,4 +1,5 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
+import { mark } from './still';
 import type { Member } from './net/lobby';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
@@ -105,7 +106,7 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
     taken.push({ x, y, w, h });
     row.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     // Every sign points to its owner.
-    row.dataset.points = y - h > s.y ? 'up' : 'down';
+    mark(row, 'points', y - h > s.y ? 'up' : 'down');
     row.style.setProperty('--to', `${Math.max(12 - w / 2, Math.min(w / 2 - 12, s.x - x)).toFixed(0)}px`);
   });
 }

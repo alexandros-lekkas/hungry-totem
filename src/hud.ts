@@ -16,6 +16,7 @@ import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
 import { knows } from './known';
+import { hide, mark } from './still';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
@@ -255,7 +256,7 @@ export class Hud {
     const p = world.players[me];
     const hud = $('hud');
     const showing = world.phase !== 'reveal' && ready;
-    $('card').hidden = showing;
+    hide($('card'), showing);
     this.frame++;
     if (!this.island && this.frame > 4) this.paint();
     if (!showing) return;
@@ -289,7 +290,7 @@ export class Hud {
     hud.classList.toggle('told', this.newsUntil > time);
     if (opening) this.goalUntil = this.hintRest = time + 6;
     if (time > this.tipUntil) {
-      $('tip').hidden = true;
+      hide($('tip'), true);
       this.told = undefined;
     }
     if (time > this.newsUntil || world.sailing > 0) this.set('news', '');
@@ -307,7 +308,7 @@ export class Hud {
       }
       this.heard = '';
     }
-    hud.dataset.state = p.status === 'up' && p.hiding >= 0 ? 'hiding' : p.status;
+    mark(hud, 'state', p.status === 'up' && p.hiding >= 0 ? 'hiding' : p.status);
 
     this.danger(world, p, dt);
     this.parts.update(world, p, time);
@@ -324,7 +325,8 @@ export class Hud {
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
-    $('atlas').hidden = ($('atlas').previousElementSibling as HTMLElement).hidden = !big;
+    hide($('atlas'), !big);
+    hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
     if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
   }
@@ -413,7 +415,7 @@ export class Hud {
     // Full and well: nothing to say.
     if (p.hp < 3) this.woundedUntil = time + 3;
     $('hearts').classList.toggle('well', time > this.woundedUntil);
-    $('hearts').hidden = p.role === 'killer' || !alive;
+    hide($('hearts'), p.role === 'killer' || !alive);
     this.set('hearts', [0, 1, 2].map((i) => `<i class="${i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
     // Food shows when it changed, and when it can win a heart back.
     const gun = p.role === 'killer' ? undefined : gunOf(world, p);
@@ -513,7 +515,7 @@ export class Hud {
     }
     const target = free && inFront(faces, p);
     const near = free && !!$('prompt').firstElementChild;
-    cross.dataset.aim = this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '';
+    mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '');
     cross.classList.toggle('off', !free && share <= 0);
     cross.style.setProperty('--wait', p.role === 'killer' && p.cooldown > 0 ? '0.35' : '1');
     void dt;
@@ -523,7 +525,7 @@ export class Hud {
   private state(world: World, p: Player, time: number, dt: number): void {
     if (world.bloodMoon && !this.wasRed) this.bannerUntil = time + 5;
     this.wasRed = world.bloodMoon;
-    $('redmoon').hidden = !world.bloodMoon || time < this.bannerUntil;
+    hide($('redmoon'), !world.bloodMoon || time < this.bannerUntil);
     const ring = (inside: string, share: number, kind = '') => `<div class="ring ${kind}" style="--full:${Math.round(clamp(share, 0, 1) * 100)}%"><span>${inside}</span></div>`;
     let html = '';
     let kind = '';
@@ -552,7 +554,7 @@ export class Hud {
       kind = 'moon';
       html = icon('moon');
     }
-    $('state').className = kind;
+    if ($('state').className !== kind) $('state').className = kind;
     this.set('state', html);
   }
 

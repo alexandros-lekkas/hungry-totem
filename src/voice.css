@@ -30,7 +30,7 @@
 #voices .speaks button { box-shadow: 0 0 0 4px var(--ui-moss); }
 
 /* Over whoever speaks */
-#speaking { position: absolute; inset: 0; }
+#speaking { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #speaking > i { position: absolute; left: -17px; top: -28px; width: 34px; height: 26px; display: flex; align-items: center; justify-content: center; gap: 3.5px; border-radius: 13px; background: var(--ui-paper); box-shadow: 0 2px 0 var(--ui-edge); }
 #speaking b { width: 4.5px; height: 15px; border-radius: 3px; background: var(--ui-ink, #3f2016); transform: scaleY(calc(0.28 + var(--level) * var(--much))); }
 #speaking b:nth-child(1), #speaking b:nth-child(3) { --much: 0.5; }

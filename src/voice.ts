@@ -4,6 +4,7 @@
  * Whoever speaks decides who gets it. Nothing at all is sent to someone too far away to hear, and nothing
  * from the dead to the living, so a changed game cannot listen in. The listener checks the same rules again.
  */
+import { hide } from './still';
 import './voice.css';
 import type { Room } from 'trystero';
 import { capOf, follow, meant, settings } from './settings';
@@ -767,7 +768,7 @@ export class Voice {
         && (p.status !== 'ghost' || me.status === 'ghost') && p.status !== 'escaped';
       const at = show ? this.parts.see(p.x, p.y + (p.role === 'killer' ? 2.9 : p.limp > 0 || p.status === 'down' ? 1.5 : 2.28), p.z) : undefined;
       if (!at || at.behind) {
-        if (sign) sign.hidden = true;
+        if (sign) hide(sign, true);
         continue;
       }
       if (!sign) {
@@ -775,7 +776,7 @@ export class Voice {
         this.signs.append(sign);
         this.signOf.set(f, sign);
       }
-      sign.hidden = false;
+      hide(sign, false);
       sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
       sign.style.setProperty('--level', f.mouth.level.toFixed(2));
     }

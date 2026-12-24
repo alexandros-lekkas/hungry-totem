@@ -1,4 +1,5 @@
 /** What one sees of people who are away: who everybody waits for, a small sign over bodies nobody is in, and the way back. */
+import { hide } from './still';
 import './away.css';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
@@ -36,7 +37,7 @@ export class Away {
       this.sign.innerHTML = GLASS;
       this.sign.append(`Waiting for ${(this.words = who)}`);
     }
-    this.sign.hidden = !show;
+    hide(this.sign, !show);
     const away = (session && lobby?.away) || [];
     while (this.heads.children.length > away.length) this.heads.lastChild!.remove();
     if (!session) return;
@@ -50,7 +51,7 @@ export class Away {
       const at = p && this.see(p.x, p.y + (p.role === 'killer' ? 3.1 : p.status === 'down' ? 1 : 2.35), p.z);
       // Where somebody hides is not given away, nor who haunts the place.
       const seen = !!at && !at.behind && seat !== session.me && far < FAR && p.hiding < 0 && clearLine(me, p) && (p.status === 'up' || p.status === 'down');
-      head.hidden = !seen;
+      hide(head, !seen);
       if (seen) head.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%) scale(${Math.max(0.6, 1.1 - far / 40)})`;
     });
   }

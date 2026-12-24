@@ -2,6 +2,7 @@
  * Phone controls. The left thumb gets a stick wherever it lands, the right thumb looks around and has one big button
  * that turns into whatever can be done now. It presses the same keys as everything else, so the game knows no difference.
  */
+import { hide, mark } from './still';
 import './touch.css';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
@@ -313,7 +314,7 @@ export class Touch {
     const old = this.deeds.get(b);
     if (old?.key === deed?.key && old?.picture === deed?.picture && old?.tone === deed?.tone && old?.hold === deed?.hold) return;
     this.deeds.set(b, deed);
-    b.hidden = !deed;
+    hide(b, !deed);
     if (!deed) return;
     if (old?.picture !== deed.picture) {
       const span = b.firstElementChild!;
@@ -323,7 +324,7 @@ export class Touch {
       if (deed.tone !== 'plain') span.getAnimations().forEach((a) => { a.cancel(); a.play(); });
     }
     b.ariaLabel = deed.name;
-    b.dataset.key = deed.key;
+    mark(b, 'key', deed.key);
     b.dataset.tone = deed.tone;
     b.classList.toggle('hold', !!deed.hold);
   }
@@ -348,7 +349,7 @@ export class Touch {
     const share = deed?.hold ? deed.share ?? 0 : p.role === 'killer' && deed?.key === 'Click' ? 1 - clamp(p.cooldown / SWING, 0, 1) : 1;
     this.full(this.act, share);
 
-    this.jump.hidden = !up || !mayAct || deed?.key === 'Space';
+    hide(this.jump, !up || !mayAct || deed?.key === 'Space');
     const held = world.items[p.carry];
     this.set(this.toss, !up || !mayAct ? undefined
       : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true } : undefined
@@ -363,9 +364,9 @@ export class Touch {
     this.toss.classList.toggle('food', !held);
     this.trick.classList.toggle('worn', worn);
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
-    this.lamp.hidden = !up || p.role === 'killer';
+    hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);
-    this.base.hidden = p.hiding >= 0 || p.status === 'escaped';
+    hide(this.base, p.hiding >= 0 || p.status === 'escaped');
     // Red before it runs out, not only after.
     this.base.classList.toggle('tired', p.tired || p.stamina < 30);
     this.base.style.setProperty('--left', `${Math.round(p.stamina)}%`);

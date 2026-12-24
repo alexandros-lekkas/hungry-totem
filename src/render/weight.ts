@@ -3,6 +3,7 @@
  * On anybody: the mark, green in the eyes, then on wet hands, then a flare. It is drawn from `mark` alone, which loyal
  * people get as well, so nothing here can tell more than it.
  */
+import { hide, mark } from '../still';
 import * as THREE from 'three';
 import './weight.css';
 import { ownSkin } from './skin';
@@ -99,14 +100,14 @@ export class Bargain {
     const p = world.players[me];
     const [edge, offer, owes] = this.box.children as unknown as HTMLElement[];
     const playing = !!p && world.phase === 'play' && !world.lesson;
-    this.box.hidden = !playing;
+    hide(this.box, !playing);
     if (!playing) return;
     // The role may change in the middle of a match now.
     const hud = document.getElementById('hud')!;
     if (hud.dataset.role !== p.role) hud.dataset.role = p.role;
     const asked = p.deal === Deal.asked || p.deal === Deal.left;
-    edge.dataset.mark = asked ? 'asked' : p.mark === FLARE ? 'flare' : p.mark > 1 ? 'wet' : '';
-    offer.hidden = !asked;
+    mark(edge, 'mark', asked ? 'asked' : p.mark === FLARE ? 'flare' : p.mark > 1 ? 'wet' : '');
+    hide(offer, !asked);
     if (asked) {
       // It burns down instead of counting.
       offer.style.setProperty('--left', String(p.dealTime / OFFER_TIME));
@@ -116,7 +117,7 @@ export class Bargain {
     const debt = p.role === 'traitor' && !p.caught && (p.deal === Deal.tell || p.deal === Deal.steal || p.deal === Deal.paid);
     const friend = asked || p.deal === Deal.tell ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined;
     const ear = listener(world.players, p);
-    owes.hidden = !debt && !ear;
+    hide(owes, !debt && !ear);
     const pic = (name: string) => `<i>${icon(name)}</i>`;
     const hunt = `${pic(face(world.killerLook))}${icon('next')}${pic(friend ? face(friend.look) : 'people')}`;
     const key = (k: string) => (this.touch ? '' : `<kbd>${k}</kbd>`);

@@ -3,6 +3,7 @@
  * room you tap one. In the room and on the results the emote goes through the lobby, in a match with your keys.
  * What the emotes do is in sim/emotes.ts, how they look in render/emotes.ts.
  */
+import { hide } from './still';
 import './emotes.css';
 import type { Controls } from './input';
 import { meant } from './settings';
@@ -63,7 +64,7 @@ export class Emoting {
     const { controls } = this;
     const { session, playing } = this.now();
     const mine = session?.world.players[session.me];
-    if (this.button) this.button.hidden = !playing || !mine || mine.status !== 'up';
+    if (this.button) hide(this.button, !playing || !mine || mine.status !== 'up');
     if (this.stage.covers) return;
     const down = playing && controls.held('KeyB');
     if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), session!.world.killerLook, mine.role === 'killer');
