@@ -23,6 +23,8 @@ export interface Link {
   tell(peer: string, message: object): void;
   toss(peer: string, message: Uint8Array): void;
   close(): void;
+  /** Gives up the line to one of them. The room finds them anew by itself. */
+  drop?(peer: string): void;
   /** From now on I host. The lines stay as they are, and everybody on them gets my proof. */
   lead?(): void;
   /** Somebody has answered and the line to them is being made. On a busy phone that alone can take ten seconds. */
@@ -155,6 +157,12 @@ export const connect: Connect = (code, hosting, on) => {
       } catch {
         // Closing. The room will say so.
       }
+    },
+    drop(peer) {
+      const line = room.getPeers()[peer]?.connection;
+      line?.close();
+      // Closing it oneself is no news to the browser, but the room has to hear of it.
+      line?.dispatchEvent(new Event('connectionstatechange'));
     },
     lead() {
       hosting = true;

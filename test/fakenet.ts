@@ -18,6 +18,8 @@ export type Heard = { from: string; to: string; message: unknown; sure: boolean 
 /** Every WebRTC message carries about this much more: IP, UDP, DTLS and SCTP. */
 const OVERHEAD = 28 + 29 + 28;
 
+const delayOf = (net: FakeNet) => net.weather.delay ?? 1;
+
 export class FakeNet {
   weather: Weather;
   /** Everything ever sent, so a test can look for things that should not be there. */
@@ -98,6 +100,11 @@ export class FakeNet {
       toss: (peer, message) => {
         const copy = message.slice();
         this.carry(id, peer, room, copy, false, copy.length, (to) => to.tossed(id, copy));
+      },
+      drop: (other) => {
+        room.get(id)?.left(other);
+        setTimeout(() => room.get(other)?.left(id), delayOf(this));
+        if (!this.stale) setTimeout(() => { if (room.get(id) === on && room.has(other)) { this.meet(room, id, other); this.meet(room, other, id); } }, 1000);
       },
       lead: () => {
         this.hosts.add(on);

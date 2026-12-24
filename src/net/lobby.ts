@@ -112,6 +112,8 @@ const RETURN_TIME = 25000;
 const STAY_TIME = 600000;
 /** With the host gone this long, a guest goes on without them, alone. */
 const ALONE_AFTER = 15000;
+/** How long a new line to the host may take before I go on without them. */
+const FIND_AGAIN = 6000;
 /** A guest whose turn it is to host and who does not come up within this is passed over. */
 const HEIR_TIME = 8000;
 /** An old host looks this long for a new one before going on. */
@@ -926,17 +928,23 @@ export class Lobby {
     this.awaited = this.who[0]?.name ?? '';
     if (this.silent * 1000 < ALONE_AFTER - 2500) return;
     this.proved = '';
-    this.lostHost();
+    // Perhaps only the host lost the line, and mine still looks whole. Without closing it I would never look for them.
+    this.link.drop?.(this.hostPeer);
+    if (this.hostPeer) this.lostHost();
     this.succeed(performance.now());
   }
 
+  /** When I lost the host. */
+  private missed = 0;
   private alone?: HostSession;
   /** The host does not come back. I go on from what I saw, against computer players, until they do. */
   private goAlone(): void {
     // A guest does not wait for the engine to get into a match, so it may still be on its way.
     if (!physicsHere()) return void physicsReady.then(() => this.goAlone());
     const seen = this.guest;
-    if (this.closed || this.hostPeer || this.alone || !seen) return;
+    if (this.closed || this.hosting || this.hostPeer || this.alone || !seen) return;
+    // Finding the host again may take a while.
+    if (performance.now() - this.missed < (seen.world.lesson ? RETURN_TIME : FIND_AGAIN)) return void (this.successor = setTimeout(() => this.goAlone(), 1000) as unknown as number);
     // The first night cannot be played on by one of them.
     if (seen.world.lesson) return this.close(WHY.left);
     const { me } = seen;
@@ -1220,6 +1228,7 @@ export class Lobby {
   private lostHost(): void {
     if (this.closed) return;
     this.hostPeer = '';
+    this.missed = performance.now();
     this.opening = undefined;
     // Those who are left can go on talking while they wait.
     for (const w of this.who) w.seat = -1;
