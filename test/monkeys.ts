@@ -709,9 +709,11 @@ function tell(game: Game): object {
   const seen = new Set<number>();
   const read = (v: unknown): unknown => {
     if (!Array.isArray(v) || v[0] !== 'r') return v;
-    if (seen.has(v[1] as number)) return 'again';
-    seen.add(v[1] as number);
     const [kind, what] = table[v[1] as number];
+    // The totem's lines and places never change: a copy may hold two equal ones where the first match held one twice.
+    const fixed = kind === 'o' ? 'name' in what && 'flat' in what : kind === 'a' && what.length > 0 && what.every((o: unknown) => typeof o === 'string');
+    if (seen.has(v[1] as number) && !fixed) return 'again';
+    seen.add(v[1] as number);
     if (kind === 'o') return Object.fromEntries(Object.keys(what).sort().map((k) => [k, read(what[k])]));
     if (kind === 'm') return (what as unknown[][]).map((pair) => pair.map(read));
     return (what as unknown[]).map(read);
@@ -723,8 +725,8 @@ function tell(game: Game): object {
 
 /** The first place where two things differ. */
 function apart(a: unknown, b: unknown, path = ''): string {
-  // A hole in a list comes back as null, and the rules take both for nothing.
-  if (Object.is(a, b) || ((a ?? null) === null && (b ?? null) === null)) return '';
+  // A hole in a list comes back as null, and the rules take both for nothing. In a save -0 becomes 0.
+  if (a === b || Object.is(a, b) || ((a ?? null) === null && (b ?? null) === null)) return '';
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return `${path} ${String(a).slice(0, 40)} / ${String(b).slice(0, 40)}`;
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const d = apart((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
