@@ -6,7 +6,7 @@
 import { BOAT_REACH, GONE, IN_BOAT, MAX_PLAYERS, ON_GROUND, REACH, TICK, idleInput, isPart, type Game, type Input, type Item, type Player, type Seat } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, dist, floorAt, landHeight, pierPoint, sizeFor, type Vec2 } from './island';
 import { Body, angleTo } from './botbody';
-import { reach, runs } from './move';
+import { Pose, reach, runs } from './move';
 import { carries } from './noise';
 import { open } from './path';
 import type { Bots } from './bots';
@@ -462,7 +462,8 @@ export class FirstNight {
   // --- Hands ---------------------------------------------------------------------------------------------------------
 
   private stand(p: Player, at: Spot): void {
-    Object.assign(p, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, hiding: -1, grounded: true });
+    // On their feet too: a dive ends only by landing, and whoever stands on the ground never lands.
+    Object.assign(p, { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, hiding: -1, grounded: true, pose: Pose.stand, poseTime: 0 });
   }
 
   private put(item: Item, holder: number): void {
