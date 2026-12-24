@@ -200,6 +200,10 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
 #hud #marks .mark.down > div { padding: 5px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #marks .mark.noise > div { color: var(--ui-ink); }
+/* The first time: whose eye that is. */
+#marks .mark.noise em { position: absolute; left: 50%; top: -58px; width: 54px; height: 54px; margin-left: -27px; animation: told 1.1s ease-in-out infinite alternate; }
+#marks .mark.noise.edge em { top: 4px; left: 60px; margin: 0; }
+@keyframes told { from { filter: drop-shadow(0 0 2px #7dff5a55) brightness(0.8); } to { filter: drop-shadow(0 0 9px #7dff5a) brightness(1.35); } }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
 #marks .mark.part > div { width: 40px; height: 40px; left: -20px; top: -20px; padding: 4px; }
 #marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }

@@ -68,6 +68,8 @@ export class Hud {
   private island?: HTMLCanvasElement;
   private painter?: ReturnType<typeof paintIsland>;
   private pings: { n: number; x: number; z: number; until: number; why: string }[] = [];
+  /** The first place of this match that the totem told: there it shows whose eye that is. */
+  private firstEye = 0;
   private marks = new Map<string, HTMLElement>();
   private cache = new Map<string, string>();
   private touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -153,6 +155,7 @@ export class Hud {
     this.killer = killer;
     this.name = me.name;
     this.pings = [];
+    this.firstEye = 0;
     this.tipLast = this.ghostFrom = this.wait = 0;
     this.left = 1;
     this.taught = false;
@@ -202,6 +205,7 @@ export class Hud {
       // The same noise from the same place is one mark that lasts longer.
       this.pings = this.pings.filter((q) => q.why !== e.why || (e.why !== 'boat' && dist(q, e) > 15));
       this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
+      if (e.why === 'reveal') this.firstEye ||= this.rung;
     }
   }
 
@@ -633,7 +637,7 @@ export class Hud {
           const i = world.items[id];
           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: icon(i.kind) });
         }
-      } else for (const q of this.pings.toReversed()) if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(CALLS[q.why]) });
+      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
     }
     const taken: Vec2[] = [];
     const gap = this.touch ? 66 : 80;
