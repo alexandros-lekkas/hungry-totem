@@ -1,6 +1,7 @@
 /** The painted clothes, as a picture that is empty until the worker has painted it. */
 import * as THREE from 'three';
 import type { Outfit } from './outfits';
+import { PLAIN } from './quality';
 import { strokes } from './strokes';
 
 let worker: Worker | undefined;
@@ -42,9 +43,9 @@ export function clothesOf(key: string, outfit: Outfit): [map: THREE.Texture | nu
     if (alone) return done(undefined);
     waiting.set(key, done);
     if (!worker) start();
-    worker!.postMessage(key);
+    worker!.postMessage({ key, plain: PLAIN });
   }).then((picture) => {
-    const { width, height, data } = picture ?? strokes(outfit, (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }));
+    const { width, height, data } = picture ?? strokes(outfit, (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), PLAIN);
     map.image = { width, height, data: new Uint8Array(data.buffer) };
     map.needsUpdate = true;
   });

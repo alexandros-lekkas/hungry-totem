@@ -2,10 +2,10 @@
 import { outfitFor } from './mould';
 import { strokes } from './strokes';
 
-onmessage = ({ data: key }: MessageEvent<string>) => {
+onmessage = ({ data: { key, plain } }: MessageEvent<{ key: string; plain: boolean }>) => {
   let picture: ImageData | undefined;
   try {
-    picture = strokes(outfitFor(key), (w, h) => new OffscreenCanvas(w, h));
+    picture = strokes(outfitFor(key), (w, h) => new OffscreenCanvas(w, h), plain);
   } catch {
     // An old browser: the page paints it itself.
   }

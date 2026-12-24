@@ -2,8 +2,9 @@
 import { VIEW } from './mould';
 import type { Outfit } from './outfits';
 
-export function strokes(o: Outfit, make: (width: number, height: number) => HTMLCanvasElement | OffscreenCanvas): ImageData {
-  const size = o.eyes.glow ? 1024 : 768;
+export function strokes(o: Outfit, make: (width: number, height: number) => HTMLCanvasElement | OffscreenCanvas, plain = false): ImageData {
+  // A weak machine has fewer pixels on screen for anybody, and little room on the card.
+  const size = (o.eyes.glow ? 1024 : 768) * (plain ? 0.625 : 1);
   const c = make(size * 2, size).getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
   for (const back of [false, true]) {
     c.save();
