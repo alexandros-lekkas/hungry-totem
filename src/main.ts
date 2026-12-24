@@ -963,6 +963,8 @@ $('again').onclick = () => {
   else {
     lobby.finish();
     showMenu('lobby');
+    // The room has told everybody the next island, but this page still had the last match then.
+    void standBy(...lobby.ahead(SEATS));
   }
 };
 controls.onMenu = padMenu;

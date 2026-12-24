@@ -15,7 +15,7 @@ const $ = (id: string) => document.getElementById(id) as any;
 vi.mock('../src/hud', () => ({ $: (id: string) => document.getElementById(id), Hud: class { constructor() { return dumb(); } } }));
 vi.mock('../src/audio', () => ({ Sound: class { constructor() { return dumb(); } } }));
 vi.mock('../src/render/view', () => ({ View: class { constructor() { return dumb({ begin: async (world: unknown) => void now.played.push(world) }); } } }));
-vi.mock('../src/render/stage', () => ({ Stage: class { constructor() { return dumb({ ready: new Promise(() => undefined) }); } } }));
+vi.mock('../src/render/stage', () => ({ Stage: class { constructor() { return dumb({ ready: new Promise<void>((done) => ((now as any).drawn = done)) }); } } }));
 vi.mock('../src/render/portrait', () => ({ Portrait: class { constructor() { return dumb({ begin: async () => undefined }); } } }));
 vi.mock('../src/render/person', () => ({ lookKey: () => '' }));
 vi.mock('../src/render/motion', () => ({ heard: () => undefined }));
@@ -158,4 +158,22 @@ it('whoever is put straight into a running match is shown where their name is, w
   await press('quit');
   $('called').hidden = true;
   expect(await enter('FGHIJ', true)).toBe(false);
+});
+
+it('the host builds the next island while the room waits, as the friends do', async () => {
+  await press('host');
+  const [room] = now.rooms;
+  const { HostSession } = await import('../src/net/session') as any;
+  room.on.start(new HostSession());
+  await soon();
+  // Nothing is built ahead before the menu's own picture is there.
+  (now as any).drawn();
+  await soon();
+  now.built.length = 0;
+  // As in lobby.ts: it tells the next island before the menu is back.
+  room.hosting = true;
+  room.ahead = () => [4711, 5];
+  room.finish = () => room.on.ahead(4711, 5);
+  await press('again');
+  expect([up(), now.built.length]).toEqual([['menu', 'lobby'], 1]);
 });
