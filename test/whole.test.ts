@@ -20,7 +20,10 @@ describe('the way to the whole screen', () => {
     ['any other app on an iPhone', `${IOS} Mobile/15E148`, {}, 'none'],
     ['Chrome on Android', ANDROID, { can: true }, 'full'],
     ['Slack on Android', ANDROID.replace('K)', 'K; wv)').replace('Chrome', 'Version/4.0 Chrome'), { can: true }, 'none'],
-    ['an iPad', IPAD, { can: true }, 'full'],
+    // In its own full screen it would take quick touches for typing, and stop the page.
+    ['an iPad', IPAD, { can: true }, 'safari'],
+    ['Chrome on an iPad', IPAD.replace('Version/26.1', 'CriOS/143.0.0.0'), { can: true }, 'chrome'],
+    ['Edge on an iPad', IPAD.replace('Version/26.1', 'Version/18.0 EdgiOS/143.0'), { can: true }, 'none'],
     ['a computer', IPAD, { can: true, touch: false }, 'none'],
     ['the app itself', SAFARI, { app: true }, 'none'],
   ])('%s', (_, ua, more, want) => expect(way(ua, more)).toBe(want));
@@ -29,8 +32,12 @@ describe('the way to the whole screen', () => {
 
 describe('the sign in the menu', () => {
   const DAY = 86400e3;
-  const at = (more: Partial<Moment>) => offers({ way: 'safari', installs: false, invited: false, played: false, shut: 0, last: 0, now: 100 * DAY, ...more });
+  const at = (more: Partial<Moment>) => offers({ way: 'safari', installs: false, tablet: false, invited: false, played: false, shut: 0, last: 0, now: 100 * DAY, ...more });
   it('hangs on the first visit on an iPhone', () => expect(at({})).toBe(true));
+  it('waits on an iPad until a match has been played', () => {
+    expect(at({ tablet: true })).toBe(false);
+    expect(at({ tablet: true, played: true })).toBe(true);
+  });
   it('never stands in the way of joining a friend, and comes after that match', () => {
     expect(at({ invited: true })).toBe(false);
     expect(at({ invited: true, played: true })).toBe(true);

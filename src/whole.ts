@@ -1,6 +1,8 @@
 /**
- * The whole screen, without the browser's bars. Android and iPads can do it at once. An iPhone only does it for a page opened
- * from the home screen (WebKit bug 206854), so there a small guide shows the two steps. The round button stays in the menu until
+ * The whole screen, without the browser's bars. Android can do it at once. An iPhone only does it for a page opened from the home
+ * screen (WebKit bug 206854), so there a small guide shows the two steps. An iPad could do it at once too, but then takes quick
+ * touches at different heights for typing on a false keyboard: it stops the whole page and asks whether to leave (WebKit,
+ * FullscreenTouchSecheuristic.cpp). A match does not survive that, and a page from the home screen is not watched. The round button stays in the menu until
  * the bars are gone. The bigger sign stays until it is put away, and comes back once.
  */
 import './whole.css';
@@ -19,12 +21,14 @@ export interface Device {
   can: boolean;
 }
 const IPHONE = /iPhone|iPod/;
+/** An iPad says it is a Mac, but no Mac is played with fingers. */
+const IPAD = /iPad|Macintosh/;
 /** Browsers inside other apps. They cannot add anything, and most say so by leaving "Safari" or "Version" out. */
 const INSIDE = /FBA[NV]|Instagram|Slack|Line\/|Twitter|Snapchat|LinkedIn|Pinterest|TikTok|musical_ly|BytedanceWebview|WhatsApp|Telegram|Discord|MicroMessenger|; wv\)/;
 
 export function wayOf({ ua, touch, app, can }: Device): Way {
   if (!touch || app || INSIDE.test(ua)) return 'none';
-  if (!IPHONE.test(ua)) return can ? 'full' : 'none';
+  if (!IPHONE.test(ua) && !IPAD.test(ua)) return can ? 'full' : 'none';
   if (/CriOS\//.test(ua)) return 'chrome';
   return /Version\/\d.*Safari\//.test(ua) && !/(FxiOS|EdgiOS|OPiOS|OPT|OPX|GSA|DuckDuckGo|Ddg|YaBrowser|Focus|Coast)\//.test(ua) ? 'safari' : 'none';
 }
@@ -35,6 +39,8 @@ export interface Moment {
   way: Way;
   /** Android has offered to put it on the home screen. */
   installs: boolean;
+  /** Big enough that the bars hardly matter. */
+  tablet: boolean;
   /** They came by a friend's link. */
   invited: boolean;
   /** A match has been played to its end here. */
@@ -46,11 +52,11 @@ export interface Moment {
 }
 const REST = 5 * 86400e3;
 /** Whether the bigger sign may hang in the menu now. Nobody asks during a match. */
-export function offers({ way, installs, invited, played, shut, last, now }: Moment): boolean {
+export function offers({ way, installs, tablet, invited, played, shut, last, now }: Moment): boolean {
   if (way === 'none' || (way === 'full' && !installs)) return false;
   if (shut >= 2 || (shut === 1 && now - last < REST)) return false;
   // On an iPhone the bars take a third of a phone on its side, so it says so before the first match. Never before a friend's.
-  return played || (way !== 'full' && !invited);
+  return played || (way !== 'full' && !tablet && !invited);
 }
 
 interface InstallEvent extends Event { prompt(): Promise<unknown>; userChoice: Promise<{ outcome: string }> }
@@ -125,7 +131,7 @@ export class Whole {
 
   private show(): void {
     this.button.hidden = this.way === 'none' || !!document.fullscreenElement;
-    this.sign.hidden = !offers({ way: this.way, installs: !!this.install, invited: this.invited, played: !!number('ended'), shut: number('wholeShut'), last: number('wholeLast'), now: Date.now() });
+    this.sign.hidden = !offers({ way: this.way, installs: !!this.install, tablet: !IPHONE.test(this.ua), invited: this.invited, played: !!number('ended'), shut: number('wholeShut'), last: number('wholeLast'), now: Date.now() });
   }
 
   /** The way this browser has, right now. */
@@ -164,7 +170,8 @@ export class Whole {
     if (!open) return void (this.guide!.hidden = true);
     leaveNote();
     if (!this.guide) {
-      const version = versionOf(this.ua);
+      // On an iPad the button stands in the bar, whatever the version.
+      const version = IPHONE.test(this.ua) ? versionOf(this.ua) : 0;
       // Since iOS 26 the button hides behind three dots, since iOS 27 behind three lines, or not, as people have set it. Before, it stood in the bar.
       const dots = this.way === 'safari' && version >= 26;
       this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${version >= 27 ? PAGE : MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');

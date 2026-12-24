@@ -174,7 +174,8 @@ export class Touch {
 
   /** Browsers allow this only just after a tap, and loading can take longer. Then the next finger that comes off asks again. */
   private fill(): void {
-    this.small = !document.fullscreenElement && Math.min(innerWidth, innerHeight) < 600 && !!document.documentElement.requestFullscreen;
+    // Apple's browsers would take playing for typing and stop the page (whole.ts). Only they have `standalone`.
+    this.small = !('standalone' in navigator) && !document.fullscreenElement && Math.min(innerWidth, innerHeight) < 600 && !!document.documentElement.requestFullscreen;
     if (this.small && navigator.userActivation?.isActive !== false) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => { this.small = false; }, () => undefined);
   }
 
