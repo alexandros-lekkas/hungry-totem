@@ -454,6 +454,8 @@ export class Face {
   private far = 99;
   private drawn = 0;
   private idle = true;
+  /** What was last worked out: a look, how far away, and as a ghost or not. */
+  private made?: { look: Look; far: number; ghost: boolean };
   private x: number; private w: number; private h: number; private y: number; private z: number;
 
   /** `height` is how far the eyes are above the bone they hang from, and `neck` how high that is. */
@@ -494,6 +496,7 @@ export class Face {
       if (this.skin) this.skin.visible = false;
       eyes.scale.y = lid;
       this.idle = true;
+      this.made = undefined;
       return;
     }
     if (!this.own) this.make();
@@ -506,6 +509,9 @@ export class Face {
     look = bold(look, this.far);
     // A ghost has no skin to make lids of, and cut without them its eyes look bitten: they stay whole and only get lower.
     if (ghost) look = { ...look, tall: look.tall * (1 - 0.4 * look.lid), lid: 0, low: 0, slant: 0 };
+    if (this.same(look, ghost)) return;
+    // A copy: `look` may be the one that goes on changing.
+    this.made = { look: { ...look }, far: this.far, ghost };
     this.stretch(look, ghost ? 0.6 : 1);
     const skin = this.skin;
     if (!skin) return;
@@ -513,9 +519,20 @@ export class Face {
     if (skin.visible) this.flesh(look);
   }
 
+  /** Whether nobody could see a difference from what is there already: less than a small part of a pixel from this far. */
+  private same(look: Look, ghost: boolean): boolean {
+    const { made } = this;
+    if (!made || made.ghost !== ghost || abs(made.far - this.far) > 0.1 * this.far) return false;
+    const least = min(0.02, 0.003 * this.far);
+    // What opens or shuts altogether is never left out: lids and mouth come and go there.
+    for (const n of NAMES) if (abs(look[n] - made.look[n]) > least || (look[n] > 0.02) !== (made.look[n] > 0.02)) return false;
+    return true;
+  }
+
   /** For a portrait (portrait.ts): wears exactly this look, close by, whatever is felt. */
   show(look: Look): void {
     if (!this.own) this.make();
+    this.made = undefined;
     this.far = 1;
     this.idle = false;
     this.ball.geometry = this.own!;
@@ -575,6 +592,7 @@ export class Face {
     g.boundingSphere!.radius *= 1.5;
     (g.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
     this.own = g;
+    this.made = undefined;
     if (this.body.outfit.eyes.glow) return;
     const s = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4]] as const) s.setAttribute(name, new THREE.BufferAttribute(new Float32Array(POINTS * size), size).setUsage(THREE.DynamicDrawUsage));
