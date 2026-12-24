@@ -1128,7 +1128,8 @@ export class SurvivorBrain implements Brain {
     if (world.sailing <= 0 && !bots.game.boatReady()) return false;
     if (this.boatSince < 0) this.boatSince = this.now;
     if (p.carry >= 0 && world.items[p.carry].kind !== 'totem' && !this.gunner.armed) o.press.push('drop');
-    const place = pierPoint(PIER_SIZE.length - 3.2 - (p.id % 4) * 1.5, (p.id % 2 ? 1 : -1) * 0.8);
+    // A place for each of eight: the second four stand across from the first.
+    const place = pierPoint(PIER_SIZE.length - 3.2 - (p.id % 4) * 1.5, ((p.id + (p.id >> 2)) % 2 ? 1 : -1) * 0.8);
     o.to = place;
     o.stop = 0.7;
     o.run = dist(p, place) > 6 && p.stamina > 15;
