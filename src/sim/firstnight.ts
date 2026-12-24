@@ -136,7 +136,11 @@ export class FirstNight {
       input.tapUse = false;
     }
     if (step === 'lob' && input.feed && p.food > 0) this.threw.set(p.id, this.now);
-    if (step === 'gift' && (input.feed || input.tapUse)) this.done.add(p.id);
+    if (step === 'gift' && !this.done.has(p.id) && (input.feed || input.tapUse)) {
+      this.done.add(p.id);
+      // It is an answer, and not also for a bush close by.
+      input.feed = input.tapUse = false;
+    }
     if (step === 'thief' && input.act && this.friend.carry >= 0 && this.friend.limp <= 0 && dist(p, this.friend) < 2.5) {
       const d = dist(p, this.friend) || 1;
       const [x, z] = [(this.friend.x - p.x) / d, (this.friend.z - p.z) / d];

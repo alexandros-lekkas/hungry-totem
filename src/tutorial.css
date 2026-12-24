@@ -46,6 +46,8 @@
 #night .late > svg { width: 38px; height: 38px; color: var(--ui-moss); }
 #night .late > span { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0.8; }
 
+/* While the totem asks there is only that, as in every match (hud.css). */
+#hud:has(#night .offer:not([hidden])) #signs { visibility: hidden; }
 #night .offer { position: absolute; left: min(63%, calc(100% - 232px)); top: 56%; translate: -50% -50%; display: flex; gap: 26px; }
 #night .offer button { position: relative; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 22px 14px 26px; pointer-events: auto; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; font: 400 24px / 1.1 var(--ui-cut); color: var(--ui-paper); }
 #night .offer button:first-child { color: #d9bcff; }

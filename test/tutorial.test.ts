@@ -234,6 +234,27 @@ describe('the first night of a room', () => {
     all.forEach((b) => b.lobby.close());
   });
 
+  it('takes E as an answer to the totem and not for the bush beside you', () => {
+    const host = alone();
+    const night = host.night as unknown as { n: number; steps: string[]; step: string; next(): void };
+    const p = host.game.world.players[0];
+    for (let i = 0; i < 20; i++) host.tick(idleInput());
+    const bush = HIDING_SPOTS.find((h) => dist(h, pierPoint(0)) < 40)!;
+    const beside = () => Object.assign(p, { x: bush.x, y: bush.y, z: bush.z, vx: 0, vy: 0, vz: 0, hiding: -1 });
+    // Any other time the same key at the same place is for the bush.
+    beside();
+    host.tick({ ...idleInput(), tapUse: true });
+    expect(p.hiding).toBeGreaterThanOrEqual(0);
+    beside();
+    night.n = night.steps.indexOf('gift') - 1;
+    night.next();
+    host.tick(idleInput());
+    expect(night.step).toBe('gift');
+    host.tick({ ...idleInput(), tapUse: true });
+    expect(night.step).toBe('end');
+    expect(p.hiding).toBe(-1);
+    host.game.physics.free();
+  });
   it('is skipped by the host for everybody, and does not come back', () => {
     clock();
     const { all, host } = room(3);
