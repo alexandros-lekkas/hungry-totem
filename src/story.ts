@@ -12,7 +12,8 @@ import { Deal, type Act, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { ownOffer } from './sim/offer';
 import { nightOf, type Night } from './deck';
-import { BOAT, DECOR, HIDING_SPOTS, PLACES, dist, makeRng, nearestPlace, type Place } from './sim/island';
+import { BOAT, DECOR, HIDING_SPOTS, LOCKS, PLACES, dist, makeRng, nearestPlace, type Place, type Vec2 } from './sim/island';
+import { inCage } from './sim/vaulthouse';
 
 /** How hungry the totem sounds. It is also the only sign of how much it lies. */
 export type Mood = 0 | 1 | 2 | 3;
@@ -381,6 +382,12 @@ export const RIDDLE: Record<string, string> = {
   Circus: 'Where nobody claps.', 'Old Hotel': 'Four hundred beds. No guests.', 'Radio Tower': 'Where they called for help.', Ruins: 'Among my old fans.', 'Palm Grove': 'Where dinner falls on your head.',
   Hospital: 'Where nobody got better.', Volcano: 'Where the ground is still cooking.', Swamp: 'Somewhere it squelches.', 'Beach Club': 'Where happy hour was.', 'Giant Totem': 'Under my big chin.',
   Shipwreck: 'On the last tour\'s boat.', Campground: 'Where one guest never checked out.', Temple: 'Up the steps. Mind the altar.', Chapel: 'Somewhere with pews.', Waterfall: 'Somewhere wet and loud.',
+  'locked house': 'In the house I locked.',
+};
+/** Where a part lies, in words. The locked house stands on no list of places, and the nearest one that does is a walk away from it. */
+const placeOf = (part: Vec2): Place => {
+  const lock = LOCKS.find((l) => inCage(l, part));
+  return lock ? { name: 'locked house', x: lock.x, z: lock.z, flat: lock.r } : nearestPlace(part);
 };
 const HALF = [
   '{Part}. {Riddle} Now you owe me lunch.', 'On the house. {Part}. {Riddle}', '{Part}. {Riddle} The rest costs a coconut.', 'You\'re all lost. {Part}. {Riddle}',
@@ -1197,16 +1204,16 @@ export class Story {
         && !others.some((q) => q.status === 'up' && dist(q, i) < 15)).sort((a, b) => dist(a, holder) - dist(b, holder));
       for (const part of loose) {
         const told = this.told.get(part.id);
-        const known = told?.place === nearestPlace(part).name;
+        const known = told?.place === placeOf(part).name;
         if (known && told && w.time - told.at < 60) continue;
         // Two places for one part within a minute sounds like a fault, not like a lie.
         if (!owed && w.time - (this.toldAt.get(`${holder.id},${part.id}`) ?? -99) < 60) continue;
-        const times = this.said.get(`${holder.id},${part.id},${nearestPlace(part).name}`) ?? 0;
+        const times = this.said.get(`${holder.id},${part.id},${placeOf(part).name}`) ?? 0;
         if (times > 1) {
           if (times === 2) options.push({ key: 'known', about: part.kind as Sign, pool: KNOWN, words: {}, item: part.id });
           continue;
         }
-        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: lie && !known ? this.decoy(part.id, nearestPlace(part), holder).name : nearestPlace(part).name }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known });
+        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: lie && !known ? this.decoy(part.id, placeOf(part), holder).name : placeOf(part).name }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known });
       }
       const pocketed = w.items.find((i) => isPart(i) && w.players[i.holder] && i.holder !== holder.id && w.time - (this.heldSince.get(i.id) ?? 0) > 30
         // Only somebody who is truly walking the wrong way.
@@ -1245,7 +1252,7 @@ export class Story {
     this.send(holder.id, fill(line, choice.words), { about: choice.about, place });
     if (choice.key === 'deal' || choice.key === 'cleared') this.seen.add(`deal${holder.id}`);
     if (choice.item !== undefined) {
-      const real = nearestPlace(w.items[choice.item]).name;
+      const real = placeOf(w.items[choice.item]).name;
       const key = `${holder.id},${choice.item},${real}`;
       if (!place || place === real) this.said.set(key, (this.said.get(key) ?? 0) + 1);
     }
@@ -1261,7 +1268,7 @@ export class Story {
   /** The rules noticed that everyone is stuck. Always true: half a hint first, the place itself if they still cannot find it. */
   mercy(part: { id: number; kind: string; x: number; z: number }): void {
     const w = this.game.world;
-    const place = nearestPlace(part).name;
+    const place = placeOf(part).name;
     const before = this.told.get(part.id);
     const again = before?.place === place;
     const times = again ? before!.times + 1 : 0;
@@ -1375,11 +1382,11 @@ export class Story {
     const others = w.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up');
     const parts = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) > 30 && !others.some((q) => dist(q, i) < 15)
       // Not what it has told everybody, nor the same riddle in other words, nor two places for one part within a minute.
-      && this.told.get(i.id)?.place !== nearestPlace(i).name && !this.seen.has(`half${p.id},${i.id},${nearestPlace(i).name}`)
+      && this.told.get(i.id)?.place !== placeOf(i).name && !this.seen.has(`half${p.id},${i.id},${placeOf(i).name}`)
       && w.time - (this.toldAt.get(`${p.id},${i.id}`) ?? -99) >= 60);
     if (!parts.length) return false;
     const part = this.pick(parts);
-    const real = nearestPlace(part);
+    const real = placeOf(part);
     const key = `half${p.id},${part.id},${real.name}`;
     const lie = this.rng() < this.game.lieChance && !this.seen.has(`${key},lie`);
     const { name } = lie ? this.decoy(part.id, real, p) : real;
