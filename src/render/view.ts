@@ -416,8 +416,9 @@ export class View {
     this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * (this.still?.film ? 1 : Math.min(1, dt * (finale.on ? 1.3 : 0.7)));
     this.relief += ((finale.on && finale.won ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.loss += ((finale.on && !finale.won && !finale.off ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
-    this.moon.intensity = 0.55 * (1 + 0.8 * this.relief);
-    this.ambient.intensity = 0.55 * (1 + 0.7 * this.relief);
+    this.moon.intensity = 0.55 * (1 + 0.8 * this.relief) * (1 + 0.3 * this.red);
+    // Red light is dark light: under the red moon there is more of it, or nobody sees where to run.
+    this.ambient.intensity = 0.55 * (1 + 0.7 * this.relief) * (1 + 1.2 * this.red);
     // Out at sea with everybody aboard the sky opens.
     const open = finale.boats ? this.relief : 0;
     this.fog.color.copy(NIGHT).lerp(BLOOD, this.red).lerp(MOONLIT, open * 0.62);

@@ -249,9 +249,9 @@ export class Post {
         // It is close: the edges close in, in time with your heart.
         float beat = pow(0.5 + 0.5 * sin(time * 8.5), 6.0);
         c *= 1.0 - smoothstep(0.12, 1.0, rim) * (0.32 + dread * (0.42 + 0.14 * beat));
-        // The red night takes the green out of the leaves.
+        // The red night takes the green out of the leaves, but does not make them and the grass much darker.
         float leaf = clamp((c.g - max(c.r, c.b)) / (c.g + 1e-4) * 3.0, 0.0, 1.0) * red;
-        c = mix(c, vec3(c.g * 0.72, c.g * 0.42, c.g * 0.34), leaf * 0.6);
+        c = mix(c, vec3(c.g * 1.22, c.g * 0.71, c.g * 0.58), leaf * 0.6);
         float grey = dot(c, vec3(0.3, 0.59, 0.11));
         c = mix(c, vec3(grey) * vec3(1.06, 0.98, 0.98), dread * 0.3 * smoothstep(0.0, 0.6, rim));
         c = grade(c * exposure);
