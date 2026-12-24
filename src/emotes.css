@@ -11,6 +11,15 @@
 #emotes button.on { --grow: 1.18; z-index: 1; }
 #emotes button.on > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
 @media (hover: hover) { #emotes.free button:hover { --grow: 1.12; } #emotes.free button:hover > span { filter: brightness(1.15); } }
+#emotes button:focus-visible { --grow: 1.18; z-index: 1; outline: none; }
+#emotes button:focus-visible > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
+/* The way to it while everybody waits. */
+.btn.wave { position: relative; }
+.btn.wave > span { position: absolute; inset: 14% 15% 18%; border-radius: 50%; background: var(--sheet) 0 0 / 1100% 100% no-repeat; }
+#end .wave { position: absolute; margin: 0; right: max(22px, env(safe-area-inset-right)); bottom: max(3vh, env(safe-area-inset-bottom)); transition: opacity 0.6s; }
+body:is([data-finale=leap], [data-finale=title], [data-finale=roles]) #end .wave { opacity: 0; pointer-events: none; }
+/* Upright the boards take the whole width: it sits above them. */
+@media (max-aspect-ratio: 11/10) { #end .wave { right: 16px; bottom: calc(max(3vh, env(safe-area-inset-bottom)) + clamp(66px, 10vh, 92px) + 12px); } }
 #emotes > i { position: absolute; left: calc(var(--x) - 6px); top: calc(var(--y) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3e2bf; opacity: 0.75; box-shadow: 0 0 0 2px var(--ui-edge); }
 #emotes.free > i { display: none; }
 @media (max-width: 520px), (max-height: 520px) { #emotes { --s: 74px; --far: 112px; } }

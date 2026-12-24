@@ -5,6 +5,7 @@ import type { KillerLook } from './sim/game';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
 import type { Ending } from './story';
+import { MAX_PLAYERS } from './sim/game';
 import { icon } from './ui';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -153,6 +154,8 @@ export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook
     wearFace(row.querySelector('.sign')!, face(i));
   });
   rows.slice(list.length).forEach((row) => row.remove());
+  // One more would only hear that it is full.
+  $('invite').hidden = list.length >= MAX_PLAYERS;
 }
 
 // --- Results -------------------------------------------------------------------------------------------------

@@ -53,6 +53,9 @@ export class Emoting {
     addEventListener('pointermove', (e) => { if (this.open && this.held && this.stage.covers) this.aim(e.clientX - this.x, e.clientY - this.y); });
     canvas.addEventListener('click', (e) => this.touchSelf(e));
     if (controls.touch) this.addButton();
+    // Nobody would guess that one can press oneself.
+    document.querySelector('#lobby .row')?.prepend(this.wave());
+    document.querySelector('#end .panel')?.append(this.wave());
   }
 
   /** While the show runs (src/show) nobody needs to find themselves first. */
@@ -117,12 +120,29 @@ export class Emoting {
 
   close(emote: number): void {
     if (!this.open) return;
+    if (this.box.contains(document.activeElement)) this.back?.focus({ preventScroll: true });
+    this.back = undefined;
     this.box.hidden = true;
     if (emote) this.done?.(emote);
     this.done = undefined;
   }
 
   // --- In the room and on the results -------------------------------------------------------------------------------
+
+  private wave(): HTMLButtonElement {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span>' });
+    b.ariaLabel = 'Emotes';
+    b.style.setProperty('--sheet', `url(${SHEET})`);
+    b.onclick = () => {
+      const me = this.self() ?? { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: false, look: '' };
+      this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+      // Keys and gamepads go on from here, and come back to where they were.
+      this.back = b;
+      this.ring[0].focus({ preventScroll: true });
+    };
+    return b;
+  }
+  private back?: HTMLButtonElement;
 
   /** You on the set: in the room by your place in the list, on the results by your number. */
   private self(): { x: number; y: number; feet: number; own: boolean; look: string } | undefined {

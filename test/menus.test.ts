@@ -8,7 +8,7 @@ const { dumb, now } = vi.hoisted(() => {
     get: (t: any, k) => (k in t ? t[k] : k === 'then' || typeof k === 'symbol' ? undefined : (t[k] = dumb())),
     apply: () => undefined,
   });
-  return { dumb, now: { taught: true, lessons: 0, asked: [] as unknown[], built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[], board: false } };
+  return { dumb, now: { taught: true, lessons: 0, asked: [] as unknown[], built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[], wheel: false, board: false } };
 });
 const $ = (id: string) => document.getElementById(id) as any;
 
@@ -21,7 +21,7 @@ vi.mock('../src/render/person', () => ({ lookKey: () => '' }));
 vi.mock('../src/render/motion', () => ({ heard: () => undefined }));
 vi.mock('../src/render/quality', () => ({ PLAIN: false, SOFT: /none/, quality: { unsure: false, turn() {}, skips: () => false } }));
 vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, within: (_: number, work: Promise<unknown>) => work, share: () => 1e9 }));
-for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['emotes', 'Emoting'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
+for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
   vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
@@ -34,6 +34,7 @@ vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return
 vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
 vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: () => void (now.board = false) }); } } }));
+vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({ close: () => void (now.wheel = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
 vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
@@ -162,6 +163,15 @@ it('the settings do not lie over the match when the host starts it', async () =>
   expect([$('menu').hidden, now.board]).toEqual([true, false]);
 });
 
+it('the wheel of emotes does not lie over the match when the host starts it', async () => {
+  await link('ABCDE');
+  now.wheel = true;
+  const { HostSession } = await import('../src/net/session') as any;
+  now.rooms.at(-1).on.start(new HostSession());
+  await soon();
+  expect([$('menu').hidden, now.wheel]).toEqual([true, false]);
+});
+
 it('whoever is put straight into a running match is shown where their name is, whoever waited in the room is not', async () => {
   const { HostSession } = await import('../src/net/session') as any;
   const enter = async (code: string, waits: boolean) => {
@@ -210,4 +220,15 @@ it('End match is for whoever runs a room; alone, Leave does as much', async () =
   now.rooms.at(-1).on.start(new HostSession());
   await soon();
   expect([now.played.length, $('calloff').hidden]).toEqual([2, false]);
+});
+
+it('guests read who starts, in the room and after the match', async () => {
+  await link('ABCDE');
+  if (!now.rooms.length) await press('host');
+  const room = now.rooms.at(-1);
+  const said = (...names: string[]) => { room.on.members(names.map((name) => ({ name, look: 0 })), false); return [$('wait').textContent, $('hold2').textContent]; };
+  expect(said('Hanna', 'Max')).toEqual(['Waiting for Hanna', 'Waiting for Hanna']);
+  // Somebody else runs the room now, and one without a name.
+  expect(said('Max')).toEqual(['Waiting for Max', 'Waiting for Max']);
+  expect(said('Tourist', 'Max')).toEqual(['Waiting for the host', 'Waiting for the host']);
 });

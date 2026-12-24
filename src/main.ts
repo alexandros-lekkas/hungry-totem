@@ -240,6 +240,7 @@ async function play(next: Session): Promise<void> {
   naming.close();
   // The host starts whenever they like, also while somebody here is at their settings.
   settingsBoard.close();
+  emotes.close(0);
   whole.back();
   unnamed = midway && !!lobby;
   midway = false;
@@ -720,6 +721,12 @@ function unlike(list: Member[], me: number, waited = false): void {
   else if (!waited && looks.some((l, i) => i !== me && l === looks[me])) apart = window.setTimeout(() => lobby && !playing && !raising && unlike(lobby.who, lobby.me, true), 1500);
 }
 
+/** Whom the others wait for: the host is the first in the list. */
+function waitFor(list: Member[]): string {
+  const name = list[0]?.name;
+  return `Waiting for ${name && name !== 'Tourist' ? name : 'the host'}`;
+}
+
 function member(): Member {
   const name = plain(nameBox.value, 14);
   localStorage.setItem('name', name);
@@ -824,7 +831,8 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
       $('wait').classList.toggle('busy', !hosting && called);
-      if (!hosting) $('wait').textContent = called ? '' : running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
+      if (!hosting) $('wait').textContent = called ? '' : running ? 'A match is on. You join the next one.' : waitFor(list);
+      $('hold2').textContent = waitFor(list);
       if (!hosting && !running && (session || !$('card').hidden)) showMenu('lobby');
     },
     ahead: (isle, size) => void standBy(isle, size),
@@ -1041,7 +1049,8 @@ if (controls.touch) {
   watchPhone();
   // Going back stops a match, closes what is open, and leaves only from the menu itself.
   mindBack(() => {
-    if (settingsBoard.isOpen) settingsBoard.back();
+    if (emotes.open) emotes.close(0);
+    else if (settingsBoard.isOpen) settingsBoard.back();
     else if (whatsNew.isOpen) whatsNew.close();
     else if (whole.back()) return true;
     else if (playing && !finished) controls.unlock();
