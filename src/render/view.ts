@@ -47,6 +47,7 @@ import { VaultScene } from './vaults';
 import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
 import { Covered } from './covered';
+import { Worn } from './worn';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
@@ -299,6 +300,8 @@ export class View {
     return this.raising;
   }
 
+  private worn = new Worn();
+
   private *pieces(): Generator<void | Promise<void>, void> {
     void this.sea;
     yield;
@@ -318,6 +321,7 @@ export class View {
 
   /** Builds the island a few milliseconds at a time, so the page never freezes. False when another island took its place meanwhile. */
   private async raise(key: string): Promise<boolean> {
+    this.worn.note(this.scene);
     let from = performance.now();
     for (const wait of this.pieces()) {
       if (wait) await wait;
@@ -356,6 +360,7 @@ export class View {
     quality.between();
     if (!(await this.buildLand())) return;
     told(0.45);
+    this.worn.note(this.scene);
     for (const p of this.people) p.dispose();
     if (this.night) this.match.add(this.night.root);
     empty(this.match);
@@ -416,6 +421,7 @@ export class View {
     await within(most, this.smooth(wanted, told));
     late = true;
     spirit.removeFromParent();
+    if (people === this.people) this.worn.free(this.scene, this.above);
     this.renderer.shadowMap.needsUpdate = true;
   }
   /** Shaders, pictures and shapes on their way to the card before anybody sees them. */
