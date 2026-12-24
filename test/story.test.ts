@@ -4,7 +4,7 @@ import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Player, type Seat 
 import { physicsReady } from '../src/sim/physics';
 import { Deal } from '../src/sim/weight';
 import { LOCKED, PLACES, nearestPlace } from '../src/sim/island';
-import { CARD, TONIGHT, saysTonight } from '../src/story';
+import { CARD, FOR_HIM, TONIGHT, saysTonight } from '../src/story';
 
 beforeAll(() => physicsReady);
 
@@ -54,9 +54,9 @@ describe('the first words of another night', () => {
     const line = all.find((p) => p.role === 'survivor')!.said[0];
     expect(TONIGHT[night]).toContain(line);
     for (const { role, said } of all) {
-      // Whoever has a bargain hears of that first, he hears it once he is awake, and then it is the same for everybody.
+      // Whoever has a bargain hears of that first, and he once he is awake: the same thing, but no part is his.
       if (role === 'survivor') expect(said[0]).toBe(line);
-      else expect(said.indexOf(line), role).toBeGreaterThan(0);
+      else expect(said.indexOf(role === 'killer' ? FOR_HIM[line] ?? line : line), role).toBeGreaterThan(0);
       expect(said.filter(saysTonight)).toHaveLength(1);
     }
   });
@@ -66,7 +66,7 @@ describe('the first words of another night', () => {
   });
 
   it('fit on a phone and tell no role and no place', () => {
-    for (const line of Object.values(TONIGHT).flat()) {
+    for (const line of [...Object.values(TONIGHT).flat(), ...Object.values(FOR_HIM).filter(saysTonight)]) {
       expect(line.length, line).toBeLessThan(76);
       expect(line).not.toMatch(/traitor|killer|fisherman|clown|hermit|\{/i);
       for (const p of PLACES) expect(line).not.toContain(p.name);

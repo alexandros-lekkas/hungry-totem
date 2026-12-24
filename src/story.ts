@@ -59,8 +59,16 @@ export const TONIGHT: Partial<Record<Night, string[]>> = {
   drums: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Think. It\'s free.', 'A part is locked in a house tonight. The key is a riddle.'],
   slides: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Bring a friend.', 'A part is locked in a house tonight. The key is a riddle.'],
 };
+/** What the killer reads in place of a line for his guests: no part is his, and nobody is his friend. Everything not in here is true for him too. */
+export const FOR_HIM: Record<string, string> = {
+  'I locked a house tonight. One of your parts is in it.': 'I locked a house tonight. Something they need is in it.',
+  'One house is locked tonight, with a part inside. Think. It\'s free.': 'One house is locked tonight, with a part inside. They\'ll have to come.',
+  'One house is locked tonight, with a part inside. Bring a friend.': 'One house is locked tonight, with a part inside. They\'ll have to come.',
+  'A part is locked in a house tonight. The key is a riddle.': 'A part is locked in a house tonight. They get a riddle. You get time.',
+  'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
+};
 /** This one is news, whoever is near. */
-export const saysTonight = (text: string) => Object.values(TONIGHT).some((lines) => lines.includes(text));
+export const saysTonight = (text: string) => Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [
   'One of you gets to leave. I picked you. Don\'t make it weird.',
   'I can get you home. It costs {n} friends.',
@@ -93,7 +101,7 @@ const WAKE: Record<KillerLook, string[]> = {
 };
 
 /** What a match begins with, for whoever it is. It stays true for a while. */
-const begins = [OPENING, DEAL, ...Object.values(WAKE), ...Object.values(TONIGHT)].flat().map((l) => l.split('{n}'));
+const begins = [OPENING, DEAL, ...Object.values(WAKE), ...Object.values(TONIGHT), Object.values(FOR_HIM)].flat().map((l) => l.split('{n}'));
 export const isOpening = (text: string) => begins.some(([a, b]) => (b === undefined ? text === a : text.startsWith(a) && text.endsWith(b)));
 
 // --- Said to whoever holds it ----------------------------------------------------------------------------
@@ -139,6 +147,13 @@ const TURNING: Record<Mood, string[]> = {
   1: ['I ate a sandal earlier. I\'m not proud.', 'Somebody once brought me soup. Just saying.', 'My stomach just said your name.', 'That noise was me. Don\'t be brave about it.', 'I had a dream about bread.'],
   2: ['Hungry again. I\'d stop believing me about now.', 'I get confused without food. Lefts, rights. Who\'s safe.', 'My memory goes first. Then my manners.', 'I\'d double-check me from now on.', 'Low on food. Low on honesty. Same shelf.'],
   3: ['I\'m going to scream. Nothing personal. It carries.', 'I asked nicely. You were there.', 'That\'s it. I\'m calling him.', 'No food? Then I\'ll talk to somebody who listens.'],
+};
+/** Its own man holds it: it cannot threaten to call him. It never gets hungrier into the first of these. */
+const TURNING_KILLER: Record<Mood, string[]> = {
+  0: [],
+  1: ['I could eat. You could work.', 'That noise was me. It means go.'],
+  2: ['Hungry again. Remind me what I keep you for.', 'I get confused without food. Faces. Places. Hurry.'],
+  3: ['I\'m going to scream. They\'ll hear where you are.', 'Nothing yet? I\'ll scream until something comes.'],
 };
 /** It gives your place away with these. */
 const YELL = [
@@ -413,6 +428,8 @@ const RISEN_BOO = ['You frightened him. So I\'ve put you back. Run.', 'Fair\'s f
 const FITTED = ['You\'re leaving? You just got here.', 'I preferred it broken.', 'That boat has sunk before, you know.', 'You\'re mending it. In front of me.', 'Lovely work. Now sit down and miss it.'];
 const FITTED_KILLER = ['They\'re mending it. I thought you should know.', 'One hole fewer in that boat. Make one.', 'I heard a click. Dinner is getting organised.', 'Hear that? Someone\'s going home.', 'I liked that boat broken. So did you.'];
 const TAKEN = ['It wasn\'t me. No legs.', 'Someone took it back. I love this one.', 'Ooh. One of you is awful.'];
+/** Not who: he learns no more than everybody reads. */
+const TAKEN_KILLER = ['One hole more in that boat. I love this one.', 'They had it in. Now it\'s out. How nice for us.', 'That boat is broken again. I didn\'t lift a finger. No fingers.'];
 const ENGINE = ['What\'s that noise? Are you leaving?', 'He can hear that. The whole island can hear that.', 'Turn that engine off. I was mid-sentence.'];
 const ENGINE_KILLER = ['That\'s an engine. RUN.', 'Hear it? That\'s dinner, leaving.'];
 const ENGINE_HERMIT = ['That\'s the sound. The one from last time.'];
@@ -753,8 +770,7 @@ export class Story {
     const line = this.fresh(lines);
     if (!line) return;
     // Everybody hears the same words, so they are chosen now.
-    const text = fill(line, words);
-    for (const p of this.game.world.players) if (who(p)) this.say(p.id, text, rank, {}, wait, 12);
+    for (const p of this.game.world.players) if (who(p)) this.say(p.id, fill(p.role === 'killer' ? FOR_HIM[line] ?? line : line, words), rank, {}, wait, 12);
   }
 
   private news(text: string): void {
@@ -820,7 +836,7 @@ export class Story {
     for (const p of w.players) {
       if (p.role === 'killer') this.say(p.id, WAKE[w.killerLook], 6, {}, 1, 14);
       else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, 1.2, 14);
-      if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
+      if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: p.role === 'killer' ? FOR_HIM[tonight] ?? tonight : tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
     }
   }
 
@@ -859,7 +875,7 @@ export class Story {
             this.tales[thief.id].stole.push(item.kind);
             this.say(thief.id, STOLE, 7, {}, 0.8);
           }
-          this.toHolder(TAKEN, 5, {}, 1.5, thief?.id);
+          this.toHolder(w.players[this.game.totem.holder]?.role === 'killer' ? TAKEN_KILLER : TAKEN, 5, {}, 1.5, thief?.id);
         }
       }
       if (item.kind === 'totem') this.changeHands(w, was, item.holder);
@@ -928,7 +944,7 @@ export class Story {
         tale.downAt = { time: w.time, left: boat, place: nearestPlace(p).name, hiding: old.hiding >= 0, totem: held === 'totem', part: part ? held : '' };
         this.news(`${p.name} is down`);
         this.say(p.id, p.role === 'traitor' ? DEAL_DOWN : this.rng() < 0.4 && NEARLY[w.killerLook].some((l) => !this.used.has(l)) ? NEARLY[w.killerLook] : DOWN_SELF, 7, {}, 1.5);
-        this.toHolder(DOWN_HEARD, 5, { name: p.name }, 1, p.id);
+        if (w.players[this.game.totem.holder]?.role !== 'killer') this.toHolder(DOWN_HEARD, 5, { name: p.name }, 1, p.id);
         if (killer) {
           this.tales[killer.id].caught++;
           const nth = TALLY[w.killerLook][this.tales[killer.id].caught - 1];
@@ -1040,7 +1056,7 @@ export class Story {
     if (feeder) this.fedAt = w.time;
     if (feeder && feeder.role !== 'killer') this.owed = { to: feeder.id, at: w.time + 6 };
     if (feeder) this.thank(feeder, old);
-    else if (this.mood > old && holder) this.say(holder.id, TURNING[this.mood], 4);
+    else if (this.mood > old && holder) this.say(holder.id, (holder.role === 'killer' ? TURNING_KILLER : TURNING)[this.mood], 4);
     if (w.bloodMoon && !this.moon) {
       this.moon = true;
       this.news('Blood moon');
@@ -1076,7 +1092,8 @@ export class Story {
       if (mine) return this.send(holder.id, mine);
       const pool = w.bloodMoon && MOON_TALK.some((l) => !this.used.has(l)) ? MOON_TALK
         : near && this.rng() < 0.4 ? FRIEND_NEAR : killers ? ABOUT_KILLER[w.killerLook] : TALK[this.mood];
-      const line = this.fresh(pool) ?? this.fresh(TALK[this.mood]);
+      // The rest is for guests. He gets a hint when it has nothing left to say to him.
+      const line = holder.role === 'killer' ? undefined : this.fresh(pool) ?? this.fresh(TALK[this.mood]);
       if (line) return this.send(holder.id, fill(line, { name: near?.name ?? '' }));
     }
     this.hint(w, holder);
@@ -1127,7 +1144,7 @@ export class Story {
       : p.hp > this.before[p.id].hp && FED_HURT.some((l) => !this.used.has(l)) ? FED_HURT
       : n >= 3 && this.rng() < 0.6 ? (this.rng() < 0.5 && this.tales.every((t, i) => i === p.id || !t.fed) ? FED_ALONE : FED_OFTEN)
         : was < 3 && this.rng() < 0.4 ? special : FED[was];
-    this.say(p.id, pool.some((l) => !this.used.has(l)) ? pool : FED[was], 8, { n }, 0.4);
+    this.say(p.id, p.role === 'killer' || pool.some((l) => !this.used.has(l)) ? pool : FED[was], 8, { n }, 0.4);
     // Full again: what it says next is worth more.
     if (this.mood === 0 && was > 0) this.hintAt = Math.min(this.hintAt, this.game.world.time + 6);
   }
