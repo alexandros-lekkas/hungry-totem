@@ -17,6 +17,8 @@ describe('the way to the whole screen', () => {
     ['Firefox on an iPhone', `${IOS} FxiOS/146.0 Mobile/15E148 Safari/605.1.15`, {}, 'none'],
     ['Edge on an iPhone', `${IOS} Version/18.0 EdgiOS/143.0 Mobile/15E148 Safari/604.1`, {}, 'none'],
     ['Instagram on an iPhone', `${IOS} Mobile/15E148 Instagram 400.0.0.0 (iPhone16,1)`, {}, 'none'],
+    ['X on an iPhone', `${IOS} Mobile/15E148 Twitter for iPhone/12.46`, {}, 'none'],
+    ['X on Android', `${ANDROID.replace('K)', 'K; wv)').replace('Chrome', 'Version/4.0 Chrome')} TwitterAndroid/12.46.1`, { can: true }, 'none'],
     ['any other app on an iPhone', `${IOS} Mobile/15E148`, {}, 'none'],
     ['Chrome on Android', ANDROID, { can: true }, 'full'],
     ['Slack on Android', ANDROID.replace('K)', 'K; wv)').replace('Chrome', 'Version/4.0 Chrome'), { can: true }, 'none'],
