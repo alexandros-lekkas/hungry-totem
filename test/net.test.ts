@@ -655,13 +655,17 @@ describe('bad messages', () => {
     const rude = net.join('rude')(CODE, false, nobody);
     run(all, 0.1);
     const odd: unknown[] = [null, 5, 'x', [], {}, { t: 'hello' }, { t: 'hello', build: 'dev', member: null, key: {} }, { t: 'hello', build: 'dev', member: { name: { a: 1 }, look: 'x' } },
-      { t: 'hello', build: 'dev', member: { name: 'y'.repeat(1e5), look: -1e300 } }, { t: 'start' }, { t: 'lobby', members: 7 }, { t: 'bye' }, { t: '__proto__' }];
+      { t: 'hello', build: 'dev', member: { name: 'y'.repeat(1e5), look: -1e300 } }, { t: 'start' }, { t: 'lobby', members: 7 }, { t: '__proto__' }];
     for (const m of odd) for (const who of ['Host', 'G1']) rude.tell(who, m as object);
+    rude.tell('G1', { t: 'bye' });
     run(all, 1);
     expect(host.members).toHaveLength(3);
     expect(host.members[2].name.length).toBeLessThanOrEqual(14);
     expect(all[1].members.length).toBeGreaterThan(1);
     expect(all[1].reason).toBe('');
+    rude.tell('Host', { t: 'bye' });
+    run(all, 1);
+    expect(host.members).toHaveLength(2);
   });
 
   it('does not let a flood through', () => {

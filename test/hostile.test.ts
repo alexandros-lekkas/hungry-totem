@@ -122,7 +122,8 @@ describe('a hostile guest in the room', () => {
     expect(sent.some((m) => m.to === 'late' && m.message.t === 'full')).toBe(true);
     expect(lobby.who.some((w) => w.peer === 'late')).toBe(false);
     on.left('more 0');
-    vi.advanceTimersByTime(4000);
+    // It is kept for a minute, for whoever has gone.
+    vi.advanceTimersByTime(61000);
     hello('late', 'patient');
     expect(lobby.who.some((w) => w.peer === 'late')).toBe(true);
     lobby.close();

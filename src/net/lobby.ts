@@ -57,6 +57,8 @@ type FromGuest =
   | { t: 'emote'; emote: number }
   /** Another name or other clothes. */
   | { t: 'member'; member: Member }
+  /** I press Leave: nobody has to keep my place. A page that only goes says nothing. */
+  | { t: 'bye' }
   /** To a host nobody heard for a while: somebody else runs the match now. */
   | { t: 'newer'; term: number; match?: number; guests?: number; dice?: number };
 /** Among guests, once the host is gone: a piece of the key, for whoever is to run the match. */
@@ -77,6 +79,8 @@ interface Pack {
   late: string[];
   /** Those who were in it at that moment, and their names. */
   here: [key: string, name: string][];
+  /** Everybody else whose place in the room is kept: whoever hosted, and those who have just gone. */
+  held?: string[];
   match?: { id: number; game: Saved };
   /** How often the match has changed hands. */
   term: number;
@@ -140,6 +144,10 @@ const SEAL_RATE = 8;
 const PART_EVERY = 150;
 /** A host who is back waits this long at most for the others. */
 const GATHER = 7000;
+/** So long nobody else gets the place of somebody who has just gone: a slow phone loads the page, looks for the room and connects. */
+const HOLD = 60000;
+/** But only of somebody who was here this long. Looking in under one name after the other must not fill the room. */
+const SETTLED = 10000;
 const WHY = {
   lost: 'Could not reach that room. Check the code, or both reload the page.',
   blocked: 'Your network and your friend\'s do not let you connect. Try another Wi-Fi or a phone hotspot.',
@@ -421,6 +429,13 @@ export class Lobby {
       return guest && this.wear(guest, cleanMember(message.member)) ? this.announce() : undefined;
     }
     if (message.t === 'emote') return this.guests.has(peer) ? this.pass([...this.guests.keys()].indexOf(peer) + 1, message.emote) : undefined;
+    // Only their own place, the one of this line. An older host does not know the word and keeps it.
+    if (message.t === 'bye') {
+      const guest = this.guests.get(peer);
+      if (!guest) return;
+      this.lose(peer);
+      return this.free(guest.key);
+    }
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
     if (message.t === 'newer' && typeof message.dice === 'number') {
       this.claims.set(peer, message);
@@ -464,13 +479,19 @@ export class Lobby {
     if (!people.has(key) && people.size >= PEOPLE) return;
     people.add(key);
     // A new key on the same line is a new person. Their old body must not be left with nobody in it.
-    if (known) this.lose(peer);
+    if (known) {
+      this.lose(peer);
+      this.free(known.key);
+    }
     // The same tab again, before the old connection was noticed to be gone.
     for (const [old, guest] of this.guests) {
       if (guest.key !== key) continue;
       this.tell(old, { t: 'twin' });
       this.lose(old);
     }
+    // For anybody new, the places of those who are only away for a moment count as taken.
+    if (!this.held.delete(key) && this.guests.size + this.expected.length >= MAX_PLAYERS - 1) return this.tell(peer, { t: 'full' });
+    if (!this.came.has(key)) this.came.set(key, performance.now());
     if (this.guests.size >= MAX_PLAYERS - 1) return this.tell(peer, { t: 'full' });
     // A page that was opened anew does not know that it has had this match.
     this.guests.set(peer, { member: { ...member, ...this.learnt.get(key) }, key, since: performance.now() });
@@ -531,7 +552,26 @@ export class Lobby {
     this.announce();
   }
 
+  /** Until when a place is kept for whoever has just gone, by key. */
+  private held = new Map<string, number>();
+  /** Since when they have been here, a short while away included. Whoever I took over from another host is not in it, and was here. */
+  private came = new Map<string, number>();
+  private hold(key: string): void {
+    if (key !== this.key && !this.barred.has(key)) this.held.set(key, performance.now() + HOLD);
+  }
+  private free(key: string): void {
+    this.held.delete(key);
+    this.came.delete(key);
+  }
+  private get expected(): string[] {
+    for (const [key, until] of this.held) if (until < performance.now()) this.free(key);
+    return [...this.held.keys()];
+  }
+
   private lose(peer: string): void {
+    const gone = this.guests.get(peer);
+    if (gone && performance.now() - (this.came.get(gone.key) ?? -SETTLED) >= SETTLED) this.hold(gone.key);
+    else if (gone) this.free(gone.key);
     this.host?.drop(peer);
     if (this.guests.delete(peer)) this.announce();
   }
@@ -613,6 +653,7 @@ export class Lobby {
     const pack: Pack = {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
+      held: [...(this.leaving ? [] : [this.key]), ...this.expected],
       ...(game && { match: { id: host!.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown }), ...(this.shut && { barred: [...this.barred], shut: true }),
     };
@@ -640,6 +681,9 @@ export class Lobby {
       this.term = pack.term;
       this.barred = new Set(pack.barred);
       this.shut = pack.shut === true;
+      // They all have to find the room again, and whoever hosted it may come back too.
+      this.held.clear();
+      for (const key of [...pack.here.map(([key]) => key), ...(pack.held ?? [])].slice(0, MAX_PLAYERS)) this.hold(key);
       this.owes = pack.owed ?? [];
       this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
       this.taught = pack.taught && (!!pack.match || !!pack.over);
@@ -768,9 +812,13 @@ export class Lobby {
     }
   }
 
-  /** Whoever hosts leaves on purpose. The next one gets everything at once. This closes the lobby, unless there is nobody to take it: then false. */
+  private leaving = false;
+  /** Somebody leaves on purpose. A guest only says so. When it is whoever hosts, the next one gets everything at once. This closes the lobby, unless there is nobody to take it: then false. */
   async handOver(): Promise<boolean> {
+    if (!this.hosting && this.hostPeer) this.tell(this.hostPeer, { t: 'bye' });
+    this.leaving = true;
     const pack = this.pack();
+    this.leaving = false;
     // Not to somebody whose phone is locked, while another is awake: nobody would run it.
     const asleep = (peer: string) => !!this.host?.silent(peer);
     const [heir, ...rest] = [...this.next].sort((a, b) => +asleep(a) - +asleep(b));
