@@ -146,6 +146,9 @@ const POW = look(Shape.burst, '#ffa63c', { bright: 1.05, life: [0.17, 0.2], size
 const SMACK = { ...POW, life: [0.2, 0.23], size: [0.52, 0.58] } as Look;
 const SPARK = look(Shape.line, '#ffc65c', { bright: 1.3, life: [0.2, 0.36], size: [0.016, 0.028], drag: 4.5, gravity: 4, stretch: 0.75, glow: 1, lit: 0 });
 const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [0.85, 0.85], grow: 1.12, lit: 0.55, glow: 0.3 });
+/** One for every half second he is still out. */
+const STAR = look(Shape.burst, '#ffe08a', { bright: 1.35, size: [0.27, 0.27], lit: 0, glow: 1, haze: 0.3 });
+const HALF = 0.5;
 const DAZE = look(Shape.glow, '#c9d3e2', { bright: 0.75, alpha: 0.6, size: [0.035, 0.035], lit: 0, glow: 1 });
 const DAZED = look(Shape.puff, '#a9adb8', { alpha: 0.42, life: [0.8, 1.3], size: [0.12, 0.2], grow: 2.6, drag: 1.4, gravity: -0.35 });
 const MOTE = look(Shape.glow, '#ffc05a', { bright: 1.6, life: [0.5, 0.95], size: [0.045, 0.08], grow: 0.4, lit: 0, glow: 1, drag: 1.4, gravity: -0.8 });
@@ -639,6 +642,18 @@ export class Effects {
     // A friend who was shot sits on the ground, and sees more stars.
     const sits = p.role !== 'killer' && p.stun > 0.3;
     const at = body.root.localToWorld(this.at.set(0, sits ? 0.86 : 1.42, 0));
+    // The killer's stars can be counted: one goes out every half second, and with the last one he is back.
+    if (p.role === 'killer') {
+      const left = Math.max(p.limp, p.stun) / HALF;
+      // Upright over the middle of him, however he lies.
+      const high = p.y + (p.limp > 0 ? 1.75 : 2.5);
+      for (let i = 0; i < Math.min(8, Math.ceil(left)); i++) {
+        const a = this.dots.now * 2.2 + (i / Math.max(3, Math.ceil(left))) * TAU;
+        const last = Math.min(1, (left - i) * 3);
+        this.dots.pin(STAR, p.x + Math.sin(a) * 0.75, high + Math.sin(a * 2) * 0.07, p.z + Math.cos(a) * 0.75, last * (1 + 0.15 * Math.sin(this.dots.now * 9 + i)), last, a);
+      }
+      return;
+    }
     // Quiet: three pale specks that wander round, and dust that comes off now and then.
     const fade = Math.min(1, Math.max(p.limp, p.stun) * 2);
     for (let i = 0; i < 3; i++) {

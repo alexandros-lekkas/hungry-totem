@@ -30,6 +30,11 @@ const lane = `let best = { n: -1 }; const { land, decor } = window.game();
     if (n > best.n) best = { n, x, z, a };
   } t.put(p, best.x, best.z); t.aim(best.a);`;
 const take = (kind) => `{ const i = t.world().items.find((i) => i.kind === ${JSON.stringify(kind)}) ?? t.sim().parts[0]; i.holder = 0; p.carry = i.id; }`;
+/** You with two coconuts, looking along open ground, and him `far` metres off. `stay(right, ahead, speed)` keeps him somewhere. */
+const foe = (far) => `${lane} const way = c.yaw; p.food = 2; { const l = w.items.filter((i) => i.kind === "coconut" && !i.fake).slice(0, 2); l.forEach((i) => { t.sim().physics.takeItem(i.id); i.holder = -3; }); }
+  c.first = false; localStorage.removeItem("signs"); w.killerWait = 0; window.k0 = t.sim().killer; const [sx, sz] = [p.x, p.z];
+  window.stay = (r, a, vr = 0, va = 0) => { const [s, o] = [Math.sin(way), Math.cos(way)]; t.put(k0, sx + s * a + o * r, sz + o * a - s * r, way + Math.PI, { vx: s * va + o * vr, vz: o * va - s * vr, speed: Math.hypot(va, vr), stun: 0, limp: 0, hp: 9 }); }; stay(0, ${far});
+  window.onto = (r = 0, a = 9, up = 0) => { const l = window.game().view.eye.lead; c.yaw = way + Math.atan2(r, a) - l.yaw; c.pitch = up - l.pitch; };`;
 const prey = 'const f = t.world().players.find((q) => q !== p); t.put(f, p.x + Math.sin(c.yaw) * 2.1, p.z + Math.cos(c.yaw) * 2.1, c.yaw + 3.14, { hp: 99 });';
 /** In the sea, `far` metres off the land and swimming away from it. */
 const sea = `let at; const { land } = window.game();
@@ -65,6 +70,14 @@ const TAKES = {
   'totem-put': ['survivor', camp + '{ const i = t.sim().totem; i.holder = 0; p.carry = i.id; }', 'if (f === 8) tap("KeyG");', 40, 14],
   'coconut-walk': ['survivor', lane + 'p.lantern = false; p.food = 2;', 'if (f === 0) on("KeyW");', 75, 40],
   'coconut-run': ['survivor', lane + 'p.lantern = false; p.food = 2;', 'if (f === 0) { on("KeyW"); on("ShiftLeft"); }', 75, 40],
+  // Throwing and shooting at him: what the dot, the sign and the stars say.
+  'aim-still': ['survivor', foe(8), 'k0.stun = 0; stay(0, 8); onto();', 30, 20],
+  'aim-far': ['survivor', foe(12), 'stay(0, 8 + f * 0.1, 0, 6.6); onto();', 30, 20],
+  'aim-run': ['survivor', foe(8), 'const x = -2.4 + f * 0.11; stay(x, 8, 6.6, 0); onto(x + 3.7, 8);', 45, 22],
+  'aim-floor': ['survivor', foe(6), 'onto(); if (f < 14) stay(0, 6); if (f === 8) tap("KeyF");', 80, 40],
+  'gun-far': ['survivor', foe(30) + take('musket') + 't.world().items[p.carry].loaded = true;', 'stay(0, 30); onto();', 30, 20],
+  'gun-sure': ['survivor', foe(12) + take('musket') + 't.world().items[p.carry].loaded = true;', 'stay(0, 12); onto();', 30, 20],
+  'gun-knee': ['survivor', foe(7) + take('musket') + 't.world().items[p.carry].loaded = true;', 'onto(); if (f < 14) stay(0, 7); if (f === 6) tap("Click");', 150, 60],
   'propeller': ['survivor', camp + take('propeller'), '', 40, 20],
   'battery': ['survivor', camp + take('battery'), '', 40, 20],
   'totem-walk': ['survivor', lane + '{ const i = t.sim().totem; i.holder = 0; p.carry = i.id; }', 'if (f === 0) on("KeyW");', 75, 40],

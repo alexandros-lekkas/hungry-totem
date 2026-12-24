@@ -103,6 +103,11 @@ export class Hud {
   private near = 0;
   private beat = 0;
   private struck = 0;
+  /** A throw or a shot would hit him now (render/aiming.ts). */
+  sure = false;
+  private threw = -9;
+  private bag = 0;
+  private hisLimp = 0;
   private winded = 0;
   private slowUntil = 0;
   private frame = 0;
@@ -364,6 +369,12 @@ export class Hud {
     this.lay = p.limp;
     this.struck = Math.max(0, this.struck - dt * 2.5);
     if (p.role === 'killer' && world.players.some((q) => q.hp < (this.lastHp[q.id] ?? q.hp))) this.struck = 1;
+    // What I threw a moment ago, and there he goes.
+    if (p.food < this.bag) this.threw = world.time;
+    this.bag = p.food;
+    const limp = killer && p.role !== 'killer' ? killer.limp : 0;
+    if (limp > 0 && this.hisLimp <= 0 && world.time - this.threw < 1.8) this.struck = 1;
+    this.hisLimp = limp;
     this.lastHp = world.players.map((q) => q.hp);
     this.hurt = Math.max(0, this.hurt - dt * 0.75);
     fade($('hurt'), this.hurt * 1.4);
@@ -523,7 +534,7 @@ export class Hud {
       this.cache.set('middle', middle);
       cross.lastElementChild!.innerHTML = middle;
     }
-    const target = free && inFront(faces, p);
+    const target = free && (this.sure || inFront(faces, p));
     const near = free && !!$('prompt').firstElementChild;
     mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '');
     cross.classList.toggle('off', !free && share <= 0);

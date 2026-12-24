@@ -26,6 +26,8 @@ interface Track {
   airTime: number;
   pose: number;
   limp: boolean;
+  /** On his knee from a musket ball. */
+  shot: boolean;
   windup: number;
   lantern: boolean;
   status: Player['status'];
@@ -213,7 +215,7 @@ export class Foley {
     const was = this.people[i];
     const now: Track = {
       killer,
-      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0,
+      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0, shot: killer && p.limp <= 0 && p.stun > 2,
       windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
       fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
     };
@@ -253,6 +255,7 @@ export class Foley {
     if (killer && world.phase === 'play') this.swung(p, was, dt, mine, world.players[me], world.killerLook);
     if (p.hp > was.hp && p.status === 'up' && was.status === 'up') mix.play(mine ? 'heal' : 'bandage', spot);
     if (now.limp && !was.limp && p.status === 'up') mix.play(killer ? 'stunned' : 'oof', { ...spot, wait: killer ? 0.12 : 0, rate: killer ? 1 : 0.92 + p.look * 0.024 });
+    if (now.shot && !was.shot) mix.play('stunned', { ...spot, wait: 0.3, rate: 0.8 });
     if (was.limp && !now.limp) mix.play('cloth', { ...spot, gain: 1.4 });
     if (now.pose !== was.pose && !now.limp) {
       if (now.pose === Pose.dive) mix.play('dive', { ...spot, gain: loud });

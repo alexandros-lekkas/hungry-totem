@@ -333,8 +333,8 @@ export class Touch {
     b.classList.toggle('hold', !!deed.hold);
   }
 
-  /** `trip`: milliseconds until the host has answered a key. */
-  update(world: World, me: number, trip = 0): void {
+  /** `trip`: milliseconds until the host has answered a key. `sure`: a throw or a shot would hit him now. */
+  update(world: World, me: number, trip = 0, sure = false): void {
     const p = world.players[me];
     if (!p) return;
     const now = performance.now();
@@ -368,6 +368,7 @@ export class Touch {
     const worn = trick === 'clown' && masked(p);
     this.set(this.trick, worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
     this.toss.classList.toggle('food', !held);
+    this.toss.classList.toggle('sure', sure);
     this.trick.classList.toggle('worn', worn);
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     hide(this.lamp, !up || p.role === 'killer');

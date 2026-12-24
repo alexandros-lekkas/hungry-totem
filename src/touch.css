@@ -34,6 +34,8 @@
 /* Round it, on the arc a thumb makes */
 #thumbs .jump { --s: calc(72 * var(--u)); right: calc(var(--r) + 112 * var(--u)); bottom: var(--b); }
 #thumbs .toss { --s: calc(70 * var(--u)); right: calc(var(--r) + 92 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); }
+/* Let go now and it hits him. */
+#thumbs .toss.sure { --up: url(./touch-art/red.svg); --down: url(./touch-art/red-down.svg); opacity: 1; scale: 1.12; }
 #thumbs .toss.food, #thumbs .trick { --fill: 0.56; }
 /* Never there together, so they share a place. */
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }

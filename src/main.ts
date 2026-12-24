@@ -14,6 +14,7 @@ import { Portrait } from './render/portrait';
 import { lookKey } from './render/person';
 import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
+import { Aiming } from './render/aiming';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { PLAIN } from './render/quality';
@@ -104,6 +105,7 @@ const voice = new Voice({
   talkers: view.talkers,
 });
 
+const aiming = new Aiming();
 const interact = new Interact(view, matchMedia('(hover: none) and (pointer: coarse)').matches, (what) => sound.sign(what));
 const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)').matches);
 /** Faces that pop up at big moments. */
@@ -546,6 +548,11 @@ function draw(now: number): void {
   }
   if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {
+    // Would it hit? The signs, the dot and the thumb's button ask. He is further than a guest sees him.
+    const eye = controls.first ? { yaw: 0, pitch: 0 } : controls.lead;
+    const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
+    hud.sure = aim.sure;
+    interact.lead = aim.spot;
     // Weak machines: signs and ears take turns, each every other picture.
     const turns = PLAIN && !finished && view.ready;
     turn = !turn;
@@ -563,7 +570,7 @@ function draw(now: number): void {
     const face = settings.faces ? reactions.update(seen.signs, me, time, dt, !$('pause').hidden || !$('card').hidden || $('hud').matches('.mapped, .opening')) : undefined;
     const whose = face && world.players[face.who];
     portrait.update(face, whose ? lookKey({ role: 'survivor', look: whose.look }, world.killerLook) : '', face?.who === me, dt, time, face && face.who !== me ? hud.portrait(face.who) : undefined);
-    controls.fingers?.update(world, me, session instanceof GuestSession ? session.trip : 0);
+    controls.fingers?.update(world, me, session instanceof GuestSession ? session.trip : 0, aim.sure);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
       sound.wild(view.creatures.animals, view.touchables.people);

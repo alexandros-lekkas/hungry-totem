@@ -59,7 +59,7 @@ const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal'
 /** It takes time or many presses. */
 const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 /** What gets you out of a chase. Its sign may stay while you are in one, and looking at it is not yet knowing it. */
-const SAVES = new Set(['lob', 'hurl']);
+const SAVES = new Set(['lob', 'hurl', 'musket']);
 /** This long on the screen counts as once. */
 const SEEN = 6;
 /** Noises that mean somebody finished something. */
@@ -266,6 +266,8 @@ export class Interact {
   /** The killer looked in here, and it says so if nobody is found. */
   private empty?: { at: Offer['at']; when: number };
   private flash = 0;
+  /** Where food has to go to hit him (aiming.ts). */
+  lead?: { x: number; y: number; z: number };
   private seen: Record<string, number> = {};
   private time = 0;
   private told?: { who: number; until: number };
@@ -423,7 +425,9 @@ export class Interact {
       this.spots.clear();
     }
     const main = mainOffer(world, p);
-    const own = ownOffer(world, p);
+    let own = ownOffer(world, p);
+    // It hangs where to aim, which is ahead of whoever runs, and not at all when nothing would get there.
+    if (own?.lesson === 'lob') own = this.lead && { ...own, at: { ...this.lead, y: own.at.y } };
     // With him at your heels the middle is free: you see him, and what glows.
     const chased = p.role !== 'killer' && document.getElementById('hud')!.classList.contains('chased');
     const news = (o?: Offer) => {
@@ -529,7 +533,11 @@ export class Interact {
     if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
     let [x, y] = this.keepIn(seen.x, seen.y);
     // Beside somebody on their feet, so their face, their name and your aim stay clear.
-    if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') [x, y] = this.keepIn(seen.x + 96, seen.y + 90);
+    if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') {
+      const q = world.players[o.on.id];
+      const beside = o.lesson === 'lob' ? 1 - Math.min(1, dist(q, o.at) / 1.2) : 1;
+      [x, y] = this.keepIn(seen.x + 96 * beside, seen.y + 90);
+    }
     // His prey is wide when it is close, so the sign hangs at its shoulder, wherever that is, and never on the aim.
     if (o.on.kind === 'person' && p.role === 'killer') {
       const q = world.players[o.on.id];
