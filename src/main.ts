@@ -314,7 +314,7 @@ async function play(next: Session): Promise<void> {
 /** The island already standing behind the menu, for the first practice. */
 let spare: number | undefined;
 /** The deck of whoever plays alone. A room has its own. */
-const deck = new Deck(localStorage.getItem('deck'), true);
+const deck = new Deck(localStorage.getItem('deck'));
 const anyMap = () => {
   const { house } = card(deck.tonight(toLearn() > 0));
   const asked = map();

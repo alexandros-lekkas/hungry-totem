@@ -1,6 +1,7 @@
 /**
  * The deck of nights: what is special about the next match. Whoever hosts draws, and everybody gets it with the match itself.
- * A room begins with the plain game. Then every kind comes once before one comes again, and never the same twice running.
+ * Whoever plays for the first time gets the plain game. A room where nobody does begins with something else. Then every kind comes once
+ * before one comes again, never the same twice running, and of three nights in a row at least one has a riddle.
  * Nothing here knows who anybody will be, and no match seed comes near it.
  */
 import type { World } from './sim/game';
@@ -47,23 +48,30 @@ export function askedNight(search = typeof location === 'undefined' ? '' : locat
 export const nightOf = ({ twist, map }: Pick<World, 'twist' | 'map'>): Night =>
   NIGHTS.find((n) => card(n).twist && card(n).twist === twist?.name) ?? (lockOf(map) === 'slides' ? 'slides' : lockOf(map) ? 'drums' : 'plain');
 
+const hasRiddle = (n: Night) => !!card(n).house;
+/** So many nights without a riddle there may be in a row. */
+const DRY = 2;
+
 const roll = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 
 export class Deck {
   /** Since everything was last seen. */
-  private had: Night[] = [];
-  private last?: Night;
+  private had: Night[] = ['plain'];
+  private last: Night = 'plain';
+  /** Nights without a riddle since the last one that had one. */
+  private dry = 0;
   /** Drawn, but not played yet: its island is being built while people wait. */
   private coming?: Night;
 
-  /** `known`: whoever plays has no need of a plain match to begin with. `from`: only tests choose. */
-  constructor(saved?: string | null, known = false, private from: () => Night[] = inDeck) {
-    if (known) this.took('plain');
+  /** `from`: only tests choose. */
+  constructor(saved?: string | null, private from: () => Night[] = inDeck) {
     try {
-      const kept = JSON.parse(saved ?? 'null') as { had?: unknown; last?: unknown; coming?: unknown } | null;
-      if (!kept || !Array.isArray(kept.had)) return;
+      const kept = JSON.parse(saved ?? 'null') as { had?: unknown; last?: unknown; coming?: unknown; dry?: unknown } | null;
+      // Nothing played yet is as good as nothing kept.
+      if (!kept || !Array.isArray(kept.had) || !isNight(kept.last)) return;
       this.had = kept.had.filter(isNight);
-      this.last = isNight(kept.last) ? kept.last : undefined;
+      this.last = kept.last;
+      this.dry = Number.isInteger(kept.dry) ? (kept.dry as number) : hasRiddle(this.last) ? 0 : 1;
       // Taken out of the deck since: then another one.
       if (isNight(kept.coming) && from().includes(kept.coming)) this.coming = kept.coming;
     } catch {
@@ -82,23 +90,39 @@ export class Deck {
   }
 
   private draw(): Night {
-    if (!this.last) return 'plain';
     const all = this.from().filter((n) => n !== this.last);
     let left = all.filter((n) => !this.had.includes(n));
     if (!left.length) {
       this.had = [];
       left = all;
     }
-    return left[Math.floor(roll() * left.length)] ?? 'plain';
+    const fine = left.filter((n) => this.leavesRoom(n, left));
+    // Plain matches for somebody new can come between. Then a riddle comes a second time before the rest.
+    const riddles = this.dry < DRY ? [] : all.filter(hasRiddle);
+    const from = [fine, riddles.filter((n) => left.includes(n)), riddles].find((o) => o.length) ?? left;
+    return from[Math.floor(roll() * from.length)] ?? 'plain';
+  }
+
+  /** Whether, after this one, all that is left can still come once without too many in a row that have no riddle, now and in the next round. */
+  private leavesRoom(night: Night, left: Night[]): boolean {
+    const count = (list: Night[]) => [list.filter(hasRiddle).length, list.filter((n) => !hasRiddle(n)).length];
+    const [riddles, others] = count(left.filter((n) => n !== night));
+    const [allRiddles, allOthers] = count(this.from());
+    const dry = hasRiddle(night) ? 0 : this.dry + 1;
+    /** How many may stand at the end of this round. */
+    const end = Math.min(DRY, DRY * (allRiddles + 1) - allOthers);
+    return dry <= DRY && (riddles ? others <= DRY - dry + DRY * (riddles - 1) + end : dry + others <= end);
   }
 
   took(night: Night): void {
-    if (night === this.coming) this.coming = undefined;
+    this.dry = hasRiddle(night) ? 0 : this.dry + 1;
+    // What was drawn waits, unless it is time for a riddle by now.
+    if (night === this.coming || (this.coming && this.dry >= DRY && !hasRiddle(this.coming))) this.coming = undefined;
     this.had = [...this.had.filter((n) => n !== night), night];
     this.last = night;
   }
 
   get saved(): string {
-    return JSON.stringify({ had: this.had, last: this.last, coming: this.coming });
+    return JSON.stringify({ had: this.had, last: this.last, coming: this.coming, dry: this.dry });
   }
 }
