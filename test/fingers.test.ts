@@ -40,6 +40,30 @@ beforeEach(() => {
   box = hud;
 });
 const settle = () => new Promise((done) => setTimeout(done));
+it('asks again for a screen that stays on with the next touch, when Safari refused it without one', async () => {
+  const { Touch } = await import('../src/touch');
+  let touched = false;
+  vi.stubGlobal('navigator', { userAgent: 'iPhone', wakeLock: { request: async () => {
+    if (!touched) throw new DOMException('no', 'NotAllowedError');
+    return locks++, { release: async () => void locks-- };
+  } } });
+  const touch = new Touch(canvas as never, hands as never);
+  touch.among(true);
+  await settle();
+  expect(locks).toBe(0);
+  touched = true;
+  // One touch ends with both. Only one lock is kept.
+  page.fire('pointerup');
+  page.fire('touchend');
+  await settle();
+  expect(locks).toBe(1);
+  touch.among(false);
+  await settle();
+  expect(locks).toBe(0);
+  page.fire('pointerup');
+  await settle();
+  expect(locks).toBe(0);
+});
 async function start() {
   const { Touch } = await import('../src/touch');
   const touch = new Touch(canvas as never, hands as never);

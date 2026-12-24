@@ -125,6 +125,10 @@ export class Touch {
     addEventListener('pointermove', (e) => this.move(e));
     addEventListener('pointerup', (e) => this.leave(e, true));
     addEventListener('pointercancel', (e) => this.leave(e, false));
+    // Safari keeps the screen on only for whoever has just touched it, and a slow room opens later than that.
+    for (const type of ['pointerup', 'touchend']) addEventListener(type, () => {
+      if ((this.playing || this.company) && !this.awake) void this.stayAwake();
+    }, { capture: true, passive: true });
     // Turning the phone lets go. Bars that come or go, below or at the side, must not stop a run.
     const upright = () => innerHeight > innerWidth;
     let was = upright();
