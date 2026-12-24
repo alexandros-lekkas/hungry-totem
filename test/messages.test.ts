@@ -13,6 +13,7 @@ const EVENTS: { [K in GameEvent['type']]: Extract<GameEvent, { type: K }> } = {
   ping: { type: 'ping', x: -12.25, z: 40.5, why: 'yell' },
   sound: { type: 'sound', name: 'thud', x: 1.5, z: -2 },
   news: { type: 'news', text: 'line\nbreak' } as Extract<GameEvent, { type: 'news' }>,
+  blast: { type: 'blast', x: 1, y: 2, z: 3 },
   shot: { type: 'shot', by: 1, x: 1, y: 2, z: 3, tx: 4.25, ty: 5, tz: 6, hit: -1 },
   hook: { type: 'hook', x: 1, y: 2, z: 3, tx: 4.25, ty: 5, tz: 6, hit: -1 },
   end: { type: 'end', lines: ['a', 'b'], last: 'c' } as Extract<GameEvent, { type: 'end' }>,

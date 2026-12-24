@@ -266,7 +266,68 @@ const toss = (view) => ({ role: 'killer', look: 'fisherman', sec: 5, free: view 
   const once = crew.once();
   crew.cast[k.id] = (o, s) => ({ ...(o.carry < 0 && s > 0.4 && s < 2.6 && crew.gap(o, g) > 0.9 ? crew.go(crew.to(o, g)) : { yaw: l.way }), pitch: s < 2 ? 0.35 : -0.05, tapUse: once('take', s > 1.2 && crew.gap(o, g) < 1.3), act: once('toss', s > 3) });
 }})('${view}')`.replace(/^/, '() => ') });
+/** From 10 m to a keg where the island has put it: walks up, lights it, lifts it, and throws it at the killer who comes. */
+const kegWay = { role: 'survivor', look: 'fisherman', sec: 10.4, files: ['powder', 'offer', 'interact'], setup: `(${() => {
+  const w = t.world(), g = window.game(), [me] = w.players, k = t.sim().killer, [a, b] = crew.mates.filter((p) => p !== me);
+  let l;
+  for (const room of [1.2, 0.7]) for (const q of w.kegs) for (let i = 0; !l && i < 48; i++) {
+    const o = w.props[q.prop], way = i * 0.1309, at = (s) => ({ x: o.x + Math.sin(way) * s, z: o.z + Math.cos(way) * s });
+    let last = g.land(o.x, o.z), ok = true;
+    for (let s = 1; ok && s <= 11; s++) { const p = at(-s), h = g.land(p.x, p.z); ok = h > 0.6 && Math.abs(h - last) < 0.3; last = h; }
+    const [from, near, past, far] = [at(-10.5), at(-1), at(1.5), at(15)];
+    if (ok && g.land(far.x, far.z) > 0.4 && crew.clear(from.x, from.z, near.x, near.z, room) && crew.clear(past.x, past.z, far.x, far.z, room)) l = { way, at, o };
+  }
+  if (!l) throw new Error('no way to any keg');
+  const start = l.at(-10.5), him = l.at(15), off = l.at(-13);
+  crew.only(me, k, a, b); t.put(me, start.x, start.z, l.way); t.put(k, him.x, him.z, l.way + 3.14); t.put(a, off.x, off.z, l.way); t.put(b, off.x + 1, off.z, l.way);
+  g.controls.first = false;
+  const once = crew.once(), { o } = l;
+  crew.cast[k.id] = (p, s) => (s > 7.6 && p.limp <= 0 ? crew.go(crew.to(p, me)) : { yaw: l.way + 3.14 });
+  // Ten metres, three metres, then right beside it.
+  crew.cast[me.id] = (p, s) => (s > 1.2 && s < 5.2 && crew.gap(p, o) > (s < 3.8 ? 3 : 1.15) ? crew.go(crew.to(p, o)) : { yaw: s < 6.6 ? crew.to(p, o) : l.way, pitch: -0.05, use: s > 6.4 && s < 7.05, grab: s > 7.2 && s < 9, act: once('go', s > 9), ...(s > 9.2 ? { mx: -Math.sin(l.way), mz: -Math.cos(l.way) } : {}) });
+}})()`.replace(/^/, '() => ') };
+/** A powder keg goes off (sim/powder.ts, needs --query boom): thrown at the killer, dropped at your own feet, or two of them seen from afar. */
+const keg = (view, scene) => ({ role: scene === 'killer' ? 'killer' : 'survivor', look: 'fisherman', sec: scene === 'far' ? 7 : 6.4, free: view === 'free', files: ['powder', 'effects', 'physics'], setup: `(${(view, scene) => {
+  const w = t.world(), sim = t.sim(), [me] = w.players, k = sim.killer, [a, b] = crew.mates.filter((p) => p !== me);
+  let l;
+  for (const [long, room] of [[24, 2.6], [24, 2], [22, 1.6], [22, 1.3]]) try { l ??= crew.lane(long, { room, lush: false, back: 4 }); } catch { /* A narrower one, then. */ }
+  const lay = (prop, q, up = 0.5) => { const o = w.props[prop], y = window.game().land(q.x, q.z) + up; Object.assign(o, { x: q.x, y, z: q.z }); const r = sim.physics.props[prop]; r.setTranslation({ x: q.x, y, z: q.z }, true); r.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); r.setLinvel({ x: 0, y: 0, z: 0 }, true); };
+  const crates = w.props.flatMap((p, i) => (p.kind === 'crate' || p.kind === 'ball' || p.kind === 'keg' ? [i] : [])), kegs = w.kegs.map((q) => q.prop);
+  const thrown = scene === 'throw' || scene === 'killer', mark = l.at(thrown ? 11 : 8);
+  crew.only(me, k, a, b);
+  t.put(me, l.x, l.z, l.way);
+  [[1.6, 1.4], [1.7, -0.3], [0.4, 1.9], [2.6, 1.7], [0.3, -2]].forEach(([s, side], i) => crates[i] !== undefined && lay(crates[i], l.at((thrown ? 11 : 8) + s, side)));
+  w.items.filter((i) => i.kind === 'coconut' || i.kind === 'fish').slice(0, 4).forEach((i, n) => { const q = l.at((thrown ? 11 : 8) + 1.2 - n, n - 1.4); i.holder = -1; sim.physics.placeItem(i.id, q.x, window.game().land(q.x, q.z) + 0.3, q.z); });
+  window.game().controls.first = view === 'first';
+  const face = (p, q) => crew.to(p, q);
+  if (thrown) {
+    // The thrower lights it in the arms, waits, and throws it at the one who comes running.
+    const who = scene === 'killer' ? a : me, prey = k;
+    lay(kegs[0], l.at(1.1), 0.6);
+    const from = l.at(scene === 'killer' ? 21 : 19.5, 0.3);
+    if (scene === 'killer') { t.put(a, l.x, l.z, l.way); t.put(k, from.x, from.z, l.way + 3.14); }
+    else t.put(k, from.x, from.z, l.way + 3.14);
+    const aside = l.at(-2, 3); t.put(b, aside.x, aside.z, l.way);
+    if (scene === 'throw') { const q = l.at(-3, -3.4); t.put(a, q.x, q.z, l.way); }
+    const once = crew.once();
+    crew.cast[prey.id] = (p, s) => (s > 1.5 && p.limp <= 0 ? crew.go(face(p, who), { sprint: s < 2.6 }) : { yaw: l.way + 3.14 });
+    crew.cast[who.id] = (p, s) => ({ yaw: l.way, pitch: -0.12, grab: s > 0.2 && s < 2.15, use: s > 0.6 && s < 1.35, act: once('go', s > 2.15), ...(s > 2.3 && s < 3 ? { mx: -Math.sin(l.way), mz: -Math.cos(l.way) } : {}) });
+  } else {
+    [0, 1].forEach((n) => scene === 'far' || !n ? lay(kegs[n], l.at(8 + n * 3.4, n * 1.2)) : 0);
+    const spots = [l.at(6.4, 0.5), l.at(9.4, -1.5), l.at(10, 2.2), l.at(5, -1.8)];
+    [scene === 'far' ? a : me, k, scene === 'far' ? b : a].forEach((p, i) => t.put(p, spots[i].x, spots[i].z, face(spots[i], mark)));
+    if (scene === 'far') t.put(me, l.x, l.z, l.way);
+    const once = crew.once();
+    crew.each = (s) => { if (once('spark', s > 0.5)) sim.powder.light(0, a.id); };
+    // Whoever sees it at last runs, too late.
+    for (const p of scene === 'far' ? [me, a, b, k] : [a, b, k]) crew.cast[p.id] = (o, s) => (s > 2.55 && o.limp <= 0 && crew.gap(o, mark) < 9 ? crew.go(face(mark, o), { sprint: true }) : { yaw: o.aim, pitch: 0.12 });
+  }
+  if (view === 'free') { const m = l.at(8); if (scene === 'far') t.look(m.x, m.z, { away: 38, angle: l.way + 1.4, up: 17, at: 2.5, fov: 34 }); else crew.shoot(m, { away: 11, angle: l.way + 1.4, up: 2.6, high: 2, fov: 52 }); }
+}})('${view}', '${scene}')`.replace(/^/, '() => ') });
 const CLIPS = {
+  'keg-way': kegWay,
+  'keg-thrower': keg('first', 'throw'), 'keg-beside': keg('free', 'throw'), 'keg-killer': keg('first', 'killer'),
+  'keg-victim': keg('third', 'feet'), 'keg-victim-first': keg('first', 'feet'), 'keg-far': keg('free', 'far'),
   'gun-toss': toss('first'), 'gun-toss-free': toss('free'),
   'gun-load': ram('first'), 'gun-load-free': ram('free'),
   'gun-first': gun('first', 'killer'), 'gun-third': gun('third', 'killer', 'hermit'), 'gun-free': gun('free', 'killer'), 'gun-clown': gun('free', 'killer', 'clown'),
@@ -574,7 +635,7 @@ if (!process.env.FILM_CLIP) {
     // on a busy evening those who only try never get in. 75 means nobody left for a while.
     for (let i = process.pid % 6; ; i = (i + 1) % 6) {
       spawnSync('flock', ['-s', `${LOCK}-gate.lock`, 'true']);
-      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide), '--view', opt('view') ?? '1280x720'], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name } });
+      const { status } = spawnSync('flock', ['-s', `${LOCK}.lock`, 'flock', '-w', '45', '-E', '75', `${LOCK}-${i}.lock`, process.execPath, process.argv[1], '--out', out, '--dist', dist, '--map', opt('map', '7'), '--wide', String(wide), '--view', opt('view') ?? '1280x720', ...(opt('query') ? ['--query', opt('query')] : []), ...['--keep', '--mp4'].filter((a) => args.includes(a))], { stdio: 'inherit', env: { ...process.env, FILM_CLIP: name } });
       if (status !== 75) { bad += status; break; }
     }
   }
@@ -609,7 +670,7 @@ async function film(name) {
     page.on('pageerror', (e) => complain(e.stack ?? e.message));
     page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && complain(m.text()));
     await page.addInitScript(ownClock);
-    await page.goto(`${url}/?test${{ vault: '&escape=wheels', slides: '&escape=slides' }[process.env.FILM_CLIP] ?? ''}&map=${opt('map', '7')}&seed=3`);
+    await page.goto(`${url}/?test${{ vault: '&escape=wheels', slides: '&escape=slides' }[process.env.FILM_CLIP] ?? ''}&map=${opt('map', '7')}&seed=3${opt('query') ? `&${opt('query')}` : ''}`);
     await page.waitForFunction(() => window.game);
     say('page is up');
     // Chrome starts its graphics again about a second in.

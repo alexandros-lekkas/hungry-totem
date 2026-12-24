@@ -17,6 +17,7 @@ const world = (s: any) => s.table[s.parts[''].world[1]][1];
 const rows = (s: any, kind: string): any[] => s.table[world(s)[kind][1]][1].map((r: any) => s.table[r[1]][1]);
 const odd: Record<string, (s: any) => void> = {
   'no locks but a number': (s) => (world(s).vaults = 5),
+  'no kegs but a number': (s) => (world(s).kegs = 5),
   'no nests': (s) => (world(s).nests = null),
   'a killer there is not': (s) => (world(s).killerLook = 'x'),
   'time in words': (s) => (world(s).time = 'x'),

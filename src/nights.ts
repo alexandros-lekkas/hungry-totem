@@ -18,6 +18,13 @@ const seen = (): number => {
 };
 /** How many plain matches somebody here still needs. */
 export const toLearn = (): number => Math.max(0, PLAIN - seen());
+/** Powder kegs come later still: after the plain match and the first special one, so that somebody new never meets two new things at once. */
+const QUIET = 2;
+/** How many matches without powder kegs somebody here still needs. */
+export const toBang = (): number => Math.max(0, QUIET - seen());
+/** Whether powder kegs stand about (sim/powder.ts). `left`: `toBang` of everybody in the match. `?boom` in the host's address asks for them. */
+export const booming = (left: number[]): boolean =>
+  left.every((n) => n <= 0) || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('boom'));
 export function nightOver(): void {
   try {
     localStorage.setItem('nights', String(seen() + 1));

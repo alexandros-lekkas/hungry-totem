@@ -12,6 +12,7 @@ import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './mov
 import { lineHolds } from './gimmick';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
+import { fuseEnd, kegFor, shareOf } from './powder';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
 import { crateFor, type Drop } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
@@ -128,6 +129,11 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       if (!other) return { key: 'hit', on: { kind: 'item', id: locked.id }, at: top(locked), does: 'fist', uses: 'noise', share: 1 - locked.stuck / LOCK, text: 'Locked. Hit it, but the killer hears' };
     }
   }
+  const keg = kegFor(world, p);
+  if (keg >= 0) {
+    const o = world.props[world.kegs![keg].prop];
+    return { key: 'E', on: { kind: 'prop', id: world.kegs![keg].prop }, at: fuseEnd(o), does: 'spark', lesson: 'spark', hold: true, share: shareOf(p.hold), text: 'Hold to light the fuse' };
+  }
   const crate = held || p.grip >= 0 || world.twist?.name !== 'drop' ? undefined : crateFor(world.twist, world.time, p);
   if (crate) {
     const alone = good && !world.players.some((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, crate) < REACH);
@@ -233,7 +239,9 @@ export function handOffer(world: World, p: Player): Offer | undefined {
   }
   if (p.grip >= 0) {
     const o = p.grip >= PERSON ? undefined : world.props[p.grip];
-    return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: 'toss', text: 'Throw' };
+    // With a burning keg in the arms the key stays, however near he is: that is when it is wanted.
+    const burns = world.kegs?.some((k) => k.prop === p.grip && k.lit > 0 && !k.gone);
+    return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: burns ? 'hurl' : 'toss', text: 'Throw' };
   }
   const far = p.role === 'killer' ? 2.75 : 1.5;
   // His blow falls 0.3 s from now: no sign for somebody who will be out of its way, or cannot be hurt yet.

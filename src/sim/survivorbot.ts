@@ -11,6 +11,7 @@ import { Fixer } from './fixerbot';
 import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
+import { Sapper } from './powderbot';
 import { Tracker } from './trackerbot';
 import { MOVED } from './bored';
 import { Deal, OFFER_TIME, listener } from './weight';
@@ -51,6 +52,7 @@ export class SurvivorBrain implements Brain {
   readonly body: Body;
   private readonly fixer: Fixer;
   private gunner: Gunner;
+  private readonly sapper: Sapper;
   private readonly cracker: Cracker;
   private readonly tracker: Tracker;
   readonly fan?: Fan;
@@ -140,6 +142,7 @@ export class SurvivorBrain implements Brain {
     this.nerve = rng();
     this.calm = rng();
     this.gunner = new Gunner(bots, p, this.body, this.known, this.calm);
+    this.sapper = new Sapper(bots, p, this.body, this.calm);
     this.social = rng();
     this.greedy = rng();
     this.fan = fanOf(bots, p, this.body, this.greedy);
@@ -181,6 +184,7 @@ export class SurvivorBrain implements Brain {
     o.shun = undefined;
     o.panic = false;
     o.pitch = 0;
+    o.grab = false;
     if (world.phase !== 'play') {
       this.body.halt();
       this.mood = 'waking';
@@ -196,6 +200,7 @@ export class SurvivorBrain implements Brain {
     }
     this.lamp();
     if (p.hiding >= 0) return this.hidden();
+    if (this.sapper.flees()) return void (this.mood = 'powder');
     const cage = this.cracker.trapped();
     if (cage >= 0) {
       this.mood = 'shut in';
@@ -209,6 +214,7 @@ export class SurvivorBrain implements Brain {
     if (this.cracker.aside()) return void (this.mood = 'looks on');
     if (p.role === 'traitor') this.whisper();
     if (this.gunner.loads(this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'load');
+    if (this.sapper.opens(this.known, this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'powder');
     this.work();
   }
 
@@ -424,6 +430,7 @@ export class SurvivorBrain implements Brain {
         o.press.push('drop');
       }
     }
+    if (this.sapper.traps(t, d, gone)) return true;
     this.lob(t, d, gone);
     this.run(t, d, gone);
     return true;

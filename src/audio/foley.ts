@@ -69,7 +69,7 @@ interface Flight {
 
 const THINGS: Record<string, string> = {
   coconut: 'coconut', fish: 'fish', bandage: 'cloth', totem: 'drop-totem', 'fuel can': 'drop-fuel', battery: 'drop-battery', propeller: 'drop-propeller', snare: 'cloth',
-  crate: 'crate', keg: 'keg', ball: 'ball', log: 'log',
+  crate: 'crate', keg: 'keg', powderkeg: 'keg', ball: 'ball', log: 'log',
 };
 const WAITING: Record<string, string> = { 'fuel can': 'part-fuel', battery: 'part-battery', propeller: 'part-propeller' };
 const GESTURE: Record<number, string> = { [Emote.wave]: 'em-wave', [Emote.point]: 'em-point', [Emote.come]: 'em-come', [Emote.hush]: 'em-hush', [Emote.thumb]: 'em-thumb', [Emote.shiver]: 'em-shiver', [Emote.sit]: 'em-sit' };

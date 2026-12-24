@@ -73,6 +73,7 @@ const FLAT = {
   jump: '<path d="M10 23L24 9l14 14M24 10v20M12 41h24"/>',
   breath: '<path d="M5 18h23a6.500 6.500 0 1 0-6.500-6.500M5 28h31a6.500 6.500 0 1 1-6.500 6.500M5 38h13" stroke-width="5"/>',
   drop: '<path d="M24 5v17M15 15l9 9 9-9M7 29v7a5 5 0 0 0 5 5h24a5 5 0 0 0 5-5v-7"/>',
+  spark: '<path d="M8 40c10 2 15-3 14-10s3-11 9-11"/><path d="M33 5l2.6 8.4L44 16l-8.4 2.6L33 27l-2.6-8.4L22 16l8.4-2.6z" fill="currentColor" stroke-width="2"/>',
   lantern: '<path d="M17 12a7 7 0 0 1 14 0"/><path d="M13 14h22l3 7H10zM11 37h26v5H11z" fill="currentColor" stroke-width="2.4"/><path d="M14 22v14M34 22v14" stroke-width="3.4"/><path d="M24 24c3 3 4 4 4 6.5a4 4 0 0 1-8 0c0-2.5 1-3.5 4-6.5z" fill="currentColor" stroke="none"/>',
   hide: '<path d="M8 8l32 32M18 13c2-.7 4-1 6-1 13 0 20 12 20 12s-2 4-6.5 7.5M12 17c-5 3-8 7-8 7s7 12 20 12c2.5 0 5-.5 7-1.2"/>',
   eye: '<path d="M4 24s7-12 20-12 20 12 20 12-7 12-20 12S4 24 4 24z"/><circle cx="24" cy="24" r="5.5" fill="currentColor"/>',

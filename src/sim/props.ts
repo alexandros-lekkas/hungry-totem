@@ -18,6 +18,8 @@ export const PROP_SIZE = {
   keg: { r: 0.4, half: 0.5, mass: 7 },
   ball: { r: 0.5, mass: 1.2 },
   log: { r: 0.28, half: 0.95, mass: 9 },
+  /** Goes off (powder.ts). */
+  powderkeg: { r: 0.36, half: 0.45, mass: 6 },
 } as const;
 
 /** A prop as upright shapes people can bump into and stand on. Balls just roll away. */

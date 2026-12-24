@@ -456,6 +456,18 @@ export class Vaults {
     }
   }
 
+  /** Powder that goes off near by (powder.ts). */
+  blast(at: Vec2, far: number): void {
+    this.world.vaults?.forEach((v, i) => {
+      const l = LOCKS[i];
+      if (v.boards > 0 && dist(boardsAt(l), at) < far) {
+        v.boards = 1;
+        this.plank(v, l);
+      }
+      if (shut(v) && dist(gateAt(l), at) < far) this.free(i);
+    });
+  }
+
   /** The killer's hammer. */
   smash(p: Player): boolean {
     const { world } = this;

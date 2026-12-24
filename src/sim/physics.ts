@@ -54,17 +54,7 @@ export class Physics {
     this.calm = props.map(() => 0);
     this.still = items.map(() => 0);
     this.addLand();
-    this.props = props.map((p) => {
-      const turn = p.kind === 'log' ? { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } : { x: 0, y: Math.sin(p.x), z: 0, w: Math.cos(p.x) };
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + 0.35, p.z).setRotation(turn)
-        .setCcdEnabled(true).setLinearDamping(p.kind === 'ball' ? 0.45 : 0.15).setAngularDamping(p.kind === 'ball' ? 1.6 : p.kind === 'log' ? 2.6 : 0.9));
-      const size = PROP_SIZE[p.kind];
-      const shape = p.kind === 'crate' ? RAPIER.ColliderDesc.roundCuboid(PROP_SIZE.crate.half - 0.05, PROP_SIZE.crate.half - 0.05, PROP_SIZE.crate.half - 0.05, 0.05)
-        : p.kind === 'ball' ? RAPIER.ColliderDesc.ball(PROP_SIZE.ball.r)
-        : RAPIER.ColliderDesc.cylinder(PROP_SIZE[p.kind].half, PROP_SIZE[p.kind].r);
-      world.createCollider(shape.setMass(size.mass).setFriction(0.7).setRestitution(p.kind === 'ball' ? 0.78 : 0.12).setCollisionGroups(FREE_PROP), body);
-      return body;
-    });
+    this.props = props.map((p) => this.loose(p));
     this.items = items.map((i) => {
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(i.x, i.y, i.z).setLinearDamping(0.1).setAngularDamping(2.5).setCcdEnabled(true));
       // Items stand on y, so their shape sits above it.
@@ -92,6 +82,31 @@ export class Physics {
       body.setEnabled(false);
       return body;
     });
+  }
+
+  private loose(p: Prop): RAPIER.RigidBody {
+    const { world } = this;
+    const turn = p.kind === 'log' ? { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } : { x: 0, y: Math.sin(p.x), z: 0, w: Math.cos(p.x) };
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + 0.35, p.z).setRotation(turn)
+      .setCcdEnabled(true).setLinearDamping(p.kind === 'ball' ? 0.45 : 0.15).setAngularDamping(p.kind === 'ball' ? 1.6 : p.kind === 'log' ? 2.6 : 0.9));
+    const size = PROP_SIZE[p.kind];
+    const shape = p.kind === 'crate' ? RAPIER.ColliderDesc.roundCuboid(PROP_SIZE.crate.half - 0.05, PROP_SIZE.crate.half - 0.05, PROP_SIZE.crate.half - 0.05, 0.05)
+      : p.kind === 'ball' ? RAPIER.ColliderDesc.ball(PROP_SIZE.ball.r)
+      : RAPIER.ColliderDesc.cylinder(PROP_SIZE[p.kind].half, PROP_SIZE[p.kind].r);
+    world.createCollider(shape.setMass(size.mass).setFriction(0.7).setRestitution(p.kind === 'ball' ? 0.78 : 0.12).setCollisionGroups(FREE_PROP), body);
+    return body;
+  }
+
+  /** One more, before the match begins (powder.ts). */
+  add(p: Prop): void {
+    this.kinds.push(p.kind);
+    this.calm.push(0);
+    this.props.push(this.loose(p));
+  }
+
+  /** One that is gone for good. */
+  drop(prop: number): void {
+    if (this.props[prop].isEnabled()) this.props[prop].setEnabled(false);
   }
 
   free(): void {
@@ -308,7 +323,7 @@ export class Physics {
     }
     this.advance();
     this.props.forEach((body, i) => {
-      if (body.isSleeping()) return;
+      if (body.isSleeping() || !body.isEnabled()) return;
       // Left alone, a log creeps along for ever, which costs more than everything else here together.
       const { x, y, z } = body.linvel();
       const w = body.angvel();

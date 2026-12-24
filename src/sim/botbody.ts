@@ -23,6 +23,8 @@ export interface Orders {
   pitch: number;
   /** E held down. */
   use: boolean;
+  /** The hands are shut. */
+  grab?: boolean;
   shun?: Vec2;
   press: Press[];
 }
@@ -317,6 +319,7 @@ export class Body {
   private buttons(input: Input, free: boolean): void {
     const { p, orders: o } = this;
     input.use = o.use;
+    if (o.grab) input.grab = true;
     for (const key of o.press) {
       if (key === 'jump') input.jump = true;
       else if (key === 'dive') this.dive = 0.24;

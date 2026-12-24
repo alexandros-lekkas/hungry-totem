@@ -101,6 +101,26 @@ function cask(r: number, h: number, staves: number, lift: number, cell: number, 
   };
 }
 export const barrel = () => cask(0.5, 0.565, 13, 0.565, 0.0125, 3);
+/** Black powder: red staves with a flame painted on two sides, and a fuse that hangs out of the lid. FUSE_TIP in render/powder.ts. */
+export function powderkeg(): Thing {
+  const [r, h] = [0.36, 0.45];
+  const t = cask(r, h, 10, 0, 0.0115, 5);
+  const red = ['#7c2a22', '#86302a', '#722620'].map(col);
+  const staves = timber(1, (p) => floor(((Math.atan2(p.x, p.z) / (2 * PI) + 1) * 10 + 0.02) % 10) * 1.37 + 5, red);
+  const flame = (p: Spot): number => {
+    const a = Math.atan2(p.x, abs(p.z)) * r;
+    const [u, v] = [abs(a + 0.03 * sin(p.y * 13)), (p.y + 0.13) / 0.3];
+    if (v < -0.2 || v > 1) return 0;
+    const wide = 0.11 * Math.sqrt(max(0, v < 0.25 ? 1 - ((0.25 - v) / 0.45) ** 2 : ((1 - v) / 0.75) ** 1.7));
+    const hole = 0.055 * Math.sqrt(max(0, v < 0.15 ? 1 - ((0.15 - v) / 0.3) ** 2 : ((0.55 - v) / 0.4)));
+    return smooth(0.008, -0.004, u - wide) * (1 - smooth(0.008, -0.004, u - hole));
+  };
+  t.parts[0].paint = (p) => { const c = staves(p); return { ...c, color: blend(c.color, col('#e2c592'), flame(p) * 0.9) }; };
+  const way: [number, number, number][] = Array.from({ length: 9 }, (_, i) => { const k = i / 8; return [0.02 + 0.19 * k * k, h - 0.07 + 0.29 * sin(k * 2.1), 0.05 * sin(k * 4)]; });
+  t.parts.push({ shape: join(...way.map((q) => orb(q, 0.03)), ...way.slice(1).map((q, i) => orb([(q[0] + way[i][0]) / 2, (q[1] + way[i][1]) / 2, (q[2] + way[i][2]) / 2], 0.029))), paint: coat('#d8c3a0', { worn: '#efe2c6', rough: 0.9, wear: 0.4, grime: 0.2 }) });
+  t.hi = [r + 0.1, h + 0.32, r + 0.1];
+  return t;
+}
 export const keg = () => cask(0.4, 0.5, 11, 0, 0.0115, 8);
 
 export function crate(): Thing {

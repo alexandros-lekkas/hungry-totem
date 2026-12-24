@@ -47,6 +47,28 @@ export const NIGHTS: Record<string, Recipe> = {
     mix(x, level(puff(rng, 500, 1900, 0.003, 0.09)), 0, 0.3);
     return x;
   } },
+  // --- Powder kegs. The bang is the musket's with a body: shorter than one expects, so that friends are heard again at once ---
+  'blast-hiss': { lufs: -23, takes: 3, near: 6, far: 45, make: (rng) => {
+    const x = blank(0.62);
+    mix(x, level(shape(filter(hiss(0.6, rng), 'band', line([0, 2100], [0.6, 3300]), 1.1), line([0, 0], [0.06, 1], [0.44, 1], [0.6, 0]))), 0, 0.6);
+    return mix(x, shape(band(specks(0.6, () => 260, rng, 1.6), 1200, 6500), line([0, 0], [0.06, 1], [0.44, 1], [0.6, 0])), 0, 0.9);
+  } },
+  'blast-bang': { lufs: -11.5, takes: 2, near: 10, far: 85, make: (rng) => {
+    const x = blank(2.4);
+    mix(x, level(puff(rng, 600, 5200, 0.0006, 0.06)), 0, 0.6);
+    mix(x, thump(120, 30, 0.75, 0.07), 0, 1.5);
+    mix(x, thump(74, 34, 0.5, 0.03), 0.045, 0.8);
+    mix(x, level(puff(rng, 140, 1100, 0.004, 0.34)), 0.01, 1.1);
+    // Staves and pebbles come down again.
+    for (let i = 0; i < 7; i++) mix(x, strike(jitter(rng, CRATE, 0.3), 0.2, 0.001), 0.75 + rng() * 0.9, 0.05 + rng() * 0.07);
+    for (const [t, g, top] of [[0.42, 0.18, 1100], [0.85, 0.1, 760]]) mix(x, level(filter(blend(1.2, [puff(rng, 90, 1300, 0.012, 0.9)], [thump(90, 38, 0.35), 0, 0.6]), 'low', top)), t, g);
+    return x;
+  } },
+  'blast-far': { lufs: -20, takes: 2, near: 60, far: 400, make: (rng) => {
+    const x = blank(3.6);
+    for (const [t, g, top] of [[0, 1, 520], [0.26, 0.65, 420], [0.7, 0.42, 360], [1.3, 0.24, 300]]) mix(x, level(filter(blend(1.8, [puff(rng, 70, 760, 0.03, 1.3)], [thump(78, 38, 0.55), 0, 0.9]), 'low', top)), t, g);
+    return x;
+  } },
   'musket-ram': { lufs: -26, takes: 2, near: 3, far: 26, make: (rng) => {
     // Powder in, the rod down the barrel and up again, twice, and it knocks at the bottom.
     const x = blank(1.5);

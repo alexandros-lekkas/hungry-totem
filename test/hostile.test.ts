@@ -179,6 +179,12 @@ describe('a hostile host', () => {
     for (const info of bad) expect(fits(info)).toBe(false);
   });
 
+  it('cannot tell of kegs that are none', () => {
+    const told = (kegs: unknown) => { const i = good(); i.world.kegs = kegs; return cleanInfo(i); };
+    expect(told([{ prop: 0, lit: 0, end: 0, gone: 0 }, { prop: 1, lit: 3, end: 6.5, gone: 0 }])).toBeDefined();
+    for (const bad of [5, 'x', [null], [{ prop: 9999, lit: 0, end: 0, gone: 0 }], [{ prop: 0, lit: 'x', end: 0, gone: 0 }], Array(5000).fill({ prop: 0, lit: 0, end: 0, gone: 0 })]) expect(told(bad)).toBeUndefined();
+  });
+
   it('cannot stop a guest with places a million metres off', () => {
     const first = writeSnap({ match: 7, n: 1, base: 0, tick: 10, ack: 0, events: [] }, packFrame(world, 1), undefined);
     const guest = GuestSession.begin(first, 7, good(), 1, () => undefined, () => performance.now())!;

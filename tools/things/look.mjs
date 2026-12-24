@@ -26,6 +26,7 @@ const SHOTS = {
   food: { row: [{ name: 'coconut', x: -0.85, turn: 0.2 }, { name: 'fish', x: -0.05, turn: 0.35 }, { name: 'bandage', x: 0.85, turn: 0.3 }], from: [0, 0.9, 2.8], to: [0, 0.2, 0], fov: 28 },
   musket: { row: [{ name: 'musket', x: 0.05, y: 0.75, turn: -1.4 }, { name: 'powder', x: -0.55, y: 0.05, turn: 0.2 }, { name: 'musket', x: 0.35, y: 0.25, turn: 1.75 }], from: [0, 0.95, 2.6], to: [0, 0.5, 0], fov: 32 },
   props: { row: [{ name: 'crate', x: -2.1, y: 0.45, turn: 0.5 }, { name: 'keg', x: -0.95, y: 0.5 }, { name: 'barrel', x: 0.2 }, { name: 'ball', x: 1.35, y: 0.5 }, { name: 'log', x: 2.6, y: 0.27, tip: 1.57, turn: 0.6 }], from: [0, 1.9, 6.2], to: [0.2, 0.4, 0], fov: 33 },
+  powder: { row: [{ name: 'powderkeg', x: -0.6, y: 0.45 }, { name: 'powderkeg', x: 0.45, y: 0.45, turn: 0.9 }, { name: 'keg', x: 1.5, y: 0.5 }], from: [0, 1.7, 4.2], to: [0.4, 0.45, 0], fov: 33 },
   fire: { row: [{ name: 'bonfire' }, { name: 'note', x: 1.9, turn: -0.3 }, { name: 'snare', x: -1.9 }], from: [0, 2, 4.8], to: [0, 0.25, 0], fov: 36, lamp: [0, 0.9, 0.1, 8] },
 };
 const dist = mkdtempSync(join(tmpdir(), 'totem-things-'));

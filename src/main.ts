@@ -29,7 +29,7 @@ import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
 import { Deck, askedNight, card } from './deck';
-import { begun, escaping, hardAsked, nextIsland, nightOver, toLearn, wanted } from './nights';
+import { begun, booming, escaping, hardAsked, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
@@ -372,6 +372,7 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   deck.took(tonight);
   localStorage.setItem('deck', deck.saved);
   const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
+  round.kegs(booming([toBang()]));
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);
   round.soften([0.9, 0.65, 0.4][rounds] ?? 0.2);
@@ -539,6 +540,12 @@ function draw(now: number): void {
       if (e.name === 'yell') view.speak();
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
+    if (e.type === 'blast') {
+      // You feel it in your knees long before you see who lit it.
+      const d = dist(e, mine);
+      if (d < 32) view.bump(2.2 * (1 - d / 32) ** 1.5);
+      view.creatures.scare(e.x, e.z);
+    }
     if (e.type === 'shot') {
       if (e.hit === me) view.bump(1);
       // Birds go up over the place, so everybody can see where it was.
@@ -627,7 +634,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
 function member(): Member {
   const name = plain(nameBox.value, 14);
   localStorage.setItem('name', name);
-  return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}) };
+  return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}), ...(toBang() ? { quiet: toBang() } : {}) };
 }
 
 /** The same name on the sign over your head and in the pause. Friends see it a moment after the last letter, or when you are done. */

@@ -175,6 +175,15 @@ export class HostSession implements Session {
     return this;
   }
 
+  /** Powder kegs stand about (sim/powder.ts). Asked before anybody is told of the match. */
+  kegs(on: boolean): this {
+    if (!on) return this;
+    this.game.powder.lay();
+    Object.assign(this.world, structuredClone(this.game.world));
+    this.info = JSON.stringify(packInfo(this.game.world));
+    return this;
+  }
+
   private connect(peer: string, seat: number): void {
     // No credit to begin with: asking for the place again and again would be a way to run faster.
     this.remotes.set(peer, { seat, queue: [], last: 0, quiet: 0, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });

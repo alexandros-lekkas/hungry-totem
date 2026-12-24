@@ -14,6 +14,7 @@ import { BOAT, LOCKS, clamp, dist, type Vec2 } from './sim/island';
 import { worksAt, gateAt, inVain } from './sim/vaults';
 import { PLAIN } from './render/quality';
 import { GunSound } from './audio/musket';
+import { KegSound } from './audio/powder';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
 const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. No feet.', 'Somebody? Anybody? Meat?', 'Left a bit. No. Forget it.', 'La la la. Bones.', 'My nose itches. I have no hands.', 'Nobody ever visits...', 'Seven. Eight. Lost count.', 'What a lovely night to be a rock.', 'Mmm. Hungry.', 'Hello?', 'So hungry...', 'Coconut. Coconut. Fish.', 'Who is there?', 'Bored. Bored. Bored.', 'I smell you...'];
@@ -319,6 +320,7 @@ export class Sound {
   /** Call for every event of the match. */
   hear(e: GameEvent): void {
     if (e.type === 'sound') this.play(e.name, e);
+    else if (e.type === 'blast') { if (this.mix?.live && this.world) this.kegs.bang(this.mix, this.world.players[this.me], e); }
     else if (e.type === 'tip') e.by ? this.mix?.play('note') : void this.speak(e.text, e.mood);
     else if (e.type === 'news') {
       const me = this.world?.players[this.me];
@@ -469,7 +471,7 @@ export class Sound {
         break;
       case 'thud': {
         const o = world.props.reduce((a, b) => (dist(b, e) < dist(a, e) ? b : a), world.props[0]);
-        mix.play(o?.kind ?? 'crate', { at, rate });
+        mix.play(o?.kind === 'powderkeg' ? 'keg' : o?.kind ?? 'crate', { at, rate });
         break;
       }
       case 'pickup': {
@@ -584,6 +586,7 @@ export class Sound {
     if ('guise' in me) this.need('gimmick');
     const twist = twistOf(world);
     if (twist) this.need(twist.name === 'drop' ? 'airdrop' : twist.name);
+    if (world.kegs) this.need('blast');
     if (this.stale) this.catchUp(world, me);
     this.me = index;
     this.missed = 0;
@@ -644,11 +647,13 @@ export class Sound {
   }
 
   private gun = new GunSound();
+  private kegs = new KegSound();
 
   /** Things that happen once. */
   private moments(dt: number, world: World, me: Player): void {
     const mix = this.mix!;
     this.gun.update(mix, world, me);
+    if (world.kegs) this.kegs.update(mix, world, dt);
     if (this.wasWaiting && world.phase === 'play' && world.killerWait <= 0) { this.wasWaiting = false; this.sting('loosed'); }
     if (me.hp < this.hp && me.status === 'up' && this.status === 'up') this.sting('hurt', 0.6); // After the hole that the blow cuts, or nobody hears it.
     this.hp = me.hp;

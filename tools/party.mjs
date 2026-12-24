@@ -3,6 +3,7 @@
  *   node tools/party.mjs [part,part,...] [--players 4] [--rounds 2] [--dist dir | --url address] [--bad] [--blind]
  * --bad makes the line 75 ms each way with 20 ms of jitter, and loses 5% of what may get lost.
  * --chrome leaves out Firefox, which cannot draw without a screen. --webkit adds a WebKit friend.
+ * --firefox makes the first friend a Firefox.
  * --blind does not draw, for machines without a graphics card. --list prints the parts.
  * With DISPLAY set (xvfb-run) Firefox and WebKit draw through it, which they need where there is no graphics card. It exits with 1 when something is wrong.
  * --own-relays answers for the public relays from inside this script. Use it for anything big or repeated: those are free and run by volunteers.
@@ -18,7 +19,7 @@ import { serve } from './serve.mjs';
 const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
 const has = (name) => args.includes(`--${name}`);
-const PARTS = ['offline', 'wrong', 'relays', 'rounds', 'late', 'reload', 'leave', 'hidden', 'host-reload', 'host-leaves', 'cheat', 'flap', 'results'];
+const PARTS = ['offline', 'wrong', 'relays', 'rounds', 'late', 'reload', 'leave', 'hidden', 'host-reload', 'host-leaves', 'cheat', 'flap', 'results', 'blast', 'fuse'];
 if (has('list')) { console.log(PARTS.join('\n')); process.exit(0); }
 if (!has('blind')) waitForCard();
 const given = args.filter((a, i) => !a.startsWith('--') && !['--players', '--rounds', '--dist', '--url'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
@@ -172,8 +173,8 @@ async function open(name, kind = 'chrome', { path = '', noRelays } = {}) {
 }
 const members = (b) => b.p.evaluate(() => { const l = window.game().lobby; return l ? 1 + (l.guests?.size ?? 0) : 0; });
 
-const makeRoom = async (name = 'Host') => {
-  const host = await open(name);
+const makeRoom = async (name = 'Host', path = '') => {
+  const host = await open(name, 'chrome', { path });
   await host.p.click('#host');
   host.code = (await host.p.textContent('#code')).trim();
   return host;
@@ -261,10 +262,10 @@ async function walk(host, guests, seconds = 6) {
 }
 const sleepers = [];
 const finishAll = async () => { for (const b of sleepers.splice(0)) await b.close().catch(() => undefined); };
-const party = async (n = players) => {
-  const host = await makeRoom();
+const party = async (n = players, path = '') => {
+  const host = await makeRoom('Host', path);
   // One Firefox only: its second window lies over the first, which then stops drawing.
-  const kinds = has('chrome') ? Array(7).fill('chrome') : ['chrome', 'firefox',...(has('webkit') ? ['webkit'] : []), 'chrome', 'chrome', 'chrome', 'chrome', 'chrome'];
+  const kinds = has('firefox') ? ['firefox', ...Array(6).fill('chrome')] : has('chrome') ? Array(7).fill('chrome') : ['chrome', 'firefox',...(has('webkit') ? ['webkit'] : []), 'chrome', 'chrome', 'chrome', 'chrome', 'chrome'];
   const guests = [];
   for (let i = 0; i < n - 1; i++) guests.push(await joining(host, `${kinds[i]}${i + 1}`, kinds[i], i % 2 === 0));
   sleepers.push(host, ...guests);
@@ -274,6 +275,125 @@ const party = async (n = players) => {
 // --- What is tried ----------------------------------------------------------------------------
 
 const DO = {
+  /** Powder kegs, which the host has asked for in the address and the guests have not. A keg goes off between everybody. */
+  async blast() {
+    const { host, guests } = await party(players, '&boom');
+    await start(host, guests);
+    await calm(host);
+    // Nobody else walks about, or two screens read a moment apart would not agree.
+    await host.p.evaluate(() => { const g = window.game(); g.session.bots.think = (p) => g.idleInput(p.aim); });
+    // A browser without a graphics card may take long over its first pictures.
+    for (const b of [host, ...guests]) {
+      const t = Date.now();
+      await b.p.evaluate(() => { const s = window.game().session, { frame } = s; window.drawn = 0; s.frame = function (a) { window.drawn++; frame.call(this, a); }; });
+      const drew = await until(b.p, () => window.drawn > 30, null, 60000).then(() => true, () => false);
+      say(drew, `${b.name} draws`, `30 pictures after ${Date.now() - t} ms`);
+      await b.p.evaluate(() => { delete window.game().session.frame; });
+    }
+    await host.p.waitForTimeout(1500);
+    for (const g of guests) say(await g.p.evaluate(() => window.game().session.world.kegs?.length > 2), `${g.name} sees the kegs`);
+    /** Draws every frame's places down, and looks for steps that the frame before does not explain. */
+    const watch = (b) => b.p.evaluate(async (ms) => {
+      const { session: s } = window.game();
+      const all = []; const { frame } = s; const blasts = [];
+      s.frame = function (alpha) {
+        frame.call(this, alpha);
+        const w = s.world;
+        all.push([performance.now(), w.players.map((p) => [p.x, p.y, p.z, p.limp > 0]), w.props.map((p) => [p.x, p.y, p.z])]);
+        for (const k of w.kegs ?? []) if (k.gone && !blasts.includes(k.prop)) blasts.push(k.prop);
+      };
+      await new Promise((done) => setTimeout(done, ms));
+      delete s.frame;
+      let [jumps, flights, most, longest] = [0, 0, 0, 0];
+      for (let n = 2; n < all.length; n++) {
+        const [a, b, c] = [all[n - 2], all[n - 1], all[n]]; const [d1, d2] = [(b[0] - a[0]) / 1000, (c[0] - b[0]) / 1000];
+        longest = Math.max(longest, d2);
+        if (d1 < 0.004 || d2 < 0.004 || d1 > 0.12 || d2 > 0.12) continue;
+        for (const list of [1, 2]) c[list].forEach((q, i) => {
+          const [o, p] = [a[list][i], b[list][i]];
+          if (!o || !p || q[1] < -50 || p[1] < -50) return;
+          const speed = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / d2;
+          if (speed < 3) return;
+          flights++;
+          const off = Math.hypot(...[0, 1, 2].map((k) => q[k] - p[k] - ((p[k] - o[k]) / d1) * d2));
+          // The kick itself is a corner. After it, half a metre out of nowhere is a jump.
+          if (Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) / d1 > 3 && off > 0.5) jumps++;
+          most = Math.max(most, speed);
+        });
+      }
+      return { blasts: blasts.length, frames: all.length, flights, jumps, fastest: +most.toFixed(1), longest: Math.round(longest * 1000) };
+    }, 9000);
+    const seen = Promise.all([host, ...guests].map(watch));
+    await host.p.waitForTimeout(500);
+    const hurled = await host.p.evaluate(async () => {
+      const g = window.game(), sim = g.session.game, w = sim.world, c = g.places.find((p) => /camp/i.test(p.name)) ?? g.places[0];
+      const land = (x, z) => g.land(x, z);
+      const people = w.players.filter((p) => !p.bot); const at = { x: c.x + 5, z: c.z + 5 };
+      people.forEach((p, i) => { const a = i * 2.1; Object.assign(p, { x: at.x + Math.sin(a) * 2.6, z: at.z + Math.cos(a) * 2.6, vx: 0, vy: 0, vz: 0 }); p.y = land(p.x, p.z); });
+      const put = (n, x, z) => { const r = sim.physics.props[n], y = land(x, z) + 0.5; r.setTranslation({ x, y, z }, true); r.setLinvel({ x: 0, y: 0, z: 0 }, true); Object.assign(w.props[n], { x, y, z }); };
+      put(w.kegs[0].prop, at.x, at.z);
+      w.props.map((p, i) => [p, i]).filter(([p]) => p.kind === 'crate').slice(0, 5).forEach(([, i], n) => put(i, at.x + Math.sin(n * 1.25 + 0.6) * 1.9, at.z + Math.cos(n * 1.25 + 0.6) * 1.9));
+      await new Promise((done) => setTimeout(done, 400));
+      sim.powder.light(0, people[0].id);
+      let high = 0; const t = performance.now();
+      while (performance.now() - t < 6000) { await new Promise((done) => setTimeout(done, 30)); high = Math.max(high, ...people.map((p) => p.y - at.y || p.y - land(p.x, p.z))); }
+      return { people: people.length, high: +high.toFixed(1), hp: people.map((p) => p.hp) };
+    });
+    say(hurled.high > 1.5, 'the blast throws people', JSON.stringify(hurled));
+    const all = await seen;
+    all.forEach((m, i) => say(m.blasts === 1 && m.flights > 20 && m.jumps <= m.flights * 0.02, `${[host, ...guests][i].name} sees it fly without jumps`, JSON.stringify(m)));
+    await host.p.waitForTimeout(2500);
+    const spots = (b) => b.p.evaluate(() => { const w = window.game().session.world; return [...w.players.map((p) => [p.x, p.y, p.z]), ...w.props.map((p) => [p.x, p.y, p.z])]; });
+    const mine = await spots(host);
+    for (const g of guests) { const theirs = await spots(g); const off = Math.max(...theirs.map((q, i) => Math.hypot(...q.map((v, k) => v - mine[i][k])))); say(off < 0.4, `${g.name} agrees where everything came down`, `${off.toFixed(3)} m`); }
+    const told = await Promise.all(guests.map((g) => g.p.evaluate(() => { const { world, me } = window.game().session; return world.players.some((q, i) => i !== me && q.role === 'traitor'); })));
+    say(!told.some(Boolean), 'no guest knows a secret');
+    await finishAll();
+  },
+  /** Each in turn, host and friends, holds E at a powder keg. Everybody must see and hear that blast. */
+  async fuse() {
+    const { host, guests } = await party(players, '&boom'); const all = [host, ...guests];
+    await start(host, guests);
+    await calm(host);
+    await host.p.evaluate(() => { const g = window.game(); g.session.bots.think = (p) => g.idleInput(p.aim); });
+    for (const b of all) await b.p.evaluate(() => {
+      const { view, session: s } = window.game(), { kegs } = view.effects, { blast } = kegs, { frame } = s, { start } = AudioBufferSourceNode.prototype;
+      window.fuse = { drawn: 0, blasts: [], sounds: [], all: 0 };
+      s.frame = function (a) { window.fuse.drawn++; frame.call(this, a); };
+      kegs.blast = function (e) { window.fuse.blasts.push(performance.now()); blast.call(this, e); };
+      AudioBufferSourceNode.prototype.start = function (...a) { window.fuse.all++; window.fuse.sounds.push([performance.now(), this.buffer?.duration ?? 0]); return start.apply(this, a); };
+    });
+    for (const b of all) await until(b.p, () => window.fuse.drawn > 60, null, 90000);
+    // The sounds of a match are made while it runs.
+    await host.p.waitForTimeout(4000);
+    for (const [n, b] of all.entries()) {
+      for (const o of all) await o.p.evaluate(() => { window.fuse.blasts.length = window.fuse.sounds.length = 0; });
+      const id = await b.p.evaluate(() => window.game().session.me);
+      const yaw = await host.p.evaluate(([id, n]) => {
+        const g = window.game(), sim = g.session.game, w = sim.world, c = g.places.find((p) => /camp/i.test(p.name)) ?? g.places[0], at = { x: c.x + 5, z: c.z + 5 };
+        w.players.filter((p) => !p.bot).forEach((p, i) => { const mine = p.id === id, a = mine ? 0 : 2 + i, d = mine ? 1.1 : 3.4; Object.assign(p, { x: at.x + Math.sin(a) * d, z: at.z + Math.cos(a) * d, vx: 0, vy: 0, vz: 0, hp: 3, limp: 0, safe: 0 }); p.y = g.land(p.x, p.z); });
+        const k = w.kegs[n].prop, r = sim.physics.props[k], y = g.land(at.x, at.z) + 0.5; r.setTranslation({ x: at.x, y, z: at.z }, true); r.setLinvel({ x: 0, y: 0, z: 0 }, true); Object.assign(w.props[k], { x: at.x, y, z: at.z });
+        return Math.PI;
+      }, [id, n]);
+      for (const o of all) await o.p.evaluate((y) => { window.game().controls.yaw = y; }, yaw);
+      await host.p.waitForTimeout(900);
+      await b.p.keyboard.down('e');
+      const lit = await until(host.p, (n) => window.game().session.game.world.kegs[n].lit > 0, n, 5000).then(() => true, () => false);
+      await b.p.keyboard.up('e');
+      say(lit, `${b.name} lights a keg with E`);
+      if (!lit) continue;
+      await Promise.all(all.map((o) => until(o.p, () => window.fuse.blasts.length, null, 12000).catch(() => 0)));
+      await host.p.waitForTimeout(1200);
+      for (const o of all) {
+        const r = await o.p.evaluate((n) => { const { blasts, sounds } = window.fuse, w = window.game().session.world; const near = blasts[0] ? sounds.filter(([t]) => t > blasts[0] - 60 && t < blasts[0] + 500).map(([, d]) => +d.toFixed(2)) : []; return { blasts: blasts.length, hiss: sounds.filter(([, d]) => Math.abs(d - 0.62) < 0.05).length, bang: near.filter((d) => Math.abs(d - 2.4) < 0.08).length, near, all: window.fuse.all, gone: w.kegs[n].gone > 0 }; }, n);
+        say(r.blasts === 1 && r.gone, `${o.name} sees the blast that ${b.name} lit`, JSON.stringify(r));
+        // A browser without anywhere to play to plays nothing at all, steps and wind neither.
+        if (r.all) say(r.bang > 0 && r.hiss > 0, `${o.name} hears the fuse and the bang`); else console.log(`     ${o.name} has no sound at all here: nothing said about the bang`);
+      }
+      await host.p.waitForTimeout(3500);
+    }
+    await finishAll();
+  },
   async offline() {
     const b = await open('Solo');
     await until(b.p, () => navigator.serviceWorker.controller, null, 60000);

@@ -826,7 +826,7 @@ export class View {
       sparks.push({ x: mine.x + Math.sin(mine.aim) * out, y: mine.y + (waits ? 4 : 3.6), z: mine.z + Math.cos(mine.aim) * out, power: landHeight(mine.x, mine.z) < 0 ? 4 : waits ? 34 : 10, color: COLD, reach: waits ? 18 : 11 });
     }
     if (this.lent) sparks.push(this.lent);
-    sparks.push(...gunSparks(world));
+    sparks.push(...gunSparks(world), ...this.effects.kegs.glare);
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     if (this.vaults) sparks.push(...this.vaults.sparks);

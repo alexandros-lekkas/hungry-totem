@@ -59,7 +59,7 @@ const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal'
 /** It takes time or many presses. */
 const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 /** What gets you out of a chase. Its sign may stay while you are in one, and looking at it is not yet knowing it. */
-const SAVES = new Set(['lob', 'hurl', 'musket']);
+const SAVES = new Set(['lob', 'hurl', 'musket', 'spark']);
 /** This long on the screen counts as once. */
 const SEEN = 6;
 /** Noises that mean somebody finished something. */
@@ -566,6 +566,8 @@ export class Interact {
     }
     // A row of drums: straight over its own one, never beside it, where it would mean the next.
     if (o.does === 'turn' || o.does === 'push') [x, y] = this.keepIn(seen.x, Math.min(seen.y, mid - 62));
+    // Straight over the end of the fuse, also before your own back: light and sign are one thing.
+    if (o.does === 'spark' && !settings.first) [x, y] = this.keepIn(seen.x, seen.y - 58);
     if (s === this.main) this.mainAt = [x, y];
     s.show(o, this.touch);
     s.place(x, y, dt);

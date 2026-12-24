@@ -19,6 +19,7 @@ import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
 import { Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
+import { Powder, type Keg } from './powder';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
@@ -106,6 +107,7 @@ export const GONE = -3;
 /** What E is held for when it is the night's own business. */
 const TWIST = -4;
 const VAULT = -5;
+const POWDER = -6;
 
 export type GameEvent =
   /** Said to one player: how hungry the totem sounds, 0 to 3, or something written down. */
@@ -115,12 +117,14 @@ export type GameEvent =
   | { type: 'hook'; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: number }
   /** A musket shot: from the eyes of who fired to where the ball stopped, and who it hit, or -1. */
   | { type: 'shot'; by: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: number }
+  /** A powder keg went off. */
+  | { type: 'blast'; x: number; y: number; z: number }
   | { type: 'sound'; name: SoundName; x: number; z: number }
   | { type: 'news'; text: string }
   /** Only once the match is over. */
   | { type: 'end'; lines: string[]; last: string; acts?: Act[] };
 /** Only the killer is told of a 'reveal'. */
-export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough';
+export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast';
 /** How hard a blow shoves somebody it cannot hurt yet, m/s. */
 const SHOVED = 5;
 
@@ -161,6 +165,8 @@ export interface World {
   twist?: Twist;
   /** Parts behind locks (vaults.ts), in the order of LOCKS. */
   vaults?: Vault[];
+  /** Powder kegs (powder.ts). */
+  kegs?: Keg[];
   /** How the evening is told (src/show). Only once the match is over. */
   show?: Show;
 }
@@ -309,6 +315,8 @@ export class Game {
   private twists = new Twists(this, () => this.rng());
   readonly musket = new Musket();
   readonly vaults = new Vaults(this, () => this.rng());
+  /** Does nothing without `world.kegs`. */
+  readonly powder = new Powder(this);
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. */
@@ -628,6 +636,7 @@ export class Game {
       this.ping(BOAT, 'boat');
     }
     this.vaults.step(dt);
+    this.powder.step(dt);
     if (w.sailing > 0) {
       // It never leaves empty: it waits for the first one aboard.
       w.sailing = Math.max(TICK, w.sailing - dt);
@@ -875,7 +884,7 @@ export class Game {
   }
 
   /** Hit out of somebody's arms. */
-  private knockLoose(prop: number): void {
+  knockLoose(prop: number): void {
     const p = this.world.players.find((q) => q.grip === prop);
     if (p) this.letGo(p, undefined, false);
   }
@@ -1015,6 +1024,11 @@ export class Game {
         if (p.hold <= TICK * 1.5) this.ping(BOAT, 'boat');
         if (w.engine >= 1) p.hold = 0;
       }
+      return;
+    }
+    if (input.use && this.powder.hold(p, this.holding.get(p.id) === POWDER ? p.hold : 0)) {
+      p.hold = this.holding.get(p.id) === POWDER ? p.hold + TICK : TICK;
+      this.holding.set(p.id, POWDER);
       return;
     }
     if (input.use && this.twists.hold(p, TICK)) {
@@ -1202,12 +1216,17 @@ export class Game {
     return true;
   }
 
+  /** Somewhere open near a place. */
+  putNear(item: Item, at: Vec2): void {
+    this.putDown(item, this.spotNear(at, 3));
+  }
+
   private putDown(item: Item, at: Vec2 & { y: number }): void {
     Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, x: at.x, y: at.y + 0.1, z: at.z, q: UPRIGHT });
     this.physics.placeItem(item.id, item.x, item.y, item.z);
   }
 
-  private unhide(p: Player): void {
+  unhide(p: Player): void {
     const spot = HIDING_SPOTS[p.hiding];
     p.hiding = -1;
     p.buffer = 0;
@@ -1266,6 +1285,7 @@ export class Game {
       this.knockLoose(i);
       this.physics.shove(i, Math.sin(killer.aim) * 9, 4, Math.cos(killer.aim) * 9);
       this.thrown.set(i, { by: killer.id, left: 1.2 });
+      this.powder.struck(i, killer.id);
     });
   }
 
@@ -1419,6 +1439,30 @@ export class Game {
     p.vz += vz * 0.3;
   }
 
+  /** Thrown into the air by powder. False when he only staggers: he was knocked over a moment ago. */
+  hurl(p: Player, seconds: number, vx: number, vy: number, vz: number): boolean {
+    if (gripped(p)) return false;
+    if (p.role === 'killer') {
+      if ((this.steady.get(p.id) ?? 0) > 0 || this.musket.firm(this.world)) {
+        p.stun = Math.max(p.stun, 0.5);
+        p.vx += vx * 0.4;
+        p.vz += vz * 0.4;
+        return false;
+      }
+      this.hook = undefined;
+      this.floor(p, seconds + 0.5, vx, vy, vz);
+    } else this.topple(p, seconds, vx, vy, vz);
+    this.flung.set(p.id, { by: -1, left: 1.6 });
+    return true;
+  }
+
+  /** The same for a crate or a log, and it can hit people on its way. */
+  fling(prop: number, vx: number, vy: number, vz: number, by: number): void {
+    this.knockLoose(prop);
+    this.physics.shove(prop, vx, vy, vz);
+    this.thrown.set(prop, { by, left: 1.6 });
+  }
+
   /** The musket goes off. Whoever is in the way is out for a moment, friend or not. It costs no heart. */
   private shoot(p: Player, input: Input): void {
     const gun = gunOf(this.world, p);
@@ -1427,6 +1471,7 @@ export class Game {
     const { from, to, hit } = this.musket.fire(this.world, p, input);
     this.events.push({ type: 'shot', by: p.id, x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, hit });
     this.ping(p, 'shot');
+    this.powder.shot(to, p.id);
     const q = this.world.players[hit];
     if (!q) return;
     const [sin, cos] = [Math.sin(p.aim), Math.cos(p.aim)];
@@ -1607,7 +1652,7 @@ export class Game {
     this.sound('poof', p);
   }
 
-  private putAway(item: Item): void {
+  putAway(item: Item): void {
     this.physics.takeItem(item.id);
     item.holder = GONE;
     // Nor does it wash up later, if it was sinking.

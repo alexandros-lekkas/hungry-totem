@@ -6,6 +6,7 @@ import { STANDS } from './bored';
 import { angleBetween, reach, runs } from './move';
 import { LOUD } from './noise';
 import { open } from './path';
+import { Sapper } from './powderbot';
 import { Body, angleTo } from './botbody';
 import { fanOf, type Fan } from './twists/fans';
 import type { Bots, Brain, Haunt } from './bots';
@@ -66,10 +67,12 @@ export class KillerBrain implements Brain {
   private curious = 0;
   private temper: number;
   readonly fan?: Fan;
+  private readonly sapper: Sapper;
 
   constructor(private bots: Bots, private p: Player) {
     this.body = new Body(bots.game, bots.planner, bots.rng, p, 0.85 + bots.rng() * 0.2);
     this.temper = bots.rng();
+    this.sapper = new Sapper(bots, p, this.body, this.temper);
     this.fan = fanOf(bots, p, this.body, 0);
   }
 
@@ -86,7 +89,7 @@ export class KillerBrain implements Brain {
   private deaf = 0;
   hear(e: GameEvent): void {
     const { bots } = this;
-    if (e.type === 'ping' && e.why !== 'shot') {
+    if (e.type === 'ping' && e.why !== 'shot' && e.why !== 'blast') {
       // Everyone gets these on the map. A ghost is not worth much of a walk.
       if (e.why === 'boo') return this.bots.chance(0.3) && dist(e, this.p) < 40 ? this.listenTo(e, 5, 1) : undefined;
       if (e.why === 'boat' && this.now < this.boatUntil && this.bots.game.world.engine <= 0) return;
@@ -102,6 +105,10 @@ export class KillerBrain implements Brain {
     if (e.type === 'shot') {
       // Everybody on the island knows where that was. He goes and looks, unless he has something better.
       if (e.hit !== this.p.id) this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
+      return;
+    }
+    if (e.type === 'blast') {
+      if (dist(e, this.p) > 8) this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
       return;
     }
     if (e.type !== 'sound') return;
@@ -138,6 +145,7 @@ export class KillerBrain implements Brain {
       this.body.halt();
       return this.p.under > STANDS ? this.lookAbout(1.6, 0.8) : undefined;
     }
+    if (this.sapper.flees()) return;
     this.sense();
     const q = this.pick();
     const hunting = this.mood === 'stare' || this.mood === 'creep' || this.mood === 'chase';

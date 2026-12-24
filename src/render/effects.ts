@@ -13,6 +13,7 @@ import { swell } from './sea';
 import { Splash } from './splash';
 import { PLAIN } from './surface';
 import { GunSmoke } from './musket';
+import { KegSmoke } from './powder';
 
 // --- Fire -----------------------------------------------------------------------------------------
 
@@ -233,6 +234,7 @@ export class Effects {
   private hooked = -1;
   private hookedAt = -9;
   private gun = new GunSmoke(this.dots);
+  readonly kegs = new KegSmoke(this.dots);
   /** Everything that happens in water. */
   readonly water = new Splash(this.dots);
   readonly mesh = new THREE.Group().add(this.dots.mesh, this.rope.root, this.water.lens.mesh);
@@ -266,6 +268,7 @@ export class Effects {
     }));
     this.water.begin(world.players);
     this.gun.begin(world);
+    this.kegs.begin();
     this.holders = world.items.map((i) => i.holder);
     this.fallen.clear();
     this.moving = [...world.props, ...world.items].map((o) => ({ x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, vz: 0, quiet: 1 }));
@@ -344,6 +347,7 @@ export class Effects {
       const q = world.players[e.hit];
       if (q && !this.stage.people[q.id]?.first) this.smack(e.tx, e.ty, e.tz, true);
     }
+    if (e.type === 'blast') this.kegs.blast(e);
     if (e.type === 'ping' && e.why === 'yell') this.hungry = 10;
     if (e.type !== 'sound' || this.away(e.x, e.z) > FAR) return;
     const who = nearest(world.players, e.x, e.z, 1.2);
@@ -471,6 +475,7 @@ export class Effects {
     const hand = stage.people[hunter]?.handAt;
     if (hand) this.rope.update(hand, this.dt, time, world.players[this.hooked]);
     this.gun.update(world, stage, this.dt);
+    if (world.kegs) this.kegs.update(world, stage, this.dt, time);
     this.things(world);
     this.totem(world, talk);
     this.knocked(world);
@@ -769,7 +774,7 @@ export class Effects {
           const foot = y - low < 0.8 ? low + 0.06 : y - 0.2;
           this.crown(this.soil(x, y - 0.4, z).dust, 3 + force * 6, x, foot, z, 1 + force * 1.3, 0.35, (small ? 0.65 : 1) + force * 0.3, low, small ? 0.08 : 0.35);
           if (force > 0.45) {
-            const bits = kind === 'coconut' ? SHELL : kind === 'crate' || kind === 'keg' || kind === 'log' ? CHIP : undefined;
+            const bits = kind === 'coconut' ? SHELL : kind === 'crate' || kind === 'keg' || kind === 'powderkeg' || kind === 'log' ? CHIP : undefined;
             if (bits) this.crown(bits, 3 + force * 5, x, y, z, 1.5, 2.2 + force, small ? 0.7 : 1, low, 0.2);
             if (kind === 'coconut') this.crown(DROP, 4, x, y, z, 1.2, 1.8, 0.6, low);
           }

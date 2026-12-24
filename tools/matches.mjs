@@ -5,6 +5,7 @@
  * --make F only writes the rules to F, --bundle F uses them (to run on another machine), --report A,B adds up --json files.
  * --escape [slides]: islands with a locked house, wheels or slides. --person solver|stuck|away: seat 0 counts as somebody at a keyboard (never the killer), who solves
  * the lock like a computer player, stands before it and gets nowhere, or never goes there.
+ * --boom: powder kegs.
  * --story N prints a timeline of the match with seed N instead of numbers.
  */
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ const TICK = 1 / 60;
 const LOOKS = ['fisherman', 'clown', 'hermit'];
 
 /** One match, watched from outside, so rules can change without touching this. */
-async function play({ bundle, seed, players, killer, traitor, story, calm, twist, locked, person }) {
+async function play({ bundle, seed, players, killer, traitor, story, calm, twist, locked, person, boom }) {
   const sim = await import(bundle);
   await sim.physicsReady;
   const { Game, Bots, didWin, dist, clearLine, nearestPlace, IN_BOAT } = sim;
@@ -29,6 +30,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
   if (person) Object.assign(seats[0], { bot: false, wants: seats[0].wants === 'killer' ? 'survivor' : seats[0].wants ?? 'survivor' });
   if (person && !seats.some((s) => s.wants === 'killer')) seats[1 + (seed % (players - 1))].wants = 'killer';
   const game = new Game(seats, seed, locked ? sim.withLock(seed, locked === 'slides' ? 'slides' : 'wheels') : seed, undefined, undefined, twist);
+  if (boom) game.powder.lay();
   const w = game.world;
   if (killer) w.killerLook = killer;
   if (calm) game.killer.status = 'ghost';
@@ -117,6 +119,12 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
       if (e.type === 'ping' && e.why !== 'boat') tell(`   ping (${e.why}) by ${where(e)}`);
       if (e.type === 'ping' && e.why === 'yell') s.yells++;
       if (e.type === 'ping' && e.why === 'reveal') busy(game.killer.id);
+      if (e.type === 'blast') {
+        s.uses.blast = (s.uses.blast ?? 0) + 1;
+        const hit = w.players.filter((p) => p.limp > 1);
+        for (const p of hit) (s.uses[p.role === 'killer' ? 'blast on him' : 'blast on friends'] = (s.uses[p.role === 'killer' ? 'blast on him' : 'blast on friends'] ?? 0) + 1), busy(p.id);
+        tell(`BLAST by ${where(e)}: ${hit.map(who).join(', ') || 'nobody'}`);
+      }
       if (e.type === 'hook') {
         s.uses[e.hit < 0 ? 'hook missed' : 'hook caught'] = (s.uses[e.hit < 0 ? 'hook missed' : 'hook caught'] ?? 0) + 1;
         if (e.hit >= 0) tell(`the hook catches ${w.players[e.hit].name}`);
@@ -376,7 +384,7 @@ if (!isMainThread) {
     process.exit();
   }
   const traitor = { yes: true, no: false }[arg('traitor')];
-  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, twist: arg('twist'), locked: process.argv.includes('--escape') && (arg('escape') ?? 'wheels'), person: arg('person'), calm: process.argv.includes('--calm') };
+  const base = { bundle: ready ?? `${tmp}/sim.mjs`, traitor, twist: arg('twist'), locked: process.argv.includes('--escape') && (arg('escape') ?? 'wheels'), boom: process.argv.includes('--boom'), person: arg('person'), calm: process.argv.includes('--calm') };
   const first = Number(arg('seed', 1));
   const finish = () => rmSync(tmp, { recursive: true, force: true });
   if (process.argv.includes('--story')) {

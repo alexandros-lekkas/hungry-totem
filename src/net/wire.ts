@@ -42,7 +42,7 @@ const WORLD: Table<World> = {
   phase: ['reveal', 'play', 'over'], time: 100, killerWait: 100, bloodMoon: FLAG, engine: 1000, sailing: 100,
   // Its face shows how it feels (`moodOf` in story.ts), and no more than that.
   belly: rough([18, 36, 62], [8, 27, 49, 80]), hunger: SECRET,
-  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT,
+  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT,
 };
 const PLAYER: Table<Player> = {
   id: SECRET, // Their place in the list says it.
@@ -68,6 +68,7 @@ const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, ove
   news: () => true,
   hook: () => true,
   shot: () => true,
+  blast: () => true,
   end: (_e, _viewer, over) => over,
 };
 
@@ -86,6 +87,7 @@ const SHAPES: { [T in GameEvent['type']]: Record<Exclude<keyof Required<Extract<
   news: { text: words },
   hook: line,
   shot: { ...line, by: near },
+  blast: { x: near, y: near, z: near },
   end: { lines: all(words), last: words, acts: maybe(all((a) => !!a && typeof a === 'object')) },
 };
 const isEvent = (e: any): e is GameEvent => typeof e?.type === 'string' && Object.hasOwn(SHAPES, e.type)
@@ -213,7 +215,7 @@ export function cleanInfo(info: unknown): Info | undefined {
   if (![players, items, props].every((list) => Array.isArray(list) && list.every(Array.isArray))) return undefined;
   const at = (kind: 'players' | 'items' | 'props', key: string) => TEXTS[kind].indexOf(key);
   if (!items!.every((i) => isKind(i[at('items', 'kind')])) || !props!.every((o) => isKind(o[at('props', 'kind')]))) return undefined;
-  if (!honestNight(world, players!.length, items!.length)) return undefined;
+  if (!honestNight(world, players!.length, items!.length, props!.length)) return undefined;
   const [name, look] = [at('players', 'name'), at('players', 'look')];
   return { world: world.show === undefined ? world : { ...world, show: cleanShow(world.show, players!.length) }, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
 }

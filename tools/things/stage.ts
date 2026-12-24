@@ -36,7 +36,7 @@ const totem = makeTotem();
 const all: Record<string, () => THREE.Object3D> = {
   totem: () => totem.root, giant: () => mesh(tiki(), ancient), lantern: makeLantern, barrel: () => mesh(barrel()), bonfire: () => mesh(bonfire()), note: () => mesh(makeNote()),
   ...Object.fromEntries((['fuel can', 'battery', 'propeller', 'coconut', 'fish', 'bandage', 'snare', 'musket', 'powder'] as const).map((k) => [k, () => makeItem(k)])),
-  ...Object.fromEntries((['crate', 'keg', 'ball', 'log'] as const).map((k) => [k, () => mesh(makeProp(k))])),
+  ...Object.fromEntries((['crate', 'keg', 'ball', 'log', 'powderkeg'] as const).map((k) => [k, () => mesh(makeProp(k))])),
 };
 const root = new THREE.Group();
 scene.add(root);

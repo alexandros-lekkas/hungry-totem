@@ -93,7 +93,7 @@ export interface Decor extends Vec2 {
   turn: number;
 }
 
-export type LooseKind = 'crate' | 'keg' | 'ball' | 'log';
+export type LooseKind = 'crate' | 'keg' | 'ball' | 'log' | 'powderkeg';
 export interface Loose extends Vec2 {
   kind: LooseKind;
   y: number;

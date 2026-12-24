@@ -1,5 +1,6 @@
 /** What a host says about the night: nests, locks, the twist and the lesson. Every picture is drawn from them, so one of another shape would stop them all. */
 import type { Nest } from '../sim/clues';
+import type { Keg } from '../sim/powder';
 import type { Lesson, Step } from '../sim/firstnight';
 import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
@@ -36,9 +37,9 @@ const TWISTS: { [N in TwistName]: Check } = {
     && (!v.trees.length || [v.on, v.from].every(below(v.trees.length))),
 };
 
-/** `players` and `items`: how many there are. */
-export function honestNight(world: Record<string, any>, players: number, items: number): boolean {
-  const { nests, vaults, twist, lesson } = world;
+/** `players`, `items` and `props`: how many there are. */
+export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
+  const { nests, vaults, twist, lesson, kegs } = world;
   const [who, item] = [below(players), below(items)];
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
@@ -51,6 +52,7 @@ export function honestNight(world: Record<string, any>, players: number, items: 
       got: slides ? below(4) : never, lit: slides ? num : never, dead: slides ? num : never, push: slides ? (v) => Array.isArray(v) && v.length === 2 && plate(v[0]) && num(v[1]) : never,
       off: slides ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
     })))(vaults)
+    && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
     && maybe((t) => Object.hasOwn(TWISTS, t?.name) && TWISTS[t.name as TwistName](t))(twist)
     && maybe(has<Lesson>({ step: word(STEPS), n: num, at: maybe(point), item: maybe(item), who: lesson?.step === 'friend' || lesson?.step === 'thief' ? who : maybe(who), lamp: maybe(point), done: list(num) }))(lesson);
 }
