@@ -120,3 +120,17 @@ it('shows whoever sits in the boat, even if the mist hid them in a clip', async 
   expect(body.layers.isEnabled(0)).toBe(true);
   vi.unstubAllGlobals();
 });
+
+it('leaves whoever sailed in the last match out of the boat', async () => {
+  vi.stubGlobal('addEventListener', () => undefined);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const { Finale } = await import('../src/render/finale');
+  const finale = new Finale();
+  Object.assign(finale, { begin: () => undefined, cast: [] });
+  const [gone, here] = [new THREE.Group(), new THREE.Group()];
+  finale.deck.add(gone, here);
+  const world = { phase: 'over', engine: 1, players: [{ status: 'up' }] };
+  finale.step(world as never, 0, new THREE.PerspectiveCamera(), [{ root: here }] as never, new THREE.Group(), 0.016);
+  expect(finale.deck.children).toEqual([here]);
+  vi.unstubAllGlobals();
+});

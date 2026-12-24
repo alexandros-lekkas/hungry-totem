@@ -167,6 +167,8 @@ export class Finale {
     }
     this.persons = people;
     if (!this.on) {
+      // Whoever sailed in the last match is not in this one.
+      for (const o of [...this.deck.children]) if (!people.some((p) => p.root === o)) this.deck.remove(o);
       group.add(this.deck);
       this.group = group;
       this.begin(world, me, camera);
