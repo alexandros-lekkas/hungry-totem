@@ -1,19 +1,22 @@
 /** Makes every sound away from the main thread, so the game never waits for them. */
-import { BANK, only, order, render } from './bank';
+import { BANK, only, order, render, rest } from './bank';
 import { RATE, bright, seeded, thinned, type Wave } from './dsp';
 import { Shelf, pack, unpack, type Kept } from './shelf';
 import { speak } from './voice';
 
-export type Ask = { id: number; text: string; mood: number } | { need: string }
+export type Ask = { id: number; text: string; mood: number } | { need: string } | { ease: boolean }
 export type Made = { t: 'sound'; name: string; take: number; rate: number; wave: Wave } | { t: 'said'; id: number; wave: Wave; beats: number[]; open: Float32Array<ArrayBuffer> } | { t: 'done' } | { t: 'got'; need: string };
 
 const post = (m: Made) => (self as unknown as Worker).postMessage(m, 'wave' in m ? [m.wave.buffer as ArrayBuffer] : []);
-const breathe = () => new Promise((done) => setTimeout(done));
+const breathe = (ms = 0) => new Promise((done) => setTimeout(done, ms));
+/** A match goes on, on a machine that has little to spare: pictures and speakers come first. */
+let ease = false;
 
 /** A promise that fails tells nobody. Thrown again out here it reaches the page, which starts another worker. */
 const broken = (e: unknown) => { setTimeout(() => { throw e; }); };
 
 self.onmessage =(e: MessageEvent<Ask>) => {
+  if ('ease' in e.data) { ease = e.data.ease; return; }
   if ('need' in e.data) { rare(e.data.need).catch(broken); return; }
   const { wave, beats, open } = speak(e.data.text, seeded(e.data.id * 7919 + e.data.text.length), e.data.mood);
   post({ t: 'said', id: e.data.id, wave, beats, open });
@@ -45,10 +48,11 @@ function made(name: string, take: number): Extract<Made, { t: 'sound' }> {
 }
 async function make(list: [name: string, take: number][], keep?: Kept[]): Promise<void> {
   for (const [name, take] of list) {
+    const from = performance.now();
     const m = made(name, take);
     keep?.push(pack(name, take, m.rate, m.wave));
     post(m);
-    await breathe();
+    await breathe(ease ? Math.min(1500, (performance.now() - from) * rest(name, take)) : 0);
   }
 }
 

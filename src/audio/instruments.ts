@@ -56,7 +56,7 @@ export function flute(line: FluteLine, step: number, rng: Rng): Wave {
   const seconds = (last[0] + last[2]) * step + 0.35;
   const n = notes.map(([at, note, long, strong = 1], i) => {
     const late = i === 0 ? 0.02 : between(rng, 0, 0.03);
-    return { from: at * step + late, to: (at + long) * step, note, strong, joined: i > 0 && notes[i - 1][0] + notes[i - 1][2] >= at };
+    return { hertz: midi(note), from: at * step + late, to: (at + long) * step, note, strong, joined: i > 0 && notes[i - 1][0] + notes[i - 1][2] >= at };
   });
   const x = blank(seconds);
   const air = filter(filter(hiss(seconds, rng), 'high', 380), 'low', 5400);
@@ -77,7 +77,7 @@ export function flute(line: FluteLine, step: number, rng: Rng): Wave {
     // It leans in from below, holds, then lets the breath go.
     const want = inside ? at.strong * (0.72 + 0.28 * Math.sin(Math.PI * clamp01(age / (at.to - at.from)) ** 0.8)) : 0;
     loud += (want - loud) * (want > loud ? 0.0011 : 0.0005);
-    pitch += (midi(at.note) - pitch) * (at.joined ? 0.0009 : 0.0006);
+    pitch += (at.hertz - pitch) * (at.joined ? 0.0009 : 0.0006);
     const deep = clamp01((age - 0.28) / 0.6);
     const shake = Math.sin(t * (28.5 + 2 * Math.sin(t * 0.9 + wander)));
     const f = pitch * (1 + 0.0065 * deep * shake + 0.0012 * Math.sin(t * 5.1 + wander)) * (1 - slow * clamp01((t - last[0] * step) / (last[2] * step)) ** 2);
@@ -98,10 +98,22 @@ function fog(notes: [number, number][], rng: Rng): Wave {
     const f = Math.round(midi(note) * long + (v - 1) * 3) / long;
     const swing = 1 + Math.floor(rng() * 3);
     const [a, b, c] = [rng() * 6.28, rng() * 6.28, rng() * 6.28];
-    for (let i = 0; i < x.length; i++) {
-      const t = i / RATE;
-      const g = strong * (0.55 + 0.45 * Math.sin((6.283185 * swing * t) / long + a));
-      x[i] += g * (Math.sin(6.283185 * f * t + b) + 0.22 * Math.sin(12.56637 * f * t + c) + 0.06 * Math.sin(18.84956 * f * t));
+    // Four steady sines. Each turns by a fixed step and is set right again five hundred times a second: a tenth of the work of asking for them.
+    const speed = [(6.283185 * swing) / long, 6.283185 * f, 12.56637 * f, 18.84956 * f];
+    const from = [a, b, c, 0];
+    const [turnS, turnC, S, C] = [speed.map((w) => Math.sin(w / RATE)), speed.map((w) => Math.cos(w / RATE)), new Float64Array(4), new Float64Array(4)];
+    const [ts0, ts1, ts2, ts3] = turnS;
+    const [tc0, tc1, tc2, tc3] = turnC;
+    for (let i = 0; i < x.length; i += 64) {
+      for (let k = 0; k < 4; k++) { const p = (speed[k] * i) / RATE + from[k]; S[k] = Math.sin(p); C[k] = Math.cos(p); }
+      let s0 = S[0], s1 = S[1], s2 = S[2], s3 = S[3], c0 = C[0], c1 = C[1], c2 = C[2], c3 = C[3], n = 0;
+      for (let j = i; j < i + 64 && j < x.length; j++) {
+        x[j] += strong * (0.55 + 0.45 * s0) * (s1 + 0.22 * s2 + 0.06 * s3);
+        n = s0 * tc0 + c0 * ts0; c0 = c0 * tc0 - s0 * ts0; s0 = n;
+        n = s1 * tc1 + c1 * ts1; c1 = c1 * tc1 - s1 * ts1; s1 = n;
+        n = s2 * tc2 + c2 * ts2; c2 = c2 * tc2 - s2 * ts2; s2 = n;
+        n = s3 * tc3 + c3 * ts3; c3 = c3 * tc3 - s3 * ts3; s3 = n;
+      }
     }
   }
   const breath = looped(filter(pink(long + 2, rng), 'band', 330, 1.1), 2);

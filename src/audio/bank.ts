@@ -780,6 +780,8 @@ export const only = (name: string): string | undefined => /-(fisherman|clown|her
 
 /** What the first minute of a match cannot do without. */
 const FIRST = [/^(click|hover)$/, /^air-night/, /^(skin|log|tine|wood|bass|fog|flute|shell|slap|seeds|scrape)/, /^(heart|swing|swish|punch|loosed|hurt)$/, /^(boot|step)-/, /^role-/, /^(shriek|crickets|leaves|night|surf|chorus|yell|eat|pickup|found)$/, /^(choir|stone|squeeze|organ|bone)-/];
+/** How long to rest after making one while a match goes on, against the time it took: the urgent ones at once, more takes of the same last of all. */
+export const rest = (name: string, take: number): number => (take && !name.startsWith('air-') ? 3 : FIRST.some((like) => like.test(name)) ? 0 : 1);
 /** Every sound and take in the order to make them: urgent ones first, then the menu, then the rest, then more takes. */
 export function order(most: number): [name: string, take: number][] {
   const names = Object.keys(BANK).filter((n) => !only(n));

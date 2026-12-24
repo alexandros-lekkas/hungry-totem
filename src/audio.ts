@@ -122,7 +122,7 @@ export class Sound {
         w.onerror = () => { w.terminate(); left(again ? hire(job, heard, left, false) : undefined); };
         return w;
       };
-      const begin = () => void (this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; if (!next) done(); }));
+      const begin = () => void (this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; this.eased = false; if (!next) done(); }));
       if (Sound.after) void Sound.after.then(begin);
       else begin();
       this.mouth = hire('mouth', (m) => {
@@ -151,6 +151,14 @@ export class Sound {
     });
     setInterval(() => this.idle(), 120);
   }
+
+  /** On a weak machine the making of sounds took every second picture from the first match. It rests in between while one is played. */
+  private ease(on: boolean): void {
+    if (on === this.eased || !(this.small || PLAIN)) return;
+    this.eased = on;
+    this.worker?.postMessage({ ease: on });
+  }
+  private eased = false;
 
   private take(m: Made): void {
     if (m.t !== 'sound') return;
@@ -250,6 +258,8 @@ export class Sound {
       else { this.late = undefined; this.overAt = mix.now - 2; this.score.stop(); }
     }
     const playing = this.missed < 9;
+    // A long stop of the pictures is not the end of the match: five seconds without any is.
+    this.ease(this.missed < 40);
     if (!playing && this.world) {
       this.world = undefined;
       this.ambience.stop();

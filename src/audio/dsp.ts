@@ -17,20 +17,21 @@ export const blank = (seconds: number): Wave => new Float32Array(Math.max(1, Mat
 
 /** Straight lines between points: [time, value], ... */
 export function line(...points: [number, number][]): (t: number) => number {
+  const n = points.length;
+  const at = Float64Array.from(points, (p) => p[0]);
+  const value = Float64Array.from(points, (p) => p[1]);
+  // Asked for one sample after the other, so the answer is nearly always between the same two points as before.
+  let i = 1;
   return (t) => {
-    if (t <= points[0][0]) return points[0][1];
-    for (let i = 1; i < points.length; i++) {
-      const [t1, v1] = points[i];
-      if (t < t1) {
-        const [t0, v0] = points[i - 1];
-        return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
-      }
-    }
-    return points[points.length - 1][1];
+    if (t <= at[0]) return value[0];
+    if (i > 1 && t < at[i - 1]) i = 1;
+    while (i < n && t >= at[i]) i++;
+    return i >= n ? value[n - 1] : value[i - 1] + ((value[i] - value[i - 1]) * (t - at[i - 1])) / (at[i] - at[i - 1]);
   };
 }
 /** A quick rise and a natural fall. `fall` is the time to drop by 60 dB. */
-export const pluck = (rise: number, fall: number) => (t: number) => (t < 0 ? 0 : t < rise ? t / rise : Math.exp((-6.9 * (t - rise)) / fall));
+export const pluck = (rise: number, fall: number): Pluck => Object.assign((t: number) => (t < 0 ? 0 : t < rise ? t / rise : Math.exp((-6.9 * (t - rise)) / fall)), { rise, fall });
+interface Pluck { (t: number): number; rise: number; fall: number }
 /** Rises to a peak and falls again, both ends smooth. */
 export const swell = (peak: number, end: number, power = 2) => (t: number) => {
   if (t <= 0 || t >= end) return 0;
@@ -73,12 +74,21 @@ export function specks(seconds: number, rate: Curve, rng: Rng, spread = 3): Wave
 export function tone(freq: Curve, seconds: number, parts: readonly number[] = [1], start = 0): Wave {
   const x = blank(seconds);
   let phase = start;
+  const many = parts.length > 1;
   for (let i = 0; i < x.length; i++) {
     const f = at(freq, i / RATE);
     phase += f / RATE;
     if (phase > 1) phase -= 1;
-    let v = 0;
-    for (let k = 0; k < parts.length && f * (k + 1) < RATE * 0.45; k++) if (parts[k]) v += parts[k] * Math.sin(TAU * phase * (k + 1));
+    // Each harmonic follows from the two below it, so only the first asks for a sine.
+    const one = Math.sin(TAU * phase);
+    const two = many ? 2 * Math.cos(TAU * phase) : 0;
+    let [below, here, v] = [0, one, 0];
+    for (let k = 0; k < parts.length && f * (k + 1) < RATE * 0.45; k++) {
+      v += parts[k] * here;
+      const next = two * here - below;
+      below = here;
+      here = next;
+    }
     x[i] = v;
   }
   return x;
@@ -161,25 +171,43 @@ export function filter(x: Wave, kind: 'low' | 'high' | 'band', freq: Curve, q = 
   const m1 = kind === 'low' ? 0 : kind === 'band' ? k : -k;
   const m2 = kind === 'low' ? 1 : kind === 'band' ? 0 : -1;
   let s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0;
-  for (let i = 0; i < x.length; i++) {
-    if (i === 0 || (moving && (i & 15) === 0)) {
-      const g = Math.tan(Math.PI * Math.min(0.46, Math.max(12, at(freq, i / RATE)) / RATE));
+  const all = x.length;
+  // Sixteen at a time, with nothing to decide in between.
+  for (let from = 0; from < all; from += 16) {
+    if (from === 0 || moving) {
+      const g = Math.tan(Math.PI * Math.min(0.46, Math.max(12, at(freq, from / RATE)) / RATE));
       a1 = 1 / (1 + g * (g + k));
       a2 = g * a1;
       a3 = g * a2;
     }
-    const v3 = x[i] - s2;
-    const v1 = a1 * s1 + a2 * v3;
-    const v2 = s2 + a2 * s1 + a3 * v3;
-    s1 = 2 * v1 - s1;
-    s2 = 2 * v2 - s2;
-    y[i] = m0 * x[i] + m1 * v1 + m2 * v2;
+    const to = Math.min(all, from + 16);
+    for (let i = from; i < to; i++) {
+      const v = x[i];
+      const v3 = v - s2;
+      const v1 = a1 * s1 + a2 * v3;
+      const v2 = s2 + a2 * s1 + a3 * v3;
+      s1 = 2 * v1 - s1;
+      s2 = 2 * v2 - s2;
+      y[i] = m0 * v + m1 * v1 + m2 * v2;
+    }
   }
   return y;
 }
 
 /** Changes the loudness over time, in place. */
 export function shape(x: Wave, env: Curve): Wave {
+  if (typeof env === 'function' && 'fall' in env) {
+    // The commonest shape by far. Each sample is the last one times the same number, set right again every 64.
+    const { rise, fall } = env as Pluck;
+    const less = Math.exp(-6.9 / (fall * RATE));
+    let i = 0;
+    for (; i < x.length && i / RATE < rise; i++) x[i] *= i / RATE / rise;
+    while (i < x.length) {
+      const to = Math.min(x.length, i + 64);
+      for (let v = env(i / RATE); i < to; i++) { x[i] *= v; v *= less; }
+    }
+    return x;
+  }
   for (let i = 0; i < x.length; i++) x[i] *= at(env, i / RATE);
   return x;
 }
@@ -204,7 +232,7 @@ export function drive(x: Wave, amount: number): Wave {
   return x;
 }
 
-export const peak = (x: Wave) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+export const peak = (x: Wave) => { let m = 0; for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > m) m = v; } return m; };
 export function level(x: Wave, to = 1): Wave {
   const m = peak(x);
   if (m > 0) for (let i = 0; i < x.length; i++) x[i] *= to / m;
@@ -214,10 +242,11 @@ export function level(x: Wave, to = 1): Wave {
 /** Plays a sound faster or slower, which also moves its pitch. */
 export function pitched(x: Wave, rate: number): Wave {
   const y = new Float32Array(Math.floor(x.length / rate));
+  const last = x.length;
   for (let i = 0; i < y.length; i++) {
     const p = i * rate;
     const n = Math.floor(p);
-    const [a, b, c, d] = [x[n - 1] ?? 0, x[n] ?? 0, x[n + 1] ?? 0, x[n + 2] ?? 0];
+    const a = n > 0 ? x[n - 1] : 0, b = x[n], c = n + 1 < last ? x[n + 1] : 0, d = n + 2 < last ? x[n + 2] : 0;
     const t = p - n;
     y[i] = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
   }
@@ -239,7 +268,7 @@ export function looped(x: Wave, over: number): Wave {
 export function bright(x: Wave): boolean {
   const top = filter(filter(x, 'high', 6500), 'high', 6500);
   let [all, high] = [1e-12, 0];
-  for (let i = 0; i < x.length; i++) { all += x[i] ** 2; high += top[i] ** 2; }
+  for (let i = 0; i < x.length; i++) { all += x[i] * x[i]; high += top[i] * top[i]; }
   return high / all > 0.0006;
 }
 
@@ -271,7 +300,7 @@ export function loudness(x: Wave): number {
     const v = low[i] + top[i] * 0.58;
     sum += v * v;
     low[i] = v;
-    if (i >= size) sum -= low[i - size] ** 2;
+    if (i >= size) sum -= low[i - size] * low[i - size];
     if (sum > best) best = sum;
   }
   return -0.691 + 10 * Math.log10(best / size + 1e-12);
@@ -378,9 +407,10 @@ export function sing({ pitch, seconds, mouth, loud, size = 1, breath = 0.06, rou
 
 /** The same numbers every time for the same seed. */
 export function seeded(seed: number): Rng {
-  let a = seed >>> 0;
+  // In an array it is a plain number. By itself it would be a new object for every sample of noise.
+  const state = new Uint32Array([seed]);
   return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
+    const a = (state[0] += 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), a | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
