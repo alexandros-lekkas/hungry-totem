@@ -10,6 +10,7 @@ import { capOf, follow, meant, settings } from './settings';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
+import { asSeen } from './sim/gimmick';
 import { clearLine, landHeight } from './sim/island';
 
 // --- Who hears whom ----------------------------------------------------------------------------
@@ -709,11 +710,12 @@ export class Voice {
 
   // --- On screen ----------------------------------------------------------------------------------------
 
-  /** Waves over a friend you both hear and see. Never over someone hiding or behind a wall. */
+  /** Waves over a friend you both hear and see. Never over someone hiding or behind a wall, nor over a killer who cannot be seen. */
   private sign(session: Session | undefined): void {
+    const world = session && asSeen(session.world, session.me).ears;
     for (const f of this.friends.values()) {
-      const p = session?.world.players[f.seat];
-      const me = session?.world.players[session.me];
+      const p = world?.players[f.seat];
+      const me = session && world?.players[session.me];
       let sign = this.signOf.get(f);
       const show = !!p && !!me && this.on && f.mouth.talking && !!f.heard && f.heard.wall < 0.5 && p.hiding < 0 && apart(me, p) < 20
         && (p.status !== 'ghost' || me.status === 'ghost') && p.status !== 'escaped';
