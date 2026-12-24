@@ -10,7 +10,7 @@ import { Game, IN_BOAT, ON_GROUND, TICK, idleInput, isPart, type Input, type Wor
 import { HIMSELF } from '../src/sim/gimmick';
 import { BOAT, makeRng } from '../src/sim/island';
 import { beastAt, type Beast } from '../src/sim/twists/beast';
-import { packInfo } from '../src/net/wire';
+import { packFrame, packInfo } from '../src/net/wire';
 import { plan } from '../src/show/plan';
 import { physicsReady } from '../src/sim/physics';
 import { LONG, moveTo, people, sameLuck } from './play';
@@ -107,7 +107,12 @@ describe('the reel', () => {
     const [tape] = match.tapes;
     expect([...tape.read()].some((s) => s.world.show)).toBe(false);
     const night = { titles: [] as string[], people: [] as string[][] };
+    // However long the match was: a slow host takes longer to read it all again than anybody waits for the show.
+    const read = vi.spyOn(tape, 'read');
     const { show } = (await plan(tape, match.acts, match.world, night))!;
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    expect((await plan(tape, match.acts, match.world, { titles: [], people: [] }))!.show).toEqual(show);
     expect(show.awards.length).toBe(3);
     expect(night.titles).toEqual(show.awards.map((a) => a.title));
     for (const { film } of [...show.awards, ...(show.reveal ? [show.reveal] : [])]) {
@@ -119,6 +124,43 @@ describe('the reel', () => {
     const info = JSON.parse(JSON.stringify(packInfo({ ...match.world, show })));
     expect(info.world.show).toEqual(show);
     expect(JSON.stringify(show).length).toBeLessThan(1500);
+  });
+
+  it('lays the match out while it runs just as the tape has it, for a guest as well', async () => {
+    const plain = (t: Track) => JSON.stringify({ ...t, old: undefined, items: t.items.map((o) => o.kind) });
+    const [, tape] = match.tapes;
+    const read = await Track.from(tape);
+    expect(read.length).toBeGreaterThan(1000);
+    expect(plain(tape.laid()!)).toBe(plain(read));
+    // Only once: from then on there is the tape.
+    expect(tape.laid()).toBeUndefined();
+  });
+
+  it('forgets what did not happen when somebody else takes the match over from a moment ago', async () => {
+    const shots = [...match.tapes[0].read()].slice(0, 1200);
+    const tape = new Tape();
+    const show = (list: typeof shots) => list.forEach((s) => tape.take(packFrame(s.world, 0), packInfo(s.world), Math.round(s.time / TICK), 0));
+    show(shots);
+    // Two seconds back, and there everybody stays where they were.
+    const from = shots[1160];
+    show([...Array(100)].map((_, i) => ({ ...from, time: from.time + i * 0.05, world: { ...from.world, time: from.time + i * 0.05 } })));
+    const read = await Track.from(tape);
+    const laid = tape.laid()!;
+    expect(laid.length).toBe(read.length);
+    for (const key of ['x', 'status', 'carry', 'hp'] as const) expect(laid.people.map((p) => p[key])).toEqual(read.people.map((p) => p[key]));
+    expect(laid.held).toEqual(read.held);
+    expect(laid.gap).toEqual(read.gap);
+  });
+
+  it('shows nothing of which there is no tape any more', () => {
+    const shots = [...match.tapes[0].read()].slice(0, 400);
+    const tape = new Tape();
+    for (const s of shots) tape.take(packFrame(s.world, 0), packInfo(s.world), Math.round(s.time / TICK), 0);
+    tape.runs.shift();
+    const laid = tape.laid()!;
+    const from = tape.runs[0].times[0];
+    expect(laid.gap.map((_, k) => laid.time(k) < from)).toEqual(laid.gap);
+    expect(laid.gap.filter(Boolean).length).toBeGreaterThan(20);
   });
 
   it('shows nothing across a gap', async () => {

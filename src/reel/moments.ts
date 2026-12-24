@@ -1,11 +1,13 @@
 /** Finds what was worth seeing in a match, and chooses the best of it. The same frames give the same answer in every browser. */
-import { IN_BOAT, isPart, type Item, type Player, type World } from '../sim/game';
+import { IN_BOAT, isPart, type World } from '../sim/game';
 import { BOAT, clamp } from '../sim/island';
-import { HIMSELF, masked } from '../sim/gimmick';
+import { masked } from '../sim/gimmick';
 import { Pose, type Role } from '../sim/move';
 import { beastAt } from '../sim/twists/beast';
 import { spared } from './spared';
-import { GAP, type Shot, type Tape } from './tape';
+import { STEP, Track, secs } from './track';
+
+export { STEP, Track };
 
 export type Kind =
   | 'rescue' | 'escape' | 'hidden' | 'down' | 'hit' | 'theft' | 'unmasked' | 'sea' | 'floored' | 'part' | 'carried'
@@ -21,132 +23,6 @@ export interface Moment {
   who: number[];
   /** How much of a story it is, up to about 10. */
   score: number;
-}
-
-/** Ten looks a second are enough to find things. */
-export const STEP = 0.1;
-const secs = (s: number) => Math.round(s / STEP);
-
-/** One player through the whole match, a number for each look. */
-class Line {
-  x: number[] = []; y: number[] = []; z: number[] = []; vy: number[] = [];
-  status: Player['status'][] = [];
-  hp: number[] = []; limp: number[] = []; hiding: number[] = []; carry: number[] = []; heldBy: number[] = []; pose: number[] = []; snared: number[] = []; guise: number[] = [];
-  caught: boolean[] = [];
-  /** Only for the awards (src/show). */
-  food: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
-  bot = true;
-  role: Role = 'survivor';
-  /** From this look on it is the person whose name it has. Whoever comes late takes over from a computer player and did nothing before. */
-  since = 0;
-  private name = '';
-  private woke = -99;
-  private was = true;
-  add(p: Player): void {
-    const k = this.x.length;
-    if (!p.bot && this.was) this.woke = k;
-    this.was = p.bot;
-    // The name follows within a second. A name changed later, or somebody back in their own place, is the same person.
-    if (this.name && p.name !== this.name && k - this.woke <= secs(1.2)) this.since = this.woke;
-    this.name = p.name;
-    this.x.push(p.x); this.y.push(p.y); this.z.push(p.z); this.vy.push(p.vy);
-    this.status.push(p.status); this.hp.push(p.hp); this.limp.push(p.limp); this.hiding.push(p.hiding); this.carry.push(p.carry);
-    this.heldBy.push(p.heldBy); this.pose.push(p.pose); this.snared.push(p.snared); this.caught.push(p.caught); this.guise.push(p.guise ?? HIMSELF);
-    this.food.push(p.food); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed);
-    this.bot &&= p.bot;
-    this.role = p.role;
-  }
-}
-
-/** The match laid out for looking through. */
-export class Track {
-  /** The first look, counted from the start of the match, so that every browser looks at the same times. */
-  first = 0;
-  length = 0;
-  people: Line[] = [];
-  /** Who has each thing, look by look. */
-  held: number[][] = [];
-  items: Item[] = [];
-  sailing: number[] = [];
-  red: boolean[] = [];
-  /** What was different that night. */
-  twist: World['twist'][] = [];
-  /** Looks for which nothing is known. */
-  gap: boolean[] = [];
-  over = -1;
-  hooks: { k: number; hit: number }[] = [];
-  /** The end of the match is on the tape, so everybody's part in it is known. */
-  told = false;
-
-  static async from(tape: Tape, pause?: () => Promise<void> | void): Promise<Track> {
-    const t = new Track();
-    let old: Shot | undefined;
-    let n = 0;
-    for (const shot of tape.read()) {
-      if (pause && ++n % 20 === 0) await pause();
-      if (!old) t.first = Math.ceil(shot.time / STEP - 1e-6);
-      else while ((t.first + t.length) * STEP < shot.time - 1e-6) t.look(old, shot.time - old.time > GAP);
-      for (const e of shot.events) if (e.type === 'hook' && e.hit >= 0) t.hooks.push({ k: t.length, hit: e.hit });
-      old = shot;
-    }
-    if (old) t.look(old, false);
-    return t;
-  }
-
-  private look({ world }: Shot, gap: boolean): void {
-    if (world.phase === 'over' && this.over < 0) this.over = this.length;
-    this.told = this.over >= 0;
-    world.players.forEach((p, i) => (this.people[i] ??= new Line()).add(p));
-    world.items.forEach((o, i) => (this.held[i] ??= []).push(o.holder));
-    this.items = world.items;
-    this.sailing.push(world.sailing);
-    this.red.push(world.bloodMoon);
-    this.twist.push(world.twist);
-    this.gap.push(gap);
-    this.length++;
-  }
-
-  time = (k: number) => (this.first + k) * STEP;
-  /** Metres between two people, a floor apart counting double. */
-  far(k: number, a: number, b: number): number {
-    const [p, q] = [this.people[a], this.people[b]];
-    if (!p || !q) return Infinity;
-    return Math.hypot(p.x[k] - q.x[k], (p.y[k] - q.y[k]) * 2, p.z[k] - q.z[k]);
-  }
-  get killer(): number {
-    return this.people.findIndex((p) => p.role === 'killer');
-  }
-  /** Whoever stands nearest and could have had a hand in it. */
-  nearest(k: number, to: number, within: number, not: number[] = []): number {
-    let best = -1;
-    this.people.forEach((p, i) => {
-      const d = i === to || not.includes(i) || p.status[k] !== 'up' ? Infinity : this.far(k, i, to);
-      if (d < within) [best, within] = [i, d];
-    });
-    return best;
-  }
-  /** Which friend knocked this one over, or -1: `near` is only whoever stands nearest. */
-  friend(k: number, i: number, near: number): number {
-    // His hook, from further off than one looks here.
-    if (this.hooks.some((h) => h.hit === i && Math.abs(h.k - k) < 4)) return -1;
-    const swung = this.people.flatMap((p, j) => (j !== i && j !== this.killer && this.far(k, i, j) < 3.4 && p.swings[k] !== p.swings[Math.max(0, k - 3)] ? [j] : []));
-    if (swung.length) return swung.includes(near) ? near : swung[0];
-    // Diving into somebody takes both down, and whoever dived is up again first: nobody knocked them over. Nor if both fell alike, under a crate.
-    const { limp } = this.people[near];
-    const fell = [k - 1, k, k + 1].find((j) => limp[j] > 0 && limp[j - 1] <= 0);
-    return this.people[i].limp[k] > (fell === undefined ? 0.45 : limp[fell] + (fell - k) * STEP + 0.1) ? near : -1;
-  }
-  /** Who let go of something just before: what flies through the air has no name on it. */
-  threw(k: number, not: number): number {
-    for (let j = k; j > Math.max(0, k - secs(1.6)); j--) for (const h of this.held) if (h[j - 1] >= 0 && h[j] < 0 && h[j] !== IN_BOAT && h[j - 1] !== not) return h[j - 1];
-    return -1;
-  }
-  /** The least distance between two people in a stretch of time. */
-  close(a: number, b: number, from: number, to: number): number {
-    let best = Infinity;
-    for (let k = Math.max(0, from); k <= Math.min(this.length - 1, to); k++) best = Math.min(best, this.far(k, a, b));
-    return best;
-  }
 }
 
 /** Seconds shown before and after. */

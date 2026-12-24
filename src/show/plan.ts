@@ -9,7 +9,7 @@ import { chooseNumbers } from './numbers';
 import { candidates, pickAwards, remember, revealOf, type Candidate, type Night } from './awards';
 
 export async function plan(tape: Tape, acts: readonly Act[], world: World, night: Night, pause?: () => Promise<void>): Promise<{ show: Show; found: Candidate[] } | undefined> {
-  const track = await Track.from(tape, pause);
+  const track = tape.laid() ?? await Track.from(tape, pause);
   if (!track.told || track.length < 200) return undefined;
   const all = await calmly(track, pause);
   await pause?.();

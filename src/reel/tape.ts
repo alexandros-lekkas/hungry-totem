@@ -6,13 +6,12 @@
  */
 import { readSnap, unpackFrame, writeSnap, type Frame, type Info } from '../net/wire';
 import { TICK, type GameEvent, type World } from '../sim/game';
+import { Track } from './track';
 
 /** What to keep of all that happens: what can be seen or heard again. Nothing said to one player alone. */
 const KEPT = new Set<GameEvent['type']>(['sound', 'hook']);
 /** Every so many frames stands one that needs no other. */
 const RUN = 100;
-/** Further apart than this, in seconds, nobody knows what happened in between. */
-export const GAP = 0.4;
 /** After the end only the boat sails on. */
 const AFTER = 4.5;
 /** Beyond this many bytes every second frame is left out, and beyond the second number the oldest go. */
@@ -52,6 +51,8 @@ export class Tape {
   /** Whose eyes it was seen through. */
   me = 0;
   map = -1;
+  /** The same laid out, for whoever writes the show. Reading it from the tape takes a slow machine longer than anybody waits. */
+  private track?: Track = new Track();
 
   /** How much memory it takes. */
   get size(): number {
@@ -71,6 +72,15 @@ export class Tape {
     this.wordsAt = -9;
     this.events = [];
     this.map = -1;
+    this.track = new Track();
+  }
+
+  /** The whole match laid out, once. */
+  laid(): Track | undefined {
+    const track = this.track?.end();
+    this.track = undefined;
+    track?.lost(this.runs[0]?.times[0] ?? 0);
+    return track;
   }
 
   hear(e: GameEvent): void {
@@ -97,6 +107,7 @@ export class Tape {
     if (time < this.last) {
       for (const r of this.runs) r.until = Math.min(r.until, time);
       this.old = undefined;
+      this.track?.back(time);
     }
     this.last = time;
     this.odd = !this.odd;
@@ -125,6 +136,10 @@ export class Tape {
     }
     const n = ++this.count;
     const bytes = writeSnap({ match: 1, n, base: n - 1, tick: 0, ack: 0, events: this.events.map((e, i) => ({ n: i + 1, tick: 0, e })) }, frame, this.old);
+    // Nobody looks at what lies about.
+    const about = { ...this.info, props: [] };
+    let world: World | undefined;
+    this.track?.see({ time, get world() { return (world ??= { ...unpackFrame(frame, about), hunger: 0 } as World); }, events: this.events });
     this.events = [];
     this.old = frame;
     const from = run.ends.at(-1) ?? 0;
