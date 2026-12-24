@@ -6,6 +6,7 @@ import '../interact.css';
 import * as THREE from 'three';
 import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
+import { act, pictured } from '../acts';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
@@ -38,19 +39,9 @@ interface Eye {
   speak(): void;
 }
 
-const INK = '#24161a';
-const line = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${d}</g></svg>`;
-/** Pictures nobody else has. */
-const OWN: Record<string, string> = {
-  unlocked: line('<path d="M9 23h30v19H9z" fill="currentColor"/><path d="M14 22v-7a9 9 0 0 1 17.500-3"/>'),
-  steal: line(`<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="currentColor" stroke-width="3"/><g fill="${INK}" stroke="none"><ellipse cx="15.500" cy="22" rx="4" ry="3"/><ellipse cx="32.500" cy="22" rx="4" ry="3"/></g>`),
-  wait: line('<path d="M13 6h22M13 42h22M15 7c0 9 7 11 9 17-2 6-9 8-9 17M33 7c0 9-7 11-9 17 2 6 9 8 9 17"/>'),
-  swipe: line('<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>'),
-  hide: line(`<path d="M8 41c-6-3-6-13 1-15 0-8 8-12 13-8 5-6 16-3 16 6 8 1 9 13 2 17z" fill="#8fa54a" stroke="${INK}" stroke-width="2.6"/><path d="M13 27c2-4 6-5 9-3M30 24c3-1 6 1 7 4" stroke="#b9cb70" stroke-width="3"/><g fill="#fff6e2" stroke="${INK}" stroke-width="2.4"><ellipse cx="19.500" cy="33" rx="4.200" ry="4.800"/><ellipse cx="30.500" cy="33" rx="4.200" ry="4.800"/></g><g fill="${INK}" stroke="none"><circle cx="20.500" cy="33.500" r="1.900"/><circle cx="31.500" cy="33.500" r="1.900"/></g>`),
-  tap: line('<circle cx="24" cy="24" r="17" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/>'),
-};
-const FROM_KIT = new Set(['jump', 'throw', 'take', 'fist', 'close', 'door', 'run', 'search', 'mouse-left', 'mouse-right']);
-const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
+/** The finger's dot. What a key says is printed on it (ui.ts), everything else is on the sheet (acts.ts), and faces are portraits. */
+const TAP = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>';
+const pic = (name: string) => act(name) ?? ((SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
 
 const DEED: Record<Key, Deed> = { E: 'KeyE', F: 'KeyF', G: 'KeyG', Space: 'Space', hit: 'Click', grab: 'Grab' };
 /** The space bar is drawn, not written. */
@@ -67,7 +58,7 @@ const SEEN = 6;
 const NEEDED = new Set(['door', 'lantern']);
 /** Noises that mean somebody finished something. */
 const DONE = new Set(['pickup', 'install', 'unlock', 'eat', 'revive', 'snap', 'hide', 'boo']);
-const RING = 2 * Math.PI * 29;
+const RING = 2 * Math.PI * 26;
 /** What takes many presses has a ring in pieces. */
 const PIECES = 8;
 const GAP = 8;
@@ -196,7 +187,7 @@ class Sign {
 
   constructor(home: HTMLElement) {
     this.box.className = 'cue';
-    this.box.innerHTML = '<div><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><circle class="fill" cx="32" cy="32" r="29"/></svg><span></span><em></em><u></u><kbd></kbd><p></p><q></q></div>';
+    this.box.innerHTML = '<div><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26"/><circle class="fill" cx="32" cy="32" r="26"/></svg><span></span><em></em><u></u><kbd></kbd><p></p><q></q></div>';
     this.ring = this.box.querySelector('.fill')!;
     this.ring.style.strokeDasharray = String(RING);
     this.box.hidden = true;
@@ -211,10 +202,11 @@ class Sign {
       this.made = is;
       const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
       says.textContent = word;
-      picture.innerHTML = pic(o.does);
-      uses.innerHTML = o.uses ? pic(o.uses) : '';
+      const [big, small] = pictured(o);
+      picture.innerHTML = pic(big);
+      uses.innerHTML = small && pic(small);
       lacks.innerHTML = o.lacks ? `<i>${pic(o.lacks)}</i>` : '';
-      cap.innerHTML = touch ? pic('tap') : capFor(o.key);
+      cap.innerHTML = touch ? TAP : capFor(o.key);
       cap.dataset.key = o.key === 'Space' && !bar(o.key) ? '' : o.key;
       row.innerHTML = o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
       this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
@@ -255,7 +247,12 @@ class Sign {
     m.step(thing, rest, innerWidth, innerHeight, never, this.fresh, dt);
     this.fresh = false;
     this.box.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
+    // Small and quiet at the side of the picture, whole where you look. A little apart, so that it does not flicker.
+    const off = !thing || m.away ? 0 : Math.hypot(m.x - innerWidth / 2, m.y - innerHeight / 2) / Math.min(innerWidth, innerHeight);
+    const far = off > (this.far ? 0.3 : 0.36);
+    if (far !== this.far) this.box.classList.toggle('far', (this.far = far));
   }
+  private far = false;
 }
 
 export class Interact {
@@ -291,6 +288,7 @@ export class Interact {
     this.home.id = 'signs';
     document.getElementById('hud')!.append(this.home);
     [this.own, this.hand, this.main, this.no] = Array.from({ length: 4 }, () => new Sign(this.home));
+    this.no.box.classList.add('lack');
     this.home.insertAdjacentHTML('beforeend', `<svg id="stalk" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-44 -82A93 93 0 0 1 44 -82A124 124 0 0 0 -44 -82Z"/></svg>`);
     this.stalk = this.home.querySelector('#stalk')!;
     this.rim.enter(eye.touchables.scene);
@@ -373,8 +371,8 @@ export class Interact {
     const does = why.lacks === 'lock' && !why.on ? 'wait' : why.lacks || 'close';
     // A bandage when you are well: you have all your hearts.
     const well = does === 'heart';
-    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, pips: well ? [3, 3] : undefined, text: '' }, this.touch);
-    this.no.box.classList.toggle('full', does !== 'wait' && !well && (!!why.full || !why.lacks));
+    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, uses: does === 'wait' || does === 'close' || well ? undefined : 'close', pips: well ? [3, 3] : undefined, text: '' }, this.touch);
+    this.no.box.classList.toggle('full', does === 'wait' || !well && (!!why.full || !why.lacks));
     this.no.play('no');
   }
 

@@ -110,7 +110,7 @@ export const face = (look: number | string) => `face-${typeof look === 'number' 
 /** Names come from other browsers too, and these end up in markup. */
 const FACE = /^face-[a-z0-9]{1,20}$/;
 const has = (list: object, name: string) => Object.hasOwn(list, name);
-const file = (name: string) => (has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
+const file = (name: string) => (name === 'acts' ? '/art/acts.webp' : has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
 
 /** Whether there is a picture of it. */
 export const hasIcon = (name: string) => has(THINGS, name) || has(FLAT, name) || has(DRAWN, name);
@@ -135,4 +135,4 @@ export function picture(name: string): HTMLImageElement {
   return image;
 }
 /** Fetch them before the match, so none appears late. */
-export const fetchIcons = () => [...Object.keys(THINGS), ...Array.from({ length: LOOKS }, (_, i) => face(i))].forEach(picture);
+export const fetchIcons = () => [...Object.keys(THINGS), ...Array.from({ length: LOOKS }, (_, i) => face(i)), 'acts'].forEach(picture);

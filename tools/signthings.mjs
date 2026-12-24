@@ -1,0 +1,26 @@
+/** Makes public/art/acts.webp, the pictures on the signs: node tools/signthings.mjs [file]. */
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'vite';
+import { serve } from './serve.mjs';
+const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
+const out = process.argv[2] ?? 'public/art/acts.webp';
+const dist = mkdtempSync(join(tmpdir(), 'signthings-'));
+await build({ configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, minify: false, rolldownOptions: { input: 'tools/signthings.html' } } });
+const url = await serve(dist);
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: process.env.SOFT ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--use-angle=vulkan', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage();
+page.on('pageerror', (e) => console.log(e.stack));
+page.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 400)));
+await page.goto(`${url}/tools/signthings.html`);
+await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 50000 });
+await page.waitForTimeout(1500);
+const png = join(dist, 'acts.png');
+writeFileSync(png, Buffer.from((await page.evaluate(() => window.sheet())).split(',')[1], 'base64'));
+await browser.close();
+spawnSync('magick', [png, '-define', 'webp:alpha-quality=90', '-quality', '86', out], { stdio: 'inherit' });
+rmSync(dist, { recursive: true, force: true });
+process.exit(0);
