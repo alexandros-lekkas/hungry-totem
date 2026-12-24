@@ -2077,6 +2077,20 @@ export class Motion {
       x += V1.x;
       y += V1.y;
       z += V1.z;
+      if (!isArm && !this.killer) {
+        // Nothing holds a leg up once the seat is down: it swings to the ground, as long as it was.
+        const rest = lie * step(0.85, 0.55, seat / this.size) * max(0, high / this.size - 0.08 - sag);
+        if (rest > 0) {
+          x += gx * rest;
+          y += gy * rest;
+          z += gz * rest;
+          const now = hypot(x - jx, y - jy, z - jz) || 1;
+          const fit = min(1, this.leg * 0.92 / now);
+          x = jx + (x - jx) * fit;
+          y = jy + (y - jy) * fit;
+          z = jz + (z - jz) * fit;
+        }
+      }
       // A killer's arms are heavy: they come after him and fall last.
       const [q, b] = isArm ? (this.killer ? [8, 0.5] : [11, 0.55]) : [12 + 10 * drag2, 0.65];
       for (let left = dt; left > 1e-5; left -= 0.01) {
