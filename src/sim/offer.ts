@@ -216,6 +216,8 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
   if (p.status === 'ghost') {
     if (p.trick > 0) return undefined;
     const { killer, prop } = { killer: frightens(world, p), prop: hurls(world, p) };
+    // Whoever lies there already cannot jump.
+    if (killer && killer.limp > 0) return undefined;
     if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'ghost', ...comeback(world, p, killer), text: 'Boo' };
     return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'hurl', text: 'Throw' };
   }

@@ -180,7 +180,8 @@ export class Weight {
 
   /** The killer gets the scent of a friend instead. To him it is a smell like any other. */
   private astray(dt: number): void {
-    const p = this.players.find((q) => q.grace > 0);
+    // It ends with whoever made the deal: the dead send him after nobody.
+    const p = this.players.find((q) => q.grace > 0 && (q.status === 'up' || q.status === 'down'));
     const { killer } = this.game;
     if (!p || !killer) return;
     this.lure -= dt;

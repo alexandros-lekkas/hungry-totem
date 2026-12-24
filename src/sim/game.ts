@@ -1792,7 +1792,9 @@ export class Game {
 
   /** Ghosts throw things about, make the killer jump, and can be seen on the map while they do. */
   private boo(p: Player): void {
-    if (p.trick > 0) return;
+    const killer = frightens(this.world, p);
+    // Lost on him while he lies there, so it costs nothing either.
+    if (p.trick > 0 || (killer && killer.limp > 0)) return;
     const prop = hurls(this.world, p);
     if (prop >= 0) return this.lift(p, prop);
     p.trick = TRICKS.boo;
@@ -1803,8 +1805,7 @@ export class Game {
       const d = dist(o, p) || 1;
       if (d < 4) this.physics.shove(i, ((o.x - p.x) / d) * 5, 5, ((o.z - p.z) / d) * 5);
     });
-    const killer = frightens(this.world, p);
-    if (!killer || killer.limp > 0) return;
+    if (!killer) return;
     if (!this.musket.firm(this.world)) killer.stun = Math.max(killer.stun, 0.7);
     killer.windup = 0;
     this.guarded(p, killer);

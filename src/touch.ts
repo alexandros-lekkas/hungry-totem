@@ -12,6 +12,7 @@ import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
 import { lessonOf, ownOffer, victim, wordOf } from './sim/offer';
+import { frightens } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
 import { CONFESS_TIME, listener } from './sim/weight';
@@ -481,6 +482,8 @@ export class Touch {
       return { key, lesson: lessonOf(offer), word: wordOf(offer), picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
     }
     if (p.status === 'ghost') {
+      // He lies there already: a shout is lost on him, so nothing shines.
+      if ((frightens(world, p)?.limp ?? 0) > 0) return plain('KeyF', 'ghost', 'Boo');
       if (p.trick <= 0) this.haunt = ownOffer(world, p)?.does ?? 'ghost';
       const name = this.haunt === 'hurl' ? 'Throw' : 'Boo';
       return p.trick > 0 ? plain('KeyF', this.haunt, name) : { key: 'KeyF', picture: icon(this.haunt), name, tone: 'gold' };
