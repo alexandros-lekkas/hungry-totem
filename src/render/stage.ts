@@ -192,6 +192,10 @@ type Habit = 'warm' | 'talk' | 'afraid' | 'cheer';
 
 /** Where friends stand round the fire. The first ones get the best places. */
 const SEATS: At[] = [[-1.7, -0.6], [1.3, -0.7], [2.6, -0.35], [-0.85, -2.4], [0.7, -2.5], [3.35, 0.1], [-2.9, -1.9], [-3.8, -0.4]];
+/** More than five on an upright phone: one behind the other, as for a photograph, so that everybody is near and no name hangs before a face. */
+const ROWS: At[] = [[-1.84, 0.74], [1.13, 0.74], [1.04, -0.8], [-1.13, -1.07], [0.1, -2.14], [-2.37, -2.15], [-1.11, -3.5], [1.89, -3.49]];
+/** The camera for them looks down from higher up, over the heads of those in front. */
+const ABOVE = { from: [0, 5.5, 6], to: [0, 0.9, -1.6] } as const;
 /** Two alone stand side by side, not one at each end. */
 const PAIR: At[] = [[-1.95, -0.5], [-0.72, -0.85]];
 /** Where newcomers step into the light: behind the logs, but already in the picture on every window. */
@@ -895,8 +899,14 @@ export class Stage {
     return this.now !== 'lobby' ? taken : [...taken, ...SEATS.slice(taken.length, seats).map(seatOf).map(([x, z]) => spot(this.camp.out(x, 0, z).toArray(), 1, -1))];
   }
 
+  /** Side by side they would be too small for this window. */
+  private get rows(): boolean { return this.now === 'lobby' && this.friends.length > 5 && tight && this.room.under; }
+
   private who(now: Show): Actor[] {
-    this.friends.forEach((a, i) => (a.goal = seatOf((this.friends.length === 2 ? PAIR : SEATS)[i])));
+    this.friends.forEach((a, i) => {
+      a.goal = this.rows ? ROWS[i] : seatOf((this.friends.length === 2 ? PAIR : SEATS)[i]);
+      if (this.rows) a.face = atan2(-ROWS[i][0], 5 - ROWS[i][1]);
+    });
     if (now === 'menu') {
       // You, and three others who are not dressed like you.
       const you = this.friends.slice(0, 1);
@@ -945,6 +955,10 @@ export class Stage {
     this.fog.color.copy(this.air.mist).multiplyScalar(night ? 0.75 : 1);
     this.fill.intensity = this.air.fill * (night ? (tall ? 0.8 : 0.5) : 1);
     this.moon.intensity = this.air.moon * (night ? 1.6 : 1);
+    if (this.rows) {
+      this.fog.density = 0.012;
+      this.fill.intensity = this.air.fill * 1.4;
+    }
     this.halo.visible = this.maw.visible = night;
     for (const e of this.embers) e.visible = night;
 
@@ -1074,7 +1088,7 @@ export class Stage {
     this.camp.out(sin(right) * cos(up), sin(up), -cos(right) * cos(up), this.high).sub(this.camp.root.position).setY(sin(up));
     // Many people on an upright screen: larger, so that no name hangs in front of its eyes.
     const crowded = tall && this.now === 'lobby' && this.friends.length > 5;
-    this.totem.root.position.set(at[0] - (crowded ? 0.7 : 0), at[1], at[2]);
+    this.totem.root.position.set(at[0] - (crowded ? 0.7 : 0), at[1], at[2] - (this.rows ? 1.4 : 0));
     this.totem.root.rotation.set(tilt, turn, 0, 'YXZ');
     this.totem.root.scale.setScalar(crowded ? size * 1.35 : size);
   }
@@ -1188,10 +1202,37 @@ export class Stage {
       goal.aside = (room.left + (room.right - room.left) * (room.under ? 0.5 : 0.53)) / innerWidth - (at.x / 2 + 0.5);
       goal.up = 0.5 - at.y / 2 - (room.bottom - size * (sea ? 0.9 : 0.52)) / innerHeight;
     }
+    if (this.rows) {
+      place.out(ABOVE.from[0] + sin(time * 0.11) * 0.2 * drift, ABOVE.from[1], ABOVE.from[2], want);
+      place.out(...ABOVE.to, aim);
+      Object.assign(goal, this.around(people));
+    }
     const k = this.cut ? 1 : ease(sea ? 6 : 1.7, dt);
     this.cut = false;
     this.move(want, aim, goal, k);
     this.shadeUnder(people);
+  }
+  /** The lens from ABOVE that has everybody in the free part, with room for a name over the last ones. */
+  private around(people: Actor[]): { fov: number; aside: number; up: number } {
+    const { probe, room, camp } = this;
+    camp.out(...ABOVE.from, probe.position);
+    probe.lookAt(camp.out(...ABOVE.to));
+    probe.fov = 60;
+    probe.aspect = innerWidth / innerHeight;
+    probe.updateProjectionMatrix();
+    probe.updateMatrixWorld();
+    const all = new THREE.Box3();
+    for (const { goal: [x, z] } of people) for (const [aside, y] of [[-0.5, 0], [0.5, 0], [0, 1.8]]) all.expandByPoint(camp.out(x + aside, y, z).project(probe));
+    // The fire, down to its logs.
+    all.expandByPoint(camp.out(0, 0, 0.15).project(probe));
+    const [wide, high] = [((all.max.x - all.min.x) / 2) * innerWidth, ((all.max.y - all.min.y) / 2) * innerHeight];
+    const [low, top] = [room.bottom - 22, 76];
+    const size = min((room.right - room.left) / wide, max(120, low - top) / high);
+    return {
+      fov: (Math.atan(Math.tan(Math.PI / 6) / size) * 360) / Math.PI,
+      aside: (room.left + room.right) / 2 / innerWidth - 0.5 - ((all.min.x + all.max.x) / 4) * size,
+      up: 0.5 - (all.min.y / 2) * size - low / innerHeight,
+    };
   }
   /** The whole picture of home.ts, cut to the window as its photograph is. It hangs still at first, then begins to sway. */
   private aimHome(dt: number, time: number): void {
@@ -1247,6 +1288,8 @@ export class Stage {
         const [x, , z] = homeOf(innerWidth, innerHeight).stone.at;
         list.push({ at: place.out(0, 1.05, 0.9), power: 21 }, { at: place.out(x - 1.2, 1.7, z + 4), power: 7, deep: true });
         list.push({ at: place.out(-3.2, 3.2, -3), power: 14, cold: true }, { at: place.out(x - 6.7, 6.5, z), power: 70, cold: true });
+        // The fire does not reach the last row.
+        if (this.rows) list.push({ at: place.out(0, 3.6, 2.6), power: 22 });
         // You are the brightest.
         if (now === 'menu') list.push({ at: people[0].spot.clone().add(new THREE.Vector3(0.9, 1.7, 1.7)), power: 5 });
       } else list.push({ at: place.out(0, 1.05, 0.12), power: 11.5 });
