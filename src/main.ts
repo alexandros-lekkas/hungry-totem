@@ -56,6 +56,7 @@ import { WhatsNew } from './whatsnew';
 import { sure } from './sure';
 import { codeIn, mindBack, watchPhone } from './phone';
 import { busy, goTo, otherPage } from './net/newpage';
+import { heldRoom, holdRoom } from './held';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
 
 const params = new URLSearchParams(location.search);
@@ -1037,7 +1038,8 @@ function askFirst(code: string): void {
   $('host').textContent = 'Join';
   $('joiner').hidden = true;
 }
-const invited = cleanCode(location.hash);
+if (controls.touch) holdRoom(() => lobby?.code);
+const invited = cleanCode(location.hash) || (controls.touch ? heldRoom() : '');
 // From here the buttons work. Until then the script in index.html answers.
 document.body.dataset.up = 'yes';
 showMenu();
