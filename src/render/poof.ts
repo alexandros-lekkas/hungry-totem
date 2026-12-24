@@ -175,8 +175,10 @@ export class Poof {
         const solid = Math.max(0, 1 - go / (lasts - holds));
         if (this.own) {
           const a = i * 2.4;
-          p.set(Math.cos(a) * (1.75 + age), Math.sin(a) * (1.05 + age * 0.6), -1.6).applyMatrix4(cam.matrixWorld);
-          return { x: p.x, y: p.y, z: p.z, r: 0.85 * grow, solid: Math.max(0, 1 - age / 0.7), i, d: i };
+          // It rolls in from the edges and off again, never a wreath before his eyes.
+          const wide = 0.5 * (1 - grow) + 1.4 * age;
+          p.set(Math.cos(a) * (2.45 + wide), Math.sin(a) * (1.5 + wide * 0.6), -1.6).applyMatrix4(cam.matrixWorld);
+          return { x: p.x, y: p.y, z: p.z, r: 0.85, solid: Math.min(1, age / 0.05) * Math.max(0, 1 - age / 0.42), i, d: i };
         }
         // Some stand between him and whoever looks, whichever side that is. They go first.
         const front = i < 5;

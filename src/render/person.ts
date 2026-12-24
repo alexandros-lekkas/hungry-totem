@@ -99,6 +99,10 @@ export class Person {
   readonly root = new THREE.Group();
   /** Where the lantern hangs from, in the world, and how it hangs: it swings with its own weight. */
   readonly handAt = vec();
+  /** His hook is out on its rope. */
+  hookOut = false;
+  /** Has only just come to be: what is in hand comes up from below. */
+  unpacks = false;
   readonly lampTurn = new THREE.Quaternion();
   readonly overhead = vec();
   /** The food that comes out next. */
@@ -134,7 +138,7 @@ export class Person {
   private rest: THREE.Vector3[];
   /** For arms and legs: which way each bone points at rest, and how long it is. */
   private along: { way: THREE.Vector3; long: number }[] = [];
-  private weapon?: THREE.Mesh;
+  weapon?: THREE.Mesh;
   private own?: FirstPerson;
   private signs?: Signs;
   private face: Face;
@@ -335,6 +339,9 @@ export class Person {
     if (this.first && this.view) {
       this.pose(p, dt, loose);
       if (!this.own) this.root.add((this.own = new FirstPerson(this.body.key, this.weapon, this.body)).root);
+      this.own.away = this.hookOut;
+      if (this.unpacks) this.own.unpacks = true;
+      this.unpacks = false;
       this.own.update(p, this.motion, this.root, this.view, dt, time, this.snack);
       this.lampOut = this.own.lit;
       settle(this.root);
@@ -764,6 +771,18 @@ export class Person {
   private palm(s: number, out: THREE.Vector3): THREE.Vector3 {
     const fore = this.bones[FORE + s];
     return this.girth ? out.fromArray(this.girth.fists[s]).applyQuaternion(fore.quaternion).add(fore.position) : out.copy(this.hands[s]);
+  }
+
+  /** Where you let go of your hook, in the world. */
+  get letGo(): THREE.Vector3 | undefined { return this.own && this.root.localToWorld(this.own.let.clone()); }
+  /** You reach into a hiding place. */
+  rake(): void { this.own?.rake(); }
+
+  /** Where a trap comes from that you set yourself: below your own view. */
+  fromBelow(thing: THREE.Object3D): void {
+    if (!this.own) return;
+    thing.position.copy(this.own.under).applyMatrix4(this.root.matrixWorld);
+    thing.quaternion.copy(this.root.quaternion);
   }
 
   /** The other hand closes round the handle, where it can reach it. */

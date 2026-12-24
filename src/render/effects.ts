@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { berthOf } from './berth';
 import type { Knock } from './rocking';
 import { rowedOff } from '../sim/twists';
-import { GONE, IN_BOAT, ON_GROUND, REACH, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
+import { GONE, IN_BOAT, ON_GROUND, REACH, TRICKS, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
 import { HIMSELF, masked } from '../sim/gimmick';
 import { Pose } from '../sim/move';
@@ -210,7 +210,7 @@ interface Memory {
 
 /** What the effects need to see of the 3D scene. */
 export interface Stage {
-  people: readonly { root: THREE.Object3D; first: boolean; handAt: THREE.Vector3; steps: number; cycle: number }[];
+  people: readonly { root: THREE.Object3D; first: boolean; hookOut?: boolean; letGo?: THREE.Vector3; rake?(): void; weapon?: THREE.Mesh; handAt: THREE.Vector3; steps: number; cycle: number }[];
   items: readonly THREE.Object3D[];
   props: readonly THREE.Object3D[];
   boat: THREE.Object3D;
@@ -343,7 +343,8 @@ export class Effects {
     if (!this.stage) return;
     this.firm.event(e, world);
     if (e.type === 'hook') {
-      this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0);
+      const thrower = this.stage.people[world.players.findIndex((p) => p.role === 'killer')];
+      this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0, thrower?.first ? thrower.letGo : undefined);
       this.hooked = e.hit;
       this.hookedAt = this.time;
       if (e.hit < 0) this.bump(e.tx, e.ty, e.tz, undefined, 0.3);
@@ -391,7 +392,12 @@ export class Effects {
     }
     else if (e.name === 'yell') this.scream(world);
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
-    else if (e.name === 'hide' || e.name === 'rustle') this.rustle(e.x, e.z);
+    else if (e.name === 'hide' || e.name === 'rustle') {
+      this.rustle(e.x, e.z);
+      // The same sound goes with a trick: only a hand in a bush or a chest is this.
+      const he = e.name === 'hide' && who?.role === 'killer' && who.trick < TRICKS[world.killerLook] - 0.2 ? this.stage.people[who.id] : undefined;
+      if (he?.first) he.rake?.();
+    }
     else if (e.name === 'cough') this.crown(STEAM, 2, e.x, y + 0.9, e.z, 0.5, 0.3, 0.7, -1e3, 0.3);
     else if (e.name === 'fit') {
       // It shakes the whole bush, and one sees how far it goes out: ring after ring, with the coughs.
@@ -487,7 +493,12 @@ export class Effects {
     world.players.forEach((p, i) => this.person(p, i, world));
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
-    if (hand) this.rope.update(hand, this.dt, time, world.players[this.hooked]);
+    if (hand) {
+      const he = stage.people[hunter]!;
+      if (he.weapon && world.killerLook === 'fisherman') this.rope.wear(he.weapon);
+      this.rope.update(hand, this.dt, time, world.players[this.hooked]);
+      he.hookOut = this.rope.flying;
+    }
     this.gun.update(world, stage, this.dt);
     if (world.kegs) this.kegs.update(world, stage, this.dt, time);
     this.things(world);

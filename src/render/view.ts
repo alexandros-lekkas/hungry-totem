@@ -789,10 +789,15 @@ export class View {
         obj.scale.setScalar(0.5);
         inFront(obj, true);
       }
+      const sets = there && !obj.visible && item.kind === 'snare' && item.holder === ON_GROUND ? this.people[item.thrower] : undefined;
+      if (sets?.first) {
+        sets.fromBelow(obj);
+        inFront(obj, true);
+      }
       obj.visible = there;
       // Out of your hands it grows back to its own size as it flies.
       obj.scale.setScalar(obj.scale.x + (1 - obj.scale.x) * (1 - Math.exp(-5 * dt)));
-      const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt);
+      const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt, item.kind === 'snare');
       if (item.holder < 0) inFront(obj, false);
       if (isPart(item)) showStuck(obj, item.stuck, time, item.holder === ON_GROUND);
       glow.visible = false;

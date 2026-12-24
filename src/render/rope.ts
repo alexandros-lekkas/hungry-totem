@@ -17,6 +17,8 @@ export class Rope {
   private far = new THREE.Vector3();
   private tip = new THREE.Vector3();
   private caught = false;
+  /** Thrown by yourself, seen through your own eyes: it leaves from where you let it go, the rope from your hand below. */
+  private own = false;
 
   constructor() {
     const pos: number[] = [];
@@ -28,7 +30,7 @@ export class Rope {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setIndex(index);
     this.line = new THREE.Mesh(g, new THREE.ShaderMaterial({
       side: THREE.DoubleSide, fog: true,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), from: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3() }, slack: { value: 0 }, time: { value: 0 } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), from: { value: new THREE.Vector3() }, to: { value: new THREE.Vector3() }, slack: { value: 0 }, shade: { value: 1 }, time: { value: 0 } },
       vertexShader: `
         #include <fog_pars_vertex>
         uniform vec3 from, to; uniform float slack, time; varying vec2 at;
@@ -50,10 +52,11 @@ export class Rope {
         #include <common>
         #include <fog_pars_fragment>
         varying vec2 at;
+        uniform float shade;
         void main() {
           float strand = abs(fract(at.x * 7.0 + at.y * 0.35) - 0.5) * 2.0;
           vec3 c = vec3(0.3, 0.21, 0.12) * (0.55 + 0.45 * smoothstep(0.0, 0.35, strand)) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - at.y * at.y)));
-          gl_FragColor = vec4(c, 1.0);
+          gl_FragColor = vec4(c * shade, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -71,8 +74,22 @@ export class Rope {
     this.root.visible = false;
   }
 
+  /** The very hook he had in his hand, as big as it was there. */
+  wear(weapon: THREE.Mesh): void {
+    if (this.hook.geometry === weapon.geometry) return;
+    this.hook.geometry = weapon.geometry;
+    this.hook.material = weapon.material;
+    weapon.getWorldScale(this.hook.scale);
+  }
+  get flying(): boolean { return this.root.visible; }
+  private from = new THREE.Vector3();
+
   /** Lets go of the hook. `caught` pulls the rope tight on the way back. */
-  fly(to: { x: number; y: number; z: number }, caught: boolean): void {
+  fly(to: { x: number; y: number; z: number }, caught: boolean, from?: THREE.Vector3): void {
+    // Near your own eyes a rope this pale would shine.
+    this.line.material.uniforms.shade.value = from ? 0.5 : 1;
+    if (from) this.from.copy(from);
+    this.own = !!from;
     this.far.set(to.x, to.y, to.z);
     this.caught = caught;
     this.age = 0;
@@ -87,14 +104,15 @@ export class Rope {
     this.age += dt;
     const out = Math.min(1, this.age / OUT);
     const back = Math.min(1, Math.max(0, (this.age - OUT) / BACK));
-    this.tip.lerpVectors(hand, this.far, (1 - (1 - out) ** 2) * (1 - back * back));
+    this.tip.lerpVectors(this.own && out < 1 ? this.from : hand, this.far, (1 - (1 - out) ** 2) * (1 - back * back));
     // Whoever is caught comes along on the end of it.
     if (hauls && this.age > OUT) this.tip.set(prey!.x, prey!.y + 0.8, prey!.z);
     const { from, to, slack, time: clock } = this.line.material.uniforms;
     from.value.copy(hand);
     to.value.copy(this.tip);
     clock.value = time;
-    slack.value = back > 0 && this.caught ? 0.03 : 0.12 + 0.3 * back;
+    // A short piece has no room to snake.
+    slack.value = back > 0 && this.caught ? 0.03 : Math.min(0.12 + 0.3 * back, 0.07 * hand.distanceTo(this.tip));
     this.hook.position.copy(this.tip);
     this.hook.lookAt(this.far.x * 2 - hand.x, this.far.y * 2 - hand.y, this.far.z * 2 - hand.z);
     return this.tip;

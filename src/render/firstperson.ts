@@ -53,19 +53,19 @@ type Moment = number[];
 const RESTS: Record<string, Moment> = {
   fisherman: [0.8, -1.06, 0.82, -0.1, 0.86, 0.42, 0.9, 0.2, -0.3],
   hermit: [0.84, -1.16, 0.92, -0.02, 0.8, 0.62, -0.85, 0.05, 0.5],
-  clown: [0.88, -1.38, 1.0, 0.0, 0.76, 0.66, -0.8, 0.0, 0.6],
+  clown: [0.88, -1.22, 1.0, 0.0, 0.76, 0.66, -0.8, 0.0, 0.6],
 };
 const SWINGS: Record<string, Moment[]> = {
   // A flat rake right across at the height of a belly, point first. The hand stays on its side.
   fisherman: [
-    [-0.3, 0.8, -0.86, 0.72, 0.3, 0.8, 0.5, 0.9, -0.3, -0.2],
-    [-0.15, 0.74, -0.8, 0.8, 0.36, 0.92, -0.02, 0.62, -0.4, -0.66],
-    [-0.05, 0.78, -0.76, 0.78, 0.5, 0.84, -0.14, 0.4, -0.4, -0.84],
-    [-0.012, 0.6, -0.72, 0.8, 0.3, 0.5, 0.8, 0.8, 0.0, -0.4],
+    [-0.3, 0.8, -0.98, 0.8, 0.3, 0.8, 0.5, 0.9, -0.3, -0.2],
+    [-0.15, 0.78, -0.96, 0.86, 0.3, 0.95, -0.06, 0.62, -0.4, -0.66],
+    [-0.05, 0.82, -0.94, 0.86, 0.42, 0.9, -0.2, 0.4, -0.4, -0.84],
+    [-0.012, 0.58, -0.92, 0.86, 0.22, 0.62, 0.74, 0.8, 0.0, -0.4],
     // The hit stops it here for a moment, on whoever stands before you.
-    [0.02, 0.36, -0.78, 0.8, -0.5, 0.22, 0.84, 0.95, 0.1, 0.3],
-    [0.04, 0.32, -0.79, 0.8, -0.58, 0.2, 0.79, 0.85, 0.1, 0.45],
-    [0.1, 0.18, -0.88, 0.74, -0.86, 0.14, 0.5, 0.5, 0.1, 0.86],
+    [0.02, 0.3, -0.95, 0.88, -0.44, 0.42, 0.8, 0.95, 0.1, 0.3],
+    [0.04, 0.26, -0.96, 0.88, -0.52, 0.38, 0.76, 0.85, 0.1, 0.45],
+    [0.1, 0.14, -1.0, 0.8, -0.86, 0.14, 0.5, 0.5, 0.1, 0.86],
     [0.2, 0.0, -1.06, 0.66, -0.97, 0.0, 0.1, 0.1, 0.1, 1],
     [0.38, 0.4, -1.5, 0.7, -0.2, 0.5, 0.8, 0.8, 0.5, 0.1],
   ],
@@ -73,40 +73,52 @@ const SWINGS: Record<string, Moment[]> = {
   hermit: [
     [-0.3, 0.78, -1.02, 0.86, 0.12, 0.92, 0.36, -0.8, 0.1, 0.5],
     // Laid back over the shoulder, where the clown's stands upright.
-    [-0.15, 0.5, -0.86, 0.9, 0.5, 0.84, 0.12, -0.7, 0.4, 0.5],
-    [-0.05, 0.46, -0.84, 0.9, 0.7, 0.7, 0.0, -0.65, 0.5, 0.55],
-    [-0.012, 0.46, -0.84, 0.88, 0.32, 0.68, 0.66, -0.8, 0.0, 0.4],
-    [0.02, 0.42, -0.92, 0.86, -0.5, 0.22, 0.85, -0.74, -0.6, -0.1],
-    [0.04, 0.38, -0.95, 0.85, -0.56, 0.14, 0.82, -0.7, -0.64, -0.2],
-    [0.1, 0.14, -0.94, 0.84, -0.84, -0.12, 0.54, -0.45, -0.78, -0.4],
-    [0.17, 0.0, -1.02, 0.82, -0.94, -0.18, 0.3, -0.3, -0.75, -0.55],
+    [-0.15, 0.6, -1.0, 0.94, 0.4, 0.9, 0.02, -0.7, 0.4, 0.5],
+    [-0.05, 0.58, -0.98, 0.94, 0.54, 0.82, -0.16, -0.65, 0.5, 0.55],
+    [-0.012, 0.46, -0.96, 0.92, 0.2, 0.76, 0.62, -0.8, 0.0, 0.4],
+    [0.02, 0.32, -1.0, 0.92, -0.42, 0.38, 0.82, -0.74, -0.6, -0.1],
+    [0.04, 0.29, -1.02, 0.91, -0.49, 0.3, 0.82, -0.7, -0.64, -0.2],
+    [0.1, 0.1, -1.04, 0.86, -0.84, -0.12, 0.54, -0.45, -0.78, -0.4],
+    [0.17, 0.0, -1.12, 0.84, -0.94, -0.18, 0.3, -0.3, -0.75, -0.55],
     [0.34, 0.46, -1.5, 0.8, -0.1, 0.5, 0.86, -0.75, -0.4, 0.3],
   ],
   // Both hands, out of the top of your view and straight down into the ground. It stays there, then drags.
   clown: [
     [-0.3, 0.68, -1.24, 0.95, 0, 0.9, 0.42, -0.7, 0.0, 0.7],
     // Never nearer than this, or the wide view would blow its head up.
-    [-0.16, 0.44, -0.82, 0.98, 0.04, 0.99, 0.06, -0.3, 0.0, 0.95],
-    [-0.05, 0.38, -0.72, 0.98, 0.02, 0.99, -0.1, -0.2, 0.1, 0.97],
-    [-0.012, 0.3, -0.78, 0.88, -0.1, 0.72, 0.68, -0.15, -0.66, 0.7],
-    [0.02, 0.22, -1.0, 0.92, -0.2, 0.2, 0.96, -0.1, -0.98, 0.18],
-    [0.04, 0.21, -1.04, 0.92, -0.18, 0.1, 0.98, -0.1, -1, 0.08],
-    [0.09, 0.2, -1.16, 0.94, -0.14, -0.27, 0.95, -0.1, -0.95, -0.27],
+    [-0.16, 0.44, -0.98, 1.0, 0.04, 0.99, 0.06, -0.3, 0.0, 0.95],
+    [-0.05, 0.36, -0.94, 1.0, 0.02, 0.99, -0.1, -0.2, 0.1, 0.97],
+    [-0.012, 0.22, -0.94, 0.94, -0.08, 0.78, 0.62, -0.15, -0.66, 0.7],
+    [0.02, 0.12, -1.06, 0.98, -0.12, 0.34, 0.93, -0.1, -0.98, 0.18],
+    [0.04, 0.12, -1.08, 0.98, -0.12, 0.24, 0.96, -0.1, -1, 0.08],
+    [0.09, 0.13, -1.18, 0.96, -0.14, -0.27, 0.95, -0.1, -0.95, -0.27],
     // Down in the earth, then the hand hauls it out to the side.
     [0.26, 0.21, -1.06, 0.94, -0.16, -0.24, 0.95, -0.2, -0.95, -0.25],
     [0.42, 0.42, -0.98, 0.94, -0.3, -0.1, 0.94, -0.5, -0.8, -0.2],
     [0.6, 0.72, -1.3, 0.96, -0.1, 0.5, 0.84, -0.7, -0.4, 0.45],
   ],
-  // The fisherman throws his hook.
+  // The fisherman throws his hook: drawn back at the edge of the picture, then underarm and gone. The hand stays below.
   cast: [
-    [-0.55, 0.56, -0.8, 0.76, 0.1, 0.95, 0.2, 0.9, 0, -0.2],
-    [-0.36, 0.7, -0.4, 0.64, 0.3, 0.9, -0.2, 0.9, -0.2, 0.3],
-    [-0.09, 0.74, -0.32, 0.6, 0.35, 0.86, -0.35, 0.9, -0.3, 0.3],
-    [0.02, 0.3, -0.5, 0.9, -0.05, 0.4, 0.9, 0.95, 0.2, 0],
-    [0.16, 0.2, -0.8, 0.98, -0.1, 0.05, 1, 0.95, 0.2, 0],
-    [0.42, 0.4, -1.2, 0.85, -0.1, 0.5, 0.85, 0.92, 0.2, -0.1],
+    [-0.55, 0.82, -1.04, 0.84, -0.08, 0.88, 0.34, 0.9, 0.1, -0.25],
+    [-0.36, 0.9, -0.86, 0.9, 0.12, 0.95, -0.2, 0.9, 0, 0.15],
+    [-0.1, 0.94, -0.8, 0.92, 0.18, 0.92, -0.34, 0.9, -0.05, 0.25],
+    [-0.03, 0.84, -0.76, 0.94, 0.06, 0.8, 0.5, 0.92, 0, -0.1],
+    [0.02, 0.5, -0.66, 1.1, -0.16, 0.22, 0.96, 0.95, 0.2, 0.1],
+    // Empty now: from here the rope runs out of it, and is pulled in once it holds.
+    [0.12, 0.6, -1.04, 0.92, -0.1, 0.4, 0.9, 0.95, 0.2, 0],
+    [0.24, 0.62, -1.1, 0.9, -0.1, 0.6, 0.8, 0.95, 0.2, 0],
+    [0.42, 0.72, -1.14, 0.8, -0.1, 0.8, 0.6, 0.92, 0.2, -0.1],
   ],
 };
+/** Into a bush and out again with whoever sits there: seconds, then grip and direction as above. The handle stays under the edge. */
+const RAKE: Moment[] = [
+  [0, 0.7, -1.06, 0.86, -0.1, 0.8, 0.6],
+  [0.05, 0.46, -1.06, 1.12, -0.36, 0.42, 0.84],
+  [0.13, 0.36, -1.06, 1.16, -0.4, 0.3, 0.88],
+  // It holds: he hauls.
+  [0.24, 0.58, -1.12, 0.84, -0.22, 0.62, 0.74],
+  [0.36, 0.84, -1.18, 0.74, -0.04, 0.84, 0.5],
+];
 /** Your own hands, seen from the eye: seconds, the palm (right for the right hand, up, ahead) and the way its back looks. */
 const PUNCH: Moment[] = [
   [0, 0.34, -0.4, 0.42, 0.7, 0.7, 0],
@@ -305,6 +317,23 @@ export class FirstPerson {
   private punched = 9;
   private quick = 0;
   private trail?: Trail;
+  /** The hook is out on its rope, as the rope says. */
+  away = false;
+  private thrown = false;
+  /** Seconds since the last reach into a bush. */
+  private raked = 9;
+  rake(): void { this.raked = 0; }
+  /** A lantern that was not there before comes up into the hand. */
+  unpacks = false;
+  /** Dazed, until it has quite worn off. */
+  private dazed = false;
+  /** Seconds since the trick was last used, and what was left to wait for it. */
+  private deed = 9;
+  private wait = NaN;
+  /** Where a trap comes from: below the picture, in the hand you do not see. In the person's own space. */
+  readonly under = vec();
+  /** Where the hook was let go, in the person's own space. */
+  readonly let = vec();
   private arms?: OwnArms;
   private signs = new OwnSigns();
   private wet = 0;
@@ -389,6 +418,28 @@ export class FirstPerson {
       ahead = -0.08 * wind + 0.2 * cut;
       nod = -0.022 * wind + 0.052 * cut * (1.35 - flat);
       tilt = 0.026 * wind * flat - 0.05 * cut * flat;
+      if (m.throwing) {
+        // Leaning back, into the throw, and a tug as the rope comes tight.
+        const tug = step(0.17, 0.24, t) * (1 - step(0.26, 0.5, t));
+        [ahead, nod, tilt] = [ahead - 0.1 * tug, 0.7 * nod - 0.022 * tug, tilt * 0.5];
+      }
+      const { raked } = this;
+      this.raked += dt;
+      if (raked < 0.6) {
+        const into = step(0, 0.05, raked) * (1 - step(0.13, 0.22, raked));
+        const haul = step(0.13, 0.24, raked) * (1 - step(0.27, 0.6, raked));
+        ahead += 0.16 * into - 0.14 * haul;
+        nod += 0.05 * into - 0.028 * haul;
+        tilt += 0.03 * haul;
+      }
+      // Dazed, his head drops and rolls to one side and back.
+      if (!m.throwing && p.stun > 0.3 && !this.dazed) { this.dazed = true; this.blade.push(-0.5, -0.9, 0.3); }
+      if (m.throwing || p.stun < 0.12) this.dazed = false;
+      if (this.dazed) { nod += 0.075; tilt += 0.05 * sin(time * 5.2); }
+      // Setting a trap, he bends down to it.
+      this.deed = p.trick > this.wait + 5 ? 0 : this.deed + dt;
+      this.wait = p.trick;
+      if (this.key === 'hermit') nod += 0.15 * step(0, 0.2, this.deed) * (1 - step(0.34, 0.75, this.deed));
     } else if (m.punch < 0.36) {
       // The shoulder goes first: a short lunge, then back on your heels.
       const out = step(-0.02, 0.06, m.punch) * (1 - step(0.09, 0.34, m.punch));
@@ -423,9 +474,12 @@ export class FirstPerson {
     const lit = p.lantern && free && !tucked && !big && p.hold <= 0;
     if (fresh) {
       for (const w of [this.lamp, this.hug, this.bite, this.blade]) w.calm();
-      this.lamp.set(lit ? 1 : 0);
+      this.lamp.set(lit && !this.unpacks ? 1 : 0);
+      if (this.unpacks) this.after = 0.22;
+      this.unpacks = false;
       this.hug.set(p.carry >= 0 ? 1 : 0);
-      this.blade.set(big && free ? 1 : 0);
+      // Back on his feet he brings it up again.
+      this.blade.set(big && free && !m.lying ? 1 : 0);
       this.bite.set(0);
       this.had = p.food;
       this.look = 0;
@@ -447,6 +501,7 @@ export class FirstPerson {
     this.lamp.show(lit && !this.after, dt);
     put(this.lamp, LANTERN.at, NONE);
     out(this.lantern, this.lamp.at);
+    out(this.under, X.set(px(-0.3, 1), py(-1.7, 1), 1));
 
     if (p.carry < 0) { this.hug.set(0); this.loaded = undefined; } else {
       const hold = this.loaded === 'musket' ? gunWay(p, dt) : WAYS[this.loaded ?? 'fuel can'] ?? PLAIN;
@@ -480,7 +535,7 @@ export class FirstPerson {
       thing.quaternion.copy(root.quaternion).multiply(this.bite.turn);
       thing.position.copy(this.snack).sub(X.copy(middle).multiplyScalar(k).applyQuaternion(thing.quaternion));
     }
-    if (this.weapon) this.wield(this.weapon, p, m, t, free && !tucked, body, shove, dt, time, (x, z) => px(x, z * far), (y, z) => py(y, z * far), far);
+    if (this.weapon) this.wield(this.weapon, m, t, free && !tucked, body, shove, dt, time, (x, z) => px(x, z * far), (y, z) => py(y, z * far), far);
     this.reach(p, m, up, swims, body, dt, time, px(1, 1), upright);
     this.fresh = false;
   }
@@ -561,19 +616,39 @@ export class FirstPerson {
   private tip = vec();
   private grip = 0;
 
-  private wield(w: THREE.Mesh, p: Player, m: Motion, t: number, on: boolean, body: Body, shove: number, dt: number, time: number, px: (x: number, z: number) => number, py: (y: number, z: number) => number, far: number): void {
+  private wield(w: THREE.Mesh, m: Motion, t: number, on: boolean, body: Body, shove: number, dt: number, time: number, px: (x: number, z: number) => number, py: (y: number, z: number) => number, far: number): void {
     const { blade, now, root } = this;
-    blade.show(on, dt);
+    // Thrown is thrown: nothing in the hand until the rope has brought it back, then it comes up again from below.
+    const empty = this.away || (m.throwing && t > 0);
+    if (empty) blade.set(1);
+    else if (this.thrown) blade.set(0);
+    this.thrown = empty;
+    if (!empty) blade.show(on, dt);
     const rest = RESTS[this.key];
     const list = m.throwing ? SWINGS.cast : SWINGS[this.key];
     const end = list[list.length - 1][0];
     const busy = t < BACK ? (1 - step(end - 0.04, BACK, t)) * step(list[0][0] - 0.02, list[0][0] + 0.1, t) : 0;
     const h = GOAL;
     for (let i = 0; i < 9; i++) h[i] = busy ? rest[i] + (beat(list, clamp(t, list[0][0], end), i + 1) - rest[i]) * busy : rest[i];
-    // Drained: the weapon hangs and wavers.
-    const weak = p.stun > 0.3 ? 1 : 0;
-    if (weak) { h[1] -= 0.22; h[4] -= 0.3; h[3] += 0.3 + 0.06 * sin(time * 2.4); }
-    const k = this.fresh || !now.length ? 1 : 1 - exp(-(busy > 0.5 ? 60 : weak ? 5 : 15) * dt);
+    // Running, he carries it higher, and it pumps with his steps: across at every other one, down at each.
+    const runs = body.run * body.pace * (1 - busy);
+    if (runs > 0.01) {
+      const late = body.gait - 0.5 - blade.heavy * 0.4;
+      const beats = abs(sin(late)) - 0.6;
+      h[0] -= (0.1 + 0.05 * sin(late)) * runs;
+      h[1] += (0.2 + 0.08 * blade.heavy + 0.1 * beats) * runs;
+      h[3] -= (0.1 + 0.16 * sin(late)) * runs;
+      h[5] += (0.12 + 0.2 * beats) * runs;
+    }
+    // Dazed: the arm gives way, and the head of it sinks across the picture and wavers.
+    const weak = this.dazed ? 1 : 0;
+    if (weak) { h[0] -= 0.1; h[1] += this.key === 'fisherman' ? 0.24 : 0.16; h[3] = -0.62 + 0.12 * sin(time * 5.2 - 0.6); h[4] = 0.16 + 0.05 * sin(time * 3.1); h[5] = 0.76; }
+    const { raked } = this;
+    const rakes = raked < 0.6 ? 1 - step(0.34, 0.6, raked) : 0;
+    if (rakes) for (let i = 0; i < 6; i++) h[i] += (beat(RAKE, min(raked, 0.36), i + 1) + (i === 1 && this.key === 'fisherman' ? 0.24 : 0) - h[i]) * rakes;
+    // One hand sets the trap, so the hammer sinks with him.
+    if (this.key === 'hermit') h[1] -= 0.2 * step(0, 0.18, this.deed) * (1 - step(0.36, 0.7, this.deed));
+    const k = this.fresh || !now.length ? 1 : 1 - exp(-(busy > 0.5 || rakes > 0.5 ? 60 : weak ? 9 : 15) * dt);
     for (let i = 0; i < 9; i++) now[i] = (now[i] ?? 0) + (h[i] - (now[i] ?? 0)) * k;
     // Out of the blow it still carries some speed.
     if (t > 0 && !this.struck) blade.push(-0.5, -0.4, 0);
@@ -586,14 +661,17 @@ export class FirstPerson {
     P.applyQuaternion(root.quaternion).add(root.position);
     w.position.copy(P);
     this.lantern.copy(P);
+    if (!empty) this.let.copy(P);
+    // The rope runs out from under the edge of the picture, never from a loose end in it.
+    else this.lantern.set(px(0.62, 1), py(-1.3, 1), -1).applyQuaternion(root.quaternion).add(root.position);
     Z.set(now[3], now[4], -now[5]).normalize();
     Y.set(now[6], now[7], -now[8]);
     Y.addScaledVector(Z, -Y.dot(Z)).normalize();
     X.crossVectors(Y, Z);
     w.quaternion.copy(root.quaternion).multiply(blade.turn).multiply(TO.setFromRotationMatrix(BASIS.makeBasis(X, Y, Z)));
     this.tip.set(now[3], now[4], -now[5]).normalize().applyQuaternion(blade.turn);
-    this.grip = on ? step(list[0][0] - 0.05, list[0][0] + 0.2, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
-    w.visible = blade.up > 0.03;
+    this.grip = on && !m.throwing ? step(list[0][0] - 0.05, list[0][0] + 0.2, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
+    w.visible = blade.up > 0.03 && !empty;
     inFront(w, true);
     // --- A soft smear behind the blow ---
     if (!this.trail) { this.trail = new Trail(); w.parent!.add(this.trail.mesh); }
@@ -670,14 +748,14 @@ class Trail {
 // --- Letting go ----------------------------------------------------------------------------------------------------
 
 /** A thing on its way out of your hands. The game lets it go in front of your chest; you see it leave from where you held it. */
-interface Leaving { t: number; long: number; at: THREE.Vector3; turn: THREE.Quaternion; scale: number }
+interface Leaving { set?: boolean; t: number; long: number; at: THREE.Vector3; turn: THREE.Quaternion; scale: number }
 /**
  * Draws a thing that has just left your own hands, until it is where the game has it. Down it goes low and to the side,
  * a throw goes quickly. False when it is not under way.
  */
-export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: number; q: readonly number[]; hot: number }, mine: boolean, dt: number): boolean {
+export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: number; q: readonly number[]; hot: number }, mine: boolean, dt: number, set = false): boolean {
   const { userData } = thing;
-  if (userData.inFront && mine) userData.leaving = { t: 0, long: item.hot > 0.5 ? 0.26 : 0.5, at: thing.position.clone(), turn: thing.quaternion.clone(), scale: thing.scale.x } satisfies Leaving;
+  if (userData.inFront && mine) userData.leaving = { set, t: 0, long: set ? 0.55 : item.hot > 0.5 ? 0.26 : 0.5, at: thing.position.clone(), turn: thing.quaternion.clone(), scale: thing.scale.x } satisfies Leaving;
   const go = userData.leaving as Leaving | undefined;
   if (!go) return false;
   go.t += dt;
@@ -689,7 +767,9 @@ export function leaving(thing: THREE.Object3D, item: { x: number; y: number; z: 
   // Put down, it never rises before your eyes: it sinks from the hand at once.
   const down = go.long > 0.4;
   thing.position.lerpVectors(go.at, P, k);
-  if (down) thing.position.y = go.at.y + (min(P.y, go.at.y) - go.at.y) * min(1, k * 1.4);
+  // A trap comes up from below first, just into view, and is laid before your feet.
+  if (go.set) thing.position.y += 0.5 * sin(PI * min(1, u * 1.15)) * (1 - u);
+  else if (down) thing.position.y = go.at.y + (min(P.y, go.at.y) - go.at.y) * min(1, k * 1.4);
   thing.quaternion.slerpQuaternions(go.turn, TO.set(item.q[0], item.q[1], item.q[2], item.q[3]), down ? k * k * k : k);
   thing.scale.setScalar(go.scale + (1 - go.scale) * k * k);
   return true;
