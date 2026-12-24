@@ -12,7 +12,8 @@ import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
 import { asSeen } from './sim/gimmick';
-import { clearLine, landHeight } from './sim/island';
+import { LOCKS, clearLine, landHeight } from './sim/island';
+import { DIVIDE, inHouse, toHouse } from './sim/vaulthouse';
 import { PLAIN as WEAK } from './render/quality';
 
 // --- Who hears whom ----------------------------------------------------------------------------
@@ -99,6 +100,16 @@ export function mouthpiece(ctx: BaseAudioContext, volume: number): { into: Audio
 /** Everything that has to be true before a single sound leaves for a friend. */
 export function sends(me: Says & { mic: boolean; seat: number }, friend: { says: Says; known: boolean; seat: number }, world: Place | undefined, already = false, wide = false): boolean {
   return me.mic && me.on && !me.muted && friend.known && friend.says.on && shouldSend(friend.seat, me.seat, world, already, wide);
+}
+
+/** Boards with a pane in them: a voice loses its shine, and every word is still understood. */
+const BOARDS = 0.7;
+/** How much wall is between two people, 0 to 1. The rooms of a locked house are made for talking from one to the other. */
+export function wallBetween(ear: Body, from: Body): number {
+  const l = LOCKS.find((o) => [ear, from].every((p) => Math.abs(p.y - o.y) < 1.5 && inHouse(o, p)));
+  // Its thin wall slips between the steps of clearLine, so the sides count: the same wherever they stand.
+  if (l?.dressed && l.kind === 'slides') return toHouse(l, ear).x > DIVIDE.x !== toHouse(l, from).x > DIVIDE.x ? BOARDS : 0;
+  return clearLine({ x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) }, from) ? 0 : l ? BOARDS : 1;
 }
 
 /** What distance and direction make of a voice. `wall` goes from 0 to 1. The same sums as the game's other sounds. */
@@ -689,7 +700,7 @@ export class Voice {
       const [ear, from] = [world!.players[me], world!.players[f.seat]];
       const d = apart(ear, from);
       if (d > 2 && d < FAR && now - h.wallAt > 250) {
-        const blocked = clearLine({ x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) }, from) ? 0 : 1;
+        const blocked = wallBetween(ear, from);
         h.wall = h.wallAt < 0 ? blocked : h.wall + (blocked - h.wall) * 0.6;
         h.wallAt = now;
       } else if (d <= 2) h.wall *= 0.9;
