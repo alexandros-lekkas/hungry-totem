@@ -330,7 +330,7 @@ export class Slides {
     }
     for (let k = 0; k < PLACES_ON_MAP; k++) {
       const skin = this.masks ? maskSkin(this.masks[k]) : plateSkin(k);
-      const look = new THREE.MeshStandardMaterial({ map: skin, color: '#75684c', roughness: this.masks ? 1 : 0.55, metalness: this.masks ? 0 : 0.15, emissive: '#ffdf9c', emissiveMap: skin, emissiveIntensity: 0.08 });
+      const look = new THREE.MeshStandardMaterial({ map: skin, color: '#75684c', roughness: 1, metalness: 0, emissive: '#ffdf9c', emissiveMap: skin, emissiveIntensity: 0.08 });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(this.masks ? MASK.w : 0.27, this.masks ? MASK.h : 0.27, 0.07), look);
       mesh.position.set(plateX(k), this.masks ? MASK.y : BOARD.y, BOARD.z - 0.14);
       // Only the front is painted: the edges are the dark boards of its corner.
@@ -392,6 +392,10 @@ export class Slides {
     const soon = 1 - Math.exp(-14 * dt);
     const [pushed, at] = v.push!;
     const ready = out(v, now) && !v.broken;
+    // The last three seconds: it goes down once and evenly, and with it all plates alike. Whoever stands there sees neither lamp nor ring.
+    const left = v.lit! - now;
+    const sink = left > 0 && left < 3 ? 0.25 + 0.25 * left : 1;
+    const dim = v.open || v.helps ? 1 : sink;
     // Everything right is green for a moment, in both rooms.
     const cheer = v.got! > 0 && !(now < v.dead!) && now >= at ? Math.max(0, 1 - (now - at) / 1.6) : 0;
     // After a wrong push the masks shake their heads, all of them.
@@ -414,9 +418,9 @@ export class Slides {
         const turn = is ? 0 : no ? Math.sin(since * 21) * 0.24 * (1 - since / 0.9) : eye && ready ? Math.max(-0.2, Math.min(0.2, 0.4 * Math.atan2(eye.x - plateX(k), Math.max(0.3, eye.z - BOARD.z)))) : 0;
         p.mesh.rotation.y += (turn - p.mesh.rotation.y) * (1 - Math.exp(-(no ? 40 : 5) * dt));
       }
-      p.look.color.copy(is ? FOUND : DIM).lerp(LIT, this.masks ? 0 : p.on).multiplyScalar(is ? 1 : 0.45 + 0.55 * p.up);
+      p.look.color.copy(is ? FOUND : DIM).lerp(LIT, this.masks ? 0 : p.on).multiplyScalar(is ? 1 : (0.45 + 0.55 * p.up) * dim);
       p.look.emissive.set(is ? GREEN : '#ffdf9c');
-      p.look.emissiveIntensity = is ? 0.32 + (pushed === k ? cheer : 0) : 0.14 * p.up + (this.masks ? 0 : 0.5) * p.on + hint * 0.25 * (1 + Math.sin(time * 3));
+      p.look.emissiveIntensity = is ? 0.32 + (pushed === k ? cheer : 0) : (0.14 * p.up + (this.masks ? 0 : 0.5) * p.on) * dim + hint * 0.25 * (1 + Math.sin(time * 3));
     });
     // One frame for all: it goes at once to the next, and out with the hand.
     const held = this.masks ? this.plates[hand] : undefined;
@@ -434,8 +438,7 @@ export class Slides {
     });
     // The old picture drops, a moment of dark, the next one is there.
     const change = v.got! > 0 && now - at < 0.5 && now >= at && pushed === v.answer[v.got! - 1];
-    const left = v.lit! - now;
-    const goal = left > 0 && !change ? (left < 1.6 ? 0.35 + 0.65 * (left / 1.6) : 1) * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
+    const goal = left > 0 && !change ? sink * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
     this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
     const want = v.got! < v.answer.length ? v.answer[v.got!] : -1;
     if (want !== this.shown && (this.light < 0.05 || !change)) {
