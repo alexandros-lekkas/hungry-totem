@@ -1611,6 +1611,8 @@ export class Game {
   private putAway(item: Item): void {
     this.physics.takeItem(item.id);
     item.holder = GONE;
+    // Nor does it wash up later, if it was sinking.
+    item.lost = 0;
   }
 
   /** Snares close and jokes hop. */

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
+import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, GONE, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
 import {
   BOAT, CAMP, DECOR, DOCK, EDGE, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SOLIDS,
   buildIsland, clearLine, dist, floorAt, isBlocked, landHeight, pierPoint, shoreRadius, sizeFor,
@@ -415,6 +415,22 @@ describe('tricks', () => {
     expect(heard(game, 'rattle')).toBe(0);
     run(game, 1.2, press(1, { mx: -1, sprint: true }));
     expect(heard(game, 'rattle')).toBeGreaterThan(0);
+  });
+
+  it('a snare broken while it sinks does not wash up, set, somewhere else', () => {
+    const { game, a } = facing('hermit', 9);
+    const snare = game.world.items.find((i) => i.kind === 'snare')!;
+    let x = 0;
+    while (landHeight(x, 0) > -2.2) x += 0.5;
+    Object.assign(a, { x, z: 0, y: -1.05, aim: 0, grounded: true });
+    snare.holder = ON_GROUND;
+    game.physics.placeItem(snare.id, x, -0.6, 0.6);
+    run(game, 0.1);
+    expect(snare.lost).toBeGreaterThan(0);
+    run(game, TICK, press(1, { act: true, yaw: 0 }));
+    expect(snare.holder).toBe(GONE);
+    run(game, 7);
+    expect(snare.holder).toBe(GONE);
   });
 
   it('nobody can hide in silence for ever', () => {
