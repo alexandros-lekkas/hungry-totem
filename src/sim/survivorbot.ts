@@ -1071,7 +1071,7 @@ export class SurvivorBrain implements Brain {
     const at = this.known.get(item.id);
     if (!at || !bots.game.canTake(p, item)) return false;
     bots.claim(`fetch${item.id}`, p.id, 3);
-    o.to = at;
+    o.to = isPart(item) ? { ...at, swim: true } : at;
     o.stop = 1.2;
     const d = dist(p, at);
     o.run = isPart(item) && d > 15 && p.stamina > 45;

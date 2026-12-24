@@ -146,6 +146,33 @@ function freeCell(p: Vec2 & { y?: number }): number {
   return -1;
 }
 
+/** Out where only swimmers get? */
+export const atSea = (p: Vec2) => !open(p) && landHeight(p.x, p.z) < -1.05;
+
+/** Where to go into the water for something out there, or out of it again: the nearest low ground, or the pier. */
+export function shoreOf(p: Vec2): Vec2 | undefined {
+  const at = cellOf(p);
+  let best: Vec2 | undefined;
+  let near = 46;
+  for (let r = 1; r <= near; r++) {
+    for (let j = -r; j <= r; j++) {
+      for (let i = -r; i <= r; i += Math.abs(j) === r ? 1 : 2 * r) {
+        const x = (at % GRID) + i;
+        const z = Math.floor(at / GRID) + j;
+        if (x < 1 || z < 1 || x > GRID - 2 || z > GRID - 2) continue;
+        const c = z * GRID + x;
+        if (BLOCKED[c] || level[c] > 1.3) continue;
+        const spot = spotOf(c);
+        if (dist(spot, p) < near) {
+          near = dist(spot, p);
+          best = spot;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /** Is the straight line between two points free on the map of squares? Quick and rough. */
 export function clearWalk(a: Vec2, b: Vec2): boolean {
   const n = Math.ceil(dist(a, b) / 0.45);

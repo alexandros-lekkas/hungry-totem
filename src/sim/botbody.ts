@@ -5,9 +5,10 @@
 import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
 import { clamp, dist, type Vec2 } from './island';
 import { PERSON, Pose, angleBetween, heightOf, radiusOf } from './move';
-import { clearWalk, upstairs, walkable, type Planner, type Step } from './path';
+import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
 
-export type Goal = Vec2 & { y?: number };
+/** `swim`: worth getting wet for. */
+export type Goal = Vec2 & { y?: number; swim?: boolean };
 export type Press = 'tapUse' | 'act' | 'feed' | 'drop' | 'lantern' | 'jump' | 'dive';
 
 /** What a brain wants of its body. Kept until changed, except for presses, which happen once. */
@@ -63,6 +64,8 @@ export class Body {
   private fails = 0;
   private off?: Vec2 & { until: number };
   private lay = false;
+  /** Something out at sea, where to go in for it, and whether it is in the water already. */
+  private dip?: { to: Vec2; shore?: Vec2; wet: boolean };
   private pressed = false;
 
   constructor(private game: Game, private planner: Planner, private rng: () => number, private p: Player, private quick: number) {
@@ -154,6 +157,19 @@ export class Body {
 
   private choose(to: Goal): Vec2 | undefined {
     const { p, orders: o, now } = this;
+    if (to.swim && atSea(to)) {
+      if (!this.dip || dist(this.dip.to, to) > 6) this.dip = { to: { x: to.x, z: to.z }, shore: shoreOf(to), wet: false };
+      const { dip } = this;
+      if (!dip.shore) return void (this.lost = true);
+      dip.wet ||= p.pose === Pose.swim || dist(p, dip.shore) < 1.5;
+      if (dip.wet) return to;
+      to = dip.shore;
+    } else {
+      this.dip = undefined;
+      // No route begins this far out.
+      const shore = p.role !== 'killer' && p.pose === Pose.swim && atSea(p) ? shoreOf(p) : undefined;
+      if (shore && dist(p, shore) > 9) return shore;
+    }
     const d = dist(p, to);
     const radius = radiusOf(p) + 0.06;
     const tall = heightOf(p) - 0.1;
