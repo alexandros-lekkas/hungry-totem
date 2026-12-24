@@ -260,6 +260,8 @@ export class Eye {
   private nodded = 0;
   /** Pushed in while you rest: it does not try the same wall again until you move. */
   private tight = false;
+  /** How fast you go sideways, softly. */
+  private aslant = 0;
   private dodged = { o: undefined as Solid | undefined, way: 1 };
   private near = false;
   /** Your own eyes. */
@@ -508,7 +510,9 @@ export class Eye {
     // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
     // Beside the edge of something it has to hurry only when the line to it swings that way: when you turn, or go sideways. As you run straight
     // past a tree nothing comes before it all at once.
-    const swings = smooth((abs(mx * sx + mz * sz) + 1.5 * turn) / max(dt, 1e-3) / 1.5);
+    // A trunk you run into throws you aside from one picture to the next. The camera must not leap with it, so that counts little by little.
+    this.aslant = fresh ? 0 : glide(this.aslant, min(1.5, abs(mx * sx + mz * sz) / max(dt, 1e-3)), big ? 1e3 : 4);
+    const swings = smooth((this.aslant + (1.5 * turn) / max(dt, 1e-3)) / 1.5);
     this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 6 + 34 * swings) : this.tight ? 0 : 2.6, dt), -(slope ? 26 : 6 + 20 * swings) * dt));
     eye.set(SHOULDER.x - fx * this.zoom, SHOULDER.y - fy * this.zoom, SHOULDER.z - fz * this.zoom);
     eye.add(slip);
