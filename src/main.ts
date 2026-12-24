@@ -706,7 +706,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       else showMenu('home', reason);
     },
   }, undefined, key, old);
+  // From here the big button opens a room of one's own again, so it says so.
   guestOf = '';
+  $('host').textContent = 'Play';
+  $('joiner').hidden = false;
   askName();
   // With a keyboard one can type at once.
   if (!nameBox.value.trim() && !controls.touch) nameBox.focus();

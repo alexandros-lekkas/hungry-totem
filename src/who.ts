@@ -34,7 +34,7 @@ export const CAN: Record<Who, Can[]> = {
   traitor: [{ key: 'KeyF', picture: 'whisper', word: 'Tell him' }, { key: 'KeyF', picture: 'mask', word: 'Steal' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }],
   fisherman: [HIT, { key: 'KeyF', picture: 'hook', word: 'Hook' }, { picture: 'sea', badge: 'hide', word: 'Swim' }, LISTEN],
   clown: [HIT, { key: 'KeyF', picture: 'mask', word: 'Disguise' }, { key: 'KeyF', picture: 'gift', word: 'Trap' }, LISTEN],
-  hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Snare' }, { picture: 'plants', badge: 'hide', word: 'In plants' }, LISTEN],
+  hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Trap' }, { picture: 'plants', badge: 'hide', word: 'In plants' }, LISTEN],
 };
 /** On a phone the picture is the button itself, so it needs no key. */
 export const canRow = (who: Who, touch: boolean): string => CAN[who].map(({ picture, badge, word, key }) =>

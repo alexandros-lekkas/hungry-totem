@@ -23,7 +23,7 @@ export function fillBots(people: number): void {
 /** What the pause screen says about the keys. */
 const KEYS: [keys: Deed[], does: string][] = [
   [['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Move'], [['ShiftLeft'], 'Run'], [['Space'], 'Jump'], [['Click'], 'Hit'], [['Grab'], 'Grab'], [['KeyE'], 'Use'],
-  [['KeyF'], 'Feed'], [['KeyG'], 'Drop'], [['KeyL'], 'Lantern'], [['Tab'], 'Map'], [['KeyV'], 'View'],
+  [['KeyF'], 'Trick'], [['KeyG'], 'Drop'], [['KeyL'], 'Lantern'], [['Tab'], 'Map'], [['KeyV'], 'View'],
 ];
 export function fillKeys(): void {
   $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.map((k) => `<kbd class="key small">${capOf(k, icon)}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');

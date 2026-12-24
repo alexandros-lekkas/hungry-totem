@@ -125,9 +125,9 @@ const WHY = {
   lost: 'Could not reach that room. Check the code, or both reload the page.',
   blocked: 'Your network and your friend\'s do not let you connect. Try another Wi-Fi or a phone hotspot.',
   offline: 'Could not get online. Check your connection.',
-  full: 'That room is full.',
+  full: 'That room is full. Press Play to open your own.',
   old: 'You and your friend have different versions. Both reload the page.',
-  left: 'The host left, so the room closed.',
+  left: 'The host left, so the room closed. Press Play to open your own.',
 };
 
 /** Cannot be worked out from what it gave before. */

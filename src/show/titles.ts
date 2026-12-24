@@ -1,8 +1,8 @@
 /** The words of the awards. Which one goes to whom is decided in awards.ts, on the host, and only the short name travels. */
 import type { Award } from '../sim/show';
 
-const metres = (n: number) => (n < 1000 ? `${n} metres` : `${(n / 1000).toFixed(1)} km`);
-const seconds = (n: number) => (n < 100 ? `${n} seconds` : `${Math.round(n / 60)} minutes`);
+const metres = (n: number) => (n === 1 ? '1 metre' : n < 1000 ? `${n} metres` : `${(n / 1000).toFixed(1)} km`);
+const seconds = (n: number) => (n === 1 ? '1 second' : n < 100 ? `${n} seconds` : `${Math.round(n / 60)} minutes`);
 const clock = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 

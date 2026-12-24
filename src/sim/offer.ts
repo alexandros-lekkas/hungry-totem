@@ -149,7 +149,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   }
   if (p.food > 0 && held === totem) return { key: 'E', on: self, at: over(p), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   const trap = good ? snareAhead(world, p) : undefined;
-  if (trap) return { key: 'E', on: { kind: 'item', id: trap.id }, at: top(trap), does: 'take', uses: 'snare', text: 'Undo the snare' };
+  if (trap) return { key: 'E', on: { kind: 'item', id: trap.id }, at: top(trap), does: 'take', uses: 'snare', text: 'Undo the trap' };
   const spot = nearestSpot(p);
   // Hiding has a lesson of its own.
   if (spot < 0 || ['walk', 'run', 'lantern', 'part', 'boat'].includes(world.lesson?.step ?? '')) return undefined;

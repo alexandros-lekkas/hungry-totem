@@ -1,0 +1,52 @@
+/** The words on the screen: one name for one thing, nothing wrong with one of something, and short enough for a phone. */
+import { expect, it } from 'vitest';
+import { TITLES, factOf } from '../src/show/titles';
+import { CAN } from '../src/who';
+
+const files = import.meta.glob<string>('../src/**/*.ts', { query: '?raw', import: 'default', eager: true });
+const source = (file: string) => files[`../${file}`];
+
+it('counts one metre and one second as one', () => {
+  for (const title of ['close', 'back']) {
+    expect(factOf({ title, who: 0, to: -1, n: 1, film: {} as never }, () => ''), title).toMatch(/\b1 (metre|second)\b/);
+    expect(factOf({ title, who: 0, to: -1, n: 2, film: {} as never }, () => ''), title).toMatch(/\b2 (metres|seconds)\b/);
+  }
+  expect(Object.keys(TITLES)).toContain('close');
+});
+
+it('calls F the same in both lists of keys, and not after what E does', () => {
+  const names = [/\['KeyF'\], '(\w+)'/.exec(source('src/screens.ts'))?.[1], /KeyF: '(\w+)'/.exec(source('src/settings-board.ts'))?.[1]];
+  expect(names).toEqual(['Trick', 'Trick']);
+});
+
+it('calls what the hermit and the clown leave behind the same', () => {
+  expect(CAN.hermit.find((c) => c.picture === 'snare')?.word).toBe(CAN.clown.find((c) => c.picture === 'gift')?.word);
+});
+
+it('says what to do next whenever a room is closed to somebody', () => {
+  const why = /const WHY = \{([\s\S]*?)\n\};/.exec(source('src/net/lobby.ts'))![1].split('\n').filter((l) => l.trim());
+  expect(why.length).toBeGreaterThan(5);
+  for (const line of why) expect(line).toMatch(/Check|Try|reload|Press/);
+});
+
+it('gives the big button its own name back once the friend\'s room has been tried', () => {
+  const open = /async function openRoom[\s\S]*?\n\}/.exec(source('src/main.ts'))![0];
+  expect(open.slice(open.indexOf("guestOf = ''"))).toMatch(/\$\('host'\)\.textContent = 'Play';\s*\$\('joiner'\)\.hidden = false;/);
+});
+
+it('never tells a finger to hold a key in the tutorial', () => {
+  // Read, not run: the tutorial draws a lantern as soon as it is loaded.
+  const text = source('src/tutorial.ts');
+  expect(/FINGERS[^=]*= \{ run: '([^']*)' \}/.exec(text)?.[1]).toMatch(/stick/);
+  expect(text).toMatch(/helpFor\(step, this\.touch\)/);
+});
+
+it('keeps every line of the totem under 76 letters, with the longest names there are', () => {
+  const longest: Record<string, string> = { name: 'Bartholomeus12', place: 'Fishing Village', part: 'propeller', n: 'three', riddle: 'Where one guest never checked out.' };
+  const lines = [...source('src/story.ts').split('// --- The end ---')[0].matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, '\'')).filter((l) => l.includes('{'));
+  expect(lines.length).toBeGreaterThan(100);
+  for (const line of lines) {
+    const said = line.replace(/\{(\w+)\}/g, (_: string, w: string) => longest[w.toLowerCase()] ?? w);
+    expect(said.length, said).toBeLessThan(76);
+  }
+});

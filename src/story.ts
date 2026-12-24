@@ -68,7 +68,7 @@ const SIGNED = ['I\'ve done my part. Run. Now I\'m waiting for yours.', 'He snif
 const STOPPED = ['There. It coughed. Now keep that boat here, or I keep you.', 'That boat was your part. If most of them leave, you stay.', 'Boat stopped. We\'re even. Unless they leave. Then you stay.'];
 const REFUSED = ['Suit yourself. Keep the heart.', 'How noble. I\'ll ask somebody less so.', 'Fine. I\'ll remember you said that. I won\'t mention it.'];
 const WANT_TELL = ['You owe me a friend. Go and stand near one.', 'Now show him one of them. Get close first.', 'Pick a friend. The slow one, if you like.'];
-const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now unmend the boat. One piece will do.'];
+const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now break the boat again. One part will do.'];
 const PAID = ['Good. If most of them leave, you stay here with me.', 'One down. Now keep that boat here, or I keep you.', 'Nice hands. The boat stays, or you do.'];
 /** The first time nobody is near who could be told on. */
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
@@ -310,11 +310,11 @@ const PART_HINT: Record<Mood, string[]> = {
     'The {part} is at the {place}. Or it was. Food?', '{Part}. {Place}. Bring lunch.', 'Fine. {Part}. {Place}. Probably.',
     'I\'d remember where the {part} is if I\'d eaten. {Place}?', 'The {part} rolled off to the {place}. Things roll.',
   ],
-  3: ['{PLACE}. {PART}. RUN.', 'the {part} is at the {place} the {part} is at the {place}', 'I ate the {part}. No. I didn\'t. {Place}.', '{Place}. I can taste the {part} from here.'],
+  3: ['{PLACE}. {PART}. RUN.', 'the {part} is at the {place} the {place}', 'I ate the {part}. No. I didn\'t. {Place}.', '{Place}. I can taste the {part} from here.'],
 };
 const KILLER_HINT: Record<Mood, string[]> = {
   0: ['He\'s by the {place}. You have time.', 'He\'s looking for you at the {place}. How sweet.', 'Avoid the {place}. That\'s free advice.', 'He just walked past the {place}. Good posture.', 'He\'s at the {place}. I told him you\'d gone the other way.', '{Place}. He\'s humming. Go round.'],
-  1: ['Footsteps by the {place}. Big ones.', 'I wouldn\'t go to the {place}. You might.', 'He\'s at the {place}, looking under things.', 'The birds have gone quiet at the {place}.', 'Something at the {place} just stopped walking. To listen.', 'He\'s been to the {place}. Then he went to the {place} again.'],
+  1: ['Footsteps by the {place}. Big ones.', 'I wouldn\'t go to the {place}. You might.', 'He\'s at the {place}, looking under things.', 'The birds have gone quiet at the {place}.', 'Something at the {place} just stopped walking. To listen.', 'He went to the {place}. Then he went there again.'],
   2: ['He\'s at the {place}. I could call him.', '{Place}. Him. Not that you asked if I\'d eaten.', 'Something heavy near the {place}. Might be him. Might be lunch.', '{Place}. I can smell him. He smells better than you.', 'He\'s near the {place}, or I\'m seeing things. I have no eyelids.'],
   3: ['HE\'S AT THE {PLACE}. HE\'S EATING. I\'M NOT.', 'he\'s at the {place} and he\'s thinking about you', '{Place}. He\'s standing still. I hate it when he stands still.'],
 };

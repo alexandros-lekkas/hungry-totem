@@ -392,7 +392,7 @@ export class Touch {
   private best(world: World, p: Player, prey?: Player): Deed | undefined {
     if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold' };
     const killer = p.role === 'killer';
-    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: killer ? 'Swing' : 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain' };
+    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain' };
     const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);
@@ -408,7 +408,7 @@ export class Touch {
     if (!free) return undefined;
     const ear = listener(world.players, p);
     if (ear) return { key: 'KeyE', picture: `${icon(`face-${ear.look % 8}`)}<em>${icon('no heart')}</em>`, name: 'Confess', tone: 'dark', hold: true, share: p.hold / CONFESS_TIME };
-    if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Put down'), picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
+    if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Drop'), picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
     const near = radiusOf(p) + 0.6;
     const [x, z] = [p.x + Math.sin(p.aim) * 1.05, p.z + Math.cos(p.aim) * 1.05];
     if (world.props.some((o) => Math.hypot(o.x - x, (o.y - p.y - 0.7) * 0.6, o.z - z) < near)) return { key: 'KeyQ', picture: icon('take'), name: 'Grab', tone: 'gold' };

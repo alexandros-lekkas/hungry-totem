@@ -31,6 +31,9 @@ const LINES: Record<Step, [say: string, help?: string]> = {
   gift: ['Now you. Keep them here for me, and I let you live.', 'Yes or no?'],
   end: ['Every night I ask one of you. You will not know who.'],
 };
+/** On a phone there is no key to hold. */
+const FINGERS: Partial<Record<Step, string>> = { run: 'Push the stick all the way.' };
+const helpFor = (step: Step, touch: boolean): string | undefined => (touch ? FINGERS[step] : undefined) ?? LINES[step][1];
 const AGAIN = 'Put it back. Quick.';
 /** Said once you sit in the bush and watch him pass. */
 const HIDDEN = 'He hunts by light and noise. Be neither.';
@@ -175,9 +178,10 @@ export class Tutorial {
     this.watch = step === 'hide' && p.hiding >= 0 && time < this.turning ? world.players.find((q) => q.role === 'killer') : undefined;
     const done = lesson.done.includes(me);
     const since = time - this.from;
-    if (since > STUCK && !done && !this.helped && LINES[step][1]) {
+    const help = helpFor(step, this.touch);
+    if (since > STUCK && !done && !this.helped && help) {
       this.helped = true;
-      this.say(LINES[step][1]!, world, me);
+      this.say(help, world, me);
     }
     this.lantern(lesson, p);
     this.show(done && step !== 'hide' ? undefined : this.what(world, lesson, p), since, step);
