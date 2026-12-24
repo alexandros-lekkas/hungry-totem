@@ -821,6 +821,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').textContent = off ? 'Getting online' : lobby.hosting ? '' : 'Finding your friend';
       $('wait').classList.toggle('busy', off || !lobby.hosting);
     },
+    slow() {
+      $('wait').textContent = 'No answer yet. Is your friend\'s page open?';
+      $('wait').classList.remove('busy');
+    },
     waiting() {
       // The results stay up until they have been read, and in a match everybody stands still.
       if ((session || !$('card').hidden) && !finished && !lobby?.awaited) showMenu('lobby');

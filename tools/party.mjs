@@ -412,7 +412,7 @@ const DO = {
     say(!(await b.p.evaluate(() => window.game().lobby)) && (await b.p.isVisible('#joincode')), 'a short code is refused');
     await b.p.fill('#joincode', Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('')); await b.p.click('#join button');
     const t = Date.now();
-    await until(b.p, () => /Could not reach/.test(document.querySelector('#note').textContent) && !document.querySelector('#home').hidden, null, 45000);
+    await until(b.p, () => /No answer yet/.test(document.querySelector('#wait').textContent) && !document.querySelector('#lobby').hidden, null, 45000);
     say(true, 'a wrong code is explained', `after ${Date.now() - t} ms`);
     await b.close();
   },

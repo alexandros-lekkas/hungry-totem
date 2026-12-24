@@ -110,6 +110,8 @@ export interface LobbyEvents {
   closed(reason: string): void;
   /** No relay answers, so nobody can find anybody yet. Or one does again. */
   cut?(off: boolean): void;
+  /** Nobody has answered for a good while. I go on looking. */
+  slow?(): void;
   /** The host's connection dropped. They may come back. */
   waiting?(): void;
   /** For whoever hosts: what `resume` takes after a reload. Nothing when there is no match to go back to. */
@@ -121,6 +123,8 @@ export interface LobbyEvents {
 }
 
 const FIND_TIME = 30000;
+/** The host may still be in another app, where they sent the link from: their page stands still for so long. After FIND_TIME I say so, and look on. */
+const PATIENCE = 180000;
 const SEEK_AGAIN = 8000;
 const RETURN_TIME = 25000;
 /** A host sends the link from another app, or locks the phone for a moment. Whoever has had enough can leave. */
@@ -360,6 +364,7 @@ export class Lobby {
         this.cutOff = false;
         this.on.cut?.(false);
         // Only now can anybody be found.
+        this.patient = false;
         if (!this.hosting && !this.found) this.giveUpAfter(FIND_TIME);
       },
     });
@@ -369,6 +374,7 @@ export class Lobby {
 
   private waited = 0;
   private stretched = false;
+  private patient = false;
   /** Somebody is on the line, or nearly. */
   private get reaching(): boolean {
     return this.near.size > 0 || !!this.link.making?.();
@@ -422,6 +428,11 @@ export class Lobby {
       if (!this.found && !this.stretched && !this.closed && this.reaching) {
         this.stretched = true;
         return this.giveUpAfter(15000, why);
+      }
+      if (this.on.slow && !this.found && !this.patient && !this.closed && !this.cutOff && !this.blocked) {
+        this.patient = true;
+        this.on.slow();
+        return this.giveUpAfter(PATIENCE, why);
       }
       if (!this.hostPeer) this.close(why ?? (this.cutOff ? WHY.offline : this.blocked ? WHY.blocked : WHY.lost));
     }, ms) as unknown as number;
