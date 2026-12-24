@@ -4,6 +4,7 @@
  * (see stuff.ts) for under chins, sleeves and hems.
  */
 import * as THREE from 'three';
+import { LIFT } from './lift';
 import { PLAIN } from './surface';
 
 /**
@@ -63,6 +64,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
   material.userData.worn = worn;
   material.onBeforeCompile = (s) => {
     s.uniforms.wet = material.userData.wet;
+    LIFT.skin?.(s);
     // In the game shade.ts tells lamps from the moon.
     const lamps = THREE.ShaderChunk.lights_pars_begin.includes('float wrap') ? '#define LAMPS' : '';
     s.uniforms.hole = HOLE;
@@ -166,7 +168,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15)) / dot(base, vec3(0.3, 0.55, 0.15));
         outgoingLight *= lum > 0.45 ? (0.45 + (lum - 0.45) / (1.0 + (lum - 0.45) * 0.8)) / lum : 1.0;
         outgoingLight += vec3(0.02, 0.16, 0.035) * slime;
-        if (glow) outgoingLight = paint * 1.7;
+        if (glow) outgoingLight = paint * 1.7;${LIFT.folk ?? ''}
         // One pixel that is not a number, or far too bright, would become a white blot in the glow pass.
         vec3 sane = min(outgoingLight, vec3(8.0));
         if ((floatBitsToUint(sane.x + sane.y + sane.z) & 0x7fffffffu) >= 0x7f800000u) sane = base * 0.2;

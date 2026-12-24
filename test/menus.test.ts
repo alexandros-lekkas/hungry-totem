@@ -19,7 +19,8 @@ vi.mock('../src/render/stage', () => ({ Stage: class { constructor() { return du
 vi.mock('../src/render/portrait', () => ({ Portrait: class { constructor() { return dumb({ begin: async () => undefined }); } } }));
 vi.mock('../src/render/person', () => ({ lookKey: () => '' }));
 vi.mock('../src/render/motion', () => ({ heard: () => undefined }));
-vi.mock('../src/render/quality', () => ({ PLAIN: false, SOFT: /none/, quality: { unsure: false, turn() {}, skips: () => false } }));
+vi.mock('../src/render/quality', () => ({ PLAIN: false, ULTRA: false, SOFT: /none/, quality: { swap: false, unsure: false, turn() {}, skips: () => false } }));
+vi.mock('../src/render/tools', () => ({ tools: {} }));
 vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, within: (_: number, work: Promise<unknown>) => work, share: () => 1e9 }));
 for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
   vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
@@ -230,4 +231,31 @@ it('whoever is quicker than the camp behind the menu does not wait for sound', a
   expect(made).toBe(false);
   await built();
   expect([now.played.length, made]).toEqual([1, true]);
+});
+
+it('Ultra chosen or given up in a match comes with a new page, once everybody has left it', async () => {
+  const { quality } = await import('../src/render/quality') as any;
+  const reload = (location as any).reload = vi.fn();
+  await practise();
+  await built();
+  quality.swap = true;
+  await soon();
+  expect(reload).not.toHaveBeenCalled();
+  await press('quit');
+  expect(reload).toHaveBeenCalledTimes(1);
+  // With friends, only after the match has been handed on.
+  quality.swap = false;
+  await press('host');
+  const [room] = now.rooms;
+  let taken = (_: boolean) => {};
+  room.handOver = () => new Promise<boolean>((done) => (taken = done));
+  const { HostSession } = await import('../src/net/session') as any;
+  room.on.start(new HostSession());
+  await soon();
+  quality.swap = true;
+  await press('quit');
+  expect(reload).toHaveBeenCalledTimes(1);
+  taken(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(reload).toHaveBeenCalledTimes(2);
 });

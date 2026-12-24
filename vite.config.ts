@@ -19,7 +19,7 @@ const rootIcon: Plugin = {
  * screen are fetched when it is put there, .woff is for browsers too old for the game, and nobody plays the licences.
  * Of the emotes on the wheel only your own are kept: src/sheets.ts tells the worker which.
  */
-const UNUSED = /\.mp4$|\.woff$|^news\/|^(licences\.txt|favicon-lit\.svg|apple-touch-icon\.png)$|^art\/(share\.jpg|icon-(192|mask)\.png|start-\d+\.png|load-[a-z]+(-tall)?\.webp|home-[a-z]+-\d\.webp|emotes-[a-z\d]+\.webp)$/;
+const UNUSED = /\.mp4$|\.woff$|^news\/|^assets\/ultra-.*\.js$|^(licences\.txt|favicon-lit\.svg|apple-touch-icon\.png)$|^art\/(share\.jpg|icon-(192|mask)\.png|start-\d+\.png|load-[a-z]+(-tall)?\.webp|home-[a-z]+-\d\.webp|emotes-[a-z\d]+\.webp)$/;
 
 /** Tells the service worker which files to save, so one visit is enough to play offline. */
 const offlineFiles: Plugin = {

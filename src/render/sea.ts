@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { Pose } from '../sim/move';
 import { EDGE, GRID, HEIGHTS, PIER, SOLIDS, landHeight, pierPoint } from '../sim/island';
+import { LIFT } from './lift';
 import { MIST_AT, MOON_WAY } from './mist';
 import { Fresh } from './fresh';
 import { Patches } from './patches';
@@ -467,6 +468,7 @@ export class Sea {
           }
           lights += mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.72, 0.34), smoothstep(0.45, 1.3, warm)) * min(warm, 2.0) * exp(-away * 0.014);
           gl_FragColor.rgb += lights * film * (0.1 + 1.1 * fresnel) * (1.0 - 0.4 * drained);`);
+      LIFT.sea?.(s);
     };
     this.water = new THREE.Mesh(sheet(PLAIN ? 1 : 0.5), mat);
     this.water.renderOrder = 1;

@@ -33,6 +33,7 @@ import { Rocking, nearby } from './rocking';
 import { Stare } from './stare';
 import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
+import { LIFT } from './lift';
 import { quality } from './quality';
 import { SMOOTHED, onScreen } from './smooth';
 import { settings } from '../settings';
@@ -111,12 +112,12 @@ const NOTHING: Plane[] = [];
 
 export class View {
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.06, 150);
-  private moon = new THREE.DirectionalLight(MOON, 0.55);
-  private ambient = new THREE.HemisphereLight(FILL, '#262430', 0.55);
-  private fog = new THREE.FogExp2(NIGHT, 0.02);
-  private lights: THREE.PointLight[] = [];
+  moon = new THREE.DirectionalLight(MOON, 0.55);
+  ambient = new THREE.HemisphereLight(FILL, '#262430', 0.55);
+  fog = new THREE.FogExp2(NIGHT, 0.02);
+  lights: THREE.PointLight[] = [];
   private land = new Land();
   readonly creatures = new Creatures();
   private sky = makeSky();
@@ -138,7 +139,7 @@ export class View {
   private get guises(): Guises {
     return (this.made.guises ??= new Guises());
   }
-  private lanterns: THREE.Object3D[] = [];
+  lanterns: THREE.Object3D[] = [];
   private items: THREE.Object3D[] = [];
   private props: THREE.Mesh[] = [];
   private glows: THREE.Sprite[] = [];
@@ -152,7 +153,7 @@ export class View {
   private names: THREE.Sprite[] = [];
   private called: string[] = [];
   private built = '';
-  private red = 0;
+  red = 0;
   /** How far a win has lit up the night, and a loss taken its colours. */
   private relief = 0;
   private loss = 0;
@@ -222,7 +223,7 @@ export class View {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = EXPOSURE;
     this.renderer.info.autoReset = false;
-    if (!PLAIN) this.post = new Post(this.renderer);
+    if (!PLAIN) this.post = new (LIFT.post ?? Post)(this.renderer);
     this.scene.fog = this.fog;
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.setScalar(PLAIN ? 1024 : 2048);
@@ -238,6 +239,7 @@ export class View {
       this.lights.push(light);
       this.scene.add(light);
     }
+    LIFT.lamps?.(this);
     // Whoever I am, and who sits at the fire behind the menu (stage.ts).
     setTimeout(() => sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]));
     this.fit = new Fit(this.renderer, this.moon, this.post, canvas);
@@ -607,6 +609,7 @@ export class View {
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
     this.placeLights(world, me, time, dt);
+    LIFT.light?.(this);
 
     if (this.still) {
       const { from, to, fov = 50 } = this.still;
@@ -739,6 +742,7 @@ export class View {
     const read = this.drawn && post.scene.samples > 0 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
     this.effects.dots.fades(read ? post.scene.depthTexture : null, read ? post.air.texture : null, camera);
     this.drawn = true;
+    LIFT.mirror?.(renderer, scene, camera, this.sea.mesh, post.scene);
     renderer.setRenderTarget(post.scene);
     draw();
     post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine, walls });

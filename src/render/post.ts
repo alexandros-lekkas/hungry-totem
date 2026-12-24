@@ -23,7 +23,7 @@ export interface Glow {
   tight?: number;
 }
 
-const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
+export const pass = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string, more: Partial<THREE.ShaderMaterialParameters> = {}) =>
   new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: `varying vec2 uv0;\n${fragmentShader}`, depthTest: false, depthWrite: false, toneMapped: false, ...more });
 const target = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
 /** Light in 4 bytes a pixel instead of 8: half the memory to fill, and no difference to see. */
@@ -82,6 +82,8 @@ export function mistBed(heights: Float32Array, grid: number): Float32Array {
   return bed;
 }
 
+export interface Air { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; camp?: boolean; part?: THREE.Vector4; walls?: readonly Plane[] }
+
 export class Post {
   /** The 3D picture, in light rather than screen colours. */
   readonly scene: THREE.WebGLRenderTarget;
@@ -94,12 +96,12 @@ export class Post {
   private spots = Array.from({ length: GLOWS }, () => new THREE.Vector4());
   private tints = Array.from({ length: GLOWS }, () => new THREE.Vector4());
   private corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  private airPass: THREE.ShaderMaterial;
+  protected airPass: THREE.ShaderMaterial;
   private down: THREE.ShaderMaterial;
   private up: THREE.ShaderMaterial;
   private last: THREE.ShaderMaterial;
 
-  constructor(private renderer: THREE.WebGLRenderer) {
+  constructor(protected renderer: THREE.WebGLRenderer) {
     const depth = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.scene = new THREE.WebGLRenderTarget(4, 4, { ...THRIFTY, samples: 4, depthTexture: depth });
     this.quad.frustumCulled = false;
@@ -312,7 +314,7 @@ export class Post {
   }
   private bed: THREE.Texture | null = null;
 
-  private run(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, wipe = true): void {
+  protected run(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, wipe = true): void {
     this.quad.material = material;
     this.renderer.setRenderTarget(to);
     this.renderer.autoClear = wipe;
@@ -320,21 +322,26 @@ export class Post {
     this.renderer.autoClear = true;
   }
 
+  protected get all(): THREE.ShaderMaterial[] { return [this.airPass, this.down, this.up, this.last]; }
+  /** The one that draws to the screen. */
+  protected get end(): THREE.ShaderMaterial { return this.last; }
+
   /** Get every pass ready ahead of time, so the first frame does not wait. */
   async compile(): Promise<void> {
-    const jobs = [this.airPass, this.down, this.up, this.last].map((m) => {
+    const jobs = this.all.map((m) => {
       this.quad.material = m;
-      this.renderer.setRenderTarget(m === this.last ? null : this.air);
+      this.renderer.setRenderTarget(m === this.end ? null : this.air);
       return this.renderer.compileAsync(this.stage, this.camera);
     });
     this.renderer.setRenderTarget(null);
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; camp?: boolean; part?: THREE.Vector4; walls?: readonly Plane[] }): void {
+  /** What the air has to know of this picture. False while the moon has no shadow yet. */
+  protected look(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: Air): boolean {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
-    if (!map) return;
+    if (!map) return false;
     const [first, across, over] = this.corners;
     const e = camera.projectionMatrixInverse;
     // Rays one metre deep, so they can simply be multiplied by depth.
@@ -370,6 +377,12 @@ export class Post {
         this.tints[i].set(g.color.r, g.color.g, g.color.b, g.tight ?? 0.6);
       } else this.spots[i].w = 0;
     }
+    return true;
+  }
+
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: Air): void {
+    if (!this.look(camera, light, glows, o)) return;
+    const u = this.airPass.uniforms;
     this.run(this.airPass, this.air);
 
     const d = this.down.uniforms;

@@ -1,6 +1,7 @@
 /** The board people choose their settings on, the same one from the menu and from the pause. What they choose is in settings.ts. */
 import './settings.css';
 import { nudge } from './padmenu';
+import { busy } from './net/newpage';
 import { LEVEL, PHONE, quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, SECOND, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { icon, range } from './ui';
@@ -40,7 +41,7 @@ export class SettingsBoard {
       this.slider('fov', 'Field of view'),
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
       ...(PHONE || LEVEL !== 'high' ? [] : [this.toggle('Reactions', () => settings.faces, (on) => choose('faces', on))]),
-      this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => quality.choice, (v) => quality.choose(v as Choice)),
+      this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)),
       this.steady(),
       this.slider('light', 'Brightness'),
     );
@@ -90,6 +91,8 @@ export class SettingsBoard {
     if (this.box.hidden) return;
     this.ask();
     this.box.hidden = true;
+    // Ultra comes with the page, so it is loaded again, but never out of a match.
+    if (quality.swap && !busy.now()) return location.reload();
     (this.from as HTMLElement | null)?.focus?.();
   }
   /** One step back: from the keys to the board, from the board to where you came from. */

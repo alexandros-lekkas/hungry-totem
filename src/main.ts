@@ -18,7 +18,8 @@ import { Interact } from './render/interact';
 import { Aiming } from './render/aiming';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
-import { PLAIN, SOFT, quality } from './render/quality';
+import { PLAIN, SOFT, ULTRA, quality } from './render/quality';
+import { tools } from './render/tools';
 import { View } from './render/view';
 import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
@@ -67,6 +68,8 @@ import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, 
 import './upright.css';
 
 const params = new URLSearchParams(location.search);
+// Before the first shader is made. Without it the game is drawn as on high.
+if (ULTRA) await import('./render/ultra').then((m) => m.default(tools)).catch((error) => note('ultra', { error: String(error) }));
 let view: View;
 try {
   view = new View($<HTMLCanvasElement>('view'));
@@ -207,6 +210,14 @@ function show(screen: Screen): void {
   if (screen !== 'lobby') stage.setFriends([member()]);
 }
 
+/** Whoever left a room has told the others and handed the match on. */
+let gone: Promise<unknown> = Promise.resolve();
+/** Ultra was chosen or given up in the match: it comes and goes with the page. */
+async function swap(): Promise<void> {
+  await gone;
+  if (quality.swap && !lobby && !playing && !raising && !$('home').hidden) location.reload();
+}
+
 function showMenu(screen: Screen = 'home', note = ''): void {
   // Once done, How to play goes back beside Practice (index.html).
   if (Tutorial.seen) {
@@ -230,6 +241,8 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   $('menu').hidden = false;
   show(screen);
+  // A word about what went wrong is read first.
+  if (quality.swap && screen === 'home' && !note) void swap();
 }
 
 async function play(next: Session): Promise<void> {
@@ -918,9 +931,11 @@ function leaveRoom(): void {
   const on = !!lobby && playing && !finished;
   const left = lobby;
   // A friend goes on hosting. With nobody there, the match waits for me here.
-  void (left ? left.handOver() : Promise.resolve(true)).then((taken) => {
+  gone = (left ? left.handOver() : Promise.resolve(true)).then((taken) => {
     if (!taken) left!.close('', on);
     if (!lobby) void comeback.listen();
+    // The last word needs a moment on the line.
+    if (left) return new Promise((done) => setTimeout(done, 400));
   });
   // Practice says nothing about the match with friends.
   if (left && !on) remember(undefined);

@@ -6,7 +6,7 @@
  */
 import { Governor, type Step } from './governor';
 
-export type Level = 'low' | 'medium' | 'high';
+export type Level = 'low' | 'medium' | 'high' | 'ultra';
 export type Choice = Level | 'auto';
 
 /** What may change at any moment. View, land and the rest read it every time they use it. */
@@ -35,12 +35,14 @@ const LEVELS: Record<Level, Settings> = {
   high: { sharp: 1.5, size: 1, pixels: 9, samples: 4, fine: true, shadow: 2048, every: 2, grass: 1, reach: 1, few: false },
   medium: { sharp: 1.25, size: 1, pixels: 1.6, samples: 2, fine: false, shadow: 1536, every: 2, grass: 0.8, reach: 0.85, few: false },
   low: { sharp: 1, size: 1, pixels: 0.85, samples: 0, fine: false, shadow: 1024, every: 2, grass: 0.6, reach: 0.7, few: false },
+  ultra: { sharp: 1.5, size: 1, pixels: 3.7, samples: 4, fine: true, shadow: 4096, every: 2, grass: 1, reach: 1, few: false },
 };
 /** Phones have small sharp screens, and always draw the simple version. */
 const PHONES: Record<Level, Settings> = {
   high: { sharp: 1.5, size: 1, pixels: 1.2, samples: 0, fine: false, shadow: 1024, every: 2, grass: 1, reach: 1, few: false },
   medium: { sharp: 1.25, size: 1, pixels: 0.65, samples: 0, fine: false, shadow: 1024, every: 2, grass: 0.8, reach: 0.85, few: false },
   low: { sharp: 1, size: 1, pixels: 0.42, samples: 0, fine: false, shadow: 768, every: 3, grass: 0.6, reach: 0.7, few: false },
+  ultra: { sharp: 1.5, size: 1, pixels: 1.2, samples: 0, fine: false, shadow: 1024, every: 2, grass: 1, reach: 1, few: false },
 };
 /** What goes, each on top of the one before: fewer pixels first, then what is missed least. */
 const LESS: { size?: number; to?: Partial<Omit<Settings, 'size'>> }[] = [
@@ -48,6 +50,11 @@ const LESS: { size?: number; to?: Partial<Omit<Settings, 'size'>> }[] = [
   { size: 0.67 }, { to: { every: 3, shadow: 768, grass: 0.4, reach: 0.62 } }, { size: 0.58, to: { samples: 0, few: true } }, { size: 0.5, to: { reach: 0.5, grass: 0.25 } },
 ];
 
+/** Ultra has far more to give: pixels first, then its shadows and mirrors. */
+const RICH: typeof LESS = [{}, { size: 0.92 }, { size: 0.84 }, { size: 0.77, to: { every: 3 } }, { size: 0.7, to: { shadow: 2048 } }, { to: { fine: false } }, { size: 0.6, to: { samples: 2, reach: 0.85 } }];
+const listOf = (level: Level) => (level === 'ultra' ? RICH : LESS);
+
+/** What the game chooses from by itself. Ultra is only ever chosen by hand. */
 const ORDER: Level[] = ['low', 'medium', 'high'];
 const page = typeof window !== 'undefined' && typeof document !== 'undefined';
 const params = new URLSearchParams(page ? location.search : '');
@@ -88,7 +95,17 @@ export function ladder(hz: number, calm = true, whole = false): Rung[] {
   add(last, LESS.length - 1);
   return rungs;
 }
-const SIZES = LESS.reduce<number[]>((all, { size }) => [...all, size ?? all.at(-1) ?? 1], []);
+const sizesOf = (list: typeof LESS) => list.reduce<number[]>((all, { size }) => [...all, size ?? all.at(-1) ?? 1], []);
+const SIZES = sizesOf(LESS), RICH_SIZES = sizesOf(RICH);
+/** The same for Ultra. It never leaves out pictures: under 50 a second it gives something up, and what cannot do that is better off with high. */
+function rich(hz: number): Rung[] {
+  const plain = ladder(hz, true, true).filter((r) => !r.even);
+  const { turns } = plain.pop()!;
+  return [...plain, ...RICH.map((_, less) => ({
+    size: RICH_SIZES[less], gone: RICH.slice(0, less + 1).filter((l) => l.to).length, less, turns, even: false,
+    slow: less < RICH.length - 1 ? (turns / hz) * 1.1 : Math.max((turns / hz) * 1.1, 1 / 50),
+  }))];
+}
 
 /** How steps are kept, so that one from an older version is not taken for another. */
 const WAY = 2;
@@ -108,7 +125,7 @@ function recall(): Kept {
 }
 const kept = recall();
 // Whatever was saved, by us or not: a level that does not exist would leave the picture without a size.
-if (kept.choice !== 'auto' && !ORDER.includes(kept.choice)) kept.choice = 'auto';
+if (kept.choice !== 'auto' && kept.choice !== 'ultra' && !ORDER.includes(kept.choice)) kept.choice = 'auto';
 if (!ORDER.includes(kept.level as Level)) kept.level = undefined;
 for (const k of ['step', 'loose'] as const) if (!Array.isArray(kept[k]) || kept[k]!.length !== 2 || !LESS[kept[k]![0]] || !(kept[k]![1] > 0)) kept[k] = undefined;
 if (!Number.isFinite(kept.speed) || kept.speed! <= 0) kept.speed = undefined;
@@ -141,7 +158,7 @@ const CARDS: [RegExp, Level][] = [
 export const levelOf = (card: string): Level | undefined => CARDS.find(([name]) => name.test(card))?.[1];
 
 /** What one picture of a match takes on the card all this was measured on (speed 1), in milliseconds: in any case, and for each million pixels. */
-const COST: Record<Level, [always: number, pixels: number]> = { high: [0.45, 1], medium: [0.37, 0.73], low: [0.15, 0.4] };
+const COST: Record<Level, [always: number, pixels: number]> = { high: [0.45, 1], medium: [0.37, 0.73], low: [0.15, 0.4], ultra: [0.8, 1.35] };
 /** The set behind the menu takes this many times as long, at the same size. */
 const MENU = 1.33;
 /** Fillings of the small picture below that card manages in a millisecond. */
@@ -193,12 +210,12 @@ function probe(): { card: string; speed: number } {
 const pixelsOf = (level: Level, less: number, area: number, screen: number): number => {
   const { sharp, pixels } = (PHONE ? PHONES : LEVELS)[level];
   const few = level === 'low' && less >= FEW;
-  return Math.max(Math.min(area * Math.min(screen, 1) ** 2, few ? LEAST_FEW : LEAST), SIZES[less] ** 2 * Math.min(area * Math.min(screen, sharp) ** 2, pixels));
+  return Math.max(Math.min(area * Math.min(screen, 1) ** 2, few ? LEAST_FEW : LEAST), (level === 'ultra' ? RICH_SIZES : SIZES)[less] ** 2 * Math.min(area * Math.min(screen, sharp) ** 2, pixels));
 };
 /** Milliseconds a picture takes at speed 1. */
 const costOf = (level: Level, less: number, area: number, screen: number): number => {
   const [always, each] = COST[level];
-  const gone = LESS.slice(0, less + 1).filter((l) => l.to).length;
+  const gone = listOf(level).slice(0, less + 1).filter((l) => l.to).length;
   return (always + each * pixelsOf(level, less, area, screen)) * (1 - 0.04 * gone);
 };
 /** Where to begin on a card of this speed. A little lower than it should manage: up is easier than down. */
@@ -228,13 +245,16 @@ function guess(): Level {
 
 /** Scripts get the same picture every time: the best, never changing, unless the address says otherwise (?quality=low, ?quality=auto). */
 const asked = params.has('test') ? (params.get('quality') ?? 'high') : params.get('quality');
-const fixed = ORDER.includes(asked as Level) ? (asked as Level) : undefined;
+const fixed = ORDER.includes(asked as Level) || asked === 'ultra' ? (asked as Level) : undefined;
 if (page && !fixed && kept.choice === 'auto' && !kept.level) {
   kept.level = guess();
   keep();
 }
-/** The level this page was loaded with. */
-export const LEVEL: Level = fixed ?? (kept.choice === 'auto' ? kept.level ?? 'high' : kept.choice);
+const loaded: Level = fixed ?? (kept.choice === 'auto' ? kept.level ?? 'high' : kept.choice);
+/** Does this page draw with ultra.ts? No phone does. */
+export const ULTRA = !PHONE && loaded === 'ultra';
+/** The level this page was loaded with. Ultra is high with more on top. */
+export const LEVEL: Level = loaded === 'ultra' ? 'high' : loaded;
 /** Simpler shaders, fewer lamps, and nothing drawn over the whole picture. */
 export const PLAIN = PHONE || LEVEL === 'low';
 
@@ -245,7 +265,11 @@ class Quality {
   readonly now: Settings = { ...LEVELS.high };
   /** Counts up whenever something in `now` changed. */
   version = 0;
-  private level = LEVEL;
+  private level: Level = ULTRA ? 'ultra' : LEVEL;
+  /** What this page draws by: the choice, but for one that waits for the next page. */
+  private drawn: Choice = kept.choice;
+  /** The page has Ultra and the choice does not, or the other way round: load it again when nobody is playing. */
+  swap = false;
   /** Without a plug. Only some browsers tell. */
   private loose = false;
   /** A match has been measured on this visit: from then on the menu has nothing to say. */
@@ -272,7 +296,8 @@ class Quality {
   }
 
   private steps(): Rung[] {
-    return ladder(this.hz, !kept.rough || !!fixed, kept.choice === 'medium' || kept.choice === 'high');
+    if (this.level === 'ultra') return rich(this.hz);
+    return ladder(this.hz, !kept.rough || !!fixed, this.drawn === 'medium' || this.drawn === 'high');
   }
   /** Where this machine should begin: where it settled last time, or what its speed allows. */
   private start(): number {
@@ -310,7 +335,7 @@ class Quality {
 
   private apply(): void {
     const s = { ...(PHONE ? PHONES : LEVELS)[this.level] };
-    for (const { size: k, to } of LESS.slice(0, this.rungs[this.step].less + 1)) {
+    for (const { size: k, to } of listOf(this.level).slice(0, this.rungs[this.step].less + 1)) {
       s.size = k ?? s.size;
       if (!to) continue;
       for (const key of ['samples', 'shadow', 'grass', 'reach'] as const) if (to[key] !== undefined) s[key] = Math.min(s[key], to[key]);
@@ -418,7 +443,12 @@ class Quality {
   /** For the next visit. */
   private remember(dt: number): void {
     if (this.rungs[this.step].even && !kept.calmed) { kept.calmed = true; keep(); }
-    if (kept.choice !== 'auto' || !kept.level) return;
+    if (this.level === 'ultra' && !this.swap) {
+      // Everything given up for a minute: high looks better then, from the next page on.
+      this.tired = this.step === this.rungs.length - 1 ? this.tired + dt : 0;
+      if (this.tired > 60 && kept.choice === 'ultra') { kept.choice = 'high'; keep(); this.swap = true; }
+    }
+    if (this.swap || kept.choice !== 'auto' || !kept.level) return;
     const { settled, idle, step } = this.governor;
     const at = ORDER.indexOf(this.level);
     const place = this.loose ? 'loose' : 'step';
@@ -446,7 +476,12 @@ class Quality {
     if (choice === 'auto') Object.assign(kept, { level: guess(), best: undefined, raised: false });
     kept.choice = choice;
     keep();
-    this.level = choice === 'auto' ? kept.level! : choice;
+    const to = choice === 'auto' ? kept.level! : choice;
+    // Ultra comes and goes with the page. Until it is loaded again, everything stays as this page began.
+    this.swap = !PHONE && ULTRA !== (to === 'ultra');
+    if (this.swap) return;
+    this.drawn = choice;
+    this.level = to;
     this.tired = 0;
     this.rungs = this.steps();
     this.restart(this.start(), true);
@@ -460,7 +495,7 @@ class Quality {
     this.restart(this.start(), true);
   }
   /** The choice also needs other shaders than this page has. Load it again when nobody is playing. */
-  get pending(): boolean { return !PHONE && PLAIN !== (this.level === 'low'); }
+  get pending(): boolean { return !PHONE && (PLAIN !== (this.level === 'low') || this.swap); }
   get about() { return { level: this.level, step: this.step, less: this.rungs[this.step].less, even: !!this.rungs[this.step].even, rate: Math.round(this.hz / this.rungs[this.step].turns), plain: PLAIN, card: kept.card, speed: kept.speed, ...this.now }; }
 }
 export const quality = new Quality();

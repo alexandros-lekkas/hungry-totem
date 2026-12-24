@@ -1,6 +1,7 @@
 /** How surfaces look up close. */
 import * as THREE from 'three';
 import { MIST_AT, MOON_WAY } from './mist';
+import { LIFT } from './lift';
 import { PLAIN } from './quality';
 import { CHEAP, GRAINS } from './thrift';
 import { TILE_UNIFORMS } from './tiles';
@@ -649,6 +650,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           outgoingLight = mix(outgoingLight, vColor.rgb * 1.7, shine);
         #endif
         #include <opaque_fragment>`);
+    LIFT.surface?.(s);
   };
   material.customProgramCacheKey = () => `surface${rest}${land}`;
   return material;

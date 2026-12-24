@@ -240,7 +240,7 @@ const RATE = 12;
 const READING = 1500;
 
 /** Only the best quality has time for it. On phones the frame came up without a face in it: off until that is found. */
-const able = () => !PHONE && quality.about.level === 'high';
+const able = () => !PHONE && ['high', 'ultra'].includes(quality.about.level);
 
 interface Tools { renderer: THREE.WebGLRenderer; moon: THREE.DirectionalLight; ambient: THREE.HemisphereLight }
 
