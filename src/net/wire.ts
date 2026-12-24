@@ -70,6 +70,26 @@ const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, ove
   shot: () => true,
   end: (_e, _viewer, over) => over,
 };
+
+type Check = (v: unknown) => boolean;
+const words: Check = (v) => typeof v === 'string' && v.length <= 1000;
+/** No island and no number of anybody goes further than this. */
+const near: Check = (v) => typeof v === 'number' && Math.abs(v) <= 2000;
+const maybe = (is: Check): Check => (v) => v === undefined || is(v);
+const all = (is: Check): Check => (v) => Array.isArray(v) && v.length <= 1000 && v.every(is);
+const line = { x: near, y: near, z: near, tx: near, ty: near, tz: near, hit: near };
+/** What each is made of. The page draws, plays and reads it, so one of another shape would stop the picture. */
+const SHAPES: { [T in GameEvent['type']]: Record<Exclude<keyof Required<Extract<GameEvent, { type: T }>>, 'type'>, Check> } = {
+  tip: { to: near, text: words, mood: maybe(near), by: maybe(words), about: maybe(words), place: maybe(words) },
+  ping: { x: near, z: near, why: words },
+  sound: { name: words, x: near, z: near },
+  news: { text: words },
+  hook: line,
+  shot: { ...line, by: near },
+  end: { lines: all(words), last: words, acts: maybe(all((a) => !!a && typeof a === 'object')) },
+};
+const isEvent = (e: any): e is GameEvent => typeof e?.type === 'string' && Object.hasOwn(SHAPES, e.type)
+  && Object.entries<Check>(SHAPES[e.type as GameEvent['type']]).every(([key, is]) => is(e[key]));
 export const mayHear = (e: GameEvent, viewer: Player | undefined, world: World) => EVENTS[e.type]?.(e, viewer, world.phase === 'over') ?? false;
 
 export function visibleRole(p: Player, viewer: Player | undefined, over: boolean): Role {
@@ -408,7 +428,7 @@ export function readSnap(bytes: Uint8Array, match: number, older: Map<number, Fr
     if (r.left) {
       let id = r.uint();
       for (const [ago, e] of JSON.parse(r.text()) as [number, GameEvent][]) {
-        if (typeof e?.type === 'string' && Object.hasOwn(EVENTS, e.type)) events.push({ n: id, tick: tick - (Number(ago) || 0), e });
+        if (isEvent(e)) events.push({ n: id, tick: tick - (Number(ago) || 0), e });
         id++;
       }
     }
