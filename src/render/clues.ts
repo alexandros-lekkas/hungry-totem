@@ -2,7 +2,7 @@
  * Draws the clues of sim/clues.ts: marks on the ground that lead to the boat parts, the sign that stands over each part, and
  * the dent and footprints where one was taken. Two draws in all, moved by the graphics card.
  *
- * What people should learn: a glint runs along the marks towards the part, and they get bigger and closer. Amber drops are fuel,
+ * What people should learn: a glint runs along the marks towards the part, from one to the next, and they get bigger and closer. Amber drops are fuel,
  * blue sparks the battery, pale cuts the propeller. Dull means gone.
  */
 import * as THREE from 'three';
@@ -11,6 +11,7 @@ import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
 import { deckAt } from './bridges';
 import { clues, type MarkKind, type Nest } from '../sim/clues';
 import type { Glow } from './post';
+import type { Mark } from '../sim/clues';
 
 const KIND: Record<MarkKind, number> = { 'fuel can': 0, battery: 1, propeller: 2, feet: 3 };
 const GLOWING = { 'fuel can': new THREE.Color('#ff9a2c'), battery: new THREE.Color('#58c8ff'), propeller: new THREE.Color('#dfe6c8') };
@@ -39,6 +40,26 @@ const layer = (uniforms: Record<string, THREE.IUniform>, vertexShader: string, f
 const COLOURS = `
   vec3 colour(float kind) { return kind < 0.5 ? vec3(1.0, 0.5, 0.09) : kind < 1.5 ? vec3(0.2, 0.62, 1.0) : vec3(0.72, 0.78, 0.6); }`;
 
+/** Metres from one glint to the next, and how many it runs in a second. */
+const [APART, PACE] = ['30.0', '11.0'];
+/** How far behind the head of a glint a mark lies, as a share of `APART`. */
+const WAVE = `fract((time * ${PACE} + look.z) / ${APART})`;
+/** Dark ahead of it, bright at the head, and a tail behind: the other way round it seems to run backwards. */
+export const GLINT = 'smoothstep(0.0, 0.015, wave) * pow(1.0 - smoothstep(0.02, 0.4, wave), 1.5)';
+
+/** From each mark to the one the glint runs to next, and from the last to the part itself. */
+export function steps(marks: Mark[], nest: Nest): { x: number; y: number; z: number }[] {
+  const trail = marks.filter((m) => m.kind !== 'feet');
+  return marks.map((m) => {
+    if (m.kind === 'feet') return { x: 0, y: 0, z: 0 };
+    // Where two ways meet, the glint goes on along the other one.
+    const on = trail.filter((o) => o.left < m.left - 0.3);
+    const own = on.filter((o) => o.way === m.way);
+    const to = [own, on].map((all) => all.reduce<Mark | undefined>((a, b) => (a && dist(a, m) <= dist(b, m) ? a : b), undefined)).find((o) => o && dist(o, m) < 14) ?? nest;
+    return { x: to.x - m.x, y: to.y - m.y, z: to.z - m.z };
+  });
+}
+
 export class Clues {
   readonly root = new THREE.Group();
   private uniforms = { time: { value: 0 } };
@@ -54,8 +75,8 @@ export class Clues {
       kind = look.y;
       seed = look.w;
       // A glint runs along the marks, towards the part.
-      float wave = fract((time * 11.0 + look.z) / 30.0);
-      lit = smoothstep(0.8, 0.97, wave) * smoothstep(1.0, 0.985, wave);
+      float wave = ${WAVE};
+      lit = ${GLINT};
       live = lean.z < 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.5, time - lean.z);
       float c = cos(look.x), s = sin(look.x);
       vec2 p = vec2(at.x * c + at.y * s, -at.x * s + at.y * c) * spot.w;
@@ -131,6 +152,7 @@ export class Clues {
   private air = layer(this.uniforms, `
     attribute vec4 spot, look;
     attribute float ends;
+    attribute vec3 onward;
     uniform float time;
     varying vec2 at;
     varying float kind, sort, glow;
@@ -145,10 +167,14 @@ export class Clues {
       vec2 stretch = vec2(1.0);
       float turn = 0.0;
       if (sort < 0.5) {
-        float wave = fract((time * 11.0 + look.z) / 30.0);
-        glow = 0.1 + 1.3 * smoothstep(0.8, 0.97, wave) * smoothstep(1.0, 0.985, wave);
-        if (kind > 0.5 && kind < 1.5) glow *= 0.5 + step(0.45, fract(sin(floor(time * 13.0) + s) * 43.7));
-        p.y += 0.12 + 0.1 * sin(time * 1.4 + s);
+        // The head of the glint: a light that leaves this mark, runs to the next one and is handed on there.
+        float on = ${WAVE} * ${APART} / max(0.5, length(onward.xz));
+        float runs = step(on, 1.0);
+        glow = mix(0.1, 1.5, runs);
+        if (kind > 0.5 && kind < 1.5) glow *= mix(0.5 + step(0.45, fract(sin(floor(time * 13.0) + s) * 43.7)), 1.0, runs);
+        p += onward * on * runs;
+        size *= 1.0 + 0.8 * runs;
+        p.y += 0.12 + 0.1 * sin(time * 1.4 + s) * (1.0 - runs);
       } else {
         float t = fract(time * (kind < 0.5 ? 0.11 : kind < 1.5 ? 0.2 : 0.13) + look.w);
         float fade = smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.55, t);
@@ -225,7 +251,7 @@ export class Clues {
   }
 
   private build(time: number): void {
-    const [spot, look, lean, high, about, ends]: number[][] = [[], [], [], [], [], []];
+    const [spot, look, lean, high, about, ends, onward]: number[][] = [[], [], [], [], [], [], []];
     const slope = (p: Vec2 & { y: number }) => (Math.abs(p.y - landHeight(p.x, p.z)) < 0.3
       ? [(landHeight(p.x + 0.4, p.z) - landHeight(p.x - 0.4, p.z)) / 0.8, (landHeight(p.x, p.z + 0.4) - landHeight(p.x, p.z - 0.4)) / 0.8] : [0, 0]);
     for (const nest of this.nests) {
@@ -238,16 +264,21 @@ export class Clues {
       spot.push(bed.x, bed.y, bed.z, 1);
       look.push(0, 4, 0, seed);
       lean.push(...slope(bed), end);
-      clues(nest).forEach((m, i) => {
+      const marks = clues(nest);
+      const next = steps(marks, nest);
+      marks.forEach((m, i) => {
         const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;
         const feet = m.kind === 'feet';
         spot.push(m.x, deckAt(m.x, m.z, m.y), m.z, feet ? 0.27 : 0.46 * m.size);
         look.push(m.yaw, KIND[m.kind], m.left, chance);
         lean.push(...slope(m), end);
         if (feet) return;
+        // Signs over the parts stand in the same list, and go nowhere.
+        while (onward.length < (high.length / 4) * 3) onward.push(0);
         high.push(m.x, m.y + 0.18, m.z, 0.11 + 0.05 * m.size);
         about.push(KIND[m.kind], 0, m.left, chance);
         ends.push(end);
+        onward.push(next[i].x, next[i].y, next[i].z);
       });
       for (let i = 0; i < WISPS; i++) {
         high.push(bed.x, bed.y + 0.5, bed.z, 0.3);
@@ -255,6 +286,7 @@ export class Clues {
         ends.push(end);
       }
     }
+    while (onward.length < (high.length / 4) * 3) onward.push(0);
     const fill = (mesh: THREE.Mesh, lists: [string, number[], number][]) => {
       const g = quad();
       for (const [name, list, wide] of lists) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), wide));
@@ -264,7 +296,7 @@ export class Clues {
       mesh.visible = g.instanceCount > 0;
     };
     fill(this.ground, [['spot', spot, 4], ['look', look, 4], ['lean', lean, 3]]);
-    fill(this.air, [['spot', high, 4], ['look', about, 4], ['ends', ends, 1]]);
+    fill(this.air, [['spot', high, 4], ['look', about, 4], ['ends', ends, 1], ['onward', onward, 3]]);
   }
 
   /** For pictures. */
