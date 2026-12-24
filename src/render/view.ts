@@ -1,4 +1,5 @@
 /** Draws the island and everyone on it. */
+import { oneName, type NameBox } from './onename';
 import * as THREE from 'three';
 import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
@@ -538,6 +539,7 @@ export class View {
       blow.lerp(new THREE.Vector3(k ? p.x - k.x : 0, 0, k ? p.z - k.z : 0).multiplyScalar(fear / Math.max(d, 0.5)), 1 - Math.exp(-4 * dt));
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
+    this.partNames(world, pose.yaw);
     this.placeItems(world, me, dt, time, hunting);
     // Backed against a wall, the camera ends up in your own head.
     if (mine && !finale.on && !this.still?.film && this.eye.hidesMe(mine)) {
@@ -796,6 +798,22 @@ export class View {
     }
     const was = this.lifts[i] ?? want;
     this.lift = this.lifts[i] = was + (want - was) * (1 - Math.exp((want > was ? -28 : -7) * dt));
+  }
+  private hushed = new Set<number>();
+  /** Friends in a row, one behind the other: one name on one spot. */
+  private partNames(world: World, yaw: number): void {
+    const list: NameBox[] = [];
+    world.players.forEach(({ id }, i) => {
+      const tag = this.names[i];
+      if (!tag?.visible || tag.material.opacity < 0.15) return;
+      const { x, y, z } = tag.position;
+      const at = this.spot(x, y, z);
+      const half = tag.scale.x * 0.5 * (tag.userData.wide ?? 1);
+      const w = Math.abs(this.spot(x + Math.cos(yaw) * half, y, z - Math.sin(yaw) * half).x - at.x);
+      list.push({ id, x: at.x, y: at.y, w, h: (w / half) * tag.scale.y * 0.3, far: Math.hypot(x - this.camera.position.x, z - this.camera.position.z) });
+    });
+    oneName(list, this.hushed);
+    for (const id of this.hushed) this.names[id].visible = false;
   }
   /** Whoever the killer is after shows through his own back. */
   private seeThrough(p: Player | undefined, prey: Player | undefined, dt: number): void {
