@@ -73,7 +73,8 @@ beforeEach(async () => {
 });
 
 const practise = async () => { void roles[0].onclick(); await soon(); expect(now.built.length).toBe(1); };
-const built = async () => { now.built.forEach((f) => f()); await soon(); await soon(); };
+/** A match waits for the physics engine too, and compiling it takes as long as a busy machine likes. */
+const built = async () => { now.built.forEach((f) => f()); await (await import('../src/sim/physics')).physicsReady; await soon(); await soon(); };
 
 it('practice begins when its island is there', async () => {
   await practise();
