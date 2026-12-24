@@ -421,7 +421,9 @@ startTicker(1000 / 120, () => {
   // The computer slept, or the phone was locked.
   if (Date.now() - wall > 12000 && !loading) lobby?.wake();
   wall = Date.now();
-  if (loading || now - drawnAt > 50) run(now - 25);
+  const needed = loading || now - drawnAt > 50;
+  if (needed) run(now - 25);
+  return needed;
 });
 
 /** Alone nobody is kept waiting, so a pause is one: a call or a locked phone must not cost the match. Half a second still runs: hands put down what they hold, legs stop. */
