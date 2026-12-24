@@ -1,5 +1,6 @@
 /** Draws the island and everyone on it. */
 import * as THREE from 'three';
+import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { GONE, IN_BOAT, ON_GROUND, isPart, type Player, type World } from '../sim/game';
 import { CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
@@ -195,9 +196,12 @@ export class View {
     this.resize();
     canvas.addEventListener('webglcontextlost', () => this.land.forget());
     canvas.addEventListener('webglcontextrestored', () => {
-      // Also what was painted while there was no card.
+      // Also what was painted while there was no card, and later what was painted before bark and leaves were back.
       this.land.forget();
-      if (this.built) void this.land.paint(this.renderer);
+      void tilesReady.then(() => {
+        this.land.forget();
+        if (this.built) void this.land.paint(this.renderer);
+      });
     });
     addEventListener('resize', () => this.resize());
   }
