@@ -687,6 +687,11 @@ export class View {
     this.overlay();
   }
 
+  /** How deep the finished picture is, for what is laid over it. None where the picture goes straight to the screen. */
+  get depth(): THREE.Texture | null {
+    return this.post && !this.renderer.extensions.has('WEBGL_multisampled_render_to_texture') ? this.post.scene.depthTexture : null;
+  }
+
   private overlay(): void {
     if (!this.above.children.some((o) => o.visible)) return;
     const { renderer } = this;

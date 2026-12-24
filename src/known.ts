@@ -10,9 +10,10 @@ try {
 
 export const knows = (what: string): boolean => Object.hasOwn(times, what) && times[what] >= TWICE;
 
-export function did(what: string): void {
+/** `enough`: once will do. */
+export function did(what: string, enough = false): void {
   if (knows(what)) return;
-  times[what] = (times[what] ?? 0) + 1;
+  times[what] = enough ? TWICE : (times[what] ?? 0) + 1;
   try {
     localStorage.setItem(STORE, JSON.stringify(times));
   } catch { /* A full or closed store only means it shows again. */ }

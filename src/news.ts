@@ -7,10 +7,10 @@
 export interface News { day: string; lines: [picture: string, words: string][] }
 export const NEWS: News[] = [
   { day: '2026-12-24', lines: [
+    ['mist', 'As the killer, stand still: the mist shows steps.'],
     ['boar', 'Every night is different. This one has a boar.'],
     ['crate', 'Some nights a crate falls from the sky.'],
     ['lock', 'Some nights a boat part is locked in a house.'],
-    ['keg', 'Light a powder keg, throw it and run.'],
     ['ghost', 'The dead can throw things at the killer.'],
     ['show', 'Every match ends with a show: betrayals and awards.'],
   ] },
