@@ -1029,6 +1029,7 @@ export class Creatures {
     const solid: THREE.Mesh[] = [];
     built.traverse((o) => void (o instanceof THREE.Mesh && o.name !== 'furniture' && !(o instanceof THREE.InstancedMesh) && !(o.material instanceof THREE.ShaderMaterial) && solid.push(o)));
     const probe = new Probe();
+    yield* probe.learn(solid);
     const top = (x: number, z: number, from = 40) => probe.hit(solid, new THREE.Vector3(x, from, z))?.y ?? landHeight(x, z);
     /** On a piece of scenery, at a spot measured from its middle. */
     const topOf = (o: Decor, x: number, z: number, up = false) => {
