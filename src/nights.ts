@@ -1,11 +1,10 @@
-/** Which twist the next match gets. The host chooses; whoever is new here first learns the game without one. */
+/** How many matches this browser has seen, and a number for the next island. What is special about a match: deck.ts. */
 import { withLock } from './sim/island';
 import { planOf } from './sim/vaults';
 import type { World } from './sim/game';
-import { LIVE, drawTwist, isTwist, type TwistName } from './sim/twists';
 
-/** Matches without a twist for somebody new. */
-const PLAIN = 2;
+/** Plain matches for somebody new. */
+const PLAIN = 1;
 
 /** Matches this browser has seen the end of. */
 const seen = (): number => {
@@ -44,10 +43,10 @@ export function begun(world: Pick<World, 'vaults'>): void {
     // Then this page alone remembers it.
   }
 }
-/** A number for the next island. With a lock it is one whose hiding place and answer are not those of last time. */
-export function nextIsland(): number {
+/** A number for the next island. `night`: the riddle of the locked house on it, or none. With one, its hiding place and answer are not those of last time. */
+export function nextIsland(_before?: number, night: 'wheels' | 'slides' | 'none' = 'none'): number {
   const any = () => crypto.getRandomValues(new Uint32Array(1))[0];
-  if (!escaping()) return any();
+  if (!escaping() && night === 'none') return any();
   try {
     played ??= JSON.parse(localStorage.getItem('lock') ?? 'null') ?? undefined;
   } catch {
@@ -61,19 +60,4 @@ export function nextIsland(): number {
   }
   chosen = secretOf(planOf(map));
   return map;
-}
-
-/** `?twist=drop` asks for one, for tests and pictures. */
-const asked = (): TwistName | undefined => {
-  const name = typeof location === 'undefined' ? undefined : new URLSearchParams(location.search).get('twist');
-  return isTwist(name) ? name : undefined;
-};
-
-/** How often a match has a twist, once everybody knows the game. */
-const CHANCE = 0.5;
-
-/** `plain`: a room's first match, or somebody in it is new. `last`: the last twist this room had, however many plain matches ago. */
-export function tonight(plain: boolean, last?: TwistName): TwistName | undefined {
-  const dice = crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-  return asked() ?? (plain || dice >= CHANCE ? undefined : drawTwist(dice / CHANCE, last, LIVE));
 }

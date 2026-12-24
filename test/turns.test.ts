@@ -5,7 +5,6 @@ import { Game, type Player, type Role, type Seat } from '../src/sim/game';
 import { makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Turns } from '../src/sim/turns';
-import { LIVE } from '../src/sim/twists';
 import { Browser, FakeNet, run } from './fakenet';
 import { LONG, sameLuck } from './play';
 
@@ -150,27 +149,5 @@ describe('the list of turns', () => {
     turns.took('c');
     expect(turns.waiting(['a', 'c'])).toEqual(['c']);
     expect(turns.waiting(['a', 'b'])).toEqual([]);
-  });
-});
-
-describe('what makes a night different', () => {
-  it('never comes in the first match of a room, then in about every other one, never the same twice running', () => {
-    const { host, all } = room(1);
-    const had = Array.from({ length: 12 }, () => {
-      host.lobby.start(5);
-      run(all, 0.5);
-      const name = host.host.game.world.twist?.name;
-      expect(all[1].session!.world.twist?.name).toBe(name);
-      host.lobby.finish();
-      return name;
-    });
-    expect(had[0]).toBeUndefined();
-    const some = had.filter((name) => name !== undefined);
-    expect(some.length).toBeGreaterThan(2);
-    expect(some.length).toBeLessThan(10);
-    some.forEach((name, i) => {
-      expect(LIVE).toContain(name);
-      expect(name).not.toBe(some[i - 1]);
-    });
   });
 });

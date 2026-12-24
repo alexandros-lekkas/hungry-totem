@@ -18,15 +18,6 @@ export type TwistName = (typeof TWISTS)[number];
 export type Twist = Drop | Rowboat | Beast | Parrots;
 
 export const isTwist = (name: unknown): name is TwistName => TWISTS.includes(name as TwistName);
-/** Those that have been judged and turn up by themselves. The rest only come when asked for (`?twist=`). */
-export const LIVE: readonly TwistName[] = ['beast', 'drop'];
-/** One that this room did not have last, or none. `dice` is 0 to 1. */
-export const drawTwist = (dice: number, last?: TwistName, from: readonly TwistName[] = LIVE): TwistName | undefined => {
-  // With a single one, every other night is plain.
-  const list = from.filter((t) => t !== last);
-  return list[Math.floor(dice * list.length)];
-};
-
 /** The match begins with this twist. What it brings is there from the start, up somebody's sleeve. */
 export function firstTwist(name: TwistName, items: Item[]): Twist {
   if (name === 'rowboat') return { name, yaw: 0, run: 0, comes: 0, push: 0, floats: 0, left: 0, rower: -1 };

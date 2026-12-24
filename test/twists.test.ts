@@ -5,7 +5,7 @@ import { BOAT, PIER, dist, isBlocked, landHeight, type Vec2 } from '../src/sim/i
 import { mainOffer, ownOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
-import { TWISTS, drawTwist, rowedOff } from '../src/sim/twists';
+import { rowedOff } from '../src/sim/twists';
 import { beastAt, type Beast } from '../src/sim/twists/beast';
 import { FALL, PLANE, type Drop } from '../src/sim/twists/drop';
 import { flight, perched, type Parrots } from '../src/sim/twists/parrots';
@@ -54,15 +54,6 @@ describe('a plain night', () => {
     const [plain, other] = [new Game(people(5), 3, 3), night(5, 3)];
     expect(other.world.players.map((p) => p.role)).toEqual(plain.world.players.map((p) => p.role));
     expect(other.world.items.filter((i) => i.kind !== 'cake').map((i) => i.kind)).toEqual(plain.world.items.map((i) => i.kind));
-  });
-});
-
-describe('tonight', () => {
-  it('is never the one from last time', () => {
-    const two = ['drop', 'other'] as never[];
-    for (const dice of [0, 0.3, 0.6, 0.999]) for (const last of two) expect(drawTwist(dice, last, two)).not.toBe(last);
-    expect(drawTwist(0.5, undefined, [])).toBeUndefined();
-    expect(drawTwist(0.999, undefined, TWISTS)).toBeDefined();
   });
 });
 

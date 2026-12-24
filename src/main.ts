@@ -25,9 +25,9 @@ import { mended } from './mended';
 import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
-import { begun, escaping, nextIsland, nightOver, toLearn, tonight } from './nights';
-import type { TwistName } from './sim/twists';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
+import { Deck, askedNight, card } from './deck';
+import { begun, escaping, nextIsland, nightOver, toLearn } from './nights';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
@@ -135,7 +135,7 @@ const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobb
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
 /** What the totem asks of you, and what you owe it. */
 const bargain = new Bargain(controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
-const teaches = !params.has('test') || params.has('night');
+const teaches = !params.has('test') || (params.has('night') && !askedNight());
 async function learn(then: Role = 'survivor'): Promise<void> {
   if (!(await raiseFor(NIGHT_MAP, NIGHT_SIZE)) || lobby) return;
   const round = new HostSession(nightSeats([{ ...member(), bot: false }], false), new Map(), 0, seed(), () => undefined, NIGHT_MAP, undefined, undefined, NIGHT_SIZE);
@@ -266,7 +266,13 @@ async function play(next: Session): Promise<void> {
 
 /** The island already standing behind the menu, for the first practice. */
 let spare: number | undefined;
-const anyMap = () => { const asked = map(); return asked === undefined ? nextIsland() : escaping() ? withLock(asked) : asked; };
+/** The deck of whoever plays alone. A room has its own. */
+const deck = new Deck(localStorage.getItem('deck'), true);
+const anyMap = () => {
+  const { house } = card(deck.tonight(toLearn() > 0));
+  const asked = map();
+  return asked === undefined ? nextIsland(undefined, house ?? 'none') : house || escaping() ? withLock(asked) : asked;
+};
 /** How often a match has been asked for. */
 let asked = 0;
 /** An island for that match is being built. */
@@ -349,19 +355,19 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   if (wanted()) await view.begin(still.world, 0);
 }
 
-/** The last one played alone, so that the next is another. */
-let lastTwist: TwistName | undefined;
 async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
   practiceRole = role;
   if (!taught) return learn(role);
   const me = { ...member(), bot: false, wants: role };
-  const isle = spare ?? anyMap();
+  const tonight = deck.tonight(toLearn() > 0);
+  // Since the spare one was built the night may have changed.
+  const isle = spare !== undefined && spare >= LOCKED === !!card(tonight).house ? spare : anyMap();
   spare = undefined;
   waiting.begin(role);
   if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
-  const twist = tonight(toLearn() > 0, lastTwist);
-  lastTwist = twist ?? lastTwist;
-  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, twist);
+  deck.took(tonight);
+  localStorage.setItem('deck', deck.saved);
+  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);
   round.soften([0.9, 0.65, 0.4][rounds] ?? 0.2);
