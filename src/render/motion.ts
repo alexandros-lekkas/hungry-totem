@@ -2089,11 +2089,12 @@ export class Motion {
           x += gx * rest;
           y += gy * rest;
           z += gz * rest;
-          const now = hypot(x - jx, y - jy, z - jz) || 1;
-          const fit = min(1, this.leg * 0.92 / now);
-          x = jx + (x - jx) * fit;
-          y = jy + (y - jy) * fit;
-          z = jz + (z - jz) * fit;
+          // The hip has sunk with the seat.
+          const [hx, hy, hz] = [jx + gx * this.sat, jy + gy * this.sat, jz + gz * this.sat];
+          const fit = min(1, (this.leg * 0.92) / (hypot(x - hx, y - hy, z - hz) || 1));
+          x = hx + (x - hx) * fit;
+          y = hy + (y - hy) * fit;
+          z = hz + (z - hz) * fit;
         }
       }
       // A killer's arms are heavy: they come after him and fall last.
