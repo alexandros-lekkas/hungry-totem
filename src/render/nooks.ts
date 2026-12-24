@@ -15,8 +15,70 @@ const PAINT: Record<string, [string, number]> = {
   '#f4fbff': ['#a3a99f', PLASTER], '#7fb3b0': ['#527a76', CANVAS], '#bfd6d4': ['#7f928c', PLASTER], '#d9cfb8': ['#9a8d78', PLASTER], '#1d1712': ['#15100d', SMOOTH], '#8a7a58': ['#8a7a58', CANVAS],
 };
 
+/** Finds the open stairs that `Site.stairs` makes: thick blocks one after the other, each a step higher. Everybody walks on the blocks; what is drawn is a staircase. */
+export function flights(all: Block[]): { steps: Block[][]; blocks: Block[] } {
+  const steps: Block[][] = [];
+  const blocks: Block[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  const next = (a: Block, b?: Block) => !!b && near(a.hy, 0.18) && near(b.hy, 0.18) && near(a.hx, b.hx) && near(a.hz, b.hz) && a.color === b.color && near(Math.hypot(b.x - a.x, b.z - a.z), a.hx * 2 - 0.06) && b.y - a.y > 0.2 && b.y - a.y < 0.45;
+  for (let i = 0; i < all.length;) {
+    let n = 1;
+    while (next(all[i + n - 1], all[i + n])) n++;
+    if (n > 3) steps.push(all.slice(i, i + n)); else blocks.push(...all.slice(i, i + n));
+    i += n;
+  }
+  return { steps, blocks };
+}
+
+/** Open stairs: treads between two side beams, on posts, with something to hold on to. Tops and edges are where the blocks have them. */
+function stairs(c: Clay, f: Block[]): void {
+  const [a, b, end] = [f[0], f[1], f[f.length - 1]];
+  const [run, rise, w, last] = [Math.hypot(b.x - a.x, b.z - a.z), b.y - a.y, a.hz, f.length - 1];
+  const iron = a.color === '#6d7a80';
+  const wood: Chunk = { color: OAK, rough: 0.012, bevel: 0.03 };
+  const frame: Chunk = iron ? { color: METAL, pattern: IRON, bevel: 0.015 } : wood;
+  c.at([a.x, a.y + a.hy, a.z], Math.atan2(a.z - end.z, end.x - a.x), () => {
+    // The height of a tread at any point along the stairs, and the ground under them.
+    const top = (x: number) => (x / run) * rise;
+    const ground = -rise - 0.3;
+    const [thick, deep, side] = iron ? [0.07, 0.24, w - 0.035] : [0.11, 0.32, w - 0.055];
+    for (let i = 0; i <= last; i++) {
+      if (iron) {
+        c.box([i * run, i * rise - 0.03, 0], [run + 0.02, 0.06, side * 2 - 0.04], { color: '#59625f', pattern: IRON, bevel: 0.012 });
+        c.box([(i - 0.5) * run, i * rise - 0.06, 0], [0.04, 0.12, side * 2 - 0.04], frame);
+      } else c.box([i * run, i * rise - 0.045, 0], [run - 0.02, 0.09, side * 2 - 0.02], { color: '#83603f', rough: 0.012, bevel: 0.03, vary: 0.18 });
+    }
+    const [from, to] = [-1.2 * run, (last + 0.4) * run];
+    for (const s of [-1, 1]) {
+      c.beam([from, top(from) - 0.08, s * side], [to, top(to) - 0.08, s * side], deep, thick, frame);
+      // The top end lies on the landing.
+      for (let i = 4; i < last - 2; i += 4) {
+        c.beam([i * run, ground, s * side], [i * run, i * rise - 0.12, s * side], iron ? 0.09 : 0.17, iron ? 0.09 : 0.15, frame);
+      }
+    }
+    for (let i = 4; i < last - 2; i += 4) if (i * rise > 1.8) c.beam([i * run, -rise + 0.35, -side], [i * run, i * rise - 0.35, side], iron ? 0.05 : 0.12, iron ? 0.05 : 0.07, frame);
+    if (iron) for (const s of [-1, 1]) {
+      c.beam([0, 0.95, s * side], [last * run, last * rise + 0.95, s * side], 0.06, 0.06, frame);
+      for (let i = 0; i <= last; i += 2) c.beam([i * run, i * rise - 0.05, s * side], [i * run, i * rise + 0.95, s * side], 0.05, 0.05, frame);
+      if (last % 2) c.beam([last * run, last * rise - 0.05, s * side], [last * run, last * rise + 0.95, s * side], 0.05, 0.05, frame);
+    } else {
+      // A rope along one side only: the other is where people jump off.
+      const held: P3[] = [];
+      for (let i = 0; i <= last; i += 4) {
+        const x = i * run;
+        c.beam([x, i * rise - 0.2, side], [x + c.rand(-0.03, 0.03), i * rise + 0.95, side + c.rand(-0.02, 0.04)], 0.11, 0.11, { ...wood, color: '#7a583c' });
+        c.lathe([x, i * rise + 0.8, side], [[0.075, 0], [0.095, 0.03], [0.075, 0.06]], 8, { color: '#8d7850', pattern: CANVAS });
+        held.push([x, i * rise + 0.83, side]);
+      }
+      for (let i = 1; i < held.length; i++) c.rope(held[i - 1], held[i], 0.13, 0.032);
+    }
+  });
+}
+
 /** Draws blocks as they are: stones as masonry with moss on top, wood as boards, and small things with soft edges. */
-export function plain(c: Clay, blocks: Block[]): void {
+export function plain(c: Clay, all: Block[]): void {
+  const { steps, blocks } = flights(all);
+  for (const f of steps) stairs(c, f);
   for (const b of blocks) {
     const s: P3 = [b.hx * 2, b.hy * 2, b.hz * 2];
     const stone = b.color === '#7f8783' || b.color === '#6f7672' || b.color === '#8d9690';

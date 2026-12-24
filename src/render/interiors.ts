@@ -240,7 +240,7 @@ export function oldHotel(c: Clay): void {
     });
   });
   c.part(1, () => {
-    c.beam([5.2, 3.05, -4.9], [10.6, 3.05, -4.9], 0.06, 0.06, { color: METAL, pattern: IRON });
+    c.beam([4.22, 3.05, -4.9], [10.9, 3.05, -4.9], 0.06, 0.06, { color: METAL, pattern: IRON });
     for (let i = 0; i < 6; i++) { const x = 5.8 + i * 0.85; c.tube([[x, 3.05, -4.9], [x, 2.85, -4.9], [x + 0.05, 2.76, -4.9], [x + 0.09, 2.82, -4.9]], 0.014, { color: METAL, pattern: IRON, sides: 5, steps: 6 }); }
   });
 }

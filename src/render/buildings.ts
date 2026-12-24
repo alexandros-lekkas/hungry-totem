@@ -593,17 +593,6 @@ function* hotel(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
   yield;
   for (const [x, y, r] of [[6.3, 2.75, 0.55], [-3.3, 1.9, 0.62], [-1.2, 2.7, 0.5]]) c.at([0, 0, -d - 0.142], Math.PI, () => hole(c, x, y, r, wall, '#7d5f4c', w, 3.5));
   c.tube([[-w + 1.2, 0, -d - 0.26], [-w + 1.2, 3.4, -d - 0.26], [-w + 1.3, 6.9, -d - 0.26]], 0.1, { color: '#56605d', pattern: IRON, sides: 8, steps: 4 });
-  // Iron beams under the stairs outside.
-  const fire = slab.hx - 0.5 + 1.2;
-  yield;
-  for (const s of [-1, 1]) {
-    c.beam([-fire + s * 0.8, 0, -4.75], [-fire + s * 0.8, 3.45, 3.6], 0.12, 0.26, { color: METAL, pattern: IRON });
-    c.beam([-fire + s * 0.86, 1.0, -4.6], [-fire + s * 0.86, 4.45, 3.6], 0.07, 0.07, { color: METAL, pattern: IRON });
-    for (let i = 0; i < 6; i++) { const t = i / 5; c.beam([-fire + s * 0.86, 0.1 + t * 3.4, -4.6 + t * 8.1], [-fire + s * 0.86, 1.05 + t * 3.4, -4.6 + t * 8.1], 0.055, 0.055, { color: METAL, pattern: IRON }); }
-  }
-  yield;
-  for (const [y, z] of [[1.7, -0.7], [2.9, 2.2]]) for (const s of [-1, 1]) c.beam([-fire + s * 0.8, 0, z], [-fire + s * 0.8, y, z], 0.1, 0.1, { color: METAL, pattern: IRON });
-  yield;
   // A thick band between the floors, and one under the roof.
   for (const [y, out] of [[3.72, 0.32], [up + 2.86, 0.42]]) for (const s of [-1, 1]) {
     c.box([0, y, s * (d + out / 2)], [w * 2 + 0.5, 0.26, out + 0.1], { color: trim, pattern: PLASTER, bevel: 0.08 });
@@ -1151,6 +1140,7 @@ function camp(c: Clay): void {
     c.sheet((u, v) => { const [x, z] = [u * 2 - 1, v * 2 - 1]; const m = Math.max(Math.abs(x), Math.abs(z)); return [x * 1.75, 7.35 - m * 1.1 - 0.22 * Math.sin(m * Math.PI) - 0.1 * (1 - Math.abs(x * z)) * m, z * 1.75]; }, 10, 10, { color: '#8a7a4c', flip: true, light: (u, v) => 1.08 - 0.3 * Math.max(Math.abs(u * 2 - 1), Math.abs(v * 2 - 1)) });
     c.tube([[0, 5.9, 0], [0, 7.4, 0], [0.05, 8.9, 0]], 0.05, { color: OAK, pattern: PLANKS, steps: 4 });
     c.sheet((u, v) => [0.05 + u * 1.3, 8.85 - v * 0.7 * (1 - u * 0.75) - 0.1 * Math.sin(u * 5), 0.12 * Math.sin(u * 7)], 8, 2, { color: '#9a4436' });
+    c.rope([0.5, 6.72, 0.7], [0.5, 6.25, 0.7], 0, 0.025, '#3a3028');
     c.lamp([0.5, 6.2, 0.7], 1.7);
     for (const s of [-1, 1]) c.beam([s * 0.32, s > 0 ? 1.7 : 2.3, 1.75], [s * 0.3, 4.6, 1.42], 0.08, 0.08, { color: OAK });
     for (const y of [2.6, 3.05, 3.5, 3.95]) c.box([0, y, 1.95 - y * 0.115], [0.78, 0.08, 0.08], { color: OAK, turn: [0, 0, c.rand(-0.09, 0.09)] });
@@ -1173,6 +1163,11 @@ function camp(c: Clay): void {
     }, 22, 6, { color: '#74734d', round: true, flip: true });
     c.beam([0.3, 0, 0.1], [0.75, 1.25, -0.1], 0.07, 0.07, { color: OAK });
   });
+}
+
+/** The four posts of an open hut go on up to the straw: their blocks end where the walls do, a hand below it. */
+function carried(c: Clay, r: Roof, on: ReturnType<typeof roof>, x: number, y: number): void {
+  for (const s of [-1, 1]) for (const k of [-1, 1]) c.beam([s * x, y - 0.1, k * 3], [s * x, on(k, 0.5 + (s * x) / r.w, 1 - 6 / r.d)[1] + 0.03, k * 3], 0.3, 0.3, { color: OAK });
 }
 
 function beachClub(c: Clay, spot: Spot, top: Roof | undefined): void {
@@ -1212,8 +1207,9 @@ function beachClub(c: Clay, spot: Spot, top: Roof | undefined): void {
   if (!top) return;
   const y = top.y - spot.y;
   const on = roof(c, top.w, top.d, top.h, y, { color: '#8f774c', thatch: true, crossed: true, mossy: 0.6 });
+  carried(c, top, on, 4, y);
   for (const s of [-1, 1]) {
-    c.beam([-top.w / 2 + 0.4, y + 0.02, s * 2.2], [top.w / 2 - 0.4, y + 0.02, s * 2.2], 0.2, 0.2, { color: OAK });
+    c.beam([-top.w / 2 + 0.4, y + 0.02, s * 3], [top.w / 2 - 0.4, y + 0.02, s * 3], 0.2, 0.2, { color: OAK });
     const [p, q] = [on(s, 0.02, 0, -0.1), on(s, 0.98, 0, -0.1)];
     c.rope(p, q, 0.28, 0.02, '#4a3f30');
     for (let i = 1; i < 9; i++) {
@@ -1357,7 +1353,7 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
   }
   for (const r of ROOFS) if (r.plain) {
     const c = near(r);
-    c.at([r.x, r.y, r.z], r.turn, () => roof(c, r.w, r.d, r.h, 0, roofLook(r)));
+    c.at([r.x, r.y, r.z], r.turn, () => { const on = roof(c, r.w, r.d, r.h, 0, roofLook(r)); if (r.w === 8.6) carried(c, r, on, 3.4, 0); });
   }
   strings(near);
   // All in one call: houses.ts picks what is in view.
