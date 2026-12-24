@@ -3,13 +3,13 @@ import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose, angleBetween } from '../sim/move';
-import { clamp, floorAt } from '../sim/island';
+import { clamp, floorAt, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
-import { C, Motion, step, TURNED, type Mood } from './motion';
+import { C, Motion, beside, step, TURNED, type Mood } from './motion';
 import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
 import { Signs } from './signs';
@@ -52,6 +52,8 @@ const BACK_Q = new THREE.Quaternion();
 const [OVER, AXIS, WAS_AT, SKY] = [vec(), vec(), vec(), vec()];
 const WAS_TURN = new THREE.Quaternion();
 const CALM: Mood = { scared: 0 };
+/** How far from a friend on the ground whoever helps them is drawn at least, in metres. */
+const BESIDE = 0.68;
 /** The upper bone of each limb. */
 const LIMBS = [THIGH, THIGH + 1, ARM, ARM + 1];
 /** How fast a knee or elbow may go round, in metres a second for somebody of normal size. */
@@ -265,6 +267,7 @@ export class Person {
         p = { ...p, x: den.x + (p.x - den.x) * k, z: den.z + (p.z - den.z) * k, vx: p.vx + ((p.x - den.x) * (k - a)) / dt, vz: p.vz + ((p.z - den.z) * (k - a)) / dt, pose: p.pose === Pose.stand && this.out < CREEP * 0.75 ? Pose.low : p.pose };
       }
     }
+    p = this.giveWay(p, mood, dt);
     // A bridge is drawn as one smooth line through the steps of the rules.
     if (p.grounded && !(p.limp > 0)) this.lift = deckAt(p.x, p.z, p.y) - p.y;
     this.lifted = this.started ? clamp(this.lifted + (p.grounded ? dt : -dt) * 8, 0, 1) : 1;
@@ -305,6 +308,59 @@ export class Person {
     if (p.status === 'ghost' && !this.ghost) this.haunt();
     if (p.status !== 'ghost' && this.ghost) this.comeBack();
   }
+
+  /**
+   * The rules let you help from anywhere near, also from right on top of a friend, and a friend who crawls comes through your legs.
+   * So whoever helps is drawn a step beside them. Never into a wall or over an edge, and never in their own eyes.
+   */
+  private giveWay(p: Player, mood: Mood, dt: number): Player {
+    const { give } = this;
+    const friend = p.hold > 0 && p.role !== 'killer' && !this.first ? mood.tend : undefined;
+    let [x, z] = [0, 0];
+    if (friend) {
+      this.given = 0;
+      this.tended = friend;
+      // The nearest part of them, from the hips to the head.
+      const [sin, cos] = [Math.sin(friend.yaw), Math.cos(friend.yaw)];
+      const along = clamp((p.x - friend.x) * sin + (p.z - friend.z) * cos, -0.35, 0.45);
+      let [dx, dz] = [p.x - friend.x - sin * along, p.z - friend.z - cos * along];
+      const near = Math.hypot(dx, dz);
+      // Right on top of them: to the side they are on already.
+      if (near < 0.12) { const s = dx * cos - dz * sin < 0 ? -1 : 1; [dx, dz] = [cos * s, -sin * s]; } else { dx /= near; dz /= near; }
+      const lack = clamp(BESIDE - near, 0, 0.35);
+      const at = { x: p.x + dx * lack, y: p.y, z: p.z + dz * lack };
+      if (!this.menaced(p, mood, dt) && lack && !pushOut(at, 0.28, 1.2) && Math.abs(floorAt(at.x, at.z, p.y, 0.3).y - p.y) < 0.3) [x, z] = [at.x - p.x, at.z - p.z];
+    } else {
+      // They stay there while the friend rises. After that only as long as the rules still have the two in one another.
+      this.given += dt;
+      const q = this.tended;
+      if (q && p.speed < 0.5 && p.status === 'up' && !(p.limp > 0) && !this.first) {
+        const [gx, gz] = [p.x + give.x - q.x, p.z + give.z - q.z];
+        if (this.menaced(p, mood, dt)) this.tended = undefined;
+        else if (this.given < 1.1 || (q.status === 'up' && Math.hypot(p.x - q.x, p.z - q.z) < 0.6 && Math.hypot(gx, gz) < 1.4)) [x, z] = [give.x, give.z];
+        else this.tended = undefined;
+      } else this.tended = undefined;
+    }
+    const [dx, dz] = [x - give.x, z - give.z];
+    const far = Math.hypot(dx, dz);
+    if (!far) return give.x || give.z ? { ...p, x: p.x + give.x, z: p.z + give.z } : p;
+    const k = this.first || !this.started || far < 0.002 ? 1 : Math.min(1, ((p.limp > 0 || this.menace > 0 ? 3 : Math.min(1, 0.15 + 4 * far)) * dt) / far);
+    give.x += dx * k;
+    give.z += dz * k;
+    beside.set(p, give);
+    return { ...p, x: p.x + give.x, z: p.z + give.z, vx: p.vx + (dx * k) / dt, vz: p.vz + (dz * k) / dt };
+  }
+  /** A killer close by has his weapon up. Then they are drawn where the rules have them, so what looks like a hit is one. */
+  private menaced(p: Player, mood: Mood, dt: number): boolean {
+    const k = mood.world?.players.find((q) => q.role === 'killer');
+    if (k && k.windup > 0 && Math.hypot(k.x - p.x, k.z - p.z) < 4.5) this.menace = 0.6;
+    else this.menace = Math.max(0, this.menace - dt);
+    return this.menace > 0;
+  }
+  private menace = 0;
+  private readonly give = { x: 0, z: 0 };
+  private given = 9;
+  private tended?: Player;
 
   /** Spares the card what nobody sees of them. */
   private near(): void {

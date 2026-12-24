@@ -87,6 +87,9 @@ export interface Mood {
 }
 
 const moods = new WeakMap<Player, Mood>();
+/** Whoever helps somebody up is drawn a little beside where the rules have them (person.ts). Here is how far. */
+export const beside = new WeakMap<object, { x: number; z: number }>();
+const HERE = { x: 0, z: 0 };
 /** Whom somebody is helping up: the same one the rules choose. */
 const patient = (world: World, p: Player) => (p.hold > 0 && p.role !== 'killer' && p.status === 'up' ? world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < 2.2) : undefined);
 /** Loud things, and how far off heads turn for them. */
@@ -598,7 +601,8 @@ export class Motion {
         // Did it land on somebody? Then the weapon stops at them for a moment.
         this.struck = 9;
         for (const q of mood.world?.players ?? []) {
-          const [x, z] = [q.x - p.x, q.z - p.z];
+          const off = beside.get(q) ?? HERE;
+          const [x, z] = [q.x + off.x - p.x, q.z + off.z - p.z];
           if (q !== p && q.limp > 0.6 && q.hiding < 0 && abs(q.y - p.y) < 1.6 && abs(angleBetween(p.yaw, Math.atan2(x, z))) < 1.5) this.struck = min(this.struck, hypot(x, z) / size);
         }
         if (this.struck > 2.6) this.struck = 9;
@@ -1654,7 +1658,8 @@ export class Motion {
   private rise(p: Player, mood: Mood): void {
     const { want: w, f, size } = this;
     const t = p.pose === Pose.rise ? clamp(p.poseTime / 0.36, 0, 1) : clamp(this.upFor / RISE, 0, 1);
-    const { supine } = this;
+    // Whoever was down has long rolled over to crawl, however they fell.
+    const supine = this.supine && !this.helped;
     const [s0, c0] = [sin(this.heading), cos(this.heading)];
     const seen = (x: number, y: number, z: number) => V2.set(x, y, z);
     const stand = f.waist - 0.06;
@@ -1729,7 +1734,8 @@ export class Motion {
           w[C.cr] += 0.16 * aside;
           w[C.np] -= 0.2 * aside;
         }
-        const [ax, az] = [(by.x - p.x) / size, (by.z - p.z) / size];
+        const off = beside.get(by) ?? HERE;
+        const [ax, az] = [(by.x + off.x - p.x) / size, (by.z + off.z - p.z) / size];
         const near = hypot(ax, az);
         const side = ax * c0 - az * s0;
         if (near < 1.7 && near > 0.2 && s === (side > 0 ? 0 : 1)) {
@@ -1889,7 +1895,8 @@ export class Motion {
     // Let go of, they sink back; the arm does not jump.
     if ((look as Partial<Player> | undefined)?.hold) this.friend = (look as Player).id ?? -1;
     const who = (look ?? (this.saved > 0.01 ? world?.players[this.friend] : undefined)) as Partial<Player> | undefined;
-    const near = who ? hypot(who.x! - p.x, who.z! - p.z) / this.size : 9;
+    const off = (who && beside.get(who)) ?? HERE;
+    const near = who ? hypot(who.x! + off.x - p.x, who.z! + off.z - p.z) / this.size : 9;
     this.saved += ((who?.hold && near < 1.7 ? 1 : 0) - this.saved) * ease(7, dt);
     if (this.saved > 0.01 && who) {
       const held = who.hold ?? 0;
@@ -1912,7 +1919,7 @@ export class Motion {
       w[C.cr] += 0.05 * pull + 0.14 * this.saved;
       w[C.hx] -= 0.06 * this.saved;
       w[C.np] -= 0.3 * this.saved;
-      const [ax, az] = [(who.x! - p.x) / this.size, (who.z! - p.z) / this.size];
+      const [ax, az] = [(who.x! + off.x - p.x) / this.size, (who.z! + off.z - p.z) / this.size];
       const [s0, c0] = [sin(this.heading), cos(this.heading)];
       const [side, ahead] = [ax * c0 - az * s0, ax * s0 + az * c0];
       const s = side > 0 ? 0 : 1;
@@ -2174,10 +2181,13 @@ export class Motion {
       const q = world && struckBy(world, p, undefined, reachOf(world) + 0.5);
       let [turned, lean] = [0, 0];
       if (q) {
-        const d = hypot(q.x - p.x, q.z - p.z);
-        turned = clamp(angleBetween(p.yaw, Math.atan2(q.x - p.x, q.z - p.z)), -1.2, 1.2);
+        // The rules say whether it lands, and it comes down where they are seen.
+        const off = beside.get(q) ?? HERE;
+        const [x, z] = [q.x + off.x - p.x, q.z + off.z - p.z];
+        const d = hypot(x, z);
+        turned = clamp(angleBetween(p.yaw, Math.atan2(x, z)), -1.2, 1.2);
         // Too far off: he only looks their way, or he would touch them and not hit.
-        if (d < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
+        if (hypot(q.x - p.x, q.z - p.z) < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
       }
       if (!to.on) [to.turn, to.lean] = [turned, lean / size];
       const k = 1 - exp(-20 * dt);
@@ -2396,7 +2406,8 @@ export class Motion {
     const by = this.helper(mood);
     if (this.helped && stood < 0.8 && by && !this.killer && going < 0.4 && p.carry < 0) {
       // On their feet, they hold on a moment longer, until they are steady.
-      const [ax, az] = [(by.x - this.atX) / this.size, (by.z - this.atZ) / this.size];
+      const off = beside.get(by) ?? HERE;
+      const [ax, az] = [(by.x + off.x - this.atX) / this.size, (by.z + off.z - this.atZ) / this.size];
       const [s0, c0] = [sin(p.yaw), cos(p.yaw)];
       const near = hypot(ax, az);
       if (near < 1.7 && near > 0.2) {
