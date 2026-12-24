@@ -16,6 +16,7 @@ import { capOf, keyOf, settings, type Deed } from '../settings';
 import { shapeOf } from './land';
 import { makesWay } from './surface';
 import { thrifty } from './thrift';
+import { fade } from '../fade';
 
 /** What can be lit, and where things are on screen. View gives this. */
 export interface Touchables {
@@ -559,7 +560,7 @@ export class Interact {
     const turn = k ? -angleBetween(p.aim, Math.atan2(k.x - p.x, k.z - p.z)) : 0;
     const to = d < 11 && Math.abs(turn) > 0.65 ? 1 - Math.max(0, d - 3) / 9 : 0;
     this.near += (to - this.near) * (1 - Math.exp(-6 * dt));
-    this.stalk.style.opacity = this.near < 0.02 ? '0' : String(0.25 + this.near * 0.65);
+    fade(this.stalk, this.near < 0.02 ? 0 : 0.25 + this.near * 0.65);
     if (this.near >= 0.02 && k) this.stalk.style.transform = `rotate(${turn}rad) scale(${1.1 - this.near * 0.14})`;
   }
 

@@ -14,6 +14,7 @@ import { CARD, type Ending } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
+import { fade } from './fade';
 import { knows } from './known';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
@@ -353,10 +354,10 @@ export class Hud {
     if (p.role === 'killer' && world.players.some((q) => q.hp < (this.lastHp[q.id] ?? q.hp))) this.struck = 1;
     this.lastHp = world.players.map((q) => q.hp);
     this.hurt = Math.max(0, this.hurt - dt * 0.75);
-    $('hurt').style.opacity = String(Math.min(1, this.hurt * 1.4));
-    $('from').style.opacity = String(Math.min(1, this.hurt * 2));
+    fade($('hurt'), this.hurt * 1.4);
+    fade($('from'), this.hurt * 2);
     $('hud').classList.toggle('hurting', this.hurt > 0);
-    $('from').style.transform = `rotate(${this.from}rad)`;
+    if (this.hurt > 0) $('from').style.transform = `rotate(${this.from}rad)`;
 
     const close = killer && killer !== p && p.status === 'up' && world.killerWait <= 0 ? clamp(1 - (dist(killer, p) - 4) / 16, 0, 1) : 0;
     this.near += (close - this.near) * Math.min(1, dt * 4);
@@ -364,7 +365,7 @@ export class Hud {
     // Two thumps and a rest, like a heart.
     const t = this.beat % 1;
     const thump = this.calm.matches ? 0.5 : Math.max(Math.exp(-(((t - 0.1) / 0.07) ** 2)), 0.7 * Math.exp(-(((t - 0.36) / 0.08) ** 2)));
-    $('hunted').style.opacity = String(this.near < 0.02 ? 0 : this.near * (0.55 + 0.45 * thump));
+    fade($('hunted'), this.near < 0.02 ? 0 : this.near * (0.55 + 0.45 * thump));
   }
 
   // --- What to find, and who is still around --------------------------------------------

@@ -16,6 +16,7 @@ import { capOf, type Deed } from '../settings';
 import { lush, masked } from '../sim/gimmick';
 import { ARMED, MOVED, OPENS, STANDS } from '../sim/bored';
 import { Echoes, Kind } from './echo';
+import { fade } from '../fade';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -109,8 +110,8 @@ export class Hunter {
     const listening = this.still > (awake ? HUSH : 0.1);
     this.hears = listening;
     this.level += ((listening ? 1 : 0) - this.level) * (1 - Math.exp(-(listening ? 4 : 7) * dt));
-    this.part('ears').style.opacity = (this.level * (awake ? 0.6 : 0.25)).toFixed(3);
-    this.part('rage').style.opacity = (anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0)).toFixed(3);
+    fade(this.part('ears'), this.level * (awake ? 0.6 : 0.25));
+    fade(this.part('rage'), anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0));
     this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
     this.buried(k, dt, time);
     this.listen(world, k, dt, time, awake, deaf);
@@ -126,8 +127,8 @@ export class Hunter {
     this.sulk += (bored - this.sulk) * (1 - Math.exp(-(bored > this.sulk ? 5 : 8) * dt));
     const soil = t <= 0 ? 0 : t < MOVED ? 0.6 + 0.4 * (t / MOVED) : t < OPENS ? 1 : t < STANDS ? 0.6 : (0.6 * (ARMED - t)) / (ARMED - STANDS);
     const breath = this.sulk * (0.86 + 0.14 * Math.sin(time * 3.4));
-    this.part('sulk').style.opacity = Math.max(breath, soil * 0.9).toFixed(3);
-    this.part('dark').style.opacity = (t <= 0 ? 0 : clamp(t < OPENS - 0.1 ? (t - 0.93) / 0.14 : 1 - (t - OPENS + 0.1) / 0.45, 0, 1)).toFixed(3);
+    fade(this.part('sulk'), Math.max(breath, soil * 0.9));
+    fade(this.part('dark'), t <= 0 ? 0 : clamp(t < OPENS - 0.1 ? (t - 0.93) / 0.14 : 1 - (t - OPENS + 0.1) / 0.45, 0, 1));
   }
 
   /** A step he hears, at the moment he hears it (audio/foley.ts), or one that he would hear with the sound on. */
