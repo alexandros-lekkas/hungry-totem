@@ -614,7 +614,7 @@ export class Lobby {
     if (!only) this.on.members(members, playing);
     const isle = !playing && this.plan ? this.ahead(...this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (this.host?.world.phase === 'over' && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -648,6 +648,8 @@ export class Lobby {
   }
   private total = 5;
   private keeper = 0;
+  /** As I last told everybody. Whoever waited without a place may talk with all of them once it is over. */
+  private ended = false;
 
   /** Writes the match down every now and then. */
   private keepUp(): void {
@@ -659,7 +661,8 @@ export class Lobby {
     if (pack) void this.entrust(pack);
     // A body may have become free for whoever found none.
     if (host && this.running) for (const [peer, { key, member }] of [...this.guests]) if (!this.places.has(key)) this.seatLate(peer, key, member.name);
-    if (host && String(host.away) !== String(this.away)) this.announce();
+    if (host && (String(host.away) !== String(this.away) || this.ended === this.running)) this.announce();
+    this.ended = !this.running;
     this.keeper = setTimeout(() => this.keepUp(), KEEP_EVERY) as unknown as number;
   }
 
