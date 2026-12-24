@@ -12,6 +12,7 @@ import { clamp } from '../sim/island';
 import { PERSON, Pose, angleBetween, reach } from '../sim/move';
 import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
+import { HIMSELF } from '../sim/gimmick';
 import { Acting } from './emotes';
 import type { Frame } from './outfits';
 import { WAKES } from '../sim/musket';
@@ -127,7 +128,8 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
     if (!m.look) m.act = 'search';
     return m;
   }
-  if (hunter && hunter.status === 'up' && world.killerWait <= 0) {
+  // Under water or in the leaves he is nobody's fright: their hands and eyes would point at him.
+  if (hunter && hunter.status === 'up' && world.killerWait <= 0 && (hunter.guise ?? HIMSELF) === HIMSELF) {
     const d = near(hunter);
     if (d < 13 && abs(hunter.y - p.y) < 6) {
       m.scared = clamp(1.25 - d / 11, 0, 1);
