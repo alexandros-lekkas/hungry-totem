@@ -774,6 +774,15 @@ export class SurvivorBrain implements Brain {
     return this.bots.near(this.p, far, (q) => !q.bot && q.role !== 'killer' && q.status === 'up');
   }
 
+  /** Somebody is on the way to them already, from much further off. */
+  private nearer(id: number, at: Vec2, d: number): boolean {
+    const other = this.world.players.find((q) => {
+      const mind = q !== this.p && q.status === 'up' ? this.bots.mind(q.id) : undefined;
+      return mind instanceof SurvivorBrain && mind.job?.do === 'rescue' && mind.job.who === id;
+    });
+    return !!other && dist(other, at) > d * 1.4 + 8;
+  }
+
   /** The most pressing thing to do, or nothing if the present job is fine. */
   private choose(): Job | undefined {
     const { p, bots, world, job } = this;
@@ -787,7 +796,7 @@ export class SurvivorBrain implements Brain {
       const d = dist(p, at);
       // Nobody comes for a traitor who was found out, and nobody walks back into the arms of the killer.
       if ((q.caught && !traitor) || (this.now - this.hurt < 9 && d > 4)) continue;
-      if (doing === 'rescue' || q.heldBy >= 0 || q.bleed < d / 5.5 + 4 || d > 200 || !this.allowed(`rescue${id}`) || bots.claimed(`rescue${id}`, p.id)) continue;
+      if (doing === 'rescue' || q.heldBy >= 0 || q.bleed < d / 5.5 + 4 || d > 200 || !this.allowed(`rescue${id}`) || (bots.claimed(`rescue${id}`, p.id) && !this.nearer(id, at, d))) continue;
       if (traitor && !this.witness() && bots.chance(0.9)) {
         this.ban(`rescue${id}`, 10);
         continue;
@@ -1221,6 +1230,7 @@ export class SurvivorBrain implements Brain {
     const q = world.players[job.who];
     const at = this.fallen.get(job.who);
     if (!at || q.status !== 'down' || q.heldBy >= 0) return false;
+    if (bots.claimed(`rescue${job.who}`, p.id) && !this.nearer(job.who, at, dist(p, at))) return false;
     bots.claim(`rescue${job.who}`, p.id, 2);
     if (p.carry >= 0 && dist(p, at) < 6) o.press.push('drop');
     const t = this.guess();

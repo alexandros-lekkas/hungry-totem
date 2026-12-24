@@ -37,8 +37,8 @@ class Page {
 const told = (world: World, me: number): World => ({ ...world, players: world.players.map((p) => (p.id === me ? p : { ...p, role: p.role === 'traitor' ? 'survivor' : p.role, trick: undefined as unknown as number, deal: undefined as unknown as number })), items: world.items.map((i) => ({ ...i, thrower: undefined as unknown as number })) });
 
 it('tells a whole match from two pages, small enough and without a name', () => {
-  const game = new Game(['Anna', 'Bert', 'Cleo', 'Dirk', 'Edda'].map((name, look) => ({ name, bot: true, look, wants: look === 3 ? 'killer' as const : 'survivor' as const })), 4);
-  const bots = new Bots(game, 4), { world } = game;
+  const game = new Game(['Anna', 'Bert', 'Cleo', 'Dirk', 'Edda'].map((name, look) => ({ name, bot: true, look, wants: look === 3 ? 'killer' as const : 'survivor' as const })), 9);
+  const bots = new Bots(game, 9), { world } = game;
   for (const i of [0, 1]) world.players[i].bot = false;
   const host = new Diary(), guest = new Diary(), [a, b] = [new Page('hosthost'), new Page('guestguest')];
   host.begin(world, 0, { match: 77, people: 2, host: true });
