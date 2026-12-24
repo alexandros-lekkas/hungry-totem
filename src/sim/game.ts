@@ -16,7 +16,7 @@ import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
-import { Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
+import { NEXT_BLOW, Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, hurlFar, hurls } from './offer';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -789,7 +789,7 @@ export class Game {
           this.eager.set(p.id, 0.3);
         } else if (p.role === 'killer') {
           p.windup = STRIKE;
-          p.cooldown = 1.1;
+          p.cooldown = NEXT_BLOW;
           this.sound('swing', p);
         } else this.jab(p);
       }

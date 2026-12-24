@@ -5,7 +5,7 @@ import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
 import { masked } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
-import { STRIKE, mayStrike } from '../sim/prowl';
+import { STRIKE, Stride, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
@@ -536,6 +536,7 @@ export class GuestSession implements Session {
   /** Where the host says that I began to tumble. */
   private fell?: Moment;
   private pending: PackedInput[] = [];
+  private stride = new Stride();
   private ticks = 0;
   private frames = new Map<number, Frame>();
   /** The newest news as it was sent, and what was made of it. */
@@ -592,6 +593,7 @@ export class GuestSession implements Session {
     const input = unpackInput(keys);
     movePlayer(self, input, TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
     light(this.newest, self, input);
+    this.stride.step(this.newest, self, input.act, keys[0]);
     // What others do to me, as far as I can see them: pulling me along, or being in the way. They themselves stay where they are.
     const { players } = this.newest;
     if (self.heldBy >= 0 && self.status === 'up' && players[self.heldBy]) dragged(self, players[self.heldBy], TICK);
@@ -670,6 +672,7 @@ export class GuestSession implements Session {
     const { x, y, z } = this.self;
     Object.assign(this.self, structuredClone(world.players[this.me]));
     this.pending = this.pending.filter(([seq]) => seq > snap.ack);
+    this.stride.told(this.self, snap.ack);
     this.rolling = this.roll();
     setMovable(looseSolids(world));
     this.pending.forEach((keys, i) => {

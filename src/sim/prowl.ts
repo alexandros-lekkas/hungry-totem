@@ -2,7 +2,7 @@
  * What is special about playing the killer: he wakes by the fire, listens, and pays for a blow that misses.
  * Pure logic. game.ts asks here; render/hunter.ts draws what he hears.
  */
-import { IN_BOAT, KILLER_WAIT, isPart, type Player, type World } from './game';
+import { IN_BOAT, KILLER_WAIT, TICK, isPart, type Player, type World } from './game';
 import { masked } from './gimmick';
 import { cos, sin } from './exact';
 import { dist } from './island';
@@ -12,8 +12,13 @@ import { barred } from './vaults';
 
 /** A miss: this much longer until the next blow, and heavy feet meanwhile. */
 export const MISS = 0.6;
+/** From one key that strikes to the next. */
+export const NEXT_BLOW = 1.1;
 /** After a hit he stops to enjoy it, and they get a head start. */
 const RELISH = 1.1;
+/** His pace meanwhile, and what a blow on the run adds to it. */
+const HEAVY_FEET = 0.55;
+const LUNGE = 0.25;
 /** Knocked over, he lies there at least this long. Jumping gets him up sooner by this much a time. */
 const FLOORED = 1;
 const SCRAMBLE = 0.2;
@@ -66,10 +71,10 @@ export class Prowl {
   /** His speed against what is usual. */
   private pace(w: World, p: Player): number {
     if (waking(w) && !p.bot) return 0.3 + 0.4 * (1 - w.killerWait / KILLER_WAIT);
-    if (this.slow > 0) return 0.55;
+    if (this.slow > 0) return HEAVY_FEET;
     if (p.bot) return 1;
     // A person's blow carries him forward, and late in the match he keeps up with whoever runs.
-    return (p.windup > 0 && p.speed > 3 ? 1.25 : 1) + (masked(p) ? 0 : 0.05 * anger(w));
+    return (p.windup > 0 && p.speed > 3 ? 1 + LUNGE : 1) + (masked(p) ? 0 : 0.05 * anger(w));
   }
 
   landed(p: Player): void {
@@ -83,6 +88,54 @@ export class Prowl {
 
   scramble(p: Player): void {
     p.limp = Math.min(p.limp, Math.max(p.limp - SCRAMBLE, FLOORED - this.floored, 0.06));
+  }
+}
+
+/**
+ * What his own blow does to his pace, for a guest who plays him. The host's word of it comes a round trip late, and until then his own
+ * screen would run on as before and be pulled back. It starts again from each word of the host, and only ever touches `load`.
+ * Everything is counted in keys, one a tick: seconds are rounded on their way here.
+ */
+export class Stride {
+  /** The keys at which the blow falls, after which he may strike again, from which his feet are light again, and which last asked for a blow. */
+  private falls = 0;
+  private ready = 0;
+  private until = 0;
+  private asked = -99;
+  private usual = 1;
+  private on = false;
+
+  /** The host's word on how he was after the key `at`. */
+  told(p: Player, at: number): void {
+    const { load = 1, windup, cooldown } = p;
+    const slow = Math.abs(load - HEAVY_FEET) < 0.001;
+    const rest = NEXT_BLOW - STRIKE;
+    // One tick before it falls there is so little left that it arrives as nothing. With a stun it is the hook, which has no weight.
+    const due = p.stun <= 0 && (windup > 0 || (windup === 0 && !slow && Math.abs(cooldown - rest) < 0.006));
+    this.falls = due ? at + Math.round(windup / TICK) + 1 : 0;
+    this.ready = at + Math.round(cooldown / TICK);
+    // A blow leaves this much of the wait, and a miss adds to it: so it tells which of the two it was, and how long ago.
+    if (!slow) this.until = 0;
+    else if (!due && cooldown > 0) this.until = at + (cooldown > rest + 0.01 ? Math.round((cooldown - rest) / TICK) : Math.round((cooldown - rest + RELISH) / TICK) - 1);
+    this.on = due || this.until > 0;
+    if (!slow && !due) this.usual = load;
+  }
+
+  /** One key further, after `movePlayer`, in the order of game.ts. */
+  step(w: Pick<World, 'phase' | 'killerWait'>, p: Player, act: boolean, at: number): void {
+    if (p.role !== 'killer' || p.bot) return;
+    if (act) this.asked = at;
+    // Pressed a moment too early, it comes as soon as it can.
+    if (at >= this.asked && at - this.asked < 9 && at > this.ready && mayStrike(w as World, { ...p, cooldown: 0, windup: 0 })) {
+      this.falls = at + Math.round(STRIKE / TICK);
+      this.ready = at + Math.round(NEXT_BLOW / TICK) - 1;
+    }
+    // Hit or missed, his feet are heavy at least this long. The host says which before it is over.
+    if (at === this.falls) this.until = at + Math.round(MISS / TICK) - 1;
+    const was = this.on;
+    this.on = at < this.falls || at < this.until;
+    if (this.on) p.load = at < this.until ? HEAVY_FEET : this.usual + (p.speed > 3 ? LUNGE : 0);
+    else if (was) p.load = this.usual;
   }
 }
 
