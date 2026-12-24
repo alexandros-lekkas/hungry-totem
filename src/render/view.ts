@@ -113,12 +113,26 @@ export class View {
   private fog = new THREE.FogExp2(NIGHT, 0.02);
   private lights: THREE.PointLight[] = [];
   private land = new Land();
-  private sea = new Sea();
   readonly creatures = new Creatures();
   private sky = makeSky();
-  private boat = makeBoat();
   private people: Person[] = [];
-  private guises = new Guises();
+  /** Only a match needs these three. They are made with the island, or the buttons of the menu would wait for them. */
+  private made: { sea?: Sea; boat?: THREE.Group; guises?: Guises } = {};
+  private get sea(): Sea {
+    if (!this.made.sea) this.scene.add((this.made.sea = new Sea()).mesh);
+    return this.made.sea;
+  }
+  private get boat(): THREE.Group {
+    if (!this.made.boat) {
+      this.made.boat = makeBoat();
+      this.made.boat.rotation.order = 'YXZ';
+      this.scene.add(this.made.boat);
+    }
+    return this.made.boat;
+  }
+  private get guises(): Guises {
+    return (this.made.guises ??= new Guises());
+  }
   private lanterns: THREE.Object3D[] = [];
   private items: THREE.Object3D[] = [];
   private props: THREE.Mesh[] = [];
@@ -207,10 +221,9 @@ export class View {
     this.moon.shadow.bias = -0.0005;
     this.moon.shadow.normalBias = 0.05;
     Object.assign(this.moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
-    this.boat.rotation.order = 'YXZ';
     this.stare.renderOrder = 4;
     thriftyScene(this.scene);
-    this.scene.add(this.stare, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.sea.mesh, this.match, this.boat, this.effects.mesh, this.creatures.root, this.clues.root);
+    this.scene.add(this.stare, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root);
     // The number of lights never changes, because that would rebuild every shader.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
       const light = new THREE.PointLight(WARM, 0, 7.5, 1.7);
@@ -218,7 +231,7 @@ export class View {
       this.scene.add(light);
     }
     // Whoever I am, and who sits at the fire behind the menu (stage.ts).
-    sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]);
+    setTimeout(() => sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]));
     this.fit = new Fit(this.renderer, this.moon, this.post, canvas);
     this.resize();
     canvas.addEventListener('webglcontextlost', () => this.land.forget());
@@ -281,6 +294,12 @@ export class View {
   }
 
   private *pieces(): Generator<void | Promise<void>, void> {
+    void this.sea;
+    yield;
+    void this.boat;
+    yield;
+    void this.guises;
+    yield;
     yield* this.land.raise();
     yield;
     yield* paintFoam();
