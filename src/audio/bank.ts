@@ -239,6 +239,21 @@ export const BANK: Record<string, Recipe> = {
     mix(x, strike(jitter(rng, tin), 0.2, 0.0002), 0.32, 1.2);
     return mix(x, thump(190, 84, 0.1), 0.32, 1);
   } },
+  // The spring of the projector: tick, and a little lower, tock. Dry and small, with the box of the machine round it.
+  'spring-tick': { lufs: -27, takes: 2, near: 5, far: 26, make: (rng, k) => {
+    const x = blank(0.14);
+    const low = k ? 0.8 : 1;
+    mix(x, strike(jitter(rng, [[2150 * low, 1, 0.012], [3600 * low, 0.5, 0.008], [880 * low, 0.8, 0.03]], 0.02), 0.1, 0.0002), 0, 1);
+    mix(x, strike(jitter(rng, [[430 * low, 1, 0.045]], 0.02), 0.1, 0.0006), 0.002, 0.8);
+    return mix(x, strike(jitter(rng, [[2900 * low, 1, 0.006]], 0.02), 0.05, 0.0002), 0.028, 0.35);
+  } },
+  // It has run down. Six plates of brass sink back into the board, one after the other, and something heavy shuts behind them.
+  'spring-end': { lufs: -22, near: 5, far: 26, make: (rng) => {
+    const x = blank(1);
+    for (let i = 0; i < 6; i++) mix(x, strike(jitter(rng, [[520 - i * 22, 1, 0.07], [1240 - i * 50, 0.5, 0.04], [2300, 0.2, 0.02]], 0.03), 0.2, 0.0006), 0.05 * i + rng() * 0.012, 0.6);
+    mix(x, shape(filter(hiss(0.34, rng), 'band', line([0, 900], [0.34, 300]), 1.4), swell(0.1, 0.34, 1)), 0, 0.3);
+    return mix(x, thump(118, 56, 0.2), 0.36, 1.1);
+  } },
   latch: { lufs: -23, takes: 2, near: 4, far: 26, make: (rng) => {
     // The same, and behind it something heavy falls into place.
     const x = blank(0.9);

@@ -15,6 +15,7 @@ import { worksAt, gateAt, inVain } from './sim/vaults';
 import { PLAIN } from './render/quality';
 import { GunSound } from './audio/musket';
 import { KegSound } from './audio/powder';
+import { SpringSound } from './audio/spring';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
 const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. No feet.', 'Somebody? Anybody? Meat?', 'Left a bit. No. Forget it.', 'La la la. Bones.', 'My nose itches. I have no hands.', 'Nobody ever visits...', 'Seven. Eight. Lost count.', 'What a lovely night to be a rock.', 'Mmm. Hungry.', 'Hello?', 'So hungry...', 'Coconut. Coconut. Fish.', 'Who is there?', 'Bored. Bored. Bored.', 'I smell you...'];
@@ -674,12 +675,14 @@ export class Sound {
 
   private gun = new GunSound();
   private kegs = new KegSound();
+  private spring = new SpringSound();
 
   /** Things that happen once. */
   private moments(dt: number, world: World, me: Player): void {
     const mix = this.mix!;
     this.gun.update(mix, world, me);
     if (world.kegs) this.kegs.update(mix, world, dt);
+    if (world.vaults && world.phase === 'play') this.spring.update(mix, world, me);
     if (this.wasWaiting && world.phase === 'play' && world.killerWait <= 0) { this.wasWaiting = false; this.sting('loosed'); }
     if (me.hp < this.hp && me.status === 'up' && this.status === 'up') this.sting('hurt', 0.6); // After the hole that the blow cuts, or nobody hears it.
     this.hp = me.hp;
