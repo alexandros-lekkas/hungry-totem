@@ -74,6 +74,8 @@ export interface Mood {
   act?: 'talk' | 'win' | 'lose' | 'search';
   /** What they look at made a noise just now: heads turn at once. */
   start?: boolean;
+  /** Has their picture taken: nobody looks at their feet meanwhile. */
+  posed?: boolean;
   /** The killer in front of them has his weapon up. */
   duck?: boolean;
   /** The person in these hands is lying down. */
@@ -92,6 +94,9 @@ export interface Mood {
   /** The face they make, whatever else goes on (show.ts). */
   face?: FeelingName;
 }
+
+/** A replay knows what is coming: the face somebody makes right now, by their place (reel/cut.ts). Never in a match. */
+export interface Filmed extends World { feels?: Partial<Record<number, FeelingName>> }
 
 const moods = new WeakMap<Player, Mood>();
 /** Whoever helps somebody up is drawn a little beside where the rules have them (person.ts). Here is how far. */
@@ -116,6 +121,7 @@ export function moodOf(world: World, p: Player, talking: boolean): Mood {
   m.scared = 0;
   m.look = m.act = m.loud = m.start = m.duck = undefined;
   m.world = world;
+  m.face = (world as Filmed).feels?.[p.id];
   m.own = false;
   m.tend = p.status === 'down' ? world.players.find((q) => patient(world, q) === p) : patient(world, p);
   m.lifting = world.players[p.grip - PERSON]?.status === 'down';
@@ -372,6 +378,9 @@ const AID = 1.8;
 
 /** Seconds it takes to get up from the ground. */
 export const RISE = 1.1;
+
+/** The lens, for `mood.look`: that takes the feet of whoever is looked at, so it is given a face's height lower, or everybody would look over it. `down`: how far the ground is moved. */
+export const lensFor = (down: number, killer: boolean): number => -down - (killer ? 1.1 : 1.3);
 
 export class Motion {
   /** The finished pose. */
@@ -706,7 +715,7 @@ export class Motion {
     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
     else if (!grounded && this.air > 0.03) mode = 'air';
     this.acting.follow(p, dt);
-    mood.jolt = this.killer ? undefined : this.startle.update(p, mood.world, dt);
+    mood.jolt = this.killer ? undefined : this.startle.update(p, mood.world, dt, !!mood.world && mood.face === 'scream');
     if (mode === 'ground') mode = mood.bench ? 'bench' : Acting.whole(p) || mode;
 
     const was = this.body;
@@ -2704,7 +2713,7 @@ export class Motion {
       if (p.lantern) this.lamp(p, lead, beatUp);
       return 'talk';
     }
-    const lift = first || flying ? 0 : this.habit(p, time, dt);
+    const lift = first || flying || mood.posed ? 0 : this.habit(p, time, dt);
     if (p.lantern && !first) {
       this.lamp(p, lead, beatUp, lift);
       // Waiting, the arm gets tired and sinks, and sways a little.
@@ -2725,6 +2734,7 @@ export class Motion {
     if (!what) return busy;
     const { t, much } = startle;
     const n = f.neck;
+    const stays = (from: number, to: number) => (startle.hold ? 1 : 1 - step(from, to, t));
     const still = 1 - 0.7 * going;
     const arms = p.carry < 0 && busy !== 'punch' && busy !== 'throw';
     const put = (s: number, k: number, out: number, up: number, ahead: number, elbow: number) => {
@@ -2754,7 +2764,7 @@ export class Motion {
       put(1, up, 0.6, n + 0.26, 0.2, 1.3);
     } else if (what === 'no') {
       // Both hands to the head, and the lantern beside it lights the face.
-      const k = step(0, 0.2, t) * (1 - step(1.35, 1.7, t)) * much;
+      const k = step(0, 0.2, t) * stays(1.35, 1.7) * much;
       const shake = sin(t * 9) * step(0.35, 0.6, t);
       w[C.hy] -= 0.1 * k * still;
       w[C.hz] -= 0.05 * k * still;
@@ -2764,21 +2774,56 @@ export class Motion {
       for (const s of [0, 1]) put(s, k, s && p.lantern ? 0.2 : 0.15, n + 0.2, 0.09, 2);
     } else if (what === 'cheer') {
       // Two jumps, a fist and the light up each time.
-      const k = step(0, 0.12, t) * (1 - step(1.25, 1.6, t)) * much;
+      const k = step(0, 0.12, t) * stays(1.25, 1.6) * much;
       const beat = max(0, sin((t - 0.06) * PI * 1.75));
       const pump = step(0.05, 0.8, beat);
-      this.leap = 0.13 * beat * (1 - step(1.15, 1.2, t)) * still * k;
+      this.leap = 0.13 * beat * stays(1.15, 1.2) * still * k;
       w[C.hy] -= 0.09 * (1 - beat) * k * still;
       w[C.cp] -= 0.16 * pump * k;
       w[C.np] -= 0.22 * pump * k;
       put(0, k, 0.3, n + lerp(0.08, 0.5, pump), 0.1, 1);
       put(1, k, 0.42, n + lerp(-0.05, 0.52, pump), 0.14, 1);
+    } else if (what === 'rub') {
+      // Both hands on what the boar found, bent forward, and the head goes round.
+      const k = step(0, 0.3, t) * much;
+      w[C.cp] += 0.34 * k;
+      w[C.np] -= 0.2 * k;
+      w[C.nr] += 0.2 * sin(t * 2.6) * k;
+      w[C.hz] += 0.05 * k;
+      for (const s of [0, 1]) put(s, k, 0.19 + 0.03 * sin(t * 8 + s * 3), f.waist - 0.04 + 0.05 * sin(t * 8 + s * 3), -0.2, 1.5);
+    } else if (what === 'stiff') {
+      // Straight as a post, and only the knees give him away.
+      const k = step(0, 0.15, t) * much;
+      w[C.cp] -= 0.07 * k;
+      w[C.hx] += 0.006 * sin(t * 41) * k;
+      w[C.nr] += 0.012 * sin(t * 37) * k;
+      for (const s of [0, 1]) put(s, k, f.shoulder[0] + 0.05, f.waist - 0.12, 0.02, 0.1);
+    } else if (what === 'hang') {
+      // Somebody has him by the wrist, and pulls.
+      const k = step(0, 0.25, t) * much;
+      const tug = max(0, sin(t * 3.4));
+      w[C.cr] -= (0.16 + 0.05 * tug) * k;
+      w[C.nr] += 0.2 * k;
+      w[C.hx] -= 0.04 * k;
+      put(0, k, 0.36, n + 0.52 + 0.05 * tug, 0.06, 0.1);
+      put(1, k, 0.3, f.waist - 0.16, 0.1, 0.2);
+    } else if (what === 'sorry') {
+      const k = step(0, 0.25, t) * much;
+      w[C.nr] += 0.16 * k;
+      w[C.cp] += 0.06 * k;
+      put(1, k, 0.16, n + 0.12 + 0.015 * sin(t * 9), -0.12, 2);
+      put(0, k, 0.42, n - 0.36, 0.3, 0.6);
+      if (arms) this.acting.palm(0, k);
+    } else if (what === 'up') {
+      const k = step(0, 0.16, t) * much;
+      w[C.cp] -= 0.08 * k;
+      for (const s of [0, 1]) { put(s, k, 0.46, n + 0.2 + 0.012 * sin(t * 23 + s), 0.12, 0.9); if (arms) this.acting.show(s, k); }
     } else {
       // The light swings round to the boat at arm's length and stays there, the other hand asks: who did that?
-      const k = step(0, 0.18, t) * (1 - step(1.55, 1.9, t)) * much;
+      const k = step(0, 0.18, t) * stays(1.55, 1.9) * much;
       const swing = step(0.12, 0.6, t);
       const shrug = 0.5 + 0.5 * sin(t * 7.5);
-      const side = angleBetween(p.yaw, Math.atan2(BOAT.x - p.x, BOAT.z - p.z));
+      const side = startle.hold ? 0 : angleBetween(p.yaw, Math.atan2(BOAT.x - p.x, BOAT.z - p.z));
       const way = lerp(side > 0 ? -1.3 : 0.4, clamp(side, -1.9, 1.1), swing);
       w[C.nw] = lerp(w[C.nw], clamp(side, -0.9, 0.9) * swing + 0.3 * sin(t * 6) * step(0.8, 1, t), k);
       w[C.cw] += 0.5 * clamp(side, -1, 1) * swing * k;

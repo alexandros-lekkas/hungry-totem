@@ -46,7 +46,10 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
   /** What this person has been in, and not whoever had their place before. */
   const of = (i: number) => (t.people[i].since ? every.filter((m) => m.at >= t.time(t.people[i].since)) : every);
 
-  /** Something to show at this look, with these people in it. */
+  /** What a card says must be there to be seen: a film from further away than this, in seconds, is none. */
+  const NEAR = 2.5;
+  const NONE: Award['film'] = { kind: 'part', at: 0, from: 0, to: 0, who: [] };
+  /** Something to show at this look, with these people in it. Without one the card goes. */
   const scene = (k: number, who: number[], kind: Kind = 'part', dead = false): Award['film'] => {
     // Everybody has to be there to be seen: the nearest moment that will do.
     const good = (j: number) => j >= t.people[who[0]].since && free(j - looks(2.3), j + looks(1.8)) && (t.people[who[0]].status[j] === 'ghost') === dead && t.people[who[0]].status[j] !== 'escaped' && t.people[who[0]].hiding[j] < 0;
@@ -55,17 +58,13 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
       if (good(at - d)) { at -= d; break; }
       if (good(at + d)) { at += d; break; }
     }
+    if (!good(at) || Math.abs(at - k) > looks(NEAR)) return NONE;
     return { kind, at: t.time(at), from: t.time(at - looks(2.3)), to: t.time(at + looks(1.8)), who: who.filter((i) => i >= 0) };
   };
   /** The best moment the reel has found with this person in the first place, or one of these kinds. */
   const best = (i: number, kinds: Kind[], near = -1, lead = true): Award['film'] | undefined => {
     const m = of(i).filter((o) => kinds.includes(o.kind) && (lead ? o.who[0] === i : o.who.includes(i)) && (near < 0 || Math.abs(o.at - t.time(near)) < 3)).sort((a, b) => b.score - a.score)[0];
     return m && { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who };
-  };
-  /** A number says little by itself: then whatever was most worth seeing of this person. */
-  const lively = (i: number, k: number): Award['film'] => {
-    const m = of(i).filter((o) => o.who.slice(0, 2).includes(i) && o.kind !== 'part' && o.kind !== 'away' && o.kind !== 'left').sort((a, b) => b.score + (b.who[0] === i ? 2 : 0) - a.score - (a.who[0] === i ? 2 : 0))[0];
-    return m ? { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } : scene(k, [i]);
   };
   /** The boat leaves. These seconds are still to come when the host looks, so nobody can find them yet. */
   const sails = (kind: 'away' | 'left', who: number[]): Award['film'] => ({ kind, at: t.time(end), from: t.time(end), to: t.time(end) + 3.2, who });
@@ -139,8 +138,8 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
         const run = longest((k) => awake(k) && q.status[k] === 'up' && q.hiding[k] < 0 && gap(k, j) < 11 && p.speed[k] > 2 && q.speed[k] > 2);
         if (run.long > looks(9)) give('trainer', i, secs(run.long), scale(secs(run.long), 8, 40), best(j, ['escape', 'hidden'], run.mid) ?? scene(run.mid, [j, i]), j);
       });
-      if (away) give('waved', i, away, 1.5 + Math.min(1, away / crew.length) * 6, best(i, ['last', 'escape', 'hidden'], -1, false) ?? lively(i, end - 20));
-      give('hike', i, Math.round(walked / 10) * 10, scale(walked, 500, 2200) * 0.6, lively(i, middle));
+      if (away) give('waved', i, away, 1.5 + Math.min(1, away / crew.length) * 6, sails('away', others.filter((j) => t.people[j].status[t.over] === 'escaped')));
+      give('hike', i, Math.round(walked / 10) * 10, scale(walked, 500, 2200) * 0.6, scene(longest((k) => awake(k) && p.speed[k] > 2 && p.limp[k] <= 0).mid, [i]));
       continue;
     }
 
@@ -166,7 +165,7 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
       }
     });
     const loyal = p.role === 'survivor';
-    if (far > 30) give('porter', i, Math.round(far / 5) * 5, scale(far, 40, 330), scene(loadAt || middle, [i]));
+    if (far > 30) give('porter', i, Math.round(far / 5) * 5, scale(far, 40, 330), loadAt ? scene(loadAt, [i]) : NONE);
     if (fitted > 1) give('engineer', i, fitted, 3.5 + fitted * 1.6, scene(fitAt, [i]));
     if (dropped > 1) give('butter', i, dropped, scale(dropped, 0, 5), scene(dropAt, [i]), -1, what);
     if (robbed) give('thief', i, robbed, 8, best(i, ['theft']) ?? scene(robAt, [i]), -1, stolen);
@@ -176,8 +175,14 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
     let snackAt = 0;
     for (let k = since + 1; k < end; k++) if (p.food[k] > p.food[k - 1]) { snacks += p.food[k] - p.food[k - 1]; snackAt = k; }
     if (snacks > 2) give('picnic', i, snacks, scale(snacks, 2, 11), scene(snackAt, [i]));
-    const seen = PLACES.filter((q) => { for (let k = since; k < end; k += 5) if (Math.hypot(p.x[k] - q.x, p.z[k] - q.z) < q.flat + 3) return true; return false; }).length;
-    if (seen > 3) give('tourist', i, seen, scale(seen, 3, 11), lively(i, Math.floor(end * 0.4)));
+    let [seen, sight] = [0, 0];
+    for (const q of PLACES) for (let k = since; k < end; k += 5) if (Math.hypot(p.x[k] - q.x, p.z[k] - q.z) < q.flat + 3) {
+      seen++;
+      // On foot, and he is not about: then the place is what there is to see.
+      if (mostly(k) && p.speed[k] > 1 && (K < 0 || gap(k, K) > 15)) sight = k;
+      break;
+    }
+    if (seen > 3) give('tourist', i, seen, scale(seen, 3, 11), sight ? scene(sight, [i]) : NONE);
 
     // Friends
     await pause?.();
@@ -273,7 +278,7 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
         const early = secs(end - j);
         const first = others.every((o) => t.people[o].status[last] !== 'escaped' || (() => { let m = end - 1; while (m > 0 && Math.hypot(t.people[o].x[m] - BOAT.x, t.people[o].z[m] - BOAT.z) < 9) m--; return m >= j; })());
         if (early < 9) give('late', i, Math.max(1, early), 9 - early * 0.55, best(i, ['last']) ?? scene(j, [i]));
-        else if (early > 25 && first) give('packed', i, early, scale(early, 15, 70) * 0.7, lively(i, j));
+        else if (early > 25 && first) give('packed', i, early, scale(early, 15, 70) * 0.7, scene(j + looks(6), [i]));
         const gone = t.people.filter((q) => q.status[last] === 'escaped').length;
         if (loyal && gone === 1 && t.people.filter((q) => q.role === 'survivor').length > 2) give('solo', i, 1, 7.5, sails('away', [i]));
       } else if (loyal && t.people.some((q) => q.status[last] === 'escaped')) {

@@ -33,6 +33,9 @@ const TURN = new THREE.Quaternion();
 const E = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(E.set(x, y, z, 'YXZ'));
 
+/** From the middle of the fist to the tip of the finger, less what lies over the lips. */
+const FINGER = 0.11;
+
 export class Acting {
   /** Which one, and for how long. */
   now = 0;
@@ -41,6 +44,8 @@ export class Acting {
   readonly signs: (Sign | undefined)[] = [undefined, undefined];
   private spare: Sign[] = [];
   private arm: number;
+  /** Where the mouth is, from the head's bone: on every body somewhere else (faces.ts). */
+  mouth?: () => { y: number; z: number };
   private seed = Math.random() * 9;
 
   constructor(private f: Frame, private key: string, private killer: boolean) {
@@ -63,6 +68,11 @@ export class Acting {
   /** An open hand, palm up, whatever else they do. */
   palm(side: number, much: number): void {
     this.say(side, 'open', [0.8, 0.15, 0.6], [0, -1, 0.2], 0.1, much);
+  }
+
+  /** An open hand that shows its palm to whoever stands before them. */
+  show(side: number, much: number): void {
+    this.say(side, 'open', [0.1, 1, 0.05], [0, 0.05, -1], 0.05, much);
   }
 
   private say(side: number, kind: SignKind, ahead: [number, number, number], back: [number, number, number], curl = 0, much = 1): void {
@@ -213,13 +223,15 @@ export class Acting {
     }
   }
 
-  /** A fist just under the mouth, wherever the head has gone. */
+  /** A fist under the mouth, its finger across the lips, wherever the head has gone. */
   private lips(b: Stagehand, s: number, turn: number): void {
     const { f, killer } = this;
     const w = b.want;
     const far = killer ? 0.32 : 0.3;
     turnOf(TURN, w[C.np], turn, w[C.nr]);
-    const at = new THREE.Vector3((s ? -1 : 1) * 0.035, killer ? -0.13 : -0.085, far).applyQuaternion(TURN);
+    const mouth = this.mouth?.();
+    // The point below is an eighth of a metre over the bone the mouth is measured from.
+    const at = new THREE.Vector3((s ? -1 : 1) * (mouth ? 0.015 : 0.035), killer ? -0.13 : mouth ? mouth.y - 0.12 - FINGER : -0.085, mouth ? mouth.z + 0.13 : far).applyQuaternion(TURN);
     // The neck, from the hips up.
     const up = f.neck - f.waist - 0.06;
     turnOf(INV, w[C.hp], w[C.hw], w[C.hr]);

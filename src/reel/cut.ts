@@ -5,6 +5,8 @@ import { BOAT, DECOR, PIER, SIZE, clamp, landHeight, pavedAt, smooth, solidsAt, 
 import { Emote } from '../sim/emotes';
 import { Pose, heightOf } from '../sim/move';
 import { masked } from '../sim/gimmick';
+import type { FeelingName } from '../render/faces';
+import type { Filmed } from '../render/motion';
 import { beastAt } from '../sim/twists/beast';
 import type { Kind, Moment } from './moments';
 import type { Around, Sight, V } from './sight';
@@ -14,9 +16,19 @@ import type { Shot, Tape } from './tape';
 export interface Look { from: V; to: V; fov: number }
 
 /** How fast time runs around the moment itself: from, to, speed. */
-const SLOW: Partial<Record<Kind, [number, number, number]>> = {
+/** story-pick's new kinds, until moments.ts knows them. */
+type Soon = 'dodge' | 'bump' | 'blast' | 'panic' | 'scream';
+const SLOW: Partial<Record<Kind | Soon, [number, number, number]>> = {
   down: [-0.12, 0.42, 0.28], hit: [-0.12, 0.42, 0.28], sea: [-0.1, 0.5, 0.3], floored: [-0.12, 0.42, 0.28], oops: [-0.12, 0.42, 0.3], hook: [-0.1, 0.5, 0.3], theft: [-0.1, 0.35, 0.4],
-  escape: [-0.3, 0.35, 0.4], hidden: [-0.3, 0.35, 0.5], fall: [-0.35, 0.15, 0.35], snare: [-0.1, 0.3, 0.35], unmasked: [-0.1, 0.4, 0.3], last: [-0.2, 0.3, 0.45], rescue: [-0.1, 0.35, 0.45], face: [-0.1, 0.45, 0.35], boar: [-0.14, 0.5, 0.3],
+  escape: [-0.22, 0.28, 0.33], hidden: [-0.22, 0.28, 0.33], fall: [-0.35, 0.15, 0.35], snare: [-0.1, 0.3, 0.35], unmasked: [-0.1, 0.4, 0.3], last: [-0.2, 0.3, 0.45], rescue: [-0.1, 0.35, 0.45], face: [-0.1, 0.45, 0.35], boar: [-0.14, 0.5, 0.3],
+  dodge: [-0.2, 0.3, 0.33], panic: [-0.2, 0.3, 0.33], bump: [-0.08, 0.35, 0.33], blast: [-0.08, 0.45, 0.3],
+};
+/** Who of them makes which face, from when to when. The body goes along with a scream. */
+const FEELS: Partial<Record<Kind | Soon, [who: number, face: FeelingName, from: number, to: number][]>> = {
+  escape: [[0, 'scream', -0.3, 1]], last: [[0, 'scream', -0.4, 0.6]], hidden: [[0, 'afraid', -1.2, 0.8]], face: [[0, 'scream', 0.15, 1.7]],
+  boar: [[0, 'scream', -0.5, 1.2]], fall: [[0, 'scream', -0.9, 0.2]], sea: [[0, 'scream', -0.05, 0.9]], hook: [[0, 'scream', -0.1, 1.2]], snare: [[0, 'scream', 0, 1]],
+  dodge: [[0, 'scream', -0.2, 1.2]], panic: [[0, 'scream', -1, 1.5], [2, 'scream', -0.8, 1.5]], blast: [[0, 'scream', -0.05, 1.2]], scream: [[0, 'scream', -0.05, 1.3]], bump: [[0, 'pain', 0, 0.5], [1, 'pain', 0, 0.5]],
+  oops: [[0, 'scream', -0.05, 0.6], [1, 'shock', 0.15, 1.5]], floored: [[1, 'joy', 0.3, 1.5]],
 };
 const speedAt = (m: Moment, t: number): number => {
   const slow = SLOW[m.kind];
@@ -166,6 +178,8 @@ export class Piece {
       });
       for (const [i, n] of this.aboard) Object.assign(world.players[i], this.inBoat(i, t), { status: 'up', vx: 0, vy: 0, vz: 0, speed: 0, grounded: true, limp: 0, hiding: -1, carry: -1, grip: -1, heldBy: -1, pose: Pose.stand, emote: n % 2 ? 0 : Emote.wave });
     }
+    const { kind, at: when, who } = this.moment;
+    (world as Filmed).feels = Object.fromEntries((FEELS[kind] ?? []).flatMap(([n, face, from, to]) => (who[n] !== undefined && world.players[who[n]]?.role !== 'killer' && t >= when + from && t < when + to ? [[who[n], face]] : [])));
     // Wait for me!
     const last = world.players[this.moment.who[0]];
     if (this.moment.kind === 'left' && last.status === 'up') Object.assign(last, { emote: Emote.come, carry: -1 });
@@ -311,7 +325,9 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
           const turn = Math.abs(Math.atan2(dx, dz) - Math.atan2(o.x - eye[0], o.z - eye[2])) * deep;
           // Worst when a broad back covers the one it is about.
           const back = Math.hypot(dx, dz) < Math.hypot(o.x - eye[0], o.z - eye[2]);
-          if (turn < (back ? 1 : 0.7)) score -= back || moment.kind === 'floored' ? 2 : tall ? 0.3 : 0.8;
+          // He is twice as broad, and whoever gets away from him is what it is about.
+          const hides = back && p.high > 2;
+          if (turn < (hides ? 1.5 : back ? 1 : 0.7)) score -= hides ? 4 : back || moment.kind === 'floored' ? 2 : tall ? 0.3 : 0.8;
         }
       });
     }

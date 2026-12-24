@@ -11,6 +11,8 @@ import { HIMSELF } from '../sim/gimmick';
 import { BOAT, clearLine } from '../sim/island';
 import { Pose, angleBetween } from '../sim/move';
 
+/** Only for the show: rubs what hurts, stiff with fright, hangs by one hand, a hand behind the neck, both hands up. */
+export type Stance = 'rub' | 'stiff' | 'hang' | 'sorry' | 'up';
 export type Jolt = 'jump' | 'no' | 'cheer' | 'who';
 /** The greater one breaks in. Seconds each takes, and until the same one may come again. */
 export const JOLTS: Record<Jolt, { rank: number; lasts: number; rest: number }> = {
@@ -19,6 +21,7 @@ export const JOLTS: Record<Jolt, { rank: number; lasts: number; rest: number }> 
   who: { rank: 2, lasts: 1.9, rest: 6 },
   cheer: { rank: 1, lasts: 1.6, rest: 3 },
 };
+const ofJolt = (what: Jolt | Stance) => JOLTS[what as Jolt] as (typeof JOLTS)[Jolt] | undefined;
 /** The killer comes into sight this close, after nothing of him for so many seconds. */
 const [CLOSE, FRESH] = [12, 6];
 const [FALL, BOATSIDE] = [14, 20];
@@ -37,10 +40,11 @@ export function banged(e: GameEvent): void {
 const free = (p: Player) => p.status === 'up' && p.limp <= 0 && !(p.stun > 0.2) && !(p.snared > 0) && p.heldBy < 0 && !(p.hold > 0) && p.grip < 0 && !p.emote && !(p.hiding >= 0) && (p.pose === Pose.stand || p.pose === Pose.low);
 
 export class Startle {
-  now?: Jolt;
+  now?: Jolt | Stance;
   /** Seconds since it began, and how much of it shows. */
   t = 0;
   much = 0;
+  private screamed = false;
   private next?: { what: Jolt; wait: number };
   private last: Partial<Record<Jolt, number>> = {};
   private clock = 0;
@@ -52,11 +56,18 @@ export class Startle {
   private clear = false;
   private heard = performance.now();
 
-  /** Every picture. Says what begins right now. */
-  update(p: Player, world: World | undefined, dt: number): Jolt | undefined {
+  /** On a stage: now. */
+  play(what: Jolt | Stance, hold = false): void { this.now = what; this.t = 0; this.hold = hold; }
+  /** It goes on until something else begins. */
+  hold = false;
+
+  /** Every picture. Says what begins right now. `screams`: a replay has them scream now. */
+  update(p: Player, world: World | undefined, dt: number, screams = false): Jolt | undefined {
     this.clock += dt;
+    if (screams && !this.screamed) this.play('jump');
+    this.screamed = screams;
     this.t += dt;
-    if (this.now && this.t > JOLTS[this.now].lasts) this.now = undefined;
+    if (this.now && !this.hold && this.t > (ofJolt(this.now)?.lasts ?? 0)) this.now = undefined;
     const what = world?.phase === 'play' && p.role !== 'killer' ? this.happened(p, world, dt) : undefined;
     if (!world || world.phase !== 'play') [this.fitted, this.next] = [-1, undefined];
     const can = free(p);
@@ -68,6 +79,7 @@ export class Startle {
     if (what && this.may(what)) this.next = { what, wait: what === 'jump' ? 0.05 * (p.id % 3) : 0.1 + 0.11 * ((p.id * 3) % 4) };
     if (!this.next || (this.next.wait -= dt) > 0) return undefined;
     this.now = this.next.what;
+    this.hold = false;
     this.next = undefined;
     this.t = 0;
     this.last[this.now] = this.clock;
@@ -75,7 +87,7 @@ export class Startle {
   }
 
   private may(what: Jolt): boolean {
-    const rank = (j?: Jolt) => (j ? JOLTS[j].rank : 0);
+    const rank = (j?: Jolt | Stance) => (j && ofJolt(j)?.rank) || 0;
     return this.clock - (this.last[what] ?? -99) >= JOLTS[what].rest && rank(what) > Math.max(rank(this.next?.what), rank(this.now));
   }
 

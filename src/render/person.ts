@@ -148,7 +148,7 @@ export class Person {
   /** Turns a shoe that was modelled pointing outward back to its bone. */
   private straight = [1, -1].map(() => new THREE.Quaternion());
   private f: Frame;
-  private motion: Motion;
+  motion: Motion;
   private hands = [vec(), vec()];
   /** Where each knee and elbow pointed a frame ago, and points now, seen from hips or chest. */
   private bends = LIMBS.map(() => [vec(NaN), vec(NaN)]);
@@ -212,6 +212,7 @@ export class Person {
     const e = body.outfit.eyes;
     this.face = new Face(body, e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
     this.bones[HEAD].add(this.face.eyes);
+    if (!killer) this.motion.acting.mouth = () => this.face.lips();
     if (!killer) this.mark = new Mark(this.root, this.face.eyes, body.material, sideOf(this.f.hand, 0));
     if (body.weapon) {
       this.weapon = new THREE.Mesh(body.weapon, HELD);

@@ -570,6 +570,13 @@ export class Face {
     return { x, y, z: spot(this.chart(), x, y)[0] };
   }
 
+  /** The middle of the mouth, from the head's bone, in the bone's own metres. */
+  lips(): { y: number; z: number } {
+    const chart = this.chart();
+    const y = this.y + (chart.chin - this.y) * (MOUTH_AT[this.body.key] ?? 0.58);
+    return { y, z: spot(chart, 0, y)[0] };
+  }
+
   /** Seen from well behind, the head hides the eyes: then they are neither drawn nor worked out. A killer's float in the dark. */
   turned(cam: THREE.Vector3 | undefined, head: ArrayLike<number>): void {
     let shows = true;
