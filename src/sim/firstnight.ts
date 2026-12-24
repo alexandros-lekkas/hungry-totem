@@ -3,8 +3,8 @@
  * Everything in it is the real game: a real island, the real rules, and bots with the legs of all the others.
  * This only decides what happens when, on the host. src/tutorial.ts draws the help on every screen.
  */
-import { BOAT_REACH, GONE, IN_BOAT, MAX_PLAYERS, ON_GROUND, REACH, TICK, idleInput, isPart, type Game, type Input, type Item, type Player, type Seat } from './game';
-import { BOAT, CAMP, HIDING_SPOTS, dist, floorAt, landHeight, pierPoint, sizeFor, type Vec2 } from './island';
+import { BOAT_REACH, GONE, IN_BOAT, MAX_PLAYERS, ON_GROUND, REACH, TICK, idleInput, isFood, isPart, type Game, type Input, type Item, type Player, type Seat } from './game';
+import { BOAT, CAMP, HIDING_SPOTS, dist, floorAt, landHeight, pierPoint, sizeFor, type Vec2, gapTo, solidsAt } from './island';
 import { Body, angleTo } from './botbody';
 import { Pose, reach, runs } from './move';
 import { carries } from './noise';
@@ -243,7 +243,7 @@ export class FirstNight {
     for (const p of this.people) p.food = step === 'lob' ? 2 : 0;
     if (step === 'lob') {
       const p = this.people[0];
-      if (p) this.arrive(around(p, 13, AHEAD), 'bait');
+      if (p) this.arrive(around(p, 13, AHEAD, (at) => throwable(p, at)), 'bait');
       this.sound('pickup', p ?? spots.shore);
     }
     if (step === 'heal') this.struck = false;
@@ -296,6 +296,12 @@ export class FirstNight {
       const hit = this.hunter.limp > 0 || this.hunter.stun > 0.2;
       each((p) => hit && this.now - (this.threw.get(p.id) ?? -9) < 2);
       for (const p of people) if (p.food < 1) p.food = 1;
+      // Whoever misses a lot does not run out: the one that lies farthest away flies again.
+      const food = w.items.filter((i) => isFood(i) && !i.fake);
+      if (people[0] && !food.some((i) => i.holder === GONE)) {
+        const lying = food.filter((i) => i.holder === ON_GROUND && i.hot <= 0).sort((a, b) => dist(b, people[0]) - dist(a, people[0]))[0];
+        if (lying) this.put(lying, GONE);
+      }
       ready = this.enough();
       if (ready) this.setHunt('leave');
     } else if (step === 'heal') ready = this.wounds(people[0]);
@@ -504,13 +510,24 @@ function clear(out: number, side: number): Spot {
 
 const BEHIND = [Math.PI, 2.6, -2.6, 2, -2, 1.4, -1.4, 0];
 const AHEAD = [0, 0.4, -0.4, 0.8, -0.8, 1.4, -1.4, 2.2, -2.2, Math.PI];
+/** Nothing on the way that would stop a coconut, not even a post. */
+function throwable(p: Player, at: Vec2): boolean {
+  const far = dist(p, at);
+  for (let d = 0.6; d < far - 0.6; d += 0.15) {
+    const x = p.x + ((at.x - p.x) * d) / far;
+    const z = p.z + ((at.z - p.z) * d) / far;
+    if (solidsAt(x, z).some((o) => o.y0 < p.y + 1.9 && o.y1 > p.y + 0.4 && gapTo(o, x, z) < 0.35)) return false;
+  }
+  return true;
+}
+
 /** Clear ground near somebody, where a killer can come from: behind their back, or in front of them. */
-function around(p: Player, far: number, turns = BEHIND): Spot {
+function around(p: Player, far: number, turns = BEHIND, fine?: (at: Vec2) => boolean): Spot {
   for (const d of [far, far + 4, far - 3, far + 8]) {
     for (const a of turns) {
       const at = { x: p.x + Math.sin(p.aim + a) * d, z: p.z + Math.cos(p.aim + a) * d };
-      if (safe(at)) return { ...at, y: ground(at) };
+      if (safe(at) && (!fine || fine(at))) return { ...at, y: ground(at) };
     }
   }
-  return clear(-16, 4);
+  return fine ? around(p, far, turns) : clear(-16, 4);
 }

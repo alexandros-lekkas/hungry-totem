@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { HostSession } from '../src/net/session';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats, type Step } from '../src/sim/firstnight';
 import { IN_BOAT, TICK, idleInput, isPart, nearestSpot, type Input, type Player } from '../src/sim/game';
-import { HIDING_SPOTS, dist, makeRng, pierPoint, type Vec2 } from '../src/sim/island';
+import { HIDING_SPOTS, dist, floorAt, makeRng, pierPoint, type Vec2 } from '../src/sim/island';
 import { Planner } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
 import { Body, angleTo, freshOrders } from '../src/sim/botbody';
@@ -84,6 +84,8 @@ function alone(seed = 1, end = (_: boolean) => undefined as void) {
   return host.teach(false, end);
 }
 
+const STUCK_AT = [[-2, -1.5, 0.00], [-2, 1.5, 1.04], [-0.5, -1.5, 4.68], [-3.5, 0, 5.20], [-0.5, 0, 5.20], [-2, -1.5, 0.00, 9]];
+
 describe('the first night', () => {
   it('has what it needs on its island', () => {
     const host = alone();
@@ -114,6 +116,31 @@ describe('the first night', () => {
     }
   });
 
+  it('lets a coconut reach him from where people help their friend up', () => {
+    // Places by the pier where he used to stand behind its torch post: out along it, across it, which way they look, and how often they miss first.
+    for (const [out, side, aim, misses = 0] of STUCK_AT) {
+      const host = alone();
+      const night = host.night as unknown as { n: number; steps: string[]; step: string; next(): void };
+      const w = host.game.world;
+      const p = w.players[0];
+      const him = w.players.at(-1)!;
+      for (let i = 0; i < 20; i++) host.tick(idleInput());
+      const at = pierPoint(out, side);
+      Object.assign(p, { ...at, y: floorAt(at.x, at.z, 3, 0.3).y, vx: 0, vy: 0, vz: 0, aim, yaw: aim });
+      night.n = night.steps.indexOf('lob') - 1;
+      night.next();
+      const from = w.time;
+      const most = 10 + misses * 1.3;
+      let thrown = 0;
+      while (night.step === 'lob' && w.time - from < most) {
+        const feed = w.time - from > 1 && (w.time - from) % 1.3 < TICK;
+        if (feed) thrown++;
+        host.tick({ ...idleInput(angleTo(p, him) + (thrown <= misses ? 0.7 : 0)), feed });
+      }
+      expect(w.time - from, `${out} ${side} ${aim} ${misses}`).toBeLessThan(most);
+      host.game.physics.free();
+    }
+  });
   it('can be skipped at any moment, once', () => {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
     const ended: boolean[] = [];
