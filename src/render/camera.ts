@@ -254,6 +254,12 @@ export class Eye {
   private strike = 0;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
   private cramp = 0;
+  /** Seconds you have been at rest, and where you looked before. */
+  private still = 0;
+  private faced = 0;
+  private nodded = 0;
+  /** Pushed in while you rest: it does not try the same wall again until you move. */
+  private tight = false;
   private dodged = { o: undefined as Solid | undefined, way: 1 };
   private near = false;
   /** Your own eyes. */
@@ -382,7 +388,15 @@ export class Eye {
     if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
     this.bound = bound;
     this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
-    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors) - this.cramp) * ease(5, dt);
+    // How long you have stood still, looking the same way. Every bit you go or turn takes some of it back.
+    const turn = fresh ? 0 : abs(wrap(pose.yaw - this.faced));
+    this.still = fresh ? 0 : clamp(this.still + dt - (hypot(p.x - this.was.x, p.y - this.was.y, p.z - this.was.z) + turn + abs(pose.pitch - this.nodded)) * 7, 0, 1.6);
+    if (this.still < 1) this.tight = false;
+    this.faced = pose.yaw;
+    this.nodded = pose.pitch;
+    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors);
+    // Lifted, the camera finds room, comes down, is squeezed again. So with you at rest it may still rise but no longer come down, and stays.
+    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (cramp - this.cramp) * ease(5, dt) * (cramp < this.cramp ? 1 - smooth((this.still - 1) / 0.5) : 1);
     this.tilt = min(1.2, down + this.nod + 0.6 * this.cramp);
     const flat = cos(this.tilt);
     const [fx, fy, fz] = [sin(pose.yaw) * flat, -sin(this.tilt), cos(pose.yaw) * flat];
@@ -476,10 +490,13 @@ export class Eye {
     const turned = beside;
     // Past a big trunk at your side it goes over behind you before that is where the camera is.
     let best = 0;
+    // Not beside a house: there it would hang on to the wall.
+    const housed = this.roofs.some((r) => hypot(r.x - p.x, r.z - p.z) < max(r.w, r.d) / 2 + 5);
     if (beside) for (const share of SHARES) {
       const air = this.lane(pivot, sx * wide * share, sz * wide * share, fx, fy, fz, far, skip);
       if (air > best) [best, beside] = [air, min(wall, wide * share)];
-      if (air >= 0.5) break;
+      // It makes way early, but once it has, a little room is enough: over to his other shoulder is a long way.
+      if (air >= (share === 1 || housed || !big ? 0.5 : 0.3)) break;
     }
     if (off > 0.05) beside = turned;
     // Beside a wall that gives way it may glide there, for `slide` holds the camera off it.
@@ -489,7 +506,10 @@ export class Eye {
     const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
     // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
-    this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 40) : 2.6, dt), -26 * dt));
+    // Beside the edge of something it has to hurry only when the line to it swings that way: when you turn, or go sideways. As you run straight
+    // past a tree nothing comes before it all at once.
+    const swings = smooth((abs(mx * sx + mz * sz) + 1.5 * turn) / max(dt, 1e-3) / 1.5);
+    this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 6 + 34 * swings) : this.tight ? 0 : 2.6, dt), -(slope ? 26 : 6 + 20 * swings) * dt));
     eye.set(SHOULDER.x - fx * this.zoom, SHOULDER.y - fy * this.zoom, SHOULDER.z - fz * this.zoom);
     eye.add(slip);
     if (this.gives) this.slide(p, eye, fx, fy, fz, pose.yaw, fresh, dt);
@@ -534,7 +554,10 @@ export class Eye {
     this.glare = fresh ? glare : this.glare + clamp((glare - this.glare) * ease(13, dt), -3.6 * dt, 3.6 * dt);
     eye.y += this.glare;
     const kept = this.free(pivot, eye, p, skip);
-    if (kept < 1) this.zoom *= kept;
+    if (kept < 1) {
+      this.zoom *= kept;
+      this.tight = this.still >= 1;
+    }
     this.off = hypot(eye.x - p.x, eye.z - p.z);
     if (big) this.roofed = glide(this.roofed, this.off < 2 || this.ceiling(eye, chest, roof, NONE) < roof ? 1 : 0, 4);
     // What you are in yourself is no wall on the way, but no place for the camera either.
@@ -1027,6 +1050,7 @@ export class Eye {
       for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
       for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
       for (const t of round.tents) gap = min(gap, tentGap(t, x, y, z));
+      for (const o of round.stones) gap = min(gap, stoneGap(o, x, y, z));
       if (gap < SKIN + 0.12) return max(0, d - 0.05);
     }
     return want;
@@ -1158,8 +1182,8 @@ export class Eye {
     dodged.o = by;
     dodged.way = way;
     this.aside = fresh ? most * way : this.aside + (most * way - this.aside) * ease(by ? 16 : 6, dt);
-    // Never through a wall.
-    if (this.aside && !this.gone(eye.x, eye.y, eye.z)) this.aside = sign(this.aside) * this.beside(eye, sx * sign(this.aside), sz * sign(this.aside), abs(this.aside), skip, true);
+    // Never through a wall. Asked for the whole way at once: asked for each step it would stop, start again and never rest.
+    if (this.aside && !this.gone(eye.x, eye.y, eye.z)) this.aside = sign(this.aside) * min(abs(this.aside), this.beside(eye, sx * sign(this.aside), sz * sign(this.aside), max(most, abs(this.aside)), skip, true));
     eye.x += sx * this.aside;
     eye.z += sz * this.aside;
   }
