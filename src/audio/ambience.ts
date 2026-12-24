@@ -79,10 +79,13 @@ const LANDMARKS: Record<string, { steady?: string; /** Big halls hum lower than 
 
 /** What an animal says when it starts doing something. The scene moves them, this only watches. */
 const CALLS: Record<string, [name: string, gain: number, also?: string]> = {
-  'crab box': ['clack', 1], 'gull crouch': ['gull', 1, 'flap'], 'frog hop': ['plop', 0.3], 'fish hop': ['plop', 0.5], 'rat flee': ['peep', 1], 'rat stare': ['peep', 0.5],
+  'crab box': ['clack', 1], 'gull crouch': ['gull', 1, 'flap'], 'gull cry': ['gull', 0.8], 'frog hop': ['plop', 0.3], 'fish hop': ['plop', 0.5], 'rat flee': ['peep', 1], 'rat stare': ['peep', 0.5],
   'bat burst': ['bat', 1, 'flap'], 'monkey pump': ['chatter', 0.9], 'owl fuss': ['hiss', 1], 'parrot jump': ['squawk', 1],
 };
 export interface Creature extends Vec2 { y: number; kind: string; state: string; fuss: number; stride: number }
+
+/** Around the pier gulls cry only when they are up, because somebody is there (render/perches.ts). So no cry out of nowhere may come from it. */
+const perched = (p: Vec2) => dist(p, pierPoint(12)) < 35;
 
 const nearest = <T extends Vec2>(list: T[], p: Vec2): T | undefined => list.reduce<T | undefined>((best, q) => (!best || dist(q, p) < dist(best, p) ? q : best), undefined);
 
@@ -132,13 +135,13 @@ export class Ambience {
   wild(all: Creature[]): void {
     const { ear, now } = this.mix;
     for (const a of all) {
-      const doing = a.kind === 'owl' && a.fuss > 0.5 ? 'fuss' : a.kind === 'parrot' && a.stride > 0.05 ? 'jump' : a.state;
+      const doing = a.kind === 'owl' && a.fuss > 0.5 ? 'fuss' : a.kind === 'gull' && a.fuss > 0.5 ? 'cry' : a.kind === 'parrot' && a.stride > 0.05 ? 'jump' : a.state;
       const was = this.doing.get(a);
       if (was === doing) continue;
       this.doing.set(a, doing);
       const call = was && CALLS[`${a.kind} ${doing}`];
       // One of a kind at a time: a flock is one sound, not nine.
-      if (!call || Math.hypot(a.x - ear.x, a.z - ear.z) > 40 || now - (this.called.get(a.kind) ?? -9) < 0.7) continue;
+      if (!call || Math.hypot(a.x - ear.x, a.z - ear.z) > (a.kind === 'gull' ? 60 : 40) || now - (this.called.get(a.kind) ?? -9) < 0.7) continue;
       this.called.set(a.kind, now);
       const at = { x: a.x, y: a.y, z: a.z };
       this.mix.play(call[0], { at, gain: call[1] });
@@ -286,6 +289,7 @@ export class Ambience {
     }
     else name = ['rustle', 'twig', 'frog', 'bat', 'rustle', 'creak', 'drip'][Math.floor(Math.random() * 7)];
     if (name === 'bat') at.y += 5;
+    if (name === 'gull' && perched(at)) name = 'chain';
     // Frogs and birds hold their breath as well.
     if (mood.danger > 0.45 && ['frog', 'gull', 'bat', 'owl', 'chatter'].includes(name)) return;
     this.mix.play(name, { at, gain: 0.7 + Math.random() * 0.4, rate: 0.93 + Math.random() * 0.14 });
@@ -299,6 +303,7 @@ export class Ambience {
     if (beast) this.beastAt = this.mix.now;
     const name = beast ? 'beast' : danger > 0.4 ? 'twig' : ['owl', 'owl', 'twig', 'shutter', 'gull'][Math.floor(Math.random() * 5)];
     const at = this.around(ear, name === 'twig' ? 9 : 34, name === 'twig' ? 20 : 45, 4);
+    if (name === 'gull' && perched(at)) return;
     this.mix.play(name, { at, rate: 0.9 + Math.random() * 0.2 });
   }
 }

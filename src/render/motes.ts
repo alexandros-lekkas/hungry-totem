@@ -87,7 +87,7 @@ export class Motes {
       if (sort < 0.5) glow *= smoothstep(0.5, 1.6, away);
       else if (sort > 1.5) glow *= smoothstep(0.35, 0.9, away);
       // Never smaller than a spark on the screen.
-      size = max(size, away * (sort > 0.5 && sort < 1.5 ? 0.014 : 0.0028));
+      size = max(size, away * (sort > 0.5 && sort < 1.5 ? 0.017 : 0.0028));
       float turn = sort > 1.5 ? sin(time * 2.0 * (1.0 - step(0.5, mood.y)) + s) * 0.8 : sort > 0.5 ? (seed - 0.5) * 0.3 : 0.0;
       vec2 c = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * position.xy;
       v.xy += c * size;
@@ -252,7 +252,7 @@ export class Marks {
         } else if (what.x < 2.5) {
           float d = length(at);
           float ring = exp(-pow((d - 0.25 - what.z * 0.7) * 22.0, 2.0)) + 0.5 * exp(-pow((d - what.z * 0.6) * 24.0, 2.0));
-          a = ring * (1.0 - what.z) * 0.5;
+          a = ring * (1.0 - what.z) * 0.33;
           c = vec3(0.13, 0.18, 0.25);
         } else if (what.x > 3.5) {
           // Eight lumps on their way up and down again.

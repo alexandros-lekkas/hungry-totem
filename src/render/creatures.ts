@@ -17,6 +17,7 @@ import { BEASTS, type Beast } from './beasts';
 import { beastOf, crafted } from './crafts';
 import { hide } from './hide';
 import { MARK, Marks, MOTE, Motes } from './motes';
+import { Row, minded, rowsOf } from './perches';
 import { Probe } from './probe';
 import { swell } from './sea';
 import { LEVEL, quality } from './quality';
@@ -28,8 +29,8 @@ const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
 
 /** How many of each can be drawn at once, and from how far. */
-const MOST: Record<Beast, number> = { crab: 8, owl: 4, parrot: 3, gull: 6, frog: 7, rat: 4, bat: 20, monkey: 3, dragonfly: 6, fish: 2, liana: 12, pad: 14 };
-const SEEN: Record<Beast, number> = { crab: 32, owl: 44, parrot: 36, gull: 44, frog: 26, rat: 24, bat: 75, monkey: 52, dragonfly: 26, fish: 46, liana: 46, pad: 30 };
+const MOST: Record<Beast, number> = { crab: 8, owl: 4, parrot: 3, gull: 8, frog: 7, rat: 4, bat: 20, monkey: 3, dragonfly: 6, fish: 2, liana: 12, pad: 14 };
+const SEEN: Record<Beast, number> = { crab: 32, owl: 44, parrot: 36, gull: 64, frog: 26, rat: 24, bat: 75, monkey: 52, dragonfly: 26, fish: 46, liana: 46, pad: 30 };
 /** Round shadow under the ones that sit or walk. */
 const SHADOW: Partial<Record<Beast, number>> = { crab: 0.44, owl: 0.26, parrot: 0.2, gull: 0.24, frog: 0.25, rat: 0.2 };
 
@@ -85,6 +86,8 @@ export class Animal {
   /** The lily pad under a frog. */
   seat?: Animal;
   taken = false;
+  /** The gulls beside this one. */
+  row?: Row;
   fly = new THREE.Vector3();
   private rush = new Float32Array(8);
   /** For pictures: stay put. */
@@ -177,6 +180,8 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
   const [who, d] = nearest(a, noticed);
   // One that runs sets off its neighbours, a moment later.
   const caught = a.alarm > 0 && (a.alarm -= dt) <= 0;
+  // It sets off nobody else in turn, or the whole beach would dig in.
+  if (caught) a.alarm = -1;
   const bolt = who && (caught || d < 1.5 || (who.speed > RUNS && d < 6.5) || (who.killer && d < 10));
   const still = a.still > 0.5;
   let go = 0;
@@ -212,7 +217,7 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
     a.way = sin(beat * 0.5) > 0 ? 1 : -1;
     go = who && d < 2.3 ? 1.5 : 0.85 * abs(cos(beat * 0.5));
     // A few quick ones, then it keeps its guard up and only jabs now and again.
-    const jab = (k: number) => (a.t < 2.3 || (a.t + a.seed * 3) % 3.6 < 0.8 ? max(0, sin(beat + k)) ** 6 : 0);
+    const jab = (k: number) => (a.t < 2.3 || (a.t + a.seed * 3) % 2.7 < 0.9 ? max(0, sin(beat + k)) ** 6 : 0);
     left = 1.05 - 0.75 * jab(0);
     right = 1.2 - 0.85 * jab(PI);
     nip = 0.5 * max(jab(0), jab(PI)) + 0.15;
@@ -224,7 +229,7 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
       // It flinches first.
       // Then it peeps out from under its claw, now and again.
       const peep = smooth(sin(a.t * 2.1 + a.seed * 9) * 3 - 1.4);
-      [left, right, nip, shut] = [0.5 + 0.06 * sin(a.t * 23), 1.8 - 0.55 * peep + 0.03 * sin(a.t * 31), 0.25 * peep, 0.66 - 0.5 * peep];
+      [left, right, nip, shut] = [0.5 + 0.06 * sin(a.t * 23), 0.42 + 0.9 * peep + 0.03 * sin(a.t * 31), 0.25 * peep, 0.6 - 0.55 * peep];
       go = a.fuss < 1 ? 2.6 : 0;
       stalks = 0.35;
     }
@@ -258,6 +263,8 @@ function crab(a: Animal, { noticed, dt, time, dice }: Watch, toss: (x: number, z
     const out = atan2(a.x - who.x, a.z - who.z) + (dice() - 0.5) * 0.8;
     a.way = abs(wrap(out - PI / 2 - a.yaw)) < abs(wrap(out + PI / 2 - a.yaw)) ? 1 : -1;
     a.from.x = out - (a.way * PI) / 2;
+    // Only a run or the killer frightens the neighbours too.
+    if (!caught) a.alarm = who.speed > RUNS || who.killer ? 0 : -1;
     a.become('flee', 0.6 + dice() * 0.5);
   } else if (up && still) {
     a.become('dig');
@@ -330,18 +337,25 @@ function owl(a: Animal, { you, dt, time, dice }: Watch): void {
   const puff = you.speed > RUNS && d < 11 ? 1 : 0;
   a.fuss += (puff - a.fuss) * ease(puff ? 9 : 0.9, dt);
   const fuss = a.fuss * (1 - a.still);
+  // All clear: it sinks back at once, shakes its feathers out and blinks.
+  if (a.still - a.from.x > dt * 0.5) a.from.y = 1;
+  else if (a.from.y && a.still < a.from.x && a.still < 0.85) [a.from.y, a.speed, a.blinkAt] = [0, 1.1, 0.12];
+  a.from.x = a.still;
+  a.speed = max(0, a.speed - dt);
+  const shake = a.speed > 0 && a.speed < 0.75 ? sin((0.75 - a.speed) / 0.75 * PI) : 0;
   const glare = you.lamp ? smooth((9 - d) / 4) : 0;
   a.spring(1, a.way, 210, 19, dt);
   a.spring(2, nod * (1 - a.still) - fuss * 0.1, 120, 13, dt);
-  a.spring(3, near * 0.1 + fuss * (0.75 + 0.05 * sin(time * 31)), 130, 11, dt);
+  a.spring(3, near * 0.1 + fuss * (0.75 + 0.05 * sin(time * 31)) + shake * (0.35 + 0.15 * sin(time * 42)), 130, 11, dt);
   a.bend(6, sin(time * 0.7 + a.seed * 9) * 0.08 - fuss * 0.4, ease(8, dt));
   a.bend(7, clamp(glare * 0.68 - fuss * 0.25 + a.still * 0.7, -0.25, 0.7), ease(a.still > 0.1 ? 14 : 6, dt));
   a.pitch += (near * 0.12 + fuss * 0.2 - a.pitch) * ease(6, dt);
   // Stands on one foot and then the other when it has been stared at for long.
   a.roll = sin(time * 0.5 + a.seed * 20) * 0.03 * (1 - a.still);
   // Frightened, it shoots up in a moment and then does not move at all, eyes wide.
-  const thin = smooth(a.still / 0.35);
-  a.stretch(1 + 0.22 * thin - 0.1 * fuss + sin(time * 1.6 + a.seed * 9) * 0.012 * (1 - thin), 120 + 260 * thin, 11 + 12 * thin, dt);
+  a.roll += sin(time * 42) * 0.09 * shake;
+  const thin = a.from.y ? smooth(a.still / 0.35) : 0;
+  a.stretch(1 + 0.22 * thin - 0.1 * fuss - 0.07 * shake + sin(time * 1.6 + a.seed * 9) * 0.012 * (1 - thin), 120 + 260 * thin, 11 + 12 * thin, dt);
   if (thin > 0.5) a.blinkAt = max(a.blinkAt, 1);
   blink(a, dt, dice, thin ? -0.1 * thin : glare * 0.3);
 }
@@ -388,11 +402,13 @@ function parrot(a: Animal, { you, before, dt, time, dice }: Watch): void {
 // --- Gulls ----------------------------------------------------------------------------------------------------
 
 const FOLD = 1.62;
-/** Asleep on a post. It opens one eye for a walker, and a runner sets the whole row off. */
+/** Asleep on a post. It opens one eye for whoever comes near, and goes up with its whole row (perches.ts). */
 function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
   const [who, d] = nearest(a, noticed);
   const level = who && abs(who.y - a.home.y) < 5;
   let [fold, roll, turn, nod, shut, legs, tall] = [FOLD, -1.15, 0, 0, 0, 0, 1];
+  const row = a.row!;
+  if (a.alarm > 0 && a.state !== 'away' && a.state !== 'crouch' && (a.alarm -= dt) <= 0) a.become('crouch', 0.24);
   if (a.state === 'idle') {
     // Head sunk right down on its back.
     [turn, nod, shut] = [a.seed > 0.5 ? 1.2 : -1.2, 0.34, 1];
@@ -404,34 +420,36 @@ function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
     // It leans to look at you, then shuffles on the spot.
     tall = 1.06;
     a.roll = sin(a.t * 9) * 0.07 * max(0, 1 - a.t);
-    if (level && a.still < 0.5 && (d < 1.9 || (d < 3 && a.t > 1.2) || (d < 6.5 && who.speed > RUNS && a.t > 0.25) || (who.killer && d < 12))) a.become('crouch', 0.24);
-    else if (d > 7 && a.t > a.wait + 2) a.become('idle');
+    if (d > 7 && a.t > a.wait + 2) a.become('idle');
   } else if (a.state === 'crouch') {
     // Down first, then up.
     [tall, fold, roll] = [0.66, 0.5, 0.7];
     if (a.t > a.wait) {
-      a.from.set(a.x, a.y, a.z);
-      // The loop starts sideways, so it is turned to leave straight away from whoever it was.
-      a.way = (who ? atan2(a.x - who.x, a.z - who.z) : a.yaw) - (a.seed > 0.5 ? 1 : -1) * 1.1;
-      a.become('away', 15 + dice() * 10);
+      a.alarm = 0;
+      // All of a row turn the same way round, each at its own pace.
+      a.way = row.way + (a.seed - 0.5) * 0.7;
+      a.lean ||= a.size;
+      a.speed = 8 + dice() * 3;
+      a.become('away', a.speed + 2.1);
     }
   } else {
-    // Out over the water in a wide loop, and back once it is quiet.
+    // Out over the water in a wide loop, again and again, and down once it is quiet.
     const t = a.t;
+    if (row.up && t > a.wait - 4.2) [a.wait, a.alarm] = [a.wait + a.speed, 0];
     const long = a.wait;
-    const loop = clamp((t - 0.3) / (long - 2.1), 0, 1);
+    const loop = clamp((t - 0.3) / a.speed, 0, (long - 2.1) / a.speed);
     const around = loop * TAU;
-    const wide = 15;
+    // Low and close together, so it shows from the beach and between the trees.
+    const wide = 8;
     const [fx, fz] = [sin(a.way), cos(a.way)];
     const out = wide * (1 - cos(around));
-    const side = wide * 0.8 * sin(around) * (a.seed > 0.5 ? 1 : -1);
+    const side = wide * 0.8 * sin(around);
     const [px, pz] = [a.x, a.z];
     a.x = a.home.x + fx * out + fz * side;
     a.z = a.home.z + fz * out - fx * side;
     const up = smooth(t / 3) * smooth((long - t) / 4);
     const beat = sin(t * 13);
-    a.y = a.home.y + up * 6.5 + max(0, sin(min(1, t / 0.7) * PI)) * 0.45 - beat * 0.05 * smooth(t);
-    if (level && d < 4.5 && t > long - 4) a.wait += dt;
+    a.y = a.home.y + up * (4.6 + a.seed * 1.8) + max(0, sin(min(1, t / 0.7) * PI)) * 0.45 - beat * 0.05 * smooth(t);
     const moved = hypot(a.x - px, a.z - pz);
     if (moved > 0.002) {
       const heading = atan2(a.x - px, a.z - pz);
@@ -440,13 +458,18 @@ function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
     }
     fold = 0;
     legs = 1.5;
+    // One of them cries every few seconds, for as long as they are up.
+    a.fuss = row.up && t > 3 && (t + a.seed * 24) % 24 < 0.5 ? 1 : 0;
     const glide = sin(t * 0.9) > 0.2 && t > 3 && t < long - 3;
     roll = glide ? 0.16 + sin(t * 2) * 0.05 : 0.2 + beat * 0.75;
+    // Wings spread wide: larger than one would think of the ball on the post.
+    a.size = a.lean * (1 + 0.35 * up);
     a.pitch = -0.4 * smooth(t / 0.3) * smooth((3 - t) / 2);
     // Legs out and wings back to brake.
     if (t > long - 0.8) [legs, a.pitch, roll] = [-0.3, -0.5 * smooth((t - long + 0.8) / 0.4), 0.6 + beat * 0.4];
     if (t >= long) {
       Object.assign(a, { ...a.home, roll: 0, pitch: 0, squash: -3 });
+      a.fuss = 0;
       a.become('awake', 3);
     }
   }
@@ -463,8 +486,16 @@ function gull(a: Animal, { noticed, dt, time, dice }: Watch): void {
 
 /** How high the water stands at a spot: a stream or its pool, else the sea and the swamp, which are at nought. */
 function waterAt(x: number, z: number): number {
-  for (const line of STREAMS) for (const q of line) if (hypot(q.x - x, q.z - z) < q.w * 0.5 + 0.4) return max(0, q.y);
-  return 0;
+  let [y, near] = [0, Infinity];
+  for (const line of STREAMS) for (let i = 0; i < line.length; i++) {
+    // It falls evenly from one point of the line to the next.
+    const [p, q] = [line[i], line[i + 1] ?? line[i]];
+    const [dx, dz] = [q.x - p.x, q.z - p.z];
+    const t = clamp(((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const d = hypot(p.x + dx * t - x, p.z + dz * t - z);
+    if (d < near && d < (p.w + (q.w - p.w) * t) * 0.5 + 0.4) [y, near] = [max(0, p.y + (q.y - p.y) * t), d];
+  }
+  return y;
 }
 
 /** A singer with a throat like a balloon. It hops off from feet, sits and stares at a lantern, and falls silent when it should. */
@@ -528,11 +559,14 @@ function frog(a: Animal, w: Watch, pads: Animal[], mates: Animal[], ripple: (x: 
     // Dazzled by a lantern, it only turns to stare, until you nearly step on it.
     const dazed = who?.lamp && who.speed < RUNS && d < 6;
     if (dazed && a.still < 0.5) a.yaw += clamp(wrap(atan2(who.x - a.x, who.z - a.z) - a.yaw), -1, 1) * ease(3, dt);
-    const scared = who && d < (dazed ? 1.5 : who.speed > RUNS ? 5 : 2.8) && (a.still < 0.05 || d < 1.4);
+    // Somebody who stands still is soon forgotten.
+    const scared = who && d < (dazed ? 1.5 : who.speed > RUNS ? 5 : who.speed > 0.5 ? 2.8 : 1.1) && (a.still < 0.05 || d < 1.4);
     tall = tall * (1 - a.still * 0.24);
     if (scared && a.speed <= 0) {
       a.speed = 2;
       a.wait = min(a.wait, a.t + 0.05);
+      // The others nearby follow, one after another.
+      for (const m of mates) if (m !== a && m.state === 'idle' && hypot(m.x - a.x, m.z - a.z) < 3) m.wait = min(m.wait, m.t + 0.35 + dice() * 0.4);
     }
     if (a.still > 0.05 && !scared) a.wait = max(a.wait, a.t + 1.5);
     if (a.t > a.wait && !(dazed && !scared)) {
@@ -575,7 +609,7 @@ function frog(a: Animal, w: Watch, pads: Animal[], mates: Animal[], ripple: (x: 
   }
   a.stretch(tall, 260, 14, dt);
   a.spring(3, song * 0.75 + (a.still > 0.5 ? 0 : 0.05 * (1 + sin(time * 9 + a.seed * 9))), 170, 13, dt);
-  a.bend(7, a.still > 0.3 ? 0.6 : who?.lamp && d < 6 ? 0.55 : -0.1, ease(a.still > 0.3 ? 14 : 5, dt));
+  a.bend(7, a.still > 0.3 ? 0.6 : who?.lamp && d < 6 ? 0.55 : 0, ease(a.still > 0.3 ? 14 : 5, dt));
   // Flat as a stone, with its eyes wide open.
   if (a.still > 0.3) a.blinkAt = max(a.blinkAt, 1);
   blink(a, dt, dice);
@@ -682,6 +716,7 @@ function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void 
     a.spring(6, 0.9 * sin(t * TAU), 60, 6, dt);
     a.spring(1, 0, 90, 12, dt);
     if (t >= 1) {
+      holds[a.next].by = undefined;
       // All that speed goes into the new liana.
       here.dir = atan2(a.to.x - a.from.x, a.to.z - a.from.z);
       here.sway = 0;
@@ -698,8 +733,8 @@ function monkey(a: Animal, { you, dt, time, dice }: Watch, holds: Hold[]): void 
         const to = holds[next];
         a.from.set(a.x, a.y, a.z);
         a.to.set(to.x, to.y - to.long, to.z).sub(HAND.set(-0.235 * a.size, hang, 0).applyEuler(TURN.set(0, here.dir, 0, 'YXZ')));
-        a.way = next;
-        here.by = undefined;
+        // `next` keeps the old one, to let go of when it lands.
+        [a.next, a.way] = [a.way, next];
         a.speed = 0.35 + a.from.distanceTo(a.to) * 0.1;
         a.become('swing', 0.5 + a.from.distanceTo(a.to) * 0.075);
         return;
@@ -768,13 +803,19 @@ interface Hold extends Vec2 {
 // --- Dragonflies ---------------------------------------------------------------------------------------------------------
 
 /** Darts, stops dead, darts. Stand still and one comes to look you in the eye. */
-function dragonfly(a: Animal, { you, noticed, dt, time, dice }: Watch): void {
+function dragonfly(a: Animal, { you, noticed, dt, time, dice }: Watch, frogs: Animal[]): void {
   const [who, d] = nearest(a, noticed);
   const calm = you.speed < 0.4 && hypot(you.x - a.home.x, you.z - a.home.z) < 8;
   a.fuss = calm ? a.fuss + dt : 0;
   // In the hush it comes down to its own spot and holds its wings still.
   if (a.still > 0.2) {
     a.to.set(a.home.x, a.home.y - 0.5, a.home.z);
+    // Never on a frog.
+    const f = frogs.find((f) => hypot(f.x - a.to.x, f.z - a.to.z) < 0.7);
+    if (f) {
+      const out = atan2(a.to.x - f.x, a.to.z - f.z);
+      a.to.set(f.x + sin(out) * 0.75, a.to.y + 0.1, f.z + cos(out) * 0.75);
+    }
     a.become('rest', 1.5);
   } else if (a.t > a.wait || (who && who.speed > 1 && d < 2.2 && a.t > 0.25)) {
     if (calm && a.fuss > 2.5 && a.seed > 0.55) {
@@ -846,7 +887,7 @@ function bat(a: Animal, { you, dt, time }: Watch): void {
       // Past you, never in your face.
       const [nx, nz] = [a.x - you.x, a.z - you.z];
       const near = hypot(nx, nz) || 1;
-      const shove = max(0, 3.4 - near) * 7 * dt;
+      const shove = max(0, 4.4 - near) * 7 * dt;
       a.x += (nx / near) * shove;
       a.z += (nz / near) * shove;
       a.roll = clamp(cos(a.t * 2.3 + a.seed * 20) * -0.55, -0.6, 0.6);
@@ -946,6 +987,8 @@ export class Creatures {
   private pads: Animal[] = [];
   private frogs: Animal[] = [];
   private crabs: Animal[] = [];
+  private rows: Row[] = [];
+  private perch = 0;
   private hush = 0;
   private dice = makeRng(1);
   private you: Person = { x: 0, y: 0, z: 0, speed: 0, aim: 0, low: false, air: false, lamp: false, killer: false };
@@ -1061,12 +1104,16 @@ export class Creatures {
 
     yield;
     // Gulls asleep on the posts of the pier, where there is no lantern.
-    for (let z = 0.6, i = 0; z < PIER_SIZE.length; z += 3.6, i++) for (const side of [-1.85, 1.85]) {
+    const posts: (Vec2 & { y: number; side: number })[] = [];
+    for (let z = 0.6; z < PIER_SIZE.length; z += 3.6) for (const side of [-1.98, 1.98]) {
       const p = pierPoint(z, side);
+      if (!far(LAMPS, p.x, p.z, 1.1)) continue;
       const y = top(p.x, p.z);
-      if (y < PIER_SIZE.top + 0.3 || y > PIER_SIZE.top + 1.1 || rng() > 0.38 || [[0.17, 0], [-0.17, 0], [0, 0.17], [0, -0.17]].some(([dx, dz]) => top(p.x + dx, p.z + dz) > y + 0.2) || !far(LAMPS, p.x, p.z, 0.5)) continue;
-      add('gull', p.x, y, p.z, { yaw: PIER.yaw + (side * PI) / 3.7 + (rng() - 0.5) });
+      if (y < PIER_SIZE.top + 0.3 || y > PIER_SIZE.top + 1.1 || Array.from({ length: 49 }, (_, k) => top(p.x + ((k % 7) - 3) * 0.07, p.z + (Math.floor(k / 7) - 3) * 0.07)).some((h) => h > y + 0.2)) continue;
+      posts.push({ ...p, y, side });
+      yield;
     }
+    for (const p of some(posts, 5)) add('gull', p.x, p.y, p.z, { yaw: PIER.yaw + (p.side * PI) / 3.7 + (rng() - 0.5) });
     for (const o of DECOR.filter((o) => o.kind === 'rowboat')) {
       const p = topOf(o, 0, 0.3);
       if (p) add('gull', p.x, p.y, p.z);
@@ -1123,12 +1170,12 @@ export class Creatures {
         if (deep > (tries < 120 ? 0.28 : 0.12) && deep < 2 && calm(x, z, by) && clear(x, z, 0.5) && far(reeds, x, z, 0.95) && far(list, x, z, 2.2)) {
           for (let k = 0; k < 3; k++) {
             const [px, pz] = k ? [x + sin(a + k * 2.2) * (0.75 + rng() * 0.5), z + cos(a + k * 2.2) * (0.75 + rng() * 0.5)] : [x, z];
-            if (waterAt(px, pz) - landHeight(px, pz) < 0.08 || !clear(px, pz, 0.4) || !far(reeds, px, pz, 0.8) || waterAt(px, pz) !== by) continue;
-            const leaf = add('pad', px, by, pz, { next: by, size: k ? 0.7 + rng() * 0.3 : 1.05, taken: !k });
+            if (waterAt(px, pz) - landHeight(px, pz) < 0.08 || !clear(px, pz, 0.4) || !far(reeds, px, pz, 0.8) || abs(waterAt(px, pz) - by) > 0.05) continue;
+            const leaf = add('pad', px, waterAt(px, pz), pz, { next: waterAt(px, pz), size: k ? 0.7 + rng() * 0.3 : 1.05, taken: !k });
             if (!k) add('frog', px, by, pz, { size: 0.95 + rng() * 0.45, next: by, seat: leaf });
           }
           frogs++;
-        } else if (tries > 60 && deep < 0 && deep > -0.5 && !isBlocked(x, z) && far(list, x, z, 1.8)) {
+        } else if (tries > 60 && deep < 0 && deep > -0.5 && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => waterAt(x + sin(k * 0.785) * 1.1, z + cos(k * 0.785) * 1.1) - landHeight(x + sin(k * 0.785) * 1.1, z + cos(k * 0.785) * 1.1) > 0.1) && !isBlocked(x, z) && far(list, x, z, 1.8)) {
           add('frog', x, h, z, { size: 0.95 + rng() * 0.45, next: by });
           frogs++;
         }
@@ -1209,6 +1256,15 @@ export class Creatures {
     this.pads = list.filter((a) => a.kind === 'pad');
     this.frogs = list.filter((a) => a.kind === 'frog');
     this.crabs = list.filter((a) => a.kind === 'crab');
+    this.rows = rowsOf(list.filter((a) => a.kind === 'gull'));
+    for (const row of this.rows) {
+      // Pale as the moon, or the mist has them.
+      for (const b of row.birds as Animal[]) [b.row, b.size] = [row, b.size * 1.15], b.tint.multiplyScalar(1.7);
+      // Out to sea.
+      const { x, z } = row.birds[0];
+      row.way = hypot(x - BOAT.x, z - BOAT.z) < 30 ? PIER.yaw : atan2(x, z);
+    }
+    this.perch = 0;
     this.buildMotes(rng, far);
     this.others = [];
     this.hush = 6;
@@ -1265,6 +1321,7 @@ export class Creatures {
 
   /** A flock goes up out of the trees near a spot and circles away over the leaves, to be seen from far. Not while one is flying already. */
   scare(x: number, z: number): boolean {
+    for (const row of this.rows) if (row.birds.some((b) => hypot(b.x - x, b.z - z) < 45)) row.rise({ x, z }, this.now, this.dice);
     const near = (o: Vec2) => hypot(o.x - x, o.z - z);
     const tree = this.roosts.reduce<(typeof this.roosts)[number] | undefined>((best, o) => (near(o) < (best ? near(best) : 25) ? o : best), undefined);
     if (!tree || this.flock.some((b) => b.state === 'burst')) return false;
@@ -1296,6 +1353,7 @@ export class Creatures {
   }
 
   private rested = 0;
+  private now = 0;
   update(world: World, me: number, camera: THREE.Camera, lanterns: THREE.Object3D[], dt: number, time: number): void {
     if (!this.animals.length) return;
     // Weak machines: every other picture. What glows and flutters moves in all of them.
@@ -1315,6 +1373,12 @@ export class Creatures {
     this.look -= dt;
     this.notice(world, me, camera);
     const { you, dice, marks } = this;
+    this.now = time;
+    if ((this.perch -= dt) < 0) {
+      this.perch = 0.2;
+      const about = world.phase === 'play' ? world.players.filter(minded) : [];
+      for (const row of this.rows) row.step(about, time, dice);
+    }
     this.trail.push({ ...you, at: time });
     while (this.trail.length > 1 && (this.trail[1].at < time - 0.25 || this.trail[0].at > time)) this.trail.shift();
     const w: Watch = { you, before: this.trail[0], noticed: [you, ...this.others], dt: short, time, dice };
@@ -1349,7 +1413,7 @@ export class Creatures {
       const reach = SEEN[a.kind] * sight;
       const [dx, dz] = [a.x - eye.x, a.z - eye.z];
       const d = hypot(dx, dz);
-      if (d > reach + 6 && a.state !== 'burst' && a.state !== 'away') continue;
+      if (d > reach + 6 && a.state !== 'burst' && a.state !== 'away' && !(a.kind === 'gull' && (a.alarm > 0 || a.state === 'crouch'))) continue;
       for (let left = dt > 0 ? steps - 1 : -1; left >= 0; left--) {
         w.time = time - left * short;
         a.t += short;
@@ -1361,9 +1425,9 @@ export class Creatures {
           for (const b of this.crabs) {
             const [px, pz] = [a.x - b.x, a.z - b.z];
             const e = hypot(px, pz);
-            if (b !== a && e < 3.5 && a.state === 'flee' && a.t < 0.05 && b.alarm <= 0) b.alarm = 0.14 + e * 0.07;
-            if (b === a || e > 0.85 || a.state === 'under') continue;
-            const k = ((0.85 - e) / max(e, 0.05)) * (b.deep > 0.3 ? 14 : 5) * short;
+            if (b !== a && e < 3.5 && a.state === 'flee' && a.t < 0.05 && a.alarm === 0 && b.alarm <= 0) b.alarm = 0.14 + e * 0.07;
+            if (b === a || e > 1.1 || a.state === 'under') continue;
+            const k = ((1.1 - e) / max(e, 0.05)) * (b.deep > 0.3 ? 14 : 5) * short;
             if (sandy(a.x + px * k, a.z + pz * k)) [a.x, a.z] = [a.x + px * k, a.z + pz * k];
           }
         }
@@ -1374,7 +1438,7 @@ export class Creatures {
         else if (a.kind === 'pad') pad(a, short, w.time);
         else if (a.kind === 'rat') rat(a, w);
         else if (a.kind === 'monkey') monkey(a, w, this.holds);
-        else if (a.kind === 'dragonfly') dragonfly(a, w);
+        else if (a.kind === 'dragonfly') dragonfly(a, w, this.frogs);
         else if (a.kind === 'bat') bat(a, w);
         else if (a.kind === 'liana') liana(a, this.holds[a.way], short, w.time);
         else fish(a, w, ripple);
