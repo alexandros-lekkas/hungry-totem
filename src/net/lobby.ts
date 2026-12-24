@@ -1310,7 +1310,8 @@ export class Lobby {
       this.hostPeer = peer;
       this.found = true;
       this.differs = false;
-      if (this.looking) {
+      const { looking } = this;
+      if (looking) {
         this.looking = false;
         this.on.moved?.(false);
       }
@@ -1324,7 +1325,8 @@ export class Lobby {
         this.stopAlone();
       }
       // They play the next match by now, and no body is free for me. The one I still have on my screen ended while I was away: its silence says nothing about the host.
-      else if ((this.playing || this.first) && message.who?.[message.you ?? -1]?.[1] === -1) {
+      // Or it was my own, and I gave way: nobody runs it any more.
+      else if ((this.playing || this.first || looking) && message.who?.[message.you ?? -1]?.[1] === -1) {
         this.guest = this.opening = this.first = undefined;
         this.stopAlone();
         this.on.waiting?.();
