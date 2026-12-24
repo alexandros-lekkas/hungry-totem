@@ -145,7 +145,8 @@ export class Houses {
     this.shapes = [];
     // All of it to begin with: animals look for a place to sit before anything is drawn.
     const most = this.blocks.reduce((n, b) => n + b.lists[0].list.length, 0);
-    const index = new Uint32Array(most * 2);
+    // Behind them what throws shadows, which only ever gets less.
+    const index = new Uint32Array(most + this.blocks.reduce((n, b) => n + b.shade.length, 0));
     let at = 0;
     for (const b of this.blocks) at = put(index, at, b.lists[0].list);
     g.setIndex(new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage));
