@@ -1,13 +1,15 @@
 /**
- * The totem comes to whoever it asks. On their own screen, and on nobody else's, its head comes up out of the ground
- * with a heart between its lips. It looks at you, then at the friend it would have for it, and at you again.
+ * The totem comes to whoever it asks. On their own screen, and on nobody else's, its head breaks out of the ground
+ * (unearth.ts) and stays where it stands. It leans over with a heart between its lips, has one look at the friend it would
+ * have for it, and waits. Sold: the mouth snaps shut, and something green runs into your hands. Loyal: it snorts, and drops.
  * Drawn from your own `deal` alone.
  */
 import * as THREE from 'three';
 import type { Player, World } from '../sim/game';
 import { clearLine, dist, floorAt, isBlocked, landHeight } from '../sim/island';
-import { Deal, OFFER_TIME } from '../sim/weight';
+import { Deal } from '../sim/weight';
 import { makeTotem, type Totem } from './things';
+import { Earth, FALLEN, FIRST, SECOND, THUD, falls, risen, strains, tilted } from './unearth';
 
 const { sin, cos, min, max, atan2, hypot } = Math;
 export const TEMPT = new THREE.Color('#4dff62');
@@ -19,10 +21,15 @@ const UPRIGHT = [7, 6, 5, 4.2, 3.4, 2.7];
 const NEAR = [2.1, 2.7, 3.4];
 /** Its share of the height of the picture, if there is room for that between the cards. */
 const WIDE = 0.27;
-/** The cards come first, then it comes between them. */
-const AFTER = 0.4;
-/** Until then it follows the view. After that it is a stone and stays where it is. */
-const SETTLE = 3;
+/** The cards come first: it has to know how much room they leave. */
+const AFTER = 0.22;
+/** From when it stands, in seconds: it leans over to you and opens its mouth, and it looks at the friend from here to there. */
+const LEANS = 0.12, LOOKS = [1.05, 2.1];
+/** From the answer: how long it stays for you to see what it does. */
+const STAYS = { sold: 0.7, loyal: 0.42, silent: 0 };
+/** The pulse on its way to your hands, and how long they glow. */
+const RUNS = [0.06, 0.4], GLOWS = 0.55;
+const soft = (v: number) => { const k = min(1, max(0, v)); return k * k * (3 - 2 * k); };
 const wrap = (a: number) => atan2(sin(a), cos(a));
 
 const heartShape = (() => {
@@ -47,9 +54,23 @@ export class Tempter {
   readonly light = { x: 0, y: 0, z: 0, power: 0, color: TEMPT };
   private body?: Totem;
   private heart = new THREE.Mesh(heartShape(), new THREE.MeshStandardMaterial({ color: '#d8202c', emissive: '#c0101c', emissiveIntensity: 0.4, roughness: 0.35 }));
+  readonly earth = new Earth();
+  /** How far you flinch from it, in radians, and a knock for the camera, once (view.ts). */
+  flinch = 0;
+  private knock = 0;
   /** 0 under the ground, 1 all there. */
   private up = 0;
   private asked = false;
+  /** It has its place, and keeps it. */
+  private placed = false;
+  private face = 0;
+  /** What came of it, since when, and how far out it was. */
+  private answer?: keyof typeof STAYS;
+  private over = 0;
+  private height = 1;
+  private left = 0;
+  private snorted = false;
+  private eye = new THREE.Vector3();
   private at = { x: 0, y: 0, z: 0 };
   private size = 1;
   private hp = 0;
@@ -57,26 +78,25 @@ export class Tempter {
   private given = 9;
   private from = new THREE.Vector3();
   private mouth = new THREE.Vector3();
-  private bite = 0;
+
   /** Since it was asked for, and the page's own cards: it stands between them. */
   private since = 0;
   private cards?: HTMLElement | null;
   private gap = { x: 0, wide: 0 };
-  private away = 3;
+
   private spot = new THREE.Vector3();
-  /** Where on the screen it was put. In a narrow place that is not always between the cards. */
-  private aimed = 0;
+
 
   constructor() {
     this.root.name = 'tempter';
     this.heart.name = 'heart';
-    this.root.add(this.heart);
+    this.root.add(this.heart, this.earth.root);
     this.root.visible = false;
   }
 
   /** Where it stands while it asks, so that leaves make way (view.ts). */
   get stands(): { x: number; z: number } | undefined {
-    return this.asked && this.up > 0 ? this.at : undefined;
+    return this.asked && this.placed ? this.at : undefined;
   }
 
   /** Built while the match loads, so nothing waits for it later. */
@@ -85,90 +105,158 @@ export class Tempter {
       this.body = makeTotem();
       this.root.add(this.body.root);
     }
-    Object.assign(this, { up: 0, asked: false, given: 9, bite: 0 });
+    this.rest();
     this.part(false);
+  }
+
+  /** A knock for the camera since it was last asked. */
+  knocked(): number {
+    const { knock } = this;
+    this.knock = 0;
+    return knock;
+  }
+
+  /** Your own hands are right before your eyes: a glow in them would fill the picture. */
+  private near(hand: THREE.Vector3): number { return hand.distanceTo(this.eye); }
+
+  private rest(): void {
+    Object.assign(this, { up: 0, asked: false, placed: false, answer: undefined, given: 9, flinch: 0, knock: 0 });
+    this.earth.end();
     this.root.visible = false;
     this.light.power = 0;
   }
 
-  update(world: World, me: number, off: boolean, dt: number, time: number, camera: THREE.PerspectiveCamera): void {
+  /** `hands` are yours, as they are drawn. */
+  update(world: World, me: number, off: boolean, dt: number, time: number, camera: THREE.PerspectiveCamera, hands: readonly THREE.Vector3[] = []): void {
     const p = world.players[me];
-    const { body, heart, light } = this;
+    const { body } = this;
     const asking = !!p && world.phase === 'play' && (p.deal === Deal.asked || p.deal === Deal.left);
     const asks = asking && !off;
-    if (!p || !body || off || (!asks && !this.asked && this.up <= 0 && this.given > 1)) {
-      Object.assign(this, { up: 0, asked: false, given: 9 });
+    if (!p || !body || off || (!asks && !this.asked && !this.answer)) {
+      this.rest();
       // A machine that turns weak in the middle keeps the cards where they are.
       if (!asking) this.part(false);
-      this.root.visible = false;
-      light.power = 0;
+
       return;
     }
-    if (asks !== this.asked) { this.part(asks); this.since = 0; }
-    this.since += dt;
-    const early = asks && this.since < AFTER;
-    const shift = this.spot.set(this.at.x, this.at.y + 0.6 * this.size, this.at.z).project(camera).z < 1 ? Math.abs(((this.spot.x + 1) / 2) * innerWidth - this.aimed) : 1e4;
-    const astray = early || dist(p, this.at) > this.away + 4 || dist(p, this.at) < 1.2 || shift > this.gap.wide * 0.4;
-    // You walked off, past it or looked away. It is there before you.
-    if (asks && astray) { this.up = max(0, this.up - dt * 3); if (this.up <= 0 && !early) this.come(p, camera); }
-    // The view may still be settling while it comes up.
-    else if (asks && this.up < 1) this.between(p, camera, this.away, this.at.y);
-    else if (asks && this.since < SETTLE) {
-      const { x, z } = this.at, k = 1 - Math.exp(-5 * dt);
-      this.between(p, camera, this.away, this.at.y);
-      Object.assign(this.at, { x: x + (this.at.x - x) * k, z: z + (this.at.z - z) * k });
+    if (asks && !this.asked) {
+      this.rest();
+      this.part(true);
+      Object.assign(this, { asked: true, since: 0, hp: p.hp, snorted: false });
     }
     if (!asks && this.asked) {
-      // Either answer gives the heart. Only you know what your screen shows.
-      if (p.hp > this.hp) { this.given = 0; this.from.copy(heart.position); }
-      this.bite = p.role === 'traitor' ? 1 : 0;
+      this.part(false);
+      this.asked = false;
+      // Only you know what your screen shows. Silence is no answer, and it just goes.
+      this.answer = p.role === 'traitor' ? 'sold' : this.left > 0.25 && p.status === 'up' ? 'loyal' : 'silent';
+      Object.assign(this, { over: 0, height: this.up });
+      if (this.answer === 'loyal' && p.hp > this.hp && this.heart.visible) { this.given = 0; this.from.copy(this.heart.position); }
+      if (!this.placed) return this.rest();
     }
-    this.asked = asks;
-    if (asks) this.hp = p.hp;
-    this.given += dt * 1.7;
-    this.bite = max(0, this.bite - dt * 0.8);
-    const walks = asks && astray;
-    const there = asks || this.bite > 0;
-    if (!walks) this.up = min(1, max(0, this.up + dt * (there ? 1.15 : -0.9)));
+    if (asks) Object.assign(this, { left: p.dealTime, hp: p.hp });
+    const was = this.since;
+    this.since += dt;
+    if (asks && !this.placed && this.since >= AFTER) {
+      this.come(p, camera);
+      const { at, size } = this, eye = camera.position;
+      // At you, but so that you see its face past your own back.
+      const you = atan2(p.x - at.x, p.z - at.z);
+      this.face = you + 0.8 * wrap(atan2(eye.x - at.x, eye.z - at.z) - you);
+      // On planks the ground is flat, whatever lies below them.
+      const land = landHeight(at.x, at.z), flat = Math.abs(land - at.y) > 0.3;
+      this.earth.begin(at, size, land < 0 && at.y < 0.1 ? 'water' : flat ? 'planks' : 'ground', (x, z) => (flat ? 0 : min(0.4, max(-0.4, landHeight(at.x + x, at.z + z) - land))));
+      this.placed = true;
+    }
+    if (!this.placed) return;
     this.root.visible = true;
+    this.eye.copy(camera.position);
+    this.stand(world, p, was - AFTER, this.since - AFTER, dt, time, hands);
+  }
 
-    const { at } = this;
-    const k = this.up * this.up * (3 - 2 * this.up);
-    // At you, but so that you see its face past your own back.
-    const eye = camera.position;
-    const you = atan2(p.x - at.x, p.z - at.z);
-    const face = you + 0.8 * wrap(atan2(eye.x - at.x, eye.z - at.z) - you);
+  /** `t` since the ground first moved. */
+  private stand(world: World, p: Player, was: number, t: number, dt: number, time: number, hands: readonly THREE.Vector3[]): void {
+    const { at, size, body, heart, light, earth, answer, face } = this;
+    const root = body!.root;
+    const passes = (when: number, from: number, to: number) => from < when && to >= when;
+    for (const [when, hard] of [[FIRST, 0.12], [SECOND, 0.16], [THUD, 0.3]]) if (!answer && passes(when, was, t)) this.knock = max(this.knock, hard);
+    const before = this.over;
+    if (answer) this.over += dt;
+    const { over } = this;
+    // Whoever answers before it is out sees it go back, and no more.
+    const stays = answer && this.height > 0.6 ? STAYS[answer] : 0;
+    this.up = answer ? this.height * falls(over - stays) : risen(t);
+    const back = answer ? over - stays - FALLEN : -1;
+    if (answer && passes(stays + FALLEN, before, over)) this.knock = 0.2;
+
+    const stands = t - THUD;
+    const leans = soft((stands - LEANS) / 0.35);
     const friend = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
-    // You, the friend, you.
-    const spent = OFFER_TIME - p.dealTime;
-    const aside = friend && p.deal === Deal.asked && spent % 5 > 2.4 && spent % 5 < 4.2 ? wrap(atan2(friend.x - at.x, friend.z - at.z) - body.root.rotation.y) : undefined;
-    body.root.visible = k > 0;
-    if (body.root.visible) {
-      if (this.up < 0.2) body.root.rotation.y = face;
-      body.root.scale.setScalar(this.size);
-      const shiver = k < 1 ? 0.012 : 0;
-      body.root.position.set(at.x + sin(time * 50) * shiver, at.y - (1 - k) * 1.45 * this.size, at.z + cos(time * 43) * shiver);
-      body.update({ belly: 50, talk: 0, bloodMoon: false, tempt: asks ? 1 : this.bite, maw: !asks && this.bite > 0 ? 0 : undefined, near: { yaw: aside ?? wrap(face - body.root.rotation.y), pitch: 0 }, moved: k < 1 ? 1 : 0 }, dt, time);
+    // You, the friend, you. Its whole weight goes round with the look, a little, and back.
+    const looks = friend && p.deal === Deal.asked ? soft((stands - LOOKS[0]) / 0.28) * (1 - soft((stands - LOOKS[1]) / 0.28)) : 0;
+    const there = friend ? wrap(atan2(friend.x - at.x, friend.z - at.z) - face) : 0;
+    const turned = looks * max(-0.45, min(0.45, there * 0.5));
+    // It lunges as it snaps, and rears before it snorts.
+    const lunge = answer === 'sold' && stays ? soft(over / 0.06) * (1 - soft((over - 0.12) / 0.3)) : 0;
+    const rears = answer === 'loyal' && stays ? soft(over / 0.13) * (1 - soft((over - 0.13) / 0.07)) : 0;
+    const jerks = answer === 'loyal' && stays ? soft((over - 0.14) / 0.06) * (1 - soft((over - 0.22) / 0.2)) : 0;
+    const shake = answer ? 0 : 0.02 * strains(t) * size;
+    root.visible = this.up > 0.02;
+    root.scale.setScalar(size);
+    root.rotation.set(0.15 * leans * (1 - 0.4 * looks) + 0.13 * lunge - 0.2 * rears + 0.16 * jerks, face + turned, tilted(t), 'YXZ');
+    root.position.set(at.x + sin(time * 61) * sin(time * 23) * shake + sin(face) * 0.22 * lunge * size, at.y - (1 - this.up) * 1.45 * size, at.z + cos(time * 53) * sin(time * 19) * shake + cos(face) * 0.22 * lunge * size);
+    if (root.visible) {
+      const you = wrap(atan2(p.x - at.x, p.z - at.z) - root.rotation.y);
+      const mouth = answer ? (answer === 'sold' ? 0 : 0.12) : leans;
+      const working = !answer && t < THUD + 0.1 ? 1 : looks > 0.02 && looks < 0.98 ? 0.7 : answer && over > stays ? 1 : 0;
+      body!.update({ belly: 50, talk: 0, bloodMoon: false, tempt: answer === 'loyal' ? 0 : 1, maw: mouth, near: { yaw: looks > 0.5 ? wrap(there - turned) : max(-1.5, min(1.5, you)), pitch: 0 }, moved: working }, dt, time);
     }
-    body.root.updateMatrixWorld();
-    body.root.localToWorld(this.mouth.set(0, 0.5, 0.5));
-    const seen = asks && k > 0.55;
-    heart.visible = seen || this.given < 1;
-    if (seen) {
+    root.updateMatrixWorld();
+    root.localToWorld(this.mouth.set(0, 0.5, 0.5));
+    const shows = !answer && leans > 0.35;
+    heart.visible = shows || this.given < 1;
+    if (shows) {
       heart.position.copy(this.mouth);
-      heart.position.y += 0.015 * sin(time * 2.1);
-      heart.rotation.set(0, face + 0.35 * sin(time * 1.3), 0);
-      const beat = max(0, sin(time * 5.2)) ** 6 * 0.14;
-      heart.scale.setScalar(this.size * ((this.gap.wide < 170 ? 1 : 0.72) + beat));
+      heart.rotation.set(0, root.rotation.y + 0.2 * sin(time * 1.3), 0);
+      const pops = soft((leans - 0.35) / 0.4) * (1 + 0.25 * sin(min(1, (leans - 0.35) / 0.65) * Math.PI));
+      heart.scale.setScalar(size * ((this.gap.wide < 170 ? 1 : 0.72) + max(0, sin(time * 5.2)) ** 6 * 0.14) * pops);
     } else if (heart.visible) {
-      const g = max(0, this.given);
+      this.given += dt * 1.9;
+      const g = min(1, max(0, this.given));
       heart.position.lerpVectors(this.from, this.mouth.set(p.x, p.y + 0.85, p.z), g * g);
       heart.position.y += 0.7 * g * (1 - g);
-      heart.scale.setScalar(1.3 * (1 - 0.75 * g));
+      heart.scale.setScalar(1.3 * size * (1 - 0.75 * g));
     }
-    const s = this.size;
-    Object.assign(light, { x: at.x + sin(face) * 1.05 * s, y: at.y + 0.75 * s, z: at.z + cos(face) * 1.05 * s });
-    light.power = 9 * k * (0.85 + 0.15 * sin(time * 2.1)) * (asks ? 1 : this.bite);
+
+    if (answer === 'loyal' && stays && over >= 0.17 && !this.snorted) {
+      this.snorted = true;
+      earth.snort(root.localToWorld(this.spot.set(0, 0.8, 0.5)), root.rotation.y);
+      this.knock = max(this.knock, 0.1);
+    }
+    const [from, to] = RUNS;
+    if (answer === 'sold') {
+      root.localToWorld(this.mouth.set(0, 0.5, 0.55));
+      // Several steps in one picture, or it would be a string of pearls.
+      for (let i = 0; i < 4; i++) {
+        const k = (before + ((i + 1) / 4) * dt - from) / (to - from);
+        if (k < 0 || k > 1) continue;
+        hands.forEach((h, n) => {
+          const e = k * k * (3 - 2 * k), side = (n ? 1 : -1) * 0.25 * sin(e * Math.PI);
+          earth.spark(this.mouth.x + (h.x - this.mouth.x) * e + cos(face) * side, this.mouth.y + (h.y - this.mouth.y) * e + 0.3 * sin(e * Math.PI), this.mouth.z + (h.z - this.mouth.z) * e - sin(face) * side, min(0.36, 0.3 * this.near(h)), 0.17);
+        });
+      }
+      if (passes(to, before, over)) this.knock = max(this.knock, 0.3);
+      const glows = over > to ? 1 - (over - to) / GLOWS : 0;
+      if (glows > 0) for (const h of hands) earth.spark(h.x, h.y, h.z, (0.25 + 0.4 * glows) * min(1, 0.5 * this.near(h)), 0.06);
+    }
+    // Your own body answers: back from the thud, harder from what runs into your hands, a little from its breath.
+    const hit = (since: number, much: number) => (since < 0 ? 0 : much * soft(since / 0.07) * Math.exp(-5.5 * max(0, since - 0.07)));
+    this.flinch = (answer ? 0 : hit(stands, 0.07)) + (answer === 'sold' ? hit(over - to, 0.24) : answer === 'loyal' && stays ? hit(over - 0.17, 0.12) : 0);
+
+    earth.update(t, back, dt, (0.75 + 0.25 * sin(time * 9)) * (answer === 'loyal' ? max(0, 1 - over * 4) : 1));
+    const k = answer ? (answer === 'sold' ? 1 : max(0, 1 - over * 4)) * min(1, this.up) : max(0.35 * min(1, t / 0.2), min(1, this.up));
+    Object.assign(light, { x: at.x + sin(face) * 1.05 * size, y: at.y + (0.25 + 0.5 * min(1, this.up)) * size, z: at.z + cos(face) * 1.05 * size });
+    light.power = 9 * k * (0.9 + 0.1 * sin(time * 2.1));
+    if (answer && back > 0 && !earth.root.visible && this.given >= 1 && over > to + GLOWS + 0.2) this.rest();
   }
 
   /** After the boat has left it comes for whoever has not paid (finale.ts). */
@@ -179,10 +267,10 @@ export class Tempter {
     // Half towards whoever watches, or the motor would hide its mouth.
     const yaw = due.yaw + 0.6 * wrap(atan2(eye.x - due.x, eye.z - due.z) - due.yaw);
     this.root.visible = body.root.visible = true;
-    this.heart.visible = false;
+    this.heart.visible = this.earth.root.visible = false;
     body.root.scale.setScalar(size);
     body.root.position.set(due.x, -0.05 - (1 - due.up) * 1.4 * size, due.z);
-    body.root.rotation.y = yaw;
+    body.root.rotation.set(0, yaw, 0);
     body.update({ belly: 50, talk: 0, bloodMoon: false, tempt: 1, maw: due.maw, moved: due.up < 1 ? 1 : 0 }, dt, time);
     Object.assign(light, { x: due.x + sin(yaw) * 3, y: 2.4, z: due.z + cos(yaw) * 3, power: 13 * due.up });
   }
@@ -194,7 +282,7 @@ export class Tempter {
   }
 
   private come(p: Player, camera: THREE.PerspectiveCamera): void {
-    this.up = 0;
+
     const { gap, at } = this;
     const [a, b] = [...(this.cards?.querySelectorAll('.offer button') ?? [])].map((e) => e.getBoundingClientRect());
     Object.assign(gap, b?.width ? { x: (a.right + b.left) / 2, wide: b.left - a.right } : { x: innerWidth / 2, wide: innerWidth });
@@ -207,10 +295,11 @@ export class Tempter {
       this.between(p, camera, away, y);
       const r = this.size * 0.3;
       const around = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([u, v]) => isBlocked(at.x + u, at.z + v));
-      if (landHeight(at.x, at.z) >= 0.1 && !around && clearLine(p, at) && (!clear || clearLine({ x: eye.x, y: p.y, z: eye.z }, at))) return;
+      if (y >= 0.1 && !around && clearLine(p, at) && (!clear || clearLine({ x: eye.x, y: p.y, z: eye.z }, at))) return;
     }
-    // No room anywhere: then it comes through whatever is there. Better than nobody asking.
+    // No room anywhere: then it comes through whatever is there, or up out of the water. Better than nobody asking.
     this.between(p, camera, 2.4, p.y);
+    this.between(p, camera, 2.4, Math.max(0, p.y - 1.5, floorAt(at.x, at.z, p.y + 0.4, 0.4).y));
   }
 
   /** Puts it that far from you where it is seen between the cards, as big as they leave room for. */
@@ -225,13 +314,13 @@ export class Tempter {
       if (spot.x > x) from = turn;
       else to = turn;
     }
-    this.away = away;
+
     Object.assign(at, { x: p.x + sin(p.aim + from) * away, y, z: p.z + cos(p.aim + from) * away });
     // Its cheeks may go a little behind the cards.
     const wide = min(gap.wide * 1.08, innerHeight * WIDE) / innerHeight;
     const deep = -spot.set(at.x, y + 0.6, at.z).applyMatrix4(camera.matrixWorldInverse).z;
     this.size = max(0.4, wide * 2 * Math.tan((camera.fov * Math.PI) / 360) * deep);
-    this.aimed = ((spot.set(at.x, y + 0.6 * this.size, at.z).project(camera).x + 1) / 2) * innerWidth;
+
   }
 }
 

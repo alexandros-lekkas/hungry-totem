@@ -4,6 +4,7 @@
  * Places are given from the eye: +x right, +y up, +z ahead.
  */
 import * as THREE from 'three';
+import { Deal } from '../sim/weight';
 import type { ItemKind, Player } from '../sim/game';
 import { clamp } from '../sim/island';
 import { Pose, angleBetween, WALK } from '../sim/move';
@@ -312,6 +313,7 @@ export class FirstPerson {
   private look = 0;
   private hit = 0;
   private late = 0;
+  private asked = 0;
   private after = 0;
   private struck = false;
   private punched = 9;
@@ -499,7 +501,9 @@ export class FirstPerson {
     // The lantern waits until what you let go is out of its way.
     this.after = p.carry >= 0 ? 0.24 : max(0, this.after - dt);
     this.lamp.show(lit && !this.after, dt);
-    put(this.lamp, LANTERN.at, NONE);
+    // The totem asks you something: down with it, or it hangs before the face that asks, and before what the face does next.
+    this.asked = p.deal === Deal.asked || p.deal === Deal.left ? 1.3 : max(0, this.asked - dt);
+    put(this.lamp, this.asked ? [LANTERN.at[0], LANTERN.at[1] - 0.75, LANTERN.at[2]] : LANTERN.at, NONE);
     out(this.lantern, this.lamp.at);
     out(this.under, X.set(px(-0.3, 1), py(-1.7, 1), 1));
 

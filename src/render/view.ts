@@ -144,6 +144,7 @@ export class View {
   private glows: THREE.Sprite[] = [];
   private totem: Totem = makeTotem();
   private tempter = new Tempter();
+  private fists = [new THREE.Vector3(), new THREE.Vector3()];
   private regard = new Regard();
   private vigil = new Stare();
   private ember = new THREE.Color();
@@ -828,7 +829,10 @@ export class View {
     const n = world.items.findIndex((i) => i.kind === 'totem');
     const idol = world.items[n];
     // The weakest machines get the cards alone.
-    this.tempter.update(world, me, quality.about.level === 'low' || this.finale.on || !!this.still?.film, dt, time, this.camera);
+    this.tempter.update(world, me, quality.about.level === 'low' || this.finale.on || !!this.still?.film, dt, time, this.camera, this.people[me]?.fists(this.fists));
+    const knock = this.tempter.knocked();
+    if (knock) this.bump(knock);
+    if (this.tempter.flinch && this.people[me] && !this.eye.inside) this.people[me].root.rotateX(-this.tempter.flinch);
     if (this.finale.due) this.tempter.take(this.finale.due, this.camera.position, dt, time);
     const near = idol && this.items[n]?.visible && idol.holder !== IN_BOAT && !this.finale.on ? this.regard.look(world, this.totem.root, idol.holder, this.talk > 0, time) : undefined;
     const { left, keen, goes } = this.vigil;

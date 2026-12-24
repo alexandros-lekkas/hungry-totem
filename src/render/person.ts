@@ -779,6 +779,16 @@ export class Person {
     return this.girth ? out.fromArray(this.girth.fists[s]).applyQuaternion(fore.quaternion).add(fore.position) : out.copy(this.hands[s]);
   }
 
+  /** Both hands in the world, as they are drawn. Through your own eyes, where they would come up. */
+  fists(out: THREE.Vector3[]): THREE.Vector3[] {
+    if (this.first && this.view) {
+      out.forEach((v, s) => v.set(s ? 0.3 : -0.3, -0.34, -0.75).applyMatrix4(this.view!.matrixWorld));
+      return out;
+    }
+    out.forEach((v, s) => this.palm(s, v).applyMatrix4(this.root.matrixWorld));
+    return out;
+  }
+
   /** Where you let go of your hook, in the world. */
   get letGo(): THREE.Vector3 | undefined { return this.own && this.root.localToWorld(this.own.let.clone()); }
   /** You reach into a hiding place. */
