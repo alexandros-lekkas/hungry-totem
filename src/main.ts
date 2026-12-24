@@ -19,7 +19,7 @@ import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { PLAIN } from './render/quality';
 import { View } from './render/view';
-import { breathe, gently, rest, share } from './render/warm';
+import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
@@ -254,7 +254,8 @@ async function play(next: Session): Promise<void> {
   void controls.lock();
   // Let the loading picture appear before the heavy work starts.
   loading = true;
-  await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30)));
+  // Behind another window no picture ever comes, and the island is built all the same.
+  await within(200, new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
   await view.begin(next.world, next.me, (share) => waiting.step(share)).catch((error) => {
     if (session === next) showMenu('home', 'The match could not start. Reload the page.');
     throw error;
@@ -373,7 +374,8 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   // Only its island is looked at, nothing in it ever moves.
   const still = new Game(night ? nightSeats([me], false) : fillWithBots([me], 5), seed(), isle, undefined, size, undefined, true);
   await rest();
-  if (wanted()) await view.begin(still.world, 0);
+  // Nobody waits for this one.
+  if (wanted()) await view.begin(still.world, 0, undefined, 300000);
 }
 
 async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise<void> {
@@ -474,7 +476,7 @@ function run(now: number): void {
   while (owed >= TICK && most-- > 0 && !(loading && performance.now() - begun > 8)) {
     owed -= TICK;
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
-    input.here = playing && !loading;
+    input.here = playing && !loading && !document.hidden;
     if (session && playing && !finished) interact.press(input, session.world, session.me);
     if (finished && ending?.takeWant()) input.act = true;
     // While somebody is awaited nobody moves. A host sees to that itself.

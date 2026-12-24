@@ -37,6 +37,7 @@ import { FACED, PLAIN, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { warm, drained, rest, share } from './warm';
+import { within } from './warm';
 import { nightScene, type Night } from './twists';
 import { VaultScene } from './vaults';
 import { face, picture } from '../hud-icons';
@@ -45,6 +46,8 @@ import { Covered } from './covered';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
+/** Milliseconds a match waits at most until everything is on the card. */
+const SMOOTH = 20000;
 const AWAY = new THREE.Vector3();
 /** Seconds somebody may keep their pose unseen or far off. */
 const RESTED = 0.101;
@@ -314,7 +317,7 @@ export class View {
   }
 
   /** Build the people and things for a new match. `told` hears how much of it is done, 0 to 1. */
-  async begin(world: World, me: number, told: (share: number) => void = () => undefined): Promise<void> {
+  async begin(world: World, me: number, told: (share: number) => void = () => undefined, most = SMOOTH): Promise<void> {
     await thingsReady;
     quality.between();
     if (!(await this.buildLand())) return;
@@ -369,14 +372,24 @@ export class View {
     }
     if (people !== this.people) return;
     told(0.55);
-    await this.land.paint(this.renderer);
-    if (people !== this.people) return;
-    // The same target as when playing, or every shader would be built twice.
+    // All that follows only makes the first steps smooth. The others play already, so it may not take for ever.
+    let late = false;
+    const wanted = () => people === this.people && !late;
     // Also what is drawn only when somebody dies, or the first death would stop the page.
     const spirit = this.people[0].spirit();
     this.match.add(spirit);
-    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, () => people === this.people, (share) => told(0.55 + share * 0.4)), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
+    await within(most, this.smooth(wanted, told));
+    late = true;
     spirit.removeFromParent();
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+  /** Shaders, pictures and shapes on their way to the card before anybody sees them. */
+  private async smooth(wanted: () => boolean, told: (share: number) => void): Promise<void> {
+    await this.land.paint(this.renderer);
+    if (!wanted()) return;
+    // The same target as when playing, or every shader would be built twice.
+    await Promise.all([warm(this.renderer, this.scene, this.camera, this.post?.scene, wanted, (share) => told(0.55 + share * 0.4)), this.post?.compile(), this.post && this.effects.dots.warm(this.renderer, this.camera)]);
+    if (!wanted()) return;
     await this.renderer.compileAsync(this.above, this.camera);
   }
 

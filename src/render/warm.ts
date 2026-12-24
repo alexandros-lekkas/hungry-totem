@@ -38,14 +38,29 @@ export function gently(when: () => boolean): void {
   onShow = when;
 }
 const nap = () => (document.hidden ? breathe() : new Promise<void>((done) => setTimeout(done, 3)));
+/** The longest one wait for the card, in milliseconds. */
+const PATIENCE = 6000;
+/** Less once a card has let such a wait run out: Chrome sometimes does not pass on for a minute that it is done. Whole again when it answers. */
+let patience = PATIENCE;
+/** Goes on when the work is done or the time is up. The work itself is not stopped. */
+export function within(ms: number, work: Promise<unknown>): Promise<void> {
+  return new Promise((done, failed) => {
+    const late = setTimeout(done, ms);
+    work.then(() => done(), failed).finally(() => clearTimeout(late));
+  });
+}
 /** Until the card has done everything it was given. Whoever asks it something before that stands still until then: a second or two on a first visit. */
 async function settled(gl: WebGL2RenderingContext, alive: () => boolean): Promise<void> {
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!mark) return;
   gl.flush();
   const from = performance.now();
+  let done = false;
+  let late = false;
   do await nap();
-  while (alive() && !gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - from < 6000);
+  while (alive() && !gl.isContextLost() && !(done = gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) && !(late = performance.now() - from >= patience));
+  if (done) patience = PATIENCE;
+  else if (late) patience = 500;
   gl.deleteSync(mark);
 }
 /** When somebody last typed or pressed something. The page is theirs for a moment then. */
@@ -127,7 +142,8 @@ export async function ahead(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
   renderer.compile(scene, camera);
   renderer.setRenderTarget(before);
   const programs = renderer.info.programs as unknown as Program[];
-  while (!programs.every((p) => p.isReady())) await new Promise((done) => setTimeout(done, 10));
+  const from = performance.now();
+  while (!programs.every((p) => p.isReady()) && performance.now() - from < PATIENCE) await new Promise((done) => setTimeout(done, 10));
   await settled(renderer.getContext() as WebGL2RenderingContext, () => true);
   for (const p of programs) if (p.isReady()) p.getUniforms();
 }
@@ -304,7 +320,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     gl.flush();
     const waited = performance.now();
     do await breathe();
-    while (marks.length > 4 && !gl.isContextLost() && gl.getSyncParameter(marks[0], gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - waited < 60 && alive());
+    while (marks.length > 4 && !gl.isContextLost() && gl.getSyncParameter(marks[0], gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() - waited < (patience < PATIENCE ? 0 : 60) && alive());
     if (marks.length > 4) gl.deleteSync(marks.shift()!);
   }
   marks.forEach((mark) => gl.deleteSync(mark));

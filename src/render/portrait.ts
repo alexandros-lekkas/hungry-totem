@@ -230,6 +230,8 @@ const [ACROSS, OVER] = [1.5, 1.36];
 const MOST = 300;
 /** Drawings a second: the match goes on at its own speed. */
 const RATE = 12;
+/** Milliseconds a match waits at most for the first pictures of the faces. */
+const READING = 1500;
 
 /** Only the best quality has time for it. On phones the frame came up without a face in it: off until that is found. */
 const able = () => !PHONE && quality.about.level === 'high';
@@ -303,10 +305,13 @@ export class Portrait {
     await ahead(renderer, this.scene, this.camera, this.sheet());
     // Everybody once as they will be drawn: the first time their shape and clothes go to the card, which in a match is a jolt.
     // With all that moves in a face, lids, mouth and sweat: at rest none of that is drawn, and the first blow paid for it.
+    const from = performance.now();
     for (const b of this.busts.values()) {
       Object.assign(this.pose, STILL, { lid: 0.5, low: 0.3, mouth: 0.4, up: 0.1, down: 0.2 });
       this.draw(b, 'tempted', 1.3, 0);
-      do await new Promise((done) => setTimeout(done)); while (this.waits > 2);
+      do await new Promise((done) => setTimeout(done)); while (this.waits > 2 && performance.now() - from < READING);
+      // The card does not say that a picture is there: no match waits for that.
+      if (this.waits > 2) return;
     }
   }
 
