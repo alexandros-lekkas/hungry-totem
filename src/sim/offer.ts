@@ -337,3 +337,9 @@ export function refusal(world: World, p: Player, key: Key): Refusal | undefined 
   }
   return { lacks: '' };
 }
+
+/** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
+export const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal' : o.dark && o.on.kind === 'person' ? 'lie' : o.key === 'hit' ? 'chain'
+  : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);
+/** The first words of it, for a sign: "Hold to help", "Take". */
+export const wordOf = (o: Offer): string => o.text.split(/\.| the | food | without | over | alone| all | where | it out| loose/)[0];

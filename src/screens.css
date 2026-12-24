@@ -172,12 +172,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
 #choices #quit { width: calc(var(--w) * 0.58); }
 #choices #calloff { width: calc(var(--w) * 0.7); }
 #calloff.sure { color: var(--ui-lamp); }
-#keys { position: absolute; right: var(--r); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: auto auto; gap: 14px 34px; --icon: 26px; }
-#keys div { display: flex; align-items: center; gap: 9px; }
-#keys dt { display: flex; gap: 2px; }
-#keys .key { min-width: 44px; height: 46px; font-size: 23px; }
-#keys dd { font: 400 27px / 1 var(--ui-cut); }
-.fingers :is(#keys, #which) { display: none; }
 
 /* --- Results ------------------------------------------------------------------------------------------------------- */
 
@@ -209,13 +203,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   @keyframes dots { 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 }
 
-/* Low windows with a keyboard. */
-@media (max-height: 640px) {
-  #keys { gap: 7px 22px; padding: 22px 34px 24px; }
-  #keys .key { min-width: 36px; height: 37px; font-size: 19px; }
-  #keys dd { font-size: 21px; }
-}
-
 /* --- Upright and square windows: the scene above, everything to press below ----------------------------------------- */
 
 @media (max-aspect-ratio: 11/10) {
@@ -242,9 +229,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #room { align-items: center; }
   #invite { margin: 0; width: max(190px, var(--w) * 0.62); }
   .signs .sign { --s: 18px; height: 36px; padding: 0 16px 1px 19px; min-width: 44px; }
-  #keys { left: 50%; right: auto; top: var(--t); translate: -50% 0; width: max-content; max-width: 94vw; gap: 8px 20px; padding: 24px 30px; }
-  #keys .key { min-width: 34px; height: 36px; font-size: 18px; }
-  #keys dd { font-size: 20px; }
   .out { --h: 56px; }
   #members:has(li:nth-child(3)) .sign { --s: 15px; height: 31px; padding: 0 13px 1px 16px; }
   /* In a crowd your own sign makes way as well. */
@@ -276,9 +260,6 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   /* Everything to press stays on the screen: the pause does not scroll. */
   #choices .named { grid-template-columns: auto auto; gap: 0 12px; font-size: 0; }
   .signs .sign { --s: 16px; height: 32px; padding: 0 14px 1px 16px; min-width: 40px; }
-  #keys { gap: 5px 16px; --icon: 19px; }
-  #keys .key { min-width: 32px; height: 34px; font-size: 16px; }
-  #keys dd { font-size: 17px; }
 }
 @media (max-height: 520px) and (max-width: 640px) {
   :is(#name, #rename) { max-width: 180px; }

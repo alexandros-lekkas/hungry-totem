@@ -48,6 +48,8 @@ export class Controls {
   private side = 0;
   /** A match is on, paused or not. */
   private playing = false;
+  /** Somebody wants to walk, whether they get anywhere or not. */
+  pushes = false;
   /** The stick, the look finger and the buttons of a phone. */
   readonly fingers?: Touch;
   /** The emote wheel (emotes.ts) takes the mouse while it is open, and leaves the number it chose here. */
@@ -316,11 +318,13 @@ export class Controls {
     const input = idleInput(this.yaw + (this.first ? 0 : this.lead.yaw));
     // Paused too: a musket that is lit still goes off where it was aimed.
     input.pitch = this.pitch + (this.first ? 0 : this.lead.pitch);
+    this.pushes = false;
     const stick = this.fingers?.stick ?? { x: 0, y: 0, run: false };
     if (this.active) {
       const ahead = this.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']) - stick.y - pad.y;
       const side = this.axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']) + stick.x + pad.x;
       const size = Math.max(1, Math.hypot(ahead, side));
+      this.pushes = !!(ahead || side);
       input.mx = (Math.sin(this.yaw) * ahead - Math.cos(this.yaw) * side) / size;
       input.mz = (Math.cos(this.yaw) * ahead + Math.sin(this.yaw) * side) / size;
       input.sprint = on('ShiftLeft', 'ShiftRight') || this.padRun || stick.run;

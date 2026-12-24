@@ -3,7 +3,6 @@ import { mark } from './still';
 import type { Member } from './net/lobby';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
-import { capsOf, type Deed } from './settings';
 import type { Ending } from './story';
 import { icon } from './ui';
 
@@ -19,15 +18,6 @@ export function fillBots(people: number): void {
   row.hidden = !n;
   row.ariaLabel = `${n} computer player${n === 1 ? '' : 's'}`;
   row.innerHTML = icon('bot').repeat(n);
-}
-
-/** What the pause screen says about the keys. */
-const KEYS: [keys: Deed[], does: string][] = [
-  [['KeyW', 'KeyA', 'KeyS', 'KeyD'], 'Move'], [['ShiftLeft'], 'Run'], [['Space'], 'Jump'], [['Click'], 'Hit'], [['Grab'], 'Grab'], [['KeyE'], 'Use'],
-  [['KeyF'], 'Trick'], [['KeyG'], 'Drop'], [['KeyL'], 'Lantern'], [['Tab'], 'Map'], [['KeyV'], 'View'],
-];
-export function fillKeys(): void {
-  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.flatMap((k) => capsOf(k, icon)).map((cap) => `<kbd class="key small">${cap}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
 }
 
 export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });

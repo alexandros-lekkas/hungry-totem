@@ -58,7 +58,7 @@ const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['look', 'move', 'run', 'map', 'throw', 'heavy'] as const;
+const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'lamp'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -115,6 +115,15 @@ export class Hud {
   private hinted?: Lesson;
   /** Never yet walked or looked round: what a phone shows on both halves of the screen (touch.ts). */
   first = { look: false, move: false };
+  /** And what it shows at one button (touch.ts). */
+  teaches = '';
+  /** Somebody wants to walk, whether they get anywhere or not (input.ts). */
+  pushes = false;
+  /** For how long somebody has walked against something. */
+  private stuck = 0;
+  /** Seconds since the last picture. */
+  private lately = 0;
+  private novice = false;
   private firstUntil = 0;
   private turnedBy = 0;
   private aimed?: number;
@@ -159,6 +168,7 @@ export class Hud {
     } catch { /* A broken note only means the hints show again. */ }
     // Who walked before looking was a lesson knows both.
     if (this.learned.has('move')) this.learned.add('look');
+    if (this.learned.has('map')) this.learned.add('lamp');
     // On a phone, tap the small map for the big one, and tap again to close it.
     // A look around that only begins there is no tap.
     let tap = { x: 0, y: 0, when: -1e9 };
@@ -174,7 +184,8 @@ export class Hud {
     const who = whoIs(me.role, killer);
     this.fresh = !plain && firstTime(who) ? who : undefined;
     this.telling = false;
-    this.firstUntil = 0;
+    this.novice = !this.learned.has('move');
+    this.firstUntil = this.stuck = 0;
     this.aimed = undefined;
     this.callUntil = 0;
     this.lurkFrom = -1;
@@ -311,7 +322,8 @@ export class Hud {
     const first = !this.learned.has('look') || !this.learned.has('move');
     if (first) this.firstUntil = time;
     hud.classList.toggle('starting', first && !world.lesson);
-    this.telling = !!this.fresh && !first && p.status === 'up' && world.phase === 'play' && (time - Math.max(this.playFrom, this.firstUntil) < TELL || (p.role === 'killer' && world.killerWait > 0));
+    // A new survivor sees each key on the thing it is for, with its word (render/interact.ts), and not all of them at once.
+    this.telling = !!this.fresh && !first && !(this.novice && p.role === 'survivor') && p.status === 'up' && world.phase === 'play' && (time - Math.max(this.playFrom, this.firstUntil) < TELL || (p.role === 'killer' && world.killerWait > 0));
     hud.classList.toggle('telling', this.telling);
     // The row has gone before the next key comes in its place.
     if (this.telling) this.hintRest = Math.max(this.hintRest, time + 2);
@@ -381,6 +393,7 @@ export class Hud {
     // Both hands on a friend: only the ring, and who else is down.
     const does = mainOffer(world, p);
     $('hud').classList.toggle('helping', does?.does === 'heart' && (does.share ?? 0) > 0);
+    this.lately = dt;
     this.hints(world, p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
     this.placeMarks(world, p, time);
 
@@ -651,6 +664,11 @@ export class Hud {
     if (this.walked > 5) this.done('move');
     if (p.stamina < 92) this.done('run');
     if (map) this.done('map');
+    if (!p.lantern && p.role !== 'killer') this.done('lamp');
+    // Something low stands in the way: that is when jumping is worth knowing.
+    const against = this.pushes && p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.speed < 0.5;
+    this.stuck = against ? this.stuck + this.lately : 0;
+    if (this.hinted === 'jump' && p.vy > 2) this.done('jump');
     // What the button throws. The musket it fires.
     const things = p.carry >= 0 && (p.role === 'killer' || !gunOf(world, p));
     // Thrown, not put down or fitted: only then it is known.
@@ -660,6 +678,7 @@ export class Hud {
 
     const need = (l: Lesson) => !this.learned.has(l);
     let html = '';
+    this.teaches = '';
     // First of all, and until it is done: no clock takes it away.
     const start = p.status === 'up' && p.hiding < 0 && world.phase === 'play' && !world.lesson && !map;
     this.first = { look: start && need('look'), move: start && need('move') };
@@ -670,11 +689,13 @@ export class Hud {
     } else if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
-      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : (['run', 'map'] as const).find(need);
+      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
+        : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
       const sign = !!$('prompt').firstElementChild || signs();
       const busy = sign || (time < this.tipUntil && next !== this.hinted) || !!this.cache.get('state');
-      const which = time > this.hintRest && !busy ? next : undefined;
+      // Not a moment later: whoever stands before it wants over it now. It stays while they try.
+      const which = need('jump') && !sign && (this.stuck > 0.6 || (this.hinted === 'jump' && this.pushes)) ? 'jump' : time > this.hintRest && !busy ? next : undefined;
       if (which !== this.hinted) {
         this.hintFrom = time;
         if (this.hinted && this.learned.has(this.hinted)) this.hintRest = time + 9;
@@ -682,12 +703,15 @@ export class Hud {
       this.hinted = which;
       // Seen for long enough is learned well enough.
       if (which && time - this.hintFrom > 10) this.done(which);
+      this.teaches = which ?? '';
       if (which && !this.touch) {
         html = {
-          run: `${capFor('ShiftLeft')}${icon('run')}`,
-          map: `${capFor('Tab')}${icon('map')}`,
-          throw: `${capFor('Click')}${icon('toss')}`,
-          heavy: icon('people'),
+          run: `${capFor('ShiftLeft')}${icon('run')}<b>Run</b>`,
+          jump: `${capFor('Space')}<b>Jump</b>`,
+          map: `${capFor('Tab')}${icon('map')}<b>Map</b>`,
+          throw: `${capFor('Click')}${icon('toss')}<b>Throw</b>`,
+          heavy: `${icon('people')}<b>Together</b>`,
+          lamp: `${capFor('KeyL')}${icon('lantern')}<b>Light</b>`,
         }[which];
       }
       $('chart').classList.toggle('nudge', this.touch && which === 'map');

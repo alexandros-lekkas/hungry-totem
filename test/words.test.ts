@@ -14,9 +14,10 @@ it('counts one metre and one second as one', () => {
   expect(Object.keys(TITLES)).toContain('close');
 });
 
-it('calls F the same in both lists of keys, and not after what E does', () => {
-  const names = [/\['KeyF'\], '(\w+)'/.exec(source('src/screens.ts'))?.[1], /KeyF: '(\w+)'/.exec(source('src/settings-board.ts'))?.[1]];
-  expect(names).toEqual(['Trick', 'Trick']);
+it('calls F a trick where keys are changed and for a killer, and for a survivor what their card says', () => {
+  const [, killer, survivor] = /KeyF: killer \? \{[^}]*word: '(\w+)' \} : \{[^}]*word: '(\w+)'/.exec(source('src/manual.ts'))!;
+  expect([/KeyF: '(\w+)'/.exec(source('src/settings-board.ts'))?.[1], killer]).toEqual(['Trick', 'Trick']);
+  expect(survivor).toBe(CAN.survivor.find((c) => c.key === 'KeyF')?.word);
 });
 
 it('calls what the hermit and the clown leave behind the same', () => {

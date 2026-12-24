@@ -8,7 +8,7 @@ import { TWISTS } from '../src/sim/twists';
 
 /** Answers to everything and does nothing. */
 const dumb = (own: object = {}): any => new Proxy(Object.assign(() => undefined, own), {
-  get: (t: any, k) => (k in t ? t[k] : k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? () => Array.from({ length: 6 }, () => dumb())[Symbol.iterator]() : (t[k] = dumb())),
+  get: (t: any, k) => (k in t ? t[k] : k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? () => Array.from({ length: 8 }, () => dumb())[Symbol.iterator]() : (t[k] = dumb())),
   apply: () => dumb(),
 });
 vi.stubGlobal('document', { getElementById: () => dumb(), createElement: () => dumb(), createElementNS: () => dumb(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, body: dumb(), fonts: { load: async () => [] } });

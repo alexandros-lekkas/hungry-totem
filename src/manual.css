@@ -1,0 +1,99 @@
+/* All the controls in one picture (manual.ts). Lit keys do something, dark ones are only there to find them by. */
+#manual { z-index: 6; background: #060a12e6; color: var(--ui-paper); }
+#manual:not([hidden]) { display: grid; place-items: center; align-content: center; gap: calc(var(--key, 60px) * 0.45); }
+#manual b, #manual strong { font: 400 1em / 1 var(--ui-cut); white-space: nowrap; }
+#manual > .btn.main { --h: 76px; font-size: 32px; }
+body:has(#manual:not([hidden])) :is(#pause, #called, #mic) { visibility: hidden; }
+#choices #which { width: calc(var(--w) * 0.64); }
+
+/* Keyboard and mouse */
+#manual .desk { --key: min(76px, calc((100vw - 60px) / 16.2), calc((100vh - 150px) / 5)); display: flex; align-items: center; gap: calc(var(--key) * 0.7); }
+#manual .keyset { display: grid; gap: calc(var(--key) * 0.08); }
+#manual .keyset > div { display: flex; gap: calc(var(--key) * 0.08); }
+#manual .cap { position: relative; box-sizing: border-box; width: calc(var(--key) * (var(--w) + (var(--w) - 1) * 0.08)); height: calc(var(--key) * 1.08); display: grid; justify-items: center; align-content: end; padding-bottom: calc(var(--key) * 0.17); border: 0 solid transparent;
+  border-image: url(./ui/key.svg) 22 20 25 20 fill / calc(var(--key) * 0.26); color: var(--ui-ink); font-size: max(12px, calc(var(--key) * 0.23)); }
+#manual .cap.blank { border-image-source: none; border-radius: 9px; background: #ffffff12; height: var(--key); }
+#manual .cap kbd { all: unset; position: absolute; left: calc(var(--key) * 0.13); top: calc(var(--key) * 0.1); font: 400 calc(var(--key) * 0.32) / 1 var(--ui-cut); }
+#manual .cap > span { display: block; width: calc(var(--key) * 0.44); height: calc(var(--key) * 0.44); margin-bottom: calc(var(--key) * 0.04); }
+#manual .cap[style*="--w:1\""] > span { translate: 36% 0; }
+#manual span > *, #manual span > i > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+#manual .cap[style*="--w:1.5"] > span { translate: 46% 0; }
+/* Its fingers would run together. */
+#manual .fist path { fill: none; stroke-width: 4; }
+#manual .others { justify-content: center; margin-top: calc(var(--key) * 0.2); }
+
+#manual .mouse { position: relative; width: calc(var(--key) * 2.1); height: calc(var(--key) * 3); margin: 0 calc(var(--key) * 0.4); font-size: max(13px, calc(var(--key) * 0.26)); }
+#manual .mouse > svg { width: 100%; height: 100%; overflow: visible; }
+#manual .mouse :is(rect, path) { fill: #e6d5b0; stroke: var(--ui-edge); stroke-width: 5; }
+#manual .mouse path { fill: none; }
+#manual .mouse .wheel { stroke-width: 9; stroke-linecap: round; }
+#manual .mouse ul { position: absolute; z-index: 1; inset: 11% 6% auto; display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; list-style: none; color: var(--ui-ink); }
+#manual .mouse li { position: relative; display: grid; justify-items: center; }
+#manual .mouse li > span { width: calc(var(--key) * 0.52); height: calc(var(--key) * 0.52); }
+/* The words of its two buttons stand over it. */
+#manual .mouse li > b { position: absolute; bottom: calc(100% + var(--key) * 0.45); right: 14%; color: var(--ui-paper); }
+#manual .mouse li + li > b { right: auto; left: 14%; }
+#manual .mouse p { position: absolute; left: -14%; right: -14%; top: 58%; margin: 0; display: flex; justify-content: space-between; align-items: center; color: var(--ui-ink); }
+#manual .mouse p i { border: calc(var(--key) * 0.17) solid transparent; }
+#manual .mouse p i:first-child { border-right-color: var(--ui-lamp); margin-left: calc(var(--key) * -0.3); }
+#manual .mouse p i:last-child { border-left-color: var(--ui-lamp); margin-right: calc(var(--key) * -0.3); }
+
+/* An upright window has the mouse under the keys. */
+@media (max-aspect-ratio: 11/10) {
+  #manual .desk { --key: min(76px, calc((100vw - 40px) / 12.6), calc((100vh - 170px) / 9)); flex-direction: column; }
+  #manual .mouse { margin-top: calc(var(--key) * 0.6); }
+}
+
+/* Thumbs: the buttons themselves, where they are in play (touch.css). */
+#manual > #thumbs { position: absolute; inset: 0; pointer-events: none; }
+#manual #thumbs button { opacity: 1; }
+#manual #thumbs strong { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; font-size: 19px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#manual #thumbs .stick { opacity: 1; }
+#manual #thumbs .stick > strong { left: 0; bottom: -56px; z-index: 2; }
+#manual #thumbs .stick > strong.far { left: 0; bottom: 92px; }
+#manual #thumbs .stop strong { font-size: 16px; left: auto; right: calc(100% + 5px); bottom: 15px; translate: none; }
+#manual #thumbs :is(.lamp, .say) strong { font-size: 16px; bottom: -11px; }
+#manual .chart { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 104px; height: 104px; box-sizing: border-box; padding: 24px; border-radius: 50%; background: #3a221e; box-shadow: inset 0 0 0 4px #8b6a50; }
+#manual .chart > svg, #manual .swipes > svg { display: block; width: 100%; height: 100%; }
+#manual #thumbs .swipes > strong { bottom: auto; top: calc(100% + 6px); }
+/* As the real one stands (touch.css, voice.css). */
+#manual .talk { position: absolute; right: var(--r); bottom: calc(var(--b) + 122 * var(--u)); width: 48px; height: 48px; box-sizing: border-box; padding: 11px; border-radius: 50%; background: #3a221e; }
+#manual .talk > svg { display: block; width: 100%; height: 100%; }
+#manual #thumbs .talk > strong { bottom: -9px; font-size: 16px; }
+#manual .swipes { position: absolute; left: 60%; top: 34%; width: 62px; height: 62px; }
+#manual > .btn.main { position: relative; }
+.fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
+@media (orientation: portrait) {
+  .fingers #manual > .btn.main { left: 18px; translate: none; }
+  #manual .swipes { left: 64%; top: 46%; }
+}
+
+/* --- Each once, in a first real match (hud.ts says when; first.css has walking and looking) --------------------------- */
+
+#thumbs .word, #signs .cue q { font: 400 19px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); white-space: nowrap; }
+#signs .cue q { position: absolute; left: 50%; top: 107px; translate: -50% 0; font-size: 21px; quotes: none; }
+#signs .cue q:empty, .fingers #signs .cue q, #thumbs .word:empty { display: none; }
+#thumbs .word { position: absolute; left: 50%; bottom: -4px; translate: -50% 0; z-index: 2; pointer-events: none; }
+#thumbs button:has(.word:not(:empty)) { opacity: 1; }
+#thumbs .lamp .word { bottom: -13px; }
+/* With him at your heels nobody reads a map. */
+.chased #thumbs .how.map { visibility: hidden; }
+#thumbs .how.run { left: calc(var(--l) + 56px); bottom: calc(var(--b) + 20px); }
+#thumbs .how.run > b { top: auto; left: 14px; bottom: 138px; }
+#thumbs:has(.how.run:not([hidden])) .stick { opacity: 1; }
+#thumbs .how.map { right: calc(var(--r) + 14px); top: calc(var(--t) + 50px); }
+@media (min-width: 700px) and (min-height: 700px) { #thumbs .how.run > b { bottom: 158px; } }
+
+#manual .swipes::before, #manual .swipes::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
+#manual .swipes::before { right: calc(100% + 5px); border-right-color: var(--ui-lamp); }
+#manual .swipes::after { left: calc(100% + 5px); border-left-color: var(--ui-lamp); }
+
+@media (prefers-reduced-motion: no-preference) {
+  #manual .swipes > svg { animation: first-look 1.6s ease-in-out infinite; }
+  #thumbs .how.run > svg { animation: how-run 1.6s ease-in-out infinite; }
+  #thumbs .how.map > svg { animation: how-tap 1s ease-in-out infinite; }
+  #thumbs .act[data-tone=gold]:has(.word:not(:empty)) { animation: how-beat 0.9s ease-in-out infinite; }
+}
+@keyframes how-run { 0%, 100% { translate: 0 0; } 45%, 80% { translate: 0 -50px; } }
+@keyframes how-tap { 50% { translate: 0 5px; } }
+@keyframes how-beat { 50% { scale: 1.07; } }

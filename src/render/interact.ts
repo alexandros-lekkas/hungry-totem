@@ -11,7 +11,7 @@ import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing } from '../note';
-import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
+import { handOffer, lessonOf, mainOffer, ownOffer, refusal, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, capsOf, keyOf, settings, type Deed } from '../settings';
@@ -55,9 +55,6 @@ const DEED: Record<Key, Deed> = { E: 'KeyE', F: 'KeyF', G: 'KeyG', Space: 'Space
 const bar = (key: Key) => key === 'Space' && keyOf('Space') === 'Space';
 /** Grabbing has a key and a button of the mouse, and its sign shows both. */
 const capFor = (key: Key) => (bar(key) ? '' : key === 'grab' ? capsOf('Grab', pic).join('<i>/</i>') : capOf(DEED[key], pic));
-/** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
-const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal' : o.dark && o.on.kind === 'person' ? 'lie' : o.key === 'hit' ? 'chain'
-  : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);
 /** It takes time or many presses. */
 const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 /** What gets you out of a chase. Its sign may stay while you are in one, and looking at it is not yet knowing it. */
@@ -198,7 +195,7 @@ class Sign {
 
   constructor(home: HTMLElement) {
     this.box.className = 'cue';
-    this.box.innerHTML = '<div><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><circle class="fill" cx="32" cy="32" r="29"/></svg><span></span><em></em><u></u><kbd></kbd><p></p></div>';
+    this.box.innerHTML = '<div><svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29"/><circle class="fill" cx="32" cy="32" r="29"/></svg><span></span><em></em><u></u><kbd></kbd><p></p><q></q></div>';
     this.ring = this.box.querySelector('.fill')!;
     this.ring.style.strokeDasharray = String(RING);
     this.box.hidden = true;
@@ -206,10 +203,13 @@ class Sign {
   }
 
   show(o: Offer, touch: boolean): void {
-    const is = [capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
+    // The first times a word says what the picture means. On a phone the button says it.
+    const word = touch || !o.text || knows(lessonOf(o)) ? '' : wordOf(o);
+    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
     if (is !== this.made) {
       this.made = is;
-      const [, picture, uses, lacks, cap, row] = this.box.firstElementChild!.children as unknown as HTMLElement[];
+      const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
+      says.textContent = word;
       picture.innerHTML = pic(o.does);
       uses.innerHTML = o.uses ? pic(o.uses) : '';
       lacks.innerHTML = o.lacks ? `<i>${pic(o.lacks)}</i>` : '';

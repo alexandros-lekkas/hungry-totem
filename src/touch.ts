@@ -7,9 +7,10 @@ import './touch.css';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
 import { FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
+import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
-import { ownOffer, victim } from './sim/offer';
+import { lessonOf, ownOffer, victim, wordOf } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
 import { CONFESS_TIME, listener } from './sim/weight';
@@ -43,6 +44,9 @@ interface Deed {
   hold?: boolean;
   /** How far along it is, 0 to 1. */
   share?: number;
+  /** What is learned by pressing it, and the word that stands on it until then. */
+  lesson?: string;
+  word?: string;
   /** Happens when the finger comes off, so it can aim first. */
   aims?: boolean;
 }
@@ -80,6 +84,8 @@ export class Touch {
   private pause: HTMLButtonElement;
   /** A finger that shows how, one for each half of the screen. */
   private how = (['move', 'look'] as const).map((what) => Object.assign(document.createElement('div'), { className: `how ${what}`, hidden: true, innerHTML: `${sign('finger')}<b>${what === 'move' ? 'Walk' : 'Look'}</b>` }));
+  private now = document.createElement('div');
+  private taught = '';
   private deeds = new Map<HTMLElement, Deed | undefined>();
   private pressed = new Map<HTMLElement, Deed>();
   private gripping = false;
@@ -115,7 +121,8 @@ export class Touch {
     this.deeds.set(this.jump, plain('Space', 'jump', 'Jump')).set(this.lamp, plain('KeyL', 'lantern', 'Lantern'));
     this.jump.dataset.key = 'Space';
     this.lamp.dataset.key = 'KeyL';
-    this.box.append(...this.how);
+    this.now.hidden = true;
+    this.box.append(...this.how, this.now);
     document.getElementById('hud')!.append(this.box);
     for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
     // A look around may begin there.
@@ -322,6 +329,7 @@ export class Touch {
     if (this.look.id < 0 && b !== this.lamp) this.aim(e, 9);
     // Holding undoes nothing, and a thumb that is down already would wait for ever.
     if (b === this.act && performance.now() < this.calmUntil && deed.key !== 'Space' && !deed.hold) return;
+    if (b.dataset.word && b.dataset.lesson) did(`thumb ${b.dataset.lesson}`);
     b.dataset.finger = String(e.pointerId);
     b.classList.add('down');
     buzz(8);
@@ -373,6 +381,7 @@ export class Touch {
     const prey = this.prey(world, p);
     const deed = mayAct ? this.best(world, p, prey) : undefined;
     this.set(this.act, deed);
+    this.word(this.act, deed);
     // Held down, he goes on swinging, and turns to who is right in front of him.
     if (this.pressed.get(this.act)?.key === 'Click' && p.role === 'killer') {
       if (prey) this.hands.yaw += angleBetween(p.aim, Math.atan2(prey.x - p.x, prey.z - p.z)) * 0.12;
@@ -384,15 +393,17 @@ export class Touch {
     hide(this.jump, !up || !mayAct || deed?.key === 'Space');
     const held = world.items[p.carry];
     this.set(this.toss, !up || !mayAct ? undefined
-      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true } : undefined
-      : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true }
-      : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true } : undefined);
+      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, lesson: 'musket', word: 'Fire' } : undefined
+      : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true, lesson: 'toss', word: 'Throw' }
+      : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true, lesson: 'lob', word: 'Throw' } : undefined);
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
     // In a borrowed face the button wears it too, and takes it off.
     const worn = trick === 'clown' && masked(p);
     this.set(this.trick, worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
+    this.word(this.trick, trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Trap', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
+    this.word(this.toss, this.deeds.get(this.toss));
     this.toss.classList.toggle('food', !held);
     this.toss.classList.toggle('sure', sure);
     this.trick.classList.toggle('worn', worn);
@@ -411,6 +422,28 @@ export class Touch {
   show({ move, look }: { move: boolean; look: boolean }): void {
     hide(this.how[0], !move);
     hide(this.how[1], !look);
+  }
+
+  /** On the button itself, until it has been pressed twice. */
+  private word(b: HTMLElement, { lesson, word = '' }: Pick<Deed, 'lesson' | 'word'> = {}): void {
+    const text = lesson && !knows(lesson) && !knows(`thumb ${lesson}`) ? word : '';
+    if (b.dataset.lesson !== lesson) b.dataset.lesson = lesson ?? '';
+    if ((b.dataset.word ?? '') === text) return;
+    b.dataset.word = text;
+    const at = b.querySelector('.word') ?? b.appendChild(Object.assign(document.createElement('b'), { className: 'word' }));
+    at.textContent = text;
+  }
+
+  /** The one thing worth knowing now (hud.ts says when). */
+  teach(what: string): void {
+    if (what === this.taught) return;
+    this.taught = what;
+    this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : {});
+    this.word(this.lamp, what === 'lamp' ? { lesson: 'lamp', word: 'Light' } : {});
+    const word = what === 'run' ? 'Run' : what === 'map' ? 'Map' : '';
+    this.now.className = `how ${what}`;
+    this.now.innerHTML = word && `${sign('finger')}<b>${word}</b>`;
+    hide(this.now, !word);
   }
 
   private full(b: HTMLElement, share: number): void {
@@ -432,9 +465,9 @@ export class Touch {
 
   /** The one thing worth doing right now. */
   private best(world: World, p: Player, prey?: Player): Deed | undefined {
-    if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold' };
+    if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold', lesson: 'hurl', word: 'Throw' };
     const killer = p.role === 'killer';
-    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain' };
+    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain', ...(prey && { lesson: 'hit', word: 'Hit' }) };
     const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);
@@ -444,7 +477,7 @@ export class Touch {
       const [big, small] = does === 'take' && uses ? [uses, 'take'] : does === 'hide' ? ['bush', uses] : [does, uses];
       const key = offer.key === 'hit' ? 'Click' : offer.key === 'grab' ? 'KeyQ' : offer.key === 'Space' ? 'Space' : `Key${offer.key}`;
       // The hands stay shut by themselves here, so a tap is enough to grab.
-      return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
+      return { key, lesson: lessonOf(offer), word: wordOf(offer), picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
     }
     if (p.status === 'ghost') {
       if (p.trick <= 0) this.haunt = ownOffer(world, p)?.does ?? 'ghost';
@@ -454,10 +487,10 @@ export class Touch {
     if (!free) return undefined;
     const ear = listener(world.players, p);
     if (ear) return { key: 'KeyE', picture: `${icon(`face-${ear.look % 8}`)}<em>${icon('no heart')}</em>`, name: 'Confess', tone: 'dark', hold: true, share: p.hold / CONFESS_TIME };
-    if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Drop'), picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
+    if (p.carry >= 0) return { ...plain('KeyG', 'drop', 'Drop'), lesson: 'drop', word: 'Drop', picture: `${portrait(world.items[p.carry].kind)}<em>${icon('down')}</em>` };
     const near = radiusOf(p) + 0.6;
     const [x, z] = [p.x + Math.sin(p.aim) * 1.05, p.z + Math.cos(p.aim) * 1.05];
-    if (world.props.some((o) => Math.hypot(o.x - x, (o.y - p.y - 0.7) * 0.6, o.z - z) < near)) return { key: 'KeyQ', picture: icon('take'), name: 'Grab', tone: 'gold' };
+    if (world.props.some((o) => Math.hypot(o.x - x, (o.y - p.y - 0.7) * 0.6, o.z - z) < near)) return { key: 'KeyQ', picture: icon('take'), name: 'Grab', tone: 'gold', lesson: 'grab', word: 'Grab' };
     return swing;
   }
 

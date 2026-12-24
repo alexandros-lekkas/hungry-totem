@@ -23,7 +23,8 @@ import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
-import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { Manual } from './manual';
+import { LOOKS, SEATS, fillBots, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
@@ -135,7 +136,6 @@ const controls = new Controls(view.element, (locked) => {
 controls.lead = view.eye.lead;
 controls.forced = params.has('test') && !controls.touch;
 if (controls.touch) {
-  $('keys').hidden = true;
   document.body.classList.add('fingers');
 }
 
@@ -590,6 +590,7 @@ function draw(now: number): void {
     const eye = controls.first ? { yaw: 0, pitch: 0 } : controls.lead;
     const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
     hud.sure = aim.sure;
+    hud.pushes = controls.pushes;
     interact.lead = aim.spot;
     // Weak machines: signs and ears take turns, each every other picture.
     const turns = PLAIN && !finished && view.ready;
@@ -612,6 +613,7 @@ function draw(now: number): void {
     portrait.update(face, whose ? lookKey({ role: 'survivor', look: whose.look }, world.killerLook) : '', face?.who === me, dt, time, face && face.who !== me ? hud.portrait(face.who) : undefined);
     controls.fingers?.update(world, me, session instanceof GuestSession ? session.trip : 0, aim.sure);
     controls.fingers?.show(hud.first);
+    controls.fingers?.teach(hud.teaches);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
       sound.wild(view.creatures.animals, view.touchables.people);
@@ -962,7 +964,9 @@ function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite
 inviteSays();
 $('invite').onclick = () => void invite();
 $('resume').onclick = () => void controls.lock();
-$('which').onclick = () => $('which').setAttribute('aria-expanded', String(!($('keys').hidden = !$('keys').hidden)));
+/** All the controls of this device (manual.ts). */
+const manual = new Manual(controls.touch);
+$('which').onclick = () => void manual.open(session?.world.players[session.me]?.role === 'killer');
 $('again').onclick = () => {
   if (!lobby) practice(practiceRole);
   else {
@@ -981,11 +985,9 @@ $('sound').onclick = $('hush').onclick = () => hush(!silent());
 follow(() => {
   sound.levels(settings.sounds, settings.music);
   for (const id of ['sound', 'hush']) $(id).setAttribute('aria-pressed', String(!silent()));
-  fillKeys();
 });
 // Beside the way out it needs no board of its own.
 document.querySelector('#lobby .voice')?.classList.add('round');
-fillKeys();
 watchSelf();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');
