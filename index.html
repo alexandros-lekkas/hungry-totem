@@ -53,7 +53,8 @@
             var look, weak = matchMedia('(hover: none) and (pointer: coarse)').matches;
             try {
               look = localStorage.getItem('look');
-              if (look === null) localStorage.setItem('look', look = String(Math.floor(Math.random() * 8)));
+              // `dealt`: nobody has chosen this one yet (src/twins.ts).
+              if (look === null) { localStorage.setItem('look', look = String(Math.floor(Math.random() * 8))); localStorage.setItem('dealt', '1'); }
               var kept = JSON.parse(localStorage.getItem('quality2') || '{}');
               weak = weak || (kept.choice && kept.choice !== 'auto' ? kept.choice : kept.level) === 'low';
             } catch (e) { /* A private window. */ }

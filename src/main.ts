@@ -39,6 +39,7 @@ import { padMenu } from './padmenu';
 import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
 import { Bargain } from './render/weight';
+import { otherLook } from './twins';
 import { icon, shake, slots } from './ui';
 import { nth, plain } from './safe';
 import { Voice } from './voice';
@@ -655,8 +656,24 @@ function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): vo
 document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
   const step = Number(b.dataset.look);
   b.innerHTML = icon(step < 0 ? 'left' : 'right');
-  b.onclick = () => wear(look + step);
+  b.onclick = () => {
+    // From here on it is your own choice.
+    localStorage.removeItem('dealt');
+    wear(look + step);
+  };
 });
+
+/** You came with a look that was dealt to you, and somebody here has the same one: you get another. Chosen ones are never touched. */
+let apart = 0;
+function unlike(list: Member[], me: number, waited = false): void {
+  clearTimeout(apart);
+  if (!localStorage.getItem('dealt')) return;
+  const looks = list.map((m) => m.look);
+  const other = otherLook(looks, me, LOOKS, waited);
+  if (other !== undefined) wear(other);
+  // Whoever came after me gets the first word. They stay as they are? Then they chose it.
+  else if (!waited && looks.some((l, i) => i !== me && l === looks[me])) apart = window.setTimeout(() => lobby && !playing && !raising && unlike(lobby.who, lobby.me, true), 1500);
+}
 
 function member(): Member {
   const name = plain(nameBox.value, 14);
@@ -756,6 +773,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       reached(false);
       if (!running) midway = false;
       gather(list);
+      if (lobby && !running && !playing) unlike(list, lobby.me);
       fillBots(running ? SEATS : list.length);
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
