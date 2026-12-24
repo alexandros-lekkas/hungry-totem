@@ -438,7 +438,7 @@ function finish(): void {
 // --- The clock ---------------------------------------------------------------------------
 
 let wall = Date.now();
-addEventListener('online', () => { if (lobby?.awaited) lobby.wake(); });
+addEventListener('online', () => lobby?.online());
 const away = new Away((x, y, z) => view.spot(x, y, z));
 /** When the last picture was drawn, on the picture's own clock. */
 let drawnAt = 0;

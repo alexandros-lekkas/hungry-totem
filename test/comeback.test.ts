@@ -27,6 +27,8 @@ class Tab {
   running = false;
   reason = '';
   starts = 0;
+  /** Its browser has been told that the room is its own. */
+  owns = false;
   count = 0;
   look = 1;
   keys: Partial<Input> = {};
@@ -44,7 +46,7 @@ class Tab {
       start: (s) => { this.session = s; this.starts++; },
       closed: (why) => { this.reason = why; this.session = undefined; },
       waiting: () => undefined,
-      keep: (pack) => { this.pack = pack; },
+      keep: (pack) => { this.pack = pack; this.owns = true; },
     };
     this.lobby = new Lobby(CODE, hosting, { name: this.name, look: this.look }, on, this.net.join(`${this.name}${++this.count}`), `key-${this.name}`, this.pack, resting);
   }
@@ -399,6 +401,33 @@ describe('the match moves to a friend', () => {
 });
 
 /** Bug 47: a friend who had left and come back played on alone, while another one ran the match for everybody else. */
+describe('the next match began without me', () => {
+  it('and has no body free: I stay with the host, and am in the one after', async () => {
+    const { net, host, all, g } = match(4);
+    await flow(all, 3);
+    const late = g[3];
+    net.cut.add('G41');
+    for (const b of all.slice(0, 4)) {
+      net.flap(CODE, `${b.name}1`, 'G41', 10_000);
+      net.flap(CODE, 'G41', `${b.name}1`, 10_000);
+    }
+    await flow(all, 3);
+    host.lobby.finish();
+    host.lobby.start(4);
+    await flow(all, 5);
+    net.cut.clear();
+    // The line is back.
+    await flow(all, 3);
+    let lost = 0;
+    await flow(all, 25, () => { if (late.running && !(late.lobby as unknown as { hostPeer: string }).hostPeer) lost++; });
+    expect([lost, late.lobby.awaited]).toEqual([0, '']);
+    host.lobby.finish();
+    host.lobby.start(5);
+    await flow(all, 2);
+    expect((late.session as GuestSession).match).toBe(host.host.match);
+  });
+});
+
 describe('a room never splits', () => {
   const matchOf = (b: Tab) => (b.session as HostSession | GuestSession | undefined)?.match;
   /** Who runs a match, for others or alone. */
@@ -505,6 +534,16 @@ describe('the host is gone and the match is over', () => {
     return heir;
   }
 
+  it('and the browser of whoever hosts knows at once that the room is its own: a phone may kill the page', async () => {
+    const maker = new Tab(new FakeNet(), 'Host', true);
+    await flow([maker], 0.5);
+    expect(maker.owns).toBe(true);
+    const { host, g } = await evening(2);
+    host.crash();
+    await alone(g, 40, () => hosts(g).length);
+    expect(g.map((b) => b.owns)).toEqual(g.map((b) => b.lobby.hosting));
+  });
+
   it.each(PLACES.flatMap((at) => [2, 3].map((n) => [at, n] as const)))('%s, %i friends: one of them goes on, and the old host comes back as a friend', async (_at, guests) => {
     const { host, all, g } = await evening(guests);
     const before = turns(host);
@@ -521,6 +560,28 @@ describe('the host is gone and the match is over', () => {
     await next(all);
   });
 
+  it('and whose turn it is stays known when the new host reloads in the waiting room', async () => {
+    const { host, g } = await evening(2);
+    const before = turns(host);
+    host.crash();
+    // What the new host's own tab remembers.
+    const tab = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => void tab.set(k, v) });
+    try {
+      await alone(g, 40, () => hosts(g).length);
+      const [heir] = hosts(g);
+      heir.lobby.finish();
+      heir.session = undefined;
+      await flow(g, 1);
+      heir.reload(true);
+      await flow(g, 1);
+      expect(before).not.toBe('[]');
+      expect(turns(heir)).toBe(before);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('dies in the same moment as the match ends, and nobody has to play the end again', async () => {
     const { host, all, g, w } = match(2);
     await flow(all, 5);
@@ -535,6 +596,27 @@ describe('the host is gone and the match is over', () => {
     for (const b of g) expect([b.starts, b.session!.world.phase === 'over']).toEqual([2, false]);
   });
 
+  it.each(['results', 'waiting room'])('was only cut off, and finds a friend hosting from the %s: one of the two does', async (at) => {
+    const { host, all, g } = await evening(2);
+    const { net } = host;
+    net.cut.add('Host1');
+    for (const b of g) {
+      net.flap(CODE, 'Host1', `${b.name}1`, 35_000);
+      net.flap(CODE, `${b.name}1`, 'Host1', 35_000);
+    }
+    await flow(all, 25);
+    expect(hosts(g).length).toBe(1);
+    // Nobody is there to tell them that the room goes on elsewhere.
+    if (at === 'waiting room') { host.lobby.finish(); host.session = undefined; }
+    await flow(all, 4);
+    net.cut.clear();
+    // Whoever presses the button while they look for the friend begins nothing of their own.
+    await flow(all, 15, () => !host.lobby.hosting);
+    host.lobby.start(5);
+    await flow(all, 15);
+    await next(all);
+  });
+
   it.each(PLACES)('%s, one friend: stays as long as it takes, and both go on together', async () => {
     const { host, all, g } = await evening(1);
     host.crash();
@@ -543,5 +625,24 @@ describe('the host is gone and the match is over', () => {
     host.open(false);
     await alone(all, 15);
     await next(all);
+  });
+
+  it.each(['leaves', 'dies'])('and again when the next host %s while they read', async (how) => {
+    const { host, g } = await evening(3);
+    host.crash();
+    await alone(g, 40, () => hosts(g).length);
+    await alone(g, 5);
+    const [heir] = hosts(g);
+    const rest = g.filter((b) => b !== heir);
+    if (how === 'dies') heir.crash();
+    else {
+      const over = heir.lobby.handOver().then((taken) => { if (!taken) heir.lobby.close(); });
+      await sealed();
+      await alone(rest, 1);
+      await over;
+    }
+    await alone(rest, 50, () => hosts(rest).length);
+    await alone(rest, 1.5);
+    await next(rest);
   });
 });

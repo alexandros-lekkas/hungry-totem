@@ -196,6 +196,8 @@ class Limit {
 interface Guest {
   member: Member;
   key: string;
+  /** Here since. */
+  since: number;
 }
 
 export class Lobby {
@@ -236,7 +238,7 @@ export class Lobby {
     this.turns = new Turns(kept(`turns ${code}`));
     this.deal(kept(`deck ${code}`));
     this.call();
-    if (hosting) queueMicrotask(() => { if (!this.closed && !this.revive(resume)) this.announce(); });
+    if (hosting) queueMicrotask(() => { if (this.closed || this.revive(resume)) return; if (!resume) this.on.keep?.(undefined); this.announce(); });
     else {
       if (resume) this.lookFirst(resume);
       else this.giveUpAfter(FIND_TIME);
@@ -248,6 +250,7 @@ export class Lobby {
   private call(): void {
     this.link?.close();
     this.near.clear();
+    this.hosts.clear();
     this.claims.clear();
     this.said.clear();
     this.called = performance.now();
@@ -261,6 +264,7 @@ export class Lobby {
       },
       host: (peer) => {
         if (!open()) return;
+        this.hosts.add(peer);
         if (this.hosting) return this.meet(peer);
         // A host who reloads can be back before the old line is seen to be dead. Or one comes back whose match somebody else runs now.
         // Which it is shows in the first list they send. Until then I stay where I am.
@@ -271,6 +275,7 @@ export class Lobby {
       left: (peer) => {
         if (!open()) return;
         this.near.delete(peer);
+        this.hosts.delete(peer);
         this.limits.delete(peer);
         this.gone.set(peer, performance.now());
         this.sitting.delete(peer);
@@ -288,12 +293,18 @@ export class Lobby {
         this.claims.delete(peer);
         this.said.delete(peer);
         if (this.hosting) this.lose(peer);
-        else if (peer === this.hostPeer) this.lostHost();
+        else if (peer === this.hostPeer) {
+          this.lostHost();
+          const [other] = this.hosts;
+          if (other) this.hello(this.proved = other);
+        }
       },
       told: (peer, message) => {
         // Not even a late word from somebody who has left: they would sit here for ever.
         if (!open() || !this.near.has(peer) || !message || typeof message !== 'object') return;
         if (!this.hosting) {
+          // Two came at once, and the first to let me in has me.
+          if (!this.hostPeer && this.hosts.has(peer) && (message as FromHost).t === 'lobby') this.proved = peer;
           if (peer === this.proved) return this.fromHost(peer, message as FromHost);
           if (!this.limit(peer).told.ok()) return;
           return peer === this.rival ? this.fromRival(peer, message as FromHost) : this.fromFriend(peer, message as FromFriend);
@@ -373,7 +384,8 @@ export class Lobby {
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
     if (message.t === 'newer' && typeof message.dice === 'number') {
       this.claims.set(peer, message);
-      return this.settle(peer);
+      // They proved to be a host while I was none yet, so I have not said how things stand with me.
+      return this.hosts.has(peer) && !this.said.has(peer) ? this.meet(peer) : this.settle(peer);
     }
     if (message.t === 'newer') {
       if (!this.guests.has(peer)) return;
@@ -404,6 +416,7 @@ export class Lobby {
       // They saw the line break and I did not. Nothing is new for the others, unless they changed meanwhile.
       this.announce(this.wear(known, member) ? undefined : peer);
       if (this.host) this.seatLate(peer, key, known.member.name);
+      else if (this.reading) this.announce(peer);
       return;
     }
     // Somebody who waits at a full room asks again and again, with the same key.
@@ -419,10 +432,11 @@ export class Lobby {
       this.lose(old);
     }
     if (this.guests.size >= MAX_PLAYERS - 1) return this.tell(peer, { t: 'full' });
-    this.guests.set(peer, { member, key });
+    this.guests.set(peer, { member, key, since: performance.now() });
     this.welcome.add(key);
     this.announce();
     if (this.host) this.seatLate(peer, key, member.name);
+    else if (this.reading) this.announce(peer);
   }
 
   /** False when nothing is new. In a match only the name changes: the body stays what it is until the next one. */
@@ -481,7 +495,7 @@ export class Lobby {
     if (this.guests.delete(peer)) this.announce();
   }
 
-  /** Tells everybody who is here, or only one of them. */
+  /** Tells everybody who is here, or only one of them. Whoever comes while I read the results may have missed the end: they hear of no place, and do not wait for a match that is over. */
   private announce(only?: string): void {
     if (this.closed) return;
     const members = [this.self, ...[...this.guests.values()].map((g) => g.member)];
@@ -493,7 +507,7 @@ export class Lobby {
     if (!only) this.on.members(members, playing);
     const isle = !playing && this.plan ? this.ahead(...this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: only && this.reading ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -532,11 +546,11 @@ export class Lobby {
   private keepUp(): void {
     clearTimeout(this.keeper);
     const { host } = this;
-    if (!host || this.closed) return;
+    if (!(host || this.reading) || this.closed) return;
     const pack = this.pack();
     this.on.keep?.(pack);
     if (pack) void this.entrust(pack);
-    if (String(host.away) !== String(this.away)) this.announce();
+    if (host && String(host.away) !== String(this.away)) this.announce();
     this.keeper = setTimeout(() => this.keepUp(), KEEP_EVERY) as unknown as number;
   }
 
@@ -547,9 +561,12 @@ export class Lobby {
 
   /** Everything, as it is this moment. */
   pack(): string | undefined {
-    const { host } = this;
     // Whoever took over on the results has no match, but the room is theirs to hand on.
-    if (!host && !this.reading) return undefined;
+    return this.host || this.reading ? this.packed() : undefined;
+  }
+  /** The same in the waiting room too: then it is only the room. */
+  private packed(): string {
+    const { host } = this;
     const over = !host || host.world.phase === 'over';
     const game = over ? undefined : host!.save();
     const pack: Pack = {
@@ -571,6 +588,9 @@ export class Lobby {
       this.late = new Set(pack.late);
       this.turns = new Turns(pack.turns);
       this.deal(pack.deck);
+      // A reload in the waiting room knows only what this tab has kept.
+      this.shelve(`turns ${this.code}`, this.turns.saved);
+      this.shelve(`deck ${this.code}`, this.deck.saved);
       if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
       this.total = Math.max(1, Math.min(MAX_PLAYERS, Math.trunc(pack.total) || 5));
       this.missing = new Map(pack.here.filter(([key]) => key !== this.key).map(([key, name]) => [key, cleanMember({ name }).name]));
@@ -628,11 +648,18 @@ export class Lobby {
     for (const [peer, { key }] of this.guests) if (this.places.has(key)) this.tell(peer, { t: 'info', match: host.match, info });
   }
 
+  /** The internet is back. */
+  online(): void {
+    if (this.awaited || (this.hosting && this.term > 0 && !this.guests.size)) this.wake();
+  }
+
   /** The computer slept, or the internet is back. The old lines may be dead without saying so. */
   wake(): void {
     if (this.closed) return;
     if (this.looking) return;
     // While I was away for so long a friend may have taken over. With computer players only there is nobody who could.
+    // And where I took over myself, the one before me may be back and have a match on with the others: I look first, and claim nothing.
+    if (this.hosting && this.term > 0) return this.stepAside(true);
     if (this.hosting && this.host && this.places.size > 1) return this.stepAside();
     if (this.hosting) for (const peer of [...this.guests.keys()]) this.lose(peer);
     else if (this.hostPeer) this.lostHost();
@@ -644,6 +671,8 @@ export class Lobby {
   /** How often this match has changed hands. When two say they run it, the higher one does. */
   private term = 0;
   private rival = '';
+  /** Everybody on the line who has proved to host this room. They say so only once, and there can be two: if mine goes to the other, so do I. */
+  private hosts = new Set<string>();
   /** Other guests who left the line, and when. Whoever takes over leaves it for a moment and comes back as the host. */
   private gone = new Map<string, number>();
   /** Looking whether somebody else hosts what was mine. */
@@ -788,9 +817,11 @@ export class Lobby {
     else this.call();
     this.on.moved?.(true);
     this.revive(pack, seen);
+    this.term += more;
+    // A phone may close this page without a word. Its browser has to know by then that the room is mine.
+    if (this.reading) this.keepUp();
     // Or nobody would build the next island while they wait, and the next match would begin with a page that stands still.
     this.plan ??= [this.total, !this.taught];
-    this.term += more;
     this.announce();
   }
 
@@ -798,8 +829,8 @@ export class Lobby {
   private aside = -1e9;
   /** `told`: a guest says so, and has already left me for them. */
   private stepAside(told = false): void {
-    const pack = this.pack();
-    if (!pack || !this.host) return;
+    const pack = this.packed();
+    this.reading = false;
     this.guests.clear();
     this.limits.clear();
     clearTimeout(this.keeper);
@@ -839,12 +870,14 @@ export class Lobby {
   private claims = new Map<string, { term: number; match?: number; guests?: number; dice?: number }>();
   /** Somebody else has proved to host this room as well. Both say how things stand with them, and both come to the same end. */
   private meet(peer: string): void {
-    const [match, term, guests, dice] = [this.host ? 1 : 0, this.term, this.guests.size, chance()];
+    // Not whoever only looks in because I am back: they are with the other one.
+    const stay = [...this.guests.values()].some((g) => performance.now() - g.since > 3000);
+    const [match, term, guests, dice] = [this.running && stay ? 1 : 0, this.term, this.guests.size, chance()];
     this.said.set(peer, [match, term, guests, dice]);
     this.tell(peer, { t: 'newer', term, match, guests, dice });
     this.settle(peer);
   }
-  /** A match goes before none, then the one that was handed over last, then the one with more people. */
+  /** A match that friends are playing goes before none. Then the room that was handed over last, then the one with more people. The guests see it the same way (fromRival). */
   private settle(peer: string): void {
     const mine = this.said.get(peer);
     const claim = this.claims.get(peer);
@@ -859,7 +892,11 @@ export class Lobby {
     if (message.t !== 'lobby') return;
     const term = this.termOf(message.term);
     this.rival = '';
-    if (term === undefined || term < this.term) return this.tell(peer, { t: 'newer', term: this.term });
+    // Nobody is taken out of a match that is going on. When its host has to yield, I follow.
+    const goes = this.playing && this.guest!.silence < 2.5;
+    if (term === undefined || term < this.term || (goes && term > this.term)) {
+      return this.tell(peer, { t: 'newer', term: this.term });
+    }
     // The one I leave may not know yet.
     if (this.hostPeer) this.tell(this.hostPeer, { t: 'newer', term });
     this.lostHost();
@@ -964,6 +1001,8 @@ export class Lobby {
 
   /** `teach`: before its first match a room plays the first night together, and goes from there straight into the match. */
   start(totalSeats: number, teach = false): void {
+    // The button is still there while I look whether a friend hosts by now.
+    if (!this.hosting) return;
     const night = teach && !this.taught;
     this.taught ||= night;
     this.reading = false;
@@ -1118,6 +1157,12 @@ export class Lobby {
       if (!message.playing) {
         this.guest = this.opening = undefined;
         this.stopAlone();
+      }
+      // They play the next match by now, and no body is free for me. The one I still have on my screen ended while I was away: its silence says nothing about the host.
+      else if (this.playing && message.who?.[message.you ?? -1]?.[1] === -1) {
+        this.guest = this.opening = undefined;
+        this.stopAlone();
+        this.on.waiting?.();
       }
       const members = message.members.slice(0, MAX_PLAYERS).map((m) => cleanMember(flat(m)));
       // About myself I know better: this may have been on its way when I changed, or I changed before they knew me.
