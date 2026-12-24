@@ -8,7 +8,7 @@
  * killer walks) are hints: only the holder hears them, and they may be lies. Everything else may only use
  * what that player can already see. Never pick a line by somebody else's role.
  */
-import { Deal, type Act, type What } from './sim/weight';
+import { Deal, foeOf, isAsked, type Act, type Grudge, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
@@ -83,6 +83,11 @@ const OFFER = {
   alone: ['Shall he go to the others? If they leave, you stay.', 'I can send him to the others. It may cost you the boat.', 'Give me one of the others, and maybe your seat.'],
   left: ['They\'re leaving without you. I can stop that boat. I keep your seat.', 'Hear the engine? I can make it cough. Your seat is mine, then.', 'There goes your seat. I can stop it. Then you owe me.'],
 };
+/** To whoever was sold last time, or left behind. {name} did it, and is here again. */
+const GRUDGE: Record<Grudge['what'], string[]> = {
+  told: ['{name} sold you last time. Get even? It may cost your seat.', 'I kept {name}\'s contract. Swap? If the rest leave, you stay.', 'Last time {name} told him. Your turn? It may cost your seat.'],
+  left: ['{name} left you here last time. Get even? It may cost your seat.', '{name} took the boat last time. Swap? If the rest leave, you stay.', '{name} didn\'t wait last time. Your turn? It may cost your seat.'],
+};
 /** His part is done and theirs is not. */
 const SIGNED = ['I kept my word. Run. Now keep yours.', 'He sniffs elsewhere for a while now. Run. You still owe me.', 'You won\'t tire for a while. You still owe me a friend.'];
 /** Signed by stopping the boat: that was their part already. */
@@ -95,7 +100,7 @@ const PAID = ['Good. If half of them leave, you stay here with me.', 'Now keep t
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
 const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];
 /** Said about the bargain, so never held back like small talk. */
-const BARGAIN: string[][] = [...Object.values(OFFER), SIGNED, STOPPED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
+const BARGAIN: string[][] = [...Object.values(OFFER), ...Object.values(GRUDGE), SIGNED, STOPPED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
 const WAKE: Record<KillerLook, string[]> = {
   fisherman: ['No fish again? Then bring me those.', 'Up. The tide brought people.', 'You owe me a dinner. There it goes, running.'],
   clown: ['Your audience is here. They think they can leave.', 'Curtain. And lock the doors this time.', 'Someone came to the show. Don\'t let them go early.'],
@@ -1345,11 +1350,14 @@ export class Story {
   /** Only the one it bargains with ever hears these. */
   private bargain(p: Player, old: Before): void {
     if (this.game.world.phase !== 'play') return;
-    const asked = (d: number) => d === Deal.asked || d === Deal.left;
-    if (asked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
+    const [foe, grudge] = [this.game.world.players[foeOf(p.deal)], this.game.weight.grudges.get(p.id)];
+    if (foe && grudge) return this.say(p.id, GRUDGE[grudge.what], 9, { name: foe.name }, 0, 6);
+    // It says its piece only once, whatever becomes of whom it was about.
+    if (isAsked(p.deal) && isAsked(old.deal)) return;
+    if (isAsked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
     if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, p.deal === Deal.paid ? STOPPED : SIGNED, 9, {}, 0.2);
     else if (p.role !== 'traitor' && old.role === 'traitor') this.say(p.id, CONFESSED, 9, {}, 0.6);
-    else if (asked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) this.say(p.id, REFUSED, 8, {}, 0.2);
+    else if (isAsked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) this.say(p.id, REFUSED, 8, {}, 0.2);
     else if (p.deal === Deal.paid) this.say(p.id, PAID, 8, {}, 1.5);
     if (p.deal === Deal.tell || p.deal === Deal.steal) this.owes.set(p.id, this.game.world.time + 6);
   }
@@ -1533,6 +1541,7 @@ export class Story {
     const { acts } = this.game.weight;
     const did = (what: What) => acts.find((a) => a.what === what && a.by === p.id);
     const had = (what: What) => acts.find((a) => a.what === what && a.to === p.id && a.by !== p.id);
+    const even = acts.find((a) => a.why === 'even' && a.by === p.id);
     const whom = (a: Act | undefined, way: 'by' | 'to') => (a ? name(a[way]) : '');
     // Told on them first, and helped them up after.
     const pitied = acts.find((a) => a.what === 'back' && a.by === p.id && acts.some((b) => b.what === 'told' && b.by === p.id && b.to === a.to && b.at < a.at));
@@ -1556,6 +1565,7 @@ export class Story {
         ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')}. Got thrown off the boat anyway.`],
         ['taken', did('taken'), this.vary(['Sat down in the boat. The totem had other plans.', 'Had a seat. The totem wanted it back.'])],
         ['pitied', pitied, `Sold ${whom(pitied, 'to')}. Then went back for ${whom(pitied, 'to')}. Awkward.`],
+        ['even', even, `Sold ${whom(even, 'to')}. ${whom(even, 'to')} started it.`],
         ['told', did('told') && (this.tales[did('told')!.to].downAt?.time ?? 0) > did('told')!.at && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
         ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],
         ['cried', did('cried') && !t.stole.length, 'Screamed for help. Was fine.'],

@@ -9,7 +9,7 @@
 import { IN_BOAT, isPart, type GameEvent, type Player, type World } from './sim/game';
 import { BOAT, clearLine, dist } from './sim/island';
 import { angleBetween } from './sim/move';
-import { Deal } from './sim/weight';
+import { isAsked } from './sim/weight';
 
 export type Moment = 'left' | 'hurt' | 'betrayed' | 'felled' | 'lost' | 'tempted' | 'terror' | 'saved' | 'joy' | 'phew';
 
@@ -138,7 +138,7 @@ export class Reactions {
     // The motor dies while they wait: nobody but the one who did it knows how.
     if (was.sailing > 0 && world.sailing <= 0 && p.role === 'survivor') mine('betrayed');
     if (world.sailing > 0 && world.sailing < 5 && dist(p, BOAT) > LOST) mine('left');
-    if (p.deal !== was.deal && (p.deal === Deal.asked || p.deal === Deal.left)) mine('tempted');
+    if (isAsked(p.deal) && !isAsked(was.deal)) mine('tempted');
 
     const d = killer && killer.status === 'up' && world.killerWait <= 0 ? dist(killer, p) : 99;
     const seen = d < FAR && Math.abs(killer!.y - p.y) < 4 && clearLine(p, killer!);

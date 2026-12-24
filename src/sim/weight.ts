@@ -9,13 +9,28 @@ import { ABOARD, IN_BOAT, REACH, TICK, isPart, type Game, type Input, type Playe
 import { BOAT, dist, isBlocked, landHeight, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { angleBetween, reach } from './move';
+import { calledOff } from './game';
 
 /** What the totem has with one player. Only that player is told. */
 export const Deal = { none: 0, asked: 1, /** Asked while the boat leaves without them. */ left: 2, tell: 3, steal: 4, paid: 5 } as const;
+/** Asked about one friend, the one who sold them or sailed without them last time: this and their seat. */
+export const EVEN = 10;
+export const isAsked = (deal: number): boolean => deal === Deal.asked || deal === Deal.left || deal >= EVEN;
+/** Whom an offer is about, or -1: whoever is nearest. */
+export const foeOf = (deal: number): number => (deal >= EVEN ? deal % 10 : -1);
+
+/** Of all this one told on, the one the show tells of: rather one with a story behind it. */
+export const saleOf = (acts: readonly Act[], by?: number): Act | undefined => {
+  const sales = acts.filter((a) => a.what === 'told' && a.by === by);
+  return sales.find((a) => a.why) ?? sales[0];
+};
+
+/** What somebody did to somebody in the last match. */
+export interface Grudge { by: number; what: 'told' | 'left' }
 
 /** Who did what to whom. Told to everybody once the match is over. */
 export type What = 'stole' | 'told' | 'stopped' | 'confessed' | 'back' | 'gave' | 'left' | 'wrong' | 'taken' | 'cried';
-export interface Act { what: What; by: number; to: number; at: number }
+export interface Act { what: What; by: number; to: number; at: number; /** Whoever it was done to had begun it, last time. */ why?: 'even' }
 
 /** How long an offer stands, and how long F is deaf at first, so nobody signs by accident. */
 export const OFFER_TIME = 10;
@@ -64,9 +79,13 @@ export class Weight {
   /** What each has done for the totem since signing: 'steal' and 'tell'. */
   private deeds = new Map<number, string[]>();
   private lure = 0;
+  /** Whom it leads him to first, or -1. */
+  private foe = -1;
   private late = 0;
   private red = 0;
   private stopped = false;
+  /** Who was sold or left behind in the last match, and by whom, if that one is here. The room knows (lobby.ts). */
+  readonly grudges = new Map<number, Grudge>();
   /** Who is making the boat leave early, and since when somebody was ashore meanwhile. */
   private hurrying = new Map<number, number>();
 
@@ -94,8 +113,10 @@ export class Weight {
     this.red = Math.max(0, this.red - dt);
     this.astray(dt);
     if (w.lesson) return;
-    const asked = w.players.find((p) => p.deal === Deal.asked || p.deal === Deal.left);
+    const asked = w.players.find((p) => isAsked(p.deal));
     if (asked) {
+      // Somebody else got to them first. Then it is an offer like any other.
+      if (asked.deal >= EVEN && !this.crew(asked).some((q) => q.id === foeOf(asked.deal))) asked.deal = Deal.asked;
       asked.dealTime = Math.max(0, asked.dealTime - dt);
       // Silence is no answer. It may ask once more.
       if (asked.status !== 'up' || asked.dealTime <= 0 || !this.crew(asked).length) this.close(asked, (this.asks.get(asked.id) ?? 0) > 1);
@@ -108,11 +129,18 @@ export class Weight {
     if (!prey) return;
     this.offers++;
     this.asks.set(prey.id, (this.asks.get(prey.id) ?? 0) + 1);
-    prey.deal = w.sailing > 0 && !this.stopped ? Deal.left : Deal.asked;
+    const foe = this.wronged(prey);
+    prey.deal = w.sailing > 0 && !this.stopped ? Deal.left : foe ? EVEN + foe.id : Deal.asked;
     prey.dealTime = OFFER_TIME;
   }
 
   // --- The offer ----------------------------------------------------------------------------
+
+  /** Who did something to them last time, while there is something to be had from it. */
+  private wronged(p: Player): Player | undefined {
+    const by = this.grudges.get(p.id)?.by;
+    return this.crew(p).find((q) => q.id === by);
+  }
 
   /** How much it hurts to be this person right now. */
   private pain(p: Player): number {
@@ -134,7 +162,8 @@ export class Weight {
       if (this.done.has(p.id) || (this.asks.get(p.id) ?? 0) > 1 || p.hiding >= 0 || p.limp > 0 || p.heldBy >= 0 || p.hold > 0) continue;
       if (killer && dist(killer, p) < 16) continue;
       const pain = this.pain(p);
-      if (pain < need || this.crew(p).length < 2) continue;
+      // That still hurts, too.
+      if (pain < (this.wronged(p) ? 1 : need) || this.crew(p).length < 2) continue;
       // Rather a person than the computer, and rather somebody who was let down last time.
       const score = pain + (p.bot ? 0 : 2) + (this.owed.includes(p.id) ? 3 : 0) + this.game.roll();
       if (score > most) [best, most] = [p, score];
@@ -144,10 +173,11 @@ export class Weight {
 
   /** True while F is the answer to an offer and nothing else. E says no, and still does what E does. */
   answer(p: Player, input: Input): boolean {
-    if (p.deal !== Deal.asked && p.deal !== Deal.left) return false;
+    if (!isAsked(p.deal)) return false;
     if (p.dealTime > OFFER_TIME - DEAF) return true;
     if (input.feed) {
       const left = p.deal === Deal.left;
+      this.foe = foeOf(p.deal);
       this.close(p, true);
       this.gift(p);
       p.role = 'traitor';
@@ -187,7 +217,8 @@ export class Weight {
     this.lure -= dt;
     if (this.lure > 0 || this.game.world.killerWait > 0) return;
     this.lure = LURE * (0.8 + this.game.roll() * 0.4);
-    const prey = this.game.nearestPrey(killer, true);
+    const foe = this.players[this.foe];
+    const prey = foe?.role === 'survivor' && foe.status === 'up' ? foe : this.game.nearestPrey(killer, true);
     if (prey) this.game.smell(prey);
   }
 
@@ -234,7 +265,10 @@ export class Weight {
   deed(p: Player, what: 'steal' | 'tell', about?: Player): void {
     const did = this.deeds.get(p.id) ?? [];
     this.deeds.set(p.id, did);
-    if (what === 'tell') this.act('told', p, about);
+    if (what === 'tell') {
+      this.act('told', p, about);
+      if (about && this.grudges.get(p.id)?.by === about.id) this.acts.at(-1)!.why = 'even';
+    }
     else if (!this.stopped || about) this.act('stole', p);
     if (!did.includes(what)) did.push(what);
     this.late = 0;
@@ -370,6 +404,16 @@ export class Weight {
   /** Who was let down, for the next match. The host keeps it and tells nobody. */
   get letDown(): number[] {
     return [...new Set(this.acts.filter((a) => a.what === 'left' || a.what === 'told').map((a) => a.to))];
+  }
+  /** And by whom, as far as the end of the match has told everybody: the one sale the show tells of (awards.ts), and who sailed without whom. */
+  get wrongs(): (Grudge & { to: number })[] {
+    const w = this.game.world;
+    // Broken off, or called off: nobody was shown anything.
+    if (w.phase !== 'over' || calledOff(w)) return [];
+    const seller = this.players.find((p) => p.role === 'traitor');
+    const sale = saleOf(this.acts, seller?.id);
+    const all = [...(sale ? [sale] : []), ...this.acts.filter((a) => a.what === 'left')];
+    return all.filter((a, i) => all.findIndex((o) => o.to === a.to) === i).map(({ to, by, what }) => ({ to, by, what: what as Grudge['what'] }));
   }
 }
 

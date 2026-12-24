@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { Player, World } from '../sim/game';
 import { clearLine, dist, floorAt, isBlocked, landHeight } from '../sim/island';
-import { Deal } from '../sim/weight';
+import { Deal, foeOf, isAsked } from '../sim/weight';
 import { makeTotem, type Totem } from './things';
 import { Earth, FALLEN, FIRST, SECOND, THUD, falls, risen, strains, tilted } from './unearth';
 
@@ -130,7 +130,7 @@ export class Tempter {
   update(world: World, me: number, off: boolean, dt: number, time: number, camera: THREE.PerspectiveCamera, hands: readonly THREE.Vector3[] = []): void {
     const p = world.players[me];
     const { body } = this;
-    const asking = !!p && world.phase === 'play' && (p.deal === Deal.asked || p.deal === Deal.left);
+    const asking = !!p && world.phase === 'play' && isAsked(p.deal);
     const asks = asking && !off;
     if (!p || !body || off || (!asks && !this.asked && !this.answer)) {
       this.rest();
@@ -190,9 +190,9 @@ export class Tempter {
 
     const stands = t - THUD;
     const leans = soft((stands - LEANS) / 0.35);
-    const friend = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
+    const friend = world.players[foeOf(p.deal)] ?? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, p) - dist(b, p))[0];
     // You, the friend, you. Its whole weight goes round with the look, a little, and back.
-    const looks = friend && p.deal === Deal.asked ? soft((stands - LOOKS[0]) / 0.28) * (1 - soft((stands - LOOKS[1]) / 0.28)) : 0;
+    const looks = friend && isAsked(p.deal) && p.deal !== Deal.left ? soft((stands - LOOKS[0]) / 0.28) * (1 - soft((stands - LOOKS[1]) / 0.28)) : 0;
     const there = friend ? wrap(atan2(friend.x - at.x, friend.z - at.z) - face) : 0;
     const turned = looks * max(-0.45, min(0.45, there * 0.5));
     // It lunges as it snaps, and rears before it snorts.

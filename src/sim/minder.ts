@@ -3,7 +3,7 @@
  * owner would be sorry for: it keeps what they carry, throws nothing, and never does a traitor's work.
  */
 import { isPart, type Input, type Player, type World } from './game';
-import { Deal } from './weight';
+import { isAsked } from './weight';
 
 /** For so long a killer whose person is gone only walks about. After that the night goes on, or it would be no match. */
 const SPARED = 25;
@@ -16,7 +16,7 @@ export function calm(world: World, p: Player, since: number, input: Input): Inpu
     return input;
   }
   // The totem asks its owner. Eating and picking up are the same keys as yes and no.
-  if (p.deal === Deal.asked || p.deal === Deal.left) input.feed = input.tapUse = false;
+  if (isAsked(p.deal)) input.feed = input.tapUse = false;
   // Letting go of a part, or throwing it, is for its owner to decide.
   if (held && (isPart(held) || held.kind === 'totem' || held.kind === 'musket')) input.drop = input.act = false;
   // A blow or a throw at a friend, a whisper, a part torn out of the boat.

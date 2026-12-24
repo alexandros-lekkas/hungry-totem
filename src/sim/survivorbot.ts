@@ -14,7 +14,7 @@ import { Gunner } from './gunnerbot';
 import { Sapper } from './powderbot';
 import { Tracker } from './trackerbot';
 import { MOVED } from './bored';
-import { Deal, OFFER_TIME, listener } from './weight';
+import { Deal, OFFER_TIME, isAsked, listener } from './weight';
 
 type Job =
   | { do: 'explore'; haunt: Haunt; route: Vec2[]; pause: number }
@@ -690,7 +690,7 @@ export class SurvivorBrain implements Brain {
       this.pitied = this.helped;
     }
     this.signed = p.role === 'traitor';
-    if ((p.deal !== Deal.asked && p.deal !== Deal.left)) return void (this.ponder = 0);
+    if (!isAsked(p.deal)) return void (this.ponder = 0);
     this.ponder ||= OFFER_TIME - bots.range(2, 7);
     if (p.dealTime > this.ponder || p.dealTime <= 0) return;
     const yes = 0.05 + this.greedy * 0.45 + (1 - this.social) * 0.35 + (p.hp === 1 ? 0.12 : 0) + (p.deal === Deal.left ? 0.2 : 0);

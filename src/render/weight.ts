@@ -13,7 +13,7 @@ import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
 import { capOf, type Deed } from '../settings';
 import { icon as button } from '../ui';
 import { dist } from '../sim/island';
-import { DEAF, Deal, FLARE, OFFER_TIME, listener } from '../sim/weight';
+import { DEAF, Deal, FLARE, OFFER_TIME, foeOf, isAsked, listener } from '../sim/weight';
 
 // --- The mark -----------------------------------------------------------------------------------------------
 
@@ -112,7 +112,7 @@ export class Bargain {
     // The role may change in the middle of a match now.
     const hud = document.getElementById('hud')!;
     if (hud.dataset.role !== p.role) hud.dataset.role = p.role;
-    const asked = p.deal === Deal.asked || p.deal === Deal.left;
+    const asked = isAsked(p.deal);
     mark(edge, 'mark', asked ? 'asked' : p.mark === FLARE ? 'flare' : p.mark > 1 ? 'wet' : '');
     hide(offer, !asked);
     if (asked) {
@@ -122,7 +122,8 @@ export class Bargain {
     }
     // Paid is not free: the boat has to stay, or the totem takes the seat.
     const debt = p.role === 'traitor' && !p.caught && (p.deal === Deal.tell || p.deal === Deal.steal || p.deal === Deal.paid);
-    const friend = asked || p.deal === Deal.tell ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined;
+    const foe = world.players[foeOf(p.deal)];
+    const friend = foe ?? (asked || p.deal === Deal.tell ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined);
     const ear = listener(world.players, p);
     // Once paid it is only a reminder: for a moment, and again whenever the boat comes closer to leaving.
     const fitted = world.items.filter((i) => isPart(i) && i.holder === IN_BOAT).length;
@@ -141,7 +142,7 @@ export class Bargain {
     if (what === this.cache) return;
     this.cache = what;
     if (asked) {
-      const [yes, no, big, calm] = p.deal === Deal.left ? ['Stop the boat', 'Let them go', `${pic('boat')}${icon('lock')}`, pic('boat')] : ['Sell a friend', 'Stay loyal', hunt, pic('people')];
+      const [yes, no, big, calm] = p.deal === Deal.left ? ['Stop the boat', 'Let them go', `${pic('boat')}${icon('lock')}`, pic('boat')] : foe ? ['Get even', 'Forgive', hunt, pic(face(foe.look))] : ['Sell a friend', 'Stay loyal', hunt, pic('people')];
       offer.innerHTML = `<button data-key="KeyF" class="yes">${key('KeyF')}<div>${big}</div><span>${yes}</span><em><b>+</b>${icon('heart')}<b>+</b>${icon('unseen')}</em><s>${pic('boat')}</s></button>`
         + `<button data-key="KeyE" class="no">${key('KeyE')}<div>${calm}</div><span>${no}</span><em><b>+</b>${icon('heart')}</em></button>`;
     }

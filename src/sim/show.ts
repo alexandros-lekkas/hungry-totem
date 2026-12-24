@@ -1,5 +1,5 @@
 /** What the end of a match is made of (src/show). The host writes it once the match is over, and everybody plays it off the clock of the match. */
-import type { What } from './weight';
+import type { Act, What } from './weight';
 
 export interface Award {
   /** One of TITLES in src/show/titles.ts. */
@@ -19,7 +19,7 @@ export interface Show {
   /** The moment of the match at which the picture of who got away ends and the rest begins. Skipping moves it back. */
   start: number;
   /** Who sold whom. */
-  reveal?: { by: number; to: number; what: What | 'signed'; film: Award['film'] };
+  reveal?: { by: number; to: number; what: What | 'signed' | NonNullable<Act['why']>; film: Award['film'] };
   awards: Award[];
   /** For the last picture: a number about each player, as [which, how many]. Which ones there are: src/show/numbers.ts. */
   numbers?: ([string, number] | null)[];

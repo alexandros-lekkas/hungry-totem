@@ -2,7 +2,7 @@
  * What the keys would do for one player right now, on what, and what is missing if they would do nothing. Pure logic, and
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
-import { Deal, cryAt } from './weight';
+import { cryAt, isAsked } from './weight';
 import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
@@ -310,7 +310,7 @@ export interface Refusal { on?: Thing; at?: Offer['at']; lacks: string; /** Ther
 /** Why nothing happened, as a picture. */
 export function refusal(world: World, p: Player, key: Key): Refusal | undefined {
   // While the totem asks, F and E are the answer (weight.ts).
-  if (world.phase !== 'play' || p.limp > 0 || p.deal === Deal.asked || p.deal === Deal.left) return undefined;
+  if (world.phase !== 'play' || p.limp > 0 || isAsked(p.deal)) return undefined;
   if (unarmed(world, p)) return { lacks: 'lock', full: true };
   if (key === 'G') return p.carry < 0 && p.grip < 0 ? { lacks: 'take' } : undefined;
   if (key === 'F') {

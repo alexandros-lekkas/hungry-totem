@@ -342,7 +342,7 @@ export class ShowTime {
     const tall = innerHeight > innerWidth;
     if (beat.kind === 'reveal') {
       const { by, to, what } = show.reveal!;
-      const [title, fact] = to >= 0 ? [` sold ${name(to)}`, what === 'told' ? 'Told the killer where to look' : ''] : ['', { stole: 'Robbed the boat', stopped: 'Stopped the boat', taken: 'Thrown off the boat by the totem' }[what as string] ?? 'Took the deal'];
+      const [title, fact] = to >= 0 ? [` sold ${name(to)}`, what === 'even' ? 'For last time' : what === 'told' ? 'Told the killer where to look' : ''] : ['', { stole: 'Robbed the boat', stopped: 'Stopped the boat', taken: 'Thrown off the boat by the totem' }[what as string] ?? 'Took the deal'];
       const h = document.createElement('h3');
       const b = Object.assign(document.createElement('span'), { className: 'traitor', textContent: name(by) });
       h.append(...(to >= 0 ? [b, title] : ['It was ', b]));

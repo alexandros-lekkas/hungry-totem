@@ -114,16 +114,19 @@ async function leave(b: Tab, rest: Tab[]): Promise<void> {
 }
 
 const owed = (b: Tab) => (b.host.game.weight as unknown as { owed: number[] }).owed.map((i) => b.host.game.world.players[i].name);
+const grudges = (b: Tab) => { const { weight, world } = b.host.game; return [...weight.grudges].map(([to, { by, what }]) => [world.players[to].name, world.players[by].name, what]); };
 function sold() {
   const all = match(2);
   const { w, host } = all;
   const [one, by] = w.players.filter((p) => !p.bot && p.name !== 'Host');
   host.host.game.weight.acts.push({ what: 'told', by: by.id, to: one.id, at: 5 });
+  by.role = 'traitor';
+  w.engine = 1;
   w.phase = 'over';
-  return { ...all, one: one.name };
+  return { ...all, one: one.name, by: by.name };
 }
 it('when the host goes back to the room and starts again', () => {
-  const { host, all, one } = sold();
+  const { host, all, one, by } = sold();
   run(all, 1);
   host.lobby.finish();
   host.session = undefined;
@@ -131,14 +134,16 @@ it('when the host goes back to the room and starts again', () => {
   host.lobby.start(5);
   run(all, 0.5);
   expect(owed(host)).toEqual([one]);
+  expect(grudges(host)).toEqual([[one, by, 'told']]);
   // Only for one match.
   host.host.game.world.phase = 'over';
   host.lobby.finish();
   host.lobby.start(5);
   expect(owed(host)).toEqual([]);
+  expect(grudges(host)).toEqual([]);
 });
 it('and when a friend goes on as the host', async () => {
-  const { host, all, g, one } = sold();
+  const { host, all, g, one, by } = sold();
   await flow(all, 3);
   await leave(host, g);
   await flow(g, 5);
@@ -146,4 +151,15 @@ it('and when a friend goes on as the host', async () => {
   heir.lobby.finish();
   heir.lobby.start(5);
   expect(owed(heir)).toEqual([one]);
+  expect(grudges(heir)).toEqual([[one, by, 'told']]);
+});
+it('a computer player who did it is found again by name', () => {
+  const { host, all, w } = match(1);
+  const [me, bot] = [w.players.find((p) => p.name === 'G1')!, w.players.findLast((p) => p.bot)!];
+  host.host.game.weight.acts.push({ what: 'left', by: bot.id, to: me.id, at: 5 });
+  Object.assign(w, { phase: 'over', engine: 1 });
+  run(all, 0.5);
+  host.lobby.finish();
+  host.lobby.start(5);
+  expect(grudges(host)).toEqual([['G1', bot.name, 'left']]);
 });

@@ -8,7 +8,7 @@ import { masked } from '../sim/gimmick';
 import { BOAT, PLACES, clamp } from '../sim/island';
 import { Pose } from '../sim/move';
 import type { Award, Show } from '../sim/show';
-import type { Act } from '../sim/weight';
+import { saleOf, type Act } from '../sim/weight';
 import { failed } from '../reel/spared';
 import { STEP, type Kind, type Moment, type Track } from '../reel/moments';
 
@@ -329,7 +329,7 @@ export function revealOf(t: Track, all: Moment[], acts: readonly Act[]): Show['r
   if (by < 0) return undefined;
   // Whoever has come since then neither did it nor was sold.
   const there = (i: number, at: number) => at >= t.time(t.people[i].since);
-  const act = TELLING.map((what) => acts.find((a) => a.what === what && a.by === by && there(by, a.at))).find(Boolean);
+  const act = saleOf(acts.filter((a) => there(by, a.at) && there(a.to, a.at)), by) ?? TELLING.map((what) => acts.find((a) => a.what === what && a.by === by && there(by, a.at))).find(Boolean);
   const to = act && act.to !== by && there(act.to, act.at) ? act.to : -1;
   // What came of it: the one who was sold is found. Or the deed itself.
   const m = all.find((o) => to >= 0 && o.kind === 'down' && o.who[0] === to && o.at > act!.at && o.at < act!.at + 90)
@@ -337,5 +337,5 @@ export function revealOf(t: Track, all: Moment[], acts: readonly Act[]): Show['r
     ?? all.filter((o) => o.who.includes(by) && o.kind !== 'away').sort((a, b) => b.score - a.score)[0]
     ?? all.at(-1);
   if (!m) return undefined;
-  return { by, to, what: act?.what ?? 'signed', film: { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } };
+  return { by, to, what: act?.why ?? act?.what ?? 'signed', film: { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } };
 }

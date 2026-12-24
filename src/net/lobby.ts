@@ -7,6 +7,7 @@ import { Deck, card, nightOf } from '../deck';
 import { booming, nextIsland } from '../nights';
 import { LOCKED, sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
+import type { Grudge } from '../sim/weight';
 import { Rounds, isKillerLook } from '../sim/rounds';
 import type { KillerLook } from '../sim/game';
 import { BUILD } from './newpage';
@@ -102,7 +103,15 @@ interface Pack {
   over?: boolean;
   /** Who was let down in the match that is over. */
   owed?: string[];
+  /** And by whom. */
+  grudges?: Wrong[];
 }
+/** Who was let down, by whom and how. By key, and a computer player by name: they are called the same every time. */
+type Wrong = [to: string, by: string, what: Grudge['what']];
+const botKey = (name: string) => `bot ${name}`;
+/** The last host's word for it, read like any stranger's. */
+export const cleanWrongs = (rows: unknown): Wrong[] => (Array.isArray(rows) ? rows : [])
+  .filter((r): r is Wrong => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === 'string') && (r[2] === 'told' || r[2] === 'left')).slice(0, MAX_PLAYERS);
 
 export interface LobbyEvents {
   /** `called`: a guest has a place in the match that is on, and is about to be in it. */
@@ -751,7 +760,7 @@ export class Lobby {
       left: [...this.left, ...(this.leaving ? [this.key] : [])],
       held: [...(this.leaving ? [] : [this.key]), ...this.expected],
       ...(game && { match: { id: host!.match, game } }),
-      term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown }), ...(this.shut && { barred: [...this.barred], shut: true }),
+      term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown, grudges: this.wrongs }), ...(this.shut && { barred: [...this.barred], shut: true }),
     };
     return JSON.stringify(pack);
   }
@@ -784,6 +793,7 @@ export class Lobby {
       this.held.clear();
       for (const key of [...pack.here.map(([key]) => key), ...(pack.held ?? [])].slice(0, MAX_PLAYERS)) this.hold(key);
       this.owes = pack.owed ?? [];
+      this.begrudged = cleanWrongs(pack.grudges);
       this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
       // The room goes on, and the next match keeps to whose turn it is.
       if (pack.over) return this.missing.clear(), false;
@@ -1246,7 +1256,9 @@ export class Lobby {
     const peers = new Map<string, number>();
     // Sold or left behind in the last match: the totem will ask them first. Nobody else is told.
     const owed = new Set(this.letDown);
+    const { wrongs } = this;
     this.owes = [];
+    this.begrudged = [];
     this.places.clear();
     this.late.clear();
     this.left.clear();
@@ -1280,6 +1292,11 @@ export class Lobby {
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, undefined, undefined, twist));
     host.kegs(kegs);
+    const seatOf = (who: string) => host.world.players.findIndex((p, i) => (keys[i] ?? botKey(p.name)) === who);
+    for (const [to, by, what] of wrongs) {
+      const [victim, other] = [seatOf(to), seatOf(by)];
+      if (victim >= 0 && other >= 0) host.game.weight.grudges.set(victim, { by: other, what });
+    }
     this.had(host.match);
     this.remember(keys[host.game.killer?.id ?? -1], host.world.killerLook);
     for (const [peer, seat] of peers) this.tell(peer, { t: 'start', match: host.match, seat, info: host.about });
@@ -1293,6 +1310,17 @@ export class Lobby {
   private get letDown(): string[] {
     const down = this.host?.game.weight.letDown;
     return down ? [...this.places].filter(([, seat]) => down.includes(seat)).map(([key]) => key) : this.owes;
+  }
+  private begrudged: Wrong[] = [];
+  private get wrongs(): Wrong[] {
+    const { host } = this;
+    if (!host) return this.begrudged;
+    const keyOf = (seat: number) => [...this.places].find(([, s]) => s === seat)?.[0];
+    return host.game.weight.wrongs.flatMap(({ to, by, what }): Wrong[] => {
+      const [victim, other] = [keyOf(to), keyOf(by) ?? botKey(host.game.world.players[by].name)];
+      // Whoever came late may have been somebody else when it happened.
+      return victim && !this.late.has(victim) && !this.late.has(other) ? [[victim, other, what]] : [];
+    });
   }
 
   /** Whose turn as the killer this was, or nobody's. Kept for a host who reloads. */
@@ -1325,6 +1353,7 @@ export class Lobby {
   /** Back to the waiting room after a match. */
   finish(): void {
     this.owes = this.letDown;
+    this.begrudged = this.wrongs;
     this.reckon();
     this.host?.end();
     this.host = undefined;
