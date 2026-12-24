@@ -17,7 +17,7 @@ import { stepsOf, type Lesson, type Step } from './sim/firstnight';
 
 /** What the totem says when a step begins, and once more for whoever is stuck. The story climb owns these words. {name}: the friend. */
 const LINES: Record<Step, [say: string, help?: string]> = {
-  walk: ['Psst. Over here.', 'The big head. With the teeth.'],
+  walk: ['Psst. Over here.', 'The big stone head. Over here.'],
   run: ['Now run.', 'Hold it while you walk.'],
   lantern: ['Take the light. Its owner is finished with it.', 'The lantern. Beside me.'],
   part: ['That fell off your boat. I may have pushed.', 'It shines. Pick it up.'],
