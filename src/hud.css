@@ -158,6 +158,10 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 /* Comes last: a sign that hangs on something hides it, lit or not. */
 #trick.rest { opacity: 0; }
 #trick.dead { position: fixed; left: calc(50% + max(150px, 20vh)); bottom: max(56px, 9vh); translate: -50% 0; }
+/* What a ghost has won back stands over the one thing it can do. */
+body:not(.fingers) #hearts.dead { position: fixed; left: 50%; bottom: calc(9vh + 92px); transform: translateX(-50%); }
+body:not(.fingers) #hearts.dead i { width: 40px; height: 40px; }
+body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #trick.lit > div { box-shadow: var(--sign-soft), 0 0 14px 3px var(--ui-lamp); }
 #trick:empty { display: none; }
 #trick > div { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); box-shadow: var(--sign-soft); }
@@ -290,7 +294,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 
 @media (prefers-reduced-motion: no-preference) {
   #corner { transition: left 0.6s cubic-bezier(0.5, 0, 0.2, 1), top 0.6s cubic-bezier(0.5, 0, 0.2, 1), transform 0.6s cubic-bezier(0.5, 0, 0.2, 1); }
-  #tip:not([hidden]), #state:not(:empty), #news:not(:empty) { animation: pop 0.28s cubic-bezier(0.2, 1.5, 0.5, 1); }
+  #hearts.dead .won, #tip:not([hidden]), #state:not(:empty), #news:not(:empty) { animation: pop 0.28s cubic-bezier(0.2, 1.5, 0.5, 1); }
   @keyframes pop { from { transform: scale(0.75); opacity: 0; } }
   #tip.yell > i { animation: shake 0.12s linear infinite alternate; }
   @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }

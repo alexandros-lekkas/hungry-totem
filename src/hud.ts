@@ -6,7 +6,7 @@ import { act } from './acts';
 import { face, fetchIcons, icon } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
-  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart,
+  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
 import { type Deed } from './settings';
@@ -515,9 +515,12 @@ export class Hud {
     const alive = p.status === 'up';
     // Full and well: nothing to say.
     if (p.hp < 3) this.woundedUntil = time + 3;
-    $('hearts').classList.toggle('well', time > this.woundedUntil);
-    hide($('hearts'), p.role === 'killer' || !alive);
-    this.set('hearts', [0, 1, 2].map((i) => `<i class="${i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
+    // The dead win theirs back one fright at a time, and see all along how many are missing.
+    const dead = p.status === 'ghost' && world.phase === 'play';
+    $('hearts').classList.toggle('dead', dead);
+    $('hearts').classList.toggle('well', !dead && time > this.woundedUntil);
+    hide($('hearts'), p.role === 'killer' || !(alive || dead));
+    this.set('hearts', Array.from({ length: dead ? scaresFor(world.players.length) : 3 }, (_, i) => `<i class="${dead ? (i === p.hp - 1 ? 'won' : '') : i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
     // Food shows when it changed, and when it can win a heart back.
     const gun = p.role === 'killer' ? undefined : gunOf(world, p);
     // It fills up while you load.
