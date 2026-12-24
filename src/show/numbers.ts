@@ -56,7 +56,9 @@ export function drawNumbers(show: Show, world: World, me: number, spot: Paramete
     const [, , write, one, more] = NUMBERS[title];
     const row = make('li', p.role === 'survivor' ? '' : p.role);
     row.dataset.who = `${i}`;
-    const words = [make('b', '', write(n)), make('small', '', n === 1 ? one : more ?? one)];
+    const what = n === 1 ? one : more ?? one;
+    // It begins with "You" there.
+    const words = [make('b', '', write(n)), make('small', '', i === me ? what.replace(/^was /, 'were ').replace('their', 'your') : what)];
     // Said as one says it: "was knocked over 2x".
     row.append(make('span', i === me ? 'who me' : 'who', i === me ? 'You' : p.name), ...(write === times ? words.reverse() : words));
     list.append(row);
