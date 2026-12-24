@@ -360,7 +360,8 @@ export class Eye {
     const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - 0.18 * this.strike));
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
-    const wide = hides ? 0 : lying ? 0.3 : (big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
+    // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
+    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     let beside = min(wall, wide);
     // Past a big trunk at your side it goes over behind you before that is where the camera is.
@@ -771,7 +772,7 @@ export class Eye {
     this.depth = fresh ? far : this.depth * (far / this.depth) ** ease(12, dt);
     const own = p.y + (big ? 2.3 : p.pose === Pose.low ? 0.8 : 1.5);
     const [tx, ty, tz] = [eye.x + fx * this.depth - p.x, eye.y + fy * this.depth - own, eye.z + fz * this.depth - p.z];
-    const most = 0.5 + 0.9 * this.square;
+    const most = (big ? 0.8 : 0.5) + 0.9 * this.square;
     lead.yaw = clamp(wrap(Math.atan2(tx, tz) - pose.yaw), -most, most) * back;
     lead.pitch = clamp(-Math.atan2(ty, hypot(tx, tz)) - pose.pitch, -0.6, 0.6) * back;
   }
