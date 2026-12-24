@@ -17,6 +17,13 @@ export function run(game: Game, seconds: number, press: (id: number) => Partial<
     game.step();
   }
 }
+/** Goes on until something is so. A bare `while` would stand still for ever on the day it never comes, and nothing could stop it. */
+export function playUntil(so: () => boolean, step: () => void, most = 3600): void {
+  for (let i = 0; !so(); i++) {
+    if (i >= most) throw new Error(`after ${most} steps still not: ${so}`);
+    step();
+  }
+}
 export const tap = (game: Game, who: number, keys: Partial<Input>) => run(game, TICK, (id) => (id === who ? keys : {}));
 
 /** A match past its opening, without playing the opening. */

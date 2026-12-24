@@ -73,7 +73,7 @@ describe('what is quiet when nothing happens', () => {
     run(3, world, go);
     expect(played.some((p) => p.at > back && p.name.startsWith('breath'))).toBe(true);
     expect(score.band.mood.near).toBeGreaterThan(0.3);
-  }, 30_000);
+  });
 
   it('plays the music of the results after a film of the match, not that of the film', () => {
     const { world, go } = hunted();
@@ -91,5 +91,5 @@ describe('what is quiet when nothing happens', () => {
     expect(score.band.mood.place).toBe('match');
     run(3, world);
     expect(score.band.mood).toMatchObject({ place: 'menu', near: 0, hot: 0 });
-  }, 30_000);
+  });
 });

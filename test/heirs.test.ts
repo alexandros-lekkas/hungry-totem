@@ -8,14 +8,16 @@ import { physicsReady } from '../src/sim/physics';
 import { propSolids } from '../src/sim/props';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
+import { sealed } from './sealing';
+
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 
 beforeAll(() => physicsReady);
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
 afterEach(() => void vi.useRealTimers());
 const CODE = 'ABCDE';
 /** Sealing takes real time, whatever the pretend clock says. */
-const wait = setTimeout;
-const breathe = () => new Promise<void>((done) => void wait(done, 4));
+const breathe = sealed;
 
 /** A browser as main.ts runs it: it keeps the island while the host is away, and the pack for a reload. */
 class Tab {

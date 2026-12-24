@@ -9,10 +9,17 @@ import { LONG, people, run, started } from './play';
 beforeAll(() => physicsReady);
 beforeEach(() => buildIsland(1, 200));
 
-test('on every island, every part can be found by marks that end at it', () => {
-  const bare: string[] = [];
+/** Both read off the same islands, so each is built once. The marks lie on the island that stands. */
+const bare: string[] = [], far: string[] = [];
+let read = 0;
+beforeAll(() => {
   for (let seed = 1; seed <= (LONG ? 60 : 12); seed++) {
-    const { world } = new Game(people(6), seed);
+    const { world, parts, physics } = new Game(people(6), seed);
+    const all = world.nests.flatMap(marksOf);
+    for (const p of world.players.filter((o) => o.role !== 'killer')) {
+      const near = Math.min(...all.map((m) => dist(m, p)));
+      if (near > 9 || parts.some((o) => dist(o, p) < 30)) far.push(`island ${world.map} player ${p.id}: ${near.toFixed(0)} m to a mark`);
+    }
     for (const nest of firstNests(world)) {
       const marks = marksOf(nest);
       const last = Math.min(...marks.map((m) => dist(m, nest)));
@@ -20,7 +27,13 @@ test('on every island, every part can be found by marks that end at it', () => {
       const apart = marks.some((m) => ![m.x, m.y, m.z].every(Number.isFinite));
       if (marks.length < 12 || last > 4 || far < 24 || apart) bare.push(`island ${world.map} ${nest.kind}: ${marks.length} marks, last ${last.toFixed(1)} m, from ${far.toFixed(0)} m`);
     }
+    physics.free();
+    read++;
   }
+});
+
+test('on every island, every part can be found by marks that end at it', () => {
+  expect(read).toBeGreaterThan(11);
   expect(bare).toEqual([]);
 });
 
@@ -56,16 +69,6 @@ test('a part that is carried off leaves footprints its way, and marks lead to wh
 });
 
 test('everybody but the killer begins in sight of a mark, apart from each other', () => {
-  const far: string[] = [];
-  for (let seed = 1; seed <= (LONG ? 60 : 8); seed++) {
-    const { world, parts } = new Game(people(6), seed);
-    const marks = world.nests.flatMap(marksOf);
-    const crew = world.players.filter((p) => p.role !== 'killer');
-    for (const p of crew) {
-      const near = Math.min(...marks.map((m) => dist(m, p)));
-      if (near > 9 || parts.some((o) => dist(o, p) < 30)) far.push(`island ${world.map} player ${p.id}: ${near.toFixed(0)} m to a mark`);
-    }
-  }
   expect(far).toEqual([]);
 });
 

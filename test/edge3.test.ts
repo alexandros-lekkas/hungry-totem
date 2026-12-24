@@ -6,7 +6,7 @@ import { FUSE, reach } from '../src/sim/move';
 import { CAGE, GATE, fromHouse, inCage } from '../src/sim/vaulthouse';
 import { barred, shut } from '../src/sim/vaults';
 import { physicsReady } from '../src/sim/physics';
-import { meadow, moveTo, people, run, started } from './play';
+import { meadow, moveTo, people, playUntil, run, started } from './play';
 
 beforeAll(() => physicsReady);
 
@@ -18,10 +18,10 @@ const give = (game: Game, p: Player, kind: string) => {
   return item;
 };
 const kill = (game: Game, p: Player) => {
-  while (p.status === 'up') {
+  playUntil(() => p.status !== 'up', () => {
     p.safe = 0;
     game['hurt'](p, game.killer!);
-  }
+  });
 };
 const whole = (game: Game) => game.parts.forEach((i) => {
   game.physics.takeItem(i.id);

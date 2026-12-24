@@ -4,7 +4,7 @@ import { dist, landHeight } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { MISS, bound, carries, waking } from '../src/sim/prowl';
 import { handOffer } from '../src/sim/offer';
-import { heard, meadow, moveTo, people, run, started, tap } from './play';
+import { heard, meadow, moveTo, people, playUntil, run, started, tap } from './play';
 
 beforeAll(() => physicsReady);
 
@@ -37,11 +37,11 @@ describe('playing the killer', () => {
       const w = g.world;
       w.phase = 'play';
       const k = w.players[0];
-      while (w.killerWait > 0) {
+      playUntil(() => w.killerWait <= 0, () => {
         for (const p of w.players) g.drive(p, { ...idleInput(p.aim), ...(p === k ? chase(g, k) : {}) });
         g.step();
         nearest = Math.min(nearest, ...w.players.filter((q) => q !== k).map((q) => dist(q, k)));
-      }
+      });
       expect(w.players.every((p) => p.hp === 3), `island ${map}`).toBe(true);
       g.physics.free();
     }

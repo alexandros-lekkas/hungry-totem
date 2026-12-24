@@ -22,7 +22,7 @@ describe('who made the room', () => {
     const [code, line] = [newCode(), ends(['AA:01'], ['BB:02'])];
     // The next room is made in the background. How long that takes depends on the machine.
     let other = newCode();
-    for (let i = 0; i < 100 && other === code; i++) { await new Promise((done) => setTimeout(done, 100)); other = newCode(); }
+    while (other === code) { await new Promise((done) => setTimeout(done, 5)); other = newCode(); }
     expect(other).not.toBe(code);
     const rogue = (await prove(other, line))!;
     expect(await proves(rogue, code, line)).toBe(false);

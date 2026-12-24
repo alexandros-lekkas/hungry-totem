@@ -6,10 +6,8 @@ import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { GuestSession, HostSession, type Session } from '../src/net/session';
 import { MOST_INPUTS, writeKeys, type PackedInput } from '../src/net/wire';
 import { TICK, idleInput, type Input } from '../src/sim/game';
-import { setMovable } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import { propSolids } from '../src/sim/props';
-import { FakeNet } from './fakenet';
+import { FakeNet, tickAlone } from './fakenet';
 import { sameLuck } from './play';
 import { sealed } from './sealing';
 
@@ -33,6 +31,7 @@ class Tab {
   count = 0;
   look = 1;
   keys: Partial<Input> = {};
+  private ticks = 0;
   constructor(readonly net: FakeNet, readonly name: string, readonly hosting = false, readonly resting = false) {
     this.open();
   }
@@ -67,9 +66,9 @@ class Tab {
   get me() { return this.session!.world.players[this.session!.me]; }
   tick(): void {
     if (!this.session) return;
-    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
-    if (this.lobby.hosting || !this.lobby.awaited) this.session.tick({ ...idleInput(), ...this.keys });
-    this.session.frame(1);
+    if (this.lobby.hosting || !this.lobby.awaited) tickAlone(this.session, { ...idleInput(), ...this.keys });
+    // Who hosts and who plays does not hang on pictures: 15 a second.
+    if (this.ticks++ % 4 === 0) this.session.frame(1);
   }
 }
 function run(tabs: Tab[], seconds: number, until?: () => unknown): number {
@@ -321,7 +320,8 @@ describe('the match moves to a friend', () => {
     const heir = together(g, seats, roles);
     const rest = g.filter((b) => b !== heir);
     heir.crash();
-    await flow(rest, 45);
+    expect(await flow(rest, 45, () => rest.some((b) => b.session instanceof HostSession))).toBeLessThan(45);
+    await flow(rest, 9);
     const next = together(rest, seats, roles);
     // Both come back, long after, with what they remember.
     host.open(false);

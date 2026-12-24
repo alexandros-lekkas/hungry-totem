@@ -26,7 +26,8 @@ const { Person, makeBody, bodiesReady } = await import('../src/render/person');
 export const LOOKS: KillerLook[] = ['fisherman', 'clown', 'hermit'];
 export async function bodies() {
   for (const k of [...LOOKS, '0']) makeBody(k);
-  for (let i = 0; !bodiesReady(); i++) if (i > 500) throw new Error('no bodies'); else await new Promise((r) => setTimeout(r, 20));
+  // Reading them takes as long as it takes.
+  while (!bodiesReady()) await new Promise((r) => setTimeout(r, 5));
 }
 
 type Drawn = InstanceType<typeof Person>;

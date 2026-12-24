@@ -1,5 +1,5 @@
 /** The real main.ts with a page of paper: what is on the screen after each press, and what still comes from the one before. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import page from '../index.html?raw';
 
 /** Answers to everything and does nothing. */
@@ -42,7 +42,15 @@ vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeRe
 vi.mock('../src/sim/island', async (real) => ({ ...(await real<object>()), prepareIsland: () => new Promise<void>((done) => now.built.push(done)) }));
 
 const box = () => { const kept = new Map<string, string>(); return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }; };
-const soon = () => new Promise((done) => setTimeout(done, 60));
+/** The page gets its turns and 60 pretend milliseconds, however busy the machine is. */
+const soon = async () => {
+  for (let i = 0; i < 12; i++) {
+    await vi.dynamicImportSettled();
+    await new Promise((done) => (globalThis as any).setImmediate(done));
+    await vi.advanceTimersByTimeAsync(5);
+  }
+};
+afterEach(() => void vi.useRealTimers());
 const press = async (id: string) => { $(id).onclick(); await soon(); };
 let heard: Record<string, ((e?: unknown) => void)[]>;
 let roles: any[];
@@ -51,6 +59,7 @@ const link = async (code: string) => { (globalThis as any).location.hash = `#${c
 const up = () => ['menu', 'lobby', 'card', 'pause', 'end'].filter((id) => !$(id).hidden);
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.resetModules();
   Object.assign(now, { taught: true, lessons: 0, asked: [], built: [], played: [], locked: false, rooms: [] });
   heard = {};

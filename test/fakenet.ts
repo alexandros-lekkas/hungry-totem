@@ -4,7 +4,7 @@ import type { Connect, LinkEvents } from '../src/net/link';
 import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { GuestSession, HostSession, type Session } from '../src/net/session';
 import { TICK, idleInput, type Input } from '../src/sim/game';
-import { makeRng, setMovable } from '../src/sim/island';
+import { makeRng, movable, setMovable } from '../src/sim/island';
 import { propSolids } from '../src/sim/props';
 
 export interface Weather {
@@ -14,6 +14,14 @@ export interface Weather {
   loss?: number;
 }
 export type Heard = { from: string; to: string; message: unknown; sure: boolean };
+
+const crates = new WeakMap<Session, typeof movable>();
+/** All browsers of a test share one island, but each has its own crates: a host finds them as its last tick left them. */
+export function tickAlone(session: Session, input: Input): void {
+  if (session instanceof HostSession) setMovable(crates.get(session) ?? propSolids(session.game.world.props));
+  session.tick(input);
+  if (session instanceof HostSession) crates.set(session, movable);
+}
 
 /** Every WebRTC message carries about this much more: IP, UDP, DTLS and SCTP. */
 const OVERHEAD = 28 + 29 + 28;
@@ -185,9 +193,7 @@ export class Browser {
 
   tick(): void {
     if (!this.session || this.asleep) return;
-    // All browsers share one island here, but each has its own crates.
-    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
-    this.session.tick({ ...idleInput(), ...this.press(this.ticks++) });
+    tickAlone(this.session, { ...idleInput(), ...this.press(this.ticks++) });
   }
 
   frame(): void {

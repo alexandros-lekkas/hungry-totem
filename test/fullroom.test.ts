@@ -6,15 +6,15 @@ import { idleInput } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
+import { sealed } from './sealing';
+
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 
 beforeAll(() => physicsReady);
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
 afterEach(() => void vi.useRealTimers());
 
 const FULL = /full/;
-/** Real time, for what the browser packs by itself. */
-const real = setTimeout;
-const breathe = () => new Promise<void>((done) => void real(done, 4));
 const open: Page[] = [];
 let count = 0;
 /** One page of a browser. The match only just moves: this is about who is in. */
@@ -193,7 +193,7 @@ it('a host who presses Leave frees the place too', async () => {
   void host.leave();
   // Packing the match takes real time.
   for (let i = 0; i < 100 && !guests.some((g) => g.lobby.hosting && g.members > 6); i++) {
-    await breathe();
+    await sealed();
     vi.advanceTimersByTime(50);
   }
   const heir = guests.find((g) => g.lobby.hosting)!;

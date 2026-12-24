@@ -19,4 +19,4 @@ it.skipIf(!LONG).each(NIGHTS)('nothing impossible happens in night $seed, with $
   expect(Object.fromEntries(truths.broken)).toEqual({});
   // Or they stand about, and all of this says nothing.
   expect(reached.get('got there')).toBeGreaterThan(8);
-}, 240_000);
+});

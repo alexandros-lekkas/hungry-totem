@@ -37,7 +37,7 @@ it.runIf(byHand)('the story told', async () => {
 });
 /** Told by hand. In all of them A dies on the results and a friend takes over. */
 const BEGIN = '0 B comes; 0.3 C comes; 0.6 D comes; 3 A start; 5 A play;';
-it.skipIf(byHand).each([
+it.skipIf(byHand).each(([
   // Whoever took over must not end the match the others have begun with A meanwhile.
   ['and locks the phone, and wakes when A is back and plays with the others', `${BEGIN} 9 H over; 12 A crashes 90; 45 H next; 47 B sleeps 100; 108 C comes; 108.5 D comes; 109 A comes; 120 A start; 124 A play; 215 A wait`, true],
   ['and is offline until A is back and plays with the others', `${BEGIN} 9 H over; 12 A crashes 90; 45 H next; 47 B cut 110; 108 C comes; 108.5 D comes; 109 A comes; 120 A start; 124 A play; 215 A wait`, LONG],
@@ -47,8 +47,7 @@ it.skipIf(byHand).each([
   ['in the other home, and begins the next match there while the first home reads', `0 B comes; 0.2 C comes; 0.4 D comes; 0.5 E comes; 0.6 F comes; 3 A start; 5 A play; 9 A over; 14 DEF split 60; 55 D start; 60 D play; 100 A wait`, LONG],
   ['and both homes are in a match of their own', `0 B comes; 0.2 C comes; 0.4 D comes; 0.5 E comes; 0.6 F comes; 3 A start; 5 A play; 9 A over; 14 DEF split 60; 50 D start; 53 D play; 55 A start; 58 A play; 100 A wait`, LONG],
   ['and reads, while D has missed the end and played on alone', `0.8 E comes; ${BEGIN} 9 D cut 60; 14 A over; 22 A crashes 300; 150 A wait`, true],
-] as const)('a friend takes over %s', async (_what, story, now) => {
-  if (!now) return;
+] as const).filter(([, , now]) => now))('a friend takes over %s', async (_what, story) => {
   const turns = story.split(';').map((s) => s.trim().split(/ +/)).map(([at, who, what, n]) => ({ at: +at, who, what: what as Deed, n: +(n ?? 0) })).sort((a, b) => a.at - b.at);
   const room = await live({ number: 1, delay: 30, jitter: 0, loss: 0, night: false, turns });
   expect(room.faults, room.log.join('\n')).toEqual([]);

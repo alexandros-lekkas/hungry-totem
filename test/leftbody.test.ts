@@ -4,7 +4,7 @@ import { Lobby } from '../src/net/lobby';
 import { HostSession } from '../src/net/session';
 import { physicsReady } from '../src/sim/physics';
 import { Browser, FakeNet, run } from './fakenet';
-import { sameLuck } from './play';
+import { playUntil, sameLuck } from './play';
 
 beforeAll(() => physicsReady);
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
@@ -20,7 +20,9 @@ function match(people = 8, killer = false) {
   const guests = Array.from('BCDEFGH'.slice(0, people - 1), (n) => new Browser(net, CODE, false, n));
   all = [host, ...guests];
   run(all, 0.5);
-  do { host.lobby.start(8); run(all, 0.5); } while (killer && !guests.some((g) => g.session!.me === host.host.game.killer!.id));
+  const next = () => { host.lobby.start(8); run(all, 0.5); };
+  next();
+  if (killer) playUntil(() => guests.some((g) => g.session!.me === host.host.game.killer!.id), next, 20);
   const role = (b: Browser) => host.host.game.world.players[b.session!.me].role;
   return { net, host, guests, role };
 }

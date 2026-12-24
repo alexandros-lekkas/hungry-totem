@@ -19,7 +19,7 @@ it('pulls the cord once a second, however often the rules call, and less loud af
   mix.now += 20;
   sound.play('engine', BOAT);
   expect(gains.at(-1)).toBe(gains[0]);
-}, 30_000);
+});
 
 it('does not let the killer hear his own landing as if it came from outside', () => {
   const { world } = started(2, 3);
@@ -37,7 +37,7 @@ it('does not let the killer hear his own landing as if it came from outside', ()
   expect(own.length).toBe(1);
   expect(other.length).toBe(1);
   expect(own[0]).toBeLessThan(0.4 * other[0]);
-}, 30_000);
+});
 
 it('lets a landing fade with the jumps it belongs to', () => {
   const gait = new Gait();
@@ -63,4 +63,4 @@ it('leaves no chase playing behind a match that was called off', () => {
   expect(band.mood.place).toBe('menu');
   expect(said).toEqual([]);
   vi.unstubAllGlobals();
-}, 30_000);
+});

@@ -25,8 +25,9 @@ function room(guests: number, weather: Weather = {}) {
   return { net, host, all, guests: all.slice(1) };
 }
 /** A match past the opening, with a killer who does nothing. */
-function match(guests: number, weather: Weather = {}) {
+function match(guests: number, weather: Weather = {}, map?: number) {
   const party = room(guests, weather);
+  if (map) Object.assign(party.host.lobby, { isle: map });
   party.host.lobby.start(5);
   run(party.all, 1);
   calm(party.host);
@@ -133,7 +134,8 @@ describe('rooms', () => {
   it('lets someone in during a match, in the place of a bot, without a hint about roles', () => {
     const taken = new Set<string>();
     for (let i = 0; i < 12; i++) {
-      const { net, host, all } = match(1);
+      // Always the same island: twelve new ones would take longer than all the rest.
+      const { net, host, all } = match(1, {}, 7);
       host.host.game.world.players[2].role = 'traitor';
       const late = new Browser(net, CODE, false, 'Late');
       run([...all, late], 1);

@@ -5,13 +5,13 @@ import { GuestSession, HostSession } from '../src/net/session';
 import { physicsReady } from '../src/sim/physics';
 import { buildIsland, prepareIsland, sizeFor, stands } from '../src/sim/island';
 import { Browser, FakeNet, run } from './fakenet';
+import { sealed } from './sealing';
+
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 
 const SIZE = sizeFor(5);
 beforeAll(() => physicsReady);
 beforeEach(() => { vi.useFakeTimers(); });
-/** Packing a match takes real time, not pretend time. */
-const later = setTimeout;
-const real = () => new Promise((done) => later(done, 5));
 afterEach(() => { vi.useRealTimers(); });
 
 it('waits for the island, asks for it once, and then begins', async () => {
@@ -117,11 +117,11 @@ describe('the host leaves while a friend\'s island is being built', () => {
   it('and hands the match over: whoever was still building goes on with it', async () => {
     const { host, guest, map, size, built } = await halfway();
     const over = host.lobby.handOver();
-    for (let i = 0; i < 40; i++) { await vi.advanceTimersByTimeAsync(50); await real(); }
+    for (let i = 0; i < 40; i++) { await vi.advanceTimersByTimeAsync(50); await sealed(); }
     expect(await over).toBe(true);
     buildIsland(map, size);
     built();
-    for (let i = 0; i < 40; i++) { await vi.advanceTimersByTimeAsync(100); await real(); }
+    for (let i = 0; i < 40; i++) { await vi.advanceTimersByTimeAsync(100); await sealed(); }
     expect(guest.lobby.hosting).toBe(true);
     expect(guest.session?.world.map).toBe(map);
   });

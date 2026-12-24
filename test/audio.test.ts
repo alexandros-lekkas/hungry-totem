@@ -90,8 +90,7 @@ describe('sound', () => {
       expect(heard.filter((t) => t < 0.66), `${fps} a second, ${guest ? 'guest' : 'host'}`).toEqual([]);
       expect(heard.length, `${fps} a second, ${guest ? 'guest' : 'host'}`).toBe(1);
     }
-  // Building the island takes seconds on a full machine.
-  }, 30_000);
+  });
 
   it('hears a miss when he misses, and never before a blow that lands', () => {
     const { world } = started(2, 3);
@@ -115,7 +114,7 @@ describe('sound', () => {
     for (const late of [-0.1, -0.02, 0, 0.05, 0.1]) expect(heard(late, 0.3), `${late}`).toBe(0);
     // The hook is another matter.
     expect(heard(undefined, 0.6)).toBe(0);
-  }, 30_000);
+  });
 
   it('gives one swing one blow, and knows leaves from a hiding place', () => {
     started(2, 3);
@@ -131,7 +130,7 @@ describe('sound', () => {
     foley.hide({ x: 1e3, z: 1e3 }, true);
     expect(foley.blow).toBe(false);
     expect(names.length).toBe(3);
-  }, 30_000);
+  });
 
   it('knows a disguised killer from a new match', () => {
     const { world } = started(2, 3);
@@ -148,7 +147,7 @@ describe('sound', () => {
     expect(until(world, 5)).toBe(first);
     // The same island again is still a new match.
     expect(until({ ...world, time: 0 }, 5)).toBeGreaterThan(first);
-  }, 30_000);
+  });
 
   it('keeps the beat it is given, fast or slow, and through a hitch', () => {
     for (const gap of [0.156, 0.3, 0.9]) {

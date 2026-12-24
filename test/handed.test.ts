@@ -9,10 +9,10 @@ import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { Browser, FakeNet, run } from './fakenet';
 import { people, sameLuck } from './play';
+import { sealed } from './sealing';
 
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 beforeAll(() => physicsReady);
-/** Unpacking takes real time, whatever the pretend clock says. */
-const real = setTimeout;
 
 const world = (s: any) => s.table[s.parts[''].world[1]][1];
 const rows = (s: any, kind: string): any[] => s.table[world(s)[kind][1]][1].map((r: any) => s.table[r[1]][1]);
@@ -76,7 +76,8 @@ describe('a friend who is handed nonsense', () => {
     for (const part of cut(data)!) (host.lobby as unknown as { tell(peer: string, message: object): void }).tell('Ann', { t: 'yours', ...part });
     host.lobby.close('', true);
     host.session = undefined;
-    for (let i = 0; i < 60; i++) { run([ann, bob], 0.1); await new Promise((done) => void real(done, 4)); }
+    // Unpacking takes real time, whatever the pretend clock says.
+    for (let i = 0; i < 60; i++) { run([ann, bob], 0.1); await sealed(); }
     expect(ann.lobby.hosting).toBe(true);
     expect(ann.session).toBeInstanceOf(HostSession);
     expect(ann.session!.me).toBe(seat);

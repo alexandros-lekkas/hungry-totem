@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { IN_BOAT, ON_GROUND, PERSON, TICK, type Game, type Player } from '../src/sim/game';
 import { HELM, PIER_SIZE } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import { meadow, moveTo, run, started } from './play';
+import { meadow, moveTo, playUntil, run, started } from './play';
 import { gettable } from './storm';
 
 beforeAll(() => physicsReady);
@@ -22,10 +22,10 @@ it('whoever dies aboard with a part in hand leaves it where it can be fetched', 
   const p = game.world.players[1];
   board(p);
   const item = give(game, p);
-  while (p.status !== 'down') {
+  playUntil(() => p.status === 'down', () => {
     p.safe = 0;
     game['hurt'](p, game.killer!);
-  }
+  });
   run(game, 14);
   expect(p.carry).toBe(-1);
   expect(item.holder).toBe(ON_GROUND);
@@ -79,7 +79,7 @@ it('everybody down in the same tick ends the match, and the killer has it', () =
   const at = meadow();
   game.world.players.slice(1).forEach((p, i) => {
     moveTo(p, at.x + i, at.z);
-    while (p.status !== 'down' && p.status !== 'ghost') { p.safe = 0; game.wound(p); }
+    playUntil(() => p.status === 'down' || p.status === 'ghost', () => { p.safe = 0; game.wound(p); });
   });
   run(game, 120);
   expect(game.world.phase).toBe('over');

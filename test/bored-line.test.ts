@@ -73,4 +73,4 @@ it('looks the same to the killer as a guest, to another guest and to the host', 
   for (const { session } of tabs) expect(session!.world.players[k.id].under).toBe(0);
   go(1.5);
   for (const { session } of tabs) expect(dist(session!.world.players[k.id], k)).toBeLessThan(0.6);
-}, 30_000);
+});

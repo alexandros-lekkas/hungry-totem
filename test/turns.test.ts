@@ -2,11 +2,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { packInfo } from '../src/net/wire';
 import { Game, type Player, type Role, type Seat } from '../src/sim/game';
-import { makeRng } from '../src/sim/island';
+import { LOCKED, makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Turns } from '../src/sim/turns';
 import { Browser, FakeNet, run } from './fakenet';
-import { LONG, sameLuck } from './play';
+import { LONG, playUntil, sameLuck } from './play';
 
 beforeAll(() => physicsReady);
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
@@ -38,8 +38,10 @@ function room(guests: number) {
   run(all, 1);
   return { net, all, host: all[0] };
 }
-/** Starts a match and says who hunts. */
+/** Starts a match and says who hunts. Plain nights are all on one island: building twelve takes longer than all the rest. */
 function hunter(host: Browser, all: Browser[]) {
+  const next = host.lobby as unknown as { isle: number };
+  if (next.isle < LOCKED) next.isle = 7;
   host.lobby.start(5);
   run(all, 0.2);
   return host.host.game.killer!;
@@ -88,7 +90,7 @@ describe('the killer', () => {
   it('is played on by the computer from the moment its person leaves', () => {
     const { all, host } = room(2);
     let killer = hunter(host, all);
-    while (killer.name === 'Host') killer = hunter(host, all);
+    playUntil(() => killer.name !== 'Host', () => { killer = hunter(host, all); }, 20);
     const { game } = host.host;
     Object.assign(game.world, { phase: 'play', killerWait: 0 });
     run(all, 0.3);

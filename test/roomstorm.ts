@@ -7,9 +7,8 @@ import { vi } from 'vitest';
 import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { GuestSession, HostSession, type Session } from '../src/net/session';
 import { IN_BOAT, TICK, idleInput, type Input } from '../src/sim/game';
-import { HELM, PIER_SIZE, makeRng, setMovable } from '../src/sim/island';
-import { propSolids } from '../src/sim/props';
-import { FakeNet } from './fakenet';
+import { HELM, PIER_SIZE, makeRng } from '../src/sim/island';
+import { FakeNet, tickAlone } from './fakenet';
 import { sameLuck } from './play';
 import { sealed } from './sealing';
 
@@ -71,8 +70,7 @@ class Page {
   }
   tick(): void {
     if (!this.session || !this.open || this.asleep > 0) return;
-    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
-    if (this.lobby.hosting || !this.lobby.awaited) this.session.tick({ ...idleInput(), ...this.keys(this.ticks++), here: true });
+    if (this.lobby.hosting || !this.lobby.awaited) tickAlone(this.session, { ...idleInput(), ...this.keys(this.ticks++), here: true });
     this.session.frame(1);
   }
 }

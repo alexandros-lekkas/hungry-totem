@@ -4,10 +4,9 @@ import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { Parts, cut } from '../src/net/parts';
 import { HostSession, type Session } from '../src/net/session';
 import { TICK, idleInput, type Input } from '../src/sim/game';
-import { makeRng, setMovable } from '../src/sim/island';
+import { makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import { propSolids } from '../src/sim/props';
-import { FakeNet } from './fakenet';
+import { FakeNet, tickAlone } from './fakenet';
 import { sameLuck } from './play';
 
 beforeAll(() => physicsReady);
@@ -78,8 +77,7 @@ class Tab {
   get me() { return this.session!.world.players[this.session!.me]; }
   tick(): void {
     if (!this.session) return;
-    if (this.session instanceof HostSession) setMovable(propSolids(this.session.game.world.props));
-    if (this.lobby.hosting || !this.lobby.awaited) this.session.tick({ ...idleInput(), ...this.keys });
+    if (this.lobby.hosting || !this.lobby.awaited) tickAlone(this.session, { ...idleInput(), ...this.keys });
     this.session.frame(1);
   }
 }

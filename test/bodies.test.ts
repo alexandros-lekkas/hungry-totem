@@ -17,7 +17,8 @@ const PEOPLE = ['0', '1', '2', '3', '4', '5', '6', '7'];
 beforeAll(async () => {
   Motion.ground = () => 0;
   for (const k of PEOPLE) makeBody(k as '0');
-  for (let i = 0; !bodiesReady(); i++) if (i > 500) throw new Error('no bodies'); else await new Promise((r) => setTimeout(r, 20));
+  // Reading them takes as long as it takes.
+  while (!bodiesReady()) await new Promise((r) => setTimeout(r, 5));
 });
 
 const at = new THREE.Vector3();

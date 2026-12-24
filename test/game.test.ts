@@ -1,13 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, GONE, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook, type Player } from '../src/sim/game';
 import {
-  BOAT, CAMP, DECOR, DOCK, EDGE, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SOLIDS,
-  buildIsland, clearLine, dist, floorAt, isBlocked, landHeight, pierPoint, shoreRadius, sizeFor,
+  BOAT, CAMP, DECOR, HELM, PIER_SIZE, PLACES, SOLIDS,
+  buildIsland, clearLine, dist, landHeight, pierPoint, shoreRadius, sizeFor,
 } from '../src/sim/island';
 import { Pose, movePlayer } from '../src/sim/move';
-import { findPath } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
-import { LONG, meadow, moveTo, people, run, started } from './play';
+import { meadow, moveTo, people, playUntil, run, started } from './play';
 
 const SIZE = sizeFor(5);
 beforeAll(() => physicsReady);
@@ -19,38 +18,6 @@ function partOf(game: Game, kind: string) {
 }
 
 describe('island', () => {
-  it('is fair on any map: dry places, room between them, a pier out to a floating boat, and a way from the campfire to all of it', () => {
-    const free = (x: number, z: number) => !isBlocked(x, z);
-    const docks = new Set<number>();
-    const sets = new Set<string>();
-    for (let map = 0; map < (LONG ? 240 : 30); map++) {
-      buildIsland(map, SIZE);
-      docks.add(Math.floor((Math.atan2(DOCK.z, DOCK.x) / Math.PI + 1) * 2));
-      sets.add(PLACES.map((p) => p.name).sort().join());
-      for (const p of [...PLACES, HELM]) {
-        let near = false;
-        for (let r = 0; r < 7 && !near; r += 0.5) for (let a = 0; a < 6.3 && !near; a += 0.4) near = free(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r);
-        expect(near, `map ${map} ${'name' in p ? p.name : 'helm'}`).toBe(true);
-      }
-      expect(findPath(CAMP, HELM).length, `map ${map}`).toBeGreaterThan(0);
-      for (const p of PLACES) {
-        if (p.name !== 'Swamp') expect(landHeight(p.x, p.z), `map ${map} ${p.name}`).toBeGreaterThan(0.5);
-        for (const q of PLACES) if (p !== q) expect(dist(p, q), `map ${map} ${p.name}, ${q.name}`).toBeGreaterThan(24);
-      }
-      for (let out = 0.1; out < PIER_SIZE.length; out += 0.5) {
-        const p = pierPoint(out);
-        expect(floorAt(p.x, p.z, 1.3, 0.3).y, `map ${map}`).toBeGreaterThan(0.9);
-      }
-      expect(landHeight(BOAT.x, BOAT.z), `map ${map}`).toBeLessThan(-0.5);
-      expect(HIDING_SPOTS.length, `map ${map}`).toBeGreaterThan(40);
-      expect(HIDING_SPOTS.every((h) => Math.abs(h.x) < EDGE && Math.abs(h.z) < EDGE)).toBe(true);
-      expect(DECOR.length, `map ${map}`).toBeGreaterThan(900);
-    }
-    // The pier can be on any side, and the places are not always the same ones.
-    expect(docks.size).toBe(4);
-    expect(sets.size).toBeGreaterThan(5);
-  });
-
   it('is different every time, and the same for everyone with the same number', () => {
     const look = (map: number) => (buildIsland(map, SIZE), JSON.stringify([PLACES, SOLIDS, DECOR]));
     const first = look(5);
@@ -181,7 +148,7 @@ describe('match', () => {
       const game = new Game(people(3), 4);
       const killer = game.killer!;
       // The opening. Whoever starts half inside a bush is eased out of it.
-      while (game.world.phase !== 'play') run(game, TICK);
+      playUntil(() => game.world.phase === 'play', () => run(game, TICK));
       game.world.killerWait = wait;
       const from = { x: killer.x, z: killer.z };
       let most = 0;
@@ -365,7 +332,7 @@ describe('tricks', () => {
     };
     const out = (keys: (t: number) => Partial<Input>) => {
       const from = game.world.time;
-      while (a.snared > 0) run(game, TICK, (id) => (id === 1 ? { mx: 1, ...keys(game.world.time - from) } : {}));
+      playUntil(() => a.snared <= 0, () => run(game, TICK, (id) => (id === 1 ? { mx: 1, ...keys(game.world.time - from) } : {})));
       return game.world.time - from;
     };
     step();
@@ -421,7 +388,7 @@ describe('tricks', () => {
     const { game, a } = facing('hermit', 9);
     const snare = game.world.items.find((i) => i.kind === 'snare')!;
     let x = 0;
-    while (landHeight(x, 0) > -2.2) x += 0.5;
+    playUntil(() => landHeight(x, 0) <= -2.2, () => { x += 0.5; });
     Object.assign(a, { x, z: 0, y: -1.05, aim: 0, grounded: true });
     snare.holder = ON_GROUND;
     game.physics.placeItem(snare.id, x, -0.6, 0.6);

@@ -36,6 +36,7 @@ const award = (who: number) => ({ title: 'swim', who, to: -1, n: 3, film });
 /** Two cards. `scene`: how the films are cut. Gives back whose name was on each card, and who stood there. */
 async function cards(scene: () => Promise<unknown>) {
   const { ShowTime } = await import('../src/show/show');
+  const { breathe } = await import('../src/render/warm');
   made.length = 0;
   signs = [];
   const show = { start: 100, awards: [award(0), award(1)] } as unknown as Show;
@@ -48,7 +49,8 @@ async function cards(scene: () => Promise<unknown>) {
   let now = 1000;
   for (const at of [99, 100.5, 100 + AWARD + 0.5]) {
     world.time = at;
-    for (let i = 0; i < 4; i++) { time.step((now += 20)); await new Promise((done) => setTimeout(done, 5)); }
+    // Turns of the page, not milliseconds: the show takes one for each body.
+    for (let i = 0; i < 4; i++) { time.step((now += 20)); for (let turn = 0; turn < 10; turn++) await breathe(); }
     if (at > 100) seen.push(root.children.flatMap((g) => g.children.map((o) => o.name)));
   }
   time.end();

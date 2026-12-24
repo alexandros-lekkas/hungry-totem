@@ -5,7 +5,7 @@ import './measure';
 import { GONE, TICK, isFood, type Game, type Player } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
 import type { Input } from '../src/sim/move';
-import { meadow, moveTo, run, started } from './play';
+import { meadow, moveTo, playUntil, run, started } from './play';
 
 const { Effects } = await import('../src/render/effects');
 const { Shape } = await import('../src/render/particles');
@@ -55,7 +55,7 @@ type Field = ReturnType<typeof field>;
 const fell = (f: Field) => {
   (f.game as unknown as { floor: (p: Player, s: number, x: number, y: number, z: number) => void }).floor(f.him, 1.5, 0, 0, 0);
   f.play(0.1);
-  while (f.him.limp > 0) f.play(TICK);
+  playUntil(() => f.him.limp <= 0, () => f.play(TICK));
   f.play(0.2);
 };
 const back = (f: Field, far: number) => { moveTo(f.him, f.at.x, f.at.z + far); moveTo(f.me, f.at.x, f.at.z); };
@@ -76,7 +76,7 @@ describe('the dial over the killer', () => {
     expect([f.now(), f.share() > 0.95]).toEqual(['out', true]);
     f.play(1);
     expect(Math.abs(f.share() - f.him.limp / 2)).toBeLessThan(0.1);
-    while (f.him.limp > 0.1) f.play(TICK);
+    playUntil(() => f.him.limp <= 0.1, () => f.play(TICK));
     expect(f.share()).toBeLessThan(0.1);
     f.play(0.5);
     expect(f.now()).toBe('');
