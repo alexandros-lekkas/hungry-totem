@@ -140,7 +140,7 @@ const whole = new Whole(controls.touch);
 /** What changed since last time. */
 const whatsNew = new WhatsNew();
 
-const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading, look }));
+const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading, look: stage.worn(lobby?.me ?? 0) ?? look }));
 
 /** How to play, only for whoever asks for it: no match and no room begins with it. */
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });

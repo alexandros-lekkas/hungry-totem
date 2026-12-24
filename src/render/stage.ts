@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { KILLERS, LOOKS } from './outfits';
 import type { Player, World } from '../sim/game';
 import type { KillerLook } from '../sim/game';
+import { standing } from '../sheets';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import { GLOW_MAP, makeSky } from './sky';
 import { ASH_FALL, Fires, LANTERN } from './effects';
@@ -450,6 +451,11 @@ export class Stage {
       return;
     }
     if (what !== this.drawn) this.flag();
+  }
+
+  /** The look one sees at a place round the fire: whoever was there before, until the new one is ready. */
+  worn(i: number): number | undefined {
+    return this.friends[i] && standing(this.friends[i]);
   }
 
   /** Everybody in the room, you first. Whoever is new walks in out of the dark. */

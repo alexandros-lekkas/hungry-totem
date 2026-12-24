@@ -127,6 +127,7 @@ export class Emoting {
 
   private show(x: number, y: number, done: (emote: number) => void, own = false): void {
     const { box, ring } = this;
+    this.learnt();
     // Opened before the first pictures are here: they come in as they load.
     this.dress();
     if (!this.shown) putSheet(box, this.wanted);
@@ -157,9 +158,10 @@ export class Emoting {
   // --- In the room and on the results -------------------------------------------------------------------------------
 
   private wave(room = false): HTMLButtonElement {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span>' });
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span><b>Hold</b>' });
     b.ariaLabel = 'Emotes';
     this.wears.push(b);
+    if (room) this.tapped = b;
     const open = () => {
       const me = this.self() ?? { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: false };
       this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
@@ -204,6 +206,7 @@ export class Emoting {
   private bag: number[] = [];
   /** Any one of the eight, never the same twice running. */
   private any(): void {
+    this.teach();
     // The room shows one a second from each.
     if (performance.now() - this.at < EMOTE_PAUSE * 1000) return;
     let left = this.bag.filter((n) => n !== this.last);
@@ -211,6 +214,23 @@ export class Emoting {
     const n = left[Math.floor(Math.random() * left.length)];
     this.bag = this.bag.filter((m) => m !== n);
     this.say(n);
+  }
+
+  private tapped?: HTMLButtonElement;
+  private taught = false;
+  private quiet?: ReturnType<typeof setTimeout>;
+  /** A tap shows nothing of the wheel. One word over the button says how, until it has been opened that way once. */
+  private teach(): void {
+    if (this.stage.showing !== 'lobby' || this.taught || globalThis.localStorage?.getItem('wheel')) return;
+    this.tapped?.classList.add('hold');
+    clearTimeout(this.quiet);
+    this.quiet = setTimeout(() => this.tapped?.classList.remove('hold'), 3500);
+  }
+  private learnt(): void {
+    if (this.stage.showing !== 'lobby' || this.taught) return;
+    this.taught = true;
+    globalThis.localStorage?.setItem('wheel', '1');
+    this.tapped?.classList.remove('hold');
   }
 
   /** B goes down and up again, in the room and on the results. */

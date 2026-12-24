@@ -7,6 +7,8 @@ import type { Player } from './sim/game';
 
 /** The name of somebody's sheet: the number of their look, or which killer they are. */
 export const sheetOf = (p: Pick<Player, 'role' | 'look'>, killer: string): string => (p.role === 'killer' ? killer : String(((p.look % LOOKS) + LOOKS) % LOOKS));
+/** The look of whoever is seen in one place: a new person is only shown when they are ready, until then the one before stays. */
+export const standing = (a: { key: string; shown: boolean; before?: { key: string } }): number => Number((a.shown ? a : a.before ?? a).key);
 const file = (who: string) => `/art/emotes-${who}.webp`;
 /** Pictures on it: the eight, and what each killer has for himself. */
 const many = (who: string) => (who.length > 1 ? 9 : 8);
