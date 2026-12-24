@@ -22,6 +22,7 @@ import { HIMSELF, SUNK } from '../sim/gimmick';
 import { GHOST_EYE } from '../sim/offer';
 import { sunk } from '../sim/bored';
 import { CUTS, type Plane } from './cut';
+import { stoneGap, stonesNear } from './lie';
 
 export interface CameraPose {
   yaw: number;
@@ -86,7 +87,7 @@ const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
 /** All of these within two metres more than is asked for, so that not every picture goes through the whole island. */
-const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR };
+const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR, stones: stonesNear(1e9, 0, 0) };
 const nearby = (x: number, z: number): void => {
   // A new island brings a new list.
   if (abs(round.x - x) < 2 && abs(round.z - z) < 2 && round.from === HIDING_SPOTS) return;
@@ -97,6 +98,7 @@ const nearby = (x: number, z: number): void => {
     lockers: HIDING_SPOTS.filter((h) => h.kind === 'locker' && by(h, 9)),
     roofs: ROOFS.filter((r) => by(r, 16)),
     tents: DECOR.filter((d) => d.kind === 'bigtop' && by(d, 18)),
+    stones: stonesNear(x, z, 14),
   });
 };
 /** What you stand on, or the water over it. The sea has waves and is asked for apart. */
@@ -1031,6 +1033,7 @@ export class Eye {
       const [x, y, z] = [from.x - fx * d, from.y - fy * d, from.z - fz * d];
       let gap = 9;
       for (const o of near(x, z)) if (isBig(o) && !skip.includes(o) && !this.yields(o)) gap = min(gap, gapTo(o, x, y, z));
+      for (const s of round.stones) gap = min(gap, stoneGap(s, x, y, z));
       if (!this.gives) {
         for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
         for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
@@ -1127,6 +1130,7 @@ export class Eye {
     for (const o of this.panes) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
     for (const t of round.tents) if (tentGap(t, x, y, z) < SKIN) return false;
+    for (const s of round.stones) if (stoneGap(s, x, y, z) < SKIN) return false;
     return true;
   }
 
