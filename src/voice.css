@@ -1,7 +1,11 @@
 /* Voice chat: the switch, the small microphone while it is on, and the waves over whoever speaks. */
 #lobby .voice { --icon: 30px; }
-#mic { position: fixed; z-index: 4; top: max(24px, env(safe-area-inset-top)); right: calc(max(20px, env(safe-area-inset-right)) + 78px); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
-.playing #mic { right: calc(max(20px, env(safe-area-inset-right)) + 228px); }
+#mic { position: fixed; z-index: 4; top: calc(max(18px, env(safe-area-inset-top)) + clamp(124px, 19vmin, 168px) + 14px); right: max(20px, env(safe-area-inset-right)); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
+/* Its place is under the map, also when there is no map. By touch in a match: touch.css. */
+.fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 114px); right: max(14px, env(safe-area-inset-right)); }
+@media (orientation: portrait) { .fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 206px); } }
+/* In a narrow window the totem's words stand down there too. */
+@media (max-width: 700px) { body:not(.fingers):has(#mic:not([hidden])) #top { right: calc(var(--right) + 62px); } }
 #mic.muted { background: var(--ui-blood, #dc5444); color: #fff; --cross: #fff; }
 #mic.waits { opacity: 0.6; }
 /* The browser asks whether we may. */

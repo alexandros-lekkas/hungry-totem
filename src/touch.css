@@ -1,6 +1,6 @@
 /* Phone controls: a stick for the left thumb, log slices round the right one. Gold for "do this", red for "in reach". */
-#thumbs { --l: max(16px, env(safe-area-inset-left)); --r: max(14px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --b: max(14px, env(safe-area-inset-bottom)); --u: 1px;
-  position: absolute; inset: 0; text-shadow: none; color: var(--ui-paper); }
+#thumbs, #mic { --l: max(16px, env(safe-area-inset-left)); --r: max(14px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --b: max(14px, env(safe-area-inset-bottom)); --u: 1px; }
+#thumbs { position: absolute; inset: 0; text-shadow: none; color: var(--ui-paper); }
 #thumbs, #thumbs * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 
 /* The big button says it. What you still lack stays on show. */
@@ -54,20 +54,25 @@
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
 #thumbs .lamp { top: calc(var(--t) + 50px); }
 #thumbs .lamp.on { color: #ffd772; }
-.fingers.playing #mic { top: calc(max(10px, env(safe-area-inset-top)) + 103px); right: calc(max(14px, env(safe-area-inset-right)) + 116px); }
+/* The microphone stands over the big button, which is larger for a ghost. */
+.fingers.playing #mic { top: auto; right: var(--r); bottom: calc(var(--b) + 122 * var(--u)); }
+.fingers.playing:has(#hud[data-state=ghost]) #mic { bottom: calc(var(--b) + 154 * var(--u)); }
+/* On its side the totem's cards need that place: beside pause meanwhile. */
+@media (orientation: landscape) { .fingers.playing:has(#bargain .offer:not([hidden])) #mic { bottom: auto; top: var(--t); right: calc(var(--r) + 56px); } }
 @media (orientation: portrait) {
   /* Held with one hand under it, a thumb rests a little higher. */
-  #thumbs { --b: max(34px, calc(env(safe-area-inset-bottom) + 14px)); }
+  #thumbs, #mic { --b: max(34px, calc(env(safe-area-inset-bottom) + 14px)); }
 }
 @media (orientation: portrait) and (max-width: 385px) {
   #thumbs .stop { top: calc(var(--t) + 56px); }
   #thumbs .lamp { top: calc(var(--t) + 106px); }
 }
-@media (min-width: 700px) and (min-height: 700px) { #thumbs { --u: 1.5px; --k: 1.3; --b: max(60px, env(safe-area-inset-bottom)); --l: 40px; --r: 30px; } }
+@media (min-width: 700px) and (min-height: 700px) { #thumbs, #mic { --u: 1.5px; --k: 1.3; --b: max(60px, env(safe-area-inset-bottom)); --l: 40px; --r: 30px; } }
 
 /* A small phone on its side has no room to spare. */
 @media (orientation: landscape) and (max-height: 339px) {
-  #thumbs { --u: 0.86px; }
+  #thumbs, #mic { --u: 0.86px; }
+  .fingers.playing #mic { width: 44px; height: 44px; bottom: calc(var(--b) + 100px); }
   .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
 }
 
