@@ -191,10 +191,11 @@ export class Houses {
     const lens = zoomed(camera);
     let changed = this.stale;
     for (const b of this.blocks) {
-      const miss = fits(b.box.distanceToPoint(eye) / lens);
-      b.want = 0;
-      b.lists.forEach((o, i) => { if (o.error <= miss) b.want = i; });
       const away = (b.away = b.box.distanceToPoint(eye) / lens);
+      const miss = fits(away);
+      const { lists } = b;
+      b.want = 0;
+      for (let i = 1; i < lists.length; i++) if (lists[i].error <= miss) b.want = i;
       wide.copy(b.box).expandByScalar(PLAIN ? 4 + away * 0.1 : 4);
       if (away > this.reach * quality.now.reach || !frustum.intersectsBox(wide)) b.want = -1;
       // What just left may stay for a moment.

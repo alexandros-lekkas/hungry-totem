@@ -249,7 +249,11 @@ class Crowd {
       for (let i = 0; i < list.length; i++) order[i] = Math.floor(Math.hypot(list[i].x - x, list[i].z - z) * 4) * 65536 + i;
       order.sort();
     }
-    for (const key of order) {
+    // They are sorted from at most two metres away: from the first on that is further off than that and the reach together, nothing shows.
+    const end = Math.ceil((reach + 2.1) * 4) * 65536;
+    for (let n = 0; n < order.length; n++) {
+      const key = order[n];
+      if (key >= end) break;
       const i = key % 65536;
       const o = list[i];
       const ox = o.x - x;
