@@ -106,6 +106,8 @@ export class Whole {
     if (this.way === 'none') return;
     $('hush').after(this.button);
     $('menu').append(this.sign);
+    // Before the guide: some know the way without it.
+    if (this.way !== 'full') firstPicture();
     this.show();
     if (this.way !== 'full' && wasOpen()) this.teach(true);
   }
@@ -173,28 +175,19 @@ export class Whole {
       // Only its button: people tap beside it on their way to Safari's own.
       this.guide.querySelector('button')!.onclick = () => this.teach(false);
       document.body.append(this.guide);
-      void firstPicture();
     }
     this.guide.hidden = false;
   }
 }
 
-/** An iPhone shows a white page while an app starts, unless it is given a picture of exactly its own size. */
-async function firstPicture(): Promise<void> {
-  const logo = Object.assign(new Image(), { src: '/art/icon-512.png' });
-  await logo.decode().catch(() => undefined);
-  const [small, large] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
-  for (const [way, w, h] of [['portrait', small, large], ['landscape', large, small]] as const) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: w * devicePixelRatio, height: h * devicePixelRatio });
-    const c = canvas.getContext('2d');
-    if (!c) return;
-    c.scale(devicePixelRatio, devicePixelRatio);
-    c.fillStyle = '#0a141c';
-    c.fillRect(0, 0, w, h);
-    c.beginPath();
-    c.roundRect((w - 120) / 2, (h - 120) / 2, 120, 120, 27);
-    c.clip();
-    if (logo.naturalWidth) c.drawImage(logo, (w - 120) / 2, (h - 120) / 2, 120, 120);
-    document.head.append(Object.assign(document.createElement('link'), { rel: 'apple-touch-startup-image', media: `(orientation: ${way})`, href: canvas.toDataURL('image/jpeg', 0.9) }));
-  }
+/** How many pixels wide iPhones are, and for each a picture of its whole screen: the icon in the middle of the night. */
+export const START = [750, 828, 1125, 1170, 1179, 1206, 1242, 1260, 1284, 1290, 1320];
+/**
+ * An iPhone shows an empty page while an app starts, unless it is given a picture of exactly its own size when it is added. It has
+ * to be a file: since iOS 17.6 one drawn here is not taken (WebKit bug 280262). Only this phone's own is named, because iOS 27
+ * measures the height wrong when it has to choose (bug 326500).
+ */
+function firstPicture(): void {
+  const wide = Math.round(Math.min(screen.width, screen.height) * devicePixelRatio);
+  if (START.includes(wide)) document.head.append(Object.assign(document.createElement('link'), { rel: 'apple-touch-startup-image', media: '(orientation: portrait)', href: `/art/start-${wide}.png` }));
 }
