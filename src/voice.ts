@@ -306,8 +306,10 @@ export class Voice {
     this.badge.onclick = () => { if (this.waking) return; if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); };
     // Phones have no key to hold down, so they hold the picture.
     this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
-    this.badge.onpointerup = this.badge.onpointercancel = () => this.talk(false);
+    this.badge.onpointerup = this.badge.onpointercancel = this.badge.onlostpointercapture = () => this.talk(false);
     addEventListener('keydown', (e) => {
+      // A Mac never says which keys came up while Command was down.
+      if (e.key === 'Meta') this.talk(false);
       if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target as Element | null)?.closest?.('input, textarea')) this.key(e, true);
     });
     addEventListener('keyup', (e) => this.key(e, false));
@@ -332,7 +334,7 @@ export class Voice {
       }
       this.wake();
     }, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.talk(false); else this.wake(); });
     let soon = 0;
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
       clearTimeout(soon);
@@ -370,7 +372,10 @@ export class Voice {
   /** Nothing leaves this browser: muted, or the key to talk is not down. */
   private get shut(): boolean { return settings.push ? !this.pressing : this.muted; }
   private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
-    if (meant(e) !== 'KeyT' || !this.room) return;
+    if (meant(e) !== 'KeyT') return;
+    // Letting go always counts, or the microphone would be open when the room or the headphones are back.
+    if (!down) this.talk(false);
+    if (!this.room) return;
     if (!this.on || this.problem) {
       // Off or blocked: the same key asks for the microphone, wherever its picture says so.
       if (down && !this.badge.hidden && this.parts.around().session) this.on ? void this.take() : this.turn(true);
