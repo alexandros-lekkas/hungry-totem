@@ -391,6 +391,9 @@ export class Motion {
   girth = 0.16;
   /** How far the belly comes out to the front. */
   belly = 0;
+  /** From the ankle to the tip of the shoe. */
+  toe = 0.2;
+  get crawls(): boolean { return this.body === 'crawl'; }
   /** How hard the feet hit the ground this very frame, in metres a second. */
   landed = 0;
   cast = 9;
@@ -1893,10 +1896,11 @@ export class Motion {
       const at = s ? C.gx : C.fx;
       const push = 0.5 - 0.5 * cos(a + (s ? 0 : PI));
       w[at] = k * (f.ankle[0] + 0.05 + 0.09 * push * m);
-      // The shoes lie on their laces, toes to the back. The one that pushes stands on its toes, so its ankle is higher.
-      w[at + 1] = 0.04 + 0.5 * f.ankle[0] + 0.05 * push * m;
-      w[at + 2] = -0.56 + 0.17 * push * m + (s ? 0.06 : 0);
-      w[s ? C.gp : C.fp] = 2.6 - 0.35 * push * m;
+      // The toes drag along the ground, so the ankle is as high as the shoe is long. Laid flatter, the heel would go into the leg.
+      const tuck = 1.8 - 0.35 * push * m;
+      w[at + 1] = 0.005 + this.toe * sin(tuck);
+      w[at + 2] = -0.56 + 0.25 * this.leg * push * m + (s ? 0.06 : 0);
+      w[s ? C.gp : C.fp] = tuck;
       w[s ? C.er : C.el] = 1.1;
     }
     // Somebody is helping: one hand holds on to them, and the chest comes up with every pull.
@@ -1925,7 +1929,7 @@ export class Motion {
       w[C.cp] += 0.34 * knee;
       w[C.fz] += 0.42 * knee;
       w[C.fy] = lerp(w[C.fy], 0.115, knee);
-      w[C.fp] -= 1.95 * knee;
+      w[C.fp] -= 1.15 * knee;
       w[C.gz] += 0.16 * knee;
       w[C.cr] += 0.05 * pull + 0.14 * this.saved;
       w[C.hx] -= 0.06 * this.saved;

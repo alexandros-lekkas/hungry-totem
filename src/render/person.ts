@@ -227,6 +227,7 @@ export class Person {
     if (this.girth || !this.body.ready) return false;
     this.girth = Girth.of(this.body.geometry, this.f, this.body.outfit.eyes.z * (this.body.outfit.build?.head ?? 1));
     this.motion.belly = this.girth.belly;
+    this.motion.toe = this.girth.toe;
     this.face.ahead();
     return true;
   }
@@ -756,6 +757,8 @@ export class Person {
   /** How much higher the hips must be, or a leg that stands is folded so tightly that the knee comes through the clothes. */
   private room(w: ArrayLike<number>): number {
     const low = Math.min(w[C.fx + 1], w[C.gx + 1]);
+    // Whoever crawls drags the toes, with the ankles well above the ground.
+    const ground = this.motion.crawls ? Math.min(low, 0.12) : low;
     let up = 0;
     for (const s of [0, 1]) {
       const a = s ? C.gx : C.fx;
@@ -773,7 +776,7 @@ export class Person {
         const drop = hip - w[a + 1];
         const long = Math.min(Math.hypot(back, drop), (upper + lower) * 0.998);
         const along = (upper * upper - lower * lower + long * long) / (2 * long);
-        return hip - (along * drop + Math.sqrt(Math.max(0, upper * upper - along * along)) * back) / long < low + KNEE;
+        return hip - (along * drop + Math.sqrt(Math.max(0, upper * upper - along * along)) * back) / long < ground + KNEE;
       };
       let more = 0;
       if (under(0)) for (let half = 0.15; half > 0.001; half /= 2) if (under(more + half)) more += half;

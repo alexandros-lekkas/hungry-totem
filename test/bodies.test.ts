@@ -22,7 +22,7 @@ beforeAll(async () => {
 
 const at = new THREE.Vector3();
 /** One body after some seconds of the same,. */
-function play(who: string, how: Partial<Player>, seconds: number, seen: (skin: (i: number, from?: THREE.Vector3) => THREE.Vector3, n: number) => void) {
+function play(who: string, how: Partial<Player>, seconds: number, seen: (skin: (i: number, from?: THREE.Vector3) => THREE.Vector3, n: number, bones: THREE.Bone[]) => void) {
   const p = {
     id: 0, role: 'survivor', look: Number(who), status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: how.speed ?? 0, yaw: 0, aim: 0, speed: 0, hp: 3, food: 0, stamina: 100, tired: false,
     grounded: true, pose: 0, poseTime: 0, limp: 0, q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, hold: 0, face: 0, lantern: false, ...how,
@@ -35,7 +35,7 @@ function play(who: string, how: Partial<Player>, seconds: number, seen: (skin: (
     person.update(p, DT, n * DT);
     if (n < 40 || n % 10) continue;
     mesh.skeleton.update();
-    seen((i, from) => mesh.applyBoneTransform(i, from ? at.copy(from) : at.fromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute, i)).applyMatrix4(mesh.matrixWorld), n);
+    seen((i, from) => mesh.applyBoneTransform(i, from ? at.copy(from) : at.fromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute, i)).applyMatrix4(mesh.matrixWorld), n, mesh.skeleton.bones);
   }
   person.dispose();
 }
@@ -73,13 +73,27 @@ describe('bodies', () => {
   it.each(PEOPLE)('%s crawls on the ground, not in it', (who) => {
     const { all, of } = points(who);
     const shoes = [FOOT, FOOT + 1].flatMap(of);
-    let [low, sole] = [9, 9];
+    const legs = [FOOT - 4, FOOT - 3, FOOT - 2, FOOT - 1].flatMap(of);
+    let [low, sole, knee] = [9, 9, -9];
     play(who, { status: 'down', speed: 0.6 }, 3, (skin, n) => {
       if (n <= 80) return;
       for (const i of all) low = Math.min(low, skin(i).y);
       for (const i of shoes) sole = Math.min(sole, skin(i).y);
+      knee = Math.max(knee, legs.reduce((a, i) => Math.min(a, skin(i).y), 9));
     });
     expect(low).toBeGreaterThan(-0.05);
     expect(sole).toBeLessThan(0.08);
+    // The lower knee, at every moment.
+    expect(knee).toBeLessThan(0.07);
+  });
+
+  // Bent further, the heel of the shoe goes into the leg and the trousers come out through it.
+  it.each(PEOPLE)('%s does not lay the shoes flat against the legs while crawling', (who) => {
+    const bends: number[] = [];
+    const [leg, foot] = [new THREE.Quaternion(), new THREE.Quaternion()];
+    play(who, { status: 'down', speed: 0.6 }, 4, (_skin, n, bones) => {
+      if (n > 80) for (const s of [0, 1]) bends.push(bones[FOOT - 2 + s].getWorldQuaternion(leg).angleTo(bones[FOOT + s].getWorldQuaternion(foot)));
+    });
+    expect(bends.reduce((a, b) => a + b) / bends.length).toBeLessThan(0.75);
   });
 });

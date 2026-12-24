@@ -26,6 +26,8 @@ export class Girth {
   /** How far the belly comes out to the front, and half the thickness of a fist. */
   readonly belly: number;
   readonly fist: number;
+  /** From the ankle to the tip of the shoe. */
+  readonly toe: number;
   /** What sticks up from a bag behind the head, as [height, depth, half its length], its lower edge, and the middle of the head. */
   readonly load?: { top: [number, number, number]; foot: [number, number]; head: number; free: number };
 
@@ -109,6 +111,9 @@ export class Girth {
     let thick = 0;
     for (let i = 0; i < at.count; i++) if (bone.getComponent(i, 0) === 5 && much.getComponent(i, 0) > 0.9 && at.getY(i) < f.hand[1] + 0.03) thick = Math.max(thick, Math.abs(at.getZ(i) - this.fists[0][2] - f.elbow[2]));
     this.fist = clamp(thick, 0.05, 0.16);
+    let toe = 0;
+    for (let i = 0; i < at.count; i++) if (bone.getComponent(i, 0) === 11 && much.getComponent(i, 0) > 0.9) toe = Math.max(toe, at.getZ(i) - f.ankle[2]);
+    this.toe = clamp(toe, 0.1, 0.3);
     const most = (l: number[]) => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * 0.96)] : 0.1);
     seen.forEach(([x, a, b], i) => { this.wide[i] = most(x); this.front[i] = most(a); this.back[i] = most(b); });
     this.belly = (this.front[2] + this.front[3] + this.front[4]) / 3;
