@@ -127,6 +127,13 @@ class Rim {
     }
   }
 
+  /** What it was round belongs to a match that is over. */
+  forget(): void {
+    this.hold(undefined);
+    this.was = '';
+    this.level = 0;
+  }
+
   /** `strength` 0 lets it fade. */
   show(key: string, host: THREE.Object3D | undefined, strength: number, color: string, dt: number, time: number): void {
     if (key && key !== this.was) {
@@ -290,6 +297,7 @@ export class Interact {
   begin(): void {
     for (const s of [this.main, this.own, this.hand, this.no]) s.hide();
     this.home.querySelectorAll('.burst, .lie').forEach((e) => e.remove());
+    this.rim.forget();
     this.offers = [];
     this.last = this.told = this.noAt = this.empty = undefined;
     this.pressed = this.refused = -9;
