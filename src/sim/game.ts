@@ -226,6 +226,10 @@ export const REACH = 2.1;
 /** With two things in reach, E means the one you look at. Smaller is more meant. */
 export const meant = (p: Mover, o: Vec2) => dist(p, o) + 0.9 * Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
 export const BOAT_REACH = 4.6;
+/** Metres from land. The water round the pier and the boat is nearer than this on every island (20 at most on 153 of them). */
+const FAR_OUT = -21;
+/** Seconds until the sea takes a part from somebody who stays out there. */
+export const SEA_TAKES = 25;
 /** Close enough to run the engine. Not from the water. */
 export const atHelm = (p: Mover) => p.pose !== Pose.swim && dist(p, BOAT) < BOAT_REACH;
 /** Once the boat is waiting, holding E at the helm this long starts to hurry it. */
@@ -311,6 +315,9 @@ export class Game {
   private holding = new Map<number, number>();
   /** How long each item has lain where nobody can get at it. */
   private perched = new Map<number, number>();
+  /** How long each part has been held far out at sea, and those the sea took: they come ashore at the nearest beach. */
+  private adrift = new Map<number, number>();
+  private taken = new Set<number>();
   /** A click just before the arm is ready still counts. */
   private eager = new Map<number, number>();
   private emotes = new Emotes();
@@ -426,6 +433,18 @@ export class Game {
       return { ...spot, y: floorHeight(spot.x, spot.z, landHeight(spot.x, spot.z) + 0.5, 0.3) };
     }
     return { x: place.x, z: place.z, y: floorHeight(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3) };
+  }
+
+  /** The nearest dry ground that can be walked to from the camp. Not an islet: nobody would look there. */
+  private ashore(from: Vec2): Vec2 & { y: number } {
+    for (let r = 1; r < 200; r++) {
+      for (let k = 0; k < r * 6; k++) {
+        const a = (k / (r * 6)) * Math.PI * 2;
+        const [x, z] = [from.x + Math.cos(a) * r, from.z + Math.sin(a) * r];
+        if (joined(x, z) && landHeight(x, z) > 0.4 && !caged({ x, z })) return { x, z, y: floorHeight(x, z, landHeight(x, z) + 0.5, 0.3) };
+      }
+    }
+    return this.spotNear(DOCK, 6);
   }
 
   private thing(kind: ItemKind, at: Vec2 & { y: number }, id = this.world.items.length): Item {
@@ -1380,7 +1399,7 @@ export class Game {
     for (const i of w.items) {
       if (i.lost > 0) {
         i.lost -= dt;
-        if (i.lost <= 0) this.putDown(i, this.spotNear(this.pick(PLACES.filter((p) => p !== CAMP)), 8));
+        if (i.lost <= 0) this.putDown(i, this.taken.delete(i.id) ? this.ashore(i) : this.spotNear(this.pick(PLACES.filter((p) => p !== CAMP)), 8));
         continue;
       }
       const holder = w.players[i.holder];
@@ -1598,6 +1617,21 @@ export class Game {
       const part = this.parts.find((i) => i.holder === ON_GROUND && i.lost <= 0);
       if (part) this.story.mercy(part);
     }
+    for (const part of this.parts) this.tide(part, dt);
+  }
+
+  /** Nobody can keep a part out at sea for ever, whoever they are. A moment back near land does not start it over. */
+  private tide(part: Item, dt: number): void {
+    const p = this.world.players[part.holder];
+    const out = Math.max(0, (this.adrift.get(part.id) ?? 0) + (p && inlandAt(p.x, p.z) < FAR_OUT ? dt : -dt / 2));
+    this.adrift.set(part.id, out);
+    if (!p || out < SEA_TAKES) return;
+    this.adrift.delete(part.id);
+    this.taken.add(part.id);
+    this.release(p, 0, 0);
+    this.physics.takeItem(part.id);
+    Object.assign(part, { hot: 0, lost: 6 });
+    this.sound('splash', p);
   }
 
   /** Down he goes, and up where the others are. */
