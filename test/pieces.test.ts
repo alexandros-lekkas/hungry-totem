@@ -51,7 +51,7 @@ it.each(['wheels', 'slides'] as LockKind[])('%s work wherever their pieces are p
   } else {
     at(me, l.lamp, PROJECTOR.x + 1.3, PROJECTOR.z, projectorAt(l));
     expect(touchFor(world, me)?.do).toBe('wind');
-    game.vaults.hold(me, 1, TICK);
+    game.vaults.hold(me, 0.34, TICK);
     expect(v.lit).toBeGreaterThan(world.time);
     for (const k of [...v.answer]) {
       at(me, l.works, plateX(k), BOARD.z + 1, plateAt(l, k));

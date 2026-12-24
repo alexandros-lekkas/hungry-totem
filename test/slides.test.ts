@@ -7,7 +7,7 @@ import { findPath } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { BOARD, DIVIDE, GATE, PICTURE, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, plateX, toHouse } from '../src/sim/vaulthouse';
-import { DEAD, WOUND, planOf, plateAt, projectorAt } from '../src/sim/vaults';
+import { DEAD, WIND_UP, WOUND, planOf, plateAt, projectorAt } from '../src/sim/vaults';
 import { isIsland } from '../src/net/wire';
 import { LONG } from './play';
 
@@ -138,12 +138,43 @@ describe('the post office', () => {
     expect(v.open).toBe(true);
   });
 
-  it('lights the next picture by itself, long enough to run round', () => {
-    const { world, v, run, push, crank } = begin();
-    crank();
-    run(WOUND - 4);
+  it('burns as long as it was wound, and a right place winds nothing', () => {
+    const { world, l, v, put, run, push } = begin();
+    const wind = (seconds: number) => {
+      put(world.players[4], PROJECTOR.x + 1.3, PROJECTOR.z, projectorAt(l));
+      run(seconds, { 4: { use: true } });
+      return v.lit! - world.time;
+    };
+    const short = wind(0.6);
+    expect(short).toBeGreaterThan(1.5);
+    expect(short).toBeLessThan(5);
+    // Letting go and pressing again is no quicker.
+    run(0.2);
+    expect(wind(0.6)).toBeLessThan(short + 2 * WIND_UP);
+    expect(wind(8)).toBeGreaterThan(WOUND - 1.1);
+    expect(v.lit! - world.time).toBeLessThanOrEqual(WOUND);
     push(0, v.answer[0]);
-    expect(v.lit! - world.time).toBeGreaterThan(WOUND - 1);
+    const left = v.lit! - world.time;
+    expect(left).toBeLessThan(WOUND - 0.3);
+    run(left + 0.2);
+    push(0, v.answer[1]);
+    expect(v.got).toBe(1);
+  });
+
+  it('never goes out for two, however slowly one of them pushes', () => {
+    const { world, l, v, put, run } = begin();
+    const [a, b] = [world.players[0], world.players[4]];
+    put(b, PROJECTOR.x + 1.3, PROJECTOR.z, projectorAt(l));
+    run(1, { 4: { use: true } });
+    for (const k of v.answer) {
+      put(a, plateX(k), BOARD.z + 1, plateAt(l, k));
+      for (let t = 0; t < 6; t += 0.5) {
+        run(0.5, { 4: { use: true } });
+        expect(v.lit).toBeGreaterThan(world.time);
+      }
+      run(TICK, { 0: { tapUse: true, use: true }, 4: { use: true } });
+    }
+    expect(v.open).toBe(true);
   });
 
   it('comes down again when somebody pushes another one after it is open, and asks for the last place only', () => {

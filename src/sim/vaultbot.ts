@@ -8,7 +8,7 @@ import { angleBetween } from './move';
 import { angleTo, type Body } from './botbody';
 import type { Bots } from './bots';
 import { BOARD, BOARDS, COVERS, DRUMS, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
-import { boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, worksAt, type Vault } from './vaults';
+import { WOUND, boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, worksAt, type Vault } from './vaults';
 
 type Known = Map<number, Vec2 & { y: number }>;
 /** How long the person has to be first at the part, once the gate is up. */
@@ -240,7 +240,8 @@ export class Cracker {
       }
       o.use = true;
       this.look ||= this.now + (1.6 + bots.rng() * 1.6) * this.quick;
-      if (this.now < this.look) return true;
+      // Nobody else cranks: it has to burn until the way round the house is done.
+      if (this.now < this.look || v.lit! < this.now + WOUND - 1.5) return true;
       this.look = 0;
       this.place = [got, bots.chance(0.1) ? Math.floor(bots.rng() * PLACES_ON_MAP) : v.answer[got]];
       return true;

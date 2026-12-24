@@ -65,10 +65,12 @@ export const SMEAR = 2;
 export const STAIN = 45;
 
 /**
- * So long the lamp of the projector goes on by itself: enough for one person to look, run round the house and push. A wrong place
+ * So long the lamp of the projector goes on by itself once it is wound all the way: enough for one person to run round the house and
+ * push. Each second at the crank adds WIND_UP to it, so two people, one cranking and one pushing, never wait for it. A wrong place
  * puts it out, and for so long the crank slips.
  */
 export const WOUND = 16;
+export const WIND_UP = 2.4;
 export const DEAD = 2;
 /** The slides give themselves away later than the drums: by then one person alone could have run round three times. */
 const HELP_SLIDES = 75;
@@ -325,8 +327,8 @@ export class Vaults {
     if (world.time < v.push![1] + 0.3) return;
     v.push = [place, world.time];
     const right = !v.open && place === v.answer[v.got!];
-    // The next picture drops into its place and lights up by itself, for whoever is there and through the glass.
-    if (right || v.open) v.lit = world.time + WOUND;
+    // The next picture drops into its place, and burns no longer than somebody has wound.
+    if (v.open) v.lit = world.time + WOUND;
     if (v.open) {
       // The last picture is asked for once more.
       v.got = v.answer.length - 1;
@@ -380,9 +382,9 @@ export class Vaults {
       const v = world.vaults![t.vault];
       this.begun[t.vault] = 1;
       // Told once a second is enough: it burns on for longer than that.
-      if (before > 0.35 && world.time > v.dead! && v.lit! < world.time + WOUND - 1) {
+      if (world.time > v.dead! && Math.floor(before - 0.35 + dt) > Math.floor(before - 0.35)) {
         if (v.lit! < world.time) this.game.sound('newslide', worksAt(LOCKS[t.vault]));
-        v.lit = world.time + WOUND;
+        v.lit = Math.min(world.time + WOUND, Math.max(v.lit!, world.time + 1) + 1 + WIND_UP);
         this.game.sound('drum', projectorAt(LOCKS[t.vault]));
       }
       return true;
