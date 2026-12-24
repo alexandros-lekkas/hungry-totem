@@ -28,12 +28,12 @@ const LAYOUT = `
   <div id="marks"></div>
   <div id="cross"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle id="turn" cx="32" cy="32" r="28" pathLength="1"/></svg><span></span></div>
   <div id="corner"><div id="goal"></div><div id="crew"></div></div>
-  <div id="chart"><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
+  <div id="chart"><canvas class="shade"></canvas><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
   <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
   <div id="as" role="status"></div><ul class="can" id="mine"></ul>
-  <canvas id="atlas" hidden></canvas>`;
+  <canvas class="shade" hidden></canvas><canvas id="atlas" hidden></canvas>`;
 
 interface Mark extends Vec2 {
   id: string;
@@ -323,7 +323,7 @@ export class Hud {
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
-    $('atlas').hidden = !big;
+    $('atlas').hidden = ($('atlas').previousElementSibling as HTMLElement).hidden = !big;
     hud.classList.toggle('mapped', big);
     if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
   }

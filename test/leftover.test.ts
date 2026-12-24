@@ -21,6 +21,7 @@ class Fake {
   get firstElementChild(): Fake | null { return this.innerHTML || !this.isPrompt ? this.children[0] : null; }
   get lastElementChild(): Fake { return this.children[1]; }
   isPrompt = false;
+  get previousElementSibling() { return new Fake(); }
   addEventListener() {}
   append() {}
   remove() {}

@@ -170,6 +170,34 @@ function frame(size: number, px: number, big: boolean): Frame {
   return made;
 }
 
+/** The shadow under the sheet, on a canvas of its own: as a CSS filter it would be blurred again for every picture. */
+function shade(sheet: HTMLCanvasElement, size: number, px: number, big: boolean): void {
+  const el = sheet.previousElementSibling as HTMLCanvasElement | null;
+  const key = `${size}/${px}/${big}`;
+  if (!el?.matches('.shade') || el.dataset.for === key) return;
+  el.dataset.for = key;
+  const [blur, down, dark] = big ? [40, 18, '#000c'] : [7, 4, '#0009'];
+  const pad = down + blur * 3;
+  // So soft that a few points are enough for it.
+  const fine = big ? 0.25 : 1;
+  const wide = size + pad * 2;
+  el.width = el.height = Math.round(wide * fine);
+  el.style.width = el.style.height = `${wide}px`;
+  el.style.margin = `${-pad}px`;
+  const { mask, over } = frame(size, px, big);
+  const whole = document.createElement('canvas');
+  whole.width = whole.height = Math.round(size * fine);
+  const w = whole.getContext('2d')!;
+  w.drawImage(mask, 0, 0, whole.width, whole.width);
+  w.drawImage(over, 0, 0, whole.width, whole.width);
+  const c = el.getContext('2d')!;
+  c.shadowColor = dark;
+  c.shadowBlur = blur * 2 * fine;
+  c.shadowOffsetX = el.width * 2;
+  c.shadowOffsetY = down * fine;
+  c.drawImage(whole, pad * fine - el.width * 2, pad * fine);
+}
+
 export const placeIcon = (p: Place) => mapSign(p === DOCK ? 'boat' : p.name);
 
 /** Room taken on the sheet: a middle and half its width and height. */
@@ -211,6 +239,7 @@ export function drawMap(
     return { x: half + (dx * cos - dz * sin) * k, y: half + (dx * sin + dz * cos) * k, far: over > 1 };
   };
   const { mask, over } = frame(size, px, big);
+  shade(el, size, px, big);
   const paper = (c: CanvasRenderingContext2D) => {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';

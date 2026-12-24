@@ -76,9 +76,12 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 
 /* Top right: the map */
 #chart { position: absolute; top: max(18px, env(safe-area-inset-top)); right: var(--right); width: var(--map); --map: clamp(124px, 19vmin, 168px); }
-#map { display: block; width: var(--map); height: var(--map); filter: drop-shadow(0 4px 7px #0009); }
+#map { position: relative; display: block; width: var(--map); height: var(--map); }
+/* Painted once (hud-map.ts). */
+.shade { position: absolute; left: 0; top: 0; pointer-events: none; }
+#hud > .shade { left: calc(50% - min(45vh, 47vw)); top: calc(50% - min(45vh, 47vw)); transform: rotate(-1.2deg); }
 #redmoon { position: absolute; left: -2px; bottom: 26px; width: 36px; height: 36px; }
-#atlas { position: absolute; left: 50%; top: 50%; width: min(90vh, 94vw); height: min(90vh, 94vw); transform: translate(-50%, -50%) rotate(-1.2deg); filter: drop-shadow(0 18px 40px #000c); }
+#atlas { position: absolute; left: 50%; top: 50%; width: min(90vh, 94vw); height: min(90vh, 94vw); transform: translate(-50%, -50%) rotate(-1.2deg); }
 .mapped #veil { background: #060d13b8 !important; }
 .mapped #chart, .mapped #foot, .mapped #marks, .mapped #top, .mapped #thumbs { visibility: hidden; }
 
