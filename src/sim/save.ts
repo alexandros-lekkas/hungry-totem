@@ -134,14 +134,14 @@ export function loadGame(saved: Saved, chance?: () => number, honest: (world: Wo
 export function guessGame(seen: Omit<World, 'hunger'>, chance?: () => number): Game {
   const game = new Game(seen.players, 1, seen.map, chance, seen.size);
   const { world } = game;
-  // The jokes nobody has stepped on lie there as food now. Those still up his sleeve stay his.
-  const fakes = world.items.map((i) => i.fake && seen.items[i.id].holder === i.holder);
+  // Nobody is told which are the clown's jokes. They are the same things in every match.
+  const fakes = world.items.map((i) => i.fake);
   Object.assign(world, structuredClone(seen));
   // The moon is not up, so it is not as hungry yet as brings it (`tickTotem`).
   const { parts } = game;
   const fitted = parts.filter((i) => i.holder === IN_BOAT).length / parts.length;
   world.hunger = seen.bloodMoon ? 100 : Math.min(95 - 45 * fitted, (seen.time / 270) * 80);
-  world.items.forEach((i, n) => Object.assign(i, { fake: fakes[n], thrower: -1 }));
+  world.items.forEach((i, n) => Object.assign(i, { fake: !!fakes[n], thrower: -1 }));
   delete world.lesson;
   game.weight.recall();
   (game as unknown as { story: Story }).story = new Story(game, chance ? Math.floor(chance() * 2 ** 32) : 1);
