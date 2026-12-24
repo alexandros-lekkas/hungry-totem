@@ -33,6 +33,9 @@ export interface Session {
   tape?: Tape;
 }
 
+/** Nobody is told how tired somebody else is, so nobody sees it: whoever has just signed never tires. */
+const rested = (p: Player) => Object.assign(p, { stamina: 100, tired: false });
+
 /** Further than this in one go is a jump to another place, not a movement. */
 const JUMP = 4;
 const TICK_MS = TICK * 1000;
@@ -424,6 +427,7 @@ export class HostSession implements Session {
       if (!b || far(b, p)) return;
       Object.assign(out, { x: mix(b.x, p.x, alpha), y: mix(b.y, p.y, alpha), z: mix(b.z, p.z, alpha), yaw: turnTo(this.turns[i], p.yaw, alpha) });
     });
+    this.world.players.forEach((p, i) => i !== this.me && rested(p));
     const now = performance.now();
     const killer = this.game.killer;
     if (killer) this.closer.draw(this.world, this.me, this.lateOf(killer.id) * TICK, Math.min(0.1, (now - this.drawn) / 1000));
@@ -676,6 +680,7 @@ export class GuestSession implements Session {
     const { players, items, props, ...rest } = b.world;
     Object.assign(world, rest);
     players.forEach((p, i) => between((world.players[i] ??= { ...p }), a.world.players[i] ?? p, p, past));
+    world.players.forEach((p, i) => i !== this.me && rested(p));
     items.forEach((item, i) => {
       const out = Object.assign((world.items[i] ??= { ...item }), item);
       const holder = world.players[item.holder];
