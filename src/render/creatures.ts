@@ -20,7 +20,7 @@ import { swell } from './sea';
 import { LEVEL, quality } from './quality';
 import { PLAIN } from './surface';
 
-const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;
+const { PI, abs, ceil, atan2, cos, exp, hypot, max, min, sin } = Math;
 const TAU = PI * 2;
 const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
@@ -1299,8 +1299,12 @@ export class Creatures {
       this.rested = dt;
       return this.motes.update(time, dt, this.you, camera.position, this.dread);
     }
-    dt = min(dt + this.rested, 0.05);
+    dt += this.rested;
     this.rested = 0;
+    // Their springs shake when a step is long, so on a slow machine they take several short ones.
+    const steps = clamp(ceil(dt / 0.05 - 1e-6), 1, 4);
+    const short = min(dt / steps, 0.05);
+    dt = short * steps;
     camera.getWorldDirection(this.ahead);
     const flat = hypot(this.ahead.x, this.ahead.z) || 1;
     const [ax, az] = [this.ahead.x / flat, this.ahead.z / flat];
@@ -1309,7 +1313,7 @@ export class Creatures {
     const { you, dice, marks } = this;
     this.trail.push({ ...you, at: time });
     while (this.trail.length > 1 && (this.trail[1].at < time - 0.25 || this.trail[0].at > time)) this.trail.shift();
-    const w: Watch = { you, before: this.trail[0], noticed: [you, ...this.others], dt, time, dice };
+    const w: Watch = { you, before: this.trail[0], noticed: [you, ...this.others], dt: short, time, dice };
     const eye = camera.position;
     marks.begin();
     const ripple = (x: number, z: number, size: number, y = 0) => marks.ripple(x, z, size, time, y);
@@ -1342,10 +1346,11 @@ export class Creatures {
       const [dx, dz] = [a.x - eye.x, a.z - eye.z];
       const d = hypot(dx, dz);
       if (d > reach + 6 && a.state !== 'burst' && a.state !== 'away') continue;
-      if (dt > 0) {
-        a.t += dt;
+      for (let left = dt > 0 ? steps - 1 : -1; left >= 0; left--) {
+        w.time = time - left * short;
+        a.t += short;
         a.still = this.dread * smooth((12 - hypot(a.x - you.x, a.z - you.z)) / 1.5 + 0.3);
-        if (a.held) blink(a, dt, dice);
+        if (a.held) blink(a, short, dice);
         else if (a.kind === 'crab') {
           crab(a, w, toss);
           // They keep out of each other's way.
@@ -1354,7 +1359,7 @@ export class Creatures {
             const e = hypot(px, pz);
             if (b !== a && e < 3.5 && a.state === 'flee' && a.t < 0.05 && b.alarm <= 0) b.alarm = 0.14 + e * 0.07;
             if (b === a || e > 0.85 || a.state === 'under') continue;
-            const k = ((0.85 - e) / max(e, 0.05)) * (b.deep > 0.3 ? 14 : 5) * dt;
+            const k = ((0.85 - e) / max(e, 0.05)) * (b.deep > 0.3 ? 14 : 5) * short;
             if (sandy(a.x + px * k, a.z + pz * k)) [a.x, a.z] = [a.x + px * k, a.z + pz * k];
           }
         }
@@ -1362,12 +1367,12 @@ export class Creatures {
         else if (a.kind === 'parrot') parrot(a, w);
         else if (a.kind === 'gull') gull(a, w);
         else if (a.kind === 'frog') frog(a, w, this.pads, this.frogs, ripple);
-        else if (a.kind === 'pad') pad(a, dt, time);
+        else if (a.kind === 'pad') pad(a, short, w.time);
         else if (a.kind === 'rat') rat(a, w);
         else if (a.kind === 'monkey') monkey(a, w, this.holds);
         else if (a.kind === 'dragonfly') dragonfly(a, w);
         else if (a.kind === 'bat') bat(a, w);
-        else if (a.kind === 'liana') liana(a, this.holds[a.way], dt, time);
+        else if (a.kind === 'liana') liana(a, this.holds[a.way], short, w.time);
         else fish(a, w, ripple);
       }
       if (!a.shown || d > reach || (d > 3 && dx * ax + dz * az < d * 0.25)) continue;
