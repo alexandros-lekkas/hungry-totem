@@ -25,7 +25,7 @@
 #show.big::after { opacity: 1; }
 #show .words, #show .next, #show .pips, #show .cheer { z-index: 1; }
 #show.landed h3 { color: #ffd27a; }
-#show .cheer { position: absolute; bottom: 4%; width: 74px; height: 74px; border-radius: 50%; background: var(--sheet) calc(var(--n, 0) * 10%) 0 / 1100% 100% no-repeat; box-shadow: 0 0 0 3px #24161a, 0 4px 14px #000a; animation: cheer 2.3s ease-out forwards; }
+#show .cheer { position: absolute; bottom: 4%; width: 74px; height: 74px; border-radius: 50%; background: var(--sheet) calc(var(--n, 0) * 100% / (var(--of, 8) - 1)) 0 / calc(var(--of, 8) * 100%) 100% no-repeat; box-shadow: 0 0 0 3px #24161a, 0 4px 14px #000a; animation: cheer 2.3s ease-out forwards; }
 #show .cheer img { position: absolute; right: -14px; bottom: -8px; width: 38px; height: 38px; border-radius: 50%; background: #26364a; box-shadow: 0 0 0 2px #24161a; }
 @keyframes cheer { 0% { translate: 0 60px; opacity: 0; scale: 0.6; } 12% { opacity: 1; scale: 1.08; } 70% { opacity: 1; } 100% { translate: 0 -34vh; opacity: 0; scale: 0.95; } }
 @media (orientation: portrait) {

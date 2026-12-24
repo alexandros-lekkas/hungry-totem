@@ -1,9 +1,9 @@
 /**
- * Films the emotes. node tools/emotes.mjs [--out dir] [--only wave,own] [--who 0,3] [--lantern] [--gif]
+ * Films the emotes. node tools/emotes.mjs [--out dir] [--only wave,own] [--who 0,3] [--lantern] [--gif] [--plates]
  * Gives one strip of frames for each emote and, with --gif, one GIF of all of them side by side.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,9 +15,9 @@ if (!process.env.SHOOT_LOCKED) process.exit(spawnSync(join(process.env.HOME, '.l
 const out = resolve(opt('out', 'out'));
 mkdirSync(out, { recursive: true });
 const temp = mkdtempSync(join(tmpdir(), 'totem-emotes-'));
-const dist = join(temp, 'dist');
+const dist = opt('dist') ? resolve(opt('dist')) : join(temp, 'dist');
 const code = `import('vite').then(({build})=>build({configFile:false,logLevel:'error',build:{target:'es2023',outDir:${JSON.stringify(dist)},emptyOutDir:true,rollupOptions:{input:'tools/emotes.html'}}})).catch(e=>{console.error(e.message);process.exit(1)})`;
-for (let n = 0; ; n++) {
+for (let n = 0; !opt('dist'); n++) {
   const b = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
   if (!b.status) break;
   if (n > 20) { console.log('BUILD FAILED', b.stderr.slice(0, 900)); process.exit(1); }
@@ -37,27 +37,26 @@ page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 500)));
 await page.goto(`${url}/tools/emotes.html?light=${opt('light', 'dark')}`);
 await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
 const run = (cmd, a) => { const x = spawnSync(cmd, a, { encoding: 'utf8' }); if (x.status !== 0) console.log(cmd, x.status, x.signal, x.stderr.slice(-400)); };
-if (args.includes('--sheet')) {
-  // The pictures of the wheel: by firelight, close enough to read at the size of a thumb.
+if (args.includes('--plates')) {
+  // For the pictures of the wheel: everybody doing everything by firelight, whole. tools/emotes-sheet.mjs cuts them.
   await page.goto(`${url}/tools/emotes.html?light=fire`);
   await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
-  const SHEET = [
-    ['0', 1, 0.56, [1.3, 13, -0.13], 0.1], ['1', 2, 0.75, [1.28, 14, 0.1], 0.75], ['3', 3, 0.72, [1.18, 14, -0.08], 0.15], ['5', 4, 0.75, [1.2, 11.5, -0.02], 0.3], ['4', 5, 0.8, [1.2, 13, -0.13], 0.1],
-    ['2', 6, 1.1, [0.8, 19, 0], 0.4], ['6', 7, 2, [0.5, 15, 0], 0.55], ['7', 8, 1.3, [0.85, 20, 0], 0.25],
-    ['fisherman', 9, 1.5, [1.15, 17, 0], 0.15], ['clown', 9, 1.6, [0.85, 21, 0], 0.3], ['hermit', 9, 1.0, [0.8, 21, 0], 0.4],
-  ];
-  const cells = [];
-  for (const [who, emote, at, near, yaw] of SHEET) {
-    await page.evaluate((t) => window.begin(t), { who, emote, secs: 9, near, yaw, aim: 0, wide: 720, tall: 720 });
-    const file = join(out, `cell-${cells.length}.png`);
-    writeFileSync(file, Buffer.from((await page.evaluate((t) => window.still(t), at)).split(',')[1], 'base64'));
-    cells.push(file);
+  const { PLATES } = await import('./emotes-sheet.mjs');
+  const file = join(out, 'parts.json');
+  const parts = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const wanted = opt('who', '')?.split(',').filter(Boolean);
+  for (const [name, { who, emote, at, yaw }] of Object.entries(PLATES)) {
+    if (wanted.length && !wanted.includes(who)) continue;
+    const near = who.length > 1 ? [1.12, 31, 0] : [0.98, 23.5, 0];
+    await page.evaluate((t) => window.begin(t), { who, emote, secs: 9, near, yaw, aim: 0, wide: 1400, tall: 1400 });
+    const p = await page.evaluate((t) => window.plate(t), at);
+    writeFileSync(join(out, `${name}.jpg`), Buffer.from(p.picture.split(',')[1], 'base64'));
+    parts[name] = p.parts;
   }
-  run('montage', [...cells, '-tile', '11x1', '-geometry', '144x144+0+0', join(temp, 'sheet.png')]);
-  run('ffmpeg', ['-y', '-v', 'error', '-i', join(temp, 'sheet.png'), '-c:v', 'libwebp', '-quality', '80', join(out, 'emotes.webp')]);
-  run('montage', [join(temp, 'sheet.png'), '-geometry', '+0+0', join(out, 'sheet.png')]);
-  await page.goto(`${url}/tools/emotes.html?light=${opt('light', 'dark')}`);
-  await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
+  writeFileSync(file, JSON.stringify(parts));
+  await browser.close();
+  rmSync(temp, { recursive: true, force: true });
+  process.exit(0);
 }
 const FPS = 15;
 const films = [];

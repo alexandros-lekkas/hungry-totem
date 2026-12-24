@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', (kind: string, f: (e: any) => void) => void (kind === 'keydown' && keys.push(f)));
   vi.stubGlobal('dispatchEvent', (e: any) => keys.forEach((f) => f({ ...e, key: e.key, target: {} })));
   vi.stubGlobal('KeyboardEvent', class { key: string; constructor(_: string, o: { key: string }) { this.key = o.key; } });
+  vi.stubGlobal('Image', class {});
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 720);
 });
@@ -42,7 +43,7 @@ const wheel = async () => {
   const { Emoting } = await import('../src/emotes');
   const said: number[] = [];
   const stage = { covers: true, showing: 'lobby', spots: () => [{ x: 400, y: 200, feet: 500, id: 0 }] };
-  new Emoting({ touch: false, active: false } as never, new Thing() as never, stage as never, () => ({ lobby: { me: 0, emote: (n: number) => said.push(n) }, playing: false }) as never);
+  new Emoting({ touch: false, active: false } as never, new Thing() as never, stage as never, () => ({ lobby: { me: 0, emote: (n: number) => said.push(n) }, playing: false, look: 0 }) as never);
   return { said, room: at('#lobby .row').children[0], end: at('#end .panel').children[0], box: at('emotes') };
 };
 

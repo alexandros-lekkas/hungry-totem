@@ -66,6 +66,43 @@ Object.assign(window, {
     shoot(cam);
     return canvas.toDataURL('image/png');
   },
+  /** One picture of the whole body, and where in it the parts are that a cut must have, as [left, top, right, bottom] in pixels. */
+  plate(at: number): { picture: string; parts: Record<string, number[]> } {
+    while (now!.time < at + 0.4) tick(1 / 60);
+    shoot(cam);
+    const { person } = now!;
+    const parts: Record<string, number[]> = {};
+    const V = new THREE.Vector3();
+    const add = (name: string) => {
+      const x = (V.x * 0.5 + 0.5) * canvas.width, y = (0.5 - V.y * 0.5) * canvas.height;
+      const b = (parts[name] ??= [1e9, 1e9, -1e9, -1e9]);
+      parts[name] = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)];
+    };
+    person.root.updateMatrixWorld(true);
+    const skins: THREE.SkinnedMesh[] = [];
+    person.root.traverseVisible((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skins.push(o as THREE.SkinnedMesh); });
+    const body = skins.reduce((a, b) => (b.skeleton.bones.length > a.skeleton.bones.length ? b : a));
+    for (const m of skins) {
+      const g = m.geometry;
+      const drawn = new Set(g.index!.array as Uint16Array);
+      for (const i of drawn) {
+        m.getVertexPosition(i, V).applyMatrix4(m.matrixWorld).project(cam);
+        add('all');
+        if (m !== body) { add('hands'); continue; }
+        const bone = g.getAttribute('skinIndex').getX(i);
+        if (g.getAttribute('skinWeight').getX(i) < 0.6) continue;
+        if (bone === 2) add('head');
+        if (bone === 5 || bone === 6) add(`arm${bone - 5}`);
+      }
+    }
+    const held = (person as unknown as { weapon?: THREE.Mesh }).weapon;
+    if (held?.visible) for (let i = 0, p = held.geometry.getAttribute('position'); i < p.count; i++) {
+      V.fromBufferAttribute(p, i).applyMatrix4(held.matrixWorld).project(cam);
+      add('all');
+      add('held');
+    }
+    return { picture: canvas.toDataURL('image/jpeg', 0.97), parts };
+  },
   next(): string {
     const fps = now!.take.fps ?? 20;
     for (let i = 0; i < 3; i++) tick(1 / fps / 3);

@@ -6,7 +6,7 @@
   background: url(./ui/slice-1.svg) center / 100% 100% no-repeat; cursor: pointer; transform: rotate(var(--a)) translateY(calc(var(--far) * -1)) rotate(calc(var(--a) * -1)) scale(var(--grow, 1)); transition: transform 0.1s; }
 #emotes button[hidden] { display: none; }
 #emotes button:nth-of-type(2n) { background-image: url(./ui/slice-2.svg); }
-#emotes button > span, #thumbs .say > span { background: var(--sheet) calc(var(--n, 0) * 10%) 0 / 1100% 100% no-repeat; }
+#emotes button > span, #thumbs .say > span { background: var(--sheet) calc(var(--n, 0) * 100% / (var(--of, 8) - 1)) 0 / calc(var(--of, 8) * 100%) 100% no-repeat; }
 #emotes button > span { position: absolute; inset: 11% 12% 17%; border-radius: 50%; filter: brightness(0.86); }
 #emotes button.on { --grow: 1.18; z-index: 1; }
 #emotes button.on > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
@@ -15,7 +15,7 @@
 #emotes button:focus-visible > span { filter: brightness(1.15); box-shadow: 0 0 0 3px #ffcf7a; }
 /* The way to it while everybody waits. */
 .btn.wave { position: relative; }
-.btn.wave > span { position: absolute; inset: 14% 15% 18%; border-radius: 50%; background: var(--sheet) 0 0 / 1100% 100% no-repeat; }
+.btn.wave > span { position: absolute; inset: 14% 15% 18%; border-radius: 50%; background: var(--sheet) 0 0 / calc(var(--of, 8) * 100%) 100% no-repeat; }
 #end .wave { position: absolute; margin: 0; right: max(22px, env(safe-area-inset-right)); bottom: max(3vh, env(safe-area-inset-bottom)); transition: opacity 0.6s; }
 body:is([data-finale=leap], [data-finale=title], [data-finale=roles]) #end .wave { opacity: 0; pointer-events: none; }
 /* Upright the boards take the whole width: it sits above them. */

@@ -10,12 +10,10 @@ import { meant } from './settings';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Stage } from './render/stage';
+import { fetchSheet, keepSheet, putSheet, sheetOf } from './sheets';
 import { Emote } from './sim/emotes';
 import { masked } from './sim/gimmick';
 
-const SHEET = '/art/emotes.webp';
-/** Order on the sheet: the eight, then what each killer has for himself. */
-const OWN = ['fisherman', 'clown', 'hermit'];
 /** For screen readers only. */
 const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
 const REACH = 30;
@@ -30,8 +28,13 @@ export class Emoting {
   private done?: (emote: number) => void;
   private held = false;
   private button?: HTMLButtonElement;
+  /** Whose pictures are on it, and whose are wanted. */
+  private shown = '';
+  private wanted = '';
+  /** Everything with a picture of you: the wheel and the buttons that open it. */
+  private wears: HTMLElement[] = [this.box];
 
-  constructor(private controls: Controls, canvas: HTMLElement, private stage: Stage, private now: () => { session?: Session; lobby?: Lobby; playing: boolean }) {
+  constructor(private controls: Controls, canvas: HTMLElement, private stage: Stage, private now: () => { session?: Session; lobby?: Lobby; playing: boolean; look: number }) {
     const { box } = this;
     box.id = 'emotes';
     box.hidden = true;
@@ -40,6 +43,7 @@ export class Emoting {
       b.ariaLabel = NAMES[i];
       b.append(document.createElement('span'));
       onPress(b, () => this.close(i + 1));
+      b.style.setProperty('--n', String(i));
       this.ring.push(b);
     }
     box.append(this.dot, ...this.ring);
@@ -71,10 +75,28 @@ export class Emoting {
     if (this.button) hide(this.button, !playing || !mine || mine.status !== 'up');
     if (this.stage.covers) return;
     const down = playing && controls.held('KeyB');
-    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), session!.world.killerLook, mine.role === 'killer' && !masked(mine));
+    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), mine.role === 'killer' && !masked(mine));
     else if (!down && this.held && this.open) this.close(this.chosen);
     else if (this.open && (!playing || mine?.status !== 'up')) this.close(0);
     this.held = down;
+  }
+
+  /** Called with every picture, also in the menu and while a match loads: you yourself are on the pictures, whoever you change into. */
+  dress(): void {
+    const { session, look } = this.now();
+    const mine = session?.world.players[session.me];
+    const who = mine ? sheetOf(mine, session!.world.killerLook) : sheetOf({ role: 'survivor', look }, '');
+    if (who === this.wanted) return;
+    this.wanted = who;
+    // The ones before stay until the new ones are here, and for good when there is no line.
+    void fetchSheet(who).then((came) => {
+      if (who !== this.wanted) return;
+      if (!came) return void setTimeout(() => { if (who === this.wanted) this.wanted = ''; }, 20_000);
+      if (who === this.shown) return;
+      this.shown = who;
+      for (const el of this.wears) putSheet(el, who);
+      keepSheet(who);
+    });
   }
 
   /** The mouse moved while the wheel is open. */
@@ -97,16 +119,15 @@ export class Emoting {
     this.dot.style.translate = `${Math.max(-74, Math.min(74, x))}px ${Math.max(-74, Math.min(74, y))}px`;
   }
 
-  private show(x: number, y: number, done: (emote: number) => void, look = '', own = false): void {
+  private show(x: number, y: number, done: (emote: number) => void, own = false): void {
     const { box, ring } = this;
-    box.style.setProperty('--sheet', `url(${SHEET})`);
+    // Opened before the first pictures are here: they come in as they load.
+    this.dress();
+    if (!this.shown) putSheet(box, this.wanted);
     box.classList.toggle('free', !this.controls.active || this.controls.touch);
     ring[8].hidden = !own;
     const n = own ? 9 : 8;
-    ring.forEach((b, i) => {
-      b.style.setProperty('--a', `${(i / n) * 360}deg`);
-      b.style.setProperty('--n', String(i < 8 ? i : 8 + Math.max(0, OWN.indexOf(look))));
-    });
+    ring.forEach((b, i) => b.style.setProperty('--a', `${(i / n) * 360}deg`));
     box.hidden = false;
     // Whole, also when you stand near the edge.
     const room = (ring[0].offsetWidth || 80) * 2.2;
@@ -132,10 +153,10 @@ export class Emoting {
   private wave(): HTMLButtonElement {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span>' });
     b.ariaLabel = 'Emotes';
-    b.style.setProperty('--sheet', `url(${SHEET})`);
+    this.wears.push(b);
     b.onclick = () => {
-      const me = this.self() ?? { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: false, look: '' };
-      this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+      const me = this.self() ?? { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: false };
+      this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
       // Keys and gamepads go on from here, and come back to where they were.
       this.back = b;
       this.ring[0].focus({ preventScroll: true });
@@ -145,18 +166,18 @@ export class Emoting {
   private back?: HTMLButtonElement;
 
   /** You on the set: in the room by your place in the list, on the results by your number. */
-  private self(): { x: number; y: number; feet: number; own: boolean; look: string } | undefined {
+  private self(): { x: number; y: number; feet: number; own: boolean } | undefined {
     const { stage } = this;
     if (this.crowd?.active) {
       const w = this.now().session?.world;
       const mine = w?.players[this.now().session!.me];
-      return { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: mine?.role === 'killer', look: w?.killerLook ?? '' };
+      return { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: mine?.role === 'killer' };
     }
     if (!stage.covers || !['menu', 'lobby', 'end'].includes(stage.showing ?? '')) return;
     const { session, lobby } = this.now();
     const ended = stage.showing === 'end';
     const spot = ended ? stage.spots().find((s) => s.id === session?.me) : stage.spots()[stage.showing === 'lobby' ? lobby?.me ?? 0 : 0];
-    return spot && { ...spot, own: ended && session?.world.players[session.me].role === 'killer', look: session?.world.killerLook ?? '' };
+    return spot && { ...spot, own: ended && session?.world.players[session.me].role === 'killer' };
   }
 
   private say = (emote: number): void => {
@@ -174,7 +195,7 @@ export class Emoting {
     const me = this.self();
     if (!me) return;
     const tall = me.feet - me.y;
-    if (Math.abs(e.clientX - me.x) < tall * 0.3 && e.clientY > me.y - tall * 0.05 && e.clientY < me.feet + tall * 0.06) this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+    if (Math.abs(e.clientX - me.x) < tall * 0.3 && e.clientY > me.y - tall * 0.05 && e.clientY < me.feet + tall * 0.06) this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
   }
 
   private key(e: KeyboardEvent): void {
@@ -186,7 +207,7 @@ export class Emoting {
     if (n && (n < Emote.own || me.own)) this.say(n);
     if (meant(e) === 'KeyB' && !this.open) {
       this.held = true;
-      this.show(me.x, (me.y + me.feet) / 2, this.say, me.look, me.own);
+      this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
     }
   }
 
@@ -195,13 +216,13 @@ export class Emoting {
   private addButton(): void {
     const b = (this.button = Object.assign(document.createElement('button'), { className: 'say', tabIndex: -1, innerHTML: '<span></span>' }));
     b.ariaLabel = 'Emotes';
-    b.style.setProperty('--sheet', `url(${SHEET})`);
+    this.wears.push(b);
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       const { session, playing } = this.now();
       const mine = session?.world.players[session.me];
-      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), session!.world.killerLook, mine.role === 'killer' && !masked(mine));
+      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), mine.role === 'killer' && !masked(mine));
     });
     document.getElementById('thumbs')?.append(b);
   }

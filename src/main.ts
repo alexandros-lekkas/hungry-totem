@@ -148,7 +148,7 @@ const whole = new Whole(controls.touch);
 /** What changed since last time. */
 const whatsNew = new WhatsNew();
 
-const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading }));
+const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading, look }));
 
 /** The first night. Only for whoever asks for it: no match and no room begins with it. */
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
@@ -567,6 +567,7 @@ function picture(now: number): void {
   drawnAt = now;
   controls.fingers?.among(!!lobby);
   const time = now / 1000;
+  emotes.dress();
   away.update(lobby, playing && !finished && !loading ? session : undefined, time);
   if (!session || loading) {
     tutorial.update(undefined, time);

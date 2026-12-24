@@ -14,6 +14,7 @@ import type { Player } from '../sim/game';
 import { HIMSELF } from '../sim/gimmick';
 import { Pose } from '../sim/move';
 import { OUTCOME, beatAt, beats, shortened, skip, type Beat, type Show } from '../sim/show';
+import { fetchSheet, putSheet, sheetOf } from '../sheets';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import { inFront } from '../render/firstperson';
 import { Motion, type Mood } from '../render/motion';
@@ -463,15 +464,16 @@ export class ShowTime {
       star.until = performance.now() / 1000 + min(EMOTE_TIME[emote], 4);
       star.mood.act = undefined;
     }
-    const n = emote < Emote.own ? emote - 1 : 8 + max(0, ['fisherman', 'clown', 'hermit'].indexOf(this.session.world.killerLook));
+    const who = sheetOf(p, this.session.world.killerLook);
     const b = Object.assign(document.createElement('i'), { className: 'cheer' });
-    b.style.setProperty('--sheet', 'url(/art/emotes.webp)');
-    b.style.setProperty('--n', String(n));
+    putSheet(b, who);
+    b.style.setProperty('--n', String(emote - 1));
     // Beside the words, never on them.
     b.style.right = `${3 + ((seat * 7 + this.cheers++ * 5) % 17)}%`;
-    b.append(Object.assign(document.createElement('img'), { src: `/art/face-${p.role === 'killer' ? this.session.world.killerLook : p.look % 8}.webp`, alt: '' }));
+    b.append(Object.assign(document.createElement('img'), { src: `/art/face-${who}.webp`, alt: '' }));
     b.onanimationend = () => b.remove();
-    this.box.append(b);
+    // Whoever cheers does it themselves on the picture. Without a line there is only their face.
+    void fetchSheet(who).then(() => { if (this.active) this.box.append(b); });
   }
   private cheers = 0;
   /** This card is the one that hands the garland over. */

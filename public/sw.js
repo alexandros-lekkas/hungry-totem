@@ -34,6 +34,17 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('message', (e) => {
   const path = e.data?.photo;
   if (PHOTO.test(path)) e.waitUntil(fetch(path, { cache: 'only-if-cached', mode: 'same-origin' }).then((file) => file.ok && keepPhoto(path, file)).catch(() => undefined));
+  // Everybody has their own pictures on the wheel of emotes. Kept are those of who you are, and of the killer you were last.
+  const kind = /^\/art\/emotes-(\d|[a-z]+)\.webp$/.exec(e.data?.keep)?.[1];
+  if (!kind) return;
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    if (!await cache.match(e.data.keep)) await cache.add(e.data.keep);
+    for (const { url } of await cache.keys()) {
+      const other = /\/art\/emotes-(\d|[a-z]+)\.webp$/.exec(url)?.[1];
+      if (other && other !== kind && (other.length > 1) === (kind.length > 1)) await cache.delete(url);
+    }
+  })().catch(() => undefined));
 });
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
