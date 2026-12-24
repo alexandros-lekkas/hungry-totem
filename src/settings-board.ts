@@ -41,6 +41,7 @@ export class SettingsBoard {
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
       ...(PHONE || LEVEL !== 'high' ? [] : [this.toggle('Reactions', () => settings.faces, (on) => choose('faces', on))]),
       this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => quality.choice, (v) => quality.choose(v as Choice)),
+      this.steady(),
       this.slider('light', 'Brightness'),
     );
     this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone());
@@ -155,6 +156,13 @@ export class SettingsBoard {
       this.rows.push(() => (input.checked = is() === value));
     }
     row.append(picks);
+    return row;
+  }
+
+  /** Only on machines where pictures have been left out. */
+  private steady(): HTMLElement {
+    const row = this.toggle('Steady picture', () => quality.calm !== false, (on) => quality.choose(on ? 'calm' : 'rough'));
+    this.rows.push(() => (row.hidden = quality.calm === undefined));
     return row;
   }
 

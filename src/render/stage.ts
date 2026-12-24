@@ -251,7 +251,7 @@ const TREES: [DecorKind, number, number, number, number][] = [
   ['fern', -4.3, 5.6, 1.5, 0.5], ['bush', -5.2, 5.0, 1.2, 2], ['fern', 4.4, 5.8, 1.35, 1.5], ['bush', 5.3, 4.9, 1.1, 3],
 ];
 
-const PACE = [1, 0.85, 0.72, 0.6, 0.5].map((size) => ({ size, more: false }));
+const PACE = [1, 0.85, 0.72, 0.6, 0.5].map((size) => ({ size }));
 
 export class Stage {
   private scene = new THREE.Scene();
@@ -751,6 +751,7 @@ export class Stage {
 
   /** Draws, and says whether it did. If not, the canvas belongs to the match. */
   render(dt: number, page: number): boolean {
+    this.gap = dt;
     dt = max(dt, 0.0005);
     const { now } = this;
     if (now === 'end' && this.here) return this.goOn(dt, page);
@@ -847,6 +848,8 @@ export class Stage {
   /** The menu looks after its own speed: what holds here says nothing about a match. */
   private pace = new Governor(0, PACE, 1 / 50);
   private busy = 0;
+  /** Seconds since the last picture. */
+  private gap = 0;
   /** Draws something else first, once, where nobody sees it: the graphics card then has it when it is needed. */
   under(draw: () => void): void {
     this.below = draw;
@@ -1324,8 +1327,14 @@ export class Stage {
   private gone = 0;
 
   private draw(time: number): void {
-    const { renderer, post } = this.view.tools;
+    const { renderer, post, fit } = this.view.tools;
     const { scene, camera } = this;
+    // What this picture takes tells how a match will run, before there is one.
+    if (this.now === 'menu' && this.beat % (quality.asks ? 2 : 8) === 0) fit.clock((measured, exact) => {
+      const s = exact ? measured : min(measured, max(this.gap, 0.004));
+      this.pace.card(s);
+      quality.menu(s, (innerWidth * innerHeight * fit.sharp ** 2) / 1e6);
+    });
     renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright);
     renderer.info.reset();
     // People here move little, so their shadows may be a frame or two old. A new picture gets new ones.

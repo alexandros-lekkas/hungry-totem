@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let store: Record<string, string> = {};
 let broken = false;
+/** As in quality.ts. */
+const PROBE = 100;
 /** Loads the page. `card`: what the graphics card calls itself. */
-async function visit(card = '', { memory = 8, cores = 8, search = '', phone = false } = {}) {
+async function visit(card = '', { memory = 8, cores = 8, search = '', phone = false, speed = 0, stop = 0 } = {}) {
+  let t = 0, drawn = 0;
+  if (speed) vi.spyOn(performance, 'now').mockImplementation(() => t);
   // Enough of a graphics card to be asked its name.
-  const gl = new Proxy({}, { get: (_, key) => (key === 'getParameter' ? () => card : key === 'getExtension' ? () => null : typeof key === 'string' && /^[A-Z_0-9]+$/.test(key) ? 1 : () => ({})) });
+  const gl = new Proxy({}, { get: (_, key) => (key === 'getParameter' ? () => card : key === 'getExtension' ? () => null : key === 'drawArrays' && speed ? () => { t += 1 / PROBE / speed + (++drawn === stop ? 14 : 0); } : typeof key === 'string' && /^[A-Z_0-9]+$/.test(key) ? 1 : () => ({})) });
   const dead = () => { throw new Error('not allowed'); };
   for (const [name, value] of Object.entries({
     window: {}, location: { search }, devicePixelRatio: 2, matchMedia: () => ({ matches: phone }),
@@ -22,7 +26,7 @@ const LEVELS = ['low', 'medium', 'high'];
 const works = ({ quality: q, LEVEL }: Page, about: string) => {
   expect(LEVELS, about).toContain(LEVEL);
   for (let i = 0; i < 300; i++) q.frame(1 / 60, 0.004);
-  const numbers = Object.entries(q.now).filter(([key]) => key !== 'fine');
+  const numbers = Object.entries(q.now).filter(([key]) => key !== 'fine' && key !== 'few');
   for (const [key, v] of numbers) expect(Number.isFinite(v), `${about}: ${key}`).toBe(true);
   for (const [w, h] of [[1600, 900], [789, 839], [390, 844], [0, 0]]) {
     const r = q.ratio(w, h);
@@ -34,7 +38,7 @@ beforeEach(() => {
   store = {};
   broken = false;
 });
-afterEach(() => void vi.unstubAllGlobals());
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('whatever is saved', () => {
   const ODD = [
@@ -78,14 +82,18 @@ describe('the first visit', () => {
   });
 
   it('a slow card with a good name is not believed', async () => {
-    for (const [ms, level] of [[20, 'medium'], [40, 'low']] as const) {
+    // How long one filling takes against the card everything was measured on.
+    for (const [speed, level] of [[1, 'high'], [1 / 15, 'medium'], [1 / 38, 'low']] as const) {
       store = {};
-      let t = 0;
-      vi.spyOn(performance, 'now').mockImplementation(() => (t += ms));
-      const page = await visit(RTX);
-      vi.restoreAllMocks();
-      expect(page.LEVEL).toBe(level);
+      await visit(RTX, { speed });
+      expect(JSON.parse(store.quality2)).toMatchObject({ level });
+      expect(JSON.parse(store.quality2).speed / speed).toBeCloseTo(1, 1);
     }
+  });
+
+  it('one stop while the page opens does not make a good card a weak one', async () => {
+    await visit(RTX, { speed: 1, stop: 300 });
+    expect(JSON.parse(store.quality2).level).toBe('high');
   });
 
   it('phones always get the simple version, and scripts the same picture every time', async () => {

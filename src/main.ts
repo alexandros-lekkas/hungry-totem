@@ -18,7 +18,7 @@ import { Interact } from './render/interact';
 import { Aiming } from './render/aiming';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
-import { PLAIN } from './render/quality';
+import { PLAIN, SOFT, quality } from './render/quality';
 import { View } from './render/view';
 import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
@@ -286,7 +286,18 @@ async function play(next: Session): Promise<void> {
   for (const e of next.takeEvents()) if (e.type === 'tip') hud.event(e, performance.now() / 1000);
   // Friends never wait for somebody who reads: in a room the keys go along into the match.
   if (next === solitary) {
-    await waiting.read();
+    let reads = true;
+    const read = waiting.read().finally(() => (reads = false));
+    // Nobody sees the match yet: the time to find out how much this machine can draw. A second at most, and only before the first one.
+    quality.unseen = true;
+    for (let was = performance.now(), end = was + 1500; quality.unsure && session === next && (reads || performance.now() < end);) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const now = performance.now();
+      view.render(next.world, next.me, controls, Math.min(0.1, (now - was) / 1000), 0);
+      was = now;
+    }
+    next.takeEvents();
+    await read;
     // The key that said "go on" is not also a blow.
     controls.read();
     if (session !== next) return;
@@ -519,6 +530,18 @@ function utter(tip: Tip): void {
 }
 function draw(now: number): void {
   requestAnimationFrame(draw);
+  const from = performance.now();
+  quality.turn(now);
+  // The match goes on at every turn of the screen. The picture may come at every second one, evenly.
+  if (session && !loading && !finished) {
+    run(now);
+    drawnAt = now;
+    if (quality.skips(now)) return;
+  }
+  picture(now);
+  if (session && !loading) quality.worked = (performance.now() - from) / 1000;
+}
+function picture(now: number): void {
   // Some browsers round their clock: two pictures may bear the same time.
   const dt = Math.min(Math.max((now - last) / 1000, 0.0005), 0.1);
   last = now;
@@ -539,6 +562,8 @@ function draw(now: number): void {
     return;
   }
   if (reel.step(now)) return;
+  // The card with your role still covers it: the time to find out how much this machine can draw.
+  quality.unseen = !$('card').hidden;
   session.frame(Math.min(1, Math.max(0, pace.owed + Math.min(0, now - clock) / 1000) / TICK), now);
   if (ending?.step(now)) return;
   const { world, me } = session;
@@ -1057,7 +1082,11 @@ if (controls.touch) holdRoom(() => lobby?.code);
 const invited = cleanCode(location.hash) || (controls.touch ? heldRoom() : '');
 // From here the buttons work. Until then the script in index.html answers.
 document.body.dataset.up = 'yes';
-showMenu();
+// Without a graphics card nothing here can help. The browser's own switch can: said once.
+const drawnBy = view.element.dataset.card ?? '';
+const slowNote = SOFT.test(drawnBy) && !params.has('test') && !localStorage.getItem('soft') ? 'Slow? Turn on graphics acceleration in your browser settings.' : '';
+if (slowNote) localStorage.setItem('soft', '1');
+showMenu('home', slowNote);
 if (invited.length === 5) {
   if (goesIn(invited)) void openRoom(invited, false);
   else {

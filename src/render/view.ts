@@ -188,8 +188,8 @@ export class View {
   private vaults?: VaultScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
-    const { renderer, post, moon, ambient, fog } = this;
-    return { renderer, post, moon, ambient, fog };
+    const { renderer, post, moon, ambient, fog, fit } = this;
+    return { renderer, post, moon, ambient, fog, fit };
   }
 
   /** For interact.ts, which lights what can be used. */
@@ -998,7 +998,7 @@ export class View {
 
   /** For tests. */
   get stats() {
-    return { ...this.renderer.info.render, sharp: this.renderer.getPixelRatio(), quality: quality.about };
+    return { ...this.renderer.info.render, sharp: this.fit.sharp, quality: quality.about };
   }
 
   get element(): HTMLCanvasElement {
