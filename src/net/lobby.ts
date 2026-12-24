@@ -173,6 +173,8 @@ const WHY = {
   old: 'You and your friend have different versions. Both reload the page.',
   left: 'The host left, so the room closed. Press Play to open your own.',
 };
+/** For the log: which of these it was, in one word. */
+export const whyOf = (reason: string): string => Object.entries(WHY).find(([, text]) => text === reason)?.[0] ?? 'other';
 
 /** Cannot be worked out from what it gave before. */
 const chance = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;

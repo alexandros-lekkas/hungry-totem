@@ -8,8 +8,9 @@
 import { didWin, isFood, isPart, IN_BOAT, ON_GROUND, REACH, type Item, type Player, type World } from './sim/game';
 import { masked } from './sim/gimmick';
 import { BOAT, EDGE, LOCKS, PLACES, clearLine, dist, landHeight, type Vec2 } from './sim/island';
+import { REACHES } from './sim/powder';
 import { shut } from './sim/vaults';
-import { forNothing, note } from './note';
+import { forNothing, inVain, note } from './note';
 
 const EVERY = 0.1;
 /** Seconds between two lines that say where everybody is, and between two that count. */
@@ -24,16 +25,20 @@ export const CAMP = 30;
 /** The map in the log: so many squares a side, one bit each. */
 export const SQUARES = 64;
 
+/** What a player can do with a key, in the order of `first` in the log. tools/giveups.mjs has the same words. */
+export const USES = ['sprint', 'jump', 'act', 'feed', 'grab', 'drop', 'lantern', 'emote', 'map'] as const;
+type Uses = Partial<Record<(typeof USES)[number], boolean | number>>;
+
 const ROLES = ['survivor', 'traitor', 'killer'];
 export const STATES = ['up', 'down', 'ghost', 'escaped'];
 const one = (v: number) => Math.round(v * 10) / 10;
 
 interface Seen {
   status: string; hp: number; hiding: number; carry: number; snared: boolean; under: boolean; trick: number; swings: number; masked: boolean; bot: boolean; role: string; deal: number;
-  since: number; idle: number;
+  since: number; idle: number; turned: number;
   up: number; hid: number; dull: number; camp: number; near: number; blows: number; hits: number;
 }
-interface Thing { holder: number; stuck: number; hot: number; since: number; found: boolean; hits: number; tried: boolean }
+interface Thing { loaded: boolean; holder: number; stuck: number; hot: number; since: number; found: boolean; hits: number; tried: boolean }
 
 export interface About {
   /** Tells this match from others: a number the host drew and everybody has. Not the room's code, not the seed. */
@@ -67,9 +72,14 @@ export class Diary {
   private people: Seen[] = [];
   private things: Thing[] = [];
   private locks: { since: number; seen: number; rung: number; done: boolean }[] = [];
+  private kegs: { lit: number; gone: number; x: number; z: number }[] = [];
+  /** The last blast, for what somebody was hurt by. */
+  private bang = { m: -9, x: 0, z: 0 };
   private moon = false;
   private sailing = false;
   private round = 0;
+  /** The second in which I used each of USES for the first time, -1 for never. */
+  private first: number[] = [];
   /** Everybody stands still, because somebody is awaited. */
   waits = false;
 
@@ -79,9 +89,13 @@ export class Diary {
     if (!mine || world.phase === 'over') return;
     Object.assign(this, { on: true, host, me, world, last: world.time, where: world.time, counts: world.time + COUNTS, moon: world.bloodMoon, sailing: world.sailing > 0, waits: false });
     forNothing.E = forNothing.F = forNothing.G = 0;
-    this.people = world.players.map((p) => ({ ...now(p), since: world.time, idle: 0, up: 0, hid: 0, dull: 0, camp: 0, near: 0, blows: 0, hits: 0 }));
-    this.things = world.items.map((i) => ({ holder: i.holder, stuck: i.stuck, hot: i.hot, since: -1, found: false, hits: 0, tried: false }));
+    inVain.clear();
+    this.people = world.players.map((p) => ({ ...now(p), since: world.time, turned: world.time, idle: 0, up: 0, hid: 0, dull: 0, camp: 0, near: 0, blows: 0, hits: 0 }));
+    this.kegs = (world.kegs ?? []).map((k) => ({ lit: k.lit, gone: k.gone, x: 0, z: 0 }));
+    this.bang.m = -9;
+    this.things = world.items.map((i) => ({ loaded: i.loaded, holder: i.holder, stuck: i.stuck, hot: i.hot, since: -1, found: false, hits: 0, tried: false }));
     this.locks = (world.vaults ?? []).map((v) => ({ since: -1, seen: v.hit, rung: 0, done: !shut(v) }));
+    this.first = USES.map(() => -1);
     if (!world.lesson) this.round++;
     note('match', {
       id: this.id(match), map: world.map, me, host, players: world.players.length, people, role: mine.role, look: mine.look, killer: world.killerLook,
@@ -99,6 +113,12 @@ export class Diary {
     note('ev', { m: one(this.world!.time), what, who, ...(at && { x: Math.round(at.x), z: Math.round(at.z) }), ...more });
   }
 
+  /** Every step of the match: the keys that are down. */
+  uses(input: Uses): void {
+    if (!this.on || this.world!.phase !== 'play' || this.people[this.me]?.status !== 'up') return;
+    for (let i = 0; i < USES.length; i++) if (this.first[i] < 0 && input[USES[i]]) this.first[i] = Math.round(this.world!.time);
+  }
+
   /** `host`: runs the match, and `world` is the real one. */
   look(world: World, me: number, host: boolean): void {
     if (!this.on || (world.time - this.last < EVERY && world.time >= this.last && world.phase !== 'over')) return;
@@ -109,6 +129,8 @@ export class Diary {
       this.tell(host ? 'runs it now' : 'runs it no more', me, undefined);
     }
     const all = world.players;
+    // Before the people: a blast is what hurt them.
+    this.powder(world);
     all.forEach((p, i) => { if ((host || i === me) && this.people[i]) this.person(world, p, i, this.people[i], dt); });
     world.items.forEach((item, n) => this.thing(world, item, n));
     this.vaults(world);
@@ -130,16 +152,18 @@ export class Diary {
     Object.assign(s, now(p));
     const killer = w.players.find((q) => q.role === 'killer');
     if (s.status !== was.status) {
+      s.turned = w.time;
       const friend = w.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && dist(p, q) < REACH + 1).sort((a, b) => dist(a, p) - dist(b, p))[0];
-      if (s.status === 'down') this.tell('down', i, p);
+      if (s.status === 'down') this.tell('down', i, p, this.cause(w, p));
       else if (s.status === 'ghost') this.tell('ghost', i, p);
       else if (s.status === 'escaped') this.tell('away', i, p, { n: Math.round(dist(p, BOAT)) });
       else this.tell(was.status === 'ghost' ? 'back' : 'helped', i, p, was.status === 'down' ? { by: friend?.id ?? -1 } : {});
     }
     // A ghost's hearts count something else.
     if (p.role !== 'killer' && was.status === 'up' && s.hp < was.hp) {
-      if (s.status === 'up') this.tell('hurt', i, p, { n: s.hp });
-      if (killer && this.people[killer.id]) this.people[killer.id].hits++;
+      const by = this.cause(w, p);
+      if (s.status === 'up') this.tell('hurt', i, p, { n: s.hp, ...by });
+      if (!by.item && killer && this.people[killer.id]) this.people[killer.id].hits++;
     }
     if (s.hiding >= 0 !== was.hiding >= 0) {
       if (s.hiding >= 0) this.tell('hides', i, p);
@@ -153,6 +177,8 @@ export class Diary {
     if (s.trick > was.trick + 1 && (i === this.me || p.role === 'killer' || p.status === 'ghost')) this.tell('trick', i, p, { item: p.role === 'killer' ? w.killerLook : p.status === 'ghost' ? 'boo' : 'whisper' });
     if (i === this.me && s.role !== was.role && w.phase !== 'over') this.tell('signed', i, p);
     if (i === this.me && s.deal > 0 && was.deal === 0) this.tell('asked', i, p);
+    // No said, or nothing said for ten seconds.
+    if (i === this.me && s.deal === 0 && was.deal > 0 && s.role === 'survivor' && s.status === 'up') this.tell('refuses', i, p);
     if (s.bot !== was.bot) this.tell(s.bot ? 'lost' : 'returned', i, p);
     if (s.carry !== was.carry) this.carried(w, p, i, was.carry);
     s.blows += Math.max(0, s.swings - was.swings);
@@ -182,7 +208,7 @@ export class Diary {
   }
 
   private thing(w: World, item: Item, n: number): void {
-    const t = (this.things[n] ??= { holder: item.holder, stuck: item.stuck, hot: item.hot, since: -1, found: false, hits: 0, tried: false });
+    const t = (this.things[n] ??= { loaded: item.loaded, holder: item.holder, stuck: item.stuck, hot: item.hot, since: -1, found: false, hits: 0, tried: false });
     if (isPart(item)) {
       if (!t.found && item.holder === ON_GROUND) {
         const who = w.players.find((p) => (this.host || p.id === this.me) && p.role !== 'killer' && p.status === 'up' && dist(p, item) < 12 && clearLine(p, item));
@@ -196,6 +222,7 @@ export class Diary {
         }
       }
     }
+    if (item.loaded !== t.loaded && item.holder >= 0 && (this.host || item.holder === this.me)) this.tell(item.loaded ? 'loads' : 'fires', item.holder, w.players[item.holder]);
     // Only the host knows who threw it.
     if (this.host && isFood(item) && !item.fake) {
       if (item.hot > 0 && t.hot <= 0 && item.thrower >= 0 && item.holder === ON_GROUND) this.tell('throws', item.thrower, item, { item: item.kind });
@@ -204,7 +231,27 @@ export class Diary {
         if (hit) this.tell('lands', item.thrower, item, { item: item.kind, by: hit.id });
       }
     }
-    Object.assign(t, { holder: item.holder, stuck: item.stuck, hot: item.hot });
+    Object.assign(t, { loaded: item.loaded, holder: item.holder, stuck: item.stuck, hot: item.hot });
+  }
+  private powder(w: World): void {
+    w.kegs?.forEach((k, i) => {
+      const was = this.kegs[i], at = w.props[k.prop];
+      if (!was || !at) return;
+      if (!k.gone) Object.assign(was, { x: at.x, z: at.z });
+      if (k.lit && !was.lit) {
+        const who = this.nearest(w, was);
+        if (this.host || who >= 0) this.tell('lights', who, was);
+      }
+      if (k.gone && !was.gone) {
+        this.bang = { m: w.time, x: was.x, z: was.z };
+        if (this.host) this.tell('blast', -1, was);
+      }
+      Object.assign(was, { lit: k.lit, gone: k.gone });
+    });
+  }
+  /** What costs a heart when it is not the killer. */
+  private cause(w: World, p: Player): { item?: string } {
+    return w.time - this.bang.m < 0.3 && dist(p, this.bang) < REACHES ? { item: 'blast' } : {};
   }
   /** Whoever stands there, if I write about them. */
   private nearest(w: World, at: Vec2): number {
@@ -219,12 +266,12 @@ export class Diary {
       const item = w.items[v.item]?.kind;
       const touched = v.off?.some(Boolean) || v.turned?.some((t) => t > 0) || v.hit > l.seen;
       const who = touched ? this.nearest(w, LOCKS[i]) : -1;
-      if (touched && l.since < 0 && who >= 0) { l.since = w.time; this.tell('tries', who, LOCKS[i], { item, lock: i }); }
+      if (touched && l.since < 0 && who >= 0) { l.since = w.time; this.tell('tries', who, LOCKS[i], { item, lock: i, way: LOCKS[i].kind }); }
       // Before the lock helps, a blow at the gate only rings.
       if (v.hit > l.seen) { if (!v.helps && who === this.me) l.rung++; l.seen = v.hit; }
       if (shut(v)) return;
       l.done = true;
-      if (who >= 0 || this.host) this.tell(v.broken ? 'breaks' : 'solves', who, LOCKS[i], { item, lock: i, s: l.since < 0 ? 0 : Math.round(w.time - l.since) });
+      if (who >= 0 || this.host) this.tell(v.broken ? 'breaks' : 'solves', who, LOCKS[i], { item, lock: i, way: LOCKS[i].kind, s: l.since < 0 ? 0 : Math.round(w.time - l.since) });
     });
   }
 
@@ -233,7 +280,7 @@ export class Diary {
     if (!s || !this.world) return;
     note('sum', {
       m: Math.round(this.world.time), who: i, up: Math.round(s.up), hid: Math.round(s.hid), dull: Math.round(s.dull), camp: Math.round(s.camp), near: Math.round(s.near), blows: s.blows, hits: s.hits,
-      ...(i === this.me && { e: forNothing.E, f: forNothing.F, g: forNothing.G, gate: this.locks.reduce((a, l) => a + l.rung, 0) }),
+      ...(i === this.me && { e: forNothing.E, f: forNothing.F, g: forNothing.G, gate: this.locks.reduce((a, l) => a + l.rung, 0), first: [...this.first], vain: [...inVain].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([what, n]) => `${what}:${n}`).join('|') }),
     });
   }
   private sums(): void {
@@ -268,7 +315,10 @@ export class Diary {
     if (world.lesson && how === 'next') return note('ev', { m: one(world.time), what: 'lesson over', who: this.me, n: world.lesson.n });
     const state = this.waits ? 'waiting' : world.phase === 'reveal' ? 'beginning' : p.status === 'down' ? 'down' : p.status === 'ghost' ? 'dead' : p.status === 'escaped' ? 'away'
       : p.hiding >= 0 ? 'hiding' : p.role === 'killer' ? 'hunting' : s.idle >= DULL ? 'searching' : 'playing';
-    note('leave', { m: one(world.time), state, how, s: Math.round(s.idle), lesson: !!world.lesson });
+    // How long that has gone on, and how many friends could still have come.
+    const long = p.status !== 'up' ? world.time - s.turned : p.hiding >= 0 ? world.time - s.since : s.idle;
+    const n = world.players.filter((q) => q !== p && !q.bot && q.role !== 'killer' && q.status === 'up').length;
+    note('leave', { m: one(world.time), state, how, s: Math.round(long), n, lesson: !!world.lesson });
     this.sums();
     this.whole(world);
   }

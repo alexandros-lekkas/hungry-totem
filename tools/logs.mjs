@@ -4,11 +4,13 @@
  *   npm run logs -- matches          one line for each match
  *   npm run logs -- match <number>   that match as a story, and its map as a picture beside it
  *   npm run logs -- week             the sums
+ *   npm run logs -- giveups          where people give up: screens, steps of the tutorial, rooms, matches
  * --days 30 goes further back than a week, --tests shows our own test browsers instead, --site <address> asks another copy.
  */
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { giveUpsOf } from './giveups.mjs';
 import { lineOf, mapOf, matchesOf, middle, plain, storyOf, sumsOf, visitsOf } from './story.mjs';
 
 const args = process.argv.slice(2);
@@ -32,6 +34,7 @@ const visits = visitsOf(rows).filter((v) => v.test === tests), matches = matches
 
 if (what === 'matches') for (const m of matches) console.log(lineOf(m));
 else if (what === 'week') console.log(sumsOf(matches, visits));
+else if (what === 'giveups') console.log(giveUpsOf(visits, matches));
 else if (what === 'match') {
   const match = matches.find((m) => m.id === which);
   if (!match) throw new Error('No such match in these days. `npm run logs -- matches` lists them.');

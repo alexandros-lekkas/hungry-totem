@@ -8,7 +8,7 @@ import { Sound } from './audio';
 import { $, Hud } from './hud';
 import { Emoting } from './emotes';
 import { Controls } from './input';
-import { Lobby, cleanCode, codeReady, fillWithBots, newCode, type Member } from './net/lobby';
+import { Lobby, cleanCode, codeReady, fillWithBots, newCode, whyOf, type Member } from './net/lobby';
 import { GuestSession, HostSession, type Session } from './net/session';
 import { Reactions } from './react';
 import { Portrait } from './render/portrait';
@@ -50,6 +50,7 @@ import { Away } from './away';
 import { getRelaySockets } from 'trystero';
 import { Diary } from './diary';
 import { note, noted } from './note';
+import { whereIs, type Where } from './where';
 import { Door } from './reel/door';
 import type { ShowTime } from './show/show';
 import { Comeback } from './comeback';
@@ -185,6 +186,17 @@ const diary = new Diary();
 /** The host's own world, not the one drawn: that stands still in a hidden tab. */
 const observe = () => session && diary.look(session instanceof HostSession ? session.game.world : session.world, session.me, session instanceof HostSession);
 noted.leaving = () => diary.leave('closed');
+/** A match is on in the room, and I am not in it. */
+let without = false;
+/** What stands on the screen, for the log. */
+function where(): Where {
+  const w = session?.world, menu = (['home', 'join', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
+  return whereIs({
+    loading: loading || raising, reading: waiting.reading, playing, finished, settings: settingsBoard.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
+    show: !!document.querySelector('#show:not([hidden])'), lesson: w?.lesson?.step, mine: w?.players[session!.me], menu, invited: !!guestOf,
+    room: lobby && { people: lobby.who.length, found: lobby.hosting || lobby.who.length > 0, started: without },
+  });
+}
 
 type Screen = 'home' | 'join' | 'solo' | 'lobby';
 let hero = '';
@@ -502,7 +514,10 @@ function run(now: number): void {
   while (!(loading && performance.now() - begun > 8) && pace.step()) {
     const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
     input.here = playing && !loading && !document.hidden;
-    if (session && playing && !finished) interact.press(input, session.world, session.me);
+    if (session && playing && !finished) {
+      if (!loading) diary.uses(input);
+      interact.press(input, session.world, session.me);
+    }
     if (finished && ending?.takeWant()) input.act = true;
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
@@ -512,6 +527,7 @@ function run(now: number): void {
   }
   if (playing && !finished && !loading) {
     diary.waits = !!lobby?.awaited;
+    if ($('hud').classList.contains('mapped')) diary.uses({ map: true });
     observe();
   }
 }
@@ -810,8 +826,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   else show('lobby');
   const called = performance.now();
   let met = hosting;
-  const reached = (failed: boolean) => {
-    if (!met) note('join', { ms: Math.round(performance.now() - called), relays: Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length, failed });
+  const reached = (failed: boolean, why?: string) => {
+    if (met && failed) note('step', { what: `room closed, ${why}` });
+    if (!met) note('join', { ms: Math.round(performance.now() - called), relays: Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length, failed, why });
     met = true;
   };
   // Away for long, a friend may be running it by now. Then I am a guest in it.
@@ -824,6 +841,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     },
     members(list, running, called = false) {
       reached(false);
+      without = running && !called;
       if (!running) midway = false;
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
@@ -880,7 +898,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').classList.add('busy');
     },
     closed(reason) {
-      reached(true);
+      reached(true, whyOf(reason));
       lobby = undefined;
       history.replaceState(history.state, '', location.pathname + location.search);
       if (finished) $('hold2').hidden = true;
@@ -1107,7 +1125,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

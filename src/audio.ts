@@ -212,6 +212,12 @@ export class Sound {
     return this.ctx instanceof AudioContext ? this.mix?.tap() : undefined;
   }
 
+  /** For the log: whether sound comes out at all, and how often and how long it had holes (only newer browsers count them). */
+  get health(): { state: string; gaps?: number; lost?: number } | undefined {
+    const stats = (this.ctx as { playbackStats?: { underrunEvents: number; underrunDuration: number } } | undefined)?.playbackStats;
+    return this.ctx && { state: this.muted ? 'muted' : this.ctx.state, gaps: stats?.underrunEvents, lost: stats && Math.round(stats.underrunDuration * 1000) };
+  }
+
   /** Voice chat: steps back while a friend speaks. 1 is normal. */
   dip(to: number): void {
     this.low = to;

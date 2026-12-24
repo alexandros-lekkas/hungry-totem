@@ -14,3 +14,6 @@ export function note(kind: string, more: Record<string, unknown> = {}): void {
 }
 /** Keys that did nothing, since the match began. */
 export const forNothing = { E: 0, F: 0, G: 0 };
+/** The same by what they were pressed at and what was missing, in the words of src/sim/offer.ts: "E fuel can, lock". */
+export const inVain = new Map<string, number>();
+export const vain = (what: string) => void inVain.set(what, (inVain.get(what) ?? 0) + 1);

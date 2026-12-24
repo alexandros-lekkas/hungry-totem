@@ -54,13 +54,13 @@ const blind = () => {
   } });
 };
 const browser = await chromium.launch({ channel: 'chrome', args: [...(draws ? ['--use-angle=vulkan'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--mute-audio'] });
-const open = async (name, path = '') => {
+const open = async (name, path = '', fresh = false) => {
   const context = await browser.newContext({ viewport: { width: 640, height: 400 } });
   const page = await context.newPage();
   const posts = [];
   page.on('pageerror', (e) => say(false, `${name}: an error`, String(e).slice(0, 300)));
   page.on('request', (r) => { if (r.url().endsWith('/log')) posts.push(r.postData()?.length ?? 0); });
-  await page.addInitScript((n) => { localStorage.setItem('name', n); localStorage.setItem('taught', '1'); localStorage.setItem('nights', '9'); }, `${name}Name`);
+  if (!fresh) await page.addInitScript((n) => { localStorage.setItem('name', n); localStorage.setItem('taught', '1'); localStorage.setItem('nights', '9'); }, `${name}Name`);
   if (!draws) await page.addInitScript(blind);
   await page.routeWebSocket(/^wss:/, relay);
   await page.goto(`${site}/?test${path}`);
@@ -95,6 +95,8 @@ try {
   const code = (await host.page.textContent('#code')).trim();
   const guest = await open('Guest', `#${code}`);
   await host.page.waitForFunction(() => window.game().lobby.guests.size === 1, null, { timeout: 60_000 });
+  // The log looks once a second who is in the room.
+  await host.page.waitForTimeout(2500);
   for (const round of [1, 2]) {
     await host.page.evaluate(() => document.querySelector('#start').click());
     step(`match ${round} is asked for`);
@@ -114,6 +116,16 @@ try {
       await host.page.waitForTimeout(1000);
     }
   }
+  // Somebody new looks at the settings, begins the tutorial and closes the page in it.
+  const fresh = await open('Fresh', '', true);
+  await fresh.page.evaluate(() => document.querySelector('#gear').click());
+  await fresh.page.waitForTimeout(2500);
+  await fresh.page.keyboard.press('Escape');
+  await fresh.page.evaluate(() => { document.querySelector('#learn').click(); });
+  await fresh.page.waitForFunction(() => window.game().where.what.startsWith('lesson'), null, { timeout: 120_000 });
+  await fresh.page.waitForTimeout(6000);
+  if (args.includes('--out')) await fresh.page.screenshot({ path: join(out, 'fresh.png') });
+  await fresh.page.close({ runBeforeUnload: true });
   // Somebody with a page from before.
   const old = await fetch(`${site}/log`, { method: 'POST', headers: { origin: site, 'content-type': 'text/plain;charset=UTF-8', 'user-agent': 'Mozilla/5.0 Old/1' }, body: JSON.stringify({ id: 'oldpage1', n: 0, lines: [{ t: 0, kind: 'device', browser: 'Old/1', card: 'Old card', window: [3, 4] }, { t: 5, kind: 'speed', phase: 'play', fps: 50, mid: 20, draw: { sharp: 1 } }] }) }).then((r) => r.status);
   say(old === 204, 'a page of the old kind is still taken');
@@ -135,6 +147,10 @@ try {
   const guestId = store.find((l) => l.kind === 'join')?.id;
   say(!!guestId && !store.some((l) => l.id === guestId && l.kind === 'whole'), 'the friend’s page never wrote who everybody was');
   say(!logs('visits').stdout.includes('SwiftShader') && logs('visits').stdout.includes('Old card'), 'our own browsers are kept apart');
+  const gave = logs('giveups', '--tests');
+  say(/tutorial, \w+, \d+ s/.test(gave.stdout) && /saw the menu +3 of 3/.test(gave.stdout), 'it says that somebody new gave up in the tutorial', gave.stderr.slice(0, 400));
+  say(/friends came: 1 of 1/.test(gave.stdout), 'and that a friend came into the room');
+  console.log(`\n${gave.stdout}\n${store.filter((l) => l.kind === 'screen').map((l) => `${l.id.slice(-4)} ${l.t} ${l.what} ${l.people ?? ''}`).join('\n')}`);
   console.log(`\n${stories[0]}\n${stories[1]}\n${logs('week', '--tests').stdout}\n${logs('visits', '--tests').stdout}`);
   const paper = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
   for (const id of ids) {

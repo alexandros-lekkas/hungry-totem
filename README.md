@@ -65,7 +65,7 @@ Everyday work is pushed to `staging`, tested and put on a staging site. `main` i
 
 ## What the game remembers and sends
 
-To find out where it is slow, dull or broken, the game sends a small log to its own site: the browser and graphics card, stops and errors, and what happened in a match (who by seat number, never by name, picked up what, where and when, and how it ended). It does not send names, anything you type, room codes, voices, or anything that would know you again, and your address is not stored. It is kept for about three months. How often you have been here is counted in your own browser. If the log is blocked, the game plays the same.
+To find out where it is slow, dull or broken, the game sends a small log to its own site: the browser and graphics card, stops and errors, which screen you were on and which buttons and settings you touched (so we see where people give up), and what happened in a match (who by seat number, never by name, picked up what, where and when, and how it ended). It does not send names, anything you type, room codes, voices, or anything that would know you again, and your address is not stored. It is kept for about three months. How often you have been here is counted in your own browser. If the log is blocked, the game plays the same.
 
 ## Credits
 

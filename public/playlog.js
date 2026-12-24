@@ -54,18 +54,28 @@
   addEventListener('webglcontextlost', () => log('graphics-lost'), true);
   addEventListener('webglcontextrestored', () => log('graphics-back'), true);
   addEventListener('pointerlockerror', () => log('mouse-lock-refused'), true);
+  /** Which picture stands there (src/where.ts), whenever it is another one. The last one is where somebody gave up. */
+  let there = '';
+  const place = () => {
+    const { what, people } = safe(() => game().where, { what: 'opening' });
+    if (there === (there = `${what} ${people}`)) return;
+    log('screen', { what, people });
+  };
   // Which button of the menus, by its own name in the page.
   addEventListener('click', (e) => {
     const b = e.target?.closest?.('button');
     const what = b && (b.dataset.role ? `alone as ${b.dataset.role}` : b.id);
     if (what) log('press', { what });
   }, true);
+  // Which setting, never what it was set to.
+  addEventListener('change', (e) => { if (/^set-/.test(e.target?.id)) log('press', { what: e.target.id }); }, true);
   document.addEventListener('visibilitychange', () => {
+    place();
     before = 0; // Hidden tabs draw nothing: the time away is not a stop.
     log('tab', { hidden: document.hidden });
     if (document.hidden) send(true);
   });
-  addEventListener('pagehide', () => { safe(() => noted.leaving?.()); send(true); });
+  addEventListener('pagehide', () => { place(); safe(() => noted.leaving?.()); send(true); });
 
   const game = () => window.game?.();
   const world = () => { const s = game()?.session; return s && (s.game?.world ?? s.world); };
@@ -119,7 +129,7 @@
     log('voice', v);
   };
   let turn = 0;
-  setInterval(() => { look(performance.now()); listen(); }, 1000);
+  setInterval(() => { look(performance.now()); listen(); place(); }, 1000);
   setInterval(() => {
     watch();
     gather();
@@ -131,7 +141,7 @@
     log('speed', {
       phase, doing, fps: Math.round((f.length * 1000) / total), mid: +f[f.length >> 1].toFixed(1), p99: +f[Math.floor(f.length * 0.99)].toFixed(1), worst: Math.round(f[f.length - 1]), slow: f.filter((v) => v > 50).length,
       draw: { calls: s.calls, triangles: s.triangles, sharp: s.sharp }, level: s.quality?.level, step: s.quality?.step, heap: safe(() => Math.round(performance.memory.usedJSHeapSize / 1e6)),
-      stops, stood: Math.round(stood),
+      stops, stood: Math.round(stood), sound: safe(() => game().ears),
     });
     const net = safe(() => { const { stats, trip, delay } = game().session; return stats && { trip: Math.round(trip), delay: Math.round(delay), far: stats.far, snaps: stats.snaps, broken: stats.broken }; });
     if (net) log('net', net);

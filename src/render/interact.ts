@@ -11,7 +11,7 @@ import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
-import { forNothing } from '../note';
+import { forNothing, vain } from '../note';
 import { handOffer, lessonOf, mainOffer, ownOffer, refusal, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
@@ -355,6 +355,8 @@ export class Interact {
     if (this.time - this.refused < 0.35) return;
     const why = refusal(world, p, key);
     if (!why) return;
+    // A face is somebody's look: who it was does not matter.
+    vain(`${key} ${why.on?.kind === 'item' ? world.items[why.on.id].kind : why.on?.kind ?? 'nothing'}${why.lacks ? `, ${why.lacks.replace(/^face-\d+$/, 'somebody')}` : ''}`);
     this.refused = this.time;
     this.flash = 1;
     this.say('no');

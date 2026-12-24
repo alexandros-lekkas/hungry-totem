@@ -97,6 +97,9 @@ export function nameOf(match, seat) {
 function say(match, e) {
   const who = nameOf(match, e.who), at = where(match, e), item = plain(e.item, 20), by = nameOf(match, num(e.by, -1));
   const s = num(e.s), them = e.who < 0 ? 'somebody' : who;
+  const from = e.item === 'blast' ? ' by a powder keg' : '';
+  // Lines from before 25 December 2026 have no `n`, and their seconds mean something else.
+  const long = typeof e.n === 'number' ? ` for ${s} s${e.n ? '' : ', no friend on their feet'}` : '';
   switch (e.what) {
     case 'finds': return `${who} sees the ${item}${at}`;
     case 'takes': return `${who} picks up the ${item}${at}`;
@@ -109,14 +112,18 @@ function say(match, e) {
     case 'frees': return `${who} has freed the ${item}, ${s} s after the first try`;
     case 'solves': return `${them} opens the lock with the ${item}, ${s} s after the first try`;
     case 'breaks': return `${them} breaks the lock with the ${item}, ${s} s after the first try`;
-    case 'hurt': return `${who} is hit${at}, ${num(e.n)} ${num(e.n) === 1 ? 'heart' : 'hearts'} left`;
-    case 'down': return `${who} goes down${at}`;
+    case 'hurt': return `${who} is hit${from}${at}, ${num(e.n)} ${num(e.n) === 1 ? 'heart' : 'hearts'} left`;
+    case 'down': return `${who} goes down${from}${at}`;
     case 'helped': return num(e.by, -1) < 0 ? `${who} gets up again${at}` : `${by} helps ${who} up${at}`;
     case 'ghost': return `${who} is dead${at}`;
     case 'back': return `${who} comes back from the dead${at}`;
     case 'away': return num(e.n) > 12 ? `${who} gets away by another way, ${num(e.n)} m from the boat` : `${who} gets away on the boat`;
     case 'hides': return `${who} hides${at}`;
     case 'comes out': return `${who} comes out after ${s} s`;
+    case 'loads': return `${who} has loaded the musket${at}`;
+    case 'fires': return `${who} fires the musket${at}`;
+    case 'lights': return `${them} lights a powder keg${at}`;
+    case 'blast': return `a powder keg goes off${at}`;
     case 'snared': return `${who} steps into a snare${at}`;
     case 'taken': return `the totem takes ${who}${at}`;
     case 'disguised': return `${who} puts on another face${at}`;
@@ -124,13 +131,14 @@ function say(match, e) {
     case 'trick': return `${who} uses ${{ fisherman: 'the hook', clown: 'a joke', hermit: 'a snare', boo: 'a scare', whisper: 'a whisper' }[item] ?? 'a trick'}${at}`;
     case 'asked': return `the totem makes ${who} an offer`;
     case 'signed': return `${who} signs`;
+    case 'refuses': return `${who} does not sign`;
     case 'moon': return 'the blood moon rises';
     case 'engine': return 'the engine runs, the boat waits';
     case 'lost': return `${who} is gone, the computer plays on`;
     case 'returned': return `${who} is back`;
     case 'runs it now': return `${who} runs the match from here`;
     case 'runs it no more': return `${who} hands the match over`;
-    case 'leave': return `${who} LEAVES ${e.how === 'closed' ? 'by closing the page' : 'by the menu'}, ${{ down: 'lying on the ground', dead: 'dead', away: 'already safe', hiding: 'in a hiding place', waiting: 'while everybody waited for somebody', beginning: 'before it began', searching: `with nothing near for ${s} s`, hunting: 'hunting', playing: 'in the middle of it' }[e.state] ?? 'who knows how'}`;
+    case 'leave': return `${who} LEAVES ${e.how === 'closed' ? 'by closing the page' : 'by the menu'}, ${{ down: `lying on the ground${long}`, dead: `dead${long}`, away: 'already safe', hiding: 'in a hiding place', waiting: 'while everybody waited for somebody', beginning: 'before it began', searching: `with nothing near for ${s} s`, hunting: 'hunting', playing: 'in the middle of it' }[e.state] ?? 'who knows how'}`;
     case 'end': return `the end: ${outcome(match)}`;
     default: return `${who}: ${plain(e.what, 24)}${at}`;
   }
@@ -250,6 +258,7 @@ export function sumsOf(matches, visits) {
     `minute in which they left: ${count(left.map((e) => String(Math.floor(e.m / 60))))}`,
     `another match right after: ${count(matches.flatMap((m) => m.parts.map((p) => `round ${num(p.about.round)}:`)))}`,
     `locks and parts given up: ${count(matches.flatMap(givenUp).map((e) => plain(e.item, 20)))}`,
+    `matches with it: ${count(matches.flatMap((m) => [m.about.twist && `night of ${plain(m.about.twist, 12)}`, ...['fires', 'lights', 'solves', 'breaks', 'asked', 'signed'].filter((w) => m.events.some((e) => e.what === w))]).filter(Boolean))}`,
     `nothing to do: ${people.length ? percent(people.reduce((a, s) => a + num(s.dull), 0), people.reduce((a, s) => a + num(s.up), 0)) : 'none'} of the time people were up`,
     `slowest devices: ${slow.slice(0, 5).map((v) => `${v.fps} pictures a second on ${v.card}`).join('; ') || 'none'}`,
   ].map((l) => plain(l, 900)).join('\n');
