@@ -536,6 +536,7 @@ export class Game {
       if (playing && p.status === 'down' && input.tapUse) this.patchUp(p);
       if (playing && p.status === 'ghost' && (input.act || input.feed)) this.boo(p);
       p.hold = 0;
+      this.eager.delete(p.id);
       if (p.grip >= 0) this.letGo(p, input, false);
     }
     this.emotes.press(p, input, this.world.time);
@@ -746,6 +747,7 @@ export class Game {
       return;
     }
     if (p.hiding >= 0) {
+      this.eager.delete(p.id);
       if (input.tapUse || jumped) this.unhide(p);
       return;
     }

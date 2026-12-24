@@ -107,6 +107,33 @@ describe('hiding', () => {
     expect(a.hp).toBe(2);
   });
 
+  it('a click from before does not strike by itself when you come out, or get up again', () => {
+    const game = started();
+    const a = game.world.players[1];
+    beside(a, lonely(game));
+    const twice = () => {
+      tap(game, 1, { act: true });
+      run(game, 0.27);
+      // The arm is not ready yet, so this one waits.
+      tap(game, 1, { act: true });
+    };
+    twice();
+    tap(game, 1, { tapUse: true });
+    expect(a.hiding).toBeGreaterThanOrEqual(0);
+    run(game, 3);
+    let swings = a.swings;
+    tap(game, 1, { tapUse: true });
+    run(game, 0.5);
+    expect([a.hiding, a.swings]).toEqual([-1, swings]);
+    twice();
+    Object.assign(a, { status: 'down', hp: 0, bleed: BLEED_TIME });
+    run(game, 3);
+    swings = a.swings;
+    Object.assign(a, { status: 'up', hp: 1 });
+    run(game, 0.5);
+    expect(a.swings).toBe(swings);
+  });
+
   it('nobody hides with their arms full', () => {
     const game = started();
     const a = game.world.players[1];
