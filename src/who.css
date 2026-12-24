@@ -53,7 +53,7 @@
 .fingers .lesson-sign { padding: 6px 17px 11px; font-size: 21px; border-image-width: 15px 20px 18px 20px; }
 
 /* What you pass for right now, beside your trick, and what ends it. */
-#as { position: absolute; left: calc(var(--edge) + 104px); bottom: max(22px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; min-height: 66px; font: 400 25px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#as { position: absolute; left: calc(var(--edge) + 104px); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 20px); display: flex; align-items: center; gap: 12px; min-height: 66px; font: 400 25px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #as:empty { display: none; }
 #as > i { display: block; box-sizing: border-box; width: 60px; height: 60px; padding: 11px; border-radius: 50%; background: #3a221ef2; box-shadow: 0 0 0 3px #b7dd8b, 0 0 0 5.500px var(--ui-edge); color: #dcefc0; }
 #as small { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 20px; opacity: 0.9; }
