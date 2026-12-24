@@ -200,6 +200,24 @@ describe('at any moment', () => {
     expect(steal('traitor')).toBe(steal('survivor'));
   });
 
+  it('nobody wears a mark that only a traitor can get', () => {
+    // Both deeds done leaves 3. Loyal people come to 2 at most, by carrying the totem.
+    const mark = (role: 'traitor' | 'survivor', as: number) => {
+      const game = new Game(people(5), 3, 7);
+      Object.assign(game.world, { phase: 'play' });
+      Object.assign(game.world.players[1], { role, mark: as });
+      const guest = unpackFrame(packFrame(game.world, 2), packInfo(game.world)).players[1].mark;
+      const host = new HostSession(game, new Map(), 2, 0, () => undefined);
+      host.frame(1);
+      const own = host.world.players[1].mark;
+      host.end();
+      return [guest, own];
+    };
+    expect(mark('traitor', 3)).toEqual(mark('survivor', 2));
+    // The flare is meant to be seen by all.
+    expect(mark('traitor', 4)).toEqual([4, 4]);
+  });
+
   it('the host\'s own screen keeps the numbers nobody may see', () => {
     const { world } = new Game(people(4), 3, 7);
     const shown = [[19, 30], [40, 60]].map((pair) => pair.map((belly) => {

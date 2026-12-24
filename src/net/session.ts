@@ -13,7 +13,7 @@ import type { Tape } from '../reel/tape';
 import { skip } from '../sim/show';
 import { saveGame, type Saved } from '../sim/save';
 import {
-  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, writeKeys, writeSnap,
+  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, visibleMark, writeKeys, writeSnap,
   type Frame, type Info, type Numbered, type PackedInput, type Shared,
 } from './wire';
 
@@ -422,6 +422,7 @@ export class HostSession implements Session {
       const b = this.before[i];
       // The host's own screen must not give the traitor away either.
       if (p.role === 'traitor' && i !== this.me && real.phase !== 'over') out.role = 'survivor';
+      if (i !== this.me && real.phase !== 'over') out.mark = visibleMark(p.mark);
       // Nor whom the totem is talking to.
       if (i !== this.me) out.deal = out.dealTime = out.grace = 0;
       if (!b || far(b, p)) return;

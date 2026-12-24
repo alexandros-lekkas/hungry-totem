@@ -76,6 +76,9 @@ export function visibleRole(p: Player, viewer: Player | undefined, over: boolean
   return 'survivor';
 }
 
+/** Both deeds done leave a brighter mark than any loyal person can get: it would be proof. Others see it as the one below. */
+export const visibleMark = (mark: number) => (mark === 3 ? 2 : mark);
+
 /** Blanks what nobody may see and blurs what is only shown roughly, for the host's own screen. */
 export function hideSecrets(world: World): void {
   const row = world as Row;
@@ -145,7 +148,7 @@ export function packCommon(world: World): Frame {
 
 function packPlayer(out: number[], p: Player, role: Role, isMine: boolean): void {
   // Which way a body lies matters only when it is limp or carried.
-  pack(out, COLUMNS.players, { ...p, role, q: p.limp > 0 || p.heldBy >= 0 ? p.q : UPRIGHT }, isMine);
+  pack(out, COLUMNS.players, { ...p, role, mark: isMine ? p.mark : visibleMark(p.mark), q: p.limp > 0 || p.heldBy >= 0 ? p.q : UPRIGHT }, isMine);
 }
 
 /** What one player may know at this moment: what everybody may, and all about themselves. Frames share lists, so never change one. */
