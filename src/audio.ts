@@ -10,7 +10,8 @@ import { Score } from './audio/score';
 import { TWISTS } from './audio/nights';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
-import { BOAT, clamp, dist, type Vec2 } from './sim/island';
+import { BOAT, LOCKS, clamp, dist, type Vec2 } from './sim/island';
+import { worksAt, gateAt, inVain } from './sim/vaults';
 import { PLAIN } from './render/quality';
 import { GunSound } from './audio/musket';
 
@@ -501,6 +502,15 @@ export class Sound {
         if (!this.pulls) { mix.hush(/^moon/, 0.6); mix.duck(0.6, 0.5); }
         // After a few you know. It stays under whoever speaks.
         mix.play('crank', { at: BOAT, take: Math.min(3, Math.floor(world.engine * 4)), gain: (this.pulls % 2 ? 0.6 : 0.85) * (1 - 0.35 * clamp((this.pulls - 3) / 4, 0, 1)) * (this.speech && !this.speech.over ? 0.6 : 1), rate: (0.85 + world.engine * 0.35) * (0.97 + Math.random() * 0.06) }); break;
+      case 'bars': {
+        const i = LOCKS.findIndex((l) => dist(l, e) < 9);
+        const v = world.vaults?.[i];
+        if (!v || !inVain(v) || dist(gateAt(LOCKS[i]), e) > 0.5) { mix.play('bars', { at }); break; }
+        // It does not give at all: short and dull, and a moment later the drums rattle.
+        mix.play('bars', { at, gain: 0.5, rate: 0.6 });
+        mix.play('drum', { at: worksAt(LOCKS[i]), gain: 1.4, wait: 0.13 });
+        break;
+      }
       case 'clang':
         // Blow after blow the lock gives a little: higher each time, every other one lighter, and the chain begins to move.
         this.blows = mix.now - this.clangAt < 1.2 ? this.blows + 1 : 0;

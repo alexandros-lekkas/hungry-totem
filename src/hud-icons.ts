@@ -63,6 +63,8 @@ const DRAWN = {
 
 const FLAT = {
   turn: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
+  wind: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
+  push: '<path d="M10 36h28" stroke-width="5"/><path d="M24 8v17M16 18l8 8 8-8" stroke-width="5"/>',
   smudge: '<path d="M10 11c9-6 13 5 22-1M8 22c10-6 15 6 28 0M13 33c8-5 12 4 20 0" stroke-width="6.500"/><path d="M36 22v13M20 33v9" stroke-width="4"/>',
   pull: '<path d="M8 9h32M12 9c-1 10 1 17 0 25 8-5 14 4 24-1-1-8 1-15 0-24" /><path d="M24 17v17M17.500 28L24 35l6.500-7" stroke-width="4.400"/>',
   take: '<path d="M15 27V13a3 3 0 0 1 6 0v9-13a3 3 0 0 1 6 0v13-10a3 3 0 0 1 6 0v11-6a3 3 0 0 1 6 0v12c0 8-5 14-13 14-7 0-9-3-12-8l-6-9c-2-4 3-6 5-4z" fill="currentColor" stroke-width="1"/>',

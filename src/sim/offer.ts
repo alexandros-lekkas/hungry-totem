@@ -12,7 +12,7 @@ import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './mov
 import { lineHolds } from './gimmick';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
-import { SMEAR, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, touchFor } from './vaults';
+import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
 import { crateFor, type Drop } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
 
@@ -99,6 +99,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const touch = touchFor(world, p);
     if (touch) {
       const l = LOCKS[touch.vault];
+      if (touch.do === 'push') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.place }, at: { ...plateAt(l, touch.place), y: l.y + 1.5 }, does: 'push', text: 'Push' };
+      if (touch.do === 'wind') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + 6 }, at: { ...projectorAt(l), y: l.y + 0.8 }, does: 'wind', hold: true, share: Math.max(0, Math.min(1, ((world.vaults![touch.vault].lit ?? 0) - world.time) / WOUND)), text: 'Hold to crank' };
       const on = { kind: 'vault', id: touch.vault * 10 + (touch.do === 'turn' ? touch.drum : touch.do === 'pull' ? 3 + touch.cover : 6) } as const;
       if (touch.do === 'turn') return { key: 'E', on, at: { ...drumAt(l, touch.drum), y: l.y + 1.72 }, does: 'turn', text: 'Turn' };
       if (touch.do === 'pull') return { key: 'E', on, at: coverAt(l, touch.cover), does: 'pull', lesson: 'cover', text: 'Pull it off' };

@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
-/** --escape: with the locked house on them (withLock in island.ts). */
-const locked = args.includes('--escape') ? 2 ** 32 : 0;
+/** --escape [slides]: with the locked house on them, wheels or slides (withLock in island.ts). */
+const locked = args.includes('--escape') ? (opt('escape') === 'slides' ? 2 : 1) * 2 ** 32 : 0;
 const dir = mkdtempSync(join(tmpdir(), 'islands-'));
 const bundle = (format, ...more) => {
   const out = join(dir, `${format}.${format === 'esm' ? 'mjs' : 'js'}`);
@@ -45,10 +45,10 @@ if (args[0] === 'sheet') {
   await browser.close();
 } else if (args[0] === 'check') {
   const { check } = await inNode();
-  const [count, deep] = [Number(opt('count', 300)), Number(opt('deep', 60))];
+  const [from, count, deep] = [Number(opt('from', 0)), Number(opt('count', 300)), Number(opt('deep', 60))];
   const all = {};
   let failed = 0;
-  for (let i = 0; i < count; i++) {
+  for (let i = from; i < from + count; i++) {
     const map = (i < 100 ? i : i * 7919 + 1) + locked;
     const players = 2 + (i % 7);
     const { bad, stats } = check(map, players, i < deep);

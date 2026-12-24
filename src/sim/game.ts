@@ -129,7 +129,7 @@ export type SoundName =
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
   | 'rattle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
-  | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack'
+  | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
   | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
 
 export type Phase = 'reveal' | 'play' | 'over';
@@ -414,8 +414,7 @@ export class Game {
     const items: Item[] = [];
     const add = (kind: ItemKind, place: Vec2, reach: number) => {
       const s = this.spotNear(place, reach);
-      // On an island with a cage the can needs no chain.
-      items.push({ ...this.thing(kind, s, items.length), stuck: kind === 'fuel can' && !LOCKS.length ? LOCK : kind === 'propeller' ? JAM : 0 });
+      items.push({ ...this.thing(kind, s, items.length), stuck: kind === 'fuel can' ? LOCK : kind === 'propeller' ? JAM : 0 });
     };
     // Worth a trip, but not to the other end of the island and back.
     const out = PLACES.filter((p) => p !== DOCK && p !== CAMP && dist(p, DOCK) > 60).sort((a, b) => dist(a, DOCK) - dist(b, DOCK));

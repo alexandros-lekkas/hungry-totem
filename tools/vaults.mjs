@@ -1,5 +1,5 @@
 /**
- * Pictures of the house with the cage, through your own eyes: ~/.local/share/totem-climb/gpu-turn node tools/vaults.mjs --out dir [--dist dir] [--map 7] [names]
+ * Pictures of the house with the cage, through your own eyes: ~/.local/share/totem-climb/gpu-turn node tools/vaults.mjs --out dir [--dist dir] [--map 7] [--kind slides] [names]
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -45,6 +45,22 @@ const SCENES = {
   boards: ['', [3.2, -1.6], [4.5, -2.2, 0.05]],
   broken: ['v.broken = v.open = true; v.since = w.time;', [2.2, 1.6], [2.6, -1.5, 0.08]],
 };
+/** The post office: the same with a map and a projector. */
+const SLIDES = {
+  s_outside: ['', [1.5, 10.5], [0, 0, -0.05]],
+  s_door: ['', [1.2, 3.1], [1, -1, 0.1]],
+  s_map: ['', [0.7, 0.35], [0.7, -1, 0.14]],
+  s_hand0: ['', [0.7, 0.2], [-0.2, -0.94, 0.14]],
+  s_hand5: ['', [0.7, 0.2], [1.6, -0.94, 0.14]],
+  s_through: ['v.lit = w.time + 60;', [0.4, 2.2], [-3, 1.6, 0.1]],
+  s_dark: ['', [-1.6, 0.9], [-3.1, -1.2, 0.15]],
+  ...Object.fromEntries(['ligo', 'rio', 'henge', 'athens', 'agra', 'fuji'].map((n, k) => [`s_${n}`, [`v.lit = w.time + 60; v.answer = [${k}, ${(k + 1) % 6}, ${(k + 2) % 6}];`, [-1.8, -1.2], [-3.1, -1.2, 0.05]]])),
+  s_wrong: ['v.got = 1; v.dead = w.time + 60; v.push = [3, w.time];', [0.95, 0.5], [0.95, -1, 0.05]],
+  s_open: ['v.got = 3; v.open = true; v.since = w.time;', [2, 1.8], [2.2, -1.5, 0.05]],
+};
+const slides = opt('kind') === 'slides';
+if (slides) for (const k of Object.keys(SCENES)) delete SCENES[k];
+Object.assign(SCENES, slides ? SLIDES : {});
 let dist = opt('dist');
 let temp;
 if (!dist) {
@@ -62,7 +78,7 @@ page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));
 page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
 const files = [];
 try {
-  await page.goto(`${url}/?test&escape&map=${opt('map', '7')}&seed=${opt('seed', '3')}`);
+  await page.goto(`${url}/?test&escape=${slides ? 'slides' : 'wheels'}&map=${opt('map', '7')}&seed=${opt('seed', '3')}`);
   await page.waitForFunction(() => window.game);
   await page.waitForTimeout(1000);
   await page.click('#practice');

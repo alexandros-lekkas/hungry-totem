@@ -7,14 +7,10 @@ import { LOCKS, dist, type Vec2 } from './island';
 import { angleBetween } from './move';
 import { angleTo, type Body } from './botbody';
 import type { Bots } from './bots';
-import { BOARDS, COVERS, DRUMS, fromHouse, inCage, inHouse, type Lock } from './vaulthouse';
-import { boardsAt, coverAt, drumAt, fits, isPerson, shut, type Vault } from './vaults';
+import { BOARD, BOARDS, COVERS, DRUMS, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
+import { boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, worksAt, type Vault } from './vaults';
 
 type Known = Map<number, Vec2 & { y: number }>;
-/** Out of the way of drums, gate and covers, and of whoever looks over a shoulder at them. The last one is behind the house. */
-const ASIDE = [[-3.75, -2.45], [4, 1.7], [-2, -5.4]] as const;
-/** Beside the front door. */
-const PORCH = [3.3, 5] as const;
 /** How long the person has to be first at the part, once the gate is up. */
 const YOURS = 15;
 
@@ -28,6 +24,8 @@ export class Cracker {
   /** Until when it waits outside, and from when on it comes back. */
   private wait = 0;
   private back = 0;
+  /** It has been inside. */
+  private been = false;
   private order: number[];
   private readonly quick: number;
 
@@ -43,7 +41,7 @@ export class Cracker {
   /** Behind a gate that has come down. */
   trapped(): number {
     const { vaults } = this.bots.game.world;
-    return vaults?.findIndex((v, i) => shut(v) && LOCKS[i] && dist(LOCKS[i], this.p) < 9 && inCage(LOCKS[i], this.p)) ?? -1;
+    return vaults?.findIndex((v, i) => shut(v) && LOCKS[i] && dist(LOCKS[i], this.p) < LOCKS[i].r && inCage(LOCKS[i], this.p)) ?? -1;
   }
 
   /** Out through the boards. */
@@ -54,11 +52,11 @@ export class Cracker {
     const o = body.orders;
     const at = boardsAt(l);
     if (v.boards <= 0) {
-      o.to = fromHouse(l, BOARDS.x + 2.4, BOARDS.z);
+      o.to = fromHouse(l.cage, BOARDS.x + 2.4, BOARDS.z);
       o.stop = 0.7;
       return;
     }
-    const stand = fromHouse(l, BOARDS.x - 1, BOARDS.z + 0.65);
+    const stand = fromHouse(l.cage, BOARDS.x - 1, BOARDS.z + 0.65);
     if (dist(p, at) > 1.6) {
       o.to = stand;
       o.stop = 0.35;
@@ -87,7 +85,7 @@ export class Cracker {
   }
 
   private person(l: Lock): Player | undefined {
-    return this.bots.game.world.players.find((q) => q !== this.p && isPerson(q) && q.status === 'up' && dist(q, l) < 9 && inHouse(l, q));
+    return this.bots.game.world.players.find((q) => q !== this.p && isPerson(q) && q.status === 'up' && dist(q, l) < l.r && inHouse(l, q));
   }
 
   /** Whoever opened the gate gets the first go at what is behind it. */
@@ -102,7 +100,7 @@ export class Cracker {
   aside(): boolean {
     const { bots, p } = this;
     const { world, vaults } = bots.game;
-    const i = world.vaults?.findIndex((_, n) => LOCKS[n] && dist(LOCKS[n], p) < 9 && inHouse(LOCKS[n], p)) ?? -1;
+    const i = world.vaults?.findIndex((_, n) => LOCKS[n] && dist(LOCKS[n], p) < LOCKS[n].r && inHouse(LOCKS[n], p)) ?? -1;
     if (i < 0 || p.carry >= 0) return false;
     const [v, l] = [world.vaults![i], LOCKS[i]];
     const person = this.person(l);
@@ -125,8 +123,10 @@ export class Cracker {
     if (p.carry >= 0) o.press.push('drop');
     const person = this.person(l);
     if (!bots.game.vaults.mayHelp(i)) return person ? this.keepCompany(l, v, person) : this.linger(l);
-    if (!inHouse(l, p)) {
-      o.to = fromHouse(l, 0.6, 0.6);
+    // Only at first: the way from room to room may lead round outside.
+    this.been ||= inHouse(l, p);
+    if (!this.been) {
+      o.to = fromHouse(l.works, 0.6, 0.6);
       o.stop = 1;
       o.run = dist(p, l) > 15 && p.stamina > 45;
       return true;
@@ -135,6 +135,7 @@ export class Cracker {
       body.halt();
       return true;
     }
+    if (l.kind === 'slides') return this.slides(l, v);
     if (!this.belief) return this.search(l, v);
     return this.turn(l, v);
   }
@@ -143,7 +144,7 @@ export class Cracker {
   private linger(l: Lock): boolean {
     const { p, body, bots } = this;
     const o = body.orders;
-    const to = fromHouse(l, PORCH[0], PORCH[1]);
+    const to = fromHouse(l, l.porch.x, l.porch.z);
     o.to = to;
     o.stop = 0.8;
     o.run = dist(p, l) > 18 && p.stamina > 45;
@@ -163,20 +164,20 @@ export class Cracker {
   private keepCompany(l: Lock, v: Vault, person: Player): boolean {
     const { p, body, bots } = this;
     const o = body.orders;
-    const place = bots.game.world.players.filter((q) => q.bot && q.id < p.id && q.status === 'up' && dist(q, l) < 9 && inHouse(l, q)).length;
-    const [x, z] = ASIDE[Math.min(place, ASIDE.length - 1)];
+    const place = bots.game.world.players.filter((q) => q.bot && q.id < p.id && q.status === 'up' && dist(q, l) < l.r && inHouse(l, q)).length;
+    const { x, z } = l.aside[Math.min(place, l.aside.length - 1)];
     const to = fromHouse(l, x, z);
     o.to = to;
     o.stop = 0.35;
     if (dist(p, to) > 0.55) return true;
     body.halt();
     const at = Math.floor(this.now / 4 + p.id) % 3;
-    o.look = at === 0 ? angleTo(p, person) : at === 1 ? angleTo(p, drumAt(l, 1)) : angleTo(p, coverAt(l, v.off[v.under] ? v.under : this.order[0]));
+    o.look = at === 0 ? angleTo(p, person) : at === 1 ? angleTo(p, worksAt(l)) : angleTo(p, l.kind === 'slides' ? projectorAt(l) : coverAt(l, v.off[v.under] ? v.under : this.order[0]));
     if (!p.lantern && bots.chance(0.1)) o.press.push('lantern');
     return true;
   }
 
-  private goTo(l: Lock, x: number, z: number, look: Vec2, stop = 0.4): boolean {
+  private goTo(l: Frame, x: number, z: number, look: Vec2, stop = 0.4): boolean {
     const { p, body } = this;
     const o = body.orders;
     const to = fromHouse(l, x, z);
@@ -196,7 +197,7 @@ export class Cracker {
     const k = seen ? v.under : this.order.find((c) => !v.off[c]) ?? v.under;
     const c = COVERS[k];
     const out = 1.15;
-    if (!this.goTo(l, c.x + Math.sin(c.out) * out, c.z + Math.cos(c.out) * out, coverAt(l, k))) {
+    if (!this.goTo(l.covers[k], c.x + Math.sin(c.out) * out, c.z + Math.cos(c.out) * out, coverAt(l, k))) {
       this.look = 0;
       return true;
     }
@@ -222,6 +223,39 @@ export class Cracker {
     return true;
   }
 
+  /** What it takes the picture for, and which one that was. */
+  private place?: [which: number, place: number];
+  /** Alone: crank, look, run round the house to the map, push, and back. */
+  private slides(l: Lock, v: Vault): boolean {
+    const { bots } = this;
+    const o = this.body.orders;
+    const { got = 0 } = v;
+    o.use = false;
+    if (v.helps) this.place = [got, v.answer[got]];
+    o.run = this.p.stamina > 25;
+    if (this.place?.[0] !== got || !out(v, this.now)) {
+      if (!this.goTo(l.lamp, PROJECTOR.x + 1.15, PROJECTOR.z, projectorAt(l), 0.3)) {
+        this.look = 0;
+        return true;
+      }
+      o.use = true;
+      this.look ||= this.now + (1.6 + bots.rng() * 1.6) * this.quick;
+      if (this.now < this.look) return true;
+      this.look = 0;
+      this.place = [got, bots.chance(0.1) ? Math.floor(bots.rng() * PLACES_ON_MAP) : v.answer[got]];
+      return true;
+    }
+    const k = this.place[1];
+    if (!this.goTo(l.works, plateX(k), BOARD.z + 1.05, plateAt(l, k), 0.2) || this.now < this.next) return true;
+    // The plates hang close together, and the wrong one costs a walk round the house.
+    if (Math.abs(angleBetween(this.p.aim, angleTo(this.p, plateAt(l, k)))) > 0.08) return true;
+    this.next = this.now + 1;
+    // Not that one? Then another look.
+    if (k !== v.answer[got]) this.place = undefined;
+    o.press.push('tapUse');
+    return true;
+  }
+
   private turn(l: Lock, v: Vault): boolean {
     const { bots } = this;
     // Once a drum that is right says so, anybody hears it.
@@ -237,7 +271,7 @@ export class Cracker {
       return true;
     }
     this.wrong = 0;
-    if (!this.goTo(l, DRUMS[k].x, DRUMS[k].z + 1.02, drumAt(l, k), 0.28)) return true;
+    if (!this.goTo(l.works, DRUMS[k].x, DRUMS[k].z + 1.02, drumAt(l, k), 0.28)) return true;
     if (this.now < this.next) return true;
     this.next = this.now + (0.45 + bots.rng() * 0.5) * this.quick;
     this.body.orders.press.push('tapUse');

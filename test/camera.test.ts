@@ -175,6 +175,30 @@ describe('what is drawn and not solid', () => {
     }
     expect(hidden / frames).toBeLessThan(0.003);
   });
+  it.each([['an upright phone', 390 / 844], ['a computer', 16 / 9]])('shows the chained can past your body, on %s', (_, wide) => {
+    const rng = makeRng(5), [low, tall] = [[0.2, 0.6], [0.4, 1, 1.6]];
+    const free = (x: number, y: number, z: number, room: number, at: number[]) => landHeight(x, z) > 0.4 && at.every((h) => solidsAt(x, z).every((o) => gap(o, x, y + h, z) > room));
+    let seen = 0;
+    for (let i = 0; i < 20000 && seen < 60; i++) {
+      const o = BLOCKS[Math.floor(rng() * BLOCKS.length)], yaw = rng() * 6.28, far = 0.8 + rng();
+      const [x, z] = [o.x + (rng() - 0.5) * 5, o.z + (rng() - 0.5) * 5], y = floorAt(x, z, landHeight(x, z) + 0.2, 0.3).y;
+      const [cx, cz] = [x + Math.sin(yaw) * far, z + Math.cos(yaw) * far], cy = floorAt(cx, cz, y + 0.3, 0.3).y;
+      if (Math.abs(cy - y) > 0.4 || !free(x, y, z, 0.35, tall) || !free(cx, cy, cz, 0.25, low) || !free((x + cx) / 2, y, (z + cz) / 2, 0.05, low)) continue;
+      seen++;
+      const cam = new THREE.PerspectiveCamera(60, wide, 0.06, 150), eye = new Eye(cam), me = stand(x, z, y);
+      for (let k = 0; k < 75; k++) {
+        eye.regard = k > 9 ? { x: cx, y: cy + 0.35, z: cz, low: true } : undefined;
+        eye.update({ players: [me] } as unknown as World, 0, { yaw, pitch: 0.05, first: false }, undefined, 0, 1 / 30, k / 30);
+      }
+      const c = cam.position, can = new THREE.Vector3(cx, cy + 0.35, cz);
+      for (const q of solidsAt(c.x, c.z)) expect(gap(q, c.x, c.y, c.z)).toBeGreaterThan(0.08);
+      for (let k = 0; k < 1; k += 0.05) if (!eye.hidesMe(me) && c.y + (can.y - c.y) * k < y + 1.8) expect(Math.hypot(c.x + (cx - c.x) * k - x, c.z + (cz - c.z) * k - z)).toBeGreaterThan(0.4);
+      cam.updateMatrixWorld();
+      can.project(cam);
+      expect(Math.max(Math.abs(can.x), Math.abs(can.y))).toBeLessThan(0.75);
+    }
+    expect(seen).toBe(60);
+  });
   it('keeps clear of a lamp it goes past', () => {
     const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150), eye = new Eye(cam);
     let frames = 0, close = 0;

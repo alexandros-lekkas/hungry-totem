@@ -11,6 +11,7 @@ import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
 import { ownOffer, victim } from './sim/offer';
 import { thumbOffer } from './thumb';
+import { atWorks } from './sim/vaults';
 import { CONFESS_TIME, listener } from './sim/weight';
 import { SIGN_NAMES, icon as sign, type IconName } from './ui';
 
@@ -84,6 +85,8 @@ export class Touch {
   private calmUntil = 0;
   private awake?: WakeLockSentinel;
   private playing = false;
+  /** Before a lock the buttons make room for it. */
+  private aside = false;
   /** Still waiting for full screen. */
   private small = false;
   private last?: { hp: number; status: string; snared: boolean; hurt: number; hold: number };
@@ -368,6 +371,8 @@ export class Touch {
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);
+    const aside = up && mayAct && atWorks(p, this.aside ? 2.5 : 2.1);
+    if (aside !== this.aside) this.box.classList.toggle('aside', (this.aside = aside));
     hide(this.base, p.hiding >= 0 || p.status === 'escaped');
     // Red before it runs out, not only after.
     this.base.classList.toggle('tired', p.tired || p.stamina < 30);

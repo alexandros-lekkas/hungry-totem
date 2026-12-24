@@ -2,12 +2,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Game, IN_BOAT, TICK, idleInput, type Input, type Player } from '../src/sim/game';
 import { begun, nextIsland } from '../src/nights';
 import { Bots } from '../src/sim/bots';
-import { BOAT, LOCKS, buildIsland, clearLine, dist, isBlocked, sizeFor, withLock } from '../src/sim/island';
+import { BOAT, LOCKS, buildIsland, clearLine, dist, houseOf, isBlocked, lockOf, sizeFor, withLock } from '../src/sim/island';
 import { NIGHT_MAP, NIGHT_SIZE } from '../src/sim/firstnight';
 import { mainOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
-import { FORCE, HELP, SIGNS, coverAt, drumAt, firstVaults, gateAt, planOf, type Vault } from '../src/sim/vaults';
+import { FORCE, HELP, SIGNS, coverAt, drumAt, firstVaults, gateAt, inVain, planOf, type Vault } from '../src/sim/vaults';
 import { BOARDS, COVERS, DRUMS, GATE, fromHouse, inCage, toHouse } from '../src/sim/vaulthouse';
 
 beforeAll(() => physicsReady);
@@ -133,7 +133,7 @@ describe('the house with the cage', () => {
     const { game, world, v, me, put, run, press, l } = begin(5);
     put(me, GATE.x, GATE.z + 0.9, gateAt(l));
     const blows = (seconds: number, ids = [0]) => { for (let t = 0; t < seconds; t += TICK) { for (const p of world.players) game.drive(p, { ...idleInput(p.aim), act: ids.includes(p.id) }); game.step(); } };
-    blows(100);
+    blows(HELP - 2);
     expect([v.broken, v.bent, v.helps]).toEqual([false, 0, false]);
     put(me, DRUMS[1].x, DRUMS[1].z + 1, drumAt(l, 1));
     press(0, 'tapUse');
@@ -150,6 +150,33 @@ describe('the house with the cage', () => {
     expect(game.events.some((e) => e.type === 'ping' && e.why === 'reveal')).toBe(true);
   });
 
+  it('stands still under blows that get nowhere, and bends a little with every one that counts', () => {
+    const { v, me, put, press, l } = begin(5);
+    put(me, GATE.x, GATE.z + 0.9, gateAt(l));
+    press(0, 'act', 0.5);
+    expect([v.bent, inVain(v)]).toEqual([0, true]);
+    v.helps = true;
+    let was = 0;
+    for (let i = 0; i < 6; i++) {
+      press(0, 'act', 0.5);
+      expect(v.bent).toBeGreaterThan(was);
+      was = v.bent;
+    }
+    expect(was).toBeLessThan(1);
+  });
+
+  it('lets in whoever only ever hits it, and not before HELP and FORCE are over', () => {
+    const { game, world, v, me, put, l } = begin(5);
+    put(me, GATE.x, GATE.z + 0.9, gateAt(l));
+    const from = world.time;
+    while (!v.broken && world.time - from < 200) {
+      for (const p of world.players) game.drive(p, { ...idleInput(p.aim), act: p === me });
+      game.step();
+    }
+    expect(world.time - from).toBeGreaterThan(HELP + FORCE - 3);
+    expect(world.time - from).toBeLessThan(HELP + FORCE + 12);
+  });
+
   it('is no safe place from the killer: five blows and the gate is gone', () => {
     const { world, l, v, me, put, run } = begin(9);
     const killer = world.players[1];
@@ -162,6 +189,15 @@ describe('the house with the cage', () => {
     expect(me.hp).toBe(hp);
     run(2.6, { 1: { act: true } });
     expect(v.broken).toBe(true);
+  });
+
+  it('is left alone by the killer while nobody is behind it', () => {
+    const { world, l, v, me, put, run } = begin(9);
+    world.killerWait = 0;
+    put(me, -3, 2);
+    put(world.players[1], GATE.x, GATE.z + 0.9, gateAt(l));
+    run(8, { 1: { act: true } });
+    expect([v.broken, v.bent]).toEqual([false, 0]);
   });
 
   it('lets the killer walk in and out once it is open', () => {
@@ -213,22 +249,35 @@ describe('the house with the cage', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, s: string) => void kept.set(k, s) });
     let n = 0;
-    vi.stubGlobal('crypto', { getRandomValues: (a: Uint32Array) => a.fill((n += 7919)) });
-    let last = planOf(nextIsland());
-    const looks = new Set<string>();
-    for (let k = 0; k < 40; k++) {
-      begun({ vaults: [last as unknown as Vault] });
-      const map = nextIsland();
-      const now = planOf(map);
-      expect(now.under).not.toBe(last.under);
-      expect(now.answer).not.toEqual(last.answer);
-      looks.add(`${now.under}/${now.swap}`);
-      last = now;
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint32Array) => a.fill(Math.imul((n += 7919), 2654435761)) });
+    const last = new Map<string, ReturnType<typeof planOf>>();
+    let map = nextIsland();
+    expect(lockOf(map)).toBe('wheels');
+    const count = new Map<string, number>();
+    let before: number | undefined;
+    for (let k = 0; k < 200; k++) {
+      const [kind, now] = [lockOf(map)!, planOf(map)];
+      const same = last.get(kind);
+      // Never the same puzzle in the same building, nor the same part, twice running. And each differs from the last of its own kind.
+      if (before !== undefined) expect([lockOf(before), houseOf(before)]).not.toEqual([kind, houseOf(map)]);
+      if (before !== undefined) expect(planOf(before).part).not.toBe(now.part);
+      if (kind === 'wheels') expect(now.under).not.toBe(same?.under);
+      expect(now.answer).not.toEqual(same?.answer);
+      for (const s of [`${kind} ${houseOf(map)}`, `part ${now.part}`, ...(kind === 'wheels' ? [`${now.under}/${now.swap}`] : [])]) count.set(s, (count.get(s) ?? 0) + 1);
+      last.set(kind, now);
+      before = map;
+      begun({ map, vaults: [now as unknown as Vault] });
+      map = nextIsland();
     }
-    expect(looks.size).toBe(6);
-    vi.stubGlobal('location', { search: '' });
-    expect(nextIsland()).toBeLessThan(2 ** 32);
+    // Three houses, three parts, six ways to hide it: all of them come, and none is rare.
+    expect(count.size).toBe(12);
+    for (const [what, n] of count) expect(n, what).toBeGreaterThan(what.includes('/') ? 5 : 30);
     vi.unstubAllGlobals();
+  });
+
+  it('is on the island when the night asks for it, with the riddle it asks for', () => {
+    expect([nextIsland(), nextIsland(undefined, 'none')].map((m) => lockOf(m))).toEqual([undefined, undefined]);
+    for (const kind of ['wheels', 'slides', 'slides', 'wheels'] as const) expect(lockOf(nextIsland(undefined, kind))).toBe(kind);
   });
 
   it('turns the drum that is looked at, from wherever', () => {

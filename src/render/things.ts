@@ -3,7 +3,7 @@
  * baked into src/things by `node tools/things.mjs`. This file loads them, gives them their light and moves the totem's face.
  */
 import * as THREE from 'three';
-import type { ItemKind } from '../sim/game';
+import { LOCK, type ItemKind } from '../sim/game';
 import { makeCake } from './twists/cake';
 import type { LooseKind } from '../sim/island';
 import { PLAIN, WIND, rimmed } from './surface';
@@ -64,9 +64,37 @@ function thing(name: string): THREE.BufferGeometry {
     g.setIndex(new THREE.BufferAttribute(count > 65535 ? m.index : new Uint16Array(m.index), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
-    slim(g);
+    if (name === 'chains') takeApart(g);
+    else slim(g);
   }));
   return g;
+}
+/** What holds the fuel can: a chain, another chain, and the lock. One after the other they give way. */
+const HOLDS = [0, 1, 2].map(() => {
+  const g = new THREE.BufferGeometry();
+  g.userData.keep = true;
+  return g;
+});
+/** They are baked as one shape, one after the other: a chain that rises to the right, one that falls, and brass. */
+function takeApart(g: THREE.BufferGeometry): void {
+  const { position: p, color: c } = g.attributes;
+  let brass = p.count;
+  for (let i = p.count - 1; i >= 0; i--) if (c.getX(i) > 0.05 && c.getX(i) > c.getZ(i) * 2.5) brass = i;
+  let [sum, best, second] = [0, 0, 0];
+  for (let i = 0; i < brass; i++) {
+    const x = Math.max(-1, Math.min(1, p.getX(i) / 0.24));
+    sum += Math.abs(p.getY(i) - 0.36 + 0.1 * x) - Math.abs(p.getY(i) - 0.4 - 0.09 * x);
+    if (sum > best) [best, second] = [sum, i + 1];
+  }
+  const index = Array.from(g.index!.array);
+  const ends = [0, second, brass, p.count];
+  HOLDS.forEach((h, k) => {
+    for (const [name, a] of Object.entries(g.attributes)) h.setAttribute(name, a);
+    h.setIndex(new THREE.BufferAttribute(new Uint16Array(index.filter((_, i) => { const at = index[i - (i % 3)]; return at >= ends[k] && at < ends[k + 1]; })), 1));
+    h.boundingSphere = g.boundingSphere!.clone();
+    h.boundingBox = g.boundingBox!.clone();
+    slim(h);
+  });
 }
 for (const path of Object.keys(FILES)) thing(path.split('/').pop()!.replace('.bin', ''));
 /** Matches wait for this, so nothing is ever missing or half there. */
@@ -152,23 +180,62 @@ export const makeItem = (kind: ItemKind): THREE.Object3D => {
   if (kind === 'cake') return makeCake();
   const mesh = solid(FILE[kind]);
   if (kind === 'fuel can' || kind === 'propeller') {
-    const holds = solid(kind === 'propeller' ? 'wedge' : 'chains');
+    const holds = kind === 'propeller' ? solid('wedge') : new THREE.Group();
+    if (kind === 'fuel can') holds.add(...HOLDS.map((g) => {
+      const part = new THREE.Mesh(g, stuff);
+      thrifty(part);
+      part.castShadow = part.receiveShadow = true;
+      return part;
+    }));
     holds.visible = false;
     mesh.add(holds);
   }
   if (kind === 'musket') mesh.add(solid('cock'));
   return mesh;
 };
-/** Chains on the fuel can, and a log over the propeller. They rattle whenever somebody works on them. */
-export function showStuck(item: THREE.Object3D, stuck: number, time: number): void {
+/** The middle of the lock, and where it lies once it is off. */
+const LOCK_AT = new THREE.Vector3(0, 0.3, 0.255);
+const LOCK_LIES = new THREE.Vector3(0.1, 0.05, 0.46);
+/** Chains on the fuel can, and a log over the propeller. They rattle whenever somebody works on them. `lies`: nobody has it. */
+export function showStuck(item: THREE.Object3D, stuck: number, time: number, lies = true): void {
   const holds = item.children[0];
   if (!holds) return;
-  holds.visible = stuck > 0;
-  const mine = item.userData as { stuck?: number; jolt?: number };
+  const mine = item.userData as { stuck?: number; jolt?: number; fell?: number[] };
+  // What came off lies round it until somebody takes the can away.
+  if (stuck > 0) mine.fell ??= [];
+  else if (!lies) mine.fell = undefined;
+  holds.visible = stuck > 0 || (holds.children.length > 0 && !!mine.fell);
+  if (holds.children.length && holds.visible) chained(holds.children, LOCK - stuck, mine.fell!, mine.stuck === undefined, time);
   if (mine.stuck !== undefined && stuck < mine.stuck) mine.jolt = time + 0.25;
   mine.stuck = stuck;
   const left = Math.max(0, (mine.jolt ?? 0) - time) * 4;
   holds.rotation.set(Math.sin(time * 52) * 0.05 * left, Math.sin(time * 44) * 0.05 * left, 0);
+}
+
+/** Every blow loosens one of the three, and every tenth takes one off: so it is seen how far it is. */
+function chained(parts: THREE.Object3D[], blows: number, fell: number[], late: boolean, time: number): void {
+  const each = LOCK / parts.length;
+  parts.forEach((o, k) => {
+    const loose = Math.min(1, Math.max(0, blows / each - k));
+    if (loose < 1) delete fell[k];
+    else fell[k] ??= late ? -9 : time;
+    const t = loose < 1 ? 0 : Math.min(1, (time - fell[k]) / 0.4) ** 2;
+    if (k < 2) {
+      // It slips down the can, wider and more askew, and then lies round its foot.
+      const wide = 1 + 0.07 * loose + (0.2 + 0.14 * k) * t;
+      o.scale.set(wide, 1 - 0.7 * t, wide);
+      o.position.y = -0.07 * loose * (1 - t) - 0.075 * t;
+      o.rotation.set(0, 0.5 * k * t, (k ? -0.1 : 0.1) * loose * (1 - t));
+      return;
+    }
+    const tip = 0.35 * loose * (1 - t) - 1.45 * t;
+    o.rotation.set(tip, 0, 0.25 * loose * (1 - t));
+    // Turned round its own middle, not that of the can.
+    o.position.copy(LOCK_AT).applyEuler(o.rotation).negate().add(LOCK_AT);
+    o.position.x += (LOCK_LIES.x - LOCK_AT.x) * t;
+    o.position.y += (LOCK_LIES.y - LOCK_AT.y) * t;
+    o.position.z += (LOCK_LIES.z - LOCK_AT.z) * t;
+  });
 }
 
 // --- The lantern -----------------------------------------------------------------------------------------------

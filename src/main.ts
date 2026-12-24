@@ -27,7 +27,7 @@ import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
 import { Deck, askedNight, card } from './deck';
-import { begun, escaping, nextIsland, nightOver, toLearn } from './nights';
+import { begun, escaping, hardAsked, nextIsland, nightOver, toLearn, wanted } from './nights';
 import { physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
@@ -271,7 +271,7 @@ const deck = new Deck(localStorage.getItem('deck'), true);
 const anyMap = () => {
   const { house } = card(deck.tonight(toLearn() > 0));
   const asked = map();
-  return asked === undefined ? nextIsland(undefined, house ?? 'none') : house || escaping() ? withLock(asked) : asked;
+  return asked === undefined ? nextIsland(undefined, house ?? 'none') : house || escaping() ? withLock(asked, wanted() ?? house, hardAsked()) : asked;
 };
 /** How often a match has been asked for. */
 let asked = 0;

@@ -941,7 +941,7 @@ export class Lobby {
     this.deck = new Deck(saved);
     this.isle = this.islandNext();
   }
-  private islandNext = (): number => nextIsland(undefined, card(this.deck.next).house ?? 'none');
+  private islandNext = (before?: number): number => nextIsland(before, card(this.deck.next).house ?? 'none');
   /** Everybody in the room. */
   private get here(): Member[] { return [this.self, ...[...this.guests.values()].map((g) => g.member)]; }
   private get tonight() { return this.deck.tonight(this.here.some((m) => m.fresh)); }
@@ -992,7 +992,7 @@ export class Lobby {
       for (const m of this.here) if (m.fresh) m.fresh--;
     }
     const [seed] = crypto.getRandomValues(new Uint32Array(1));
-    if (!night) this.isle = this.islandNext();
+    if (!night) this.isle = this.islandNext(map);
     this.shelve(`deck ${this.code}`, this.deck.saved);
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));

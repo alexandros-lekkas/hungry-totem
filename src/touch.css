@@ -44,6 +44,12 @@
 #thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.3; }
 #thumbs .trick em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
 
+/* Before a lock they stand on the rim, one over the other, or they would cover its right end. */
+#thumbs :is(.act, .jump, .toss, .trick) { transition: scale 0.1s, right 0.2s, bottom 0.2s, width 0.2s, height 0.2s; }
+#thumbs.aside .act { --s: calc(84 * var(--u)); right: var(--r); }
+#thumbs.aside :is(.jump, .toss, .trick) { --s: calc(62 * var(--u)); right: calc(var(--r) + 11 * var(--u)); bottom: calc(var(--b) + 96 * var(--u)); }
+#thumbs.aside:has(:is(.toss, .trick):not([hidden])) .jump { opacity: 0; pointer-events: none; }
+
 /* Seldom needed: next to the map, out of the way */
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
 #thumbs .lamp { top: calc(var(--t) + 50px); }

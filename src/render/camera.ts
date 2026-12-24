@@ -117,8 +117,9 @@ function ceilings(): Solid[] {
   return boards;
 }
 
-/** With `turn`, the way its front looks, the camera goes straight before it. */
-interface Regard { x: number; y: number; z: number; turn?: number }
+/** With `turn`, the way its front looks, the camera goes straight before it. With `low` it lies at your feet, and the camera looks past you at it. */
+/** `from`: it stands there instead, with you in the picture, and looks at the thing while you look at `hand`. */
+export interface Regard { x: number; y: number; z: number; turn?: number; low?: boolean; from?: { x: number; y: number; z: number }; hand?: { x: number; z: number } }
 
 /** On a low screen your own body would take up half of it: how many times as far back, and metres higher. */
 export const FRAME = { back: 1, up: 0 };
@@ -151,7 +152,13 @@ export class Eye {
   private keeps = 0;
   /** 1 while you stand at a lock: straight before it, through nobody's cap. */
   private square = 0;
+  /** What lies at your feet is seen over this shoulder, 1 the right one, or over neither, 0, for want of room. Then you are not drawn. */
+  private flank = 1;
   private front = new THREE.Vector3();
+  /** It stands off, and your own body belongs into the picture. */
+  private apart = false;
+  /** How far down it looks from there. */
+  private level = 0;
   /** How far the picture turns there against the mouse: whoever looks at the drums from the side sees them, not what lies past them. */
   private swing = 0;
   /** Turns what is under the dot into what you aim at with your own body: added to where the mouse looks (input.ts). */
@@ -228,13 +235,14 @@ export class Eye {
   /** From outside but so close that you would look into your own head. */
   hidesMe(p: { x: number; y: number; z: number; role: string }): boolean {
     if (this.inside) return false;
-    if (this.square > 0.35) return true;
+    if (this.square > 0.35 && !this.apart && !(this.kept?.low && this.flank)) return true;
     const far = hypot(this.eye.x - p.x, this.eye.y - p.y - (p.role === 'killer' ? 1.7 : 1), this.eye.z - p.z);
     // On its way between your eyes and behind you it passes your limbs.
     const least = (p.role === 'killer' ? 1.7 : 0.95) * (this.back < 1 ? 1.5 : 1);
     // Not on and off again on the edge.
     this.near = far < (this.near ? least + 0.2 : least);
-    return this.near || (this.capped && this.back === 1);
+    // Seen from aside, a low roof over you puts the camera nowhere near you.
+    return this.near || (this.capped && this.back === 1 && !(this.apart && this.square > 0.35));
   }
 
   /** Somebody else stands where the camera is: nobody wants to see them from within. */
@@ -328,26 +336,38 @@ export class Eye {
     this.indoors = glide(this.indoors, !hides && this.ceiling(p, chest, roof, skip, 0.7) < roof ? 1 : 0, 2.2);
     this.hunted = glide(this.hunted, hides ? 0 : threat(world, p), 1.3);
     const looks = (r: Regard, far: number, ahead: number) => {
-      const [rx, rz] = [r.x - p.x, r.z - p.z];
+      const { x, z } = r.hand ?? r;
+      const [rx, rz] = [x - p.x, z - p.z];
       return !lying && !hides && hypot(rx, rz) < far && abs(r.y - p.y) < 3 && rx * sin(pose.yaw) + rz * cos(pose.yaw) > ahead * hypot(rx, rz);
     };
     if (this.regard && looks(this.regard, 2.8, 0.75)) [this.kept, this.keeps] = [this.regard, 0.8];
     else if (this.kept) { this.keeps -= dt; if (this.keeps < 0 || !looks(this.kept, 3.3, 0.45)) this.kept = undefined; }
     const { kept: held } = this;
-    this.intent = glide(this.intent, held && held.turn === undefined ? 1 : 0, 4);
-    const lock = held?.turn === undefined ? undefined : held;
-    if (lock) {
+    this.intent = glide(this.intent, held && held.turn === undefined && !held.low ? 1 : 0, 4);
+    // With him at your heels you see what is behind you, not what lies at your feet.
+    const lock = held?.turn === undefined && !(held?.low && this.hunted < 0.5) ? undefined : held;
+    if (lock) this.apart = !!lock.from;
+    else if (!this.square) this.apart = false;
+    if (lock?.low) {
+      this.beyondYou(lock, p, base, fresh || this.square < 0.01, skip);
+      if (fresh || this.square < 0.01) this.front.copy(FRONT);
+      else this.front.lerp(FRONT, ease(5, dt));
+    } else if (lock) {
       const [ox, oz] = [sin(lock.turn!), cos(lock.turn!)];
       const off = clamp((p.x - lock.x) * ox + (p.z - lock.z) * oz, 1.35, 1.55);
-      FRONT.set(lock.x + ox * off, max(lock.y + 0.3, base + 1.35), lock.z + oz * off);
+      if (lock.from) FRONT.set(lock.from.x, lock.from.y, lock.from.z);
+      else FRONT.set(lock.x + ox * off, max(lock.y + 0.3, base + 1.35), lock.z + oz * off);
       if (fresh || this.square < 0.01) this.front.copy(FRONT);
       else this.front.lerp(FRONT, ease(4, dt));
     }
     // In a cage there is room for nothing but your own eyes. A cap at the lower edge is neither the one nor the other.
     const caged = !lock && !big && !hides && !lying && LOCKS.some((l) => abs(p.y - l.y) < 1.5 && inCage(l, p));
     if (caged) this.front.lerp(FRONT.set(p.x + sin(pose.yaw) * 0.08, base + (p.pose === Pose.low ? 0.85 : 1.5), p.z + cos(pose.yaw) * 0.08), fresh || this.square < 0.01 ? 1 : ease(18, dt));
-    const swing = caged ? 0 : lock ? wrap(Math.atan2(lock.x - this.front.x, lock.z - this.front.z) - Math.atan2(lock.x - p.x, lock.z - p.z)) : this.swing;
-    this.swing = fresh || this.square < 0.01 ? swing : this.swing + wrap(swing - this.swing) * ease(8, dt);
+    // Seen from aside it holds the thing nearly still, wherever you turn: a thumb that slips must not lose it.
+    const calm = lock?.from ? 0.93 * wrap(pose.yaw - Math.atan2(lock.hand!.x - p.x, lock.hand!.z - p.z)) : 0;
+    if (lock?.from) this.level = Math.atan2(this.front.y - lock.y, hypot(lock.x - this.front.x, lock.z - this.front.z));
+    const swing = caged ? 0 : lock ? wrap(Math.atan2(lock.x - this.front.x, lock.z - this.front.z) - Math.atan2((lock.hand ?? lock).x - p.x, (lock.hand ?? lock).z - p.z) - calm) : this.swing;
+    this.swing = fresh || this.square < 0.01 ? swing : this.swing + wrap(swing - this.swing) * ease(lock?.from ? 40 * this.square : 8, dt);
     this.square = clamp(fresh ? 0 : this.square + ((lock || caged ? 1 : -1) * dt) / 0.45, 0, 1);
     let [at, prey] = [9, undefined as Player | undefined];
     if (big) for (const o of world.players) {
@@ -393,7 +413,8 @@ export class Eye {
     this.crest = fresh ? 0 : glide(this.crest, swims ? this.waves(p, base + 1.15, time) : 0, swims ? 6 : 2);
     eye.y += this.crest;
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
-    this.bow = glide(this.bow, lying || hides ? 0 : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
+    const nod = lock?.low ? Math.atan2(this.front.y - lock.y, hypot(this.front.x - lock.x, this.front.z - lock.z)) - 0.19 - 0.6 * this.cramp : 0;
+    this.bow = glide(this.bow, lying || hides ? 0 : lock?.low ? max(0, nod) : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
     // Squeezed against a wall it nods until head and shoulders are in the picture. A cap at the lower edge is nobody.
     // The killer nods to whoever stands before him.
     const [who, high] = prey ? [prey, prey.y + (prey.status === 'down' ? 0.3 : 0.8)] : [p, base + (p.pose === Pose.low ? 0.75 : 1.25)];
@@ -433,6 +454,42 @@ export class Eye {
     }
   }
 
+  /** Where what lies at your feet is seen from: over the shoulder with room, so far aside that your body is not before it. */
+  private beyondYou(r: Regard, p: Player, base: number, first: boolean, skip: Solid[]): void {
+    const [dx, dz] = [p.x - r.x, p.z - r.z];
+    const wide = Math.asin(min(0.8, 0.62 / max(0.5, hypot(dx, dz))));
+    const from = Math.atan2(dx, dz);
+    HEAD.set(p.x, base + 1.25, p.z);
+    // The shoulder it has it keeps, as long as there is any room.
+    const was = first || !this.flank ? 1 : this.flank;
+    // All of it, and if a bench stands before its foot from either side, from over your own head. Its upper half is better than nothing.
+    for (const low of [0.22, 0]) {
+      for (const way of [was, -was]) for (const far of [2.5, 2.1, 1.75]) {
+        FRONT.set(r.x + sin(from + wide * way) * far, base + 0.7 + far * 0.48, r.z + cos(from + wide * way) * far);
+        if (!this.seesFrom(FRONT, r.x, r.y - low, r.z, skip) || (low && !this.seesFrom(FRONT, r.x, r.y, r.z, skip)) || !this.seesFrom(FRONT, HEAD.x, HEAD.y, HEAD.z, skip)) continue;
+        this.flank = way;
+        return;
+      }
+      this.flank = 0;
+      FRONT.set(r.x + sin(from) * 1.4, base + 1.4, r.z + cos(from) * 1.4);
+      if (low && this.seesFrom(FRONT, r.x, r.y - low, r.z, skip)) return;
+    }
+  }
+
+  /** Room for the camera, and nothing between it and there. */
+  private seesFrom(from: THREE.Vector3, x: number, y: number, z: number, skip: Solid[]): boolean {
+    if (!this.clear(from.x, from.y, from.z, NONE)) return false;
+    const [dx, dy, dz] = [x - from.x, y - from.y, z - from.z];
+    const n = Math.ceil(hypot(dx, dy, dz) / 0.15);
+    for (let i = 0; i < n; i++) {
+      const [ax, ay, az] = [from.x + (dx * i) / n, from.y + (dy * i) / n, from.z + (dz * i) / n];
+      for (const o of near(ax, az)) if (!o.bounce && !(i && skip.includes(o)) && gapTo(o, ax, ay, az) < (i ? 0.03 : SKIN)) return false;
+      for (const o of this.panes) if (gapTo(o, ax, ay, az) < 0.03) return false;
+      for (const q of this.roofs) if (roofGap(q, ax, ay, az) < 0.03) return false;
+    }
+    return true;
+  }
+
   /** What you are in yourself, such as a barrel you hide in or the edge you climb over, is no wall. */
   private around(p: Player, y: number): Solid[] {
     const loose = p.hiding >= 0 || p.status === 'ghost' ? 0.1 : -0.05;
@@ -462,9 +519,10 @@ export class Eye {
     }
     // A cage is a small room of its own: its bars and boards are walls to the camera.
     for (const l of LOCKS) {
-      if (hypot(l.x - p.x, l.z - p.z) > 12) continue;
-      const [sn, cs] = [sin(l.turn), cos(l.turn)];
-      const at = (x: number, z: number) => [l.x + x * cs + z * sn, l.z - x * sn + z * cs, sn, cs] as const;
+      if (hypot(l.x - p.x, l.z - p.z) > l.r + 3) continue;
+      const { cage } = l;
+      const [sn, cs] = [sin(cage.turn), cos(cage.turn)];
+      const at = (x: number, z: number) => [cage.x + x * cs + z * sn, cage.z - x * sn + z * cs, sn, cs] as const;
       close(...at(BOARDS.x, BOARDS.z), true, BOARDS.w, l.y - 0.2, l.y + BOARDS.h + 0.2);
       close(...at((CAGE.left + CAGE.right) / 2, CAGE.front), false, CAGE.right - CAGE.left, l.y - 0.2, l.y + 3);
     }
@@ -747,7 +805,8 @@ export class Eye {
    */
   private aim(world: World, p: Player, pose: CameraPose, big: boolean, fresh: boolean, dt: number): void {
     const { eye, lead, back } = this;
-    if (back === 0 || p.hiding >= 0 || p.limp > 0) { lead.yaw = lead.pitch = 0; return; }
+    // Seen from aside, the dot is on the picture and the hands are on the crank.
+    if (back === 0 || p.hiding >= 0 || p.limp > 0 || (this.apart && this.square)) { lead.yaw = lead.pitch = 0; return; }
     const tilt = this.tilt + this.bow + this.duck * (1 - smooth(this.square));
     const flat = cos(tilt);
     const yaw = pose.yaw + this.swing * smooth(this.square);
@@ -768,6 +827,13 @@ export class Eye {
       if (gap < 0.05) { far = d; break; }
       d += clamp(gap, 0.12, 1.2);
     }
+    // Before a lock the dot lies on its plates or drums, not on the edge of the counter before them: from aside that would be two plates off.
+    const works = this.square > 0.5 && !this.apart && !this.kept?.low && this.kept?.turn !== undefined ? this.kept : undefined;
+    if (works) {
+      const [ox, oz] = [sin(works.turn!), cos(works.turn!)];
+      const down = -(fx * ox + fz * oz);
+      if (down > 0.2) far = clamp(((eye.x - works.x) * ox + (eye.z - works.z) * oz) / down, 0.3, 6);
+    }
     // In steps of the same share, so near things do not whip your body round.
     this.depth = fresh ? far : this.depth * (far / this.depth) ** ease(12, dt);
     const own = p.y + (big ? 2.3 : p.pose === Pose.low ? 0.8 : 1.5);
@@ -785,7 +851,7 @@ export class Eye {
     // Running widens the view a touch.
     this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
     // Upright phones show little to the sides, so they get more above and below.
-    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 : settings.fov - 12 * back) + this.rush * 4);
+    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4);
     if (abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -795,7 +861,8 @@ export class Eye {
     cam.position.copy(this.eye);
     cam.position.y -= dip * (1 - back);
     // Behind you it is still: no steps and no breath in the picture, only blows.
-    const tilt = pose.pitch + (this.tilt + this.bow + this.duck * (1 - smooth(this.square)) - pose.pitch) * back;
+    let tilt = pose.pitch + (this.tilt + this.bow + this.duck * (1 - smooth(this.square)) - pose.pitch) * back;
+    if (this.apart) tilt += (this.level - tilt) * 0.93 * smooth(this.square) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
     TURN.set(-tilt - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,

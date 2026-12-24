@@ -317,6 +317,49 @@ const CLIPS = {
       };
     },
   },
+  // The post office with two: one cranks and sees the places, a friend in the other room pushes them on the map.
+  slides: {
+    role: 'survivor', sec: 20, files: ['vaults', 'slides'],
+    setup: () => {
+      const g = window.game(), w = t.world(), l = g.locks[0], v = w.vaults[0], [me] = w.players, [pal] = crew.mates;
+      const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
+      const at = ([x, z]) => ({ x: l.x + x * c + z * s, z: l.z - x * s + z * c });
+      crew.only(me, pal);
+      w.killerWait = 600;
+      Object.assign(v, { answer: [3, 0, 5], got: 0, lit: 0, dead: 0, open: false, helps: false });
+      const plate = (k) => [0.7 + (k - 2.5) * 0.36, -0.94];
+      const put = (p, x, z, to) => { const o = at([x, z]), q = at(to); t.put(p, o.x, o.z, Math.atan2(q.x - o.x, q.z - o.z)); p.y = Math.max(p.y, l.y + 0.05); };
+      put(me, -2, -7.5, [-2, -2]);
+      put(pal, 1.2, 0.6, [0.95, -0.94]);
+      pal.lantern = me.lantern = true;
+      const play = (p, steps) => {
+        let n = 0, from = -1, yaw = p.aim, pitch = 0.05;
+        crew.cast[p.id] = (o, time) => {
+          const step = steps[n];
+          if (from < 0) from = time;
+          if (!step) return { yaw, pitch };
+          const to = at(step.see), want = Math.atan2(to.x - o.x, to.z - o.z);
+          yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * 0.085;
+          pitch += ((step.down ?? 0.08) - pitch) * 0.08;
+          const input = { yaw, pitch, ...(step.hold && { use: true }) };
+          let done = step.until ? time >= step.until : time - from >= (step.for ?? 0);
+          if (step.go) {
+            const q = at(step.go), far = Math.hypot(q.x - o.x, q.z - o.z), way = Math.atan2(q.x - o.x, q.z - o.z);
+            if (far > 0.18) Object.assign(input, { mx: Math.sin(way) * 0.9, mz: Math.cos(way) * 0.9 });
+            done = far <= 0.18 || time - from > 6;
+          }
+          if (done) { if (step.tap) Object.assign(input, { tapUse: true, use: true }); n++; from = time; }
+          return input;
+        };
+      };
+      // One runs round to the back room and cranks, the other calls nothing back and pushes what comes up behind the glass.
+      play(me, [
+        { go: [-1.9, -2.4], see: [-3.1, -1.2] }, { go: [-1.8, -1.2], see: [-3.1, -1.2] }, { see: [-3.1, -1.2], hold: true, until: 5 }, { see: [-3.3, -1.2], until: 11.6 }, { see: [-3.1, -1.2], hold: true, until: 13.4 }, { see: [-3.3, -1.2], until: 30 },
+      ]);
+      const push = (k, until) => [{ go: [plate(k)[0], 0.12], see: plate(k) }, { see: plate(k), until, tap: true }];
+      play(pal, [...push(3, 6.6), ...push(1, 9), { see: plate(1), until: 10.6 }, ...push(0, 16), ...push(5, 18.2), { go: [0.2, 1.1], see: [3.1, -1] }, { see: [3.1, -1], for: 9 }]);
+    },
+  },
   walk: { role: 'survivor', sec: 6, files: ['plants', 'land', 'things', 'motion', 'viewarms', 'view', 'mist', 'sky', 'shade', 'post'], setup: () => {
     const [me] = t.world().players;
     const l = crew.lane(26, { sprint: false });
@@ -566,7 +609,7 @@ async function film(name) {
     page.on('pageerror', (e) => complain(e.stack ?? e.message));
     page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && complain(m.text()));
     await page.addInitScript(ownClock);
-    await page.goto(`${url}/?test${process.env.FILM_CLIP === 'vault' ? '&escape' : ''}&map=${opt('map', '7')}&seed=3`);
+    await page.goto(`${url}/?test${{ vault: '&escape=wheels', slides: '&escape=slides' }[process.env.FILM_CLIP] ?? ''}&map=${opt('map', '7')}&seed=3`);
     await page.waitForFunction(() => window.game);
     say('page is up');
     // Chrome starts its graphics again about a second in.

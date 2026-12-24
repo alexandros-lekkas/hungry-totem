@@ -85,6 +85,13 @@ const FINE = PLAIN ? 0.036 : 0.026;
 
 export type { CameraPose };
 
+/** The chained can before you: the camera looks past your body, or nobody would see what their blows do to it. */
+const chainedAt = (world: World, p: Player): { x: number; y: number; z: number; low: boolean } | undefined => {
+  if (p.status !== 'up' || p.role === 'killer' || p.carry >= 0 || p.speed > 2.5) return undefined;
+  const can = world.items.find((i) => i.kind === 'fuel can' && i.stuck > 0 && i.holder === ON_GROUND && Math.hypot(i.x - p.x, i.z - p.z) < 2.1);
+  return can && { x: can.x, y: can.y + 0.35, z: can.z, low: true };
+};
+
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -421,7 +428,7 @@ export class View {
     const { maw } = this.guises;
     if (maw.quake) this.eye.jolt(maw.quake);
     // The camera first: what you hold hangs from it.
-    this.eye.regard = world.players[me] && this.vaults?.regard(world, world.players[me]);
+    this.eye.regard = world.players[me] && (this.vaults?.regard(world, world.players[me]) ?? chainedAt(world, world.players[me]));
     this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
     if (!this.still) finale.shoot(this.camera, time);
     // The boat before the people, who may sit in it.
@@ -667,7 +674,7 @@ export class View {
       obj.scale.setScalar(obj.scale.x + (1 - obj.scale.x) * (1 - Math.exp(-5 * dt)));
       const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt);
       if (item.holder < 0) inFront(obj, false);
-      if (isPart(item)) showStuck(obj, item.stuck, time);
+      if (isPart(item)) showStuck(obj, item.stuck, time, item.holder === ON_GROUND);
       glow.visible = false;
       const holder = world.players[item.holder];
       if (holder) {
@@ -834,7 +841,7 @@ export class View {
     // First what shows people the way: the boat, and signs over parts nearby.
     // For the killer: the people.
     const hunts = world.players[me]?.role === 'killer';
-    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : 9), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
+    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : 9), ...(this.vaults?.glows ?? []), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
     const far2 = [...LAMPS.map((l) => ({ ...l, power: 1.4 * (l.power ?? 10) })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
     // Always the same number, or a sign that comes or goes would switch a lamp. Whatever is next to be left out has faded by then.
     const most = Math.max(0, Math.min(6, 9 - signs.length));

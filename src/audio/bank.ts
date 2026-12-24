@@ -230,6 +230,15 @@ export const BANK: Record<string, Recipe> = {
     mix(x, strike(jitter(rng, [[310, 1, 0.05], [760, 0.6, 0.035], [1650, 0.3, 0.02]]), 0.14, 0.0005), 0.2, 1);
     return mix(x, thump(130, 74, 0.09), 0.2, 0.8);
   } },
+  newslide: { lufs: -19, takes: 2, near: 4.5, far: 28, make: (rng) => {
+    // The old slide falls into its tray, a breath of dark, the next one drops before the lamp: clack, CLACK.
+    const x = blank(0.9);
+    const tin: Mode[] = [[930, 1, 0.03], [1720, 0.7, 0.02], [420, 0.7, 0.05]];
+    mix(x, strike(jitter(rng, tin), 0.12, 0.0003), 0, 0.5);
+    mix(x, shape(filter(hiss(0.2, rng), 'band', line([0, 900], [0.2, 1700]), 1.2), swell(0.1, 0.2, 1)), 0.1, 0.25);
+    mix(x, strike(jitter(rng, tin), 0.2, 0.0002), 0.32, 1.2);
+    return mix(x, thump(190, 84, 0.1), 0.32, 1);
+  } },
   latch: { lufs: -23, takes: 2, near: 4, far: 26, make: (rng) => {
     // The same, and behind it something heavy falls into place.
     const x = blank(0.9);

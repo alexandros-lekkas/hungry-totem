@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { icon as portrait } from '../hud-icons';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
-import { HIDING_SPOTS, dist } from '../sim/island';
+import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing } from '../note';
 import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
+import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, keyOf, settings, type Deed } from '../settings';
 import { shapeOf } from './land';
@@ -315,11 +316,22 @@ export class Interact {
     }
     if (input.drop) this.refuse(world, p, 'G');
     if (input.act && hand?.key === 'hit' && hand.lesson) did(hand.lesson);
+    if (input.act) this.vain(world, p);
     if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = true;
     if (this.grabbing && p.grip >= 0) did('grab');
     if (p.grip >= 0 || !input.grab) this.grabbing = false;
   }
   private grabbing = false;
+
+  /** Hitting a gate that does not give: the sign shakes at what would open it. */
+  private vain(world: World, p: Player): void {
+    const b = p.role === 'killer' || p.carry >= 0 || p.status !== 'up' ? undefined : blowAt(world, p);
+    if (b?.on !== 'gate' || !inVain(world.vaults![b.vault])) return;
+    const l = LOCKS[b.vault];
+    const until = this.time + 1.1;
+    if (this.no.shown) this.noUntil = until;
+    else this.showNo({ at: { ...worksAt(l), y: l.y + 1.72 }, lacks: l.kind === 'slides' ? 'push' : 'turn' }, 'E');
+  }
 
   private refuse(world: World, p: Player, key: Key): void {
     if (key in forNothing) forNothing[key as keyof typeof forNothing]++;
@@ -545,7 +557,7 @@ export class Interact {
       if (!back.behind && (self || Math.abs(x - back.x) < wide)) x = back.x + (s === this.main ? wide : wide + 110);
     }
     // A row of drums: straight over its own one, never beside it, where it would mean the next.
-    if (o.does === 'turn') [x, y] = this.keepIn(seen.x, Math.min(seen.y, mid - 62));
+    if (o.does === 'turn' || o.does === 'push') [x, y] = this.keepIn(seen.x, Math.min(seen.y, mid - 62));
     if (s === this.main) this.mainAt = [x, y];
     s.show(o, this.touch);
     s.place(x, y, dt);

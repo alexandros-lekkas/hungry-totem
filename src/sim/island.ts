@@ -14,7 +14,7 @@ import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
-import { GATE, HOUSE, boathouse, toHouse, type Lock } from './vaulthouse';
+import { GATE, HOUSE, HOUSES, LANES, boathouse, fromHouse, postOffice, toHouse, type House, type Lock, type LockKind } from './vaulthouse';
 import { coastSpot, inlandOf, makeCoast, makeHeights, makeRiver, measureRiver, type Terrain } from './terrain';
 
 export interface Vec2 {
@@ -548,10 +548,11 @@ function* shapeGround(rng: Rng): Steps {
   yield* makeRoads(rng);
 }
 
-/** Which of the small places becomes the house with the cage: a walk from the boat, not at the other end of the island, and near the sea if there is a choice. */
-function lockedSpot(rng: Rng): number {
+/** Which of the small places becomes the house with the cage: a walk from the boat, not at the other end of the island. A boathouse is near the sea if there is a choice. */
+function lockedSpot(rng: Rng, house: House): number {
   const fine = (near: number, far: number) => SPARE.flatMap((o, i) => (!['Lookout', 'Islet'].includes(o.kind) && inlandAt(o.x, o.z) > 15 && dist(o, DOCK) > near && dist(o, DOCK) < far && dist(o, CAMP) > 34 ? [i] : []));
   const list = [fine(60, SIZE), fine(45, SIZE * 1.5), fine(30, 999)].find((l) => l.length) ?? [];
+  if (house !== 'boathouse') return list.length ? list[Math.floor(rng() * list.length)] : -1;
   // In order without sort(), so every browser agrees.
   const shore: number[] = [];
   while (list.length && shore.length < 3) shore.push(...list.splice(list.reduce((a, i, k) => (inlandAt(SPARE[i].x, SPARE[i].z) < inlandAt(SPARE[list[a]].x, SPARE[list[a]].z) ? k : a), 0), 1));
@@ -1108,10 +1109,14 @@ function* markBlocked(): Steps {
     });
   }
   // In the cage only the way in counts: nobody goes round it. Its boarded side is no way for anybody until it is broken.
-  for (const l of LOCKS) each(l, 8, (at, _d, x, z) => {
-    const q = toHouse(l, { x, z });
+  for (const l of LOCKS) each(fromHouse(l.cage, GATE.x, GATE.z), 5, (at, _d, x, z) => {
+    const q = toHouse(l.cage, { x, z });
     if (q.x > 3.5 && q.x < 5.7 && q.z < -0.9 && q.z > -3.6) BLOCKED[at] = 1;
     if (Math.abs(q.x - GATE.x) < 0.72 && q.z < 0.3 && q.z > -1.95) BLOCKED[at] = 0;
+  });
+  for (const l of LOCKS) if (l.dressed && l.house === 'post office') each(l, 6, (at, _d, x, z) => {
+    const q = toHouse(l, { x, z });
+    if (LANES.some(([a, b, c, d]) => q.x > a && q.x < b && q.z > c && q.z < d)) BLOCKED[at] = 0;
   });
   // So are bridges, over the ravine. This map has one floor, so the way beneath them does not count.
   for (const b of BRIDGES) each(b, b.half + 5, (at, _d, x, z) => {
@@ -1136,10 +1141,19 @@ function* markBlocked(): Steps {
 
 /**
  * An island number of 2^32 and up is the same island, but with a locked house on it (vaults.ts). So whoever knows the island
- * knows about the lock, and islands without one stay exactly as they are.
+ * knows about the lock, and islands without one stay exactly as they are. From 2 x 2^32 up it is the other kind of house,
+ * and from 3 x 2^32 up the same two again, for whoever has met them before.
  */
 export const LOCKED = 2 ** 32;
-export const withLock = (map: number): number => (map >= LOCKED ? map : map + LOCKED);
+export const withLock = (map: number, kind: LockKind = 'wheels', hard = false): number => (map % LOCKED) + ((kind === 'slides' ? 2 : 1) + (hard ? 2 : 0)) * LOCKED;
+export const lockOf = (map: number): LockKind | undefined => (map < LOCKED ? undefined : Math.floor(map / LOCKED) % 2 ? 'wheels' : 'slides');
+/** Its clue is drawn harder to read. Nothing else differs. */
+export const hardOf = (map: number): boolean => map >= 3 * LOCKED;
+/** The building it stands in, by the island's own luck. */
+export function houseOf(map: number): House | undefined {
+  const kind = lockOf(map);
+  return kind && HOUSES[kind][Math.floor(makeRng(map + 91013)() * HOUSES[kind].length)];
+}
 export function buildIsland(map: number, size: number): void {
   if (whole && map === MAP && size === SIZE) return;
   builds++;
@@ -1183,10 +1197,12 @@ function* making(map: number, size: number): Steps {
   const kinds = yield* layOut(rng);
   yield;
   const nooks = yield* layOutSmall(rng);
-  const locked = map < LOCKED ? -1 : lockedSpot(makeRng(map + 91007));
+  const house = houseOf(map);
+  const locked = house ? lockedSpot(makeRng(map + 91007), house) : -1;
   if (locked >= 0) {
-    nooks[locked] = { kind: 'Boathouse', r: HOUSE.r, build: boathouse };
-    Object.assign(SPARE[locked], { kind: 'Boathouse', r: HOUSE.r });
+    const [kind, build] = house === 'post office' ? ['Post office', (s: Site) => postOffice(s, lockOf(map))] as const : ['Boathouse', boathouse] as const;
+    nooks[locked] = { kind, r: HOUSE.r, build };
+    Object.assign(SPARE[locked], { kind, r: HOUSE.r });
   }
   yield;
   yield* shapeGround(rng);

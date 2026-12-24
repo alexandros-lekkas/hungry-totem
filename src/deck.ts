@@ -4,7 +4,7 @@
  * Nothing here knows who anybody will be, and no match seed comes near it.
  */
 import type { World } from './sim/game';
-import { LOCKED } from './sim/island';
+import { lockOf } from './sim/island';
 import type { TwistName } from './sim/twists';
 
 interface Card {
@@ -21,8 +21,8 @@ export const CARDS = {
   crate: { on: true, twist: 'drop' },
   // Off until somebody who was not told has read them right.
   parrots: { on: false, twist: 'parrots' },
-  drums: { on: false, house: 'wheels' },
-  slides: { on: false, house: 'slides' },
+  drums: { on: true, house: 'wheels' },
+  slides: { on: true, house: 'slides' },
   // Nothing reads this one yet.
   balloon: { on: false },
   rowboat: { on: false, twist: 'rowboat' },
@@ -45,7 +45,7 @@ export function askedNight(search = typeof location === 'undefined' ? '' : locat
 
 /** What a match was, for somebody who only saw it. */
 export const nightOf = ({ twist, map }: Pick<World, 'twist' | 'map'>): Night =>
-  NIGHTS.find((n) => card(n).twist && card(n).twist === twist?.name) ?? (map >= 2 * LOCKED ? 'slides' : map >= LOCKED ? 'drums' : 'plain');
+  NIGHTS.find((n) => card(n).twist && card(n).twist === twist?.name) ?? (lockOf(map) === 'slides' ? 'slides' : lockOf(map) ? 'drums' : 'plain');
 
 const roll = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 

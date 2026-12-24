@@ -5,7 +5,8 @@ import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import type { BeastMode } from '../sim/twists/beast';
 import type { Vault } from '../sim/vaults';
-import { COVERS, DRUMS } from '../sim/vaulthouse';
+import { lockOf } from '../sim/island';
+import { COVERS, DRUMS, PLACES_ON_MAP } from '../sim/vaulthouse';
 
 type Check = (v: any) => boolean;
 /** An island is some 500 m across, a match some 1800 s long. */
@@ -40,10 +41,15 @@ export function honestNight(world: Record<string, any>, players: number, items: 
   const { nests, vaults, twist, lesson } = world;
   const [who, item] = [below(players), below(items)];
   const three = list(num, DRUMS.length);
+  const none = list(num, 0, 0);
+  const slides = lockOf(world.map) === 'slides';
+  const plate = below(PLACES_ON_MAP);
+  const never: Check = (v) => v === undefined;
   return list(has<Nest>({ x: place, y: place, z: place, item, kind: (k) => PART_KINDS.includes(k), went: maybe(num) }))(nests)
     && maybe(list(has<Vault>({
-      item, open: flag, since: num, broken: flag, drums: three, turned: three, answer: three, paint: three, wet: num, under: below(COVERS.length), swap: flag,
-      off: list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
+      item, open: flag, since: num, broken: flag, drums: slides ? none : three, turned: slides ? none : three, answer: slides ? list(plate, 3, 3) : three, paint: slides ? none : three, wet: num, under: slides ? (v) => v === -1 : below(COVERS.length), swap: flag,
+      got: slides ? below(4) : never, lit: slides ? num : never, dead: slides ? num : never, push: slides ? (v) => Array.isArray(v) && v.length === 2 && plate(v[0]) && num(v[1]) : never,
+      off: slides ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
     })))(vaults)
     && maybe((t) => Object.hasOwn(TWISTS, t?.name) && TWISTS[t.name as TwistName](t))(twist)
     && maybe(has<Lesson>({ step: word(STEPS), n: num, at: maybe(point), item: maybe(item), who: lesson?.step === 'friend' || lesson?.step === 'thief' ? who : maybe(who), lamp: maybe(point), done: list(num) }))(lesson);

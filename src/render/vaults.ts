@@ -4,12 +4,17 @@
  * Everything that moves follows from the times in `world.vaults`, so every screen shows the same without being told more.
  */
 import * as THREE from 'three';
-import type { Player, World } from '../sim/game';
-import { LOCKS } from '../sim/island';
-import { BOARDS, CAGE, COVERS, DRUM, DRUMS, GATE, HOUSE, SHELF, inCage, inHouse, type Lock } from '../sim/vaulthouse';
-import { DROP, RISE, SIGNS, coverAt, drumAt, coverOf, fits, touchFor, type Vault } from '../sim/vaults';
+import { ON_GROUND, type Player, type World } from '../sim/game';
+import { LOCKS, MAP, hardOf } from '../sim/island';
+import { BOARDS, CAGE, COVERS, DIVIDE, DRUM, DRUMS, GATE, HOUSE, PANE, PICTURE, SHELF, fromHouse, inCage, inHouse, toHouse, type Frame, type Lock } from '../sim/vaulthouse';
+import { DROP, RISE, SIGNS, atWorks, coverAt, coverOf, fits, inVain, out, touchFor, worksAt, type Vault } from '../sim/vaults';
+import { Arcs } from './arcs';
+import type { Regard } from './camera';
 import { Clay } from './clay';
+import { crankView } from './crankview';
 import { CANVAS, IRON, PLANKS, PLASTER, STONE } from './patterns';
+import { Slides, postHorn } from './slides';
+import type { Glow } from './post';
 import type { Spark } from './twists';
 
 const RUST = '#5d4a3f';
@@ -17,6 +22,8 @@ const DARK = '#38322e';
 const ROCK = '#837a6e';
 const OAK = '#66482f';
 const PALE = '#d9e2c4';
+/** What the battery throws on the bars round it. */
+const VOLT = new THREE.Color('#4fa8ff');
 
 // --- The six signs ---------------------------------------------------------------------------------------------
 
@@ -150,12 +157,15 @@ function foremost(look: THREE.MeshStandardMaterial, turn: number): { value: numb
   return chosen;
 }
 
-/** Three signs with a wide brush, in the order of the drums, and what has run down since. */
-function paintOver(c: Pen, signs: number[], wrong: number[]): void {
+/** Where the sign of each drum hangs. Hard ones hang out of order: then only the dabs say which drum it is for. The same sign first and last is never just turned round, or it would read as before. */
+export const paintOrder = (answer: number[], hard: boolean): number[] => (hard ? [[1, 2, 0], [2, 0, 1], [2, 1, 0]][answer[0] === answer[2] ? answer[1] % 2 : (answer[0] + answer[2]) % 3] : [0, 1, 2]);
+
+/** Three signs with a wide brush, in the order of the drums or in `order`, and what has run down since. */
+function paintOver(c: Pen, signs: number[], wrong: number[], order: number[]): void {
   const { width: w, height: h } = c.canvas;
   c.clearRect(0, 0, w, h);
   signs.forEach((s, k) => {
-    const x = (k + 0.5) * (w / 3);
+    const x = (order[k] + 0.5) * (w / 3);
     if (wrong[k] !== s) {
       // Somebody was here: the old sign shows under a rubbed patch.
       c.globalAlpha = 0.24;
@@ -234,6 +244,10 @@ function seascape(): THREE.Texture {
 }
 
 const ease = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+/** The three bolts across the gate, each on the chain of its drum: the nearest drum has the lowest, so no two cross. */
+const BOLTS = [2.02, 1.88, 1.74];
+/** How far a bolt draws back. */
+const DRAWN = 0.36;
 const SPAN = 1.42;
 const TALL = 0.74;
 
@@ -246,9 +260,10 @@ class Cage {
   private spins: number[] = [];
   private gears: THREE.Mesh[] = [];
   private covers: THREE.Object3D[] = [];
-  private paint: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; pen: Pen; map: THREE.CanvasTexture };
-  private hint: THREE.Mesh;
-  private readonly peek: THREE.Mesh;
+  private slides?: Slides;
+  private paint?: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; pen: Pen; map: THREE.CanvasTexture };
+  private hint?: THREE.Mesh;
+  private peek?: THREE.Mesh;
   private planks: THREE.Mesh[] = [];
   private arrows: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>[] = [];
   private chosen: { value: number }[] = [];
@@ -256,18 +271,62 @@ class Cage {
   private under = -1;
   private was = '';
   private far = 0;
+  private ties: THREE.Mesh[] = [];
+  private slid = [0, 0, 0];
+  private trail?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  /** Blows on the gate that got nowhere, as seen from here, and the last one. */
+  private vain = 0;
+  private struck?: number;
+  /** The gate as it was made, and how far it is bent in the picture. */
+  private rest: Float32Array;
+  private bow = 0;
+  /** How brightly the drums ask to be looked at. */
+  call = 0;
   /** What interact.ts lights up: drums, covers, painting, gate. */
-  readonly things: (THREE.Object3D | undefined)[];
+  things: (THREE.Object3D | undefined)[] = [];
 
   constructor(l: Lock, v: Vault) {
-    const { root } = this;
-    root.position.set(l.x, l.y, l.z);
-    root.rotation.y = l.turn;
-    root.add(this.still(), (this.gate = this.makeGate()));
+    const cage = this.stand(l.cage);
+    cage.add(this.bars(), (this.gate = this.makeGate()));
+    this.rest = Float32Array.from(this.gate.geometry.attributes.position.array);
+    const beside = l.kind === 'wheels' && Math.hypot(l.cage.x - l.works.x, l.cage.z - l.works.z) < 0.01;
+    BOLTS.forEach((y, k) => cage.add((this.ties[k] = tie(k, y, beside))));
+    if (l.kind === 'wheels') {
+      const under = COVERS[v.under];
+      const own = (f: Frame, [x, z]: number[]): [number, number] => { const q = toHouse(l, fromHouse(f, x, z)); return [q.x, q.z]; };
+      this.stand(l).add((this.trail = drops(own(l.works, [DRUMS[0].x + 0.1, -0.5]), own(l.covers[v.under], under.is === 'mat' ? [under.x + SPAN / 2 + 0.28, under.z] : [under.x + Math.sin(under.out) * 0.2, under.z + Math.cos(under.out) * 0.2]))));
+    }
+    this.boardUp(cage);
+    if (l.dressed) {
+      if (l.kind === 'wheels') this.stand(l).add(this.winch(l.house === 'boathouse'));
+      if (l.house === 'post office') this.stand(l).add(postHorn());
+    }
+    if (l.kind === 'wheels') this.wheels(l, v);
+    else {
+      this.slides = new Slides();
+      this.stand(l.works).add(this.slides.map);
+      if (l.dressed) this.stand(l).add(this.slides.glass);
+      this.stand(l.lamp).add(this.slides.lamp);
+      this.things = [...this.slides.things, this.gate, this.gate];
+    }
+  }
+
+  /** The space of one piece: everything in it is measured as in the boathouse. */
+  private stand(f: Frame): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(f.x, f.y, f.z);
+    g.rotation.y = f.turn;
+    this.root.add(g);
+    return g;
+  }
+
+  private wheels(l: Lock, v: Vault): void {
+    const root = this.stand(l.works);
+    root.add(this.bench());
     const [map, bump] = drumSkin();
     DRUMS.forEach((d, k) => {
       const look = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 5, roughness: 0.95, emissive: '#ffb14a', emissiveIntensity: 0, emissiveMap: bump });
-      this.chosen.push(foremost(look, l.turn));
+      this.chosen.push(foremost(look, l.works.turn));
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(DRUM.r, DRUM.r, DRUM.y1 - DRUM.y0, 36, 1, false), [look, plainStone, plainStone]);
       drum.position.set(d.x, (DRUM.y0 + DRUM.y1) / 2, d.z);
       drum.castShadow = drum.receiveShadow = true;
@@ -305,7 +364,9 @@ class Cage {
       at.position.set(o.x, o.y, o.z);
       at.rotation.y = o.out;
       at.add(cover);
-      root.add(at);
+      const own = this.stand(l.covers[k]);
+      own.add(at);
+      if (k === v.under) own.add(this.wall);
       this.covers[k] = cover;
     });
     const pen = sheet(512, 266);
@@ -342,7 +403,10 @@ class Cage {
     const marks = new THREE.CanvasTexture(spots.canvas);
     this.hint = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), new THREE.MeshStandardMaterial({ color: PALE, map: marks, transparent: true, depthWrite: false, roughness: 1, emissive: PALE, emissiveIntensity: 0.1, emissiveMap: marks, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.wall.add(mesh, this.hint);
-    root.add(this.wall);
+    this.things = [...this.drums, ...this.covers, mesh, this.gate, this.gate];
+  }
+
+  private boardUp(root: THREE.Object3D): void {
     for (let i = 0; i < 4; i++) {
       const c = new Clay(40 + i);
       c.box([0, 0, 0], [0.09, 0.34, BOARDS.w + 0.3], { color: '#7d6042', pattern: PLANKS, rough: 0.012 });
@@ -353,11 +417,10 @@ class Cage {
       this.planks.push(plank);
       root.add(plank);
     }
-    this.things = [...this.drums, ...this.covers, mesh, this.gate, this.gate];
   }
 
-  /** What never moves: bars, frame, the stones, the winch, and what a boathouse has about. */
-  private still(): THREE.Mesh {
+  /** Bars, posts and the stone the part lies on. */
+  private bars(): THREE.Mesh {
     const c = new Clay(77);
     const iron = { color: RUST, pattern: IRON };
     const dark = { color: DARK, pattern: IRON };
@@ -378,8 +441,17 @@ class Cage {
     // The posts the gate runs in.
     for (const x of [gl - 0.06, gr + 0.06]) c.box([x, top / 2, front], [0.13, top, 0.2], { ...dark, bevel: 0.02 });
     c.box([left, top / 2, front], [0.14, top, 0.14], { ...dark, bevel: 0.02 });
+    // The rings the bolts lie in.
+    for (const y of BOLTS) c.box([gl - 0.06, y, front + 0.135], [0.07, 0.1, 0.09], { ...dark, bevel: 0.015 });
     // The stone it lies on.
     c.stones([SHELF.x, SHELF.h / 2, SHELF.z], [0.85, SHELF.h, 0.6], { color: ROCK, size: 0.6 });
+    return c.mesh();
+  }
+
+  /** The stone the drums stand in. */
+  private bench(): THREE.Mesh {
+    const c = new Clay(78);
+    const dark = { color: DARK, pattern: IRON };
     // The stone of the drums, with a hood and a notch over each: this is the side that counts.
     c.stones([0.95, 0.425, -1], [1.75, 0.85, 0.56], { color: ROCK, size: 0.62 });
     c.box([0.95, 0.92, -1], [1.84, 0.15, 0.64], { color: '#8f8576', pattern: PLASTER, bevel: 0.03 });
@@ -395,13 +467,28 @@ class Cage {
       c.box([d.x, 1.013, -0.752], [0.29, 0.026, 0.05], brass);
       c.tube([[d.x, 0.95, d.z], [d.x, 1.6, d.z]], 0.05, dark);
     }
+    // Over each drum the wheel its chain runs on, to the bolts of the gate.
+    DRUMS.forEach((d, k) => {
+      c.box([d.x, (1.68 + BOLTS[k]) / 2, -0.9], [0.05, BOLTS[k] - 1.68, 0.05], dark);
+      c.at([d.x, BOLTS[k] - 0.045, -0.86], [Math.PI / 2, 0, 0], () => c.lathe([0, 0, 0], [[0, -0.03], [0.05, -0.03], [0.05, 0.03], [0, 0.03]], 12, { color: '#b09a52', pattern: IRON }));
+    });
+    return c.mesh();
+  }
+
+  /** What only the boathouse has about: the winch, oars, nets. */
+  /** What the drums pull at, and if it is their own house, what belongs into it. */
+  private winch(boathouse: boolean): THREE.Mesh {
+    const c = new Clay(79);
+    const dark = { color: DARK, pattern: IRON };
+    const top = HOUSE.h - HOUSE.floor;
     // The winch: a frame, a barrel, and the chain over the ceiling to the gate.
     for (const x of [0.1, 1.72]) for (const z of [-1.55, -3.1]) c.box([x, 1, z], [0.16, 2, 0.16], { color: OAK, pattern: PLANKS, rough: 0.01 });
     for (const y of [0.35, 1.98]) for (const z of [-1.55, -3.1]) c.box([0.91, y, z], [1.8, 0.14, 0.14], { color: OAK, pattern: PLANKS });
     c.tube([[0.12, 1.45, -2.35], [1.72, 1.45, -2.35]], 0.3, { color: OAK, pattern: PLANKS, sides: 12 });
     for (let x = 0.4; x < 1.5; x += 0.13) c.tube(Array.from({ length: 9 }, (_, i): [number, number, number] => [x + i * 0.012, 1.45 + Math.cos(i * 0.785) * 0.32, -2.35 + Math.sin(i * 0.785) * 0.32]), 0.03, { ...dark, sides: 5, steps: 12 });
     chain(c, [1.2, 1.7, -2.2], [1.2, top - 0.12, -1.7]);
-    chain(c, [1.2, top - 0.12, -1.7], [GATE.x, top - 0.12, front - 0.05]);
+    chain(c, [1.2, top - 0.12, -1.7], [GATE.x, top - 0.12, CAGE.front - 0.05]);
+    if (!boathouse) return c.mesh();
     // A boathouse: oars on the back wall, nets, floats, a coil of rope.
     for (const [x, t] of [[-3.75, 0.05], [-3.5, -0.04]]) c.at([x, 0, -3.18], [0.08, 0, t], () => {
       c.tube([[0, 0.1, 0], [0, 2.2, 0]], 0.028, { color: '#8a7150', pattern: PLANKS });
@@ -424,19 +511,39 @@ class Cage {
     const iron = { color: '#6b5546', pattern: IRON };
     for (let i = 0; i < 8; i++) {
       const x = -GATE.w / 2 + 0.09 + (i * (GATE.w - 0.18)) / 7;
-      c.tube([[x, 0.14, 0], [x, GATE.h, 0]], 0.034, { ...iron, sides: 6 });
+      // In many pieces, so that it can bend.
+      c.tube([[x, 0.14, 0], [x, GATE.h, 0]], 0.034, { ...iron, sides: 6, steps: 12 });
       // Points that sink into the sill.
       c.tube([[x, 0.16, 0], [x, 0, 0]], (t) => 0.036 * (1 - t) + 0.004, { ...iron, sides: 6 });
     }
-    for (const y of [0.28, 1.15, GATE.h - 0.06]) c.box([0, y, 0], [GATE.w, 0.1, 0.075], { ...iron, bevel: 0.018 });
+    for (const y of [0.28, GATE.h - 0.06]) c.box([0, y, 0], [GATE.w, 0.1, 0.075], { ...iron, bevel: 0.018 });
+    c.tube([[-GATE.w / 2, 1.15, 0], [GATE.w / 2, 1.15, 0]], 0.05, { ...iron, sides: 6, steps: 12 });
     for (const y of [0.28, 1.15]) for (let i = 0; i < 8; i += 1) c.box([-GATE.w / 2 + 0.09 + (i * (GATE.w - 0.18)) / 7, y, 0.045], [0.05, 0.05, 0.03], { color: DARK, pattern: IRON, bevel: 0.01 });
     const gate = c.mesh();
     gate.position.set(GATE.x, 0, GATE.z);
     return gate;
   }
 
+  /** Light from the projector, where its picture falls. */
+  get glow(): number { return this.slides?.glow ?? 0; }
+
   owns(o: THREE.Object3D): boolean {
     return this.arrows.some((a) => a === o);
+  }
+
+  /** Bars bow inwards and apart where they were hit. */
+  private bend(to: number): void {
+    if (Math.abs(to - this.bow) < 0.004) return;
+    this.bow = to;
+    const p = this.gate.geometry.attributes.position as THREE.BufferAttribute;
+    const { rest } = this;
+    for (let i = 0; i < p.count; i++) {
+      const [x, y, z] = [rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]];
+      const side = Math.min(1, Math.abs(x) / (GATE.w / 2));
+      const k = to * Math.exp(-(((y - 1.25) / 0.6) ** 2)) * (1 - side * side);
+      p.setXYZ(i, x + Math.sign(x) * 0.17 * k * (1 - side), y, z - 0.42 * k);
+    }
+    p.needsUpdate = true;
   }
 
   /** `hand`: the drum E would turn for whoever looks, or -1. */
@@ -449,7 +556,11 @@ class Cage {
     // Up with a heave and a click at every tooth, down like a stone.
     const t = (now - v.since) / (v.open ? RISE : DROP);
     const up = v.open ? ease(t) : 1 - Math.min(1, Math.max(0, t)) ** 2;
-    const jolt = Math.max(0, 1 - (now - v.hit) * 5) + (!v.open && t > 1 ? Math.max(0, 1 - (t - 1) * 1.4) * 0.6 : 0);
+    // A blow that gets nowhere leaves the gate still. The chains take it to the drums, and those answer.
+    if (this.struck !== undefined && v.hit > this.struck && inVain(v)) this.vain++;
+    this.struck = v.hit;
+    const answer = inVain(v) && this.vain ? now - v.hit : 9;
+    const jolt = (inVain(v) ? 0 : Math.max(0, 1 - (now - v.hit) * 5)) + (!v.open && t > 1 ? Math.max(0, 1 - (t - 1) * 1.4) * 0.6 : 0);
     if (v.broken) {
       // Off its rails and hanging by one side.
       const k = ease((now - v.since) * 2.5);
@@ -462,8 +573,19 @@ class Cage {
       // Up there it folds together, or its top would come out of the roof.
       gate.scale.y = 1 - 0.25 * up;
       gate.position.set(GATE.x + Math.sin(time * 71) * 0.012 * jolt, up * 2.56 + (v.bent / 8) * 0.12 + Math.abs(Math.sin(time * 60)) * 0.02 * jolt, GATE.z - 0.004 * v.bent + Math.sin(time * 63) * 0.02 * jolt);
-      gate.rotation.set(-0.016 * v.bent, 0, 0.012 * v.bent * (v.bent % 2 ? 1 : 0.6));
+      gate.rotation.set(-0.006 * v.bent, 0, 0.004 * v.bent);
     }
+    if (v.bent || this.bow) this.bend(this.bow + (v.bent / 8 - this.bow) * (1 - Math.exp(-22 * dt)));
+    this.ties.forEach((o, k) => {
+      const back = v.open || v.broken || (v.got !== undefined ? k < v.got : v.helps && fits(v, k)) ? 1 : 0;
+      this.slid[k] += (back - this.slid[k]) * (1 - Math.exp(-9 * dt));
+      const jerk = Math.max(0, 1 - answer * 3.5);
+      o.position.set(-DRAWN * this.slid[k] - 0.02 * jerk * Math.abs(Math.sin(time * 40 + k)), 0.012 * jerk * Math.sin(time * 57 + k * 2), 0);
+    });
+    // Until somebody has turned one they breathe, and after a blow for nothing they flare up, a moment later than the gate.
+    const rattle = Math.max(0, Math.min(1, (answer - 0.1) * 14)) * Math.max(0, 1 - (answer - 0.1) * 1.3);
+    const fresh = shutTight(v) && (v.push ? v.push[1] < 0 : v.turned.every((t) => t < 0)) ? 0.3 + 0.12 * Math.sin(time * 2.4) : 0;
+    this.call = shutTight(v) ? Math.max(rattle, fresh) : 0;
     const moving = !v.broken && t > 0 && t < 1;
     this.gears.forEach((g, i) => (g.rotation.y = (i ? -1.4 : 1) * up * 7));
     this.drums.forEach((d, k) => {
@@ -472,11 +594,11 @@ class Cage {
       const left = ((((this.spins[k] - goal) % (Math.PI * 2)) + Math.PI * 2 + 0.05) % (Math.PI * 2)) - 0.05;
       this.spins[k] -= left * (1 - Math.exp(-13 * dt));
       const since = now - v.turned[k];
-      d.rotation.y = this.spins[k] + (since > 0 && since < 0.6 ? Math.sin(since * 34) * 0.02 * Math.exp(-since * 9) : 0);
+      d.rotation.y = this.spins[k] + (since > 0 && since < 0.6 ? Math.sin(since * 34) * 0.02 * Math.exp(-since * 9) : 0) + Math.sin(time * 47 + k * 2) * 0.05 * rattle;
       const lit = v.broken ? 0 : v.open ? 0.55 : v.helps && fits(v, k) ? 0.4 + 0.12 * Math.sin(time * 2.2 + k) : 0;
       // The one your hand is on comes forward and lights up, its arrow with it. The other two stay plain.
       const on = this.chosen[k];
-      on.value += ((hand === k ? 1 : 0) - on.value) * (1 - Math.exp(-18 * dt));
+      on.value += ((hand === k ? 1 : hand < 0 ? this.call : 0) - on.value) * (1 - Math.exp(-18 * dt));
       d.position.z = DRUMS[k].z + 0.034 * on.value;
       const arrow = this.arrows[k];
       arrow.position.z = -0.755 + 0.04 * on.value;
@@ -484,7 +606,8 @@ class Cage {
       arrow.material.emissiveIntensity = 1.5 * on.value;
       this.stones[k].emissiveIntensity += (lit - this.stones[k].emissiveIntensity) * (1 - Math.exp(-5 * dt));
     });
-    COVERS.forEach((o, k) => {
+    this.slides?.update(v, world, dt, time, hand);
+    if (!this.slides) COVERS.forEach((o, k) => {
       const cover = this.covers[k];
       const gone = v.off[k] ? ease((now - v.off[k]) / 0.55) : 0;
       const is = coverOf(v, k);
@@ -504,17 +627,26 @@ class Cage {
       }
     });
     this.painted(v, l, world, dt);
+    // Whoever has hit the gate three times for nothing sees drops of the same paint, from the drums to where it was used.
+    const shown = this.vain < 3 ? 0 : v.off[v.under] || !shutTight(v) ? 0.3 : 1;
+    const look = this.trail?.material;
+    if (look) {
+      look.opacity += (shown - look.opacity) * (1 - Math.exp(-3 * dt));
+      this.trail!.visible = look.opacity > 0.01;
+      look.emissiveIntensity = 0.5 * Math.max(0, look.opacity - 0.45);
+    }
     this.planks.forEach((p, i) => (p.visible = i < v.boards));
     if (moving) gate.updateMatrix();
   }
 
   /** It takes a lantern, and some steps closer. */
   private painted(v: Vault, l: Lock, world: World, dt: number): void {
-    const { paint, hint } = this;
+    const { paint, hint, peek } = this;
+    if (!paint || !hint || !peek) return;
     const key = v.paint.join();
     if (key !== this.was) {
       this.was = key;
-      paintOver(paint.pen, v.paint, v.answer);
+      paintOver(paint.pen, v.paint, v.answer, paintOrder(v.answer, hardOf(MAP)));
       paint.map.needsUpdate = true;
     }
     const o = COVERS[v.under];
@@ -523,14 +655,13 @@ class Cage {
       const flat = o.is === 'mat';
       this.wall.position.set(o.x, flat ? 0.012 : o.y, o.z);
       this.wall.rotation.y = o.out;
-      for (const [m, dx, dy] of [[paint.mesh, 0, 0], [hint, 0.92, -0.28], [this.peek, SPAN / 2 - 0.06, -TALL / 2 - 0.02]] as const) {
+      for (const [m, dx, dy] of [[paint.mesh, 0, 0], [hint, 0.92, -0.28], [peek, SPAN / 2 - 0.06, -TALL / 2 - 0.02]] as const) {
         m.rotation.x = flat ? -Math.PI / 2 : 0;
         m.position.set(dx, flat ? 0 : dy, flat ? -dy : 0.03);
         m.receiveShadow = true;
       }
     }
-    const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
-    const at = { x: l.x + o.x * c + o.z * s, z: l.z - o.x * s + o.z * c };
+    const at = coverAt(l, v.under);
     let light = 0;
     for (const p of world.players) if (p.lantern && p.role !== 'killer' && (p.status === 'up' || p.status === 'down') && p.hiding < 0) light = Math.max(light, 1 - (Math.hypot(p.x - at.x, p.z - at.z) - 2.4) / 2.6);
     light = Math.min(1, Math.max(0, light));
@@ -538,12 +669,62 @@ class Cage {
     paint.look.opacity += (light * 0.94 - paint.look.opacity) * k;
     paint.mesh.visible = paint.look.opacity > 0.01 && !!v.off[v.under] && world.time > v.off[v.under] + 0.12;
     const mark = hint.material as THREE.MeshStandardMaterial;
-    mark.opacity += (light * 0.62 - mark.opacity) * k;
+    // They only say that something is under there. Once it is bare they would be read as a part of it.
+    mark.opacity += ((v.off[v.under] ? 0 : light * 0.62) - mark.opacity) * k;
     hint.visible = mark.opacity > 0.01;
-    const run = this.peek.material as THREE.MeshStandardMaterial;
+    const run = peek.material as THREE.MeshStandardMaterial;
     run.opacity = mark.opacity * 1.3;
-    this.peek.visible = hint.visible;
+    peek.visible = hint.visible;
   }
+}
+
+const shutTight = (v: Vault) => !v.open && !v.broken;
+
+/** A bolt across the gate and its chain, as long as the way to its drum. */
+function tie(k: number, y: number, near: boolean): THREE.Mesh {
+  const c = new Clay(60 + k);
+  const [post, z] = [GATE.x - GATE.w / 2, GATE.z + 0.135];
+  const brass = { color: '#b09a52', pattern: IRON };
+  c.tube([[post - 0.2, y, z], [post + 0.26, y, z]], 0.03, { ...brass, sides: 8 });
+  c.box([post - 0.2, y, z], [0.05, 0.095, 0.095], { ...brass, bevel: 0.015 });
+  // To its drum beside it, or up under the roof and away to whatever opens this one.
+  if (near) chain(c, [DRUMS[k].x, y, -0.8], [post - 0.22, y, z]);
+  else chain(c, [post - 0.24 - k * 0.09, y, z], [post - 0.24 - k * 0.09, 3, z]);
+  return c.mesh();
+}
+
+/** Drops of paint on the floor, one after the other, as they fall from a brush somebody carries. */
+function drops(from: [number, number], to: [number, number]): THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> {
+  const pen = sheet(64, 64);
+  pen.fillStyle = '#fff';
+  for (const [x, y, r] of [[32, 32, 15], [25, 38, 10], [40, 27, 9], [52, 18, 4], [13, 47, 5], [47, 47, 3]]) {
+    pen.beginPath();
+    pen.arc(x, y, r, 0, 7);
+    pen.fill();
+  }
+  const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
+  const long = Math.hypot(dx, dz);
+  const [pos, uv, nor, index]: number[][] = [[], [], [], []];
+  const n = Math.round(long / 0.24);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const aside = Math.sin(t * 7) * 0.1 * Math.sin(t * Math.PI) + (luck(i + 0.3) - 0.5) * 0.12;
+    const [x, z] = [from[0] + dx * t - (dz / long) * aside, from[1] + dz * t + (dx / long) * aside];
+    const [r, a] = [0.045 + luck(i + 0.6) * 0.05, luck(i) * 6.28];
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, w]) => {
+      pos.push(x + (u * Math.cos(a) - w * Math.sin(a)) * r, 0.013, z + (u * Math.sin(a) + w * Math.cos(a)) * r);
+      nor.push(0, 1, 0);
+      uv.push((u + 1) / 2, (w + 1) / 2);
+    });
+    const at = i * 4;
+    index.push(at, at + 2, at + 1, at, at + 3, at + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
+  const map = new THREE.CanvasTexture(pen.canvas);
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: PALE, map, transparent: true, opacity: 0, depthWrite: false, roughness: 1, emissive: PALE, emissiveMap: map, emissiveIntensity: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }));
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** How much of a corner is turned back. */
@@ -621,14 +802,20 @@ function mat(): THREE.Object3D {
 }
 const plainStone = new THREE.MeshStandardMaterial({ color: '#7d7365', roughness: 0.95 });
 
+const worksLight = (l: Lock) => { const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)]; return { x: l.x + 0.95 * c - 0.35 * s, y: l.y + 1.75, z: l.z - 0.95 * s - 0.35 * c }; };
 /** All the locks of a match. */
 export class VaultScene {
   readonly root = new THREE.Group();
   /** The lamp in a cage that stands open. */
   readonly sparks: Spark[] = [];
+  /** What glows in the air by itself. */
+  readonly glows: Glow[] = [];
   private cages: Cage[] = [];
 
+  private arcs = new Arcs();
+
   constructor(world: World) {
+    this.root.add(this.arcs.mesh);
     world.vaults?.forEach((v, i) => {
       if (!LOCKS[i]) return;
       const cage = new Cage(LOCKS[i], v);
@@ -642,12 +829,15 @@ export class VaultScene {
   }
 
   /** What the camera should lean in at: all three drums from in front of them, or bare paint. */
-  regard(world: World, p: Player): { x: number; y: number; z: number; turn?: number } | undefined {
+  regard(world: World, p: Player): Regard | undefined {
     for (const [i, v] of (world.vaults ?? []).entries()) {
       const l = LOCKS[i];
-      if (!l || p.status !== 'up' || p.role === 'killer' || !inHouse(l, p) || inCage(l, p) || Math.hypot(p.x - l.x, p.z - l.z) > 9) continue;
+      if (!l || p.status !== 'up' || p.role === 'killer' || !inHouse(l, p) || inCage(l, p) || Math.hypot(p.x - l.x, p.z - l.z) > l.r) continue;
       const touch = touchFor(world, p);
-      if (touch?.do === 'turn') return { ...drumAt(l, 1), turn: l.turn };
+      // Before the map it stays, also between two plates and on one that is found already, until the lamp goes out.
+      if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && out(v, world.time) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
+      if (touch?.do === 'wind') return crankView(l, p);
+      if (l.kind === 'slides') continue;
       const at = coverAt(l, v.under);
       if (v.off[v.under] && Math.hypot(p.x - at.x, p.z - at.z) < 2.6) return at;
     }
@@ -655,18 +845,30 @@ export class VaultScene {
   }
 
   update(world: World, camera: THREE.Camera, dt: number, time: number, me: number): void {
-    this.sparks.length = 0;
+    this.sparks.length = this.glows.length = 0;
+    this.arcs.mesh.visible = false;
     const mine = world.players[me];
     const touch = mine?.status === 'up' && mine.limp <= 0 ? touchFor(world, mine) : undefined;
     this.cages.forEach((cage, i) => {
       const [v, l] = [world.vaults?.[i], LOCKS[i]];
       if (!v || !l) return;
-      cage.update(v, l, world, camera, dt, time, touch?.do === 'turn' && touch.vault === i ? touch.drum : -1);
+      cage.update(v, l, world, camera, dt, time, touch?.vault !== i ? -1 : touch.do === 'turn' ? touch.drum : touch.do === 'push' ? touch.place : -1);
+      if (cage.glow > 0.02) this.sparks.push({ ...fromHouse(l.lamp, PICTURE.x + 1, PICTURE.z), y: l.y + PICTURE.y, power: 5 * cage.glow });
+      // Through the glass, into the front room.
+      if (cage.glow > 0.02 && l.dressed) this.sparks.push({ ...fromHouse(l, DIVIDE.x + 0.75, PANE.z), y: l.y + PANE.y, power: 3 * cage.glow });
       const on = v.open ? ease((world.time - v.since - 0.2) / 0.5) : 0;
-      const [s, c] = [Math.sin(l.turn), Math.cos(l.turn)];
-      const [x, z] = [SHELF.x, SHELF.z + 0.3];
+      // And on the drums, as long as they are what counts.
+      if (cage.call > 0.02) this.sparks.push({ ...worksLight(l), power: 7 * cage.call });
       // Always a little, so that what lies there is seen from the door.
-      this.sparks.push({ x: l.x + x * c + z * s, y: l.y + 2.3, z: l.z - x * s + z * c, power: 3 + 8 * on });
+      this.sparks.push({ ...fromHouse(l.cage, SHELF.x, SHELF.z + 0.3), y: l.y + 2.3, power: 3 + 8 * on });
+      // A battery is a dark box behind dark bars, so while it lies there it lights its cage itself.
+      const part = world.items[v.item];
+      if (part.kind === 'battery' && part.holder === ON_GROUND && inCage(l, part)) {
+        // The same sparks that show a battery's place in the jungle, between its two poles, and their light with them.
+        const beat = this.arcs.crackle(part, l.y + SHELF.h, camera, time);
+        this.sparks.push({ x: part.x + (camera.position.x - part.x) * 0.12, y: l.y + SHELF.h + 0.95, z: part.z + (camera.position.z - part.z) * 0.12, power: 9 + 9 * beat, color: VOLT });
+        this.glows.push({ x: part.x, y: l.y + SHELF.h + 0.5, z: part.z, color: VOLT, tight: 1.6, power: (0.02 + 0.03 * beat) * Math.min(1, Math.max(0, (14 - Math.hypot(camera.position.x - part.x, camera.position.z - part.z)) / 5)) });
+      }
     });
   }
 

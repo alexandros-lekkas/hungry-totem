@@ -1,0 +1,423 @@
+/**
+ * The post office (sim/vaults.ts, kind 'slides'): a map of the world over six brass plates, a lamp for each place found, and in the
+ * back room the projector with its crank and the picture it throws. Between them milky glass. Everything is painted here, and nothing has a name on it.
+ */
+import * as THREE from 'three';
+import type { World } from '../sim/game';
+import { BOARD, DIVIDE, PANE, PICTURE, PLACES_ON_MAP, PROJECTOR, plateX } from '../sim/vaulthouse';
+import { found, out, type Vault } from '../sim/vaults';
+import { MAP as MAP_NUMBER, hardOf } from '../sim/island';
+import { Clay } from './clay';
+import { IRON, PLANKS } from './patterns';
+
+type Pen = CanvasRenderingContext2D;
+const OAK = '#66482f';
+const DARK = '#38322e';
+const BRASS = '#b09a52';
+/** The lamp of the projector, and the light of everything that is right. */
+const WARM = '#ffd08a';
+const GREEN = '#74e68c';
+const sheet = (w: number, h: number): Pen => Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d')!;
+const luck = (i: number) => ((Math.sin(i * 91.7 + 4.3) * 43758.5453) % 1 + 1) % 1;
+const texture = (c: Pen): THREE.CanvasTexture => Object.assign(new THREE.CanvasTexture(c.canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 });
+const area = (c: Pen, color: string, ...points: number[]): void => {
+  c.fillStyle = color;
+  c.beginPath();
+  for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+  c.fill();
+};
+const stroke = (c: Pen, wide: number, ...points: number[]): void => {
+  c.lineWidth = wide;
+  c.beginPath();
+  for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+  c.stroke();
+};
+
+/** From west to east, as on the map: where each is, its sign on the plate (within -1 to 1), and its picture (400 x 284). */
+const PLACES: { at: [lon: number, lat: number]; sign: (c: Pen) => void; view: (c: Pen) => void }[] = [
+  { // LIGO: two arms at a right angle, each four kilometres long
+    at: [-119, 46],
+    sign: (c) => { stroke(c, 0.26, 0.85, 0.62, -0.62, 0.62, -0.62, -0.85); c.fillRect(-0.88, 0.36, 0.52, 0.52); },
+    view: (c) => {
+      sky(c, '#7d8a86', '#c9bd98', 90);
+      area(c, '#8b7a55', 0, 90, 400, 84, 400, 284, 0, 284);
+      for (let i = 0; i < 90; i++) { c.fillStyle = luck(i) < 0.5 ? '#77683f' : '#a09064'; c.fillRect(luck(i + 0.3) * 400, 96 + luck(i + 0.6) * 180, 6 + luck(i) * 26, 2); }
+      // Seen from the air over the corner: one arm to the horizon on the left, one on the right.
+      area(c, '#5b5340', 176, 222, 22, 92, 30, 91, 206, 210);
+      area(c, '#5b5340', 196, 212, 378, 90, 386, 92, 226, 224);
+      area(c, '#e6e2d2', 180, 214, 24, 91, 29, 91, 200, 208);
+      area(c, '#cfcab6', 202, 208, 380, 90, 385, 91, 220, 216);
+      area(c, '#f1ecdc', 158, 206, 200, 192, 246, 206, 204, 226);
+      area(c, '#a39c88', 158, 206, 204, 226, 204, 248, 158, 226);
+      area(c, '#c4bda8', 204, 226, 246, 206, 246, 226, 204, 248);
+    },
+  },
+  { // Rio: the statue on its mountain over the bay
+    at: [-43, -23],
+    sign: (c) => { stroke(c, 0.3, 0, -0.5, 0, 0.9); stroke(c, 0.24, -0.92, -0.3, 0.92, -0.3); c.beginPath(); c.arc(0, -0.76, 0.2, 0, 7); c.fill(); },
+    view: (c) => {
+      sky(c, '#5f7f8a', '#e0b98a', 190);
+      area(c, '#5a7d84', 0, 188, 400, 188, 400, 284, 0, 284);
+      area(c, '#3f5a52', 250, 196, 292, 120, 318, 112, 340, 140, 372, 196);
+      area(c, '#4b6a60', 0, 200, 60, 164, 120, 196, 170, 204);
+      area(c, '#2c3d33', 40, 284, 122, 196, 158, 176, 196, 190, 290, 284);
+      c.fillStyle = '#efe7d2';
+      c.beginPath(); c.arc(158, 58, 10, 0, 7); c.fill();
+      area(c, '#efe7d2', 146, 70, 170, 70, 176, 176, 140, 176);
+      area(c, '#efe7d2', 66, 80, 146, 72, 170, 72, 250, 80, 250, 90, 172, 98, 144, 98, 66, 90);
+      area(c, '#bfb49b', 162, 70, 170, 70, 176, 176, 164, 176);
+      area(c, '#8f8670', 134, 176, 182, 176, 182, 190, 134, 190);
+    },
+  },
+  { // Stonehenge
+    at: [-2, 51],
+    sign: (c) => { for (let i = 0; i < 8; i++) { c.save(); c.rotate(i * 0.785); c.fillRect(-0.16, -0.95, 0.32, 0.3); c.restore(); } c.beginPath(); c.arc(0, 0, 0.17, 0, 7); c.fill(); },
+    view: (c) => {
+      sky(c, '#6d7679', '#d6c9a8', 180);
+      area(c, '#5d6b43', 0, 176, 400, 170, 400, 284, 0, 284);
+      const stone = (x: number, y: number, w: number, h: number, dark: boolean) => { area(c, dark ? '#565349' : '#8b8577', x, y - h, x + w * 0.94, y - h - 3, x + w, y, x - 3, y); area(c, dark ? '#403e37' : '#676255', x + w * 0.66, y - h, x + w * 0.94, y - h - 3, x + w, y, x + w * 0.62, y); };
+      for (const x of [104, 146, 190, 236, 276]) stone(x, 188, 18, 62, true);
+      area(c, '#4b483f', 100, 116, 216, 114, 216, 128, 100, 130);
+      for (const [x, h] of [[42, 104], [110, 108], [246, 110], [318, 100]]) stone(x, 236, 32, h, false);
+      area(c, '#9a9484', 34, 118, 150, 114, 152, 134, 36, 138);
+      area(c, '#9a9484', 238, 112, 358, 120, 356, 140, 238, 132);
+      stone(186, 254, 46, 24, false);
+    },
+  },
+  { // Athens: the Parthenon on its rock
+    at: [24, 38],
+    sign: (c) => { area(c, '#fff', -0.95, -0.32, 0, -0.92, 0.95, -0.32); for (const x of [-0.72, -0.24, 0.24, 0.72]) c.fillRect(x - 0.11, -0.22, 0.22, 0.82); c.fillRect(-0.95, 0.66, 1.9, 0.24); },
+    view: (c) => {
+      sky(c, '#5d8296', '#f0cf9a', 170);
+      area(c, '#8e7a5c', 0, 284, 0, 236, 46, 196, 366, 190, 400, 224, 400, 284);
+      for (let i = 0; i < 40; i++) { c.fillStyle = luck(i) < 0.5 ? '#76644a' : '#a08a68'; c.fillRect(luck(i + 0.2) * 390, 206 + luck(i + 0.5) * 74, 8 + luck(i) * 30, 4); }
+      area(c, '#d9c8a2', 60, 190, 350, 186, 350, 196, 56, 200);
+      for (let i = 0; i < 9; i++) { const x = 74 + i * 31.5; c.fillStyle = '#efe0bc'; c.fillRect(x, 102, 13, 88); c.fillStyle = '#a8946c'; c.fillRect(x + 9, 102, 5, 88); }
+      area(c, '#e6d5ae', 64, 86, 344, 84, 344, 103, 64, 104);
+      // The gable has a gap in it.
+      area(c, '#dccaa0', 62, 86, 172, 48, 186, 52, 190, 86);
+      area(c, '#dccaa0', 262, 85, 270, 66, 346, 84);
+    },
+  },
+  { // Agra: the dome between its towers, and the long water before it
+    at: [78, 27],
+    sign: (c) => { c.beginPath(); c.moveTo(-0.5, 0.35); c.bezierCurveTo(-0.85, -0.35, -0.1, -0.5, 0, -0.95); c.bezierCurveTo(0.1, -0.5, 0.85, -0.35, 0.5, 0.35); c.fill(); c.fillRect(-0.95, 0.45, 1.9, 0.42); for (const x of [-0.9, 0.9]) c.fillRect(x - 0.08, -0.45, 0.16, 1.2); },
+    view: (c) => {
+      sky(c, '#8297a8', '#efc7b0', 170);
+      area(c, '#55694a', 0, 178, 400, 178, 400, 284, 0, 284);
+      area(c, '#8fa6ae', 186, 184, 214, 184, 262, 284, 138, 284);
+      for (const x of [62, 330]) { c.fillStyle = '#e9e2d4'; c.fillRect(x, 74, 10, 104); c.beginPath(); c.arc(x + 5, 72, 8, 3.1, 6.3); c.fill(); }
+      c.fillStyle = '#f3ecdf'; c.fillRect(126, 112, 148, 66); c.fillStyle = '#c9bda9'; c.fillRect(244, 112, 30, 66);
+      c.fillStyle = '#f3ecdf';
+      c.beginPath(); c.moveTo(166, 114); c.bezierCurveTo(138, 66, 192, 52, 200, 24); c.bezierCurveTo(208, 52, 262, 66, 234, 114); c.fill();
+      for (const x of [142, 250]) { c.beginPath(); c.arc(x + 4, 108, 14, 3.1, 6.3); c.fill(); }
+      c.fillStyle = '#7b6e60'; c.beginPath(); c.moveTo(184, 178); c.lineTo(184, 142); c.quadraticCurveTo(186, 128, 200, 122); c.quadraticCurveTo(214, 128, 216, 142); c.lineTo(216, 178); c.fill();
+    },
+  },
+  { // Fuji: the cone with snow on it over a lake
+    at: [138, 35],
+    sign: (c) => { area(c, '#fff', -0.98, 0.82, -0.24, -0.62, 0.24, -0.62, 0.98, 0.82); c.globalCompositeOperation = 'destination-out'; stroke(c, 0.17, -0.66, 0.14, -0.3, -0.08, -0.08, 0.2, 0.16, -0.08, 0.36, 0.2, 0.68, 0.08); c.globalCompositeOperation = 'source-over'; },
+    view: (c) => {
+      sky(c, '#5b6f92', '#eab8a0', 186);
+      area(c, '#4d6075', 10, 196, 92, 150, 160, 74, 184, 56, 222, 54, 246, 74, 316, 150, 396, 196);
+      area(c, '#f4eee6', 126, 112, 160, 74, 184, 56, 222, 54, 246, 74, 282, 114, 258, 104, 244, 126, 222, 104, 204, 130, 186, 106, 164, 124, 150, 104);
+      area(c, '#71869a', 0, 194, 400, 194, 400, 284, 0, 284);
+      area(c, '#5f738a', 60, 196, 186, 250, 222, 250, 340, 196);
+      stroke2(c, '#2b2a28', 7, 400, 60, 330, 44, 290, 52, 262, 42);
+      for (let i = 0; i < 70; i++) { c.fillStyle = luck(i) < 0.6 ? '#f0b9bd' : '#d98f98'; c.beginPath(); c.arc(262 + luck(i + 0.4) * 138, 30 + luck(i + 0.7) * 44, 3 + luck(i) * 5, 0, 7); c.fill(); }
+    },
+  },
+];
+function stroke2(c: Pen, color: string, wide: number, ...points: number[]): void {
+  c.strokeStyle = color;
+  stroke(c, wide, ...points);
+}
+function sky(c: Pen, from: string, to: string, down: number): void {
+  const g = c.createLinearGradient(0, 0, 0, down);
+  g.addColorStop(0, from);
+  g.addColorStop(1, to);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 400, 284);
+}
+
+/** The picture as an old slide throws it: faded, soft at the edge, with dust on it. */
+function slide(c: Pen, place: number): void {
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  if (place < 0) {
+    c.fillStyle = '#e9dcb6';
+    c.fillRect(0, 0, 400, 284);
+  } else PLACES[place].view(c);
+  c.globalAlpha = 0.16;
+  c.fillStyle = '#c98f4a';
+  c.fillRect(0, 0, 400, 284);
+  for (let i = 0; i < 60; i++) {
+    c.globalAlpha = 0.25 * luck(i);
+    c.fillStyle = luck(i + 0.5) < 0.5 ? '#1c1712' : '#fff3d0';
+    c.fillRect(luck(i + 0.1) * 400, luck(i + 0.2) * 284, 1.5, 1.5 + luck(i + 0.3) * 14);
+  }
+  c.globalAlpha = 1;
+  c.globalCompositeOperation = 'destination-in';
+  const g = c.createRadialGradient(200, 142, 90, 200, 142, 236);
+  g.addColorStop(0, '#fff');
+  g.addColorStop(0.72, 'rgba(255,255,255,0.82)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 400, 284);
+  c.globalCompositeOperation = 'source-over';
+}
+
+/** Coasts as somebody drew them from memory, in degrees. */
+const LANDS: number[][] = [
+  [-166, 66, -140, 70, -95, 72, -80, 63, -92, 57, -80, 52, -62, 57, -54, 48, -70, 43, -81, 31, -81, 25, -90, 29, -97, 26, -96, 19, -88, 21, -83, 10, -79, 8, -95, 16, -106, 23, -117, 33, -124, 42, -124, 49, -140, 59, -158, 56],
+  [-78, 8, -62, 10, -50, 0, -35, -7, -40, -22, -48, -28, -57, -37, -65, -43, -68, -54, -74, -50, -71, -30, -71, -18, -81, -5],
+  [-10, 37, -9, 43, -1, 44, -4, 48, 3, 51, 9, 54, 11, 59, 5, 60, 14, 68, 28, 71, 60, 69, 80, 73, 105, 77, 140, 72, 178, 68, 162, 60, 156, 52, 142, 59, 135, 54, 141, 46, 129, 42, 126, 35, 121, 39, 122, 30, 108, 20, 105, 9, 100, 13, 103, 2, 98, 9, 92, 22, 80, 15, 77, 8, 72, 20, 60, 25, 50, 30, 57, 23, 44, 13, 35, 29, 36, 36, 27, 37, 23, 37, 19, 42, 13, 45, 18, 40, 15, 38, 8, 44, 0, 40, -5, 36],
+  [-6, 35, 10, 37, 20, 32, 32, 31, 43, 12, 51, 11, 40, -5, 40, -16, 33, -27, 26, -34, 18, -34, 12, -17, 9, 1, 5, 5, -8, 5, -17, 14, -16, 23],
+  [114, -22, 130, -12, 137, -12, 141, -17, 143, -11, 153, -26, 150, -37, 140, -38, 131, -32, 116, -34],
+  [-5, 50, 1, 52, -3, 58, -6, 56, -3, 53], [131, 32, 140, 36, 142, 43, 145, 44, 139, 40, 135, 35], [-55, 60, -40, 60, -22, 71, -30, 82, -60, 78], [44, -25, 50, -16, 48, -24], [96, 5, 106, -6, 114, -8, 104, -4], [109, 1, 118, 5, 116, -4], [131, -1, 147, -6, 150, -10, 138, -8],
+];
+const MAP = { w: 2.16, h: 1.02, y: 1.98 };
+const across = ([lon, lat]: [number, number], w: number, h: number): [number, number] => [((lon + 168) / 348) * w, ((78 - lat) / 136) * h];
+function atlas(): THREE.CanvasTexture {
+  const [w, h] = [1024, 484];
+  const c = sheet(w, h);
+  c.fillStyle = '#7f8f86';
+  c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#6d7d75';
+  for (let i = 1; i < 12; i++) stroke(c, 1.5, (i * w) / 12, 0, (i * w) / 12, h);
+  for (let i = 1; i < 6; i++) stroke(c, 1.5, 0, (i * h) / 6, w, (i * h) / 6);
+  c.lineJoin = 'round';
+  for (const l of LANDS) {
+    c.beginPath();
+    for (let i = 0; i < l.length; i += 2) c.lineTo(...across([l[i], l[i + 1]], w, h));
+    c.closePath();
+    c.strokeStyle = '#5a5138';
+    c.lineWidth = 6;
+    c.stroke();
+    c.fillStyle = '#c2ac79';
+    c.fill();
+  }
+  // A thread from every place down to its plate.
+  c.strokeStyle = '#8c2f28';
+  c.fillStyle = '#c33f33';
+  PLACES.forEach((p, k) => {
+    const [x, y] = across(p.at, w, h);
+    stroke(c, 4, x, y, ((plateX(k) - BOARD.x) / MAP.w + 0.5) * w, h);
+    c.beginPath();
+    c.arc(x, y, 9, 0, 7);
+    c.fill();
+  });
+  // Damp, dust and folds.
+  for (let i = 0; i < 500; i++) {
+    c.globalAlpha = 0.1;
+    c.fillStyle = luck(i) < 0.6 ? '#2e2a1e' : '#e8dcb4';
+    c.fillRect(luck(i + 0.3) * w, luck(i + 0.6) * h, 3 + luck(i) * 22, 2 + luck(i + 0.8) * 4);
+  }
+  c.globalAlpha = 0.3;
+  c.fillStyle = '#4b4331';
+  for (const x of [w * 0.25, w * 0.5, w * 0.75]) c.fillRect(x, 0, 2.5, h);
+  c.globalAlpha = 1;
+  return texture(c);
+}
+
+/** All six signs, each on its own piece of brass. */
+function plateSkin(k: number): THREE.CanvasTexture {
+  const c = sheet(128, 128);
+  c.translate(64, 64);
+  c.scale(44, 44);
+  c.lineCap = 'butt';
+  c.lineJoin = 'miter';
+  c.strokeStyle = c.fillStyle = '#fff';
+  PLACES[k].sign(c);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  // Dark sign on brass.
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#1d1811';
+  c.fillRect(0, 0, 128, 128);
+  c.globalCompositeOperation = 'destination-over';
+  c.fillStyle = '#c2aa5e';
+  c.fillRect(0, 0, 128, 128);
+  c.globalCompositeOperation = 'source-over';
+  return texture(c);
+}
+
+const DIM = new THREE.Color('#75684c');
+const LIT = new THREE.Color('#ffffff');
+const FOUND = new THREE.Color('#7f9a72');
+const TINT = new THREE.Color(GREEN);
+
+export class Slides {
+  /** The map with its plates, and the projector with its picture: they need not stand in one room. */
+  readonly map = new THREE.Group();
+  readonly lamp = new THREE.Group();
+  readonly things: THREE.Object3D[] = [];
+  private plates: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; on: number; up: number }[] = [];
+  private lamps: THREE.MeshStandardMaterial[] = [];
+  /** The milky glass in the wall between the rooms, seen from the front. */
+  readonly glass = new THREE.Group();
+  private pane = new THREE.MeshStandardMaterial({ color: '#5d6a66', roughness: 0.6, emissive: WARM, emissiveIntensity: 0 });
+  private pen = sheet(400, 284);
+  private film = texture(this.pen);
+  private picture: THREE.MeshBasicMaterial;
+  private beam: THREE.MeshBasicMaterial;
+  private eye = new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.3, emissive: '#ffd79a', emissiveIntensity: 0 });
+  private crank = new THREE.Group();
+  private shown = -2;
+  private light = 0;
+  private spin = 0;
+
+  constructor() {
+    const c = new Clay(31);
+    const wood = { color: OAK, pattern: PLANKS, bevel: 0.02 };
+    const iron = { color: DARK, pattern: IRON, bevel: 0.015 };
+    // The counter, the frame round the map.
+    c.box([BOARD.x, 0.46, -1.1], [2.3, 0.92, 0.32], { ...wood, rough: 0.006 });
+    c.box([BOARD.x, 0.94, -1.06], [2.38, 0.07, 0.44], wood);
+    c.box([BOARD.x, 1.75, -1.18], [2.3, 1.62, 0.1], wood);
+    for (const y of [MAP.y - MAP.h / 2 - 0.02, MAP.y + MAP.h / 2 + 0.03]) c.box([BOARD.x, y, -1.1], [2.3, 0.07, 0.09], wood);
+    for (const s of [-1, 1]) c.box([BOARD.x + s * 1.115, 1.76, -1.1], [0.075, 1.6, 0.1], wood);
+    for (let k = 0; k < 3; k++) c.tube([[BOARD.x + (k - 1) * 0.3, 0.97, -0.92], [BOARD.x + (k - 1) * 0.3, 0.995, -0.92]], 0.045, { ...iron, sides: 10 });
+    // The cable that lets the gate go.
+    c.tube([[BOARD.x + 0.6, 2.56, -1.12], [1.7, 2.85, -1.12], [2.35, 2.9, -1.0]], 0.022, { ...iron, sides: 6 });
+    const board = c.mesh();
+    this.map.add(board);
+    const m = new Clay(33);
+    // The projector on its stand: a box with a chimney, a lens towards the picture and a wheel of slides on top.
+    const { x, y, z } = PROJECTOR;
+    for (const dx of [-0.24, 0.24]) for (const dz of [-0.15, 0.15]) m.tube([[x + dx * 1.15, 0, z + dz * 1.2], [x + dx, 0.86, z + dz]], 0.026, { ...wood, sides: 6 });
+    m.box([x, 0.88, z], [0.64, 0.06, 0.44], wood);
+    m.box([x + 0.03, y, z], [0.42, 0.34, 0.27], { color: '#4b5a55', pattern: IRON, bevel: 0.035 });
+    m.tube([[x + 0.12, y + 0.16, z], [x + 0.12, y + 0.33, z]], 0.07, { ...iron, sides: 12 });
+    m.tube([[x - 0.17, y, z], [x - 0.34, y + 0.03, z]], 0.075, { color: BRASS, pattern: IRON, sides: 14 });
+    m.at([x - 0.06, y + 0.24, z], [Math.PI / 2, 0, 0], () => m.lathe([0, 0, 0], [[0, -0.035], [0.15, -0.035], [0.15, 0.035], [0, 0.035]], 18, { ...iron }));
+    this.lamp.add(m.mesh());
+    const atlasMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.w, MAP.h), new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.95 }));
+    atlasMesh.position.set(BOARD.x, MAP.y, -1.12);
+    atlasMesh.receiveShadow = true;
+    this.map.add(atlasMesh);
+    for (let k = 0; k < PLACES_ON_MAP; k++) {
+      const skin = plateSkin(k);
+      const look = new THREE.MeshStandardMaterial({ map: skin, color: '#75684c', roughness: 0.55, metalness: 0.15, emissive: '#ffdf9c', emissiveMap: skin, emissiveIntensity: 0.08 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.27, 0.07), look);
+      mesh.position.set(plateX(k), BOARD.y, BOARD.z - 0.14);
+      mesh.castShadow = true;
+      this.plates.push({ mesh, look, on: 0, up: 0 });
+      this.things.push(mesh);
+      this.map.add(mesh);
+    }
+    for (let k = 0; k < 3; k++) {
+      const look = new THREE.MeshStandardMaterial({ color: '#5a5342', roughness: 0.35, emissive: '#ffb14a', emissiveIntensity: 0 });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 10), look);
+      bulb.position.set(BOARD.x + (k - 1) * 0.3, 1.02, -0.92);
+      this.lamps.push(look);
+      this.map.add(bulb);
+      // The same three on the projector.
+      const twin = new THREE.Mesh(bulb.geometry, look);
+      twin.position.set(x + 0.03 + (k - 1) * 0.12, y + 0.2, z + 0.1);
+      this.lamp.add(twin);
+    }
+    // The glass between the rooms: a frame with bars, and light behind it.
+    const f = new Clay(35);
+    const wall = DIVIDE.x + 0.14;
+    for (const s of [-1, 1]) {
+      f.box([wall + 0.03, PANE.y + (s * PANE.h) / 2, PANE.z], [0.09, 0.1, PANE.w + 0.16], wood);
+      f.box([wall + 0.03, PANE.y, PANE.z + (s * PANE.w) / 2], [0.09, PANE.h, 0.1], wood);
+    }
+    for (const k of [-1, 0, 1]) f.box([wall + 0.035, PANE.y, PANE.z + (k * PANE.w) / 4], [0.045, PANE.h, 0.035], wood);
+    f.box([wall + 0.035, PANE.y, PANE.z], [0.045, 0.035, PANE.w], wood);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(PANE.w, PANE.h), this.pane);
+    glass.position.set(wall + 0.012, PANE.y, PANE.z);
+    glass.rotation.y = Math.PI / 2;
+    this.glass.add(f.mesh(), glass);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.066, 18), this.eye);
+    lens.position.set(x - 0.345, y + 0.03, z);
+    lens.rotation.y = -Math.PI / 2;
+    const arm = new Clay(32);
+    arm.tube([[0, 0, 0], [0, 0, 0.09], [0, 0.17, 0.09], [0, 0.17, 0.2]], 0.018, { ...iron, sides: 6 });
+    arm.tube([[0, 0.17, 0.12], [0, 0.17, 0.23]], 0.032, { ...wood, sides: 8 });
+    this.crank.add(arm.mesh());
+    this.crank.position.set(x + 0.12, y - 0.02, z + 0.13);
+    // The picture, and the light on its way there with dust in it.
+    this.picture = new THREE.MeshBasicMaterial({ map: this.film, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+    const shown = new THREE.Mesh(new THREE.PlaneGeometry(PICTURE.w, PICTURE.h), this.picture);
+    shown.position.set(PICTURE.x + 0.02, PICTURE.y, PICTURE.z);
+    shown.rotation.y = Math.PI / 2;
+    this.beam = new THREE.MeshBasicMaterial({ color: '#ffe2ab', transparent: true, depthWrite: false, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    this.lamp.add(lens, this.crank, shown, new THREE.Mesh(rays(), this.beam));
+    this.things.push(this.lamp);
+  }
+
+  /** `hand`: the plate E would push, or -1. */
+  update(v: Vault, world: World, dt: number, time: number, hand: number): void {
+    const now = world.time;
+    const soon = 1 - Math.exp(-14 * dt);
+    const [pushed, at] = v.push!;
+    const ready = out(v, now) && !v.broken;
+    // Everything right is green for a moment, in both rooms.
+    const cheer = v.got! > 0 && !(now < v.dead!) && now >= at ? Math.max(0, 1 - (now - at) / 1.6) : 0;
+    this.plates.forEach((p, k) => {
+      p.on += ((hand === k ? 1 : 0) - p.on) * soon;
+      const is = found(v, k);
+      // They jump out one after the other as the lamp comes on, and sink together when it goes out.
+      const want = is ? 0.35 : ready ? 1 : 0;
+      p.up += (want - p.up) * (1 - Math.exp(-(want > p.up ? 16 - k * 1.6 : 9) * dt));
+      const dip = pushed === k && now >= at && now < at + 0.35 ? Math.sin(((now - at) / 0.35) * Math.PI) : 0;
+      // Whoever has tried for long enough sees the right one tremble.
+      const hint = v.helps && !v.open && !v.broken && v.answer[v.got!] === k ? 1 : 0;
+      p.mesh.position.z = BOARD.z - 0.205 + 0.085 * p.up + 0.03 * p.on - 0.05 * dip;
+      p.mesh.position.x = plateX(k) + hint * Math.sin(time * 47) * 0.004 * Math.max(0, Math.sin(time * 2));
+      p.look.color.copy(is ? FOUND : DIM).lerp(LIT, p.on).multiplyScalar(is ? 1 : 0.45 + 0.55 * p.up);
+      p.look.emissive.set(is ? GREEN : '#ffdf9c');
+      p.look.emissiveIntensity = is ? 0.32 + (pushed === k ? cheer : 0) : 0.14 * p.up + 0.5 * p.on + hint * 0.25 * (1 + Math.sin(time * 3));
+    });
+    const wrong = now < v.dead!;
+    this.lamps.forEach((l, k) => {
+      const on = v.open || k < v.got!;
+      l.emissive.set(on ? GREEN : '#d8352a');
+      l.emissiveIntensity += ((on ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
+    });
+    // The old picture drops, a moment of dark, the next one is there.
+    const change = v.got! > 0 && now - at < 0.5 && now >= at && pushed === v.answer[v.got! - 1];
+    const left = v.lit! - now;
+    const goal = left > 0 && !change ? (left < 1.6 ? 0.35 + 0.65 * (left / 1.6) : 1) * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
+    this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
+    const want = v.got! < v.answer.length ? v.answer[v.got!] : -1;
+    if (want !== this.shown && (this.light < 0.05 || !change)) {
+      this.shown = want;
+      this.pen.clearRect(0, 0, 400, 284);
+      this.pen.save();
+      // Somebody put them in the wrong way up.
+      if (hardOf(MAP_NUMBER)) { this.pen.translate(400, 284); this.pen.rotate(Math.PI); }
+      slide(this.pen, want);
+      this.pen.restore();
+      this.film.needsUpdate = true;
+    }
+    this.picture.opacity = this.light;
+    this.beam.opacity = 0.055 * this.light;
+    this.eye.emissiveIntensity = 3 * this.light;
+    this.pane.emissive.set(WARM).lerp(TINT, 0.85 * cheer);
+    this.pane.emissiveIntensity = 0.02 + this.light * (0.62 + 0.7 * cheer);
+    // It runs down like a clock.
+    this.spin += dt * 7 * Math.min(1, Math.max(0, left / 6));
+    this.crank.rotation.z = -this.spin;
+  }
+  /** How bright the back room is from it. */
+  get glow(): number { return this.light; }
+}
+
+/** Four sides from the lens to the edges of the picture. */
+function rays(): THREE.BufferGeometry {
+  const from = [PROJECTOR.x - 0.35, PROJECTOR.y + 0.03, PROJECTOR.z];
+  const corner = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [PICTURE.x + 0.04, PICTURE.y + (b * PICTURE.h * 0.9) / 2, PICTURE.z + (a * PICTURE.w * 0.9) / 2]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(corner.flatMap((p, i) => [...from, ...p, ...corner[(i + 1) % 4]]), 3));
+  return g;
+}
+
+/** Over the door of the post office. */
+export function postHorn(): THREE.Mesh {
+  const c = new Clay(34);
+    c.tube(Array.from({ length: 15 }, (_, i): [number, number, number] => [1.2 + Math.cos(i * 0.45) * 0.24, 2.98 + Math.sin(i * 0.45) * 0.24, 3.9]), 0.05, { color: BRASS, pattern: IRON, sides: 8, steps: 22 });
+    c.tube([[1.43, 2.92, 3.9], [1.72, 2.8, 3.92], [1.92, 2.78, 3.94]], (t) => 0.045 + 0.13 * t * t, { color: BRASS, pattern: IRON, sides: 10 });
+  return c.mesh();
+}
