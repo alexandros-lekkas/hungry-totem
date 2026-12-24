@@ -1,9 +1,9 @@
 /** Everything that grows, and the rocks. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bow, bundle, crown, heart, leaf, mixed, plumes, roll, spun, stem, step, type Puff } from './leaf';
-import { rand } from './kit';
 import { FOLIAGE, SMOOTH, STONE } from './patterns';
-import { egg, grow, sculpt, type Shape, type V } from './sculpt';
+import { egg, grow, rand, sculpt, type Shape, type V } from './sculpt';
 
 const { sin, cos, max, min, PI } = Math;
 
@@ -420,3 +420,26 @@ export const SHADE: Record<string, () => THREE.BufferGeometry> = { tree: () => t
 export const FAR: Record<string, () => THREE.BufferGeometry> = { palm: () => palm(true), bush: () => bush(true), fern: () => fern(true), flower: () => flower(true), reeds: () => reeds(true), blades: () => blades(true), giant: () => giant(1.1) };
 /** On weak machines: near and far off. */
 export const LEAN: Record<string, (far: boolean) => THREE.BufferGeometry> = { jungle: (far) => jungle(far ? 1.1 : 0.5, false, true), tree: (far) => tree(far ? 0.75 : 0.36, false, true) };
+
+const NEAR = { palm: () => palm(), tree: () => tree(), jungle: () => jungle(), giant: () => giant(), dead, bush: () => bush(), fern: () => fern(), flower: () => flower(), reeds: () => reeds(), rock, boulder, stump, shroom, blades: () => blades(), thick: () => thick() };
+export type Plant = keyof typeof NEAR;
+export const isPlant = (kind: string): kind is Plant => kind in NEAR;
+const OFF: Record<string, () => THREE.BufferGeometry> = { ...FAR, tree: () => tree(0.75), jungle: () => jungle(1.1) };
+export const hasFar = (kind: Plant) => kind in OFF;
+
+/** A plant or a rock as it stands on the island, with a simpler shape for its shadow. `plain`: for a weak machine. */
+export function plantOf(kind: Plant, far: boolean, plain: boolean): THREE.BufferGeometry {
+  const lean = plain ? LEAN[kind] : undefined;
+  const g = lean ? lean(far) : far ? OFF[kind]() : NEAR[kind]();
+  return far || !hasFar(kind) ? g : withShade(g, SHADE[kind]?.() ?? plantOf(kind, true, plain));
+}
+/** Holds the simple shape after the full one, for casting shadows, where nobody sees the difference. */
+export function withShade(full: THREE.BufferGeometry, simple: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!full.index || !simple.index || full.attributes.uv) return full;
+  const n = full.index.count;
+  const both = mergeGeometries([full, simple]);
+  if (!both) return full;
+  both.setDrawRange(0, n);
+  both.userData.shade = [n, simple.index.count];
+  return both;
+}

@@ -31,11 +31,19 @@ async function open<K extends Packed>(kind: K, file: ArrayBuffer): Promise<Unpac
   return made as Unpacked[K];
 }
 
+/** Files the page asked for before this script was there (earlyFiles in vite.config.ts). */
+const early = (globalThis as { early?: Record<string, Promise<Response | undefined> | undefined> }).early ?? {};
+function soon(url: string): Promise<Response | undefined> | undefined {
+  const file = early[url];
+  delete early[url];
+  return file;
+}
+
 /** `later`: nobody waits for it yet, so whatever else is on its way goes first. */
 export async function shapes<K extends Packed>(kind: K, url: string, later = false): Promise<Unpacked[K]> {
   for (let wait = 500; ; wait = Math.min(8000, wait * 2)) {
     try {
-      const file = await fetch(url, { priority: later ? 'low' : 'high' });
+      const file = (await soon(url)) ?? await fetch(url, { priority: later ? 'low' : 'high' });
       if (!file.ok) {
         void lost();
         throw new Error(`${file.status}`);

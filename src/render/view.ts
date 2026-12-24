@@ -278,7 +278,7 @@ export class View {
     return this.raising;
   }
 
-  private *pieces(): Generator<void, void> {
+  private *pieces(): Generator<void | Promise<void>, void> {
     yield* this.land.raise();
     yield;
     yield* paintFoam();
@@ -292,8 +292,9 @@ export class View {
   /** Builds the island a few milliseconds at a time, so the page never freezes. False when another island took its place meanwhile. */
   private async raise(key: string): Promise<boolean> {
     let from = performance.now();
-    for (const _ of this.pieces()) {
-      if (performance.now() - from < share()) continue;
+    for (const wait of this.pieces()) {
+      if (wait) await wait;
+      else if (performance.now() - from < share()) continue;
       await rest();
       if (this.built !== key) return false;
       if (`${MAP}/${SIZE}` !== key) {

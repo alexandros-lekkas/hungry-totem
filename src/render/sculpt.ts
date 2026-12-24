@@ -4,6 +4,12 @@
  */
 import * as THREE from 'three';
 
+/** The same numbers every time. */
+export const rand = (i: number) => {
+  const s = Math.sin(i * 127.1 + 11.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
 /** Pulls a colour towards the concept art: olive greens and reddish wood. Bright things keep their colour. */
 export function tone(color: THREE.ColorRepresentation): THREE.Color {
   const c = new THREE.Color(color);

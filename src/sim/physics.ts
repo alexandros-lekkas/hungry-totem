@@ -7,8 +7,20 @@ import { EDGE, GRID, HEIGHTS, SOLIDS, clamp, landHeight, type Solid } from './is
 import { Pose, angleBetween, holdPoint, type Mover } from './move';
 import { PROP_SIZE, type Prop, type Quat } from './props';
 
+let start: (() => void) | undefined;
 /** Resolves when the physics engine can be used. */
-export const physicsReady = RAPIER.init().then(() => void (here = true));
+export const physicsReady = new Promise<void>((done, failed) => {
+  // On a page it is a megabyte that nobody needs before a match, so it comes when it is asked for, or by itself after a while.
+  start = () => void RAPIER.init().then(() => { here = true; done(); }, failed);
+  if (typeof document === 'undefined') start();
+  else setTimeout(() => void engine(), 90000);
+});
+/** Fetches it, when nobody has yet. */
+export function engine(): Promise<void> {
+  start?.();
+  start = undefined;
+  return physicsReady;
+}
 let here = false;
 /** Whether it can be used right now. */
 export const physicsHere = (): boolean => here;

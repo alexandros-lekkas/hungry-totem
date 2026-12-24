@@ -13,7 +13,9 @@ import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
 import { fits, isHonest, isIsland, type Info } from './wire';
-import { physicsHere, physicsReady } from '../sim/physics';
+import { engine, physicsHere } from '../sim/physics';
+import type { Shared } from './wire';
+import { stands } from '../sim/island';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
 import { nth, plain } from '../safe';
@@ -95,6 +97,8 @@ export interface LobbyEvents {
   start(session: Session): void;
   /** The next match will be on this island. */
   ahead?(map: number, size: number): void;
+  /** The host has begun, and this island is not there yet. Resolves when it is. */
+  raise?(world: Shared, me: number): Promise<unknown>;
   /** `who` in the list of members did something, `seat` in the match that is over. */
   emote?(who: number, seat: number, emote: number): void;
   closed(reason: string): void;
@@ -237,6 +241,9 @@ export class Lobby {
   private proved = '';
   private hostPeer = '';
   private opening?: { match: number; seat: number; info: Info };
+  /** The first sight of a match whose island is still being built here. Whoever has it is in that match, also when the host goes meanwhile. */
+  private first?: { bytes: Uint8Array; match: number; seat: number; info: Info };
+  private raising = false;
   private guest?: GuestSession;
   /** My keys are counted on when somebody else becomes the host. From 0 again, late old ones would make every new one look older, and I would stand frozen. */
   private count = { seq: 0 };
@@ -380,7 +387,7 @@ export class Lobby {
 
   private failed(why: 'relays' | 'peer'): void {
     // In a match nobody is sent away: it stands still, or goes on alone, and the line is tried again.
-    if (this.hostPeer || this.guests.size || this.host || this.guest || this.alone) return;
+    if (this.hostPeer || this.guests.size || this.host || this.guest || this.first || this.alone) return;
     // My own room stays, however long it takes. I may be in another app, sending the link.
     // And somebody who looks for a friend waits too: beginning anew would throw away a line that is almost up.
     if (why === 'relays') {
@@ -828,7 +835,7 @@ export class Lobby {
       const some = all.filter((_, i) => bits & (1 << i));
       if (some.length !== piece.need || new Set(some.map((s) => s.x)).size < piece.need) continue;
       const pack = await unseal(sealed.data, join(some));
-      await physicsReady;
+      await engine();
       if (this.closed || this.hosting || this.hostPeer || this.proved) return;
       if (pack) return this.become(pack, 1);
     }
@@ -857,7 +864,7 @@ export class Lobby {
     this.looking = false;
     this.awaited = '';
     this.hostPeer = this.proved = this.rival = '';
-    this.guest = this.opening = this.sealed = undefined;
+    this.guest = this.opening = this.sealed = this.first = undefined;
     this.pieces = [];
     this.coming.clear();
     this.mine.clear();
@@ -987,7 +994,7 @@ export class Lobby {
   /** The host does not come back. I go on from what I saw, against computer players, until they do. */
   private goAlone(): void {
     // A guest does not wait for the engine to get into a match, so it may still be on its way.
-    if (!physicsHere()) return void physicsReady.then(() => this.goAlone());
+    if (!physicsHere()) return void engine().then(() => this.goAlone());
     const seen = this.guest;
     if (this.closed || this.hosting || this.hostPeer || this.alone || !seen) return;
     // Finding the host again may take a while.
@@ -1178,7 +1185,7 @@ export class Lobby {
       return this.on.other!(message.playing === true, again);
     }
     if (message.t === 'bye' && this.hostPeer) {
-      if (!this.playing && message.heir !== true) return this.close(WHY.left);
+      if (!this.playing && !this.first && message.heir !== true) return this.close(WHY.left);
       // They handed the match to one of us, who will be here in a moment. If not, there is still the sealed one.
       this.proved = '';
       this.lostHost();
@@ -1190,7 +1197,7 @@ export class Lobby {
       if (data === undefined) return;
       this.proved = '';
       this.lostHost();
-      void unsqueeze(unbase64(data)).then(async (pack) => { await physicsReady; if (!this.closed && !this.hosting && !this.hostPeer) this.become(pack, 1); }, () => undefined);
+      void unsqueeze(unbase64(data)).then(async (pack) => { await engine(); if (!this.closed && !this.hosting && !this.hostPeer) this.become(pack, 1); }, () => undefined);
       return;
     }
     if (message.t === 'heir' && this.hostPeer && Array.isArray(message.heirs) && typeof message.id === 'string' && cleanShare(message.share)) {
@@ -1223,12 +1230,12 @@ export class Lobby {
       this.awaited = plain(message.pause, 60);
       this.away = (Array.isArray(message.away) ? message.away : []).filter(Number.isInteger).slice(0, 10);
       if (!message.playing) {
-        this.guest = this.opening = undefined;
+        this.guest = this.opening = this.first = undefined;
         this.stopAlone();
       }
       // They play the next match by now, and no body is free for me. The one I still have on my screen ended while I was away: its silence says nothing about the host.
-      else if (this.playing && message.who?.[message.you ?? -1]?.[1] === -1) {
-        this.guest = this.opening = undefined;
+      else if ((this.playing || this.first) && message.who?.[message.you ?? -1]?.[1] === -1) {
+        this.guest = this.opening = this.first = undefined;
         this.stopAlone();
         this.on.waiting?.();
       }
@@ -1252,6 +1259,7 @@ export class Lobby {
     if (message.t === 'start' && fits(message.info) && Number.isInteger(message.match) && Number.isInteger(message.seat) && message.seat >= 0) {
       this.opening = { match: message.match, seat: message.seat, info: message.info };
       this.guest = undefined;
+      if (this.first?.match !== message.match) this.first = undefined;
     }
     // An island never changes in the middle of a match.
     if (message.t === 'info' && fits(message.info) && (this.guest?.match !== message.match || (this.guest.world.map === message.info.world.map && this.guest.world.size === message.info.world.size))) {
@@ -1262,14 +1270,31 @@ export class Lobby {
 
   private snapshot(bytes: Uint8Array): void {
     if (this.guest) return this.guest.receive(bytes);
-    if (!this.opening) return;
+    // Not even unpacked while the island is built: on an old computer that took as long as the building.
+    if (!this.opening || this.raising) return;
     const { match, seat, info } = this.opening;
+    // Built in one go it would stop the page for a second, on an old computer for six. The match comes 20 times a second, so none of it is missed.
+    const world = this.on.raise && GuestSession.look(bytes, match, info, seat)?.world;
+    if (world && !stands(world.map, world.size)) {
+      this.first = { bytes, match, seat, info };
+      this.raising = true;
+      return void this.on.raise!(world, seat).catch(() => undefined).then(() => this.raised());
+    }
+    this.enter(bytes, match, info, seat);
+  }
+  private enter(bytes: Uint8Array, match: number, info: Info, seat: number): void {
+    this.first = undefined;
     this.guest = GuestSession.begin(bytes, match, info, seat, (keys) => { if (this.hostPeer && !this.closed) this.link.toss(this.hostPeer, keys); }, undefined, this.count);
     if (!this.guest) return;
     // The next host counts me by what I say of myself.
     if (!this.guest.world.lesson) this.had(match);
     this.stopAlone();
     this.on.start(this.guest);
+  }
+  /** The island stands. With a host there the next snapshot begins the match. */
+  private raised(): void {
+    this.raising = false;
+    if (this.first && !this.closed && !this.hosting && !this.hostPeer && !this.guest) this.lostHost();
   }
 
   /** In a match that is not over yet, as a guest. */
@@ -1292,6 +1317,13 @@ export class Lobby {
     clearTimeout(this.seeker);
     // With nobody left at all it is my own line that broke.
     this.seeker = setTimeout(() => this.seekAgain(), this.near.size ? SEEK_AGAIN : 2500) as unknown as number;
+    const { first } = this;
+    if (first && !this.guest) {
+      // They finish the island first.
+      if (this.raising) return clearTimeout(this.timer);
+      // Then the match begins as the host left it, and goes on like any other whose host is gone.
+      this.enter(first.bytes, first.match, first.info, first.seat);
+    }
     if (this.playing) {
       // The island stays, and nobody moves.
       this.awaited = this.who[0]?.name ?? '';

@@ -555,14 +555,17 @@ export class GuestSession implements Session {
   /** My own blow, seen at once and not when the host says so: the key it came from, how many ticks ago, and how many blows there were before. */
   private blow?: { seq: number; ticks: number; swings: number };
 
-  /** Gives nothing until a whole snapshot has arrived. */
-  static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now(), count = { seq: 0 }): GuestSession | undefined {
+  /** What a match looks like that has just begun. Nothing until a whole snapshot has arrived. */
+  static look(first: Uint8Array, match: number, told: Info, me: number): { world: Shared; info: Info } | undefined {
     const snap = readSnap(first, match, new Map());
     const info = cleanInfo(told);
     if (!snap || snap.base || !info || !isWhole(snap.frame, info)) return undefined;
     const world = unpackFrame(snap.frame, info);
-    if (!world.players[me]) return undefined;
-    return new GuestSession(first, world, match, info, me, send, now, count);
+    return world.players[me] && { world, info };
+  }
+  static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now(), count = { seq: 0 }): GuestSession | undefined {
+    const seen = GuestSession.look(first, match, told, me);
+    return seen && new GuestSession(first, seen.world, match, seen.info, me, send, now, count);
   }
 
   private constructor(first: Uint8Array, world: Shared, readonly match: number, private info: Info, readonly me: number,

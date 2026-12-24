@@ -92,7 +92,9 @@ const earlyFiles: Plugin = {
     handler(_html, { bundle }) {
       const things = new Set(globSync('src/things/*.bin').map((f) => f.split('/').pop()!));
       const names = Object.values(bundle ?? {}).filter((f) => f.type === 'asset' && f.names.some((n) => things.has(n) || /^[1345]\.bin$/.test(n))).map((f) => f.fileName).sort();
-      return names.map((name) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', crossorigin: '', fetchpriority: 'low', href: `/${name}` }, injectTo: 'body' as const }));
+      // Asked for by the page itself and picked up in shapes.ts. Safari does not find what a preload link has fetched, and fetches it again.
+      const children = `window.fetch&&(window.early={},${JSON.stringify(names.map((name) => `/${name}`))}.forEach(function(f){early[f]=fetch(f,{priority:'low'}).catch(function(){})}))`;
+      return [{ tag: 'script', children, injectTo: 'body' as const }];
     },
   },
 };

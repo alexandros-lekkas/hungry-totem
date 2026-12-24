@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import type { World } from '../../sim/game';
 import { landHeight } from '../../sim/island';
 import { flight, type Parrots } from '../../sim/twists/parrots';
-import { hide, makeBeast } from '../beasts';
+import { makeBeast } from '../beasts';
+import { hide } from '../hide';
 import { rand, surface } from '../kit';
 import { TRUNK as BARK } from '../patterns';
 import { limb, melt, sculpt, type V } from '../sculpt';
@@ -48,7 +49,7 @@ export class ParrotScene implements Night {
   private which = '';
 
   constructor() {
-    const g = makeBeast('parrot', true);
+    const g = makeBeast('parrot', true, false);
     g.setAttribute('turnA', this.a).setAttribute('turnB', this.b);
     this.birds = new THREE.InstancedMesh(g, hide as THREE.Material, BIRDS);
     for (let i = 0; i < BIRDS; i++) this.birds.setColorAt(i, COATS[i % COATS.length]);

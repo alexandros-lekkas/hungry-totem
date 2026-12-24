@@ -11,6 +11,7 @@ import { GLOW_MAP, makeSky } from './sky';
 import { ASH_FALL, Fires, LANTERN } from './effects';
 import { TURN, cut, homeOf, partOf, type At } from './home';
 import { rand, surface } from './kit';
+import { crafted } from './crafts';
 import { shapeOf } from './land';
 import { MOON_WAY } from './mist';
 import { SCENERY, makeBoat, makeLantern, makeTotem, thingsReady, type Totem } from './models';
@@ -19,7 +20,7 @@ import { Particles, Shape, look } from './particles';
 import { step as smooth } from './motion';
 import { GROUND, WOOD_X, WORN } from './patterns';
 import { Person, makeBody, type Mood } from './person';
-import { tuft } from './plants';
+import { isPlant, tuft } from './plants';
 import { Governor } from './governor';
 import type { Glow } from './post';
 import { quality } from './quality';
@@ -348,6 +349,7 @@ export class Stage {
     camp.root.add(ground());
     await breathe();
     for (const list of sorted(TREES.filter((t) => !PLAIN || t[2] > -18))) {
+      if (isPlant(list[0][0])) await crafted(list[0][0]);
       const plants = crowd(list[0][0], list);
       camp.root.add(plants);
       if (list[0][0] === 'fern') this.ferns = { mesh: plants, from: list.length - 2 };

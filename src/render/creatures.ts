@@ -13,7 +13,9 @@ import {
   BLOCKS, BOAT, DECOR, HIDING_SPOTS, LAMPS, LAVA, MAP, PIER, PIER_SIZE, PLACES, ROOFS, STREAMS,
   clamp, clearLine, isBlocked, landHeight, makeRng, noise, pavedAt, pierPoint, roofAt, smooth, solidsAt, walled, type Decor, type Vec2,
 } from '../sim/island';
-import { BEASTS, hide, makeBeast, type Beast } from './beasts';
+import { BEASTS, type Beast } from './beasts';
+import { beastOf, crafted } from './crafts';
+import { hide } from './hide';
 import { MARK, Marks, MOTE, Motes } from './motes';
 import { Probe } from './probe';
 import { swell } from './sea';
@@ -966,7 +968,7 @@ export class Creatures {
     let pen = this.pens.get(key);
     if (!pen) {
       const n = MOST[kind];
-      const g = makeBeast(kind, rough);
+      const g = beastOf(kind, rough);
       const [a, b] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
       g.setAttribute('turnA', a).setAttribute('turnB', b);
       const mesh = new THREE.InstancedMesh(g, hide as THREE.Material, n);
@@ -989,7 +991,8 @@ export class Creatures {
   }
 
   /** The same in small steps, so the loading screen can keep moving. */
-  *raise(built: THREE.Object3D, shapeOf: (kind: Decor['kind'], far: boolean) => THREE.BufferGeometry): Generator<void, void> {
+  *raise(built: THREE.Object3D, shapeOf: (kind: Decor['kind'], far: boolean) => THREE.BufferGeometry): Generator<void | Promise<void>, void> {
+    yield crafted();
     const steps = this.homes(built, shapeOf);
     this.took = 0;
     for (;;) {

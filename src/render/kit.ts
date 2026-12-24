@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SMOOTH, WORN } from './patterns';
-import { grow, tone, type Shape, type V } from './sculpt';
+import { grow, rand, tone, type Shape, type V } from './sculpt';
 import { rimmed } from './surface';
 
 
@@ -40,10 +40,7 @@ export const solid = (parts: THREE.BufferGeometry[], material: THREE.Material = 
   mesh.receiveShadow = true;
   return mesh;
 };
-export const rand = (i: number) => {
-  const s = Math.sin(i * 127.1 + 11.7) * 43758.5453;
-  return s - Math.floor(s);
-};
+export { rand };
 export const lumpy = (a: Shape, deep: number, size: number): Shape =>
   grow(a, (x, y, z) => deep * (Math.sin(x * size + y) * Math.sin(y * size * 1.1 + z) * Math.sin(z * size * 0.9 + x) + 0.5 * Math.sin(x * size * 2.3) * Math.sin(y * size * 2.1) * Math.sin(z * size * 2.2)));
 

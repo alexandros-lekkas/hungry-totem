@@ -1,6 +1,5 @@
 /** The ground, the sky and everything planted on the island. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   CAMP, DECOR, EDGE, FALLS, GRID, STREAMS, LAMPS, LAVA, PLACES,
   clamp, floorAt, isBlocked, landHeight, noise, pavedAt, smooth, type Decor, type DecorKind,
@@ -11,7 +10,8 @@ import { surface } from './kit';
 import { clearing, dress, lanes, type Planted } from './dressing';
 import { SCENERY as BUILT, buildPlaces, type Scenery } from './models';
 import { GROUND } from './patterns';
-import { FAR, LEAN, SHADE, blades, giant, lily, pebbles, thick, tuft } from './plants';
+import { crafted, plantShape } from './crafts';
+import { FAR, blades, giant, isPlant, lily, pebbles, thick, tuft, withShade } from './plants';
 import { Fires } from './effects';
 import { lay } from './lie';
 import { GLOW_MAP, uncut } from './sky';
@@ -152,23 +152,15 @@ export function shapeOf(kind: Kind, far: boolean): THREE.BufferGeometry {
   const key = kind + far;
   let g = shapes.get(key);
   if (!g) {
-    const lean = PLAIN ? LEAN[kind] : undefined;
-    g = lean ? lean(far) : far ? farOf(kind)!() : SCENERY[kind].near();
-    if (!far && farOf(kind)) g = withShade(g, SHADE[kind]?.() ?? shapeOf(kind, true));
+    if (isPlant(kind)) g = plantShape(kind, far);
+    else {
+      g = far ? farOf(kind)!() : SCENERY[kind].near();
+      if (!far && farOf(kind)) g = withShade(g, shapeOf(kind, true));
+    }
     g.userData.keep = true;
     shapes.set(key, g);
   }
   return g;
-}
-/** Holds the simple shape after the full one, for casting shadows, where nobody sees the difference. */
-function withShade(full: THREE.BufferGeometry, simple: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (!full.index || !simple.index || full.attributes.uv) return full;
-  const n = full.index.count;
-  const both = mergeGeometries([full, simple]);
-  if (!both) return full;
-  both.setDrawRange(0, n);
-  both.userData.shade = [n, simple.index.count];
-  return both;
 }
 const farOf = (kind: Kind) => FAR[kind] ?? SCENERY[kind].far;
 const SMALL: Kind[] = ['fern', 'flower', 'reeds', 'stump', 'blades', 'thick'];
@@ -460,7 +452,7 @@ export class Land {
   private fires?: Fires;
 
   /** Builds the island a piece at a time. Whoever runs it decides when to let the page breathe. */
-  *raise(): Generator<void, void> {
+  *raise(): Generator<void | Promise<void>, void> {
     this.root.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.dispose();
       else if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose();
@@ -488,7 +480,7 @@ export class Land {
     const crowds: Crowd[] = [];
     const furniture = new Houses(110);
     for (const [kind, list] of kinds) {
-      yield;
+      yield isPlant(kind) ? crafted(kind) : undefined;
       if (farOf(kind)) shapeOf(kind, true);
       yield;
       // Tents, signs, graves and so on: few of each, so all of them share one call.

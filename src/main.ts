@@ -30,7 +30,7 @@ import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
 import { Deck, askedNight, card } from './deck';
 import { begun, booming, escaping, hardAsked, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
-import { physicsReady } from './sim/physics';
+import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { Pace } from './pace';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
@@ -304,13 +304,14 @@ let raising = false;
 async function raiseIsland(isle: number, size: number): Promise<void> {
   let from = performance.now();
   return prepareIsland(isle, size, async () => {
-    if (performance.now() - from < share()) return;
+    // Behind the loading picture only a rope burns, and the island may take longer turns.
+    if (performance.now() - from < (raising ? 30 : share())) return;
     await rest();
     from = performance.now();
   });
 }
 /** The same for a match somebody waits for. False when they changed their mind. The last match ends first: it needs its own island. */
-async function raiseFor(isle: number, size: number): Promise<boolean> {
+async function raiseFor(isle: number, size: number, running = true): Promise<boolean> {
   const turn = ++asked;
   raising = true;
   standing = '';
@@ -319,7 +320,7 @@ async function raiseFor(isle: number, size: number): Promise<boolean> {
   void controls.lock();
   await raiseIsland(isle, size);
   // Whoever runs a match needs the physics engine. Guests do not wait for it.
-  await physicsReady;
+  if (running) await engine();
   if (turn === asked) raising = false;
   return turn === asked && !session;
 }
@@ -335,6 +336,12 @@ gently(() => stage.covers && !session && !raising && !loading);
 // The menu's own picture first, however long a slow computer takes. Two at once and both stand still.
 const setReady = Promise.race([stage.ready, new Promise<void>((done) => setTimeout(done, 20000))]);
 void setReady.then(() => settled());
+// Four people at the fire weigh as much as the engine, and they are seen first.
+void setReady.then(async () => {
+  // A guest does not need it to begin, so a match that loads has the line to itself. Whoever runs one asks for it at once.
+  while (raising || loading) await new Promise((done) => setTimeout(done, 1000));
+  return engine();
+});
 /** Get the graphics card going on a match nobody plays, while people are still in the menu. */
 async function warmUp(): Promise<void> {
   // The set behind the menu first: it uses the same shaders.
@@ -367,7 +374,6 @@ async function stand(isle: number, size: number, wanted: () => boolean): Promise
   await raiseIsland(isle, size);
   if (!wanted()) return;
   await view.ahead();
-  await physicsReady;
   if (!wanted()) return;
   // The computer players' map of it is remembered, so the match does not make it again.
   for (const _ of surveying()) await rest();
@@ -739,7 +745,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   const hosting = made || isHost(code, key);
   const old = hosting ? keptMatch(code, key) : undefined;
   // A match that was on goes on at once.
-  if (old) await physicsReady;
+  if (old) await engine();
   if (turn !== entering) return;
   midway = !hosting && !known;
   lobby?.close();
@@ -778,9 +784,13 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       // Whoever is being taken into the match sees only that something moves.
       $('wait').classList.toggle('busy', !hosting && called);
       if (!hosting) $('wait').textContent = called ? '' : running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
-      if (!hosting && !running && session) showMenu('lobby');
+      if (!hosting && !running && (session || !$('card').hidden)) showMenu('lobby');
     },
     ahead: (isle, size) => void standBy(isle, size),
+    raise(world, me) {
+      waiting.begin(world.players[me].role, world.killerLook, false, !!world.lesson);
+      return raiseFor(world.map, world.size, false);
+    },
     start(next) {
       remember(code);
       void play(next);
@@ -807,7 +817,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     },
     waiting() {
       // The results stay up until they have been read, and in a match everybody stands still.
-      if (session && !finished && !lobby?.awaited) showMenu('lobby');
+      if ((session || !$('card').hidden) && !finished && !lobby?.awaited) showMenu('lobby');
       $('wait').textContent = 'Waiting for your friend to come back';
       $('wait').classList.add('busy');
     },

@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import '../src/render/mist';
 import '../src/render/shade';
-import { BEASTS, hide, makeBeast, type Beast } from '../src/render/beasts';
+import { BEASTS, makeBeast, type Beast } from '../src/render/beasts';
+import { hide } from '../src/render/hide';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.querySelector('canvas')!;
@@ -33,7 +34,7 @@ const list = only ? [only] : BEASTS.filter((b) => b !== 'liana' && b !== 'pad');
 const note: string[] = [];
 list.forEach((kind, i) => {
   const t0 = performance.now();
-  const g = makeBeast(kind, q.has('rough'));
+  const g = makeBeast(kind, q.has('rough'), false);
   note.push(`${kind} ${Math.round(performance.now() - t0)}ms ${g.index!.count / 3}`);
   const pose = q.has('rest') ? new Array(8).fill(0) : POSE[kind];
   g.setAttribute('turnA', new THREE.InstancedBufferAttribute(new Float32Array(pose.slice(0, 4)), 4));

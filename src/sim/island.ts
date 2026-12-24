@@ -1181,19 +1181,30 @@ export function houseOf(map: number): House | undefined {
   return kind && HOUSES[kind][Math.floor(makeRng(map + 91013)() * HOUSES[kind].length)];
 }
 export function buildIsland(map: number, size: number): void {
-  if (whole && map === MAP && size === SIZE) return;
+  if (stands(map, size)) return;
   builds++;
   for (const _ of making(map, size));
 }
 /** Ahead of time and in small steps, so nobody has to wait for it. pause() lets the page draw. A later buildIsland() or prepareIsland() ends it. */
 export async function prepareIsland(map: number, size: number, pause: () => Promise<void> | void): Promise<void> {
-  if (whole && map === MAP && size === SIZE) return;
-  const mine = ++builds;
-  for (const _ of making(map, size)) {
-    await pause();
-    if (builds !== mine) return;
+  if (stands(map, size)) return;
+  // It is being built already: what is done of it counts, and from here on it goes at the pace of whoever asks now.
+  if (going && going.builds === builds && map === MAP && size === SIZE) going.pause = pause;
+  else {
+    const mine = { builds: ++builds, pause, done: Promise.resolve() };
+    going = mine;
+    mine.done = (async () => {
+      for (const _ of making(map, size)) {
+        await mine.pause();
+        if (builds !== mine.builds) return;
+      }
+    })();
   }
+  return going.done;
 }
+let going: { builds: number; pause(): Promise<void> | void; done: Promise<void> } | undefined;
+/** Whether this island is the one that is there, and all of it. */
+export const stands = (map: number, size: number): boolean => whole && map === MAP && size === SIZE;
 /** False while an island is only half there. */
 let whole = false;
 let builds = 0;
