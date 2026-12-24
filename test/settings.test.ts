@@ -67,14 +67,47 @@ describe('keys', () => {
     // Any number of moves later every deed still has one key of its own.
     const codes = ['KeyW', 'KeyR', 'Space', 'Click', 'Grab', 'KeyT', 'ArrowUp', 'Digit1', 'Tab'];
     for (let i = 0; i < 300; i++) moveKey(DEEDS[(i * 7) % DEEDS.length], codes[(i * 5) % codes.length]);
-    expect(new Set(DEEDS.map(keyOf)).size).toBe(DEEDS.length);
-    for (const d of DEEDS) expect(meant(keyOf(d) === 'Click' ? { button: 0 } : keyOf(d) === 'Grab' ? { button: 2 } : keyOf(d).startsWith('Mouse') ? { button: 3 } : { code: keyOf(d) })).toBe(d);
+    // Only a second key may have to give way.
+    const has = DEEDS.filter((d) => keyOf(d) || !['KeyQ', 'KeyR'].includes(d));
+    expect(new Set(has.map(keyOf)).size).toBe(has.length);
+    for (const d of has) expect(meant(keyOf(d) === 'Click' ? { button: 0 } : keyOf(d) === 'Grab' ? { button: 2 } : keyOf(d).startsWith('Mouse') ? { button: 3 } : { code: keyOf(d) })).toBe(d);
   });
   it('leaves the second keys alone until they are used for something else', async () => {
     const { meant, moveKey } = await load();
     expect(meant({ code: 'ArrowUp' })).toBe('ArrowUp');
     moveKey('KeyL', 'ArrowUp');
     expect(meant({ code: 'ArrowUp' })).toBe('KeyL');
+  });
+  it('grabs with a key and with the right button, hits with a key and with the left one, and moves each by itself', async () => {
+    const { capsOf, meant, moveKey } = await load();
+    const both = () => [capsOf('Grab', String).join(' '), capsOf('Click', String).join(' ')];
+    expect(both()).toEqual(['Q mouse-right', 'R mouse-left']);
+    moveKey('Grab', 'KeyC');
+    expect(both()[0]).toBe('C Q');
+    expect([meant({ button: 2 }), meant({ code: 'KeyC' }), meant({ code: 'KeyQ' })]).toEqual(['', 'Grab', 'KeyQ']);
+    moveKey('KeyQ', 'KeyX');
+    expect([meant({ code: 'KeyQ' }), meant({ code: 'KeyX' })]).toEqual(['', 'KeyQ']);
+  });
+  it('shows only what works: a second key makes way for what somebody puts on it, and comes back once it is free', async () => {
+    const { DEEDS, capOf, capsOf, keyOf, meant, moveKey } = await load();
+    moveKey('KeyE', 'KeyQ');
+    expect([keyOf('KeyE'), keyOf('KeyQ'), capOf('KeyQ', String), meant({ code: 'KeyQ' }), meant({ code: 'KeyE' })]).toEqual(['KeyQ', '', '', 'KeyE', '']);
+    expect(capsOf('Grab', String)).toEqual(['mouse-right']);
+    // From nothing onto a key in use: whoever had that one is not left without.
+    moveKey('KeyQ', 'KeyW');
+    expect(keyOf('KeyQ')).toBe('KeyW');
+    expect(DEEDS.every((d) => keyOf(d))).toBe(true);
+    expect(new Set(DEEDS.map(keyOf)).size).toBe(DEEDS.length);
+    moveKey('KeyW', 'KeyW');
+    moveKey('KeyE', 'KeyE');
+    moveKey('KeyQ', 'KeyQ');
+    expect(capsOf('Grab', String)).toEqual(['Q', 'mouse-right']);
+  });
+  it('keeps the keys somebody chose before there were second ones', async () => {
+    store.set('settings', '{"since":3,"keys":{"KeyE":"KeyQ","Grab":"KeyR","KeyW":"ArrowUp"}}');
+    const { capsOf, keyOf, settings } = await load();
+    expect(settings.keys).toEqual({ KeyE: 'KeyQ', Grab: 'KeyR', KeyW: 'ArrowUp' });
+    expect([keyOf('KeyE'), capsOf('Grab', String), capsOf('Click', String)]).toEqual(['KeyQ', ['R'], ['mouse-left']]);
   });
   it('has everything back after a reset', async () => {
     const { choose, keyOf, meant, moveKey, reset, settings } = await load();

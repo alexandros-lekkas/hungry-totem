@@ -14,7 +14,7 @@ import { forNothing } from '../note';
 import { handOffer, mainOffer, ownOffer, refusal, victim, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
-import { capOf, keyOf, settings, type Deed } from '../settings';
+import { capOf, capsOf, keyOf, settings, type Deed } from '../settings';
 import { shapeOf } from './land';
 import { makesWay } from './surface';
 import { thrifty } from './thrift';
@@ -53,7 +53,8 @@ const pic = (name: string) => OWN[name] ?? (FROM_KIT.has(name) && (SIGN_NAMES as
 const DEED: Record<Key, Deed> = { E: 'KeyE', F: 'KeyF', G: 'KeyG', Space: 'Space', hit: 'Click', grab: 'Grab' };
 /** The space bar is drawn, not written. */
 const bar = (key: Key) => key === 'Space' && keyOf('Space') === 'Space';
-const capFor = (key: Key) => (bar(key) ? '' : capOf(DEED[key], pic));
+/** Grabbing has a key and a button of the mouse, and its sign shows both. */
+const capFor = (key: Key) => (bar(key) ? '' : key === 'grab' ? capsOf('Grab', pic).join('<i>/</i>') : capOf(DEED[key], pic));
 /** Something you do again and again is told until you know it. After that the trick in the corner lights up, and that is enough. */
 const lessonOf = (o: Offer): string => o.lesson ?? (o.does === 'steal' ? 'steal' : o.dark && o.on.kind === 'person' ? 'lie' : o.key === 'hit' ? 'chain'
   : o.on.kind === 'self' && o.does === 'totem' ? 'fed' : o.does === 'heart' ? `heart ${o.on.kind}` : o.does === 'boat' ? `boat ${o.uses === 'run' || o.uses === 'next' ? o.uses : 'part'}` : o.does);

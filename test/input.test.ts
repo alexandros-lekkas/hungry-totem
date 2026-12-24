@@ -133,6 +133,61 @@ describe('keys and mouse', () => {
     fire('mousemove', { movementX: 900, movementY: 0 });
     expect(c.yaw).toBe(at);
   });
+  it('grabs with Q, without a button of the mouse, and holds on until both are up', async () => {
+    const { c } = await start();
+    for (const k of ['KeyQ', 'KeyW', 'ShiftLeft']) key('keydown', k);
+    fire('mousemove', { movementX: 30, movementY: 0 });
+    expect(c.read()).toMatchObject({ grab: true, sprint: true });
+    fire('mousedown', { button: 2, buttons: 2 });
+    key('keyup', 'KeyQ');
+    expect(c.read().grab).toBe(true);
+    fire('mouseup', { button: 2, buttons: 0 });
+    expect(c.read().grab).toBe(false);
+  });
+  it('hits once for a press of R, as for a click', async () => {
+    const { c } = await start();
+    key('keydown', 'KeyR');
+    expect([c.read().act, c.read().act]).toEqual([true, false]);
+    c.wheel = { open: true, steer() {}, aim() {} };
+    key('keydown', 'KeyR');
+    expect(c.read().act).toBe(false);
+  });
+  it('keeps nothing held when a trackpad ends a click as another button than it began', async () => {
+    const { c } = await start();
+    fire('mousedown', { button: 2, buttons: 2, ctrlKey: true });
+    expect(c.read().grab).toBe(true);
+    fire('mouseup', { button: 0, buttons: 0 });
+    expect(c.read().grab).toBe(false);
+    // Of two buttons, the one still down goes on.
+    fire('mousedown', { button: 2, buttons: 2 });
+    fire('mousedown', { button: 0, buttons: 3 });
+    fire('mouseup', { button: 0, buttons: 2 });
+    expect(c.read().grab).toBe(true);
+  });
+  it('does not scroll, zoom or go back a page for two fingers on a trackpad, but does in the menu', async () => {
+    const { c } = await start();
+    const stopped = (name: string) => { const preventDefault = vi.fn(); fire(name, { preventDefault, deltaX: 40, deltaY: 3, ctrlKey: true }); return preventDefault.mock.calls.length; };
+    expect(['wheel', 'gesturestart', 'gesturechange'].map(stopped)).toEqual([1, 1, 1]);
+    c.unlock();
+    expect(['wheel', 'gesturestart', 'gesturechange'].map(stopped)).toEqual([0, 0, 0]);
+  });
+  it('loses nothing of a trackpad: small steps, parts of a pixel, a run-out, and quick swipes one after the other', async () => {
+    const { c } = await start();
+    for (const every of [8.3, 16.7]) for (const top of [0.5, 6, 60, 220]) for (let swipe = 0; swipe < 4; swipe++) {
+      const from = c.yaw;
+      let sum = 0;
+      // The finger lands, is quickest after a third of the way, and runs out in crumbs.
+      for (let i = 0; i <= 24; i++) {
+        const x = top * (i < 8 ? (i + 1) / 8 : Math.exp((8 - i) / 4));
+        now += every;
+        fire('mousemove', { movementX: x, movementY: 0 });
+        sum += x;
+      }
+      expect(from - c.yaw).toBeCloseTo(sum * 0.0022, 6);
+      // The finger is lifted and put back.
+      now += 180;
+    }
+  });
   it('stops when Command swallowed the news that a key came up', async () => {
     const { c } = await start();
     key('keydown', 'KeyW');

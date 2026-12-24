@@ -2,7 +2,7 @@
 import './settings.css';
 import { nudge } from './padmenu';
 import { LEVEL, PHONE, quality, type Choice } from './render/quality';
-import { DEEDS, RANGE, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
+import { DEEDS, RANGE, SECOND, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { icon, range } from './ui';
 import type { Whole } from './whole';
 import raft from './ui/raft.webp';
@@ -11,7 +11,7 @@ import knob from './ui/round.webp';
 
 const NAMES: Record<Deed, string> = {
   KeyW: 'Forward', KeyS: 'Back', KeyA: 'Left', KeyD: 'Right', ShiftLeft: 'Run', Space: 'Jump', Click: 'Hit', Grab: 'Grab',
-  KeyE: 'Use', KeyF: 'Trick', KeyG: 'Drop', KeyL: 'Lantern', Tab: 'Map', KeyV: 'View', KeyB: 'Emotes', KeyT: 'Talk',
+  KeyE: 'Use', KeyF: 'Trick', KeyG: 'Drop', KeyL: 'Lantern', Tab: 'Map', KeyV: 'View', KeyB: 'Emotes', KeyT: 'Talk', KeyQ: 'Grab', KeyR: 'Hit',
 };
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', html = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, innerHTML: html });
 
@@ -34,7 +34,7 @@ export class SettingsBoard {
   constructor(private touch: boolean, whole: Whole) {
     // All rows directly in the board, so that its seams run between them.
     this.main.append(
-      this.slider(touch ? 'finger' : 'look', touch ? 'Look speed' : 'Mouse speed'),
+      this.slider(touch ? 'finger' : 'look', 'Look speed'),
       this.toggle('Invert up and down', () => settings.flip, (on) => choose('flip', on)),
       this.pick('View', [['no', 'Third person'], ['yes', 'First person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
       this.slider('fov', 'Field of view'),
@@ -207,15 +207,23 @@ export class SettingsBoard {
   // --- Keys --------------------------------------------------------------------------------------------------------
 
   private fillKeys(): void {
-    for (const d of DEEDS) {
-      const b = make('button', 'set', `<span>${NAMES[d]}</span><kbd class="key"></kbd>`);
+    const cap = (d: Deed, b: HTMLButtonElement) => {
       b.dataset.deed = d;
       b.onclick = () => { if (this.asks !== d) this.ask(d); };
-      this.keys.append(b);
       this.rows.push(() => {
         b.lastElementChild!.innerHTML = this.asks === d ? '?' : capOf(d, icon);
         b.classList.toggle('asks', this.asks === d);
       });
+      return b;
+    };
+    for (const d of DEEDS) {
+      const more = SECOND[d];
+      if (more) {
+        // Two ways to do it, and each can be changed.
+        const row = make('div', 'set two', `<span>${NAMES[d]}</span>`);
+        for (const k of [more, d]) row.append(cap(k, Object.assign(make('button', '', '<kbd class="key"></kbd>'), { ariaLabel: NAMES[k] })));
+        this.keys.append(row);
+      } else if (!Object.values(SECOND).includes(d)) this.keys.append(cap(d, make('button', 'set', `<span>${NAMES[d]}</span><kbd class="key"></kbd>`)));
     }
     const foot = make('div', 'row');
     foot.append(this.fresh(() => reset('keys')));

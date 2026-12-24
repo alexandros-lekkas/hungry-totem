@@ -37,9 +37,12 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
 /* Keys: a row each, and the whole row is the button. */
 .sets.keys { grid-template-rows: repeat(9, auto); width: min(760px, 100%); }
 .keys button.set { grid-template-columns: 1fr auto; min-height: 58px; padding: 0 12px; border-radius: 10px; }
-.keys button.set:hover { background: #0003; }
-.keys button.set.asks { background: #000a; color: var(--ui-lamp); }
-.keys button.set:focus-visible { outline: 3px solid #fff3d6; outline-offset: -3px; }
+.keys .set.two { grid-template-columns: 1fr auto auto; gap: 0; min-height: 58px; padding: 0 6px 0 12px; }
+.two button { display: grid; place-items: center; min-height: 48px; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.two .key:empty { opacity: 0.45; }
+.keys :is(button.set, .two button):hover { background: #0003; }
+.keys :is(button.set, .two button).asks { background: #000a; color: var(--ui-lamp); }
+.keys :is(button.set, .two button):focus-visible { outline: 3px solid #fff3d6; outline-offset: -3px; }
 .keys .asks .key { color: var(--ui-ink); border-image-source: url(./ui/key.webp); filter: brightness(1.5); }
 
 #settings > .btn.round { position: fixed; top: var(--t); right: var(--r); }
@@ -84,7 +87,8 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   .set .range::-webkit-slider-thumb { width: 38px; height: 38px; margin-top: -9px; }
   .set .range::-moz-range-thumb { width: 38px; height: 38px; }
   .picks span { height: 38px; padding: 0 8px; font-size: 15px; }
-  .keys button.set { min-height: 42px; }
+  .keys button.set, .keys .set.two { min-height: 42px; }
+  .two button { min-height: 40px; }
   .keys .key { height: 38px; font-size: 18px; }
   .sets .row .btn { min-height: 46px; }
   .sets .row .btn.quiet { font-size: 16px; }

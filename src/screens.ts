@@ -3,7 +3,7 @@ import { mark } from './still';
 import type { Member } from './net/lobby';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
-import { capOf, type Deed } from './settings';
+import { capsOf, type Deed } from './settings';
 import type { Ending } from './story';
 import { icon } from './ui';
 
@@ -27,7 +27,7 @@ const KEYS: [keys: Deed[], does: string][] = [
   [['KeyF'], 'Trick'], [['KeyG'], 'Drop'], [['KeyL'], 'Lantern'], [['Tab'], 'Map'], [['KeyV'], 'View'],
 ];
 export function fillKeys(): void {
-  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.map((k) => `<kbd class="key small">${capOf(k, icon)}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
+  $('keys').innerHTML = KEYS.map(([keys, does]) => `<div><dt>${keys.flatMap((k) => capsOf(k, icon)).map((cap) => `<kbd class="key small">${cap}</kbd>`).join('')}</dt><dd>${does}</dd></div>`).join('');
 }
 
 export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });

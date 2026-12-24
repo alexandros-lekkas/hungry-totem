@@ -34,6 +34,19 @@ it('the totem\'s offer shows the keys as they are now', () => {
   expect(caps(offer.innerHTML)).toEqual(['R', icon('mouse-right')]);
 });
 
+it('the hint for throwing shows the button that throws, also when it was moved', () => {
+  const { world } = started(3);
+  moveKey('Click', 'KeyC');
+  localStorage.setItem('learned', '["move","run","map"]');
+  const hud = new Hud();
+  hud.begin(world.players[1], 'fisherman', true);
+  const can = world.items.find((i) => i.kind === 'fuel can')!;
+  Object.assign(can, { holder: 1, stuck: 0 });
+  world.players[1].carry = can.id;
+  for (let t = 1; t < 14; t += 0.1) hud.update(world, 1, t, 0.1, false, true);
+  expect(caps(box('hint').innerHTML)).toEqual(['C']);
+});
+
 it('a hint shows the button of the mouse somebody runs with', () => {
   const { world } = started(3);
   moveKey('ShiftLeft', 'Grab');

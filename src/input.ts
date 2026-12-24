@@ -30,6 +30,8 @@ export class Controls {
   private lastTime = 0;
   private down = new Set<string>();
   private taps = new Set<string>();
+  /** What the mouse holds down. */
+  private clicked = new Set<string>();
   /** Lets automated tests play without a real mouse lock. */
   forced = false;
   /** Phones and tablets have no mouse to lock, so they get a stick and buttons. */
@@ -85,13 +87,21 @@ export class Controls {
       if (e.button) e.preventDefault();
       const key = meant(e);
       if (key === 'KeyV') this.setFirst(!this.first);
+      this.clicked.add(key);
       this.press(key);
     });
     addEventListener('mouseup', (e) => {
       if (e.button > 2 && this.playing) e.preventDefault();
       this.lift(meant(e));
+      this.clicked.delete(meant(e));
+      // A trackpad has one button, and Control or a second finger decide which one it is. Once it is up, nothing of it stays down.
+      if (e.buttons) return;
+      for (const key of this.clicked) this.lift(key);
+      this.clicked.clear();
     });
     addEventListener('contextmenu', (e) => e.preventDefault());
+    // Two fingers on a trackpad would scroll, zoom or go back a page.
+    for (const name of ['wheel', 'gesturestart', 'gesturechange']) addEventListener(name, (e) => { if (this.active) e.preventDefault(); }, { passive: false });
     addEventListener('mousemove', (e) => {
       if (!this.active || this.touch || this.padded) return;
       if (this.loose) this.side = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
@@ -321,7 +331,7 @@ export class Controls {
       input.feed = tapped('KeyF');
       input.drop = tapped('KeyG');
       input.lantern = tapped('KeyL');
-      input.act = tapped('Click') && !this.wheel?.open;
+      input.act = (tapped('Click') || tapped('KeyR')) && !this.wheel?.open;
       for (let n = 1; n < 10; n++) if (tapped(`Digit${n}`)) input.emote = n;
       input.emote ||= this.emote;
       input.grab = on('Grab', 'KeyQ');

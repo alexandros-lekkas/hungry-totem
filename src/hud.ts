@@ -684,7 +684,7 @@ export class Hud {
         html = {
           run: `${capFor('ShiftLeft')}${icon('run')}`,
           map: `${capFor('Tab')}${icon('map')}`,
-          throw: `${icon('mouse')}${icon('toss')}`,
+          throw: `${capFor('Click')}${icon('toss')}`,
           heavy: icon('people'),
         }[which];
       }

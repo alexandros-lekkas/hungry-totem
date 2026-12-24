@@ -47,24 +47,27 @@ const CHECK: { [K in keyof Settings]-?: (v: unknown) => Settings[K] | undefined 
 // --- Keys -----------------------------------------------------------------------------------------------------
 
 /** What can be moved, by the key it has when the game comes. Everything else in the game knows only these names. */
-export const DEEDS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'Click', 'Grab', 'KeyE', 'KeyF', 'KeyG', 'KeyL', 'Tab', 'KeyV', 'KeyB', 'KeyT'] as const;
+export const DEEDS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'Click', 'Grab', 'KeyE', 'KeyF', 'KeyG', 'KeyL', 'Tab', 'KeyV', 'KeyB', 'KeyT', 'KeyQ', 'KeyR'] as const;
 export type Deed = (typeof DEEDS)[number];
+/** On a trackpad the right button is hard to hold, and a click while the finger turns the view easily becomes one: so these two have a key as well. */
+export const SECOND: { readonly [D in Deed]?: Deed } = { Grab: 'KeyQ', Click: 'KeyR' };
+const second = (d: string) => Object.values(SECOND).includes(d as Deed);
 const deed = (v: string): v is Deed => (DEEDS as readonly string[]).includes(v);
 const BUTTONS = ['Click', 'Mouse1', 'Grab', 'Mouse3', 'Mouse4'];
 /** Not Control, Alt or Command: with W they close the window. Not Escape: that is always the way out. */
 export const usable = (code: string) => /^(Key[A-Z]|Digit\d|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space|Tab|Enter|Backspace|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|IntlBackslash|Semicolon|Quote|Comma|Period|Slash|Numpad\w{1,8}|Click|Grab|Mouse[134])$/.test(code);
 
-/** Only whole sets make sense: no key may do two things, and no deed may be left without a key. */
+/** Only whole sets make sense: no key may do two things, and no deed may be left without a key. A second key gives way when something else took it. */
 function sound(v: unknown): Record<string, string> | undefined {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const list = Object.entries(v).filter(([d, code]) => deed(d) && typeof code === 'string' && usable(code) && code !== d) as [string, string][];
   const moved = Object.fromEntries(list);
-  const all = DEEDS.map((d) => moved[d] ?? d);
+  const all = DEEDS.filter((d) => moved[d] || !second(d)).map((d) => moved[d] ?? d);
   return new Set(all).size === all.length ? moved : {};
 }
 
-/** The key that does this now. */
-export const keyOf = (d: Deed): string => settings.keys[d] ?? d;
+/** The key that does this now. A second key may have none. */
+export const keyOf = (d: Deed): string => settings.keys[d] ?? (second(d) && Object.values(settings.keys).includes(d) ? '' : d);
 let meanings = new Map<string, string>();
 /** What a key or a mouse button stands for in the game, or its own name. */
 export function meant(e: Pick<KeyboardEvent, 'code'> | Pick<MouseEvent, 'button'>): string {
@@ -77,11 +80,13 @@ function learnKeys(): void {
   // A key that gave its work away does nothing.
   for (const d of Object.keys(settings.keys)) if (!meanings.has(d)) meanings.set(d, '');
 }
-/** Whoever had this key gets the old one in return. */
+/** Whoever had this key gets the old one in return. Only a second key goes without. */
 export function moveKey(d: Deed, code: string): void {
-  const old = keyOf(d);
   const other = DEEDS.find((o) => o !== d && keyOf(o) === code);
-  choose('keys', sound({ ...settings.keys, [d]: code, ...(other && { [other]: old }) }) ?? {});
+  const keys = { ...settings.keys, [d]: code };
+  if (other && second(other) && SECOND[d] !== other) delete keys[other];
+  else if (other) keys[other] = keyOf(d) || DEEDS.find((free) => !DEEDS.some((o) => keyOf(o) === free))!;
+  choose('keys', sound(keys) ?? {});
 }
 
 const NAMES: Record<string, string> = {
@@ -113,6 +118,9 @@ export function capOf(d: Deed, pic: (name: 'mouse-left' | 'mouse-right') => stri
   const name = letter ? (letter === 'ß' ? letter : letter.toUpperCase()) : NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
   return name.replace('&', '&amp;').replace('<', '&lt;');
 }
+/** Every key that does this, the one on the keyboard first, for signs that show them side by side. */
+export const capsOf = (d: Deed, pic: Parameters<typeof capOf>[1]): string[] =>
+  [d, ...(SECOND[d] ? [SECOND[d]] : [])].filter(keyOf).sort((a, b) => +/^(Click|Grab|Mouse)/.test(keyOf(a)) - +/^(Click|Grab|Mouse)/.test(keyOf(b))).map((k) => capOf(k, pic));
 
 // --- Remembering ------------------------------------------------------------------------------------------------------
 
