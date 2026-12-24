@@ -10,14 +10,14 @@ import { physicsReady } from '../src/sim/physics';
 import { propSolids } from '../src/sim/props';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
+import { sealed } from './sealing';
+
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 
 beforeAll(() => physicsReady);
 beforeEach(() => void (sameLuck(), vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] })));
 afterEach(() => void vi.useRealTimers());
 const CODE = 'ABCDE';
-/** Sealing takes real time, whatever the pretend clock says. */
-const wait = setTimeout;
-const breathe = () => new Promise<void>((done) => void wait(done, 4));
 
 /** A browser as main.ts runs it: it keeps the island while the host is away, and the pack for a reload. */
 class Tab {
@@ -82,7 +82,7 @@ async function flow(tabs: Tab[], seconds: number, until?: () => unknown): Promis
   for (let t = 0; t < seconds; t += 0.25) {
     if (until?.()) return t;
     run(tabs, 0.25);
-    await breathe();
+    await sealed();
   }
   return seconds;
 }
@@ -266,7 +266,7 @@ describe('the match moves to a friend', () => {
     await flow(all, 3);
     const [seats, roles, time] = [seatsOf(all), w.players.map((p) => p.role), w.time];
     const over = host.lobby.handOver();
-    for (let i = 0; i < 20; i++) await breathe();
+    await sealed();
     host.session = undefined;
     const took = await flow(g, 10, () => g.every((b) => b.session && !b.lobby.awaited) && g.some((b) => b.session instanceof HostSession) && g.some((b) => b.session instanceof GuestSession));
     expect(await over).toBe(true);
@@ -289,7 +289,7 @@ describe('the match moves to a friend', () => {
     await flow(all, 8);
     const old = g.map((b) => writeKeys({ match: (b.session as GuestSession).match, got: 0, heard: 0, inputs: (b.session as unknown as { pending: PackedInput[] }).pending.slice(-MOST_INPUTS) }));
     void host.lobby.handOver();
-    for (let i = 0; i < 20; i++) await breathe();
+    await sealed();
     host.session = undefined;
     const remotes = (b: Tab) => [...((b.session as unknown as { remotes?: Map<string, { quiet: number }> }).remotes ?? [])];
     let heir: Tab | undefined;
@@ -360,7 +360,7 @@ describe('the match moves to a friend', () => {
     w.phase = 'over';
     await flow(all, 3);
     void host.lobby.handOver();
-    for (let i = 0; i < 20; i++) await breathe();
+    await sealed();
     host.session = undefined;
     await flow(g, 6);
     expect(g.map((b) => b.reason)).toEqual(['', '']);
@@ -452,7 +452,7 @@ describe('a room never splits', () => {
     expect(heir.lobby.hosting).toBe(true);
     host.open(true);
     // In a browser the match is open before anybody can be found.
-    await breathe();
+    await sealed();
     await flow(all, 20);
     expect(together(all), split(all)).toBe(true);
     expect(running(all)[0]).toBe(heir);
@@ -464,7 +464,7 @@ describe('a room never splits', () => {
     twin.lobby.close();
     twin.pack = host.pack;
     twin.open(true);
-    await breathe();
+    await sealed();
     await flow([...all, twin], 25);
     expect(running([...all, twin]).length, split([...all, twin])).toBe(1);
     expect(new Set(g.map(matchOf)).size).toBe(1);

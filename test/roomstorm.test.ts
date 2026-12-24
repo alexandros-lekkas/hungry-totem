@@ -4,6 +4,8 @@ import { physicsReady } from '../src/sim/physics';
 import { roomStorm } from './roomstorm';
 import { LONG } from './play';
 
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
+
 beforeAll(() => physicsReady);
 beforeEach(() => void vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] }));
 afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()));

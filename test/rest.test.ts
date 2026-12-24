@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { ON_GROUND, TICK, type Game } from '../src/sim/game';
-import { EDGE, isBlocked, landHeight } from '../src/sim/island';
+import { EDGE, buildIsland, isBlocked, landHeight, sizeFor } from '../src/sim/island';
 import { meadow, moveTo, run, started } from './play';
 
 type Inside = { advance: () => void; quiet: () => boolean };
@@ -72,6 +72,7 @@ function lying(place: { x: number; y: number; z: number }, seconds: number) {
 }
 
 it('sleeps on a slope without hanging there, close to where it would be anyway, and wakes when it is moved', () => {
+  buildIsland(4, sizeFor(3));
   const steep = [];
   for (let x = -EDGE + 12; x < EDGE - 12 && steep.length < 5; x += 9) for (let z = -EDGE + 12; z < EDGE - 12 && steep.length < 5; z += 9) {
     const [h, a, b] = [landHeight(x, z), landHeight(x + 1, z) - landHeight(x - 1, z), landHeight(x, z + 1) - landHeight(x, z - 1)];
@@ -101,6 +102,8 @@ it('sleeps on a slope without hanging there, close to where it would be anyway, 
 });
 
 it('does the same in the water as ever', () => {
+  // The island the water is looked for on.
+  buildIsland(4, sizeFor(3));
   const at = { x: 0, y: 0.6, z: 0 };
   for (let a = 0; a < 6.28 && !at.x; a += 0.3) for (let r = 40; r < EDGE - 4 && !at.x; r += 2) if (landHeight(Math.sin(a) * r, Math.cos(a) * r) < -1) Object.assign(at, { x: Math.sin(a) * r, z: Math.cos(a) * r });
   expect(at.x).not.toBe(0);

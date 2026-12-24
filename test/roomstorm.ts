@@ -11,11 +11,9 @@ import { HELM, PIER_SIZE, makeRng, setMovable } from '../src/sim/island';
 import { propSolids } from '../src/sim/props';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
+import { sealed } from './sealing';
 
 const CODE = 'ABCDE';
-const real = setTimeout;
-/** Sealing takes real time, whatever the pretend clock says. */
-const breathe = () => new Promise<void>((done) => void real(done, 3));
 
 /** A page as main.ts runs it. */
 class Page {
@@ -96,7 +94,7 @@ export async function roomStorm(number: number, seconds = 45): Promise<{ faults:
         for (const p of pages) p.tick();
         vi.advanceTimersByTime(TICK * 1000);
       }
-      await breathe();
+      await sealed();
       clock += 0.25;
       for (const p of pages) if (p.asleep > 0 && (p.asleep -= 0.25) <= 0) { note(`${p.name} wakes`); if (p.open) p.lobby.wake(); }
     }
