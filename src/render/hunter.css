@@ -66,6 +66,13 @@
 #prowl .tell .not::before { content: ''; position: absolute; inset: -13px; border-radius: 50%; background: conic-gradient(#1c0f0ad0 calc((1 - var(--left, 1)) * 360deg), #fff3d6 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
 #prowl .tell .not::after { content: ''; position: absolute; left: 0; width: 100%; top: calc(50% - 4px); height: 8px; border-radius: 4px; rotate: -45deg; background: #e23a26; box-shadow: 0 0 0 2.5px #2c0303; }
 @media (max-width: 700px), (max-height: 500px) { #prowl .tell .not { width: 56px; height: 56px; } #prowl .tell .not::after { height: 6px; top: calc(50% - 3px); } }
+/* By touch: above the thumbs, or between them, never on a button (test/abovethumbs.test.mjs). The ring is never squeezed, the words stay in one line. */
+#prowl .tell .cross { white-space: nowrap; }
+#prowl .tell .cross > * { flex: none; }
+@media (orientation: portrait) { .fingers #prowl > .tell, .fingers #prowl > .tell:has(.cross) { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 200px); } }
+@media (orientation: portrait) and (min-width: 700px) and (min-height: 700px) { .fingers #prowl > .tell, .fingers #prowl > .tell:has(.cross) { bottom: calc(max(60px, env(safe-area-inset-bottom)) + 280px); } }
+/* Short of room between the thumbs: the ring and the words say it without the face. */
+@media (orientation: landscape) and (max-width: 740px) { .fingers #prowl .tell .cross { font-size: 16px; } .fingers #prowl .tell .cross > :first-child { display: none; } }
 @keyframes prowl-cross { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-7deg); } 74%, 86% { transform: rotate(7deg); } }
 /* Phones: upright above the trick button, on its side between the thumbs and not where he aims. */
 #prowl > .hush { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); white-space: nowrap; color: #dbe6f5; font: 400 26px/1 var(--ui-cut, inherit); text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity 0.6s; }
