@@ -115,6 +115,12 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #tip { display: flex; align-items: center; gap: 10px; }
 #tip > i { flex: none; width: 76px; height: 76px; margin: -6px 0 -6px 0; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 4px 8px #0009); }
 /* Said and written: torn paper. */
+/* It lies: half a second into the words its face turns away from them, and stays there. */
+#tip.aside > i { display: grid; }
+#tip.aside > i > * { grid-area: 1 / 1; }
+#tip.aside > i > :first-child { animation: turned 0.12s 0.55s ease-in both; }
+#tip.aside > i > :last-child { animation: turned 0.16s 0.67s ease-out reverse both; }
+@keyframes turned { to { transform: scaleX(0); } }
 #tip p { position: relative; padding: 11px 26px 15px 32px; border: 0 solid transparent; border-image: url(./ui/tag.webp) 0 70 0 80 fill / 0 26px 0 30px; color: var(--ui-ink); font-size: 20px; line-height: 1.25; text-shadow: none; text-wrap: balance; }
 #tip p::before { content: ''; position: absolute; left: -8px; top: 50%; margin-top: -12px; border: 9px solid transparent; border-right: 14px solid #b9a686; border-left: 0; }
 #tip p b { white-space: nowrap; }

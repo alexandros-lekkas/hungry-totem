@@ -545,7 +545,7 @@ const since = { signs: 0, ears: 0 };
 let wasUnder = 0;
 /** The totem opens its mouth. */
 function utter(tip: Tip): void {
-  if (!tip.by) view.speak();
+  if (!tip.by) view.speak(tip.aside);
   sound.hear(tip);
 }
 function draw(now: number): void {

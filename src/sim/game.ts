@@ -111,8 +111,8 @@ const VAULT = -5;
 const POWDER = -6;
 
 export type GameEvent =
-  /** Said to one player: how hungry the totem sounds, 0 to 3, or something written down. */
-  | { type: 'tip'; to: number; text: string; mood?: Mood; by?: 'note'; about?: Sign; place?: string }
+  /** Said to one player: how hungry the totem sounds, 0 to 3, or something written down. `aside`: it cannot look them in the eye. */
+  | { type: 'tip'; to: number; text: string; mood?: Mood; by?: 'note'; about?: Sign; place?: string; aside?: boolean }
   | { type: 'ping'; x: number; z: number; why: PingWhy }
   /** The fisherman's hook: from his hand to where it stopped, and who it caught, or -1. */
   | { type: 'hook'; x: number; y: number; z: number; tx: number; ty: number; tz: number; hit: number }

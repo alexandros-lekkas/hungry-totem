@@ -441,7 +441,9 @@ export class View {
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind };
   }
 
-  speak(): void {
+  /** `aside`: it lies, and looks past whoever holds it. */
+  speak(aside = false): void {
+    this.regard.aside = aside;
     this.talk = 2.4;
   }
 

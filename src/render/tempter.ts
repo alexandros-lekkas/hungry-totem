@@ -237,6 +237,8 @@ export class Tempter {
 
 /** Whom the real one looks at: whoever stands closest and can be seen by anybody, for a long time. Yaw and pitch as it sees them. */
 export class Regard {
+  /** What it says now is a lie: it cannot look at them. */
+  aside = false;
   private who = -1;
   private until = 0;
   private turn = new THREE.Quaternion();
@@ -260,6 +262,8 @@ export class Regard {
     const p = world.players[speaks && holder >= 0 ? holder : this.who];
     if (!p) return undefined;
     this.way.set(p.x - at.x, p.y + 1.2 - at.y - 0.85, p.z - at.z).applyQuaternion(this.turn.copy(idol.quaternion).invert());
-    return { yaw: atan2(this.way.x, this.way.z), pitch: atan2(this.way.y, hypot(this.way.x, this.way.z)) };
+    const yaw = atan2(this.way.x, this.way.z);
+    if (speaks && this.aside) return { yaw: yaw > 0 ? -1.5 : 1.5, pitch: 0.2 };
+    return { yaw, pitch: atan2(this.way.y, hypot(this.way.x, this.way.z)) };
   }
 }

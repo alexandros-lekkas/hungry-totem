@@ -81,7 +81,7 @@ const all = (is: Check): Check => (v) => Array.isArray(v) && v.length <= 1000 &&
 const line = { x: near, y: near, z: near, tx: near, ty: near, tz: near, hit: near };
 /** What each is made of. The page draws, plays and reads it, so one of another shape would stop the picture. */
 const SHAPES: { [T in GameEvent['type']]: Record<Exclude<keyof Required<Extract<GameEvent, { type: T }>>, 'type'>, Check> } = {
-  tip: { to: near, text: words, mood: maybe(near), by: maybe(words), about: maybe(words), place: maybe(words) },
+  tip: { to: near, text: words, mood: maybe(near), by: maybe(words), about: maybe(words), place: maybe(words), aside: maybe((v) => typeof v === 'boolean') },
   ping: { x: near, z: near, why: words },
   sound: { name: words, x: near, z: near },
   news: { text: words },

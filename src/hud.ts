@@ -274,7 +274,7 @@ export class Hud {
   }
 
   /** The totem talks. What it talks about is drawn next to the words and lights up on the map. */
-  private say({ text, about, place: name, mood, by }: Tip, time: number, waited = false): void {
+  private say({ text, about, place: name, mood, by, aside }: Tip, time: number, waited = false): void {
     const place = PLACES.find((p) => p.name === name);
     // Words that point at nothing are small talk: never while the killer is close, and now and then at most.
     if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !(waited && isOpening(text))) {
@@ -285,10 +285,12 @@ export class Hud {
     // The place stands in the sentence as its sign on the map, once.
     const words = place ? safe(text).replace(safe(place.name), `<b>${placeIcon(place)}${safe(place.name)}</b>`) : safe(text);
     const tip = $('tip');
-    tip.innerHTML = `${by ? '' : `<i>${icon(mood === 3 || about === 'yell' ? 'angry totem' : 'totem')}</i>`}<p>${words}</p>`;
+    const angry = mood === 3 || about === 'yell' ? 'angry ' : '';
+    tip.innerHTML = `${by ? '' : `<i>${icon(`${angry}totem`)}${aside ? icon(`${angry}shifty totem`) : ''}</i>`}<p>${words}</p>`;
     tip.dataset.by = by ?? 'totem';
     tip.dataset.mood = String(mood ?? 1);
     tip.classList.toggle('yell', about === 'yell');
+    tip.classList.toggle('aside', !!aside);
     tip.hidden = false;
     this.told = place;
     this.tipUntil = time + 2.4 + text.length * 0.06;

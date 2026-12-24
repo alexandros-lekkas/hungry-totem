@@ -10,6 +10,7 @@
  */
 import { Deal, type Act, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
+import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
 import { nightOf, type Night } from './deck';
 import { BOAT, DECOR, HIDING_SPOTS, LOCKS, PLACES, dist, makeRng, nearestPlace, type Place, type Vec2 } from './sim/island';
@@ -349,7 +350,7 @@ const KILLER_HINT: Record<Mood, string[]> = {
   2: ['He\'s at the {place}. I could call him.', '{Place}. Him. Not that you asked if I\'d eaten.', 'Something heavy near the {place}. Might be him. Might be lunch.', '{Place}. I can smell him. He smells better than you.', 'He\'s near the {place}, or I\'m seeing things. I have no eyelids.'],
   3: ['HE\'S AT THE {PLACE}. HE\'S EATING. I\'M NOT.', 'he\'s at the {place} and he\'s thinking about you', '{Place}. He\'s standing still. I hate it when he stands still.'],
 };
-const BEHIND = ['Don\'t turn round. He\'s enjoying this.', 'Stop breathing.', 'He can see your lantern.', 'Left. No. Run.', 'Put me down and pick a direction.', 'He\'s right there. Say hello.'];
+export const BEHIND = ['Don\'t turn round. He\'s enjoying this.', 'Stop breathing.', 'He can see your lantern.', 'Left. No. Run.', 'Put me down and pick a direction.', 'He\'s right there. Say hello.'];
 const ALL_CLEAR = ['All quiet. Sit down a minute.', 'He\'s miles away. Sing something.', 'That noise behind you is me. Probably.', 'Nobody here but us. Rest your legs.', 'You\'re safe. Take your time.'];
 const DEAL_HINT = {
   yes: ['I offered one of you a deal. I got a yes.', 'One of you talks to me at night.', 'Somebody here doesn\'t want that boat fixed.', 'One of your friends has excellent manners. And a contract.'],
@@ -385,7 +386,7 @@ export const RIDDLE: Record<string, string> = {
   'locked house': 'In the house I locked.',
 };
 /** Where a part lies, in words. The locked house stands on no list of places, and the nearest one that does is a walk away from it. */
-const placeOf = (part: Vec2): Place => {
+export const placeOf = (part: Vec2): Place => {
   const lock = LOCKS.find((l) => inCage(l, part));
   return lock ? { name: 'locked house', x: lock.x, z: lock.z, flat: lock.r } : nearestPlace(part);
 };
@@ -807,7 +808,7 @@ export class Story {
     }
   }
 
-  private send(to: number, text: string, more: { by?: 'note'; about?: Sign; place?: string } = {}): void {
+  private send(to: number, text: string, more: { by?: 'note'; about?: Sign; place?: string; aside?: boolean } = {}): void {
     this.quiet[to] = this.game.world.time + 3.2 + text.length * 0.055;
     this.game.events.push({ type: 'tip', to, text, ...(more.by ? undefined : { mood: this.mood }), ...more });
   }
@@ -1212,12 +1213,12 @@ export class Story {
     // A good meal buys the truth for a while.
     const lie = this.rng() < game.lieChance && !owed && !(this.mood === 0 && w.time - this.fedAt < 45);
     const somewhere = (real: Place, sure = false) => (lie && !sure ? this.pick(PLACES.filter((p) => p !== real && p !== nearestPlace(holder))) : real).name;
-    const options: { key: string; pool: readonly string[]; words: Words; about?: Sign; rough?: string; item?: number; known?: boolean; spare?: string[][] }[] = [];
+    const options: { key: string; pool: readonly string[]; words: Words; about?: Sign; rough?: string; item?: number; known?: boolean; false?: boolean; spare?: string[][] }[] = [];
     const others = w.players.filter((p) => p !== holder && p.role !== 'killer');
     const killer = game.killer;
     if (holder.role === 'killer') {
       const prey = others.filter((p) => p.status === 'up');
-      if (prey.length) options.push({ key: 'prey', about: 'eye', pool: PREY[this.mood], words: { place: somewhere(nearestPlace(this.pick(prey))) }, spare: this.others(PREY) });
+      if (prey.length) options.push({ key: 'prey', about: 'eye', pool: PREY[this.mood], words: { place: somewhere(nearestPlace(this.pick(prey))) }, false: lie, spare: this.others(PREY) });
     } else {
       const loose = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0
         // Not one a friend is about to pick up: the tip would be old before anyone could use it.
@@ -1233,7 +1234,7 @@ export class Story {
           if (times === 2) options.push({ key: 'known', about: part.kind as Sign, pool: KNOWN, words: {}, item: part.id });
           continue;
         }
-        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: lie && !known ? this.decoy(part.id, placeOf(part), holder).name : placeOf(part).name }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known });
+        options.push({ key: part.kind, about: part.kind as Sign, pool: PART_HINT[this.mood], words: { part: part.kind, place: lie && !known ? this.decoy(part.id, placeOf(part), holder).name : placeOf(part).name }, rough: '{Part}. {Place}.', spare: this.others(PART_HINT), item: part.id, known, false: lie && !known });
       }
       const pocketed = w.items.find((i) => isPart(i) && w.players[i.holder] && i.holder !== holder.id && w.time - (this.heldSince.get(i.id) ?? 0) > 30
         // Only somebody who is truly walking the wrong way.
@@ -1242,14 +1243,16 @@ export class Story {
         const real = w.players[pocketed.holder];
         const wrong = others.filter((p) => p !== real && p.status === 'up');
         const name = lie && wrong.length ? this.pick(wrong).name : real.name;
-        options.push({ key: 'pocket', about: pocketed.kind as Sign, pool: POCKET, words: { part: pocketed.kind, name } });
+        options.push({ key: 'pocket', about: pocketed.kind as Sign, pool: POCKET, words: { part: pocketed.kind, name }, false: true });
       }
       if (killer && w.killerWait <= 0) {
         const near = dist(killer, holder) < 16;
+        // Nor may they prove that he is here with somebody else's face, or out of sight.
+        const tricks = (killer.guise ?? HIMSELF) !== HIMSELF;
         const behind = holder.lantern ? BEHIND : BEHIND.filter((l) => !l.includes('lantern'));
-        if (near) options.push({ key: 'close', pool: lie && !w.sailing ? ALL_CLEAR : behind, words: {} });
-        else if (lie && this.rng() < 0.2) options.push({ key: 'close', pool: behind, words: {} });
-        else options.push({ key: 'killer', about: 'hunter', pool: KILLER_HINT[this.mood], words: { place: somewhere(nearestPlace(killer)) }, rough: 'Him. {Place}.', spare: this.others(KILLER_HINT) });
+        if (near) options.push({ key: 'close', pool: lie && !w.sailing ? ALL_CLEAR : behind, words: {}, false: tricks || (lie && !w.sailing) });
+        else if (lie && this.rng() < 0.2) options.push({ key: 'close', pool: behind, words: {}, false: true });
+        else options.push({ key: 'killer', about: 'hunter', pool: KILLER_HINT[this.mood], words: { place: somewhere(nearestPlace(killer)) }, rough: 'Him. {Place}.', false: lie || tricks, spare: this.others(KILLER_HINT) });
       }
       // Once somebody has given it back, none of these lines is quite true.
       if (w.players.length >= 5 && holder.role !== 'traitor' && !w.players.some((p) => p.caught) && !this.game.weight.acts.some((a) => a.what === 'confessed') && (!this.seen.has(`deal${holder.id}`) || (this.stolen.size && this.rng() < 0.3))) {
@@ -1271,7 +1274,8 @@ export class Story {
     const line = this.fresh(choice.pool) ?? choice.spare?.map((l) => this.fresh(l)).find(Boolean) ?? (choice.rough && this.fresh([fill(choice.rough, choice.words)]));
     if (!line) return;
     const place = choice.words.place as string | undefined;
-    this.send(holder.id, fill(line, choice.words), { about: choice.about, place });
+    // It cannot look you in the eye when it lies. About a friend it never can, true or not: its eyes must not prove a name.
+    this.send(holder.id, fill(line, choice.words), { about: choice.about, place, ...(choice.false || choice.about === 'snake' ? { aside: true } : {}) });
     if (choice.key === 'deal' || choice.key === 'cleared') this.seen.add(`deal${holder.id}`);
     if (choice.item !== undefined) {
       const real = placeOf(w.items[choice.item]).name;

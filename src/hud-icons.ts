@@ -101,7 +101,7 @@ const FLAT = {
 /** Things that exist on the island look like themselves. */
 const THINGS: Record<string, string> = {
   'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage',
-  totem: 'totem', 'angry totem': 'totem-angry', snare: 'snare', heart: 'heart', lost: 'lost', hook: 'hook',
+  totem: 'totem', 'angry totem': 'totem-angry', 'shifty totem': 'totem-lies', 'angry shifty totem': 'totem-angry-lies', snare: 'snare', heart: 'heart', lost: 'lost', hook: 'hook',
   // Hollow, for what is still missing (tools/hudholes.py).
   'no fuel can': 'fuel-none', 'no battery': 'battery-none', 'no propeller': 'propeller-none', 'no heart': 'heart-none',
 };
