@@ -8,7 +8,7 @@
  * killer walks) are hints: only the holder hears them, and they may be lies. Everything else may only use
  * what that player can already see. Never pick a line by somebody else's role.
  */
-import { Deal, foeOf, isAsked, type Act, type Grudge, type What } from './sim/weight';
+import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
@@ -596,6 +596,9 @@ interface Tale {
   /** Who carried them over a shoulder, or -1. */
   lift: number;
   left: boolean;
+  /** Said no to the totem, and whom they could have got even with, or -1. */
+  no: boolean;
+  forgave: number;
 }
 
 export interface Ending {
@@ -736,7 +739,7 @@ export class Story {
     this.pockets = players.map(() => []);
     this.tales = players.map(() => ({
       fed: 0, fitted: [], stole: [], saved: [], savedBy: [], downs: 0, caught: 0, hits: 0, bonks: 0, hidden: 0, carried: 0, threw: 0,
-      ghostAt: 0, downAt: undefined, searched: 0, lift: -1, left: false,
+      ghostAt: 0, downAt: undefined, searched: 0, lift: -1, left: false, no: false, forgave: -1,
     }));
     // A match guessed from what one guest saw (save.ts) is well under way. What everybody has seen is not told again.
     const w = game.world;
@@ -1357,7 +1360,12 @@ export class Story {
     if (isAsked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
     if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, p.deal === Deal.paid ? STOPPED : SIGNED, 9, {}, 0.2);
     else if (p.role !== 'traitor' && old.role === 'traitor') this.say(p.id, CONFESSED, 9, {}, 0.6);
-    else if (isAsked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) this.say(p.id, REFUSED, 8, {}, 0.2);
+    else if (isAsked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) {
+      const t = this.tales[p.id];
+      t.no = true;
+      if (this.game.weight.grudges.get(p.id)?.by === foeOf(old.deal) && old.deal >= EVEN) t.forgave = foeOf(old.deal);
+      this.say(p.id, REFUSED, 8, {}, 0.2);
+    }
     else if (p.deal === Deal.paid) this.say(p.id, PAID, 8, {}, 1.5);
     if (p.deal === Deal.tell || p.deal === Deal.steal) this.owes.set(p.id, this.game.world.time + 6);
   }
@@ -1592,6 +1600,8 @@ export class Story {
     const lay = this.before[p.id].status === 'down';
     if (p.status === 'escaped') {
       return [
+        ['forgave', had('told')?.by === t.forgave, `Forgave ${whom(had('told'), 'by')}. Was sold by ${whom(had('told'), 'by')}. Got home.`],
+        ['noble', t.no && had('told'), `Said no to the totem. ${whom(had('told'), 'by')} said yes. Got home.`],
         ['soldby', had('told'), `Sold by ${whom(had('told'), 'by')}. Got home anyway.`],
         ['aboard', totemHere, this.vary(['Took the totem home. Nobody checked the bag.', 'Brought back a souvenir. It\'s asking about dinner.'])],
         ['sold', sold, `Saved ${traitor?.name}. Didn\'t know. Knows now.`],
@@ -1620,6 +1630,9 @@ export class Story {
     const first = died && !w.players.some((q) => q !== p && this.tales[q.id].ghostAt && this.tales[q.id].ghostAt < t.ghostAt) && t.ghostAt > 0;
     return [
       ['betrayed', ungrateful !== undefined, this.vary([`Saved ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} left.`, `Went back for ${name(ungrateful ?? 0)}. ${name(ungrateful ?? 0)} waved from the boat.`])],
+      ['forgave', had('told')?.by === t.forgave, `Forgave ${whom(had('told'), 'by')}. ${whom(had('told'), 'by')} sold them.`],
+      ['noble', t.no && had('told'), `Said no to the totem. ${whom(had('told'), 'by')} said yes.`],
+      ['noble', t.no && had('left'), `Wouldn\'t sell ${whom(had('left'), 'by')}. ${whom(had('left'), 'by')} didn\'t wait.`],
       ['leftby', had('left'), `${whom(had('left'), 'by')} didn\'t wait.`],
       ['soldby', died && had('told'), `${whom(had('told'), 'by')} told him where to look.`],
       ['confessed', did('confessed'), `Took the deal. Confessed to ${whom(did('confessed'), 'to')}. Stayed.`],
