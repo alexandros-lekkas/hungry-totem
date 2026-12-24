@@ -4,6 +4,7 @@
  */
 import { Emote } from '../sim/emotes';
 import { masked } from '../sim/gimmick';
+import { words } from '../render/manners';
 import { say, sungAt } from './throats';
 import { TUNE } from './tune';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
@@ -249,7 +250,7 @@ export class Foley {
       }
       return;
     }
-    if (p.emote) this.act(p, now, was, dt, killer ? world.killerLook : '', spot);
+    if (p.emote) this.act(p, now, was, dt, killer ? world.killerLook : '', spot, world);
     this.water(p, now, dt, moved, killer, loud, spot);
     if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
     this.mend(p, now, world, dt, spot, mine);
@@ -371,13 +372,18 @@ export class Foley {
   }
 
   /** What somebody does without words, and what they call out with it, in their own voice or in the one that goes with a borrowed face. */
-  private act(p: Player, now: Track, was: Track, dt: number, look: string, spot: Where): void {
+  private act(p: Player, now: Track, was: Track, dt: number, look: string, spot: Where, world: World): void {
     const { mix } = this;
     // The Clown himself sees and hears who he pretends to be.
     if (masked(p)) look = '';
     const who = look || String(((masked(p) ? p.guise! : p.look) % 8 + 8) % 8);
     const fresh = p.emote !== was.emote;
     now.acting = fresh ? 0 : was.acting + dt;
+    if (fresh && p.emote === Emote.dance) {
+      // In step with whoever dances close by already, as in render/emotes.ts.
+      const n = world.players.findIndex((o) => o !== p && o.emote === Emote.dance && Math.hypot(o.x - p.x, o.z - p.z) < 8);
+      now.acting = this.people[n]?.acting ?? 0;
+    }
     if (fresh) { now.humming?.stop(0.15); now.humming = undefined; }
     if (p.emote === Emote.dance) {
       const beat = Math.floor(now.acting / BEAT);
@@ -391,8 +397,8 @@ export class Foley {
       }
     } else if (fresh) {
       const [name, call, wait] = p.emote === Emote.own ? [`own-${look}`] : GESTURE[p.emote] ?? [];
-      const rustle = name && (p.emote !== Emote.own || look) ? mix.play(name, { ...spot, rate: look ? 1 : 0.94 + (Number(who) || 0) * 0.024 }) : undefined;
-      now.humming = (call && this.mayCall(p.id) && mix.play(say(call, who), { ...spot, wait })) || rustle;
+      const rustle = name && (p.emote !== Emote.own || look) ? mix.play(name, { ...spot, rate: look ? 1 : 0.94 + (Number(who) || 0) * 0.024, wait: look ? 0.4 : 0 }) : undefined;
+      now.humming = (call && this.mayCall(p.id) && mix.play(say(call, who), { ...spot, wait: words(who, p.emote)[0]?.[0] ?? wait })) || rustle;
     }
   }
 

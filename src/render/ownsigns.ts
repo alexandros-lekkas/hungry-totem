@@ -8,6 +8,7 @@ import type { Player } from '../sim/game';
 import { clamp } from '../sim/island';
 import { step } from './motion';
 import type { Reach } from './ownarms';
+import { openHand } from './signs';
 
 const { sin, cos, max, min, exp, hypot } = Math;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -57,12 +58,63 @@ function finger(fist: THREE.Mesh, side: number, sign: 'point' | 'thumb'): THREE.
   return mesh;
 }
 
+/** The sculpted hands are a little bigger than these arms. */
+const SMALL = 0.8;
+/** An open hand with the fingers apart, in the skin of the back of the fist, and the arm without its fist. */
+function opened(fist: THREE.Mesh, side: number): { hand: THREE.Mesh; arm: THREE.BufferGeometry } | undefined {
+  const shape = openHand();
+  if (!shape) return;
+  const from = fist.geometry;
+  const [at, color] = [from.getAttribute('position'), from.getAttribute('color')];
+  let front = 0;
+  for (let i = 0; i < at.count; i++) front = max(front, at.getZ(i));
+  const size = front / 0.061;
+  const index = from.index!;
+  const keep: number[] = [];
+  let [near, best] = [0, Infinity];
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (t.some((v) => at.getZ(v) < -0.068 * size)) keep.push(...t);
+  }
+  for (let i = 0; i < at.count; i++) {
+    const d = hypot(at.getX(i), at.getY(i) - 0.05 * size, at.getZ(i) + 0.01 * size);
+    if (d < best) { best = d; near = i; }
+  }
+  const arm = from.clone();
+  arm.setIndex(keep);
+  const g = new THREE.BufferGeometry();
+  const place = (list: Float32Array, k: number) => new THREE.BufferAttribute(Float32Array.from(list, (v, i) => (i % 3 || side ? v : -v) * k), 3);
+  g.setAttribute('position', place(shape.position, SMALL * size));
+  g.setAttribute('normal', place(shape.normal, 1));
+  const paint = new Float32Array((shape.position.length / 3) * 4);
+  for (let i = 0; i < paint.length; i += 4) paint.set([color.getX(near), color.getY(near), color.getZ(near), color.getW(near)], i);
+  g.setAttribute('color', new THREE.BufferAttribute(paint, 4));
+  g.setIndex(new THREE.BufferAttribute(side ? shape.index : shape.index.map((_, i) => shape.index[i - (i % 3) + 2 - (i % 3)]), 1));
+  const hand = new THREE.Mesh(g, fist.material);
+  hand.frustumCulled = false;
+  hand.receiveShadow = true;
+  fist.add(hand);
+  fist.userData.inFront = undefined;
+  return { hand, arm };
+}
+
 export class OwnSigns {
   private fingers = new Map<string, THREE.Mesh>();
+  private open: ({ hand: THREE.Mesh; arm: THREE.BufferGeometry; fist: THREE.BufferGeometry } | undefined)[] = [];
 
   /** Shows the finger that belongs to what this hand says, and no other. `fists` are the closed hands, left and right. */
-  dress(fists: THREE.Mesh[], side: number, sign?: 'point' | 'thumb'): void {
-    if (sign && !this.fingers.has(sign + side) && fists[side].geometry.getAttribute('position')) this.fingers.set(sign + side, finger(fists[side], side, sign));
+  dress(fists: THREE.Mesh[], side: number, sign?: Reach['sign']): void {
+    const there = fists[side].geometry.getAttribute('position');
+    if (sign === 'open' && !this.open[side] && there) {
+      const made = opened(fists[side], side);
+      if (made) this.open[side] = { ...made, fist: fists[side].geometry };
+    }
+    const open = this.open[side];
+    if (open) {
+      open.hand.visible = sign === 'open';
+      fists[side].geometry = sign === 'open' ? open.arm : open.fist;
+    }
+    if (sign && sign !== 'open' && !this.fingers.has(sign + side) && there) this.fingers.set(sign + side, finger(fists[side], side, sign));
     this.fingers.forEach((mesh, name) => { if (name.endsWith(String(side))) mesh.visible = name === `${sign}${side}`; });
   }
 
@@ -84,7 +136,7 @@ export class OwnSigns {
   }
 
   /** Where the hand of this side is, or false when it has nothing to say. The lantern and the weapon stay where they are. */
-  place(p: Player, side: number, to: Reach, near: number): boolean {
+  place(p: Player, side: number, to: Reach, near: number, five = 0): boolean {
     if (!this.emote || side !== (p.role === 'killer' || p.lantern ? 0 : 1)) return false;
     const k = side ? 1 : -1;
     const { t } = this;
@@ -93,19 +145,22 @@ export class OwnSigns {
       to.at.set(k * x * near, y - low, -ahead);
       to.ahead.set(k * way[0], way[1], -way[2]);
       to.back.set(k * back[0], back[1], -back[2]);
-      to.fist = !!sign;
-      to.sign = sign;
+      // Until the open hand has been fetched it is the one for swimming.
+      const shown = sign ?? (openHand() ? 'open' : undefined);
+      to.fist = !!shown;
+      to.sign = shown;
     };
     const big = p.role === 'killer' ? 1.5 : 1;
     switch (this.emote) {
       case Emote.wave: {
         const swing = sin(max(0, t - 0.3) * 7.4) * min(1, max(0, t - 0.22) * 5) * (1 - 0.6 * step(1.3, 2, t));
-        put(0.3 + 0.07 * swing, -0.06, 0.62 * big, [0.05 + 0.42 * swing, 1, 0.16], [0, 0.16, -1]);
+        // Somebody close waves back: palm on palm, in the middle.
+        put(lerp(0.3 + 0.07 * swing, 0.1, five), lerp(-0.06, -0.02, five), lerp(0.62 * big, 0.78, five), [(0.05 + 0.42 * swing) * (1 - five), 1, 0.16], [0, 0.16, -1]);
         break;
       }
       case Emote.point: {
         const out = 1 - exp(-9 * t) * cos(11 * t) - 0.35 * step(1, 1.16, t) * (1 - step(1.29, 1.45, t));
-        put(0.2, -0.2, (0.46 + 0.2 * out) * big, [-0.16, 0.2, 1], [0.2, 1, -0.1], 'point');
+        put(0.2, -0.2, (0.46 + 0.2 * out) * big, [-0.5, 0.42, 0.9], [0.2, 1, -0.3], 'point');
         break;
       }
       case Emote.come: {

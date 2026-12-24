@@ -48,7 +48,7 @@ const EULER = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
 // Room to work in, so nothing is made anew every frame.
 const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
-const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE] = Array.from({ length: 11 }, () => vec());
+const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, KEPT] = Array.from({ length: 12 }, () => vec());
 const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
 const BACK_Q = new THREE.Quaternion();
 const [OVER, AXIS, WAS_AT, SKY] = [vec(), vec(), vec(), vec()];
@@ -705,7 +705,13 @@ export class Person {
         POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q);
         this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
       }
-      if (s || this.both < 0.5) this.freeElbow(s, hand);
+      // On the way back to the handle the body gives way little by little.
+      const holds = s ? 0 : step(0.2, 0.95, this.both);
+      if (holds < 1) {
+        KEPT.copy(hand);
+        this.freeElbow(s, hand);
+        if (holds > 0) this.bend(ARM + s, FORE + s, SHOULDER, hand.lerp(KEPT, holds), POLE, CHEST_Q);
+      }
       if (low !== undefined) {
         // Not through the ground they lie on: the hand comes up, the elbow turns out.
         const deep = low + 0.05 + ((this.girth?.fist ?? 0.05) - 0.05) * m.settled - hand.dot(SKY);
@@ -806,7 +812,8 @@ export class Person {
   /** The other hand closes round the handle, where it can reach it. */
   private grasp(hand: THREE.Vector3, dt: number): void {
     const held = this.weapon;
-    this.both += ((held?.visible && this.motion.twoHanded ? 1 : 0) - this.both) * ease(12, dt);
+    // It lets go at once, and comes back to the handle without a jump.
+    this.both += Math.min(((held?.visible && this.motion.twoHanded ? 1 : 0) - this.both) * ease(12, dt), dt * 4);
     if (!held || !this.girth || this.both < 0.01) return;
     // The handle runs along z, the head of the weapon at the far end.
     WAY.set(0, 0, 1).applyQuaternion(held.quaternion);
@@ -820,7 +827,7 @@ export class Person {
     at = side * Math.max(0.13, Math.min(Math.abs(at), side * mid + Math.sqrt(Math.max(0, mid * mid + reach))));
     TO.copy(held.position).addScaledVector(WAY, at);
     // The wrist is a little before the middle of the fist.
-    hand.lerp(TO.addScaledVector(LINE.copy(TO).sub(SHOULDER).normalize(), this.along[FORE].long - Math.hypot(...this.girth!.fists[0])), this.both);
+    hand.lerp(TO.addScaledVector(LINE.copy(TO).sub(SHOULDER).normalize(), this.along[FORE].long - Math.hypot(...this.girth!.fists[0])), step(0, 1, this.both));
   }
 
   /** A raised arm takes its shoulder along, up and in, as collar bones do. */

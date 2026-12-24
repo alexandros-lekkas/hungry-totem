@@ -12,6 +12,7 @@ import { clamp, clearLine } from '../sim/island';
 import { Pose, RUNS } from '../sim/move';
 import { WAKES } from '../sim/musket';
 import type { Body } from './bodies';
+import { speaks } from './manners';
 import type { Mood } from './motion';
 import { skinned } from './skin';
 import { finest } from './thrift';
@@ -113,8 +114,10 @@ export class Feeling {
   private laid = new Set<number>();
   private known = false;
   private posed = 0;
+  private emote = 0;
+  private since = 0;
 
-  constructor(private killer: boolean, private soft = 1) {}
+  constructor(private killer: boolean, private soft = 1, private key = '') {}
 
   private feel(name: FeelingName, then?: FeelingName): void {
     this.name = name;
@@ -252,8 +255,10 @@ export class Feeling {
     else if (name === 'dizzy') { want.dx += 0.2 * sin(time * 7); want.dy += 0.16 * sin(time * 7 + PI / 2); }
 
     // Speech: as loud as it is heard, over whatever else the face is doing.
-    const speaks = this.killer ? 0 : mood.loud ?? 0;
-    this.loud += (speaks - this.loud) * (1 - exp(-(speaks > this.loud ? 38 : 20) * dt));
+    this.since = p.emote === this.emote ? this.since + dt : 0;
+    this.emote = p.emote;
+    const says = this.killer ? 0 : max(mood.loud ?? 0, speaks(this.key, p.emote, this.since));
+    this.loud += (says - this.loud) * (1 - exp(-(says > this.loud ? 38 : 20) * dt));
     if (this.loud > 0.04 && name !== 'pain' && name !== 'scream') {
       const round = 0.5 + 0.5 * NOISE(t * 5);
       want.mouth = max(want.mouth * 0.8, 0.3 + 0.16 * round);
@@ -480,7 +485,7 @@ export class Face {
   constructor(private body: Body, white: THREE.Material, height: number, private neck: number, killer: boolean) {
     const e = body.outfit.eyes;
     const k = body.outfit.build?.head ?? 1;
-    this.feeling = new Feeling(killer, HELD_BACK[body.key] ?? 1);
+    this.feeling = new Feeling(killer, HELD_BACK[body.key] ?? 1, body.key);
     [this.x, this.w, this.h, this.z] = [e.x * k, e.w * k, e.h * k, e.z * k];
     this.y = height;
     this.rest = body.geometry.userData.eyes ??= this.oval();

@@ -566,7 +566,7 @@ export class FirstPerson {
       // Only the clown needs both hands for his hammer.
       const on = swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist;
       arms.show(s, false);
-      if (speaks && this.signs.place(p, s, to, near)) {
+      if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         this.signs.dress([arms.parts[2], arms.parts[3]], s, to.sign);
         arms.pose(s);
         arms.show(s, true);

@@ -714,7 +714,8 @@ export class Motion {
     else if (!this.killer && p.stun > 0.2 && p.grounded) mode = 'ground';
     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
     else if (!grounded && this.air > 0.03) mode = 'air';
-    this.acting.follow(p, dt);
+    Object.assign(this.at, { x: root.position.x, y: root.position.y, z: root.position.z, yaw: p.yaw });
+    this.acting.follow(p, dt, mood.world);
     mood.jolt = this.killer ? undefined : this.startle.update(p, mood.world, dt, !!mood.world && mood.face === 'scream');
     if (mode === 'ground') mode = mood.bench ? 'bench' : Acting.whole(p) || mode;
 
@@ -1577,6 +1578,15 @@ export class Motion {
     w[at + 1] = V1.y + w[C.hy];
     w[at + 2] = V1.z + w[C.hz];
   }
+
+  /** How high the ground is beside the body, from the ground under it. */
+  floor(x: number, z: number): number {
+    const { at, size } = this;
+    const [s, c] = [sin(at.yaw), cos(at.yaw)];
+    return (Motion.ground(at.x + (x * c + z * s) * size, at.z + (z * c - x * s) * size, at.y) - at.y) / size;
+  }
+  /** Where the body stands this frame. */
+  private at = { x: 0, y: 0, z: 0, yaw: 0 };
 
   /** Puts a hand at a place given from the ground, whatever the chest does. */
   handTo(s: number, x: number, y: number, z: number): void {

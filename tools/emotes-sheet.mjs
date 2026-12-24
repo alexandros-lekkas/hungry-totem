@@ -11,13 +11,15 @@ import { fileURLToPath } from 'node:url';
 
 /** The order on the sheet. When it is taken, how far they are turned, and what has to be in the picture. */
 const ACTS = [
-  ['wave', 0.56, 0.1, 'hand'], ['point', 0.75, 0.75, 'hand'], ['come', 0.72, 0.15, 'hand'], ['hush', 0.75, 0.3, 'hand'], ['thumb', 0.8, 0.1, 'hand'],
-  ['shiver', 1.1, 0.4, 'body'], ['sit', 2, 0.55, 'body'], ['dance', 1.3, 0.25, 'body'],
+  ['wave', 0.56, 0.1, 'hand'], ['point', 0.75, 0.75, 'hand'], ['come', 0.55, 0.15, 'hand'], ['hush', 0.75, 0.3, 'hand'], ['thumb', 0.8, 0.1, 'hand'],
+  ['shiver', 1.1, 0.4, 'body'], ['sit', 2, 0.55, 'body'], ['dance', 0.5, 0.25, 'body'],
 ];
 const OWN = { fisherman: [1.5, 0.15, 'held'], clown: [1.6, 0.3, 'body'], hermit: [1.0, 0.4, 'held'] };
 export const PLATES = {};
 for (const who of ['0', '1', '2', '3', '4', '5', '6', '7', ...Object.keys(OWN)]) {
-  ACTS.forEach(([name, at, yaw], i) => (PLATES[`${who}-${name}`] = { who, emote: i + 1, at, yaw }));
+  // Some go round slower or faster than others, and two dance at half the pace (src/render/manners.ts).
+  const own = { come: { 0: 0.45, 5: 0.75, 6: 0.45, 7: 0.75 }, dance: { 5: 0.95, 7: 0.95 } };
+  ACTS.forEach(([name, at, yaw], i) => (PLATES[`${who}-${name}`] = { who, emote: i + 1, at: own[name]?.[who] ?? at, yaw }));
   if (OWN[who]) PLATES[`${who}-own`] = { who, emote: 9, at: OWN[who][0], yaw: OWN[who][1] };
 }
 

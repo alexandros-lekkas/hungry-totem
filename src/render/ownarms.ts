@@ -74,8 +74,8 @@ export interface Reach {
   /** The way the back of the hand looks. */
   back: THREE.Vector3;
   fist: boolean;
-  /** Emotes: a fist with one finger or the thumb out. */
-  sign?: 'point' | 'thumb';
+  /** Emotes: a fist with one finger or the thumb out, or the open hand. */
+  sign?: 'point' | 'thumb' | 'open';
 }
 
 const M = new THREE.Matrix4();

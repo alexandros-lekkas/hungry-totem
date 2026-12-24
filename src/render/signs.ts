@@ -39,6 +39,9 @@ function fetched(): boolean {
   return false;
 }
 
+/** The open hand for the arms of the first person, once it is here. */
+export const openHand = (): Mould | undefined => (fetched() ? shapes!.open : undefined);
+
 /** How big this person's hand is. */
 export const signSize = (key: string, m: Make): number => (key.length > 1 ? 1.62 : m.size * 1.12);
 
@@ -54,13 +57,16 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   const way = m.straight ? new THREE.Vector3(0, -1, 0) : down;
   const wrist = new THREE.Vector3(...f.hand).addScaledVector(down, m.wrist);
   const gone = new Uint8Array(at.count);
+  /** Of the forearm, and how far before the cut (below 0). */
+  const along = new Float32Array(at.count).fill(-9);
   for (let i = 0; i < at.count; i++) {
     let fore = 0;
     for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) >= FORE && bone.getComponent(i, k) < FORE + 2) fore += much.getComponent(i, k);
     const x = at.getX(i);
     if (fore < 0.5 || (side < 2 && x < 0 !== (side === 1))) continue;
     const [dx, dy, dz] = [Math.abs(x) - wrist.x, at.getY(i) - wrist.y, at.getZ(i) - wrist.z];
-    gone[i] = dx * way.x + dy * way.y + dz * way.z > 0.004 ? 1 : 0;
+    along[i] = dx * way.x + dy * way.y + dz * way.z;
+    gone[i] = along[i] > 0.004 ? 1 : 0;
   }
   const from = body.index!;
   const [first, count] = [body.drawRange.start, Math.min(body.drawRange.count, from.count - body.drawRange.start)];
@@ -71,14 +77,26 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
     if (t.every((v) => gone[v])) lost.push(t[0]);
     else keep.push(...t);
   }
-  // Triangles across the cut still hold on to a knuckle or a finger tip: those corners come back to the wrist.
-  const place = new Float32Array(at.count * 3);
-  for (let i = 0; i < at.count; i++) place.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
+  // Triangles across the cut still hold on to a knuckle or a finger tip, and some forearms are thicker than the new
+  // wrist: the end is drawn in to a round stump that fits inside it.
+  const facing = body.getAttribute('normal');
+  const [place, turned] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)];
+  for (let i = 0; i < at.count; i++) {
+    place.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
+    turned.set([facing.getX(i), facing.getY(i), facing.getZ(i)], i * 3);
+  }
   for (const v of new Set(keep)) {
-    if (!gone[v]) continue;
+    const d = along[v];
+    if (d < -0.075 * size) continue;
     const k = at.getX(v) < 0 ? -1 : 1;
-    A.set(at.getX(v) * k, at.getY(v), at.getZ(v)).sub(wrist);
-    A.addScaledVector(way, -A.dot(way)).clampLength(0, 0.036 * size).add(wrist);
+    A.set(at.getX(v) * k, at.getY(v), at.getZ(v)).sub(wrist).addScaledVector(way, -d);
+    const wide = A.length();
+    const most = 0.036 * size + Math.max(0, -d) * 0.55;
+    if (!gone[v] && wide <= most) continue;
+    A.clampLength(0, most);
+    B.copy(A).normalize();
+    if (wide > 0.004) turned.set([B.x * k, B.y, B.z], v * 3);
+    A.add(wrist).addScaledVector(way, Math.min(d, 0));
     place.set([A.x * k, A.y, A.z], v * 3);
   }
   const g = new THREE.BufferGeometry();
@@ -86,6 +104,7 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   // The same numbers in buffers of their own: thrift.ts throws the body's away once when its simpler versions arrive.
   for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
   g.setIndex(keep);
   // The skin of the back of the hand: the commonest colour there.
   const like = lost.length ? lost.map((v) => ({ v, l: paint.getX(v) + paint.getY(v) + paint.getZ(v) })).sort((a, b) => a.l - b.l)[Math.floor(lost.length / 2)].v : 0;

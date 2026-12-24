@@ -3,6 +3,7 @@
  * their own: the eight friends by their look, and the three killers. A look's sounds are made once somebody wears it.
  */
 import type { Recipe } from './bank';
+import { mannerOf } from '../render/manners';
 import { VOWELS, between, blank, clamp01, filter, hiss, level, line, mix, shape, sing, swell, type Rng, type Vowel, type Wave } from './dsp';
 
 interface Voice {
@@ -94,12 +95,6 @@ const CALLS: Record<string, readonly Call[]> = {
     [{ at: 0, long: 0.13, v: ['o', 'o'], tune: [1.3, 1.4, 1.3] }, { at: 0.2, long: 0.24, v: ['o', 'o'], tune: [1.5, 1.65, 1.15] }],
     [{ at: 0, long: 0.24, h: 0.05, v: ['e', 'a'], tune: [1.2, 1.6, 1.3] }],
   ],
-  // With each scoop of the arm, every 0.63 seconds.
-  come: [
-    [0, 0.63, 1.26].map((at, i) => ({ at, long: 0.24, h: 0.05, v: ['e', 'i'], tune: [1.1, 1.3 + i * 0.12, 1.15 + i * 0.12], loud: 0.8 + i * 0.1 })),
-    [{ at: 0, long: 0.2, v: ['o', 'i'], tune: [1.2, 1.5, 1.3] }, { at: 0.63, long: 0.42, h: 0.06, v: ['e', 'e', 'i'], tune: [1.2, 1.35, 1.7] }],
-    [0, 0.63, 1.26].map((at, i) => ({ at, long: 0.2, h: 0.05, v: ['o', 'o'], tune: [1.25, 1.35 - i * 0.05, 1.1], loud: 1 - i * 0.12 })),
-  ],
   // Mm-hm! Yeah! Aha!
   thumb: [
     [{ at: 0, long: 0.17, v: ['m', 'm'], tune: [1.1, 1.12, 1.02], loud: 0.8 }, { at: 0.2, long: 0.26, h: 0.04, v: ['m', 'm'], tune: [1.35, 1.5, 1.3] }],
@@ -112,6 +107,15 @@ const CALLS: Record<string, readonly Call[]> = {
     [{ at: 0, long: 0.16, v: ['u', 'u'], tune: [1.2, 1.15, 0.95] }, { at: 0.3, long: 0.6, h: 0.1, v: ['a', 'o'], tune: [1.15, 1.1, 0.78], hold: 0.35, loud: 0.8 }],
     [{ at: 0, long: 0.7, v: ['m', 'm', 'm'], tune: [1.1, 1.25, 0.82], hold: 0.4 }],
   ],
+};
+/** With each scoop of the arm: two, three or four of them in the same while (render/manners.ts). */
+const rounds = (n: number): readonly Call[] => {
+  const all = Array.from({ length: n }, (_, i) => ({ at: (i * 1.89) / n, up: (i * 2) / (n - 1) }));
+  return [
+    all.map(({ at, up }) => ({ at, long: 0.24, h: 0.05, v: ['e', 'i'], tune: [1.1, 1.3 + up * 0.12, 1.15 + up * 0.12], loud: 0.8 + up * 0.1 })),
+    all.map(({ at }, i) => (i < n - 1 ? { at, long: 0.2, v: ['o', 'i'], tune: [1.2, 1.5, 1.3] } : { at, long: 0.42, h: 0.06, v: ['e', 'e', 'i'], tune: [1.2, 1.35, 1.7] })),
+    all.map(({ at, up }) => ({ at, long: 0.2, h: 0.05, v: ['o', 'o'], tune: [1.25, 1.35 - up * 0.05, 1.1], loud: 1 - up * 0.12 })),
+  ];
 };
 const SHIVERS: readonly (readonly [Call, number])[] = [
   // Brrr, with the lips.
@@ -126,6 +130,7 @@ export const sungAt = (who: string): number => 57 + 12 * Math.round(Math.log2((V
 
 const MADE: Record<string, (rng: Rng, k: number, who: string) => Wave> = {
   ...Object.fromEntries(Object.entries(CALLS).map(([name, list]) => [name, (rng: Rng, k: number, who: string) => call(rng, who, list[k % list.length])])),
+  come: (rng, k, who) => call(rng, who, rounds(mannerOf(who).rounds)[k % 3]),
   shiver: (rng, k, who) => call(rng, who, SHIVERS[k % 3][0], SHIVERS[k % 3][1]),
   // Shh! Lower and darker out of a bigger mouth.
   hush: (rng, k, who) => {

@@ -12,7 +12,7 @@ export const EMOTES = ['wave', 'point', 'come', 'hush', 'thumb', 'shiver', 'sit'
 export type EmoteName = (typeof EMOTES)[number];
 
 /** Seconds each one lasts. Sitting and dancing go on until you do something else. */
-export const EMOTE_TIME = [0, 2.1, 2.8, 2.3, 2.4, 2.0, 3.4, Infinity, Infinity, 3.4];
+export const EMOTE_TIME = [0, 2.4, 2.8, 2.5, 2.7, 2.2, 3.4, Infinity, Infinity, 4.2];
 /** Seconds from the start of one to the start of the next. */
 export const EMOTE_PAUSE = 1;
 /** Between two of them everybody has to see a moment of nothing. */
