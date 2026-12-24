@@ -58,8 +58,8 @@ export const TITLES: Record<string, Words> = {
   dizzy: { title: 'Seeing stars', fact: (n) => `Floored ${times(n)}` },
   trainer: { title: 'Personal trainer', fact: (n, who) => `Chased ${who} for ${seconds(n)}` },
   oneofus: { title: 'One of us', fact: (n) => `Wore a borrowed face ${times(n)}` },
-  busy: { title: 'Busy night', fact: (n) => `Put ${n} on the ground` },
-  angler: { title: 'Gone fishing', fact: (n) => (n === 1 ? 'Hooked one' : `Hooked ${n}`) },
+  busy: { title: 'Busy night', fact: (n) => `Put somebody on the ground ${times(n)}` },
+  angler: { title: 'Gone fishing', fact: (n) => (n === 1 ? 'Hooked one' : `Hooked somebody ${times(n)}`) },
   waved: { title: 'Waved them off', fact: (n) => (n === 1 ? 'One got away' : `${n} got away`) },
   hike: { title: 'Long walk', fact: (n) => `Walked ${metres(n)}` },
 };

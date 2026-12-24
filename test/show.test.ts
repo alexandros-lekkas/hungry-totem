@@ -99,6 +99,12 @@ it('has words for every award, and at least thirty of them', () => {
   }
 });
 
+it('never counts more people than there were: the same friend can be caught again', () => {
+  const fact = (title: string, n: number) => factOf({ title, who: 0, to: -1, n, film: film(5) }, () => '');
+  expect(fact('angler', 12)).toBe('Hooked somebody 12 times');
+  expect(fact('busy', 8)).toBe('Put somebody on the ground 8 times');
+});
+
 it('shows whoever sits in the boat, even if the mist hid them in a clip', async () => {
   vi.stubGlobal('addEventListener', () => undefined);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
