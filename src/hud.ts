@@ -10,7 +10,8 @@ import { type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, masked } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
-import { CARD, type Ending, saysTonight } from './story';
+import { Lines, type Tip } from './lines';
+import { CARD, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
@@ -77,6 +78,10 @@ export class Hud {
   private learned = new Set<string>();
   private open = false;
   private tipUntil = 0;
+  private lines = new Lines();
+  private drawnAt = 0;
+  /** Shown only now, though it was said before: the totem says it now. */
+  spoken?: Tip;
   /** A hint waits for a chase to end, but not for ever. */
   private tipLast = 0;
   private ghostFrom = 0;
@@ -166,6 +171,9 @@ export class Hud {
     this.taught = false;
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
+    this.lines.begin();
+    this.drawnAt = 0;
+    this.spoken = undefined;
     this.tipUntil = this.newsUntil = this.bannerUntil = this.playFrom = 0;
     this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
@@ -199,12 +207,15 @@ export class Hud {
     text.textContent = this.touch ? words[1].replace('Press F', 'Tap the prompt') : words[1];
   }
 
-  event(e: GameEvent, time: number): void {
-    if (e.type === 'tip') this.say(e, time);
-    else if (e.type === 'end') this.ending = e;
+  /** True for a line that waits its turn: it is said when it is shown (`spoken`). */
+  event(e: GameEvent, time: number): boolean {
+    if (e.type === 'tip') {
+      if (this.lines.held(e, time, this.playFrom > 0 || !!$('hud').dataset.night, !!$('tip').hidden)) return true;
+      this.say(e, time);
+    } else if (e.type === 'end') this.ending = e;
     else if (e.type === 'news') {
       // What a picture says already needs no words: the red moon, the countdown, the ticks on the parts, the faces of friends.
-      if (/blood moon|boat (leaves|is)|fitted|is down$|is a ghost$/i.test(e.text)) return;
+      if (/blood moon|boat (leaves|is)|fitted|is down$|is a ghost$/i.test(e.text)) return false;
       this.heard = e.text;
     } else if (e.type === 'ping') {
       // The same noise from the same place is one mark that lasts longer.
@@ -212,16 +223,18 @@ export class Hud {
       this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
       if (e.why === 'reveal') this.firstEye ||= this.rung;
     }
+    return false;
   }
 
   /** The totem talks. What it talks about is drawn next to the words and lights up on the map. */
-  private say({ text, about, place: name, mood, by }: Extract<GameEvent, { type: 'tip' }>, time: number): void {
+  private say({ text, about, place: name, mood, by }: Tip, time: number, waited = false): void {
     const place = PLACES.find((p) => p.name === name);
     // Words that point at nothing are small talk: never while the killer is close, and now and then at most.
-    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text)) {
+    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !(waited && isOpening(text))) {
       if (this.was !== 'up' || this.near > 0.02 || time < this.jokeFrom || (time < this.tipUntil && !$('tip').hidden)) return;
       this.jokeFrom = time + 30;
     }
+    if (waited) this.jokeFrom = time + 30;
     // The place stands in the sentence as its sign on the map, once.
     const words = place ? safe(text).replace(safe(place.name), `<b>${placeIcon(place)}${safe(place.name)}</b>`) : safe(text);
     const tip = $('tip');
@@ -270,11 +283,7 @@ export class Hud {
     this.frame++;
     const painting = !this.island && this.frame > 4;
     if (painting) this.paint();
-    if (!showing) {
-      // Said behind the card: it is still to be read.
-      if (this.tipUntil) [this.tipUntil, this.tipLast] = [this.tipUntil + dt, this.tipLast + dt];
-      return;
-    }
+    if (!showing) return;
     this.playFrom ||= time;
     if (this.fresh) met(this.fresh);
     this.telling = !!this.fresh && p.status === 'up' && world.phase === 'play' && (time - this.playFrom < TELL || (p.role === 'killer' && world.killerWait > 0));
@@ -297,16 +306,25 @@ export class Hud {
     hud.classList.toggle('engaged', busy);
     hud.classList.toggle('teaching', !!this.cache.get('hint'));
     if (busy && this.newsUntil > time) this.newsUntil += dt;
+    // By the clock on the wall: on a slow page `dt` is cut short, and the line would be gone too soon.
+    const passed = Math.min(1, Math.max(0, time - (this.drawnAt || time)));
+    this.drawnAt = time;
+    const read = !$('tip').hidden;
     if (opening || chased || busy) {
-      if (this.tipUntil && time < this.tipLast) this.tipUntil += dt;
+      if (read && time < this.tipLast) this.tipUntil += passed;
     }
     // One thing to read at a time: the totem waits for the news.
-    else if (this.newsUntil > time && this.tipUntil) this.tipUntil += dt;
+    else if (this.newsUntil > time && read) this.tipUntil += passed;
     hud.classList.toggle('told', this.newsUntil > time);
     if (opening) this.goalUntil = this.hintRest = time + 6;
     if (time > this.tipUntil) {
       hide($('tip'), true);
       this.told = undefined;
+    }
+    // One breath between two lines. Whoever lies there or is hunted has other worries: it waits.
+    if (time > this.tipUntil + 0.5 && p.status === 'up' && !chased && !busy && !opening && this.newsUntil <= time) {
+      this.spoken = this.lines.next(time, world.phase !== 'play' || world.sailing > 0 || world.bloodMoon);
+      if (this.spoken) this.say(this.spoken, time, true);
     }
     if (time > this.newsUntil || world.sailing > 0) this.set('news', '');
     if (p.status !== this.was) this.turned = time;
@@ -514,7 +532,7 @@ export class Hud {
   private teachLie(world: World, own: Offer | undefined, time: number): void {
     const now = !!own?.dark && own.on.kind === 'person' && !knows('lie');
     $('hud').classList.toggle('whisper', now);
-    if (!now || this.taught || time < this.tipUntil || time < this.newsUntil) return;
+    if (!now || this.taught || !this.lines.idle || time < this.tipUntil || time < this.newsUntil) return;
     this.taught = true;
     this.say({ type: 'tip', to: 0, text: `Tell him where ${world.players[own!.on.id].name} is. He'll come.`, about: 'snake' }, time);
   }

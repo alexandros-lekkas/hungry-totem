@@ -92,6 +92,10 @@ const WAKE: Record<KillerLook, string[]> = {
   hermit: ['They have a boat. You remember boats.', 'You missed yours by a minute. Make them miss theirs.', 'New guests. They think they are going home. Like you did.'],
 };
 
+/** What a match begins with, for whoever it is. It stays true for a while. */
+const begins = [OPENING, DEAL, ...Object.values(WAKE), ...Object.values(TONIGHT)].flat().map((l) => l.split('{n}'));
+export const isOpening = (text: string) => begins.some(([a, b]) => (b === undefined ? text === a : text.startsWith(a) && text.endsWith(b)));
+
 // --- Said to whoever holds it ----------------------------------------------------------------------------
 
 const PICKUP = {

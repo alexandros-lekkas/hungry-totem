@@ -24,7 +24,7 @@ import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
-import { saysTonight } from './story';
+import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
@@ -251,12 +251,8 @@ async function play(next: Session): Promise<void> {
   await breathe();
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);
-  // What happened behind the picture is over, but what kind of night it is everybody still has to read.
-  const tonight = next.takeEvents().find((e) => e.type === 'tip' && saysTonight(e.text));
-  if (tonight) {
-    hud.event(tonight, performance.now() / 1000);
-    sound.hear(tonight);
-  }
+  // What happened behind the picture is over, but the totem's words are still to be read.
+  for (const e of next.takeEvents()) if (e.type === 'tip') hud.event(e, performance.now() / 1000);
   // Friends never wait for somebody who reads: in a room the keys go along into the match.
   if (next === solitary) {
     await waiting.read();
@@ -479,6 +475,11 @@ let wasGhost = false;
 let turn = false;
 const since = { signs: 0, ears: 0 };
 let wasUnder = 0;
+/** The totem opens its mouth. */
+function utter(tip: Tip): void {
+  if (!tip.by) view.speak();
+  sound.hear(tip);
+}
 function draw(now: number): void {
   requestAnimationFrame(draw);
   const dt = Math.min((now - last) / 1000, 0.1);
@@ -524,17 +525,15 @@ function draw(now: number): void {
     controls.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-4 * dt));
   }
   for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
-    hud.event(e, time);
+    const waits = hud.event(e, time);
     interact.event(e, world, me);
     reactions.event(e, world, me);
     hunter.event(e, world);
     // On a slow line the epilogue may come after the results are up.
     if (e.type === 'end' && finished) showResults(world, me, stage.spots(), e);
     view.effects.event(e, world);
-    if (e.type === 'tip' && !e.by) {
-      view.speak();
-    }
-    sound.hear(e);
+    if (e.type === 'tip') { if (!waits) utter(e); }
+    else sound.hear(e);
     heard(e);
     if (e.type === 'sound') {
       if (e.name === 'yell') view.speak();
@@ -560,6 +559,8 @@ function draw(now: number): void {
     since.ears += dt;
     if (!turns || turn) {
       hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready, seen.ears);
+      if (hud.spoken) utter(hud.spoken);
+      hud.spoken = undefined;
       since.signs = 0;
     } else hud.follow(seen.signs, me, time);
     interact.update(seen.signs, me, dt, time);

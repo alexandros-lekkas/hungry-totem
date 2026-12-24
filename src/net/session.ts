@@ -41,6 +41,10 @@ const JUMP = 4;
 const TICK_MS = TICK * 1000;
 /** Sounds nobody was there to hear, because the tab was hidden, are not all played on return. */
 const EVENTS_KEPT = 40;
+/** A page that still loads takes nothing for a while. The oldest go, but words last: they are still read. */
+function trim<T>(list: T[], event: (one: T) => GameEvent): void {
+  while (list.length > EVENTS_KEPT) list.splice(Math.max(0, list.findIndex((e) => event(e).type !== 'tip')), 1);
+}
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 type Place = { x: number; y: number; z: number };
@@ -316,7 +320,7 @@ export class HostSession implements Session {
         if (mayHear(e, game.world.players[remote.seat], game.world)) remote.unheard.push({ n: ++remote.events, tick: this.ticks, e });
       }
     }
-    this.mine.splice(0, this.mine.length - EVENTS_KEPT);
+    trim(this.mine, (e) => e);
     game.events = [];
     if (this.ticks % SNAP_EVERY === 0) this.broadcast();
   }
@@ -639,7 +643,7 @@ export class GuestSession implements Session {
       this.events.push(e);
       this.tape?.hear(e.e);
     }
-    this.events.splice(0, this.events.length - EVENTS_KEPT);
+    trim(this.events, (e) => e.e);
     this.tape?.take(snap.frame, this.info, snap.tick, this.me);
 
     // Take the host's word for where I was, then replay the keys it has not seen yet.
