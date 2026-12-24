@@ -32,6 +32,7 @@ import { Rocking, nearby } from './rocking';
 import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { quality } from './quality';
+import { SMOOTHED, onScreen } from './smooth';
 import { settings } from '../settings';
 import { HOLE, VEIL } from './skin';
 import { FACED, PLAIN, SEEN } from './surface';
@@ -186,7 +187,7 @@ export class View {
   still?: { from: [number, number, number]; to: [number, number, number]; fov?: number; /** For the reel, which writes names itself: how much brighter than in play. */ film?: number; /** How far the boat is out. */ out?: number };
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: PLAIN, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: SMOOTHED, powerPreference: 'high-performance' });
     // Asked now, while the card has nothing to do. three.js asks at the first picture, and then waits for every shader before it.
     this.renderer.capabilities.getMaxAnisotropy();
     // Before the first shader is made.
@@ -675,7 +676,7 @@ export class View {
       for (const o of out) o.visible = true;
     };
     if (!post) {
-      draw();
+      onScreen(renderer, draw);
       return this.overlay();
     }
     // The picture before this one, one frame old: soft enough for smoke. Some headsets draw straight into it, and then it cannot be read.

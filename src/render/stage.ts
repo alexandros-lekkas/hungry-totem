@@ -24,6 +24,7 @@ import { isPlant, tuft } from './plants';
 import { Governor } from './governor';
 import type { Glow } from './post';
 import { quality } from './quality';
+import { onScreen } from './smooth';
 import { Sea, paintFoam } from './sea';
 import { FOLK, folk } from './shade';
 import { PLAIN, WIND, rimmed } from './surface';
@@ -1325,7 +1326,7 @@ export class Stage {
     renderer.info.reset();
     // People here move little, so their shadows may be a frame or two old. A new picture gets new ones.
     renderer.shadowMap.autoUpdate = this.drawn !== this.now || this.beat++ % max(3, quality.now.every) === 0;
-    if (!post) renderer.render(scene, camera);
+    if (!post) onScreen(renderer, () => renderer.render(scene, camera));
     else {
       const h = this.hunter;
       const mist = new THREE.Vector4(h?.p.x ?? 0, 0.2, h?.p.z ?? 0, h?.person.root.visible ? 1 : 0);
