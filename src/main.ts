@@ -293,6 +293,8 @@ async function play(next: Session): Promise<void> {
   if (session !== next) return;
   // The island goes to the graphics card behind the picture, not in your first step.
   waiting.step(0.96);
+  // The camp behind the menu stops for a match. Its sounds must not wait until it would have been up.
+  settled();
   await breathe();
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);

@@ -232,3 +232,13 @@ it('guests read who starts, in the room and after the match', async () => {
   expect(said('Max')).toEqual(['Waiting for Max', 'Waiting for Max']);
   expect(said('Tourist', 'Max')).toEqual(['Waiting for the host', 'Waiting for the host']);
 });
+
+it('whoever is quicker than the camp behind the menu does not wait for sound', async () => {
+  let made = false;
+  const { Sound } = await import('../src/audio');
+  void Sound.after!.then(() => (made = true));
+  await practise();
+  expect(made).toBe(false);
+  await built();
+  expect([now.played.length, made]).toEqual([1, true]);
+});
