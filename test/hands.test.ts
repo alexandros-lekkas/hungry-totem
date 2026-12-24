@@ -265,6 +265,20 @@ describe('the traitor', () => {
     }
   });
 
+  it('lets go of whoever they hold to steal: nobody has two things in their hands', () => {
+    const { game, a } = plot();
+    const b = game.world.players[2];
+    board(a);
+    moveTo(b, a.x + 0.8, a.z, a.y + 0.3);
+    const holds = { yaw: Math.PI / 2, grab: true };
+    run(game, 0.3, (id) => (id === 1 ? holds : {}));
+    expect([a.grip, b.heldBy]).toEqual([PERSON + 2, 1]);
+    tap(game, 1, { ...holds, feed: true });
+    run(game, 0.5, (id) => (id === 1 ? holds : {}));
+    expect(a.carry).toBeGreaterThanOrEqual(0);
+    expect([a.grip, b.heldBy]).toEqual([-1, -1]);
+  });
+
   it('wins with the killer, wherever they are when it ends', () => {
     const { game, a } = plot();
     a.status = 'escaped';

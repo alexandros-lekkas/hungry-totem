@@ -1161,7 +1161,8 @@ export class Game {
     if (p.role === 'traitor' && !p.caught && p.carry < 0 && dist(p, BOAT) < BOAT_REACH && p.trick <= 0 && w.sailing <= 0) {
       const part = this.parts.find((i) => i.holder === IN_BOAT);
       if (part) {
-        // In plain sight, and the boat complains. Now run.
+        // In plain sight, and the boat complains. Now run. Whoever or whatever was in the hands is let go of.
+        this.letGo(p, undefined, false);
         part.holder = p.id;
         p.carry = part.id;
         w.engine = 0;
