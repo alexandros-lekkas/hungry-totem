@@ -133,7 +133,7 @@ export class Hunter {
     this.listen(world, k, dt, time, awake, deaf);
     this.blow(world, k, time);
     this.tell(world, k, dt, awake);
-    this.lesson(k, dt, awake, upon(world, k));
+    this.lesson(k, dt, awake, !!world.lesson || upon(world, k)); // A chapter says it itself.
   }
 
   private sulk = 0;
@@ -188,7 +188,7 @@ export class Hunter {
       const far = !treads(q) || (teach && i !== this.example) ? 0 : reach(q);
       const near = far > 0 ? clamp(1 - d / far, 0, 1) : 0;
       // Right in front of him he needs no ears.
-      const want = near > 0 && d > 3 ? this.level * (0.3 + 0.7 * near) : 0;
+      const want = near > 0 && d > 3 ? this.level * (world.lesson && !world.lesson.free ? 1 : 0.3 + 0.7 * near) : 0; // Plain to see while he learns it.
       if (h.shown < 0.02 && want > 0.02) {
         // Anew each time: about there, no closer than an eighth of the way.
         const a = Math.random() * 6.283;
@@ -290,7 +290,7 @@ export class Hunter {
     // The sign stays until the ground has him: that is why.
     if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${pic('boat')}</b><span>Leave the boat.</span></div>`;
     else if (k.under > 0) html = '';
-    else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${pic('jump')}</div>`;
+    else if (k.limp > 0.25 && k.status === 'up' && !this.touch) html = `<div class="up">${cap('Space')}${pic('jump')}</div>`;
     this.set('tell', html);
     // The ring round the boat: what is left of the warning.
     this.part('tell').style.setProperty('--left', (k.under > 0 ? 0 : 1 - (k.bored ?? 0)).toFixed(3));

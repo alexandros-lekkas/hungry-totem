@@ -45,7 +45,7 @@ describe('a host who talks nonsense about the night', () => {
     ...[undefined, null, [null], [{}], [{ ...nest, x: 1e300 }], [{ ...nest, kind: 'constructor' }], [{ ...nest, item: 999 }]].map((nests) => ({ nests })),
     ...[null, [null], [{}], [{ ...vault, off: null }], [{ ...vault, under: 9 }], [{ ...vault, drums: [1] }]].map((vaults) => ({ vaults })),
     ...[null, 5, 'drop', {}, { name: 'nope' }, { name: 'constructor' }, { name: 'drop' }, { ...boar, to: undefined, at: { x: 1, z: 1 } }, { ...boar, mode: 'fly' }, { name: 'parrots' }, { ...flock, on: 4 }].map((twist) => ({ twist })),
-    ...[null, 5, {}, { ...lesson, step: 'toString' }, { ...lesson, done: undefined }, { ...lesson, item: 999 }, { ...lesson, step: 'friend' }].map((l) => ({ lesson: l })),
+    ...[null, 5, {}, { ...lesson, step: 7 }, { ...lesson, lamp: {} }, { ...lesson, lamp: { x: 'here', y: 0, z: 0 } }].map((l) => ({ lesson: l })),
   ];
   const spoilt = (by: object) => { const info = told(world); Object.assign(info.world, by); return info; };
 

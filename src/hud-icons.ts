@@ -74,6 +74,8 @@ const FLAT = {
   pull: '<path d="M8 9h32M12 9c-1 10 1 17 0 25 8-5 14 4 24-1-1-8 1-15 0-24" /><path d="M24 17v17M17.500 28L24 35l6.500-7" stroke-width="4.400"/>',
   take: '<path d="M15 27V13a3 3 0 0 1 6 0v9-13a3 3 0 0 1 6 0v13-10a3 3 0 0 1 6 0v11-6a3 3 0 0 1 6 0v12c0 8-5 14-13 14-7 0-9-3-12-8l-6-9c-2-4 3-6 5-4z" fill="currentColor" stroke-width="1"/>',
   fist: '<path d="M9 21a6 6 0 0 1 6-6h17a7 7 0 0 1 7 7v7c0 7-5 12-12 12h-7C13 41 9 37 9 31z" fill="currentColor" stroke-width="1"/><g stroke="#13202a" stroke-width="2.6"><path d="M16.5 15.5v9M24 15.5v9M31.5 15.5v9M10 28h15a4 4 0 0 0 0-3.5"/></g>',
+  swipe: '<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>',
+  waves: '<path d="M5 15c5-5 9-5 13 0s8 5 13 0 8-5 12 0M5 27c5-5 9-5 13 0s8 5 13 0 8-5 12 0M5 39c5-5 9-5 13 0s8 5 13 0 8-5 12 0" stroke-width="5"/>',
   claw: '<path d="M30 5v9c10 3 12 12 8 19-5 9-19 9-24-3" stroke-width="5.4"/><path d="M23 5h14" stroke-width="6.5"/>',
   jump: '<path d="M10 23L24 9l14 14M24 10v20M12 41h24"/>',
   breath: '<path d="M5 18h23a6.500 6.500 0 1 0-6.500-6.500M5 28h31a6.500 6.500 0 1 1-6.500 6.500M5 38h13" stroke-width="5"/>',

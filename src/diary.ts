@@ -311,7 +311,7 @@ export class Diary {
     if (!this.on || !world) return;
     this.on = false;
     const p = world.players[this.me], s = this.people[this.me];
-    // The first night ends by itself and goes on as the real match.
+    // A lesson that gives way to another match.
     if (world.lesson && how === 'next') return note('ev', { m: one(world.time), what: 'lesson over', who: this.me, n: world.lesson.n });
     const state = this.waits ? 'waiting' : world.phase === 'reveal' ? 'beginning' : p.status === 'down' ? 'down' : p.status === 'ghost' ? 'dead' : p.status === 'escaped' ? 'away'
       : p.hiding >= 0 ? 'hiding' : p.role === 'killer' ? 'hunting' : s.idle >= DULL ? 'searching' : 'playing';

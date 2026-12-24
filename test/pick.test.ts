@@ -46,7 +46,7 @@ describe('whoever the host picks', () => {
       expect(hunter(host, all).bot).toBe(true);
       host.lobby.finish();
     }
-    host.lobby.prepare(5, false);
+    host.lobby.prepare(5);
     host.lobby.pick(COMPUTER);
     const fifth = new Browser(net, code, false, 'Fifth');
     run([...all, fifth], 1);

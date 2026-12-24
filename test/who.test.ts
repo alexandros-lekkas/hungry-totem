@@ -1,7 +1,6 @@
 /** Who you are, what you want and what you can do: said to everybody, and nothing about anybody else. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actAt } from '../src/acts';
-import { stepsOf } from '../src/sim/firstnight';
 import { DEEDS } from '../src/settings';
 import { CARD } from '../src/story';
 import { CAN, canRow, firstTime, met, titleOf, whoIs, type Who } from '../src/who';
@@ -52,8 +51,4 @@ describe('the card', () => {
       expect(firstTime('clown'), broken).toBe(true);
     }
   });
-});
-
-it('counts the steps of the tutorial', () => {
-  expect(stepsOf(false)).toBe(stepsOf(true) + 1);
 });

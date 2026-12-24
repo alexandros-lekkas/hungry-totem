@@ -8,7 +8,7 @@ const { dumb, now } = vi.hoisted(() => {
     get: (t: any, k) => (k in t ? t[k] : k === 'then' || typeof k === 'symbol' ? undefined : (t[k] = dumb())),
     apply: () => undefined,
   });
-  return { dumb, now: { taught: true, lessons: 0, asked: [] as unknown[], built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[], wheel: false, board: false } };
+  return { dumb, now: { taught: true, lessons: 0, open: undefined as undefined | ((card: object) => void), built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[], wheel: false, board: false } };
 });
 const $ = (id: string) => document.getElementById(id) as any;
 
@@ -30,6 +30,7 @@ vi.mock('../src/padmenu', () => ({ padMenu: () => undefined }));
 vi.mock('../src/phone', () => ({ codeIn: () => '', mindBack: () => undefined, watchPhone: () => undefined }));
 vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb() }));
 vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return dumb(); } } }));
+vi.mock('../src/school', () => ({ fillSchool: (_: unknown, open: (card: object) => void) => void (now.open = open) }));
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb(); } } }));
 vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
@@ -38,7 +39,7 @@ vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
 vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
-vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} prepare(...a: unknown[]) { now.asked.push(a[1]); } change() {} start(...a: unknown[]) { now.asked.push(a[1]); } ahead(...a: unknown[]) { now.asked.push(a[1]); return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
+vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} prepare() {} change() {} start() {} ahead() { return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
 // An island is there when the test says so.
 vi.mock('../src/sim/island', async (real) => ({ ...(await real<object>()), prepareIsland: () => new Promise<void>((done) => now.built.push(done)) }));
 
@@ -62,7 +63,7 @@ const up = () => ['menu', 'lobby', 'card', 'pause', 'end'].filter((id) => !$(id)
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.resetModules();
-  Object.assign(now, { taught: true, lessons: 0, asked: [], built: [], played: [], locked: false, rooms: [] });
+  Object.assign(now, { taught: true, lessons: 0, open: undefined, built: [], played: [], locked: false, rooms: [] });
   heard = {};
   const all = new Map<string, any>();
   const thing = (id = '') => dumb({
@@ -105,12 +106,13 @@ it('nobody who is new is put into the first night, alone or with friends', async
   void $('start').onclick();
   await soon();
   await built();
-  expect(now.asked.length).toBeGreaterThan(0);
-  expect(now.asked.some(Boolean)).toBe(false);
+  expect(now.lessons).toBe(0);
   // Only whoever asks, and it can always be asked for.
   await press('quit');
   expect($('learn').hidden).toBe(false);
-  void $('learn').onclick();
+  await press('learn');
+  expect([$('school').hidden, now.lessons]).toEqual([false, 0]);
+  now.open!({ map: 1, size: 1, seats: () => [] });
   await soon();
   await built();
   expect(now.lessons).toBe(1);

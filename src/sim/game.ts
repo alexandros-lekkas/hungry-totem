@@ -27,7 +27,7 @@ import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
-import type { Lesson } from './firstnight';
+import type { SchoolLesson } from './school/chapter';
 
 export { PERSON, idleInput, movePlayer } from './move';
 export type { Input, Mover, Role, Status } from './move';
@@ -163,8 +163,8 @@ export interface World {
   props: Prop[];
   /** Where parts lie or lay, for the clues (clues.ts). */
   nests: Nest[];
-  /** Only in the first night (firstnight.ts): what everybody is being taught right now. */
-  lesson?: Lesson;
+  /** Only in How to play (school/chapter.ts): what is being taught right now. */
+  lesson?: SchoolLesson;
   /** What is different tonight (twists/). */
   twist?: Twist;
   /** Parts behind locks (vaults.ts), in the order of LOCKS. */

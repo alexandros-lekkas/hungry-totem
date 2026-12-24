@@ -31,7 +31,7 @@ const count = Number(import.meta.env.VITE_WALKS ?? (LONG ? 60 : 1));
 const byHand = import.meta.env.VITE_STORY as string | undefined;
 it.runIf(byHand)('the story told', async () => {
   const turns = byHand!.split(';').map((t) => t.trim().split(/ +/)).map(([at, who, what, n]) => ({ at: +at, who, what: what as Deed, n: +(n ?? 0) }));
-  const room = await live({ number: 1, delay: 30, jitter: 0, loss: 0, night: false, turns }, 1);
+  const room = await live({ number: 1, delay: 30, jitter: 0, loss: 0, turns }, 1);
   console.log(room.log.join('\n'), JSON.stringify(room.longest));
   expect(room.faults, room.log.join('\n')).toEqual([]);
 });
@@ -49,7 +49,7 @@ it.skipIf(byHand).each(([
   ['and reads, while D has missed the end and played on alone', `0.8 E comes; ${BEGIN} 9 D cut 60; 14 A over; 22 A crashes 300; 150 A wait`, true],
 ] as const).filter(([, , now]) => now))('a friend takes over %s', async (_what, story) => {
   const turns = story.split(';').map((s) => s.trim().split(/ +/)).map(([at, who, what, n]) => ({ at: +at, who, what: what as Deed, n: +(n ?? 0) })).sort((a, b) => a.at - b.at);
-  const room = await live({ number: 1, delay: 30, jitter: 0, loss: 0, night: false, turns });
+  const room = await live({ number: 1, delay: 30, jitter: 0, loss: 0, turns });
   expect(room.faults, room.log.join('\n')).toEqual([]);
 });
 const small = !!import.meta.env.VITE_SHRINK;

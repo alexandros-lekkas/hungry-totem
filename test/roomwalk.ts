@@ -294,7 +294,7 @@ export class Page {
 export type Deed = 'comes' | 'reloads' | 'crashes' | 'leaves' | 'cut' | 'sleeps' | 'renames' | 'start' | 'play' | 'over' | 'show' | 'next' | 'wait' | 'split';
 /** `who`: a letter, or H for whoever hosts then, or everybody in the home that is split off. `n`: how long, in seconds. */
 export interface Turn { at: number; who: string; what: Deed; n: number }
-export interface Story { number: number; delay: number; jitter: number; loss: number; night: boolean; turns: Turn[] }
+export interface Story { number: number; delay: number; jitter: number; loss: number; turns: Turn[] }
 
 /** A story from a number. */
 export function storyOf(number: number): Story {
@@ -331,10 +331,10 @@ export function storyOf(number: number): Story {
     at += 0.3 + rng() * 2;
   }
   turns.forEach((t) => (t.at = +t.at.toFixed(1)));
-  return { number, delay: Math.round(15 + rng() * 100), jitter: Math.round(rng() * 50), loss: +(rng() * 0.05).toFixed(3), night: rng() < 0.15, turns };
+  return { number, delay: Math.round(15 + rng() * 100), jitter: Math.round(rng() * 50), loss: +(rng() * 0.05).toFixed(3), turns };
 }
 
-export const tell = (s: Story) => [`story ${s.number}: ${s.delay} ms + ${s.jitter}, ${s.loss} lost${s.night ? ', first night' : ''}`, ...s.turns.map((t) => `${t.at.toFixed(1)} ${t.who} ${t.what} ${t.n || ''}`)].join('\n');
+export const tell = (s: Story) => [`story ${s.number}: ${s.delay} ms + ${s.jitter}, ${s.loss} lost`, ...s.turns.map((t) => `${t.at.toFixed(1)} ${t.who} ${t.what} ${t.n || ''}`)].join('\n');
 
 /** A host is here and well for this long, and a friend who is online still has no part in it. The texts promise at most 25 to 30 seconds. */
 const PROMISE = 30;
@@ -491,7 +491,7 @@ export class Room {
     await this.flow(delay);
     if (!host.lobby?.hosting || !host.awake) return;
     const keys = [host.key, ...[...host.inner.guests.values()].map((g: any) => g.key)] as string[];
-    whose.run(host, () => host.lobby!.start(5, this.story.night));
+    whose.run(host, () => host.lobby!.start(5));
     this.judge(host, keys);
   }
   private judge(host: Page, keys: string[]): void {
@@ -564,7 +564,6 @@ export class Room {
     if (this.faults.length || !host) return;
     if (host.running && host.running.game.world.phase !== 'over' && !host.running.game.world.lesson) { host.running.game.world.phase = 'play'; host.running.game.calledOff = host.running.me; }
     await this.flow(2);
-    this.story.night = false;
     await this.begin(host, 0.5);
     await this.flow(4);
     this.check('in the next match', true);
@@ -641,7 +640,7 @@ export async function shrink(story: Story, what: string, most = 60): Promise<Sto
   let best = story;
   let tries = 0;
   const fails = async (s: Story) => ++tries <= most && (await live(s)).faults.some((f) => kind(f) === what);
-  for (const plain of [{ ...best, jitter: 0, loss: 0, delay: 30 }, { ...best, night: false }]) if (await fails(plain)) best = plain;
+  for (const plain of [{ ...best, jitter: 0, loss: 0, delay: 30 }]) if (await fails(plain)) best = plain;
   for (let size = Math.ceil(best.turns.length / 2); size >= 1 && tries < most; size = size === 1 ? 0 : Math.ceil(size / 2)) {
     for (let i = 0; i < best.turns.length && tries < most;) {
       const s = { ...best, turns: best.turns.filter((_, k) => k < i || k >= i + size) };

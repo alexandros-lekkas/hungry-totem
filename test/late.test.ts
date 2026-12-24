@@ -111,16 +111,6 @@ it('a new friend who comes in the middle of a match has had it, and only once', 
   expect(plain(host)).toEqual([0, 0, 1]);
 });
 
-it('the first night is no match yet', () => {
-  const { net, host, all } = room(1);
-  host.lobby.start(5, true);
-  run(all, 1);
-  const late = new Tab(net, 'Late', false, false, 2);
-  run([...all, late], 1);
-  expect(late.session).toBeDefined();
-  expect(plain(host)).toEqual([0, 0, 2]);
-});
-
 it('whoever found no body gets one as soon as a computer player is on their feet again', async () => {
   const { net, host, all } = room(2);
   host.lobby.start(4);

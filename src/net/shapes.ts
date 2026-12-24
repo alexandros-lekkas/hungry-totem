@@ -1,7 +1,6 @@
 /** What a host says about the night: nests, locks, the twist and the lesson. Every picture is drawn from them, so one of another shape would stop them all. */
 import type { Nest } from '../sim/clues';
 import type { Keg } from '../sim/powder';
-import type { Lesson, Step } from '../sim/firstnight';
 import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import type { BeastMode } from '../sim/twists/beast';
@@ -26,7 +25,6 @@ const spot = has<{ x: number; z: number }>({ x: place, z: place });
 const point = has<{ x: number; y: number; z: number }>({ x: place, y: place, z: place });
 
 const MODES: Record<BeastMode, true> = { sleep: true, stir: true, rise: true, look: true, paw: true, run: true, daze: true, walk: true, eat: true };
-const STEPS: Record<Step, true> = { walk: true, run: true, lantern: true, part: true, boat: true, hide: true, friend: true, lob: true, heal: true, engine: true, thief: true, gift: true, end: true };
 const is = (name: TwistName): Check => (v) => v === name;
 type Of<N extends TwistName> = Extract<Twist, { name: N }>;
 const TWISTS: { [N in TwistName]: Check } = {
@@ -37,10 +35,10 @@ const TWISTS: { [N in TwistName]: Check } = {
     && (!v.trees.length || [v.on, v.from].every(below(v.trees.length))),
 };
 
-/** `players`, `items` and `props`: how many there are. */
-export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
+/** `items` and `props`: how many there are. */
+export function honestNight(world: Record<string, any>, _players: number, items: number, props: number): boolean {
   const { nests, vaults, twist, lesson, kegs } = world;
-  const [who, item] = [below(players), below(items)];
+  const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
   const slides = lockOf(world.map) === 'slides';
@@ -54,5 +52,6 @@ export function honestNight(world: Record<string, any>, players: number, items: 
     })))(vaults)
     && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
     && maybe((t) => Object.hasOwn(TWISTS, t?.name) && TWISTS[t.name as TwistName](t))(twist)
-    && maybe(has<Lesson>({ step: word(STEPS), n: num, at: maybe(point), item: maybe(item), who: lesson?.step === 'friend' || lesson?.step === 'thief' ? who : maybe(who), lamp: maybe(point), done: list(num) }))(lesson);
+    // Nobody teaches in a room any more, but the step and the lantern would still be read (offer.ts).
+    && maybe(has<{ step: string; n: number; lamp?: object }>({ step: (s) => typeof s === 'string', n: num, lamp: maybe(point) }))(lesson);
 }

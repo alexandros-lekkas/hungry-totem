@@ -14,7 +14,7 @@ it.each([30, 120])('shows the shield for a blow in vain, not for one that fells 
   const net = new FakeNet({ delay, jitter: delay / 4 });
   const all = [new Browser(net, 'DIALS', true, 'Ann'), new Browser(net, 'DIALS', false, 'Ben')];
   run(all, 1);
-  all[0].lobby.start(5, true);
+  all[0].lobby.start(5);
   run(all, 1);
   const { game } = all[0].host;
   Object.assign(game.world, { phase: 'play', killerWait: 0 });

@@ -1,6 +1,6 @@
 /**
- * Plays the first night in a real browser with the keys (or thumbs) a person has, and takes pictures on the way.
- *   node tools/night.mjs --out dir [--phone] [--dist dir] [--film]     alone, from the first visit back to the menu
+ * Plays the first chapter of How to play in a real browser with the keys (or thumbs) a person has, and takes pictures on the way.
+ *   node tools/night.mjs --out dir [--phone] [--dist dir] [--film]     alone, from the first visit back to the chapters
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -54,15 +54,15 @@ const person = () => {
     let to, reach = 1.6, does;
     const part = w.items.find((i) => ['fuel can', 'battery', 'propeller'].includes(i.kind) && i.holder !== -2);
     if (p.hiding >= 0) { ['KeyW', 'ShiftLeft', 'KeyE'].forEach((k) => want(k, false)); if (l.step !== 'hide') tap('KeyE'); return; }
-    if (l.step === 'walk' || l.step === 'run') to = l.at;
-    else if (l.step === 'lantern') { if (!p.lantern) { to = l.at; does = () => tap('KeyE'); } }
-    else if (['part', 'boat', 'engine'].includes(l.step)) {
+    if (l.step === 'walk' || l.step === 'run') to = l.sign?.at;
+    else if (l.step === 'lantern') { if (!p.lantern) { to = l.lamp; does = () => tap('KeyE'); } }
+    else if (['part', 'boat', 'engine', 'again'].includes(l.step)) {
       if (part && part.holder < 0) { to = part; does = () => tap('KeyE'); } else { to = boat; reach = 4; does = () => (part ? tap('KeyE') : now - clicked > 200 && want('KeyE', true)); }
     } else if (l.step === 'hide') { to = hides.map((h, i) => ({ ...h, i })).filter((h) => !w.players.some((q) => q.hiding === h.i)).sort((a, b) => d(a) - d(b))[0]; reach = 1.7; does = () => tap('KeyE'); }
-    else if (l.step === 'friend') { to = w.players[l.who]; does = () => want('KeyE', true); }
+    else if (l.step === 'friend') { to = w.players.at(-2); does = () => want('KeyE', true); }
     else if (l.step === 'lob') { to = w.players.at(-1); reach = 11; does = () => tap('KeyF', 1200); }
-    else if (l.step === 'heal' && l.item !== undefined) { to = w.items[l.item]; does = () => tap('KeyE'); }
-    else if (l.step === 'thief' && w.players[l.who].carry >= 0) { to = w.players[l.who]; does = () => tap('Click', 500); }
+    else if (l.step === 'heal' && l.sign) { to = l.sign.at; does = () => tap('KeyE'); }
+    else if (l.step === 'thief' && w.players.at(-2).carry >= 0) { to = w.players.at(-2); does = () => tap('Click', 500); }
     else if (l.step === 'gift') { if (d(boat) > 7) to = boat; else if (now - (window.offered ??= now) > 2500) tap('KeyF'); }
     const there = to && d(to) < reach;
     if (!there) want('KeyE', false);
@@ -99,7 +99,7 @@ async function follow(page, name, until = 150) {
   if (has('film')) mkdirSync(join(out, 'frames'), { recursive: true });
   while (Date.now() - from < until * 1000) {
     const l = await lesson(page);
-    if (!l && times.length) break;
+    if ((!l || l.step === 'free') && times.length) break;
     if (l && l.n !== n) { times.push(`${l.step} ${((Date.now() - from) / 1000).toFixed(0)}s`); n = l.n; extra = Date.now(); }
     if (extra && Date.now() - extra > 900) { extra = 0; await shot(page, `${name}-${String(n).padStart(2, '0')}-${l.step}`); }
     if (has('film')) await page.screenshot({ path: join(out, 'frames', `${String(frame++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 80 });
@@ -115,12 +115,16 @@ const check = (ok, what) => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL
   await page.waitForTimeout(1500);
   await shot(page, 'menu');
   await press(page, '#learn');
+  await press(page, '.chapter button');
   await page.waitForFunction(() => window.game().session?.world.lesson, null, { timeout: 60000 });
   await page.evaluate(person);
   const times = await follow(page, 'solo');
   check(times.length === 14, 'every step');
-  await page.waitForFunction(() => { const s = window.game().session; return !s && !document.getElementById('home').hidden; }, null, { timeout: 60000 });
-  check(true, 'back in the menu');
+  await page.waitForTimeout(3000);
+  check(await page.evaluate(() => window.game().session?.world.lesson?.free), 'stays open until you leave');
+  await press(page, '#night .skip');
+  await page.waitForFunction(() => { const s = window.game().session; return !s && !document.getElementById('school').hidden; }, null, { timeout: 60000 });
+  check(true, 'back where the chapters are');
   await page.waitForTimeout(1500);
   await shot(page, 'after');
 }

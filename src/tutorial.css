@@ -1,11 +1,13 @@
-/* The first night: a picture on the thing itself. Everything else on screen waits until it means something. */
+/* How to play: a picture on the thing itself. Everything else on screen waits until it means something. */
 #hud[data-night] :is(#prompt, #hint, #marks, #chart, #crew, #trick, #state, #news) { display: none !important; }
 #hud[data-night] #tip { opacity: 1; }
 #hud:is([data-night=walk], [data-night=run], [data-night=lantern], [data-night=gift], [data-night=end]) #goal { opacity: 0; }
-#hud[data-night].opening #goal { transition: none; }
+/* It would lie behind the totem's first line. */
+#hud[data-night].opening #goal { opacity: 0; transition: none; }
 #hud:is([data-night=walk], [data-night=run], [data-night=lantern], [data-night=part], [data-night=boat]) #hearts { opacity: 0; }
 /* What it says about running matters most while you are chased. */
 #hud[data-night].chased #tip { visibility: visible; }
+#hud[data-night]:is(.engaged, .told) #tip:not([hidden]) { display: flex; }
 
 #night > .thing { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #night .thing > div { position: absolute; left: 0; bottom: 0; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 9px 18px 11px 16px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; color: var(--ui-paper); scale: 0.82; transform-origin: 50% 100%; transition: scale 0.18s, filter 0.18s; }
@@ -43,12 +45,8 @@
 /* The very stick it is about */
 #hud:is([data-night=walk], [data-night=run]) #thumbs .stick { opacity: 1; }
 
-#night .late { position: absolute; left: 50%; bottom: 13vh; translate: -50% 0; display: flex; align-items: center; gap: 8px; }
-#night .late > svg { width: 38px; height: 38px; color: var(--ui-moss); }
-#night .late > span { width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0.8; }
-
 /* While the totem asks there is only that, as in every match (hud.css). */
-#hud:has(#night .offer:not([hidden])) #signs { visibility: hidden; }
+#hud:has(#night .offer:not([hidden])) :is(#signs, #hearts) { visibility: hidden; }
 #night .offer { position: absolute; left: min(63%, calc(100% - 232px)); top: 56%; translate: -50% -50%; display: flex; gap: 26px; }
 #night .offer button { position: relative; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 22px 14px 26px; pointer-events: auto; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; font: 400 24px / 1.1 var(--ui-cut); color: var(--ui-paper); }
 #night .offer button:first-child { color: #d9bcff; }
@@ -57,17 +55,31 @@
 
 /* What this is, always, beside the way out of it. */
 #night .school { position: absolute; right: max(26px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+/* What you just did, for a moment. */
+#night .lesson-sign { position: relative; }
+/* Beside the word, not over it. */
+#night .lesson-sign > b { position: absolute; right: calc(100% + 2px); top: 0; width: 40px; height: 40px; padding: 8px; box-sizing: border-box; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 3px var(--ui-edge); color: #d2f268; opacity: 0; }
+#night .school.free .lesson-sign > b { opacity: 1; }
+#night .school.did .lesson-sign > b { animation: night-did 1.6s ease-out; }
+#night .school.free .skip { color: var(--ui-lamp); }
+@keyframes night-did { 0% { opacity: 0; scale: 0.4; } 14% { opacity: 1; scale: 1.35; } 26%, 80% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 #night .skip { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 24px; pointer-events: auto; }
 #hud #night .skip kbd { min-width: 0; height: 38px; padding: 0 10px 5px; font-size: 18px; border-image-width: 16px 15px 19px 15px; }
-#night .skip.guest { pointer-events: none; background: none; border: 0; border-image: none; box-shadow: none; padding: 0; font-size: 19px; opacity: 0.85; }
 
 .fingers #night .offer { gap: 14px; top: 60%; }
-/* Upright there is room over your head, so you see yourself while you choose. */
-@media (orientation: portrait) { .fingers #night .offer { left: 50%; top: 33%; } }
+/* Upright there is room over your head, under what the totem asks. */
+@media (orientation: portrait) { .fingers #night .offer { left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 196px); translate: -50% 0; } }
 .fingers #night .offer button { width: 150px; font-size: 20px; }
 .fingers #hud #night .offer :is(svg, .sheeted) { width: 70px; height: 70px; }
 .fingers #night .school { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); }
 .fingers #night .skip { min-height: 50px; font-size: 20px; }
+/* Upright the parts reach as far as the board. */
+@media (orientation: portrait) {
+  .fingers #hud[data-night] #goal { gap: 3px; }
+  .fingers #hud[data-night] #goal .slot { width: 38px; height: 38px; }
+  /* DONE is shorter than TUTORIAL: there the tick has room beside it. */
+  .fingers #night .school:not(.free) .lesson-sign > b { top: calc(100% + 9px); }
+}
 /* Skip stands where the map will be, pause under it. What has no lesson waits for the real night. */
 .fingers #hud[data-night] #top { top: calc(max(10px, env(safe-area-inset-top)) + 158px); }
 .fingers #hud[data-night] #thumbs :is(.lamp, .say) { display: none; }

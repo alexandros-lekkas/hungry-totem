@@ -1,12 +1,10 @@
 /**
  * Finding friends. Whoever makes the room runs the match. There is no game server.
  */
-import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from '../sim/firstnight';
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
 import { Deck, card, nightOf } from '../deck';
 import { booming, nextIsland } from '../nights';
-import type { TwistName } from '../sim/twists';
 import { LOCKED, sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
 import { Rounds, isKillerLook } from '../sim/rounds';
@@ -75,6 +73,7 @@ interface Pack {
   build: string;
   code: string;
   total: number;
+  /** For older pages, which began a room with a lesson otherwise. */
   taught: boolean;
   turns: string;
   /** The evening so far (rounds.ts). */
@@ -292,8 +291,6 @@ export class Lobby {
     this.turns = new Turns(kept(`turns ${code}`));
     this.rounds = new Rounds(kept(`rounds ${code}`));
     this.deal(kept(`deck ${code}`));
-    // Somebody has had a turn, so the lesson is behind this room, also when its host reloads between two matches.
-    this.taught = this.turns.saved !== '[]';
     this.call();
     if (hosting) queueMicrotask(() => { if (this.closed || this.revive(resume)) return; if (!resume) this.on.keep?.(undefined); this.announce(); });
     else {
@@ -678,7 +675,7 @@ export class Lobby {
     this.who = members.map((m, i) => ({ ...m, peer: who[i][0], seat: who[i][1] }));
     this.faces = playing ? [] : this.rounds.faces(this.keys);
     if (!only) this.on.members(members, playing);
-    const isle = !playing && this.plan ? this.ahead(...this.plan) : undefined;
+    const isle = !playing && this.plan ? this.ahead(this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
     for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
@@ -749,7 +746,7 @@ export class Lobby {
     this.reckon();
     const game = over ? undefined : host!.save();
     const pack: Pack = {
-      build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, rounds: this.rounds.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
+      build: BUILD, code: this.code, total: this.total, taught: true, turns: this.turns.saved, rounds: this.rounds.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       left: [...this.left, ...(this.leaving ? [this.key] : [])],
       held: [...(this.leaving ? [] : [this.key]), ...this.expected],
@@ -788,11 +785,10 @@ export class Lobby {
       for (const key of [...pack.here.map(([key]) => key), ...(pack.held ?? [])].slice(0, MAX_PLAYERS)) this.hold(key);
       this.owes = pack.owed ?? [];
       this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
-      this.taught = pack.taught && (!!pack.match || !!pack.over);
       // The room goes on, and the next match keeps to whose turn it is.
       if (pack.over) return this.missing.clear(), false;
       if (pack.match) this.run(loadGame(pack.match.game, chance, isHonest), this.places.get(this.key) ?? 0, pack.match.id, true);
-      else this.begin = setTimeout(() => this.start(this.total, true), this.missing.size ? 4000 : 0) as unknown as number;
+      else this.begin = setTimeout(() => this.start(this.total), this.missing.size ? 4000 : 0) as unknown as number;
       if (pack.match) return true;
     } catch (error) {
       console.warn('The match before could not be opened.', error);
@@ -1031,7 +1027,7 @@ export class Lobby {
     // A phone may close this page without a word. Its browser has to know by then that the room is mine.
     if (this.reading) this.keepUp();
     // Or nobody would build the next island while they wait, and the next match would begin with a page that stands still.
-    this.plan ??= [this.total, false];
+    this.plan ??= this.total;
     this.announce();
   }
 
@@ -1188,9 +1184,6 @@ export class Lobby {
     this.on.emote?.(who, by.seat, emote);
   }
 
-  /** This room has seen the first night, or skipped it. */
-  taught = false;
-
   /** What is special about each match of this room (deck.ts). */
   private deck!: Deck;
   /** Picks up the deck where it was, and an island for what comes next. */
@@ -1213,22 +1206,23 @@ export class Lobby {
   private isle = 0;
   /** The island of the next match. When somebody here plays for the first time, it is the same one without the locked house. */
   private get map(): number { return card(this.tonight).house ? this.isle : this.isle % LOCKED; }
-  private plan?: [totalSeats: number, teach: boolean];
+  /** How many seats the next match has. */
+  private plan?: number;
   /** Everybody builds the next island while they wait. `standing`: one that is already there. */
-  prepare(totalSeats: number, teach: boolean, standing?: number): void {
-    this.plan = [totalSeats, teach];
+  prepare(totalSeats: number, standing?: number): void {
+    this.plan = totalSeats;
     if (this.hosting && !this.host && standing !== undefined && standing >= LOCKED === !!card(this.deck.next).house) this.isle = standing;
   }
   /** The map and size `start` will ask for, so that the island can be built ahead of time. */
-  ahead(totalSeats: number, teach = false): [map: number, size: number] {
-    return teach && !this.taught ? [NIGHT_MAP, NIGHT_SIZE] : [this.map, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
+  ahead(totalSeats: number): [map: number, size: number] {
+    return [this.map, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
   }
 
   /** Who is to be the killer of the next match, by key; without one a computer player. It stays in this page: not in a message, nor in what is sealed for the next host. */
   private wish?: { key?: string };
   /** Whether there will be such a one in the next match: `who` in the list of members, or COMPUTER. */
   fits(who: number): boolean {
-    return who === COMPUTER ? this.guests.size + 1 < (this.plan?.[0] ?? this.total) : who >= 0 && who <= this.guests.size;
+    return who === COMPUTER ? this.guests.size + 1 < (this.plan ?? this.total) : who >= 0 && who <= this.guests.size;
   }
   /** Nobody: then it goes by turns. */
   get picked(): number | undefined {
@@ -1242,12 +1236,9 @@ export class Lobby {
     if (this.hosting) this.wish = who === undefined || !this.fits(who) ? undefined : { key: this.keys[who] };
   }
 
-  /** `teach`: before its first match a room plays the first night together, and goes from there straight into the match. */
-  start(totalSeats: number, teach = false): void {
+  start(totalSeats: number): void {
     // The button is still there while I look whether a friend hosts by now.
     if (!this.hosting) return;
-    const night = teach && !this.taught;
-    this.taught ||= night;
     this.reading = false;
     this.reckon();
     const { picked } = this;
@@ -1269,38 +1260,28 @@ export class Lobby {
     this.total = totalSeats;
     const keys = [this.key, ...this.places.keys()];
     this.places.set(this.key, 0);
-    const waiting = night ? [] : this.turns.waiting(keys);
+    const waiting = this.turns.waiting(keys);
     seats.forEach((s, i) => Object.assign(s, { waits: waiting.includes(keys[i]), owed: owed.has(keys[i]) }));
     const { map } = this;
-    let twist: TwistName | undefined;
-    let kegs = false;
-    if (!night) {
-      const { tonight } = this;
-      twist = card(tonight).twist;
-      this.deck.took(tonight);
-      kegs = booming(this.here.map((m) => m.quiet ?? 0));
-      for (const { member } of this.guests.values()) lessNew(member);
-      this.learnt = new Map([...this.guests.values()].map(({ key, member: { fresh, quiet } }) => [key, { fresh, quiet }]));
-    }
-    const all = night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats);
-    if (!night) {
-      const bots = all.filter((s) => s.bot);
-      const killer = picked === COMPUTER ? bots[Math.floor(chance() * bots.length)] : picked === undefined ? undefined : all[picked];
-      if (killer) killer.wants = 'killer';
-      this.wish = undefined;
-    }
+    const { tonight } = this;
+    const { twist } = card(tonight);
+    this.deck.took(tonight);
+    const kegs = booming(this.here.map((m) => m.quiet ?? 0));
+    for (const { member } of this.guests.values()) lessNew(member);
+    this.learnt = new Map([...this.guests.values()].map(({ key, member: { fresh, quiet } }) => [key, { fresh, quiet }]));
+    const all = fillWithBots(seats, totalSeats);
+    const bots = all.filter((s) => s.bot);
+    const killer = picked === COMPUTER ? bots[Math.floor(chance() * bots.length)] : picked === undefined ? undefined : all[picked];
+    if (killer) killer.wants = 'killer';
+    this.wish = undefined;
     const [seed] = crypto.getRandomValues(new Uint32Array(1));
-    if (!night) this.isle = this.islandNext(map);
+    this.isle = this.islandNext(map);
     this.shelve(`deck ${this.code}`, this.deck.saved);
     this.host?.end();
-    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
+    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, undefined, undefined, twist));
     host.kegs(kegs);
-    if (!night) this.had(host.match);
-    // New dice for the match itself: nothing done here says who anybody will be.
-    if (night) host.teach(true, () => { if (this.host === host && !this.closed) this.start(totalSeats); });
-    else {
-      this.remember(keys[host.game.killer?.id ?? -1], host.world.killerLook);
-    }
+    this.had(host.match);
+    this.remember(keys[host.game.killer?.id ?? -1], host.world.killerLook);
     for (const [peer, seat] of peers) this.tell(peer, { t: 'start', match: host.match, seat, info: host.about });
     this.announce();
     this.on.start(host);

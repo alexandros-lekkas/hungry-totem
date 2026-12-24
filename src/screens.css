@@ -115,7 +115,6 @@ body:is([data-stage=menu], [data-stage=lobby]) #self, body:not([data-stage=end])
 #solo .btn:not(.out) { --h: max(62px, var(--w) * 0.19); width: max(176px, var(--w) * var(--long, 0.8)); font-size: max(22px, var(--w) * 0.08); }
 #solo [data-role=killer] { --long: 0.68; }
 #solo [data-role=traitor] { --long: 0.75; }
-#solo #relearn { width: max(172px, var(--w) * 0.66); font-size: min(23px, var(--w) * 0.066); margin-top: max(10px, var(--w) * 0.06); }
 
 /* --- The room -------------------------------------------------------------------------------------------------- */
 

@@ -86,7 +86,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (p.snared > 0) return { key: 'Space', on: self, at: over(p), does: 'snare', uses: 'jump', share: 1 - p.snared / 3, text: 'Break free' };
   if (p.heldBy >= 0) return { key: 'Space', on: self, at: over(p), does: 'jump', text: 'Break free' };
   if (p.hiding >= 0) return { key: 'E', on: self, at: { x: p.x, z: p.z, y: p.y + 1.5 }, does: 'door', text: 'Come out' };
-  const lamp = p.lantern || world.lesson?.step !== 'lantern' ? undefined : world.lesson.at;
+  const lamp = p.lantern ? undefined : world.lesson?.lamp;
   if (lamp && reach(p, lamp) < REACH) return { key: 'E', on: self, at: { ...lamp, y: lamp.y + 0.9 }, does: 'lantern', uses: 'take', text: 'Take the lantern' };
   const held = world.items[p.carry] as Item | undefined;
   const good = p.role !== 'killer';

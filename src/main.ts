@@ -35,7 +35,8 @@ import { askedLock, begun, booming, escaping, nextIsland, nightOver, toBang, toL
 import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { Pace } from './pace';
-import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
+import type { ChapterCard } from './sim/school/chapter';
+import { fillSchool } from './school';
 import { Tutorial } from './tutorial';
 import { Naming } from './naming';
 import { Picking } from './pick';
@@ -139,17 +140,15 @@ const whatsNew = new WhatsNew();
 
 const emotes = new Emoting(controls, view.element, stage, () => ({ session, lobby, playing: playing && !finished && !loading, look }));
 
-/** The first night. Only for whoever asks for it: no match and no room begins with it. */
+/** How to play, only for whoever asks for it: no match and no room begins with it. */
 const tutorial = new Tutorial(view, controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
 /** What the totem asks of you, and what you owe it. */
 const bargain = new Bargain(controls.touch, (key) => { controls.press(key); setTimeout(() => controls.lift(key), 80); });
-async function learn(): Promise<void> {
-  if (!(await raiseFor(NIGHT_MAP, NIGHT_SIZE)) || lobby) return;
-  const round = new HostSession(nightSeats([{ ...member(), bot: false }], false), new Map(), 0, seed(), () => undefined, NIGHT_MAP, undefined, undefined, NIGHT_SIZE);
-  void play(alone(round).teach(false, (skipped) => {
-    if (!skipped) localStorage.setItem('taught', '1');
-    if (session === round) showMenu();
-  }));
+/** Opens a chapter. It ends by the door, back where the chapters are. */
+async function learn(card: ChapterCard, pick?: string, from?: string): Promise<void> {
+  if (!(await raiseFor(card.map, card.size)) || lobby) return;
+  const round = new HostSession(card.seats({ ...member(), bot: false }, pick), new Map(), 0, seed(), () => undefined, card.map, undefined, undefined, card.size);
+  void play(alone(round).teach(card, () => { if (session === round) showMenu('school'); }, pick, from));
 }
 /** The match somebody plays by themselves. The one before it gives its memory back, once nothing is in the middle of using it. */
 let solitary: HostSession | undefined;
@@ -188,7 +187,7 @@ function where(): Where {
   });
 }
 
-type Screen = 'home' | 'join' | 'solo' | 'lobby';
+type Screen = 'home' | 'join' | 'solo' | 'school' | 'lobby';
 let hero = '';
 /** Who stands on the card: your own body, or the killer you play. */
 function pose(key: string): void {
@@ -197,7 +196,8 @@ function pose(key: string): void {
 }
 
 function show(screen: Screen): void {
-  for (const id of ['home', 'join', 'solo', 'lobby']) $(id).hidden = id !== screen;
+  for (const id of ['home', 'join', 'solo', 'school', 'lobby']) $(id).hidden = id !== screen;
+  if (screen === 'school') fillSchool($('chapters'), learn);
   $('self').hidden = screen !== 'home' && screen !== 'lobby';
   askName();
   if (screen === 'solo') pose(String(look));
@@ -885,7 +885,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // Whoever holds a key down to talk would write it into the name.
   naming.open(!controls.touch && !(voice.on && settings.push));
   // Practice takes another one from here on.
-  if (lobby.hosting) lobby.prepare(SEATS, false, spare);
+  if (lobby.hosting) lobby.prepare(SEATS, spare);
   spare = undefined;
 }
 
@@ -970,7 +970,7 @@ $('start').onclick = async () => {
   const room = lobby;
   if (room && await raiseFor(...room.ahead(SEATS)) && room === lobby) room.start(SEATS);
 };
-$('learn').onclick = $('relearn').onclick = () => learn();
+$('learn').onclick = () => show('school');
 /** Phones have their own way to send a link. Elsewhere it is copied. */
 async function invite(): Promise<void> {
   const url = `${location.origin}/#${lobby?.code}`;

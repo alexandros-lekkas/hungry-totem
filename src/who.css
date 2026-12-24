@@ -48,7 +48,7 @@
 
 /* The sign over the tutorial. Paper, so nobody takes it for a button. */
 .lesson-sign { display: grid; gap: 4px; justify-items: stretch; box-sizing: border-box; padding: 8px 22px 13px; border: 0 solid transparent; border-image: url(./ui/sign.svg) 19 26 22 26 fill / 19px 26px 22px 26px; font: 400 27px / 1 var(--ui-cut); letter-spacing: 0.04em; color: var(--ui-ink); text-shadow: none; white-space: nowrap; }
-/* How far along: when it is full the match begins. */
+/* How far along. */
 .lesson-sign > i { display: block; height: 5px; border-radius: 3px; background: #24171238; overflow: hidden; }
 .lesson-sign > i > u { display: block; height: 100%; background: #a8431f; transform-origin: 0 0; transform: scaleX(var(--at, 0)); }
 .fingers .lesson-sign { padding: 6px 17px 11px; font-size: 21px; border-image-width: 15px 20px 18px 20px; }

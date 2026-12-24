@@ -6,6 +6,7 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 
 - `src/sim/` is the match itself. Pure logic with no rendering, network or clock, so tests can run whole matches. `island.ts` is the map, `game.ts` the rules, `bots.ts` the computer players.
 - The map in `src/sim/`: `terrain.ts` is coast, hills and ravine, `roads.ts` the roads, `landmarks.ts` the big places and `nooks.ts` the small ones, all built with the pieces in `site.ts`. `island.ts` puts them together. Use `exact.ts` for sin, cos and the like: `Math.sin` differs between browsers.
+- `src/sim/school/` is How to play: one file for each chapter, all of the shape in `chapter.ts`. A step ends only when it is done, never by a clock, and only the door ends a chapter. `src/tutorial.ts` draws them, `src/school.ts` is the screen to choose one. No match and no room starts one by itself.
 - `src/net/` connects browsers. `lobby.ts` finds friends, `session.ts` runs a match as host or guest, `wire.ts` is the message format.
 - `src/render/` draws. `models.ts` builds every model in code, `view.ts` is the scene and camera.
 - `src/voice.ts` is proximity voice chat. The speaker's browser decides who gets the sound; its rules must never look at roles.

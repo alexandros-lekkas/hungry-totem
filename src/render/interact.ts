@@ -456,6 +456,8 @@ export class Interact {
     const busy = upon(world, p);
     const news = (o?: Offer) => {
       if (o && busy && o.on.kind !== 'person') return undefined;
+      // In a chapter bushes have a step of their own, and its sign says when to use his trick.
+      if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search'))) return undefined;
       if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
       return !knows(lessonOf(o)) || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;

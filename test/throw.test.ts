@@ -1,6 +1,6 @@
 /** What a newcomer is shown about throwing: only when it helps, only when the key then does it, and never whom they cannot see. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { GONE, ON_GROUND, TICK, isFood, type Game, type Player } from '../src/sim/game';
+import { GONE, ON_GROUND, TICK, isFood, type Game, type Player, type World } from '../src/sim/game';
 import { UNSEEN, asSeen } from '../src/sim/gimmick';
 import { handOffer, ownOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
@@ -54,7 +54,7 @@ describe('the sign for throwing', () => {
     expect(sign()).toBeUndefined();
     k.z = a.z + 6;
     expect(sign()).toBeDefined();
-    game.world.lesson = { step: 'lob', n: 6, done: [] };
+    game.world.lesson = { step: 'lob' } as World['lesson'];
     expect(sign()).toBeUndefined();
   });
 

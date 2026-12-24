@@ -1284,7 +1284,7 @@ function* making(map: number, size: number): Steps {
   yield* fillHiding();
   // With luck of its own, so nothing after it changes.
   yield* frame(makeRng(map + 77003));
-  // The first night's island (NIGHT_MAP and NIGHT_SIZE in firstnight.ts) teaches hiding beside its pier: two more bushes there.
+  // The first night's island (FIRST_MAP and FIRST_SIZE in school/first.ts) teaches hiding beside its pier: two more bushes there.
   if (map === 89 && size === sizeFor(3)) for (const [x, z] of [[73, 91.5], [91, 92.5]]) addDecor('bush', x, z, 1, x);
   yield;
   indexSolids();

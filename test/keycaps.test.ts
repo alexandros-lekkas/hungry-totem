@@ -14,12 +14,12 @@ const { Deal } = await import('../src/sim/weight');
 afterEach(() => reset('keys'));
 const caps = (html: string) => [...html.matchAll(/<kbd[^>]*>(.*?)<\/kbd>/g)].map((m) => m[1]);
 
-it('the first night shows the button of the mouse that hits the thief', () => {
+it('the tutorial shows the button of the mouse that hits the thief', () => {
   const { world } = started(4);
   const [, me, thief] = world.players;
-  Object.assign(thief, { x: me.x + 1, z: me.z, carry: 0 });
+  Object.assign(thief, { x: me.x + 1, z: me.z });
   const night = new Tutorial({ spot: () => ({ x: 0, y: 0, behind: false }), lend() {} }, false, () => {});
-  const { html } = (night as unknown as { what(w: object, l: object, p: object): { html: string } }).what(world, { step: 'thief', who: thief.id }, me);
+  const { html } = (night as unknown as { what(sign: object, p: object): { html: string } }).what({ at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, picture: 'fist', key: 'Click', reach: 2.5 }, me);
   expect(caps(html)).toEqual([icon('mouse-left')]);
 });
 

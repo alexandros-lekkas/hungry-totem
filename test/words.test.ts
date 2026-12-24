@@ -37,9 +37,11 @@ it('gives the big button its own name back once the friend\'s room has been trie
 
 it('never tells a finger to hold a key in the tutorial', () => {
   // Read, not run: the tutorial draws a lantern as soon as it is loaded.
-  const text = source('src/tutorial.ts');
-  expect(/FINGERS[^=]*= \{ run: '([^']*)' \}/.exec(text)?.[1]).toMatch(/stick/);
-  expect(text).toMatch(/helpFor\(step, this\.touch\)/);
+  const lessons = source('src/sim/school/first.ts') + source('src/sim/school/killer.ts');
+  const fingers = [...lessons.matchAll(/finger: '([^']*)'/g)].map((m) => m[1]);
+  expect(/id: 'run'.*finger: '([^']*)'/.exec(lessons)?.[1]).toMatch(/stick/);
+  for (const words of fingers) expect(words).not.toMatch(/\b(hold|key|press)\b/i);
+  expect(source('src/tutorial.ts')).toMatch(/\(this\.touch \? lesson\.finger : undefined\) \?\? lesson\.help/);
 });
 
 it('keeps every line of the totem under 76 letters, with the longest names there are', () => {

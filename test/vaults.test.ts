@@ -3,7 +3,7 @@ import { Game, IN_BOAT, TICK, idleInput, type Input, type Player } from '../src/
 import { begun, nextIsland } from '../src/nights';
 import { Bots } from '../src/sim/bots';
 import { BOAT, LOCKS, buildIsland, clearLine, dist, houseOf, isBlocked, lockOf, sizeFor, withLock } from '../src/sim/island';
-import { NIGHT_MAP, NIGHT_SIZE } from '../src/sim/firstnight';
+import { FIRST_MAP, FIRST_SIZE } from '../src/sim/school/first';
 import { mainOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
@@ -56,7 +56,7 @@ describe('the house with the cage', () => {
       const door = { ...fromHouse(l, 1.4, 3), y: l.y };
       expect(clearLine(door, fromHouse(l, 3.1, -2.4))).toBe(true);
     }
-    buildIsland(NIGHT_MAP, NIGHT_SIZE);
+    buildIsland(FIRST_MAP, FIRST_SIZE);
     expect(LOCKS).toHaveLength(0);
   });
 

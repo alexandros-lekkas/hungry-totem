@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { factOf } from '../src/show/titles';
 import { Game, IN_BOAT, TICK, type GameEvent, type Item } from '../src/sim/game';
+import { readFor } from '../src/sim/school/chapter';
 import { BOAT, HIDING_SPOTS, PLACES, nearestPlace } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Deal } from '../src/sim/weight';
@@ -312,9 +313,9 @@ it('the cards name a thing as it was', () => {
 });
 
 it('the last line of the tutorial can be read while it stands', () => {
-  const files = import.meta.glob<string>('../src/{tutorial,sim/firstnight}.ts', { query: '?raw', import: 'default', eager: true });
-  const line = /\n {2}end: \['([^']*)'\]/.exec(files['../src/tutorial.ts'])![1];
-  const stands = Number(/step === 'end'\) \{\s*if \(this\.now - this\.since > ([\d.]+)\)/.exec(files['../src/sim/firstnight.ts'])![1]);
+  const files = import.meta.glob<string>('../src/sim/school/first.ts', { query: '?raw', import: 'default', eager: true });
+  const line = /id: 'end', say: '([^']*)'/.exec(files['../src/sim/school/first.ts'])![1];
+  const stands = readFor(line);
   // Thirteen letters a second is quick for somebody whose language it is not.
   expect(line.length / stands).toBeLessThan(13);
 });

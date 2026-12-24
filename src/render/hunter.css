@@ -85,3 +85,7 @@
 .mapped #prowl > .hush { visibility: hidden; }
 /* First the one, then the other. */
 #hud:has(#prowl > .hush[data-word='true']) #hint { visibility: hidden; }
+/* In a chapter the totem's line says whom he looks like. */
+#hud[data-night]:not([data-night='free']) #as { display: none; }
+/* The totem's line may take two rows there: whom he hit comes below it. */
+@media (orientation: portrait) { .fingers #hud[data-night] #prowl > .prey { top: calc(max(8px, env(safe-area-inset-top)) + 178px); } }

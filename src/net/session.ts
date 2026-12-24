@@ -8,7 +8,7 @@ import { canTouch, dragged, jostle } from '../sim/move';
 import { STRIKE, Stride, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
-import { FirstNight } from '../sim/firstnight';
+import type { Chapter, ChapterCard } from '../sim/school/chapter';
 import { ride } from '../sim/shoulder';
 import type { Tape } from '../reel/tape';
 import { skip } from '../sim/show';
@@ -174,10 +174,11 @@ export class HostSession implements Session {
     return packInfo(this.game.world);
   }
 
-  /** The first night: a short match that teaches the game. It stands in for the bots and watches the keys. */
-  night?: FirstNight;
-  teach(room: boolean, end: (skipped: boolean) => void): this {
-    this.night = new FirstNight(this.game, this.bots, room, end);
+  /** A chapter of How to play. It stands in for the bots and watches the keys. */
+  night?: Chapter;
+  /** `end`: once, when they leave, and whether they had seen every step. `from`: a step to begin with. */
+  teach(card: ChapterCard, end: (done: boolean) => void, pick?: string, from?: string): this {
+    this.night = card.open(this.game, this.bots, pick, end).begin(from);
     return this;
   }
 
@@ -198,7 +199,7 @@ export class HostSession implements Session {
   /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
   freeSeat(kept: Set<number>, left?: Set<number>): number {
     if (this.game.world.phase === 'over') return -1;
-    if (this.night) return this.night.freeSeat(kept);
+    if (this.night) return -1;
     const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && (p.role !== 'killer' || left?.has(p.id)) && !kept.has(p.id));
     return free.length ? free[random() % free.length].id : -1;
   }
