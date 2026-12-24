@@ -3,11 +3,13 @@
  *
  * It finds everything by itself. Whatever a new rule remembers in a field of `Game`, `Story` or a class one of them
  * holds is saved too, as long as it is plain: numbers, words, lists, objects, `Map` and `Set`. Anything else makes
- * `test/rejoin.test.ts` fail. Dice are thrown anew. What computer players had in mind is forgotten.
+ * `test/rejoin.test.ts` or `test/twin.test.ts` fail. Dice are thrown anew. What computer players had in mind is forgotten.
  */
 import { Game, type World } from './game';
+import { setMovable } from './island';
 import { Physics } from './physics';
 import { cleanShow } from './show';
+import { looseSolids } from './twists';
 
 type Plain = null | boolean | number | string | [string, ...unknown[]];
 type Row = Record<string, unknown>;
@@ -126,4 +128,6 @@ function rebody(game: Game, bodies?: number[][]): void {
   const physics = new Physics(props, items, players);
   physics.put(props, items, bodies);
   (game as { physics: Physics }).physics = physics;
+  // What people bump into, before anything has moved: not where it stood when the match began.
+  setMovable(looseSolids(game.world));
 }

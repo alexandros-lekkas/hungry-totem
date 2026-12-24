@@ -585,6 +585,8 @@ interface Saying {
   from: number;
   until: number;
   by?: 'note';
+  /** Settled when it is said: in a match that was saved meanwhile (save.ts) the pool is a copy. */
+  about?: Sign;
 }
 
 interface Before {
@@ -719,7 +721,8 @@ export class Story {
     const waiting = this.next.get(to);
     if (waiting && waiting.rank > rank && waiting.until > now) return;
     if (this.game.world.players[to].bot || (typeof lines !== 'string' && lines.every((l) => this.used.has(l)))) return;
-    this.next.set(to, { lines, words, rank, from: now + wait, until: now + wait + keep });
+    const about = [YELL, YELL_FRIEND, YELL_KILLER].includes(lines as string[]) ? 'yell' : BARGAIN.includes(lines as string[]) ? 'deal' : undefined;
+    this.next.set(to, { lines, words, rank, from: now + wait, until: now + wait + keep, about });
   }
 
   private everyone(lines: readonly string[], rank: number, words: Words = {}, wait = 0, who = (_: Player) => true): void {
@@ -743,7 +746,7 @@ export class Story {
       if (time > s.until) continue;
       const line = typeof s.lines === 'string' ? s.lines : this.fresh(s.lines);
       if (!line) continue;
-      this.send(to, fill(line, s.words), s.by ? { by: s.by } : [YELL, YELL_FRIEND, YELL_KILLER].includes(s.lines as string[]) ? { about: 'yell' } : BARGAIN.includes(s.lines as string[]) ? { about: 'deal' } : {});
+      this.send(to, fill(line, s.words), s.by ? { by: s.by } : s.about ? { about: s.about } : {});
     }
   }
 
@@ -1306,7 +1309,7 @@ export class Story {
   /** The wrong place it names for a part. It sticks to its lie, for everybody, until it would tell it to somebody who stands there, or the part moves. */
   private decoy(part: number, real: Place, to: Player): Place {
     const old = this.decoys.get(part);
-    if (old && old.real === real && dist(old.place, to) > 30) return old.place;
+    if (old && dist(old.real, real) === 0 && dist(old.place, to) > 30) return old.place;
     const place = this.pick(PLACES.filter((q) => q !== real && dist(q, to) > 30));
     this.decoys.set(part, { real, place });
     return place;

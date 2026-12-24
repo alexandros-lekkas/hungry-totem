@@ -197,11 +197,11 @@ export class Physics {
     body.setAngvel({ x: vz * 0.4, y: 0.6, z: -vx * 0.4 }, true);
   }
 
-  /** For a saved match (save.ts): crates, then things, then people who lie about. How they move, and how they lie. */
+  /** For a saved match (save.ts): crates, then things, then people who lie about. How they move, how they lie, and for how long they have hardly moved. */
   where(): number[][] {
-    return [...this.props, ...this.items, ...this.dolls].map((b) => {
+    return [...this.props, ...this.items, ...this.dolls].map((b, n) => {
       const [at, r, v, w] = [b.translation(), b.rotation(), b.linvel(), b.angvel()];
-      return [b.isEnabled() ? 1 : 0, at.x, at.y, at.z, r.x, r.y, r.z, r.w, v.x, v.y, v.z, w.x, w.y, w.z];
+      return [b.isEnabled() ? 1 : 0, at.x, at.y, at.z, r.x, r.y, r.z, r.w, v.x, v.y, v.z, w.x, w.y, w.z, b.isSleeping() ? RESTED : this.calm[n] ?? this.still[n - this.props.length] ?? 0];
     });
   }
 
@@ -212,12 +212,15 @@ export class Physics {
       const p = this.players[n - props.length - items.length];
       const on = p ? p.limp > 0 && p.heldBy < 0 : !('holder' in spot) || (spot.holder === -1 && (spot as typeof items[0]).lost <= 0);
       const seen = p ? [on ? 1 : 0, p.x, p.y + DOLL_RADIUS * dollSize(p), p.z, ...p.q, p.vx, p.vy, p.vz, 0, 0, 0] : [on ? 1 : 0, spot.x, spot.y, spot.z, ...spot.q, 0, 0, 0, 0, 0, 0];
-      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz] = bodies?.[n] ?? seen;
+      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, rest = 0] = bodies?.[n] ?? seen;
       b.setTranslation({ x, y, z }, true);
       b.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
       b.setLinvel({ x: vx, y: vy, z: vz }, true);
       b.setAngvel({ x: wx, y: wy, z: wz }, true);
       b.setEnabled(there === 1);
+      // What lay at rest does so again after a step, once it has felt the ground. Else logs creep down every slope.
+      if (n < props.length) this.calm[n] = rest;
+      else if (!p) this.still[n - props.length] = rest;
     });
   }
 
@@ -311,7 +314,7 @@ export class Physics {
       const w = body.angvel();
       this.calm[i] = x * x + y * y + z * z < 0.03 && w.x * w.x + w.y * w.y + w.z * w.z < 0.2 ? this.calm[i] + 1 : 0;
       read(body, props[i]);
-      if (this.calm[i] > 180) body.sleep();
+      if (this.calm[i] > RESTED) body.sleep();
     });
     this.items.forEach((body, i) => {
       if (items[i].holder !== onGround || items[i].lost > 0 || body.isSleeping()) { this.still[i] = 0; return; }
@@ -320,7 +323,7 @@ export class Physics {
       this.still[i] = x * x + y * y + z * z < 0.03 && w.x * w.x + w.y * w.y + w.z * w.z < 0.2 ? this.still[i] + 1 : 0;
       read(body, items[i]);
       // Not in the water, where it bobs. Counted anew once something wakes it, or it would stop again in the air.
-      if (this.still[i] > 180 && landHeight(items[i].x, items[i].z) > -0.3) { body.sleep(); this.still[i] = 0; }
+      if (this.still[i] > RESTED && landHeight(items[i].x, items[i].z) > -0.3) { body.sleep(); this.still[i] = 0; }
     });
     this.players.forEach((p, i) => {
       const body = this.dolls[i];
@@ -336,6 +339,8 @@ export class Physics {
 }
 
 const DOLL_RADIUS = 0.36;
+/** After so many ticks of hardly moving a thing is put to rest. */
+const RESTED = 180;
 const dollSize = (p: Mover) => (p.role === 'killer' ? 1.5 : 1);
 const isLow = (p: Mover) => p.status === 'down' || p.pose === Pose.low || p.pose === Pose.dive || p.pose === Pose.slide;
 /** Height of the middle of a body. Lying down, most of the shape is under the ground, where it meets nothing. */
