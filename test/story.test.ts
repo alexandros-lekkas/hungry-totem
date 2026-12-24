@@ -160,3 +160,17 @@ describe('story', () => {
     }
   });
 });
+
+describe('a line without its names', () => {
+  it('is the same however often it is asked for, and follows a new name', () => {
+    const game = new Game(seats(), 5, 1);
+    const shape = (line: string) => (game as unknown as { story: { shape(l: string): string } }).story.shape(line);
+    const line = 'Ann saw Bob with 2 cans. Three left.';
+    const first = shape(line);
+    expect(first).not.toMatch(/Ann|Bob|2|Three/);
+    expect(shape(line)).toBe(first);
+    game.world.players[0].name = 'Zoe';
+    expect(shape(line)).toContain('Ann');
+    expect(shape('Zoe saw Bob with 2 cans. Three left.')).toBe(first);
+  });
+});

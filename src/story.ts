@@ -702,8 +702,7 @@ export class Story {
 
   /** A line without its names and numbers. */
   private shape(line: string): string {
-    const words = new Set([...this.game.world.players.map((p) => p.name), ...PLACES.map((p) => p.name), 'fuel can', 'battery', 'propeller', ...NUMBERS, ...NUMBERS.map(big)]);
-    return [...words].sort((a, b) => b.length - a.length).reduce((l, w) => l.split(w).join('*'), line.replace(/\d+/g, '*'));
+    return shapeOf(line, [...this.game.world.players, ...PLACES].map((p) => p.name));
   }
 
   /** Any of these, but rather the one not heard for longest. */
@@ -1564,6 +1563,22 @@ export class Story {
     return fed ? this.vary([`${big(count(stayed.length))} stayed. I\'ll put the kettle on.`, guests.length - stayed.length > 1 ? 'Some left. I\'d already named them.' : 'One got away. I\'d already named that one.', 'I kept the slow ones. They\'re better company.', guests.length - stayed.length > 1 ? 'A few got out. It happens to every hotel.' : 'Only one checked out. Lovely season.', 'The rest of you may keep your rooms.'])
       : this.vary(['Nobody fed me. Not once. I noticed.', 'Nobody brought me lunch. So I had guests.']);
   }
+}
+
+/** Dozens of shapes are asked for in one tick, the same ones again and again, so they are kept until somebody has another name. Not in Story: that is saved. */
+let named: string[] = [];
+/** Every name and number, the longest first. */
+let blanks: string[] = [];
+const shapes = new Map<string, string>();
+function shapeOf(line: string, names: string[]): string {
+  if (names.length !== named.length || names.some((n, i) => n !== named[i])) {
+    named = names;
+    shapes.clear();
+    blanks = [...new Set([...names, 'fuel can', 'battery', 'propeller', ...NUMBERS, ...NUMBERS.map(big)])].sort((a, b) => b.length - a.length);
+  }
+  let shape = shapes.get(line);
+  if (shape === undefined) shapes.set(line, (shape = blanks.reduce((l, w) => (l.includes(w) ? l.split(w).join('*') : l), line.replace(/\d+/g, '*'))));
+  return shape;
 }
 
 /** The host's browser remembers its last six matches, so an evening repeats itself as little as it can. Tests have no window and no memory. */
