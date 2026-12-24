@@ -543,7 +543,8 @@ export class Hud {
     // The corner, or on a phone the button, has the face already.
     const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
       : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Unseen<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`
-      : p.guise === SUNK ? `<i>${pic('sea')}</i><div>Unseen<small>while you swim</small></div>` : '';
+      // No word: his eyes shine on the water, and whoever watched him go under knows for long. On a phone it would lie under the ear.
+      : p.guise === SUNK && !this.touch ? `<i>${pic('sea')}</i>` : '';
     this.set('as', alive ? as : '');
   }
 

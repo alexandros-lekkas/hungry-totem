@@ -1,6 +1,6 @@
 /** The Hermit's sign among the plants: it promises nothing while whoever watched him go in still knows, and never tells him that somebody did. */
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { UNSEEN, lush } from '../src/sim/gimmick';
+import { SUNK, UNSEEN, lush } from '../src/sim/gimmick';
 import { DECOR, clearLine, dist, landHeight } from '../src/sim/island';
 import { idleInput } from '../src/sim/move';
 import { physicsReady } from '../src/sim/physics';
@@ -90,6 +90,24 @@ it('does not say unseen while a friend who watched still knows, and does after',
   said.forEach((s, i) => { if (knew[i]) expect(s, `${i / 10} s`).not.toContain('Unseen'); });
   expect(said.at(-1)).toContain('Unseen');
   expect(knew.at(-1)).toBe(false);
+});
+
+it('promises the Fisherman nothing under water: a picture, no word', () => {
+  const g = started(3), k = g.world.players[0];
+  g.world.killerLook = 'fisherman';
+  const hud = new Hud();
+  hud.begin(k, 'fisherman');
+  k.guise = SUNK;
+  for (let t = 0; t < 30; t += 0.5) {
+    g.world.time += 0.5;
+    hud.update(g.world, 0, g.world.time, 0.5, false, true);
+    expect(at('as').innerHTML).toContain('<svg');
+    expect(at('as').innerHTML.replace(/<[^>]*>/g, '').trim()).toBe('');
+  }
+  Object.assign(hud, { touch: true });
+  hud.update(g.world, 0, g.world.time, 0.5, false, true);
+  expect(at('as').innerHTML).toBe('');
+  g.physics.free();
 });
 
 it('says the same whether anybody watched or not', () => {
