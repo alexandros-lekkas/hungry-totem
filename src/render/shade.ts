@@ -75,6 +75,7 @@ swap('lights_pars_begin', 'uniform vec3 ambientLightColor;', `uniform vec3 ambie
         float h = dot(a, up);
         a -= up * h;
         float r = tall * 0.22;
+        if (dot(a, a) > 7.0 * r * r || abs(h) > 0.35) continue;
         open *= 1.0 - 0.45 * exp(-dot(a, a) / (r * r)) * smoothstep(0.35, 0.0, abs(h)) * level;
       }
       return open;

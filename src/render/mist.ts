@@ -18,6 +18,34 @@ export const MIST = `
     return mist * (side * (mix(1.0, 0.4, smoothstep(0.0, 0.32, way.y)) + 0.3 * exp(-abs(way.y) * 22.0)) + mix(vec3(0.22), vec3(1.7, 0.5, 0.4), red) * pow(near, 5.0));
   }`;
 
+/** The sums below for the screen of a weak computer, for one point instead of one pixel: x, y, z is the mist's colour, ready for the screen, w how much gets through it. `share`: of the mist's thickness. */
+export const MIST_AT = `
+  #define TONE_MAPPING
+  uniform vec3 fogColor;
+  uniform float fogDensity;
+  #include <tonemapping_pars_fragment>
+  float drift(vec2 p) { return sin(p.x * 0.11 + sin(p.y * 0.07) * 2.0) * sin(p.y * 0.13 + sin(p.x * 0.05 + 2.0) * 2.0); }
+  ${MIST}
+  #undef TONE_MAPPING
+  vec4 mistAt(vec3 to, float share) {
+    float span = max(length(to), 0.01);
+    vec3 way = to / span;
+    float clear = span * span * span / (span * span + 324.0);
+    float mid = max(cameraPosition.y + to.y * 0.5, 0.0);
+    float thick = fogDensity * share * 1.7;
+    float rise = abs(to.y) < 0.05 ? 0.05 : to.y;
+    float low = (exp(-max(cameraPosition.y, 0.0) / 4.0) - exp(-max(cameraPosition.y + rise, 0.0) / 4.0)) * 4.0 / rise * clear;
+    float hill = clamp(cameraPosition.y - 6.0, 0.0, 10.0);
+    float haze = exp(-thick * (0.2 + 0.5 * exp(-mid / 9.0)) * clear - low * thick * (0.9 + 0.35 * hill) * max(1.1 + (1.2 + 0.05 * hill) * drift(cameraPosition.xz + to.xz), 0.05));
+    vec2 behind = smoothstep(vec2(9.0, 22.0), vec2(16.0, 34.0), vec2(span));
+    vec2 high = cameraPosition.y - 1.4 + way.y * vec2(13.0, 26.0);
+    vec2 bank = vec2(drift((cameraPosition.xz + way.xz * 13.0) * 1.7), drift((cameraPosition.xz + way.xz * 26.0) * 1.3 + 40.0));
+    bank = smoothstep(vec2(-0.3), vec2(0.6), bank) * exp(-max(high, 0.0) / vec2(1.7, 3.2));
+    haze *= exp(-dot(bank * behind, vec2(0.9, 1.3)));
+    vec3 mist = CustomToneMapping(mistOf(pow(fogColor, vec3(2.2)), way));
+    return vec4(mix(pow(mist, vec3(0.41666)) * 1.055 - 0.055, mist * 12.92, vec3(lessThanEqual(mist, vec3(0.0031308)))), haze);
+  }`;
+
 Object.assign(THREE.ShaderChunk, {
   fog_pars_vertex: `#ifdef USE_FOG
     varying vec3 vFogWay;
@@ -33,6 +61,11 @@ Object.assign(THREE.ShaderChunk, {
     ${MIST}
   #endif`,
   fog_fragment: `#ifdef USE_FOG
+    #if defined(MISTED) && defined(TONE_MAPPING)
+      // Worked out at the points already, but a cliff is too high between two of them.
+      if (vSteep <= 0.0) gl_FragColor.rgb = mix(vMist.rgb, gl_FragColor.rgb, vMist.a);
+      else
+    #endif
     {
     float span = max(length(vFogWay), 0.01);
     vec3 way = vFogWay / span;

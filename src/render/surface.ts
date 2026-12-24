@@ -1,6 +1,6 @@
 /** How surfaces look up close. */
 import * as THREE from 'three';
-import { MOON_WAY } from './mist';
+import { MIST_AT, MOON_WAY } from './mist';
 import { PLAIN } from './quality';
 import { CHEAP, GRAINS } from './thrift';
 import { TILE_UNIFORMS } from './tiles';
@@ -37,6 +37,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (rest) material.defines = { ...material.defines, REST: '' };
   if (land) material.defines = { ...material.defines, LAND: '' };
   if (PLAIN) material.defines = { ...material.defines, PLAIN: '' };
+  // The ground fills the most pixels. On weak computers its points, a metre or two apart, do whatever changes slowly.
+  if (PLAIN && land) material.defines = { ...material.defines, MISTED: '' };
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
@@ -54,6 +56,14 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         #ifdef LAND
           attribute vec4 soil;
           varying vec4 vSoil;
+        #endif
+        #ifdef MISTED
+          varying vec4 vMist;
+          varying float vSteep;
+          varying vec3 vBroad;
+          uniform highp sampler3D grains;
+          float broad(vec3 x) { vec3 i = floor(x), f = fract(x); return textureLod(grains, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 32.0, 0.0).r; }
+          ${MIST_AT}
         #endif
         #ifdef REST
           attribute vec3 rest;
@@ -79,6 +89,10 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         #endif
         #ifdef LAND
           vSoil = soil;
+        #endif
+        #ifdef MISTED
+          vSteep = step(normal.y, 0.8);
+          vBroad = vec3(broad(vec3(position.xz * 0.5, 31.0)), broad(vec3(position.xz * 0.28, 3.0)), broad(vec3(position.xz * 0.23, 9.0)));
         #endif
         vec3 upright = normal;
         #ifdef USE_INSTANCING
@@ -135,8 +149,38 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             #endif
           }
         #endif`);
+    if (PLAIN && land) {
+      s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n vMist = mistAt(vFogWay, 1.0);\n#endif');
+      s.fragmentShader = s.fragmentShader
+        // Dry ground has no gloss worth a look into a table.
+        .replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace(/#ifdef STANDARD[\s\S]*?dfgLUT[\s\S]*$/, ''))
+        .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+        // The same light as RE_Direct_Physical gives something perfectly rough, where most of its sums cancel out.
+        void RE_Direct_Ground(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+          float facing = dot(geometryNormal, directLight.direction);
+          float straight = saturate(facing);
+          float half1 = sqrt(saturate(0.5 + 0.5 * dot(directLight.direction, geometryViewDir)));
+          float gloss = 0.04 + 0.96 * exp2((-5.55473 * half1 - 6.98316) * half1);
+          vec3 light = directLight.color * RECIPROCAL_PI;
+          reflectedLight.directSpecular += light * (straight * gloss * 0.52 / max(straight + saturate(dot(geometryNormal, geometryViewDir)), EPSILON));
+          reflectedLight.directDiffuse += light * material.diffuseContribution * (saturate((facing + wrap) / (1.0 + wrap)) * (1.0 - gloss));
+        }
+        void RE_IndirectDiffuse_Ground(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+          reflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * 0.965 * material.diffuseContribution;
+        }
+        #undef RE_Direct
+        #define RE_Direct RE_Direct_Ground
+        #undef RE_IndirectDiffuse
+        #define RE_IndirectDiffuse RE_IndirectDiffuse_Ground
+        #undef RE_IndirectSpecular`);
+    }
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
+        #ifdef MISTED
+          varying vec4 vMist;
+          varying float vSteep;
+          varying vec3 vBroad;
+        #endif
         uniform vec3 rim;
         uniform vec4 hearth;
         varying vec3 vRest;
@@ -145,7 +189,13 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         varying float vOdd;
         varying float vRoom;
         // How much of the night gets to it. What is right before your eyes keeps its tone.
-        float night() { return 1.0 - 0.86 * vRoom * (1.0 - exp(-0.35 * dot(vViewPosition, vViewPosition))); }
+        #ifdef LAND
+          const float leafy = 0.0;
+          float night() { return 1.0; }
+        #else
+          float leafy = 0.0;
+          float night() { return 1.0 - 0.86 * vRoom * (1.0 - exp(-0.35 * dot(vViewPosition, vViewPosition))); }
+        #endif
         #ifdef LAND
           varying vec4 vSoil;
           float wet = 0.0;
@@ -179,7 +229,6 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         float worn = 0.0;
         float creases = 0.0;
         float shine = 0.0;
-        float leafy = 0.0;
         float stony = 0.0;
         // Long lines that wander, join and part.
         // Round cushions: 1 in the middle of each, 0 between them.
@@ -249,8 +298,53 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         vec3 pdx = dFdx(vRest), pdy = dFdy(vRest);
         // Small things are only worked out where they can be seen.
         float away = length(vViewPosition);
+        #ifdef MISTED
+          // The ground as below, without what is too small or too faint to miss. vBroad: soft noise with cells of 2, 3.6 and 4.3 m.
+          float paved = (worn - 8.0) / 0.4;
+          worn = 0.0;
+          vec3 flatly = vec3(0.0, 1.0, 0.0);
+          float lane = abs(vSoil.w);
+          float jump = max(abs(dFdx(vSoil.w)) / max(length(pdx.xz), 1e-5), abs(dFdy(vSoil.w)) / max(length(pdy.xz), 1e-5));
+          float lone = smoothstep(1.7, 1.2, jump) * smoothstep(0.3, 0.05, vSoil.x - paved);
+          float ragged = vSoil.x - 0.62 * lone * smoothstep(0.9, 2.3, lane) * smoothstep(4.0, 3.2, lane);
+          if (vSoil.x < 0.75) ragged += ((noise3(vRest * 0.9) - 0.5) * 0.75 + (noise3(vRest * 3.1) - 0.5) * 0.3) * smoothstep(0.75, 0.5, vSoil.x);
+          if (away < 26.0 && abs(ragged - 0.4) < 0.18) ragged += (noise3(vRest * 9.0) - 0.5) * 0.16 * smoothstep(26.0, 12.0, away);
+          float path = smoothstep(0.3, 0.5, ragged);
+          float rest1 = (1.0 - path) / max(1.0 - vSoil.x, 0.02);
+          vec2 other = min(vSoil.yz * rest1, vec2(1.0 - path));
+          float grassy = max(0.0, 1.0 - path - other.x - other.y);
+          float patchy = vBroad.z * 0.75 + noise3(vec3(vRest.xz * 0.8, 2.0)) * 0.25;
+          vec3 c = vec3(0.0);
+          float dark = 1.0;
+          if (path > 0.0) {
+            float road = path * smoothstep(0.35, 0.8, paved + (noise3(vRest * 0.9 + 4.0) - 0.5) * 0.5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.105, 0.094, 0.058), vec3(0.158, 0.146, 0.108), road), path) * (1.0 - 1.1 * path * (1.0 - path));
+            float worn2 = abs(lane + (vBroad.x - 0.5) * 0.5 - 0.62);
+            float rut = road * lone * smoothstep(0.3, 0.05, worn2) * smoothstep(0.3, 0.55, vBroad.y);
+            if (path > 0.6 && lane < 50.0) {
+              float hollow = noise3(vec3(vRest.xz * 0.72, 21.0)) * 0.78 + noise3(vec3(vRest.xz * 1.9, 5.0)) * 0.22 + 0.13 * rut;
+              dark = 1.0 - 0.68 * smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path);
+              wet = smoothstep(0.735, 0.83, hollow) * smoothstep(0.75, 1.0, path);
+            }
+            c = path * tile(0, 0.36, flatly, pdx, pdy) * (0.5 + 0.5 * tile(0, 0.083, flatly, pdx, pdy));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.1, 0.03), path * smoothstep(0.42, 0.62, patchy) * 0.6 * (1.0 - road));
+            dark *= (1.0 - 0.42 * rut) * (1.0 + 0.16 * lone * road * smoothstep(0.42, 0.34, worn2) * smoothstep(0.24, 0.32, worn2));
+          }
+          if (grassy > 0.02) c += grassy * tile(1, 0.42, flatly, pdx, pdy) * (0.45 + 0.55 * tile(1, 0.09, flatly, pdx, pdy));
+          c *= (1.0 - 0.4 * (path + grassy) * smoothstep(0.5, 0.26, patchy)) * dark;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.012, 0.012), wet);
+          if (other.x > 0.02) c += other.x * tile(2, 0.3, flatly, pdx, pdy) * (0.5 + 0.5 * tile(2, 0.07, flatly, pdx, pdy));
+          if (other.y > 0.02) {
+            vec3 side = vSide * vSide;
+            side = max(side * side / max(dot(side, side), 1e-4) - 0.02, 0.0);
+            c += other.y * tile(3, 0.22, side / (side.x + side.y + side.z), pdx, pdy);
+          }
+          diffuseColor.rgb *= c;
+        #else
         if (worn > 13.9 && worn < 15.0) {
-          leafy = 1.0;
+          #ifndef LAND
+            leafy = 1.0;
+          #endif
           diffuseColor.rgb *= (0.86 + 0.28 * noise3(vRest * 1.7)) * mix(0.5, 1.0, smoothstep(0.7, 3.4, away));
           worn = 0.0;
         } else if (worn > 16.5 && worn < 18.5) {
@@ -438,6 +532,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         }
         #endif
         }
+        #endif
         // Fine relief only shimmers from far away.
         worn *= 1.0 - smoothstep(12.0, 32.0, length(vViewPosition));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
