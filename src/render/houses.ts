@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { indoors } from './clay';
 import { roomAt } from '../sim/island';
 import { PLAIN, quality } from './quality';
+import { stow } from './stow';
 import { type Cut, fits, slim, zoomed } from './thrift';
 
 interface Block {
@@ -168,6 +169,7 @@ export class Houses {
       g.setDrawRange(this.seen, this.dark);
     };
     mesh.onAfterShadow = () => g.setDrawRange(0, this.seen);
+    stow(mesh, ['normal', 'color', 'rest']);
     return mesh;
   }
 

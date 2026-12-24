@@ -16,6 +16,7 @@ import { Fires } from './effects';
 import { GLOW_MAP, uncut } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
+import { stow } from './stow';
 import { Quilt, type Piece } from './quilt';
 import { HEARTH, PLAIN, SEEN, WIND, rimmed } from './surface';
 import { draws, shades, slim, whole } from './thrift';
@@ -139,6 +140,7 @@ function* ground(): Generator<void, Quilt> {
   // After whatever stands on it, so what they cover is never painted.
   quilt.mesh.renderOrder = 5;
   quilt.mesh.name = 'ground';
+  stow(quilt.mesh, ['normal', 'color', 'soil']);
   return quilt;
 }
 
