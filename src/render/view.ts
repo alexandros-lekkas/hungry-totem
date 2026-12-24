@@ -30,6 +30,7 @@ import { Pose } from '../sim/move';
 import { Finale } from './finale';
 import { berthOf } from './berth';
 import { Rocking, nearby } from './rocking';
+import { Stare } from './stare';
 import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { quality } from './quality';
@@ -67,6 +68,8 @@ const FIRE = new THREE.Color('#ff8a2c');
 const SPIRIT = new THREE.Color('#9fb2d0');
 const COLD = new THREE.Color('#9dbbe6');
 const MAD = new THREE.Color('#ff2f14');
+/** Its eyes on the ground before it. */
+const STARES = new THREE.Color('#ffa23c');
 const EMBER = new THREE.Color('#ff4218');
 
 const AHEAD = new THREE.Vector3();
@@ -141,6 +144,8 @@ export class View {
   private totem: Totem = makeTotem();
   private tempter = new Tempter();
   private regard = new Regard();
+  private vigil = new Stare();
+  private ember = new THREE.Color();
   private match = new THREE.Group();
   private names: THREE.Sprite[] = [];
   private called: string[] = [];
@@ -441,6 +446,13 @@ export class View {
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind };
   }
 
+  /** Where the totem has just begun to turn in somebody's arms, once. */
+  ground(): { x: number; y: number; z: number } | undefined {
+    const now = this.vigil.grinds && this.totem.root.visible;
+    this.vigil.grinds = false;
+    return now ? this.totem.root.position : undefined;
+  }
+
   /** `aside`: it lies, and looks past whoever holds it. */
   speak(aside = false): void {
     this.regard.aside = aside;
@@ -572,7 +584,7 @@ export class View {
       this.cower = blow.length() * (0.85 + 0.15 * Math.sin(time * 17) * Math.sin(time * 7.3));
     });
     this.partNames(world, pose.yaw);
-    this.placeItems(world, me, dt, time, hunting);
+    this.placeItems(world, me, dt, time, hunting, real);
     // Backed against a wall, the camera ends up in your own head.
     if (mine && !finale.on && !this.still?.film && this.eye.hidesMe(mine)) {
       this.people[me].root.visible = this.lanterns[me].visible = false;
@@ -736,7 +748,7 @@ export class View {
     renderer.autoClear = true;
   }
 
-  private placeItems(world: World, me: number, dt: number, time: number, hunting: boolean): void {
+  private placeItems(world: World, me: number, dt: number, time: number, hunting: boolean, real: World): void {
     this.talk = Math.max(0, this.talk - dt);
     const ease = 1 - Math.exp(-26 * dt);
     const turn = new THREE.Quaternion();
@@ -755,6 +767,11 @@ export class View {
     };
     world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o, o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? o.y + swell(o.x, o.z, time) : lieAt(o.x, o.z, o.y)));
     let slot = 0;
+    // By what is true and not by what you may see: it must do the same on every screen, his too.
+    const carried = world.items.find((i) => i.kind === 'totem')?.holder ?? -1;
+    this.totem.root.getWorldDirection(AHEAD);
+    this.vigil.step(this.finale.on ? world : real, carried, Math.atan2(AHEAD.x, AHEAD.z), dt);
+    this.totem.root.userData.turned = this.vigil.off;
     world.items.forEach((item, i) => {
       const obj = this.items[i];
       const glow = this.glows[i];
@@ -799,7 +816,8 @@ export class View {
     this.tempter.update(world, me, quality.about.level === 'low' || this.finale.on || !!this.still?.film, dt, time, this.camera);
     if (this.finale.due) this.tempter.take(this.finale.due, this.camera.position, dt, time);
     const near = idol && this.items[n]?.visible && idol.holder !== IN_BOAT && !this.finale.on ? this.regard.look(world, this.totem.root, idol.holder, this.talk > 0, time) : undefined;
-    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon, near, speaks: true }, dt, time);
+    const { left, keen, goes } = this.vigil;
+    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon, near: left === undefined ? near : { yaw: left, pitch: 0 }, speaks: true, keen, moved: goes ? 0.8 : 0 }, dt, time);
   }
 
 
@@ -931,7 +949,10 @@ export class View {
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
     const at = idol && this.totem.root.position;
-    if (at) sparks.push({ x: at.x + this.gaze.x * 2.6 - this.gaze.z * 2, y: at.y + 1.7, z: at.z + this.gaze.z * 2.6 + this.gaze.x * 2, power: 9, color: world.bloodMoon || world.belly < 18 ? MAD : SPIRIT });
+    // With its eye on somebody the light goes before it on the ground, so you can tell which way from behind too.
+    const { keen } = this.vigil;
+    const [out, side] = [2.6 + 2.6 * keen, 2 - 2 * keen];
+    if (at) sparks.push({ x: at.x + this.gaze.x * out - this.gaze.z * side, y: at.y + 1.7 - 0.5 * keen, z: at.z + this.gaze.z * out + this.gaze.x * side, power: 9 + 41 * keen, color: world.bloodMoon || world.belly < 18 ? MAD : this.ember.copy(SPIRIT).lerp(STARES, keen) });
     if (this.tempter.light.power > 0) sparks.push(this.tempter.light);
     // What a killer sees by: a cold light over his own shoulders, on his own screen only.
     const mine = world.players[me];

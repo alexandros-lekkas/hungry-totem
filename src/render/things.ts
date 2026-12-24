@@ -368,6 +368,8 @@ export interface Mood {
   moved?: number;
   /** Its lines are heard from this one, so its mouth follows them. */
   speaks?: boolean;
+  /** From 0 to 1: it has its eye on somebody (stare.ts). */
+  keen?: number;
 }
 export interface Totem {
   root: THREE.Group;
@@ -388,6 +390,8 @@ const STEPS = [
   { light: new THREE.Color('#ff2a10'), coal: 1.25, jaw: -0.06, nod: 0.05, dry: 0.75, crack: 1 },
 ];
 const TEMPTING = new THREE.Color('#4dff62');
+/** Wide awake, with its eye on somebody. */
+const STARING = new THREE.Color('#ffa23c');
 
 /** Smoke that seeps from its eyes and mouth, or dust and crumbs that fall while the stone grinds. One draw. */
 function makeMotes(smoke: boolean): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
@@ -484,7 +488,7 @@ export function makeTotem(): Totem {
   const light = new THREE.Color();
   return {
     root,
-    update({ belly, talk, bloodMoon, gaze, near, tempt = 0, moved = 0, maw, speaks }, dt, time) {
+    update({ belly, talk, bloodMoon, gaze, near, tempt = 0, moved = 0, maw, speaks, keen = 0 }, dt, time) {
       const ease = (k: keyof typeof now, to: number, speed: number) => (now[k] += (to - now[k]) * (1 - Math.exp(-speed * dt)));
       const past = (at: number) => Math.min(1, Math.max(0, (at + 2 - belly) / 4));
       const step = ease('step', bloodMoon ? 3 : past(62) + past(36) + past(18), 1.8);
@@ -535,11 +539,11 @@ export function makeTotem(): Totem {
       ease('x', gaze ? gaze.x * 0.075 : near ? aside * 0.06 : look.x, 3);
       ease('y', gaze ? -gaze.y * 0.05 : near ? Math.min(0.025, Math.max(-0.03, near.pitch * 0.06)) : look.y - (1 - Math.min(1, step)) * 0.03, 3);
       const sated = ate > 0 && ate < 1.1;
-      ease('coal', (sated || look.out > 0) && mad < 0.5 && green < 0.3 ? 0.03 : of('coal') + awake * 0.16 * Math.min(1, step + 0.3) + speech * 0.3 + green * 0.7, look.out > 0 || sated ? 9 : 4);
+      ease('coal', (sated || look.out > 0) && mad < 0.5 && green < 0.3 ? 0.03 : of('coal') + awake * 0.16 * Math.min(1, step + 0.3) + speech * 0.3 + green * 0.7 + keen * 0.9, look.out > 0 || sated ? 9 : 4);
       for (const i of [0, 1]) {
         const coal = bones[COAL + i], at = rest[COAL + i];
         coal.position.set(at.x + now.x, at.y + now.y, at.z);
-        coal.scale.setScalar((0.55 + now.coal * 0.5) * (1 + 0.05 * Math.sin(time * 1.7 + i * 2.4)));
+        coal.scale.setScalar((0.55 + now.coal * 0.5) * (1 + 1.7 * keen) * (1 + 0.05 * Math.sin(time * 1.7 + i * 2.4)));
       }
 
       // --- The slab: the voice drops it, food shuts it, and hunger lets it hang ---
@@ -557,8 +561,8 @@ export function makeTotem(): Totem {
 
       // --- Light: embers from warm to red, and green for one thing only ---
       const beat = Math.max(0, Math.sin(time * 4.6)) ** 3;
-      light.copy(low.light).lerp(high.light, between).lerp(TEMPTING, green);
-      own.light.value.copy(light).multiplyScalar(now.coal * (1.5 + mad * 0.5 + mad * 0.5 * beat + green));
+      light.copy(low.light).lerp(high.light, between).lerp(STARING, keen * (1 - green)).lerp(TEMPTING, green);
+      own.light.value.copy(light).multiplyScalar(now.coal * (1.5 + keen * 4 + mad * 0.5 + mad * 0.5 * beat + green));
       own.bright.value.copy(light).multiplyScalar(0.12 + now.coal * 1.15 + mad * 0.5 * beat);
       own.crack.value.copy(light).multiplyScalar(Math.max(of('crack') * (0.75 + mad * (0.25 + 0.8 * beat)), green * (0.55 + 0.25 * Math.sin(time * 2.1))));
       own.flicker.value = 0.08 + Math.min(1, step * 0.5) * 0.2 * (1 - mad);

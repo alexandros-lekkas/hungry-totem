@@ -650,6 +650,11 @@ export class Sound {
     if (this.world && this.mix?.live) this.ambience.wild(all);
   }
 
+  /** The totem turns in somebody's arms. Only whoever stands near hears it. */
+  stone(at: { x: number; y: number; z: number }): void {
+    this.mix?.play('drum', { at: { x: at.x, y: at.y + 0.5, z: at.z }, gain: 0.6, rate: 0.72 });
+  }
+
   /** After a silence: note how things are now without playing how they got there. */
   private catchUp(world: World, me: Player): void {
     this.stale = false;

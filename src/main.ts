@@ -677,6 +677,8 @@ function picture(now: number): void {
   emotes.update();
   if (playing && !finished && $('card').hidden) stage.show();
   if (!stage.covers) view.render(seen.eyes, me, controls, dt, time, world);
+  const ground = view.ground();
+  if (ground && playing && !finished) sound.stone(ground);
   stage.render(dt, time);
   if (finished) signs();
 }

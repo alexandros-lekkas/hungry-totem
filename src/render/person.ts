@@ -453,6 +453,8 @@ export class Person {
 
   /** Puts what this person carries into their hands, or low in their own view. */
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
+    // The totem turns in the arms by itself (stare.ts).
+    const turned: number = thing.userData.turned ?? 0;
     inFront(thing, this.first, NEAR_LIGHT);
     const { middle, long, wide } = sizeOf(thing);
     this.motion.gun = kind === 'musket';
@@ -474,6 +476,7 @@ export class Person {
       const k = step(0, 0.34, grab.age);
       thing.scale.setScalar(this.own.loadLong / long);
       thing.quaternion.copy(this.root.quaternion).multiply(this.own.loadTurn);
+      if (turned) thing.quaternion.premultiply(TMP_Q.setFromAxisAngle(UP, turned));
       if (k < 1) {
         // Up from where it lay, in one pull.
         thing.scale.setScalar(grab.scale + (thing.scale.x - grab.scale) * k);
@@ -491,7 +494,7 @@ export class Person {
       return;
     } else {
       thing.scale.setScalar(1);
-      thing.quaternion.setFromAxisAngle(UP, yaw);
+      thing.quaternion.setFromAxisAngle(UP, yaw + turned);
     }
     thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
     if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
