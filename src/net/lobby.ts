@@ -98,7 +98,7 @@ export interface LobbyEvents {
   /** `who` in the list of members did something, `seat` in the match that is over. */
   emote?(who: number, seat: number, emote: number): void;
   closed(reason: string): void;
-  /** For whoever hosts: no relay answers, so no friend can come in yet. Or one does again. */
+  /** No relay answers, so nobody can find anybody yet. Or one does again. */
   cut?(off: boolean): void;
   /** The host's connection dropped. They may come back. */
   waiting?(): void;
@@ -218,7 +218,8 @@ export class Lobby {
   /** Everybody the link reaches, guests among themselves too. */
   private near = new Set<string>();
   private seeker = 0;
-  private cutOff = 0;
+  /** No relay answers yet. */
+  private cutOff = false;
   private guests = new Map<string, Guest>();
   private limits = new Map<string, { told: Limit; tossed: Limit; hello: Limit; people: Set<string> }>();
   private host?: HostSession;
@@ -270,6 +271,7 @@ export class Lobby {
     this.said.clear();
     this.called = performance.now();
     this.waited = 0;
+    this.cutOff = false;
     let link: Link | undefined;
     const open = () => !this.closed && (!link || link === this.link);
     this.proved = '';
@@ -332,7 +334,13 @@ export class Lobby {
         if (this.limit(peer).tossed.ok()) this.host?.receive(peer, message);
       },
       failed: (why) => open() && this.failed(why),
-      back: () => open() && this.on.cut?.(false),
+      back: () => {
+        if (!open() || !this.cutOff) return;
+        this.cutOff = false;
+        this.on.cut?.(false);
+        // Only now can anybody be found.
+        if (!this.hosting && !this.found) this.giveUpAfter(FIND_TIME);
+      },
     });
     clearTimeout(this.seeker);
     if (!this.hosting) this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
@@ -348,6 +356,9 @@ export class Lobby {
   private seekAgain(): void {
     if (this.closed) return;
     if (this.differs && this.proved) this.hello(this.proved);
+    // Nobody can have answered before a relay was open for a while.
+    const up = this.found ? undefined : this.link.up?.();
+    if (up !== undefined && up < SEEK_AGAIN - 500) return void (this.seeker = setTimeout(() => this.seekAgain(), up ? SEEK_AGAIN - up : 1000) as unknown as number);
     // Reaching the other guests is no use while the host was missed. Once found, stay: friends talk while they wait for a host to return.
     // A slow host may take longer than this to answer a line that is already up.
     const nearly = !this.found && this.waited < 2 && this.reaching;
@@ -371,8 +382,12 @@ export class Lobby {
     // In a match nobody is sent away: it stands still, or goes on alone, and the line is tried again.
     if (this.hostPeer || this.guests.size || this.host || this.guest || this.alone) return;
     // My own room stays, however long it takes. I may be in another app, sending the link.
-    if (why === 'relays' && (this.hosting || this.looking)) return this.on.cut?.(true);
-    if (why === 'relays') return ++this.cutOff < 2 ? this.call() : this.close(WHY.offline);
+    // And somebody who looks for a friend waits too: beginning anew would throw away a line that is almost up.
+    if (why === 'relays') {
+      if (!this.hosting && this.found && !this.looking) return;
+      this.cutOff = true;
+      return this.on.cut?.(true);
+    }
     if (this.hosting || this.found || this.blocked) return;
     // It may only have been another guest, or bad luck. Try once more before blaming anybody's network.
     if (++this.refused === 1) return this.call();
@@ -387,7 +402,7 @@ export class Lobby {
         this.stretched = true;
         return this.giveUpAfter(15000, why);
       }
-      if (!this.hostPeer) this.close(why ?? (this.blocked ? WHY.blocked : WHY.lost));
+      if (!this.hostPeer) this.close(why ?? (this.cutOff ? WHY.offline : this.blocked ? WHY.blocked : WHY.lost));
     }, ms) as unknown as number;
   }
 

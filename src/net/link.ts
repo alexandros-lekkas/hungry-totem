@@ -31,6 +31,8 @@ export interface Link {
   lead?(): void;
   /** Somebody has answered and the line to them is being made. On a busy phone that alone can take ten seconds. */
   making?(): boolean;
+  /** For how many ms a relay has been open. 0 while there is none. */
+  up?(): number;
   /** For voice chat, which goes straight between all browsers. */
   readonly room?: Room;
 }
@@ -63,6 +65,8 @@ const FULL = 24000;
 export const connect: Connect = (code, hosting, on) => {
   /** Every line of this room, to tell one that is coming up from one nobody has answered. */
   const lines = new Set<RTCPeerConnection>();
+  /** Those at whose end somebody has said who they are. */
+  const met = new WeakSet<RTCPeerConnection>();
   class Line extends RTCPeerConnection {
     constructor(config?: RTCConfiguration) {
       super(config);
@@ -125,6 +129,8 @@ export const connect: Connect = (code, hosting, on) => {
       // The sure way works too, only less smoothly.
     }
     tries.delete(peerId);
+    const made = room.getPeers()[peerId]?.connection;
+    if (made) met.add(made);
     on.joined(peerId);
     // A host asks too: two can believe that they run the same match.
     quietly(proof.send({}, { target: peerId }));
@@ -142,6 +148,8 @@ export const connect: Connect = (code, hosting, on) => {
   // With a new line every relay is asked again, with the right time.
   void setClock(() => { for (const s of Object.values(getRelaySockets())) s?.close(); });
   // The library goes on trying by itself, and at once when the page is seen again.
+  const began = performance.now();
+  let opened = 0;
   let missed = false;
   const miss = () => {
     if (missed) return;
@@ -149,12 +157,15 @@ export const connect: Connect = (code, hosting, on) => {
     on.failed('relays');
   };
   const look = () => {
-    if (Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) return missed ? on.back?.() : undefined;
+    if (Object.values(getRelaySockets()).some((s) => s?.readyState === WebSocket.OPEN)) {
+      opened = performance.now();
+      return missed ? on.back?.() : undefined;
+    }
     // First: whoever hears of it may close this line.
-    online = setTimeout(look, 1000);
-    miss();
+    online = setTimeout(look, 500);
+    if (performance.now() - began > 6900) miss();
   };
-  let online = setTimeout(look, 7000);
+  let online = setTimeout(look, 500);
 
   // A peer that just left makes a send fail. onPeerLeave deals with that.
   const quietly = (sent: Promise<void>) => void sent.catch(() => undefined);
@@ -181,9 +192,10 @@ export const connect: Connect = (code, hosting, on) => {
       hosting = true;
       for (const peer of Object.keys(room.getPeers())) show(peer);
     },
+    up: () => (opened ? performance.now() - opened : 0),
     making() {
       for (const l of lines) if (l.connectionState === 'closed') lines.delete(l);
-      return [...lines].some((l) => l.remoteDescription && (l.connectionState === 'new' || l.connectionState === 'connecting'));
+      return [...lines].some((l) => l.remoteDescription && (l.connectionState === 'new' || l.connectionState === 'connecting' || (l.connectionState === 'connected' && !met.has(l))));
     },
     close() {
       clearTimeout(online);

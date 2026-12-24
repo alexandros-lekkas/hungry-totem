@@ -61,9 +61,38 @@ it('says nothing when the relays answer in time', async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(said).toEqual([]);
 });
-it('a guest without a line still hears of it', async () => {
+it('a guest without a line hears of it at once, and the page gives up after half a minute', async () => {
   relays(3);
   const said = open(false);
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(said).toEqual(['Could not get online. Check your connection.']);
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(said).toEqual([true]);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(said).toEqual([true, 'Could not get online. Check your connection.']);
+});
+it.each([5, 9, 20])('a guest whose relays open after %i s keeps that line, and has the full time to find the friend', async (seconds) => {
+  relays(0);
+  const said = open(false);
+  await vi.advanceTimersByTimeAsync(seconds * 1000);
+  expect([net.joins, net.leaves]).toEqual([1, 0]);
+  relays(1);
+  await vi.advanceTimersByTimeAsync(7000);
+  // Whoever is there needs a few seconds to answer. Beginning anew now would lose that answer.
+  expect([net.joins, net.leaves]).toEqual([1, 0]);
+  expect(said).toEqual(seconds > 7 ? [true, false] : []);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(net.joins).toBe(2);
+  await vi.advanceTimersByTimeAsync(seconds > 7 ? 18_000 : 14_000);
+  expect(said.filter((s) => typeof s === 'string')).toEqual([]);
+});
+it('a line that is up, but where nobody has said yet who they are, is not thrown away', async () => {
+  relays(1);
+  open(false);
+  await vi.advanceTimersByTimeAsync(7800);
+  // The friend's page is busy: it has answered, and its first word is still on the way.
+  Object.assign(new net.Line(), { connectionState: 'connected', remoteDescription: {} });
+  await vi.advanceTimersByTimeAsync(6000);
+  expect([net.joins, net.leaves]).toEqual([1, 0]);
+  // But not for ever.
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(net.joins).toBe(2);
 });

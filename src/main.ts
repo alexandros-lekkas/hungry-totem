@@ -802,9 +802,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       ending?.cheer(seat, emote);
     },
     cut(off) {
-      if (!lobby?.hosting) return;
-      $('wait').textContent = off ? 'Getting online' : '';
-      $('wait').classList.toggle('busy', off);
+      if (!lobby) return;
+      $('wait').textContent = off ? 'Getting online' : lobby.hosting ? '' : 'Finding your friend';
+      $('wait').classList.toggle('busy', off || !lobby.hosting);
     },
     waiting() {
       // The results stay up until they have been read, and in a match everybody stands still.
