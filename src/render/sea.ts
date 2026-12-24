@@ -10,6 +10,7 @@ import { EDGE, GRID, HEIGHTS, PIER, SOLIDS, landHeight, pierPoint } from '../sim
 import { MOON_WAY } from './mist';
 import { Fresh } from './fresh';
 import { Patches } from './patches';
+import { Shallows } from './shallows';
 import { PLAIN } from './surface';
 
 /** Direction, length in metres, height and speed of each wave in the swell. */
@@ -165,7 +166,7 @@ const MOVERS = 24;
 export class Sea {
   readonly mesh = new THREE.Group();
   /** Middles of the squares of 8 m with ground low enough for water. */
-  private wet: THREE.Vector2[] = [];
+  private wet?: Shallows;
   private uniforms = {
     time: { value: 0 }, edge: { value: 1 }, bed: { value: null as THREE.Texture | null }, sand: { value: null as THREE.Texture | null }, spume: { value: FOAM },
     sky: { value: new THREE.Color() }, moonWay: { value: MOON_WAY }, moonColor: { value: new THREE.Color() }, red: { value: 0 },
@@ -429,7 +430,7 @@ export class Sea {
     this.water = new THREE.Mesh(sheet(PLAIN ? 1 : 0.5), mat);
     this.water.renderOrder = 1;
     // Only where there is water, or beyond the map.
-    this.patches = new Patches(this.water, (x, z, r) => Math.max(Math.abs(x), Math.abs(z)) + r > EDGE - 8 || this.wet.some((w) => Math.abs(w.x - x) < r + 8 && Math.abs(w.y - z) < r + 8));
+    this.patches = new Patches(this.water, (x, z, r) => Math.max(Math.abs(x), Math.abs(z)) + r > EDGE - 8 || !!this.wet?.near(x, z, r + 8));
 
     const foam = new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -10 });
     if (PLAIN) foam.defines = { ...foam.defines, PLAIN: '' };
@@ -513,12 +514,7 @@ export class Sea {
     this.uniforms.edge.value = EDGE;
     this.fresh.build();
     yield;
-    this.wet = [];
-    for (let j = 0; j < GRID; j += 8) for (let i = 0; i < GRID; i += 8) {
-      let low = 9;
-      for (let k = 0; k < 81; k++) low = Math.min(low, HEIGHTS[Math.min(GRID - 1, j + Math.floor(k / 9)) * GRID + Math.min(GRID - 1, i + (k % 9))]);
-      if (low < 0.7) this.wet.push(new THREE.Vector2(i - EDGE + 4, j - EDGE + 4));
-    }
+    this.wet = new Shallows(HEIGHTS, GRID, EDGE);
     this.patches.renew();
     yield;
 
