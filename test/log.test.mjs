@@ -9,11 +9,12 @@ const { default: site, Logs, sender, share } = await import('../deploy/worker.js
 
 const DAY = 864e5, NOW = Date.parse('2026-12-23T12:00:00Z');
 const HOME = 'https://game.example';
-let db;
+let db, asked = [];
 const store = (most = {}) => {
   const sql = {
     databaseSize: 0,
     exec: (query, ...values) => {
+      asked.push(query);
       const rows = db.prepare(query).all(...values);
       return Object.assign(rows[Symbol.iterator](), { toArray: () => rows });
     },
@@ -60,6 +61,17 @@ it('keeps real visits for three months, whatever comes, and only the last of our
   expect(count('test = 0')).toBe(96 * 3);
   expect(db.prepare('SELECT MIN(at) AS a FROM reports').get().a.slice(0, 10)).toBe(new Date(NOW + 24 * DAY).toISOString().slice(0, 10));
   expect(db.prepare('SELECT COUNT(*) AS c FROM visits').get().c).toBeLessThan(9);
+});
+it('reads little after a rest, however much came in the days before', () => {
+  for (let day = 0; day < 3; day++) { const logs = store(); for (let i = 0; i < 200; i++) logs.add(report(`${day}x${i}`, { share: i % 64 }), NOW + day * DAY); }
+  const logs = store(), bytes = db.prepare('SELECT SUM(bytes) AS b FROM days').get().b;
+  asked = [];
+  expect(logs.add(report('last', { share: 0 }), NOW + 2 * DAY)).toBe('ok');
+  const plans = asked.flatMap((q) => db.prepare(`EXPLAIN QUERY PLAN ${q}`).all(...Array(q.match(/\?(?!\d)/g)?.length ?? 0).fill(0)).map((p) => p.detail));
+  expect(plans.filter((p) => /^SCAN (visits|reports)/.test(p))).toEqual([]);
+  // Two days before as one line each, and the 64 shares of today.
+  expect(db.prepare('SELECT COUNT(*) AS c FROM days').get().c).toBe(2 + 64);
+  expect([bytes, logs.sums.total]).toEqual([600 * 100, 601 * 100]);
 });
 it('makes room when it is full: our own tests first, then the oldest day, never today', () => {
   const logs = store({ total: 1000 });

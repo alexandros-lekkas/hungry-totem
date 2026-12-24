@@ -78,10 +78,19 @@ export class Logs extends DurableObject {
     else { sums.rows++; sums.bytes += size; sums.total += size; }
     return 'ok';
   }
-  /** Counts what is there: on the first report after a rest, and on the first of a day, when what is too old goes. */
-  wake(day, now) {
+  /** The first report of a day: what is too old goes, and of the days before only their sums stay. This reads whole tables, so never after every rest. */
+  tidy(day, now) {
     this.forget(new Date(now - this.most.days * 864e5).toISOString().slice(0, 10));
     this.sql.exec('DELETE FROM visits WHERE day < ?', new Date(now - 2 * 864e5).toISOString().slice(0, 10));
+    this.sql.exec('DELETE FROM days WHERE day < ? AND share < 0', day);
+    for (const d of this.sql.exec('SELECT day, SUM(rows) AS rows, SUM(bytes) AS bytes FROM days WHERE day < ? GROUP BY day HAVING COUNT(*) > 1', day).toArray()) {
+      this.sql.exec('DELETE FROM days WHERE day = ?', d.day);
+      this.sql.exec('INSERT INTO days VALUES (?, 0, ?, ?)', d.day, d.rows, d.bytes);
+    }
+  }
+  /** Counts what is there: on the first report after a rest, which is every few seconds when one person plays, and on the first of a day. */
+  wake(day, now) {
+    if (!this.one('SELECT day FROM days WHERE day = ? LIMIT 1', day)) this.tidy(day, now);
     const shares = new Map(this.sql.exec('SELECT share, rows, bytes FROM days WHERE day = ?', day).toArray().map((s) => [s.share, { rows: s.rows, bytes: s.bytes }]));
     const real = [...shares].filter(([k]) => k >= 0).map(([, s]) => s);
     this.sums = {
