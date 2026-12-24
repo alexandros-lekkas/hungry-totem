@@ -4,6 +4,8 @@
 /* Its place is under the map, also when there is no map. By touch in a match: touch.css. */
 .fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 114px); right: max(14px, env(safe-area-inset-right)); }
 @media (orientation: portrait) { .fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 206px); } }
+/* The card says who you are with words down to the lower edge: meanwhile it stands in the corner above. */
+@media (orientation: portrait) { .fingers:has(#card:not([hidden])) #mic { top: max(14px, env(safe-area-inset-top)); bottom: auto; } }
 /* In a narrow window the totem's words stand down there too. */
 @media (max-width: 700px) { body:not(.fingers):has(#mic:not([hidden])) #top { right: calc(var(--right) + 62px); } }
 #mic.muted { background: var(--ui-blood, #dc5444); color: #fff; --cross: #fff; }

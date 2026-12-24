@@ -267,7 +267,8 @@ export class Hunter {
 
   /** The one thing he has to be told: by the fire, while the first steps show. Who did not stand then reads it again when nobody is near. */
   private lesson(k: Player, dt: number, awake: boolean, near: boolean): void {
-    const free = !knows(MIST) && k.status === 'up' && k.limp <= 0 && !near && !this.busy && !this.cache.get('tell');
+    // Not before he has walked: until then the screen shows how (hud.ts).
+    const free = !knows(MIST) && !document.getElementById('hud')!.classList.contains('starting') && k.status === 'up' && k.limp <= 0 && !near && !this.busy && !this.cache.get('tell');
     const on = free && (awake ? this.told < 10 && this.lonely > 3 && this.still <= 0.05 : this.told < 5);
     if (on) this.told += dt;
     const [el, word] = [this.part('hush'), String(on)];

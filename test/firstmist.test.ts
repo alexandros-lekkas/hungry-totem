@@ -5,7 +5,7 @@ import './measure';
 import { Bots } from '../src/sim/bots';
 import { Game, KILLER_WAIT, TICK, idleInput, type Input } from '../src/sim/game';
 
-const thing = (): any => new Proxy(Object.assign(() => undefined, { dataset: {}, style: { setProperty() {} }, hidden: false }), {
+const thing = (): any => new Proxy(Object.assign(() => undefined, { dataset: {}, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, hidden: false }), {
   get: (t: any, k) => (k in t ? t[k] : typeof k === 'symbol' ? undefined : (t[k] = thing())),
   apply: () => thing(),
 });

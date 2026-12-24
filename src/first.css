@@ -30,4 +30,4 @@
 
 /* "Stand still" and the row of what only you can do come after it, and it is there while he comes, too (hunter.css, hud.css). */
 #hud.starting #prowl > .hush { visibility: hidden; }
-#hud.starting:has(#prowl) #hint { visibility: visible; }
+#hud.starting:has(#prowl > .hush) #hint { visibility: visible !important; }

@@ -632,7 +632,8 @@ export class Interact {
       return;
     }
     const s = this.eye.spot(q.x, q.y + 2.3, q.z);
-    const to = s.behind ? [innerWidth / 2, 96] : this.keepIn(s.x, s.y);
+    // Behind you it hangs in the middle, clear of the totem's words: those stand above, on an upright phone below.
+    const to = s.behind ? innerHeight > innerWidth ? [innerWidth / 2, 96] : this.keepIn(innerWidth / 2, 0) : this.keepIn(s.x, s.y);
     const k = 1 - Math.exp(-(this.time - this.lieFrom < 0.7 ? 7 : 25) * dt);
     this.lieAt = [this.lieAt[0] + (to[0] - this.lieAt[0]) * k, this.lieAt[1] + (to[1] - this.lieAt[1]) * k];
     el.style.transform = `translate(${this.lieAt[0].toFixed(1)}px, ${this.lieAt[1].toFixed(1)}px)`;

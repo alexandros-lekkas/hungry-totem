@@ -640,12 +640,14 @@ export class Hud {
   private hints(world: World, p: Player, heavy: boolean, time: number, map: boolean): void {
     if (this.last) {
       const d = dist(this.last, p);
-      if (d > 0.005) this.walked += Math.min(d, 3);
+      // Nobody walks that far between two pictures: thrown, or put somewhere else.
+      if (d > 0.005 && d < 3) this.walked += d;
     }
     this.last = { x: p.x, z: p.z };
     if (this.aimed !== undefined && p.status === 'up') this.turnedBy += Math.min(0.5, Math.abs(angleBetween(p.aim, this.aimed)));
     this.aimed = p.aim;
-    if (this.turnedBy > 0.8) this.done('look');
+    // One short swipe is enough: a quarter of a right angle.
+    if (this.turnedBy > 0.42) this.done('look');
     if (this.walked > 5) this.done('move');
     if (p.stamina < 92) this.done('run');
     if (map) this.done('map');

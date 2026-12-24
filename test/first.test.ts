@@ -29,11 +29,16 @@ it.each([['survivor', 1], ['killer', 0]])('a new %s', (_, who) => {
   expect(hud.first).toEqual({ look: true, move: true });
   expect(box('hud').classList.contains('telling')).toBe(false);
   expect(box('hud').classList.contains('starting')).toBe(true);
+  // Thrown across the island is not walked.
+  p.x += 30;
+  go(0.5);
+  expect(hud.first.move).toBe(true);
   // Each goes by itself, in any order.
   go(2, () => (p.x += 0.4));
   expect(hud.first).toEqual({ look: true, move: false });
   expect(box('hint').innerHTML).not.toContain(capFor('KeyW'));
-  go(1.5, () => (p.aim += 0.1));
+  // One short swipe of 26 degrees.
+  go(0.5, () => (p.aim += 0.09));
   expect(hud.first).toEqual({ look: false, move: false });
   // The next match, in the same browser.
   const next = match(who);

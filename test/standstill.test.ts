@@ -8,7 +8,7 @@ import { mainOffer } from '../src/sim/offer';
 import { meadow, moveTo, people } from './play';
 
 /** Elements that take everything. */
-const thing = (): any => new Proxy(Object.assign(() => undefined, { dataset: {}, style: { setProperty() {} }, hidden: false }), {
+const thing = (): any => new Proxy(Object.assign(() => undefined, { dataset: {}, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, hidden: false }), {
   get: (t: any, k) => (k in t ? t[k] : typeof k === 'symbol' ? undefined : (t[k] = thing())),
   apply: () => thing(),
 });
