@@ -1,6 +1,6 @@
 /** What changed since last time: a slice of wood in the corner of the menu, and a sheet of cloth over the camp. The words are in news.ts, the pictures in public/news. */
 import './whatsnew.css';
-import { NEWS, type News } from './news';
+import { NEWS, REPOSITORY, changes, type News } from './news';
 import { icon } from './ui';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -9,8 +9,12 @@ export function dayName(day: string, now = new Date()): string {
   const [year, month, date] = day.split('-').map(Number);
   return `${date} ${MONTHS[month - 1]}${year === now.getFullYear() ? '' : ` ${year}`}`;
 }
-/** What somebody has seen once they have seen all of it. Lines may still be added to a day. */
-export const latest = (news: News[]): string => (news[0] ? [news[0].day, ...news[0].lines.map(([, words]) => words)].join('\n') : '');
+/** What somebody has seen once they have seen all of it. Points may still be added to an update. */
+export const latest = (news: News[]): string => (news[0] ? [news[0].name, news[0].day, ...news[0].points].join('\n') : '');
+
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', textContent = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, textContent });
+/** In a tab of its own, so that a room stays open. */
+const link = (href: string, about: string): HTMLAnchorElement => Object.assign(make('a', '', 'GitHub'), { href, target: '_blank', rel: 'noopener', ariaLabel: about });
 
 /** A small lantern on the edge of the sign. */
 const LAMP = '<svg class="lamp" viewBox="0 0 24 34" aria-hidden="true"><path d="M8 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="#17110f" stroke-width="2.6"/><path d="M5 12h14l1 17H4z" fill="#ffe2a3" stroke="#17110f" stroke-width="2"/><path d="M12 16c3 4 3.600 9 0 10-3.600-1-3-6 0-10z" fill="#ffa43c"/><path d="M4 9h16v3.500H4zM3 28h18v4H3z" fill="#4b2f27" stroke="#17110f" stroke-width="2"/></svg>';
@@ -22,12 +26,15 @@ export class WhatsNew {
 
   constructor(private news = NEWS) {
     if (!news.length) return;
-    // Whoever is here for the first time has missed nothing.
-    if (localStorage.getItem('news') === null && localStorage.getItem('name') === null && localStorage.getItem('practised') === null) this.saw();
+    // Whoever is here for the first time has missed nothing, and has enough to look at.
+    if (localStorage.getItem('news') === null && localStorage.getItem('name') === null && localStorage.getItem('practised') === null) {
+      this.saw();
+      this.sign.hidden = true;
+    }
     this.show();
     this.sign.onclick = () => this.open();
     const out = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round', innerHTML: icon('back'), ariaLabel: 'Back', onclick: () => this.close() });
-    const sheet = Object.assign(document.createElement('div'), { className: 'note' });
+    const sheet = make('div', 'note');
     sheet.append(this.roll);
     this.box.append(sheet, out);
     this.box.setAttribute('role', 'dialog');
@@ -69,18 +76,22 @@ export class WhatsNew {
         img.src = `/news/${(target as HTMLElement).dataset.of}.webp`;
       }
     }, { root: this.roll, rootMargin: '240px 0px' });
-    this.roll.append(...this.news.map(({ day, lines }) => {
-      const one = document.createElement('section');
-      const list = document.createElement('ul');
-      list.append(...lines.map(([picture, words]) => {
-        const line = document.createElement('li');
-        const frame = document.createElement('div');
+    const top = make('header');
+    top.append(make('h1', '', 'What’s new'), link(REPOSITORY, 'The whole game on GitHub'));
+    this.roll.append(top, ...this.news.map((news) => {
+      const one = make('section');
+      const head = make('h2', '', news.name);
+      head.append(' ', make('time', '', dayName(news.day)));
+      const points = make('ul');
+      points.append(...news.points.map((words) => make('li', '', words)));
+      const shots = make('div', 'shots');
+      shots.append(...news.pictures.map((picture) => {
+        const frame = make('div');
         frame.dataset.of = picture;
-        line.append(frame, Object.assign(document.createElement('p'), { textContent: words }));
         near.observe(frame);
-        return line;
+        return frame;
       }));
-      one.append(Object.assign(document.createElement('h2'), { textContent: dayName(day) }), list);
+      one.append(head, points, shots, link(changes(news), `${news.name}, ${dayName(news.day)}, on GitHub`));
       return one;
     }));
     this.roll.onscroll = () => this.turned();

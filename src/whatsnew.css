@@ -15,18 +15,28 @@ body:has(#tidings:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #tidings .note { display: flex; width: min(1040px, 100%); max-height: min(880px, 100%); padding: 40px 30px 34px 48px; border-image-width: 44px 60px 26px 44px; }
 #tidings .roll { flex: 1; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; outline: none; padding: 6px 40px 22px 4px; --foot: 0px; -webkit-mask: linear-gradient(#0000, #000 8px, #000 calc(100% - var(--foot)), #0000); mask: linear-gradient(#0000, #000 8px, #000 calc(100% - var(--foot)), #0000); scrollbar-width: thin; scrollbar-color: #7a5a3c transparent; }
 #tidings .roll.more { --foot: 84px; }
-#tidings section + section { margin-top: 38px; }
-#tidings h2 { margin: 0 0 14px; font: 400 26px / 1.1 var(--ui-hand); color: var(--ui-ink); }
-#tidings ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 24px; margin: 0; padding: 0; list-style: none; }
-/* An odd one out is the first, and large. */
-#tidings li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
-#tidings li > div { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px 8px 4px 7px / 7px 4px 8px 5px; background: linear-gradient(#26344c, #131a26); box-shadow: 0 0 0 2.5px var(--ui-edge), 0 4px 10px #0005; }
-#tidings li:first-child:nth-last-child(odd) > div { aspect-ratio: 21 / 9; }
+#tidings header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 26px; }
+/* The other h1 is the logo, which has places of its own on phones. */
+#tidings h1 { position: static; width: auto; transform: none; margin: 0; font: 400 40px / 1.1 var(--ui-hand); color: var(--ui-ink); }
+/* The words beside the pictures, the way to the changes under the words. */
+#tidings section { display: grid; grid-template: auto auto 1fr / minmax(0, 5fr) minmax(0, 6fr); gap: 0 34px; padding: 26px 0 32px; border-top: 2px solid #24171233; }
+#tidings h2 { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; margin: 0 0 14px; font: 400 29px / 1.15 var(--ui-hand); color: var(--ui-ink); }
+#tidings time { font-size: 20px; opacity: 0.72; }
+#tidings ul { grid-column: 1; margin: 0; padding: 0 0 0 20px; }
+#tidings li { margin: 0 0 9px; padding-left: 3px; font: 500 18px / 1.35 Cabin, system-ui, sans-serif; color: var(--ui-ink); text-wrap: pretty; }
+#tidings li::marker { color: #a8431f; }
+#tidings a { justify-self: start; align-self: start; padding: 8px 4px; margin: 0 -4px; font: 600 16px / 1.2 Cabin, system-ui, sans-serif; color: var(--ui-ink); text-underline-offset: 3px; text-decoration: underline 1.5px #24171266; border-radius: 4px; }
+#tidings section > a { grid-area: 3 / 1; margin-left: 16px; }
+#tidings a:hover { text-decoration-color: currentColor; }
+#tidings a:focus-visible { outline: 3px solid #a8431f; outline-offset: 1px; }
+#tidings .shots { grid-area: 2 / 2 / 4 / 3; align-self: start; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#tidings .shots > div { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px 8px 4px 7px / 7px 4px 8px 5px; background: linear-gradient(#26344c, #131a26); box-shadow: 0 0 0 2.5px var(--ui-edge), 0 4px 10px #0005; }
+/* The first is large, and so is a second that would stand alone. */
+#tidings .shots > :first-child, #tidings .shots > :nth-child(2):last-child { grid-column: 1 / -1; }
 #tidings img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#tidings li > p { margin: 11px 2px 0; font: 600 18px / 1.3 Cabin, system-ui, sans-serif; color: var(--ui-ink); text-wrap: balance; }
 /* Without a line: the words alone. */
-#tidings .bare li > div { display: none; }
-#tidings .bare li > p { margin-top: 0; }
+#tidings .bare .shots { display: none; }
+#tidings .bare ul { grid-column: 1 / -1; }
 #tidings > .btn.round { position: fixed; top: var(--t); right: var(--r); }
 
 @media (max-aspect-ratio: 11/10) {
@@ -45,16 +55,27 @@ body:has(#tidings:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   #tidings .note { padding: 28px 22px 22px 34px; border-image-width: 34px 46px 20px 34px; }
   #tidings .roll { padding-right: 32px; }
   #tidings .roll.more { --foot: 44px; }
-  #tidings h2 { margin-bottom: 10px; font-size: 20px; }
-  #tidings ul { gap: 16px; }
-  #tidings li > p { margin-top: 8px; font-size: 16px; }
+  #tidings header { margin-bottom: 14px; }
+  #tidings h1 { font-size: 29px; }
+  #tidings section { gap: 0 22px; padding: 16px 0 20px; }
+  #tidings h2 { margin-bottom: 9px; font-size: 23px; }
+  #tidings time { font-size: 17px; }
+  #tidings li { margin-bottom: 6px; font-size: 16px; line-height: 1.3; }
 }
 @media (max-height: 560px) and (max-width: 720px) {
   #tidings { padding-left: max(14px, env(safe-area-inset-left)); }
 }
-@media (max-width: 620px) and (max-aspect-ratio: 11/10) {
-  #tidings ul { grid-template-columns: minmax(0, 1fr); }
-  #tidings li:first-child:nth-last-child(odd) > div { aspect-ratio: 16 / 9; }
+/* Upright there is no room beside the words. */
+@media (max-width: 700px) and (max-aspect-ratio: 11/10) {
+  #tidings header { margin-bottom: 18px; }
+  #tidings h1 { font-size: 33px; }
+  #tidings section { grid-template: none / minmax(0, 1fr); padding: 20px 0 14px; }
+  #tidings h2 { font-size: 26px; }
+  #tidings ul { padding-left: 17px; }
+  #tidings li { font-size: 17px; }
+  #tidings .shots { grid-area: auto; margin-top: 8px; gap: 9px; }
+  #tidings section > a { grid-area: auto; margin: 6px 0 0 -4px; }
+  #tidings a { padding: 12px 4px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #tidings img { animation: tidings-in 0.35s; }
