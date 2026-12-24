@@ -26,7 +26,7 @@ export const CAMP = 30;
 export const SQUARES = 64;
 
 /** What a player can do with a key, in the order of `first` in the log. tools/giveups.mjs has the same words. */
-export const USES = ['sprint', 'jump', 'act', 'feed', 'grab', 'drop', 'lantern', 'emote', 'map'] as const;
+export const USES = ['sprint', 'jump', 'act', 'feed', 'grab', 'drop', 'lantern', 'emote', 'map', 'move'] as const;
 type Uses = Partial<Record<(typeof USES)[number], boolean | number>>;
 
 const ROLES = ['survivor', 'traitor', 'killer'];
@@ -114,9 +114,9 @@ export class Diary {
   }
 
   /** Every step of the match: the keys that are down. */
-  uses(input: Uses): void {
+  uses(input: Uses & { mx?: number; mz?: number }): void {
     if (!this.on || this.world!.phase !== 'play' || this.people[this.me]?.status !== 'up') return;
-    for (let i = 0; i < USES.length; i++) if (this.first[i] < 0 && input[USES[i]]) this.first[i] = Math.round(this.world!.time);
+    for (let i = 0; i < USES.length; i++) if (this.first[i] < 0 && (USES[i] === 'move' ? input.mx || input.mz : input[USES[i]])) this.first[i] = Math.round(this.world!.time);
   }
 
   /** `host`: runs the match, and `world` is the real one. */

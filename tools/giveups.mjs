@@ -9,7 +9,7 @@ const share = (a, b) => (b ? `${a} of ${b} (${Math.round((a / b) * 100)}%)` : 'n
 const CLOSED = { lost: 'nobody there', blocked: 'their networks do not let them connect', offline: 'not online', full: 'full', old: 'two versions', left: 'the host left' };
 const WHY = (w) => (Object.hasOwn(CLOSED, plain(w)) ? CLOSED[w] : 'no reason given');
 /** The keys in the order of USES in src/diary.ts. */
-const USES = ['run', 'jump', 'strike', 'throw or eat', 'hold on', 'put down', 'lantern', 'emote', 'map'];
+const USES = ['run', 'jump', 'strike', 'throw or eat', 'hold on', 'put down', 'lantern', 'emote', 'map', 'walk'];
 const SCREENS = {
   opening: 'the page was still opening', home: 'first screen', invited: 'came by a link, asked for a name', code: 'typing a code', alone: 'choosing whom to play alone', finding: 'looking for the friend\'s room', room: 'in a room',
   'next one': 'in a room, a match on without them', settings: 'settings', news: 'what is new', loading: 'loading', reading: 'words before the match', pause: 'pause', waiting: 'everybody waits for somebody',
@@ -60,6 +60,9 @@ export function giveUpsOf(visits, matches) {
   const closed = seen.map((v) => v.screens.at(-1));
   for (const [what, k] of count(closed.map((s) => s.what)).slice(0, 14)) out.push(`  ${String(k).padStart(4)}  ${words(what)}, ${seconds(closed.filter((s) => s.what === what).map((s) => s.s))}`);
 
+  const again = visits.map((v) => v.lines.find((l) => l.kind === 'back' && l.last)).filter(Boolean);
+  if (again.length) out.push('', `Came back, and had stopped here the time before (${again.length})`, ...count(again.map((l) => plain(l.last, 24))).slice(0, 10).map(([what, k]) => `  ${String(k).padStart(4)}  ${words(what)}`));
+
   const steps = new Map();
   for (const { screens } of seen) {
     const mine = new Map();
@@ -76,6 +79,14 @@ export function giveUpsOf(visits, matches) {
   if (steps.size) {
     out.push('', 'The tutorial, step by step');
     for (const [what, all] of [...steps].slice(0, 20)) out.push(`  ${what.slice(7).padEnd(9)} ${String(all.length).padStart(4)} came, ${seconds(all.map((m) => m.s))} in the middle, ${all.filter((m) => m.left).length} left there`);
+  }
+
+  // What the hands of those did who left in it: the last sum before they went.
+  const quit = seen.map(({ lines }) => lines.findIndex((l) => l.kind === 'leave' && l.lesson === true)).map((at, i) => at >= 0 && seen[i].lines.slice(at).find((l) => l.kind === 'sum' && Array.isArray(l.first))).filter(Boolean);
+  if (quit.length) {
+    out.push(`  of ${quit.length} who left in it, never touched: ${USES.map((w, i) => [w, quit.filter((l) => num(l.first[i], -1) < 0).length]).filter(([, k]) => k).map(([w, k]) => `${w} ${k}`).join(', ') || 'nothing'}`);
+    const vain = count(quit.flatMap((l) => [...plain(l.vain, 300).matchAll(/([^:|]{1,40}):\d{1,4}/g)].map(([, what]) => what)));
+    if (vain.length) out.push(`  and pressed in vain: ${vain.slice(0, 6).map(([w, k]) => `${w} (${k})`).join('; ')}`);
   }
 
   // One entry for each room somebody opened. A guest finds the host in it, and after a match everybody is back in the same one.
@@ -118,6 +129,8 @@ export function giveUpsOf(visits, matches) {
   if (hands.length) {
     out.push('', `What survivors never tried, ${hands.length} times two minutes and more on their feet`);
     USES.forEach((w, i) => {
+      // Older lines know fewer keys.
+      if (!hands.some((l) => i < l.first.length)) return;
       const used = hands.map((l) => num(l.first[i], -1)).filter((s) => s >= 0);
       out.push(`  ${w.padEnd(13)} never ${share(hands.length - used.length, hands.length)}${used.length ? `, else first after ${clock(middle(used))}` : ''}`);
     });
@@ -138,6 +151,9 @@ export function giveUpsOf(visits, matches) {
       out.push(`  ${String(k).padStart(4)}  ${what}, minute ${Math.floor(middle(those.map((e) => num(e.m))) / 60)}${lying ? `, after ${seconds(those.map((e) => num(e.s)))}, no friend on their feet ${those.filter((e) => e.n === 0).length}` : ''}`);
     }
   }
+  // Friends who stop together: whoever goes first, and who follows within a minute.
+  const together = matches.filter((m) => m.seats.filter((s) => s.person).length > 1).map((m) => leavers(m)).filter((l) => l.length);
+  if (together.length) out.push('', `Matches with friends that somebody left: ${together.length}, others followed within a minute: ${together.filter((l) => l.some((e) => e.who !== l[0].who && e.m - l[0].m < 60)).length}; first to go was ${count(together.map((l) => plain(l[0].state, 12))).map(([w, k]) => `${w} ${k}`).join(', ')}`);
   const tried = matches.flatMap((m) => m.events.filter((e) => e.what === 'tries' && e.way)), up = matches.flatMap(givenUp);
   for (const [way, k] of count(tried.map((e) => plain(e.way, 12))).slice(0, 6)) out.push(...(way === plain(tried[0].way, 12) ? ['', 'Locks tried and given up'] : []), `  ${way.padEnd(9)} ${share(up.filter((e) => plain(e.way, 12) === way).length, k)}`);
   const offers = matches.flatMap((m) => m.events.filter((e) => e.what === 'asked')).length;

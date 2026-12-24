@@ -26,7 +26,7 @@ const KINDS = {
   error: fault, 'console-error': fault, 'console-warn': fault,
   unsent: { status: number }, 'graphics-lost': {}, 'graphics-back': {}, 'mouse-lock-refused': {},
   tab: { hidden: yes },
-  back: { visits: number, matches: number, days: number },
+  back: { last: word, visits: number, matches: number, days: number },
   step: { what: word, ms: number },
   press: { what: word },
   screen: { what: word, people: number },

@@ -177,7 +177,7 @@ const page = (answer, more = {}) => {
   const every = [], sent = [], heard = {};
   const world = {
     window: {}, document: { addEventListener() {}, querySelector: () => null, createElement: () => ({ getContext: () => null }) }, navigator: { userAgent: 'x', ...more }, location: { search: '' }, screen: {}, innerWidth: 1, innerHeight: 1, devicePixelRatio: 1,
-    addEventListener: (what, f) => { heard[what] = f; }, requestAnimationFrame() {}, setTimeout() {}, setInterval: (f, ms) => every.push([f, ms]), console: { error() {}, warn() {} }, performance: { now: () => 1, getEntriesByType: () => [] },
+    localStorage: { kept: {}, getItem(k) { return this.kept[k] ?? null; }, setItem(k, v) { this.kept[k] = v; } }, addEventListener: (what, f) => { heard[what] = f; }, requestAnimationFrame() {}, setTimeout() {}, setInterval: (f, ms) => every.push([f, ms]), console: { error() {}, warn() {} }, performance: { now: () => 1, getEntriesByType: () => [] },
     fetch: (_, { body, signal }) => { sent.push(JSON.parse(body)); return answer(sent.length, signal); }, AbortSignal: { timeout: () => AbortSignal.abort() }, // Time is up at once.
   };
   new Function(...Object.keys(world), readFileSync('public/playlog.js', 'utf8'))(...Object.values(world));
@@ -217,4 +217,6 @@ it('says which picture stands there when it is another one, and which setting wa
   expect(lines.filter((l) => l.kind === 'screen').map((l) => [l.what, l.people])).toEqual([['opening', undefined], ['home', undefined], ['room', 1], ['room', 2], ['results', undefined]]);
   expect(lines.filter((l) => l.kind === 'press').map((l) => l.what)).toEqual(['set-music']);
   expect(JSON.stringify(raw)).not.toMatch(/ABCDE|Anna|0\.3/);
+  // Only the one word stays in the browser for the next time.
+  expect(JSON.parse(p.world.localStorage.kept.visits)).toEqual({ visits: 1, day: expect.any(Number), last: 'results' });
 });

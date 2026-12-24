@@ -68,6 +68,8 @@ it('says when a key was first used, how long somebody lay there, and that they d
   step(20);
   diary.uses({ sprint: true, feed: true });
   diary.uses({ map: true });
+  // Straight to the west: only one of the two is not nothing.
+  diary.uses({ mx: 0, mz: -1 });
   for (const what of ['E fuel can, lock', 'E boat, battery', 'E fuel can, lock']) vain(what);
   me.deal = 1;
   step(0.2);
@@ -83,7 +85,7 @@ it('says when a key was first used, how long somebody lay there, and that they d
   const lines = noted.splice(0).map(([kind, more], i) => ({ t: i, kind, ...more })) as Line[], kept = clean(lines) as Line[];
   expect(kept).toEqual(lines.map((l) => JSON.parse(JSON.stringify(l))));
   const start = Math.round(world.time - 70.6);
-  expect(kept.findLast((l) => l.kind === 'sum')!.first).toEqual(USES.map((k) => (k === 'sprint' ? start + 10 : k === 'feed' || k === 'map' ? start + 30 : -1)));
+  expect(kept.findLast((l) => l.kind === 'sum')!.first).toEqual(USES.map((k) => (k === 'move' ? start + 30 : k === 'sprint' ? start + 10 : k === 'feed' || k === 'map' ? start + 30 : -1)));
   expect(kept.findLast((l) => l.kind === 'sum')!.vain).toBe('E fuel can, lock:2|E boat, battery:1');
   expect(kept.find((l) => l.kind === 'leave')).toMatchObject({ state: 'down', s: 40, n: 0 });
   // Whose hidden role it is stays where it was.
@@ -128,6 +130,20 @@ it('says who fired the musket, who lit a keg, and that the keg hurt somebody', (
   expect(told.find((l) => l[0] === 'lights')).toEqual(['lights', 0, undefined, x, z]);
   expect(told.find((l) => l[0] === 'blast')).toEqual(['blast', -1, undefined, x, z]);
   expect(told.filter((l) => l[0] === 'hurt').map((l) => l.slice(0, 3))).toEqual([['hurt', 0, 'blast'], ['hurt', 1, undefined]]);
+});
+
+it('says what those who left the tutorial never touched, where people stopped before they came back, and who went together', () => {
+  const never = [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1], match = { t: 5, kind: 'match', id: 'abc', players: 5, people: 2 };
+  const visits = visitsOf([
+    visit('aaaaaa', [{ t: 0, kind: 'back', visits: 1, last: 'lesson boat' }, screen(1, 'lesson walk'), { t: 9, kind: 'leave', state: 'playing', lesson: true }, { t: 9, kind: 'sum', who: 0, first: never, vain: 'E nothing:4' }]),
+    visit('bbbbbb', [screen(1, 'up'), { ...match, me: 0, host: true }, { t: 100, kind: 'leave', m: 95, state: 'down', n: 0 }]),
+    visit('cccccc', [screen(1, 'up'), { ...match, me: 1 }, { t: 110, kind: 'leave', m: 105, state: 'dead', n: 0 }]),
+  ]);
+  const text = giveUpsOf(visits, matchesOf(visits));
+  expect(text).toMatch(/of 1 who left in it, never touched: run 1, .*walk 1/);
+  expect(text).toMatch(/and pressed in vain: E nothing \(1\)/);
+  expect(text).toMatch(/Came back.*\(1\)\n +1 {2}tutorial, boat/);
+  expect(text).toMatch(/Matches with friends that somebody left: 1, others followed within a minute: 1; first to go was down 1/);
 });
 
 it('is not led astray by what a stranger sends', () => {

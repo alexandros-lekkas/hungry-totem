@@ -41,7 +41,8 @@
   // Been here before? Three small numbers in this browser, which it counts itself. Nothing in them says who it is.
   const kept = safe(() => JSON.parse(localStorage.getItem('visits') ?? '{}'), {});
   const today = Math.floor(Date.now() / 864e5);
-  log('back', { visits: +kept.visits || 0, matches: +kept.matches || 0, days: kept.day ? Math.max(0, today - kept.day) : undefined });
+  log('back', { last: kept.last, visits: +kept.visits || 0, matches: +kept.matches || 0, days: kept.day ? Math.max(0, today - kept.day) : undefined });
+  // `last`: which picture stood there when the page was left, in the words of src/where.ts.
   const keep = (more) => safe(() => localStorage.setItem('visits', JSON.stringify(Object.assign(kept, more))));
   keep({ visits: (+kept.visits || 0) + 1, day: today });
 
@@ -60,6 +61,7 @@
     const { what, people } = safe(() => game().where, { what: 'opening' });
     if (there === (there = `${what} ${people}`)) return;
     log('screen', { what, people });
+    keep({ last: what });
   };
   // Which button of the menus, by its own name in the page.
   addEventListener('click', (e) => {

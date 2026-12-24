@@ -126,6 +126,12 @@ try {
   await fresh.page.waitForTimeout(6000);
   if (args.includes('--out')) await fresh.page.screenshot({ path: join(out, 'fresh.png') });
   await fresh.page.close({ runBeforeUnload: true });
+  // And comes back a little later.
+  const later = await fresh.context.newPage();
+  await later.goto(`${site}/?test`);
+  await later.waitForFunction(() => window.game);
+  await later.waitForTimeout(5000);
+  await later.close({ runBeforeUnload: true });
   // Somebody with a page from before.
   const old = await fetch(`${site}/log`, { method: 'POST', headers: { origin: site, 'content-type': 'text/plain;charset=UTF-8', 'user-agent': 'Mozilla/5.0 Old/1' }, body: JSON.stringify({ id: 'oldpage1', n: 0, lines: [{ t: 0, kind: 'device', browser: 'Old/1', card: 'Old card', window: [3, 4] }, { t: 5, kind: 'speed', phase: 'play', fps: 50, mid: 20, draw: { sharp: 1 } }] }) }).then((r) => r.status);
   say(old === 204, 'a page of the old kind is still taken');
@@ -148,7 +154,8 @@ try {
   say(!!guestId && !store.some((l) => l.id === guestId && l.kind === 'whole'), 'the friend’s page never wrote who everybody was');
   say(!logs('visits').stdout.includes('SwiftShader') && logs('visits').stdout.includes('Old card'), 'our own browsers are kept apart');
   const gave = logs('giveups', '--tests');
-  say(/tutorial, \w+, \d+ s/.test(gave.stdout) && /saw the menu +3 of 3/.test(gave.stdout), 'it says that somebody new gave up in the tutorial', gave.stderr.slice(0, 400));
+  say(/tutorial, \w+, \d+ s/.test(gave.stdout) && /saw the menu +4 of 4/.test(gave.stdout), 'it says that somebody new gave up in the tutorial', gave.stderr.slice(0, 400));
+  say(/Came back.*\(1\)\n +1 {2}tutorial, \w+/.test(gave.stdout), 'that they came back, and where they had stopped');
   say(/friends came: 1 of 1/.test(gave.stdout), 'and that a friend came into the room');
   console.log(`\n${gave.stdout}\n${store.filter((l) => l.kind === 'screen').map((l) => `${l.id.slice(-4)} ${l.t} ${l.what} ${l.people ?? ''}`).join('\n')}`);
   console.log(`\n${stories[0]}\n${stories[1]}\n${logs('week', '--tests').stdout}\n${logs('visits', '--tests').stdout}`);
