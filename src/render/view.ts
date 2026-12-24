@@ -191,6 +191,12 @@ export class View {
     sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]);
     this.fit = new Fit(this.renderer, this.moon, this.post, canvas);
     this.resize();
+    canvas.addEventListener('webglcontextlost', () => this.land.forget());
+    canvas.addEventListener('webglcontextrestored', () => {
+      // Also what was painted while there was no card.
+      this.land.forget();
+      if (this.built) void this.land.paint(this.renderer);
+    });
     addEventListener('resize', () => this.resize());
   }
 

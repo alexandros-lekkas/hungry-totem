@@ -99,6 +99,14 @@ export class Pictures {
     return (this.painting = this.painting.catch(() => undefined).then(() => this.paintAll(renderer, kinds, shape, materialOf)));
   }
   private painting: Promise<void> = Promise.resolve();
+  /** The card has lost its memory, and the pictures with it. Until they are painted again whoever asks `has` draws the real thing. */
+  forget(): void {
+    this.cells = new Map();
+    this.blank = true;
+    this.lost++;
+  }
+  private blank = true;
+  private lost = 0;
   /** Which of the two sheets is painted, and the paints. Kept: the card takes most of a second to get them ready. */
   private side = { value: 0 };
   private bakes = new Map<THREE.Material, THREE.Material>();
@@ -119,8 +127,8 @@ export class Pictures {
       m.customProgramCacheKey = () => `bake ${from.customProgramCacheKey()}`;
       return m;
     };
-    const first = !this.sheets.length;
-    if (first) this.sheets = [0, 1].map(() => new THREE.WebGLRenderTarget(WIDE * scale, HIGH * scale, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 }));
+    const { lost } = this;
+    if (!this.sheets.length) this.sheets = [0, 1].map(() => new THREE.WebGLRenderTarget(WIDE * scale, HIGH * scale, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 1 }));
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera();
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>();
@@ -135,6 +143,8 @@ export class Pictures {
       mesh.geometry = shape(kind);
       await ahead(renderer, scene, camera, this.sheets[0]);
     }
+    // Lost meanwhile: whoever comes next in the line clears the sheets and paints them all.
+    if (lost !== this.lost) return;
     // Between two kinds the page draws its own picture, so everything is put back each time.
     const clear = new THREE.Color();
     let [alpha, auto, before] = [0, true, null as THREE.WebGLRenderTarget | null];
@@ -151,16 +161,18 @@ export class Pictures {
       renderer.setClearColor(clear, alpha);
     };
     begin();
-    if (first) for (const [i, sheet] of this.sheets.entries()) {
+    if (this.blank) for (const [i, sheet] of this.sheets.entries()) {
       renderer.setRenderTarget(sheet);
       // What shows between leaves when a picture gets small: dark green, facing up.
       renderer.setClearColor(i ? new THREE.Color(0.5, 1, 0.5) : new THREE.Color(0.18, 0.24, 0.14), 0);
       renderer.clear();
     }
     end();
+    this.blank = false;
     const cells = new Map(this.cells);
     for (const kind of fresh) {
       await rest();
+      if (lost !== this.lost) return;
       begin();
       const size = KINDS[kind]!;
       const [x, y] = PLACE.get(kind)!;

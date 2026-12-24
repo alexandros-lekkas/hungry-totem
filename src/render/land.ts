@@ -565,6 +565,11 @@ export class Land {
     const made = [...shapes.keys()].filter((key) => key.endsWith('false')).map((key) => key.slice(0, -5) as DecorKind);
     return this.pictures.paint(renderer, made, (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
   }
+  /** The card has lost its memory. */
+  forget(): void {
+    this.pictures.forget();
+    this.seen.x = 1e9;
+  }
   /** Makes the pictures that stand for far trees and rocks, of each kind once. */
   async paint(renderer: THREE.WebGLRenderer): Promise<void> {
     await this.pictures.paint(renderer, new Set([...DECOR.map((o) => o.kind), ...(PLAIN ? [] : ['giant' as DecorKind])]), (kind) => shapeOf(kind, false), (kind) => SCENERY[kind].material ?? surface);
