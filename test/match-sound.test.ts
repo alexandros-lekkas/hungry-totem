@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Sound } from '../src/audio';
 import { Foley } from '../src/audio/foley';
 import { Gait } from '../src/audio/gait';
@@ -46,3 +46,21 @@ it('lets a landing fade with the jumps it belongs to', () => {
   expect(gait.again(4)).toBeLessThan(0.5);
   expect(gait.again(9)).toBe(1);
 });
+
+it('leaves no chase playing behind a match that was called off', () => {
+  const { world } = started(2, 3);
+  const said: string[] = [];
+  const band = { mood: { place: 'match', near: 1, hot: 1 }, busy: false, loud: () => undefined, end: () => { said.push('tune'); }, update: () => undefined };
+  const score = { band, stop: () => { band.mood = { place: 'silent', near: 0, hot: 0 }; } };
+  const mix = { now: 60, live: true, ctx: new (class OfflineAudioContext {})() };
+  vi.stubGlobal('OfflineAudioContext', mix.ctx.constructor);
+  const sound: Sound = Object.assign(Object.create(Sound.prototype), { world, me: 0, mix, score, stings: [], evening: [], overAt: -1, missed: 0 });
+  sound.play('off');
+  expect(band.mood.hot).toBe(0);
+  // Then what plays behind any results. Nobody won or lost, so nothing says so.
+  mix.now += 2;
+  sound.idle();
+  expect(band.mood.place).toBe('menu');
+  expect(said).toEqual([]);
+  vi.unstubAllGlobals();
+}, 30_000);

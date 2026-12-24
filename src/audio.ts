@@ -111,7 +111,7 @@ export class Sound {
   /** When a part was last taken out of the boat, and when you last came back from the dead. */
   private robbedAt = -9;
   private roseAt = -9;
-  private late?: { how: 'win' | 'lose'; at: number };
+  private late?: { how: 'win' | 'lose' | 'off'; at: number };
   /** Who carries what, and since when. */
   private carried: { what: number; at: number }[] = [];
   private hidden = -1;
@@ -403,11 +403,12 @@ export class Sound {
     this.sting(what, 0, 'ui');
   }
 
-  play(name: SoundName | 'win' | 'lose', e?: Vec2): void {
+  /** 'off': it was called off. The match falls silent like any other, but there is no tune to tell how it went. */
+  play(name: SoundName | 'win' | 'lose' | 'off', e?: Vec2): void {
     const { mix, world } = this;
     // It ended while the sound was off: its last tune is still owed.
-    if (!mix?.live) { if (name === 'win' || name === 'lose') this.late = { how: name, at: performance.now() }; return; }
-    if (name === 'win' || name === 'lose') {
+    if (!mix?.live) { if (name === 'win' || name === 'lose' || name === 'off') this.late = { how: name, at: performance.now() }; return; }
+    if (name === 'win' || name === 'lose' || name === 'off') {
       this.late = undefined;
       this.overAt = mix.now;
       this.score.stop();
@@ -416,7 +417,7 @@ export class Sound {
       for (const v of this.stings.splice(0)) v.stop(0.15);
       const role = world?.players[this.me].role;
       this.score.band.loud(1, 0.1);
-      this.score.band.end(name === 'lose' ? 'killed' : role === 'killer' ? 'hunter' : role === 'traitor' ? 'traitor' : 'escaped');
+      if (name !== 'off') this.score.band.end(name === 'lose' ? 'killed' : role === 'killer' ? 'hunter' : role === 'traitor' ? 'traitor' : 'escaped');
       return;
     }
     if (!e || !world) return;

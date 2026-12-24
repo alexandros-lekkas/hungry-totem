@@ -424,7 +424,7 @@ function finish(): void {
   const won = showResults(session.world, session.me, stage.spots(), hud.ending);
   $('again').hidden = !!lobby && !lobby.hosting;
   $('hold2').hidden = !$('again').hidden;
-  if (won !== undefined) sound.play(won ? 'win' : 'lose');
+  sound.play(won === undefined ? 'off' : won ? 'win' : 'lose');
   // Called off: nobody won, so there is nothing to tell.
   if (won === undefined) return void reel.offer();
   // Without it the ending is what it was.
