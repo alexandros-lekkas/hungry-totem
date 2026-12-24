@@ -113,6 +113,41 @@ THREE.ShaderChunk.lights_fragment_end = `
   #endif
 ` + THREE.ShaderChunk.lights_fragment_end;
 
+// Weak machines: the same light with fewer sums. Highlights keep their shape with one square root instead of five, light from
+// all round loses the same small part everywhere, and the moon's shadow is looked at once a pixel, which the card blends out of four.
+if (PLAIN) {
+  const cut = (chunk: keyof typeof THREE.ShaderChunk, from: RegExp, to: string) => {
+    if (!from.test(THREE.ShaderChunk[chunk])) throw new Error(`Three.js changed ${chunk}`);
+    THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(from, (all, head) => (typeof head === 'string' ? head : '') + to.replace('$&', () => all));
+  };
+  cut('lights_physical_pars_fragment', /vec3 specularBRDF = BRDF_GGX\( directLight[\s\S]*?reflectedLight\.directDiffuse \+= irradiance \* diffuseBRDF \* \( 1\.0 - F \);/, `
+    float toEye = dot(geometryNormal, geometryViewDir), toLight = dot(geometryNormal, directLight.direction);
+    float alike = 2.0 + 2.0 * dot(geometryViewDir, directLight.direction);
+    float a = pow2(max(material.roughness, 0.045));
+    float lobe = min(pow2(max(toLight + toEye, 0.0)) / max(alike, 1e-4), 1.0) * (a * a - 1.0) + 1.0;
+    float graze = 1.0 - 0.5 * sqrt(max(alike, 0.0));
+    toEye = saturate(toEye);
+    toLight = saturate(toLight);
+    vec3 shows = mix(material.specularColorBlended, vec3(material.specularF90), pow4(graze) * graze);
+    reflectedLight.directSpecular += toLight * directLight.color * min(shows * (0.5 * RECIPROCAL_PI * a * a / (lobe * lobe * max(mix(2.0 * toLight * toEye, toLight + toEye, a), 1e-4))), vec3(4.0));
+    reflectedLight.directDiffuse += irradiance * RECIPROCAL_PI * (1.0 - shows) * material.diffuseContribution;`);
+  cut('lights_fragment_begin', /#ifdef STANDARD\s+float dotNVms[\s\S]*?#endif\s*#endif/, '');
+  // Light from all round: a small part is mirrored, more where a surface turns away and where it is smooth. In numbers fitted to the long sums (off by 0.03 at most).
+  cut('lights_fragment_end', /RE_IndirectDiffuse\([^;]*;/, `#ifdef STANDARD
+      float smoothness = 1.0 - material.roughness;
+      vec3 mirrored = min(0.04, 0.013 + 0.053 * smoothness) + (0.06 + 0.6 * smoothness * smoothness) * pow4(1.0 - saturate(dot(geometryNormal, geometryViewDir))) + 0.85 * (material.specularColorBlended - 0.04);
+      irradiance *= RECIPROCAL_PI;
+      reflectedLight.indirectDiffuse += irradiance * (1.0 - mirrored) * material.diffuseContribution;
+      reflectedLight.indirectSpecular += irradiance * mirrored;
+    #else
+      $&
+    #endif`);
+  THREE.ShaderChunk.lights_fragment_end = THREE.ShaderChunk.lights_fragment_end.replace('#if defined( RE_IndirectSpecular )', '#if defined( RE_IndirectSpecular ) && !defined( STANDARD )');
+  cut('lights_fragment_begin', /vec3 radianceNormal = geometryNormal;/, '');
+  cut('lights_fragment_begin', /vec3 radiance = getIndirectLightRadiance\([^;]*;/, 'vec3 radiance = vec3( 0.0 );');
+  cut('shadowmap_pars_fragment', /vec2 texelSize = vec2\( 1\.0 \) \/ shadowMapSize;\s*vec2 radius[\s\S]*?\) \* 0\.2;/, 'shadow = texture( shadowMap, shadowCoord.xyz );');
+}
+
 /**
  * Night grade, used straight in materials on phones and in the last pass elsewhere. Squeezes bright light
  * without changing its hue, so a face beside a lantern stays a face.
