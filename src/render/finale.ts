@@ -7,7 +7,7 @@
 import { rowedOff } from '../sim/twists';
 import * as THREE from 'three';
 import { calledOff, didWin, type Player, type World } from '../sim/game';
-import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, landHeight, pierPoint, walled } from '../sim/island';
+import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, gapTo, landHeight, pierPoint, solidsAt, walled } from '../sim/island';
 import { Pose } from '../sim/move';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import { FLARE } from '../sim/weight';
@@ -59,6 +59,10 @@ const STACK: Place[] = [[0.95, 1.35, 0], [1.05, 1.2, 0.85], [1.6, -0.5, 1.75], [
 /** Called off: everybody stands there alive, he among them. */
 const LINE: Place[] = [[1.25, 0.7, 0], [-1.25, 0.7, 0], [2.3, 0.3, 0], [-2.3, 0.3, 0], [3.2, -0.2, 0], [-3.2, -0.2, 0], [4.1, -0.7, 0], [-4.1, -0.7, 0]];
 const HUDDLE: Place[] = [[0.75, 1.5, 0], [-0.75, 1.5, 0], [1.3, 0.3, 0], [-1.3, 0.3, 0], [1.5, -1.1, 0], [-1.5, -1.1, 0], [0.6, -2.2, 0], [-0.6, -2.2, 0]];
+/** Where else ghosts may float when a wall or a trunk stands before some of those places. */
+const spare = (rights: number[], nears: number[], ups: number[]): Place[] => ups.flatMap((up) => rights.flatMap((right) => nears.flatMap((near): Place[] => [[right, near, up], [-right, near, up]])));
+const MORE = spare([1.6, 2.6, 3.6, 4.6], [0.3, -0.8], [0, 0.95, 1.6]);
+const HIGHER = spare([1, 1.6, 2.3], [1.2, -0.5, -1.4], [0, 0.9, 1.75, 2.6]);
 /** How far from the killer the camera ends up. */
 const AWAY = 5.6;
 /** When the totem takes somebody out of the boat, once the camera is there to see it, how long it holds them up, and how long they fly. */
@@ -67,6 +71,9 @@ const HELD = 0.65;
 const FLIGHT = 0.8;
 /** Where it comes up for them, behind the stern. */
 const MAW = -5.3;
+
+/** How far the leaves of each plant hang out to the side, m. */
+const LEAVES: Record<string, number> = { thick: 1.8, blades: 1.35, fern: 1.35, flower: 1.2, bush: 1.1, reeds: 0.7 };
 
 interface Part {
   p: Player;
@@ -82,7 +89,7 @@ interface Part {
   leap: { t: number; long: number; high: number; x: number; y: number; z: number };
   since: number;
   until: number;
-  /** Ghosts float this high. */
+  /** Round the killer: how high ghosts float there, from the sea. */
   up: number;
   /** Sat in the boat and was a ghost when it left: the totem has them out of it again. */
   owes: boolean;
@@ -292,43 +299,22 @@ export class Finale {
     const [cx, cz] = [this.from.at.x - p.x, this.from.at.z - p.z];
     // Through his own eyes: out in front of him, and round.
     const now = hypot(cx, cz) < 1.5 ? p.yaw : atan2(cx, cz);
-    let best = -1e9;
-    for (let i = 0; i < 24; i++) {
-      const a = now + (i / 24) * Math.PI * 2;
-      // The shortest swing of the camera, where nothing stands in the way.
-      const score = this.open(p, a, props) - (hypot(cx, cz) < 13 ? Math.abs(turnBy(now, a)) * 1.3 : 0);
-      if (score > best) [best, this.side] = [score, a];
+    const traitor = !this.off && rest.some((a) => a.p.role === 'traitor');
+    const many = rest.length - 1 - +traitor;
+    // The shortest swing of the camera, where nothing stands in the way.
+    const ways = Array.from({ length: 24 }, (_, i) => now + (i / 24) * Math.PI * 2)
+      .map((a) => ({ a, score: this.open(p, a, props) - (hypot(cx, cz) < 13 ? Math.abs(turnBy(now, a)) * 1.3 : 0) })).sort((q, r) => r.score - q.score);
+    // And where everybody can be seen. Hidden people only make it worse, so the first that beats all the rest will do.
+    let found = this.places(p, ways[0].a, props, traitor, many);
+    let best = ways[0].score - found.lost * 9;
+    this.side = ways[0].a;
+    for (const { a, score } of ways.slice(1)) {
+      if (score <= best) break;
+      const other = this.places(p, a, props, traitor, many);
+      if (score - other.lost * 9 > best) [best, this.side, found] = [score - other.lost * 9, a, other];
     }
-    const [s, c] = [sin(this.side), cos(this.side)];
-    // To the right as the camera sees it, and towards it.
-    const spot = (right: number, near: number) => ({ x: p.x + c * right + s * near, z: p.z - s * right + c * near });
+    const { sold, free, spot } = found;
     let n = 0;
-    const tall = innerWidth < innerHeight;
-    const across = ([right, near]: readonly number[]) => (right * AWAY) / (AWAY - near);
-    // The traitor stands beside him, not in a log.
-    const beside: Place[] = tall ? [[-1.1, 0.7, 0], [-1.25, 0, 0], [-0.95, 1.4, 0]] : [[-1.4, 0.45, 0], [-1.7, -0.2, 0], [-1.3, 1.2, 0], [-2.2, 0.3, 0]];
-    const wood = [...props, ...SOLIDS.filter((o) => o.y1 > p.y + 0.15 && o.y0 < p.y + 1.5 && hypot(o.hx, o.hz) < 3)];
-    const sold = beside.find((b) => { const q = spot(b[0], b[1]); return !wood.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1); }) ?? beside[0];
-    const taken: Place[] = !this.off && rest.some((a) => a.p.role === 'traitor') ? [sold] : [];
-    const places = this.off ? (tall ? HUDDLE : LINE) : tall ? STACK : ROUND;
-    // Nobody in the fire or behind it, in a log, or behind somebody else.
-    const free = places.filter((r) => {
-      const [right, near, up] = r;
-      const q = spot(right, near);
-      const [dx, dz] = [CAMP.x - q.x, CAMP.z - q.z];
-      const along = dx * s + dz * c;
-      // From there to the camera, which stands in the middle.
-      const aside = dx * c - dz * s + (right * along) / (AWAY - near);
-      // In a narrow window you may float in front of it: that place is the only one where you are easy to find.
-      if (up < 0.8 && along > (tall && near > 1 ? 0.2 : -1.6) && along < AWAY && Math.abs(aside) < 1.35 || up < 0.8 && hypot(dx, dz) < 1.5) return false;
-      const y = landHeight(q.x, q.z) + up;
-      if (SOLIDS.some((o) => o.y1 > y + 0.15 && o.y0 < y + 1.5 && hypot(o.x - q.x, o.z - q.z) < max(o.r, o.hx, o.hz) + 0.3)) return false;
-      if (up < 0.8 && props.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1)) return false;
-      if (taken.some((o) => Math.abs(across(o) - across(r)) < 0.88 && Math.abs(o[2] - up) < (tall ? 1.5 : 1.1))) return false;
-      taken.push(r);
-      return true;
-    });
-    free.push(...places.filter((r) => !free.includes(r)));
     // You first: the place in front is the easiest to find.
     rest.sort((a, b) => +(b.p.id === me) - +(a.p.id === me));
     for (const a of rest) {
@@ -346,12 +332,102 @@ export class Finale {
       a.p.status = this.off ? 'up' : 'ghost';
       a.how = this.off ? 'walk' : 'drift';
       a.pace = this.off ? 2.2 : 1.5;
-      a.up = up;
       a.wait = 0.3 * n;
-      a.path = [spot(right, near)];
+      const goal = spot(right, near);
+      a.path = [goal];
+      a.up = this.level(p, goal) + up;
       if (a.p.id !== me || hypot(a.p.x - p.x, a.p.z - p.z) > 6) this.set(a, spot(right * 1.7, near - 3.4));
     }
   }
+
+  /** The ground under somebody beside the killer, or in the air where it falls away. */
+  private level(p: Player, at: { x: number; z: number }): number { return max(floorAt(at.x, at.z, p.y + 0.3, 0.3).y, landHeight(at.x, at.z), p.y - 0.6); }
+
+  /** Can the camera at the end see somebody who stands here? Not through walls, trunks, loose things and hills. */
+  private sees(eye: THREE.Vector3, at: { x: number; z: number }, y: number, props: World['props']): boolean {
+    const [dx, dz] = [at.x - eye.x, at.z - eye.z];
+    const far = hypot(dx, dz);
+    // The head from both ends of the camera's sway, then a little to both sides of it, and the middle.
+    for (const [sway, aside, up] of [[-0.3, 0, 1.05], [0.3, 0, 1.05], [0, -0.2, 1.05], [0, 0.2, 1.05], [0, -0.15, 0.5], [0, 0.15, 0.5]]) for (let d = 0.3; d < far - 0.2; d += 0.2) {
+      const k = d / far;
+      const off = sway * (1 - k) + aside * k;
+      const [x, z, h] = [eye.x + dx * k + (dz / far) * off, eye.z + dz * k - (dx / far) * off, eye.y + (y + up - eye.y) * k];
+      if (landHeight(x, z) > h) return false;
+      // The roots of a big tree are wider than what stops you.
+      if (solidsAt(x, z).some((o) => !o.thin && h > o.y0 && h < o.y1 && gapTo(o, x, z) < (o.r > 0.5 && o.y1 - o.y0 > 4 ? 0.45 : 0.05))) return false;
+      if (props.some((o) => Math.abs(o.y - h) < 0.45 && hypot(o.x - x, o.z - z) < 0.45)) return false;
+    }
+    return true;
+  }
+
+  /** Who could stand where, seen from this side, and how many would be hidden. */
+  private places(p: Player, side: number, props: World['props'], traitor: boolean, many: number): { sold: Place; free: Place[]; lost: number; spot: (right: number, near: number) => { x: number; z: number } } {
+    const [s, c] = [sin(side), cos(side)];
+    // To the right as the camera sees it, and towards it.
+    const spot = (right: number, near: number) => ({ x: p.x + c * right + s * near, z: p.z - s * right + c * near });
+    const eye = new THREE.Vector3(p.x + s * AWAY, 0, p.z + c * AWAY);
+    eye.y = max(landHeight(eye.x, eye.z) + 0.6, p.y + 1.3);
+    const tall = innerWidth < innerHeight;
+    const across = ([right, near]: readonly number[]) => (right * AWAY) / (AWAY - near);
+    // The traitor stands beside him, not in a log.
+    const beside: Place[] = tall ? [[-1.1, 0.7, 0], [-1.25, 0, 0], [-0.95, 1.4, 0], [1.1, 0.7, 0]] : [[-1.4, 0.45, 0], [-1.7, -0.2, 0], [-1.3, 1.2, 0], [-2.2, 0.3, 0], [1.5, 0.4, 0]];
+    const wood = [...props, ...SOLIDS.filter((o) => o.y1 > p.y + 0.15 && o.y0 < p.y + 1.5 && hypot(o.hx, o.hz) < 3 && hypot(o.x - p.x, o.z - p.z) < 6)];
+    const walks = (q: { x: number; z: number }) => Math.abs(floorAt(q.x, q.z, p.y + 0.3, 0.3).y - p.y) < 0.9;
+    const stands = traitor ? beside.find((b) => { const q = spot(b[0], b[1]); return walks(q) && !wood.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1) && this.sees(eye, q, floorAt(q.x, q.z, p.y + 0.3, 0.3).y, props); }) : undefined;
+    const sold = stands ?? beside[0];
+    const taken: Place[] = traitor ? [sold] : [];
+    const places = this.off ? (tall ? HUDDLE : LINE) : tall ? STACK : ROUND;
+    const near = SOLIDS.filter((o) => hypot(o.x - p.x, o.z - p.z) < 7 + max(o.r, o.hx, o.hz));
+    // Nobody in the fire or behind it, in a log, or behind anything or anybody else.
+    const fits = (r: Place, room: number): boolean => {
+      const [right, toward, up] = r;
+      if (taken.some((o) => Math.abs(across(o) - across(r)) < 0.88 * room && Math.abs(o[2] - up) < (tall ? 1.5 : 1.1) * room)) return false;
+      const q = spot(right, toward);
+      const [dx, dz] = [CAMP.x - q.x, CAMP.z - q.z];
+      const along = dx * s + dz * c;
+      // From there to the camera, which stands in the middle.
+      const aside = dx * c - dz * s + (right * along) / (AWAY - toward);
+      // In a narrow window you may float in front of it: that place is the only one where you are easy to find.
+      if (up < 0.8 && along > (tall && toward > 1 ? 0.2 : -1.6) && along < AWAY && Math.abs(aside) < 1.35 || up < 0.8 && hypot(dx, dz) < 1.5) return false;
+      const floor = this.off ? floorAt(q.x, q.z, p.y + 0.3, 0.3).y : this.level(p, q);
+      if (this.off ? !walks(q) : floor > p.y + 1.2) return false;
+      const y = floor + up;
+      if (near.some((o) => o.y1 > y + 0.15 && o.y0 < y + 1.5 && gapTo(o, q.x, q.z) < 0.3)) return false;
+      if (up < 0.8 && props.some((o) => hypot(o.x - q.x, o.z - q.z) < 1.1)) return false;
+      return this.sees(eye, q, y, props);
+    };
+    const free: Place[] = [];
+    // Where there is little room they stand closer together, rather than behind a wall.
+    for (const room of [1, 0.6]) for (const r of this.off ? places : [...places, ...(tall ? HIGHER : MORE)]) {
+      if (free.length >= many) break;
+      if (free.includes(r) || !fits(r, room)) continue;
+      taken.push(r);
+      free.push(r);
+    }
+    const lost = many - free.length + +(traitor && !stands) + (this.sees(eye, p, p.y + 0.9, props) ? 0 : 5);
+    free.push(...places.filter((r) => !free.includes(r)));
+    return { sold, free, lost, spot };
+  }
+
+  /** 0 to 1: how far a plant that stands here has made way. No leaf hangs between the camera and anybody round the killer. */
+  clears(x: number, z: number, kind: string, scale: number): number {
+    const wide = LEAVES[kind];
+    if (!this.on || this.boats || !wide) return 0;
+    const { focus, side } = this;
+    const [dx, dz] = [focus.x + sin(side) * AWAY - x, focus.z + cos(side) * AWAY - z];
+    if (dx * dx + dz * dz > 150) return 0;
+    const free = this.cast.some((a) => {
+      const goal = a.path.at(-1) ?? a.p;
+      const [gx, gz] = [goal.x - x, goal.z - z];
+      // The nearest point of the line from the camera to them.
+      const [lx, lz] = [gx - dx, gz - dz];
+      const k = min(1, max(0, -(dx * lx + dz * lz) / (lx * lx + lz * lz)));
+      return hypot(dx + lx * k, dz + lz * k) < wide * scale * 0.8 + (a.p.role === 'killer' ? 0.5 : 0.3);
+    });
+    return free ? this.cleared : 0;
+  }
+  /** The plants sink away while the camera is on its way. */
+  get cleared(): number { return !this.on || this.boats ? 0 : this.far ? 1 : smooth(this.t / 0.8); }
 
   private set(a: Part, at: { x: number; z: number }): void {
     Object.assign(a.p, at, { y: landHeight(at.x, at.z), yaw: this.side, aim: this.side });
@@ -465,7 +541,7 @@ export class Finale {
     }
     p.aim = p.yaw;
     const top = alongPier(p);
-    const floor = a.how === 'drift' && this.boats ? PIER_SIZE.top : a.how === 'drift' ? landHeight(p.x, p.z) + a.up : floorAt(p.x, p.z, p.y, 0.3).y;
+    const floor = a.how === 'drift' && this.boats ? PIER_SIZE.top : a.how === 'drift' ? max(landHeight(p.x, p.z), a.up) : floorAt(p.x, p.z, p.y, 0.3).y;
     p.y = this.boats && top.out > 0.6 && Math.abs(top.side) < PIER_SIZE.halfWidth ? PIER_SIZE.top : p.y + (max(floor, -0.4) - p.y) * ease(20, dt);
   }
 

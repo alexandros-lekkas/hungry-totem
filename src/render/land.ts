@@ -175,6 +175,8 @@ const SMALL: Kind[] = ['fern', 'flower', 'reeds', 'stump', 'blades', 'thick'];
 /** From here on the simpler shape does. */
 const nearOf = (kind: Kind) => (PLAIN ? (SMALL.includes(kind) ? 0 : 9) : kind === 'blades' ? 8 : kind === 'fern' || kind === 'flower' ? 9 : SMALL.includes(kind) ? 13 : kind === 'jungle' || kind === 'giant' ? 17 : 21);
 const wideOf = (kind: Kind) => (SCENERY[kind].big ? 16 : 7);
+/** Plants that stand before the last picture make way: how far they have come, 0 to 1, and each of them. */
+export interface Way { cleared: number; clears(x: number, z: number, kind: string, scale: number): number }
 /** All of one kind. Only what is near and in front of the camera is drawn. */
 class Crowd {
   readonly meshes: THREE.InstancedMesh[] = [];
@@ -245,7 +247,7 @@ class Crowd {
     }
   }
 
-  update(x: number, z: number, dx: number, dz: number, pictures: Pictures): void {
+  update(x: number, z: number, dx: number, dz: number, pictures: Pictures, way?: Way): void {
     const counts = [0, 0, 0];
     const first = [110, 110, 110];
     this.nearest = 1e9;
@@ -272,6 +274,8 @@ class Crowd {
       // Things just behind still throw shadows into view.
       const ahead = ox * dx + oz * dz;
       if (d > 24 && ahead + wide < d * (PLAIN ? 0.33 : 0.42)) continue;
+      const stays = way?.cleared ? 1 - way.clears(o.x, o.z, this.kind, o.scale) : 1;
+      if (stays <= 0) continue;
       this.nearest = Math.min(this.nearest, d);
       const level = this.few ? 0 : d > 55 * near && meshes[2] ? 2 : d > this.close ? 1 : 0;
       if (painted && d > (PLAIN ? 33 : 55) * near) { pictures.add(this.kind as DecorKind, o.turn, matrices, i * 16); continue; }
@@ -281,7 +285,7 @@ class Crowd {
       for (let k = 0; k < 16; k++) array[to + k] = matrices[i * 16 + k];
       // Sinks away at the end of its reach instead of popping up.
       const left = (reach - d) / (reach * 0.2);
-      if (left < 1) for (let k = 0; k < 12; k++) array[to + k] *= left;
+      if (left < 1 || stays < 1) for (let k = 0; k < 12; k++) array[to + k] *= Math.min(1, left) * stays;
     }
     this.meshes.forEach((m, level) => {
       m.count = counts[level];
@@ -461,7 +465,7 @@ export class Land {
   private grass = new Grass();
   private soil?: Quilt;
   private pictures = new Pictures();
-  private seen = { x: 1e9, z: 0, a: 9, v: 0 };
+  private seen = { x: 1e9, z: 0, a: 9, v: 0, cleared: 0 };
   private lava?: THREE.Mesh;
   private fires?: Fires;
 
@@ -539,7 +543,7 @@ export class Land {
     this.seen.x = 1e9;
   }
 
-  update(camera: THREE.Camera, focus: { x: number; z: number }, time: number): void {
+  update(camera: THREE.Camera, focus: { x: number; z: number }, time: number, finale?: Way): void {
     if (this.fires) this.fires.mesh.material.uniforms.time.value = time;
     if (this.lava) (this.lava.material as THREE.ShaderMaterial).uniforms.time.value = time;
     WIND.value = time;
@@ -555,10 +559,10 @@ export class Land {
       const d = Math.max(Math.abs((box.min.x + box.max.x) / 2 - x), Math.abs((box.min.z + box.max.z) / 2 - z));
       return d < 16 + 32 * fine ? 0 : d < 90 * fine ? 1 : 2;
     });
-    if (Math.hypot(x - this.seen.x, z - this.seen.z) < 0.8 && Math.abs(a - this.seen.a) < (PLAIN ? 0.1 : 0.05) && this.seen.v === quality.version) return;
-    this.seen = { x, z, a, v: quality.version };
+    if (Math.hypot(x - this.seen.x, z - this.seen.z) < 0.8 && Math.abs(a - this.seen.a) < (PLAIN ? 0.1 : 0.05) && this.seen.v === quality.version && this.seen.cleared === (finale?.cleared ?? 0)) return;
+    this.seen = { x, z, a, v: quality.version, cleared: finale?.cleared ?? 0 };
     this.pictures.begin();
-    for (const c of this.crowds) c.update(x, z, way.x / l, way.z / l, this.pictures);
+    for (const c of this.crowds) c.update(x, z, way.x / l, way.z / l, this.pictures, finale);
     this.pictures.done();
   }
 

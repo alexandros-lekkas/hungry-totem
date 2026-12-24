@@ -546,7 +546,7 @@ export class View {
     const cam = this.camera.position;
     tread(world.players, cam, dt);
     this.face(world, me, dt);
-    this.land.update(this.camera, mine ?? cam, time);
+    this.land.update(this.camera, mine ?? cam, time, finale);
     // The bush you hide in is what you see of yourself: it does not make way.
     if (mine && mine.hiding >= 0) SEEN.value.set(cam.x, cam.z);
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
