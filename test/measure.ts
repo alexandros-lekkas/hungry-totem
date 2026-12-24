@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import { Lobby, type LobbyEvents } from '../src/net/lobby';
 import { HostSession, type Session } from '../src/net/session';
 import { TICK, idleInput, type Input, type KillerLook, type Player } from '../src/sim/game';
-import { LOOSE, isBlocked, landHeight, setMovable } from '../src/sim/island';
+import { LOOSE, isBlocked, landHeight, makeRng, setMovable } from '../src/sim/island';
 import { propSolids } from '../src/sim/props';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
@@ -91,7 +91,8 @@ export function lanes(want: (rise: number) => boolean, long = 26): Lane[] {
   return out;
 }
 
-export interface Net { delay: number; killer: 'host' | 'guest' }
+/** `map`: always this island, whatever luck the match before it has used up. */
+export interface Net { delay: number; killer: 'host' | 'guest'; map?: number }
 export interface Chase {
   look: KillerLook; lane: Lane;
   /** Metres between them at the start. */
@@ -117,6 +118,8 @@ export class Room {
   k = 0; q = 0;
   private net: FakeNet;
   constructor(readonly how: Net) {
+    // The first island is drawn while the room is made, so the luck must be the same from here on.
+    sameLuck();
     this.net = new FakeNet({ delay: how.delay, jitter: 0 });
     this.tabs = ['Host', 'G1'].map((name, i) => {
       const tab: Tab = {};
@@ -127,6 +130,7 @@ export class Room {
     this.run(1.5);
     for (let i = 0; i < 40; i++) {
       sameLuck(i + 1);
+      if (how.map !== undefined) (this.tabs[0].lobby as unknown as { isle: number }).isle = how.map;
       this.tabs[0].lobby!.start(3);
       this.run(1.5);
       this.host = this.tabs[0].session as HostSession;
@@ -151,6 +155,8 @@ export class Room {
   run(s: number, keys?: (id: number, s: Session) => Partial<Input>): void { for (let t = 0; t < s; t += TICK) this.step(keys); }
 
   blow(c: Chase): Blow {
+    // Where in a step or a breath a body begins is luck too: up to 0.15 m at the head of the weapon.
+    vi.spyOn(Math, 'random').mockImplementation(makeRng(1));
     const w = this.host.game.world;
     const [k, q] = [w.players[this.k], w.players[this.q]];
     const { lane } = c;
