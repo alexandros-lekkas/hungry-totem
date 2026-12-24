@@ -17,7 +17,7 @@ import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
 import { NEXT_BLOW, Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
-import { GHOST_EYE, hurlFar, hurls } from './offer';
+import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
 import { Powder, type Keg } from './powder';
@@ -1726,8 +1726,8 @@ export class Game {
       const d = dist(o, p) || 1;
       if (d < 4) this.physics.shove(i, ((o.x - p.x) / d) * 5, 5, ((o.z - p.z) / d) * 5);
     });
-    const { killer } = this;
-    if (!killer || killer.limp > 0 || dist(killer, p) > 5) return;
+    const killer = frightens(this.world, p);
+    if (!killer || killer.limp > 0) return;
     if (!this.musket.firm(this.world)) killer.stun = Math.max(killer.stun, 0.7);
     killer.windup = 0;
     this.guarded(p, killer);
@@ -1780,7 +1780,7 @@ export class Game {
       return;
     }
     // Only just up again: it bounces off, or several ghosts could hold him.
-    if ((this.steady.get(p.id) ?? 0) > 0) return;
+    if ((this.steady.get(p.id) ?? 0) > 0 || gripped(p)) return;
     this.bonk(p, vx, vz, 0.9);
     this.guarded(ghost, p);
   }
@@ -1807,6 +1807,8 @@ export class Game {
     Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true, limp: 0, stun: 0 });
     // Whoever died while still tumbling does not get up over there.
     this.physics.standUp(p.id);
+    // What it threw while dead hits nobody as if a living hand had thrown it.
+    for (const [n, t] of this.thrown) if (t.by === p.id) this.thrown.delete(n);
     this.standAgain(p, hp);
     this.sound('rise', p);
   }

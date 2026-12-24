@@ -9,7 +9,8 @@ import {
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2 } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
-import { lineHolds } from './gimmick';
+import { lineHolds, masked } from './gimmick';
+import { gripped } from './bored';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
 import { fuseEnd, kegFor, shareOf } from './powder';
@@ -189,10 +190,14 @@ function lob(world: World, p: Player): Offer | undefined {
   return friend && { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'throw', uses: 'heart', lesson: 'treat', text: 'Throw food to your friend' };
 }
 
+/** The killer a ghost would shout at. In a borrowed face he is a friend like any other, and under the ground he hears nothing. */
+export const frightens = (world: World, p: Player): Player | undefined => world.players.find((q) => q.role === 'killer' && dist(q, p) < 5 && !masked(q) && !gripped(q));
+
 /** The loose thing a ghost would throw, or -1. With the killer right there it shouts at him instead. */
 export function hurls(world: World, p: Player): number {
-  if (world.players.some((q) => q.role === 'killer' && dist(q, p) < 5)) return -1;
-  const prop = loose(world, p, 4);
+  if (frightens(world, p)) return -1;
+  // No powder: it goes off where it lands, and a friend may only stumble.
+  const prop = loose(world, p, 4, 'powderkeg');
   return world.players.some((q) => q.grip === prop) ? -1 : prop;
 }
 
@@ -210,7 +215,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.hiding >= 0 || p.stun > 0) return undefined;
   if (p.status === 'ghost') {
     if (p.trick > 0) return undefined;
-    const { killer, prop } = { killer: world.players.find((q) => q.role === 'killer' && dist(q, p) < 5), prop: hurls(world, p) };
+    const { killer, prop } = { killer: frightens(world, p), prop: hurls(world, p) };
     if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'ghost', ...comeback(world, p, killer), text: 'Boo' };
     return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'hurl', text: 'Throw' };
   }
@@ -282,12 +287,12 @@ export const inFront = (world: World, p: Player): boolean => p.carry < 0 && worl
 export const victim = (world: World, p: Player): Player | undefined =>
   nearest(world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && dist(p, q) < EARSHOT), p);
 
-function loose(world: World, p: Player, far: number): number {
+function loose(world: World, p: Player, far: number, but?: string): number {
   let best = far;
   let found = -1;
   world.props.forEach((o, i) => {
     const d = dist(o, p) + Math.max(0, Math.abs(o.y - p.y - 0.4) - 1);
-    if (d < best) [best, found] = [d, i];
+    if (d < best && o.kind !== but) [best, found] = [d, i];
   });
   return found;
 }
