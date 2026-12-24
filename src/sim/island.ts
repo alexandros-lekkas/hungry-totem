@@ -1012,9 +1012,13 @@ const bucket = (x: number, z: number) => (Math.floor(x / CELL) + 512) * 1024 + M
 export let movable: Solid[] = [];
 export const setMovable = (list: Solid[]) => (movable = list);
 
+/** The same solid with every field there and in one order. Browsers read a list of such much faster, and without leaving garbage. */
+export const even = (o: Solid): Solid => ({ x: o.x, z: o.z, y0: o.y0, y1: o.y1, r: o.r, hx: o.hx, hz: o.hz, sin: o.sin, cos: o.cos, bounce: o.bounce, id: o.id, thin: o.thin });
+
 /** Call again after changing SOLIDS, as the tests do. */
 export function indexSolids(): void {
   buckets = new Map();
+  for (let i = 0; i < SOLIDS.length; i++) SOLIDS[i] = even(SOLIDS[i]);
   for (const o of SOLIDS) {
     const reach = (o.r || hypot(o.hx, o.hz)) + 0.8;
     for (let x = Math.floor((o.x - reach) / CELL); x <= Math.floor((o.x + reach) / CELL); x++) {
@@ -1227,18 +1231,37 @@ export const STEP = 0.42;
 
 /** What you would stand on here, starting from height `y`: the ground, a floor, a crate... */
 export function floorAt(x: number, z: number, y: number, radius: number, skip = -1): { y: number; bounce: number } {
-  const best = { y: landHeight(x, z), bounce: 0 };
+  const o = highest(x, z, y, radius, skip);
+  return o ? { y: o.y1, bounce: o.bounce } : { y: landHeight(x, z), bounce: 0 };
+}
+
+/** The same, only how high. Asked hundreds of times for each picture, so it makes nothing that has to be thrown away. */
+export function floorHeight(x: number, z: number, y: number, radius: number, skip = -1): number {
+  const o = highest(x, z, y, radius, skip);
+  return o ? o.y1 : landHeight(x, z);
+}
+
+/** The solid you would stand on, if it is not the ground. */
+function highest(x: number, z: number, y: number, radius: number, skip: number): Solid | undefined {
   const feet = radius * 0.55;
-  for (const list of [solidsAt(x, z), movable]) {
-    for (const o of list) {
-      if (o.y1 > y + STEP || o.y1 <= best.y || o.id === skip) continue;
+  const most = y + STEP;
+  let high = landHeight(x, z);
+  let found: Solid | undefined;
+  for (let k = 0; k < 2; k++) {
+    const list = k ? movable : solidsAt(x, z);
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.y1 > most || o.y1 <= high || o.id === skip) continue;
+      // Most are nowhere near.
+      const reach = (o.r || o.hx + o.hz) + feet + 0.01;
+      if (Math.abs(x - o.x) > reach || Math.abs(z - o.z) > reach) continue;
       if (gapTo(o, x, z) < feet) {
-        best.y = o.y1;
-        best.bounce = o.bounce;
+        high = o.y1;
+        found = o;
       }
     }
   }
-  return best;
+  return found;
 }
 
 /** The lowest thing overhead, from height `y` up. */
@@ -1250,7 +1273,12 @@ export function roofAt(x: number, z: number, y: number, radius: number): number 
 
 /** Is there room for a body this tall? */
 export function fits(b: Body, radius: number, height: number): boolean {
-  return !solidsAt(b.x, b.z).some((o) => o.y1 > b.y + STEP && o.y0 < b.y + height && gapTo(o, b.x, b.z) < radius);
+  const list = solidsAt(b.x, b.z);
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (o.y1 > b.y + STEP && o.y0 < b.y + height && gapTo(o, b.x, b.z) < radius) return false;
+  }
+  return true;
 }
 
 /** Is this point inside something big enough to get in the camera's way? */
@@ -1271,11 +1299,18 @@ export interface Body extends Vec2 {
 export function pushOut(b: Body, radius: number, height: number, skip = -1): Vec2 | undefined {
   let wall: Vec2 | undefined;
   // Crates first: whatever they do to you, a wall has the last word.
-  for (const list of [movable, solidsAt(b.x, b.z)]) {
-    for (const o of list) {
-      if (o.y1 <= b.y + STEP || o.y0 >= b.y + height || o.id === skip) continue;
+  const still = solidsAt(b.x, b.z);
+  const [low, high] = [b.y + STEP, b.y + height];
+  for (let k = 0; k < 2; k++) {
+    const list = k ? still : movable;
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (o.y1 <= low || o.y0 >= high || o.id === skip) continue;
       const dx = b.x - o.x;
       const dz = b.z - o.z;
+      // Most are nowhere near.
+      const near = (o.r || o.hx + o.hz) + radius + 0.01;
+      if (Math.abs(dx) > near || Math.abs(dz) > near) continue;
       if (o.r) {
         const min = o.r + radius;
         const d2 = dx * dx + dz * dz;

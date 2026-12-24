@@ -3,7 +3,7 @@
  *
  * Searches run a little at a time (see Planner), so a long walk never holds up a frame.
  */
-import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorAt, landHeight, PIER_SIZE, type Vec2 } from './island';
+import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, PIER_SIZE, type Vec2 } from './island';
 
 export interface Step extends Vec2 {
   /** Reached by climbing through a window: stand here first, then go over there. */
@@ -169,9 +169,11 @@ export function walkable(a: High, b: Vec2 & { y?: number }, radius: number, tall
   const length = dist(a, b);
   const n = Math.ceil(length / 0.5);
   let y = a.y;
+  const at = { x: 0, z: 0, y };
   for (let i = 1; i <= n; i++) {
-    const at = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n, y };
-    const floor = floorAt(at.x, at.z, y, radius).y;
+    at.x = a.x + ((b.x - a.x) * i) / n;
+    at.z = a.z + ((b.z - a.z) * i) / n;
+    const floor = floorHeight(at.x, at.z, y, radius);
     if (floor < -0.75 && a.y > -0.75) return false;
     if (floor > y + 0.62 || floor < y - 0.7) return false;
     // Across a steep bank you slide down it, whichever way you were going.
@@ -370,7 +372,7 @@ class Close implements Search {
       }
       for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
         const n = { x: p.x + dx, z: p.z + dz, y: p.y };
-        const y = floorAt(n.x, n.z, p.y, this.radius).y;
+        const y = floorHeight(n.x, n.z, p.y, this.radius);
         if (y < -0.75 || y < p.y - 4.5 || y - p.y > STEP + 0.05) continue;
         n.y = y;
         // Falling: the body has to fit beside the edge first.

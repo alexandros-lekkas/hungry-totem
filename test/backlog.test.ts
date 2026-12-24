@@ -72,6 +72,8 @@ it('sees a log he pushes roll on ahead of him, as it does for the host', () => {
   // One log goes on at a running pace, a little further with each piece of news.
   const g = guest as unknown as { moments: { time: number; world: { props: { x: number; z: number }[] } }[]; self: { x: number; z: number }; rolling: unknown; roll(): unknown; rolled(ticks: number): { props: { x: number; z: number }[] } };
   const [a, b] = g.moments.slice(-2);
+  // What lay still is one and the same in both. This one does not.
+  a.world.props[0] = { ...a.world.props[0] };
   const [was, now] = [a.world.props[0], b.world.props[0]];
   Object.assign(was, { x: g.self.x, z: g.self.z + 1 });
   Object.assign(now, { x: g.self.x, z: was.z + 7 * (b.time - a.time) / 1000 });

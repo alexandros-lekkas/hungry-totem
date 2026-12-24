@@ -4,8 +4,8 @@
  */
 import {
   BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, TRAILS,
-  LOCKS, buildIsland, clamp, clearLine, dist, fits, floorAt, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
-  type Decor, type Vec2,
+  LOCKS, buildIsland, clamp, clearLine, dist, fits, floorHeight, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
+  type Vec2,
 } from './island';
 import type { Show } from './show';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
@@ -401,9 +401,9 @@ export class Game {
       const d = 1.5 + this.rng() * (far + i * 0.12);
       const spot = { x: place.x + Math.cos(a) * d, z: place.z + Math.sin(a) * d };
       if (isBlocked(spot.x, spot.z) || landHeight(spot.x, spot.z) < 0.25 || caged(spot)) continue;
-      return { ...spot, y: floorAt(spot.x, spot.z, landHeight(spot.x, spot.z) + 0.5, 0.3).y };
+      return { ...spot, y: floorHeight(spot.x, spot.z, landHeight(spot.x, spot.z) + 0.5, 0.3) };
     }
-    return { x: place.x, z: place.z, y: floorAt(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3).y };
+    return { x: place.x, z: place.z, y: floorHeight(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3) };
   }
 
   private thing(kind: ItemKind, at: Vec2 & { y: number }, id = this.world.items.length): Item {
@@ -655,7 +655,7 @@ export class Game {
     if (p.limp <= 0) return;
     p.limp -= dt;
     // Nobody stands up in mid-air. Hanging still over a wall or a branch is not mid-air.
-    if (p.limp <= 0.05 && p.y - floorAt(p.x, p.z, p.y, 0.3).y > 0.7 && p.y > 0.3 && Math.hypot(p.vx, p.vy, p.vz) > 0.5) {
+    if (p.limp <= 0.05 && p.y - floorHeight(p.x, p.z, p.y, 0.3) > 0.7 && p.y > 0.3 && Math.hypot(p.vx, p.vy, p.vz) > 0.5) {
       p.limp = Math.max(p.limp, 0.02);
       return;
     }
@@ -665,7 +665,7 @@ export class Game {
     // Face the way the body fell.
     const [x, y, z, qw] = p.q;
     p.yaw = (p.stun > 0.5 ? this.musket.blame.get(p.id) : undefined) ?? Math.atan2(2 * (x * z + qw * y), 1 - 2 * (x * x + y * y));
-    p.y = Math.max(p.y, floorAt(p.x, p.z, p.y + 0.3, 0.3).y);
+    p.y = Math.max(p.y, floorHeight(p.x, p.z, p.y + 0.3, 0.3));
     p.vx *= 0.5;
     p.vz *= 0.5;
     p.vy = 0;
@@ -1306,7 +1306,7 @@ export class Game {
     }
     for (const m of [0.3, 0.6, 0.9, 1.2]) {
       const at = { x: p.x + x * m, z: p.z + z * m };
-      const y = floorAt(at.x, at.z, p.y, 0.3).y;
+      const y = floorHeight(at.x, at.z, p.y, 0.3);
       if (Math.abs(y - p.y) > 0.4 || y < 0.3 || !clearLine(p, at)) return;
     }
     this.shoved.add(p.id);
@@ -1776,12 +1776,15 @@ export function didWin(p: Player, players: Player[], alone = -1): boolean {
 export function nearestSpot(p: Vec2 & { y: number }): number {
   let best = 2;
   let found = -1;
-  HIDING_SPOTS.forEach((h: Decor, i) => {
+  for (let i = 0; i < HIDING_SPOTS.length; i++) {
+    const h = HIDING_SPOTS[i];
+    // Nearly all of them are far off.
+    if (Math.abs(h.x - p.x) > 2 || Math.abs(h.z - p.z) > 2) continue;
     const d = reach(p, h);
     if (d < best) {
       best = d;
       found = i;
     }
-  });
+  }
   return found;
 }

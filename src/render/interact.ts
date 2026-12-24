@@ -471,7 +471,11 @@ export class Interact {
       if (p.role === 'killer' && (i.stuck > 0 || i.kind === 'bandage')) continue;
       look(i, 'item', i.id);
     }
-    if (!found) HIDING_SPOTS.forEach((h, i) => look(h, 'spot', i));
+    if (!found) for (let i = 0; i < HIDING_SPOTS.length; i++) {
+      const h = HIDING_SPOTS[i];
+      // Nearly all of them are far off.
+      if (Math.abs(h.x - p.x) <= 7 && Math.abs(h.z - p.z) <= 7) look(h, 'spot', i);
+    }
     return found;
   }
 

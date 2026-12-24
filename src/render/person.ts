@@ -3,7 +3,7 @@ import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose, angleBetween } from '../sim/move';
-import { clamp, floorAt, pushOut } from '../sim/island';
+import { clamp, floorHeight, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { HELD, type Body } from './bodies';
@@ -68,7 +68,7 @@ const KNEE = -0.02;
 const LAMP_ARM = 0.8;
 
 Motion.ground = (x, z, y) => {
-  const at = floorAt(x, z, y - 0.1, 0.12).y;
+  const at = floorHeight(x, z, y - 0.1, 0.12);
   return Math.abs(at - y) < 0.5 ? deckAt(x, z, at) : y;
 };
 
@@ -329,7 +329,7 @@ export class Person {
       if (near < 0.12) { const s = dx * cos - dz * sin < 0 ? -1 : 1; [dx, dz] = [cos * s, -sin * s]; } else { dx /= near; dz /= near; }
       const lack = clamp(BESIDE - near, 0, 0.35);
       const at = { x: p.x + dx * lack, y: p.y, z: p.z + dz * lack };
-      if (!this.menaced(p, mood, dt) && lack && !pushOut(at, 0.28, 1.2) && Math.abs(floorAt(at.x, at.z, p.y, 0.3).y - p.y) < 0.3) [x, z] = [at.x - p.x, at.z - p.z];
+      if (!this.menaced(p, mood, dt) && lack && !pushOut(at, 0.28, 1.2) && Math.abs(floorHeight(at.x, at.z, p.y, 0.3) - p.y) < 0.3) [x, z] = [at.x - p.x, at.z - p.z];
     } else {
       // They stay there while the friend rises. After that only as long as the rules still have the two in one another.
       this.given += dt;

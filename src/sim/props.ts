@@ -1,6 +1,6 @@
 /** Loose things that tumble around: their sizes, and what they are to someone walking into them. */
 import { hypot } from './exact';
-import { landHeight, type LooseKind, type Solid } from './island';
+import { HEIGHTS, even, landHeight, type LooseKind, type Solid } from './island';
 
 export type Quat = [x: number, y: number, z: number, w: number];
 export const UPRIGHT: Quat = [0, 0, 0, 1];
@@ -49,17 +49,18 @@ export function propSolid(p: Prop, id: number): Solid[] {
   });
 }
 
-/** What each prop was last time. Most of them lie still for the whole match. */
-const known = new WeakMap<Prop, { x: number; y: number; z: number; q: Quat; id: number; solids: Solid[] }>();
+/** What each prop was last time. Most of them lie still for the whole match. By number, because friends of the host get new props with all the news. */
+const known: { kind: LooseKind; x: number; y: number; z: number; q: Quat; ground: unknown; solids: Solid[] }[] = [];
+const alike = (a: Quat, b: Quat) => a === b || (a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]);
 
 export function propSolids(props: Prop[]): Solid[] {
   const list: Solid[] = [];
   for (let id = 0; id < props.length; id++) {
     const p = props[id];
-    let was = known.get(p);
-    if (!was || was.x !== p.x || was.y !== p.y || was.z !== p.z || was.q !== p.q || was.id !== id) {
-      was = { x: p.x, y: p.y, z: p.z, q: p.q, id, solids: propSolid(p, id) };
-      known.set(p, was);
+    let was = known[id];
+    // How a log lies depends on the ground as well.
+    if (!was || was.x !== p.x || was.y !== p.y || was.z !== p.z || !alike(was.q, p.q) || was.kind !== p.kind || was.ground !== HEIGHTS) {
+      known[id] = was = { kind: p.kind, x: p.x, y: p.y, z: p.z, q: [...p.q], ground: HEIGHTS, solids: propSolid(p, id).map(even) };
     }
     for (const s of was.solids) list.push(s);
   }

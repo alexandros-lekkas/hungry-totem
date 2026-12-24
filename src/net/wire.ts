@@ -220,6 +220,11 @@ export function cleanInfo(info: unknown): Info | undefined {
 
 export type Shared = Omit<World, 'hunger'>;
 
+const sameRow = (a: number[], b: number[], at: number, wide: number) => {
+  for (let i = at + wide - 1; i >= at; i--) if (a[i] !== b[i]) return false;
+  return true;
+};
+
 /** An island is some 500 m across. Lines of sight are walked in steps, so a place a million metres off would stop the page. */
 const MOST_FAR = 2000;
 const MOST_FAST = 200;
@@ -243,11 +248,19 @@ export function fits(info: unknown): info is Info {
 export const isWhole = (frame: Frame, info: Info): boolean => frame[0].length === COLUMNS.world.length
   && (['players', 'items', 'props'] as const).every((kind, i) => frame[i + 1].length === WIDTH[kind] * info[kind].length);
 
-/** Puts a match back together from what was sent. */
-export function unpackFrame(frame: Frame, info: Info): Shared {
+/** Puts a match back together from what was sent. Things that are as they were in `last` are the very same objects, so never change one. */
+export function unpackFrame(frame: Frame, info: Info, last?: { frame: Frame; info: Info; world: Shared }): Shared {
   const list = (n: number, kind: 'players' | 'items' | 'props', rest: Row) => {
     const rows: Row[] = [];
+    const old = last && last.info === info && kind !== 'players' ? { list: last.frame[n], rows: last.world[kind] as Row[] } : undefined;
+    const wide = WIDTH[kind];
     for (let at = 0; at + WIDTH[kind] <= frame[n].length && rows.length < info[kind].length;) {
+      const was = old?.rows[rows.length];
+      if (was && sameRow(frame[n], old!.list, at, wide)) {
+        rows.push(was);
+        at += wide;
+        continue;
+      }
       const row: Row = { id: rows.length, ...rest };
       TEXTS[kind].forEach((key, i) => (row[key] = info[kind][rows.length][i]));
       at = unpack(frame[n], at, COLUMNS[kind], row);

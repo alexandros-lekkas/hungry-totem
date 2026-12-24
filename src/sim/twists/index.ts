@@ -5,7 +5,7 @@
  * `world.twist` is sent as text whenever something in it changes, so nothing in it may change all the time.
  */
 import { GONE, type Game, type Item, type Player, type World } from '../game';
-import type { Solid } from '../island';
+import { even, type Solid } from '../island';
 import { UPRIGHT, propSolids } from '../props';
 import { vaultSolids } from '../vaults';
 import { Boar, beastSolids, calmTemper, type Beast } from './beast';
@@ -38,9 +38,9 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
 
 /** Everything you bump into that moves or comes later: crates, and what the night has brought. */
 export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time' | 'vaults'>): Solid[] => {
-  const list = [...propSolids(world.props), ...vaultSolids(world)];
+  const list = [...propSolids(world.props), ...vaultSolids(world).map(even)];
   const { twist, time } = world;
-  if (twist) list.push(...(twist.name === 'drop' ? Cake.solids(twist, time) : twist.name === 'rowboat' ? rowboatSolids(twist, time) : twist.name === 'beast' ? beastSolids(twist, time) : parrotSolids(twist)));
+  if (twist) list.push(...(twist.name === 'drop' ? Cake.solids(twist, time) : twist.name === 'rowboat' ? rowboatSolids(twist, time) : twist.name === 'beast' ? beastSolids(twist, time) : parrotSolids(twist)).map(even));
   return list;
 };
 

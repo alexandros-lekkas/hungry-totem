@@ -2,7 +2,7 @@
  * How bodies move. The host and the player's own browser both run movePlayer, so it must give
  * the same answer in both: no randomness, no clock, nothing the guest has not been told.
  */
-import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
+import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import type { Quat } from './props';
 import { SEA_PACE, SUNK, masked } from './gimmick';
@@ -273,7 +273,7 @@ function stance(p: Mover, flat: boolean, upright: boolean, wants: number, dx: nu
 /** In the air, with free hands and room ahead. Just before landing, the press is kept for the next jump instead. */
 function mayDive(p: Mover, { dx, dz, wants, radius }: Go): boolean {
   if (p.grounded || p.coyote > 0 || p.carry >= 0 || p.grip >= 0 || p.stamina <= 8 || p.vy > JUMP) return false;
-  const below = p.y - floorAt(p.x, p.z, p.y, radius).y;
+  const below = p.y - floorHeight(p.x, p.z, p.y, radius);
   return (p.vy > -2 || below > Math.max(0.7, p.vy * -0.13)) && (!wants || open(p, p.x + dx * 0.6, p.z + dz * 0.6, radius, LOW));
 }
 
@@ -435,7 +435,7 @@ const ducks = (p: Mover, dx: number, dz: number, radius: number) => mustDuck(p, 
 function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: number): boolean {
   const x = p.x - wall.x * (radius + deep);
   const z = p.z - wall.z * (radius + deep);
-  const top = floorAt(x, z, p.y + up - STEP, 0.1, p.grip).y;
+  const top = floorHeight(x, z, p.y + up - STEP, 0.1, p.grip);
   if (top < p.y + STEP || top > p.y + up) return false;
   // Not a cupboard on the far side of the wall, the lower of two crates, or a foothold on a cliff.
   if (pushOut({ x, y: top, z }, 0.1, LOW, p.grip) || (top <= landHeight(x, z) && steepness(x, z).steep > SLIDE)) return false;
@@ -495,7 +495,7 @@ function climbOut(p: Mover, dx: number, dz: number, wants: number): boolean {
   const high = atPier(p) ? PIER_SIZE.top + 1.05 : p.y + 2.5;
   for (const d of [0.1, 0.45, 0.8, 1.1]) {
     if (d > radiusOf(p) + 0.5) break;
-    const top = floorAt(p.x + sx * d, p.z + sz * d, high - STEP, 0.1, p.grip).y;
+    const top = floorHeight(p.x + sx * d, p.z + sz * d, high - STEP, 0.1, p.grip);
     if (top < p.y + 1.2 || top > high) continue;
     // Not up into a railing or a crate on the deck.
     if (pushOut({ x: p.x, y: top, z: p.z }, radiusOf(p) - 0.02, LOW, p.grip)) continue;
@@ -516,7 +516,7 @@ function climb(p: Mover, dt: number, v: number, radius: number): void {
   p.vx = p.vy = p.vz = p.speed = 0;
   if (p.y < p.ledge - 0.04) return;
   // Out of the water at the pier: over the edge before letting go, or whoever is slow drops back in.
-  if (atPier(p) && p.poseTime < 3 && floorAt(p.x, p.z, p.ledge, radius).y < p.ledge - 0.5) {
+  if (atPier(p) && p.poseTime < 3 && floorHeight(p.x, p.z, p.ledge, radius) < p.ledge - 0.5) {
     p.y = p.ledge + 0.02;
     p.x += sin(p.yaw) * 3 * dt;
     p.z += cos(p.yaw) * 3 * dt;
@@ -534,7 +534,7 @@ function fall(p: Mover, dt: number, radius: number, height: number): void {
   const from = p.y;
   const float = floatOf(p);
   if (p.pose === Pose.swim) {
-    const bed = floorAt(p.x, p.z, p.y, radius).y;
+    const bed = floorHeight(p.x, p.z, p.y, radius);
     p.y += (float - p.y) * Math.min(1, 7 * dt);
     p.vy = 0;
     p.grounded = true;

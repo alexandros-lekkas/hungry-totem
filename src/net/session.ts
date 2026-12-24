@@ -519,6 +519,10 @@ export class GuestSession implements Session {
   private pending: PackedInput[] = [];
   private ticks = 0;
   private frames = new Map<number, Frame>();
+  /** The newest news as it was sent, and what was made of it. */
+  private latest?: { frame: Frame; info: Info; world: Shared };
+  /** What each thing was drawn as, if it lies still. */
+  private lying: { items: unknown[]; props: unknown[] } = { items: [], props: [] };
   private got = 0;
   private heard = 0;
   private moments: Moment[] = [];
@@ -619,7 +623,8 @@ export class GuestSession implements Session {
     }
     // An older one that was overtaken has nothing to add.
     if (snap.n <= this.got) return;
-    const world = unpackFrame(snap.frame, this.info);
+    const world = unpackFrame(snap.frame, this.info, this.latest);
+    this.latest = { frame: snap.frame, info: this.info, world };
     if (!world.players[this.me]) return;
     this.got = snap.n;
     this.frames.set(snap.n, snap.frame);
@@ -689,14 +694,27 @@ export class GuestSession implements Session {
     Object.assign(world, rest);
     players.forEach((p, i) => between((world.players[i] ??= { ...p }), a.world.players[i] ?? p, p, past));
     world.players.forEach((p, i) => i !== this.me && rested(p));
+    const { lying } = this;
     items.forEach((item, i) => {
-      const out = Object.assign((world.items[i] ??= { ...item }), item);
       const holder = world.players[item.holder];
       const from = a.world.items[i];
+      const still = from === item && !holder;
+      if (still && lying.items[i] === item) return;
+      lying.items[i] = still ? item : undefined;
+      const out = Object.assign((world.items[i] ??= { ...item }), item);
       if (holder) Object.assign(out, { x: holder.x, y: holder.y + 0.8, z: holder.z });
       else if (from && from.holder === item.holder) drift(out, from, item, Math.min(1, t));
+      // What was sent is rounded: made whole once, or it would never come to rest.
+      if (still) out.q = turned(item.q, item.q, 0);
     });
-    props.forEach((prop, i) => drift((world.props[i] ??= { ...prop }), a.world.props[i] ?? prop, prop, Math.min(1, t)));
+    props.forEach((prop, i) => {
+      const from = a.world.props[i] ?? prop;
+      if (from === prop && lying.props[i] === prop) return;
+      lying.props[i] = from === prop ? prop : undefined;
+      const out = (world.props[i] ??= { ...prop });
+      drift(out, from, prop, Math.min(1, t));
+      if (from === prop) out.q = turned(prop.q, prop.q, 0);
+    });
     this.showMe(alpha, dt);
     // My own body is as far ahead of the host's as there are keys he has not answered.
     this.closer.draw(world, this.me, this.pending.length * TICK + Math.max(0, this.moments.at(-1)!.time - time) / 1000, dt);

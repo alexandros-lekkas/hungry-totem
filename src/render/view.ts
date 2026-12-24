@@ -613,18 +613,19 @@ export class View {
     const ease = 1 - Math.exp(-26 * dt);
     const turn = new THREE.Quaternion();
     // Physics and the network both move in steps, so things glide to where they should be.
-    const glide = (obj: THREE.Object3D, o: { x: number; y: number; z: number; q: readonly number[] }) => {
-      const far = Math.hypot(obj.position.x - o.x, obj.position.y - o.y, obj.position.z - o.z);
+    const glide = (obj: THREE.Object3D, o: { x: number; z: number; q: readonly number[] }, y: number) => {
+      const [dx, dy, dz] = [obj.position.x - o.x, obj.position.y - y, obj.position.z - o.z];
+      const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const { quaternion: q } = obj;
       // It lies there already. A turn and its opposite are the same one.
       if (far < 1e-4 && Math.abs(q.x * o.q[0] + q.y * o.q[1] + q.z * o.q[2] + q.w * o.q[3]) > 1 - 1e-8) return;
       const k = far > 3 ? 1 : ease;
       obj.position.x += (o.x - obj.position.x) * k;
-      obj.position.y += (o.y - obj.position.y) * k;
+      obj.position.y += (y - obj.position.y) * k;
       obj.position.z += (o.z - obj.position.z) * k;
       obj.quaternion.slerp(turn.set(o.q[0], o.q[1], o.q[2], o.q[3]), k);
     };
-    world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? { ...o, y: o.y + swell(o.x, o.z, time) } : { ...o, y: lieAt(o.x, o.z, o.y) }));
+    world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o, o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? o.y + swell(o.x, o.z, time) : lieAt(o.x, o.z, o.y)));
     let slot = 0;
     world.items.forEach((item, i) => {
       const obj = this.items[i];
@@ -652,7 +653,7 @@ export class View {
       } else if (item.holder === IN_BOAT) {
         this.finale.stow(slot++, obj);
       } else {
-        if (!goes) glide(obj, { ...item, y: lieAt(item.x, item.z, item.y) });
+        if (!goes) glide(obj, item, lieAt(item.x, item.z, item.y));
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
         glow.visible = special && obj.visible && !goes;
         (glow.material as THREE.SpriteMaterial).opacity = (0.3 + Math.sin(time * 2.4) * 0.1) * (item.kind === 'totem' ? Math.min(1, Math.max(0, glow.position.distanceTo(this.camera.position) / 8 - 0.6)) : 1);
