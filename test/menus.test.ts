@@ -1,0 +1,102 @@
+/** The real main.ts with a page of paper: what is on the screen after each press, and what still comes from the one before. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import page from '../index.html?raw';
+
+/** Answers to everything and does nothing. */
+const { dumb, now } = vi.hoisted(() => {
+  const dumb = (own: object = {}): any => new Proxy(Object.assign(() => undefined, own), {
+    get: (t: any, k) => (k in t ? t[k] : k === 'then' || typeof k === 'symbol' ? undefined : (t[k] = dumb())),
+    apply: () => undefined,
+  });
+  return { dumb, now: { built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[] } };
+});
+const $ = (id: string) => document.getElementById(id) as any;
+
+vi.mock('../src/hud', () => ({ $: (id: string) => document.getElementById(id), Hud: class { constructor() { return dumb(); } } }));
+vi.mock('../src/audio', () => ({ Sound: class { constructor() { return dumb(); } } }));
+vi.mock('../src/render/view', () => ({ View: class { constructor() { return dumb({ begin: async (world: unknown) => void now.played.push(world) }); } } }));
+vi.mock('../src/render/stage', () => ({ Stage: class { constructor() { return dumb({ ready: new Promise(() => undefined) }); } } }));
+vi.mock('../src/render/portrait', () => ({ Portrait: class { constructor() { return dumb({ begin: async () => undefined }); } } }));
+vi.mock('../src/render/person', () => ({ lookKey: () => '' }));
+vi.mock('../src/render/motion', () => ({ heard: () => undefined }));
+vi.mock('../src/render/quality', () => ({ PLAIN: false }));
+vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, share: () => 1e9 }));
+for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['emotes', 'Emoting'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['settings-board', 'SettingsBoard'], ['reel/door', 'Door']])
+  vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
+vi.mock('../src/kept', () => ({}));
+vi.mock('../src/carry', () => ({ HOME: false }));
+vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
+vi.mock('../src/padmenu', () => ({ padMenu: () => undefined }));
+vi.mock('../src/phone', () => ({ codeIn: () => '', mindBack: () => undefined, watchPhone: () => undefined }));
+vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb() }));
+vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return dumb(); } } }));
+vi.mock('../src/tutorial', () => ({ Tutorial: class { static seen = true; constructor() { return dumb(); } } }));
+vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
+vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
+// The card comes at once and covers whatever is there, as in loading.ts.
+vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
+vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; soften() {} takeEvents() { return []; } frame() {} end() {} teach() { return this; } } }));
+vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} prepare() {} change() {} ahead() { return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
+// An island is there when the test says so.
+vi.mock('../src/sim/island', async (real) => ({ ...(await real<object>()), prepareIsland: () => new Promise<void>((done) => now.built.push(done)) }));
+
+const box = () => { const kept = new Map<string, string>(); return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) }; };
+const soon = () => new Promise((done) => setTimeout(done, 60));
+const press = async (id: string) => { $(id).onclick(); await soon(); };
+let heard: Record<string, ((e?: unknown) => void)[]>;
+let roles: any[];
+const link = async (code: string) => { (globalThis as any).location.hash = `#${code}`; heard.hashchange.forEach((f) => f()); await soon(); };
+/** Which of the things that cover the screen are up. */
+const up = () => ['menu', 'lobby', 'card', 'pause', 'end'].filter((id) => !$(id).hidden);
+
+beforeEach(async () => {
+  vi.resetModules();
+  Object.assign(now, { built: [], played: [], locked: false, rooms: [] });
+  heard = {};
+  const all = new Map<string, any>();
+  const thing = (id = '') => dumb({
+    id, hidden: new RegExp(`id="${id}"[^>]* hidden`).test(page), value: '', textContent: '', innerHTML: '', dataset: {}, children: [], style: dumb(),
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, querySelectorAll: () => [], querySelector: () => dumb(), matches: () => false,
+  });
+  roles = ['survivor', 'killer'].map((role) => Object.assign(thing(), { dataset: { role } }));
+  const doc = { body: thing(), getElementById: (id: string) => all.get(id) ?? all.set(id, thing(id)).get(id), querySelector: () => null, querySelectorAll: (q: string) => (q === '[data-role]' ? roles : []), addEventListener() {}, createElement: () => thing(), hasFocus: () => true };
+  const stubs = {
+    document: doc, location: { search: '', hash: '', origin: 'http://x', pathname: '/' }, history: { state: null, replaceState() {} },
+    localStorage: box(), sessionStorage: box(), matchMedia: () => ({ matches: true, addEventListener() {} }), requestAnimationFrame: (f: () => void) => (f.name === 'draw' ? 0 : setTimeout(f, 0)),
+    addEventListener: (what: string, f: () => void) => void (heard[what] ??= []).push(f), innerWidth: 800, innerHeight: 400, Worker: class { terminate() {} }, window: globalThis,
+  };
+  for (const [name, value] of Object.entries(stubs)) vi.stubGlobal(name, value);
+  localStorage.setItem('name', 'Ann');
+  localStorage.setItem('practised', '3');
+  await import('../src/main');
+  await soon();
+});
+
+const practise = async () => { void roles[0].onclick(); await soon(); expect(now.built.length).toBe(1); };
+const built = async () => { now.built.forEach((f) => f()); await soon(); await soon(); };
+
+it('practice begins when its island is there', async () => {
+  await practise();
+  await built();
+  expect([now.played.length, $('menu').hidden]).toEqual([1, true]);
+});
+
+it('a friend\'s link while the island is built: the room is on the screen, not the loading picture', async () => {
+  localStorage.setItem('keys ABCDE', JSON.stringify({ at: Date.now(), what: ['A'.repeat(16)] }));
+  await practise();
+  await link('ABCDE');
+  await built();
+  expect(now.rooms.map((r) => r.code)).toEqual(['ABCDE']);
+  expect([up(), now.locked, now.played.length]).toEqual([['menu', 'lobby'], false, 0]);
+});
+
+it('whoever leaves while the next island is built stays in the menu', async () => {
+  await practise();
+  await built();
+  // Another one, as after the tutorial or with Play again.
+  now.built.length = 0;
+  await practise();
+  await press('quit');
+  await built();
+  expect([up(), now.locked, now.played.length]).toEqual([['menu'], false, 1]);
+});

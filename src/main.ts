@@ -187,6 +187,9 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   playing = false;
   finished = false;
   loading = false;
+  // Nor does the match begin whose island is still being built.
+  if (raising) asked++;
+  raising = false;
   controls.unlock();
   curtain();
   session = undefined;
@@ -658,7 +661,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   $('wait').textContent = hosting ? '' : 'Finding your friend';
   $('wait').classList.toggle('busy', !hosting);
   history.replaceState(history.state, '', `#${code}`);
-  show('lobby');
+  // Practice was asked for and has not begun: its loading picture would stay over the room.
+  if (raising) showMenu('lobby');
+  else show('lobby');
   const called = performance.now();
   let met = hosting;
   const reached = (failed: boolean) => {
