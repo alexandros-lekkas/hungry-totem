@@ -12,6 +12,8 @@
 #prowl > .slash.on { animation: prowl-cut 0.3s ease-out; }
 @keyframes prowl-cut { from { visibility: inherit; } 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }
 #prowl > .prey { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); }
+/* Upright the words begin at 188 px (hud.css, #top): 46 px of face and a gap above them. */
+@media (orientation: portrait) { .fingers #prowl > .prey { top: min(18%, calc(max(10px, env(safe-area-inset-top)) + 122px)); } }
 #prowl .prey > div { display: flex; align-items: center; gap: 10px; animation: prowl-in 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #prowl .prey .person { width: 66px; height: 66px; border-radius: 50%; background-size: cover; box-shadow: 0 0 0 3px #7b1d16; display: block; }
 #prowl .prey span { display: flex; }
