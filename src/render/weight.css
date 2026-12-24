@@ -71,4 +71,4 @@
 /* Upright: over your head, where its face is. */
 @media (orientation: portrait) { .fingers #hud #bargain.faced .offer { left: 50%; top: 36%; bottom: auto; translate: -50% 0; gap: min(38vw, 28vh); scale: 0.86; transform-origin: 50% 0; } }
 /* Lying down: between you and the fist. */
-@media (max-height: 460px) and (orientation: landscape) { .fingers #hud #bargain.faced .offer { left: 50%; bottom: 22%; gap: 112px; scale: 0.82; } }
+@media (max-height: 460px) and (orientation: landscape) { .fingers #hud #bargain.faced .offer { left: 47%; bottom: 32%; gap: 112px; scale: 0.82; } }
