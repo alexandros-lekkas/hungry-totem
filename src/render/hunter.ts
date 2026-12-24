@@ -253,11 +253,12 @@ export class Hunter {
   /** The ear: crossed out while he moves, a ring that fills when he stops, and then it hears. Who knows it sees it only while he stands. */
   private hark(k: Player, awake: boolean): void {
     const el = this.part('hark');
-    const new_ = !knows('listen');
-    const on = k.status === 'up' && !this.cache.get('tell') && (this.still > 0.05 || (new_ && awake));
+    // The lesson comes when nobody is near, for a moment, and comes back: a sign that is always there is not read.
+    const lesson = !knows('listen') && awake && this.lonely > 3 && (this.lonely - 3) % 40 < 5;
+    const on = k.status === 'up' && !this.cache.get('tell') && (this.still > 0.05 || lesson);
     const state = !on ? '' : this.still <= 0.05 ? 'deaf' : this.hears ? 'hears' : 'fills';
     if (el.dataset.state !== state) el.dataset.state = state;
-    const word = String(state === 'deaf' && this.lonely > 3);
+    const word = String(state === 'deaf');
     if (el.dataset.word !== word) el.dataset.word = word;
     if (state) el.style.setProperty('--full', String(Math.round(clamp(this.still / (awake ? HUSH : 0.1), 0, 1) * 100)));
   }
