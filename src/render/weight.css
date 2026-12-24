@@ -37,10 +37,6 @@
 .fingers #hud #bargain .owes i.out > :last-child { width: 32px; height: 32px; }
 .fingers #bargain .owes { gap: 6px; font-size: 18px; }
 #bargain .owes span { white-space: nowrap; }
-#bargain .owes b { font-weight: 400; opacity: 0.75; }
-/* Or no seat for you: large enough to be a boat. */
-#bargain .owes b + i { width: 60px; height: 60px; margin: -12px -8px -12px 0; }
-.fingers #bargain .owes b + i { width: 48px; height: 48px; margin: -9px -6px -9px 0; }
 #hud #bargain .owes > svg { width: 20px; height: 20px; color: var(--ui-paper); }
 #bargain .owes kbd { position: static; }
 .fingers #bargain .offer { left: 58%; gap: 12px; bottom: 30%; }
