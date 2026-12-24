@@ -7,6 +7,7 @@ import { Pose, angleBetween } from '../sim/move';
 import { clamp, floorHeight, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
+import { layOnWave } from './swimmer';
 import { HELD, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
@@ -598,6 +599,11 @@ export class Person {
     return (this.bed = clamp(this.bed + deep * ease(20, dt), 0, 0.6));
   }
   private bed = 0;
+
+  /** Onto the wave, once the body has moved. */
+  ride(p: Player, time: number): void {
+    layOnWave(this.root, this.bones[HEAD].position, -p.y, this.motion.heading, this.motion.flat, this.size, time);
+  }
 
   /** Which way the body is turned: the way they look, but for a moment after a fall the way they lie. */
   private facing(p: Player, dt: number): number {

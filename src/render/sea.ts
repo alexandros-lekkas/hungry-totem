@@ -36,10 +36,25 @@ export function swell(x: number, z: number, time: number): number {
   if (s <= 0) return 0;
   const high = level(x, z, time, true);
   if (s > 18 || high < 0.02) return level(x, z, time);
-  // The top of a breaker leans over towards the beach: what is here now has come from further out.
+  // The top of a breaker leans over towards the beach: what is here now has come from further out. Looked for from both
+  // sides, because under a lip there are two answers, and the upper one is what you see.
   const [gx, gz] = [landHeight(x + 3, z) - landHeight(x - 3, z), landHeight(x, z + 3) - landHeight(x, z - 3)];
-  const lean = (high * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
-  return level(x - gx * lean, z - gz * lean, time);
+  const one = step(1, 5, s) / (Math.hypot(gx, gz) || 1);
+  let [near, far] = [0, HIGH * 1.3];
+  for (let i = 0; i < 4; i++) {
+    near = level(x - gx * one * near, z - gz * one * near, time, true);
+    far = level(x - gx * one * far, z - gz * one * far, time, true);
+  }
+  return Math.max(level(x - gx * one * near, z - gz * one * near, time), level(x - gx * one * far, z - gz * one * far, time));
+}
+
+/** The clouds in the picture of the foam, which make a broken crest lumpy. */
+function cloud(u: number, v: number): number {
+  const [x, y] = [(u - Math.floor(u)) * FOAM_SIZE - 0.5, (v - Math.floor(v)) * FOAM_SIZE - 0.5];
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const at = (a: number, b: number) => FOAM.image.data![(((b + FOAM_SIZE) % FOAM_SIZE) * FOAM_SIZE + ((a + FOAM_SIZE) % FOAM_SIZE)) * 4 + 1];
+  const [p, q] = [x - i, y - j];
+  return ((at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q) / 255;
 }
 
 function level(x: number, z: number, time: number, breaker = false): number {
@@ -53,7 +68,13 @@ function level(x: number, z: number, time: number, breaker = false): number {
   const n = Math.floor(at);
   const [back, front] = [(at - n) * GAP, (1 - at + n) * GAP];
   const grow = HIGH * step(18, 8, s) * (0.3 + 0.7 * step(0, 4.5, s)) * step(-1.5, 1, s);
-  return h + grow * (strength(n, x, z) * Math.exp(-back * back * 0.17) + strength(n + 1, x, z) * Math.exp(-front * front * 1.5));
+  const [one, two] = [strength(n, x, z), strength(n + 1, x, z)];
+  let high = grow * (one * Math.exp(-back * back * 0.17) + two * Math.exp(-front * front * 1.5));
+  if (high > 0.08) {
+    const much = Math.max(step(2, -2, s + 0.5 - 8.5 * two) * Math.exp(-front * front), step(2, -2, s + 0.5 - 8.5 * one) * Math.exp(-back * back * 0.3));
+    if (much > 0.02) high *= 1 + 0.24 * Math.sin((cloud(x * 0.07 + time * 0.007, z * 0.07 - time * 0.01) - 0.5) * 7) * much;
+  }
+  return h + high;
 }
 
 const f = (n: number) => n.toFixed(4);
@@ -619,7 +640,7 @@ export class Sea {
 }
 
 /** The ground under the sea as pictures: height without corners, sea or still water, and the way to the shore; and the exact height. */
-function* seabed(): Generator<void, THREE.DataTexture[]> {
+export function* seabed(): Generator<void, THREE.DataTexture[]> {
   // The sea is all low ground you can reach from the edge of the map.
   const open = new Uint8Array(GRID * GRID);
   const next = [0];
@@ -674,7 +695,7 @@ const nearSea = (open: Uint8Array, i: number, j: number) => {
 /** A picture that repeats: round lumps of foam, soft clouds, and the slope of smooth ripples. */
 const FOAM_SIZE = PLAIN ? 128 : 256;
 /** Foam and ripples, the same for every sea. Empty until paintFoam has been through: nobody sees water in the menu. */
-const FOAM = new THREE.DataTexture(new Uint8Array(FOAM_SIZE * FOAM_SIZE * 4), FOAM_SIZE, FOAM_SIZE, THREE.RGBAFormat);
+export const FOAM = new THREE.DataTexture(new Uint8Array(FOAM_SIZE * FOAM_SIZE * 4), FOAM_SIZE, FOAM_SIZE, THREE.RGBAFormat);
 let painted = false;
 /** Works it out a few rows at a time, once. */
 export function* paintFoam(): Generator<void, void> {

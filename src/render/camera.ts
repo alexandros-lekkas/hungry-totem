@@ -244,6 +244,8 @@ export class Eye {
   /** Swimming: how high the waves carry you, and how much higher the camera goes to look over the next one. */
   private float = 0;
   private crest = 0;
+  /** And how much higher your own eyes stay, clear of the wave before them. */
+  private bob = 0;
   /** How far it has risen over the wood of the pier, and come nearer before it. */
   private hop = 0;
   private draw = 0;
@@ -1382,6 +1384,14 @@ export class Eye {
     const sea = bed < 0 ? max(0, swell(OWN.x, OWN.z, time)) : -99;
     // Between the water and the planks of a pier there is less room.
     OWN.y = max(OWN.y, bed + 0.2, sea + (sea > -9 && !this.clear(OWN.x, sea + 0.22, OWN.z, NONE) ? 0.1 : 0.22));
+    // Swimming, the water just ahead and on both sides must not rise before them either. Up at once, down gently.
+    let clear = 0;
+    if (p.pose === Pose.swim && p.guise !== SUNK && this.clear(OWN.x, OWN.y + 0.4, OWN.z, NONE)) {
+      const [fx, fz] = [sin(pose.yaw), cos(pose.yaw)];
+      for (const [on, side] of WAVE_AT) clear = max(clear, swell(OWN.x + fx * on + fz * side, OWN.z + fz * on - fx * side, time) + 0.3 - OWN.y);
+    }
+    this.bob = fresh ? clear : this.bob + (clear - this.bob) * ease(clear > this.bob ? 30 : 7, dt);
+    OWN.y += this.bob;
     return OWN;
   }
 
@@ -1468,5 +1478,7 @@ const NONE: Solid[] = [];
 const [BACK, FOOT] = [new THREE.Vector3(), new THREE.Vector3()];
 /** Shares of the usual distance to your side that it tries. */
 const SHARES = [1, 0.55, 0.1, -0.5];
+/** Where a swimmer's eyes look for the wave: metres ahead and aside. */
+const WAVE_AT = [[0, 0], [0.45, 0], [0.25, 0.35], [0.25, -0.35]] as const;
 const [SHOULDER, HEAD, NECK, OWN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const TURN = new THREE.Euler();

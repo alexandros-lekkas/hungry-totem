@@ -537,7 +537,11 @@ export class View {
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       this.late[i] = { dt: 0, n: 0, x: p.x, y: p.y, z: p.z };
-      if (p.pose === Pose.swim && !person.first) person.root.position.y += swell(p.x, p.z, time) - this.effects.water.sunk(i);
+      if (p.pose === Pose.swim && !person.first) {
+        if (p.status === 'up' && p.guise !== SUNK) person.ride(p, time);
+        else person.root.position.y += swell(p.x, p.z, time);
+        person.root.position.y -= this.effects.water.sunk(i);
+      }
       // Nothing of the Fisherman is above the water but his eyes. From behind himself he has to know where he is.
       if (p.guise === SUNK && !person.first) person.root.position.y = swell(p.x, p.z, time) - (i === me ? 1.45 : 1.82);
       if (i === me && p.role === 'killer') person.root.position.y -= this.guises.crouch;

@@ -501,6 +501,8 @@ export class Motion {
   get panting(): number { return this.pant; }
   /** From 0 to 1 while a body rolls over from how it fell. */
   get settled(): number { return step(0.3, 0.9, this.rolling); }
+  /** How flat they swim, 0 to 1. */
+  get flat(): number { return this.prone; }
   /** Lies, or is just getting up. */
   get lying(): boolean { return this.body === 'loose' || this.body === 'crawl' || this.rolling < 1.2; }
   get afraid(): number { return this.fear; }
