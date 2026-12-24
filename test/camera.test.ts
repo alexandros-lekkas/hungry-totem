@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Eye } from '../src/render/camera';
+import { isCut } from '../src/render/cut';
 import type { Player, World } from '../src/sim/game';
 import { BLOCKS, DECOR, LAMPS, LOCKS, SPOTS, buildIsland, floorAt, landHeight, makeRng, sizeFor, solidsAt, withLock, type Solid } from '../src/sim/island';
 import { CAGE, fromHouse, toHouse } from '../src/sim/vaulthouse';
@@ -41,8 +42,11 @@ describe.each([3, 8])('island %i', (map) => {
         const pose = { yaw: (i / 120) * Math.PI * 2, pitch: Math.sin(i / 9) * 0.5, first };
         eye.update(world, 0, pose, undefined, 0, 1 / 30, i / 30);
         const c = cam.position;
-        for (const o of solidsAt(c.x, c.z)) expect(gap(o, c.x, c.y, c.z)).toBeGreaterThan(0.08);
-        expect(c.y).toBeGreaterThan(landHeight(c.x, c.z) + 0.1);
+        // Behind a wall that is not drawn there is nothing it could be in.
+        if (!isCut(eye.cuts, c.x, c.y, c.z)) {
+          for (const o of solidsAt(c.x, c.z)) expect(gap(o, c.x, c.y, c.z)).toBeGreaterThan(0.08);
+          expect(c.y).toBeGreaterThan(landHeight(c.x, c.z) + 0.1);
+        }
         // Straight at what the mouse points at.
         const to = cam.getWorldDirection(new THREE.Vector3());
         expect(Math.abs(Math.sin(Math.atan2(to.x, to.z) - pose.yaw))).toBeLessThan(0.05);
@@ -69,7 +73,7 @@ describe.each([3, 8])('island %i', (map) => {
           const [u, v] = [dx * cs - dz * sn, dx * sn + dz * cs];
           const [along, through] = g.side ? [v - g.z, u - g.x] : [u - g.x, v - g.z];
           const cut = Math.abs((along * off) / (off - through));
-          if (through * off < 0 && cut < g.width / 2 - 0.05) throw new Error(`${s.kind} ${s.x.toFixed(1)} ${s.z.toFixed(1)} from ${off}: ${through.toFixed(2)}`);
+          if (through * off < 0 && cut < g.width / 2 - 0.05 && !isCut(eye.cuts, cam.position.x, cam.position.y, cam.position.z)) throw new Error(`${s.kind} ${s.x.toFixed(1)} ${s.z.toFixed(1)} from ${off}: ${through.toFixed(2)}`);
         }
         looked++;
       }
@@ -119,6 +123,7 @@ describe('the house with the cage', () => {
       eye.begin();
       for (let i = 0; i < 160; i++) {
         eye.update(world, 0, { yaw: (i / 80) * Math.PI * 2, pitch: Math.sin(i / 11) * 0.5, first: false }, undefined, 0, 1 / 30, i / 30);
+        if (isCut(eye.cuts, cam.position.x, cam.position.y, cam.position.z)) continue;
         const c = toHouse(l, cam.position);
         expect(c.x).toBeGreaterThan(CAGE.left);
         expect(c.x).toBeLessThan(CAGE.right);

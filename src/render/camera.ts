@@ -5,18 +5,22 @@
  * what is before you. It comes closer in a room, before a clue, and when somebody hunts you. How far back it goes changes gradually with how much
  * room there is, so it draws nearer before a wall reaches it and nothing jumps. It slides aside for a tree. Whatever comes
  * of all that, the last step takes it out of anything solid. tools/eyes.mjs looks at every frame of whole matches.
+ *
+ * Walls do not push it into your neck: with your back to one it stays where it is, and the wall is not drawn (cut.ts).
+ * Looking along a wall it slides beside it instead. Where it stands depends only on where you stand and look, so it cannot flutter.
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
 import { HIDING_SPOTS, LAMPS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
-import { Pose, RUNS } from '../sim/move';
+import { canTouch, Pose, RUNS } from '../sim/move';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
 import { HIMSELF, SUNK } from '../sim/gimmick';
 import { sunk } from '../sim/bored';
+import { CUTS, type Plane } from './cut';
 
 export interface CameraPose {
   yaw: number;
@@ -131,7 +135,51 @@ function threat(world: World, p: Player): number {
   return k && k.status === 'up' && k.hiding < 0 && k.guise === HIMSELF && !(k.under > 0) ? smooth((13 - hypot(k.x - p.x, k.z - p.z)) / 7) : 0;
 }
 
+/** A wall, a cupboard or a ceiling as the camera meets it: `n` looks to your side of it. How far it goes along and up, and how much it counts. */
+interface Face { n: THREE.Vector3; d: number; from: number; to: number; y0: number; y1: number; tall: boolean; e: number; roof: boolean; parts: Solid[]; open?: [number, [number, number, number]] }
+/** Beside a wall it stays this far off, and nearer than `GONE` the wall is not drawn. */
+const BESIDE = 0.22;
+const GONE = 0.09;
+/** From here on, between looking along a wall and having your back to it, the camera goes through. As sines: 24 and 58 degrees. */
+const THROUGH = (s: number) => smooth((s - 0.4) / 0.45);
+const RAYS = 9;
+/** Higher than any hall: under that one is in a room. */
+const HALL = 11;
+/** Further along a wall than this nobody looks. */
+const REACH = 14;
+/** Does the way from here, as long as it is, go through this wall? */
+function crosses(o: Solid, x: number, z: number, dx: number, dz: number): boolean {
+  let from = 0, to = 0.98;
+  const ex = x - o.x, ez = z - o.z;
+  // Along its length, then across it. Asked thousands of times a second, so it makes no lists.
+  for (let i = 0; i < 2; i++) {
+    const p = i ? ex * o.sin + ez * o.cos : ex * o.cos - ez * o.sin, v = i ? dx * o.sin + dz * o.cos : dx * o.cos - dz * o.sin, h = i ? o.hz : o.hx;
+    if (abs(v) < 1e-9) { if (abs(p) > h) return false; continue; }
+    const a = (-h - p) / v, b = (h - p) / v;
+    from = max(from, min(a, b));
+    to = min(to, max(a, b));
+    if (from >= to) return false;
+  }
+  return true;
+}
+const sq = (x: number) => x * x;
+
 export class Eye {
+  /** What is not drawn this time. */
+  readonly cuts: Plane[] = [];
+  private faces: Face[] = [];
+  private roof5?: number;
+  private walls?: Solid[];
+  private talls = new Map<Solid[], Solid[]>();
+  /** Do walls give way? For survivors. The killer and the dead have the camera walls push. */
+  private gives = false;
+  /** How far off your body it is in the end. */
+  private off = 3;
+  /** How far behind a wall it stands, and that gliding. */
+  private past = 0;
+  private away = 0;
+  /** How far walls move it: to the front, to the left and up. It glides, for nothing it could touch on the way is drawn. */
+  private moved = new THREE.Vector3();
   /** 0 through your own eyes, 1 from behind. */
   private back = 0;
   private turn = 0;
@@ -278,6 +326,11 @@ export class Eye {
     // Your own eyes may lean out.
     this.panes = this.back > 0 ? this.windows(p, fresh) : [];
 
+    this.roof5 = this.walls = undefined;
+    this.talls.clear();
+    // In the sea, beside the pier, its deck is no ceiling and the sky stays.
+    this.gives = CUTS.most > 0 && !big && p.status !== 'ghost' && p.pose !== Pose.swim;
+    this.faces = this.gives && this.back > 0 ? this.around4(p) : [];
     this.behind(world, p, pose, big, fresh, dt, time);
     this.panes = [];
     const own = this.own(world, p, pose, body, big, fresh, dt, time);
@@ -288,6 +341,7 @@ export class Eye {
       const land = ground(eye.x, eye.z);
       eye.y = max(eye.y, land < 0 ? max(0, swell(eye.x, eye.z, time)) + 0.2 : land + SKIN);
     }
+    this.cut(p, fresh, dt);
     this.point(p, pose, body, dip, dt, time);
     this.aim(world, p, pose, big, fresh, dt);
   }
@@ -305,7 +359,7 @@ export class Eye {
     if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
     this.bound = bound;
     this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
-    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - (this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors) - this.cramp) * ease(5, dt);
+    this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors) - this.cramp) * ease(5, dt);
     this.tilt = min(1.2, down + this.nod + 0.6 * this.cramp);
     const flat = cos(this.tilt);
     const [fx, fy, fz] = [sin(pose.yaw) * flat, -sin(this.tilt), cos(pose.yaw) * flat];
@@ -390,7 +444,13 @@ export class Eye {
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
     const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
-    let beside = min(wall, wide);
+    // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
+    this.away = glide(this.away, this.past, 6);
+    const off = min(1.15, this.away * 0.8);
+    const least = off > 0.05 && !lying && !hides ? -max(0, this.beside(pivot, -sx, -sz, 1.8, skip) - off) : -9;
+    const most = off > 0.05 && !lying && !hides ? max(wall < wide ? wall : this.beside(pivot, sx, sz, 1.8, skip), 0) - off : 9;
+    let beside = most < least ? (most + least) / 2 : clamp(min(wall, wide), least, most);
+    const turned = beside;
     // Past a big trunk at your side it goes over behind you before that is where the camera is.
     let best = 0;
     if (beside) for (const share of SHARES) {
@@ -398,7 +458,10 @@ export class Eye {
       if (air > best) [best, beside] = [air, min(wall, wide * share)];
       if (air >= 0.5) break;
     }
-    this.side = clamp(glide(this.side, beside, beside < this.side ? 7 : 2.5), this.side < 0 || beside < 0 ? -this.beside(pivot, -sx, -sz, wide / 2, skip) : 0, wall);
+    if (off > 0.05) beside = turned;
+    // Beside a wall that gives way it may glide there, for `slide` holds the camera off it.
+    if (this.gives) this.side = glide(this.side, beside, beside < this.side ? 7 : off > 0.05 ? 5 : 2.5);
+    else this.side = clamp(glide(this.side, beside, beside < this.side ? 7 : 2.5), this.side < 0 || beside < 0 ? -this.beside(pivot, -sx, -sz, this.gives ? max(wide / 2, 1.2) : wide / 2, skip) : 0, wall);
     SHOULDER.set(pivot.x + sx * this.side, pivot.y, pivot.z + sz * this.side);
     const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
@@ -406,6 +469,7 @@ export class Eye {
     this.zoom = min(hard, this.zoom + max((open - this.zoom) * ease(open < this.zoom ? (slope ? 16 : 40) : 2.6, dt), -26 * dt));
     eye.set(SHOULDER.x - fx * this.zoom, SHOULDER.y - fy * this.zoom, SHOULDER.z - fz * this.zoom);
     eye.add(slip);
+    if (this.gives) this.slide(p, eye, fx, fy, fz, pose.yaw, fresh, dt);
     // Over the heads of friends who walk behind you, not so high that you leave the picture yourself.
     let rise = 0;
     for (const o of world.players) {
@@ -437,6 +501,7 @@ export class Eye {
     eye.y += this.glare;
     const kept = this.free(pivot, eye, p, skip);
     if (kept < 1) this.zoom *= kept;
+    this.off = hypot(eye.x - p.x, eye.z - p.z);
     // What you are in yourself is no wall on the way, but no place for the camera either.
     if (skip.length && !this.clear(eye.x, eye.y, eye.z, NONE)) this.out(eye);
 
@@ -495,6 +560,376 @@ export class Eye {
       for (const q of this.roofs) if (roofGap(q, ax, ay, az) < 0.03) return false;
     }
     return true;
+  }
+
+  // --- Walls that give way -----------------------------------------------------------------------------------------------
+
+  /** Flat things the camera slides along or goes through. Trunks, posts and rocks push it as ever. */
+  private yields = (o: Solid): boolean => this.gives && !o.r;
+
+  /** Every flat face near you that looks your way. Pieces of one wall count as one, doors and windows and all. */
+  private around4(p: Player): Face[] {
+    const list: Face[] = [];
+    const reach = 5;
+    const chest = p.y + (p.limp > 0 || p.status === 'down' ? 0.35 : 1);
+    const add = (nx: number, nz: number, d: number, at: number, half: number, o: Solid, e: number) => {
+      const tall = o.y1 - o.y0 > 1.7;
+      list.push({ n: new THREE.Vector3(nx, 0, nz), d, from: at - half, to: at + half, y0: o.y0, y1: o.y1, tall, e, roof: false, parts: [o] });
+    };
+    const seen = new Set<Solid>();
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near(p.x + a * 2.5, p.z + b * 2.5)) if (!o.r && !o.bounce) seen.add(o);
+    for (const o of this.panes) seen.add(o);
+    for (const o of seen) {
+      const [dx, dz] = [p.x - o.x, p.z - o.z];
+      const [u, v] = [dx * o.cos - dz * o.sin, dx * o.sin + dz * o.cos];
+      const [au, av] = [abs(u) - o.hx, abs(v) - o.hz];
+      if (max(au, av) > reach || (max(o.hx, o.hz) < 0.3 && o.y1 - o.y0 < 1.7)) continue;
+      // Over your head: it keeps under it.
+      if (o.y0 > chest) {
+        if (min(o.hx, o.hz) > 0.6 && au < 3 && av < 3) list.push({ n: new THREE.Vector3(0, -1, 0), d: -o.y0, from: -1e3, to: 1e3, y0: o.y0, y1: o.y1, tall: false, e: o.y0 - chest, roof: true, parts: [o] });
+        else if (o.y0 > chest + 2) continue;
+        if (min(o.hx, o.hz) > 0.6) continue;
+      }
+      if (o.y1 < p.y + 0.3 || max(au, av) < -0.02) continue;
+      // The side of it you are on. Of a piece of wall beside a door that is its face, even when you stand past its end. Level with that face it is the end.
+      const wall = min(o.hx, o.hz) < 0.45 && max(o.hx, o.hz) > min(o.hx, o.hz) * 1.3;
+      const across = wall && (o.hx < o.hz ? au : av) > 0.12 ? o.hx < o.hz : au > av;
+      if (across) add(sign(u) * o.cos, -sign(u) * o.sin, sign(u) * (o.x * o.cos - o.z * o.sin) + o.hx, o.x * o.sin + o.z * o.cos, o.hz, o, au);
+      else add(sign(v) * o.sin, sign(v) * o.cos, sign(v) * (o.x * o.sin + o.z * o.cos) + o.hz, o.x * o.cos - o.z * o.sin, o.hx, o, av);
+    }
+    for (const f of list) if (!f.roof) {
+      // All measured along the same way, whichever box it came from.
+      const half = (f.to - f.from) / 2, o = f.parts[0];
+      const along = o.x * f.n.z - o.z * f.n.x;
+      [f.from, f.to] = [along - half, along + half];
+    }
+    // One wall again out of its pieces. A door between two of them is part of it.
+    list.sort((a, b) => a.from - b.from);
+    const walls: Face[] = [];
+    // A bench in line with a wall is no part of it, what is under and over a window is.
+    const thin = (f: Face) => f.parts.every((o) => min(o.hx, o.hz) < 0.45);
+    for (const f of list) {
+      const w = f.roof ? undefined : walls.find((q) => !q.roof && q.n.dot(f.n) > 0.9999 && abs(q.d - f.d) < 0.09 && f.from < q.to + 3.3 && ((f.tall && q.tall) || (thin(f) && thin(q))));
+      if (!w) { walls.push(f); continue; }
+      w.to = max(w.to, f.to);
+      w.y0 = min(w.y0, f.y0);
+      w.y1 = max(w.y1, f.y1);
+      w.tall ||= f.tall;
+      w.parts.push(...f.parts);
+      w.e = min(w.e, f.e);
+    }
+    // The skin of a roof with you under it.
+    for (const r of this.roofs) {
+      const [dx, dz] = [p.x - r.x, p.z - r.z], [s, c] = [sin(r.turn), cos(r.turn)];
+      if (abs(dx * c - dz * s) > r.w / 2 || abs(dx * s + dz * c) > r.d / 2 || chest > r.y + r.h) continue;
+      const slope = (2 * r.h) / r.w, l = hypot(1, slope);
+      for (const w of [1, -1]) {
+        const n = new THREE.Vector3((-w * slope * c) / l, -1 / l, (w * slope * s) / l);
+        const d = n.x * r.x + n.y * (r.y + r.h) + n.z * r.z + 0.12;
+        const e = n.x * p.x + n.y * chest + n.z * p.z - d;
+        if (e > 0) walls.push({ n, d, from: -1e3, to: 1e3, y0: r.y, y1: r.y + r.h, tall: false, e, roof: true, parts: NONE });
+      }
+    }
+    return walls.sort((a, b) => a.e - b.e);
+  }
+
+  /** How much a face matters for a camera there: 1 behind it, 0 well past its end or over it. */
+  private counts(f: Face, x: number, y: number, z: number): number {
+    if (f.roof) {
+      if (!f.parts.length) return 1;
+      const o = f.parts[0], [dx, dz] = [x - o.x, z - o.z];
+      return smooth(1.2 - max(abs(dx * o.cos - dz * o.sin) - o.hx, abs(dx * o.sin + dz * o.cos) - o.hz) / 0.5);
+    }
+    // Where the way from you to it goes through.
+    const { pivot } = this;
+    const [a, b] = [pivot.x * f.n.x + pivot.z * f.n.z - f.d, x * f.n.x + z * f.n.z - f.d];
+    const k = a - b > 0.01 ? clamp(a / (a - b), 0, 1) : 1;
+    const [cx, cy, cz] = [pivot.x + (x - pivot.x) * k, pivot.y + (y - pivot.y) * k, pivot.z + (z - pivot.z) * k];
+    const t = cx * f.n.z - cz * f.n.x;
+    return smooth(1.15 - max(f.from - t, t - f.to, 0) / 0.6) * smooth(1.1 - max(f.y0 - cy, cy - f.y1 - 0.15, 0) / 0.5);
+  }
+
+  /** So near it may come to you before it goes through a wall. */
+  private comfort = 1.7;
+
+  /** 1 on a doorstep under a roof, 0 two steps away from it. */
+  private doorway(p: Player): number {
+    let much = 0;
+    for (const f of this.faces) {
+      if (f.roof || !f.tall || f.e > 2) continue;
+      const t = p.x * f.n.z - p.z * f.n.x;
+      if (t < f.from || t > f.to) continue;
+      // In no piece of it, and with one over your head or on both sides of you.
+      if (f.parts.some((o) => o.y0 < p.y + 1 && abs(t - o.x * f.n.z + o.z * f.n.x) < (o.hx > o.hz ? o.hx : o.hz) + 0.02)) continue;
+      much = max(much, smooth((2 - f.e) / 1.5));
+    }
+    return much;
+  }
+
+  /** Beside a wall it stays on your side. The more of your back you turn to it, the further it goes through. */
+  private slide(p: Player, at: THREE.Vector3, fx: number, fy: number, fz: number, yaw: number, fresh: boolean, dt: number): void {
+    const { moved, pivot } = this;
+    const [x0, y0, z0] = [at.x, at.y, at.z];
+    BACK.set(-fx, -fy, -fz);
+    // In a doorway it is close to you already, before and after the step, or one would look into the room through a hole far off.
+    const wide = hypot(x0 - pivot.x, z0 - pivot.z), narrow = this.comfort * 0.7;
+    if (wide > narrow) at.lerp(pivot, (1 - narrow / wide) * this.doorway(p));
+    for (const f of this.faces) {
+      let D = at.x * f.n.x + at.y * f.n.y + at.z * f.n.z - f.d;
+      if (D >= BESIDE) continue;
+      const count = this.counts(f, at.x, at.y, at.z);
+      const flat = f.n.y < -0.9 ? 1 : hypot(BACK.x, BACK.z) || 1;
+      const s = -(BACK.x * f.n.x + BACK.y * f.n.y + BACK.z * f.n.z) / flat;
+      // With your back to it it comes closer first, and goes through only for what is then missing.
+      const [far, own] = [hypot(at.x - pivot.x, at.z - pivot.z), pivot.x * f.n.x + pivot.y * f.n.y + pivot.z * f.n.z - f.d];
+      if (!f.roof && own > BESIDE && far > this.comfort) {
+        at.lerp(pivot, (1 - max((own - BESIDE) / (own - D), this.comfort / far)) * THROUGH(s) * count);
+        D = at.x * f.n.x + at.y * f.n.y + at.z * f.n.z - f.d;
+      }
+      at.addScaledVector(f.n, max(BESIDE - D, 0) * (1 - THROUGH(s)) * count);
+      // Far behind it one would look through a small hole: it stays close to the wall, straight towards you.
+      const behind = f.d - at.x * f.n.x - at.y * f.n.y - at.z * f.n.z;
+      const near = 0.75;
+      if (behind > near && own > 0) at.lerp(pivot, ((behind - near) * 0.8 * count) / (behind + own));
+    }
+    this.fit(p, at, yaw);
+    const [dx, dz, s, c] = [at.x - x0, at.z - z0, sin(yaw), cos(yaw)];
+    BACK.set(dx * s + dz * c, at.y - y0, dx * c - dz * s);
+    if (fresh) moved.copy(BACK);
+    else moved.addScaledVector(BACK.sub(moved), min(ease(11, dt), (7 * dt) / (BACK.length() + 1e-6)));
+    at.set(x0 + moved.x * s + moved.z * c, y0 + moved.y, z0 + moved.x * c - moved.z * s);
+  }
+
+  /**
+   * Behind a wall one looks into the room as through a hole, and past its edges there is nothing to see. So it moves along the wall
+   * and nearer to you until little of that is in the picture. A few places are weighed against each other and it takes the middle
+   * of the good ones: never one or the other, so it does not jump.
+   */
+  private fit(p: Player, at: THREE.Vector3, yaw: number): void {
+    const { pivot, camera } = this;
+    const side = (f: Face, x: number, y: number, z: number) => x * f.n.x + y * f.n.y + z * f.n.z - f.d;
+    const walls = this.faces.filter((f) => !f.roof && f.tall && f.e > 0.05);
+    const holes = walls.filter((f) => side(f, at.x, at.y, at.z) < 0.5 && this.counts(f, at.x, at.y, at.z) > 0.3).slice(0, 4);
+    if (!holes.length) return;
+    const sides = holes.map((f) => this.opening(p, f, min(0.34, f.e * 0.6)));
+    const roof = this.sky(p) + 0.3;
+    const [s, c] = [sin(yaw), cos(yaw)];
+    const high = Math.tan((camera.fov * Math.PI) / 360), wide = high * camera.aspect;
+    const dark = (x: number, y: number, z: number): number => {
+      let [out, over] = [0, 0];
+      for (let i = -RAYS; i <= RAYS; i++) {
+        const k = (i / RAYS) * wide, [vx, vz] = [s - c * k, c + s * k];
+        let [from, last] = [0, -1];
+        for (let j = 0; j < holes.length; j++) {
+          const f = holes[j], D = side(f, x, y, z);
+          if (D >= 0) continue;
+          const v = vx * f.n.x + vz * f.n.z, t = v > 1e-4 ? -D / v : 1e3;
+          if (t > from) [from, last] = [t, j];
+        }
+        if (last < 0) continue;
+        const f = holes[last], u = (x + vx * from) * f.n.z - (z + vz * from) * f.n.x - (p.x * f.n.z - p.z * f.n.x);
+        if (from > 50 || u > sides[last][1] || u < -sides[last][0]) out++;
+        else if (i === 0) over = clamp((y + (high - 0.12) * from - roof) / (2 * high * from), 0, 1);
+      }
+      const w = out / (2 * RAYS + 1);
+      return w + over - w * over;
+    };
+    const first = dark(at.x, at.y, at.z);
+    if (!first) return;
+    let [sum, along, closer] = [0, 0, 0];
+    for (let i = -4; i <= 4; i++) for (let k = 0; k < 5; k++) {
+      const [a, b] = [i * 0.35, k * 0.15];
+      const [x, y, z] = [at.x + (pivot.x - at.x) * b - c * a, at.y + (pivot.y - at.y) * b, at.z + (pivot.z - at.z) * b + s * a];
+      const [mx, mz] = [p.x - x, p.z - z], deep = max(mx * s + mz * c, 0.1), off = abs(mz * s - mx * c) / (deep * wide);
+      let bad = sq(max(dark(x, y, z) - 0.03, 0) / 0.1) + sq(a / 1.3) * 0.5 + sq(b / 0.5) * 0.5 + sq(max(off - 0.5, 0) / 0.12) + sq(max(1 - deep, 0) / 0.2);
+      // Not into another wall on the way.
+      for (const f of walls) { const D = side(f, x, y, z); if (D < BESIDE && side(f, at.x, at.y, at.z) > 0 && this.counts(f, x, y, z) > 0.3) bad += sq((BESIDE - D) / 0.12); }
+      const w = exp(-bad * 4);
+      sum += w; along += w * a; closer += w * b;
+    }
+    if (sum < 1e-9) return;
+    const much = smooth(first * 14);
+    [along, closer] = [(along / sum) * much, (closer / sum) * much];
+    at.lerp(pivot, closer);
+    at.x -= c * along;
+    at.z += s * along;
+  }
+
+  /** The ceiling of the room, or far up where there is none. */
+  private sky(p: Player): number {
+    if (this.roof5 === undefined) { this.roof5 = this.ceiling(p, p.y + 1, p.y + HALL, NONE, 0.5); if (this.roof5 >= p.y + HALL) this.roof5 = 1e3; }
+    return this.roof5;
+  }
+
+  /** Whole walls near you, which hide what is behind them. */
+  private hiding(p: Player): Solid[] {
+    if (this.walls) return this.walls;
+    const all = new Set<Solid>();
+    for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) for (const o of near(p.x + a * 2, p.z + b * 2)) if (!o.r && !o.bounce && max(o.hx, o.hz) > 0.85 && o.y1 - o.y0 > 1.6 && o.y0 < p.y + 1.5 && o.y1 > p.y + 1.5) all.add(o);
+    return (this.walls = [...all]);
+  }
+
+  /** What is tall enough there to end a wall, at the height of your head. */
+  private tall(p: Player, x: number, z: number): Solid[] {
+    const all = solidsAt(x, z);
+    let some = this.talls.get(all);
+    if (!some) this.talls.set(all, (some = [...all, ...lockers.filter((o) => hypot(o.x - p.x, o.z - p.z) < REACH + 3)].filter((o) => !o.r && o.y1 - o.y0 > 1.7 && o.y0 < p.y + 1.5 && o.y1 > p.y + 1.5)));
+    return some;
+  }
+
+  /** How far before a wall the cut is: at its face as the camera reaches it, then further in, past boards, frames and beams. */
+  private inset(f: Face): number {
+    const { eye } = this;
+    const full = min(0.34, f.e * 0.6), first = min(0.2, full);
+    return first + (full - first) * smooth((GONE - (eye.x * f.n.x + eye.y * f.n.y + eye.z * f.n.z - f.d)) / 0.4);
+  }
+
+  /**
+   * How far along a wall one may look in through it, to the left and right of you as you look at its face from behind, and how high
+   * whatever ends it is. Only what your own head has in sight: not past a wall that stands between, or it would show who is there.
+   */
+  private opening(p: Player, f: Face, inset: number): [number, number, number] {
+    if (f.open?.[0] === inset) return f.open[1];
+    f.open = [inset, this.look(p, f, inset)];
+    return f.open[1];
+  }
+  private look(p: Player, f: Face, inset: number): [number, number, number] {
+    const k = f.d + inset - p.x * f.n.x - p.z * f.n.z;
+    let [x0, z0] = [p.x + f.n.x * k, p.z + f.n.z * k];
+    let high = 0;
+    // Where walls meet at a blunt angle another one may stand before the place right beside you: then from the first place you see.
+    const walls = this.hiding(p).filter((o) => !f.parts.includes(o));
+    // Room to the next one: right where the cut is, and a little before and behind it, or one could look through the end of a door post there.
+    const room = (u: number): [number, number] => {
+      let [gap, y] = [1.5, 0];
+      for (const l of [0.05 - inset, 0, 0.1]) {
+        const [x, z] = [x0 + f.n.x * l + f.n.z * u, z0 + f.n.z * l - f.n.x * u];
+        for (const o of this.tall(p, x, z)) if (!f.parts.includes(o)) { const g = gapTo(o, x, p.y + 1.5, z); if (g < gap) [gap, y] = [g, o.y1]; }
+      }
+      return [gap, y];
+    };
+    let first = 0;
+    for (let i = 0; i < 40; i++) {
+      const u = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.2;
+      if (walls.some((o) => crosses(o, p.x, p.z, x0 + f.n.z * u - p.x, z0 - f.n.x * u - p.z)) || room(u)[0] < 0.05) continue;
+      first = u;
+      break;
+    }
+    x0 += f.n.z * first;
+    z0 -= f.n.x * first;
+    const side = (way: number) => {
+      const [tx, tz] = [f.n.z * way, -f.n.x * way];
+      let end = REACH;
+      for (let d = 0; d < end; ) {
+        const [gap, y] = room(way * d);
+        if (gap < 0.03) { end = max(0, d + gap - 0.04); high = max(high, y); break; }
+        d += max(gap, 0.05);
+      }
+      // From your head to the cut: the first place a wall hides. Where it begins is found to the centimetre, so that it does not flicker.
+      for (const o of walls) {
+        const shut = (u: number) => crosses(o, p.x, p.z, x0 + tx * u - p.x, z0 + tz * u - p.z);
+        let from = 0, to = -1;
+        for (let u = 0; u <= end; u += u < 3 ? 0.2 : 0.5) { if (shut(u)) { to = u; break; } from = u; }
+        if (to < 0 && end < REACH && shut(end)) to = end;
+        if (to < 0) continue;
+        if (to > 0) for (let i = 0; i < 6; i++) { const m = (from + to) / 2; if (shut(m)) to = m; else from = m; }
+        end = max(0, min(end, to > 0 ? from - 0.04 : 0));
+        high = max(high, o.y1);
+      }
+      return end < REACH ? end : 1e3;
+    };
+    const [left, right] = [side(-1), side(1)];
+    return [left - first, right + first, high];
+  }
+
+  /**
+   * Where a wall is not drawn somebody else is there whole or not at all: nobody is ever cut open. You see whoever your own head has in
+   * sight, and always whoever could lay hands on you, so no killer strikes from nowhere. One rule for all, or it would tell a friend
+   * from who only looks like one. Undefined: no such wall is near them.
+   */
+  shows(p: Player, o: Player): boolean | undefined {
+    const { cuts } = this;
+    const big = o.role === 'killer', y = o.y + (o.limp > 0 || o.status === 'down' ? 0.4 : big ? 1.4 : 1);
+    let off = 9;
+    for (const { normal: n, at } of cuts) off = min(off, (o.x - at.x) * n.x + (y - at.y) * n.y + (o.z - at.z) * n.z);
+    if (off > (big ? 1.6 : 1.2)) return undefined;
+    // On your side of it.
+    if (off >= 0) return true;
+    if (this.nears(p, o)) return true;
+    // Their middle and both shoulders.
+    const far = hypot(o.x - p.x, o.z - p.z) || 1, [sx, sz] = [((o.z - p.z) / far) * 0.25, ((p.x - o.x) / far) * 0.25];
+    return [0, 1, -1].some((w) => this.openTo(p, o.x + sx * w, y, o.z + sz * w));
+  }
+  /** From your own head, past everything that stands. */
+  private openTo(p: Player, x: number, y: number, z: number): boolean {
+    const [dx, dy, dz] = [x - p.x, y - p.y - 1.4, z - p.z], n = Math.ceil(hypot(dx, dz) / 0.5);
+    for (let i = 0; i <= n; i++) for (const o of near(p.x + (dx * i) / n, p.z + (dz * i) / n)) {
+      const h = p.y + 1.4 + (dy * i) / n;
+      if (!o.r && !o.thin && o.y0 < h && o.y1 > h && crosses(o, p.x, p.z, dx, dz)) return false;
+    }
+    return true;
+  }
+  /** Nobody wants to see somebody from within. But whoever could hit you is there until the lens is truly in them. */
+  hides(p: Player | undefined, o: Player): boolean {
+    if (!this.isIn(o)) return false;
+    const { x, z } = this.camera.position;
+    return !(p && this.gives && p.status === 'up' && o.role === 'killer' && hypot(x - o.x, z - o.z) > 0.5 && this.nears(p, o));
+  }
+  /** The way a blow goes (prowl.ts), and further than any. */
+  private nears = (p: Player, o: Player): boolean => hypot(o.x - p.x, o.z - p.z) < 4.5 && canTouch(o, p);
+
+  /** Behind something that is not drawn from here. */
+  private gone(x: number, y: number, z: number): boolean {
+    for (const f of this.faces) if (x * f.n.x + y * f.n.y + z * f.n.z - f.d < GONE && this.counts(f, x, y, z) > 0.3) return true;
+    return false;
+  }
+
+  /** Which walls are not drawn from where it stands now, and how far the room goes behind each. */
+  private cut(p: Player, fresh: boolean, dt: number): void {
+    const { cuts, eye } = this;
+    const old = cuts.splice(0);
+    this.past = 0;
+    if (this.inside || this.peep > 0.5 || p.status === 'ghost' || (this.apart && this.square > 0.5)) return;
+    const D = (f: Face) => eye.x * f.n.x + eye.y * f.n.y + eye.z * f.n.z - f.d;
+    const gone = this.faces.filter((f) => f.e > 0.05 && D(f) < GONE && this.counts(f, eye.x, eye.y, eye.z) > 0.3).sort((a, b) => D(a) - D(b));
+    // Of two that look the same way the nearer one to you takes the other along.
+    const need = gone.filter((f) => !gone.some((g) => g !== f && g.n.dot(f.n) > 0.9999 && (g.d > f.d || (g.d === f.d && gone.indexOf(g) < gone.indexOf(f))))).slice(0, CUTS.most);
+    for (const f of need) if (!f.roof) this.past = max(this.past, -D(f));
+    for (const f of need) {
+      const inset = this.inset(f);
+      FOOT.set(p.x, p.y + 1.3, p.z);
+      FOOT.addScaledVector(f.n, f.d + inset - FOOT.dot(f.n));
+      const was = old.find((q) => q.normal.dot(f.n) > 0.99 && abs(q.normal.dot(q.at) - f.d - inset) < 0.35);
+      const plane: Plane = { normal: f.n, at: FOOT.clone(), left: 1e3, right: 1e3, top: 1e3, bottom: 1e3, ends: [1e3, 1e3], high: 1e3 };
+      const top = this.sky(p);
+      if (!f.roof) {
+        const open = this.opening(p, f, inset);
+        const side = (way: number) => {
+          const own = open[way > 0 ? 1 : 0];
+          const [tx, tz] = [f.n.z * way, -f.n.x * way];
+          // Another wall is gone there, and the look comes in from that side. The dark boards of this one end there in any case, or they would stand in the room.
+          const g = need.find((q) => q !== f && q.n.x * tx + q.n.z * tz < -0.2);
+          if (g) { const end = (FOOT.x * g.n.x + FOOT.z * g.n.z - g.d - this.inset(g)) / -(g.n.x * tx + g.n.z * tz); plane.ends[way > 0 ? 1 : 0] = end; if (end < own) return 1e3; }
+          return own;
+        };
+        // Its own coordinates run along (n.z, -n.x), as in cut.ts.
+        [plane.right, plane.left] = [side(1), side(-1)];
+        // Never before yourself: where the look at you comes through is open.
+        const [mine, off] = [D(f) - inset, p.x * f.n.x + p.z * f.n.z - f.d - inset];
+        if (mine < 0 && off > 0) {
+          const k = mine / (mine - off), u = (eye.x + (p.x - eye.x) * k - FOOT.x) * f.n.z - (eye.z + (p.z - eye.z) * k - FOOT.z) * f.n.x;
+          if (plane.right < u + 0.3) plane.right = u + 0.3;
+          if (plane.left < 0.3 - u) plane.left = 0.3 - u;
+        }
+        plane.top = need.some((g) => g.roof) ? 1e3 : top + 0.3 - FOOT.y;
+        // Under the open sky what stands there is no higher than the wall that ends it.
+        if (top >= 1e3) plane.high = open[2] + 0.3 - FOOT.y;
+        plane.bottom = 1.6;
+        // Opens as you walk past the end of a wall, closes at once.
+        if (was && !fresh) for (const k of ['left', 'right'] as const) if (plane[k] > was[k]) plane[k] = min(plane[k], was[k] + max(was[k], 0.5) * 6 * dt + dt);
+      }
+      cuts.push(plane);
+    }
   }
 
   /** What you are in yourself, such as a barrel you hide in or the edge you climb over, is no wall. */
@@ -566,8 +1001,8 @@ export class Eye {
     let air = 0.5;
     for (let d = 0; d <= far && air > 0; d += 0.4) {
       const [x, y, z] = [from.x + ax - fx * d, from.y - fy * d, from.z + az - fz * d];
-      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o)) air = min(air, gapTo(o, x, y, z));
-      for (const o of this.panes) air = min(air, gapTo(o, x, y, z));
+      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o) && !this.yields(o)) air = min(air, gapTo(o, x, y, z));
+      if (!this.gives) for (const o of this.panes) air = min(air, gapTo(o, x, y, z));
     }
     return air;
   }
@@ -580,9 +1015,11 @@ export class Eye {
     for (let d = 0.12; d < far; ) {
       const [x, y, z] = [from.x - fx * d, from.y - fy * d, from.z - fz * d];
       let gap = 9;
-      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
-      for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
-      for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+      for (const o of near(x, z)) if (isBig(o) && !skip.includes(o) && !this.yields(o)) gap = min(gap, gapTo(o, x, y, z));
+      if (!this.gives) {
+        for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
+        for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+      }
       // Over a hill it rises instead of coming closer, as long as you stay in the picture. Up a cliff it cannot.
       const rise = ground(x, z) + 0.4 - y;
       if (hill === far && rise > clamp(0.45 * d - 0.5, 0.05, 1.3)) hill = d;
@@ -644,7 +1081,7 @@ export class Eye {
     // Two looks, because each finds only what is close to it.
     const [ax, az] = [sin(yaw) * 1.3, cos(yaw) * 1.3];
     for (const o of [...near(eye.x + ax, eye.z + az), ...near(eye.x - ax, eye.z - az)]) {
-      if (isBig(o) || o.bounce || skip.includes(o) || eye.y < o.y0 - 0.3 || eye.y > o.y1 + 0.3) continue;
+      if (isBig(o) || o.bounce || skip.includes(o) || eye.y < o.y0 - 0.3 || eye.y > o.y1 + 0.3 || this.gone(o.x, eye.y, o.z)) continue;
       const [dx, dz] = [eye.x - o.x, eye.z - o.z];
       const along = abs(dx * sin(yaw) + dz * cos(yaw));
       const side = dx * sx + dz * sz;
@@ -660,13 +1097,14 @@ export class Eye {
     dodged.way = way;
     this.aside = fresh ? most * way : this.aside + (most * way - this.aside) * ease(by ? 16 : 6, dt);
     // Never through a wall.
-    if (this.aside) this.aside = sign(this.aside) * this.beside(eye, sx * sign(this.aside), sz * sign(this.aside), abs(this.aside), skip, true);
+    if (this.aside && !this.gone(eye.x, eye.y, eye.z)) this.aside = sign(this.aside) * this.beside(eye, sx * sign(this.aside), sz * sign(this.aside), abs(this.aside), skip, true);
     eye.x += sx * this.aside;
     eye.z += sz * this.aside;
   }
 
   /** Air all round a point, at least so much. */
   private clear(x: number, y: number, z: number, skip: Solid[]): boolean {
+    if (this.gone(x, y, z)) return true;
     if (y < ground(x, z) + SKIN) return false;
     for (const o of near(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
@@ -818,7 +1256,7 @@ export class Eye {
     const flat = cos(tilt);
     const yaw = pose.yaw + this.swing * smooth(this.square);
     const [fx, fy, fz] = [sin(yaw) * flat, -sin(tilt), cos(yaw) * flat];
-    const from = this.square > 0.5 ? 0.3 : this.zoom + 0.9;
+    const from = this.square > 0.5 ? 0.3 : (!this.gives ? this.zoom : max(0.3, ((p.x - eye.x) * sin(yaw) + (p.z - eye.z) * cos(yaw)) / max(0.3, flat))) + 0.9;
     let far = 40;
     for (const o of world.players) {
       if (o === p || o.hiding >= 0 || (o.status !== 'up' && o.status !== 'down')) continue;
@@ -830,7 +1268,8 @@ export class Eye {
     for (let d = from; d < far; ) {
       const [x, y, z] = [eye.x + fx * d, eye.y + fy * d, eye.z + fz * d];
       let gap = max(0, y - landHeight(x, z)) * 0.8;
-      for (const o of near(x, z)) if (!o.bounce) gap = min(gap, gapTo(o, x, y, z));
+      if (this.gone(x, y, z)) gap = 0.3;
+      else for (const o of near(x, z)) if (!o.bounce) gap = min(gap, gapTo(o, x, y, z));
       if (gap < 0.05) { far = d; break; }
       d += clamp(gap, 0.12, 1.2);
     }
@@ -858,7 +1297,7 @@ export class Eye {
     // Running widens the view a touch.
     this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
     // Upright phones show little to the sides, so they get more above and below.
-    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4);
+    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
     if (abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -885,6 +1324,7 @@ export class Eye {
 }
 
 const NONE: Solid[] = [];
+const [BACK, FOOT] = [new THREE.Vector3(), new THREE.Vector3()];
 /** Shares of the usual distance to your side that it tries. */
 const SHARES = [1, 0.55, 0.1, -0.5];
 const [SHOULDER, HEAD, NECK, OWN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

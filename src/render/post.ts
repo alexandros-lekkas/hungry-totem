@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { EDGE, GRID, HEIGHTS } from '../sim/island';
+import type { Plane } from './cut';
 import { MIST, MOON_WAY } from './mist';
 import { GRADE } from './shade';
 
@@ -108,11 +109,12 @@ export class Post {
       eye: { value: new THREE.Vector3() }, ahead: { value: new THREE.Vector3() }, corner: { value: this.corners }, clip: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() },
       spots: { value: this.spots }, tints: { value: this.tints }, mist: { value: new THREE.Color() }, moon: { value: new THREE.Color() }, moonAt: { value: new THREE.Vector3() },
       shade: { value: null }, toShade: { value: new THREE.Matrix4() }, hunter: { value: new THREE.Vector4() }, fine: { value: 1 }, spread: { value: 1 },
+      walls: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     }, `
       uniform highp sampler2D depth; uniform sampler2D noise; uniform sampler2D bed; uniform float edge; uniform float time;
       uniform vec3 eye; uniform vec3 ahead; uniform vec3 corner[3]; uniform vec2 clip; uniform vec2 size;
       uniform vec4 spots[${GLOWS}]; uniform vec4 tints[${GLOWS}]; uniform vec3 mist; uniform vec3 moon; uniform vec3 moonAt;
-      uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform vec4 hunter; uniform float fine; uniform float spread;
+      uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform vec4 hunter; uniform float fine; uniform float spread; uniform vec4 walls[3];
       ${MIST}
       float away(vec2 uv) { float d = texture2D(depth, uv).x; return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
       vec3 ray(vec2 uv) { return corner[0] + corner[1] * uv.x + corner[2] * uv.y; }
@@ -132,6 +134,8 @@ export class Post {
         float open = 1.0;
         // Not on the sea: its folds would show as rows of dark dots along every breaker.
         vec3 here = eye + r * z;
+        // Behind a wall that is not drawn (cut.ts) there is nothing, no mist and no moonbeam either.
+        if (walls[0] != vec4(0.0)) for (int i = 0; i < 3; i++) if (dot(walls[i], vec4(here, 1.0)) < -0.005) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         bool wet = here.y < 1.0 && texture2D(bed, (here.xz + edge + 0.5) / (2.0 * edge + 1.0)).r < -0.1;
         if (fine > 0.5 && z < 24.0 && !wet) {
           vec3 p = spot(uv0);
@@ -324,7 +328,7 @@ export class Post {
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; part?: THREE.Vector4 }): void {
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; part?: THREE.Vector4; walls?: readonly Plane[] }): void {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
     if (!map) return;
@@ -348,6 +352,7 @@ export class Post {
     u.mist.value.copy(o.mist);
     u.moon.value.copy(light.color);
     u.hunter.value.copy(o.hunter);
+    (u.walls.value as THREE.Vector4[]).forEach((v, i) => { const w = o.walls?.[i]; if (w) v.set(w.normal.x, w.normal.y, w.normal.z, -w.normal.dot(w.at)); else v.set(0, 0, 0, 0); });
     u.shade.value = map;
     u.toShade.value.copy(light.shadow.matrix);
     const ahead = camera.getWorldDirection(u.ahead.value).dot(MOON_WAY);

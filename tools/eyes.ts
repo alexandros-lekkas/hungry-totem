@@ -10,6 +10,7 @@ import { physicsReady } from '../src/sim/physics';
 import { Emote } from '../src/sim/emotes';
 import { Pose } from '../src/sim/move';
 import type { CameraPose, Eye as Real } from '../src/render/camera';
+import { isCut } from '../src/render/cut';
 import { swell } from '../src/render/sea';
 
 const DBG = (globalThis as any).process?.env.EYE?.split(' ');
@@ -148,21 +149,22 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
     report.frames++;
     if (s.fps === 60 && s.view === 'third') report.states[state] = (report.states[state] ?? 0) + 1;
     if (![c.x, c.y, c.z, s.cam.quaternion.x, s.cam.fov].every(Number.isFinite)) return fault('nan', s, p, 1, state, pose);
-    // In something solid.
-    for (const list of [solidsAt(c.x, c.z), movable]) for (const o of list) {
+    // In something solid. Behind a wall that is not drawn there is nothing.
+    const off = isCut(s.eye.cuts, c.x, c.y, c.z);
+    if (!off) for (const list of [solidsAt(c.x, c.z), movable]) for (const o of list) {
       const g = gap(o, c.x, c.y, c.z);
       if (g < NEAR) fault(o.id !== undefined ? 'in a crate' : g < 0 ? 'inside something' : 'cuts something open', s, p, NEAR - g, state, pose, o.r ? `r ${o.r.toFixed(2)}` : `box ${(o.hx * 2).toFixed(1)}x${(o.y1 - o.y0).toFixed(1)}x${(o.hz * 2).toFixed(1)}`);
     }
     // A locker is drawn as a box, wider and higher than the post that stops people.
-    for (const h of HIDING_SPOTS) if (h.kind === 'locker' && Math.abs(c.x - h.x) < 1 && Math.abs(c.z - h.z) < 1) {
+    if (!off) for (const h of HIDING_SPOTS) if (h.kind === 'locker' && Math.abs(c.x - h.x) < 1 && Math.abs(c.z - h.z) < 1) {
       const [dx, dz] = [c.x - h.x, c.z - h.z], [side, out] = [dx * Math.cos(h.turn) - dz * Math.sin(h.turn), dx * Math.sin(h.turn) + dz * Math.cos(h.turn)];
       if (Math.abs(side) < 0.57 && Math.abs(out) < 0.46 && c.y > h.y && c.y < h.y + 2.23) fault('in a locker', s, p, 1, state, pose, p.hiding >= 0 ? 'hiding' : '');
     }
     // Some roofs are only for show: whoever falls through one sees it from within for a moment.
     const falls = Array.from({ length: 28 }, (_, i) => i / 10).some((h) => inRoof(p.x, p.y + h, p.z));
-    if (!falls && inRoof(c.x, c.y, c.z)) fault('in a roof', s, p, 1, state, pose);
+    if (!off && !falls && inRoof(c.x, c.y, c.z)) fault('in a roof', s, p, 1, state, pose);
     const land = landHeight(c.x, c.z);
-    if (c.y < land + 0.1) fault('under the ground', s, p, land + 0.1 - c.y, state, pose);
+    if (!off && c.y < land + 0.1) fault('under the ground', s, p, land + 0.1 - c.y, state, pose);
     for (const line of STREAMS) for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1], line[i]], [dx, dz] = [b.x - a.x, b.z - a.z];
       const k = Math.min(1, Math.max(0, ((c.x - a.x) * dx + (c.z - a.z) * dz) / (dx * dx + dz * dz || 1))), y = a.y + (b.y - a.y) * k;
@@ -188,7 +190,7 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
       if (s.eye.hidesMe(p)) report.hidden++;
       const v = new THREE.Vector3(p.x, p.y + (p.role === 'killer' ? 1.8 : 1.15), p.z).project(s.cam);
       if (Math.hypot(c.x - p.x, c.z - p.z) > (p.role === 'killer' ? 2.4 : 1.6) && pose.pitch > -0.25 && (Math.abs(v.x) > 0.8 || Math.abs(v.y) > 1.1 || v.z > 1)) { if (!s.eye.hidesMe(p) && p.hiding < 0) { s.lost = (s.lost ?? 0) + dt; if (s.lost > 0.4) fault('not in my own picture', s, p, s.lost, state, pose); } } else s.lost = 0;
-      if (Math.hypot(c.x - p.x, c.z - p.z) > 1 && blocked(c, p)) fault('something in between', s, p, 1, state, pose);
+      if (Math.hypot(c.x - p.x, c.z - p.z) > 1 && blocked(c, p, s.eye.cuts)) fault('something in between', s, p, 1, state, pose);
     }
     // How it moves against the body, turning left out.
     const [dx, dy, dz] = [c.x - p.x, c.y - p.y, c.z - p.z];
@@ -238,11 +240,12 @@ export async function run(Eye: new (c: THREE.PerspectiveCamera) => Real, map: nu
     }
     return false;
   };
-  const blocked = (c: THREE.Vector3, p: Player) => {
+  const blocked = (c: THREE.Vector3, p: Player, cuts: Real['cuts']) => {
     const to = new THREE.Vector3(p.x, p.y + (p.role === 'killer' ? 1.9 : 1.2), p.z);
     const n = 24;
     for (let i = 1; i < n; i++) {
       const [x, y, z] = [c.x + ((to.x - c.x) * i) / n, c.y + ((to.y - c.y) * i) / n, c.z + ((to.z - c.z) * i) / n];
+      if (isCut(cuts, x, y, z)) continue;
       if (landHeight(x, z) > y) return true;
       if (solidsAt(x, z).some((o) => (o.r ? o.r > 0.9 : Math.max(o.hx, o.hz) > 0.8 && o.y1 - o.y0 > 0.8) && gap(o, x, y, z) < 0)) return true;
     }

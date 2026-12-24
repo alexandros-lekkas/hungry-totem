@@ -12,6 +12,7 @@ import { Post, type Glow } from './post';
 import { FOLK, folk } from './shade';
 import { Effects } from './effects';
 import { Eye, type CameraPose } from './camera';
+import { Cutter, type Plane } from './cut';
 import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
@@ -94,6 +95,8 @@ const chainedAt = (world: World, p: Player): { x: number; y: number; z: number; 
   return can && { x: can.x, y: can.y + 0.35, z: can.z, low: true };
 };
 
+const NOTHING: Plane[] = [];
+
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -152,6 +155,8 @@ export class View {
   private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   readonly effects = new Effects();
   private drawn = false;
+  /** Walls between you and the camera are not drawn. */
+  private cutter: Cutter;
   private clues = new Clues();
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
   readonly above = new THREE.Scene();
@@ -176,6 +181,9 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: PLAIN, powerPreference: 'high-performance' });
     // Asked now, while the card has nothing to do. three.js asks at the first picture, and then waits for every shader before it.
     this.renderer.capabilities.getMaxAnisotropy();
+    // Before the first shader is made.
+    this.cutter = new Cutter(this.renderer);
+    this.scene.add(this.cutter.frames);
     // For public/playlog.js, which would ask while the card is busy.
     const gl = this.renderer.getContext();
     canvas.dataset.card = String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
@@ -518,7 +526,7 @@ export class View {
       this.people[me].root.visible = this.lanterns[me].visible = false;
     }
     // Nor do you want to see somebody else from within.
-    if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.isIn(p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
+    if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.hides(mine, p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
@@ -583,6 +591,21 @@ export class View {
     return true;
   }
 
+  /** Who is drawn whole although a wall that is not drawn goes through them, and who is not drawn at all, each with what they hold. */
+  private across(world: World, me: number, walls: readonly Plane[]): [THREE.Object3D[], THREE.Object3D[]] {
+    const lists: [THREE.Object3D[], THREE.Object3D[]] = [[], []];
+    if (walls.length) world.players.forEach((p, i) => {
+      const person = this.people[i];
+      // Whoever is carried goes with whoever carries them.
+      const by = p.heldBy >= 0 ? p.heldBy : i;
+      const shown = i === me || by === me || (!!person?.root.visible && this.eye.shows(world.players[me], world.players[by]));
+      if (!person || (i !== me && !person.root.visible) || shown === undefined) return;
+      const all = [person.root, this.lanterns[i], this.names[i], ...this.items.filter((_, k) => world.items[k]?.holder === i), ...(p.role === 'killer' ? [this.guises.root] : [])];
+      lists[shown ? 0 : 1].push(...all.filter((o) => o?.visible));
+    });
+    return lists;
+  }
+
   /** Draws the picture, and what light does to the air in it. */
   private finish(world: World, me: number, dt: number, time: number): void {
     const { renderer, scene, camera, post } = this;
@@ -624,8 +647,15 @@ export class View {
       folk[k * 4 + 3] = who ? (who.role === 'killer' ? 2.5 : 1.65) : 0;
     }
     renderer.info.reset();
+    const walls = this.still || this.finale.on ? NOTHING : this.eye.cuts;
+    const [whole, out] = this.across(world, me, walls);
+    const draw = () => {
+      for (const o of out) o.visible = false;
+      this.cutter.draw(walls, camera, () => renderer.render(scene, camera), whole);
+      for (const o of out) o.visible = true;
+    };
     if (!post) {
-      renderer.render(scene, camera);
+      draw();
       return this.overlay();
     }
     // The picture before this one, one frame old: soft enough for smoke. Some headsets draw straight into it, and then it cannot be read.
@@ -634,8 +664,8 @@ export class View {
     this.effects.dots.fades(read ? post.scene.depthTexture : null, read ? post.air.texture : null, camera);
     this.drawn = true;
     renderer.setRenderTarget(post.scene);
-    renderer.render(scene, camera);
-    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine });
+    draw();
+    post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: this.red, dread: this.dread, ghost: this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0, hunter: this.hunter, fine: quality.now.fine, walls });
     if (read) this.effects.dots.smoke(renderer, camera, this.dread, this.finale.on ? this.loss : mine?.status === 'ghost' ? 1 : 0);
     this.overlay();
   }
