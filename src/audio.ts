@@ -136,7 +136,8 @@ export class Sound {
         w.onerror = () => { w.terminate(); left(again ? hire(job, heard, left, false) : undefined); };
         return w;
       };
-      const begin = () => void (this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; this.eased = false; if (!next) done(); }));
+      // Whoever begins now has not been told yet that a match goes on.
+      const begin = () => void (this.worker = hire('', (m) => { if (m.t === 'done') { done(); this.worker?.terminate(); } else this.take(m); }, (next) => { this.worker = next; this.eased = false; if (!next) done(); }), this.eased = false);
       if (Sound.after) void Sound.after.then(begin);
       else begin();
       this.mouth = hire('mouth', (m) => {
