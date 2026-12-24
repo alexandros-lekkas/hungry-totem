@@ -505,6 +505,8 @@ const TEMPT_PARTS = ['{N} fitted. Boats sink for less.', 'Every part they fit, y
 const TEMPT_ALONE = ['Nobody\'s watching. Take one.', 'Just you and the boat. Think of it as tidying.'];
 const TEMPT_WATCHED = ['Not now. Somebody\'s near.', 'Smile. You\'re being looked at.'];
 const STOLE = ['Lovely. Now cry a bit.', 'Say you were admiring it.', 'Hide it somewhere sad.', 'Look at you. One hand on the boat, one on their backs.', 'Good. Now help them look for it.', 'Beautiful. Look shocked.', 'Oh, you\'re better than Dave.'];
+/** A friend goes down soon after they told him where that friend was. Nobody else hears it, and there is still time to go back. */
+const SOLD_DOWN = ['Hear that? That was {name}. That was you.', '{name} is down. You said where.', 'There goes {name}. You could still pick them up. I won\'t tell.'];
 const DEAL_DOWN = ['I did tell him. He said he\'d think about it.', 'He asked if you were mine. I said who?', 'That\'s not in the contract. There isn\'t a contract.', 'Lie still. Look like the others. You\'re good at that.', 'He doesn\'t know about our deal. I forgot to say.', 'Ah. Yes. I never told him about you.'];
 const DEAL_SAVED = ['Saved by {name}. After everything you\'ve planned.', '{name} saved you. That\'ll sting later.', '{name} picked you up. You. Think about that.'];
 const DEAL_GHOST = ['You got a seat. It\'s in here.', 'I kept my word. I said you wouldn\'t be left with them.', 'About our deal. It was verbal.', 'One seat, I said. I never said whose.'];
@@ -614,6 +616,9 @@ function fill(line: string, words: Words): string {
     return key === key.toUpperCase() && key.length > 1 ? text.toUpperCase() : key[0] === key[0].toUpperCase() ? big(text) : text;
   });
 }
+
+/** So many seconds after somebody told on a friend, what happens to that friend is their doing. */
+const SOLD_FOR = 60;
 
 interface Saying {
   /** A pool to choose from, or the very words when several people hear the same thing. */
@@ -956,6 +961,9 @@ export class Story {
         const part = old.carry >= 0 && isPart(w.items[old.carry]);
         tale.downAt = { time: w.time, left: boat, place: nearestPlace(p).name, hiding: old.hiding >= 0, totem: held === 'totem', part: part ? held : '' };
         this.news(`${p.name} is down`);
+        const told = this.game.weight.acts.findLast((a) => a.what === 'told' && a.to === p.id && w.time - a.at < SOLD_FOR);
+        const seller = told && w.players[told.by];
+        if (seller?.role === 'traitor' && seller.status === 'up') this.say(seller.id, SOLD_DOWN, 8, { name: p.name }, 1.2, 10, { about: 'deal' });
         this.say(p.id, p.role === 'traitor' ? DEAL_DOWN : this.rng() < 0.4 && NEARLY[w.killerLook].some((l) => !this.used.has(l)) ? NEARLY[w.killerLook] : DOWN_SELF, 7, {}, 1.5);
         // A traitor who was found out goes down by the hands of friends, and whoever confesses by the totem's.
         const his = !!killer && dist(killer, p) < 7;
@@ -972,7 +980,9 @@ export class Story {
           tale.savedBy.push(friend.id);
           this.tales[friend.id].saved.push(p.id);
           this.say(friend.id, UP_FRIEND, 4, { name: p.name }, 1);
-          this.say(p.id, p.role === 'traitor' ? DEAL_SAVED : UP_SELF, 6, { name: friend.name }, 1);
+          // Never small talk that the screen leaves out while the killer is close: that is when it happens.
+          if (p.role === 'traitor') this.say(p.id, DEAL_SAVED, 8, { name: friend.name }, 1, 7, { about: 'deal' });
+          else this.say(p.id, UP_SELF, 6, { name: friend.name }, 1);
         }
       }
       if (p.deal !== old.deal || p.role !== old.role) this.bargain(p, old);
@@ -1520,6 +1530,8 @@ export class Story {
     const did = (what: What) => acts.find((a) => a.what === what && a.by === p.id);
     const had = (what: What) => acts.find((a) => a.what === what && a.to === p.id && a.by !== p.id);
     const whom = (a: Act | undefined, way: 'by' | 'to') => (a ? name(a[way]) : '');
+    // Told on them first, and helped them up after.
+    const pitied = acts.find((a) => a.what === 'back' && a.by === p.id && acts.some((b) => b.what === 'told' && b.by === p.id && b.to === a.to && b.at < a.at));
     if (p.role === 'killer') {
       const kept = guests.length - away.length;
       const all = kept + sailed.length;
@@ -1539,6 +1551,7 @@ export class Story {
       return [
         ['taken', did('taken') && did('told'), `Sold ${whom(did('told'), 'to')}. Got thrown off the boat anyway.`],
         ['taken', did('taken'), this.vary(['Sat down in the boat. The totem had other plans.', 'Had a seat. The totem wanted it back.'])],
+        ['pitied', pitied, `Sold ${whom(pitied, 'to')}. Then went back for ${whom(pitied, 'to')}. Awkward.`],
         ['told', did('told') && (this.tales[did('told')!.to].downAt?.time ?? 0) > did('told')!.at && w.players[did('told')!.to].status !== 'escaped', `Told him where ${whom(did('told'), 'to')} was. He found ${whom(did('told'), 'to')}.`],
         ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],
         ['cried', did('cried') && !t.stole.length, 'Screamed for help. Was fine.'],

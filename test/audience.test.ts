@@ -20,7 +20,7 @@ const MAY: Record<string, string> = {
   DOWN_HEARD: 'st', DOWN_SELF: 's', UP_SELF: 's', UP_FRIEND: 'st', COUNT: 'kst', FRESH: 'kst', GHOST_SELF: 's', GHOST_LATER: 'st', HAUNT_HOW: 'st', BOOED: 'st', BOOED_KILLER: 'k', RISEN_BOO: 'st',
   FITTED: 'st', FITTED_KILLER: 'k', TAKEN: 'st', TAKEN_KILLER: 'k', ENGINE: 'st', ENGINE_KILLER: 'k', ENGINE_HERMIT: 'k', SAILING: 'st', ABOARD: 'st', MOON: 'st', MOON_BY: 'st', NEARLY: 's', AFTER: 'st',
   MOON_FULL: 'st', MOON_KILLER: 'k', REVEAL: 'k', REVEAL_BY: 'k', CAUGHT: 'k', BIT: 'st', BITTEN: 'k', COUGHED: 'st', HONKED: 'st', HONKER: 'k', SNARED: 'st', SNARER: 'k', RISEN: 'st',
-  LIFTED: 'st', TOSSED: 'st', SECONDS: 'kst', CAUGHT_OUT: 't', CAUGHT_HEARD: 'st', TEMPT: 't', TEMPT_OWED: 't', TEMPT_PARTS: 't', TEMPT_ALONE: 't', TEMPT_WATCHED: 't', STOLE: 't', DEAL_DOWN: 't', DEAL_SAVED: 't', DEAL_GHOST: 't',
+  LIFTED: 'st', TOSSED: 'st', SECONDS: 'kst', CAUGHT_OUT: 't', CAUGHT_HEARD: 'st', TEMPT: 't', TEMPT_OWED: 't', TEMPT_PARTS: 't', TEMPT_ALONE: 't', TEMPT_WATCHED: 't', STOLE: 't', SOLD_DOWN: 't', DEAL_DOWN: 't', DEAL_SAVED: 't', DEAL_GHOST: 't',
   CARD: '', DIARY: '', LAST_TOUR: '', SCRATCHED: '', NUMBERS: '',
 };
 /** Said in the middle of the code, not from a list. */
