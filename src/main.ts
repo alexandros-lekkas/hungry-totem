@@ -712,6 +712,7 @@ function wear(next: number): void {
 function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
   fillRoom(list, lobby?.me ?? 0, lobby?.faces, lobby?.hosting);
   stage.setFriends(list);
+  stage.remember(list.filter((_, i) => i !== (lobby?.me ?? 0)).map((m) => m.name));
 }
 document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
   const step = Number(b.dataset.look);

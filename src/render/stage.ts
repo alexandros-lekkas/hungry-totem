@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three';
 import { KILLERS, LOOKS } from './outfits';
-import type { Player, World } from '../sim/game';
+import { calledOff, type Player, type World } from '../sim/game';
+import { album } from '../album';
+import { PHOTO, framed, hangPhotos } from './photos';
 import type { KillerLook } from '../sim/game';
 import { standing } from '../sheets';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
@@ -658,6 +660,7 @@ export class Stage {
     this.crew = [];
     // On the island itself, with the same people. The sets below are for pictures without a match.
     this.here = this.view.ending(world, me) ? { world, me } : undefined;
+    [this.taken, this.shotAt] = [false, 0];
     if (this.here) return;
     const away = world.players.filter((p) => p.status === 'escaped').sort((a, b) => +(b.id === me) - +(a.id === me));
     const key = (p: Player) => (p.role === 'killer' ? world.killerLook as KillerLook : String(((p.look % LOOKS) + LOOKS) % LOOKS));
@@ -692,6 +695,45 @@ export class Stage {
     }
   }
   private here?: { world: World; me: number };
+  /** Evenings before this one, with somebody who is here now. */
+  private photos?: THREE.Group;
+  private hung = '';
+  /** Call with the names of everybody else in the room. */
+  remember(friends: string[]): void {
+    const pictures = album.with(friends);
+    const key = pictures.join();
+    if (key === this.hung) return;
+    this.hung = key;
+    if (this.photos) {
+      this.camp.root.remove(this.photos);
+      this.photos.userData.dispose();
+      this.photos = undefined;
+    }
+    if (pictures.length) this.camp.root.add((this.photos = hangPhotos(pictures)));
+  }
+  private shotAt = 0;
+  private taken = false;
+  /** The last picture has stood for a moment: this browser keeps a small one. Only right after drawing, before the page shows it. */
+  private photograph({ world, me }: { world: World; me: number }): void {
+    this.taken = true;
+    const friends = world.players.filter((p, i) => i !== me && !p.bot).map((p) => p.name);
+    if (!friends.length) return;
+    const { view } = this;
+    const at = new THREE.Vector3();
+    const people = view.touchables.people.flatMap((p, i) => {
+      if (view.finale.boats && !view.finale.spot(i)) return [];
+      const { x, y, z } = p.root.getWorldPosition(at);
+      const [feet, head] = [view.spot(x, y, z), view.spot(x, y + 1.9, z)];
+      return feet.behind ? [] : [{ x: feet.x, head: head.y, feet: feet.y }];
+    });
+    const sheet = document.createElement('canvas');
+    [sheet.width, sheet.height] = PHOTO;
+    const { element } = view;
+    const k = element.width / innerWidth;
+    const [x, y, w, h] = framed(people, innerWidth, innerHeight).map((v) => v * k);
+    sheet.getContext('2d')!.drawImage(element, x, y, w, h, 0, 0, ...PHOTO);
+    album.add(friends, sheet.toDataURL('image/jpeg', 0.8), calledOff(world));
+  }
   /** The end of a match goes on where it was. finale.ts moves people and camera, the boards come when the picture stands. */
   private goOn(dt: number, time: number): boolean {
     const { finale } = this.view;
@@ -703,6 +745,11 @@ export class Stage {
     this.view.render(world, me, { yaw: 0, pitch: 0, first: false }, min(0.1, this.owed), time);
     this.owed = 0;
     if (document.body.dataset.finale !== finale.beat) document.body.dataset.finale = finale.beat;
+    // Whoever skipped everything is still on the way to the last picture.
+    if (finale.beat === 'quiet' && finale.t > 7.5 && !this.taken) {
+      this.shotAt ||= time + 0.6;
+      if (time > this.shotAt) this.photograph(this.here!);
+    }
     return true;
   }
   /** Which set stands there. */
@@ -958,6 +1005,11 @@ export class Stage {
     }
     const tall = innerWidth / innerHeight < 0.9;
     if (!sea) this.stand();
+    if (this.photos) {
+      this.photos.visible = now === 'lobby';
+      // Upright, the names hang higher, and there is room for the newest only.
+      this.photos.position.set(tall ? -0.12 : 0, tall ? 1 : 0, 0);
+    }
     const night = now === 'menu' || now === 'lobby';
     this.fog.density = night ? 0.022 : 0.015;
     this.fog.color.copy(this.air.mist).multiplyScalar(night ? 0.75 : 1);

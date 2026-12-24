@@ -6,7 +6,7 @@
 /** The most important first: what does not fit stays behind. */
 export const KEYS = ['name', 'look', 'dealt', 'practised', 'taught', 'school', 'nights', 'settings', 'voice', 'silenced', 'quality2', 'learned', 'signs', 'met', 'news', 'deck'];
 /** What else is remembered and stays behind, because it only matters to this page. A new thing to remember goes into one of the two lists. */
-export const STAYS = ['held room', 'told', 'took', 'told-', 'lock', 'ended', 'wholeShut', 'wholeLast', 'soft'];
+export const STAYS = ['evenings', 'held room', 'told', 'took', 'told-', 'lock', 'ended', 'wholeShut', 'wholeLast', 'soft'];
 const NOTE = 'carried';
 /** Browsers drop a cookie over 4096 bytes. */
 const ROOM = 3600;
