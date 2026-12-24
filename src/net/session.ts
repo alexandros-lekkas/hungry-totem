@@ -9,6 +9,7 @@ import { STRIKE, Stride, mayStrike } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import { FirstNight } from '../sim/firstnight';
+import { ride } from '../sim/shoulder';
 import type { Tape } from '../reel/tape';
 import { skip } from '../sim/show';
 import { saveGame, type Saved } from '../sim/save';
@@ -451,6 +452,7 @@ export class HostSession implements Session {
     const killer = this.game.killer;
     if (killer) this.closer.draw(this.world, this.me, this.lateOf(killer.id) * TICK, Math.min(0.1, (now - this.drawn) / 1000));
     this.drawn = now;
+    ride(this.world, now / 1000);
   }
 
   takeEvents(): GameEvent[] {
@@ -747,6 +749,10 @@ export class GuestSession implements Session {
     this.showMe(alpha, dt);
     // My own body is as far ahead of the host's as there are keys he has not answered.
     this.closer.draw(world, this.me, this.pending.length * TICK + Math.max(0, this.moments.at(-1)!.time - time) / 1000, dt);
+    // Let go of, my body starts from where it was drawn.
+    if (!ride(world, performance.now() / 1000, this.me)) return;
+    const { x, y, z } = world.players[this.me];
+    this.shown = { x, y, z };
   }
 
   /** My own body: where my keys have taken it, unless something else is throwing it about. */

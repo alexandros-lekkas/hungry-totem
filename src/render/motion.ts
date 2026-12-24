@@ -2015,6 +2015,8 @@ export class Motion {
     const drag = V1.set(-p.vx, -p.vy, -p.vz).multiplyScalar(0.07).applyQuaternion(inv);
     const [dx, dy, dz] = [clamp(drag.x, -0.9, 0.9), clamp(drag.y, -0.9, 0.9), clamp(drag.z, -0.9, 0.9)];
     w[C.hy] = f.waist - 0.06;
+    // Over somebody's shoulder.
+    const hung = p.heldBy >= 0 && p.status === 'down';
     // Flying, a body folds up. Lying, everything rests on the ground.
     const pace = hypot(p.vx, p.vy, p.vz);
     if (begin) {
@@ -2030,7 +2032,7 @@ export class Motion {
       this.curl.v += 15 * from * this.smack;
       this.nod.v += 13 * this.smack;
     }
-    const fold = (this.fold += ((p.grounded ? 0 : clamp(pace / 5, 0, 1) * (this.killer ? 0.8 : 1)) - this.fold) * ease(this.killer ? 20 : 12 + 22 * this.smack, dt));
+    const fold = (this.fold += ((p.grounded || hung ? 0 : clamp(pace / 5, 0, 1) * (this.killer ? 0.8 : 1)) - this.fold) * ease(this.killer ? 20 : 12 + 22 * this.smack, dt));
     const lie = 1 - step(1, 3, pace);
     // Hitting something: chest and head whip on after the seat.
     const bang = clamp((this.rush - pace) - 0.6, 0, 6);
@@ -2040,7 +2042,8 @@ export class Motion {
     this.hop.v = min(1.3, this.hop.v + bang * (this.killer ? 0.2 : 0.3));
     const hop = max(0, this.hop.step(0, dt));
     const nod = this.nod.step(0, dt);
-    const floor = Motion.ground(p.x, p.z, p.y);
+    // Nothing under whoever is carried: arms and legs hang.
+    const floor = hung ? p.y - 3 : Motion.ground(p.x, p.z, p.y);
     // A heavy one hardly leaves the ground: his heels drag and his knees give while the rest goes over.
     const drag2 = this.killer && !p.grounded ? 1 - step(0.2, 0.55, this.air) : 0;
     const buckle = this.killer && !p.grounded ? step(0, 0.09, this.air) * (1 - step(0.2, 0.5, this.air)) : 0;
@@ -2061,6 +2064,12 @@ export class Motion {
     w[C.cr] = clamp(-gx * 0.2 - dx * 0.3, -0.4, 0.4) + 0.1 * heft * stir * sin(this.still * 5);
     w[C.np] = clamp(gz * 0.45 + dz * 0.6 + (gz > 0.3 ? -1.25 * max(lie, 1 - step(0.3, 0.9, (root.position.y - floor) / this.size)) * gz : 0) + nod * (gz > 0 ? -1 : 1), -0.95, 0.8) + (back ? 0.3 : -0.15) * stir * (0.7 + 0.3 * sin(time * 4));
     w[C.nr] = clamp(-gx * 0.45 - dx * 0.6, -0.6, 0.6) + 0.14 * stir * sin(time * 3.1);
+    if (hung) {
+      // The belly lies on the shoulder: hips and chest both hang down from there.
+      w[C.hp] = -0.35;
+      w[C.cp] = 0.95 + 0.06 * sin(time * 2.1);
+      w[C.np] = 0.25;
+    }
     // The seat sinks to the ground, the chest makes up for it.
     const seat = root.position.y - floor - w[C.hy] * gy * this.size;
     this.sat += (clamp(seat / this.size - 0.16, 0, 0.22) * max(lie * step(0.8, 0.5, seat), this.killer ? 0.8 * fold : 0) - this.sat) * ease(12, dt);
@@ -2084,7 +2093,9 @@ export class Motion {
       if (begin && isArm) { o.vz += 7 * this.smack; o.vx += k * 5 * this.smack; o.vy += (s ? 3 : 5) * this.smack; }
       const [jx, jy, jz] = isArm ? [k * f.shoulder[0], f.shoulder[1], 0] : [k * f.hip[0], f.hip[1], 0];
       let [x, y, z] = isArm ? [k * 0.75 + gx * 0.7 + dx, 0.1 + gy * 0.7 + dy, 0.18 + gz * 0.7 + dz] : [k * 0.2 + gx * 0.45 + dx, -0.8 + gy * 0.45 + dy, (s ? 0.05 : 0.25) + gz * 0.45 + dz];
-      const wave = 0.42 * fold * sin(this.air * 8 + s * 2.1 + i);
+      // Over a shoulder the legs hang down along the chest, not out in front of the face.
+      if (hung && !isArm) { y += 0.4 * max(0, gz); z += 0.7 * max(0, gz); }
+      const wave = hung ? 0 : 0.42 * fold * sin(this.air * 8 + s * 2.1 + i);
       if (!isArm) { z += (s ? 1.75 : 0.85) * (fold - 0.75 * fwd) * (1 - drag2) + wave; x += 0.6 * wave; }
       else { y += 1.15 * fwd + 0.8 * wave; z += 0.55 * fwd + 0.35 * (fold - fwd) + wave; }
       const l = (isArm ? arm : this.leg * (lerp(s ? 0.9 : 0.94, s ? 0.66 : 0.78, fold * (1 - drag2)) - (s ? 0 : 0.24 * stir))) / (hypot(x, y, z) || 1);
@@ -2370,14 +2381,18 @@ export class Motion {
       return 'punch';
     }
     if (p.grip >= PERSON) {
-      // Someone heavy overhead, or someone struggling at arm's length.
+      // Someone over the shoulder, or someone struggling at arm's length.
       if (mood.lifting) {
-        for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * 0.24, n + 0.52 + beatUp * 0.012, 0.04);
-        w[C.hp] -= 0.03;
-        w[C.hy] -= 0.02;
-        w[C.np] += 0.08;
-        w[C.el] = w[C.er] = 1.2;
-        return 'lift';
+        // The left arm lies over their legs, the shoulder pushes up under them, the other arm balances.
+        this.hand(0, 0.2, n - 0.12 + beatUp * 0.012, 0.3);
+        w[C.el] = 1.1;
+        w[C.hr] -= 0.05;
+        w[C.cr] -= 0.09;
+        w[C.hp] += 0.08;
+        w[C.cp] += 0.05;
+        w[C.hy] -= 0.03;
+        w[C.nr] += 0.1;
+        return 'shoulder';
       }
     }
     if (p.grip >= 0) {

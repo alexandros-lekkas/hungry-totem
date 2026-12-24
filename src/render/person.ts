@@ -287,7 +287,7 @@ export class Person {
     this.place(p, dt);
     this.motion.update(p, this.root, mood, dt, time, this.first);
 
-    const loose = p.limp > 0;
+    const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
     this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');
     this.mark?.update(p, dt, time);
     // Weak machines go without your own shadow.
