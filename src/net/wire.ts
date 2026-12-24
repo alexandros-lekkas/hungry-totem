@@ -20,6 +20,7 @@ import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { cleanShow } from '../sim/show';
 import { nth, plain } from '../safe';
+import { honestNight } from './shapes';
 
 const FLAG = 'flag';
 const TURN = 'turn';
@@ -192,6 +193,7 @@ export function cleanInfo(info: unknown): Info | undefined {
   if (![players, items, props].every((list) => Array.isArray(list) && list.every(Array.isArray))) return undefined;
   const at = (kind: 'players' | 'items' | 'props', key: string) => TEXTS[kind].indexOf(key);
   if (!items!.every((i) => isKind(i[at('items', 'kind')])) || !props!.every((o) => isKind(o[at('props', 'kind')]))) return undefined;
+  if (!honestNight(world, players!.length, items!.length)) return undefined;
   const [name, look] = [at('players', 'name'), at('players', 'look')];
   return { world: world.show === undefined ? world : { ...world, show: cleanShow(world.show, players!.length) }, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
 }
@@ -217,6 +219,10 @@ export function fits(info: unknown): info is Info {
     && ([[players, 16], [items, 250], [props, 400]] as const).every(([rows, most]) => list(rows, most) && (rows as unknown[]).every(Array.isArray));
 }
 
+/** One moment has as many players and things as were told of, no fewer: they point at each other by number. */
+export const isWhole = (frame: Frame, info: Info): boolean => frame[0].length === COLUMNS.world.length
+  && (['players', 'items', 'props'] as const).every((kind, i) => frame[i + 1].length === WIDTH[kind] * info[kind].length);
+
 /** Puts a match back together from what was sent. */
 export function unpackFrame(frame: Frame, info: Info): Shared {
   const list = (n: number, kind: 'players' | 'items' | 'props', rest: Row) => {
@@ -236,6 +242,8 @@ export function unpackFrame(frame: Frame, info: Info): Shared {
   world.players = list(1, 'players', {});
   world.items = list(2, 'items', { thrower: -1 });
   world.props = list(3, 'props', {});
+  // Nobody carries what is not there. The tape asks for the world alone.
+  for (const p of world.players) if (p.carry >= world.items.length) p.carry = -1;
   return world as Shared;
 }
 

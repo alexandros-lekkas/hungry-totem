@@ -13,7 +13,7 @@ import type { Tape } from '../reel/tape';
 import { skip } from '../sim/show';
 import { saveGame, type Saved } from '../sim/save';
 import {
-  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, visibleMark, writeKeys, writeSnap,
+  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, isWhole, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, visibleMark, writeKeys, writeSnap,
   type Frame, type Info, type Numbered, type PackedInput, type Shared,
 } from './wire';
 
@@ -535,7 +535,7 @@ export class GuestSession implements Session {
   static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now(), count = { seq: 0 }): GuestSession | undefined {
     const snap = readSnap(first, match, new Map());
     const info = cleanInfo(told);
-    if (!snap || snap.base || !info) return undefined;
+    if (!snap || snap.base || !info || !isWhole(snap.frame, info)) return undefined;
     const world = unpackFrame(snap.frame, info);
     if (!world.players[me]) return undefined;
     return new GuestSession(first, world, match, info, me, send, now, count);
@@ -604,14 +604,16 @@ export class GuestSession implements Session {
 
   /** Names and such have changed. */
   learn(info: Info): void {
-    this.info = cleanInfo(info) ?? this.info;
+    const next = cleanInfo(info);
+    // Nobody and nothing comes or goes in the middle of a match.
+    if (next && (['players', 'items', 'props'] as const).every((kind) => next[kind].length === this.info[kind].length)) this.info = next;
   }
 
   receive(message: Uint8Array): void {
     this.stats.bytes += message.length;
     this.stats.snaps++;
     const snap = readSnap(message, this.match, this.frames);
-    if (!snap) {
+    if (!snap || !isWhole(snap.frame, this.info)) {
       this.stats.broken++;
       return;
     }
