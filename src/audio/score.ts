@@ -61,6 +61,14 @@ export class Score {
     this.band.mood = { ...CALM_MOOD };
   }
 
+  /** The match stands still, and so does he. */
+  rest(): void {
+    this.song?.stop(0.4);
+    this.song = undefined;
+    this.band.mood = { ...this.band.mood, near: 0, hot: 0, talk: this.talk };
+    this.band.update();
+  }
+
   /** The match is over: the insects may start again. */
   settle(dt: number): void {
     this.danger *= Math.max(0, 1 - dt * 1.5);

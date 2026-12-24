@@ -79,6 +79,9 @@ export class Sound {
   private missed = 99;
   /** The clock was stopped, so what happened meanwhile is old news. */
   private stale = false;
+  /** Seconds the match has stood still, and what its clock said: somebody alone paused it, or all wait for a friend. */
+  private stood = 0;
+  private stoodAt = -1;
   private stings: Playing[] = [];
   private lastHorn = false;
   /** Seconds until the gong of the blood moon. */
@@ -583,6 +586,8 @@ export class Sound {
       if (world.phase === 'reveal') this.sting(me.role === 'killer' ? 'role-killer' : 'role-survivor', 0.4);
     }
     this.world = world;
+    // A film of the match was on. Behind the results plays their own music, not whatever the film ended with.
+    if (world.phase === 'over' && !world.lesson && this.overAt < 0) { this.score.stop(); this.overAt = mix.now - 2; }
     this.need(world.killerLook);
     if ('guise' in me) this.need('gimmick');
     const twist = twistOf(world);
@@ -592,6 +597,16 @@ export class Sound {
     this.me = index;
     this.missed = 0;
     Object.assign(mix.ear, { x: me.x, y: me.y + 1.3, z: me.z, yaw: me.aim });
+    this.stood = world.phase === 'play' && world.time === this.stoodAt ? this.stood + dt : 0;
+    this.stoodAt = world.time;
+    // Then only the island goes on: nobody pants, hums or runs from anybody until it moves again.
+    if (this.stood > 1) {
+      this.score.rest();
+      this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: 0, blood: world.bloodMoon, gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down', busy: true });
+      this.slow -= dt;
+      if (this.slow <= 0) { this.slow = 0.05; mix.update(); }
+      return;
+    }
     // The night steps back while the killer listens, so that feet stand out.
     this.foley.listening = this.listening && me.role === 'killer';
     if (this.foley.listening && (this.hushIn -= dt) <= 0) { this.hushIn = 0.25; mix.duck(0.35, 0.45); }

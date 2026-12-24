@@ -336,7 +336,12 @@ export class Voice {
       }
       this.wake();
     }, { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.talk(false); else this.wake(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return this.talk(false);
+      this.wake();
+      // A call or another program had the microphone, and may be done with it.
+      if (this.problem === 'missing') void this.begin();
+    });
     let soon = 0;
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
       clearTimeout(soon);
