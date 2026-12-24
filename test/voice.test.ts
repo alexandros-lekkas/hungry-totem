@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { physicsReady } from '../src/sim/physics';
-import { FAR, NEAR, hears, loudness, placed, sends, shouldSend } from '../src/voice';
+import { FAR, NEAR, Voice, hears, loudness, placed, sends, shouldSend } from '../src/voice';
 import { Browser, FakeNet, run } from './fakenet';
 import { sameLuck } from './play';
 
@@ -132,4 +132,31 @@ describe('who sits where', () => {
     run([host, a, b, late], 0.5);
     expect(a.lobby.who.map((w) => w.seat)).toEqual([-1, -1, -1, -1]);
   });
+
+  it('lets friends in a match go on talking while the host is away, and the dead still only to the dead', () => {
+    const net = new FakeNet();
+    const host = new Browser(net, 'ABCDE', true, 'Host');
+    const [a, b] = ['A', 'B'].map((n) => new Browser(net, 'ABCDE', false, n));
+    run([host, a, b], 1);
+    const friend = { id: 'B', name: '', seat: -1, known: false };
+    const voice = Object.assign(Object.create(Voice.prototype), { friends: new Map([['B', friend]]), silencedNames: new Set() });
+    host.lobby.start(5);
+    run([host, a, b], 0.5);
+    // The page keeps the match on screen while it waits.
+    const session = a.session!;
+    voice.meet(a.lobby, session);
+    net.kill('ABCDE', 'Host');
+    run([a, b], 6);
+    expect(a.lobby.awaited).toBe('Host');
+    voice.meet(a.lobby, session);
+    const w = { phase: 'play' as const, players: session.world.players.map((p) => ({ ...at(p.x, p.z), y: p.y })) };
+    Object.assign(w.players[2], { x: w.players[1].x + 3, z: w.players[1].z, y: w.players[1].y });
+    expect([friend.known, shouldSend(friend.seat, session.me, w), hears(session.me, friend.seat, w)]).toEqual([true, true, 'placed']);
+    w.players[1].status = 'ghost';
+    expect(shouldSend(friend.seat, session.me, w, true)).toBe(false);
+    // Back in the room, or in another match: only the list counts.
+    voice.meet(a.lobby, undefined);
+    expect(friend.seat).toBe(-1);
+  });
+
 });

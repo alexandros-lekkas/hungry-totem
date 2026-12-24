@@ -213,6 +213,8 @@ class Friend {
   name = '';
   look = 0;
   seat = -1;
+  /** The match in which they had that place. */
+  sat?: Session;
   /** In the host's list. Anyone else is only passing by. */
   known = false;
   line: 'none' | 'opening' | 'open' = 'none';
@@ -709,7 +711,7 @@ export class Voice {
     const slow = now - this.slow > 200;
     if (slow) {
       this.slow = now;
-      this.meet(lobby!);
+      this.meet(lobby!, session);
       if (session) this.gathered = -Infinity;
       else if (lobby!.who.length > 1 && lobby!.who.every((w) => w.seat < 0)) this.gathered = now;
     }
@@ -747,12 +749,14 @@ export class Voice {
   }
 
   /** Who sits where. The host says so, so nobody can pass for someone else. */
-  private meet(lobby: Lobby): void {
+  private meet(lobby: Lobby, session?: Session): void {
     for (const f of this.friends.values()) {
       const row = lobby.who.find((w) => w.peer === f.id);
       f.known = !!row;
       if (!row) continue;
-      f.seat = row.seat;
+      // While the host is away the list gives nobody a place. In the match that stands still they are where they were.
+      if (row.seat >= 0) f.sat = session;
+      if (row.seat >= 0 || !session || f.sat !== session) f.seat = row.seat;
       f.look = row.look;
       // Of two with one name only the first who comes is the one I meant.
       if (!f.name && this.silencedNames.has(row.name) && ![...this.friends.values()].some((o) => o !== f && o.silenced && o.name === row.name)) f.silenced = true;
