@@ -111,11 +111,13 @@ export class Gimmick {
     return was !== p.guise ? 'rustle' : undefined;
   }
 
-  /** The Clown puts on the face of whoever is furthest from the one he is after. */
+  /** The Clown puts on the face of whoever is furthest from the one he is after, and rather a computer player's: friends who talk need only ask each other. */
   wear(w: World, p: Player): void {
     const others = w.players.filter((q) => q !== p && q.status === 'up');
     const prey = [...others].sort((a, b) => dist(a, p) - dist(b, p))[0];
-    const twin = others.filter((q) => q !== prey).sort((a, b) => dist(b, prey) - dist(a, prey))[0] ?? prey;
+    // Not of one who may be standing right there.
+    const mute = (q: Player) => Number(q.bot && dist(q, prey) > 25);
+    const twin = others.filter((q) => q !== prey).sort((a, b) => mute(b) - mute(a) || dist(b, prey) - dist(a, prey))[0] ?? prey;
     if (!twin) return;
     p.guise = ((twin.look % 8) + 8) % 8;
     this.left = FACE_TIME;
