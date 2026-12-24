@@ -669,7 +669,9 @@ export class Lobby {
   /** Whoever hosts leaves on purpose. The next one gets everything at once. This closes the lobby, unless there is nobody to take it: then false. */
   async handOver(): Promise<boolean> {
     const pack = this.pack();
-    const [heir, ...rest] = this.next;
+    // Not to somebody whose phone is locked, while another is awake: nobody would run it.
+    const asleep = (peer: string) => !!this.host?.silent(peer);
+    const [heir, ...rest] = [...this.next].sort((a, b) => +asleep(a) - +asleep(b));
     if (!this.hosting || !pack || !heir) return false;
     if (this.host) this.host.paused = true;
     const data = base64(await squeeze(pack));

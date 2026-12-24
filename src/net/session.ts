@@ -261,6 +261,11 @@ export class HostSession implements Session {
     if (remote.queue.length > QUEUE_MOST) remote.last = remote.queue.splice(0, remote.queue.length - QUEUE_MOST).at(-1)![0];
   }
 
+  /** Not heard for two seconds: the phone is locked, or the line is gone. */
+  silent(peer: string): boolean {
+    return (this.remotes.get(peer)?.quiet ?? 0) > 2 / TICK;
+  }
+
   drop(peer: string): void {
     const remote = this.remotes.get(peer);
     this.remotes.delete(peer);
