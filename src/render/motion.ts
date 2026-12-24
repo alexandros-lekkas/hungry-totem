@@ -2097,6 +2097,21 @@ export class Motion {
           z = hz + (z - hz) * fit;
         }
       }
+      if (isArm && !this.killer) {
+        // Nor an arm: it comes down as far as its own shoulder, not through the body.
+        V1.set(gx, gy, gz).applyQuaternion(Q1.copy(chest).invert());
+        const over = (jx - x) * V1.x + (jy - y) * V1.y + (jz - z) * V1.z;
+        const rest = lie * step(0.85, 0.55, seat / this.size) * clamp(high / this.size - 0.06 - sag, 0, max(0, over));
+        if (rest > 0) {
+          x += V1.x * rest;
+          y += V1.y * rest;
+          z += V1.z * rest + max(0, -k * V1.x) * min(1, rest * 4) * 0.2;
+          const fit = min(1, arm / (hypot(x - jx, y - jy, z - jz) || 1));
+          x = jx + (x - jx) * fit;
+          y = jy + (y - jy) * fit;
+          z = jz + (z - jz) * fit;
+        }
+      }
       // A killer's arms are heavy: they come after him and fall last.
       const [q, b] = isArm ? (this.killer ? [8, 0.5] : [11, 0.55]) : [12 + 10 * drag2, 0.65];
       for (let left = dt; left > 1e-5; left -= 0.01) {
