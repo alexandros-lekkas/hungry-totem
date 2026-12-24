@@ -342,7 +342,7 @@ export class Eye {
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
     // Tumbling and hiding are easier to follow from outside.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || p.limp > 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= Emote.shiver;
+    const outside = still || !pose.first || !p || p.hiding >= 0 || p.limp > 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.

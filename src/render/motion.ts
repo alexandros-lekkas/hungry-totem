@@ -10,6 +10,7 @@ import type { FeelingName } from './faces';
 import * as THREE from 'three';
 import { clamp } from '../sim/island';
 import { PERSON, Pose, angleBetween, reach } from '../sim/move';
+import { Emote } from '../sim/emotes';
 import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
 import { HIMSELF } from '../sim/gimmick';
@@ -825,9 +826,10 @@ export class Motion {
 
     // --- What the arms are busy with ---
     let busy = '';
-    if (p.emote && (mode === 'ground' || mode === 'bench' || mode === 'sit' || mode === 'dance')) {
+    if (p.emote && (mode === 'ground' || mode === 'bench' || mode === 'sit' || mode === 'dance' || mode === 'ghost')) {
       if (mode === 'ground') this.lamp(p, 0, 0);
       this.acting.pose(this, p, time);
+      if (mode === 'ghost' && p.emote !== Emote.sit) this.tail(ahead, time);
       busy = `emote${p.emote}`;
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
     // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies.
@@ -2000,7 +2002,17 @@ export class Motion {
       w[h] = k * (0.27 + 0.03 * sin(t - 1 + s));
       w[h + 1] = f.waist + 0.17 + 0.05 * sin(t - 1.4 + s * 0.8) - 0.1 * max(0, go);
       w[h + 2] = 0.22 - 0.34 * max(0, go) + 0.03 * sin(t - 2);
-      // Legs hang together and follow like a tail.
+    }
+    this.tail(ahead, time);
+  }
+
+  /** The legs of a ghost hang together and follow it, also while it dances. */
+  private tail(ahead: number, time: number): void {
+    const { want: w, f } = this;
+    const t = time * 1.5 + this.seed * 9;
+    const go = clamp(ahead / 7, -0.5, 1);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
       this.onHips(s ? C.gx : C.fx, k * 0.06 + 0.04 * sin(t - 1.8), f.ankle[1] + 0.05 + s * 0.035, -0.12 - 0.12 * go + 0.06 * sin(t - 2.2 + s * 0.5));
       w[s ? C.gp : C.fp] = 0.85 + 0.6 * max(0, go);
     }

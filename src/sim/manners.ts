@@ -66,6 +66,8 @@ export class Manners {
     };
     // Somebody just began to wave, looking this way.
     for (const q of world.players) {
+      // Nobody alive sees a ghost wave.
+      if (q.status === 'ghost') continue;
       const was = m.seen.get(q.id) ?? 0;
       m.seen.set(q.id, q.emote);
       if (q === p || foe(q) || q.emote !== Emote.wave || was === Emote.wave || m.act || now < m.answer) continue;

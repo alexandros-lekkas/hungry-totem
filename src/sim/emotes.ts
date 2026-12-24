@@ -20,10 +20,11 @@ const GAP = 0.3;
 /** A key pressed a moment too early, still running or still in the last one, counts as soon as it can. */
 const PATIENCE = 0.45;
 
-/** Someone standing about with empty hands. */
-const idle = (p: Player) => p.status === 'up' && p.hiding < 0 && p.limp <= 0 && p.stun <= 0 && p.windup <= 0 && p.hold <= 0 && p.snared <= 0
+/** Someone standing about with empty hands, or a ghost, whom nothing stops and nobody alive sees. */
+const idle = (p: Player) => p.status === 'ghost' || p.status === 'up' && p.hiding < 0 && p.limp <= 0 && p.stun <= 0 && p.windup <= 0 && p.hold <= 0 && p.snared <= 0
   && p.heldBy < 0 && p.carry < 0 && p.grip < 0 && p.grounded && (p.pose === Pose.stand || p.pose === Pose.low) && Math.hypot(p.vx, p.vz) < 1;
-const busy = (i: Input) => Math.hypot(i.mx, i.mz) > 0.05 || i.jump || i.act || i.feed || i.drop || i.grab || i.use || i.tapUse;
+/** The dead float along while they dance: whoever they dance for walks on. */
+const busy = (p: Player, i: Input) => i.act || i.feed || (p.status !== 'ghost' && (Math.hypot(i.mx, i.mz) > 0.05 || i.jump || i.drop || i.grab || i.use || i.tapUse));
 
 interface Memory { from: number; hp: number; want: number; wanted: number; ended: number }
 
@@ -56,10 +57,10 @@ export class Emotes {
         m.wanted = now;
       }
     }
-    if (p.emote && (busy(input) || !idle(p))) this.stop(p, m, now);
+    if (p.emote && (busy(p, input) || !idle(p))) this.stop(p, m, now);
     if (!m.want) return;
     if (now - m.wanted > (p.emote ? EMOTE_PAUSE : PATIENCE)) m.want = 0;
-    else if (now - m.from >= EMOTE_PAUSE && !busy(input) && idle(p)) {
+    else if (now - m.from >= EMOTE_PAUSE && !busy(p, input) && idle(p)) {
       if (p.emote) this.stop(p, m, now);
       if (now - m.ended < GAP) return;
       p.emote = m.want;

@@ -47,9 +47,9 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
   const of = (i: number) => (t.people[i].since ? every.filter((m) => m.at >= t.time(t.people[i].since)) : every);
 
   /** Something to show at this look, with these people in it. */
-  const scene = (k: number, who: number[], kind: Kind = 'part'): Award['film'] => {
+  const scene = (k: number, who: number[], kind: Kind = 'part', dead = false): Award['film'] => {
     // Everybody has to be there to be seen: the nearest moment that will do.
-    const good = (j: number) => j >= t.people[who[0]].since && free(j - looks(2.3), j + looks(1.8)) && t.people[who[0]].status[j] !== 'ghost' && t.people[who[0]].status[j] !== 'escaped' && t.people[who[0]].hiding[j] < 0;
+    const good = (j: number) => j >= t.people[who[0]].since && free(j - looks(2.3), j + looks(1.8)) && (t.people[who[0]].status[j] === 'ghost') === dead && t.people[who[0]].status[j] !== 'escaped' && t.people[who[0]].hiding[j] < 0;
     let at = Math.round(clamp(k, looks(2.4), Math.max(looks(2.4), end - looks(2))));
     for (let d = 0; d < end; d++) {
       if (good(at - d)) { at -= d; break; }
@@ -248,8 +248,10 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
     const shown = K >= 0 ? emotes.filter((k) => gap(k, K) < 16 && he.status[k] === 'up') : [];
     // Dancing is best, anything else said to him will do.
     const bold = shown.find((k) => p.emote[k] === Emote.dance) ?? shown[0];
-    if (bold) give('dancer', i, 1, p.emote[bold] === Emote.dance ? 9 : 5, scene(bold + 8, [i, K]), -1, p.emote[bold] === Emote.dance ? 'dance' : 'say');
-    else if (emotes.length > 2) give('dancer', i, emotes.length, scale(emotes.length, 1, 9), scene(emotes.at(-1)! + 8, [i]));
+    // A ghost risks nothing by it, but nobody alive has seen it yet.
+    const dead = bold !== undefined && p.status[bold] === 'ghost';
+    if (bold) give('dancer', i, 1, (p.emote[bold] === Emote.dance ? 9 : 5) - (dead ? 2 : 0), scene(bold + 8, [i, K], 'part', dead), -1, p.emote[bold] === Emote.dance ? 'dance' : 'say');
+    else if (emotes.length > 2) give('dancer', i, emotes.length, scale(emotes.length, 1, 9), scene(emotes.at(-1)! + 8, [i], 'part', p.status[emotes.at(-1)!] === 'ghost'));
     const snares = starts((k) => p.snared[k] > 0);
     if (snares.length) give('snare', i, snares.length, 4.5 + snares.length * 1.5, best(i, ['snare']) ?? scene(snares[0], [i]));
     const boar = best(i, ['boar']);

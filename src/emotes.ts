@@ -17,6 +17,9 @@ import { masked } from './sim/gimmick';
 /** For screen readers only. */
 const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
 const REACH = 30;
+
+/** On your feet, or dead: only the other dead see it then, and everybody in the pictures at the end. */
+const speaks = <P extends { status: string }>(p?: P): p is P => p?.status === 'up' || p?.status === 'ghost';
 /** B, or the button in the room, held this long opens the wheel. Shorter, and you do whatever comes to your mind. */
 const HOLD = 260;
 
@@ -75,12 +78,12 @@ export class Emoting {
     const { controls } = this;
     const { session, playing } = this.now();
     const mine = session?.world.players[session.me];
-    if (this.button) hide(this.button, !playing || !mine || mine.status !== 'up');
+    if (this.button) hide(this.button, !playing || !mine || !speaks(mine));
     if (this.stage.covers) return;
     const down = playing && controls.held('KeyB');
-    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), mine.role === 'killer' && !masked(mine));
+    if (down && !this.held && !this.open && speaks(mine)) this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), mine.role === 'killer' && !masked(mine));
     else if (!down && this.held && this.open) this.close(this.chosen);
-    else if (this.open && (!playing || mine?.status !== 'up')) this.close(0);
+    else if (this.open && (!playing || !speaks(mine))) this.close(0);
     this.held = down;
   }
 
@@ -289,7 +292,7 @@ export class Emoting {
       e.stopPropagation();
       const { session, playing } = this.now();
       const mine = session?.world.players[session.me];
-      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), mine.role === 'killer' && !masked(mine));
+      if (playing && speaks(mine)) this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), mine.role === 'killer' && !masked(mine));
     });
     document.getElementById('thumbs')?.append(b);
   }

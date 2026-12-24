@@ -708,7 +708,8 @@ export class Person {
     }
     // An emote may want another hand than the one they were made with.
     const says = m.acting.signs;
-    if (this.signs || says[0] || says[1]) (this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, f)).update(says, !this.first, this.bones, this.hands, CHEST_Q);
+    // A ghost keeps its own hand: what hides its far side has that one, and another would leave a hole.
+    if (this.signs || says[0] || says[1]) (this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, f)).update(says, !this.first && !this.ghost, this.bones, this.hands, CHEST_Q);
     this.wasFirst = this.first;
   }
 

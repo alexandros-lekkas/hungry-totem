@@ -1882,7 +1882,7 @@ export class Game {
     for (const place of places) if ((s = spotFor(place, 8, this.rng))) break;
     s ??= this.spotNear(places[0] ?? CAMP, 8);
     const yaw = lookOut(s);
-    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true, limp: 0, stun: 0 });
+    Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true, limp: 0, stun: 0, emote: 0, tilt: 0 });
     // Whoever died while still tumbling does not get up over there.
     this.physics.standUp(p.id);
     // What it threw while dead hits nobody as if a living hand had thrown it.
