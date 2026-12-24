@@ -294,7 +294,8 @@ export class Touch {
     if (!this.hands.active || !deed) return;
     // The same finger can go on to look around.
     if (this.look.id < 0 && b !== this.lamp) this.aim(e, 9);
-    if (b === this.act && performance.now() < this.calmUntil && deed.key !== 'Space') return;
+    // Holding undoes nothing, and a thumb that is down already would wait for ever.
+    if (b === this.act && performance.now() < this.calmUntil && deed.key !== 'Space' && !deed.hold) return;
     b.dataset.finger = String(e.pointerId);
     b.classList.add('down');
     buzz(8);
