@@ -94,7 +94,11 @@ function screen(w: number, h: number, top: number, bottom: number) {
   boxes.words = box(edge, get('#top', 'top'), w - edge - get('#top', 'right'), 62);
   // The dot and a head round it: 0.08 of the height above the middle (phone.ts).
   boxes.dot = box(w / 2 - 18, h * 0.42 - 18, 36, 36);
-  return { w, h, top, bottom, boxes };
+  // What the traitor owes, and where the totem speaks meanwhile: its row, and two lines as they are drawn.
+  const debt = say(names('#bargain .owes').slice(2), 'top')!, below = '.fingers #hud:has(#bargain .owes:not([hidden])) #top';
+  const lines = h <= 600 ? 52 : 64;
+  const owing = { sign: box(edge, px(debt), 200, 32), words: box(edge, px(say([below], 'top')), boxes.words.right - edge, lines) };
+  return { w, h, top, bottom, boxes, owing };
 }
 
 describe('an upright phone', () => {
@@ -117,6 +121,14 @@ describe('an upright phone', () => {
     });
     expect(bad).toEqual([]);
   });
+});
+
+it.each([[440, 796, 0], [390, 660, 0], [375, 553, 0], [360, 640, 0], [320, 568, 0], [390, 844, 47], [440, 956, 62]])('what the traitor owes has a row of its own at %i x %i', (w, h, top) => {
+  const { boxes, owing: { sign, words } } = screen(w, h, top, 0);
+  expect(sign.top).toBeGreaterThanOrEqual(boxes.hearts.bottom);
+  expect(words.top).toBeGreaterThanOrEqual(sign.bottom);
+  expect(words.bottom).toBeLessThanOrEqual(boxes.dot.top + 2);
+  for (const n of ['stop', 'lamp', 'say', 'map']) expect(sign.right <= boxes[n].left || sign.top >= boxes[n].bottom, n).toBe(true);
 });
 
 it.each([[440, 796], [375, 553], [700, 500]])('shows how to walk above the hearts in a window with a keyboard of %i x %i', (w, h) => {

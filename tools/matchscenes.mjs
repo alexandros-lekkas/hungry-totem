@@ -63,7 +63,7 @@ export const MATCH = {
   // The totem's bargain (sim/weight.ts): what it asks, twice, what you owe it, and somebody to tell it to.
   deal: ['survivor', field(`t.put(f, o.x + 1.2, o.z + 6, 3.1); p.hp = 1; ${talk} t.every(() => { p.deal = 1; p.dealTime = 6; }, 20);`)],
   dealboat: ['survivor', field(`t.every(() => { p.deal = 2; p.dealTime = 6; }, 20);`)],
-  owes: ['survivor', field(`t.put(f, o.x + 0.4, o.z + 7, 3.1); p.role = 'traitor'; t.every(() => { p.deal = 3; p.mark = 1; }, 20);`)],
+  owes: ['survivor', field(`t.put(f, o.x + 0.4, o.z + 7, 3.1); p.hp = 2; ${talk} p.role = 'traitor'; t.every(() => { p.deal = 3; p.mark = 1; }, 20);`)],
   confess: ['survivor', field(`t.put(f, o.x + 0.2, o.z + 1.7, 3.1); p.role = 'traitor'; t.sim().weight.acts.push({ what: 'told', by: p.id, to: 2, at: 1 }); t.every(() => { p.deal = 4; t.sim().weight.glow[p.id] = 2; }, 20);`)],
   wait: ['killer', field('t.world().killerWait = 11;')],
   hunt: ['killer', field('t.world().killerWait = 0; t.look(1);'), 9],
