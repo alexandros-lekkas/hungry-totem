@@ -1,6 +1,6 @@
 /** What changed since last time: a slice of wood in the corner of the menu, and a sheet of cloth over the camp. The words are in news.ts, the pictures in public/news. */
 import './whatsnew.css';
-import { NEWS, REPOSITORY, changes, type News } from './news';
+import { NEWS, REPOSITORY, release, type News } from './news';
 import { icon } from './ui';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -14,7 +14,7 @@ export const latest = (news: News[]): string => (news[0] ? [news[0].name, news[0
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', textContent = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, textContent });
 /** In a tab of its own, so that a room stays open. */
-const link = (href: string, about: string): HTMLAnchorElement => Object.assign(make('a', '', 'GitHub'), { href, target: '_blank', rel: 'noopener', ariaLabel: about });
+const link = (href: string, words: string, about = words): HTMLAnchorElement => Object.assign(make('a', '', words), { href, target: '_blank', rel: 'noopener', ariaLabel: about });
 
 /** A small lantern on the edge of the sign. */
 const LAMP = '<svg class="lamp" viewBox="0 0 24 34" aria-hidden="true"><path d="M8 9V6a4 4 0 0 1 8 0v3" fill="none" stroke="#17110f" stroke-width="2.6"/><path d="M5 12h14l1 17H4z" fill="#ffe2a3" stroke="#17110f" stroke-width="2"/><path d="M12 16c3 4 3.600 9 0 10-3.600-1-3-6 0-10z" fill="#ffa43c"/><path d="M4 9h16v3.500H4zM3 28h18v4H3z" fill="#4b2f27" stroke="#17110f" stroke-width="2"/></svg>';
@@ -77,7 +77,7 @@ export class WhatsNew {
       }
     }, { root: this.roll, rootMargin: '240px 0px' });
     const top = make('header');
-    top.append(make('h1', '', 'What’s new'), link(REPOSITORY, 'The whole game on GitHub'));
+    top.append(make('h1', '', 'What’s new'), link(`${REPOSITORY}/releases`, 'All releases'));
     this.roll.append(top, ...this.news.map((news) => {
       const one = make('section');
       const head = make('h2', '', news.name);
@@ -91,7 +91,7 @@ export class WhatsNew {
         near.observe(frame);
         return frame;
       }));
-      one.append(head, points, shots, link(changes(news), `${news.name}, ${dayName(news.day)}, on GitHub`));
+      one.append(head, points, shots, link(release(news), 'View release', `View release ${news.name}`));
       return one;
     }));
     this.roll.onscroll = () => this.turned();

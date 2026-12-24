@@ -1,11 +1,11 @@
 /** The sheet behind "New" in the menu: whoever releases writes it, so the format is checked here. */
 import { describe, expect, it } from 'vitest';
-import { NEWS, REPOSITORY, changes } from '../src/news';
+import { NEWS, REPOSITORY, changes, release } from '../src/news';
 
 describe('what is new', () => {
   it.each(NEWS.map((n) => [n.name, n] as const))('%s: a day, three to seven short points, one to three pictures and a link', (name, news) => {
-    expect(name.trim()).toBe(name);
-    expect(name.length).toBeGreaterThan(0);
+    expect(name, 'a version').toMatch(/^\d+\.\d+(\.\d+)?$/);
+    expect(release(news)).toBe(`https://github.com/alexandros-lekkas/hungry-totem/releases/tag/v${name}`);
     expect(new Date(`${news.day}T00:00:00Z`).toISOString().slice(0, 10)).toBe(news.day);
     expect(news.points.length).toBeGreaterThanOrEqual(3);
     expect(news.points.length).toBeLessThanOrEqual(7);
@@ -23,11 +23,12 @@ describe('what is new', () => {
   it('leaves no change out: every update begins where the one before ended', () => {
     for (let i = 1; i < NEWS.length; i++) expect(NEWS[i - 1].from, NEWS[i - 1].name).toBe(NEWS[i].to);
   });
-  it('starts with the newest, each name once a day', () => {
+  it('starts with the newest, and every version is higher than the one before it', () => {
     const days = NEWS.map((n) => n.day);
     expect(days.length).toBeGreaterThan(0);
     expect(days).toEqual([...days].sort().reverse());
-    expect(new Set(NEWS.map((n) => n.day + n.name)).size).toBe(NEWS.length);
+    const worth = (name: string) => name.split('.').reduce((sum, part, i) => sum + Number(part) / 1000 ** i, 0);
+    for (let i = 1; i < NEWS.length; i++) expect(worth(NEWS[i - 1].name), NEWS[i - 1].name).toBeGreaterThan(worth(NEWS[i].name));
   });
   it('has every picture once, of the right size and weight, and none too many', async () => {
     // Only the tests run in Node; the types here are the browser's.

@@ -2,8 +2,9 @@
  * What changed, newest first, in a player's words. The sheet behind "New" shows it (whatsnew.ts).
  *
  * To add an update: copy the first block and change it.
- * - `name` and `day`: the heading. `from`: the `to` of the block below. `to`: the last commit before the one that adds this block
- *   (a commit cannot know its own number). The "GitHub" link is made from them, so both have to be on main.
+ * - `name`: the version. 0.39 comes after 0.38, a small mend between them is 0.38.1. `day`: when it went live. `from`: the `to` of the block below. `to`: the last commit before the one that adds this block
+ *   (a commit cannot know its own number). Both have to be on main: `node tools/releases.mjs` makes the
+ *   tag and the page that "View release" leads to, as soon as the version is pushed.
  * - `points`: three to seven short sentences, the biggest first: what a player notices, not how it was made. Nothing that spoils a traitor's trick.
  * - `pictures`: one to three from the real game, each used once, no real person's name in them. Make them with
  *   `python3 tools/newspic.py <name> <shot>`, or `<name> <before> <after>` for both in one picture: public/news/<name>.webp, 960x540.
@@ -12,11 +13,14 @@
 export interface News { name: string; day: string; from: string; to: string; points: string[]; pictures: string[] }
 
 export const REPOSITORY = 'https://github.com/alexandros-lekkas/hungry-totem';
+/** The page of one version. tools/releases.mjs makes it. */
+export const release = ({ name }: News): string => `${REPOSITORY}/releases/tag/v${name}`;
+/** Every line that changed, for that page. */
 export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${from}...${to}`;
 
 export const NEWS: News[] = [
   {
-    name: 'Update 38', day: '2026-12-25', from: '69eaa872', to: '631330ed',
+    name: '0.38', day: '2026-12-25', from: '69eaa872', to: '631330ed',
     points: [
       'A ghost sees in hearts how many scares are left until it is back.',
       'The room shows who has been the killer this evening, and who is still to come.',
@@ -29,7 +33,7 @@ export const NEWS: News[] = [
     pictures: ['hearts', 'waiting'],
   },
   {
-    name: 'Update 37', day: '2026-12-24', from: 'ae6a62f6', to: '69eaa872',
+    name: '0.37', day: '2026-12-24', from: 'ae6a62f6', to: '69eaa872',
     points: [
       'A friend who is down is carried over your shoulder.',
       'A crate, barrel or log thrown at the killer knocks him down.',
@@ -42,7 +46,7 @@ export const NEWS: News[] = [
     pictures: ['shoulder', 'gulls'],
   },
   {
-    name: 'Update 36', day: '2026-12-24', from: 'b26ad797', to: 'ae6a62f6',
+    name: '0.36', day: '2026-12-24', from: 'b26ad797', to: 'ae6a62f6',
     points: [
       'The signs over things have colour and show what is there and what to press.',
       'What’s new tells every update in points, with pictures.',
@@ -55,7 +59,7 @@ export const NEWS: News[] = [
     pictures: ['signs'],
   },
   {
-    name: 'Update 35', day: '2026-12-24', from: 'cde9359b', to: 'b26ad797',
+    name: '0.35', day: '2026-12-24', from: 'cde9359b', to: 'b26ad797',
     points: [
       'On a trackpad you grab with Q and hit with R.',
       'Friends wait three minutes for a host who is in another app.',
@@ -68,7 +72,7 @@ export const NEWS: News[] = [
     pictures: ['trackpad'],
   },
   {
-    name: 'Update 34', day: '2026-12-24', from: 'deb95d72', to: 'cde9359b',
+    name: '0.34', day: '2026-12-24', from: 'deb95d72', to: 'cde9359b',
     points: [
       'Your first match shows you how to walk and how to look round.',
       'Play comes first: nobody is put into the tutorial any more.',
@@ -80,7 +84,7 @@ export const NEWS: News[] = [
     pictures: ['firststeps'],
   },
   {
-    name: 'Update 33', day: '2026-12-24', from: 'b7ad0b54', to: 'deb95d72',
+    name: '0.33', day: '2026-12-24', from: 'b7ad0b54', to: 'deb95d72',
     points: [
       'Leaves right before the camera glide out of your way.',
       'Reload in a full room and your place is still yours.',
@@ -92,7 +96,7 @@ export const NEWS: News[] = [
     pictures: ['leaves'],
   },
   {
-    name: 'Update 32', day: '2026-12-24', from: '6d2266ac', to: 'b7ad0b54',
+    name: '0.32', day: '2026-12-24', from: '6d2266ac', to: 'b7ad0b54',
     points: [
       'As the killer, stand still: steps you hear show as mist and footprints.',
       'The camera stays out of boulders, roofs and the pier.',
@@ -105,7 +109,7 @@ export const NEWS: News[] = [
     pictures: ['mist', 'rock', 'wheel'],
   },
   {
-    name: 'Update 31', day: '2026-12-24', from: 'ee5674d1', to: '6d2266ac',
+    name: '0.31', day: '2026-12-24', from: 'ee5674d1', to: '6d2266ac',
     points: [
       'Whoever opened the room can leave: the match goes on.',
       'Voices go on too while a friend takes over.',
@@ -117,7 +121,7 @@ export const NEWS: News[] = [
     pictures: ['room'],
   },
   {
-    name: 'Update 30', day: '2026-12-24', from: 'd93047f8', to: 'ee5674d1',
+    name: '0.30', day: '2026-12-24', from: 'd93047f8', to: 'ee5674d1',
     points: [
       'The boat glows through the mist while its engine runs.',
       'Boat parts never end up under the ground.',
@@ -128,7 +132,7 @@ export const NEWS: News[] = [
     pictures: ['glow', 'award'],
   },
   {
-    name: 'Update 29', day: '2026-12-24', from: 'bece086d', to: 'd93047f8',
+    name: '0.29', day: '2026-12-24', from: 'bece086d', to: 'd93047f8',
     points: [
       'The killer’s camera is steady in front of houses and in the tent.',
       'You get twice the time when every real player is down.',
@@ -139,7 +143,7 @@ export const NEWS: News[] = [
     pictures: ['porch'],
   },
   {
-    name: 'Update 28', day: '2026-12-24', from: 'ff0c30d4', to: 'bece086d',
+    name: '0.28', day: '2026-12-24', from: 'ff0c30d4', to: 'bece086d',
     points: [
       'Knock the killer down: a ring shows how long he stays there.',
       'What’s new has pictures.',
@@ -149,7 +153,7 @@ export const NEWS: News[] = [
     pictures: ['ring'],
   },
   {
-    name: 'Update 27', day: '2026-12-24', from: 'bef27684', to: 'ff0c30d4',
+    name: '0.27', day: '2026-12-24', from: 'bef27684', to: 'ff0c30d4',
     points: [
       'No hint says any more that a click throws the musket away.',
       'The totem never tells you the same riddle twice.',
@@ -161,7 +165,7 @@ export const NEWS: News[] = [
     pictures: ['musket'],
   },
   {
-    name: 'Update 26', day: '2026-12-24', from: 'b34505bb', to: 'bef27684',
+    name: '0.26', day: '2026-12-24', from: 'b34505bb', to: 'bef27684',
     points: [
       'Nothing is drawn over the one the killer strikes at.',
       'The Clown’s hammer no longer hides what is in front of him.',
@@ -170,7 +174,7 @@ export const NEWS: News[] = [
     pictures: ['hammer'],
   },
   {
-    name: 'Update 25', day: '2026-12-24', from: '0445ba1c', to: 'b34505bb',
+    name: '0.25', day: '2026-12-24', from: '0445ba1c', to: 'b34505bb',
     points: [
       'The last ten seconds before the boat leaves count down in figures.',
       'The killer sees whom he hits.',
@@ -179,7 +183,7 @@ export const NEWS: News[] = [
     pictures: ['seconds'],
   },
   {
-    name: 'Update 24', day: '2026-12-24', from: 'd864ed89', to: '0445ba1c',
+    name: '0.24', day: '2026-12-24', from: 'd864ed89', to: '0445ba1c',
     points: [
       'Trails go round cliffs instead of up them.',
       'There is a way out of every pit.',
@@ -188,7 +192,7 @@ export const NEWS: News[] = [
     pictures: ['cliff'],
   },
   {
-    name: 'Update 23', day: '2026-12-24', from: 'dec6d072', to: 'd864ed89',
+    name: '0.23', day: '2026-12-24', from: 'dec6d072', to: 'd864ed89',
     points: [
       'The show at the end tells the match in numbers.',
       'The awards are fairer.',
@@ -198,7 +202,7 @@ export const NEWS: News[] = [
     pictures: ['numbers'],
   },
   {
-    name: 'Update 22', day: '2026-12-24', from: '58d3d3be', to: 'dec6d072',
+    name: '0.22', day: '2026-12-24', from: '58d3d3be', to: 'dec6d072',
     points: [
       'The dead can lift what lies about and throw it at the killer.',
       'A ghost is one clear shape.',
@@ -207,7 +211,7 @@ export const NEWS: News[] = [
     pictures: ['ghost', 'hurl'],
   },
   {
-    name: 'Update 21', day: '2026-12-24', from: '617f3e76', to: '58d3d3be',
+    name: '0.21', day: '2026-12-24', from: '617f3e76', to: '58d3d3be',
     points: [
       'From your third match on there are powder kegs: light one, throw it, run.',
       'A dot shows when a coconut or a shot will hit.',
@@ -220,7 +224,7 @@ export const NEWS: News[] = [
     pictures: ['keg', 'aim', 'padlock'],
   },
   {
-    name: 'Update 20', day: '2026-12-24', from: '3f7a1ca7', to: '617f3e76',
+    name: '0.20', day: '2026-12-24', from: '3f7a1ca7', to: '617f3e76',
     points: [
       'Every night is different, and the totem says how.',
       'Some nights a boat part is locked in a house, behind a riddle.',
@@ -230,7 +234,7 @@ export const NEWS: News[] = [
     pictures: ['lock', 'drums'],
   },
   {
-    name: 'Updates 17 to 19', day: '2026-12-24', from: '3f46c483', to: '3f7a1ca7',
+    name: '0.19', day: '2026-12-24', from: '3f46c483', to: '3f7a1ca7',
     points: [
       'With eight players, everybody has a place on the pier.',
       'The killer hits whom you aim at.',
@@ -243,7 +247,7 @@ export const NEWS: News[] = [
     pictures: ['strike'],
   },
   {
-    name: 'Updates 13 to 15', day: '2026-12-24', from: 'b8ff6485', to: '3f46c483',
+    name: '0.15', day: '2026-12-24', from: 'b8ff6485', to: '3f46c483',
     points: [
       'Whoever helps you up kneels beside you.',
       'The last act has music of its own, and it stops when the killer comes.',
@@ -255,7 +259,7 @@ export const NEWS: News[] = [
     pictures: ['helped'],
   },
   {
-    name: 'Updates 11 and 12', day: '2026-12-24', from: '89b1a1b6', to: 'b8ff6485',
+    name: '0.12', day: '2026-12-24', from: '89b1a1b6', to: 'b8ff6485',
     points: [
       'Every match ends with a show: betrayals and awards.',
       'One boat part missing? Moths fly from your lantern towards it.',
@@ -265,7 +269,7 @@ export const NEWS: News[] = [
     pictures: ['show', 'moths'],
   },
   {
-    name: 'Updates 8 to 10', day: '2026-12-24', from: '236e763b', to: '89b1a1b6',
+    name: '0.10', day: '2026-12-24', from: '236e763b', to: '89b1a1b6',
     points: [
       'Hide too long and you start to cough. The killer hears where.',
       'As the killer, stand still and you see footsteps in the dark.',
@@ -276,7 +280,7 @@ export const NEWS: News[] = [
     pictures: ['cough', 'boots'],
   },
   {
-    name: 'Updates 5 to 7', day: '2026-12-23', from: 'c6fdfda5', to: '236e763b',
+    name: '0.7', day: '2026-12-23', from: 'c6fdfda5', to: '236e763b',
     points: [
       'The totem has a face when it makes you an offer.',
       'The camera stays out of waves and flames.',
@@ -289,7 +293,7 @@ export const NEWS: News[] = [
     pictures: ['face', 'waves'],
   },
   {
-    name: 'Updates 3 and 4', day: '2026-12-23', from: 'd015d24c', to: 'c6fdfda5',
+    name: '0.4', day: '2026-12-23', from: 'd015d24c', to: 'c6fdfda5',
     points: [
       'A new home screen, and it runs smoothly.',
       'New bridges: one of rope and boards, one of stone.',
@@ -300,7 +304,7 @@ export const NEWS: News[] = [
     pictures: ['home', 'bridge'],
   },
   {
-    name: 'Updates 1 and 2', day: '2026-12-23', from: '92392af0', to: 'd015d24c',
+    name: '0.2', day: '2026-12-23', from: '92392af0', to: 'd015d24c',
     points: [
       'A card tells you who you are and what you can do.',
       'Your face shows when it hurts.',
@@ -311,7 +315,7 @@ export const NEWS: News[] = [
     pictures: ['role', 'pain'],
   },
   {
-    name: 'Evening', day: '2026-12-23', from: 'b1c002bb', to: '92392af0',
+    name: '0.0.46', day: '2026-12-23', from: 'b1c002bb', to: '92392af0',
     points: [
       'Watch the best moments again and share them.',
       'A new moon.',
@@ -324,7 +328,7 @@ export const NEWS: News[] = [
     pictures: ['best', 'moon'],
   },
   {
-    name: 'Late afternoon', day: '2026-12-23', from: '6d96fefe', to: 'b1c002bb',
+    name: '0.0.39', day: '2026-12-23', from: '6d96fefe', to: 'b1c002bb',
     points: [
       'You hear your friends, even in a chase: the game goes quiet while they speak.',
       'Nobody trembles any more.',
@@ -336,7 +340,7 @@ export const NEWS: News[] = [
     pictures: ['chase', 'behind'],
   },
   {
-    name: 'Afternoon', day: '2026-12-23', from: '2035d39a', to: '6d96fefe',
+    name: '0.0.35', day: '2026-12-23', from: '2035d39a', to: '6d96fefe',
     points: [
       'Hurt? The totem heals you if you sell a friend. Or stay loyal.',
       'You see yourself from behind. First person is still in the settings.',
@@ -347,7 +351,7 @@ export const NEWS: News[] = [
     pictures: ['offer', 'view'],
   },
   {
-    name: 'Morning', day: '2026-12-23', from: '6d1b6588', to: '2035d39a',
+    name: '0.0.29', day: '2026-12-23', from: '6d1b6588', to: '2035d39a',
     points: [
       'Some nights there is a boar, and some nights a crate falls from the sky.',
       'Every killer has a trick of his own. The Fisherman comes out of the water.',
@@ -360,7 +364,7 @@ export const NEWS: News[] = [
     pictures: ['boar', 'crate', 'locker'],
   },
   {
-    name: 'Night', day: '2026-12-23', from: '268a00c5', to: '6d1b6588',
+    name: '0.0.21', day: '2026-12-23', from: '268a00c5', to: '6d1b6588',
     points: [
       'New bodies for the tourists and for all three killers.',
       'Faces react.',
@@ -373,7 +377,7 @@ export const NEWS: News[] = [
     pictures: ['people', 'driftwood', 'settings'],
   },
   {
-    name: 'The new look', day: '2026-12-22', from: '52bc88de', to: '268a00c5',
+    name: '0.0.11', day: '2026-12-22', from: '52bc88de', to: '268a00c5',
     points: [
       'A new look for the whole island.',
       'Everybody gets a turn as the killer.',
@@ -385,7 +389,7 @@ export const NEWS: News[] = [
     pictures: ['world', 'killer', 'emotes'],
   },
   {
-    name: 'The first version', day: '2026-12-22', from: '8a9774f2', to: '52bc88de',
+    name: '0.0.1', day: '2026-12-22', from: '8a9774f2', to: '52bc88de',
     points: [
       'Friends, an island, a boat, and somebody who hunts them.',
       'A new island every round.',
