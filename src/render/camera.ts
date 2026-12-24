@@ -19,6 +19,7 @@ import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
 import { HIMSELF, SUNK } from '../sim/gimmick';
+import { GHOST_EYE } from '../sim/offer';
 import { sunk } from '../sim/bored';
 import { CUTS, type Plane } from './cut';
 
@@ -442,7 +443,7 @@ export class Eye {
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
-    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
+    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
     this.away = glide(this.away, this.past, 6);

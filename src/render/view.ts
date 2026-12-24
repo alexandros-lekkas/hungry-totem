@@ -855,6 +855,14 @@ export class View {
       const out = waits ? 6 : 1.2;
       sparks.push({ x: mine.x + Math.sin(mine.aim) * out, y: mine.y + (waits ? 4 : 3.6), z: mine.z + Math.cos(mine.aim) * out, power: landHeight(mine.x, mine.z) < 0 ? 4 : waits ? 34 : 10, color: COLD, reach: waits ? 18 : 11 });
     }
+    const { struck } = this.effects;
+    const lit = 1 - (time - struck.at) / 1.4;
+    const hit = world.players[struck.id];
+    if (hit && lit > 0 && mine?.status === 'ghost') {
+      const [cx, cz] = [this.camera.position.x - hit.x, this.camera.position.z - hit.z];
+      const d = Math.hypot(cx, cz) || 1;
+      sparks.push({ x: hit.x + (cx / d) * 1.4, y: hit.y + 2.1, z: hit.z + (cz / d) * 1.4, power: 40 * Math.min(1, lit * 2), color: COLD, reach: 8 });
+    }
     if (this.lent) sparks.push(this.lent);
     sparks.push(...gunSparks(world), ...this.effects.kegs.glare);
     sparks.push(...finale.lamps(world, time));

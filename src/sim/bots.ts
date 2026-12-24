@@ -12,7 +12,9 @@ import { Planner, open, survey } from './path';
 import { Body, angleTo } from './botbody';
 import { clues } from './clues';
 import { KillerBrain } from './killerbot';
+import { masked } from './gimmick';
 import { Manners } from './manners';
+import { GHOST_EYE, hurlFar } from './offer';
 import { calm } from './minder';
 import { Moths } from './moths';
 import { SurvivorBrain } from './survivorbot';
@@ -120,6 +122,28 @@ export class Bots {
     }
     // Ghosts keep an eye on whoever is in trouble, and get in the killer's face.
     const prey = killer && this.near(killer, 16, (q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0);
+    // Something loose lies near him: from behind it, throw it at him.
+    if (killer && (p.trick <= 1 || (p.trick > 4.5 && p.trick <= 5)) && !masked(killer) && killer.limp <= 0 && (!prey || dist(p, killer) > 6)) {
+      const o = world.props.filter((q) => dist(q, killer) > 4 && dist(q, killer) < 11 && dist(q, p) < 40 && clearLine(q, killer)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+      if (o) {
+        const d = dist(o, killer);
+        const behind = { x: o.x + ((o.x - killer.x) / d) * 2, z: o.z + ((o.z - killer.z) / d) * 2 };
+        // Once it is in the air they only aim.
+        const up = Math.max(0, p.trick - 4.5);
+        if (up <= 0 && dist(p, behind) > 1.5) go(behind, 1);
+        else {
+          // Their eyes are beside them, so they turn a little further left.
+          const lead = (up || 0.45) + dist(p, killer) / 14;
+          const at = { x: killer.x + killer.vx * lead + Math.cos(p.aim) * GHOST_EYE, z: killer.z + killer.vz * lead - Math.sin(p.aim) * GHOST_EYE };
+          go(at, 99);
+          // Not while he runs at them or away, and not with somebody else before him: it would land beside him.
+          const d = dist(p, killer);
+          const drifts = Math.abs(((killer.x - p.x) * killer.vx + (killer.z - p.z) * killer.vz) / d) * lead;
+          input.feed = p.trick <= 0 && d > 5.2 && d < 14 && drifts < 1.5 && Math.abs(angleBetween(p.aim, angleTo(p, at))) < 0.08 && Math.abs(hurlFar(world, p) - d) < 0.1;
+        }
+        return input;
+      }
+    }
     if (killer && prey) {
       go(killer, 1.8);
       input.feed = p.trick <= 0 && dist(p, killer) < 4 && this.ticks % 30 === 0;

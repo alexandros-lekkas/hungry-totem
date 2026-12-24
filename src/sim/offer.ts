@@ -189,14 +189,30 @@ function lob(world: World, p: Player): Offer | undefined {
   return friend && { key: 'F', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'throw', uses: 'heart', lesson: 'treat', text: 'Throw food to your friend' };
 }
 
+/** The loose thing a ghost would throw, or -1. With the killer right there it shouts at him instead. */
+export function hurls(world: World, p: Player): number {
+  if (world.players.some((q) => q.role === 'killer' && dist(q, p) < 5)) return -1;
+  const prop = loose(world, p, 4);
+  return world.players.some((q) => q.grip === prop) ? -1 : prop;
+}
+
+/** A ghost's eyes are this far to the right of it, so that its body is not in the way of what it throws. */
+export const GHOST_EYE = 1.2;
+
+/** How far a ghost throws: as far as whoever stands about where it looks, whoever that is. */
+export const hurlFar = (world: World, p: Player): number => {
+  const q = nearest(world.players.filter((o) => o.status === 'up' && o.hiding < 0 && dist(p, o) < 15 && facing(p, o) < 0.35), p);
+  return q ? dist(p, q) : 9;
+};
+
 /** What F does: always something of your own, never the thing in front of you. */
 export function ownOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.hiding >= 0 || p.stun > 0) return undefined;
   if (p.status === 'ghost') {
     if (p.trick > 0) return undefined;
-    const { killer, prop } = { killer: world.players.find((q) => q.role === 'killer' && dist(q, p) < 5), prop: loose(world, p, 4) };
+    const { killer, prop } = { killer: world.players.find((q) => q.role === 'killer' && dist(q, p) < 5), prop: hurls(world, p) };
     if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'ghost', ...comeback(world, p, killer), text: 'Boo' };
-    return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'ghost', text: 'Boo' };
+    return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'hurl', text: 'Throw' };
   }
   if (p.status !== 'up') return undefined;
   if (p.role !== 'killer' && world.items[p.carry]?.kind === 'cake') return { key: 'F', on: { kind: 'self', id: p.id }, at: over(p), does: 'heart', uses: 'cake', text: 'Eat it all yourself' };

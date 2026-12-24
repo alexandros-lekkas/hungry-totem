@@ -17,6 +17,7 @@ import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
 import { Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
+import { GHOST_EYE, hurlFar, hurls } from './offer';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
 import { Powder, type Keg } from './powder';
@@ -232,6 +233,8 @@ const HURRY = 9;
 const DESERT = 3;
 /** A ghost who makes the killer jump this often while it hunts someone comes back. The hearts count them. */
 export const scaresFor = (players: number) => (players >= 6 ? 4 : 3);
+/** A ghost throws the nearest loose thing this fast, m/s, and rests this long after it, or longer when it hit a friend. */
+const HURL = { speed: 14, rest: 5, friend: 14, lift: 0.45 };
 /** How near the killer a living friend must be for it to count. */
 const GUARD = 14;
 const ALONE = -1;
@@ -281,6 +284,8 @@ export class Game {
   private story!: Story;
   /** Who threw each prop, and for how long it can still hurt. */
   private thrown = new Map<number, { by: number; left: number }>();
+  /** What a ghost has in the air beside it, about to be thrown. */
+  private lifts = new Map<number, { by: number; left: number }>();
   /** The same for people. */
   private flung = new Map<number, { by: number; left: number }>();
   /** Punches the killer has taken lately, and how long it cannot be knocked over again. */
@@ -1411,13 +1416,16 @@ export class Game {
       if (other) this.bonk(hit, p.vx, p.vz, 1);
       if (other || f.left <= 0 || p.limp <= 0) this.flung.delete(id);
     }
+    for (const [n, l] of this.lifts) this.lifted(n, l, dt);
     for (const [n, t] of this.thrown) {
       t.left -= dt;
       const v = this.physics.propVelocity(n);
       const o = w.props[n];
       const fast = Math.hypot(v.x, v.y, v.z) > 4.5;
-      const hit = fast ? strikers(o).map((at) => this.struck(at, t.by, o.kind === 'log' ? 0.38 : 0.55)).find(Boolean) : undefined;
-      if (hit) {
+      const ghost = w.players[t.by]?.status === 'ghost' ? w.players[t.by] : undefined;
+      const hit = fast ? strikers(o).map((at) => this.struck(at, t.by, ghost ? 1 : o.kind === 'log' ? 0.38 : 0.55)).find(Boolean) : undefined;
+      if (hit && ghost) this.haunted(ghost, hit, v.x, v.z);
+      else if (hit) {
         this.bonk(hit, v.x, v.z, o.kind === 'ball' ? 0.6 : 2);
         this.unmask(hit, w.players[t.by]);
       }
@@ -1708,6 +1716,8 @@ export class Game {
   /** Ghosts throw things about, make the killer jump, and can be seen on the map while they do. */
   private boo(p: Player): void {
     if (p.trick > 0) return;
+    const prop = hurls(this.world, p);
+    if (prop >= 0) return this.lift(p, prop);
     p.trick = TRICKS.boo;
     p.swings++;
     this.sound('boo', p);
@@ -1720,7 +1730,63 @@ export class Game {
     if (!killer || killer.limp > 0 || dist(killer, p) > 5) return;
     if (!this.musket.firm(this.world)) killer.stun = Math.max(killer.stun, 0.7);
     killer.windup = 0;
-    // Guarding a friend earns the way back.
+    this.guarded(p, killer);
+  }
+
+  /** The nearest loose thing rises beside the ghost, where both it and everybody else can see it. */
+  private lift(p: Player, prop: number): void {
+    if (this.lifts.has(prop)) return;
+    p.trick = HURL.rest;
+    p.swings++;
+    this.sound('boo', p);
+    this.ping(p, 'boo');
+    this.thrown.delete(prop);
+    this.lifts.set(prop, { by: p.id, left: HURL.lift });
+  }
+
+  /** Then it flies where the ghost looks. How far is helped, the direction is not. */
+  private lifted(n: number, l: { by: number; left: number }, dt: number): void {
+    const p = this.world.players[l.by];
+    const o = this.world.props[n];
+    if (p.status !== 'ghost' || this.world.players.some((q) => q.grip === n)) return void this.lifts.delete(n);
+    const v = this.physics.propVelocity(n);
+    const [sin, cos] = [Math.sin(p.aim), Math.cos(p.aim)];
+    l.left -= dt;
+    if (l.left > 0) {
+      const pull = 1 / Math.max(l.left, 0.12);
+      // On the side it comes from, so that it never passes before their eyes.
+      const side = (o.z - p.z) * sin - (o.x - p.x) * cos > GHOST_EYE ? GHOST_EYE + 1.3 : -1.3;
+      const to = { x: p.x - cos * side + sin - o.x, y: p.y + 1.4 - o.y, z: p.z + sin * side + cos - o.z };
+      return this.physics.shove(n, to.x * pull - v.x, to.y * pull - v.y, to.z * pull - v.z);
+    }
+    this.lifts.delete(n);
+    const far = hurlFar(this.world, p);
+    // Straight ahead of their eyes, which look past their own right shoulder.
+    const [dx, dz] = [p.x - cos * GHOST_EYE + sin * far - o.x, p.z + sin * GHOST_EYE + cos * far - o.z];
+    const d = Math.max(Math.hypot(dx, dz), 1);
+    const time = d / HURL.speed;
+    this.physics.shove(n, dx / time - v.x, time * 11 + (p.y + 0.8 - o.y) / time - v.y, dz / time - v.z);
+    this.thrown.set(n, { by: p.id, left: 1.6 });
+  }
+
+  /** What the dead throw floors the killer. A friend only stumbles, and so does a killer with a borrowed face: it tells no secrets. */
+  private haunted(ghost: Player, p: Player, vx: number, vz: number): void {
+    if (p.role !== 'killer' || masked(p)) {
+      ghost.trick = HURL.friend;
+      this.sound('hit', p);
+      p.stun = Math.max(p.stun, 0.15);
+      p.vx += vx * 0.3;
+      p.vz += vz * 0.3;
+      return;
+    }
+    // Only just up again: it bounces off, or several ghosts could hold him.
+    if ((this.steady.get(p.id) ?? 0) > 0) return;
+    this.bonk(p, vx, vz, 0.9);
+    this.guarded(ghost, p);
+  }
+
+  /** Guarding a friend earns the way back. */
+  private guarded(p: Player, killer: Player): void {
     if (!this.world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < GUARD)) return;
     p.hp++;
     if (p.hp >= scaresFor(this.world.players.length)) this.rise(p, this.graves(), 1);

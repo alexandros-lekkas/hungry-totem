@@ -71,6 +71,7 @@ export class Touch {
   private look = { id: -1, x: 0, y: 0, time: 0, slack: 0 };
   private box = document.createElement('div');
   private base: HTMLElement;
+  private haunt = 'ghost';
   private act: HTMLButtonElement;
   private jump: HTMLButtonElement;
   private toss: HTMLButtonElement;
@@ -414,7 +415,11 @@ export class Touch {
       // The hands stay shut by themselves here, so a tap is enough to grab.
       return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
     }
-    if (p.status === 'ghost') return p.trick > 0 ? plain('KeyF', 'ghost', 'Boo') : { key: 'KeyF', picture: icon('ghost'), name: 'Boo', tone: 'gold' };
+    if (p.status === 'ghost') {
+      if (p.trick <= 0) this.haunt = ownOffer(world, p)?.does ?? 'ghost';
+      const name = this.haunt === 'hurl' ? 'Throw' : 'Boo';
+      return p.trick > 0 ? plain('KeyF', this.haunt, name) : { key: 'KeyF', picture: icon(this.haunt), name, tone: 'gold' };
+    }
     if (!free) return undefined;
     const ear = listener(world.players, p);
     if (ear) return { key: 'KeyE', picture: `${icon(`face-${ear.look % 8}`)}<em>${icon('no heart')}</em>`, name: 'Confess', tone: 'dark', hold: true, share: p.hold / CONFESS_TIME };

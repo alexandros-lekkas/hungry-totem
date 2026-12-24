@@ -101,6 +101,10 @@ export class Hud {
   private crewUntil = 0;
   private bagUntil = 0;
   private trickUntil = 0;
+  /** What F did last for the dead, shown until it works again. */
+  private haunt = 'ghost';
+  private rest: number = TRICKS.boo;
+  private waited = 0;
   private jokeFrom = 0;
   private parts = new Fallen();
   private hinted?: Lesson;
@@ -488,9 +492,13 @@ export class Hud {
     if (p.role === 'killer') return this.gimmick(world, p, alive, time);
     const trick = p.status === 'ghost' ? 'boo' : !alive ? '' : p.role === 'traitor' && !p.caught ? 'whisper' : '';
     const lesson = trick === 'boo' ? 'ghost' : 'lie';
-    const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
+    // The dead wait longer after some deeds than after others, so the ring runs over the wait they really have.
+    if (p.trick > this.waited + 0.5) this.rest = p.trick;
+    this.waited = p.trick;
+    const full = trick ? Math.round((1 - clamp(p.trick / (trick === 'boo' ? this.rest : TRICKS[trick]), 0, 1)) * 25) * 4 : 0;
     const cry = trick === 'whisper' && !victim(world, p);
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : capFor('KeyF')}`);
+    if (trick === 'boo' && full === 100) this.haunt = ownOffer(world, p)?.does ?? 'ghost';
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? this.haunt : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : capFor('KeyF')}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;

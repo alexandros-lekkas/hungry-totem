@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, GONE, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook } from '../src/sim/game';
+import { BITE, BLEED_TIME, BOAT_REACH, BREATH, CLOSER, GONE, Game, IN_BOAT, JAM, KILLER_WAIT, LOCK, ON_GROUND, PERSON, SAIL_TIME, STALE, TICK, didWin, idleInput, partsFor, sailTime, scaresFor, type Input, type KillerLook, type Player } from '../src/sim/game';
 import {
   BOAT, CAMP, DECOR, DOCK, EDGE, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SOLIDS,
   buildIsland, clearLine, dist, floorAt, isBlocked, landHeight, pierPoint, shoreRadius, sizeFor,
@@ -724,6 +724,72 @@ describe('tricks', () => {
     expect(a.status).toBe('up');
     expect(a.hp).toBe(1);
     expect(dist(a, killer)).toBeGreaterThan(25);
+  });
+
+  describe('a ghost throws what lies about', () => {
+    /** The ghost stands behind a crate, 9 m from whoever is in the way. */
+    const thrown = (at: 'killer' | 'friend', set: (game: Game, ghost: Player, hit: Player) => void = () => {}) => {
+      const { game, a, b, killer } = facing('clown', 9, 4);
+      const hit = at === 'killer' ? killer : b;
+      const other = at === 'killer' ? b : killer;
+      Object.assign(a, { status: 'ghost', hp: 0, trick: 0 });
+      const { x, z } = killer;
+      moveTo(other, x + (at === 'killer' ? 6 : 30), z);
+      moveTo(hit, x, z);
+      a.yaw = a.aim = Math.atan2(hit.x - a.x, hit.z - a.z) + Math.asin(1.2 / dist(a, hit));
+      const o = game.world.props.findIndex((q) => q.kind === 'crate');
+      const to = { x: a.x + Math.sin(a.aim) * 1.5, z: a.z + Math.cos(a.aim) * 1.5 };
+      (game.physics as unknown as { props: { setTranslation(v: object, w: boolean): void }[] }).props[o].setTranslation({ ...to, y: a.y + 0.5 }, true);
+      Object.assign(game.world.props[o], { ...to, y: a.y + 0.5 });
+      set(game, a, hit);
+      let limp = 0;
+      let most = 0;
+      run(game, TICK, (id) => ({ yaw: game.world.players[id].aim, feed: id === a.id }));
+      for (let i = 0; i < 110; i++) {
+        run(game, TICK, (id) => ({ yaw: game.world.players[id].aim }));
+        limp = Math.max(limp, hit.limp);
+        most = Math.max(most, hit.stun);
+      }
+      return { game, a, hit, limp, most };
+    };
+
+    it('floors the killer for a moment, and guarding a friend counts', () => {
+      const { a, limp } = thrown('killer');
+      expect(limp).toBeGreaterThan(0.5);
+      expect(limp).toBeLessThan(1);
+      expect(a.hp).toBe(1);
+      expect(a.trick).toBeLessThan(5);
+    });
+
+    it('makes a friend stumble, who keeps the part, and then rests long', () => {
+      const { game, a, hit, limp, most } = thrown('friend', (g, _a, b) => {
+        g.parts[0].holder = b.id;
+        b.carry = g.parts[0].id;
+        g.physics.takeItem(b.carry);
+      });
+      expect(most).toBeGreaterThan(0.1);
+      expect([limp, hit.carry, a.hp]).toEqual([0, game.parts[0].id, 0]);
+      expect(a.trick).toBeGreaterThan(10);
+    });
+
+    it('does not give away the traitor, nor a killer with a borrowed face', () => {
+      const plain = thrown('friend');
+      const thief = thrown('friend', (game, _a, hit) => {
+        hit.role = 'traitor';
+        (game as unknown as { weight: { ripe(p: Player): boolean } }).weight.ripe = () => true;
+      });
+      const guest = thrown('killer', (_g, _a, hit) => Object.assign(hit, { guise: 1, trick: 10 }));
+      expect(thief.hit.caught).toBe(false);
+      for (const { a, limp, most } of [thief, guest]) {
+        expect([limp, most, a.hp]).toEqual([plain.limp, plain.most, 0]);
+        expect(a.trick).toBeGreaterThan(10);
+      }
+    });
+
+    it('does nothing to a killer who has only just got up', () => {
+      const { a, limp, most } = thrown('killer', (game, _a, hit) => (game as unknown as { steady: Map<number, number> }).steady.set(hit.id, 4));
+      expect([limp, most, a.hp]).toEqual([0, 0, 0]);
+    });
   });
 
   it('whoever feeds the totem gets a heart back', () => {

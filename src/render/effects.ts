@@ -361,6 +361,12 @@ export class Effects {
       const mine = who && this.stage.people[who.id]?.first;
       // The hook itself is what you should see coming, not a star beside it.
       if (mine && who.id === this.hooked && this.time - this.hookedAt < 0.15) return;
+      // The dead look past their own body, so for them it also bursts over the head, with a cold ring on the ground.
+      if (e.name === 'hit' && world.players[this.mine]?.status === 'ghost') {
+        this.smack(e.x, y + 1.9 * tall, e.z, true);
+        this.dots.spawn(COLD_RING, e.x, y + 0.2, e.z);
+        if (who) this.struck = { id: who.id, at: this.time };
+      }
       if (!mine) this.smack(e.x + ((cam.x - e.x) / d) * out, y + 1.2 * tall, e.z + ((cam.z - e.z) / d) * out, e.name === 'hit');
       else {
         // You are the one hit: it bursts in front of your eyes, off to the side.
@@ -669,6 +675,8 @@ export class Effects {
   }
 
   private mine = 0;
+  /** Whoever was struck last while you are dead, and when: view.ts lights them for a moment. */
+  struck = { id: -1, at: -99 };
   /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */
   private downed(p: Player, world: World, own: boolean): void {
     const pace = 0.75 + (1 - Math.min(1, p.bleed / 40)) * 1.1;

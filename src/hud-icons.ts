@@ -17,6 +17,8 @@ const EAR = '<g transform="translate(2.200 0)"><path d="M17 20C15.500 10 21.500 
 const DRAWN = {
   // States
   mask: '<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="#f3e6ff"/><g fill="#24161a" stroke="none"><ellipse cx="15.5" cy="22" rx="4" ry="3"/><ellipse cx="32.5" cy="22" rx="4" ry="3"/></g>',
+  /** A crate in the air, thrown by nobody. */
+  hurl: '<path d="M4 20h9M3 30h8M7 40h8" stroke="#d7ebf5" stroke-width="5.5"/><g transform="rotate(-18 30 23)"><path d="M18 11h24v24H18z" fill="#f3bf78"/><path d="M18 18h24M18 28h24M23 11v24M37 11v24" stroke-width="2.2"/></g>',
   ghost: '<path d="M9 42V22a15 15 0 0 1 30 0v20l-5-4-5 4-5-4-5 4-5-4z" fill="#d7ebf5"/><g fill="#0c151d" stroke="none"><ellipse cx="18.5" cy="23" rx="2.8" ry="4"/><ellipse cx="29.5" cy="23" rx="2.8" ry="4"/></g>',
   moon: '<circle cx="24" cy="24" r="18" fill="#e2574a"/><g fill="#b93b38" stroke="none"><circle cx="18" cy="19" r="4.2"/><circle cx="30" cy="28" r="5"/><circle cx="29" cy="14.5" r="2.4"/><circle cx="18" cy="32" r="2.6"/></g><path d="M10 20c1.5-4.5 4-7 8-8.5" stroke="#ffb09c" stroke-width="2.8"/>',
   snake: '<path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke-width="10.5"/><path d="M8 39h22c10 0 10-10 1-10H20c-9 0-9-11 0-11h7" stroke="#a97be6" stroke-width="5.4"/><path d="M25 12.5c0-4 4-6 9-6s9 3 9 7-4 7-9 7-9-3-9-8z" fill="#a97be6"/><circle cx="35.5" cy="12" r="2" fill="#fff" stroke="none"/><path d="M43 14l3.5-1.5" stroke="#e0645a" stroke-width="2.2"/>',
