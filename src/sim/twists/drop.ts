@@ -1,5 +1,5 @@
 /**
- * The tour company sends a cake. In the middle of the night a plane passes and a crate comes down on a parachute where
+ * The tour company sends a cake. A minute into the night a plane passes and a crate comes down on a parachute where
  * everybody can see it. It opens slowly and beeps. The cake is for the totem: whoever brings it gets the whole crew a heart,
  * or, if it is the killer, hears where everybody is. Or you eat it yourself.
  */
@@ -22,8 +22,11 @@ export interface Drop {
   since?: number;
 }
 
-/** When the plane comes. The first six seconds are the opening. */
-export const PLANE = 146;
+/** When the plane comes. The first six seconds are the opening. Early, so that everybody knows what kind of night it is. */
+export const PLANE = 66;
+/** Until then it circles far out: heard from the first steps on, every so many seconds. */
+const CIRCLE = 13;
+const OUT = 210;
 export const FALL = 18;
 /** So long whoever ate it alone leaves crumbs. */
 export const CRUMBS = 50;
@@ -63,6 +66,10 @@ export class Cake {
     const { world } = game;
     if (!t.at) {
       // Too late in the night for presents.
+      if (world.time < PLANE - 8 && Math.floor(world.time / CIRCLE) !== Math.floor((world.time - dt) / CIRCLE)) {
+        const a = world.time / CIRCLE * 1.3;
+        this.sound('plane', { x: Math.round(cos(a) * OUT), z: Math.round(sin(a) * OUT) });
+      }
       if (world.time < PLANE || world.sailing > 0 || game.boatReady()) return;
       t.at = this.where();
       t.lands = Math.round((world.time + FALL) * 10) / 10;

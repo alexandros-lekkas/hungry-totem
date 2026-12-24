@@ -7,7 +7,7 @@
 import { runs } from '../move';
 import { ON_GROUND, type Game, type Player, type SoundName } from '../game';
 import { cos, sin } from '../exact';
-import { BOAT, DECOR, ROADS, SIZE, dist, isBlocked, landHeight, type Solid, type Vec2 } from '../island';
+import { BOAT, DECOR, ROADS, SIZE, clearLine, dist, isBlocked, landHeight, type Solid, type Vec2 } from '../island';
 import { roomy } from '../arrive';
 
 export type Echo = Extract<SoundName, 'down' | 'yell' | 'hit' | 'engine' | 'unlock' | 'honk' | 'snap' | 'clang' | 'pull' | 'boo' | 'punch'>;
@@ -23,12 +23,15 @@ export interface Parrots {
   said?: number;
 }
 /** What the host alone knows. Plain, for save.ts. */
-export interface Memory { heard?: Echo; when: number; next: number; met: number }
+export interface Memory { heard?: Echo; when: number; next: number; met: number; /** Who has had them in sight. */ known?: number[] }
 export const noMemory = (): Memory => ({ when: 0, next: 0, met: 0 });
 
 const TREES = 8;
 /** With nobody about they look for company. */
 const BORED = 30;
+/** So long into the night they go round and show themselves to everybody, a few seconds each. */
+const ROUND = 120;
+const SHOWN = 4;
 export const TRUNK = 0.34;
 /** Where they sit. */
 export const CROWN = 5.2;
@@ -63,14 +66,18 @@ export class Flock {
     if (!t.trees.length) {
       this.plant();
       t.since = m.met = Math.round(time * 100) / 100;
-      t.on = t.from = Math.floor(this.dice() * t.trees.length);
+      // Away from where anybody woke: the first flight is heard on the whole island, and must not give one of them away.
+      t.on = t.from = t.trees.length - 1;
       if (!t.trees.length) return;
     }
     const tree = t.trees[t.on];
     const fright = this.listen(tree);
     if (!perched(t, time)) return;
     if (time > t.since + flight(t) + 3 && (fright || world.players.some((p) => scares(tree, p)))) return this.burst();
+    const known = (m.known ??= []);
+    for (const p of world.players) if (!known.includes(p.id) && dist(p, tree) < 26 && clearLine(p, tree)) known.push(p.id);
     if (time > Math.max(t.since + flight(t), m.met) + BORED) return this.burst(false);
+    if (time < ROUND && time > t.since + flight(t) + SHOWN && this.strangers.length) return this.burst(t.on === t.trees.length - 1 && t.since < 20);
     if (world.players.some((p) => p.status === 'up' && dist(p, tree) < 22)) m.met = time;
     if (!m.heard || time < m.next) return;
     if (time - m.when > KEEPS) {
@@ -84,20 +91,27 @@ export class Flock {
     this.game.events.push({ type: 'sound', name: 'mimic', x: tree.x, z: tree.z });
   }
 
+  private get strangers(): Player[] {
+    return this.game.world.players.filter((p) => p.status === 'up' && !this.m.known?.includes(p.id));
+  }
+
   private burst(alarm = true): void {
     const { t, m, dice } = this;
     const { world } = this.game;
     const { time } = world;
     const here = t.trees[t.on];
-    // Only a fright is loud, so that it always means somebody.
+    // Only a fright is loud, so that it always means somebody. And the very first, which says what kind of night it is.
     if (alarm) this.game.events.push({ type: 'sound', name: 'burst', x: here.x, z: here.z });
     const others = t.trees.map((_, i) => i).filter((i) => i !== t.on);
     if (!others.length) return;
     t.from = t.on;
     // To where people are, and not after the one who sent them up. Now and then anywhere.
-    const crowd = world.players.filter((p) => p.status === 'up' && dist(p, here) > 25);
+    const [stranger] = time < ROUND ? this.strangers : [];
+    // Once each: some stand where no tree is near.
+    if (stranger) m.known!.push(stranger.id);
+    const crowd = stranger ? [stranger] : world.players.filter((p) => p.status === 'up' && dist(p, here) > 25);
     const lonely = (i: number) => Math.min(...crowd.map((p) => Math.abs(dist(p, t.trees[i]) - 14)), 200);
-    t.on = dice() < 0.2 ? others[Math.floor(dice() * others.length)] : others.reduce((a, b) => (lonely(b) < lonely(a) ? b : a));
+    t.on = time > ROUND && dice() < 0.2 ? others[Math.floor(dice() * others.length)] : others.reduce((a, b) => (lonely(b) < lonely(a) ? b : a));
     t.since = Math.round(time * 100) / 100;
     // The first thing they do over there.
     m.next = t.since + flight(t) + 1.2;
@@ -130,16 +144,29 @@ export class Flock {
     const { t, game } = this;
     const goals = game.world.items.filter((i) => i.holder === ON_GROUND);
     const spots: { x: number; z: number; score: number }[] = [];
+    const stands = (s: Vec2) => {
+      const y = landHeight(s.x, s.z);
+      return !(y < 0.8 || dist(s, BOAT) < 30 || isBlocked(s.x, s.z) || DECOR.some((o) => dist(o, s) < 2.2 * Math.max(1, o.scale)) || game.world.players.some((p) => dist(p, s) < 4) || goals.some((o) => dist(o, s) < 3) || !roomy({ ...s, y }, 0.35));
+    };
     for (let i = 0; i < 260; i++) {
       const a = this.dice() * Math.PI * 2;
       const r = Math.sqrt(this.dice()) * SIZE;
       const s = { x: round(cos(a) * r), z: round(sin(a) * r) };
-      const y = landHeight(s.x, s.z);
-      if (y < 0.8 || dist(s, BOAT) < 30 || isBlocked(s.x, s.z) || DECOR.some((o) => dist(o, s) < 2.2 * Math.max(1, o.scale)) || game.world.players.some((p) => dist(p, s) < 4) || goals.some((o) => dist(o, s) < 3) || !roomy({ ...s, y }, 0.35)) continue;
+      if (!stands(s)) continue;
       const road = ROADS.flat().reduce((n, o) => Math.min(n, dist(o, s)), 99);
       spots.push({ ...s, score: goals.filter((o) => dist(o, s) < 26).length + (road > 3.5 && road < 12 ? 3 : 0) });
     }
-    // The liveliest spot, then again and again the best one far from those there are. No ties by luck: the first wins.
+    // One before each of them, where they look as the night begins. Then the liveliest spot, and again and again the best one far from those there are. No ties by luck: the first wins.
+    for (const p of game.world.players) {
+      if (p.role === 'killer' || t.trees.length >= TREES - 2) continue;
+      for (let i = 0; i < 60; i++) {
+        const [a, r] = [p.yaw + (this.dice() - 0.5) * (0.8 + i * 0.05), 9 + this.dice() * 11];
+        const s = { x: round(p.x + sin(a) * r), z: round(p.z + cos(a) * r) };
+        if (t.trees.some((o) => dist(o, s) < 22) || !stands(s) || !clearLine(p, s)) continue;
+        t.trees.push({ ...s, yaw: Math.round(this.dice() * 628) / 100 });
+        break;
+      }
+    }
     for (const apart of [45, 35]) {
       while (t.trees.length < TREES) {
         const free = spots.filter((s) => t.trees.every((o) => dist(o, s) > apart));

@@ -22,7 +22,7 @@ export interface Beast {
   yaw: number;
 }
 /** What the host alone knows. Plain, for save.ts. */
-export interface Temper { x: number; z: number; loud: number; when: number; woke: number; deep: number; snore: number; hit: number[] }
+export interface Temper { x: number; z: number; loud: number; when: number; woke: number; deep: number; snore: number; hit: number[]; /** It has let everybody know that it is there. */ hello?: boolean }
 export const calmTemper = (): Temper => ({ x: 0, z: 0, loud: 0, when: -99, woke: 0, deep: 0, snore: 0, hit: [] });
 
 export const RISE = 1.5;
@@ -96,6 +96,12 @@ export class Boar {
     const fresh = time - m.when < 0.2;
     switch (t.mode) {
       case 'sleep':
+        // One roar in its sleep, heard on the whole island: this is a night with a boar.
+        if (!m.hello && past > 3) {
+          m.hello = true;
+          this.sound('roar', at);
+          m.snore = 3;
+        }
         m.snore -= dt;
         if (m.snore <= 0 && past > 1.5) {
           m.snore = 4.6;

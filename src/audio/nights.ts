@@ -198,7 +198,7 @@ export const NIGHTS: Record<string, Recipe> = {
   } },
   // One stride, played as often as its feet come down.
   'beast-step': { lufs: -17, takes: 4, near: 9, far: 90, make: (rng) => blend(0.8, [thump(92, 33, 0.42, 0.05), 0, 1.2], [level(puff(rng, 180, 1100, 0.003, 0.12)), 0, 0.7], [level(puff(rng, 550, 1700, 0.002, 0.05)), 0, 0.5], [shape(band(specks(0.5, 900, rng, 2), 800, 4600), pluck(0.03, 0.45)), 0.04, 1], [thump(80, 40, 0.2), 0.13, 0.4]) },
-  'beast-roar': { lufs: -14, takes: 2, near: 12, far: 130, make: (rng, k) => {
+  'beast-roar': { lufs: -14, takes: 2, near: 26, far: 400, make: (rng, k) => {
     const up = [1, 0.88][k];
     const pitch = line([0, 60 * up], [0.35, 118 * up], [1.1, 104 * up], [1.9, 48 * up]);
     const mouth: [number, Vowel][] = [[0, 'm'], [0.25, 'o'], [0.6, 'a'], [1.4, 'a'], [1.9, 'u']];
@@ -215,7 +215,7 @@ export const NIGHTS: Record<string, Recipe> = {
   } },
 
   // The whole tree goes up: whoever is under it has been seen.
-  'parrots-burst': { lufs: -18, takes: 2, near: 12, far: 120, make: (rng) => {
+  'parrots-burst': { lufs: -18, takes: 2, near: 20, far: 400, make: (rng) => {
     const x = blank(2.6);
     for (let b = 0; b < 7; b++) for (let i = 0; i < 12; i++) mix(x, shape(band(pink(0.09, rng), 280, 2600), swell(0.028, 0.09, 1.4)), 0.02 + b * 0.07 + i * between(rng, 0.085, 0.105), 0.8 * (1 - i / 14));
     for (let i = 0; i < 9; i++) { const f = between(rng, 480, 760); mix(x, voiced({ rng, seconds: 0.26, size: 1.45, breath: 0.35, rough: 1, pitch: line([0, f * 0.7], [0.05, f * 1.15], [0.26, f * 0.75]), mouth: [[0, 'e'], [0.08, 'a'], [0.26, 'e']], loud: swell(0.05, 0.26, 0.9) }), 0.08 + rng() ** 1.3 * 1.9, between(rng, 0.2, 0.6) * (1 - i / 14)); }

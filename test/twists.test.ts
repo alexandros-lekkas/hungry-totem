@@ -58,6 +58,16 @@ describe('a plain night', () => {
 });
 
 describe('the crate', () => {
+  it('is announced from the first steps on by a plane far out', () => {
+    const game = new Game(people(4), 1, 1, undefined, undefined, 'drop');
+    Object.assign(game.world, { phase: 'play', killerWait: 0, time: 6 });
+    run(game, 50);
+    const far = game.events.flatMap((e) => (e.type === 'sound' && e.name === 'plane' ? [Math.hypot(e.x, e.z)] : []));
+    expect(far.length).toBeGreaterThan(2);
+    expect(Math.min(...far)).toBeGreaterThan(200);
+    expect(drop(game).at).toBeUndefined();
+  });
+
   it('comes down after the plane, on land, away from the boat', () => {
     const game = night();
     run(game, 0.5);
@@ -306,7 +316,8 @@ describe('the beast', () => {
     const game = new Game(people(4), seed, seed, undefined, undefined, 'beast');
     Object.assign(game.world, { phase: 'play', killerWait: 0, time: 40 });
     game.world.players.forEach((p, i) => moveTo(p, BOAT.x + i, BOAT.z));
-    run(game, 0.1);
+    run(game, 6);
+    game.events = [];
     const t = game.world.twist as Beast;
     return { game, t, at: beastAt(t, game.world.time)! };
   }
@@ -337,6 +348,15 @@ describe('the beast', () => {
       expect(t.mode).toBe('sleep');
       expect(Math.min(...game.parts.map((i) => dist(i, at))), `island ${seed}`).toBeLessThan(22);
     }
+  });
+
+  it('roars once in its sleep as the night begins, so that everybody knows', () => {
+    const game = new Game(people(4), 1, 1, undefined, undefined, 'beast');
+    Object.assign(game.world, { phase: 'play', killerWait: 0, time: 6 });
+    game.world.players.forEach((p, i) => moveTo(p, BOAT.x + i, BOAT.z));
+    run(game, 9);
+    expect(heard(game, 'roar')).toBe(1);
+    expect((game.world.twist as Beast).mode).toBe('sleep');
   });
 
   it('snores, stirs at the first noise, forgets it, and gets up at the second', () => {
@@ -414,9 +434,9 @@ describe('the beast', () => {
 
 describe('the parrots', () => {
   /** P0 is the killer, and everybody is far from all of their trees. */
-  function flock(seed = 1): { game: Game; t: Parrots; put: (who: number, d: number, tree?: number) => void } {
+  function flock(seed = 1, time = 121): { game: Game; t: Parrots; put: (who: number, d: number, tree?: number) => void } {
     const game = new Game(people(4), seed, seed, undefined, undefined, 'parrots');
-    Object.assign(game.world, { phase: 'play', killerWait: 0, time: 60 });
+    Object.assign(game.world, { phase: 'play', killerWait: 0, time });
     game.world.players.forEach((p, i) => moveTo(p, BOAT.x + i, BOAT.z));
     run(game, 0.1);
     const t = game.world.twist as Parrots;
@@ -470,6 +490,27 @@ describe('the parrots', () => {
       run(game, flight(t) + 2);
       expect(heard(game, 'mimic')).toBe(1);
       expect(t.says).toBe('down');
+    }
+  });
+
+  it('show themselves to everybody as the night begins, and the first flight gives nobody away', () => {
+    for (let seed = 1; seed <= 2; seed++) {
+      const game = new Game(people(5), seed, seed, undefined, undefined, 'parrots');
+      Object.assign(game.world, { phase: 'play', killerWait: 0, time: 6 });
+      run(game, 0.1);
+      const t = game.world.twist as Parrots;
+      const crew = game.world.players.filter((p) => p.role !== 'killer');
+      for (const p of crew) expect(Math.hypot(p.x - t.trees[t.on].x, p.z - t.trees[t.on].z)).toBeGreaterThan(22);
+      const visited = new Set<number>();
+      let loud = 0;
+      for (let i = 0; i < 75; i++) {
+        run(game, 1);
+        loud += heard(game, 'burst');
+        game.events = [];
+        if (perched(t, game.world.time)) crew.forEach((p) => Math.hypot(p.x - t.trees[t.on].x, p.z - t.trees[t.on].z) < 26 && visited.add(p.id));
+      }
+      expect(loud).toBe(1);
+      expect(visited.size).toBeGreaterThan(2);
     }
   });
 
