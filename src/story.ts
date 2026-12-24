@@ -598,6 +598,7 @@ interface Saying {
   by?: 'note';
   /** Settled when it is said: in a match that was saved meanwhile (save.ts) the pool is a copy. */
   about?: Sign;
+  place?: string;
 }
 
 interface Before {
@@ -734,14 +735,14 @@ export class Story {
     return line;
   }
 
-  /** Something to say to one person. It waits its turn, and is dropped if the moment passes. */
-  private say(to: number, lines: readonly string[] | string, rank: number, words: Words = {}, wait = 0, keep = 7): void {
+  /** Something to say to one person. It waits its turn, and is dropped if the moment passes. The screen leaves out most lines that point at nothing. */
+  private say(to: number, lines: readonly string[] | string, rank: number, words: Words = {}, wait = 0, keep = 7, points: Pick<Saying, 'about' | 'place'> = {}): void {
     const now = this.game.world.time;
     const waiting = this.next.get(to);
     if (waiting && waiting.rank > rank && waiting.until > now) return;
     if (this.game.world.players[to].bot || (typeof lines !== 'string' && lines.every((l) => this.used.has(l)))) return;
     const about = [YELL, YELL_FRIEND, YELL_KILLER].includes(lines as string[]) ? 'yell' : BARGAIN.includes(lines as string[]) ? 'deal' : undefined;
-    this.next.set(to, { lines, words, rank, from: now + wait, until: now + wait + keep, about });
+    this.next.set(to, { lines, words, rank, from: now + wait, until: now + wait + keep, about, ...points });
   }
 
   private everyone(lines: readonly string[], rank: number, words: Words = {}, wait = 0, who = (_: Player) => true): void {
@@ -765,7 +766,7 @@ export class Story {
       if (time > s.until) continue;
       const line = typeof s.lines === 'string' ? s.lines : this.fresh(s.lines);
       if (!line) continue;
-      this.send(to, fill(line, s.words), s.by ? { by: s.by } : s.about ? { about: s.about } : {});
+      this.send(to, fill(line, s.words), s.by ? { by: s.by } : s.about ? { about: s.about, ...(s.place ? { place: s.place } : {}) } : {});
     }
   }
 
@@ -1007,7 +1008,7 @@ export class Story {
       if (name === 'fit' && here && here.hiding >= 0 && !this.seen.has(`fit${here.id}`)) {
         this.seen.add(`fit${here.id}`);
         // It explains why he comes, so nothing goes before it.
-        this.say(here.id, COUGHED, 12, {}, 0.3, 8);
+        this.say(here.id, COUGHED, 12, {}, 0.3, 8, { about: 'hunter' });
       }
       const work = name === 'clang' ? CLANG : name === 'pull' ? PULL : undefined;
       if (work && here && !this.seen.has(`${name}${here.id}`)) {
@@ -1203,7 +1204,7 @@ export class Story {
         if (!this.stolen.size) options.push({ key: 'deal', about: 'snake', pool: (traitor !== undefined) !== lie ? DEAL_HINT.yes : DEAL_HINT.no, words: {} });
         const honest = others.filter((p) => p !== traitor);
         const name = lie && traitor ? traitor.name : honest.length ? this.pick(honest).name : '';
-        if (name) options.push({ key: 'cleared', pool: CLEARED, words: { name } });
+        if (name) options.push({ key: 'cleared', about: 'snake', pool: CLEARED, words: { name } });
       }
     }
     const paid = (owed || this.lifted) && options.find((o) => o.item !== undefined && o.key !== 'known');
@@ -1249,7 +1250,7 @@ export class Story {
       // A computer player cannot solve riddles.
       if (p.bot) this.game.events.push({ type: 'tip', to: p.id, text: part.kind, place });
       // A riddle, the name, and then it has said enough until the part moves.
-      else if (times < 2) this.say(p.id, fill(line, { part: part.kind, place, riddle: RIDDLE[place] ?? place }), 8, {}, 0, 12);
+      else if (times < 2) this.say(p.id, fill(line, { part: part.kind, place, riddle: RIDDLE[place] ?? place }), 8, {}, 0, 12, { about: part.kind as Sign, ...(/\{place\}/i.test(line) ? { place } : {}) });
     }
   }
 

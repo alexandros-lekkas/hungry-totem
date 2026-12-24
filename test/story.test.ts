@@ -131,6 +131,8 @@ describe('story', () => {
   it('gives half a hint to whoever walks alone with nothing going on, and to nobody else', () => {
     const { game, events } = told(6, 150, (g) => {
       g.world.killerWait = 99;
+      // Never stuck for long, so the totem does not take pity on everybody at once: that help is about a part too.
+      (g as unknown as { sinceProgress: number }).sinceProgress = 0;
       // One is with a friend, one carries a part, one is alone.
       const [, a, b, c, d] = g.world.players;
       Object.assign(b, { x: a.x + 2, y: a.y, z: a.z });
@@ -139,7 +141,6 @@ describe('story', () => {
       d.food = 0;
     });
     const half = (id: number) => tips(events, id).filter((e) => game.parts.some((i) => i.kind === e.about));
-    // In between the totem takes pity on everybody at once, which also counts.
     expect(half(4).length).toBeGreaterThan(0);
     expect(half(4).length).toBeLessThan(4);
     // A riddle, never the name of the place.
