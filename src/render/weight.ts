@@ -10,6 +10,7 @@ import { ownSkin } from './skin';
 import { uncut } from './sky';
 import { face, icon } from '../hud-icons';
 import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
+import { capOf, type Deed } from '../settings';
 import { dist } from '../sim/island';
 import { DEAF, Deal, FLARE, OFFER_TIME, listener } from '../sim/weight';
 
@@ -120,7 +121,7 @@ export class Bargain {
     hide(owes, !debt && !ear);
     const pic = (name: string) => `<i>${icon(name)}</i>`;
     const hunt = `${pic(face(world.killerLook))}${icon('next')}${pic(friend ? face(friend.look) : 'people')}`;
-    const key = (k: string) => (this.touch ? '' : `<kbd>${k}</kbd>`);
+    const key = (k: Deed) => (this.touch ? '' : `<kbd>${capOf(k, icon)}</kbd>`);
     // The one that F would take.
     const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT)?.kind ?? 'fuel can';
     const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${ear?.id}/${part}`;
@@ -128,10 +129,10 @@ export class Bargain {
     this.cache = what;
     if (asked) {
       const [yes, no, big, calm] = p.deal === Deal.left ? ['Stop the boat', 'Let them go', `${pic('boat')}${icon('lock')}`, pic('boat')] : ['Sell a friend', 'Stay loyal', hunt, pic('people')];
-      offer.innerHTML = `<button data-key="KeyF" class="yes">${key('F')}<div>${big}</div><span>${yes}</span><em><b>+</b>${icon('heart')}<b>+</b>${icon('hide')}</em><s>${pic('boat')}</s></button>`
-        + `<button data-key="KeyE" class="no">${key('E')}<div>${calm}</div><span>${no}</span><em><b>+</b>${icon('heart')}</em></button>`;
+      offer.innerHTML = `<button data-key="KeyF" class="yes">${key('KeyF')}<div>${big}</div><span>${yes}</span><em><b>+</b>${icon('heart')}<b>+</b>${icon('hide')}</em><s>${pic('boat')}</s></button>`
+        + `<button data-key="KeyE" class="no">${key('KeyE')}<div>${calm}</div><span>${no}</span><em><b>+</b>${icon('heart')}</em></button>`;
     }
-    owes.innerHTML = ear ? `${key('E')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`
+    owes.innerHTML = ear ? `${key('KeyE')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`
       : debt ? (p.deal === Deal.paid ? `${pic('people')}<span>Keep them here</span>`
         : `${p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>Tell on a friend</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal it</span>`}<b>or</b>${pic('noseat')}`) : '';
   }
