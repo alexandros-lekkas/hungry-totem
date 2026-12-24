@@ -589,10 +589,16 @@ export class Lobby {
     if (seat < 0) {
       const here = new Set([...this.guests.values()].map((g) => this.places.get(g.key) ?? -1));
       // First a body that somebody else came late for and left: coming again and again must not show one bot's role after the other.
-      const again = new Set([...this.places].filter(([k, s]) => this.late.has(k) && !here.has(s)).map(([, s]) => s));
+      // But not while their place is kept: they may only be reloading the page, and the body tells its role.
+      const { expected } = this;
+      const gone = [...this.places].filter(([k, s]) => this.late.has(k) && !here.has(s));
+      const waits = new Set(gone.filter(([k]) => expected.includes(k)).map(([, s]) => s));
+      const again = new Set(gone.map(([, s]) => s).filter((s) => !waits.has(s)));
       const left = new Set([...this.places].filter(([k]) => this.left.has(k)).map(([, s]) => s));
       const only = (seats: Set<number>) => host.freeSeat(new Set(host.game.world.players.map((p) => p.id).filter((id) => !seats.has(id))), left);
       if (again.size) seat = only(again);
+      // Nor another one meanwhile. This is asked again every two seconds.
+      if (seat < 0 && waits.size && only(waits) >= 0) return;
       // Never the place of someone who is only away: they may come back for it.
       if (seat < 0) seat = host.freeSeat(new Set(this.places.values()));
       // Unless they left on purpose and nothing else is free. The killer's too: to refuse it would tell whose it was.
