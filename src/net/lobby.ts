@@ -123,6 +123,8 @@ export interface LobbyEvents {
 const FIND_TIME = 30000;
 const SEEK_AGAIN = 8000;
 const RETURN_TIME = 25000;
+/** A host sends the link from another app, or locks the phone for a moment. Whoever has had enough can leave. */
+const ROOM_TIME = 180000;
 /** On the results nobody loses anything by waiting, and a friend may be about to go on. */
 const STAY_TIME = 600000;
 /** Whoever was given the room when the host left takes it within this time, or the next one does. */
@@ -559,9 +561,11 @@ export class Lobby {
       this.places.delete(other);
       // Nobody is remembered for ever: the match would become too big to hand over.
       this.late.delete(other);
+      this.learnt.delete(other);
     }
     this.places.set(key, seat);
     this.late.add(key);
+    this.taste(peer);
     this.announce();
   }
 
@@ -579,6 +583,15 @@ export class Lobby {
   private get expected(): string[] {
     for (const [key, until] of this.held) if (until < performance.now()) this.free(key);
     return [...this.held.keys()];
+  }
+
+  /** Whoever comes into a match late has had it too, once. */
+  private taste(peer: string): void {
+    const guest = this.guests.get(peer);
+    if (!guest || this.host?.night || this.learnt.has(guest.key)) return;
+    lessNew(guest.member);
+    const { fresh, quiet } = guest.member;
+    this.learnt.set(guest.key, { fresh, quiet });
   }
 
   private lose(peer: string): void {
@@ -644,6 +657,8 @@ export class Lobby {
     const pack = this.pack();
     this.on.keep?.(pack);
     if (pack) void this.entrust(pack);
+    // A body may have become free for whoever found none.
+    if (host && this.running) for (const [peer, { key, member }] of [...this.guests]) if (!this.places.has(key)) this.seatLate(peer, key, member.name);
     if (host && String(host.away) !== String(this.away)) this.announce();
     this.keeper = setTimeout(() => this.keepUp(), KEEP_EVERY) as unknown as number;
   }
@@ -1405,7 +1420,7 @@ export class Lobby {
       return this.on.waiting?.();
     }
     this.on.waiting?.();
-    this.giveUpAfter(this.sawEnd ? STAY_TIME : RETURN_TIME, WHY.left);
+    this.giveUpAfter(this.sawEnd ? STAY_TIME : ROOM_TIME, WHY.left);
     clearTimeout(this.successor);
     if (this.sawEnd) this.successor = setTimeout(() => this.succeed(performance.now()), ALONE_AFTER) as unknown as number;
     else this.guest = undefined;

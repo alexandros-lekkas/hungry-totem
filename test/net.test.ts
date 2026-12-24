@@ -260,7 +260,9 @@ describe('rooms', () => {
   it('closes a waiting room when the host never comes back', () => {
     const { net, all, guests } = room(1);
     net.kill(CODE, 'Host');
-    run(all, 32);
+    run(all, 170);
+    expect(guests[0].reason).toBe('');
+    run(all, 20);
     expect(guests[0].reason).toMatch(/host left/);
   });
 
