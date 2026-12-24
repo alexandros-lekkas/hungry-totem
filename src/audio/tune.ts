@@ -51,6 +51,8 @@ export interface Mood {
   camp?: boolean;
   /** How much of the boat is there, 0 to 1. */
   fitted?: number;
+  /** How far the engine has been cranked, 0 to 1. */
+  engine?: number;
 }
 export type Sting = 'caught' | 'saved' | 'betrayed' | 'fed' | 'fitted' | 'moon';
 const RANK: Record<Sting, number> = { caught: 3, betrayed: 2, saved: 1, fitted: 1, moon: 1, fed: 0 };
@@ -158,6 +160,12 @@ export class Tunesmith {
   private spent = false;
   /** On the boat: he is too close for a tune. */
   private pressed = false;
+  /** Seconds since the moon rose, and what they and the engine come to, 0 to 1. */
+  private moonlit = 0;
+  private act = 0;
+  /** When each calm part was last heard. It outlives the match, so four rounds do not begin alike. */
+  private heard: Record<string, number> = {};
+  private turn = 0;
 
   constructor(private rng: Rng) {}
 
@@ -165,6 +173,14 @@ export class Tunesmith {
   private pick<T>(list: readonly T[], but?: T): T {
     const v = list[Math.floor(this.rng() * list.length)];
     return v === but && list.length > 1 ? list[(list.indexOf(v) + 1) % list.length] : v;
+  }
+
+  /** One of the three that have been away longest. */
+  private fresh(list: readonly string[]): string {
+    const old = [...list].sort((a, b) => (this.heard[a] ?? 0) - (this.heard[b] ?? 0)).slice(0, 3);
+    const part = this.pick(old);
+    this.heard[part] = ++this.turn;
+    return part;
   }
 
   /** Seconds of a sting still to come. */
@@ -215,6 +231,7 @@ export class Tunesmith {
     out.cut = ['flute'];
     this.breath = 0;
     this.spent = this.pressed = false;
+    this.moonlit = this.act = 0;
     if (mood.place === 'boat') {
       const bars = Math.max(2, Math.round(mood.left / 1.5));
       this.boat = { steps: bars * 7, k: 0 };
@@ -341,7 +358,10 @@ export class Tunesmith {
 
   private match(mood: Mood, out: Step, busy: boolean): void {
     const { near, hot, talk, blood, gone } = mood;
-    const goal = hot > 0.25 ? RUN + (1 - near) * 0.014 : near > 0.12 ? CALM - (CALM - CREEP) * Math.min(1, near * 1.15) : CALM * (blood ? 1.08 : 1);
+    this.moonlit = blood ? this.moonlit + this.long : 0;
+    // Most of it in the first minute; whoever cranks the engine brings the rest.
+    this.act = blood ? Math.min(1, 0.75 * (1 - Math.exp(-this.moonlit / 40)) + 0.5 * (mood.engine ?? 0)) : 0;
+    const goal = hot > 0.25 ? RUN + (1 - near) * 0.014 : near > 0.12 ? CALM - (CALM - CREEP) * Math.min(1, near * 1.15) : CALM * (blood ? 1.08 - 0.2 * this.act : 1);
     // It may leap into a run, but it takes a while to calm down.
     this.long += (goal - this.long) * (goal < this.long ? (hot > 0.25 ? 0.6 : 0.2) : 0.09);
     out.bad = blood ? 1 : Math.min(1, near * 1.6);
@@ -395,12 +415,12 @@ export class Tunesmith {
 
   /** A few notes, then twenty to fifty seconds of the island on its own. */
   private roam(out: Step, { talk, blood, alone, camp, fitted = 0 }: Mood): void {
+    if (blood) this.rise(out, talk);
     if (this.n !== 0 && !this.part) return;
     if (this.n === 0 && !this.part) {
       if (--this.restBars > 0 || talk) return;
       // With friends about it is wood and tines. Alone, it is breath and stone.
-      this.part = camp ? 'camp' : this.pick(blood ? ['stones', 'air', 'low', 'stones'] : alone ? ['air', 'stones', 'low', 'knock', 'air'] : ['hum', 'tines', 'air', 'hum', 'taps', 'knock', 'stones'], this.parts[0]);
-      this.parts = [this.part];
+      this.part = camp ? 'camp' : this.fresh(blood ? ['stones', 'air', 'low', 'toll', 'drip'] : alone ? ['air', 'stones', 'low', 'knock', 'drip', 'sway', 'far'] : ['hum', 'tines', 'air', 'taps', 'knock', 'stones', 'answer', 'sway']);
       this.partBar = 0;
     }
     const bar = this.partBar;
@@ -434,6 +454,21 @@ export class Tunesmith {
       if (at === 14) this.put(out, 'choir', 'choir-call', 0.24);
       if (bar === 3) this.taps(out);
     }
+    // The second half of the tune, which the first half only asked for.
+    if (part === 'answer' && bar < 2) this.sing(out, TUNE, 28 + at, 0.22, -12);
+    // Water off a leaf.
+    if (part === 'drip') this.say(out, 'wood', 'tine', [[0, 74, 2], [4, 69, 2], [11, 68, 3], [18, 62, 4]], at, 0.2 * loud);
+    // A boat at its rope.
+    if (part === 'sway') {
+      this.say(out, 'low', 'bass', [[0, 38, 4], [4, 45, 3, 0.7], [14, 34, 4], [18, 45, 3, 0.7]], at, 0.24);
+      if (bar % 2 === 0) this.inner(out, bar ? 34 : 38, 0.1);
+    }
+    // Somebody far off knocks the call on a log, and somebody else has heard it.
+    if (part === 'far') {
+      if (at === 0 || at === 1 || at === 4) this.put(out, 'drum', 'log-high', 0.24);
+      if (at === 15 || at === 16 || at === 19) this.put(out, 'drum', 'log-low', 0.18);
+    }
+    if (part === 'toll') this.say(out, 'low', 'shell', [[0, 44, 7], [14, 38, 7, 0.8]], at, 0.2);
     if (part === 'taps') {
       if (bar === 0) this.drums(out, 'o......', 0.5);
       if (bar === 1) this.taps(out);
@@ -445,6 +480,19 @@ export class Tunesmith {
       if (at === 14) this.put(out, 'low', 'bass', 0.26, 38);
     }
     if (bar >= 3 && this.n === 6) { this.part = ''; this.restBars = (blood ? 4 : part === 'camp' ? 5 : 9) + Math.floor(this.rng() * (blood || part === 'camp' ? 8 : 16)); }
+  }
+
+  /** Under the moon something walks towards you that is not him. Every bar in four, then every other, then all but one, and the call never gets to its last note: that is for the boat. */
+  private rise(out: Step, talk: boolean): void {
+    const { n, bar, act } = this;
+    if (act < 0.3 ? bar % 4 : act < 0.5 ? bar % 2 : bar % 4 === 3) return;
+    const loud = (0.16 + 0.5 * act) * (talk ? 0.5 : 1);
+    if (n === 0 || n === 4) this.put(out, 'drum', n ? 'skin-low' : 'skin-deep', loud * (n ? 0.7 : 1));
+    if (act > 0.35 && (n === 0 || n === 4)) this.put(out, 'low', 'bass', loud * 0.85, n ? 39 : 38);
+    if (talk) return;
+    if (act > 0.45 && n === 6) this.put(out, 'drum', 'skin-mid', loud * 0.5);
+    if (act > 0.7 && n % 2 === 1) this.put(out, 'drum', 'seeds', loud * 0.35);
+    if (act > 0.55 && bar % 4 === 2 && !this.part && n < Math.min(3, 1 + Math.floor((act - 0.55) * 8))) this.sing(out, TUNE, n, loud * 0.6, -12);
   }
 
   /** It only knocks. The rest of the call is held back until there is nowhere left to go. */

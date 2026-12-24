@@ -95,7 +95,7 @@ export class Score {
       place: boat ? 'boat' : 'match', near: hunter ? clamp(1 - prey / 24, 0, 1) : d, hot: this.hot, left: world.sailing,
       talk: this.talk, blood: world.bloodMoon, gone: !alive || me.status === 'down', hunter,
       killer: world.killerLook, hidden: me.hiding >= 0, camp: d === 0 && !world.bloodMoon && dist(me, CAMP) < 13,
-      alone: !world.players.some((p) => p !== me && p.role !== 'killer' && p.status === 'up' && dist(p, me) < 28), fitted: this.fitted,
+      engine: world.engine, alone: !world.players.some((p) => p !== me && p.role !== 'killer' && p.status === 'up' && dist(p, me) < 28), fitted: this.fitted,
     };
     // The bars play on the side he is coming from.
     this.band.lean(this.hot > 0.25 && killer && away > 0.5 ? (-(killer.x - me.x) * Math.cos(me.aim) + (killer.z - me.z) * Math.sin(me.aim)) / away : 0);

@@ -682,13 +682,14 @@ export const BANK: Record<string, Recipe> = {
     mix(x, whet(rng, 0.7), 2.1, 0.8); mix(x, whet(rng, 0.6, 1.15), 3.05, 0.65);
     return room(x, 0.35);
   } },
-  loosed: { lufs: -20.5, make: (rng) => {
-    // The killer is let go: a bell, and something exhales.
+  loosed: { lufs: -24, make: (rng) => {
+    // The killer is let go: a bell that swells out of the night instead of being struck, and something exhales.
     const x = gong(98, 3.6, rng, 0.5);
     mix(x, gong(311, 2.2, rng, 0.4), 0, 0.3);
     level(x, 0.8);
-    mix(x, breathe(rng, 1.6, true, 0.6), 0.5, 0.35);
-    mix(x, tuba(26, 1.8, rng, 0.9), 0.1, 0.5);
+    shape(x, (t) => Math.min(1, t / 1.1) ** 1.6);
+    mix(x, breathe(rng, 1.6, true, 0.6), 0.7, 0.35);
+    mix(x, shape(tuba(26, 1.8, rng, 0.9), (t) => Math.min(1, t / 0.7)), 0.5, 0.5);
     return x;
   } },
   moon: { lufs: -17, make: (rng) => {

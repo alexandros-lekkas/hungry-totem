@@ -151,3 +151,38 @@ describe('the band and the killer', () => {
     expect(boat({ hunter: true, near: 0.8 }).notes.length).toBe(boat({ hunter: true }).notes.length);
   });
 });
+
+describe('the last act and the calm', () => {
+  const dark = (more: (t: number) => Partial<Mood> = () => ({}), seed = 1) => play(120, (t) => ({ blood: true, ...more(t) }), undefined, seed).notes;
+  const part = (notes: (Note & { t: number })[], from: number, to: number) => loud(notes.filter((n) => n.t >= from && n.t < to)) / (to - from);
+  it('builds from the moon to the boat', () => {
+    let [a, b, c, cranked] = [0, 0, 0, 0];
+    for (let seed = 1; seed <= 12; seed++) {
+      const notes = dark(undefined, seed);
+      a += part(notes, 0, 25); b += part(notes, 30, 60); c += part(notes, 80, 120);
+      cranked += part(dark((t) => ({ engine: t > 80 ? 1 : 0 }), seed), 85, 120);
+    }
+    expect(b).toBeGreaterThan(a * 1.5);
+    expect(c).toBeGreaterThan(b * 1.3);
+    expect(cranked).toBeGreaterThan(c * 1.2);
+    const boat = loud(play(60, (t) => ({ place: 'boat', left: 60 - t })).notes) / 60;
+    expect(cranked / 12).toBeLessThan(boat);
+  });
+  it('makes way for friends who talk under the moon', () => {
+    expect(loud(dark(() => ({ talk: true })))).toBeLessThan(loud(dark()) * 0.4);
+  });
+  it('does not play the same calm piece again until others have had a turn', () => {
+    for (const alone of [true, false]) {
+      const smith = new Tunesmith(seeded(3));
+      const parts: string[] = [];
+      let was = '';
+      for (let round = 0; round < 4; round++) {
+        smith.next({ ...calm, place: 'silent' });
+        for (let i = 0; i < 2400; i++) { smith.next({ ...calm, alone }); const now = (smith as unknown as { part: string }).part; if (now && now !== was) parts.push(now); was = now; }
+      }
+      expect(parts.length).toBeGreaterThan(20);
+      parts.forEach((p, i) => expect(parts.slice(Math.max(0, i - 3), i)).not.toContain(p));
+      expect(parts.filter((p) => p === 'stones').length / parts.length).toBeLessThan(0.2);
+    }
+  });
+});
