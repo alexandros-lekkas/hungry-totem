@@ -63,7 +63,7 @@ const kept = recall();
 // Whatever was saved, by us or not: a level that does not exist would leave the picture without a size.
 if (kept.choice !== 'auto' && !ORDER.includes(kept.choice)) kept.choice = 'auto';
 if (!ORDER.includes(kept.level as Level)) kept.level = undefined;
-if (!Number.isInteger(kept.step)) kept.step = 0;
+if (!Number.isInteger(kept.step) || kept.step! < 0 || kept.step! >= STEPS.length) kept.step = 0;
 const keep = () => { try { localStorage.setItem('quality2', JSON.stringify(kept)); } catch { /* A private window: it guesses again next time. */ } };
 
 // --- The first guess ------------------------------------------------------------------------------

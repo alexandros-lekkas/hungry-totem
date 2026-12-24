@@ -245,6 +245,15 @@ export interface Parts {
 
 const byId = (id: string) => document.getElementById(id);
 const saved = () => { try { return localStorage.getItem('voice') ?? ''; } catch { return ''; } };
+/** Anybody may be called this, so silencing one of them says nothing about the next. */
+const NOBODY = 'Tourist';
+/** Those I silenced, by name: a page knows nobody any better. */
+const quieted = (): string[] => {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem('silenced') ?? '[]');
+    return Array.isArray(list) ? list.filter((n) => typeof n === 'string' && n.length < 40).slice(-20) : [];
+  } catch { return []; }
+};
 
 export class Voice {
   on = saved() !== '';
@@ -257,7 +266,11 @@ export class Voice {
   private tellAll: (peer?: string) => void = () => undefined;
   private self = '';
   /** Silenced people who left. A new page is a new peer, so they are known by name when they return. */
-  private silencedNames = new Set<string>();
+  private silencedNames = new Set<string>(quieted());
+  /** When somebody first touched this page. Before that no microphone opens, whatever was chosen last time. */
+  private wokeAt = 0;
+  /** The touch that opened the microphone does not also close it. */
+  private get waking(): boolean { return performance.now() - this.wokeAt < 700; }
   private ctx?: AudioContext;
   private out?: AudioNode;
   private trim?: GainNode;
@@ -280,7 +293,7 @@ export class Voice {
 
   constructor(private parts: Parts) {
     const add = (kind: string) => {
-      const b = Object.assign(document.createElement('button'), { type: 'button', className: `btn voice ${kind}`, onclick: () => this.turn(!this.on) });
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: `btn voice ${kind}`, onclick: () => { if (!this.on || !this.room || !this.waking) this.turn(!this.on); } });
       this.switches.push(b);
       return b;
     };
@@ -289,7 +302,7 @@ export class Voice {
     byId('quit')?.before(this.list);
     byId('hud')?.append(this.signs);
     document.body.append(this.badge);
-    this.badge.onclick = () => { if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); };
+    this.badge.onclick = () => { if (this.waking) return; if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); };
     // Phones have no key to hold down, so they hold the picture.
     this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
     this.badge.onpointerup = this.badge.onpointercancel = () => this.talk(false);
@@ -309,7 +322,15 @@ export class Voice {
       this.drawn = '';
     });
     // Browsers, phones most of all, start sound only after a touch or a key, and may stop it again.
-    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => this.wake(), { capture: true, passive: true });
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => {
+      if (!this.wokeAt) {
+        this.wokeAt = performance.now();
+        // Only a touch that something was waiting for counts as that touch.
+        if (this.on && this.room) void this.begin();
+        else this.wokeAt = -1e4;
+      }
+      this.wake();
+    }, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
     let soon = 0;
     navigator.mediaDevices?.addEventListener?.('devicechange', () => {
@@ -326,6 +347,7 @@ export class Voice {
   // --- On, off, muted -------------------------------------------------------------------
 
   turn(on: boolean): void {
+    this.wokeAt ||= -1e4;
     this.on = on;
     if (on) this.muted = false;
     this.save();
@@ -354,7 +376,7 @@ export class Voice {
       return;
     }
     if (settings.push) this.talk(down);
-    else if (down) this.mute(!this.muted);
+    else if (down && !this.waking) this.mute(!this.muted);
   }
   /** Opens at once and closes a moment late, so no word loses its end. */
   private talk(on: boolean): void {
@@ -372,7 +394,11 @@ export class Voice {
 
   silence(friend: Friend, on: boolean): void {
     friend.silenced = on;
-    if (!on) this.silencedNames.delete(friend.name);
+    if (on && friend.name) {
+      this.silencedNames.delete(friend.name);
+      this.silencedNames.add(friend.name);
+    } else this.silencedNames.delete(friend.name);
+    try { localStorage.setItem('silenced', JSON.stringify([...this.silencedNames].filter((n) => n !== NOBODY).slice(-20))); } catch { /* It is only not remembered. */ }
     this.drawn = '';
   }
 
@@ -382,7 +408,7 @@ export class Voice {
 
   /** Needs a room: nobody is asked for a microphone in the menu. */
   private async begin(): Promise<void> {
-    if (!this.on || !this.room) return;
+    if (!this.on || !this.room || !this.wokeAt) return;
     this.wake();
     if (this.mic?.readyState !== 'live') await this.take();
   }
@@ -471,7 +497,7 @@ export class Voice {
 
   /** Headphones went in or out. */
   private async devices(): Promise<void> {
-    if (!this.on || !this.room || this.problem === 'refused') return;
+    if (!this.on || !this.room || !this.wokeAt || this.problem === 'refused') return;
     if (this.mic?.readyState === 'live') {
       // Some browsers would ask again, in the middle of a match. Those keep the microphone they have.
       const state = await navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((p) => p.state, () => 'prompt');
@@ -485,7 +511,7 @@ export class Voice {
   private enter(room: Room | undefined): void {
     for (const stop of this.leaveRoom.splice(0)) stop();
     for (const f of [...this.friends.values()]) this.forget(f);
-    this.silencedNames.clear();
+    this.silencedNames.delete(NOBODY);
     this.self = '';
     this.tellAll = () => undefined;
     this.room = room;
@@ -722,7 +748,8 @@ export class Voice {
       if (!row) continue;
       f.seat = row.seat;
       f.look = row.look;
-      if (!f.name && this.silencedNames.delete(row.name)) f.silenced = true;
+      // Of two with one name only the first who comes is the one I meant.
+      if (!f.name && this.silencedNames.has(row.name) && ![...this.friends.values()].some((o) => o !== f && o.silenced && o.name === row.name)) f.silenced = true;
       f.name = row.name;
     }
   }
@@ -759,29 +786,32 @@ export class Voice {
     document.body.classList.toggle('playing', playing);
     this.faces(lobby, session);
     const state = !this.on ? 'off' : this.problem ? 'no' : this.mic ? 'mic' : 'ask';
+    // It was on last time. It opens with the first touch.
+    const waits = state === 'ask' && !!this.room && !this.wokeAt;
     const others = [...this.friends.values()].some((f) => f.known && f.says.on);
     // With voice off it shows while a match gathers, and whenever a friend could be heard.
     const offered = this.on || others || (!!session && this.friends.size > 0 && (early(session.world) || this.distance(performance.now()) < 1));
-    const key = [state, this.shut, !!this.mic, !!this.room, !!session, others, offered].join();
+    const key = [state, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered].join();
     if (key === this.drawn) return;
     this.drawn = key;
-    const label = { off: 'Voice off', mic: 'Voice on', ask: 'Allow the microphone', no: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
+    const label = { off: 'Voice off', mic: 'Voice on', ask: waits ? 'Touch to talk' : 'Allow the microphone', no: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
     const picture = { off: ICON.off, mic: ICON.mic, ask: ICON.mic, no: ICON.no }[state];
     for (const b of this.switches) {
       const round = b.classList.contains('round');
       b.innerHTML = round ? picture : `${picture}<span>${label}</span>`;
-      b.dataset.mic = state;
+      b.dataset.mic = waits ? 'waits' : state;
       // A friend is talking to somebody who cannot hear it.
       b.classList.toggle('calls', others && state === 'off');
       if (round) b.title = label;
       if (round) b.setAttribute('aria-label', label);
-      b.setAttribute('aria-pressed', String(this.on));
+      b.setAttribute('aria-pressed', String(this.on && !waits));
+      b.style.opacity = waits ? '0.6' : '';
     }
     // Alone there is nobody to talk to.
     if (this.switches[1]) this.switches[1].hidden = !this.room;
     this.badge.hidden = !offered || !this.room;
-    this.badge.className = state === 'off' ? 'muted off' : state === 'no' ? 'muted deaf' : state === 'ask' ? 'asks' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
-    this.badge.disabled = state === 'ask';
+    this.badge.className = state === 'off' ? 'muted off' : state === 'no' ? 'muted deaf' : waits ? 'waits' : state === 'ask' ? 'asks' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
+    this.badge.disabled = state === 'ask' && !waits;
     this.badge.innerHTML = `${state !== 'mic' ? picture : this.muted ? ICON.off : ICON.mic}<kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
     this.badge.setAttribute('aria-label', state !== 'mic' ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
   }

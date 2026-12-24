@@ -1,5 +1,6 @@
 import './kept';
 import './carry';
+import { stay } from './stay';
 import { asSeen } from './sim/gimmick';
 import { MOVED } from './sim/bored';
 import { Sound } from './audio';
@@ -382,6 +383,7 @@ function finish(): void {
   finished = true;
   observe();
   whole.played();
+  void stay();
   nightOver();
   controls.unlock();
   $('pause').hidden = true;
@@ -568,7 +570,9 @@ function signs(): void {
 
 const nameBox = $<HTMLInputElement>('name');
 nameBox.value = localStorage.getItem('name') ?? '';
+/** Whoever you were given the first time, you stay. */
 let look = nth(localStorage.getItem('look') ?? Math.floor(Math.random() * LOOKS), LOOKS);
+localStorage.setItem('look', String(look));
 let posing = 0;
 function wear(next: number): void {
   look = (next + LOOKS) % LOOKS;

@@ -19,6 +19,8 @@ export interface Settings {
   /** Loudness, from 0 to 1. */
   sounds: number;
   music: number;
+  /** What the two above were before everything was turned off at once. */
+  back: number[];
   voices: number;
   /** The microphone is open only while its key is down. */
   push: boolean;
@@ -30,14 +32,14 @@ export interface Settings {
   keys: Record<string, string>;
 }
 
-const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, voices: 1, push: false, mic: '', light: 0, keys: {} };
+const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, back: [1, 1], voices: 1, push: false, mic: '', light: 0, keys: {} };
 
 const within = (low: number, high: number) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : undefined);
 const yes = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
 export const RANGE = { look: [0.2, 3], finger: [0.3, 2.5], fov: [60, 85], light: [-1, 1], sounds: [0, 1], music: [0, 1], voices: [0, 1] } as const;
 const CHECK: { [K in keyof Settings]-?: (v: unknown) => Settings[K] | undefined } = {
   look: within(...RANGE.look), finger: within(...RANGE.finger), flip: yes, fov: within(...RANGE.fov), first: yes, sway: yes, faces: yes,
-  sounds: within(...RANGE.sounds), music: within(...RANGE.music), voices: within(...RANGE.voices), push: yes,
+  sounds: within(...RANGE.sounds), music: within(...RANGE.music), back: (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => within(0, 1)(n) === n) && v.some((n) => n > 0) ? v : undefined), voices: within(...RANGE.voices), push: yes,
   mic: (v) => (typeof v === 'string' && v.length < 300 ? v : undefined), light: within(...RANGE.light),
   keys: (v) => sound(v),
 };
@@ -163,11 +165,10 @@ export const swaying = () => settings.sway ?? !steady?.matches;
 // --- No sound at all --------------------------------------------------------------------------------------------------
 
 export const silent = () => settings.sounds === 0 && settings.music === 0;
-let before = [FRESH.sounds, FRESH.music];
 export function hush(on: boolean): void {
-  if (on && !silent()) before = [settings.sounds, settings.music];
-  choose('sounds', on ? 0 : before[0]);
-  choose('music', on ? 0 : before[1]);
+  if (on && !silent()) choose('back', [settings.sounds, settings.music]);
+  choose('sounds', on ? 0 : settings.back[0]);
+  choose('music', on ? 0 : settings.back[1]);
 }
 
 if (typeof document !== 'undefined') {

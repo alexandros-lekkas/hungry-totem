@@ -54,9 +54,9 @@ describe('what the app on the home screen brings along', () => {
     return { kept, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   };
   it('has the name, the looks and the settings', () => {
-    const [old, app] = [store({ name: 'Ζωή; =%', look: '5', settings: '{"music":0.2}', voice: 'on' }), store()];
+    const [old, app] = [store({ name: 'Ζωή; =%', look: '5', settings: '{"music":0.2}', voice: 'on', told: '[]' }), store()];
     expect(unpack(`a=1; carried=${pack(old)}; b=2`, app)).toBe(true);
-    expect(Object.fromEntries(app.kept)).toEqual({ name: 'Ζωή; =%', look: '5', settings: '{"music":0.2}' });
+    expect(Object.fromEntries(app.kept)).toEqual({ name: 'Ζωή; =%', look: '5', settings: '{"music":0.2}', voice: 'on' });
   });
   it('fits into a cookie, the name first', () => {
     const note = pack(store({ name: 'Maria', look: '2', signs: 'x'.repeat(9000) }));

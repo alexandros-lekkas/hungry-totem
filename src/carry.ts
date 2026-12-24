@@ -4,7 +4,9 @@
  * The app reads it once and throws it away. Import this right after `kept`, before anything looks at what is remembered.
  */
 /** The most important first: what does not fit stays behind. */
-const KEYS = ['name', 'look', 'practised', 'taught', 'nights', 'learned', 'settings', 'signs'];
+export const KEYS = ['name', 'look', 'practised', 'taught', 'nights', 'settings', 'voice', 'silenced', 'quality2', 'learned', 'signs', 'met', 'news'];
+/** What else is remembered and stays behind, because it only matters to this page. A new thing to remember goes into one of the two lists. */
+export const STAYS = ['told', 'took', 'told-', 'lock', 'ended', 'wholeShut', 'wholeLast'];
 const NOTE = 'carried';
 /** Browsers drop a cookie over 4096 bytes. */
 const ROOM = 3600;
