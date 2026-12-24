@@ -1,6 +1,6 @@
 /** The key on a sign is the one to press: also when it is a button of the mouse, and when somebody chose another. */
 import { afterEach, expect, it } from 'vitest';
-import { madeUpPage, type Box } from './page';
+import { Box, madeUpPage } from './page';
 import { started } from './play';
 
 const box = madeUpPage();
@@ -45,6 +45,19 @@ it('the hint for throwing shows the button that throws, also when it was moved',
   world.players[1].carry = can.id;
   for (let t = 1; t < 14; t += 0.1) hud.update(world, 1, t, 0.1, false, true);
   expect(caps(box('hint').innerHTML)).toEqual(['C']);
+});
+
+it('the first night\'s offer shows the keys as they are now, also when they are moved during it', () => {
+  const answers = ['KeyF', 'KeyE'].map((key) => Object.assign(new Box(), { dataset: { key }, cap: new Box(), prepend(cap: Box) { this.cap = cap; } }));
+  const real = Box.prototype.querySelectorAll;
+  Box.prototype.querySelectorAll = () => answers;
+  new Tutorial({ spot: () => ({ x: 0, y: 0, behind: false }), lend() {} }, false, () => {});
+  Box.prototype.querySelectorAll = real;
+  const shown = () => answers.map((a) => a.cap.innerHTML);
+  expect(shown()).toEqual(['F', 'E']);
+  moveKey('KeyF', 'KeyR');
+  moveKey('KeyE', 'Grab');
+  expect(shown()).toEqual(['R', icon('mouse-right')]);
 });
 
 it('a hint shows the button of the mouse somebody runs with', () => {

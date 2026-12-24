@@ -8,7 +8,7 @@ import './tutorial.css';
 import { face, icon } from './hud-icons';
 import { safe } from './safe';
 import { onPress } from './still';
-import { capOf, type Deed } from './settings';
+import { capOf, follow, type Deed } from './settings';
 import { icon as button } from './ui';
 import { HostSession, type Session } from './net/session';
 import { makeLantern } from './render/models';
@@ -97,7 +97,10 @@ export class Tutorial {
     onPress(skip as HTMLButtonElement, () => this.leave());
     addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat && !this.box.hidden && document.getElementById('pause')!.hidden) this.leave(); });
     for (const b of offer.querySelectorAll('button')) {
-      if (!touch) b.prepend(Object.assign(document.createElement('kbd'), { innerHTML: capOf(b.dataset.key as Deed, button) }));
+      const cap = document.createElement('kbd');
+      if (!touch) b.prepend(cap);
+      // Keys can be moved in the middle of the night, too.
+      follow(() => (cap.innerHTML = capOf(b.dataset.key as Deed, button)));
       b.addEventListener('pointerdown', () => this.press(b.dataset.key!));
     }
   }

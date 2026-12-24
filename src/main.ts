@@ -238,6 +238,9 @@ async function play(next: Session): Promise<void> {
   // What was being typed counts, and no key goes into the match.
   nameBox.blur();
   naming.close();
+  // The host starts whenever they like, also while somebody here is at their settings.
+  settingsBoard.close();
+  whole.back();
   unnamed = midway && !!lobby;
   midway = false;
   next.takeEvents();

@@ -95,6 +95,12 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   #settings > .btn.round, #gear { width: 56px; height: 56px; }
   #gear { right: calc(var(--r) + 64px); }
 }
+/* A small window, or a page zoomed to twice its size: the word and its choices side by side. */
+@media (max-height: 560px) and (max-width: 800px) and (min-aspect-ratio: 11/10) {
+  body:not(.fingers) .sets:not(.keys) { padding-inline: 46px 30px; column-gap: 20px; }
+  body:not(.fingers) .sets:not(.keys) .set { font-size: 15px; }
+  body:not(.fingers) .picks span { padding: 0 5px; font-size: 14px; }
+}
 @media (min-width: 540px) and (max-width: 1000px) and (max-aspect-ratio: 11/10) {
   .set { grid-template-columns: 136px minmax(0, 1fr); }
 }

@@ -8,7 +8,7 @@ const { dumb, now } = vi.hoisted(() => {
     get: (t: any, k) => (k in t ? t[k] : k === 'then' || typeof k === 'symbol' ? undefined : (t[k] = dumb())),
     apply: () => undefined,
   });
-  return { dumb, now: { taught: true, lessons: 0, asked: [] as unknown[], built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[] } };
+  return { dumb, now: { taught: true, lessons: 0, asked: [] as unknown[], built: [] as (() => void)[], played: [] as unknown[], locked: false, rooms: [] as any[], board: false } };
 });
 const $ = (id: string) => document.getElementById(id) as any;
 
@@ -21,7 +21,7 @@ vi.mock('../src/render/person', () => ({ lookKey: () => '' }));
 vi.mock('../src/render/motion', () => ({ heard: () => undefined }));
 vi.mock('../src/render/quality', () => ({ PLAIN: false }));
 vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, within: (_: number, work: Promise<unknown>) => work, share: () => 1e9 }));
-for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['emotes', 'Emoting'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['settings-board', 'SettingsBoard'], ['reel/door', 'Door']])
+for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['emotes', 'Emoting'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
   vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
@@ -33,6 +33,7 @@ vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return du
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb(); } } }));
 vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
+vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: () => void (now.board = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
 vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
@@ -139,6 +140,17 @@ it('practice does not forget the match with friends that can be gone back to', a
   await built();
   await press('quit');
   expect(lastRoom()).toBe('MAKER');
+});
+
+it('the settings do not lie over the match when the host starts it', async () => {
+  now.board = false;
+  await link('ABCDE');
+  $('gear').onclick();
+  expect(now.board).toBe(true);
+  const { HostSession } = await import('../src/net/session') as any;
+  now.rooms.at(-1).on.start(new HostSession());
+  await soon();
+  expect([$('menu').hidden, now.board]).toEqual([true, false]);
 });
 
 it('whoever is put straight into a running match is shown where their name is, whoever waited in the room is not', async () => {
