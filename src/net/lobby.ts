@@ -68,6 +68,8 @@ interface Pack {
   turns: string;
   /** What nights this room has had. */
   deck?: string;
+  /** How many matches are still to be plain for each guest of this one, by their key. */
+  learnt?: [string, Pick<Member, 'fresh' | 'quiet'>][];
   places: [key: string, seat: number][];
   late: string[];
   /** Those who were in it at that moment, and their names. */
@@ -151,6 +153,10 @@ const cleanMember = (m: unknown): Member => {
 };
 /** How many matches are still to be plain ones is counted here, and not by what they say. */
 const changed = (old: Member, to: Member): Member => ({ ...old, name: to.name, look: to.look });
+function lessNew(m: Member): void {
+  if (m.fresh) m.fresh--;
+  if (m.quiet) m.quiet--;
+}
 const alike = (a: Member, b: Member) => a.name === b.name && a.look === b.look;
 
 /** Only words and numbers. Anything deeper may not even be turned into one. */
@@ -436,7 +442,8 @@ export class Lobby {
       this.lose(old);
     }
     if (this.guests.size >= MAX_PLAYERS - 1) return this.tell(peer, { t: 'full' });
-    this.guests.set(peer, { member, key, since: performance.now() });
+    // A page that was opened anew does not know that it has had this match.
+    this.guests.set(peer, { member: { ...member, ...this.learnt.get(key) }, key, since: performance.now() });
     this.welcome.add(key);
     this.announce();
     if (this.host) this.seatLate(peer, key, member.name);
@@ -574,7 +581,7 @@ export class Lobby {
     const over = !host || host.world.phase === 'over';
     const game = over ? undefined : host!.save();
     const pack: Pack = {
-      build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, deck: this.deck.saved, places: [...this.places], late: [...this.late],
+      build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       ...(game && { match: { id: host!.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown }), ...(this.shut && { barred: [...this.barred], shut: true }),
@@ -596,6 +603,8 @@ export class Lobby {
       this.shelve(`turns ${this.code}`, this.turns.saved);
       this.shelve(`deck ${this.code}`, this.deck.saved);
       if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
+      if (pack.match) this.had(pack.match.id);
+      this.learnt = new Map((pack.learnt ?? []).map(([key, m]) => { const { fresh, quiet } = cleanMember(m); return [key, { fresh, quiet }]; }));
       this.total = Math.max(1, Math.min(MAX_PLAYERS, Math.trunc(pack.total) || 5));
       this.missing = new Map(pack.here.filter(([key]) => key !== this.key).map(([key, name]) => [key, cleanMember({ name }).name]));
       this.term = pack.term;
@@ -995,6 +1004,14 @@ export class Lobby {
   /** Everybody in the room. */
   private get here(): Member[] { return [this.self, ...[...this.guests.values()].map((g) => g.member)]; }
   private get tonight() { return this.deck.tonight(this.here.some((m) => m.fresh)); }
+  /** Of the guests in the last match: how many are still to be plain ones, by their key. */
+  private learnt = new Map<string, Pick<Member, 'fresh' | 'quiet'>>();
+  private counted = 0;
+  /** I am in this match, so it is one less that has to be plain for me. Only once, also when I take it over or come back to it. */
+  private had(match: number): void {
+    if (match !== this.counted) lessNew(this.self);
+    this.counted = match;
+  }
   private isle = 0;
   /** The island of the next match. When somebody here plays for the first time, it is the same one without the locked house. */
   private get map(): number { return card(this.tonight).house ? this.isle : this.isle % LOCKED; }
@@ -1043,10 +1060,8 @@ export class Lobby {
       twist = card(tonight).twist;
       this.deck.took(tonight);
       kegs = booming(this.here.map((m) => m.quiet ?? 0));
-      for (const m of this.here) {
-        if (m.fresh) m.fresh--;
-        if (m.quiet) m.quiet--;
-      }
+      for (const { member } of this.guests.values()) lessNew(member);
+      this.learnt = new Map([...this.guests.values()].map(({ key, member: { fresh, quiet } }) => [key, { fresh, quiet }]));
     }
     const [seed] = crypto.getRandomValues(new Uint32Array(1));
     if (!night) this.isle = this.islandNext(map);
@@ -1054,6 +1069,7 @@ export class Lobby {
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
     host.kegs(kegs);
+    if (!night) this.had(host.match);
     // New dice for the match itself: nothing done here says who anybody will be.
     if (night) host.teach(true, () => { if (this.host === host && !this.closed) this.start(totalSeats); });
     else this.remember(keys[host.game.killer?.id ?? -1]);
@@ -1209,8 +1225,7 @@ export class Lobby {
     this.guest = GuestSession.begin(bytes, match, info, seat, (keys) => { if (this.hostPeer && !this.closed) this.link.toss(this.hostPeer, keys); }, undefined, this.count);
     if (!this.guest) return;
     // The next host counts me by what I say of myself.
-    if (this.self.fresh && !this.guest.world.lesson) this.self.fresh--;
-    if (this.self.quiet && !this.guest.world.lesson) this.self.quiet--;
+    if (!this.guest.world.lesson) this.had(match);
     this.stopAlone();
     this.on.start(this.guest);
   }
