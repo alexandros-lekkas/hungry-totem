@@ -28,6 +28,8 @@ const BURST = 4;
 const BURST_PACE = 1.08;
 /** Standing still among plants this long, he is gone. */
 const SETTLE = 0.9;
+/** Whoever watched him go in there still knows for so long. */
+export const WATCHED = 6;
 /** A lantern this close finds him. */
 const FOUND = 4.5;
 

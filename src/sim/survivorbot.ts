@@ -2,7 +2,7 @@
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
 import { angleBetween, reach, RUNS, runs } from './move';
-import { HIMSELF, SUNK, UNSEEN } from './gimmick';
+import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
 import { clearWalk, open } from './path';
 import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
@@ -240,7 +240,7 @@ export class SurvivorBrain implements Brain {
     if (now !== this.guise) {
       // Nobody is fooled who watched him do it.
       const watched = (!!this.threat && this.now - this.threat.seen < 1.2) || this.bots.sees(this.p, k, 20, 0.9);
-      this.onto = watched ? this.now + (now === UNSEEN ? 6 : 20) : 0;
+      this.onto = watched ? this.now + (now === UNSEEN ? WATCHED : 20) : 0;
       this.doubt = 0;
       this.guise = now;
     }

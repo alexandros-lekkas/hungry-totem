@@ -7,7 +7,7 @@ import {
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
 import { type Deed } from './settings';
-import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, masked } from './sim/gimmick';
+import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
@@ -59,6 +59,9 @@ const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost
 const SHOWN = 7;
 const LESSONS = ['move', 'run', 'map', 'throw', 'heavy'] as const;
 type Lesson = (typeof LESSONS)[number];
+
+/** Their eyes are a moment behind his. */
+const SURE = 0.5;
 
 export class Hud {
   /** Where a point in the world is on screen, in CSS pixels. Set by whoever has the camera. */
@@ -138,6 +141,8 @@ export class Hud {
   private fresh?: Who;
   private telling = false;
   private callUntil = 0;
+  /** Since when he stands hidden among the plants, on the match's clock. */
+  private lurkFrom = -1;
   private turned = -9;
 
   constructor() {
@@ -162,6 +167,7 @@ export class Hud {
     this.fresh = !plain && firstTime(who) ? who : undefined;
     this.telling = false;
     this.callUntil = 0;
+    this.lurkFrom = -1;
     this.set('mine', this.fresh ? canRow(this.fresh, this.touch) : '');
     this.set('as', '');
     $('card').dataset.art = me.role === 'killer' ? killer : me.role;
@@ -528,11 +534,15 @@ export class Hud {
     if (ready && this.fresh && !this.callUntil) this.callUntil = time + 2.5;
     $('hud').classList.toggle('calling', time < this.callUntil);
 
+    // Whoever watched him go in still knows for a while. It says so every time, seen or not: that somebody is near is not for a sign to tell.
+    if (p.guise !== UNSEEN) this.lurkFrom = -1;
+    else if (this.lurkFrom < 0) this.lurkFrom = world.time;
+    const settled = world.time - this.lurkFrom >= WATCHED + SURE;
     const key = (k: Deed) => (this.touch ? '' : capFor(k));
     const twin = worn ? world.players.find((q) => q !== p && face(q.look) === face(p.guise!)) : undefined;
     // The corner, or on a phone the button, has the face already.
     const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
-      : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>Unseen<small>while you stand still</small></div>`
+      : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Unseen<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`
       : p.guise === SUNK ? `<i>${pic('sea')}</i><div>Unseen<small>while you swim</small></div>` : '';
     this.set('as', alive ? as : '');
   }
