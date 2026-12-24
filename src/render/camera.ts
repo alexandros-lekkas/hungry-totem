@@ -313,6 +313,51 @@ export class Eye {
   private knock = 0;
   private bend = 0;
 
+  /** Thrown over: how far your head has gone with it. x is down, y towards your left shoulder. */
+  private reel = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** To which side it went, and whether you lay a frame ago. */
+  private lies = 0;
+  private lay = false;
+  private falls = 0;
+  /** Coming up from the ground, which takes longer than getting up from a slide. */
+  private rises = false;
+
+  /** A blow takes your head along, the ground stops it, and you come up slowly. */
+  private tumble(p: Player, yaw: number, fresh: boolean, dt: number): void {
+    const { reel } = this;
+    const flies = p.limp > 0;
+    const sway = swaying() ? 1 : 0.25;
+    if (flies && !this.lay) {
+      const v = max(1, hypot(p.vx, p.vz));
+      const [on, side] = [(p.vx * sin(yaw) + p.vz * cos(yaw)) / v, (p.vx * cos(yaw) - p.vz * sin(yaw)) / v];
+      this.lies = (side > 0 ? 1 : -1) * (0.2 + 0.16 * abs(side)) * sway;
+      // Thrown back you see the sky, thrown on your face the ground.
+      reel.vx += clamp(on * 7.5, -5.5, 7) * sway;
+      reel.vy += this.lies * 18;
+    }
+    // Down with a thud.
+    if (flies && this.falls < -2.5 && p.vy > -1) {
+      this.sink = max(this.sink, 0) + min(1.4, -this.falls * 0.14) * sway;
+      reel.vy += this.lies * 4;
+      reel.vx += 0.5 * sway;
+    }
+    this.falls = flies ? p.vy : 0;
+    // Hands on the ground, then the knees: you look down once on the way up.
+    if (this.lay && !flies && p.status === 'up') reel.vx += 2 * sway;
+    if (flies || p.status === 'down') this.rises = true;
+    else if (this.high > 1.35) this.rises = false;
+    this.lay = flies;
+    if (fresh) reel.x = reel.y = reel.vx = reel.vy = 0;
+    // The horizon is level again within half a second, or people get sick.
+    for (let left = dt; left > 1e-5; left -= 1 / 120) {
+      const h = min(left, 1 / 120);
+      reel.vx += (-reel.x * 90 - reel.vx * 16) * h;
+      reel.vy += (-reel.y * 90 - reel.vy * 16) * h;
+      reel.x += reel.vx * h;
+      reel.y += reel.vy * h;
+    }
+  }
+
   /** Through your own eyes: your body is not there, only what you hold. */
   get inside(): boolean {
     return this.back < 0.25;
@@ -341,8 +386,8 @@ export class Eye {
   /** `body` is your own, whose feet and fists move your view. `dip`: how far a dive takes your eyes under. */
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
-    // Tumbling and hiding are easier to follow from outside.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || p.limp > 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
+    // Hiding is easier to follow from outside. A blow is not: your eyes stay in your head.
+    const outside = still || !pose.first || !p || p.hiding >= 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.
@@ -1247,13 +1292,17 @@ export class Eye {
 
   private own(world: World, p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, big: boolean, fresh: boolean, dt: number, time: number): THREE.Vector3 {
     const sway = swaying();
-    const low = p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
-    const high = low ? 0.5 : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : big ? 2.3 - 2.05 * sunk(p.under ?? 0) : 1.5;
-    this.high = fresh ? high : this.high + (high - this.high) * ease(12, dt);
+    const thrown = p.limp > 0;
+    const turns = thrown !== this.lay;
+    this.tumble(p, pose.yaw, fresh, dt);
+    const low = thrown || p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
+    const high = low ? (thrown ? (big ? 0.6 : 0.42) : 0.5) : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : big ? 2.3 - 2.05 * sunk(p.under ?? 0) : 1.5;
+    this.high = fresh ? high : this.high + (high - this.high) * ease(thrown ? 7 : this.rises ? 5 : 12, dt);
     // Stairs lift you in steps, and your eyes glide after. A slope takes them along at once.
     const rose = p.y - this.lastY;
     this.lastY = p.y;
-    const most = p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
+    // Lying down or getting up moves your feet, not your eyes.
+    const most = turns ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
     if (!fresh) this.step += clamp(rose, -most, most) - rose;
     this.step = fresh ? 0 : clamp(this.step * exp(-13 * dt), -0.8, 0.8);
 
@@ -1409,8 +1458,8 @@ export class Eye {
     if (this.apart) tilt += (this.level - tilt) * 0.93 * smooth(this.square) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - (sway ? this.bend : 0) - this.stoop * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
-      (this.lean + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
+    TURN.set(-tilt - (sway ? this.bend : 0) - (this.stoop + this.reel.x) * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
+      (this.lean + this.reel.y + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }
 }
