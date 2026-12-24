@@ -1,69 +1,56 @@
 /** The map: ink and watercolour on an old sheet of paper. */
 import { mapSign, signAt } from './map-icons';
+import { FINE, colourPaper, type Ground } from './paper';
 import { spotOf } from './sim/twists/rowboat';
 import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
-import { BOAT, DECOR, DOCK, EDGE, PLACES, ROADS, clamp, dist, landHeight, noise, pavedAt, smooth, type Place, type Vec2 } from './sim/island';
+import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, PLACES, ROADS, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
 
 /** How far the small map shows, in metres. */
 const NEAR = 90;
-/** Picture points per metre of the painted island. */
-const FINE = 2;
 /** The sheet ends this far from the middle. */
 const sheet = () => EDGE - 24;
 const INK = '#38261d';
 const RED = '#b8281d';
 
-/** Mixes into `a`: this runs millions of times. */
-const mix = (a: number[], b: number[], t: number) => {
-  for (let i = 0; i < 3; i++) a[i] += (b[i] - a[i]) * t;
-};
-const ramp = (v: number, from: number, to: number) => smooth(clamp((v - from) / (to - from), 0, 1));
+let painter: Worker | undefined;
+/** Asks another thread for the bare paper. */
+function askPaper(ground: Ground): { data?: Uint8ClampedArray<ArrayBuffer>; failed?: boolean } {
+  const answer: ReturnType<typeof askPaper> = {};
+  // One left over from a match that is gone would answer for the wrong island.
+  painter?.terminate();
+  try {
+    const own = painter = new Worker(new URL('./paper.worker.ts', import.meta.url), { type: 'module', name: 'paper' });
+    own.onmessage = ({ data }: MessageEvent<Uint8ClampedArray<ArrayBuffer>>) => (answer.data = data, own.terminate());
+    own.onerror = () => (answer.failed = true, own.terminate());
+    own.postMessage(ground);
+    // One that never says a word: the page paints it itself.
+    setTimeout(() => answer.data || (answer.failed = true, own.terminate()), 8000);
+  } catch {
+    answer.failed = true;
+  }
+  return answer;
+}
 
-/** Paints in small steps, so nobody has to wait for it: stop whenever a frame has had enough. */
-export function* paintIsland(): Generator<undefined, HTMLCanvasElement> {
+/** Paints in small steps, so nobody has to wait for it: stop whenever a frame has had enough, or at once when it says 'wait'. */
+export function* paintIsland(): Generator<'wait' | undefined, HTMLCanvasElement> {
   const size = Math.ceil(EDGE * 2 * FINE);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   // Painted once, so keep it out of graphics memory, which a driver reset wipes.
   const c = canvas.getContext('2d', { willReadFrequently: true })!;
-  const image = c.createImageData(size, size);
-  const [paper, stain, wash, sea, ink] = [[217, 196, 152], [190, 160, 112], [150, 152, 98], [142, 163, 158], [70, 47, 35]];
-  const color = [0, 0, 0];
-  const heights = new Float32Array(size * size);
-  const back = Math.round(1.5 * FINE) * (size + 1);
-  for (let i = 0; i < size * size; i++) {
-    if (i % (size * 4) === 0) yield;
-    heights[i] = landHeight((i % size) / FINE - EDGE, Math.floor(i / size) / FINE - EDGE);
-    const x = (i % size) / FINE - EDGE;
-    const z = Math.floor(i / size) / FINE - EDGE;
-    const h = heights[i];
-    const cloud = noise(x / 21 + 90, z / 21 + 40);
-    color[0] = paper[0];
-    color[1] = paper[1];
-    color[2] = paper[2];
-    mix(color, stain, cloud * 0.55);
-    if (h < 0) {
-      // Blue by the shore, fading out to bare paper, with rings of waves.
-      mix(color, sea, 0.8 * ramp(h, -5.5, -0.2) + 0.12);
-      for (const [deep, strong] of [[-0.75, 0.5], [-1.5, 0.32], [-2.4, 0.18]]) mix(color, ink, strong * clamp(1 - Math.abs(h - deep + (cloud - 0.5) * 0.35) / 0.11, 0, 1));
-    } else {
-      const slope = h - (heights[i - back] ?? h);
-      mix(color, wash, ramp(h, 1.2, 2.2) * (0.5 + cloud * 0.35));
-      mix(color, slope < 0 ? ink : LAND_LIGHT, clamp(Math.abs(slope) * 0.32, 0, 0.42));
-    }
-    // The shore itself is one firm line.
-    mix(color, ink, 0.95 * clamp(1.5 - Math.abs(h) / 0.1, 0, 1));
-    image.data[i * 4] = color[0];
-    image.data[i * 4 + 1] = color[1];
-    image.data[i * 4 + 2] = color[2];
-    image.data[i * 4 + 3] = 255;
-  }
+  const ground: Ground = { edge: EDGE, grid: GRID, heights: HEIGHTS };
+  const answer = askPaper(ground);
+  while (!answer.data && !answer.failed) yield 'wait';
+  const image = new ImageData(answer.data ?? (yield* colourPaper(ground)), size, size);
   yield;
   c.putImageData(image, 0, 0);
   yield;
   c.scale(FINE, FINE);
   c.translate(EDGE, EDGE);
   c.lineJoin = c.lineCap = 'round';
+  // The browser puts strokes off until somebody looks, and would do them all in the picture that first shows the map.
+  const dry = () => c.getImageData(0, 0, 1, 1);
+  let wet = 0;
   for (const [wide, color] of [[4.1, '#6b4e39'], [2.9, '#ead8ae']] as const) {
     c.lineWidth = wide;
     c.strokeStyle = color;
@@ -75,6 +62,9 @@ export function* paintIsland(): Generator<undefined, HTMLCanvasElement> {
       const goal = PLACES.find((p) => p !== DOCK && dist(p, last) < p.flat + 10);
       if (goal) c.lineTo(goal.x, goal.z);
       c.stroke();
+      if (++wet % 3) continue;
+      dry();
+      yield;
     }
   }
   yield;
@@ -98,10 +88,13 @@ export function* paintIsland(): Generator<undefined, HTMLCanvasElement> {
     shade.addColorStop(1, '#66733d00');
     c.fillStyle = shade;
     c.fillRect(o.x - 13, o.z - 13, 26, 26);
+    if (++wet % 6) continue;
+    dry();
+    yield;
   }
+  dry();
   return canvas;
 }
-const LAND_LIGHT = [238, 224, 184];
 
 /** A torn outline, the same every time. */
 function torn(half: number, big: boolean): Path2D {

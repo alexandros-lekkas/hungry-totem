@@ -249,6 +249,7 @@ export class Hud {
     this.painter ??= paintIsland();
     for (const from = performance.now(); performance.now() - from < ($('card').hidden ? 12 : 5);) {
       const step = this.painter.next();
+      if (step.value === 'wait') return;
       if (!step.done) continue;
       this.island = step.value;
       return;
@@ -262,7 +263,8 @@ export class Hud {
     const showing = world.phase !== 'reveal' && ready;
     hide($('card'), showing);
     this.frame++;
-    if (!this.island && this.frame > 4) this.paint();
+    const painting = !this.island && this.frame > 4;
+    if (painting) this.paint();
     if (!showing) {
       // Said behind the card: it is still to be read.
       if (this.tipUntil) [this.tipUntil, this.tipLast] = [this.tipUntil + dt, this.tipLast + dt];
@@ -336,7 +338,7 @@ export class Hud {
     hide($('atlas'), !big);
     hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
-    if (this.island && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
+    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
   }
 
   /** Only what moves with the picture: the signs over places and people. */

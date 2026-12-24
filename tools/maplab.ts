@@ -15,7 +15,10 @@ for (const n of (q.get('islands') ?? '7,11,23,42').split(',').map(Number)) {
   const paint = performance.now();
   const painter = paintIsland();
   let step = painter.next();
-  while (!step.done) step = painter.next();
+  while (!step.done) {
+    if (step.value === 'wait') await wait(4);
+    step = painter.next();
+  }
   const island = step.value;
   const painted = performance.now() - paint;
   const inland = PLACES.filter((p) => dist(p, BOAT) > 40);
