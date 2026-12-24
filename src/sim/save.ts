@@ -62,7 +62,9 @@ export function saveGame(game: Game): Saved {
     parts[name] = {};
     for (const [key, v] of Object.entries(machine)) if (typeof v !== 'function' && !(v instanceof Physics)) parts[name][key] = put(v);
   }
-  return { map: game.world.map, size: game.world.size, parts, table, bodies: game.physics.where() };
+  // To a tenth of a millimetre. Whole, these numbers were a third of everything, and hardly pack.
+  const bodies = game.physics.where().map((row) => row.map((v) => Math.round(v * 1e4) / 1e4));
+  return { map: game.world.map, size: game.world.size, parts, table, bodies };
 }
 
 /** The same sort of thing as a new match has there: rules that find another would throw at every step. Where a new match has nothing yet, anything goes. */

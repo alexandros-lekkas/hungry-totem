@@ -17,6 +17,7 @@ import { physicsHere, physicsReady } from '../sim/physics';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
 import { nth, plain } from '../safe';
+import { Parts, cut, type Part } from './parts';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
 
 export interface Member {
@@ -35,9 +36,9 @@ type FromHost =
   | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number] }
   /** My share of the key to the sealed match, and who takes over when I am gone, first come first. */
   | { t: 'heir'; id: string; need: number; share: Share; heirs: string[] }
-  | { t: 'sealed'; id: string; data: string }
+  | { t: 'sealed'; id: string } & Part
   /** The host leaves, and the match is yours from now on. */
-  | { t: 'yours'; data: string }
+  | { t: 'yours' } & Part
   /** Somebody waves in the room or on the results: which member, and what. */
   | { t: 'emote'; who: number; emote: number }
   | { t: 'start'; match: number; seat: number; info: Info }
@@ -123,12 +124,14 @@ const LOOK_TIME = 8000;
 /** Friends are here and none of them hosts: then nobody does. */
 const LOOK_SHORT = 3000;
 const SEALS = 3;
-/** Messages longer than this do not arrive (link.ts). */
-const MOST_SEALED = 31000;
 /** How often whoever hosts writes the match down. */
 const KEEP_EVERY = 2000;
 /** And gives it, sealed, to a few guests: every second time. */
 const SEAL_EVERY = 3500;
+/** A big match goes less often, so that each of them gets no more characters than this in a millisecond. */
+const SEAL_RATE = 8;
+/** Its parts go one after the other, or the picture of all the others would wait behind them. */
+const PART_EVERY = 150;
 /** A host who is back waits this long at most for the others. */
 const GATHER = 7000;
 const WHY = {
@@ -693,9 +696,13 @@ export class Lobby {
   /** What was sealed last, and with whom. */
   private trust?: { id: string; key: Uint8Array; who: string };
   private sealedAt = 0;
+  private sealedSize = 0;
   private heirs: string[] = [];
   private pieces: { id: string; need: number; shares: Map<string, Share> }[] = [];
   private sealed?: { id: string; data: string };
+  /** What is still on its way to me. Until it is whole the one before counts. */
+  private coming = new Parts();
+  private mine = new Parts();
   private successor = 0;
 
   /** Those who can take over: in the match, and those from its start first. Once it is over everybody can. */
@@ -718,13 +725,20 @@ export class Lobby {
       split(key, list.length, need).forEach((share, i) => this.tell(list[i], { t: 'heir', id: this.trust!.id, need, share, heirs: list }));
     }
     // Much bigger than anything else that is sent, so not as often as for myself.
-    else if (performance.now() - this.sealedAt < SEAL_EVERY) return;
+    else if (performance.now() - this.sealedAt < Math.max(SEAL_EVERY, this.sealedSize / SEAL_RATE)) return;
     this.sealedAt = performance.now();
     const { id, key } = this.trust;
     const data = await seal(pack, key);
     if (this.closed || this.trust?.id !== id) return;
-    if (data.length > MOST_SEALED) return console.warn('The match is too big to hand over.', data.length);
-    for (const peer of list.slice(0, SEALS)) this.tell(peer, { t: 'sealed', id, data });
+    this.sealedSize = data.length;
+    const parts = cut(data);
+    if (!parts) return console.warn('The match is too big to hand over.', data.length);
+    for (const part of parts) {
+      for (const peer of list.slice(0, SEALS)) if (this.guests.has(peer)) this.tell(peer, { t: 'sealed', id, ...part });
+      if (part.part + 1 < part.of) await new Promise((next) => setTimeout(next, PART_EVERY));
+      // Something newer is on its way, or I have gone.
+      if (this.closed || this.trust?.id !== id) return;
+    }
   }
 
   /** Whoever hosts leaves on purpose. The next one gets everything at once. This closes the lobby, unless there is nobody to take it: then false. */
@@ -736,8 +750,9 @@ export class Lobby {
     if (!this.hosting || !pack || !heir) return false;
     if (this.host) this.host.paused = true;
     const data = base64(await squeeze(pack));
-    if (this.closed || !this.guests.has(heir) || data.length > MOST_SEALED) return false;
-    this.tell(heir, { t: 'yours', data });
+    const parts = cut(data);
+    if (this.closed || !this.guests.has(heir) || !parts) return false;
+    for (const part of parts) this.tell(heir, { t: 'yours', ...part });
     for (const peer of rest) this.tell(peer, { t: 'bye', heir: true });
     // Nothing I still say or keep counts from here.
     this.closed = true;
@@ -746,7 +761,8 @@ export class Lobby {
     this.host?.end();
     this.on.keep?.(undefined);
     this.on.moved?.(false);
-    await new Promise((done) => setTimeout(done, 400));
+    // Closing the line loses what is still on its way.
+    await new Promise((done) => setTimeout(done, 400 + 200 * (parts.length - 1)));
     this.link.close();
     return true;
   }
@@ -823,6 +839,8 @@ export class Lobby {
     this.hostPeer = this.proved = this.rival = '';
     this.guest = this.opening = this.sealed = undefined;
     this.pieces = [];
+    this.coming.clear();
+    this.mine.clear();
     this.stopAlone();
     this.me = 0;
     // The others are on the line already. Finding them again would take seconds.
@@ -1147,8 +1165,9 @@ export class Lobby {
       if (message.heir !== true) this.succeed(performance.now());
       return;
     }
-    if (message.t === 'yours' && this.hostPeer && typeof message.data === 'string') {
-      const { data } = message;
+    if (message.t === 'yours' && this.hostPeer) {
+      const data = this.mine.add(message);
+      if (data === undefined) return;
       this.proved = '';
       this.lostHost();
       void unsqueeze(unbase64(data)).then(async (pack) => { await physicsReady; if (!this.closed && !this.hosting && !this.hostPeer) this.become(pack, 1); }, () => undefined);
@@ -1160,7 +1179,10 @@ export class Lobby {
       this.myPlace = message.share.x - 1;
       this.pieces = [...this.pieces, { id: message.id, need: Math.max(2, Math.min(MAX_PLAYERS, Math.trunc(message.need)) || 2), shares: new Map([['', cleanShare(message.share)!]]) }].slice(-2);
     }
-    if (message.t === 'sealed' && this.hostPeer && typeof message.data === 'string' && typeof message.id === 'string') this.sealed = { id: message.id, data: message.data };
+    if (message.t === 'sealed' && this.hostPeer && typeof message.id === 'string') {
+      const data = this.coming.add(message);
+      if (data !== undefined) this.sealed = { id: message.id, data };
+    }
     if (message.t === 'twin') {
       // The first time it can be a late word of my own page from before a reload. Then the place is mine, and I ask again.
       if (++this.twins > 1) this.key = newKey(this.code);

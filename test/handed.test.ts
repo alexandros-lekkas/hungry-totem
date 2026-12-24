@@ -1,6 +1,7 @@
 /** The match a leaving host hands to a friend. It may be anything, and the friend's page has to run it. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { base64, squeeze, unbase64, unsqueeze } from '../src/net/heir';
+import { cut } from '../src/net/parts';
 import { HostSession } from '../src/net/session';
 import { isHonest } from '../src/net/wire';
 import { Game, idleInput } from '../src/sim/game';
@@ -72,7 +73,7 @@ describe('a friend who is handed nonsense', () => {
     const data = base64(await squeeze(JSON.stringify(pack)));
     expect(await unsqueeze(unbase64(data))).toContain('"vaults":5');
     // What handOver does, with another pack.
-    (host.lobby as unknown as { tell(peer: string, message: object): void }).tell('Ann', { t: 'yours', data });
+    for (const part of cut(data)!) (host.lobby as unknown as { tell(peer: string, message: object): void }).tell('Ann', { t: 'yours', ...part });
     host.lobby.close('', true);
     host.session = undefined;
     for (let i = 0; i < 60; i++) { run([ann, bob], 0.1); await new Promise((done) => void real(done, 4)); }

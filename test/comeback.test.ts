@@ -1,6 +1,7 @@
 /** Leaving and coming back, on the fake line: guests, the killer and the host. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join, unseal } from '../src/net/heir';
+import { Parts } from '../src/net/parts';
 import { Lobby, type LobbyEvents, type Member } from '../src/net/lobby';
 import { GuestSession, HostSession, type Session } from '../src/net/session';
 import { MOST_INPUTS, writeKeys, type PackedInput } from '../src/net/wire';
@@ -271,9 +272,10 @@ describe('the match moves to a friend', () => {
     await sealed();
     host.session = undefined;
     const took = await flow(g, 10, () => g.every((b) => b.session && !b.lobby.awaited) && g.some((b) => b.session instanceof HostSession) && g.some((b) => b.session instanceof GuestSession));
-    expect(await over).toBe(true);
     expect(took).toBeLessThanOrEqual(3);
+    // The line closes a little later: longer, the more parts the match went in.
     await flow(g, 1);
+    expect(await over).toBe(true);
     const heir = together(g, seats, roles);
     expect(heir.session!.world.time).toBeGreaterThan(time + 0.5);
     expect(heir.lobby.away).toEqual([0]);
@@ -378,10 +380,11 @@ describe('the match moves to a friend', () => {
     const { net, all, g } = match(4);
     await flow(all, 5);
     const sent = net.log.filter((m) => m.sure).map((m) => ({ ...m, message: m.message as any }));
-    const seals = sent.filter((m) => m.message.t === 'sealed');
-    console.log('sealed match', Math.max(...seals.map((m) => m.message.data.length)), 'bytes');
-    expect(seals.length).toBeGreaterThan(2);
-    expect(Math.max(...seals.map((m) => m.message.data.length))).toBeLessThan(28000);
+    // One of the friends who get it, put together again from its parts.
+    const parts = new Parts();
+    const seals = sent.filter((m) => m.message.t === 'sealed' && m.to === sent.find((o) => o.message.t === 'sealed')!.to)
+      .flatMap((m) => { const data = parts.add(m.message); return data === undefined ? [] : [{ message: { id: m.message.id as string, data } }]; });
+    expect(seals.length).toBeGreaterThan(0);
     const shares = sent.filter((m) => m.message.t === 'heir' && m.message.id === seals.at(-1)!.message.id);
     expect(shares.length).toBe(4);
     expect(shares[0].message.need).toBe(3);

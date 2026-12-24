@@ -104,7 +104,8 @@ export class Musket {
 
   /** Once a tick, after everybody has moved. */
   step(w: World): void {
-    this.trail.push(w.players.flatMap((p) => [p.x, p.y, p.z]));
+    // To the millimetre: it is part of every saved match.
+    this.trail.push(w.players.flatMap((p) => [p.x, p.y, p.z].map((v) => Math.round(v * 1000) / 1000)));
     if (this.trail.length > LATE + 1) this.trail.shift();
   }
 

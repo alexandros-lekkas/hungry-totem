@@ -103,6 +103,11 @@ async function leave(b: Tab, rest: Tab[]): Promise<void> {
   const taken = b.lobby.handOver();
   for (let i = 0; i < 20; i++) await breathe();
   await flow(rest, 0.5);
+  // A bigger match goes in more parts, and the line closes later.
+  let over = false;
+  void taken.then(() => { over = true; });
+  await breathe();
+  while (!over) await flow(rest, 0.25);
   if (!(await taken)) b.lobby.close();
   b.session = undefined;
 }

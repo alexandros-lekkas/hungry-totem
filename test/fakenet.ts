@@ -95,6 +95,8 @@ export class FakeNet {
     return {
       tell: (peer, message) => {
         const text = JSON.stringify(message);
+        // link.ts takes nothing longer than this, and says nothing about it.
+        if (text.length > 32768) return;
         this.carry(id, peer, room, JSON.parse(text), true, text.length, (to) => to.told(id, JSON.parse(text)));
       },
       toss: (peer, message) => {

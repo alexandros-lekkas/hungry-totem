@@ -694,8 +694,11 @@ export class Story {
   private said = new Map<string, number>();
   /** When it last told somebody anything about a part, true or not. */
   private toldAt = new Map<string, number>();
-  /** Lines from the last matches in this browser, kept for when nothing else is left. */
-  private stale = memory();
+  /**
+   * Lines from the last matches in this browser, kept for when nothing else is left. With `#` it stays out of a saved match
+   * (save.ts): whoever loads one has a memory of their own, and an evening's worth of lines made it too big to hand over.
+   */
+  readonly #stale = memory();
   private temptAt = 75;
   /** Whom it will soon tell what it wants. */
   private owes = new Map<number, number>();
@@ -732,7 +735,7 @@ export class Story {
 
   /** How many matches ago this browser last heard it, whoever and whatever it was about. */
   private age(line: string): number {
-    return Math.min(this.stale.get(line) ?? 99, this.stale.get(this.shape(line)) ?? 99);
+    return Math.min(this.#stale.get(line) ?? 99, this.#stale.get(this.shape(line)) ?? 99);
   }
 
   /** A line without its names and numbers. */
@@ -1472,7 +1475,7 @@ export class Story {
     const choose = (options: [string, unknown, string][]): string => {
       const open = options.filter(([kind, ok]) => ok && !taken.has(kind));
       // Rather a smaller truth than the joke of the last matches again.
-      const [kind, , line] = open.slice(0, -1).find(([kind, , line]) => this.age(line) > 3 && (this.stale.get(`#${kind}`) ?? 9) > 1) ?? open[0] ?? options.at(-1)!;
+      const [kind, , line] = open.slice(0, -1).find(([kind, , line]) => this.age(line) > 3 && (this.#stale.get(`#${kind}`) ?? 9) > 1) ?? open[0] ?? options.at(-1)!;
       taken.add(kind);
       this.used.add(this.shape(line)).add(`#${kind}`);
       return line;
