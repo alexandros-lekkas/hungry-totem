@@ -164,6 +164,13 @@ it('keeps only known fields, cut, without a room code or anything that steers a 
   expect(clean([{ t: 'x', kind: 'speed', fps: Infinity, draw: { calls: 5, evil: 1 }, phase: 'play' }, { kind: '__proto__' }, { kind: 'constructor' }, ...Array(600).fill(line)])).toHaveLength(398);
   expect(clean([{ kind: 'speed', fps: Infinity, draw: { calls: 5, evil: 1 } }])[0]).toEqual({ t: 0, kind: 'speed', draw: { calls: 5 } });
 });
+it('keeps no address that an error quotes, and leaves the rest of it alone', () => {
+  const said = (v) => clean([{ kind: 'console-warn', text: v, stack: v }]).flatMap((l) => [l.text, l.stack]);
+  for (const ip of ['203.0.113.77', '2001:db8:12:34::9', '2001:DB8::1', '2001:db8:1:2:3:4:5:6']) expect(said(`relay failure from wss://relay.example - rate-limited: ${ip} slow down`)).toEqual(Array(2).fill('relay failure from wss://relay.example - rate-limited: (address) slow down'));
+  expect(said(`${'x'.repeat(390)} 203.0.113.77`)[0]).not.toMatch(/203/);
+  for (const fine of ['at f (https://game.example/assets/index-a1b2.js:12:3456)', 'at 12:30:11 version 1.2.3', 'std::a::b']) expect(said(fine)).toEqual([fine, fine]);
+  expect(clean([{ kind: 'device', browser: 'Chrome/143.0.0.0' }])[0].browser).toBe('Chrome/143.0.0.0');
+});
 
 /** public/playlog.js in a page that is only pretended. `answer`: what the server does. */
 const page = (answer, more = {}) => {

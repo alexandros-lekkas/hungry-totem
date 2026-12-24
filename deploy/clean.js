@@ -17,7 +17,10 @@ const parts = (fields) => (v) => {
 const word = text(24);
 const only = (form) => (v) => (typeof v === 'string' && form.test(v) ? v : undefined);
 const code = only(/^[a-z0-9]{1,16}$/), hex = only(/^[0-9a-f]{1,1024}$/);
-const fault = { text: text(400), where: text(120), stack: text(900) };
+/** Errors quote others: a relay that refuses somebody may say their address. */
+const ADDRESS = /\b\d{1,3}(?:\.\d{1,3}){3}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}(?![\w:])/gi;
+const quoted = (most) => (v) => text(most * 2)(v)?.replace(ADDRESS, '(address)').slice(0, most);
+const fault = { text: quoted(400), where: text(120), stack: quoted(900) };
 const KINDS = {
   device: { browser: text(300), cores: number, memory: number, screen: numbers(3), window: numbers(2), touch: number, card: text(160) },
   error: fault, 'console-error': fault, 'console-warn': fault,
