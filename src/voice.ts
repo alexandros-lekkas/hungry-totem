@@ -391,7 +391,11 @@ export class Voice {
   /** Nothing leaves this browser: muted, or the key to talk is not down. */
   private get shut(): boolean { return settings.push ? !this.pressing : this.muted; }
   private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
-    if (meant(e) !== 'KeyT') return;
+    if (meant(e) !== 'KeyT') {
+      // M is the map. In the film there is none, and it mutes. It never opens anything.
+      if (down && 'code' in e && e.code === 'KeyM' && this.told && this.room && this.on && !settings.push && !this.muted) this.mute(true);
+      return;
+    }
     // Letting go always counts, or the microphone would be open when the room or the headphones are back.
     if (!down) this.talk(false);
     if (!this.room) return;
@@ -759,7 +763,18 @@ export class Voice {
     const company = this.on && [...this.friends.values()].some((f) => f.known && f.says.on && !f.silenced);
     this.dip(aside(loudest, company));
     this.sign(playing ? session : undefined);
+    this.stayOut(talkers.size > 0, now);
     if (slow) this.show();
+  }
+
+  private spoke = -Infinity;
+  /** The end of the match is being told, in the show or in the film. */
+  private get told(): boolean { return ['reeling', 'showing'].some((c) => document.body.classList.contains(c)); }
+  /** There the badge is small and out of the way (voice.css) until somebody speaks, and a breath longer: it does not blink between two words. Whoever has to hold it to talk keeps it as it is. */
+  private stayOut(speaks: boolean, now: number): void {
+    if (speaks) this.spoke = now;
+    const there = String(now - this.spoke < 1500 || (settings.push && document.body.classList.contains('fingers')));
+    if (this.badge.dataset.there !== there) this.badge.dataset.there = there;
   }
 
   private dip(want: number): void {

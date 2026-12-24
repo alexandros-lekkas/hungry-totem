@@ -10,6 +10,11 @@
 @media (max-width: 700px) { body:not(.fingers):has(#mic:not([hidden])) #top { right: calc(var(--right) + 62px); } }
 #mic.muted { background: var(--ui-blood, #dc5444); color: #fff; --cross: #fff; }
 #mic.waits { opacity: 0.6; }
+/* In the film and the show it stands in the empty corner, small until somebody speaks (voice.ts), and still large enough for a finger. Nothing is there for whoever cannot be heard and did not mute. */
+body:is(.reeling, .showing) #mic#mic { z-index: 7; top: calc(max(8px, env(safe-area-inset-top)) + 16px); right: auto; bottom: auto; left: max(16px, env(safe-area-inset-left)); transform-origin: 0 0; }
+body:is(.reeling, .showing) #mic:not([data-there=true]) { scale: 0.6; opacity: 0.75; }
+body:is(.reeling, .showing) #mic:not([data-there=true])::after { content: ''; position: absolute; inset: -14px; }
+body:is(.reeling, .showing) #mic:is(.off, .deaf, .waits, .asks):not([data-there=true]) { visibility: hidden; }
 /* The browser asks whether we may. */
 #mic.asks, .voice[data-mic=ask] .ui-icon { animation: mic-asks 0.9s ease-in-out infinite alternate; }
 /* Off or blocked is red, in the room as in the match. */
