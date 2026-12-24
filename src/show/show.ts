@@ -164,9 +164,7 @@ export class ShowTime {
       const film = beat.kind === 'reveal' ? show.reveal!.film : beat.kind === 'award' ? show.awards[beat.i].film : undefined;
       for (const i of this.cast(beat, show)) {
         if (this.bodies.has(i)) continue;
-        // Without a body only the words are there.
-        const body = spared('a body', () => new Person(makeBody(lookKey(world.players[i], world.killerLook), FINE), world.players[i].role === 'killer'));
-        if (body) this.bodies.set(i, body);
+        this.body(i);
         await breathe();
         if (!alive()) return;
       }
@@ -179,6 +177,14 @@ export class ShowTime {
       if (!alive()) return;
       if (piece) this.films.set(n, piece);
     }
+  }
+
+  /** Without a body only the words are there. */
+  private body(i: number): Person | undefined {
+    const { players, killerLook } = this.session.world, q = players[i];
+    const body = this.bodies.get(i) ?? (q && spared('a body', () => new Person(makeBody(lookKey(q, killerLook), FINE), q.role === 'killer')));
+    if (body) this.bodies.set(i, body);
+    return body;
   }
 
   private cast(beat: Beat, show: Show): number[] {
@@ -319,7 +325,8 @@ export class ShowTime {
 
   private star(i: number, place: Place, how: 'award' | 'sly' | 'caught' | 'sold', does = 0): void {
     const { world } = this.session;
-    const person = this.bodies.get(i);
+    // On a slow computer the films before it are still being cut: then now, or the card names somebody who is not there.
+    const person = this.body(i);
     const q = world.players[i];
     if (!person || !q) return;
     const p: Player = { ...q, q: [...q.q] as Player['q'], x: 0, y: 0, z: 0, yaw: place.turn, aim: place.turn, vx: 0, vy: 0, vz: 0, speed: 0, status: 'up', limp: 0, stun: 0, hiding: -1, heldBy: -1, carry: -1, grip: -1, windup: 0, hold: 0, snared: 0,
