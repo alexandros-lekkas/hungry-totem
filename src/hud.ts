@@ -342,7 +342,7 @@ export class Hud {
     if (this.telling) this.hintRest = Math.max(this.hintRest, time + 2);
     // First only the goal, large, in the middle. The totem and the rest wait their turn.
     const since = time - this.playFrom;
-    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !$('prompt').firstElementChild && !world.players.some((q) => q.status === 'down') && since < 4;
+    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !world.players.some((q) => q.status === 'down') && since < 4;
     hud.classList.toggle('opening', opening);
     // Chased, only what saves you is on screen. Words wait until it is over.
     const killer = p.role === 'killer' ? undefined : world.players.find((q) => q.role === 'killer');
@@ -483,8 +483,8 @@ export class Hud {
       return `<div class="slot ${state}" role="img" aria-label="${safe(i.kind)}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
     if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
-    // Only when something changes or the boat is close by. The big map has them too.
-    const matters = !ready && dist(p, BOAT) < BOAT_REACH * 2;
+    // Only when something changes or the boat is close by. The big map has them too. In your first match they stay: they are all you know.
+    const matters = !ready && ((!!this.fresh && p.role !== 'killer') || dist(p, BOAT) < BOAT_REACH * 2);
     $('goal').classList.toggle('quiet', p.status !== 'up' || (!matters && time > this.goalUntil));
     $('goal').classList.toggle('gone', world.sailing > 0);
     $('goal').classList.toggle('many', parts.length > 3);
@@ -803,8 +803,8 @@ export class Hud {
       const [w, h] = [innerWidth / 2, innerHeight / 2];
       let [dx, dy] = [x - w, y - h];
       if (behind) [dx, dy] = [-dx, Math.abs(dy) + h * 0.3];
-      // Off to the side it waits on an oval that keeps clear of the corners.
-      const [rx, ry] = [w * (w > h && !this.touch ? 0.86 : w > h ? 0.62 : 0.8), h * (w > h ? 0.64 : 0.46)];
+      // Off to the side it waits on an oval that keeps clear of the corners, and of the row of keys while a new player reads it.
+      const [rx, ry] = [w * (w > h && !this.touch ? 0.86 : w > h ? 0.62 : 0.8), h * (this.telling ? 0.3 : w > h ? 0.64 : 0.46)];
       const out = Math.hypot(dx / rx, dy / ry);
       const edge = behind || out > 1;
       if (edge) [dx, dy] = [dx / out, dy / out];
