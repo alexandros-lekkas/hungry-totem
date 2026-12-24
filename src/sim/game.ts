@@ -296,7 +296,7 @@ export class Game {
   /** Everything anybody says or reads. It watches the world, so nothing here needs words. */
   private story!: Story;
   /** Who threw each prop, and for how long it can still hurt. */
-  private thrown = new Map<number, { by: number; left: number }>();
+  private thrown = new Map<number, { by: number; left: number; /** How it flew a tick ago. */ was?: { x: number; y: number; z: number } }>();
   /** What a ghost has in the air beside it, about to be thrown. */
   private lifts = new Map<number, { by: number; left: number }>();
   /** The same for people. */
@@ -1469,20 +1469,28 @@ export class Game {
       const v = this.physics.propVelocity(n);
       const o = w.props[n];
       const fast = Math.hypot(v.x, v.y, v.z) > 4.5;
+      // It has just bounced off something upright, or off a head. Off a body it does that before its middle comes near, and it is slow by then.
+      // Not a powder keg: he would lie there already, and the blast could not lift him.
+      const was = t.was && o.kind !== 'powderkeg' && Math.hypot(t.was.x, t.was.y, t.was.z) > 4.5 ? t.was : undefined;
+      const [side, head] = was ? [Math.hypot(v.x - was.x, v.z - was.z) > 3, was.y < -4 && v.y - was.y > 3] : [false, false];
+      t.was = { x: v.x, y: v.y, z: v.z };
       const ghost = w.players[t.by]?.status === 'ghost' ? w.players[t.by] : undefined;
-      const hit = fast ? strikers(o).map((at) => this.struck(at, t.by, ghost ? 1 : o.kind === 'log' ? 0.38 : 0.55)).find(Boolean) : undefined;
-      if (hit && ghost) this.haunted(ghost, hit, v.x, v.z);
+      const hit = fast || side ? strikers(o).map((at) => this.struck(at, t.by, ghost ? 1 : (o.kind === 'log' ? 0.38 : 0.55) + (side ? 0.45 : 0))).find(Boolean)
+        : head && !ghost ? this.struck({ ...o, y: o.y - 0.7 }, t.by, 0.45, 1) : undefined;
+      const { x, z } = side ? was! : v;
+      if (hit && ghost) this.haunted(ghost, hit, x, z);
       else if (hit) {
-        this.bonk(hit, v.x, v.z, o.kind === 'ball' ? 0.6 : 2);
+        this.bonk(hit, x, z, o.kind === 'ball' ? 0.6 : 2);
         this.unmask(hit, w.players[t.by]);
       }
       if (hit || t.left <= 0) this.thrown.delete(n);
     }
   }
 
-  private struck(o: Vec2 & { y: number }, thrower: number, size: number): Player | undefined {
+  /** `above`: only from so far over the feet. */
+  private struck(o: Vec2 & { y: number }, thrower: number, size: number, above = -0.3): Player | undefined {
     return this.world.players.find((p) => p.id !== thrower && p.status === 'up' && p.hiding < 0 && p.limp <= 0
-      && dist(p, o) < radiusOf(p) + size && o.y > p.y - 0.3 && o.y < p.y + heightOf(p) + 0.3);
+      && dist(p, o) < radiusOf(p) + size && o.y > p.y + above && o.y < p.y + heightOf(p) + 0.3);
   }
 
   private bonk(p: Player, vx: number, vz: number, heavy: number): void {
