@@ -7,6 +7,7 @@ import {
   saw, shape, sing, specks, strike, string, swell, tone, type Rng, type Vowel, type Wave,
 } from './dsp';
 import { ACTS, whet } from './acts';
+import { THROATS, throatOf } from './throats';
 import { INSTRUMENTS } from './instruments';
 import { NIGHTS } from './nights';
 import {
@@ -58,6 +59,7 @@ export const BANK: Record<string, Recipe> = {
   ...steps,
   ...ACTS,
   ...NIGHTS,
+  ...THROATS,
 
   // --- The body ---
   'boot-squelch': { lufs: -25, takes: 6, near: 8, far: 44, make: (rng) => blend(0.3, [contact('mud', rng, false)], [creak(rng, 0.14, 60, 90, 1.6), 0.02, 0.3]) },
@@ -814,7 +816,7 @@ export function render(name: string, take: number, rng: Rng): Wave {
 }
 
 /** What a sound waits for before it is made: tonight's killer (his voice, his things), or something few nights have. */
-export const only = (name: string): string | undefined => /-(fisherman|clown|hermit)$/.exec(name)?.[1] ?? (NIGHTS[name] ? name.split('-')[0] : undefined);
+export const only = (name: string): string | undefined => /-(fisherman|clown|hermit)$/.exec(name)?.[1] ?? (NIGHTS[name] ? name.split('-')[0] : throatOf(name) && `throat${throatOf(name)}`);
 
 /** What the first minute of a match cannot do without. */
 const FIRST = [/^(click|hover)$/, /^air-night/, /^(skin|log|tine|wood|bass|fog|flute|shell|slap|seeds|scrape)/, /^(heart|swing|swish|punch|loosed|hurt)$/, /^(boot|step)-/, /^role-/, /^(shriek|crickets|leaves|night|surf|chorus|yell|eat|pickup|found)$/, /^(choir|stone|squeeze|organ|bone)-/];

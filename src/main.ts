@@ -847,7 +847,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').textContent = playing ? 'A match is on. You join the next one.' : 'Your friend has an older page. Ask them to reload it.';
     },
     emote(who, seat, emote) {
-      stage.emote(stage.showing === 'end' ? seat : who, emote);
+      const key = stage.emote(stage.showing === 'end' ? seat : who, emote);
+      const at = session?.world.players[seat];
+      const look = key ?? (at && (at.role === 'killer' ? session!.world.killerLook : String(((at.look % 8) + 8) % 8)));
+      if (look) sound.call(who, look, emote);
       ending?.cheer(seat, emote);
     },
     cut(off) {

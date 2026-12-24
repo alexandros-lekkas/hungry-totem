@@ -1,7 +1,6 @@
 /** What people do, and what it does to things: blows, water, loads put down, gestures, hiding, and the totem's bargains. Recipes like those in bank.ts. */
 import type { Recipe } from './bank';
-import { between, blank, blend, filter, hiss, level, line, mix, pink, pluck, saw, shape, sing, specks, strike, swell, tone, type Rng, type Wave } from './dsp';
-import { TUNE } from './tune';
+import { between, blank, blend, filter, hiss, level, line, mix, pink, pluck, saw, shape, specks, strike, swell, tone, type Rng, type Wave } from './dsp';
 import {
   CAN, CHILD, CRATE, LOG, PLATE, TIN, band, bone, breathe, bubble, choir, cloth, creak, drum, grunt, higher, jitter, leaves, play, puff, room, slosh, thump, voiced, whoosh, xylo,
 } from './stuff';
@@ -261,28 +260,18 @@ export const ACTS: Record<string, Recipe> = {
 
   // --- Without words. The same for every survivor ---
   gasp: { lufs: -28, takes: 3, near: 3, far: 18, make: (rng) => blend(0.42, [breathe(rng, 0.34, false, CHILD * 1.05), 0, 1], [grunt(rng, 0.15, 400, 560, 'u', 'a', CHILD, 0.1, 1.1), 0.06, 0.28]) },
-  'em-wave': { lufs: -32, takes: 2, near: 3, far: 14, make: (rng) => blend(1.6, [cloth(rng, 1.5, 6), 0, 1], [grunt(rng, 0.26, 330, 430, 'e', 'i', CHILD, 0.05), 0.18, 0.35]) },
-  'em-point': { lufs: -31, takes: 2, near: 3, far: 14, make: (rng) => blend(0.6, [cloth(rng, 0.3, 1), 0, 0.8], [grunt(rng, 0.2, 350, 300, 'e', 'e', CHILD, 0.1), 0.16, 0.5]) },
-  'em-come': { lufs: -30, takes: 2, near: 3, far: 16, make: (rng) => blend(1, [cloth(rng, 0.9, 4), 0, 0.5], [grunt(rng, 0.17, 310, 330, 'm', 'o', CHILD, 0.05), 0.16, 0.5], [grunt(rng, 0.26, 390, 440, 'o', 'i', CHILD, 0.05), 0.4, 0.55]) },
-  'em-hush': { lufs: -31, takes: 2, near: 2.5, far: 10, make: (rng) => shape(blend(1, [filter(hiss(1, rng), 'band', line([0, 2300], [1, 2900]), 1.3)], [filter(hiss(1, rng), 'band', 4600, 1.5), 0, 0.4]), swell(0.16, 1, 1.4)) },
-  'em-thumb': { lufs: -30, takes: 2, near: 3, far: 14, make: (rng) => blend(0.6, [cloth(rng, 0.2, 1), 0, 0.5], [grunt(rng, 0.14, 330, 350, 'm', 'm', CHILD, 0.05), 0.12, 0.7], [grunt(rng, 0.2, 440, 460, 'm', 'm', CHILD, 0.05), 0.3, 0.7]) },
+  // Only cloth and the ground. What they say is in throats.ts.
+  'em-wave': { lufs: -34, takes: 2, near: 3, far: 14, make: (rng) => cloth(rng, 1.5, 6) },
+  'em-point': { lufs: -34, takes: 2, near: 3, far: 14, make: (rng) => cloth(rng, 0.3, 1) },
+  'em-come': { lufs: -33, takes: 2, near: 3, far: 14, make: (rng) => cloth(rng, 0.9, 4) },
+  'em-thumb': { lufs: -34, takes: 2, near: 3, far: 14, make: (rng) => cloth(rng, 0.2, 1) },
   'em-shiver': { lufs: -31, takes: 2, near: 3, far: 14, make: (rng) => {
     const x = blank(2.2);
     for (const [from, n] of [[0.1, 11], [1.05, 9]]) for (let i = 0; i < n; i++) mix(x, tick(rng, 1350), from + i * 0.062 + rng() * 0.008, between(rng, 0.35, 0.8));
-    return mix(x, shape(breathe(rng, 1.7, true), (t) => 0.6 + 0.4 * Math.sin(t * 58)), 0.2, 0.6);
+    return mix(x, shape(breathe(rng, 1.7, true), (t) => 0.6 + 0.4 * Math.sin(t * 58)), 0.2, 0.3);
   } },
-  'em-sit': { lufs: -31, takes: 2, near: 3, far: 14, make: (rng) => blend(1.3, [cloth(rng, 0.45, 3), 0, 0.7], [thump(120, 66, 0.12), 0.38, 0.7], [breathe(rng, 0.75, true), 0.5, 0.6]) },
+  'em-sit': { lufs: -31, takes: 2, near: 3, far: 14, make: (rng) => blend(0.6, [cloth(rng, 0.45, 3), 0, 0.7], [thump(120, 66, 0.12), 0.38, 0.7]) },
   'em-tap': { lufs: -29, takes: 3, near: 3, far: 18, make: (rng) => blend(0.2, [thump(170, 95, 0.07), 0, 0.6], [tick(rng, 820), 0, 0.7], [level(puff(rng, 700, 2600, 0.001, 0.03)), 0, 0.4]) },
-  // Whoever dances hums the totem's song. Everybody has it in their head by now.
-  'em-hum': { lufs: -29, takes: 2, dull: true, near: 4, far: 24, make: (rng, k) => {
-    const x = blank(4.2);
-    for (const [at, n, long] of TUNE) {
-      const seconds = Math.max(0.2, long * 0.26);
-      const f = 440 * 2 ** ((n + 12 - (k ? 5 : 0) - 69) / 12);
-      if (at * 0.26 + seconds < 4.15) mix(x, sing({ rng, seconds, size: CHILD, breath: 0.12, rough: 0.03, pitch: (t) => f * (1 - 0.05 * Math.exp(-t / 0.03) + 0.007 * Math.sin(t * 34)), mouth: [[0, 'm'], [0.06, k ? 'a' : 'm'], [seconds, 'm']], loud: line([0, 0], [0.04, 1], [seconds * 0.7, 0.7], [seconds, 0]) }), at * 0.26, 1);
-    }
-    return x;
-  } },
   'own-fisherman': { lufs: -20, near: 6, far: 46, make: (rng) => { const x = blank(3.3); mix(x, whet(rng, 0.8), 0.5, 1); mix(x, whet(rng, 0.7, 1.15), 1.7, 1); return x; } },
   'own-clown': { lufs: -21, near: 6, far: 46, make: (rng) => {
     // He bows: bells down, a wait that is too long, bells up.

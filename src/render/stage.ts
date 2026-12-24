@@ -702,9 +702,11 @@ export class Stage {
   /** Which set stands there. */
   get showing(): Show | undefined { return this.now; }
   /** Somebody waves, or sits down: by place in the room, on the results by number. */
-  emote(who: number, emote: number): void {
-    if (this.now === 'end' && this.here) return this.view.finale.emote(who, emote);
-    (this.now === 'end' ? this.crew.find((a) => a.p.id === who) : this.friends[who])?.act(emote, this.clock);
+  emote(who: number, emote: number): string | undefined {
+    if (this.now === 'end' && this.here) return void this.view.finale.emote(who, emote);
+    const a = this.now === 'end' ? this.crew.find((b) => b.p.id === who) : this.friends[who];
+    a?.act(emote, this.clock);
+    return a?.key;
   }
   private riders: { a: Actor; seat: At }[] = [];
   private dropped = makeLantern();

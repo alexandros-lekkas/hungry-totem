@@ -3,6 +3,9 @@
  * It watches the world and works out what must have made a noise, so guests need no extra messages.
  */
 import { Emote } from '../sim/emotes';
+import { masked } from '../sim/gimmick';
+import { say, sungAt } from './throats';
+import { TUNE } from './tune';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
 import { Pose, KILLER_WALK, WALK } from '../sim/move';
@@ -74,7 +77,11 @@ const THINGS: Record<string, string> = {
   crate: 'crate', keg: 'keg', powderkeg: 'keg', ball: 'ball', log: 'log',
 };
 const WAITING: Record<string, string> = { 'fuel can': 'part-fuel', battery: 'part-battery', propeller: 'part-propeller' };
-const GESTURE: Record<number, string> = { [Emote.wave]: 'em-wave', [Emote.point]: 'em-point', [Emote.come]: 'em-come', [Emote.hush]: 'em-hush', [Emote.thumb]: 'em-thumb', [Emote.shiver]: 'em-shiver', [Emote.sit]: 'em-sit' };
+/** What the clothes do, what the mouth says, and how many seconds after the start: when the hand is up, the arm out, the head nods (render/emotes.ts). */
+export const GESTURE: Record<number, [rustle: string | undefined, call?: string, wait?: number]> = {
+  [Emote.wave]: ['em-wave', 'wave', 0.24], [Emote.point]: ['em-point', 'point', 0.24], [Emote.come]: ['em-come', 'come', 0.5], [Emote.hush]: [undefined, 'hush', 0.25],
+  [Emote.thumb]: ['em-thumb', 'thumb', 0.6], [Emote.shiver]: ['em-shiver', 'shiver', 0.32], [Emote.sit]: ['em-sit', 'sit', 0.6],
+};
 /** Seconds between two steps of the dance, as in render/emotes.ts. */
 const BEAT = 0.52;
 /** Where in a stroke each hand goes in, as in render/splash.ts. */
@@ -127,6 +134,7 @@ export class Foley {
     this.gaits = [];
     this.things.clear();
     this.parts.clear();
+    this.calls.clear();
     this.smooth = false;
     this.breath = 0;
     this.struck = this.hitAt = -99;
@@ -362,9 +370,12 @@ export class Foley {
     });
   }
 
-  /** What somebody does without words. Everybody makes the same sounds, whoever they are; only the killer has one of his own. */
+  /** What somebody does without words, and what they call out with it, in their own voice or in the one that goes with a borrowed face. */
   private act(p: Player, now: Track, was: Track, dt: number, look: string, spot: Where): void {
     const { mix } = this;
+    // The Clown himself sees and hears who he pretends to be.
+    if (masked(p)) look = '';
+    const who = look || String(((masked(p) ? p.guise! : p.look) % 8 + 8) % 8);
     const fresh = p.emote !== was.emote;
     now.acting = fresh ? 0 : was.acting + dt;
     if (fresh) { now.humming?.stop(0.15); now.humming = undefined; }
@@ -372,13 +383,28 @@ export class Foley {
       const beat = Math.floor(now.acting / BEAT);
       if (fresh || beat > Math.floor(was.acting / BEAT)) {
         mix.play('em-tap', { ...spot, rate: beat % 2 ? 1.1 : 0.94, gain: look ? 1.4 : 1 });
-        if (!look && beat % 8 === 0) now.humming = mix.play('em-hum', { ...spot, gain: 0.8, take: beat % 16 ? 1 : 0, rate: 0.95 + p.look * 0.02 });
+        // And now and then a shout, as the arm goes up.
+        if (beat % 24 === 4 && this.mayCall(p.id)) mix.play(say('wave', who), { ...spot, gain: 0.8, wait: 0.2 });
+        // Whoever dances sings the totem's song, two of its steps to a beat. Everybody has it in their head by now.
+        const from = (beat % 28) * 2;
+        for (const [at, n, , strong = 1] of TUNE) if (at >= from && at < from + 2) now.humming = mix.play(say('la', who), { ...spot, gain: 0.8 * strong, wait: ((at - from) * BEAT) / 2, take: beat % 56 < 28 ? 0 : 1, rate: 2 ** ((n + 12 * Math.round((sungAt(who) - 57) / 12) - sungAt(who)) / 12) });
       }
     } else if (fresh) {
-      const name = p.emote === Emote.own ? `own-${look}` : GESTURE[p.emote];
-      if (name && (p.emote !== Emote.own || look)) now.humming = mix.play(name, { ...spot, rate: look ? 1 : 0.94 + p.look * 0.024 });
+      const [name, call, wait] = p.emote === Emote.own ? [`own-${look}`] : GESTURE[p.emote] ?? [];
+      const rustle = name && (p.emote !== Emote.own || look) ? mix.play(name, { ...spot, rate: look ? 1 : 0.94 + (Number(who) || 0) * 0.024 }) : undefined;
+      now.humming = (call && this.mayCall(p.id) && mix.play(say(call, who), { ...spot, wait })) || rustle;
     }
   }
+
+  /** Nobody can shout without end: a moment between two calls, and after four in a row a longer one. The hands still move. */
+  private mayCall(id: number): boolean {
+    const lately = (this.calls.get(id) ?? []).filter((t) => this.time - t < 14);
+    const may = lately.length < 4 && this.time - (lately.at(-1) ?? -99) > 1.6;
+    if (may) lately.push(this.time);
+    this.calls.set(id, lately);
+    return may;
+  }
+  private calls = new Map<number, number[]>();
 
   /** Parts that lie about drip, spit and squeak, for everybody alike. */
   private waiting(world: World, me: Player): void {

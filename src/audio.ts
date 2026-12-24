@@ -8,6 +8,8 @@ import { hideKind } from './audio/ground';
 import { Mixer, type Playing } from './audio/mixer';
 import { Score } from './audio/score';
 import { TWISTS } from './audio/nights';
+import { say } from './audio/throats';
+import { GESTURE } from './audio/foley';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
 import { BOAT, LOCKS, clamp, dist, type Vec2 } from './sim/island';
@@ -219,6 +221,24 @@ export class Sound {
     if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => undefined);
     this.mix!.loud(1, 0.3);
   }
+
+  /** Somebody calls out in the waiting room or behind the results, where nobody has a place: `who` is their look, or the killer's name. */
+  call(id: number, who: string, emote: number): void {
+    const [, what, wait = 0] = GESTURE[emote] ?? [];
+    const now = performance.now() / 1000;
+    if (!what || now - (this.called.get(id) ?? -99) < 2.2) return;
+    this.called.set(id, now);
+    this.need(/^\d$/.test(who) ? `throat${who}` : who);
+    // The first time their voice is still being made.
+    const from = now;
+    const speak = (): void => {
+      const late = performance.now() / 1000 - from;
+      if (this.mix?.has(say(what, who))) this.mix.play(say(what, who), { bus: 'body', gain: 0.8, wait: Math.max(0, wait - late) });
+      else if (late < 1) setTimeout(speak, 80);
+    };
+    speak();
+  }
+  private called = new Map<number, number>();
 
   /** The game's own sound for a film. Voice chat has its own way to the speakers and is never in it. */
   tap(): { stream: MediaStream; end(): void } | undefined {
@@ -631,6 +651,7 @@ export class Sound {
     // A film of the match was on. Behind the results plays their own music, not whatever the film ended with.
     if (world.phase === 'over' && !world.lesson && this.overAt < 0) { this.score.stop(); this.overAt = mix.now - 2; }
     this.need(world.killerLook);
+    for (const p of world.players) this.need(`throat${((p.look % 8) + 8) % 8}`);
     if ('guise' in me) this.need('gimmick');
     const twist = twistOf(world);
     if (twist) this.need(twist.name === 'drop' ? 'airdrop' : twist.name);
