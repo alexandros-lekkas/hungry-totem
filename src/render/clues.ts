@@ -6,7 +6,7 @@
  * blue sparks the battery, pale cuts the propeller. Dull means gone.
  */
 import * as THREE from 'three';
-import type { World } from '../sim/game';
+import { ON_GROUND, type PartKind, type World } from '../sim/game';
 import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
 import { deckAt } from './bridges';
 import { clues, type MarkKind, type Nest } from '../sim/clues';
@@ -19,6 +19,28 @@ const HOME = new THREE.Color('#cfe4ff');
 /** How high the sign over a part reaches. */
 const TALL = 6;
 const WISPS = 16;
+
+export interface Lit extends Vec2 {
+  y: number;
+  item: number;
+  kind: PartKind;
+  /** Where it lies the marks do not know yet. */
+  strayed: boolean;
+}
+/**
+ * Where a light stands: over every part that lies about. Marks need a while to learn that one was dropped, and take no
+ * notice when it lies a few steps from its old place. Its light must not: that is when somebody asks where it went.
+ */
+export const litParts = ({ nests, items }: Pick<World, 'nests' | 'items'>): Lit[] => nests.flatMap((n, k) => {
+  if (nests.some((o, j) => j > k && o.item === n.item)) return [];
+  const i = items[n.item];
+  const lies = !!i && i.holder === ON_GROUND && i.lost <= 0;
+  // In the air, or rolling: it has no place yet.
+  const strayed = lies && i.hot <= 0 && (n.went !== undefined || dist(i, n) > 1.5);
+  if (!strayed && n.went !== undefined) return [];
+  const { x, y, z } = strayed ? i : n;
+  return [{ x, y, z, item: n.item, kind: n.kind, strayed }];
+});
 
 const quad = () => {
   const g = new THREE.InstancedBufferGeometry();
@@ -232,6 +254,7 @@ export class Clues {
     }`, 3);
 
   private nests: Nest[] = [];
+  private lit: Lit[] = [];
   private key = '';
   /** When each nest was first seen empty, or -1 for one that was empty from the start of the picture. */
   private ended = new Map<string, number>();
@@ -242,7 +265,9 @@ export class Clues {
 
   update(world: World, time: number): void {
     this.uniforms.time.value = time;
-    const key = `${world.map}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}`;
+    // One that rocks on the water keeps its light where it is.
+    this.lit = litParts(world).map((l) => this.lit.find((o) => o.item === l.item && o.strayed && l.strayed && dist(o, l) < 0.7 && Math.abs(o.y - l.y) < 0.7) ?? l);
+    const key = `${world.map}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}/${this.lit.map((l) => (l.strayed ? `${l.item},${l.x},${l.y},${l.z}` : '')).join()}`;
     if (key === this.key) return;
     if (this.key.split('/')[0] !== String(world.map)) this.ended.clear();
     this.key = key;
@@ -280,12 +305,10 @@ export class Clues {
         ends.push(end);
         onward.push(next[i].x, next[i].y, next[i].z);
       });
-      for (let i = 0; i < WISPS; i++) {
-        high.push(bed.x, bed.y + 0.5, bed.z, 0.3);
-        about.push(KIND[nest.kind], 1, 0, (i + seed) / WISPS);
-        ends.push(end);
-      }
+      // Its light goes out slowly where it was taken away.
+      if (nest.went !== undefined && !this.lit.some((l) => l.item === nest.item)) this.wisps(bed, nest, end, high, about, ends);
     }
+    for (const l of this.lit) this.wisps({ ...l, y: l.strayed ? l.y : floorAt(l.x, l.z, l.y + 0.3, 0.2).y }, l, -1, high, about, ends);
     while (onward.length < (high.length / 4) * 3) onward.push(0);
     const fill = (mesh: THREE.Mesh, lists: [string, number[], number][]) => {
       const g = quad();
@@ -297,6 +320,14 @@ export class Clues {
     };
     fill(this.ground, [['spot', spot, 4], ['look', look, 4], ['lean', lean, 3]]);
     fill(this.air, [['spot', high, 4], ['look', about, 4], ['ends', ends, 1], ['onward', onward, 3]]);
+  }
+
+  private wisps(at: Vec2 & { y: number }, of: { item: number; kind: PartKind }, end: number, high: number[], about: number[], ends: number[]): void {
+    for (let i = 0; i < WISPS; i++) {
+      high.push(at.x, at.y + 0.5, at.z, 0.3);
+      about.push(KIND[of.kind], 1, 0, (i + ((of.item * 0.37) % 1)) / WISPS);
+      ends.push(end);
+    }
   }
 
   /** For pictures. */
@@ -311,7 +342,7 @@ export class Clues {
     // The boat's lamp turns slowly, and shows through the mist from anywhere, out at sea too. It is how you find home.
     const turn = Math.max(0, Math.sin(time * 1.25)) ** 3;
     const home: Glow = { x: BOAT.x, y: 5, z: BOAT.z, color: HOME, tight: 0.07, power: 0.05 * (0.3 + turn) * Math.min(1, Math.max(0, (dist(BOAT, cam) - 14) / 30)) };
-    const parts = this.nests.filter((n) => n.went === undefined && dist(n, cam) < far).sort((a, b) => dist(a, cam) - dist(b, cam)).slice(0, 2).map((n) => {
+    const parts = this.lit.filter((n) => dist(n, cam) < far).sort((a, b) => dist(a, cam) - dist(b, cam)).slice(0, 2).map((n) => {
       const d = dist(n, cam);
       const beat = n.kind === 'battery' ? (Math.sin(time * 1.9) + Math.sin(time * 5.3) > 1 ? 1.6 : 0.35) * (0.7 + 0.3 * Math.sin(time * 41)) : n.kind === 'propeller' ? 0.75 + 0.25 * Math.sin(time * 1.1) : 0.8 + 0.2 * Math.sin(time * 0.6);
       return { x: n.x, y: n.y + 2.4, z: n.z, color: GLOWING[n.kind], tight: 0.35, power: 0.012 * beat * Math.min(1, (far - d) / 14) * Math.min(1, d / 6) };
