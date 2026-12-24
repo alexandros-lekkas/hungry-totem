@@ -1,6 +1,9 @@
 /* The way to the whole screen: a round button that stays, a sign that hangs in the menu now and then, and the guide for iPhones (whole.ts). */
 #whole { position: absolute; top: var(--t); right: calc(var(--r) + 156px); }
 
+/* Hardly to be seen, but iOS takes its colour for the bar above. It has to be over 10 pixels high, and over a tenth there. */
+#rim { position: fixed; z-index: 40; inset: 0 0 auto; height: 12px; background: #0a141c; opacity: 0.12; pointer-events: none; }
+
 /* What will be on the home screen: the app's icon. */
 .app { position: relative; display: block; width: var(--app, 72px); aspect-ratio: 1; box-shadow: 0 3px 8px #0009; border-radius: 22%; }
 .app img { display: block; width: 100%; height: 100%; border-radius: 22%; }

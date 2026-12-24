@@ -23,9 +23,11 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Hungry Totem" />
+    <!-- Not black-translucent: iOS 27 blurs the top of such a page and leaves a strip free below (WebKit bugs 332418, 313800). -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/art/icon-180.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/src/ui/stranded.woff2" as="font" type="font/woff2" crossorigin />
     <style>

@@ -1,7 +1,7 @@
 /**
  * The whole screen, without the browser's bars. Android and iPads can do it at once. An iPhone only does it for a page opened
  * from the home screen (WebKit bug 206854), so there a small guide shows the two steps. The round button stays in the menu until
- * the bars are gone. The bigger sign comes at most twice.
+ * the bars are gone. The bigger sign stays until it is put away, and comes back once.
  */
 import './whole.css';
 import { HOME, leaveNote } from './carry';
@@ -62,12 +62,18 @@ const APP = '<span class="app"><img src="/art/icon-180.png" alt="" /></span>';
 const drawn = (inside: string) => `<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">${inside}</g></svg>`;
 /** As Apple draws them, because that is what has to be found. */
 const MORE = drawn('<g fill="currentColor" stroke="none"><circle cx="12" cy="24" r="3.6"/><circle cx="24" cy="24" r="3.6"/><circle cx="36" cy="24" r="3.6"/></g>');
+/** What took its place in iOS 27. */
+const PAGE = drawn('<path d="M9 14h30M9 24h30M9 34h20"/>');
 const SHARE = drawn('<path d="M17 18h-4.500v24h23V18H31M24 30V6M16.500 13L24 5.500 31.500 13"/>');
 const ADD = drawn('<rect x="7" y="7" width="34" height="34" rx="8"/><path d="M24 16v16M16 24h16"/>');
 const DOWN = drawn('<path d="M24 6v34M9 26l15 15 15-15" stroke-width="8"/>');
 const ON = '<i class="on" aria-hidden="true"></i>';
 
 const standalone = () => HOME || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement);
+/** The guide is on. Written down, because Safari may throw the page away while somebody is on the home screen, and load it anew. */
+const GUIDE = 'guide';
+const remember = (on: boolean) => { try { on ? sessionStorage.setItem(GUIDE, String(Date.now())) : sessionStorage.removeItem(GUIDE); } catch { /* Then it is only not opened again. */ } };
+const wasOpen = () => { try { return Date.now() - Number(sessionStorage.getItem(GUIDE)) < 10 * 60e3; } catch { return false; } };
 const number = (key: string) => Number(localStorage.getItem(key)) || 0;
 
 export class Whole {
@@ -80,6 +86,8 @@ export class Whole {
 
   constructor(touch: boolean, private ua = navigator.userAgent) {
     this.way = wayOf({ ua, touch, app: standalone(), can: !!document.fullscreenEnabled });
+    // iOS paints the bar with the clock like what is fixed to the top of the page, and white without (WebKit, fixedContainerEdges).
+    if (HOME) document.body.append(make('i', 'rim'));
     this.button.ariaLabel = 'Full screen';
     this.button.onclick = () => this.open();
     this.sign.hidden = true;
@@ -99,6 +107,7 @@ export class Whole {
     $('hush').after(this.button);
     $('menu').append(this.sign);
     this.show();
+    if (this.way !== 'full' && wasOpen()) this.teach(true);
   }
 
   /** The menu is up: `invited` by a link, and has not been in that match yet. */
@@ -134,12 +143,12 @@ export class Whole {
 
   private take(): void {
     const { install } = this;
-    this.shut();
+    // Whoever wants it keeps the sign: only its X puts it away.
     if (!install) return this.teach(true);
     this.install = undefined;
     void install.prompt().catch(() => undefined);
     // Whoever says yes is not asked again.
-    void install.userChoice.then(({ outcome }) => { if (outcome === 'accepted') localStorage.setItem('wholeShut', '2'); });
+    void install.userChoice.then(({ outcome }) => { if (outcome === 'accepted') localStorage.setItem('wholeShut', '2'); else this.shut(); });
   }
   private shut(): void {
     localStorage.setItem('wholeShut', String(number('wholeShut') + 1));
@@ -149,18 +158,20 @@ export class Whole {
 
   /** Two steps, in pictures. */
   private teach(open: boolean): void {
+    remember(open);
     if (!open) return void (this.guide!.hidden = true);
     leaveNote();
     if (!this.guide) {
       const version = versionOf(this.ua);
-      // Since iOS 26 the button hides behind three dots, or not, as people have set it. Before, it stood in the bar.
+      // Since iOS 26 the button hides behind three dots, since iOS 27 behind three lines, or not, as people have set it. Before, it stood in the bar.
       const dots = this.way === 'safari' && version >= 26;
-      this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
+      this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${version >= 27 ? PAGE : MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
       // There its place is known: below, or at the top right of a phone on its side.
       if (this.way === 'safari' && version && version < 26) this.guide.append(make('i', '', DOWN, 'here'));
       this.guide.setAttribute('role', 'dialog');
       this.guide.ariaLabel = 'Full screen';
-      this.guide.onclick = (e) => { if (e.target === this.guide || (e.target as Element).closest('.btn')) this.teach(false); };
+      // Only its button: people tap beside it on their way to Safari's own.
+      this.guide.querySelector('button')!.onclick = () => this.teach(false);
       document.body.append(this.guide);
       void firstPicture();
     }
