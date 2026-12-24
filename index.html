@@ -58,6 +58,10 @@
               var kept = JSON.parse(localStorage.getItem('quality2') || '{}');
               weak = weak || (kept.choice && kept.choice !== 'auto' ? kept.choice : kept.level) === 'low';
             } catch (e) { /* A private window. */ }
+            // Without a line and without a copy: the blur alone, not the frame of a missing picture.
+            var photo = document.getElementById('photo');
+            photo.onerror = function () { photo.style.visibility = 'hidden'; };
+            photo.onload = function () { photo.style.visibility = ''; };
             window.pose = function (n) {
               n = Number(n) % 8 || 0;
               var at = '/art/home-', img = document.getElementById('photo');

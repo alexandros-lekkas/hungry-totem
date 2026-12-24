@@ -1047,6 +1047,11 @@ setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.
 function keepCopy(): void {
   if (loading || raising || (session && !playing)) return void setTimeout(keepCopy, 4000);
+  // Of the photographs it keeps the one this page shows.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const shown = $<HTMLImageElement>('photo').currentSrc;
+    if (shown) navigator.serviceWorker.controller?.postMessage({ photo: new URL(shown).pathname });
+  });
   void navigator.serviceWorker.register('/sw.js');
 }
 if (import.meta.env.PROD && 'serviceWorker' in navigator) setTimeout(keepCopy, 9000);
