@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { clean } from './clean.js';
 const TOO_MUCH = 60_000;
 const MB = 1e6;
-/** Together below what Cloudflare gives for nothing (100,000 rows written a day, 5 GB): a report writes three rows, and one when it goes. */
+/** Together with the store of staging (wrangler.jsonc) below what Cloudflare gives an account for nothing (100,000 rows written a day, 5 GB): a report writes three rows, and two when it and its visit go. One of our tests writes six. */
 const LIMITS = {
   /** Reports and bytes of a day, and of one share of the senders (see `share`). */
   rows: 12_000, bytes: 20 * MB, shareRows: 4000, shareBytes: 6 * MB,

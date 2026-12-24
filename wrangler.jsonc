@@ -18,6 +18,8 @@
   "env": {
     "staging": {
       "routes": [{ "pattern": "staging-hungry-totem.aflekkas.com", "custom_domain": true }],
+      // What Cloudflare gives for nothing is for the whole account, so this store takes less (LIMITS in deploy/worker.js).
+      "vars": { "LIMITS": "{\"rows\":2000,\"shareRows\":1000,\"tests\":1500,\"total\":500000000,\"file\":800000000}" },
       "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
       // An environment takes over no limits from above.
       "ratelimits": [

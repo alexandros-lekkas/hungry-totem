@@ -87,6 +87,12 @@ it('makes room when it is full: our own tests first, then the oldest day, never 
   whole.sql.databaseSize = 4e9;
   expect(whole.add(report(8), NOW)).toBe('day');
 });
+it('stays with both stores together below what the account has for nothing', () => {
+  const staging = JSON.parse(/"LIMITS": ("(?:\\.|[^"])*")/.exec(readFileSync('wrangler.jsonc', 'utf8'))?.[1] ?? '"{}"');
+  const both = [store().most, store(JSON.parse(staging)).most], sum = (f) => both.reduce((a, m) => a + f(m), 0);
+  expect(sum((m) => m.rows * 5 + m.tests * 6)).toBeLessThan(100_000);
+  expect(sum((m) => m.file)).toBeLessThan(5e9);
+});
 
 const line = { t: 1, kind: 'graphics-lost' };
 const post = (body, more = {}, headers = {}) => new Request(`${HOME}/log`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { origin: HOME, 'content-type': 'text/plain', ...headers }, ...more });
