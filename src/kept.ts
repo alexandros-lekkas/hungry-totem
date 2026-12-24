@@ -16,11 +16,25 @@ export class Kept {
     }
   }
   setItem(key: string, value: string): void {
+    this.save(key, value);
+  }
+  /** False when only this page remembers it. */
+  save(key: string, value: string): boolean {
     this.own.set(key, String(value));
     try {
       this.store().setItem(key, value);
-      this.own.delete(key);
-    } catch { /* Then this page remembers it. */ }
+      return this.own.delete(key);
+    } catch {
+      return false;
+    }
+  }
+  /** Of everything that is really saved. */
+  names(): string[] {
+    try {
+      return Object.keys(this.store());
+    } catch {
+      return [];
+    }
   }
   removeItem(key: string): void {
     this.own.delete(key);

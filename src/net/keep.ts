@@ -6,6 +6,10 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const fresh = () => Array.from(crypto.getRandomValues(new Uint32Array(16)), (v) => LETTERS[v % LETTERS.length]).join('');
 /** A match lasts ten minutes or so. After this nobody is waiting any more. */
 const KEPT = 40 * 60 * 1000;
+/** So many matches stay for whoever comes back to them, next to the one that is on. */
+const FEW = 3;
+/** Written down so lately, a match may be running in another tab. One in the background writes once a minute. */
+const RUNNING = 150 * 1000;
 
 /** Asked for only inside a try: some browsers refuse, and tests have none. */
 type Shelf = () => Storage;
@@ -27,6 +31,21 @@ function write(name: string, what: unknown, to = all): void {
   } catch {
     // Full, or not allowed. Then a closed tab is somebody new.
   }
+}
+
+/** Clears away what nobody can come back to: every room has names of its own, and a tab that is closed takes none along. `few`: so many matches besides `mine` may stay. */
+function tidy(mine: string, few: number): void {
+  const shelf = localStorage as Storage & { names?(): string[] };
+  const matches: [age: number, name: string][] = [];
+  for (const name of shelf.names?.() ?? Object.keys(shelf)) {
+    if (name === mine || !/^(match|own|keys) [A-Z]{5}( |$)/.test(name)) continue;
+    // Not all of it is read for that: a match is long. A clock that was put back makes nothing young.
+    const age = Math.abs(Date.now() - Number(/^\{"at":(\d+)/.exec(shelf.getItem(name) ?? '')?.[1] ?? 0));
+    if (age >= KEPT) shelf.removeItem(name);
+    else if (name.startsWith('match ')) matches.push([age, name]);
+  }
+  matches.sort(([a], [b]) => a - b);
+  for (const [age, name] of matches.slice(few)) if (age > RUNNING) shelf.removeItem(name);
 }
 
 /** Somebody else may have written there, or an older version. Only words count, and lists of them. */
@@ -85,7 +104,30 @@ export function newKey(code: string): string {
 // --- The room a host made, and the match in it. Only the tab with that key gets them. ---
 
 const ROOM = 'room';
-export const keepMatch = (code: string, key: string, match: string | undefined) => write(`match ${code} ${key}`, match);
+let tidied = '';
+export function keepMatch(code: string, key: string, match: string | undefined): void {
+  const name = `match ${code} ${key}`;
+  if (match === undefined) return write(name, match);
+  const shelf = localStorage as Storage & { save?(name: string, what: string): boolean };
+  const save = () => {
+    const what = JSON.stringify({ at: Date.now(), what: match });
+    try {
+      return shelf.save ? shelf.save(name, what) : (shelf.setItem(name, what), true);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    // Once for each room is enough: in the same one a match takes the place of the last.
+    if (tidied !== name) tidy(name, FEW);
+    tidied = name;
+    if (save()) return;
+    tidy(name, 0);
+    save();
+  } catch {
+    // Not allowed.
+  }
+}
 export const keptMatch = (code: string, key: string) => word(`match ${code} ${key}`);
 /** Written down so long ago that a friend may run the match by now. */
 export function longAgo(code: string, key: string): boolean {
