@@ -81,6 +81,8 @@ interface Pack {
   here: [key: string, name: string][];
   /** Everybody else whose place in the room is kept: whoever hosted, and those who have just gone. */
   held?: string[];
+  /** Those of the match who pressed Leave. */
+  left?: string[];
   match?: { id: number; game: Saved };
   /** How often the match has changed hands. */
   term: number;
@@ -434,6 +436,7 @@ export class Lobby {
       const guest = this.guests.get(peer);
       if (!guest) return;
       this.lose(peer);
+      if (this.places.has(guest.key)) this.left.add(guest.key);
       return this.free(guest.key);
     }
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
@@ -524,6 +527,8 @@ export class Lobby {
     if (this.hostPeer) this.tell(this.hostPeer, { t: 'member', member: next });
   }
 
+  /** Whoever pressed Leave in this match. Their body waits for them until a friend needs it. */
+  private left = new Set<string>();
   /** Coming in during a match: back to your own place, or into a bot's. */
   private seatLate(peer: string, key: string, name: string): void {
     const host = this.host!;
@@ -533,16 +538,22 @@ export class Lobby {
       const here = new Set([...this.guests.values()].map((g) => this.places.get(g.key) ?? -1));
       // First a body that somebody else came late for and left: coming again and again must not show one bot's role after the other.
       const again = new Set([...this.places].filter(([k, s]) => this.late.has(k) && !here.has(s)).map(([, s]) => s));
-      if (again.size) seat = host.freeSeat(new Set(host.game.world.players.map((p) => p.id).filter((id) => !again.has(id))));
+      const left = new Set([...this.places].filter(([k]) => this.left.has(k)).map(([, s]) => s));
+      const only = (seats: Set<number>) => host.freeSeat(new Set(host.game.world.players.map((p) => p.id).filter((id) => !seats.has(id))), left);
+      if (again.size) seat = only(again);
       // Never the place of someone who is only away: they may come back for it.
       if (seat < 0) seat = host.freeSeat(new Set(this.places.values()));
+      // Unless they left on purpose and nothing else is free. The killer's too: to refuse it would tell whose it was.
+      if (seat < 0 && !again.size && left.size) seat = only(left);
     }
     if (seat < 0 || !host.take(peer, seat, name, old === seat)) return;
     this.tell(peer, { t: 'start', match: host.match, seat, info: host.about });
     this.missing.delete(key);
     if (host.paused && !this.missing.size) this.goOn();
+    this.left.delete(key);
     if (old === seat) return this.announce();
     for (const [other, taken] of this.places) if (taken === seat) {
+      this.left.delete(other);
       this.places.delete(other);
       // Nobody is remembered for ever: the match would become too big to hand over.
       this.late.delete(other);
@@ -653,6 +664,7 @@ export class Lobby {
     const pack: Pack = {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
+      left: [...this.left, ...(this.leaving ? [this.key] : [])],
       held: [...(this.leaving ? [] : [this.key]), ...this.expected],
       ...(game && { match: { id: host!.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown }), ...(this.shut && { barred: [...this.barred], shut: true }),
@@ -668,6 +680,7 @@ export class Lobby {
       if (pack.build !== BUILD || pack.code !== this.code) return false;
       this.places = new Map(pack.places);
       this.late = new Set(pack.late);
+      this.left = new Set(pack.left);
       this.turns = new Turns(pack.turns);
       this.deal(pack.deck);
       // A reload in the waiting room knows only what this tab has kept.
@@ -1133,6 +1146,7 @@ export class Lobby {
     this.owes = [];
     this.places.clear();
     this.late.clear();
+    this.left.clear();
     for (const [peer, { member, key }] of this.guests) {
       peers.set(peer, seats.length);
       this.places.set(key, seats.length);

@@ -190,10 +190,10 @@ export class HostSession implements Session {
   }
 
   /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
-  freeSeat(kept: Set<number>): number {
+  freeSeat(kept: Set<number>, left?: Set<number>): number {
     if (this.game.world.phase === 'over') return -1;
     if (this.night) return this.night.freeSeat(kept);
-    const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && p.role !== 'killer' && !kept.has(p.id));
+    const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && (p.role !== 'killer' || left?.has(p.id)) && !kept.has(p.id));
     return free.length ? free[random() % free.length].id : -1;
   }
 
