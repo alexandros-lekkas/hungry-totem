@@ -588,7 +588,7 @@ const camper = (): Outfit => {
       { color: '#46291f', stuff: 'hair', on: 'head', fine: 0.7, shape: fringe },
       { color: '#ffffff', painted: true, wrap: badge, on: 'head', fine: 0.62, shape: cap(shell) },
       { color: '#a02c3a', on: 'head', fine: 0.62, shape: cap(join(peak, orb([0, 0.278, 0], 0.022))) },
-      ...rucksack(0.555, 1.28, cloth, ['#5f3b36', '#472a24', '#6f4740'], 0.735),
+      ...rucksack(0.555, 1.28, cloth, ['#8f5d51', '#66413a', '#7f5249'], 0.735),
       // The cup leans on the side pocket of the bag, held by a loop of leather.
       { color: '#8e929b', stuff: 'metal', on: 'chest', fine: 0.5, shape: melt(0.006, cut(drum([-0.302, 0.45, -0.32], 0.062, 0.055, 0.06, 1, 0.012), drum([-0.302, 0.495, -0.32], 0.062, 0.046, 0.051, 1, 0.01)), put(ring([0, 0, 0], 0.034, 0.01), [-0.367, 0.455, -0.32], [PI / 2, 0, 0])) },
       { color: '#472a24', stuff: 'leather', on: 'chest', fine: 0.5, shape: both(drum([-0.302, 0.45, -0.32], 0.014, 0.064, 0.064, 1, 0.005), (x, _y, z) => 0.05 - hypot(x + 0.302, z + 0.32)) },
@@ -700,8 +700,8 @@ const fisher = (): Outfit => {
       { color: '#45281f', stuff: 'hair', on: 'head', fine: 0.75, shape: melt(0.016, beard, burn, nape) },
       { color: '#232e56', on: 'head', fine: 0.65, shape: hat(knit(both(melt(0.03, egg([0, 0.01, 0], [0.272, 0.228, 0.266]), egg([0, 0.09, 0], [0.23, 0.17, 0.226])), (_x, y) => 0.02 - y))) },
       { color: '#28345f', on: 'head', fine: 0.65, shape: hat(join(knit(melt(0.02, sheet([[0.268, -0.022], [0.279, 0.012], [0.277, 0.056], [0.262, 0.088]], 0.018, 0.97)), 0.0055), orb([0, 0.262, -0.045], 0.07))) },
-      ...rucksack(0.63, 1.28, cloth, ['#6d4030', '#4f2d22', '#8a5a42'], 0.86).filter((_, i) => i !== 1),
-      { color: '#4f2d22', on: 'chest', fine: 0.6, shape: both(rucksack(0.63, 1.28, cloth, ['', '', ''], 0.86)[1].shape, (_x, _y, z) => z + 0.1) },
+      ...rucksack(0.63, 1.28, cloth, ['#9c6148', '#734a37', '#96634a'], 0.86).filter((_, i) => i !== 1),
+      { color: '#734a37', on: 'chest', fine: 0.6, shape: both(rucksack(0.63, 1.28, cloth, ['', '', ''], 0.86)[1].shape, (_x, _y, z) => z + 0.1) },
     ],
   };
 };
