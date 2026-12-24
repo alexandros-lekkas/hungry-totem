@@ -10,6 +10,7 @@ import { face, hasIcon, icon } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
 import { clamp, dist, landHeight } from '../sim/island';
 import { treads } from '../sim/noise';
+import { mainOffer } from '../sim/offer';
 import { anger, carries, upon, waking } from '../sim/prowl';
 import { did, knows } from '../known';
 import type { Deed } from '../settings';
@@ -60,6 +61,7 @@ export class Hunter {
   private hp: number[] = [];
   private cache = new Map<string, string>();
   private lonely = 0;
+  private busy = false;
   private slashUntil = 0;
   private snared: number[] = [];
   private lay = 0;
@@ -255,8 +257,8 @@ export class Hunter {
   private hark(k: Player, awake: boolean, near: boolean): void {
     const el = this.part('hark');
     // The lesson comes when nobody is near, for a moment, and comes back: a sign that is always there is not read.
-    const lesson = !knows('listen') && awake && this.lonely > 3 && (this.lonely - 3) % 40 < 5;
-    const on = k.status === 'up' && !near && !this.cache.get('tell') && (this.still > 0.05 || lesson);
+    const lesson = !knows('listen') && awake && this.lonely > 3 && (this.lonely - 3) % 40 < 5 && !this.busy;
+    const on = k.status === 'up' && !near && !this.cache.get('tell') && k.limp <= 0 && (this.still > 0.05 || lesson);
     const state = !on ? '' : this.still <= 0.05 ? 'deaf' : this.hears ? 'hears' : 'fills';
     if (el.dataset.state !== state) el.dataset.state = state;
     const word = String(state === 'deaf');
@@ -268,6 +270,8 @@ export class Hunter {
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
+    // A key to press comes before a lesson. It shows at every bush, empty or not, so this tells nothing.
+    this.busy = !knows('listen') && !!mainOffer(world, k);
     const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
