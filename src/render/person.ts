@@ -82,6 +82,8 @@ EYE.onBeforeCompile = (s) => {
 };
 const GLOW = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.2, 1.0), fog: false });
 const GHOST = rimmed(new THREE.MeshStandardMaterial({ color: '#bfe0ff', emissive: '#6fa8e8', emissiveIntensity: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), 1.5);
+/** Drawn just before a ghost, only as depth: so its far side and what lies under the clothes do not shine through. */
+const SHELL = rimmed(new THREE.MeshStandardMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), 1.5);
 /** Your own body in your own view: it only throws a shadow. */
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
 
@@ -158,6 +160,7 @@ export class Person {
   private out = CREEP;
   private door = { x: 0, z: 0 };
   private ghost = false;
+  private shell?: THREE.Mesh;
   private bob = vec();
   private bobWas = vec();
   private wasFirst = false;
@@ -286,6 +289,7 @@ export class Person {
     // Weak machines go without your own shadow.
     this.mesh.castShadow = !this.ghost;
     this.mesh.visible = !(this.first && (this.ghost || PLAIN));
+    if (this.shell) this.shell.visible = this.ghost && this.mesh.visible;
     // Through your own eyes only the shadow of your body is there.
     if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.mark?.skin ?? this.body.material;
     this.grab.age += dt;
@@ -869,6 +873,12 @@ export class Person {
     this.ghost = true;
     this.mesh.material = GHOST;
     this.mesh.castShadow = false;
+    if (!this.shell) {
+      this.shell = this.mesh.clone(false);
+      // The same material and the same choice of triangles as the ghost itself, or it would have holes.
+      Object.assign(this.shell, { material: SHELL, receiveShadow: false, renderOrder: -1, onBeforeRender: this.mesh.onBeforeRender, onAfterRender: this.mesh.onAfterRender });
+      this.mesh.parent!.add(this.shell);
+    }
   }
 
   private comeBack(): void {
