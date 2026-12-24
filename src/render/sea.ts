@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { Pose } from '../sim/move';
 import { EDGE, GRID, HEIGHTS, PIER, SOLIDS, landHeight, pierPoint } from '../sim/island';
-import { MOON_WAY } from './mist';
+import { MIST_AT, MOON_WAY } from './mist';
 import { Fresh } from './fresh';
 import { Patches } from './patches';
 import { Shallows } from './shallows';
@@ -182,7 +182,7 @@ export class Sea {
   constructor() {
     // No factor: it grows with the slope, and the depth it leaves behind showed as a row of dark dashes along a crest.
     const mat = new THREE.MeshStandardMaterial({ color: '#092636', roughness: 0.75, transparent: true, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
-    if (PLAIN) mat.defines = { ...mat.defines, PLAIN: '' };
+    if (PLAIN) mat.defines = { ...mat.defines, PLAIN: '', MISTED: '' };
     mat.customProgramCacheKey = () => 'sea';
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
@@ -193,10 +193,16 @@ export class Sea {
           vec3 transformed = placeAt(at);
           level = transformed.y;
           transformed.xz += position.xz - at;`);
+      if (PLAIN) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec4 vMist;\n${MIST_AT}`)
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n vMist = mistAt(vFogWay, 0.8);');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           varying vec2 at;
           varying float level;
+          #ifdef MISTED
+            varying vec4 vMist;
+            const float vSteep = 0.0;
+          #endif
           uniform vec3 sky;
           uniform vec3 moonColor;
           uniform float red;
@@ -232,8 +238,14 @@ export class Sea {
 
           // Waves.
           open = swellAt(at) * smoothstep(0.1, 2.6, -ground.r) * sea;
-          vec4 b = breakers(at, s, beat);
-          vec2 rise = breakerAt(b, s) * sea;
+          // Further out than 18 m no wave breaks and nothing runs up the sand: all of that comes to nothing there.
+          bool coast = s < 18.0;
+          vec4 b = vec4(${f(GAP / 2)}, ${f(GAP / 2)}, 0.0, 0.0);
+          vec2 rise = vec2(0.0);
+          if (coast) {
+            b = breakers(at, s, beat);
+            rise = breakerAt(b, s) * sea;
+          }
           wave = open.x + rise.x;
           slope = open.yz - ground.ba * rise.y * 1.25;
           vec4 r1 = texture2D(spume, at * 0.071 + vec2(time * 0.017, time * 0.011));
@@ -247,7 +259,11 @@ export class Sea {
 
           // How far the last wave has run up the sand.
           float turn = floor(beat), u = beat - turn;
-          float reach = 0.7 + 3.0 * strength(turn, at), reached = 0.7 + 3.0 * strength(turn - 1.0, at);
+          float reach = 0.7, reached = 0.7;
+          if (coast) {
+            reach += 3.0 * strength(turn, at);
+            reached += 3.0 * strength(turn - 1.0, at);
+          }
           float run = reach * 6.75 * u * (1.0 - u) * (1.0 - u);
           // Each picture is read only where it can be seen: most of the sea is deep and plain.
           bool shore = s < 7.0 && sea > 0.0;
@@ -259,19 +275,23 @@ export class Sea {
           // Its edge is in tongues, as each bit of the wave ran out of breath somewhere else.
           // Round towards the land, with a cusp between each two.
           float tongues = s < 1.0 && shore ? lobes + abs(texture2D(spume, at * 0.24 + 0.2).g - 0.5) * 5.0 - 0.9 : lobes;
-          float wet = max(smoothstep(-0.05, 0.12 + 0.3 * u * u, s + most + mix(lobes, tongues, smoothstep(0.33, 0.5, u)) * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
+          float wet = sea;
+          if (coast) wet = max(smoothstep(-0.05, 0.12 + 0.3 * u * u, s + most + mix(lobes, tongues, smoothstep(0.33, 0.5, u)) * clamp(most, 0.4, 1.0)) * (1.0 - 0.35 * smoothstep(0.33, 1.0, u)),
             smoothstep(-0.05, 0.4, s + reached + tongues) * 0.65 * (1.0 - smoothstep(0.1, 1.0, u))) * sea;
 
           // Foam: a solid front, a trail that breaks up behind it, and what the last wave leaves on the sand.
           float broke1 = smoothstep(2.0, -2.0, s - mix(-0.5, 8.0, b.z)), broke2 = smoothstep(3.2, -2.0, s - mix(-0.5, 8.0, b.w));
-          float amount = broke1 * max(smoothstep(1.1 + 2.2 * smoothstep(0.38, 0.62, r1.g), 0.1, b.x), 0.72 * pow(1.0 - b.x / ${f(GAP)}, 1.4));
+          float amount = 0.0;
+          float fresh = 1.0 - smoothstep(0.2, 0.75, u);
+          if (coast) {
+          amount = broke1 * max(smoothstep(1.1 + 2.2 * smoothstep(0.38, 0.62, r1.g), 0.1, b.x), 0.72 * pow(1.0 - b.x / ${f(GAP)}, 1.4));
           amount = max(amount, smoothstep(0.0, 0.75, broke2) * smoothstep(0.45, 0.0, b.y - mix(0.0, 1.35, broke2)));
           amount = max(amount, 0.8 * smoothstep(0.45, 0.0, min(b.x, b.y)) * smoothstep(0.22, 0.45, rise.x));
           amount *= smoothstep(-0.6, 0.6, s);
-          float fresh = 1.0 - smoothstep(0.2, 0.75, u);
           float wash = max(0.95 * exp(-max(covered, 0.0) * 1.5) * (1.0 - 0.4 * u), mix(0.16, 0.6, fresh) * smoothstep(5.0, 0.5, covered) * (1.0 - 0.5 * u));
           wash = max(wash, 1.15 * smoothstep(0.55, 0.1, covered) * fresh);
           amount = max(amount, wash * smoothstep(2.2, 0.0, s) * over);
+          }
           amount = max(amount, 0.4 * smoothstep(0.3, 0.5, open.x + (r1.g - 0.5) * 0.3));
           amount *= sea;
           float murk = 1.0 - sea;
