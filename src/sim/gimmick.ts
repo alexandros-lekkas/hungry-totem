@@ -32,6 +32,8 @@ const SETTLE = 0.9;
 export const WATCHED = 6;
 /** A lantern this close finds him. */
 const FOUND = 4.5;
+/** Nobody holds up a light with both hands full: the same as on every screen (render/person.ts). */
+const shines = (q: Player) => !!q.lantern && q.status === 'up' && q.hiding < 0 && q.carry < 0 && q.grip < 0;
 
 export const overWater = (x: number, z: number) => landHeight(x, z) < 0.05;
 /** The line goes on as long as there is water under it. */
@@ -103,7 +105,7 @@ export class Gimmick {
       return 'squeak';
     }
     const calm = !busy && p.speed < 0.6 && p.grounded && p.carry < 0 && p.grip < 0;
-    this.still = calm && lush(p) && !w.players.some((q) => q !== p && q.lantern && q.status === 'up' && q.hiding < 0 && dist(p, q) < FOUND && clearLine(q, p)) ? this.still + dt : 0;
+    this.still = calm && lush(p) && !w.players.some((q) => q !== p && shines(q) && dist(p, q) < FOUND && clearLine(q, p)) ? this.still + dt : 0;
     const was = p.guise;
     p.guise = this.still > SETTLE ? UNSEEN : HIMSELF;
     return was !== p.guise ? 'rustle' : undefined;
