@@ -2,7 +2,7 @@
  * Used by vite.config.ts: the finished people and things have more triangles than anyone can see. The build takes out those
  * that change a shape by less than about a millimetre, so they download faster. The files in src stay as they are.
  */
-import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { constants, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { pressed, unpack } from '../src/render/pack.ts';
 import { packThing, pressedThing, unpackThing } from '../src/render/thingfile.ts';
@@ -46,4 +46,22 @@ export async function lighten(file, kind, name) {
   if (kind === 'people') for (const part of Object.keys(parts)) parts[part] = fewer(parts[part], error);
   return squeezed(pressed(parts));
 }
-const squeezed = (data) => deflateRawSync(data, { level: 9, memLevel: 9 });
+
+const PIECE = 8192;
+/**
+ * Each column of a file has its own kind of numbers, so what squeezes one best is not best for the next: every piece is
+ * tried in three ways and the smallest stays. Together they are one stream, which browsers unpack as any other.
+ */
+export function squeezed(data) {
+  const out = [];
+  for (let at = 0; at === 0 || at < data.length; at += PIECE) {
+    const tries = [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED, constants.Z_RLE].map((strategy) => deflateRawSync(data.subarray(at, at + PIECE), {
+      level: 9, memLevel: 6, strategy,
+      finishFlush: at + PIECE >= data.length ? constants.Z_FINISH : constants.Z_SYNC_FLUSH,
+      // What came before may be pointed back to.
+      ...(at && { dictionary: data.subarray(Math.max(0, at - 32768), at) }),
+    }));
+    out.push(tries.reduce((a, b) => (b.length < a.length ? b : a)));
+  }
+  return Buffer.concat(out);
+}

@@ -1,11 +1,11 @@
 /** The files the build sends out hold the same numbers as the plain ones, in another order. */
 import { readFileSync } from 'node:fs';
-import { inflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { pack, pressed, unpack } from '../src/render/pack';
 import { packThing, pressedThing, unpackThing } from '../src/render/thingfile';
 import { opened } from '../src/render/shapes.worker';
-import { lighten } from '../tools/lighten.mjs';
+import { lighten, squeezed } from '../tools/lighten.mjs';
 
 const raw = (path) => new Uint8Array(inflateRawSync(readFileSync(`src/${path}.bin`)));
 /** Every triangle with everything its corners know, whatever order they come in and whichever corner is first. */
@@ -57,5 +57,14 @@ describe('pressed files', () => {
     const m = await opened('thing', new Uint8Array(small).buffer);
     expect(m.position.length).toBeGreaterThan(300);
     expect(packThing(m).length).toBeGreaterThan(small.length);
+  });
+  it('squeezed in pieces it is smaller, and a browser unpacks the very same bytes', async () => {
+    const file = pressed(unpack(raw('hands/3')));
+    const small = squeezed(file);
+    expect(small.length).toBeLessThan(deflateRawSync(file, { level: 9, memLevel: 9 }).length * 0.98);
+    for (const data of [file, file.subarray(0, 8192), file.subarray(0, 8193), file.subarray(0, 0)]) {
+      const back = new Response(new Blob([squeezed(data)]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
+      expect(Buffer.compare(Buffer.from(await back.arrayBuffer()), Buffer.from(data))).toBe(0);
+    }
   });
 });
