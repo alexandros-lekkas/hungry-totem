@@ -463,6 +463,7 @@ export class View {
   }
 
   render(eyes: World, me: number, pose: CameraPose, dt: number, time: number, real = eyes): void {
+    dt = Math.max(dt, 0.0005);
     const { finale } = this;
     const world = finale.step(eyes, me, this.camera, this.people, this.match, dt);
     if (this.still?.out) finale.out = this.still.out;

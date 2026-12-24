@@ -519,7 +519,8 @@ function utter(tip: Tip): void {
 }
 function draw(now: number): void {
   requestAnimationFrame(draw);
-  const dt = Math.min((now - last) / 1000, 0.1);
+  // Some browsers round their clock: two pictures may bear the same time.
+  const dt = Math.min(Math.max((now - last) / 1000, 0.0005), 0.1);
   last = now;
   if (!loading) run(now);
   drawnAt = now;

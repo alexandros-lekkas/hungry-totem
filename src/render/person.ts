@@ -267,7 +267,9 @@ export class Person {
   /** `most`: the longest step it takes, more for somebody who rested meanwhile. */
   update(p: Player, dt: number, time: number, mood: Mood = CALM, most = 0.05): void {
     this.fit();
-    dt = Math.min(dt, most);
+    // Speeds are divided by it.
+    dt = Math.max(0.0005, Math.min(dt, most));
+    const given = p;
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.
       if (this.sneak >= 0) this.out = -0.05;
@@ -349,6 +351,14 @@ export class Person {
     }
     this.near();
     this.hang(p, dt);
+    if (!this.mending && !this.whole() && Number.isFinite(given.x + given.y + given.z + given.vx + given.vz + given.yaw)) {
+      // Once more in the same picture, or lamp and camera would catch it.
+      this.mending = true;
+      this.mend();
+      this.update(given, dt, time, mood, most);
+      this.mending = false;
+      return;
+    }
     if (p.status === 'ghost' && !this.ghost) this.haunt();
     if (p.status !== 'ghost' && this.ghost) this.comeBack();
   }
@@ -393,6 +403,33 @@ export class Person {
     give.z += dz * k;
     beside.set(p, give);
     return { ...p, x: p.x + give.x, z: p.z + give.z, vx: p.vx + (dx * k) / dt, vz: p.vz + (dz * k) / dt };
+  }
+  private mending = false;
+  /** Every number of the pose is one. A single one that is not would stay for good, and nobody would see this body again. */
+  private whole(): boolean {
+    let sum = this.raised + this.root.position.x + this.root.position.y + this.root.position.z + this.root.quaternion.w + this.handAt.x + this.handAt.y + this.handAt.z + this.lean.y;
+    for (const n of this.motion.pose) sum += n;
+    for (const b of this.bones) sum += b.position.x + b.quaternion.w;
+    return Number.isFinite(sum);
+  }
+  /** Begins anew with everything it remembers from picture to picture. */
+  private mend(): void {
+    const { belly, toe, steps, gun, girth } = this.motion;
+    this.motion = Object.assign(new Motion(this.f, this.body.key, this.size), { belly, toe, steps, gun, girth });
+    this.gun = new GunHold();
+    if (this.own) this.root.remove(this.own.root);
+    this.own = undefined;
+    this.started = false;
+    this.lastY = NaN;
+    this.climbs = this.lift = this.lifted = this.raised = this.both = this.bed = this.give.x = this.give.z = 0;
+    this.tended = undefined;
+    this.grab.age = 9;
+    this.weapon?.quaternion.identity();
+    this.bones.forEach((b, i) => {
+      b.position.copy(this.rest[i]);
+      b.quaternion.identity();
+      b.scale.setScalar(1);
+    });
   }
   /** A killer close by has his weapon up. Then they are drawn where the rules have them, so what looks like a hit is one. */
   private menaced(p: Player, mood: Mood, dt: number): boolean {

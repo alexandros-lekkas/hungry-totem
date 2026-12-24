@@ -751,6 +751,7 @@ export class Stage {
 
   /** Draws, and says whether it did. If not, the canvas belongs to the match. */
   render(dt: number, page: number): boolean {
+    dt = max(dt, 0.0005);
     const { now } = this;
     if (now === 'end' && this.here) return this.goOn(dt, page);
     if (!now) this.rest(dt);
