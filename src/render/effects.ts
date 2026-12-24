@@ -534,7 +534,8 @@ export class Effects {
         // Nobody in the boat stands in the water, however low its floor is.
         if (world.phase !== 'over' && !this.aboard(p)) this.water.watch(p, i, size, own, body.steps, body.cycle, this.dt);
         this.legs(p, m, size, own);
-        this.head(p, body, own, size);
+        // Nothing hangs in the air over a killer who is under water, among the leaves or in a friend's face.
+        if (p.role !== 'killer' || (p.guise ?? HIMSELF) === HIMSELF) this.head(p, body, own, size);
       }
       if (p.status === 'down') this.downed(p, world, own);
       // Your own weapon draws its own trail.
