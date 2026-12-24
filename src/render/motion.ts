@@ -411,6 +411,8 @@ export class Motion {
   /** What is left of the turn from lying to standing, or back, of hips and head, and for how long it has been going. */
   private rolls = [new THREE.Quaternion(), new THREE.Quaternion()];
   private rolling = 9;
+  /** Lifted or put down by somebody, not thrown over by a blow. */
+  private handed = false;
   /** What they say without words. */
   readonly acting: Acting;
   readonly want: Row = new Float32Array(CHANNELS);
@@ -674,6 +676,8 @@ export class Motion {
     this.lastVy = p.vy;
     if (loose) [this.helped, this.lastHold] = [false, 0];
     else if (p.status === 'down') this.helped = true;
+    // Whoever dives lies on the belly and gets up alone, whatever happened the last time they were down.
+    if (flatOut) this.supine = this.helped = false;
     this.upFor = loose || p.status === 'down' ? 0 : this.upFor + dt * (speed > 2 ? 1.5 : 1) * (this.killer ? 0.75 : 1);
 
     let mode = 'ground';
@@ -698,6 +702,8 @@ export class Motion {
     this.atZ = root.position.z;
     if (hypot(wentX, wentZ) > 0.03 * size + hypot(p.vx, p.vz) * dt) for (const o of this.feet) { o.x += wentX; o.z += wentZ; }
     if (mode === 'ground' && was !== 'ground' && !fresh) this.landFeet(root, p, was);
+    // Up from one knee or the seat, they step back from where the feet are.
+    else if (mode === 'ground' && (this.arms === 'kneel' || this.arms === 'dazed') && p.stun <= (this.killer ? 0.2 : 0.17)) this.landFeet(root, p, this.arms);
 
     this.stand();
     // The sea lies at 0. With the feet on the bottom they push the water before them; from swimming they rise slowly.
@@ -824,11 +830,12 @@ export class Motion {
       this.acting.pose(this, p, time);
       busy = `emote${p.emote}`;
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
-    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
+    // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies.
+    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
 
     // --- From one thing to the next without a jump ---
     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
-    if (!fresh && mode !== was) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
+    if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
     else if (!fresh && busy !== this.arms) {
       if (quick) this.carryOver(0, CHANNELS, busy === 'punch' || busy === 'throw' ? 34 : 15, true);
       else this.carryOver(0, CHANNELS, this.arms === 'swing' || this.arms === 'cast' ? 8 : 11);
@@ -850,7 +857,7 @@ export class Motion {
    * A body that falls or gets up is measured from another root from now on: lying the way it fell, or upright. The pose stays where
    * it is in the world.
    */
-  rebase(at: THREE.Vector3, turned: THREE.Quaternion, root: THREE.Object3D, hands: THREE.Vector3[]): void {
+  rebase(at: THREE.Vector3, turned: THREE.Quaternion, root: THREE.Object3D, hands: THREE.Vector3[], handed = false): void {
     const { pose: w, size } = this;
     FROM.compose(V1.copy(root.position), root.quaternion, ONE).invert().multiply(M1.compose(at, turned, ONE));
     for (const i of [C.hx, C.fx, C.gx]) {
@@ -868,6 +875,7 @@ export class Motion {
       [w[pitch], w[yaw]] = [E1.x, E1.y];
     }
     this.speedOf.fill(0);
+    this.handed = handed;
     this.rolling = 0;
   }
 
@@ -875,7 +883,7 @@ export class Motion {
   private rollOver(dt: number): void {
     const { pose, want, gap, gapV, speedOf } = this;
     this.rolling += dt;
-    const k = 1 - exp(-(this.body === 'loose' ? 16 : 9 * step(-0.02, 0.22, this.rolling)) * dt);
+    const k = 1 - exp(-(this.body === 'loose' && !this.handed ? 16 : (this.handed ? 12 : 9) * step(-0.02, 0.22, this.rolling)) * dt);
     this.rolls.forEach((q, n) => {
       const i = n ? C.np : C.hp;
       q.slerp(NONE, k);

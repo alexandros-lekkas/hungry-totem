@@ -104,7 +104,8 @@ export function kneel(m: Arms, waist: number, p: Player, n: number, time: number
   w[C.el] = 1.2;
   // The weapon is what he leans on.
   m.handTo(1, -0.36, n - 0.86 * down - 0.3 * (1 - down), 0.36);
-  w[C.er] = 0.8;
+  // Well out: closer in, the Hermit's forearm finds no place beside his own leg and shivers.
+  w[C.er] = 1.4;
   w[C.wp] = 0.95;
   w[C.ww] = -0.35;
   return 'kneel';

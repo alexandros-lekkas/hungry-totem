@@ -152,6 +152,8 @@ export class Person {
   private centre = vec();
   private spin = new THREE.Quaternion();
   private loosened = false;
+  /** Who carries them. */
+  private by = -1;
   private up = 9;
   private started = false;
   private sneak = -1;
@@ -469,8 +471,12 @@ export class Person {
     CENTRE.set(p.x, loose ? p.y + (this.killer ? 0.54 : 0.36) : this.lastY + middle, p.z);
     if (loose) SPIN.set(p.q[0], p.q[1], p.q[2], p.q[3]);
     else SPIN.setFromAxisAngle(UP, (this.motion.heading = this.facing(p, dt)));
-    const turned = this.started && loose !== this.loosened;
+    // Lifted or put down, a body that lies is somewhere else and the other way round at once. It gets there like one that falls.
+    const by = loose ? p.heldBy : -1;
+    const turned = this.started && (loose !== this.loosened || by !== this.by);
+    const was = this.loosened;
     this.loosened = loose;
+    this.by = by;
     if (!this.started || this.centre.distanceTo(CENTRE) > 5) {
       this.started = true;
       this.centre.copy(CENTRE);
@@ -501,7 +507,7 @@ export class Person {
     }
     this.root.quaternion.copy(this.spin);
     this.root.position.set(0, -middle, 0).applyQuaternion(this.spin).add(this.centre);
-    if (turned) this.motion.rebase(WAS_AT, WAS_TURN, this.root, this.hands);
+    if (turned) this.motion.rebase(WAS_AT, WAS_TURN, this.root, this.hands, by >= 0 || (loose && was));
   }
 
   /** How much higher a body must lie, so that neither head nor shoulder is in the ground. */
@@ -696,8 +702,9 @@ export class Person {
     // The handle runs along z, the head of the weapon at the far end.
     WAY.set(0, 0, 1).applyQuaternion(held.quaternion);
     const most = (this.along[ARM].long + this.along[FORE].long) * 0.985;
-    let at = clamp(LINE.copy(hand).sub(held.position).dot(WAY), -0.46, 0.4);
-    const side = Math.sign(at) || -1;
+    // Always behind the first hand: a hand that comes from elsewhere does not change sides on its way.
+    let at = clamp(LINE.copy(hand).sub(held.position).dot(WAY), -0.46, 0);
+    const side = -1;
     // A place too far off is given up for one nearer the first hand: where the handle leaves the arm's reach.
     LINE.copy(held.position).sub(SHOULDER);
     const [mid, reach] = [-LINE.dot(WAY), (most - 0.05) ** 2 - LINE.lengthSq()];
