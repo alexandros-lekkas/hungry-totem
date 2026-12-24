@@ -2,6 +2,7 @@
 import './away.css';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
+import { asSeen } from './sim/gimmick';
 import { clearLine } from './sim/island';
 
 const GLASS = '<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M13 6h22M13 42h22M15 7c0 9 7 11 9 17-2 6-9 8-9 17M33 7c0 9-7 11-9 17 2 6 9 8 9 17"/><path d="M19 38h10" /></g></svg>';
@@ -39,10 +40,12 @@ export class Away {
     const away = (session && lobby?.away) || [];
     while (this.heads.children.length > away.length) this.heads.lastChild!.remove();
     if (!session) return;
-    const me = session.world.players[session.me];
+    // A killer in disguise, or gone from sight, is given away by no sign.
+    const { players } = asSeen(session.world, session.me).ears;
+    const me = players[session.me];
     away.forEach((seat, i) => {
       const head = (this.heads.children[i] ?? this.heads.appendChild(Object.assign(document.createElement('i'), { innerHTML: GLASS }))) as HTMLElement;
-      const p = session.world.players[seat];
+      const p = players[seat];
       const far = p ? Math.hypot(p.x - me.x, p.z - me.z) : FAR;
       const at = p && this.see(p.x, p.y + (p.role === 'killer' ? 3.1 : p.status === 'down' ? 1 : 2.35), p.z);
       // Where somebody hides is not given away, nor who haunts the place.
