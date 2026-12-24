@@ -311,10 +311,10 @@ export class Hud {
     localStorage.setItem('learned', JSON.stringify([...this.learned]));
   }
 
-  /** A few milliseconds of the map in every frame, most of them while the card covers the screen. */
+  /** A few milliseconds of the map in every frame, fewer once the card is gone and people run about. */
   private paint(): void {
     this.painter ??= paintIsland();
-    for (const from = performance.now(); performance.now() - from < ($('card').hidden ? 12 : 5);) {
+    for (const from = performance.now(); performance.now() - from < ($('card').hidden ? 3 : 5);) {
       const step = this.painter.next();
       if (step.value === 'wait') return;
       if (!step.done) continue;

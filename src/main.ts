@@ -669,11 +669,15 @@ function picture(now: number): void {
   if (finished) signs();
 }
 
+/** When the names of the ending were last to be seen. For a moment after that they still fade. */
+let named = -1e4;
 /** Names hang over the people on the set, wherever the camera drifts. */
 function signs(): void {
   if (!stage.covers && stage.showing !== 'menu' && stage.showing !== 'lobby') return;
-  if (finished) hangNames([...$('results').children] as HTMLElement[], stage.spots());
-  else if (!$('lobby').hidden && !stage.covers) {
+  if (finished) {
+    if (document.body.dataset.finale === 'roles') named = last;
+    if (last - named < 700) hangNames([...$('results').children] as HTMLElement[], stage.spots());
+  } else if (!$('lobby').hidden && !stage.covers) {
     // The photograph or the home screen still stands. After a match it is the boat, where nobody is at your place.
     if ((document.body.dataset.stage ?? 'menu') !== 'menu') return;
     hangSigns([$('self')], stage.spots());

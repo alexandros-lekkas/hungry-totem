@@ -213,6 +213,16 @@ export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; n
 
 const NOBODY: ReadonlySet<number> = new Set();
 
+/** How wide each sheet is on the page. Asking the page itself makes it lay out all that changed in this picture so far. */
+const widths = new WeakMap<Element, number>();
+let sized: ResizeObserver | undefined;
+function wide(el: HTMLElement): number {
+  if (typeof ResizeObserver === 'undefined') return el.clientWidth;
+  if (!widths.has(el)) (sized ??= new ResizeObserver((list) => list.forEach(({ target }) => widths.set(target, target.clientWidth)))).observe(el);
+  // Just opened, or not looked at yet.
+  return widths.get(el) || el.clientWidth;
+}
+
 /** The small map turns with you, so ahead is up. The big one has north up and names on it. */
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
@@ -220,7 +230,7 @@ export function drawMap(
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
-  const size = el.clientWidth;
+  const size = wide(el);
   if (!size) return;
   const full = Math.round(size * px);
   if (el.width !== full) el.width = el.height = full;

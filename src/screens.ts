@@ -47,6 +47,8 @@ let fixed: Box[] = [];
 let safe = { left: 0, right: 0, bottom: 0 };
 const inner = Object.assign(document.createElement('i'), { ariaHidden: 'true' });
 inner.style.cssText = 'position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none';
+/** Where the title over the ending stops. */
+let cloth = 0;
 let looked = '';
 /** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
 function controls(): Box[] {
@@ -56,6 +58,7 @@ function controls(): Box[] {
   looked = now;
   if (!inner.isConnected) document.body.append(inner);
   safe = inner.getBoundingClientRect();
+  cloth = document.querySelector('#end h2')?.getBoundingClientRect().bottom ?? 0;
   fixed = [...document.querySelectorAll<HTMLElement>(FIXED)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }));
   return fixed;
 }
@@ -177,7 +180,6 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
       at.x - w / 2 > safe.left + 4 && at.x + w / 2 < safe.right - 4 && at.y - h > 4
       && [...taken, ...(role ? [] : bodies.filter((_, n) => n !== i))].every((t) => Math.abs(t.x - at.x) > (t.w + w) / 2 + 2 - slack || at.y < t.y - t.h - 1 + slack || at.y - h > t.y + 1 - slack);
     // No room at all: right over them, but never behind the title. Then it hangs lower, on the hat.
-    const cloth = document.querySelector('#end h2')?.getBoundingClientRect().bottom ?? 0;
     const low = () => ({ ...places[0], y: Math.max(places[0].y, cloth + h + 3) });
     // Back to a better place only when there is plenty of room.
     const better = had === undefined ? undefined : places.find((at, n) => n < had && fits(at, -9));
