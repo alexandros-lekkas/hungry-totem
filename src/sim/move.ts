@@ -2,7 +2,7 @@
  * How bodies move. The host and the player's own browser both run movePlayer, so it must give
  * the same answer in both: no randomness, no clock, nothing the guest has not been told.
  */
-import { PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
+import { EDGE, PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import type { Quat } from './props';
 import { SEA_PACE, SUNK, masked } from './gimmick';
@@ -587,12 +587,14 @@ function fall(p: Mover, dt: number, radius: number, height: number): void {
 }
 
 /** The sea is only so big. Swimming along its edge, or back from beyond it, always works. */
+/** Beyond the edge of the map it is ever further from land, or the sea would have no end there. */
+const fromLand = (x: number, z: number) => inlandAt(x, z) - Math.max(0, Math.abs(x) - EDGE + 1) - Math.max(0, Math.abs(z) - EDGE + 1);
 function seaEnds(p: Mover, fromX: number, fromZ: number): void {
-  const now = inlandAt(p.x, p.z);
-  const most = Math.min(-28, inlandAt(fromX, fromZ));
+  const now = fromLand(p.x, p.z);
+  const most = Math.min(-28, fromLand(fromX, fromZ));
   if (now >= most) return;
-  const gx = inlandAt(p.x + 0.5, p.z) - inlandAt(p.x - 0.5, p.z);
-  const gz = inlandAt(p.x, p.z + 0.5) - inlandAt(p.x, p.z - 0.5);
+  const gx = fromLand(p.x + 0.5, p.z) - fromLand(p.x - 0.5, p.z);
+  const gz = fromLand(p.x, p.z + 0.5) - fromLand(p.x, p.z - 0.5);
   const n = hypot(gx, gz);
   if (n < 0.01) return void Object.assign(p, { x: fromX, z: fromZ, vx: 0, vz: 0 });
   const by = (most - now) / n;

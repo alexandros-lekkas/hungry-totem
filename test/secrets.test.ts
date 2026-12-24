@@ -114,7 +114,8 @@ describe('a guest', () => {
       const at = meadow();
       moveTo(by, at.x, at.z);
       by.aim = by.yaw = 0;
-      moveTo(hit, at.x, at.z + 3);
+      // Close by: a meadow may slope, and a level shot goes over the head of whoever stands lower.
+      moveTo(hit, at.x, at.z + 1.5);
     };
     const [one, other] = [1, 4].map((traitor) => evening(traitor, 12, act, (id, s) => (id === 1 && s >= 8 ? { yaw: 0, first: true, act: s > 8.1 && s < 8.13 } : {})));
     for (const peer of ['b', 'c', 'd']) {

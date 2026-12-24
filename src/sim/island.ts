@@ -502,6 +502,29 @@ const each = (p: Vec2, reach: number, visit: (at: number, d: number, x: number, 
   }
 };
 
+/**
+ * A tidal pool on a beach whose ground was raised afterwards, for a hotel beside it: a pit nobody climbs out of. It is filled up.
+ * All other pools stay as they are.
+ */
+function fillPits(): void {
+  const around = [1, -1, GRID, -GRID];
+  for (const o of land.pools) {
+    const seen = new Set([cell(o.x, o.z)]);
+    let out = false;
+    // Steeper than this is a wall (CLIFF in move.ts).
+    for (const c of seen) {
+      const [x, z] = [(c % GRID) - EDGE, Math.floor(c / GRID) - EDGE];
+      if ((out = hypot(x - o.x, z - o.z) > o.r + 9)) break;
+      for (const d of around) if (HEIGHTS[c + d] - HEIGHTS[c] < 1.8) seen.add(c + d);
+    }
+    if (out) continue;
+    // With a rim of three metres, so that no step is left.
+    for (let i = 0; i < 3; i++) for (const c of [...seen]) for (const d of around) seen.add(c + d);
+    const hole = [...seen];
+    for (let pass = 0; pass < 160; pass++) for (const c of hole) HEIGHTS[c] = (HEIGHTS[c + 1] + HEIGHTS[c - 1] + HEIGHTS[c + GRID] + HEIGHTS[c - GRID]) / 4;
+  }
+}
+
 function* shapeGround(rng: Rng): Steps {
   const low = [...PLACES.filter((p) => p === DOCK || p.name === 'Swamp' || inlandAt(p.x, p.z) < 30), land.river.line[land.river.line.length - 1]];
   yield* makeHeights(land, HEIGHTS, (x, z) => {
@@ -540,6 +563,7 @@ function* shapeGround(rng: Rng): Steps {
   }
   yield;
   for (const o of SPARE) level(o, o.kind === 'Lookout' ? 5 : o.r, o.kind === 'Lookout' ? 3 : 7, Math.max(o.kind === 'Islet' ? 1.2 : 1.3, landHeight(o.x, o.z)));
+  fillPits();
   yield;
   carveBrook();
   yield;
@@ -681,6 +705,8 @@ function* makeRoads(rng: Rng): Steps {
     let p = d < 13 ? 3 : 1;
     // Well away from the edges and feet of cliffs.
     if (!onBridge(x, z, 2)) p += 9 * smooth((slopeAt(x, z) - 0.65) / 0.45);
+    // Not down a cliff, however long the way round.
+    if (!onBridge(x, z, 2) && slopeAt(x, z) > 1.15) p += 60;
     if (Math.abs(land.toRiver[cell(x, z)]) < 9 && !onBridge(x, z, 1.2)) p += 1.5;
     for (const q of PLACES) if (q.flat && hypot(q.x - x, q.z - z) < q.flat * 0.8) p += 1.6;
     return p;
