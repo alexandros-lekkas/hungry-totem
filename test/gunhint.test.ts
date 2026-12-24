@@ -6,7 +6,7 @@ import { run, started } from './play';
 
 const box = madeUpPage();
 const { Hud } = await import('../src/hud');
-const { icon } = await import('../src/hud-icons');
+const { pic } = await import('../src/hud-icons');
 
 it.each([['musket', false], ['musket', true], ['battery', false]] as const)('%s, loaded: %s', (kind, loaded) => {
   const game = started(3);
@@ -21,7 +21,7 @@ it.each([['musket', false], ['musket', true], ['battery', false]] as const)('%s,
   let told = false;
   for (let t = 1; t < 14; t += 0.1) {
     hud.update(world, p.id, t, 0.1, false, true);
-    told ||= box('hint').innerHTML.includes(icon('toss'));
+    told ||= box('hint').innerHTML.includes(pic('toss'));
   }
   run(game, 0.1, (id) => (id === p.id ? { act: true } : {}));
   expect(told).toBe(thing.holder === ON_GROUND);

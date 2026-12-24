@@ -103,7 +103,7 @@ it('promises the Fisherman nothing under water: a picture, no word', () => {
   for (let t = 0; t < 30; t += 0.5) {
     g.world.time += 0.5;
     hud.update(g.world, 0, g.world.time, 0.5, false, true);
-    expect(at('as').innerHTML).toContain('<svg');
+    expect(at('as').innerHTML).toContain('class="sheeted"');
     expect(at('as').innerHTML.replace(/<[^>]*>/g, '').trim()).toBe('');
   }
   Object.assign(hud, { touch: true });

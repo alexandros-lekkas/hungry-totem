@@ -3,7 +3,7 @@ import { offFace, offWords, up } from './render/place';
 import './hud.css';
 import './first.css';
 import { act } from './acts';
-import { face, fetchIcons, icon } from './hud-icons';
+import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
@@ -12,7 +12,7 @@ import {
 import { type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
-import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
+import { canRow, capFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Taken } from './taken';
 import { CARD, isOpening, type Ending, saysTonight } from './story';
@@ -401,7 +401,7 @@ export class Hud {
       if (!mine && !chased && world.sailing <= 0) {
         // The parts have their picture in the corner, which grows for this.
         const about = risen ? face(risen.look) : newsIcon(this.heard, this.killer);
-        this.set('news', `${about ? icon(about) : ''}<span>${safe(this.heard)}</span>`);
+        this.set('news', `${about ? pic(about) : ''}<span>${safe(this.heard)}</span>`);
         this.newsUntil = time + 4;
       }
       this.heard = '';
@@ -484,7 +484,7 @@ export class Hud {
     const slot = (i: Item) => {
       const holder = p.role === 'killer' ? undefined : world.players[i.holder];
       const state = i.holder === IN_BOAT ? 'fitted' : holder ? 'carried' : p.role !== 'killer' && this.parts.handled.has(i.id) && i.lost <= 0 ? 'dropped' : 'missing';
-      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : this.taken.secret.has(i.id) ? '<b class="who unknown">?</b>' : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : state === 'dropped' ? `<b class="lies">${icon('drop')}</b>` : '';
+      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : this.taken.secret.has(i.id) ? '<b class="who unknown">?</b>' : holder ? `<b class="who">${holder === p ? pic('take') : icon(face(holder.look))}</b>` : state === 'dropped' ? `<b class="lies">${pic('drop')}</b>` : '';
       return `<div class="slot ${state}" role="img" aria-label="${safe(i.kind)}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
     if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
@@ -507,7 +507,7 @@ export class Hud {
     $('crew').classList.toggle('quiet', time > this.crewUntil || world.sailing > 0);
     this.set('crew', others.map((q) => {
       const left = Math.round((q.bleed / BLEED_TIME) * 20) * 5;
-      const inside = q.status === 'ghost' ? icon('ghost') : icon(face(q.look));
+      const inside = q.status === 'ghost' ? pic('ghost') : icon(face(q.look));
       const badge = q.status === 'down' ? `<b>${icon('plus')}</b>` : q.status === 'escaped' ? `<b class="ok">${icon('tick')}</b>` : '';
       return `<div class="face ${q.status}" data-id="${q.id}" role="img" aria-label="${safe(q.name)}: ${q.status}" style="--left:${q.status === 'down' ? left : 100}%">${inside}${badge}</div>`;
     }).join(''));
@@ -535,7 +535,7 @@ export class Hud {
     const key = p.food > 0 && p.role === 'survivor' && !this.touch && !knows('lob') ? capFor('KeyF') : '';
     const saves = p.food > 0 && p.role !== 'killer' && this.near > 0.03;
     $('bag').classList.toggle('saves', saves);
-    if (this.set('bag', alive ? icon('coconut').repeat(clamp(p.food, 0, 9)) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(clamp(p.powder, 0, 9)) : '')) this.bagUntil = time + 6;
+    if (this.set('bag', alive ? icon('coconut').repeat(clamp(p.food, 0, 9)) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + pic('powder').repeat(clamp(p.powder, 0, 9)) : '')) this.bagUntil = time + 6;
     $('bag').classList.toggle('rest', !saves && p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
@@ -564,7 +564,7 @@ export class Hud {
     const full = trick ? Math.round((1 - clamp(p.trick / (trick === 'boo' ? this.rest : TRICKS[trick]), 0, 1)) * 25) * 4 : 0;
     const cry = trick === 'whisper' && !victim(world, p);
     if (trick === 'boo' && full === 100) this.haunt = ownOffer(world, p)?.does ?? 'ghost';
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? this.haunt : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : capFor('KeyF')}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${pic(trick === 'boo' ? this.haunt : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : capFor('KeyF')}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
@@ -582,8 +582,8 @@ export class Hud {
     const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
     const full = Math.round(clamp(share, 0, 1) * 25) * 4;
     const ready = !worn && full === 100 && !unarmed(world, p);
-    const picture = worn ? icon(face(p.guise!)) : icon({ fisherman: 'hook', clown: 'mask', hermit: 'snare' }[look]);
-    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${icon('gift')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
+    const picture = worn ? icon(face(p.guise!)) : pic({ fisherman: 'hook', clown: 'mask', hermit: 'snare' }[look]);
+    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${pic('gift')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
     const box = $('trick');
     box.classList.remove('dead', 'rest');
     box.classList.toggle('worn', worn);
@@ -668,10 +668,10 @@ export class Hud {
       kind = `sail${world.sailing < 10 ? ' soon' : ''}${go?.behind && (go.share ?? 0) > 0 ? ' leaving' : ''}`;
       const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost').sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
-      html = ring(lastSeconds(world.sailing) || icon('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
+      html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
     } else if (p.status === 'down') {
       kind = 'down';
-      html = ring(icon('heart'), p.bleed / BLEED_TIME, 'red');
+      html = ring(pic('heart'), p.bleed / BLEED_TIME, 'red');
     } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9 && !signs()) {
       kind = 'ghost';
       // The dead come back when the moon turns red.
@@ -746,12 +746,12 @@ export class Hud {
       this.teaches = which ?? '';
       if (which && !this.touch) {
         html = {
-          run: `${capFor('ShiftLeft')}${icon('run')}<b>Run</b>`,
+          run: `${capFor('ShiftLeft')}${pic('run')}<b>Run</b>`,
           jump: `${capFor('Space')}<b>Jump</b>`,
           map: `${capFor('Tab')}${icon('map')}<b>Map</b>`,
-          throw: `${capFor('Click')}${icon('toss')}<b>Throw</b>`,
-          heavy: `${icon('people')}<b>Together</b>`,
-          lamp: `${capFor('KeyL')}${icon('lantern')}<b>Light</b>`,
+          throw: `${capFor('Click')}${pic('toss')}<b>Throw</b>`,
+          heavy: `${pic('people')}<b>Together</b>`,
+          lamp: `${capFor('KeyL')}${pic('lantern')}<b>Light</b>`,
         }[which];
       }
       $('chart').classList.toggle('nudge', this.touch && which === 'map');
@@ -783,7 +783,7 @@ export class Hud {
         // Just fallen, close by: here it is. In reach the thing has a sign of its own.
         if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
           const i = world.items[id];
-          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: act(i.kind) ?? icon(i.kind) });
+          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
         }
       } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: act(CALLS[q.why])! + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
     }

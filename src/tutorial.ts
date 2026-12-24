@@ -5,7 +5,8 @@
 import type * as THREE from 'three';
 import { note } from './note';
 import './tutorial.css';
-import { face, icon } from './hud-icons';
+import { pictured } from './acts';
+import { face, icon, pic } from './hud-icons';
 import { safe } from './safe';
 import { onPress } from './still';
 import { capOf, follow, type Deed } from './settings';
@@ -86,7 +87,7 @@ export class Tutorial {
     this.box.id = 'night';
     this.box.hidden = true;
     this.box.innerHTML = `<div class="thing"><i>${icon('arrow')}</i><div></div></div><div class="late"></div>
-      <div class="offer" hidden><button data-key="KeyF">${icon('snake')}<span>Betray them</span></button><button data-key="KeyE">${icon('boat')}<span>Leave together</span></button></div>
+      <div class="offer" hidden><button data-key="KeyF">${icon('snake')}<span>Betray them</span></button><button data-key="KeyE">${pic('boat')}<span>Leave together</span></button></div>
       <div class="school"><div class="lesson-sign"><span>TUTORIAL</span><i><u></u></i></div><button class="btn skip" type="button"></button></div>`;
     const [sign, wait, offer, school] = this.box.children as unknown as HTMLElement[];
     const [board, skip] = school.children as unknown as HTMLElement[];
@@ -218,9 +219,10 @@ export class Tutorial {
   // --- What to do, drawn on the thing to do it with --------------------------------------------------------------
 
   /** The same sign that hangs on the thing once you are there (render/interact.ts). The key comes only when it does something. */
-  private deed(key: Deed, picture: string, hold = false, badge = '', near = false): string {
+  private deed(key: Deed, does: string, uses = '', near = false): string {
+    const [picture, badge] = pictured({ does, uses });
     const cap = this.touch ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>' : capOf(key, button);
-    return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}${near ? `<kbd>${cap}</kbd>` : ''}</div>`;
+    return `<div class="deed"><span data-of="${picture}">${pic(picture)}</span>${badge && `<em>${pic(badge)}</em>`}${near ? `<kbd>${cap}</kbd>` : ''}</div>`;
   }
 
   private stood?: Vec2;
@@ -236,8 +238,8 @@ export class Tutorial {
       if (!this.sees(at)) return { html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : `<em class="swipe">${icon('mouse')}</em>` };
       return { ...(this.touch ? { at: { ...at, y: at.y + 1.5 } } : { low: true }), html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
     }
-    if (step === 'run' && at) return { ...(!this.touch ? { low: true } : this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${icon('run')}</em>` };
-    if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('KeyE', 'lantern', false, 'take') };
+    if (step === 'run' && at) return { ...(!this.touch ? { low: true } : this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
+    if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('KeyE', 'lantern', 'take') };
     if (step === 'hide') {
       const free = (i: number) => !world.players.some((q) => q !== p && q.hiding === i);
       const here = nearestSpot(p);
@@ -248,29 +250,29 @@ export class Tutorial {
     }
     if (step === 'friend') {
       const friend = world.players[who!];
-      return friend.status === 'down' ? { at: { x: friend.x, y: friend.y + 1.1, z: friend.z }, near: reach(p, friend) < REACH, html: this.deed('KeyE', 'heart', true) } : undefined;
+      return friend.status === 'down' ? { at: { x: friend.x, y: friend.y + 1.1, z: friend.z }, near: reach(p, friend) < REACH, html: this.deed('KeyE', 'heart') } : undefined;
     }
     if (step === 'lob') {
       const him = world.players.at(-1)!;
       const near = dist(p, him) < 13;
-      return him.limp > 0 ? undefined : { at: { x: him.x, y: him.y + 2.9, z: him.z }, near, html: this.deed('KeyF', 'toss', false, 'coconut', near) };
+      return him.limp > 0 ? undefined : { at: { x: him.x, y: him.y + 2.9, z: him.z }, near, html: this.deed('KeyF', 'throw', 'coconut', near) };
     }
     if (step === 'thief') {
       const thief = world.players[who!];
       if (thief.carry < 0) return undefined;
-      return { at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, near: dist(p, thief) < 2.5, html: this.deed('Click', 'fist', false, '', dist(p, thief) < 2.5) };
+      return { at: { x: thief.x, y: thief.y + 2.3, z: thief.z }, near: dist(p, thief) < 2.5, html: this.deed('Click', 'fist', '', dist(p, thief) < 2.5) };
     }
     if (item !== undefined && step === 'heal') {
       const i = world.items[item];
-      return { at: { x: i.x, y: i.y + 0.8, z: i.z }, near: reach(p, i) < REACH, html: this.deed('KeyE', 'heart', false, 'bandage') };
+      return { at: { x: i.x, y: i.y + 0.8, z: i.z }, near: reach(p, i) < REACH, html: this.deed('KeyE', 'heart', 'bandage') };
     }
     if (step === 'heal') return undefined;
     // The boat, and whatever is missing from it.
     const part = world.items.find((i) => isPart(i) && i.holder !== IN_BOAT);
-    if (part && part.holder < 0) return { at: { x: part.x, y: part.y + 0.9, z: part.z }, near: reach(p, part) < REACH, html: this.deed('KeyE', 'take', false, part.kind) };
+    if (part && part.holder < 0) return { at: { x: part.x, y: part.y + 0.9, z: part.z }, near: reach(p, part) < REACH, html: this.deed('KeyE', 'take', part.kind) };
     const mine = part && part.holder === p.id;
     const near = dist(p, BOAT) < BOAT_REACH;
-    return { at: { x: BOAT.x, y: 2.5, z: BOAT.z }, near, html: this.deed('KeyE', 'boat', !part, part && !mine ? '' : part?.kind ?? 'run') };
+    return { at: { x: BOAT.x, y: 2.5, z: BOAT.z }, near, html: this.deed('KeyE', 'boat', part && !mine ? '' : part?.kind ?? 'run') };
   }
 
   private sees({ x, y, z }: Vec2 & { y: number }): boolean {

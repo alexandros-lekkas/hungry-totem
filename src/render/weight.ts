@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import './weight.css';
 import { ownSkin } from './skin';
 import { uncut } from './sky';
-import { face, icon } from '../hud-icons';
+import { face, pic as icon } from '../hud-icons';
 import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
 import { capOf, type Deed } from '../settings';
 import { icon as button } from '../ui';
@@ -142,7 +142,7 @@ export class Bargain {
     this.cache = what;
     if (asked) {
       const [yes, no, big, calm] = p.deal === Deal.left ? ['Stop the boat', 'Let them go', `${pic('boat')}${icon('lock')}`, pic('boat')] : ['Sell a friend', 'Stay loyal', hunt, pic('people')];
-      offer.innerHTML = `<button data-key="KeyF" class="yes">${key('KeyF')}<div>${big}</div><span>${yes}</span><em><b>+</b>${icon('heart')}<b>+</b>${icon('hide')}</em><s>${pic('boat')}</s></button>`
+      offer.innerHTML = `<button data-key="KeyF" class="yes">${key('KeyF')}<div>${big}</div><span>${yes}</span><em><b>+</b>${icon('heart')}<b>+</b>${icon('unseen')}</em><s>${pic('boat')}</s></button>`
         + `<button data-key="KeyE" class="no">${key('KeyE')}<div>${calm}</div><span>${no}</span><em><b>+</b>${icon('heart')}</em></button>`;
     }
     owes.innerHTML = ear ? `${key('KeyE')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`

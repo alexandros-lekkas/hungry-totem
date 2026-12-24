@@ -104,13 +104,13 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #state .ring { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); font: 400 25px / 1 var(--ui-cut); }
 #state .ring.red { background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
 .ring > span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--ui-disc); }
-#hud #state .ring :is(svg, img) { width: 34px; height: 34px; }
+#hud #state .ring :is(svg, img, .sheeted) { width: 38px; height: 38px; }
 #state.moon { color: #ffb3a3; }
 #state .back { position: relative; width: 60px; height: 60px; }
 #hud #state .back i { display: block; width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); filter: grayscale(0.7); }
 #state .back b { position: absolute; right: -12px; bottom: -8px; width: 32px; height: 32px; }
 #news { display: flex; align-items: center; gap: 11px; font: 400 23px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
-#hud #news :is(svg, img, .person) { width: 38px; height: 38px; flex: none; }
+#hud #news :is(svg, img, .person, .sheeted) { width: 38px; height: 38px; flex: none; }
 #hud #news .person { box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #tip { display: flex; align-items: center; gap: 10px; }
 #tip > i { flex: none; width: 76px; height: 76px; margin: -6px 0 -6px 0; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 4px 8px #0009); }
@@ -129,7 +129,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 /* #prompt is hidden: src/render/interact.ts hangs it on the thing itself, and the thumb button and screen readers read it here. */
 #hud kbd:not(#signs kbd) { display: grid; place-items: center; min-width: 52px; height: 54px; padding: 0 13px 6px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 22px 20px 25px 20px; font: 400 25px / 1 var(--ui-cut); color: var(--ui-ink); text-shadow: none; }
 #hint { font-size: 17px; opacity: 0.92; }
-#hint > :is(svg, img) { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
+#hint > :is(svg, img, .sheeted) { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
 #hud #hint kbd { min-width: 38px; height: 40px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
 /* A button of the mouse, drawn on its key and no larger. */
 #hud :is(#hint, #bag, #trick, #bargain, #night :not(.deed)) kbd > svg { width: 1.3em; height: 1.3em; margin: 0; filter: none; }
@@ -148,11 +148,11 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hearts img:not([src*=none]) { padding: 6px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag { transition: opacity 0.7s; }
 #bag.rest { opacity: 0; }
-#bag img, #bag svg { width: var(--sign-mark); height: var(--sign-mark); filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
-#bag img + img, #bag svg + svg { margin-left: -14px; }
+#bag :is(img, svg, .sheeted) { width: var(--sign-mark); height: var(--sign-mark); filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#bag img + img, #bag .sheeted + .sheeted { margin-left: -14px; }
 /* What it is thrown with, until you know. */
 #hud #status #bag kbd { align-self: flex-end; min-width: 32px; height: 33px; margin: 0 6px -4px -12px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; z-index: 1; }
-#bag svg:first-of-type + svg { margin-left: -4px; }
+#bag svg + .sheeted { margin-left: -4px; }
 #trick { position: relative; transition: opacity 0.6s; }
 #trick.lit { opacity: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
@@ -166,7 +166,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #trick:empty { display: none; }
 #trick > div { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); box-shadow: var(--sign-soft); }
 #trick > div.wait { background: conic-gradient(#ece6d8a0 var(--full), #ffffff1f 0); }
-#trick .wait :is(svg, img) { filter: grayscale(1); opacity: 0.7; }
+#trick .wait :is(svg, img, .sheeted) { filter: grayscale(1); opacity: 0.7; }
 /* Iron on a dark night. */
 #trick span img { filter: brightness(1.6) drop-shadow(0 0 1px #000); }
 #trick span { width: 52px; height: 52px; padding: 4px; border-radius: 50%; background: var(--ui-disc); }
@@ -246,7 +246,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 /* Under the light and pause buttons. */
 .fingers #top { top: calc(max(10px, env(safe-area-inset-top)) + 178px); max-width: 88vw; gap: 7px; }
 .fingers #news { font-size: 18px; }
-.fingers #hud #news :is(svg, img, .person) { width: 28px; height: 28px; }
+.fingers #hud #news :is(svg, img, .person, .sheeted) { width: 28px; height: 28px; }
 .fingers #tip { gap: 9px; }
 .fingers #tip > i { width: 54px; height: 54px; }
 .fingers #tip p { font-size: 16px; padding: 9px 20px 13px 24px; border-image-width: 0 20px 0 23px; }
@@ -258,7 +258,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 .fingers #state .seats { gap: 6px; }
 .fingers #state .ring { width: 48px; height: 48px; font-size: 20px; }
 .fingers .ring > span { width: 38px; height: 38px; }
-.fingers #hud #state .ring :is(svg, img) { width: 27px; height: 27px; }
+.fingers #hud #state .ring :is(svg, img, .sheeted) { width: 27px; height: 27px; }
 .nudge #map { filter: drop-shadow(0 0 6px var(--gold)) drop-shadow(0 0 2px var(--gold)); }
 .fingers #marks .mark > div { width: 38px; height: 38px; left: -19px; top: -19px; }
 .fingers #marks .mark > small { top: 23px; font-size: 17px; }

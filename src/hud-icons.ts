@@ -2,6 +2,7 @@
  * Every small picture on the HUD. Things and people are portraits of the game's own models (public/art, see
  * tools/hudthings.mjs). Landmarks and signs are drawn by hand as SVG on a 48 by 48 grid: chunky, rounded, a dark outline.
  */
+import { act } from './acts';
 import { mapSign } from './map-icons';
 
 const INK = '#0c151d';
@@ -122,6 +123,9 @@ export function icon(name: string): string {
   if (src) return has(THINGS, name) ? `<img src="${src}" alt=""/>` : `<span class="person" style="background-image:url(${src})"></span>`;
   return has(FLAT, name) ? plain(FLAT[name as keyof typeof FLAT]) : wrap(has(DRAWN, name) ? DRAWN[name as keyof typeof DRAWN] : DRAWN.place);
 }
+
+/** One thing has one picture everywhere: the solid one from the signs in the world, and only what has none there is drawn flat. */
+export const pic = (name: string): string => act(name) ?? icon(name);
 
 const pictures = new Map<string, HTMLImageElement>();
 /** The same picture for drawing on a canvas. It may take a moment to be ready. */

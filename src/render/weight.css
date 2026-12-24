@@ -16,13 +16,14 @@
 #bargain button > div { display: flex; align-items: center; gap: 6px; height: 66px; }
 #bargain i { display: block; width: 62px; height: 62px; font-style: normal; }
 #hud #bargain i > * { display: block; width: 100%; height: 100%; object-fit: contain; }
-#hud #bargain button > div > svg { width: 28px; height: 28px; }
+#hud #bargain button > div > :is(svg, .sheeted) { width: 28px; height: 28px; }
 #bargain em { display: flex; align-items: center; gap: 4px; height: 32px; font-style: normal; }
 #hud #bargain em > :not(b) { width: 32px; height: 32px; object-fit: contain; }
 #bargain em b { font-weight: 400; margin-left: 5px; }
 /* What yes costs, on a tag of its own under the card. */
 #bargain button > s { position: absolute; left: 50%; bottom: 17px; translate: -50% 0; padding: 3px 0; width: calc(100% - 30px); display: grid; justify-items: center; text-decoration: none; background: #9c2f22; clip-path: polygon(2% 9%, 38% 2%, 99% 6%, 97% 58%, 100% 93%, 55% 99%, 3% 94%, 0 45%); }
 #bargain button > s i { width: 44px; height: 44px; }
+#bargain button > s > i { box-sizing: border-box; padding: 5px; border-radius: 50%; background: #e9b04a; box-shadow: 0 0 0 2px var(--ui-edge); }
 #bargain button > s::after { content: ''; position: absolute; left: calc(50% - 27px); width: 54px; top: 23px; height: 6px; border-radius: 3px; rotate: -40deg; background: #ffe7d0; box-shadow: 0 0 0 2px var(--ui-edge); }
 #bargain kbd { position: absolute; left: -14px; top: -16px; }
 #bargain .owes { position: absolute; right: max(2.5%, env(safe-area-inset-right)); bottom: 7%; display: flex; align-items: center; gap: 8px; padding: 8px 22px 9px; border: 0 solid transparent; border-image: url(../ui/dark.webp) 34 44 fill / 17px 22px; font: 400 22px / 1 var(--ui-cut); color: var(--ui-paper); }

@@ -3,16 +3,14 @@
  * or the thumbs' buttons where they are in play. From the pause, and before the first chapter of the tutorial.
  */
 import './manual.css';
-import { icon as portrait } from './hud-icons';
+import { pic } from './hud-icons';
 import { DEEDS, capOf, keyOf, type Deed } from './settings';
 import { icon } from './ui';
-import { pic } from './who';
 
 interface Does { picture: string; word: string }
-const take = icon('take');
 /** What the one key and the one big button turn into, one after the other. */
 const TURNS: Does[] = [
-  { picture: take, word: 'Take' }, { picture: portrait('heart'), word: 'Help up' }, { picture: pic('bush'), word: 'Hide' }, { picture: portrait('boat'), word: 'Fix boat' },
+  { picture: pic('take'), word: 'Take' }, { picture: pic('heart'), word: 'Help up' }, { picture: pic('hide'), word: 'Hide' }, { picture: pic('boat'), word: 'Fix boat' },
 ];
 const NEXT = 1300;
 const WAVE = '<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="11" r="5.5" fill="currentColor" stroke-width="3"/><path d="M7 9l9 14h16l9-14M24 23v10M24 33l-7 10M24 33l7 10"/></g></svg>';
@@ -20,13 +18,14 @@ const WAVE = '<svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke=
 /** `killer`: what F throws or does is not the same for him. */
 export function doesOf(killer: boolean): Record<Deed, Does> {
   const go = (turn: number, word: string): Does => ({ picture: `<i style="rotate:${turn}deg">${icon('arrow')}</i>`, word });
+  const [hit, grab] = [pic(killer ? 'swipe' : 'fist'), { picture: pic('take'), word: 'Grab' }];
   return {
     KeyW: go(0, 'Walk'), KeyA: go(-90, 'Left'), KeyS: go(180, 'Back'), KeyD: go(90, 'Right'),
-    ShiftLeft: { picture: icon('run'), word: 'Run' }, Space: { picture: icon('jump'), word: 'Jump' },
-    Click: { picture: pic(killer ? 'swipe' : 'fist'), word: killer ? 'Hit' : 'Hit, throw' }, Grab: { picture: take, word: 'Grab' },
-    KeyR: { picture: killer ? pic('swipe') : `<i class="fist">${pic('fist')}</i>`, word: 'Hit' }, KeyQ: { picture: take, word: 'Grab' },
-    KeyE: TURNS[0], KeyF: killer ? { picture: portrait('mask'), word: 'Trick' } : { picture: portrait('coconut'), word: 'Throw' },
-    KeyG: { picture: icon('drop'), word: 'Drop' }, KeyL: { picture: icon('lantern'), word: 'Light' }, Tab: { picture: icon('map'), word: 'Map' },
+    ShiftLeft: { picture: pic('run'), word: 'Run' }, Space: { picture: pic('jump'), word: 'Jump' },
+    Click: { picture: hit, word: killer ? 'Hit' : 'Hit, throw' }, Grab: grab,
+    KeyR: { picture: hit, word: 'Hit' }, KeyQ: grab,
+    KeyE: TURNS[0], KeyF: killer ? { picture: pic('mask'), word: 'Trick' } : { picture: pic('coconut'), word: 'Throw' },
+    KeyG: { picture: pic('drop'), word: 'Drop' }, KeyL: { picture: pic('lantern'), word: 'Light' }, Tab: { picture: icon('map'), word: 'Map' },
     KeyV: { picture: icon('view'), word: 'View' }, KeyB: { picture: WAVE, word: 'Wave' }, KeyT: { picture: icon('mic'), word: 'Talk' },
   };
 }

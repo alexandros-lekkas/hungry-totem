@@ -64,7 +64,8 @@
 #hud:has(#prowl > .tell .cross) #hint { visibility: hidden; }
 #prowl .tell .cross > svg, #prowl .tell .cross > img { width: 54px; height: 54px; animation: prowl-cross 2.1s infinite; }
 /* The boat, crossed out: one stroke, so that it is still a boat. */
-#prowl .tell .not { position: relative; width: 74px; height: 74px; margin: 0 15px; }
+#prowl .tell .not { position: relative; box-sizing: border-box; width: 74px; height: 74px; margin: 0 15px; padding: 9px; border-radius: 50%; background: #e9b04a; }
+#prowl .tell .not > .sheeted { width: 100%; height: 100%; }
 #prowl .tell .not::before { content: ''; position: absolute; inset: -13px; border-radius: 50%; background: conic-gradient(#1c0f0ad0 calc((1 - var(--left, 1)) * 360deg), #fff3d6 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
 #prowl .tell .not::after { content: ''; position: absolute; left: 0; width: 100%; top: calc(50% - 4px); height: 8px; border-radius: 4px; rotate: -45deg; background: #e23a26; box-shadow: 0 0 0 2.5px #2c0303; }
 @media (max-width: 700px), (max-height: 500px) { #prowl .tell .not { width: 56px; height: 56px; } #prowl .tell .not::after { height: 6px; top: calc(50% - 3px); } }

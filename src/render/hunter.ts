@@ -6,7 +6,7 @@ import { runs } from '../sim/move';
 import * as THREE from 'three';
 import './hunter.css';
 import { LEAVES } from './leaves';
-import { face, hasIcon, icon } from '../hud-icons';
+import { face, hasIcon, icon, pic } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
 import { clamp, dist, landHeight } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
@@ -229,7 +229,7 @@ export class Hunter {
     if (k.limp > 0.4 && this.lay <= 0) {
       const near = [...world.items.filter((i) => i.holder === -1 && !(i.lost > 0)), ...world.props].filter((o) => dist(o, k) < 3 && Math.abs(o.y - k.y) < 3).sort((a, b) => dist(a, k) - dist(b, k))[0];
       if (near && hasIcon(near.kind)) {
-        this.set('prey', `<div><b class="what">${icon(near.kind)}</b></div>`);
+        this.set('prey', `<div><b class="what">${pic(near.kind)}</b></div>`);
         this.slashUntil = time + 1.6;
       }
     }
@@ -238,7 +238,7 @@ export class Hunter {
   }
 
   private caught(q: Player, time: number): void {
-    this.set('prey', `<div>${icon(face(q.look))}<b class="what">${icon(TOOL[this.look])}</b></div>`);
+    this.set('prey', `<div>${icon(face(q.look))}<b class="what">${pic(TOOL[this.look])}</b></div>`);
     this.slashUntil = time + 2.6;
   }
 
@@ -288,9 +288,9 @@ export class Hunter {
     const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
-    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${icon('boat')}</b><span>Leave the boat.</span></div>`;
+    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${pic('boat')}</b><span>Leave the boat.</span></div>`;
     else if (k.under > 0) html = '';
-    else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${icon('jump')}</div>`;
+    else if (k.limp > 0.25 && k.status === 'up') html = `<div class="up">${cap('Space')}${pic('jump')}</div>`;
     this.set('tell', html);
     // The ring round the boat: what is left of the warning.
     this.part('tell').style.setProperty('--left', (k.under > 0 ? 0 : 1 - (k.bored ?? 0)).toFixed(3));

@@ -24,9 +24,10 @@
 #night .thing > div:has(> .stick, > .swipe) { padding: 0; border-image-source: none; }
 /* From afar: the same round sign that hangs on the thing once you are there (interact.css). */
 #night .thing > div:has(.deed) { padding: 0 0 30px; border-image-source: none; scale: 1; }
-#night .deed { position: relative; width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; padding: 14px; background: #3a221ee8; box-shadow: inset 0 0 0 5px var(--ui-edge), 0 3px 5px #0007; color: var(--ui-paper); }
-#night .deed.held { box-shadow: inset 0 0 0 5px #8b6a50, 0 3px 5px #0007; }
-#hud #night .deed span > * { display: block; width: 36px; height: 36px; }
+#night .deed { position: relative; width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; padding: 9px; background: url(./ui/disc.svg) center / 100%; box-shadow: 0 3px 9px #000a; color: var(--ui-paper); }
+#hud #night .deed span > * { display: block; width: 46px; height: 46px; }
+/* A small fist on its star looks like an explosion: here it fills the sign. */
+#hud #night .deed [data-of=fist] > * { scale: 1.3; translate: 0 -3px; clip-path: circle(38% at 50% 55%); }
 #night .deed em { position: absolute; right: -9px; top: -8px; width: 30px; height: 30px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #hud #night .deed em > * { display: block; width: 22px; height: 22px; }
 #hud #night .deed kbd { position: absolute; left: 50%; bottom: -29px; translate: -50% 0; min-width: 38px; height: 39px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
@@ -51,7 +52,7 @@
 #night .offer { position: absolute; left: min(63%, calc(100% - 232px)); top: 56%; translate: -50% -50%; display: flex; gap: 26px; }
 #night .offer button { position: relative; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 22px 14px 26px; pointer-events: auto; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; font: 400 24px / 1.1 var(--ui-cut); color: var(--ui-paper); }
 #night .offer button:first-child { color: #d9bcff; }
-#hud #night .offer svg { width: 92px; height: 92px; }
+#hud #night .offer :is(svg, .sheeted) { width: 92px; height: 92px; }
 #night .offer kbd { position: absolute; left: -14px; top: -16px; }
 
 /* What this is, always, beside the way out of it. */
@@ -64,7 +65,7 @@
 /* Upright there is room over your head, so you see yourself while you choose. */
 @media (orientation: portrait) { .fingers #night .offer { left: 50%; top: 33%; } }
 .fingers #night .offer button { width: 150px; font-size: 20px; }
-.fingers #hud #night .offer svg { width: 70px; height: 70px; }
+.fingers #hud #night .offer :is(svg, .sheeted) { width: 70px; height: 70px; }
 .fingers #night .school { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); }
 .fingers #night .skip { min-height: 50px; font-size: 20px; }
 /* Skip stands where the map will be, pause under it. What has no lesson waits for the real night. */
