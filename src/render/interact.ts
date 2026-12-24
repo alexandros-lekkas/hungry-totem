@@ -63,6 +63,8 @@ const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 const SAVES = new Set(['lob', 'hurl', 'musket', 'spark']);
 /** This long on the screen counts as once. */
 const SEEN = 6;
+/** What you cannot do without: only using the key teaches it, not looking at it. */
+const NEEDED = new Set(['door', 'lantern']);
 /** Noises that mean somebody finished something. */
 const DONE = new Set(['pickup', 'install', 'unlock', 'eat', 'revive', 'snap', 'hide', 'boo']);
 const RING = 2 * Math.PI * 29;
@@ -456,7 +458,7 @@ export class Interact {
       // Only what you may do or leave: a key you need stays until you have pressed it.
       if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
       const lesson = lessonOf(o);
-      if (SAVES.has(lesson)) continue;
+      if (SAVES.has(lesson) || NEEDED.has(lesson)) continue;
       this.seen[lesson] = (this.seen[lesson] ?? 0) + dt;
       if (this.seen[lesson] < SEEN) continue;
       this.seen[lesson] = 0;
