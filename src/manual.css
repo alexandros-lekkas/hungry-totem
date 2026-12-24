@@ -71,7 +71,7 @@ body:has(#manual:not([hidden])) :is(#pause, #called, #mic) { visibility: hidden;
 /* --- Each once, in a first real match (hud.ts says when; first.css has walking and looking) --------------------------- */
 
 #thumbs .word, #signs .cue q { font: 400 19px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); white-space: nowrap; }
-#signs .cue q { position: absolute; left: 50%; top: 107px; translate: -50% 0; font-size: 21px; quotes: none; }
+#signs .cue q { position: absolute; left: 50%; top: calc(var(--sign) + 34px); translate: -50% 0; font-size: 21px; quotes: none; }
 #signs .cue q:empty, .fingers #signs .cue q, #thumbs .word:empty { display: none; }
 #thumbs .word { position: absolute; left: 50%; bottom: -4px; translate: -50% 0; z-index: 2; pointer-events: none; }
 #thumbs button:has(.word:not(:empty)) { opacity: 1; }

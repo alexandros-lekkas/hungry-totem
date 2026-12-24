@@ -47,6 +47,8 @@ const STUCK = 13;
 const HURRY: Step[] = ['hide', 'lob', 'heal', 'thief', 'friend'];
 
 interface Sign {
+  /** Under your feet, not on a thing. */
+  low?: boolean;
   at?: Vec2 & { y: number };
   html: string;
   /** Close enough to do it now. */
@@ -158,6 +160,7 @@ export class Tutorial {
       this.from = time;
       this.helped = this.patched = false;
       this.bush = -1;
+      this.stood = undefined;
       const missing = world.items.some((i) => isPart(i) && i.holder !== IN_BOAT);
       this.say(lesson.step === 'engine' && this.robbed && missing ? AGAIN : LINES[lesson.step][0], world, me);
       this.robbed ||= lesson.step === 'thief';
@@ -183,7 +186,7 @@ export class Tutorial {
       this.say(help, world, me);
     }
     this.lantern(lesson, p);
-    this.show(done && step !== 'hide' ? undefined : this.what(world, lesson, p), since, step);
+    this.show(done && step !== 'hide' ? undefined : this.what(world, lesson, p, time), since, step);
     // Who is still at it, while you wait for them.
     const late = done && step !== 'gift' && step !== 'hide' ? world.players.filter((q) => q !== p && !q.bot && q.status === 'up' && !lesson.done.includes(q.id)) : [];
     this.set(this.wait, late.length ? `${icon('tick')}${late.map((q) => `<span>${icon(face(q.look))}</span>`).join('')}` : '');
@@ -217,15 +220,20 @@ export class Tutorial {
     return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}${near ? `<kbd>${cap}</kbd>` : ''}</div>`;
   }
 
-  private what(world: World, lesson: Lesson, p: Player): Sign | undefined {
+  private stood?: Vec2;
+
+  private what(world: World, lesson: Lesson, p: Player, time: number): Sign | undefined {
     const { step, at, item, who } = lesson;
     if (step === 'gift' || step === 'end' || p.status !== 'up' || p.limp > 0) return undefined;
     if (p.hiding >= 0) return undefined;
     if (step === 'walk' && at) {
+      // The keys lie under your feet and go after the first steps: his lantern shows the way.
+      this.stood ??= { x: p.x, z: p.z };
+      if (!this.touch && dist(this.stood, p) > 2 && time - this.from < STUCK) return undefined;
       if (!this.sees(at)) return { html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : `<em class="swipe">${icon('mouse')}</em>` };
-      return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
+      return { ...(this.touch ? { at: { ...at, y: at.y + 1.5 } } : { low: true }), html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
     }
-    if (step === 'run' && at) return { ...(this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${icon('run')}</em>` };
+    if (step === 'run' && at) return { ...(!this.touch ? { low: true } : this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${icon('run')}</em>` };
     if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('KeyE', 'lantern', false, 'take') };
     if (step === 'hide') {
       const free = (i: number) => !world.players.some((q) => q !== p && q.hiding === i);
@@ -279,6 +287,7 @@ export class Tutorial {
     const [w, h] = [innerWidth / 2, innerHeight / 2];
     let [x, y] = [0, h * 0.36];
     let edge = false;
+    if (sign.low) y = h - 26;
     if (sign.at) {
       const s = this.view.spot(sign.at.x, sign.at.y, sign.at.z);
       [x, y] = [s.x - w, s.y - h];

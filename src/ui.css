@@ -15,6 +15,14 @@
   --ui-violet: #a98bc4;  /* the traitor only */
   --ui-disc: #4b2f27;    /* the wood behind a round picture in the match */
 
+  /* Signs in the match: one shape, three sizes, one shadow. What you can do, what is somewhere, and what hangs on another. */
+  --sign: 62px;
+  --sign-mark: 44px;
+  --sign-badge: 24px;
+  --sign-key: 34px;
+  --sign-back: #35211bee;
+  --sign-soft: 0 0 0 1px #17110f99, 0 3px 10px #000a;
+
   /* One brush for names and buttons, Cabin for sentences. */
   --ui-hand: Stranded, Cabin, system-ui, sans-serif;
   --ui-cut: var(--ui-hand);

@@ -30,9 +30,9 @@
 #cross[data-aim=struck] > i { transform: rotate(45deg) scale(1.5); filter: drop-shadow(0 0 2px #000) sepia(1) saturate(9) hue-rotate(-40deg); }
 
 /* Top left: the parts, hollow until found, and who is with you. No board behind them: the island stays in view. */
-#corner { position: absolute; left: var(--edge); top: max(18px, env(safe-area-inset-top)); display: grid; gap: 12px; justify-items: start; transform-origin: 0 0; }
+#corner { position: absolute; left: var(--edge); top: max(18px, env(safe-area-inset-top)); display: grid; gap: 10px; justify-items: start; transform-origin: 0 0; }
 #goal { display: flex; align-items: center; gap: 8px; }
-.slot { position: relative; width: 74px; height: 74px; }
+.slot { position: relative; width: var(--sign); height: var(--sign); }
 #goal .slot { display: block; background: none; }
 .slot:not(.missing) > img { padding: 5px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #goal, #crew { transition: opacity 0.6s, transform 0.6s; transform-origin: 0 0; }
@@ -55,23 +55,22 @@
 body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
 #hud:has(#bargain .offer:not([hidden])) #chart { opacity: 0; }
 .slot.carried > img { filter: drop-shadow(0 0 1.5px var(--ui-edge)) drop-shadow(0 0 7px var(--ui-lamp)); }
-.slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--ui-moss); color: var(--ui-ink); box-shadow: 0 0 0 2.5px var(--ui-edge); }
+.slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: var(--sign-badge); height: var(--sign-badge); padding: 4px; border-radius: 50%; background: var(--ui-moss); color: var(--ui-ink); box-shadow: var(--sign-soft); }
 /* Found once, and lying about somewhere. */
 .slot.dropped > img { opacity: 0.85; }
 .slot > b.lies { background: var(--ui-paper); color: var(--ui-ink); }
-.slot > b.who { right: -4px; bottom: -4px; width: 34px; height: 34px; padding: 3px; background: var(--ui-lamp); color: var(--ui-ink); }
+.slot > b.who { right: -4px; bottom: -4px; width: 26px; height: 26px; padding: 2px; background: var(--ui-lamp); color: var(--ui-ink); }
 /* The traitor wants it the other way round: out of the boat. */
 [data-role=traitor] #goal { flex-direction: row-reverse; }
 #crew { display: flex; gap: 9px; padding-left: 3px; }
-.face { position: relative; width: 48px; height: 48px; padding: 2.5px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
-.face > b { width: 23px; height: 23px; padding: 4px; right: -4px; bottom: -4px; background: var(--ui-blood); color: #fff; }
+.face { position: relative; width: var(--sign-mark); height: var(--sign-mark); padding: 2px; border-radius: 50%; background: var(--ui-disc); box-shadow: var(--sign-soft); }
+.face > b { width: 19px; height: 19px; padding: 3px; right: -4px; bottom: -4px; background: var(--ui-blood); color: #fff; }
 .face > b.ok { background: var(--ui-moss); color: var(--ui-ink); }
 .face.down { background: conic-gradient(var(--ui-blood) var(--left), #2b1719 0); padding: 5px; }
 .face.ghost { opacity: 0.7; padding: 6px; }
 [data-role=killer] #goal { gap: 5px; }
-[data-role=killer] .slot { width: 48px; height: 48px; }
+[data-role=killer] .slot { width: var(--sign-mark); height: var(--sign-mark); }
 [data-role=killer] .slot > b { width: 20px; height: 20px; padding: 4px; background: #ffb3a3; color: #7b1d16; }
-[data-role=killer] .face { width: 52px; height: 52px; }
 [data-role=killer] .face > b { background: #ffd9d0; color: #7b1d16; }
 
 /* Top right: the map */
@@ -101,9 +100,9 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #state.soon .ring { margin-right: 10px; background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
 #state .go { color: var(--gold); }
 #state .dim { width: 18px; height: 18px; opacity: 0.6; }
-#state .ring { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); font: 400 27px / 1 var(--ui-cut); }
+#state .ring { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); font: 400 25px / 1 var(--ui-cut); }
 #state .ring.red { background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
-.ring > span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ui-disc); }
+.ring > span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--ui-disc); }
 #hud #state .ring :is(svg, img) { width: 34px; height: 34px; }
 #state.moon { color: #ffb3a3; }
 #state .back { position: relative; width: 60px; height: 60px; }
@@ -137,7 +136,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
 .wasd kbd:first-child { grid-column: 2; }
 .wasd kbd:nth-child(2) { grid-column: 1; }
-#status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, auto); align-items: center; gap: 9px 12px; }
+#status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, auto); align-items: center; gap: 9px 10px; }
 #hearts, #bag { display: flex; gap: 3px; }
 #hearts { transition: opacity 0.7s; }
 /* They keep their place until they are gone, or the breath below would slide up over them. */
@@ -148,7 +147,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hearts img:not([src*=none]) { padding: 6px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag { transition: opacity 0.7s; }
 #bag.rest { opacity: 0; }
-#bag img, #bag svg { width: 50px; height: 50px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#bag img, #bag svg { width: var(--sign-mark); height: var(--sign-mark); filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #bag img + img, #bag svg + svg { margin-left: -14px; }
 /* What it is thrown with, until you know. */
 #hud #status #bag kbd { align-self: flex-end; min-width: 32px; height: 33px; margin: 0 6px -4px -12px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; z-index: 1; }
@@ -157,16 +156,16 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #trick.lit { opacity: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
 #trick.rest { opacity: 0; }
-#trick.dead { position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%) scale(1.5); }
-#trick.lit > div { box-shadow: 0 0 0 3px var(--ui-edge), 0 0 16px 4px var(--gold); }
+#trick.dead { position: fixed; left: calc(50% + max(150px, 20vh)); bottom: max(56px, 9vh); translate: -50% 0; }
+#trick.lit > div { box-shadow: var(--sign-soft), 0 0 14px 3px var(--ui-lamp); }
 #trick:empty { display: none; }
-#trick > div { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: conic-gradient(var(--gold) var(--full), #ffffff26 0); box-shadow: 0 0 0 3px var(--ui-edge); }
+#trick > div { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); box-shadow: var(--sign-soft); }
 #trick > div.wait { background: conic-gradient(#ece6d8a0 var(--full), #ffffff1f 0); }
 #trick .wait :is(svg, img) { filter: grayscale(1); opacity: 0.7; }
 /* Iron on a dark night. */
 #trick span img { filter: brightness(1.6) drop-shadow(0 0 1px #000); }
-#trick span { width: 54px; height: 54px; padding: 5px; border-radius: 50%; background: var(--ui-disc); }
-#hud #trick kbd { position: absolute; left: 46px; top: -10px; min-width: 32px; height: 33px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
+#trick span { width: 52px; height: 52px; padding: 4px; border-radius: 50%; background: var(--ui-disc); }
+#hud #trick kbd { position: absolute; left: calc(var(--sign) - 14px); top: -12px; min-width: var(--sign-key); height: 31px; padding: 0 6px 4px; font-size: 17px; border-image-width: 13px 12px 15px 12px; }
 [data-role=traitor] #trick > div { background: conic-gradient(var(--violet) var(--full), #ffffff26 0); }
 #breath { grid-column: 1 / -1; display: flex; align-items: center; height: 10px; }
 /* Why you go no faster. It hangs at the end of the bar and takes no room. */
@@ -182,35 +181,34 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 
 /* Pointers to the boat, to friends who need help, and to noises */
 #marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#marks .mark > div { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; padding: 2px; border-radius: 50%; background: #ecdcb8; box-shadow: 0 0 0 3px var(--ui-lamp), 0 0 0 5.5px var(--ui-edge); }
-#marks .mark { transition: opacity 0.2s; }
+#marks .mark > div { position: absolute; left: calc(var(--sign-mark) / -2); top: calc(var(--sign-mark) / -2); width: var(--sign-mark); height: var(--sign-mark); padding: 3px; border-radius: 50%; background: var(--sign-back); box-shadow: 0 0 0 2px var(--kind, var(--ui-paper)), 0 3px 10px #000a; color: var(--ui-paper); }
+#marks .mark.boat { --kind: var(--ui-lamp); }
+#marks .mark.noise { --kind: var(--ui-blood); }
+#marks .mark:is(.down, .timed) { --kind: transparent; }
+#marks .mark { transition: opacity 0.12s; }
 #marks .mark.off { opacity: 0; }
-#marks .mark.boat > div { padding: 0; box-shadow: none; }
-#marks .mark.boat > div:has(g[stroke=currentColor]) { padding: 9px; background: var(--gold); color: var(--ui-ink); box-shadow: 0 0 0 3px var(--ui-edge); }
-#hud #marks .mark.boat.timed > div { padding: 6px; background: conic-gradient(var(--gold) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
+#marks .mark.boat > div:has(g[stroke=currentColor]) { padding: 8px; }
+#hud #marks .mark.boat.timed > div { padding: 4px; background: conic-gradient(var(--ui-lamp) var(--left, 100%), #2b1719 0); }
 #hud #marks .mark.boat.soon > div { background: conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
 #marks .mark.boat.soon > small { color: var(--danger); }
 #marks .mark.boat .n { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--ui-disc); color: #fff; font: 400 23px / 1 var(--ui-cut); }
 /* One countdown at a time: on the boat while you run there, at the top once it is under your feet or out of sight. */
 #hud:has(#marks .mark.boat.timed:not(.off)) #state .ring, .helping :is(#goal, #redmoon) { display: none; }
-#marks .mark > small { position: absolute; top: 27px; left: -50px; width: 100px; text-align: center; font: 400 21px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#marks .mark > small { position: absolute; top: 26px; left: -50px; width: 100px; text-align: center; font: 400 19px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 /* The arrow points down: the distance moves out of its way. */
-#marks .mark.edge.low > small { top: -50px; }
-#marks .mark > i { position: absolute; left: -44px; top: -44px; width: 88px; height: 88px; color: var(--gold); display: none; }
-#marks .mark > i svg { width: 20px; height: 20px; margin: 0 auto; }
+#marks .mark.edge.low > small { top: -45px; }
+#marks .mark > i { position: absolute; left: -41px; top: -41px; width: 82px; height: 82px; color: var(--ui-lamp); display: none; }
+#marks .mark > i svg { width: 17px; height: 17px; margin: 0 auto; }
 #marks .mark.edge > i { display: block; }
 #marks .mark b { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--danger); color: #fff; }
-#marks .mark.down > div, #marks .mark.noise > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
-#hud #marks .mark.down > div { padding: 5px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
-#marks .mark.noise > div { color: var(--ui-ink); }
+#hud #marks .mark.down > div { padding: 4px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); }
+/* Pale behind a face or a stone that is dark itself. */
+#marks .mark.noise > div { background: var(--ui-paper); color: var(--ui-ink); }
 /* The first time: whose eye that is. */
 #marks .mark.noise em { position: absolute; left: 50%; top: -58px; width: 54px; height: 54px; margin-left: -27px; animation: told 1.1s ease-in-out infinite alternate; }
 #marks .mark.noise.edge em { top: 4px; left: 60px; margin: 0; }
 @keyframes told { from { filter: drop-shadow(0 0 2px #7dff5a55) brightness(0.8); } to { filter: drop-shadow(0 0 9px #7dff5a) brightness(1.35); } }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
-#marks .mark.part > div { width: 40px; height: 40px; left: -20px; top: -20px; padding: 4px; }
-#marks .mark.friend > div { width: 34px; height: 34px; left: -17px; top: -17px; padding: 3px; box-shadow: none; }
-#marks .mark.friend > small { top: 18px; }
 #marks .mark.friend > i { color: var(--paper); }
 
 /* Down, ghost and hidden */
@@ -220,6 +218,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 [data-state=hiding] #veil { background: radial-gradient(ellipse 46% 56% at center, transparent 55%, #03070be0 100%); }
 
 /* Fingers */
+.fingers { --sign: 46px; --sign-mark: 38px; --sign-badge: 18px; }
 .fingers #hud { --edge: max(12px, env(safe-area-inset-left)); --right: max(12px, env(safe-area-inset-right)); }
 .fingers #corner { top: max(12px, env(safe-area-inset-top)); gap: 7px; }
 .fingers #goal { gap: 5px; }
@@ -272,12 +271,14 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 }
 /* A narrow window with a mouse, like Alex's. */
 @media (max-width: 1000px) {
-  body:not(.fingers) .slot { width: 60px; height: 60px; }
-  /* Between the parts and the map. */
+    /* Between the parts and the map. */
   body:not(.fingers) #top { left: calc(var(--edge) + 206px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
   body:not(.fingers) #tip > i { width: 62px; height: 62px; }
   body:not(.fingers) #tip p { font-size: 18px; }
-  body:not(.fingers) #hearts i { width: 56px; height: 56px; }
+}
+/* Four parts, five or more friends: the words begin after them. */
+@media (min-width: 701px) and (max-width: 1240px) {
+  body:not(.fingers) #hud:has(#goal.many) #top { left: calc(var(--edge) + 290px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
 }
 /* Too narrow between the parts and the map: under both. */
 @media (max-width: 700px) {

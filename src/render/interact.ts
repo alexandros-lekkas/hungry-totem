@@ -19,6 +19,7 @@ import { shapeOf } from './land';
 import { makesWay } from './surface';
 import { thrifty } from './thrift';
 import { fade } from '../fade';
+import { HIGH, Mover, corner, quiet, up, watchWords, words, type Box, type Spot } from './place';
 
 /** What can be lit, and where things are on screen. View gives this. */
 export interface Touchables {
@@ -26,6 +27,7 @@ export interface Touchables {
   items: THREE.Object3D[];
   props: THREE.Object3D[];
   people: { root: THREE.Object3D }[];
+  names?: THREE.Object3D[];
   /** Drums, covers and gates of the locked houses. */
   lock?(id: number): THREE.Object3D | undefined;
 }
@@ -188,9 +190,8 @@ class Sign {
   private ring: SVGElement;
   private made = '';
   private again = false;
-  private x = 0;
-  private y = 0;
   private fresh = true;
+  readonly mover = new Mover();
   shown = false;
 
   constructor(home: HTMLElement) {
@@ -248,12 +249,12 @@ class Sign {
     this.box.classList.add(name);
   }
 
-  place(x: number, y: number, dt: number): void {
-    const k = this.fresh ? 1 : 1 - Math.exp(-30 * dt);
+  /** On its thing, or in `rest` while that is not free. */
+  place(thing: Spot | undefined, rest: [number, number], never: Box[], dt: number): void {
+    const m = this.mover;
+    m.step(thing, rest, innerWidth, innerHeight, never, this.fresh, dt);
     this.fresh = false;
-    this.x += (x - this.x) * k;
-    this.y += (y - this.y) * k;
-    this.box.style.transform = `translate(${this.x.toFixed(1)}px, ${this.y.toFixed(1)}px)`;
+    this.box.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
   }
 }
 
@@ -296,6 +297,7 @@ export class Interact {
   }
 
   begin(): void {
+    watchWords();
     for (const s of [this.main, this.own, this.hand, this.no]) s.hide();
     this.home.querySelectorAll('.burst, .lie').forEach((e) => e.remove());
     this.rim.forget();
@@ -434,6 +436,7 @@ export class Interact {
     }
     this.chased(world, p, dt);
     this.lie(world, p, dt);
+    this.never = this.keepOff(world, p);
     if (this.island !== world.map) {
       this.island = world.map;
       this.spots.clear();
@@ -454,15 +457,15 @@ export class Interact {
     };
     // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
-    this.hang(this.main, this.no.shown || news(steals) ? undefined : news(main), world, p, dt);
+    this.hang(this.main, this.no.shown || news(steals) ? undefined : news(main), p, dt);
     // A bush behind your back must not take the sign off the crate in front of you.
     const hand = main && this.main.shown ? undefined : handOffer(world, p);
     this.offers = [main, own, hand];
     // A trap lies nowhere yet: its picture is the one in the corner.
     const mine = news(steals) ?? (steals || this.main.shown || ((p.role === 'killer' || own?.dark) && own?.on.kind === 'self') ? undefined : news(own));
-    this.hang(this.own, this.no.shown ? undefined : mine, world, p, dt);
+    this.hang(this.own, this.no.shown ? undefined : mine, p, dt);
     // On a phone the button itself shows the ball, and a sign here would lie on the aim.
-    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), world, p, dt);
+    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), p, dt);
     for (const [s, o] of [[this.main, main], [this.own, mine], [this.hand, hand]] as const) {
       // Only what you may do or leave: a key you need stays until you have pressed it.
       if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
@@ -476,11 +479,11 @@ export class Interact {
     if (this.no.shown) {
       if (time > this.noUntil) this.no.hide();
       else {
-        const s = this.noAt && this.eye.spot(this.noAt.x, this.noAt.y, this.noAt.z);
-        const [x, y] = s && !s.behind ? this.keepIn(s.x, s.y) : [innerWidth / 2, innerHeight * 0.66];
-        this.no.place(x, y, 1);
+        this.no.place(this.noAt && this.eye.spot(this.noAt.x, this.noAt.y, this.noAt.z), quiet(innerWidth, innerHeight, this.touch), this.never, dt);
       }
     }
+    const shown = [this.no, this.main, this.own, this.hand].find((s) => s.shown);
+    Object.assign(up, { on: !!shown, x: shown?.mover.x ?? 0, y: (shown?.mover.y ?? 0) - HIGH / 2 });
     // In reach it is bright. A few steps off, and looked at, only a hint.
     const lit = hand?.on.kind === 'prop' ? hand.on : main && main.on.kind !== 'self' && main.on.kind !== 'boat' ? main.on : own?.on.kind === 'prop' ? own.on : undefined;
     const hint = lit ?? this.ahead(world, p);
@@ -537,59 +540,41 @@ export class Interact {
     return made;
   }
 
-  private hang(s: Sign, offer: Offer | undefined, world: World, p: Player, dt: number): void {
+  private hang(s: Sign, offer: Offer | undefined, p: Player, dt: number): void {
     // Who would stay behind lights up in the row of heads beside the countdown (hud.ts).
     const o = offer?.behind ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
     if (!o || (this.touch && !o.lacks && !o.pips)) return s.hide();
     s.box.classList.toggle('bare', this.touch);
-    const self = o.on.kind === 'self' && !o.lesson;
-    const seen = self ? { x: innerWidth / 2, y: innerHeight * 0.66, behind: false } : this.eye.spot(o.at.x, o.at.y, o.at.z);
-    // Whoever stands in the boat has it round them: then the sign hangs below the aim.
-    if (o.on.kind === 'boat' && dist(p, o.at) < 3.5) Object.assign(seen, { x: innerWidth / 2, y: innerHeight / 2 + 146, behind: false });
-    if (seen.behind || seen.x < -60 || seen.x > innerWidth + 60) return s.hide();
-    let [x, y] = this.keepIn(seen.x, seen.y);
-    // Beside somebody on their feet, so their face, their name and your aim stay clear.
-    if (o.on.kind === 'person' && world.players[o.on.id].status === 'up') {
-      const q = world.players[o.on.id];
-      const beside = o.lesson === 'lob' ? 1 - Math.min(1, dist(q, o.at) / 1.2) : 1;
-      [x, y] = this.keepIn(seen.x + 96 * beside, seen.y + 90);
-    }
-    // His prey is wide when it is close, so the sign hangs at its shoulder, wherever that is, and never on the aim.
-    if (o.on.kind === 'person' && p.role === 'killer') {
-      const q = world.players[o.on.id];
-      const [ax, az] = [Math.cos(p.aim) * 0.62, -Math.sin(p.aim) * 0.62];
-      const [a, b] = [this.eye.spot(q.x + ax, q.y + 1.25, q.z + az), this.eye.spot(q.x - ax, q.y + 1.25, q.z - az)];
-      [x, y] = this.keepIn(Math.max(a.x, b.x, settings.first ? innerWidth / 2 + 60 : 0) + (settings.first ? 44 : 72), Math.min(Math.max(a.y, innerHeight / 2) + 40, innerHeight * 0.78));
-    }
-    // What is in your hands is low on the right, and the middle stays free.
-    if (self && o.does === 'totem') [x, y] = [innerWidth * (this.touch ? 0.5 : 0.66), innerHeight * (this.touch ? 0.62 : 0.86)];
-    // Below the aim, and beside yourself when you see your own back.
-    if (o.does === 'ball') [x, y] = [innerWidth * 0.53, innerHeight * 0.76];
-    // Two signs never share a place, and nothing hangs in front of the killer's face.
-    if (s !== this.main && this.main.shown && Math.hypot(x - this.mainAt[0], y - this.mainAt[1]) < 110) x += x < this.mainAt[0] ? -110 : 110;
-    const killer = world.players.find((q) => q.role === 'killer');
-    if (killer && killer !== p && dist(killer, p) < 22) {
-      const face = this.eye.spot(killer.x, killer.y + 2.2, killer.z);
-      if (!face.behind && Math.abs(face.x - x) < 90 && y > face.y - 90 && y < face.y + 130) y = Math.min(innerHeight - 130, face.y + 210);
-    }
-    // A head's width round the aim stays free: below it, or above for what is higher.
-    const mid = innerHeight / 2;
-    if (!self && (settings.first || o.on.kind === 'boat') && Math.abs(x - innerWidth / 2) < 84 && y > mid - 50 && y < mid + 146) y = o.on.kind === 'boat' ? mid - 62 : mid + 146;
-    // From behind, what would hang on your own back hangs at its right.
-    if (!settings.first && o.on.kind !== 'boat' && y > mid - 50) {
-      const back = this.eye.spot(p.x, p.y + 1, p.z), wide = p.role === 'killer' ? 130 : 95;
-      if (!back.behind && (self || Math.abs(x - back.x) < wide)) x = back.x + (s === this.main ? wide : wide + 110);
-    }
-    // A row of drums: straight over its own one, never beside it, where it would mean the next.
-    if (o.does === 'turn' || o.does === 'push') [x, y] = this.keepIn(seen.x, Math.min(seen.y, mid - 62));
-    // Straight over the end of the fuse, also before your own back: light and sign are one thing.
-    if (o.does === 'spark' && !settings.first) [x, y] = this.keepIn(seen.x, seen.y - 58);
-    if (s === this.main) this.mainAt = [x, y];
+    // Held fast you need it at once, and from inside a bush there is nothing to stand it on: both wait beside the middle.
+    const inside = o.key === 'Space' || p.hiding >= 0 || o.does === 'ball' || (o.on.kind === 'boat' && dist(p, o.at) < 3.5);
+    const self = !inside && o.on.kind === 'self' && !o.lesson && o.does !== 'lantern';
     s.show(o, this.touch);
-    s.place(x, y, dt);
+    s.place(inside || self ? undefined : this.eye.spot(o.at.x, o.at.y, o.at.z), self && !this.touch ? corner(innerHeight) : quiet(innerWidth, innerHeight, this.touch), this.never, dt);
   }
-  private mainAt: [number, number] = [-999, -999];
+  private never: Box[] = [];
+
+  /** What no sign may cover: your own body, and every face close by. */
+  private keepOff(world: World, p: Player): Box[] {
+    const list: Box[] = [...words], { names } = this.eye.touchables;
+    if (!settings.first && p.hiding < 0) {
+      const [a, b] = [this.eye.spot(p.x, p.y + (p.role === 'killer' ? 2.3 : 1.8), p.z), this.eye.spot(p.x, p.y, p.z)];
+      const half = (b.y - a.y) * (p.role === 'killer' ? 0.34 : 0.27);
+      if (!a.behind && !b.behind) list.push({ left: a.x - half, right: a.x + half, top: a.y, bottom: Math.max(b.y, innerHeight) });
+    }
+    for (const q of world.players) {
+      if (q === p || q.hiding >= 0 || dist(q, p) > 14 || q.status === 'ghost') continue;
+      const tall = q.status === 'down' ? 1.15 : q.role === 'killer' ? 2.35 : 1.75;
+      const [a, b] = [this.eye.spot(q.x, q.y + tall, q.z), this.eye.spot(q.x, q.y + tall - 0.4, q.z)];
+      const half = (b.y - a.y) * 0.6;
+      if (a.behind || b.behind) continue;
+      list.push({ left: a.x - half, right: a.x + half, top: a.y, bottom: b.y });
+      // Their name is as large on the screen near and far (view.ts).
+      const tag = names?.[q.id], name = tag?.visible ? this.eye.spot(tag.position.x, tag.position.y, tag.position.z) : undefined;
+      if (name && !name.behind) list.push({ left: name.x - 75, right: name.x + 75, top: name.y - 20, bottom: name.y + 20 });
+    }
+    return list;
+  }
 
   /** A red glow on the side he is on: it points to where he comes from when you do not see him. */
   private chased(world: World, p: Player, dt: number): void {

@@ -1,0 +1,112 @@
+/**
+ * Where signs go: one rule for all of them. A sign stands on its thing, just above it. Where that would cover your own body,
+ * a face or the aim, or the thing is out of sight, it waits in the quiet place low beside the middle, always the same one.
+ * What is about yourself stands in the corner of your hearts.
+ */
+export interface Box { left: number; top: number; right: number; bottom: number }
+export interface Spot { x: number; y: number; behind: boolean }
+
+/** A sign with its key, standing on its point: half as wide, and as high, as this. The same numbers are in ui.css. */
+export const HALF = 32;
+export const HIGH = 98;
+/** Free round the aim. */
+export const AIM = 34;
+/** How much clearer the thing has to be before a sign goes back to it, and for how long, so that it never flutters. */
+const MORE = 24;
+const WAIT = 0.25;
+/** From one place to the other. */
+export const GLIDE = 0.14;
+
+/** The bottom of the sign in the quiet place. */
+export function quiet(w: number, h: number, touch: boolean): [number, number] {
+  if (touch) return [w / 2 + (w > h ? 0.13 * w : 0.2 * w), h * (w > h ? 0.72 : 0.62)];
+  return [w / 2 + Math.max(150, h * 0.2), h - Math.max(56, h * 0.09)];
+}
+
+/** The row in the corner that has your trick, your hands and your hearts: signs about you stand on it. */
+export const corner = (h: number): [number, number] => [20 + HALF, h - 122];
+
+const hits = (a: Box, b: Box, more: number) => a.left < b.right + more && a.right > b.left - more && a.top < b.bottom + more && a.bottom > b.top - more;
+
+/** A sign may stand this far from its point, and no further: beyond that it no longer belongs to the thing. */
+export const REACH = { side: 170, up: 140, down: 80 };
+
+/** The place on the thing, or nothing when there is none near it. `away`: it waits in the quiet place now, and wants more room to come back. */
+export function onThing(s: Spot, w: number, h: number, never: Box[], away: boolean): [number, number] | undefined {
+  if (s.behind) return undefined;
+  const more = away ? MORE : 0;
+  const all = [...never, { left: w / 2 - AIM, right: w / 2 + AIM, top: h / 2 - AIM, bottom: h / 2 + AIM }];
+  const free = (x: number, y: number) => x - HALF >= 24 && x + HALF <= w - 24 && y - HIGH >= TOP && y <= h - 24
+    && !all.some((n) => hits({ left: x - HALF, right: x + HALF, top: y - HIGH, bottom: y }, n, -0.5));
+  // Straight on it, else the nearest place beside or above what is in the way.
+  const xs = [s.x, ...all.flatMap((n) => [n.left - HALF, n.right + HALF])], ys = [Math.max(s.y, TOP + HIGH), ...all.flatMap((n) => [n.top, n.bottom + HIGH])];
+  let best: [number, number] | undefined, far = Infinity;
+  for (const x of xs) for (const y of ys) {
+    const [dx, dy] = [Math.abs(x - s.x), y - s.y];
+    if (dx > REACH.side - more || dy > REACH.down - more || -dy > REACH.up - more) continue;
+    const d = dx + Math.abs(dy);
+    if (d < far && free(x, y)) [best, far] = [[x, y], d];
+  }
+  return best;
+}
+const TOP = 24;
+
+/** Moves one sign: on its thing it sticks to it, and between the two places it glides. */
+export class Mover {
+  x = 0;
+  y = 0;
+  away = false;
+  private share = 0;
+  private free = 0;
+  private off: [number, number] = [0, 0];
+  private at: [number, number] = [0, 0];
+  private rest: [number, number] = [0, 0];
+
+  step(s: Spot | undefined, rest: [number, number], w: number, h: number, never: Box[], fresh: boolean, dt: number): void {
+    const on = s && onThing(s, w, h, never, !fresh && this.away);
+    this.free = on ? this.free + dt : 0;
+    if (fresh) [this.away, this.share, this.rest, this.off] = [!on, on ? 0 : 1, rest, on ? [on[0] - s!.x, on[1] - s!.y] : [0, 0]];
+    else if (!on) this.away = true;
+    else if (this.free > WAIT) this.away = false;
+    if (on) {
+      // It sticks to the thing; only how far beside it changes softly.
+      const k = 1 - Math.exp(-25 * dt);
+      this.off = [this.off[0] + (on[0] - s!.x - this.off[0]) * k, this.off[1] + (on[1] - s!.y - this.off[1]) * k];
+      this.at = [s!.x + this.off[0], s!.y + this.off[1]];
+    }
+    this.share = Math.min(1, Math.max(0, this.share + (this.away ? dt : -dt) / GLIDE));
+    const k = 1 - Math.exp(-25 * dt);
+    this.rest = [this.rest[0] + (rest[0] - this.rest[0]) * k, this.rest[1] + (rest[1] - this.rest[1]) * k];
+    const e = this.share * this.share * (3 - 2 * this.share);
+    this.x = this.at[0] + (this.rest[0] - this.at[0]) * e;
+    this.y = this.at[1] + (this.rest[1] - this.at[1]) * e;
+  }
+}
+
+/** Where the parts, the words, the map and your own corner are now: no sign and no mark lies on them. */
+export let words: Box[] = [];
+const WORDS = ['#corner', '#chart', '#top', '#foot', '#status', '#as', '#prowl > .tell'];
+let watch: ResizeObserver | undefined;
+
+/** Reads them only when one of them changes, never in a picture. */
+export function watchWords(): void {
+  if (typeof ResizeObserver === 'undefined') return;
+  watch?.disconnect();
+  const all = WORDS.map((w) => document.querySelector(w)).filter((e): e is Element => !!e);
+  const read = () => {
+    words = all.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4)
+      .map((r) => ({ left: r.left - 6, right: r.right + 6, top: r.top - 6, bottom: r.bottom + 6 }));
+  };
+  watch = new ResizeObserver(read);
+  for (const e of all) watch.observe(e);
+  watch.observe(document.documentElement);
+}
+
+/** A mark of this size (half) that would lie on words goes just below them, or above when they are low on the screen. */
+export function offWords(x: number, y: number, half: number, h: number): number {
+  for (const n of words) if (x + half > n.left && x - half < n.right && y + half + 26 > n.top && y - half < n.bottom) y = n.top > h / 2 ? n.top - half - 28 : n.bottom + half + 2;
+  return y;
+}
+
+/** The sign that is up right now, for the marks, which keep off it. */
+export const up = { on: false, x: 0, y: 0 };

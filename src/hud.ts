@@ -1,4 +1,5 @@
 /** Everything drawn on top of the 3D view. Pictures first, words only where a picture cannot say it. */
+import { offWords, up } from './render/place';
 import './hud.css';
 import './first.css';
 import { face, fetchIcons, icon } from './hud-icons';
@@ -539,7 +540,7 @@ export class Hud {
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
     const near = trick === 'boo' ? full === 100 && !knows('ghost') : own && (own.on.kind !== 'self' || own.dark || world.players.some((q) => q !== p && q.status === 'up' && q.hiding < 0 && dist(q, p) < 25));
-    $('trick').classList.toggle('dead', trick === 'boo');
+    $('trick').classList.toggle('dead', trick === 'boo' && !knows('ghost'));
     $('trick').classList.toggle('lit', !!near);
     this.teachLie(world, own, time);
     $('trick').classList.toggle('rest', (!near && time > this.trickUntil) || signs());
@@ -747,7 +748,7 @@ export class Hud {
         }
       } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
     }
-    const taken: Vec2[] = [];
+    const taken: Vec2[] = up.on ? [{ x: up.x - innerWidth / 2, z: up.y - innerHeight / 2 }] : [];
     const gap = this.touch ? 66 : 80;
     const box = $('marks');
     for (const [id, el] of this.marks) {
@@ -755,8 +756,8 @@ export class Hud {
       el.remove();
       this.marks.delete(id);
     }
-    // One sign in the middle of the screen: what you can do now, then the first of these.
-    let middle = !!$('prompt').firstElementChild || $('cross').classList.contains('hold') || signs();
+    // One mark near the middle, beside the sign of what you can do now: the first of these.
+    let middle = $('cross').classList.contains('hold');
     const chased = $('hud').classList.contains('chased');
     for (const m of list) {
       let el = this.marks.get(m.id);
@@ -772,7 +773,7 @@ export class Hud {
       let [dx, dy] = [x - w, y - h];
       if (behind) [dx, dy] = [-dx, Math.abs(dy) + h * 0.3];
       // Off to the side it waits on an oval that keeps clear of the corners.
-      const [rx, ry] = [w * (w > h ? 0.62 : 0.8), h * (w > h ? 0.6 : 0.46)];
+      const [rx, ry] = [w * (w > h && !this.touch ? 0.86 : w > h ? 0.62 : 0.8), h * (w > h ? 0.64 : 0.46)];
       const out = Math.hypot(dx / rx, dy / ry);
       const edge = behind || out > 1;
       if (edge) [dx, dy] = [dx / out, dy / out];
@@ -798,6 +799,7 @@ export class Hud {
       if (Math.abs(dx) < 70 && Math.abs(dy) < 100) dy = -100;
       middle ||= inside;
       for (let i = 0; i < 6 && taken.some((o) => Math.abs(o.x - dx) < gap && Math.abs(o.z - dy) < gap); i++) dy -= gap * 0.5;
+      dy = offWords(w + dx, h + dy, 24, innerHeight) - h;
       taken.push({ x: dx, z: dy });
       el.classList.toggle('edge', edge);
       el.classList.toggle('low', dy > Math.abs(dx) * 0.8);
