@@ -10,7 +10,7 @@ import * as island from '../src/sim/island';
 import { PLACES, makeRng, movable, setMovable } from '../src/sim/island';
 import { Physics } from '../src/sim/physics';
 import { loadGame, saveGame, type Saved } from '../src/sim/save';
-import type { TwistName } from '../src/sim/twists';
+import { looseSolids, type TwistName } from '../src/sim/twists';
 import { LONG, sameLuck } from './play';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -27,6 +27,9 @@ function sameBodies(game: Game, { bodies }: Saved): void {
   const physics = new Physics(props, items, players);
   physics.put(props, items, bodies);
   (game as { physics: Physics }).physics = physics;
+  // What people bump into is laid out in the middle of a step. A boar that stops or a crate that opens later in that step is in it
+  // one tick late. A loaded match looks afresh, so the first one does too.
+  setMovable(looseSolids(game.world));
 }
 function tick(game: Game, keys: (p: Game['world']['players'][number]) => Input) {
   for (const p of game.world.players) game.drive(p, keys(p));
@@ -34,8 +37,26 @@ function tick(game: Game, keys: (p: Game['world']['players'][number]) => Input) 
   return game.events.splice(0);
 }
 const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
-/** All that a match remembers, but for the physics engine's own numbers. */
-const mind = (game: Game) => ({ ...saveGame(game), bodies: 0 });
+/**
+ * All that a match remembers, but for the physics engine's own numbers. What two rules hold together must be one thing in a copy too.
+ * Only for what never changes it makes no difference: a list of the totem's lines, a place.
+ */
+function mind(game: Game) {
+  const { parts, table, map, size } = saveGame(game);
+  const first = new Map<number, string>();
+  const tell = (v: unknown, path: string): unknown => {
+    if (!Array.isArray(v) || v[0] !== 'r') return v;
+    const [kind, what] = table[v[1] as number];
+    const fixed = kind === 'o' ? 'name' in what && 'flat' in what : kind === 'a' && what.length > 0 && what.every((o: unknown) => typeof o === 'string');
+    const before = first.get(v[1] as number);
+    if (before !== undefined && !fixed) return ['the same as', before];
+    first.set(v[1] as number, path);
+    if (kind === 'o') return Object.fromEntries(Object.keys(what).sort().map((key) => [key, tell(what[key], `${path}.${key}`)]));
+    if (kind === 'm') return [kind, ...(what as unknown[][]).map((pair, i) => pair.map((o, k) => tell(o, `${path}.${i}.${k}`)))];
+    return [kind, ...(what as unknown[]).map((o, i) => tell(o, `${path}.${i}`))];
+  };
+  return { map, size, parts: Object.keys(parts).sort().map((name) => [name, tell(['r', table.push(['o', parts[name]]) - 1], name)]) };
+}
 
 /** Where a match holds on to a piece of the island itself, such as a place. A copy has one of its own, so there `===` no longer finds it. */
 function borrowed(game: Game): string[] {
@@ -66,8 +87,8 @@ it.each(NIGHTS)('a saved match goes on like the one it was saved from: night %i,
     last = game.world.phase === 'over';
     const saved = copy(saveGame(game));
     for (const path of borrowed(game)) lent.add(path);
-    const [when, solids, dice] = [game.world.time, copy(movable), Math.floor(luck() * 1e9)];
     sameBodies(game, saved);
+    const [when, solids, dice] = [game.world.time, copy(movable), Math.floor(luck() * 1e9)];
     sameDice(game, dice);
     const keys: Input[][] = [];
     const heard: string[] = [];
