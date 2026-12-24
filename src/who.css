@@ -2,8 +2,9 @@
 .can { display: flex; align-items: flex-start; gap: 30px; margin: 0; padding: 0; list-style: none; color: var(--ui-paper); }
 .can:empty { display: none; }
 .can li { position: relative; display: grid; justify-items: center; min-width: var(--c); --c: 76px; }
-.can li > span { box-sizing: border-box; width: var(--c); height: var(--c); padding: calc(var(--c) * 0.2); border-radius: 50%; background: #3a221ef2; box-shadow: inset 0 0 0 5px #24161a, 0 3px 6px #0008; color: #f0e2c3; }
-.can li > :is(span, em) > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.can li > span { box-sizing: border-box; width: var(--c); height: var(--c); padding: calc(var(--c) * 0.16); border-radius: 50%; background: url(./ui/disc-red.svg) center / 100%; box-shadow: 0 3px 9px #000a; }
+.can li > .survivor { background-image: url(./ui/disc.svg); }
+.can li > .traitor { background-image: url(./ui/disc-dark.svg); }
 .can li > em { position: absolute; right: -7px; top: -7px; box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
 .can li > kbd, #hud #mine.can li > kbd { position: absolute; left: 50%; top: calc(var(--c) - 17px); translate: -50% 0; box-sizing: border-box; display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; white-space: nowrap; }
 .can li > kbd svg { width: 24px; height: 26px; }
@@ -65,8 +66,8 @@
 .fingers #as small { font-size: 16px; margin-top: 3px; }
 .fingers #as { white-space: nowrap; }
 @media (max-aspect-ratio: 8/10) { .fingers #as { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 196px); } }
-/* Not both: first what he can do, then what he is doing. */
-.telling #as { visibility: hidden; }
+/* Not both: first what he can do, then what he is doing. The row says "Stand still" itself. */
+.telling #as, #hud.telling #prowl > .hush { visibility: hidden; }
 
 /* The killer's own trick never leaves the corner. */
 .teaching[data-role=killer] #trick { visibility: visible; }

@@ -110,7 +110,7 @@ export const face = (look: number | string) => `face-${typeof look === 'number' 
 /** Names come from other browsers too, and these end up in markup. */
 const FACE = /^face-[a-z0-9]{1,20}$/;
 const has = (list: object, name: string) => Object.hasOwn(list, name);
-const file = (name: string) => (name === 'acts' ? '/art/acts-2.webp' : has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
+const file = (name: string) => (name === 'acts' ? '/art/acts-3.webp' : has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
 
 /** Whether there is a picture of it. */
 export const hasIcon = (name: string) => has(THINGS, name) || has(FLAT, name) || has(DRAWN, name);

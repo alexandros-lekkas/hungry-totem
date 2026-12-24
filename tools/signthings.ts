@@ -109,6 +109,17 @@ const horn = (big: number, from: number, to: number, ra: number, rb: number): Sh
   const n = 14, p = (t: number): V => [Math.cos(from + (to - from) * t) * big, Math.sin(from + (to - from) * t) * big, 0];
   return melt(0.02, ...Array.from({ length: n }, (_, i) => limb(p(i / n), p((i + 1) / n), ra + (rb - ra) * (i / n), ra + (rb - ra) * ((i + 1) / n))));
 };
+/** Water up to a wavy line, with foam on it. */
+const water = (y: number, shift: number, color: string) => {
+  const top = (x: number) => y + 0.2 * Math.sin(x * 4.2 + shift), n = 24, xs = Array.from({ length: n + 1 }, (_, i) => -1.25 + (2.5 * i) / n);
+  return all(slab([...xs.map((x): [number, number] => [x, top(x)]), ...xs.slice(1, -1).reverse().map((x): [number, number] => [x, y - 0.15 - 0.85 * Math.sqrt(1 - (x / 1.25) ** 2)])], color, 0.3),
+    mould(1.4, [melt(0.03, ...xs.slice(1).map((x, i) => limb([xs[i], top(xs[i]), 0.1], [x, top(x), 0.1], 0.12))), '#eddfc4']));
+};
+/** One long pointed leaf from the ground up, leaning. */
+const blade = (lean: number, long: number, wide: number, color: string, z: number) => {
+  const side = Array.from({ length: 13 }, (_, i): [number, number] => [Math.sin(Math.PI * (i / 12) ** 0.8) * wide + 0.04 * (1 - i / 12), (i / 12) * long]);
+  return at(all(slab([...side, ...side.slice().reverse().map(([x, y]): [number, number] => [-x, y])], color, 0.12), mould(1.2, [limb([0, 0.1, 0.13], [0, long * 0.86, 0.13], 0.055, 0.02), '#a9c063'])), [0, -1, z], [0.12, 0, lean]);
+};
 const wave = (r0: number) => at(new THREE.Mesh(new THREE.TorusGeometry(r0, 0.1, 12, 32, 1.5), clay(GOLD)), [0.05, 0, 0], [0, 0, -0.75]);
 
 /** name: [what, turned how, seen from how high] */
@@ -175,6 +186,9 @@ const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
   plus: [() => mould(1.1, [melt(0.04, brick([0, 0, 0], [0.3, 0.9, 0.22], 0.1), brick([0, 0, 0], [0.9, 0.3, 0.22], 0.1)), '#eddfc4']), -0.2, 0.15],
   musket: [() => at(mould(1.7, [melt(0.08, limb([-1.35, -0.3, 0], [-0.55, 0, 0], 0.27, 0.17), limb([-0.55, 0, 0], [0.75, 0.02, 0], 0.15, 0.12)), WOOD], [limb([-0.5, 0.17, 0], [1.3, 0.17, 0], 0.11, 0.1), STEEL], [limb([1.22, 0.17, 0], [1.42, 0.17, 0], 0.15), '#c98f3a'], [limb([-0.5, 0.25, 0.08], [-0.68, 0.52, 0.08], 0.09, 0.06), STEEL], [put(ring([0, 0, 0], 0.16, 0.045), [-0.38, -0.22, 0], [Math.PI / 2, 0, 0]), '#c98f3a']), [0, 0, 0], [0, 0, 0.62]), 0, 0.1],
   powder: [() => mould(1.5, [horn(0.95, -2.7, 0.3, 0.42, 0.12), '#d9c08c'], [put(drum([0, 0, 0], 0.13, 0.47, 0.47, 1, 0.06), [-0.88, 0.02, 0], [0, 0, -0.35]), DEEP], [limb([0.9, -0.05, 0], [0.92, 0.22, 0], 0.16, 0.12), '#c98f3a']), 0.2, 0.1],
+  sea: [() => all(at(water(0.35, 0, '#2f6f86'), [0, 0, -0.7]), at(water(-0.3, 2.4, '#4c9db0'), [0, 0, 0.2])), 0, 0.05],
+  plants: [() => all(blade(1.05, 1.5, 0.17, '#4c7430', -0.5), blade(-0.95, 1.25, 0.17, '#4c7430', -0.5), blade(0.62, 2, 0.19, '#5d8538', -0.2), blade(-0.52, 1.75, 0.19, '#6f9a42', 0), blade(0.17, 2.3, 0.2, '#6f9a42', 0.15), blade(-0.14, 1.5, 0.18, '#86a94c', 0.4)), 0, 0.1],
+  unseen: [() => all(mould(1.3, [egg([0, 0, 0], [1.2, 0.78, 0.5]), '#eddfc4'], [egg([0, 0, 0.36], [0.46, 0.46, 0.26]), INK]), at(mould(1.5, [brick([0, 0, 0], [1.42, 0.2, 0.14], 0.1), RED]), [0, 0, 1.1], [0, 0, 0.72])), 0, 0.05],
 };
 /** The portraits hudthings.mjs made. */
 const MADE_ALREADY = ['fuel', 'battery', 'propeller', 'coconut', 'fish', 'bandage', 'totem', 'snare', 'heart'];

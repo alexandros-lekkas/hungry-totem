@@ -31,7 +31,7 @@ it('finds each picture in its own square', () => {
 });
 
 it('has a sheet of the size the list needs, and a small one', () => {
-  const file: File = readFileSync('public/art/acts-2.webp');
+  const file: File = readFileSync('public/art/acts-3.webp');
   // VP8X: width and height less one, three bytes each.
   expect(file.toString('latin1', 12, 16)).toBe('VP8X');
   expect([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1]).toEqual([WIDE * 128, Math.ceil(ACTS.length / WIDE) * 128]);

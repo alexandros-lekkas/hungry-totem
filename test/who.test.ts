@@ -1,10 +1,10 @@
 /** Who you are, what you want and what you can do: said to everybody, and nothing about anybody else. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { actAt } from '../src/acts';
 import { stepsOf } from '../src/sim/firstnight';
-import { hasIcon } from '../src/hud-icons';
 import { DEEDS } from '../src/settings';
 import { CARD } from '../src/story';
-import { CAN, canRow, firstTime, met, pic, titleOf, whoIs, type Who } from '../src/who';
+import { CAN, canRow, firstTime, met, titleOf, whoIs, type Who } from '../src/who';
 
 const ALL = Object.keys(CARD) as Who[];
 afterEach(() => vi.unstubAllGlobals());
@@ -18,8 +18,7 @@ describe('the card', () => {
       expect(CAN[who].length, who).toBeLessThan(5);
       for (const { picture, badge, word, key } of CAN[who]) {
         expect(word.split(' ').length, word).toBeLessThan(4);
-        // Unknown names would get a map pin.
-        for (const name of [picture, badge]) if (name) expect(hasIcon(name) || pic(name) !== pic('nothing'), name).toBe(true);
+        for (const name of [picture, badge]) if (name) expect(actAt(name), name).toBeGreaterThanOrEqual(0);
         if (key) expect(DEEDS).toContain(key);
       }
     }
