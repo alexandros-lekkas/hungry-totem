@@ -34,6 +34,14 @@ interface Cell { x: number; y: number; size: number; /** Metres from edge to edg
 const BAKE = `
   gl_FragColor = side < 0.5 ? vec4(sqrt(max(diffuseColor.rgb, 0.0)), 1.0) : vec4(inverseTransformDirection(normal, viewMatrix) * 0.5 + 0.5, leafy);`;
 
+/**
+ * At the edge of a leaf part of what is read is the empty sheet. Where edges are hard that part would stay as a dark line round
+ * the tree, and as pale moss on its trunk. So there the sheet is empty at 0, and what is read is divided by the leaf's share of it.
+ */
+export const UNMIXED = `
+          diffuseColor.rgb /= seenAs.a * seenAs.a;
+          way /= seenAs.a;`;
+
 export class Pictures {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
   private cells = new Map<DecorKind, Cell>();
@@ -75,11 +83,13 @@ export class Pictures {
           vec4 seenAs = texture2D(paint, vPic);
           diffuseColor = vec4(seenAs.rgb * seenAs.rgb, seenAs.a);
           #include <alphatest_fragment>
-          vec4 way = texture2D(facing, vPic);
+          vec4 way = texture2D(facing, vPic);${PLAIN ? UNMIXED : ''}
           leafy = step(0.5, way.a);
           way.xyz = way.xyz * 2.0 - 1.0;
           outward = normalize(vec3(way.x * vTurn.y + way.z * vTurn.x, way.y, way.z * vTurn.y - way.x * vTurn.x) + vec3(0.0, 1e-4, 0.0));
           vUp = outward.y;`)
+        // The moon's thin line along a trunk is as wide as a whole dot of the picture here, and looked like snow.
+        .replace('float edge = pow(', PLAIN ? 'float edge = mix(0.2, 1.0, leafy) * pow(' : 'float edge = pow(')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mat3(viewMatrix) * outward);');
     };
     m.customProgramCacheKey = () => 'pictures';
@@ -163,8 +173,8 @@ export class Pictures {
     begin();
     if (this.blank) for (const [i, sheet] of this.sheets.entries()) {
       renderer.setRenderTarget(sheet);
-      // What shows between leaves when a picture gets small: dark green, facing up.
-      renderer.setClearColor(i ? new THREE.Color(0.5, 1, 0.5) : new THREE.Color(0.18, 0.24, 0.14), 0);
+      // What shows between leaves when a picture gets small: dark green, facing up. Nothing where it is taken out again.
+      renderer.setClearColor(PLAIN ? 0 : i ? new THREE.Color(0.5, 1, 0.5) : new THREE.Color(0.18, 0.24, 0.14), 0);
       renderer.clear();
     }
     end();
