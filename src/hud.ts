@@ -98,6 +98,7 @@ export class Hud {
   private left = 1;
   private taught = false;
   private newsUntil = 0;
+  private heardAt = 0;
   private bannerUntil = 0;
   private playFrom = 0;
   private hurt = 0;
@@ -262,6 +263,7 @@ export class Hud {
       // What a picture says already needs no words: the red moon, the countdown, the ticks on the parts, the faces of friends.
       if (/blood moon|boat (leaves|is)|fitted|is down$|is a ghost$/i.test(e.text)) return false;
       this.heard = e.text;
+      this.heardAt = time;
     } else if (e.type === 'ping') {
       // The same noise from the same place is one mark that lasts longer.
       this.pings = this.pings.filter((q) => q.why !== e.why || (e.why !== 'boat' && dist(q, e) > 15));
@@ -388,14 +390,17 @@ export class Hud {
       if (!this.heard && this.newsUntil <= time && world.items.some((i) => isPart(i) && i.holder !== IN_BOAT && this.owed.includes(i.kind))) this.heard = this.owed;
       if (this.newsUntil <= time) this.owed = '';
     }
-    if (this.heard) {
+    // But who is back from the dead is worth knowing after the hunt too: a shout brings somebody back only while he hunts.
+    const risen = world.players.find((q) => this.heard === `${q.name} is back`);
+    const keep = chased && time - this.heardAt < 30 && (risen ? risen !== p && risen.status === 'up' : this.heard === 'The dead are back');
+    if (this.heard && !keep) {
       if (chased && /out of the boat$/.test(this.heard)) this.owed = this.heard;
       // I know that I am back, or awake. Old news is no news: it does not wait for the end of a chase.
       const mine = (this.heard.startsWith(`${this.name} `) && time - this.turned < 1) || (/awake/i.test(this.heard) && (p.role === 'killer' || p.status === 'ghost'));
       // Once the boat runs there is only the boat.
       if (!mine && !chased && world.sailing <= 0) {
         // The parts have their picture in the corner, which grows for this.
-        const about = newsIcon(this.heard, this.killer);
+        const about = risen ? face(risen.look) : newsIcon(this.heard, this.killer);
         this.set('news', `${about ? icon(about) : ''}<span>${safe(this.heard)}</span>`);
         this.newsUntil = time + 4;
       }
@@ -872,7 +877,7 @@ const signs = () => !!document.querySelector('#signs .cue:not([hidden])');
 
 function newsIcon(text: string, killer: string): string {
   const part = PART_KINDS.find((k) => text.includes(k));
-  return part ? '' : (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /caught/i.test(text) ? 'snake' : /down/i.test(text) ? 'lost' : 'boat');
+  return part ? '' : (/awake/i.test(text) ? face(killer) : /ghost/i.test(text) ? 'ghost' : /^The dead/.test(text) ? 'moon' : /caught/i.test(text) ? 'snake' : /down/i.test(text) ? 'lost' : 'boat');
 }
 
 /** One key and one symbol. The words are for screen readers. */
