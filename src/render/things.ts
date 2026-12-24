@@ -112,7 +112,10 @@ function matter(own: Own): THREE.MeshStandardMaterial {
   return material;
 }
 /** Everything that does not light itself, and embers. */
-export const stuff = matter(plainOwn('#ff6a1f', 1.5, 0.12));
+const embers = plainOwn('#ff6a1f', 1.5, 0.12);
+export const stuff = matter(embers);
+/** The same for what is drawn many at a time. One material for both would have to change its shader twice in every picture. */
+export const strewn = matter(embers);
 const lamplit = matter(plainOwn('#ffae52', 1.15, 0.1));
 /** The old one at its landmark. */
 export const ancient = matter(plainOwn('#d99a52', 0.45, 0.3));

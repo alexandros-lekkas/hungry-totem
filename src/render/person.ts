@@ -72,6 +72,9 @@ Motion.ground = (x, z, y) => {
   return Math.abs(at - y) < 0.5 ? deckAt(x, z, at) : y;
 };
 
+/** People's shadows. With everything else's they would change its shader back and forth in every picture. */
+const SHADE = new THREE.MeshDepthMaterial({ side: THREE.BackSide });
+
 export const EYE = new THREE.MeshStandardMaterial({ color: '#e2e0dc', emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 1 });
 // An even white, as drawn: the whole oval takes the light of its middle, or one half goes grey like a bead.
 EYE.onBeforeCompile = (s) => {
@@ -179,6 +182,7 @@ export class Person {
     }
     const inverse = this.rest.map((r) => new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z));
     this.mesh = new THREE.SkinnedMesh(body.geometry, body.material);
+    this.mesh.customDepthMaterial = SHADE;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     roomFor(this.mesh, 1, 2.6);
     thrifty(this.mesh, 0.35);
