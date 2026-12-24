@@ -463,6 +463,8 @@ export class Voice {
 
   private async take(): Promise<void> {
     const ask = ++this.asking;
+    // Safari gives no microphone while the page only plays.
+    this.session('play-and-record');
     try {
       const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(settings.mic && { deviceId: { ideal: settings.mic } }) } });
       const track = got.getAudioTracks()[0];
@@ -482,6 +484,8 @@ export class Voice {
     } catch (e) {
       if (ask !== this.asking) return;
       this.drop();
+      // Who only listens hears it all as music again. As a call, Bluetooth headphones on an iPhone sound like a telephone.
+      this.session('playback');
       const name = (e as DOMException)?.name;
       this.problem = name === 'NotAllowedError' || name === 'SecurityError' ? 'refused' : 'missing';
     }
