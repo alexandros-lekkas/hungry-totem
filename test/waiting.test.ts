@@ -47,29 +47,27 @@ const wheel = async () => {
   return { said, room: at('#lobby .row').children[0], end: at('#end .panel').children[0], box: at('emotes') };
 };
 
-it('a button in the room and one on the last picture open the wheel, and what is chosen reaches the others', async () => {
-  const { said, room, end, box } = await wheel();
-  for (const button of [room, end]) {
-    expect(box.hidden).toBe(true);
-    button.click();
-    expect(box.hidden).toBe(false);
-    box.children[8].click();
-    expect(box.hidden).toBe(true);
-  }
-  expect(said).toEqual([8, 8]);
+it('the button on the last picture opens the wheel, and what is chosen reaches the others', async () => {
+  const { said, end, box } = await wheel();
+  expect(box.hidden).toBe(true);
+  end.click();
+  expect(box.hidden).toBe(false);
+  box.children[8].click();
+  expect(box.hidden).toBe(true);
+  expect(said).toEqual([8]);
 });
 
 it('a gamepad chooses on the wheel, and the right button closes it without a word', async () => {
-  const { said, room, box } = await wheel();
+  const { said, end, box } = await wheel();
   const { padMenu } = await import('../src/padmenu');
   const pad = (down = -1) => ({ axes: [0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === down })) }) as unknown as Gamepad;
-  room.click();
+  end.click();
   padMenu(pad(), 0);
   padMenu(pad(0), 20);
   expect([box.hidden, said]).toEqual([true, [1]]);
-  expect(page.activeElement).toBe(room);
+  expect(page.activeElement).toBe(end);
   padMenu(pad(), 40);
-  room.click();
+  end.click();
   padMenu(pad(1), 60);
   expect([box.hidden, said]).toEqual([true, [1]]);
 });

@@ -1046,7 +1046,7 @@ $('again').onclick = () => {
     void standBy(...lobby.ahead(SEATS));
   }
 };
-controls.onMenu = padMenu;
+controls.onMenu = (pad, now) => { if (!emotes.pad(pad)) padMenu(pad, now); };
 const settingsBoard = new SettingsBoard(controls.touch, whole);
 $('gear').innerHTML = icon('gear');
 $('gear').onclick = $('tune').onclick = () => settingsBoard.open();

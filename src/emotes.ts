@@ -11,12 +11,14 @@ import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Stage } from './render/stage';
 import { fetchSheet, keepSheet, putSheet, sheetOf } from './sheets';
-import { Emote } from './sim/emotes';
+import { EMOTE_PAUSE, Emote } from './sim/emotes';
 import { masked } from './sim/gimmick';
 
 /** For screen readers only. */
 const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
 const REACH = 30;
+/** B, or the button in the room, held this long opens the wheel. Shorter, and you do whatever comes to your mind. */
+const HOLD = 260;
 
 export class Emoting {
   private box = document.createElement('div');
@@ -53,12 +55,13 @@ export class Emoting {
     box.addEventListener('contextmenu', (e) => e.preventDefault());
     controls.wheel = this;
     addEventListener('keydown', (e) => this.key(e));
-    addEventListener('keyup', (e) => { if (meant(e) === 'KeyB' && this.open && this.held && this.stage.covers) this.close(this.chosen); });
+    addEventListener('keyup', (e) => { if (meant(e) === 'KeyB' && this.stage.covers) this.lift(); });
+    addEventListener('blur', () => clearTimeout(this.wait));
     addEventListener('pointermove', (e) => { if (this.open && this.held && this.stage.covers) this.aim(e.clientX - this.x, e.clientY - this.y); });
     canvas.addEventListener('click', (e) => this.touchSelf(e));
     if (controls.touch) this.addButton();
     // Nobody would guess that one can press oneself.
-    document.querySelector('#lobby .row')?.prepend(this.wave());
+    document.querySelector('#lobby .row')?.prepend(this.wave(true));
     document.querySelector('#end .panel')?.append(this.wave());
   }
 
@@ -150,17 +153,28 @@ export class Emoting {
 
   // --- In the room and on the results -------------------------------------------------------------------------------
 
-  private wave(): HTMLButtonElement {
+  private wave(room = false): HTMLButtonElement {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span>' });
     b.ariaLabel = 'Emotes';
     this.wears.push(b);
-    b.onclick = () => {
+    const open = () => {
       const me = this.self() ?? { x: innerWidth / 2, y: innerHeight * 0.25, feet: innerHeight * 0.75, own: false };
       this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
       // Keys and gamepads go on from here, and come back to where they were.
       this.back = b;
       this.ring[0].focus({ preventScroll: true });
     };
+    if (!room) { b.onclick = open; return b; }
+    // In the room it is B: short, or held.
+    let long = false;
+    b.addEventListener('pointerdown', () => {
+      long = false;
+      clearTimeout(this.wait);
+      this.wait = setTimeout(() => { if (!this.self()) return; long = true; open(); }, HOLD);
+    });
+    for (const gone of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(gone, () => clearTimeout(this.wait));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.onclick = () => { if (!long) this.any(); long = false; };
     return b;
   }
   private back?: HTMLButtonElement;
@@ -180,7 +194,60 @@ export class Emoting {
     return spot && { ...spot, own: ended && session?.world.players[session.me].role === 'killer' };
   }
 
+  private wait?: ReturnType<typeof setTimeout>;
+  private last = 0;
+  private at = -9999;
+  /** Those not seen yet. When all have been, it begins anew. */
+  private bag: number[] = [];
+  /** Any one of the eight, never the same twice running. */
+  private any(): void {
+    // The room shows one a second from each.
+    if (performance.now() - this.at < EMOTE_PAUSE * 1000) return;
+    let left = this.bag.filter((n) => n !== this.last);
+    if (!left.length) left = (this.bag = [1, 2, 3, 4, 5, 6, 7, 8]).filter((n) => n !== this.last);
+    const n = left[Math.floor(Math.random() * left.length)];
+    this.bag = this.bag.filter((m) => m !== n);
+    this.say(n);
+  }
+
+  /** B goes down and up again, in the room and on the results. */
+  private press(): void {
+    const me = this.self();
+    if (!me || this.held || this.open) return;
+    // At home the wheel would lie on Play.
+    if (this.stage.showing === 'menu') return this.any();
+    this.held = true;
+    const open = () => { const me = this.self(); if (me && this.held) this.show(me.x, (me.y + me.feet) / 2, this.say, me.own); };
+    clearTimeout(this.wait);
+    if (this.stage.showing === 'end' || this.crowd?.active) open();
+    else this.wait = setTimeout(open, HOLD);
+  }
+  private lift(): void {
+    if (!this.held) return;
+    clearTimeout(this.wait);
+    this.held = false;
+    if (this.open) this.close(this.chosen);
+    else if (this.self() && this.stage.showing !== 'end' && !this.crowd?.active) this.any();
+  }
+  private padDown = false;
+  private padHolds = false;
+  /** Down on the cross is B in the room as in a match. The stick still walks over the buttons. Says whether it took the gamepad. */
+  pad(pad: Gamepad | undefined): boolean {
+    const down = !!pad?.buttons[13]?.pressed;
+    if (down && !this.padDown && this.stage.covers && this.stage.showing === 'lobby' && !this.open && !document.querySelector('#settings:not([hidden]), #manual:not([hidden]), #tidings:not([hidden])')) {
+      this.padHolds = true;
+      this.press();
+    }
+    this.padDown = down;
+    if (!this.padHolds) return false;
+    if (this.open && pad) for (const i of [0, 2]) if (Math.hypot(pad.axes[i], pad.axes[i + 1]) > 0.5) this.aim(pad.axes[i] * 74, pad.axes[i + 1] * 74);
+    if (!down) { this.padHolds = false; this.lift(); }
+    return true;
+  }
+
   private say = (emote: number): void => {
+    this.last = emote;
+    this.at = performance.now();
     const { lobby, session } = this.now();
     const ended = this.stage.showing === 'end';
     // In a room it shows once the host has passed it on.
@@ -195,7 +262,10 @@ export class Emoting {
     const me = this.self();
     if (!me) return;
     const tall = me.feet - me.y;
-    if (Math.abs(e.clientX - me.x) < tall * 0.3 && e.clientY > me.y - tall * 0.05 && e.clientY < me.feet + tall * 0.06) this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
+    if (Math.abs(e.clientX - me.x) < tall * 0.3 && e.clientY > me.y - tall * 0.05 && e.clientY < me.feet + tall * 0.06) {
+      if (this.stage.showing === 'menu') this.any();
+      else this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
+    }
   }
 
   private key(e: KeyboardEvent): void {
@@ -205,10 +275,7 @@ export class Emoting {
     if (!me) return;
     const n = Number(/^Digit([1-9])$/.exec(meant(e))?.[1] ?? 0);
     if (n && (n < Emote.own || me.own)) this.say(n);
-    if (meant(e) === 'KeyB' && !this.open) {
-      this.held = true;
-      this.show(me.x, (me.y + me.feet) / 2, this.say, me.own);
-    }
+    if (meant(e) === 'KeyB') this.press();
   }
 
   // --- Phones --------------------------------------------------------------------------------------------------------
