@@ -43,7 +43,7 @@ const inRoof = (x: number, y: number, z: number) => ROOFS.find((r) => {
   const [s, c] = [Math.sin(r.turn), Math.cos(r.turn)];
   const [a, b] = [Math.abs(dx * c - dz * s), Math.abs(dx * s + dz * c)];
   // Its skin, about 0.15 m thick: under the slope there is an attic, which is air.
-  return a < r.w / 2 && b < r.d / 2 && Math.abs(up - r.h * (1 - (2 * a) / r.w)) < 0.1;
+  return a < r.w / 2 && b < r.d / 2 && Math.abs(up - r.h * (1 - (2 * b) / r.d)) < 0.1;
 });
 
 const stateOf = (p: Player, w: World) => p.status !== 'up' ? (p.status === 'down' && p.heldBy >= 0 ? 'carried' : p.status) : p.hiding >= 0 ? 'hiding' : p.limp > 0 ? 'limp' : p.heldBy >= 0 ? 'held' : p.snared > 0 ? 'snared' : p.emote ? 'emote'

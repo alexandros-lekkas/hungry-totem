@@ -1,6 +1,6 @@
-/** How rocks lie in the ground, for whoever draws them and for the camera, which must stay out of them. */
+/** What is drawn otherwise than it is solid, for the camera, which must stay out of it: rocks that lie in the ground, the wood of the pier. */
 import * as THREE from 'three';
-import { DECOR, landHeight, type Decor } from '../sim/island';
+import { DECOR, PIER_SIZE, landHeight, pierPoint, type Decor, type Solid } from '../sim/island';
 
 const { hypot, max, min } = Math;
 const out = new THREE.Vector3();
@@ -43,4 +43,22 @@ export function stoneGap(s: Stone, x: number, y: number, z: number): number {
   const tall = max(r - 1.95, (r - 1.95 + (p.y - 1.55) * 0.95) * 0.72, p.y - 2.7);
   const foot = (cx: number, cz: number, w: number) => max(hypot(p.x - cx, p.z - cz) - w, p.y - 1.1);
   return min(tall, foot(1.5, 1.2, 0.85), foot(-1.6, 1.4, 0.65)) * s.scale;
+}
+
+/** Posts, lamps and the crane of the pier as `makePier` in landmarks.ts draws them. People walk past them, only the camera goes round. */
+export function pierWood(): Solid[] {
+  const { length, top } = PIER_SIZE;
+  const list: Solid[] = [];
+  const put = (side: number, along: number, y0: number, y1: number, r: number) => list.push({ ...pierPoint(along, side), y0: top + y0, y1: top + y1, r, hx: 0, hz: 0, sin: 0, cos: 1, bounce: 0 });
+  for (let z = 0.6, i = 0; z <= length; z += 3.6, i++) {
+    for (const s of [-1, 1]) put(s * 1.98, z, -3, 1.05, 0.3);
+    if (i % 2) { put(1.98, z, 1, 1.8, 0.08); put(1.98, z + 0.34, 1.05, 1.95, 0.26); }
+  }
+  const z = length - 1.1;
+  put(-2.02, z, -3, 3.9, 0.23);
+  // Its arm, a step at a time, the net with the floats, and the lamp.
+  for (const k of [0.15, 0.4, 0.65, 0.9]) put(-2.1 - 1.9 * k, z + 0.05 + 0.45 * k, 3.55 + 0.65 * k, 3.85 + 0.65 * k, 0.25);
+  put(-3.95, z + 0.48, 1.55, 3, 0.55);
+  put(-1.65, z + 0.05, 2.35, 3.15, 0.26);
+  return list;
 }

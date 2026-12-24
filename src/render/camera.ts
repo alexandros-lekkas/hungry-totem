@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
-import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { canTouch, Pose, RUNS } from '../sim/move';
@@ -22,7 +22,7 @@ import { HIMSELF, SUNK } from '../sim/gimmick';
 import { GHOST_EYE } from '../sim/offer';
 import { sunk } from '../sim/bored';
 import { CUTS, type Plane } from './cut';
-import { stoneGap, stonesNear } from './lie';
+import { pierWood, stoneGap, stonesNear } from './lie';
 
 export interface CameraPose {
   yaw: number;
@@ -60,14 +60,17 @@ function gapTo(o: Solid, x: number, y: number, z: number): number {
 /** Walls, also the bits under and over a window, cliffs of stone, floors, cupboards: they hide you. Posts, trunks and furniture do not, but the camera cannot be in them either. */
 const isBig = (o: Solid) => !o.bounce && (o.r ? o.r > 0.75 : max(o.hx, o.hz) > (min(o.hx, o.hz) < 0.15 ? 0.2 : o.y1 - o.y0 > 1.3 ? 0.5 : 0.9));
 
-/** Metres to the skin of a pitched roof. The attic under it is air. */
+/** Metres to the skin of a pitched roof, as `roof` in buildings.ts draws it: its ridge runs along `w`, sagging a little. The attic under it is air. */
 function roofGap(r: Roof, x: number, y: number, z: number): number {
   const [dx, dz] = [x - r.x, z - r.z];
   const [s, c] = [sin(r.turn), cos(r.turn)];
   const [a, b] = [abs(dx * c - dz * s), abs(dx * s + dz * c)];
   const out = max(a - r.w / 2, b - r.d / 2, r.y - 0.1 - y);
-  const slope = (2 * r.h) / r.w;
-  const skin = abs(y - r.y - r.h * (1 - (2 * a) / r.w)) / hypot(1, slope) - 0.1;
+  const slope = (2 * r.h) / r.d;
+  const v = 1 - min(1, (2 * b) / r.d), u = min(1, (2 * a) / r.w);
+  const high = r.h * v + 0.12 * (1 - v) * (1 - v) - min(0.42, r.w * 0.034) * (1 - u * u) * (0.25 + 0.75 * v);
+  // Shingles lie on it, none under it.
+  const skin = abs(y - r.y - high - 0.04) / hypot(1, slope) - 0.1;
   return out > 0 ? hypot(out, max(0, skin)) : skin;
 }
 
@@ -87,7 +90,7 @@ const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
 /** All of these within two metres more than is asked for, so that not every picture goes through the whole island. */
-const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR, stones: stonesNear(1e9, 0, 0) };
+const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR, stones: stonesNear(1e9, 0, 0), wood: [] as Solid[] };
 const nearby = (x: number, z: number): void => {
   // A new island brings a new list.
   if (abs(round.x - x) < 2 && abs(round.z - z) < 2 && round.from === HIDING_SPOTS) return;
@@ -99,6 +102,7 @@ const nearby = (x: number, z: number): void => {
     roofs: ROOFS.filter((r) => by(r, 16)),
     tents: DECOR.filter((d) => d.kind === 'bigtop' && by(d, 18)),
     stones: stonesNear(x, z, 14),
+    wood: pierWood().filter((o) => by(o, 9)),
   });
 };
 /** What you stand on, or the water over it. The sea has waves and is asked for apart. */
@@ -240,6 +244,10 @@ export class Eye {
   /** Swimming: how high the waves carry you, and how much higher the camera goes to look over the next one. */
   private float = 0;
   private crest = 0;
+  /** How far it has risen over the wood of the pier, and come nearer before it. */
+  private hop = 0;
+  private draw = 0;
+  private soon = { x: 0, y: 0 };
   /** How far a lamp right before the lens moves it up or down. */
   private glare = 0;
   /** 1 with somebody within the killer's reach. */
@@ -494,8 +502,19 @@ export class Eye {
     }
     this.lift = fresh ? 0 : this.lift + (min(rise, 1) - this.lift) * ease(5, dt);
     eye.y += this.lift;
+    // Over the lamp posts of the pier, and in front of its crane.
+    if (round.wood.length || this.hop || this.draw) {
+      const [hop, draw] = lying || hides ? [0, 0] : this.pastWood(p, chest);
+      // Softly at both ends.
+      this.soon.x = glide(this.soon.x, hop, 11);
+      this.soon.y = glide(this.soon.y, draw, 9);
+      this.hop = glide(this.hop, this.soon.x, 11);
+      this.draw = glide(this.draw, this.soon.y, 9);
+      if (this.hop + this.draw + this.soon.x + this.soon.y < 1e-3) this.hop = this.draw = this.soon.x = this.soon.y = 0;
+      eye.lerp(pivot, this.draw);
+    }
     const plain = eye.y;
-    eye.y = this.over(eye, time);
+    eye.y = this.over(eye, time) + this.hop;
     this.crest = fresh ? 0 : glide(this.crest, swims ? this.waves(p, base + 1.15, time) : 0, swims ? 6 : 2);
     eye.y += this.crest;
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
@@ -638,9 +657,9 @@ export class Eye {
     for (const r of this.roofs) {
       const [dx, dz] = [p.x - r.x, p.z - r.z], [s, c] = [sin(r.turn), cos(r.turn)];
       if (abs(dx * c - dz * s) > r.w / 2 || abs(dx * s + dz * c) > r.d / 2 || chest > r.y + r.h) continue;
-      const slope = (2 * r.h) / r.w, l = hypot(1, slope);
+      const slope = (2 * r.h) / r.d, l = hypot(1, slope);
       for (const w of [1, -1]) {
-        const n = new THREE.Vector3((-w * slope * c) / l, -1 / l, (w * slope * s) / l);
+        const n = new THREE.Vector3((-w * slope * s) / l, -1 / l, (-w * slope * c) / l);
         const d = n.x * r.x + n.y * (r.y + r.h) + n.z * r.z + 0.12;
         const e = n.x * p.x + n.y * chest + n.z * p.z - d;
         if (e > 0) walls.push({ n, d, from: -1e3, to: 1e3, y0: r.y, y1: r.y + r.h, tall: false, e, roof: true, parts: NONE });
@@ -1075,6 +1094,30 @@ export class Eye {
       if (landHeight(x, z) < 0) most = max(most, (swell(x, z, time + soon) + 0.22 - head - (eye.y - head) * k) / k);
     }
     return min(most, 1.5);
+  }
+
+  /** The wood of the pier is drawn and not solid. How far the camera has to rise so that none of it stands between it and your chest, and what
+   *  share of the way it has to come nearer before what is too tall for that. Both grow with how much it is in the way, so nothing jumps. */
+  private pastWood(p: Player, chest: number): [hop: number, draw: number] {
+    const { eye } = this;
+    const [ux, uz] = [eye.x - p.x, eye.z - p.z];
+    const long = hypot(ux, uz);
+    let [hop, draw] = [0, 0];
+    if (long > 0.6) for (const o of round.wood) {
+      const [dx, dz] = [o.x - p.x, o.z - p.z];
+      const along = (dx * ux + dz * uz) / long;
+      // Before you, beyond the camera, or beside the way to it.
+      const aside = o.r - abs(dx * uz - dz * ux) / long;
+      const much = smooth((along - 0.25) / 0.4) * smooth((long + o.r + 0.45 - along) / 0.35);
+      if (!much || aside < -1.1) continue;
+      const k = min(1, along / long);
+      const at = chest + (eye.y - chest) * k;
+      if (at > o.y1 + 0.3 || at < o.y0 - 0.3) continue;
+      const need = (o.y1 + 0.25 - at) / k;
+      if (o.y1 < PIER_SIZE.top + 2) hop = max(hop, much * smooth((aside + 0.55) / 0.4) * min(need, 1.5));
+      else draw = max(draw, much * smooth((aside + 1.1) / 0.6) * smooth((along - 0.7) / 0.3) * smooth((at - o.y0 + 0.3) / 0.3) * clamp(1 - (along - o.r - 0.35) / long, 0, 0.8));
+    }
+    return [hop, draw];
   }
 
   /** Lamps are drawn and not solid: under one that hangs, over one that stands low. */
