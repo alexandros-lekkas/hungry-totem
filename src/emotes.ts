@@ -11,6 +11,7 @@ import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Stage } from './render/stage';
 import { Emote } from './sim/emotes';
+import { masked } from './sim/gimmick';
 
 const SHEET = '/art/emotes.webp';
 /** Order on the sheet: the eight, then what each killer has for himself. */
@@ -67,7 +68,7 @@ export class Emoting {
     if (this.button) hide(this.button, !playing || !mine || mine.status !== 'up');
     if (this.stage.covers) return;
     const down = playing && controls.held('KeyB');
-    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), session!.world.killerLook, mine.role === 'killer');
+    if (down && !this.held && !this.open && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (controls.emote = n), session!.world.killerLook, mine.role === 'killer' && !masked(mine));
     else if (!down && this.held && this.open) this.close(this.chosen);
     else if (this.open && (!playing || mine?.status !== 'up')) this.close(0);
     this.held = down;
@@ -180,7 +181,7 @@ export class Emoting {
       e.stopPropagation();
       const { session, playing } = this.now();
       const mine = session?.world.players[session.me];
-      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), session!.world.killerLook, mine.role === 'killer');
+      if (playing && mine?.status === 'up') this.show(innerWidth / 2, innerHeight / 2, (n) => (this.controls.emote = n), session!.world.killerLook, mine.role === 'killer' && !masked(mine));
     });
     document.getElementById('thumbs')?.append(b);
   }

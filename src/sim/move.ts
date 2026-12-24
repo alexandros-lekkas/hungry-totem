@@ -113,7 +113,8 @@ export const radiusOf = (p: { role: Role }) => (p.role === 'killer' ? 0.52 : 0.3
 export const heightOf = (p: { role: Role }) => (p.role === 'killer' ? 2.55 : 1.6);
 /** How far above the feet the hands find an edge, in the air. */
 const reachOf = (p: { role: Role }) => (p.role === 'killer' ? 0.7 : 1.2);
-const floatOf = (p: { role: Role }) => (p.role === 'killer' ? -1.7 : -1.05);
+/** In a friend's face he lies as high in the water as that friend. */
+const floatOf = (p: Mover) => (p.role === 'killer' && !masked(p) ? -1.7 : -1.05);
 
 /** Metres a second. */
 export const WALK = 4.4;

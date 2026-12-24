@@ -1297,6 +1297,8 @@ export class Game {
     this.sound('hide', killer);
     const found = this.world.players.find((q) => q.hiding === spot);
     if (!found) return;
+    // No friend does that.
+    if (masked(killer)) this.burst(killer);
     this.unhide(found);
     this.hurt(found, killer);
   }

@@ -2,11 +2,12 @@
  * Emotes: which there are and when one may start, goes on or ends. The host decides; everybody else is told a small
  * number. Survivors and the traitor have exactly the same ones, and nothing here asks which of the two someone is.
  */
+import { masked } from './gimmick';
 import { Pose } from './move';
 import type { Input, Player } from './game';
 
 export const Emote = { none: 0, wave: 1, point: 2, come: 3, hush: 4, thumb: 5, shiver: 6, sit: 7, dance: 8, own: 9 } as const;
-/** In the order of the keys. The ninth is the killer's own. */
+/** In the order of the keys. The ninth is the killer's own, and not for a borrowed face: no friend can do it. */
 export const EMOTES = ['wave', 'point', 'come', 'hush', 'thumb', 'shiver', 'sit', 'dance', 'own'] as const;
 export type EmoteName = (typeof EMOTES)[number];
 
@@ -46,7 +47,7 @@ export class Emotes {
     if (!p.emote && !input.emote && !this.people.get(p.id)?.want) return;
     const m = this.of(p);
     const asked = Math.trunc(input.emote) || 0;
-    if (asked > 0 && asked < (p.role === 'killer' ? Emote.own + 1 : Emote.own)) {
+    if (asked > 0 && asked < (p.role === 'killer' && !masked(p) ? Emote.own + 1 : Emote.own)) {
       // The same again: stand up, or stop dancing.
       if (asked === p.emote && EMOTE_TIME[asked] === Infinity) {
         if (now - m.from > GAP) this.stop(p, m, now);
