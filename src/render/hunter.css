@@ -6,10 +6,10 @@
 /* The world goes dark, the signs do not. */
 #prowl > .rage, #prowl > .ears { z-index: -1; }
 #prowl > .ears { background: radial-gradient(ellipse 62% 62% at center, #02040833 30%, #020408b8 80%, #020408ee 108%); }
-#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(34vw, 380px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; }
+#prowl > .slash { position: absolute; left: 50%; top: 46%; width: min(34vw, 380px); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; visibility: hidden; }
 #prowl > .slash path { fill: #e23a26; filter: drop-shadow(0 0 14px #ff2a10aa); }
 #prowl > .slash.on { animation: prowl-cut 0.3s ease-out; }
-@keyframes prowl-cut { 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes prowl-cut { from { visibility: inherit; } 0% { opacity: 0; clip-path: inset(0 100% 100% 0); } 22% { opacity: 1; clip-path: inset(0); } 45% { opacity: 0.85; } 100% { opacity: 0; } }
 #prowl > .prey { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); }
 #prowl .prey > div { display: flex; align-items: center; gap: 10px; animation: prowl-in 0.25s cubic-bezier(0.2, 1.6, 0.4, 1); }
 #prowl .prey .person { width: 66px; height: 66px; border-radius: 50%; background-size: cover; box-shadow: 0 0 0 3px #7b1d16; display: block; }
@@ -56,11 +56,13 @@
 }
 
 /* What he passes for: a borrowed face, leaves all round, or water up to the eyes. */
-#prowl > .veil { position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity 0.35s; }
+/* Hidden and not only clear, or each is a sheet over the whole screen that nobody sees. */
+#prowl > .veil { position: absolute; inset: 0; z-index: -1; opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0.35s; }
+#prowl:is([data-guise='plants'], [data-guise='sea'], [data-guise='face']) > .veil, #prowl:is([data-guise='plants'], [data-guise='near']) > .leaves { visibility: inherit; }
 #prowl[data-guise='plants'] > .veil { opacity: 1; background: radial-gradient(ellipse 70% 70% at center, transparent 62%, #0b241280 88%, #06160bd0 114%); }
 #prowl[data-guise='sea'] > .veil { opacity: 1; background: linear-gradient(transparent 58%, #06303acc 82%, #03202af2); }
 #prowl[data-guise='face'] > .veil { opacity: 1; background: radial-gradient(ellipse 74% 74% at center, transparent 60%, #1b0d06c0 92%, #0d0603ee 114%); }
-#prowl > .leaves { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0; transform: scale(1.32); transition: transform 0.45s cubic-bezier(0.2, 1.2, 0.4, 1), opacity 0.2s; -webkit-mask: radial-gradient(ellipse 34% 78% at 50% 80%, transparent 70%, #000 100%); mask: radial-gradient(ellipse 34% 78% at 50% 80%, transparent 70%, #000 100%); }
+#prowl > .leaves { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0; visibility: hidden; transform: scale(1.32); transition: transform 0.45s cubic-bezier(0.2, 1.2, 0.4, 1), opacity 0.2s, visibility 0.2s; -webkit-mask: radial-gradient(ellipse 34% 78% at 50% 80%, transparent 70%, #000 100%); mask: radial-gradient(ellipse 34% 78% at 50% 80%, transparent 70%, #000 100%); }
 #prowl[data-guise='plants'] > .leaves { transform: none; opacity: 1; }
 /* Green enough here: stand still and it closes. */
 #prowl[data-guise='near'] > .leaves { transform: scale(1.14); opacity: 0.75; }

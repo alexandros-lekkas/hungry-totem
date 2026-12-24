@@ -1,7 +1,8 @@
 /* The totem's offer and what is owed (weight.ts). Two pictures, low enough to see past: the world does not stop. */
 #bargain { position: absolute; inset: 0; pointer-events: none; }
 #bargain [hidden], #bargain[hidden] { display: none; }
-#bargain .edge { position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity 0.5s; background: radial-gradient(ellipse 74% 74% at center, transparent 58%, #1f7a2c66 88%, #0c3d14d0 116%); }
+#bargain .edge { position: absolute; inset: 0; z-index: -1; opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0.5s; background: radial-gradient(ellipse 74% 74% at center, transparent 58%, #1f7a2c66 88%, #0c3d14d0 116%); }
+#bargain .edge:is([data-mark=asked], [data-mark=flare], [data-mark=wet]) { visibility: inherit; }
 #bargain .edge:is([data-mark=asked], [data-mark=flare]) { opacity: 1; }
 /* Your own hands are out of sight, so this is how you know what the others see. */
 #bargain .edge[data-mark=wet] { opacity: 0.45; }

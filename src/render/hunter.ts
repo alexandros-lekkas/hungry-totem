@@ -17,6 +17,7 @@ import { lush, masked } from '../sim/gimmick';
 import { ARMED, MOVED, OPENS, STANDS } from '../sim/bored';
 import { Echoes, Kind } from './echo';
 import { fade } from '../fade';
+import { mark } from '../still';
 import type { Glow } from './post';
 
 /** Seconds of standing still before he hears anything. */
@@ -112,7 +113,7 @@ export class Hunter {
     this.level += ((listening ? 1 : 0) - this.level) * (1 - Math.exp(-(listening ? 4 : 7) * dt));
     fade(this.part('ears'), this.level * (awake ? 0.6 : 0.25));
     fade(this.part('rage'), anger(world) * 0.7 + (k.limp > 0 ? 0.3 : 0));
-    this.box.dataset.guise = masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '';
+    mark(this.box, 'guise', masked(k) ? 'face' : k.guise === 99 ? 'plants' : k.guise === 98 ? 'sea' : world.killerLook === 'hermit' && k.status === 'up' && lush(k) ? 'near' : '');
     this.buried(k, dt, time);
     this.listen(world, k, dt, time, awake, deaf);
     this.blow(world, k, time);
