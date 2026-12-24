@@ -175,6 +175,9 @@ export class Hud {
     this.hintFrom = 0;
     this.cache.delete('carrying');
     $('hud').dataset.role = me.role;
+    // These only the last part itself takes away again: whoever is somebody else now would keep them for the whole match.
+    $('hud').classList.remove('whisper', 'calling');
+    $('trick').className = '';
     this.ending = undefined;
     const words = [
       titleOf(who),
