@@ -246,6 +246,8 @@ export class Effects {
   private holders: number[] = [];
   private moving: Moving[] = [];
   private looked = 0;
+  /** Whose picture it is. */
+  private eye = -1;
   /** Where water falls on this island. */
   waters = FALLS;
   private fires: FireSpot[] = [];
@@ -473,6 +475,7 @@ export class Effects {
   update(world: World, me: number, dt: number, time: number, talk: number): void {
     const { stage } = this;
     if (!stage || this.memories.length !== world.players.length) return;
+    this.eye = me;
     this.dt = Math.min(dt, 0.1);
     this.time = time;
     this.dots.begin(this.dt);
@@ -556,7 +559,7 @@ export class Effects {
       if (p.status === 'ghost') for (let k = 0; k < 9; k++) this.dots.spawn(WISP, p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.7), p.z + rnd(-0.3, 0.3), rnd(-0.4, 0.4), rnd(0.9, 2.2), rnd(-0.4, 0.4), rnd(1, 2), -1e3, k * 0.06);
     }
     // Nor does anything rise from the water he swims under.
-    if (big && (own || (p.guise ?? HIMSELF) === HIMSELF) && p.status === 'up' && p.limp <= 0 && seen && world.phase !== 'over') this.cold(p, m, own);
+    if (big && (own || (p.guise ?? HIMSELF) === HIMSELF) && p.status === 'up' && p.limp <= 0 && seen && world.phase !== 'over' && (i !== this.eye || p.speed > 1)) this.cold(p, m, own, i === this.eye);
     m.grounded = p.grounded;
     m.pose = p.pose;
     m.hp = p.hp;
@@ -714,10 +717,11 @@ export class Effects {
   }
 
   /** The killer brings the cold along: a breath now and then, and mist that crawls after the feet. */
-  private cold(p: Player, m: Memory, own: boolean): void {
+  private cold(p: Player, m: Memory, own: boolean, mine: boolean): void {
     m.breath += this.dt;
     const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
-    if (m.breath > 2.3) {
+    // Not in his own picture: blue mist means somebody's steps there (echo.ts).
+    if (m.breath > 2.3 && !mine) {
       m.breath = rnd(0, 0.3);
       // Your own breath is only a hint at the bottom of the view.
       const out = own ? 1.1 : 0.85;
