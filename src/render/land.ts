@@ -17,6 +17,7 @@ import { lay } from './lie';
 import { GLOW_MAP, uncut } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
+import { bowed } from './veil';
 import { stow } from './stow';
 import { Quilt, type Piece } from './quilt';
 import { HEARTH, PLAIN, SEEN, WIND, rimmed } from './surface';
@@ -183,7 +184,7 @@ class Crowd {
   private order: Float64Array;
   private from = { x: 1e9, z: 0 };
 
-  constructor(private kind: Kind, private list: Planted[]) {
+  constructor(readonly kind: Kind, private list: Planted[]) {
     const m = new THREE.Object3D();
     this.matrices = new Float32Array(list.length * 16);
     this.order = new Float64Array(list.length);
@@ -277,6 +278,22 @@ class Crowd {
       m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
     });
+  }
+
+  /** Every frame, for upright plants with long leaves: those near the eye lie down (veil.ts). */
+  bow(x: number, z: number): void {
+    const { count, instanceMatrix } = this.meshes[0];
+    const { array } = instanceMatrix;
+    for (let i = 0; i < count * 16; i += 16) {
+      const off = Math.hypot(array[i + 12] - x, array[i + 14] - z);
+      if (off > 4.5) continue;
+      // As wide as it was made, so its first height is known.
+      const tall = Math.fround(Math.hypot(array[i], array[i + 2]) * bowed(off));
+      if (Math.abs(array[i + 5] - tall) < 1e-4) continue;
+      array[i + 5] = tall;
+      instanceMatrix.addUpdateRange(i, 16);
+      instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
@@ -526,6 +543,10 @@ export class Land {
   }
 
   update(camera: THREE.Camera, focus: { x: number; z: number }, time: number, finale?: Way): void {
+    this.arrange(camera, focus, time, finale);
+    this.crowds.find((c) => c.kind === 'thick')?.bow(camera.position.x, camera.position.z);
+  }
+  private arrange(camera: THREE.Camera, focus: { x: number; z: number }, time: number, finale?: Way): void {
     if (this.fires) this.fires.mesh.material.uniforms.time.value = time;
     if (this.lava) (this.lava.material as THREE.ShaderMaterial).uniforms.time.value = time;
     WIND.value = time;

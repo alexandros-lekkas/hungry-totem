@@ -5,6 +5,7 @@ import { PLAIN } from './quality';
 import { CHEAP, GRAINS } from './thrift';
 import { TILE_UNIFORMS } from './tiles';
 import { EYES_GLSL, TREADS, TREAD_GLSL } from './tread';
+import { VEIL_GLSL, VEIL_LIFT } from './veil';
 
 /** Seconds, for everything that moves in the wind. */
 export const WIND = { value: 0 };
@@ -51,6 +52,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         varying float vRoom;
         uniform float wind;
         uniform vec2 seen;
+        ${VEIL_GLSL}
         uniform vec3 faced;
         uniform vec4 treads[4];
         #ifdef LAND
@@ -146,6 +148,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
                 }
                 if (bows > 0.0) transformed -= transpose(m) * vec3(0.0, max(0.0, tip.y) * 0.8 * bows * (1.0 - smoothstep(2.0, 3.2, tip.y)), 0.0) / dot(m[1], m[1]);
               }
+              ${VEIL_LIFT}
             #endif
           }
         #endif`);
