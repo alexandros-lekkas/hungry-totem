@@ -1493,6 +1493,8 @@ export class Story {
     const name = (id: number) => w.players[id].name;
     const guests = w.players.filter((q) => q.role === 'survivor');
     const away = guests.filter((q) => q.status === 'escaped');
+    // Whoever is off the island, the traitor too.
+    const sailed = w.players.filter((q) => q.status === 'escaped');
     const traitor = w.players.find((q) => q.role === 'traitor');
     const totemHere = this.game.totem.holder === p.id;
     const { acts } = this.game.weight;
@@ -1501,16 +1503,17 @@ export class Story {
     const whom = (a: Act | undefined, way: 'by' | 'to') => (a ? name(a[way]) : '');
     if (p.role === 'killer') {
       const kept = guests.length - away.length;
+      const all = kept + sailed.length;
       const n = big(count(kept));
       const by: Record<KillerLook, [string[], string[], string[]]> = {
         fisherman: [['Every net full. The table is laid.', 'A plate for everyone. Nobody touched the fish.'], ['Nothing in the nets. It will want to know why.', 'Went back to the boat with an empty bucket.'],
-          [`Kept ${count(kept)} of ${count(guests.length)}. It asked about the other${guests.length - kept > 1 ? 's' : ''}.`, 'Set the table for all of them. Some chairs are empty.', `${n} in the net. It ate standing up.`]],
+          [`Kept ${count(kept)} of ${count(all)}. It asked about the other${all - kept > 1 ? 's' : ''}.`, 'Set the table for all of them. Some chairs are empty.', `${n} in the net. It ate standing up.`]],
         clown: [['Full house. Nobody left early.', 'Took a bow. Then another. Is still bowing.'], ['They walked out before the end.', 'Played to an empty tent. Again.'],
           [`${n} stayed for the whole show.`, `${n} in the front row. Hands sorted.`]],
         hermit: [['Has company for breakfast at last.', 'Nobody missed the boat alone this time.'], ['Watched another boat leave without him.', 'Waved at the boat. Nobody waved back.'],
           [`${n} missed the boat. He\'s showing them round.`, `${n} staying on. He gave up his good tent.`]],
       };
-      return [['killer', true, this.vary(by[w.killerLook][kept === guests.length ? 0 : kept === 0 ? 1 : 2])]];
+      return [['killer', true, this.vary(by[w.killerLook][!sailed.length ? 0 : kept === 0 ? 1 : 2])]];
     }
     if (p.role === 'traitor') {
       const helper = t.savedBy.length ? name(t.savedBy[0]) : '';
@@ -1523,11 +1526,11 @@ export class Story {
         ['t0', p.caught && t.stole.length, `Caught with the ${t.stole.at(-1)}. Still says it was Dave.`],
         ['t1', away.length === 0 && p.status === 'escaped', 'Took the boat alone, as agreed. Waved.'],
         ['sold', t.stole.length && helper, `Stole the ${t.stole[0]}. ${helper} still stopped to help.`],
-        ['t3', t.stole.length && p.status === 'escaped', `Stole the ${t.stole[0]}, then sat down with everyone else.`],
+        ['t3', t.stole.length && p.status === 'escaped' && away.length, `Stole the ${t.stole[0]}, then sat down with everyone else.`],
         ['t4', t.stole.length, `Stole the ${t.stole[0]}. Helped look for it.`],
         ['t5', p.status === 'ghost', 'Made a deal with the totem. Was eaten with the rest.'],
         ['sold', helper, `Sold everyone. Was saved by ${helper} anyway.`],
-        ['t7', away.length === 0, 'Sold everybody for a seat on a boat. There is no boat.'],
+        ['t7', !sailed.length, 'Sold everybody for a seat on a boat. There is no boat.'],
         ['t8', p.status === 'escaped', 'Took the deal, then took the boat. Nobody has asked yet.'],
         ['t9', true, 'Betrayed everyone. Still here.'],
       ];
@@ -1545,7 +1548,7 @@ export class Story {
         ['confessed', did('confessed'), `Sold everyone. Told ${whom(did('confessed'), 'to')}. Came home anyway.`],
         ['leaver', did('left'), `Left early. ${whom(did('left'), 'to')} watched the lights go.`],
         ['back', t.ghostAt, this.vary(['Died once. Didn\'t care for it.', 'Was eaten. Came back. Wants a partial refund.', 'Got home. Still a bit see-through.'])],
-        ['alone', away.length === 1 && guests.length > 2, this.vary(['Got away alone. Tells it as a team effort.', 'One of a group of ' + count(guests.length) + '. Takes single rooms now.'])],
+        ['alone', sailed.length === 1 && guests.length > 2, this.vary(['Got away alone. Tells it as a team effort.', 'One of a group of ' + count(guests.length) + '. Takes single rooms now.'])],
         ['owes', helper, `${helper?.name} went back for them. ${helper?.name} is still there.`],
         ['late', t.downAt && w.time - t.downAt.time < 100, this.vary(['Nearly dead when the boat left. Nearly.', 'Went down late. Got up later. Got home.'])],
         ['scrape', p.hp === 1 && t.hits, this.vary(['Made the boat with one good leg. Not saying whose.', 'One heart left. It was the good one.'])],
@@ -1576,12 +1579,12 @@ export class Story {
       ['missed', !died && dist(p, BOAT) < 32 && away.length + (traitor?.status === 'escaped' ? 1 : 0) > 0, `${big(count(steps(dist(p, BOAT))))} steps from the boat. ${w.killerLook === 'hermit' ? 'That\'s how the hermit started.' : this.vary(['Counts them at night.', 'Went back for a towel.', 'Will not discuss it.'])}`],
       ['ready', died && d && d.left > 30 && d.time > this.readyAt && this.game.parts.every((i) => i.holder === IN_BOAT), this.vary(['The boat was ready. The legs weren\'t.', 'Heard the engine. Ran the wrong way.', 'Saw the boat finished. Was finished first.', 'Packed for home. Unpacked by somebody else.'])],
       ['twice', died && t.downs > 1 && t.ghostAt && this.rose.has(p.id), t.fitted.length ? `Died. Came back. Fitted the ${t.fitted.at(-1)}. Died tired.` : 'Died twice. Got no better at it.'],
-      ['watched', p.status === 'ghost' && away.length, this.vary(['Watched the boat leave. Through their own hands.', 'Waved at the boat. Nobody could see it.'])],
+      ['watched', p.status === 'ghost' && sailed.length, this.vary(['Watched the boat leave. Through their own hands.', 'Waved at the boat. Nobody could see it.'])],
       ['threw', died && t.threw > 1, 'Threw the totem away. It kept coming back.'],
       ['held', died && d?.totem, this.vary(['Went down holding the totem. It asked for a napkin.', 'Held the totem to the end. It let go first.', 'Kept both hands on the totem. Should have used the legs.'])],
       ['part', died && d?.part, this.game.parts.filter((i) => i.holder !== IN_BOAT).length === 1 ? `Had the ${d?.part}. Nearly had the boat.` : `Had the ${d?.part}. Took it for a walk.`],
       ['found', died && d?.hiding, this.vary(['Found the perfect hiding place. So did he.', 'Hid very well. Breathed very loudly.'])],
-      ['used', t.fitted.length && away.length, this.vary(['Fixed the boat. It left without them.', 'Did the repairs. Missed the trip.'])],
+      ['used', t.fitted.length && sailed.length, this.vary(['Fixed the boat. It left without them.', 'Did the repairs. Missed the trip.'])],
       ['fixer', t.fitted.length, this.vary([`Fitted the ${t.fitted[0]}. The rest of the boat never came.`, 'Fixed a boat. It still looks lovely at the dock.', 'Good with engines. Less good with corners.', `Left behind: one ${t.fitted[0]}, properly fitted.`])],
       ['fed', t.fed >= 2, this.vary([`Fed it ${times(t.fed)}. It ate them anyway.`, 'Kept it well fed. Was dessert.', 'Fed the totem all night. It misses the service.'])],
       ['downs', died && t.downs >= 2, `Got up ${times(t.downs - 1)}. Should have stayed down.`],
@@ -1597,17 +1600,19 @@ export class Story {
     const w = this.game.world;
     const guests = w.players.filter((p) => p.role === 'survivor');
     const stayed = guests.filter((p) => p.status !== 'escaped');
+    // The traitor too.
+    const sailed = w.players.filter((p) => p.status === 'escaped').length;
     const holder = w.players[this.game.totem.holder];
     const fed = this.tales.reduce((n, t) => n + t.fed, 0);
-    if (holder?.status === 'escaped' && w.players.filter((p) => p.status === 'escaped').length === 1) return this.vary([`Just us now, ${holder.name}. Is there a buffet?`, `${holder.name} and me. I give it a week.`]);
+    if (holder?.status === 'escaped' && sailed === 1) return this.vary([`Just us now, ${holder.name}. Is there a buffet?`, `${holder.name} and me. I give it a week.`]);
     if (holder?.status === 'escaped') return this.vary(['So. Which one of you has the biggest kitchen?', 'Lovely boat. How many people live in your town?']);
     if (stayed.length === 0) return this.vary(['Fine. Go. Tell your friends about me.', 'Empty beds again. I\'ll have the brochure reprinted.', 'All of them? He\'s going to be unbearable.']);
-    if (stayed.length === guests.length) {
+    if (!sailed) {
       const sit: Record<KillerLook, string> = { fisherman: 'Sit. Everyone\'s here.', clown: 'And that\'s the show. Nobody left early.', hermit: 'Unpack. All of you.' };
       return this.vary([sit[w.killerLook], ...(fed ? ['Same time next week. New boat, same company.', 'That was lovely. Who\'s next?'] : ['All I wanted was a coconut.'])]);
     }
     if (stayed.length === 1) return this.vary([`${stayed[0].name} stayed. We\'re going to get on so well.`, `One for me. Hello, ${stayed[0].name}.`]);
-    return fed ? this.vary([`${big(count(stayed.length))} stayed. I\'ll put the kettle on.`, guests.length - stayed.length > 1 ? 'Some left. I\'d already named them.' : 'One got away. I\'d already named that one.', 'I kept the slow ones. They\'re better company.', guests.length - stayed.length > 1 ? 'A few got out. It happens to every hotel.' : 'Only one checked out. Lovely season.', 'The rest of you may keep your rooms.'])
+    return fed ? this.vary([`${big(count(stayed.length))} stayed. I\'ll put the kettle on.`, sailed > 1 ? 'Some left. I\'d already named them.' : 'One got away. I\'d already named that one.', 'I kept the slow ones. They\'re better company.', sailed > 1 ? 'A few got out. It happens to every hotel.' : 'Only one checked out. Lovely season.', 'The rest of you may keep your rooms.'])
       : this.vary(['Nobody fed me. Not once. I noticed.', 'Nobody brought me lunch. So I had guests.']);
   }
 }
