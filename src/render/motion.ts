@@ -387,6 +387,8 @@ export class Motion {
   twoHanded = false;
   /** Half the width of what is carried. */
   girth = 0.16;
+  /** How far the belly comes out to the front. */
+  belly = 0;
   /** How hard the feet hit the ground this very frame, in metres a second. */
   landed = 0;
   cast = 9;
@@ -489,6 +491,8 @@ export class Motion {
   get isKiller(): boolean { return this.killer; }
   get cycle(): number { return this.cyc; }
   get panting(): number { return this.pant; }
+  /** From 0 to 1 while a body rolls over from how it fell. */
+  get settled(): number { return step(0.3, 0.9, this.rolling); }
   /** Lies, or is just getting up. */
   get lying(): boolean { return this.body === 'loose' || this.body === 'crawl' || this.rolling < 1.2; }
   get afraid(): number { return this.fear; }
@@ -1865,7 +1869,8 @@ export class Motion {
     const a = this.cyc * TAU;
     const breath = sin(time * 2.6 + p.id);
     const flinch = max(0, sin(time * 0.9 + p.id * 2)) ** 6 * (1 - m);
-    w[C.hy] = 0.17 + 0.012 * abs(sin(a)) * m;
+    // Somebody stout lies higher.
+    w[C.hy] = 0.17 + 1.1 * max(0, this.belly - 0.18) * this.settled + 0.012 * abs(sin(a)) * m;
     w[C.hz] = -0.12 + 0.02 * sin(a * 2) * m;
     w[C.hp] = 1.45;
     w[C.hw] = 0.16 * sin(a) * m;
@@ -1886,9 +1891,10 @@ export class Motion {
       const at = s ? C.gx : C.fx;
       const push = 0.5 - 0.5 * cos(a + (s ? 0 : PI));
       w[at] = k * (f.ankle[0] + 0.05 + 0.09 * push * m);
-      w[at + 1] = 0.085;
+      // The shoes lie on their laces, toes to the back. The one that pushes stands on its toes, so its ankle is higher.
+      w[at + 1] = 0.04 + 0.5 * f.ankle[0] + 0.05 * push * m;
       w[at + 2] = -0.56 + 0.17 * push * m + (s ? 0.06 : 0);
-      w[s ? C.gp : C.fp] = 1.75 - 0.5 * push * m;
+      w[s ? C.gp : C.fp] = 2.6 - 0.35 * push * m;
       w[s ? C.er : C.el] = 1.1;
     }
     // Somebody is helping: one hand holds on to them, and the chest comes up with every pull.
@@ -1916,8 +1922,8 @@ export class Motion {
       w[C.hz] += 0.16 * knee;
       w[C.cp] += 0.34 * knee;
       w[C.fz] += 0.42 * knee;
-      w[C.fy] += 0.03 * knee;
-      w[C.fp] -= 1.1 * knee;
+      w[C.fy] = lerp(w[C.fy], 0.115, knee);
+      w[C.fp] -= 1.95 * knee;
       w[C.gz] += 0.16 * knee;
       w[C.cr] += 0.05 * pull + 0.14 * this.saved;
       w[C.hx] -= 0.06 * this.saved;

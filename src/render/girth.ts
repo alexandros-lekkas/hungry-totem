@@ -1,8 +1,9 @@
 /** How far out a body reaches, measured once on its finished shape, so that hands and lanterns stay outside it. */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { Frame } from './outfits';
 
 const ROWS = 9;
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const known = new WeakMap<THREE.BufferGeometry, Girth>();
 
 export class Girth {
@@ -22,6 +23,11 @@ export class Girth {
   private tilt = 0;
   private neck: number;
   private waist: number;
+  /** How far the belly comes out to the front, and half the thickness of a fist. */
+  readonly belly: number;
+  readonly fist: number;
+  /** What sticks up from a bag behind the head, as [height, depth, half its length], its lower edge, and the middle of the head. */
+  readonly load?: { top: [number, number, number]; foot: [number, number]; head: number; free: number };
 
   static of(g: THREE.BufferGeometry, f: Frame, face: number): Girth {
     let made = known.get(g);
@@ -48,6 +54,23 @@ export class Girth {
       if (trunk < 0.7 || row < 0 || row >= ROWS) continue;
       seen[row][0].push(Math.abs(at.getX(i)));
       seen[row][at.getZ(i) > 0 ? 1 : 2].push(Math.abs(at.getZ(i)));
+    }
+    const [bag, crown] = [new THREE.Box3(), new THREE.Box3()];
+    const roll = new THREE.Box3();
+    const V = new THREE.Vector3();
+    // Most people carry none.
+    if (bone.array.includes(15)) for (let i = 0; i < at.count; i++) {
+      const has = (b: number) => [0, 1, 2, 3].some((k) => bone.getComponent(i, k) === b && much.getComponent(i, k) > 0.5);
+      V.fromBufferAttribute(at, i);
+      if (has(2)) crown.expandByPoint(V);
+      if (!has(15)) continue;
+      bag.expandByPoint(V);
+      if (V.y > f.neck + 0.08) roll.expandByPoint(V);
+    }
+    if (!roll.isEmpty()) {
+      const [z, head] = [(roll.min.z + roll.max.z) / 2, (crown.min.y + crown.max.y) / 2];
+      const y = roll.max.y - (roll.max.z - roll.min.z) / 2;
+      this.load = { top: [y, z, roll.max.x * 0.8], foot: [bag.min.y, bag.max.z], head, free: Math.hypot(head - y, z) };
     }
     // Hair and hats count, the end of a brim does not.
     this.skull = Math.max(face * 1.05, skull.sort((a, b) => a - b)[Math.floor(skull.length * 0.7)] ?? 0);
@@ -83,8 +106,12 @@ export class Girth {
       if (low[0] > 8) return [dx, dy, dz];
       return [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
     });
+    let thick = 0;
+    for (let i = 0; i < at.count; i++) if (bone.getComponent(i, 0) === 5 && much.getComponent(i, 0) > 0.9 && at.getY(i) < f.hand[1] + 0.03) thick = Math.max(thick, Math.abs(at.getZ(i) - this.fists[0][2] - f.elbow[2]));
+    this.fist = clamp(thick, 0.05, 0.16);
     const most = (l: number[]) => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * 0.96)] : 0.1);
     seen.forEach(([x, a, b], i) => { this.wide[i] = most(x); this.front[i] = most(a); this.back[i] = most(b); });
+    this.belly = (this.front[2] + this.front[3] + this.front[4]) / 3;
   }
 
   /** Moves a point, given on the resting body, straight out of the trunk. Says whether it had to. */

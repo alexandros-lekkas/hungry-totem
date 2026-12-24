@@ -226,6 +226,7 @@ export class Person {
   fit(): boolean {
     if (this.girth || !this.body.ready) return false;
     this.girth = Girth.of(this.body.geometry, this.f, this.body.outfit.eyes.z * (this.body.outfit.build?.head ?? 1));
+    this.motion.belly = this.girth.belly;
     this.face.ahead();
     return true;
   }
@@ -560,6 +561,7 @@ export class Person {
     this.loose(SKIRT, HIP_AT, HIP_Q, HIPS, m.cloth);
     this.loose(HAIR, NECK_AT, HEAD_Q, HEAD, m.hair);
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);
+    this.shove();
 
     const flat = clamp((w[C.hp] - 0.5) / 0.6, 0, 1);
     for (const s of [0, 1]) {
@@ -613,7 +615,7 @@ export class Person {
       if (s || this.both < 0.5) this.freeElbow(s, hand);
       if (low !== undefined) {
         // Not through the ground they lie on: the hand comes up, the elbow turns out.
-        const deep = low + 0.05 - hand.dot(SKY);
+        const deep = low + 0.05 + ((this.girth?.fist ?? 0.05) - 0.05) * m.settled - hand.dot(SKY);
         const sunk = low + 0.05 - JOINT.dot(SKY);
         if (deep > 0) hand.addScaledVector(SKY, deep);
         if (deep > 0 || sunk > 0) {
@@ -784,6 +786,34 @@ export class Person {
     const b = this.bones[bone];
     this.at(b.position, this.rest[bone], on, q, this.bones[on].position);
     b.quaternion.copy(q).multiply(turnOf(TMP_Q, pitch.x, 0, roll.x));
+  }
+
+  /** A head that leans back pushes the bag on the back away, about its lower edge, so that the bed on it is never in the head. */
+  private shove(): void {
+    const load = this.girth?.load;
+    if (!load) return;
+    const [b, rest] = [this.bones[PACK], this.rest[PACK]];
+    // The middle of the head, seen from the chest.
+    const back = BACK_Q.copy(CHEST_Q).invert();
+    TO.set(0, load.head - this.f.neck, 0).applyQuaternion(HEAD_Q).add(NECK_AT).sub(CHEST_AT).applyQuaternion(back).add(this.rest[CHEST]);
+    const [y, z, half] = load.top;
+    const [fy, fz] = load.foot;
+    const near = Math.min(half, Math.abs(TO.x));
+    const free = Math.sqrt(Math.max(0, load.free ** 2 - (Math.abs(TO.x) - near) ** 2));
+    let turn = 0;
+    // A quarter of the bag stays with the chest (weights.ts).
+    for (let step = 0.4; step > 0.01; step /= 2) {
+      const [c, s] = [Math.cos(turn + step), Math.sin(turn + step)];
+      const [h, d] = [y - fy, z - fz];
+      const [ny, nz] = [0.25 * y + 0.75 * (fy + h * c + d * s), 0.25 * z + 0.75 * (fz - h * s + d * c)];
+      if (Math.hypot(ny - TO.y, nz - TO.z) < free) turn += step;
+    }
+    if (!turn) return;
+    // Nor does it bounce towards the head.
+    turn += clamp(this.motion.pack[0].x, 0, turn);
+    b.quaternion.multiply(TMP_Q.setFromAxisAngle(WAY.set(1, 0, 0), -turn));
+    this.at(b.position, WAY.set(0, fy, fz), CHEST, CHEST_Q, CHEST_AT);
+    b.position.add(TO.copy(rest).sub(WAY.set(0, fy, fz)).applyQuaternion(b.quaternion));
   }
 
   private set(bone: number, at: THREE.Vector3, turn: THREE.Quaternion): void {
