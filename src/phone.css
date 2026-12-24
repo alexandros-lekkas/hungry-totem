@@ -2,14 +2,13 @@
 html { overscroll-behavior: none; }
 .fingers { touch-action: none; overscroll-behavior: none; }
 /* Safari zooms into any field with smaller letters. */
-.fingers :is(#name, #rename):focus { font-size: max(16px, 20px * var(--fit, 1)); }
+.fingers #name:focus { font-size: max(16px, 20px * var(--fit, 1)); }
 
 /* The keyboard is up: only the field and its button, above it. */
 .typing #menu > :is(#gear, #hush, #whole, #offer) { visibility: hidden; }
 .typing #join { top: var(--from, 0px); bottom: auto; height: var(--seen, 50vh); padding-block: 6px; justify-content: center; }
 .typing #join .out, .typing #join .post::before { display: none; }
-.typing:has(#name:focus) :is(#home, #lobby), .typing #pause:has(#rename:focus) :is(.post, .btn, .note) { visibility: hidden; }
-.typing #call:has(#rename:focus) { position: fixed; z-index: 1; top: calc(var(--from, 0px) + var(--seen, 50vh) / 2); left: 50%; margin: 0; translate: -50% -50%; }
+.typing:has(#name:focus) :is(#home, #lobby) { visibility: hidden; }
 .typing #self:has(#name:focus) { top: calc(var(--from, 0px) + var(--seen, 50vh) / 2) !important; left: 50% !important; translate: 0 0 !important; transform: translate(-50%, -50%); }
 
 /* Low: all four boards above the edge of the phone. The logo pays for it, and gives way to news altogether. */

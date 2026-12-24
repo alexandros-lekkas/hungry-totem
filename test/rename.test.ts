@@ -67,15 +67,36 @@ describe('another name, another character', () => {
     expect(host.host.game.world.players[1]).toMatchObject({ name: 'Late', look: 6 });
   });
 
-  it('in a match only the name changes, and nobody starts anew', () => {
+  it('whoever plays keeps their name until the next match, and nobody starts anew', () => {
     const { all, host, one, two } = room(2);
     host.lobby.start(5);
     run(all, 1);
+    host.host.game.world.phase = 'play';
     one.lobby.change({ name: 'Zoe', look: 1 });
     host.lobby.change({ name: 'Boss', look: 1 });
     run(all, 0.5);
-    for (const b of all) expect(names(b).slice(0, 3)).toEqual(['Boss', 'Zoe', 'G2']);
+    for (const b of all) expect(names(b).slice(0, 3)).toEqual(['Host', 'G1', 'G2']);
     expect([one.starts, two.starts]).toEqual([1, 1]);
+    // The room has heard it, and nobody goes on asking.
+    for (const b of all) expect(list(b)).toEqual(['Boss 1', 'Zoe 1', 'G2 1']);
+    host.lobby.finish();
+    run(all, 0.5);
+    host.lobby.start(5);
+    run(all, 1);
+    for (const b of all) expect(names(b).slice(0, 3)).toEqual(['Boss', 'Zoe', 'G2']);
+  });
+
+  it('whoever comes back into their own body is called what they were, somebody new brings their own name', () => {
+    const { all, host } = room(1);
+    host.lobby.start(5);
+    run(all, 1);
+    const { world } = host.host.game;
+    world.phase = 'play';
+    host.host.drop('G1');
+    expect(host.host.take('later', 1, 'Zoe', true)).toBe(true);
+    expect(world.players[1]).toMatchObject({ name: 'G1', bot: false });
+    expect(host.host.take('new', 2, 'Zoe')).toBe(true);
+    expect(world.players[2]).toMatchObject({ name: 'Zoe', bot: false });
   });
 
   it('counts when it was made before the host answered, and while the line was broken', () => {

@@ -3,7 +3,7 @@
 #manual:not([hidden]) { display: grid; place-items: center; align-content: center; gap: calc(var(--key, 60px) * 0.45); }
 #manual b, #manual strong { font: 400 1em / 1 var(--ui-cut); white-space: nowrap; }
 #manual > .btn.main { --h: 76px; font-size: 32px; }
-body:has(#manual:not([hidden])) :is(#pause, #called, #mic) { visibility: hidden; }
+body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #choices #which { width: calc(var(--w) * 0.64); }
 
 /* Keyboard and mouse */

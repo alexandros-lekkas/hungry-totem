@@ -116,12 +116,11 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
 export function watchSelf(): void {
   measure.observe($('self'));
   // A long name is written smaller, so that all of it stays on its cloth.
-  for (const box of [$<HTMLInputElement>('name'), $<HTMLInputElement>('rename')]) {
-    box.addEventListener('input', () => fitName(box));
-    fitName(box);
-  }
+  const box = $<HTMLInputElement>('name');
+  box.addEventListener('input', () => fitName(box));
+  fitName(box);
 }
-export const fitName = (box: HTMLInputElement) => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
+const fitName = (box: HTMLInputElement) => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
 
 /** On the sign of whoever has been the killer this evening hangs his small face. 'none': an empty ring, only for whoever can do something with it. */
 function wearFace(on: HTMLElement, killer: string): void {

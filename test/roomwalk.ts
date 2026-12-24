@@ -199,6 +199,8 @@ export class Page {
   key: string;
   look: number;
   called: string;
+  /** Every name they have had. */
+  names: Set<string>;
   members: Member[] = [];
   /** Since when: online and here, without a match that others have. */
   bad = 0;
@@ -208,6 +210,7 @@ export class Page {
   constructor(readonly room: Room, readonly name: string, owner: boolean) {
     this.made = owner;
     this.called = name;
+    this.names = new Set([name]);
     this.look = name.charCodeAt(0) % 8;
     this.key = `key-${name}`;
   }
@@ -532,7 +535,7 @@ export class Room {
     if (t.what === 'leaves') { p.leave(); back(t.n); }
     if (t.what === 'cut') this.net.cut(p.id, t.n);
     if (t.what === 'sleeps') p.sleep(t.n);
-    if (t.what === 'renames') { p.called = `${p.name}${Math.round(t.n * 10)}`; p.look = Math.round(t.n * 10) % 8; whose.run(p, () => p.lobby?.change({ name: p.called, look: p.look })); }
+    if (t.what === 'renames') { p.called = `${p.name}${Math.round(t.n * 10)}`; p.names.add(p.called); p.look = Math.round(t.n * 10) % 8; whose.run(p, () => p.lobby?.change({ name: p.called, look: p.look })); }
   }
 
   async play(): Promise<void> {
@@ -597,7 +600,8 @@ export class Room {
       taken.set(seat, p.name);
       const body = run.game.world.players[seat];
       if (body.bot && run.world.phase !== 'over') this.say(`${when}: ${p.name}'s body is a bot`);
-      if (body.name !== p.called) this.say(`${when}: ${p.name}'s body is called ${body.name}`);
+      // A new name waits for the next match.
+      if (!p.names.has(body.name)) this.say(`${when}: ${p.name}'s body is called ${body.name}`);
     }
     if (seen.length !== this.here.length) this.say(`${when}: ${seen.length} in the list, ${this.here.length} here: ${host.inner.who.map((w: any) => `${w.name}=${w.peer}`)} ${[...host.inner.guests.values()].map((g: any) => g.key)}`);
   }

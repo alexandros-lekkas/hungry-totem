@@ -556,7 +556,7 @@ export class Lobby {
     else if (this.reading) this.announce(peer);
   }
 
-  /** False when nothing is new. In a match only the name changes: the body stays what it is until the next one. */
+  /** False when nothing is new. Whoever plays keeps name and body until the next match. */
   private wear(guest: Guest, to: Member): boolean {
     if (alike(guest.member, to)) return false;
     guest.member = changed(guest.member, to);
@@ -803,7 +803,7 @@ export class Lobby {
     const host: HostSession = (this.host = new HostSession(game, new Map(), me, 0, (peer, bytes) => this.link.toss(peer, bytes), undefined, (info) => this.spread(host, info), chance, undefined, match));
     const people = new Set(this.places.values());
     for (const p of game.world.players) if (p.id !== me && (people.has(p.id) || !p.bot)) host.mind(p.id);
-    Object.assign(game.world.players[me], { bot: false, name: cleanMember(this.self).name });
+    game.world.players[me].bot = false;
     host.paused = wait && this.missing.size > 0;
     if (host.paused) setTimeout(() => this.goOn(host), GATHER);
     this.announce();

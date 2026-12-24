@@ -25,7 +25,7 @@ import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { Manual } from './manual';
-import { LOOKS, SEATS, fillBots, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { LOOKS, SEATS, fillBots, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
@@ -124,18 +124,7 @@ sound.ears((i, run) => hunter.trod(i, run));
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
   offerEnd();
-  if ($('pause').hidden) {
-    renameBox.blur();
-    recall.close();
-  }
-  // Alone nobody calls you anything.
-  else if (!($('call').hidden = !lobby) && unnamed) {
-    unnamed = false;
-    recall.open(!controls.touch);
-    recall.seen();
-  }
   if (locked) sound.wake();
-  else $('called').hidden = true;
 });
 controls.lead = view.eye.lead;
 controls.forced = params.has('test') && !controls.touch;
@@ -255,8 +244,6 @@ async function play(next: Session): Promise<void> {
   settingsBoard.close();
   emotes.close(0);
   whole.back();
-  unnamed = midway && !!lobby;
-  midway = false;
   next.takeEvents();
   begun(next.world);
   playing = true;
@@ -323,7 +310,6 @@ async function play(next: Session): Promise<void> {
   if (night?.phase === 'reveal') night.time = Math.max(night.time, REVEAL_TIME);
   diary.begin(next.world, next.me, { match: (next as HostSession).match, people: next.world.players.filter((p) => !p.bot).length, host: next instanceof HostSession });
   loading = false;
-  if (unnamed) showName();
   note('step', { what: 'in the match', ms: performance.now() });
 }
 
@@ -755,45 +741,20 @@ function member(): Member {
   return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}), ...(toBang() ? { quiet: toBang() } : {}) };
 }
 
-/** The same name on the sign over your head and in the pause. Friends see it a moment after the last letter, or when you are done. */
-const renameBox = $<HTMLInputElement>('rename');
-renameBox.value = nameBox.value;
+/** The sign over your head. Friends see the name a moment after the last letter, or when you are done. */
 let telling = 0;
 function call(): void {
   clearTimeout(telling);
   lobby?.change(member());
 }
-for (const [box, other] of [[nameBox, renameBox], [renameBox, nameBox]]) {
-  box.addEventListener('input', () => {
-    other.value = box.value;
-    fitName(other);
-    localStorage.setItem('name', box.value.trim());
-    askName();
-    clearTimeout(telling);
-    telling = window.setTimeout(call, 250);
-  });
-  box.addEventListener('blur', call);
-}
-renameBox.onkeydown = (e) => {
-  if (e.key === 'Enter' || e.key === 'Escape') renameBox.blur();
-};
+nameBox.addEventListener('input', () => {
+  localStorage.setItem('name', nameBox.value.trim());
+  askName();
+  clearTimeout(telling);
+  telling = window.setTimeout(call, 250);
+});
+nameBox.addEventListener('blur', call);
 const naming = new Naming($('self'), nameBox);
-const recall = new Naming($('call'), renameBox);
-/** I came into this room and have not seen it without a match yet. Whoever is put straight into one has had no time to write a name: the pause opens it, once. */
-let midway = false;
-let unnamed = false;
-/** The name they go by, and the key that leads to it: for a moment, over the match. A finger opens the pause with it. */
-function showName(): void {
-  const { name } = member();
-  $('called').innerHTML = `${controls.touch ? '' : '<kbd class="key small">Esc</kbd>'}<span class="sign"></span>`;
-  $('called').querySelector('.sign')!.textContent = name;
-  // A finger finds the pause button beside it.
-  const stop = controls.touch ? document.querySelector('#thumbs .stop')?.getBoundingClientRect() : undefined;
-  if (stop?.width) $('called').style.cssText = `left: auto; right: ${innerWidth - stop.left + 6}px; top: ${stop.top + stop.height / 2}px; bottom: auto; translate: 0 -50%`;
-  $('called').hidden = false;
-  setTimeout(() => ($('called').hidden = true), 9000);
-}
-$('called').onclick = () => controls.unlock();
 /** Among friends the sign asks for a name until there is one. Nothing waits for it. */
 function askName(): void {
   $('self').classList.toggle('asks', !nameBox.value.trim() && (!!guestOf || !!lobby));
@@ -807,8 +768,6 @@ const comeback = new Comeback($('rejoin'), $('host'), member, (code) => void ope
 async function openRoom(code: string, made: boolean): Promise<void> {
   const turn = ++entering;
   comeback.stop();
-  // Whoever comes back into a match has had their name in it before.
-  const known = knowsRoom(code);
   const key = await claimKey(code);
   if (turn !== entering) return;
   // Whoever made the room and closed the tab makes it again, with the match that was on.
@@ -817,7 +776,6 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // A match that was on goes on at once.
   if (old) await engine();
   if (turn !== entering) return;
-  midway = !hosting && !known;
   lobby?.close();
   garland.enter(code);
   codeTiles.show(code);
@@ -851,7 +809,6 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     members(list, running, called = false) {
       reached(false);
       without = running && !called;
-      if (!running) midway = false;
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
       fillBots(running ? SEATS : list.length);

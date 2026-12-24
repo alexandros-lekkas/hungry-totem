@@ -172,24 +172,11 @@ it('the wheel of emotes does not lie over the match when the host starts it', as
   expect([$('menu').hidden, now.wheel]).toEqual([true, false]);
 });
 
-it('whoever is put straight into a running match is shown where their name is, whoever waited in the room is not', async () => {
-  const { HostSession } = await import('../src/net/session') as any;
-  const enter = async (code: string, waits: boolean) => {
-    await link(code);
-    // By a link somebody with voice on presses Join first.
-    if (!now.rooms.some((r) => r.code === code)) await press('host');
-    const room = now.rooms.at(-1);
-    if (waits) room.on.members([], false);
-    room.on.members([], true, true);
-    room.on.start(new HostSession());
-    await soon();
-    await soon();
-    return !$('called').hidden;
-  };
-  expect(await enter('ABCDE', false)).toBe(true);
-  await press('quit');
-  $('called').hidden = true;
-  expect(await enter('FGHIJ', true)).toBe(false);
+it('the pause has no place to write a name, the room has', () => {
+  const pause = page.slice(page.indexOf('id="pause"'), page.indexOf('id="resume"'));
+  expect(pause).toContain('id="choices"');
+  expect(pause).not.toContain('<input');
+  expect(page).toContain('id="name"');
 });
 
 it('the host builds the next island while the room waits, as the friends do', async () => {

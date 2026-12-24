@@ -203,20 +203,21 @@ export class HostSession implements Session {
     return free.length ? free[random() % free.length].id : -1;
   }
 
-  /** `own`: they were in it before, so they may also see how it ended. */
+  /** `own`: they were in it before, so they may also see how it ended, and they are called what they were. */
   take(peer: string, seat: number, name: string, own = false): boolean {
     const p = this.game.world.players[seat];
     if (!p || this.ended || (this.game.world.phase === 'over' && !own)) return false;
-    Object.assign(p, { bot: false, name });
+    p.bot = false;
+    if (!own || this.game.world.phase === 'reveal') p.name = name;
     this.bots.minded.delete(seat);
     this.connect(peer, seat);
     return true;
   }
 
-  /** Everybody hears of it with the next news of names. */
+  /** Only until the role card is over, for a name still on its way when the host pressed Start. Whoever plays keeps theirs until the next match. */
   rename(seat: number, name: string): void {
     const p = this.game.world.players[seat];
-    if (p && !this.ended) p.name = name;
+    if (p && !this.ended && this.game.world.phase === 'reveal') p.name = name;
   }
 
   // --- People who are away, and matches that change hands (docs/hill-climb/rejoin.md) ---
