@@ -678,13 +678,14 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (mine) $('wait').textContent = '';
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
-    members(list, running) {
+    members(list, running, called = false) {
       reached(false);
       gather(list);
       fillBots(running ? SEATS : list.length);
-      $('wait').classList.remove('busy');
       const hosting = !lobby || lobby.hosting;
-      if (!hosting) $('wait').textContent = running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
+      // Whoever is being taken into the match sees only that something moves.
+      $('wait').classList.toggle('busy', !hosting && called);
+      if (!hosting) $('wait').textContent = called ? '' : running ? 'A match is on. You join the next one.' : 'Waiting for the host to start';
       if (!hosting && !running && session) showMenu('lobby');
     },
     ahead: (isle, size) => void standBy(isle, size),

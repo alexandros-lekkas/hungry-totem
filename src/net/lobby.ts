@@ -82,7 +82,8 @@ interface Pack {
 }
 
 export interface LobbyEvents {
-  members(list: Member[], playing: boolean): void;
+  /** `called`: a guest has a place in the match that is on, and is about to be in it. */
+  members(list: Member[], playing: boolean, called?: boolean): void;
   start(session: Session): void;
   /** The next match will be on this island. */
   ahead?(map: number, size: number): void;
@@ -1100,7 +1101,7 @@ export class Lobby {
       }
       this.who = members.map((m, i) => ({ ...m, peer: String(message.who?.[i]?.[0] || peer), seat: Number(message.who?.[i]?.[1] ?? -1) }));
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
-      this.on.members(members, !!message.playing);
+      this.on.members(members, !!message.playing, !!message.playing && !!(this.opening || this.guest));
       const isle = message.isle;
       if (!message.playing && Array.isArray(isle) && isle.length === 2 && isIsland(isle[0], isle[1])) this.on.ahead?.(isle[0], isle[1]);
       // They slept and woke, and I had gone on without them.
