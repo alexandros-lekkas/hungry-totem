@@ -1046,6 +1046,8 @@ export class Game {
       p.hold += TICK;
       if (friend && p.hold >= REVIVE_TIME) {
         p.hold = 0;
+        // Still held from this, it does not cast off.
+        this.cranking.add(p.id);
         this.standAgain(friend, this.weight.back(p, friend));
       } else if (!friend && !canStart && jam) {
         const hands = w.players.filter((q) => q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
@@ -1056,7 +1058,7 @@ export class Game {
         if (jam.stuck <= 0) {
           p.hold = 0;
           this.sound('unlock', jam);
-          this.pickUp(p);
+          this.pickUp(p, jam);
         }
       } else if (!friend && canStart) {
         w.engine = clamp(w.engine + TICK / ENGINE_TIME, 0, 1);
@@ -1139,8 +1141,9 @@ export class Game {
     }
   }
 
-  private pickUp(p: Player): boolean {
-    const near = this.world.items
+  /** `only`: this and nothing beside it. */
+  private pickUp(p: Player, only?: Item): boolean {
+    const near = (only ? [only] : this.world.items)
       .filter((i) => i.holder === ON_GROUND && i.hot <= 0 && i.lost <= 0 && reach(p, i) < REACH && this.canTake(p, i))
       .sort((a, b) => meant(p, a) - meant(p, b))[0];
     if (!near) return false;
@@ -1919,6 +1922,8 @@ export class Game {
 
   private finish(): void {
     this.world.phase = 'over';
+    // Or he would be missing from the last picture.
+    if (this.killer) this.killer.under = 0;
     this.weight.settle();
     // Nobody wins by calling it off.
     const quitter = this.world.players[this.calledOff];
