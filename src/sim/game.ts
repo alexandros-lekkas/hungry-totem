@@ -744,12 +744,19 @@ export class Game {
     const loading = this.musket.load(this.world, p, dt);
     if (loading) this.sound(loading, p);
     if (p.status === 'down') {
-      p.bleed -= dt;
+      p.bleed -= this.allDown ? dt / 2 : dt;
       if (p.bleed <= 0) {
         p.status = 'ghost';
         this.spill(p);
       }
     }
+  }
+
+  /** Two or more people play for real, and none of them is on their feet: only computer friends can come, often from far off. */
+  private get allDown(): boolean {
+    const crew = this.world.players.filter((p) => p.role !== 'killer');
+    const real = crew.filter((p) => !p.bot);
+    return real.length > 1 && real.length < crew.length && real.every((p) => p.status !== 'up');
   }
 
   // --- What a player can do -------------------------------------------------
