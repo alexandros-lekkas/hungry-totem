@@ -7,6 +7,7 @@ import { ON_GROUND, isPart, type Input, type Player, type World } from './game';
 import { clearLine, dist, makeRng, type Vec2 } from './island';
 import { angleBetween } from './move';
 import { Emote } from './emotes';
+import { HIMSELF, masked } from './gimmick';
 
 interface Mind {
   /** What it is about to do, from when and until when it stands still for that. */
@@ -57,7 +58,9 @@ export class Manners {
   private look(world: World, p: Player, m: Mind, now: number): void {
     const sees = (q: Vec2 & { y: number }, far: number) => dist(p, q) < far && clearLine(p, q);
     const killer = world.players.find((q) => q.role === 'killer');
-    const danger = killer && killer.status === 'up' ? dist(killer, p) : 99;
+    // No heart beats for him while he wears a face, or is gone in a bush or in the sea: nobody may shiver at him, or not wave back.
+    const danger = killer && killer.status === 'up' && (killer.guise ?? HIMSELF) === HIMSELF ? dist(killer, p) : 99;
+    const foe = (q: Player) => q.role === 'killer' && !masked(q);
     const plan = (act: number, wait: number, long: number, at?: Vec2) => {
       Object.assign(m, { act, from: now + wait, until: now + wait + long, at: at && { x: at.x, z: at.z }, idea: now + 35 + this.rng() * 50 });
     };
@@ -65,13 +68,13 @@ export class Manners {
     for (const q of world.players) {
       const was = m.seen.get(q.id) ?? 0;
       m.seen.set(q.id, q.emote);
-      if (q === p || q.role === 'killer' || q.emote !== Emote.wave || was === Emote.wave || m.act || now < m.answer) continue;
+      if (q === p || foe(q) || q.emote !== Emote.wave || was === Emote.wave || m.act || now < m.answer) continue;
       if (danger < 14 || !sees(q, 12) || Math.abs(angleBetween(q.aim, Math.atan2(p.x - q.x, p.z - q.z))) > 0.9) continue;
       m.answer = now + 7 + this.rng() * 5;
       return plan(Emote.wave, 0.35 + this.rng() * 0.5, 2.6, q);
     }
     if (m.act || now < m.idea || now - m.still < 0.6) return;
-    const friend = world.players.find((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && sees(q, 8));
+    const friend = world.players.find((q) => q !== p && !foe(q) && q.status === 'up' && q.hiding < 0 && sees(q, 8));
     // The heart beats, so everybody knows he is near. Too near is a reason to run, not to stand and shake.
     if (danger < HEARTBEAT && danger > 11) return friend && this.rng() < 0.6 ? plan(Emote.hush, 0.1, 2.8, friend) : plan(Emote.shiver, 0.1, 3.4);
     if (danger < HEARTBEAT || !friend) return;
