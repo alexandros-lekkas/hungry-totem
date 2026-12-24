@@ -269,7 +269,9 @@ export class Post {
           }
           sum /= all;
         }
-        c = c * sum.a + sum.rgb + texture2D(bloom, uv0).rgb * 0.32;
+        // Lamplight gets into corners: near by, what it falls on keeps most of its light, or skin gets dark woven patches.
+        float lit = smoothstep(0.06, 0.3, max(c.r, max(c.g, c.b))) * smoothstep(12.0, 7.0, z);
+        c = c * mix(sum.a, 1.0, 0.75 * lit) + sum.rgb + texture2D(bloom, uv0).rgb * 0.32;
         vec2 o = uv0 * part.xy + part.zw - 0.5;
         float rim = dot(o, o) * 2.0;
         // It is close: the edges close in, in time with your heart.
