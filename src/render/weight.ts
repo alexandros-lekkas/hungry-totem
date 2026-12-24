@@ -83,9 +83,14 @@ function halo(): THREE.Texture {
 
 // --- Your own screen --------------------------------------------------------------------------------------------
 
+/** How long a traitor who has paid is reminded of the rest, in seconds. */
+const REMIND = 6;
+
 export class Bargain {
   private box = document.createElement('div');
   private cache = '';
+  /** Until when the paid one is told to keep them here, and how many parts were in the boat then. */
+  private told = { until: 0, parts: -1 };
 
   constructor(private touch: boolean, press: (key: string) => void) {
     this.box.id = 'bargain';
@@ -118,7 +123,14 @@ export class Bargain {
     const debt = p.role === 'traitor' && !p.caught && (p.deal === Deal.tell || p.deal === Deal.steal || p.deal === Deal.paid);
     const friend = asked || p.deal === Deal.tell ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined;
     const ear = listener(world.players, p);
-    hide(owes, !debt && !ear);
+    // Once paid it is only a reminder: for a moment, and again whenever the boat comes closer to leaving.
+    const fitted = world.items.filter((i) => isPart(i) && i.holder === IN_BOAT).length;
+    if (p.deal !== Deal.paid) this.told.parts = -1;
+    else {
+      if (fitted > this.told.parts) this.told.until = world.time + REMIND;
+      this.told.parts = fitted;
+    }
+    hide(owes, !ear && (!debt || (p.deal === Deal.paid && world.time > this.told.until)));
     const pic = (name: string) => `<i>${icon(name)}</i>`;
     const hunt = `${pic(face(world.killerLook))}${icon('next')}${pic(friend ? face(friend.look) : 'people')}`;
     const key = (k: Deed) => (this.touch ? '' : `<kbd>${capOf(k, icon)}</kbd>`);
