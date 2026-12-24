@@ -1,5 +1,5 @@
 /** What people choose: remembered, checked, and never able to break the game. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let store: Map<string, string>;
 const load = async () => { vi.resetModules(); return import('../src/settings'); };
@@ -89,6 +89,62 @@ describe('keys', () => {
     choose('look', 2);
     reset('keys');
     expect([settings.look, keyOf('KeyW')]).toEqual([2, 'KeyW']);
+  });
+});
+
+describe('what a sign calls a key', () => {
+  const WALK = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
+  const signs = async (s: Awaited<ReturnType<typeof load>>, deeds: readonly (typeof s.DEEDS)[number][] = WALK) => { await vi.runAllTimersAsync(); return deeds.map((d) => s.capOf(d, String)).join(''); };
+  const layout = (keys: Record<string, string>) => vi.stubGlobal('navigator', { keyboard: { getLayoutMap: async () => new Map(Object.entries(keys)) } });
+  /** Firefox and Safari: only the keys themselves tell. */
+  const silentBrowser = () => {
+    const heard: ((e: object) => void)[] = [];
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('addEventListener', (name: string, run: (e: object) => void) => name === 'keydown' && heard.push(run));
+    return (code: string, key: string, more = {}) => heard.forEach((run) => run({ code, key, ...more }));
+  };
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is the letter printed on it, where the browser tells', async () => {
+    layout({ KeyQ: 'a', KeyW: 'z', KeyA: 'q', KeyS: 's', KeyD: 'd' });
+    expect(await signs(await load())).toBe('ZQSD');
+  });
+  it('is the English letter on a Greek keyboard, which has both, and never one letter for two keys', async () => {
+    layout({ KeyQ: ';', KeyW: 'ς', KeyA: 'α', KeyS: 'σ', KeyD: 'δ' });
+    expect(await signs(await load())).toBe('WASD');
+  });
+  it('is one letter for a German ß', async () => {
+    layout({ KeyA: 'a', Minus: 'ß' });
+    const s = await load();
+    s.moveKey('KeyG', 'Minus');
+    expect(await signs(s, ['KeyG'])).toBe('ß');
+  });
+  it('is learnt from the keys that are pressed, where the browser does not tell', async () => {
+    const press = silentBrowser();
+    const s = await load();
+    const seen: string[] = [];
+    s.follow(() => seen.push(s.capOf('KeyW', String)));
+    press('KeyZ', 'W', { shiftKey: true });
+    expect(await signs(s)).toBe('ZASD');
+    press('KeyQ', 'a');
+    expect(await signs(s)).toBe('ZQSD');
+    // Whoever draws signs hears of it.
+    expect(seen.at(-1)).toBe('Z');
+    // Back to an English keyboard.
+    for (const k of 'WASDQZ') press(`Key${k}`, k.toLowerCase());
+    expect(await signs(s)).toBe('WASD');
+  });
+  it('is not changed by Greek letters, shortcuts, dead keys or a key without a name', async () => {
+    const press = silentBrowser();
+    const s = await load();
+    press('KeyW', 'ς');
+    press('KeyS', 'Σ');
+    press('KeyA', 'x', { altKey: true });
+    press('KeyD', 'Dead');
+    press('', 'q');
+    press('Digit1', 'a');
+    press('KeyW', undefined as unknown as string);
+    expect(await signs(s)).toBe('WASD');
   });
 });
 

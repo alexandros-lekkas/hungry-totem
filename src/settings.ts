@@ -89,12 +89,28 @@ const NAMES: Record<string, string> = {
   Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', IntlBackslash: '<', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
 };
 let printed: { get(code: string): string | undefined } | undefined;
+/** Firefox and Safari do not tell, so the letters that are pressed do. */
+const learnt = new Map<string, string>();
+function learn(e: KeyboardEvent): void {
+  const letter = e.key?.toLowerCase();
+  if ((printed && printed !== learnt) || e.ctrlKey || e.altKey || e.metaKey || !/^Key[A-Z]$/.test(e.code) || !/^[a-z]$/.test(letter)) return;
+  const own = e.code[3].toLowerCase();
+  if (letter === (learnt.get(e.code) ?? own)) return;
+  learnt.set(e.code, letter);
+  // French and German keyboards swap letters in pairs, so one press tells of both. The other's own press counts for more.
+  const other = `Key${letter.toUpperCase()}`;
+  if (!learnt.has(other)) learnt.set(other, own);
+  printed = learnt;
+  for (const f of told) f();
+}
+if (typeof addEventListener === 'function') addEventListener('keydown', learn, { capture: true });
 /** What is printed on the key that does this, as markup, as far as the browser tells. `pic` draws the two buttons of the mouse. */
 export function capOf(d: Deed, pic: (name: 'mouse-left' | 'mouse-right') => string): string {
   const code = keyOf(d);
   if (code === 'Click' || code === 'Grab') return pic(code === 'Click' ? 'mouse-left' : 'mouse-right');
   const letter = printed?.get(code)?.trim();
-  const name = letter ? letter.toUpperCase() : NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
+  // A capital ß is two letters.
+  const name = letter ? (letter === 'ß' ? letter : letter.toUpperCase()) : NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
   return name.replace('&', '&amp;').replace('<', '&lt;');
 }
 
@@ -175,5 +191,5 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (later) save(); });
   if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (later) save(); });
 }
-/** Chrome knows what is printed on the keys, so a French keyboard shows Z where an English one has W. */
-if (typeof navigator !== 'undefined') void (navigator as any).keyboard?.getLayoutMap?.().then((map: typeof printed) => { printed = map; for (const f of told) f(); }, () => undefined);
+/** Chrome knows what is printed on the keys, so a French keyboard shows Z where an English one has W. A Greek one alone gives Σ for both W and S, but has the English letters printed too. */
+if (typeof navigator !== 'undefined') void (navigator as any).keyboard?.getLayoutMap?.().then((map: typeof printed) => { if (!/^[a-z]/i.test(map?.get('KeyA') ?? '')) return; printed = map; for (const f of told) f(); }, () => undefined);
