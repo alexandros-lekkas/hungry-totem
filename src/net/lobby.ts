@@ -237,6 +237,8 @@ export class Lobby {
   constructor(readonly code: string, public hosting: boolean, private self: Member, private on: LobbyEvents, private join: Connect = connect, private key = newKey(code), resume?: string, private resting = false) {
     this.turns = new Turns(kept(`turns ${code}`));
     this.deal(kept(`deck ${code}`));
+    // Somebody has had a turn, so the lesson is behind this room, also when its host reloads between two matches.
+    this.taught = this.turns.saved !== '[]';
     this.call();
     if (hosting) queueMicrotask(() => { if (this.closed || this.revive(resume)) return; if (!resume) this.on.keep?.(undefined); this.announce(); });
     else {
