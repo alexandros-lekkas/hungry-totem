@@ -55,6 +55,8 @@ html { overscroll-behavior: none; }
 .fingers #hud:not(.opening) #news { transition-delay: 0.7s; }
 /* The first night on a phone on its side: what the totem says stays at the top, not across the middle. */
 @media (max-height: 460px) { .fingers #hud[data-night] #top { top: 10px; right: calc(var(--right) + 130px); } }
+/* NOW THE MATCH is a wider sign than TUTORIAL, and no parts stand on the left any more. */
+@media (max-height: 460px) and (orientation: landscape) { .fingers #hud[data-night=end] #top { left: var(--edge); right: calc(var(--right) + 200px); } }
 .fingers #hud[data-night=gift] #thumbs .stick { visibility: hidden; }
 .fingers #night .skip { top: max(8px, env(safe-area-inset-top) + 4px); }
 /* Down, there are no buttons below the map to keep clear of. */
