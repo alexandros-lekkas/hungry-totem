@@ -119,5 +119,15 @@ export function offWords(x: number, y: number, half: number, h: number): number 
   return y;
 }
 
+/** Where a friend's face is big for a moment (portrait.ts), measured once as it opens. */
+export const face: { box?: Box } = {};
+/** A mark that would lie under it stands beside it, on the nearer side that is clear of the aim. */
+export function offFace(x: number, y: number, half: number, w: number, h: number): number {
+  const b = face.box;
+  if (!b || x + half <= b.left || x - half >= b.right || y + half + 26 <= b.top || y - half >= b.bottom) return x;
+  const free = [b.left - half - 4, b.right + half + 4].filter((n) => n > half && n < w - half && (Math.abs(n - w / 2) >= 70 || Math.abs(y - h / 2) >= 100));
+  return free.sort((m, n) => Math.abs(m - x) - Math.abs(n - x))[0] ?? x;
+}
+
 /** The sign that is up right now, for the marks, which keep off it. */
 export const up = { on: false, x: 0, y: 0 };

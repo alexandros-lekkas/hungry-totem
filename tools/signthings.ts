@@ -69,10 +69,10 @@ function hand(pose: 'fist', cuff = '#4b7f82'): THREE.Group {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  // No arm: the cuff closes it.
+  // No arm: the cuff closes it, or what stands behind.
   g.setIndex([...index].filter((_, i, l) => [0, 1, 2].every((k) => position[l[i - (i % 3) + k] * 3 + 2] > -0.15)));
-  const all1 = all(at(new THREE.Mesh(g, clay(SKIN, 0.55)), [0, 0, 0], [0, 0, 0], 9), mould(2, [put(drum([0, 0, 0], 0.2, 0.5, 0.56, 0.9, 0.12), [0, 0, -1.45], [-Math.PI / 2, 0, 0]), cuff]));
-  return all1;
+  const bare = at(new THREE.Mesh(g, clay(SKIN, 0.55)), [0, 0, 0], [0, 0, 0], 9);
+  return !cuff ? all(bare) : all(bare, mould(2, [put(drum([0, 0, 0], 0.2, 0.5, 0.56, 0.9, 0.12), [0, 0, -1.45], [-Math.PI / 2, 0, 0]), cuff]));
 }
 /** An open hand, fingers up and spread, palm to you: at 28 points only a gap between the fingers says hand. */
 const palm = () => mould(1.3,
@@ -114,7 +114,7 @@ const wave = (r0: number) => at(new THREE.Mesh(new THREE.TorusGeometry(r0, 0.1, 
 /** name: [what, turned how, seen from how high] */
 const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
   take: [() => at(palm(), [0, 0, 0], [0, 0, -0.12]), 0.2, 0.1],
-  fist: [() => all(at(star(9, 1.75, 1.15, GOLD), [0, 0, -1.6]), at(hand('fist', SKIN), [0, 0, 0], [0.1, 0.12, 0.1], 1.75)), 0, 0.1],
+  fist: [() => all(at(star(9, 1.95, 1.45, GOLD), [0, 0, -2]), at(hand('fist', ''), [0, 0, 0], [0.1, 0.12, 0.1], 3)), 0, 0.1],
   jump: [() => all(at(arrow(1.6), [0, 0.4, 0]), mould(1.4, [brick([0, -0.8, 0], [0.95, 0.15, 0.42], 0.12), '#5d8538'])), -0.2, 0.2],
   next: [() => at(arrow(1.7), [0, 0, 0], [0, 0, -Math.PI / 2]), -0.15, 0.15],
   run: [() => all(chevron(-0.45), chevron(0.45)), -0.2, 0.15],

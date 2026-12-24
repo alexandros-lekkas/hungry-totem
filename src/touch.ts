@@ -403,7 +403,7 @@ export class Touch {
     // In a borrowed face the button wears it too, and takes it off.
     const worn = trick === 'clown' && masked(p);
     this.set(this.trick, worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
-    this.word(this.trick, trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Trap', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
+    this.word(this.trick, own?.does === 'steal' ? { lesson: 'steal', word: 'Steal' } : trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Trap', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
     this.word(this.toss, this.deeds.get(this.toss));
     this.toss.classList.toggle('food', !held);
     this.toss.classList.toggle('sure', sure);

@@ -1,5 +1,5 @@
 /** Everything drawn on top of the 3D view. Pictures first, words only where a picture cannot say it. */
-import { offWords, up } from './render/place';
+import { offFace, offWords, up } from './render/place';
 import './hud.css';
 import './first.css';
 import { act } from './acts';
@@ -831,6 +831,7 @@ export class Hud {
       middle ||= inside;
       for (let i = 0; i < 6 && taken.some((o) => Math.abs(o.x - dx) < gap && Math.abs(o.z - dy) < gap); i++) dy -= gap * 0.5;
       dy = offWords(w + dx, h + dy, 24, innerHeight) - h;
+      dx = offFace(w + dx, h + dy, 34, innerWidth, innerHeight) - w;
       taken.push({ x: dx, z: dy });
       el.classList.toggle('edge', edge);
       el.classList.toggle('low', dy > Math.abs(dx) * 0.8);

@@ -2,6 +2,7 @@
  * Who you are this match, and what only you can do. The card says it (loading.ts), and somebody who is this one for the first time
  * sees the keys as well, there and in the first seconds of play (hud.ts). Always about yourself: nothing here asks about anybody else.
  */
+import { act } from './acts';
 import { icon } from './hud-icons';
 import type { KillerLook, Role } from './sim/game';
 import { capOf, type Deed } from './settings';
@@ -16,6 +17,7 @@ export const titleOf = (who: string): string => TITLE[who as Who] ?? 'Killer';
 
 const line = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${d}</g></svg>`;
 const OWN: Record<string, string> = {
+  ear: act('noise')!,
   swipe: line('<path d="M12 6c-1 14 0 25 5 36M24 5c-1 14 0 26 5 38M36 6c-1 14 0 25 5 36" stroke-width="6.4" transform="rotate(24 24 24) translate(-2.5 0)"/>'),
   sea: line('<path d="M4 17c5-6 9-6 13 0s9 6 13 0 9-6 14 0M4 32c5-6 9-6 13 0s9 6 13 0 9-6 14 0"/>'),
   plants: line('<path d="M24 43C23 30 24 20 30 9M24 43C22 33 17 26 8 22M24 43c2-9 8-14 16-16" stroke-width="4"/><path d="M30 9c-8 2-11 8-8 15 6-3 9-8 8-15zM8 22c1 7 5 10 12 10-1-7-5-10-12-10zM40 27c-7-1-11 2-13 9 7 1 11-2 13-9z" fill="currentColor" stroke-width="2"/>'),

@@ -12,6 +12,7 @@ import { Face, REST, SKIN, type Look } from './faces';
 import { CHEST, HEAD } from './mould';
 import { proportion } from './outfits';
 import { EYE, pivots } from './person';
+import { face } from './place';
 import { PHONE, quality } from './quality';
 import { folk } from './shade';
 import { ownSkin } from './skin';
@@ -354,6 +355,7 @@ export class Portrait {
       // It opens with the first picture, never empty.
       box.classList.add('wait');
       box.hidden = false;
+      face.box = own ? undefined : box.getBoundingClientRect();
     }
     if (!shown || !this.busts.has(look)) return;
     this.act(shown.what, time - shown.at, dt);
@@ -364,6 +366,7 @@ export class Portrait {
 
   private hide(now = false): void {
     if (this.box.hidden) return;
+    face.box = undefined;
     clearTimeout(this.leaving);
     if (now) { this.box.hidden = true; return; }
     this.box.classList.add('gone');

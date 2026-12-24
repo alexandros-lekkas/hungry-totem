@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIM, GLIDE, HALF, HIGH, Mover, REACH, onThing, quiet, type Box } from '../src/render/place';
+import { AIM, GLIDE, HALF, HIGH, Mover, REACH, face, offFace, onThing, quiet, type Box } from '../src/render/place';
 
 const [W, H] = [2000, 1100];
 const at = (x: number, y: number) => ({ x, y, behind: false });
@@ -54,6 +54,16 @@ describe('where a sign goes', () => {
       if (p) expect(over(said(p), aim), `${x},${y}`).toBe(false);
     }
     expect(over(said(onThing(at(600, 690), W, H, [name], false, word)!), name)).toBe(false);
+  });
+  it('moves a mark out from under a friend\'s big face, and not onto the aim', () => {
+    face.box = { left: 300, right: 432, top: 96, bottom: 228 };
+    expect(offFace(420, 170, 34, 960, 600)).toBe(470);
+    expect(offFace(320, 170, 34, 960, 600)).toBe(262);
+    expect(offFace(700, 170, 34, 960, 600)).toBe(700);
+    // To the right it would lie on the aim.
+    expect(offFace(420, 215, 34, 960, 600)).toBe(262);
+    face.box = undefined;
+    expect(offFace(420, 170, 34, 960, 600)).toBe(420);
   });
   it('stands beside a thing that is too high on the screen for a sign above it', () => {
     const [x, y] = onThing(at(600, 110), W, H, [], false)!;
