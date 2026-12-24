@@ -5,17 +5,19 @@
  *   npm run logs -- match <number>   that match as a story, and its map as a picture beside it
  *   npm run logs -- week             the sums
  *   npm run logs -- giveups          where people give up: screens, steps of the tutorial, rooms, matches
+ *   npm run logs -- builds           the versions of the game that were played, the newest first
+ * --build <first letters> takes only one of those versions, --phones and --computers only such devices: before and after a change.
  * --days 30 goes further back than a week, --tests shows our own test browsers instead, --site <address> asks another copy.
  */
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { giveUpsOf } from './giveups.mjs';
-import { lineOf, mapOf, matchesOf, middle, plain, storyOf, sumsOf, visitsOf } from './story.mjs';
+import { buildsOf, choose, lineOf, mapOf, matchesOf, middle, plain, storyOf, sumsOf, visitsOf } from './story.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args.splice(args.indexOf(`--${name}`), 2)[1] : other);
-const site = opt('site', 'https://hungry-totem.aflekkas.com'), days = Number(opt('days', 7)), out = opt('out', tmpdir());
+const site = opt('site', 'https://hungry-totem.aflekkas.com'), days = Number(opt('days', 7)), build = opt('build'), out = opt('out', tmpdir());
 const tests = args.includes('--tests');
 const [what = 'visits', which] = args.filter((a) => !a.startsWith('--'));
 const { LOG_KEY } = process.env;
@@ -30,10 +32,11 @@ for (let since = 0; ;) {
   rows.push(...more);
   since = more.at(-1).n;
 }
-const visits = visitsOf(rows).filter((v) => v.test === tests), matches = matchesOf(visits);
+const visits = choose(visitsOf(rows).filter((v) => v.test === tests), { build, phones: args.includes('--phones'), computers: args.includes('--computers') }), matches = matchesOf(visits);
 
 if (what === 'matches') for (const m of matches) console.log(lineOf(m));
 else if (what === 'week') console.log(sumsOf(matches, visits));
+else if (what === 'builds') console.log(buildsOf(visits).join('\n') || 'none');
 else if (what === 'giveups') console.log(giveUpsOf(visits, matches));
 else if (what === 'match') {
   const match = matches.find((m) => m.id === which);

@@ -5,7 +5,7 @@ import { clean } from '../deploy/clean.js';
 // @ts-expect-error plain JavaScript
 import { giveUpsOf, screensOf } from '../tools/giveups.mjs';
 // @ts-expect-error plain JavaScript
-import { matchesOf, storyOf, visitsOf } from '../tools/story.mjs';
+import { buildsOf, choose, matchesOf, storyOf, visitsOf } from '../tools/story.mjs';
 import { Diary, USES } from '../src/diary';
 import { inVain, noted, vain } from '../src/note';
 import { Game } from '../src/sim/game';
@@ -144,6 +144,22 @@ it('says what those who left the tutorial never touched, where people stopped be
   expect(text).toMatch(/and pressed in vain: E nothing \(1\)/);
   expect(text).toMatch(/Came back.*\(1\)\n +1 {2}tutorial, boat/);
   expect(text).toMatch(/Matches with friends that somebody left: 1, others followed within a minute: 1; first to go was down 1/);
+});
+
+it('takes only one version of the game, or only phones', () => {
+  const on = (id: string, build: string, touch: number, browser: string) => visit(id, [{ kind: 'device', touch, browser }, { kind: 'loaded', build }]);
+  const visits = visitsOf([on('aaaaaa', 'Ab1.js', 5, 'Mozilla/5.0 (iPhone) Mobile'), on('bbbbbb', 'Ab1.js', 10, 'Mozilla/5.0 (Windows NT 10.0)'), on('cccccc', 'Xy2.js', 0, 'Mozilla/5.0 (Macintosh)'), visit('dddddd', [screen(1, 'home')])]);
+  const ids = (how: object) => choose(visits, how).map((v: { id: string }) => v.id[0]).join('');
+  // A laptop with a touch screen is a computer, and so is whoever never said.
+  expect([ids({}), ids({ build: 'Ab' }), ids({ phones: true }), ids({ computers: true }), ids({ build: 'Ab1', computers: true })]).toEqual(['abcd', 'ab', 'a', 'bcd', 'b']);
+  expect(buildsOf(visits)).toHaveLength(2);
+  expect(buildsOf(visits).join()).toMatch(/Ab1 +2 visits/);
+});
+
+it('knows that a friend came when the match began at once', () => {
+  const quick = (people: number) => { const visits = visitsOf([visit('aaaaaa', [screen(1, 'home'), screen(4, 'room', 1), screen(9, 'loading'), { t: 20, kind: 'match', id: 'abc', me: 0, players: 5, people }])]); return giveUpsOf(visits, matchesOf(visits)); };
+  expect(quick(2)).toMatch(/friends came: 1 of 1/);
+  expect(quick(1)).toMatch(/nobody came: 1, they waited 5 s; then loading 1/);
 });
 
 it('is not led astray by what a stranger sends', () => {

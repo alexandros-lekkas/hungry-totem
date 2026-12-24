@@ -28,7 +28,7 @@ export function screensOf({ lines }) {
     if (all.length && !hidden) all.at(-1).s += Math.max(0, t - at);
     at = Math.max(at, t);
     if (l.kind === 'tab') hidden = l.hidden === true;
-    if (l.kind === 'screen') all.push({ what: plain(l.what, 24), people: num(l.people), s: 0, seen: false });
+    if (l.kind === 'screen') all.push({ what: plain(l.what, 24), people: num(l.people), t, s: 0, seen: false });
     if (all.length && !hidden) all.at(-1).seen = true;
   }
   const out = [];
@@ -90,7 +90,7 @@ export function giveUpsOf(visits, matches) {
   }
 
   // One entry for each room somebody opened. A guest finds the host in it, and after a match everybody is back in the same one.
-  const rooms = seen.flatMap(({ screens }) => screens.reduce((all, s, i) => {
+  const rooms = seen.flatMap(({ screens, lines }) => screens.reduce((all, s, i) => {
     if (s.what !== 'room') return all;
     const before = screens[i - 1]?.what, again = ['room', 'settings', 'news'].includes(before) && all.length;
     if (!again && (s.people > 1 || (before && !['opening', 'home', 'code', 'alone', 'settings', 'news'].includes(before)))) return all;
@@ -99,6 +99,8 @@ export function giveUpsOf(visits, matches) {
     if (s.people < 2 && stay.most < 2) stay.alone += s.s;
     stay.most = Math.max(stay.most, s.people);
     stay.next = screens[i + 1]?.what;
+    // Begun within a second of a friend's coming: the screen never said two, but the match does.
+    if (stay.next === 'loading') stay.most = Math.max(stay.most, num(lines.find((l) => l.kind === 'match' && num(l.t) >= s.t)?.people));
     return all;
   }, []));
   if (rooms.length) {

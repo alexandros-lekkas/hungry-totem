@@ -24,6 +24,26 @@ export function visitsOf(rows) {
   return [...visits.values()].map(({ reports, ...visit }) => ({ ...visit, lines: reports.sort((a, b) => a[0] - b[0]).flatMap(([, lines]) => lines) }));
 }
 
+const buildOf = (visit) => plain(visit.lines.find((l) => l.kind === 'loaded')?.build, 40).replace(/\.js$/, '');
+/** Only the visits with one version of the game (the first letters of its name are enough), or only phones, or only computers. */
+export const choose = (visits, { build, phones, computers }) => visits.filter((v) => {
+  const touch = num(v.lines.find((l) => l.kind === 'device')?.touch) > 0 && /Mobi|Android|iPhone|iPad|Macintosh/.test(plain(v.lines.find((l) => l.kind === 'device')?.browser));
+  return (!build || buildOf(v).startsWith(build)) && (!phones || touch) && (!computers || !touch);
+});
+/** The versions of the game in these visits, the newest first. */
+export function buildsOf(visits) {
+  const all = new Map();
+  for (const v of visits) {
+    const name = buildOf(v);
+    if (!name) continue;
+    const b = all.get(name) ?? all.set(name, { name, from: v.at, to: v.at, n: 0 }).get(name);
+    if (v.at < b.from) b.from = v.at;
+    if (v.at > b.to) b.to = v.at;
+    b.n++;
+  }
+  return [...all.values()].sort((a, b) => (a.from < b.from ? 1 : -1)).map((b) => plain(`${b.name.padEnd(12)} ${String(b.n).padStart(4)} visits, ${b.from.slice(0, 16)} to ${b.to.slice(0, 16)}`));
+}
+
 /** What the browsers of one match have written, together. The first night is left out. */
 export function matchesOf(visits) {
   const matches = new Map();
