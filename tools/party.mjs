@@ -202,7 +202,8 @@ const state = (b) => b.p.evaluate(() => {
 const start = async (host, guests) => {
   const t = Date.now();
   await host.p.evaluate(() => document.querySelector('#start').click());
-  for (const g of guests) await until(g.p, () => window.game().session?.world.players.length && window.game().view.ready, null, 90000).catch(async () => say(false, `${g.name} did not start`, await state(g)));
+  // `view.ready` is also true while there are no bodies at all, so only the page itself knows when it is done loading. In software that takes long.
+  for (const g of guests) await until(g.p, () => window.game().doing === 'match', null, 150000).catch(async () => say(false, `${g.name} did not start`, await state(g)));
   // Ready is not in yet: behind the loading picture a friend's match stands still, and would seem to race when they come in.
   for (const g of guests) await until(g.p, () => window.game().session.world.time > 0.5, null, 90000).catch(async () => say(false, `${g.name} stays behind the loading picture`, await state(g)));
   console.log('     everyone is on the island after', Date.now() - t, 'ms');
@@ -452,7 +453,7 @@ const DO = {
     const { host, guests } = await party(2);
     await start(host, guests); await calm(host);
     const late = await joining(host, 'Late', 'chrome', true); sleepers.push(late);
-    await until(late.p, () => window.game().session && window.game().view.ready, null, 60000).then(() => say(true, 'someone who comes during a match plays at once'), () => say(false, 'someone who comes during a match cannot play'));
+    await until(late.p, () => window.game().doing === 'match', null, 60000).then(() => say(true, 'someone who comes during a match plays at once'), () => say(false, 'someone who comes during a match cannot play'));
     await walk(host, [...guests, late], 4);
     await finishAll();
   },
