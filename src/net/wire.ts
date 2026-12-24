@@ -248,9 +248,17 @@ export function fits(info: unknown): info is Info {
 export const isWhole = (frame: Frame, info: Info): boolean => frame[0].length === COLUMNS.world.length
   && (['players', 'items', 'props'] as const).every((kind, i) => frame[i + 1].length === WIDTH[kind] * info[kind].length);
 
+/**
+ * One of each with all its fields. An object that is given dozens of fields one by one by name is kept as a list to search by the browser,
+ * and every later use of it is slow. A copy of one that came from JSON is not.
+ */
+const blank = (kind: 'players' | 'items' | 'props', rest: Row): Row =>
+  JSON.parse(JSON.stringify({ id: 0, ...rest, ...Object.fromEntries([...TEXTS[kind], ...COLUMNS[kind].map((c) => c.key)].map((key) => [key, 0])) }));
+const BLANK = { players: blank('players', {}), items: blank('items', { thrower: -1 }), props: blank('props', {}) };
+
 /** Puts a match back together from what was sent. Things that are as they were in `last` are the very same objects, so never change one. */
 export function unpackFrame(frame: Frame, info: Info, last?: { frame: Frame; info: Info; world: Shared }): Shared {
-  const list = (n: number, kind: 'players' | 'items' | 'props', rest: Row) => {
+  const list = (n: number, kind: 'players' | 'items' | 'props') => {
     const rows: Row[] = [];
     const old = last && last.info === info && kind !== 'players' ? { list: last.frame[n], rows: last.world[kind] as Row[] } : undefined;
     const wide = WIDTH[kind];
@@ -261,7 +269,7 @@ export function unpackFrame(frame: Frame, info: Info, last?: { frame: Frame; inf
         at += wide;
         continue;
       }
-      const row: Row = { id: rows.length, ...rest };
+      const row: Row = { ...BLANK[kind], id: rows.length };
       TEXTS[kind].forEach((key, i) => (row[key] = info[kind][rows.length][i]));
       at = unpack(frame[n], at, COLUMNS[kind], row);
       keepIn(row, ['x', 'y', 'z'], MOST_FAR);
@@ -272,9 +280,9 @@ export function unpackFrame(frame: Frame, info: Info, last?: { frame: Frame; inf
   };
   const world: Row = { ...info.world };
   unpack(frame[0], 0, COLUMNS.world, world);
-  world.players = list(1, 'players', {});
-  world.items = list(2, 'items', { thrower: -1 });
-  world.props = list(3, 'props', {});
+  world.players = list(1, 'players');
+  world.items = list(2, 'items');
+  world.props = list(3, 'props');
   // Nobody carries what is not there. The tape asks for the world alone.
   for (const p of world.players) if (p.carry >= world.items.length) p.carry = -1;
   return world as Shared;
