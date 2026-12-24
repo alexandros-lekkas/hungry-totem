@@ -13,7 +13,8 @@ beforeEach(() => { vi.useRealTimers(); vi.useFakeTimers({ now: 1.8e12, toFake: [
 afterAll(() => void vi.useRealTimers());
 
 it.each([['the host', 1], ['a guest 60 ms away', 60], ['a guest 100 ms away', 100]] as const)('lands where it is drawn when the killer is %s', (_who, delay) => {
-  // One island for good. At the very edge of his reach, with a runner who turns away, a few others show a hit 0.4 to 0.5 m off (2855841234).
+  // One island for good, so that every run gives the same numbers. The pin mends nothing: on island 2855841234 the fisherman as a guest, 60 ms
+  // away, from 3 m, with a runner who turns, still hits with the weapon drawn 0.37 to 0.53 m off. An open fault, older than this pin.
   const room = new Room({ killer: delay > 1 ? 'guest' : 'host', delay, map: 2816895765 });
   const lane = lanes((r) => Math.abs(r) < 0.05)[0];
   const said: string[] = [];
