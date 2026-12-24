@@ -3,18 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { NEWS, REPOSITORY, changes, release } from '../src/news';
 
 describe('what is new', () => {
-  it.each(NEWS.map((n) => [n.name, n] as const))('%s: a day, three to seven short points, one to three pictures and a link', (name, news) => {
+  it.each(NEWS.map((n) => [n.name, n] as const))('%s: a day, one to seven short points, at most three pictures and a link', (name, news) => {
     expect(name, 'a version').toMatch(/^\d+\.\d+(\.\d+)?$/);
     expect(release(news)).toBe(`https://github.com/alexandros-lekkas/hungry-totem/releases/tag/v${name}`);
     expect(new Date(`${news.day}T00:00:00Z`).toISOString().slice(0, 10)).toBe(news.day);
-    expect(news.points.length).toBeGreaterThanOrEqual(3);
+    expect(news.points.length).toBeGreaterThanOrEqual(1);
     expect(news.points.length).toBeLessThanOrEqual(7);
     for (const line of news.points) {
       expect(line.trim()).toBe(line);
       expect(line, 'a whole sentence').toMatch(/^[“A-Z].*[.?!]$/);
       expect(line.length, line).toBeLessThanOrEqual(84);
     }
-    expect(news.pictures.length).toBeGreaterThanOrEqual(1);
     expect(news.pictures.length).toBeLessThanOrEqual(3);
     expect(changes(news)).toMatch(/^https:\/\/github\.com\/alexandros-lekkas\/hungry-totem\/compare\/[0-9a-f]{8,40}\.\.\.[0-9a-f]{8,40}$/);
     expect(news.from).not.toBe(news.to);
@@ -29,6 +28,13 @@ describe('what is new', () => {
     expect(days).toEqual([...days].sort().reverse());
     const worth = (name: string) => name.split('.').reduce((sum, part, i) => sum + Number(part) / 1000 ** i, 0);
     for (let i = 1; i < NEWS.length; i++) expect(worth(NEWS[i - 1].name), NEWS[i - 1].name).toBeGreaterThan(worth(NEWS[i].name));
+  });
+  it('goes back to the first version', () => {
+    expect(NEWS.at(-1)).toMatchObject({ name: '0.0.1', from: '8a9774f2' });
+    // 0.16 never went live.
+    const names = NEWS.map((n) => n.name);
+    for (let i = 1; i <= 38; i++) expect(names.includes(`0.${i}`), `0.${i}`).toBe(i !== 16);
+    for (let i = 1; i <= 46; i++) expect(names, `0.0.${i}`).toContain(`0.0.${i}`);
   });
   it('has every picture once, of the right size and weight, and none too many', async () => {
     // Only the tests run in Node; the types here are the browser's.

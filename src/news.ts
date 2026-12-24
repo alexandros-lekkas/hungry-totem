@@ -5,8 +5,8 @@
  * - `name`: the version. 0.39 comes after 0.38, a small mend between them is 0.38.1. `day`: when it went live. `from`: the `to` of the block below. `to`: the last commit before the one that adds this block
  *   (a commit cannot know its own number). Both have to be on main: `node tools/releases.mjs` makes the
  *   tag and the page that "View release" leads to, as soon as the version is pushed.
- * - `points`: three to seven short sentences, the biggest first: what a player notices, not how it was made. Nothing that spoils a traitor's trick.
- * - `pictures`: one to three from the real game, each used once, no real person's name in them. Make them with
+ * - `points`: one to seven short sentences, one line each if possible, the biggest first. The sheet shows five and keeps the rest behind a button: what a player notices, not how it was made. Nothing that spoils a traitor's trick.
+ * - `pictures`: up to three from the real game, the first is shown large, each used once, no real person's name in them. Make them with
  *   `python3 tools/newspic.py <name> <shot>`, or `<name> <before> <after>` for both in one picture: public/news/<name>.webp, 960x540.
  * test/news.test.ts checks all of this.
  */
@@ -25,36 +25,36 @@ export const NEWS: News[] = [
       'The host can pick who is the killer next, or leave it to the dice.',
       'Carved masks in the post office: one friend describes, another finds.',
       'Ghosts have gestures too, for each other to see.',
-      'Whoever plays keeps their name until the match is over.',
+      'Names stay as they are until the match is over.',
       'The stairs at the look-out and the hospital are real stairs now.',
       'The totem looks aside at some of what it says.',
-      'Whoever starts a match at once hears it from the beginning.',
+      'You hear a match from its very first second.',
     ],
     pictures: ['masks', 'stairs'],
   },
   {
     name: '0.38', day: '2026-12-25', from: '69eaa872', to: '631330ed',
     points: [
-      'A ghost sees in hearts how many scares are left until it is back.',
-      'The room shows who has been the killer this evening, and who is still to come.',
-      'The room says whom you wait for, and has a button for emotes.',
-      'Whoever is knocked down in deep water floats, so friends can see them.',
-      'Of any three nights at least one holds a riddle.',
-      'Weak machines find a picture they can manage by themselves.',
-      'Friends no longer jump after the host’s page stood still.',
+      'Ghosts see in hearts how many scares are left until they are back.',
+      'The room shows who has been the killer tonight, and who is still to come.',
+      'The room tells you whom you are waiting for, and has a button for emotes.',
+      'Knocked down in deep water, you float, so friends can see you.',
+      'Every third night at least hides a riddle.',
+      'Slow computers find a picture they can manage on their own.',
+      'Friends no longer jump about after the host’s page stood still.',
     ],
     pictures: ['hearts', 'waiting'],
   },
   {
     name: '0.37', day: '2026-12-24', from: 'ae6a62f6', to: '69eaa872',
     points: [
-      'A friend who is down is carried over your shoulder.',
-      'A crate, barrel or log thrown at the killer knocks him down.',
+      'Carry a friend who is down over your shoulder.',
+      'Throw a crate, a barrel or a log at the killer to knock him down.',
       'Nobody is told who robbed the boat until they see it.',
       'The Clown is harder to tell from the friend whose face he wears.',
       'The gulls on the pier fly up when somebody comes. Creep, and they only stare.',
       'The friend on the last card wears a garland until their lantern goes out.',
-      'Friends whose networks do not reach each other are told what to try.',
+      'If your networks do not reach each other, the game tells you what to try.',
     ],
     pictures: ['shoulder', 'gulls'],
   },
@@ -79,7 +79,7 @@ export const NEWS: News[] = [
       'Start is quicker from the second match on.',
       'In the post office you understand your friends through the wall.',
       'The totem names the locked house when a boat part is in it.',
-      'Who comes late hears the others, and is heard, as soon as a match is over.',
+      'Come late, and you hear the others, and they hear you, as soon as a match is over.',
       'On an iPhone the game opens with the totem, not with an empty screen.',
     ],
     pictures: ['trackpad'],
@@ -247,157 +247,499 @@ export const NEWS: News[] = [
     pictures: ['lock', 'drums'],
   },
   {
-    name: '0.19', day: '2026-12-24', from: '3f46c483', to: '3f7a1ca7',
+    name: '0.19', day: '2026-12-24', from: '0fcc75d7', to: '3f7a1ca7',
     points: [
       'With eight players, everybody has a place on the pier.',
+      'The killer reads a friend’s name whole or not at all.',
+      'With hold to talk the microphone always closes when you let go.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.18', day: '2026-12-24', from: '366aaf5e', to: '0fcc75d7',
+    points: [
       'The killer hits whom you aim at.',
-      'The nearest friend comes to help you up.',
-      'Pause really pauses when you play alone.',
       'Keys are named right on French and German keyboards.',
-      'Phone buttons no longer lie on top of each other.',
-      'It downloads less and runs faster on weak computers.',
+      'It downloads less.',
     ],
     pictures: ['strike'],
   },
   {
-    name: '0.15', day: '2026-12-24', from: 'b8ff6485', to: '3f46c483',
+    name: '0.17', day: '2026-12-24', from: '3f46c483', to: '366aaf5e',
+    points: [
+      'The nearest friend comes to help you up.',
+      'Pause really pauses when you play alone.',
+      'Phone buttons no longer lie on top of each other.',
+      'It runs faster on weak computers.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.15', day: '2026-12-24', from: 'f27f81d5', to: '3f46c483',
+    points: [
+      'Your settings are still there after a reload.',
+      'A match always comes to its end.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.14', day: '2026-12-24', from: '96dc71e2', to: 'f27f81d5',
     points: [
       'Whoever helps you up kneels beside you.',
-      'The last act has music of its own, and it stops when the killer comes.',
-      'The room goes on even when a second host leaves.',
-      'A match always comes to its end.',
-      'Your settings are still there after a reload.',
       'A disguised Clown is no longer given away.',
+      'Weak machines crackle less.',
     ],
     pictures: ['helped'],
   },
   {
-    name: '0.12', day: '2026-12-24', from: '89b1a1b6', to: 'b8ff6485',
+    name: '0.13', day: '2026-12-24', from: 'b8ff6485', to: '96dc71e2',
     points: [
-      'Every match ends with a show: betrayals and awards.',
-      'One boat part missing? Moths fly from your lantern towards it.',
-      'A killer who waits at the boat is told to leave, and how long he has.',
-      'A friend takes over when the host leaves during the results.',
+      'The last act has music of its own, and it stops when the killer comes.',
+      'The room goes on even when a second host leaves.',
+      'A click from before you hid no longer strikes by itself.',
     ],
-    pictures: ['show', 'moths'],
+    pictures: [],
   },
   {
-    name: '0.10', day: '2026-12-24', from: '236e763b', to: '89b1a1b6',
+    name: '0.12', day: '2026-12-24', from: '08fb4953', to: 'b8ff6485',
+    points: [
+      'One boat part missing? Moths fly from your lantern towards it.',
+      'A killer who waits at the boat is told to leave, and how long he has.',
+      'On a narrow phone all the buttons fit at the end of a match.',
+    ],
+    pictures: ['moths'],
+  },
+  {
+    name: '0.11', day: '2026-12-24', from: '89b1a1b6', to: '08fb4953',
+    points: [
+      'Every match ends with a show: betrayals and awards.',
+      'A friend takes over when the host leaves during the results.',
+    ],
+    pictures: ['show'],
+  },
+  {
+    name: '0.10', day: '2026-12-24', from: 'b0e38555', to: '89b1a1b6',
+    points: [
+      'Nothing you notice: the log finds dull and broken moments.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.9', day: '2026-12-24', from: '08542cdf', to: 'b0e38555',
     points: [
       'Hide too long and you start to cough. The killer hears where.',
-      'As the killer, stand still and you see footsteps in the dark.',
-      'Nobody can end a match any more once the engine runs.',
       'The game comes back softly after a friend has spoken.',
       'Feet stand firmly on the ground.',
     ],
-    pictures: ['cough', 'boots'],
+    pictures: ['cough'],
   },
   {
-    name: '0.7', day: '2026-12-23', from: 'c6fdfda5', to: '236e763b',
+    name: '0.8', day: '2026-12-24', from: '236e763b', to: '08542cdf',
+    points: [
+      'As the killer, stand still and you see footsteps in the dark.',
+      'Nobody can end a match any more once the engine runs.',
+    ],
+    pictures: ['boots'],
+  },
+  {
+    name: '0.7', day: '2026-12-23', from: 'c653c428', to: '236e763b',
+    points: [
+      'The camera stays out of waves and flames.',
+      'There is lava in the crater.',
+    ],
+    pictures: ['waves'],
+  },
+  {
+    name: '0.6', day: '2026-12-23', from: '86d39827', to: 'c653c428',
     points: [
       'The totem has a face when it makes you an offer.',
-      'The camera stays out of waves and flames.',
+      'The host can end a match.',
+    ],
+    pictures: ['face'],
+  },
+  {
+    name: '0.5', day: '2026-12-23', from: 'c6fdfda5', to: '86d39827',
+    points: [
       'You see when a throw helps and why you are slow.',
       'The first night teaches you the coconut.',
       'A killer who camps at the boat is warned, then the ground takes him.',
-      'There is lava in the crater.',
-      'The host can end a match.',
     ],
-    pictures: ['face', 'waves'],
+    pictures: [],
   },
   {
-    name: '0.4', day: '2026-12-23', from: 'd015d24c', to: 'c6fdfda5',
+    name: '0.4', day: '2026-12-23', from: '5f3f99e1', to: 'c6fdfda5',
     points: [
-      'A new home screen, and it runs smoothly.',
       'New bridges: one of rope and boards, one of stone.',
       'The survivors look more like themselves.',
       'The sound is calmer.',
       'A match that nobody plays any more ends by itself.',
     ],
-    pictures: ['home', 'bridge'],
+    pictures: ['bridge'],
   },
   {
-    name: '0.2', day: '2026-12-23', from: '92392af0', to: 'd015d24c',
+    name: '0.3', day: '2026-12-23', from: 'd015d24c', to: '5f3f99e1',
+    points: [
+      'A new home screen, and it runs smoothly.',
+      'Slow computers see sparks, smoke and splashes again.',
+      'Guests are no longer pulled about by a rolling log.',
+    ],
+    pictures: ['home'],
+  },
+  {
+    name: '0.2', day: '2026-12-23', from: 'd5c5b6d4', to: 'd015d24c',
     points: [
       'A card tells you who you are and what you can do.',
+      'The microphone is red while it is off.',
+    ],
+    pictures: ['role'],
+  },
+  {
+    name: '0.1', day: '2026-12-23', from: '92392af0', to: 'd5c5b6d4',
+    points: [
       'Your face shows when it hurts.',
       'Nobody is frozen when the host leaves.',
-      'The microphone is red while it is off.',
       'The pause menu fits a phone on its side.',
     ],
-    pictures: ['role', 'pain'],
+    pictures: ['pain'],
   },
   {
-    name: '0.0.46', day: '2026-12-23', from: 'b1c002bb', to: '92392af0',
+    name: '0.0.46', day: '2026-12-23', from: 'a283cae0', to: '92392af0',
     points: [
-      'Watch the best moments again and share them.',
-      'A new moon.',
+      'Nothing you notice: the log keeps the last word of a page that closes.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.45', day: '2026-12-23', from: '966da15a', to: 'a283cae0',
+    points: [
+      'A lamp no longer shines through whoever stands before it.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.44', day: '2026-12-23', from: '1ec9864f', to: '966da15a',
+    points: [
+      'Change your name and your character while you wait for friends.',
+      'With voice on, a link to a room waits for one press on Join.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.43', day: '2026-12-23', from: '01e76884', to: '1ec9864f',
+    points: [
       'The picture no longer bobs with every step.',
       'Lost boat parts come back.',
-      'Change your name and your character while you wait for friends.',
       'You understand your friends better, with a quiet microphone too.',
-      'People get up, hide and help each other without jumps.',
+      'You hear friends from the room until the match begins.',
+      'Door posts have no more spikes, and walls no longer flicker.',
     ],
-    pictures: ['best', 'moon'],
+    pictures: [],
   },
   {
-    name: '0.0.39', day: '2026-12-23', from: '6d96fefe', to: 'b1c002bb',
+    name: '0.0.42', day: '2026-12-23', from: '17e339d0', to: '01e76884',
     points: [
-      'You hear your friends, even in a chase: the game goes quiet while they speak.',
-      'Nobody trembles any more.',
-      'Guests are no longer pulled back while they run.',
-      'You feel it when a blow lands.',
+      'A guest takes in only names, looks and things the game itself knows.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.41', day: '2026-12-23', from: 'c4a40a12', to: '17e339d0',
+    points: [
+      'Nothing you notice: the log cannot be flooded.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.40', day: '2026-12-23', from: 'b1c002bb', to: 'c4a40a12',
+    points: [
+      'A new moon.',
+      'People get up, hide and help each other without jumps.',
+    ],
+    pictures: ['moon'],
+  },
+  {
+    name: '0.0.39', day: '2026-12-23', from: '4928e06c', to: 'b1c002bb',
+    points: [
       'The killers walk like killers.',
       'What’s new is in the menu.',
     ],
-    pictures: ['chase', 'behind'],
+    pictures: [],
   },
   {
-    name: '0.0.35', day: '2026-12-23', from: '2035d39a', to: '6d96fefe',
+    name: '0.0.38', day: '2026-12-23', from: 'b8745533', to: '4928e06c',
     points: [
-      'Hurt? The totem heals you if you sell a friend. Or stay loyal.',
-      'You see yourself from behind. First person is still in the settings.',
+      'Guests are no longer pulled back while they run.',
+      'You feel it when a blow lands.',
+    ],
+    pictures: ['behind'],
+  },
+  {
+    name: '0.0.37', day: '2026-12-23', from: '72d18db1', to: 'b8745533',
+    points: [
+      'You hear your friends, even in a chase: the game goes quiet while they speak.',
+      'Watch the best moments again and share them.',
+    ],
+    pictures: ['chase', 'best'],
+  },
+  {
+    name: '0.0.36', day: '2026-12-23', from: '6d96fefe', to: '72d18db1',
+    points: [
+      'Nobody trembles any more.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.35', day: '2026-12-23', from: 'f3e3e55d', to: '6d96fefe',
+    points: [
       'On a phone it fills the screen and fits small ones too.',
       'Clues lead right up to every boat part.',
-      'There are new rooms indoors, and a calmer camera in them.',
     ],
-    pictures: ['offer', 'view'],
+    pictures: [],
   },
   {
-    name: '0.0.29', day: '2026-12-23', from: '6d1b6588', to: '2035d39a',
+    name: '0.0.34', day: '2026-12-23', from: '7cd71293', to: 'f3e3e55d',
+    points: [
+      'Hurt? The totem heals you if you sell a friend. Or stay loyal.',
+    ],
+    pictures: ['offer'],
+  },
+  {
+    name: '0.0.33', day: '2026-12-23', from: 'cb62a09a', to: '7cd71293',
+    points: [
+      'The camera is calmer indoors.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.32', day: '2026-12-23', from: '19dfa7ed', to: 'cb62a09a',
+    points: [
+      'A computer friend no longer stands at the helm for ever.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.31', day: '2026-12-23', from: 'baf574e6', to: '19dfa7ed',
+    points: [
+      'There are new rooms indoors.',
+      'Steps are quieter, and blows count.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.30', day: '2026-12-23', from: '2035d39a', to: 'baf574e6',
+    points: [
+      'You see yourself from behind. First person is still in the settings.',
+    ],
+    pictures: ['view'],
+  },
+  {
+    name: '0.0.29', day: '2026-12-23', from: '153b546d', to: '2035d39a',
+    points: [
+      'You walk faster.',
+      'A shot from the musket stuns.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.28', day: '2026-12-23', from: 'c16f31dd', to: '153b546d',
+    points: [
+      'A killer who waits at the boat bores the totem and is sent hunting.',
+      'The boat starts by itself.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.27', day: '2026-12-23', from: 'b2dbf64e', to: 'c16f31dd',
+    points: [
+      'You swim better.',
+      'The sea and the mist are calmer.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.26', day: '2026-12-23', from: 'b78c9b10', to: 'b2dbf64e',
+    points: [
+      'The killers’ smoke, leaves and eyes show on the beaches too.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.25', day: '2026-12-23', from: 'e0cc05a6', to: 'b78c9b10',
+    points: [
+      'The boat’s stern is mended, and so is the sea around it.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.24', day: '2026-12-23', from: '1ece1279', to: 'e0cc05a6',
+    points: [
+      'Hide in a locker and look out through its doors.',
+    ],
+    pictures: ['locker'],
+  },
+  {
+    name: '0.0.23', day: '2026-12-23', from: '615d1491', to: '1ece1279',
+    points: [
+      'The jungle is fuller, with a camp among the trees.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.22', day: '2026-12-23', from: '6d1b6588', to: '615d1491',
     points: [
       'Some nights there is a boar, and some nights a crate falls from the sky.',
-      'Every killer has a trick of his own. The Fisherman comes out of the water.',
-      'Hide in a locker and look out through its doors.',
-      'The jungle is fuller, with a camp among the trees.',
-      'A shot from the musket stuns.',
-      'A killer who waits at the boat bores the totem and is sent hunting.',
-      'You walk faster and swim better.',
+      'Every killer has a trick of his own.',
     ],
-    pictures: ['boar', 'crate', 'locker'],
+    pictures: ['boar', 'crate'],
   },
   {
-    name: '0.0.21', day: '2026-12-23', from: '268a00c5', to: '6d1b6588',
+    name: '0.0.21', day: '2026-12-23', from: 'c48d1776', to: '6d1b6588',
     points: [
-      'New bodies for the tourists and for all three killers.',
+      'Every round gives the old island’s memory back.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.20', day: '2026-12-23', from: '869bcd9b', to: 'c48d1776',
+    points: [
+      'Footsteps stay when the killer hides.',
+      'The camera stays above the water.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.19', day: '2026-12-23', from: '78e9d8df', to: '869bcd9b',
+    points: [
       'Faces react.',
-      'Menus of driftwood, and a new logo.',
+      'A new logo.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.18', day: '2026-12-23', from: '4dcbbdd3', to: '78e9d8df',
+    points: [
       'All the settings, and keys you choose yourself.',
       'The camera stays out of walls.',
-      'Grass gives way, and punches land.',
-      'A match starts in seconds.',
     ],
-    pictures: ['people', 'driftwood', 'settings'],
+    pictures: ['settings'],
   },
   {
-    name: '0.0.11', day: '2026-12-22', from: '52bc88de', to: '268a00c5',
+    name: '0.0.17', day: '2026-12-23', from: '8f0b6002', to: '4dcbbdd3',
+    points: [
+      'The room stays together when the host drops out.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.16', day: '2026-12-23', from: '5bc613ca', to: '8f0b6002',
+    points: [
+      'Punches land.',
+      'The boat and the pier are solid.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.15', day: '2026-12-23', from: 'c5ede121', to: '5bc613ca',
+    points: [
+      'Menus of driftwood.',
+      'A match starts in seconds.',
+      'Big rooms are fairer.',
+    ],
+    pictures: ['driftwood'],
+  },
+  {
+    name: '0.0.14', day: '2026-12-23', from: 'f8e08eef', to: 'c5ede121',
+    points: [
+      'New bodies for the tourists and for all three killers.',
+    ],
+    pictures: ['people'],
+  },
+  {
+    name: '0.0.13', day: '2026-12-23', from: 'fc593c54', to: 'f8e08eef',
+    points: [
+      'Grass gives way, and the campfire is solid.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.12', day: '2026-12-23', from: '268a00c5', to: 'fc593c54',
+    points: [
+      'The killer feels heavier, and the menu stops for shorter moments.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.11', day: '2026-12-23', from: '24d3fc95', to: '268a00c5',
+    points: [
+      'Calmer endings.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.10', day: '2026-12-23', from: '5c1cd04d', to: '24d3fc95',
+    points: [
+      'Better falls, hills and stairs.',
+      'Computer players are smarter.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.9', day: '2026-12-23', from: 'a503aa1e', to: '5c1cd04d',
+    points: [
+      'New sound: places, killers, chases and endings.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.8', day: '2026-12-23', from: 'ee7bad55', to: 'a503aa1e',
+    points: [
+      'Fewer stutters when things first appear.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.7', day: '2026-12-23', from: '086288ed', to: 'ee7bad55',
+    points: [
+      'Friends can join when the clock of their device is wrong.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.6', day: '2026-12-23', from: 'c31461c7', to: '086288ed',
+    points: [
+      'Matches are fairer.',
+      'Friends wait for you at the boat.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.5', day: '2026-12-23', from: '4559d62d', to: 'c31461c7',
+    points: [
+      'A new icon.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.4', day: '2026-12-23', from: '78891144', to: '4559d62d',
+    points: [
+      'No more black screen when you come back to the page.',
+      'Ghosts are faster, and the tutorial is clearer.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.3', day: '2026-12-23', from: 'a6f7098e', to: '78891144',
+    points: [
+      'A link to the game shows a picture.',
+    ],
+    pictures: [],
+  },
+  {
+    name: '0.0.2', day: '2026-12-22', from: '52bc88de', to: 'a6f7098e',
     points: [
       'A new look for the whole island.',
       'Everybody gets a turn as the killer.',
       'Emotes, a tutorial and first person.',
-      'New sound: places, killers, chases and endings.',
-      'Better falls, hills and stairs.',
-      'Matches are fairer.',
     ],
     pictures: ['world', 'killer', 'emotes'],
   },
