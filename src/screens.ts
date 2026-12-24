@@ -1,6 +1,7 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
 import { mark } from './still';
 import type { Member } from './net/lobby';
+import type { KillerLook } from './sim/game';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
 import type { Ending } from './story';
@@ -121,8 +122,26 @@ export function watchSelf(): void {
 }
 export const fitName = (box: HTMLInputElement) => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
 
+/** On the sign of whoever has been the killer this evening hangs his small face. 'none': an empty ring, only for whoever can do something with it. */
+function wearFace(on: HTMLElement, killer: string): void {
+  const old = on.querySelector<HTMLElement>('.been');
+  if ((old?.dataset.killer ?? '') === killer) return;
+  old?.remove();
+  if (!killer) return;
+  const face = document.createElement('i');
+  face.className = 'been';
+  face.dataset.killer = killer;
+  if (killer !== 'none') face.append(facePicture(killer));
+  face.role = 'img';
+  face.ariaLabel = killer === 'none' ? 'Not the killer yet' : 'Was the killer';
+  on.append(face);
+}
+
 /** Everyone in the room. Empty places are the logs round the fire. Over your own head hangs the sign you can write on (#self) instead. */
-export function fillRoom(list: Member[], me: number): void {
+export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = []): void {
+  // No empty rings: to a guest they say "nothing chosen yet", and there is nothing to choose.
+  const face = (i: number) => faces[i] || '';
+  wearFace($('self').querySelector('label')!, face(me));
   const rows = [...$('members').children] as HTMLElement[];
   list.forEach((m, i) => {
     // A sign that hangs already stays, whatever is written on it now.
@@ -131,6 +150,7 @@ export function fillRoom(list: Member[], me: number): void {
     if (cloth.textContent !== m.name) cloth.textContent = m.name;
     row.style.setProperty('--fit', fitOf(m.name));
     row.classList.toggle('mine', i === me);
+    wearFace(row.querySelector('.sign')!, face(i));
   });
   rows.slice(list.length).forEach((row) => row.remove());
 }

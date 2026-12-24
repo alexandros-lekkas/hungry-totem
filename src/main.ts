@@ -695,7 +695,7 @@ function wear(next: number): void {
 }
 /** Everybody round the fire. */
 function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
-  fillRoom(list, lobby?.me ?? 0);
+  fillRoom(list, lobby?.me ?? 0, lobby?.faces);
   stage.setFriends(list);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {

@@ -9,6 +9,8 @@ import { booming, nextIsland } from '../nights';
 import type { TwistName } from '../sim/twists';
 import { LOCKED, sizeFor } from '../sim/island';
 import { Turns } from '../sim/turns';
+import { Rounds, isKillerLook } from '../sim/rounds';
+import type { KillerLook } from '../sim/game';
 import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
@@ -34,8 +36,9 @@ export interface Member {
 type FromHost =
   /** `who` goes with members: their peer ('' is the host) and their place in the match, or -1. */
   /** `isle`: the island of the next match, never its seed, so that it can be built while people wait. */
+  /** `faces`: which killer each member has been this evening. */
   /** `away`: places whose people are gone for now. `pause`: nobody moves until those named are back. */
-  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number] }
+  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number]; faces?: (KillerLook | 0)[] }
   /** My share of the key to the sealed match, and who takes over when I am gone, first come first. */
   | { t: 'heir'; id: string; need: number; share: Share; heirs: string[] }
   | { t: 'sealed'; id: string } & Part
@@ -71,6 +74,8 @@ interface Pack {
   total: number;
   taught: boolean;
   turns: string;
+  /** The evening so far (rounds.ts). */
+  rounds?: string;
   /** What nights this room has had. */
   deck?: string;
   /** How many matches are still to be plain for each guest of this one, by their key. */
@@ -252,6 +257,9 @@ export class Lobby {
   /** Those who came during this match. */
   private late = new Set<string>();
   private turns: Turns;
+  private rounds: Rounds;
+  /** Between two matches: which killer each of `who` has been this evening, or 0. */
+  faces: (KillerLook | 0)[] = [];
 
   /** For voice chat: which connection is which member, in the order of the list. */
   who: (Member & { peer: string; seat: number })[] = [];
@@ -277,6 +285,7 @@ export class Lobby {
   /** `resume`: the pack from before a reload. With `hosting` the match goes on at once. Without, somebody else may run it by now: that is looked into first. */
   constructor(readonly code: string, public hosting: boolean, private self: Member, private on: LobbyEvents, private join: Connect = connect, private key = newKey(code), resume?: string, private resting = false) {
     this.turns = new Turns(kept(`turns ${code}`));
+    this.rounds = new Rounds(kept(`rounds ${code}`));
     this.deal(kept(`deck ${code}`));
     // Somebody has had a turn, so the lesson is behind this room, also when its host reloads between two matches.
     this.taught = this.turns.saved !== '[]';
@@ -645,10 +654,11 @@ export class Lobby {
     this.awaited = this.host?.paused ? [...this.missing.values()].join(', ') : '';
     const who: [string, number][] = [['', this.host?.me ?? -1], ...[...this.guests].map(([peer, { key }]): [string, number] => [peer, this.places.get(key) ?? -1])];
     this.who = members.map((m, i) => ({ ...m, peer: who[i][0], seat: who[i][1] }));
+    this.faces = playing ? [] : this.rounds.faces(this.keys);
     if (!only) this.on.members(members, playing);
     const isle = !playing && this.plan ? this.ahead(...this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }) });
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -714,9 +724,10 @@ export class Lobby {
   private packed(): string {
     const { host } = this;
     const over = !host || host.world.phase === 'over';
+    this.reckon();
     const game = over ? undefined : host!.save();
     const pack: Pack = {
-      build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
+      build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, rounds: this.rounds.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       left: [...this.left, ...(this.leaving ? [this.key] : [])],
       held: [...(this.leaving ? [] : [this.key]), ...this.expected],
@@ -736,9 +747,11 @@ export class Lobby {
       this.late = new Set(pack.late);
       this.left = new Set(pack.left);
       this.turns = new Turns(pack.turns);
+      this.rounds = new Rounds(pack.rounds);
       this.deal(pack.deck);
       // A reload in the waiting room knows only what this tab has kept.
       this.shelve(`turns ${this.code}`, this.turns.saved);
+      this.shelve(`rounds ${this.code}`, this.rounds.saved);
       this.shelve(`deck ${this.code}`, this.deck.saved);
       if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
       if (pack.match) this.had(pack.match.id);
@@ -1195,6 +1208,7 @@ export class Lobby {
     const night = teach && !this.taught;
     this.taught ||= night;
     this.reading = false;
+    this.reckon();
     const seats: Seat[] = [{ ...this.self, bot: false }];
     const peers = new Map<string, number>();
     // Sold or left behind in the last match: the totem will ask them first. Nobody else is told.
@@ -1235,7 +1249,9 @@ export class Lobby {
     if (!night) this.had(host.match);
     // New dice for the match itself: nothing done here says who anybody will be.
     if (night) host.teach(true, () => { if (this.host === host && !this.closed) this.start(totalSeats); });
-    else this.remember(keys[host.game.killer?.id ?? -1]);
+    else {
+      this.remember(keys[host.game.killer?.id ?? -1], host.world.killerLook);
+    }
     for (const [peer, seat] of peers) this.tell(peer, { t: 'start', match: host.match, seat, info: host.about });
     this.announce();
     this.on.start(host);
@@ -1250,11 +1266,24 @@ export class Lobby {
   }
 
   /** Whose turn as the killer this was, or nobody's. Kept for a host who reloads. */
-  private remember(key?: string): void {
+  private remember(key: string | undefined, look: KillerLook): void {
     if (!key) return;
     this.turns.took(key);
+    this.rounds.took(key, look);
     this.shelve(`turns ${this.code}`, this.turns.saved);
+    this.shelve(`rounds ${this.code}`, this.rounds.saved);
   }
+  /** The match whose end has been counted. */
+  private reckoned = 0;
+  /** What the match that is over means for the evening, once. */
+  private reckon(): void {
+    const { host } = this;
+    if (!host || host.game.world.phase !== 'over' || host.game.world.lesson || host.match === this.reckoned) return;
+    this.reckoned = host.match;
+    this.rounds.turn(this.keys);
+    this.shelve(`rounds ${this.code}`, this.rounds.saved);
+  }
+  private get keys(): string[] { return [this.key, ...[...this.guests.values()].map((g) => g.key)]; }
   private shelve(name: string, what: string): void {
     try {
       sessionStorage.setItem(name, what);
@@ -1266,6 +1295,7 @@ export class Lobby {
   /** Back to the waiting room after a match. */
   finish(): void {
     this.owes = this.letDown;
+    this.reckon();
     this.host?.end();
     this.host = undefined;
     this.reading = false;
@@ -1374,6 +1404,7 @@ export class Lobby {
       }
       this.who = members.map((m, i) => ({ ...m, peer: String(message.who?.[i]?.[0] || peer), seat: Number(message.who?.[i]?.[1] ?? -1) }));
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
+      this.faces = members.map((_, i) => { const f: unknown = Array.isArray(message.faces) && message.faces[i]; return isKillerLook(f) ? f : 0; });
       this.on.members(members, !!message.playing, !!message.playing && !!(this.opening || this.guest));
       const isle = message.isle;
       if (!message.playing && Array.isArray(isle) && isle.length === 2 && isIsland(isle[0], isle[1])) this.on.ahead?.(isle[0], isle[1]);

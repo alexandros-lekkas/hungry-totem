@@ -514,8 +514,8 @@ describe('the host is gone and the match is over', () => {
     return { host, all, g: all.slice(1) };
   }
   const hosts = (list: Tab[]) => list.filter((b) => b.lobby.hosting);
-  /** Whose turn it is as the killer, and which nights they have had. */
-  const turns = (b: Tab) => { const { turns: t, deck } = b.lobby as unknown as Record<'turns' | 'deck', { saved: string }>; return t.saved + deck.saved; };
+  /** Whose turn it is as the killer, which nights they have had, and how the evening stands. */
+  const turns = (b: Tab) => { const { turns: t, deck, rounds } = b.lobby as unknown as Record<'turns' | 'deck' | 'rounds', { saved: string }>; return t.saved + deck.saved + rounds.saved; };
   /** Time goes by, and at no moment do two of them host. */
   async function alone(list: Tab[], seconds: number, until?: () => unknown): Promise<void> {
     let most = 0;
