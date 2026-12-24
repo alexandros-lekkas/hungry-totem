@@ -619,7 +619,8 @@ export class Hud {
     if (this.walked > 5) this.done('move');
     if (p.stamina < 92) this.done('run');
     if (map) this.done('map');
-    const things = p.carry >= 0;
+    // What the button throws. The musket it fires.
+    const things = p.carry >= 0 && (p.role === 'killer' || !gunOf(world, p));
     // Thrown, not put down or fitted: only then it is known.
     const had = this.cache.get('carrying');
     if (!things && had && (world.items[Number(had)]?.hot ?? 0) > 0.5) this.done('throw');
