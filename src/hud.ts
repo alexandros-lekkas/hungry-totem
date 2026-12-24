@@ -552,7 +552,9 @@ export class Hud {
     const cross = $('cross');
     const free = p.status === 'up' && p.hiding < 0 && p.limp <= 0 && world.phase === 'play';
     // Someone is helping me up. What I hold down myself fills on the thing (render/interact.ts).
-    const helper = p.status === 'down' ? world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && reach(p, q) < REACH) : undefined;
+    // Two may lie side by side: it fills for the one whose turn it is.
+    const forMe = (o?: Offer) => o?.does === 'heart' && o.on.kind === 'person' && o.on.id === p.id;
+    const helper = p.status === 'down' ? world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && reach(p, q) < REACH && forMe(mainOffer(world, q))) : undefined;
     const share = helper ? helper.hold / REVIVE : 0;
     cross.classList.toggle('hold', share > 0);
     $('turn').style.strokeDashoffset = String(1 - clamp(share, 0, 1));
