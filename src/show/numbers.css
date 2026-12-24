@@ -1,0 +1,18 @@
+/* The last picture: by everybody their name and the strangest thing about them. */
+#numbers { list-style: none; position: absolute; inset: 0; margin: 0; padding: 0; pointer-events: none; }
+#end:has(#numbers) #tale { display: none; }
+#numbers li { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; color: var(--ui-paper); text-shadow: 0 1px 3px #000, 0 0 8px #000c, 0 0 14px #0008; }
+#numbers li { transition: opacity 0.4s; }
+#numbers .off { opacity: 0; }
+#numbers .who { font: 600 17px / 1.15 Cabin, system-ui, sans-serif; }
+#numbers .me { color: #ffc277; }
+#numbers .killer .who { color: #f7a08d; }
+#numbers .traitor .who { color: #d2b6ee; }
+#numbers b { font: 400 clamp(24px, 4.2vh, 36px) / 1 var(--ui-hand); }
+#numbers small { font: 500 15px / 1.15 Cabin, system-ui, sans-serif; }
+@media (max-width: 600px), (max-height: 480px) {
+  #numbers .who { font-size: 15px; }
+  #numbers b { font-size: 23px; }
+  /* Two short lines are narrower than one. */
+  #numbers small { max-width: 11ch; font-size: 13px; text-align: center; white-space: normal; text-wrap: balance; }
+}

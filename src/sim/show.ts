@@ -21,6 +21,8 @@ export interface Show {
   /** Who sold whom. */
   reveal?: { by: number; to: number; what: What | 'signed'; film: Award['film'] };
   awards: Award[];
+  /** For the last picture: a number about each player, as [which, how many]. Which ones there are: src/show/numbers.ts. */
+  numbers?: ([string, number] | null)[];
 }
 
 /** An honest show has three awards, and its scenes last some seconds. Reading a long one from the tape would take minutes. */
@@ -31,7 +33,7 @@ const isWord = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z
 
 /** What another browser says the show is. What makes no sense is left out, and with nothing left there is none. */
 export function cleanShow(show: unknown, seats: number): Show | undefined {
-  const { start, reveal, awards } = (show ?? {}) as Partial<Show>;
+  const { start, reveal, awards, numbers } = (show ?? {}) as Partial<Show>;
   const seat = (v: unknown, least = 0) => Number.isInteger(v) && (v as number) >= least && (v as number) < seats;
   const filmed = (f?: Partial<Award['film']>) => !!f && isWord(f.kind) && [f.at, f.from, f.to].every((v) => Number.isFinite(v) && v! >= 0 && v! < 1e5)
     && f.to! >= f.from! && f.to! - f.from! <= LONGEST && Array.isArray(f.who) && f.who.length <= seats && f.who.every((i) => seat(i, -1));
@@ -39,7 +41,8 @@ export function cleanShow(show: unknown, seats: number): Show | undefined {
   const good = awards.slice(0, FEW).filter((a) => !!a && isWord(a.title) && seat(a.who) && seat(a.to, -1) && Number.isFinite(a.n) && Math.abs(a.n) < 1e6 && (a.what === undefined || isWord(a.what)) && filmed(a.film));
   if (!good.length) return undefined;
   const told = !!reveal && isWord(reveal.what) && seat(reveal.by) && seat(reveal.to, -1) && filmed(reveal.film);
-  return { start: start!, ...(told && { reveal }), awards: good };
+  const said = Array.isArray(numbers) && numbers.slice(0, seats).map((l): [string, number] | null => (Array.isArray(l) && isWord(l[0]) && Number.isFinite(l[1]) && l[1] > 0 && l[1] < 1e6 ? [l[0], l[1]] : null));
+  return { start: start!, ...(told && { reveal }), awards: good, ...(said && { numbers: said }) };
 }
 
 /** How long each thing stays, in seconds. */

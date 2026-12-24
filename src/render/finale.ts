@@ -142,6 +142,15 @@ export class Finale {
     this.held = false;
     this.hurried = true;
   }
+  /** Where this one is in the last picture: nowhere, if they lie further back in the mist. */
+  spot(i: number): 'boat' | 'jetty' | undefined {
+    const a = this.on ? this.cast[i] : undefined;
+    if (!a || a.how === 'ride') return a && 'boat';
+    const end = pierPoint(...EDGE[0]);
+    // The killer may still be on his way there.
+    const { x, z } = a.path.at(-1) ?? a.p;
+    return Math.hypot(x - end.x, z - end.z) < 5 ? 'jetty' : undefined;
+  }
   /** Whether the totem still pulls somebody out of the boat: that takes longer. */
   get pulls(): boolean { return this.boats && this.cast.some((a) => a.owes); }
   /** When the camera has arrived, more or less. */
@@ -255,7 +264,8 @@ export class Finale {
         continue;
       }
       if (p.status === 'down') {
-        if (!onPier) this.put(a, pierPoint(13 + n, aside), PIER_SIZE.top);
+        // Where the camera sees them, and not in the mist behind everybody.
+        if (!onPier) this.put(a, goal, PIER_SIZE.top);
         continue;
       }
       a.how = 'walk';

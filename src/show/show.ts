@@ -22,6 +22,7 @@ import type { View } from '../render/view';
 import { breathe } from '../render/warm';
 import { icon } from '../ui';
 import { remember, type Night } from './awards';
+import { drawNumbers, hangNumbers, type Body } from './numbers';
 import { plan } from './plan';
 import { TITLES, factOf } from './titles';
 import './show.css';
@@ -187,7 +188,7 @@ export class ShowTime {
 
   /** One picture. True when the show has drawn it itself. Whatever fails, the results and the way to the next match come. */
   step(now: number): boolean {
-    if (!this.on) return false;
+    if (!this.on) { spared('numbers', () => this.beneath?.(this.last ? min((now - this.last) / 1000, 0.1) : 0)); this.last = now; return false; }
     try { return this.draw(now); } catch (e) {
       failed('the show', e);
       this.finish();
@@ -440,10 +441,53 @@ export class ShowTime {
     document.body.classList.remove('showing');
     this.box.remove();
     this.view.finale.release();
+    this.sum();
     void this.door.offer(0);
   }
 
-  /** Nothing of it stays. */
+  private numbers?: HTMLElement;
+  /** The last picture says a little about the people in it. */
+  private sum(): void {
+    const { world, me } = this.session;
+    const { show } = world;
+    if (!show) return;
+    // The camera is back at the boat with the next picture.
+    setTimeout(() => {
+      if (this.gone) return;
+      const { view } = this;
+      const bodies = () => view.touchables.people.map((p, i): Body => {
+        const q = world.players[i];
+        const boat = view.finale.spot(i) === 'boat';
+        const { x, y, z } = p.root.getWorldPosition(V);
+        const high = q.role === 'killer' ? 2.7 : q.status === 'down' ? 0.7 : 1.75;
+        const at = view.spot(x, y, z);
+        return { x: at.x, head: view.spot(x, y + high, z).y, feet: boat ? view.spot(x, y + 0.75, z).y : at.y, boat };
+      });
+      const list = (this.numbers = drawNumbers(show, world, me, (i) => view.finale.spot(i)));
+      if (!list) return;
+      document.querySelector('#end')!.append(list);
+      let move = hangNumbers(list);
+      this.beneath = (dt) => move(bodies(), dt);
+      this.beneath(0);
+      this.again = () => void setTimeout(() => { if (!this.gone) move = hangNumbers(list); }, 150);
+      addEventListener('resize', this.again);
+    }, 150);
+  }
+  private gone = false;
+  private again?: () => void;
+  /** Keeps the numbers with their people. */
+  private beneath?: (dt: number) => void;
+
+  /** The next match, or home: the last picture goes as well. */
+  end(): void {
+    this.gone = true;
+    this.beneath = undefined;
+    this.numbers?.remove();
+    if (this.again) removeEventListener('resize', this.again);
+    this.close();
+  }
+
+  /** Nothing of it stays but the last picture. */
   close(): void {
     if (!this.on) return;
     this.on = false;

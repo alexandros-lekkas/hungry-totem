@@ -83,7 +83,7 @@ const theShow = () => import('./show/show');
 // Long before it is needed, like the reel: after a release the server may not have the files of this page any more.
 setTimeout(() => void theShow().catch(() => undefined), 8000);
 function curtain(): void {
-  ending?.close();
+  ending?.end();
   ending = emotes.crowd = undefined;
   reel.close();
 }
@@ -158,6 +158,9 @@ function alone(round?: HostSession): HostSession {
 const seed = () => (params.has('test') && params.has('seed') ? Number(params.get('seed')) : crypto.getRandomValues(new Uint32Array(1))[0]);
 /** Pictures are easier to compare on the same island every time: ?test&map=7&seed=1 */
 const map = () => (params.has('test') && params.has('map') ? Number(params.get('map')) : undefined);
+/** A practice with more computer players, for pictures of a full match: ?test&players=8 */
+const crowd = () => (params.has('test') && params.has('players') ? Math.min(8, Number(params.get('players')) || 5) : 5);
+
 const studio = { still: false };
 busy.now = () => playing && !loading;
 
@@ -368,10 +371,10 @@ async function practice(role: Role, taught = Tutorial.seen || !teaches): Promise
   const isle = spare !== undefined && spare >= LOCKED === !!card(tonight).house ? spare : anyMap();
   spare = undefined;
   waiting.begin(role);
-  if (!(await raiseFor(isle, sizeFor(5))) || lobby) return;
+  if (!(await raiseFor(isle, sizeFor(crowd()))) || lobby) return;
   deck.took(tonight);
   localStorage.setItem('deck', deck.saved);
-  const round = new HostSession(fillWithBots([me], 5), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
+  const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
   round.kegs(booming([toBang()]));
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);

@@ -4,6 +4,7 @@
  *     [--film] keeps every picture the browser shows and makes an mp4 and a sheet
  *     [--told] looks for a match in which somebody was sold, up to five seeds on
  *     [--riders 3] the same until so many got away
+ *     [--numbers] the last screen in three windows, upright, lying and wide, [--players 8] with so many people
  *     [--last] one picture, of the last screen
  *     [--off] calls the match off in the middle: there must be no show
  *     [--cost] no limit on pictures a second: how long one takes in each part, [--quality low]
@@ -33,7 +34,7 @@ try {
   let [cdp, t0] = [undefined, 0];
   for (let go = 0; ; go++) {
   frames.length = 0;
-  await page.goto(`${url}/?test&map=${opt('map', '7')}&seed=${+opt('seed', '3') + go}${has('quality') ? `&quality=${opt('quality')}` : ''}`);
+  await page.goto(`${url}/?test&map=${opt('map', '7')}&seed=${+opt('seed', '3') + go}${has('players') ? `&players=${opt('players')}` : ''}${has('quality') ? `&quality=${opt('quality')}` : ''}`);
   await page.waitForFunction(() => window.game);
   await page.waitForTimeout(1500);
   await page.evaluate((role) => { document.querySelector('#practice').click(); document.querySelector(`button[data-role=${role}]`).click(); }, opt('role', 'survivor'));
@@ -78,7 +79,7 @@ try {
   let shot = -1;
   while (await page.evaluate(() => !!window.game().ending?.on)) {
     const at = await page.evaluate(() => window.game().ending.at);
-    if (at !== shot && !has('film') && !has('cost') && !has('last')) { shot = at; await page.waitForTimeout(2400); await page.screenshot({ path: join(out, `beat${at + 1}.jpg`), type: 'jpeg', quality: 88 }); }
+    if (at !== shot && !has('film') && !has('cost') && !has('last') && !has('numbers')) { shot = at; await page.waitForTimeout(2400); await page.screenshot({ path: join(out, `beat${at + 1}.jpg`), type: 'jpeg', quality: 88 }); }
     if (Date.now() - t0 > 60000) { console.log('NEVER ENDS'); break; }
     await page.waitForTimeout(100);
   }
@@ -89,6 +90,21 @@ try {
   const gone = await page.evaluate(() => { const { view, session } = window.game(); return session.world.players.filter((p, i) => { const { root } = view.people[i]; let seen = root.visible; root.traverse((o) => { if (!(o.layers.mask & 1)) seen = false; }); return p.status === 'escaped' && !seen; }).map((p) => p.name); });
   console.log(gone.length ? 'BAD ' : 'ok  ', 'everybody who got away is in the last picture', gone.join(', '));
   await page.screenshot({ path: join(out, 'after.jpg'), type: 'jpeg', quality: 88 });
+  if (has('numbers')) {
+    // The last picture in other windows.
+    console.log(JSON.stringify(await page.evaluate(() => window.game().session.world.show.numbers)));
+    for (const [name, size] of [['wide', { width: 1280, height: 720 }], ['phone', { width: 390, height: 844 }], ['lying', { width: 844, height: 390 }]]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: join(out, `${name}${opt('players', '5')}.jpg`), type: 'jpeg', quality: 90 });
+      // Each beside its own body, none over another, nothing off the screen.
+      const boxes = await page.evaluate(() => [...document.querySelectorAll('#numbers li:not(.off), #end h2, #end .row > *')].filter((e) => e.offsetWidth).map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector?.('.who')?.textContent ?? e.id ?? 'title', r.left, r.top, r.right, r.bottom].map((v) => (typeof v === 'number' ? Math.round(v) : v || 'title')); }));
+      const over = boxes.flatMap((p, i) => boxes.slice(i + 1).filter((q) => p[1] < q[3] && q[1] < p[3] && p[2] < q[4] && q[2] < p[4]).map((q) => `${p[0]} on ${q[0]}`));
+      const off = boxes.filter((p) => p[1] < 0 || p[3] > size.width || p[2] < 0 || p[4] > size.height).map((p) => p[0]);
+      const none = await page.evaluate(() => document.querySelectorAll('#numbers .off').length);
+      console.log(over.length || off.length ? 'BAD ' : 'ok  ', name, `without room: ${none},`, `over each other: ${over}`, `off the screen: ${off}`);
+    }
+  }
   if (cdp) {
     await cdp.send('Page.stopScreencast');
     const dir = join(out, 'frames');

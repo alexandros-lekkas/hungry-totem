@@ -5,6 +5,7 @@ import type { Tape } from '../reel/tape';
 import type { World } from '../sim/game';
 import { OUTCOME, type Show } from '../sim/show';
 import type { Act } from '../sim/weight';
+import { chooseNumbers } from './numbers';
 import { candidates, pickAwards, remember, revealOf, type Candidate, type Night } from './awards';
 
 export async function plan(tape: Tape, acts: readonly Act[], world: World, night: Night, pause?: () => Promise<void>): Promise<{ show: Show; found: Candidate[] } | undefined> {
@@ -21,5 +22,5 @@ export async function plan(tape: Tape, acts: readonly Act[], world: World, night
   night.titles.splice(0, night.titles.length - 24);
   remember(night, [...shown, ...awards.map((a) => a.who)].map((i) => world.players[i].name));
   const over = track.time(track.over);
-  return { found, show: { start: over + OUTCOME, ...(reveal && { reveal }), awards } };
+  return { found, show: { start: over + OUTCOME, ...(reveal && { reveal }), awards, numbers: chooseNumbers(found, world.players.length, awards) } };
 }
