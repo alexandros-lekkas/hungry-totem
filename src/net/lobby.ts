@@ -125,6 +125,8 @@ const SEEK_AGAIN = 8000;
 const RETURN_TIME = 25000;
 /** On the results nobody loses anything by waiting, and a friend may be about to go on. */
 const STAY_TIME = 600000;
+/** Whoever was given the room when the host left takes it within this time, or the next one does. */
+const TAKE_TIME = 5000;
 /** With the host gone this long, a guest goes on without them, alone. */
 const ALONE_AFTER = 15000;
 /** How long a new line to the host may take before I go on without them. */
@@ -788,6 +790,8 @@ export class Lobby {
   private coming = new Parts();
   private mine = new Parts();
   private successor = 0;
+  /** The host left, and one of us is to have the room. */
+  private promised = false;
 
   /** Those who can take over: in the match, and those from its start first. Once it is over everybody can. */
   private get next(): string[] {
@@ -858,7 +862,7 @@ export class Lobby {
   /** Every now and then while the host is away for good. My share goes to whoever is next, by the host's own last list. */
   private succeed(since: number): void {
     clearTimeout(this.successor);
-    if (this.closed || this.hosting || this.hostPeer || !(this.playing || this.sawEnd)) return;
+    if (this.closed || this.hosting || this.hostPeer || !(this.playing || this.sawEnd || this.promised)) return;
     // lostHost would begin the whole order again.
     if (this.playing) clearTimeout(this.timer);
     const passed = Math.floor((performance.now() - since) / HEIR_TIME);
@@ -1252,6 +1256,12 @@ export class Lobby {
       this.proved = '';
       this.lostHost();
       if (message.heir !== true) this.succeed(performance.now());
+      // Their line may have changed at that very moment. In a match the time runs already.
+      else if (this.pieces.length && !this.playing && !this.sawEnd) {
+        this.promised = true;
+        this.giveUpAfter(RETURN_TIME + HEIR_TIME, WHY.left);
+        this.successor = setTimeout(() => this.succeed(performance.now()), TAKE_TIME) as unknown as number;
+      }
       return;
     }
     if (message.t === 'yours' && this.hostPeer) {
@@ -1372,6 +1382,7 @@ export class Lobby {
   private lostHost(): void {
     if (this.closed) return;
     this.hostPeer = '';
+    this.promised = false;
     this.missed = performance.now();
     this.opening = undefined;
     // Those who are left can go on talking while they wait.
