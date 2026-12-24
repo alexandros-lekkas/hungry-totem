@@ -83,6 +83,12 @@ const MOST = 30;
 const MOST_LIGHT = 18;
 /** What the killer himself makes. Blows are heard where they land. */
 const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|swing$|growl-)/;
+/** A filter that moves is worked out anew for every single sample, unless told that 375 times a second will do. That was a fifth of all the work. */
+const filter = (ctx: BaseAudioContext, o: BiquadFilterOptions): BiquadFilterNode => {
+  const f = new BiquadFilterNode(ctx, o);
+  for (const p of [f.frequency, f.Q]) try { p.automationRate = 'k-rate'; } catch { /* It only costs more. */ }
+  return f;
+};
 /** Quieter than this at the ear is not worth a voice. */
 const FLOOR = -62;
 
@@ -122,11 +128,11 @@ export class Mixer {
   constructor(readonly ctx: BaseAudioContext, readonly light: boolean) {
     const gain = (v = 1) => { const g = ctx.createGain(); g.gain.value = v; return g; };
     this.bus = { world: gain(), body: gain(), pulse: gain(), music: gain(), ui: gain() };
-    this.muffle = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 15000, Q: 0.5 });
-    this.thin = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 20, Q: 0.5 });
+    this.muffle = filter(ctx, { type: 'lowpass', frequency: 15000, Q: 0.5 });
+    this.thin = filter(ctx, { type: 'highpass', frequency: 20, Q: 0.5 });
     const sum = gain();
     this.air = gain();
-    this.door = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 15000, Q: 0.4 });
+    this.door = filter(ctx, { type: 'lowpass', frequency: 15000, Q: 0.4 });
     this.air.connect(this.door).connect(this.bus.world);
     this.chosen = { sounds: gain(), music: gain() };
     const { sounds, music } = this.chosen;
@@ -136,7 +142,7 @@ export class Mixer {
     this.bus.body.connect(sounds);
     this.bus.pulse.connect(sounds);
     // Below this a small speaker only shakes.
-    this.bus.music.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 45, Q: 0.6 })).connect(music);
+    this.bus.music.connect(filter(ctx, { type: 'highpass', frequency: 45, Q: 0.6 })).connect(music);
     this.bus.ui.connect(sounds);
     // The browser's compressor turns itself up to make good what it takes away. `trim` undoes that.
     const limit = new DynamicsCompressorNode(ctx, { threshold: -14, knee: 8, ratio: 14, attack: 0.002, release: 0.16 });
@@ -249,8 +255,22 @@ export class Mixer {
   space(indoors: number, open: number): void {
     this.indoors = indoors;
     this.door.frequency.setTargetAtTime(15000 * (1400 / 15000) ** indoors, this.now, 0.3);
-    this.wet.night.gain.setTargetAtTime((1 - indoors) * open, this.now, 0.3);
+    const night = (1 - indoors) * open;
+    this.wet.night.gain.setTargetAtTime(night, this.now, 0.3);
+    // An echo works as hard when nobody hears it. Under a roof that of the night gets nothing to do, once it has died away.
+    if (night > 0.012) this.farAt = this.now;
+    this.wire('night', night > 0.012 || this.now - this.farAt < 1.5);
     this.wet.room.gain.setTargetAtTime(3.3 * indoors, this.now, 0.3);
+  }
+
+  /** When the night's echo was last loud enough to hear. */
+  private farAt = 0;
+  private echoes: Partial<Record<'night' | 'room', { node: ConvolverNode; on: boolean }>> = {};
+  private wire(which: 'night' | 'room', on: boolean): void {
+    const e = this.echoes[which];
+    if (!e || e.on === on) return;
+    e.on = on;
+    on ? this.rooms[which].connect(e.node) : this.rooms[which].disconnect(e.node);
   }
 
   add(name: string, take: number, wave: Wave, rate = RATE): void {
@@ -282,6 +302,7 @@ export class Mixer {
     this.rooms[which].disconnect();
     const node = new ConvolverNode(this.ctx, { buffer: both });
     this.rooms[which].connect(node).connect(this.wet[which]);
+    this.echoes[which] = { node, on: true };
   }
 
   /** One take of a sound, for whoever plays it themselves: the band. */
@@ -344,7 +365,7 @@ export class Mixer {
     }
     else v.gain.gain.value = own * here.gain;
     if (v.at) {
-      v.tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: here.tune, Q: 0.4 });
+      v.tune = filter(ctx, { type: 'lowpass', frequency: here.tune, Q: 0.4 });
       v.pan = new StereoPannerNode(ctx, { pan: here.pan });
       v.src.connect(v.tune).connect(v.gain).connect(v.pan).connect(v.loop && v.bus === 'world' && name !== 'running' ? this.air : v.bus === 'world' && HIS.test(name) ? this.his : this.bus[v.bus]);
       if (HIS.test(name) && !this.voices.some((w) => !w.over && w.at && HIS.test(w.name))) this.turn(here.pan, 0.001);
@@ -359,7 +380,7 @@ export class Mixer {
       v.pan = new StereoPannerNode(ctx, { pan: o.pan });
       v.src.connect(v.gain).connect(v.pan).connect(this.bus[v.bus]);
     } else if (o.dull) {
-      v.tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: o.dull, Q: 0.4 });
+      v.tune = filter(ctx, { type: 'lowpass', frequency: o.dull, Q: 0.4 });
       v.src.connect(v.tune).connect(v.gain).connect(this.bus[v.bus]);
     } else v.src.connect(v.gain).connect(this.bus[v.bus]);
     v.ends = v.loop ? Infinity : at + buffer.duration / rate + 0.1;

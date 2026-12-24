@@ -11,6 +11,7 @@ import { TWISTS } from './audio/nights';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
 import { BOAT, clamp, dist, type Vec2 } from './sim/island';
+import { PLAIN } from './render/quality';
 import { GunSound } from './audio/musket';
 
 /** What the totem mutters when nobody is holding it. Only heard, never shown. */
@@ -29,6 +30,15 @@ export const tidings = (said: string, names: string[] = []) => {
   return /fitted|ready|back/i.test(text) ? 'news-good' : /is down|ghost|took|went home|caught/i.test(text) ? 'news-bad' : 'news';
 };
 
+/**
+ * On a weak machine the sound runs at the speed all of it was made at, not at the card's: a third less work, and as loud in
+ * every band that can be heard. It is asked for thirty thousandths of a second at a time, or one late moment would crackle.
+ * Only Chrome and its kin are known to do the first part well.
+ */
+const speakers = (weak: boolean): AudioContext => {
+  if (weak) try { return new AudioContext({ latencyHint: 0.03, ...('userAgentData' in navigator && { sampleRate: RATE }) }); } catch { /* As on any other machine, then. */ }
+  return new AudioContext({ latencyHint: 'interactive' });
+};
 const offlineClock = (ctx?: BaseAudioContext) => ctx instanceof OfflineAudioContext;
 
 /** What is different tonight, if anything is. */
@@ -157,7 +167,7 @@ export class Sound {
 
   wake(): void {
     if (!this.ctx) {
-      try { this.open(new AudioContext({ latencyHint: 'interactive' }), this.small); } catch { return; }
+      try { this.open(speakers(this.small || PLAIN), this.small); } catch { return; }
     }
     if (this.muted) return this.rest();
     // Without this an iPhone with its ringer off plays nothing. Voice chat asks for more, so leave that alone.
