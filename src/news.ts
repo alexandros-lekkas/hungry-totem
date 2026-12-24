@@ -16,6 +16,19 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: 'Update 38', day: '2026-12-25', from: '69eaa872', to: '631330ed',
+    points: [
+      'A ghost sees in hearts how many scares are left until it is back.',
+      'The room shows who has been the killer this evening, and who is still to come.',
+      'The room says whom you wait for, and has a button for emotes.',
+      'Whoever is knocked down in deep water floats, so friends can see them.',
+      'Of any three nights at least one holds a riddle.',
+      'Weak machines find a picture they can manage by themselves.',
+      'Friends no longer jump after the host’s page stood still.',
+    ],
+    pictures: ['hearts', 'waiting'],
+  },
+  {
     name: 'Update 37', day: '2026-12-24', from: 'ae6a62f6', to: '69eaa872',
     points: [
       'A friend who is down is carried over your shoulder.',
