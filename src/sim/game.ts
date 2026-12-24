@@ -124,6 +124,9 @@ export type GameEvent =
   | { type: 'news'; text: string }
   /** Only once the match is over. */
   | { type: 'end'; lines: string[]; last: string; acts?: Act[] };
+/** So long the totem smells one and the same person for him, in seconds: long enough to follow. */
+const TRAIL = 20;
+
 /** Only the killer is told of a 'reveal'. */
 export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast';
 /** How hard a blow shoves somebody it cannot hurt yet, m/s. */
@@ -266,6 +269,9 @@ export class Game {
   private overdue = 0;
   /** When each player last had the killer near. */
   private met = new Map<number, number>();
+  /** Whose trail it gives him, and when it last named each of them. */
+  private trail = { id: -1, until: 0 };
+  private named = new Map<number, number>();
   private sailPing = 0;
   /** Who has not let go of E since the engine started, so nobody leaves early by accident. */
   private cranking = new Set<number>();
@@ -1558,10 +1564,17 @@ export class Game {
     // Few people get more time to breathe than many. It gets worse with every part, and after the moon by the minute.
     // Until he has met anybody at all, it helps him sooner.
     if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
-      // It smells whoever has had it easy for longest. A traitor smells the same as anyone.
+      // It smells whoever has had it easy for longest, for a while, and then somebody else. A traitor smells the same as anyone.
       this.lonely = 4;
-      const [prey] = w.players.filter((p) => p.role !== 'killer' && p.status === 'up' && p.grace <= 0).sort((a, b) => (this.met.get(a.id) ?? a.id / 100) - (this.met.get(b.id) ?? b.id / 100));
-      if (prey) this.smell(prey);
+      const easy = (p: Player) => Math.max(this.met.get(p.id) ?? 0, this.named.get(p.id) ?? 0);
+      const all = w.players.filter((p) => p.role !== 'killer' && p.status === 'up' && p.grace <= 0).sort((a, b) => easy(a) - easy(b) || dist(a, killer!) - dist(b, killer!));
+      const same = w.time < this.trail.until && all.find((p) => p.id === this.trail.id);
+      const prey = same || all[0];
+      if (prey) {
+        if (!same) this.trail = { id: prey.id, until: w.time + TRAIL };
+        this.named.set(prey.id, w.time);
+        this.smell(prey);
+      }
     }
     if (Math.min(this.sinceHit, this.sinceProgress) > 60) {
       this.sinceHit = 20;
