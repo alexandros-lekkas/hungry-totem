@@ -11,6 +11,7 @@ import { uncut } from './sky';
 import { face, icon } from '../hud-icons';
 import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
 import { capOf, type Deed } from '../settings';
+import { icon as button } from '../ui';
 import { dist } from '../sim/island';
 import { DEAF, Deal, FLARE, OFFER_TIME, listener } from '../sim/weight';
 
@@ -133,7 +134,7 @@ export class Bargain {
     hide(owes, !ear && (!debt || (p.deal === Deal.paid && world.time > this.told.until)));
     const pic = (name: string) => `<i>${icon(name)}</i>`;
     const hunt = `${pic(face(world.killerLook))}${icon('next')}${pic(friend ? face(friend.look) : 'people')}`;
-    const key = (k: Deed) => (this.touch ? '' : `<kbd>${capOf(k, icon)}</kbd>`);
+    const key = (k: Deed) => (this.touch ? '' : `<kbd>${capOf(k, button)}</kbd>`);
     // The one that F would take.
     const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT)?.kind ?? 'fuel can';
     const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${ear?.id}/${part}`;

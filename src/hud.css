@@ -131,6 +131,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hint { font-size: 17px; opacity: 0.92; }
 #hint > :is(svg, img) { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
 #hud #hint kbd { min-width: 38px; height: 40px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
+/* A button of the mouse, drawn on its key and no larger. */
+#hud :is(#hint, #bag, #trick, #bargain, #night :not(.deed)) kbd > svg { width: 1.3em; height: 1.3em; margin: 0; filter: none; }
 #hint u { width: 10px; }
 .wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
 .wasd kbd:first-child { grid-column: 2; }

@@ -12,7 +12,8 @@ import { clamp, dist, landHeight } from '../sim/island';
 import { treads } from '../sim/noise';
 import { anger, carries, waking } from '../sim/prowl';
 import { did, knows } from '../known';
-import { capOf, type Deed } from '../settings';
+import type { Deed } from '../settings';
+import { capFor } from '../who';
 import { lush, masked } from '../sim/gimmick';
 import { ARMED, MOVED, OPENS, STANDS } from '../sim/bored';
 import { Echoes, Kind } from './echo';
@@ -267,7 +268,7 @@ export class Hunter {
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
-    const cap = (key: Deed) => (this.touch ? '' : `<kbd>${capOf(key, icon)}</kbd>`);
+    const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
     if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${icon('boat')}</b><span>Leave the boat.</span></div>`;

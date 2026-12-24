@@ -6,7 +6,7 @@ import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart,
   type GameEvent, type Item, type KillerLook, type Player, type World,
 } from './sim/game';
-import { capOf, type Deed } from './settings';
+import { type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, masked } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
@@ -433,7 +433,7 @@ export class Hud {
     const rammed = Math.floor(clamp((p.ram - 0.4) / RAM, 0, 1) * 6);
     const filled = rammed ? `<circle cx="24" cy="24" r="${rammed * 2.4}" fill="#aab4bb" stroke="none"/>` : '';
     // The key hangs on it until you have thrown it at him twice. In a chase it is what may save you, so it stays.
-    const key = p.food > 0 && p.role === 'survivor' && !this.touch && !knows('lob') ? `<kbd>${capOf('KeyF', icon)}</kbd>` : '';
+    const key = p.food > 0 && p.role === 'survivor' && !this.touch && !knows('lob') ? capFor('KeyF') : '';
     const saves = p.food > 0 && p.role !== 'killer' && this.near > 0.03;
     $('bag').classList.toggle('saves', saves);
     if (this.set('bag', alive ? icon('coconut').repeat(p.food) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(p.powder) : '')) this.bagUntil = time + 6;
@@ -461,7 +461,7 @@ export class Hud {
     const lesson = trick === 'boo' ? 'ghost' : 'lie';
     const full = trick ? Math.round((1 - clamp(p.trick / TRICKS[trick], 0, 1)) * 25) * 4 : 0;
     const cry = trick === 'whisper' && !victim(world, p);
-    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : `<kbd>${capOf('KeyF', icon)}</kbd>`}`);
+    this.set('trick', trick && `<div class="${full < 100 ? 'wait' : ''}" style="--full:${full}%"><span>${icon(trick === 'boo' ? 'ghost' : cry ? 'scream' : face(this.killer))}</span></div>${this.touch || knows(lesson) ? '' : capFor('KeyF')}`);
     if (full < 100) this.trickUntil = time + 2;
     // It fills up again, or it would work on somebody right now. One key at a time: what hangs on somebody comes first.
     const own = full === 100 ? ownOffer(world, p) : undefined;
@@ -586,7 +586,6 @@ export class Hud {
     this.cache.set('carrying', things ? String(p.carry) : '');
 
     const need = (l: Lesson) => !this.learned.has(l);
-    const cap = (k: Deed) => `<kbd>${capOf(k, icon)}</kbd>`;
     let html = '';
     if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
@@ -605,9 +604,9 @@ export class Hud {
       if (which && time - this.hintFrom > 10) this.done(which);
       if (which && !this.touch) {
         html = {
-          move: `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(cap).join('')}</div>`,
-          run: `${cap('ShiftLeft')}${icon('run')}`,
-          map: `${cap('Tab')}${icon('map')}`,
+          move: `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(capFor).join('')}</div>`,
+          run: `${capFor('ShiftLeft')}${icon('run')}`,
+          map: `${capFor('Tab')}${icon('map')}`,
           throw: `${icon('mouse')}${icon('toss')}`,
           heavy: icon('people'),
         }[which];

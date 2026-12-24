@@ -8,6 +8,7 @@ import './tutorial.css';
 import { face, icon } from './hud-icons';
 import { safe } from './safe';
 import { capOf, type Deed } from './settings';
+import { icon as button } from './ui';
 import { HostSession, type Session } from './net/session';
 import { makeLantern } from './render/models';
 import { BOAT_REACH, IN_BOAT, REACH, isPart, nearestSpot, type GameEvent, type Player, type World } from './sim/game';
@@ -94,7 +95,7 @@ export class Tutorial {
     skip.addEventListener('click', () => this.leave());
     addEventListener('keydown', (e) => { if (e.code === 'Enter' && !e.repeat && !this.box.hidden && document.getElementById('pause')!.hidden) this.leave(); });
     for (const b of offer.querySelectorAll('button')) {
-      if (!touch) b.prepend(Object.assign(document.createElement('kbd'), { innerHTML: capOf(b.dataset.key as Deed, icon) }));
+      if (!touch) b.prepend(Object.assign(document.createElement('kbd'), { innerHTML: capOf(b.dataset.key as Deed, button) }));
       b.addEventListener('pointerdown', () => this.press(b.dataset.key!));
     }
   }
@@ -214,7 +215,7 @@ export class Tutorial {
 
   /** The same sign that hangs on the thing once you are there (render/interact.ts). The key comes only when it does something. */
   private deed(key: Deed, picture: string, hold = false, badge = '', near = false): string {
-    const cap = this.touch ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>' : capOf(key, icon);
+    const cap = this.touch ? '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="4" opacity=".55"/><circle cx="24" cy="24" r="8" fill="currentColor"/></svg>' : capOf(key, button);
     return `<div class="deed ${hold ? 'held' : ''}"><span>${icon(picture)}</span>${badge && `<em>${icon(badge)}</em>`}${near ? `<kbd>${cap}</kbd>` : ''}</div>`;
   }
 
@@ -224,9 +225,9 @@ export class Tutorial {
     if (p.hiding >= 0) return undefined;
     if (step === 'walk' && at) {
       if (!this.sees(at)) return { html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : `<em class="swipe">${icon('mouse')}</em>` };
-      return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, icon)}</kbd>`).join('')}</div>` };
+      return { at: { ...at, y: at.y + 1.5 }, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
     }
-    if (step === 'run' && at) return { ...(this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', icon)}</kbd><em>${icon('run')}</em>` };
+    if (step === 'run' && at) return { ...(this.sees(at) && { at: { ...at, y: at.y + 1.5 } }), html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${icon('run')}</em>` };
     if (step === 'lantern' && at) return { at: { ...at, y: at.y + 1 }, near: reach(p, at) < REACH, html: this.deed('KeyE', 'lantern', false, 'take') };
     if (step === 'hide') {
       const free = (i: number) => !world.players.some((q) => q !== p && q.hiding === i);
