@@ -343,7 +343,9 @@ export class Interact {
     this.refused = this.time;
     this.flash = 1;
     this.say('no');
-    if (why.on?.kind === 'item') this.eye.touchables.items[why.on.id].userData.jolt = this.time + 0.25;
+    // Behind the loading picture keys are heard already, and nothing has a body yet.
+    const thing = why.on?.kind === 'item' && this.body(why.on);
+    if (thing) thing.userData.jolt = this.time + 0.25;
     // What is missing, or which key it wants instead, is on the sign already.
     if (this.main.shown && (this.offers[0]?.lacks || this.offers[0]?.key === 'hit') && key === 'E') return this.main.play('no');
     this.showNo(why, key);
