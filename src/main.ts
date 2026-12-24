@@ -415,9 +415,9 @@ const askEnd = sure($<HTMLButtonElement>('calloff'), () => {
   if (session instanceof HostSession) session.callOff();
   $('pause').hidden = true;
 });
-/** Whoever runs the match can go straight to its ending, for everybody in it. */
+/** Whoever runs a room's match can go straight to its ending, for everybody in it. Alone, Leave does as much. */
 function offerEnd(): void {
-  const may = session instanceof HostSession && session.mayCallOff;
+  const may = !!lobby && session instanceof HostSession && session.mayCallOff;
   askEnd.calm();
   $('calloff').hidden = !may;
   $('calloff').textContent = lobby && may && (session as HostSession).crowd ? 'End for all' : 'End match';

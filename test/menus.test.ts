@@ -35,7 +35,7 @@ vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['f
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
-vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
+vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
 vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} prepare(...a: unknown[]) { now.asked.push(a[1]); } change() {} start(...a: unknown[]) { now.asked.push(a[1]); } ahead(...a: unknown[]) { now.asked.push(a[1]); return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
 // An island is there when the test says so.
 vi.mock('../src/sim/island', async (real) => ({ ...(await real<object>()), prepareIsland: () => new Promise<void>((done) => now.built.push(done)) }));
@@ -177,4 +177,16 @@ it('the host builds the next island while the room waits, as the friends do', as
   room.finish = () => room.on.ahead(4711, 5);
   await press('again');
   expect([up(), now.built.length]).toEqual([['menu', 'lobby'], 1]);
+});
+
+it('End match is for whoever runs a room; alone, Leave does as much', async () => {
+  await practise();
+  await built();
+  expect([now.played.length, $('calloff').hidden]).toEqual([1, true]);
+  await press('quit');
+  await press('host');
+  const { HostSession } = await import('../src/net/session') as any;
+  now.rooms.at(-1).on.start(new HostSession());
+  await soon();
+  expect([now.played.length, $('calloff').hidden]).toEqual([2, false]);
 });
