@@ -17,7 +17,7 @@ import { NEAR, Fallen } from './fallen';
 import { knows } from './known';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
-import { REVIVE, mainOffer, ownOffer, type Offer } from './sim/offer';
+import { REVIVE, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -246,7 +246,8 @@ export class Hud {
     }
   }
 
-  update(world: World, me: number, time: number, dt: number, wide: boolean, ready: boolean): void {
+  /** `faces`: with the killer as a friend while he looks like one. The cross would stay shut on him alone. */
+  update(world: World, me: number, time: number, dt: number, wide: boolean, ready: boolean, faces = world): void {
     const p = world.players[me];
     const hud = $('hud');
     const showing = world.phase !== 'reveal' && ready;
@@ -310,7 +311,7 @@ export class Hud {
     this.crew(world, p, time);
     this.body(world, p, time, dt);
     this.set('prompt', prompt(world, p));
-    this.aim(world, p, dt);
+    this.aim(world, p, dt, faces);
     this.state(world, p, time, dt);
     // Both hands on a friend: only the ring, and who else is down.
     const does = mainOffer(world, p);
@@ -493,7 +494,7 @@ export class Hud {
 
   // --- The middle of the screen -----------------------------------------------------------
 
-  private aim(world: World, p: Player, dt: number): void {
+  private aim(world: World, p: Player, dt: number, faces: World): void {
     const cross = $('cross');
     const free = p.status === 'up' && p.hiding < 0 && p.limp <= 0 && world.phase === 'play';
     // Someone is helping me up. What I hold down myself fills on the thing (render/interact.ts).
@@ -506,12 +507,7 @@ export class Hud {
       this.cache.set('middle', middle);
       cross.lastElementChild!.innerHTML = middle;
     }
-    const far = p.role === 'killer' ? 2.75 : 1.5;
-    const target = free && p.carry < 0 && world.players.some((q) => {
-      const d = dist(q, p);
-      if (q === p || q.status !== 'up' || q.hiding >= 0 || d > far || Math.abs(q.y - p.y) > 1.7) return false;
-      return (Math.sin(p.aim) * (q.x - p.x) + Math.cos(p.aim) * (q.z - p.z)) / (d || 1) > 0.5;
-    });
+    const target = free && inFront(faces, p);
     const near = free && !!$('prompt').firstElementChild;
     cross.dataset.aim = this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '';
     cross.classList.toggle('off', !free && share <= 0);

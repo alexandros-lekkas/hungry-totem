@@ -529,7 +529,7 @@ function draw(now: number): void {
     since.signs += dt;
     since.ears += dt;
     if (!turns || turn) {
-      hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready);
+      hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready, seen.ears);
       since.signs = 0;
     } else hud.follow(seen.signs, me, time);
     interact.update(seen.signs, me, dt, time);

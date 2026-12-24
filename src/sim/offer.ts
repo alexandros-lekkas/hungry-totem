@@ -245,6 +245,13 @@ export function handOffer(world: World, p: Player): Offer | undefined {
   return { key: 'grab', on: { kind: 'prop', id: prop }, at: { x: o.x, z: o.z, y: o.y + 0.75 }, does: 'take', hold: true, lesson: 'grab', text: 'Hold to grab' };
 }
 
+/** Somebody stands within a blow, in front of you. */
+export const inFront = (world: World, p: Player): boolean => p.carry < 0 && world.players.some((q) => {
+  const d = dist(q, p);
+  if (q === p || q.status !== 'up' || q.hiding >= 0 || d > (p.role === 'killer' ? 2.75 : 1.5) || Math.abs(q.y - p.y) > 1.7) return false;
+  return (Math.sin(p.aim) * (q.x - p.x) + Math.cos(p.aim) * (q.z - p.z)) / (d || 1) > 0.5;
+});
+
 /** The friend a lie would be about: whoever is nearest, as in game.ts. */
 export const victim = (world: World, p: Player): Player | undefined =>
   nearest(world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && dist(p, q) < EARSHOT), p);
