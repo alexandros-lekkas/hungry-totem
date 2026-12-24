@@ -110,8 +110,10 @@ export class FirstNight {
     Object.assign(w, { phase: 'play', killerLook: 'fisherman' });
     this.crowd.forEach((p, i) => {
       Object.assign(p, { lantern: false, status: p.bot ? 'ghost' : 'up' });
-      const side = (i % 4) * 1.6 - (this.room ? 2.4 : 0);
-      this.stand(p, clear(-41 - Math.floor(i / 4) * 1.8, side));
+      // Friends stand abreast, across the turn from where they look to the totem: nobody is between somebody and their camera, or before the totem.
+      // More to the right the fallen log would hide it.
+      const back = Math.floor(i / 4), k = [0.5, -0.5, 1.5, -1.5][i % 4];
+      this.stand(p, this.room ? clear(-38 - 2.12 * k - 0.8 * back, -2 + 0.59 * k - 2.9 * back) : clear(-41, 0));
       // Not straight at it: looking round is the first lesson.
       p.yaw = p.aim = angleTo(p, this.spots.first) + 1.15;
     });
@@ -372,7 +374,8 @@ export class FirstNight {
     const near = this.people.toSorted((a, b) => dist(a, friend) - dist(b, friend))[0];
     if (!near) return body.halt();
     const go = (to: Vec2, stop: number, run = false) => Object.assign(o, { to, stop, run: run || dist(friend, to) > 9 });
-    if (step === 'walk') go(spots.first, 2.4);
+    // Beside it: in front of it he hides it from the friends behind him.
+    if (step === 'walk') this.room ? go(clear(-30.3, 3.2), 0.6) : go(spots.first, 2.4);
     else if (step === 'run' || step === 'lantern') go(spots.second, 2.2, true);
     else if (step === 'part') go(this.part, 2.6);
     else if (step === 'boat') go(pierPoint(14, 0.8), 1);
