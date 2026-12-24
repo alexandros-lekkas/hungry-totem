@@ -100,3 +100,19 @@ it('whoever leaves while the next island is built stays in the menu', async () =
   await built();
   expect([up(), now.locked, now.played.length]).toEqual([['menu'], false, 1]);
 });
+
+it('practice does not forget the match with friends that can be gone back to', async () => {
+  await press('host');
+  const [room] = now.rooms;
+  const { HostSession } = await import('../src/net/session') as any;
+  room.on.start(new HostSession());
+  await soon();
+  await press('quit');
+  const { lastRoom } = await import('../src/net/keep');
+  expect(lastRoom()).toBe('MAKER');
+  now.built.length = 0;
+  await practise();
+  await built();
+  await press('quit');
+  expect(lastRoom()).toBe('MAKER');
+});

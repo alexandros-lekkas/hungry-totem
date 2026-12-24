@@ -759,7 +759,8 @@ function leaveRoom(): void {
     if (!taken) left!.close('', on);
     if (!lobby) void comeback.listen();
   });
-  if (!on) remember(undefined);
+  // Practice says nothing about the match with friends.
+  if (left && !on) remember(undefined);
   lobby = undefined;
   history.replaceState(history.state, '', location.pathname + location.search);
   showMenu();
