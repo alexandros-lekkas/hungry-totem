@@ -680,6 +680,13 @@ export class Story {
       fed: 0, fitted: [], stole: [], saved: [], savedBy: [], downs: 0, caught: 0, hits: 0, bonks: 0, hidden: 0, carried: 0, threw: 0,
       ghostAt: 0, downAt: undefined, searched: 0, lift: -1, left: false,
     }));
+    // A match guessed from what one guest saw (save.ts) is well under way. What everybody has seen is not told again.
+    const w = game.world;
+    this.began = w.phase !== 'reveal';
+    this.woke = this.began && w.killerWait <= 0;
+    this.moon = w.bloodMoon;
+    this.engine = w.engine > 0;
+    this.sailing = w.sailing > 0;
   }
 
   // --- Speaking -----------------------------------------------------------------------------------------------

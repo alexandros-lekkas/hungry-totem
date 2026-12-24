@@ -265,6 +265,11 @@ export class Weight {
     if (by.role === 'survivor' && p.role === 'survivor' && p.mark > 0) this.act('wrong', by, p);
   }
 
+  /** For a match guessed from what one guest saw (save.ts): whoever has paid still has. */
+  recall(): void {
+    for (const p of this.players) if (p.deal === Deal.paid) this.deeds.set(p.id, ['tell']);
+  }
+
   paid(p: Player): boolean {
     return (this.deeds.get(p.id)?.length ?? 0) >= DEBT;
   }

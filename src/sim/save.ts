@@ -5,7 +5,8 @@
  * holds is saved too, as long as it is plain: numbers, words, lists, objects, `Map` and `Set`. Anything else makes
  * `test/rejoin.test.ts` or `test/twin.test.ts` fail. Dice are thrown anew. What computer players had in mind is forgotten.
  */
-import { Game, type World } from './game';
+import { Story } from '../story';
+import { Game, IN_BOAT, type World } from './game';
 import { setMovable } from './island';
 import { Physics } from './physics';
 import { cleanShow } from './show';
@@ -114,9 +115,15 @@ export function guessGame(seen: Omit<World, 'hunger'>, chance?: () => number): G
   const { world } = game;
   // The jokes nobody has stepped on lie there as food now. Those still up his sleeve stay his.
   const fakes = world.items.map((i) => i.fake && seen.items[i.id].holder === i.holder);
-  Object.assign(world, structuredClone(seen), { hunger: seen.bloodMoon ? 100 : Math.min(95, (seen.time / 270) * 80) });
+  Object.assign(world, structuredClone(seen));
+  // The moon is not up, so it is not as hungry yet as brings it (`tickTotem`).
+  const { parts } = game;
+  const fitted = parts.filter((i) => i.holder === IN_BOAT).length / parts.length;
+  world.hunger = seen.bloodMoon ? 100 : Math.min(95 - 45 * fitted, (seen.time / 270) * 80);
   world.items.forEach((i, n) => Object.assign(i, { fake: fakes[n], thrower: -1 }));
   delete world.lesson;
+  game.weight.recall();
+  (game as unknown as { story: Story }).story = new Story(game, chance ? Math.floor(chance() * 2 ** 32) : 1);
   rebody(game);
   return game;
 }
