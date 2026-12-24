@@ -1047,7 +1047,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
       c.save();
       c.beginPath();
       c.arc(left + 22, 32, 21, 0, 7);
-      c.fillStyle = '#26364a';
+      c.fillStyle = '#5a3a28';
       c.fill();
       c.clip();
       if (bot) {
@@ -1056,7 +1056,7 @@ function nameTag(text: string, look: number): THREE.Sprite {
         c.beginPath();
         c.roundRect(left + 9, 20, 26, 23, 6);
         c.fill();
-        c.fillStyle = '#26364a';
+        c.fillStyle = '#24161a';
         for (const x of [16.5, 27.5]) {
           c.beginPath();
           c.arc(left + x, 31, 3, 0, 7);
@@ -1064,6 +1064,12 @@ function nameTag(text: string, look: number): THREE.Sprite {
         }
       } else if (image.complete && image.naturalWidth) c.drawImage(image, left + 1, 11, 42, 42);
       c.restore();
+      // The rim of the signs (interact.css).
+      c.lineWidth = 3;
+      c.strokeStyle = '#a56d3e';
+      c.beginPath();
+      c.arc(left + 22, 32, 20.5, 0, 7);
+      c.stroke();
       map.needsUpdate = true;
     };
     if (image.complete && image.naturalWidth) draw();

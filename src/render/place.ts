@@ -11,6 +11,8 @@ export const HALF = 32;
 export const HIGH = 98;
 /** Free round the aim. */
 export const AIM = 34;
+/** The word under a sign, which stands there the first times: this high. */
+const WORD = 34;
 /** How much clearer the thing has to be before a sign goes back to it, and for how long, so that it never flutters. */
 const MORE = 24;
 const WAIT = 0.25;
@@ -32,20 +34,29 @@ const hits = (a: Box, b: Box, more: number) => a.left < b.right + more && a.righ
 export const REACH = { side: 170, up: 140, down: 80 };
 
 /** The place on the thing, or nothing when there is none near it. `away`: it waits in the quiet place now, and wants more room to come back. */
-export function onThing(s: Spot, w: number, h: number, never: Box[], away: boolean): [number, number] | undefined {
+export function onThing(s: Spot, w: number, h: number, never: Box[], away: boolean, word = 0): [number, number] | undefined {
   if (s.behind) return undefined;
   const more = away ? MORE : 0;
-  const all = [...never, { left: w / 2 - AIM, right: w / 2 + AIM, top: h / 2 - AIM, bottom: h / 2 + AIM }];
+  const aim = { left: w / 2 - AIM, right: w / 2 + AIM, top: h / 2 - AIM, bottom: h / 2 + AIM };
+  // Only what is near enough to be in the way: this runs in every picture.
+  const wide = REACH.side + Math.max(HALF, word);
+  const all = [...never, aim].filter((n) => n.left < s.x + wide && n.right > s.x - wide && n.top < Math.max(s.y + REACH.down, TOP + HIGH) + WORD && n.bottom > s.y - REACH.up - HIGH);
+  // Too high on the screen for a sign above it: beside it, not on it.
+  if (s.y < TOP + HIGH - 4) all.push({ left: s.x - 0.1 * h, right: s.x + 0.1 * h, top: s.y, bottom: s.y + 0.2 * h });
   const free = (x: number, y: number) => x - HALF >= 24 && x + HALF <= w - 24 && y - HIGH >= TOP && y <= h - 24
     && !all.some((n) => hits({ left: x - HALF, right: x + HALF, top: y - HIGH, bottom: y }, n, -0.5));
+  /** What the word must not lie on. */
+  const says = (x: number, y: number, not: Box[]) => !word || !not.some((n) => hits({ left: x - word, right: x + word, top: y, bottom: y + WORD }, n, -0.5));
   // Straight on it, else the nearest place beside or above what is in the way.
-  const xs = [s.x, ...all.flatMap((n) => [n.left - HALF, n.right + HALF])], ys = [Math.max(s.y, TOP + HIGH), ...all.flatMap((n) => [n.top, n.bottom + HIGH])];
+  const xs = [s.x, Math.min(Math.max(s.x, 24 + HALF), w - 24 - HALF), ...all.flatMap((n) => [n.left - HALF, n.right + HALF, ...(word ? [n.left - word, n.right + word] : [])])].filter((x) => Math.abs(x - s.x) <= REACH.side - more);
+  const ys = [Math.min(Math.max(s.y, TOP + HIGH), h - 24), ...all.flatMap((n) => [n.top, n.bottom + HIGH, ...(word ? [n.top - WORD] : [])])].filter((y) => y - s.y <= REACH.down - more && s.y - y <= REACH.up - more);
   let best: [number, number] | undefined, far = Infinity;
-  for (const x of xs) for (const y of ys) {
+  // The word clear of everything. If that cannot be, at least of the aim.
+  for (const not of word ? [all, [aim]] : [all]) if (!best) for (const x of xs) for (const y of ys) {
     const [dx, dy] = [Math.abs(x - s.x), y - s.y];
     if (dx > REACH.side - more || dy > REACH.down - more || -dy > REACH.up - more) continue;
     const d = dx + Math.abs(dy);
-    if (d < far && free(x, y)) [best, far] = [[x, y], d];
+    if (d < far && free(x, y) && says(x, y, not)) [best, far] = [[x, y], d];
   }
   return best;
 }
@@ -62,8 +73,8 @@ export class Mover {
   private at: [number, number] = [0, 0];
   private rest: [number, number] = [0, 0];
 
-  step(s: Spot | undefined, rest: [number, number], w: number, h: number, never: Box[], fresh: boolean, dt: number): void {
-    const on = s && onThing(s, w, h, never, !fresh && this.away);
+  step(s: Spot | undefined, rest: [number, number], w: number, h: number, never: Box[], fresh: boolean, dt: number, word = 0): void {
+    const on = s && onThing(s, w, h, never, !fresh && this.away, word);
     this.free = on ? this.free + dt : 0;
     if (fresh) [this.away, this.share, this.rest, this.off] = [!on, on ? 0 : 1, rest, on ? [on[0] - s!.x, on[1] - s!.y] : [0, 0]];
     else if (!on) this.away = true;

@@ -181,15 +181,13 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 
 /* Pointers to the boat, to friends who need help, and to noises */
 #marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#marks .mark > div { position: absolute; left: calc(var(--sign-mark) / -2); top: calc(var(--sign-mark) / -2); width: var(--sign-mark); height: var(--sign-mark); padding: 3px; border-radius: 50%; background: var(--sign-back); box-shadow: 0 0 0 2px var(--kind, var(--ui-paper)), 0 3px 10px #000a; color: var(--ui-paper); }
-#marks .mark.boat { --kind: var(--ui-lamp); }
-#marks .mark.noise { --kind: var(--ui-blood); }
-#marks .mark:is(.down, .timed) { --kind: transparent; }
+/* The same carved wood as the signs on things (interact.css), smaller: these are further off. */
+#marks .mark > div { position: absolute; left: calc(var(--sign-mark) / -2); top: calc(var(--sign-mark) / -2); width: var(--sign-mark); height: var(--sign-mark); padding: 5px; border-radius: 50%; background: url(./ui/disc.svg) center / 100%; box-shadow: 0 3px 9px #000a; color: var(--ui-paper); }
+#marks .mark.noise > div { background-image: url(./ui/disc-red.svg); }
 #marks .mark { transition: opacity 0.12s; }
 #marks .mark.off { opacity: 0; }
-#marks .mark.boat > div:has(g[stroke=currentColor]) { padding: 8px; }
-#hud #marks .mark.boat.timed > div { padding: 4px; background: conic-gradient(var(--ui-lamp) var(--left, 100%), #2b1719 0); }
-#hud #marks .mark.boat.soon > div { background: conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
+#hud #marks .mark.boat.timed > div { padding: 4px; background: radial-gradient(closest-side, #4a2d20 74%, #17110f 75% 79%, #0000 80% 91%, #17110f 92%), conic-gradient(#eda63a var(--left, 100%), #2b1719 0); }
+#hud #marks .mark.boat.soon > div { background: radial-gradient(closest-side, #4a2d20 74%, #17110f 75% 79%, #0000 80% 91%, #17110f 92%), conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
 #marks .mark.boat.soon > small { color: var(--danger); }
 #marks .mark.boat .n { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--ui-disc); color: #fff; font: 400 23px / 1 var(--ui-cut); }
 /* One countdown at a time: on the boat while you run there, at the top once it is under your feet or out of sight. */
@@ -200,10 +198,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #marks .mark > i { position: absolute; left: -41px; top: -41px; width: 82px; height: 82px; color: var(--ui-lamp); display: none; }
 #marks .mark > i svg { width: 17px; height: 17px; margin: 0 auto; }
 #marks .mark.edge > i { display: block; }
-#marks .mark b { position: absolute; right: -5px; bottom: -5px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--danger); color: #fff; }
-#hud #marks .mark.down > div { padding: 4px; background: conic-gradient(var(--ui-blood) var(--left, 100%), #2b1719 0); }
-/* Pale behind a face or a stone that is dark itself. */
-#marks .mark.noise > div { background: var(--ui-paper); color: var(--ui-ink); }
+#marks .mark b { position: absolute; right: -9px; top: -9px; width: 22px; height: 22px; padding: 3px; border-radius: 50%; background: var(--ui-blood); box-shadow: 0 0 0 2px #17110f; }
+#hud #marks .mark.down > div { padding: 5px; background: radial-gradient(closest-side, #0000 91%, #17110f 92%), conic-gradient(#ff5340 var(--left, 100%), #3a1613 0); }
 /* The first time: whose eye that is. */
 #marks .mark.noise em { position: absolute; left: 50%; top: -58px; width: 54px; height: 54px; margin-left: -27px; animation: told 1.1s ease-in-out infinite alternate; }
 #marks .mark.noise.edge em { top: 4px; left: 60px; margin: 0; }

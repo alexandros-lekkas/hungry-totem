@@ -2,6 +2,7 @@
 import { offWords, up } from './render/place';
 import './hud.css';
 import './first.css';
+import { act } from './acts';
 import { face, fetchIcons, icon } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
@@ -730,11 +731,11 @@ export class Hud {
     if (world.phase === 'play' && this.see) {
       // What matters most comes first: it gets the middle, and the room.
       if (p.role !== 'killer') {
-        for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, ...round(p, { x: q.x, y: q.y + 1.3, z: q.z }), kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${icon('plus')}</b>` });
+        for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, ...round(p, { x: q.x, y: q.y + 1.3, z: q.z }), kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${act('plus')}</b>` });
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: icon('boat'), ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: act('boat')!, ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
         // A ghost who can scare somebody looks at him.
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
@@ -744,9 +745,9 @@ export class Hud {
         // Just fallen, close by: here it is. In reach the thing has a sign of its own.
         if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
           const i = world.items[id];
-          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: icon(i.kind) });
+          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: act(i.kind) ?? icon(i.kind) });
         }
-      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: icon(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
+      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: act(CALLS[q.why])! + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
     }
     const taken: Vec2[] = up.on ? [{ x: up.x - innerWidth / 2, z: up.y - innerHeight / 2 }] : [];
     const gap = this.touch ? 66 : 80;

@@ -31,11 +31,11 @@ it('finds each picture in its own square', () => {
 });
 
 it('has a sheet of the size the list needs, and a small one', () => {
-  const file: File = readFileSync('public/art/acts.webp');
+  const file: File = readFileSync('public/art/acts-2.webp');
   // VP8X: width and height less one, three bytes each.
   expect(file.toString('latin1', 12, 16)).toBe('VP8X');
   expect([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1]).toEqual([WIDE * 128, Math.ceil(ACTS.length / WIDE) * 128]);
-  expect(file.length).toBeLessThan(150_000);
+  expect(file.length).toBeLessThan(165_000);
 });
 
 it('shows the thing large and the deed small', () => {
@@ -44,6 +44,11 @@ it('shows the thing large and the deed small', () => {
   expect(pictured({ does: 'heart', uses: 'bandage' })).toEqual(['heart', 'bandage']);
   expect(pictured({ does: 'boat', uses: 'run' })).toEqual(['engine', '']);
   expect(pictured({ does: 'take' })).toEqual(['take', '']);
+  // A friend in the snare is not the snare, and to leave somebody behind is not to set off.
+  expect(pictured({ does: 'take', uses: 'snare', on: { kind: 'person' } })).toEqual(['heart', 'snare']);
+  expect(pictured({ does: 'take', uses: 'snare', on: { kind: 'item' } })).toEqual(['snare', 'take']);
+  expect(pictured({ does: 'boat', uses: 'next' })).toEqual(['boat', 'leave']);
+  expect(pictured({ does: 'jump' })).toEqual(['held', 'jump']);
   // Only the traitor's own sign has the bubble: a face alone says who is in there.
   expect(pictured({ does: 'face-clown', dark: true })).toEqual(['face-clown', 'tell']);
   expect(pictured({ does: 'face-2', uses: 'close' })).toEqual(['face-2', 'close']);

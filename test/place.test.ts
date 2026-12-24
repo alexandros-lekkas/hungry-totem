@@ -45,6 +45,21 @@ describe('where a sign goes', () => {
     for (let t = 0; t < GLIDE; t += 1 / 60) n.step(undefined, rest, W, H, [], false, 1 / 60);
     expect(Math.hypot(n.x - rest[0], n.y - rest[1])).toBeLessThan(30);
   });
+  it('keeps the word under it off the aim, and off names where there is room', () => {
+    const word = 72, name: Box = { left: 500, right: 650, top: 700, bottom: 740 };
+    const said = ([x, y]: number[]): Box => ({ left: x - word, right: x + word, top: y, bottom: y + 34 });
+    const aim = { left: W / 2 - AIM, right: W / 2 + AIM, top: H / 2 - AIM, bottom: H / 2 + AIM };
+    for (let x = 700; x < 1300; x += 13) for (let y = 300; y < 800; y += 13) {
+      const p = onThing(at(x, y), W, H, [body], false, word);
+      if (p) expect(over(said(p), aim), `${x},${y}`).toBe(false);
+    }
+    expect(over(said(onThing(at(600, 690), W, H, [name], false, word)!), name)).toBe(false);
+  });
+  it('stands beside a thing that is too high on the screen for a sign above it', () => {
+    const [x, y] = onThing(at(600, 110), W, H, [], false)!;
+    expect(Math.abs(x - 600)).toBeGreaterThan(100);
+    expect(y).toBeLessThan(110 + HIGH);
+  });
   it('never lies on the words above it: it goes below them', () => {
     const line: Box = { left: 700, right: 1300, top: 20, bottom: 110 };
     const p = onThing(at(900, 160), W, H, [line], false)!;

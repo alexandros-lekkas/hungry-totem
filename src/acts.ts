@@ -1,5 +1,5 @@
 /**
- * The pictures on the signs in the world: one solid family, all on one sheet, public/art/acts.webp. tools/signthings.mjs makes
+ * The pictures on the signs in the world: one solid family, all on one sheet, public/art/acts-2.webp. tools/signthings.mjs makes
  * it in this order. The large picture is always the thing, the small one beside it what you do with it.
  */
 export const ACTS = [
@@ -10,10 +10,11 @@ export const ACTS = [
   'tell', 'plus', 'musket', 'powder', 'fuel', 'battery', 'propeller',
   'coconut', 'bandage', 'totem', 'snare', 'hook', 'heart', 'fish',
   'eye', 'gift', 'drop', 'tick',
+  'smash', 'held', 'alone', 'leave', 'hands',
 ] as const;
 export const WIDE = 8;
 /** The same thing under the name the game has for it. */
-const ALSO: Record<string, (typeof ACTS)[number]> = { 'fuel can': 'fuel', ear: 'noise', hurl: 'toss', ball: 'musket', mask: 'steal', whisper: 'tell' };
+const ALSO: Record<string, (typeof ACTS)[number]> = { 'fuel can': 'fuel', ear: 'noise', hurl: 'toss', ball: 'musket', mask: 'steal', whisper: 'tell', bush: 'hide', down: 'drop' };
 const known = ALSO as Record<string, string | undefined>;
 
 /** Where it is on the sheet, or -1. */
@@ -23,11 +24,17 @@ export const actAt = (name: string): number => (ACTS as readonly string[]).index
 export function act(name: string): string | undefined {
   const n = actAt(name);
   const high = Math.ceil(ACTS.length / WIDE);
-  return n < 0 ? undefined : `<i class="act" style="background-position:${((n % WIDE) / (WIDE - 1)) * 100}% ${(Math.floor(n / WIDE) / (high - 1)) * 100}%"></i>`;
+  return n < 0 ? undefined : `<i class="sheeted" style="background-position:${((n % WIDE) / (WIDE - 1)) * 100}% ${(Math.floor(n / WIDE) / (high - 1)) * 100}%"></i>`;
 }
 
 /** The two pictures of a sign: the thing, and the deed beside it. */
-export function pictured({ does, uses, dark }: { does: string; uses?: string; dark?: boolean }): [big: string, small: string] {
+export function pictured({ does, uses, dark, on }: { does: string; uses?: string; dark?: boolean; on?: { kind: string } }): [big: string, small: string] {
+  // A friend in the snare, not the snare itself.
+  if (does === 'take' && uses === 'snare' && on?.kind === 'person') return ['heart', 'snare'];
+  if (does === 'fist' && uses === 'noise') return ['smash', 'noise'];
+  if (does === 'boat' && uses === 'next') return ['boat', 'leave'];
+  if (does === 'jump') return ['held', 'jump'];
+  if (does === 'people' && uses === 'close') return ['alone', 'close'];
   if (uses && (does === 'take' || does === 'throw')) return [uses, does];
   if (does === 'throw') return ['toss', ''];
   if (does === 'boat' && uses === 'run') return ['engine', ''];

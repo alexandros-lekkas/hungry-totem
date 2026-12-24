@@ -4,6 +4,7 @@
  */
 import { hide, mark, stayed } from './still';
 import './touch.css';
+import { act, pictured } from './acts';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
 import { FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
@@ -62,8 +63,8 @@ const OWN: Record<string, string> = {
   tell: drawn(`<path d="M5 21C5 11 13 5 24 5s19 6 19 16-8 15-19 15h-4l-9 7 1-10C8 30 5 26 5 21z" fill="#b596e0" stroke="${EDGE_INK}" stroke-width="3.4"/><path d="M14 31c0-12 3-21 10-21s10 9 10 21z" fill="#3a2a3c" stroke="${EDGE_INK}" stroke-width="2.4"/><g fill="#fff" stroke="none"><ellipse cx="20.500" cy="21" rx="2.200" ry="3.200"/><ellipse cx="27.500" cy="21" rx="2.200" ry="3.200"/></g>`),
   down: drawn('<path d="M24 7v32M10 26l14 14 14-14" stroke-width="9"/>'),
 };
-/** The flat signs all screens share, and portraits for what they do not have. */
-const icon = (name: string) => OWN[name] ?? ((SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
+/** The same pictures as on the signs in the world, then the flat signs all screens share, and portraits for what they do not have. */
+const icon = (name: string) => act(name) ?? OWN[name] ?? ((SIGN_NAMES as string[]).includes(name) ? sign(name as IconName) : portrait(name));
 const buzz = (time: number | number[]) => void navigator.vibrate?.(time);
 const plain = (key: string, picture: string, name: string): Deed => ({ key, picture: icon(picture), name, tone: 'plain' });
 const NO_ZOOM = { passive: false } as const;
@@ -472,9 +473,9 @@ export class Touch {
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);
     if (offer) {
-      const { does, uses, hold, share, text } = offer;
+      const { hold, share, text } = offer;
       // The thing itself is the bigger picture when it is about taking it.
-      const [big, small] = does === 'take' && uses ? [uses, 'take'] : does === 'hide' ? ['bush', uses] : [does, uses];
+      const [big, small] = pictured(offer);
       const key = offer.key === 'hit' ? 'Click' : offer.key === 'grab' ? 'KeyQ' : offer.key === 'Space' ? 'Space' : `Key${offer.key}`;
       // The hands stay shut by themselves here, so a tap is enough to grab.
       return { key, lesson: lessonOf(offer), word: wordOf(offer), picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };

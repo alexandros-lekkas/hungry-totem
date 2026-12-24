@@ -6,7 +6,7 @@ import '../interact.css';
 import * as THREE from 'three';
 import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
-import { act, pictured } from '../acts';
+import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
@@ -202,6 +202,8 @@ class Sign {
       this.made = is;
       const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
       says.textContent = word;
+      // Half as wide as it is, near enough: measuring it would cost a layout.
+      this.word = word.length * 6;
       const [big, small] = pictured(o);
       picture.innerHTML = pic(big);
       uses.innerHTML = small && pic(small);
@@ -213,7 +215,7 @@ class Sign {
       this.box.classList.toggle('dark', !!o.dark);
       this.box.classList.toggle('hold', !!o.hold);
       // Again and again: the ring is in pieces, one press after the other. Holding fills one whole ring.
-      this.again = !o.hold && o.share !== undefined;
+      this.again = !o.hold && (o.share !== undefined || o.does === 'jump');
       this.box.classList.toggle('again', this.again);
       if (this.shown) this.play('swap');
     }
@@ -244,7 +246,7 @@ class Sign {
   /** On its thing, or in `rest` while that is not free. */
   place(thing: Spot | undefined, rest: [number, number], never: Box[], dt: number): void {
     const m = this.mover;
-    m.step(thing, rest, innerWidth, innerHeight, never, this.fresh, dt);
+    m.step(thing, rest, innerWidth, innerHeight, never, this.fresh, dt, this.word);
     this.fresh = false;
     this.box.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
     // Small and quiet at the side of the picture, whole where you look. A little apart, so that it does not flicker.
@@ -253,6 +255,7 @@ class Sign {
     if (far !== this.far) this.box.classList.toggle('far', (this.far = far));
   }
   private far = false;
+  private word = 0;
 }
 
 export class Interact {
@@ -371,7 +374,9 @@ export class Interact {
     const does = why.lacks === 'lock' && !why.on ? 'wait' : why.lacks || 'close';
     // A bandage when you are well: you have all your hearts.
     const well = does === 'heart';
-    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does, uses: does === 'wait' || does === 'close' || well ? undefined : 'close', pips: well ? [3, 3] : undefined, text: '' }, this.touch);
+    // Your hands are full: what they hold does not matter, put it down.
+    const hands = why.full && actAt(does) >= 0 && !['wait', 'close', 'heart', 'coconut', 'people'].includes(does);
+    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does: hands ? 'hands' : does, uses: does === 'wait' || does === 'close' || well ? undefined : 'close', pips: well ? [3, 3] : undefined, text: '' }, this.touch);
     this.no.box.classList.toggle('full', does === 'wait' || !well && (!!why.full || !why.lacks));
     this.no.play('no');
   }

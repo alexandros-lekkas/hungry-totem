@@ -9,7 +9,7 @@
 #signs .cue.far > div { scale: 0.74; opacity: 0.85; filter: brightness(0.8); }
 [data-role=killer] #signs .cue > div { background-image: url(./ui/disc-red.svg); }
 #signs .cue.dark > div { background-image: url(./ui/disc-dark.svg); }
-.act { display: block; width: 100%; height: 100%; background: url(/art/acts.webp) 0 0 / 800% 600% no-repeat; }
+.sheeted { display: block; width: 100%; height: 100%; background: url(/art/acts-2.webp) 0 0 / 800% 700% no-repeat; }
 #signs .cue .ring { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
 #signs .ring circle { fill: none; stroke: none; stroke-width: 5; }
 /* Press: plain wood. Hold: a groove all round that fills. Again and again: eight notches, one for each press. */
@@ -40,8 +40,8 @@
 #signs .cue:is(.again, .bar) kbd { animation: cue-press 0.36s 6; }
 /* What is not here: a hollow with a broken edge, and the thing in shadow. */
 #signs .cue u { position: absolute; left: 78px; top: 9px; width: 46px; height: 46px; text-decoration: none; }
-#signs .cue u i:not(.act) { position: absolute; inset: 0; padding: 5px; box-sizing: border-box; border-radius: 50%; border: 2.5px dashed #d8d3cc; background: #1c1a1fd9; }
-#signs .cue u :is(.act, img) { filter: grayscale(0.85) brightness(0.8); }
+#signs .cue u i:not(.sheeted) { position: absolute; inset: 0; padding: 5px; box-sizing: border-box; border-radius: 50%; border: 2.5px dashed #d8d3cc; background: #1c1a1fd9; }
+#signs .cue u :is(.sheeted, img) { filter: grayscale(0.85) brightness(0.8); }
 #signs .cue[data-lacks=extra] u { scale: 0.8; opacity: 0.85; }
 #signs .cue p { position: absolute; left: 50%; bottom: 74px; margin: 0; translate: -50% 0; display: flex; gap: 3px; }
 #signs .cue p:empty { display: none; }
@@ -54,7 +54,9 @@
 /* Not now: ash instead of wood, and a red cross where the deed would be. */
 #signs .cue.lack > div { background-image: url(./ui/disc-ash.svg); }
 #signs .cue.lack em { background: #29272d; box-shadow: 0 0 0 2px #8f8c93, 0 0 0 3.5px #17110f; }
-#signs .cue.lack:not(.full) div > span :is(.act, img) { filter: grayscale(0.85) brightness(0.8); }
+#signs .cue.lack:not(.full) div > span :is(.sheeted, img) { filter: grayscale(0.85) brightness(0.8); }
+/* It is not here: the same broken edge as beside the sign. */
+#signs .cue.lack:not(.full) div > span { inset: 5px 8px 11px; padding: 5px; box-sizing: border-box; border: 2.5px dashed #d8d3cc; border-radius: 50%; background: #1c1a1fd9; }
 #signs .cue.lack kbd { filter: grayscale(1) brightness(0.72); }
 
 #signs .burst { position: absolute; width: 130px; height: 130px; margin: -117px 0 0 -65px; animation: cue-burst 0.85s forwards; }
