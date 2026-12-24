@@ -5,7 +5,7 @@
 import './touch.css';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
-import { FACE_TIME, FACE_WAIT, masked } from './sim/gimmick';
+import { FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
 import { ownOffer, victim } from './sim/offer';
@@ -379,11 +379,11 @@ export class Touch {
     b.classList.toggle('wait', share < 1);
   }
 
-  /** Someone he could hit by swinging now. */
+  /** Someone he could hit by swinging now. Of a killer in disguise the button says nothing. */
   private prey(world: World, p: Player): Player | undefined {
     const far = p.role === 'killer' ? 3.4 : 1.6;
     return world.players
-      .filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || q.role === 'killer') && dist(p, q) < far && Math.abs(q.y - p.y) < 1.7)
+      .filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || (q.role === 'killer' && (q.guise ?? HIMSELF) === HIMSELF)) && dist(p, q) < far && Math.abs(q.y - p.y) < 1.7)
       .filter((q) => Math.abs(angleBetween(p.aim, Math.atan2(q.x - p.x, q.z - p.z))) < 0.95)
       .sort((a, b) => dist(a, p) - dist(b, p))[0];
   }
