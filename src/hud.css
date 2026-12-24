@@ -105,7 +105,24 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #state .ring.red { background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
 .ring > span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--ui-disc); }
 #hud #state .ring :is(svg, img, .sheeted) { width: 38px; height: 38px; }
-#state.moon { color: #ffb3a3; }
+#state.moon, #omens { color: #ffb3a3; }
+/* What the red moon changes: one sign after the other, each with its few words under it. */
+#state.moon { align-items: flex-start; gap: 8px; }
+:is(#state.moon, #omens) ul { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
+:is(#state.moon, #omens) li { display: grid; justify-items: center; gap: 4px; width: 5.4em; font: 400 21px / 1.05 var(--ui-cut); text-align: center; text-wrap: balance; }
+:is(#state.moon, #omens) li > i { display: flex; height: 56px; align-items: center; }
+#hud :is(#state.moon, #omens) li > i > * { width: auto; height: 48px; }
+:is(#state.moon, #omens) li > i > * + * { margin-left: -14px; }
+#hud :is(#state.moon, #omens) li > i > b { height: auto; margin-right: 18px; font-size: 1.6em; font-style: normal; }
+/* The open map shows them again, beside it or under it. */
+#omens { position: absolute; left: calc((50vw - min(45vh, 47vw)) / 2); top: 50%; transform: translate(-50%, -50%); display: none; justify-items: center; gap: 16px; text-shadow: var(--ui-cutout); }
+.mapped #omens:not(:empty) { display: grid; }
+#hud #omens > svg { width: 56px; height: 56px; }
+#omens ul { flex-direction: column; gap: 16px; }
+@media (max-aspect-ratio: 7/5) {
+  #omens { left: 50%; top: min(calc(50% + min(45vh, 47vw) + 14px), calc(100% - 110px)); transform: translateX(-50%); grid-auto-flow: column; align-items: start; width: max-content; max-width: 96vw; }
+  #omens ul { flex-direction: row; }
+}
 #state .back { position: relative; width: 60px; height: 60px; }
 #hud #state .back i { display: block; width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--ui-edge); filter: grayscale(0.7); }
 #state .back b { position: absolute; right: -12px; bottom: -8px; width: 32px; height: 32px; }
@@ -263,6 +280,11 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 .fingers #state { font-size: 24px; gap: 9px; }
 .fingers #state > :is(svg, img, .mug) { width: 34px; height: 34px; }
 .fingers #state strong { font-size: 31px; }
+.fingers #state.moon, .fingers #state.moon ul, .fingers #omens ul { gap: 6px; }
+.fingers :is(#state.moon, #omens) li { font-size: 16px; }
+.fingers :is(#state.moon, #omens) li > i { height: 36px; }
+.fingers #hud :is(#state.moon, #omens) li > i > *, .fingers #hud #omens > svg { height: 34px; }
+.fingers #hud #omens > svg { width: 34px; }
 .fingers #hud #state .seats i { width: 28px; height: 28px; }
 .fingers #state .seats { gap: 6px; }
 .fingers #state .ring { width: 48px; height: 48px; font-size: 20px; }
@@ -305,6 +327,9 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
   #corner { transition: left 0.6s cubic-bezier(0.5, 0, 0.2, 1), top 0.6s cubic-bezier(0.5, 0, 0.2, 1), transform 0.6s cubic-bezier(0.5, 0, 0.2, 1); }
   #hearts.dead .won, #tip:not([hidden]), #state:not(:empty), #news:not(:empty) { animation: pop 0.28s cubic-bezier(0.2, 1.5, 0.5, 1); }
   @keyframes pop { from { transform: scale(0.75); opacity: 0; } }
+  #state.moon li { animation: pop 0.28s cubic-bezier(0.2, 1.5, 0.5, 1) 0.6s both; }
+  #state.moon li + li { animation-delay: 1.3s; }
+  #state.moon li + li + li { animation-delay: 2s; }
   #tip.yell > i { animation: shake 0.12s linear infinite alternate; }
   @keyframes shake { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
   #slow.on.out > *, #hearts .last, #marks .mark.down > div, .nudge #map { animation: throb 0.9s ease-in-out infinite; }

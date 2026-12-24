@@ -27,6 +27,7 @@ import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
+import { omens } from './omen';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -40,7 +41,7 @@ const LAYOUT = `
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
   <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
-  <div id="as" role="status"></div><ul class="can" id="mine"></ul>
+  <div id="omens"></div><div id="as" role="status"></div><ul class="can" id="mine"></ul>
   <canvas class="shade" hidden></canvas><canvas id="atlas" hidden></canvas>`;
 
 interface Mark extends Vec2 {
@@ -61,7 +62,7 @@ const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghos
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'lamp'] as const;
+const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'lamp', 'moon'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -99,7 +100,10 @@ export class Hud {
   private taught = false;
   private newsUntil = 0;
   private heardAt = 0;
-  private bannerUntil = 0;
+  /** Seconds that what the red moon changes is still to be shown, until when that is worth it, and the signs once they stand there. */
+  private omenLeft = 0;
+  private omenUntil = 0;
+  private omen = '';
   private playFrom = 0;
   private hurt = 0;
   private hidFrom = 0;
@@ -216,7 +220,8 @@ export class Hud {
     this.lines.begin();
     this.drawnAt = 0;
     this.spoken = undefined;
-    this.tipUntil = this.newsUntil = this.bannerUntil = this.playFrom = 0;
+    this.tipUntil = this.newsUntil = this.omenLeft = this.omenUntil = this.playFrom = 0;
+    this.omen = '';
     this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
     this.parts.begin();
@@ -645,9 +650,20 @@ export class Hud {
 
   /** One line at the top for the few moments that change what everybody should do. */
   private state(world: World, p: Player, time: number, dt: number): void {
-    if (world.bloodMoon && !this.wasRed) this.bannerUntil = time + 5;
+    if (world.bloodMoon && !this.wasRed) {
+      this.omenLeft = this.learned.has('moon') ? 5 : 8;
+      this.omenUntil = time + 60;
+    }
     this.wasRed = world.bloodMoon;
-    hide($('redmoon'), !world.bloodMoon || time < this.bannerUntil);
+    const signs = (): string => omens(world, p).map((o) => `<li>${o.sign === 'parts' ? `<i>${o.parts!.map(icon).join('')}</i>` : `<i>${o.sign === 'harder' ? `<b>−2</b>${icon('heart')}` : icon('swift')}</i>`}<span>${o.words}</span></li>`).join('');
+    this.set('omens', signs() && `${icon('moon')}<ul>${signs()}</ul>`);
+    // Whoever hides, lies there or has him before them reads nothing: it waits for a quiet moment.
+    const reads = this.omenLeft > 0 && time < this.omenUntil && p.status === 'up' && p.hiding < 0 && !(p.under > 0) && world.sailing <= 0 && !$('hud').classList.contains('chased') && !$('hud').classList.contains('mapped');
+    if (reads) {
+      this.omen ||= `${icon('moon')}<ul>${signs()}</ul>`;
+      if ((this.omenLeft -= dt) <= 0) this.done('moon');
+    }
+    hide($('redmoon'), !world.bloodMoon || reads);
     const ring = (inside: string, share: number, kind = '') => `<div class="ring ${kind}" style="--full:${Math.round(clamp(share, 0, 1) * 100)}%"><span>${inside}</span></div>`;
     let html = '';
     let kind = '';
@@ -682,9 +698,9 @@ export class Hud {
       // Its ring would only be gone, as if it had left.
       kind = 'stopped';
       html = icon('noseat');
-    } else if (time < this.bannerUntil) {
+    } else if (reads) {
       kind = 'moon';
-      html = icon('moon');
+      html = this.omen;
     }
     if ($('state').className !== kind) $('state').className = kind;
     this.set('state', html);
