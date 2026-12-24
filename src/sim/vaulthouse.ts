@@ -2,7 +2,7 @@
  * The houses with a cage in them (docs/hill-climb/escape.md), built like the small places of nooks.ts.
  * All points are measured in the house: x along the front, z towards the front door, from the middle of the floor.
  */
-import { cos, sin } from './exact';
+import { cos, hypot, sin } from './exact';
 import { LOCKS, SOLIDS, type Solid, type Vec2 } from './island';
 import { Site, WOOD, doorAt, windowAt } from './site';
 
@@ -143,7 +143,7 @@ export function fitLock(s: Site, kind: LockKind, at: Layout = {}): Lock {
     return { ...s.at(m.x, m.z), y: s.y + floor, turn: s.turn + m.turn };
   };
   const lock: Lock = {
-    kind, ...put({ x: 0, z: 0, turn: 0 }), w, d, dressed: !at.cage, house: at.house, r: Math.max(9, Math.hypot(w, d) / 2 + 1),
+    kind, ...put({ x: 0, z: 0, turn: 0 }), w, d, dressed: !at.cage, house: at.house, r: Math.max(9, hypot(w, d) / 2 + 1),
     aside: at.aside ?? ASIDE[kind], porch: at.porch ?? { x: 3.3, z: 5 },
     cage: put(move({ ...GATE, turn: 0 }, at.cage), () => cage(s, h)),
     works: put(move({ x: kind === 'slides' ? BOARD.x : DRUMS[1].x, z: BOARD.z, turn: 0 }, at.works), () => {

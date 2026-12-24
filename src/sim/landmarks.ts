@@ -477,7 +477,7 @@ export const KINDS: Kind[] = [
       // A sunken court: two arches in, and broken walls to weave between.
       s.decor('arch', 0, 11, 1, 0);
       s.decor('arch', 11, -2, 1, Math.PI / 2);
-      ring(7, 11.4, 2.3, (x, z, _, i) => i !== 5 && Math.hypot(x, z - 11) > 3.6 && Math.hypot(x - 11, z + 2) > 3.6 && s.decor('pillar', x, z, 0.55 + ((i * 37) % 5) * 0.14));
+      ring(7, 11.4, 2.3, (x, z, _, i) => i !== 5 && hypot(x, z - 11) > 3.6 && hypot(x - 11, z + 2) > 3.6 && s.decor('pillar', x, z, 0.55 + ((i * 37) % 5) * 0.14));
       s.lamp(0, 2.5, 11);
       s.block(0, 0, 0, 6, 0.4, 6, STONE);
       s.block(0, 0.4, 0, 4.2, 0.4, 4.2, STONE);
