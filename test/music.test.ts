@@ -116,3 +116,38 @@ describe('the band', () => {
     expect(bar(0)).not.toBe(bar(133));
   });
 });
+
+describe('the band and the killer', () => {
+  const band = <N extends Note>(notes: N[]) => notes.filter((n) => n.layer !== 'heart');
+  const boat = (more: Partial<Mood>, seed = 1) => play(50, (t) => ({ place: 'boat', left: Math.max(0, 50 - t), killer: 'clown', ...more }), undefined, seed);
+  it('holds its breath once when he comes close, and most times but not always', () => {
+    let held = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { notes } = play(20, (t) => ({ near: t < 6 ? 0.4 : 0.65, killer: 'fisherman' }), undefined, seed);
+      const at = [6.3, ...band(notes).map((n) => n.t).filter((t) => t > 6.3), 20];
+      const gaps = at.slice(1).map((t, i) => t - at[i]).filter((g) => g > 1.9);
+      expect(gaps.length, `${seed}`).toBeLessThan(2);
+      held += gaps.length;
+      for (const g of gaps) expect(g).toBeLessThan(6);
+      expect(notes.some((n) => n.layer === 'heart' && n.t > 6.5 && n.t < 9)).toBe(true);
+    }
+    expect(held).toBeGreaterThan(24);
+    expect(held).toBeLessThan(40);
+  });
+  it('never holds back a chase', () => {
+    for (let seed = 1; seed <= 20; seed++) expect(band(play(9, (t) => ({ near: t < 5 ? 0.4 : 0.7, hot: t < 6 ? 0 : 1, killer: 'hermit' }), undefined, seed).notes.filter((n) => n.t > 6 && n.t < 7.2)).length).toBeGreaterThan(3);
+  });
+  it('drops the tune on the boat while he is close, and plays no more than before', () => {
+    const [free, close, down] = [boat({}), boat({ near: 0.7 }), boat({ gone: true })];
+    const sings = (p: { notes: Note[] }) => p.notes.filter((n) => n.play === 'tine').length;
+    expect(sings(free)).toBeGreaterThan(40);
+    expect(sings(close)).toBeLessThan(5);
+    expect(close.notes.some((n) => n.play === 'organ')).toBe(true);
+    expect(close.notes.length).toBeLessThan(free.notes.length);
+    expect(loud(down.notes)).toBeLessThan(loud(free.notes) * 0.15);
+    for (const p of [close, down]) { const last = p.steps.filter((s) => s.t < 49.95).at(-1)!; expect(Math.abs(last.t + last.seconds - 50)).toBeLessThan(0.05); }
+  });
+  it('gives the killer the boat as it was', () => {
+    expect(boat({ hunter: true, near: 0.8 }).notes.length).toBe(boat({ hunter: true }).notes.length);
+  });
+});

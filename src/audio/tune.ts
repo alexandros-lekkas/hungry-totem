@@ -153,6 +153,11 @@ export class Tunesmith {
   private fog = 0;
   private seen = 0;
   private hid = false;
+  /** Steps of held breath still to come, and whether he has to go away before the next one. */
+  private breath = 0;
+  private spent = false;
+  /** On the boat: he is too close for a tune. */
+  private pressed = false;
 
   constructor(private rng: Rng) {}
 
@@ -208,6 +213,8 @@ export class Tunesmith {
     this.restBars = 5;
     this.wasHot = false;
     out.cut = ['flute'];
+    this.breath = 0;
+    this.spent = this.pressed = false;
     if (mood.place === 'boat') {
       const bars = Math.max(2, Math.round(mood.left / 1.5));
       this.boat = { steps: bars * 7, k: 0 };
@@ -359,6 +366,15 @@ export class Tunesmith {
       }
     }
     if (near > 0 && !gone && !mood.hunter && (this.n === 0 || this.n === 4)) this.put(out, 'heart', 'heart', (0.35 + 0.65 * near) * (1 - 0.4 * hot) * (this.n ? 0.8 : 1));
+    // He has come close and has not seen you yet, or so you hope. The band stops dead, and there are only his boots and your heart.
+    if (near < 0.3) this.spent = false;
+    else if (near > 0.55 && !this.spent && !mood.hunter && !this.hid && !gone && !busy) {
+      this.spent = true;
+      // Not every time, and never equally long, or it would be a signal and not a fright.
+      if (!chased && this.chance(0.8)) { this.breath = 11 + Math.floor(this.rng() * 9); out.cut = ['flute', 'choir', 'wood', 'low', 'drum', 'other']; }
+    }
+    if (chased || this.hid || gone) this.breath = 0;
+    if (this.breath > 0) { this.breath--; this.part = ''; this.fog *= 0.8; out.fog *= 0.3; if (!this.breath) this.bar = 0; return; }
     if (busy || gone) return;
     if (mood.hunter) { if (near > 0.05) this.prowl(out, near, mood.killer); else this.roam(out, mood); return; }
     if (this.hid) this.hide(out, near);
@@ -544,6 +560,8 @@ export class Tunesmith {
     out.bad = 0.3;
     if (busy) { this.drums(out, 'D...L..', 0.6); return; }
     const loud = 0.5 + 0.68 * u;
+    // On the ground or dead, the party is somewhere else: only its drums reach you.
+    if (mood.gone) { if (!this.pressed) { this.pressed = true; out.cut = ['flute', 'choir', 'wood', 'low', 'other']; } this.drums(out, 'd...l..', 0.5 * loud); return; }
     if (toGo <= 2) {
       // Two bars that lean on the door: A, waiting to fall home to D.
       const c = k % 2 ? 'm' : 'l';
@@ -552,6 +570,22 @@ export class Tunesmith {
       this.put(out, 'low', 'bass', 0.5, 45);
       this.put(out, 'wood', 'wood', 0.5, [57, 57, 61, 64, 61, 64, 67][n] + (toGo === 1 ? 0 : -12));
       if (n === 0) this.put(out, 'low', 'shell', 0.5, toGo === 2 ? 45 : 49);
+      return;
+    }
+    // With him behind you there is no tune to hope by: drums, the two danger notes, your heart, and his own voice.
+    const near = mood.hunter ? 0 : mood.near;
+    const was = this.pressed;
+    this.pressed = near > (was ? 0.2 : 0.32);
+    if (this.pressed) {
+      if (!was) out.cut = ['flute', 'choir', 'wood', 'low'];
+      const his = mood.killer && THEIRS[mood.killer];
+      out.bad = Math.max(0.3, near);
+      if (!was || (bar % 4 === 0 && n === 0)) this.pattern = this.pick(his ? his.run : RUNNING, this.pattern);
+      if (n === 0 || n === 4) { this.put(out, 'heart', 'heart', (0.35 + 0.65 * near) * (n ? 0.8 : 1)); this.put(out, 'low', 'bass', loud * 0.6, n ? 44 : 38); }
+      // One bar in four holds its breath, and there you hear how far behind he is.
+      if (bar % 4 === 3) return;
+      this.drums(out, this.pattern, loud * 0.62);
+      if (his && !mood.talk && bar % 4 < 2) this.say(out, 'other', his.play, his.chase, (bar % 4) * 7 + n, loud * (0.4 + 0.3 * near), 0, Math.min(his.ring, 0.5));
       return;
     }
     const quiet = bar === Math.floor(bars * 0.5) || bar === Math.floor(bars * 0.5) + 1;
