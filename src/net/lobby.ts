@@ -763,6 +763,8 @@ export class Lobby {
     else this.call();
     this.on.moved?.(true);
     this.revive(pack);
+    // Or nobody would build the next island while they wait, and the next match would begin with a page that stands still.
+    this.plan ??= [this.total, !this.taught];
     this.term += more;
     this.announce();
   }
