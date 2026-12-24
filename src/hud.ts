@@ -17,6 +17,7 @@ import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
 import { knows } from './known';
+import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
@@ -589,7 +590,7 @@ export class Hud {
       kind = `sail${world.sailing < 10 ? ' soon' : ''}${go?.behind && (go.share ?? 0) > 0 ? ' leaving' : ''}`;
       const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost').sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
-      html = ring(icon('boat'), this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
+      html = ring(lastSeconds(world.sailing) || icon('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(icon('heart'), p.bleed / BLEED_TIME, 'red');
@@ -667,7 +668,7 @@ export class Hud {
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: icon('boat'), ...(world.sailing > 0 ? { left: this.left } : {}) });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: icon('boat'), ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
         // A ghost who can scare somebody looks at him.
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
@@ -742,6 +743,11 @@ export class Hud {
       if (m.kind === 'boat') {
         el.classList.toggle('timed', m.left !== undefined);
         el.classList.toggle('soon', world.sailing > 0 && world.sailing < 10);
+        const n = lastSeconds(world.sailing);
+        if ((el.dataset.n ?? '') !== n) {
+          el.dataset.n = n;
+          el.children[1].innerHTML = n || m.html;
+        }
       }
       if (m.left !== undefined) el.style.setProperty('--left', `${Math.round(m.left * 50) * 2}%`);
       // Out of the ravine the way round can be much longer than it looks, so no number there.

@@ -190,6 +190,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #hud #marks .mark.boat.timed > div { padding: 6px; background: conic-gradient(var(--gold) var(--left, 100%), #2b1719 0); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #hud #marks .mark.boat.soon > div { background: conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
 #marks .mark.boat.soon > small { color: var(--danger); }
+#marks .mark.boat .n { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--ui-disc); color: #fff; font: 400 23px / 1 var(--ui-cut); }
 /* One countdown at a time: on the boat while you run there, at the top once it is under your feet or out of sight. */
 #hud:has(#marks .mark.boat.timed:not(.off)) #state .ring, .helping :is(#goal, #redmoon) { display: none; }
 #marks .mark > small { position: absolute; top: 27px; left: -50px; width: 100px; text-align: center; font: 400 21px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
