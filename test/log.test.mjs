@@ -178,7 +178,7 @@ const page = (answer, more = {}) => {
   const world = {
     window: {}, document: { addEventListener() {}, querySelector: () => null, createElement: () => ({ getContext: () => null }) }, navigator: { userAgent: 'x', ...more }, location: { search: '' }, screen: {}, innerWidth: 1, innerHeight: 1, devicePixelRatio: 1,
     addEventListener() {}, requestAnimationFrame() {}, setTimeout() {}, setInterval: (f, ms) => every.push([f, ms]), console: { error() {}, warn() {} }, performance: { now: () => 1, getEntriesByType: () => [] },
-    fetch: (_, { body }) => { sent.push(JSON.parse(body)); return answer(sent.length); },
+    fetch: (_, { body, signal }) => { sent.push(JSON.parse(body)); return answer(sent.length, signal); }, AbortSignal: { timeout: () => AbortSignal.abort() }, // Time is up at once.
   };
   new Function(...Object.keys(world), readFileSync('public/playlog.js', 'utf8'))(...Object.values(world));
   const turn = async () => { world.console.error('again'); for (const [f] of every) f(); await new Promise((r) => { setImmediate(r); }); };
@@ -195,4 +195,9 @@ it('goes on after the store was away for a moment, says so, and gives up when it
   for (let i = 0; i < 6; i++) { await back.turn(); await gone.turn(); }
   expect([back.sent.length, gone.sent.length]).toEqual([6, 3]);
   expect(back.sent.map((s) => clean(s.lines).filter((l) => l.kind === 'unsent').map((l) => l.status))).toEqual([[], [], [503], [], [], []]);
+});
+it('gives up as well when the store takes the report and never answers', async () => {
+  const silent = page((_, signal) => new Promise((_done, no) => { if (signal?.aborted) no(signal.reason); }));
+  for (let i = 0; i < 6; i++) await silent.turn();
+  expect(silent.sent.length).toBe(3);
 });
