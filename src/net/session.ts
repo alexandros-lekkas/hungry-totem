@@ -129,6 +129,11 @@ const LATE_MOST = 20;
 /** He names the news his picture has got to, and is on his way to the next one, so it is a little newer than that. The reach of a blow was tried out with this number. */
 const LATE = -3;
 const QUEUE_MOST = 60;
+/** My own page stood still for so many steps, or more: then it takes them faster than the clock until it has caught up (pace.ts, which makes good 1.25 s at most). */
+const STOOD = 6;
+const MISSED_MOST = 75;
+/** It has caught up by then, or it never will: somebody paused, or the island was still being built. Then the keys left over only add delay. */
+const CATCH_UP = 5000;
 const OWED_MOST = 60;
 
 /** Runs the real match. Used for practice and by whoever hosts. */
@@ -296,6 +301,10 @@ export class HostSession implements Session {
   tick(input: Input): void {
     if (this.ended) return;
     const { game } = this;
+    const passed = (performance.now() - this.ticked) / TICK_MS;
+    this.ticked += passed * TICK_MS;
+    if (passed > STOOD) this.stood = this.ticked;
+    this.missed = passed > STOOD ? Math.min(MISSED_MOST, this.missed + passed - 1) : this.ticked - this.stood > CATCH_UP ? 0 : Math.max(0, this.missed - Math.max(0, 1 - passed));
     this.before = game.world.players.map(({ x, y, z }) => ({ x, y, z }));
     this.turns = game.world.players.map((p) => p.yaw);
     if (this.paused && this.game.calledOff < 0) {
@@ -352,6 +361,12 @@ export class HostSession implements Session {
     this.told = world.show.start;
   }
 
+  private ticked = performance.now();
+  /** When my page last stood still. */
+  private stood = 0;
+  /** Steps I still have to catch up on. The keys for them lie in the queues: one each, or friends would run twice as fast and then stand. */
+  private missed = 0;
+
   private drive(remote: Remote): void {
     const p = this.game.world.players[remote.seat];
     const { queue } = remote;
@@ -364,7 +379,7 @@ export class HostSession implements Session {
     // Keys that came after he had been taken to stand still find their moments gone, and would keep him late for the rest of the match. He gets
     // back the moments he stood, a few at a time. For more than that a key is left out, never one that presses something, and while he runs
     // only if he is far behind: his own screen has taken that step already, and would jump back.
-    const late = remote.spare > 1 && remote.credit < 2 && queue.length > 2;
+    const late = this.missed < 1 && remote.spare > 1 && remote.credit < 2 && queue.length > 2;
     const back = late && remote.owed > 0 && this.ticks % 4 === 0;
     if (back) {
       remote.owed--;
@@ -374,8 +389,8 @@ export class HostSession implements Session {
       remote.last = queue.shift()![0];
       remote.spare--;
     }
-    const spare = this.ticks % 20 === 0 && remote.spare > 1;
-    for (let n = queue.length > 10 || spare || back ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
+    const spare = this.missed < 1 && this.ticks % 20 === 0 && remote.spare > 1;
+    for (let n = queue.length - this.missed > 10 || spare || back ? 2 : 1; n > 0 && remote.credit >= 1 && queue.length; n--) {
       const next = queue.shift()!;
       remote.last = next[0];
       remote.credit--;
@@ -385,7 +400,7 @@ export class HostSession implements Session {
       this.game.drive(p, input);
     }
     remote.spare = this.ticks % 20 === 0 ? queue.length : Math.min(remote.spare, queue.length);
-    if (remote.quiet > STILL_AFTER && !queue.length && !p.bot) {
+    if (remote.quiet > (this.missed < 1 ? STILL_AFTER : MISSED_MOST) && !queue.length && !p.bot) {
       if (remote.credit >= 1) remote.owed = Math.min(remote.owed + 1, OWED_MOST);
       remote.credit = Math.max(0, remote.credit - 1);
       this.game.drive(p, idleInput(p.aim));
