@@ -21,7 +21,9 @@ it('calls F a trick where keys are changed and for a killer, and for a survivor 
 });
 
 it('calls what the hermit and the clown leave behind the same', () => {
-  expect(CAN.hermit.find((c) => c.picture === 'snare')?.word).toBe(CAN.clown.find((c) => c.picture === 'gift')?.word);
+  // His one key does two things: the sign on the mask is what he leaves behind, and the end of the word says it.
+  const left = CAN.clown.find((c) => c.badge === 'gift')?.word.split(' + ')[1];
+  expect(left).toBe(CAN.hermit.find((c) => c.picture === 'snare')?.word.toLowerCase());
 });
 
 it('says what to do next whenever a room is closed to somebody', () => {

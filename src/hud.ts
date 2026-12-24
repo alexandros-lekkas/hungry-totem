@@ -681,7 +681,7 @@ export class Hud {
     if (world.phase !== 'play') html = '';
     else if (p.role === 'killer' && world.killerWait > 0) {
       kind = 'wait';
-      html = ring(icon(face(this.killer)), 1 - world.killerWait / KILLER_WAIT, 'red');
+      html = `${ring(pic('swipe'), 1 - world.killerWait / KILLER_WAIT, 'red')}<b class="yet">Not yet</b>`;
     } else if (world.sailing > 0) {
       // The boat waits: its ring runs out, and beside it sits who is aboard. Whoever is not is grey.
       this.wait = Math.max(this.wait, world.sailing);

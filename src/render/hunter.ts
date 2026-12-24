@@ -57,6 +57,9 @@ export function preyLamps(world: World, me: number, at: (i: number) => { x: numb
     });
 }
 
+/** Something else stands there to be read. */
+const talked = () => ['state', 'news'].some((id) => document.getElementById(id)!.innerHTML !== '') || !document.getElementById('tip')!.hidden || document.getElementById('hud')!.classList.contains('telling');
+
 export class Hunter {
   private box = document.createElement('div');
   private echoes?: Echoes;
@@ -87,6 +90,8 @@ export class Hunter {
     this.hp = [];
     this.snared = [];
     this.lay = 0;
+    this.rage = anger(world);
+    this.angry = this.calm = 0;
     this.still = this.level = this.lonely = this.slashUntil = 0;
     this.hears = false;
     this.example = -1;
@@ -279,6 +284,11 @@ export class Hunter {
   private chosen = 0;
   private waited = 0;
 
+  private rage = 0;
+  /** Seconds it still has to be read, until when it is worth saying, and how long nothing else has been said. */
+  private angry = 0;
+  private angryUntil = 0;
+  private calm = 0;
   /** One picture at a time, by what he needs most. Hardly any words. */
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
@@ -291,6 +301,16 @@ export class Hunter {
     if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${pic('boat')}</b><span>Leave the boat.</span></div>`;
     else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up' && !this.touch) html = `<div class="up">${cap('Space')}${pic('jump')}</div>`;
+    // The boat is a part nearer to leaving, or the moon is red: his edge has just grown redder, and this is why.
+    const rage = anger(world);
+    if (rage > this.rage + 0.01) [this.angry, this.angryUntil] = [5, this.now + 25];
+    this.rage = rage;
+    // One line at a time: it waits for the news and the totem, and for a while only.
+    this.calm = talked() ? 0 : this.calm + dt;
+    if (!html && this.angry > 0 && this.now < this.angryUntil && this.calm > 0.7 && k.status === 'up' && !k.under) {
+      this.angry -= dt;
+      html = `<div class="angry"><b>${pic(world.bloodMoon ? 'moon' : 'boat')}</b><span>Angry. You run faster.</span></div>`;
+    }
     this.set('tell', html);
     // The ring round the boat: what is left of the warning.
     this.part('tell').style.setProperty('--left', (k.under > 0 ? 0 : 1 - (k.bored ?? 0)).toFixed(3));

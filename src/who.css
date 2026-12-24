@@ -5,7 +5,8 @@
 .can li > span { box-sizing: border-box; width: var(--c); height: var(--c); padding: calc(var(--c) * 0.16); border-radius: 50%; background: url(./ui/disc-red.svg) center / 100%; box-shadow: 0 3px 9px #000a; }
 .can li > .survivor { background-image: url(./ui/disc.svg); }
 .can li > .traitor { background-image: url(./ui/disc-dark.svg); }
-.can li > em { position: absolute; right: -7px; top: -7px; box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
+/* On the disc, however long the word under it is. */
+.can li > em { position: absolute; right: calc(50% - var(--c) / 2 - 7px); top: -7px; box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
 .can li > kbd, #hud #mine.can li > kbd { position: absolute; left: 50%; top: calc(var(--c) - 17px); translate: -50% 0; box-sizing: border-box; display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; white-space: nowrap; }
 .can li > kbd svg { width: 24px; height: 26px; }
 .can li > b { margin-top: 26px; font: 400 22px / 1 var(--ui-cut); text-shadow: var(--ui-cutout); white-space: nowrap; }
@@ -89,4 +90,12 @@
   /* The first time it is ready. */
   .calling #trick, .calling #thumbs .trick { animation: who-call 0.8s 3 ease-in-out; }
   @keyframes who-call { 40% { scale: 1.32; filter: drop-shadow(0 0 13px #f0ae4e); } }
+}
+
+/* The narrowest phones: four signs, or the longest word, with room at both ends. */
+@media (max-width: 365px) {
+  .fingers .can { gap: 10px; }
+  .fingers .can li { --c: 48px; }
+  .fingers #card .can li { --c: 52px; }
+  .fingers .can li > b, .fingers #card .can li > b { font-size: 16px; }
 }
