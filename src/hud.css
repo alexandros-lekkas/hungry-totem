@@ -8,11 +8,11 @@
 #veil, #hunted, #hurt { position: absolute; inset: 0; }
 #hunted { opacity: 0; background: radial-gradient(ellipse 74% 74% at center, transparent 48%, #3a060ab0 82%, #0a0204f5 112%); }
 #hurt { opacity: 0; background: radial-gradient(ellipse 72% 72% at center, transparent 40%, #b01f1c99 80%, #6d0c0fe6 110%); }
-#from { position: absolute; left: 50%; top: 50%; width: min(88vh, 92vw) !important; height: min(88vh, 92vw) !important; margin: calc(min(88vh, 92vw) / -2); opacity: 0; }
+#from { position: absolute; left: 50%; top: var(--dot, 50%); width: min(88vh, 92vw) !important; height: min(88vh, 92vw) !important; margin: calc(min(88vh, 92vw) / -2); opacity: 0; }
 #from path { fill: #ff6250; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
 
 /* The middle */
-#cross { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; transition: opacity 0.15s; }
+#cross { position: absolute; left: 50%; top: var(--dot, 50%); width: 64px; height: 64px; margin: -32px; transition: opacity 0.15s; }
 #cross.off { opacity: 0; }
 #cross > i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0c151d99; opacity: 0.85; transition: 0.12s; transition-property: width, height, margin, transform, opacity; }
 #cross > svg { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; }

@@ -2,6 +2,7 @@
 import { offFace, offWords, up } from './render/place';
 import './hud.css';
 import './first.css';
+import { DOT, dotY } from './dot';
 import { act } from './acts';
 import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
@@ -145,6 +146,8 @@ export class Hud {
   private near = 0;
   private beat = 0;
   private struck = 0;
+  /** Where the dot was last (dot.ts). */
+  private high = 0;
   /** A throw or a shot would hit him now (render/aiming.ts). */
   sure = false;
   private threw = -9;
@@ -627,6 +630,7 @@ export class Hud {
 
   private aim(world: World, p: Player, dt: number, faces: World): void {
     const cross = $('cross');
+    if (this.high !== DOT.high) document.documentElement.style.setProperty('--dot', `${50 - 100 * (this.high = DOT.high)}%`);
     const free = p.status === 'up' && p.hiding < 0 && p.limp <= 0 && world.phase === 'play';
     // Someone is helping me up. What I hold down myself fills on the thing (render/interact.ts).
     // Two may lie side by side: it fills for the one whose turn it is.
@@ -830,6 +834,7 @@ export class Hud {
       }
       const { x, y, behind } = this.see!(m.x, m.y, m.z);
       const [w, h] = [innerWidth / 2, innerHeight / 2];
+      const aim = dotY() - h;
       let [dx, dy] = [x - w, y - h];
       if (behind) [dx, dy] = [-dx, Math.abs(dy) + h * 0.3];
       // Off to the side it waits on an oval that keeps clear of the corners, and of the row of keys while a new player reads it.
@@ -856,7 +861,7 @@ export class Hud {
       el.classList.toggle('off', off);
       if (off) continue;
       // Never on what you aim at.
-      if (Math.abs(dx) < 70 && Math.abs(dy) < 100) dy = -100;
+      if (Math.abs(dx) < 70 && Math.abs(dy - aim) < 100) dy = aim - 100;
       middle ||= inside;
       for (let i = 0; i < 6 && taken.some((o) => Math.abs(o.x - dx) < gap && Math.abs(o.z - dy) < gap); i++) dy -= gap * 0.5;
       dy = offWords(w + dx, h + dy, 24, innerHeight) - h;

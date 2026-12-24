@@ -123,7 +123,7 @@ export class Finale {
   won = false;
   /** How everybody was a moment before it ended: the match itself forgets who had to be carried. */
   private before: Player['status'][] = [];
-  private from = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 60 };
+  private from = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 60, high: 0 };
   private far = false;
   /** The way from the killer to the camera. */
   private side = 0;
@@ -209,6 +209,7 @@ export class Finale {
     this.from.at.copy(camera.position);
     this.from.turn.copy(camera.quaternion);
     this.from.fov = camera.fov;
+    this.from.high = camera.view?.enabled ? camera.view.offsetY / camera.view.fullHeight : 0;
     const sailed = players.some((q) => q.status === 'escaped');
     this.off = calledOff(world);
     this.cast = players.map((q, i) => {
@@ -795,7 +796,7 @@ export class Finale {
     Object.assign(this.eye, { x: at.x, y: at.y - 1.2, z: at.z });
     camera.fov = from.fov + (fov - from.fov) * k;
     // The sky over them stays free for who won.
-    camera.setViewOffset(innerWidth, innerHeight, 0, (0.5 - high) * innerHeight * k, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, innerHeight, 0, ((0.5 - high) * k + from.high * (1 - k)) * innerHeight, innerWidth, innerHeight);
     camera.updateMatrixWorld();
     this.lens.copy(camera.position);
   }

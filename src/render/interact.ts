@@ -4,6 +4,7 @@
  */
 import '../interact.css';
 import * as THREE from 'three';
+import { dotY } from '../dot';
 import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
@@ -250,7 +251,7 @@ class Sign {
     this.fresh = false;
     this.box.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
     // Small and quiet at the side of the picture, whole where you look. A little apart, so that it does not flicker.
-    const off = !thing || m.away ? 0 : Math.hypot(m.x - innerWidth / 2, m.y - innerHeight / 2) / Math.min(innerWidth, innerHeight);
+    const off = !thing || m.away ? 0 : Math.hypot(m.x - innerWidth / 2, m.y - dotY()) / Math.min(innerWidth, innerHeight);
     const far = off > (this.far ? 0.3 : 0.36);
     if (far !== this.far) this.box.classList.toggle('far', (this.far = far));
   }

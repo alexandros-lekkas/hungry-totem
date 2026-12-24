@@ -1,0 +1,62 @@
+/*
+ * An upright phone in a match. From above: what you have (left) and the map (right), words under both, then the world with the dot, then the
+ * thumbs. The small buttons stand in one column under the map, so nothing hangs alone in the sky. Loaded last; test/upright.test.ts and
+ * tools/overlap.mjs --upright hold it to that.
+ */
+@media (orientation: portrait) and (max-width: 500px) {
+  .fingers #hud, .fingers #thumbs, .fingers #mic { --top: max(10px, env(safe-area-inset-top)); --right: max(12px, env(safe-area-inset-right)); --words: 152px; }
+  .fingers #corner, .fingers #chart { top: var(--top); }
+  .fingers #status { top: calc(var(--top) + 98px); }
+  /* Seven or eight people: closer together, or the last faces lie under the map. */
+  .fingers #crew:has(> :nth-child(6)) { gap: 3px; }
+  .fingers [data-role=killer] #crew:has(> :nth-child(6)) .face { width: 30px; height: 30px; }
+
+  /* The column. A thumb does not need them while it runs. */
+  .fingers #hud #thumbs :is(.stop, .lamp, .say) { right: var(--right); }
+  .fingers #hud #thumbs .stop { top: calc(var(--top) + 112px); }
+  .fingers #hud #thumbs .lamp { top: calc(var(--top) + 166px); }
+  .fingers #hud #thumbs .say { top: calc(var(--top) + 220px); }
+  /* The killer has no lantern. */
+  .fingers #hud #thumbs:has(.lamp[hidden]) .say { top: calc(var(--top) + 166px); }
+  /* No map yet, or cards that need the room: pause goes up. */
+  .fingers #hud.opening #thumbs .stop, .fingers #hud:has(#bargain .offer:not([hidden])) #thumbs .stop { top: var(--top); }
+
+  /* Words: between the left edge and that column. */
+  .fingers #hud #top { left: var(--edge); right: calc(var(--right) + 58px); top: calc(var(--top) + var(--words)); width: auto; max-width: none; transform: none; }
+  .fingers #hud #tip p { font-size: 15px; }
+  .fingers #hud[data-state=down] #top { top: calc(var(--top) + 100px); }
+  .fingers #hud[data-night] #top { top: calc(var(--top) + 102px); }
+  .fingers #hud:has(#bargain .offer:not([hidden])) #top { top: var(--top); }
+  .fingers #hud #bargain .owes { right: calc(var(--right) + 58px); top: calc(var(--top) + 112px); }
+  .fingers #hud:has(#bargain .owes:not([hidden])) #top { top: calc(var(--top) + 154px); }
+  .fingers #react:not([data-side=friend]) { top: calc(var(--top) + 236px); left: var(--edge); }
+}
+/* A small phone, or Safari with all its bars: less of everything up there, or the words would lie on the dot. */
+@media (orientation: portrait) and (max-width: 500px) and (max-height: 600px) {
+  .fingers #hud, .fingers #thumbs, .fingers #mic { --words: 122px; }
+  .fingers #chart { --map: 88px; }
+  .fingers #corner { gap: 5px; }
+  .fingers .slot { width: 40px; height: 40px; }
+  .fingers #status { top: calc(var(--top) + 82px); }
+  .fingers #hearts i { width: 36px; height: 36px; }
+  .fingers #hud #thumbs :is(.stop, .lamp, .say) { --s: 42px; }
+  .fingers #hud #thumbs .stop { top: calc(var(--top) + 94px); }
+  .fingers #hud #thumbs .lamp { top: calc(var(--top) + 142px); }
+  .fingers #hud #thumbs .say { top: calc(var(--top) + 190px); }
+  .fingers #hud #thumbs:has(.lamp[hidden]) .say { top: calc(var(--top) + 142px); }
+  .fingers #hud #bargain .owes { top: calc(var(--top) + 86px); }
+  .fingers #hud:has(#bargain .owes:not([hidden])) #top { top: calc(var(--top) + 124px); }
+  .fingers #tip > i { width: 44px; height: 44px; }
+  .fingers #hud #tip p { font-size: 14px; padding: 7px 16px 10px 20px; }
+}
+/* The finger that shows the map (manual.css): its word beside it, for pause is below. */
+@media (orientation: portrait) and (max-width: 500px) { .fingers #hud #thumbs .how.map > b { left: auto; right: calc(100% + 36px); top: 18px; translate: none; } }
+/* A narrow window with a keyboard: how to walk stands over the hearts, not on them, and waits while your own face hangs there. */
+@media (max-width: 760px) {
+  body:not(.fingers) #hud:has(#hearts:not(.well, .dead, [hidden])) #foot { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 94px); }
+  body:not(.fingers) #hud:has(#react:not([hidden], [data-side=friend])) #hint { visibility: hidden !important; }
+}
+/* The totem's two cards on the narrowest phones: both whole. */
+@media (orientation: portrait) and (max-width: 359px) { .fingers #hud #bargain.faced:not([hidden]) .offer { scale: 0.76; } }
+/* Walk and look side by side are 405 px wide. */
+@media (max-width: 430px) { body:not(.fingers) #hint { scale: 0.8; transform-origin: 50% 100%; } }

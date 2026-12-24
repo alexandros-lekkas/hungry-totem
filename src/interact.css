@@ -68,7 +68,7 @@
 
 #signs .lie div { position: absolute; left: -28px; top: -62px; width: 56px; height: 56px; box-sizing: border-box; padding: 9px; background: url(./ui/disc-dark.svg) center / 100%; border-radius: 50%; box-shadow: 0 3px 9px #000a; }
 
-#stalk { position: absolute; left: 50%; top: 50%; width: min(78vmin, 720px); height: min(78vmin, 720px); translate: -50% -50%; opacity: 0; }
+#stalk { position: absolute; left: 50%; top: var(--dot, 50%); width: min(78vmin, 720px); height: min(78vmin, 720px); translate: -50% -50%; opacity: 0; }
 #stalk path { fill: #d5342c; filter: blur(1.6px) drop-shadow(0 0 5px #d5342c); }
 
 

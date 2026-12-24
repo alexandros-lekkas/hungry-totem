@@ -15,6 +15,7 @@ import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAM
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { canTouch, Pose, RUNS } from '../sim/move';
+import { DOT } from '../dot';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
@@ -142,8 +143,11 @@ function ceilings(): Solid[] {
 /** `from`: it stands there instead, with you in the picture, and looks at the thing while you look at `hand`. */
 export interface Regard { x: number; y: number; z: number; turn?: number; low?: boolean; from?: { x: number; y: number; z: number }; hand?: { x: number; z: number } }
 
-/** On a low screen your own body would take up half of it: how many times as far back, and metres higher. */
-export const FRAME = { back: 1, up: 0 };
+/**
+ * On a small screen your own body would take up half of it: how many times as far back, and metres higher. Upright also: how many degrees more
+ * one sees, and by how much of the height the dot lies above the middle, for below it are the thumbs. `tall`: 1 on an upright phone, 0 on anything as wide as high.
+ */
+export const FRAME = { back: 1, up: 0, wide: 0, high: 0, tall: 0 };
 
 /** 1 with the killer at your heels, nothing beyond 13 m. Only of one you could see yourself. */
 function threat(world: World, p: Player): number {
@@ -256,6 +260,8 @@ export class Eye {
   private strike = 0;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
   private cramp = 0;
+  /** 1 in a small room, with the camera right behind your head: an upright phone sees wider there. */
+  private snug = 0;
   /** Seconds you have been at rest, and where you looked before. */
   private still = 0;
   private faced = 0;
@@ -421,6 +427,7 @@ export class Eye {
     }
     this.cut(p, fresh, dt);
     this.point(p, pose, body, dip, dt, time);
+    this.raise(still);
     this.aim(world, p, pose, big, fresh, dt);
   }
 
@@ -443,7 +450,8 @@ export class Eye {
     if (this.still < 1) this.tight = false;
     this.faced = pose.yaw;
     this.nodded = pose.pitch;
-    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors);
+    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors * (1 - FRAME.tall));
+    // Upright a head this near fills the picture from side to side: in a small room too it looks down over it.
     // Lifted, the camera finds room, comes down, is squeezed again. So with you at rest it may still rise but no longer come down, and stays.
     this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (cramp - this.cramp) * ease(5, dt) * (cramp < this.cramp ? 1 - smooth((this.still - 1) / 0.5) : 1);
     this.tilt = min(1.2, down + this.nod + 0.6 * this.cramp);
@@ -524,11 +532,11 @@ export class Eye {
     // Within reach of somebody in the open it comes nearer and further out, or his own back would be all that is there.
     this.strike = glide(this.strike, lying || hides ? 0 : smooth((4.4 - at) / 1.6) * (1 - this.indoors), 3.5);
     const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
-    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - 0.18 * this.strike));
+    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
-    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55, 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
+    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
     this.away = glide(this.away, this.past, 6);
@@ -1442,13 +1450,25 @@ export class Eye {
 
   // --- The picture --------------------------------------------------------------------------------------------------
 
+  /** The dot above the middle, by moving the picture and not the view: straight lines stay straight, and what one aims at stays under it. Before a lock and in your own eyes it is in the middle. */
+  private raise(still: boolean): void {
+    const { camera: cam } = this;
+    const high = still ? 0 : FRAME.high * this.back * (1 - smooth(this.square)) * (1 - this.peep);
+    // The reel, the show and the last picture have a place of their own for it.
+    if (high === DOT.high && (!high || cam.view?.enabled)) return;
+    DOT.high = high;
+    if (high) cam.setViewOffset(cam.aspect, 1, 0, high, cam.aspect, 1);
+    else cam.clearViewOffset();
+  }
+
   private point(p: Player, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number): void {
     const { camera: cam, back } = this;
     const sway = swaying();
     // Running widens the view a touch.
     this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
     // Upright phones show little to the sides, so they get more above and below.
-    const fov = min(100, (cam.aspect < 1 ? settings.fov + 6 + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
+    this.snug += (smooth((2.4 - this.off) / 1.1) * this.indoors - this.snug) * ease(3, dt);
+    const fov = min(FRAME.tall ? 106 : 100, (cam.aspect < 1 ? settings.fov + 6 + (FRAME.wide + 10 * FRAME.tall * this.snug) * back * (1 - smooth(this.square)) * (1 - this.peep) + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
     if (abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

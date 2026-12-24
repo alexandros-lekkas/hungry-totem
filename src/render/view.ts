@@ -13,7 +13,7 @@ import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
 import { FOLK, folk } from './shade';
 import { Effects } from './effects';
-import { Eye, type CameraPose } from './camera';
+import { Eye, FRAME, type CameraPose } from './camera';
 import { Cutter, type Plane } from './cut';
 import { Clues } from './clues';
 import { Land, shapeOf } from './land';
@@ -563,7 +563,7 @@ export class View {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);
         // Whoever stands right in front of you needs no name across your aim. The same size on the screen however far or near, and on small windows as well.
-        tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / innerHeight)));
+        tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / innerHeight)) * (FRAME.wide ? Math.tan((this.camera.fov * Math.PI) / 360) / 0.81 : 1));
         // A name is whole or not there: never cut by the edge of the window.
         const at = this.spot(p.x, p.y + 2.05, p.z);
         const half = Math.abs(this.spot(p.x + Math.cos(pose.yaw) * tag.scale.x * 0.5, p.y + 2.05, p.z - Math.sin(pose.yaw) * tag.scale.x * 0.5).x - at.x);

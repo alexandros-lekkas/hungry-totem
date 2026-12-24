@@ -17,13 +17,18 @@ const quick = args.includes('--quick');
 // --phones: every screen by touch, on the phones people have, with the parts of the page under a notch or home bar (top, right, bottom, left). There it
 // also asks for buttons of 44 px, words of 12 px, and nothing to read or press outside the safe area.
 const phones = args.includes('--phones');
+// --upright: only a match on an upright phone: inside Safari with its bars, small ones, and as an app from the Home Screen.
+const upright = args.includes('--upright');
 const PHONES = { '320x568': [], '568x320': [], '360x640': [], '375x667': [], '390x664': [], '750x342': [0, 0, 21, 0], '844x340': [0, 47, 21, 47], '667x300': [], '844x390': [0, 47, 21, 47], '390x844': [47, 0, 34, 0], '932x430': [0, 59, 21, 59] };
+const UPRIGHT = { '440x796': [], '390x660': [], '375x553': [], '360x640': [], '390x844': [47, 0, 34, 0], '440x956': [62, 0, 34, 0] };
+if (upright) for (const k of Object.keys(PHONES)) delete PHONES[k];
+if (upright) Object.assign(PHONES, UPRIGHT);
 const dist = args.find((a) => !a.startsWith('--')) ?? 'dist';
 if (shots) mkdirSync(shots, { recursive: true });
 
 const FEW = '320x568 390x844 789x839 844x390 1024x768 1280x760 1440x900';
 const ALL = '320x360 320x568 360x640 390x844 430x932 480x360 568x320+40 600x600 640x480 700x900 768x1024 789x839 844x390 900x780 932x430 1024x768 1024x1366 1100x600 1280x720 1280x760 1440x900 1920x1080 2560x1080 2560x1440';
-const windows = (sizes?.split(',') ?? (phones ? Object.keys(PHONES) : null) ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
+const windows = (sizes?.split(',') ?? (phones || upright ? Object.keys(PHONES) : null) ?? (quick ? FEW : ALL).split(' ')).map((s) => { const [w, h] = s.split('x').map((n) => n.split('+').reduce((a, b) => a + +b, 0)); return [w, h]; });
 
 const FRIENDS = [['Bartholomew XI', 6], ['Maria', 5], ['Dimitris Kostas', 7], ['WWWWWWWWWWWWWW', 2], ['jo', 0], ['Sam', 3], ['Old Tom', 4], ['Kay', 1]];
 const press = (p, css) => p.evaluate((c) => document.querySelector(c).click(), css);
@@ -151,7 +156,7 @@ const look = () => {
 const SEEDS = { clown: 6, hermit: 5 };
 /** Computers and phones have controls of their own, so each has its own page. */
 const PLAY = { mouse: '789x839 960x540 1440x900', finger: '390x844 844x390' };
-const wanted = (name, part) => !only || only.split(',').some((o) => o === name || o === part);
+const wanted = (name, part) => (!only && !upright) || (upright && !only && part !== 'night') || !!only && only.split(',').some((o) => o === name || o === part);
 
 const url = dist.startsWith('http') ? dist : await serve(dist);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
@@ -160,7 +165,7 @@ let checked = 0;
 const lines = new WeakMap();
 async function resize(page, width, height) {
   await page.setViewportSize({ width, height });
-  if (!phones) return;
+  if (!phones && !upright) return;
   if (!lines.has(page)) lines.set(page, await page.context().newCDPSession(page));
   const [top = 0, right = 0, bottom = 0, left = 0] = PHONES[`${width}x${height}`] ?? [];
   await lines.get(page).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, topMax: top, right, rightMax: right, bottom, bottomMax: bottom, left, leftMax: left } });
@@ -199,7 +204,7 @@ const small = async (page, width, height) => (phones ? await page.evaluate(lookS
 async function measure(page, title, how, list) {
   for (const [width, height] of list) {
     await resize(page, width, height);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(upright ? 350 : 700);
     let { bad, count, press, aim } = await page.evaluate(lookMatch);
     if (bad.length) { await page.waitForTimeout(900); ({ bad, count, press, aim } = await page.evaluate(lookMatch)); }
     bad.push(...await small(page, width, height));
@@ -240,26 +245,31 @@ async function enter(how, kind, night) {
 }
 async function playing() {
   for (const [how, usual] of Object.entries(PLAY)) {
-    if (phones && how === 'mouse') continue;
+    if ((phones || upright) && how === 'mouse') continue;
     const finger = how === 'finger';
-    const list = sizes || phones ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
+    const list = sizes || phones || upright ? windows.filter(([w, h]) => finger === Math.min(w, h) < 500) : usual.split(' ').map((s) => s.split('x').map(Number));
     if (!list.length) continue;
-    for (const role of ['survivor', 'survivor:new', 'traitor', 'traitor:new', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old']) {
+    const jobs = ['survivor', 'survivor:new', 'traitor', 'traitor:new', 'killer', 'killer:new', 'killer:clown', 'killer:hermit', 'survivor:old', 'killer:old'].flatMap((role) => {
       const states = Object.entries(MATCH).filter(([n, [r]]) => r === role && wanted(n, 'match'));
-      if (!states.length) continue;
+      const some = upright ? 9 : 99;
+      return Array.from({ length: Math.ceil(states.length / some) }, (_, i) => [role, states.slice(i * some, (i + 1) * some), i === 0]);
+    });
+    // Upright only: a few pages at a time, or it would take ten minutes.
+    const next = async () => { for (let job; (job = jobs.shift());) await play(...job); };
+    const play = async (role, states, first) => {
       const page = await enter(how, role);
       for (const [name, [, setup, settle = 1.6]] of states) {
         try {
           await page.evaluate(() => t.clear());
           // News and speech of the state before have to be over.
-            await page.waitForFunction(() => !document.getElementById('news').textContent && document.getElementById('tip').hidden, null, { timeout: 15000 }).catch(() => undefined);
+            await page.waitForFunction(() => !document.getElementById('news').textContent && document.getElementById('tip').hidden, null, { timeout: upright ? 5000 : 15000 }).catch(() => undefined);
           await page.setViewportSize({ width: list[0][0], height: list[0][1] });
           await page.evaluate(setup);
           await page.waitForTimeout(settle * 1000);
           await measure(page, name, how, list);
         } catch (e) { wrong++; console.log(`${name}: did not open: ${e.message.slice(0, 200)}`); }
       }
-      if (['survivor', 'killer'].includes(role) && wanted('emotes', 'emotes')) {
+      if (first && ['survivor', 'killer'].includes(role) && wanted('emotes', 'emotes')) {
         // The wheel opens where the window is, so once for each size.
         for (const size of list) {
           await page.evaluate(() => { t.clear(); });
@@ -271,7 +281,8 @@ async function playing() {
         }
       }
       await page.context().close();
-    }
+    };
+    await Promise.all(Array.from({ length: upright ? 4 : 1 }, next));
     if (wanted('night', 'night')) {
       const page = await enter(how, 'survivor', true);
       let was = '';
@@ -292,6 +303,7 @@ async function playing() {
 }
 try {
   for (const [title, open] of Object.entries(SCREENS)) {
+    if (upright) break;
     if (only && !only.split(',').includes(title)) continue;
     const page = await browser.newPage(phones ? { viewport: { width: 390, height: 664 }, userAgent: IPHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 720 } });
     page.setDefaultTimeout(90000);

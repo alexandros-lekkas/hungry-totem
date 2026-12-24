@@ -63,6 +63,8 @@ import { codeIn, mindBack, watchPhone } from './phone';
 import { busy, goTo, otherPage } from './net/newpage';
 import { heldRoom, holdRoom } from './held';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
+// Last, so what it says counts.
+import './upright.css';
 
 const params = new URLSearchParams(location.search);
 let view: View;

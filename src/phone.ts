@@ -45,8 +45,10 @@ export function watchPhone(): void {
   // On a low screen the body would fill half the height, upright half the width: the camera stands further back.
   const frame = () => {
     const small = document.body.classList.contains('fingers') && Math.min(innerWidth, innerHeight) < 460;
-    const low = !small ? 0 : innerWidth > innerHeight ? Math.min(1, (460 - innerHeight) / 100) : 0.5;
-    Object.assign(FRAME, { back: 1 + 0.25 * low, up: 0.16 * low });
+    const low = !small || innerWidth < innerHeight ? 0 : Math.min(1, (460 - innerHeight) / 100);
+    // The narrower it is, the more: all of it on a phone, nothing on a square.
+    const slim = !small ? 0 : Math.max(0, Math.min(1, (1 - innerWidth / innerHeight) / 0.35));
+    Object.assign(FRAME, { back: 1 + 0.25 * low + 0.14 * slim, up: 0.16 * low + 0.28 * slim, wide: 10 * slim, high: 0.08 * slim, tall: slim });
   };
   addEventListener('resize', () => { [w, h] = [innerWidth, innerHeight]; frame(); });
   frame();

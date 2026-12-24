@@ -3,6 +3,8 @@
  * a face or the aim, or the thing is out of sight, it waits in the quiet place low beside the middle, always the same one.
  * What is about yourself stands in the corner of your hearts.
  */
+import { DOT } from '../dot';
+
 export interface Box { left: number; top: number; right: number; bottom: number }
 export interface Spot { x: number; y: number; behind: boolean }
 
@@ -37,7 +39,8 @@ export const REACH = { side: 170, up: 140, down: 80 };
 export function onThing(s: Spot, w: number, h: number, never: Box[], away: boolean, word = 0): [number, number] | undefined {
   if (s.behind) return undefined;
   const more = away ? MORE : 0;
-  const aim = { left: w / 2 - AIM, right: w / 2 + AIM, top: h / 2 - AIM, bottom: h / 2 + AIM };
+  const dot = h * (0.5 - DOT.high);
+  const aim = { left: w / 2 - AIM, right: w / 2 + AIM, top: dot - AIM, bottom: dot + AIM };
   // Only what is near enough to be in the way: this runs in every picture.
   const wide = REACH.side + Math.max(HALF, word);
   const all = [...never, aim].filter((n) => n.left < s.x + wide && n.right > s.x - wide && n.top < Math.max(s.y + REACH.down, TOP + HIGH) + WORD && n.bottom > s.y - REACH.up - HIGH);
@@ -97,15 +100,17 @@ export class Mover {
 /** Where the parts, the words, the map and your own corner are now: no sign and no mark lies on them. */
 export let words: Box[] = [];
 const WORDS = ['#corner', '#chart', '#top', '#foot', '#status', '#as', '#prowl > .tell'];
+/** Upright: the column under the map (upright.css), and the word WALK of the first lesson. */
+const COLUMN = ['.stop', '.lamp', '.say', '.how.move > b'].map((b) => `#thumbs ${b}`);
 let watch: ResizeObserver | undefined;
 
 /** Reads them only when one of them changes, never in a picture. */
 export function watchWords(): void {
   if (typeof ResizeObserver === 'undefined') return;
   watch?.disconnect();
-  const all = WORDS.map((w) => document.querySelector(w)).filter((e): e is Element => !!e);
+  const all = [...WORDS, ...COLUMN].map((w) => document.querySelector(w)).filter((e): e is Element => !!e);
   const read = () => {
-    words = all.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4)
+    words = all.filter((e) => innerHeight > innerWidth || !e.matches(COLUMN.join())).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4)
       .map((r) => ({ left: r.left - 6, right: r.right + 6, top: r.top - 6, bottom: r.bottom + 6 }));
   };
   watch = new ResizeObserver(read);

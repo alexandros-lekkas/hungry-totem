@@ -69,7 +69,7 @@ export const MATCH = {
   hunt: ['killer', field('t.world().killerWait = 0; t.look(1);'), 9],
   prey: ['killer', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 2.3, 3.1); t.aim(0, 0.12);`)],
   hook: ['killer', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 7, 3.1); t.aim(0, 0.08);`)],
-  noise: ['killer', field(`t.world().killerWait = 0; const ping = (x, z, why) => t.sim().events.push({ type: 'ping', x, z, why }); ping(o.x + 60, o.z + 20, 'noise'); ping(o.x - 40, o.z + 60, 'yell');`)],
+  noise: ['killer', field(`t.world().killerWait = 0; const ping = (x, z, why) => t.sim().events.push({ type: 'ping', x, z, why }); ping(o.x + 60, o.z + 20, 'cough'); ping(o.x - 40, o.z + 60, 'yell');`)],
   search: ['killer', `(() => { const p = t.me(); t.world().killerWait = 0; const h = window.game().hides.find((h) => h.kind === 'bush'); t.put(p, h.x, h.z - 1.9); t.aim(0, 0.35); })()`],
   cut: ['killer', field(`t.world().killerWait = 0; t.put(f, o.x, o.z + 2.5, 3.1); setTimeout(() => (f.hp = 1), 600);`)],
   killersail: ['killer', field(`t.world().killerWait = 0; ${all} t.world().sailing = 40; const b = window.game().boat; t.aim(Math.atan2(b.x - o.x, b.z - o.z), 0.05); t.sim().events.push({ type: 'ping', x: b.x, z: b.z, why: 'boat' }); ${news('Todd is down')}`)],
@@ -108,7 +108,7 @@ export const stage = () => {
 export const lookMatch = () => {
   const NAMES = { '.slot': 'part', '.face': 'friend', '#map': 'map', '#here': 'place', '#redmoon': 'moon', '#state > *, #state .seats': 'state', '#news': 'news', '#tip': 'talk', '#hearts i': 'heart', '#bag img': 'food', '#trick > div': 'trick', '#stamina': 'breath', '#hint': 'hint',
     '#marks .mark > div': 'mark', '#marks .mark > small': 'metres', '#signs .cue > div': 'sign', '#signs .cue kbd': 'key', '#signs .cue em': 'badge', '#signs .cue u': 'lack', '#signs .cue p > *': 'more', '#cross.hold > svg': 'helped', '#prowl .prey > div': 'cut', '#prowl .tell > div': 'tell',
-    '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#bargain button': 'card', '#bargain .owes': 'owes', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name' };
+    '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#bargain button': 'card', '#bargain .owes': 'owes', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name', '#react:not(.wait) > div': 'my face', '#prowl > .hush[data-word="true"]': 'hush', '#hud .how > svg': 'finger', '#night .late': 'late' };
   const seen = (e) => {
     if (!e.checkVisibility({ visibilityProperty: true })) return false;
     for (let o = e; o && o.id !== 'hud' && o !== document.body; o = o.parentElement) if (Number(getComputedStyle(o).opacity) < 0.12) return false;
@@ -133,6 +133,8 @@ export const lookMatch = () => {
       if (a.e.contains(b.e) || b.e.contains(a.e) || (group(a) && group(a) === group(b))) continue;
       const [w, h] = [Math.min(right, b.r.right) - Math.max(left, b.r.left), Math.min(bottom, b.r.bottom) - Math.max(top, b.r.top)];
       if (w <= 3 || h <= 3) continue;
+      // It shows what to do with the stick, so it lies on it.
+      if ([a.kind, b.kind].sort().join() === 'finger,stick') continue;
       if (a.round && b.round) {
         const d = Math.hypot((left + right - b.r.left - b.r.right) / 2, (top + bottom - b.r.top - b.r.bottom) / 2);
         if (d > (right - left + b.r.right - b.r.left) / 2 - 3) continue;
@@ -176,6 +178,8 @@ export const lookMatch = () => {
   for (const e of document.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.width < 24 && r.left < 13 && r.left > -12 && r.top < 22 && r.bottom > 12 && seen(e)) bad.push(`corner: ${e.tagName} ${e.id} ${e.getAttribute('class')} in ${e.parentElement.id || e.parentElement.className} ${[r.left, r.top, r.width, r.height].map(Math.round)}`); }
   // Every key or button named on the screen, the thumbs' own buttons apart, and what lies within a head of the aim.
   const press = [...document.querySelectorAll('#hud kbd, #hint > :is(svg, img)')].filter((e) => seen(e) && e.getBoundingClientRect().width > 3 && !e.closest('#thumbs')).map((e) => e.closest('.wasd') ?? e);
-  const aim = list.filter(({ r, kind }) => !['button', 'stick', 'helped', 'emote', 'map'].includes(kind) && Math.hypot(Math.max(r.left - innerWidth / 2, 0, innerWidth / 2 - r.right), Math.max(r.top - innerHeight / 2, 0, innerHeight / 2 - r.bottom)) < 34);
+  // The dot is not in the middle on an upright phone (src/dot.ts).
+  const dot = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dot') || '50') / 100) * innerHeight;
+  const aim = list.filter(({ r, kind }) => !['button', 'stick', 'helped', 'emote', 'map'].includes(kind) && Math.hypot(Math.max(r.left - innerWidth / 2, 0, innerWidth / 2 - r.right), Math.max(r.top - dot, 0, dot - r.bottom)) < 34);
   return { press: new Set(press).size, aim: aim.length, bad: [...new Set(bad)], count: list.filter((o) => !['key', 'badge', 'metres', 'button', 'stick', 'mic'].includes(o.kind)).length };
 };
