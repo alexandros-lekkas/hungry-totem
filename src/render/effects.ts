@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { rowedOff } from '../sim/twists';
 import { GONE, IN_BOAT, ON_GROUND, REACH, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
+import { HIMSELF, masked } from '../sim/gimmick';
 import { Pose } from '../sim/move';
 import { Particles, Shape, look, type Lamps, type Look } from './particles';
 import { Rope } from './rope';
@@ -342,7 +343,7 @@ export class Effects {
     if (e.type !== 'sound' || this.away(e.x, e.z) > FAR) return;
     const who = nearest(world.players, e.x, e.z, 1.2);
     const y = who?.y ?? landHeight(e.x, e.z);
-    const tall = who?.role === 'killer' ? 1.5 : 1;
+    const tall = who?.role === 'killer' && !masked(who) ? 1.5 : 1;
     if (e.name === 'punch' || e.name === 'hit') {
       // On the side of the body that faces you, or the body would hide it.
       const cam = this.stage.camera.position;
@@ -499,7 +500,8 @@ export class Effects {
     const near = this.away(p.x, p.z);
     const seen = near < FAR && !!body?.root.visible;
     const own = !!body?.first;
-    const big = p.role === 'killer';
+    // In a borrowed face he leaves no more behind than the friend he looks like.
+    const big = p.role === 'killer' && !masked(p);
     const size = big ? 1.55 : 1;
     if (seen || own) {
       if (p.status === 'ghost') this.haunt(p, m, world);
@@ -531,7 +533,8 @@ export class Effects {
       // Everybody is told when somebody becomes a ghost, so everybody may see them go.
       if (p.status === 'ghost') for (let k = 0; k < 9; k++) this.dots.spawn(WISP, p.x + rnd(-0.3, 0.3), p.y + rnd(0, 0.7), p.z + rnd(-0.3, 0.3), rnd(-0.4, 0.4), rnd(0.9, 2.2), rnd(-0.4, 0.4), rnd(1, 2), -1e3, k * 0.06);
     }
-    if (big && p.status === 'up' && p.limp <= 0 && seen && world.phase !== 'over') this.cold(p, m, own);
+    // Nor does anything rise from the water he swims under.
+    if (big && (own || (p.guise ?? HIMSELF) === HIMSELF) && p.status === 'up' && p.limp <= 0 && seen && world.phase !== 'over') this.cold(p, m, own);
     m.grounded = p.grounded;
     m.pose = p.pose;
     m.hp = p.hp;
