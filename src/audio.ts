@@ -21,7 +21,21 @@ const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. N
 const INSIDE = { bush: [4200, 20, 0.5], tent: [2100, 20, 0.5], locker: [950, 130, 3.2], barrel: [640, 20, 2.4] } as const;
 
 /** Without the players' names, or somebody called 'back' would be good news. Whole words only: 'it' is not in 'fitted'. */
-const unnamed = (said: string, names: string[]) => names.filter(Boolean).reduce((t, n) => t.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), '$1'), said);
+const unnamed = (said: string, names: string[]) => names.filter(Boolean).reduce(without, said);
+/** One pattern for all names, used once right here: made for each name at the first news of a match, they held a picture up for 4 ms. */
+const LETTER = /[\p{L}\p{N}]/u;
+LETTER.test('a');
+function without(said: string, name: string): string {
+  let [out, from] = ['', 0];
+  for (let at = said.indexOf(name); at >= 0; at = said.indexOf(name, at + 1)) {
+    if (at < from) continue;
+    const [before, after] = [[...said.slice(Math.max(0, at - 2), at)].pop(), [...said.slice(at + name.length, at + name.length + 2)][0]];
+    if ((before && LETTER.test(before)) || (after && LETTER.test(after))) continue;
+    out += said.slice(from, at);
+    from = at + name.length;
+  }
+  return out + said.slice(from);
+}
 
 /** Good news rises, bad news sinks, and the rest is one low bell. */
 export const tidings = (said: string, names: string[] = []) => {
