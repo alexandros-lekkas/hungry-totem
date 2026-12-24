@@ -4,6 +4,7 @@
  */
 import '../interact.css';
 import * as THREE from 'three';
+import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
@@ -432,7 +433,10 @@ export class Interact {
     if (own?.lesson === 'lob') own = this.lead && { ...own, at: { ...this.lead, y: own.at.y } };
     // With him at your heels the middle is free: you see him, and what glows.
     const chased = p.role !== 'killer' && document.getElementById('hud')!.classList.contains('chased');
+    // Nor does the killer look for anything with his prey right before him.
+    const busy = upon(world, p);
     const news = (o?: Offer) => {
+      if (o && busy && o.on.kind !== 'person') return undefined;
       if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
       return !knows(lessonOf(o)) || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;

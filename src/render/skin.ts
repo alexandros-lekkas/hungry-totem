@@ -52,6 +52,8 @@ const LIGHT = `
 /** The killer's own back is no wall between him and whoever runs before him: a round hole in it, where they are in the picture
  *  (x and y over depth), how wide, and how clear. 0 for everybody else. */
 export const HOLE = { value: new THREE.Vector4() };
+/** How thin his own weapon is as he lifts it before his own eyes, 0 to 1. */
+export const VEIL = { value: 0 };
 
 /** `worn` is for killers: dull skin, and dirt and scuffs on all they wear. `holed`: HOLE goes through it. */
 export function skinned(material: THREE.MeshStandardMaterial, worn = false, holed = worn): THREE.MeshStandardMaterial {
@@ -64,14 +66,16 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
     // In the game shade.ts tells lamps from the moon.
     const lamps = THREE.ShaderChunk.lights_pars_begin.includes('float wrap') ? '#define LAMPS' : '';
     s.uniforms.hole = HOLE;
+    s.uniforms.veil = VEIL;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nflat varying float vKind;')
       .replace('#include <color_pars_vertex>', INSIDE.vertex)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;\nvKind = floor(color.a * 0.5 + 0.02);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec4 wet;\nflat varying float vKind;')
       .replace('#include <color_pars_fragment>', INSIDE.fragment)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;${LIGHT}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;\nuniform float veil;${LIGHT}`)
       .replace('#include <color_fragment>', `
+        ${holed && !worn ? 'if (veil > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < veil) discard;' : ''}
         ${holed ? `if (hole.w > 0.0) {
           float open = hole.w * smoothstep(1.0, 0.55, length((vViewPosition.xy / vViewPosition.z - hole.xy) * vec2(1.0, 0.72)) / hole.z);
           if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < open) discard;
@@ -169,7 +173,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         outgoingLight = max(sane, vec3(0.0));
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => `person18${worn}${holed}`;
+  material.customProgramCacheKey = () => `person18v${worn}${holed}`;
   return material;
 }
 

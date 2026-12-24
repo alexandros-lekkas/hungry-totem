@@ -31,7 +31,7 @@ import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { quality } from './quality';
 import { settings } from '../settings';
-import { HOLE } from './skin';
+import { HOLE, VEIL } from './skin';
 import { FACED, PLAIN, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
@@ -63,6 +63,7 @@ const MAD = new THREE.Color('#ff2f14');
 const EMBER = new THREE.Color('#ff4218');
 
 const AHEAD = new THREE.Vector3();
+const MINE = new THREE.Vector3();
 
 interface Spark {
   x: number;
@@ -752,6 +753,9 @@ export class View {
    */
   private gone = false;
   private blow = 0;
+  private open = false;
+  private right = true;
+  private now?: World['killerLook'];
   /** How far the name is lifted over the killer's own head, m: now, and gliding there. */
   private lift = 0;
   /** For each name, whether something is in front of it. */
@@ -783,7 +787,16 @@ export class View {
     this.gone = hunts && this.eye.pressed > (this.gone ? 0.5 : 0.95);
     // As he strikes you look at his own back: only a small window in it, never bitten in two.
     this.blow = p && p.windup > 0 ? 0.45 : Math.max(0, this.blow - dt);
-    const want = this.gone ? 1.01 : clear ? 0.86 : 0;
+    // The Clown lifts his hammer right between you and whom he hits. It is thin until it comes down.
+    VEIL.value += ((hunts && p!.windup > 0.07 && this.blow > 0 && this.now === 'clown' && this.right && !this.open ? 0.45 : 0) - VEIL.value) * (1 - Math.exp(-30 * dt));
+    if (VEIL.value < 0.02) VEIL.value = 0;
+    // Standing beside his back the prey needs no window in it.
+    const own = clear && MINE.set(p!.x, p!.y + 1.3, p!.z).applyMatrix4(camera.matrixWorldInverse);
+    const apart = own ? Math.abs(at!.x / at!.z - own.x / own.z) + 0.6 / own.z + 0.26 / at!.z : -1;
+    // The hammer is in his right hand: only in the way of whoever stands to the right of him.
+    if (own) this.right = at!.x / at!.z < own.x / own.z;
+    this.open = apart > (this.open ? -0.05 : -0.01);
+    const want = this.gone ? 1.01 : clear && !this.open ? 0.86 : 0;
     if (want) {
       const k = h.w < 0.02 ? 1 : 1 - Math.exp(-12 * dt);
       const to = clear ? [at!.x / at!.z, at!.y / at!.z, (this.blow > 0 ? 0.63 : 1.15) / -at!.z] : [0, 0, 0.3];
@@ -800,6 +813,7 @@ export class View {
     const hunts = p?.role === 'killer';
     const near = !p || p.status === 'ghost' || this.eye.inside ? undefined : world.players.filter((q) => q !== p && (hunts ? q.status === 'up' : q.role === 'killer') && q.hiding < 0 && q.guise === HIMSELF && !(q.under > 0) && (q.speed > 2.5 || q.windup > 0 || Math.hypot(q.x - p.x, q.z - p.z) < (hunts ? 3.6 : 4.5)))
       .map((q) => ({ q, d: Math.hypot(q.x - p.x, q.z - p.z) })).filter(({ q, d }) => d < (hunts ? 5.5 : 9) && (q.x - p.x) * Math.sin(p.aim) + (q.z - p.z) * Math.cos(p.aim) > 0.5 * d).sort((a, b) => a.d - b.d)[0]?.q;
+    this.now = world.killerLook;
     this.seeThrough(p, near, dt);
     const v = FACED.value;
     // Or the totem while it asks you, but he comes first.

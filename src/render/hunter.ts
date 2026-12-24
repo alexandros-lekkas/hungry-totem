@@ -10,7 +10,7 @@ import { face, hasIcon, icon } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World } from '../sim/game';
 import { clamp, dist, landHeight } from '../sim/island';
 import { treads } from '../sim/noise';
-import { anger, carries, waking } from '../sim/prowl';
+import { anger, carries, upon, waking } from '../sim/prowl';
 import { did, knows } from '../known';
 import type { Deed } from '../settings';
 import { capFor } from '../who';
@@ -119,7 +119,7 @@ export class Hunter {
     this.listen(world, k, dt, time, awake, deaf);
     this.blow(world, k, time);
     this.tell(world, k, dt, awake);
-    this.hark(k, awake);
+    this.hark(k, awake, upon(world, k));
   }
 
   private sulk = 0;
@@ -252,11 +252,11 @@ export class Hunter {
   private look: KillerLook = 'fisherman';
 
   /** The ear: crossed out while he moves, a ring that fills when he stops, and then it hears. Who knows it sees it only while he stands. */
-  private hark(k: Player, awake: boolean): void {
+  private hark(k: Player, awake: boolean, near: boolean): void {
     const el = this.part('hark');
     // The lesson comes when nobody is near, for a moment, and comes back: a sign that is always there is not read.
     const lesson = !knows('listen') && awake && this.lonely > 3 && (this.lonely - 3) % 40 < 5;
-    const on = k.status === 'up' && !this.cache.get('tell') && (this.still > 0.05 || lesson);
+    const on = k.status === 'up' && !near && !this.cache.get('tell') && (this.still > 0.05 || lesson);
     const state = !on ? '' : this.still <= 0.05 ? 'deaf' : this.hears ? 'hears' : 'fills';
     if (el.dataset.state !== state) el.dataset.state = state;
     const word = String(state === 'deaf');

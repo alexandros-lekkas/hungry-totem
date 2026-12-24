@@ -5,7 +5,7 @@
 import { IN_BOAT, KILLER_WAIT, TICK, isPart, type Player, type World } from './game';
 import { masked } from './gimmick';
 import { cos, sin } from './exact';
-import { dist } from './island';
+import { clearLine, dist } from './island';
 import { Pose, canTouch } from './move';
 import { carries } from './noise';
 import { barred } from './vaults';
@@ -36,6 +36,11 @@ export const anger = (w: World) => {
 };
 
 
+/** Somebody stands right before him, in plain sight: then no sign may hang there. Whoever hides does not count, or a sign that goes would tell. */
+export const upon = (w: World, k: Player) => k.role === 'killer' && w.players.some((q) => {
+  const d = dist(q, k);
+  return q !== k && q.status === 'up' && q.hiding < 0 && d < 5 && (q.speed > 1 || d < 3.2) && (q.x - k.x) * sin(k.aim) + (q.z - k.z) * cos(k.aim) > 0.6 * d && clearLine(k, q);
+});
 /** Seconds from the key to the blow. */
 export const STRIKE = 0.3;
 /** Whether a strike key would start a blow now, as in game.ts. A guest asks, to see his own without waiting for the host. */
