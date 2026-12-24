@@ -106,7 +106,7 @@ export class Truths {
     if (this.whole > most && this.whole - TICK <= most) this.say('a whole boat never leaves', game);
     const t = w.twist;
     if (t?.name === 'rowboat') passes('row', !!t.floats && !t.left, 41, 'the rowboat waits');
-    if (t?.name === 'beast') for (const [mode, sec] of [['stir', 7.5], ['rise', 2], ['look', 4], ['paw', 1.3], ['run', 3], ['daze', 2.2], ['walk', 6], ['eat', 10.5]] as const) passes(`boar ${mode}`, t.mode === mode, sec, `the boar does the same: ${mode}`);
+    if (t?.name === 'beast') for (const [mode, sec] of [['stir', 7.5], ['rise', 2], ['look', 4], ['paw', 1.3], ['run', 3], ['daze', 2.2], ['walk', 6], ['eat', 10.5]] as const) passes(`boar ${mode}`, playing && t.mode === mode, sec, `the boar does the same: ${mode}`);
 
     // --- And at the end everything comes to rest ---
     this.after = w.phase === 'over' ? this.after + TICK : 0;

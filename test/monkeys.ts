@@ -8,7 +8,7 @@ import { Body, angleTo } from '../src/sim/botbody';
 import { BOAT_REACH, Game, IN_BOAT, ON_GROUND, TICK, idleInput, isFood, isJammed, isLocked, isPart, type GameEvent, type Input, type Item, type Player } from '../src/sim/game';
 import { BOAT, CAMP, HIDING_SPOTS, LOCKS, PLACES, SOLIDS, buildIsland, dist, floorHeight, inlandAt, isBlocked, landHeight, makeRng, pushOut, setMovable, sizeFor, withLock, type Vec2 } from '../src/sim/island';
 import { gunOf } from '../src/sim/musket';
-import { PERSON, Pose, heightOf, radiusOf } from '../src/sim/move';
+import { PERSON, Pose, heightOf, movePlayer, radiusOf } from '../src/sim/move';
 import { Physics } from '../src/sim/physics';
 import { guessGame, loadGame, saveGame, type Saved } from '../src/sim/save';
 import { looseSolids, type TwistName } from '../src/sim/twists';
@@ -253,7 +253,16 @@ export class Monkeys {
     if (!tries) return;
     if (Math.hypot(p.x - s.x, p.z - s.z) > 1.2) return void Object.assign(s, { x: p.x, z: p.z, since: 0 });
     s.since += TICK;
-    if (s.since > 20 && s.since - TICK <= 20) this.truths.say(`${p.role === 'killer' ? 'killer' : 'crew'}: walks for 20 s and does not get away`, this.game);
+    if (s.since > 20 && s.since - TICK <= 20 && !this.canLeave(p)) this.truths.say(`${p.role === 'killer' ? 'killer' : 'crew'}: walks for 20 s and does not get away`, this.game);
+  }
+
+  /** Whoever presses into a corner stays there, and that is their own doing. Is there any way at all to walk off? */
+  private canLeave(p: Player): boolean {
+    return Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8).some((yaw) => {
+      const o = copy(p);
+      for (let t = 0; t < 3; t += TICK) movePlayer(o, { ...idleInput(yaw), mx: Math.sin(yaw), mz: Math.cos(yaw) }, TICK, false, false);
+      return Math.hypot(o.x - p.x, o.z - p.z) > 1.2;
+    });
   }
 
   private pick<T>(list: readonly T[]): T | undefined { return list[Math.floor(this.rng() * list.length)]; }
