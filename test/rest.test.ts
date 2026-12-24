@@ -23,7 +23,8 @@ const gather = (game: Game) => {
 it('rests while everything lies still, and wakes when somebody walks into a crate', () => {
   const game = started(3, 4);
   gather(game);
-  run(game, 14);
+  // The last coconut has rolled out by then.
+  run(game, 18);
   expect(worked(game, 2)).toBe(0);
   const i = game.world.props.findIndex((o) => o.kind === 'crate');
   const crate = game.world.props[i];

@@ -7,7 +7,7 @@ import type { Item, Player, World } from './game';
 import { CAMP, DOCK, PLACES, SPARE, clamp, dist, floorAt, landHeight, makeRng, movable, gapTo, solidsAt, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { FUSE, Pose, heightOf, radiusOf, type Input } from './move';
-import { spotFor } from './arrive';
+import { spotFor, unsteady } from './arrive';
 import { gripped } from './bored';
 
 type Spot = Vec2 & { y: number };
@@ -88,7 +88,8 @@ export class Musket {
       const ranked = list.map((p) => ({ p, d: Math.min(45, beaten(p)) + Math.min(gap, ...taken.map((o) => dist(o, p))) + rng() * 14 }));
       ranked.sort((a, b) => b.d - a.d || a.p.x - b.p.x);
       for (const { p } of ranked) {
-        const at = spotFor(p, p.room, rng);
+        let at = spotFor(p, p.room, rng);
+        for (let i = 0; i < 9 && at && unsteady(at, w.props); i++) at = spotFor(p, p.room, rng);
         if (!at) continue;
         taken.push(p);
         return add(kind, at);

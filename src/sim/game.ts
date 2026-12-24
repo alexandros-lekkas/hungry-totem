@@ -10,7 +10,7 @@ import {
 import type { Show } from './show';
 import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
-import { lookOut, roomy, spotFor, viewFrom } from './arrive';
+import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
@@ -255,6 +255,9 @@ export interface Seat {
   owed?: boolean;
 }
 
+/** Below the lowest ground around it. Not over the edge of a cliff, where it falls down the front. */
+const buried = (i: Vec2 & { y: number }) => i.y < Math.min(...[[0, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([x, z]) => landHeight(i.x + x, i.z + z))) - 0.25 && landHeight(i.x, i.z) > -0.3;
+
 export class Game {
   readonly world: World;
   events: GameEvent[] = [];
@@ -419,7 +422,7 @@ export class Game {
       const a = this.rng() * Math.PI * 2;
       const d = 1.5 + this.rng() * (far + i * 0.12);
       const spot = { x: place.x + Math.cos(a) * d, z: place.z + Math.sin(a) * d };
-      if (isBlocked(spot.x, spot.z) || landHeight(spot.x, spot.z) < 0.25 || caged(spot)) continue;
+      if (isBlocked(spot.x, spot.z) || landHeight(spot.x, spot.z) < 0.25 || caged(spot) || unsteady(spot, (this.world as World | undefined)?.props ?? LOOSE)) continue;
       return { ...spot, y: floorHeight(spot.x, spot.z, landHeight(spot.x, spot.z) + 0.5, 0.3) };
     }
     return { x: place.x, z: place.z, y: floorHeight(place.x, place.z, landHeight(place.x, place.z) + 0.5, 0.3) };
@@ -1172,7 +1175,9 @@ export class Game {
     item.thrower = p.id;
     this.perched.delete(item.id);
     // Not through the wall you are leaning on.
-    const out = handRoom(p, 0.7);
+    let out = handRoom(p, 0.7);
+    // Nor into the face of a cliff.
+    while (out > 0 && landHeight(p.x + Math.sin(p.aim) * out, p.z + Math.cos(p.aim) * out) > p.y + heightOf(p) * 0.7 - 0.25) out = Math.max(0, out - 0.1);
     item.x = p.x + Math.sin(p.aim) * out;
     item.z = p.z + Math.cos(p.aim) * out;
     item.y = p.y + heightOf(p) * 0.7;
@@ -1386,6 +1391,11 @@ export class Game {
         continue;
       }
       if (i.holder !== ON_GROUND) continue;
+      // The ground is thin to physics: a log or a crate on top may press a thing through it. Back up, where there is room.
+      if (i.y < landHeight(i.x, i.z) - 0.25 && buried(i)) {
+        this.putDown(i, this.spotNear(i, 2));
+        continue;
+      }
       // Things float, and the wind takes them further out than anybody can swim.
       if (i.y < -0.5 || (i.y < 0 && inlandAt(i.x, i.z) < -28)) {
         // Lost at sea. It washes up somewhere else.

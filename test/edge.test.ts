@@ -62,6 +62,8 @@ describe('the dead', () => {
     moveTo(b, at.x, at.z + 1);
     Object.assign(b, { status: 'down', hp: 0, bleed: 0.2, heldBy: a.id });
     a.grip = PERSON + b.id;
+    // Looking at nobody else, or the hands take the next one.
+    a.aim = 0;
     run(game, 0.5, (id) => ({ grab: id === 1 }));
     expect([b.status, b.heldBy, a.grip]).toEqual(['ghost', -1, -1]);
   });

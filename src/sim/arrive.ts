@@ -2,7 +2,7 @@
  * Where people are put down, and which way they look. Nobody should wake up in a hole or with their nose to a wall.
  * Only reads the island, so every browser works out the same view from the same spot.
  */
-import { BOAT, fits, floorAt, inRavine, isBlocked, landHeight, type Vec2 } from './island';
+import { BOAT, dist, fits, floorAt, inRavine, isBlocked, landHeight, slopeAt, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { angleBetween } from './move';
 
@@ -44,6 +44,17 @@ export function roomy(p: Spot, share = 0.5): boolean {
 }
 
 /** A roomy spot near a place, that can be walked to. Undefined where there is none. */
+/**
+ * Would a thing put down here not stay? On a slope it rolls, from the volcano into the sea. Beside something loose, or half in
+ * the foot of a cliff, physics presses it through the ground.
+ */
+export function unsteady(at: Vec2, loose: readonly (Vec2 & { kind: string })[]): boolean {
+  if (slopeAt(at.x, at.z) > 0.4) return true;
+  const wall = landHeight(at.x, at.z) + 0.55;
+  for (const [x, z] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.35, 0.35], [0.35, -0.35], [-0.35, 0.35], [-0.35, -0.35]]) if (landHeight(at.x + x, at.z + z) > wall) return true;
+  return loose.some((o) => dist(o, at) < (o.kind === 'log' ? 1.6 : 1.1));
+}
+
 export function spotFor(place: Vec2, far: number, rng: () => number): Spot | undefined {
   for (let i = 0; i < 150; i++) {
     const a = rng() * Math.PI * 2;
