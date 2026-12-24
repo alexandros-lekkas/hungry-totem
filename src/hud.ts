@@ -476,7 +476,7 @@ export class Hud {
     const key = p.food > 0 && p.role === 'survivor' && !this.touch && !knows('lob') ? capFor('KeyF') : '';
     const saves = p.food > 0 && p.role !== 'killer' && this.near > 0.03;
     $('bag').classList.toggle('saves', saves);
-    if (this.set('bag', alive ? icon('coconut').repeat(p.food) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(p.powder) : '')) this.bagUntil = time + 6;
+    if (this.set('bag', alive ? icon('coconut').repeat(clamp(p.food, 0, 9)) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + icon('powder').repeat(clamp(p.powder, 0, 9)) : '')) this.bagUntil = time + 6;
     $('bag').classList.toggle('rest', !saves && p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;

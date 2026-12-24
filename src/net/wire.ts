@@ -565,7 +565,10 @@ export const isLoose = (p: Mover) => p.limp > 0 || (p.heldBy >= 0 && p.status ==
 export function isHonest(world: World): boolean {
   const info = JSON.parse(JSON.stringify(packInfo(world)));
   const all = [...world.players, ...world.items, ...world.props];
-  if (!fits(info) || !cleanInfo(info) || all.some((o) => Number.isNaN(o.x + o.y + o.z))) return false;
+  const clean = fits(info) && cleanInfo(info);
+  if (!clean || all.some((o) => Number.isNaN(o.x + o.y + o.z))) return false;
+  // Names and looks as a room has them, whatever the last host wrote there.
+  world.players.forEach((p, i) => TEXTS.players.forEach((key, n) => ((p as unknown as Row)[key] = clean.players[i][n])));
   for (const o of all) keepIn(o, ['x', 'y', 'z'], MOST_FAR);
   return true;
 }
