@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { lean } from './tools/lean.mjs';
 import { lighten } from './tools/lighten.mjs';
 
 let out = 'dist';
@@ -49,7 +50,7 @@ const policy: Plugin = {
   },
 };
 
-/** The physics engine comes as 4 MB of text inside its script. In the build it is a file of its own: a quarter less to download, and nothing to decode. */
+/** The physics engine comes as 4 MB of text inside its script. In the build it is a file of its own: a quarter less to download, and nothing to decode. What the game never asks for goes too (tools/lean.mjs). */
 const physicsFile: Plugin = {
   name: 'physics-file',
   apply: 'build',
@@ -57,7 +58,7 @@ const physicsFile: Plugin = {
     if (!id.includes('rapier3d-compat')) return;
     const found = /\w+\.toByteArray\("(AGFzbQ[^"]+)"\)\.buffer/.exec(code);
     if (!found) return this.error('The physics engine is packed in another way now. Look at physicsFile in vite.config.ts.');
-    const file = this.emitFile({ type: 'asset', name: 'physics.wasm', source: Buffer.from(found[1], 'base64') });
+    const file = this.emitFile({ type: 'asset', name: 'physics.wasm', source: lean(Buffer.from(found[1], 'base64')) });
     // A bad connection: keep trying, as bodies.ts does.
     const get = `(async () => { for (let wait = 500; ; wait = Math.min(8000, wait * 2)) { try { const file = await fetch(import.meta.ROLLUP_FILE_URL_${file}, { priority: 'low' }); if (file.ok) return file; globalThis.lostFile?.(); } catch {} await new Promise((done) => setTimeout(done, wait)); } })()`;
     return { code: code.replace(found[0], () => get), map: null };
