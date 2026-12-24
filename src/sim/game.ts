@@ -196,7 +196,7 @@ const HOOK_WINDUP = 0.55;
 /** The hook flies where he looked this long before letting go. */
 const HOOK_SET = 0.2;
 /** Seconds between tricks. */
-export const TRICKS = { fisherman: 13, clown: FACE_WAIT, hermit: 12, whisper: 30, boo: 9 } as const;
+export const TRICKS = { fisherman: 13, /* Asked late: gimmick.ts imports this file too. */ get clown() { return FACE_WAIT; }, hermit: 12, whisper: 30, boo: 9 } as const;
 /** After a theft, before the traitor can do anything else. */
 const STOLE = 45;
 /** Each kind of part is its own small problem. The fuel can is chained: this many loud blows. */
