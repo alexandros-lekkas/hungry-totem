@@ -8,6 +8,7 @@ import { masked } from '../sim/gimmick';
 import { beastAt } from '../sim/twists/beast';
 import type { Kind, Moment } from './moments';
 import type { Around, Sight, V } from './sight';
+import { failed } from './spared';
 import type { Shot, Tape } from './tape';
 
 export interface Look { from: V; to: V; fov: number }
@@ -382,11 +383,13 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
 export async function cut(tape: Tape, list: Moment[], roles: Role[], tall: boolean, around: Around, pause: Pause): Promise<Piece[]> {
   const pieces: Piece[] = [];
   for (const m of list) {
-    const shots = [...tape.read(m.from - 0.3, m.to + 0.3)];
-    if (shots.length < 4) continue;
-    const piece = new Piece(m, shots, roles);
-    await piece.film(tall, around, pause);
-    pieces.push(piece);
+    try {
+      const shots = [...tape.read(m.from - 0.3, m.to + 0.3)];
+      if (shots.length < 4) continue;
+      const piece = new Piece(m, shots, roles);
+      await piece.film(tall, around, pause);
+      pieces.push(piece);
+    } catch (e) { failed(`a scene, ${m.kind}`, e); }
   }
   return pieces;
 }

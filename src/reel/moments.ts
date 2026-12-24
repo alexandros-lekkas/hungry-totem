@@ -4,6 +4,7 @@ import { BOAT, clamp } from '../sim/island';
 import { HIMSELF, masked } from '../sim/gimmick';
 import { Pose, type Role } from '../sim/move';
 import { beastAt } from '../sim/twists/beast';
+import { spared } from './spared';
 import { GAP, type Shot, type Tape } from './tape';
 
 export type Kind =
@@ -98,6 +99,7 @@ export class Track {
   /** Metres between two people, a floor apart counting double. */
   far(k: number, a: number, b: number): number {
     const [p, q] = [this.people[a], this.people[b]];
+    if (!p || !q) return Infinity;
     return Math.hypot(p.x[k] - q.x[k], (p.y[k] - q.y[k]) * 2, p.z[k] - q.z[k]);
   }
   get killer(): number {
@@ -243,7 +245,8 @@ function things(t: Track, tell: Tell): void {
       if (who >= 0) long.set(who, (long.get(who) ?? 0) + STEP);
       if (who === held[k - 1]) continue;
       if (who === IN_BOAT) {
-        const by = held[k - 1] >= 0 ? held[k - 1] : t.nearest(k, held[k - 1], 5);
+        // Picked up and fitted between two looks, or while the line was gone: nobody was seen with it, so nobody is named.
+        const by = held[k - 1];
         aboard = t.held.filter((h, m) => isPart(t.items[m]) && h[k] === IN_BOAT).length;
         const all = t.items.filter(isPart).length;
         if (by >= 0) tell('part', k, [by], 1.4 + Math.min(1.6, (long.get(by) ?? 0) / 40) + (aboard === all ? 2 : 0));
@@ -308,7 +311,9 @@ function* searching(t: Track): Generator<void, Moment[]> {
   const found: Moment[] = [];
   if (!t.told) return found;
   for (const find of FINDERS) {
-    find(t, (kind, k, who, score) => {
+    const tell: Tell = (kind, k, all, score) => {
+      const who = all.filter((i) => t.people[i]);
+      if (!who.length) return;
       const [before, after] = SPAN[kind] ?? OTHERS;
       // Whoever got away is gone from the picture once the boat has left. That has its own shot.
       const [a, b] = [k - secs(before), LAST.has(kind) ? k + secs(after) : Math.min(k + secs(after), t.over - 1)];
@@ -324,7 +329,9 @@ function* searching(t: Track): Generator<void, Moment[]> {
       if ((kind === 'escape' || kind === 'hidden' || kind === 'last') && who.length > 2) score -= 2;
       const friends = who.slice(0, 2).filter((i) => !t.people[i].bot).length;
       found.push({ kind, at: t.time(k), from: t.time(a), to: t.time(b), who: [...new Set(who)], score: Math.round((score + friends * 0.8 + (t.red[k] ? 0.4 : 0)) * 100) / 100 });
-    });
+    };
+    // One kind that cannot be found does not cost the others.
+    spared(`moments, ${find.name}`, () => find(t, tell));
     yield;
   }
   return found.sort((a, b) => a.at - b.at || b.score - a.score);

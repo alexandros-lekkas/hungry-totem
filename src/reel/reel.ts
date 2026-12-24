@@ -13,6 +13,7 @@ import { around } from './sight';
 import { Track, choose, calmly, rolesOf, type Moment } from './moments';
 import { ADDRESS, endCard, nameSign, signsReady, stamp } from './signs';
 import { give, record, sends, still, videoType, type Recording } from './share';
+import { failed } from './spared';
 import type { Tape } from './tape';
 import './reel.css';
 
@@ -93,9 +94,9 @@ export class Reel {
     if (quality.now.pixels < 1) for (const k of ['all', 'mine'] as const) while (this.found[k].length > 3) this.found[k].splice(this.found[k].indexOf([...this.found[k]].sort((a, b) => a.score - b.score)[0]), 1);
     this.cuts.clear();
     if (this.found.all.length < 2) return false;
-    await this.edit('all', innerHeight > innerWidth);
+    const film = await this.edit('all', innerHeight > innerWidth);
     this.took[1] = performance.now() - start - this.took[0];
-    return true;
+    return film.length > 0;
   }
   /** Cutting takes about a second, so it is done while the results are read. */
   private edit(kind: Whose, tall: boolean): Promise<Piece[]> {
@@ -221,6 +222,25 @@ export class Reel {
   /** One picture. True while the reel has the screen. */
   step(now: number): boolean {
     if (!this.playing) return false;
+    try { return this.draw(now); } catch (e) {
+      failed(`a scene in the film, ${this.pieces[this.at]?.moment.kind}`, e);
+      return this.without();
+    }
+  }
+  /** The film goes on without the scene that does not work. */
+  private without(): boolean {
+    const wrong = this.pieces[this.at];
+    this.pieces.splice(this.at--, 1);
+    // The film starts with the scene after it, or from the beginning.
+    if (wrong && this.pieces.length && !this.filming) try {
+      this.card = -1;
+      if (!this.next()) { this.at = -1; this.next(); }
+      return true;
+    } catch (e) { failed('the film', e); }
+    this.close();
+    return false;
+  }
+  private draw(now: number): boolean {
     const dt = this.last ? Math.min((now - this.last) / 1000, 0.1) : 1 / 60;
     if (this.last) this.pace += (Math.min(now - this.last, 200) - this.pace) * 0.1;
     this.last = now;

@@ -4,9 +4,9 @@ import { GuestSession, HostSession } from '../src/net/session';
 import type { Tape as TapeType } from '../src/reel/tape';
 import { cut } from '../src/reel/cut';
 import { Tape } from '../src/reel/tape';
-import { Track, choose, moments, type Moment } from '../src/reel/moments';
+import { FINDERS, Track, choose, moments, rolesOf, type Moment } from '../src/reel/moments';
 import type { Bots } from '../src/sim/bots';
-import { Game, TICK, idleInput, type World } from '../src/sim/game';
+import { Game, IN_BOAT, ON_GROUND, TICK, idleInput, isPart, type Input, type World } from '../src/sim/game';
 import { HIMSELF } from '../src/sim/gimmick';
 import { BOAT, makeRng } from '../src/sim/island';
 import { beastAt, type Beast } from '../src/sim/twists/beast';
@@ -151,7 +151,7 @@ describe('the reel', () => {
 describe('moments', () => {
   beforeAll(() => physicsReady);
   /** A small match in which only this happens. `act` is called every tick with the seconds so far. */
-  async function scene(set: (w: World) => void, act: (g: Game, s: number) => void, secs = 6, keep?: (t: TapeType) => void): Promise<Moment[]> {
+  async function scene(set: (w: World) => void, act: (g: Game, s: number) => Partial<Input> | void, secs = 6, keep?: (t: TapeType) => void): Promise<Moment[]> {
     const game = new Game(people(4), 5);
     Object.assign(game.world, { phase: 'play', killerWait: 0 });
     const s = new HostSession(game, new Map(), 1, 5, () => undefined);
@@ -159,8 +159,7 @@ describe('moments', () => {
     set(game.world);
     for (const p of game.world.players) p.bot = false;
     for (let t = 0; t < secs; t += TICK) {
-      act(game, t);
-      s.tick(idleInput());
+      s.tick({ ...idleInput(), ...act(game, t) });
     }
     game.world.phase = 'over';
     for (let t = 0; t < 5; t += TICK) s.tick(idleInput());
@@ -238,6 +237,84 @@ describe('moments', () => {
       expect(piece.world.players[1].status).toBe('up');
       expect(piece.world.players[0].status).toBe('escaped');
     }
+  });
+
+  it('does not mind a part that nobody was seen carrying into the boat', async () => {
+    // One is fitted in peace. The other is dropped at the boat, and then two quick taps: up, and in. Keys only, as anybody could press them.
+    const keys: Record<number, Partial<Input>> = { 240: { use: true, tapUse: true }, 300: { drop: true }, 360: { use: true, tapUse: true }, 363: { use: true, tapUse: true } };
+    let [tape, tick]: [TapeType | undefined, number] = [undefined, 0];
+    const all = await scene((w) => {
+      far(w);
+      moveTo(w.players[1], BOAT.x, BOAT.z);
+    }, ({ world }) => {
+      const p = world.players[1];
+      const [one, other] = world.items.filter(isPart);
+      if (tick === 210 || tick === 270) Object.assign(tick < 250 ? one : other, { holder: 1, stuck: 0 }), (p.carry = (tick < 250 ? one : other).id);
+      return keys[tick++];
+    }, 8, (t) => { tape = t; });
+    const { held, items } = await Track.from(tape!);
+    expect(held.filter((h, i) => isPart(items[i]) && h.at(-1) === IN_BOAT).length).toBe(2);
+    expect(held.some((h) => h.some((v, k) => v === IN_BOAT && h[k - 1] === ON_GROUND))).toBe(true);
+    // Only the one that was seen in somebody's hands is a scene.
+    expect(all.filter((m) => m.kind === 'part').map((m) => m.who)).toEqual([[1]]);
+  });
+
+  it('leaves out only what fails: one kind of moment, one scene', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fails = () => { throw new Error('on purpose'); };
+    FINDERS.unshift(fails);
+    try {
+      let tape!: TapeType;
+      const all = await scene((w) => {
+        far(w);
+        const [k, a, b] = w.players;
+        Object.assign(a, { status: 'down', hp: 0, bleed: 30 });
+        moveTo(b, a.x + 1, a.z);
+        moveTo(k, a.x + 6, a.z);
+        k.stun = 99;
+      }, (g, s) => { if (Math.abs(s - 3) < TICK / 2) Object.assign(g.world.players[1], { status: 'up', hp: 1 }); }, 6, (t) => { tape = t; });
+      const m = all.find((o) => o.kind === 'rescue')!;
+      expect(m).toBeTruthy();
+      let asked = 0;
+      const roles = rolesOf(await Track.from(tape));
+      // The first of them cannot be looked at.
+      const pieces = await cut(tape, [m, m], roles, false, async () => { if (!asked++) throw new Error('on purpose'); return () => true; }, () => undefined);
+      expect(pieces.length).toBe(1);
+      expect(quiet).toHaveBeenCalledTimes(2);
+    } finally {
+      FINDERS.splice(FINDERS.indexOf(fails), 1);
+      quiet.mockRestore();
+    }
+  });
+
+  it('goes on with the film without a scene that cannot be played, and closes when none can', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Only so that its files can be read: nothing here draws.
+    const thing: unknown = new Proxy(() => undefined, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : thing), apply: () => thing, set: () => true });
+    for (const name of ['document', 'window', 'addEventListener', 'matchMedia', 'screen', 'localStorage']) vi.stubGlobal(name, thing);
+    vi.doMock('../src/reel/signs', () => ({ ADDRESS: '' }));
+    vi.stubGlobal('location', { search: '', hash: '', href: '' });
+    const { Reel } = await import('../src/reel/reel');
+    /** The real steps of the film, with nothing on the screen. */
+    const film = (works: boolean[]) => {
+      const shown: number[] = [];
+      const pieces = works.map((ok, i) => ({ i, ok, long: 1, moment: { kind: 'hit' }, time: (u: number) => u }));
+      const reel = Object.assign(Object.create(Reel.prototype), {
+        pieces, playing: true, at: 0, u: 0, card: -1, last: 0, pace: 16, open: () => undefined, paint: () => undefined,
+        picture: (piece: { i: number; ok: boolean }) => { if (!piece.ok) throw new Error('on purpose'); if (shown.at(-1) !== piece.i) shown.push(piece.i); },
+        close(this: { playing: boolean }) { this.playing = false; },
+      }) as { step(now: number): boolean; playing: boolean };
+      let has = true;
+      for (let n = 1; n < 400 && has; n++) has = reel.step(n * 20);
+      // It goes round and round.
+      return { shown: shown.slice(0, 3), playing: reel.playing, has };
+    };
+    try {
+      expect(film([true, false, true])).toMatchObject({ shown: [0, 2, 0], playing: true, has: true });
+      expect(film([false, true]).shown).toEqual([1]);
+      expect(film([true, false]).shown).toEqual([0]);
+      expect(film([false, false])).toEqual({ shown: [], playing: false, has: false });
+    } finally { quiet.mockRestore(); vi.unstubAllGlobals(); vi.doUnmock('../src/reel/signs'); }
   });
 
   it('prefers different people and different things', () => {

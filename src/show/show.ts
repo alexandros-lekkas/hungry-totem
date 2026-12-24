@@ -9,6 +9,7 @@ import type { Door } from '../reel/door';
 import type { Piece } from '../reel/cut';
 import type { Moment } from '../reel/moments';
 import type { Reel } from '../reel/reel';
+import { failed, spared } from '../reel/spared';
 import type { Player } from '../sim/game';
 import { HIMSELF } from '../sim/gimmick';
 import { Pose } from '../sim/move';
@@ -89,7 +90,8 @@ export class ShowTime {
     this.words.hidden = true;
     this.box.classList.add('live');
     view.finale.held = true;
-    void this.begin(++this.life);
+    const life = ++this.life;
+    this.begin(life).catch((e) => { failed('the show', e); if (life === this.life) this.finish(); });
   }
 
   private key = (e: KeyboardEvent): void => {
@@ -134,7 +136,7 @@ export class ShowTime {
         if (performance.now() - from < 10) return;
         await breathe();
         from = performance.now();
-      }).catch((e) => void console.error(e));
+      }).catch((e) => void failed('the plan of the show', e));
       if (!alive()) return;
       if (!made) return this.finish();
       const { world } = session.game;
@@ -161,7 +163,9 @@ export class ShowTime {
       const film = beat.kind === 'reveal' ? show.reveal!.film : beat.kind === 'award' ? show.awards[beat.i].film : undefined;
       for (const i of this.cast(beat, show)) {
         if (this.bodies.has(i)) continue;
-        this.bodies.set(i, new Person(makeBody(lookKey(world.players[i], world.killerLook), FINE), world.players[i].role === 'killer'));
+        // Without a body only the words are there.
+        const body = spared('a body', () => new Person(makeBody(lookKey(world.players[i], world.killerLook), FINE), world.players[i].role === 'killer'));
+        if (body) this.bodies.set(i, body);
         await breathe();
         if (!alive()) return;
       }
@@ -170,7 +174,7 @@ export class ShowTime {
       // The boat has to have left first.
       while (alive() && this.clock < film.to + 0.3) await new Promise((done) => setTimeout(done, 100));
       if (!alive()) return;
-      const piece = await this.reel!.scene({ ...film, score: 0 } as Moment, roles, innerHeight > innerWidth, alive);
+      const piece = await this.reel!.scene({ ...film, score: 0 } as Moment, roles, innerHeight > innerWidth, alive).catch((e) => void failed('a film of the show', e));
       if (!alive()) return;
       if (piece) this.films.set(n, piece);
     }
@@ -181,9 +185,25 @@ export class ShowTime {
     return beat.kind === 'reveal' ? [show.reveal!.by, show.reveal!.to].filter((i) => i >= 0) : [];
   }
 
-  /** One picture. True when the show has drawn it itself. */
+  /** One picture. True when the show has drawn it itself. Whatever fails, the results and the way to the next match come. */
   step(now: number): boolean {
     if (!this.on) return false;
+    try { return this.draw(now); } catch (e) {
+      failed('the show', e);
+      this.finish();
+      return false;
+    }
+  }
+  /** A film that does not work: the boat stays behind them, as if it had never been cut. */
+  private without(n: number, e: unknown): void {
+    failed('a film in the show', e);
+    this.films.delete(n);
+    this.playing = undefined;
+    this.reel!.leave();
+    this.view.touchables.camera.clearViewOffset();
+    this.box.classList.add('live');
+  }
+  private draw(now: number): boolean {
     const { world } = this.session;
     const dt = this.last ? min((now - this.last) / 1000, 0.1) : 1 / 60;
     if (this.last) this.pace += (min(now - this.last, 200) - this.pace) * 0.1;
@@ -201,7 +221,7 @@ export class ShowTime {
       this.mine = skip(this.mine ?? world.show, this.clock);
     }
     const show = this.mine ?? world.show;
-    if (!this.preparing && this.reel) void this.prepare(show);
+    if (!this.preparing && this.reel) this.prepare(show).catch((e) => failed('films of the show', e));
     // The match tells the time twenty times a second. In between it runs by itself.
     const off = world.time - this.clock - dt;
     // With nobody to tell it, it never goes back.
@@ -218,14 +238,14 @@ export class ShowTime {
     // Cut too late to be worth it: then the boat stays behind them.
     if (film && film !== this.playing && since < 2) {
       this.playing = film;
-      this.reel!.stand(film);
       this.box.classList.remove('live');
+      try { this.reel!.stand(film); } catch (e) { this.without(n, e); }
     }
     const u = max(0, since - this.late);
     const seen = this.seen.at(-1)!;
     seen.pictures++;
     if (film && film === this.playing && !seen.film) { seen.film = true; seen.late = since; }
-    if (this.playing) {
+    if (this.playing) try {
       const tall = innerHeight > innerWidth;
       const { camera } = this.view.touchables;
       // The film makes room for whoever stands in front of it.
@@ -236,7 +256,7 @@ export class ShowTime {
       this.place(look, dt, now);
       this.reel!.shoot(this.playing, t, dt, now);
       return true;
-    }
+    } catch (e) { this.without(n, e); }
     this.place(undefined, dt, now);
     return false;
   }
@@ -416,7 +436,9 @@ export class ShowTime {
   /** All seen: back to the boat, and on to the next round. */
   private finish(): void {
     if (!this.on) return;
-    this.close();
+    try { this.close(); } catch (e) { failed('the end of the show', e); }
+    document.body.classList.remove('showing');
+    this.box.remove();
     this.view.finale.release();
     void this.door.offer(0);
   }
@@ -430,7 +452,7 @@ export class ShowTime {
     if (this.playing) this.reel?.leave();
     this.playing = undefined;
     this.films.clear();
-    for (const b of this.bodies.values()) b.dispose();
+    for (const b of this.bodies.values()) spared('a body', () => b.dispose());
     this.bodies.clear();
     this.box.remove();
     removeEventListener('keydown', this.key);

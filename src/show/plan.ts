@@ -1,5 +1,6 @@
 /** The host writes the show: once, after the match, a few milliseconds at a time. */
 import { Track, calmly } from '../reel/moments';
+import { spared } from '../reel/spared';
 import type { Tape } from '../reel/tape';
 import type { World } from '../sim/game';
 import { OUTCOME, type Show } from '../sim/show';
@@ -12,7 +13,7 @@ export async function plan(tape: Tape, acts: readonly Act[], world: World, night
   const all = await calmly(track, pause);
   await pause?.();
   const found = await candidates(track, all, pause);
-  const reveal = revealOf(track, all, acts);
+  const reveal = spared('the reveal', () => revealOf(track, all, acts));
   const shown = reveal ? [reveal.by, ...(reveal.to >= 0 ? [reveal.to] : [])] : [];
   const awards = pickAwards(found, world.players, night, 3, shown, reveal?.film, track.killer);
   if (!awards.length) return undefined;

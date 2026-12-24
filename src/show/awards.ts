@@ -9,6 +9,7 @@ import { BOAT, PLACES, clamp } from '../sim/island';
 import { Pose } from '../sim/move';
 import type { Award, Show } from '../sim/show';
 import type { Act } from '../sim/weight';
+import { failed } from '../reel/spared';
 import { STEP, type Kind, type Moment, type Track } from '../reel/moments';
 
 export interface Candidate extends Award {
@@ -69,7 +70,8 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
     if (score > 0) found.push({ title, who, to, n, film, score, ...(what && { what }) });
   };
 
-  for (const [i, p] of t.people.entries()) {
+  // Whoever cannot be judged gets nothing, and the others theirs.
+  for (const [i, p] of t.people.entries()) try {
     await pause?.();
     const killer = i === K;
     const awake = (k: number) => p.status[k] === 'up';
@@ -271,7 +273,7 @@ export async function candidates(t: Track, all: Moment[], pause?: () => Promise<
       }
       if (p.status[end - 1] === 'ghost' && died.length && secs(end - died.at(-1)!) > 60) give('ghost', i, secs(died.at(-1)!), scale(secs(end - died.at(-1)!), 40, 260) * 0.5, best(i, ['down']) ?? scene(died[0] - 30, [i]));
     }
-  }
+  } catch (e) { failed(`awards, ${i}`, e); }
   return found.filter((c) => c.film.from > 0 && c.film.to > c.film.from);
 }
 

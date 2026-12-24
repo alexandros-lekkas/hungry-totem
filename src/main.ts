@@ -401,7 +401,7 @@ function finish(): void {
   view.finale.held = true;
   void theShow().then(({ ShowTime }) => {
     if (session === on && finished) ending = emotes.crowd = new ShowTime(view, sound, reel, on);
-  }, () => { view.finale.release(); void reel.offer(); });
+  }).catch((e) => { console.error(e); if (session === on && finished) { view.finale.release(); void reel.offer(); } });
 }
 
 // --- The clock ---------------------------------------------------------------------------

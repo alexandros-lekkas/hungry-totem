@@ -3,6 +3,7 @@ import type { Sound } from '../audio';
 import type { View } from '../render/view';
 import { icon } from '../ui';
 import type { Reel } from './reel';
+import { failed } from './spared';
 import { Tape } from './tape';
 
 export class Door {
@@ -15,7 +16,7 @@ export class Door {
   constructor(private view: View, private sound: Sound, beside: HTMLElement) {
     this.knob.innerHTML = `${icon('play')}<span>Best moments</span>`;
     this.knob.ariaLabel = 'Best moments';
-    this.knob.onclick = () => void this.reel?.play();
+    this.knob.onclick = () => void this.reel?.play().catch((e) => failed('best moments', e));
     beside.before(this.knob);
     // Long before it is needed: after a release the server may not have the files of this page any more.
     setTimeout(() => void this.fetch(), 8000);
@@ -39,7 +40,7 @@ export class Door {
     const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, wait))]);
     if (turn !== this.turn || !code) return;
     this.reel ??= new code.Reel(this.view, this.sound, this.tape);
-    const some = await this.reel.find();
+    const some = await this.reel.find().catch((e) => void failed('best moments', e));
     if (turn === this.turn) this.knob.hidden = !some;
   }
 
