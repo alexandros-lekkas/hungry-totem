@@ -18,6 +18,7 @@ import { folk } from './shade';
 import { ownSkin } from './skin';
 import { PLAIN } from './surface';
 import { ahead } from './warm';
+import { LOCK, heldBy } from './locks';
 import { HAIR, finished } from './weights';
 
 const { abs, exp, max, min, sin, PI } = Math;
@@ -186,8 +187,12 @@ class Bust {
     bones[HEAD].rotation.set(nod, turn, tip, 'YXZ');
     bones[HAIR].position.copy(bones[HEAD].position).add(AT.copy(rest[HAIR]).sub(rest[HEAD]).applyEuler(bones[HEAD].rotation));
     bones[HAIR].rotation.copy(bones[HEAD].rotation);
-    for (const [i, b] of bones.entries()) if (i !== HEAD && i !== HAIR && rest[i].y > rest[CHEST].y - 0.2) b.position.y = rest[i].y + (abs(rest[i].x) > 0.02 ? shrug : shrug * 0.4);
+    for (const [i, b] of bones.entries()) if (heldBy(i) !== HEAD && rest[i].y > rest[CHEST].y - 0.2) b.position.y = rest[i].y + (abs(rest[i].x) > 0.02 ? shrug : shrug * 0.4);
     bones[CHEST].rotation.set(p.near * 0.2, p.turn * 0.18, p.tip * 0.12);
+    for (let i = LOCK; i < bones.length; i++) {
+      bones[i].position.copy(bones[heldBy(i)].position);
+      bones[i].rotation.copy(bones[heldBy(i)].rotation);
+    }
   }
 
   /** Sweat runs down from the brow, one drop after the other. */

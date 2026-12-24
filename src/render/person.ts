@@ -17,8 +17,10 @@ import type { V } from './sculpt';
 import { Signs } from './signs';
 import { settle } from './still';
 import { PLAIN, rimmed } from './surface';
-import { roomFor, thrifty } from './thrift';
+import { CHEAP, roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
+import { Hair } from './hair';
+import { LOCKS } from './locks';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 
@@ -35,6 +37,8 @@ export function pivots(f: Frame): THREE.Vector3[] {
   list.push(new THREE.Vector3(0, f.waist, 0), new THREE.Vector3(0, f.neck + 0.16, 0), new THREE.Vector3(0, f.neck - 0.12, -0.12));
   // The bones that turn half as far sit in the same joints.
   for (const joint of [f.shoulder, f.elbow, f.hip, f.knee]) for (const s of [0, 1]) list.push(sideOf(joint, s));
+  // Locks turn where what they hang on does (hair.ts).
+  for (let n = 0; n < LOCKS; n++) list.push(list[n < 5 ? HEAD : CHEST].clone());
   return list;
 }
 
@@ -89,6 +93,8 @@ const SHELL = rimmed(new THREE.MeshStandardMaterial({ colorWrite: false, transpa
 /** Your own body in your own view: it only throws a shadow. */
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
 
+/** Metres within which hair moves. */
+const SWAYS = CHEAP ? 14 : 25;
 /** Seconds until somebody who fell is turned the way they look. */
 const LAY = 1;
 /** Seconds it takes to slip into a hiding place. */
@@ -149,6 +155,7 @@ export class Person {
   private straight = [1, -1].map(() => new THREE.Quaternion());
   private f: Frame;
   motion: Motion;
+  private hair: Hair;
   private hands = [vec(), vec()];
   /** Where each knee and elbow pointed a frame ago, and points now, seen from hips or chest. */
   private bends = LIMBS.map(() => [vec(NaN), vec(NaN)]);
@@ -191,6 +198,7 @@ export class Person {
     this.size = killer ? KILLER_SCALE : 1;
     this.straight.forEach((q, s) => q.setFromAxisAngle(UP, (s ? 1 : -1) * (TURNED[body.key] ?? 0)));
     this.motion = new Motion(this.f, body.key, this.size);
+    this.hair = new Hair(body.key, this.size);
     this.rest = pivots(this.f);
     this.bones = this.rest.map(() => new THREE.Bone());
     for (let b = ARM; b < FOOT; b++) {
@@ -340,7 +348,7 @@ export class Person {
     if (p.carry < 0) this.grab.thing = undefined;
     this.stain(p.paint ?? 0);
     if (this.first && this.view) {
-      this.pose(p, dt, loose);
+      this.pose(p, dt, time, loose);
       if (!this.own) this.root.add((this.own = new FirstPerson(this.body.key, this.weapon, this.body)).root);
       this.own.away = this.hookOut;
       if (this.unpacks) this.own.unpacks = true;
@@ -354,7 +362,7 @@ export class Person {
     } else {
       this.own?.hide();
       this.lampOut = p.lantern && !this.killer && p.status === 'up' && p.carry < 0 && p.grip < 0 && !loose;
-      this.pose(p, dt, loose);
+      this.pose(p, dt, time, loose);
       settle(this.root);
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5).applyMatrix4(this.root.matrixWorld);
@@ -565,6 +573,7 @@ export class Person {
       this.up = 9;
       this.lay = NaN;
       this.motion.restart(p, this.root);
+      this.hair.still();
       this.bob.set(NaN, 0, 0);
       // Limbs do not come from where they were.
       for (const v of [...this.hands, ...this.bends.flat()]) v.x = NaN;
@@ -624,7 +633,7 @@ export class Person {
   private lay = NaN;
 
   /** From the row of numbers to bones. */
-  private pose(p: Player, dt: number, loose: boolean): void {
+  private pose(p: Player, dt: number, time: number, loose: boolean): void {
     const { f, rest, motion: m } = this;
     // Your own view starts afresh.
     this.swing = this.first || this.wasFirst ? 99 : SWING * dt;
@@ -652,7 +661,10 @@ export class Person {
     turnOf(HEAD_Q, w[C.np], w[C.nw], w[C.nr]);
     this.set(HEAD, NECK_AT, HEAD_Q);
     this.loose(SKIRT, HIP_AT, HIP_Q, HIPS, m.cloth);
-    this.loose(HAIR, NECK_AT, HEAD_Q, HEAD, m.hair);
+    this.set(HAIR, this.at(TO, rest[HAIR], HEAD, HEAD_Q, NECK_AT), HEAD_Q);
+    // Their owner sees none of it, nor does anybody far off.
+    const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
+    this.hair.update(this.root, this.bones, dt, time, p.pose === Pose.swim, seen);
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);
     this.shove();
 
@@ -908,7 +920,7 @@ export class Person {
     return up;
   }
 
-  private loose(bone: number, _at: THREE.Vector3, q: THREE.Quaternion, on: number, [pitch, roll]: Motion['hair']): void {
+  private loose(bone: number, _at: THREE.Vector3, q: THREE.Quaternion, on: number, [pitch, roll]: Motion['cloth']): void {
     const b = this.bones[bone];
     this.at(b.position, this.rest[bone], on, q, this.bones[on].position);
     b.quaternion.copy(q).multiply(turnOf(TMP_Q, pitch.x, 0, roll.x));

@@ -1,5 +1,6 @@
 /** How far out a body reaches, measured once on its finished shape, so that hands and lanterns stay outside it. */
 import * as THREE from 'three';
+import { heldBy } from './locks';
 import type { Frame } from './outfits';
 
 const ROWS = 9;
@@ -48,9 +49,9 @@ export class Girth {
     for (let i = 0; i < at.count; i++) {
       // Trunk, thighs and what hangs from them.
       let trunk = 0;
-      for (let k = 0; k < 4; k++) { const b = bone.getComponent(i, k); if (b < 2 || b === 7 || b === 8 || b === 13 || b === 20 || b === 21) trunk += much.getComponent(i, k); }
+      for (let k = 0; k < 4; k++) { const b = heldBy(bone.getComponent(i, k)); if (b < 2 || b === 7 || b === 8 || b === 13 || b === 20 || b === 21) trunk += much.getComponent(i, k); }
       let head = 0;
-      for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) === 2 || bone.getComponent(i, k) === 14) head += much.getComponent(i, k);
+      for (let k = 0; k < 4; k++) if (heldBy(bone.getComponent(i, k)) === 2) head += much.getComponent(i, k);
       if (head > 0.7 && at.getY(i) > f.neck + 0.05 && at.getY(i) < f.neck + 0.4) skull.push(Math.hypot(at.getX(i), at.getY(i) - f.neck - 0.18, at.getZ(i)));
       const row = Math.floor(((at.getY(i) - this.from) / (this.to - this.from)) * ROWS);
       if (trunk < 0.7 || row < 0 || row >= ROWS) continue;
@@ -62,7 +63,7 @@ export class Girth {
     const V = new THREE.Vector3();
     // Most people carry none.
     if (bone.array.includes(15)) for (let i = 0; i < at.count; i++) {
-      const has = (b: number) => [0, 1, 2, 3].some((k) => bone.getComponent(i, k) === b && much.getComponent(i, k) > 0.5);
+      const has = (b: number) => [0, 1, 2, 3].reduce((sum, k) => sum + (heldBy(bone.getComponent(i, k)) === b ? much.getComponent(i, k) : 0), 0) > 0.5;
       V.fromBufferAttribute(at, i);
       if (has(2)) crown.expandByPoint(V);
       if (!has(15)) continue;
@@ -80,7 +81,7 @@ export class Girth {
     const rim: number[][] = [];
     for (let i = 0; i < at.count; i++) {
       let head = 0;
-      for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) === 2 || bone.getComponent(i, k) === 14) head += much.getComponent(i, k);
+      for (let k = 0; k < 4; k++) if (heldBy(bone.getComponent(i, k)) === 2) head += much.getComponent(i, k);
       if (head > 0.7 && Math.hypot(at.getX(i), at.getZ(i)) > this.skull * 1.35 && at.getY(i) > f.neck - 0.1) rim.push([Math.abs(at.getX(i)), at.getY(i), at.getZ(i)]);
     }
     const sides = rim.filter((q) => q[0] > this.skull * 1.35);

@@ -45,11 +45,12 @@ export function makeBody(key: string, _fine?: number, later = false): Body {
   const [map, painted] = clothesOf(key, outfit);
   const body: Body = {
     key, outfit, ready: false, geometry: shape(), weapon: outfit.weapon && shape(),
-    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map }), outfit.eyes.glow),
+    // The Hermit's rags are open where his hair hides it, until it swings: one sees their inside, not through him.
+    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map, side: key === 'hermit' ? THREE.DoubleSide : THREE.FrontSide }), outfit.eyes.glow),
   };
   made.set(key, body);
   waiting++;
-  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later), painted]).then(([m]) => {
+  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later, key), painted]).then(([m]) => {
     fill(body.geometry, m.body);
     slim(body.geometry);
     if (body.weapon) {

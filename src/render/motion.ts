@@ -418,9 +418,8 @@ export class Motion {
   fist = 1;
   /** Counts every foot that lands, for dust and sound. */
   steps = 0;
-  /** Loose cloth, hair and packs: how far each trails, forward and sideways. */
+  /** Loose cloth and packs: how far each trails, forward and sideways. Hair has its own (hair.ts). */
   readonly cloth = [new Spring(0, 11, 0.32), new Spring(0, 11, 0.32)];
-  readonly hair = [new Spring(0, 15, 0.3), new Spring(0, 15, 0.3)];
   readonly pack = [new Spring(0, 19, 0.32), new Spring(0, 19, 0.32)];
 
   /** Which way the body itself is turned. Getting up, that is the way it lies, and only then the way they look (person.ts). */
@@ -2908,16 +2907,13 @@ export class Motion {
     w[C.er] = 0.9;
   }
 
-  // --- Cloth and hair -----------------------------------------------------------------------------------------
+  // --- Cloth and packs -----------------------------------------------------------------------------------------
 
   private trail(pushA: number, pushS: number, ahead: number, side: number, vy: number, dt: number, loose: boolean): void {
     const k = loose ? 0.3 : 1;
     const beatUp = this.speedOf[C.hy];
-    const [ha, hs] = [this.speedOf[C.np], this.speedOf[C.nw]];
     this.cloth[0].step(clamp((ahead * 0.035 + pushA * 0.07) * k + beatUp * 0.12, -0.5, 0.55), dt);
     this.cloth[1].step(clamp((-side * 0.035 - pushS * 0.07) * k - this.speedOf[C.hx] * 0.25, -0.45, 0.45), dt);
-    this.hair[0].step(clamp((-pushA * 0.05 - ahead * 0.012) * k + ha * 0.03 + clamp(vy, -9, 9) * 0.006 + beatUp * 0.1, -0.35, 0.35), dt);
-    this.hair[1].step(clamp(pushS * 0.05 * k + hs * 0.035 + this.speedOf[C.nr] * 0.05 + this.spinning * 0.02, -0.35, 0.35), dt);
     this.pack[0].step(clamp(-pushA * 0.03 * k - beatUp * 0.12 - clamp(vy, -9, 9) * 0.006, -0.2, 0.2), dt);
     this.pack[1].step(clamp(pushS * 0.03 * k + this.speedOf[C.cw] * 0.02 + this.spinning * 0.022, -0.24, 0.24), dt);
   }
