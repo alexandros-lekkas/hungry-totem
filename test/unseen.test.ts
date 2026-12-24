@@ -84,11 +84,13 @@ function hides(watched: boolean) {
   return { said, knew };
 }
 
-it('does not say unseen while a friend who watched still knows, and does after', () => {
+it('does not say he is hidden while a friend who watched still knows, and does after', () => {
   const { said, knew } = hides(true);
   expect(knew.filter(Boolean).length).toBeGreaterThan(40);
-  said.forEach((s, i) => { if (knew[i]) expect(s, `${i / 10} s`).not.toContain('Unseen'); });
-  expect(said.at(-1)).toContain('Unseen');
+  said.forEach((s, i) => { if (knew[i]) expect(s, `${i / 10} s`).not.toContain('Only your eyes show'); });
+  expect(said.at(-1)).toContain('Only your eyes show');
+  // Between the leaves they shine for whoever is near.
+  expect(said.join()).not.toContain('Unseen');
   expect(knew.at(-1)).toBe(false);
 });
 
