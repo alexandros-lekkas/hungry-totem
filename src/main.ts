@@ -610,6 +610,7 @@ function draw(now: number): void {
     const whose = face && world.players[face.who];
     portrait.update(face, whose ? lookKey({ role: 'survivor', look: whose.look }, world.killerLook) : '', face?.who === me, dt, time, face && face.who !== me ? hud.portrait(face.who) : undefined);
     controls.fingers?.update(world, me, session instanceof GuestSession ? session.trip : 0, aim.sure);
+    controls.fingers?.show(hud.first);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
       sound.wild(view.creatures.animals, view.touchables.people);

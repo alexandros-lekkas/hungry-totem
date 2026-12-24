@@ -78,6 +78,8 @@ export class Touch {
   private trick: HTMLButtonElement;
   private lamp: HTMLButtonElement;
   private pause: HTMLButtonElement;
+  /** A finger that shows how, one for each half of the screen. */
+  private how = (['move', 'look'] as const).map((what) => Object.assign(document.createElement('div'), { className: `how ${what}`, hidden: true, innerHTML: `${sign('finger')}<b>${what === 'move' ? 'Walk' : 'Look'}</b>` }));
   private deeds = new Map<HTMLElement, Deed | undefined>();
   private pressed = new Map<HTMLElement, Deed>();
   private gripping = false;
@@ -113,6 +115,7 @@ export class Touch {
     this.deeds.set(this.jump, plain('Space', 'jump', 'Jump')).set(this.lamp, plain('KeyL', 'lantern', 'Lantern'));
     this.jump.dataset.key = 'Space';
     this.lamp.dataset.key = 'KeyL';
+    this.box.append(...this.how);
     document.getElementById('hud')!.append(this.box);
     for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
     // A look around may begin there.
@@ -397,6 +400,12 @@ export class Touch {
     // Red before it runs out, not only after.
     this.base.classList.toggle('tired', p.tired || p.stamina < 30);
     this.base.style.setProperty('--left', `${Math.round(p.stamina)}%`);
+  }
+
+  /** What somebody new has never done yet (hud.ts). */
+  show({ move, look }: { move: boolean; look: boolean }): void {
+    hide(this.how[0], !move);
+    hide(this.how[1], !look);
   }
 
   private full(b: HTMLElement, share: number): void {

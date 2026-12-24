@@ -1,5 +1,6 @@
 /** Everything drawn on top of the 3D view. Pictures first, words only where a picture cannot say it. */
 import './hud.css';
+import './first.css';
 import { face, fetchIcons, icon } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
@@ -57,7 +58,7 @@ const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['move', 'run', 'map', 'throw', 'heavy'] as const;
+const LESSONS = ['look', 'move', 'run', 'map', 'throw', 'heavy'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -112,6 +113,11 @@ export class Hud {
   private jokeFrom = 0;
   private parts = new Fallen();
   private hinted?: Lesson;
+  /** Never yet walked or looked round: what a phone shows on both halves of the screen (touch.ts). */
+  first = { look: false, move: false };
+  private firstUntil = 0;
+  private turnedBy = 0;
+  private aimed?: number;
   private from = 0;
   private near = 0;
   private beat = 0;
@@ -151,6 +157,8 @@ export class Hud {
     try {
       this.learned = new Set(JSON.parse(localStorage.getItem('learned') ?? '[]') as string[]);
     } catch { /* A broken note only means the hints show again. */ }
+    // Who walked before looking was a lesson knows both.
+    if (this.learned.has('move')) this.learned.add('look');
     // On a phone, tap the small map for the big one, and tap again to close it.
     // A look around that only begins there is no tap.
     let tap = { x: 0, y: 0, when: -1e9 };
@@ -166,6 +174,8 @@ export class Hud {
     const who = whoIs(me.role, killer);
     this.fresh = !plain && firstTime(who) ? who : undefined;
     this.telling = false;
+    this.firstUntil = 0;
+    this.aimed = undefined;
     this.callUntil = 0;
     this.lurkFrom = -1;
     this.set('mine', this.fresh ? canRow(this.fresh, this.touch) : '');
@@ -297,8 +307,14 @@ export class Hud {
     if (!showing) return;
     this.playFrom ||= time;
     if (this.fresh) met(this.fresh);
-    this.telling = !!this.fresh && p.status === 'up' && world.phase === 'play' && (time - this.playFrom < TELL || (p.role === 'killer' && world.killerWait > 0));
+    // Nobody reads what only they can do before they can walk.
+    const first = !this.learned.has('look') || !this.learned.has('move');
+    if (first) this.firstUntil = time;
+    hud.classList.toggle('starting', first && !world.lesson);
+    this.telling = !!this.fresh && !first && p.status === 'up' && world.phase === 'play' && (time - Math.max(this.playFrom, this.firstUntil) < TELL || (p.role === 'killer' && world.killerWait > 0));
     hud.classList.toggle('telling', this.telling);
+    // The row has gone before the next key comes in its place.
+    if (this.telling) this.hintRest = Math.max(this.hintRest, time + 2);
     // First only the goal, large, in the middle. The totem and the rest wait their turn.
     const since = time - this.playFrom;
     const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !$('prompt').firstElementChild && !world.players.some((q) => q.status === 'down') && since < 4;
@@ -627,6 +643,9 @@ export class Hud {
       if (d > 0.005) this.walked += Math.min(d, 3);
     }
     this.last = { x: p.x, z: p.z };
+    if (this.aimed !== undefined && p.status === 'up') this.turnedBy += Math.min(0.5, Math.abs(angleBetween(p.aim, this.aimed)));
+    this.aimed = p.aim;
+    if (this.turnedBy > 0.8) this.done('look');
     if (this.walked > 5) this.done('move');
     if (p.stamina < 92) this.done('run');
     if (map) this.done('map');
@@ -639,14 +658,21 @@ export class Hud {
 
     const need = (l: Lesson) => !this.learned.has(l);
     let html = '';
-    if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
+    // First of all, and until it is done: no clock takes it away.
+    const start = p.status === 'up' && p.hiding < 0 && world.phase === 'play' && !world.lesson && !map;
+    this.first = { look: start && need('look'), move: start && need('move') };
+    if (need('look') || need('move')) {
+      this.hinted = undefined;
+      this.hintRest = time + 4;
+      if (!this.touch) html = `${this.first.move ? `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(capFor).join('')}</div><b>Walk</b>` : ''}${this.first.look ? `<span class="looks">${icon('mouse')}</span><b>Look</b>` : ''}`;
+    } else if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
-      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : (['move', 'run', 'map'] as const).find(need);
+      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw' : (['run', 'map'] as const).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
       const sign = !!$('prompt').firstElementChild || signs();
       const busy = sign || (time < this.tipUntil && next !== this.hinted) || !!this.cache.get('state');
-      const which = next === 'move' ? (sign ? undefined : next) : (time > this.hintRest && !busy) ? next : undefined;
+      const which = time > this.hintRest && !busy ? next : undefined;
       if (which !== this.hinted) {
         this.hintFrom = time;
         if (this.hinted && this.learned.has(this.hinted)) this.hintRest = time + 9;
@@ -656,7 +682,6 @@ export class Hud {
       if (which && time - this.hintFrom > 10) this.done(which);
       if (which && !this.touch) {
         html = {
-          move: `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(capFor).join('')}</div>`,
           run: `${capFor('ShiftLeft')}${icon('run')}`,
           map: `${capFor('Tab')}${icon('map')}`,
           throw: `${icon('mouse')}${icon('toss')}`,

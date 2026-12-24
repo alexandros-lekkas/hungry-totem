@@ -1,0 +1,33 @@
+/* The very first time: how to walk and how to look round, until each has been done (hud.ts says when, touch.ts shows it). */
+#hint > b, #thumbs .how > b { font: 400 24px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); white-space: nowrap; }
+#hint > .looks { position: relative; width: 46px; height: 46px; margin: 0 38px 0 58px; }
+#hint > .looks > svg { width: 100%; height: 100%; }
+
+#thumbs .how { position: absolute; z-index: 3; width: 60px; height: 60px; pointer-events: none; filter: drop-shadow(0 2px 3px #000a); }
+#thumbs .how[hidden] { display: none; }
+#thumbs .how > svg { display: block; width: 100%; height: 100%; }
+#thumbs .how > b { position: absolute; left: 50%; top: calc(100% + 6px); translate: -50% 0; }
+/* Anywhere on the right half that has no button. */
+#thumbs .how.look { left: 60%; top: 34%; }
+/* The finger lies on the very stick it is about. */
+#thumbs .how.move { left: calc(var(--l) + 56px); bottom: calc(var(--b) + 20px); }
+#thumbs .how.move > b { top: auto; left: 14px; bottom: 138px; }
+#thumbs:has(.how.move:not([hidden])) .stick { opacity: 1; }
+@media (orientation: portrait) { #thumbs .how.look { left: 64%; top: 44%; } }
+/* A tablet's stick is larger (touch.css). */
+@media (min-width: 700px) and (min-height: 700px) { #thumbs .how.move > b { bottom: 158px; } }
+
+:is(#hint .looks, #thumbs .how.look)::before, :is(#hint .looks, #thumbs .how.look)::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
+:is(#hint .looks, #thumbs .how.look)::before { right: calc(100% + 5px); border-right-color: var(--ui-lamp); }
+:is(#hint .looks, #thumbs .how.look)::after { left: calc(100% + 5px); border-left-color: var(--ui-lamp); }
+
+@media (prefers-reduced-motion: no-preference) {
+  #hint .looks > svg, #thumbs .how.look > svg { animation: first-look 1.6s ease-in-out infinite; }
+  #thumbs .how.move > svg { animation: first-move 1.6s ease-in-out infinite; }
+}
+@keyframes first-look { 0%, 100% { translate: -14px 0; } 50% { translate: 14px 0; } }
+@keyframes first-move { 0%, 100% { translate: 0 0; } 45%, 75% { translate: 0 -24px; } }
+
+/* "Stand still" and the row of what only you can do come after it, and it is there while he comes, too (hunter.css, hud.css). */
+#hud.starting #prowl > .hush { visibility: hidden; }
+#hud.starting:has(#prowl) #hint { visibility: visible; }
