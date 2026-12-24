@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
-import { HIDING_SPOTS, LAMPS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { canTouch, Pose, RUNS } from '../sim/move';
@@ -72,12 +72,21 @@ function roofGap(r: Roof, x: number, y: number, z: number): number {
 
 /** Metres from the middle of a locker to just before its doors. */
 const PEEP = 0.72;
+/** The canvas over a circus is only drawn (`bigtop` in landmarks.ts): how high it hangs so far from the king pole, and where it ends. */
+const EDGE = 10.9;
+const canvas = (r: number): number => { const v = clamp((r - 0.25) / (EDGE - 0.25), 0, 1); return v < 0.55 ? 11.4 - 4.7 * (1 - (1 - v / 0.55) ** 2.1) : 6.7 - 2.25 * ((v - 0.55) / 0.45) ** 1.25; };
+/** Metres to it. Between the ropes it sags by half a metre at the edge: all of that counts as cloth. */
+function tentGap(t: { x: number; y: number; z: number }, x: number, y: number, z: number): number {
+  const r = hypot(x - t.x, z - t.z), high = canvas(r), up = y - t.y;
+  const skin = max(high - 0.52 * min(1, r / EDGE) - up, up - high) * 0.85;
+  return r > EDGE ? hypot(r - EDGE, max(0, skin)) : skin;
+}
 const FRONT = new THREE.Vector3();
 const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
 /** All of these within two metres more than is asked for, so that not every picture goes through the whole island. */
-const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS };
+const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR };
 const nearby = (x: number, z: number): void => {
   // A new island brings a new list.
   if (abs(round.x - x) < 2 && abs(round.z - z) < 2 && round.from === HIDING_SPOTS) return;
@@ -87,6 +96,7 @@ const nearby = (x: number, z: number): void => {
     brooks: STREAMS.flatMap((line) => line.slice(1).map((b, i) => [line[i], b] as [typeof b, typeof b])).filter(([a]) => by(a, 14)),
     lockers: HIDING_SPOTS.filter((h) => h.kind === 'locker' && by(h, 9)),
     roofs: ROOFS.filter((r) => by(r, 16)),
+    tents: DECOR.filter((d) => d.kind === 'bigtop' && by(d, 18)),
   });
 };
 /** What you stand on, or the water over it. The sea has waves and is asked for apart. */
@@ -262,8 +272,10 @@ export class Eye {
 
   constructor(private camera: THREE.PerspectiveCamera) {}
 
-  /** How much walls press the killer's broad back into the middle of the picture, 0 to 1. */
-  get pressed(): number { return this.big ? this.back * smooth((1 - abs(this.side)) / 0.45) * (1 - this.peep) * smooth(this.indoors * 2) : 0; }
+  /** 1 with a roof over the camera too, or with it right behind him. Before a house he stands under the eaves, but the camera under the sky: that is no room. */
+  private roofed = 0;
+  /** How much the walls of a room press the killer's broad back into the middle of the picture, 0 to 1. */
+  get pressed(): number { return this.big ? this.back * smooth((1 - abs(this.side)) / 0.45) * (1 - this.peep) * smooth(min(this.indoors, this.roofed) * 2) : 0; }
 
   /** Another match. */
   begin(): void {
@@ -503,6 +515,7 @@ export class Eye {
     const kept = this.free(pivot, eye, p, skip);
     if (kept < 1) this.zoom *= kept;
     this.off = hypot(eye.x - p.x, eye.z - p.z);
+    if (big) this.roofed = glide(this.roofed, this.off < 2 || this.ceiling(eye, chest, roof, NONE) < roof ? 1 : 0, 4);
     // What you are in yourself is no wall on the way, but no place for the camera either.
     if (skip.length && !this.clear(eye.x, eye.y, eye.z, NONE)) this.out(eye);
 
@@ -973,7 +986,7 @@ export class Eye {
   }
 
   /** How high up from the chest there is air, at most to `want`. */
-  private ceiling(p: Player, from: number, want: number, skip: Solid[], wide = 0.2): number {
+  private ceiling(p: { x: number; z: number }, from: number, want: number, skip: Solid[], wide = 0.2): number {
     let top = want;
     for (const o of [...near(p.x, p.z), ...this.panes]) {
       if (o.y1 <= from || o.y0 - SKIN * 2 >= top || skip.includes(o) || o.bounce) continue;
@@ -992,6 +1005,7 @@ export class Eye {
       for (const o of near(x, z)) if ((walls ? isBig(o) : !o.bounce) && !skip.includes(o)) gap = min(gap, gapTo(o, x, y, z));
       for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
       for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+      for (const t of round.tents) gap = min(gap, tentGap(t, x, y, z));
       if (gap < SKIN + 0.12) return max(0, d - 0.05);
     }
     return want;
@@ -1020,6 +1034,7 @@ export class Eye {
       if (!this.gives) {
         for (const o of this.panes) gap = min(gap, gapTo(o, x, y, z));
         for (const r of this.roofs) gap = min(gap, roofGap(r, x, y, z));
+        for (const t of round.tents) gap = min(gap, tentGap(t, x, y, z));
       }
       // Over a hill it rises instead of coming closer, as long as you stay in the picture. Up a cliff it cannot.
       const rise = ground(x, z) + 0.4 - y;
@@ -1111,6 +1126,7 @@ export class Eye {
     for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
     for (const o of this.panes) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
+    for (const t of round.tents) if (tentGap(t, x, y, z) < SKIN) return false;
     return true;
   }
 
