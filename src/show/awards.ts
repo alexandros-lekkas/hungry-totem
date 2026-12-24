@@ -119,7 +119,8 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
         }
       });
       const swung = starts((k) => k > 0 && p.swings[k] !== p.swings[k - 1]);
-      const missed = swung.filter((k) => !hits.some((h) => h >= k - 6 && h <= k + 12));
+      // Whoever hangs on his hook was not missed either.
+      const missed = swung.filter((k) => !hits.some((h) => h >= k - 6 && h <= k + 12) && !t.hooks.some((h) => Math.abs(h.k - k) < 3));
       const crew = t.people.filter((q) => q.role === 'survivor');
       const away = crew.filter((q) => q.status[t.over] === 'escaped').length;
       if (!away) give('fullhouse', i, 0, 7.5, best(i, ['down', 'hit'], -1, false) ?? scene(middle, [i]));
@@ -289,10 +290,17 @@ export function pickAwards(found: Candidate[], people: { name: string; bot: bool
   const open = (c: Candidate) => !old.includes(c.title) && !chosen.some((o) => o.title === c.title || o.who === c.who);
   // Nobody wants to see the same scene twice, nor again what the reveal has just shown.
   const fresh = (c: Candidate) => [seen, ...chosen.map((o) => o.film)].every((f) => !f || f.from >= c.film.to || c.film.from >= f.to);
+  /** Others who could be told the same. */
+  const same = (c: Candidate) => found.filter((o) => o.title === c.title && o.who !== c.who);
+  // It belongs to whoever did it most.
+  const outdone = (c: Candidate) => same(c).some((o) => o.score > c.score || (o.score === c.score && o.n > c.n));
+  const crew = people.length - (killer < 0 ? 0 : 1);
   // But rather that than leave somebody out.
-  const from = (list: Candidate[]) => { const left = list.filter(open); const news = left.filter(fresh); return news.length ? news : left; };
+  const from = (list: Candidate[]) => { const left = list.filter(open); const news = left.filter(fresh); const some = news.length ? news : left; const most = some.filter((c) => !outdone(c)); return most.length ? most : some; };
   const worth = (c: Candidate) => Math.min(c.score, 10) - (COMMON[c.title] ?? 0) * 3.5 - (night.titles.slice(-12).includes(c.title) ? 2.5 : 0)
-    + (people[c.who].bot ? 0 : 2.2) + (c.to >= 0 && !people[c.to].bot ? 0.6 : 0) - (shown.includes(c.who) ? 4 : 0) - (DULL.has(c.title) ? 9 : 0);
+    + (people[c.who].bot ? 0 : 2.2) + (c.to >= 0 && !people[c.to].bot ? 0.6 : 0) - (shown.includes(c.who) ? 4 : 0) - (DULL.has(c.title) ? 9 : 0)
+    // What all of them did says nothing about one.
+    - (crew > 1 && new Set(same(c).map((o) => o.who)).size >= crew - 1 ? 4 : 0);
   const best = (list: Candidate[]) => list.reduce<Candidate | undefined>((a, b) => (a && worth(a) >= worth(b) ? a : b), undefined);
   // Whoever was not on last time is on now, people before computers, and whoever has the least to choose from chooses first.
   const ago = (i: number) => { const n = night.people.findLastIndex((names) => names.includes(people[i].name)); return n < 0 ? 99 : night.people.length - n; };
