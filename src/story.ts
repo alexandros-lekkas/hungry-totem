@@ -1370,16 +1370,20 @@ export class Story {
     if (p.carry >= 0 || w.sailing > 0 || w.time < Math.max(50, this.quiet[p.id] + 40) || this.next.has(p.id)) return false;
     if (w.players.some((q) => q !== p && q.status === 'up' && dist(q, p) < (q === killer ? 30 : 15))) return false;
     const others = w.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up');
-    const parts = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) > 30 && !others.some((q) => dist(q, i) < 15));
+    const parts = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) > 30 && !others.some((q) => dist(q, i) < 15)
+      // Not what it has told everybody, nor the same riddle in other words, nor two places for one part within a minute.
+      && this.told.get(i.id)?.place !== nearestPlace(i).name && !this.seen.has(`half${p.id},${i.id},${nearestPlace(i).name}`)
+      && w.time - (this.toldAt.get(`${p.id},${i.id}`) ?? -99) >= 60);
     if (!parts.length) return false;
     const part = this.pick(parts);
     const real = nearestPlace(part);
-    const { name } = this.rng() < this.game.lieChance ? this.decoy(part.id, real, p) : real;
+    const key = `half${p.id},${part.id},${real.name}`;
+    const lie = this.rng() < this.game.lieChance && !this.seen.has(`${key},lie`);
+    const { name } = lie ? this.decoy(part.id, real, p) : real;
     const line = this.fresh(HALF) ?? '{Part}. {Riddle}';
     const text = fill(line, { part: part.kind, riddle: RIDDLE[name] ?? name });
-    // Not the same words to the same person twice.
-    if (this.seen.has(`${p.id}${text}`)) return false;
-    this.seen.add(`${p.id}${text}`);
+    this.seen.add(lie ? `${key},lie` : key);
+    this.toldAt.set(`${p.id},${part.id}`, w.time);
     // A computer player solves every other riddle.
     const solved = p.bot && this.rng() < 0.5;
     this.send(p.id, text, { about: part.kind as Sign, ...(solved ? { place: name } : {}) });
