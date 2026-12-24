@@ -17,6 +17,8 @@ export interface LinkEvents {
   tossed(peer: string, message: Uint8Array): void;
   /** Nobody can be reached: `relays` when the internet or every relay is down, `peer` when a friend's network refuses. */
   failed(why: 'relays' | 'peer'): void;
+  /** Somebody answered a while ago, and there is still no line to them. It may yet come about. */
+  stuck?(): void;
   /** After `relays`: one of them answers now. */
   back?(): void;
 }
@@ -59,6 +61,8 @@ const MOST_BYTES = 32768;
 const MOST_LINES = 32;
 /** The lossy channel has the same number on both sides, so neither has to announce it. */
 const CHANNEL = 77;
+/** A busy phone takes ten seconds to make a line. After this it is more likely that a network does not allow it. */
+const SLOW = 12000;
 /** This much still waiting to go out means the line is full. The next snapshot replaces this one anyway. */
 const FULL = 24000;
 
@@ -67,10 +71,20 @@ export const connect: Connect = (code, hosting, on) => {
   const lines = new Set<RTCPeerConnection>();
   /** Those at whose end somebody has said who they are. */
   const met = new WeakSet<RTCPeerConnection>();
+  /** Since when nobody new has come, and whether this room is shut. */
+  let latest = 0;
+  let shut = false;
   class Line extends RTCPeerConnection {
     constructor(config?: RTCConfiguration) {
       super(config);
       lines.add(this);
+    }
+    private asked = false;
+    setRemoteDescription(to: RTCSessionDescriptionInit): Promise<void> {
+      const from = performance.now();
+      if (!this.asked) setTimeout(() => { if (!shut && !met.has(this) && latest < from) on.stuck?.(); }, SLOW);
+      this.asked = true;
+      return super.setRemoteDescription(to);
     }
   }
   freshStart();
@@ -131,6 +145,7 @@ export const connect: Connect = (code, hosting, on) => {
     tries.delete(peerId);
     const made = room.getPeers()[peerId]?.connection;
     if (made) met.add(made);
+    latest = performance.now();
     on.joined(peerId);
     // A host asks too: two can believe that they run the same match.
     quietly(proof.send({}, { target: peerId }));
@@ -198,6 +213,7 @@ export const connect: Connect = (code, hosting, on) => {
       return [...lines].some((l) => l.remoteDescription && (l.connectionState === 'new' || l.connectionState === 'connecting' || (l.connectionState === 'connected' && !met.has(l))));
     },
     close() {
+      shut = true;
       clearTimeout(online);
       void room.leave();
     },

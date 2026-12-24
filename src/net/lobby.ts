@@ -112,6 +112,8 @@ export interface LobbyEvents {
   cut?(off: boolean): void;
   /** Nobody has answered for a good while. I go on looking. */
   slow?(): void;
+  /** Somebody is there, and no line to them comes about. Or it has by now. */
+  stuck?(yes: boolean): void;
   /** The host's connection dropped. They may come back. */
   waiting?(): void;
   /** For whoever hosts: what `resume` takes after a reload. Nothing when there is no match to go back to. */
@@ -160,7 +162,7 @@ const HOLD = 60000;
 const SETTLED = 10000;
 const WHY = {
   lost: 'Could not reach that room. Check the code, or both reload the page.',
-  blocked: 'Your network and your friend\'s do not let you connect. Try another Wi-Fi or a phone hotspot.',
+  blocked: 'Your networks do not let you connect. Try the same Wi-Fi, or one phone\'s hotspot.',
   offline: 'Could not get online. Check your connection.',
   full: 'That room is full. Press Play to open your own.',
   old: 'You and your friend have different versions. Both reload the page.',
@@ -302,7 +304,9 @@ export class Lobby {
     this.proved = '';
     link = this.link = this.join(this.code, this.hosting, {
       joined: (peer) => {
-        if (open()) this.near.add(peer);
+        if (!open()) return;
+        this.near.add(peer);
+        this.unstuck();
       },
       host: (peer) => {
         if (!open()) return;
@@ -359,6 +363,15 @@ export class Lobby {
         if (this.limit(peer).tossed.ok()) this.host?.receive(peer, message);
       },
       failed: (why) => open() && this.failed(why),
+      stuck: () => {
+        // A friend who cannot reach another friend can still play, only not talk with them.
+        if (!open() || this.hostPeer || (!this.hosting && this.found)) return;
+        this.walled = true;
+        this.on.stuck?.(true);
+        clearTimeout(this.wall);
+        // The friend tries again and again. When they have given up, so do these words.
+        this.wall = setTimeout(() => this.unstuck(), 40000) as unknown as number;
+      },
       back: () => {
         if (!open() || !this.cutOff) return;
         this.cutOff = false;
@@ -370,6 +383,16 @@ export class Lobby {
     });
     clearTimeout(this.seeker);
     if (!this.hosting) this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
+  }
+
+  /** Somebody was there, and no line to them came about. */
+  private walled = false;
+  private wall = 0;
+  private unstuck(): void {
+    if (!this.walled || this.closed) return;
+    clearTimeout(this.wall);
+    this.walled = false;
+    this.on.stuck?.(false);
   }
 
   private waited = 0;
@@ -434,7 +457,7 @@ export class Lobby {
         this.on.slow();
         return this.giveUpAfter(PATIENCE, why);
       }
-      if (!this.hostPeer) this.close(why ?? (this.cutOff ? WHY.offline : this.blocked ? WHY.blocked : WHY.lost));
+      if (!this.hostPeer) this.close(why ?? (this.cutOff ? WHY.offline : this.blocked || this.walled ? WHY.blocked : WHY.lost));
     }, ms) as unknown as number;
   }
 
@@ -1452,6 +1475,7 @@ export class Lobby {
     clearTimeout(this.successor);
     clearTimeout(this.keeper);
     clearTimeout(this.begin);
+    clearTimeout(this.wall);
     if (this.hosting) this.on.keep?.(returning ? this.pack() : undefined);
     this.stopAlone();
     if (this.hosting && !returning) for (const peer of this.guests.keys()) this.tell(peer, { t: 'bye' });
