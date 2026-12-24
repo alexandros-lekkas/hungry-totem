@@ -9,7 +9,7 @@ import {
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
 import { PERSON, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
-import { lineHolds, masked } from './gimmick';
+import { HIMSELF, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
@@ -192,6 +192,13 @@ function lob(world: World, p: Player): Offer | undefined {
 
 /** The killer a ghost would shout at. In a borrowed face he is a friend like any other, and under the ground he hears nothing. */
 export const frightens = (world: World, p: Player): Player | undefined => world.players.find((q) => q.role === 'killer' && dist(q, p) < 5 && !masked(q) && !gripped(q));
+
+/** Whom he is closing in on, for the dead: there they are needed. Not while the living could not tell that he is about. */
+export function hunted(world: World): Player | undefined {
+  const killer = world.players.find((q) => q.role === 'killer');
+  if (!killer || killer.guise !== HIMSELF || killer.under > 0 || world.killerWait > 0) return undefined;
+  return nearest(world.players.filter((q) => q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && dist(q, killer) < 25), killer);
+}
 
 /** The loose thing a ghost would throw, or -1. With the killer right there it shouts at him instead. */
 export function hurls(world: World, p: Player): number {

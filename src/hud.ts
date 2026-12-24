@@ -25,7 +25,7 @@ import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
 import { Pose, angleBetween, reach } from './sim/move';
-import { REVIVE, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
+import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -774,11 +774,14 @@ export class Hud {
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
         if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: act('boat')!, ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
+        // The dead are shown whom he is near: there they can do something.
+        const prey = p.status === 'ghost' ? hunted(world) : undefined;
+        if (prey && ownOffer(world, p)?.does !== 'ghost') list.push({ id: `prey${prey.id}`, x: prey.x, y: prey.y + 2.2, z: prey.z, kind: 'prey', html: `${icon(face(prey.look))}<b>${icon(face(this.killer))}</b>` });
         // Down or dead: who is close. Whoever kneels beside me is in the ring already.
         // A ghost who can scare somebody looks at him.
         if (p.status === 'down' || (p.status === 'ghost' && !ownOffer(world, p))) {
           const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
-          for (const q of friends.slice(0, 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
+          for (const q of friends.slice(0, prey ? 0 : 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
         }
         // Just fallen, close by: here it is. In reach the thing has a sign of its own.
         if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
@@ -826,7 +829,7 @@ export class Hud {
         if (dx < 190 - w) dy = Math.min(dy, h - 230);
       }
       // A friend this close is seen without a sign.
-      if (m.kind === 'friend' && !edge && dist(m, p) < 16) {
+      if ((m.kind === 'friend' || m.kind === 'prey') && !edge && dist(m, p) < 16) {
         el.classList.add('off');
         continue;
       }

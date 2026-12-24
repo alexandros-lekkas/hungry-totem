@@ -210,6 +210,9 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #marks .mark.noise.edge em { top: 4px; left: 60px; margin: 0; }
 @keyframes told { from { filter: drop-shadow(0 0 2px #7dff5a55) brightness(0.8); } to { filter: drop-shadow(0 0 9px #7dff5a) brightness(1.35); } }
 #marks .mark.down > i, #marks .mark.noise > i { color: var(--danger); }
+#marks .mark.prey > div { box-shadow: 0 0 0 3px var(--ui-blood), 0 0 0 5.5px var(--ui-edge); }
+#marks .mark.prey > i { color: var(--danger); }
+#marks .mark.prey b { right: -14px; bottom: -11px; width: 30px; height: 30px; padding: 0; }
 #marks .mark.friend > i { color: var(--paper); }
 
 /* Down, ghost and hidden */
