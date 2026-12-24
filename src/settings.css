@@ -65,6 +65,14 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   #settings > .btn.round, #gear { width: 50px; height: 50px; --icon: 25px; }
   #gear { top: calc(var(--t) + 60px); right: var(--r); }
 }
+/* Several microphones are a row more, and the two columns stay two. */
+@media not all and (max-width: 1000px) and (max-aspect-ratio: 11/10) {
+  .sets:has(.mics:not([hidden])) { grid-template-rows: repeat(8, auto); }
+  .sets:has(.mics:not([hidden])) .row { grid-area: 8 / 2; }
+}
+@media (min-height: 561px) and (max-height: 660px) and (min-aspect-ratio: 11/10) { .sets:has(.mics:not([hidden])) .set { min-height: 54px; } }
+/* Low and wide: its name needs the room its label would have. */
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) { .sets .set.mics { margin-left: 24px; } }
 /* Phones on their side, low windows. */
 @media (max-height: 560px) {
   #settings { padding-right: calc(max(12px, env(safe-area-inset-right)) + 62px); }
