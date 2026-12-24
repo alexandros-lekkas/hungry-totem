@@ -77,6 +77,8 @@ interface Pack {
   room?: string;
   /** Everybody looks at the results. */
   over?: boolean;
+  /** Who was let down in the match that is over. */
+  owed?: string[];
 }
 
 export interface LobbyEvents {
@@ -546,7 +548,7 @@ export class Lobby {
       build: BUILD, code: this.code, total: this.total, taught: this.taught, turns: this.turns.saved, places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       ...(game && { match: { id: host!.match, game } }),
-      term: this.term, room: roomSecret(this.code), over, ...(this.shut && { barred: [...this.barred], shut: true }),
+      term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown }), ...(this.shut && { barred: [...this.barred], shut: true }),
     };
     return JSON.stringify(pack);
   }
@@ -566,6 +568,7 @@ export class Lobby {
       this.term = pack.term;
       this.barred = new Set(pack.barred);
       this.shut = pack.shut === true;
+      this.owes = pack.owed ?? [];
       this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
       this.taught = pack.taught && (!!pack.match || !!pack.over);
       // The room goes on, and the next match keeps to whose turn it is.
@@ -937,8 +940,8 @@ export class Lobby {
     const seats: Seat[] = [{ ...this.self, bot: false }];
     const peers = new Map<string, number>();
     // Sold or left behind in the last match: the totem will ask them first. Nobody else is told.
-    const down = this.host?.game.weight.letDown ?? [];
-    const owed = new Set([...this.places].filter(([, seat]) => down.includes(seat)).map(([key]) => key));
+    const owed = new Set(this.letDown);
+    this.owes = [];
     this.places.clear();
     this.late.clear();
     for (const [peer, { member, key }] of this.guests) {
@@ -975,6 +978,13 @@ export class Lobby {
     this.keepUp();
   }
 
+  /** Keys of those who were sold or left behind, from the end of one match to the start of the next. */
+  private owes: string[] = [];
+  private get letDown(): string[] {
+    const down = this.host?.game.weight.letDown;
+    return down ? [...this.places].filter(([, seat]) => down.includes(seat)).map(([key]) => key) : this.owes;
+  }
+
   /** Whose turn as the killer this was, or nobody's. Kept for a host who reloads. */
   private remember(key?: string): void {
     if (!key) return;
@@ -988,6 +998,7 @@ export class Lobby {
 
   /** Back to the waiting room after a match. */
   finish(): void {
+    this.owes = this.letDown;
     this.host?.end();
     this.host = undefined;
     this.reading = false;
