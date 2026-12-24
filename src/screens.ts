@@ -184,10 +184,11 @@ export function showResults(world: World, me: number, seen: Spot[], story?: Endi
   const mine = world.players[me];
   const off = calledOff(world);
   const won = !off && didWin(mine, world.players, rowedOff(world));
-  const away = world.players.filter((p) => p.role === 'survivor' && p.status === 'escaped').length;
+  // Whoever sailed, the traitor too, as on the cards.
+  const away = world.players.filter((p) => p.status === 'escaped').length;
   const title = $('end').querySelector('h2')!;
   title.textContent = off ? 'Called off' : mine.role === 'survivor' ? (won ? 'You got away' : 'You are stuck here')
-    : !away && mine.status === 'escaped' ? 'Only you got away' : !away ? (mine.role === 'killer' ? 'You got them all' : 'Nobody got away') : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
+    : away === 1 && mine.status === 'escaped' ? 'Only you got away' : !away ? (mine.role === 'killer' ? 'You got them all' : 'Nobody got away') : won ? `Only ${['', 'one', 'two', 'three'][away] ?? away} got away` : 'They got away';
   $('end').dataset.won = won ? 'free' : '';
   // Once, and for a moment: who was what. Only the killer and the traitor get a sign.
   const crowd = world.players.length >= 5;

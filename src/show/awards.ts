@@ -122,7 +122,8 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
       // Whoever hangs on his hook was not missed either.
       const missed = swung.filter((k) => !hits.some((h) => h >= k - 6 && h <= k + 12) && !t.hooks.some((h) => Math.abs(h.k - k) < 3));
       const crew = t.people.filter((q) => q.role === 'survivor');
-      const away = crew.filter((q) => q.status[t.over] === 'escaped').length;
+      // Whoever sailed, the traitor too.
+      const away = others.filter((j) => t.people[j].status[t.over] === 'escaped').length;
       if (!away) give('fullhouse', i, 0, 7.5, best(i, ['down', 'hit'], -1, false) ?? scene(middle, [i]));
       const close = missed.filter((k) => others.some((j) => t.people[j].status[k] === 'up' && gap(k, j) < 5));
       const prey = (k: number) => others.filter((j) => t.people[j].status[k] === 'up' && t.people[j].hiding[k] < 0).sort((a, b) => gap(k, a) - gap(k, b))[0] ?? -1;
@@ -138,7 +139,7 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
         const run = longest((k) => awake(k) && q.status[k] === 'up' && q.hiding[k] < 0 && gap(k, j) < 11 && p.speed[k] > 2 && q.speed[k] > 2);
         if (run.long > looks(9)) give('trainer', i, secs(run.long), scale(secs(run.long), 8, 40), best(j, ['escape', 'hidden'], run.mid) ?? scene(run.mid, [j, i]), j);
       });
-      if (away) give('waved', i, away, 1.5 + (away / crew.length) * 6, best(i, ['last', 'escape', 'hidden'], -1, false) ?? lively(i, end - 20));
+      if (away) give('waved', i, away, 1.5 + Math.min(1, away / crew.length) * 6, best(i, ['last', 'escape', 'hidden'], -1, false) ?? lively(i, end - 20));
       give('hike', i, Math.round(walked / 10) * 10, scale(walked, 500, 2200) * 0.6, lively(i, middle));
       continue;
     }
@@ -271,7 +272,7 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
         const first = others.every((o) => t.people[o].status[last] !== 'escaped' || (() => { let m = end - 1; while (m > 0 && Math.hypot(t.people[o].x[m] - BOAT.x, t.people[o].z[m] - BOAT.z) < 9) m--; return m >= j; })());
         if (early < 9) give('late', i, Math.max(1, early), 9 - early * 0.55, best(i, ['last']) ?? scene(j, [i]));
         else if (early > 25 && first) give('packed', i, early, scale(early, 15, 70) * 0.7, lively(i, j));
-        const gone = t.people.filter((q) => q.role === 'survivor' && q.status[last] === 'escaped').length;
+        const gone = t.people.filter((q) => q.status[last] === 'escaped').length;
         if (loyal && gone === 1 && t.people.filter((q) => q.role === 'survivor').length > 2) give('solo', i, 1, 7.5, sails('away', [i]));
       } else if (loyal && t.people.some((q) => q.status[last] === 'escaped')) {
         const d = off(end - 1);
