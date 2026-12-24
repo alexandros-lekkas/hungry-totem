@@ -59,6 +59,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 /* Found once, and lying about somewhere. */
 .slot.dropped > img { opacity: 0.85; }
 .slot > b.lies { background: var(--ui-paper); color: var(--ui-ink); }
+.slot > b.unknown { display: grid; place-items: center; font: 400 25px / 1 var(--ui-cut); }
 .slot > b.who { right: -4px; bottom: -4px; width: 26px; height: 26px; padding: 2px; background: var(--ui-lamp); color: var(--ui-ink); }
 /* The traitor wants it the other way round: out of the boat. */
 [data-role=traitor] #goal { flex-direction: row-reverse; }
@@ -221,6 +222,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .fingers .slot { width: 46px; height: 46px; }
 .fingers .slot > b { width: 18px; height: 18px; padding: 3px; }
 .fingers .slot > b.who { width: 24px; height: 24px; }
+.fingers .slot > b.unknown { font-size: 18px; }
 .fingers .face { width: 34px; height: 34px; padding: 2px; }
 .fingers .face > b { width: 17px; height: 17px; padding: 3px; }
 .fingers [data-role=killer] .face { width: 36px; height: 36px; }

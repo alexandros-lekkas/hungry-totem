@@ -726,7 +726,11 @@ export class Sound {
     if (leaving && this.left - world.sailing > 1 && world.sailing > 0.3 && world.sailing < 3.5) mix.play('horn', { at: BOAT, rate: 0.9 });
     this.left = world.sailing;
     if (this.bowed && mix.now > this.bowed) { this.bowed = 0; this.running?.fade(1, 0.4); }
-    if (!leaving && this.running) this.stopBoat();
+    if (!leaving && this.running) {
+      this.stopBoat();
+      // It was to leave, and one of them did not want it to. First the motor dies; a part taken out has had its tune already.
+      if (world.phase === 'play' && !world.lesson && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT)) this.score.band.sting('betrayed', 1.2);
+    }
 
     // Left alone, the totem talks to itself, which is also how you find it.
     this.mutterIn -= dt;

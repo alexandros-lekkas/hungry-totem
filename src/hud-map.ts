@@ -211,10 +211,12 @@ let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; 
 export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; name: string; must: boolean }[] =>
   world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'padlock' : 'open padlock', must: shut(v) }] : []));
 
+const NOBODY: ReadonlySet<number> = new Set();
+
 /** The small map turns with you, so ahead is up. The big one has north up and names on it. */
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
-  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [],
+  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [], covert: ReadonlySet<number> = NOBODY,
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
@@ -340,7 +342,8 @@ export function drawMap(
     PLACES.filter((p) => p !== DOCK && p !== told && dist(p, me) > 12).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, small || world.bloodMoon ? 3 : 5).forEach((p) => spot(p.name, p.name, p, art));
   }
   for (const q of friends) {
-    const part = world.items[q.carry];
+    // Who robbed the boat is not for the map to tell (taken.ts).
+    const part = covert.has(q.carry) ? undefined : world.items[q.carry];
     if (q.status === 'up') spot(`p${q.id}`, part && isPart(part) ? part.kind : 'friend', q, part && isPart(part) ? goal : big ? 19 : small ? 14 : 18);
     else if (q.status === 'ghost' && me.status === 'ghost') spot(`p${q.id}`, 'ghost', q, big ? 20 : small ? 15 : 18);
   }

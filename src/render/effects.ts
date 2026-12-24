@@ -887,6 +887,11 @@ export class Effects {
   private sailing(world: World): void {
     // Everybody sees the engine turn over, whoever is pulling.
     if (world.engine > this.engine + 1e-4) this.running = 0.5;
+    // It chokes: one black cloud, and then nothing.
+    if (this.engine >= 1 && world.engine < 1 && world.phase === 'play' && !world.lesson) {
+      this.crown(SOOT, 16, ...this.motor(), 1.4, 2.2, 1.6);
+      this.running = 0;
+    }
     this.engine = world.engine;
     this.running -= this.dt;
     const going = world.engine >= 1 && (world.sailing > 0 || world.phase === 'over');

@@ -14,6 +14,7 @@ import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked } from './sim/gimmi
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
+import { Taken } from './taken';
 import { CARD, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
@@ -114,6 +115,12 @@ export class Hud {
   private waited = 0;
   private jokeFrom = 0;
   private parts = new Fallen();
+  private taken = new Taken();
+  /** A theft I could not be told of, because he was after me. */
+  private owed = '';
+  /** The boat was leaving, and until when it says that it is not any more. */
+  private sailed = false;
+  private stoppedUntil = 0;
   private hinted?: Lesson;
   /** Never yet walked or looked round: what a phone shows on both halves of the screen (touch.ts). */
   first = { look: false, move: false };
@@ -212,6 +219,10 @@ export class Hud {
     this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
     this.parts.begin();
+    this.taken.begin();
+    this.owed = '';
+    this.sailed = false;
+    this.stoppedUntil = 0;
     this.lay = 0;
     this.friends = '';
     this.last = this.told = undefined;
@@ -358,6 +369,9 @@ export class Hud {
     else if (this.newsUntil > time && read) this.tipUntil += passed;
     hud.classList.toggle('told', this.newsUntil > time);
     if (opening) this.goalUntil = this.hintRest = time + 6;
+    // What changed in the corner while I ran is still to be seen afterwards.
+    if (chased && this.goalUntil > time) this.goalUntil += passed;
+    if (chased && this.crewUntil > time) this.crewUntil += passed;
     if (time > this.tipUntil) {
       hide($('tip'), true);
       this.told = undefined;
@@ -370,7 +384,12 @@ export class Hud {
     if (time > this.newsUntil || world.sailing > 0) this.set('news', '');
     if (p.status !== this.was) this.turned = time;
     this.was = p.status;
+    if (this.owed && !chased) {
+      if (!this.heard && this.newsUntil <= time && world.items.some((i) => isPart(i) && i.holder !== IN_BOAT && this.owed.includes(i.kind))) this.heard = this.owed;
+      if (this.newsUntil <= time) this.owed = '';
+    }
     if (this.heard) {
+      if (chased && /out of the boat$/.test(this.heard)) this.owed = this.heard;
       // I know that I am back, or awake. Old news is no news: it does not wait for the end of a chase.
       const mine = (this.heard.startsWith(`${this.name} `) && time - this.turned < 1) || (/awake/i.test(this.heard) && (p.role === 'killer' || p.status === 'ghost'));
       // Once the boat runs there is only the boat.
@@ -386,6 +405,7 @@ export class Hud {
 
     this.danger(world, p, dt);
     this.parts.update(world, p, time);
+    this.taken.update(world, p);
     this.goals(world, p, time);
     this.crew(world, p, time);
     this.body(world, p, time, dt);
@@ -403,7 +423,7 @@ export class Hud {
     hide($('atlas'), !big);
     hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
-    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()]);
+    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()], this.taken.secret);
   }
 
   /** Only what moves with the picture: the signs over places and people. */
@@ -459,7 +479,7 @@ export class Hud {
     const slot = (i: Item) => {
       const holder = p.role === 'killer' ? undefined : world.players[i.holder];
       const state = i.holder === IN_BOAT ? 'fitted' : holder ? 'carried' : p.role !== 'killer' && this.parts.handled.has(i.id) && i.lost <= 0 ? 'dropped' : 'missing';
-      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : state === 'dropped' ? `<b class="lies">${icon('drop')}</b>` : '';
+      const badge = i.holder === IN_BOAT ? `<b>${icon('tick')}</b>` : this.taken.secret.has(i.id) ? '<b class="who unknown">?</b>' : holder ? `<b class="who">${holder === p ? icon('take') : icon(face(holder.look))}</b>` : state === 'dropped' ? `<b class="lies">${icon('drop')}</b>` : '';
       return `<div class="slot ${state}" role="img" aria-label="${safe(i.kind)}: ${state}">${icon(state === 'missing' ? `no ${i.kind}` : i.kind)}${badge}</div>`;
     };
     if (this.set('goal', parts.map(slot).join('')) && (p.role !== 'killer' || time - this.playFrom > 1)) this.goalUntil = Math.max(this.goalUntil, time + 7);
@@ -621,6 +641,12 @@ export class Hud {
     const ring = (inside: string, share: number, kind = '') => `<div class="ring ${kind}" style="--full:${Math.round(clamp(share, 0, 1) * 100)}%"><span>${inside}</span></div>`;
     let html = '';
     let kind = '';
+    if (this.sailed && world.sailing <= 0 && world.phase === 'play' && !world.lesson) {
+      this.stoppedUntil = time + 6;
+      this.wait = 0;
+      this.left = 1;
+    }
+    this.sailed = world.sailing > 0;
     if (p.status !== 'ghost') this.ghostFrom = time;
     if (world.phase !== 'play') html = '';
     else if (p.role === 'killer' && world.killerWait > 0) {
@@ -642,6 +668,10 @@ export class Hud {
       kind = 'ghost';
       // The dead come back when the moon turns red.
       html = `<div class="back"><i>${icon(face(p.look))}</i><b>${icon('moon')}</b></div>`;
+    } else if (time < this.stoppedUntil) {
+      // Its ring would only be gone, as if it had left.
+      kind = 'stopped';
+      html = icon('noseat');
     } else if (time < this.bannerUntil) {
       kind = 'moon';
       html = icon('moon');
