@@ -135,7 +135,7 @@ const SHOVED = 5;
 export type SoundName =
   | 'hit' | 'swing' | 'throw' | 'thud' | 'eat' | 'yell' | 'pickup' | 'install'
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
-  | 'rattle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
+  | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
   | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';

@@ -391,7 +391,7 @@ export class Effects {
     }
     else if (e.name === 'yell') this.scream(world);
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
-    else if (e.name === 'hide') this.rustle(e.x, e.z);
+    else if (e.name === 'hide' || e.name === 'rustle') this.rustle(e.x, e.z);
     else if (e.name === 'cough') this.crown(STEAM, 2, e.x, y + 0.9, e.z, 0.5, 0.3, 0.7, -1e3, 0.3);
     else if (e.name === 'fit') {
       // It shakes the whole bush, and one sees how far it goes out: ring after ring, with the coughs.

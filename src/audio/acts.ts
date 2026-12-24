@@ -106,6 +106,12 @@ export const ACTS: Record<string, Recipe> = {
     for (let i = 0; i < 7; i++) mix(x, strike(jitter(rng, higher(TIN, 0.55)), 0.2, 0.0004), 0.16 + i * 0.08 + rng() * 0.03, 0.2 * (1 - i / 8));
     return x;
   } },
+  // The same iron with nobody in it: a stick, a dull clack, and the chain drops.
+  sprung: { lufs: -25, takes: 2, near: 4, far: 26, make: (rng) => {
+    const x = blend(0.8, [strike(jitter(rng, higher(CAN, 0.95, 0.5)), 0.3, 0.0008), 0, 0.8], [strike(jitter(rng, LOG, 0.1), 0.15, 0.0006), 0, 0.7], [thump(150, 80, 0.08), 0, 0.4]);
+    for (let i = 0; i < 4; i++) mix(x, strike(jitter(rng, higher(TIN, 0.55)), 0.15, 0.0005), 0.16 + i * 0.07 + rng() * 0.03, 0.22 * (1 - i / 5));
+    return x;
+  } },
   hook: { lufs: -15, takes: 2, near: 6, far: 60, make: (rng) => {
     // The rope runs out through a hand, the hook lands and sings, and the rope falls in the grass.
     const x = blank(1.5);

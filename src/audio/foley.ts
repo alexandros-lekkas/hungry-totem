@@ -26,6 +26,8 @@ interface Track {
   airTime: number;
   pose: number;
   limp: boolean;
+  /** Seconds left in a snare. */
+  snared: number;
   /** On his knee from a musket ball. */
   shot: boolean;
   windup: number;
@@ -215,7 +217,7 @@ export class Foley {
     const was = this.people[i];
     const now: Track = {
       killer,
-      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0, shot: killer && p.limp <= 0 && p.stun > 2,
+      x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0, snared: p.snared, shot: killer && p.limp <= 0 && p.stun > 2,
       windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
       fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
     };
@@ -243,6 +245,9 @@ export class Foley {
     this.water(p, now, dt, moved, killer, loud, spot);
     if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
     this.mend(p, now, world, dt, spot, mine);
+    // The jaws, louder than anything about a snare that is only undone. Then the chain, at every tug.
+    if (p.snared > 0 && was.snared <= 0) { mix.play('snap', spot); mix.duck(mine ? 0.2 : 0.35, 0.3); }
+    else if (p.snared > 0 && was.snared - p.snared > 0.2) mix.play('chain', { ...spot, gain: mine ? 1.6 : 2.2, rate: 1.15 + Math.random() * 0.2 });
     // A borrowed face comes with a lamp that nobody lit.
     if (p.lantern !== was.lantern && killer === was.killer) mix.play(p.lantern ? 'lamp-on' : 'lamp-off', { ...spot, gain: loud });
     if (p.windup > 0 && was.windup <= 0) {

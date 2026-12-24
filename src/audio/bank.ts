@@ -400,6 +400,20 @@ export const BANK: Record<string, Recipe> = {
     mix(x, horn(0.8), 1.4, 0.32);
     return x;
   } },
+  // Somebody had it stopped: it loses its beat, coughs three times, bangs once, and there is only the water.
+  stall: { lufs: -17, near: 12, far: 200, make: (rng) => {
+    const x = blank(3);
+    let gap = 0.052;
+    for (let t = 0; t < 0.95; t += gap * between(rng, 0.85, 1.2), gap *= 1.13) mix(x, firing(rng, 0.12), t, 1 - 0.35 * t);
+    for (const [t, g] of [[1.12, 0.8], [1.48, 0.65], [1.95, 0.5]]) {
+      mix(x, firing(rng, 0.2), t, g);
+      mix(x, level(shape(filter(hiss(0.22, rng), 'band', line([0, 1700], [0.22, 420]), 1), swell(0.03, 0.22, 1.2))), t + 0.04, 0.35 * g);
+    }
+    mix(x, level(drive(filter(x.slice(), 'band', 1100, 0.7), 4)), 0, 0.8);
+    mix(x, thump(120, 42, 0.35, 0.04), 2.24, 1.1);
+    mix(x, level(puff(rng, 400, 3200, 0.001, 0.13)), 2.24, 0.9);
+    return mix(x, level(shape(filter(pink(0.6, rng), 'low', line([0, 900], [0.6, 200])), swell(0.04, 0.6, 1.4))), 2.3, 0.3);
+  } },
   horn: { lufs: -18, near: 12, far: 200, make: () => blend(1.5, [horn(0.4)], [horn(0.8), 0.6]) },
   running: { lufs: -27, near: 11, far: 200, loop: true, dull: true, make: (rng) => {
     const x = blank(2.4);

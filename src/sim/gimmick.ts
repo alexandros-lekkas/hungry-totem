@@ -70,7 +70,7 @@ export class Gimmick {
   private free = 0;
 
   /** After prowl.ts has set his pace. Gives back a sound he makes, if any. */
-  step(w: World, p: Player, dt: number): 'squeak' | 'hide' | 'poof' | undefined {
+  step(w: World, p: Player, dt: number): 'squeak' | 'rustle' | 'poof' | undefined {
     if (waking(w) || p.status !== 'up') return void (p.guise = HIMSELF);
     // On his knee after a musket shot nobody keeps up a trick.
     const busy = p.windup > 0 || p.limp > 0 || p.stun > 1;
@@ -106,7 +106,7 @@ export class Gimmick {
     this.still = calm && lush(p) && !w.players.some((q) => q !== p && q.lantern && q.status === 'up' && q.hiding < 0 && dist(p, q) < FOUND && clearLine(q, p)) ? this.still + dt : 0;
     const was = p.guise;
     p.guise = this.still > SETTLE ? UNSEEN : HIMSELF;
-    return was !== p.guise ? 'hide' : undefined;
+    return was !== p.guise ? 'rustle' : undefined;
   }
 
   /** The Clown puts on the face of whoever is furthest from the one he is after. */

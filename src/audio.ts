@@ -327,10 +327,10 @@ export class Sound {
     else if (e.type === 'tip') e.by ? this.mix?.play('note') : void this.speak(e.text, e.mood);
     else if (e.type === 'news') {
       const me = this.world?.players[this.me];
-      // The moon has a gong of its own.
+      // The moon has a gong of its own, and so has he when he is let loose.
       const names = this.world?.players.map((p) => p.name) ?? [];
       const said = unnamed(e.text, names);
-      if (/moon/i.test(said)) return;
+      if (/moon|is awake/i.test(said)) return;
       // What happened to you has its own tune, and so has a part that goes in beside you.
       if (me && (e.text.startsWith(`${me.name} `) || /fitted|ready|took|caught/.test(said))) return;
       this.mix?.play(tidings(said), { bus: 'ui', gain: 0.6 });
@@ -450,11 +450,13 @@ export class Sound {
     }
     if (TWISTS[rare]) { mix.play(TWISTS[rare], { at, rate: rare === 'plane' ? 1 : rate }); return; }
     // Big moments get a hole cut for them.
-    const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, snap: 0.3, down: 0.6 }[name as string];
+    const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, down: 0.6 }[name as string];
     if (big && dist(me, e) < 22) mix.duck(mine ? 0.2 : 0.35, mine && name === 'hit' ? 0.6 : big);
     if (name === 'hit' && dist(me, e) < 8 && this.foley.blow) mix.duck(0.2, 0.6);
     switch (name) {
       case 'hit':
+        // Nobody was in its way, and nobody struck it: the boar has run into something that does not give.
+        if (twist?.name === 'beast' && dist(who, e) > 1.2 && !(killer && this.foley.blow && dist(killer, e) < 4.5) && mix.play('beast-crash', { at, rate })) break;
         this.foley.landed();
         // When he is the one who is hit, it was not his own weapon.
         if (killer && who !== killer && dist(killer, e) < 4.5 && this.foley.blow) {
@@ -473,6 +475,10 @@ export class Sound {
         if (who.role === 'killer') mix.play('swing', { ...spot, wait: 0.12 });
         else mix.play('swish', spot);
         break;
+      // Its jaws are shut or opened by hand. Whoever steps into it is seen to be caught, and that is heard in foley.ts.
+      case 'snap': mix.play('sprung', spot); break;
+      // He settles among the leaves, or steps out of them. Nothing is searched and nothing torn.
+      case 'rustle': mix.play('hide-bush', mine ? { ...spot, gain: 0.6 } : { at }); break;
       case 'thud': {
         const o = world.props.reduce((a, b) => (dist(b, e) < dist(a, e) ? b : a), world.props[0]);
         mix.play(o?.kind === 'powderkeg' ? 'keg' : o?.kind ?? 'crate', { at, rate });
@@ -544,9 +550,13 @@ export class Sound {
         if (mine && this.score.danger < 0.4 && mix.now - this.fedAt > 25) { this.fedAt = mix.now; this.score.band.sting('fed'); }
         break;
       case 'moon': this.moonIn = 0.12; this.score.band.sting('moon', 2.3); break;
-      case 'rise': mix.play('rise', mine ? { bus: 'music' } : { at }); break;
+      // Whoever comes back from the dead has just been told to stand up as well.
+      case 'rise': mix.hush(/^revive$/, 0); mix.play('rise', mine ? { bus: 'music' } : { at }); break;
       // One can still hope that nobody heard.
-      case 'cough': mix.play('cough', { ...spot, gain: 0.55 }); break;
+      case 'cough':
+        // At the boat it is the motor that coughs: the totem has stopped it.
+        if (dist(BOAT, e) < 0.5) { this.running?.fade(0.1, 0.1); mix.duck(0.3, 1.6); mix.play('stall', { at: BOAT }); break; }
+        mix.play('cough', { ...spot, gain: 0.55 }); break;
       default: mix.play(name, ['punch', 'grab', 'throw', 'fit', 'boo'].includes(name) ? spot : { at });
     }
   }

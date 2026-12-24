@@ -230,6 +230,18 @@ export const NIGHTS: Record<string, Recipe> = {
     mix(x, voiced({ rng, seconds: 1.9, size: 0.72, breath: 0.5, rough: 1, pitch: (t) => pitch(t) * 1.51, mouth, loud }), 0, 0.5);
     return drive(level(x), 1.8);
   } },
+  // Head first into a rock or a trunk at full speed. It shakes, something splits, and it has to think about that.
+  'beast-crash': { lufs: -14, takes: 2, near: 12, far: 110, make: (rng) => {
+    const x = blank(2.1);
+    mix(x, thump(105, 34, 0.5, 0.05), 0, 0.9);
+    mix(x, level(puff(rng, 300, 3000, 0.001, 0.14)), 0, 1);
+    mix(x, strike(jitter(rng, higher(CRATE, 0.8, 1.6)), 0.5, 0.0008), 0, 1.1);
+    for (const t of [0.05, 0.12, 0.23]) mix(x, level(puff(rng, 1200, 4600, 0.0004, 0.02)), t, 0.7);
+    mix(x, level(leaves(rng, 1, 3)), 0.12, 0.6);
+    // What air it had goes out through the snout.
+    mix(x, voiced({ rng, seconds: 0.9, size: 0.5, breath: 0.6, rough: 1, pitch: line([0, 82], [0.25, 64], [0.9, 38]), mouth: [[0, 'a'], [0.4, 'o'], [0.9, 'm']], loud: swell(0.12, 0.9, 1.1) }), 0.55, 0.9);
+    return drive(level(x), 1.6);
+  } },
   'beast-chew': { lufs: -23, takes: 2, near: 6, far: 45, make: (rng) => {
     const x = blank(1.5);
     for (let i = 0; i < 4; i++) { mix(x, level(shape(filter(pink(0.2, rng), 'band', line([0, 380], [0.2, 800]), 1.6), swell(0.08, 0.2))), i * 0.34, 0.8); mix(x, strike(jitter(rng, [[260, 1, 0.06], [610, 0.6, 0.04], [1200, 0.4, 0.03]]), 0.12, 0.001), i * 0.34 + 0.1, 0.7); }
