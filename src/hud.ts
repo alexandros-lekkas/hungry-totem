@@ -7,7 +7,7 @@ import { face, fetchIcons, icon } from './hud-icons';
 import { drawMap, paintIsland, placeIcon } from './hud-map';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
-  type GameEvent, type Item, type KillerLook, type Player, type World,
+  type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
 } from './sim/game';
 import { type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked } from './sim/gimmick';
@@ -57,7 +57,7 @@ interface Mark extends Vec2 {
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
-const CALLS: Record<string, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', cough: 'noise' };
+const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', cough: 'noise', blast: 'spark' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
@@ -76,7 +76,7 @@ export class Hud {
 
   private island?: HTMLCanvasElement;
   private painter?: ReturnType<typeof paintIsland>;
-  private pings: { n: number; x: number; z: number; until: number; why: string }[] = [];
+  private pings: { n: number; x: number; z: number; until: number; why: PingWhy }[] = [];
   /** The first place of this match that the totem told: there it shows whose eye that is. */
   private firstEye = 0;
   private marks = new Map<string, HTMLElement>();
