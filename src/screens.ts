@@ -139,9 +139,9 @@ function wearFace(on: HTMLElement, killer: string): void {
 }
 
 /** Everyone in the room. Empty places are the logs round the fire. Over your own head hangs the sign you can write on (#self) instead. */
-export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = []): void {
-  // No empty rings: to a guest they say "nothing chosen yet", and there is nothing to choose.
-  const face = (i: number) => faces[i] || '';
+export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = [], picks = false): void {
+  // Whoever may pick the killer has an empty ring on every other name; to a guest it would say "nothing chosen yet".
+  const face = (i: number) => faces[i] || (picks ? 'none' : '');
   wearFace($('self').querySelector('label')!, face(me));
   const rows = [...$('members').children] as HTMLElement[];
   list.forEach((m, i) => {

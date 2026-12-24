@@ -24,6 +24,9 @@ import { nth, plain } from '../safe';
 import { Parts, cut, type Part } from './parts';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
 
+/** Picked as the killer: a computer player, whichever. */
+export const COMPUTER = -1;
+
 export interface Member {
   name: string;
   look: number;
@@ -644,6 +647,8 @@ export class Lobby {
     if (gone && performance.now() - (this.came.get(gone.key) ?? -SETTLED) >= SETTLED) this.hold(gone.key);
     else if (gone) this.free(gone.key);
     this.host?.drop(peer);
+    // Whoever goes takes it along.
+    if (gone && this.wish?.key === gone.key) this.wish = undefined;
     if (this.guests.delete(peer)) this.announce();
   }
 
@@ -1020,6 +1025,7 @@ export class Lobby {
   /** `told`: a guest says so, and has already left me for them. */
   private stepAside(told = false): void {
     const pack = this.packed();
+    this.wish = undefined;
     this.reading = false;
     this.guests.clear();
     this.limits.clear();
@@ -1203,6 +1209,24 @@ export class Lobby {
     return teach && !this.taught ? [NIGHT_MAP, NIGHT_SIZE] : [this.map, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
   }
 
+  /** Who is to be the killer of the next match, by key; without one a computer player. It stays in this page: not in a message, nor in what is sealed for the next host. */
+  private wish?: { key?: string };
+  /** Whether there will be such a one in the next match: `who` in the list of members, or COMPUTER. */
+  fits(who: number): boolean {
+    return who === COMPUTER ? this.guests.size + 1 < (this.plan?.[0] ?? this.total) : who >= 0 && who <= this.guests.size;
+  }
+  /** Nobody: then it goes by turns. */
+  get picked(): number | undefined {
+    if (!this.wish) return undefined;
+    const { key } = this.wish;
+    const who = key === undefined ? COMPUTER : this.keys.indexOf(key);
+    return this.fits(who) && (key === undefined || who >= 0) ? who : undefined;
+  }
+  /** The host's word for one match. Guests are not told, and hear nothing at that moment either. */
+  pick(who?: number): void {
+    if (this.hosting) this.wish = who === undefined || !this.fits(who) ? undefined : { key: this.keys[who] };
+  }
+
   /** `teach`: before its first match a room plays the first night together, and goes from there straight into the match. */
   start(totalSeats: number, teach = false): void {
     // The button is still there while I look whether a friend hosts by now.
@@ -1211,6 +1235,7 @@ export class Lobby {
     this.taught ||= night;
     this.reading = false;
     this.reckon();
+    const { picked } = this;
     const seats: Seat[] = [{ ...this.self, bot: false }];
     const peers = new Map<string, number>();
     // Sold or left behind in the last match: the totem will ask them first. Nobody else is told.
@@ -1242,11 +1267,18 @@ export class Lobby {
       for (const { member } of this.guests.values()) lessNew(member);
       this.learnt = new Map([...this.guests.values()].map(({ key, member: { fresh, quiet } }) => [key, { fresh, quiet }]));
     }
+    const all = night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats);
+    if (!night) {
+      const bots = all.filter((s) => s.bot);
+      const killer = picked === COMPUTER ? bots[Math.floor(chance() * bots.length)] : picked === undefined ? undefined : all[picked];
+      if (killer) killer.wants = 'killer';
+      this.wish = undefined;
+    }
     const [seed] = crypto.getRandomValues(new Uint32Array(1));
     if (!night) this.isle = this.islandNext(map);
     this.shelve(`deck ${this.code}`, this.deck.saved);
     this.host?.end();
-    const host: HostSession = (this.host = new HostSession(night ? nightSeats(seats, true) : fillWithBots(seats, totalSeats), peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
+    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), night ? NIGHT_MAP : map, (info) => this.spread(host, info), chance, night ? NIGHT_SIZE : undefined, undefined, twist));
     host.kegs(kegs);
     if (!night) this.had(host.match);
     // New dice for the match itself: nothing done here says who anybody will be.

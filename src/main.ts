@@ -38,6 +38,7 @@ import { Pace } from './pace';
 import { NIGHT_MAP, NIGHT_SIZE, nightSeats } from './sim/firstnight';
 import { Tutorial } from './tutorial';
 import { Naming } from './naming';
+import { Picking } from './pick';
 import { padMenu } from './padmenu';
 import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
@@ -712,7 +713,7 @@ function wear(next: number): void {
 }
 /** Everybody round the fire. */
 function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
-  fillRoom(list, lobby?.me ?? 0, lobby?.faces);
+  fillRoom(list, lobby?.me ?? 0, lobby?.faces, lobby?.hosting);
   stage.setFriends(list);
 }
 document.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => {
@@ -795,6 +796,7 @@ function askName(): void {
 
 slots($('tiles'));
 const codeTiles = slots($('code'));
+const picking = new Picking(() => lobby);
 let entering = 0;
 const comeback = new Comeback($('rejoin'), $('host'), member, (code) => void openRoom(code, false));
 async function openRoom(code: string, made: boolean): Promise<void> {
@@ -818,6 +820,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   gather();
   $('start').hidden = !hosting;
   fillBots(hosting ? 1 : SEATS);
+  picking.show();
   $('wait').textContent = hosting ? '' : 'Finding your friend';
   $('wait').classList.toggle('busy', !hosting);
   history.replaceState(history.state, '', `#${code}`);
@@ -837,6 +840,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (!mine) forgetRoom(code, key);
       $('start').hidden = !mine;
       if (mine) $('wait').textContent = '';
+      picking.show();
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
     members(list, running, called = false) {
@@ -846,6 +850,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
       fillBots(running ? SEATS : list.length);
+      picking.show();
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
       $('wait').classList.toggle('busy', !hosting && called);
