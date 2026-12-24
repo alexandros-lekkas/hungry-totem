@@ -235,9 +235,11 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
 
   // --- Go ---
   const { x: fromX, z: fromZ } = p;
+  const came = hypot(p.vx, p.vz);
   const wall = travel(p, go);
   if (wall && free && wants && !flat && !swimming) {
     const moved = hypot(p.x - fromX, p.z - fromZ);
+    if (p.grounded) graze(p, wall, go, came);
     meetWall(p, wall, go, top, moved < top * 0.3 * dt);
   }
 
@@ -363,6 +365,25 @@ function tire(p: Mover, sprinting: boolean, dt: number): void {
   else if (p.stamina > 25) p.tired = false;
 }
 
+/** Running past a trunk, a post or the end of a wall takes no more than a little speed: you go round it. Along a wall it does. */
+function graze(p: Mover, wall: Vec2, { dx, dz, radius, height }: Go, came: number): void {
+  const into = -(dx * wall.x + dz * wall.z);
+  const v = hypot(p.vx, p.vz);
+  // Not so fast to the side that you shoot past the doorway.
+  const keep = Math.min(came * 0.95, 4.5 / into);
+  if (into < 0.2 || v < 0.3 || v >= keep) return;
+  // It fades in, so that a rounding error on the way to a guest stays a small one.
+  const go = v + (keep - v) * clamp((came - 2.5) / 1.5, 0, 1) * clamp((0.99 - into) / 0.03, 0, 1);
+  const [x, z] = [p.vx / v, p.vz / v];
+  for (const d of [0.3, 0.6, 0.9, 1.2]) {
+    if (!open(p, p.x + x * d, p.z + z * d, radius, height)) return;
+    if (!open(p, p.x + x * d - wall.x * 0.3, p.z + z * d - wall.z * 0.3, radius, height)) continue;
+    p.vx = x * go;
+    p.vz = z * go;
+    return;
+  }
+}
+
 /** Pressing against something: climb it, step over it, or slip past its edge. */
 function meetWall(p: Mover, wall: Vec2, go: Go, top: number, wedged: boolean): void {
   const { dx, dz, radius, height } = go;
@@ -442,6 +463,11 @@ function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: numbe
   if (roofAt(x, z, top + 0.05, radius) < top + (p.role === 'killer' ? 2.6 : LOW + 0.05)) return false;
   p.ledge = top;
   p.yaw = atan2(-wall.x, -wall.z);
+  // A stump or the edge of a deck hardly slows a runner: the first bit is one step up, as on stairs.
+  if (p.grounded && up === VAULT) {
+    p.y = Math.min(top - 0.05, p.y + 0.35);
+    p.grounded = false;
+  }
   p.vx = p.vz = p.vy = 0;
   setPose(p, Pose.climb);
   return true;
@@ -473,7 +499,7 @@ function slip(p: Mover, wall: Vec2, { dx, dz, radius, height }: Go, top: number)
     const z = p.z + right.z * d;
     if (!open(p, x, z, radius, height) || !open(p, x - wall.x * 0.4, z - wall.z * 0.4, radius, height)) continue;
     const side = Math.sign(d);
-    const add = side * Math.max(side * v, Math.min(top * 0.6, 3)) - v;
+    const add = side * Math.max(side * v, Math.min(top * 0.6, 4.2)) - v;
     p.vx += right.x * add;
     p.vz += right.z * add;
     return;
