@@ -53,9 +53,10 @@ const gone = (p: Body) => p.status === 'ghost' || p.status === 'escaped';
  */
 export function hears(listener: number, speaker: number, world?: Place): 'no' | 'plain' | 'placed' {
   if (!world) return listener < 0 && speaker < 0 ? 'plain' : 'no';
+  // Also a friend who came only now and never had a place in it.
+  if (world.phase === 'over') return 'plain';
   const [to, from] = [world.players[listener], world.players[speaker]];
   if (!to || !from) return 'no';
-  if (world.phase === 'over') return 'plain';
   // Those who are out of the match talk among themselves. They may listen to the living, but not warn them.
   if (gone(from)) return gone(to) ? 'plain' : 'no';
   return early(world) ? 'plain' : 'placed';
