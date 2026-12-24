@@ -35,7 +35,7 @@ const LEVELS: Record<Level, Settings> = {
 };
 /** Phones have small sharp screens, and always draw the simple version. */
 const PHONES: Record<Level, Settings> = {
-  high: { sharp: 1.5, size: 1, pixels: 1.2, samples: 0, fine: false, shadow: 1024, every: 1, grass: 1, reach: 1 },
+  high: { sharp: 1.5, size: 1, pixels: 1.2, samples: 0, fine: false, shadow: 1024, every: 2, grass: 1, reach: 1 },
   medium: { sharp: 1.25, size: 1, pixels: 0.65, samples: 0, fine: false, shadow: 1024, every: 2, grass: 0.8, reach: 0.85 },
   low: { sharp: 1, size: 1, pixels: 0.42, samples: 0, fine: false, shadow: 768, every: 3, grass: 0.6, reach: 0.7 },
 };
