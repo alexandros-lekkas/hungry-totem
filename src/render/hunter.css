@@ -80,3 +80,7 @@
 #prowl .tell .not::after { content: ''; position: absolute; left: 0; width: 100%; top: calc(50% - 4px); height: 8px; border-radius: 4px; rotate: -45deg; background: #e23a26; box-shadow: 0 0 0 2.5px #2c0303; }
 @media (max-width: 700px), (max-height: 500px) { #prowl .tell .not { width: 56px; height: 56px; } #prowl .tell .not::after { height: 6px; top: calc(50% - 3px); } }
 @keyframes prowl-cross { 0%, 62%, 100% { transform: none; } 68%, 80% { transform: rotate(-7deg); } 74%, 86% { transform: rotate(7deg); } }
+/* Phones: upright above the trick button, on its side between the thumbs and not where he aims. */
+@media (orientation: portrait) and (max-width: 500px) { .fingers #prowl > .hark { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 178px); } }
+@media (orientation: landscape) and (max-height: 460px) { .fingers #prowl > .hark { bottom: max(18px, env(safe-area-inset-bottom) + 6px); } }
+.mapped #prowl > .hark { visibility: hidden; }
