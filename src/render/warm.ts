@@ -118,7 +118,8 @@ function shadowOf(o: Drawn, m: THREE.Material): THREE.Material {
   if (o.customDepthMaterial) return o.customDepthMaterial;
   const { map, alphaMap, alphaTest } = m as THREE.MeshStandardMaterial;
   const side = m.shadowSide ?? SHADOW_SIDE[m.side];
-  const key = `${side} ${alphaTest} ${map?.uuid} ${alphaMap?.uuid}`;
+  // Not which picture: every match paints new drums and plates, and each would stay here for good. Their shader is the same.
+  const key = `${side} ${alphaTest} ${map?.channel} ${alphaMap?.channel}`;
   let depth = depths.get(key);
   if (!depth) depths.set(key, (depth = Object.assign(new THREE.MeshDepthMaterial(), { side, alphaTest, map: map ?? null, alphaMap: alphaMap ?? null })));
   return depth;
