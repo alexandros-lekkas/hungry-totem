@@ -264,6 +264,8 @@ class Cage {
   private paint?: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; pen: Pen; map: THREE.CanvasTexture };
   private hint?: THREE.Mesh;
   private peek?: THREE.Mesh;
+  /** Under every cover alike the ends of a brush show, so that somebody lifts it. Which one is right they do not say. */
+  private ends: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>[] = [];
   private planks: THREE.Mesh[] = [];
   private arrows: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>[] = [];
   private chosen: { value: number }[] = [];
@@ -390,6 +392,19 @@ class Cage {
     }
     this.peek = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshStandardMaterial({ color: PALE, map: new THREE.CanvasTexture(run.canvas), transparent: true, depthWrite: false, roughness: 1, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.wall.add(this.peek);
+    COVERS.forEach((o, k) => {
+      const flat = o.is === 'mat';
+      const map = (this.peek!.material as THREE.MeshStandardMaterial).map;
+      const end = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshStandardMaterial({ color: PALE, map, transparent: true, depthWrite: false, roughness: 1, opacity: 0.75, emissive: PALE, emissiveMap: map, emissiveIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -2 }));
+      end.position.set(SPAN / 2 - 0.06, flat ? 0 : -TALL / 2 - 0.02, flat ? TALL / 2 + 0.02 : 0.03);
+      if (flat) end.rotation.x = -Math.PI / 2;
+      const at = new THREE.Group();
+      at.position.set(o.x, flat ? 0.012 : o.y, o.z);
+      at.rotation.y = o.out;
+      at.add(end);
+      this.stand(l.covers[k]).add(at);
+      this.ends[k] = end;
+    });
     // A few pale fingermarks beside the right one, for whoever holds the light close.
     const spots = sheet(96, 96);
     spots.fillStyle = '#fff';
@@ -610,6 +625,9 @@ class Cage {
     if (!this.slides) COVERS.forEach((o, k) => {
       const cover = this.covers[k];
       const gone = v.off[k] ? ease((now - v.off[k]) / 0.55) : 0;
+      const end = this.ends[k];
+      end.material.opacity = 0.75 * (1 - gone);
+      end.visible = gone < 1;
       const is = coverOf(v, k);
       if (is === 'cloth') {
         // Off its nails: it slides down the wall and lies there.

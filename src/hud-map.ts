@@ -3,7 +3,8 @@ import { mapSign, signAt } from './map-icons';
 import { FINE, colourPaper, type Ground } from './paper';
 import { spotOf } from './sim/twists/rowboat';
 import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
-import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, PLACES, ROADS, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
+import { shut } from './sim/vaults';
+import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, LOCKS, PLACES, ROADS, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
 
 /** How far the small map shows, in metres. */
 const NEAR = 90;
@@ -206,6 +207,10 @@ let turnNo = 0;
 /** The big map without anything that moves. */
 let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; taken: Box[]; spots: Map<string, Box> } | undefined;
 
+/** The locked house, from the totem's first line on, the same for everybody: it asks nobody who they are. */
+export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; name: string; must: boolean }[] =>
+  world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'padlock' : 'open padlock', must: shut(v) }] : []));
+
 /** The small map turns with you, so ahead is up. The big one has north up and names on it. */
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
@@ -320,6 +325,7 @@ export function drawMap(
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
   for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
   if (!big) spot('boat', 'boat', BOAT, goal, true);
+  lockSigns(world).forEach((l, i) => spot(`lock${i}`, l.name, l.at, goal, l.must));
   // What I saw fall is remembered, on the big map only.
   if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
   if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
