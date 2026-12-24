@@ -299,15 +299,16 @@ export class Post {
   /** The shape of the ground, for mist to lie on. */
   build(): void {
     const u = this.airPass.uniforms;
-    (u.bed.value as THREE.Texture | null)?.dispose();
+    this.bed?.dispose();
     const bed = mistBed(HEIGHTS, GRID);
     // The real ground first, then the ground as the mist knows it.
     const map = new THREE.DataTexture(Uint16Array.from({ length: GRID * GRID * 2 }, (_, i) => THREE.DataUtils.toHalfFloat((i % 2 ? bed : HEIGHTS)[i >> 1])), GRID, GRID, THREE.RGFormat, THREE.HalfFloatType);
     map.minFilter = map.magFilter = THREE.LinearFilter;
     map.needsUpdate = true;
-    u.bed.value = map;
+    this.bed = map;
     u.edge.value = EDGE;
   }
+  private bed: THREE.Texture | null = null;
 
   private run(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, wipe = true): void {
     this.quad.material = material;
@@ -328,7 +329,7 @@ export class Post {
     await Promise.all(jobs);
   }
 
-  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; part?: THREE.Vector4; walls?: readonly Plane[] }): void {
+  draw(camera: THREE.PerspectiveCamera, light: THREE.DirectionalLight, glows: Glow[], o: { mist: THREE.Color; time: number; red: number; dread: number; ghost?: number; hunter: THREE.Vector4; fine: boolean; camp?: boolean; part?: THREE.Vector4; walls?: readonly Plane[] }): void {
     const u = this.airPass.uniforms;
     const map = light.shadow.map?.depthTexture;
     if (!map) return;
@@ -347,6 +348,7 @@ export class Post {
     u.clip.value.set(camera.near, camera.far);
     u.size.value.set(this.air.width, this.air.height);
     u.spread.value = 0.5 / Math.tan((camera.fov * Math.PI) / 360);
+    u.bed.value = o.camp ? null : this.bed;
     u.time.value = o.time;
     u.fine.value = o.fine ? 1 : 0;
     u.mist.value.copy(o.mist);

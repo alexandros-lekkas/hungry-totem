@@ -1329,7 +1329,8 @@ export class Stage {
       const mist = new THREE.Vector4(h?.p.x ?? 0, 0.2, h?.p.z ?? 0, h?.person.root.visible ? 1 : 0);
       renderer.setRenderTarget(post.scene);
       renderer.render(scene, camera);
-      post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: 0, dread: 0, hunter: mist, fine: quality.now.fine, part: this.part });
+      // The camp is no part of the island, whose map would call it sea and leave out the soft shade.
+      post.draw(camera, this.moon, this.glare, { mist: this.fog.color, time, red: 0, dread: 0, hunter: mist, fine: quality.now.fine, camp: !this.water.root.visible, part: this.part });
     }
     renderer.shadowMap.autoUpdate = true;
     renderer.toneMappingExposure = this.exposure;
