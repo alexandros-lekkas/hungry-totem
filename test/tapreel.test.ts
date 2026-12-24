@@ -7,12 +7,12 @@ vi.mock('../src/reel/signs', () => ({ ADDRESS: '' }));
 const { Reel } = await import('../src/reel/reel');
 const { give } = await import('../src/reel/share');
 
-const box = () => ({ disabled: false, innerHTML: '', setAttribute() {} });
+const box = () => ({ style: { setProperty() {} }, disabled: false, innerHTML: '', setAttribute() {} });
 const [film, photo] = [new File(['film'], 'f.mp4', { type: 'video/mp4' }), new File(['photo'], 'p.jpg', { type: 'image/jpeg' })];
 let share: ReturnType<typeof vi.fn>;
 function reel(clips?: object) {
   const pieces = [5, 6, 7].map((long) => ({ long, moment: { at: 3, kind: 'hit' }, time: (u: number) => u, set: () => [], world: {} }));
-  const r = Object.assign(Object.create(Reel.prototype), { pieces, at: 0, u: 1, card: -1, turn: 1, playing: true, held: false, files: new Map(), sheet: { width: 720, height: 1280 }, share: box(), whose: box(), clips, open: () => undefined, picture: () => undefined, paint: () => undefined, last: 0, view: { anew: () => undefined }, photo: vi.fn(async () => photo) });
+  const r = Object.assign(Object.create(Reel.prototype), { pieces, at: 0, u: 1, card: -1, turn: 1, playing: true, held: false, files: new Map(), sheet: { width: 720, height: 1280 }, share: box(), whose: box(), clips: clips && { coming: () => false, afresh: () => false, leave() {}, over() {}, seen() {}, ...clips }, open: () => undefined, picture: () => undefined, paint: () => undefined, last: 0, view: { anew: () => undefined }, photo: vi.fn(async () => photo) });
   return r;
 }
 beforeEach(() => {
@@ -145,4 +145,67 @@ it('never lets time stand still or go back between two pictures, whatever a file
   }
   expect(passed).toHaveLength(6);
   expect(Math.min(...passed)).toBeGreaterThan(0);
+});
+
+/** Nothing was recorded: it needs its moment once more. */
+function late(file: File | undefined = film) {
+  let there = false;
+  const clips = { want() {}, ready: () => undefined, soon: async () => (there ? file : undefined), coming: () => there, afresh: vi.fn(() => true), over: vi.fn(() => { there = true; }), leave: vi.fn(() => { there = false; }) };
+  return { r: reel(clips), clips };
+}
+const played = async (r: { step(now: number): boolean }, from: number, seconds: number) => {
+  for (let n = 0; n < seconds * 50; n++) { r.step(from + n * 20); await Promise.resolve(); }
+};
+
+it('plays a moment once more only when there is no film of it, says so, and sends that film', async () => {
+  const { r, clips } = late();
+  r.u = 2.4;
+  const over = r.give();
+  await vi.advanceTimersByTimeAsync(1);
+  expect([r.u, r.share.disabled]).toEqual([0, true]);
+  expect(r.share.innerHTML).toContain('Saving clip');
+  expect(r.share.innerHTML).toContain('ring');
+  await played(r, 1000, 4);
+  expect([sent().length, r.at]).toEqual([0, 0]);
+  await played(r, 5000, 2);
+  await over;
+  expect([sent(), clips.afresh.mock.calls.length, r.photo.mock.calls.length]).toEqual([[film], 1, 0]);
+  expect(r.share.innerHTML).not.toContain('Saving clip');
+  // Recorded while it was watched: nothing is played again.
+  const other = late();
+  other.r.clips.ready = () => film;
+  await other.r.give();
+  expect(other.clips.afresh).not.toHaveBeenCalled();
+});
+
+it('lets nobody wait for the clip: a touch goes on and sends nothing', async () => {
+  const { r, clips } = late();
+  const over = r.give();
+  await vi.advanceTimersByTimeAsync(1);
+  await played(r, 1000, 1);
+  r.onward();
+  await over;
+  expect([r.at, r.held, r.rests, sent().length, r.photo.mock.calls.length]).toEqual([1, false, false, 0, 0]);
+  expect(clips.leave).toHaveBeenCalled();
+  expect(r.share.innerHTML).toContain('Send');
+});
+
+it('gives the picture when the clip fails even then', async () => {
+  const { r } = late(undefined);
+  r.clips.soon = async () => undefined;
+  const over = r.give();
+  await vi.advanceTimersByTimeAsync(1);
+  await played(r, 1000, 6);
+  await over;
+  expect(sent()).toEqual([photo]);
+});
+
+it('takes enough pictures on a slow machine: it plays slower, not in jerks', async () => {
+  const { r, clips } = late();
+  const over = r.give();
+  await vi.advanceTimersByTimeAsync(1);
+  const seen = (r.clips.seen = vi.fn());
+  for (let n = 0; n < 80; n++) { r.step(1000 + n * 200); await Promise.resolve(); if (clips.over.mock.calls.length) break; }
+  await over;
+  expect(seen.mock.calls.length).toBeGreaterThanOrEqual(5 * 13);
 });

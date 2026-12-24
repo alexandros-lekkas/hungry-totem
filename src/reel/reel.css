@@ -7,6 +7,11 @@
 #reel .btn:disabled { opacity: 1; pointer-events: none; }
 #reel > .marks { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 5px; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
 #reel > .marks i { flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(var(--ui-lamp) 0 0) 0 / calc(var(--at, 0) * 100%) 100% no-repeat rgb(255 233 196 / 0.28); }
+/* How much of the clip is saved. */
+#reel .ring { width: var(--icon, 30px); height: var(--icon, 30px); border-radius: 50%; background: conic-gradient(currentColor calc(var(--done, 0) * 360deg), rgb(255 233 196 / 0.28) 0); mask: radial-gradient(closest-side, #0000 66%, #000 70%); }
+/* The sign needs the room, and to be read. */
+#reel > .row:has(.ring) > .btn:not(:has(.ring)) { display: none; }
+#reel .btn:has(.ring):disabled { filter: none; }
 body.reeling :is(#end, #hud, #menu, #card) { visibility: hidden; }
 /* Clear of both edges on a narrow phone. */
 @media (max-width: 430px) { #reel > .row { zoom: 0.88; } }

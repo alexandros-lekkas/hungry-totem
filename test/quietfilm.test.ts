@@ -109,3 +109,18 @@ it('stops working out the sounds of a match that is over', async () => {
   await later();
   expect(asked).toHaveBeenCalledTimes(1);
 });
+
+it('spares nothing when a moment is played once more for its film', async () => {
+  const { q } = await quiet();
+  const one = piece();
+  Object.assign(q, { stopped: true });
+  q.seen(one, 0, {} as never);
+  expect(open).toBe(0);
+  expect(q.afresh(one)).toBe(true);
+  q.seen(one, 0, {} as never);
+  expect(open).toBe(1);
+  q.leave();
+  expect(open).toBe(0);
+  q.seen(one, 0, {} as never);
+  expect(open).toBe(0);
+});

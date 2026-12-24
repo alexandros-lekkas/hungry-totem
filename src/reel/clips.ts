@@ -97,10 +97,21 @@ export class Quiet implements Clips {
     if (ending) ending.hurry = true;
     return this.files.get(piece);
   }
+  /** Its pictures are all there: only the file has to be written. */
+  coming(piece: Piece): boolean { return this.files.has(piece); }
+  /** It is played once more for its film, so nothing is spared this time. False where this browser makes none. */
+  afresh(piece: Piece): boolean {
+    this.leave();
+    if (!this.shape()) return false;
+    this.forced = piece;
+    return true;
+  }
+  private forced?: Piece;
   /** Nobody looks at the film any more. Nothing is drawn after this, and what has been seen to its end is still finished. */
   leave(): void {
     this.turn++;
     this.busy = false;
+    this.forced = undefined;
     this.drop();
   }
   /** The match is forgotten. */
@@ -126,7 +137,7 @@ export class Quiet implements Clips {
     if (this.files.has(piece)) return;
     const how = this.shape();
     if (!how) return this.drop();
-    if (!this.busy) {
+    if (!this.busy && this.forced !== piece) {
       if (this.on !== piece) this.toll.fresh();
       this.on = piece;
       this.toll.note(!!this.clip, performance.now());
@@ -151,6 +162,7 @@ export class Quiet implements Clips {
   over(piece: Piece): void {
     if (this.clip?.of !== piece) return;
     const { clip, away } = this.clip;
+    this.forced = undefined;
     // The encoder came after too few of them, so it would only stutter. Share draws it.
     if (clip.taken < piece.long * 9) return this.drop();
     this.clip = undefined;

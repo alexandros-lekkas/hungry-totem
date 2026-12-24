@@ -26,6 +26,11 @@ export interface Clips {
   want(piece: Piece): void;
   ready(piece: Piece): File | undefined;
   soon(piece: Piece): Promise<File | undefined>;
+  /** Its pictures are all there: only the file has to be written. */
+  coming(piece: Piece): boolean;
+  /** It is played once more for its film. False where this browser makes none. */
+  afresh(piece: Piece): boolean;
+  leave(): void;
   stop(): void;
 }
 /** Nobody waits longer than this for a film, ms. Then they get the picture. */
@@ -171,8 +176,9 @@ export class Reel {
 
   async play(kind: Whose = 'all', size?: [number, number]): Promise<boolean> {
     const turn = ++this.turn;
+    this.saved(false);
     this.clips?.leave();
-    this.held = this.filming = false;
+    this.held = this.filming = this.late = false;
     this.files.clear();
     this.kind = kind;
     const tall = size ? size[1] > size[0] : innerHeight > innerWidth;
@@ -197,8 +203,9 @@ export class Reel {
 
   close(): void {
     this.turn++;
+    this.saved(false);
     if (!this.playing) return;
-    this.held = this.filming = false;
+    this.held = this.filming = this.late = false;
     this.playing = false;
     // Before the camera is given back, or a film that is still being drawn takes it again.
     this.clips?.leave();
@@ -233,6 +240,7 @@ export class Reel {
   }
   /** A touch: on to the next moment, and after the last one round again. */
   private onward(): void {
+    if (this.saving) return this.saved(false);
     if (!this.playing || this.held) return;
     this.files.delete(this.pieces[this.at]);
     if (this.card >= 0 || !this.next()) this.finish();
@@ -285,6 +293,7 @@ export class Reel {
   }
   /** The film goes on without the scene that does not work. */
   private without(): boolean {
+    this.saved(false);
     const wrong = this.pieces[this.at];
     this.pieces.splice(this.at--, 1);
     // The film starts with the scene after it, or from the beginning.
@@ -305,10 +314,14 @@ export class Reel {
     if (this.rests) {
       // It stands still until the file is on its way.
     } else if (this.card < 0) {
-      this.u += dt;
+      // Slower rather than with too few pictures.
+      this.u += this.saving ? Math.min(dt, 1 / 14) : dt;
       if (this.u >= piece.long) {
         this.clips?.over(piece);
-        if (this.next()) piece = this.pieces[this.at];
+        if (this.saving) {
+          this.u = piece.long;
+          this.saved(true);
+        } else if (this.next()) piece = this.pieces[this.at];
         else this.card = 0;
       }
     } else this.card += dt;
@@ -350,6 +363,7 @@ export class Reel {
     else c.clearRect(0, 0, w, h);
     if (card < 0) this.signs(c, piece, t, look, this.filming);
     else endCard(c, card / LAST_CARD);
+    if (this.saving) this.share.style.setProperty('--done', String(Math.min(1, u / piece.long)));
     // One less when a scene had to go.
     while (this.bar.childElementCount > this.pieces.length) this.bar.lastElementChild!.remove();
     for (const [i, mark] of [...this.bar.children].entries()) (mark as HTMLElement).style.setProperty('--at', String(i < this.at || card >= 0 ? 1 : i > this.at ? 0 : Math.min(1, u / piece.long)));
@@ -394,14 +408,14 @@ export class Reel {
   // --- Sharing ------------------------------------------------------------------------------------------------
 
   /** Somebody is sending this moment, or it waits for the touch that sends it: it does not run away under their thumb. */
-  private get rests(): boolean { return this.held || this.files.has(this.pieces[this.at]); }
+  private get rests(): boolean { return !this.saving && (this.held || this.files.has(this.pieces[this.at])); }
 
   private say(): void {
     const { share, held } = this;
     const waits = this.files.has(this.pieces[this.at]);
     share.disabled = this.whose.disabled = held;
-    const word = phone() ? 'Send' : 'Save';
-    share.innerHTML = icon(waits ? 'done' : 'share') + word;
+    const word = this.late ? 'Saving clip' : phone() ? 'Send' : 'Save';
+    share.innerHTML = (this.late ? '<i class="ring"></i>' : icon(waits ? 'done' : 'share')) + word;
     share.setAttribute('aria-label', word);
   }
 
@@ -426,8 +440,11 @@ export class Reel {
       const film = this.files.get(piece) ?? this.clips?.ready(piece) ?? (await Promise.race([this.clips?.soon(piece), new Promise<undefined>((done) => setTimeout(done, this.clips ? PATIENCE : 0))]));
       if (turn !== this.turn) return;
       // Whatever was drawn for a film that came too late, they go on from where they were.
-      if (!film) [this.u, this.card] = [u, card];
-      const file = film ?? (await this.photo(piece));
+      const later = film ?? (await this.again(piece));
+      if (turn !== this.turn) return;
+      if (later === 'left') return void (sent = true);
+      if (!later) [this.u, this.card] = [u, card];
+      const file = later ?? (await this.photo(piece));
       if (turn !== this.turn || !file) return;
       // How it went on this device, for the log. Nothing of what is in it.
       const { why, ...told } = this.clips?.told ?? {};
@@ -444,13 +461,45 @@ export class Reel {
       sent = waited && what === 'done';
     } finally {
       if (turn === this.turn) {
-        this.held = false;
+        this.held = this.late = false;
         this.last = 0;
         this.say();
         // They have looked at this one long enough.
         if (sent) this.onward();
       }
     }
+  }
+
+  /** While a moment plays once more, because there is no film of it yet. Told whether it came to its end. */
+  private saving?: (whole: boolean) => void;
+  /** The film is not there yet, and the sign says so. */
+  private late = false;
+  private saved(whole: boolean): void {
+    const { saving } = this;
+    this.saving = undefined;
+    saving?.(whole);
+  }
+  /** Plays it once more for its film, with a sign that says so. Nothing where the browser makes none, 'left' when they went on meanwhile. */
+  private async again(piece: Piece): Promise<File | 'left' | undefined> {
+    const { clips, turn } = this;
+    if (!clips || (!clips.coming(piece) && !clips.afresh(piece))) return undefined;
+    this.late = true;
+    this.share.style.setProperty('--done', clips.coming(piece) ? '1' : '0');
+    this.say();
+    if (!clips.coming(piece)) {
+      const whole = await new Promise<boolean>((done) => {
+        this.saving = done;
+        [this.card, this.u, this.last] = [-1, 0, 0];
+        this.open(piece);
+      });
+      if (turn !== this.turn) return undefined;
+      if (!whole) {
+        clips.leave();
+        return 'left';
+      }
+      if (!clips.coming(piece)) return undefined;
+    }
+    return clips.soon(piece);
   }
 
   /** The best instant of a moment: just after the blow, when everybody flies. */
