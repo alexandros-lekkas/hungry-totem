@@ -23,6 +23,7 @@ import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { LOOKS, SEATS, fillBots, fillKeys, fillRoom, fitName, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { saysTonight } from './story';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor, withLock } from './sim/island';
@@ -248,7 +249,12 @@ async function play(next: Session): Promise<void> {
   await breathe();
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);
-  next.takeEvents();
+  // What happened behind the picture is over, but what kind of night it is everybody still has to read.
+  const tonight = next.takeEvents().find((e) => e.type === 'tip' && saysTonight(e.text));
+  if (tonight) {
+    hud.event(tonight, performance.now() / 1000);
+    sound.hear(tonight);
+  }
   // Friends never wait for somebody who reads: in a room the keys go along into the match.
   if (next === solitary) {
     await waiting.read();

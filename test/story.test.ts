@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mayHear } from '../src/net/wire';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
-import { nearestPlace } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Deal } from '../src/sim/weight';
-import { CARD } from '../src/story';
+import { LOCKED, PLACES, nearestPlace } from '../src/sim/island';
+import { CARD, TONIGHT, saysTonight } from '../src/story';
 
 beforeAll(() => physicsReady);
 
@@ -35,6 +35,44 @@ const hold = (g: Game, p: Player) => {
   p.carry = g.totem.id;
 };
 const tips = (events: GameEvent[], to: number) => events.filter((e): e is Tip => e.type === 'tip' && e.to === to && !e.by);
+
+describe('the first words of another night', () => {
+  const first = (map: number, twist?: 'beast' | 'drop' | 'parrots', seed = 1) => {
+    const game = new Game(seats(true), seed, map, undefined, undefined, twist);
+    const events: GameEvent[] = [];
+    for (let n = 0; n < 32 / TICK; n++) {
+      if (n === 120) game.physics.step = () => undefined;
+      for (const p of game.world.players) game.drive(p, idleInput(p.aim));
+      game.step();
+      events.push(...game.events.splice(0));
+    }
+    return game.world.players.map((p) => ({ role: p.role, said: tips(events, p.id).map((t) => t.text) }));
+  };
+
+  it.each([['boar', 1, 'beast'], ['crate', 1, 'drop'], ['parrots', 1, 'parrots'], ['drums', LOCKED + 1, undefined]] as const)('name what is there: %s', (night, map, twist) => {
+    const all = first(map, twist);
+    const line = all.find((p) => p.role === 'survivor')!.said[0];
+    expect(TONIGHT[night]).toContain(line);
+    for (const { role, said } of all) {
+      // Whoever has a bargain hears of that first, he hears it once he is awake, and then it is the same for everybody.
+      if (role === 'survivor') expect(said[0]).toBe(line);
+      else expect(said.indexOf(line), role).toBeGreaterThan(0);
+      expect(said.filter(saysTonight)).toHaveLength(1);
+    }
+  });
+
+  it('are the old ones on a plain night', () => {
+    expect(first(1).flatMap((p) => p.said).filter(saysTonight)).toEqual([]);
+  });
+
+  it('fit on a phone and tell no role and no place', () => {
+    for (const line of Object.values(TONIGHT).flat()) {
+      expect(line.length, line).toBeLessThan(76);
+      expect(line).not.toMatch(/traitor|killer|fisherman|clown|hermit|\{/i);
+      for (const p of PLACES) expect(line).not.toContain(p.name);
+    }
+  });
+});
 
 describe('story', () => {
   it('says that everybody heard it at the first loud fit of coughing, every time, and not before', () => {

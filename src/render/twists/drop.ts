@@ -2,14 +2,18 @@
 import * as THREE from 'three';
 import { GONE, type World } from '../../sim/game';
 import { landHeight } from '../../sim/island';
-import { CRATE, CRUMBS, FALL, landed, type Drop } from '../../sim/twists/drop';
+import { CRATE, CRUMBS, FALL, PLANE, circling, landed, type Drop } from '../../sim/twists/drop';
 import { GLOW_MAP, uncut } from '../sky';
 import type { Night, Spark } from './index';
 import { makeChute, makeCrate, makePlane } from './crate';
 
 const RED = new THREE.Color('#ff3b22');
 const CANDLE = new THREE.Color('#ffb45a');
+const WHITE = new THREE.Color('#fff3dc');
 const H = CRATE.half;
+/** Until it drops something it flies so high, and is drawn no further off than this: the camera sees 150 m. */
+const HIGH = 85;
+const DRAWN = 135;
 
 /** Bits of cake lying behind whoever ate it all. */
 const MOST = 300;
@@ -24,6 +28,9 @@ export class DropScene implements Night {
   private chute = makeChute();
   private plane = makePlane();
   private lamp = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: RED, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.7));
+  /** One red and one white, seen from everywhere. */
+  private blinks = [RED, WHITE].map((color) => new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: color.clone().multiplyScalar(5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  private clock = 0;
   private crumbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.045, 1), new THREE.MeshStandardMaterial({ roughness: 0.95 }), MOST);
   private fallen = 0;
   private last?: { x: number; z: number };
@@ -31,7 +38,7 @@ export class DropScene implements Night {
   private from = 0;
 
   constructor(world: World) {
-    this.root.add(this.crate.root, this.chute, this.plane, this.lamp, this.crumbs);
+    this.root.add(this.crate.root, this.chute, this.plane, this.lamp, this.crumbs, ...this.blinks);
     this.crumbs.count = 0;
     this.crumbs.frustumCulled = false;
     this.crumbs.receiveShadow = true;
@@ -44,6 +51,34 @@ export class DropScene implements Night {
   private hide(): void {
     for (const o of this.root.children) o.visible = false;
     this.spark = undefined;
+  }
+
+  /** It circles far out before it comes, where it is heard. */
+  private circle(world: World, camera: THREE.Camera, dt: number, time: number): void {
+    // A guest's clock moves in steps.
+    this.clock += dt;
+    this.clock = Math.abs(world.time - this.clock) > 0.5 ? world.time : this.clock + (world.time - this.clock) * 0.05;
+    const now = this.clock;
+    if (world.phase !== 'play' || world.sailing > 0 || now > PLANE) return;
+    const [at, next] = [circling(now), circling(now + 0.5)];
+    const { plane, blinks } = this;
+    plane.position.set(at.x, HIGH, at.z).sub(camera.position);
+    const near = Math.min(1, DRAWN / plane.position.length());
+    plane.position.multiplyScalar(near).add(camera.position);
+    plane.scale.setScalar(near * 2.2);
+    plane.rotation.set(0, Math.atan2(next.x - at.x, next.z - at.z), 0.12);
+    plane.children[0].rotation.z = time * 40;
+    plane.visible = true;
+    // It leaves before it comes in low.
+    const there = Math.min(1, Math.max(0, (PLANE - 4 - now) / 4));
+    for (const [i, b] of blinks.entries()) {
+      const beat = (now * 0.9 + i * 0.5) % 1;
+      b.visible = there > 0;
+      b.position.copy(plane.position);
+      b.position.y += (i ? 2.2 : -1.6) * near;
+      b.scale.setScalar(i ? 20 : 26);
+      b.material.opacity = there * (beat < 0.22 ? 1 : Math.max(0.1, 1 - (beat - 0.22) * 4));
+    }
   }
 
   /** Six bits every step or so, while they last. */
@@ -76,7 +111,13 @@ export class DropScene implements Night {
 
   update(world: World, camera: THREE.Camera, dt: number, time: number): void {
     const t = world.twist as Drop | undefined;
-    if (!t?.at) return this.hide();
+    if (!t?.at) {
+      this.hide();
+      if (t) this.circle(world, camera, dt, time);
+      return;
+    }
+    for (const b of this.blinks) b.visible = false;
+    this.plane.scale.setScalar(1);
     const { at } = t;
     this.crumble(world, t);
     const left = t.lands - world.time;

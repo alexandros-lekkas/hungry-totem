@@ -10,7 +10,7 @@ import { capOf, type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, masked } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, pic, titleOf, whoIs, type Who } from './who';
-import { CARD, type Ending } from './story';
+import { CARD, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
@@ -213,7 +213,7 @@ export class Hud {
   private say({ text, about, place: name, mood, by }: Extract<GameEvent, { type: 'tip' }>, time: number): void {
     const place = PLACES.find((p) => p.name === name);
     // Words that point at nothing are small talk: never while the killer is close, and now and then at most.
-    if (!place && !about && !by && !$('hud').dataset.night) {
+    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text)) {
       if (this.was !== 'up' || this.near > 0.02 || time < this.jokeFrom || (time < this.tipUntil && !$('tip').hidden)) return;
       this.jokeFrom = time + 30;
     }
@@ -263,7 +263,11 @@ export class Hud {
     hide($('card'), showing);
     this.frame++;
     if (!this.island && this.frame > 4) this.paint();
-    if (!showing) return;
+    if (!showing) {
+      // Said behind the card: it is still to be read.
+      if (this.tipUntil) [this.tipUntil, this.tipLast] = [this.tipUntil + dt, this.tipLast + dt];
+      return;
+    }
     this.playFrom ||= time;
     if (this.fresh) met(this.fresh);
     this.telling = !!this.fresh && p.status === 'up' && world.phase === 'play' && (time - this.playFrom < TELL || (p.role === 'killer' && world.killerWait > 0));

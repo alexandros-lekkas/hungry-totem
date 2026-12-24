@@ -27,6 +27,8 @@ export const PLANE = 66;
 /** Until then it circles far out: heard from the first steps on, every so many seconds. */
 const CIRCLE = 13;
 const OUT = 210;
+/** Where it is meanwhile. Once round in a minute, so that it crosses everybody's sky. */
+export const circling = (time: number): Vec2 => ({ x: cos(time / CIRCLE * 1.3) * OUT, z: sin(time / CIRCLE * 1.3) * OUT });
 export const FALL = 18;
 /** So long whoever ate it alone leaves crumbs. */
 export const CRUMBS = 50;
@@ -67,8 +69,8 @@ export class Cake {
     if (!t.at) {
       // Too late in the night for presents.
       if (world.time < PLANE - 8 && Math.floor(world.time / CIRCLE) !== Math.floor((world.time - dt) / CIRCLE)) {
-        const a = world.time / CIRCLE * 1.3;
-        this.sound('plane', { x: Math.round(cos(a) * OUT), z: Math.round(sin(a) * OUT) });
+        const { x, z } = circling(world.time);
+        this.sound('plane', { x: Math.round(x), z: Math.round(z) });
       }
       if (world.time < PLANE || world.sailing > 0 || game.boatReady()) return;
       t.at = this.where();

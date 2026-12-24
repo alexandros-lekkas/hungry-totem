@@ -9,6 +9,8 @@ import { HostSession } from '../src/net/session';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Input, type Phase, type Seat } from '../src/sim/game';
 import { HELM, makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
+import type { TwistName } from '../src/sim/twists';
+import { saysTonight } from '../src/story';
 import { meadow, moveTo, people } from './play';
 
 beforeAll(() => physicsReady);
@@ -19,7 +21,7 @@ const SEED = 1234567891;
 const FRIENDS: Seat[] = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
 
 /** What the host sends everybody in a whole evening: before, during and after. Seat 0 is the host. */
-function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({})) {
+function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({}), twist?: TwistName) {
   vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => a);
   const rng = makeRng(8);
   // P5 is the killer. The traitor has signed before anybody was sent anything.
@@ -28,7 +30,7 @@ function evening(traitor: number, seconds: number, act: (game: Game, second: num
   const add = (peer: string, m: unknown) => sent.set(peer, [...(sent.get(peer) ?? []), m]);
   const seats = new Map([['a', 1], ['b', 2], ['c', 3], ['d', 5]]);
   const all = (m: unknown) => { for (const peer of seats.keys()) add(peer, m); };
-  const host = new HostSession(friends, seats, 0, SEED, (peer, bytes) => add(peer, bytes), 7, all, rng);
+  const host = new HostSession(friends, seats, 0, SEED, (peer, bytes) => add(peer, bytes), 7, all, rng, undefined, undefined, twist);
   all(host.about);
   const { game } = host;
   expect(game.world.players.map((p) => p.role).join()).toBe(FRIENDS.map((_, i) => (i === 5 ? 'killer' : i === traitor ? 'traitor' : 'survivor')).join());
@@ -41,7 +43,10 @@ function evening(traitor: number, seconds: number, act: (game: Game, second: num
       if (p.id) game.drive(p, { ...idleInput(p.aim), ...press(p.id, t * TICK) });
     }
     (host as unknown as { drive(): void }).drive = () => undefined;
+    const before = sent.get('a')?.length;
     host.tick(idleInput());
+    // As if every browser answered at once. Without that the first events are sent again and again, and whoever is silent becomes a computer player.
+    if (twist && sent.get('a')?.length !== before) for (const r of (host as unknown as { remotes: Map<string, { unheard: unknown[]; quiet: number }> }).remotes.values()) Object.assign(r, { unheard: [], quiet: 0 });
   }
   return { host, game, sent };
 }
@@ -78,6 +83,23 @@ describe('a guest', () => {
     for (const peer of ['b', 'c', 'd']) expect(same(peer), peer).toBe(true);
     // The traitor does learn it.
     expect(same('a')).toBe(false);
+  });
+
+  it('is sent the same bytes on a night with a line of its own, whoever hears that line later', () => {
+    // Long enough for the bargain (from second 7), the line after it (17) and the killer's (25).
+    const nights = [1, 4].map((traitor) => evening(traitor, 28, undefined, undefined, 'beast'));
+    const events = (n: number, peer: string) => read(nights[n].sent.get(peer)!, nights[n].host.match).events;
+    const lines = (n: number, peer: string) => events(n, peer).filter((e) => e.type === 'tip' && saysTonight(e.text));
+    for (const peer of ['a', 'b', 'c', 'd']) expect(lines(0, peer), peer).toHaveLength(1);
+    // Every line that reaches a browser is for whoever sits there: nobody sees what others read, nor when.
+    for (const [peer, seat] of [['a', 1], ['b', 2], ['c', 3], ['d', 5]] as const) {
+      for (const e of events(0, peer)) if (e.type === 'tip') expect(e.to, peer).toBe(seat);
+    }
+    // Message by message, their sizes too, until the totem's own luck chooses other jokes: only the traitor's own differ.
+    const bytes = (n: number, peer: string) => nights[n].sent.get(peer)!.map((m) => (m instanceof Uint8Array ? m.join() : JSON.stringify(m)));
+    const differs = (peer: string) => { const [a, b] = [bytes(0, peer), bytes(1, peer)]; return a.length !== b.length ? 0 : a.findIndex((v, i) => v !== b[i]); };
+    for (const peer of ['b', 'c', 'd']) expect(differs(peer), peer).toBe(-1);
+    expect(differs('a')).toBeGreaterThanOrEqual(0);
   });
 
   it('learns nothing from a shot, whoever fires it and whoever it hits', () => {

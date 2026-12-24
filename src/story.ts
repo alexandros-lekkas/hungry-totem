@@ -11,6 +11,7 @@
 import { Deal, type Act, type What } from './sim/weight';
 import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { ownOffer } from './sim/offer';
+import { nightOf, type Night } from './deck';
 import { BOAT, DECOR, HIDING_SPOTS, PLACES, dist, makeRng, nearestPlace, type Place } from './sim/island';
 
 /** How hungry the totem sounds. It is also the only sign of how much it lies. */
@@ -50,6 +51,16 @@ const OPENING = [
   'You\'re early. The last ones are still warm.', 'Shoes off in the sand, please. He counts them.', 'You swam. How sweet. There\'s no bar over here either.', 'I heard you scream when the engine stopped. Good lungs.',
   'Welcome. Breakfast is at eight. You should have come at seven.', 'Five stars, it says. I ate three of them.', 'Did anyone tell your families? No? Perfect.', 'The last tour left you their towels. And the last tour.',
 ];
+/** In place of the opening when tonight is another kind of night: the first thing anybody reads. It names the thing, never where it is. */
+export const TONIGHT: Partial<Record<Night, string[]>> = {
+  boar: ['A boar sleeps out there tonight. Be quiet. Or be quick.', 'That snoring? A boar. It wakes up hungry. I know the feeling.', 'There is a wild boar tonight. It hates noise. And guests.'],
+  crate: ['Look up. A plane is bringing a crate. The cake in it is mine.', 'Hear that plane? It drops a crate soon. I ordered cake.', 'A crate comes by plane tonight. Bring me the cake. Don\'t lick it.'],
+  parrots: ['The parrots are out tonight. They repeat what they hear.', 'Mind the parrots tonight. They tell everybody everything.'],
+  drums: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Think. It\'s free.', 'A part is locked in a house tonight. The key is a riddle.'],
+  slides: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Bring a friend.', 'A part is locked in a house tonight. The key is a riddle.'],
+};
+/** This one is news, whoever is near. */
+export const saysTonight = (text: string) => Object.values(TONIGHT).some((lines) => lines.includes(text));
 const DEAL = [
   'One of you gets to leave. I picked you. Don\'t make it weird.',
   'I can get you home. It costs {n} friends.',
@@ -642,6 +653,8 @@ export class Story {
   private yellAt = 0;
   private showAt = 0;
   private lastHint = '';
+  /** What tonight is, for whoever had something else to hear first. */
+  private later: { to: number; line: string; at: number }[] = [];
   /** The last place it sent its holder for a part. */
   private sent: { to: number; place: string; item: number; lie: boolean } | undefined;
   private heldSince = new Map<number, number>();
@@ -779,6 +792,8 @@ export class Story {
       this.woke = true;
       this.news(`The ${big(w.killerLook)} is awake`);
     }
+    for (const { to, line } of this.later.filter((l) => w.time >= l.at)) this.say(to, line, 7, {}, 0, 14);
+    this.later = this.later.filter((l) => w.time < l.at);
     this.watchItems(w);
     this.watchPeople(w, dt);
     this.watchTotem(w, dt);
@@ -795,9 +810,12 @@ export class Story {
     this.began = true;
     const w = this.game.world;
     const friends = w.players.filter((p) => p.role !== 'killer').length - 1;
+    // Everybody reads the same. The killer sees a clock until he wakes, and whoever has a bargain hears of that first.
+    const tonight = this.fresh(TONIGHT[nightOf(w)] ?? []);
     for (const p of w.players) {
       if (p.role === 'killer') this.say(p.id, WAKE[w.killerLook], 6, {}, 1, 14);
-      else this.say(p.id, p.role === 'traitor' ? DEAL : OPENING, 6, { n: friends }, 1.2, 14);
+      else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, 1.2, 14);
+      if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
     }
   }
 
