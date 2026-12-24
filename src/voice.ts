@@ -12,6 +12,7 @@ import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
 import { asSeen } from './sim/gimmick';
 import { clearLine, landHeight } from './sim/island';
+import { PLAIN as WEAK } from './render/quality';
 
 // --- Who hears whom ----------------------------------------------------------------------------
 
@@ -139,6 +140,12 @@ interface Heard {
   wallAt: number;
   /** How loud it is here now, before the voice itself. */
   loud: number;
+  /** What it was last told, and when. */
+  told: { at: number; gain: number; pan: number; tune: number };
+  /** Whether it goes through the filter at all. */
+  on: boolean;
+  /** When it was last to be heard. */
+  heardAt: number;
 }
 
 /** As loud as a good microphone hears somebody who talks. */
@@ -403,7 +410,8 @@ export class Voice {
     if (!this.on || !this.room) return;
     if (!this.ctx) {
       this.session('play-and-record');
-      const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+      // On a weak machine thirty thousandths of a second at a time, or one late moment would crackle.
+      const ctx = (this.ctx = new AudioContext({ latencyHint: WEAK ? 0.03 : 'interactive' }));
       ({ into: this.out, trim: this.trim } = mouthpiece(ctx, settings.voices));
       this.tapMic();
     }
@@ -615,9 +623,11 @@ export class Voice {
     const tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 14000, Q: 0.4 });
     const gain = new GainNode(ctx, { gain: 0 });
     const pan = new StereoPannerNode(ctx);
+    // Worked out 375 times a second, not for every sample: nobody hears the difference, and eight friends cost a quarter less.
+    try { tune.frequency.automationRate = 'k-rate'; } catch { /* It only costs more. */ }
     source.connect(tap);
-    source.connect(tune).connect(gain).connect(pan).connect(out);
-    return (f.heard = { stream: f.stream, audio, source, tap, tune, gain, pan, wall: 0, wallAt: -1, loud: 0 });
+    tune.connect(gain).connect(pan).connect(out);
+    return (f.heard = { stream: f.stream, audio, source, tap, tune, gain, pan, wall: 0, wallAt: -1, loud: 0, told: { at: -1, gain: 0, pan: 0, tune: 14000 }, on: false, heardAt: 0 });
   }
 
   private unhear(f: Friend): void {
@@ -642,10 +652,19 @@ export class Voice {
       ({ gain, pan, tune } = sinking(placed(ear, from, h.wall), this.distance(now)));
     }
     h.loud = gain;
+    // Somebody out of earshot goes through nothing at all, once the last of them has faded.
+    if (gain > 0) h.heardAt = now;
+    const on = gain > 0 || now - h.heardAt < 600;
+    if (on !== h.on) { h.on = on; on ? h.source.connect(h.tune) : h.source.disconnect(h.tune); }
+    // Each step takes fifty thousandths of a second to arrive, so more than twenty a second are for nothing. Silence does not wait.
+    const { told } = h;
+    if (now - told.at < 45 && !(gain === 0 && told.gain > 0)) return;
     const t = this.ctx!.currentTime;
-    h.gain.gain.setTargetAtTime(gain * f.mouth.leveller.gain, t, 0.05);
-    h.pan.pan.setTargetAtTime(pan, t, 0.05);
-    h.tune.frequency.setTargetAtTime(tune, t, 0.06);
+    const loud = gain * f.mouth.leveller.gain;
+    if (Math.abs(loud - told.gain) > told.gain * 0.004 || (loud === 0 && told.gain > 0)) h.gain.gain.setTargetAtTime((told.gain = loud), t, 0.05);
+    if (Math.abs(pan - told.pan) > 0.004) h.pan.pan.setTargetAtTime((told.pan = pan), t, 0.05);
+    if (Math.abs(tune - told.tune) > told.tune * 0.004) h.tune.frequency.setTargetAtTime((told.tune = tune), t, 0.06);
+    told.at = now;
   }
 
   // --- All the time -----------------------------------------------------------------------------------
