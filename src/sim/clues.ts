@@ -191,8 +191,11 @@ function along(line: Vec2[], kind: MarkKind, way: number, stop: number, even = 0
   return marks;
 }
 
-/** Every mark that belongs to a nest. Some 10 ms, so keep the answer. */
-export function marksOf(nest: Nest): Mark[] {
+/** Every mark that belongs to a nest. */
+export const marksOf = (nest: Nest): Mark[] => [...ways(nest), ...footsteps(nest)];
+
+/** The marks that lead to it. Some 10 ms, so keep the answer. */
+function ways(nest: Nest): Mark[] {
   let { back, walked } = flood(nest, REACHES);
   // On an islet in the swamp. People wade there, so the marks lead to the water and go on behind it.
   const islet = !walked.some((far) => far > 600);
@@ -225,6 +228,12 @@ export function marksOf(nest: Nest): Mark[] {
     const [x, z] = [1, -1].flatMap((d) => [[nest.x + d, nest.z], [nest.x, nest.z + d]]).sort((p, q) => landHeight(q[0], q[1]) - landHeight(p[0], p[1]))[0];
     marks.push({ ...(end ?? { x, z, y: floorAt(x, z, landHeight(x, z) + 0.6, 0.2).y, kind: nest.kind, yaw: turn({ x, z }, nest), left: 1, way: used.length - 1 }), size: 1.35 });
   }
+  return marks;
+}
+
+/** The steps of whoever carried the part off. */
+function footsteps(nest: Nest): Mark[] {
+  const marks: Mark[] = [];
   if (nest.went !== undefined) {
     const line: Vec2[] = [];
     for (let d = 1; d < 17; d += 0.75) line.push({ x: nest.x + Math.sin(nest.went) * d, z: nest.z + Math.cos(nest.went) * d });
@@ -237,14 +246,21 @@ export function marksOf(nest: Nest): Mark[] {
   return marks;
 }
 
-const kept = new Map<string, Mark[]>();
+const [kept, trails] = [new Map<string, Mark[]>(), new Map<string, Mark[]>()];
 /** The same, remembered while nothing about the nest changes. */
 export function clues(nest: Nest): Mark[] {
-  const key = `${MAP}/${GRID}/${nest.item}/${nest.x}/${nest.z}/${nest.went ?? ''}`;
-  let marks = kept.get(key);
+  const key = `${MAP}/${GRID}/${nest.item}/${nest.kind}/${nest.x}/${nest.z}`;
+  const all = `${key}/${nest.went ?? ''}`;
+  let marks = kept.get(all);
   if (!marks) {
     if (kept.size > 60) kept.clear();
-    kept.set(key, (marks = marksOf(nest)));
+    // Somebody took the part or put it back: the way to it is the same.
+    let to = trails.get(key);
+    if (!to) {
+      if (trails.size > 30) trails.clear();
+      trails.set(key, (to = ways(nest)));
+    }
+    kept.set(all, (marks = [...to, ...footsteps(nest)]));
   }
   return marks;
 }

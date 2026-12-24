@@ -14,6 +14,7 @@ import { WAKES } from '../sim/musket';
 import type { Body } from './bodies';
 import type { Mood } from './motion';
 import { skinned } from './skin';
+import { finest } from './thrift';
 
 const { abs, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
 
@@ -286,43 +287,67 @@ interface Chart {
   chin: number;
 }
 const charts = new WeakMap<THREE.BufferGeometry, Chart>();
+/** When the last one was made ahead of time. */
+let charted = -1;
 
-function chartOf(g: THREE.BufferGeometry, neck: number, eyeY: number, unit: number, eyeH: number): Chart {
+/** The numbers of an attribute as they are meant, without a call for each. */
+function numbers(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): ArrayLike<number> {
+  if (!a.normalized && !(a instanceof THREE.InterleavedBufferAttribute)) return a.array;
+  const out = new Float64Array(a.count * a.itemSize);
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+  return out;
+}
+
+/** Charts that are being made ahead, and how far they are. */
+const begun = new WeakMap<THREE.BufferGeometry, { c: Chart; next: number; from: number; count: number }>();
+
+/** With `slice` it works through that many corners of the list and comes back later, without an answer yet. */
+function chartOf(g: THREE.BufferGeometry, neck: number, eyeY: number, unit: number, eyeH: number, slice: number): Chart | undefined;
+function chartOf(g: THREE.BufferGeometry, neck: number, eyeY: number, unit: number, eyeH: number): Chart;
+function chartOf(g: THREE.BufferGeometry, neck: number, eyeY: number, unit: number, eyeH: number, slice = Infinity): Chart | undefined {
   const old = charts.get(g);
   if (old) return old;
-  const c: Chart = { x: unit * 2.1, y0: 0.01, y1: eyeY + eyeH * 1.8, data: new Float32Array(ACROSS * DOWN * 5).fill(-1), chin: 0 };
-  const [pos, col, index] = [g.getAttribute('position'), g.getAttribute('color'), g.index!];
-  const { count, start } = { count: min(g.drawRange.count, index.count), start: g.drawRange.start };
+  const had = begun.get(g);
+  const c: Chart = had?.c ?? { x: unit * 2.1, y0: 0.01, y1: eyeY + eyeH * 1.8, data: new Float32Array(ACROSS * DOWN * 5).fill(-1), chin: 0 };
+  const index = g.index!;
+  const [pos, col, list] = [numbers(g.getAttribute('position')), numbers(g.getAttribute('color')), index.array];
+  const [wide, deepest] = [g.getAttribute('position').itemSize, g.getAttribute('color').itemSize];
+  // Never the version for this distance: it changes between two slices.
+  const { count, from: start } = had ?? finest(g);
   const px = (x: number) => ((x + c.x) / (2 * c.x)) * (ACROSS - 1);
   const py = (y: number) => ((y - c.y0) / (c.y1 - c.y0)) * (DOWN - 1);
-  const v = [0, 0, 0];
-  for (let i = start; i < start + count; i += 3) {
-    for (let k = 0; k < 3; k++) v[k] = index.getX(i + k);
-    const [a, b, d] = v;
-    if (pos.getZ(a) < 0.02 || pos.getY(a) - neck < c.y0 - 0.05 || pos.getY(a) - neck > c.y1 + 0.05 || abs(pos.getX(a)) > c.x + 0.05) continue;
+  const [X, Y] = [[0, 0, 0], [0, 0, 0]];
+  const first = had?.next ?? start;
+  const end = min(start + count, first + slice);
+  for (let i = first; i < end; i += 3) {
+    const [a, b, d] = [list[i] * wide, list[i + 1] * wide, list[i + 2] * wide];
+    if (pos[a + 2] < 0.02 || pos[a + 1] - neck < c.y0 - 0.05 || pos[a + 1] - neck > c.y1 + 0.05 || abs(pos[a]) > c.x + 0.05) continue;
+    const [ca, cb, cd] = [list[i] * deepest, list[i + 1] * deepest, list[i + 2] * deepest];
     // Skin, or a beard. Not a brim or a pair of glasses in front of it.
-    const kind = floor(col.getW(a) * 0.5 + 0.02);
+    const kind = floor(col[ca + 3] * 0.5 + 0.02);
     if (kind !== 1 && kind !== 6) continue;
-    const X = v.map((n) => px(pos.getX(n)));
-    const Y = v.map((n) => py(pos.getY(n) - neck));
+    X[0] = px(pos[a]); X[1] = px(pos[b]); X[2] = px(pos[d]);
+    Y[0] = py(pos[a + 1] - neck); Y[1] = py(pos[b + 1] - neck); Y[2] = py(pos[d + 1] - neck);
     const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
     if (area <= 1e-6) continue;
-    for (let y = max(0, Math.ceil(min(...Y))); y <= min(DOWN - 1, floor(max(...Y))); y++) {
-      for (let x = max(0, Math.ceil(min(...X))); x <= min(ACROSS - 1, floor(max(...X))); x++) {
+    for (let y = max(0, Math.ceil(min(Y[0], Y[1], Y[2]))); y <= min(DOWN - 1, floor(max(Y[0], Y[1], Y[2]))); y++) {
+      for (let x = max(0, Math.ceil(min(X[0], X[1], X[2]))); x <= min(ACROSS - 1, floor(max(X[0], X[1], X[2]))); x++) {
         const q = ((x - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (y - Y[0])) / area;
         const r = ((X[1] - X[0]) * (y - Y[0]) - (x - X[0]) * (Y[1] - Y[0])) / area;
         const s = 1 - q - r;
         if (q < -1e-4 || r < -1e-4 || s < -1e-4) continue;
-        const z = pos.getZ(a) * s + pos.getZ(b) * q + pos.getZ(d) * r;
+        const z = pos[a + 2] * s + pos[b + 2] * q + pos[d + 2] * r;
         const at = (y * ACROSS + x) * 5;
         if (z <= c.data[at]) continue;
         // Under the chin the neck is further back than any face.
         c.data[at] = z;
-        for (let n = 0; n < 4; n++) c.data[at + 1 + n] = col.getComponent(a, n) * s + col.getComponent(b, n) * q + col.getComponent(d, n) * r;
+        for (let n = 0; n < 4; n++) c.data[at + 1 + n] = col[ca + n] * s + col[cb + n] * q + col[cd + n] * r;
         c.data[at + 4] = max(kind * 2, c.data[at + 4]);
       }
     }
   }
+  if (end < start + count) return void begun.set(g, { c, next: end, from: start, count });
+  begun.delete(g);
   // Holes take what lies nearest in their row, from the middle outwards, then from the row above.
   const mid = ACROSS >> 1;
   for (let y = DOWN - 1; y >= 0; y--) {
@@ -458,6 +483,11 @@ export class Face {
     // Nobody blinks at what frightens them.
     if (STARES.has(feeling.name)) lid = max(lid, 1);
     eyes.visible = !first;
+    // Its map takes some milliseconds: made now, a slice in every picture, and not in the one where somebody screams.
+    if (this.body.ready && !this.body.outfit.eyes.glow && time !== charted && !charts.has(this.body.geometry)) {
+      charted = time;
+      chartOf(this.body.geometry, this.neck, this.y, this.x, this.h, 24000);
+    }
     const idle = (feeling.resting && (lid > 0.97 || ghost)) || first || this.far > NEAR || this.drawn-- <= 0 || !this.body.ready;
     if (idle) {
       if (!this.idle) mesh.geometry = this.rest;

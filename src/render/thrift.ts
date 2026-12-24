@@ -106,6 +106,11 @@ export function draws(g: THREE.BufferGeometry, away: number, size = 1): void {
   for (const cut of cuts.seen) if (cut.error <= miss) best = cut;
   g.setDrawRange(best.from, best.count);
 }
+/** The triangles of the shape as it was made, whatever is being drawn of it now. */
+export function finest(g: THREE.BufferGeometry): { from: number; count: number } {
+  const from = g.drawRange.start;
+  return known.get(g)?.full ?? { from, count: Math.min(g.drawRange.count, g.index!.count - from) };
+}
 export function whole(g: THREE.BufferGeometry): void {
   const cuts = known.get(g);
   if (cuts) g.setDrawRange(cuts.full.from, cuts.full.count);
