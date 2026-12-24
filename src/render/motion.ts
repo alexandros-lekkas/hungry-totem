@@ -663,7 +663,7 @@ export class Motion {
     else this.crash = max(0, this.crash - dt * (speed > 2 ? 2.2 : 0.85));
     this.air = grounded ? 0 : this.air + dt;
     this.lastVy = p.vy;
-    if (loose) this.helped = false;
+    if (loose) [this.helped, this.lastHold] = [false, 0];
     else if (p.status === 'down') this.helped = true;
     this.upFor = loose || p.status === 'down' ? 0 : this.upFor + dt * (speed > 2 ? 1.5 : 1) * (this.killer ? 0.75 : 1);
 
@@ -1897,9 +1897,12 @@ export class Motion {
     const who = (look ?? (this.saved > 0.01 ? world?.players[this.friend] : undefined)) as Partial<Player> | undefined;
     const off = (who && beside.get(who)) ?? HERE;
     const near = who ? hypot(who.x! + off.x - p.x, who.z! + off.z - p.z) / this.size : 9;
-    this.saved += ((who?.hold && near < 1.7 ? 1 : 0) - this.saved) * ease(7, dt);
+    // The helper lets go a moment before the word comes that they are up: nobody sinks back for that.
+    if (who?.hold) [this.lastHold, this.sinceHold] = [who.hold, 0];
+    else this.sinceHold += dt;
+    const held = who?.hold || (this.lastHold > 3.2 && this.sinceHold < 0.35 ? this.lastHold : 0);
+    this.saved += ((held && near < 1.7 ? 1 : 0) - this.saved) * ease(7, dt);
     if (this.saved > 0.01 && who) {
-      const held = who.hold ?? 0;
       this.tug += (heave(held) - this.tug) * ease(18, dt);
       this.gain += (step(0.4, 3.4, held) - this.gain) * ease(6, dt);
       const pull = this.tug * this.saved;
@@ -1942,6 +1945,8 @@ export class Motion {
   /** Who helped them up, as long as that matters. */
   private helper(mood: Mood): Mood['look'] { return mood.world ? mood.world.players[this.friend] : mood.look; }
   private friend = -1;
+  private lastHold = 0;
+  private sinceHold = 9;
   private crept = 0;
   private saved = 0;
   private tug = 0;
