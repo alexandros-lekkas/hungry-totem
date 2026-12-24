@@ -8,6 +8,7 @@ import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../
 import { HIMSELF, masked } from '../sim/gimmick';
 import { Pose } from '../sim/move';
 import { Particles, Shape, look, type Lamps, type Look } from './particles';
+import { Firm, type Dial } from './dial';
 import { Rope } from './rope';
 import { swell } from './sea';
 import { Splash } from './splash';
@@ -147,9 +148,9 @@ const POW = look(Shape.burst, '#ffa63c', { bright: 1.05, life: [0.17, 0.2], size
 const SMACK = { ...POW, life: [0.2, 0.23], size: [0.52, 0.58] } as Look;
 const SPARK = look(Shape.line, '#ffc65c', { bright: 1.3, life: [0.2, 0.36], size: [0.016, 0.028], drag: 4.5, gravity: 4, stretch: 0.75, glow: 1, lit: 0 });
 const AIR = look(Shape.slash, '#cfe2f4', { alpha: 0.4, life: [0.2, 0.2], size: [0.85, 0.85], grow: 1.12, lit: 0.55, glow: 0.3 });
-/** One for every half second he is still out. */
-const STAR = look(Shape.burst, '#ffe08a', { bright: 1.35, size: [0.27, 0.27], lit: 0, glow: 1, haze: 0.3 });
-const HALF = 0.5;
+/** Over the killer (dial.ts): how long he is still out, and how long nothing puts him down. */
+const OUT = look(Shape.dial, '#ffd25e', { bright: 1.5, size: [0.36, 0.36], lit: 0, haze: 0.3 });
+const FIRM = { ...OUT, color: new THREE.Color('#a9d2f2').multiplyScalar(1.3), spin: 1 };
 const DAZE = look(Shape.glow, '#c9d3e2', { bright: 0.75, alpha: 0.6, size: [0.035, 0.035], lit: 0, glow: 1 });
 const DAZED = look(Shape.puff, '#a9adb8', { alpha: 0.42, life: [0.8, 1.3], size: [0.12, 0.2], grow: 2.6, drag: 1.4, gravity: -0.35 });
 const MOTE = look(Shape.glow, '#ffc05a', { bright: 1.6, life: [0.5, 0.95], size: [0.045, 0.08], grow: 0.4, lit: 0, glow: 1, drag: 1.4, gravity: -0.8 });
@@ -231,6 +232,8 @@ interface Moving {
 export class Effects {
   readonly dots = new Particles();
   private rope = new Rope();
+  private firm = new Firm();
+  private dial?: Dial;
   private hooked = -1;
   private hookedAt = -9;
   private gun = new GunSmoke(this.dots);
@@ -336,6 +339,7 @@ export class Effects {
 
   event(e: GameEvent, world: World): void {
     if (!this.stage) return;
+    this.firm.event(e, world);
     if (e.type === 'hook') {
       this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0);
       this.hooked = e.hit;
@@ -476,6 +480,7 @@ export class Effects {
     this.burn();
     this.mine = me;
     this.killing = world.players[me]?.role === 'killer';
+    this.dial = this.firm.update(world);
     world.players.forEach((p, i) => this.person(p, i, world));
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
@@ -648,23 +653,20 @@ export class Effects {
 
   /** Anyone who is knocked silly. */
   private head(p: Player, body: { root: THREE.Object3D }, own: boolean, size: number): void {
-    if (own || p.status !== 'up' || (p.limp <= 0 && p.stun < 0.3)) return;
-    body.root.updateMatrixWorld();
-    // A friend who was shot sits on the ground, and sees more stars.
-    const sits = p.role !== 'killer' && p.stun > 0.3;
-    const at = body.root.localToWorld(this.at.set(0, sits ? 0.86 : 1.42, 0));
-    // The killer's stars can be counted: one goes out every half second, and with the last one he is back.
     if (p.role === 'killer') {
-      const left = Math.max(p.limp, p.stun) / HALF;
-      // Upright over the middle of him, however he lies.
-      const high = p.y + (p.limp > 0 ? 1.75 : 2.5);
-      for (let i = 0; i < Math.min(8, Math.ceil(left)); i++) {
-        const a = this.dots.now * 2.2 + (i / Math.max(3, Math.ceil(left))) * TAU;
-        const last = Math.min(1, (left - i) * 3);
-        this.dots.pin(STAR, p.x + Math.sin(a) * 0.75, high + Math.sin(a * 2) * 0.07, p.z + Math.cos(a) * 0.75, last * (1 + 0.15 * Math.sin(this.dots.now * 9 + i)), last, a);
+      // Hit in his borrowed face he must not give himself away. The shield is for the others.
+      if (!own && this.dial && p.status === 'up' && !(this.dial.firm && (masked(p) || p.id === this.mine))) {
+        const far = Math.max(1, this.away(p.x, p.z) / 9);
+        // Upright over the middle of him, however he lies.
+        this.dots.pin(this.dial.firm ? FIRM : OUT, p.x, p.y + (p.limp > 0 ? 1.75 : this.dial.firm ? 3 : 2.5) + 0.3 * (far - 1), p.z, far, 1, this.dial.share);
       }
       return;
     }
+    if (own || p.status !== 'up' || (p.limp <= 0 && p.stun < 0.3)) return;
+    body.root.updateMatrixWorld();
+    // A friend who was shot sits on the ground, and sees more stars.
+    const sits = p.stun > 0.3;
+    const at = body.root.localToWorld(this.at.set(0, sits ? 0.86 : 1.42, 0));
     // Quiet: three pale specks that wander round, and dust that comes off now and then.
     const fade = Math.min(1, Math.max(p.limp, p.stun) * 2);
     for (let i = 0; i < 3; i++) {

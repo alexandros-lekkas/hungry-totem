@@ -32,7 +32,7 @@ const lane = `let best = { n: -1 }; const { land, decor } = window.game();
 const take = (kind) => `{ const i = t.world().items.find((i) => i.kind === ${JSON.stringify(kind)}) ?? t.sim().parts[0]; i.holder = 0; p.carry = i.id; }`;
 /** You with two coconuts, looking along open ground, and him `far` metres off. `stay(right, ahead, speed)` keeps him somewhere. */
 const foe = (far) => `${lane} const way = c.yaw; p.food = 2; { const l = w.items.filter((i) => i.kind === "coconut" && !i.fake).slice(0, 2); l.forEach((i) => { t.sim().physics.takeItem(i.id); i.holder = -3; }); }
-  c.first = false; localStorage.removeItem("signs"); w.killerWait = 0; window.k0 = t.sim().killer; const [sx, sz] = [p.x, p.z];
+  c.first = false; localStorage.removeItem("signs"); w.killerWait = 0; window.k0 = t.sim().killer; t.sim().steady.clear(); t.sim().musket.struck = -99; window.game().view.effects.firm.until = 0; const [sx, sz] = [p.x, p.z];
   window.stay = (r, a, vr = 0, va = 0) => { const [s, o] = [Math.sin(way), Math.cos(way)]; t.put(k0, sx + s * a + o * r, sz + o * a - s * r, way + Math.PI, { vx: s * va + o * vr, vz: o * va - s * vr, speed: Math.hypot(va, vr), stun: 0, limp: 0, hp: 9 }); }; stay(0, ${far});
   window.onto = (r = 0, a = 9, up = 0) => { const l = window.game().view.eye.lead; c.yaw = way + Math.atan2(r, a) - l.yaw; c.pitch = up - l.pitch; };`;
 const prey = 'const f = t.world().players.find((q) => q !== p); t.put(f, p.x + Math.sin(c.yaw) * 2.1, p.z + Math.cos(c.yaw) * 2.1, c.yaw + 3.14, { hp: 99 });';
@@ -78,6 +78,10 @@ const TAKES = {
   'gun-far': ['survivor', foe(30) + take('musket') + 't.world().items[p.carry].loaded = true;', 'stay(0, 30); onto();', 30, 20],
   'gun-sure': ['survivor', foe(12) + take('musket') + 't.world().items[p.carry].loaded = true;', 'stay(0, 12); onto();', 30, 20],
   'gun-knee': ['survivor', foe(7) + take('musket') + 't.world().items[p.carry].loaded = true;', 'onto(); if (f < 14) stay(0, 7); if (f === 6) tap("Click");', 150, 60],
+  // Hit again too early, and the same later: when nothing puts him down.
+  'dial-firm': ['survivor', foe(6), 'onto(); if (f < 14 || f > 64) stay(0, 6); if (f === 8 || f === 72) tap("KeyF");', 150, 95],
+  'dial-firm-late': ['survivor', foe(6), 'onto(); if (f < 14 || f > 64) stay(0, 6); if (f === 8 || f === 72) tap("KeyF");', 190, 145],
+  'dial-knee-late': ['survivor', foe(7) + take('musket') + 't.world().items[p.carry].loaded = true;', 'onto(); if (f < 14) stay(0, 7); if (f === 6) tap("Click");', 150, 98],
   'propeller': ['survivor', camp + take('propeller'), '', 40, 20],
   'battery': ['survivor', camp + take('battery'), '', 40, 20],
   'totem-walk': ['survivor', lane + '{ const i = t.sim().totem; i.holder = 0; p.carry = i.id; }', 'if (f === 0) on("KeyW");', 75, 40],

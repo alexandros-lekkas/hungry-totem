@@ -54,6 +54,9 @@ export function ahead(p: Player, k: Player, late = 0): Vec | undefined {
 }
 type Vec = NonNullable<Aim['spot']>;
 
+/** He is down: until when nothing puts him down again. Otherwise 0. */
+export const firmUntil = (k: Player, now: number): number => (k.limp > 0 ? now + k.limp + SHAKES : k.stun > WAKES ? now + min(k.stun, KNEEL) + HARDENED : 0);
+
 export class Aiming {
   private map = 0;
   private free = 0;
@@ -71,8 +74,7 @@ export class Aiming {
   private look(world: World, p: Player | undefined, yaw: number, pitch: number, late: number): Aim {
     if (this.map !== world.map) [this.map, this.free] = [world.map, 0];
     const k = world.players.find((q) => q.role === 'killer');
-    if (k && k.stun > WAKES && k.limp <= 0) this.free = max(this.free, world.time + min(k.stun, KNEEL) + HARDENED);
-    else if (k && k.limp > 0) this.free = max(this.free, world.time + k.limp + SHAKES);
+    if (k) this.free = max(this.free, firmUntil(k, world.time));
     const none = { sure: false };
     if (!k || !p || p === k || p.role === 'killer' || p.status !== 'up' || p.hiding >= 0 || p.stun > 0 || p.limp > 0 || world.phase !== 'play') return none;
     // He is down, or has just been: it would do nothing.

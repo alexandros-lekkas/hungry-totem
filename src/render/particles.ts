@@ -9,7 +9,7 @@ import { GRADE } from './shade';
 import { PLAIN } from './surface';
 
 /** What a particle looks like. The numbers are used by the shader. Smoke is a puff that is drawn after the mist, so it hides it. */
-export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, sheet: 13, smoke: 14 } as const;
+export const Shape = { puff: 0, glow: 1, drop: 2, ring: 3, leaf: 4, chip: 5, burst: 6, slash: 7, heart: 8, wisp: 9, bubble: 10, line: 11, foam: 12, sheet: 13, smoke: 14, dial: 15 } as const;
 
 /** One kind of particle. Pairs are a lowest and a highest value. */
 export interface Look {
@@ -189,6 +189,8 @@ export class Particles {
   /** Something that follows someone. Call it again every frame. */
   pin(l: Look, x: number, y: number, z: number, scale = 1, alpha = 1, angle = 0, vx = 0, vy = 0, vz = 0): void {
     if (this.held >= HELD) return;
+    // The mist must not lie over it as over what is far behind it.
+    if (l.shape === Shape.dial) this.walls = Math.max(this.walls, this.now + 0.05);
     this.write(this.held++, l, x, y, z, vx, vy, vz, scale, -1e3, this.now - 0.5, 1, alpha, angle);
   }
 
@@ -254,7 +256,7 @@ const VERTEX = `
     age = t / move.w;
     if (age < 0.0 || age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     #ifdef NEAR
-      if (int(kind.x + 0.5) != ${Shape.sheet}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      if (int(kind.x + 0.5) != ${Shape.sheet} && int(kind.x + 0.5) != ${Shape.dial}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     #endif
     // With a mist (post.ts) smoke comes last. Without one it is a puff like the others.
     #ifdef OVER
@@ -326,7 +328,7 @@ const VERTEX = `
       float a = kind.y + kind.z * t;
       if (shape == ${Shape.heart}) a = sin(t * 2.0 + kind.w * 6.0) * 0.16;
       if (shape == ${Shape.wisp}) a = sin(t * 1.3 + kind.w * 6.0) * 0.25;
-      if (shape == ${Shape.puff} || shape == ${Shape.smoke} || shape == ${Shape.bubble}) a = 0.0;
+      if (shape == ${Shape.puff} || shape == ${Shape.smoke} || shape == ${Shape.bubble} || shape == ${Shape.dial}) a = 0.0;
       q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
       // Leaves and chips tumble.
       if (shape == ${Shape.leaf} || shape == ${Shape.chip}) q *= down ? vec2(1.0, 0.45) : vec2(1.0, 0.35 + 0.65 * abs(sin(t * 7.0 + kind.w * 9.0)));
@@ -543,6 +545,19 @@ const FRAGMENT = `
       float d = wide - abs(at.x - bend);
       a = smoothstep(-0.02, 0.34, d) * smoothstep(0.0, 0.3, y) * smoothstep(0.0, 0.2, age) * out1 * smoothstep(1.0, 0.4, y);
       c *= 0.7 + 0.6 * smoothstep(0.05, 0.4, d);
+    } else if (shape == ${Shape.dial}) {
+      // The empty part is dark for the mist and has a thin rim for the night.
+      // Its angle is how full the ring still is. With a spin there is a shield in it, otherwise a star.
+      float full = step(1.0 - what.y, fract(atan(at.x, at.y) / 6.28319 + 1.0));
+      float ring = soft(0.03, 0.15 - abs(r - 0.8));
+      // Five points, straight from tip to notch.
+      float k = abs(fract(atan(at.x, at.y) / 1.25664 + 0.5) - 0.5) * 1.25664;
+      float star = (0.095 / (0.6 * sin(k) + 0.27 * sin(0.62832 - k)) - r) * 0.6;
+      vec2 q = at * 1.05;
+      float shield = min(0.4 * sqrt(clamp((q.y + 0.5) / 0.6, 0.0, 1.0)) - abs(q.x), min(0.42 + 0.1 * abs(q.x) - q.y, q.y + 0.5));
+      float inner = soft(0.03, abs(what.z) > 0.5 ? shield : star);
+      a = 0.97 * soft(0.03, 0.97 - r);
+      c *= mix(0.012, 1.0, max(max(ring * mix(0.03, 1.0, full), 0.3 * soft(0.02, 0.035 - abs(r - 0.93))), inner));
     } else {
       a = soft(0.04, 0.9 - r) * (1.0 - smoothstep(0.86, 1.0, age));
       float dome = sqrt(max(0.0, 1.0 - r * r));
