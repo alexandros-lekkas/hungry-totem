@@ -13,7 +13,7 @@ import { type GameEvent, type Player, type World } from '../sim/game';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing, vain } from '../note';
-import { handOffer, lessonOf, mainOffer, ownOffer, refusal, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
+import { carryOffer, handOffer, lessonOf, mainOffer, ownOffer, refusal, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, capsOf, keyOf, settings, type Deed } from '../settings';
@@ -335,11 +335,11 @@ export class Interact {
     if (input.drop) this.refuse(world, p, 'G');
     if (input.act && hand?.key === 'hit' && hand.lesson) did(hand.lesson);
     if (input.act) this.vain(world, p);
-    if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = true;
-    if (this.grabbing && p.grip >= 0) did('grab');
-    if (p.grip >= 0 || !input.grab) this.grabbing = false;
+    if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = lessonOf(hand);
+    if (this.grabbing && p.grip >= 0) did(this.grabbing);
+    if (p.grip >= 0 || !input.grab) this.grabbing = '';
   }
-  private grabbing = false;
+  private grabbing = '';
 
   /** Hitting a gate that does not give: the sign shakes at what would open it. */
   private vain(world: World, p: Player): void {
@@ -371,7 +371,6 @@ export class Interact {
 
   private showNo(why: Refusal, key: Key): void {
     this.noAt = why.at;
-    this.noUntil = this.time + 1.1;
     this.no.hide();
     // Not armed yet is a matter of time, not of a key.
     const does = why.lacks === 'lock' && !why.on ? 'wait' : why.lacks || 'close';
@@ -379,7 +378,11 @@ export class Interact {
     const well = does === 'heart';
     // Your hands are full: what they hold does not matter, put it down.
     const hands = why.full && actAt(does) >= 0 && !['wait', 'close', 'heart', 'coconut', 'people'].includes(does);
-    this.no.show({ key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does: hands ? 'hands' : does, uses: does === 'wait' || does === 'close' || well ? undefined : 'close', pips: well ? [3, 3] : undefined, text: '' }, this.touch);
+    // The key that empties them, not the one that did nothing. A phone has a button for it all the time.
+    const drop = hands && !this.touch;
+    this.noUntil = this.time + (drop ? 2 : 1.1);
+    this.no.show({ key: drop ? 'G' : key, on: why.on ?? { kind: 'self', id: 0 }, at: why.at ?? { x: 0, y: 0, z: 0 }, does: hands ? 'hands' : does, uses: does === 'wait' || does === 'close' || well ? undefined : 'close', pips: well ? [3, 3] : undefined, text: drop ? 'Drop' : '' }, this.touch);
+    this.no.box.classList.toggle('drops', drop);
     this.no.box.classList.toggle('full', does === 'wait' || !well && (!!why.full || !why.lacks));
     this.no.play('no');
   }
@@ -467,16 +470,18 @@ export class Interact {
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
     this.hang(this.main, this.no.shown || news(steals) ? undefined : news(main), p, dt);
     // A bush behind your back must not take the sign off the crate in front of you.
-    const hand = main && this.main.shown ? undefined : handOffer(world, p);
+    // Only a fallen friend is worth two: help them here, or carry them off first.
+    const carry = main?.does === 'heart' && main.on.kind === 'person' ? carryOffer(world, p) : undefined;
+    const hand = carry ?? (main && this.main.shown ? undefined : handOffer(world, p));
     this.offers = [main, own, hand];
     // A trap lies nowhere yet: its picture is the one in the corner.
     const mine = news(steals) ?? (steals || this.main.shown || ((p.role === 'killer' || own?.dark) && own?.on.kind === 'self') ? undefined : news(own));
     this.hang(this.own, this.no.shown ? undefined : mine, p, dt);
     // On a phone the button itself shows the ball, and a sign here would lie on the aim.
-    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), p, dt);
+    this.hang(this.hand, this.no.shown || this.own.shown ? undefined : this.touch && hand?.does === 'ball' ? undefined : news(hand), p, dt, carry && this.main.shown ? 112 : 0);
     for (const [s, o] of [[this.main, main], [this.own, mine], [this.hand, hand]] as const) {
       // Only what you may do or leave: a key you need stays until you have pressed it.
-      if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F')) continue;
+      if (!s.shown || !o || (o.on.kind !== 'self' && o.key !== 'F' && o.lesson !== 'carry')) continue;
       const lesson = lessonOf(o);
       if (SAVES.has(lesson) || NEEDED.has(lesson)) continue;
       this.seen[lesson] = (this.seen[lesson] ?? 0) + dt;
@@ -548,7 +553,8 @@ export class Interact {
     return made;
   }
 
-  private hang(s: Sign, offer: Offer | undefined, p: Player, dt: number): void {
+  /** `aside`: so many pixels to the right of its thing, where another sign hangs already. */
+  private hang(s: Sign, offer: Offer | undefined, p: Player, dt: number, aside = 0): void {
     // Who would stay behind lights up in the row of heads beside the countdown (hud.ts).
     const o = offer?.behind ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
@@ -558,7 +564,8 @@ export class Interact {
     const inside = o.key === 'Space' || p.hiding >= 0 || o.does === 'ball' || (o.on.kind === 'boat' && dist(p, o.at) < 3.5);
     const self = !inside && o.on.kind === 'self' && !o.lesson && o.does !== 'lantern';
     s.show(o, this.touch);
-    s.place(inside || self ? undefined : this.eye.spot(o.at.x, o.at.y, o.at.z), self && !this.touch ? corner(innerHeight) : quiet(innerWidth, innerHeight, this.touch), this.never, dt);
+    const thing = this.eye.spot(o.at.x, o.at.y, o.at.z);
+    s.place(inside || self ? undefined : { ...thing, x: thing.x + aside }, self && !this.touch ? corner(innerHeight) : quiet(innerWidth, innerHeight, this.touch), this.never, dt);
   }
   private never: Box[] = [];
 

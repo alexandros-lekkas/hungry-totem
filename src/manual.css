@@ -82,6 +82,9 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #thumbs .how.run { left: calc(var(--l) + 56px); bottom: calc(var(--b) + 20px); }
 #thumbs .how.run > b { top: auto; left: 14px; bottom: 138px; }
 #thumbs:has(.how.run:not([hidden])) .stick { opacity: 1; }
+/* The battery is slow for one: said between the thumbs, where nothing is pressed. */
+#thumbs .how.heavy { left: calc(50% - 30px); bottom: calc(var(--b) + 200 * var(--u)); }
+@media (orientation: landscape) { #thumbs .how.heavy { bottom: calc(var(--b) + 60px); } }
 #thumbs .how.map { right: calc(var(--r) + 14px); top: calc(var(--t) + 50px); }
 @media (min-width: 700px) and (min-height: 700px) { #thumbs .how.run > b { bottom: 158px; } }
 

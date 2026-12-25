@@ -43,11 +43,13 @@
 /* Never there together, so they share a place. */
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }
 
-#thumbs .trick[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
+#thumbs :is(.trick, .toss)[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
 #thumbs .trick[data-tone=dark] { --up: url(./touch-art/violet.svg); --down: url(./touch-art/violet-down.svg); opacity: 1; }
+/* His other button is there too: carrying goes above the big one. */
+#thumbs:has(.trick:not([hidden])) .toss[data-key=KeyQ] { right: calc(var(--r) + 14 * var(--u)); bottom: calc(var(--b) + 142 * var(--u)); }
 /* Somebody is in reach of his claws: they stand alone. */
 #thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.3; }
-#thumbs .trick em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
+#thumbs :is(.trick, .toss) em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
 
 /* Before a lock they stand on the rim, one over the other, or they would cover its right end. */
 #thumbs :is(.act, .jump, .toss, .trick) { transition: scale 0.1s, right 0.2s, bottom 0.2s, width 0.2s, height 0.2s; }

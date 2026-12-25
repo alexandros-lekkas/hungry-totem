@@ -9,7 +9,7 @@ import { sameLuck } from './play';
 interface Part { heard: Record<string, (e: object) => void>; className: string }
 const part = (): Part => {
   const heard: Part['heard'] = {};
-  const inner = { style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} }, getAnimations: () => [] };
+  const inner = { style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} }, getAnimations: () => [], querySelector: () => ({}) };
   return { ...inner, heard, className: '', dataset: {}, firstElementChild: inner, append() {}, removeAttribute() {}, addEventListener: (name: string, then: (e: object) => void) => (heard[name] = then) } as Part;
 };
 const made: Part[] = [];

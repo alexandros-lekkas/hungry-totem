@@ -57,7 +57,7 @@
 #signs .cue.lack:not(.full) div > span :is(.sheeted, img) { filter: grayscale(0.85) brightness(0.8); }
 /* It is not here: the same broken edge as beside the sign. */
 #signs .cue.lack:not(.full) div > span { inset: 5px 8px 11px; padding: 5px; box-sizing: border-box; border: 2.5px dashed #d8d3cc; border-radius: 50%; background: #1c1a1fd9; }
-#signs .cue.lack kbd { filter: grayscale(1) brightness(0.72); }
+#signs .cue.lack:not(.drops) kbd { filter: grayscale(1) brightness(0.72); }
 
 #signs .burst { position: absolute; width: 130px; height: 130px; margin: -117px 0 0 -65px; animation: cue-burst 0.85s forwards; }
 #signs .burst.small { scale: 0.72; }

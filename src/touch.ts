@@ -11,7 +11,7 @@ import { FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
-import { lessonOf, ownOffer, victim, wordOf } from './sim/offer';
+import { carryOffer, lessonOf, ownOffer, victim, wordOf } from './sim/offer';
 import { frightens } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
@@ -403,7 +403,11 @@ export class Touch {
       this.word(this.jump, lies ? { lesson: 'up', word: 'Get up' } : {});
     }
     const held = world.items[p.carry];
-    this.set(this.toss, !up || !mayAct ? undefined
+    // The big button helps a fallen friend up. Whichever of the two beside it is free carries them.
+    const friend = mayAct && !this.gripping ? carryOffer(world, p) : undefined;
+    const carry: Deed | undefined = friend && { key: 'KeyQ', picture: `${icon(friend.does)}<em>${icon(friend.uses!)}</em>`, name: friend.text, tone: 'gold', lesson: friend.lesson, word: friend.text };
+    const spare = p.role === 'traitor' && !p.caught ? this.toss : this.trick;
+    this.set(this.toss, carry && spare === this.toss ? carry : !up || !mayAct ? undefined
       : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, lesson: 'musket', word: 'Fire' } : undefined
       : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true, lesson: 'toss', word: 'Throw' }
       : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true, lesson: 'lob', word: 'Throw' } : undefined);
@@ -415,8 +419,8 @@ export class Touch {
     // The step of a chapter that wants his trick lights the button up.
     const asked = world.lesson?.sign;
     const told = asked?.key === 'KeyF' && dist(p, asked.at) < (asked.reach ?? 2);
-    this.set(this.trick, worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: told ? 'gold' : !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
-    this.word(this.trick, own?.does === 'steal' ? { lesson: 'steal', word: 'Steal' } : told && trick && !worn ? { lesson: `school ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
+    this.set(this.trick, carry && spare === this.trick ? carry : worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: told ? 'gold' : !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
+    this.word(this.trick, carry && spare === this.trick ? carry : own?.does === 'steal' ? { lesson: 'steal', word: 'Steal' } : told && trick && !worn ? { lesson: `school ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
     this.word(this.toss, this.deeds.get(this.toss));
     this.toss.classList.toggle('food', !held);
     this.toss.classList.toggle('sure', sure);
@@ -454,9 +458,9 @@ export class Touch {
     this.taught = what;
     this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : {});
     this.word(this.lamp, what === 'lamp' ? { lesson: 'lamp', word: 'Light' } : {});
-    const word = what === 'run' ? 'Run' : what === 'map' ? 'Map' : '';
+    const word = { run: 'Run', map: 'Map', heavy: 'Together' }[what] ?? '';
     this.now.className = `how ${what}`;
-    this.now.innerHTML = word && `${sign('finger')}<b>${word}</b>`;
+    this.now.innerHTML = word && `${what === 'heavy' ? icon('people') : sign('finger')}<b>${word}</b>`;
     hide(this.now, !word);
   }
 
