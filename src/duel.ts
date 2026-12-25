@@ -98,7 +98,7 @@ export class DuelScreens {
     const ran = world.ran ?? 0;
     const whole = deadline(duel);
     const left = Math.max(0, whole - ran);
-    // From two minutes on he is shown where they are, and both know it.
+    // From the first hint on he is shown where they are, and both know it.
     const watched = ran >= HINTS[0][0];
     const since = sinceHint(ran);
     mark(clock, 'state', left <= 30 ? 'last' : watched ? 'watched' : '');

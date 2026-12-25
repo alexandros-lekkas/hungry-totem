@@ -33,8 +33,8 @@ export const DUEL_ENGINE = 7;
 export const DUEL_SAIL = 3;
 /** Seconds the clock still waits at the end for a runner who has just fallen off the boat that is casting off. */
 export const DUEL_FELL = 5;
-/** From two minutes on he is shown where they are: both know when. Metres off, and nearer each time. */
-export const HINTS: readonly (readonly [at: number, off: number])[] = [[120, 14], [135, 11], [147, 8], [157, 6], [165, 4], [172, 2]];
+/** From half a minute on he is shown where they are, every quarter of a minute at first: both know when. Metres off, and nearer each time. */
+export const HINTS: readonly (readonly [at: number, off: number])[] = [[30, 20], [45, 20], [60, 20], [75, 18], [90, 17], [105, 16], [120, 14], [135, 11], [147, 8], [157, 6], [165, 4], [172, 2]];
 /** What the totem allows him by the boat (vigil.ts), here where everything is over in three minutes. */
 export const DUEL_VIGIL = { purse: 14, warning: 7, left: 3 };
 

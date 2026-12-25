@@ -235,10 +235,9 @@ describe('the duel', () => {
     expect(again(back).run).toEqual(back.run);
   });
 
-  it('shows him where they are from two minutes on, and not before', () => {
+  it('shows him where they are from the first hint on, and not before', () => {
     const { g, k, p } = begun(duelOf(0), HINTS[0][0] - 3);
     moveTo(k, BOAT.x + 90, BOAT.z);
-    (g as unknown as { lonely: number }).lonely = -99;
     const pings = () => g.events.splice(0).filter((e) => e.type === 'ping' && e.why === 'reveal');
     run(g, 2.9);
     expect([pings().length, sinceHint(g.world.ran!)]).toEqual([0, -1]);
@@ -246,5 +245,28 @@ describe('the duel', () => {
     const [hint] = pings();
     expect(dist(hint as { x: number; z: number }, p)).toBeLessThan(HINTS[0][1] + 0.5);
     expect(sinceHint(g.world.ran!)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('tells him nothing but that in a whole round: the help of a long match stays out', () => {
+    // Before he has met anybody it would come after ten seconds, after that once he has been alone for a while, and sooner with the part in the boat.
+    for (const met of [false, true]) {
+      const { g, k, p, part } = begun(duelOf(0));
+      if (met) {
+        moveTo(k, p.x + 5, p.z);
+        g.step();
+        [part.holder, part.x, part.z] = [IN_BOAT, BOAT.x, BOAT.z];
+      }
+      moveTo(k, BOAT.x + 90, BOAT.z);
+      expect(dist(k, p)).toBeGreaterThan(18);
+      g.events.splice(0);
+      const told: number[] = [];
+      while (!g.run && g.world.ran! < DUEL_TIME + 1) {
+        // Or the whole boat would leave by itself before the round is over.
+        g.world.engine = 0;
+        run(g, TICK);
+        for (const e of g.events.splice(0)) if (e.type === 'ping' && e.why === 'reveal') told.push(Math.round(g.world.ran!));
+      }
+      expect(told).toEqual(HINTS.map(([at]) => at));
+    }
   });
 });

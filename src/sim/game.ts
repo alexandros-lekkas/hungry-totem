@@ -1898,8 +1898,8 @@ export class Game {
     this.lonely = near ? 0 : this.lonely + dt;
     if (killer && !w.lesson && this.vigil.step(w, killer, this.sinceHit, dt)) this.sendOff(killer);
     // Few people get more time to breathe than many. It gets worse with every part, and after the moon by the minute.
-    // Until he has met anybody at all, it helps him sooner.
-    if (this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
+    // Until he has met anybody at all, it helps him sooner. Never in a duel: there both know when he is shown where they are (`HINTS`).
+    if (!w.duel && this.lonely > Math.max(8, this.met.size === 0 ? 10 : 32 - 2.5* (w.players.length - 1) - 14 * this.fitted - (w.bloodMoon ? 6 + (w.time - this.moonAt) / 20 : 0))) {
       // It smells whoever has had it easy for longest, for a while, and then somebody else. A traitor smells the same as anyone.
       this.lonely = 4;
       const easy = (p: Player) => Math.max(this.met.get(p.id) ?? 0, this.named.get(p.id) ?? 0);
