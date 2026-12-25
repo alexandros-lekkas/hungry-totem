@@ -1706,7 +1706,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const { want: w, f } = this;
     const wild = exp(-since * 0.9);
     const tug = this.killer ? 0 : max(0, sin(time * 6.5)) * (p.stun > 0 ? 1 : 0) * (1 - wild);
-    const kick = sin(time * (4 + 6 * wild));
+    // From when they were caught: the speed changes, and over the time of a whole match that would be a buzz.
+    const kick = sin(since * (4 + 6 * wild));
     w[C.hy] += 0.03 - 0.05 * tug;
     w[C.hp] = 0.12 + 0.35 * tug;
     w[C.hr] = 0.1 * kick * wild - 0.07;
@@ -1725,7 +1726,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const high = f.shoulder[1];
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
-      const flail = sin(time * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
+      const flail = sin(since * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
       this.handTo(s, k * (0.24 + 0.12 * wild) + flail, high + 0.34 - 0.3 * tug, 0.1 + 0.18 * tug + flail);
       w[s ? C.er : C.el] = 0.8;
     }

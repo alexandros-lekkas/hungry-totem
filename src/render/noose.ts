@@ -154,7 +154,7 @@ export class NooseScene {
   pose(world: World, p: Player): Player {
     const n = nooseOf(world, p);
     const h = n ? undefined : this.hung.get(p.id);
-    if (h && p.limp <= 0 && p.status === 'up') return { ...p, hung: 9, tucked: min(1, h.fall / DOWN) } as Player;
+    if (h && p.limp <= 0 && p.status === 'up') return { ...p, hung: world.time - h.n.off, tucked: min(1, h.fall / DOWN) } as Player;
     return n && world.time - n.off > 0.05 ? { ...p, hung: world.time - n.off } as Player : p;
   }
 

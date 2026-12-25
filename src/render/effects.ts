@@ -755,6 +755,8 @@ export class Effects {
   }
 
   private mine = 0;
+  /** Where each heart is in its beat. */
+  private beats: number[] = [];
   /** Whoever looks, for what falls from the ceiling. */
   private under?: Player;
   /** Whoever was struck last while you are dead, and when: view.ts lights them for a moment. */
@@ -762,7 +764,7 @@ export class Effects {
   /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */
   private downed(p: Player, world: World, own: boolean): void {
     const pace = 0.75 + (1 - Math.min(1, p.bleed / 40)) * 1.1;
-    const beat = (this.dots.now * pace) % 1;
+    const beat = (this.beats[p.id] = ((this.beats[p.id] ?? 0) + this.dt * pace) % 1);
     const thump = Math.max(0, Math.sin(beat * 9)) * Math.exp(-beat * 5);
     const helper = world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && dist(p, q) < REACH + 0.4);
     const close = Math.min(1, Math.max(0.3, this.away(p.x, p.z) / 6));
