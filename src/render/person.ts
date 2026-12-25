@@ -3,7 +3,7 @@ import { makeGarland } from './flowers';
 import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
-import { Pose, angleBetween } from '../sim/move';
+import { Pose, angleBetween, radiusOf } from '../sim/move';
 import { clamp, floorHeight, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
@@ -77,9 +77,10 @@ const KNEE = -0.02;
 /** The shortest an arm with a lantern gets while it hangs, as a part of its length. */
 const LAMP_ARM = 0.8;
 
-Motion.ground = (x, z, y) => {
-  const at = floorHeight(x, z, y - 0.1, 0.12);
-  return Math.abs(at - y) < 0.5 ? deckAt(x, z, at) : y;
+Motion.ground = (x, z, y, stairs = 0) => {
+  // On stairs a foot stands up to two steps higher or lower than the body.
+  const at = floorHeight(x, z, y - 0.1 + 0.4 * stairs, 0.12);
+  return Math.abs(at - y) < 0.5 + 0.4 * stairs ? deckAt(x, z, at) : y;
 };
 
 /** People's shadows. With everything else's they would change its shader back and forth in every picture. */
@@ -693,6 +694,31 @@ export class Person {
   }
 
   /** Where the whole body is, and which way up. */
+  /** Up and down stairs a body follows a line over the steps, not every step of its own. */
+  private overSteps(p: Player, dt: number): number {
+    const speed = Math.hypot(p.vx, p.vz);
+    if (speed > 0.5 && Math.abs(p.y - this.stood) > 0.02 + 0.8 * speed * dt) this.stairs = 1;
+    else this.stairs = Math.max(0, this.stairs - dt / 0.6);
+    this.stood = p.y;
+    this.motion.stairs = step(0, 0.5, this.stairs) * step(0.5, 1.5, speed);
+    if (this.stairs === 0 || speed < 0.5) return p.y;
+    const [x, z, r] = [p.vx / speed, p.vz / speed, radiusOf(p)];
+    let [sum, all] = [0, 0];
+    for (const way of [-1, 1]) {
+      let y = p.y;
+      for (let i = 0; i < 5; i++) {
+        const at = floorHeight(p.x + x * way * i * 0.11, p.z + z * way * i * 0.11, y, r);
+        if (y - at < 0.45) y = at;
+        const much = i ? 5 - i : 2.5;
+        sum += y * much;
+        all += much;
+      }
+    }
+    return p.y + (sum / all - p.y) * this.motion.stairs;
+  }
+  private stairs = 0;
+  private stood = NaN;
+
   private place(p: Player, dt: number): void {
     const { size } = this;
     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
@@ -700,16 +726,18 @@ export class Person {
     if (!Number.isFinite(this.lastY) || Math.abs(p.y - this.lastY) > 0.9 || !this.started) { this.lastY = p.y; this.climbs = 0; }
     if (p.grounded && !loose) {
       // Follows a slope without falling behind it, or feet sink into every hill.
+      const high = this.overSteps(p, dt);
       const n = Math.max(1, Math.round(dt / 0.008));
       for (let i = 0; i < n; i++) {
         const h = dt / n;
-        const gap = p.y - this.lastY;
+        const gap = high - this.lastY;
         this.climbs = clamp(this.climbs + gap * 256 * h, -5, 5);
         this.lastY += (this.climbs + gap * 32) * h;
       }
     } else {
       this.lastY = p.y;
       this.climbs = 0;
+      this.stood = NaN;
     }
     const middle = 0.8 * size;
     CENTRE.set(p.x, loose ? p.y + (this.killer ? 0.54 : 0.36) : this.lastY + middle, p.z);

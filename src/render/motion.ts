@@ -507,7 +507,9 @@ export class Motion {
     // Longer legs, longer steps.
     this.way[W.stride] *= clamp((this.leg / (this.killer ? 0.37 : 0.41)) ** (this.killer ? 0.6 : 0.9), this.killer ? 0.85 : 0.74, 1.2);
   }
-  static ground: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
+  static ground: (x: number, z: number, y: number, stairs?: number) => number = (_x, _z, y) => y;
+  /** From 0 to 1: they walk on stairs. */
+  stairs = 0;
 
   /** What their hands work on, and where the lantern is meanwhile. */
   readonly labour = new Labour();
@@ -541,13 +543,16 @@ export class Motion {
   get throwing(): boolean { return this.casting || this.cast < 0.6; }
   /** Seconds from the moment of the hit: below zero while winding up. */
   swingTime(p: Player): number {
-    if (p.windup > 0) return -p.windup;
-    if (this.throwing) return this.cast;
-    const t = this.strike;
+    const t = this.clockOf(p) - this.behind;
+    if (p.windup > 0 || this.throwing || t < 0) return t;
     // On a body it stops for three frames, then goes through with the rest.
     return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? 0.02 + 0.1 * t : lerp(0.027, 0.2, (t - 0.07) / 0.13);
   }
   private struck = 9;
+  /** Where the arm was in the blow a picture ago, and by how much it is behind the rules now. */
+  private blow = 9;
+  private behind = 0;
+  private clockOf(p: Player): number { return p.windup > 0 ? -p.windup : this.throwing ? this.cast : this.strike; }
   /** Seconds in which a shove may still show, how much of it has, and how dazed they were a picture ago. */
   private shoved = 0;
   private shoveX = 0;
@@ -675,6 +680,11 @@ export class Motion {
     this.punch += dt;
     this.strike += dt;
     this.cast += dt;
+    // Friends get twenty pictures a second, and the fastest part of a blow is shorter than that. The arm goes through it all the
+    // same, only quicker.
+    const blow = this.clockOf(p);
+    this.behind = blow > this.blow && blow < this.blow + 0.2 ? max(0, blow - this.blow - 2 * dt) : 0;
+    this.blow = blow - this.behind;
     const flatOut = p.pose === Pose.dive || p.pose === Pose.slide;
     // Something shoved this body: it did not do that by itself. Friends see the shove spread over a few pictures: then they are
     // dazed first, and the speed follows.
@@ -1159,6 +1169,7 @@ export class Motion {
     const rose = root.position.y - this.level;
     this.level = root.position.y;
     this.grade += ((speed > 0.45 && abs(rose) < 0.3 ? clamp(rose / (speed * size * dt), 0, 0.6) : 0) - this.grade) * ease(6, dt);
+    const ground = (x: number, z: number) => Motion.ground(x, z, root.position.y, this.stairs);
     // Shorter steps on a hill, or the leg behind stretches.
     this.hill += (((feet[0].hill * cos(angleBetween(p.yaw, feet[0].yaw)) + feet[1].hill * cos(angleBetween(p.yaw, feet[1].yaw))) / 2) - this.hill) * ease(8, dt);
     // The foot also lands further ahead and leaves sooner, or the hips have to sink to reach it.
@@ -1254,8 +1265,8 @@ export class Motion {
         // Nobody kicks into the next step: a bit further back, or up onto it.
         if (moving && u < 0.75) {
           const toe = this.tip * size;
-          const base = Motion.ground(gx, gz, root.position.y);
-          const into = (d: number) => Motion.ground(gx + sin(o.yaw) * d, gz + cos(o.yaw) * d, root.position.y) - base > 0.1;
+          const base = ground(gx, gz);
+          const into = (d: number) => ground(gx + sin(o.yaw) * d, gz + cos(o.yaw) * d) - base > 0.1;
           let to = 0;
           if (into(toe)) {
             let from = 0;
@@ -1314,25 +1325,25 @@ export class Motion {
         o.yaw += angleBetween(o.yaw, p.yaw + early + clamp(this.spinning * 0.09, -0.6, 0.6) * (this.killer ? this.flow : 1) + k * g.toes * (1 - 0.4 * run)) * ease((moving ? 4 + 30 * u : 24) * step(0.06, 0.3, u) * (1 - step(0.8, 0.95, u)), dt);
         // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
         o.y += Math.tan(o.hill) * ((o.x - wasX) * sin(o.yaw) + (o.z - wasZ) * cos(o.yaw));
-        const here = Motion.ground(o.x, o.z, root.position.y);
+        const here = ground(o.x, o.z);
         const ahead = moving ? max(0, 1 - u) * o.long : 0;
         const [ex, ez] = [rx + o.bx + this.vx * ahead, rz + o.bz + this.vz * ahead];
-        const there = Motion.ground(ex, ez, root.position.y);
+        const there = ground(ex, ez);
         let floor = there - here > 0.1 + hypot(ex - o.x, ez - o.z) * abs(sin(o.hill)) * 1.15 ? there : here;
         // The toes go over the edge of a step, not through it.
         if (moving && u < 0.72) {
-          const toe = Motion.ground(o.x + sin(o.yaw) * this.tip * size, o.z + cos(o.yaw) * this.tip * size, root.position.y);
+          const toe = ground(o.x + sin(o.yaw) * this.tip * size, o.z + cos(o.yaw) * this.tip * size);
           if (toe - here > 0.1 + this.tip * size * abs(Math.tan(o.hill)) * 1.15) floor = max(floor, toe);
         }
         o.y += (floor - o.y) * ease(moving ? lerp(8, 26, step(0, 0.35, u)) : 16, dt);
         // The sole lies on a hill. Steps are flat.
         const [ox, oz] = [sin(o.yaw) * 0.14 * size, cos(o.yaw) * 0.14 * size];
-        const [toes, heel] = [Motion.ground(o.x + ox, o.z + oz, root.position.y) - here, here - Motion.ground(o.x - ox, o.z - oz, root.position.y)];
+        const [toes, heel] = [ground(o.x + ox, o.z + oz) - here, here - ground(o.x - ox, o.z - oz)];
         // The edge of a step rises under one half of the sole only.
         const edge = abs(toes - heel) > 0.05 * size + 0.5 * abs(toes + heel);
         o.hill += ((edge ? 0 : Math.atan(clamp((toes + heel) / (0.28 * size), -0.75, 0.75))) - o.hill) * ease(24, dt);
         const [wx2, wz2] = [cos(o.yaw) * 0.08 * size, -sin(o.yaw) * 0.08 * size];
-        const [left3, right3] = [Motion.ground(o.x + wx2, o.z + wz2, root.position.y) - here, here - Motion.ground(o.x - wx2, o.z - wz2, root.position.y)];
+        const [left3, right3] = [ground(o.x + wx2, o.z + wz2) - here, here - ground(o.x - wx2, o.z - wz2)];
         const rim = abs(left3 - right3) > 0.04 * size + 0.5 * abs(left3 + right3);
         o.tilt += ((rim ? 0 : Math.atan(clamp((left3 + right3) / (0.16 * size), -0.7, 0.7))) - o.tilt) * ease(24, dt);
       } else {
@@ -1354,7 +1365,7 @@ export class Motion {
         const push = late || clamp((lp / duty - 0.5) / 0.5, 0, 1);
         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
         if (moving && (late || lp < duty + 0.1)) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
-        const floor = Motion.ground(o.x, o.z, root.position.y);
+        const floor = ground(o.x, o.z);
         o.y += (floor - o.y) * ease(30, dt);
       }
       if (kneel && s === 1 && o.down) toe = 0.75;

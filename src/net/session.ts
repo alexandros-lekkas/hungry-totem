@@ -60,6 +60,7 @@ export function between(out: Player, a: Player, b: Player, t: number): void {
   out.yaw = turnTo(a.yaw, b.yaw, t);
   out.aim = turnTo(a.aim, b.aim, t);
   if (a.pose === b.pose && b.poseTime >= a.poseTime) out.poseTime = mix(a.poseTime, b.poseTime, t);
+  if (a.stun > b.stun && b.stun > 0) out.stun = mix(a.stun, b.stun, t);
   if (a.windup > 0 && b.windup > 0) out.windup = mix(a.windup, b.windup, t);
   if (a.limp > 0 && b.limp > 0) out.q = turned(a.q, b.q, t);
 }
