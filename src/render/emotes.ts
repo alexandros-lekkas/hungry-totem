@@ -317,7 +317,8 @@ export class Acting {
       w[C.cr] -= 0.1 * sin(PI * count * 0.6 - 0.4) * on;
     } else if (mine.legs === 'bob') w[C.hy] -= 0.03 * sin(PI * count) ** 2 * on;
     this.jump(b, count, on);
-    if (!p.lantern) this.other(b, 0, much, count, swing);
+    // Where the left one speaks for the picture's sake, the right one keeps out of it.
+    if (!p.lantern && !this.left) this.other(b, 0, much, count, swing);
   }
 
   /** Both feet off the ground, once a count. */

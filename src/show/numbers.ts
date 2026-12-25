@@ -130,6 +130,8 @@ export function hangNumbers(list: HTMLElement): (bodies: Body[], dt: number) => 
     if ((since += dt) > 0.25) {
       since = 0;
       goal = placesFor(bodies, sizes, free, title, off, all.filter((_, i) => !who.includes(i))).map((b, n) => b && { x: b.x - bodies[n].x, y: b.y - bodies[n].head });
+      // One alone looks as if the others had been forgotten.
+      if (goal.filter(Boolean).length < 2) goal = [];
     }
     const k = 1 - Math.exp(-7 * dt);
     rows.forEach((row, n) => {

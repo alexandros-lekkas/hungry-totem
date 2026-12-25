@@ -9,7 +9,7 @@ import { sameLuck } from './play';
 vi.mock('../src/render/clothes', async () => { const { Texture } = await import('three'); return { clothesOf: () => [new Texture(), undefined] }; });
 sameLuck();
 const { Person, makeBody, lookKey } = await import('../src/render/person');
-const { Motion, lensFor } = await import('../src/render/motion');
+const { C, Motion, lensFor } = await import('../src/render/motion');
 
 const HEAD = 2;
 
@@ -52,4 +52,22 @@ it('waves with the hand away from the killer, and dusts off both', () => {
   p.emote = 0;
   motion.startle.play('dust', true);
   expect(hands()).toEqual(['open', 'open']);
+});
+
+it('lifts that hand as high as the other would go, whatever their own way of waving', () => {
+  for (let look = 0; look < 8; look++) {
+    const top = [false, true].map((left) => {
+      const p: Player = { ...stands(`${look}`), emote: Emote.wave };
+      const person = new Person(makeBody(lookKey(p, 'fisherman')), false);
+      const { motion } = person;
+      motion.acting.left = left;
+      let high = -9;
+      for (let n = 0; n < 30; n++) {
+        person.update(p, 1 / 30, n / 30, { scared: 0 });
+        if (n > 20) high = Math.max(high, motion.pose[left ? C.ly : C.ry]);
+      }
+      return high;
+    });
+    expect(Math.abs(top[1] - top[0]), `look ${look}`).toBeLessThan(0.08);
+  }
 });

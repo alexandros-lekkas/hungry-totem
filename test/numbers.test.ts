@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { pierPoint } from '../src/sim/island';
 import { cleanShow } from '../src/sim/show';
 import type { Candidate } from '../src/show/awards';
-import { NUMBERS, chooseNumbers, placesFor, shownNumbers } from '../src/show/numbers';
+import { NUMBERS, chooseNumbers, hangNumbers, placesFor, shownNumbers } from '../src/show/numbers';
 
 const n = (title: string, who: number, score: number, count: number): Candidate => ({ title, who, to: -1, n: count, score, film: { kind: 'lively', at: 10, from: 9, to: 12, who: [who] } as never });
 const could = (title: string, who: number, score: number, _at: number) => n(title, who, score, 3);
@@ -67,6 +67,23 @@ describe('the numbers in the last picture', () => {
     expect(places([at(200, 320, 85), at(215, 318, 86)], phone).map(Boolean)).toEqual([true, false]);
     // Outside the window, and with no room under the title.
     expect(places([at(395, 320, 85), at(195, 100, 40)], phone)).toEqual([undefined, undefined]);
+  });
+  it('hangs up two or more, or none', () => {
+    vi.stubGlobal('innerWidth', 1280);
+    vi.stubGlobal('innerHeight', 720);
+    vi.stubGlobal('document', { querySelector: () => ({ getBoundingClientRect: () => ({ x: 540, y: 10, width: 200, height: 40, top: 640 }) }) });
+    const seen = (...xs: number[]) => {
+      const off = xs.map(() => true);
+      const children = xs.map((_, i) => ({ dataset: { who: `${i}` }, offsetWidth: 78, offsetHeight: 54, style: {}, classList: { toggle: (_: string, on: boolean) => (off[i] = on) } }));
+      hangNumbers({ children } as never)(xs.map((x) => ({ x, head: 320, feet: 420, boat: false })), 0.02);
+      return off.map((o) => !o);
+    };
+    expect(seen(300, 700)).toEqual([true, true]);
+    expect(seen(300, 700, 2000)).toEqual([true, true, false]);
+    expect(seen(300)).toEqual([false]);
+    // The other one is outside the window.
+    expect(seen(300, 2000)).toEqual([false, false]);
+    vi.unstubAllGlobals();
   });
   it('knows who is in the last picture: also a killer on his way there, but nobody who lies further back', async () => {
     vi.stubGlobal('addEventListener', () => undefined);
