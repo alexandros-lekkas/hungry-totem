@@ -349,6 +349,10 @@ export class Eye {
   /** Who has you over the shoulder, and for how long yet your eyes may only glide after a change of that. */
   private held = -1;
   private glides = 0;
+  /** How far your head leans back: while you pull yourself up, and as long as a wall is in front of you up there. */
+  private shy = 0;
+  private climbed = 9;
+  private walled = false;
   private saw = new THREE.Vector3();
   /** Crawling and being carried go in pulls and steps of their own. */
   private pull = 0;
@@ -1374,7 +1378,10 @@ export class Eye {
     const bounce = (abs(sin(step)) - 0.6) * (big ? 0.06 : 0.036) * this.gait + (sway ? sin(time * 1.5) * 0.006 * (1 - this.gait) : 0) - this.dip;
     const aside = sin(step) * (big ? 0.035 : 0.018) * this.gait;
     // Swings, punches and throws move your view a little.
-    const ahead = (big ? 0.38 : 0.24) + (sway ? body?.kick?.ahead ?? 0 : 0);
+    // Whoever pulls themselves up leans back, or the wall behind it would fill the picture.
+    this.climbed = p.pose === Pose.climb ? 0 : this.climbed + dt;
+    this.shy = fresh ? 0 : this.shy + (((this.climbed < 0.7 || this.walled) && !big ? 1 : 0) - this.shy) * ease(this.climbed ? 3 : 9, dt);
+    const ahead = (big ? 0.38 : 0.24) - 0.36 * this.shy + (sway ? body?.kick?.ahead ?? 0 : 0);
 
     // Over a friend's shoulder: behind their head and a little to its left, and their steps are yours.
     const porter = p.status === 'down' && p.heldBy >= 0 ? world.players[p.heldBy] : undefined;
@@ -1429,6 +1436,7 @@ export class Eye {
     const past = this.camera.aspect < 1 ? 0.17 : 0.34;
     if (porter) OWN.set(NECK.x - sin(porter.yaw) * 0.62 + cos(porter.yaw) * past, NECK.y, NECK.z - cos(porter.yaw) * 0.62 - sin(porter.yaw) * past);
     else OWN.set(NECK.x + sin(pose.yaw) * ahead + cos(pose.yaw) * aside + push.x, NECK.y, NECK.z + cos(pose.yaw) * ahead - sin(pose.yaw) * aside + push.z);
+    this.walled = this.shy > 0.3 && !this.clear(NECK.x + sin(pose.yaw) * 0.24, NECK.y, NECK.z + cos(pose.yaw) * 0.24, NONE);
     const kept = this.free(NECK, OWN, p, skip);
     if (skip.length && p.hiding < 0 && !this.clear(OWN.x, OWN.y, OWN.z, NONE)) this.out(OWN);
     // Back out slowly, so a post beside you is no blow on the nose.
