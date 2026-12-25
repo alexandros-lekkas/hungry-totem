@@ -920,6 +920,8 @@ export class Game {
       if (p.bleed <= 0) {
         p.status = 'ghost';
         this.spill(p);
+        // Whoever carried them has empty hands at once, not a moment later.
+        if (p.heldBy >= 0) this.letGo(this.world.players[p.heldBy], undefined, false);
       }
     }
   }
