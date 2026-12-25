@@ -28,9 +28,14 @@ function walks(role: string): { changes: number; walks: number } {
 }
 
 it.each(['killer'])('stays on the shoulder of the %s', (role) => {
-  // How often depends on what stands beside the trees: over 24 islands about one in eight, and more than one a tree without the rule.
-  buildIsland(12, sizeFor(5));
-  const { changes, walks: all } = walks(role);
-  expect(all).toBeGreaterThan(25);
-  expect(changes / all).toBeLessThan(0.06);
+  // How often depends on what stands beside the trees, so four islands together: any four lie below 0.2, and near 1 without the rule.
+  let [changes, all] = [0, 0];
+  for (const island of [1, 2, 3, 4]) {
+    buildIsland(island, sizeFor(5));
+    const w = walks(role);
+    changes += w.changes;
+    all += w.walks;
+  }
+  expect(all).toBeGreaterThan(80);
+  expect(changes / all).toBeLessThan(0.25);
 });

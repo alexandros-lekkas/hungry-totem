@@ -165,7 +165,7 @@ export class Truths {
     passes(`stun${id}`, p.stun > 0 && p.under <= 0, 9, `${who}: stunned`);
     passes(`snare${id}`, p.snared > 0, w.nooses ? 12.1 : 3.1, `${who}: in a snare`);
     passes(`arm${id}`, p.windup > 0, 0.7, `${who}: arm raised`);
-    passes(`climb${id}`, p.pose === Pose.climb && p.status === 'up', 3.2, `${who}: climbs`);
+    passes(`climb${id}`, p.pose === Pose.climb && p.hiding < 0 && p.status === 'up', 3.2, `${who}: climbs`); // Up a tree one keeps that pose.
     passes(`dive${id}`, p.pose === Pose.dive && p.status === 'up', 5, `${who}: dives`);
     passes(`under${id}`, p.under > 0, 6.1, `${who}: under the ground, taken`); // 5.5 s, and the totem chews on him for half a second more.
     passes(`mask${id}`, (p.guise ?? -1) >= 0 && p.guise! < 90, 15, `${who}: wears a face`);
