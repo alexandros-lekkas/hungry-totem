@@ -8,7 +8,7 @@ import { angleBetween } from './move';
 import { angleTo, type Body } from './botbody';
 import type { Bots } from './bots';
 import { BOARD, BOARDS, COVERS, DRUMS, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
-import { WOUND, boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, worksAt, type Vault } from './vaults';
+import { WOUND, boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, vaultOf, worksAt, type Vault } from './vaults';
 
 type Known = Map<number, Vec2 & { y: number }>;
 /** How long the person has to be first at the part, once the gate is up. */
@@ -44,6 +44,13 @@ export class Cracker {
     return vaults?.findIndex((v, i) => shut(v) && LOCKS[i] && dist(LOCKS[i], this.p) < LOCKS[i].r && inCage(LOCKS[i], this.p)) ?? -1;
   }
 
+  /** With its boards out the cage is a way in as well: the part that lies in there with it, for the taking. */
+  prize(i: number): Item | undefined {
+    const { world } = this.bots.game;
+    if (i < 0 || world.vaults![i].boards > 0) return undefined;
+    return world.items.find((it) => isPart(it) && vaultOf(world, it) === i && this.bots.game.canTake(this.p, it));
+  }
+
   /** Out through the boards. */
   escape(i: number): void {
     const { bots, p, body } = this;
@@ -68,16 +75,16 @@ export class Cracker {
     else if (Math.abs(angleBetween(p.aim, o.look)) < 0.5) o.press.push('act');
   }
 
-  /** A closed lock it knows of, with the part still behind it. */
+  /** A closed lock it knows of, with a part behind it: its own, or one that somebody lost in there. */
   find(): Item | undefined {
     const { bots, p, known } = this;
     const { world } = bots.game;
     let best: Item | undefined;
     let far = 260;
     world.vaults?.forEach((v, i) => {
-      const item = world.items[v.item];
       if (this.now < this.back && !bots.game.vaults.mayHelp(i) && !this.person(LOCKS[i])) return;
-      if (!LOCKS[i] || !shut(v) || !known.has(item.id) || !isPart(item) || item.holder !== ON_GROUND || !inCage(LOCKS[i], item)) return;
+      const item = LOCKS[i] && shut(v) ? world.items.find((it) => isPart(it) && it.holder === ON_GROUND && known.has(it.id) && inCage(LOCKS[i], it)) : undefined;
+      if (!item) return;
       const d = dist(LOCKS[i], p);
       if (d < far && !bots.claimed(`lock${i}`, p.id)) [far, best] = [d, item];
     });
@@ -113,10 +120,10 @@ export class Cracker {
   step(item: Item, worried: boolean): boolean {
     const { bots, p, body } = this;
     const { world } = bots.game;
-    const i = world.vaults?.findIndex((v) => v.item === item.id) ?? -1;
+    const i = vaultOf(world, item);
     const v = world.vaults?.[i];
     const l = LOCKS[i];
-    if (!v || !l || !shut(v) || item.holder !== ON_GROUND) return false;
+    if (!v || !l) return false;
     bots.claim(`lock${i}`, p.id, 3);
     if (worried) return false;
     const o = body.orders;

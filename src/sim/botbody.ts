@@ -248,6 +248,13 @@ export class Body {
     });
   }
 
+  /** The way it has gets it nowhere: another one, looked for closely. */
+  again(): void {
+    this.path = [];
+    this.leap = undefined;
+    if (this.orders.to && !this.planner.busy(this.p.id)) this.ask(this.orders.to, true);
+  }
+
   /** Over a window sill. */
   private vault(): Vec2 | undefined {
     const { p, now } = this;

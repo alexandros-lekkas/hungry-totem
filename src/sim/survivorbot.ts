@@ -204,7 +204,11 @@ export class SurvivorBrain implements Brain {
     if (p.hiding >= 0) return this.hidden();
     if (this.sapper.flees()) return void (this.mood = 'powder');
     const cage = this.cracker.trapped();
-    if (cage >= 0) {
+    const prize = this.heartbeat() <= 0 ? this.cracker.prize(cage) : undefined;
+    if (prize && this.allowed(`fetch${prize.id}`)) {
+      this.known.set(prize.id, { x: prize.x, y: prize.y, z: prize.z });
+      if (this.job?.do !== 'fetch' || this.job.item !== prize.id) this.job = { do: 'fetch', item: prize.id, shown: 0 };
+    } else if (cage >= 0) {
       this.mood = 'shut in';
       return this.cracker.escape(cage);
     }
@@ -1081,6 +1085,27 @@ export class SurvivorBrain implements Brain {
   private striding = false;
   private passing = 0;
 
+  /** Next to which part it is, since when, and whether it has looked for another way since. */
+  private beside = { item: -1, since: 0, last: 0, again: false };
+  /** Whatever keeps it from a part it stands next to: after ten seconds another way, after twenty it is somebody else's turn. */
+  private stuckBeside(item: Item, d: number): boolean {
+    const { now, beside: b } = this;
+    if (b.item !== item.id || d > 6 || Math.abs(item.y - this.p.y) > 1.5 || now - b.last > 10) this.beside = { item: item.id, since: now, last: now, again: false };
+    else {
+      b.last = now;
+      if (now - b.since > 20) {
+        this.ban(`fetch${item.id}`, 30);
+        b.item = -1;
+        return true;
+      }
+      if (now - b.since > 10 && !b.again) {
+        b.again = true;
+        this.body.again();
+      }
+    }
+    return false;
+  }
+
   private fetch(job: Job & { do: 'fetch' }): boolean {
     const { p, o, bots, world } = this;
     const item = world.items[job.item];
@@ -1091,6 +1116,7 @@ export class SurvivorBrain implements Brain {
     o.stop = 1.2;
     const d = dist(p, at);
     o.run = isPart(item) && d > 15 && p.stamina > 45;
+    if (isPart(item) && this.stuckBeside(item, d)) return false;
     if (d > 3.2) return this.hop();
     if (dist(item, at) > 2.5 || item.holder !== ON_GROUND) {
       this.known.delete(item.id);
@@ -1100,6 +1126,7 @@ export class SurvivorBrain implements Brain {
     const guest = isPart(item) ? this.human(16) : undefined;
     if (guest && guest.hiding < 0 && guest.carry < 0 && job.shown < 9) {
       job.shown += dist(guest, item) < 6 ? 0.05 : 0.1;
+      this.beside.item = -1;
       this.stand(item, 1.9);
       o.look = Math.sin(this.now * 1.3) > -0.2 ? angleTo(p, guest) : angleTo(p, item);
       this.beckon();
