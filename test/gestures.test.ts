@@ -129,3 +129,24 @@ describe('everybody in their own way', () => {
     }
   });
 });
+
+it('two friends clap palm on palm, and the hands do not cover the face of either', () => {
+  for (const pair of [['0', '1'], ['2', '4'], ['0', '7']]) {
+    const players = pair.map((key, i) => Object.assign(stander(key), { id: i, z: i * 1.15, yaw: i * Math.PI, aim: i * Math.PI }));
+    const world = { players, props: [], items: [] } as unknown as World;
+    const two = pair.map((key) => new Person(makeBody(key), false) as unknown as { root: THREE.Object3D; hands: THREE.Vector3[]; face: { eyes: THREE.Object3D }; update: InstanceType<typeof Person>['update'] });
+    let [near, over] = [9, -9];
+    for (let n = -60; n < 48; n++) {
+      players.forEach((p, i) => { p.emote = n >= 0 ? Emote.wave : 0; two[i].update(p, DT, 5 + n * DT, { scared: 0, world }); two[i].root.updateMatrixWorld(true); });
+      if (n < 36) continue;
+      const [a, b] = two.map((o) => o.hands.map((h) => h.clone().applyMatrix4(o.root.matrixWorld)));
+      const [left, right] = a.flatMap((x) => b.map((y) => [x, y])).sort((x, y) => x[0].distanceTo(x[1]) - y[0].distanceTo(y[1]))[0];
+      near = Math.min(near, left.distanceTo(right));
+      const eyes = Math.min(...two.map((o) => o.face.eyes.getWorldPosition(new THREE.Vector3()).y));
+      over = Math.max(over, Math.max(left.y, right.y) - eyes);
+    }
+    expect(near, pair.join()).toBeLessThan(0.16);
+    // From the wrist to the finger tips is about 0.2.
+    expect(over, pair.join()).toBeLessThan(-0.2);
+  }
+});

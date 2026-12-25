@@ -129,8 +129,9 @@ export class Acting {
       // The later one of the two leads. When the first is nearly done it is only two waves.
       const t = min(this.t, other.t);
       if (max(this.t, other.t) - t > 0.75) continue;
-      const high = (this.f.shoulder[1] + other.f.shoulder[1]) / 2 + 0.26;
-      this.met = { way, half: d / 2, high: clamp(high, this.f.shoulder[1] - 0.05, this.f.shoulder[1] + this.arm * 0.85), t };
+      // Under the chin, or the hands hide the laugh of whoever stands there.
+      const high = min(this.f.shoulder[1], other.f.shoulder[1]) + 0.04;
+      this.met = { way, half: d / 2, high: clamp(high, this.f.shoulder[1] - 0.15, this.f.shoulder[1] + this.arm * 0.85), t };
       this.five = step(0.28, 0.56, t) * (1 - step(0.8, 1.05, t));
       return;
     }

@@ -55,8 +55,8 @@ export class OwnSigns {
         // From the elbow, and the hand follows a little late.
         const wag = (t: number) => sin(max(0, t - 0.3) * 7.4) * min(1, max(0, t - 0.22) * 5) * (1 - 0.6 * step(1.3, 2, t));
         const [swing, late] = [wag(t), wag(t - 0.05)];
-        // Somebody close waves back: palm on palm, in the middle.
-        put(lerp(0.25 + 0.06 * swing, -0.04, five), lerp(-0.115, -0.09, five), 0.5 * big, [(-0.1 + 0.3 * late) * (1 - five), 1, 0.12], [0, 0.12, -1], 'open', [lerp(-0.24 + 0.22 * swing, -0.3, five), 1, lerp(0.5, 0.9, five)]);
+        // Somebody close waves back: palm on palm, under the other's chin.
+        put(lerp(0.25 + 0.06 * swing, -0.04, five), lerp(-0.115, -0.295, five), 0.5 * big, [(-0.1 + 0.3 * late) * (1 - five), 1, 0.12], [0, 0.12, -1], 'open', [lerp(-0.24 + 0.22 * swing, -0.3, five), 1, lerp(0.5, 0.9, five)]);
         break;
       }
       case Emote.point: {
@@ -76,7 +76,7 @@ export class OwnSigns {
       case Emote.hush: {
         // Twice towards the lips, never from side to side: that would be a no.
         const tap = pulse(t, 0.45, 0.85) + pulse(t, 0.95, 1.45);
-        put(0.05, -0.2 + 0.014 * tap + 0.004 * breath, (0.43 - 0.045 * tap) * big, [-0.04, 1, -0.05 - 0.3 * tap - 0.04 * breath], [0.25, 0, 1], 'point', [-0.35, 1, 0.3]);
+        put(0.015, -0.2 + 0.014 * tap + 0.004 * breath, (0.37 - 0.04 * tap) * big, [-0.02, 1, -0.05 - 0.3 * tap - 0.04 * breath], [0.25, 0, 1], 'point', [-0.35, 1, 0.3]);
         break;
       }
       default: {
