@@ -36,6 +36,12 @@ export class Controls {
   private sighted = false;
   /** When Q went down to aim, or -1: the tap that lowers it does not raise it again. */
   private raisedAt = -1;
+  /** Between two matches nobody holds a musket: Q must not raise the last one behind the loading picture. */
+  lay(): void {
+    this.armed = this.sighted = false;
+    this.raisedAt = -1;
+    this.slow = 1;
+  }
   private lastMove = 0;
   private lastTime = 0;
   private down = new Set<string>();

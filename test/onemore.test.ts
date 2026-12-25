@@ -34,7 +34,7 @@ vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return du
 vi.mock('../src/school', () => ({ fillSchool: (_: unknown, open: (card: object) => void) => void (now.open = open) }));
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb({ takeEvents: () => [], watch: undefined }); } } }));
 vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, callOf: (m?: { name: string }) => (m?.name && m.name !== 'Tourist' ? m.name : 'the host'), fillWhom: (m?: { name: string }) => { document.getElementById('whom')!.textContent = m ? `Waiting for ${m.name === 'Tourist' ? 'the host' : m.name}` : ''; }, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
-vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ read: () => ({}), touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
+vi.mock('../src/input', () => ({ Controls: class { constructor() { return (now as any).controls = dumb({ armed: false, lay(this: any) { this.armed = false; }, read: () => ({}), touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
 vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: (...how: unknown[]) => { now.board = false; (now as any).close?.(...how); } }); } } }));
 vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({ close: () => void (now.wheel = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
@@ -145,4 +145,42 @@ it('after Practice it copies a link and opens the room of that link', async () =
   expect([$('end').hidden, now.rooms.length, $('more').hidden]).toEqual([false, 0, false]);
   await press('more');
   expect([sent, now.rooms.map((r) => r.code), up()]).toEqual([['http://x/#MAKER'], ['MAKER'], ['menu', 'lobby']]);
+});
+
+it('the musket of the last match is out of the hands when it ends, is left, and while the next one loads', async () => {
+  const { controls } = now as any;
+  /** A match that goes on, with the musket in hand. */
+  const begin = async () => {
+    // The test before this one has changed what every session does at a picture.
+    const match = Object.assign(await over(), { frame() {} });
+    match.world.phase = 'play';
+    match.world.players[0].role = 'survivor';
+    match.world.players[0].carry = match.world.items.findIndex((i: any) => i.kind === 'musket');
+    now.rooms.at(-1).on.start(match);
+    return match;
+  };
+  await press('host');
+  const first = await begin();
+  await soon();
+  await picture();
+  expect(controls.armed).toBe(true);
+  first.world.phase = 'over';
+  await picture();
+  expect([$('end').hidden, controls.armed]).toEqual([false, false]);
+  // The results are drawn on and on, and the match behind them still has it.
+  await picture();
+  expect(controls.armed).toBe(false);
+  // Whatever came before: from the start of the next one until its first picture there is none.
+  controls.armed = true;
+  await begin();
+  expect(controls.armed).toBe(false);
+  await soon();
+  await picture();
+  expect(controls.armed).toBe(true);
+  await press('leave');
+  expect([$('menu').hidden, controls.armed]).toEqual([false, false]);
+  // While an island is built for Practice there is no match at all.
+  controls.armed = true;
+  void roles[0].onclick();
+  expect(controls.armed).toBe(false);
 });

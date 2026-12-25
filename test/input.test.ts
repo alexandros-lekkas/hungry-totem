@@ -92,6 +92,30 @@ describe('keys and mouse', () => {
     await c.lock();
     expect(c.read().grab).toBe(false);
   });
+  it('laid down between two matches, Q aims nothing, tapped before, across or after, and the mouse turns as ever', async () => {
+    const { c } = await start();
+    const tap = () => { key('keydown', 'KeyQ'); now += 100; key('keyup', 'KeyQ'); };
+    Object.assign(c, { armed: true, slow: 0.6 });
+    tap();
+    expect(c.read().grab).toBe(true);
+    c.lay();
+    expect([c.read().grab, c.slow]).toEqual([false, 1]);
+    tap();
+    expect(c.read().grab).toBe(false);
+    // Pressed with the old musket, let go with the new one.
+    c.armed = true;
+    key('keydown', 'KeyQ');
+    c.lay();
+    c.armed = true;
+    now += 100;
+    key('keyup', 'KeyQ');
+    expect(c.read().grab).toBe(false);
+    // Nor does a tap from before come back with it.
+    tap();
+    c.lay();
+    c.armed = true;
+    expect(c.read().grab).toBe(false);
+  });
   it('sees both presses of a double tap that is quicker than a tick', async () => {
     const { c } = await start();
     key('keydown', 'Space');
