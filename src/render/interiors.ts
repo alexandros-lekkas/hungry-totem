@@ -1,6 +1,6 @@
 /** What stands and hangs in the rooms of the big houses. Walls, and whatever you can bump into, come from sim/landmarks.ts. */
 import type { Block } from '../sim/island';
-import type { Chunk, Clay, P3 } from './clay';
+import { PLANK, type Chunk, type Clay, type P3 } from './clay';
 import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH } from './patterns';
 
 const DARK = '#3f2f22';
@@ -338,6 +338,29 @@ export function hospitalRooms(c: Clay): void {
 export function closedWard(c: Clay): void {
   const [mint, steel, broken] = ['#527a76', '#6f7b78', '#80584a'];
   const up = 3.85;
+  // The floor: boards as below, round the stairs and the hole. Flat ones, dark at the joints: two triangles for each strip.
+  const [x0, x1, z0, z1] = [-9.5, 2, -5.98, 5.98];
+  const holes = [[-7.1, -2.1, -1.46, 0.16], [-6.4, -4, -5.5, -3.4]];
+  const lines = [z0, -5.5, -3.4, -1.46, 0.16, z1];
+  // Its own luck, so that nothing else on the island changes place.
+  let n = 0;
+  const luck = (lo: number, hi: number) => { const v = Math.sin(++n * 127.1) * 43758.5; return lo + (v - Math.floor(v)) * (hi - lo); };
+  c.part(2, () => {
+    for (let k = 0; k + 1 < lines.length; k++) {
+      const [far, near] = [lines[k], lines[k + 1]];
+      const rows = Math.max(1, Math.round((near - far) / 0.42));
+      const gap = holes.find((h) => h[2] < (far + near) / 2 && h[3] > (far + near) / 2);
+      for (let i = 0; i < rows; i++) for (const [from, to] of gap ? [[x0, gap[0]], [gap[1], x1]] : [[x0, x1]]) {
+        const cut = to - from > 6 ? from + (to - from) * luck(0.25, 0.75) : to;
+        for (const [l, r] of [[from, cut], [cut, to]]) if (r - l > 0.05) {
+          const [a, deep] = [far + ((near - far) * i) / rows, (near - far) / rows];
+          const [slide, plank, tone] = [luck(0, 9), Math.floor(luck(0, 5)), luck(0.85, 1.15)];
+          const at = (v: number) => (v < 0.2 ? 0 : v < 0.5 ? 0.05 : v < 0.8 ? 0.95 : 1);
+          c.sheet((u, v) => [l + u * (r - l), up + 0.006, a + at(v) * deep], 1, 3, { color: '#7b7a6d', pattern: PLANKS, flip: true, light: (_u, v) => (v < 0.2 || v > 0.8 ? 0.35 : tone), rest: (u, v) => [slide + u * (r - l), (plank + 0.5 + (at(v) - 0.5) * 0.9) * PLANK, plank] });
+        }
+      }
+    }
+  });
   // Iron round the stairs, worn where hands held on.
   const iron: Chunk = { color: steel, pattern: IRON };
   const rail = (a: P3, b: P3, n: number) => {
@@ -367,7 +390,7 @@ export function closedWard(c: Clay): void {
   c.part(2, () => {
     // Somebody counted the nights on the wall between the beds.
     for (let k = 0; k < 9; k++) for (let i = 0; i < 5; i++) c.box([-6.1 + (k % 5) * 0.42 + (i < 4 ? i * 0.07 : 0.1), up + 1.75 - Math.floor(k / 5) * 0.36, 2.56], [0.018, i < 4 ? 0.22 : 0.34, 0.006], { color: '#39443f', pattern: PLASTER, bevel: 0.001, turn: [0, 0, i < 4 ? c.rand(-0.08, 0.08) : 1.15] });
-    for (let i = 0; i < 12; i++) c.box([-2 + c.rand(-1.8, 3), up + 0.006 + i * 0.0015, 1.6 + c.rand(-0.8, 3.4)], [0.2, 0.004, 0.28], { color: PAPER, pattern: PLASTER, bevel: 0.001, turn: [0, c.rand(0, 3), 0], vary: 0.2 });
+    for (let i = 0; i < 12; i++) c.box([-2 + c.rand(-1.8, 3), up + 0.012 + i * 0.0015, 1.6 + c.rand(-0.8, 3.4)], [0.2, 0.004, 0.28], { color: PAPER, pattern: PLASTER, bevel: 0.001, turn: [0, c.rand(0, 3), 0], vary: 0.2 });
   });
 }
 

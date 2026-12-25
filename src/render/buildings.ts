@@ -172,11 +172,11 @@ function shutters(c: Clay, g: Gap, color: string, room: number): void {
   }
 }
 
-/** A cloth over the top of a window, with a light burning behind it. The way through stays open. */
-function blind(c: Clay, g: Gap, color = '#b8602e'): void {
+/** A cloth over the top of a window, with a light burning behind it. The way through stays open. `lit` false: nobody left one burning. */
+function blind(c: Clay, g: Gap, color = '#b8602e', lit = true): void {
   const long = (g.y1 - g.y0) * c.rand(0.36, 0.52);
   const skew = c.rand(-0.09, 0.09);
-  c.part(1, () => c.sheet((u, v) => [(u - 0.5) * (g.width - 0.04), g.y1 - v * (long + skew * (u - 0.5) * 2 + 0.008 * Math.sin(u * 15)), -0.1 + 0.025 * Math.sin(u * 13 + v * 2)], 15, 4, { color, pattern: GLOW, light: (u, v) => (Math.round(u * 15) % 4 < 2 ? 0.16 : 0.34) + 0.36 * Math.exp(-(((u - 0.45) * 2.4) ** 2) - ((v - 0.75) * 1.5) ** 2) }));
+  c.part(1, () => c.sheet((u, v) => [(u - 0.5) * (g.width - 0.04), g.y1 - v * (long + skew * (u - 0.5) * 2 + 0.008 * Math.sin(u * 15)), -0.1 + 0.025 * Math.sin(u * 13 + v * 2)], 15, 4, lit ? { color, pattern: GLOW, light: (u, v) => (Math.round(u * 15) % 4 < 2 ? 0.16 : 0.34) + 0.36 * Math.exp(-(((u - 0.45) * 2.4) ** 2) - ((v - 0.75) * 1.5) ** 2) } : { color, pattern: CANVAS, light: (u, v) => 1.1 + 0.22 * Math.sin(u * 13 + v * 2) - 0.2 * v }));
   c.box([0, g.y1 - long - 0.02, -0.09], [g.width - 0.06, 0.05, 0.05], { color: DARK, turn: [0, 0, skew], vary: 0 });
 }
 
@@ -396,7 +396,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
       if (village) sign(c, 0, 3.32, 0.3);
     } else if (outside) {
       shutters(c, g, faded('#4f7568', 0.7, 0.75), room);
-      if (c.chance(0.55)) blind(c, g);
+      if (c.chance(0.55)) blind(c, g, undefined, g.y0 < 3);
       else if (c.chance(0.4)) nailed(c, g);
     }
   });
@@ -784,7 +784,14 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
       c.moss([b.x + b.hx, top + 0.16, b.z - 3.4], [b.x + b.hx, top + 0.16, b.z + 1.6], 0.16, 1);
     } else if (Math.abs(b.hy - 0.175) < 0.001 && b.y > 3 && b.y < 4) {
       // A piece of the floor between the storeys.
+      // Every corner as dark as the room it belongs to, although it lies in the wall: a face of two triangles would carry the night right across the room.
+      const room = c.room;
+      // What lies under the open sky on top stays as it is.
+      const open = b.x + b.hx > 2;
+      if (room) c.room = (x, y, z) => (open && y > spot.y + b.y ? room(x, y, z) : room(x + (mid.x - x) * 0.12, y, z + (mid.z - z) * 0.12));
+      const mid = { x: spot.x + b.x * Math.cos(spot.turn) + b.z * Math.sin(spot.turn), z: spot.z - b.x * Math.sin(spot.turn) + b.z * Math.cos(spot.turn) };
       c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.004, vary: 0 });
+      c.room = room;
       if (roofed) continue;
       roofed = true;
       yield* flatRoof(c, w + 0.25, d + 0.25, b.y + b.hy, teal, white);
@@ -805,7 +812,7 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
       // A rag of a curtain, pushed aside.
       c.sheet((u, v) => [-g.width / 2 + 0.05 + u * (0.42 - 0.12 * Math.sin(v * 3)), g.y1 - 0.05 - v * (1.05 - 0.2 * Math.sin(u * 9)), -0.18 + 0.05 * Math.sin(u * 14)], 6, 4, { color: '#8fa39b', pattern: CANVAS });
       shutters(c, g, faded(teal, 0.8, 0.8), 2);
-      if (c.chance(0.35)) blind(c, g, '#7fa58c');
+      if (c.chance(0.35)) blind(c, g, '#7fa58c', g.y0 < 3);
       else if (c.chance(0.5)) nailed(c, g);
       c.vine([g.width / 2, g.y0 - 0.05, 0.3], 0.5);
     } else {

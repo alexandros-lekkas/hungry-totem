@@ -15,7 +15,7 @@ export const shadowy = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, pol
 export const clayed = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 0.14, { rest: true });
 
 /** One painted plank is this many metres high in the picture, and there are five of them. */
-const PLANK = 1 / 0.55 / 5;
+export const PLANK = 1 / 0.55 / 5;
 
 // A box with cut corners has 24 points: three at every corner, one for each side that meets there.
 const CHUNK: number[] = [];
