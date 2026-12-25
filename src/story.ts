@@ -1447,8 +1447,7 @@ export class Story {
   private tempt(w: World): void {
     if (w.time < this.temptAt) return;
     const p = w.players.find((q) => q.role === 'traitor');
-    // It does not talk into its own words: the line would be lost.
-    if (!p || p.status !== 'up' || w.sailing > 0 || w.time < this.quiet[p.id] + SILENCE) return;
+    if (!p || p.status !== 'up' || w.sailing > 0) return;
     if (p.caught) {
       this.temptAt = w.time + 90;
       return this.say(p.id, TEMPT_KNOWN, 3);
