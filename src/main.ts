@@ -1001,7 +1001,9 @@ document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
   // The one you point at steps up to the fire.
   b.onpointerenter = b.onfocus = () => pose(role === 'killer' ? 'fisherman' : String(look));
 });
-document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = () => show('home')));
+/** One screen back. What was asked for there and is still being built does not open any more. A loading picture stays until its match is there. */
+const back = () => (raising && $('card').hidden ? showMenu() : show('home'));
+document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = back));
 $('leave').onclick = leaveRoom;
 $('quit').onclick = leaveRoom;
 $('home2').onclick = leaveRoom;
@@ -1064,7 +1066,7 @@ follow(() => {
 document.querySelector('#lobby .voice')?.classList.add('round');
 watchSelf();
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');
+  if (e.key === 'Escape' && !$('menu').hidden && $('home').hidden && $('lobby').hidden) back();
 });
 // A host who reloads opens the same room again.
 addEventListener('pagehide', () => {
@@ -1083,7 +1085,7 @@ if (controls.touch) {
     else if (whatsNew.isOpen) whatsNew.close();
     else if (whole.back()) return true;
     else if (playing && !finished) controls.unlock();
-    else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) show('home');
+    else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) back();
     else return playing || !!lobby;
     return true;
   });

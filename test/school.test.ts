@@ -115,6 +115,42 @@ describe('every chapter', () => {
   });
 });
 
+/** Every way into a chapter: each of the three killers is one of its own. */
+const WAYS = CHAPTERS.flatMap((c) => (c.picks ?? [undefined]).map((pick) => [`${c.id} ${pick ?? ''}`, c, pick] as const));
+describe('after the last step', () => {
+  it.each(WAYS)('%s: goes on however often everybody is hit, and with a boat that runs', (_, card, pick) => {
+    const ended: boolean[] = [];
+    const host = new HostSession(card.seats({ name: 'New', bot: false, look: 3 }, pick), new Map(), 0, 1, () => undefined, card.map, undefined, undefined, card.size);
+    host.teach(card, (done) => void ended.push(done), pick);
+    const w = host.game.world;
+    const night = host.night as unknown as Inner;
+    night.next(night.list.length);
+    host.tick(idleInput());
+    expect(w.lesson!.free).toBe(true);
+    const killer = w.players.find((p) => p.role === 'killer')!;
+    const game = host.game as unknown as { hurt(p: Player, by: Player): void; sail(): void };
+    for (let round = 0; round < 3; round++) {
+      // Three hits for each, the real ones, and nobody is spared.
+      for (const p of w.players) if (p !== killer) for (let hit = 0; hit < 3 && p.status === 'up'; hit++) { p.safe = 0; p.hp = Math.min(p.hp, 3 - hit); game.hurt(p, killer); }
+      expect(w.players.filter((p) => p !== killer && p.status === 'up')).toEqual([]);
+      host.tick(idleInput());
+      expect(w.phase).toBe('play');
+      const { time } = w;
+      for (let t = 0; t < 30 / TICK; t++) host.tick(idleInput());
+      expect(w.time - time).toBeGreaterThan(29);
+      expect([w.phase, w.players[0].status, w.players.some((p) => p !== killer && p.status === 'up')]).toEqual(['play', 'up', true]);
+    }
+    game.sail();
+    host.tick(idleInput());
+    vi.advanceTimersByTime(50);
+    expect([w.phase, w.players.some((p) => p.status === 'escaped'), ended]).toEqual(['play', false, []]);
+    host.night!.leave();
+    vi.advanceTimersByTime(50);
+    expect(ended).toEqual([true]);
+    host.end();
+  });
+});
+
 describe('the first chapter', () => {
   it('has what it needs on its island', () => {
     const host = open();

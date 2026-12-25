@@ -119,6 +119,22 @@ it('nobody who is new is put into the first night, alone or with friends', async
   expect(now.lessons).toBe(1);
 });
 
+it('back while the island of a chapter is built: it does not open over the menu, and the next one does', async () => {
+  const chapter = { map: 1, size: 1, seats: () => [] };
+  await press('learn');
+  now.open!(chapter);
+  await soon();
+  heard.keydown.forEach((f) => f({ key: 'Escape' }));
+  await built();
+  expect([$('home').hidden, now.locked, now.lessons, now.played.length]).toEqual([false, false, 0, 0]);
+  now.built.length = 0;
+  await press('learn');
+  now.open!(chapter);
+  await soon();
+  await built();
+  expect(now.lessons).toBe(1);
+});
+
 it('a friend\'s link while the island is built: the room is on the screen, not the loading picture', async () => {
   localStorage.setItem('keys ABCDE', JSON.stringify({ at: Date.now(), what: ['A'.repeat(16)] }));
   await practise();

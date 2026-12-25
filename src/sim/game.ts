@@ -1926,6 +1926,7 @@ export class Game {
   }
 
   private sail(): void {
+    if (this.world.lesson) return;
     for (const p of this.world.players) {
       if (this.aboard(p)) p.status = 'escaped';
     }
@@ -1933,7 +1934,9 @@ export class Game {
     this.finish();
   }
 
+  /** Never in a lesson: that is left by its door, and whoever falls there is stood up again. */
   private finish(): void {
+    if (this.world.lesson) return;
     this.world.phase = 'over';
     // Or he would be missing from the last picture.
     if (this.killer) this.killer.under = 0;
