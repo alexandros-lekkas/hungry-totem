@@ -8,7 +8,7 @@ import { clamp, floorHeight, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { layOnWave } from './swimmer';
-import { HELD, LOOSE, sways, untie, type Body } from './bodies';
+import { ARMED, LOOSE, sways, untie, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, beside, step, TURNED, type Mood } from './motion';
@@ -106,8 +106,16 @@ const SNEAK = 0.34;
 /** And to come out again. */
 const CREEP = 0.42;
 
+/** After everything solid, the sky too (sky.ts), so that it shows through him. */
+const LAST = 11;
+
 export class Person {
   readonly root = new THREE.Group();
+  /** How much of a killer is left in the dark, 1 for all of him. */
+  sink(left: number): void {
+    this.body.material.userData.sunk.value = left;
+    if (this.weapon) ARMED.userData.sunk.value = left;
+  }
   /** Where the lantern hangs from, in the world, and how it hangs: it swings with its own weight. */
   readonly handAt = vec();
   /** His hook is out on its rope. */
@@ -282,6 +290,7 @@ export class Person {
     this.inverse = this.rest.map((r) => new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z));
     this.mesh = new THREE.SkinnedMesh(body.geometry, body.material);
     this.mesh.customDepthMaterial = SHADE;
+    if (killer) this.mesh.renderOrder = LAST;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     roomFor(this.mesh, 1, 2.6);
     thrifty(this.mesh, 0.35);
@@ -295,7 +304,8 @@ export class Person {
     if (!killer) this.motion.acting.mouth = () => this.face.lips();
     if (!killer) this.mark = new Mark(this.root, this.face.eyes, body.material, sideOf(this.f.hand, 0));
     if (body.weapon) {
-      this.weapon = new THREE.Mesh(body.weapon, HELD);
+      this.weapon = new THREE.Mesh(body.weapon, ARMED);
+      this.weapon.renderOrder = LAST;
       this.weapon.castShadow = true;
       thrifty(this.weapon);
       this.root.add(this.weapon);
@@ -598,7 +608,7 @@ export class Person {
   private near(): void {
     const cam = this.watched && !this.first ? this.view?.position : undefined;
     // Whoever stands close covers much: drawn first, so the card does not colour what is behind them.
-    this.mesh.renderOrder = cam && !this.ghost && cam.distanceTo(this.centre) < 8 ? -3 : 0;
+    this.mesh.renderOrder = cam && !this.ghost && cam.distanceTo(this.centre) < 8 ? -3 : this.killer ? LAST : 0;
     this.face.turned(cam && !this.ghost ? cam : undefined, this.bones[HEAD].matrixWorld.elements);
   }
 

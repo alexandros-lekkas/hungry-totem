@@ -23,6 +23,8 @@ export interface Body {
 
 /** For weapons. */
 export const HELD = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }), false, true);
+/** The killer's weapon: the same shader, but it goes into the dark with him. */
+export const ARMED = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }), false, true);
 
 /** A page that began on low has no loose hair at all: everybody has the bones they had before there was any. */
 export const LOOSE = LEVEL !== 'low';

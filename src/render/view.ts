@@ -19,6 +19,7 @@ import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
 import { GLOW_MAP, makeSky, uncut } from './sky';
+import { Gleam, left, lights } from './gleam';
 import { Sea, paintFoam, swell } from './sea';
 import { Creatures } from './creatures';
 import { garland, gives } from '../garland';
@@ -66,6 +67,7 @@ const BLOOD = new THREE.Color('#33212f').multiplyScalar(0.6 / EXPOSURE);
 const MOONLIT = new THREE.Color('#3d6690');
 const MOON = new THREE.Color('#a4bbea');
 const MOON_RED = new THREE.Color('#ea3420');
+const HEAD = new THREE.Vector3();
 const FILL = new THREE.Color('#566fa0');
 const FILL_RED = new THREE.Color('#645a80');
 const WARM = new THREE.Color('#ffb670');
@@ -192,7 +194,9 @@ export class View {
   /** Which way the totem looks. */
   private gaze = new THREE.Vector3();
   /** The light in the killer's eyes, which reaches you before the rest does. */
-  private stare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#fff0cf', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  private stare = new Gleam();
+  /** How much a lamp or fire lights him, 0 to 1. */
+  private lit = 0;
   readonly effects = new Effects();
   private drawn = false;
   /** Walls between you and the camera are not drawn. */
@@ -238,9 +242,8 @@ export class View {
     this.moon.shadow.bias = -0.0005;
     this.moon.shadow.normalBias = 0.05;
     Object.assign(this.moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
-    this.stare.renderOrder = 4;
     thriftyScene(this.scene);
-    this.scene.add(this.stare, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root);
+    this.scene.add(this.stare.mesh, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root);
     // The number of lights never changes, because that would rebuild every shader.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
       const light = new THREE.PointLight(WARM, 0, 7.5, 1.7);
@@ -713,23 +716,11 @@ export class View {
     const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
     this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
     renderer.toneMappingExposure = EXPOSURE * (this.still?.film ?? this.strain * this.finale.bright) * 1.3 ** settings.light;
-    this.stare.visible = false;
-    const eyes = seen && hunter !== mine && hunter!.status === 'up' ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
-    if (eyes) {
-      eyes.getWorldPosition(this.stare.position);
-      const to = camera.position.clone().sub(this.stare.position);
-      const d = to.length();
-      const facing = eyes.getWorldDirection(new THREE.Vector3()).dot(to.divideScalar(d));
-      const glow = Math.min(1, Math.max(0, (facing - 0.3) * 2));
-      this.stare.visible = glow > 0;
-      // The dead always know him: the light stands clear of his sleeve and stays on up close.
-      const dead = mine?.status === 'ghost';
-      this.stare.position.addScaledVector(to, dead ? Math.min(0.7, d * 0.4) : 0.18);
-      // Further off it spreads in the mist instead of shrinking to nothing.
-      this.stare.scale.set(1, 0.7, 1).multiplyScalar(0.55 + d * 0.035);
-      this.stare.material.opacity = glow * Math.min(0.75, Math.max(dead ? 0.6 : PLAIN ? 0.3 : 0, (d - 4) * 0.036)) * (1 + this.red * 0.8) * (hunter!.stun > WAKES ? 0 : 1);
-      this.stare.material.color.set('#fff0cf').lerp(MOON_RED, this.red * 0.2);
-    }
+    // Under water the Fisherman has two lights of his own: guise.ts.
+    const eyes = seen && hunter !== mine && hunter!.status === 'up' && hunter!.guise !== SUNK ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
+    // Where a wall is not drawn, it is your own head that must see him, not the camera behind the wall.
+    if (eyes?.visible) this.stare.update(eyes, camera, renderer.domElement.height, mine && !this.still && this.eye.cuts.length ? HEAD.set(mine.x, mine.y + 1.4, mine.z) : camera.position, world.killerLook, hunter!.stun > WAKES ? 0 : 1, mine?.status === 'ghost', hunter!.speed, this.fog.density, this.red, dt, time);
+    else this.stare.hide();
     // Whoever is nearest casts soft shadows from lamps.
     const at = new THREE.Vector3();
     const close = world.players.map((p, i) => ({ p, i, far: Math.hypot(p.x - camera.position.x, p.z - camera.position.z) }))
@@ -742,10 +733,18 @@ export class View {
     renderer.info.reset();
     const walls = this.still || this.finale.on ? NOTHING : this.eye.cuts;
     const [whole, out] = this.across(world, me, walls);
+    // Far off in the dark his body goes and two lights are left, for whoever is alive.
+    const gone = seen && hunter !== mine && mine && mine.status !== 'ghost' && mine.status !== 'escaped' && !this.still && !this.finale.on
+      ? 1 - left(Math.hypot(hunter!.x - camera.position.x, hunter!.y + 1 - camera.position.y, hunter!.z - camera.position.z), this.lit) : 0;
+    this.hunter.w *= 1 - gone;
+    const body = hunter && this.people[hunter.id];
     const draw = () => {
+      body?.sink(1 - gone);
       for (const o of out) o.visible = false;
       this.cutter.draw(walls, camera, () => renderer.render(scene, camera), whole);
       for (const o of out) o.visible = true;
+      // The same skin is worn in the menu.
+      body?.sink(1);
     };
     if (!post) {
       onScreen(renderer, draw);
@@ -1025,6 +1024,10 @@ export class View {
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     if (this.vaults) sparks.push(...this.vaults.sparks);
+    // What shines on him, whether or not this machine has a light to spare for it.
+    const him = world.players.find((p) => p.role === 'killer');
+    this.lit = 0;
+    if (him) for (const s of sparks) if (!s.color || s.color === FIRE) this.lit = Math.max(this.lit, lights(Math.hypot(s.x - him.x, s.y - him.y - 1, s.z - him.z)));
     const far = (s: Spark) => Math.hypot(s.x - centre.x, s.y - y - 1, s.z - centre.z);
     // Only so many shine at once. The strong ones come first, and each is dark by the time another takes its place, so none jumps on or off.
     const rank = (s: Spark) => far(s) * Math.sqrt(10 / Math.max(s.power, 1));

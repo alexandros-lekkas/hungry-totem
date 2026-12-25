@@ -499,6 +499,8 @@ export class Face {
     this.eyes.add(this.ball);
     this.eyes.position.set(0, this.y, this.z);
     this.eyes.name = 'eyes';
+    // For their glow: gleam.ts.
+    this.eyes.userData.apart = this.x;
   }
 
   /** `lid` is the blink, 1 open. */

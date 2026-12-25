@@ -62,8 +62,12 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
   // Where the hands are at rest and how green they are (weight.ts).
   material.userData.wet = { value: new THREE.Vector4(0, 0, 0, 0) };
   material.userData.worn = worn;
+  // How much of a killer is left in the dark (gleam.ts). Always blended, so that no shader is built when he begins to go; person.ts draws him after everything solid.
+  material.userData.sunk = { value: 1 };
+  if (holed) material.blending = THREE.CustomBlending;
   material.onBeforeCompile = (s) => {
     s.uniforms.wet = material.userData.wet;
+    s.uniforms.sunk = material.userData.sunk;
     LIFT.skin?.(s);
     // In the game shade.ts tells lamps from the moon.
     const lamps = THREE.ShaderChunk.lights_pars_begin.includes('float wrap') ? '#define LAMPS' : '';
@@ -75,7 +79,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec4 wet;\nflat varying float vKind;')
       .replace('#include <color_pars_fragment>', INSIDE.fragment)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;\nuniform float veil;${LIGHT}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${lamps}\nuniform vec4 hole;\nuniform float veil;\nuniform float sunk;${LIGHT}`)
       .replace('#include <color_fragment>', `
         ${holed && !worn ? 'if (veil > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < veil) discard;' : ''}
         ${holed ? `if (hole.w > 0.0) {
@@ -173,9 +177,10 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         vec3 sane = min(outgoingLight, vec3(8.0));
         if ((floatBitsToUint(sane.x + sane.y + sane.z) & 0x7fffffffu) >= 0x7f800000u) sane = base * 0.2;
         outgoingLight = max(sane, vec3(0.0));
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>
+        ${holed ? 'gl_FragColor = vec4(gl_FragColor.rgb, sunk);' : ''}`);
   };
-  material.customProgramCacheKey = () => `person18v${worn}${holed}`;
+  material.customProgramCacheKey = () => `person19v${worn}${holed}`;
   return material;
 }
 
