@@ -154,10 +154,10 @@ export class Loading {
   ahead(look: number): void {
     if (this.kept.length) return;
     this.runner(look, true);
-    const files = ['mist', 'rope', ...STILLS, ...[this.friend, 'fisherman', 'clown', 'hermit'].flatMap((art) => ['behind', 'front'].map((name) => `${fileOf(art, tallNow())}-${name}`))];
+    const files = [...['mist', 'rope'].map((name) => `/art/${name}`), ...[this.friend, 'fisherman', 'clown', 'hermit'].flatMap((art) => ['behind', 'front'].map((name) => `${fileOf(art, tallNow())}-${name}`))].map((file) => `${file}.webp`);
     // The first films too: most people are survivors, so this says nothing.
     for (const { clip } of SHOWS.survivor) if (FILMED.includes(clip)) void filmOf(clip).catch(() => {});
-    this.kept = files.map((file) => Object.assign(new Image(), { fetchPriority: 'low', src: file.startsWith('/') ? `${file}.webp` : `/art/${file}.webp` }));
+    this.kept = [...files, ...STILLS].map((src) => Object.assign(new Image(), { fetchPriority: 'low', src }));
   }
 
   private show(art: string): void {

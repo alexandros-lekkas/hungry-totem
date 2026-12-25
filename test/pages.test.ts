@@ -113,6 +113,24 @@ describe('the card before a match', () => {
     vi.stubGlobal('fetch', undefined);
   });
 
+  it('fetches ahead only what is there', async () => {
+    const node = 'node:fs';
+    const { existsSync } = await import(/* @vite-ignore */ node);
+    for (const [innerWidth, innerHeight] of [[390, 844], [1280, 720]]) {
+      const asked: string[] = [];
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      vi.stubGlobal('innerWidth', innerWidth);
+      vi.stubGlobal('innerHeight', innerHeight);
+      vi.stubGlobal('Image', class { set src(name: string) { asked.push(name); } decode = async () => {}; });
+      vi.stubGlobal('fetch', async (name: string) => { asked.push(name); return { ok: false }; });
+      const { Loading } = await import('../src/loading');
+      for (const friend of ['survivor', 'traitor']) Loading.prototype.ahead.call(Object.assign(Object.create(Loading.prototype), { kept: [], friend }), 2);
+      await new Promise((done) => setTimeout(done, 5));
+      expect(asked).toEqual(expect.arrayContaining([...STILLS, '/art/go-2.webp', '/clips/survivor-hide.mp4', '/art/mist.webp']));
+      for (const name of asked) expect(existsSync(`public${name}`), name).toBe(true);
+    }
+  });
+
   it('has every film and still, small ones', async () => {
     const node = 'node:fs';
     const { readdirSync, statSync } = await import(/* @vite-ignore */ node);
