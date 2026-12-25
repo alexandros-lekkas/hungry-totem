@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
 const has = (name) => args.includes(`--${name}`);
 const PARTS = ['offline', 'wrong', 'relays', 'rounds', 'late', 'reload', 'leave', 'hidden', 'host-reload', 'host-leaves', 'cheat', 'flap', 'results', 'blast', 'fuse'];
-PARTS.push('read', 'read-slow', 'read-late', 'read-leave', 'read-heir', 'read-host-reload', 'read-alone', 'back');
+PARTS.push('read', 'read-slow', 'read-late', 'read-leave', 'read-heir', 'read-host-reload', 'read-alone', 'read-ring', 'back');
 if (has('list')) { console.log(PARTS.join('\n')); process.exit(0); }
 if (!has('blind')) waitForCard();
 const given = args.filter((a, i) => !a.startsWith('--') && !['--players', '--rounds', '--dist', '--url', '--shots'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
@@ -278,7 +278,9 @@ const party = async (n = players, path = '') => {
 
 // --- The pages before a match. `?test` leaves them out, `&pages` brings them back. ---
 
-const reader = async (kinds) => {
+/** The ring says Ready for whoever does not. It stands still where something else is tried, however slow the machine. */
+const hold = (b) => b.p.evaluate(() => { const { ready } = window.game(), { begin } = ready; ready.begin = function (...a) { const up = begin.apply(this, a); this.left = 1e4; return up; }; });
+const reader = async (kinds, held = true) => {
   const host = await open('Host', 'chrome', { path: '&pages' });
   await host.p.click('#host'); await host.p.click('#make');
   host.code = (await host.p.textContent('#code')).trim();
@@ -289,7 +291,9 @@ const reader = async (kinds) => {
     guests.push(g);
   }
   sleepers.push(host, ...guests);
+  if (held) for (const b of [host, ...guests]) await hold(b);
   await host.p.evaluate(() => document.querySelector('#start').click());
+  if (!held) return { host, guests };
   for (const b of [host, ...guests]) await until(b.p, () => document.querySelector('#pages') && window.game().doing === 'match', null, 70000).catch(async (e) => {
     for (const q of [host, ...guests]) console.log('    ', q.name, JSON.stringify(await page(q).catch(String)));
     throw e;
@@ -502,7 +506,7 @@ const DO = {
     const { host, guests: [g] } = await reader(['firefox']);
     await shot(host, 'read-1');
     await host.p.waitForTimeout(8000);
-    for (const b of [host, g]) { const s = await page(b); say(s.up && s.phase === 'reveal' && s.faces === 2 && s.ticks === '00' && !s.rope, `${b.name}: nothing begins by itself`, JSON.stringify(s)); }
+    for (const b of [host, g]) { const s = await page(b); say(s.up && s.phase === 'reveal' && s.faces === 2 && s.ticks === '00' && !s.rope, `${b.name}: nothing begins while the ring is held`, JSON.stringify(s)); }
     await press(host);
     await host.p.waitForTimeout(1500);
     for (const b of [host, g]) { const s = await page(b); say(s.up && s.phase === 'reveal' && s.ticks === '10', `${b.name}: sees that the host is ready`, JSON.stringify(s)); }
@@ -607,14 +611,28 @@ const DO = {
     await finishAll();
   },
   /** Alone it begins on Enter, and not before. */
+  /** Nobody touches anything. */
+  async 'read-ring'() {
+    const { host, guests } = await reader(['firefox'], false);
+    const all = [host, ...guests];
+    const times = await Promise.all(all.map(async (b) => {
+      await until(b.p, () => document.querySelector('#pages'), null, 70000);
+      // By the page's own clock: how long the card was up.
+      return b.p.evaluate(() => new Promise((done) => { const t = performance.now(), left = window.game().ready.left; const look = setInterval(() => { if (window.game().ready.pressed || !document.querySelector('#pages')) { clearInterval(look); done([(performance.now() - t) / 1000, left]); } }, 50); }));
+    }));
+    times.forEach(([took, left], i) => say(left <= 25 && took >= left - 0.6, `${all[i].name}: the ring runs all of its time`, `${took.toFixed(1)} s, ${left.toFixed(1)} were left`));
+    await Promise.all(all.map((b) => begun(b, 60000, 'begins by itself')));
+    await finishAll();
+  },
   async 'read-alone'() {
     const b = await open('Alone', 'chrome', { path: '&pages' }); sleepers.push(b);
+    await hold(b);
     b.p.on('crash', () => console.log('CRASH'));
     await b.p.evaluate(() => document.querySelector('[data-role=survivor]').click());
     await until(b.p, () => document.querySelector('#pages') && window.game().doing === 'match', null, 120000);
     await b.p.waitForTimeout(8000);
     const s = await page(b);
-    say(s.up && s.phase === 'reveal' && s.faces === 0, 'alone nothing begins by itself, and there is no row', JSON.stringify(s));
+    say(s.up && s.phase === 'reveal' && s.faces === 0, 'alone nothing begins while the ring is held, and there is no row', JSON.stringify(s));
     await press(b);
     await begun(b, 3000, 'begins at once');
     await finishAll();
