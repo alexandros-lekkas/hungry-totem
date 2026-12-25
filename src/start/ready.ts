@@ -1,7 +1,7 @@
 /**
  * "I have read it." The pages about who you are stay until you say so, and the match until everybody has: a page tells the host that it is
  * `here` only then. Nothing new is sent for it. On this row stand all the people in the room in the order of their seats, each with their
- * own face, so it says nothing about who plays what.
+ * own face, so it says nothing about who plays what. Whoever says nothing is ready after READ seconds.
  */
 import './ready.css';
 import type { Game, World } from '../sim/game';
@@ -11,6 +11,9 @@ import { pages } from './pages';
 
 interface Match { readonly match: number; readonly me: number; readonly world: World; readonly watching?: boolean }
 
+/** Seconds to read the card, the same for every role. Whoever turns out to be somebody else gets at least the second one again. */
+export const READ = 25;
+const AGAIN = 12;
 const KEPT = 'read';
 const who = (world: World, me: number) => `${world.players[me].role} ${world.killerLook}`;
 const kept = () => { try { return sessionStorage.getItem(KEPT); } catch { return null; } };
@@ -30,6 +33,7 @@ export class Ready {
   private as = '';
   private wait: Wait = noWait();
   private at = 0;
+  private left = READ;
   private drawn = '';
   private row = Object.assign(document.createElement('div'), { id: 'ready' });
   private rope = Object.assign(document.createElement('b'), { hidden: true });
@@ -46,7 +50,7 @@ export class Ready {
     const again = kept() === String(match);
     if (test || next.watching || world.phase !== 'reveal' || world.lesson || world.duel || !world.players[me] || world.players[me].here || again) return false;
     try { sessionStorage.setItem(KEPT, String(match)); } catch { /* A private window. */ }
-    Object.assign(this, { open: true, pressed: false, match, wait: noWait(), at: performance.now(), drawn: '', as: who(world, me) });
+    Object.assign(this, { open: true, pressed: false, match, wait: noWait(), left: READ, at: performance.now(), drawn: '', as: who(world, me) });
     pages.open(world, me, this.press);
     return true;
   }
@@ -57,11 +61,13 @@ export class Ready {
   }
 
   press = (): void => {
-    if (!this.open || this.pressed) return;
-    this.pressed = true;
-    pages.sent();
-    this.go();
+    if (this.say()) this.go();
   };
+  private say(): boolean {
+    if (!this.open || this.pressed) return false;
+    pages.sent();
+    return (this.pressed = true);
+  }
 
   /** What this page tells the host. `seen`: the island stands and the page is looked at. */
   here(loaded: boolean, seen: boolean): boolean {
@@ -72,7 +78,10 @@ export class Ready {
   update(world: World, me: number, still = false): void {
     if (!this.open) return;
     const now = performance.now();
-    if (!still) stillWaits(this.wait, world.players, (now - this.at) / 1000);
+    const dt = (now - this.at) / 1000;
+    if (!still) stillWaits(this.wait, world.players, dt);
+    // Only while somebody can look at it: not in a page that lies behind another, nor while the building holds up the picture.
+    if (!still && !document.hidden) this.left -= Math.min(dt, 0.5);
     this.at = now;
     if (world.phase !== 'reveal') {
       this.close();
@@ -80,10 +89,14 @@ export class Ready {
     }
     if (this.as !== who(world, me)) {
       this.as = who(world, me);
+      this.left = Math.max(this.left, AGAIN);
       this.turned();
       pages.open(world, me, this.press);
       if (this.pressed) pages.sent();
     }
+    pages.time(this.left, READ);
+    // Nobody touched anything, so what a browser allows only after a tap comes with the first one in the match.
+    if (this.left <= 0) this.say();
     this.draw(world, me);
   }
 
@@ -103,7 +116,7 @@ export class Ready {
         one.setAttribute('aria-label', p.in ? `${p.name}, ready` : p.name);
         one.append(facePicture(p.look));
         return one;
-      }), this.rope);
+      }), ...(list.length ? [Object.assign(document.createElement('span'), { textContent: `${list.filter((p) => p.in).length} of ${list.length} ready` })] : []), this.rope);
     }
     const left = list.length ? rope(this.wait) : undefined;
     this.rope.hidden = left === undefined;

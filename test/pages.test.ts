@@ -1,27 +1,26 @@
-/** The pages before a match: only Enter, Space or the button turn them, and nobody's page says what others are. */
+/** The card before a match: only Enter, Space or the button say Ready, not the second tap of the menu, and nobody's card says what others are. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Fake = { id: string; innerHTML: string; dataset: Record<string, string>; classList: Set<string> & { remove(s: string): void }; append(e: Fake): void; remove(): void; querySelector(s: string): Fake; onclick?: () => void };
+type Fake = { id: string; innerHTML: string; dataset: Record<string, string>; classList: Set<string> & { remove(s: string): void; contains(s: string): boolean }; append(e: Fake): void; remove(): void; querySelector(s: string): Fake; querySelectorAll(): Fake[]; onclick?: () => void };
 const parts = new Map<string, Fake>();
 const element = (id = ''): Fake => {
   const names = new Set<string>();
   return {
     id, innerHTML: '', dataset: {}, classList: Object.assign(names, { contains: (s: string) => names.has(s), remove: (s: string) => void names.delete(s) }),
-    append: () => {}, remove: () => {},
+    append: () => {}, remove: () => {}, querySelectorAll: () => [],
     querySelector: (s) => { const key = s.slice(1); if (!parts.has(key)) parts.set(key, element(key)); return parts.get(key)!; },
   };
 };
 let keys: ((e: unknown) => void)[] = [];
 let made: Fake;
-const doc = Object.assign(element(), { body: element(), createElement: () => (made = element()) });
+const doc = Object.assign(element(), { addEventListener() {}, body: element(), createElement: () => (made = element()) });
 vi.stubGlobal('document', doc);
 vi.stubGlobal('addEventListener', (type: string, f: (e: unknown) => void) => { if (type === 'keydown') keys.push(f); });
-vi.mock('../src/hud-ways', () => ({ ways: () => [1, 2].map((way) => ({ way, name: `Way ${way}`, words: 'Go.', sign: '', needs: '' })) }));
-
-vi.mock('../src/tonight', () => ({ tonightStrip: () => '' }));
+vi.mock('../src/hud-ways', () => ({ ways: () => [1, 2].map((way) => ({ way, name: `Way ${way}`, words: 'Go.', sign: `sign ${way}`, needs: 'parts' })) }));
 
 const { Pages } = await import('../src/start/pages');
-const world = (role: string) => ({ map: 7, killerLook: 'clown', players: [{ role }] }) as never;
+const { FILMED, SHOWS, STILLS, filmOf } = await import('../src/start/shows');
+const world = (role: string, killerLook = 'clown') => ({ map: 7, killerLook, players: [{ role }] }) as never;
 const card = () => doc.querySelector('#card');
 const key = (code: string, repeat = false) => {
   const e = { type: 'keydown', code, repeat, eaten: false, preventDefault() {}, stopImmediatePropagation() { this.eaten = true; } };
@@ -29,51 +28,96 @@ const key = (code: string, repeat = false) => {
   return e.eaten;
 };
 
-describe('the pages before a match', () => {
+describe('the card before a match', () => {
   let pages: InstanceType<typeof Pages>;
-  let ready: number;
-  beforeEach(() => { keys = []; parts.clear(); ready = 0; pages = new Pages(); });
-  const open = (role = 'survivor') => pages.open(world(role), 0, () => void ready++);
+  let ready: number, now: number;
+  beforeEach(() => { keys = []; parts.clear(); ready = 0; now = 5000; vi.spyOn(performance, 'now').mockImplementation(() => now); pages = new Pages(); });
+  const open = (role = 'survivor', look?: string) => pages.open(world(role, look), 0, () => void ready++);
 
-  it('waits for Enter on both, once, and eats the key', () => {
+  it('waits for Enter, once, and eats the key', () => {
     open();
+    // The second of two taps on Play.
+    now += 300;
+    expect([key('Enter'), ready]).toEqual([true, 0]);
+    now += 400;
     for (const other of ['KeyW', 'KeyE', 'Escape', 'Tab']) expect(key(other), other).toBe(false);
-    expect([pages.page, ready]).toEqual([1, 0]);
-    expect(key('Enter')).toBe(true);
-    expect([pages.page, ready, card().dataset.page]).toEqual([2, 0, '2']);
-    // A key held down turns one page.
     key('Enter', true);
     expect(ready).toBe(0);
     key('Space');
     key('Enter');
-    expect(ready).toBe(1);
-  });
-
-  it('is ready at once on Skip, from either page', () => {
-    open();
-    parts.get('skip')!.onclick!();
-    expect([pages.page, ready]).toEqual([2, 1]);
     parts.get('next')!.onclick!();
     expect(ready).toBe(1);
   });
 
-  it('keeps the page of whoever reads when the island stands, and leaves nothing behind', () => {
+  it('is asked again when the island stands and stays, and leaves nothing behind', () => {
     open();
-    key('Enter');
+    now += 1000;
     open();
-    expect(pages.page).toBe(2);
+    parts.get('next')!.onclick!();
+    expect([ready, card().classList.contains('paged')]).toEqual([1, true]);
     pages.close();
     pages.close();
-    expect([pages.page, card().dataset.page, key('Enter')]).toEqual([0, undefined, false]);
+    expect([pages.up, card().classList.contains('paged'), key('Enter')]).toEqual([false, false, false]);
   });
 
-  it('shows the same ways to everybody, tells the killer nothing to do, and names no killer', () => {
-    const list = (role: string) => { open(role); const html = made.innerHTML; pages.close(); return html; };
-    const all = ['survivor', 'traitor', 'killer'].map(list);
-    const [survivor, traitor, killer] = all.map((h) => h.slice(h.indexOf('<ul>')));
-    expect(traitor).toBe(survivor);
-    expect(survivor).toContain('Go.');
-    expect(killer).toBe(survivor.replaceAll('<p>Go.</p>', ''));
-    for (const html of all) expect(html).not.toMatch(/clown|fisherman|hermit/i);
+  it('names no killer to anybody else, and shows a film with a word for each deed', () => {
+    const list = (role: string, look?: string) => { open(role, look); const html = made.innerHTML; pages.close(); return html; };
+    for (const role of ['survivor', 'traitor']) {
+      expect(list(role)).not.toMatch(/clown|fisherman|hermit/i);
+      expect(list(role, 'hermit')).toBe(list(role, 'fisherman'));
+    }
+    expect(list('survivor')).toContain('sign 2');
+    for (const [who, shows] of Object.entries(SHOWS)) {
+      expect(shows.length, who).toBeLessThanOrEqual(3);
+      const html = ['survivor', 'traitor'].includes(who) ? list(who) : list('killer', who);
+      for (const { clip, word } of shows) {
+        for (const part of [`/clips/${clip}.webp`, word]) expect(html).toContain(part);
+        expect(html.includes(`data-clip="${clip}"`), clip).toBe(FILMED.includes(clip));
+        // Safari plays no film from our server's address.
+        expect(html).not.toMatch(/<video[^>]*src=|\.mp4/);
+      }
+    }
+  });
+
+  it('fetches a film once and plays it from memory, and one that failed leaves its still and is asked for again', async () => {
+    let good = false;
+    const asked = vi.fn(async () => ({ ok: good, blob: async () => new Blob(['film']) }));
+    vi.stubGlobal('fetch', asked);
+    const film = { dataset: { clip: 'survivor-hide' }, src: '', play: vi.fn(async () => {}), classList: { add() {} } };
+    const make = doc.createElement;
+    doc.createElement = () => Object.assign(make(), { querySelectorAll: (s: string) => (s === 'video' ? [film] : []) }) as never;
+    const settle = () => new Promise((done) => setTimeout(done, 5));
+    open();
+    await settle();
+    expect([film.src, film.play.mock.calls.length]).toEqual(['', 0]);
+    pages.close();
+    good = true;
+    open();
+    await settle();
+    expect(film.src).toMatch(/^blob:/);
+    expect(film.play).toHaveBeenCalledTimes(1);
+    expect(await filmOf('survivor-hide')).toBe(film.src);
+    expect(asked).toHaveBeenCalledTimes(2);
+    // The card gives the memory back.
+    const back = vi.spyOn(URL, 'revokeObjectURL');
+    pages.close();
+    await settle();
+    expect(back.mock.calls).toEqual([[film.src]]);
+    // Gone before the film came.
+    film.src = '';
+    open();
+    pages.close();
+    await settle();
+    expect(film.src).toBe('');
+    doc.createElement = make;
+    vi.stubGlobal('fetch', undefined);
+  });
+
+  it('has every film and still, small ones', async () => {
+    const node = 'node:fs';
+    const { readdirSync, statSync } = await import(/* @vite-ignore */ node);
+    for (const still of STILLS) expect(statSync(`public${still}`).size, still).toBeLessThan(40e3);
+    expect(readdirSync('public/clips').filter((f: string) => f.endsWith('.mp4')).sort()).toEqual(FILMED.map((f) => `${f}.mp4`).sort());
+    for (const film of FILMED) expect(statSync(`public/clips/${film}.mp4`).size, film).toBeLessThan(155e3);
   });
 });

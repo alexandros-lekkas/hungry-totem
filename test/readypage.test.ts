@@ -18,7 +18,7 @@ import { sealed } from './sealing';
 vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 const opened = vi.hoisted(() => [] as (() => void)[]);
 const roles = vi.hoisted(() => [] as string[]);
-vi.mock('../src/start/pages', () => ({ pages: { open: (w: World, me: number, go: () => void) => { roles.push(w.players[me].role); opened.push(go); }, sent() {}, close() {} } }));
+vi.mock('../src/start/pages', () => ({ pages: { open: (w: World, me: number, go: () => void) => { roles.push(w.players[me].role); opened.push(go); }, sent() {}, close() {}, time() {} } }));
 vi.mock('../src/screens', () => ({ facePicture: () => ({}) }));
 const box = (): unknown => Object.assign({ hidden: false, className: '', style: {}, classList: { contains: () => false }, parentElement: undefined as unknown }, { setAttribute() {}, remove() {}, append(...all: { parentElement?: unknown }[]) { for (const one of all) one.parentElement = this; }, replaceChildren() {} });
 vi.stubGlobal('document', { createElement: box, getElementById: box, querySelector: () => null, hidden: false });
@@ -93,6 +93,28 @@ it('ENTER on the pages reaches the host, and the match begins on both screens', 
   pass(all, 0.5);
   expect([world.phase, guest.session!.world.phase]).toEqual(['play', 'play']);
   expect([host.ready.open, guest.ready.open]).toEqual([false, false]);
+});
+
+it('begins by itself after 25 seconds, for a killer and a survivor at the same moment, and not in a page nobody sees', () => {
+  const net = new FakeNet({ delay: 20, jitter: 10 });
+  const host = new Page(net, 'Host', true), guest = new Page(net, 'Guest', false), all = [host, guest];
+  pass(all, 1);
+  host.lobby.start(4);
+  pass(all, 22);
+  const { world } = (host.session as HostSession).game;
+  expect([world.phase, host.ready.pressed, guest.ready.pressed]).toEqual(['reveal', false, false]);
+  pass(all, 5);
+  expect([world.phase, guest.session!.world.phase]).toEqual(['play', 'play']);
+  const [mine, his] = [new Ready(), new Ready()];
+  const lone = (role: 'killer' | 'survivor') => new Game([{ name: 'P', bot: false, look: 1, wants: role }, { name: 'B', bot: true, look: 2 }], 3).world;
+  const worlds = [lone('killer'), lone('survivor')];
+  [mine, his].forEach((r, i) => r.begin({ match: 8 + i, me: 0, world: worlds[i] }, false));
+  const look = (seconds: number) => { for (let t = 0; t < seconds; t += 0.1) { vi.advanceTimersByTime(100); [mine, his].forEach((r, i) => r.update(worlds[i], 0)); } return [mine.pressed, his.pressed]; };
+  (document as { hidden: boolean }).hidden = true;
+  expect(look(40)).toEqual([false, false]);
+  (document as { hidden: boolean }).hidden = false;
+  expect(look(24)).toEqual([false, false]);
+  expect(look(1.3)).toEqual([true, true]);
 });
 
 it('a host who opens the page anew while others read waits for them to find back, 20 seconds long', async () => {

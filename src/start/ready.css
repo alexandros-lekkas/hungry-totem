@@ -1,3 +1,5 @@
+#ready-place > #ready { justify-content: flex-start; padding-bottom: 0; }
+#ready > span { flex: none; align-self: center; margin-left: 8px; font: 400 26px / 1 var(--ui-hand); color: var(--ui-paper); white-space: nowrap; }
 /* Who has read, and who still reads: one row of small faces, the rope under it. */
 #ready { display: flex; gap: 10px; position: relative; max-width: 100%; height: 48px; align-items: flex-start; }
 #card > #ready { position: absolute; z-index: 3; left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); }

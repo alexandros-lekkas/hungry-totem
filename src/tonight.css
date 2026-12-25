@@ -8,9 +8,6 @@
 .tonight:is(:hover, :focus) > span { opacity: 1; }
 #pinned { position: absolute; left: max(24px, env(safe-area-inset-left)); top: max(22px, env(safe-area-inset-top)); }
 #pinned .tonight > span { left: 0; translate: none; }
-#card.paged .tonight { --icon: 30px; gap: 8px; padding: 6px 18px 8px 11px; font-size: 22px; }
-/* With pages before the match it stands under the ways out. */
-#card.paged > #pinned { display: none; }
 /* The names of who is there have the left of a phone. */
 @media (max-aspect-ratio: 11/10), (max-height: 520px) {
   .tonight { --icon: 34px; gap: 8px; padding: 6px 18px 8px 11px; font-size: 22px; }

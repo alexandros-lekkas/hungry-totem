@@ -6,6 +6,7 @@ import './who.css';
  * loading needs the whole processor.
  */
 import type { Role } from './sim/game';
+import { FILMED, SHOWS, STILLS, filmOf } from './start/shows';
 import { CARD } from './story';
 import { canRow, titleOf, whoIs } from './who';
 
@@ -83,6 +84,7 @@ export class Loading {
     card.insertAdjacentHTML('beforeend', `<ul class="can" id="can"></ul><ul id="here"></ul><div id="off" class="lesson-sign" aria-hidden="true">TUTORIAL</div><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
       <div id="shot" aria-hidden="true">${part('behind')}${part('mist one')}${part('front')}${part('mist two')}${part('dark')}</div>`);
     card.insertAdjacentHTML('afterend', '<div id="lids" aria-hidden="true"><i></i><i></i></div>');
+    matchMedia('(max-aspect-ratio: 4/5)').onchange = () => this.lies();
     // hud.ts takes the card away the moment there is something to see.
     new MutationObserver(() => card.hidden && this.from && this.open()).observe(card, { attributeFilter: ['hidden'] });
   }
@@ -149,15 +151,19 @@ export class Loading {
   private kept: HTMLImageElement[] = [];
 
   /** While somebody waits in the menu or the room: every picture the next match may begin with, so none has to come then. */
-  ahead(): void {
+  ahead(look: number): void {
     if (this.kept.length) return;
-    const files = ['mist', 'rope', ...[this.friend, 'fisherman', 'clown', 'hermit'].flatMap((art) => ['behind', 'front'].map((name) => `${fileOf(art, tallNow())}-${name}`))];
+    this.runner(look, true);
+    const files = ['mist', 'rope', ...STILLS, ...[this.friend, 'fisherman', 'clown', 'hermit'].flatMap((art) => ['behind', 'front'].map((name) => `${fileOf(art, tallNow())}-${name}`))];
+    // The first films too: most people are survivors, so this says nothing.
+    for (const { clip } of SHOWS.survivor) if (FILMED.includes(clip)) void filmOf(clip).catch(() => {});
     this.kept = files.map((file) => Object.assign(new Image(), { fetchPriority: 'low', src: file.startsWith('/') ? `${file}.webp` : `/art/${file}.webp` }));
   }
 
   private show(art: string): void {
     const { card } = this;
     if (art === this.art) return;
+    this.mine = undefined;
     this.art = card.dataset.art = art;
     const picture = PICTURES[art];
     $('shot').classList.toggle('none', !picture);
@@ -165,14 +171,23 @@ export class Loading {
   }
 
   /** A duel has one runner: themselves on the pier, and behind them only him. */
-  alone(look: number): void {
+  alone(look: number, moving = false): void {
     this.show('survivor');
-    $('shot').querySelector('.front')!.replaceChildren(this.runner(look));
+    $('shot').querySelector('.front')!.replaceChildren(this.runner(look, moving));
+    this.mine = [look, moving];
+  }
+  private mine?: [look: number, moving: boolean];
+  /** The phone was turned: the other picture, with the same one in front. */
+  private lies(): void {
+    const { art, mine } = this;
+    if (!this.from || !PICTURES[art]) return;
+    this.lay(art, PICTURES[art], tallNow());
+    if (mine) $('shot').querySelector('.front')!.replaceChildren(this.runner(...mine));
   }
   private ran?: { file: string; runner: HTMLImageElement; behind: HTMLImageElement };
   /** Fetched while two of them wait in the room, and again when somebody chooses another body. */
-  runner(look: number): HTMLImageElement {
-    const file = `/art/run-${((look % 8) + 8) % 8}.webp`;
+  runner(look: number, moving = false): HTMLImageElement {
+    const file = `/art/${moving && !CALM.matches ? 'go' : 'run'}-${((look % 8) + 8) % 8}.webp`;
     if (this.ran?.file === file) return this.ran.runner;
     const [runner, behind] = [file, `${fileOf('survivor', tallNow())}-behind.webp`].map((src) => Object.assign(new Image(), { src, alt: '' }));
     runner.className = 'runner';

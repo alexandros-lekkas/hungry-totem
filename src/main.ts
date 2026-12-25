@@ -308,6 +308,8 @@ async function play(next: Session): Promise<void> {
   hunter.begin(next.world, next.me);
   waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
   const reads = ready.begin(next as HostSession | GuestSession, params.has('test') && !params.has('pages'));
+  // Yourself on the card, running. The same for a survivor and a traitor.
+  if (reads && mine.role !== 'killer') waiting.alone(mine.look, true);
   duelScreens.card(next.world, next.me);
   $('card').hidden = false;
   showTonight($('card'), next.world);
@@ -438,7 +440,7 @@ void setReady.then(async () => {
 async function warmUp(): Promise<void> {
   // The set behind the menu first: it uses the same shaders.
   await setReady;
-  waiting.ahead();
+  waiting.ahead(look);
   if (session || asked) return;
   // Somebody who came by a link has the island of that room already.
   if (standing) return;
@@ -549,7 +551,11 @@ const away = new Away((x, y, z) => view.spot(x, y, z));
 /** When the last picture was drawn, on the picture's own clock. */
 let drawnAt = 0;
 ready.go = () => void controls.lock();
-ready.turned = () => waiting.turn(session!.world.players[session!.me].role, session!.world.killerLook);
+ready.turned = () => {
+  const { role, look } = session!.world.players[session!.me];
+  waiting.turn(role, session!.world.killerLook);
+  if (role !== 'killer') waiting.alone(look, true);
+};
 // Whoever had not finished is in the match all the same.
 ready.over = () => { controls.read(); if (!controls.active) void controls.lock(); };
 

@@ -315,7 +315,7 @@ const follow = (b) => b.p.evaluate(() => {
   }, 50);
 });
 const tale = async (b) => console.log(`     ${b.name} saw:\n       ${(await b.p.evaluate(() => window.told)).join('\n       ')}`);
-const press = async (b) => { for (let i = 0; i < 2; i++) { await b.p.keyboard.press('Enter'); await b.p.waitForTimeout(300); } };
+const press = async (b) => { for (let i = 0; i < 3; i++) { await b.p.keyboard.press('Enter'); await b.p.waitForTimeout(300); } };
 const begun = async (b, ms, what) => {
   const t = Date.now();
   const ok = await until(b.p, () => window.game().session?.world.phase === 'play' && !document.querySelector('#pages'), null, ms).then(() => true, () => false);
