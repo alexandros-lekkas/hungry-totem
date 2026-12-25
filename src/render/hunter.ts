@@ -12,6 +12,7 @@ import { clamp, dist, landHeight } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
 import { mainOffer } from '../sim/offer';
 import { anger, carries, upon, waking } from '../sim/prowl';
+import { postOf } from '../sim/vigil';
 import { did, knows } from '../known';
 import type { Deed } from '../settings';
 import { capFor } from '../who';
@@ -298,7 +299,10 @@ export class Hunter {
     const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
-    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) html = `<div class="cross">${icon('angry totem')}<b class="not">${pic('boat')}</b><span>Leave the boat.</span></div>`;
+    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) {
+      const { kind } = postOf(world, k);
+      html = `<div class="cross">${icon('angry totem')}<b class="not">${pic(kind)}</b><span>Leave the ${kind}.</span></div>`;
+    }
     else if (k.under > 0) html = '';
     else if (k.limp > 0.25 && k.status === 'up' && !this.touch) html = `<div class="up">${cap('Space')}${pic('jump')}</div>`;
     // The boat is a part nearer to leaving, or the moon is red: his edge has just grown redder, and this is why.

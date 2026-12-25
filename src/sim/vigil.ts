@@ -1,10 +1,10 @@
 /**
- * The totem wants a hunt. Here: when it has had enough of a killer who only waits by the boat, and where he comes up.
+ * The totem wants a hunt. Here: when it has had enough of a killer who only waits by the boat or by the last part, and where he comes up.
  * bored.ts is how that goes. Pure logic. It never asks whose side anybody is on: he would learn who the traitor is.
  */
 import { lookOut, spotFor } from './arrive';
-import { IN_BOAT, isPart, type Player, type World } from './game';
-import { BOAT, PLACES, clamp, clearLine, dist } from './island';
+import { IN_BOAT, ON_GROUND, isPart, type Player, type World } from './game';
+import { BOAT, PLACES, clamp, clearLine, dist, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { hears } from './prowl';
 
@@ -38,6 +38,20 @@ const LOST = 5;
 /** But the ground waits only this much longer than the running: a few steps after somebody now and then are no hunt. */
 const BREATH = 1.5;
 
+/** Where everybody has to come, so that he need only wait: how near costs in full, from where on nothing, and where the sign goes out. */
+interface Post { at: Vec2; close: number; clear: number; enough: number; kind: string }
+/**
+ * The boat. And the last part, while it lies somewhere under the red moon: from then on his map shows it as well (hud-map.ts), so
+ * the sign tells him nothing. Closer than at the boat, for it may lie on anybody's way.
+ */
+export function postOf(w: Pick<World, 'items' | 'bloodMoon'>, k: Vec2): Post {
+  const boat: Post = { at: BOAT, close: CLOSE, clear: CLEAR, enough: ENOUGH, kind: 'boat' };
+  const loose = w.bloodMoon ? w.items.filter((i) => isPart(i) && i.holder !== IN_BOAT) : [];
+  const [part] = loose;
+  if (loose.length !== 1 || part.holder !== ON_GROUND || part.lost > 0 || dist(k, BOAT) < CLEAR) return boat;
+  return { at: part, close: 18, clear: 34, enough: 24, kind: part.kind };
+}
+
 export class Vigil {
   /** Seconds he may still spend by the boat. Nothing he does here brings any back. */
   private left = PURSE;
@@ -61,8 +75,9 @@ export class Vigil {
     // The clock is also turned back to 20 when nothing happens for long (game.ts): that is no blow.
     const blow = sinceHit < 1 && sinceHit < this.struck;
     this.struck = sinceHit;
-    const far = dist(k, BOAT);
-    const near = clamp((CLEAR - far) / (CLEAR - CLOSE), 0, 1);
+    const post = postOf(w, k);
+    const far = dist(k, post.at);
+    const near = clamp((post.clear - far) / (post.clear - post.close), 0, 1);
     if (near <= 0) {
       // First what the warning took, then the rest. Out for a moment and back again, the sign goes on where it was.
       const back = (noticed.length ? HUNTS : STROLLS) * dt + (blow ? BLOOD : 0) - this.warned;
@@ -74,7 +89,7 @@ export class Vigil {
     }
     this.trail = chasing ? Math.max(0, this.trail - dt) : 0;
     this.left = Math.max(0, this.left - near * dt * (this.trail > 0 ? FREE : whole(w) ? LAST : 1));
-    if (this.left > 0 || far > ENOUGH) { k.bored = 0; return false; }
+    if (this.left > 0 || far > post.enough) { k.bored = 0; return false; }
     const hunting = w.time - this.chased < BREATH || k.grip >= 0;
     if (hunting && this.warned > WARNING + PATIENT) [this.hunts, this.warned] = [true, WARNING - AGAIN];
     this.hunts &&= hunting;
@@ -101,15 +116,16 @@ function runs(k: Player, p: Player): boolean {
 }
 
 /**
- * Near somebody who is far from the boat: in earshot, in nobody's sight and beside nobody who is down. Whoever hides is not given away.
+ * Near somebody who is far from the boat, or from the part he sat by: in earshot, in nobody's sight and beside nobody who is down. Whoever hides is not given away.
  * With nobody out there it is some place at the other end of the island, and they have the boat to themselves for a while.
  */
 export function comeUp(w: World, k: Player, rng: () => number): { x: number; y: number; z: number; yaw: number } | undefined {
   const others = w.players.filter((p) => p !== k && (p.status === 'up' || p.status === 'down'));
-  const away = (p: Player) => Math.min(90, dist(p, BOAT));
-  const out = others.filter((p) => p.status === 'up' && p.hiding < 0 && away(p) > CLEAR);
+  const { at: post, clear } = postOf(w, k);
+  const away = (p: Player) => Math.min(90, dist(p, post));
+  const out = others.filter((p) => p.status === 'up' && p.hiding < 0 && away(p) > clear);
   const furthest = Math.max(...out.map(away));
-  const far = out.length ? out.filter((p) => away(p) === furthest) : [...PLACES].sort((a, b) => dist(b, BOAT) - dist(a, BOAT)).slice(0, 3);
+  const far = out.length ? out.filter((p) => away(p) === furthest) : [...PLACES].sort((a, b) => dist(b, post) - dist(a, post)).slice(0, 3);
   const goal = far[Math.floor(rng() * far.length)];
   let best: { x: number; y: number; z: number } | undefined;
   let least = Infinity;
@@ -117,7 +133,7 @@ export function comeUp(w: World, k: Player, rng: () => number): { x: number; y: 
     const a = rng() * Math.PI * 2;
     const r = 35 + rng() * 15;
     const s = spotFor({ x: goal.x + cos(a) * r, z: goal.z + sin(a) * r }, 3, rng);
-    if (!s || dist(s, BOAT) < CLEAR + 5) continue;
+    if (!s || dist(s, BOAT) < CLEAR + 5 || dist(s, post) < clear + 5) continue;
     let bad = Math.max(0, Math.abs(dist(s, goal) - 42) - 8);
     for (const p of others) bad += Math.max(0, 33 - dist(p, s)) * 2 + (p.status === 'up' && dist(p, s) < 60 && clearLine(p, s) ? 4 : 0);
     if (bad < least) [least, best] = [bad, s];

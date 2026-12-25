@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { IN_BOAT, type Game } from '../src/sim/game';
+import { IN_BOAT, ON_GROUND, type Game } from '../src/sim/game';
 import { BOAT, dist, floorAt, landHeight, makeRng, pierPoint } from '../src/sim/island';
 import { idleInput } from '../src/sim/move';
 import { physicsReady } from '../src/sim/physics';
-import { comeUp } from '../src/sim/vigil';
+import { comeUp, postOf } from '../src/sim/vigil';
 import { moveTo, started } from './play';
 
 beforeAll(() => physicsReady);
@@ -278,5 +278,43 @@ describe('a whole boat', () => {
       if (t < 60) expect(game.world.sailing).toBe(0);
     }
     expect(t).toBeLessThan(230);
+  });
+});
+
+describe('a killer who only sits by the last part', () => {
+  /** One part missing. It lies far from the boat and he stands beside it, everybody else a long way off. */
+  function last(moon = true): { game: Game; k: Game['world']['players'][0]; part: Game['parts'][0] } {
+    const game = guarding();
+    const k = game.killer!;
+    const part = [...game.parts].sort((a, b) => dist(b, BOAT) - dist(a, BOAT))[0];
+    for (const i of game.parts) if (i !== part) i.holder = IN_BOAT;
+    game.world.bloodMoon = moon;
+    put(game, k.id, { x: part.x + 2, z: part.z });
+    for (const p of game.world.players) if (p !== k) put(game, p.id, pierPoint(-30));
+    return { game, k, part };
+  }
+
+  it('is warned as at the boat, and taken away from it', () => {
+    const { game, k, part } = last();
+    let warned = Infinity;
+    const at = wait(game, 60, (t) => k.bored > 0 && (warned = Math.min(warned, t)));
+    expect(at).toBeGreaterThan(40);
+    expect(at).toBeLessThan(50);
+    expect(at - warned).toBeGreaterThan(14);
+    for (let i = 0; i < 400; i++) step(game);
+    expect(dist(k, part)).toBeGreaterThan(38);
+    expect(dist(k, BOAT)).toBeGreaterThan(65);
+  });
+
+  it('but not before the moon shows it to him, nor while two are missing or somebody carries it', () => {
+    const { game, k, part } = last(false);
+    expect(postOf(game.world, k).kind).toBe('boat');
+    game.world.bloodMoon = true;
+    expect(postOf(game.world, k).kind).toBe(part.kind);
+    part.holder = 1;
+    expect(postOf(game.world, k).kind).toBe('boat');
+    part.holder = ON_GROUND;
+    game.parts.find((i) => i !== part)!.holder = ON_GROUND;
+    expect(postOf(game.world, k).kind).toBe('boat');
   });
 });
