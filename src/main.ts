@@ -33,7 +33,7 @@ import { DuelScreens } from './duel';
 import { LOOKS, SEATS, callOf, fillBots, fillRoom, fillWhom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
-import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
+import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { Deck, card } from './deck';
 import { askedLock, begun, booming, escaping, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
@@ -141,6 +141,7 @@ const portrait = new Portrait(view.tools, $('hud'));
 sound.ears((i, run) => hunter.trod(i, run));
 const controls = new Controls(view.element, (locked) => {
   $('pause').hidden = locked || !playing || finished;
+  $('callin').hidden = !lobby || !!session?.world.duel;
   offerEnd();
   if (locked) sound.wake();
 });
@@ -472,6 +473,11 @@ function offerEnd(): void {
   $('calloff').textContent = lobby && may && (session as HostSession).crowd ? 'End for all' : 'End match';
 }
 
+/** Somebody more may come, as long as there is room for them. */
+function offerSeat(): void {
+  $('more').hidden = lobby ? lobby.shut || session?.world.duel?.runs.length === 1 || lobby.who.length >= MAX_PLAYERS : navigator.onLine === false;
+}
+
 function finish(): void {
   if (!session) return;
   finished = true;
@@ -488,6 +494,7 @@ function finish(): void {
   const won = fight ? duelScreens.over(session.world, session.me) : showResults(session.world, session.me, stage.spots(), hud.ending);
   $('again').hidden = !!lobby && (!lobby.hosting || session.world.duel?.runs.length === 1);
   $('hold2').hidden = !$('again').hidden || fight?.runs.length === 1;
+  offerSeat();
   sound.play(won === undefined ? 'off' : won ? 'win' : 'lose');
   // Called off: nobody won, so there is nothing to tell. Nor does anybody wait for a show between two rounds.
   if (won === undefined || fight) return void reel.offer();
@@ -871,6 +878,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     members(list, running, called = false) {
       reached(false);
       without = running && !called;
+      offerSeat();
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
       showDuel();
@@ -942,8 +950,10 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       reached(true, whyOf(reason));
       lobby = undefined;
       history.replaceState(history.state, '', location.pathname + location.search);
-      if (finished) $('hold2').hidden = true;
-      else showMenu('home', reason);
+      if (finished) {
+        $('hold2').hidden = true;
+        offerSeat();
+      } else showMenu('home', reason);
     },
   }, undefined, key, old);
   // A room of one's own begins with what its host chose last time.
@@ -1070,8 +1080,8 @@ async function duel(): Promise<void> {
 $('duel').onclick = () => void duel();
 $('learn').onclick = () => show('school');
 /** Phones have their own way to send a link. Elsewhere it is copied. */
-async function invite(): Promise<void> {
-  const url = `${location.origin}/#${lobby?.code}`;
+async function invite(code = lobby?.code): Promise<void> {
+  const url = `${location.origin}/#${code}`;
   try {
     // What was sent shows in the share sheet itself.
     if (controls.touch && navigator.share) return await navigator.share({ url });
@@ -1080,7 +1090,7 @@ async function invite(): Promise<void> {
     // They closed the share sheet, or the browser keeps the clipboard to itself. Then the code has to do.
     if (controls.touch && 'share' in navigator) return;
     shake($('code'));
-    inviteSays('invite', 'Send the code');
+    inviteSays('invite', 'Send the code', code);
     clearTimeout(said);
     said = window.setTimeout(inviteSays, 2200);
     return;
@@ -1090,12 +1100,28 @@ async function invite(): Promise<void> {
   said = window.setTimeout(inviteSays, 2200);
 }
 let said = 0;
-function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite'): void {
+/** `letters`: what is left to tell a friend. In a match the code stands nowhere else. */
+function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite', letters = ''): void {
+  for (const small of [$('callin'), $('more')]) {
+    small.innerHTML = letters || icon(sign);
+    small.classList.toggle('round', !letters);
+    small.classList.toggle('done', sign === 'done');
+  }
   $('invite').innerHTML = `${icon(sign)}${words}`;
   $('invite').classList.toggle('done', sign === 'done');
 }
 inviteSays();
-$('invite').onclick = () => void invite();
+$('invite').onclick = $('callin').onclick = () => void invite();
+/** On the last page. After a match alone there is no room yet: the link goes out first, because browsers allow that only right at the press, and then its room opens. */
+$('more').onclick = async () => {
+  if (lobby) return invite();
+  await codeReady;
+  if (lobby || !finished) return;
+  const code = newCode();
+  void invite(code);
+  showMenu('lobby');
+  return openRoom(code, true);
+};
 $('resume').onclick = () => void controls.lock();
 /** All the controls of this device (manual.ts). */
 const manual = new Manual(controls.touch);

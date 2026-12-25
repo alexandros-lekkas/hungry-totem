@@ -69,6 +69,8 @@ h1 img { width: 100%; height: auto; filter: drop-shadow(0 8px 0 #0a0d1466) drop-
 /* The corner: sound, in the menu and in the pause at the same place, and beside it settings or the microphone. */
 #hush, #sound, #pause > .voice { position: absolute; top: var(--t); right: var(--r); }
 #pause > .voice { right: calc(var(--r) + 78px); }
+/* In a match with friends: the link for one more, under the sound. */
+#callin { position: absolute; top: calc(var(--t) + 78px); right: var(--r); }
 #note:empty, #wait:empty { display: none; }
 #note { max-width: 32ch; text-align: center; }
 #note, #wait, #hold2 { font-size: 22px; }
@@ -212,6 +214,8 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #solo .btn:not(.out) { --h: clamp(54px, 7.4vh, 68px); }
   #hush, #sound, #pause > .voice { width: 50px; height: 50px; --icon: 25px; }
   #pause > .voice { right: var(--r); top: calc(var(--t) + 60px); }
+  #callin { top: calc(var(--t) + 120px); }
+  #callin.round { width: 50px; height: 50px; --icon: 25px; }
   #self .btn { width: 44px; height: 44px; --icon: 22px; }
   #name { height: 44px; min-width: 84px; max-width: 240px; padding: 0 29px 1px 21px; font-size: calc(20px * var(--fit, 1)); }
   #self label::after { right: 8px; top: 9px; width: 18px; height: 22px; }
@@ -237,6 +241,7 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .post::before { width: 28px; margin-left: 5px; }
   .post { gap: 5px; }
   #pause > .voice { right: calc(var(--r) + 64px); }
+  #callin { top: calc(var(--t) + 60px); }
   #post .btn:not(.main) { --h: 48px; font-size: 20px; }
   .panel #host.main { height: min(var(--w) * 0.387, 24vh); }
   #solo .btn:not(.out) { --h: 54px; font-size: 21px; }

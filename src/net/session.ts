@@ -106,6 +106,8 @@ interface Remote {
   last: number;
   /** Ticks since any arrived. */
   quiet: number;
+  /** Their place is theirs, but they do not see the island yet. */
+  coming: boolean;
   /** How many of their keys may still be used, so nobody moves faster by sending more. It grows with real time. */
   credit: number;
   paid: number;
@@ -126,6 +128,10 @@ const FRAMES_KEPT = 64;
 /** Without keys for this long a body stops where it is, and after a while a bot takes over until they are back. */
 const STILL_AFTER = 12;
 const BOT_AFTER = 8 / TICK;
+/** So long somebody may take to arrive, in ticks. Then they count as gone. */
+const ARRIVING = 90 / TICK;
+/** So near to the killer, in metres, somebody is no company for whoever has just come. */
+const CHASED = 18;
 /** In a duel nobody looks after a body. Without keys for this long everything stands still. */
 const ALONE_AFTER = 2.5 / TICK;
 /** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a third of a second. */
@@ -195,18 +201,30 @@ export class HostSession implements Session {
     return this;
   }
 
-  private connect(peer: string, seat: number): void {
+  private connect(peer: string, seat: number, coming = false): void {
     // No credit to begin with: asking for the place again and again would be a way to run faster.
     // Somebody is there in a duel once their first keys are.
-    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: this.game.world.duel ? ALONE_AFTER + 1 : 0, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
+    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: this.game.world.duel ? ALONE_AFTER + 1 : 0, coming, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
   }
 
-  /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
+  /**
+   * Someone who came late takes over from a bot: the one nearest to a friend, so that they wake up beside somebody. Who has been
+   * sold makes no difference. The killer stays as it is: that would be no surprise to anyone.
+   */
   freeSeat(kept: Set<number>, left?: Set<number>): number {
     if (this.game.world.phase === 'over' || this.game.world.duel) return -1;
     if (this.night) return -1;
-    const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && (p.role !== 'killer' || left?.has(p.id)) && !kept.has(p.id));
-    return free.length ? free[random() % free.length].id : -1;
+    const { players } = this.game.world;
+    const free = players.filter((p) => p.bot && p.status === 'up' && (p.role !== 'killer' || left?.has(p.id)) && !kept.has(p.id));
+    const friends = players.filter((p) => !p.bot && p.role !== 'killer' && (p.status === 'up' || p.status === 'down'));
+    if (!free.length) return -1;
+    if (!friends.length) return free[random() % free.length].id;
+    const gap = (a: Player, b: Player) => Math.hypot(a.x - b.x, a.z - b.z);
+    // Nobody wakes up in the middle of a chase, unless everybody is in one.
+    const { killer } = this.game;
+    const calm = friends.filter((f) => !killer || gap(f, killer) > CHASED);
+    const far = (p: Player) => Math.min(...(calm.length ? calm : friends).map((f) => gap(f, p)));
+    return free.reduce((a, b) => (far(b) < far(a) ? b : a)).id;
   }
 
   /** `own`: they were in it before, so they may also see how it ended, and they are called what they were. */
@@ -215,8 +233,11 @@ export class HostSession implements Session {
     if (!p || this.ended || (this.game.world.phase === 'over' && !own)) return false;
     p.bot = false;
     if (!own || this.game.world.phase === 'reveal') p.name = name;
-    this.bots.minded.delete(seat);
-    this.connect(peer, seat);
+    // Until they see the island the body walks on by itself. Standing still it would be caught before they see anything.
+    const coming = !this.night && !this.game.world.duel;
+    if (!coming) this.bots.minded.delete(seat);
+    else if (!this.bots.minded.has(seat)) this.bots.minded.set(seat, this.game.world.time);
+    this.connect(peer, seat, coming);
     return true;
   }
 
@@ -249,7 +270,9 @@ export class HostSession implements Session {
 
   /** Whose bodies are only being looked after. */
   get away(): number[] {
-    return [...this.bots.minded.keys()];
+    // Whoever is only just arriving is not away.
+    const coming = [...this.remotes.values()].filter((r) => r.coming).map((r) => r.seat);
+    return [...this.bots.minded.keys()].filter((seat) => !coming.includes(seat));
   }
 
   /** Their body stays theirs. A computer player looks after it (minder.ts). */
@@ -344,7 +367,7 @@ export class HostSession implements Session {
     for (const remote of this.remotes.values()) {
       const p = game.world.players[remote.seat];
       // A slow phone says nothing while it builds the island. The match waits for it, then spares it, and has an end to both itself.
-      if (++remote.quiet > BOT_AFTER) { if (game.world.phase !== 'reveal' && !absent(game.world, p)) this.mind(remote.seat); }
+      if (++remote.quiet > (remote.coming ? ARRIVING : BOT_AFTER)) { if (game.world.phase !== 'reveal' && !absent(game.world, p)) { remote.coming = false; this.mind(remote.seat); } }
       else if (p.bot) {
         p.bot = false;
         this.bots.minded.delete(p.id);
@@ -356,7 +379,13 @@ export class HostSession implements Session {
       if (p.id === this.me) game.drive(p, input);
       else if (p.bot) game.drive(p, (this.night ?? this.bots).think(p));
     }
-    for (const remote of this.remotes.values()) this.drive(remote);
+    for (const remote of this.remotes.values()) {
+      const p = game.world.players[remote.seat];
+      if (remote.coming) this.arrive(remote);
+      if (!remote.coming) this.drive(remote);
+      // Before the match has begun nobody walks, and it waits for them.
+      else if (game.world.phase !== 'reveal') game.drive(p, this.bots.think(p));
+    }
     game.step();
     // The other page sees only the world, so how a round went goes into it.
     const { run, world: { duel } } = game;
@@ -399,6 +428,19 @@ export class HostSession implements Session {
   private stood = 0;
   /** Steps I still have to catch up on. The keys for them lie in the queues: one each, or friends would run twice as fast and then stand. */
   private missed = 0;
+
+  /** A page sends keys before its loading picture is gone. They count from the first one that says "I am here", or that does something. */
+  private arrive(remote: Remote): void {
+    const { queue } = remote;
+    const n = queue.findIndex((next) => { const { here, mx, mz, jump, act, use } = unpackInput(next); return here || mx || mz || jump || act || use; });
+    const old = queue.splice(0, n < 0 ? queue.length : n);
+    if (old.length) remote.last = old.at(-1)![0];
+    if (n < 0) return;
+    remote.coming = false;
+    // Time in which nobody drove is no credit: they would run at double speed for a second.
+    remote.paid = performance.now();
+    this.bots.minded.delete(remote.seat);
+  }
 
   private drive(remote: Remote): void {
     const p = this.game.world.players[remote.seat];

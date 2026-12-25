@@ -11,6 +11,8 @@
 #again { min-height: 0; height: clamp(58px, 9.5vh, 84px); width: auto; min-width: 0; padding-left: 34px; padding-right: 34px; font-size: clamp(24px, 3.6vh, 34px); }
 #home2 { min-height: 44px; padding: 0 8px; border: 0; background: none; font: 400 clamp(18px, 2.5vh, 22px) / 1 var(--ui-cut); color: var(--ui-paper); opacity: 0.75; text-shadow: 0 1px 4px #000c; cursor: pointer; }
 #home2:hover { opacity: 1; }
+#more { flex: none; }
+#more.round { width: clamp(46px, 7vh, 62px); height: clamp(46px, 7vh, 62px); --icon: clamp(23px, 3.5vh, 31px); }
 #results { list-style: none; margin: 0; padding: 0; }
 #results li { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); font: 600 clamp(15px, 2.3vh, 22px) / 1.15 Cabin, system-ui, sans-serif; color: #f3e3c6; text-shadow: 0 1px 3px #000, 0 0 8px #000a; white-space: nowrap; transition: opacity 0.35s; }
 #results .me { color: #ffc277; font-weight: 700; font-size: 1.3em; }
@@ -36,4 +38,6 @@ body[data-finale=leap] #end :is(h2, .row, #tale), body[data-finale=leap] #end::b
   #end .row #again { --h: clamp(50px, 15.5vw, 76px); font-size: clamp(19px, 5.8vw, 30px); }
   #end .row #replay { --h: clamp(50px, 15.5vw, 72px); min-width: 0; margin: 0; padding-left: 28px; padding-right: 14px; }
   #replay span { display: none; }
+  /* Nor for four: then it stands over the row, across from the wave. */
+  #end .row:has(#replay:not([hidden])) #more { position: absolute; left: 0; bottom: calc(100% + 12px); }
 }
