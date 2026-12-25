@@ -29,6 +29,7 @@ import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { ready } from './start/ready';
+import { Behind } from './start/behind';
 import { Opening } from './opening/film';
 import { mended } from './mended';
 import { Manual } from './manual';
@@ -621,6 +622,7 @@ function utter(tip: Tip): void {
   if (!tip.by) view.speak(tip.aside);
   sound.hear(tip);
 }
+const behind = new Behind();
 function draw(now: number): void {
   requestAnimationFrame(draw);
   const from = performance.now();
@@ -771,7 +773,9 @@ function picture(now: number): void {
   }
   emotes.update();
   if (playing && !finished && $('card').hidden) stage.show();
-  if (!stage.covers) view.render(seen.eyes, me, controls, dt, time, world);
+  // The settings lie over the card, and what is chosen there is measured again.
+  const rests = behind.still(ready.open && !settingsBoard.isOpen, quality.known, dt);
+  if (!stage.covers && !rests) view.render(seen.eyes, me, controls, dt, time, world);
   const ground = view.ground();
   if (ground && playing && !finished) sound.stone(ground);
   stage.render(dt, time);

@@ -371,6 +371,8 @@ class Quality {
   set unseen(on: boolean) { this.governor.unseen = on; }
   /** Nothing is known of matches on this machine yet: worth a moment before the first one. */
   get unsure(): boolean { return !fixed && !this.governor.sure && !(kept.choice === 'auto' && (this.loose ? kept.loose : kept.step)); }
+  /** Measured in a match, or not to be changed. */
+  get known(): boolean { return !!fixed || this.governor.sure; }
   /** Look at the card more often than usual. */
   get curious(): boolean { return this.free && this.governor.unseen; }
 

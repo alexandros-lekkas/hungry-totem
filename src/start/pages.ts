@@ -4,9 +4,11 @@
  */
 import './pages.css';
 import { ways } from '../hud-ways';
+import { PLAIN } from '../render/quality';
 import type { World } from '../sim/game';
 import { whoIs } from '../who';
 import { dropFilms, filmOf, showRow } from './shows';
+import { inTurn } from './turns';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string, box: ParentNode = document) => box.querySelector<T>(`#${id}`)!;
 /** Whoever tapped twice in the menu has not read anything yet. */
@@ -46,16 +48,22 @@ export class Pages {
     $('card').classList.add('paged');
     // Some browsers start a film only when told to. Where none may play, its still stays.
     for (const still of box.querySelectorAll('img')) still.onerror = () => still.remove();
-    for (const film of box.querySelectorAll('video')) {
+    const films = [...box.querySelectorAll('video')];
+    const play = async (film: HTMLVideoElement): Promise<void> => {
+      const src = await filmOf(film.dataset.clip!);
+      // The match may have begun meanwhile.
+      if (this.box !== box) return;
+      if (film.src !== src) film.src = src;
+      await film.play();
+    };
+    for (const film of films) {
       film.muted = true;
       film.onplaying = () => film.classList.add('on');
-      void filmOf(film.dataset.clip!).then((src) => {
-        // The match may have begun meanwhile.
-        if (this.box !== box) return;
-        film.src = src;
-        return film.play();
-      }).catch(() => {});
+      if (PLAIN) film.loop = film.autoplay = false;
+      (PLAIN ? filmOf(film.dataset.clip!) : play(film)).catch(() => {});
     }
+    // Three at once are too many for a weak machine.
+    if (PLAIN) inTurn(films, play, () => this.box === box);
     this.up = true;
   }
 
