@@ -13,6 +13,7 @@ import { OwnArms } from './ownarms';
 import { OwnSigns } from './ownsigns';
 import { makeItem } from './things';
 import { Spring, beat, step, type Motion } from './motion';
+import { swell } from './sea';
 import { GUN_WAY, gunKick, gunWay } from './musket';
 
 const { sin, abs, min, max, exp, PI } = Math;
@@ -582,6 +583,7 @@ export class FirstPerson {
       thing.quaternion.copy(root.quaternion).multiply(this.bite.turn);
       thing.position.copy(this.snack).sub(X.copy(middle).multiplyScalar(k).applyQuaternion(thing.quaternion));
     }
+    this.eye = eye;
     if (this.weapon) this.wield(this.weapon, m, t, free && !tucked, body, shove, dt, time, (x, z) => px(x, z * far), (y, z) => py(y, z * far), far);
     this.things.forEach((o) => (o.visible = false));
     if (passing) {
@@ -686,6 +688,12 @@ export class FirstPerson {
         to.at.set(k * GOAL[0] * near + body.turn * 0.012, GOAL[1] - low + body.breath, -GOAL[2]);
         to.back.set(k * GOAL[3], GOAL[4], -GOAL[5]);
         to.ahead.copy(to.at).sub(X.set(k * 0.42 * near, -0.44 - low, 0.1));
+        // A hand over the water with its forearm under a wave looks torn off, so the whole arm comes up as far as it needs.
+        const over = (back: number) => { X.copy(to.ahead).setLength(-back).add(to.at).applyQuaternion(this.eye!.quaternion).add(this.eye!.position); return X.y - swell(X.x, X.z, time); };
+        const sunk = max(0, 0.05 - over(0.1), 0.05 - over(0.2), 0.05 - over(0.3));
+        const lift = min(0.3, sunk) * step(-0.08, 0, over(-0.04));
+        this.lifts[s] += (lift - this.lifts[s]) * (1 - exp(-(lift > this.lifts[s] ? 90 : 12) * dt));
+        to.at.y += this.lifts[s];
       } else if (big) {
         const g = this.grip;
         const { at, tip } = this;
@@ -711,6 +719,8 @@ export class FirstPerson {
     // In the water they dip under its surface. Otherwise no wall may cut them.
     for (const part of [...arms.parts, ...arms.root.children]) inFront(part, this.wet < 0.5);
   }
+  private eye?: THREE.Camera;
+  private lifts = [0, 0];
   /** Where a weapon is held and the way it points, seen from the eye, and how firmly the hands are on it. */
   private at = vec();
   private tip = vec();
