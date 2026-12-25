@@ -751,8 +751,9 @@ export class View {
     this.dust.update(this.camera, time);
     this.stretch();
     this.vaults?.update(world, this.camera, dt, time, me);
-    this.table?.update(world, this.camera, dt, time);
-    this.horn?.update(world, this.camera, dt, time);
+    // The next island is built while this one is still in the picture, and it may have neither.
+    if (TABLES.length) this.table?.update(world, this.camera, dt, time);
+    if (ROPES.length) this.horn?.update(world, this.camera, dt, time);
     this.nooses?.update(world, this.camera.position);
     if (this.still?.air) this.bare(this.still.idol);
     this.placeLights(world, me, time, dt);
