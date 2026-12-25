@@ -3,17 +3,23 @@ import { ON_GROUND, isJammed, isPart, type Item, type Player } from './game';
 import { dist, type Vec2 } from './island';
 import { angleBetween, reach } from './move';
 import { angleTo, type Body } from './botbody';
-import { isKnot, knotFor, nextOf, sidesOf } from './knots';
+import { LOGS, isKnot, knotFor, logsOn, nextOf, orderOf, sidesOf } from './knots';
 import type { Bots } from './bots';
 
 /** A person at a knot thinks for themselves. So long a computer friend only watches. */
 const PATIENT = 45;
+/** Seconds that a computer friend looks before the first press, and before each one after it. People need about 10 s for the logs and 25 s for the pointers. */
+const LOOK = { propeller: [2.5, 4.5, 1.1, 2.6], can: [5, 9, 2.4, 4.8] };
+/** How often they are wrong. */
+const SLIP = 0.15;
 type Known = Map<number, Vec2 & { y: number }>;
 
 export class Fixer {
   private from = 0;
   private thinks = 0;
   private at = -1;
+  /** The next press goes to the wrong side. */
+  private slip = false;
 
   constructor(private bots: Bots, private p: Player, private body: Body, private known: Known) {}
 
@@ -63,14 +69,18 @@ export class Fixer {
     const { world } = bots.game;
     const o = body.orders;
     const { time } = world;
-    if (this.at !== item.id) [this.at, this.from, this.thinks] = [item.id, time, time + bots.range(1.5, 3.5)];
+    const [first, long, next, most] = item.kind === 'propeller' ? LOOK.propeller : LOOK.can;
+    if (this.at !== item.id) [this.at, this.from, this.thinks, this.slip] = [item.id, time, time + bots.range(first, long), bots.chance(SLIP)];
     const person = world.players.some((q) => q !== p && !q.bot && q.role !== 'killer' && q.status === 'up' && dist(q, item) < 4);
     if (person && time < this.from + PATIENT) {
       o.stop = 2.4;
       o.look = angleTo(p, item);
       return true;
     }
-    const k = nextOf(world, item);
+    // The wrong log is the one under the right one, the wrong pointer the one after it.
+    const order = orderOf(world, item), right = nextOf(world, item);
+    const under = item.kind === 'propeller' ? order[LOGS - logsOn(item.stuck) + 1] : order[(order.indexOf(right) + 1) % order.length];
+    const k = this.slip ? under ?? right : right;
     const a = sidesOf(item)[k];
     // Round it, not through it.
     const mine = Math.atan2(p.x - item.x, p.z - item.z);
@@ -86,7 +96,8 @@ export class Fixer {
     o.look = angleTo(p, item);
     if (time < this.thinks) return true;
     o.press.push('tapUse');
-    this.thinks = time + bots.range(0.9, 2.2);
+    this.thinks = time + bots.range(next, most);
+    this.slip = bots.chance(SLIP);
     return true;
   }
 }
