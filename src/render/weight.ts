@@ -106,7 +106,7 @@ export class Bargain {
   update(world: World, me: number): void {
     const p = world.players[me];
     const [edge, offer, owes] = this.box.children as unknown as HTMLElement[];
-    const playing = !!p && world.phase === 'play' && !world.lesson;
+    const playing = !!p && world.phase === 'play' && (!world.lesson || (world.lesson as { chapter?: string }).chapter === 'deal');
     hide(this.box, !playing);
     if (!playing) return;
     // The role may change in the middle of a match now.

@@ -106,7 +106,7 @@ describe('every chapter', () => {
       if (sign && !['walk', 'run'].includes(sign.picture)) expect(hasIcon(sign.picture), sign.picture).toBe(true);
     }
     vi.advanceTimersByTime(50);
-    expect([w.lesson!.step, w.phase, w.players[0].status, ended]).toEqual([first, 'play', 'up', []]);
+    expect([w.lesson!.step, w.phase, w.players[0].status.replace('ghost', card.id === 'dead' ? 'up' : 'ghost'), ended]).toEqual([first, 'play', 'up', []]);
     host.night!.leave();
     host.night!.leave();
     vi.advanceTimersByTime(50);

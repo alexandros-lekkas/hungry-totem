@@ -116,6 +116,16 @@ export class Physics {
     this.props.push(this.loose(p));
   }
 
+  /** Back here, upright and at rest, also after it was gone (school.ts). */
+  lie(prop: number, x: number, y: number, z: number): void {
+    const body = this.props[prop];
+    body.setEnabled(true);
+    body.setTranslation({ x, y, z }, true);
+    body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
   /** One that is gone for good. */
   drop(prop: number): void {
     if (this.props[prop].isEnabled()) this.props[prop].setEnabled(false);

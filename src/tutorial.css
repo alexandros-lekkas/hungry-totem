@@ -1,6 +1,10 @@
 /* How to play: a picture on the thing itself. Everything else on screen waits until it means something. */
 #hud[data-night] :is(#prompt, #hint, #marks, #chart, #crew, #trick, #state, #news) { display: none !important; }
 #hud[data-night] #tip { opacity: 1; }
+/* The match's own hints are not shown here, so they must not push the totem's line away either. */
+#hud[data-night]:is(.engaged, .told) #tip:not([hidden]) { display: flex; }
+/* Upright, the sign of the lesson has the top while the offer is open. */
+@media (orientation: portrait) { .fingers #hud[data-night]:has(#bargain .offer:not([hidden])) #top { top: calc(var(--top, 10px) + 102px); } }
 #hud:is([data-night=walk], [data-night=run], [data-night=lantern], [data-night=gift], [data-night=end]) #goal { opacity: 0; }
 /* It would lie behind the totem's first line. */
 #hud[data-night].opening #goal { opacity: 0; transition: none; }
