@@ -11,6 +11,7 @@ import { CRATE, crateFor } from '../sim/twists/drop';
 import { rowboatFor, spotOf } from '../sim/twists/rowboat';
 import { PROJECTOR, fromHouse } from '../sim/vaulthouse';
 import { coverAt, touchFor } from '../sim/vaults';
+import { isKnot } from '../sim/knots';
 
 const { sin, cos, abs, min, max, hypot, exp, PI, sqrt, floor } = Math;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -68,7 +69,7 @@ export function toilOf(world: World, p: Player, out: Toil): Toil | undefined {
       const [s, c] = [sin(PIER.yaw), cos(PIER.yaw)];
       return set('cord', BOAT.x + MOTOR.z * s, MOTOR.y, BOAT.z + MOTOR.z * c, 0.05, 0);
     }
-    const jam = world.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH + 0.1);
+    const jam = world.items.find((i) => isJammed(i) && !isKnot(i) && i.holder === ON_GROUND && reach(p, i) < REACH + 0.1);
     if (jam) {
       // By its shoulders, or by the edge for whoever stands beside it.
       const [ax, az] = [1 - 2 * (jam.q[1] ** 2 + jam.q[2] ** 2), 2 * (jam.q[0] * jam.q[2] - jam.q[3] * jam.q[1])];

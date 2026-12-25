@@ -36,6 +36,7 @@ import { Twists, firstTwist, looseSolids, type NightName, type Twist } from './t
 import { Flight, seatsFor, wakesFor, wakesUnder, type Balloon } from './balloon';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
+import { isKnot, knotFor, tapKnot, tieKnots } from './knots';
 import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, placesFor, type Duel, type Run } from './duel';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
@@ -418,6 +419,7 @@ export class Game {
       this.world.vaults = firstVaults(this.world.items, map);
       this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
     }
+    tieKnots(this.world);
     this.world.nests = firstNests(this.world);
     if (still) return;
     this.placePlayers();
@@ -1165,6 +1167,7 @@ export class Game {
     if (tree >= 0) return this.shake(tree, p);
     if (this.vaults.punch(p)) return;
     const chained = this.world.items.find((i) => isLocked(i) && i.holder === ON_GROUND && inFront(i, 1.9));
+    if (chained && isKnot(chained)) return this.sound('clang', chained);
     if (chained) {
       chained.stuck--;
       this.sinceProgress = 0;
@@ -1187,7 +1190,7 @@ export class Game {
     const friend = p.role === 'killer' ? undefined
       : w.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     const canStart = p.role !== 'killer' && this.boatReady() && w.sailing <= 0 && atHelm(p);
-    const jam = p.role === 'killer' || p.carry >= 0 ? undefined : w.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
+    const jam = p.role === 'killer' || p.carry >= 0 ? undefined : w.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH && !isKnot(i));
     // Whoever is at the helm may leave early, with or without the others. A punch stops it.
     const canLeave = p.role !== 'killer' && w.sailing > 0 && atHelm(p);
     if (!input.use) this.cranking.delete(p.id);
@@ -1232,6 +1235,14 @@ export class Game {
       }
       return;
     }
+    // Before all that merely stands beside it: what the sign says is what E does.
+    if (knotFor(w, p)) {
+      p.hold = 0;
+      const knot = input.tapUse ? tapKnot(this, p) : undefined;
+      if (knot) this.sinceProgress = 0;
+      if (knot && knot.stuck <= 0) this.pickUp(p, knot);
+      return;
+    }
     if (input.use && this.powder.hold(p, this.holding.get(p.id) === POWDER ? p.hold : 0)) {
       p.hold = this.holding.get(p.id) === POWDER ? p.hold + TICK : TICK;
       this.holding.set(p.id, POWDER);
@@ -1266,7 +1277,6 @@ export class Game {
     }
     p.hold = 0;
     if (!input.tapUse || this.twists.tap(p) || this.vaults.tap(p) || this.whistle.tap(p)) return;
-
     const stuck = p.role === 'killer' ? undefined : w.players.find((q) => q !== p && q.snared > 0 && reach(p, q) < REACH);
     if (stuck) {
       stuck.snared = stuck.stun = 0;

@@ -60,7 +60,8 @@ function lying(place: { x: number; y: number; z: number }, seconds: number) {
     const game = started(3, 4);
     gather(game);
     const item = game.world.items.find((i) => i.kind === 'fuel can')!;
-    Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, thrower: -1, ...place });
+    // Free: a riddle (knots.ts) is held fast where it was tied, and never lies in the water.
+    Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, thrower: -1, stuck: 0, ...place });
     game.physics.placeItem(item.id, place.x, place.y, place.z);
     const physics = game.physics as unknown as { still: number[]; items: { isSleeping: () => boolean; wakeUp: () => void }[] };
     for (let t = 0; t < seconds; t += 0.5) {

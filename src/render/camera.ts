@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
-import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+import { BLOCKS, DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Block, type Decor, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { nooseOf } from '../sim/noose';
@@ -92,12 +92,37 @@ function tentGap(t: { x: number; y: number; z: number }, x: number, y: number, z
   const skin = max(high - 0.52 * min(1, r / EDGE) - up, up - high) * 0.85;
   return r > EDGE ? hypot(r - EDGE, max(0, skin)) : skin;
 }
+/** What is only drawn, and stops nobody, but would hide a riddle: boxes round its middle, x, y, z from and to. */
+const DRAWN: Partial<Record<Decor['kind'], number[][]>> = {
+  // The posts and curtains of both gates.
+  bigtop: [-1, 1].flatMap((a) => [-1, 1].map((b) => [b * 2 - 0.95, 0, a * 10.7 - 0.45, b * 2 + 0.95, 4.4, a * 10.7 + 0.45])),
+  trampoline: [[-1.7, 0, -1.7, 1.7, 0.75, 1.7]],
+  hammock: [[-1.75, 0.55, -0.55, 1.75, 1.75, 0.55]],
+  rowboat: [[-0.85, 0, -1.8, 0.85, 1.05, 1.8]],
+  wreck: [[-2.5, 0, -5.6, 2.5, 4.2, 9]],
+  dummy: [[-0.45, 0, -0.45, 0.45, 1.5, 0.45]],
+  dead: [[-0.3, 0, -0.3, 0.3, 4, 0.3]],
+  tree: [[-1.4, 2, -1.4, 1.4, 6, 1.4]],
+  lamp: [[-0.15, 0, -0.15, 0.6, 3, 0.15]],
+};
+const drawnAt = (d: Decor, x: number, y: number, z: number): boolean => {
+  const [dx, dz, s, c] = [(x - d.x) / d.scale, (z - d.z) / d.scale, sin(d.turn), cos(d.turn)];
+  const [a, b, h] = [dx * c - dz * s, dx * s + dz * c, (y - d.y) / d.scale];
+  return DRAWN[d.kind]!.some((o) => a > o[0] && a < o[3] && h > o[1] && h < o[4] && b > o[2] && b < o[5]);
+};
+const blockAt = (b: Block, x: number, y: number, z: number, pad = 0): boolean => {
+  if (abs(y - b.y) > b.hy + pad) return false;
+  const [dx, dz, s, c] = [x - b.x, z - b.z, sin(b.turn), cos(b.turn)];
+  return abs(dx * c - dz * s) < b.hx + pad && abs(dx * s + dz * c) < b.hz + pad;
+};
+/** Ways to look down at a riddle, best first: how far round from behind you, how far off, and how high. */
+const VIEWS = [0.8, 0.45, 1.25, 1.7].flatMap((aside) => [1, -1].flatMap((way) => [[2.4, 3.4], [2, 3.1], [1.6, 2.8], [1.1, 3.3], [1.9, 2.3]].map(([far, up]) => ({ aside: aside * way, far, up }))));
 const FRONT = new THREE.Vector3();
 const DOOR = new THREE.Vector3();
 /** Water near you that runs over land: both ends of each piece. */
 let brooks: [a: typeof STREAMS[number][number], b: typeof STREAMS[number][number]][] = [];
 /** All of these within two metres more than is asked for, so that not every picture goes through the whole island. */
-const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR, stones: stonesNear(1e9, 0, 0), wood: [] as Solid[] };
+const round = { x: 1e9, z: 0, from: HIDING_SPOTS, brooks, lockers: HIDING_SPOTS, roofs: ROOFS, tents: DECOR, drawn: [] as Decor[], lamps: LAMPS, blocks: [] as Block[], stones: stonesNear(1e9, 0, 0), wood: [] as Solid[] };
 const nearby = (x: number, z: number): void => {
   // A new island brings a new list.
   if (abs(round.x - x) < 2 && abs(round.z - z) < 2 && round.from === HIDING_SPOTS) return;
@@ -108,6 +133,9 @@ const nearby = (x: number, z: number): void => {
     lockers: HIDING_SPOTS.filter((h) => h.kind === 'locker' && by(h, 9)),
     roofs: ROOFS.filter((r) => by(r, 16)),
     tents: DECOR.filter((d) => d.kind === 'bigtop' && by(d, 18)),
+    drawn: DECOR.filter((d) => DRAWN[d.kind] && by(d, 18)),
+    lamps: LAMPS.filter((l) => by(l, 8)),
+    blocks: BLOCKS.filter((b) => by(b, 8 + max(b.hx, b.hz))),
     stones: stonesNear(x, z, 14),
     wood: pierWood().filter((o) => by(o, 9)),
   });
@@ -149,7 +177,8 @@ function ceilings(): Solid[] {
 
 /** With `turn`, the way its front looks, the camera goes straight before it. With `low` it lies at your feet, and the camera looks past you at it. */
 /** `from`: it stands there instead, with you in the picture, and looks at the thing while you look at `hand`. */
-export interface Regard { x: number; y: number; z: number; turn?: number; low?: boolean; from?: { x: number; y: number; z: number }; hand?: { x: number; z: number } }
+interface Mark { x: number; y: number; z: number }
+export interface Regard { x: number; y: number; z: number; turn?: number; low?: boolean; marks?: Mark[]; from?: { x: number; y: number; z: number }; hand?: { x: number; z: number } }
 
 /**
  * On a small screen your own body would take up half of it: how many times as far back, and metres higher. Upright also: how many degrees more
@@ -239,6 +268,8 @@ export class Eye {
   private square = 0;
   /** What lies at your feet is seen over this shoulder, 1 the right one, or over neither, 0, for want of room. Then you are not drawn. */
   private flank = 1;
+  /** Which of the VIEWS of a riddle it has, how much that shows, and where you stood when it was chosen. */
+  private view = { of: undefined as Mark[] | undefined, k: 0, shows: 0, x: 0, z: 0 };
   private front = new THREE.Vector3();
   /** It stands off, and your own body belongs into the picture. */
   private apart = false;
@@ -691,7 +722,7 @@ export class Eye {
     eye.y += this.crest;
     // With somebody right before him he looks down at them, or they would drop out of the picture when they fall.
     const nod = lock?.low ? Math.atan2(this.front.y - lock.y, hypot(this.front.x - lock.x, this.front.z - lock.z)) - 0.19 - 0.6 * this.cramp : 0;
-    this.bow = glide(this.bow, lying || hides ? 0 : lock?.low ? max(0, nod) : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
+    this.bow = glide(this.bow, lying || hides ? 0 : lock?.marks && this.flank ? nod + 0.19 + 0.6 * this.cramp - this.tilt : lock?.low ? max(0, nod) : 0.2 * smooth((3.4 - at) / 1.6) + clamp((eye.y - plain) / max(1.6, this.zoom) - 0.12, 0, 0.45) * smooth((1 - this.tilt) / 0.5), 6);
     // Squeezed against a wall it nods until head and shoulders are in the picture. A cap at the lower edge is nobody.
     // The killer nods to whoever stands before him.
     const [who, high] = prey ? [prey, prey.y + (prey.status === 'down' ? 0.3 : 0.8)] : [p, base + (p.pose === Pose.low ? 0.75 : 1.25)];
@@ -752,6 +783,8 @@ export class Eye {
     HEAD.set(p.x, base + 1.25, p.z);
     // The shoulder it has it keeps, as long as there is any room.
     const was = first || !this.flank ? 1 : this.flank;
+    // What wants thinking is seen from above, whole, with nothing of you before it.
+    if (r.marks && this.overRiddle(r, r.marks, p, base, from, skip)) { this.flank = VIEWS[this.view.k].aside > 0 ? 1 : -1; return; }
     // All of it, and if a bench stands before its foot from either side, from over your own head. Its upper half is better than nothing.
     for (const low of [0.22, 0]) {
       for (const way of [was, -was]) for (const far of [2.5, 2.1, 1.75]) {
@@ -766,8 +799,32 @@ export class Eye {
     }
   }
 
-  /** Room for the camera, and nothing between it and there. */
-  private seesFrom(from: THREE.Vector3, x: number, y: number, z: number, skip: Solid[]): boolean {
+  /** From above, where it shows the most of it. Keeps what it has until something comes before that. */
+  private overRiddle(r: Regard, marks: Mark[], p: Player, base: number, from: number, skip: Solid[]): boolean {
+    const { view } = this;
+    const put = (k: number) => { const { aside, far, up } = VIEWS[k]; FRONT.set(r.x + sin(from + aside) * far, base + up, r.z + cos(from + aside) * far); };
+    const shows = (k: number): number => {
+      put(k);
+      if (!this.clear(FRONT.x, FRONT.y, FRONT.z, NONE) || round.drawn.some((d) => drawnAt(d, FRONT.x, FRONT.y, FRONT.z))) return 0;
+      // Nor in a hanging lamp, or the cord over it.
+      if (round.lamps.some((l) => hypot(l.x - FRONT.x, l.z - FRONT.z) < 0.55 && FRONT.y > l.y - 0.55 && FRONT.y < l.y + 3)) return 0;
+      // Beams, shingles and nets hang a little way off walls and roofs.
+      if (round.blocks.some((b) => blockAt(b, FRONT.x, FRONT.y, FRONT.z, 0.3)) || this.roofs.some((q) => roofGap(q, FRONT.x, FRONT.y, FRONT.z) < 0.35)) return 0;
+      const sees = (m: Mark) => this.seesFrom(FRONT, m.x, m.y, m.z, skip, true);
+      return sees(marks[0]) ? 1 + marks.slice(1).filter(sees).length + (this.seesFrom(FRONT, HEAD.x, HEAD.y + 0.3, HEAD.z, skip, true) ? 0.5 : 0) : 0;
+    };
+    const all = marks.length + 0.5, same = view.of === marks;
+    const now = same && view.shows ? shows(view.k) : 0;
+    if (now === all || (same && now >= view.shows && hypot(p.x - view.x, p.z - view.z) < 0.3)) return put(view.k), true;
+    let [best, k] = [now, view.k];
+    for (let i = 0; i < VIEWS.length && best < all; i++) { const n = shows(i); if (n > best) [best, k] = [n, i]; }
+    Object.assign(view, { of: marks, k, shows: best, x: p.x, z: p.z });
+    if (best) put(k);
+    return best > 0;
+  }
+
+  /** Room for the camera, and nothing between it and there. `drawn`: nor anything that is only drawn. */
+  private seesFrom(from: THREE.Vector3, x: number, y: number, z: number, skip: Solid[], drawn = false): boolean {
     if (!this.clear(from.x, from.y, from.z, NONE)) return false;
     const [dx, dy, dz] = [x - from.x, y - from.y, z - from.z];
     const n = Math.ceil(hypot(dx, dy, dz) / 0.15);
@@ -776,6 +833,7 @@ export class Eye {
       for (const o of near(ax, az)) if (!o.bounce && !(i && skip.includes(o)) && gapTo(o, ax, ay, az) < (i ? 0.03 : SKIN)) return false;
       for (const o of this.panes) if (gapTo(o, ax, ay, az) < 0.03) return false;
       for (const q of this.roofs) if (roofGap(q, ax, ay, az) < 0.03) return false;
+      if (drawn && (round.drawn.some((d) => drawnAt(d, ax, ay, az)) || round.lamps.some((l) => abs(l.y - ay) < 0.3 && hypot(l.x - ax, l.z - az) < 0.25) || round.blocks.some((b) => blockAt(b, ax, ay, az)) || round.tents.some((t) => tentGap(t, ax, ay, az) < 0.03))) return false;
     }
     return true;
   }

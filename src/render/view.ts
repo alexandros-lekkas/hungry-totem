@@ -6,6 +6,8 @@ import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { calling } from './calling';
 import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
+import { knotFor, marksOf, turnsOf } from '../sim/knots';
+import { showKnot } from './knots';
 import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, ROPES, TABLES, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
@@ -14,7 +16,7 @@ import { preyLamps } from './hunter';
 import { Post, type Glow } from './post';
 import { FOLK, folk } from './shade';
 import { Effects } from './effects';
-import { Eye, FRAME, type CameraPose } from './camera';
+import { Eye, FRAME, type CameraPose, type Regard as Sight } from './camera';
 import { Cutter, type Plane } from './cut';
 import { Clues } from './clues';
 import { Land, shapeOf } from './land';
@@ -120,8 +122,10 @@ const FINE = PLAIN ? 0.036 : 0.026;
 export type { CameraPose };
 
 /** The chained can before you: the camera looks past your body, or nobody would see what their blows do to it. */
-const chainedAt = (world: World, p: Player): { x: number; y: number; z: number; low: boolean } | undefined => {
+const chainedAt = (world: World, p: Player): Sight | undefined => {
   if (p.status !== 'up' || p.role === 'killer' || p.carry >= 0 || p.speed > 2.5) return undefined;
+  const knot = p.speed < 2.5 && knotFor(world, p)?.item;
+  if (knot) return { x: knot.x, y: knot.y + 0.35, z: knot.z, low: true, marks: marksOf(knot) };
   const can = world.items.find((i) => i.kind === 'fuel can' && i.stuck > 0 && i.holder === ON_GROUND && Math.hypot(i.x - p.x, i.z - p.z) < 2.1);
   return can && { x: can.x, y: can.y + 0.35, z: can.z, low: true };
 };
@@ -1012,7 +1016,11 @@ export class View {
       obj.scale.setScalar(obj.scale.x + (1 - obj.scale.x) * (1 - Math.exp(-5 * dt)));
       const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt, item.kind === 'snare');
       if (item.holder < 0) inFront(obj, false);
-      if (isPart(item)) showStuck(obj, item.stuck, time, item.holder === ON_GROUND);
+      if (isPart(item)) {
+        const knot = showKnot(obj, item, world, time);
+        // Its chain falls off piece by piece, as the pointers turn to it.
+        showStuck(obj, !knot ? item.stuck : item.kind === 'fuel can' ? turnsOf(item.stuck).filter(Boolean).length * 10 : 0, time, item.holder === ON_GROUND);
+      }
       if (taken) obj.visible = true;
       glow.visible = false;
       const holder = world.players[item.holder];

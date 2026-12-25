@@ -2,6 +2,7 @@
  * What the keys would do for one player right now, on what, and what is missing if they would do nothing. Pure logic, and
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
+import { HANDLES, knotFor, sidesOf } from './knots';
 import { cryAt, isAsked } from './weight';
 import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
@@ -136,6 +137,13 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     if (friend && !p.seat) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
+    // Nothing that merely stands beside it goes before a riddle.
+    const knot = knotFor(world, p);
+    if (knot) {
+      const [a, can] = [sidesOf(knot.item)[knot.k], knot.item.kind === 'fuel can'];
+      const at = { x: knot.item.x + Math.sin(a) * 0.9, z: knot.item.z + Math.cos(a) * 0.9, y: knot.item.y + 1.15 };
+      return { key: 'E', on: { kind: 'item', id: knot.item.id * 10 + knot.k + HANDLES }, at, does: can ? 'turn' : 'pull', text: can ? 'Turn' : 'Pull' };
+    }
     const fly = flyOffer(world, p);
     if (fly) return fly;
     if (p.seat) return undefined;

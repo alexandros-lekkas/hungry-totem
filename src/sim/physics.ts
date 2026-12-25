@@ -6,6 +6,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { EDGE, GRID, HEIGHTS, SOLIDS, clamp, landHeight, type Solid } from './island';
 import { Pose, angleBetween, holdPoint, type Mover } from './move';
 import { PROP_SIZE, type Prop, type Quat } from './props';
+import { TIED } from './knots';
 
 let start: (() => void) | undefined;
 /** Resolves when the physics engine can be used. */
@@ -47,6 +48,7 @@ export class Physics {
   private world = new RAPIER.World({ x: 0, y: -22, z: 0 });
   private props: RAPIER.RigidBody[];
   private items: RAPIER.RigidBody[];
+  private tied = new Set<number>();
   /** What does not stand but lies: the musket. */
   private long = new Set<number>();
   private people: RAPIER.RigidBody[];
@@ -364,6 +366,12 @@ export class Physics {
       if (this.calm[i] > RESTED) body.sleep();
     });
     this.items.forEach((body, i) => {
+      // A riddle stays where it was tied: its logs and pointers are placed by where it lies, and must be the same for everybody.
+      const tied = (items[i] as { stuck?: number }).stuck! > TIED;
+      if (tied !== this.tied.has(i)) {
+        body.setEnabledTranslations(!tied, true, !tied, true);
+        if (tied) this.tied.add(i); else this.tied.delete(i);
+      }
       if (items[i].holder !== onGround || items[i].lost > 0 || body.isSleeping()) { this.still[i] = 0; return; }
       const { x, y, z } = body.linvel();
       const w = body.angvel();

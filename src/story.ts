@@ -14,6 +14,7 @@ import { seatsFor } from './sim/balloon';
 import { crewAway, isPart, neededIn, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { rowedOff } from './sim/twists';
 import { HIMSELF } from './sim/gimmick';
+import { isKnot } from './sim/knots';
 import { ownOffer } from './sim/offer';
 import { nightOf, type Night } from './deck';
 import { BOAT, DECOR, HIDING_SPOTS, LOCKS, PLACES, dist, makeRng, nearestPlace, type Place, type Vec2 } from './sim/island';
@@ -1111,7 +1112,8 @@ export class Story {
         // It explains why he comes, so nothing goes before it.
         this.say(here.id, COUGHED, 12, {}, 0.3, 8, { about: 'hunter' });
       }
-      const work = name === 'clang' ? CLANG : name === 'pull' ? PULL : undefined;
+      // Neither rust nor blows help with a riddle.
+      const work = w.items.some((i) => isKnot(i) && dist(i, e) < 1) ? undefined : name === 'clang' ? CLANG : name === 'pull' ? PULL : undefined;
       if (work && here && !this.seen.has(`${name}${here.id}`)) {
         this.seen.add(`${name}${here.id}`);
         this.say(here.id, work, 5, {}, 0.4, 4);

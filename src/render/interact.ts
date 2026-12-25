@@ -11,6 +11,8 @@ import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
 import { lying, swallowing } from '../sim/meal';
+import { HANDLES } from '../sim/knots';
+import { handleOf } from './knots';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing, vain } from '../note';
@@ -544,6 +546,11 @@ export class Interact {
 
   private body(on: Thing): THREE.Object3D | undefined {
     const { items, props, people } = this.eye.touchables;
+    // Of a riddle, the log or pointer you would move (offer.ts numbers them).
+    if (on.kind === 'item' && on.id >= HANDLES) {
+      const part = items[Math.floor((on.id - HANDLES) / 10)];
+      return handleOf(part, on.id % 10) ?? part;
+    }
     if (on.kind === 'item') return items[on.id];
     if (on.kind === 'prop') return props[on.id];
     if (on.kind === 'person') return people[on.id]?.root;
