@@ -37,6 +37,8 @@ interface Prey {
   slipped: number;
   /** Let go until then, after a hit or two. */
   mercy: number;
+  /** The hiding place he watched them get into, or -1. */
+  into: number;
 }
 
 export class KillerBrain implements Brain {
@@ -59,7 +61,7 @@ export class KillerBrain implements Brain {
   private haunt?: Haunt;
   private route: Vec2[] = [];
   /** Hiding spots to look into, or places to look around, after losing someone. */
-  private checks: { at: Vec2 & { y?: number }; spot: number }[] = [];
+  private checks: { at: Vec2 & { y?: number }; spot: number; /** Strolls there, as if he had given up. */ leaves?: boolean }[] = [];
   private noise?: { x: number; z: number; y?: number; time: number; loud: number; bush?: boolean };
   private shunned?: { x: number; z: number; until: number };
   private boatUntil = 0;
@@ -117,14 +119,15 @@ export class KillerBrain implements Brain {
     const loud = LOUD[e.name] ?? 0;
     const d = dist(this.p, e);
     if (!loud || d > loud * (1 - this.bots.ease * 0.4) || d < 2.5) return;
-    this.listenTo(e, d, 1);
+    // Leaves or a lid close by: somebody gets in or out there, if he has an ear for it just now.
+    this.listenTo(e, d, 1, (e.name === 'hide' || e.name === 'cough') && bots.chance(0.6 * (1 - bots.ease)));
   }
 
-  private listenTo(at: Vec2 & { y?: number }, d: number, loud: number): void {
+  private listenTo(at: Vec2 & { y?: number }, d: number, loud: number, bush = false): void {
     if (this.noise && this.now - this.noise.time < 5 && this.noise.loud > loud) return;
     // You can tell the direction of a sound better than how far off it is.
     const blur = d * 0.22;
-    this.noise = { x: at.x + this.bots.range(-blur, blur), z: at.z + this.bots.range(-blur, blur), time: this.now, loud };
+    this.noise = { x: at.x + this.bots.range(-blur, blur), z: at.z + this.bots.range(-blur, blur), time: this.now, loud, bush };
     // Overhead: up there, not under it.
     if (at.y !== undefined && storey(at as Vec2 & { y: number })) Object.assign(this.noise, { x: at.x, z: at.z, y: at.y });
   }
@@ -174,7 +177,7 @@ export class KillerBrain implements Brain {
 
   private known(q: Player): Prey {
     let k = this.prey.get(q.id);
-    if (!k) this.prey.set(q.id, (k = { notice: 0, seen: -99, x: q.x, z: q.z, y: q.y, vx: 0, vz: 0, hp: q.hp, bored: 0, hits: 0, downs: 0, out: false, slips: 0, slipped: -99, mercy: 0 }));
+    if (!k) this.prey.set(q.id, (k = { notice: 0, seen: -99, x: q.x, z: q.z, y: q.y, vx: 0, vz: 0, hp: q.hp, bored: 0, hits: 0, downs: 0, out: false, slips: 0, slipped: -99, mercy: 0, into: -1 }));
     return k;
   }
 
@@ -196,6 +199,8 @@ export class KillerBrain implements Brain {
         k.hits = 0;
         k.bored = Math.max(k.bored, this.now + 14 + k.downs * 8 + (q.bot ? 0 : ease * 25));
       }
+      if (q.hiding < 0) k.into = -1;
+      else if (k.notice >= 1 && this.now - k.seen < 0.25) k.into = q.hiding;
       if (q.status !== 'up' || q.hiding >= 0 || absent(bots.game.world, q)) {
         k.notice = Math.max(0, k.notice - 0.1);
         this.boots(q, d);
@@ -470,7 +475,10 @@ export class KillerBrain implements Brain {
     if (!k) return this.quit();
     k.slips = this.now - k.slipped < 14 ? k.slips + 1 : 1;
     k.slipped = this.now;
-    if (k.slips >= 4) {
+    // They got in before his eyes. Now and then he goes straight for it, else he looks beside it, strolls off and turns round: time to slip out.
+    const saw = k.into >= 0;
+    const watched = saw && bots.chance(0.3 - bots.ease * 0.2);
+    if (k.slips >= 4 && !saw) {
       // In and out of sight for ever. Try something else.
       k.slips = 0;
       k.bored = this.now + 20;
@@ -478,25 +486,33 @@ export class KillerBrain implements Brain {
     }
     const v = Math.hypot(k.vx, k.vz);
     const ahead = { x: k.x + k.vx * 0.9, z: k.z + k.vz * 0.9 };
-    this.checks = [{ at: open(ahead) && !storey(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }];
-    // It may look into a few hiding places near where they vanished. It does not know which.
-    const spots = HIDING_SPOTS.map((h, i) => ({ h, i, d: dist(h, ahead) })).filter((s) => s.d < 11)
-      .sort((a, b) => a.d - b.d).slice(0, 5).filter(() => bots.chance(0.5 - bots.ease * 0.3));
-    for (const s of spots.slice(0, 2)) this.checks.push({ at: s.h, spot: s.i });
-    if (v > 1) {
-      const far = bots.spot({ x: k.x + (k.vx / v) * 13, z: k.z + (k.vz / v) * 13 }, 5);
+    // Otherwise he only knows where they vanished. He tries the nearest place to hide more often than not, the others now and then.
+    const near = HIDING_SPOTS.map((h, i) => ({ at: h, spot: i, d: dist(h, ahead) })).filter((s) => s.d < 11).sort((a, b) => a.d - b.d).slice(0, 5);
+    const close = near.length > 0 && near[0].d < 6;
+    const tried = watched ? [{ at: HIDING_SPOTS[k.into], spot: k.into }]
+      : near.filter((s, i) => s.spot !== k.into && bots.chance(i || !close ? 0.25 - bots.ease * 0.15 : 0.6 - bots.ease * 0.45)).slice(0, 2);
+    this.checks = watched ? tried : [{ at: open(ahead) && !storey(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }, ...tried];
+    const off = !watched && (saw || (close && bots.chance(0.6 - bots.ease * 0.4))) ? bots.spot(ahead, 14, 10) : undefined;
+    if (off) {
+      // They must be in there somewhere. He walks away, and turns round.
+      const other = near.find((s) => !tried.includes(s));
+      this.checks.push({ at: off, spot: -1, leaves: true }, other && bots.chance(0.5) ? other : { at: { x: k.x, z: k.z, y: k.y }, spot: -1 });
+    } else {
+      const far = v > 1 && bots.spot({ x: k.x + (k.vx / v) * 13, z: k.z + (k.vz / v) * 13 }, 5);
       if (far) this.checks.push({ at: far, spot: -1 });
-    }
-    if (bots.chance(0.5)) {
-      const any = bots.spot(p, 13, 6);
+      const any = bots.chance(0.5) && bots.spot(p, 13, 6);
       if (any) this.checks.push({ at: any, spot: -1 });
     }
-    this.be('search', (13 + this.temper * 7) * (1 - bots.ease * 0.4));
+    this.be('search', (13 + this.temper * 7) * (1 - bots.ease * 0.4) + (off ? 8 : 0));
   }
 
   private search(): void {
     const { p } = this;
     const o = this.body.orders;
+    // Something stirs close by while he looks for them: not the leaves they vanished into, that was before, and not whom he has just let go.
+    const { noise, shunned } = this;
+    const spared = noise && shunned && this.now < shunned.until && dist(noise, shunned) < 14;
+    if (noise?.bush && noise.time > this.since && this.now - noise.time < 2.5 && !this.waits && !spared) return this.be('check', 8);
     const next = this.checks[0];
     if (!next || this.now > this.until) {
       const k = this.prey.get(this.target);
@@ -507,7 +523,7 @@ export class KillerBrain implements Brain {
     // Of two bushes side by side the hand goes to the nearer one: right up to the one he means.
     const beside = next.spot >= 0 && ![-1, next.spot].includes(nearestSpot(p));
     o.stop = beside ? 0.3 : next.spot >= 0 ? 1.35 : this.waits ? 0.45 : 1.4;
-    o.run = this.now - this.since < 2.2;
+    o.run = this.now - this.since < 2.2 && !next.leaves;
     if (this.body.lost) {
       this.body.lost = false;
       this.checks.shift();
