@@ -4,7 +4,7 @@ import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { PERSON, Pose, angleBetween, climbing, radiusOf } from '../sim/move';
-import { clamp, floorHeight, pushOut, type LooseKind } from '../sim/island';
+import { clamp, floorHeight, landHeight, pushOut, type LooseKind } from '../sim/island';
 import { UP as CLIMBS, perchOf } from '../sim/trees';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
@@ -22,6 +22,7 @@ import { CHEAP, roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
 import { Hair } from './hair';
 import { LOCK, LOCKS } from './locks';
+import { Grasp } from './grasp';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
@@ -470,6 +471,7 @@ export class Person {
     if (p.grounded && !(p.limp > 0)) this.lift = deckAt(p.x, p.z, p.y) - p.y;
     this.lifted = this.started ? clamp(this.lifted + (p.grounded ? dt : -dt) * 8, 0, 1) : 1;
     if (this.lift && this.lifted && !(p.limp > 0)) p = { ...p, y: p.y + this.lift * this.lifted };
+    p = this.toStone(p, dt);
     this.place(p, dt);
     if (!this.first && mood.world) labour.carry(p, this.root, this.arrived, dt, Motion.ground);
     this.motion.update(p, this.root, mood, dt, time, this.first);
@@ -622,6 +624,28 @@ export class Person {
   private stays = false;
   /** They stand where they work. */
   private arrived = true;
+  private readonly stone = new Grasp();
+  private readonly off = { ahead: 0, down: 0, yaw: 0 };
+  /** The rules have a stone wider and higher than it is drawn. So whoever climbs it is drawn where it is, and on top comes back little by little. */
+  private toStone(p: Player, dt: number): Player {
+    const { off, stone: grasp, size } = this;
+    const on = climbing(p) && p.status === 'up' && !this.first && p.ledge > 0 && !perchOf(p.hiding) && grasp.on(p, 0.2 * size, p.y - landHeight(p.x, p.z) - 0.1);
+    this.motion.grasp = on ? grasp : undefined;
+    if (!on && !off.ahead && !off.down) return p;
+    if (this.first || !this.started || p.limp > 0) off.ahead = off.down = 0;
+    else if (on) {
+      const u = p.pose === Pose.climb ? 1 : clamp(p.poseTime / 0.12, 0, 1);
+      const to = grasp.ahead(p, p.y - grasp.down - p.ledge + this.f.hip[1] * size, this.killer ? 0.5 : 0.34, step(0.55, 1, 1 - (p.ledge - p.y) / (this.killer ? 1.93 : 1.53)));
+      off.yaw = p.yaw;
+      off.ahead += clamp(to - off.ahead, -3 * dt, (p.pose === Pose.hang ? 7 : 3) * dt);
+      off.down += clamp(grasp.down * u - off.down, -3 * dt, 3 * dt);
+    } else {
+      const back = (p.windup > 0 ? 4 : 1.6) * dt;
+      off.ahead = Math.max(0, off.ahead - back);
+      off.down -= clamp(off.down, -dt, dt);
+    }
+    return { ...p, x: p.x + Math.sin(off.yaw) * off.ahead, y: p.y - off.down, z: p.z + Math.cos(off.yaw) * off.ahead, ledge: on ? p.ledge - grasp.down : p.ledge };
+  }
   /** Turned to what their hands are on. */
   private toWork(p: Player, dt: number): Player {
     const { now } = this.motion.labour;

@@ -21,8 +21,9 @@ import { WAKES } from '../sim/musket';
 import { flyFor } from '../sim/balloon';
 import { dazed, gunArms, kneel } from './gunpose';
 import { Labour } from './toil';
+import type { Grasp } from './grasp';
 
-const { sin, cos, abs, min, max, hypot, exp, PI } = Math;
+const { sin, cos, abs, atan2, min, max, hypot, exp, PI } = Math;
 const TAU = PI * 2;
 
 /** The pose. Angles are radians, turned in the order yaw, pitch, roll. Places are in the body's own metres. */
@@ -846,7 +847,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     else if (mode === 'hung') { this.hang(p, hung, time); this.tuck((p as { tucked?: number }).tucked ?? 0); }
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
-    else if (mode === 'climb') mood.boards === undefined ? (p.pose === Pose.climb ? this.climb(p) : this.haul(p)) : this.boards(mood.boards / size);
+    else if (mode === 'climb') mood.boards === undefined ? (p.pose === Pose.climb ? this.climb(p) : this.haul(p), this.cling(p)) : this.boards(mood.boards / size);
     else if (mode === 'kick') this.kick(p, root, dt);
     else if (mode === 'swim') this.swim(p, dt, time, roll);
     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
@@ -2088,6 +2089,41 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[a + 2] = lerp(flat - (0.3 + 0.12 * s) * swing, s ? 0.02 : max(0.1, wall + 0.12), up);
     }
     if (this.killer) this.restWeapon();
+  }
+
+  /** The stone they climb (person.ts). */
+  grasp?: Grasp;
+  /**
+   * On a stone the hands hold on where they first took it, the body leans with its slope, and the feet tread on it.
+   * Once over the edge it is as everywhere else.
+   */
+  private cling(p: Player): void {
+    const { want: w, f, size, grasp } = this;
+    if (!grasp) return;
+    // From the edge of the rules, which `p` has where the hands are.
+    const left = (p.ledge - p.y + grasp.down) / size, come = grasp.come(p) / size;
+    const far = (y: number, cut = 0) => grasp.front((y - left) * size, cut) / size - come;
+    const u = clamp(1 - (p.ledge - p.y) / (this.killer ? 1.93 : 1.53), 0, 1);
+    const near = 1 - step(0.8, 1, u);
+    if (!near) return;
+    const hip = w[C.hy], neck = hip + f.neck - f.waist - 0.1;
+    const edge = (grasp.holds[0].z + grasp.holds[1].z) / 2 / size - come;
+    // Already bent over the edge, it bends no further.
+    const lean = max(0, clamp(atan2(min(far(neck), edge) - min(far(hip), edge), neck - hip), 0, 0.6) - max(0, w[C.hp])) * near;
+    w[C.hp] += lean;
+    w[C.np] -= 0.6 * lean;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1, a = s ? C.gx : C.fx;
+      // The shoe that is not on top yet stays before the stone.
+      const foot = far(w[a + 1] + 0.05) - this.toe * cos(w[s ? C.gp : C.fp]);
+      w[a + 2] = lerp(w[a + 2], clamp(foot, w[C.hz] - 0.35, w[C.hz] + 0.45), near);
+      if (s && p.carry >= 0) continue;
+      const { y, z } = grasp.holds[s];
+      const h = s ? C.rx : C.lx, was = [w[h], w[h + 1], w[h + 2]];
+      const tip = grasp.slope(y, s + 1);
+      this.handTo(s, k * 0.2, y / size + left + 0.03 + 0.03 * sin(tip), z / size - come - 0.03 * cos(tip));
+      for (const i of [0, 1, 2]) w[h + i] = lerp(was[i], w[h + i], near);
+    }
   }
 
   private climb(p: Player): void {

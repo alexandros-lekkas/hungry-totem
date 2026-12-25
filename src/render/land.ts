@@ -14,6 +14,7 @@ import { crafted, plantShape } from './crafts';
 import { FAR, blades, giant, isPlant, lily, pebbles, thick, tuft, withShade } from './plants';
 import { Fires } from './effects';
 import { lay } from './lie';
+import { drawnBy } from './grasp';
 import { GLOW_MAP, uncut } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
@@ -163,6 +164,7 @@ export function shapeOf(kind: Kind, far: boolean): THREE.BufferGeometry {
   }
   return g;
 }
+drawnBy((kind) => shapeOf(kind, false));
 const farOf = (kind: Kind) => FAR[kind] ?? SCENERY[kind].far;
 const SMALL: Kind[] = ['fern', 'flower', 'reeds', 'stump', 'blades', 'thick'];
 
