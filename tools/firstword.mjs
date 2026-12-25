@@ -195,6 +195,8 @@ try {
   note('role picture');
   await nap(1500);
   for (const b of all) await shot(b, 'role');
+  // Two pages, and nobody's match begins before everybody has pressed.
+  for (const b of all) { await until(b.p, () => document.getElementById('pages')); await b.p.keyboard.press('Enter'); await nap(400); await b.p.keyboard.press('Enter'); }
   await Promise.all(all.map((b) => until(b.p, () => window.game().session?.world.phase === 'play' && document.getElementById('card').hidden)));
   await nap(1200);
   for (const b of all) await shot(b, 'play');

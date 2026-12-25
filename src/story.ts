@@ -30,8 +30,8 @@ export const moodOf = (belly: number): Mood => (belly >= 62 ? 0 : belly >= 36 ? 
 
 /** The one line under your role while the island loads. Under 60 letters. */
 export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
-  survivor: 'You are a survivor. Fix the boat.',
-  traitor: 'Keep them off the boat. Nobody may know.',
+  survivor: 'Escape the island with your friends.',
+  traitor: 'Keep them on the island. Nobody may know.',
   fisherman: 'You are the killer. Let nobody escape.',
   clown: 'You are the killer. Let nobody escape.',
   hermit: 'You are the killer. Let nobody escape.',

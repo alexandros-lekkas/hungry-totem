@@ -8,7 +8,7 @@ type Handler = (e: Record<string, unknown>) => void;
 let on: Record<string, Handler[]>;
 let frames: ((now: number) => void)[];
 let pads: { connected: boolean; mapping: string; timestamp: number; axes: number[]; buttons: { pressed: boolean }[] }[];
-let doc: { hasFocus: () => boolean; pointerLockElement: unknown; addEventListener: unknown; exitPointerLock: () => void };
+let doc: { hasFocus: () => boolean; pointerLockElement: unknown; addEventListener: unknown; getElementById: () => null; exitPointerLock: () => void };
 let now = 0;
 
 const listen = (name: string, run: Handler) => void (on[name] ??= []).push(run);
@@ -41,7 +41,7 @@ beforeEach(() => {
   on = {};
   frames = [];
   pads = [];
-  doc = { hasFocus: () => true, pointerLockElement: null, addEventListener: listen, exitPointerLock: () => { doc.pointerLockElement = null; fire('pointerlockchange'); } };
+  doc = { hasFocus: () => true, pointerLockElement: null, getElementById: () => null, addEventListener: listen, exitPointerLock: () => { doc.pointerLockElement = null; fire('pointerlockchange'); } };
   vi.stubGlobal('document', doc);
   vi.stubGlobal('addEventListener', listen);
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });

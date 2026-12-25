@@ -15,8 +15,6 @@
 #card .can { margin-top: 26px; }
 #card .can li { --c: 88px; }
 #card .can li > b { font-size: 25px; }
-#go { position: absolute; right: var(--r); bottom: calc(var(--b) + 44px); pointer-events: auto; visibility: hidden; }
-#card.read #go { visibility: visible; }
 /* After the tutorial: its sign comes off. */
 #off { position: absolute; left: var(--l); top: max(26px, env(safe-area-inset-top)); transform-origin: 6px 6px; opacity: 0; }
 
@@ -36,7 +34,6 @@
 @media (max-aspect-ratio: 8/10) {
   .can { gap: 22px; }
   #card .can { min-height: 100px; }
-  #go { position: static; margin-top: 18px; align-self: flex-end; }
   #off { left: 20px; top: calc(max(18px, env(safe-area-inset-top)) + 34px); }
   .fingers #mine { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 178px); }
 }

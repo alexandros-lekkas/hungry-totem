@@ -303,7 +303,8 @@ export class Controls {
       } else if (was && !pressed.has(n) && !PAD.some(([o, same]) => same === key && pressed.has(o))) this.lift(key);
     }
     this.padDown = pressed;
-    if (!this.active) this.onMenu?.(pad ?? undefined, now);
+    // The pages before a match are pressed like a menu, though the mouse is already caught.
+    if (!this.active || !document.getElementById('card')?.hidden) this.onMenu?.(pad ?? undefined, now);
     this.padWalk = pad && this.active ? bend(pad.axes[0], pad.axes[1]) : { x: 0, y: 0 };
     // Click the stick once to run until you stop.
     if (pressed.has(10)) this.padRun = true;

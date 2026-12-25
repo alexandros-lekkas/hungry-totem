@@ -4,7 +4,7 @@ import { Deck, card, inDeck, nightOf, type Night } from '../src/deck';
 import { cleanRules, nightIn, nightsToChoose, type Rules } from '../src/rules';
 import { lockOf } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import board from '../src/house.ts?raw';
+import board from '../src/nightwords.ts?raw';
 import { Browser, FakeNet, run } from './fakenet';
 import { sameLuck } from './play';
 

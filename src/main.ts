@@ -28,6 +28,7 @@ import { View } from './render/view';
 import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
 import { Loading } from './loading';
+import { ready } from './start/ready';
 import { Opening } from './opening/film';
 import { mended } from './mended';
 import { Manual } from './manual';
@@ -147,7 +148,7 @@ const reactions = new Reactions();
 const portrait = new Portrait(view.tools, $('hud'));
 sound.ears((i, run) => hunter.trod(i, run));
 const controls = new Controls(view.element, (locked) => {
-  $('pause').hidden = locked || !playing || finished;
+  $('pause').hidden = locked || !playing || finished || ready.open;
   $('callin').hidden = !lobby || !!session?.world.duel;
   offerEnd();
   if (locked) sound.wake();
@@ -207,7 +208,7 @@ let without = false;
 function where(): Where {
   const w = session?.world, menu = (['home', 'join', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
   return whereIs({
-    loading: loading || raising, reading: waiting.reading, playing, finished, settings: settingsBoard.isOpen || house.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
+    loading: loading || raising, reading: ready.open && !ready.pressed, playing, finished, settings: settingsBoard.isOpen || house.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
     show: !!document.querySelector('#show:not([hidden])'), lesson: w?.lesson?.step, mine: w?.players[session!.me], menu, invited: !!guestOf,
     room: lobby && { people: lobby.who.length, found: lobby.hosting || lobby.who.length > 0, started: without },
   });
@@ -260,6 +261,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   alone();
   $('note').textContent = note;
   waiting.forget();
+  ready.close();
   duelScreens.leave();
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   opening.end();
@@ -300,6 +302,7 @@ async function play(next: Session): Promise<void> {
   interact.begin();
   hunter.begin(next.world, next.me);
   waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
+  const reads = ready.begin(next as HostSession | GuestSession, params.has('test') && !params.has('pages'));
   duelScreens.card(next.world, next.me);
   $('card').hidden = false;
   showTonight($('card'), next.world);
@@ -308,9 +311,11 @@ async function play(next: Session): Promise<void> {
   $('menu').hidden = true;
   $('end').hidden = true;
   $('hud').hidden = false;
-  $('pause').hidden = controls.active;
+  $('pause').hidden = controls.active || reads;
   offerEnd();
-  void controls.lock();
+  // Whoever reads needs the pointer for the button.
+  if (reads) controls.unlock();
+  else void controls.lock();
   // Let the loading picture appear before the heavy work starts.
   loading = true;
   const shown = performance.now();
@@ -330,24 +335,20 @@ async function play(next: Session): Promise<void> {
   await breathe();
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);
-  const films = !next.world.lesson && !next.world.duel && !watching && (next.world.phase === 'reveal' || next.world.killerWait > 14) && (!params.has('test') || params.has('film'));
+  const films = !next.world.lesson && !next.world.duel && !watching && (next.world.phase === 'reveal' || next.world.killerWait > 14) && params.has('film');
   if (films) opening.plan(view.land.green);
   // What happened behind the picture is over, but the totem's words are still to be read.
   for (const e of next.takeEvents()) if (e.type === 'tip') hud.event(e, performance.now() / 1000);
-  // Friends never wait for somebody who reads: in a room the keys go along into the match.
   if (next === solitary) {
-    let reads = true;
-    const read = waiting.read().finally(() => (reads = false));
     // Nobody sees the match yet: the time to find out how much this machine can draw. A second at most, and only before the first one.
     quality.unseen = true;
-    for (let was = performance.now(), end = was + 1500; quality.unsure && session === next && (reads || performance.now() < end);) {
+    for (let was = performance.now(), end = was + 1500; quality.unsure && session === next && performance.now() < end;) {
       await new Promise((done) => requestAnimationFrame(done));
       const now = performance.now();
       view.render(next.world, next.me, controls, Math.min(0.1, (now - was) / 1000), 0);
       was = now;
     }
     next.takeEvents();
-    await read;
     // The key that said "go on" is not also a blow.
     controls.read();
     if (session !== next) return;
@@ -542,6 +543,10 @@ addEventListener('online', () => lobby?.online());
 const away = new Away((x, y, z) => view.spot(x, y, z));
 /** When the last picture was drawn, on the picture's own clock. */
 let drawnAt = 0;
+ready.go = () => void controls.lock();
+// Whoever had not finished is in the match all the same.
+ready.over = () => { controls.read(); if (!controls.active) void controls.lock(); };
+
 /**
  * Pictures set the pace: each first brings the match up to its own moment, so everybody glides. Read off the clock whenever the code
  * gets round to it, bodies would tremble by centimetres. The ticker takes over when no pictures come: a hidden tab, or loading.
@@ -566,13 +571,13 @@ function run(now: number): void {
   const passed = (now - clock) / 1000;
   pace.pass(passed, !loading && !!(session as HostSession | undefined)?.crowd);
   clock = now;
-  if (studio.still || waiting.reading || (alone && still > 30)) pace.forget();
+  if (studio.still || (alone && still > 30)) pace.forget();
   // Behind the loading picture the match may fall behind, but the page may not stand still.
   while (!(loading && performance.now() - begun > 8) && pace.step()) {
     const keys = playing && !finished && opening.hold(controls.read());
     // What is pressed at the loading picture moves nobody.
-    const input = keys && !loading ? keys : idleInput(controls.yaw);
-    input.here = playing && !loading && !document.hidden;
+    const input = keys && !loading && !ready.open ? keys : idleInput(controls.yaw);
+    input.here = ready.here(playing && !loading, !document.hidden);
     if (session && playing && !finished) {
       if (!loading) diary.uses(input);
       interact.press(input, session.world, session.me);
@@ -635,7 +640,8 @@ function picture(now: number): void {
     // The menu moves as smoothly as the screen can. Loading pictures move slowly: 30 a second, and loading gets the rest.
     idle += dt;
     if (idle < (!document.hasFocus() ? 0.06 : session ? 0.03 : 0)) return;
-    if (session) waiting.people(session.world.players, session.me);
+    if (session && ready.open) ready.update(session.world, session.me, !!lobby?.awaited);
+    else if (session) waiting.people(session.world.players, session.me);
     else if ($('card').hidden) stage.render(idle, time);
     idle = 0;
     signs();
@@ -707,7 +713,8 @@ function picture(now: number): void {
       view.creatures.scare(e.x, e.z);
     }
   }
-  if (world.phase === 'reveal') waiting.people(world.players, me);
+  if (ready.open) ready.update(world, me, !!lobby?.awaited);
+  else if (world.phase === 'reveal') waiting.people(world.players, me);
   if (playing) {
     // Would it hit? The signs, the dot and the thumb's button ask. He is further than a guest sees him.
     const eye = controls.first ? { yaw: 0, pitch: 0 } : controls.lead;

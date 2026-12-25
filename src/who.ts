@@ -10,7 +10,7 @@ import { icon as sign } from './ui';
 export type Who = 'survivor' | 'traitor' | KillerLook;
 export const whoIs = (role: Role, look: string): Who => (role === 'killer' ? (look as KillerLook) : role);
 
-const TITLE: Record<Who, string> = { survivor: 'Escape the island', traitor: 'Traitor', fisherman: 'The Fisherman', clown: 'The Clown', hermit: 'The Hermit' };
+const TITLE: Record<Who, string> = { survivor: 'Survivor', traitor: 'Traitor', fisherman: 'The Fisherman', clown: 'The Clown', hermit: 'The Hermit' };
 /** Which killer it is may not be known yet. */
 export const titleOf = (who: string): string => TITLE[who as Who] ?? 'Killer';
 

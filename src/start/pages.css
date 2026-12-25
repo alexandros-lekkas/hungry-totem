@@ -1,0 +1,89 @@
+/* Before a match: who you are, then every way out (pages.ts). Page 1 is the card itself. */
+#card.paged { padding-bottom: calc(var(--b) + 8px); }
+#card.paged :is(#fuse, #here) { display: none; }
+#pages { display: contents; }
+#pages footer { position: absolute; left: var(--l); right: var(--r); bottom: var(--b); display: flex; align-items: center; justify-content: flex-end; gap: 18px; pointer-events: none; }
+#pages footer > .btn { pointer-events: auto; }
+#ready-place { flex: 1; min-width: 0; }
+/* The first page has its three signs down there. */
+#card[data-page='1'] #ready-place { position: fixed; left: var(--l); top: max(22px, env(safe-area-inset-top)); }
+#skip { opacity: 0.8; }
+#next { gap: 16px; }
+#next b { font-weight: 400; text-transform: uppercase; }
+#next svg { width: 40px; height: 40px; }
+#pages.sent footer > .btn { visibility: hidden; }
+
+#ways-out { display: none; }
+#card[data-page='2'] > :is(h2, p, .can, .dsteps) { display: none; }
+#card[data-page='2'] #shot { filter: brightness(0.3) saturate(0.7); }
+#card[data-page='2'] #ways-out { position: absolute; inset: max(3.6vh, env(safe-area-inset-top)) var(--r) calc(var(--b) + 116px) var(--l); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+#card #ways-out h2 { margin: 0 0 2.6vh; font-size: min(12vh, 9vw); text-align: center; }
+#card #ways-out > p { margin: -1.6vh 0 2.6vh; max-width: none; font: 400 clamp(20px, 3.2vh, 32px) / 1.1 var(--ui-hand); color: #d9bff0; }
+#ways-out ul { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; gap: clamp(16px, 2.6vw, 44px); margin: 0; padding: 0; list-style: none; }
+#ways-out li { flex: 1 1 0; min-width: 0; max-width: 66vh; display: flex; flex-direction: column; color: var(--ui-paper); text-align: center; }
+#ways-out figure { position: relative; flex: 1; min-height: 0; margin: 0; }
+#ways-out figure > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px 9px 16px 10px / 10px 15px 9px 14px; }
+/* The only one there is. */
+#ways-out[data-n='1'] li { max-width: 104vh; }
+/* The sign it has on the map. */
+#ways-out figure > i { position: absolute; left: -10px; top: -10px; width: clamp(48px, 8.4vh, 80px); aspect-ratio: 1; filter: drop-shadow(0 3px 6px #000a); }
+#ways-out figure > i > :is(svg, img) { display: block; width: 100%; height: 100%; }
+#ways-out figure > i > b { position: absolute; inset: 20%; }
+#ways-out figure > i > b > * { display: block; width: 100%; height: 100%; }
+#ways-out > .tonight { flex: none; margin-top: 1.6vh; }
+/* What it takes. */
+#ways-out figure > span { position: absolute; left: 0; right: 0; bottom: 0; translate: 0 50%; display: flex; justify-content: center; gap: 8px; }
+#ways-out em { box-sizing: border-box; width: clamp(40px, 7.4vh, 68px); aspect-ratio: 1; padding: 6px; border-radius: 50%; background: var(--sign-back); box-shadow: var(--sign-soft); }
+#ways-out em > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+#ways-out h3 { margin: calc(1vh + clamp(20px, 3.7vh, 34px)) 0 0.3vh; font: 400 clamp(30px, 5.6vh, 56px) / 1 var(--ui-hand); }
+#card #ways-out li > p { max-width: none; font-size: clamp(18px, 2.9vh, 28px); line-height: 1.2; }
+
+/* The microphone (voice.css) stands where nothing else is: in the corner above, or at the end of the row of faces. */
+body:has(#card[data-page='2']:not([hidden])) #mic { top: max(16px, env(safe-area-inset-top)); bottom: auto; right: max(16px, env(safe-area-inset-right)); }
+
+@media (max-aspect-ratio: 8/10) {
+  body:has(#card[data-page='2']:not([hidden])) #mic { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom) + 6px) + 90px); right: 18px; }
+  #card[data-page='2'] #ready-place > #ready { max-width: calc(100% - 62px); }
+  #card.paged { padding-bottom: calc(var(--b) + 104px); }
+  #card[data-page='2'] #ways-out { inset: max(20px, env(safe-area-inset-top)) 18px calc(var(--b) + 162px); }
+  #pages footer { left: 18px; right: 18px; flex-wrap: wrap; justify-content: flex-end; gap: 10px 18px; }
+  /* A line of its own. */
+  #card[data-page='2'] #ready-place { flex: 0 0 100%; }
+  #ready-place > #ready { justify-content: center; }
+  #card[data-page='1'] #ready-place { left: 18px; }
+  #pages .btn.main { --h: 80px; min-width: 190px; }
+  #pages #skip { min-height: 64px; margin-right: auto; }
+  #card #ways-out h2 { margin-bottom: 16px; font-size: min(10.2vw, 8vh); }
+  #card #ways-out > p { margin: -8px 0 14px; font-size: 6vw; text-align: center; white-space: nowrap; }
+  #ways-out ul { flex-direction: column; gap: 14px; }
+  #card #ways-out li { max-width: none; position: relative; }
+  /* The whole boat, not a tall slice of it. */
+  #ways-out[data-n='1'] li { flex: 0 1 auto; align-self: stretch; margin: auto 0; }
+  #ways-out[data-n='1'] figure { flex: 0 1 auto; aspect-ratio: 4 / 3; }
+  #ways-out figure::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(0deg, #070b12e8, #070b1200 58%); }
+  #ways-out figure > span { z-index: 1; left: auto; right: 10px; bottom: 10px; translate: none; gap: 5px; }
+  #ways-out figure > i { left: -8px; top: -8px; width: 54px; z-index: 1; }
+  #ways-out li > :is(h3, p) { position: absolute; z-index: 1; left: 14px; }
+  #ways-out li > h3 { bottom: 36px; margin: 0; font-size: 34px; }
+  #ways-out li > h3:last-child { bottom: 14px; }
+  #card #ways-out li > p { bottom: 11px; font-size: 18px; }
+  #ways-out em { width: 36px; padding: 4px; }
+}
+@media (max-height: 520px) {
+  #card[data-page='2'] #ways-out { bottom: calc(var(--b) + 66px); }
+  #pages .btn.main { --h: 66px; min-width: 130px; }
+  #card #ways-out h2 { margin-bottom: 8px; font-size: 40px; }
+  #ways-out h3 { margin: 20px 0 0; font-size: 25px; }
+  #card #ways-out li > p { font-size: 16px; }
+  #ways-out em { width: 36px; padding: 4px; }
+  #ways-out figure > i { width: 42px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* One picture after the other, each over the one before. */
+  #ways-out img:nth-of-type(2) { animation: second 10s infinite; }
+  #ways-out img:nth-of-type(3) { animation: third 10s infinite; }
+  @keyframes second { 0%, 30% { opacity: 0; } 36%, 94% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes third { 0%, 63% { opacity: 0; } 69%, 94% { opacity: 1; } 100% { opacity: 0; } }
+}
+#ready-place > #ready { justify-content: flex-start; padding-bottom: 0; }

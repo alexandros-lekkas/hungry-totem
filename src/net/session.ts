@@ -243,6 +243,8 @@ export class HostSession implements Session {
     if (!p || this.ended || (this.game.world.phase === 'over' && !own)) return false;
     p.bot = false;
     if (!own || this.game.world.phase === 'reveal') p.name = name;
+    // Whoever comes while the others still read holds up nobody, and goes straight in.
+    if (!own && !this.game.world.duel && this.game.world.phase === 'reveal') p.here = true;
     // Until they see the island the body walks on by itself. Standing still it would be caught before they see anything.
     const coming = !this.night && !this.game.world.duel;
     if (!coming) this.bots.minded.delete(seat);

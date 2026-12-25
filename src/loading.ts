@@ -1,13 +1,13 @@
 import './loading.css';
 import './who.css';
 /**
- * The moment between a click and the match: who you are, as a picture with depth, and a rope that burns down while the
- * island is built. Everything that moves here is `transform` and `opacity` in CSS, which the browser moves by itself, because
- * loading needs the whole processor. It lasts as long as the loading, and longer only for somebody alone who is this one for the first time.
+ * Between a click and the match: who you are, as a picture with depth. It stays until you press Enter (start/pages.ts).
+ * Where nobody is asked, in the tutorial and a duel, a rope burns down while the island is built. Everything that moves here is `transform` and `opacity` in CSS, which the browser moves by itself, because
+ * loading needs the whole processor.
  */
 import type { Role } from './sim/game';
 import { CARD } from './story';
-import { canRow, firstTime, titleOf, whoIs } from './who';
+import { canRow, titleOf, whoIs } from './who';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -62,9 +62,6 @@ const BLURS: Record<string, [wide: string, tall: string]> = {
   hermit: ['UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASoYAA4APxFwsFAsJiSisAgBgCIJaACdABrZidYjFEwgAP4+UCW/d20z11SuOGkZ8os0GAVPpcYIZUR0koi62CCoE+f6yU1U3tpILoRqSpeBsF3Ez7WrDAAA', 'UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoOAB4APxFysVCsJqSisAgBgCIJZACdABjqOu5+lZkJ42QA/uxEGKJtRjjRjPmjeYEbmxwf4htZ3MH8MB32ocmFLIg4tGqCcXlGjgl81bydAgoLqvqtJJhuGjY1G/adIAA='],
 };
 
-/** So long the keys of somebody new stay to be read, if nobody else has to wait for it. */
-const READ = 8000;
-
 const tallNow = () => innerWidth / innerHeight < 0.8;
 const fileOf = (art: string, tall: boolean) => `/art/load-${art}${tall ? '-tall' : ''}`;
 const anyFriend = () => ['survivor', 'traitor'][Math.floor(Math.random() * 2)];
@@ -83,7 +80,7 @@ export class Loading {
     const { card } = this;
     card.querySelector('.bar')?.remove();
     // After the title and the sentence: hud.ts finds those two by their place.
-    card.insertAdjacentHTML('beforeend', `<ul class="can" id="can"></ul><button class="btn" id="go" type="button" tabindex="-1">Go</button><ul id="here"></ul><div id="off" class="lesson-sign" aria-hidden="true">TUTORIAL</div><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
+    card.insertAdjacentHTML('beforeend', `<ul class="can" id="can"></ul><ul id="here"></ul><div id="off" class="lesson-sign" aria-hidden="true">TUTORIAL</div><div id="fuse" role="progressbar" aria-label="Loading">${part('burnt')}${part('left', part('rope'))}${part('at', part('spark'))}</div>
       <div id="shot" aria-hidden="true">${part('behind')}${part('mist one')}${part('front')}${part('mist two')}${part('dark')}</div>`);
     card.insertAdjacentHTML('afterend', '<div id="lids" aria-hidden="true"><i></i><i></i></div>');
     // hud.ts takes the card away the moment there is something to see.
@@ -93,16 +90,11 @@ export class Loading {
   /** The card before this one was the tutorial's. */
   private lesson = false;
   private real = false;
-  private readFrom = 0;
   private row = '';
-  private stop?: () => void;
-  /** The match stands still while somebody alone reads. */
-  reading = false;
 
   /** The way out through the menu: what comes next follows no tutorial. */
   forget(): void {
     this.lesson = this.real = false;
-    this.stop?.();
   }
 
   /** `key`: the killer you play. What a friend beside you sees is the same for a survivor and a traitor; only the words differ, and one eye. */
@@ -131,7 +123,7 @@ export class Loading {
   }
   private art = '';
 
-  /** Who you are, what you want, and the first time what you can do. Only ever about yourself. */
+  /** Who you are, what you want and what you can do. Only ever about yourself. */
   private say(role: Role, key: string, watching: boolean): void {
     const [title, text] = this.card.children as unknown as [HTMLElement, HTMLElement];
     const who = whoIs(role, key);
@@ -141,37 +133,10 @@ export class Loading {
     // Whoever only looks on has words of their own (hud.ts).
     else if (!watching) [title.textContent, text.textContent] = [titleOf(who), `${this.real ? 'Now for real. ' : ''}${known ? CARD[who] : CARD.clown}`];
     title.style.setProperty('--n', String(title.textContent!.length));
-    const row = known && !this.lesson && !watching && firstTime(who) ? canRow(who, document.body.classList.contains('fingers')) : '';
-    if (row !== this.row) {
-      $('can').innerHTML = this.row = row;
-      this.readFrom = performance.now();
-    }
-    this.card.classList.remove('read');
+    const row = known && !this.lesson && !watching ? canRow(who, document.body.classList.contains('fingers')) : '';
+    if (row !== this.row) $('can').innerHTML = this.row = row;
   }
 
-  /** Everything is ready, and nobody else is waiting: time to read the keys. Any key goes on. */
-  async read(): Promise<void> {
-    const left = this.row ? READ - (performance.now() - this.readFrom) : 0;
-    if (left <= 0) return;
-    this.reading = true;
-    this.card.classList.add('read');
-    this.burn(this.shown(), 1, left);
-    await new Promise<void>((done) => {
-      const over = (e?: Event) => {
-        if (e instanceof KeyboardEvent && (e.repeat || e.key === 'Escape')) return;
-        clearTimeout(timer);
-        removeEventListener('keydown', over, true);
-        removeEventListener('pointerdown', over, true);
-        done();
-      };
-      const timer = setTimeout(over, left);
-      this.stop = over;
-      addEventListener('keydown', over, true);
-      addEventListener('pointerdown', over, true);
-    });
-    this.reading = false;
-    this.stop = undefined;
-  }
   private friend = anyFriend();
   /** Kept, or the browser would let go of them. */
   private kept: HTMLImageElement[] = [];

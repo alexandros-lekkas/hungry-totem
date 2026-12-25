@@ -1,0 +1,10 @@
+/* Who has read, and who still reads: one row of small faces, the rope under it. */
+#ready { display: flex; gap: 10px; position: relative; max-width: 100%; height: 48px; align-items: flex-start; }
+#card > #ready { position: absolute; z-index: 3; left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); }
+#ready > i { position: relative; flex: 0 1 40px; min-width: 0; height: 40px; opacity: 0.55; transition: opacity 0.2s; }
+#ready > .in { opacity: 1; }
+#ready img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#ready .in::after { content: '\e005'; position: absolute; right: -5px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #3f7d3a; color: #fff; font-size: 12px; line-height: 18px; font-style: normal; text-align: center; }
+#ready > b { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 3px; background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; transform-origin: 0 50%; }
+#ready > b[hidden] { display: none; }
+@media (max-width: 600px) { #ready { gap: 6px; } }

@@ -30,6 +30,8 @@ export function padMenu(pad: Gamepad | undefined, now: number): void {
   held = way;
   if (!go && !fresh.length) return;
   const all = things();
+  // The pages before a match have one thing to press, and it needs no looking for.
+  if (!all.length && fresh.includes(0)) return document.querySelector<HTMLElement>('#card:not([hidden]) #next')?.click();
   const at = all.find((b) => b === document.activeElement);
   if (fresh.includes(1) && document.querySelector('#emotes:not([hidden])')) return void dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   if (fresh.includes(1)) return (all.find((b) => b.matches('#manual > .btn, #settings > .btn.round, #house .foot .btn.round, #tidings > .btn.round, [data-back], #resume')))?.click();

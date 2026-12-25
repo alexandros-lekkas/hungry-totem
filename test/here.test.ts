@@ -26,7 +26,7 @@ it('waits for somebody who is still loading, but not for ever', () => {
   run(game, REVEAL_TIME + 1, press);
   expect(game.world.phase).toBe('reveal');
   expect(game.world.players.map((p) => p.here)).toEqual([true, false, true]);
-  run(game, 12 - REVEAL_TIME - 1.2, press);
+  run(game, 30 - REVEAL_TIME - 1.2, press);
   expect(game.world.phase).toBe('reveal');
   run(game, 0.4, press);
   expect(game.world.phase).toBe('play');
@@ -34,7 +34,7 @@ it('waits for somebody who is still loading, but not for ever', () => {
 
 it('stands still for somebody alone until their island is there, also on a very slow phone', () => {
   const game = new Game(seats(1, 4), 3);
-  run(game, 29, () => ({ here: false }));
+  run(game, 80, () => ({ here: false }));
   const { phase, killerWait, time } = game.world;
   expect([phase, killerWait]).toEqual(['reveal', KILLER_WAIT]);
   // Nothing that comes at a certain time of the night has come nearer.
@@ -48,7 +48,7 @@ it('a friend\'s phone that is silent while it builds the island is waited for as
   const host = new HostSession(seats(2, 3).map((s, i) => ({ ...s, wants: i === 2 ? 'killer' as const : 'survivor' as const })), new Map([['phone', 1]]), 0, 3, () => undefined, 3);
   const w = host.game.world;
   const pass = (seconds: number) => { for (let t = 0; t < seconds; t += TICK) host.tick({ ...idleInput(), here: true }); };
-  pass(11.5);
+  pass(29.5);
   expect([w.phase, w.players[1].bot, w.killerWait]).toEqual(['reveal', false, KILLER_WAIT]);
   pass(1);
   // It begins without them, and for a while their body only stands there. Then a computer player looks after it.
@@ -73,7 +73,7 @@ it('does not wait for somebody whose body a computer player looks after, and com
 function late() {
   const game = new Game([{ name: 'K', bot: false, look: 0, wants: 'killer' }, { name: 'Late', bot: false, look: 1, wants: 'survivor' }, { name: 'C', bot: false, look: 2, wants: 'survivor' }], 3);
   const { world } = game;
-  run(game, 12.2, (id) => ({ here: id !== 1 }));
+  run(game, 30.2, (id) => ({ here: id !== 1 }));
   const [k, p] = world.players;
   expect([world.phase, p.here, absent(world, p)]).toEqual(['play', false, true]);
   Object.assign(world, { killerWait: 0, time: REVEAL_TIME + KILLER_WAIT + 1 });
@@ -120,18 +120,18 @@ it('a computer killer walks past them', () => {
   expect(p.hp).toBe(3);
 });
 
-it('begins without the word that somebody has loaded, should it never come: alone after half a minute, in a room after twelve seconds, or as soon as they press something', () => {
+it('begins without the word that somebody has loaded, should it never come: in a room after 75 seconds, or half a minute once half of them are there. Alone it waits', () => {
   const until = (people: number, press: (id: number) => object) => {
     const game = new Game(seats(people, 5 - people), 3);
     let t = 0;
     for (; t < 100 && game.world.phase === 'reveal'; t += 0.5) run(game, 0.5, (id) => ({ here: false, ...(t >= 5 ? press(id) : {}) }));
     return t;
   };
-  expect(Math.abs(until(1, () => ({})) - 30)).toBeLessThan(1);
-  expect(Math.abs(until(3, () => ({})) - 12)).toBeLessThan(1);
+  expect(until(1, () => ({}))).toBeGreaterThan(99);
+  expect(Math.abs(until(3, () => ({})) - 75)).toBeLessThan(1);
   expect(until(1, () => ({ mz: 1 }))).toBeLessThan(6);
   // One of two who does something is there. The other is still waited for.
-  expect(Math.abs(until(2, (id) => (id ? {} : { act: true })) - 12)).toBeLessThan(1);
+  expect(Math.abs(until(2, (id) => (id ? {} : { act: true })) - 35)).toBeLessThan(1);
 });
 
 it('a traitor does not point the killer at somebody who still loads, but at the next friend', () => {

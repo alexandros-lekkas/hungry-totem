@@ -20,9 +20,10 @@ const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
 const has = (name) => args.includes(`--${name}`);
 const PARTS = ['offline', 'wrong', 'relays', 'rounds', 'late', 'reload', 'leave', 'hidden', 'host-reload', 'host-leaves', 'cheat', 'flap', 'results', 'blast', 'fuse'];
+PARTS.push('read', 'read-slow', 'read-late', 'read-leave', 'read-heir', 'read-host-reload', 'read-alone');
 if (has('list')) { console.log(PARTS.join('\n')); process.exit(0); }
 if (!has('blind')) waitForCard();
-const given = args.filter((a, i) => !a.startsWith('--') && !['--players', '--rounds', '--dist', '--url'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
+const given = args.filter((a, i) => !a.startsWith('--') && !['--players', '--rounds', '--dist', '--url', '--shots'].includes(args[i - 1])).join(',').split(',').filter(Boolean);
 const parts = given.length ? given : PARTS;
 const players = Number(opt('players', 4));
 const { chromium, firefox, webkit } = createRequire(process.env.PLAYWRIGHT_AT ?? '/usr/local/lib/node_modules/')('playwright');
@@ -275,6 +276,39 @@ const party = async (n = players, path = '') => {
   return { host, guests };
 };
 
+// --- The pages before a match. `?test` leaves them out, `&pages` brings them back. ---
+
+const reader = async (kinds) => {
+  const host = await open('Host', 'chrome', { path: '&pages' });
+  await host.p.click('#host');
+  host.code = (await host.p.textContent('#code')).trim();
+  const guests = [];
+  for (const [i, kind] of kinds.entries()) {
+    const g = await open(`${kind}${i + 1}`, kind, { path: `&pages#${host.code}` });
+    await until(host.p, (n) => window.game().lobby.guests.size > n, i);
+    guests.push(g);
+  }
+  sleepers.push(host, ...guests);
+  await host.p.evaluate(() => document.querySelector('#start').click());
+  for (const b of [host, ...guests]) await until(b.p, () => document.querySelector('#pages') && window.game().doing === 'match', null, 70000).catch(async (e) => {
+    for (const q of [host, ...guests]) console.log('    ', q.name, JSON.stringify(await page(q).catch(String)));
+    throw e;
+  });
+  return { host, guests };
+};
+/** What is on somebody's screen: the pages, the row of faces, and how far the match is. */
+const page = (b) => b.p.evaluate(() => {
+  const w = window.game().session?.world;
+  return { doing: window.game().doing, up: !!document.querySelector('#pages'), faces: document.querySelectorAll('#ready > i').length, ticks: [...document.querySelectorAll('#ready > i')].map((e) => +e.classList.contains('in')).join(''), rope: !!document.querySelector('#ready > b:not([hidden])'), phase: w?.phase, me: window.game().session?.me };
+});
+const press = async (b) => { for (let i = 0; i < 2; i++) { await b.p.keyboard.press('Enter'); await b.p.waitForTimeout(300); } };
+const begun = async (b, ms, what) => {
+  const t = Date.now();
+  const ok = await until(b.p, () => window.game().session?.world.phase === 'play' && !document.querySelector('#pages'), null, ms).then(() => true, () => false);
+  say(ok, `${b.name}: ${what}`, ok ? `after ${Date.now() - t} ms` : JSON.stringify(await page(b)));
+};
+const shot = (b, name) => (opt('shots') && !has('blind') ? b.p.screenshot({ path: join(opt('shots'), `${name}.png`) }) : undefined);
+
 // --- What is tried ----------------------------------------------------------------------------
 
 const DO = {
@@ -447,6 +481,91 @@ const DO = {
       await host.p.evaluate(() => document.querySelector('#again').click());
       for (const g of guests) await until(g.p, () => !document.querySelector('#lobby').hidden && !document.querySelector('#menu').hidden, null, 15000).then(() => say(true, `round ${round}: ${g.name} is back in the room`), () => say(false, `round ${round}: ${g.name} is not back in the room`));
     }
+    await finishAll();
+  },
+  /** Two people: nothing begins until both have pressed, and then at once. */
+  async read() {
+    const { host, guests: [g] } = await reader(['firefox']);
+    await shot(host, 'read-1');
+    await host.p.waitForTimeout(8000);
+    for (const b of [host, g]) { const s = await page(b); say(s.up && s.phase === 'reveal' && s.faces === 2 && s.ticks === '00' && !s.rope, `${b.name}: nothing begins by itself`, JSON.stringify(s)); }
+    await press(host);
+    await host.p.waitForTimeout(1500);
+    for (const b of [host, g]) { const s = await page(b); say(s.up && s.phase === 'reveal' && s.ticks === '10', `${b.name}: sees that the host is ready`, JSON.stringify(s)); }
+    await shot(host, 'read-host-ready'); await shot(g, 'read-guest-reads');
+    await press(g);
+    await Promise.all([host, g].map((b) => begun(b, 5000, 'begins when both are ready')));
+    await finishAll();
+  },
+  /** One of three never presses: 20 seconds, then the rope for 10. */
+  async 'read-slow'() {
+    const { host, guests } = await reader(['firefox', 'chrome']);
+    await press(host); await press(guests[0]);
+    const t = Date.now();
+    await until(host.p, () => document.querySelector('#ready > b:not([hidden])'), null, 40000);
+    say(Date.now() - t > 17000, 'the rope comes', `after ${Date.now() - t} ms`);
+    await host.p.waitForTimeout(4000);
+    say((await page(guests[1])).rope, 'whoever still reads sees it too');
+    await shot(host, 'slow-rope'); await shot(guests[1], 'slow-reader');
+    await Promise.all([host, ...guests].map((b) => begun(b, 15000, 'begins without the slow one')));
+    say(Date.now() - t < 35000, 'in time', `${Date.now() - t} ms after the others were ready`);
+    await finishAll();
+  },
+  /** Somebody comes late, somebody opens the page anew: both straight in, and nobody waits for them. */
+  async 'read-late'() {
+    const { host, guests: [g] } = await reader(['firefox']);
+    const late = await open('Late', 'chrome', { path: `&pages#${host.code}` }); sleepers.push(late);
+    await until(late.p, () => window.game().doing === 'match', null, 60000);
+    say(!(await page(late)).up, 'someone late gets no pages', JSON.stringify(await page(late)));
+    await g.p.reload();
+    await until(g.p, () => window.game?.().doing === 'match', null, 60000);
+    say(!(await page(g)).up, 'nor does someone who reloads', JSON.stringify(await page(g)));
+    say((await page(host)).phase === 'reveal', 'the match still waits for the host', JSON.stringify(await page(host)));
+    await press(host);
+    await Promise.all([host, g, late].map((b) => begun(b, 6000, 'begins when the host is ready')));
+    await finishAll();
+  },
+  /** Nobody waits for somebody who has gone. */
+  async 'read-leave'() {
+    const { host, guests: [g, gone] } = await reader(['firefox', 'chrome']);
+    await press(host); await press(g);
+    await gone.p.evaluate(() => document.querySelector('#quit').click());
+    await Promise.all([host, g].map((b) => begun(b, 15000, 'begins when the one who still read has left')));
+    await finishAll();
+  },
+  /** The host goes away while people read. */
+  async 'read-heir'() {
+    const { host, guests } = await reader(['firefox', 'chrome']);
+    await press(guests[0]);
+    await host.p.evaluate(() => document.querySelector('#quit').click());
+    await Promise.any(guests.map((g) => until(g.p, () => window.game().lobby?.hosting && window.game().lobby.guests.size === 1 && !window.game().lobby.awaited, null, 40000))).then(() => say(true, 'a friend goes on hosting'), () => say(false, 'nobody goes on hosting'));
+    for (const g of guests) say((await page(g)).phase === 'reveal', `${g.name}: still waits`, JSON.stringify(await page(g)));
+    say((await page(guests[1])).up, 'whoever still read reads on');
+    await press(guests[1]);
+    await Promise.all(guests.map((b) => begun(b, 6000, 'begins with the new host')));
+    await finishAll();
+  },
+  async 'read-host-reload'() {
+    const { host, guests: [g] } = await reader(['firefox']);
+    await host.p.reload();
+    await until(host.p, () => window.game?.().doing === 'match', null, 60000).catch(() => undefined);
+    console.log('     host', JSON.stringify(await page(host)), 'guest', JSON.stringify(await page(g)));
+    if ((await page(g)).up) await press(g);
+    if ((await page(host)).up) await press(host);
+    await Promise.all([host, g].map((b) => begun(b, 40000, 'begins after the host came back')));
+    await finishAll();
+  },
+  /** Alone it begins on Enter, and not before. */
+  async 'read-alone'() {
+    const b = await open('Alone', 'chrome', { path: '&pages' }); sleepers.push(b);
+    b.p.on('crash', () => console.log('CRASH'));
+    await b.p.evaluate(() => document.querySelector('[data-role=survivor]').click());
+    await until(b.p, () => document.querySelector('#pages') && window.game().doing === 'match', null, 120000);
+    await b.p.waitForTimeout(8000);
+    const s = await page(b);
+    say(s.up && s.phase === 'reveal' && s.faces === 0, 'alone nothing begins by itself, and there is no row', JSON.stringify(s));
+    await press(b);
+    await begun(b, 3000, 'begins at once');
     await finishAll();
   },
   async late() {

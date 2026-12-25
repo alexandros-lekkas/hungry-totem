@@ -17,6 +17,7 @@ import { Meal, pull, spitOut } from './meal';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
+import { noWait, stillWaits } from './ready';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
@@ -87,7 +88,7 @@ export interface Player extends Mover {
   /** The killer: how fed up the totem is with his waiting, 0 to 1, which only he is told, and seconds since the ground took him, or 0 (bored.ts). */
   bored: number;
   under: number;
-  /** Has finished loading. Everybody starts together. */
+  /** Sees the island and has read who they are (ready.ts). Everybody starts together. */
   here: boolean;
   /** Seconds for which there is still paint on their hands (vaults.ts). */
   paint: number;
@@ -204,10 +205,8 @@ export interface World {
 
 /** Who you are can be read for this long. If somebody is still loading then, the match stands still for them. */
 export const REVEAL_TIME = 3.5;
-/** Friends are not held up by one slow phone for longer than this. */
+/** In a duel nobody reads, and one slow phone holds up the other for no longer than this. */
 const LONGEST_WAIT = 12;
-/** Whoever plays alone holds up nobody. But a page that never says it is there must not wait for ever. */
-const ALONE_WAIT = 30;
 export const KILLER_WAIT = 18;
 const ENGINE_TIME = 12;
 /** A whole boat waits this long for hands, and then takes this long without. */
@@ -750,15 +749,18 @@ export class Game {
   private get loading(): boolean {
     return this.world.players.some((p) => !p.here && !p.bot);
   }
-  /** Seconds the match has stood still for them. */
-  private stood = 0;
+  /** How long the match has waited for them. */
+  private wait = noWait();
 
   step(): void {
     const w = this.world;
     const dt = TICK;
-    if (w.phase === 'reveal' && w.time + dt >= REVEAL_TIME) {
-      if (this.loading && (this.stood += dt) <= (w.players.filter((p) => !p.bot).length > 1 ? LONGEST_WAIT : ALONE_WAIT) - REVEAL_TIME) return;
-      w.phase = 'play';
+    if (w.phase === 'reveal') {
+      const waits = w.duel ? this.loading && (this.wait.stood += dt) <= LONGEST_WAIT : stillWaits(this.wait, w.players, dt);
+      if (w.time + dt >= REVEAL_TIME) {
+        if (waits) return;
+        w.phase = 'play';
+      }
     }
     w.time += dt;
     this.moveHeld();
