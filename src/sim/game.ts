@@ -339,7 +339,7 @@ export class Game {
   /** Who was already shoved since the last blow that hurt them. */
   private shoved = new Set<number>();
   /** Seconds since any person did anything, and where each last looked. */
-  private untouched = 0;
+  untouched = 0;
   private looked = new Map<number, number>();
   private steady = new Map<number, number>();
   /** Hands that let go and have not been opened since. They do not grab again straight away. */

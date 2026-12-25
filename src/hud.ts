@@ -23,7 +23,6 @@ import { Taken } from './taken';
 import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
-import { STAY } from './sim/balloon';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
 import { did, knows } from './known';
@@ -774,11 +773,6 @@ export class Hud {
       const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && !q.seat).sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
       html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
-    } else if (world.out?.left) {
-      // The balloon is gone: so long has everybody else.
-      const left = world.out.left + STAY - world.time;
-      kind = left < 15 ? 'sail soon' : 'sail';
-      html = ring(icon('totem'), left / STAY, 'red');
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(pic('heart'), p.bleed / BLEED_TIME, 'red');

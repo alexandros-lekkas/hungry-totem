@@ -176,17 +176,22 @@ describe('the balloon', () => {
     expect(game.events.filter((e) => e.type === 'news' || (e.type === 'tip' && mine.includes(e.to)))).toEqual([]);
   });
 
-  it('leaves the others so long and no longer', () => {
+  it('leaves the others all the time they want, and ends only when nobody plays any more', () => {
     const game = down();
     const [a] = filled(game);
     run(game, 0.1);
     climb(game, a);
     run(game, 0.1);
     run(game, CUT + 0.3, hold(a));
-    game.world.time = game.world.out!.left + STAY - 1;
-    run(game, 0.5);
-    expect(game.world.phase).toBe('play');
+    // Long after, somebody still runs about.
+    game.world.time += STAY * 2;
+    game.untouched = 5;
     run(game, 1);
+    expect(game.world.phase).toBe('play');
+    game.untouched = STAY - 0.5;
+    run(game, 0.3);
+    expect(game.world.phase).toBe('play');
+    run(game, 0.5);
     expect(game.world.phase).toBe('over');
     // The totem took them: his match, and nobody called it off.
     expect([calledOff(game.world), didWin(a, game.world.players), didWin(game.killer!, game.world.players)]).toEqual([false, true, true]);

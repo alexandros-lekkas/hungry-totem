@@ -53,8 +53,8 @@ export const wakesAt = (items: Item[]): [number, number] => {
 };
 /** Seconds at the radio for one alone. */
 export const CALL = 24;
-/** Once it has left, so long until the totem takes whoever is still there: nobody up there watches for minutes, and nobody lets a friend go for nothing. A boat that already waits is waited for. */
-export const STAY = 90;
+/** Once it has left, whoever is still there plays on for the boat, without a clock. Only when nobody has pressed a key for so long does the totem take them: a deserted match must end. */
+export const STAY = 300;
 /** Seconds from the answer to the ground. */
 export const DRIFT = 40;
 const MEND = 12;
@@ -422,7 +422,7 @@ export class Flight {
     if (Math.abs(this.air - o.air) > 0.03) this.air = o.air;
     if (o.left) {
       for (const p of seated(world)) this.pin(p, o);
-      if (world.time > o.left + STAY && world.sailing <= 0) for (const p of world.players) if (p.role === 'survivor' && (p.status === 'up' || p.status === 'down')) p.status = 'ghost';
+      if (Math.min(world.time - o.left, game.untouched) > STAY && world.sailing <= 0) for (const p of world.players) if (p.role === 'survivor' && (p.status === 'up' || p.status === 'down')) p.status = 'ghost';
       return;
     }
     if (!o.comes) return this.radio(o, dt);

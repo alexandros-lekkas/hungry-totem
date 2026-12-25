@@ -10,7 +10,7 @@
  */
 import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
 import { carriedBy } from './sim/current';
-import { STAY, seatsFor } from './sim/balloon';
+import { seatsFor } from './sim/balloon';
 import { isPart, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
@@ -1356,7 +1356,7 @@ export class Story {
     const once = (what: string) => !this.seen.has(what) && !!this.seen.add(what);
     // After "one to go".
     if (out.on && (this.wokeAt ||= w.time) && w.time > this.wokeAt + 4 && !out.comes && once('radio')) for (const p of w.players) if (p.role !== 'killer' && p.status !== 'escaped') this.say(p.id, choice(w.players.length), 8, {}, 0, 14);
-    if (out.left && once('gone')) this.news(`The balloon is gone. ${STAY} seconds left`);
+    if (out.left && once('gone')) this.news('The balloon is gone');
   }
 
   private watchBoat(w: World): void {
