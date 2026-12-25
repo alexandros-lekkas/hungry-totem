@@ -7,7 +7,7 @@ import './touch.css';
 import { act, pictured } from './acts';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
-import { FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
+import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
@@ -447,6 +447,7 @@ export class Touch {
     this.toss.classList.toggle('food', !held);
     this.toss.classList.toggle('sure', sure);
     this.trick.classList.toggle('worn', worn);
+    this.trick.classList.toggle('slips', worn && p.trick < FACE_WAIT - FACE_SLIPS);
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);

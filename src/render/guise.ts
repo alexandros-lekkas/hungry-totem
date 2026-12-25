@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIMSELF, SUNK, UNSEEN, lush, masked, twinOf } from '../sim/gimmick';
+import { HIMSELF, SUNK, UNSEEN, lush, masked, slipped, twinOf } from '../sim/gimmick';
 import { dist } from '../sim/island';
 import { KILLER_WALK } from '../sim/move';
 import type { Player, World } from '../sim/game';
@@ -141,6 +141,8 @@ export class Guises {
       }
       this.worn = face;
     }
+    // The one tell for the eyes: it is a friend's face, and it does not stay one. Whoever joins late has not seen since when.
+    if (this.own) people[i].slip = this.turning < 90 ? slipped(this.turning) : 0;
     // On his own screen he crouches in the bush, hair and shoulders out of the leaves, and rises when he leaps.
     this.crouch += ((k.guise === UNSEEN && i === me && !first ? 1.35 : 0) - this.crouch) * (1 - Math.exp(-(k.guise === UNSEEN ? 7 : 16) * dt));
     // Down into the smoke, and up out of it a little too tall.

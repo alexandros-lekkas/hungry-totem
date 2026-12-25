@@ -19,6 +19,14 @@ export const twinOf = (players: readonly Player[], k: Player): Player | undefine
 /** How long a face lasts, and how long until the next one can be put on. */
 export const FACE_TIME = 14;
 export const FACE_WAIT = 21;
+/** For so long it is perfect. Then it slips, a little more every moment, and after FACE_GONE nobody can take it for a friend's. */
+export const FACE_SLIPS = 5;
+const FACE_GONE = 11;
+/** How far a face has slipped, 0 to 1, by how long he has worn it. Only to be seen: no rule asks. */
+export function slipped(worn: number): number {
+  const t = Math.min(1, Math.max(0, (worn - FACE_SLIPS) / (FACE_GONE - FACE_SLIPS)));
+  return t * t * (3 - 2 * t);
+}
 /** The hook over land, and where it finds water under it. */
 export const LINE = 13;
 export const LONG_LINE = 20;

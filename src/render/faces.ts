@@ -26,10 +26,10 @@ const { abs, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
  * angry), arch of the line they shut in, and where the ovals slide to. Mouth, in units of half the way between the eyes:
  * half its width, how far it opens up and down, and its corners (above 0 up).
  */
-const NAMES = ['wide', 'tall', 'lid', 'low', 'slant', 'arch', 'dx', 'dy', 'mouth', 'up', 'down', 'smile'] as const;
+const NAMES = ['wide', 'tall', 'lid', 'low', 'slant', 'arch', 'dx', 'dy', 'mouth', 'up', 'down', 'smile', 'teeth'] as const;
 type Name = (typeof NAMES)[number];
 export type Look = Record<Name, number>;
-export const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0 };
+export const REST: Look = { wide: 1, tall: 1, lid: 0, low: 0, slant: 0, arch: 0, dx: 0, dy: 0, mouth: 0, up: 0, down: 0, smile: 0, teeth: 0 };
 const face = (l: Partial<Look>): Look => ({ ...REST, ...l });
 
 export const LOOKS_OF = {
@@ -67,6 +67,9 @@ export const LOOKS_OF = {
 } satisfies Record<string, Look>;
 export type FeelingName = keyof typeof LOOKS_OF;
 
+/** What a borrowed face slips into: a smile that is too wide, under eyes that never shut. */
+export const GRIN: Look = face({ wide: 1.22, tall: 1.42, mouth: 2, up: 0.42, down: 0.8, smile: 0.38, teeth: 1 });
+
 /** The furthest any part of a look may go, so nothing leaves the face. */
 const MOST: Partial<Look> = { wide: 1.4, tall: 1.6, lid: 1, low: 1, slant: 0.85, dx: 0.6, dy: 0.2, mouth: 0.72, up: 0.36, down: 0.66, smile: 0.62 };
 /** On a stage a face has to reach the last row: from 2.5 m on everything it does grows, most at 8 m. Close by it stays as it is. */
@@ -98,6 +101,8 @@ const NOISE = (t: number) => sin(t * 1.7) * sin(t * 2.9 + 1.3);
 export class Feeling {
   readonly now: Look = { ...REST };
   name: FeelingName = 'calm';
+  /** How far a borrowed face has slipped, 0 to 1. */
+  slip = 0;
   private left = 0;
   private then?: FeelingName;
   private hp = NaN;
@@ -265,6 +270,8 @@ export class Feeling {
       want.up = max(want.up * 0.4, 0.03) + this.loud * 0.16;
       want.down = max(want.down * 0.4, 0.03) + this.loud * (0.5 - 0.14 * round);
     }
+
+    if (this.slip > 0) for (const n of NAMES) want[n] += (GRIN[n] - want[n]) * this.slip;
 
     // Shaking and speaking are fast; feelings come quickly and leave slowly.
     const quick = 1 - exp(-(name === 'pain' || name === 'cold' || this.loud > 0.04 ? 42 : name === 'calm' ? 4.5 : 17) * dt);
@@ -508,7 +515,7 @@ export class Face {
     const { feeling, eyes, ball: mesh } = this;
     let look: Look = feeling.update(p, mood, dt, time);
     // Nobody blinks at what frightens them.
-    if (STARES.has(feeling.name)) lid = max(lid, 1);
+    if (STARES.has(feeling.name) || feeling.slip > 0.2) lid = max(lid, 1);
     eyes.visible = !first;
     // Its map takes some milliseconds: made now, a slice in every picture, and not in the one where somebody screams.
     if (this.body.ready && !this.body.outfit.eyes.glow && time !== charted && !charts.has(this.body.geometry)) {
@@ -761,7 +768,8 @@ export class Face {
     // --- Mouth ---
     const u = this.x;
     const my = this.y + (chart.chin - this.y) * (MOUTH_AT[this.body.key] ?? 0.58);
-    const big = MOUTH_SIZE[this.body.key] ?? 1;
+    // From ear to ear is as wide as it goes, on small faces too.
+    const big = 1 + ((MOUTH_SIZE[this.body.key] ?? 1) - 1) * (1 - min(1, look.teeth));
     const [beard, gone] = [this.body.key === '7', look.mouth <= 0.02];
     const W = max(look.mouth, 0.001) * u * big;
     const there = clamp((look.up + look.down - 0.04) / 0.16, 0, 1);
@@ -788,7 +796,11 @@ export class Face {
         const crease = (1 - there) * (0.1 + 0.16 * t * t);
         const skin = spot(chart, x, y);
         col[n * 4] = 0.03 + 0.3 * lit + skin[1] ** 2 * crease; col[n * 4 + 1] = 0.01 + 0.075 * lit + skin[2] ** 2 * crease * 0.75; col[n * 4 + 2] = 0.009 + 0.06 * lit + skin[3] ** 2 * crease * 0.7; col[n * 4 + 3] = 0;
-        if (beard) {
+        // Two rows of teeth with gaps between, a dark line where they meet and dark lips round them, so they are read from far off.
+        if (look.teeth > 0.02 && i % 3 && (r === 1 || r === 2)) {
+          const white = min(1, look.teeth) * there;
+          for (let k = 0; k < 3; k++) col[n * 4 + k] += ([1, 0.93, 0.76][k] - col[n * 4 + k]) * white;
+        } else if (beard) {
           const lip = clamp((-s * t - 0.12 - 0.3 * there) * 3.5, 0, 1) * (0.3 - 0.16 * t ** 3);
           for (let k = 0; k < 3; k++) col[n * 4 + k] = col[n * 4 + k] * (1 - lip) + FLESH[k] ** 2 * lip;
         }

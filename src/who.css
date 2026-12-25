@@ -74,9 +74,15 @@
 /* Worn: his face is theirs, and the ring runs out. */
 #trick.worn > div { background: conic-gradient(#b7dd8b var(--full), #2b1719 0); }
 #trick.worn > div > span { padding: 0; }
+/* His face begins to slip: friends see it from now on. */
+#trick.worn.slips > div { background: conic-gradient(#e2452f var(--full), #2b1719 0); }
+#trick.worn.slips > div > span { animation: slips 0.5s steps(2) infinite; }
+@keyframes slips { 50% { rotate: 7deg; } }
 #trick.worn .wait :is(svg, img, .person) { filter: none; opacity: 1; }
 #thumbs button.trick.worn { color: var(--ui-paper); }
 #thumbs button.trick.worn::before { content: ''; position: absolute; z-index: auto; inset: -5px -5px 1px; border-radius: 50%; background: conic-gradient(#b7dd8b var(--full, 100%), #24161a 0); mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+#thumbs button.trick.worn.slips::before { background: conic-gradient(#e2452f var(--full, 100%), #24161a 0); }
+#thumbs button.trick.worn.slips > span { animation: slips 0.5s steps(2) infinite; }
 
 @media (prefers-reduced-motion: no-preference) {
   .telling #mine { animation: ui-pop 0.34s var(--ui-spring); }

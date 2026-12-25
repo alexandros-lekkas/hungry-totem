@@ -14,7 +14,7 @@ import {
 } from './sim/game';
 import { type Deed } from './settings';
 import { MOVED, STANDS } from './sim/bored';
-import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
+import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
@@ -651,6 +651,7 @@ export class Hud {
     const box = $('trick');
     box.classList.remove('dead', 'rest');
     box.classList.toggle('worn', worn);
+    box.classList.toggle('slips', worn && share < 1 - FACE_SLIPS / FACE_TIME);
     box.classList.toggle('lit', ready && !!ownOffer(world, p));
     // His hands are full.
     box.classList.toggle('cant', !worn && (p.carry >= 0 || p.grip >= 0));

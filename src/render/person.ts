@@ -291,6 +291,8 @@ export class Person {
   private out = CREEP;
   private door = { x: 0, z: 0 };
   private ghost = false;
+  /** A borrowed face that slips, 0 to 1 (guise.ts). */
+  slip = 0;
   private shell?: THREE.Mesh;
   private bob = vec();
   private bobWas = vec();
@@ -477,6 +479,7 @@ export class Person {
     this.root.position.y += this.motion.leap * this.size;
 
     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
+    this.face.feeling.slip = this.slip;
     this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');
     this.mark?.update(p, dt, time);
     // Weak machines go without your own shadow.
@@ -953,7 +956,8 @@ export class Person {
     this.bones[PACK].scale.copy(this.bones[CHEST].scale);
     NECK_AT.set(0, (f.neck - f.waist - 0.06) * tall, 0).applyQuaternion(CHEST_Q).add(CHEST_AT);
     // A body lying any way up turns its head with itself.
-    turnOf(HEAD_Q, w[C.np], w[C.nw], w[C.nr]);
+    // In a face that slips it hangs to one side, as no friend holds it.
+    turnOf(HEAD_Q, w[C.np], w[C.nw], w[C.nr] + 0.42 * this.slip);
     this.set(HEAD, NECK_AT, HEAD_Q);
     this.loose(SKIRT, HIP_AT, HIP_Q, HIPS, m.cloth);
     this.set(HAIR, this.at(TO, rest[HAIR], HEAD, HEAD_Q, NECK_AT), HEAD_Q);
