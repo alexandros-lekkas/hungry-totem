@@ -7,6 +7,7 @@ import { MAX_PLAYERS } from '../src/sim/game';
 import { lockOf, sizeFor } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import house from '../src/house.ts?raw';
+import main from '../src/main.ts?raw';
 import words from '../src/nightwords.ts?raw';
 import { Browser, FakeNet, run } from './fakenet';
 import { sameLuck } from './play';
@@ -72,12 +73,21 @@ it('explains every sign of the board in at most eight words, and every night the
   for (const night of nightsToChoose()) expect(nights).toMatch(new RegExp(`^  ${(night as string) === CHAOS ? '\\[CHAOS\\]' : night}: \\[`, 'm'));
 });
 
-it('untouched, a room has as many players and the island it always had', () => {
+it('untouched, a room has as many players as ever, on an island a tenth to a sixth smaller that still grows with them', () => {
   for (let people = 1; people <= 8; people++) {
     const seats = seatsFor({}, people, 5);
     expect(seats).toBe(Math.max(5, people));
-    expect(islandFor({}, seats)).toBe(sizeFor(seats));
+    const [small, usual, large] = (['small', undefined, 'large'] as const).map((island) => islandFor({ island }, seats));
+    expect(usual / sizeFor(seats)).toBeGreaterThan(0.84);
+    expect(usual / sizeFor(seats)).toBeLessThan(0.9);
+    expect(small).toBeLessThan(usual);
+    expect(usual).toBeLessThan(large);
+    if (seats > 5) expect(usual).toBeGreaterThan(islandFor({}, seats - 1));
   }
+});
+it('alone, the match is played on the island that was built for it', () => {
+  expect(main).not.toMatch(/sizeFor\(/);
+  expect(main.match(/islandFor\(\{\}, crowd\(\)\)/g)).toHaveLength(2);
 });
 it('every choice gives two to eight players and an island guests accept', () => {
   for (let people = 1; people <= 8; people++) for (const bots of [undefined, 0, 1, 4, 7]) for (const island of [undefined, 'small', 'large'] as const) {

@@ -66,7 +66,7 @@ const link = async (code: string) => { (globalThis as any).location.hash = `#${c
 const up = () => ['menu', 'lobby', 'card', 'pause', 'end'].filter((id) => !$(id).hidden);
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.resetModules();
   Object.assign(now, { taught: true, lessons: 0, open: undefined, built: [], played: [], locked: false, rooms: [] });
   heard = {};

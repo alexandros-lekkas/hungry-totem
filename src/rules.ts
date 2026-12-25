@@ -43,9 +43,9 @@ export const isPlain = (rules: Rules): boolean => !Object.keys(rules).length;
 export const seatsFor = ({ bots }: Rules, people: number, usual: number): number =>
   bots === undefined ? Math.max(usual, people) : Math.min(MOST, Math.max(LEAST, people + bots));
 
-/** An island for three fewer or three more than there are. Every size is one that some number of players has (`isIsland`). */
+/** Friends found the old islands (`sizeFor(seats)`, now the large one) a long walk. Every size is one that some number of players has (`isIsland`). */
 export const islandFor = ({ island }: Rules, seats: number): number =>
-  sizeFor(island === 'small' ? Math.max(LEAST, seats - 3) : island === 'large' ? seats + 3 : seats);
+  sizeFor(Math.max(1, seats - (island === 'small' ? 5 : island === 'large' ? 0 : 3)));
 
 const PLACE = 'house';
 /** What this browser's host chose last. */

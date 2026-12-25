@@ -38,7 +38,7 @@ import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { wakesUp } from './sim/balloon';
 import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
+import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland } from './sim/island';
 import { Deck, card } from './deck';
 import { askedLock, begun, booming, escaping, hanging, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
@@ -49,7 +49,7 @@ import { fillSchool } from './school';
 import { Tutorial } from './tutorial';
 import { Naming } from './naming';
 import { HouseBoard } from './house';
-import { keptRules, seatsFor } from './rules';
+import { islandFor, keptRules, seatsFor } from './rules';
 import { padMenu } from './padmenu';
 import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
@@ -441,7 +441,7 @@ async function warmUp(): Promise<void> {
   if (session || asked) return;
   // Somebody who came by a link has the island of that room already.
   if (standing) return;
-  await standBy((spare = anyMap()), sizeFor(5));
+  await standBy((spare = anyMap()), islandFor({}, 5));
 }
 /** The island that stands or is being built behind the menu or the room. */
 let standing = '';
@@ -482,10 +482,10 @@ async function practice(role: Role): Promise<void> {
   const isle = spare !== undefined && spare >= LOCKED === !!card(tonight).house ? spare : anyMap();
   spare = undefined;
   waiting.begin(role);
-  if (!(await raiseFor(isle, sizeFor(crowd()))) || lobby) return;
+  if (!(await raiseFor(isle, islandFor({}, crowd()))) || lobby) return;
   deck.took(tonight);
   localStorage.setItem('deck', deck.saved);
-  const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
+  const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, islandFor({}, crowd()), undefined, card(tonight).twist);
   round.kegs(booming([toBang()])).nooses(hanging(booming([toBang()])));
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);
