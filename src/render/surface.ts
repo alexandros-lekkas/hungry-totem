@@ -620,7 +620,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             if (wet > 0.0) {
               // Still water: the night sky, and the moon where it stands.
               vec3 eye = normalize(vFogWay);
-              vec3 ripple = vec3(noise3(vRest * 7.0) - 0.5, 0.0, noise3(vRest.zyx * 7.0) - 0.5) * 0.07;
+              vec3 ripple = vec3(noise3(vRest * 7.0) - 0.5, 0.0, noise3(vRest.zyx * 7.0) - 0.5) * 0.12;
               float skin = smoothstep(0.15, 1.0, wet);
               vec3 back = reflect(eye, normalize(vec3(0.0, 1.0, 0.0) + ripple));
               float glance = 0.1 + 0.9 * pow(1.0 - clamp(-eye.y, 0.0, 1.0), 3.0);
@@ -636,14 +636,14 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               outgoingLight += skin * (0.25 + glance) * (vec3(0.034, 0.043, 0.056) * (0.25 + 1.0 * gaps) + fogColor * (0.25 * pow(disc, 5.0) + 8.0 * pow(disc, 60.0) + 60.0 * pow(disc, 900.0)));
               #endif
               #if NUM_POINT_LIGHTS > 0
-                // Every fire and lamp stands in the water as a long broken streak.
+                // Every fire and lamp stands in the water as a long broken streak in a faint glow. Wider than the puddle, it would fill it like dough.
                 vec3 seen = (viewMatrix * vec4(back, 0.0)).xyz;
                 for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
                   vec3 to = pointLights[i].position + vViewPosition;
                   float off = length(to);
                   vec3 miss = seen - to / off;
                   miss -= viewMatrix[1].xyz * dot(miss, viewMatrix[1].xyz) * 0.72;
-                  outgoingLight += skin * (0.3 + 0.7 * glance) * pointLights[i].color * vec3(1.0, 0.8, 0.6) * min(STREAK, 8.1 * STREAK / max(pointLights[i].color.r, 0.001)) * exp(-dot(miss, miss) * 26.0) * smoothstep(26.0, 6.0, off);
+                  outgoingLight += skin * (0.3 + 0.7 * glance) * pointLights[i].color * vec3(1.0, 0.8, 0.6) * min(STREAK, 8.1 * STREAK / max(pointLights[i].color.r, 0.001)) * (0.05 * exp(-dot(miss, miss) * 26.0) + 1.2 * smoothstep(0.35, 0.8, exp(-dot(miss, miss) * 300.0))) * smoothstep(26.0, 6.0, off);
                 }
               #endif
             }

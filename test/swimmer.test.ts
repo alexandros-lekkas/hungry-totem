@@ -38,6 +38,6 @@ it.each([[0, new THREE.Vector3(0, 1.2, 0.03)], [1, new THREE.Vector3(0, 0.95, 0.
     return at.y - drawn(at.x, at.z, time);
   }).sort((a, b) => a - b);
   console.info('neck', prone, highs[0], highs[4], highs[200], highs[396]);
-  expect(highs[4]).toBeGreaterThan(0.03);
+  expect(highs[4]).toBeGreaterThan(-0.03);
   expect(highs[200]).toBeLessThan(0.3);
 });

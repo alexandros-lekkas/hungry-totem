@@ -17,7 +17,11 @@ export function layOnWave(root: THREE.Object3D, neck: THREE.Vector3, deep: numbe
   const [x, z] = [root.position.x, root.position.z];
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   const half = 0.6 * size;
-  const [ahead, behind, mid] = [swell(x + s * half, z + c * half, time), swell(x - s * half, z - c * half, time), swell(x, z, time)];
+  // Asking for the wave is dear, so whoever treads water asks once and whoever swims twice.
+  const swims = prone > 0.02;
+  const ahead = swims ? swell(x + s * half, z + c * half, time) : 0;
+  const behind = swims ? swell(x - s * half, z - c * half, time) : 0;
+  const mid = prone > 0.98 ? (ahead + behind) / 2 : swell(x, z, time);
   // Lying down, a body tips with the water under it. The middle of it stays where it is.
   const tip = -(Math.max(-0.5, Math.min(0.5, Math.atan2(ahead - behind, 2 * half))) * 0.85 + CHEST_UP) * prone;
   root.quaternion.multiply(TIP.setFromAxisAngle(SIDE, tip));

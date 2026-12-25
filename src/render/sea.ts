@@ -37,25 +37,10 @@ export function swell(x: number, z: number, time: number): number {
   if (s <= 0) return 0;
   const high = level(x, z, time, true);
   if (s > 18 || high < 0.02) return level(x, z, time);
-  // The top of a breaker leans over towards the beach: what is here now has come from further out. Looked for from both
-  // sides, because under a lip there are two answers, and the upper one is what you see.
+  // The top of a breaker leans over towards the beach: what is here now has come from further out.
   const [gx, gz] = [landHeight(x + 3, z) - landHeight(x - 3, z), landHeight(x, z + 3) - landHeight(x, z - 3)];
-  const one = step(1, 5, s) / (Math.hypot(gx, gz) || 1);
-  let [near, far] = [0, HIGH * 1.3];
-  for (let i = 0; i < 4; i++) {
-    near = level(x - gx * one * near, z - gz * one * near, time, true);
-    far = level(x - gx * one * far, z - gz * one * far, time, true);
-  }
-  return Math.max(level(x - gx * one * near, z - gz * one * near, time), level(x - gx * one * far, z - gz * one * far, time));
-}
-
-/** The clouds in the picture of the foam, which make a broken crest lumpy. */
-function cloud(u: number, v: number): number {
-  const [x, y] = [(u - Math.floor(u)) * FOAM_SIZE - 0.5, (v - Math.floor(v)) * FOAM_SIZE - 0.5];
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const at = (a: number, b: number) => FOAM.image.data![(((b + FOAM_SIZE) % FOAM_SIZE) * FOAM_SIZE + ((a + FOAM_SIZE) % FOAM_SIZE)) * 4 + 1];
-  const [p, q] = [x - i, y - j];
-  return ((at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q) / 255;
+  const lean = (high * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
+  return level(x - gx * lean, z - gz * lean, time);
 }
 
 function level(x: number, z: number, time: number, breaker = false): number {
@@ -69,13 +54,7 @@ function level(x: number, z: number, time: number, breaker = false): number {
   const n = Math.floor(at);
   const [back, front] = [(at - n) * GAP, (1 - at + n) * GAP];
   const grow = HIGH * step(18, 8, s) * (0.3 + 0.7 * step(0, 4.5, s)) * step(-1.5, 1, s);
-  const [one, two] = [strength(n, x, z), strength(n + 1, x, z)];
-  let high = grow * (one * Math.exp(-back * back * 0.17) + two * Math.exp(-front * front * 1.5));
-  if (high > 0.08) {
-    const much = Math.max(step(2, -2, s + 0.5 - 8.5 * two) * Math.exp(-front * front), step(2, -2, s + 0.5 - 8.5 * one) * Math.exp(-back * back * 0.3));
-    if (much > 0.02) high *= 1 + 0.24 * Math.sin((cloud(x * 0.07 + time * 0.007, z * 0.07 - time * 0.01) - 0.5) * 7) * much;
-  }
-  return h + high;
+  return h + grow * (strength(n, x, z) * Math.exp(-back * back * 0.17) + strength(n + 1, x, z) * Math.exp(-front * front * 1.5));
 }
 
 const f = (n: number) => n.toFixed(4);
@@ -245,7 +224,7 @@ export class Sea {
             float along = steep - dot(slope, to), aside = slope.x * to.y - slope.y * to.x;
             along *= along > 0.0 ? 0.9 : 0.4;
             // Under the strokes lies a soft glow where a flat sea would show the light.
-            return max(exp(-(along * along + aside * aside * 0.55) / (2.0 * rough * rough)), 0.22 * exp(-steep * steep * 16.0));
+            return max(exp(-(along * along + aside * aside * mix(0.6, 1.5, smoothstep(0.35, 0.8, steep))) / (2.0 * rough * rough)), 0.22 * exp(-steep * steep * 16.0));
           }
           vec2 slope;
           float foam, film, fresnel, away, wave, drained;
@@ -419,9 +398,23 @@ export class Sea {
           normal = normalize((viewMatrix * vec4(mix(up, vec3(0.0, 1.0, 0.0), foam * 0.4), 0.0)).xyz);`)
         .replace('#include <opaque_fragment>', `
           vec3 here = vec3(at.x, level, at.y);
+          vec2 fine = slope;
+          // Ripples lie across the way of the moon, so the light falls apart in flat strokes.
+          vec2 crest = vec2(-moonWay.z, moonWay.x) / length(moonWay.xz);
+          vec2 flat1 = at - crest * dot(at, crest) * 0.74;
+          // Bent by the slow clouds, or the picture shows that it repeats, like cloth.
+          flat1 += (r1.gb - 0.5) * vec2(0.5, 0.25);
+          #ifndef PLAIN
+            fine += (texture2D(spume, flat1 * 1.15 + vec2(time * 0.07, -time * 0.055)).ba - 0.5) * 0.5 * smoothstep(26.0, 3.0, away) * mix(0.35, 1.0, max(sea - drained, 0.0));
+          #else
+            fine += (texture2D(spume, flat1 * 1.0 + vec2(time * 0.07, -time * 0.055)).ba - 0.5) * 0.5 * smoothstep(30.0, 5.0, away) * mix(0.35, 1.0, max(sea - drained, 0.0));
+          #endif
           vec3 look = normalize(cameraPosition - here);
-          fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(look, up), 0.0, 1.0), 5.0);
-          vec3 bounce = reflect(-look, up);
+          // The small ripples throw the sky back too, each a little differently. Without them water close by is one smooth sheet.
+          vec2 tilt = mix(slope, fine, smoothstep(16.0, 4.0, away));
+          vec3 facet = normalize(vec3(-tilt.x, 1.0, -tilt.y));
+          fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(look, facet), 0.0, 1.0), 5.0);
+          vec3 bounce = reflect(-look, facet);
           bounce.y = abs(bounce.y);
           float toMoon = max(dot(bounce, moonWay), 0.0);
           vec3 seen = sky * (1.0 + 1.6 * pow(toMoon, 5.0)) * mix(1.2, 0.2 + 0.55 * drained, smoothstep(0.02, 0.55, bounce.y));
@@ -429,6 +422,9 @@ export class Sea {
           // Foam stays cool under a lantern, or it looks like batter.
           float tan1 = clamp(2.5 * (outgoingLight.r - outgoingLight.b) / (outgoingLight.r + outgoingLight.b + 0.001), 0.0, 1.0);
           outgoingLight = mix(outgoingLight, vec3(0.84, 1.0, 1.2) * dot(outgoingLight, vec3(0.25, 0.6, 0.15)), 0.75 * tan1 * foam * (1.0 - red));
+          // Deep water is no floor: a lantern shows on it in streaks, and only a little of its light comes back out of it, cool.
+          float inner = dot(outgoingLight, vec3(0.25, 0.6, 0.15));
+          outgoingLight = mix(outgoingLight, vec3(0.45, 1.0, 1.08) * inner / (1.0 + 7.0 * inner), (1.0 - foam) * smoothstep(0.3, 1.4, depth) * sea * (1.0 - red));
           outgoingLight = mix(outgoingLight, seen, mirror);
           // Never quite black, or deep water close by is a hole.
           outgoingLight += mix(vec3(0.001, 0.006, 0.008), vec3(0.005, 0.001, 0.001), red) * film * (1.0 - foam) * (1.0 + 1.2 * smoothstep(0.04, 0.3, depth) * smoothstep(1.6, 0.4, depth) * sea);
@@ -443,17 +439,8 @@ export class Sea {
         .replace('#include <premultiplied_alpha_fragment>', `#include <premultiplied_alpha_fragment>
           // Moon and lamps on the water, bright enough to come through the mist.
           float rough = 0.055 + 0.075 * smoothstep(8.0, 60.0, away) + 0.14 * drained;
-          vec2 fine = slope;
-          // Ripples lie across the way of the moon, so the light falls apart in flat strokes.
-          vec2 crest = vec2(-moonWay.z, moonWay.x) / length(moonWay.xz);
-          vec2 flat1 = at - crest * dot(at, crest) * 0.6;
-          #ifndef PLAIN
-            fine += (texture2D(spume, flat1 * 0.46 + vec2(time * 0.05, -time * 0.04)).ba - 0.5) * 0.36 * smoothstep(16.0, 3.0, away) * mix(0.35, 1.0, max(sea - drained, 0.0));
-          #else
-            fine += (texture2D(spume, flat1 * 0.4 + vec2(time * 0.05, -time * 0.04)).ba - 0.5) * 0.4 * smoothstep(30.0, 6.0, away) * mix(0.35, 1.0, max(sea - drained, 0.0));
-          #endif
           float moonlit = glint(moonWay, look, fine, rough);
-          vec3 lights = moonColor * ((smoothstep(0.25, 0.55, moonlit) * 1.1 + smoothstep(0.6, 0.95, moonlit) * 1.6) * (1.0 - drained) * smoothstep(0.0, 2.0, s) + moonlit * 0.6) * exp(-away * 0.009);
+          vec3 lights = moonColor * ((smoothstep(0.35, 0.85, moonlit) * 1.0 + smoothstep(0.65, 1.0, moonlit) * 1.7) * (1.0 - drained) * smoothstep(0.0, 2.0, s) + moonlit * 0.6) * exp(-away * 0.009);
           #ifdef PLAIN
             // Nothing here makes bright light spill over into white.
             lights = mix(lights, vec3(dot(lights, vec3(0.3, 0.5, 0.2))), 0.5);
@@ -464,7 +451,7 @@ export class Sea {
             vec3 to = lamps[i].xyz - here;
             float far = length(to);
             float g = glint(to / far, look, fine, rough);
-            warm += lamps[i].w * ((smoothstep(0.3, 0.55, g) * 0.5 + smoothstep(0.6, 0.95, g) * 1.2) * (1.0 - 0.8 * drained) + g * (0.55 + 0.1 * drained)) /(1.0 + far * 0.09);
+            warm += lamps[i].w * ((smoothstep(0.35, 0.8, g) * 0.5 + smoothstep(0.65, 1.0, g) * 1.3) * (1.0 - 0.8 * drained) + g * (0.3 + 0.35 * drained)) /(1.0 + far * 0.09);
           }
           lights += mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.72, 0.34), smoothstep(0.45, 1.3, warm)) * min(warm, 2.0) * exp(-away * 0.014);
           gl_FragColor.rgb += lights * film * (0.1 + 1.1 * fresnel) * (1.0 - 0.4 * drained);`);
