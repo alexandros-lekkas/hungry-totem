@@ -62,6 +62,9 @@ describe('the bargain', () => {
     for (const who of ['survivor', 'traitor', 'clown'] as const) for (const room of [0, 3, 5, 7, 8]) expect(cardFor(who, room)).toBe(CARD[who]);
     const end = (away: number, room: number) => tooFew({ players: Array.from({ length: room }, (_, id) => ({ id, role: id ? 'survivor' : 'killer', status: id && id <= away ? 'escaped' : 'ghost', seat: 0 })) as Player[] });
     expect([end(0, 6), end(2, 6), end(3, 6), end(1, 5)]).toEqual(['', 'Three had to escape.', '', '']);
+    // The title says three got away: two of the crew and the traitor.
+    const sold = ['killer', 'traitor', 'survivor', 'survivor', 'survivor', 'survivor'].map((role, id) => ({ id, role, status: id && id < 4 ? 'escaped' : 'ghost', seat: 0 })) as Player[];
+    expect(tooFew({ players: sold })).toBe('Three had to escape, not counting the traitor.');
   });
 
   it('says the traitor stays when half of them leave, as the rules do', () => {

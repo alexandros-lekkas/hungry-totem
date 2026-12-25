@@ -47,7 +47,9 @@ export function cardFor(who: keyof typeof CARD, room: number): string {
 export const tooFew = (world: Pick<World, 'players' | 'twist'>): string => {
   const n = neededIn(world.players.length);
   const away = crewAway(world.players, rowedOff(world));
-  return n && away > 0 && away < n ? `${big(count(n))} had to escape.` : '';
+  // The title counts whoever sailed, also a traitor.
+  const sold = world.players.some((p) => p.role === 'traitor' && p.status === 'escaped');
+  return n && away > 0 && away < n ? `${big(count(n))} had to escape${sold ? ', not counting the traitor' : ''}.` : '';
 };
 
 const OPENING = [
