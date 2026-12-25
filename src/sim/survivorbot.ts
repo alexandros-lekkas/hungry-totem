@@ -32,7 +32,7 @@ type Job =
   | { do: 'fly' }
   | { do: 'rescue'; who: number }
   | { do: 'feed' }
-  | { do: 'follow'; who: number; until: number; side: number; at?: Vec2; still: number; far?: number }
+  | { do: 'follow'; who: number; /** Up or down to them. */ loft?: boolean; until: number; side: number; at?: Vec2; still: number; far?: number }
   | { do: 'lead'; who: number; item: number; until: number }
   /** Near a friend who hides: into a place of its own, or looking out from a few steps away. */
   | { do: 'cover'; who: number; until: number; spot: number; to: Goal; next: number; tries?: number }
@@ -1468,7 +1468,10 @@ export class SurvivorBrain implements Brain {
     o.to = job.at;
     o.stop = 1.2;
     // One of the two is upstairs: to them, not under them or over their head.
-    if (storey(q) || storey(p)) [o.to, o.stop] = [{ x: q.x, z: q.z, y: q.y }, 2];
+    // On the stairs too, or they would turn round at the first step.
+    if (storey(q) || storey(p)) job.loft = true;
+    else if (Math.abs(q.y - p.y) < 1) job.loft = false;
+    if (job.loft) [o.to, o.stop] = [{ x: q.x, z: q.z, y: q.y }, 2];
     const d = dist(p, q);
     o.run = (d > 9 || runs(q)) && p.stamina > 15;
     if (!this.body.arrived()) {

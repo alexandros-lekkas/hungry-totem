@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Bots } from '../src/sim/bots';
 import { Game, TICK, idleInput, isPart, type Input, type Player } from '../src/sim/game';
-import { SPOTS, dist, floorHeight, sizeFor, type Spot, type Vec2 } from '../src/sim/island';
+import { SPOTS, buildIsland, dist, floorHeight, sizeFor, type Spot, type Vec2 } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 
 beforeAll(() => physicsReady);
@@ -12,9 +12,21 @@ const HOUSES = [
   { kind: 'Hospital', up: 3.85, front: [-4, 10], both: [-3, 4.4], room: [0.6, 4.6] },
 ] as const;
 
-/** An island with both houses. P0 is the killer, P1 plays for real, P2 is a computer friend, the rest are gone. */
+/** The first island that has this house: which one that is changes with every new place. */
+const maps = new Map<string, number>();
+function mapWith(kind: string): number {
+  for (let map = maps.get(kind) ?? 1; map < 60; map++) {
+    buildIsland(map, sizeFor(5));
+    if (!SPOTS.some((o) => o.kind === kind && o.loft)) continue;
+    maps.set(kind, map);
+    return map;
+  }
+  throw new Error(`no island with an upstairs: ${kind}`);
+}
+
+/** An island with this house. P0 is the killer, P1 plays for real, P2 is a computer friend, the rest are gone. */
 function stage(kind: string, luck = 1) {
-  const game = new Game([0, 1, 2, 3, 4].map((i) => ({ name: `P${i}`, bot: i !== 1, look: i, wants: i ? 'survivor' as const : 'killer' as const })), 7, 4, undefined, sizeFor(5));
+  const game = new Game([0, 1, 2, 3, 4].map((i) => ({ name: `P${i}`, bot: i !== 1, look: i, wants: i ? 'survivor' as const : 'killer' as const })), 7, mapWith(kind), undefined, sizeFor(5));
   const { world } = game;
   Object.assign(world, { phase: 'play', time: 200, killerWait: 0 });
   const s: Spot = SPOTS.find((o) => o.kind === kind && o.loft)!;
@@ -72,7 +84,8 @@ describe.each(HOUSES)('$kind', ({ kind, up, front, both, room }) => {
     expect(run(20, beside)).toBe(true);
     put(me, at(both, 0));
     along();
-    expect(run(20, beside)).toBe(true);
+    // Down here they keep the distance they keep anywhere. Without turning round at the top of the stairs.
+    expect(run(9, () => dist(friend, me) < 6.5 && Math.abs(friend.y - me.y) < 1)).toBe(true);
   });
 
   it('whoever lies upstairs is helped up', () => {
@@ -130,5 +143,6 @@ describe.each(HOUSES)('$kind', ({ kind, up, front, both, room }) => {
 it('they look upstairs too', () => {
   const { bots } = stage('Hospital');
   const high = bots.haunts.flatMap((h) => h.points as (Vec2 & { y?: number })[]).filter((q) => q.y !== undefined);
-  expect(high.length).toBe(2);
+  expect(high.length).toBe(SPOTS.filter((s) => s.loft).length);
+  expect(high.length).toBeGreaterThan(0);
 });
