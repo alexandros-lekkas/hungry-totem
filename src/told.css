@@ -2,8 +2,8 @@
 #told { position: fixed; z-index: 8; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); translate: -50% 0; margin: 0; max-width: calc(100vw - 24px); padding: 5px 16px 6px; border-radius: 10px; background: #0c1219e0; color: var(--ui-paper); font: 600 17px / 1.25 Cabin, system-ui, sans-serif; text-align: center; text-wrap: balance; pointer-events: none; transition: opacity 0.12s; }
 #told:empty { opacity: 0; }
 #told b { margin-right: 6px; font: 400 1.16em / 1 var(--ui-hand); color: #ffd08a; }
-/* In the room it hangs beside the post, and on an upright phone above it: near what is pointed at. */
-body[data-stage=lobby] #told { position: absolute; left: calc(100% + 46px); bottom: 94px; translate: 0 0; width: max-content; max-width: min(440px, 50vw); text-align: left; }
-@media (max-height: 560px) { body[data-stage=lobby] #told { bottom: 64px; } }
-@media (max-aspect-ratio: 11/10) { body[data-stage=lobby] #told { left: 50%; bottom: calc(100% - 4px); translate: -50% 0; max-width: calc(100vw - 24px); text-align: center; } }
-@media (max-width: 370px) { body[data-stage=lobby] #told { max-width: calc(100vw - 12px); padding: 4px 9px 5px; font-size: 14.5px; } }
+/* In the room it lies on the ground at the lower edge, below everybody at the fire. */
+/* Lying phone: the post reaches down to the edge, so the line keeps to the right of it. */
+@media (max-height: 560px) { body[data-stage=lobby] #told { left: auto; right: max(8px, env(safe-area-inset-right)); bottom: max(4px, env(safe-area-inset-bottom)); translate: 0 0; max-width: 46vw; } }
+/* Upright phone: one line in the strip under the post, beside an iPhone's home bar rather than on a button. */
+@media (max-aspect-ratio: 11/10) { body[data-stage=lobby] #told { left: 50%; right: auto; bottom: max(2px, env(safe-area-inset-bottom) - 20px); translate: -50% 0; width: max-content; max-width: calc(100vw - 6px); padding: 2px 9px; font-size: clamp(12.5px, 3.75vw, 17px); line-height: 1.2; white-space: nowrap; } }
