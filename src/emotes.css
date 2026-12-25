@@ -1,6 +1,6 @@
 /* The emote wheel: slices of wood in a ring, a picture on each. */
 #emotes { --s: 92px; --far: 146px; position: fixed; inset: 0; z-index: 30; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-#emotes[hidden] { display: none; }
+#emotes[hidden], body:has(#pause:not([hidden])) #emotes { display: none; }
 #emotes.free { pointer-events: auto; touch-action: none; }
 #emotes button { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); min-height: 0; margin: calc(var(--s) / -2); padding: 0; border: 0; border-radius: 50%; box-shadow: none;
   background: url(./ui/slice-1.svg) center / 100% 100% no-repeat; cursor: pointer; transform: rotate(var(--a)) translateY(calc(var(--far) * -1)) rotate(calc(var(--a) * -1)) scale(var(--grow, 1)); transition: transform 0.1s; }

@@ -24,6 +24,7 @@ import { Creatures } from './creatures';
 import { garland, gives } from '../garland';
 import { Guises } from './guise';
 import { HIMSELF, SUNK } from '../sim/gimmick';
+import { Deal } from '../sim/weight';
 import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
@@ -568,7 +569,7 @@ export class View {
       const tag = this.names[i];
       // A computer player has a machine where friends have their face. The killer is not told: it would say whom to go for.
       tag.userData.bot?.(p.bot && mine?.role !== 'killer');
-      tag.visible = !this.still?.film && person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
+      tag.visible = !this.still?.film && person.root.visible && !finale.on && i !== me && p.role !== 'killer' && !!p.name && !!mine && mine.deal !== Deal.asked && mine.deal !== Deal.left && p.hiding < 0 && p.status === 'up' && dist(p, mine) < 12 && (i === named || this.talkers.has(i));
       if (tag.visible) {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);

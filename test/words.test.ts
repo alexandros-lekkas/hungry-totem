@@ -16,7 +16,7 @@ it('counts one metre and one second as one', () => {
 
 it('calls F a trick where keys are changed and for a killer, and for a survivor what their card says', () => {
   const [, killer, survivor] = /KeyF: killer \? \{[^}]*word: '(\w+)' \} : \{[^}]*word: '(\w+)'/.exec(source('src/manual.ts'))!;
-  expect([/KeyF: '(\w+)'/.exec(source('src/settings-board.ts'))?.[1], killer]).toEqual(['Trick', 'Trick']);
+  expect([/KeyF: '([^']+)'/.exec(source('src/settings-board.ts'))?.[1], killer]).toEqual(['Throw, trick', 'Trick']);
   expect(survivor).toBe(CAN.survivor.find((c) => c.key === 'KeyF')?.word);
 });
 

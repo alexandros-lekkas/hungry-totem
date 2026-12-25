@@ -49,7 +49,7 @@ it('jumping is told to somebody who walks against something, and goes with the j
 
 it('the picture has every key where it is now, also a moved one', () => {
   const cap = (word: string, html = keyboard(false)) => [...html.matchAll(/<kbd>(.*?)<\/kbd><span>.*?<\/span><b>(.*?)<\/b>/gs)].filter((m) => m[2] === word).map((m) => m[1]);
-  for (const word of ['Walk', 'Back', 'Left', 'Right', 'Run', 'Jump', 'Take', 'Throw', 'Drop', 'Light', 'Map', 'View', 'Wave', 'Talk']) expect(cap(word), word).toHaveLength(1);
+  for (const word of ['Walk', 'Back', 'Left', 'Right', 'Run', 'Jump, dive', 'Take', 'Throw', 'Drop', 'Light', 'Map', 'View', 'Wave', 'Talk']) expect(cap(word), word).toHaveLength(1);
   // For a trackpad.
   expect(cap('Grab')).toEqual(['Q']);
   expect(cap('Hit')).toEqual(['R']);

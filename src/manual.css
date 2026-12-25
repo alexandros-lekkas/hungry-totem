@@ -53,6 +53,7 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual #thumbs .stick > strong { left: 0; bottom: -56px; z-index: 2; }
 #manual #thumbs .stick > strong.far { left: 0; bottom: 92px; }
 #manual #thumbs .stop strong { font-size: 16px; left: auto; right: calc(100% + 5px); bottom: 15px; translate: none; }
+@media (max-width: 380px) { #manual #thumbs .stop strong { display: none; } }
 #manual #thumbs :is(.lamp, .say) strong { font-size: 16px; bottom: -11px; }
 #manual .chart { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 104px; height: 104px; box-sizing: border-box; padding: 24px; border-radius: 50%; background: #3a221e; box-shadow: inset 0 0 0 4px #8b6a50; }
 #manual .chart > svg, #manual .swipes > svg { display: block; width: 100%; height: 100%; }
@@ -83,8 +84,8 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #thumbs .how.run > b { top: auto; left: 14px; bottom: 138px; }
 #thumbs:has(.how.run:not([hidden])) .stick { opacity: 1; }
 /* The battery is slow for one: said between the thumbs, where nothing is pressed. */
-#thumbs .how.heavy { left: calc(50% - 30px); bottom: calc(var(--b) + 200 * var(--u)); }
-@media (orientation: landscape) { #thumbs .how.heavy { bottom: calc(var(--b) + 60px); } }
+#thumbs .how:is(.heavy, .load, .cough) { left: calc(50% - 30px); bottom: calc(var(--b) + 200 * var(--u)); }
+@media (orientation: landscape) { #thumbs .how:is(.heavy, .load, .cough) { bottom: calc(var(--b) + 60px); } }
 #thumbs .how.map { right: calc(var(--r) + 14px); top: calc(var(--t) + 50px); }
 @media (min-width: 700px) and (min-height: 700px) { #thumbs .how.run > b { bottom: 158px; } }
 

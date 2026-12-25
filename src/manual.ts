@@ -21,7 +21,7 @@ export function doesOf(killer: boolean): Record<Deed, Does> {
   const [hit, grab] = [pic(killer ? 'swipe' : 'fist'), { picture: pic('take'), word: 'Grab' }];
   return {
     KeyW: go(0, 'Walk'), KeyA: go(-90, 'Left'), KeyS: go(180, 'Back'), KeyD: go(90, 'Right'),
-    ShiftLeft: { picture: pic('run'), word: 'Run' }, Space: { picture: pic('jump'), word: 'Jump' },
+    ShiftLeft: { picture: pic('run'), word: 'Run' }, Space: { picture: pic('jump'), word: 'Jump, dive' },
     Click: { picture: hit, word: killer ? 'Hit' : 'Hit, throw' }, Grab: grab,
     KeyR: { picture: hit, word: 'Hit' }, KeyQ: grab,
     KeyE: TURNS[0], KeyF: killer ? { picture: pic('mask'), word: 'Trick' } : { picture: pic('coconut'), word: 'Throw' },

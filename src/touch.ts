@@ -458,9 +458,9 @@ export class Touch {
     this.taught = what;
     this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : {});
     this.word(this.lamp, what === 'lamp' ? { lesson: 'lamp', word: 'Light' } : {});
-    const word = { run: 'Run', map: 'Map', heavy: 'Together' }[what] ?? '';
+    const word = { run: 'Run', map: 'Map', heavy: 'Together', load: 'Stand still', cough: 'Out of breath' }[what] ?? '';
     this.now.className = `how ${what}`;
-    this.now.innerHTML = word && `${what === 'heavy' ? icon('people') : sign('finger')}<b>${word}</b>`;
+    this.now.innerHTML = word && `${what === 'heavy' ? icon('people') : what === 'load' ? icon('musket') : what === 'cough' ? icon('noise') : sign('finger')}<b>${word}</b>`;
     hide(this.now, !word);
   }
 

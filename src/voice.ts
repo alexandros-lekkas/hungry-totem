@@ -12,6 +12,7 @@ import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
 import { asSeen } from './sim/gimmick';
+import { act } from './acts';
 import { LOCKS, clearLine, landHeight } from './sim/island';
 import { DIVIDE, inHouse, toHouse } from './sim/vaulthouse';
 import { PLAIN as WEAK } from './render/quality';
@@ -751,6 +752,8 @@ export class Voice {
       this.mouth.listen(this.shut ? undefined : this.tap, now);
       if (this.mouth.talking) talkers.add(me);
       this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
+      // Everybody close by hears it, whoever they are.
+      this.badge.classList.toggle('heard', this.mouth.talking && session?.world.phase === 'play' && session.world.players[me]?.status !== 'ghost');
       for (const f of this.friends.values()) {
         // Nothing is unpacked for somebody who is not in the host's list.
         const h = f.known ? this.hear(f) : f.heard;
@@ -859,7 +862,7 @@ export class Voice {
     this.badge.hidden = !offered || !this.room;
     this.badge.className = state === 'off' ? 'muted off' : state === 'no' ? 'muted deaf' : waits ? 'waits' : state === 'ask' ? 'asks' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
     this.badge.disabled = state === 'ask' && !waits;
-    this.badge.innerHTML = `${state !== 'mic' ? picture : this.muted ? ICON.off : ICON.mic}<kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
+    this.badge.innerHTML = `${state !== 'mic' ? picture : this.muted ? ICON.off : ICON.mic}<u>${act('noise')}</u><kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
     this.badge.setAttribute('aria-label', state !== 'mic' ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
   }
 

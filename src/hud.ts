@@ -63,7 +63,7 @@ const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghos
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'lamp', 'moon'] as const;
+const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'lamp', 'moon'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -132,6 +132,8 @@ export class Hud {
   first = { look: false, move: false };
   /** And what it shows at one button (touch.ts). */
   teaches = '';
+  /** In hiding, with little breath left. */
+  private gasp = false;
   /** Somebody wants to walk, whether they get anywhere or not (input.ts). */
   pushes = false;
   /** For how long somebody has walked against something. */
@@ -559,8 +561,11 @@ export class Hud {
     const drags = p.carry >= 0 ? world.items[p.carry].kind : '';
     const slowed = alive && p.role !== 'killer' && p.hiding < 0 && p.speed > 3 && (!!drags || p.tired);
     if (slowed) this.slowUntil = time + 1;
-    $('slow').classList.toggle('on', alive && p.role !== 'killer' && time < this.slowUntil);
-    if (slowed) this.set('slow', icon(p.tired ? 'breath' : drags));
+    const cough = alive && p.hiding >= 0 && breath < 0.25;
+    $('slow').classList.toggle('on', cough || (alive && p.role !== 'killer' && time < this.slowUntil));
+    this.gasp = cough;
+    if (cough) this.set('slow', pic('noise'));
+    else if (slowed) this.set('slow', icon(p.tired ? 'breath' : drags));
     $('slow').classList.toggle('out', p.tired);
 
     // What F does for you, filling up until it works again.
@@ -751,7 +756,9 @@ export class Hud {
     } else if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
-      const next = heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
+      const gun = p.role === 'killer' ? undefined : gunOf(world, p);
+      if (gun?.loaded && this.hinted === 'load') this.done('load');
+      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
         : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
       const sign = !!$('prompt').firstElementChild || signs();
@@ -773,11 +780,14 @@ export class Hud {
           map: `${capFor('Tab')}${icon('map')}<b>Map</b>`,
           throw: `${capFor('Click')}${pic('toss')}<b>Throw</b>`,
           heavy: `${pic('people')}<b>Together</b>`,
+          load: `${pic('musket')}<b>Stand still</b>`,
           lamp: `${capFor('KeyL')}${pic('lantern')}<b>Light</b>`,
         }[which];
       }
       $('chart').classList.toggle('nudge', this.touch && which === 'map');
     }
+    // The thumbs have no bar for the breath.
+    if (this.gasp) this.teaches = 'cough';
     this.set('hint', html);
   }
 

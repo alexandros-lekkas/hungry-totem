@@ -13,7 +13,7 @@ import knob from './ui/round.webp';
 
 const NAMES: Record<Deed, string> = {
   KeyW: 'Forward', KeyS: 'Back', KeyA: 'Left', KeyD: 'Right', ShiftLeft: 'Run', Space: 'Jump', Click: 'Hit', Grab: 'Grab',
-  KeyE: 'Use', KeyF: 'Trick', KeyG: 'Drop', KeyL: 'Lantern', Tab: 'Map', KeyV: 'View', KeyB: 'Emotes', KeyT: 'Talk', KeyQ: 'Grab', KeyR: 'Hit',
+  KeyE: 'Use', KeyF: 'Throw, trick', KeyG: 'Drop', KeyL: 'Lantern', Tab: 'Map', KeyV: 'View', KeyB: 'Emotes', KeyT: 'Talk', KeyQ: 'Grab', KeyR: 'Hit',
 };
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', html = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, innerHTML: html });
 
