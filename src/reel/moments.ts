@@ -11,7 +11,8 @@ export { STEP, Track };
 
 export type Kind =
   | 'rescue' | 'escape' | 'hidden' | 'down' | 'hit' | 'theft' | 'unmasked' | 'sea' | 'floored' | 'part' | 'carried'
-  | 'last' | 'left' | 'away' | 'oops' | 'fall' | 'snare' | 'risen' | 'hook' | 'face' | 'boar' | 'gift' | 'greedy';
+  | 'last' | 'left' | 'away' | 'oops' | 'fall' | 'snare' | 'risen' | 'hook' | 'face' | 'boar' | 'gift' | 'greedy'
+  | 'dodge' | 'bump' | 'blast' | 'panic' | 'scream';
 
 export interface Moment {
   kind: Kind;
@@ -28,12 +29,13 @@ export interface Moment {
 /** Seconds shown before and after. */
 const SPAN: Partial<Record<Kind, [number, number]>> = {
   escape: [2, 1], hidden: [2, 1.1], away: [0, 3.2], left: [0, 3.2], last: [2, 0.9], part: [2.2, 1.2], carried: [3, 0.8], theft: [1.3, 1.3], fall: [1.5, 1.5], risen: [0.8, 2.2], face: [1.9, 1.7], boar: [1.6, 1.6], gift: [1.8, 1.5],
+  dodge: [2, 1.4], bump: [1.9, 1.5], blast: [1.8, 1.9], panic: [1.8, 1.8], scream: [1.6, 1.8],
 };
 const OTHERS: [number, number] = [1.7, 1.5];
 
 type Tell = (kind: Kind, k: number, who: number[], score: number) => void;
 /** Each looks for one kind of thing. More can be added from outside (weight.ts). */
-export const FINDERS: ((t: Track, tell: Tell) => void)[] = [falls, blows, escapes, things, nights, boat];
+export const FINDERS: ((t: Track, tell: Tell) => void)[] = [falls, blows, escapes, dodges, hooks, crowds, things, nights, boat];
 
 const changes = (list: readonly unknown[], see: (k: number) => void) => {
   for (let k = 1; k < list.length; k++) if (list[k] !== list[k - 1]) see(k);
@@ -91,16 +93,16 @@ function falls(t: Track, tell: Tell): void {
       else if (i === K) {
         // Without whoever did it nobody would understand the joke.
         const who = t.knocks.find((h) => h.k === k)?.by ?? (by >= 0 ? by : t.threw(k, K));
-        tell('floored', k, who < 0 ? [K] : [K, who], who < 0 ? 2.8 : t.far(k, K, who) < 13 ? 6.7 : 4);
+        tell('floored', k, who < 0 ? [K] : [K, who], who < 0 ? 4 : t.far(k, K, who) > 13 ? 5 : t.threw(k, K) === who ? 7.6 : 6.6);
       }
       else if (by >= 0 && by !== K && (K < 0 || t.close(i, K, k - 5, k + 5) > 6)) {
         const who = t.friend(k, i, by);
-        if (who >= 0) tell('oops', k, [i, who], 4.8);
+        if (who >= 0) tell('oops', k, [i, who], 7.8);
       }
       else if (by < 0) {
         const from = Math.max(0, k - secs(1.6));
         const drop = Math.max(...p.y.slice(from, k)) - p.y[k];
-        if (drop > 4) tell('fall', k, [i], 3.8 + Math.min(3, drop / 5));
+        if (drop > 4) tell('fall', k, [i], 5.4 + Math.min(3, drop / 4));
       }
     }
   });
@@ -127,11 +129,96 @@ function escapes(t: Track, tell: Tell): void {
         while (from > 0 && k - from < secs(20) && t.far(from, i, K) < 10) from--;
         const hidden = p.hiding[near] >= 0;
         const long = Math.min(20, (k - from) * STEP);
-        tell(hidden ? 'hidden' : 'escape', near, [i, K], clamp((2.6 - least) * 5, 0, hidden ? 4.5 : 5) + long * 0.1 + (p.hp[near] === 1 ? 1 : 0));
+        tell(hidden ? 'hidden' : 'escape', near, [i, K], (hidden ? 3.2 : 1.6) + clamp((2.6 - least) * 4, 0, 4) + long * 0.1 + (p.hp[near] === 1 ? 0.8 : 0));
       }
       k = Math.max(j, k + secs(3));
     }
   });
+}
+
+/** His blow goes past you, by a hair. */
+function dodges(t: Track, tell: Tell): void {
+  const K = t.killer;
+  if (K < 0) return;
+  const he = t.people[K];
+  for (let k = secs(1); k < t.length - secs(1.5); k++) {
+    if (he.swings[k] === he.swings[k - 1] || he.status[k] !== 'up' || he.limp[k] > 0) continue;
+    let [best, least] = [-1, 4.1];
+    let struck = false;
+    t.people.forEach((p, i) => {
+      if (i === K) return;
+      // Somebody was hit after all, or a moment later, or is hit no second time so soon.
+      for (let j = Math.max(1, k - secs(2.8)); j <= k + secs(1.5); j++) if (p.hp[j] < p.hp[j - 1] && (j >= k - 2 ? t.close(i, K, j - 2, j) < 5 : t.far(k, i, K) < 4.1)) struck = true;
+      if (p.status[k] !== 'up' || p.hiding[k] >= 0 || p.limp[k] > 0) return;
+      const d = t.far(k, i, K);
+      const ahead = ((p.x[k] - he.x[k]) * Math.sin(he.aim[k]) + (p.z[k] - he.z[k]) * Math.cos(he.aim[k])) / (d || 1);
+      if (d < least && ahead > 0.6) [best, least] = [i, d];
+    });
+    if (best < 0 || struck) continue;
+    const p = t.people[best];
+    const leap = p.pose[k] === Pose.dive || p.pose[k] === Pose.slide || p.pose[k - 3] === Pose.dive || p.pose[k - 3] === Pose.slide;
+    tell('dodge', k, [best, K], 6.4 + clamp((4.1 - least) * 1.2, 0, 1.8) + (leap ? 0.9 : 0) + (p.hp[k] === 1 ? 0.6 : 0));
+  }
+}
+
+/** The hook flies past somebody's ear. */
+function hooks(t: Track, tell: Tell): void {
+  const K = t.killer;
+  for (const h of t.missed) {
+    if (K < 0 || h.k >= t.length - secs(1.5)) continue;
+    const [dx, dz] = [h.tx - h.x, h.tz - h.z];
+    let [best, least] = [-1, 1.7];
+    t.people.forEach((p, i) => {
+      // Further off he would not be in the picture, and nobody would see what it was about.
+      if (i === K || p.status[h.k] !== 'up' || p.hiding[h.k] >= 0 || p.limp[h.k] > 0 || t.far(h.k, i, K) > 12.5) return;
+      const s = clamp(((p.x[h.k] - h.x) * dx + (p.z[h.k] - h.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const d = Math.hypot(h.x + dx * s - p.x[h.k], h.z + dz * s - p.z[h.k]);
+      if (d < least) [best, least] = [i, d];
+    });
+    if (best >= 0 && t.people[best].hp[h.k + secs(1.5)] >= t.people[best].hp[h.k]) tell('dodge', h.k, [best, K], 7 + (1.7 - least));
+  }
+}
+
+/** More than one of them at once: into each other, up into the air, or all away from him. */
+function crowds(t: Track, tell: Tell): void {
+  const K = t.killer;
+  const fell = (i: number, k: number) => t.people[i].limp[k] > 0 && t.people[i].limp[k - 1] <= 0 && t.people[i].status[k] === 'up';
+  const crew = t.people.map((_, i) => i).filter((i) => i !== K);
+  const banged = (k: number) => t.blasts.some((b) => k >= b.k - 1 && k < b.k + secs(1));
+  // Both on the floor, and nobody meant it. With a third one it was something else that threw them.
+  for (let k = 3; k < t.length; k++) for (const i of crew) for (const j of crew) {
+    if (j <= i || !(fell(i, k) || fell(j, k)) || banged(k) || t.far(k, i, j) > 2.4 || (K >= 0 && Math.min(t.close(i, K, k - 3, k), t.close(j, K, k - 3, k)) < 4.5)) continue;
+    const down = crew.filter((n) => t.far(k, n, i) < 6 && [k - 2, k - 1, k].some((l) => fell(n, l)));
+    if (down.length === 2 && down.includes(i) && down.includes(j)) tell('bump', k, t.people[i].limp[k] >= t.people[j].limp[k] ? [i, j] : [j, i], 8);
+  }
+  for (const b of t.blasts) {
+    const near = t.people.flatMap((p, i) => {
+      for (let k = Math.max(1, b.k - 1); k < Math.min(t.length, b.k + secs(0.8)); k++) if (p.limp[k] > 0 && p.limp[k - 1] <= 0 && Math.hypot(p.x[k] - b.x, p.z[k] - b.z) < 9) return [{ i, d: Math.hypot(p.x[k] - b.x, p.z[k] - b.z) }];
+      return [];
+    }).sort((x, y) => x.d - y.d || x.i - y.i).map((o) => o.i);
+    if (near.length && b.k > 0 && b.k < t.length) tell('blast', b.k, near.slice(0, 3), 7.6 + Math.min(1.2, (near.length - 1) * 0.6) + (near.includes(K) ? 0.6 : 0));
+  }
+  if (K < 0) return;
+  // Everybody runs, and he is right behind them.
+  for (let k = secs(1); k < t.over; k++) {
+    const runs = crew.filter((i) => { const p = t.people[i]; return p.status[k] === 'up' && p.hiding[k] < 0 && p.limp[k] <= 0 && p.speed[k] > 4 && t.far(k, i, K) < 13; }).sort((a, b) => t.far(k, a, K) - t.far(k, b, K) || a - b);
+    if (runs.length < 3 || t.people[K].limp[k] > 0) continue;
+    // Away from him, not past him.
+    // And still running half a second later.
+    const away = runs.filter((i) => t.far(k, i, K) > t.far(k - 5, i, K) - 0.6 && t.people[i].speed[k + 5] > 3 && t.people[i].status[k + 5] === 'up');
+    if (away.length < 3) continue;
+    tell('panic', k, [away[0], K, away[1]], 6.6 + Math.min(1.5, (away.length - 3) * 0.7) + clamp((9 - t.far(k, away[0], K)) / 6, 0, 1));
+    k += secs(4);
+  }
+  // It screams in your arms, and he hears it.
+  let last = -99;
+  for (const s of t.screams) {
+    if (s.k - last < secs(6) || s.k >= t.length) continue;
+    const who = crew.filter((i) => t.people[i].status[s.k] === 'up' && Math.hypot(t.people[i].x[s.k] - s.x, t.people[i].z[s.k] - s.z) < 1.5)[0];
+    if (who === undefined || t.far(s.k, who, K) > 16) continue;
+    last = s.k;
+    tell('scream', s.k, [who, K], 6.8 + clamp((16 - t.far(s.k, who, K)) / 6, 0, 2));
+  }
 }
 
 /** Parts and people that were carried a long way, and what was stolen. */
@@ -151,7 +238,7 @@ function things(t: Track, tell: Tell): void {
         aboard = t.held.filter((h, m) => isPart(t.items[m]) && h[k] === IN_BOAT).length;
         const all = t.items.filter(isPart).length;
         if (by >= 0) tell('part', k, [by], 1.4 + Math.min(1.6, (long.get(by) ?? 0) / 40) + (aboard === all ? 2 : 0));
-      } else if (held[k - 1] === IN_BOAT && who >= 0) tell('theft', k, [who], 5.2);
+      } else if (held[k - 1] === IN_BOAT && who >= 0) tell('theft', k, [who], 7.2);
     }
   });
   t.people.forEach((p, i) => {
@@ -195,8 +282,8 @@ function boat(t: Track, tell: Tell): void {
   if (left < 9 && chased < 9) tell('last', late.j, [late.i, t.killer], 8.5 - left * 0.3);
   const ashore = t.people.flatMap((p, i) => (p.role === 'survivor' && (p.status[k] === 'up' || p.status[k] === 'down') ? [{ i, d: far(i, k) }] : [])).sort((a, b) => a.d - b.d || a.i - b.i)[0];
   // From further off there is no boat to look after.
-  if (ashore && ashore.d < 32) tell('left', k, [ashore.i, away[0]], 9 - ashore.d / 15);
-  else tell('away', k, away, 6.5);
+  if (ashore && ashore.d < 32) tell('left', k, [ashore.i, away[0]], ashore.d < 12 && t.people[ashore.i].status[k] === 'up' ? 7.6 : 3.4);
+  else tell('away', k, away, 2.9);
 }
 
 export function moments(t: Track): Moment[] {
@@ -241,28 +328,39 @@ function* searching(t: Track): Generator<void, Moment[]> {
 /** What ends the match also ends the reel. */
 const LAST = new Set<Kind>(['left', 'away']);
 
-/** The killer is in these. A reel without them does not tell what the game is about. */
-const DANGER = new Set<Kind>(['rescue', 'escape', 'hidden', 'down', 'hit', 'floored', 'last', 'face']);
+/** Nice, and dull to watch: only when there is nothing better, and never two of them. */
+const MILD = new Set<Kind>(['rescue', 'risen', 'part', 'carried', 'away']);
+const mild = (m: Moment) => MILD.has(m.kind) || (m.kind === 'left' && m.score < 6);
 
-/** The best few, each different from the others, the strongest first. With `only`, those that person was in. */
-export function choose(all: Moment[], count: number, only = -1): Moment[] {
+/** The killer is in these. A reel without them does not tell what the game is about. */
+const DANGER = new Set<Kind>(['rescue', 'escape', 'hidden', 'down', 'hit', 'floored', 'last', 'face', 'dodge', 'panic', 'scream']);
+
+/**
+ * The best few, each different from the others, the strongest first. With `only`, those that person was in.
+ * `seen`: the kinds of the last films this evening, so that not every match ends with the same thing.
+ */
+export function choose(all: Moment[], count: number, only = -1, seen: readonly Kind[] = []): Moment[] {
   const list = only < 0 ? all : all.filter((m) => m.who.includes(only));
   const chosen: Moment[] = [];
+  // First without the mild ones. They only fill up what would be no film at all.
+  let tight = true;
   while (chosen.length < count) {
     let best: Moment | undefined;
     let most = 2.5;
     for (const m of list) {
       if (chosen.some((c) => m.from < c.to && c.from < m.to)) continue;
       // Rather a short film than one in which somebody only walks about.
-      if (chosen.length > 1 && (m.score < 4.2 || m.kind === 'part')) continue;
+      if (chosen.length > 1 && m.score < 4.2) continue;
+      if (mild(m) && (tight || chosen.some(mild))) continue;
       const same = chosen.filter((c) => c.kind === m.kind).length;
-      const seen = only < 0 ? chosen.filter((c) => c.who[0] === m.who[0] && !LAST.has(c.kind)).length : 0;
-      const fright = DANGER.has(m.kind) && !chosen.some((c) => DANGER.has(c.kind)) ? 1.8 : 0;
-      const worth = m.score + (LAST.has(m.kind) ? 5 : 0) + fright - same * 2.6 - seen * 1.3;
+      const again = only < 0 ? chosen.filter((c) => c.who[0] === m.who[0] && !LAST.has(c.kind)).length : 0;
+      const fright = DANGER.has(m.kind) && !chosen.some((c) => DANGER.has(c.kind)) ? 1.2 : 0;
+      const worth = m.score + fright - same * 3 - again * 1.3 - (seen.includes(m.kind) ? 3.2 : 0);
       if (worth > most) [best, most] = [m, worth];
     }
-    if (!best) break;
-    chosen.push(best);
+    if (best) chosen.push(best);
+    else if (tight && chosen.length < 2) tight = false;
+    else break;
   }
   // The strongest one opens the film, the boat ends it, and the rest comes as it came.
   chosen.sort((a, b) => a.at - b.at);

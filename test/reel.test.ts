@@ -361,7 +361,7 @@ describe('moments', () => {
 
   it('prefers different people and different things', () => {
     const m = (kind: Moment['kind'], at: number, who: number[], score: number): Moment => ({ kind, at, from: at - 2, to: at + 2, who, score });
-    const best = choose([m('hit', 10, [1, 0], 6), m('hit', 20, [1, 0], 5.9), m('hit', 30, [2, 0], 5.8), m('rescue', 40, [3, 1], 5), m('hit', 41, [3, 1], 4.9)], 3);
+    const best = choose([m('hit', 10, [1, 0], 6), m('hit', 20, [1, 0], 5.9), m('hit', 30, [2, 0], 5.8), m('sea', 40, [3, 1], 5), m('hit', 41, [3, 1], 4.9)], 3);
     expect(best.map((b) => b.at)).toEqual([10, 30, 40]);
     expect(choose([m('hit', 10, [1, 0], 6), m('hit', 20, [2, 0], 6)], 3, 2).map((b) => b.at)).toEqual([20]);
   });

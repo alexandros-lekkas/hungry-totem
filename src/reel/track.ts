@@ -18,6 +18,8 @@ class Line {
   caught: boolean[] = [];
   /** Only for the awards (src/show). */
   food: number[] = []; grip: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
+  /** Where they look. */
+  aim: number[] = [];
   bot = true;
   role: Role = 'survivor';
   /** From this look on it is the person whose name it has. Whoever comes late takes over from a computer player and did nothing before. */
@@ -35,7 +37,7 @@ class Line {
     this.x.push(p.x); this.y.push(p.y); this.z.push(p.z); this.vy.push(p.vy);
     this.status.push(p.status); this.hp.push(p.hp); this.limp.push(p.limp); this.hiding.push(p.hiding); this.carry.push(p.carry);
     this.heldBy.push(p.heldBy); this.pose.push(p.pose); this.snared.push(p.snared); this.caught.push(p.caught); this.guise.push(p.guise ?? HIMSELF);
-    this.food.push(p.food); this.grip.push(p.grip ?? -1); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed);
+    this.food.push(p.food); this.grip.push(p.grip ?? -1); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed); this.aim.push(p.aim);
     this.bot &&= p.bot;
     this.role = p.role;
   }
@@ -62,6 +64,11 @@ export class Track {
   knocks: { k: number; by: number; what: string }[] = [];
   /** What has just left somebody's hands, and where it was a look ago. */
   private loose: { k: number; by: number; n: number; x: number; z: number }[] = [];
+  /** The hook that caught nobody: from his hand to where it stopped. */
+  missed: { k: number; x: number; z: number; tx: number; tz: number }[] = [];
+  /** Where the totem screamed, and where a keg went off. */
+  screams: { k: number; x: number; z: number }[] = [];
+  blasts: { k: number; x: number; z: number }[] = [];
   /** The end of the match is on the tape, so everybody's part in it is known. */
   told = false;
 
@@ -76,12 +83,24 @@ export class Track {
   }
 
   private old?: Shot;
+  private kegs: ({ x: number; z: number } | undefined)[] = [];
   /** One frame after the other, while the match runs (tape.ts) or from the tape. Only the first ten a second are unpacked. */
   see(shot: Shot): void {
     const { old } = this;
     if (!old) this.first = Math.ceil(shot.time / STEP - 1e-6);
     else while ((this.first + this.length) * STEP < shot.time - 1e-6) this.look(old, shot.time - old.time > GAP);
     for (const e of shot.events) if (e.type === 'hook' && e.hit >= 0) this.hooks.push({ k: this.length, hit: e.hit });
+    for (const e of shot.events) if (e.type === 'sound' && e.name === 'yell') this.screams.push({ k: this.length, x: e.x, z: e.z });
+    // That a keg is gone is told up to a second late, but with its time. By then it is far below, so: where it was last seen.
+    shot.world.kegs?.forEach((keg, i) => {
+      const o = shot.world.props[keg.prop];
+      if (o && o.y > -20) this.kegs[i] = { x: o.x, z: o.z };
+      else if (keg.gone && this.kegs[i]) {
+        this.blasts.push({ k: Math.round(keg.gone / STEP) - this.first, ...this.kegs[i]! });
+        this.kegs[i] = undefined;
+      }
+    });
+    for (const e of shot.events) if (e.type === 'hook' && e.hit < 0) this.missed.push({ k: this.length, x: e.x, z: e.z, tx: e.tx, tz: e.tz });
     this.old = shot;
   }
   /** That was the last one. */
@@ -95,11 +114,14 @@ export class Track {
     const n = Math.max(0, Math.min(this.length, Math.ceil(time / STEP - 1e-6) - this.first));
     if (n === this.length) return;
     this.length = n;
-    for (const o of [this, ...this.people]) for (const list of Object.values(o)) if (Array.isArray(list) && list !== this.people && list !== this.held && list !== this.items && list !== this.hooks && list !== this.knocks && list !== this.loose) list.length = Math.min(list.length, n);
+    for (const o of [this, ...this.people]) for (const list of Object.values(o)) if (Array.isArray(list) && list !== this.people && list !== this.held && list !== this.items && ![this.hooks, this.knocks, this.loose, this.missed, this.screams, this.blasts, this.kegs].includes(list)) list.length = Math.min(list.length, n);
     for (const h of this.held) h.length = Math.min(h.length, n);
     this.hooks = this.hooks.filter((h) => h.k < n);
     this.knocks = this.knocks.filter((h) => h.k < n);
     this.loose = this.loose.filter((h) => h.k < n);
+    this.missed = this.missed.filter((h) => h.k < n);
+    this.screams = this.screams.filter((h) => h.k < n);
+    this.blasts = this.blasts.filter((h) => h.k < n);
     if (this.over >= n) this.over = -1;
     this.told = this.over >= 0;
   }

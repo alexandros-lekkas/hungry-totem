@@ -240,7 +240,7 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
   const times = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
   const main = who[0];
   const killer = shots[0].world.players.find((p) => p.role === 'killer')?.id;
-  const others = who.slice(1).filter((i) => times.some((t) => near(piece.person(i, t), piece.person(main, t)) < (moment.kind === 'floored' ? 13 : 9)));
+  const others = who.slice(1).filter((i) => times.some((t) => near(piece.person(i, t), piece.person(main, t)) < (moment.kind === 'floored' || moment.kind === 'dodge' ? 13 : 9)));
   /** Only while it is near enough to share the picture. */
   const thing = (t: number) => {
     const o = piece.thing(t);
