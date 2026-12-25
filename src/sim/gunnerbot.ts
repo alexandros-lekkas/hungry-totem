@@ -55,7 +55,7 @@ export class Gunner {
       return false;
     }
     body.halt();
-    o.panic = true;
+    o.panic = o.grab = true;
     // Where they will be when it goes off, more or less.
     const wait = p.fuse > 0 ? p.fuse / 60 : 0.4;
     const shake = (1.15 - this.calm) * 0.075 * Math.sin(bots.now * 2.3 + p.id * 2);

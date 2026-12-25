@@ -6,7 +6,7 @@
 import type { Item, Player, World } from './game';
 import { CAMP, DOCK, PLACES, SPARE, clamp, dist, floorAt, landHeight, makeRng, movable, gapTo, solidsAt, type Vec2 } from './island';
 import { cos, sin } from './exact';
-import { FUSE, Pose, heightOf, radiusOf, type Input } from './move';
+import { AIMS, FUSE, JOLT, Pose, heightOf, radiusOf, type Input } from './move';
 import { spotFor, unsteady } from './arrive';
 import { gripped } from './bored';
 
@@ -29,6 +29,8 @@ const SETTLE = 0.4;
 export const HORNS = 2;
 /** People on a slow line shoot at what they saw. Not at what was there longer ago than this, in ticks. */
 export const LATE = 15;
+/** From the hip the ball goes up to this far beside the dot, in radians: sure at a few steps, a gamble at twenty metres. Aimed it goes where the dot is. */
+export const SPREAD = 0.05;
 /** A ball is not much, but a miss by a hair feels like a mistake of the game. */
 const BALL = 0.12;
 
@@ -36,6 +38,22 @@ const SIGHTS = ['Shipwreck', 'Lighthouse', 'Radio Tower', 'Ruins', 'Temple', 'Ch
 
 export const isGun = (i: { kind: string } | undefined): boolean => i?.kind === 'musket';
 export const gunOf = (w: { items: Item[] }, p: { carry: number }): Item | undefined => (isGun(w.items[p.carry]) ? w.items[p.carry] : undefined);
+
+/**
+ * Brings it up to the cheek while the hands hold on (`grab`), and down again. Asked after every `movePlayer` by the host and by the
+ * shooter's own browser, with the same answer. An empty one comes up too. A jump, a fall, water or a blow takes it down.
+ */
+export function raise(w: { items: Item[]; phase: string }, p: Player, input: Input): void {
+  // The kick of the shot itself does not.
+  const steady = p.stun <= 0 || (p.fuse < 0 && p.stun <= JOLT);
+  // Once lit it stays up until the ball is out: letting go right after the click must not spoil the shot.
+  const can = (input.grab || (p.fuse > 0 && p.grip === AIMS)) && p.role !== 'killer' && !!gunOf(w, p) && w.phase === 'play' && p.status === 'up' && steady && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0
+    && (p.grounded || p.coyote > 0) && (p.pose === Pose.stand || p.pose === Pose.low);
+  if (can) {
+    p.grip = AIMS;
+    p.tilt = input.pitch;
+  } else if (p.grip === AIMS) p.grip = -1;
+}
 
 /** Lights the fuse. Asked by the host and by the shooter's own browser, with the same answer. */
 export function light(w: { items: Item[]; phase: string }, p: Player, input: Input): boolean {
@@ -113,7 +131,7 @@ export class Musket {
   load(w: World, p: Player, dt: number): 'ram' | 'loaded' | undefined {
     const gun = gunOf(w, p);
     const can = gun && !gun.loaded && p.powder > 0 && p.fuse === 0 && p.role !== 'killer' && p.status === 'up' && p.stun <= 0 && p.limp <= 0
-      && p.speed < 0.4 && p.grounded && p.pose !== Pose.swim && p.heldBy < 0;
+      && p.speed < 0.4 && p.grounded && p.pose !== Pose.swim && p.heldBy < 0 && p.grip !== AIMS;
     if (!can) {
       p.ram = 0;
       return undefined;
@@ -132,8 +150,16 @@ export class Musket {
   /** The ball, from the shooter's eyes along the dot. From behind, input.ts has turned the aim to what is under it. */
   fire(w: World, p: Player, input: Input): Shot {
     const from = { x: p.x, y: p.y + (p.pose === Pose.low ? 0.72 : 1.5), z: p.z };
-    const flat = cos(input.pitch);
-    const [dx, dy, dz] = [sin(input.yaw) * flat, -sin(input.pitch), cos(input.yaw) * flat];
+    let { yaw, pitch } = input;
+    if (p.grip !== AIMS) {
+      // Only the host fires, so nobody has to guess it. The same match gives the same shot.
+      const rng = makeRng((w.map ^ Math.round(w.time * 60)) >>> 0);
+      const [way, off] = [rng() * 6.283, Math.sqrt(rng()) * SPREAD];
+      yaw += cos(way) * off;
+      pitch += sin(way) * off;
+    }
+    const flat = cos(pitch);
+    const [dx, dy, dz] = [sin(yaw) * flat, -sin(pitch), cos(yaw) * flat];
     const end = (d: number) => ({ x: from.x + dx * d, y: from.y + dy * d, z: from.z + dz * d });
     let far = flight(from, end(RANGE));
     let hit = -1;

@@ -643,8 +643,9 @@ export class Person {
         Object.assign(grab, { thing, age: thing.position.distanceTo(this.root.position) < 4 ? 0 : 9, scale: thing.scale.x });
         grab.at.copy(thing.position);
         grab.turn.copy(thing.quaternion);
-        this.own.take(kind);
       }
+      // Every time: it may have been picked up while the camera was behind.
+      this.own.take(kind);
       const k = step(0, 0.34, grab.age);
       thing.scale.setScalar(this.own.loadLong / long);
       thing.quaternion.copy(this.root.quaternion).multiply(this.own.loadTurn);

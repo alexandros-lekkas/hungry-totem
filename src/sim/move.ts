@@ -71,7 +71,7 @@ export interface Mover extends Vec2 {
   guise?: number;
   /** What the totem asks (weight.ts). An answer must not turn the body, or everybody could see which one it was. */
   deal?: number;
-  /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. */
+  /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. AIMS: the musket is at the cheek. */
   grip: number;
   heldBy: number;
   grounded: boolean;
@@ -92,10 +92,14 @@ export interface Mover extends Vec2 {
 }
 
 export const PERSON = 1000;
+/** In `grip`, which everybody is told anyway: so a friend and the killer see it, and it costs no message. */
+export const AIMS = -2;
 /** Ticks from the spark to the shot, and from the shot until the hands are steady. */
 export const FUSE = 24;
 export const KICKED = 40;
 const KICK = 4.5;
+/** Seconds the kick holds you up. */
+export const JOLT = 0.16;
 
 /** Falling is quicker than rising, and letting go of the key early cuts a jump short. */
 const RISE = 23;
@@ -137,6 +141,7 @@ export function topSpeed(p: Mover, sprint: boolean, bloodMoon: boolean): number 
   if (p.grip >= 0) v *= 0.7;
   // Nobody runs with a burning fuse at their cheek.
   if (p.fuse > 0) v *= 0.45;
+  else if (p.grip === AIMS) v *= 0.55;
   if (p.heldBy >= 0) v *= 0.35;
   return v;
 }
@@ -208,7 +213,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
 
   // Nobody runs backwards. Looking over your shoulder costs you speed.
   const facing = input.first ? dx * sin(p.aim) + dz * cos(p.aim) : 1;
-  const sprinting = wants > 0.1 && input.sprint && !p.tired && upright && !flat && p.pose !== Pose.low && facing > -0.5;
+  const sprinting = wants > 0.1 && input.sprint && !p.tired && upright && !flat && p.pose !== Pose.low && p.grip !== AIMS && facing > -0.5;
   // Pressing against a wall or a crate costs no breath, only going fast does.
   const pace = Math.min(p.pose === Pose.swim ? 2.4 : 9, topSpeed(p, false, bloodMoon));
   tire(p, sprinting && hypot(p.vx, p.vz) > pace * 1.05, dt);
@@ -217,7 +222,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const top = steer(p, go, sprinting, facing, bloodMoon);
 
   // --- Which way to face ---
-  const looking = p.face > 0 || p.grip >= 0;
+  const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS;
   if (input.first && !flat) p.yaw = p.aim;
   else if (!flat && (looking || wants)) {
     const want = looking ? p.aim : atan2(dx, dz);
@@ -259,7 +264,7 @@ function burn(p: Mover): void {
   p.fuse = -KICKED;
   p.vx -= sin(p.aim) * KICK;
   p.vz -= cos(p.aim) * KICK;
-  p.stun = Math.max(p.stun, 0.16);
+  p.stun = Math.max(p.stun, JOLT);
 }
 
 /** Gets up from a slide, and ducks under low things, such as the top of a window. */

@@ -18,6 +18,7 @@ import { lookKey } from './render/person';
 import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
 import { Aiming } from './render/aiming';
+import { gunOf } from './sim/musket';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
 import { PLAIN, SOFT, ULTRA, quality } from './render/quality';
@@ -664,6 +665,8 @@ function picture(now: number): void {
     const eye = controls.first ? { yaw: 0, pitch: 0 } : controls.lead;
     const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
     hud.sure = aim.sure;
+    controls.armed = !!world.players[me] && world.players[me].role !== 'killer' && !!gunOf(world, world.players[me]);
+    controls.slow = view.eye.slow;
     hud.pushes = controls.pushes;
     interact.lead = aim.spot;
     // Weak machines: signs and ears take turns, each every other picture.

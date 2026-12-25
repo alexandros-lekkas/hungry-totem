@@ -22,6 +22,9 @@
 #cross.hold > svg { opacity: 1; }
 #cross.hold > i { opacity: 0 !important; }
 #cross[data-aim=near] > i { width: 14px; height: 14px; margin: -7px; background: none; border: 2.5px solid #fff; opacity: 1; }
+/* Aiming: a fine dot in a ring. Empty, the ring is broken and there is no dot. */
+#cross:is([data-aim=sight], [data-aim=empty]) > i { width: 24px; height: 24px; margin: -12px; border: 2px solid #fff; background: radial-gradient(circle, #fff 0 2px, #0000 2.6px); opacity: 1; }
+#cross[data-aim=empty] > i { border: 2px dashed #ffffffb0; background: none; box-shadow: none; }
 #cross[data-aim=held] > i { width: 12px; height: 12px; margin: -6px; background: var(--gold); opacity: 1; }
 /* Corner ticks close in on someone you can reach. */
 #cross:is([data-aim=hit], [data-aim=claw], [data-aim=struck]) > i { width: 26px; height: 26px; margin: -13px; border-radius: 0; box-shadow: none; opacity: var(--wait, 1);

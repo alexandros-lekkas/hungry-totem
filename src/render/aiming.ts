@@ -2,8 +2,8 @@
  * Would it hit if I let go now? And where to aim at somebody who runs? Only drawn: nothing here moves a coconut or a ball.
  * The flight is that of `launch` in game.ts, as physics.ts lets things fall. He is taken to run on as he runs.
  */
-import { KNEEL, RANGE, WAKES, flight, gunOf } from '../sim/musket';
-import { angleBetween, heightOf, radiusOf } from '../sim/move';
+import { KNEEL, RANGE, SPREAD, WAKES, flight, gunOf } from '../sim/musket';
+import { AIMS, angleBetween, heightOf, radiusOf } from '../sim/move';
 import { clearLine, dist, landHeight } from '../sim/island';
 import type { Player, World } from '../sim/game';
 
@@ -95,6 +95,8 @@ function ball(p: Player, k: Player, yaw: number, pitch: number): boolean {
   if (on <= 0) return false;
   const far = on / max(0.2, dx * dx + dz * dz);
   const [x, y, z] = [from.x + dx * far, from.y + dy * far, from.z + dz * far];
-  if (sqrt((x - k.x) ** 2 + (z - k.z) ** 2) > radiusOf(k) + 0.1 || y < k.y || y > k.y + heightOf(k)) return false;
+  // From the hip only where it cannot miss.
+  const loose = p.grip === AIMS ? 0 : SPREAD * far;
+  if (sqrt((x - k.x) ** 2 + (z - k.z) ** 2) + loose > radiusOf(k) + 0.1 || y < k.y || y > k.y + heightOf(k)) return false;
   return flight(from, { x, y, z }) >= far - radiusOf(k) - 0.2;
 }

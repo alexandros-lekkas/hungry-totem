@@ -8,7 +8,7 @@ import {
   type Item, type Player, type World,
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
-import { PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
+import { AIMS, PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { HIMSELF, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
 import { gunOf } from './musket';
@@ -256,7 +256,7 @@ const comeback = (world: World, p: Player, killer: Player): Partial<Offer> => (w
 /** What the hands could do: hit someone, grab a crate. */
 export function handOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.status !== 'up' || p.hiding >= 0 || p.snared > 0) return undefined;
-  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && gunOf(world, p)?.loaded) {
+  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && p.grip !== AIMS && gunOf(world, p)?.loaded) {
     // Low in front of you, clear of what you aim at.
     const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
     return { key: 'hit', on: { kind: 'self', id: p.id }, at, does: 'ball', lesson: 'musket', text: 'Fire. Everybody hears it' };

@@ -51,6 +51,8 @@ interface Deed {
   word?: string;
   /** Happens when the finger comes off, so it can aim first. */
   aims?: boolean;
+  /** And holds the musket up to the cheek until then. */
+  sights?: boolean;
 }
 
 const EDGE_INK = '#24161a';
@@ -230,10 +232,19 @@ export class Touch {
     for (const [b, deed] of this.pressed) {
       b.classList.remove('down');
       this.hands.lift(deed.key);
+      if (deed.sights) this.lower();
     }
     this.pressed.clear();
     this.drop();
   }
+
+  /** The thumb on Fire holds the gun up while it aims. Off it fires, and the gun stays up until the ball is out. */
+  private lower(after = 0): void {
+    clearTimeout(this.lowers);
+    if (after) this.lowers = setTimeout(() => this.lower(), after);
+    else this.hands.lift('Grab');
+  }
+  private lowers: ReturnType<typeof setTimeout> | undefined;
 
   private drop(): void {
     if (this.gripping) this.hands.lift('KeyQ');
@@ -323,6 +334,7 @@ export class Touch {
       b.classList.remove('down');
       if (deed.aims && meant) this.hands.press(deed.key);
       this.hands.lift(deed.key);
+      if (deed.sights) this.lower(meant ? 550 : 0);
     }
   }
 
@@ -337,7 +349,17 @@ export class Touch {
     b.dataset.finger = String(e.pointerId);
     b.classList.add('down');
     buzz(8);
+    // Jumping takes the gun down, and the shot with it.
+    if (b === this.jump) for (const [other, { sights }] of this.pressed) if (sights) {
+      this.pressed.delete(other);
+      other.classList.remove('down');
+      this.lower();
+    }
     this.pressed.set(b, deed);
+    if (deed.sights) {
+      clearTimeout(this.lowers);
+      this.hands.press('Grab');
+    }
     if (deed.key === 'KeyQ') {
       if (this.gripping) this.drop();
       else {
@@ -408,7 +430,7 @@ export class Touch {
     const carry: Deed | undefined = friend && { key: 'KeyQ', picture: `${icon(friend.does)}<em>${icon(friend.uses!)}</em>`, name: friend.text, tone: 'gold', lesson: friend.lesson, word: friend.text };
     const spare = p.role === 'traitor' && !p.caught ? this.toss : this.trick;
     this.set(this.toss, carry && spare === this.toss ? carry : !up || !mayAct ? undefined
-      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, lesson: 'musket', word: 'Fire' } : undefined
+      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, sights: true, lesson: 'musket', word: 'Fire' } : undefined
       : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true, lesson: 'toss', word: 'Throw' }
       : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true, lesson: 'lob', word: 'Throw' } : undefined);
     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';

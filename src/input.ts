@@ -4,6 +4,8 @@ import { clamp } from './sim/island';
 import { choose, meant, settings, usable } from './settings';
 import { Touch } from './touch';
 
+/** Q let go sooner than this, in ms, was a tap. */
+const TAP = 250;
 /** Gamepad buttons, by the key they stand for. Numbers are the standard layout: 0 is the bottom button, 7 the right trigger. */
 const PAD: [button: number, key: string][] = [
   [0, 'Space'], [1, 'KeyG'], [2, 'KeyE'], [3, 'KeyF'], [4, 'KeyQ'], [6, 'Grab'], [5, 'Click'], [7, 'Click'],
@@ -25,7 +27,15 @@ export class Controls {
   get first(): boolean { return settings.first; }
   set first(on: boolean) { choose('first', on); }
   /** How far the view turns for a move of the mouse, the stick or a finger. 1 is normal. */
-  get sense(): number { return this.touch ? settings.finger : settings.look; }
+  get sense(): number { return (this.touch ? settings.finger : settings.look) * this.slow; }
+  /** Less than 1 while you aim (render/camera.ts). */
+  slow = 1;
+  /** The musket is in your hands: holding on aims it, and letting go throws nothing. */
+  armed = false;
+  /** A short tap on Q keeps it at the cheek, for laptops that ignore the trackpad while a key is down. */
+  private sighted = false;
+  /** When Q went down to aim, or -1: the tap that lowers it does not raise it again. */
+  private raisedAt = -1;
   private lastMove = 0;
   private lastTime = 0;
   private down = new Set<string>();
@@ -66,10 +76,18 @@ export class Controls {
       const key = meant(e);
       if (key === 'KeyV' && !e.repeat) this.setFirst(!this.first);
       if (!e.repeat) this.tap(key);
+      if (key === 'KeyQ' && !e.repeat) {
+        this.raisedAt = this.armed && !this.sighted ? e.timeStamp : -1;
+        this.sighted = false;
+      }
       this.down.add(key);
     });
     addEventListener('keyup', (e) => {
       this.down.delete(meant(e));
+      if (meant(e) === 'KeyQ') {
+        this.sighted = this.active && this.armed && this.raisedAt >= 0 && e.timeStamp - this.raisedAt < TAP;
+        this.raisedAt = -1;
+      }
       // A Mac never says which keys came up while Command was down.
       if (e.code.startsWith('Meta')) this.down.clear();
     });
@@ -338,12 +356,14 @@ export class Controls {
       input.act = (tapped('Click') || tapped('KeyR')) && !this.wheel?.open;
       for (let n = 1; n < 10; n++) if (tapped(`Digit${n}`)) input.emote = n;
       input.emote ||= this.emote;
-      input.grab = on('Grab', 'KeyQ');
+      input.grab = on('Grab', 'KeyQ') || (this.sighted && this.armed);
       input.first = this.first;
     }
+    // The shot itself is still an aimed one. The other button takes over: let go, it lowers the gun as ever.
+    if (!this.active || !this.armed || input.act || on('Grab')) this.sighted = false;
     this.emote = 0;
     // Pausing puts down what you hold, instead of throwing it.
-    if (!this.active && this.holding) input.drop = true;
+    if (!this.active && this.holding && !this.armed) input.drop = true;
     this.holding = input.grab;
     this.taps.clear();
     if (this.twice) this.taps.add('Space');

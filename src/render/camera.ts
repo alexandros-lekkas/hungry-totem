@@ -14,7 +14,7 @@ import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
 import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
-import { canTouch, Pose, RUNS } from '../sim/move';
+import { AIMS, canTouch, Pose, RUNS } from '../sim/move';
 import { DOT } from '../dot';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
@@ -37,6 +37,8 @@ const SKIN = 0.13;
 const FRAMES = 0.24;
 /** Seconds from your own eyes to behind your back, or home again. */
 const SWITCH = 0.34;
+/** Seconds until the camera is at your shoulder when you aim. How much nearer it is then, and how much narrower the view. */
+const [SIGHTS, NEARER, NARROWER] = [0.2, 0.44, 0.32];
 
 const { abs, min, max, sin, cos, hypot, exp, sign } = Math;
 const clamp = (v: number, low: number, high: number) => min(high, max(low, v));
@@ -215,6 +217,12 @@ export class Eye {
   private side = 0;
   private indoors = 0;
   private hunted = 0;
+  /** 1 with the musket at your cheek, and that eased. */
+  private raised = 0;
+  private sight = 0;
+  private drawn = 1;
+  /** How much slower the mouse turns for it, so that the dot crosses the picture as quickly as ever (input.ts). */
+  slow = 1;
   private intent = 0;
   /** A clue you stand before: the camera leans in while you look at it. Set by whoever hangs it there. */
   regard?: Regard;
@@ -437,6 +445,8 @@ export class Eye {
     const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
     this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
     this.back = smooth(this.turn);
+    this.raised = fresh ? 0 : clamp(this.raised + ((p.grip === AIMS ? 1 : -1) * dt) / SIGHTS, 0, 1);
+    this.sight = smooth(this.raised);
     nearby(p.x, p.z);
     brooks = round.brooks.filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
     lockers = round.lockers.filter((h) => abs(h.x - p.x) < 9 && abs(h.z - p.z) < 9)
@@ -487,7 +497,7 @@ export class Eye {
     if (this.still < 1) this.tight = false;
     this.faced = pose.yaw;
     this.nodded = pose.pitch;
-    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors * (1 - FRAME.tall));
+    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors * (1 - FRAME.tall)) * (1 - this.sight);
     // Upright a head this near fills the picture from side to side: in a small room too it looks down over it.
     // Lifted, the camera finds room, comes down, is squeezed again. So with you at rest it may still rise but no longer come down, and stays.
     this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (cramp - this.cramp) * ease(5, dt) * (cramp < this.cramp ? 1 - smooth((this.still - 1) / 0.5) : 1);
@@ -503,8 +513,8 @@ export class Eye {
     this.float = fresh ? 0 : this.float + ((swims ? swell(p.x, p.z, time) : 0) - this.float) * ease(5, dt);
     const base = (p.guise === SUNK ? max(p.y, -1.45) : p.y) + this.float;
     const chest = base + (lying ? 0.35 : big ? 1.7 : 1);
-    // Lower with him at your heels, higher in a room, where you would cover those before you.
-    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted + 0.2 * this.indoors + FRAME.up) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
+    // Lower with him at your heels, higher in a room, where you would cover those before you. Aiming too: a wide hat must not hide him.
+    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted * (1 - this.sight) + 0.18 * this.sight + 0.2 * this.indoors + FRAME.up) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
     const skip = this.around(p, chest);
     // It comes down before the lintel is there.
     const top = this.ceiling(p, chest, want + 0.36, skip, 0.7);
@@ -569,11 +579,11 @@ export class Eye {
     // Within reach of somebody in the open it comes nearer and further out, or his own back would be all that is there.
     this.strike = glide(this.strike, lying || hides ? 0 : smooth((4.4 - at) / 1.6) * (1 - this.indoors), 3.5);
     const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
-    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
+    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted * (1 - this.sight)) * (1 - NEARER * this.sight) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
-    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
+    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent + 0.32 * this.sight);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
     this.away = glide(this.away, this.past, 6);
@@ -599,6 +609,11 @@ export class Eye {
     SHOULDER.set(pivot.x + sx * this.side, pivot.y, pivot.z + sz * this.side);
     const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
+    // Aiming, it goes in and out with the gun, and not at its own pace. Out no further than there is room.
+    const drawn = 1 - NEARER * this.sight, scale = drawn / this.drawn;
+    this.drawn = drawn;
+    if (scale < 1) this.zoom = max(min(this.zoom, open), this.zoom * scale);
+    else if (scale > 1) this.zoom = max(this.zoom, min(this.zoom * scale, open));
     // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
     // Beside the edge of something it has to hurry only when the line to it swings that way: when you turn, or go sideways. As you run straight
     // past a tree nothing comes before it all at once.
@@ -640,7 +655,7 @@ export class Eye {
     // The killer nods to whoever stands before him.
     const [who, high] = prey ? [prey, prey.y + (prey.status === 'down' ? 0.3 : 0.8)] : [p, base + (p.pose === Pose.low ? 0.75 : 1.25)];
     const under = Math.atan2(eye.y - high, max(0.15, (who.x - eye.x) * sin(pose.yaw) + (who.z - eye.z) * cos(pose.yaw)));
-    this.duck = glide(this.duck, (big && !prey) || lying || hides || p.pose === Pose.swim || (this.near && !big) ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, big ? 0.6 : 0.44), this.near && !big ? 2.5 : 7);
+    this.duck = glide(this.duck, (big && !prey) || lying || hides || p.pose === Pose.swim || (this.near && !big) ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, big ? 0.6 : 0.44) * (1 - this.sight), this.near && !big ? 2.5 : 7);
     const low = under - this.tilt - this.bow - this.duck;
     // Where not even that helps it is better not there at all for a moment.
     this.capped = !big && !lying && !hides && p.pose !== Pose.swim && low > this.camera.fov * (this.capped ? 0.0086 : 0.0095);
@@ -1532,7 +1547,9 @@ export class Eye {
     this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
     // Upright phones show little to the sides, so they get more above and below.
     this.snug += (smooth((2.4 - this.off) / 1.1) * this.indoors - this.snug) * ease(3, dt);
-    const fov = min(FRAME.tall ? 106 : 100, (cam.aspect < 1 ? settings.fov + 6 + (FRAME.wide + 10 * FRAME.tall * this.snug) * back * (1 - smooth(this.square)) * (1 - this.peep) + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
+    const wide = min(FRAME.tall ? 106 : 100, (cam.aspect < 1 ? settings.fov + 6 + (FRAME.wide + 10 * FRAME.tall * this.snug) * back * (1 - smooth(this.square)) * (1 - this.peep) + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
+    const fov = wide * (1 - NARROWER * this.sight);
+    this.slow = Math.tan((fov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360);
     if (abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

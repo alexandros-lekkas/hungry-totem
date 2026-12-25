@@ -60,6 +60,38 @@ describe('keys and mouse', () => {
     expect(c.read().jump).toBe(true);
     expect(c.read().jump).toBe(false);
   });
+  it('a short tap on Q keeps the musket up until the next tap, the shot, the other button or a pause, and holding stays holding', async () => {
+    const { c } = await start();
+    const press = (ms: number) => { key('keydown', 'KeyQ'); const down = c.read().grab; now += ms; key('keyup', 'KeyQ'); return [down, c.read().grab, c.read().grab]; };
+    // Without a musket Q grabs as ever.
+    expect(press(100)).toEqual([true, false, false]);
+    c.armed = true;
+    expect(press(400)).toEqual([true, false, false]);
+    expect(press(100)).toEqual([true, true, true]);
+    expect(press(100)).toEqual([true, false, false]);
+    // The read that fires still aims.
+    press(100);
+    fire('mousedown', { button: 0 });
+    expect(c.read()).toMatchObject({ act: true, grab: true });
+    fire('mouseup', { button: 0, buttons: 0 });
+    expect(c.read().grab).toBe(false);
+    press(100);
+    fire('mousedown', { button: 2 });
+    expect(c.read().grab).toBe(true);
+    fire('mouseup', { button: 2, buttons: 0 });
+    expect(c.read().grab).toBe(false);
+    // Out of the hands, and a pause: neither comes back by itself, and a pause drops nothing.
+    press(100);
+    c.armed = false;
+    expect(c.read().grab).toBe(false);
+    c.armed = true;
+    expect(c.read().grab).toBe(false);
+    press(100);
+    doc.exitPointerLock();
+    expect(c.read()).toMatchObject({ grab: false, drop: false });
+    await c.lock();
+    expect(c.read().grab).toBe(false);
+  });
   it('sees both presses of a double tap that is quicker than a tick', async () => {
     const { c } = await start();
     key('keydown', 'Space');

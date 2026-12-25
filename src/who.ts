@@ -4,7 +4,7 @@
  */
 import { act } from './acts';
 import type { KillerLook, Role } from './sim/game';
-import { capOf, type Deed } from './settings';
+import { capOf, capsOf, type Deed } from './settings';
 import { icon as sign } from './ui';
 
 export type Who = 'survivor' | 'traitor' | KillerLook;
@@ -16,6 +16,8 @@ export const titleOf = (who: string): string => TITLE[who as Who] ?? 'Killer';
 
 /** The key as it is now. The mouse and its buttons are drawn by ui.ts. */
 export const capFor = (key: Deed): string => `<kbd>${capOf(key, sign)}</kbd>`;
+/** With the second key, for whoever has no right button to hold. */
+export const capsFor = (key: Deed): string => capsOf(key, sign).map((cap) => `<kbd>${cap}</kbd>`).join('');
 
 interface Can { picture: string; badge?: string; word: string; key?: Deed }
 const HIT: Can = { key: 'Click', picture: 'swipe', word: 'Hit' };

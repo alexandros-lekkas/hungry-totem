@@ -1,6 +1,6 @@
 /** The musket in people's hands, and what comes out of it: sparks, a fat flash and white smoke that hangs there. */
 import * as THREE from 'three';
-import { FUSE, KICKED } from '../sim/move';
+import { AIMS, FUSE, KICKED } from '../sim/move';
 import { RANGE, gunOf, isGun } from '../sim/musket';
 import { dist, landHeight } from '../sim/island';
 import type { GameEvent, Player, World } from '../sim/game';
@@ -54,9 +54,12 @@ type Way = { at: readonly [number, number, number]; long: number; turn: readonly
 /** Through your own eyes: low on the right, up to the cheek while the fuse burns, on end while you load. */
 export const GUN_WAY: Way = { at: [0.5, -0.5, 0.62], long: 1.02, turn: [0.0, Math.PI + 0.13, 0.04], heavy: 0.55 };
 let raised = 0;
+/** Aimed it lies in the middle: one looks along it, and the muzzle ends just under the dot, clear of whoever stands there. */
+let sighted = 0;
 let stood = 0;
 export function gunWay(p: Player, dt: number): Way {
-  raised += ((p.fuse > 0 || p.fuse < -KICKED * 0.5 ? 1 : 0) - raised) * (1 - exp(-20 * dt));
+  sighted += ((p.grip === AIMS ? 1 : 0) - sighted) * (1 - exp(-16 * dt));
+  raised += ((p.grip === AIMS || p.fuse > 0 || p.fuse < -KICKED * 0.5 ? 1 : 0) - raised) * (1 - exp(-20 * dt));
   stood += ((p.ram > 0.25 ? 1 : 0) - stood) * (1 - exp(-9 * dt));
   const kick = kicked(p);
   const push = plunge(p.ram) * stood;
@@ -64,8 +67,8 @@ export function gunWay(p: Player, dt: number): Way {
   const [pitch, yaw, roll] = GUN_WAY.turn;
   return {
     ...GUN_WAY,
-    at: [x - 0.2 * raised - 0.12 * stood, y + 0.12 * raised + 0.13 * kick - 0.32 * stood - 0.08 * push, z - 0.24 * kick + 0.22 * stood],
-    turn: [pitch - 0.5 * kick - 1.05 * stood, yaw - 0.08 * raised + 0.35 * stood, roll - 0.04 * raised + 0.5 * stood],
+    at: [x - 0.2 * raised - 0.28 * sighted - 0.12 * stood, y + 0.12 * raised - 0.05 * sighted + 0.13 * kick - 0.32 * stood - 0.08 * push, z + 0.1 * sighted - 0.24 * kick + 0.22 * stood],
+    turn: [pitch - 0.05 * sighted - 0.5 * kick - 1.05 * stood, yaw - 0.08 * raised - 0.05 * sighted + 0.35 * stood, roll - 0.04 * raised + 0.5 * stood],
   };
 }
 /** What the shot does to your view: back, up and a little to the side. */

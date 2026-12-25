@@ -8,7 +8,7 @@ import { masked } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
 import { Stride, absent, mayStrike, STRIKE } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
-import { light } from '../sim/musket';
+import { light, raise } from '../sim/musket';
 import type { Chapter, ChapterCard } from '../sim/school/chapter';
 import { ride } from '../sim/shoulder';
 import type { Tape } from '../reel/tape';
@@ -644,6 +644,7 @@ export class GuestSession implements Session {
     if (self.snared > 0) self.stun = Math.max(self.stun, Math.min(self.snared, 0.15));
     const input = unpackInput(keys);
     movePlayer(self, input, TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
+    raise(this.newest, self, input);
     light(this.newest, self, input);
     this.stride.step(this.newest, self, input.act, keys[0]);
     // What others do to me, as far as I can see them: pulling me along, or being in the way. They themselves stay where they are.

@@ -1,6 +1,6 @@
 /** How people stand with a musket: carried, aimed, loaded, and what a shot does to whoever it hits. No models here. */
 import * as THREE from 'three';
-import { KICKED } from '../sim/move';
+import { AIMS, KICKED } from '../sim/move';
 import { KNEEL } from '../sim/musket';
 import type { Player } from '../sim/game';
 import { C, step } from './motion';
@@ -30,11 +30,13 @@ interface Arms {
   hand(s: number, x: number, y: number, z: number): void;
   handTo(s: number, x: number, y: number, z: number): void;
 }
+/** Up at the cheek: aimed, burning, or just gone off. */
+export const atCheek = (p: { fuse: number; grip: number }) => p.grip === AIMS || p.fuse > 0 || p.fuse < -KICKED * 0.35;
 /** What the arms do with it: aimed, rammed, across the chest, or over the shoulder on the run. Returns its name. */
 export function gunArms(m: Arms, p: Player, n: number, run: number, time: number, bob: number): string {
   const { want: w } = m;
   const kick = kicked(p);
-  if (p.fuse > 0 || p.fuse < -KICKED * 0.35) {
+  if (atCheek(p)) {
     // Cheek on the wood, left shoulder first, one foot behind.
     const [up, flat] = [-sin(p.tilt), cos(p.tilt)];
     const shake = p.fuse > 0 ? 0.004 * sin(time * 47) : 0;

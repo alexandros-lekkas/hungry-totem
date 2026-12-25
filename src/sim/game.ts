@@ -8,14 +8,14 @@ import {
   type Vec2,
 } from './island';
 import type { Show } from './show';
-import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
+import { AIMS, PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
 import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
-import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
+import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
@@ -621,6 +621,9 @@ export class Game {
     const { fuse } = p;
     movePlayer(p, input, TICK, this.world.bloodMoon, this.frozen(p));
     if (fuse > 0 && p.fuse < 0) this.shoot(p, input);
+    raise(this.world, p, input);
+    // Whoever loses it while aiming does not grab the next best thing with the same hand.
+    if (p.grip === AIMS) this.spent.add(p.id);
     if (p.fuse) p.tilt = input.pitch;
     if (falling < -5 && p.vy > 8) this.sound('bounce', p);
     // A long drop knows no mercy.

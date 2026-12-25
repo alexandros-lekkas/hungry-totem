@@ -14,7 +14,7 @@ import {
 import { type Deed } from './settings';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
-import { canRow, capFor, firstTime, met, titleOf, whoIs, type Who } from './who';
+import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Taken } from './taken';
 import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
@@ -26,7 +26,7 @@ import { did, knows } from './known';
 import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
-import { Pose, angleBetween, reach } from './sim/move';
+import { AIMS, Pose, angleBetween, reach } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
 import { omens } from './omen';
@@ -67,7 +67,7 @@ const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghos
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'lamp', 'moon'] as const;
+const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'aim', 'lamp', 'moon'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -688,8 +688,9 @@ export class Hud {
       cross.lastElementChild!.innerHTML = middle;
     }
     const target = free && (this.sure || inFront(faces, p));
+    const aims = p.grip === AIMS ? (gunOf(world, p)?.loaded ? 'sight' : 'empty') : '';
     const near = free && !!$('prompt').firstElementChild;
-    mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '');
+    mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : aims || (p.grip >= 0 ? 'held' : near ? 'near' : ''));
     cross.classList.toggle('off', !free && share <= 0);
     cross.style.setProperty('--wait', p.role === 'killer' && p.cooldown > 0 ? '0.35' : '1');
     void dt;
@@ -796,7 +797,8 @@ export class Hud {
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
       const gun = p.role === 'killer' ? undefined : gunOf(world, p);
       if (gun?.loaded && this.hinted === 'load') this.done('load');
-      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
+      if (p.grip === AIMS) this.done('aim');
+      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : gun?.loaded && !this.touch && need('aim') ? 'aim' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
         : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
       const sign = !!$('prompt').firstElementChild || signs();
@@ -819,6 +821,7 @@ export class Hud {
           throw: `${capFor('Click')}${pic('toss')}<b>Throw</b>`,
           heavy: `${pic('people')}<b>Together</b>`,
           load: `${pic('musket')}<b>Stand still</b>`,
+          aim: `${capsFor('Grab')}${pic('musket')}<b>Aim</b>`,
           lamp: `${capFor('KeyL')}${pic('lantern')}<b>Light</b>`,
         }[which];
       }
