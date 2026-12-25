@@ -11,7 +11,7 @@ const { readFileSync, readdirSync } = await import(/* @vite-ignore */ node);
 const files = (readdirSync('src', { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')).map((name) => ({ name, text: String(readFileSync(`src/${name}`, 'utf8')) }));
 const hud = files.find((f) => f.name === 'hud.ts')!.text;
 /** What each call shows at the edge of the killer's screen. */
-const calls = [...hud.match(/const CALLS: Record<PingWhy, string> = \{([^}]*)\}/)![1].matchAll(/\w+: '([^']+)'/g)].map((m) => m[1]);
+const calls = [...hud.match(/const CALLS: Record<Exclude<PingWhy, 'reveal' \| 'cough'>, string> = \{([^}]*)\}/)![1].matchAll(/\w+: '([^']+)'/g)].map((m) => m[1]);
 /** Names that come out of a list: which ones there are. */
 const LISTS: Record<string, string[]> = {
   'CALLS[q.why]': calls,
@@ -23,7 +23,8 @@ const literal = (said: string) => said.match(/^'([^']*)'$/)?.[1];
 
 it('every call has a picture of its own, and no word', () => {
   const why = files.find((f) => f.name === 'sim/game.ts')!.text.match(/type PingWhy = ([^;]*);/)![1].split('|').length;
-  expect(calls.length).toBe(why);
+  // All but whom he senses or hears cough: that is a heartbeat, not a sign.
+  expect(calls.length).toBe(why - 2);
   expect(calls.filter((n) => actAt(n) < 0 && !hasIcon(n))).toEqual([]);
   for (const n of calls) expect(pic(n), n).not.toMatch(/undefined|NaN/);
 });

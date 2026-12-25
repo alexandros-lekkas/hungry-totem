@@ -28,6 +28,7 @@ import { fade } from './fade';
 import { did, knows } from './known';
 import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
+import { beating } from './sense';
 import { safe } from './safe';
 import { AIMS, RUNS, Pose, angleBetween, reach, tooHigh } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
@@ -70,8 +71,8 @@ const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
 
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
-/** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
-const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', air: 'balloon', radio: 'radio', flare: 'flame', cough: 'noise', blast: 'spark', horn: 'horn' };
+/** What calls from there. Whom he only senses has no sign: a heart beats there (sense.ts). */
+const CALLS: Record<Exclude<PingWhy, 'reveal' | 'cough'>, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', air: 'balloon', radio: 'radio', flare: 'flame', blast: 'spark', horn: 'horn' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
@@ -93,8 +94,6 @@ export class Hud {
   private island?: HTMLCanvasElement;
   private painter?: ReturnType<typeof paintIsland>;
   private pings: { n: number; x: number; z: number; until: number; why: PingWhy }[] = [];
-  /** The first place of this match that the totem told: there it shows whose eye that is. */
-  private firstEye = 0;
   private marks = new Map<string, HTMLElement>();
   /** Where the totem spat him out, since when, and when he can be back here at the earliest. */
   private spat?: Vec2 & { y: number; since: number; until: number };
@@ -238,7 +237,6 @@ export class Hud {
     this.killer = killer;
     this.name = me.name;
     this.pings = [];
-    this.firstEye = 0;
     this.tipLast = this.ghostFrom = this.wait = 0;
     this.left = 1;
     this.taught = this.hunts = false;
@@ -303,7 +301,6 @@ export class Hud {
       // The same noise from the same place is one mark that lasts longer.
       this.pings = this.pings.filter((q) => q.why !== e.why || (e.why !== 'boat' && dist(q, e) > 15));
       this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
-      if (e.why === 'reveal') this.firstEye ||= this.rung;
     }
     return false;
   }
@@ -910,7 +907,10 @@ export class Hud {
           const i = world.items[id];
           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
         }
-      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: pic(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
+      } else for (const q of this.pings.toReversed()) {
+        if (q.why !== 'reveal' && q.why !== 'cough') { if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: pic(CALLS[q.why]) }); }
+        else if (q.why === 'cough' || q === this.pings.findLast((o) => o.why === 'reveal')) list.push({ id: `heart${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 1.1, z: q.z, kind: 'heart', html: '', left: Math.min(1, q.until - time) });
+      }
     }
     // Over the locked house the map's own sign, for both sides alike, and only where one looks at it.
     if (world.vaults && world.phase === 'play' && this.see && p.status === 'up') for (const [i, l] of lockSigns(world).entries()) {
@@ -941,6 +941,16 @@ export class Hud {
         this.marks.set(m.id, el);
       }
       const { x, y, behind } = this.see!(m.x, m.y, m.z);
+      if (m.kind === 'heart') {
+        // No sign, so it takes no room from one, and lies under them all.
+        const at = beating(x, y, behind, innerWidth, innerHeight, dist(m, p));
+        el.classList.toggle('off', !at.aside && chased);
+        el.classList.toggle('aside', at.aside);
+        el.style.transform = `translate(${at.x}px, ${at.y}px)`;
+        el.style.setProperty('--wide', `${at.wide}px`);
+        el.style.setProperty('--left', `${m.left}`);
+        continue;
+      }
       const [w, h] = [innerWidth / 2, innerHeight / 2];
       const aim = dotY() - h;
       let [dx, dy] = [x - w, y - h];

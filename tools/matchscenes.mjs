@@ -107,7 +107,7 @@ export const stage = () => {
 /** In the page: every sign on the match screen, what covers what, what is said twice, and how much hangs in the middle. */
 export const lookMatch = () => {
   const NAMES = { '.slot': 'part', '.face': 'friend', '#map': 'map', '#here': 'place', '#redmoon': 'moon', '#state > *, #state .seats': 'state', '#news': 'news', '#tip': 'talk', '#hearts i': 'heart', '#bag img': 'food', '#trick > div': 'trick', '#stamina': 'breath', '#hint': 'hint',
-    '#marks .mark > div': 'mark', '#marks .mark > small': 'metres', '#signs .cue > div': 'sign', '#signs .cue kbd': 'key', '#signs .cue em': 'badge', '#signs .cue u': 'lack', '#signs .cue p > *': 'more', '#cross.hold > svg': 'helped', '#prowl .prey > div': 'cut', '#prowl .tell > div': 'tell',
+    '#marks .mark:not(.heart) > div': 'mark', '#marks .mark > small': 'metres', '#signs .cue > div': 'sign', '#signs .cue kbd': 'key', '#signs .cue em': 'badge', '#signs .cue u': 'lack', '#signs .cue p > *': 'more', '#cross.hold > svg': 'helped', '#prowl .prey > div': 'cut', '#prowl .tell > div': 'tell',
     '#thumbs button': 'button', '#thumbs .stick': 'stick', '#night .thing > div': 'lesson', '#night .offer button': 'offer', '#bargain button': 'card', '#bargain .owes': 'owes', '#night .skip': 'skip', '#mic': 'mic', '#awaited': 'awaited', '#emotes button': 'emote', '#speaking > i': 'speaks', '#tags > *': 'name', '#react:not(.wait) > div': 'my face', '#prowl > .hush[data-word="true"]': 'hush', '#hud .how > svg': 'finger', '#night .late': 'late' };
   const seen = (e) => {
     if (!e.checkVisibility({ visibilityProperty: true })) return false;
