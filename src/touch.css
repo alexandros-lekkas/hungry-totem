@@ -40,13 +40,20 @@
 @media (prefers-reduced-motion: reduce) { #thumbs .jump.sure { animation: none; } }
 #thumbs :is(.toss, .jump).sure { --up: url(./touch-art/red.svg); --down: url(./touch-art/red-down.svg); opacity: 1; scale: 1.12; }
 #thumbs .toss.food, #thumbs .trick { --fill: 0.56; }
+/* Over the big one: the thumb goes on from here to look around. */
+#thumbs .sprint { --s: calc(68 * var(--u)); --ring: var(--ui-lamp); right: calc(var(--r) + 8 * var(--u)); bottom: calc(var(--b) + 114 * var(--u)); }
+#thumbs .sprint.on { --up: var(--down); color: var(--ui-lamp); opacity: 1; }
+/* Round it runs what breath is left, or how much is back before he can run again. */
+#thumbs .sprint:is(.on, .spent)::before { content: ''; position: absolute; inset: -5px -5px 1px; border-radius: 50%; background: conic-gradient(var(--ring) var(--full, 100%), #24161a 0); mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+#thumbs .sprint.spent { --ring: var(--ui-blood); }
+#thumbs .sprint.spent > span { opacity: 0.35; }
 /* Never there together, so they share a place. */
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }
 
 #thumbs :is(.trick, .toss)[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
 #thumbs .trick[data-tone=dark] { --up: url(./touch-art/violet.svg); --down: url(./touch-art/violet-down.svg); opacity: 1; }
-/* His other button is there too: carrying goes above the big one. */
-#thumbs:has(.trick:not([hidden])) .toss[data-key=KeyQ] { right: calc(var(--r) + 14 * var(--u)); bottom: calc(var(--b) + 142 * var(--u)); }
+/* His other button is there too: carrying goes above that one. */
+#thumbs:has(.trick:not([hidden])) .toss[data-key=KeyQ] { right: calc(var(--r) + 92 * var(--u)); bottom: calc(var(--b) + 160 * var(--u)); }
 /* Somebody is in reach of his claws: they stand alone. */
 #thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.3; }
 #thumbs :is(.trick, .toss) em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
@@ -61,11 +68,15 @@
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
 #thumbs .lamp { top: calc(var(--t) + 50px); }
 #thumbs .lamp.on { color: #ffd772; }
-/* The microphone stands over the big button, which is larger for a ghost. */
-.fingers.playing #mic { top: auto; right: var(--r); bottom: calc(var(--b) + 122 * var(--u)); }
+/* The microphone stands over the run button, and over the big one of a ghost. */
+.fingers.playing #mic { top: auto; right: var(--r); bottom: calc(var(--b) + 190 * var(--u)); }
 .fingers.playing:has(#hud[data-state=ghost]) #mic { bottom: calc(var(--b) + 154 * var(--u)); }
 /* On its side the totem's cards need that place: beside pause meanwhile. */
 @media (orientation: landscape) { .fingers.playing:has(#bargain .offer:not([hidden])) #mic { bottom: auto; top: var(--t); right: calc(var(--r) + 56px); } }
+/* No room there under the map: left of the small buttons. */
+@media (orientation: landscape) and (max-height: 379px) { .fingers.playing:has(#hud) #mic { top: var(--t); right: calc(var(--r) + 166px); bottom: auto; } }
+/* Upright "Leave the boat." goes right across there. It is gone again as soon as he leaves. */
+@media (orientation: portrait) { .fingers.playing:has(#prowl > .tell .cross) #mic { visibility: hidden; } }
 @media (orientation: portrait) {
   /* Held with one hand under it, a thumb rests a little higher. */
   #thumbs, #mic { --b: max(34px, calc(env(safe-area-inset-bottom) + 14px)); }
@@ -79,7 +90,7 @@
 /* A small phone on its side has no room to spare. */
 @media (orientation: landscape) and (max-height: 339px) {
   #thumbs, #mic { --u: 0.86px; }
-  .fingers.playing #mic { width: 44px; height: 44px; bottom: calc(var(--b) + 100px); }
+  .fingers.playing #mic { width: 44px; height: 44px; }
   .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
 }
 
@@ -88,13 +99,12 @@
 #thumbs .stick.on { opacity: 1; }
 #thumbs .stick::before { content: ''; position: absolute; inset: calc(-62px * var(--k, 1)); border-radius: 50%; background: radial-gradient(closest-side, #24161a2e 55%, #24161a80 90%, #24161ab0); }
 /* The rim is your breath: it empties while you run. */
-#thumbs .stick::after { content: ''; position: absolute; inset: calc(-60px * var(--k, 1)); border-radius: 50%; background: conic-gradient(var(--rim, #ffe9c49c) var(--left, 100%), #ffe9c42e 0); mask: radial-gradient(closest-side, transparent calc(100% - var(--thick, 4px)), #000 calc(100% - var(--thick, 4px) + 1px)); }
+#thumbs .stick::after { content: ''; position: absolute; inset: calc(-60px * var(--k, 1)); border-radius: 50%; background: conic-gradient(transparent 32.5%, var(--third, transparent) 0 35.5%, transparent 0), conic-gradient(var(--rim, #ffe9c49c) var(--left, 100%), #ffe9c42e 0); mask: radial-gradient(closest-side, transparent calc(100% - var(--thick, 4px)), #000 calc(100% - var(--thick, 4px) + 1px)); }
 #thumbs .stick > i { position: absolute; z-index: 1; inset: calc(-31px * var(--k, 1)); background: url(./ui/peg.svg) center / contain no-repeat; transform: translate(var(--x), var(--y)); }
-#thumbs .stick > b { position: absolute; left: -12px; top: calc(-62px * var(--k, 1) - 26px); width: 24px; height: 24px; transform: rotate(-90deg); opacity: 0.85; filter: drop-shadow(-1px 0 0 var(--ui-edge)) drop-shadow(1px 0 0 var(--ui-edge)); }
 #thumbs .stick.run { --rim: var(--ui-lamp); --thick: 7px; }
-#thumbs .stick.run > b { opacity: 0; }
 #thumbs .stick.tired { --rim: var(--ui-blood); --thick: 7px; }
-#thumbs .stick.tired > b { opacity: 0.2; }
+/* Out of breath: from this mark on he can run again (WIND in move.ts). */
+#thumbs .stick.spent { --third: var(--ui-lamp); --thick: 10px; }
 /* So the bar for it is not needed here. Up a tree there is no stick, and the bar is the bough. */
 .fingers #hud #stamina:not(.bough) { display: none; }
 

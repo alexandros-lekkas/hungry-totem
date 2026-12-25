@@ -47,7 +47,7 @@ export class FirstChapter extends Chapter {
     const lamp = () => (me.lantern ? undefined : spots.lamp);
     return [
       { id: 'walk', say: 'Psst. Over here.', help: 'The big stone head. Over here.', lamp, begin: () => this.guide(spots.first), done: () => dist(me, spots.first) < 3.6, sign: () => ({ at: up(spots.first, 1.5), picture: 'walk' }) },
-      { id: 'run', say: 'Now run.', help: 'Hold it while you walk.', finger: 'Push the stick all the way.', lamp, begin: () => this.guide(spots.second), done: () => this.sprinted > 0.8, sign: () => ({ at: up(spots.second, 1.5), picture: 'run' }) },
+      { id: 'run', say: 'Now run.', help: 'Hold it while you walk.', finger: 'Tap the runner. Then the stick.', lamp, begin: () => this.guide(spots.second), done: () => this.sprinted > 0.8, sign: () => ({ at: up(spots.second, 1.5), picture: 'run' }) },
       { id: 'lantern', say: 'Take the lantern. Its owner is finished with it.', help: 'The lantern. Beside me.', lamp, done: () => me.lantern, sign: () => ({ at: up(spots.lamp, 1), picture: 'lantern', key: 'KeyE', badge: 'take', reach: REACH }) },
       { id: 'part', say: 'That fell off your boat. I may have pushed.', help: 'It shines. Pick it up.', begin: () => this.guide(clear(-6, 2.5)), done: () => part.holder !== ON_GROUND, sign: mend },
       { id: 'boat', say: 'Put it back on the boat. It is your only way off.', help: 'End of the pier. Your boat.', begin: () => this.guide(spots.helm), done: () => part.holder === IN_BOAT, sign: mend },

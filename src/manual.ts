@@ -75,7 +75,7 @@ function thumbs(killer: boolean): HTMLElement {
   stick.className = 'stick';
   stick.hidden = false;
   stick.removeAttribute('style');
-  stick.insertAdjacentHTML('beforeend', '<strong>Walk</strong><strong class="far">Run</strong>');
+  stick.insertAdjacentHTML('beforeend', '<strong>Walk</strong>');
   const does = doesOf(killer);
   const put = (name: string, { picture, word }: Does, tone = 'plain') => {
     const b = box.querySelector<HTMLElement>(`.${name}`)!;
@@ -87,6 +87,7 @@ function thumbs(killer: boolean): HTMLElement {
   };
   put('act', killer ? does.Click : TURNS[0], killer ? 'red' : 'gold');
   put('jump', does.Space);
+  put('sprint', does.ShiftLeft);
   if (killer) put('trick', does.KeyF);
   else put('toss', does.KeyF);
   box.querySelector<HTMLElement>(killer ? '.toss' : '.trick')!.remove();

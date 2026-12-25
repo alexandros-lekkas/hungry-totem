@@ -608,6 +608,7 @@ export class Hud {
     const bar = $('stamina');
     bar.classList.toggle('used', alive && this.winded > 0);
     bar.classList.toggle('tired', p.tired || breath < 0.25);
+    bar.classList.toggle('spent', p.tired && p.hiding < 0);
     bar.classList.toggle('bough', !!perchOf(p.hiding));
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${breath})`;
     // Why it goes no faster: what is in my arms, or no breath left.

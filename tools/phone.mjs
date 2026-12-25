@@ -66,15 +66,18 @@ async function phone(name, width, height, path = '') {
 }
 const playing = (p) => p.waitForFunction(() => window.game().session?.world.phase === 'play' && window.game().view.ready, null, { timeout: 90000 });
 
-/** The left thumb walks and runs, the right one looks, both at once. */
+/** The left thumb walks, the right one starts a run and looks, both at once. */
 async function thumbs(who, t) {
   const at = [150, 280];
   const a = await t.me();
   await t.touch('touchStart', [...at, 1]); await t.touch('touchMove', [at[0], at[1] - 26, 1]); await t.wait(900);
   const half = await t.me();
-  await t.touch('touchMove', [at[0], at[1] - 70, 1]); await t.wait(900);
+  await t.touch('touchMove', [at[0], at[1] - 70, 1]);
+  const run = await t.p.evaluate(() => { const r = document.querySelector('#thumbs .sprint').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, 2]; });
+  await t.touch('touchStart', [at[0], at[1] - 70, 1], run); await t.wait(80);
+  await t.touch('touchEnd', run); await t.wait(900);
   const full = await t.me();
-  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, and pushed further it runs`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s`);
+  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, and after a tap on Run he runs`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s`);
   await t.touch('touchStart', [at[0], at[1] - 70, 1], [560, 150, 2]);
   for (let x = 540; x >= 440; x -= 20) { await t.touch('touchMove', [at[0], at[1] - 70, 1], [x, 150, 2]); await t.wait(30); }
   const turned = await t.me();

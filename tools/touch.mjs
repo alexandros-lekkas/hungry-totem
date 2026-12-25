@@ -101,7 +101,8 @@ async function open(phone, role) {
   const finger = {
     async down(id, x, y) { points.set(id, [x, y]); await send('touchStart'); },
     async move(id, x, y) { points.set(id, [x, y]); await send('touchMove'); },
-    async up(id) { points.delete(id); await send('touchEnd'); },
+    /** Chrome wants to know which finger comes off, not which ones stay. */
+    async up(id) { const [x, y] = points.get(id); points.delete(id); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, x, y }] }); },
   };
   return { context, page, finger, width, height, safe: { top, right, bottom, left } };
 }
@@ -145,9 +146,12 @@ async function check(phone) {
   await wait(700);
   const slow = await me();
   await finger.move(1, sx, sy - 60);
+  await finger.down(4, ...(await middle(page, '#thumbs .sprint')));
+  await wait(80);
+  await finger.up(4);
   await wait(700);
   const fast = await me();
-  say(slow.speed > 1 && slow.speed < 4.2 && fast.speed > 5.5, `${phone}: half stick ${slow.speed.toFixed(1)} m/s, full stick ${fast.speed.toFixed(1)} m/s`);
+  say(slow.speed > 1 && slow.speed < 4.2 && fast.speed > 5.5, `${phone}: half stick ${slow.speed.toFixed(1)} m/s, after a tap on Run ${fast.speed.toFixed(1)} m/s`);
   await finger.down(2, width * 0.75, height * 0.35);
   for (let i = 1; i <= 10; i++) { await finger.move(2, width * 0.75 - i * 8, height * 0.35); await wait(16); }
   const turned = await me();

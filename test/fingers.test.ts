@@ -19,6 +19,10 @@ class El {
   set innerHTML(_: string) { this.firstElementChild = new El(); }
   append(...e: El[]) { this.kids.push(...e); }
   removeAttribute() {}
+  setAttribute() {}
+  toggleAttribute() {}
+  querySelector() { return null; }
+  appendChild(e: El) { this.kids.push(e); return e; }
   contains(e: unknown) { return e === this; }
   addEventListener(name: string, run: Run) { (this.on[name] ??= []).push(run); }
   fire(name: string, e: Record<string, unknown> = {}) { this.on[name]?.forEach((run) => run({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0, timeStamp: 0, ...e })); }
@@ -69,13 +73,17 @@ async function start() {
   const touch = new Touch(canvas as never, hands as never);
   touch.start();
   await settle();
-  return { touch, stop: box.kids[0].kids.find((b) => b.className === 'stop')! };
+  const run = box.kids[0].kids.find((b) => b.className === 'sprint')!;
+  const down = () => run.fire('pointerdown', { pointerId: 2, clientX: 800, clientY: 230 });
+  const off = () => page.fire('pointerup', { pointerId: 2 });
+  return { touch, run, down, off, tap: () => { down(); off(); }, stop: box.kids[0].kids.find((b) => b.className === 'stop')! };
 }
 
 it('runs on when the bar at the side goes, and lets go when the phone is turned', async () => {
-  const { touch } = await start();
+  const { touch, tap } = await start();
   canvas.fire('pointerdown', { clientX: 190, clientY: 280 });
   page.fire('pointermove', { clientX: 190, clientY: 210 });
+  tap();
   expect(touch.stick.run).toBe(true);
   Object.assign(globalThis, { innerWidth: 915, innerHeight: 412 });
   page.fire('resize');
@@ -136,4 +144,68 @@ it('takes a second finger for a press, which gets no click, and never counts one
   expect(n).toBe(1);
   b.onclick!();
   expect(n).toBe(2);
+});
+
+/** The left thumb pushes the stick as far as it goes. */
+const pushes = () => {
+  canvas.fire('pointerdown', { clientX: 190, clientY: 280 });
+  page.fire('pointermove', { clientX: 190, clientY: 210 });
+};
+
+it('only walks with the stick, runs while the button is held, and looks around with the same thumb', async () => {
+  let now = 0;
+  vi.stubGlobal('performance', { now: () => now });
+  const { touch, down, off } = await start();
+  pushes();
+  expect(touch.stick).toEqual({ x: 0, y: -1, run: false });
+  down();
+  expect(touch.stick.run).toBe(true);
+  page.fire('pointermove', { pointerId: 2, clientX: 780, clientY: 230, timeStamp: 16 });
+  page.fire('pointermove', { pointerId: 2, clientX: 740, clientY: 230, timeStamp: 32 });
+  expect(hands.yaw).toBeGreaterThan(0.1);
+  now = 900;
+  off();
+  expect(touch.stick).toEqual({ x: 0, y: -1, run: false });
+  // Not quite at the rim he still runs at full speed.
+  page.fire('pointermove', { clientX: 190, clientY: 252 });
+  expect(touch.stick.y).toBeGreaterThan(-0.9);
+  down();
+  expect(touch.stick.y).toBe(-1);
+});
+
+it('runs on after a tap, until the next tap or until the stick is let go', async () => {
+  const { touch, tap } = await start();
+  pushes();
+  tap();
+  expect(touch.stick.run).toBe(true);
+  tap();
+  expect(touch.stick.run).toBe(false);
+  tap();
+  page.fire('pointerup');
+  pushes();
+  expect(touch.stick.run).toBe(false);
+});
+
+it('out of breath it stops running, and only a new press after a third runs again', async () => {
+  const { Game } = await import('../src/sim/game');
+  const { people } = await import('./play');
+  const { world } = new Game(people(5), 3, 7);
+  Object.assign(world, { phase: 'play' });
+  const me = world.players.findIndex((p) => p.role === 'survivor');
+  const breath = (stamina: number, tired: boolean) => { Object.assign(world.players[me], { stamina, tired, status: 'up' }); touch.update(world, me); };
+  const { touch, tap, down, run } = await start();
+  breath(60, false);
+  expect(run.hidden).toBe(false);
+  pushes();
+  down();
+  expect(touch.stick.run).toBe(true);
+  breath(0, true);
+  expect(touch.stick.run).toBe(false);
+  page.fire('pointerup', { pointerId: 2 });
+  tap();
+  expect(touch.stick.run).toBe(false);
+  breath(40, false);
+  expect(touch.stick.run).toBe(false);
+  tap();
+  expect(touch.stick.run).toBe(true);
 });

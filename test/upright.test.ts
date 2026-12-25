@@ -71,10 +71,12 @@ function screen(w: number, h: number, top: number, bottom: number) {
     const s = get(`#thumbs .${n}`, '--s');
     boxes[n] = box(w - get(`#thumbs .${n}`, 'right') - s, get(`#thumbs .${n}`, 'top'), s, s);
   }
-  for (const n of ['act', 'jump', 'toss', 'trick']) {
+  for (const n of ['act', 'jump', 'toss', 'trick', 'sprint']) {
     const s = get(`#thumbs .${n}`, '--s');
     boxes[n] = box(w - get(`#thumbs .${n}`, 'right') - s, h - get(`#thumbs .${n}`, 'bottom') - s, s, s);
   }
+  const mic = (prop: string) => px(say(['.fingers.playing #mic'], prop));
+  boxes.mic = box(w - mic('right') - 48, h - mic('bottom') - 48, 48, 48);
   const x = get('#thumbs .stick', 'left'), y = h - get('#thumbs .stick', 'bottom');
   boxes.stick = box(x - 62, y - 88, 124, 150);
   const map = px('var(--map)');
@@ -114,7 +116,7 @@ describe('an upright phone', () => {
         if (n === 'toss' && m === 'trick') continue;
         const [x, y] = [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
         // Round things may stand in each other's corners.
-        const round = ['act', 'jump', 'toss', 'trick'].includes(n) && ['act', 'jump', 'toss', 'trick'].includes(m);
+        const round = ['act', 'jump', 'toss', 'trick', 'sprint', 'mic'].includes(n) && ['act', 'jump', 'toss', 'trick', 'sprint', 'mic'].includes(m);
         const apart = Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2) - (a.right - a.left + b.right - b.left) / 2;
         if (x > 1 && y > 1 && !(round && apart > -3)) bad.push(`${n} lies on ${m}`);
       }

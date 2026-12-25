@@ -151,6 +151,8 @@ export const WALK = 4.4;
 export const KILLER_WALK = 4.7;
 /** Out of breath after a run, a survivor walks this much slower until he has some back. */
 const WINDED = 0.3;
+/** Out of breath, nobody runs again before this much of it is back: a third. */
+export const WIND = 34;
 /** Faster than this counts as running: for ears, tracks, animals, the music and the computer players. */
 export const RUNS = 5.6;
 /** With something in your arms both paces are slower, and so is the line between them. */
@@ -408,7 +410,7 @@ function tire(p: Mover, sprinting: boolean, deep: boolean, dt: number): void {
   } else if (p.rest > 0.8) p.stamina += 20 * dt;
   p.stamina = clamp(p.stamina, 0, 100);
   if (p.stamina <= 0) p.tired = true;
-  else if (p.stamina > 25) p.tired = false;
+  else if (p.stamina >= WIND) p.tired = false;
 }
 
 /** Running past a trunk, a post or the end of a wall takes no more than a little speed: you go round it. Along a wall it does. */

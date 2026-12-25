@@ -51,7 +51,6 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual #thumbs strong { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; font-size: 19px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #manual #thumbs .stick { opacity: 1; }
 #manual #thumbs .stick > strong { left: 0; bottom: -56px; z-index: 2; }
-#manual #thumbs .stick > strong.far { left: 0; bottom: 92px; }
 #manual #thumbs .stop strong { font-size: 16px; left: auto; right: calc(100% + 5px); bottom: 15px; translate: none; }
 @media (max-width: 380px) { #manual #thumbs .stop strong { display: none; } }
 #manual #thumbs :is(.lamp, .say) strong { font-size: 16px; bottom: -11px; }
@@ -59,9 +58,10 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual .chart > svg, #manual .swipes > svg { display: block; width: 100%; height: 100%; }
 #manual #thumbs .swipes > strong { bottom: auto; top: calc(100% + 6px); }
 /* As the real one stands (touch.css, voice.css). */
-#manual .talk { position: absolute; right: var(--r); bottom: calc(var(--b) + 122 * var(--u)); width: 48px; height: 48px; box-sizing: border-box; padding: 11px; border-radius: 50%; background: #3a221e; }
+#manual .talk { position: absolute; right: var(--r); bottom: calc(var(--b) + 190 * var(--u)); width: 48px; height: 48px; box-sizing: border-box; padding: 11px; border-radius: 50%; background: #3a221e; }
 #manual .talk > svg { display: block; width: 100%; height: 100%; }
 #manual #thumbs .talk > strong { bottom: -9px; font-size: 16px; }
+@media (orientation: landscape) and (max-height: 379px) { #manual .talk { top: var(--t); bottom: auto; right: calc(var(--r) + 166px); } }
 #manual .swipes { position: absolute; left: 60%; top: 34%; width: 62px; height: 62px; }
 #manual > .btn.main { position: relative; }
 .fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
@@ -80,14 +80,10 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #thumbs .lamp .word { bottom: -13px; }
 /* With him at your heels nobody reads a map. */
 .chased #thumbs .how.map { visibility: hidden; }
-#thumbs .how.run { left: calc(var(--l) + 56px); bottom: calc(var(--b) + 20px); }
-#thumbs .how.run > b { top: auto; left: 14px; bottom: 138px; }
-#thumbs:has(.how.run:not([hidden])) .stick { opacity: 1; }
 /* The battery is slow for one: said between the thumbs, where nothing is pressed. */
 #thumbs .how:is(.heavy, .load, .cough) { left: calc(50% - 30px); bottom: calc(var(--b) + 200 * var(--u)); }
 @media (orientation: landscape) { #thumbs .how:is(.heavy, .load, .cough) { bottom: calc(var(--b) + 60px); } }
 #thumbs .how.map { right: calc(var(--r) + 14px); top: calc(var(--t) + 50px); }
-@media (min-width: 700px) and (min-height: 700px) { #thumbs .how.run > b { bottom: 158px; } }
 
 #manual .swipes::before, #manual .swipes::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
 #manual .swipes::before { right: calc(100% + 5px); border-right-color: var(--ui-lamp); }

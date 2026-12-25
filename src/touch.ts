@@ -1,6 +1,6 @@
 /**
- * Phone controls. The left thumb gets a stick wherever it lands, the right thumb looks around and has one big button
- * that turns into whatever can be done now. It presses the same keys as everything else, so the game knows no difference.
+ * Phone controls. The left thumb gets a stick wherever it lands, and only walks with it. The right thumb looks around, has a button
+ * that runs (held, or tapped until the stick is let go) and one big button that turns into whatever can be done now. It presses the same keys as everything else, so the game knows no difference.
  */
 import { hide, mark, stayed } from './still';
 import './touch.css';
@@ -10,7 +10,7 @@ import { TRICKS, type Player, type World } from './sim/game';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
-import { angleBetween, radiusOf } from './sim/move';
+import { WIND, angleBetween, radiusOf } from './sim/move';
 import { carryOffer, lessonOf, ownOffer, victim, wordOf } from './sim/offer';
 import { frightens } from './sim/offer';
 import { thumbOffer } from './thumb';
@@ -34,6 +34,8 @@ const EDGE = 54;
 /** A finger that strays further than this pulls the stick along, so turning back is always quick. */
 const LEASH = 76;
 const SWING = 1.1;
+/** Off the run button sooner than this, it was a tap: he runs on by himself. */
+const TAP = 300;
 
 interface Deed {
   key: string;
@@ -75,6 +77,12 @@ const NO_ZOOM = { passive: false } as const;
 export class Touch {
   /** Where the stick is pushed, -1 to 1. */
   readonly stick = { x: 0, y: 0, run: false };
+  /** Which way the thumb leans, and how far. */
+  private lean = { x: 0, y: 0, pull: 0 };
+  /** The finger on the run button. `was`: he ran already when it came down. */
+  private runs = { id: -1, at: 0, was: false };
+  private fast = false;
+  private spent = false;
   private walk = { id: -1, x: 0, y: 0 };
   private look = { id: -1, x: 0, y: 0, time: 0, slack: 0 };
   private box = document.createElement('div');
@@ -86,6 +94,7 @@ export class Touch {
   private trick: HTMLButtonElement;
   private lamp: HTMLButtonElement;
   private pause: HTMLButtonElement;
+  private sprint: HTMLButtonElement;
   /** A finger that shows how, one for each half of the screen. */
   private how = (['move', 'look'] as const).map((what) => Object.assign(document.createElement('div'), { className: `how ${what}`, hidden: true, innerHTML: `${sign('finger')}<b>${what === 'move' ? 'Walk' : 'Look'}</b>` }));
   private now = document.createElement('div');
@@ -110,7 +119,7 @@ export class Touch {
 
   constructor(private canvas: HTMLElement, private hands: Hands) {
     this.box.id = 'thumbs';
-    this.box.innerHTML = `<div class="stick"><b>${icon('run')}</b><i></i></div>`;
+    this.box.innerHTML = '<div class="stick"><i></i></div>';
     this.base = this.box.firstElementChild as HTMLElement;
     const add = (name: string, picture = '', label = '') => {
       const b = Object.assign(document.createElement('button'), { className: name, innerHTML: `<span>${picture && icon(picture)}</span>`, tabIndex: -1, hidden: name !== 'stop' });
@@ -124,6 +133,7 @@ export class Touch {
     this.trick = add('trick');
     this.lamp = add('lamp', 'lantern', 'Lantern');
     this.pause = add('stop', 'pause', 'Pause');
+    this.sprint = add('sprint', 'run', 'Run');
     this.deeds.set(this.jump, plain('Space', 'jump', 'Jump')).set(this.lamp, plain('KeyL', 'lantern', 'Lantern'));
     this.jump.dataset.key = 'Space';
     this.lamp.dataset.key = 'KeyL';
@@ -131,6 +141,7 @@ export class Touch {
     this.box.append(...this.how, this.now);
     document.getElementById('hud')!.append(this.box);
     for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
+    this.sprint.addEventListener('pointerdown', (e) => this.dash(e));
     // A look around may begin there.
     this.pause.addEventListener('pointerdown', (e) => { if (this.hands.active && this.look.id < 0) this.aim(e, 9); });
     this.pause.addEventListener('pointerup', (e) => { if (this.playing && stayed(this.pause, e)) this.hands.unlock(); });
@@ -225,9 +236,11 @@ export class Touch {
 
   /** Takes every finger off. */
   private rest(): void {
-    this.walk.id = this.look.id = -1;
-    Object.assign(this.stick, { x: 0, y: 0, run: false });
-    this.base.classList.remove('on', 'run');
+    this.walk.id = this.look.id = this.runs.id = -1;
+    this.fast = false;
+    this.lean = { x: 0, y: 0, pull: 0 };
+    this.go();
+    this.base.classList.remove('on');
     this.base.removeAttribute('style');
     for (const [b, deed] of this.pressed) {
       b.classList.remove('down');
@@ -289,7 +302,7 @@ export class Touch {
   }
 
   private steer(px: number, py: number): void {
-    const { walk, stick, base } = this;
+    const { walk, base } = this;
     // Tablets have a bigger stick, as in touch.css.
     const size = Math.min(innerWidth, innerHeight) >= 700 ? 1.3 : 1;
     const [edge, leash] = [EDGE * size, LEASH * size];
@@ -305,15 +318,41 @@ export class Touch {
     const out = Math.min(far, edge);
     const [ux, uy] = far ? [x / far, y / far] : [0, 0];
     const pull = clamp((far / edge - 0.12) / 0.6, 0, 1);
-    stick.x = ux * pull;
-    stick.y = uy * pull;
-    // Easier to stay in a run than to start one.
-    const run = far > edge * (stick.run ? 0.8 : 0.97);
-    if (run && !stick.run) buzz(10);
-    stick.run = run;
-    base.classList.toggle('run', run);
+    this.lean = { x: ux, y: uy, pull };
+    this.go();
     for (const [key, value] of [['left', walk.x], ['top', walk.y], ['--x', ux * out], ['--y', uy * out]] as const) base.style.setProperty(key, `${value}px`);
     base.style.bottom = 'auto';
+  }
+
+  /** What the stick and the run button come to. Whoever runs, runs: a thumb that is not quite at the rim costs no speed. */
+  private go(): void {
+    const { x, y, pull } = this.lean;
+    const run = this.fast && pull > 0.3;
+    const by = run ? 1 : pull;
+    Object.assign(this.stick, { x: x * by, y: y * by, run });
+    this.base.classList.toggle('run', run);
+    this.sprint.classList.toggle('on', this.fast);
+  }
+
+  /** Held, he runs until the finger is off. Tapped, until the stick is let go, he is out of breath, or a second tap. */
+  private dash(e: PointerEvent): void {
+    if (!this.hands.active) return;
+    if (this.look.id < 0) this.aim(e, 9);
+    if (this.spent || this.runs.id >= 0) return;
+    if (this.sprint.dataset.word) did('thumb sprint');
+    this.runs = { id: e.pointerId, at: performance.now(), was: this.fast };
+    this.sprint.classList.add('down');
+    buzz(10);
+    this.fast = true;
+    this.go();
+  }
+
+  private slow(): void {
+    this.runs.id = -1;
+    this.sprint.classList.remove('down');
+    if (!this.fast) return;
+    this.fast = false;
+    this.go();
   }
 
   private leave(e: PointerEvent, meant: boolean): void {
@@ -323,11 +362,19 @@ export class Touch {
     }
     if (e.pointerId === this.walk.id) {
       this.walk.id = -1;
-      Object.assign(this.stick, { x: 0, y: 0, run: false });
-      this.base.classList.remove('on', 'run');
+      this.lean = { x: 0, y: 0, pull: 0 };
+      if (this.runs.id < 0) this.fast = false;
+      this.go();
+      this.base.classList.remove('on');
       this.base.removeAttribute('style');
     }
     if (e.pointerId === this.look.id) this.look.id = -1;
+    if (e.pointerId === this.runs.id) {
+      const tap = meant && !this.runs.was && performance.now() - this.runs.at < TAP;
+      if (!tap) this.slow();
+      this.runs.id = -1;
+      this.sprint.classList.remove('down');
+    }
     for (const [b, deed] of this.pressed) {
       if (Number(b.dataset.finger) !== e.pointerId) continue;
       this.pressed.delete(b);
@@ -454,6 +501,14 @@ export class Touch {
     const aside = up && mayAct && atWorks(p, this.aside ? 2.5 : 2.1);
     if (aside !== this.aside) this.box.classList.toggle('aside', (this.aside = aside));
     hide(this.base, p.hiding >= 0 || p.status === 'escaped');
+    // Out of breath the button goes dark and fills up again. It has to be pressed anew, or he would stutter on every little rest.
+    const mayRun = up && !lies && !aside && !masked(p);
+    this.spent = p.tired;
+    if (p.tired || !mayRun) this.slow();
+    hide(this.sprint, !mayRun);
+    this.word(this.sprint, { lesson: 'sprint', word: 'Run' });
+    this.full(this.sprint, p.tired ? p.stamina / WIND : p.stamina / 100);
+    for (const e of [this.sprint, this.base]) e.classList.toggle('spent', p.tired);
     // Red before it runs out, not only after.
     this.base.classList.toggle('tired', p.tired || p.stamina < 30);
     this.base.style.setProperty('--left', `${Math.round(p.stamina)}%`);
@@ -481,7 +536,7 @@ export class Touch {
     this.taught = what;
     this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : what === 'wall' ? { lesson: 'wall', word: 'Twice' } : {});
     this.word(this.lamp, what === 'lamp' ? { lesson: 'lamp', word: 'Light' } : {});
-    const word = { run: 'Run', map: 'Map', heavy: 'Together', load: 'Stand still', cough: 'Out of breath' }[what] ?? '';
+    const word = { map: 'Map', heavy: 'Together', load: 'Stand still', cough: 'Out of breath' }[what] ?? '';
     this.now.className = `how ${what}`;
     this.now.innerHTML = word && `${what === 'heavy' ? icon('people') : what === 'load' ? icon('musket') : what === 'cough' ? icon('noise') : sign('finger')}<b>${word}</b>`;
     hide(this.now, !word);

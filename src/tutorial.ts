@@ -198,7 +198,7 @@ export class Tutorial {
       if (!seen) return { near, html: `<em class="swipe">${icon(this.touch ? 'finger' : 'mouse')}</em>` };
       return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
     }
-    if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? '<em class="stick far"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
+    if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? `<em>${pic('run')}</em>` : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
     return { at, near, html: key ? this.deed(key, picture, badge, near) : `<em>${pic(picture)}</em>` };
   }
 

@@ -205,10 +205,12 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #slow > * { width: 40px !important; height: 40px !important; margin: -15px 0 0 10px; filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 2px 3px #0009); }
 #slow.out { color: #f08a72; }
 .fingers #slow { display: none; }
-#stamina { width: 196px; height: 10px; overflow: hidden; border-radius: 5px; background: #24161ab8; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0; transition: opacity 0.35s; }
+#stamina { position: relative; width: 196px; height: 10px; overflow: hidden; border-radius: 5px; background: #24161ab8; box-shadow: 0 0 0 2.5px var(--ui-edge); opacity: 0; transition: opacity 0.35s; }
 #stamina.used { opacity: 1; }
 #stamina i { display: block; height: 100%; background: var(--ui-paper); transform-origin: left; }
 #stamina.tired i { background: var(--ui-blood); }
+/* Out of breath: from this mark on he can run again (WIND in move.ts). */
+#stamina.spent::after { content: ''; position: absolute; left: 34%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--ui-lamp); }
 
 /* Pointers to the boat, to friends who need help, and to noises */
 #marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }

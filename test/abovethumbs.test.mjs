@@ -46,7 +46,7 @@ function layout(w, h) {
   for (const n of ['--l', '--r', '--b', '--u', '--k']) vars[n] = last(thumbs, ['#thumbs, #mic', '#thumbs'], n) ?? '1';
   for (const [head, body] of thumbs) if (/^#thumbs(, #mic)?$/.test(head)) for (const [, n, v] of body.matchAll(/(--[lrbuk]):\s*([^;]+)/g)) vars[n] = v;
   const boxes = {};
-  for (const n of ['.act', '.jump', '.trick']) {
+  for (const n of ['.act', '.jump', '.trick', '.sprint']) {
     const size = px(last(thumbs, [`#thumbs ${n}`], '--s'), vars);
     const [right, bottom] = ['right', 'bottom'].map((p) => px(last(thumbs, [`#thumbs ${n}`], p), vars));
     boxes[n] = { left: w - right - size, right: w - right, bottom, top: bottom + size };
@@ -54,8 +54,11 @@ function layout(w, h) {
   const round = 62 * px('var(--k)', vars);
   const [x, y] = ['left', 'bottom'].map((p) => px(last(thumbs, ['#thumbs .stick'], p), vars));
   boxes.stick = { left: x - round, right: x + round, bottom: y - round, top: y + round + 26 };
-  const mic = px(last(thumbs, ['.fingers.playing #mic'], 'bottom'), vars);
-  boxes.mic = { left: w - 14 - 58, right: w - 14, bottom: mic, top: mic + 58 };
+  // Low screens have it at the top, away from all this.
+  if (w < h || h > 379) {
+    const mic = px(last(thumbs, ['.fingers.playing #mic'], 'bottom'), vars);
+    boxes.mic = { left: w - 14 - 58, right: w - 14, bottom: mic, top: mic + 58 };
+  }
   const at = (more) => px(last(own, ['#prowl > .tell', '.fingers #prowl > .tell', ...more], 'bottom'), vars);
   // The face, the ring with its room, two gaps and the words in one line. SIGN: measured in the running game.
   const face = last(own, ['.fingers #prowl .tell .cross > :first-child'], 'display') === 'none' ? 0 : 64;
@@ -79,6 +82,8 @@ describe("the killer's signs on a phone", () => {
     for (const [sign, a] of Object.entries(signs)) {
       expect(a.left, `${sign} is whole`).toBeGreaterThanOrEqual(4);
       for (const [name, b] of Object.entries(boxes)) {
+        // Away meanwhile (touch.css).
+        if (name === 'mic' && sign === 'leave the boat' && last(rules(css('touch'), w, h), ['.fingers.playing:has(#prowl > .tell .cross) #mic'], 'visibility') === 'hidden') continue;
         const over = Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.top, b.top) > Math.max(a.bottom, b.bottom);
         expect(over, `${sign} lies on ${name}`).toBe(false);
       }
