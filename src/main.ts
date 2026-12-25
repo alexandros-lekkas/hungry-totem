@@ -38,7 +38,7 @@ import { lookOut } from './sim/arrive';
 import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { Deck, card } from './deck';
-import { askedLock, begun, booming, escaping, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
+import { askedLock, begun, booming, escaping, hanging, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
 import { Pace } from './pace';
@@ -479,7 +479,7 @@ async function practice(role: Role): Promise<void> {
   deck.took(tonight);
   localStorage.setItem('deck', deck.saved);
   const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, undefined, undefined, card(tonight).twist);
-  round.kegs(booming([toBang()]));
+  round.kegs(booming([toBang()])).nooses(hanging(booming([toBang()])));
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);
   round.soften([0.9, 0.65, 0.4][rounds] ?? 0.2);

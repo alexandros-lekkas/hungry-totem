@@ -25,6 +25,11 @@ export const toBang = (): number => Math.max(0, QUIET - seen());
 /** Whether powder kegs stand about (sim/powder.ts). `left`: `toBang` of everybody in the match. `?boom` in the host's address asks for them. */
 export const booming = (left: number[]): boolean =>
   left.every((n) => n <= 0) || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('boom'));
+/** Whether rope loops lie on the roads (sim/noose.ts): with the kegs. `?noose` in the host's address asks for them, `?noose=no` does without. */
+export const hanging = (kegs: boolean): boolean => {
+  const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('noose');
+  return asked === null ? kegs : asked !== 'no';
+};
 export function nightOver(): void {
   try {
     localStorage.setItem('nights', String(seen() + 1));

@@ -11,6 +11,7 @@ import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, overhead, type Vec2 } from '../sim/island';
 import { Pose, KILLER_WALK, WALK, climbing } from '../sim/move';
 import { treads } from '../sim/noise';
+import { nooseOf } from '../sim/noose';
 import { Gait, choose } from './gait';
 import { groundAt, hideKind, hides, wallOf } from './ground';
 import type { Mixer, Playing } from './mixer';
@@ -255,7 +256,8 @@ export class Foley {
     if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
     this.mend(p, now, world, dt, spot, mine);
     // The jaws, louder than anything about a snare that is only undone. Then the chain, at every tug.
-    if (p.snared > 0 && was.snared <= 0) { mix.play('snap', spot); mix.duck(mine ? 0.2 : 0.35, 0.3); }
+    if (nooseOf(world, p)) { if (was.snared - p.snared > 0.2) mix.play('rope-tug', spot); }
+    else if (p.snared > 0 && was.snared <= 0) { mix.play('snap', spot); mix.duck(mine ? 0.2 : 0.35, 0.3); }
     else if (p.snared > 0 && was.snared - p.snared > 0.2) mix.play('chain', { ...spot, gain: mine ? 1.6 : 2.2, rate: 1.15 + Math.random() * 0.2 });
     // A borrowed face comes with a lamp that nobody lit.
     if (p.lantern !== was.lantern && killer === was.killer) mix.play(p.lantern ? 'lamp-on' : 'lamp-off', { ...spot, gain: loud });

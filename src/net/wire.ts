@@ -44,7 +44,7 @@ const WORLD: Table<World> = {
   phase: ['reveal', 'play', 'over'], time: 100, killerWait: 100, bloodMoon: FLAG, engine: 1000, sailing: 100,
   // Its face shows how it feels (`moodOf` in story.ts), and no more than that.
   belly: rough([18, 36, 62], [8, 27, 49, 80]), hunger: SECRET,
-  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT, duel: TEXT, ran: 10,
+  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT, nooses: TEXT, duel: TEXT, ran: 10,
 };
 const PLAYER: Table<Player> = {
   id: SECRET, // Their place in the list says it.

@@ -361,6 +361,15 @@ export class SurvivorBrain implements Brain {
         if (wise) this.ban(`fetch${i.id}`, 60);
       }
     }
+    // A young tree bent down to the road says enough to whoever knows it.
+    this.world.nooses?.forEach((n, i) => {
+      const id = -1 - i;
+      if (n.off) this.body.minding.delete(id);
+      else if (!this.wise.has(id) && dist(n, p) < 6 && bots.sees(p, n, 5, 0.8)) {
+        this.wise.set(id, bots.chance(0.3 + this.calm * 0.45));
+        if (this.wise.get(id)) this.body.minding.add(id);
+      }
+    });
     // The totem is on everyone's map, and so are the parts under a blood moon.
     for (const i of this.world.items) {
       if (i.holder === ON_GROUND && i.lost <= 0 && (i.kind === 'totem' || (this.world.bloodMoon && isPart(i)))) this.known.set(i.id, { x: i.x, z: i.z, y: i.y });

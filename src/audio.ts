@@ -578,6 +578,7 @@ export class Sound {
         break;
       // Its jaws are shut or opened by hand. Whoever steps into it is seen to be caught, and that is heard in foley.ts.
       case 'snap': mix.play('sprung', spot); break;
+      case 'whip': mix.play('whip', { at }); break;
       // He settles among the leaves, or steps out of them. Nothing is searched and nothing torn.
       case 'rustle': mix.play('hide-bush', mine ? { ...spot, gain: 0.6 } : { at }); break;
       case 'thud': {

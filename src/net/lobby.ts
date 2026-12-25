@@ -4,7 +4,7 @@
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
 import { Deck, card, nightOf } from '../deck';
-import { booming, nextIsland } from '../nights';
+import { booming, hanging, nextIsland } from '../nights';
 import { LOCKED, lockOf } from '../sim/island';
 import { GENTLE, cleanRules, islandFor, isPlain, seatsFor, type Rules } from '../rules';
 import { Turns } from '../sim/turns';
@@ -1411,7 +1411,7 @@ export class Lobby {
     this.tookOver = false;
     this.readBy.clear();
     const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist));
-    host.kegs(kegs);
+    host.kegs(kegs).nooses(hanging(kegs));
     this.temper(host);
     const seatOf = (who: string) => host.world.players.findIndex((p, i) => (keys[i] ?? botKey(p.name)) === who);
     for (const [to, by, what] of wrongs) {

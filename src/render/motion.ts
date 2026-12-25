@@ -611,6 +611,7 @@ export class Motion {
     const fresh = !this.body;
     if (fresh) this.restart(p, root);
     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
+    const hung = (p as { hung?: number }).hung ?? 0;
     const snared = ((p as { snared?: number }).snared ?? 0) > 0;
 
     // --- Speed and push, seen from the body ---
@@ -729,6 +730,7 @@ export class Motion {
 
     let mode = 'ground';
     if (loose) mode = 'loose';
+    else if (hung) mode = 'hung';
     else if (p.status === 'ghost') mode = 'ghost';
     else if (p.status === 'down') mode = 'crawl';
     else if (climbing(p)) mode = 'climb';
@@ -822,6 +824,7 @@ export class Motion {
         this.prop = prop;
       }
     } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
+    else if (mode === 'hung') this.hang(p, hung, time);
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
     else if (mode === 'climb') mood.boards === undefined ? this.climb(p) : this.boards(mood.boards / size);
@@ -1687,6 +1690,37 @@ export class Motion {
       w[h] = k * (f.shoulder[0] + 0.1 + 0.07 * top + 0.05 * falling + 0.12 * long);
       w[h + 1] = f.shoulder[1] - 0.29 + (front ? 0.02 : 0.17) * push + 0.07 * top + 0.04 * falling + 0.27 * long + flap;
       w[h + 2] = 0.1 + 0.05 * falling + swing * (front ? 0.17 : 0.24) * go * (0.5 + 0.5 * up) + flap * k;
+      w[s ? C.er : C.el] = 0.8;
+    }
+    if (this.killer) this.restWeapon();
+  }
+
+  /** Upside down by the left foot, which noose.ts holds in the air: here everything hangs upwards. A tug at the rope bends the body to it. */
+  private hang(p: Player, since: number, time: number): void {
+    const { want: w, f } = this;
+    const wild = exp(-since * 0.9);
+    const tug = this.killer ? 0 : max(0, sin(time * 6.5)) * (p.stun > 0 ? 1 : 0) * (1 - wild);
+    const kick = sin(time * (4 + 6 * wild));
+    w[C.hy] += 0.03 - 0.05 * tug;
+    w[C.hp] = 0.12 + 0.35 * tug;
+    w[C.hr] = 0.1 * kick * wild - 0.07;
+    w[C.cp] = 0.1 + 0.5 * tug - 0.25 * wild;
+    w[C.cw] = 0.16 * sin(time * 1.9);
+    w[C.np] = -0.3 + 0.2 * tug;
+    w[C.fx] = 0.1;
+    w[C.fx + 1] = f.ankle[1];
+    w[C.fz] = 0;
+    w[C.fp] = 0.7;
+    // The free leg falls over, and kicks.
+    w[C.gx] = -f.ankle[0] - 0.12 - 0.05 * kick;
+    w[C.gx + 1] = f.ankle[1] + 0.34 + 0.08 * kick;
+    w[C.gz] = 0.24 + 0.16 * kick * (0.4 + wild);
+    w[C.gp] = 0.5;
+    const high = f.shoulder[1];
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const flail = sin(time * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
+      this.handTo(s, k * (0.24 + 0.12 * wild) + flail, high + 0.34 - 0.3 * tug, 0.1 + 0.18 * tug + flail);
       w[s ? C.er : C.el] = 0.8;
     }
     if (this.killer) this.restWeapon();

@@ -51,6 +51,8 @@ import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { nightScene, type Night } from './twists';
 import { VaultScene } from './vaults';
+import { NooseScene } from './noose';
+import { nooseOf } from '../sim/noose';
 import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
 import { Covered } from './covered';
@@ -220,6 +222,7 @@ export class View {
   readonly above = new THREE.Scene();
   private night?: Night;
   private vaults?: VaultScene;
+  private nooses?: NooseScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
     const { renderer, post, moon, ambient, fog, fit } = this;
@@ -478,6 +481,9 @@ export class View {
     this.vaults?.dispose();
     this.vaults = new VaultScene(world);
     this.scene.add(this.vaults.root);
+    this.nooses?.dispose();
+    this.nooses = new NooseScene(world, landHeight);
+    this.scene.add(this.nooses.root);
     this.red = 0;
     this.eye.begin();
     this.anew(world);
@@ -619,7 +625,8 @@ export class View {
         const mood = moodOf(world, p, this.talk > 0);
         mood.own = i === me && !this.still;
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
-        person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
+        person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
+        this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       if (p.role === 'killer') gulp.shine(person, !!this.meal, dt, time);
@@ -657,7 +664,7 @@ export class View {
         if (at.behind || at.x - half < 4 || at.x + half > innerWidth - 4) tag.visible = false;
         this.clearOfMe(i, mine, tag, at, half, d, dt);
       }
-      tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : 2.05) + this.lift, p.z);
+      tag.position.set(p.x, p.y + (p.limp > 0 || p.status === 'down' ? 1.2 : nooseOf(world, p) ? 3.3 : 2.05) + this.lift, p.z);
       this.lift = 0;
       // To the killer a name is whole, or not there: he reads it only where nothing at all covers it.
       const hunts = mine?.role === 'killer';
@@ -691,6 +698,7 @@ export class View {
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
+    this.nooses?.update(world, this.camera.position);
     if (this.still?.air) this.bare(this.still.idol);
     this.placeLights(world, me, time, dt);
     LIFT.light?.(this);

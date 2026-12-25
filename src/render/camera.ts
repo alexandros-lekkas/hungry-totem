@@ -14,6 +14,7 @@ import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
 import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
+import { nooseOf } from '../sim/noose';
 import { AIMS, canTouch, climbing, Pose, RUNS } from '../sim/move';
 import { DOT } from '../dot';
 import { settings, swaying } from '../settings';
@@ -448,7 +449,7 @@ export class Eye {
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
     // Hiding is easier to follow from outside. Blows, falls and crawling are not: your eyes stay in your head.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
+    const outside = still || !pose.first || !p || p.hiding >= 0 || !!nooseOf(world, p) || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.

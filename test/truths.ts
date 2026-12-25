@@ -163,7 +163,7 @@ export class Truths {
     // Every state ends.
     passes(`limp${id}`, p.limp > 0, LIMP, `${who}: on the floor`);
     passes(`stun${id}`, p.stun > 0 && p.under <= 0, 9, `${who}: stunned`);
-    passes(`snare${id}`, p.snared > 0, 3.1, `${who}: in a snare`);
+    passes(`snare${id}`, p.snared > 0, w.nooses ? 12.1 : 3.1, `${who}: in a snare`);
     passes(`arm${id}`, p.windup > 0, 0.7, `${who}: arm raised`);
     passes(`climb${id}`, p.pose === Pose.climb && p.status === 'up', 3.2, `${who}: climbs`);
     passes(`dive${id}`, p.pose === Pose.dive && p.status === 'up', 5, `${who}: dives`);

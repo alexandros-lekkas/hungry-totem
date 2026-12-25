@@ -193,6 +193,15 @@ export class HostSession implements Session {
     return this;
   }
 
+  /** Rope loops lie on the roads (sim/noose.ts). Asked as the kegs are. */
+  nooses(on: boolean): this {
+    if (!on) return this;
+    this.game.nooses.lay();
+    this.world.nooses = structuredClone(this.game.world.nooses);
+    this.info = JSON.stringify(packInfo(this.game.world));
+    return this;
+  }
+
   /** Powder kegs stand about (sim/powder.ts). Asked before anybody is told of the match. */
   kegs(on: boolean): this {
     if (!on && this.world.twist?.name !== 'chaos') return this;

@@ -11,6 +11,7 @@ import { face, hasIcon, icon, pic } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
 import { clamp, dist, landHeight, storey } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
+import { nooseOf } from '../sim/noose';
 import { mainOffer } from '../sim/offer';
 import { anger, carries, upon, waking } from '../sim/prowl';
 import { findPart } from '../sim/duel';
@@ -231,7 +232,7 @@ export class Hunter {
     });
     // Somebody stepped into his snare, however far away.
     world.players.forEach((q, i) => {
-      if (q.snared > (this.snared[i] ?? 0) + 1 && q !== k) this.caught(q, time);
+      if (q.snared > (this.snared[i] ?? 0) + 1 && q !== k && !nooseOf(world, q)) this.caught(q, time);
       this.snared[i] = q.snared;
     });
     // What knocked him over.

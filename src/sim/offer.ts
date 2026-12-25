@@ -15,6 +15,7 @@ import { mealFor } from './meal';
 import { gunOf } from './musket';
 import { perchOf } from './trees';
 import { unarmed } from './prowl';
+import { HANGS, HANGS_KILLER, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
 import { twistOf } from './twists';
@@ -86,7 +87,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     return i && { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: 'heart', uses: 'bandage', text: 'Heal' };
   }
   if (p.status !== 'up') return undefined;
-  if (p.snared > 0) return { key: 'Space', on: self, at: over(p), does: 'snare', uses: 'jump', share: 1 - p.snared / 3, text: 'Break free' };
+  if (p.snared > 0) return { key: 'Space', on: self, at: over(p), does: 'snare', uses: 'jump', share: 1 - p.snared / (!nooseOf(world, p) ? 3 : p.role === 'killer' ? HANGS_KILLER : HANGS), text: 'Break free' };
   if (p.heldBy >= 0) return { key: 'Space', on: self, at: over(p), does: 'jump', text: 'Break free' };
   if (p.hiding >= 0) return { key: 'E', on: self, at: { x: p.x, z: p.z, y: p.y + 1.5 }, does: 'door', text: perchOf(p.hiding) ? 'Climb down' : 'Come out' };
   const lamp = p.lantern ? undefined : world.lesson?.lamp;

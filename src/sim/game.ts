@@ -22,6 +22,7 @@ import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
+import { Nooses, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { made } from './twists/chaos';
@@ -144,7 +145,7 @@ export type SoundName =
   | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
-  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt';
+  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -177,6 +178,8 @@ export interface World {
   vaults?: Vault[];
   /** Powder kegs (powder.ts). */
   kegs?: Keg[];
+  /** Rope loops on the roads (noose.ts). */
+  nooses?: Noose[];
   /** How the evening is told (src/show). Only once the match is over. */
   show?: Show;
   /** Two people, two rounds (duel.ts). */
@@ -360,6 +363,8 @@ export class Game {
   readonly vaults = new Vaults(this, () => this.rng());
   /** Does nothing without `world.kegs`. */
   readonly powder = new Powder(this);
+  /** Does nothing without `world.nooses`. */
+  readonly nooses = new Nooses(this);
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. */
@@ -764,6 +769,7 @@ export class Game {
     }
     this.vaults.step(dt);
     this.powder.step(dt);
+    this.nooses.step();
     this.twists.listen();
     if (w.sailing > 0) {
       // It never leaves empty: it waits for the first one aboard.
@@ -1974,6 +1980,16 @@ export class Game {
     item.holder = GONE;
     // Nor does it wash up later, if it was sinking.
     item.lost = 0;
+  }
+
+  /** Caught by one foot in a rope: whatever was in the hands falls. */
+  hang(p: Player, seconds: number): void {
+    // A friend would hang longer: with a borrowed face the time would tell.
+    if (masked(p)) this.burst(p);
+    if (p.carry >= 0) this.release(p, 0.6, 1);
+    if (p.grip >= 0) this.letGo(p, undefined, false);
+    this.hook = p.role === 'killer' ? undefined : this.hook;
+    Object.assign(p, { snared: seconds, stun: 0.15, windup: 0, hold: 0, vx: 0, vz: 0 });
   }
 
   /** Snares close and jokes hop. */

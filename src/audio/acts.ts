@@ -111,6 +111,12 @@ export const ACTS: Record<string, Recipe> = {
     for (let i = 0; i < 4; i++) mix(x, strike(jitter(rng, higher(TIN, 0.55)), 0.15, 0.0005), 0.16 + i * 0.07 + rng() * 0.03, 0.22 * (1 - i / 5));
     return x;
   } },
+  // A loop on the road: the rope runs, the young tree flies up through its own leaves, and the weight comes to its end.
+  whip: { lufs: -15, takes: 2, near: 5, far: 50, make: (rng) => {
+    const x = blend(1.7, [whoosh(rng, 0.2, 500, 4200, 1.6, 0.75), 0, 1.1], [leaves(rng, 0.6, 5), 0.05, 0.9], [blow(rng, 0.6, { edge: 0.35, crack: 0.5, low: 66, push: 0.7 }), 0.17, 0.75], [creak(rng, 1.2, 62, 26, 1.5), 0.3, 0.5], [cloth(rng, 0.3, 2), 0.2, 0.3]);
+    return mix(x, shape(band(specks(0.25, (t) => 420 - t * 900, rng, 1.2), 500, 3600), swell(0.05, 0.25)), 0, 1.2);
+  } },
+  'rope-tug': { lufs: -25, takes: 3, near: 3, far: 28, make: (rng) => blend(0.6, [creak(rng, 0.5, 74, 40, 1.4), 0, 0.8], [leaves(rng, 0.4, 3), 0.05, 0.5]) },
   hook: { lufs: -15, takes: 2, near: 6, far: 60, make: (rng) => {
     // The rope runs out through a hand, the hook lands and sings, and the rope falls in the grass.
     const x = blank(1.5);

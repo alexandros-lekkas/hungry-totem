@@ -334,7 +334,7 @@ export class Body {
       }
     }
     for (const i of this.minding) {
-      const it = world.items[i];
+      const it = i < 0 ? { ...world.nooses![-1 - i], holder: ON_GROUND } : world.items[i];
       if (it.holder === ON_GROUND && Math.abs(it.x - p.x) < 4 && Math.abs(it.z - p.z) < 4) check(it.x, it.z, 0.75, 3, 1.3);
     }
     for (const q of world.players) {
