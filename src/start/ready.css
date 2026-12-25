@@ -4,7 +4,7 @@
 #ready > i { position: relative; flex: 0 1 40px; min-width: 0; height: 40px; opacity: 0.55; transition: opacity 0.2s; }
 #ready > .in { opacity: 1; }
 #ready img { display: block; width: 100%; height: 100%; object-fit: contain; }
-#ready .in::after { content: '\e005'; position: absolute; right: -5px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #3f7d3a; color: #fff; font-size: 12px; line-height: 18px; font-style: normal; text-align: center; }
+#ready .in::after { content: ''; position: absolute; right: -5px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #3f7d3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 26l10 10 20-23'/%3E%3C/svg%3E") center / 11px no-repeat; }
 #ready > b { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 3px; background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; transform-origin: 0 50%; }
 #ready > b[hidden] { display: none; }
 @media (max-width: 600px) { #ready { gap: 6px; } }

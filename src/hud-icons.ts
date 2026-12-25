@@ -119,9 +119,14 @@ const THINGS: Record<string, string> = {
   'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage',
   totem: 'totem', 'angry totem': 'totem-angry', 'shifty totem': 'totem-lies', 'angry shifty totem': 'totem-angry-lies', snare: 'snare', heart: 'heart', lost: 'lost', hook: 'hook',
   // Hollow, for what is still missing (tools/hudholes.py).
-  'no fuel can': 'fuel-none', 'no battery': 'battery-none', 'no propeller': 'propeller-none', 'no heart': 'heart-none',
+  'no fuel can': 'fuel-none', 'no battery': 'battery-none', 'no propeller': 'propeller-none', 'no heart': 'heart-none', 'no oil': 'oil-none',
+  // Places that two people have to take: anybody. Whoever takes one has a head of their own, `head-0` to `head-7`.
+  'no one': 'head-4-none', 'no other': 'head-0-none', oil: 'oil',
 };
 export const LOOKS = 8;
+for (let i = 0; i < LOOKS; i++) THINGS[`head-${i}`] = `head-${i}`;
+/** Somebody's head by itself, as a thing among things. */
+export const head = (look: number) => `head-${((look % LOOKS) + LOOKS) % LOOKS}`;
 /** People are named by their look, `face-0` to `face-7`, or by which killer they are. */
 export const face = (look: number | string) => `face-${typeof look === 'number' ? ((look % LOOKS) + LOOKS) % LOOKS : look}`;
 /** Names come from other browsers too, and these end up in markup. */
