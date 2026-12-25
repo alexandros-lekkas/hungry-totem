@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/reel/reel', () => ({
-  get Reel() { return class { find = async () => true; forget() {} }; },
+  get Reel() { return class { find = async () => true; offered() {} forget() {} }; },
 }));
 
 describe('the best moments', () => {
