@@ -40,7 +40,7 @@ describe('the numbers in the last picture', () => {
     // A page from before there were any.
     expect(cleanShow({ ...show, numbers: undefined }, 5)).not.toHaveProperty('numbers');
   });
-  it('stands by its own body: right over the head on land, in one line below the faces in the boat', () => {
+  it('stands by its own body: right over the head on land, in one line over all of them in the boat', () => {
     const at = (x: number, head: number, tall: number, boat = false) => ({ x, head, feet: head + tall, boat });
     const phone = { left: 6, right: 384, top: 4, bottom: 740, most: 3 };
     const low = { left: 6, right: 838, top: 4, bottom: 308, most: 9 };
@@ -50,21 +50,34 @@ describe('the numbers in the last picture', () => {
     const near = (bodies: ReturnType<typeof at>[], free: typeof phone) => places(bodies, free).forEach((box, i) => {
       expect(box).toBeTruthy();
       expect(Math.abs(box!.x - bodies[i].x)).toBeLessThan(32);
-      if (bodies[i].boat) expect(box!.y).toBeGreaterThan(bodies[i].head + 40);
+      if (bodies[i].boat) expect(box!.y + box!.h).toBeLessThan(Math.min(...bodies.filter((b) => b.boat).map((b) => b.head)));
       else expect(box!.y + box!.h).toBe(bodies[i].head - 3);
       expect(box!.y + box!.h).toBeLessThanOrEqual(free.bottom);
     });
     near([at(100, 460, 110, true), at(205, 440, 115, true), at(300, 430, 120, true), at(150, 330, 75), at(300, 250, 140)], phone);
-    // A phone on its side: the boat sits low, and its numbers stay above the buttons.
+    // A phone on its side: the boat sits low, and its numbers fit under the edge.
     near([at(240, 203, 82, true), at(330, 200, 85, true), at(425, 205, 80, true), at(560, 150, 50)], low);
     // Three in the boat on an upright phone, and never one below the other.
     const four = places([at(60, 450, 110, true), at(150, 450, 110, true), at(240, 450, 110, true), at(330, 450, 110, true)], phone);
     expect(four.map(Boolean)).toEqual([true, true, true, false]);
     expect(new Set(four.slice(0, 3).map((b) => b!.y)).size).toBe(1);
+    // Too close for one line: the second goes over the first, and neither lies on a body.
+    const close = places([at(300, 440, 115, true), at(352, 450, 110, true)], { ...phone, right: 800 });
+    expect(close.map(Boolean)).toEqual([true, true]);
+    expect(close[1]!.y + close[1]!.h).toBeLessThan(close[0]!.y);
+    // Never nearer to a neighbour than to its own.
+    const wide = placesFor([at(280, 440, 115, true), at(393, 440, 110, true)], [{ w: 146, h: 88 }, { w: 126, h: 88 }], { ...phone, right: 1274 }, undefined, [], [at(508, 440, 110, true)]);
+    expect(Math.abs(wide[1]!.x - 393)).toBeLessThan(Math.abs(wide[1]!.x - 508));
     // Behind somebody: that one would get it.
     expect(places([at(225, 450, 100, true)], phone, [at(200, 440, 130, true)])).toEqual([undefined]);
-    // Two heads side by side: the first gets it, the other nothing.
-    expect(places([at(200, 320, 85), at(215, 318, 86)], phone).map(Boolean)).toEqual([true, false]);
+    // Who has one keeps it while the boat rocks.
+    const [front, behind] = [at(200, 440, 130, true), at(232, 450, 100, true)];
+    expect(placesFor([behind], [size], phone, title, [], [front])).toEqual([undefined]);
+    expect(placesFor([behind], [size], phone, title, [{ x: 0, y: -60 }], [front])[0]).toBeTruthy();
+    // Two heads side by side: the other hangs over the first. A third gets nothing.
+    const pair = places([at(200, 320, 85), at(215, 318, 86), at(207, 319, 86)], phone);
+    expect(pair.map(Boolean)).toEqual([true, true, false]);
+    expect(pair[1]!.y + pair[1]!.h).toBeLessThan(pair[0]!.y);
     // Outside the window, and with no room under the title.
     expect(places([at(395, 320, 85), at(195, 100, 40)], phone)).toEqual([undefined, undefined]);
   });

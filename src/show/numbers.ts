@@ -76,14 +76,14 @@ const face = ({ x, head, feet, boat }: Body): Box => { const tall = feet - head;
 const ASIDE = 0.4;
 
 /**
- * A place for each, the first in the list first: on land right over the head, in the boat in one line below the faces. Whoever finds none there gets nothing.
+ * A place for each, the first in the list first: over the head, on land each right over its own, in the boat all in one line, and where that is full a line higher. Whoever finds none there gets nothing.
  * `free`: the window as far as the buttons, and how many the boat may have; `title`: what is written there; `was`: how far from its body each is now, so that nothing jumps to and fro; `others`: who has no number, but a face.
  */
 export function placesFor(bodies: Body[], sizes: { w: number; h: number }[], free: { left: number; right: number; top: number; bottom: number; most: number }, title?: Box, was: ({ x: number; y: number } | undefined)[] = [], others: Body[] = []): (Box | undefined)[] {
   const everybody = [...bodies, ...others];
   const taken: Box[] = [...everybody.map(face), ...(title ? [title] : [])];
-  // One line for the whole boat, above the buttons where a window is low.
-  const line = Math.max(0, ...bodies.filter((b) => b.boat).map((b) => b.feet));
+  // Over everybody in the boat, or a plate would hide the hat next to it.
+  const line = Math.min(...everybody.filter((b) => b.boat).map((b) => b.head));
   let left = free.most;
   return bodies.map((body, i) => {
     const { x, head, feet, boat } = body;
@@ -91,19 +91,22 @@ export function placesFor(bodies: Body[], sizes: { w: number; h: number }[], fre
     const old = was[i];
     if (x < free.left || x > free.right || (boat && left < 1)) return undefined;
     // Sitting behind somebody, their number would be read as that one's.
-    if (boat && everybody.some((b) => b !== body && b.boat && b.feet - b.head > feet - head && Math.abs(b.x - x) < (b.feet - b.head) * 0.3)) return undefined;
-    const y = boat ? Math.min(line, free.bottom - h) : head - 3 - h;
-    if (y < free.top || y + h > free.bottom) return undefined;
-    const beside = taken.filter((t) => y < t.y + t.h + 1 && t.y < y + h + 1);
+    if (boat && everybody.some((b) => b !== body && b.boat && b.feet - b.head > feet - head && Math.abs(b.x - x) < (b.feet - b.head) * (old ? 0.18 : 0.3))) return undefined;
     // Who has a place keeps it a little longer, or it would flicker as the boat rocks.
     const far = w * ASIDE * (old ? 1.3 : 1);
     let best: Box | undefined;
-    let least = Infinity;
-    for (let dx = -far; dx <= far; dx += far / 12) {
-      const at = Math.max(free.left + w / 2, Math.min(free.right - w / 2, x + dx));
-      const cost = Math.abs(at - x) + (old ? 0.3 * Math.abs(at - x - old.x) : 0);
-      if (cost >= least || beside.some((t) => Math.abs(at - t.x) < (w + t.w) / 2 + 4)) continue;
-      [least, best] = [cost, { x: at, y, w, h }];
+    for (const y of [1, 2].map((row) => (boat ? line : head) + 3 - row * (h + 6))) {
+      if (best || y < free.top || y + h > free.bottom) continue;
+      const beside = taken.filter((t) => y < t.y + t.h + 1 && t.y < y + h + 1);
+      let least = Infinity;
+      for (let dx = -far; dx <= far; dx += far / 12) {
+        const at = Math.max(free.left + w / 2, Math.min(free.right - w / 2, x + dx));
+        const cost = Math.abs(at - x) + (old ? 0.3 * Math.abs(at - x - old.x) : 0);
+        // Nearer to somebody else, it would be read as theirs.
+        if (everybody.some((b) => b !== body && b.boat === boat && Math.abs(at - b.x) < Math.abs(at - x) - (old ? 8 : 0))) continue;
+        if (cost >= least || beside.some((t) => Math.abs(at - t.x) < (w + t.w) / 2 + 4)) continue;
+        [least, best] = [cost, { x: at, y, w, h }];
+      }
     }
     if (!best) return undefined;
     taken.push(best);
