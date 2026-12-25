@@ -8,6 +8,7 @@ import { stay } from './stay';
 import { asSeen } from './sim/gimmick';
 import { MOVED } from './sim/bored';
 import { Sound } from './audio';
+import { Quiet } from './quiet';
 import { $, Hud } from './hud';
 import { Emoting } from './emotes';
 import { Controls } from './input';
@@ -92,6 +93,7 @@ try {
   throw error;
 }
 const hud = new Hud();
+const quiet = new Quiet();
 hud.see = (x, y, z) => view.spot(x, y, z);
 /** The camp behind the menu is up, or it takes too long. */
 let settled = () => {};
@@ -739,6 +741,7 @@ function picture(now: number): void {
     controls.slow = finished ? 1 : view.eye.slow;
     hud.pushes = controls.pushes;
     interact.lead = aim.spot;
+    hud.opens(sound.airy = quiet.update(seen.signs, me));
     // Weak machines: signs and ears take turns, each every other picture.
     const turns = PLAIN && !finished && view.ready;
     turn = !turn;

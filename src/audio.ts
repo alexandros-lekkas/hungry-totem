@@ -25,6 +25,8 @@ const MUTTER = ['Hm hm hmm. Hmm hm.', 'Is it lunch?', 'One foot. Two foot. No. N
 
 /** What gets in from outside: all of it but the top through leaves, half through cloth, and only a boxy rest through tin or staves. */
 const INSIDE = { bush: [4200, 20, 0.5], tent: [2100, 20, 0.5], locker: [950, 130, 3.2], barrel: [640, 20, 2.4] } as const;
+/** And once the place has opened. */
+const OPEN = [9000, 20, 0.5] as const;
 
 /** Without the players' names, or somebody called 'back' would be good news. Whole words only: 'it' is not in 'fitted'. */
 const unnamed = (said: string, names: string[]) => names.filter(Boolean).reduce(without, said);
@@ -129,6 +131,9 @@ export class Sound {
   /** Who carries what, and since when. */
   private carried: { what: number; at: number }[] = [];
   private hidden = -1;
+  /** How far the place you hide in has opened (quiet.ts): the island is heard again. */
+  airy = 0;
+  private opened = false;
   private inside: (typeof INSIDE)[keyof typeof INSIDE] = INSIDE.bush;
   muted = false;
   /** A phone, or an old laptop: fewer voices, shorter echo, fewer takes of each sound. */
@@ -758,7 +763,7 @@ export class Sound {
     this.bored.update(mix, world.phase === 'play' ? world.players.find((p) => p.role === 'killer') : undefined, me.role === 'killer', dt);
     if (world.phase !== 'over') this.score.update(dt, world, me);
     else this.score.settle(dt);
-    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, hot: me.role === 'killer' ? 0 : this.score.hot, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: me.hiding >= 0 || me.status === 'down', busy: world.engine > 0 || this.stings.some((s) => !s.over) });
+    this.ambience.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.aim }, { danger: this.score.danger, omen: this.score.omen, hot: me.role === 'killer' ? 0 : this.score.hot, blood: world.bloodMoon && world.phase !== 'over', over: world.phase === 'over', gone: me.status === 'ghost', hushed: (me.hiding >= 0 && this.airy < 0.5) || me.status === 'down', busy: world.engine > 0 || this.stings.some((s) => !s.over) });
     this.moments(dt, world, me);
     world.players.forEach((p, i) => { if (this.carried[i]?.what !== p.carry) this.carried[i] = { what: p.carry, at: mix.now }; });
     this.slow -= dt;
@@ -831,7 +836,12 @@ export class Sound {
       this.status = me.status;
     }
     if (me.hiding !== this.hidden) { this.hidden = me.hiding; this.inside = INSIDE[hideKind(me)]; }
-    const [low, high, ring = 0.5] = this.foley.under ? [420, 20, 1.4] : world.phase === 'over' ? [15000, 20] : me.status === 'down' ? [1400, 20] : me.status === 'ghost' ? [3200, 280] : me.hiding >= 0 ? this.inside : [15000, 20];
+    // Leaves, cloth, tin or wood give way, once, in your ears only.
+    if (this.airy > 0 && !this.opened) mix.play(`stir-${hideKind(me)}`, { gain: 2.2 });
+    this.opened = this.airy > 0;
+    const apart = Math.round(this.airy * 8) / 8;
+    const within = this.inside.map((v, i) => v * ([OPEN[0] / this.inside[0], OPEN[1] / this.inside[1], OPEN[2] / this.inside[2]][i]) ** apart);
+    const [low, high, ring = 0.5] = this.foley.under ? [420, 20, 1.4] : world.phase === 'over' ? [15000, 20] : me.status === 'down' ? [1400, 20] : me.status === 'ghost' ? [3200, 280] : me.hiding >= 0 ? within : [15000, 20];
     mix.colour(low, high, this.foley.under ? 0.05 : 0.35, ring);
 
     const aboard = world.items.filter((i) => i.holder === IN_BOAT).length;

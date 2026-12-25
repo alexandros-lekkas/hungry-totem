@@ -85,6 +85,13 @@ type Lesson = (typeof LESSONS)[number];
 const SURE = 0.5;
 
 export class Hud {
+  private openness = 0;
+  /** How far the place you hide in has opened (quiet.ts). */
+  opens(much: number): void {
+    const now = Math.round(much * 50) / 50;
+    if (now !== this.openness) $('hud').style.setProperty('--open', String(this.openness = now));
+  }
+
   /** Where a point in the world is on screen, in CSS pixels. Set by whoever has the camera. */
   see?: (x: number, y: number, z: number) => { x: number; y: number; behind: boolean };
 
