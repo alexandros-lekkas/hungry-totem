@@ -19,8 +19,9 @@ import { LOCKED, sizeFor } from '../sim/island';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { cleanShow } from '../sim/show';
-import { nth, plain } from '../safe';
+import { plain } from '../safe';
 import { honestNight } from './shapes';
+import { cleanLook } from '../wardrobe';
 
 const FLAG = 'flag';
 const TURN = 'turn';
@@ -217,7 +218,7 @@ export function cleanInfo(info: unknown): Info | undefined {
   if (!items!.every((i) => isKind(i[at('items', 'kind')])) || !props!.every((o) => isKind(o[at('props', 'kind')]))) return undefined;
   if (!honestNight(world, players!.length, items!.length, props!.length)) return undefined;
   const [name, look] = [at('players', 'name'), at('players', 'look')];
-  return { world: world.show === undefined ? world : { ...world, show: cleanShow(world.show, players!.length) }, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? nth(v, 8) : v))) };
+  return { world: world.show === undefined ? world : { ...world, show: cleanShow(world.show, players!.length) }, items: items!, props: props!, players: players!.map((p) => p.map((v, i) => (i === name ? plain(v, 14) || 'Tourist' : i === look ? cleanLook(v) : v))) };
 }
 
 export type Shared = Omit<World, 'hunger'>;

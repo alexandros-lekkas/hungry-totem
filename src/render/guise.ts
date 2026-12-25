@@ -3,12 +3,13 @@
  * The rules are in sim/gimmick.ts, which also decides what each screen is told.
  */
 import * as THREE from 'three';
-import { HIMSELF, SUNK, UNSEEN, masked } from '../sim/gimmick';
+import { HIMSELF, SUNK, UNSEEN, masked, twinOf } from '../sim/gimmick';
 import type { Player, World } from '../sim/game';
 import { Poof } from './poof';
 import { Person, lookKey, makeBody } from './person';
 import { Thicket } from './thicket';
 import { Maw } from './bored';
+import { thingOf } from '../wardrobe';
 
 const LIFT = 9;
 /** Into a face: he squashes this long while the smoke closes, and only then is somebody else in it. Out of it he is quicker. */
@@ -118,12 +119,14 @@ export class Guises {
         this.own = people[i];
         this.own.root.visible = false;
         people[i] = new Person(makeBody(lookKey({ role: 'survivor', look: face }, real.killerLook)), false);
+        people[i].unpacks = true;
         // Seen from where everybody is seen from: what rests on friends far off rests on him too.
         people[i].view = this.own.view;
         people[i].watched = this.own.watched;
-        people[i].unpacks = true;
-        // Whoever he looks like may wear the flowers, and without them he would give himself away.
-        people[i].wears = people.some((q, n) => n !== i && q.wears && ((world.players[n].look % 8) + 8) % 8 === face);
+        // With all that friend wears, or he would give himself away.
+        const twin = twinOf(real.players, k);
+        people[i].wears = !!twin && people[twin.id].wears;
+        people[i].hat = twin && thingOf(twin.look);
         group.add(people[i].root);
       }
       this.worn = face;

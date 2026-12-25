@@ -586,7 +586,7 @@ export class Sound {
       case 'fuse': case 'ram': break;
       case 'empty': case 'loaded': mix.play('musket-click', spot); break;
       case 'install': mix.play('install', { at: BOAT }); break;
-      case 'down': mix.play('wail', { ...spot, rate: 0.9 + who.look * 0.03 }); break;
+      case 'down': mix.play('wail', { ...spot, rate: 0.9 + (who.look % 8) * 0.03 }); break;
       case 'yell':
         this.speech?.stop(0.05);
         mix.play('growl', { at, gain: 0.8, wait: 1.7 });

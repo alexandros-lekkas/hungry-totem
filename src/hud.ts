@@ -11,7 +11,7 @@ import {
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
 } from './sim/game';
 import { type Deed } from './settings';
-import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked } from './sim/gimmick';
+import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
@@ -608,7 +608,7 @@ export class Hud {
     else if (this.lurkFrom < 0) this.lurkFrom = world.time;
     const settled = world.time - this.lurkFrom >= WATCHED + SURE;
     const key = (k: Deed) => (this.touch ? '' : capFor(k));
-    const twin = worn ? world.players.find((q) => q !== p && face(q.look) === face(p.guise!)) : undefined;
+    const twin = worn ? twinOf(world.players, p) : undefined;
     // The corner, or on a phone the button, has the face already.
     const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
       : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Only your eyes show<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`

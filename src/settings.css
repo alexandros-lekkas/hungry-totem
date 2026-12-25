@@ -7,6 +7,7 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
 .set > .btn.round { justify-self: end; }
 .sets .row { grid-area: 7 / 2; justify-content: flex-end; }
 .sets .row .btn { min-height: 60px; }
+.sets > .kept { position: absolute; inset: auto 0 16px; margin: 0; text-align: center; font: 400 17px/1.1 var(--ui-hand); color: #c3b49b; }
 .sets.keys .row { grid-area: 9 / 2; }
 .sets.keys .set:nth-child(n + 9) { grid-column: 2; }
 .sets.keys .row .btn { min-height: 50px; }

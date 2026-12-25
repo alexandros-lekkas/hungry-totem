@@ -1,6 +1,8 @@
 import './kept';
 import './carry';
 import { garland } from './garland';
+import { Hats } from './hats';
+import { dressed, personOf, wardrobe } from './wardrobe';
 import { stay } from './stay';
 import { asSeen } from './sim/gimmick';
 import { MOVED } from './sim/bored';
@@ -721,6 +723,12 @@ function wear(next: number): void {
   lobby.change(member());
   gather();
 }
+wardrobe.changed = () => {
+  lobby?.change(member());
+  hats.draw();
+  if (!session) gather();
+};
+const hats = new Hats($('worn'), wardrobe);
 /** Everybody round the fire. */
 function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
   fillRoom(list, lobby?.me ?? 0, lobby?.faces, lobby?.hosting);
@@ -742,7 +750,7 @@ let apart = 0;
 function unlike(list: Member[], me: number, waited = false): void {
   clearTimeout(apart);
   if (!localStorage.getItem('dealt')) return;
-  const looks = list.map((m) => m.look);
+  const looks = list.map((m) => personOf(m.look));
   const other = otherLook(looks, me, LOOKS, waited);
   if (other !== undefined) wear(other);
   // Whoever came after me gets the first word. They stay as they are? Then they chose it.
@@ -758,7 +766,7 @@ function waitFor(list: Member[]): string {
 function member(): Member {
   const name = plain(nameBox.value, 14);
   localStorage.setItem('name', name);
-  return { name: name || 'Tourist', look, ...(toLearn() ? { fresh: toLearn() } : {}), ...(toBang() ? { quiet: toBang() } : {}) };
+  return { name: name || 'Tourist', look: dressed(look, wardrobe.on), ...(toLearn() ? { fresh: toLearn() } : {}), ...(toBang() ? { quiet: toBang() } : {}) };
 }
 
 /** The sign over your head. Friends see the name a moment after the last letter, or when you are done. */

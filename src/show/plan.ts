@@ -1,5 +1,5 @@
 /** The host writes the show: once, after the match, a few milliseconds at a time. */
-import { Track, calmly } from '../reel/moments';
+import { Track, calmly, type Moment } from '../reel/moments';
 import { spared } from '../reel/spared';
 import type { Tape } from '../reel/tape';
 import type { World } from '../sim/game';
@@ -8,7 +8,7 @@ import type { Act } from '../sim/weight';
 import { chooseNumbers } from './numbers';
 import { candidates, pickAwards, remember, revealOf, type Candidate, type Night } from './awards';
 
-export async function plan(tape: Tape, acts: readonly Act[], world: World, night: Night, pause?: () => Promise<void>): Promise<{ show: Show; found: Candidate[] } | undefined> {
+export async function plan(tape: Tape, acts: readonly Act[], world: World, night: Night, pause?: () => Promise<void>): Promise<{ show: Show; found: Candidate[]; track: Track; all: Moment[] } | undefined> {
   const track = tape.laid() ?? await Track.from(tape, pause);
   if (!track.told || track.length < 200) return undefined;
   const all = await calmly(track, pause);
@@ -22,5 +22,5 @@ export async function plan(tape: Tape, acts: readonly Act[], world: World, night
   night.titles.splice(0, night.titles.length - 24);
   remember(night, [...shown, ...awards.map((a) => a.who)].map((i) => world.players[i].name));
   const over = track.time(track.over);
-  return { found, show: { start: over + OUTCOME, ...(reveal && { reveal }), awards, numbers: chooseNumbers(found, world.players.length, awards) } };
+  return { track, all, found, show: { start: over + OUTCOME, ...(reveal && { reveal }), awards, numbers: chooseNumbers(found, world.players.length, awards) } };
 }

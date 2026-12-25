@@ -19,9 +19,10 @@ import type { Shared } from './wire';
 import { stands } from '../sim/island';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
-import { nth, plain } from '../safe';
+import { plain } from '../safe';
 import { Parts, cut, type Part } from './parts';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
+import { cleanLook, personOf } from '../wardrobe';
 
 /** Picked as the killer: a computer player, whichever. */
 export const COMPUTER = -1;
@@ -196,7 +197,7 @@ const cleanEmote = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 && 
 const cleanMember = (m: unknown): Member => {
   const raw = (m && typeof m === 'object' ? m : {}) as Partial<Member>;
   const left = (key: 'fresh' | 'quiet') => (Number(raw[key]) > 0 ? { [key]: Math.min(2, Math.trunc(Number(raw[key]))) } : {});
-  return { name: plain(raw.name, 14) || 'Tourist', look: nth(raw.look, 8), ...left('fresh'), ...left('quiet') };
+  return { name: plain(raw.name, 14) || 'Tourist', look: cleanLook(raw.look), ...left('fresh'), ...left('quiet') };
 };
 /** How many matches are still to be plain ones is counted here, and not by what they say. */
 const changed = (old: Member, to: Member): Member => ({ ...old, name: to.name, look: to.look });
@@ -217,7 +218,7 @@ export function fillWithBots(seats: Seat[], total: number): Seat[] {
   while (full.length < Math.min(total, MAX_PLAYERS)) {
     // Nobody looks like somebody else, whatever clothes people picked.
     let look = 0;
-    while (full.some((s) => s.look === look)) look++;
+    while (full.some((s) => personOf(s.look) === look)) look++;
     full.push({ name: names[full.length % names.length], bot: true, look });
   }
   return full;

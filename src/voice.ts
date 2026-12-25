@@ -15,6 +15,7 @@ import { asSeen } from './sim/gimmick';
 import { LOCKS, clearLine, landHeight } from './sim/island';
 import { DIVIDE, inHouse, toHouse } from './sim/vaulthouse';
 import { PLAIN as WEAK } from './render/quality';
+import { personOf } from './wardrobe';
 
 // --- Who hears whom ----------------------------------------------------------------------------
 
@@ -793,7 +794,7 @@ export class Voice {
       // While the host is away the list gives nobody a place. In the match that stands still they are where they were.
       if (row.seat >= 0) f.sat = session;
       if (row.seat >= 0 || !session || f.sat !== session) f.seat = row.seat;
-      f.look = row.look;
+      f.look = personOf(row.look);
       // Of two with one name only the first who comes is the one I meant.
       if (!f.name && this.silencedNames.has(row.name) && ![...this.friends.values()].some((o) => o !== f && o.silenced && o.name === row.name)) f.silenced = true;
       f.name = row.name;

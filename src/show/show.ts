@@ -7,10 +7,12 @@ import type { Sound } from '../audio';
 import { HostSession, type Session } from '../net/session';
 import type { Door } from '../reel/door';
 import type { Piece } from '../reel/cut';
-import type { Moment } from '../reel/moments';
+import { Track, calmly, type Moment } from '../reel/moments';
 import type { Reel } from '../reel/reel';
 import { failed, spared } from '../reel/spared';
-import type { Player } from '../sim/game';
+import { didWin, type Player } from '../sim/game';
+import { deedsOf, type Deed } from '../deeds';
+import { deedsFor, thingOf, wardrobe, type Thing } from '../wardrobe';
 import { HIMSELF } from '../sim/gimmick';
 import { Pose } from '../sim/move';
 import { OUTCOME, beatAt, beats, shortened, skip, type Beat, type Show } from '../sim/show';
@@ -45,6 +47,11 @@ const PATIENCE = 14;
 const ENOUGH = 60;
 /** With fewer pictures a second than this a film would only stutter: one picture of it then. */
 const SLOW = 110;
+
+/** What is said once, when the thing comes down on your head. */
+const SAID: Partial<Record<Deed, string>> = { home: 'Got away', alone: 'The only one', floored: 'Floored the killer', hooked: 'Off the hook', bush: 'Never saw you' };
+/** In seconds: the thing falls, and the card ends. */
+const [GIVEN, WORN] = [0.9, 3.6];
 
 /** What the body and the face say under a title: an emote, one of the big starts (startle.ts), joy or gloom. Without a line here they cheer. */
 interface Part { does?: number; jolt?: Jolt | Stance; face?: FeelingName; act?: 'win' | 'lose'; stun?: boolean }
@@ -135,7 +142,7 @@ export class ShowTime {
   }
   /** Asked with every tick: whether this player wants to go on. */
   takeWant(): boolean {
-    if (!this.want || !this.session.world.show || this.alone) return false;
+    if (!this.want || !this.session.world.show || this.alone || this.giving >= 0) return false;
     this.want = false;
     return true;
   }
@@ -169,11 +176,84 @@ export class ShowTime {
       }).catch((e) => void failed('the plan of the show', e));
       if (!alive()) return;
       if (!made) return this.finish();
+      spared('deeds', () => this.earned(made.track, made.all));
       const { world } = session.game;
       // Never in the middle of the picture before it.
       const { awards } = crownedLast(made.show, world.players);
       world.show = shortened({ ...made.show, awards, start: max(made.show.start + (this.view.finale.pulls ? 1 : 0), world.time + 1.2) }, made.show.start - OUTCOME);
+    } else {
+      // The last frames have to be on the tape.
+      await new Promise((done) => setTimeout(done, 1200));
+      if (!alive()) return;
+      const track = this.door.tape.laid() ?? await Track.from(this.door.tape, breathe);
+      const all = await calmly(track, breathe);
+      if (alive()) spared('deeds', () => this.earned(track, all));
     }
+  }
+
+  /** What I did in this match, found by my own browser, and what I get to wear for it: one thing at a time. */
+  private earned(track: Track, all: Moment[]): void {
+    const { world, me } = this.session;
+    const p = world.players[me];
+    if (!p) return;
+    const deeds = deedsOf(track, all, me, didWin(p, world.players), world.killerLook);
+    // As the killer one has another head on.
+    if (p.role === 'killer') return void wardrobe.did(deeds);
+    this.gift = wardrobe.earn(deeds);
+    if (this.gift) this.why = [...deeds, ...wardrobe.did([])].find((d) => deedsFor(this.gift!).includes(d as Deed)) as Deed;
+  }
+  private gift?: Thing;
+  private why?: Deed;
+  /** For how long I have been given it, or -1. */
+  private giving = -1;
+  /** After the last card: it comes down on my head. Everybody has their own, so this one is not on the clock of the match. */
+  private give(dt: number, now: number): boolean {
+    if (this.giving < 0) {
+      this.giving = 0;
+      this.want = false;
+      if (this.playing) {
+        this.playing = undefined;
+        this.reel!.leave();
+        this.view.touchables.camera.clearViewOffset();
+      }
+      this.clear();
+      this.box.classList.remove('both');
+      this.box.classList.add('live');
+      document.body.classList.add('showing');
+      this.pips.replaceChildren();
+      this.next.setAttribute('aria-pressed', 'false');
+      this.words.hidden = false;
+      this.words.classList.remove('in');
+      void this.words.offsetWidth;
+      this.words.classList.add('in');
+      this.words.replaceChildren(Object.assign(document.createElement('h3'), { textContent: SAID[this.why ?? 'home'] ?? '' }));
+      const tall = innerHeight > innerWidth;
+      // Room over the head for what comes.
+      this.star(this.session.me, tall ? { x: -0.2, feet: -0.5, tall: 0.5, turn: 0.25 } : { x: -0.5, feet: -1.1, tall: 0.86, turn: 0.3 }, { act: 'win' });
+      const mine = this.stars[0]?.person;
+      if (mine) { mine.hat = undefined; mine.wears = false; }
+      this.sound.play('drum');
+    }
+    const was = this.giving;
+    this.giving += dt;
+    const [mine] = this.stars;
+    if (mine && was < GIVEN && this.giving >= GIVEN) {
+      mine.mood.act = undefined;
+      mine.mood.face = 'startled';
+      mine.person.receive(this.gift!);
+      this.sound.sign('yes');
+      // On the boat they have it on as well.
+      const body = this.view.people[this.session.me];
+      if (body) body.hat = this.gift;
+    }
+    if (mine && was < 2.1 && this.giving >= 2.1) mine.mood.face = 'proud';
+    if (!mine || this.giving > WORN || this.want) {
+      this.gift = undefined;
+      this.finish();
+      return false;
+    }
+    this.place(undefined, dt, now);
+    return false;
   }
 
   /** Bodies and films, the first ones first, while the boat is still leaving. */
@@ -214,6 +294,7 @@ export class ShowTime {
   private body(i: number): Person | undefined {
     const { players, killerLook } = this.session.world, q = players[i];
     const body = this.bodies.get(i) ?? (q && spared('a body', () => new Person(makeBody(lookKey(q, killerLook), FINE), q.role === 'killer')));
+    if (body && q && q.role !== 'killer') body.hat = thingOf(q.look);
     if (body) this.bodies.set(i, body);
     return body;
   }
@@ -273,6 +354,7 @@ export class ShowTime {
     this.clock = this.clock && this.still > 0.12 ? this.clock + dt : Math.abs(off) > 0.4 ? world.time : this.clock + dt + off * 0.08;
     const { n, beat, since } = beatAt(show, this.clock);
     this.lasted += dt;
+    if (this.giving >= 0 || (beat.kind === 'done' && this.gift && this.lasted < ENOUGH)) return this.give(dt, now);
     if (beat.kind === 'done' || since < -PATIENCE || this.lasted > ENOUGH) {
       this.finish();
       return false;

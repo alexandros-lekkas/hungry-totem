@@ -12,6 +12,8 @@ export const HIMSELF = -1;
 export const SUNK = 98;
 export const UNSEEN = 99;
 export const masked = (p: { guise?: number }) => (p.guise ?? HIMSELF) >= 0 && p.guise! < 90;
+/** The friend whose face he has. With two in the same clothes the first one, for the name and for what they wear alike. */
+export const twinOf = (players: readonly Player[], k: Player): Player | undefined => players.find((q) => q.id !== k.id && ((q.look % 8) + 8) % 8 === k.guise);
 
 /** How long a face lasts, and how long until the next one can be put on. */
 export const FACE_TIME = 14;

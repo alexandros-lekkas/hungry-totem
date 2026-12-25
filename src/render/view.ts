@@ -49,6 +49,7 @@ import { face, picture } from '../hud-icons';
 import { leaving } from './firstperson';
 import { Covered } from './covered';
 import { Worn } from './worn';
+import { thingOf } from '../wardrobe';
 
 /** Everything is lit for this. Colours of light below are as they look at exposure 1. */
 const EXPOSURE = 1.6;
@@ -121,7 +122,7 @@ export class View {
   private land = new Land();
   readonly creatures = new Creatures();
   private sky = makeSky();
-  private people: Person[] = [];
+  people: Person[] = [];
   /** Only a match needs these three. They are made with the island, or the buttons of the menu would wait for them. */
   private made: { sea?: Sea; boat?: THREE.Group; guises?: Guises } = {};
   private get sea(): Sea {
@@ -369,6 +370,8 @@ export class View {
     empty(this.match);
     this.people = world.players.map((p) => new Person(makeBody(lookKey(p, world.killerLook), FINE), p.role === 'killer'));
     this.adorn(world);
+    // He himself has nothing of his own on: he is not one of them tonight.
+    this.people.forEach((q, i) => (q.hat = world.players[i].role === 'killer' ? undefined : thingOf(world.players[i].look)));
     this.lanterns = world.players.map(() => makeLantern());
     this.totem = makeTotem();
     this.items = world.items.map((i) => (i.kind === 'totem' ? this.totem.root : makeItem(i.kind)));

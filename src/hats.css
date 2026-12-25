@@ -1,0 +1,14 @@
+#self:has(#worn:not([hidden])) { flex-wrap: wrap; justify-content: center; max-width: 330px; }
+/* Clear of the ring on the name, which says who has been the killer (rounds.ts). */
+#worn { flex: 0 0 100%; display: flex; justify-content: center; gap: 2px; margin-bottom: 20px; }
+#worn[hidden] { display: none; }
+#worn button { position: relative; width: 44px; height: 44px; padding: 5px; border: 0; background: none; cursor: pointer; transition: scale 0.15s; }
+#worn svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 3px #000a); }
+#worn button:hover { scale: 1.12; }
+#worn button[aria-pressed=true]::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 7px; height: 7px; border-radius: 50%; translate: -50% 0; background: var(--ui-lamp); box-shadow: 0 0 0 2px #0007; }
+#worn .not svg { filter: brightness(0) drop-shadow(0 0 1.5px #c8d6dfb0); opacity: 0.6; }
+/* What to do for it lies on the dark shape once one asks. */
+#worn .not i { position: absolute; inset: 9px; display: grid; place-items: center; opacity: 0; transition: opacity 0.15s; }
+#worn .not i > * { width: 26px; height: 26px; background-size: cover; }
+#worn .not:is(:hover, :focus-visible, .asked) i { opacity: 1; }
+#worn button:focus-visible { outline: 3px solid var(--ui-lamp); outline-offset: -2px; border-radius: 12px; }
