@@ -44,14 +44,17 @@ function stairs(c: Clay, f: Block[]): void {
     const [thick, deep, side] = iron ? [0.07, 0.24, w - 0.035] : [0.11, 0.32, w - 0.055];
     for (let i = 0; i <= last; i++) {
       if (iron) {
-        c.box([i * run, i * rise - 0.03, 0], [run + 0.02, 0.06, side * 2 - 0.04], { color: '#59625f', pattern: IRON, bevel: 0.012 });
+        // The last one reaches over to the landing, a hand's breadth away.
+        const on = i === last ? 0.2 : 0;
+        c.box([i * run + on / 2, i * rise - 0.03, 0], [run + 0.02 + on, 0.06, side * 2 - 0.04], { color: '#59625f', pattern: IRON, bevel: 0.012 });
         c.box([(i - 0.5) * run, i * rise - 0.06, 0], [0.04, 0.12, side * 2 - 0.04], frame);
       } else c.box([i * run, i * rise - 0.045, 0], [run - 0.02, 0.09, side * 2 - 0.02], { color: '#83603f', rough: 0.012, bevel: 0.03, vary: 0.18 });
     }
-    const [from, to] = [-1.2 * run, (last + 0.4) * run];
+    const [from, to] = [-1.2 * run, (iron ? last - 0.1 : last + 0.4) * run];
     for (const s of [-1, 1]) {
       c.beam([from, top(from) - 0.08, s * side], [to, top(to) - 0.08, s * side], deep, thick, frame);
-      // The top end lies on the landing.
+      // The top end lies on the landing: wood runs up to it, iron goes level for the last step.
+      if (iron) c.beam([to - 0.06, top(last * run) - 0.14, s * side], [last * run + 0.8, top(last * run) - 0.14, s * side], 0.2, thick, frame);
       for (let i = 4; i < last - 2; i += 4) {
         c.beam([i * run, ground, s * side], [i * run, i * rise - 0.12, s * side], iron ? 0.09 : 0.17, iron ? 0.09 : 0.15, frame);
       }

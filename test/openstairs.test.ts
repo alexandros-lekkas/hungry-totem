@@ -31,6 +31,13 @@ for (const kind of ['Campground', 'Hospital']) it(`the stairs of the ${kind} sta
     const [a, b] = [f[i], f[i + 1]], y = (a.y + a.hy + b.y + b.hy) / 2 - 0.08;
     expect(hits((a.x + b.x) / 2 - way.z * 3, y, (a.z + b.z) / 2 + way.x * 3, new THREE.Vector3(way.z, 0, -way.x)).length, `between ${i} and ${i + 1}`).toBeGreaterThan(0);
   }
+  // The beams go on until they lie in the landing, or on its edge.
+  const end = f[f.length - 1], landing = SPOTS.find((s) => s.kind === kind)!.blocks.filter((b) => b.plain && !f.includes(b) && b.hx > 1 && b.hz > 1 && Math.abs(b.y + b.hy - end.y - end.hy) < 0.06).map((b) => Math.hypot(b.x - end.x, b.z - end.z) - Math.min(b.hx, b.hz))[0];
+  if (kind === 'Hospital') for (const s of [-1, 1]) for (const past of [0.45, landing - 0.03]) {
+    const w = s * (end.hz - 0.035), [hit] = hits(end.x + way.x * past - way.z * w, end.y + end.hy + 0.5, end.z + way.z * past + way.x * w, new THREE.Vector3(0, -1, 0));
+    expect(hit?.point.y ?? -9, `${past} m past the last step`).toBeGreaterThan(end.y + end.hy - 0.3);
+    expect(hit.point.y).toBeLessThan(end.y + end.hy + 0.03);
+  }
   // Posts reach the ground.
   expect(new THREE.Box3().setFromObject(mesh).min.y).toBeLessThan(0.02);
 });
