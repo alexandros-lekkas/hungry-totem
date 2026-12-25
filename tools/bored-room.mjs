@@ -50,7 +50,7 @@ async function open(name, path = '') {
   return p;
 }
 const host = await open('Host');
-await host.click('#host');
+await host.click('#host'); await host.click('#make');
 const code = (await host.textContent('#code')).trim();
 const guest = await open('Guest', `#${code}`);
 await host.waitForFunction(() => window.game().lobby.guests.size === 1, null, { timeout: 45000 });

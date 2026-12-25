@@ -24,6 +24,7 @@ vi.mock('../src/render/tools', () => ({ tools: {} }));
 vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, within: (_: number, work: Promise<unknown>) => work, share: () => 1e9 }));
 for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
   vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
+vi.mock('../src/net/open', () => ({ watchRooms: () => () => undefined, showRoom: () => undefined }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
 vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
@@ -108,7 +109,7 @@ const people = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `P${i
 
 it('after a match with friends it sends the link of their room, and nobody leaves the page', async () => {
   const sent = copies();
-  await press('host');
+  await press('host'); await press('make');
   const room = now.rooms.at(-1);
   room.on.start(await over());
   await soon();
@@ -120,7 +121,7 @@ it('after a match with friends it sends the link of their room, and nobody leave
 });
 
 it('only while there is room for one more', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const room = now.rooms.at(-1);
   room.on.start(await over());
   await soon();
@@ -159,7 +160,7 @@ it('the musket of the last match is out of the hands when it ends, is left, and 
     now.rooms.at(-1).on.start(match);
     return match;
   };
-  await press('host');
+  await press('host'); await press('make');
   const first = await begin();
   await soon();
   await picture();

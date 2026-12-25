@@ -34,7 +34,7 @@ it('says what to do next whenever a room is closed to somebody', () => {
 
 it('gives the big button its own name back once the friend\'s room has been tried', () => {
   const open = /async function openRoom[\s\S]*?\n\}/.exec(source('src/main.ts'))![0];
-  expect(open.slice(open.indexOf("guestOf = ''"))).toMatch(/\$\('host'\)\.textContent = 'Play';\s*\$\('joiner'\)\.hidden = false;/);
+  expect(open.slice(open.indexOf("guestOf = ''"))).toMatch(/\$\('host'\)\.textContent = 'Play';/);
 });
 
 it('never tells a finger to hold a key in the tutorial', () => {

@@ -75,7 +75,7 @@ const wheelUp = (p) => p.evaluate(() => !document.querySelector('#emotes').hidde
 try {
   if (fox) {
     const host = await open(chrome, 'Rosa', 6);
-    await host.click('#host');
+    await host.click('#host'); await host.click('#make');
     const code = (await host.textContent('#code')).trim();
     const guest = await open(fox, 'Milo', 0, `#${code}`, kind === 'chrome' ? {} : { viewport: { width: 560, height: 400 } });
     const asked = Date.now();

@@ -176,7 +176,7 @@ const members = (b) => b.p.evaluate(() => { const l = window.game().lobby; retur
 
 const makeRoom = async (name = 'Host', path = '') => {
   const host = await open(name, 'chrome', { path });
-  await host.p.click('#host');
+  await host.p.click('#host'); await host.p.click('#make');
   host.code = (await host.p.textContent('#code')).trim();
   return host;
 };
@@ -188,7 +188,7 @@ async function joining(host, name, kind, byLink) {
   if (byLink) b = await open(name, kind, { path: `#${host.code}` });
   else b = await open(name, kind);
   const loaded = Date.now();
-  if (!byLink) { await b.p.click('#joiner'); await b.p.fill('#joincode', host.code.toLowerCase()); await b.p.click('#join button'); }
+  if (!byLink) { await b.p.click('#host'); await b.p.click('#joiner'); await b.p.fill('#joincode', host.code.toLowerCase()); await b.p.click('#join button'); }
   try {
     await until(host.p, (n) => 1 + window.game().lobby.guests.size > n, before, 45000);
     say(true, `${name} (${kind}) joined by ${byLink ? 'link' : 'code'}`, `${Date.now() - loaded} ms after the page was ready, ${Date.now() - t} ms in all`);
@@ -280,7 +280,7 @@ const party = async (n = players, path = '') => {
 
 const reader = async (kinds) => {
   const host = await open('Host', 'chrome', { path: '&pages' });
-  await host.p.click('#host');
+  await host.p.click('#host'); await host.p.click('#make');
   host.code = (await host.p.textContent('#code')).trim();
   const guests = [];
   for (const [i, kind] of kinds.entries()) {
@@ -457,7 +457,7 @@ const DO = {
   },
   async wrong() {
     const b = await open('Lost');
-    await b.p.click('#joiner'); await b.p.fill('#joincode', 'abc'); await b.p.press('#joincode', 'Enter');
+    await b.p.click('#host'); await b.p.click('#joiner'); await b.p.fill('#joincode', 'abc'); await b.p.press('#joincode', 'Enter');
     say(!(await b.p.evaluate(() => window.game().lobby)) && (await b.p.isVisible('#joincode')), 'a short code is refused');
     await b.p.fill('#joincode', Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('')); await b.p.click('#join button');
     const t = Date.now();
@@ -467,7 +467,7 @@ const DO = {
   },
   async relays() {
     const none = await open('Cutoff', 'chrome', { noRelays: /^wss:/ });
-    await none.p.click('#host');
+    await none.p.click('#host'); await none.p.click('#make');
     await until(none.p, () => /Could not get online/.test(document.querySelector('#note').textContent), null, 30000).then(() => say(true, 'no relay at all is explained'), () => say(false, 'no relay at all is not explained'));
     await none.close();
     // Three quarters of them are down for one friend.
@@ -547,7 +547,7 @@ const DO = {
   async back() {
     for (const kind of ['firefox', 'chrome']) {
       const host = await open('Host', 'chrome', { path: '&pages' });
-      await host.p.click('#host');
+      await host.p.click('#host'); await host.p.click('#make');
       host.code = (await host.p.textContent('#code')).trim();
       const g = await open(kind, kind, { path: `&pages#${host.code}` });
       sleepers.push(host, g);
@@ -659,7 +659,7 @@ const DO = {
   async hidden() {
     ownRelays = false;
     const host = await openAlone('Host'); sleepers.push(host);
-    await host.p.click('#host');
+    await host.p.click('#host'); await host.p.click('#make');
     host.code = (await host.p.textContent('#code')).trim();
     // Side by side: a window that lies behind another one counts as hidden too.
     const guests = [await openAlone('Friend', `#${host.code}`, 640)]; sleepers.push(...guests);

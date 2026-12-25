@@ -91,7 +91,7 @@ const play = async (host, guest) => {
 };
 try {
   const host = await open('Host');
-  await host.page.click('#host');
+  await host.page.click('#host'); await host.page.click('#make');
   const code = (await host.page.textContent('#code')).trim();
   const guest = await open('Guest', `#${code}`);
   await host.page.waitForFunction(() => window.game().lobby.guests.size === 1, null, { timeout: 60_000 });

@@ -80,7 +80,6 @@
         <div id="post" class="post">
           <button class="btn main" id="rejoin" hidden>Rejoin</button>
           <button class="btn main" id="host">Play</button>
-          <button class="btn" id="joiner">Join</button>
           <div id="alone">
             <button class="btn" id="learn">How to play</button>
             <button class="btn" id="practice">Practice</button>
@@ -89,14 +88,21 @@
         <p class="say" id="note" role="alert"></p>
       </div>
       <script>
-        // Whoever has never done it sees How to play on a board of its own; Join waits beside Practice. main.ts puts them back.
+        // Whoever has never done it sees How to play on a board of its own. main.ts puts it back.
         try {
           if (!localStorage.getItem('taught')) {
             document.getElementById('post').insertBefore(document.getElementById('learn'), document.getElementById('alone'));
-            document.getElementById('alone').prepend(document.getElementById('joiner'));
           }
         } catch (e) {}
       </script>
+      <div class="panel" id="games" hidden>
+        <div id="open"><p id="none" role="status"></p><ul id="rooms"></ul></div>
+        <div class="post">
+        <button class="btn main" id="make">Host a game</button>
+        <button class="btn" id="joiner">Enter a code</button>
+        <button class="btn out" data-back>Back</button>
+        </div>
+      </div>
       <form class="panel" id="join" novalidate hidden>
         <label class="title" for="joincode">Room code</label>
         <div class="post">
@@ -124,8 +130,9 @@
         <div id="whom" role="status"></div>
         <div id="bots" role="img" hidden></div>
         <p class="say" id="wait" role="status"></p>
+        <button class="btn main" id="retry" hidden>Try again</button>
         <button class="btn" id="tonight" hidden></button>
-        <div class="row"><button class="btn out" id="leave">Leave</button></div>
+        <div class="row"><button class="btn out" id="leave">Leave</button><button id="listed" role="switch" hidden><i></i><span></span></button></div>
         <p id="told" aria-hidden="true"></p>
         </div>
         <ul class="signs" id="members"></ul>
@@ -188,13 +195,12 @@
           var button = e.target.closest && e.target.closest('button');
           if (up() || broken || !button || button.disabled) return;
           // It counts, as soon as somebody is there to hear it.
-          if (/^(host|joiner|learn|practice)$/.test(button.id)) document.body.setAttribute('data-pressed', button.id);
+          if (/^(host|learn|practice)$/.test(button.id)) document.body.setAttribute('data-pressed', button.id);
           say('Loading');
         });
         // Somebody sent a link: the one big button joins them. main.ts says the same.
         if (/^#[a-z]{5}$/i.test(location.hash)) {
           document.getElementById('host').textContent = 'Join';
-          document.getElementById('joiner').hidden = true;
         }
         setTimeout(function () { if (!broken && !/WebGL/.test(note.textContent)) say('Still loading. Check your connection.'); }, 25000);
         if (!('noModule' in document.createElement('script'))) stuck({});

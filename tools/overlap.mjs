@@ -34,7 +34,7 @@ const FRIENDS = [['Bartholomew XI', 6], ['Maria', 5], ['Dimitris Kostas', 7], ['
 const press = (p, css) => p.evaluate((c) => document.querySelector(c).click(), css);
 const room = (n, talk = false) => async (p) => {
   await p.evaluate(() => { document.getElementById('name').value = 'Bartholomew XI'; });
-  await press(p, '#host');
+  await press(p, '#host'); await press(p, '#make');
   await p.waitForTimeout(400);
   await p.evaluate((list) => window.game().lobby.on.members(list.map(([name, look]) => ({ name: name.slice(0, 14), look })), false), FRIENDS.slice(0, n));
   // Whoever comes in is in the picture from the first step on, also where the page is slow.
@@ -74,7 +74,8 @@ const SCREENS = {
   longname: (p) => p.fill('#name', 'WWWWWWWWWWWWWW'),
   note: (p) => p.evaluate(() => { document.getElementById('note').textContent = 'Nobody answers. Is the code right?'; }),
   rejoin: (p) => p.evaluate(() => { document.getElementById('rejoin').hidden = false; document.getElementById('host').classList.remove('main'); document.getElementById('learn').hidden = true; }),
-  join: (p) => press(p, '#joiner'),
+  games: (p) => press(p, '#host'),
+  join: async (p) => { await press(p, '#host'); await press(p, '#joiner'); },
   solo: (p) => press(p, '#practice'),
   settings: (p) => press(p, '#gear'),
   guide: (p) => press(p, '#whole'),

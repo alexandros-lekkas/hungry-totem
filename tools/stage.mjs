@@ -71,7 +71,7 @@ try {
     if (kind === 'solo') await page.click('#practice');
     if (kind.startsWith('lobby')) {
       await page.evaluate((n) => {
-        document.getElementById('host').click();
+        document.getElementById('host').click(); document.getElementById('make').click();
         const { stage } = window.game();
         for (let i = 1; i <= n; i++) setTimeout(() => stage.setFriends(Array.from({ length: i }, (_, k) => ({ look: k }))), i * 700);
       }, count);

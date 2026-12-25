@@ -65,7 +65,7 @@ async function person(name, kind, path = '') {
 const code = async (h) => (await until(h, () => window.game().lobby, null), h.p.evaluate(() => window.game().lobby.code));
 async function room() {
   const host = await person('Hanna', 'chrome');
-  await host.p.click('#host');
+  await host.p.click('#host'); await host.p.click('#make');
   host.code = await code(host);
   const guests = [await person('Carl', 'chrome', `#${host.code}`), await person('Fiona', 'firefox', `#${host.code}`)];
   for (const g of guests) g.code = host.code;
@@ -232,7 +232,7 @@ const DO = {
   /** The host's page dies right after the end, before it was written down, and comes back: the match goes on and nobody is left with the results. */
   async end() {
     const host = await person('Hanna', 'chrome');
-    await host.p.click('#host');
+    await host.p.click('#host'); await host.p.click('#make');
     host.code = await code(host);
     const friend = await person('Carl', 'chrome', `#${host.code}`);
     await until(host, () => window.game().lobby.guests.size === 1, null, 60000);

@@ -2,6 +2,7 @@
 // Anybody can send to /log, so it is guarded: see `take` for the door and `Logs` for what the store lets in at most.
 // The game never needs an answer from here: static files do not pass through this script.
 import { DurableObject } from 'cloudflare:workers';
+import { ROOMS, Rooms, STAGING, rooms } from './rooms.js';
 import { clean } from './clean.js';
 import { ICE, hand, watch } from './ice.js';
 const TOO_MUCH = 60_000;
@@ -75,6 +76,10 @@ export class Logs extends DurableObject {
     this.sql.exec('INSERT INTO ice VALUES (?, ?, 1) ON CONFLICT (day, share) DO UPDATE SET given = given + 1', day, share);
     return 'ok';
   }
+  /** The list of open rooms (rooms.js) lives in an instance of its own, `rooms`, far from the reports. */
+  open(site) { return (this.rooms ??= new Rooms(this.storage, site.startsWith('staging') ? STAGING : ROOMS)); }
+  listRooms(passed, site) { return this.open(site).list(passed); }
+  hearRoom(word, from, passed, site) { return this.open(site).say(word, from, passed, site); }
   one(query, ...values) { return this.sql.exec(query, ...values).toArray()[0]; }
   /** Takes one report in, or says why not: 'day' (full for today), 'share' (this part of the senders had enough today), 'visit'. */
   add(report, now = Date.now()) {
@@ -260,6 +265,11 @@ export default {
     const logs = () => env.LOGS.get(env.LOGS.idFromName('all'));
     if (url.pathname === '/art/cover.mp4') return part(req, await env.ASSETS.fetch(url));
     try {
+      if (url.pathname === '/rooms') {
+        const said = rooms(req, env, url, { none, sender, allowed, read });
+        ctx.waitUntil(said.catch(() => {}));
+        return await said;
+      }
       if (url.pathname === '/log') {
         // A page that closes sends its last report and is gone. Without waitUntil Cloudflare then drops what is not done yet.
         const taken = take(req, env, url, logs);

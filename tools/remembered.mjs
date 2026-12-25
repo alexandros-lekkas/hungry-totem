@@ -65,7 +65,7 @@ say(kept1 === view && (await p.evaluate(() => window.game().controls.first)) ===
 // Voice was on, and somebody was silenced.
 await p.evaluate(() => { localStorage.setItem('voice', 'on'); localStorage.setItem('silenced', JSON.stringify(['Todd'])); });
 await up(p);
-await p.evaluate(() => document.querySelector('#host').click());
+await p.evaluate(() => { document.querySelector('#host').click(); document.querySelector('#make').click(); });
 await p.waitForFunction(() => window.game().lobby, null, { timeout: 15000 });
 // The sign is drawn a moment after the room.
 await p.waitForFunction(() => document.querySelector('#lobby .voice').ariaLabel, null, { timeout: 15000 }).catch(() => undefined);

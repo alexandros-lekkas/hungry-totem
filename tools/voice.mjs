@@ -132,7 +132,7 @@ const shot = async (b, name) => shots && b.p.screenshot({ path: join(shots, `${n
 const heardFrom = (n) => { const f = [...window.game().voice.friends.values()].find((x) => x.name === n); return !!f?.heard && f.mouth.talking; };
 async function makeRoom() {
   const host = await open('Host', 115);
-  await host.p.click('#host');
+  await host.p.click('#host'); await host.p.click('#make');
   await until(host.p, () => window.game().lobby);
   const code = await host.p.evaluate(() => window.game().lobby.code);
   const come = async (name, pitch, how) => {

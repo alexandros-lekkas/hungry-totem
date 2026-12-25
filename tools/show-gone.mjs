@@ -35,7 +35,7 @@ try {
     return p;
   };
   const host = await open('Hanna');
-  await host.click('#host');
+  await host.click('#host'); await host.click('#make');
   const code = (await host.textContent('#code')).trim();
   const one = args.includes('--one');
   const [lena, gil] = await Promise.all([open('Lena', `#${code}`), ...(one ? [] : [open('Gil', `#${code}`)])]);

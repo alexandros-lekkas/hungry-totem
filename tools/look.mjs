@@ -77,7 +77,7 @@ await a.context().close();
 // Two separate browsers, one room, no server in between.
 const host = await open();
 await host.fill('#name', 'Host');
-await host.click('#host');
+await host.click('#host'); await host.click('#make');
 const code = await host.textContent('#code');
 const guest = await open(`#${code}`);
 await guest.fill('#name', 'Guest');

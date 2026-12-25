@@ -143,14 +143,14 @@ const shot = async (b, name) => shots && !has('blind') && b.p.screenshot({ path:
 let wrong = 0;
 try {
   const host = await open('Ann', 'chrome', 110);
-  await host.p.click('#host');
+  await host.p.click('#host'); await host.p.click('#make');
   await until(host.p, () => window.game().lobby);
   const code = await host.p.evaluate(() => window.game().lobby.code);
   const kinds = opt('friends', 'chrome,firefox').split(',');
   const guests = [];
   for (const [i, kind] of kinds.entries()) {
     const g = await open(['Bea', 'Cal', 'Dov'][i], kind, 170 + i * 60);
-    await g.p.click('#joiner');
+    await g.p.click('#host'); await g.p.click('#joiner');
     await g.p.fill('#joincode', code);
     await g.p.click('#join .main');
     await until(host.p, (n) => window.game().lobby.who.some((w) => w.name === n), g.name);

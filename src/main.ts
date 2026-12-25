@@ -57,6 +57,8 @@ import { Bargain } from './render/weight';
 import { otherLook } from './twins';
 import { icon, shake, slots } from './ui';
 import { nth, plain } from './safe';
+import { Games, NO_ANSWER } from './games';
+import { showRoom } from './net/open';
 import { Voice } from './voice';
 import { Away } from './away';
 import { getRelaySockets } from 'trystero';
@@ -206,7 +208,7 @@ noted.leaving = () => diary.leave('closed');
 let without = false;
 /** What stands on the screen, for the log. */
 function where(): Where {
-  const w = session?.world, menu = (['home', 'join', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
+  const w = session?.world, menu = (['home', 'games', 'join', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
   return whereIs({
     loading: loading || raising, reading: ready.open && !ready.pressed, playing, finished, settings: settingsBoard.isOpen || house.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
     show: !!document.querySelector('#show:not([hidden])'), lesson: w?.lesson?.step, mine: w?.players[session!.me], menu, invited: !!guestOf,
@@ -214,7 +216,7 @@ function where(): Where {
   });
 }
 
-type Screen = 'home' | 'join' | 'solo' | 'school' | 'lobby';
+type Screen = 'home' | 'games' | 'join' | 'solo' | 'school' | 'lobby';
 let hero = '';
 /** Who stands on the card: your own body, or the killer you play. */
 function pose(key: string): void {
@@ -222,8 +224,10 @@ function pose(key: string): void {
   stage.show('card');
 }
 
-function show(screen: Screen): void {
-  for (const id of ['home', 'join', 'solo', 'school', 'lobby']) $(id).hidden = id !== screen;
+function show(screen: Screen, why = ''): void {
+  if (screen === 'games') games.open(why);
+  else games.close();
+  for (const id of ['home', 'games', 'join', 'solo', 'school', 'lobby']) $(id).hidden = id !== screen;
   if (screen === 'school') fillSchool($('chapters'), learn);
   $('self').hidden = screen !== 'home' && screen !== 'lobby';
   askName();
@@ -243,7 +247,6 @@ async function swap(): Promise<void> {
 function showMenu(screen: Screen = 'home', note = ''): void {
   // Once done, How to play goes back beside Practice (index.html).
   if (Tutorial.seen) {
-    $('post').insertBefore($('joiner'), $('alone'));
     $('alone').prepend($('learn'));
   }
   whole.menu(cleanCode(location.hash).length === 5);
@@ -266,7 +269,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   opening.end();
   $('menu').hidden = false;
-  show(screen);
+  show(screen, note);
   // A word about what went wrong is read first.
   if (quality.swap && screen === 'home' && !note) void swap();
 }
@@ -881,8 +884,52 @@ const house = new HouseBoard(() => lobby, SEATS, camp);
 /** What the host changed, and what comes of it. */
 const hosted = () => { house.show(); camp(); };
 let entering = 0;
+/** One tap on a game, and it goes through the same door as a code. */
+const games = new Games((code, host) => void openRoom(code, false, { host }));
+/** On the way into somebody's room, and nobody has answered yet. `picked`: from the list, or a code typed in. */
+let seeking: { code: string; picked?: { host?: string } } | undefined;
+let patience = 0;
+const noAnswer = () => (navigator.onLine === false ? 'You are offline.' : seeking?.picked?.host ? 'No answer. The game may be gone.' : 'No answer yet. Is your friend\'s page open?');
+function seek(next?: typeof seeking): void {
+  clearTimeout(patience);
+  seeking = next;
+  $('lobby').classList.toggle('seeks', !!next);
+  $('retry').hidden = true;
+  $('leave').textContent = next ? 'Back' : 'Leave';
+  if (!next) return;
+  $('wait').textContent = next.picked?.host ? `Joining ${next.picked.host}` : 'Finding your friend';
+  $('wait').classList.add('busy');
+  patience = window.setTimeout(() => {
+    $('wait').textContent = noAnswer();
+    $('wait').classList.remove('busy');
+    $('retry').hidden = false;
+  }, NO_ANSWER);
+}
+/** Strangers find this room in the list. Whoever takes a room over that they did not find there keeps it to those with the code. */
+let listed = false;
+let shown = '';
+function tellList(): void {
+  const mine = !!lobby?.hosting;
+  $('listed').hidden = !mine;
+  $('listed').ariaChecked = String(listed);
+  $('listed').querySelector('span')!.textContent = listed ? 'In the list' : 'Only by code';
+  const { name, look } = member();
+  const room = mine && listed && !lobby!.shut ? { code: lobby!.code, host: name, look, people: Math.max(1, lobby!.who.length), most: MAX_PLAYERS, playing: raising || loading || (playing && !finished) } : undefined;
+  if (mine) sessionStorage.setItem('listed', listed ? lobby!.code : '');
+  const says = room ? JSON.stringify(room) : '';
+  if (says === shown) return;
+  shown = says;
+  showRoom(room);
+}
+$('listed').onclick = () => {
+  listed = !listed;
+  localStorage.setItem('listed', listed ? 'yes' : 'no');
+  tellList();
+};
+// A new name, a match that begins or ends: whatever changes is there a second later.
+setInterval(tellList, 1000);
 const comeback = new Comeback($('rejoin'), $('host'), member, (code) => void openRoom(code, false));
-async function openRoom(code: string, made: boolean): Promise<void> {
+async function openRoom(code: string, made: boolean, picked?: { host?: string }): Promise<void> {
   const turn = ++entering;
   comeback.stop();
   const key = await claimKey(code);
@@ -902,8 +949,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   $('duel').hidden = true;
   fillWhom();
   hosted();
-  $('wait').textContent = hosting ? '' : 'Finding your friend';
-  $('wait').classList.toggle('busy', !hosting);
+  $('wait').textContent = '';
+  $('wait').classList.remove('busy');
+  seek(hosting ? undefined : { code, picked });
   history.replaceState(history.state, '', `#${code}`);
   // Practice was asked for and has not begun: its loading picture would stay over the room.
   if (raising) showMenu('lobby');
@@ -911,6 +959,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   const called = performance.now();
   let met = hosting;
   const reached = (failed: boolean, why?: string) => {
+    seek();
     if (met && failed) note('step', { what: `room closed, ${why}` });
     if (!met) note('join', { ms: Math.round(performance.now() - called), relays: Object.values(getRelaySockets()).filter((s) => s.readyState === 1).length, failed, why });
     met = true;
@@ -918,6 +967,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   // Away for long, a friend may be running it by now. Then I am a guest in it.
   lobby = new Lobby(code, hosting && !(old && longAgo(code, key)), member(), {
     moved(mine) {
+      if (mine) seek();
       if (!mine) forgetRoom(code, key);
       $('start').hidden = !mine;
       showDuel();
@@ -957,6 +1007,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     },
     other(playing, again) {
       if (!lobby) return;
+      seek();
       void renew(lobby);
       if (lobby.hosting || !(playing || again)) return;
       $('wait').classList.remove('busy');
@@ -973,11 +1024,12 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     },
     cut(off) {
       if (!lobby) return;
+      if (seeking && !off) return seek(seeking);
       $('wait').textContent = off ? 'Getting online' : lobby.hosting ? '' : 'Finding your friend';
       $('wait').classList.toggle('busy', off || !lobby.hosting);
     },
     slow() {
-      $('wait').textContent = 'No answer yet. Is your friend\'s page open?';
+      $('wait').textContent = noAnswer();
       $('wait').classList.remove('busy');
     },
     stuck(yes) {
@@ -997,21 +1049,24 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       $('wait').classList.remove('busy');
     },
     closed(reason) {
+      const chose = !!seeking?.picked;
       reached(true, whyOf(reason));
       lobby = undefined;
+      tellList();
       history.replaceState(history.state, '', location.pathname + location.search);
       if (finished) {
         $('hold2').hidden = true;
         offerSeat();
-      } else showMenu('home', reason);
+      } else showMenu(chose ? 'games' : 'home', reason);
     },
   }, undefined, key, old);
   // A room of one's own begins with what its host chose last time.
   if (made) lobby.choose(keptRules());
+  listed = made ? localStorage.getItem('listed') !== 'no' : lobby.hosting ? sessionStorage.getItem('listed') === code : !!picked?.host;
+  tellList();
   // From here the big button opens a room of one's own again, so it says so.
   guestOf = '';
   $('host').textContent = 'Play';
-  $('joiner').hidden = false;
   askName();
   // Who you are is asked right here. With a keyboard one can type at once.
   // Whoever holds a key down to talk would write it into the name.
@@ -1053,6 +1108,8 @@ function leaveRoom(): void {
   // Practice says nothing about the match with friends.
   if (left && !on) remember(undefined);
   lobby = undefined;
+  seek();
+  tellList();
   history.replaceState(history.state, '', location.pathname + location.search);
   showMenu();
 }
@@ -1061,8 +1118,14 @@ function leaveRoom(): void {
 let guestOf = '';
 $('host').onclick = async () => {
   if (guestOf) return openRoom(guestOf, false);
+  show('games');
+};
+$('make').onclick = async () => {
+  const turn = entering;
   // Worked out in the background since the page came.
   await codeReady;
+  // They went back, or into another room.
+  if (turn !== entering || $('games').hidden) return;
   return openRoom(newCode(), true);
 };
 $('joiner').onclick = () => {
@@ -1072,7 +1135,7 @@ $('joiner').onclick = () => {
 $('join').onsubmit = (e) => {
   e.preventDefault();
   const code = cleanCode($<HTMLInputElement>('joincode').value);
-  if (code.length === 5) return openRoom(code, false);
+  if (code.length === 5) return openRoom(code, false, {});
   $('tiles').classList.add('wrong');
   shake($('tiles'));
   $('joincode').setAttribute('aria-invalid', 'true');
@@ -1097,9 +1160,23 @@ document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
   b.onpointerenter = b.onfocus = () => pose(role === 'killer' ? 'fisherman' : String(look));
 });
 /** One screen back. What was asked for there and is still being built does not open any more. A loading picture stays until its match is there. */
-const back = () => (raising && $('card').hidden ? showMenu() : show('home'));
+const back = () => (raising && $('card').hidden ? showMenu() : show($('join').hidden ? 'home' : 'games'));
 document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = back));
-$('leave').onclick = leaveRoom;
+$('leave').onclick = () => {
+  const chose = !!seeking?.picked;
+  leaveRoom();
+  if (chose) show('games');
+};
+$('retry').onclick = async () => {
+  const again = seeking;
+  if (!again) return;
+  seek(again);
+  lobby?.close();
+  const turn = ++entering;
+  // The last try needs a moment to leave the line.
+  await new Promise((done) => setTimeout(done, 600));
+  if (turn === entering) void openRoom(again.code, false, again.picked);
+};
 $('quit').onclick = leaveRoom;
 $('home2').onclick = leaveRoom;
 $('start').onclick = async () => {
@@ -1199,6 +1276,7 @@ addEventListener('keydown', (e) => {
 });
 // A host who reloads opens the same room again.
 addEventListener('pagehide', () => {
+  showRoom(undefined);
   lobby?.close('', true);
 });
 // Phones keep a page they left as it was, and show it again with every line cut.
@@ -1248,7 +1326,6 @@ const goesIn = (code: string) => knowsRoom(code) || (!!nameBox.value && !voice.o
 function askFirst(code: string): void {
   guestOf = code;
   $('host').textContent = 'Join';
-  $('joiner').hidden = true;
 }
 if (controls.touch) holdRoom(() => lobby?.code);
 const invited = cleanCode(location.hash) || (controls.touch ? heldRoom() : '');

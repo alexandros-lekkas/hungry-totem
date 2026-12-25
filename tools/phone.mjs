@@ -152,7 +152,7 @@ try {
   const host = await context.newPage();
   if (blindly) await host.addInitScript(blind);
   await host.addInitScript(() => localStorage.setItem('name', 'Host'));
-  await host.goto(`${url}/?test`); await host.click('#host');
+  await host.goto(`${url}/?test`); await host.click('#host'); await host.click('#make');
   const code = (await host.textContent('#code')).trim();
   const friend = await phone('Pocket', 844, 390, `#${code}`);
   await host.waitForFunction(() => window.game().lobby.guests.size === 1, null, { timeout: 45000 });

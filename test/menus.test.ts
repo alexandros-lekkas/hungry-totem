@@ -24,6 +24,10 @@ vi.mock('../src/render/tools', () => ({ tools: {} }));
 vi.mock('../src/render/warm', () => ({ breathe: async () => undefined, rest: async () => undefined, gently: () => undefined, within: (_: number, work: Promise<unknown>) => work, share: () => 1e9 }));
 for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'Interact'], ['render/weight', 'Bargain'], ['react', 'Reactions'], ['voice', 'Voice'], ['away', 'Away'], ['diary', 'Diary'], ['whole', 'Whole'], ['whatsnew', 'WhatsNew'], ['reel/door', 'Door']])
   vi.doMock(`../src/${file}`, () => ({ [name]: class { constructor() { return dumb({ on: false }); } } }));
+// The list itself has its own test (games.test.ts). Here only: who is told, and what a tap does.
+const list = vi.hoisted(() => ({ tap: undefined as any, up: false, why: '', shown: [] as any[] }));
+vi.mock('../src/games', () => ({ NO_ANSWER: 15000, Games: class { constructor(join: unknown) { list.tap = join; } open(why = '') { list.up = true; list.why = why; } close() { list.up = false; } } }));
+vi.mock('../src/net/open', () => ({ watchRooms: () => () => undefined, showRoom: (room: unknown) => void list.shown.push(room) }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
 vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
@@ -102,7 +106,7 @@ it('nobody who is new is put into the first night, alone or with friends', async
   await built();
   expect([now.played.length, now.lessons]).toEqual([1, 0]);
   await press('quit');
-  await press('host');
+  await press('host'); await press('make');
   now.rooms[0].on.change?.();
   void $('start').onclick();
   await soon();
@@ -120,7 +124,7 @@ it('nobody who is new is put into the first night, alone or with friends', async
 });
 
 it('with a friend gone while the island of another duel is built, the last one is over for the room as well', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const room = now.rooms.at(-1);
   let finished = 0;
   const { HostSession } = await import('../src/net/session') as any;
@@ -140,7 +144,7 @@ it('with a friend gone while the island of another duel is built, the last one i
 });
 
 it('whoever hosts exactly one friend is offered a duel, on any address', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const room = now.rooms.at(-1);
   const offered = (...names: string[]) => {
     room.mayDuel = names.length === 2;
@@ -195,12 +199,12 @@ it('whoever is asked first: a friend\'s link during Practice asks for one press,
   await built();
   await link('ABCDE');
   expect([now.rooms.length, up(), $('host').textContent]).toEqual([0, ['menu'], 'Join']);
-  await press('host');
+  await press('host'); await press('make');
   expect(now.rooms.map((r) => r.code)).toEqual(['ABCDE']);
 });
 
 it('a match with friends is not left by the link to another room', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const { HostSession } = await import('../src/net/session') as any;
   now.rooms[0].on.start(new HostSession());
   await soon();
@@ -220,7 +224,7 @@ it('whoever leaves while the next island is built stays in the menu', async () =
 });
 
 it('practice does not forget the match with friends that can be gone back to', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const [room] = now.rooms;
   const { HostSession } = await import('../src/net/session') as any;
   room.on.start(new HostSession());
@@ -263,7 +267,7 @@ it('the pause has no place to write a name, the room has', () => {
 });
 
 it('the host builds the next island while the room waits, as the friends do', async () => {
-  await press('host');
+  await press('host'); await press('make');
   const [room] = now.rooms;
   const { HostSession } = await import('../src/net/session') as any;
   room.on.start(new HostSession());
@@ -285,7 +289,7 @@ it('End match is for whoever runs a room; alone, Leave does as much', async () =
   await built();
   expect([now.played.length, $('calloff').hidden]).toEqual([1, true]);
   await press('quit');
-  await press('host');
+  await press('host'); await press('make');
   const { HostSession } = await import('../src/net/session') as any;
   now.rooms.at(-1).on.start(new HostSession());
   await soon();
@@ -294,7 +298,7 @@ it('End match is for whoever runs a room; alone, Leave does as much', async () =
 
 it('guests read who starts, in the room and after the match', async () => {
   await link('ABCDE');
-  if (!now.rooms.length) await press('host');
+  if (!now.rooms.length) await press('host'); await press('make');
   const room = now.rooms.at(-1);
   const said = (...names: string[]) => { room.on.members(names.map((name) => ({ name, look: 0 })), false); return [$('whom').textContent, $('hold2').textContent]; };
   expect(said('Hanna', 'Max')).toEqual(['Waiting for Hanna', 'Waiting for Hanna']);
@@ -325,7 +329,7 @@ it('Ultra chosen or given up in a match comes with a new page, once everybody ha
   expect(reload).toHaveBeenCalledTimes(1);
   // With friends, only after the match has been handed on.
   quality.swap = false;
-  await press('host');
+  await press('host'); await press('make');
   const [room] = now.rooms;
   let taken = (_: boolean) => {};
   room.handOver = () => new Promise<boolean>((done) => (taken = done));
@@ -349,7 +353,7 @@ it('a host who starts while Ultra has just been chosen in the settings does not 
   const board = { box: { hidden: true }, ask() {} };
   const close = (...how: unknown[]) => SettingsBoard.prototype.close.apply(board, how);
   (now as any).close = close;
-  await press('host');
+  await press('host'); await press('make');
   const [room] = now.rooms;
   const { HostSession } = await import('../src/net/session') as any;
   board.box.hidden = false;
@@ -377,4 +381,70 @@ it('a host who starts while Ultra has just been chosen in the settings does not 
   expect(reload).toHaveBeenCalledTimes(2);
   (now as any).close = undefined;
   quality.swap = false;
+});
+
+it('Play shows the games that are open, and a tap on one goes straight in', async () => {
+  await press('host');
+  expect([$('games').hidden, $('home').hidden, list.up, now.rooms.length]).toEqual([false, true, true, 0]);
+  list.tap('ABCDE', 'Mia');
+  await soon();
+  expect([$('games').hidden, $('lobby').hidden, list.up, now.rooms.length, now.rooms[0].code, now.rooms[0].hosting]).toEqual([true, false, false, 1, 'ABCDE', false]);
+  expect([$('wait').textContent, $('leave').textContent, $('retry').hidden]).toEqual(['Joining Mia', 'Back', true]);
+});
+
+it('nobody answers: after 15 seconds it says so and can be tried again, and Back leads to the games', async () => {
+  await press('host');
+  list.tap('ABCDE', 'Mia');
+  await soon();
+  await vi.advanceTimersByTimeAsync(14000);
+  expect($('retry').hidden).toBe(true);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect([$('retry').hidden, $('wait').textContent]).toEqual([false, 'No answer. The game may be gone.']);
+  void $('retry').onclick();
+  await vi.advanceTimersByTimeAsync(700);
+  await soon();
+  expect([now.rooms.length, now.rooms[1].code, $('retry').hidden, $('wait').textContent]).toEqual([2, 'ABCDE', true, 'Joining Mia']);
+  await press('leave');
+  expect([$('games').hidden, list.up]).toEqual([false, true]);
+});
+
+it('a game that is closed to them leads back to the others, with the reason', async () => {
+  await press('host');
+  list.tap('ABCDE', 'Mia');
+  await soon();
+  now.rooms[0].on.closed('It is full.');
+  await soon();
+  expect([$('games').hidden, list.why]).toEqual([false, 'It is full.']);
+});
+
+it('one\'s own game is in the list until its switch is turned, and the next one stays out as well', async () => {
+  list.shown = [];
+  await press('host');
+  await press('make');
+  expect(list.shown.at(-1)).toMatchObject({ code: 'MAKER', host: 'Ann', people: 1, most: 8, playing: false });
+  await press('listed');
+  expect([list.shown.at(-1), $('listed').ariaChecked]).toEqual([undefined, 'false']);
+  await press('leave');
+  list.shown = [];
+  await press('host');
+  await press('make');
+  expect(list.shown.filter(Boolean)).toEqual([]);
+});
+
+it('whoever leaves takes the game out of the list', async () => {
+  await press('host');
+  await press('make');
+  await press('leave');
+  expect(list.shown.at(-1)).toBeUndefined();
+});
+
+it('a room that was only by code stays so when a guest has to run it', async () => {
+  list.shown = [];
+  await link('ABCDE');
+  now.rooms[0].hosting = true;
+  now.rooms[0].on.moved(true);
+  now.rooms[0].on.members([{ name: 'Ann', look: 0 }], false);
+  await press('listed');
+  await press('listed');
+  expect(list.shown.filter((r) => r?.code === 'ABCDE').length).toBe(1);
 });

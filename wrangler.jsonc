@@ -5,7 +5,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "hungry-totem.aflekkas.com", "custom_domain": true }],
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ice", "/log", "/logs", "/art/cover.mp4"] },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ice", "/log", "/logs", "/rooms", "/art/cover.mp4"] },
   "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Logs"] }],
   // How much went through the relay: every 15 minutes, for staging too (deploy/ice.js). Its secrets: TURN_KEY_ID, TURN_KEY_SECRET, TURN_WATCH_TOKEN, TURN_DELETE_TOKEN, CF_ACCOUNT_ID.

@@ -150,7 +150,7 @@ for (const name of list) {
       const page = await open();
       await page.waitForTimeout(2500);
       if (name === 'solo') await tap(page, '#practice');
-      if (name === 'lobby') await tap(page, '#host');
+      if (name === 'lobby') { await tap(page, '#host'); await tap(page, '#make'); }
       await page.waitForTimeout(900);
       await save(page, name);
       await page.context().close();

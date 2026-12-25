@@ -18,13 +18,13 @@ export interface Sight {
   lesson?: string;
   mine?: { role: string; status: string };
   /** The menu's own picture. */
-  menu: 'home' | 'join' | 'solo' | 'lobby';
+  menu: 'home' | 'games' | 'join' | 'solo' | 'lobby';
   /** Came by a link and is asked for a name. */
   invited: boolean;
   room?: { people: number; found: boolean; started: boolean };
 }
 export interface Where { what: string; people?: number }
-const MENU = { home: 'home', join: 'code', solo: 'alone', lobby: 'finding' };
+const MENU = { home: 'home', games: 'games', join: 'code', solo: 'alone', lobby: 'finding' };
 
 export function whereIs(s: Sight): Where {
   if (s.reading) return { what: 'reading' };

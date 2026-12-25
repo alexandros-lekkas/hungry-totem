@@ -51,7 +51,7 @@ try {
     return p;
   };
   const host = await open('Hanna', { width: 960, height: 540 });
-  await host.click('#host');
+  await host.click('#host'); await host.click('#make');
   const code = (await host.textContent('#code')).trim();
   const guest = await open('Gil', { width: 390, height: 700 }, `#${code}`, other);
   const third = has('leave') ? await open('Lena', { width: 800, height: 450 }, `#${code}`) : undefined;
