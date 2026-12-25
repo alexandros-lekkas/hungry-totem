@@ -92,14 +92,16 @@ export class Piece {
       // Whoever stayed behind first, and then the boat they are looking at.
       // With the hammer over them already nothing would come of it: the match ends there.
       const [p, k] = [this.person(who[0], from), this.shots[0].world.players.find((o) => o.role === 'killer')];
-      this.ashore = kind === 'left' && !(k && near(p, k) < 5) ? 1.2 : 0;
+      this.ashore = kind === 'left' && !(k && near(p, k) < 5) ? (to - from > 4 ? 1.7 : 1.2) : 0;
       const turn = from + this.ashore;
       if (turn > from) this.cameras.push({ until: turn, see: (await film(this, from, turn, tall, around, pause, who.slice(0, 1))).see });
       this.cameras.push({ until: to, see: (await film(this, turn, to, tall, around, pause, [...this.aboard.keys()], undefined, true)).see });
       return;
     }
     const cut = SLOW[kind] ? at + SLOW[kind]![0] : to;
-    const first = await film(this, from, cut, tall, around, pause, who);
+    // Thrown from far off: first whoever throws it, then whom it hits, or it would come from nowhere.
+    const afar = kind === 'floored' && who.length > 1 && near(this.person(who[0], at), this.person(who[1], at)) > 5;
+    const first = await film(this, from, cut, tall, around, pause, afar ? [who[1], who[0]] : who);
     this.cameras.push({ until: cut, see: first.see });
     if (cut >= to) return void (this.clean = first.score);
     const second = await film(this, cut, to, tall, around, pause, who, first.way);
@@ -238,7 +240,8 @@ const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Tries many places for the camera and keeps the one that sees the most: everybody in it, faces, nothing in the way. */
 async function film(piece: Piece, from: number, to: number, tall: boolean, around: Around, pause: Pause, who: number[], before?: number, sea = false): Promise<{ see: (t: number) => Look; way: number; score: number }> {
   const { moment, shots } = piece;
-  const n = Math.max(2, Math.ceil((to - from) / 0.2));
+  // A longer scene is not looked at more often, or a weak machine would cut for twice as long.
+  const n = Math.max(2, Math.min(12, Math.ceil((to - from) / 0.2)));
   const times = Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
   const main = who[0];
   const killer = shots[0].world.players.find((p) => p.role === 'killer')?.id;
@@ -267,8 +270,12 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
     return { x: x / 9, y: y / 9, z: z / 9 };
   };
   const [start, end] = [middle(from), middle(to)];
-  let sight: Sight | undefined = await around((start.x + end.x) / 2, (start.z + end.z) / 2, near(start, end) / 2 + 12, pause);
-  const plants = DECOR.filter((d) => LEAVES[d.kind] && Math.min(near(d, start), near(d, end)) < 16);
+  const path = times.map(middle);
+  /** How far it is from where they come along. */
+  const off = (o: Vec2) => Math.min(...path.map((q) => near(o, q)));
+  const half = { x: (start.x + end.x) / 2, z: (start.z + end.z) / 2 };
+  let sight: Sight | undefined = await around(half.x, half.z, Math.max(...path.map((q) => near(q, half))) + 12, pause);
+  const plants = DECOR.filter((d) => LEAVES[d.kind] && off(d) < 16);
   if (plants.filter((d) => TREES.has(d.kind) && near(d, start) < 9).length > 2) piece.light = shots[0].world.bloodMoon ? 1.35 : 1.7;
   const fov = tall ? 58 : 40;
   const up = Math.tan((fov * Math.PI) / 360);
@@ -278,7 +285,7 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
   const extras = times.map((t) => shots[0].world.players.flatMap((_, i) => (i === main || others.includes(i) || piece.person(i, t).p.status === 'ghost' || (piece.person(i, t).p.status === 'escaped' && !piece.person(i, t).seated) ? [] : [piece.person(i, t)])));
   interface Try { score: number; way: number; far: number; high: number; spin: number }
   const tries: Try[] = [];
-  const crates = shots[0].world.props.map((_, i) => i).filter((i) => near(shots[0].world.props[i], start) < 14 || near(shots[0].world.props[i], end) < 14);
+  const crates = shots[0].world.props.map((_, i) => i).filter((i) => off(shots[0].world.props[i]) < 14);
   const eyeAt = (c: Try, t: number, m: { x: number; y: number; z: number }): V => {
     const a = c.way + c.spin * (t - (from + to) / 2);
     const [x, z] = [m.x + Math.sin(a) * c.far, m.z + Math.cos(a) * c.far];

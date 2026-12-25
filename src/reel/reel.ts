@@ -11,7 +11,7 @@ import { icon } from '../ui';
 import { Quiet } from './clips';
 import { cut, type Piece } from './cut';
 import { around } from './sight';
-import { Track, choose, calmly, rolesOf, type Moment } from './moments';
+import { Track, choose, calmly, rolesOf, whole, type Moment } from './moments';
 import { note } from '../note';
 import { ADDRESS, endCard, nameSign, signsReady, stamp } from './signs';
 import { give, phone, still } from './share';
@@ -152,7 +152,7 @@ export class Reel {
     const track = this.tape.laid() ?? await Track.from(this.tape, this.slices());
     this.took[0] = performance.now() - start;
     this.bots = track.people.map((p) => p.bot);
-    const all = await calmly(track, this.slices());
+    const all = whole(track, await calmly(track, this.slices()));
     this.roles = rolesOf(track);
     this.found = { all: choose(all, 4), mine: choose(all, 4, this.tape.me) };
     // A weak machine shows the best three of them.

@@ -330,6 +330,65 @@ function* searching(t: Track): Generator<void, Moment[]> {
 /** What ends the match also ends the reel. */
 const LAST = new Set<Kind>(['left', 'away']);
 
+/** At least so many seconds before and after, when there is time to watch it to its end. */
+const ROOM: Partial<Record<Kind, [number, number]>> = {
+  away: [0, 4.2], left: [0, 4.2], theft: [2.5, 3], part: [3, 2], carried: [3.5, 1.5], risen: [1, 3], gift: [2.5, 2.5], last: [3, 2], hidden: [3, 2.2],
+};
+const USUAL: [number, number] = [2.6, 2.2];
+/** No scene starts earlier or goes on longer than this. */
+const [EARLY, LATE] = [4.2, 4.9];
+/** To see that it is over. */
+const BREATH = 0.8;
+
+/**
+ * The same moments as scenes one can follow: they begin when he comes, and go on until it is clear how it ended.
+ * The show has its own time for each, and takes them as they are.
+ */
+export function whole(t: Track, all: Moment[]): Moment[] {
+  const K = t.killer;
+  return all.map((m) => {
+    const k = Math.round(m.at / STEP) - t.first;
+    const [before, after] = (ROOM[m.kind] ?? USUAL).map(secs);
+    if (LAST.has(m.kind)) {
+      let b = Math.round(m.to / STEP) - t.first;
+      while (b < k + after && b + 1 < t.length && !t.gap[b + 1]) b++;
+      return { ...m, to: t.time(b) };
+    }
+    const [i] = m.who;
+    const crew = m.who.filter((n) => n !== K);
+    const fell = (n: number, j: number) => t.people[n].limp[j] > 0 && t.people[n].limp[j - 1] <= 0;
+    const struck = (j: number) => crew.some((n) => t.people[n].hp[j] < t.people[n].hp[j - 1] || (t.people[n].status[j] === 'down' && t.people[n].status[j - 1] === 'up')) || fell(i, j);
+    const his = K >= 0 && m.who.includes(K);
+    // From when he comes near.
+    let a = k - before;
+    if (his && i !== K) while (a > k - secs(EARLY) && t.far(a, i, K) < 9) a--;
+    // Not while they still fall from something else: with that, or after it.
+    for (let j = Math.min(a + secs(0.6), k - 1), low = a - secs(0.8); j > Math.max(1, low); j--) if (struck(j)) { a = j - secs(0.8) >= k - secs(EARLY + 0.6) ? j - secs(0.8) : Math.min(k - secs(1.7), j + secs(1.2)); break; }
+    // Everybody on their feet again, or lying still, and he is gone or done.
+    const calm = (j: number) => {
+      const p = t.people[i];
+      if (p.limp[j] > 0 || p.limp[j - secs(0.4)] > 0) return false;
+      if (p.status[j] !== 'up') return true;
+      return !his || i === K || t.people[K].limp[j] > 0 || t.far(j, i, K) > (p.hiding[j] >= 0 ? 5 : 8);
+    };
+    const end = Math.min(t.over - 1, t.length - 1);
+    const most = Math.min(end, k + secs(LATE));
+    let b = Math.min(end, k + after);
+    while (b < most && !calm(b - secs(BREATH))) b++;
+    // Never just before a blow, nor right on it.
+    const blow = (from: number, to: number) => { for (let j = Math.min(to, t.over - 1); j >= from; j--) if (struck(j)) return j; return -1; };
+    const next = blow(Math.max(k + 1, b - secs(1.2)), b + secs(1));
+    if (next >= 0) b = next + secs(1.4) <= Math.min(end, k + secs(LATE + 1)) ? Math.max(next + secs(1.4), k + after) : next - secs(1.1) > k + secs(1.5) ? next - secs(1.1) : b;
+    [a, b] = [Math.max(1, a), Math.max(b, Math.round(m.to / STEP) - t.first)];
+    for (let j = k; j >= a; j--) if (t.gap[j]) a = j + 1;
+    for (let j = k; j <= b; j++) if (t.gap[j]) b = j - 1;
+    a = Math.min(a, Math.round(m.from / STEP) - t.first);
+    // The match was over before anybody saw what came of it.
+    const short = Math.max(0, k + secs(2) - b) * STEP;
+    return { ...m, from: t.time(a), to: t.time(b), score: Math.round((m.score - short * 2) * 100) / 100 };
+  });
+}
+
 /** Nice, and dull to watch: only when there is nothing better, and never two of them. */
 const MILD = new Set<Kind>(['rescue', 'risen', 'part', 'carried', 'away']);
 const mild = (m: Moment) => MILD.has(m.kind) || (m.kind === 'left' && m.score < 6);
