@@ -963,14 +963,18 @@ export class Effects {
     }
     this.left = gone;
     // The bow throws the sea to both sides.
-    if (rush > 0.25 && this.often('bow', 60 * rush)) for (const s of [-1, 1]) {
-      const { x: wx, z: wz } = this.stage!.boat.localToWorld(this.at.set(s * 0.75, 0, 2.2 + rnd(-0.5, 0.4)));
-      const { x: ox, z: oz } = this.stage!.boat.localToWorld(this.at.set(s * 1.75, 0, 1.9));
-      const [ax, az, up] = [(ox - wx) * rnd(1.4, 3), (oz - wz) * rnd(1.4, 3), rush * rnd(1.4, 2.9)];
-      this.dots.spawn(FOAM, wx, top + 0.1, wz, ax, up, az, 1.5, top - 0.1);
-      this.dots.spawn(DROP, wx, top + 0.15, wz, ax * 1.3, up * 1.35, az * 1.3, 1.3, top - 0.1);
+    // Many small drops: puffs look like cotton wool, and before the dark hull like smudges. The hull hides the other side.
+    if (rush > 0.25 && this.often('bow', 60 * rush)) {
+      const s = this.stage!.boat.worldToLocal(this.at.copy(this.stage!.camera.position)).x < 0 ? -1 : 1;
+      const { x: wx, z: wz } = this.stage!.boat.localToWorld(this.at.set(s * 0.8, 0, 2.2 + rnd(-0.9, 0.4)));
+      const { x: ox, z: oz } = this.stage!.boat.localToWorld(this.at.set(s * 1.8, 0, 1.7));
+      const [ax, az] = [ox - wx, oz - wz];
+      for (let i = 0; i < 5; i++) {
+        const out = rnd(1.6, 4.2);
+        this.dots.spawn(DROP, wx, top + 0.08, wz, ax * out, rush * rnd(1.3, 3.6), az * out, rnd(0.3, 0.72), top - 0.1);
+      }
     }
-    if (rush > 0.4 && this.often('wash', 40 * rush)) this.dots.spawn(FOAM, sx + rnd(-0.5, 0.5), top + 0.1, sz + rnd(-0.5, 0.5), (bx / l) * rnd(1, 3.5), rnd(1, 2.6) * rush, (bz / l) * rnd(1, 3.5), 1.9, top - 0.1);
+    if (rush > 0.4 && this.often('wash', 40 * rush)) this.dots.spawn(FOAM, sx + rnd(-0.5, 0.5), top + 0.14, sz + rnd(-0.5, 0.5), (bx / l) * rnd(1, 3.5), rnd(1, 2.2) * rush, (bz / l) * rnd(1, 3.5), 1.1, top - 0.1, 0, 0.6);
     if (this.often('spray', 26)) this.dots.spawn(DROP, sx, top + 0.05, sz, (bx / l) * rnd(1, 3) + rnd(-0.9, 0.9), rnd(1.6, 3.4), (bz / l) * rnd(1, 3) + rnd(-0.9, 0.9), 1, top - 0.1);
   }
 
