@@ -33,6 +33,8 @@ export interface CameraPose {
 
 /** Nothing solid comes nearer than this: the picture starts 6 cm in front of the eye, and its corners are 10 cm off. */
 const SKIN = 0.13;
+/** Your own eyes keep further off a wall: the frame of a window stands out 11 cm from it, and you look at it from the side. */
+const FRAMES = 0.24;
 /** Seconds from your own eyes to behind your back, or home again. */
 const SWITCH = 0.34;
 
@@ -327,6 +329,30 @@ export class Eye {
   private lies = 0;
   private lay = false;
   private falls = 0;
+  /** Whoever helps you up bends over you with their face above the picture: how far you look up for it. Worked out once,
+   *  when they begin, so that your own hand on the mouse still moves the view as it always does. */
+  private lifts = 0;
+  private brow = 0;
+  private helps = -1;
+  private faceOf(world: World, p: Player, pitch: number, dt: number): void {
+    const by = p.status !== 'down' || p.heldBy >= 0 || p.limp > 0 ? undefined
+      : world.players.find((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hold > 0 && hypot(q.x - p.x, q.z - p.z) < 2 && abs(q.y - p.y) < 1.2);
+    const id = by ? by.id : -1;
+    if (by && id !== this.helps) {
+      const half = (this.camera.fov * Math.PI) / 360;
+      this.lifts = clamp(Math.atan2(by.y + 1.65 - p.y - 0.5, max(0.6, hypot(by.x - p.x, by.z - p.z))) - half * 0.85 + pitch, 0, 0.4);
+    }
+    this.helps = id;
+    this.brow += ((by ? this.lifts : 0) - this.brow) * ease(3.5, dt);
+  }
+
+  /** Who has you over the shoulder, and for how long yet your eyes may only glide after a change of that. */
+  private held = -1;
+  private glides = 0;
+  private saw = new THREE.Vector3();
+  /** Crawling and being carried go in pulls and steps of their own. */
+  private pull = 0;
+  private haul = 0;
   /** Coming up from the ground, which takes longer than getting up from a slide. */
   private rises = false;
 
@@ -371,6 +397,11 @@ export class Eye {
     return this.back < 0.25;
   }
 
+  /** How much you lie on the ground and see it from there, 0 to 1. */
+  get prone(): number {
+    return this.rises ? (1 - this.back) * smooth(clamp((1.25 - this.high) / 0.6, 0, 1)) : 0;
+  }
+
   /** From outside but so close that you would look into your own head. */
   hidesMe(p: { x: number; y: number; z: number; role: string }): boolean {
     if (this.inside) return false;
@@ -394,8 +425,8 @@ export class Eye {
   /** `body` is your own, whose feet and fists move your view. `dip`: how far a dive takes your eyes under. */
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
-    // Hiding is easier to follow from outside. A blow is not: your eyes stay in your head.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || p.status === 'escaped' || p.status === 'down' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
+    // Hiding is easier to follow from outside. Blows, falls and crawling are not: your eyes stay in your head.
+    const outside = still || !pose.first || !p || p.hiding >= 0 || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.
@@ -417,7 +448,9 @@ export class Eye {
     this.faces = this.gives && this.back > 0 ? this.around4(p) : [];
     this.behind(world, p, pose, big, fresh, dt, time);
     this.panes = [];
+    this.mine = !big && p.status !== 'ghost';
     const own = this.own(world, p, pose, body, big, fresh, dt, time);
+    this.mine = false;
     const { eye } = this;
     if (this.back < 1) {
       eye.lerp(own, 1 - this.back);
@@ -1248,10 +1281,12 @@ export class Eye {
   }
 
   /** Air all round a point, at least so much. */
+  /** While it works out your own eyes. */
+  private mine = false;
   private clear(x: number, y: number, z: number, skip: Solid[]): boolean {
     if (this.gone(x, y, z)) return true;
     if (y < ground(x, z) + SKIN) return false;
-    for (const o of near(x, z)) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
+    for (const o of near(x, z)) if (gapTo(o, x, y, z) < (this.mine && !o.r && isBig(o) && o.y1 > y && o.y0 < y ? FRAMES : SKIN) && !skip.includes(o)) return false;
     for (const o of movable) if (abs(o.x - x) < 2 && abs(o.z - z) < 2 && gapTo(o, x, y, z) < SKIN) return false;
     for (const o of this.panes) if (gapTo(o, x, y, z) < SKIN && !skip.includes(o)) return false;
     for (const r of this.roofs) if (roofGap(r, x, y, z) < SKIN) return false;
@@ -1305,14 +1340,15 @@ export class Eye {
     const thrown = p.limp > 0;
     const turns = thrown !== this.lay;
     this.tumble(p, pose.yaw, fresh, dt);
+    this.faceOf(world, p, pose.pitch, dt);
     const low = thrown || p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
     const high = low ? (thrown ? (big ? 0.6 : 0.42) : 0.5) : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : big ? 2.3 - 2.05 * sunk(p.under ?? 0) : 1.5;
     this.high = fresh ? high : this.high + (high - this.high) * ease(thrown ? 7 : this.rises ? 5 : 12, dt);
     // Stairs lift you in steps, and your eyes glide after. A slope takes them along at once.
     const rose = p.y - this.lastY;
     this.lastY = p.y;
-    // Lying down or getting up moves your feet, not your eyes.
-    const most = turns ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
+    // Pulling yourself up starts and ends softly, and lying down or getting up moves your feet, not your eyes.
+    const most = turns || p.pose === Pose.climb ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
     if (!fresh) this.step += clamp(rose, -most, most) - rose;
     this.step = fresh ? 0 : clamp(this.step * exp(-13 * dt), -0.8, 0.8);
 
@@ -1340,13 +1376,21 @@ export class Eye {
     // Swings, punches and throws move your view a little.
     const ahead = (big ? 0.38 : 0.24) + (sway ? body?.kick?.ahead ?? 0 : 0);
 
+    // Over a friend's shoulder: behind their head and a little to its left, and their steps are yours.
+    const porter = p.status === 'down' && p.heldBy >= 0 ? world.players[p.heldBy] : undefined;
+    if (p.status !== 'down') this.pull = 0;
+    this.pull += (porter ? porter.speed * 3.4 : p.status === 'down' ? p.speed * 4.2 : 0) * dt;
+    const pace = !sway ? 0 : porter ? min(1, porter.speed / 3) * 0.04 : p.status === 'down' && !thrown ? min(1, p.speed) * 0.035 : 0;
+    this.haul += (pace - this.haul) * ease(6, dt);
+    const drag = this.haul * (abs(sin(this.pull)) - 0.6);
+
     // Whoever stands nose to nose with you must not end up inside your head.
     let [px, py, pz] = [0, 0, 0];
     let stoop = 0;
     // Only while he strikes. Walking past somebody never steers his view.
     this.struck = p.windup > 0 ? 0 : this.struck + dt;
     for (const o of world.players) {
-      if (o === p || o.status !== 'up' || o.hiding >= 0 || p.status === 'ghost') continue;
+      if (o === p || o === porter || o.status !== 'up' || o.hiding >= 0 || p.status === 'ghost') continue;
       // Nearer than this only cloth, or a hat, would fill the picture.
       const need = o.role === 'killer' ? 1.55 : big ? 1.75 : 1.15;
       const [ox, oz] = [p.x + sin(pose.yaw) * ahead - o.x, p.z + cos(pose.yaw) * ahead - o.z];
@@ -1372,7 +1416,7 @@ export class Eye {
     push.y += (py - push.y) * quick;
     push.z += (pz - push.z) * quick;
 
-    const y = p.y + this.step + this.high + bounce + push.y + (p.pose === Pose.swim ? swell(p.x, p.z, time) : 0);
+    const y = p.y + this.step + this.high + bounce + drag + push.y - (porter ? 0.12 : 0) + (p.pose === Pose.swim ? swell(p.x, p.z, time) : 0);
     const chest = p.y + (this.high < 1 ? 0.32 : big ? 1.5 : 0.9);
     HEAD.set(p.x, chest, p.z);
     // Up to the head first, under whatever hangs there. Then forward to the eyes.
@@ -1381,12 +1425,24 @@ export class Eye {
     // Pulled up over an edge, your chest goes right through it. Your eyes go round.
     if (skip.length && p.hiding < 0) this.out(NECK);
     else this.free(HEAD, NECK, p, skip);
-    OWN.set(NECK.x + sin(pose.yaw) * ahead + cos(pose.yaw) * aside + push.x, NECK.y, NECK.z + cos(pose.yaw) * ahead - sin(pose.yaw) * aside + push.z);
+    // Nearer to the middle on an upright phone, or their head would be outside the narrow picture.
+    const past = this.camera.aspect < 1 ? 0.17 : 0.34;
+    if (porter) OWN.set(NECK.x - sin(porter.yaw) * 0.62 + cos(porter.yaw) * past, NECK.y, NECK.z - cos(porter.yaw) * 0.62 - sin(porter.yaw) * past);
+    else OWN.set(NECK.x + sin(pose.yaw) * ahead + cos(pose.yaw) * aside + push.x, NECK.y, NECK.z + cos(pose.yaw) * ahead - sin(pose.yaw) * aside + push.z);
     const kept = this.free(NECK, OWN, p, skip);
     if (skip.length && p.hiding < 0 && !this.clear(OWN.x, OWN.y, OWN.z, NONE)) this.out(OWN);
     // Back out slowly, so a post beside you is no blow on the nose.
     this.ahead = fresh ? kept : min(kept, this.ahead + dt * 5);
     if (this.ahead < kept) OWN.lerpVectors(NECK, OWN, this.ahead / kept);
+    // Lifted up or let down, your eyes go there. They are not simply there.
+    const has = porter ? p.heldBy : -1;
+    if (has !== this.held) this.glides = 1.5;
+    this.held = has;
+    const way = OWN.distanceTo(this.saw), far = (8 + hypot(p.vx, p.vy, p.vz)) * dt;
+    if (this.glides > 0 && !fresh && this.back < 1 && way > far) OWN.lerpVectors(this.saw, OWN, far / way);
+    // Over once it has caught up; the first moments wait for a body that a guest sees move a little later.
+    this.glides = way <= far && this.glides < 1.25 ? 0 : this.glides - dt;
+    this.saw.copy(OWN);
     // Never under the ground or the sea, however you are thrown.
     const bed = ground(OWN.x, OWN.z);
     const sea = bed < 0 ? max(0, swell(OWN.x, OWN.z, time)) : -99;
@@ -1488,8 +1544,8 @@ export class Eye {
     if (this.apart) tilt += (this.level - tilt) * 0.93 * smooth(this.square) * back;
     const kick = sway ? body?.kick : undefined;
     // Blows turn the picture and never move the eye, or a hit with your back to a wall would show you what is behind it.
-    TURN.set(-tilt - (sway ? this.bend : 0) - (this.stoop + this.reel.x) * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
-      (this.lean + this.reel.y + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
+    TURN.set(-tilt - (sway ? this.bend : 0) - (this.stoop + this.reel.x - this.brow) * (1 - back) - (kick?.pitch ?? 0) + sin(time * 53 + 1) * jolt * 0.22, pose.yaw + this.swing * smooth(this.square) * back + Math.PI + sin(time * 41) * jolt * 0.22,
+      (this.lean + this.reel.y + sin(this.pull) * this.haul * 0.45 + (kick?.roll ?? 0) + sin((body?.cycle ?? 0) * Math.PI * 2 - 0.35) * 0.0035 * this.gait) * (1 - back) + sin(time * 37) * jolt * 0.25, 'YXZ');
     cam.quaternion.setFromEuler(TURN);
   }
 }

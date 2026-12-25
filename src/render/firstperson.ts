@@ -359,6 +359,9 @@ export class FirstPerson {
   private arms?: OwnArms;
   private signs = new OwnSigns();
   private wet = 0;
+  /** Crawling: how far the hands are on the ground, and which one pulls. */
+  private prone = 0;
+  private pull = 0;
 
   constructor(private key: string, private weapon?: THREE.Mesh, private shape?: Shape) {
     this.blade = new Weight(HEFT[key] ?? 0.5);
@@ -615,12 +618,12 @@ export class FirstPerson {
         if (!to && kind === snack && free && !tucked) this.bite.set(1);
       }
     }
-    this.reach(p, m, up, swims, body, dt, time, px(1, 1), upright);
+    this.reach(p, m, up, swims, body, dt, time, px(1, 1), upright, eye.position.y - person.position.y);
     this.fresh = false;
   }
 
   /** Your own arms: only while you punch, swing or swim. They move all in one piece, from elbows you never see. */
-  private reach(p: Player, m: Motion, up: boolean, swims: boolean, body: Body, dt: number, time: number, wide: number, upright: boolean): void {
+  private reach(p: Player, m: Motion, up: boolean, swims: boolean, body: Body, dt: number, time: number, wide: number, upright: boolean, high: number): void {
     if (!this.arms && this.shape?.ready) {
       // Made with the first frame, behind the loading card, so the first blow does not stutter.
       this.arms = new OwnArms(this.key, this.shape.geometry, HELD);
@@ -629,6 +632,11 @@ export class FirstPerson {
     const { arms } = this;
     if (!arms) return;
     this.wet += ((swims ? 1 : 0) - this.wet) * (1 - exp(-(swims ? 5 : 9) * dt));
+    // Down, you see your own hands on the ground, and they pull you along.
+    const crawls = p.status === 'down' && p.heldBy < 0;
+    this.pull = crawls ? this.pull + p.speed * 4.2 * dt : 0;
+    this.prone += ((crawls && p.limp <= 0 ? 1 : 0) - this.prone) * (1 - exp(-7 * dt));
+    if (!crawls) this.prone = 0;
     const big = m.isKiller;
     const swimming = this.wet > 0.02;
     const punching = up && !big && !swims && m.punch - this.late < PUNCHED;
@@ -639,7 +647,7 @@ export class FirstPerson {
       const k = s ? 1 : -1;
       const to = arms.to[s];
       // Only the clown needs both hands for his hammer.
-      const on = swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist;
+      const on = crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist;
       arms.show(s, false);
       if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         arms.pose(s);
@@ -648,8 +656,22 @@ export class FirstPerson {
       }
       to.sign = undefined;
       if (!on) continue;
-      to.fist = !swimming;
-      if (swimming) {
+      to.fist = !swimming && !crawls;
+      if (crawls) {
+        // One reaches over the ground while the other holds on to it. Never so far, nor so far down, that the end of the arm shows.
+        const go = clamp(p.speed / 0.8, 0, 1);
+        const b = (((this.pull / (PI * 2) + (s ? 0.5 : 0)) % 1) + 1) % 1;
+        const [there, lift] = b < 0.36 ? [step(0, 0.36, b), sin((b / 0.36) * PI)] : [1 - (b - 0.36) / 0.64, 0];
+        const rest = s ? 0.87 : 0.77;
+        const ahead = rest + (0.66 + 0.22 * there - rest) * go;
+        const down = 0.045 - high + 0.1 * lift * go - (1 - this.prone) * 0.3;
+        const [sn, cs] = [sin(min(0.1, this.pitch)), Math.cos(min(0.1, this.pitch))];
+        to.at.set(k * ((s ? 0.2 : 0.27) - 0.04 * there * go) * near, down * cs + ahead * sn, down * sn - ahead * cs);
+        to.back.set(k * 0.12, cs, sn);
+        // The elbow lies on the ground too, further out.
+        const [low, behind] = [down + 0.03, ahead - 0.5];
+        to.ahead.copy(to.at).sub(X.set(k * (s ? 0.42 : 0.36) * near, low * cs + behind * sn, low * sn - behind * cs));
+      } else if (swimming) {
         // The same strokes as everybody else sees: one hand reaches while the other presses. Standing still, both scull.
         const go = clamp(p.speed / 2, 0, 1);
         const b = (((m.cycle + (s ? 0.5 : 0)) % 1) + 1) % 1;

@@ -40,7 +40,7 @@ import { quality } from './quality';
 import { SMOOTHED, onScreen } from './smooth';
 import { settings } from '../settings';
 import { HOLE, VEIL } from './skin';
-import { FACED, PLAIN, SEEN } from './surface';
+import { FACED, PLAIN, PRONE, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
 import { warm, drained, rest, share } from './warm';
@@ -635,6 +635,8 @@ export class View {
     this.land.update(this.camera, mine ?? cam, time, finale);
     // The bush you hide in is what you see of yourself: it does not make way.
     if (mine && mine.hiding >= 0) SEEN.value.set(cam.x, cam.z);
+    // Down there every leaf would be in your face.
+    PRONE.value = this.still || finale.on ? 0 : this.eye.prone;
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
     const { haze, red, time: clock } = this.sky.material.uniforms;
     haze.value.copy(this.fog.color);

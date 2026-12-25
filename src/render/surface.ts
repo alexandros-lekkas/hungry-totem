@@ -25,6 +25,8 @@ export function makesWay(x: number, z: number, cam: { x: number; z: number }): b
   }
   return off < 1;
 }
+/** 1 while you lie on the ground and look through your own eyes. */
+export const PRONE = { value: 0 };
 /** Somebody else you must not lose behind a leaf: x, z and how much (0 is nobody). */
 export const FACED = { value: new THREE.Vector3() };
 
@@ -44,7 +46,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
-    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, faced: FACED, hearth: HEARTH, treads: TREADS });
+    Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, faced: FACED, prone: PRONE, hearth: HEARTH, treads: TREADS });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 vRest;
         varying float vUp;
@@ -55,6 +57,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         uniform vec2 seen;
         ${VEIL_GLSL}
         uniform vec3 faced;
+        uniform float prone;
         uniform vec4 treads[4];
         #ifdef LAND
           attribute vec4 soil;

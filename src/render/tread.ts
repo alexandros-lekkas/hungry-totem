@@ -47,11 +47,11 @@ export const TREAD_GLSL = `
     transformed += transpose(m) * away / dot(m[1], m[1]);
   }`;
 
-/** After it: a plant you stand in lies low before your eyes, all of it by the same measure, so no petal is drawn out into a spike. */
+/** After it: a plant you stand in lies low before your eyes, and round whoever lies on the ground (`prone`) all of them do, all of it by the same measure, so no petal is drawn out into a spike. */
 export const EYES_GLSL = `
-  float squat = 1.0 - smoothstep(0.45, 1.4, length(root.xz - cameraPosition.xz));
+  float squat = 1.0 - smoothstep(0.45 + 0.75 * prone, 1.4 + 1.6 * prone, length(root.xz - cameraPosition.xz));
   if (squat > 0.0 && abs(root.y - cameraPosition.y) < 3.5) {
     mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
     float up = (m * transformed).y;
-    transformed -= transpose(m) * vec3(0.0, max(0.0, up) * 0.65 * squat * (1.0 - smoothstep(1.9, 3.2, up)), 0.0) / dot(m[1], m[1]);
+    transformed -= transpose(m) * vec3(0.0, max(0.0, up) * mix(0.65, 0.94, prone) * squat * (1.0 - smoothstep(1.9, 3.2, up)), 0.0) / dot(m[1], m[1]);
   }`;

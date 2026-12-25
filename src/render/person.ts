@@ -1093,7 +1093,7 @@ export class Person {
     const n = Math.max(1, Math.round(dt / 0.008));
     const h = dt / n;
     // A stiff handle calms it down, however fast the hand itself goes.
-    const keep = Math.exp(-(this.first ? 3.4 : 2.6) * h);
+    const keep = Math.exp(-(this.first ? 7 : 2.6) * h);
     const go = LINE.copy(handAt).sub(this.handWas).divideScalar(n);
     for (let i = 0; i < n; i++) {
       const hand = this.handWas.add(go);
@@ -1102,7 +1102,7 @@ export class Person {
       bob.add(WAY);
       bob.y -= 9.8 * h * h;
       WAY.copy(bob).sub(hand).normalize();
-      const most = this.first ? 0.42 : 0.85;
+      const most = this.first ? 0.2 : 0.85;
       if (-WAY.y < Math.cos(most)) {
         const side = Math.hypot(WAY.x, WAY.z) || 1;
         WAY.set((WAY.x / side) * Math.sin(most), -Math.cos(most), (WAY.z / side) * Math.sin(most));
