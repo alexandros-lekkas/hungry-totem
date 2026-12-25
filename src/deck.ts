@@ -11,6 +11,8 @@ import type { TwistName } from './sim/twists';
 interface Card {
   /** Turns up by itself. False takes it out of the deck; `?night=` still finds it. */
   on: boolean;
+  /** Never turns up by itself, but the host of a room may ask for it (rules.ts). */
+  host?: true;
   /** What comes to the island (sim/twists). */
   twist?: TwistName;
   /** A part stands in a locked house with this riddle (sim/vaults.ts). */

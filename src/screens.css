@@ -120,8 +120,6 @@ body:is([data-stage=menu], [data-stage=lobby]) #self, body:not([data-stage=end])
 
 /* In the room and in the pause there is a larger one already. */
 body:has(:is(#menu, #pause):not([hidden])) #mic { display: none; }
-/* Those who come along without a person */
-#bots { --icon: 30px; display: flex; gap: 6px; margin: -6px 0 0 calc(var(--p) + 27px); color: var(--ui-paper); filter: drop-shadow(0 2px 2px #000a); }
 /* The code, and the one way to bring somebody here */
 #room { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #code { user-select: text; -webkit-user-select: text; }
@@ -129,32 +127,6 @@ body:has(:is(#menu, #pause):not([hidden])) #mic { display: none; }
 #lobby .voice span { position: absolute; opacity: 0; }
 #lobby .row { flex-direction: row-reverse; gap: 10px; }
 #lobby .row .btn.round { margin: 0; }
-/* The host says who hunts, or leaves it to the dice. The mask hangs on that name. */
-#pick { --icon: 38px; }
-/* For the host the ring on a name is the button (`fillRoom`). */
-.choosing :is(#members > li, #bots), .choosing ~ #self .been { cursor: pointer; }
-:is(.choosing, .choosing ~ #self) .been { pointer-events: auto; }
-/* A finger needs more than the ring. */
-:is(.choosing, .choosing ~ #self) .been::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
-.choosing .signs .been { left: -28px; top: calc(50% - 17px); scale: 1; }
-.choosing .signs > li:has(.been) { padding: 0 20px; }
-/* So that no other name hangs over the ring. */
-.choosing ~ #self:has(.been) { padding-top: 24px; }
-/* Light enough to be found at night. */
-:is(.choosing, .choosing ~ #self) .been[data-killer=none]:not(.culprit) { background: #f3e6c955; border: 3px dashed #fff3d6; box-shadow: 0 0 0 2px #1a120ccc, inset 0 0 0 1px #1a120c80; }
-.culprit { --icon: 32px; line-height: 0; }
-/* Not faded like whoever has been him: this one it will be. */
-.been.been.culprit { display: grid; place-items: center; background: #a5281f; border: 0; box-shadow: 0 0 0 3px #fff3d6, 0 2px 5px #000; }
-.been.culprit > img { display: none; }
-/* No other board lies over it. */
-#members > li:has(.culprit) { z-index: 1; }
-#bots { position: relative; }
-#bots .culprit { position: absolute; left: -3px; top: -4px; --icon: 36px; rotate: -9deg; }
-/* Four beside each other on a phone. */
-@media (max-width: 500px) {
-  .choosing .row { gap: 4px !important; }
-  .choosing .row .btn.round { width: 48px; height: 48px; flex: none; }
-}
 .signs { list-style: none; padding: 0; }
 .signs > li { display: flex; flex-direction: column; align-items: center; }
 .signs .sign { font-size: calc(var(--s, var(--ui-small)) * var(--fit, 1)); }
@@ -169,7 +141,6 @@ body:has(:is(#menu, #pause):not([hidden])) #mic { display: none; }
 #self .been { left: 2px; top: -29px; }
 .signs .been { left: -25px; top: -15px; scale: 0.85; }
 .been img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; filter: sepia(0.9) brightness(1.45); }
-.been[data-killer=none] { background: #0c1a24b0; box-shadow: none; border: 2px dashed #f3e6c9b0; }
 /* Room for it, or it would lie on the end of the name beside it. */
 .signs > li:has(.been) { padding: 0 13px; }
 /* Nobody stays Tourist by accident. */

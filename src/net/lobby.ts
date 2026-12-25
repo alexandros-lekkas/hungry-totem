@@ -5,7 +5,8 @@ import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
 import { Deck, card, nightOf } from '../deck';
 import { booming, nextIsland } from '../nights';
-import { LOCKED, sizeFor } from '../sim/island';
+import { LOCKED, lockOf } from '../sim/island';
+import { GENTLE, cleanRules, islandFor, isPlain, seatsFor, type Rules } from '../rules';
 import { Turns } from '../sim/turns';
 import type { Grudge } from '../sim/weight';
 import { Rounds, isKillerLook } from '../sim/rounds';
@@ -40,8 +41,9 @@ type FromHost =
   /** `who` goes with members: their peer ('' is the host) and their place in the match, or -1. */
   /** `isle`: the island of the next match, never its seed, so that it can be built while people wait. */
   /** `faces`: which killer each member has been this evening. */
+  /** `rules`: what the host changed about the matches of this room, and only when something is (rules.ts). Never whom they picked. */
   /** `away`: places whose people are gone for now. `pause`: nobody moves until those named are back. */
-  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number]; faces?: (KillerLook | 0)[] }
+  | { t: 'lobby'; members: Member[]; playing: boolean; who?: [peer: string, seat: number][]; you?: number; away?: number[]; pause?: string; term?: number; isle?: [map: number, size: number]; faces?: (KillerLook | 0)[]; rules?: Rules }
   /** My share of the key to the sealed match, and who takes over when I am gone, first come first. */
   | { t: 'heir'; id: string; need: number; share: Share; heirs: string[] }
   | { t: 'sealed'; id: string } & Part
@@ -300,6 +302,7 @@ export class Lobby {
   constructor(readonly code: string, public hosting: boolean, private self: Member, private on: LobbyEvents, private join: Connect = connect, private key = newKey(code), resume?: string, private resting = false) {
     this.turns = new Turns(kept(`turns ${code}`));
     this.rounds = new Rounds(kept(`rounds ${code}`));
+    this.rules = this.shelved();
     this.deal(kept(`deck ${code}`));
     this.call();
     if (hosting) queueMicrotask(() => { if (this.closed || this.revive(resume)) return; if (!resume) this.on.keep?.(undefined); this.announce(); });
@@ -687,7 +690,7 @@ export class Lobby {
     if (!only) this.on.members(members, playing);
     const isle = !playing && this.plan ? this.ahead(this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }) });
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }), ...(isPlain(this.rules) ? {} : { rules: this.rules }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -823,6 +826,7 @@ export class Lobby {
   private run(game: Game, me: number, match: number, wait: boolean): void {
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(game, new Map(), me, 0, (peer, bytes) => this.link.toss(peer, bytes), undefined, (info) => this.spread(host, info), chance, undefined, match));
+    this.temper(host);
     const people = new Set(this.places.values());
     for (const p of game.world.players) if (p.id !== me && (people.has(p.id) || !p.bot)) host.mind(p.id);
     game.world.players[me].bot = false;
@@ -1202,10 +1206,39 @@ export class Lobby {
     this.deck = new Deck(saved);
     this.isle = this.islandNext();
   }
-  private islandNext = (before?: number): number => nextIsland(before, card(this.deck.next).house ?? 'none');
+  private get riddle() { return card(this.rules.night ?? this.deck.next).house; }
+  private islandNext = (before?: number): number => nextIsland(before, this.riddle ?? 'none');
   /** Everybody in the room. */
   private get here(): Member[] { return [this.self, ...[...this.guests.values()].map((g) => g.member)]; }
-  private get tonight() { return this.deck.tonight(this.here.some((m) => m.fresh)); }
+  private get tonight() { return this.rules.night ?? this.deck.tonight(this.here.some((m) => m.fresh)); }
+
+  /** What the host changed about the matches here. A guest has them from the host, and takes them along when the room becomes theirs. */
+  rules: Rules = {};
+  /** They stay in the room when its host reloads. */
+  private shelved(): Rules {
+    try {
+      return cleanRules(JSON.parse(kept(`rules ${this.code}`) ?? 'null'));
+    } catch {
+      return {};
+    }
+  }
+  /** The host's word for all matches from the next one on. Everybody in the room is told. */
+  choose(rules: Rules): void {
+    if (!this.hosting) return;
+    this.obey(rules);
+    // The island is on its way to everybody already. Another one only when its house is not the one asked for.
+    if (this.riddle && lockOf(this.isle) !== this.riddle) this.isle = this.islandNext(this.isle);
+    // At the very beginning the first word to everybody is still to come.
+    if (this.who.length) this.announce();
+  }
+  private obey(rules: unknown): void {
+    this.rules = cleanRules(rules);
+    this.shelve(`rules ${this.code}`, JSON.stringify(this.rules));
+  }
+  /** Also for a match that somebody ran before. */
+  private temper(host: HostSession): void {
+    if (this.rules.gentle) host.soften(GENTLE);
+  }
   /** Of the guests in the last match: how many are still to be plain ones, by their key. */
   private learnt = new Map<string, Pick<Member, 'fresh' | 'quiet'>>();
   private counted = 0;
@@ -1222,18 +1255,21 @@ export class Lobby {
   /** Everybody builds the next island while they wait. `standing`: one that is already there. */
   prepare(totalSeats: number, standing?: number): void {
     this.plan = totalSeats;
-    if (this.hosting && !this.host && standing !== undefined && standing >= LOCKED === !!card(this.deck.next).house) this.isle = standing;
+    if (this.hosting && !this.host && standing !== undefined && (this.rules.night ? lockOf(standing) === this.riddle : standing >= LOCKED === !!this.riddle)) this.isle = standing;
   }
   /** The map and size `start` will ask for, so that the island can be built ahead of time. */
   ahead(totalSeats: number): [map: number, size: number] {
-    return [this.map, sizeFor(Math.max(totalSeats, this.guests.size + 1))];
+    return [this.map, islandFor(this.rules, this.seats(totalSeats))];
   }
+
+  /** How many will play the next match. */
+  seats(usual = this.plan ?? this.total): number { return seatsFor(this.rules, this.guests.size + 1, usual); }
 
   /** Who is to be the killer of the next match, by key; without one a computer player. It stays in this page: not in a message, nor in what is sealed for the next host. */
   private wish?: { key?: string };
   /** Whether there will be such a one in the next match: `who` in the list of members, or COMPUTER. */
   fits(who: number): boolean {
-    return who === COMPUTER ? this.guests.size + 1 < (this.plan ?? this.total) : who >= 0 && who <= this.guests.size;
+    return who === COMPUTER ? this.guests.size + 1 < this.seats() : who >= 0 && who <= this.guests.size;
   }
   /** Nobody: then it goes by turns. */
   get picked(): number | undefined {
@@ -1282,7 +1318,7 @@ export class Lobby {
     const kegs = booming(this.here.map((m) => m.quiet ?? 0));
     for (const { member } of this.guests.values()) lessNew(member);
     this.learnt = new Map([...this.guests.values()].map(({ key, member: { fresh, quiet } }) => [key, { fresh, quiet }]));
-    const all = fillWithBots(seats, totalSeats);
+    const all = fillWithBots(seats, this.seats(totalSeats));
     const bots = all.filter((s) => s.bot);
     const killer = picked === COMPUTER ? bots[Math.floor(chance() * bots.length)] : picked === undefined ? undefined : all[picked];
     if (killer) killer.wants = 'killer';
@@ -1291,8 +1327,9 @@ export class Lobby {
     this.isle = this.islandNext(map);
     this.shelve(`deck ${this.code}`, this.deck.saved);
     this.host?.end();
-    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, undefined, undefined, twist));
+    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist));
     host.kegs(kegs);
+    this.temper(host);
     const seatOf = (who: string) => host.world.players.findIndex((p, i) => (keys[i] ?? botKey(p.name)) === who);
     for (const [to, by, what] of wrongs) {
       const [victim, other] = [seatOf(to), seatOf(by)];
@@ -1465,6 +1502,7 @@ export class Lobby {
       this.who = members.map((m, i) => ({ ...m, peer: String(message.who?.[i]?.[0] || peer), seat: Number(message.who?.[i]?.[1] ?? -1) }));
       this.me = Math.max(0, Math.trunc(Number(message.you)) || 0);
       this.faces = members.map((_, i) => { const f: unknown = Array.isArray(message.faces) && message.faces[i]; return isKillerLook(f) ? f : 0; });
+      this.obey(message.rules);
       this.on.members(members, !!message.playing, !!message.playing && !!(this.opening || this.guest));
       const isle = message.isle;
       if (!message.playing && Array.isArray(isle) && isle.length === 2 && isIsland(isle[0], isle[1])) this.on.ahead?.(isle[0], isle[1]);

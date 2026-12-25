@@ -6,13 +6,13 @@ import * as THREE from 'three';
 import { thingsReady } from '../src/render/models';
 import { makeCake } from '../src/render/twists/cake';
 import { armsOf } from '../src/render/handshape';
-import { ACTS, WIDE } from '../src/acts';
+import { ACROSS, ACTS, HOUSE, WIDE } from '../src/acts';
 import { both, brick, cut, drum, egg, limb, melt, orb, put, ring, sculpt, type Shape, type V } from '../src/render/sculpt';
 
 const BIG = 512;
 /** One picture on the sheet, and how wide its outline is. */
-const CELL = 128;
-const EDGE = 4;
+let CELL = 128;
+let EDGE = 4;
 const INK = '#17110f';
 const [GOLD, CREAM, SKIN, WOOD, DEEP, RED, STEEL, STONE] = ['#dd9c3c', '#e8d6b2', '#c98f64', '#a06232', '#5f3520', '#b8402f', '#98a5ad', '#8f8780'];
 const canvas = document.createElement('canvas');
@@ -122,6 +122,28 @@ const blade = (lean: number, long: number, wide: number, color: string, z: numbe
 };
 const wave = (r0: number) => at(new THREE.Mesh(new THREE.TorusGeometry(r0, 0.1, 12, 32, 1.5), clay(GOLD)), [0.05, 0, 0], [0, 0, -0.75]);
 
+// --- The host's board ---------------------------------------------------------------------------------------------
+/** Flat like a slab, seen from the front, with a hole or a sign on it. */
+const pip = (x: number, y: number, z: number, r = 0.17): Shape => orb([x, y, z], r);
+const palmTree = (x: number, foot: number, high: number, lean: number, size = 1) => {
+  const top: V = [x + lean, foot + high, 0];
+  const leaf = (a: number, long: number, z: number): Shape => melt(0.05, ...[0, 1, 2].map((i): Shape => {
+    const p = (t: number): V => [top[0] + Math.cos(a) * long * t * size, top[1] + (Math.sin(a) * long * t - 0.62 * long * t * t) * size, z * t * size];
+    return limb(p(i / 3), p((i + 1) / 3), (0.17 - 0.02 * i) * size, (0.15 - 0.045 * i) * size);
+  }));
+  return mould(3,
+    [melt(0.05, limb([x, foot, 0], [x + lean * 0.35, foot + high * 0.5, 0], 0.15 * size, 0.12 * size), limb([x + lean * 0.35, foot + high * 0.5, 0], top, 0.12 * size, 0.1 * size)), '#a86f43'],
+    [melt(0.03, leaf(0.25, 0.95, 0.2), leaf(Math.PI - 0.25, 0.95, 0.2), leaf(1.05, 0.95, -0.1), leaf(Math.PI - 1.05, 0.95, -0.1), leaf(-0.25, 0.6, 0.9), leaf(Math.PI + 0.35, 0.6, 0.9)), '#6d9a41'],
+    [melt(0.02, orb([top[0] - 0.12 * size, top[1] - 0.12 * size, 0.2 * size], 0.12 * size), orb([top[0] + 0.14 * size, top[1] - 0.14 * size, 0.2 * size], 0.12 * size)), DEEP]);
+};
+/** A thick coin. */
+const coin = (r: number, x: number, y: number, deep: number): Shape => put(drum([0, 0, 0], deep, r, r, 1, 0.16), [x, y, 0], [Math.PI / 2, 0, 0]);
+/** Sand in the sea with grass on it. `wide`: half its width. All stand on the same line. */
+const isle = (wide: number) => mould(3, [both(egg([0, -1.1, 0], [wide, 0.42, wide * 0.6]), brick([0, 0, 0], [9, 1.32, 9], 0)), '#e2bd78'], [egg([0, -0.92, 0], [wide * 0.76, 0.36, wide * 0.44]), '#6d9a41']);
+/** The frame all three islands are seen in: as wide as the large one. */
+const ISLES = new THREE.Box2(new THREE.Vector2(-2.12, -1.62), new THREE.Vector2(2.12, 2.62));
+const FRAMED: Record<string, THREE.Box2> = { small: ISLES, normal: ISLES, large: ISLES };
+
 /** name: [what, turned how, seen from how high] */
 const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
   take: [() => at(palm(), [0, 0, 0], [0, 0, -0.12]), 0.2, 0.1],
@@ -189,7 +211,67 @@ const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
   sea: [() => all(at(water(0.35, 0, '#2f6f86'), [0, 0, -0.7]), at(water(-0.3, 2.4, '#4c9db0'), [0, 0, 0.2])), 0, 0.05],
   plants: [() => all(blade(1.05, 1.5, 0.17, '#4c7430', -0.5), blade(-0.95, 1.25, 0.17, '#4c7430', -0.5), blade(0.62, 2, 0.19, '#5d8538', -0.2), blade(-0.52, 1.75, 0.19, '#6f9a42', 0), blade(0.17, 2.3, 0.2, '#6f9a42', 0.15), blade(-0.14, 1.5, 0.18, '#86a94c', 0.4)), 0, 0.1],
   unseen: [() => all(mould(1.3, [egg([0, 0, 0], [1.2, 0.78, 0.5]), '#eddfc4'], [egg([0, 0, 0.36], [0.46, 0.46, 0.26]), INK]), at(mould(1.5, [brick([0, 0, 0], [1.42, 0.2, 0.14], 0.1), RED]), [0, 0, 1.1], [0, 0, 0.72])), 0, 0.05],
+  dice: [() => mould(1.3, [cut(brick([0, 0, 0], [0.9, 0.9, 0.9], 0.26), melt(0.001, pip(0, 0, 0.98, 0.27), pip(0.98, 0.42, -0.42, 0.23), pip(0.98, -0.42, 0.42, 0.23), ...[-0.44, 0.44].flatMap((x) => [-0.44, 0.44].map((z) => pip(x, 0.98, z, 0.23))), pip(0, 0.98, 0, 0.23))), '#f0e2c4'],
+    [orb([0, 0, 0.8], 0.25), RED], ...([[0.8, 0.42, -0.42], [0.8, -0.42, 0.42]] as V[]).map((c): Bit => [orb(c, 0.21), INK]), ...[-0.44, 0.44].flatMap((x) => [-0.44, 0.44].map((z): Bit => [orb([x, 0.8, z], 0.21), INK])), [orb([0, 0.8, 0], 0.21), INK]), -0.68, 0.55],
+  feather: [() => {
+    const half = (s: number): [number, number][] => Array.from({ length: 15 }, (_, i) => { const t = i / 14; return [s * (0.06 + 0.5 * Math.sin(Math.PI * t ** 0.75) ** 0.7) * (i % 5 === 4 && t < 0.9 ? 0.55 : 1), -0.85 + 2.25 * t]; });
+    return at(all(slab([...half(1), ...half(-1).reverse()], '#f0e6d0', 0.12), mould(1.7, [melt(0.03, limb([0, -1.45, 0.12], [0, 0, 0.2], 0.1, 0.08), limb([0, 0, 0.2], [0, 1.15, 0.16], 0.08, 0.03)), '#c98f3a'])), [0, 0, 0], [0, 0, -0.62]);
+  }, 0, 0.1],
+  bang: [() => all(at(star(9, 1.9, 1.05, RED, 0.2), [0, 0, -0.6]), at(star(9, 1.32, 0.72, '#ee9a34', 0.2), [0, 0, 0], [0, 0, 0.3]), at(star(8, 0.78, 0.42, '#fbeec2', 0.2), [0, 0, 0.6])), -0.12, 0.1],
+  bot: [() => mould(1.7, [brick([0, -0.15, 0], [1.02, 0.8, 0.62], 0.3), '#8fa3ad'], [brick([0, -0.1, 0.56], [0.78, 0.5, 0.14], 0.12), '#26313a'], ...[-1, 1].flatMap((s): Bit[] => [[orb([s * 0.36, 0, 0.7], 0.19), '#ffc65a'], [put(drum([0, 0, 0], 0.16, 0.3, 0.3, 1, 0.06), [s * 1.08, -0.15, 0], [0, 0, Math.PI / 2]), '#5f727d']]), [limb([-0.3, -0.38, 0.7], [0.3, -0.38, 0.7], 0.06), '#ffc65a'], [limb([0, 0.6, 0], [0, 1.1, 0], 0.09), '#5f727d'], [orb([0, 1.22, 0], 0.24), RED]), -0.28, 0.15],
+  moon: [() => all(mould(1.4, [cut(coin(1.15, 0, 0, 0.26), coin(0.98, 0.56, 0.3, 1)), '#f3e2b4']), at(star(5, 0.4, 0.19, GOLD, 0.16), [0.55, 0.42, 0])), 0, 0.05],
+  boar: [() => mould(1.6, [melt(0.16, egg([0, 0.12, 0], [1.02, 0.98, 0.7]), egg([0, -0.4, 0.2], [0.8, 0.66, 0.7])), '#7a5142'],
+    ...[-1, 1].flatMap((s): Bit[] => [[melt(0.05, limb([s * 0.68, 0.78, -0.05], [s * 1.12, 1.36, -0.05], 0.3, 0.06)), '#5a392f'], [limb([s * 0.2, 0.44, 0.72], [s * 0.7, 0.68, 0.52], 0.12, 0.1), '#33211d'], [orb([s * 0.4, 0.3, 0.66], 0.16), '#ffb83f'], [orb([s * 0.38, 0.29, 0.79], 0.07), INK],
+      [melt(0.03, limb([s * 0.4, -0.72, 0.8], [s * 0.72, -0.62, 0.95], 0.13, 0.14), limb([s * 0.72, -0.62, 0.95], [s * 0.88, -0.3, 0.95], 0.14, 0.11), limb([s * 0.88, -0.3, 0.95], [s * 0.8, 0.12, 0.9], 0.11, 0.02)), '#f3e7cb'], [orb([s * 0.17, -0.36, 1.12], 0.11), '#4a2a26']]),
+    [egg([0, -0.36, 0.86], [0.46, 0.36, 0.26]), '#d08f7d'], [melt(0.05, limb([0, 0.95, -0.1], [0, 1.4, -0.1], 0.2, 0.04), limb([-0.18, 0.92, -0.1], [-0.26, 1.24, -0.1], 0.16, 0.04), limb([0.18, 0.92, -0.1], [0.26, 1.24, -0.1], 0.16, 0.04)), '#33211d']), 0, 0.05],
+  crate: [() => {
+    const cap = (r: number): Shape => both(egg([0, 0.35, 0], [1.4 * r, 1.05 * r, 1.1 * r]), brick([0, 1.4, 0], [3, 1.05, 3], 0));
+    const third = (from: number, to: number): Shape => (x, y, z) => Math.max(cap(1)(x, y, z), (() => { const k = x / Math.sqrt(Math.max(0.01, 1 - Math.min(0.98, ((y - 0.35) / 1.05) ** 2))); return Math.max(from - k, k - to) * 0.5; })());
+    return all(mould(1.7, [third(-3, -0.86), RED], [third(-0.86, -0.3), '#f0e2c4'], [third(-0.3, 0.3), RED], [third(0.3, 0.86), '#f0e2c4'], [third(0.86, 3), RED], ...[-1.25, -0.42, 0.42, 1.25].map((x): Bit => [limb([x, 0.4, 0.25], [x * 0.38, -0.62, 0.3], 0.055), CREAM])), at(crate(), [0, -1.02, 0], [0, 0.5, 0], 0.82));
+  }, 0, 0.08],
+  drums: [() => {
+    const N = 3, h = 0.76, r = 0.98, k = h * 0.42;
+    // Signs laid round the stone: how far along it (u) and how high (v).
+    const [bar, box] = [(u: number, v: number, w: number, t: number) => Math.max(Math.abs(u) - w, Math.abs(v) - t), Math.max];
+    const signs: [(u: number, v: number) => number, string][] = [
+      [(u, v) => box(-v - k * 0.85, (Math.abs(u) * 1.75 + v - k) * 0.5), RED],
+      [(u, v) => Math.abs(Math.hypot(u, v) - k * 0.72) - k * 0.3, '#1f5f7a'],
+      [(u, v) => Math.min(bar(u, v, k, k * 0.3), bar(u, v, k * 0.3, k)), '#b8700f'],
+    ];
+    const one = (i: number, turn: number) => {
+      const y0 = ((N - 1) / 2 - i) * h;
+      return mould(1.7, [drum([0, y0, 0], h * 0.45, r, r, 1, 0.09), i % 2 ? '#a89c90' : '#d0c4b5'],
+        ...signs.map(([flat, color], j): Bit => [(x, y, z) => { let g = Math.atan2(x, z) - turn - ((j - i) * Math.PI * 2) / 3; g = Math.atan2(Math.sin(g), Math.cos(g)); return Math.max(flat(g * r, y - y0), Math.abs(Math.hypot(x, z) - r) - 0.07) * 0.8; }, color]));
+    };
+    return all(...Array.from({ length: N }, (_, i) => one(i, i === 1 ? 0.75 : 0)), mould(1.8, [drum([0, (N * h) / 2 + 0.05, 0], 0.09, 0.72, 0.62, 1, 0.05), DEEP], [drum([0, -(N * h) / 2 - 0.05, 0], 0.09, 1.08, 1.08, 1, 0.05), DEEP]));
+  }, 0, 0.2],
+  slide: [() => {
+    const N: number = 3, c = 2.08 / N, w = c - 0.09;
+    /** Where each piece stands now, and where it belongs. Two have changed places, and one is missing. */
+    const P: [number, number, number, number, number?, number?][] = [[0, 2, 0, 2], [1, 2, 2, 2], [2, 2, 1, 2], [0, 1, 0, 1], [1, 1, 1, 1], [2, 1, 2, 1], [0, 0, 0, 0], [1, 0, 1, 0]];
+    const tile = ([i, j, a, b, x = 0, y = 0]: [number, number, number, number, number?, number?]) => {
+      const g = new THREE.BoxGeometry(w, w, 0.36), uv = g.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (a + uv.getX(k)) / N, (b + uv.getY(k)) / N);
+      return at(new THREE.Mesh(g, SUNSET()), [(i - (N - 1) / 2) * c + x * c, (j - (N - 1) / 2) * c + y * c, 0.16]);
+    };
+    return all(mould(1.6, [cut(brick([0, 0, 0], [1.26, 1.26, 0.22], 0.1), brick([0, 0, 0.3], [1.06, 1.06, 0.3], 0.02)), WOOD], [brick([0, 0, 0.02], [1.06, 1.06, 0.05], 0.01), '#120d14']), ...P.map(tile));
+  }, -0.2, 0.18],
+  small: [() => all(isle(1.0), palmTree(-0.12, -0.7, 1.7, 0.25, 1.35)), 0, 0.12],
+  normal: [() => all(isle(1.55), palmTree(-0.45, -0.7, 1.8, -0.3, 1.25), palmTree(0.55, -0.7, 1.05, 0.25, 1.05)), 0, 0.12],
+  large: [() => all(isle(2.05), at(mould(2.6, [melt(0.15, limb([0, -0.75, 0], [0, 1.4, 0], 1.05, 0.2), limb([0.7, -0.8, 0], [0.75, 0.2, 0], 0.6, 0.2)), STONE], [orb([0, 1.5, 0.05], 0.36), '#f0e6d0']), [0.2, 0, -0.9]), palmTree(-1.0, -0.7, 1.5, -0.25, 1.1), palmTree(1.25, -0.75, 1.0, 0.25, 0.95)), 0, 0.12],
 };
+/** The painting on the tiles: sun, sea, a hill. */
+let sunset: THREE.Material | undefined;
+function SUNSET(): THREE.Material {
+  if (sunset) return sunset;
+  const p = Object.assign(document.createElement('canvas'), { width: 192, height: 192 }), c = p.getContext('2d')!;
+  c.fillStyle = '#2f7f97'; c.fillRect(0, 0, 192, 192);
+  c.fillStyle = '#f0a03c'; c.beginPath(); c.arc(96, 96, 72, 0, 7); c.fill();
+  c.fillStyle = '#fbeec2'; c.beginPath(); c.arc(96, 96, 40, 0, 7); c.fill();
+  const map = new THREE.CanvasTexture(p);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return (sunset = new THREE.MeshStandardMaterial({ map, roughness: 0.6 }));
+}
 /** The portraits hudthings.mjs made. */
 const MADE_ALREADY = ['fuel', 'battery', 'propeller', 'coconut', 'fish', 'bandage', 'totem', 'snare', 'heart'];
 
@@ -238,8 +320,9 @@ const make = async (name: string): Promise<HTMLCanvasElement> => {
       seen.expandByPoint(new THREE.Vector2(v.x, v.y));
     }
   });
+  if (FRAMED[name]) seen.copy(FRAMED[name]);
   const [size, mid] = [seen.getSize(new THREE.Vector2()), seen.getCenter(new THREE.Vector2())];
-  const half = (Math.max(size.x, size.y) / 2) * (CELL / (CELL - 2 * EDGE - 4));
+  const half = (Math.max(size.x, size.y) / 2) * (CELL / (CELL - 3 * EDGE));
   Object.assign(cam, { left: mid.x - half, right: mid.x + half, top: mid.y + half, bottom: mid.y - half });
   cam.updateProjectionMatrix();
   r.render(scene, cam);
@@ -257,9 +340,12 @@ function edged(small: HTMLCanvasElement): HTMLCanvasElement {
   l.drawImage(small, 0, 0);
   return line;
 }
-const sheet = async (wide = WIDE): Promise<string> => {
-  const s = Object.assign(document.createElement('canvas'), { width: wide * CELL, height: Math.ceil(ACTS.length / wide) * CELL });
-  for (const [i, n] of ACTS.entries()) s.getContext('2d')!.drawImage(await make(n), (i % wide) * CELL, Math.floor(i / wide) * CELL);
+const sheet = async (house = false): Promise<string> => {
+  // The board shows its signs as large as 70 points, those in the world are never over 46.
+  if (house) [CELL, EDGE] = [192, 6];
+  const [all, wide]: [readonly string[], number] = house ? [HOUSE, ACROSS] : [ACTS, WIDE];
+  const s = Object.assign(document.createElement('canvas'), { width: wide * CELL, height: Math.ceil(all.length / wide) * CELL });
+  for (const [i, n] of all.entries()) s.getContext('2d')!.drawImage(await make(n), (i % wide) * CELL, Math.floor(i / wide) * CELL);
   return s.toDataURL('image/png');
 };
 await thingsReady;

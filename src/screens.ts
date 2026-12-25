@@ -13,16 +13,27 @@ export const LOOKS = 8;
 /** A match never has fewer people than this; computer players fill the rest. */
 export const SEATS = 5;
 
-/** One small machine for every computer player who will come along. */
-export function fillBots(people: number): void {
-  const n = Math.max(0, SEATS - people);
-  const row = $('bots');
-  row.hidden = !n;
-  row.ariaLabel = `${n} computer player${n === 1 ? '' : 's'}`;
-  row.innerHTML = icon('bot').repeat(n);
-}
+export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${typeof key === 'number' ? key % 8 : key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });
 
-export const facePicture = (key: string | number) => Object.assign(document.createElement('img'), { src: `/art/face-${key}.webp`, alt: '', width: 144, height: 144, decoding: 'async' });
+/** On a guest's post, where the host has Start: whom all wait for. */
+export function fillWhom(host?: Member): void {
+  const words = document.createElement('span');
+  const name = Object.assign(document.createElement('b'), { textContent: callOf(host) });
+  name.style.setProperty('--fit', String(Math.max(0.5, Math.min(1, 9 / name.textContent!.length))));
+  words.append('Waiting for ', name);
+  $('whom').replaceChildren(...(host ? [facePicture(host.look), words] : []));
+}
+/** One small machine for every computer player who will come along. */
+export function fillBots(n: number): void {
+  const row = $('bots');
+  row.hidden = n < 1;
+  row.ariaLabel = `${n} computer player${n === 1 ? '' : 's'}`;
+  row.innerHTML = icon('bot').repeat(Math.max(0, n));
+}
+/** What the host is called. */
+export const callOf = (host?: Member): string => (host?.name && host.name !== 'Tourist' ? host.name : 'the host');
+/** Long names are written smaller, down to three fifths, so that they are whole. */
+export const fit = (name: string, room: number): string => String(Math.max(0.6, Math.min(1, room / name.length)));
 
 // --- Signs over people --------------------------------------------------------------------------------------
 
@@ -125,7 +136,7 @@ export function watchSelf(): void {
 }
 const fitName = (box: HTMLInputElement) => box.style.setProperty('--fit', String(Math.min(1, 9.5 / (box.value.length || 1))));
 
-/** On the sign of whoever has been the killer this evening hangs his small face. 'none': an empty ring, only for whoever can do something with it. */
+/** On the sign of whoever has been the killer this evening hangs his small face. */
 function wearFace(on: HTMLElement, killer: string): void {
   const old = on.querySelector<HTMLElement>('.been');
   if ((old?.dataset.killer ?? '') === killer) return;
@@ -134,16 +145,15 @@ function wearFace(on: HTMLElement, killer: string): void {
   const face = document.createElement('i');
   face.className = 'been';
   face.dataset.killer = killer;
-  if (killer !== 'none') face.append(facePicture(killer));
+  face.append(facePicture(killer));
   face.role = 'img';
-  face.ariaLabel = killer === 'none' ? 'Not the killer yet' : 'Was the killer';
+  face.ariaLabel = 'Was the killer';
   on.append(face);
 }
 
 /** Everyone in the room. Empty places are the logs round the fire. Over your own head hangs the sign you can write on (#self) instead. */
-export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = [], picks = false): void {
-  // Whoever may pick the killer has an empty ring on every other name; to a guest it would say "nothing chosen yet".
-  const face = (i: number) => faces[i] || (picks ? 'none' : '');
+export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = []): void {
+  const face = (i: number) => faces[i] || '';
   wearFace($('self').querySelector('label')!, face(me));
   const rows = [...$('members').children] as HTMLElement[];
   list.forEach((m, i) => {

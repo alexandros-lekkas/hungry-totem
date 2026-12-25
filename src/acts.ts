@@ -13,6 +13,10 @@ export const ACTS = [
   'smash', 'held', 'alone', 'leave', 'hands', 'sea', 'plants', 'unseen',
 ] as const;
 export const WIDE = 8;
+/** The signs of the host's board, on a sheet of their own that only the room loads: public/art/house-1.webp. The three islands share one foot line and one scale. */
+export const HOUSE = ['dice', 'feather', 'bang', 'bot', 'moon', 'boar', 'crate', 'drums', 'slide', 'small', 'normal', 'large'] as const;
+export type HouseSign = (typeof HOUSE)[number];
+export const ACROSS = 4;
 /** The same thing under the name the game has for it. */
 const ALSO: Record<string, (typeof ACTS)[number]> = { 'fuel can': 'fuel', ear: 'noise', hurl: 'toss', ball: 'musket', mask: 'steal', whisper: 'tell', bush: 'hide', down: 'drop' };
 const known = ALSO as Record<string, string | undefined>;
@@ -25,6 +29,12 @@ export function act(name: string): string | undefined {
   const n = actAt(name);
   const high = Math.ceil(ACTS.length / WIDE);
   return n < 0 ? undefined : `<i class="sheeted" style="background-position:${((n % WIDE) / (WIDE - 1)) * 100}% ${(Math.floor(n / WIDE) / (high - 1)) * 100}%"></i>`;
+}
+
+/** A picture for the host's board. */
+export function houseSign(name: HouseSign): string {
+  const n = HOUSE.indexOf(name);
+  return `<i class="sheeted house" style="background-position:${((n % ACROSS) / (ACROSS - 1)) * 100}% ${(Math.floor(n / ACROSS) / (Math.ceil(HOUSE.length / ACROSS) - 1)) * 100}%"></i>`;
 }
 
 /** The two pictures of a sign: the thing, and the deed beside it. */

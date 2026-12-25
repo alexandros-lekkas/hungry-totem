@@ -33,14 +33,14 @@ vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () 
 vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return dumb(); } } }));
 vi.mock('../src/school', () => ({ fillSchool: (_: unknown, open: (card: object) => void) => void (now.open = open) }));
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb(); } } }));
-vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
+vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, callOf: (m?: { name: string }) => (m?.name && m.name !== 'Tourist' ? m.name : 'the host'), fillWhom: (m?: { name: string }) => { document.getElementById('whom')!.textContent = m ? `Waiting for ${m.name === 'Tourist' ? 'the host' : m.name}` : ''; }, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
 vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: () => void (now.board = false) }); } } }));
 vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({ close: () => void (now.wheel = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
 vi.mock('../src/net/session', () => ({ HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
-vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} prepare() {} change() {} start() {} ahead() { return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
+vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} choose() {} prepare() {} change() {} start() {} ahead() { return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
 // An island is there when the test says so.
 vi.mock('../src/sim/island', async (real) => ({ ...(await real<object>()), prepareIsland: () => new Promise<void>((done) => now.built.push(done)) }));
 
@@ -216,7 +216,7 @@ it('guests read who starts, in the room and after the match', async () => {
   await link('ABCDE');
   if (!now.rooms.length) await press('host');
   const room = now.rooms.at(-1);
-  const said = (...names: string[]) => { room.on.members(names.map((name) => ({ name, look: 0 })), false); return [$('wait').textContent, $('hold2').textContent]; };
+  const said = (...names: string[]) => { room.on.members(names.map((name) => ({ name, look: 0 })), false); return [$('whom').textContent, $('hold2').textContent]; };
   expect(said('Hanna', 'Max')).toEqual(['Waiting for Hanna', 'Waiting for Hanna']);
   // Somebody else runs the room now, and one without a name.
   expect(said('Max')).toEqual(['Waiting for Max', 'Waiting for Max']);

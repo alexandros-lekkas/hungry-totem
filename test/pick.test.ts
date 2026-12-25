@@ -1,6 +1,5 @@
 /** The host says who hunts, for one match, and nobody else hears of it. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { after } from '../src/pick';
 import { COMPUTER } from '../src/net/lobby';
 import { physicsReady } from '../src/sim/physics';
 import { Browser, FakeNet, run } from './fakenet';
@@ -147,20 +146,3 @@ it('only the host has a word in it, and whoever takes over begins with the dice'
   expect(next.lobby.picked).toBeUndefined();
 });
 
-it('the button goes through everybody, then a computer player, then back to the dice', () => {
-  const round = (people: number, bots: boolean) => {
-    const seen: (number | undefined)[] = [];
-    let now = after(undefined, people, bots);
-    for (; now !== undefined && seen.length < 20; now = after(now, people, bots)) seen.push(now);
-    return seen;
-  };
-  expect(round(1, true)).toEqual([0, COMPUTER]);
-  expect(round(3, true)).toEqual([0, 1, 2, COMPUTER]);
-  expect(round(8, false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-});
-
-it('its marks are nobody else\'s: a name used twice painted the names pale and moved a sign in the match', () => {
-  const sheets = import.meta.glob('../src/**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-  expect(Object.keys(sheets).length).toBeGreaterThan(5);
-  for (const [file, css] of Object.entries(sheets)) if (!file.endsWith('/screens.css')) expect(css, file).not.toMatch(/\.(culprit|choosing)\b/);
-});

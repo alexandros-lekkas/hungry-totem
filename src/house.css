@@ -1,0 +1,177 @@
+/* The host's board of rules. One kind of tile: a picture and a word on dark wood. Chosen, it lies on a piece of sailcloth with a nail. */
+#house { z-index: 5; display: flex; align-items: safe center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); overflow: hidden auto; background: radial-gradient(ellipse at center, #060a1259, #060a12c7); --tall: 172px; }
+body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
+#house .board { display: flex; flex-direction: column; gap: 14px; width: min(880px, 100%); padding: 52px 66px 54px; }
+#house .sheeted, .post .sheeted { flex: none; width: var(--icon); height: var(--icon); }
+.sheeted.house { background-image: url(/art/house-1.webp); background-size: 400% 300%; }
+#house h2 { margin: 0; font: 400 34px / 1.2 var(--ui-hand); color: var(--ui-paper); text-align: center; }
+
+.choice { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: var(--tall); padding: 12px 6px; border: 0; border-radius: 14px 11px 15px 10px; box-shadow: inset 0 2px 0 #f3d9a83d, inset 0 0 0 1px #f3d9a821, inset 0 -5px 0 #0b070573, 0 3px 5px #0007; background: #6b432a8c; color: var(--ui-paper); font: 400 27px / 1 var(--ui-hand); text-shadow: 0 1px 2px #0b0705, 0 0 4px #0b0705; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --icon: 100px; transition: translate 0.1s; }
+.choice > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 2px 3px; }
+.choice > img { width: var(--icon); height: var(--icon); object-fit: contain; filter: drop-shadow(0 0 1px #1a0d06) drop-shadow(0 0 1px #1a0d06) drop-shadow(0 0 1px #1a0d06); }
+.choice.choice:hover { background: #855636a6; }
+.choice.choice:is([aria-pressed=true], .other) { background: #ead9b0; color: var(--ui-ink); text-shadow: none; box-shadow: 0 3px 0 #0008, inset 0 0 0 2px #fff3d6; rotate: -0.6deg; }
+.choice:is([aria-pressed=true], .other)::before { content: ''; position: absolute; top: -4px; left: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #a5281f; box-shadow: 0 1px 1px #0009, inset 0 1px 0 #e0705f; }
+.choice:active { translate: 0 3px; }
+/* In the colour of the line's names: cloth means chosen, and this does not. */
+.choice:focus-visible { outline: 3px solid #ffb54a; outline-offset: 3px; }
+/* Eight friends, the dice and a bot. */
+.choices.many { --n: 5; --icon: 84px; }
+.many .choice { font-size: 23px; }
+.many .choice > span { font-size: calc(1em * var(--fit)); }
+.many.long .choice > span { font-size: calc(1em * min(0.86, max(0.58, var(--fit) * 0.96))); }
+/* As many big ones as there are share the whole width: two leave no hole. */
+.three { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* A last row that is not full stands in the middle. */
+.choices { --n: 3; --gap: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); }
+.choices .choice { width: calc((100% - (var(--n) - 1) * var(--gap)) / var(--n) - 0.1px); }
+
+.more { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; margin: -6px 0; padding: 0; border: 0; box-shadow: none; background: none; color: var(--ui-paper); font: 400 23px / 1 var(--ui-hand); text-shadow: 0 1px 2px #0b0705; cursor: pointer; }
+.more::before, .more::after { content: ''; flex: 1; height: 3px; border-radius: 3px; background: #0b070580; box-shadow: 0 1px 0 #f3e6c918; }
+.more i { position: relative; width: 12px; height: 12px; margin-top: -6px; border: solid currentColor; border-width: 0 3.5px 3.5px 0; rotate: 45deg; }
+.more[aria-expanded=true] i { rotate: 225deg; margin-top: 6px; }
+.more:is(:hover, :focus-visible) { background: none; color: #ffd08a; }
+.more:focus-visible { outline: 3px solid #fff3d6; outline-offset: -4px; border-radius: 12px; }
+.more.changed span::after { content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%; background: #c9493a; }
+
+/* A tile says what it is about, and what it is now. The bots have a longer one: how many, and how well they play. */
+#house .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+/* The smallest island is still a picture as large as its neighbours. */
+#house-island .sheeted { scale: 1.2; transform-origin: 50% 86%; }
+#house-island[aria-label$=Small] .sheeted { scale: 1.35; }
+.tile { --icon: 72px; min-height: 154px; gap: 7px; font-size: 23px; }
+:is(.tile, .count) small { font: inherit; font-size: 18px; opacity: 0.86; }
+.count { display: grid; grid-column: span 3; grid-template-columns: subgrid; border-radius: 13px 15px 10px 14px; background: #0b070580; box-shadow: 0 0 0 5px #0b070580; }
+.counter { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; grid-column: span 2; min-width: 0; min-height: 154px; box-sizing: border-box; border-radius: 14px 11px 15px 10px; color: var(--ui-paper); font: 400 23px / 1 var(--ui-hand); }
+.count:not(:has(.tile)) .counter { grid-column: span 3; }
+.steps { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; }
+.steps img { width: 60px; height: 60px; object-fit: contain; }
+.steps .sheeted { --icon: 54px; }
+.steps output { min-width: 34px; padding: 3px 0 5px; font-size: 32px; text-align: center; }
+#house .steps .btn.round { width: 50px; height: 50px; flex: none; --icon: 24px; filter: none; }
+#house .steps .btn.round:hover { filter: brightness(1.18); }
+#house .steps .btn.round:disabled { opacity: 0.4; }
+.less { display: block; width: 20px; height: 5px; border-radius: 3px; background: currentColor; rotate: -2deg; }
+
+/* As many as usual, or not. */
+.counter.other output { color: var(--ui-ink); background: #ead9b0; border-radius: 9px 8px 10px 8px; box-shadow: 0 2px 0 #0008, inset 0 0 0 2px #fff3d6; rotate: -1deg; }
+
+/* The one line, and the way back. */
+.foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+#house .foot .btn.round { width: 60px; height: 60px; --icon: 30px; }
+#house .foot .done { filter: brightness(1.3); color: #fff3d6; }
+#house .tell { align-content: center; min-height: 52px; margin: 0; padding: 4px 12px; border-radius: 10px; background: #0b0705a8; font: 600 19px / 1.25 Cabin, system-ui, sans-serif; color: var(--ui-paper); text-align: center; text-wrap: balance; }
+#house .tell b { margin-right: 8px; font: 400 1.16em / 1 var(--ui-hand); color: #ffd08a; }
+
+/* --- On the post --- */
+/* For a guest the big plank says whom all wait for. It lies in the dark and gives no way: it is no button. */
+#whom { --h: var(--big); --k: calc(var(--h) / 150); display: flex; align-items: center; gap: calc(var(--big) * 0.08); width: calc(var(--w) - var(--p) + var(--k) * 48); min-height: var(--h); margin-left: calc(var(--p) - var(--k) * 48); padding: 0 calc(var(--k) * 30) calc(var(--k) * 14) calc(var(--k) * 96); border: 0 solid transparent; border-image: url(./ui/b1.webp) 0 95 0 125 fill / 0 calc(var(--k) * 95) 0 calc(var(--k) * 125); filter: brightness(0.86); font: 400 calc(var(--big) * 0.215) / 1.1 var(--ui-hand); color: var(--ui-paper); text-shadow: 0 1px 2px #0b0705; }
+#whom:empty, #lobby:has(#wait:not(:empty)) #whom, #lobby:has(#start:not([hidden])) #whom { display: none; }
+#whom img { flex: none; width: calc(var(--h) * 0.54); height: calc(var(--h) * 0.54); object-fit: contain; }
+#whom span { min-width: 0; white-space: nowrap; }
+#whom b { display: block; font-weight: 400; font-size: calc(1.4em * var(--fit) * var(--tight, 1)); }
+/* Should a plank's picture be late or lost, plain wood lies behind the words: hidden as soon as the picture is there. */
+:is(#whom, #tonight, #lobby #invite, #lobby #leave) { background: linear-gradient(#54351f, #3b2415) 55% 42% / 78% 50% no-repeat; }
+#lobby #start { background: linear-gradient(#bd9a70, #a17d55) 55% 42% / 76% 48% no-repeat; }
+/* What is different tonight. */
+#lobby #tonight { --h: 72px; --icon: 40px; gap: 12px; width: calc(var(--w) * 0.86); min-width: 0; font-size: 24px; }
+#lobby #tonight[hidden] { display: none; }
+#tonight i { display: flex; align-items: center; gap: 4px; font-style: normal; }
+#tonight i[data-name=Small] .sheeted { scale: 1.3; }
+#tonight b { font-weight: 400; }
+#tonight:not(.changes) { cursor: default; filter: none; }
+/* A guest may touch each of them and is told. */
+#tonight:not(.changes) i:not(.sheeted) { padding: 3px 7px; border-radius: 10px 8px 11px 8px; background: #0b070573; }
+#tonight:not(.changes) i:not(.sheeted) { transition: translate 0.1s; }
+#tonight:not(.changes) i:not(.sheeted):hover { background: #b98a4d; translate: 0 -3px; }
+#lobby #tonight:not(.changes) { --icon: 46px; }
+#lobby #tonight.full:not(.changes) { --icon: 36px; gap: 5px; }
+#lobby #tonight.full:not(.changes) i:not(.sheeted) { padding: 3px 5px; }
+/* More than two. */
+#lobby #tonight.full { --icon: 36px; gap: 9px; width: var(--w); }
+@media (max-aspect-ratio: 11/10), (max-height: 560px) { #lobby #tonight.full.full { --icon: 30px; gap: 7px; } }
+#tonight.changes::after { content: ''; flex: none; width: 10px; height: 10px; margin-left: 4px; border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; }
+
+@media (max-aspect-ratio: 11/10) {
+  #house { align-items: safe center; --tall: 116px; }
+  #house .board { gap: 9px; width: min(520px, 100%); padding: 38px 30px 42px 32px; border-image-width: 62px 38px 54px 38px; border-image-outset: 4px 5px; }
+  #house h2 { font-size: 28px; }
+  .choice { font-size: 21px; padding: 8px 2px; gap: 4px; --icon: 66px; }
+  .three { gap: 8px; }
+  .choices { --gap: 8px; }
+  .choices .choice { min-height: 132px; --icon: 74px; }
+  .choices.many { --n: 3; }
+  .choices.many .choice { min-height: 108px; --icon: 62px; font-size: 21px; }
+  .choice > span { font-size: calc(1em * var(--fit)); }
+  .more { font-size: 20px; min-height: 44px; margin: -4px 0; }
+  #house .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .counter { min-height: 112px; }
+  .tile { --icon: 52px; min-height: 112px; gap: 3px; font-size: 19px; }
+  :is(.tile, .count) small { font-size: 16px; }
+  .foot { gap: 8px; }
+  #house .foot .btn.round { width: 54px; height: 54px; --icon: 27px; }
+  #house .tell b { display: block; margin: 0 0 1px; }
+  .steps { gap: 4px; }
+  .steps img { width: 46px; height: 46px; }
+  .steps output { font-size: 28px; }
+  #house .steps .btn.round { width: 46px; height: 46px; }
+  #house .tell { font-size: 16.5px; }
+  #house .tell { min-height: 72px; padding: 5px 8px; }
+  #lobby #tonight { --h: 58px; --icon: 36px; font-size: 21px; gap: 9px; }
+  #lobby #invite { --h: 56px; }
+  #lobby .row { gap: 6px; }
+  #lobby #tonight:not(.changes) { --icon: 40px; gap: 6px; }
+  #lobby #tonight.full.full:not(.changes) { --icon: 32px; gap: 4px; }
+  #lobby .row .btn.round { width: 56px; height: 56px; --icon: 27px; }
+}
+/* The narrowest phones. */
+@media (max-width: 370px) {
+  #house .board { padding-left: 22px; padding-right: 20px; }
+  .choice { font-size: 17px; --icon: 56px; }
+  .choices .choice { --icon: 62px; min-height: 112px; }
+  .choices.many .choice { --icon: 50px; min-height: 92px; font-size: 17px; }
+  #house .board { gap: 7px; padding-top: 34px; padding-bottom: 36px; }
+  .choice { padding-left: 0; padding-right: 0; }
+  #lobby .row .btn.round { width: 48px; height: 48px; }
+  #lobby #leave { min-width: 96px; font-size: 20px; }
+  .steps { gap: 0; }
+  .steps .sheeted { --icon: 44px; }
+  .steps output { min-width: 28px; }
+  .counter { min-height: 100px; }
+  .tile { font-size: 17px; --icon: 46px; min-height: 100px; }
+  #house { --tall: 100px; }
+  .steps img { width: 38px; height: 38px; }
+  #house .steps .btn.round { width: 44px; height: 44px; }
+  #house .tell { font-size: 15px; }
+}
+/* Large screens. */
+@media (min-width: 1400px) and (min-height: 840px) { #house .board { zoom: 1.18; } }
+/* Phones on their side. */
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) {
+  #house { --tall: 74px; }
+  #house .board { gap: 5px; width: min(720px, 100%); padding: 26px 56px 30px; border-image-width: 70px 50px 62px 50px; }
+  #house h2 { font-size: 24px; }
+  .choice { font-size: 20px; padding: 4px; gap: 2px; }
+  .three .choice { flex-direction: row; gap: 10px; --icon: 54px; min-height: 64px; }
+  .choices .choice { --icon: 58px; min-height: 96px; }
+  .more { min-height: 44px; margin: -6px 0; font-size: 18px; }
+  .counter { min-height: 90px; gap: 2px; }
+  .choice::before { top: -7px !important; }
+  .tile { padding-top: 7px; }
+  #whom { --tight: 0.84; }
+  .tile { --icon: 39px; min-height: 90px; gap: 0; font-size: 17px; }
+  :is(.tile, .count) small { font-size: 14px; }
+  #house .foot .btn.round { width: 48px; height: 48px; --icon: 24px; }
+  .steps img { width: 40px; height: 40px; }
+  #house .steps .btn.round { width: 44px; height: 44px; }
+  #house .tell { font-size: 15.5px; }
+  #house .tell { min-height: 34px; padding: 2px 10px; }
+  #lobby #tonight { --h: 50px; --icon: 30px; font-size: 18px; gap: 8px; }
+  #lobby .row .btn.round { width: 54px; height: 54px; --icon: 26px; }
+}
+
+/* Those who come along without a person, while they do not stand at the fire. */
+#bots { --icon: 26px; display: flex; gap: 5px; margin: -4px 0 -4px calc(var(--p) + 27px); color: var(--ui-paper); filter: drop-shadow(0 2px 2px #000a); }
+#bots[hidden], #lobby:has(#wait:not(:empty)) #bots { display: none; }
+@media (max-width: 370px), (max-height: 560px) { #bots { --icon: 20px; } }

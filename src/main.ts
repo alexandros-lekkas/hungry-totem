@@ -28,7 +28,7 @@ import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { Manual } from './manual';
-import { LOOKS, SEATS, fillBots, fillRoom, hangNames, hangSigns, showResults, watchSelf } from './screens';
+import { LOOKS, SEATS, callOf, fillBots, fillRoom, fillWhom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { Game, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
@@ -42,7 +42,8 @@ import type { ChapterCard } from './sim/school/chapter';
 import { fillSchool } from './school';
 import { Tutorial } from './tutorial';
 import { Naming } from './naming';
-import { Picking } from './pick';
+import { HouseBoard } from './house';
+import { keptRules, seatsFor } from './rules';
 import { padMenu } from './padmenu';
 import { follow, hush, settings, silent } from './settings';
 import { SettingsBoard } from './settings-board';
@@ -188,7 +189,7 @@ let without = false;
 function where(): Where {
   const w = session?.world, menu = (['home', 'join', 'solo', 'lobby'] as const).find((id) => !$(id).hidden) ?? 'home';
   return whereIs({
-    loading: loading || raising, reading: waiting.reading, playing, finished, settings: settingsBoard.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
+    loading: loading || raising, reading: waiting.reading, playing, finished, settings: settingsBoard.isOpen || house.isOpen, news: whatsNew.isOpen, pause: !$('pause').hidden, awaited: !!lobby?.awaited,
     show: !!document.querySelector('#show:not([hidden])'), lesson: w?.lesson?.step, mine: w?.players[session!.me], menu, invited: !!guestOf,
     room: lobby && { people: lobby.who.length, found: lobby.hosting || lobby.who.length > 0, started: without },
   });
@@ -732,7 +733,7 @@ wardrobe.changed = () => {
 const hats = new Hats($('worn'), wardrobe);
 /** Everybody round the fire. */
 function gather(list: Member[] = lobby?.who.length ? lobby.who : [member()]): void {
-  fillRoom(list, lobby?.me ?? 0, lobby?.faces, lobby?.hosting);
+  fillRoom(list, lobby?.me ?? 0, lobby?.faces);
   stage.setFriends(list);
   stage.remember(list.filter((_, i) => i !== (lobby?.me ?? 0)).map((m) => m.name));
 }
@@ -760,8 +761,7 @@ function unlike(list: Member[], me: number, waited = false): void {
 
 /** Whom the others wait for: the host is the first in the list. */
 function waitFor(list: Member[]): string {
-  const name = list[0]?.name;
-  return `Waiting for ${name && name !== 'Tourist' ? name : 'the host'}`;
+  return `Waiting for ${callOf(list[0])}`;
 }
 
 function member(): Member {
@@ -791,7 +791,14 @@ function askName(): void {
 
 slots($('tiles'));
 const codeTiles = slots($('code'));
-const picking = new Picking(() => lobby);
+/** As many computer players on the post as will come. */
+const camp = () => {
+  const rules = lobby?.rules ?? {}, people = lobby?.who.length ?? 1;
+  fillBots(seatsFor(rules, people, SEATS) - people);
+};
+const house = new HouseBoard(() => lobby, SEATS, camp);
+/** What the host changed, and what comes of it. */
+const hosted = () => { house.show(); camp(); };
 let entering = 0;
 const comeback = new Comeback($('rejoin'), $('host'), member, (code) => void openRoom(code, false));
 async function openRoom(code: string, made: boolean): Promise<void> {
@@ -811,8 +818,8 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   lobby = undefined;
   gather();
   $('start').hidden = !hosting;
-  fillBots(hosting ? 1 : SEATS);
-  picking.show();
+  fillWhom();
+  hosted();
   $('wait').textContent = hosting ? '' : 'Finding your friend';
   $('wait').classList.toggle('busy', !hosting);
   history.replaceState(history.state, '', `#${code}`);
@@ -832,7 +839,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if (!mine) forgetRoom(code, key);
       $('start').hidden = !mine;
       if (mine) $('wait').textContent = '';
-      picking.show();
+      hosted();
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
     },
     members(list, running, called = false) {
@@ -840,12 +847,12 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       without = running && !called;
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
-      fillBots(running ? SEATS : list.length);
-      picking.show();
+      hosted();
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
       $('wait').classList.toggle('busy', !hosting && called);
-      if (!hosting) $('wait').textContent = called ? '' : running ? 'A match is on. You join the next one.' : waitFor(list);
+      if (!hosting) $('wait').textContent = running && !called ? 'A match is on. You join the next one.' : '';
+      fillWhom(hosting || running || called ? undefined : list[0]);
       $('hold2').textContent = waitFor(list);
       if (!hosting && !running && (session || !$('card').hidden)) showMenu('lobby');
     },
@@ -904,6 +911,8 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       else showMenu('home', reason);
     },
   }, undefined, key, old);
+  // A room of one's own begins with what its host chose last time.
+  if (made) lobby.choose(keptRules());
   // From here the big button opens a room of one's own again, so it says so.
   guestOf = '';
   $('host').textContent = 'Play';
@@ -1070,6 +1079,7 @@ if (controls.touch) {
   mindBack(() => {
     if (emotes.open) emotes.close(0);
     else if (settingsBoard.isOpen) settingsBoard.back();
+    else if (house.isOpen) house.back();
     else if (whatsNew.isOpen) whatsNew.close();
     else if (whole.back()) return true;
     else if (playing && !finished) controls.unlock();
