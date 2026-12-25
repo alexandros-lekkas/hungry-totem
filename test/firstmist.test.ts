@@ -84,7 +84,7 @@ it('comes too for who skipped the first night, and for who knows how hearing loo
 
 it('comes once: the next match shows everybody at once and says nothing', async () => {
   await match(1, () => ({}));
-  const m = await match(2, () => ({}));
+  const m = await match(3, () => ({}));
   expect(m.words).toBe(0);
   expect(m.two).toBeLessThan(3);
 });

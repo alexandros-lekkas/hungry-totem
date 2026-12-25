@@ -28,12 +28,15 @@ export class Dust {
       transparent: true, depthWrite: false, toneMapped: false,
       vertexShader: 'attribute vec2 lit; varying vec2 p; varying vec2 l; void main() { p = position.xy; l = lit; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec2 p; varying vec2 l;
-        float hash(vec2 q) { q = fract(q * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
+        // In whole numbers: with fractions neighbouring squares disagreed about their shared corner, and the dust fell into blocks.
+        float hash(vec2 q) { uvec2 k = uvec2(ivec2(q)); uint h = (k.x * 1597334677u) ^ (k.y * 3812015801u); h = (h ^ (h >> 16)) * 2654435769u; return float(h >> 16) / 65535.0; }
         float puff(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main() {
           vec2 q = p * 2.1 + l.y * 23.0;
           float n = 0.65 * puff(q) + 0.35 * puff(q * 2.3 + 5.0);
           float a = smoothstep(1.0, 0.0, length(p) + (n - 0.5) * 0.9) * smoothstep(0.2, 0.75, n) * l.x;
+          // The noise reaches past the edge of the square, which would show as a straight cut.
+          a *= 1.0 - smoothstep(0.65, 1.0, length(p));
           if (a < 0.004) discard;
           gl_FragColor = vec4(mix(vec3(0.17, 0.085, 0.06), vec3(0.6, 0.27, 0.11), smoothstep(1.1, -0.2, l.y + p.y * 0.12) * (0.6 + 0.6 * n)), a);
         }`,

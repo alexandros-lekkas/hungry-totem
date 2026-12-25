@@ -272,7 +272,8 @@ export function postOffice(s: Site, kind: LockKind = 'slides'): void {
   s.loose('crate', 3.75, 2.75, 0.5);
   s.loose('crate', -1.5, -2.9, 0.5);
   s.lamp(1.4, 2.55, 0.9);
-  s.decor('mast', -5.9, -2.2, 0.55);
+  // Clear of the eave.
+  s.decor('mast', -6.3, -2.2, 0.55);
   fitLock(s, kind, { house: 'post office', ...(kind === 'wheels' && { covers: BEHIND }) });
 }
 
