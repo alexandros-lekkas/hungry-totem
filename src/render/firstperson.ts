@@ -10,6 +10,7 @@ import { clamp, floorHeight } from '../sim/island';
 import { Pose, angleBetween, climbing, WALK } from '../sim/move';
 import { HELD, type Body as Shape } from './bodies';
 import { OwnArms } from './ownarms';
+import { openHand } from './signs';
 import { OwnSigns } from './ownsigns';
 import { makeItem } from './things';
 import { Spring, beat, step, type Motion } from './motion';
@@ -141,18 +142,23 @@ const PUNCHED = 0.36;
 /** When it lands, and where in your view: the star of your own blow bursts there, just over the knuckles. */
 export const LANDS = 0.062;
 export const LANDS_AT: readonly [number, number, number] = [0.014, 0.012, -0.355];
-/** Resting in the water, palms down. */
-const FLOAT: Moment = [0.3, -0.225, 0.52, 0.1, 1, 0];
+/** Resting in the water, palms down: where the hand is, the way its fingers point, its back, and the forearm behind it (each x, y, ahead), and how far the fingers close. */
+const FLOAT: Moment = [0.3, -0.225, 0.54, -0.2, 0.12, 1, 0.1, 1, -0.12, -0.42, 0.14, 0.8, 0.12];
 /** One stroke, from 0 to 1, in step with the one others see: over the water, in flat, press out and back. */
 const STROKE: Moment[] = [
-  [0, 0.31, -0.18, 0.5, 0.25, 1, 0],
-  [0.25, 0.14, -0.17, 0.72, 0.05, 1, 0],
-  [0.36, 0.18, -0.2, 0.71, -0.25, 1, 0],
-  [0.55, 0.37, -0.26, 0.58, -0.55, 0.8, 0],
-  [0.75, 0.46, -0.42, 0.36, -0.1, 1, 0],
-  [0.88, 0.42, -0.3, 0.38, 0.25, 1, 0],
-  [1, 0.31, -0.18, 0.5, 0.25, 1, 0],
+  // On its way forward, loose and a little closed, the elbow first.
+  [0, 0.33, -0.18, 0.54, -0.4, -0.2, 1, 0.25, 1, 0.2, -0.5, 0, 0.8, 0.2],
+  // Reached out, long, and you see the back of the hand.
+  [0.25, 0.14, -0.17, 0.76, -0.12, 0.24, 1, 0.08, 1, -0.24, -0.28, 0.08, 1, 0.03],
+  // It tips over and takes hold of the water, and the elbow goes out and up.
+  [0.38, 0.18, -0.19, 0.74, -0.05, -0.42, 1, 0.05, 1, 0.42, -0.38, 0.02, 1, 0],
+  [0.56, 0.34, -0.25, 0.6, -0.2, -0.85, 0.75, 0.15, 0.75, 0.85, -0.6, -0.1, 0.7, 0],
+  [0.75, 0.46, -0.43, 0.4, -0.1, -0.7, 0.8, 0.15, 0.8, 0.7, -0.5, -0.08, 0.7, 0.08],
+  [0.88, 0.43, -0.3, 0.42, -0.35, -0.4, 1, 0.25, 1, 0.4, -0.5, -0.04, 0.8, 0.22],
+  [1, 0.33, -0.18, 0.54, -0.4, -0.2, 1, 0.25, 1, 0.2, -0.5, 0, 0.8, 0.2],
 ];
+/** How much one reaches with this stroke, and the next: they are never all alike. */
+const REACHES = [0, 0.4, 1, 0.1, 0.55, -0.3, 0.9];
 const HEFT: Record<string, number> = { fisherman: 0.3, hermit: 0.6, clown: 1 };
 /** How long the blow lasts, and when the weapon is back at rest. */
 const BACK = 0.86;
@@ -689,21 +695,34 @@ export class FirstPerson {
         const go = clamp(p.speed / 2, 0, 1);
         const b = (((m.cycle + (s ? 0.5 : 0)) % 1) + 1) % 1;
         const scull = time * 3.6 + (s ? 0 : 0.3);
-        for (let i = 0; i < 6; i++) GOAL[i] = FLOAT[i] + (beat(STROKE, b, i + 1) - FLOAT[i]) * go;
+        for (let i = 0; i < 13; i++) GOAL[i] = FLOAT[i] + (beat(STROKE, b, i + 1) - FLOAT[i]) * go;
         const idle = 1 - go;
         GOAL[0] += 0.055 * Math.cos(scull) * idle;
         GOAL[1] += 0.012 * sin(scull * 2) * idle;
         GOAL[2] += 0.04 * sin(scull) * idle;
-        GOAL[3] += 0.22 * Math.cos(scull) * idle;
+        // Sculling, the hand leans the way it goes.
+        GOAL[6] += 0.35 * Math.cos(scull) * idle;
+        // Some strokes go further out, and in a hurry they press deeper. Nothing at the ends, where one becomes the next.
+        const n = Math.floor(m.cycle + (s ? 0.5 : 0)) + s * 3;
+        const much = REACHES[((n % 7) + 7) % 7] * go;
+        const [far, deep] = [sin(clamp(b / 0.56, 0, 1) * PI) ** 2, sin(clamp((b - 0.3) / 0.6, 0, 1) * PI) ** 2];
+        GOAL[0] += -0.03 * much * far + 0.04 * much * deep;
+        GOAL[1] += 0.02 * much * far - 0.05 * deep * clamp(p.speed - 2, 0, 1);
+        GOAL[2] += 0.07 * much * far;
         const low = (1 - this.wet) * 0.5 + max(0, -this.pitch) * 0.3;
-        to.at.set(k * GOAL[0] * near + body.turn * 0.012, GOAL[1] - low + body.breath, -GOAL[2]);
-        to.back.set(k * GOAL[3], GOAL[4], -GOAL[5]);
-        to.ahead.copy(to.at).sub(X.set(k * 0.42 * near, -0.44 - low, 0.1));
+        to.at.set(k * GOAL[0] * near + body.turn * 0.012, GOAL[1] - low + body.breath, -GOAL[2] * (upright ? 1.2 : 1));
+        to.fore = (to.fore ?? vec()).set(k * GOAL[9] * (upright ? 1.6 : 1), GOAL[10] + low, -GOAL[11]);
+        to.ahead.set(k * GOAL[3], GOAL[4], -GOAL[5]);
+        to.back.set(k * GOAL[6], GOAL[7], -GOAL[8]);
+        to.curl = GOAL[12];
+        // The hand that opens and closes comes with its own file. Until it is here, one in one piece does.
+        if (openHand()) to.sign = 'open';
+        else to.ahead.copy(to.fore);
         // A hand over the water with its forearm under a wave looks torn off, so the whole arm comes up as far as it needs.
-        const over = (back: number) => { X.copy(to.ahead).setLength(-back).add(to.at).applyQuaternion(this.eye!.quaternion).add(this.eye!.position); return X.y - swell(X.x, X.z, time); };
-        const sunk = max(0, 0.05 - over(0.1), 0.05 - over(0.2), 0.05 - over(0.3));
-        const lift = min(0.3, sunk) * step(-0.08, 0, over(-0.04));
-        this.lifts[s] += (lift - this.lifts[s]) * (1 - exp(-(lift > this.lifts[s] ? 90 : 12) * dt));
+        const over = (back: number) => { X.copy(to.fore!).setLength(-back).add(to.at).applyQuaternion(this.eye!.quaternion).add(this.eye!.position); return X.y - swell(X.x, X.z, time); };
+        const sunk = max(0, 0.05 - over(0.1), 0.05 - over(0.2), 0.05 - over(0.3), 0.04 - over(0.42));
+        const lift = min(0.3, sunk) * step(-0.22, 0, over(-0.04));
+        this.lifts[s] += (lift - this.lifts[s]) * (1 - exp(-(lift > this.lifts[s] ? 45 : 12) * dt));
         to.at.y += this.lifts[s];
       } else if (big) {
         const g = this.grip;
