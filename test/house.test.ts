@@ -73,13 +73,12 @@ it('explains every sign of the board in at most eight words, and every night the
   for (const night of nightsToChoose()) expect(nights).toMatch(new RegExp(`^  ${(night as string) === CHAOS ? '\\[CHAOS\\]' : night}: \\[`, 'm'));
 });
 
-it('untouched, a room has as many players as ever, on an island a tenth to a sixth smaller that still grows with them', () => {
+it('untouched, a room has as many players as ever, on an island a little smaller that still grows with them', () => {
   for (let people = 1; people <= 8; people++) {
     const seats = seatsFor({}, people, 5);
     expect(seats).toBe(Math.max(5, people));
     const [small, usual, large] = (['small', undefined, 'large'] as const).map((island) => islandFor({ island }, seats));
-    expect(usual / sizeFor(seats)).toBeGreaterThan(0.84);
-    expect(usual / sizeFor(seats)).toBeLessThan(0.9);
+    expect(usual).toBe(sizeFor(seats - (seats > 5 ? 1 : 2)));
     expect(small).toBeLessThan(usual);
     expect(usual).toBeLessThan(large);
     if (seats > 5) expect(usual).toBeGreaterThan(islandFor({}, seats - 1));
