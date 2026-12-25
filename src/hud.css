@@ -83,7 +83,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #redmoon { position: absolute; left: -2px; bottom: 26px; width: 36px; height: 36px; }
 #atlas { position: absolute; left: 50%; top: 50%; width: min(90vh, 94vw); height: min(90vh, 94vw); transform: translate(-50%, -50%) rotate(-1.2deg); }
 .mapped #veil { background: #060d13b8 !important; }
-.mapped #chart, .mapped #foot, .mapped #marks, .mapped #top, .mapped #thumbs { visibility: hidden; }
+.mapped #chart, .mapped #foot, .mapped #marks, .mapped #signs, .mapped #top, .mapped #thumbs { visibility: hidden; }
 
 /* Top middle */
 #top { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: max-content; max-width: min(560px, 50vw); }
