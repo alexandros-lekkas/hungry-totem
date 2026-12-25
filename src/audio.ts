@@ -557,7 +557,7 @@ export class Sound {
       const [dx, dz] = [e.x - ear.x, e.z - ear.z];
       const d = Math.hypot(dx, dz);
       if (d > 170) return;
-      const pan = ((-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / (d || 1)) * 0.85 * Math.min(1, d / 6), gain = 1.6 * (1 - 0.6 * (d / 170));
+      const pan = ((-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / (d || 1)) * 0.85 * Math.min(1, d / 6), gain = 1.25 * (1 - 0.72 * (d / 170));
       mix.play('creak', { pan, gain, rate: 0.42 });
       mix.play('pull', { pan, gain, rate: 0.5, wait: 0.25 });
       return;
