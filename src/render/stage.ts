@@ -109,7 +109,7 @@ class Place {
 }
 
 /** Somebody on the set. Walks where told, looks about, and stands as people stand. */
-class Actor {
+export class Actor {
   readonly p: Player;
   readonly person: Person;
   readonly lamp?: THREE.Object3D;
@@ -128,7 +128,7 @@ class Actor {
     const killer = key in KILLERS;
     this.p = {
       id: Math.floor(seed * 7), role: killer ? 'killer' : 'survivor', look: Number(key) || 0, status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, grounded: true, pose: 0, poseTime: 0, limp: 0,
-      q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, stamina: 100, hold: 0, ledge: 0, food: 0, lantern, snared: 0, hp: 3,
+      q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, stamina: 100, hold: 0, ledge: 0, food: 0, lantern, snared: 0, hp: 3, emote: 0, tilt: 0,
     } as unknown as Player;
     this.person = new Person(makeBody(key), killer);
     if (lantern && !killer) this.lamp = makeLantern();
