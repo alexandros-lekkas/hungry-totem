@@ -28,13 +28,12 @@ export class GunHold {
     const dt = min(0.05, (now - this.last) / 1000);
     this.last = now;
     const [left, right] = hands;
-    if (how === 'gun-run') DIR.set(0.06, 0.8, -0.62);
-    else if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
+    if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
     else DIR.copy(left).sub(right);
     DIR.normalize();
     // Lock up, or outwards where it points at the sky.
     UP.set(0, 1, 0);
-    if (DIR.y > 0.7) UP.set(0, 0.3, how === 'gun-run' ? 1 : -1);
+    if (DIR.y > 0.7) UP.set(0, 0.3, -1);
     SIDE.crossVectors(UP, DIR).normalize();
     UP.crossVectors(DIR, SIDE);
     TURN.setFromRotationMatrix(BASIS.makeBasis(SIDE, UP, DIR));

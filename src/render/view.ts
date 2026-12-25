@@ -969,6 +969,7 @@ export class View {
       obj.quaternion.slerp(turn.set(o.q[0], o.q[1], o.q[2], o.q[3]), k);
     };
     world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o, o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? o.y + swell(o.x, o.z, time) : lieAt(o.x, o.z, o.y)));
+    for (const p of world.players) if (p.grip >= 0 && this.props[p.grip]) this.people[p.id]?.heave(this.props[p.grip], world.props[p.grip].kind);
     let slot = 0;
     // By what is true and not by what you may see: it must do the same on every screen, his too.
     const carried = world.items.find((i) => i.kind === 'totem')?.holder ?? -1;

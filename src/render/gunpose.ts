@@ -67,16 +67,17 @@ export function gunArms(m: Arms, p: Player, n: number, run: number, time: number
     w[C.er] = 1.3;
     return 'gun-ram';
   }
+  // Across the chest in both hands, clear of faces, hats, hoods and bags. Lower where they stand.
+  const low = run > 0.55 ? 0 : 0.05;
+  m.hand(1, -0.23, n - 0.44 - low + bob, 0.27);
+  m.hand(0, 0.09, n - 0.24 - low * 1.6 + bob, 0.34);
+  w[C.er] = 0.7;
+  w[C.el] = 0.4;
   if (run > 0.55) {
-    m.hand(1, -0.19, n - 0.33 + bob, 0.27);
-    w[C.er] = 0.9;
+    w[C.cw] *= 0.45;
     return 'gun-run';
   }
-  // Low at the hip, the barrel up past the right shoulder, where others see it from behind too.
-  m.hand(1, -0.38, n - 0.5 + bob, 0.08);
-  m.hand(0, -0.38, n - 0.16 + bob, 0.27);
-  w[C.er] = 1.1;
-  w[C.el] = 1;
+
   return 'gun-ready';
 }
 

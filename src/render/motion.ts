@@ -414,8 +414,12 @@ export class Motion {
   get busy(): string { return this.arms; }
   /** Both hands are on the weapon. */
   twoHanded = false;
-  /** Half the width of what is carried. */
+  /** Half the width of what is carried, where the hands are. */
   girth = 0.16;
+  /** How much lower and further ahead than usual the hands hold it. `turn`: the left one that much further, the right one less. `reach`: the right one has its own place, `right`, seen from the body. */
+  readonly holds = { low: 0, ahead: 0, turn: 0, reach: false, right: new THREE.Vector3() };
+  /** A crate, keg, log or ball in both hands: the place for each hand, seen from the body in its own metres. */
+  readonly lifts = { on: false, to: [new THREE.Vector3(), new THREE.Vector3()] };
   /** How far the belly comes out to the front. */
   belly = 0;
   /** From the ankle to the tip of the shoe. */
@@ -2168,12 +2172,13 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       // The elbow leads the arm out of the water.
       w[s ? C.er : C.el] = 0.9 + 0.5 * max(0, -sin(b)) * go;
     }
-    if (p.carry >= 0 && !this.gun) {
+    if (p.carry >= 0) {
       // What they carry floats ahead of them between both hands. The legs do the work, and the face stays out of the water.
       for (const i of [C.hr, C.cw, C.nr, C.nw]) w[i] *= 0.2;
       w[C.np] -= 0.3 * go;
       for (const s of [0, 1]) {
-        this.hand(s, (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go), lerp(0.36, 0.1, go));
+        // A musket lies across, out of the way of the arms.
+        this.hand(s, this.gun ? (s ? -0.2 : 0.25) : (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go) + (this.gun && !s ? 0.06 : 0), lerp(0.36, 0.1, go));
         w[s ? C.er : C.el] = 1;
       }
     }
@@ -2723,18 +2728,27 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     }
     if (p.grip >= 0) {
       const strain = sin(time * 5 + p.id) * 0.008;
-      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
-      w[C.hp] += -0.07 + 0.2 * run;
-      w[C.cp] += 0.06;
+      const { lifts } = this;
       w[C.hy] -= 0.03;
-      w[C.el] = w[C.er] = 0.9;
+      if (lifts.on && p.grip < PERSON) {
+        // Leaning back from the weight, the hands wherever the thing is.
+        w[C.hp] -= 0.1 + 0.08 * run;
+        w[C.cp] -= 0.02 + 0.1 * run;
+        for (const s of [0, 1]) this.handTo(s, lifts.to[s].x, lifts.to[s].y, lifts.to[s].z);
+      } else {
+        w[C.hp] += -0.07 + 0.2 * run;
+        w[C.cp] += 0.06;
+        for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
+      }
+      w[C.el] = w[C.er] = lifts.on && p.grip < PERSON ? 0.5 : 0.9;
       return 'grip';
     }
     if (p.carry >= 0 && this.gun && !this.killer) return gunArms(this, p, n, run, time, beatUp * 0.014 + this.breath(time) * 0.004);
     if (p.carry >= 0) {
       const talk = mood.act === 'talk' ? 1 : 0;
       const nod = talk * max(0, sin(time * 3.1)) * 0.12;
-      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + 0.02 * talk);
+      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 - this.holds.low + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + this.holds.ahead + (s ? -1 : 1) * this.holds.turn + 0.02 * talk);
+      if (this.holds.reach) this.handTo(1, this.holds.right.x, this.holds.right.y, this.holds.right.z);
       // Down to it with the knees, then up with it.
       this.labour.jerk(this);
       const stoop = this.labour.loose < 1 ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
@@ -2753,7 +2767,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[C.hy] -= 0.02;
       w[C.np] += talk * 0.3 + nod;
       w[C.nr] += talk * 0.13 * sin(time * 1.1);
-      w[C.el] = w[C.er] = 1;
+      // Elbows down at the sides, not out like wings.
+      w[C.el] = w[C.er] = 0.4;
       return 'carry';
     }
     if (this.toss < 0.55) {

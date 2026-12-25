@@ -3,8 +3,8 @@ import { makeGarland } from './flowers';
 import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
-import { Pose, angleBetween, climbing, radiusOf } from '../sim/move';
-import { clamp, floorHeight, pushOut } from '../sim/island';
+import { PERSON, Pose, angleBetween, climbing, radiusOf } from '../sim/move';
+import { clamp, floorHeight, pushOut, type LooseKind } from '../sim/island';
 import { UP as CLIMBS, perchOf } from '../sim/trees';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
@@ -57,6 +57,28 @@ const EULER = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
 // Room to work in, so nothing is made anew every frame.
 const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
+/** Where the middle of the left hand goes on a thing, seen from the thing: `at`, and `out` times half the thickness of the hand. The right one is its mirror. */
+type Grip = { at: [number, number, number]; out: [number, number, number] };
+/** `low` and `ahead`: how much lower and further out than usual the arms hold it. `right`: the right hand has a place of its own, unless it has the lantern. */
+const GRIPS: Partial<Record<ItemKind, Grip & { low: number; ahead?: number; right?: [number, number, number] }>> = {
+  // The right hand round its handle.
+  'fuel can': { at: [0.24, 0.45, 0], out: [0.95, -0.4, 0], low: 0.14, right: [-0.1, 0.79, 0] },
+  battery: { at: [0.261, 0.14, -0.03], out: [1, 0, 0], low: 0.13 },
+  // Behind its two lower blades.
+  propeller: { at: [0.25, 0.25, -0.07], out: [0, 0, -0.68], low: 0.14 },
+  // Under the plate.
+  cake: { at: [0.24, 0, -0.03], out: [0, -0.45, 0], low: 0.31, ahead: 0.11 },
+  // By its back edges, held off the knees.
+  totem: { at: [0.45, 0.53, -0.293], out: [0, 0, -1], low: 0, ahead: 0.05 },
+};
+/** The same for what is pushed and lifted (`heave`). `deep`: half its depth. `up`: drawn that much higher, or short arms would not get below it. */
+const LIFTS: Record<LooseKind, Grip & { deep: number; up?: number }> = {
+  crate: { at: [0.28, -0.425, -0.36], out: [0, -0.9, 0], deep: 0.42, up: 0.13 },
+  keg: { at: [0.29, -0.16, -0.248], out: [0.66, 0, -0.55], deep: 0.4 },
+  powderkeg: { at: [0.312, -0.14, -0.251], out: [0.35, 0, -0.29], deep: 0.36 },
+  log: { at: [0.34, -0.225, -0.225], out: [0, -0.4, -0.4], deep: 0.28 },
+  ball: { at: [0.358, -0.147, -0.347], out: [0.39, -0.16, -0.38], deep: 0.45 },
+};
 const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, KEPT] = Array.from({ length: 12 }, () => vec());
 const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
 const BACK_Q = new THREE.Quaternion();
@@ -464,7 +486,8 @@ export class Person {
     // Through your own eyes only the shadow of your body is there.
     if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.mark?.skin ?? this.body.material;
     this.grab.age += dt;
-    if (p.carry < 0) this.grab.thing = undefined;
+    if (p.carry < 0) this.grab.thing = this.grip = undefined;
+    if (p.grip < 0 || p.grip >= PERSON) { this.motion.lifts.on = false; this.fetched = 0; }
     this.stain(p.paint ?? 0);
     if (this.first && this.view) {
       this.pose(p, dt, time, loose);
@@ -487,9 +510,29 @@ export class Person {
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
       this.pull(mood, p);
-      this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
+      const { grip } = this;
+      if (grip && this.girth) {
+        // By the hands themselves, not the wrists.
+        const wide = grip.at[0] + grip.out[0] * this.girth.fist;
+        this.palm(0, this.overhead);
+        const own = grip.right;
+        const now = own ? this.overhead.x : (this.overhead.x - this.palm(1, WAY).x) / 2;
+        const { holds } = this.motion;
+        const alone = labour.away > 0 || this.tucks > 0;
+        holds.turn = alone || own ? 0 : clamp(holds.turn + (WAY.z - this.overhead.z) * 0.1, -0.1, 0.1) || 0;
+        if (alone) this.spread *= 0.8;
+        else this.spread = clamp(this.spread + (wide - now) * 0.2, -0.2, 0.2) || 0;
+        holds.reach = !!own && !alone;
+        if (own) {
+          this.overhead.x -= wide;
+          const to = WAY.set(own[0], own[1] - grip.at[1] - grip.out[1] * this.girth.fist, own[2] - grip.at[2] - grip.out[2] * this.girth.fist).divideScalar(this.size).add(this.overhead);
+          const off = this.astray[1].add(LINE.copy(to).sub(this.palm(1, TO)).multiplyScalar(alone ? 0 : 0.25)).clampLength(0, 0.25);
+          if (off.x + off.y + off.z < 9) holds.right.copy(to).add(off);
+          else off.set(0, 0, 0);
+        } else this.overhead.lerp(WAY, 0.5);
+      } else this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
       // One hand is at the lantern: the other has the load to itself.
-      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(this.hands[0]), Math.min(1, labour.away * 1.6));
+      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(grip ? this.palm(0, TO) : this.hands[0]), Math.min(1, labour.away * 1.6));
       this.tucks = clamp(this.tucks + (p.carry >= 0 && climbing(p) && p.pose !== Pose.climb ? dt / 0.12 : -dt / 0.16), 0, 1);
       if (this.tucks) this.overhead.lerp(WAY.set(-0.05, -0.02, 0).applyQuaternion(CHEST_Q).add(this.hands[1]), this.tucks);
       this.overhead.applyMatrix4(this.root.matrixWorld);
@@ -646,6 +689,40 @@ export class Person {
   /** Something small comes into your hand, or leaves it for a mouth, through your own eyes. */
   pass(...how: Parameters<FirstPerson['pass']>): void { this.own?.pass(...how); }
 
+  /**
+   * A crate, keg, log or ball they hold, wherever the rules have it: the hands go to it. A small one is drawn nearer than it is,
+   * or nobody could reach it. It slides there and, let go, back.
+   */
+  heave(thing: THREE.Object3D, kind: LooseKind): void {
+    const { lifts, belly } = this.motion;
+    if (!this.fetched) for (const v of this.astray) v.set(0, 0, 0);
+    this.fetched = this.first ? 0 : Math.min(1, this.fetched + 0.08);
+    lifts.on = !this.first;
+    if (this.first) return;
+    const { at, out, deep, up = 0 } = LIFTS[kind];
+    LOCAL.copy(thing.position).sub(this.root.position).applyQuaternion(TMP_Q.copy(this.root.quaternion).invert());
+    const flat = Math.hypot(LOCAL.x, LOCAL.z) || 1;
+    const near = Math.min(flat, deep + Math.max(0.34, belly + 0.12) * this.size);
+    const by = (near - flat) * this.fetched;
+    thing.position.add(WAY.set(LOCAL.x / flat, 0, LOCAL.z / flat).multiplyScalar(by).applyQuaternion(this.root.quaternion));
+    thing.position.y += up * this.fetched;
+    LOCAL.y += up * this.fetched;
+    LOCAL.z += (LOCAL.z / flat) * by;
+    const fist = this.girth?.fist ?? 0.08;
+    for (const s of [0, 1]) {
+      const to = lifts.to[s].set((s ? -1 : 1) * (at[0] / this.size + out[0] * fist), (LOCAL.y + at[1]) / this.size + out[1] * fist, (LOCAL.z + at[2]) / this.size + out[2] * fist);
+      // What the hand missed it by goes on top the next time.
+      const off = this.astray[s].add(WAY.copy(to).sub(this.palm(s, TO)).multiplyScalar(0.25)).clampLength(0, 0.25);
+      if (off.x + off.y + off.z < 9) to.add(off);
+      else off.set(0, 0, 0);
+    }
+  }
+  private readonly astray = [vec(), vec()];
+  private fetched = 0;
+  /** How the thing in the arms is held, and how much wider the arms have to go for the hands to be at its sides. */
+  private grip?: Grip & { right?: [number, number, number] };
+  private spread = 0;
+
   /** Puts what this person carries into their hands, or low in their own view. */
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
     // The totem turns in the arms by itself (stare.ts).
@@ -659,7 +736,11 @@ export class Person {
       this.grab.at.copy(thing.position);
       this.grab.turn.copy(thing.quaternion);
     }
-    this.motion.girth = clamp(wide / 2, 0.12, 0.27);
+    const grip = GRIPS[kind];
+    if (this.grip !== grip) { this.grip = grip; this.spread = this.motion.holds.turn = 0; this.motion.holds.reach = false; this.astray[1].set(0, 0, 0); }
+    this.motion.girth = grip ? grip.at[0] + grip.out[0] * (this.girth?.fist ?? 0) + this.spread : clamp(wide / 2, 0.12, 0.27);
+    this.motion.holds.low = grip?.low ?? 0;
+    this.motion.holds.ahead = (grip?.ahead ?? 0) + (grip ? Math.max(0, this.motion.belly - 0.2) : 0);
     if (this.first && this.own) {
       const { grab } = this;
       if (grab.thing !== thing) {
@@ -692,8 +773,17 @@ export class Person {
       thing.scale.setScalar(1);
       thing.quaternion.setFromAxisAngle(UP, yaw + turned);
     }
-    thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
-    if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+    if (grip && this.girth && !this.first) {
+      const { at, out } = grip;
+      const [up, ahead] = [at[1] + out[1] * this.girth.fist, at[2] + out[2] * this.girth.fist];
+      // Under one arm it is the middle that counts.
+      WAY.set(Math.sin(yaw) * ahead, up, Math.cos(yaw) * ahead);
+      if (this.tucks) WAY.lerp(TO.copy(middle).applyQuaternion(thing.quaternion), this.tucks);
+      thing.position.copy(this.overhead).sub(WAY);
+    } else {
+      thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
+      if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+    }
     // It lies where it lay until the hands are there.
     const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : step(0.15, 0.32, this.grab.age);
     if (got < 1) {
