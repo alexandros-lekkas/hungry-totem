@@ -114,7 +114,7 @@ const ROOMS: ((s: Site, w: number, d: number, f: number, rng: Rng) => void)[] = 
   // Still calling for help. Nobody answers. (Has a back door.)
   (s, w) => {
     s.table(w / 2 - 0.72, 0, 2.2, 0.85, Math.PI / 2);
-    s.trim(w / 2 - 0.62, 0.95, -0.35, 0.5, 0.55, 0.95, STEEL);
+    s.after(() => s.block(w / 2 - 0.62, 0.95, -0.35, 0.5, 0.55, 0.95, STEEL));
     s.trim(w / 2 - 0.9, 1.1, -0.55, 0.05, 0.22, 0.32, '#c9a04c');
     for (const [z, c] of [[-0.2, RED], [-0.05, '#4f7568']] as const) s.trim(w / 2 - 0.9, 1.15, z, 0.06, 0.1, 0.1, c);
     s.trim(w / 2 - 0.62, 0.95, 0.5, 0.45, 0.35, 0.5, '#3b3f42');
@@ -346,8 +346,10 @@ export const KINDS: Kind[] = [
       // Twelve wall panels with two ways in.
       for (let i = 0; i < 12; i++) {
         if (i === 3 || i === 9) continue;
+        // Each in two pieces, as the canvas is round.
+        s.after(() => { for (const a of [i / 12 - 1 / 48, i / 12 + 1 / 48].map((k) => k * Math.PI * 2)) s.solid(cos(a) * 10.3, -1, sin(a) * 10.3, 0.3, 5, 2.75, -a); });
         const a = (i / 12) * Math.PI * 2;
-        s.solid(cos(a) * 10.2, -1, sin(a) * 10.2, 0.5, 5, 5.5, -a);
+        s.spare(() => s.solid(cos(a) * 10.2, -1, sin(a) * 10.2, 0.5, 5, 5.5, -a));
       }
       // The gold posts of the two gates.
       for (const x of [-2.6, 2.6]) for (const z of [-10.8, 10.8]) s.solid(x, -1, z, 0.7, 5, 0.75);
@@ -455,7 +457,7 @@ export const KINDS: Kind[] = [
       // The front room: bed, wardrobe, and somebody's bag, still packed.
       s.bed(-9.85, 2.05);
       s.cupboard(-8.75, 0.95, 0, 0.15, 0.55, 0.6, '#8a6b45');
-      s.decor('locker', -7.42, 5.7, 1, -Math.PI / 2, 0.15);
+      s.decor('locker', -7.42, 6.28, 1, -Math.PI / 2, 0.15);
       s.decor('suitcase', -9, 4.6, 1, 0.7, 0.15);
       // At the end of the corridor somebody sat and watched the road.
       s.chair(-5.35, 5.95);
@@ -503,7 +505,7 @@ export const KINDS: Kind[] = [
       // The generator, still warm, and a fence with holes in it.
       s.block(-5.2, 0, -3.4, 2.4, 1.35, 1.4, STEEL);
       s.block(-5.2, 0, -1.2, 1.2, 0.8, 1.1, RED);
-      s.trim(-5.2, 1.35, -3.6, 0.3, 0.9, 0.3, '#3b3f42');
+      s.after(() => s.block(-5.2, 1.35, -3.6, 0.3, 0.9, 0.3, '#3b3f42'));
       for (let i = 0; i < 5; i++) s.trim(-5.65, 0.3 + i * 0.17, -2.69, 1.05, 0.07, 0.06, '#3b3f42');
       s.trim(-4.55, 0.75, -2.69, 0.42, 0.34, 0.06, '#3b3f42');
       s.trim(-4.55, 0.82, -2.66, 0.24, 0.2, 0.05, CREAM);
@@ -630,15 +632,21 @@ export const KINDS: Kind[] = [
       s.wall(-3.9, 2.7, 5, 3, pale, false, [], up);
       s.block(-3.75, up + 3, 0, 12, 0.3, d + 0.5, mint);
       s.room(-3.75, 0, 11.5, d, 3, 1, up);
-      s.block(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', { turn: -2.7 });
+      s.trim(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', -2.7);
+      s.spare(() => s.solid(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, -2.7));
+      s.after(() => s.in(6.8, d / 2 + 5.4, -2.7, () => { s.solid(-0.55, 0, 0, 3.1, 2.1, 1.9); s.solid(1.02, 0, 0, 0.95, 1.9, 1.66); s.solid(1.4, 0, 0, 0.9, 1.5, 1.85); }));
       s.trim(-4, h + 0.35, d / 2, 0.8, 2.4, 0.4, '#ef4d5a');
       s.trim(-4, h + 1.15, d / 2 + 0.02, 2.4, 0.8, 0.4, '#ef4d5a');
       s.plain = true;
       // Iron stairs to the roof, where a water tank and a vent stand. The way down is a jump.
       s.block(-w / 2 - 1.2, h - 0.01, 3.7, 2.1, 0.36, 2.2, STEEL);
       s.in(-w / 2 - 1.2, -5.3, -Math.PI / 2, () => s.stairs(0, 0, 12, 0.32, 0.67, 1.7, STEEL));
-      for (const z of [2.8, 4.6]) s.trim(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL);
+      for (const z of [2.8, 4.6]) s.after(() => s.block(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL));
       s.trim(-w / 2 - 2.15, h + 1.1, 3.7, 0.1, 0.1, 1.9, STEEL);
+      s.after(() => s.solid(-w / 2 - 2.15, up, 3.7, 0.1, 0.85, 1.9));
+      // The edge of the roof, low enough to step on. One corner is gone.
+      for (const z of [-1, 1]) s.after(() => s.solid(z < 0 ? 5.9 : 4.95, up, z * (d / 2 + 0.11), z < 0 ? 7.6 : 5.7, 0.4, 0.36));
+      s.after(() => s.solid(w / 2 + 0.11, up, -0.9, 0.36, 0.4, 10.6));
       s.solid(5.4, h + 0.3, -2, 2, 2.2, 2);
       s.solid(7.4, h + 0.3, 3.2, 1.4, 0.8, 1.1);
       s.solid((WELL.x0 + WELL.x1) / 2, up, WELL.z1 + 0.09, WELL.x1 - WELL.x0, 0.9, 0.12);
@@ -662,6 +670,8 @@ export const KINDS: Kind[] = [
       s.chair(1.5, 0.85, -Math.PI / 2);
       // The theatre: one table under one lamp.
       s.dressed(() => s.block(7.5, 0.15, 0.7, 2.4, 0.85, 1.1, '#8f9a92'));
+      // The tray beside it.
+      s.after(() => s.solid(5.9, 0.15, 0.1, 0.6, 0.9, 0.4, 0.2));
       s.decor('bones', 3.2, 5.1, 1, 0.3, 0.15);
       s.shelf(2.42, -0.35, Math.PI / 2, 0.15, 1.5, ['#b8434b', white, mint]);
       // The cold store: a wall of drawers for people. One stands open.
@@ -727,7 +737,7 @@ export const KINDS: Kind[] = [
       for (const x of [-4, 4]) for (const z of [-3, 3]) s.block(x, 0.15, z, 0.35, 3, 0.35, WOOD);
       s.dressed(() => s.roof(0, 3.1, 0, 10.4, 8.4, 2.2, '#c79a52'));
       s.block(0, 0.15, 1.2, 4.6, 1.05, 0.7, WOOD);
-      s.trim(0, 1.2, 1.2, 5, 0.12, 1, PLANK);
+      s.after(() => s.block(0, 1.2, 1.2, 5, 0.12, 1, PLANK));
       s.shelf(0, -1.3, 0, 0.15, 4, ['#4f7568', RED, '#c9a04c', '#4b6480']);
       for (const x of [-1.6, -0.5, 1.7]) s.block(x, 0.15, 2.5, 0.45, 0.62, 0.45, RED);
       s.lamp(0, 2.7, 1);
@@ -915,10 +925,12 @@ export const KINDS: Kind[] = [
       for (const x of [5, 7.2]) for (const z of [3.7, 5.9]) s.block(x, 10.5, z, 0.4, 2, 0.4, WOOD);
       s.roof(6.1, 12.5, 4.8, 3.8, 3.8, 3.1, '#4b6480');
       s.trim(6.1, 11.1, 4.8, 0.9, 1, 0.9, '#b0892f');
+      // The stones that hold up the back wall.
+      for (const x of [-2.3, 2.3]) s.after(() => s.solid(x, -0.6, -d / 2 - 0.5, 0.7, 1.75, 0.8));
       // Pews. The last prayer was not for God.
       for (let i = 0; i < 3; i++) for (const k of [-1, 1]) {
         if (i === 1 && k === 1) s.in(2.3, 2.3, 0.4, () => { s.block(0, 0.15, 0, 2.6, 0.5, 0.5, WOOD); });
-        else s.in(k * 2.4, 4.4 - i * 2, Math.PI, () => { s.block(0, 0.15, 0, 2.7, 0.45, 0.5, WOOD); s.trim(0, 0.6, -0.22, 2.7, 0.5, 0.08, WOOD); });
+        else s.in(k * 2.4, 4.4 - i * 2, Math.PI, () => { s.block(0, 0.15, 0, 2.7, 0.45, 0.5, WOOD); s.after(() => s.block(0, 0.6, -0.22, 2.7, 0.5, 0.08, WOOD)); });
       }
       s.block(0, 0.15, -1.95, 2.9, 0.3, 1.9, STONE);
       s.block(0, 0.45, -2.15, 2.2, 0.8, 0.9, CREAM);

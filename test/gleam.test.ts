@@ -2,7 +2,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Gleam, left, lights, open, strength } from '../src/render/gleam';
-import { DECOR, buildIsland, landHeight, sizeFor, solidsAt } from '../src/sim/island';
+import { DECOR, buildIsland, landHeight, sizeFor } from '../src/sim/island';
 
 beforeAll(() => void buildIsland(7, sizeFor(5)));
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.05, 300);
@@ -54,7 +54,7 @@ it('leaves a short trail only when he runs, as long on slow machines as on quick
 });
 
 it('is hidden by a trunk and by a hill, but not by nothing', () => {
-  const tree = DECOR.find((o) => solidsAt(o.x, o.z).some((s) => !s.thin && s.r && s.y1 - s.y0 > 3))!;
+  const tree = DECOR.find((o) => o.kind === 'tree')!;
   const y = landHeight(tree.x, tree.z) + 1.5;
   const at = (x: number, up = 0) => new THREE.Vector3(tree.x + x, y + up, tree.z);
   expect(open(at(-2), at(2))).toBe(false);

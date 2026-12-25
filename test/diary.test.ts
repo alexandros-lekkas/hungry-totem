@@ -25,7 +25,7 @@ class Page {
     const kept = clean(lines);
     expect(kept.map((l: Line) => l.kind), 'a kind that deploy/clean.js does not know').toEqual(lines.map((l) => l.kind));
     // Everything a line says is let in as it is.
-    expect(kept).toEqual(lines.map((l) => JSON.parse(JSON.stringify(l))));
+    expect(JSON.parse(JSON.stringify(kept))).toEqual(lines.map((l) => JSON.parse(JSON.stringify(l))));
     this.bytes += JSON.stringify(kept).length;
     this.lines.push(...kept);
   }

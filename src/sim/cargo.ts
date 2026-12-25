@@ -35,7 +35,8 @@ export const CARGO: Kind = {
       for (const [a, b] of ends) s.block(x, deck, z + (a + b) / 2, 0.34, 0.9, b - a, DARK);
       s.trim(x, deck - 0.7, z, 0.34, 0.68, long, DARK);
       // The white line she used to float by.
-      s.trim(x, 0.62, z, 0.33, 0.16, long, HOUSE);
+      let from = -long / 2;
+      for (const [a, b] of [...gaps.map((g) => [g.at - g.width / 2, g.at + g.width / 2]), [long / 2, 0]]) { s.trim(x, 0.62, z + (from + a) / 2, 0.33, 0.16, a - from, HOUSE); from = b; }
       for (let k = -long / 2 + 1.4; k < long / 2 - 0.8; k += 2.6) {
         if (gaps.some((g) => Math.abs(g.at - k) < g.width / 2 + 0.6)) continue;
         s.trim(x, 1.35, z + k, 0.38, 0.62, 0.62, STEEL);
@@ -46,6 +47,8 @@ export const CARGO: Kind = {
     // The front half. Its sides meet at the stem. Somebody cut a door into the plates.
     side(-wide, 6, 8.4, [{ at: 1.2, width: 2.2, from: 0, to: 3.1 }]);
     side(wide, 6, 8.4, [], [-0.2, 2.2]);
+    // Where she broke, torn ribs point into the crack.
+    for (const k of [-1, 1]) s.after(() => s.solid(k * 4.18, -0.7, 1.5, 0.4, 3.3, 0.7));
     for (const k of [-1, 1]) s.in(k * wide * 0.5, 13.2, -k * 0.61, () => {
       s.block(0, -0.7, 0, 0.32, 3.8, 7.3, HULL);
       s.block(0, 3.1, 0, 0.36, 2.3, 7.4, DARK);
@@ -65,7 +68,7 @@ export const CARGO: Kind = {
     // Lamps along her: from the water one sees that this was a ship.
     s.lamp(0, deck + 2.6, 15.6, 7, 12);
     s.trim(0, deck + 1.9, 15.6, 0.14, 1.4, 0.14, STEEL);
-    s.trim(0, deck + 3.2, 15.6, 0.34, 0.4, 0.34, '#ffb45a');
+    s.after(() => s.block(0, deck + 3.2, 15.6, 0.34, 0.4, 0.34, '#ffb45a'));
     // The hold: goods to run round and to hide behind.
     s.room(0, 6.4, 8, 9.2, 3, 0.8);
     const goods = ['#7d5a3c', '#8a6b45', '#4b6480', '#7a3b2e'];
@@ -90,13 +93,14 @@ export const CARGO: Kind = {
     // The back half has turned a little. One runs through the crack between them.
     s.in(-1.2, -9.2, 0.17, () => {
       side(-wide, 0, 11.4, [], [-5, -2.8]);
+      for (const k of [-1, 1]) s.after(() => s.solid(k * 4.18, -0.7, 6, 0.4, 3.3, 0.7));
       // Her own gangway, on the other side than the plank.
       s.in(-wide - 1.05, 3.6, Math.PI / 2, () => s.stairs(0, 0, 11, 0.3, 0.64, 1.7, WOOD, 0, true));
       s.block(-wide - 0.95, -0.3, -3.9, 1.9, deck + 0.3, 2.4, PLANK);
       side(wide, 0, 11.4, [{ at: -2.6, width: 2.2, from: 0, to: 3.1 }]);
       s.wall(0, -5.7, wide * 2, 4.2, HULL, false, [], -0.7, 0.32);
-      s.trim(0, 0.6, -6, 0.3, 2.2, 0.9, STEEL);
-      for (const a of [-0.8, 0.8]) s.trim(0, 0.9, -6.1, 1.9, 0.4, 0.14, '#8a6a34', a * 0.2);
+      s.after(() => s.block(0, 0.6, -6, 0.3, 2.2, 0.9, STEEL));
+      for (const a of [-0.8, 0.8]) s.after(() => s.block(0, 0.9, -6.1, 1.9, 0.4, 0.14, '#8a6a34', { turn: a * 0.2 }));
       s.block(0, deck - 0.24, 0, wide * 2, 0.24, 11.4, PLANK);
       s.block(0, -0.3, 0, 7.9, 0.4, 11.3, STEEL);
       s.room(0, 0, 8, 11.2, 3, 1);
@@ -114,7 +118,7 @@ export const CARGO: Kind = {
       s.block(0, deck + 3.2, -0.1, 5.4, 0.2, 5.4, DARK);
       s.room(0, -0.1, 4.4, 4.4, 3.1, 0.5, deck);
       s.cupboard(0, -1.95, 0, deck, 2.4, 0.95, PLANK);
-      s.trim(0, deck + 0.95, -1.5, 1, 1, 0.1, '#8a6a34');
+      s.after(() => s.block(0, deck + 0.95, -1.5, 1, 1, 0.1, '#8a6a34'));
       s.lamp(0, deck + 2.6, 0, 8, 9);
       // The rope of her horn hangs in the corner of the bridge, in sight of all three doors.
       ROPES.push({ ...s.at(ROPE.x, ROPE.z), y: s.y + deck, turn: out + 1.35 + 0.17 });

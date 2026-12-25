@@ -133,6 +133,8 @@ export let HIDING_SPOTS: Decor[] = [];
 /** Warm lights, with their height. */
 export let LAMPS: (Vec2 & { y: number; /** How strong, where 10 is a lamp outside. */ power?: number; /** Metres its light goes. */ reach?: number })[] = [];
 export let SOLIDS: Solid[] = [];
+/** While an island is planted, SOLIDS holds how much room each thing gets, and here wait the shapes one bumps into. So a better shape does not move a single tree. */
+export let SHAPES: { rough: Set<Solid>; fine: Solid[] } | undefined;
 /** The pool in the volcano. */
 export let LAVA: (Vec2 & { y: number }) | undefined;
 export const setLava = (at: Vec2 & { y: number }) => (LAVA = at);
@@ -1245,6 +1247,7 @@ function* making(map: number, size: number): Steps {
   LOOSE = [];
   LAMPS = [];
   SOLIDS = [];
+  SHAPES = { rough: new Set(), fine: [] };
   SPOTS = [];
   ROADS = [];
   TRAILS = [];
@@ -1308,6 +1311,9 @@ function* making(map: number, size: number): Steps {
   // The first night's island (FIRST_MAP and FIRST_SIZE in school/first.ts) teaches hiding beside its pier: two more bushes there.
   if (map === 89 && size === sizeFor(3)) for (const [x, z] of [[73, 91.5], [91, 92.5]]) addDecor('bush', x, z, 1, x);
   yield;
+  const { rough, fine } = SHAPES;
+  SOLIDS = [...SOLIDS.filter((o) => !rough.has(o)), ...fine];
+  SHAPES = undefined;
   indexSolids();
   yield;
   yield* markBlocked();

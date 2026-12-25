@@ -747,7 +747,7 @@ function creeper(c: Clay, p: P3, high: number): void {
 function* flatRoof(c: Clay, hx: number, hz: number, y: number, teal: string, white: string): Generator<void, void> {
   for (const s of [-1, 1]) {
     // The edge of the roof has come apart, and one corner is gone.
-    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
+    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); c.chance(0.12); put(q + l / 2, l - 0.04); q += l; } };
     run(hx * 2 + 0.12, (q, l) => { if (s > 0 && q > hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
     run(hz * 2 - 0.4, (q, l) => { if ((s > 0 && q > hz - 1.8) || (s < 0 && Math.abs(q - 3.7) < 1.1 + l / 2)) return; c.box([s * (hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
   }
