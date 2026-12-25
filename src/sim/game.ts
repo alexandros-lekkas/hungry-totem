@@ -978,7 +978,8 @@ export class Game {
 
   private hands(p: Player, input: Input): void {
     if (p.grip >= 0) {
-      if (!input.grab || input.act) this.letGo(p, input, true);
+      // Over a plate that wants weight an opened hand lays it down. A click still throws.
+      if (!input.grab || input.act) this.letGo(p, input, input.act || !this.vaults.overPlate(p));
       return;
     }
     if (!input.grab) this.spent.delete(p.id);

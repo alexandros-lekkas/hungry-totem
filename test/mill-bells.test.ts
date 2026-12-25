@@ -52,6 +52,21 @@ function begin(kind: LockKind, seed = 7, players = 5, bots = false) {
   return { game, world, l, v, put, run, press, outside, heard, me: world.players[0], friend: world.players[2] };
 }
 
+it('a hand that opens over a plate lays the crate down, and a click throws it', () => {
+  for (const click of [false, true]) {
+    const { game, world, l, v, put, run, me } = begin('plates');
+    const crate = world.props.findIndex((o) => o.kind === 'crate' && inHouse(l, o));
+    const plate = stoneAt(l, 0);
+    put(me, fromHouse(l, PLATES[0].x + 1.15, PLATES[0].z), plate);
+    game.physics.letGo(crate, 0, 0, 0, { x: me.x + Math.sin(me.aim), z: me.z + Math.cos(me.aim) });
+    run(0.6, { 0: { grab: true } });
+    expect(me.grip).toBe(crate);
+    run(TICK / 2, { 0: { grab: click, act: click } });
+    run(2);
+    expect(!!v.down![0], click ? 'thrown' : 'laid down').toBe(!click);
+  }
+});
+
 describe.each(['plates', 'bells'] as const)('the house with the %s', (kind) => {
   it('stands on every island, and one can walk to all of it', () => {
     for (let map = 1; map <= (LONG ? 120 : 12); map++) {

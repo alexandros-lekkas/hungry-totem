@@ -11,7 +11,7 @@
 import { JAM, LOCK, ON_GROUND, PART_KINDS, type Game, type Item, type Player, type World } from './game';
 import { BLOCKED, EDGE, GRID, LOCKS, dist, lockOf, makeRng, type Solid, type Vec2 } from './island';
 import { atan2 } from './exact';
-import { angleBetween, type Mover } from './move';
+import { PERSON, angleBetween, type Mover } from './move';
 import { EYE, GAZE, HEADS, BELLS, BELL_Y, BOARD, BOARDS, CAGE, CHIME, COVERS, DRUMS, GATE, PLATE, PLATES, PLACES_ON_MAP, PROJECTOR, SHELF, plateX, boxIn, fromHouse, inCage, inHouse, toHouse, type Lock, type LockKind } from './vaulthouse';
 
 export interface Vault {
@@ -416,6 +416,12 @@ export class Vaults {
     };
     return players.some((p) => (p.status === 'up' || p.status === 'down') && on(p, 0.3)) || props.some((o) => o.kind !== 'ball' && on(o, 0.8, 0.12))
       || items.some((o) => o.kind === 'battery' && o.holder === ON_GROUND && on(o, 0.4));
+  }
+
+  /** Holding something right over a plate that nothing lies on yet. */
+  overPlate(p: Player): boolean {
+    const at = { x: p.x + Math.sin(p.aim) * 1.1, z: p.z + Math.cos(p.aim) * 1.1 };
+    return !!this.world.vaults?.some((v, i) => LOCKS[i]?.kind === 'plates' && p.role !== 'killer' && p.grip < PERSON && shut(v) && Math.abs(p.y - LOCKS[i].y) < 1.2 && PLATES.some((_, k) => !v.down![k] && dist(at, stoneAt(LOCKS[i], k)) < 0.8));
   }
 
   /** The plates: up is the gate as long as both are down. */
