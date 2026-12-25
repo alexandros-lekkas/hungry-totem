@@ -7,7 +7,7 @@ import { madeUpPage } from './page';
 vi.mock('../src/render/person', () => ({
   lookKey: (p: { name: string }) => p.name,
   makeBody: (key: string) => key,
-  Person: class { root = new THREE.Group(); constructor(key: string) { made.push(key); this.root.name = key; } moved() {} update() {} dispose() {} },
+  Person: class { root = new THREE.Group(); motion = { acting: {}, startle: {} }; constructor(key: string) { made.push(key); this.root.name = key; } moved() {} update() {} dispose() {} },
 }));
 vi.mock('../src/show/numbers', () => ({ drawNumbers: () => undefined, hangNumbers: () => () => undefined }));
 const made: string[] = [];

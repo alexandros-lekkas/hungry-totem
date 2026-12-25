@@ -11,8 +11,8 @@ import { HIMSELF } from '../sim/gimmick';
 import { BOAT, clearLine } from '../sim/island';
 import { Pose, angleBetween } from '../sim/move';
 
-/** Only for the show: rubs what hurts, stiff with fright, hangs by one hand, a hand behind the neck, both hands up. */
-export type Stance = 'rub' | 'stiff' | 'hang' | 'sorry' | 'up';
+/** Only for the show: rubs what hurts, stiff with fright, hangs by one hand, a hand behind the neck, both hands up, dusts off the hands. */
+export type Stance = 'rub' | 'stiff' | 'hang' | 'sorry' | 'up' | 'dust';
 export type Jolt = 'jump' | 'no' | 'cheer' | 'who';
 /** The greater one breaks in. Seconds each takes, and until the same one may come again. */
 export const JOLTS: Record<Jolt, { rank: number; lasts: number; rest: number }> = {

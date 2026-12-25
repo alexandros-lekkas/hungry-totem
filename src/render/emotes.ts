@@ -79,6 +79,9 @@ export class Acting {
     return p.emote === Emote.sit ? 'sit' : p.emote === Emote.dance ? 'dance' : '';
   }
 
+  /** The left hand speaks, though the right one is free. */
+  left = false;
+
   /** Call every frame. */
   follow(p: Player, dt: number, world?: World): void {
     const emote = p.emote ?? 0;
@@ -101,6 +104,11 @@ export class Acting {
   /** An open hand, palm up, whatever else they do. */
   palm(side: number, much: number): void {
     this.say(side, 'open', [0.8, 0.15, 0.6], [0, -1, 0.2], 0.1, much);
+  }
+
+  /** An open hand on edge, its palm to the other one. */
+  edge(side: number, much: number): void {
+    this.say(side, 'open', [-0.05, 0.3, 1], [1, 0.05, 0.1], 0, much);
   }
 
   /** An open hand that shows its palm to whoever stands before them. */
@@ -143,7 +151,7 @@ export class Acting {
   pose(b: Stagehand, p: Player, time: number): void {
     const { t, f, arm: L, killer, way: mine } = this;
     const w = b.want;
-    const s = killer || p.lantern ? 0 : 1;
+    const s = killer || p.lantern || this.left ? 0 : 1;
     const k = s ? -1 : 1;
     const EL = s ? C.er : C.el;
     /** From the shoulder, in arms: out to the side, up, ahead. */

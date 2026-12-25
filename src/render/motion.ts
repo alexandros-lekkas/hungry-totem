@@ -2789,7 +2789,9 @@ export class Motion {
       w[C.fw] += 0.25 * up;
       w[C.gw] -= 0.25 * up;
       put(0, up, 0.6, n + 0.3, 0.16, 1.3);
-      put(1, up, 0.6, n + 0.26, 0.2, 1.3);
+      // In the show he comes from that side, and the hand would hide his eyes.
+      if (this.acting.left) put(1, up, 0.4, n - 0.16, 0.26, 1.6);
+      else put(1, up, 0.6, n + 0.26, 0.2, 1.3);
     } else if (what === 'no') {
       // Both hands to the head, and the lantern beside it lights the face.
       const k = step(0, 0.2, t) * stays(1.35, 1.7) * much;
@@ -2842,6 +2844,17 @@ export class Motion {
       put(1, k, 0.16, n + 0.12 + 0.015 * sin(t * 9), -0.12, 2);
       put(0, k, 0.42, n - 0.36, 0.3, 0.6);
       if (arms) this.acting.palm(0, k);
+    } else if (what === 'dust') {
+      // Hands flat against each other before the chest, up and down past each other, and that was that.
+      const k = step(0, 0.25, t) * (1 - step(2.1, 2.6, t)) * much;
+      const rub = sin(t * 13) * (1 - step(1.7, 2, t));
+      const open = step(1.7, 1.95, t);
+      w[C.cp] += 0.05 * k;
+      w[C.np] += 0.1 * k * (1 - open);
+      for (const s of [0, 1]) {
+        put(s, k, 0.055 + 0.2 * open, n - 0.2 + (s ? -0.07 : 0.07) * rub, 0.46, 1.1);
+        if (arms) this.acting.edge(s, k);
+      }
     } else if (what === 'up') {
       const k = step(0, 0.16, t) * much;
       w[C.cp] -= 0.08 * k;

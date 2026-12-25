@@ -54,12 +54,12 @@ const SAID: Partial<Record<Deed, string>> = { home: 'Got away', alone: 'The only
 const [GIVEN, WORN] = [0.9, 3.6];
 
 /** What the body and the face say under a title: an emote, one of the big starts (startle.ts), joy or gloom. Without a line here they cheer. */
-interface Part { does?: number; jolt?: Jolt | Stance; face?: FeelingName; act?: 'win' | 'lose'; stun?: boolean }
+interface Part { does?: number; jolt?: Jolt | Stance; face?: FeelingName; act?: 'win' | 'lose'; stun?: boolean; /** And afterwards. */ then?: Stance }
 const PLAYS: Record<string, Part> = {
   // Work
-  porter: { act: 'win', face: 'proud' }, engineer: { does: Emote.thumb, face: 'proud' }, butter: { jolt: 'no', face: 'shock' }, picnic: { does: Emote.sit, face: 'cosy' }, tourist: { does: Emote.wave, face: 'joy' },
+  porter: { act: 'win', face: 'proud' }, engineer: { does: Emote.thumb, face: 'proud', then: 'dust' }, butter: { jolt: 'no', face: 'shock' }, picnic: { does: Emote.sit, face: 'cosy' }, tourist: { does: Emote.wave, face: 'joy' },
   // Friends
-  medic: { does: Emote.thumb, face: 'smile' }, judge: { jolt: 'no', face: 'shock' }, taxi: { does: Emote.thumb, face: 'smile' }, luggage: { does: Emote.sit, face: 'stern' }, shadow: { jolt: 'who', face: 'doubt' }, alone: { does: Emote.sit, face: 'sad' }, friendly: { jolt: 'sorry', face: 'caught' },
+  medic: { does: Emote.thumb, face: 'smile' }, judge: { jolt: 'no', face: 'shock' }, taxi: { does: Emote.thumb, face: 'smile' }, luggage: { jolt: 'hang', face: 'stern' }, shadow: { jolt: 'who', face: 'doubt' }, alone: { does: Emote.sit, face: 'sad' }, friendly: { jolt: 'sorry', face: 'caught' },
   // Him
   whisker: { does: Emote.shiver, face: 'afraid' }, slippery: { does: Emote.dance, face: 'proud' }, neighbour: { jolt: 'stiff', face: 'caught' }, boxer: { act: 'win', face: 'proud' }, lives: { jolt: 'cheer', face: 'relief' }, scratch: { does: Emote.thumb, face: 'proud' }, limping: { does: Emote.thumb, face: 'pain' },
   // The body
@@ -467,8 +467,8 @@ export class ShowTime {
       this.star(by, { x: !alone || !tall ? -x + (what === 'left' && !tall ? 0.07 : 0) : -0.3, feet, tall: size, turn: alone ? 0.3 : this.sale ? 0.3 : 0.4 }, this.sale ? { face: 'proud' } : alone ? ALONE[what as string] ?? ALONE.signed : LEFT[0]);
       if (!alone) this.star(to, { x, feet, tall: size, turn: this.sale ? -0.2 : -0.45 }, this.sale ? { face: 'smile' } : LEFT[1]);
       if (this.sale && this.hunter >= 0) {
-        this.rises = tall ? -0.5 : -1.62;
-        this.star(this.hunter, { x: tall ? 0.02 : 0.03, feet: this.rises - 1.7, tall: tall ? 0.64 : 1.13, turn: 0.12 }, { face: 'flare' });
+        this.rises = tall ? -0.5 : -1.41;
+        this.star(this.hunter, { x: tall ? 0.02 : 0, feet: this.rises - 1.7, tall: tall ? 0.64 : 1.13, turn: 0.12 }, { face: 'flare' });
       }
     } else if (beat.kind === 'award') {
       const a = show.awards[beat.i];
@@ -502,6 +502,8 @@ export class ShowTime {
     const mood: Mood = { scared: 0, act: part.act, face: part.face };
     this.stars.push({ p, person, group, place, mood, big: q.role === 'killer', until: 0, part, does: part.does ?? 0, parts: 0, down: 0 });
     person.moved(p);
+    // The same body may have played another card just before.
+    person.motion.acting.left = person.motion.startle.hold = false;
   }
 
   /** Puts them close before the lens, as large as they should be whatever the lens, and lights the fire. */
@@ -555,7 +557,10 @@ export class ShowTime {
         s.until = now / 1000 + min(EMOTE_TIME[s.does], 6);
         s.does = 0;
       }
-      if (p.emote && now / 1000 > s.until) p.emote = 0;
+      if (p.emote && now / 1000 > s.until) {
+        p.emote = 0;
+        if (s.part.then) person.motion.startle.play(s.part.then, true);
+      }
       const other = n < 2 ? this.stars[1 - n] : undefined;
       const lens = { x: 0, y: lensFor(s.down, s.big) - (this.bows ? 0.8 : 0), z: 0 };
       // Whoever is looked at is given by the feet, which stand `down` lower or higher than ours.
@@ -596,6 +601,8 @@ export class ShowTime {
     if (n === 0) {
       if (since > HUSH) act(Emote.hush, 9);
     } else if (n === 1) {
+      // With the hand away from him: the near one would hide his eyes.
+      s.person.motion.acting.left = innerWidth > innerHeight;
       if (since > WAVES && since < TURNS - 0.2) act(Emote.wave, TURNS - 0.2 - since);
       if (since > TURNS && he) {
         s.mood.look = at(he);
