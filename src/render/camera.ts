@@ -1324,7 +1324,8 @@ export class Eye {
     let way = 1;
     // Two looks, because each finds only what is close to it. And as you run, one at what will be there in a moment.
     const [ax, az] = [sin(yaw) * 1.3, cos(yaw) * 1.3];
-    const { pace } = this, runs = hypot(pace.x, pace.z) > 1.5;
+    // Not in a house: posts stand on both sides there, and it would go from one to the other.
+    const { pace } = this, runs = hypot(pace.x, pace.z) > 1.5 && this.indoors < 0.3;
     const found = [...near(eye.x + ax, eye.z + az), ...near(eye.x - ax, eye.z - az)];
     if (runs) for (const o of near(eye.x + pace.x * 0.3, eye.z + pace.z * 0.3)) if (!found.includes(o)) found.push(o);
     for (const o of found) for (const t of runs ? DODGES : NOW) {
