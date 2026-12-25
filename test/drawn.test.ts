@@ -6,7 +6,7 @@ import { Eye } from '../src/render/camera';
 import { CUTS } from '../src/render/cut';
 import { placedPier } from '../src/render/landmarks';
 import type { World } from '../src/sim/game';
-import { PIER, PIER_SIZE, buildIsland, pierPoint, sizeFor } from '../src/sim/island';
+import { PIER, PIER_SIZE, SPOTS, buildIsland, floorAt, pierPoint, sizeFor } from '../src/sim/island';
 
 type Pose = { x: number; y: number; z: number; yaw: number; pitch: number; role: string };
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
@@ -45,13 +45,19 @@ it('at the boat no post, lamp or crane stands before you', asPlayed(() => {
 }));
 
 it('beside a hut the killer is not behind its roof', asPlayed(() => {
-  buildIsland(2, sizeFor(5));
-  const making = makeBuildings();
-  let made = making.next();
-  while (!made.done) made = making.next();
-  const [houses] = made.value;
-  houses.updateMatrixWorld();
-  for (const [x, y, z, yaw] of [[87.71, 1.93, 21.28, 1.57], [81.96, 1.94, 27.1, 0], [-26.17, 3.66, -82.35, 4.71]]) {
-    expect(hidden(houses, { x, y, z, yaw, pitch: 0.1, role: 'killer' }), `${x} ${z}`).toBeLessThan(3);
+  // Where he stands and looks, seen from the hut.
+  for (const [kind, all] of [['Lighthouse', [[-1.31, 4.62, -0.246], [-5.56, -2.37, -1.816]]], ['Radio Tower', [[1.43, -4.05, 5.098]]]] as [string, number[][]][]) {
+    let map = 2;
+    while (buildIsland(map, sizeFor(5)), !SPOTS.some((s) => s.kind === kind)) if (++map > 40) throw new Error(`no ${kind} on 40 islands`);
+    const making = makeBuildings();
+    let made = making.next();
+    while (!made.done) made = making.next();
+    const [houses] = made.value;
+    houses.updateMatrixWorld();
+    const s = SPOTS.find((o) => o.kind === kind)!;
+    for (const [a, b, look] of all) {
+      const [x, z] = [s.x + a * Math.cos(s.turn) + b * Math.sin(s.turn), s.z - a * Math.sin(s.turn) + b * Math.cos(s.turn)];
+      expect(hidden(houses, { x, y: floorAt(x, z, s.y + 0.3, 0.3).y, z, yaw: s.turn + look, pitch: 0.1, role: 'killer' }), `${kind} on island ${map}, ${a} ${b}`).toBeLessThan(3);
+    }
   }
 }));

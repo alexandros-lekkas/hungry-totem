@@ -8,10 +8,13 @@ import { SPOTS, buildIsland, fits, floorAt, sizeFor } from '../src/sim/island';
 import { meadow, moveTo, run, started } from './play';
 
 const DEG = 180 / Math.PI;
+/** The first island from the fifth on with open ground: not each of them has it. */
+let field = 5;
+for (; ; field++) { buildIsland(field, sizeFor(3)); try { meadow(); break; } catch (e) { if (field > 40) throw e; } }
 
 /** Every picture of a first-person player while `each` plays: height, pitch and roll. */
 function watch(seconds: number, begin: (game: ReturnType<typeof started>, me: Player) => void, keys = {}, others: (id: number, t: number) => Partial<Input> = () => ({})) {
-  const game = started(3, 5), me = game.world.players[1], at = meadow();
+  const game = started(3, field), me = game.world.players[1], at = meadow();
   moveTo(me, at.x, at.z);
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150), eye = new Eye(camera);
   eye.begin();

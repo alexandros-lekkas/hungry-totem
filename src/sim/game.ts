@@ -2170,7 +2170,12 @@ export class Game {
   /** At the first of these places with room, looking at open ground on the way to the boat. */
   private rise(p: Player, places: Vec2[], hp: number): void {
     let s: (Vec2 & { y: number }) | undefined;
-    for (const place of places) if ((s = spotFor(place, 8, this.rng))) break;
+    // The walking map knows no thin posts and no loose kegs. Whoever is put down in one is pushed out of it, up to a wall.
+    const clear = (at: Vec2 & { y: number }) => fits(at, 0.36, 1.7) && !this.world.props.some((o) => dist(o, at) < 1.1 && Math.abs(o.y - at.y) < 2);
+    for (const place of places) {
+      for (let i = 0; i < 4; i++) if (!(s = spotFor(place, 8, this.rng)) || clear(s)) break;
+      if (s && clear(s)) break;
+    }
     s ??= this.spotNear(places[0] ?? CAMP, 8);
     const yaw = lookOut(s);
     Object.assign(p, { x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, trick: 0, grounded: true, limp: 0, stun: 0, emote: 0, tilt: 0 });

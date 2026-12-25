@@ -15,7 +15,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** A few places on the roads: the Clown two metres from somebody, his player keeping the dot on them. */
 function* strikes() {
-  buildIsland(7, sizeFor(5));
+  buildIsland(8, sizeFor(5));
   for (const [n, s] of ROADS.flatMap((r) => r.slice(4, -4)).filter((_, i) => i % 40 === 0).entries()) {
     const way = n * 2.4, prey = stand(1, s.x, s.z, way, 'survivor');
     const from = (d: number) => stand(0, s.x - Math.sin(way) * d, s.z - Math.cos(way) * d, way, 'killer');

@@ -5,7 +5,7 @@ import { drawn } from '../src/render/clues';
 import { clues } from '../src/sim/clues';
 import { Bots } from '../src/sim/bots';
 import { Game, IN_BOAT, TICK, idleInput, type Input, type Player } from '../src/sim/game';
-import { LOCKS, clearLine, dist, isBlocked, withLock } from '../src/sim/island';
+import { LOCKS, clearLine, dist, fits, withLock } from '../src/sim/island';
 import { mainOffer } from '../src/sim/offer';
 import { findPath } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
@@ -62,7 +62,8 @@ describe.each(['plates', 'bells'] as const)('the house with the %s', (kind) => {
       const spots = kind === 'plates' ? PLATES.map((o) => fromHouse(l, o.x, o.z)) : [fromHouse(l, LISTEN.x, LISTEN.z), ...BELLS.map((b) => fromHouse(l, b.x + Math.sin(b.turn) * 1.2, b.z + Math.cos(b.turn) * 1.2))];
       for (const [k, at] of [...spots, fromHouse(l, GATE.x, GATE.z - 0.9)].entries()) {
         // The cage stands as it does in the other houses.
-        if (k < spots.length) expect(isBlocked(at.x, at.z), `island ${map}, spot ${k}`).toBe(false);
+        // Room for a body. The squares of the walking map are a metre wide and may call the spot before a bell taken.
+        if (k < spots.length) expect(fits({ ...at, y: l.y }, 0.4, 1.7), `island ${map}, spot ${k}`).toBe(true);
         const way = findPath(from, at);
         expect(way && way.length ? dist(way[way.length - 1], at) : 99, `island ${map}, way to ${k}`).toBeLessThan(1.5);
       }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Game, REACH, TICK, idleInput, movePlayer } from '../src/sim/game';
-import { landHeight } from '../src/sim/island';
+import { DECOR, SOLIDS, buildIsland, dist, landHeight, sizeFor } from '../src/sim/island';
 import { reach } from '../src/sim/move';
 import { physicsReady } from '../src/sim/physics';
 import { stranded } from '../src/sim/stranded';
@@ -28,12 +28,15 @@ test('what lies on the rope bridge can be got, though those who stand below it i
 
 test('what lies on a boulder with a barrel beside it comes down: that way up is one hardly anybody finds', async () => {
   await physicsReady;
-  // Storm 46: a battery thrown onto it stayed there.
-  const seats = Array.from({ length: 4 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
-  new Game(seats, 46, 1046);
-  const at = { x: -165.1, y: 4.4, z: -19.6 };
+  // Storm 46: a battery thrown onto it stayed there. The boulder is a jump and a step above the barrel, and as far from it as one can hop.
+  const pairs = () => SOLIDS.filter((o) => o.r > 1.5 && o.r < 4 && !o.bounce && o.y1 + 0.55 - landHeight(o.x, o.z) > 3).flatMap((o) => DECOR.filter((b) => b.kind === 'barrel').map((b) => ({ o, b, top: b.y + 1.15 })))
+    .filter(({ o, b, top }) => o.y1 - top > 1.4 && o.y1 - top < 1.75 && dist(o, b) - o.r < 1.8);
+  let map = 8;
+  while (buildIsland(map, sizeFor(4)), !pairs().length) if (++map > 68) throw new Error('no boulder with a barrel');
+  const { o, b, top } = pairs()[0];
+  const at = { x: o.x, y: o.y1 + 0.55, z: o.z };
   expect(at.y - landHeight(at.x, at.z)).toBeGreaterThan(3);
   expect(stranded(at, REACH)).toBe(true);
   // On top of the barrel anybody can take it.
-  expect(stranded({ x: -166.51, y: 2.4, z: -15.04 }, REACH)).toBe(false);
+  expect(stranded({ x: b.x, y: top + 0.17, z: b.z }, REACH)).toBe(false);
 });

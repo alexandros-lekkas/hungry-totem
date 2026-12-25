@@ -58,7 +58,7 @@ async function match(seed: number, him: (t: number) => Partial<Input>, long = KI
 }
 const walks: Partial<Input> = { mz: 1 };
 
-it.each([1, 3, 4, 9])('shows whoever stands by the fire one friend alone, and says how, match %i', async (seed) => {
+it.each([1, 2, 4, 9])('shows whoever stands by the fire one friend alone, and says how, match %i', async (seed) => {
   const m = await match(seed, () => ({}));
   expect(m.first).toBeLessThan(4);
   expect(m.steps).toBeGreaterThan(5);
