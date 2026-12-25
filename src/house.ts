@@ -10,7 +10,7 @@ import { COMPUTER, type Lobby } from './net/lobby';
 import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
 import { facePicture, fit } from './screens';
 import { says, telling } from './told';
-import { icon } from './ui';
+import { icon, deeper } from './ui';
 
 const $ = (id: string) => document.getElementById(id)!;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', html = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, innerHTML: html });
@@ -76,6 +76,7 @@ export class HouseBoard {
     this.foot.append(this.line, this.out);
     this.box.append(this.main);
     document.body.append(this.box);
+    deeper(this.box);
     this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !e.button) this.close(); });
     addEventListener('keydown', (e) => {
       if (this.box.hidden || e.code !== 'Escape' || e.repeat) return;

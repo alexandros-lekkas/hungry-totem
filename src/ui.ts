@@ -147,3 +147,14 @@ export function shake(what: HTMLElement): void {
   void what.offsetWidth;
   what.classList.add('shake');
 }
+
+/** A board higher than the window: what goes on below fades out under an arrow, until the end is reached. */
+export function deeper(box: HTMLElement): void {
+  const sign = Object.assign(document.createElement('div'), { className: 'deeper', hidden: true, innerHTML: '<i></i>' });
+  box.append(sign);
+  const show = () => void (sign.hidden = box.scrollHeight - box.scrollTop - box.clientHeight < 14);
+  box.addEventListener('scroll', show, { passive: true });
+  if (!globalThis.ResizeObserver) return;
+  const size = new ResizeObserver(show);
+  for (const e of [box, ...box.querySelectorAll('.board')]) size.observe(e);
+}

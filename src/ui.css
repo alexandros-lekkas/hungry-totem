@@ -178,6 +178,9 @@
 /* Boards lashed together. Taller means more boards, not longer ropes. */
 .board { position: relative; padding: 54px 62px 58px; color: var(--ui-paper); border: 0 solid transparent; border-image: url(./ui/raft.webp) 190 124 172 124 fill / 95px 62px 86px 62px stretch round; }
 .board .btn:not(.main, :hover, :active, :focus-visible) { filter: brightness(1.3); }
+/* There is more below: deeper() in ui.ts. */
+.deeper { position: fixed; z-index: 1; inset: auto 0 0; height: 76px; display: grid; place-items: end center; padding-bottom: 20px; background: linear-gradient(#060a1200, #060a12f2 78%); pointer-events: none; }
+.deeper i { width: 17px; height: 17px; border: solid var(--ui-lamp); border-width: 0 5px 5px 0; rotate: 45deg; }
 .board.tray { padding: 13px 34px 15px; display: inline-flex; gap: 6px; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; }
 .slot { width: 72px; height: 72px; display: grid; place-items: center; background: #17110f80; border-radius: 12px 9px 13px 8px; --icon: 58px; position: relative; }
 /* Still missing: only its shape, cut into the wood. */

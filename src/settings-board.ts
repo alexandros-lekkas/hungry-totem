@@ -4,7 +4,7 @@ import { nudge } from './padmenu';
 import { busy } from './net/newpage';
 import { LEVEL, PHONE, quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, SECOND, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
-import { icon, range } from './ui';
+import { deeper, icon, range } from './ui';
 import { wardrobe } from './wardrobe';
 import type { Whole } from './whole';
 import raft from './ui/raft.webp';
@@ -37,19 +37,20 @@ export class SettingsBoard {
   private kept = make('p', 'kept', 'Your things live in this browser. Clear it and they are gone.');
 
   constructor(private touch: boolean, whole: Whole) {
-    // All rows directly in the board, so that its seams run between them.
-    this.main.append(
+    // What you see, what you hear, and below both what needs the whole width. One half under the other where two have no room.
+    const [sees, hears, last] = [make('div', 'half'), make('div', 'half'), make('div', 'last')];
+    this.main.append(sees, hears, last);
+    sees.append(
       this.slider(touch ? 'finger' : 'look', 'Look speed'),
       this.toggle('Invert up and down', () => settings.flip, (on) => choose('flip', on)),
       this.pick('View', [['no', 'Third person'], ['yes', 'First person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
       this.slider('fov', 'Field of view'),
+      this.slider('light', 'Brightness'),
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
       ...(PHONE || LEVEL !== 'high' ? [] : [this.toggle('Reactions', () => settings.faces, (on) => choose('faces', on))]),
-      this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)),
       this.steady(),
-      this.slider('light', 'Brightness'),
     );
-    this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone(), this.toggle('Voice and name in clips', () => settings.clips === true, (on) => choose('clips', on)));
+    hears.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone(), this.toggle('Voice and name in clips', () => settings.clips === true, (on) => choose('clips', on)));
     // An iPhone needs its home screen for that, and gets the guide.
     if (whole.way === 'safari' || whole.way === 'chrome') {
       const row = make('div', 'set', '<span>Full screen</span>');
@@ -57,21 +58,22 @@ export class SettingsBoard {
       b.ariaLabel = 'Full screen';
       b.onclick = () => whole.open();
       row.append(b);
-      this.main.append(row);
+      hears.append(row);
     } else if ((!touch || whole.way === 'full') && document.fullscreenEnabled) {
-      this.main.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
+      hears.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
       document.addEventListener('fullscreenchange', () => this.show());
     }
     const foot = make('div', 'row');
     if (!touch) foot.append(Object.assign(make('button', 'btn', 'Keys'), { id: 'rekey', onclick: () => this.turn(true) }));
     foot.append(this.fresh(() => { quality.choose('auto'); reset('rest'); }));
-    this.main.append(foot, this.kept);
+    last.append(this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)), foot, this.kept);
     this.fillKeys();
     this.out.ariaLabel = 'Back';
     this.out.onclick = () => this.back();
     this.box.append(this.main, this.keys, this.out);
     this.keys.hidden = true;
     document.body.append(this.box);
+    deeper(this.box);
     for (const w of this.wood) void w.decode().catch(() => undefined);
     for (const b of this.box.querySelectorAll('button')) b.type = 'button';
     this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !this.asks && !e.button) this.close(); });
@@ -80,6 +82,8 @@ export class SettingsBoard {
     addEventListener('mousedown', (e) => this.mouse(e), { capture: true });
     addEventListener('mouseup', (e) => { if (!this.box.hidden && e.button > 2) e.preventDefault(); });
     follow(() => { if (!this.box.hidden) this.show(); });
+    // The name of a microphone is as long as there is room.
+    addEventListener('resize', () => { if (this.isOpen && this.mics.length > 1) this.show(); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.listen());
   }
 
