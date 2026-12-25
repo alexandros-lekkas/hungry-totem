@@ -21,6 +21,7 @@ import { noWait, stillWaits, type Wait } from './ready';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
+import { Toll } from './toll';
 import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -154,7 +155,7 @@ export type SoundName =
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar' | 'foghorn'
   | 'drum' | 'chime' | 'bell' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
   | 'burner' | 'rip' | 'lift' | 'radio' | 'answer' | 'land' | 'flare'
-  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'flock' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
+  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'flock' | 'groan' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -358,6 +359,7 @@ export class Game {
   private nests = new Nests();
   private prowl = new Prowl();
   private flocks = new Flocks();
+  private toll = new Toll();
   private gimmick = new Gimmick();
   /** Takes the killer down here and lets him out there (bored.ts). */
   readonly ground = new Ground();
@@ -627,6 +629,8 @@ export class Game {
 
   sound(name: SoundName, at: Vec2): void {
     this.events.push({ type: 'sound', name, x: at.x, z: at.z });
+    const groans = this.toll.heard(this.world, name, at);
+    if (groans) this.events.push({ type: 'sound', name: 'groan', ...groans });
   }
 
   ping(at: Vec2, why: PingWhy): void {

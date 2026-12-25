@@ -50,6 +50,7 @@ import { tread } from './tread';
 import { NEST } from './surface';
 import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
+import { Dust } from './dust';
 import { Flight } from './flight';
 import { nightScene, type Night } from './twists';
 import { SkyTable } from './skytable';
@@ -231,6 +232,7 @@ export class View {
   readonly above = new THREE.Scene();
   private night?: Night;
   readonly flight = new Flight();
+  readonly dust = new Dust();
   private vaults?: VaultScene;
   /** What the observatory has on its table, on islands that have one. */
   private table?: SkyTable;
@@ -274,7 +276,7 @@ export class View {
     this.moon.shadow.normalBias = 0.05;
     Object.assign(this.moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
     thriftyScene(this.scene);
-    this.scene.add(this.stare.mesh, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root, this.flight.root);
+    this.scene.add(this.stare.mesh, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root, this.flight.root, this.dust.root);
     // The number of lights never changes, because that would rebuild every shader.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
       const light = new THREE.PointLight(WARM, 0, 7.5, 1.7);
@@ -742,6 +744,7 @@ export class View {
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.flight.update(this.camera, time);
+    this.dust.update(this.camera, time);
     this.stretch();
     this.vaults?.update(world, this.camera, dt, time, me);
     this.table?.update(world, this.camera, dt, time);

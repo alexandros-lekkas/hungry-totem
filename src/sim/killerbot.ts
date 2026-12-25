@@ -120,6 +120,13 @@ export class KillerBrain implements Brain {
       return;
     }
     if (e.type !== 'sound') return;
+    // Something stuck groans far off (toll.ts). Often he goes and looks, at a walk. Close by he has heard the work itself.
+    if (e.name === 'groan') {
+      const far = dist(e, this.p);
+      if (far < 45 || far > 170 || this.now < this.deaf || bots.chance(far > 85 ? 0.5 : 0.25)) return;
+      this.deaf = this.now + bots.range(12, 28);
+      return this.listenTo(e, far * 0.6, 2);
+    }
     const loud = LOUD[e.name] ?? 0;
     const d = dist(this.p, e);
     if (!loud || d > loud * (1 - this.bots.ease * 0.4) || d < 2.5) return;

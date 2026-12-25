@@ -551,6 +551,17 @@ export class Sound {
       if (d > 30 && d < 150) for (let i = 0; i < 4; i++) mix.play('flap', { wait: d / 17 - 0.5 + i * 0.35, pan: side * (0.7 - i * 0.45), gain: 0.8 });
       return;
     }
+    // Something stuck gives a groan (sim/toll.ts): iron, low, over half the island. Again only the side and the loudness tell where.
+    if (rare === 'groan') {
+      const { ear } = mix;
+      const [dx, dz] = [e.x - ear.x, e.z - ear.z];
+      const d = Math.hypot(dx, dz);
+      if (d > 170) return;
+      const pan = ((-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / (d || 1)) * 0.85 * Math.min(1, d / 6), gain = 1.6 * (1 - 0.6 * (d / 170));
+      mix.play('creak', { pan, gain, rate: 0.42 });
+      mix.play('pull', { pan, gain, rate: 0.5, wait: 0.25 });
+      return;
+    }
     if (rare === 'feast') { mix.play('eat', { at, rate }); this.score.band.sting('fed'); return; }
     // He puts on somebody's face, or he is himself again. Whoever was fooled gets the laugh as well.
     switch (rare) {

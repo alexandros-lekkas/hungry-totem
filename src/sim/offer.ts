@@ -173,7 +173,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const jam = held ? undefined : world.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     if (jam) {
       const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
-      return { key: 'E', on: { kind: 'item', id: jam.id }, at: top(jam), does: jam.kind, uses: 'take', lacks: hands ? undefined : 'take', extra: true, hold: true, share: 1 - jam.stuck / JAM, text: 'Hold to pull it loose' };
+      return { key: 'E', on: { kind: 'item', id: jam.id }, at: top(jam), does: jam.kind, uses: 'noise', lacks: hands ? undefined : 'take', extra: true, hold: true, share: 1 - jam.stuck / JAM, text: 'Hold to pull it loose' };
     }
     const snared = world.players.find((q) => q !== p && q.snared > 0 && reach(p, q) < REACH);
     if (snared) return { key: 'E', on: { kind: 'person', id: snared.id }, at: over(snared), does: 'take', uses: 'snare', text: 'Set free' };

@@ -710,6 +710,7 @@ function picture(now: number): void {
     if (e.type === 'sound') {
       if (e.name === 'yell') view.speak();
       if (e.name === 'flock') view.flight.rise(e, view.camera.position, time);
+      if (e.name === 'groan') view.dust.rise(e, view.camera.position, time);
       if (e.name === 'laugh') view.limber(world, me);
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
