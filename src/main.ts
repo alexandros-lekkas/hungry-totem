@@ -851,7 +851,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
       $('wait').classList.toggle('busy', !hosting && called);
-      if (!hosting) $('wait').textContent = running && !called ? 'A match is on. You join the next one.' : '';
+      if (!hosting) $('wait').textContent = running && !called ? 'You are in as soon as a place is free.' : '';
       fillWhom(hosting || running || called ? undefined : list[0]);
       $('hold2').textContent = waitFor(list);
       if (!hosting && !running && (session || !$('card').hidden)) showMenu('lobby');

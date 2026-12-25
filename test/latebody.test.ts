@@ -28,25 +28,40 @@ function late() {
   return { net, cleo, seat: cleo.session!.me };
 }
 
-it('somebody new does not get it meanwhile, and gets one of their own once the friend is back', () => {
+it('somebody new gets another one at once, and the friend their own when they are back', () => {
   const { net, cleo, seat } = late();
   go(cleo);
   const dora = come(net, 'Dora');
-  run(all, 5);
-  expect(dora.session).toBeUndefined();
+  const hers = dora.session?.me;
+  expect(hers).toBeGreaterThan(1);
+  expect(hers).not.toBe(seat);
   expect(come(net, 'Cleo').session?.me).toBe(seat);
   run(all, 3);
+  expect(dora.session!.me).toBe(hers);
+});
+
+it('with two of them away somebody new waits until one is back', () => {
+  const { net, cleo, seat } = late();
+  const eve = come(net, 'Eve');
+  const other = eve.session!.me;
+  vi.advanceTimersByTime(10500);
+  go(cleo);
+  go(eve);
+  const dora = come(net, 'Dora');
+  run(all, 5);
+  expect([dora.session, dora.running]).toEqual([undefined, true]);
+  expect(come(net, 'Eve').session?.me).toBe(other);
+  run(all, 3);
   expect(dora.session?.me).toBeGreaterThan(1);
-  expect(dora.session!.me).not.toBe(seat);
+  expect([seat, other]).not.toContain(dora.session!.me);
+  expect(come(net, 'Cleo').session?.me).toBe(seat);
 });
 
 it('after a minute it is free, and goes first', () => {
   const { net, cleo, seat } = late();
   go(cleo);
-  const dora = come(net, 'Dora');
   vi.advanceTimersByTime(61000);
-  run(all, 0.5);
-  expect(dora.session?.me).toBe(seat);
+  expect(come(net, 'Dora').session?.me).toBe(seat);
 });
 
 it('with Leave it is free at once', async () => {
@@ -62,7 +77,7 @@ it('and nobody learns one role after the other by staying a while under one name
   const { net, cleo, seat } = late();
   go(cleo);
   const seen = new Set<number | undefined>();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 16; i++) {
     const spy = come(net, `Spy${i}`);
     vi.advanceTimersByTime(10500);
     run(all, 0.5);
@@ -70,5 +85,7 @@ it('and nobody learns one role after the other by staying a while under one name
     go(spy);
   }
   seen.delete(undefined);
-  expect([...seen].every((s) => s === seat)).toBe(true);
+  // One more than the friend's, however long they go on: in 16 visits, some three minutes, everybody's place has run out twice.
+  seen.delete(seat);
+  expect(seen.size).toBe(1);
 });

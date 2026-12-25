@@ -90,7 +90,7 @@ const SCREENS = {
   lobby3: room(3, true),
   lobby5: room(5),
   lobby8: room(8, true),
-  guest: async (p) => { await room(3)(p); await p.evaluate(() => { document.getElementById('start').hidden = true; document.getElementById('wait').textContent = 'A match is on. You join the next one.'; }); },
+  guest: async (p) => { await room(3)(p); await p.evaluate(() => { document.getElementById('start').hidden = true; document.getElementById('wait').textContent = 'You are in as soon as a place is free.'; }); },
   card: match('killer', (p) => p.evaluate(() => { const c = document.getElementById('card'); c.hidden = false; new MutationObserver(() => c.hidden && (c.hidden = false)).observe(c, { attributes: true }); })),
   pause: match('survivor', async (p) => {
     await p.evaluate(() => { window.game().session.game.world.time = 0; });

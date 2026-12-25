@@ -607,8 +607,9 @@ export class Lobby {
       const left = new Set([...this.places].filter(([k]) => this.left.has(k)).map(([, s]) => s));
       const only = (seats: Set<number>) => host.freeSeat(new Set(host.game.world.players.map((p) => p.id).filter((id) => !seats.has(id))), left);
       if (again.size) seat = only(again);
-      // Nor another one meanwhile. This is asked again every two seconds.
-      if (seat < 0 && waits.size && only(waits) >= 0) return;
+      // Meanwhile another one, but only while no more than one was left like this: who stays a while under one name after the other
+      // would see one role each time. Then they wait. This is asked again every two seconds.
+      if (seat < 0 && gone.length > 1 && only(waits) >= 0) return;
       // Never the place of someone who is only away: they may come back for it.
       if (seat < 0) seat = host.freeSeat(new Set(this.places.values()));
       // Unless they left on purpose and nothing else is free. The killer's too: to refuse it would tell whose it was.
