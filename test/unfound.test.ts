@@ -39,13 +39,13 @@ it('tells everybody a riddle about a part nobody has seen, then its place, while
   const next = game.parts.filter((i) => i !== can).sort((a, b) => dist(a, can) - dist(b, can))[0];
   // Before that everybody may get a riddle of their own, true or not. Never the killer.
   expect(tips.filter((e) => e.to === game.killer!.id)).toEqual([]);
-  const helped = tips.filter((e) => e.about === next.kind && e.at > from + 34.9);
+  const helped = tips.filter((e) => e.about === next.kind && e.at > from + 74.9);
   for (const p of game.world.players) if (p !== game.killer) {
     const [riddle, name, ...more] = helped.filter((e) => e.to === p.id);
     expect(more).toEqual([]);
-    expect(riddle.at - from).toBeCloseTo(35, 0);
+    expect(riddle.at - from).toBeCloseTo(75, 0);
     expect(riddle).not.toHaveProperty('place');
-    expect(name.at - from).toBeCloseTo(65, 0);
+    expect(name.at - from).toBeCloseTo(120, 0);
     expect(name.place).toBe(nearestPlace(next).name);
   }
   expect(new Set(helped.map((e) => e.text)).size).toBe(2);
@@ -54,7 +54,7 @@ it('tells everybody a riddle about a part nobody has seen, then its place, while
 
 it('begins again with every new part they see, also after the match was saved', () => {
   let { game, can } = atTheCan();
-  listen(game, 30);
+  listen(game, 60);
   const [a, b] = game.parts.filter((i) => i !== can);
   stand(game.world.players.find((p) => p.role !== 'killer')!, a);
   listen(game, 1);
@@ -62,8 +62,8 @@ it('begins again with every new part they see, also after the match was saved', 
   game = loadGame(JSON.parse(JSON.stringify(saveGame(game))));
   expect([...inside(game).found].sort()).toEqual([can.id, a.id].sort());
   const from = game.world.time;
-  const [first] = listen(game, 60).filter((e) => e.about === b.kind && e.at > from + 30);
-  expect(first.at - from).toBeCloseTo(34, -1);
+  const [first] = listen(game, 90).filter((e) => e.about === b.kind && e.at > from + 70);
+  expect(first.at - from).toBeCloseTo(74, -1);
   expect(game.parts.find((i) => i.id === b.id)!.holder).toBe(ON_GROUND);
 });
 
@@ -75,7 +75,7 @@ it('makes computer players set out for the place once everybody was told', () =>
   // The further one: a stroll would not lead there.
   const next = game.parts.filter((i) => i !== can).sort((a, b) => dist(b, can) - dist(a, can))[0];
   const place = PLACES.find((q) => q.name === nearestPlace(next).name)!;
-  Object.assign(inside(game), { found: new Set([can.id]), sinceFind: 64.9, helping: next.id });
+  Object.assign(inside(game), { found: new Set([can.id]), sinceFind: 119.9, helping: next.id });
   can.holder = IN_BOAT;
   const going = new Set<number>();
   for (let t = 0; t < 15; t += TICK) {
