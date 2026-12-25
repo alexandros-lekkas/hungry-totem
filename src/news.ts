@@ -26,7 +26,7 @@ export const NEWS: News[] = [
       'A computer killer now climbs after you.',
       'When your heart has been calm for a while, your hiding place opens a little.',
     ],
-    pictures: [],
+    pictures: ['climb'],
   },
   {
     name: '0.44.8', day: '2026-12-25', from: '1151ea84', to: 'a2c1415a',
