@@ -658,7 +658,15 @@ export class Voice {
   // --- Sending -----------------------------------------------------------------------------------
 
   private get seat(): number {
-    return this.parts.around().session?.me ?? -1;
+    return this.readers ? -1 : this.parts.around().session?.me ?? -1;
+  }
+  /** I read the results, and others still play that match: then I am with those who read them too, and with nobody else. */
+  private get readers(): ReadonlySet<number> | undefined {
+    return this.parts.around().lobby?.readers;
+  }
+  /** Where I am with my voice. Nowhere, unless I am in a match. */
+  private get ground(): World | undefined {
+    return this.readers ? undefined : this.parts.around().session?.world;
   }
 
   /** The last moment all of us sat in the room, with no match on. */
@@ -668,6 +676,8 @@ export class Voice {
     return !this.parts.around().session && performance.now() - this.gathered < 15000;
   }
   private seatOf(f: Friend): number {
+    const { readers } = this;
+    if (readers) return readers.has(f.seat) ? -1 : 0;
     return this.between ? -1 : f.seat;
   }
 
@@ -693,7 +703,7 @@ export class Voice {
 
   /** Opens and closes the line to each friend. Once open it stays, and is only filled or left empty: that is instant. */
   private send(): void {
-    const world = this.parts.around().session?.world;
+    const world = this.ground;
     const me = { mic: !!this.mic, on: this.on, muted: this.shut, seat: this.seat };
     const wide = this.sawStart && (!this.startAt || performance.now() - this.startAt < (SETTLE + LATE) * 1000);
     for (const f of this.friends.values()) {
@@ -935,15 +945,16 @@ export class Voice {
     let loudest = 0;
     if (this.on) {
       const me = this.seat;
+      const { ground } = this;
       this.mouth.listen(this.shut ? undefined : this.tap, now);
-      if (this.mouth.talking) talkers.add(me);
+      if (this.mouth.talking) talkers.add(session?.me ?? -1);
       this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
       // Everybody close by hears it, whoever they are.
       this.badge.classList.toggle('heard', this.mouth.talking && session?.world.phase === 'play' && session.world.players[me]?.status !== 'ghost');
       for (const f of this.friends.values()) {
         // Nothing is unpacked for somebody who is not in the host's list.
         const h = f.known ? this.hear(f) : f.heard;
-        if (h) this.place(f, h, session?.world, me, now);
+        if (h) this.place(f, h, ground, me, now);
         f.mouth.listen(h && h.loud > 0 ? h.tap : undefined, now);
         if (!f.mouth.talking) continue;
         talkers.add(f.seat);

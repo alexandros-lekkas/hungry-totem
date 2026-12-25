@@ -67,6 +67,8 @@ type FromGuest =
   | { t: 'member'; member: Member }
   /** I press Leave: nobody has to keep my place. A page that only goes says nothing. */
   | { t: 'bye' }
+  /** I have seen how this match ended, with whoever ran it before. */
+  | { t: 'seen'; match: number }
   /** To a host nobody heard for a while: somebody else runs the match now. */
   | { t: 'newer'; term: number; match?: number; guests?: number; dice?: number };
 /** Among guests, once the host is gone: a piece of the key, for whoever is to run the match. */
@@ -177,6 +179,8 @@ const PART_EVERY = 150;
 const GATHER = 7000;
 /** So long nobody else gets the place of somebody who has just gone: a slow phone loads the page, looks for the room and connects. */
 const HOLD = 60000;
+/** So long without a word of a match counts as its end. */
+const READ_MOST = 60000;
 /** But only of somebody who was here this long. Looking in under one name after the other must not fill the room. */
 const SETTLED = 10000;
 const WHY = {
@@ -493,6 +497,11 @@ export class Lobby {
       return guest && this.wear(guest, cleanMember(message.member)) ? this.announce() : undefined;
     }
     if (message.t === 'emote') return this.guests.has(peer) ? this.pass([...this.guests.keys()].indexOf(peer) + 1, message.emote) : undefined;
+    if (message.t === 'seen') {
+      const guest = this.guests.get(peer);
+      if (guest && message.match === this.host?.match) this.readBy.add(guest.key);
+      return;
+    }
     // Only their own place, the one of this line. An older host does not know the word and keeps it.
     if (message.t === 'bye') {
       const guest = this.guests.get(peer);
@@ -668,8 +677,25 @@ export class Lobby {
     this.learnt.set(guest.key, { fresh, quiet });
   }
 
+  /** Of the match I took over or came back to: whoever saw it end elsewhere, by key. */
+  private readBy = new Set<string>();
+  private tookOver = false;
+  /** It has ended for as many as still play it, so it ends for all. Whoever is only away for a moment counts as playing. */
+  private elsewhere(): void {
+    const { host } = this;
+    if (!host || !this.running || !this.tookOver || host.paused || !this.readBy.size) return;
+    const people = [...new Set([...[...this.guests.values()].map((g) => g.key), ...this.expected])].filter((key) => this.places.has(key));
+    const read = people.filter((key) => this.readBy.has(key)).length;
+    if (read && read >= people.length - read + 1) host.endHere();
+  }
+  private noteEnd(): void {
+    if (this.host?.world.phase === 'over') this.note(this.host.match, this.host.away);
+  }
   private lose(peer: string): void {
     const gone = this.guests.get(peer);
+    this.noteEnd();
+    // The line broke before the end, and only now is it seen.
+    if (gone && this.saw?.match === this.host?.match && this.host?.silent(peer)) this.saw?.seats.delete(this.places.get(gone.key) ?? -1);
     if (gone && performance.now() - (this.came.get(gone.key) ?? -SETTLED) >= SETTLED) this.hold(gone.key);
     else if (gone) this.free(gone.key);
     this.host?.drop(peer);
@@ -736,6 +762,7 @@ export class Lobby {
     const pack = this.pack();
     this.on.keep?.(pack);
     if (pack) void this.entrust(pack);
+    this.elsewhere();
     // A body may have become free for whoever found none.
     this.seatWaiting();
     if (host && (String(host.away) !== String(this.away) || this.ended === this.running)) this.announce();
@@ -832,6 +859,8 @@ export class Lobby {
     for (const p of game.world.players) if (p.id !== me && (people.has(p.id) || !p.bot)) host.mind(p.id);
     game.world.players[me].bot = false;
     host.paused = wait && this.missing.size > 0;
+    this.tookOver = true;
+    this.readBy.clear();
     if (host.paused) setTimeout(() => this.goOn(host), GATHER);
     this.announce();
     this.on.start(host);
@@ -1028,7 +1057,7 @@ export class Lobby {
     this.looking = false;
     this.awaited = '';
     this.hostPeer = this.proved = this.rival = '';
-    this.guest = this.opening = this.sealed = this.first = undefined;
+    this.guest = this.opening = this.sealed = this.first = this.goesOn = undefined;
     this.pieces = [];
     this.coming.clear();
     this.mine.clear();
@@ -1051,6 +1080,7 @@ export class Lobby {
   private aside = -1e9;
   /** `told`: a guest says so, and has already left me for them. */
   private stepAside(told = false): void {
+    this.noteEnd();
     const pack = this.packed();
     this.wish = undefined;
     this.reading = false;
@@ -1328,6 +1358,8 @@ export class Lobby {
     this.isle = this.islandNext(map);
     this.shelve(`deck ${this.code}`, this.deck.saved);
     this.host?.end();
+    this.tookOver = false;
+    this.readBy.clear();
     const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist));
     host.kegs(kegs);
     this.temper(host);
@@ -1483,7 +1515,7 @@ export class Lobby {
       this.awaited = plain(message.pause, 60);
       this.away = (Array.isArray(message.away) ? message.away : []).filter(Number.isInteger).slice(0, 10);
       if (!message.playing) {
-        this.guest = this.opening = this.first = undefined;
+        this.guest = this.opening = this.first = this.goesOn = undefined;
         this.stopAlone();
       }
       // They play the next match by now, and no body is free for me. The one I still have on my screen ended while I was away: its silence says nothing about the host.
@@ -1514,6 +1546,8 @@ export class Lobby {
     if (!this.hostPeer) return;
     if (message.t === 'start' && fits(message.info) && Number.isInteger(message.match) && Number.isInteger(message.seat) && message.seat >= 0) {
       this.opening = { match: message.match, seat: message.seat, info: message.info };
+      // Not a word to them before the first snapshot has said whether it still goes on.
+      if (message.match === this.saw?.match) this.goesOn = { seat: message.seat, info: message.info, at: performance.now() };
       this.guest = undefined;
       if (this.first?.match !== message.match) this.first = undefined;
     }
@@ -1524,11 +1558,43 @@ export class Lobby {
     }
   }
 
+  /** The match whose end I have seen, and who everybody was. `seats`: of those who saw it with me. */
+  private saw?: { match: number; seats: Set<number> };
+  /** It still goes on with another host. `at`: when I last heard so. */
+  private goesOn?: { seat: number; info: Info; at: number };
+  /** For voice chat: while others still play the match whose results I read, the seats of those who read them with me. Never for good: when nothing more is heard of that match, it counts as over. */
+  get readers(): ReadonlySet<number> | undefined {
+    return this.goesOn && this.saw && performance.now() - this.goesOn.at < READ_MOST ? this.saw.seats : undefined;
+  }
+  /** Once for each match, before anybody who saw it leaves. Whoever is only on the list, and away, did not see it. */
+  private note(match: number, away: number[]): void {
+    if (this.saw?.match !== match) this.saw = { match, seats: new Set(this.who.map((w) => w.seat).filter((seat) => seat >= 0 && !away.includes(seat))) };
+  }
   private snapshot(bytes: Uint8Array): void {
     if (this.guest) return this.guest.receive(bytes);
+    if (this.goesOn && this.saw && !this.opening) {
+      const { seat, info, at } = this.goesOn;
+      if (performance.now() - at < 500) return;
+      const phase = GuestSession.look(bytes, this.saw.match, info, seat)?.world.phase;
+      // Now it is over with this host as well, and we read together.
+      if (phase === 'over') {
+        this.goesOn = undefined;
+        this.opening = { match: this.saw.match, seat, info };
+      }
+      else if (phase) this.goesOn.at = performance.now();
+      return;
+    }
     // Not even unpacked while the island is built: on an old computer that took as long as the building.
     if (!this.opening || this.raising) return;
     const { match, seat, info } = this.opening;
+    // Two ran it for a while, and with the other one it still goes on. I read the results and am in the next one.
+    const phase = match === this.saw?.match ? GuestSession.look(bytes, match, info, seat)?.world.phase : undefined;
+    if (phase && phase !== 'over') {
+      this.goesOn = { seat, info, at: performance.now() };
+      this.tell(this.hostPeer, { t: 'seen', match });
+      return void (this.opening = undefined);
+    }
+    this.goesOn = undefined;
     // Built in one go it would stop the page for a second, on an old computer for six. The match comes 20 times a second, so none of it is missed.
     const world = this.on.raise && GuestSession.look(bytes, match, info, seat)?.world;
     if (world && !stands(world.map, world.size)) {
@@ -1565,6 +1631,7 @@ export class Lobby {
 
   private lostHost(): void {
     if (this.closed) return;
+    if (this.sawEnd) this.note(this.guest!.match, this.away);
     this.hostPeer = '';
     this.promised = false;
     this.missed = performance.now();

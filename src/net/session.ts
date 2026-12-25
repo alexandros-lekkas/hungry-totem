@@ -257,6 +257,11 @@ export class HostSession implements Session {
     if (this.mayCallOff) this.game.calledOff = this.me;
   }
 
+  /** It has ended already with whoever ran it before me: nobody wins or loses. */
+  endHere(): void {
+    if (!this.night && this.game.world.phase === 'play') this.game.calledOff = this.me;
+  }
+
   /** Gentler bots, 0 to 1, for someone's first rounds alone. */
   soften(ease: number): void {
     this.bots.ease = ease;
