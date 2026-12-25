@@ -49,11 +49,25 @@ interface Bare { geometry: THREE.BufferGeometry; color: number[]; uv: number[] }
 const bare = new WeakMap<THREE.BufferGeometry, (Bare | undefined)[]>();
 /** One has been cut for this picture. That takes a while, and when everybody dances at once it would all fall into one. */
 let busy = false;
+/** Begun ahead of time and not finished yet. */
+const begun = new WeakMap<THREE.BufferGeometry, (Generator<void, Bare> | undefined)[]>();
 /** The same body without one hand (or both, side 2), and what that hand's skin looks like. */
 function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Bare {
-  let list = bare.get(body);
-  if (!list) bare.set(body, (list = []));
-  if (list[side]) return list[side];
+  const had = bare.get(body)?.[side];
+  if (had) return had;
+  const work = begun.get(body)?.[side] ?? cutting(body, side, f, m, size);
+  for (;;) {
+    const { done, value } = work.next();
+    if (!done) continue;
+    busy = true;
+    // When this picture is done with.
+    queueMicrotask(() => (busy = false));
+    return value;
+  }
+}
+/** So many corners in one step: well under a millisecond, or a few on a slow computer. */
+const STEP = 2047;
+function* cutting(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Generator<void, Bare> {
   const [at, bone, much, paint, map] = ['position', 'skinIndex', 'skinWeight', 'color', 'uv'].map((n) => body.getAttribute(n));
   const down = new THREE.Vector3(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]).normalize();
   const way = m.straight ? new THREE.Vector3(0, -1, 0) : down;
@@ -62,6 +76,7 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   /** Of the forearm, and how far before the cut (below 0). */
   const along = new Float32Array(at.count).fill(-9);
   for (let i = 0; i < at.count; i++) {
+    if ((i & STEP) === STEP) yield;
     let fore = 0;
     for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) >= FORE && bone.getComponent(i, k) < FORE + 2) fore += much.getComponent(i, k);
     const x = at.getX(i);
@@ -79,6 +94,7 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   const lost: number[] = [];
   let n = 0;
   for (let i = first; i < first + count; i += 3) {
+    if ((i - first) % 24576 === 24573) yield;
     const [a, b, c] = [corners[i], corners[i + 1], corners[i + 2]];
     if (gone[a] && gone[b] && gone[c]) { lost.push(a); continue; }
     used[a] = used[b] = used[c] = 1;
@@ -91,6 +107,7 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   const facing = body.getAttribute('normal');
   const [place, turned] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)];
   for (let i = 0; i < at.count; i++) {
+    if ((i & STEP) === STEP) yield;
     const o = i * 3;
     place[o] = at.getX(i);
     place[o + 1] = at.getY(i);
@@ -100,6 +117,7 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
     turned[o + 2] = facing.getZ(i);
   }
   for (let v = 0; v < at.count; v++) {
+    if ((v & 8191) === 8191) yield;
     const d = along[v];
     if (!used[v] || d < -0.075 * size) continue;
     const k = at.getX(v) < 0 ? -1 : 1;
@@ -113,8 +131,11 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
     A.add(wrist).addScaledVector(way, Math.min(d, 0));
     place.set([A.x * k, A.y, A.z], v * 3);
   }
+  yield;
   const g = new THREE.BufferGeometry();
   g.userData.keep = true;
+  // Or thrift.ts measures it all over again.
+  g.boundingSphere = body.boundingSphere?.clone() ?? null;
   // The same numbers in buffers of their own: thrift.ts throws the body's away once when its simpler versions arrive.
   for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
@@ -122,9 +143,10 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   g.setIndex(new THREE.BufferAttribute(at.count > 65535 ? keep.slice(0, n) : Uint16Array.from(keep.subarray(0, n)), 1));
   // The skin of the back of the hand: the commonest colour there.
   const like = lost.length ? lost.map((v) => ({ v, l: paint.getX(v) + paint.getY(v) + paint.getZ(v) })).sort((a, b) => a.l - b.l)[Math.floor(lost.length / 2)].v : 0;
-  busy = true;
-  // When this picture is done with.
-  queueMicrotask(() => (busy = false));
+  let list = bare.get(body);
+  if (!list) bare.set(body, (list = []));
+  const going = begun.get(body);
+  if (going) going[side] = undefined;
   return (list[side] = { geometry: g, color: [paint.getX(like), paint.getY(like), paint.getZ(like), Math.floor(paint.getW(like) * 0.5 + 0.002)], uv: map ? [map.getX(like), map.getY(like)] : [] });
 }
 
@@ -167,6 +189,8 @@ export function signMesh(kind: SignKind, side: number, skin: { color: number[]; 
   g.setIndex(new THREE.BufferAttribute(side ? index : index.map((_, i) => index[i - (i % 3) + 2 - (i % 3)]), 1));
   const mesh = new THREE.SkinnedMesh(g, material);
   mesh.frustumCulled = false;
+  // It is always drawn, so nobody needs to know how far it reaches. three.js would measure every corner of it.
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.bind(new THREE.Skeleton(bones, [NONE, NONE, new THREE.Matrix4().makeTranslation(0, -0.008, -KNUCKLE)]), NONE);
   return mesh;
@@ -183,6 +207,9 @@ export function poseSign(bones: THREE.Bone[], wrist: THREE.Vector3, fore: THREE.
   for (const b of bones) b.scale.setScalar(size);
 }
 
+/** Not drawn. But whatever has it is sent to the graphics card. */
+const SENT = new THREE.MeshBasicMaterial({ visible: false });
+
 /** The speaking hands of one body, seen from outside. */
 export class Signs {
   private made: Make;
@@ -192,6 +219,36 @@ export class Signs {
   constructor(key: string, private body: THREE.BufferGeometry, private mesh: THREE.SkinnedMesh, private f: Frame) {
     this.made = make(key);
     this.size = signSize(key, this.made);
+  }
+
+  /** What saying this will take, in small steps. `true`: go on in the next picture. */
+  *ahead(says: [kind: SignKind, side: number][]): Generator<boolean | void> {
+    while (!fetched()) yield true;
+    const { body } = this;
+    for (const [n, [kind, side]] of says.entries()) {
+      // The second hand speaks while the first one does.
+      const cut = n ? 2 : side;
+      if (!bare.get(body)?.[cut]) {
+        let list = begun.get(body);
+        if (!list) begun.set(body, (list = []));
+        yield* (list[cut] ??= cutting(body, cut, this.f, this.made, this.size));
+        const sent = new THREE.Mesh(bare.get(body)![cut]!.geometry, SENT);
+        sent.frustumCulled = false;
+        yield true;
+        this.mesh.parent?.add(sent);
+        yield true;
+        sent.removeFromParent();
+      }
+      if (!this.hands.has(kind + side)) this.hand(kind, side, cut).mesh.visible = false;
+      yield true;
+    }
+  }
+  private hand(kind: SignKind, side: number, cut: number) {
+    const joints = [0, 1, 2].map(() => new THREE.Bone());
+    const h = { bones: joints, mesh: signMesh(kind, side, without(this.body, cut, this.f, this.made, this.size), this.mesh.material as THREE.Material, joints) };
+    this.hands.set(kind + side, h);
+    this.mesh.parent!.add(h.mesh, ...joints);
+    return h;
   }
 
   /** `bones` are the body's own, already where they are this frame; `chest` is how the chest is turned. */
@@ -209,15 +266,7 @@ export class Signs {
     }
     says.forEach((s, side) => {
       if (!s) return;
-      const name = s.kind + side;
-      let h = this.hands.get(name);
-      if (!h) {
-        const joints = [0, 1, 2].map(() => new THREE.Bone());
-        const both = says[0] && says[1] ? 2 : side;
-        h = { bones: joints, mesh: signMesh(s.kind, side, without(this.body, both, this.f, this.made, this.size), this.mesh.material as THREE.Material, joints) };
-        this.hands.set(name, h);
-        this.mesh.parent!.add(h.mesh, ...joints);
-      }
+      const h = this.hands.get(s.kind + side) ?? this.hand(s.kind, side, says[0] && says[1] ? 2 : side);
       h.mesh.material = this.mesh.material;
       const from = bones[FORE + side].position;
       const way = A.copy(tips[side]).sub(from).normalize().clone();

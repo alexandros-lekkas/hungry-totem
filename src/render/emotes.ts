@@ -137,6 +137,13 @@ export class Acting {
     }
   }
 
+  /** What the hands say in the first counts of a dance: the one that points, then the free one. */
+  dances(p: Player): [kind: SignKind, side: number][] {
+    if (this.killer || p.lantern) return [['point', 0]];
+    const { free } = this.way;
+    return [['point', 1], ...(free === 'flex' || free === 'both' ? [[free === 'flex' ? 'thumb' : 'open', 0] as [SignKind, number]] : [])];
+  }
+
   private say(side: number, kind: SignKind, ahead: [number, number, number], back: [number, number, number], curl = 0, much = 1): void {
     const s = (this.spare[side] ??= { kind, ahead: new THREE.Vector3(), back: new THREE.Vector3(), curl: 0, much: 0 });
     const k = side ? -1 : 1;

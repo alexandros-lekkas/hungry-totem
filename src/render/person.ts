@@ -321,6 +321,12 @@ export class Person {
     this.wears = true;
     this.falls = 1;
   }
+  /** The hands for a dance, before there is one. In small steps, as in signs.ts. */
+  *limber(p: Player): Generator<boolean | void> {
+    if (!this.body.ready || p.status !== 'up') return;
+    this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, this.f);
+    yield* this.signs.ahead(this.motion.acting.dances(p));
+  }
   /** Made ahead of time, some ten milliseconds on a slow computer, so that nothing stops when they come down. */
   sew(): void {
     if (this.body.ready) makeGarland(this.body.geometry, this.f.neck, this.rest[HEAD]);

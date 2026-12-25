@@ -560,6 +560,26 @@ export class View {
     return now ? this.totem.root.position : undefined;
   }
 
+  private supple?: { people: Person[]; steps?: Generator<boolean | void> };
+  /** The totem has laughed, and three seconds later everybody may have to dance. Once a match, whatever comes of it: so it tells nothing. */
+  limber(world: World, me: number): void {
+    const { people } = this;
+    if (this.supple?.people === people) return;
+    const mine = world.players[me];
+    const line = people.map((_, i) => i).sort((a, b) => dist(world.players[a], mine) - dist(world.players[b], mine));
+    this.supple = { people, steps: (function* () { for (const i of line) yield* people[i].limber(world.players[i]); })() };
+  }
+  /** A few milliseconds of it in each picture. */
+  private stretch(): void {
+    const steps = this.supple?.people === this.people ? this.supple.steps : undefined;
+    if (!steps) return;
+    const from = performance.now();
+    do {
+      const { done, value } = steps.next();
+      if (done) this.supple!.steps = undefined;
+      if (done || value) return;
+    } while (performance.now() - from < 4);
+  }
   /** `aside`: it lies, and looks past whoever holds it. */
   speak(aside = false): void {
     this.regard.aside = aside;
@@ -714,6 +734,7 @@ export class View {
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.hides(mine, p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
+    this.stretch();
     this.vaults?.update(world, this.camera, dt, time, me);
     this.table?.update(world, this.camera, dt, time);
     this.horn?.update(world, this.camera, dt, time);

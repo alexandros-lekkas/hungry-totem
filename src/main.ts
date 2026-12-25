@@ -690,6 +690,7 @@ function picture(now: number): void {
     heard(e);
     if (e.type === 'sound') {
       if (e.name === 'yell') view.speak();
+      if (e.name === 'laugh') view.limber(world, me);
       if ((e.name === 'hit' || e.name === 'punch') && dist(e, mine) < 6) view.bump(0.7);
     }
     if (e.type === 'blast') {
