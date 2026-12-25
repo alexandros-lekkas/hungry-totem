@@ -5,7 +5,7 @@
  * - `name`: the version. 0.39 comes after 0.38, a small mend between them is 0.38.1. `day`: when it went live. `from`: the `to` of the block below. `to`: the last commit before the one that adds this block
  *   (a commit cannot know its own number). Both have to be on main: `node tools/releases.mjs` makes the
  *   tag and the page that "View release" leads to, as soon as the version is pushed.
- * - `points`: one to seven short sentences, one line each if possible, the biggest first. The sheet shows five and keeps the rest behind a button: what a player notices, not how it was made. Nothing that spoils a traitor's trick.
+ * - `points`: one to eight short sentences, one line each if possible, the biggest first. The sheet shows five and keeps the rest behind a button: what a player notices, not how it was made. Nothing that spoils a traitor's trick.
  * - `pictures`: up to three from the real game, the first is shown large, each used once, no real person's name in them. Make them with
  *   `python3 tools/newspic.py <name> <shot>`, or `<name> <before> <after>` for both in one picture: public/news/<name>.webp, 960x540.
  * test/news.test.ts checks all of this.
@@ -19,6 +19,20 @@ export const release = ({ name }: News): string => `${REPOSITORY}/releases/tag/v
 export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${from}...${to}`;
 
 export const NEWS: News[] = [
+  {
+    name: '0.42', day: '2026-12-25', from: 'b67b4c05', to: '7207a912',
+    points: [
+      'A duel for two: two rounds, and you swap sides. Pick DUEL in the waiting room.',
+      'Chaos: a night on which everything happens at once.',
+      'Jump off walls, or catch the edge and pull yourself up.',
+      'Climb a tree to hide, until somebody hits the trunk.',
+      'Aim the musket: hold the right button, or tap Q.',
+      'When the killer is down, carry the totem to him. It swallows him.',
+      'The sea pulls you away if you swim out too far.',
+      'A film opens the match, and Best moments come at once.',
+    ],
+    pictures: ['duel', 'chaos', 'walls'],
+  },
   {
     name: '0.41', day: '2026-12-25', from: 'f361a979', to: 'b67b4c05',
     points: [

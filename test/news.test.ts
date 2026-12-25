@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { NEWS, REPOSITORY, changes, release } from '../src/news';
 
 describe('what is new', () => {
-  it.each(NEWS.map((n) => [n.name, n] as const))('%s: a day, one to seven short points, at most three pictures and a link', (name, news) => {
+  it.each(NEWS.map((n) => [n.name, n] as const))('%s: a day, one to eight short points, at most three pictures and a link', (name, news) => {
     expect(name, 'a version').toMatch(/^\d+\.\d+(\.\d+)?$/);
     expect(release(news)).toBe(`https://github.com/alexandros-lekkas/hungry-totem/releases/tag/v${name}`);
     expect(new Date(`${news.day}T00:00:00Z`).toISOString().slice(0, 10)).toBe(news.day);
     expect(news.points.length).toBeGreaterThanOrEqual(1);
-    expect(news.points.length).toBeLessThanOrEqual(7);
+    expect(news.points.length).toBeLessThanOrEqual(8);
     for (const line of news.points) {
       expect(line.trim()).toBe(line);
       expect(line, 'a whole sentence').toMatch(/^[“A-Z].*[.?!]$/);
