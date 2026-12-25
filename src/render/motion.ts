@@ -490,6 +490,8 @@ export class Motion {
   private going = 0;
   private run = 0;
   private pant = 0;
+  /** How far the breath is ahead for having run. Added up, because the speed changes. */
+  private puffed = 0;
   private air = 0;
   private upFor = 9;
   private swings = -1;
@@ -652,6 +654,7 @@ export class Motion {
     const still = 1 - going;
     const tired = p.role !== 'killer' && p.status === 'up' ? clamp(1 - p.stamina / 45, 0, 1) : 0;
     this.pant += (max(tired, run * 0.25) - this.pant) * ease(2.5, dt);
+    this.puffed = (this.puffed + this.pant * 5.2 * dt) % TAU;
     this.fear += ((mood.scared ?? 0) - this.fear) * ease(5, dt);
 const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     this.tends = tends ? (tends === 'call' || tends === 'mend' ? 0.4 : 1) : 0;
@@ -1013,7 +1016,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
   // --- Standing, walking and running ----------------------------------------------------------------------
 
   private breath(time: number): number {
-    return sin(time * (this.killer ? 1.5 : 1.9 + this.pant * 5.2) + this.seed * 9);
+    return sin(time * (this.killer ? 1.5 : 1.9) + (this.killer ? 0 : this.puffed) + this.seed * 9);
   }
 
   /** The pose everything starts from: standing easy. */

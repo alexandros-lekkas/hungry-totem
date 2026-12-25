@@ -332,6 +332,8 @@ export class FirstPerson {
   private pitch = 0;
   private pace = 0;
   private run = 0;
+  /** As in motion.ts. */
+  private puffed = 0;
   private fresh = true;
   private food: Partial<Record<Snack, THREE.Object3D>> = {};
   private had = -1;
@@ -429,11 +431,12 @@ export class FirstPerson {
     const swim = p.pose === Pose.swim ? 1 : 0;
     this.pace += (ground * min(1, p.speed / WALK) - this.pace) * (1 - exp(-9 * dt));
     this.run += (ground * step(4.7, 6.5, p.speed) - this.run) * (1 - exp(-7 * dt));
+    this.puffed = (this.puffed + m.panting * 3.6 * dt) % (PI * 2);
     const body: Body = {
       turn: clamp(angleBetween(this.yaw, yaw) / h, -7, 7), nod: clamp((pitch - this.pitch) / h, -5, 5),
       gait: swim ? time * 2.1 : m.cycle * PI * 2, pace: max(this.pace, swim * 0.8), run: this.run,
       landed: m.landed, vy: ground || swim ? 0 : p.vy,
-      breath: sin(time * (1.6 + m.panting * 3.6)) * (0.0065 + 0.008 * m.panting),
+      breath: sin(time * 1.6 + this.puffed) * (0.0065 + 0.008 * m.panting),
       shake: sin(time * 43) * 0.003 * m.afraid,
     };
     this.yaw = yaw;
