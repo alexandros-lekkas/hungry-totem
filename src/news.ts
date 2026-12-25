@@ -20,6 +20,13 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.44.5', day: '2026-12-25', from: '3bac6843', to: '9dc37b17',
+    points: [
+      'With six players, three must escape.',
+    ],
+    pictures: [],
+  },
+  {
     name: '0.44.4', day: '2026-12-25', from: '22bdd9a5', to: '3bac6843',
     points: [
       'One card at the start shows who you are and what you can do. Then tap Ready.',
