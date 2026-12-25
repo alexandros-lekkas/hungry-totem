@@ -11,7 +11,7 @@ import { LONG } from './play';
 
 beforeAll(() => physicsReady);
 
-const NIGHTS: Night[] = Array.from({ length: 30 }, (_, i) => ({ seed: i + 1, players: [3, 5, 8, 4, 6][i % 5], seconds: 200, twist: [...TWISTS, 'rowboat' as const, undefined][i % 6], kegs: i % 4 > 0, fitted: [0, 2, 1][i % 3], out: i % 5 === 0, friends: i % 7 === 0 }));
+const NIGHTS: Night[] = Array.from({ length: 30 }, (_, i) => ({ seed: i + 1, players: [3, 5, 8, 4, 6][i % 5], seconds: 200, twist: [...TWISTS, 'rowboat' as const, undefined][i % 7], kegs: i % 4 > 0, fitted: [0, 2, 1][i % 3], out: i % 5 === 0, friends: i % 7 === 0 }));
 
 // Half a minute a night: only in `npm run test:long`.
 it.skipIf(!LONG).each(NIGHTS)('nothing impossible happens in night $seed, with $players people and $twist', (night) => {

@@ -83,7 +83,7 @@ export class Truths {
       must(o?.kind === 'powderkeg', 'a keg is no keg');
       must(!k.gone || o.y < -50, 'a keg went off and still stands there');
       must(!k.gone || !w.players.some((p) => p.grip === k.prop), 'a keg that is gone is in somebody\'s arms');
-      passes(`burns${k.prop}`, k.lit > 0 && !k.gone, 3.2, 'a keg burns');
+      passes(`burns${k.prop}`, k.lit > 0 && !k.gone, w.twist?.name === 'chaos' ? 4.7 : 3.2, 'a keg burns'); // Out of the sky with 4.1 s to burn.
     });
     w.props.forEach((o) => must([o.x, o.y, o.z, ...o.q].every(Number.isFinite), 'a loose thing is nowhere'));
 
@@ -167,7 +167,7 @@ export class Truths {
     passes(`arm${id}`, p.windup > 0, 0.7, `${who}: arm raised`);
     passes(`climb${id}`, p.pose === Pose.climb && p.status === 'up', 3.2, `${who}: climbs`);
     passes(`dive${id}`, p.pose === Pose.dive && p.status === 'up', 5, `${who}: dives`);
-    passes(`under${id}`, p.under > 0, 5.6, `${who}: under the ground, taken`);
+    passes(`under${id}`, p.under > 0, 6.1, `${who}: under the ground, taken`); // 5.5 s, and the totem chews on him for half a second more.
     passes(`mask${id}`, (p.guise ?? -1) >= 0 && p.guise! < 90, 15, `${who}: wears a face`);
     passes(`asked${id}`, isAsked(p.deal), 10.1, `${who}: asked`);
     passes(`down${id}`, p.status === 'down', 81, `${who}: bleeds`);
