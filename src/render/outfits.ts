@@ -212,7 +212,9 @@ const TOURISTS: (() => Outfit)[] = [
         { color: '#7b6c5b', on: 'legs', fine: 0.6, shape: shoes(join(collar(0.011), lip)) }, { color: '#d8ccb8', on: 'legs', fine: 0.5, shape: shoes(lace(4, 0.0072)) },
         { color: '#d2c6b3', on: 'legs', fine: 0.7, shape: shoes(print(0, 0.044, 0.087, 0.07, 0.098, 0.012)) },
         { color: '#3a2a24', stuff: 'hair', on: 'head', shape: mop(skull, 0.012, 1.46, 1.34, 1.24, 0.05) },
-        { color: '#ffffff', painted: true, on: 'head', fine: 0.55, shape: melt(0.025, crown, edge), wrap: (x, y, z) => (y > 1.456 && Math.hypot(x, z) < 0.178 ? [x * 1.6, 1.22 + (y - 1.43) * 1.6] : [0.63 + x * 0.68, 0.28 + z * 0.68]) },
+        // Crown and brim lie in two places of the painting, so they are two parts: a triangle with a corner in each would tear the straw.
+        { color: '#ffffff', painted: true, on: 'head', fine: 0.55, shape: crown, wrap: (x, y) => [x * 1.6, 1.22 + (y - 1.43) * 1.6] },
+        { color: '#ffffff', painted: true, on: 'head', fine: 0.55, shape: edge, wrap: (x, _y, z) => [0.63 + x * 0.68, 0.28 + z * 0.68] },
       ],
       paint: (c, back) => {
         rect(c, '#c3b9a3', -1, 0.57, 1, 1.18);
