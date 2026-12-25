@@ -5,6 +5,8 @@ import { reach } from './move';
 /** How high a jump goes, and with the step at the end of it. */
 const JUMP = 1.3;
 const UP = 1.8;
+/** From one thing onto the next only a plain jump: the way from a barrel up onto a boulder is one hardly anybody finds. */
+const HOP = 1.35;
 const AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 
 let built: Uint8Array | undefined;
@@ -50,7 +52,7 @@ export function stranded(at: Vec2 & { y: number }, arm: number): boolean {
   const add = (x: number, z: number, from: number) => {
     const land = landHeight(x, z);
     visit(x, z, land, from);
-    for (const o of solidsAt(x, z)) if (o.y1 > land && gapTo(o, x, z) < 0.2) visit(x, z, o.y1, from);
+    for (const o of solidsAt(x, z)) if (o.y1 > land && gapTo(o, x, z) < 0.2) visit(x, z, o.y1, from + UP - HOP);
   };
   for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) add(at.x + i / 2, at.z + j / 2, -Infinity);
   list.splice(0, list.length, ...list.filter((p) => reach({ ...p, y: Math.max(p.y, Math.min(p.y + JUMP, at.y)) }, at) < arm));

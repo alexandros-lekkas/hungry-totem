@@ -25,3 +25,15 @@ test('what lies on the rope bridge can be got, though those who stand below it i
   expect(stranded(at, REACH)).toBe(false);
   expect(gettable(game.world.players[0], at)).toBe(true);
 });
+
+test('what lies on a boulder with a barrel beside it comes down: that way up is one hardly anybody finds', async () => {
+  await physicsReady;
+  // Storm 46: a battery thrown onto it stayed there.
+  const seats = Array.from({ length: 4 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
+  new Game(seats, 46, 1046);
+  const at = { x: -165.1, y: 4.4, z: -19.6 };
+  expect(at.y - landHeight(at.x, at.z)).toBeGreaterThan(3);
+  expect(stranded(at, REACH)).toBe(true);
+  // On top of the barrel anybody can take it.
+  expect(stranded({ x: -166.51, y: 2.4, z: -15.04 }, REACH)).toBe(false);
+});
