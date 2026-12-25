@@ -1369,7 +1369,9 @@ export class SurvivorBrain implements Brain {
       const crew = world.players.filter((q) => q.role === 'survivor');
       const aboard = crew.filter((q) => (q.status === 'up' || q.status === 'down') && dist(q, BOAT) < ABOARD).length;
       // Not at once: the others get their run for it.
-      return this.now > this.turn && world.sailing < 45 && aboard < needed(crew.length, world.players.length);
+      // Whoever flew counts as well, once the boat takes one of them.
+      const flown = aboard ? crew.filter((q) => q.status === 'escaped').length : 0;
+      return this.now > this.turn && world.sailing < 45 && aboard + flown < needed(crew.length, world.players.length);
     }
     // It is coming down the pier, and some people think of themselves first.
     const t = this.threat;

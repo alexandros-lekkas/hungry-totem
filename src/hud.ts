@@ -770,11 +770,12 @@ export class Hud {
       this.left += (world.sailing / this.wait - this.left) * (1 - Math.exp(-3 * dt));
       const go = mainOffer(world, p);
       kind = `sail${world.sailing < 10 ? ' soon' : ''}${go?.behind && (go.share ?? 0) > 0 ? ' leaving' : ''}`;
-      const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && !q.seat).sort((a, b) => Number(b === p) - Number(a === p));
+      // Beside a number whoever flew has a seat as well: they count.
+      const n = neededIn(world.players.length);
+      const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && (n || !q.seat)).sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
       html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
       // Never how many are still missing: whoever counts for nothing would be found out.
-      const n = neededIn(world.players.length);
       if (n) html += `<b class="yet">${n} must escape</b>`;
     } else if (p.status === 'down') {
       kind = 'down';

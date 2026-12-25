@@ -49,7 +49,7 @@ export const tooFew = (world: Pick<World, 'players' | 'twist'>): string => {
   const away = crewAway(world.players, rowedOff(world));
   // The title counts whoever sailed, also a traitor.
   const sold = world.players.some((p) => p.role === 'traitor' && p.status === 'escaped');
-  return n && away > 0 && away < n ? `${big(count(n))} had to escape${sold ? ', not counting the traitor' : ''}.` : '';
+  return n && world.players.some((p) => p.status === 'escaped') && away < n ? `${big(count(n))} had to escape${sold ? ', not counting the traitor' : ''}.` : '';
 };
 
 const OPENING = [
@@ -100,7 +100,7 @@ export const FOR_HIM: Record<string, string> = {
   'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
 };
 /** Once, when the radio wakes: from then on there are two ways out. */
-const choice = (players: number) => (seatsFor(players) > 1 ? 'The balloon takes two. The boat takes all.' : 'The balloon takes one. The boat takes all.');
+const choice = (players: number) => `The radio works. It calls a balloon, for ${seatsFor(players) > 1 ? 'two' : 'one'}.`;
 /** This one is news, whoever is near. */
 export const saysTonight = (text: string) => text === choice(5) || text === choice(8) || text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [

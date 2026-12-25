@@ -14,6 +14,6 @@ export const NIGHT: Record<string, Words> = {
   bells: [houseSign('bell'), 'Bells', 'A locked part. Listen, then ring.'],
   heads: [houseSign('head'), 'Moon', 'A locked part. Lead the light.'],
   // Its sign is a file of its own: the sheet is full.
-  balloon: ['<i class="sheeted house balloon"></i>', 'Balloon', 'Another way out, for two.'],
+  balloon: ['<i class="sheeted house balloon"></i>', 'Balloon', 'Another way out. Not for all.'],
   [CHAOS]: [houseSign('bang'), 'Chaos', 'The totem laughs, then something happens.'],
 };
