@@ -843,7 +843,7 @@ export class Game {
     } else this.overdue = 0;
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
     this.untouched += dt;
-    if (w.duel) this.run = this.round.step(w, w.duel, (p, off) => this.smell(p, off));
+    if (w.duel) this.run = this.round.step(w, w.duel, (p, off) => this.smell(p, off * Math.sqrt(this.rng())));
     if ((this.run || playing.length === 0 || this.deserted || this.calledOff >= 0) && w.phase === 'play') this.finish();
     this.story.step(dt);
   }

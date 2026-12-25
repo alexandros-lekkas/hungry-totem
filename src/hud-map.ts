@@ -2,6 +2,7 @@
 import { face } from './hud-icons';
 import { mapSign, signAt } from './map-icons';
 import { FINE, colourPaper, type Ground } from './paper';
+import { roughly } from './sim/duel';
 import { twistOf } from './sim/twists';
 import { spotOf } from './sim/twists/rowboat';
 import { basketAt } from './sim/balloon';
@@ -232,35 +233,22 @@ function wide(el: HTMLElement): number {
   return widths.get(el) || el.clientWidth;
 }
 
-/** Whoever runs in a duel, at the spot where the hunter is pointed. Both see it in the same moment. */
+/** Whoever runs in a duel, over the ring in which the hunter is told they are. Both see it in the same moment. */
 const POINTED = 6;
 const SELF = 3;
 const faces = new Map<number, HTMLImageElement>();
-function pin(c: CanvasRenderingContext2D, look: number, x: number, y: number, r: number, under: boolean): void {
+function mug(c: CanvasRenderingContext2D, look: number, x: number, y: number, r: number): void {
   let image = faces.get(look);
   if (!image) faces.set(look, image = Object.assign(new Image(), { src: `/art/${face(look)}.webp` }));
-  const way = under ? 1 : -1;
-  const cy = y + way * r * 1.5;
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(x - r * 0.75, cy - way * r * 0.6);
-  c.lineTo(x + r * 0.75, cy - way * r * 0.6);
-  c.closePath();
-  c.moveTo(x + r, cy);
-  c.arc(x, cy, r, 0, 7);
-  c.lineWidth = 3;
-  c.lineJoin = 'round';
-  c.strokeStyle = INK;
-  c.stroke();
-  c.fillStyle = RED;
-  c.fill();
   c.save();
-  c.beginPath();
-  c.arc(x, cy, r * 0.84, 0, 7);
-  c.fillStyle = '#e3cfa2';
-  c.fill();
+  for (const [wide, color] of [[r + 1.5, INK], [r, RED], [r * 0.84, '#e3cfa2']] as const) {
+    c.beginPath();
+    c.arc(x, y, wide, 0, 7);
+    c.fillStyle = color;
+    c.fill();
+  }
   c.clip();
-  if (image.complete && image.naturalWidth) c.drawImage(image, x - r * 0.84, cy - r * 0.84, r * 1.68, r * 1.68);
+  if (image.complete && image.naturalWidth) c.drawImage(image, x - r * 0.84, y - r * 0.84, r * 1.68, r * 1.68);
   c.restore();
 }
 
@@ -415,11 +403,26 @@ export function drawMap(
   };
   const shows = (p: { why: string; until?: number }) => !world.duel || p.why !== 'reveal' || me.role === 'killer' || time > (p.until ?? 0) - POINTED && time < (p.until ?? 0) - POINTED + SELF;
   for (const p of pings) {
-    if (!shows(p)) continue;
+    if (!shows(p) || (world.duel && p.why === 'reveal')) continue;
     const { x, y } = at(p, 16);
     const color = p.why === 'boo' ? '#3f7fa8' : RED;
     halo(x, y, small ? 10 : 14, color);
     halo(x, y, small ? 5 : 7, color);
+  }
+  const last = world.duel && pings.findLast((p) => p.why === 'reveal');
+  const hint = last && shows(last) ? last : undefined;
+  // As wide as the hint is rough, and it closes in on that when it comes.
+  const since = hint ? time - ((hint.until ?? 0) - POINTED) : 0;
+  const ring = Math.max(roughly(world.ran ?? 0) * scale, small ? 4 : 5) * (calm ? 1 : 1 + Math.max(0, 1 - since / 0.5) ** 2);
+  if (hint && !at(hint, 16).far) {
+    const { x, y } = at(hint, 16);
+    c.beginPath();
+    c.arc(x, y, ring, 0, 7);
+    c.fillStyle = `${RED}4d`;
+    c.fill();
+    c.lineWidth = small ? 2 : 2.5;
+    c.strokeStyle = RED;
+    c.stroke();
   }
   // Every way out has the same ring of light, so one sees at a glance how many there are.
   const dock = big && DOCK ? spots.get(DOCK.name) : undefined;
@@ -533,14 +536,15 @@ export function drawMap(
     c.globalAlpha = 1;
   }
 
-  // Above everything, for it lasts only a moment.
-  const last = world.duel && pings.findLast((p) => p.why === 'reveal');
+  // Above everything, for it lasts only a moment. It sits on the ring, so that the ring stays open.
   const runs = world.players.find((q) => q.role !== 'killer');
-  if (runs && last && shows(last)) {
-    const { x, y } = at(last, 16);
-    const age = time - ((last.until ?? 0) - POINTED);
-    const usual = big ? 24 : small ? 13 : 18;
-    const r = usual * (calm ? 1 : clamp(age / 0.15, 0.3, 1) * (1 + 0.35 * Math.max(0, 1 - age / 0.6)));
-    pin(c, runs.look, x, y, r, y < usual * 2.6);
+  if (runs && hint) {
+    const { x, y, far } = at(hint, 16);
+    const usual = big ? 22 : small ? 12 : 16;
+    const r = usual * (calm ? 1 : clamp(since / 0.15, 0.3, 1) * (1 + 0.35 * Math.max(0, 1 - since / 0.6)));
+    const up = far ? 0 : ring + usual * 0.9;
+    // Over it or under it: where it hides less of my own arrow, and is on the map.
+    const free = (to: number) => (to < usual * 1.2 || to > size - usual * 1.2 ? -99 : Math.min(Math.hypot(x - mine.x, to - mine.y), usual + 12));
+    mug(c, runs.look, x, free(y - up) >= free(y + up) ? y - up : y + up, r);
   }
 }
