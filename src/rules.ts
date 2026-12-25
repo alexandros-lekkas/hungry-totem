@@ -2,7 +2,7 @@
  * What the host of a room may change for its matches. Nothing in it is the game as it always is. Everybody in the room hears of it,
  * so nothing that must stay secret may ever stand here. It comes from a browser's memory or from another browser: only `cleanRules` reads it.
  */
-import { NIGHTS, card, type Night } from './deck';
+import { NIGHTS, card, comes, type Night } from './deck';
 import { sizeFor } from './sim/island';
 
 export interface Rules {
@@ -22,7 +22,9 @@ export const GENTLE = 0.65;
 /** Everything a night can bring, all at once. Only a host can ask for it (`Card.host`). */
 export const CHAOS: string = 'chaos';
 /** What there is to choose. Of those that never turn up by themselves only the ones meant for the host. */
-export const nightsToChoose = (): Night[] => NIGHTS.filter((n) => card(n).on || card(n).host);
+export const nightsToChoose = (seats = MOST): Night[] => NIGHTS.filter((n) => (card(n).on || card(n).host) && comes(n, seats));
+/** The night asked for. With too few players for it there is none, until enough are there again. */
+export const nightIn = ({ night }: Rules, seats: number): Night | undefined => (night && comes(night, seats) ? night : undefined);
 
 /** Only what the board could have made of it. */
 export function cleanRules(from: unknown): Rules {

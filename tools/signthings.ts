@@ -229,6 +229,15 @@ const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
     const third = (from: number, to: number): Shape => (x, y, z) => Math.max(cap(1)(x, y, z), (() => { const k = x / Math.sqrt(Math.max(0.01, 1 - Math.min(0.98, ((y - 0.35) / 1.05) ** 2))); return Math.max(from - k, k - to) * 0.5; })());
     return all(mould(1.7, [third(-3, -0.86), RED], [third(-0.86, -0.3), '#f0e2c4'], [third(-0.3, 0.3), RED], [third(0.3, 0.86), '#f0e2c4'], [third(0.86, 3), RED], ...[-1.25, -0.42, 0.42, 1.25].map((x): Bit => [limb([x, 0.4, 0.25], [x * 0.38, -0.62, 0.3], 0.055), CREAM])), at(crate(), [0, -1.02, 0], [0, 0.5, 0], 0.82));
   }, 0, 0.08],
+  balloon: [() => {
+    // Wide above, drawn in towards its mouth, in upright stripes.
+    const [mid, r] = [0.45, 1.2];
+    const skin: Shape = melt(0.25, orb([0, mid, 0], r), limb([0, mid - 0.5, 0], [0, mid - 1.5, 0], 0.88, 0.3));
+    const wide = (y: number) => (y > mid - 0.35 ? Math.sqrt(Math.max(0.03, r * r - (y - mid) ** 2)) : Math.max(0.3, 1.1 - (mid - 0.35 - y) * 0.66));
+    const stripe = (from: number, to: number): Shape => (x, y, z) => Math.max(skin(x, y, z), Math.max(from - x / wide(y), x / wide(y) - to) * 0.45);
+    return all(mould(1.9, ...[-3, -0.8, -0.28, 0.28, 0.8].map((from, i, l): Bit => [stripe(from, l[i + 1] ?? 3), i % 2 ? '#f0e2c4' : RED]), [egg([0, mid + r - 0.05, 0], [0.42, 0.11, 0.42]), RED]),
+      mould(2.2, ...[-1, 1].map((s): Bit => [limb([s * 0.32, -1.05, 0.2], [s * 0.42, -1.6, 0.25], 0.06), CREAM]), [brick([0, -1.82, 0], [0.5, 0.3, 0.42], 0.08), '#b87a40'], [brick([0, -1.56, 0], [0.58, 0.09, 0.5], 0.05), DEEP], [brick([0, -1.86, 0], [0.53, 0.06, 0.45], 0.03), WOOD]));
+  }, 0, 0.06],
   drums: [() => {
     const N = 3, h = 0.76, r = 0.98, k = h * 0.42;
     // Signs laid round the stone: how far along it (u) and how high (v).
@@ -345,10 +354,10 @@ function edged(small: HTMLCanvasElement): HTMLCanvasElement {
   l.drawImage(small, 0, 0);
   return line;
 }
-const sheet = async (house = false): Promise<string> => {
+const sheet = async (house = false, only?: string): Promise<string> => {
   // The board shows its signs as large as 70 points, those in the world are never over 46.
   if (house) [CELL, EDGE] = [192, 6];
-  const [all, wide]: [readonly string[], number] = house ? [HOUSE, ACROSS] : [ACTS, WIDE];
+  const [all, wide]: [readonly string[], number] = only ? [[only], 1] : house ? [HOUSE, ACROSS] : [ACTS, WIDE];
   const s = Object.assign(document.createElement('canvas'), { width: wide * CELL, height: Math.ceil(all.length / wide) * CELL });
   for (const [i, n] of all.entries()) s.getContext('2d')!.drawImage(await make(n), (i % wide) * CELL, Math.floor(i / wide) * CELL);
   return s.toDataURL('image/png');

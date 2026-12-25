@@ -7,7 +7,7 @@ import './house.css';
 import { act, houseSign, type HouseSign } from './acts';
 import type { Night } from './deck';
 import { COMPUTER, type Lobby } from './net/lobby';
-import { CHAOS, cleanRules, keepRules, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
+import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
 import { facePicture, fit } from './screens';
 import { says, telling } from './told';
 import { icon } from './ui';
@@ -28,6 +28,8 @@ const NIGHT: Record<string, Words> = {
   mill: [houseSign('mill'), 'Mill', 'One part is locked in. Opens for two.'],
   bells: [houseSign('bell'), 'Bells', 'One part is locked in. Listen, then ring.'],
   heads: [houseSign('head'), 'Moon', 'One part is locked in. Lead the light.'],
+  // Its sign is a file of its own: the sheet is full.
+  balloon: ['<i class="sheeted house balloon"></i>', 'Balloon', 'A second way out, for one or two.'],
   [CHAOS]: [houseSign('bang'), 'Chaos', 'The totem laughs, then something happens to everybody.'],
 };
 const SURPRISE: Words = [houseSign('dice'), 'Surprise', 'You never know what the night brings.'];
@@ -65,7 +67,7 @@ export class HouseBoard {
   private last?: string;
   private going = 0;
 
-  private signs?: HTMLImageElement;
+  private signs?: HTMLImageElement[];
 
   /** `usual`: a small room is filled up to so many. `changed`: something was chosen here. */
   constructor(private room: () => Lobby | undefined, private usual: number, private changed: () => void) {
@@ -116,7 +118,10 @@ export class HouseBoard {
   /** Somebody came or went, or something was chosen. */
   show(): void {
     // The signs come with the room, not with the first change: else a guest first sees an empty box.
-    if (this.room() && !this.signs) { this.signs = Object.assign(document.createElement('img'), { src: '/art/house-2.webp' }); void this.signs.decode?.()?.catch(() => undefined); }
+    if (this.room() && !this.signs) {
+      this.signs = ['house-2', 'house-balloon'].map((name) => Object.assign(document.createElement('img'), { src: `/art/${name}.webp` }));
+      for (const sign of this.signs) void sign.decode?.()?.catch(() => undefined);
+    }
     const lobby = this.room();
     this.outside(lobby);
     if (this.box.hidden) return;
@@ -209,12 +214,14 @@ export class HouseBoard {
     return b;
   }
 
+  private night = ({ rules, who }: Lobby): Night | undefined => nightIn(rules, seatsFor(rules, Math.max(1, who.length), this.usual));
   private counted = (lobby: Lobby): boolean => lobby.rules.bots !== undefined;
 
   /** Every single thing, with what it can be. */
   private things(lobby: Lobby): Thing[] {
     const { rules } = lobby;
     const asBig = this.big(lobby)?.rules ?? {};
+    const tonight = this.night(lobby);
     const pick = (who?: number) => () => { lobby.pick(who); this.changed(); };
     return [
       { id: 'killer', name: 'Killer', other: lobby.picked !== undefined, all: [
@@ -222,9 +229,9 @@ export class HouseBoard {
         ...lobby.who.map((m, i): Choice => ({ look: facePicture(m.look), name: m.name, tell: `${i === lobby.me ? 'You hunt' : 'This one hunts'}. Only you know.`, now: lobby.picked === i, set: pick(i) })),
         ...(lobby.fits(COMPUTER) ? [{ look: houseSign('bot'), name: 'A bot', tell: 'A computer player hunts. Only you know.', now: lobby.picked === COMPUTER, set: pick(COMPUTER) }] : []),
       ] },
-      { id: 'night', name: 'Night', other: rules.night !== asBig.night, all: [undefined, ...nightsToChoose().filter((n) => n !== CHAOS || rules.night === CHAOS)].map((night): Choice => {
+      { id: 'night', name: 'Night', other: tonight !== asBig.night, all: [undefined, ...nightsToChoose(lobby.seats(this.usual)).filter((n) => n !== CHAOS || tonight === CHAOS)].map((night): Choice => {
         const [look, name, tell] = lookOf(night);
-        return { look, name, tell, now: rules.night === night, set: () => this.choose({ night }) };
+        return { look, name, tell, now: tonight === night, set: () => this.choose({ night }) };
       }) },
       { id: 'island', name: 'Island', other: rules.island !== asBig.island, all: ISLAND.map(([island, sign, name, tell]): Choice => ({ look: houseSign(sign), name, tell, now: rules.island === island, set: () => this.choose({ island }) })) },
       // It is about the computer players alone.
@@ -293,7 +300,7 @@ export class HouseBoard {
     const rules = lobby?.rules ?? {};
     const mine = !!lobby?.hosting;
     const all: Words[] = [];
-    if (rules.night) all.push(lookOf(rules.night));
+    if (lobby && rules.night && this.night(lobby)) all.push(lookOf(rules.night));
     if (rules.island) { const [, sign, name, tell] = ISLAND.find(([i]) => i === rules.island)!; all.push([houseSign(sign), name, tell]); }
     if (rules.gentle) all.push(GENTLE);
     if (rules.bots !== undefined && lobby) {

@@ -67,7 +67,7 @@ it('explains every sign of the board in at most eight words, and every night the
   expect(said.length).toBeGreaterThan(14);
   for (const line of said) expect(line.trim().split(/\s+/).length, line).toBeLessThanOrEqual(8);
   const nights = board.slice(board.indexOf('const NIGHT:'), board.indexOf('const SURPRISE'));
-  for (const night of nightsToChoose()) expect(nights).toMatch(new RegExp(`^  (${night}|\\[CHAOS\\]): \\[`, 'm'));
+  for (const night of nightsToChoose()) expect(nights).toMatch(new RegExp(`^  ${(night as string) === CHAOS ? '\\[CHAOS\\]' : night}: \\[`, 'm'));
 });
 
 it('untouched, a room has as many players and the island it always had', () => {

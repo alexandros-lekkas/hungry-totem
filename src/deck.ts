@@ -5,6 +5,7 @@
  * Nothing here knows who anybody will be, and no match seed comes near it.
  */
 import type { World } from './sim/game';
+import { seatsFor } from './sim/balloon';
 import { lockOf } from './sim/island';
 import type { NightName } from './sim/twists';
 import type { LockKind } from './sim/vaulthouse';
@@ -40,7 +41,9 @@ export type Night = keyof typeof CARDS;
 export const NIGHTS = Object.keys(CARDS) as Night[];
 export const card = (night: Night): Card => CARDS[night];
 const isNight = (name: unknown): name is Night => NIGHTS.includes(name as Night);
-const inDeck = () => NIGHTS.filter((n) => card(n).on);
+/** Whether that night can come with so many players: a small room has no second way out. */
+export const comes = (night: Night, seats: number): boolean => card(night).twist !== 'balloon' || seatsFor(seats) > 0;
+export const inDeck = (seats = 8): Night[] => NIGHTS.filter((n) => card(n).on && comes(n, seats));
 
 /** `?night=slides` always gives that one, for tests and pictures. The older `?twist=` and `?escape` do the same. */
 export function askedNight(search = typeof location === 'undefined' ? '' : location.search): Night | undefined {
@@ -71,7 +74,7 @@ export class Deck {
   /** Drawn, but not played yet: its island is being built while people wait. */
   private coming?: Night;
 
-  /** `from`: only tests choose. */
+  /** `from`: what there is to draw. It may change with the number of players. */
   constructor(saved?: string | null, private from: () => Night[] = inDeck) {
     try {
       const kept = JSON.parse(saved ?? 'null') as { had?: unknown; last?: unknown; coming?: unknown; dry?: unknown } | null;
@@ -87,8 +90,9 @@ export class Deck {
     }
   }
 
-  /** The next one, for people who know the game. It stays the same until it is played. */
+  /** The next one, for people who know the game. It stays the same until it is played, or until too few are left for it. */
   get next(): Night {
+    if (this.coming && !this.from().includes(this.coming)) this.coming = undefined;
     return askedNight() ?? (this.coming ??= this.draw());
   }
 

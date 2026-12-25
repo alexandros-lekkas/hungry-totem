@@ -4,6 +4,7 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #house .board { display: flex; flex-direction: column; gap: 14px; width: min(880px, 100%); padding: 52px 66px 54px; }
 #house .sheeted, .post .sheeted { flex: none; width: var(--icon); height: var(--icon); }
 .sheeted.house { background-image: url(/art/house-2.webp); background-size: 400% 400%; }
+.sheeted.house.balloon { background-image: url(/art/house-balloon.webp); background-size: 100% 100%; }
 #house h2 { margin: 0; font: 400 34px / 1.2 var(--ui-hand); color: var(--ui-paper); text-align: center; }
 
 .choice { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: var(--tall); padding: 12px 6px; border: 0; border-radius: 14px 11px 15px 10px; box-shadow: inset 0 2px 0 #f3d9a83d, inset 0 0 0 1px #f3d9a821, inset 0 -5px 0 #0b070573, 0 3px 5px #0007; background: #6b432a8c; color: var(--ui-paper); font: 400 27px / 1 var(--ui-hand); text-shadow: 0 1px 2px #0b0705, 0 0 4px #0b0705; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --icon: 100px; transition: translate 0.1s; }
@@ -17,6 +18,9 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 .choice:focus-visible { outline: 3px solid #ffb54a; outline-offset: 3px; }
 /* Eight friends, the dice and a bot. */
 .choices.many { --n: 5; --icon: 84px; }
+/* Eleven stay in two rows where the board is wide. */
+@media (min-aspect-ratio: 11/10) { .choices.many:has(> :nth-child(11)) { --n: 6; } }
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) { .many:has(> :nth-child(11)) .choice > span { font-size: calc(0.78em * var(--fit)); } }
 .many .choice { font-size: 23px; }
 .many .choice > span { font-size: calc(1em * var(--fit)); }
 .many.long .choice > span { font-size: calc(1em * min(0.86, max(0.58, var(--fit) * 0.96))); }

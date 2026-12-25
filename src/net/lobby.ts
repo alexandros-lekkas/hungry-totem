@@ -3,10 +3,10 @@
  */
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
-import { Deck, card, nightOf } from '../deck';
+import { Deck, card, inDeck, nightOf } from '../deck';
 import { booming, hanging, nextIsland } from '../nights';
 import { LOCKED, lockOf } from '../sim/island';
-import { GENTLE, cleanRules, islandFor, isPlain, seatsFor, type Rules } from '../rules';
+import { GENTLE, cleanRules, islandFor, isPlain, nightIn, seatsFor, type Rules } from '../rules';
 import { Turns } from '../sim/turns';
 import type { Grudge } from '../sim/weight';
 import { Rounds, isKillerLook } from '../sim/rounds';
@@ -735,6 +735,8 @@ export class Lobby {
     this.who = members.map((m, i) => ({ ...m, peer: who[i][0], seat: who[i][1] }));
     this.faces = playing ? [] : this.rounds.faces(this.keys);
     if (!only) this.on.members(members, playing);
+    // Somebody went, and instead of the balloon a night with a riddle comes: its house needs another island.
+    if (this.hosting && this.riddle && this.isle < LOCKED) this.isle = this.islandNext(this.isle);
     const isle = !playing && this.plan ? this.ahead(this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
     for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...this.stop(peer), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }), ...(isPlain(this.rules) ? {} : { rules: this.rules }) });
@@ -1283,14 +1285,15 @@ export class Lobby {
   private deck!: Deck;
   /** Picks up the deck where it was, and an island for what comes next. */
   private deal(saved?: string | null): void {
-    this.deck = new Deck(saved);
+    this.deck = new Deck(saved, () => inDeck(this.seats()));
     this.isle = this.islandNext();
   }
-  private get riddle() { return card(this.rules.night ?? this.deck.next).house; }
+  private get chosen() { return nightIn(this.rules, this.seats()); }
+  private get riddle() { return card(this.chosen ?? this.deck.next).house; }
   private islandNext = (before?: number): number => nextIsland(before, this.riddle ?? 'none');
   /** Everybody in the room. */
   private get here(): Member[] { return [this.self, ...[...this.guests.values()].map((g) => g.member)]; }
-  private get tonight() { return this.rules.night ?? this.deck.tonight(this.here.some((m) => m.fresh)); }
+  private get tonight() { return this.chosen ?? this.deck.tonight(this.here.some((m) => m.fresh)); }
 
   /** What the host changed about the matches here. A guest has them from the host, and takes them along when the room becomes theirs. */
   rules: Rules = {};
@@ -1335,7 +1338,7 @@ export class Lobby {
   /** Everybody builds the next island while they wait. `standing`: one that is already there. */
   prepare(totalSeats: number, standing?: number): void {
     this.plan = totalSeats;
-    if (this.hosting && !this.host && standing !== undefined && (this.rules.night ? lockOf(standing) === this.riddle : standing >= LOCKED === !!this.riddle)) this.isle = standing;
+    if (this.hosting && !this.host && standing !== undefined && (this.chosen ? lockOf(standing) === this.riddle : standing >= LOCKED === !!this.riddle)) this.isle = standing;
   }
   /** The map and size `start` will ask for, so that the island can be built ahead of time. */
   ahead(totalSeats: number): [map: number, size: number] {
