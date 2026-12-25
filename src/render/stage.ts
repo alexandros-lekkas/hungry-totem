@@ -28,6 +28,7 @@ import { isPlant, tuft } from './plants';
 import { Governor } from './governor';
 import type { Glow } from './post';
 import { quality } from './quality';
+import { settings } from '../settings';
 import { onScreen } from './smooth';
 import { Sea, paintFoam } from './sea';
 import { FOLK, folk } from './shade';
@@ -270,6 +271,7 @@ export class Stage {
   private lights: THREE.PointLight[] = [];
   private bits = new Particles();
   private camp = new Place(FAR, 0, TURN);
+  private tufts = grass();
   private water = new Place(FAR, 700, SHORE);
   private totem?: Totem;
   private cast: Actor[] = [];
@@ -365,7 +367,7 @@ export class Stage {
       if (list[0][0] === 'fern') this.ferns = { mesh: plants, from: list.length - 2 };
       await breathe();
     }
-    camp.root.add(grass());
+    camp.root.add(this.tufts);
     await breathe();
     camp.root.add(...LOGS.map(bench));
     await breathe();
@@ -851,6 +853,7 @@ export class Stage {
     this.below?.();
     this.below = undefined;
     const began = performance.now();
+    this.heed(dt);
     // On a slow computer they walk as fast as anywhere else.
     this.step(now, people, opening ? 0.016 : min(0.15, this.owed), time);
     this.owed = 0;
@@ -1320,7 +1323,7 @@ export class Stage {
     this.part.lerp(new THREE.Vector4(w, h, x, y), k);
     camera.position.copy(shot.from);
     camera.lookAt(shot.to);
-    camera.fov = shot.fov;
+    camera.fov = shot.fov + this.wide;
     // Takes its shape from these numbers, so they must be the real ones.
     camera.setViewOffset(innerWidth, innerHeight, -shot.aside * innerWidth, shot.up * innerHeight, innerWidth, innerHeight);
     camera.updateMatrixWorld();
@@ -1435,6 +1438,20 @@ export class Stage {
   }
   private gone = 0;
 
+  /** What somebody chose on the settings board shows here at once. */
+  private heed(dt: number): void {
+    if (this.chosen !== quality.chosen) {
+      this.chosen = quality.chosen;
+      this.view.tools.fit.resize();
+      this.tufts.count = tuftsNow(this.tufts);
+    }
+    this.view.redress(this.scene, this.camera, this.view.tuning);
+    this.wide += ((this.view.tuning ? settings.fov - 72 : 0) - this.wide) * ease(9, dt);
+  }
+  private chosen = 0;
+  /** The field of view shows here only while the settings board is open: this picture is composed for its own. */
+  private wide = 0;
+
   private draw(time: number): void {
     const { renderer, post, fit } = this.view.tools;
     const { scene, camera } = this;
@@ -1444,7 +1461,7 @@ export class Stage {
       this.pace.card(s);
       quality.menu(s, (innerWidth * innerHeight * fit.sharp ** 2) / 1e6);
     });
-    renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright);
+    renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright) * 1.3 ** settings.light;
     renderer.info.reset();
     // People here move little, so their shadows may be a frame or two old. A new picture gets new ones.
     renderer.shadowMap.autoUpdate = this.drawn !== this.now || this.beat++ % max(3, quality.now.every) === 0;
@@ -1575,8 +1592,10 @@ function ground(): THREE.Mesh {
   return mesh;
 }
 
+/** How many of them the chosen quality shows. They stand in no order, so any part of them is thinner everywhere. */
+const tuftsNow = (mesh: THREE.InstancedMesh): number => (PLAIN ? mesh.userData.all : Math.round(mesh.userData.all * quality.now.grass));
 function grass(): THREE.InstancedMesh {
-  const n = PLAIN ? 260 : Math.round(850 * quality.now.grass);
+  const n = PLAIN ? 260 : 850;
   const mesh = new THREE.InstancedMesh(tuft(PLAIN ? 5 : 8, 2), surface, n);
   const m = new THREE.Object3D();
   let count = 0;
@@ -1593,7 +1612,8 @@ function grass(): THREE.InstancedMesh {
     m.updateMatrix();
     mesh.setMatrixAt(count++, m.matrix);
   }
-  mesh.count = count;
+  mesh.userData.all = count;
+  mesh.count = tuftsNow(mesh);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   return mesh;

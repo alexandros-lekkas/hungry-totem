@@ -14,7 +14,7 @@ export class Fit {
   /** Pixels of the 3D picture for each of the page. */
   sharp = 1;
 
-  constructor(private renderer: THREE.WebGLRenderer, private moon: THREE.DirectionalLight, private post: Post | undefined, private canvas: HTMLCanvasElement) {}
+  constructor(private renderer: THREE.WebGLRenderer, private moon: THREE.DirectionalLight, public post: Post | undefined, private canvas: HTMLCanvasElement) {}
 
   /** The page has a new size, or the picture gets more or fewer pixels. */
   resize(): void {

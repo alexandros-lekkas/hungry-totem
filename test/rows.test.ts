@@ -18,7 +18,7 @@ function room(n: number, wide: number, high: number) {
   boards.splice(0, 9, { left: wide * 0.16, right: wide * 0.86, top: high - (n < 8 ? 341 : 271) });
   const nothing = { root: { visible: true } };
   const stage = Object.defineProperties(Object.create(Stage.prototype), Object.getOwnPropertyDescriptors({
-    now: 'lobby', covers: true, measured: 0, bright: 1, cut: true, size: 0, spark: 0, mouse: { x: 0.5, y: 0.5 }, self: undefined, afloat: false, room: { left: 0, right: wide, bottom: high, under: false },
+    now: 'lobby', covers: true, measured: 0, wide: 0, bright: 1, cut: true, size: 0, spark: 0, mouse: { x: 0.5, y: 0.5 }, self: undefined, afloat: false, room: { left: 0, right: wide, bottom: high, under: false },
     // What the camp makes of the host's choices (camp.test.ts): nothing here.
     rules: {}, bots: 0, aides: [], omens: new Map(), turn: 0, air2: { red: 0, mist: 1, moon: 1, warm: 1, stone: 1, tint: new THREE.Color('#ffffff') }, sky: { material: { uniforms: { red: {} } } },
     camera: new THREE.PerspectiveCamera(), probe: new THREE.PerspectiveCamera(), part: new THREE.Vector4(1, 1, 0, 0),

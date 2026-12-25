@@ -265,6 +265,8 @@ class Quality {
   readonly now: Settings = { ...LEVELS.high };
   /** Counts up whenever something in `now` changed. */
   version = 0;
+  /** Counts up whenever somebody chose something here. */
+  chosen = 0;
   private level: Level = ULTRA ? 'ultra' : LEVEL;
   /** What this page draws by: the choice, but for one that waits for the next page. */
   private drawn: Choice = kept.choice;
@@ -472,6 +474,7 @@ class Quality {
   /** For the menu. A choice counts at once as far as it can, and fully after the page is loaded again (see `pending`). */
   get choice(): Choice { return kept.choice; }
   choose(choice: Choice | 'calm' | 'rough'): void {
+    this.chosen++;
     if (choice === 'calm' || choice === 'rough') return this.calming(choice === 'calm');
     if (choice === 'auto') Object.assign(kept, { level: guess(), best: undefined, raised: false });
     kept.choice = choice;
@@ -496,6 +499,8 @@ class Quality {
   }
   /** The choice also needs other shaders than this page has. Load it again when nobody is playing. */
   get pending(): boolean { return !PHONE && (PLAIN !== (this.level === 'low') || this.swap); }
+  /** Straight to the screen, without post.ts. View.redress makes it so while the page runs. */
+  get bare(): boolean { return PHONE || this.level === 'low'; }
   get about() { return { level: this.level, step: this.step, less: this.rungs[this.step].less, even: !!this.rungs[this.step].even, rate: Math.round(this.hz / this.rungs[this.step].turns), plain: PLAIN, card: kept.card, speed: kept.speed, ...this.now }; }
 }
 export const quality = new Quality();

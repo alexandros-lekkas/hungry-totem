@@ -37,7 +37,7 @@ import { Stare } from './stare';
 import { Regard, Tempter } from './tempter';
 import { Fit } from './fit';
 import { LIFT } from './lift';
-import { quality } from './quality';
+import { PHONE, ULTRA, quality } from './quality';
 import { SMOOTHED, onScreen } from './smooth';
 import { settings } from '../settings';
 import { HOLE, VEIL } from './skin';
@@ -178,6 +178,12 @@ export class View {
   /** Where you look from: camera.ts. */
   readonly eye = new Eye(this.camera);
   private post?: Post;
+  /** The same, also while the picture goes straight to the screen. */
+  private passes?: Post;
+  /** The settings board is open. */
+  tuning = false;
+  /** A real match, no chapter of How to play. Low has no drifting mist, and nobody clears the air by a click while hunted: that comes with the next match (begin). */
+  hunted = false;
   /** Slow computers get less to draw instead of fewer frames. */
   private fit: Fit;
   private busy = 0;
@@ -235,7 +241,7 @@ export class View {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = EXPOSURE;
     this.renderer.info.autoReset = false;
-    if (!PLAIN) this.post = new (LIFT.post ?? Post)(this.renderer);
+    if (!PLAIN) this.post = this.passes = new (LIFT.post ?? Post)(this.renderer);
     this.scene.fog = this.fog;
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.setScalar(PLAIN ? 1024 : 2048);
@@ -298,6 +304,48 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Low goes straight to the screen, everything else through post.ts. Somebody chose the other way: its shaders are made off to the
+   * side, and the picture goes on as it was until they are there. `ahead`: make them already, somebody may choose it soon. A page with
+   * Ultra never changes over, it is loaded again.
+   * Call it right before drawing: a new size wipes the screen.
+   */
+  redress(scene: THREE.Scene = this.scene, camera: THREE.PerspectiveCamera = this.camera, ahead = false): void {
+    if (this.hunted) return;
+    const right = quality.bare === !this.post;
+    if (right && (!ahead || PHONE || ULTRA)) return;
+    const bare = right !== quality.bare;
+    if (this.other?.bare !== bare || this.other.scene !== scene) this.make(bare, scene, camera);
+    if (right || !this.other!.ready) return;
+    this.dress(this.dressFor(bare));
+    // What it was until now is there as well.
+    this.other = { bare: !bare, scene, ready: true };
+  }
+  /** The way of drawing that is not in use, and whether its shaders are there for this scene. */
+  private other?: { bare: boolean; scene: THREE.Scene; ready: boolean };
+  private make(bare: boolean, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    const mine = { bare, scene, ready: false };
+    this.other = mine;
+    const post = this.dressFor(bare);
+    void Promise.all([warm(this.renderer, scene, camera, post?.scene, () => mine === this.other), post?.compile(), post && this.effects.dots.warm(this.renderer, camera)])
+      .catch(() => undefined).then(() => (mine.ready = true));
+  }
+  private dressFor(bare: boolean): Post | undefined {
+    if (bare) return undefined;
+    if (!this.passes) {
+      this.passes = new (LIFT.post ?? Post)(this.renderer);
+      if (this.built) this.passes.build();
+    }
+    return this.passes;
+  }
+  private dress(post?: Post): void {
+    if (post === this.post) return;
+    this.post = this.fit.post = post;
+    this.drawn = false;
+    this.effects.dots.fades(null, null, this.camera);
+    this.resize();
+  }
+
   private raising?: Promise<boolean>;
   /** The island that stands in island.ts now, while nobody has a match on it yet. */
   async ahead(): Promise<void> {
@@ -330,7 +378,7 @@ export class View {
     yield;
     yield* this.creatures.raise(this.land.root, shapeOf);
     yield;
-    this.post?.build();
+    this.passes?.build();
   }
 
   /** Builds the island a few milliseconds at a time, so the page never freezes. False when another island took its place meanwhile. */
@@ -372,6 +420,9 @@ export class View {
   async begin(world: World, me: number, told: (share: number) => void = () => undefined, most = SMOOTH): Promise<void> {
     await thingsReady;
     quality.between();
+    // Nobody sees anything yet, and all shaders are still to come.
+    this.other = undefined;
+    this.dress(this.dressFor(quality.bare));
     if (!(await this.buildLand())) return;
     told(0.45);
     this.worn.note(this.scene);
@@ -704,6 +755,7 @@ export class View {
 
   /** Draws the picture, and what light does to the air in it. */
   private finish(world: World, me: number, dt: number, time: number): void {
+    if (!this.still && !this.fit.size) this.redress(this.scene, this.camera, this.tuning);
     const { renderer, scene, camera, post } = this;
     camera.updateMatrixWorld();
     const mine = world.players[me];

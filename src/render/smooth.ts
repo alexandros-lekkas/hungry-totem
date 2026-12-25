@@ -23,8 +23,8 @@ const OWN = wipes(card());
 export const SMOOTHED = PLAIN && !OWN;
 
 let buffer: THREE.WebGLRenderTarget | undefined;
-/** Draws a whole picture onto the screen, where post.ts has no part in it. */
-export function onScreen(renderer: THREE.WebGLRenderer, draw: () => void, own = OWN): void {
+/** Draws a whole picture onto the screen, where post.ts has no part in it. A page that was loaded for post.ts has no smoothed screen either. */
+export function onScreen(renderer: THREE.WebGLRenderer, draw: () => void, own = !SMOOTHED): void {
   if (!own) return draw();
   if (!buffer) {
     // The format is named, or three.js smooths in one and copies into another, which leaves it black.
