@@ -130,6 +130,8 @@ const playing = (v: Vault, now: number) => !!v.lit && now < v.lit + BEAT * (v.an
 
 /** The slides give themselves away later than the drums: by then one person alone could have run round three times. */
 const HELP_SLIDES = 75;
+/** Before that they show how they work: the crank winds itself, one pull a second, and so the plates come out. The answer is as far off again. */
+const PULLS = 5;
 /** The plates stand out of the board while the lamp burns. In the dark they are sunk, and there is nothing to push. */
 export const out = (v: Vault, now: number) => v.open || v.helps || now < v.lit!;
 /** Found already: it stays in, and pushing it again does nothing. */
@@ -350,6 +352,9 @@ export class Vaults {
   private by: number[] = [];
   private smashed: number[] = [];
   private called: number[] = [];
+  /** Slides only: how long it had been tried when the lamp began to wind itself, 0: not yet. And when that was, with the pulls since. */
+  private shown: number[] = [];
+  private self: [since: number, pulls: number][] = [];
 
   /** For each lock: how long each plate has been let go, and which note of the box was heard last. */
   private left: number[][] = [];
@@ -398,11 +403,11 @@ export class Vaults {
       if (v.down && LOCKS[i]) this.weigh(v, i, dt);
       if (LOCKS[i]?.kind === 'bells') this.tune(v, i);
       const l = LOCKS[i];
-      // The plates give no answer in the dark, so standing before them is trying as well.
-      if (l?.kind === 'slides' && !this.begun[i] && world.players.some((p) => isPerson(p) && p.status === 'up' && dist(p, l) < l.r && atWorks(p))) this.begun[i] = 1;
+      // The plates give no answer in the dark, so being there is trying as well. Not for somebody who hides: the crank would give them away.
+      if (l?.kind === 'slides' && !this.begun[i] && world.players.some((p) => isPerson(p) && p.status === 'up' && p.hiding < 0 && dist(p, l) < l.r && inHouse(l, p))) this.begun[i] = 1;
       if (!shut(v) || v.helps || !this.begun[i]) return;
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
-      if (this.tried[i] > (l.kind === 'slides' ? HELP_SLIDES : HELP)) v.helps = true;
+      if (l.kind === 'slides' ? this.show(v, l, i) : this.tried[i] > HELP) v.helps = true;
     });
   }
 
@@ -472,6 +477,35 @@ export class Vaults {
       v.dead = world.time;
       this.game.sound('clang', bellAt(l, bell));
     }
+  }
+
+  /** The slides help in two steps. True when it is time for the answer. */
+  private show(v: Vault, l: Lock, i: number): boolean {
+    const { time } = this.world;
+    const [tried, pushed] = [this.tried[i] ?? 0, v.push![1] > 0];
+    // Whoever has pushed a plate knows what the lamp is for. While it burns nobody would notice that it was not a friend.
+    if (tried > HELP_SLIDES && !this.shown[i] && !pushed && time > v.lit! && this.near(l)) {
+      this.shown[i] = tried;
+      this.self[i] = [time, 1];
+      // The lamp is no step of theirs.
+      if (!v.lit) this.far[i] = (this.far[i] ?? 0) + 1;
+      this.wind(v, l);
+    } else if (this.shown[i] && this.self[i][1] < PULLS && time >= this.self[i][0] + this.self[i][1]) {
+      this.self[i][1]++;
+      this.wind(v, l);
+    }
+    return tried > (this.shown[i] ? this.shown[i] + HELP_SLIDES : pushed ? HELP_SLIDES : 2 * HELP_SLIDES);
+  }
+  /** Somebody in there who is not hiding. */
+  private near(l: Lock): boolean {
+    return this.world.players.some((p) => p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && dist(p, l) < l.r && inHouse(l, p));
+  }
+  /** One pull at the crank. */
+  private wind(v: Vault, l: Lock): void {
+    const { world } = this;
+    if (v.lit! < world.time) this.game.sound('newslide', worksAt(l));
+    v.lit = Math.min(world.time + WOUND, Math.max(v.lit!, world.time + 1) + 1 + WIND_UP);
+    this.game.sound('drum', projectorAt(l));
   }
 
   /** E pressed. True when it did something. */
@@ -588,9 +622,7 @@ export class Vaults {
       this.begun[t.vault] = 1;
       // Told once a second is enough: it burns on for longer than that.
       if (world.time > v.dead! && Math.floor(before - 0.35 + dt) > Math.floor(before - 0.35)) {
-        if (v.lit! < world.time) this.game.sound('newslide', worksAt(LOCKS[t.vault]));
-        v.lit = Math.min(world.time + WOUND, Math.max(v.lit!, world.time + 1) + 1 + WIND_UP);
-        this.game.sound('drum', projectorAt(LOCKS[t.vault]));
+        this.wind(v, LOCKS[t.vault]);
       }
       return true;
     }
