@@ -206,6 +206,8 @@ const STEPS = [[0, 0], ...[0.4, 0.75, 1.1, 1.5, 2].flatMap((r) => Array.from({ l
 /** Where each sign was drawn, so it glides when it has to make room and fades when there is none. */
 const drawn = new Map<string, { step: number; dx: number; dy: number; alpha: number; seen: number }>();
 let turnNo = 0;
+/** How plainly each friend is drawn. */
+const strength = new Map<number, number>();
 
 /** The big map without anything that moves. */
 let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; taken: Box[]; spots: Map<string, Box> } | undefined;
@@ -338,6 +340,7 @@ export function drawMap(
     if (must || !far) signs.push({ id, name, x, y, size: s, must });
   };
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
+  // Somebody who calls for help is where the sign is: it does not step aside.
   for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
   if (!big) spot('boat', 'boat', BOAT, goal, true);
   // Under the dome somebody turns the crank: his guests see him, and he sees where it is done.
@@ -359,12 +362,6 @@ export function drawMap(
     if (told && told !== DOCK) spot(told.name, told.name, told, art, true);
     // Where you stand is written under the map already.
     PLACES.filter((p) => p !== DOCK && p !== told && dist(p, me) > 12).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, small || world.bloodMoon ? 3 : 5).forEach((p) => spot(p.name, p.name, p, art));
-  }
-  for (const q of friends) {
-    // Who robbed the boat is not for the map to tell (taken.ts).
-    const part = covert.has(q.carry) ? undefined : world.items[q.carry];
-    if (q.status === 'up') spot(`p${q.id}`, part && isPart(part) ? part.kind : 'friend', q, part && isPart(part) ? goal : big ? 19 : small ? 14 : 18);
-    else if (q.status === 'ghost' && me.status === 'ghost') spot(`p${q.id}`, 'ghost', q, big ? 20 : small ? 15 : 18);
   }
 
   const pulse = calm ? 0.5 : (time * 0.9) % 1;
@@ -414,7 +411,7 @@ export function drawMap(
     const room = sign.name === 'fallen' ? 0.74 : sign.must ? 0.56 : 0.64;
     const box = (step: number): Box => ({ x: sign.x + STEPS[step][0] * sign.size, y: sign.y + STEPS[step][1] * sign.size, w: sign.size * room, h: sign.size * room });
     const free = (step: number) => { const b = box(step); return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => clash(o, b)); };
-    let step = free(0) ? 0 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
+    let step = sign.name === 'fallen' || free(0) ? 0 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
     if (step < 0 && sign.must) step = now.step;
     if (step >= 0) {
       now.step = step;
@@ -453,4 +450,26 @@ export function drawMap(
   c.fillStyle = '#fffaf0';
   c.fill();
   c.restore();
+
+  // Friends lie on top of everything, my arrow too, and never make room: a pin that steps aside is a friend in the wrong place.
+  for (const q of friends) {
+    const ghost = q.status === 'ghost';
+    if (ghost ? me.status !== 'ghost' : q.status !== 'up') { strength.delete(q.id); continue; }
+    // Who robbed the boat is not for the map to tell (taken.ts).
+    const part = covert.has(q.carry) ? undefined : world.items[q.carry];
+    const holds = part && isPart(part);
+    const s = ghost ? (big ? 20 : small ? 15 : 18) : holds ? goal : big ? 19 : small ? 14 : 18;
+    // The boat lies near the edge of the sheet, so on the big map only the rim itself counts as outside.
+    const { x, y, far } = at(q, big ? 8 : s * 0.5 + (small ? 3 : 6));
+    // Too far away it goes out at the rim, quickly.
+    const alpha = clamp((strength.get(q.id) ?? (far ? 0 : 1)) + (far ? -0.34 : 0.2), 0, 1);
+    strength.set(q.id, alpha);
+    if (!alpha) continue;
+    c.globalAlpha = alpha;
+    // Close to me it is smaller, so that the tip of my arrow still shows.
+    const image = signAt(ghost ? 'ghost' : holds ? part.kind : 'friend', s, px);
+    const wide = s * (0.68 + 0.32 * clamp(Math.hypot(x - mine.x, y - mine.y) / 12, 0, 1));
+    if (image) c.drawImage(image, x - wide / 2, y - wide / 2, wide, wide);
+    c.globalAlpha = 1;
+  }
 }
