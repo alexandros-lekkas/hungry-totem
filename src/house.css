@@ -83,18 +83,9 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #lobby #tonight[hidden] { display: none; }
 #tonight i { display: flex; align-items: center; gap: 4px; font-style: normal; }
 #tonight i[data-name=Small] .sheeted { scale: 1.3; }
-#tonight b { font-weight: 400; }
 #tonight:not(.changes) { cursor: default; filter: none; }
-/* A guest may touch each of them and is told. */
-#tonight:not(.changes) i:not(.sheeted) { padding: 3px 7px; border-radius: 10px 8px 11px 8px; background: #0b070573; }
-#tonight:not(.changes) i:not(.sheeted) { transition: translate 0.1s; }
-#tonight:not(.changes) i:not(.sheeted):hover { background: #b98a4d; translate: 0 -3px; }
 #lobby #tonight:not(.changes) { --icon: 46px; }
-#lobby #tonight.full:not(.changes) { --icon: 36px; gap: 5px; }
-#lobby #tonight.full:not(.changes) i:not(.sheeted) { padding: 3px 5px; }
-/* More than two. */
-#lobby #tonight.full { --icon: 36px; gap: 9px; width: var(--w); }
-@media (max-aspect-ratio: 11/10), (max-height: 560px) { #lobby #tonight.full.full { --icon: 30px; gap: 7px; } }
+#lobby #tonight#tonight:has(> i:nth-child(4)) { --icon: 32px; gap: 9px; }
 #tonight.changes::after { content: ''; flex: none; width: 10px; height: 10px; margin-left: 4px; border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; }
 
 @media (max-aspect-ratio: 11/10) {
@@ -126,7 +117,6 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   #lobby #invite { --h: 56px; }
   #lobby .row { gap: 6px; }
   #lobby #tonight:not(.changes) { --icon: 40px; gap: 6px; }
-  #lobby #tonight.full.full:not(.changes) { --icon: 32px; gap: 4px; }
   #lobby .row .btn.round { width: 56px; height: 56px; --icon: 27px; }
 }
 /* The narrowest phones. */

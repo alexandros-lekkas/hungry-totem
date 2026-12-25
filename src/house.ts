@@ -7,6 +7,7 @@ import './house.css';
 import { act, houseSign, type HouseSign } from './acts';
 import type { Night } from './deck';
 import { COMPUTER, type Lobby } from './net/lobby';
+import { NIGHT, type Words } from './nightwords';
 import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
 import { facePicture, fit } from './screens';
 import { says, telling } from './told';
@@ -17,21 +18,6 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', htm
 
 const tells = <T extends HTMLElement>(thing: T, name: string, what: string): T => (says(thing, `${name}|${what}`), thing);
 
-/** What it looks like, what it is called, and what it does, in at most eight words. */
-type Words = [look: string, name: string, tell: string];
-const NIGHT: Record<string, Words> = {
-  plain: [houseSign('moon'), 'Quiet', 'Nothing extra. Just the boat and the killer.'],
-  boar: [houseSign('boar'), 'Boar', 'A boar sleeps near a part. Tiptoe.'],
-  crate: [houseSign('crate'), 'Crate', 'A plane drops food. It gives hearts.'],
-  drums: [houseSign('drums'), 'Drums', 'One part is locked in. Match the signs.'],
-  slides: [houseSign('slide'), 'Slides', 'One part is locked in. Easier with two.'],
-  mill: [houseSign('mill'), 'Mill', 'One part is locked in. Opens for two.'],
-  bells: [houseSign('bell'), 'Bells', 'One part is locked in. Listen, then ring.'],
-  heads: [houseSign('head'), 'Moon', 'One part is locked in. Lead the light.'],
-  // Its sign is a file of its own: the sheet is full.
-  balloon: ['<i class="sheeted house balloon"></i>', 'Balloon', 'A second way out, for one or two.'],
-  [CHAOS]: [houseSign('bang'), 'Chaos', 'The totem laughs, then something happens to everybody.'],
-};
 const SURPRISE: Words = [houseSign('dice'), 'Surprise', 'You never know what the night brings.'];
 const lookOf = (night?: Night): Words => (night === undefined ? SURPRISE : NIGHT[night] ?? [SURPRISE[0], night, SURPRISE[2]]);
 const NORMAL: Words = [act('lantern')!, 'Normal', 'Mend the boat. One of you hunts.'];
@@ -306,12 +292,11 @@ export class HouseBoard {
     if (rules.gentle) all.push(GENTLE);
     if (rules.bots !== undefined && lobby) {
       const n = seatsFor(rules, lobby.who.length, this.usual) - lobby.who.length;
-      all.push([`${houseSign('bot')}<b>${n}</b>`, 'Bots', n ? BOTS : 'No computer players come along.']);
+      all.push([houseSign('bot'), 'Bots', n ? `${n} computer player${n > 1 ? 's come' : ' comes'} along.` : 'No computer players come along.']);
     }
     if (!all.length && mine) all.push(NORMAL);
     small.hidden = !all.length;
     small.classList.toggle('changes', mine);
-    small.classList.toggle('full', all.length > 2);
     small.ariaLabel = `${mine ? 'Change the match: ' : ''}${all.map(([, name]) => name).join(', ')}`;
     if (all.length) tells(small, all[0][1], all[0][2]);
     small.replaceChildren(...all.map(([look, name, tell]) => { const i = tells(make('i', '', look), name, tell); i.dataset.name = name; return i; }), ...(all.length === 1 ? [Object.assign(make('span'), { textContent: all[0][1] })] : []));

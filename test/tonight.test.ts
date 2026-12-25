@@ -1,4 +1,4 @@
-/** What is different tonight: the photo on the card, the row on the open map, and the padlock over the house. */
+/** What is different tonight: the plank on the card and on the open map, the row on the open map, and the padlock over the house. */
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Box, madeUpPage } from './page';
 import { people } from './play';
@@ -11,9 +11,8 @@ vi.mock('../src/hud-icons', async (real) => ({ ...(await real<object>()), fetchI
 vi.mock('../src/hud-map', async (real) => ({ ...(await real<object>()), drawMap: () => undefined, paintIsland: () => ({ next: () => ({ done: true, value: {} }) }) }));
 
 const { Hud } = await import('../src/hud');
-const node = 'node:fs';
-const { existsSync } = (await import(node)) as { existsSync(path: string): boolean };
-const { PHOTOS, photoOf } = await import('../src/tonight');
+const { tonightStrip } = await import('../src/tonight');
+const { NIGHT } = await import('../src/nightwords');
 const { NIGHTS, card } = await import('../src/deck');
 const { Game, IN_BOAT, isPart } = await import('../src/sim/game');
 const land = await import('../src/sim/island');
@@ -23,22 +22,37 @@ beforeAll(() => physicsReady);
 
 const island = (n: (typeof NIGHTS)[number]) => (card(n).house ? withLock(3, card(n).house) : 3);
 
-it('every special night of the deck has its photo, and a plain one has none', () => {
+it('every special night of the deck has its sign, its name and one short line; a plain one and a lesson have nothing', () => {
   for (const n of NIGHTS) {
-    const photo = photoOf({ map: island(n), twist: card(n).twist && ({ name: card(n).twist } as never), lesson: undefined });
-    expect(photo, n).toBe(PHOTOS.includes(n) ? n : undefined);
-    // Also one that only a host asks for.
     const about = card(n);
-    if (about.on || about.host) expect(!!photo, n).toBe(n !== 'plain');
-    if (photo) expect(existsSync(`public/art/tonight-${photo}.webp`), photo).toBe(true);
+    if (!about.on && !('host' in about)) continue;
+    const strip = tonightStrip({ map: island(n), twist: about.twist && ({ name: about.twist } as never), lesson: undefined });
+    if (n === 'plain') { expect(strip).toBe(''); continue; }
+    const [look, name, tell] = NIGHT[n];
+    expect(strip, n).toContain(`${look}<b>${name}</b><span>${tell}</span>`);
+    expect(name.split(' ').length, n).toBe(1);
+    expect(tell.split(' ').length, n).toBeLessThanOrEqual(6);
   }
-  expect(photoOf({ map: island('drums'), twist: undefined, lesson: {} as never })).toBeUndefined();
+  expect(tonightStrip({ map: island('drums'), twist: undefined, lesson: {} as never })).toBe('');
 });
 
-it('the photo is the same whoever is the killer', () => {
-  const seen = new Set<string | undefined>();
-  for (let seed = 1; seed < 9; seed++) seen.add(photoOf(new Game(people(5), seed, withLock(3, 'slides')).world));
-  expect([...seen]).toEqual(['slides']);
+it('it is the same whoever is the killer', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed < 9; seed++) seen.add(tonightStrip(new Game(people(5), seed, withLock(3, 'slides')).world));
+  expect(seen.size).toBe(1);
+  expect([...seen][0]).toContain('Slides');
+});
+
+it('the open map has the same plank, and a plain night has none there', () => {
+  for (const [map, says] of [[withLock(3, 'slides'), 'Slides'], [3, '']] as const) {
+    const { world } = new Game(people(5), 7, map);
+    Object.assign(world, { phase: 'play', killerWait: 0, time: 100 });
+    const hud = new Hud();
+    hud.begin(world.players[0], world.killerLook);
+    for (let t = 50; t < 58; t += 0.1) hud.update(world, 0, t, 0.1, true, true);
+    if (says) expect(at('night-row').innerHTML).toContain(`<b>${says}</b>`);
+    else expect(at('night-row').innerHTML || '').toBe('');
+  }
 });
 
 it.each([2, 8])('with %i people the row has a tick for what is in the boat', (n) => {

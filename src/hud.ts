@@ -34,6 +34,7 @@ import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/
 import { RAM, gunOf } from './sim/musket';
 import { HOLDS, perchOf, wear } from './sim/trees';
 import { omens } from './omen';
+import { tonightStrip } from './tonight';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -42,7 +43,7 @@ const LAYOUT = `
   <svg id="from" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>
   <div id="marks"></div>
   <div id="cross"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle id="turn" cx="32" cy="32" r="28" pathLength="1"/></svg><span></span></div>
-  <div id="corner"><div id="ways"><i>${mapSign('boat')}</i><div id="goal"></div><b id="seats"></b></div><div id="air"></div><div id="crew"></div></div>
+  <div id="corner"><div id="ways"><i>${mapSign('boat')}</i><div id="goal"></div><b id="seats"></b></div><div id="air"></div><div id="night-row"></div><div id="crew"></div></div>
   <div id="chart"><canvas class="shade"></canvas><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
@@ -544,6 +545,8 @@ export class Hud {
     const crew = world.players.filter((q) => q.role !== 'killer').length;
     this.set('seats', out ? SEAT.repeat(crew) : '');
     $('seats').classList.toggle('two', crew > 4);
+    // The balloon has its own row.
+    this.set('night-row', out ? '' : tonightStrip(world));
     const [, needs] = out ? wakesAt(world.items) : [0, 0];
     const fitted = parts.filter((i) => i.holder === IN_BOAT).slice(0, needs);
     const tick = `<b>${icon('tick')}</b>`;

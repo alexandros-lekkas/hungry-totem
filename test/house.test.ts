@@ -6,7 +6,8 @@ import { CHAOS, cleanRules, islandFor, keepRules, keptRules, nightsToChoose, sea
 import { MAX_PLAYERS } from '../src/sim/game';
 import { lockOf, sizeFor } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import board from '../src/house.ts?raw';
+import house from '../src/house.ts?raw';
+import words from '../src/nightwords.ts?raw';
 import { Browser, FakeNet, run } from './fakenet';
 import { sameLuck } from './play';
 
@@ -61,12 +62,13 @@ describe('whatever comes from a browser\'s memory or from another page', () => {
   });
 });
 
+const board = words + house;
 it('explains every sign of the board in at most eight words, and every night there is to choose', () => {
   // [picture, 'Name', 'What it does.'] in one place, tell: in the other.
   const said = [...board.matchAll(/'((?:[A-Z][^'|]*[.] ?))'/g)].map((m) => m[1]);
   expect(said.length).toBeGreaterThan(14);
   for (const line of said) expect(line.trim().split(/\s+/).length, line).toBeLessThanOrEqual(8);
-  const nights = board.slice(board.indexOf('const NIGHT:'), board.indexOf('const SURPRISE'));
+  const nights = board.slice(board.indexOf('const NIGHT:'), board.indexOf('};'));
   for (const night of nightsToChoose()) expect(nights).toMatch(new RegExp(`^  ${(night as string) === CHAOS ? '\\[CHAOS\\]' : night}: \\[`, 'm'));
 });
 

@@ -1,18 +1,32 @@
-/* Pinned on the card: a photo of what is different tonight. */
-#pinned { position: absolute; left: max(28px, env(safe-area-inset-left)); top: max(26px, env(safe-area-inset-top)); width: clamp(150px, 27vh, 260px); margin: 0; padding: 0.55em 0.55em 0.1em; rotate: 4deg; background: #f1e6cc; color: var(--ui-ink); box-shadow: 0 8px 24px #000b; text-align: center; font: 400 clamp(22px, 3.6vh, 32px) / 1.25 var(--ui-hand); }
-#pinned img { display: block; width: 100%; height: auto; }
-#pinned > i { position: absolute; right: -9%; top: -8%; width: 30%; aspect-ratio: 1; rotate: -4deg; filter: drop-shadow(0 2px 4px #0008); }
-#pinned > i > * { display: block; width: 100%; height: 100%; }
+/* What is different tonight: one small plank with a sign and a name. */
+.tonight { --icon: 44px; position: relative; display: inline-flex; align-items: center; gap: 10px; width: max-content; padding: 8px 24px 10px 14px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 17px 22px; color: var(--ui-paper); font: 400 28px / 1 var(--ui-hand); text-shadow: 0 1px 1px #0b0705; pointer-events: auto; outline: none; -webkit-tap-highlight-color: transparent; }
+.tonight > .sheeted { flex: none; width: var(--icon); height: var(--icon); }
+.tonight > b { font-weight: 400; }
+.tonight:focus-visible > b { text-decoration: underline 2px; text-underline-offset: 4px; }
+/* What it means. It moves nothing. */
+.tonight > span { position: absolute; z-index: 2; left: 50%; top: calc(100% + 2px); translate: -50% 0; width: max-content; padding: 5px 14px 6px; border-radius: 10px; background: #0c1219e8; font: 600 17px / 1.25 Cabin, system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.tonight:is(:hover, :focus) > span { opacity: 1; }
+#pinned { position: absolute; left: max(24px, env(safe-area-inset-left)); top: max(22px, env(safe-area-inset-top)); }
+#pinned .tonight > span { left: 0; translate: none; }
+#card.paged .tonight { --icon: 30px; gap: 8px; padding: 6px 18px 8px 11px; font-size: 22px; }
+/* With pages before the match it stands under the ways out. */
+#card.paged > #pinned { display: none; }
 /* The names of who is there have the left of a phone. */
 @media (max-aspect-ratio: 11/10), (max-height: 520px) {
-  #pinned { left: auto; right: max(18px, env(safe-area-inset-right)); width: 124px; font-size: 20px; }
-  #pinned > i { left: -9%; right: auto; }
+  .tonight { --icon: 34px; gap: 8px; padding: 6px 18px 8px 11px; font-size: 22px; }
+  .tonight > span { max-width: calc(100vw - 24px); box-sizing: border-box; font-size: 15px; }
+  #pinned { left: auto; right: max(14px, env(safe-area-inset-right)); }
+  #pinned .tonight > span { left: auto; right: 0; }
   #card:has(#pinned) #here { right: 164px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #pinned { animation: pinned 0.35s 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
-  @keyframes pinned { from { opacity: 0; transform: translateY(-30px) rotate(-9deg); } }
-}
+/* On the open map: a row like those of the ways out. */
+#night-row { display: none; }
+.mapped #night-row:not(:empty) { display: block; margin: 0 0 4px -12px; }
+.mapped.chased #night-row { visibility: hidden; }
+#night-row .tonight { --icon: 40px; gap: 9px; padding: 7px 22px 9px 14px; font-size: 25px; }
+#night-row .tonight > span { left: 0; translate: none; }
+.fingers .mapped #night-row { margin-left: -6px; }
+.fingers #night-row .tonight { --icon: 30px; gap: 6px; padding: 5px 14px 6px 9px; font-size: 20px; }
 
 /* The open map: the parts become the row of a way out. Its sign, and what it still needs. */
 #ways { display: contents; }
