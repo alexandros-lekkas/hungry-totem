@@ -416,12 +416,12 @@ const PREY: Record<Mood, string[]> = {
 /** Hitting a chain, and pulling at a stuck propeller. */
 const CLANG = ['Louder. I don\'t think he heard.', 'That lock is older than Dave. So is his hand.', 'Ding dong. Dinner.', 'You knock very politely.', 'That\'s the dinner bell, you know.', 'Hit it again. I felt that in my teeth.'];
 const PULL = ['Pull. Think of home.', 'Pull harder. It\'s only rust and Dave.', 'Two people would be quicker. Have you got two people?', 'It moved. Or your back did.', 'Dave pulled on that for a day. Then something pulled Dave.', 'Lift with the legs. While you have them.'];
-/** It takes pity on a lost group, but only halfway: true, never plain. */
+/** It takes pity on a lost group, but only halfway: true, never plain. Each points to something one can see or hear there. */
 export const RIDDLE: Record<string, string> = {
-  'Old Dock': 'Where you wanted to leave from.', Campfire: 'Where everyone sits the first night.', Lighthouse: 'Under the big light.', 'Fishing Village': 'Where the table is laid.',
-  Circus: 'Where nobody claps.', 'Old Hotel': 'Four hundred beds. No guests.', 'Radio Tower': 'Where they called for help.', Observatory: 'Under the dome, with the stars.', 'Cargo Ship': 'In a ship that comes in two halves.', Ruins: 'Among my old fans.', 'Palm Grove': 'Where dinner falls on your head.',
-  Hospital: 'Where nobody got better.', Volcano: 'Where the ground is still cooking.', Swamp: 'Somewhere it squelches.', 'Beach Club': 'Where happy hour was.', 'Giant Totem': 'Under my big chin.',
-  Shipwreck: 'On the last tour\'s boat.', Campground: 'Where one guest never checked out.', Temple: 'Near the altar.', Chapel: 'Somewhere with pews.', Waterfall: 'Somewhere wet and loud.',
+  'Old Dock': 'Where you wanted to leave from.', Campfire: 'Around the big fire.', Lighthouse: 'Under the big light.', 'Fishing Village': 'Where huts smell of fish.',
+  Circus: 'In the big silent tent.', 'Old Hotel': 'Rooms free. No guests.', 'Radio Tower': 'Under the mast that crackles.', Observatory: 'Under the dome, with the stars.', 'Cargo Ship': 'In the iron ship with the horn.', Ruins: 'Among my broken walls.', 'Palm Grove': 'Under the palms. Duck.',
+  Hospital: 'Where nobody got better.', Volcano: 'Where the ground is still cooking.', Swamp: 'Somewhere it squelches.', 'Beach Club': 'At the bar by the beach.', 'Giant Totem': 'Under my big chin.',
+  Shipwreck: 'In the creaking wooden ship.', Campground: 'Between the little tents.', Temple: 'Torches. And my altar.', Chapel: 'Somewhere with pews.', Waterfall: 'Where the water roars down.',
   'locked house': 'In the house I locked.',
 };
 /** Where a part lies, in words. The locked house stands on no list of places, and the nearest one that does is a walk away from it. */
@@ -1447,7 +1447,8 @@ export class Story {
   private tempt(w: World): void {
     if (w.time < this.temptAt) return;
     const p = w.players.find((q) => q.role === 'traitor');
-    if (!p || p.status !== 'up' || w.sailing > 0) return;
+    // It does not talk into its own words: the line would be lost.
+    if (!p || p.status !== 'up' || w.sailing > 0 || w.time < this.quiet[p.id] + SILENCE) return;
     if (p.caught) {
       this.temptAt = w.time + 90;
       return this.say(p.id, TEMPT_KNOWN, 3);

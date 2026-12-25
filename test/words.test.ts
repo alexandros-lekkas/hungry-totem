@@ -47,7 +47,7 @@ it('never tells a finger to hold a key in the tutorial', () => {
 });
 
 it('keeps every line of the totem under 76 letters, with the longest names there are', () => {
-  const longest: Record<string, string> = { name: 'Bartholomeus12', place: 'Fishing Village', part: 'propeller', n: 'three', riddle: 'Where one guest never checked out.' };
+  const longest: Record<string, string> = { name: 'Bartholomeus12', place: 'Fishing Village', part: 'propeller', n: 'three', riddle: 'Where the ground is still cooking.' };
   const lines = [...source('src/story.ts').split('// --- The end ---')[0].matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, '\'')).filter((l) => l.includes('{'));
   expect(lines.length).toBeGreaterThan(100);
   for (const line of lines) {

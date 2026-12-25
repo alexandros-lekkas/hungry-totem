@@ -295,7 +295,7 @@ export interface Seat {
 /** A part counts as found from this near, in clear sight. The same as in `diary.ts`. */
 const FIND = 12;
 /** So long without finding a new part, and the totem gives them all a riddle about one. So much later, the name of the place. */
-const HELP_RIDDLE = 75, HELP_NAME = 45;
+const HELP_RIDDLE = 35, HELP_NAME = 30;
 
 /** Below the lowest ground around it. Not over the edge of a cliff, where it falls down the front. */
 const buried = (i: Vec2 & { y: number }) => i.y < Math.min(...[[0, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([x, z]) => landHeight(i.x + x, i.z + z))) - 0.25 && landHeight(i.x, i.z) > -0.3;
