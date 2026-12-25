@@ -31,7 +31,9 @@ function rig(key: string) {
   bones[2].position.y = 1.2;
   bones[1].position.y = 0.8;
   const hair = new Hair(key, 1);
-  const off = () => bones.slice(LOCK).map((b, n) => b.position.clone().sub(bones[heldBy(LOCK + n)].position));
+  // How far each lock takes something that hangs a forearm's length below the neck.
+  const end = (b: THREE.Bone) => new THREE.Vector3(0, -0.35, 0).applyQuaternion(b.quaternion).add(b.position);
+  const off = () => bones.slice(LOCK).map((b, n) => end(b).sub(end(bones[heldBy(LOCK + n)])));
   return { root, bones, hair, off, far: () => Math.max(...off().map((v) => v.length())) };
 }
 
@@ -69,6 +71,22 @@ describe('hair', () => {
         r.hair.update(r.root, r.bones, 1 / 60, 0, false);
       }
       expect(r.far(), k).toBeLessThan(0.002);
+    }
+  });
+
+  it('keeps its length where it is long, however it is thrown', () => {
+    for (const k of ['5', 'hermit']) {
+      const r = rig(k);
+      const { hinge = 0 } = STYLES[k][0]!;
+      const [from, head] = [new THREE.Vector3(0, 1.2 + hinge, 0), r.bones[2]];
+      const long = from.distanceTo(new THREE.Vector3(0, 0.85, 0));
+      let most = 0;
+      for (let f = 0; f < 400; f++) {
+        r.root.position.set(0.3 * Math.sin(f / 9), 0.3 * Math.abs(Math.sin(f / 7)), f < 300 ? f * 0.1 : 30);
+        r.hair.update(r.root, r.bones, 1 / 60, 0, false);
+        for (const o of r.off().slice(0, 5)) most = Math.max(most, Math.abs(o.add(head.position).add(new THREE.Vector3(0, -0.35, 0)).distanceTo(from) / long - 1));
+      }
+      expect(most, k).toBeLessThan(0.055);
     }
   });
 
