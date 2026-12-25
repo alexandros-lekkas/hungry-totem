@@ -1,0 +1,18 @@
+/** The straw hat's paint has one part for the crown and one for the brim. Triangles between the two drag the weave from one to the other: a torn line round the crown. Here they get the brim's paint. */
+export const HAT = `{ const V5 = window.game().view, done5 = new Set(), say5 = []; let many5 = 0;
+  V5.scene.traverse((o) => { const g = o.geometry; if (!o.isSkinnedMesh || !g?.attributes.uv || !g.index || done5.has(g)) return; done5.add(g);
+    const P = g.attributes.position, U = g.attributes.uv, I = g.index.array, HIGH = 0.5556, top = (i) => U.getY(i) > HIGH, far = (i, j) => Math.hypot(U.getX(i) - U.getX(j), U.getY(i) - U.getY(j));
+    let torn = []; for (let i = 0; i < I.length; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.some(top) && !t.every(top) && Math.max(far(t[0], t[1]), far(t[1], t[2]), far(t[2], t[0])) > 0.4444) torn.push(i); }
+    say5.push([P.count, I.length / 3, torn.length, g.drawRange.count === Infinity ? 0 : g.drawRange.count]); // The coarser versions for far away lie behind the full one: they are mended too, but say nothing about where the paint lies.
+    const full = g.drawRange.count === Infinity ? I.length : g.drawRange.start + g.drawRange.count, sure = torn.filter((i) => i < full); if (sure.length < 60) return;
+    // Where the brim's paint lies, from its own corners: u and v each follow x and z in a straight line.
+    const half = (i) => (U.getX(i) >= 0.5 ? 0.5 : 0), rim = [...new Set(sure.flatMap((i) => [I[i], I[i + 1], I[i + 2]]).filter((i) => !top(i)))], n = rim.length, mean = (f) => rim.reduce((s, i) => s + f(i), 0) / n, x = (i) => P.getX(i), z = (i) => P.getZ(i), mx = mean(x), mz = mean(z), xx = mean((i) => (x(i) - mx) ** 2), zz = mean((i) => (z(i) - mz) ** 2), xz = mean((i) => (x(i) - mx) * (z(i) - mz)), det = xx * zz - xz * xz;
+    const line = (f) => { const m = mean(f), a = mean((i) => (x(i) - mx) * (f(i) - m)), b = mean((i) => (z(i) - mz) * (f(i) - m)), p = (a * zz - b * xz) / det, q = (b * xx - a * xz) / det; return (i) => m + p * (x(i) - mx) + q * (z(i) - mz); }, u0 = line((i) => U.getX(i) - half(i)), u = (i) => u0(i) + half(i), v = line((i) => U.getY(i)), off = Math.max(...rim.map((i) => Math.hypot(u(i) - U.getX(i), v(i) - U.getY(i))));
+    say5.at(-1).push(off); torn = torn.filter((i) => [I[i], I[i + 1], I[i + 2]].every((k) => top(k) || Math.hypot(u(k) - U.getX(k), v(k) - U.getY(k)) < 0.03));
+    if (off > 0.02) { console.log('hat: left alone, off by', off, torn.length); return; }
+    const count = P.count, twin = new Map(), index = new Uint32Array(I); for (const i of torn) for (let k = i; k < i + 3; k++) if (top(I[k])) { if (!twin.has(I[k])) twin.set(I[k], count + twin.size); index[k] = twin.get(I[k]); }
+    const old = [...twin.keys()];
+    for (const [name, a] of Object.entries(g.attributes)) { if (a.isInterleavedBufferAttribute) throw new Error('hat: ' + name + ' is interleaved'); const w = a.itemSize, data = new a.array.constructor((count + old.length) * w); data.set(a.array.subarray(0, count * w)); old.forEach((i, k) => data.set(a.array.subarray(i * w, (i + 1) * w), (count + k) * w)); const b = new a.constructor(data, w, a.normalized); b.gpuType = a.gpuType; if (name === 'uv') old.forEach((i, k) => b.setXY(count + k, u(i), v(i))); g.setAttribute(name, b); }
+    g.setIndex(new g.index.constructor(index, 1)); many5 += torn.length; });
+  window.hat = many5 || say5.filter((x) => x[2] > 60); console.log('hat: triangles mended', many5); }`;
+export const hat = (shot) => ({ ...shot, setup: `async () => { const said = await (${shot.setup})(); ${HAT}\n return { ...(said && typeof said === 'object' ? said : {}), hat: window.hat }; }` });
