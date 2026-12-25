@@ -5,7 +5,6 @@ import { AWARD, LAST, beats } from '../src/sim/show';
 import { makeGarland } from '../src/render/flowers';
 import { HEAD } from '../src/render/mould';
 import { surface } from '../src/render/kit';
-import { dressed } from '../src/wardrobe';
 
 const film = { kind: 'part', at: 5, from: 4, to: 6, who: [0] };
 const show = (...who: number[]) => ({ awards: who.map((w) => ({ title: 'gnome', who: w, to: -1, n: 1, film })) });
@@ -57,33 +56,6 @@ describe('the garland', () => {
     expect(again.wearer([ann, bob])).toBe(0);
     again.enter('PALM');
     expect(again.wearer([ann, bob])).toBe(-1);
-  });
-  it('waits under what is new on their head for one match, on every screen alike, and comes after it', () => {
-    const [cap, coconut] = [dressed(3, 'cap'), dressed(3, 'coconut')];
-    const m = memory();
-    const [own, friend] = [new Garland(m), new Garland(memory())];
-    for (const g of [own, friend]) {
-      g.enter('KIWI');
-      // The match was played in the cap. The coconut is won after it.
-      g.settle(show(0), [{ ...ann, look: cap }, bob]);
-      expect(g.wearer([{ ...ann, look: cap }, bob]), 'nothing new').toBe(0);
-      expect(g.wearer([{ ...ann, look: 3 }, bob]), 'took it off').toBe(0);
-      expect(g.wearer([bob, { ...ann, look: coconut }]), 'the coconut on top').toBe(-1);
-    }
-    const again = new Garland(m);
-    again.enter('KIWI');
-    expect(again.wearer([{ ...ann, look: coconut }, bob]), 'after a reload').toBe(-1);
-    // A match later: hers again, or nobody else took it.
-    for (const next of [show(0), show(2)]) {
-      const g = new Garland(memory());
-      g.enter('KIWI');
-      g.settle(show(0), [{ ...ann, look: cap }, bob]);
-      g.settle(next, [{ ...ann, look: coconut }, bob, cleo]);
-      expect(g.wearer([{ ...ann, look: coconut }, bob])).toBe(0);
-    }
-    // From nothing to a first thing.
-    friend.settle(show(1), [ann, { ...bob, look: 5 }]);
-    expect(friend.wearer([ann, { ...bob, look: dressed(5, 'cap') }])).toBe(-1);
   });
   it('is not bothered by a broken note, or by none at all', () => {
     for (const junk of ['', 'null', '7', '{"a', '[1]', '["KIWI",{}]']) {

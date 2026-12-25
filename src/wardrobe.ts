@@ -1,5 +1,5 @@
 /**
- * What somebody may wear on their head, because of something they did (deeds.ts). Only looks: no rule knows of it. This browser
+ * The badge somebody may wear on their clothes, because of something they did (deeds.ts). Only looks: no rule knows of it. This browser
  * keeps it, and nobody else: whoever clears the browser starts again.
  *
  * On its way to the others it is part of the number that says who somebody is: `look` = person + 8 x thing. An old page takes
@@ -27,7 +27,7 @@ export const cleanLook = (v: unknown): number => {
 
 const [DONE, OWN, ON] = ['deeds', 'things', 'wears'];
 export class Wardrobe {
-  /** Something else is on my head now. */
+  /** I wear another one now. */
   changed?: () => void;
   constructor(private store: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {}
   private list(key: string): string[] {

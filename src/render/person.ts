@@ -21,12 +21,12 @@ import { PLAIN, rimmed } from './surface';
 import { CHEAP, roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
 import { Hair } from './hair';
-import { GLASSES, LOCK, LOCKS } from './locks';
+import { LOCK, LOCKS } from './locks';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
 import { Cord } from './toil';
-import { makeThing } from './wears';
+import { makeBadge } from './badge';
 import type { Thing } from '../wardrobe';
 
 export { heard, moodOf, type Mood } from './motion';
@@ -177,32 +177,29 @@ export class Person {
   private flowers?: THREE.Mesh;
   /** They come down from above: how much of the way is left, 1 to 0. */
   private falls = 0;
-  /** What they have earned and wear on their head (src/wardrobe.ts). Under a garland it waits: one head, one thing. */
-  hat?: Thing;
-  private hatted?: THREE.Mesh;
-  /** It comes down from above: how much of the way is left, 1 to 0. */
-  private drops = 0;
-  /** Put on while everybody looks. */
+  /** What they have earned, a pin on their clothes (src/wardrobe.ts). */
+  badge?: Thing;
+  private pinned?: THREE.Mesh;
+  /** It comes towards them: how much of the way is left, 1 to 0. */
+  private comes = 0;
+  /** Pinned on while everybody looks. */
   receive(thing: Thing): void {
-    this.hat = thing;
-    this.drops = 1;
+    this.badge = thing;
+    this.comes = 1;
   }
-  private cover(dt: number): void {
-    if (this.hat && this.hatted?.name !== this.hat && this.body.ready) {
-      this.hatted?.removeFromParent();
-      this.bones[HEAD].add((this.hatted = makeThing(this.hat, this.body.geometry, this.f.neck, this.rest[HEAD])));
+  private pin(dt: number): void {
+    if (this.badge && this.pinned?.name !== this.badge && this.body.ready) {
+      this.pinned?.removeFromParent();
+      this.bones[CHEST].add((this.pinned = makeBadge(this.badge, this.body.geometry, this.f.neck, this.rest[CHEST])));
       // On a card all of them is drawn in front of the world. What is new has to be told so, though they have as many parts as before.
       this.root.userData.inFront = false;
     }
-    const { hatted } = this;
-    if (!hatted) return;
-    // Your own head is not in your own picture, and ghosts have nothing on.
-    hatted.visible = !!this.hat && !this.wears && !this.first && !this.ghost;
-    this.drops = Math.max(0, this.drops - dt / 0.5);
-    hatted.position.copy(this.rest[HEAD]).negate();
-    hatted.position.y += this.drops * this.drops * 0.95;
-    // What goes over the forehead goes over the glasses there, and they would come through: off with them as it lands.
-    this.bones[GLASSES].scale.setScalar(hatted.visible && this.drops < 0.25 && (this.hat === 'cap' || this.hat === 'coconut') ? 1e-3 : 1);
+    const { pinned } = this;
+    if (!pinned) return;
+    // Ghosts have nothing on.
+    pinned.visible = !!this.badge && !this.first && !this.ghost;
+    this.comes = Math.max(0, this.comes - dt / 0.45);
+    pinned.scale.setScalar(1 + this.comes * this.comes * 5);
   }
   /**
    * Low can be chosen while playing: hair settles onto head and chest, then its bones leave the skeleton, and nothing is worked out for
@@ -233,7 +230,7 @@ export class Person {
       lock.quaternion.slerp(on.quaternion, much);
     }
   }
-  /** What sits on the hair holds it, or curls would swing through it: the top not at all, the rest a tenth as far. */
+  /** Flowers on the hair hold it, or curls would swing through them: the top not at all, the rest a tenth as far. */
   private press(sits: number): void {
     const head = this.bones[HEAD];
     for (let n = 0; n < 5; n++) {
@@ -442,7 +439,7 @@ export class Person {
     const visible = (p.status !== 'escaped' || p.emote > 0 || p.seat > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
     this.root.visible = visible && this.body.ready;
     if (this.wears || this.flowers) this.adorn(dt);
-    if (this.hat || this.hatted) this.cover(dt);
+    if (this.badge || this.pinned) this.pin(dt);
     if (!visible) {
       this.started = false;
       this.own?.hide();
@@ -965,7 +962,7 @@ export class Person {
     if (this.hair && this.sway(dt)) {
       const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
       this.hair.update(this.root, this.bones, dt, time, p.pose === Pose.swim, seen);
-      if (this.hatted?.visible) this.press(1 - this.drops); else if (this.flowers?.visible) this.press(1 - this.falls);
+      if (this.flowers?.visible) this.press(1 - this.falls);
       if (this.tied) this.tie(this.tied);
     }
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);

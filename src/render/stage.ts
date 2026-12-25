@@ -546,7 +546,7 @@ export class Stage {
     });
     const who = garland.wearer(list);
     this.friends.forEach((a, i) => (a.person.wears = i === who));
-    this.friends.forEach((a, i) => (a.person.hat = thingOf(list[i].look)));
+    this.friends.forEach((a, i) => (a.person.badge = thingOf(list[i].look)));
   }
 
   /** The ones to the left and right of you in the row, ready to step in when an arrow is pressed. */

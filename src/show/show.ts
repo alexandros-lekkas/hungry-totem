@@ -48,7 +48,7 @@ const ENOUGH = 60;
 /** With fewer pictures a second than this a film would only stutter: one picture of it then. */
 const SLOW = 110;
 
-/** What is said once, when the thing comes down on your head. */
+/** What is said once, when the badge is pinned on you. */
 const SAID: Partial<Record<Deed, string>> = { home: 'Got away', alone: 'The only one', floored: 'Floored the killer', hooked: 'Off the hook', bush: 'Never saw you' };
 /** In seconds: the thing falls, and the card ends. */
 const [GIVEN, WORN] = [0.9, 3.6];
@@ -205,10 +205,9 @@ export class ShowTime {
   }
   private gift?: Thing;
   private why?: Deed;
-  private given = false;
   /** For how long I have been given it, or -1. */
   private giving = -1;
-  /** After the last card: it comes down on my head. Everybody has their own, so this one is not on the clock of the match. */
+  /** After the last card: it is pinned on me. Everybody has their own, so this one is not on the clock of the match. */
   private give(dt: number, now: number): boolean {
     if (this.giving < 0) {
       this.giving = 0;
@@ -230,10 +229,9 @@ export class ShowTime {
       this.words.classList.add('in');
       this.words.replaceChildren(Object.assign(document.createElement('h3'), { textContent: SAID[this.why ?? 'home'] ?? '' }));
       const tall = innerHeight > innerWidth;
-      // Room over the head for what comes.
       this.star(this.session.me, tall ? { x: -0.2, feet: -0.5, tall: 0.5, turn: 0.25 } : { x: -0.5, feet: -1.1, tall: 0.86, turn: 0.3 }, { act: 'win' });
       const mine = this.stars[0]?.person;
-      if (mine) { mine.hat = undefined; mine.wears = false; }
+      if (mine) mine.badge = undefined;
       this.sound.play('drum');
     }
     const was = this.giving;
@@ -241,15 +239,13 @@ export class ShowTime {
     const [mine] = this.stars;
     if (mine && was < GIVEN && this.giving >= GIVEN) {
       mine.mood.act = undefined;
-      mine.mood.face = 'startled';
+      mine.mood.face = 'proud';
       mine.person.receive(this.gift!);
       this.sound.sign('yes');
       // On the boat they have it on as well.
       const body = this.view.people[this.session.me];
-      if (body) body.hat = this.gift;
-      this.given = true;
+      if (body) body.badge = this.gift;
     }
-    if (mine && was < 2.1 && this.giving >= 2.1) mine.mood.face = 'proud';
     if (!mine || this.giving > WORN || this.want) {
       this.gift = undefined;
       this.finish();
@@ -298,7 +294,7 @@ export class ShowTime {
   private body(i: number): Person | undefined {
     const { players, killerLook } = this.session.world, q = players[i];
     const body = this.bodies.get(i) ?? (q && spared('a body', () => new Person(makeBody(lookKey(q, killerLook), FINE), q.role === 'killer')));
-    if (body && q && q.role !== 'killer') body.hat = thingOf(q.look);
+    if (body && q && q.role !== 'killer') body.badge = thingOf(q.look);
     if (body) this.bodies.set(i, body);
     return body;
   }
@@ -664,9 +660,6 @@ export class ShowTime {
     document.body.classList.remove('showing');
     this.box.remove();
     spared('the garland', () => this.view.adorn(this.session.world));
-    // What is new lies on top, on the boat as well.
-    const own = this.view.people?.[this.session.me];
-    if (this.given && own) own.wears = false;
     this.view.finale.release();
     this.sum();
     void this.door.offer(0);

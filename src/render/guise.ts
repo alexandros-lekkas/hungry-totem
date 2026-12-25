@@ -136,7 +136,7 @@ export class Guises {
         // With all that friend wears, or he would give himself away.
         const twin = twinOf(real.players, k);
         people[i].wears = !!twin && people[twin.id].wears;
-        people[i].hat = twin && thingOf(twin.look);
+        people[i].badge = twin && thingOf(twin.look);
         group.add(people[i].root);
       }
       this.worn = face;

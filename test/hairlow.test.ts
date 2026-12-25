@@ -19,7 +19,7 @@ const make = async (key: string) => {
   const person = new Person(body, killer);
   return { body, p, person, inside: person as unknown as Inside };
 };
-const { makeThing } = await import('../src/render/wears');
+const { makeGarland } = await import('../src/render/flowers');
 const { hang } = await import('../src/render/locks');
 const highest = (g: THREE.BufferGeometry) => { let most = 0; const { array } = g.getAttribute('skinIndex'); for (const b of array) most = Math.max(most, b); return most; };
 
@@ -35,7 +35,7 @@ describe('hair on low', () => {
     }
   });
 
-  it('and hats sit there as they do elsewhere', async () => {
+  it('and flowers sit there as they do elsewhere', async () => {
     for (const key of ['0', '5', '6', '7']) {
       const { body: { geometry: g } } = await make(key);
       const list = (name: string) => g.getAttribute(name).array.slice();
@@ -43,7 +43,7 @@ describe('hair on low', () => {
       hang(key, m);
       const loose = new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')).setAttribute('skinIndex', new THREE.BufferAttribute(m.skinIndex!, 4)).setAttribute('skinWeight', new THREE.BufferAttribute(m.skinWeight!, 4));
       expect(highest(loose), key).toBeGreaterThanOrEqual(24);
-      const [a, b] = [g, loose].map((q) => makeThing('cap', q, 0.85, new THREE.Vector3(0, 1.1, 0)).geometry.getAttribute('position').array as Float32Array);
+      const [a, b] = [g, loose].map((q) => makeGarland(q, 0.85, new THREE.Vector3(0, 1.1, 0)).geometry.getAttribute('position').array as Float32Array);
       expect(a.length).toBe(b.length);
       expect(a.reduce((most, x, i) => Math.max(most, Math.abs(x - b[i])), 0), key).toBeLessThan(0.002);
     }

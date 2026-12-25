@@ -8,15 +8,14 @@ import { sameLuck } from './play';
 import { deedsOf, DEEDS } from '../src/deeds';
 import type { Moment, Track } from '../src/reel/moments';
 import { THINGS, Wardrobe, cleanLook, deedsFor, dressed, personOf, thingOf } from '../src/wardrobe';
-import { makeThing } from '../src/render/wears';
 import { makeGarland } from '../src/render/flowers';
-import { HEAD } from '../src/render/mould';
+import { CHEST, HEAD } from '../src/render/locks';
 
 // Cloth is woven elsewhere, and this test does not look at it.
 vi.stubGlobal('Worker', class { postMessage() {} terminate() {} });
 vi.mock('../src/render/clothes', async () => { const { Texture } = await import('three'); return { clothesOf: () => [new Texture(), undefined] }; });
 const { Person, bodiesReady, inFront, makeBody } = await import('../src/render/person');
-const { GLASSES, LOCK, heldBy } = await import('../src/render/locks');
+const { LOCK, heldBy } = await import('../src/render/locks');
 const { twinOf } = await import('../src/sim/gimmick');
 const { Guises } = await import('../src/render/guise');
 const { Voice } = await import('../src/voice');
@@ -111,23 +110,50 @@ describe('deeds', () => {
   });
 });
 
-describe('the things themselves', () => {
-  const body = new THREE.CylinderGeometry(0.16, 0.16, 0.6, 40, 40).translate(0, 1.1, 0);
-  const n = body.attributes.position.count;
-  body.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : HEAD)), 4));
-  body.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4));
-  it.each([...THINGS])('%s: on the head, off the face, small enough for a weak computer, and no paler than a straw hat', (thing) => {
-    const mesh = makeThing(thing, body, 0.85, new THREE.Vector3(0, 1.1, 0));
-    const { position, color } = mesh.geometry.attributes;
-    expect(position.count / 3).toBeLessThan(900);
-    expect(mesh.castShadow).toBe(false);
-    expect(color.itemSize).toBe(4);
-    mesh.geometry.computeBoundingBox();
-    const { min, max } = mesh.geometry.boundingBox!;
-    expect(max.y).toBeGreaterThan(1.42);
-    expect(min.y).toBeGreaterThan(1.05);
-    for (let i = 0; i < position.count; i++) expect(Number.isFinite(position.getX(i) + position.getY(i) + position.getZ(i))).toBe(true);
-    expect(makeThing(thing, body, 0.85, new THREE.Vector3()).geometry, 'made once').toBe(mesh.geometry);
+const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7];
+const ready = async () => {
+  for (const k of LOOKS) makeBody(String(k));
+  for (let i = 0; !bodiesReady(); i++) if (i > 500) throw new Error('no bodies'); else await new Promise((r) => setTimeout(r, 20));
+};
+const standing = (look: number) => ({ id: 0, role: 'survivor', look, status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, hp: 3, food: 0, stamina: 100, grounded: true, pose: 0, poseTime: 0, limp: 0, q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, hold: 0, face: 0, lantern: false }) as unknown as Player;
+
+it('what was earned as a hat is there as a badge, also the one they had on', () => {
+  // As browsers have kept it since 0.40.
+  const w = closet({ things: '["cap","hook"]', wears: 'hook', deeds: '["home","hooked"]' });
+  expect([w.own, w.on]).toEqual([['cap', 'hook'], 'hook']);
+  expect([dressed(3, 'cap'), dressed(3, 'coconut'), dressed(3, 'hook'), dressed(3, 'leaves')]).toEqual([11, 19, 27, 35]);
+});
+
+describe('the badges themselves', () => {
+  beforeAll(ready);
+  it('are small, on the front of the chest of everybody, on its cloth, and nothing is on the head', () => {
+    for (const k of LOOKS) for (const thing of THINGS) {
+      const person = new Person(makeBody(String(k)), false);
+      const { bones, rest, body } = person as unknown as { bones: THREE.Bone[]; rest: THREE.Vector3[]; body: { geometry: THREE.BufferGeometry } };
+      // Hair is hung on in the first picture.
+      person.update(standing(k), 1 / 60, 0);
+      const bare = bones[HEAD].children.length;
+      person.badge = thing;
+      person.update(standing(k), 1 / 60, 0);
+      const mesh = bones[CHEST].getObjectByName(thing) as THREE.Mesh;
+      expect(mesh.visible, `${thing} on ${k}`).toBe(true);
+      expect(bones[HEAD].children.length).toBe(bare);
+      const { position, color } = mesh.geometry.attributes;
+      expect(position.count / 3).toBeLessThan(700);
+      expect(color.itemSize).toBe(4);
+      expect(mesh.castShadow).toBe(false);
+      mesh.geometry.computeBoundingSphere();
+      expect(mesh.geometry.boundingSphere!.radius).toBeLessThan(0.07);
+      const at = mesh.position.clone().add(rest[CHEST]);
+      const way = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion);
+      expect(way.z, `faces you on ${k}`).toBeGreaterThan(0.7);
+      expect(at.x).toBeGreaterThan(0.03);
+      // On the shape: neither in the air nor inside.
+      const p = body.geometry.getAttribute('position');
+      let near = 9;
+      for (let i = 0; i < p.count; i++) near = Math.min(near, Math.hypot(p.getX(i) - at.x, p.getY(i) - at.y, p.getZ(i) - at.z));
+      expect(near, `on ${k}`).toBeLessThan(0.03);
+    }
   });
 });
 
@@ -171,7 +197,7 @@ it('the Clown in the face of a friend wears what that friend wears, on every scr
     const people = real.players.map(() => ({ root: new THREE.Object3D(), dispose() {} })) as unknown as Parameters<InstanceType<typeof Guises>['update']>[3];
     const guises = new Guises();
     for (let t = 0; t < 90; t++) guises.update(seen, real, me, people, new THREE.Group(), new THREE.PerspectiveCamera(), false, 1 / 60, t / 60);
-    expect((people[0] as unknown as { hat?: string }).hat, `${thing} on screen ${me}`).toBe(thing);
+    expect((people[0] as unknown as { badge?: string }).badge, `${thing} on screen ${me}`).toBe(thing);
   }
   // Two friends in the same clothes: the thing is of the one whose name he is told.
   for (const [a, b] of [['hook', 'leaves'], [undefined, 'cap'], ['cap', undefined]] as const) {
@@ -181,7 +207,7 @@ it('the Clown in the face of a friend wears what that friend wears, on every scr
     const guises = new Guises();
     for (let t = 0; t < 90; t++) guises.update({ ...real, players: [{ ...players[0], role: 'survivor' }, ...players.slice(1)] } as World, real, 1, people, new THREE.Group(), new THREE.PerspectiveCamera(), false, 1 / 60, t / 60);
     const twin = twinOf(players, players[0])!;
-    expect([twin.id, (people[0] as unknown as { hat?: string }).hat]).toEqual([1, thingOf(twin.look)]);
+    expect([twin.id, (people[0] as unknown as { badge?: string }).badge]).toEqual([1, thingOf(twin.look)]);
     // The flowers go the same way, also when it is the other one who has them.
     for (const n of [1, 2]) {
       const some = players.map((_, i) => ({ root: new THREE.Object3D(), wears: i === n, dispose() {} })) as unknown as Parameters<InstanceType<typeof Guises>['update']>[3];
@@ -199,7 +225,7 @@ it('a thing that takes the place of another on a card comes to the front like th
   const person = new Person(body, false);
   // What drawing does to a part that is in front.
   const front = (name: string) => { const m = person.root.getObjectByName(name) as THREE.Mesh | undefined; return !!m?.userData.asMade && !m.frustumCulled; };
-  person.hat = 'cap';
+  person.badge = 'cap';
   person.update(p, 1 / 60, 0);
   inFront(person.root, true);
   expect(front('cap')).toBe(true);
@@ -207,11 +233,10 @@ it('a thing that takes the place of another on a card comes to the front like th
   person.update(p, 1 / 60, 0.02);
   inFront(person.root, true);
   expect([person.root.getObjectByName('cap'), front('coconut')]).toEqual([undefined, true]);
-  // One head, one thing.
-  expect(person.root.getObjectByName('coconut')!.visible).toBe(true);
+  // The flowers of the show are on the head and leave it alone.
   person.wears = true;
   person.update(p, 1 / 60, 0.04);
-  expect(person.root.getObjectByName('coconut')!.visible).toBe(false);
+  expect(person.root.getObjectByName('coconut')!.visible).toBe(true);
 });
 
 it('whatever they have on, their face is a picture that is there', async () => {
@@ -234,13 +259,9 @@ it('whatever they have on, their face is a picture that is there', async () => {
 });
 
 describe('on hair that swings', () => {
-  const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7];
-  beforeAll(async () => {
-    for (const k of LOOKS) makeBody(String(k));
-    for (let i = 0; !bodiesReady(); i++) if (i > 500) throw new Error('no bodies'); else await new Promise((r) => setTimeout(r, 20));
-  });
+  beforeAll(ready);
 
-  it('sits where it would if the hair were part of the head', () => {
+  it('flowers sit where they would if the hair were part of the head', () => {
     let loose = 0;
     for (const k of LOOKS) {
       const body = makeBody(String(k)).geometry.clone();
@@ -251,34 +272,10 @@ describe('on hair that swings', () => {
         if (b >= LOCK) loose++;
         bone.setComponent(i, j, heldBy(b));
       }
-      for (const thing of THINGS) {
-        const [on, want] = [body, stiff].map((g) => makeThing(thing, g, 0.85, new THREE.Vector3()).geometry.getAttribute('position').array);
-        expect(on, `${thing} on ${k}`).toEqual(want);
-      }
       const [on, want] = [body, stiff].map((g) => makeGarland(g, 0.85, new THREE.Vector3()).geometry.getAttribute('position').array);
       expect(on, `flowers on ${k}`).toEqual(want);
     }
     expect(loose).toBeGreaterThan(1000);
-  });
-
-  it('goes over glasses that are pushed up, and they are back without it', () => {
-    const glassy = LOOKS.filter((k) => { const b = makeBody(String(k)).geometry.getAttribute('skinIndex'); return Array.from({ length: b.count }, (_, i) => b.getX(i)).includes(GLASSES); });
-    expect(glassy).toEqual([1, 5]);
-    const p = { id: 0, role: 'survivor', look: 1, status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, hp: 3, food: 0, stamina: 100, grounded: true, pose: 0, poseTime: 0, limp: 0, q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, hold: 0, face: 0, lantern: false } as unknown as Player;
-    const person = new Person(makeBody('1'), false);
-    const { bones } = person as unknown as { bones: THREE.Bone[] };
-    const shown = () => { person.update(p, 1 / 60, 0); return bones[GLASSES].scale.x > 0.5; };
-    expect(shown()).toBe(true);
-    for (const [thing, glasses] of [['cap', false], ['hook', true], ['coconut', false], ['leaves', true], ['cap', false], [undefined, true]] as const) { person.hat = thing; expect(shown(), `${thing}`).toBe(glasses); }
-    // Flowers lie round them. And while a coconut is still in the air they are there.
-    person.hat = 'coconut';
-    person.wears = true;
-    expect(shown()).toBe(true);
-    person.wears = false;
-    person.receive('coconut');
-    expect(shown()).toBe(true);
-    for (let i = 0; i < 40; i++) shown();
-    expect(shown()).toBe(false);
   });
 
   it('holds what is under it, and lets go when it is not worn', () => {
@@ -297,13 +294,14 @@ describe('on hair that swings', () => {
       return most;
     };
     const free = run(() => {});
-    const held = run((q) => (q.hat = 'coconut'));
+    const held = run((q) => (q.wears = true));
     expect(free[0]).toBeGreaterThan(0.01);
     expect(held[0]).toBeLessThan(1e-6);
     expect(held[1]).toBeCloseTo(free[1] / 10, 5);
     expect(held[1]).toBeGreaterThan(0);
-    // Flowers hold it as well. When they are hidden because their light is out, nothing may tell that they are there.
-    expect(run((q) => { q.hat = 'coconut'; q.wears = true; })).toEqual(held);
+    // When they are hidden because their light is out, nothing may tell that they are there.
+    // A badge does not touch it.
+    expect(run((q) => (q.badge = 'coconut'))).toEqual(free);
     expect(run((q) => { q.wears = q.dark = true; })).toEqual(free);
   });
 });

@@ -459,7 +459,7 @@ export class View {
     this.people = world.players.map((p) => new Person(makeBody(lookKey(p, world.killerLook), FINE), p.role === 'killer'));
     this.adorn(world);
     // He himself has nothing of his own on: he is not one of them tonight.
-    this.people.forEach((q, i) => (q.hat = world.players[i].role === 'killer' ? undefined : thingOf(world.players[i].look)));
+    this.people.forEach((q, i) => (q.badge = world.players[i].role === 'killer' ? undefined : thingOf(world.players[i].look)));
     this.lanterns = world.players.map(() => makeLantern());
     this.totem = makeTotem();
     this.items = world.items.map((i) => (i.kind === 'totem' ? this.totem.root : makeItem(i.kind)));
