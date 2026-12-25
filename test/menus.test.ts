@@ -35,7 +35,7 @@ vi.mock('../src/school', () => ({ fillSchool: (_: unknown, open: (card: object) 
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb(); } } }));
 vi.mock('../src/screens', () => ({ LOOKS: 8, SEATS: 5, callOf: (m?: { name: string }) => (m?.name && m.name !== 'Tourist' ? m.name : 'the host'), fillWhom: (m?: { name: string }) => { document.getElementById('whom')!.textContent = m ? `Waiting for ${m.name === 'Tourist' ? 'the host' : m.name}` : ''; }, ...Object.fromEntries(['fillBots', 'fillKeys', 'fillRoom', 'fitName', 'hangNames', 'hangSigns', 'showResults', 'watchSelf'].map((n) => [n, () => undefined])) }));
 vi.mock('../src/input', () => ({ Controls: class { constructor() { return dumb({ touch: true, lock: async () => void (now.locked = true), unlock: () => void (now.locked = false), get active() { return now.locked; } }); } } }));
-vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: () => void (now.board = false) }); } } }));
+vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() { return dumb({ open: () => void (now.board = true), close: (...how: unknown[]) => { now.board = false; (now as any).close?.(...how); } }); } } }));
 vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({ close: () => void (now.wheel = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
@@ -274,4 +274,43 @@ it('Ultra chosen or given up in a match comes with a new page, once everybody ha
   taken(true);
   await vi.advanceTimersByTimeAsync(500);
   expect(reload).toHaveBeenCalledTimes(2);
+  quality.swap = false;
+});
+
+it('a host who starts while Ultra has just been chosen in the settings does not cost anybody the match', async () => {
+  const { quality } = await import('../src/render/quality') as any;
+  const { SettingsBoard } = await vi.importActual('../src/settings-board') as any;
+  const reload = (location as any).reload = vi.fn();
+  // The real board's way of closing.
+  const board = { box: { hidden: true }, ask() {} };
+  const close = (...how: unknown[]) => SettingsBoard.prototype.close.apply(board, how);
+  (now as any).close = close;
+  await press('host');
+  const [room] = now.rooms;
+  const { HostSession } = await import('../src/net/session') as any;
+  board.box.hidden = false;
+  quality.swap = true;
+  room.on.start(new HostSession());
+  await soon();
+  expect([board.box.hidden, now.played.length]).toEqual([true, 1]);
+  expect(reload).not.toHaveBeenCalled();
+  // Nor when it is closed by hand in the match. The menu loads the page again.
+  board.box.hidden = false;
+  close();
+  expect(reload).not.toHaveBeenCalled();
+  room.handOver = async () => true;
+  await press('quit');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(reload).toHaveBeenCalledTimes(1);
+  // By hand in the menu it is loaded at once, but not while an island is being built for a match.
+  board.box.hidden = false;
+  close();
+  expect(reload).toHaveBeenCalledTimes(2);
+  now.built.length = 0;
+  await practise();
+  board.box.hidden = false;
+  close();
+  expect(reload).toHaveBeenCalledTimes(2);
+  (now as any).close = undefined;
+  quality.swap = false;
 });

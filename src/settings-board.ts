@@ -91,12 +91,13 @@ export class SettingsBoard {
     this.turn(false);
     void this.listen();
   }
-  close(): void {
+  /** `begins`: a match closes it, so the page stays. The menu loads it again afterwards. */
+  close(begins = false): void {
     if (this.box.hidden) return;
     this.ask();
     this.box.hidden = true;
     // Ultra comes with the page, so it is loaded again, but never out of a match.
-    if (quality.swap && !busy.now()) return location.reload();
+    if (quality.swap && !begins && !busy.soon()) return location.reload();
     (this.from as HTMLElement | null)?.focus?.();
   }
   /** One step back: from the keys to the board, from the board to where you came from. */

@@ -33,7 +33,7 @@ export function goTo(script: string): void {
 }
 
 /** Whether a match is being played, which nobody may be taken out of. */
-export const busy = { now: () => false };
+export const busy = { now: () => false, /** The same, and also while one is about to begin. */ soon: () => false };
 let looking = false;
 /** One of my own files is not on the server. When that is because of a release, the new page has files of its own. If not, whoever asked goes on asking. */
 export async function lost(): Promise<void> {

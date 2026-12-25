@@ -182,6 +182,7 @@ const crowd = () => (params.has('test') && params.has('players') ? Math.min(8, N
 
 const studio = { still: false };
 busy.now = () => playing && !loading;
+busy.soon = () => playing || raising;
 
 /** The story of each match, for the log. */
 const diary = new Diary();
@@ -264,7 +265,7 @@ async function play(next: Session): Promise<void> {
   nameBox.blur();
   naming.close();
   // The host starts whenever they like, also while somebody here is at their settings.
-  settingsBoard.close();
+  settingsBoard.close(true);
   emotes.close(0);
   whole.back();
   next.takeEvents();
