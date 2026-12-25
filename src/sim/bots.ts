@@ -10,7 +10,6 @@ import { CAMP, DOCK, PLACES, SPOTS, clamp, clearLine, dist, landHeight, makeRng,
 import { angleBetween } from './move';
 import { Planner, open, survey } from './path';
 import { Body, angleTo } from './botbody';
-import { clues } from './clues';
 import { KillerBrain } from './killerbot';
 import { masked } from './gimmick';
 import { Manners } from './manners';
@@ -80,10 +79,6 @@ export class Bots {
       this.planner.tick();
       if (this.ticks % 30 === 0) this.findGuest();
       if (this.ticks % 12 === 0) this.moths.step(this.game.world);
-      // Trails take a while to work out, and are remembered. One at a time, before anybody needs them.
-      const { nests } = this.game.world;
-      const nest = this.ticks % 12 === 1 ? nests[Math.floor(this.ticks / 12) % nests.length] : undefined;
-      if (nest && nest.went === undefined) clues(nest);
       for (const q of this.game.world.players) if (q.carry >= 0) this.bearers.set(q.carry, q.id);
     }
     if (p.status !== 'up') return this.lie(p);

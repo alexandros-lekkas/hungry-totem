@@ -225,6 +225,8 @@ export class View {
   /** Walls between you and the camera are not drawn. */
   private cutter: Cutter;
   private clues = new Clues();
+  /** Somebody's first match here: marks on the ground lead to the parts. */
+  trails = false;
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
   readonly above = new THREE.Scene();
   private night?: Night;
@@ -785,7 +787,7 @@ export class View {
     clock.value = time;
 
     this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
-    this.clues.update(world, time);
+    this.clues.update(world, time, this.trails);
     // The killer finds people, not parts.
     this.clues.root.visible = !this.still?.film && !hunting;
     // No gull in front of the last picture, and no moths round the faces.

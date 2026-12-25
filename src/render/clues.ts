@@ -1,8 +1,11 @@
 /**
- * Draws the clues of sim/clues.ts: marks on the ground that lead to the boat parts, the sign that stands over each part, and
- * the dent and footprints where one was taken. Two draws in all, moved by the graphics card.
+ * Draws the clues of sim/clues.ts: the light that stands over each boat part, and the dent where one was taken. Two draws in
+ * all, moved by the graphics card.
  *
- * What people should learn: a glint runs along the marks towards the part, from one to the next, and they get bigger and closer. Amber drops are fuel,
+ * Only in the first match on this device marks on the ground lead there as well. After that people look for the light, ask
+ * the totem, read the map and talk.
+ *
+ * What people should learn in it: a glint runs along the marks towards the part, from one to the next, and they get bigger and closer. Amber drops are fuel,
  * blue sparks the battery, pale cuts the propeller. Dull means gone.
  */
 import * as THREE from 'three';
@@ -17,8 +20,8 @@ import type { Mark } from '../sim/clues';
 const KIND: Record<MarkKind, number> = { 'fuel can': 0, battery: 1, propeller: 2, feet: 3 };
 const GLOWING = { 'fuel can': new THREE.Color('#ff9a2c'), battery: new THREE.Color('#58c8ff'), propeller: new THREE.Color('#dfe6c8') };
 const HOME = new THREE.Color('#cfe4ff');
-/** How high the sign over a part reaches. */
-const TALL = 6;
+/** How high the sign over a part reaches: over the bushes, so that it is seen from the next clearing. */
+const TALL = 9;
 const WISPS = 16;
 
 /** The mill has a chain in its floor to follow: there the marks end at the door, or they look like a part of the riddle. */
@@ -231,12 +234,12 @@ export class Clues {
       float away = -v.z;
       // From up high you look over the mist.
       float clear = clamp((cameraPosition.y - 7.0) / 6.0, 0.0, 1.0);
-      glow *= live * exp(-pow(max(0.0, away) * (sort > 0.5 ? mix(0.021, 0.008, clear) : 0.04), 2.0));
+      glow *= live * exp(-pow(max(0.0, away) * (sort > 0.5 ? mix(0.0145, 0.008, clear) : 0.04), 2.0));
       // Air between you and it takes its light. Give some back, so it still shows against the far dark.
       if (sort > 0.5) glow *= 1.0 + away * 0.045;
       // Close by you see the part itself, and its sign would hang before your eyes as big discs.
       if (sort > 0.5) glow *= smoothstep(1.6, 6.0, away);
-      size = max(size, away * (sort > 0.5 ? 0.006 : 0.002));
+      size = max(size, away * (sort > 0.5 ? 0.0075 : 0.002));
       vec2 q = position.xy * stretch;
       v.xy += vec2(q.x * cos(turn) - q.y * sin(turn), q.x * sin(turn) + q.y * cos(turn)) * size;
       gl_Position = glow < 0.004 ? vec4(0.0, 0.0, 2.0, 1.0) : projectionMatrix * v;
@@ -267,28 +270,29 @@ export class Clues {
     this.root.add(this.ground, this.air);
   }
 
-  update(world: World, time: number): void {
+  /** `trail`: marks on the ground lead to the parts. */
+  update(world: World, time: number, trail = false): void {
     this.uniforms.time.value = time;
     // One that rocks on the water keeps its light where it is.
     this.lit = litParts(world).map((l) => this.lit.find((o) => o.item === l.item && o.strayed && l.strayed && dist(o, l) < 0.7 && Math.abs(o.y - l.y) < 0.7) ?? l);
-    const key = `${world.map}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}/${this.lit.map((l) => (l.strayed ? `${l.item},${l.x},${l.y},${l.z}` : '')).join()}`;
+    const key = `${world.map}/${trail}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}/${this.lit.map((l) => (l.strayed ? `${l.item},${l.x},${l.y},${l.z}` : '')).join()}`;
     if (key === this.key) {
       // It lies somewhere new and will soon have a trail. Worked out bit by bit while it lies there, so that no picture waits for it.
-      this.lit.some((l) => {
+      if (trail) this.lit.some((l) => {
         const next = l.strayed && nestOf(world, l.item);
         return next && !seek(next);
       });
       return;
     }
     // Not done yet: the old trail stands a few pictures longer. When a match begins there is none, and nobody plays yet.
-    if (this.key.split('/')[0] === String(world.map) && !world.nests.every(seek)) return;
+    if (trail && this.key.split('/')[0] === String(world.map) && !world.nests.every(seek)) return;
     if (this.key.split('/')[0] !== String(world.map)) this.ended.clear();
     this.key = key;
     this.nests = world.nests;
-    this.build(time);
+    this.build(time, trail);
   }
 
-  private build(time: number): void {
+  private build(time: number, trail: boolean): void {
     const [spot, look, lean, high, about, ends, onward]: number[][] = [[], [], [], [], [], [], []];
     const slope = (p: Vec2 & { y: number }) => (Math.abs(p.y - landHeight(p.x, p.z)) < 0.3
       ? [(landHeight(p.x + 0.4, p.z) - landHeight(p.x - 0.4, p.z)) / 0.8, (landHeight(p.x, p.z + 0.4) - landHeight(p.x, p.z - 0.4)) / 0.8] : [0, 0]);
@@ -302,7 +306,7 @@ export class Clues {
       spot.push(bed.x, bed.y, bed.z, 1);
       look.push(0, 4, 0, seed);
       lean.push(...slope(bed), end);
-      const marks = drawn(nest);
+      const marks = trail ? drawn(nest) : [];
       const next = steps(marks, nest);
       marks.forEach((m, i) => {
         const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;
@@ -351,7 +355,7 @@ export class Clues {
   /** Light the nearest signs leave in the mist, so they show over bushes and between trees. */
   glows(cam: { x: number; y: number; z: number }, time: number): Glow[] {
     const high = Math.min(1, Math.max(0, (cam.y - 7) / 6));
-    const far = 46 + high * 60;
+    const far = 75 + high * 31;
     // The boat's lamp turns slowly, and shows through the mist from anywhere, out at sea too. It is how you find home.
     const turn = Math.max(0, Math.sin(time * 1.25)) ** 3;
     const home: Glow = { x: BOAT.x, y: 5, z: BOAT.z, color: HOME, tight: 0.07, power: 0.05 * (0.3 + turn) * Math.min(1, Math.max(0, (dist(BOAT, cam) - 14) / 30)) };

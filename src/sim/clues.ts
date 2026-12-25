@@ -1,11 +1,10 @@
 /**
- * How the island tells people where the boat parts are, without words.
+ * Where the boat parts are, and the ways that lead to them.
  *
- * Shining marks on the ground lead to a part. They get closer together and bigger towards it. When somebody has carried the
- * part off, its marks go dull, and where it lay stay a dent and footprints, going the way it went.
- *
- * The host keeps `world.nests` (public: where a part lies or lay). Every browser works out the marks from that and the
- * island alone, so everybody sees the same ones: whole numbers only in the search, and no chance.
+ * The host keeps `world.nests` (public: where a part lies or lay), and every browser draws a light over each (render/clues.ts).
+ * Marks along the ways are shown only to somebody new: in the first match on their device. Everybody else is to look and think.
+ * The ways also find good places to begin a match. Every browser works them out from the nests and the island alone: whole
+ * numbers only in the search, and no chance.
  */
 import { IN_BOAT, ON_GROUND, isPart, type PartKind, type World } from './game';
 import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, ROADS, clearLine, dist, floorAt, isBlocked, landHeight, type Vec2 } from './island';
@@ -314,8 +313,8 @@ export function clues(nest: Nest): Mark[] {
 }
 
 /**
- * A place to begin the match: a few steps before one of the outermost marks, looking at it. So the first thing anybody
- * sees is something to follow, and nobody learns from it that the island is empty.
+ * A place to begin the match: a few steps before one of the outermost marks, looking along the way. Whoever just walks on
+ * comes nearer to a part, also where no marks are shown.
  */
 export function beginBy(nests: Nest[], from: Vec2, ok: (p: Vec2) => boolean, faces: (p: Vec2 & { y: number }, yaw: number) => number | undefined = (_, yaw) => yaw): (Vec2 & { y: number; yaw: number }) | undefined {
   const marks = nests.flatMap(clues).filter((m) => m.way < 8 && m.left > 40).sort((a, b) => dist(a, from) - dist(b, from));

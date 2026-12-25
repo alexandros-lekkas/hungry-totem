@@ -292,6 +292,7 @@ async function play(next: Session): Promise<void> {
   whole.back();
   next.takeEvents();
   begun(next.world);
+  view.trails = toLearn() > 0;
   playing = true;
   finished = false;
   opening.end();

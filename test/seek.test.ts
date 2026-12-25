@@ -42,17 +42,17 @@ it('knows the trail before the part has lain long enough to get one', () => {
   const { world } = game;
   const part = dropped(game);
   const draw = new Clues();
-  draw.update(world, 0);
+  draw.update(world, 0, true);
   const next = nestOf(world, part.id)!;
   // A slow page shows 20 pictures a second, and a part lies five seconds.
-  for (let i = 1; i < 100; i++) draw.update(world, i / 20);
+  for (let i = 1; i < 100; i++) draw.update(world, i / 20, true);
   for (let i = 0; i < 20; i++) clock(game).step(world, 0.3);
   const nest = world.nests.findLast((n) => n.item === part.id)!;
   expect(dist(nest, part)).toBeLessThan(0.2);
   expect({ ...nest, went: undefined }).toEqual(next);
   expect(seek(nest)).toBe(true);
   const was = drawn(draw);
-  draw.update(world, 6);
+  draw.update(world, 6, true);
   expect(drawn(draw)).toBeGreaterThan(was);
 });
 
@@ -60,12 +60,12 @@ it('does not stop a picture for a trail nobody could work out ahead, and shows i
   const game = started(3, 6);
   const { world } = game;
   const draw = new Clues();
-  draw.update(world, 0);
+  draw.update(world, 0, true);
   const before = drawn(draw);
   dropped(game);
   for (let i = 0; i < 20; i++) clock(game).step(world, 0.3);
   let pictures = 0;
-  while (drawn(draw) <= before && pictures < 200) draw.update(world, ++pictures / 60);
+  while (drawn(draw) <= before && pictures < 200) draw.update(world, ++pictures / 60, true);
   expect(pictures).toBeGreaterThan(5);
   expect(pictures).toBeLessThan(90);
 });
