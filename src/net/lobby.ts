@@ -548,6 +548,8 @@ export class Lobby {
       this.on.other?.(false, false);
       return this.tell(peer, { t: 'old', playing: !!this.host });
     }
+    // Who read the results with me is settled before anybody comes back: they may still be playing with somebody else.
+    this.noteEnd();
     const member = cleanMember(flat(message.member));
     const key = plain(message.key, 32) || peer;
     if (this.barred.has(key) || (this.shut && !this.welcome.has(key))) return this.tell(peer, { t: 'full' });
@@ -1687,6 +1689,8 @@ export class Lobby {
       clearTimeout(this.timer);
       clearTimeout(this.successor);
       this.awaited = plain(message.pause, 60);
+      // As it was when I saw the end. Whoever this list brings back may still be playing with somebody else.
+      if (this.sawEnd) this.note(this.guest!.match, this.away);
       this.away = (Array.isArray(message.away) ? message.away : []).filter(Number.isInteger).slice(0, 10);
       if (!message.playing) {
         this.guest = this.opening = this.first = this.goesOn = undefined;
