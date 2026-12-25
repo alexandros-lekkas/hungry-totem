@@ -117,6 +117,8 @@ export class Loading {
     }
     this.from = performance.now();
     this.at = 0;
+    // The photo of the last night (tonight.ts).
+    card.querySelector('#pinned')?.remove();
     const art = role === 'killer' ? key : this.friend;
     this.friend = anyFriend();
     card.dataset.role = role;

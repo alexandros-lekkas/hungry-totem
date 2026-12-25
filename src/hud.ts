@@ -5,7 +5,8 @@ import './first.css';
 import { DOT, dotY } from './dot';
 import { act } from './acts';
 import { face, fetchIcons, icon, pic } from './hud-icons';
-import { drawMap, paintIsland, placeIcon } from './hud-map';
+import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
+import { mapSign } from './map-icons';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
@@ -37,7 +38,7 @@ const LAYOUT = `
   <svg id="from" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>
   <div id="marks"></div>
   <div id="cross"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle id="turn" cx="32" cy="32" r="28" pathLength="1"/></svg><span></span></div>
-  <div id="corner"><div id="goal"></div><div id="crew"></div></div>
+  <div id="corner"><div id="ways"><i>${mapSign('boat')}</i><div id="goal"></div></div><div id="crew"></div></div>
   <div id="chart"><canvas class="shade"></canvas><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
@@ -55,6 +56,9 @@ interface Mark extends Vec2 {
   /** The sign shows a way round first, not the place itself. */
   round?: boolean;
 }
+
+/** From how near and how far the locked house has its sign, in metres: inside it the riddle speaks for itself. */
+const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
 
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
@@ -855,6 +859,14 @@ export class Hud {
           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
         }
       } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: act(CALLS[q.why])! + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
+    }
+    // Over the locked house the map's own sign, for both sides alike, and only where one looks at it.
+    if (world.vaults && world.phase === 'play' && this.see && p.status === 'up') for (const [i, l] of lockSigns(world).entries()) {
+      const far = dist(p, l.at);
+      if (!l.must || far < HOUSE_NEAR || far > HOUSE_FAR) continue;
+      const mark = { x: l.at.x, y: landHeight(l.at.x, l.at.z) + 3.4, z: l.at.z };
+      const { x, y, behind } = this.see(mark.x, mark.y, mark.z);
+      if (!behind && x > innerWidth * 0.12 && x < innerWidth * 0.88 && y > innerHeight * 0.12 && y < innerHeight * 0.8) list.push({ id: `lock${i}`, ...mark, kind: 'lock', html: mapSign(l.name) });
     }
     const taken: Vec2[] = up.on ? [{ x: up.x - innerWidth / 2, z: up.y - innerHeight / 2 }] : [];
     const gap = this.touch ? 66 : 80;

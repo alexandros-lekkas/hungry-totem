@@ -1,0 +1,32 @@
+/* Pinned on the card: a photo of what is different tonight. */
+#pinned { position: absolute; left: max(28px, env(safe-area-inset-left)); top: max(26px, env(safe-area-inset-top)); width: clamp(150px, 27vh, 260px); margin: 0; padding: 0.55em 0.55em 0.1em; rotate: 4deg; background: #f1e6cc; color: var(--ui-ink); box-shadow: 0 8px 24px #000b; text-align: center; font: 400 clamp(22px, 3.6vh, 32px) / 1.25 var(--ui-hand); }
+#pinned img { display: block; width: 100%; height: auto; }
+#pinned > i { position: absolute; right: -9%; top: -8%; width: 30%; aspect-ratio: 1; rotate: -4deg; filter: drop-shadow(0 2px 4px #0008); }
+#pinned > i > * { display: block; width: 100%; height: 100%; }
+/* The names of who is there have the left of a phone. */
+@media (max-aspect-ratio: 11/10), (max-height: 520px) {
+  #pinned { left: auto; right: max(18px, env(safe-area-inset-right)); width: 124px; font-size: 20px; }
+  #pinned > i { left: -9%; right: auto; }
+  #card:has(#pinned) #here { right: 164px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pinned { animation: pinned 0.35s 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+  @keyframes pinned { from { opacity: 0; transform: translateY(-30px) rotate(-9deg); } }
+}
+
+/* The open map: the parts become the row of a way out. Its sign, and what it still needs. */
+#ways { display: contents; }
+#ways > i { display: none; }
+.mapped #ways { display: flex; align-items: center; gap: 9px; margin: 0 0 4px -12px; padding: 9px 20px 10px 12px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 17px 22px; }
+.mapped.chased #ways { visibility: hidden; }
+.mapped #ways > i { display: block; flex: none; width: 46px; height: 46px; }
+.mapped #ways #goal { gap: 5px; }
+.mapped #ways .slot { width: 42px; height: 42px; }
+.mapped #ways .slot > img { padding: 2px; }
+.mapped #ways .slot > b { width: 20px; height: 20px; padding: 3px; }
+.fingers .mapped #ways { gap: 6px; margin-left: -6px; padding: 6px 12px 7px 8px; }
+.fingers .mapped #ways > i { width: 34px; height: 34px; }
+.fingers .mapped #ways #goal .slot { width: 32px; height: 32px; }
+
+/* The sign of the map, over the house itself. */
+#hud #marks .mark.lock > div { padding: 0; background: none; box-shadow: none; filter: drop-shadow(0 3px 6px #000a); }

@@ -59,6 +59,7 @@ import { note, noted } from './note';
 import { whereIs, type Where } from './where';
 import { Door } from './reel/door';
 import type { ShowTime } from './show/show';
+import { showTonight } from './tonight';
 import { Comeback } from './comeback';
 import { Whole } from './whole';
 import { WhatsNew } from './whatsnew';
@@ -283,6 +284,7 @@ async function play(next: Session): Promise<void> {
   hunter.begin(next.world, next.me);
   waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
   $('card').hidden = false;
+  showTonight($('card'), next.world);
   // Loading gets the whole computer.
   stage.show();
   $('menu').hidden = true;
