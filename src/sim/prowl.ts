@@ -100,8 +100,9 @@ export class Prowl {
     p.cooldown += MISS;
   }
 
-  scramble(p: Player): void {
-    p.limp = Math.min(p.limp, Math.max(p.limp - SCRAMBLE, FLOORED - this.floored, 0.06));
+  /** `more`: something holds him down for so much longer. */
+  scramble(p: Player, more = 0): void {
+    p.limp = Math.min(p.limp, Math.max(p.limp - SCRAMBLE, FLOORED + more - this.floored, 0.06));
   }
 }
 

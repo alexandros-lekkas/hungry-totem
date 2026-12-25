@@ -8,10 +8,11 @@ import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
 import {
-  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
+  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
 } from './sim/game';
 import { type Deed } from './settings';
+import { MOVED, STANDS } from './sim/bored';
 import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
@@ -26,7 +27,7 @@ import { did, knows } from './known';
 import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
-import { AIMS, Pose, angleBetween, reach, tooHigh } from './sim/move';
+import { AIMS, RUNS, Pose, angleBetween, reach, tooHigh } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
 import { omens } from './omen';
@@ -86,6 +87,8 @@ export class Hud {
   /** The first place of this match that the totem told: there it shows whose eye that is. */
   private firstEye = 0;
   private marks = new Map<string, HTMLElement>();
+  /** Where the totem spat him out, since when, and when he can be back here at the earliest. */
+  private spat?: Vec2 & { y: number; since: number; until: number };
   private cache = new Map<string, string>();
   private touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
   private calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -250,6 +253,7 @@ export class Hud {
     this.wasRed = this.open = false;
     this.marks.forEach((m) => m.remove());
     this.marks.clear();
+    this.spat = undefined;
     $('tip').hidden = true;
     this.set('news', '');
     this.heard = '';
@@ -859,6 +863,11 @@ export class Hud {
           const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
           for (const q of friends.slice(0, prey ? 0 : 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
         }
+        // The totem has spat him out: there he is now.
+        const k = world.players.find((q) => q.role === 'killer');
+        const t = world.items.find((i) => i.kind === 'totem');
+        if (k && t && k.under >= MOVED && t.holder === ON_GROUND && dist(k, t) < 2.2 && !(this.spat && time < this.spat.until)) this.spat = { x: k.x, y: k.y + 2.6, z: k.z, since: time, until: time + STANDS - k.under + dist(k, p) / RUNS };
+        if (this.spat && time < this.spat.until && dist(this.spat, p) > 16) list.push({ id: 'spat', ...this.spat, kind: 'gone', left: (this.spat.until - time) / (this.spat.until - this.spat.since), html: icon(`face-${world.killerLook}`) });
         // Just fallen, close by: here it is. In reach the thing has a sign of its own.
         if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
           const i = world.items[id];
@@ -946,7 +955,7 @@ export class Hud {
       }
       if (m.left !== undefined) el.style.setProperty('--left', `${Math.round(m.left * 50) * 2}%`);
       // Out of the ravine the way round can be much longer than it looks, so no number there.
-      const text = !m.round && (m.kind === 'boat' || m.kind === 'down') ? `${Math.round(dist(m, p))} m` : '';
+      const text = !m.round && (m.kind === 'boat' || m.kind === 'down' || (m.kind === 'gone' && time - this.spat!.since < 5)) ? `${Math.round(dist(m, p))} m` : '';
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
   }

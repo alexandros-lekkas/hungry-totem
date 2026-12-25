@@ -2,6 +2,7 @@
  * What only the killer sees: whom he hears while he stands still (echo.ts), what his trick does, how to get up again,
  * and what his blow did. Everything comes from what his browser knows anyway. The rules are in sim/prowl.ts.
  */
+import { swallowing } from '../sim/meal';
 import { runs } from '../sim/move';
 import * as THREE from 'three';
 import './hunter.css';
@@ -303,7 +304,7 @@ export class Hunter {
     const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
-    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) {
+    if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED && !swallowing(world))) {
       const kind = waitsBy(world, k, this.found);
       html = `<div class="cross">${icon('angry totem')}<b class="not">${pic(kind)}</b><span>Leave the ${kind}.</span></div>`;
     }

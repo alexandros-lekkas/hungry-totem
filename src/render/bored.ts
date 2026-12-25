@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { landHeight } from '../sim/island';
 import { MOVED, OPENS, STANDS, sunk } from '../sim/bored';
+import { CHEWS } from '../sim/meal';
 import type { Player } from '../sim/game';
 import { Pose } from '../sim/move';
 import { join, shape } from './kit';
@@ -20,6 +21,8 @@ const PUFFS = PLAIN ? 14 : 26;
 const DEEP = 2.85;
 /** How long the torn earth stays. */
 const HEALS = 9;
+/** Seconds until the totem has swallowed him and goes down (gulp.ts). */
+const SHUTS = 0.86 / CHEWS;
 const { sin, cos, min, max, PI } = Math;
 const step = (a: number, b: number, t: number) => { const k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -178,7 +181,7 @@ class Hole {
    * `reach`: how far the hands are out, `shut`: how hard they grip. `torn`: the earth, 0 to 1. `fume`: smoke, 0 to 1. `tall`: how high it goes.
    * `flat`: the hands lie down on the rim, as somebody climbs out between them.
    */
-  draw(o: { reach: number; shut: number; torn: number; hop: number; fume: number; tall: number; glow: number; wide?: number; room?: number }, cam: THREE.Camera, time: number): void {
+  draw(o: { reach: number; shut: number; torn: number; hop: number; fume: number; tall: number; glow: number; wide?: number; room?: number; low?: boolean }, cam: THREE.Camera, time: number): void {
     const { at } = this;
     this.hands.forEach((m, i) => {
       const a = this.turn + ((i + 0.5) / HANDS) * 2 * PI;
@@ -232,7 +235,9 @@ class Hole {
       const a = i * 2.399 + u * 0.7;
       const r = wide * (0.2 + 0.85 * lot(i + 31)) * (wide > 1 ? 0.85 + 0.45 * u : 1.2 - 0.65 * u);
       const x = at.x + cos(a) * r, z = at.z + sin(a) * r, y = at.y + (wide > 1 ? 0.55 : 0.1) + u ** 1.2 * o.tall * (0.35 + 0.95 * lot(i + 7));
-      return { x, y, z, r: 0.62 + u * (0.55 + o.tall * 0.2), solid: min(1, u * 6) * min(1, (1 - u) * 1.9) * min(1, o.fume * 1.3), i, d: -Math.hypot(x - eye.x, y - eye.y, z - eye.z) };
+      const size = (0.62 + u * (0.55 + o.tall * 0.2)) * (o.low ? 0.62 : 1);
+      // So low, the ground would cut them off in a straight line: they lie on it instead.
+      return { x, y: o.low ? max(y, at.y + size * 0.8) : y, z, r: size, solid: min(1, u * 6) * min(1, (1 - u) * 1.9) * min(1, o.fume * 1.3), i, d: -Math.hypot(x - eye.x, y - eye.y, z - eye.z) };
     }).sort((p, q) => p.d - q.d);
     list.forEach((p, n) => {
       this.smoke.setMatrixAt(n, M.compose(P.set(p.x, p.y, p.z), Q.identity(), S.setScalar(p.r)));
@@ -254,6 +259,10 @@ export class Maw {
   private there = false;
   private fume = 0;
   private body?: Player;
+  /** Then no hands, and no smoke before its mouth: the earth only stirs, low, once it has shut and sinks. */
+  private fed = false;
+  /** Somebody fed him to the totem: the hole opens under that, not under him (gulp.ts). */
+  mouth?: { x: number; y: number; z: number };
 
   constructor() {
     this.root.add(...this.holes.map((h) => h.root));
@@ -277,7 +286,9 @@ export class Maw {
     else if (this.said <= 0) {
       this.t = told;
       this.there = told >= MOVED;
-      (this.there ? b : a).open(k.x, k.y, k.z, k.aim);
+      const { x, y, z } = (!this.there && this.mouth) || k;
+      (this.there ? b : a).open(x, y, z, k.aim);
+      this.fed = false;
       this.since[this.there ? 1 : 0] = 0;
     } else this.t = Math.abs(told - this.t) > 0.3 ? told : this.t + dt + (told - this.t) * 0.06;
     this.said = told;
@@ -288,6 +299,11 @@ export class Maw {
       this.since[1] = 0;
     }
     if (t <= 0) this.there = false;
+    // Where it swallows him is known a picture later than that it does.
+    if (t > 0 && !this.there && this.mouth && !this.fed) {
+      this.fed = true;
+      a.open(this.mouth.x, this.mouth.y, this.mouth.z, k.aim);
+    }
     this.since = this.since.map((s) => s + dt);
 
     // Before: the ground under him begins to smoke, for him alone.
@@ -300,7 +316,10 @@ export class Maw {
     } else {
       const s = this.since[0];
       a.root.visible = s < HEALS;
-      if (a.root.visible) a.draw({ reach: step(0, 0.26, s) - 1.25 * step(0.5, 1.25, s), shut: step(0.2, 0.42, s), torn: 1 - step(HEALS - 3, HEALS, s), hop: step(0, 0.15, s) * (1 - step(1, 1.5, s)), fume: (own ? 0.45 : 1) * step(0, 0.2, s) * (1 - step(1.1, 2.6, s)), tall: own ? 0.7 : 1.1, room: own ? 1.65 : 1, wide: own ? 2.6 : 1, glow: step(0, 0.3, s) * (1 - step(1.1, 2.4, s)) }, cam, time);
+      if (a.root.visible && this.fed) {
+        const s = this.since[0] - SHUTS;
+        a.draw({ reach: 0, shut: 0, torn: step(0, 0.25, s) * (1 - step(HEALS - 3, HEALS, s)), hop: step(0, 0.15, s) * (1 - step(0.7, 1.2, s)), fume: 0.7 * step(0, 0.25, s) * (1 - step(0.7, 1.9, s)), tall: 0.4, glow: 0, low: true }, cam, time);
+      } else if (a.root.visible) a.draw({ reach: step(0, 0.26, s) - 1.25 * step(0.5, 1.25, s), shut: step(0.2, 0.42, s), torn: 1 - step(HEALS - 3, HEALS, s), hop: step(0, 0.15, s) * (1 - step(1, 1.5, s)), fume: (own ? 0.45 : 1) * step(0, 0.2, s) * (1 - step(1.1, 2.6, s)), tall: own ? 0.7 : 1.1, room: own ? 1.65 : 1, wide: own ? 2.6 : 1, glow: step(0, 0.3, s) * (1 - step(1.1, 2.4, s)) }, cam, time);
     }
     const s = this.since[1];
     b.root.visible = s < HEALS;

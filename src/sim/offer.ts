@@ -11,6 +11,7 @@ import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP,
 import { AIMS, PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
 import { HIMSELF, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
+import { mealFor } from './meal';
 import { gunOf } from './musket';
 import { unarmed } from './prowl';
 import { fuseEnd, kegFor, shareOf } from './powder';
@@ -91,6 +92,9 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (lamp && reach(p, lamp) < REACH) return { key: 'E', on: self, at: { ...lamp, y: lamp.y + 0.9 }, does: 'lantern', uses: 'take', text: 'Take the lantern' };
   const held = world.items[p.carry] as Item | undefined;
   const good = p.role !== 'killer';
+  // Before anything else: he lies there for a moment only.
+  const meal = mealFor(world, p);
+  if (meal) return { key: 'E', on: { kind: 'person', id: meal.id }, at: over(meal), does: 'angry totem', uses: `face-${world.killerLook}`, lesson: 'devour', text: 'Feed him to it' };
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     if (friend) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };

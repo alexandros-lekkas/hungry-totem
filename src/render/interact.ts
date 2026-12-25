@@ -10,6 +10,7 @@ import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
+import { lying, swallowing } from '../sim/meal';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing, vain } from '../note';
@@ -52,7 +53,7 @@ const capFor = (key: Key) => (bar(key) ? '' : key === 'grab' ? capsOf('Grab', pi
 /** It takes time or many presses. */
 const slow = (o: Offer) => !!o.hold || o.share !== undefined;
 /** What gets you out of a chase. Its sign may stay while you are in one, and looking at it is not yet knowing it. */
-const SAVES = new Set(['lob', 'hurl', 'musket', 'spark']);
+const SAVES = new Set(['lob', 'hurl', 'musket', 'spark', 'devour']);
 /** This long on the screen counts as once. */
 const SEEN = 6;
 /** What you cannot do without: only using the key teaches it, not looking at it. */
@@ -67,11 +68,11 @@ const PIECE = RING / PIECES - GAP;
 
 /** A thin warm line round a thing. The same few meshes go to whatever is in reach. */
 class Rim {
-  private uniforms = { color: { value: new THREE.Color() }, power: { value: 0 }, wide: { value: 0.0028 } };
+  private uniforms = { color: { value: new THREE.Color() }, power: { value: 0 }, wide: { value: 0.0028 }, back: { value: 0.7 } };
   /** The thing once more, a little larger and a little further away: only the line round its outside shows, never its face. */
   private material = new THREE.ShaderMaterial({
     uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    vertexShader: `uniform float wide;
+    vertexShader: `uniform float wide, back;
       #include <common>
       #include <skinning_pars_vertex>
       void main() {
@@ -84,8 +85,8 @@ class Rim {
         vec3 out1 = normalize(normalMatrix * objectNormal);
         seen.xy += out1.xy / max(0.35, length(out1.xy)) * wide * -seen.z;
         gl_Position = projectionMatrix * seen;
-        vec4 back = projectionMatrix * vec4(seen.xy, seen.z - 0.7, 1.0);
-        gl_Position.z = back.z / back.w * gl_Position.w;
+        vec4 deep = projectionMatrix * vec4(seen.xy, seen.z - back, 1.0);
+        gl_Position.z = deep.z / deep.w * gl_Position.w;
       }`,
     fragmentShader: `uniform vec3 color; uniform float power;
       void main() {
@@ -125,6 +126,9 @@ class Rim {
     this.was = '';
     this.level = 0;
   }
+
+  /** So far behind the thing the line lies. Before a wall it has to be near, or it is in the wall. */
+  set back(metres: number) { this.uniforms.back.value = metres; }
 
   /** `strength` 0 lets it fade. */
   show(key: string, host: THREE.Object3D | undefined, strength: number, color: string, dt: number, time: number): void {
@@ -464,7 +468,7 @@ export class Interact {
       if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search'))) return undefined;
       if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
-      return !knows(lessonOf(o)) || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;
+      return !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;
     };
     // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
@@ -499,9 +503,14 @@ export class Interact {
     Object.assign(up, { on: !!shown, x: shown?.mover.x ?? 0, y: (shown?.mover.y ?? 0) - HIGH / 2 });
     // In reach it is bright. A few steps off, and looked at, only a hint.
     const lit = hand?.on.kind === 'prop' ? hand.on : main && main.on.kind !== 'self' && main.on.kind !== 'boat' ? main.on : own?.on.kind === 'prop' ? own.on : undefined;
-    const hint = lit ?? this.ahead(world, p);
+    // Whoever comes with the totem sees at once who lies there, and everybody near who it is that it eats.
+    const eaten = p.role !== 'killer' && !lit ? swallowing(world) : undefined;
+    // Before the last of him is in: the line must not stay on its teeth.
+    const prey = eaten ? (eaten.under < 0.52 ? eaten : undefined) : (lit || p.role === 'killer' || world.lesson || world.items[p.carry]?.kind !== 'totem' ? undefined : lying(world));
+    const hint = lit ?? (prey && p.status === 'up' && dist(p, prey) < 9 ? { kind: 'person', id: prey.id } as Thing : this.ahead(world, p));
+    this.rim.back = eaten ? 0.12 : 0.7;
     const body = hint && this.body(hint);
-    this.rim.show(hint && body ? `${hint.kind}${hint.id}` : '', body, lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
+    this.rim.show(hint && body ? `${hint.kind}${hint.id}` : '', body, lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : prey ? (eaten ? 0.55 : 0.7) : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
   }
 
   /** Something you could use, up to 7 m off and close to the middle of your view. */

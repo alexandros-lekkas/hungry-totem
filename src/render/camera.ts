@@ -268,6 +268,9 @@ export class Eye {
   private glare = 0;
   /** 1 with somebody within the killer's reach. */
   private strike = 0;
+  /** Somebody feeds him to the totem: further out and aside, or their own back would be all they see of it. */
+  feast = false;
+  private wider = 0;
   /** 1 with your back right to a wall: then it looks down on you from above instead of out of your own head. */
   private cramp = 0;
   /** 1 in a small room, with the camera right behind your head: an upright phone sees wider there. */
@@ -514,7 +517,8 @@ export class Eye {
     const base = (p.guise === SUNK ? max(p.y, -1.45) : p.y) + this.float;
     const chest = base + (lying ? 0.35 : big ? 1.7 : 1);
     // Lower with him at your heels, higher in a room, where you would cover those before you. Aiming too: a wide hat must not hide him.
-    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted * (1 - this.sight) + 0.18 * this.sight + 0.2 * this.indoors + FRAME.up) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
+    this.wider = fresh ? 0 : this.wider + ((this.feast && !big && !lying ? 1 - 0.6 * this.indoors : 0) - this.wider) * ease(5, dt);
+    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted * (1 - this.sight) + 0.18 * this.sight + 0.2 * this.indoors + FRAME.up + 0.5 * this.wider) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
     const skip = this.around(p, chest);
     // It comes down before the lintel is there.
     const top = this.ceiling(p, chest, want + 0.36, skip, 0.7);
@@ -579,11 +583,11 @@ export class Eye {
     // Within reach of somebody in the open it comes nearer and further out, or his own back would be all that is there.
     this.strike = glide(this.strike, lying || hides ? 0 : smooth((4.4 - at) / 1.6) * (1 - this.indoors), 3.5);
     const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
-    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted * (1 - this.sight)) * (1 - NEARER * this.sight) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
+    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted * (1 - this.sight)) * (1 - NEARER * this.sight) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike) * (1 + 0.22 * this.wider));
     // To the right as far as there is room.
     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
-    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent + 0.32 * this.sight);
+    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent + 0.32 * this.sight + 1.15 * this.wider);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
     this.away = glide(this.away, this.past, 6);

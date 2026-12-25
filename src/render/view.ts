@@ -1,5 +1,6 @@
 /** Draws the island and everyone on it. */
 import { oneName, type NameBox } from './onename';
+import { Gulp } from './gulp';
 import * as THREE from 'three';
 import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
@@ -159,6 +160,9 @@ export class View {
   private regard = new Regard();
   private vigil = new Stare();
   private ember = new THREE.Color();
+  /** The totem swallows him (sim/meal.ts). */
+  private gulp = new Gulp();
+  private meal?: { x: number; z: number };
   private match = new THREE.Group();
   private names: THREE.Sprite[] = [];
   private called: string[] = [];
@@ -458,7 +462,7 @@ export class View {
     this.guises.begin();
     // Neither is the totem's other head, which comes up anywhere.
     this.tempter.begin();
-    this.scene.add(this.tempter.root);
+    this.scene.add(this.gulp.root, this.gulp.eyes, this.tempter.root);
     this.vigil = new Stare();
     // Not in `match`: it lies at the middle of the island, and mistHides would take it away far from there.
     this.scene.add(this.guises.root);
@@ -509,6 +513,7 @@ export class View {
     if (!this.ended) return;
     // In the film: no puff for a face he already wore, and a boar that lies where it lay.
     this.guises.cut();
+    this.gulp.clear();
     this.night?.update(world, camera, 3, 0);
   }
 
@@ -575,6 +580,11 @@ export class View {
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
     const { maw } = this.guises;
+    const { gulp } = this;
+    gulp.step(world, this.totem.root, dt);
+    maw.mouth = gulp.mouth;
+    this.meal = gulp.watched(world, world.players[me]);
+    this.eye.feast = !!this.meal && Math.hypot(this.meal.x - world.players[me].x, this.meal.z - world.players[me].z) < 4.5;
     if (maw.quake) this.eye.jolt(maw.quake);
     // The camera first: what you hold hangs from it.
     this.eye.regard = world.players[me] && (this.vaults?.regard(world, world.players[me]) ?? chainedAt(world, world.players[me]));
@@ -599,13 +609,14 @@ export class View {
       person.first = i === me && this.eye.inside;
       if (PLAIN && i !== me && !this.still && !finale.on && this.rests(p, i, dt)) return;
       if (i === me) person.snack = world.items.find((o) => o.holder === GONE && !o.fake && (o.kind === 'fish' || o.kind === 'coconut'))?.kind === 'fish' ? 'fish' : 'coconut';
-      if (!finale.play(i, person, dt, time)) {
+      if (!finale.play(i, person, dt, time) && !gulp.play(p, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
         mood.own = i === me && !this.still;
         if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
         person.update(maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
+      if (p.role === 'killer') gulp.shine(person, !!this.meal, dt, time);
       this.late[i] = { dt: 0, n: 0, x: p.x, y: p.y, z: p.z };
       if (p.pose === Pose.swim && !person.first) {
         if (p.status === 'up' && p.guise !== SUNK) person.ride(p, time);
@@ -918,7 +929,8 @@ export class View {
     if (this.finale.due) this.tempter.take(this.finale.due, this.camera.position, dt, time);
     const near = idol && this.items[n]?.visible && idol.holder !== IN_BOAT && !this.finale.on ? this.regard.look(world, this.totem.root, idol.holder, this.talk > 0, time) : undefined;
     const { left, keen, goes } = this.vigil;
-    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon, near: left === undefined ? near : { yaw: left, pitch: 0 }, speaks: true, keen, moved: goes ? 0.8 : 0 }, dt, time);
+    const gapes = idol && !this.finale.on ? this.gulp.stone(world, this.totem.root, dt, time) : undefined;
+    this.totem.update({ belly: world.belly, talk: this.talk, bloodMoon: world.bloodMoon, near: left === undefined ? near : { yaw: left, pitch: 0 }, speaks: true, keen, maw: gapes, moved: gapes ? 1 : goes ? 0.8 : 0 }, dt, time);
   }
 
 
@@ -1008,7 +1020,7 @@ export class View {
     this.seeThrough(p, near, dt);
     const v = FACED.value;
     // Or the totem while it asks you, but he comes first.
-    const keep = near ?? this.tempter.stands;
+    const keep = this.meal ?? near ?? this.tempter.stands;
     if (keep) {
       const k = v.z < 0.02 ? 1 : 1 - Math.exp(-14 * dt);
       v.x += (keep.x - v.x) * k;

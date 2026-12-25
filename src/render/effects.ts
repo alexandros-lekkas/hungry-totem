@@ -1,4 +1,5 @@
 /** Fire, and what everybody's actions look like: dust, splashes, hits, sparkles, smoke. It only watches the match and never changes it. */
+import { swallowing } from '../sim/meal';
 import * as THREE from 'three';
 import { berthOf } from './berth';
 import type { Knock } from './rocking';
@@ -408,8 +409,9 @@ export class Effects {
     } else if (e.name === 'eat') this.fed(world);
     else if (e.name === 'feast') {
       this.fed(world);
-      if (this.mouth(world)) this.crown(CRUMB, 20, this.at.x, this.at.y, this.at.z, 2.4, 3.4, 1.7);
-      for (const p of world.players) if (p.role !== 'killer' && p.status === 'up') for (let i = 0; i < 3; i++) this.dots.spawn(LOVE, p.x + rnd(-0.35, 0.35), p.y + 1.5, p.z + rnd(-0.35, 0.35), 0, rnd(0.7, 1.1), 0, 1, -1e3, 0.5 + i * 0.22);
+      // While it swallows him nothing flies before its mouth.
+      if (!swallowing(world) && this.mouth(world)) this.crown(CRUMB, 20, this.at.x, this.at.y, this.at.z, 2.4, 3.4, 1.7);
+      if (!swallowing(world)) for (const p of world.players) if (p.role !== 'killer' && p.status === 'up') for (let i = 0; i < 3; i++) this.dots.spawn(LOVE, p.x + rnd(-0.35, 0.35), p.y + 1.5, p.z + rnd(-0.35, 0.35), 0, rnd(0.7, 1.1), 0, 1, -1e3, 0.5 + i * 0.22);
     }
     else if (e.name === 'yell') this.scream(world);
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);

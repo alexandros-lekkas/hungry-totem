@@ -1,4 +1,5 @@
 import './kept';
+import { swallowing } from './sim/meal';
 import './carry';
 import { garland } from './garland';
 import { Hats } from './hats';
@@ -630,6 +631,12 @@ function picture(now: number): void {
   if (mine.under >= MOVED && wasUnder < MOVED) {
     const prey = world.players.filter((p) => p !== mine && p.status === 'up').sort((a, b) => dist(a, mine) - dist(b, mine))[0];
     controls.yaw = lookOut(mine, prey);
+    controls.pitch = 0;
+  }
+  // He looks into the mouth that takes him.
+  if (mine.under > 0 && wasUnder <= 0 && swallowing(world) === mine) {
+    const stone = world.items.find((i) => i.kind === 'totem')!;
+    controls.yaw = Math.atan2(stone.x - mine.x, stone.z - mine.z);
     controls.pitch = 0;
   }
   wasUnder = mine.under;

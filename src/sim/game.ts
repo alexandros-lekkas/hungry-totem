@@ -13,6 +13,7 @@ import { Emotes } from './emotes';
 import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Ground } from './bored';
+import { Meal, pull, spitOut } from './meal';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
@@ -336,6 +337,8 @@ export class Game {
   private gimmick = new Gimmick();
   /** Takes the killer down here and lets him out there (bored.ts). */
   readonly ground = new Ground();
+  /** Feeding him to the totem. */
+  readonly meal = new Meal(this);
   /** When it has had enough of him sitting by the boat (vigil.ts). */
   readonly vigil = new Vigil();
   /** Who called it a night for everybody, or -1. */
@@ -635,7 +638,7 @@ export class Game {
     if (tapped && p.heldBy >= 0 && p.status === 'up') this.freeFrom(p);
     // Pull, pull, pull.
     if (tapped && p.snared > 0) p.snared -= 0.3;
-    if (tapped && p.limp > 0 && p.role === 'killer') this.prowl.scramble(p);
+    if (tapped && p.limp > 0 && p.role === 'killer') this.prowl.scramble(p, pull(this.world, p));
     const playing = this.world.phase === 'play';
     if (playing && p.status === 'up' && !unarmed(this.world, p)) this.act(p, input, tapped);
     else {
@@ -702,6 +705,7 @@ export class Game {
   /** Knocks the killer out for a while. It cannot happen again straight away. */
   private floor(p: Player, seconds: number, vx: number, vy: number, vz: number): void {
     if (gripped(p)) return;
+    seconds += pull(this.world, p);
     this.steady.set(p.id, seconds + 4);
     this.topple(p, seconds, vx, vy, vz);
   }
@@ -736,6 +740,7 @@ export class Game {
     for (const p of w.players) this.tickPlayer(p, dt);
     this.tickTraps();
     if (!w.duel) this.tickTotem(dt);
+    this.meal.step();
     this.tickStalls(dt);
     if (!w.duel) this.weight.step(dt);
     this.nests.step(w, dt);
@@ -834,7 +839,7 @@ export class Game {
     // Two carry a battery better than one.
     if (p.role === 'killer') {
       this.prowl.step(this.world, p, dt);
-      this.ground.step(p, dt);
+      this.ground.step(p, dt * this.meal.pace);
       if (p.under > 0) this.gimmick.show(p);
       const heard = p.under > 0 ? undefined : this.gimmick.step(this.world, p, dt);
       if (heard) this.sound(heard, p);
@@ -1103,6 +1108,8 @@ export class Game {
   }
 
   private useThings(p: Player, input: Input, w: World): void {
+    // He lies there for a moment only: nothing else in reach comes before him.
+    if (input.tapUse && this.meal.take(p)) return;
     const friend = p.role === 'killer' ? undefined
       : w.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     const canStart = p.role !== 'killer' && this.boatReady() && w.sailing <= 0 && atHelm(p);
@@ -1739,6 +1746,27 @@ export class Game {
     this.hook = undefined;
     this.lonely = 0;
     this.ground.pull(k, to);
+  }
+
+  /** The totem has him (meal.ts): out of all hands and off the floor, and down. */
+  swallow(k: Player): boolean {
+    const to = spitOut(this.world, k, this.rng);
+    if (!to) return false;
+    if (k.grip >= 0) this.letGo(k, undefined, false);
+    if (k.carry >= 0) this.release(k, 1, 1);
+    this.freeFrom(k);
+    this.hook = undefined;
+    this.lonely = 0;
+    this.physics.standUp(k.id);
+    k.limp = k.stun = 0;
+    this.ground.pull(k, to);
+    return true;
+  }
+
+  /** The totem stands there now, and nobody can lift it for so long. */
+  setDown(item: Item, at: Vec2 & { y: number }, hot: number): void {
+    this.putDown(item, at);
+    item.hot = hot;
   }
 
   // --- Tricks -----------------------------------------------------------------------

@@ -3,6 +3,7 @@ import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart,
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
 import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
+import { lying, mealFor } from './meal';
 import { clearWalk, open } from './path';
 import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
@@ -213,6 +214,7 @@ export class SurvivorBrain implements Brain {
       return this.cracker.escape(cage);
     }
     if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
+    if (this.feedsHim()) return void (this.mood = 'feeds him');
     if (this.danger()) return;
     if (this.untie()) return;
     if (p.role !== 'traitor' && this.share()) return;
@@ -222,6 +224,29 @@ export class SurvivorBrain implements Brain {
     if (this.gunner.loads(this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'load');
     if (this.sapper.opens(this.known, this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'powder');
     this.work();
+  }
+
+  private laid = -1;
+  /** He lies there and the totem is in its arms: to him, and in with him. Not everybody dares, and a traitor looks on. */
+  private feedsHim(): boolean {
+    const { p, o, world } = this;
+    const k = world.items[p.carry]?.kind === 'totem' && p.role === 'survivor' ? lying(world) : undefined;
+    if (!k || dist(p, k) > 9 || p.limp > 0) { this.laid = -1; return false; }
+    if (this.laid < 0) this.laid = this.now + 0.3 + this.bots.rng() * 0.6 + (this.nerve < 0.25 ? 9 : 0);
+    // What is left of his nap, and the way there.
+    if (this.laid > this.now + 1 || dist(p, k) - 2.5 > k.limp * 6) return false;
+    o.panic = true;
+    o.look = angleTo(p, k);
+    // A moment to understand what has happened.
+    if (this.now < this.laid) {
+      this.body.halt();
+      return true;
+    }
+    o.to = k;
+    o.stop = 1.2;
+    o.run = true;
+    if (mealFor(world, p)) o.press.push('tapUse');
+    return true;
   }
 
   /** A traitor with a musket, a friend close to the killer, and the best excuse there is. */
