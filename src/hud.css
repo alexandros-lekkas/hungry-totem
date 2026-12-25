@@ -319,9 +319,9 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 }
 
 /* At the start the goal is alone at the top, then flies to its corner. */
-.opening #corner { left: 50%; transform: translateX(-50%); }
-.fingers .opening #corner { top: calc(max(12px, env(safe-area-inset-top)) + 120px); transform: scale(1.2) translateX(-41.6%); }
-@media (max-height: 460px) { .fingers .opening #corner { top: 12px; transform: translateX(-50%); } }
+.opening:not(.mapped) #corner { left: 50%; transform: translateX(-50%); }
+.fingers .opening:not(.mapped) #corner { top: calc(max(12px, env(safe-area-inset-top)) + 120px); transform: scale(1.2) translateX(-41.6%); }
+@media (max-height: 460px) { .fingers .opening:not(.mapped) #corner { top: 12px; transform: translateX(-50%); } }
 
 @media (prefers-reduced-motion: no-preference) {
   #corner { transition: left 0.6s cubic-bezier(0.5, 0, 0.2, 1), top 0.6s cubic-bezier(0.5, 0, 0.2, 1), transform 0.6s cubic-bezier(0.5, 0, 0.2, 1); }

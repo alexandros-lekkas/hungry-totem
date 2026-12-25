@@ -19,6 +19,8 @@
 #ways > i { display: none; }
 .mapped #ways { display: flex; align-items: center; gap: 9px; margin: 0 0 4px -12px; padding: 9px 20px 10px 12px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 17px 22px; }
 .mapped.chased #ways { visibility: hidden; }
+/* In the first seconds the parts come from the middle, where the map is: at once, not across it. */
+.mapped #corner { transition: none; }
 .mapped #ways > i { display: block; flex: none; width: 46px; height: 46px; }
 .mapped #ways #goal { gap: 5px; }
 .mapped #ways .slot { width: 42px; height: 42px; }

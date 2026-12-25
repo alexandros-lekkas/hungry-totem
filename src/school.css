@@ -24,7 +24,9 @@
   #school { left: 14px; right: 14px; top: calc(var(--t) + 136px); justify-content: flex-end; }
   #chapters { width: 100%; justify-content: center; --card: min(50% - 7px, 28vh); grid-template-columns: repeat(2, var(--card)); gap: 14px; }
   .chapter:only-child { grid-column: 1 / -1; }
-  .chapter:not(:only-child) > button:first-child { padding: 8px 9px 9px; font-size: clamp(16px, 5vw, 26px); }
+  /* The longest name fits its board, whatever the width. */
+  .chapter:not(:only-child) { container-type: inline-size; }
+  .chapter:not(:only-child) > button:first-child { padding: 8px 9px 9px; font-size: clamp(12px, 10.4cqi, 26px); }
   .chapter:not(:only-child) span { padding: 8px 0 2px; white-space: nowrap; }
   .chapter:not(:only-child) .whose { bottom: 42px; gap: 4px; }
   .chapter:not(:only-child) .who-face { width: 40px; height: 40px; }

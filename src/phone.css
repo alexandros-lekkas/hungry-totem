@@ -33,7 +33,7 @@ html { overscroll-behavior: none; }
 .fingers .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
 .fingers .opening #thumbs .stop { top: var(--t); right: var(--r); }
 @media (orientation: portrait) {
-  .fingers .opening #corner { top: max(14px, env(safe-area-inset-top)); left: calc(50% - 14px); transform: translateX(-50%); }
+  .fingers .opening:not(.mapped) #corner { top: max(14px, env(safe-area-inset-top)); left: calc(50% - 14px); transform: translateX(-50%); }
 }
 /* Settings: the word and its choices side by side. */
 @media (max-width: 385px), (max-height: 520px) and (max-width: 740px) {
