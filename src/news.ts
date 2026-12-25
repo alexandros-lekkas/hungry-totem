@@ -20,6 +20,19 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.41', day: '2026-12-25', from: 'f361a979', to: 'b67b4c05',
+    points: [
+      'Some houses have an upper floor: up the stairs, and down by the balcony.',
+      'In your own eyes you have hands of your own, also when you are down and crawl.',
+      'Four more chapters of How to play: stop him, save each other, the ghost, the offer.',
+      'Best moments are funnier, with your friends’ voices if they say yes.',
+      'Your card shows what is special tonight.',
+      'The Hermit hides as a plant, and a killer’s eyes come out of the dark first.',
+      'Set the lantern down to work with both hands. The sea at night is darker now.',
+    ],
+    pictures: ['upstairs', 'hands'],
+  },
+  {
     name: '0.40', day: '2026-12-25', from: '97d2d839', to: 'f361a979',
     points: [
       'How to play is a set of short chapters now, with one for the killer too.',
