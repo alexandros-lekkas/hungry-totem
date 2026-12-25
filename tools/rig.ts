@@ -140,7 +140,7 @@ class Gauge {
       for (let k = 0; k < 4; k++) {
         const b = this.si[v * 4 + k];
         const w = this.sw[v * 4 + k];
-        if (b < 13) sum[b] += w; else for (const q of PARENTS[b - 13]) sum[q] += w / 2;
+        if (b < 13) sum[b] += w; else for (const q of PARENTS[b - 13] ?? [2]) sum[q] += w / 2;
       }
       this.main[v] = sum.indexOf(max(...sum));
       if ([0, 1, 2, 3].some((k) => this.si[v * 4 + k] === 15 && this.sw[v * 4 + k] > 0.4)) this.bag.add(v);
