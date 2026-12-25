@@ -288,6 +288,17 @@ export class Eye {
   /** How fast you go sideways, softly. */
   private aslant = 0;
   private dodged = { o: undefined as Solid | undefined, way: 1 };
+  /** How fast it goes to your other side, and round a trunk, and how you run: it makes way for what will be there in a moment. */
+  private drift = { side: 0, aside: 0 };
+  private pace = { x: 0, z: 0 };
+  /** Like a glide, but it gathers speed first instead of starting with a jerk. */
+  private sway(of: 'side' | 'aside', to: number, rate: number, fresh: boolean, dt: number): number {
+    const { drift } = this;
+    const [was, w] = [this[of], 2 * rate];
+    if (fresh) { drift[of] = 0; return to; }
+    drift[of] = (drift[of] + w * w * dt * (to - was)) / (1 + w * dt) ** 2;
+    return was + drift[of] * dt;
+  }
   private near = false;
   /** Your own eyes. */
   private high = 1.5;
@@ -599,12 +610,24 @@ export class Eye {
     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
     const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent + 0.32 * this.sight + 1.15 * this.wider);
     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
+    // Running past a trunk or a corner it is out of the way before that is at your side.
+    const { pace } = this;
+    const step = fresh ? 0 : min(1, 9 * dt / max(hypot(mx, mz), 1e-6)) / max(dt, 1e-3);
+    pace.x = glide(pace.x, mx * step, 8);
+    pace.z = glide(pace.z, mz * step, 8);
+    let soon = wall;
+    if (hypot(pace.x, pace.z) > 1.5) for (const t of big ? LATER : SOON) {
+      const then = this.beside(AHEAD.set(pivot.x + pace.x * t, pivot.y, pivot.z + pace.z * t), sx, sz, max(wide, this.side), skip);
+      // You run at a wall, not past it.
+      if (!then) break;
+      soon = min(soon, then);
+    }
     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
     this.away = glide(this.away, this.past, 6);
     const off = min(1.15, this.away * 0.8);
     const least = off > 0.05 && !lying && !hides ? -max(0, this.beside(pivot, -sx, -sz, 1.8, skip) - off) : -9;
     const most = off > 0.05 && !lying && !hides ? max(wall < wide ? wall : this.beside(pivot, sx, sz, 1.8, skip), 0) - off : 9;
-    let beside = most < least ? (most + least) / 2 : clamp(min(wall, wide), least, most);
+    let beside = most < least ? (most + least) / 2 : clamp(min(soon, wide), least, most);
     const turned = beside;
     // Past a big trunk at your side it goes over behind you before that is where the camera is.
     let best = 0;
@@ -612,14 +635,16 @@ export class Eye {
     const housed = this.roofs.some((r) => hypot(r.x - p.x, r.z - p.z) < max(r.w, r.d) / 2 + 5);
     if (beside) for (const share of SHARES) {
       const air = this.lane(pivot, sx * wide * share, sz * wide * share, fx, fy, fz, far, skip);
-      if (air > best) [best, beside] = [air, min(wall, wide * share)];
+      if (air > best) [best, beside] = [air, min(soon, wide * share)];
       // It makes way early, but once it has, a little room is enough: over to his other shoulder is a long way.
       if (air >= (share === 1 || housed || !big ? 0.5 : 0.3)) break;
     }
     if (off > 0.05) beside = turned;
     // Beside a wall that gives way it may glide there, for `slide` holds the camera off it.
-    if (this.gives) this.side = glide(this.side, beside, beside < this.side ? 7 : off > 0.05 ? 5 : 2.5);
-    else this.side = clamp(glide(this.side, beside, beside < this.side ? 7 : 2.5), this.side < 0 || beside < 0 ? -this.beside(pivot, -sx, -sz, this.gives ? max(wide / 2, 1.2) : wide / 2, skip) : 0, wall);
+    const goes = this.sway('side', beside, beside < this.side ? (big ? 5.5 : 7) : this.gives && off > 0.05 ? 5 : 2.5, fresh, dt);
+    if (this.gives) this.side = goes;
+    else this.side = clamp(goes, this.side < 0 || beside < 0 ? -this.beside(pivot, -sx, -sz, this.gives ? max(wide / 2, 1.2) : wide / 2, skip) : 0, wall);
+    if (this.side !== goes) this.drift.side = 0;
     SHOULDER.set(pivot.x + sx * this.side, pivot.y, pivot.z + sz * this.side);
     const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
     if (fresh) this.zoom = open;
@@ -1297,11 +1322,14 @@ export class Eye {
     const [sx, sz] = [cos(yaw), -sin(yaw)];
     let [most, by] = [0, undefined as Solid | undefined];
     let way = 1;
-    // Two looks, because each finds only what is close to it.
+    // Two looks, because each finds only what is close to it. And as you run, one at what will be there in a moment.
     const [ax, az] = [sin(yaw) * 1.3, cos(yaw) * 1.3];
-    for (const o of [...near(eye.x + ax, eye.z + az), ...near(eye.x - ax, eye.z - az)]) {
+    const { pace } = this, runs = hypot(pace.x, pace.z) > 1.5;
+    const found = [...near(eye.x + ax, eye.z + az), ...near(eye.x - ax, eye.z - az)];
+    if (runs) for (const o of near(eye.x + pace.x * 0.3, eye.z + pace.z * 0.3)) if (!found.includes(o)) found.push(o);
+    for (const o of found) for (const t of runs ? DODGES : NOW) {
       if (isBig(o) || o.bounce || skip.includes(o) || eye.y < o.y0 - 0.3 || eye.y > o.y1 + 0.3 || this.gone(o.x, eye.y, o.z)) continue;
-      const [dx, dz] = [eye.x - o.x, eye.z - o.z];
+      const [dx, dz] = [eye.x + pace.x * t - o.x, eye.z + pace.z * t - o.z];
       const along = abs(dx * sin(yaw) + dz * cos(yaw));
       const side = dx * sx + dz * sz;
       const r = o.r || hypot(o.hx, o.hz);
@@ -1314,7 +1342,7 @@ export class Eye {
     }
     dodged.o = by;
     dodged.way = way;
-    this.aside = fresh ? most * way : this.aside + (most * way - this.aside) * ease(by ? 16 : 6, dt);
+    this.aside = this.sway('aside', most * way, by ? 8 : 4, fresh, dt);
     // Never through a wall. Asked for the whole way at once: asked for each step it would stop, start again and never rest.
     if (this.aside && !this.gone(eye.x, eye.y, eye.z)) this.aside = sign(this.aside) * min(abs(this.aside), this.beside(eye, sx * sign(this.aside), sz * sign(this.aside), max(most, abs(this.aside)), skip, true));
     eye.x += sx * this.aside;
@@ -1615,6 +1643,10 @@ export class Eye {
 
 const NONE: Solid[] = [];
 const [BACK, FOOT] = [new THREE.Vector3(), new THREE.Vector3()];
+/** Where it looks for what you run past: so many seconds ahead. */
+const [SOON, LATER] = [[0.12, 0.24, 0.36], [0.12, 0.24, 0.36, 0.48]];
+const AHEAD = new THREE.Vector3();
+const [NOW, DODGES] = [[0], [0, 0.12, 0.24, 0.36]];
 /** Shares of the usual distance to your side that it tries. */
 const SHARES = [1, 0.55, 0.1, -0.5];
 /** Where a swimmer's eyes look for the wave: metres ahead and aside. */
