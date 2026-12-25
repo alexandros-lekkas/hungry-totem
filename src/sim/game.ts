@@ -642,9 +642,10 @@ export class Game {
     this.ping(at, 'reveal');
   }
 
-  sound(name: SoundName, at: Vec2): void {
+  /** `effort`: so many seconds of work on something stuck went into it, if it was more than one blow. */
+  sound(name: SoundName, at: Vec2, effort = 0): void {
     this.events.push({ type: 'sound', name, x: at.x, z: at.z });
-    const groans = this.toll.heard(this.world, name, at);
+    const groans = this.toll.heard(this.world, name, at, effort);
     if (groans) this.events.push({ type: 'sound', name: 'groan', ...groans });
   }
 

@@ -10,6 +10,7 @@ import { ON_GROUND, isJammed, isLocked, type Game, type Item, type Player, type 
 import { cos, sin } from './exact';
 import { DECOR, dist, fits, floorHeight, makeRng, type DecorKind } from './island';
 import { angleBetween, canTouch, reach } from './move';
+import { LONG } from './toll';
 
 export const LOGS = 4;
 export const POINTERS = 3;
@@ -187,7 +188,7 @@ export function tapKnot(game: Game, p: Player): Item | undefined {
   item.stuck = pressed(w, item, k);
   const off = item.kind === 'fuel can' || logsOn(item.stuck) < logsOn(before);
   if (!off) wrong.set(p, w.time);
-  game.sound(item.stuck <= 0 ? 'unlock' : item.kind === 'fuel can' ? 'clang' : off ? 'pull' : 'creak', item);
+  game.sound(item.stuck <= 0 ? 'unlock' : item.kind === 'fuel can' ? 'clang' : off ? 'pull' : 'creak', item, item.stuck > 0 ? LONG : 0);
   return item;
 }
 

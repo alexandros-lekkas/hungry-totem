@@ -7,7 +7,7 @@
 import type { SoundName, World } from './game';
 import { dist, type Vec2 } from './island';
 
-/** Seconds of work until it groans. */
+/** Seconds of work until it groans. One pull or turn at a puzzle (knots.ts) counts as so much: there are few of them, and each is heavy. */
 export const LONG = 20;
 /** Seconds from one groan to the next, and until the same thing groans again. */
 export const APART = 15;
@@ -28,14 +28,14 @@ export class Toll {
   private last = -99;
 
   /** Something was heard there. Where it groans, if it does now. */
-  heard(w: World, name: SoundName, e: Vec2): Vec2 | undefined {
+  heard(w: World, name: SoundName, e: Vec2, effort = 0): Vec2 | undefined {
     const gives = GIVES.has(name);
-    if (!gives && !WORK.has(name)) return undefined;
+    if (!gives && !effort && !WORK.has(name)) return undefined;
     if (w.phase !== 'play' || w.lesson || w.duel || w.killerWait > 0 || w.sailing > 0) return undefined;
     let one = this.works.find((o) => dist(o, e) < SAME);
     if (!one) this.works.push((one = { x: e.x, z: e.z, done: 0, at: w.time, told: -99 }));
     const gap = w.time - one.at;
-    one.done = gap > LEFT ? 0 : one.done + Math.min(EACH, gap);
+    one.done = gap > LEFT ? effort : one.done + Math.max(effort, Math.min(EACH, gap));
     one.at = w.time;
     // What opens at a touch was no work.
     if (one.done < (gives ? 3 : LONG) || w.time - one.told < AGAIN || w.time - this.last < APART) return undefined;
