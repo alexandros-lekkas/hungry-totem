@@ -5,6 +5,7 @@ import { choose, reset } from '../src/settings';
 
 vi.stubGlobal('addEventListener', () => undefined);
 vi.mock('../src/reel/signs', () => ({ ADDRESS: '' }));
+vi.mock('../src/reel/clip', async (real) => ({ ...(await real<object>()), listen: async () => ({ heard: { codec: 'aac' }, plain: 'as it is' }) }));
 const { Talk, places } = await import('../src/reel/talk');
 const { Reel } = await import('../src/reel/reel');
 const { Quiet } = await import('../src/reel/clips');
@@ -102,6 +103,13 @@ it('gives a file with voices only when asked for, and none that was made before 
   const waits = q.soon(piece, true);
   q.anew();
   expect([await waits, q.ready(piece, true), q.speaks(piece)]).toEqual([undefined, undefined, false]);
+});
+
+it('keeps the sound as it is only for a moment in which somebody speaks', async () => {
+  const [with_, without] = [{}, {}];
+  const q = new Quiet({ screen: { width: 720, height: 1280 }, slices: () => () => undefined, said: (p: object) => (p === with_ ? [1] : []) } as never) as any;
+  expect([(await q.sound(with_)).plain, (await q.sound(without)).plain]).toEqual(['as it is', undefined]);
+  expect((await q.sound(without)).heard.codec).toBe('aac');
 });
 
 const button = () => ({ dataset: {} as Record<string, string>, disabled: false, hidden: false, innerHTML: '', setAttribute() {} });

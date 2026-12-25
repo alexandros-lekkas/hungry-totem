@@ -111,12 +111,12 @@ describe('what is kept', () => {
 });
 
 describe('the ear in the sound thread', () => {
-  type Ear = { process(i: Float32Array[][]): boolean; port: { postMessage: ReturnType<typeof vi.fn> } };
+  type Ear = { process(i: Float32Array[][]): boolean; port: { postMessage: ReturnType<typeof vi.fn>; onmessage?: (m: object) => void } };
   let Listen: new () => Ear;
   const clock = { now: 0 };
   beforeEach(() => {
     clock.now = 0;
-    class Base { port = { postMessage: vi.fn() }; }
+    class Base { port = { postMessage: vi.fn(), close: vi.fn() }; }
     const code = readFileSync(new URL('../src/keep.worklet.js', import.meta.url), 'utf8').replaceAll('currentTime', 'clock.now');
     new Function('AudioWorkletProcessor', 'sampleRate', 'clock', 'registerProcessor', code)(Base, 48000, clock, (_: string, c: typeof Listen) => { Listen = c; });
   });
@@ -132,6 +132,14 @@ describe('the ear in the sound thread', () => {
     expect(wave).toHaveLength(LONG);
     expect(at).toBeLessThan(100 * 128 / 48000 + 0.001);
     expect(Math.max(...wave) / 32767).toBeCloseTo(0.3, 1);
+  });
+  it('ends when the page says so, and never by itself', () => {
+    const ear = new Listen();
+    const some = [[Float32Array.from({ length: 128 }, () => 0.3)]];
+    expect([ear.process([[]]), ear.process(some), ear.process([[]])]).toEqual([true, true, true]);
+    ear.port.onmessage!({ data: 'done' });
+    for (let i = 0; i < 64; i++) expect(ear.process(some)).toBe(false);
+    expect(ear.port.postMessage).not.toHaveBeenCalled();
   });
   it('forgets what it had begun when it is cut off', () => {
     const ear = new Listen();
@@ -155,7 +163,7 @@ describe('who is kept', () => {
   });
 
   // --- The voice chat itself, with a pretend sound card -----------------------------------------------------------
-  class Node { port = { onmessage: undefined as ((m: object) => void) | null | undefined, close: () => undefined }; gain = { value: 0 }; to = new Set<unknown>(); connect(n: unknown) { this.to.add(n); return n; } disconnect(n?: unknown) { n ? this.to.delete(n) : this.to.clear(); } }
+  class Node { port = { onmessage: undefined as ((m: object) => void) | null | undefined, close: () => undefined, said: [] as unknown[], postMessage(m: unknown) { this.said.push(m); } }; gain = { value: 0 }; to = new Set<unknown>(); connect(n: unknown) { this.to.add(n); return n; } disconnect(n?: unknown) { n ? this.to.delete(n) : this.to.clear(); } }
   /** The browser has read the worklet. Before that it makes none, and says so with an error. */
   let read = false;
   class Ear extends Node { constructor() { super(); if (!read) throw new Error('no valid AudioWorkletGlobalScope'); } }
@@ -303,6 +311,17 @@ describe('who is kept', () => {
     b.told = true;
     v.keeping(session.world);
     expect([v.keep.size, follow.mock.calls.length]).toEqual([0, 1]);
+  });
+  it('lets go of the ear each time somebody walks out of earshot', async () => {
+    const a = friend('a', 1, true);
+    const { go } = await room(a);
+    const all = new Set<Node>();
+    for (let i = 0; i < 3; i++) {
+      a.heard.on = true; await go(1); all.add(a.heard.ear!);
+      a.heard.on = false; await go(1);
+      expect(a.heard.ear).toBe(undefined);
+    }
+    expect([...all].map((n) => n.port.said.length)).toEqual([1, 1, 1]);
   });
   it('nobody who left the room', async () => {
     const a = friend('a', 1, true);

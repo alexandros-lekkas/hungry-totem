@@ -68,8 +68,8 @@ async function drained(what: Promise<void>, bits: Bit[]): Promise<void> {
 /** Until an encoder has caught up a little. Not every browser says when. */
 const less = (e: EventTarget) => new Promise<void>((done) => { e.addEventListener('dequeue', () => done(), { once: true }); setTimeout(done, 15); });
 
-/** The sound of a moment: ready for a file, and as it is, for whoever has more to put into it. */
-export interface Tune { heard: Heard; plain: AudioBuffer }
+/** The sound of a moment: ready for a file, and as it is, if somebody's voice is still to go into it. */
+export interface Tune { heard: Heard; plain?: AudioBuffer }
 /** Writes it down for a file. */
 export async function tuned(sound: AudioBuffer): Promise<Heard | undefined> {
   const sides = [0, 1].map((n) => sound.getChannelData(n));

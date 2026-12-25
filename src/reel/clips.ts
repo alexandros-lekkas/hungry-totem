@@ -288,7 +288,7 @@ export class Quiet implements Clips {
     if (!loud) {
       const said = this.stage.said?.(piece) ?? [];
       if (!said.length) return Promise.resolve(undefined);
-      loud = this.sound(piece).then(async (tune) => tune && tuned(await mixed(tune.plain, said))).catch((e) => void failed('the voices of a moment', e));
+      loud = this.sound(piece).then(async (tune) => tune?.plain && tuned(await mixed(tune.plain, said))).catch((e) => void failed('the voices of a moment', e));
       this.loud.set(piece, loud);
       void loud.then((h) => { if (h && this.loud.get(piece) === loud) this.loudly.set(piece, h); });
     }
@@ -308,7 +308,10 @@ export class Quiet implements Clips {
           await tick(u + STEP);
           await pause();
         }
-      }).catch((e) => void failed('the sound of a moment', e));
+      })
+        // As it is, it takes 0.4 MB a second.
+        .then((tune) => tune && (this.stage.said?.(piece).length ? tune : { heard: tune.heard }))
+        .catch((e) => void failed('the sound of a moment', e));
       void heard.then((h) => { this.sounds = h?.heard.codec ?? 'none'; });
       this.heard.set(piece, heard);
     }

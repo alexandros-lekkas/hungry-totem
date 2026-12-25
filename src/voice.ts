@@ -329,7 +329,7 @@ export class Voice {
   /** The sign that voices are kept was pressed: from there one may change one's mind. */
   private asked = false;
   /** Asked once. Until there is an answer it is a no. */
-  private ask = Object.assign(document.createElement('div'), { id: 'askclips', hidden: true, innerHTML: '<p>May friends save and share clips with your voice?</p>' });
+  private ask = Object.assign(document.createElement('div'), { id: 'askclips', hidden: true, innerHTML: '<p>May friends save and share clips with your voice and name?</p>' });
   private list = Object.assign(document.createElement('ul'), { id: 'voices', hidden: true });
   private signs = Object.assign(document.createElement('div'), { id: 'speaking' });
   private signOf = new Map<Friend, HTMLElement>();
@@ -817,7 +817,8 @@ export class Voice {
     if (!h?.ear) return;
     h.gain?.disconnect(h.ear);
     h.ear.port.onmessage = null;
-    h.ear.port.close();
+    // It ends itself, or one more would stay each time somebody walks out of earshot.
+    h.ear.port.postMessage('done');
     h.ear.disconnect();
     h.ear = undefined;
   }

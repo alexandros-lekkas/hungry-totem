@@ -8,7 +8,15 @@ class Listen extends AudioWorkletProcessor {
   odd = 0;
   half = false;
   loud = 0;
+  gone = false;
+  constructor() {
+    super();
+    // Any word from the page means that nobody listens any more. Silence alone does not: whoever is quiet speaks again.
+    this.port.onmessage = () => { this.gone = true; this.port.close(); };
+  }
   process([[sound]]) {
+    // Only this ends it. Else the browser keeps it for as long as there is any sound.
+    if (this.gone) return false;
     // Nothing connected: whatever was begun belongs to before.
     if (!sound) { this.n = 0; this.half = false; this.loud = 0; return true; }
     for (let i = 0; i < sound.length; i++) {
