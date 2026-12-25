@@ -39,7 +39,7 @@ function ember(): THREE.Mesh {
   return c.mesh();
 }
 
-interface Mine { kind: string; at: string; sides: number[]; order: number[]; moving: THREE.Object3D[]; lights: THREE.Object3D[]; now: number[]; jolt: number; wrong: number; stuck: number; time: number }
+interface Mine { kind: string; at: string; sides: number[]; order: number[]; moving: THREE.Object3D[]; lights: THREE.Object3D[]; now: number[]; jolt: number; wrong: number; tries: number; stuck: number; time: number }
 const NEAR = new THREE.Quaternion();
 
 /** Puts them round `obj`, or takes them away. True while they are what holds it. */
@@ -55,7 +55,7 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
     group?.removeFromParent();
     group = new THREE.Group();
     const [sides, order] = [sidesOf(item), orderOf(world, item)];
-    const mine: Mine = { kind: item.kind, at, sides, order, moving: [], lights: [], now: [], jolt: -9, wrong: -9, stuck: item.stuck, time };
+    const mine: Mine = { kind: item.kind, at, sides, order, moving: [], lights: [], now: [], jolt: -9, wrong: -9, tries: 0, stuck: item.stuck, time };
     group.userData = mine;
     sides.forEach((a, k) => {
       const holder = new THREE.Group();
@@ -82,7 +82,8 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
   mine.time = time;
   if (item.stuck !== mine.stuck) {
     mine.jolt = time;
-    if (item.kind === 'propeller' && logsOn(item.stuck) === logsOn(mine.stuck)) mine.wrong = time;
+    if (item.kind === 'propeller' && logsOn(item.stuck) === logsOn(mine.stuck)) [mine.wrong, mine.tries] = [time, mine.tries + 1];
+    else mine.tries = 0;
   }
   mine.stuck = item.stuck;
   group.visible = true;
@@ -92,7 +93,9 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
   if (item.kind === 'propeller') {
     const gone = LOGS - logsOn(item.stuck);
     // After a wrong pull the one on top hops twice: that is the one which lies loose.
-    const since = (time - mine.wrong) / 0.9, hop = since < 1 ? Math.abs(Math.sin(since * Math.PI * 2)) * (1 - since) * 0.3 : 0;
+    // From the third in a row on it hops higher and three times, for whoever has not seen it yet.
+    const plain = mine.tries > 2, since = (time - mine.wrong) / (plain ? 1.6 : 0.9);
+    const hop = since < 1 ? Math.abs(Math.sin(since * Math.PI * (plain ? 3 : 2))) * (1 - since) * (plain ? 0.65 : 0.3) : 0;
     mine.moving.forEach((o, k) => {
       const rank = mine.order.indexOf(k), off = rank < gone ? 1 : 0;
       const t = (mine.now[k] = mine.now[k] === undefined ? off : mine.now[k] + Math.sign(off - mine.now[k]) * Math.min(Math.abs(off - mine.now[k]), dt * 2.6));

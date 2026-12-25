@@ -6,6 +6,8 @@ import { LOGS, isKnot, knotFor, logsOn, nextOf, orderOf, pressed, sidesOf, turns
 import { angleBetween } from '../src/sim/move';
 import { mainOffer } from '../src/sim/offer';
 import { guessGame, loadGame, saveGame } from '../src/sim/save';
+import * as THREE from 'three';
+import { handleOf, showKnot } from '../src/render/knots';
 import { physicsReady } from '../src/sim/physics';
 import { packFrame, packInfo, readSnap, unpackFrame, writeSnap } from '../src/net/wire';
 import { LONG, heard, moveTo, people, run, tap } from './play';
@@ -154,6 +156,31 @@ describe('parts that want thinking', () => {
       expect(logsOn(item.stuck)).toBe(LOGS - 1);
       g.physics.free();
     }
+  });
+
+  it('hop higher on top from the third wrong pull in a row on, and as ever once a log is off', () => {
+    const g = night(5, 3), item = knots(g).find((i) => i.kind === 'propeller')!, obj = new THREE.Group();
+    let time = 0;
+    /** One pull, and how high the log on top hops after it. */
+    const hop = (n: number) => {
+      const before = logsOn(item.stuck);
+      item.stuck = pressed(g.world, item, orderOf(g.world, item)[n]);
+      const top = nextOf(g.world, item), high = () => handleOf(obj, top)!.position.y;
+      if (logsOn(item.stuck) < before) { showKnot(obj, item, g.world, (time += 3)); return 0; }
+      const rest = high();
+      let most = 0;
+      for (let k = 0; k < 120; k++) { showKnot(obj, item, g.world, (time += 1 / 60)); most = Math.max(most, high() - rest); }
+      expect(high()).toBeCloseTo(rest);
+      return most;
+    };
+    showKnot(obj, item, g.world, time);
+    const [one, two, three, four] = [hop(3), hop(3), hop(3), hop(3)];
+    expect(one).toBeGreaterThan(0.1);
+    expect(two).toBeCloseTo(one);
+    expect(three).toBeGreaterThan(one * 1.7);
+    expect(four).toBeCloseTo(three);
+    hop(0);
+    expect(hop(3)).toBeCloseTo(one);
   });
 
   it('show no sign for a log that is off, only for one that still lies on that side', () => {
