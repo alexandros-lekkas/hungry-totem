@@ -11,9 +11,10 @@ export const LONG = import.meta.env.MODE === 'long';
 export const people = (n: number): Seat[] =>
   Array.from({ length: n }, (_, i) => ({ name: `P${i}`, bot: false, look: i, wants: i === 0 ? 'killer' : 'survivor' }));
 
+/** Everybody has loaded, unless `press` says otherwise. */
 export function run(game: Game, seconds: number, press: (id: number) => Partial<Input> = () => ({})): void {
   for (let t = 0; t < seconds / TICK - 1e-6; t++) {
-    for (const p of game.world.players) game.drive(p, { ...idleInput(p.aim), ...press(p.id) });
+    for (const p of game.world.players) game.drive(p, { ...idleInput(p.aim), here: true, ...press(p.id) });
     game.step();
   }
 }
@@ -30,6 +31,7 @@ export const tap = (game: Game, who: number, keys: Partial<Input>) => run(game, 
 export function started(n = 3, seed = 1): Game {
   const game = new Game(people(n), seed);
   Object.assign(game.world, { phase: 'play', killerWait: 0 });
+  game.world.players.forEach((p) => (p.here = true));
   // Crates and coconuts come to rest.
   run(game, 1.5);
   game.world.time = 25;

@@ -16,7 +16,7 @@ import { Ground } from './bored';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
-import { NEXT_BLOW, Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
+import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -175,9 +175,12 @@ export interface World {
   show?: Show;
 }
 
-/** Who you are can be read for this long. Whoever is still loading then is waited for a little longer. */
+/** Who you are can be read for this long. If somebody is still loading then, the match stands still for them. */
 export const REVEAL_TIME = 3.5;
-const LONGEST_WAIT = 6;
+/** Friends are not held up by one slow phone for longer than this. */
+const LONGEST_WAIT = 12;
+/** Whoever plays alone holds up nobody. But a page that never says it is there must not wait for ever. */
+const ALONE_WAIT = 30;
 export const KILLER_WAIT = 18;
 const ENGINE_TIME = 12;
 /** A whole boat waits this long for hands, and then takes this long without. */
@@ -559,7 +562,8 @@ export class Game {
 
   /** Advance one player by one input. Kept apart from step() so late inputs can catch up. */
   drive(p: Player, input: Input): void {
-    p.here ||= input.here;
+    // Whoever does something is there, whatever their page says: nobody waits in vain, and nobody goes about unseen.
+    p.here ||= input.here || !!(input.mx || input.mz || input.jump || input.use || input.tapUse || input.act || input.grab || input.feed || input.drop);
     // The view sways a little by itself.
     const turned = Math.abs(input.yaw - (this.looked.get(p.id) ?? Infinity)) > 0.02;
     if (turned) this.looked.set(p.id, input.yaw);
@@ -646,11 +650,21 @@ export class Game {
     this.topple(p, seconds, vx, vy, vz);
   }
 
+  /** Somebody does not see the island yet. */
+  private get loading(): boolean {
+    return this.world.players.some((p) => !p.here && !p.bot);
+  }
+  /** Seconds the match has stood still for them. */
+  private stood = 0;
+
   step(): void {
     const w = this.world;
     const dt = TICK;
+    if (w.phase === 'reveal' && w.time + dt >= REVEAL_TIME) {
+      if (this.loading && (this.stood += dt) <= (w.players.filter((p) => !p.bot).length > 1 ? LONGEST_WAIT : ALONE_WAIT) - REVEAL_TIME) return;
+      w.phase = 'play';
+    }
     w.time += dt;
-    if (w.phase === 'reveal' && w.time >= (w.players.every((p) => p.here || p.bot) ? REVEAL_TIME : LONGEST_WAIT)) w.phase = 'play';
     this.moveHeld();
     jostle(w.players, dt);
     this.physics.doors(vaultSolids(w));
@@ -727,7 +741,7 @@ export class Game {
   }
 
   private tickPlayer(p: Player, dt: number): void {
-    p.safe = Math.max(0, p.safe - dt);
+    p.safe = Math.max(absent(this.world, p) ? 0.5 : 0, p.safe - dt);
     p.cooldown = Math.max(0, p.cooldown - dt);
     p.trick = Math.max(0, p.trick - dt);
     if (p.windup > 0) {
@@ -869,7 +883,7 @@ export class Game {
       }
     });
     for (const q of w.players) {
-      if (q === p || q.hiding >= 0 || q.heldBy >= 0 || (q.status !== 'up' && q.status !== 'down') || q.role === 'killer') continue;
+      if (q === p || q.hiding >= 0 || q.heldBy >= 0 || (p.role === 'killer' && absent(w, q)) || (q.status !== 'up' && q.status !== 'down') || q.role === 'killer') continue;
       // Still tumbling. Keep holding and you catch them as they get up.
       if ((q.status === 'up' && q.limp > 0) || Math.abs(q.y - p.y) > 1.4) continue;
       const d = Math.hypot(q.x - from.x, (q.y + 0.4 - from.y) * 0.5, q.z - from.z);
@@ -1718,7 +1732,7 @@ export class Game {
 
   /** `nose`: found by smell, which the totem can lead astray. */
   nearestPrey(p: Player, nose = false): Player | undefined {
-    return this.world.players.filter((q) => q !== p && (!nose || q.grace <= 0) && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0];
+    return this.world.players.filter((q) => q !== p && (!nose || q.grace <= 0) && q.role !== 'killer' && q.status === 'up' && !absent(this.world, q)).sort((a, b) => dist(a, p) - dist(b, p))[0];
   }
 
   private throwHook(p: Player, { aim }: { aim: number }): void {
@@ -1765,7 +1779,7 @@ export class Game {
         this.sound('squeak', i);
       }
       if (i.kind !== 'snare' || i.hot > 0) continue;
-      const foot = w.players.find((p) => p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && p.limp <= 0 && p.grounded && p.snared <= 0 && dist(p, i) < 0.75 && Math.abs(p.y - i.y) < 0.8);
+      const foot = w.players.find((p) => p.role !== 'killer' && !absent(w, p) && p.status === 'up' && p.hiding < 0 && p.limp <= 0 && p.grounded && p.snared <= 0 && dist(p, i) < 0.75 && Math.abs(p.y - i.y) < 0.8);
       if (!foot) continue;
       this.putAway(i);
       foot.snared = SNARE_TIME;

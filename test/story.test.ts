@@ -42,7 +42,7 @@ describe('the first words of another night', () => {
     const events: GameEvent[] = [];
     for (let n = 0; n < 32 / TICK; n++) {
       if (n === 120) game.physics.step = () => undefined;
-      for (const p of game.world.players) game.drive(p, idleInput(p.aim));
+      for (const p of game.world.players) game.drive(p, { ...idleInput(p.aim), here: true });
       game.step();
       events.push(...game.events.splice(0));
     }

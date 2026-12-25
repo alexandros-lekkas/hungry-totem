@@ -40,11 +40,11 @@ function evening(traitor: number, seconds: number, act: (game: Game, second: num
     // Everybody plays from here, so nobody's keys have to come over a line.
     for (const p of game.world.players) {
       p.bot = false;
-      if (p.id) game.drive(p, { ...idleInput(p.aim), ...press(p.id, t * TICK) });
+      if (p.id) game.drive(p, { ...idleInput(p.aim), here: true, ...press(p.id, t * TICK) });
     }
     (host as unknown as { drive(): void }).drive = () => undefined;
     const before = sent.get('a')?.length;
-    host.tick(idleInput());
+    host.tick({ ...idleInput(), here: true });
     // As if every browser answered at once. Without that the first events are sent again and again, and whoever is silent becomes a computer player.
     if (twist && sent.get('a')?.length !== before) for (const r of (host as unknown as { remotes: Map<string, { unheard: unknown[]; quiet: number }> }).remotes.values()) Object.assign(r, { unheard: [], quiet: 0 });
   }

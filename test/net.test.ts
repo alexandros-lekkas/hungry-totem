@@ -271,6 +271,8 @@ describe('rooms', () => {
   it('lets a bot stand in for a phone that has gone to sleep, and gives the body back', () => {
     const { host, all, guests } = match(1);
     const p = host.host.game.world.players[1];
+    // The island was there before the phone went to sleep.
+    host.host.game.world.players.forEach((q) => (q.here = true));
     guests[0].asleep = true;
     run(all, 3);
     expect(p.bot).toBe(false);

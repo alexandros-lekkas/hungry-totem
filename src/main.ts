@@ -527,7 +527,9 @@ function run(now: number): void {
   if (studio.still || waiting.reading || (alone && still > 30)) pace.forget();
   // Behind the loading picture the match may fall behind, but the page may not stand still.
   while (!(loading && performance.now() - begun > 8) && pace.step()) {
-    const input = playing && !finished ? controls.read() : idleInput(controls.yaw);
+    const keys = playing && !finished && controls.read();
+    // What is pressed at the loading picture moves nobody.
+    const input = keys && !loading ? keys : idleInput(controls.yaw);
     input.here = playing && !loading && !document.hidden;
     if (session && playing && !finished) {
       if (!loading) diary.uses(input);

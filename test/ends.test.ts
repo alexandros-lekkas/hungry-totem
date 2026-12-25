@@ -106,7 +106,7 @@ describe('when somebody leaves in the middle of', () => {
   const play = (host: HostSession, seconds: number, each: () => void = () => undefined) => {
     const events: GameEvent[] = [];
     for (let t = 0; t < seconds / TICK && host.game.world.phase !== 'over'; t++) {
-      host.tick(idleInput());
+      host.tick({ ...idleInput(), here: true });
       each();
       events.push(...host.takeEvents());
     }

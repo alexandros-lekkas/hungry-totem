@@ -5,7 +5,7 @@ import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
 import { masked } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
-import { STRIKE, Stride, mayStrike } from '../sim/prowl';
+import { Stride, absent, mayStrike, STRIKE } from '../sim/prowl';
 import { looseSolids, type TwistName } from '../sim/twists';
 import { light } from '../sim/musket';
 import type { Chapter, ChapterCard } from '../sim/school/chapter';
@@ -321,7 +321,8 @@ export class HostSession implements Session {
     // Whose turn it is to be a bot is settled before anybody moves, so nobody moves twice.
     for (const remote of this.remotes.values()) {
       const p = game.world.players[remote.seat];
-      if (++remote.quiet > BOT_AFTER) this.mind(remote.seat);
+      // A slow phone says nothing while it builds the island. The match waits for it, then spares it, and has an end to both itself.
+      if (++remote.quiet > BOT_AFTER) { if (game.world.phase !== 'reveal' && !absent(game.world, p)) this.mind(remote.seat); }
       else if (p.bot) {
         p.bot = false;
         this.bots.minded.delete(p.id);

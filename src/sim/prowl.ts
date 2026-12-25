@@ -2,7 +2,7 @@
  * What is special about playing the killer: he wakes by the fire, listens, and pays for a blow that misses.
  * Pure logic. game.ts asks here; render/hunter.ts draws what he hears.
  */
-import { IN_BOAT, KILLER_WAIT, TICK, isPart, type Player, type World } from './game';
+import { IN_BOAT, KILLER_WAIT, REVEAL_TIME, TICK, isPart, type Player, type World } from './game';
 import { masked } from './gimmick';
 import { cos, sin } from './exact';
 import { clearLine, dist } from './island';
@@ -29,6 +29,14 @@ export const waking = (w: World) => w.phase === 'play' && w.killerWait > 0 && w.
 export const bound = (w: World, p: { role: string; bot?: boolean }) => p.role === 'killer' && w.killerWait > 0 && (!!p.bot || w.killerWait > KILLER_WAIT);
 /** Until he is awake his feet are free, his hands are not: no blow, trick, grip or search in the others' head start. */
 export const unarmed = (w: World, p: { role: string; under?: number }) => p.role === 'killer' && (w.killerWait > 0 || (p.under ?? 0) > 0);
+/** So long after he wakes. */
+const SPARED = 10;
+/**
+ * The match has begun without them, their island is not there yet: he neither sees nor touches them. Until their first picture, or until he
+ * has been awake for a while. Every page can tell by itself.
+ */
+export const absent = (w: Pick<World, 'phase' | 'time' | 'lesson'>, p: Pick<Player, 'here' | 'bot' | 'role'>) =>
+  !p.here && !p.bot && p.role !== 'killer' && w.phase === 'play' && !w.lesson && w.time < REVEAL_TIME + KILLER_WAIT + SPARED;
 /** How much of the boat is mended, 0 to 1. The nearer they are to leaving, the worse he gets. */
 export const anger = (w: World) => {
   const parts = w.items.filter(isPart);
@@ -39,7 +47,7 @@ export const anger = (w: World) => {
 /** Somebody stands right before him, in plain sight: then no sign may hang there. Whoever hides does not count, or a sign that goes would tell. */
 export const upon = (w: World, k: Player) => k.role === 'killer' && w.players.some((q) => {
   const d = dist(q, k);
-  return q !== k && q.status === 'up' && q.hiding < 0 && d < 5 && (q.speed > 1 || d < 3.2) && (q.x - k.x) * sin(k.aim) + (q.z - k.z) * cos(k.aim) > 0.6 * d && clearLine(k, q);
+  return q !== k && q.status === 'up' && q.hiding < 0 && !absent(w, q) && d < 5 && (q.speed > 1 || d < 3.2) && (q.x - k.x) * sin(k.aim) + (q.z - k.z) * cos(k.aim) > 0.6 * d && clearLine(k, q);
 });
 /** Seconds from the key to the blow. */
 export const STRIKE = 0.3;
@@ -53,7 +61,7 @@ export function struckBy(w: World, k: Player, at: (q: Player) => Pick<Player, 'x
   let best: Player | undefined;
   let least = far;
   for (const q of w.players) {
-    if (q.role === 'killer' || q.status !== 'up' || q.hiding >= 0) continue;
+    if (q.role === 'killer' || q.status !== 'up' || q.hiding >= 0 || absent(w, q)) continue;
     const s = at(q);
     const d = dist(s, k);
     // At arm's length he cannot miss, unless you are behind him.

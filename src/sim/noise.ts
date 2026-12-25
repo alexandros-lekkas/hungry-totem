@@ -3,7 +3,7 @@
  */
 import type { Player, SoundName, World } from './game';
 import { Pose, runs } from './move';
-import { anger } from './prowl';
+import { absent, anger } from './prowl';
 
 /** Metres that a noise carries. What is not here is too soft to give anybody away. */
 export const LOUD: Partial<Record<SoundName, number>> = {
@@ -12,7 +12,7 @@ export const LOUD: Partial<Record<SoundName, number>> = {
 };
 /** How far somebody's feet and breath are heard by a killer who stands still. Whoever stays quiet, low or hidden is only heard close by. */
 export function carries(w: World, q: Player): number {
-  if (q.role === 'killer' || q.status !== 'up') return 0;
+  if (q.role === 'killer' || q.status !== 'up' || absent(w, q)) return 0;
   const far = q.hiding >= 0 ? 7 : q.pose === Pose.low || q.speed < 0.5 ? 12 : q.pose === Pose.swim ? 24 : runs(q) ? 44 : 28;
   return far * (1 + 0.35 * anger(w));
 }

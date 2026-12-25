@@ -5,7 +5,7 @@
 import type { Player, World } from './game';
 import { CAMP, DECOR, clearLine, dist, landHeight, type Vec2 } from './island';
 import { Pose } from './move';
-import { waking } from './prowl';
+import { absent, waking } from './prowl';
 
 /** `Player.guise`: himself, or the look he wears (0 to 7), or one of these. */
 export const HIMSELF = -1;
@@ -143,6 +143,8 @@ const gone = (k: Player): Player => ({ ...k, x: 1e4, z: 1e4, status: 'ghost', gu
 export function asSeen(world: World, me: number): { eyes: World; ears: World; signs: World } {
   const k = world.players.find((p) => p.role === 'killer');
   const mine = world.players[me];
+  // Somebody still loads: he does not find them standing there.
+  if (k && k === mine && world.players.some((q) => absent(world, q))) return { eyes: { ...world, players: world.players.map((q) => (absent(world, q) ? { ...q, status: 'escaped', emote: 0 } : q === k && masked(k) ? lent(k) : q)) }, ears: world, signs: world };
   // In a borrowed face he looks out of it too: their height, their hand, their lantern.
   if (k && k === mine && masked(k) && world.phase === 'play') return { eyes: { ...world, players: world.players.map((q) => (q === k ? lent(k) : q)) }, ears: world, signs: world };
   if (!k || k === mine || world.phase !== 'play' || (k.guise ?? HIMSELF) === HIMSELF || (mine?.status !== 'up' && mine?.status !== 'down')) return { eyes: world, ears: world, signs: world };

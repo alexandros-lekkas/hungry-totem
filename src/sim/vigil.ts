@@ -6,7 +6,7 @@ import { lookOut, spotFor } from './arrive';
 import { IN_BOAT, ON_GROUND, isPart, type Player, type World } from './game';
 import { BOAT, PLACES, clamp, clearLine, dist, type Vec2 } from './island';
 import { cos, sin } from './exact';
-import { hears } from './prowl';
+import { absent, hears } from './prowl';
 
 /** Time by the boat costs in full this close to it, and nothing from there on. */
 const CLOSE = 40;
@@ -68,7 +68,7 @@ export class Vigil {
     // The last stand, with the engine running, is everybody's.
     if (w.engine > 0 || w.sailing > 0) { k.bored = 0; return false; }
     // Only whom he could know about: it must not tell him that somebody is near.
-    const noticed = w.players.filter((p) => p !== k && p.status === 'up' && p.hiding < 0 && (hears(w, k, p) || (dist(p, k) < 35 && clearLine(k, p))));
+    const noticed = w.players.filter((p) => p !== k && p.status === 'up' && p.hiding < 0 && !absent(w, p) && (hears(w, k, p) || (dist(p, k) < 35 && clearLine(k, p))));
     for (const p of noticed) this.seen.set(p.id, w.time);
     if (w.players.some((p) => p !== k && p.status === 'up' && w.time - (this.seen.get(p.id) ?? -LOST) < LOST && runs(k, p))) this.chased = w.time;
     const chasing = w.time - this.chased < LOST;

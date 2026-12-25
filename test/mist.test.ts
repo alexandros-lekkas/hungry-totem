@@ -18,7 +18,7 @@ function shows(far: number, speed: number, each: (h: InstanceType<typeof Hunter>
   const w = new Game(people(3), 7).world;
   Object.assign(w, { phase: 'play', killerWait: 0 });
   const m = meadow();
-  w.players.forEach((p, i) => { Object.assign(p, { role: i ? 'survivor' : 'killer', speed: i ? 3 : speed }); moveTo(p, m.x + (i ? far : 0), m.z); });
+  w.players.forEach((p, i) => { Object.assign(p, { here: true, role: i ? 'survivor' : 'killer', speed: i ? 3 : speed }); moveTo(p, m.x + (i ? far : 0), m.z); });
   w.players[2].status = 'ghost';
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 300);
   camera.position.set(m.x - 4, 4, m.z);

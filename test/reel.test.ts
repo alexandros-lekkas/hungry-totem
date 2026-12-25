@@ -372,6 +372,7 @@ describe('the tape', () => {
     await physicsReady;
     const tape = new Tape();
     const game = new Game(people(3), 4);
+    game.world.players.forEach((p) => (p.here = true));
     const play = (secs: number) => {
       const s = new HostSession(game, new Map(), 0, 4, () => undefined);
       s.tape = tape;

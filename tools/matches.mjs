@@ -30,6 +30,8 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
   if (person) Object.assign(seats[0], { bot: false, wants: seats[0].wants === 'killer' ? 'survivor' : seats[0].wants ?? 'survivor' });
   if (person && !seats.some((s) => s.wants === 'killer')) seats[1 + (seed % (players - 1))].wants = 'killer';
   const game = new Game(seats, seed, locked ? sim.withLock(seed, locked === 'slides' ? 'slides' : 'wheels') : seed, undefined, undefined, twist);
+  // Nobody has to load anything, so the match does not stand still for them.
+  for (const p of game.world.players) p.here = true;
   if (boom) game.powder.lay();
   const w = game.world;
   if (killer) w.killerLook = killer;

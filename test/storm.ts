@@ -7,6 +7,7 @@ import { Bots } from '../src/sim/bots';
 import { GONE, ON_GROUND, PERSON, REACH, TICK, Game, idleInput, isPart, type Input, type Item, type Player, type Seat } from '../src/sim/game';
 import { BOAT, HELM, HIDING_SPOTS, LOCKS, PIER_SIZE, PLACES, dist, floorAt, inlandAt, landHeight, makeRng, setMovable, withLock, type Vec2 } from '../src/sim/island';
 import { Pose, movePlayer, reach } from '../src/sim/move';
+import { absent } from '../src/sim/prowl';
 import { findPath } from '../src/sim/path';
 import { loadGame, saveGame } from '../src/sim/save';
 import { gripped } from '../src/sim/bored';
@@ -69,15 +70,18 @@ export function trapped(p: Player): boolean {
 interface Whim { until: number; kind: 'brain' | 'go' | 'mash' | 'still' | 'run'; to?: Vec2; path?: Vec2[]; keys: Partial<Input>; often: number }
 const ROOMS = [2, 5, 8, 3, 5, 6, 4, 8, 7, 5];
 
-export interface Options { seconds?: number; trace?: (line: string) => void; /** Then computer players play it to its end. */ finish?: number }
+export interface Options { seconds?: number; trace?: (line: string) => void; /** Then computer players play it to its end. */ finish?: number; /** Some load for long, or never say they have. */ late?: boolean }
 
-export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Options = {}): Report {
+export function storm(number: number, { seconds = 90, trace, finish = 1500, late = false }: Options = {}): Report {
   const rng = makeRng(number * 7919 + 17);
+  const slow = makeRng(number * 31 + 5);
   const any = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
   const n = ROOMS[number % ROOMS.length];
   const map = number % 5 === 4 ? withLock(1000 + number) : 1000 + number;
   const twist = number % 3 === 0 ? undefined : TWISTS[number % TWISTS.length];
   const seats: Seat[] = Array.from({ length: n }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
+  /** The tick from which on each is there. The dice of the storm itself stay as they are. */
+  const comes = seats.map(() => (!late || slow() < 0.4 ? 0 : slow() < 0.25 ? Infinity : Math.floor(slow() * 45 / TICK)));
   let game = new Game(seats, number, map, undefined, undefined, twist);
   let bots = new Bots(game, number);
   const faults: Fault[] = [];
@@ -131,6 +135,7 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
     return it;
   };
   const press = (p: Player): Input => {
+    if (tick < comes[p.id]) return { ...idleInput(p.aim), here: false };
     let m = whims[p.id];
     if (!m || tick >= m.until) m = whims[p.id] = whim(p);
     if (m.kind === 'brain') return { ...bots.think(p), here: true };
@@ -276,8 +281,12 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500 }: Op
   };
 
   const step = (input: (p: Player) => Input) => {
+    const spared = late ? w().players.filter((p) => absent(w(), p)).map((p) => ({ p, hp: p.hp })) : [];
+    if (spared.length) seen.spared = 1;
     for (const p of w().players) game.drive(p, input(p));
     game.step();
+    for (const { p, hp } of spared) if (p.hp < hp || p.snared > 0 || p.heldBy >= 0 && w().players[p.heldBy].role === 'killer') fault('hurt while they load', `${p.name} hp ${p.hp} snared ${p.snared} held by ${p.heldBy}`);
+    if (w().phase === 'reveal' && tick > 60 * 30.5) fault('never begins');
     const over = w().phase === 'over';
     for (const e of game.events.splice(0)) {
       if (e.type === 'ping') bots.hear(e);

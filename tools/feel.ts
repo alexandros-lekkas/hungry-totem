@@ -34,6 +34,7 @@ export function arena(slope: number | ((x: number, z: number) => number) = 0, ex
   indexSolids();
   const game = new Game([{ name: 'K', bot: false, look: 0, wants: 'killer' }, { name: 'A', bot: false, look: 1, wants: 'survivor' }, { name: 'B', bot: false, look: 2, wants: 'survivor' }], 1, MAP);
   for (const q of game.world.players) put(q, -30 + q.id * 3, 30, GROUND + tilt(-30 + q.id * 3, 30));
+  for (const q of game.world.players) q.here = true;
   // Past the opening, without playing it.
   Object.assign(game.world, { phase: 'play', killerWait: 0, time: 25 });
   // Everything loose goes away, so nothing gets in the way.

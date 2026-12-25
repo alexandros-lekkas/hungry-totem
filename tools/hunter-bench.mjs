@@ -15,6 +15,8 @@ async function play({ bundle, deaf, seed, players }) {
   const { Game, Bots, PersonKiller, dist, didWin } = sim;
   const seats = Array.from({ length: players }, (_, i) => ({ name: `P${i}`, bot: i > 0, look: i, wants: i ? undefined : 'killer' }));
   const game = new Game(seats, seed);
+  // Nobody has to load anything, so the match does not stand still for them.
+  for (const p of game.world.players) p.here = true;
   const w = game.world;
   w.killerLook = LOOKS[seed % 3];
   const bots = new Bots(game, seed);

@@ -24,7 +24,7 @@ function place(d: number, ahead = 1): World {
   w.phase = 'play';
   const [k, q, r] = w.players;
   Object.assign(w, { killerWait: 0 });
-  w.players.forEach((p) => (p.role = 'survivor'));
+  w.players.forEach((p) => Object.assign(p, { role: 'survivor', here: true }));
   k.role = 'killer';
   for (const h of HIDING_SPOTS) for (let a = 0; a < 6.2; a += 0.4) {
     moveTo(k, h.x - Math.sin(a) * 1.6, h.z - Math.cos(a) * 1.6);

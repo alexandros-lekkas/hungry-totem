@@ -22,6 +22,7 @@ function away(delay: number) {
     else guest = GuestSession.begin(m, host.match, structuredClone(host.about), 1, (keys) => later(() => host.receive('g', keys)));
   }), 3);
   Object.assign(host.game.world, { phase: 'play', killerWait: 0 });
+  host.game.world.players.forEach((p) => (p.here = true));
   const run = (ticks: number, act: (t: number) => boolean, each: () => void = () => undefined) => {
     for (let t = 0; t < ticks; t++) {
       host.tick(idleInput());

@@ -5,6 +5,7 @@ import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint
 import { STANDS } from './bored';
 import { angleBetween, reach, runs } from './move';
 import { LOUD } from './noise';
+import { absent } from './prowl';
 import { open } from './path';
 import { Sapper } from './powderbot';
 import { Body, angleTo } from './botbody';
@@ -194,7 +195,7 @@ export class KillerBrain implements Brain {
         k.hits = 0;
         k.bored = Math.max(k.bored, this.now + 14 + k.downs * 8 + (q.bot ? 0 : ease * 25));
       }
-      if (q.status !== 'up' || q.hiding >= 0) {
+      if (q.status !== 'up' || q.hiding >= 0 || absent(bots.game.world, q)) {
         k.notice = Math.max(0, k.notice - 0.1);
         continue;
       }
@@ -653,7 +654,7 @@ export class KillerBrain implements Brain {
     let best: Haunt | undefined;
     let bestScore = -Infinity;
     const last = Math.max(20, ...[...this.prey.values()].map((k) => k.seen));
-    const glows = this.now - last < 18 + bots.ease * 35 ? [] : bots.game.world.players.filter((q) => q.role !== 'killer' && q.status === 'up' && q.lantern && q.hiding < 0 && dist(q, p) < 150);
+    const glows = this.now - last < 18 + bots.ease * 35 ? [] : bots.game.world.players.filter((q) => q.role !== 'killer' && q.status === 'up' && q.lantern && q.hiding < 0 && !absent(bots.game.world, q) && dist(q, p) < 150);
     for (const h of bots.haunts) {
       const d = dist(h, p);
       const ago = this.now - (this.visited.get(h) ?? -200);

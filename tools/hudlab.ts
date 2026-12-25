@@ -21,6 +21,7 @@ hud.see = (x, y, z) => {
 };
 const session = new HostSession(fillWithBots([{ name: 'Alex', look: 6, bot: false, wants: (q.get('role') ?? 'survivor') as Role }], Number(q.get('players') ?? 5)), new Map(), 0, 3, () => undefined, Number(q.get('map') ?? 7));
 session.world.time = 99;
+session.game.world.players[0].here = true;
 if (controls.touch) {
   document.body.classList.add('fingers');
   void controls.lock();
