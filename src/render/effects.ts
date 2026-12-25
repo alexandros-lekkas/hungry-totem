@@ -216,6 +216,8 @@ export interface Stage {
   boat: THREE.Object3D;
   camera: THREE.Camera;
   lights: Lamps;
+  /** Seconds since the boat tore its ropes, below 0 before, and how fast it goes, 0 to 1. */
+  leaves?: () => { gone: number; rush: number };
 }
 
 /** Where something loose was a moment ago, to notice it bumping into something. */
@@ -257,6 +259,7 @@ export class Effects {
   private engine = 0;
   private running = 0;
   private hungry = 0;
+  private left = -9;
   private over = false;
   private timers: Record<string, number> = {};
   private at = new THREE.Vector3();
@@ -285,6 +288,7 @@ export class Effects {
     this.blush(this.red);
     this.engine = world.engine;
     this.running = this.hungry = 0;
+    this.left = -9;
     this.over = world.phase === 'over';
     this.timers = {};
   }
@@ -489,7 +493,8 @@ export class Effects {
     this.burn();
     this.mine = me;
     this.killing = world.players[me]?.role === 'killer';
-    this.dial = this.firm.update(world);
+    // The clock stands still when it is over: nobody hangs a star over him then.
+    this.dial = world.phase === 'over' ? undefined : this.firm.update(world);
     world.players.forEach((p, i) => this.person(p, i, world));
     const hunter = world.players.findIndex((p) => p.role === 'killer');
     const hand = stage.people[hunter]?.handAt;
@@ -911,7 +916,10 @@ export class Effects {
     const [x, y, z] = this.motor();
     if (this.away(x, z) > 60) return;
     const cough = going ? 1 : 0.35 + 0.65 * Math.max(0, Math.sin(this.time * 7));
-    if (this.often('soot', going ? 11 : 16 * cough)) this.dots.spawn(SOOT, x + rnd(-0.1, 0.1), y, z + rnd(-0.1, 0.1), rnd(-0.4, 0.4), rnd(0.9, 1.7), rnd(-0.4, 0.4), going ? 0.85 : 1.15);
+    // Under way it hangs behind the motor as a trail.
+    const speed = Math.max(0, (this.stage!.leaves?.().rush ?? 0) - 0.25);
+    const { y: yaw } = this.stage!.boat.rotation;
+    if (this.often('soot', going ? 11 : 16 * cough)) this.dots.spawn(SOOT, x + rnd(-0.1, 0.1), y, z + rnd(-0.1, 0.1), rnd(-0.4, 0.4) + Math.sin(yaw) * speed * 1.9, rnd(0.9, 1.7), rnd(-0.4, 0.4) + Math.cos(yaw) * speed * 1.9, going ? 0.85 + 1.1 * speed : 1.15);
     if (!going && this.often('spit', 5)) this.crown(SPARK, 3, x, y - 0.1, z, 2, 1.6, 0.8);
     if (!going) return;
     // The propeller churns up the water.
@@ -920,6 +928,23 @@ export class Effects {
     const l = Math.hypot(bx, bz) || 1;
     const top = this.sea(sx, sz);
     if (this.often('churn', 22)) this.dots.spawn(FOAM, sx + rnd(-0.3, 0.3), top + 0.05, sz + rnd(-0.3, 0.3), (bx / l) * rnd(1.4, 3), rnd(0.5, 1.4), (bz / l) * rnd(1.4, 3), 1.15, top - 0.1);
+    const { gone, rush } = this.stage!.leaves?.() ?? { gone: -9, rush: 0 };
+    if (gone >= 0 && this.left < 0) {
+      // Everything the motor has goes into the water, and what the ropes held in them flies out.
+      this.crown(SOOT, 9, x, y, z, 1.3, 1.7, 1.5);
+      this.crown(FOAM, 16, sx, top + 0.1, sz, 2.6, 2.6, 2, top - 0.1, 0.4);
+      for (const ahead of [1.9, -2.2]) { const { x: rx, y: ry, z: rz } = this.stage!.boat.localToWorld(this.at.set(-1.2, 0.75, ahead)); this.crown(DROP, 12, rx, ry, rz, 1.5, 2.2, 1.2); }
+    }
+    this.left = gone;
+    // The bow throws the sea to both sides.
+    if (rush > 0.25 && this.often('bow', 60 * rush)) for (const s of [-1, 1]) {
+      const { x: wx, z: wz } = this.stage!.boat.localToWorld(this.at.set(s * 0.75, 0, 2.2 + rnd(-0.5, 0.4)));
+      const { x: ox, z: oz } = this.stage!.boat.localToWorld(this.at.set(s * 1.75, 0, 1.9));
+      const [ax, az, up] = [(ox - wx) * rnd(1.4, 3), (oz - wz) * rnd(1.4, 3), rush * rnd(1.4, 2.9)];
+      this.dots.spawn(FOAM, wx, top + 0.1, wz, ax, up, az, 1.5, top - 0.1);
+      this.dots.spawn(DROP, wx, top + 0.15, wz, ax * 1.3, up * 1.35, az * 1.3, 1.3, top - 0.1);
+    }
+    if (rush > 0.4 && this.often('wash', 40 * rush)) this.dots.spawn(FOAM, sx + rnd(-0.5, 0.5), top + 0.1, sz + rnd(-0.5, 0.5), (bx / l) * rnd(1, 3.5), rnd(1, 2.6) * rush, (bz / l) * rnd(1, 3.5), 1.9, top - 0.1);
     if (this.often('spray', 26)) this.dots.spawn(DROP, sx, top + 0.05, sz, (bx / l) * rnd(1, 3) + rnd(-0.9, 0.9), rnd(1.6, 3.4), (bz / l) * rnd(1, 3) + rnd(-0.9, 0.9), 1, top - 0.1);
   }
 

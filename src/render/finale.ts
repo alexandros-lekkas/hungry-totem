@@ -31,6 +31,17 @@ const COLD = new THREE.Color('#8fb4ff');
 export type Beat = 'leap' | 'title' | 'roles' | 'quiet';
 const BEATS: [Beat, number][] = [['quiet', 6.2], ['roles', 1.9], ['title', 0]];
 
+/** The boat leaves in two pictures: how the rope tears and it goes, and then, from ahead of it, who is in it and what stays behind. */
+const TITLE = 6.1;
+/** How much longer than any other end that takes, in seconds: whatever follows waits for it. */
+const LEAVES_LONGER = 3.9;
+/** From letting go to the rope tearing, and from there to the second picture. */
+const STRAIN = 0.45;
+const PASSES = 1.95;
+/** Whoever is aboard sees no cut: a little earlier the camera lets itself be taken along, and this is how long that takes. */
+const CATCHES = 0.45;
+const JOINS = 1.5;
+
 /**
  * Places in the boat, measured from its middle: to the side, along to the bow, which way they face, and on a bench or standing.
  * Everybody 0.75 m from everybody else, 0.9 m from the mast, and nobody standing in a bench or in the tiller.
@@ -50,7 +61,7 @@ const BERTH = PIER_SIZE.length - 4;
 const HOLD: [number, number][] = [[-0.5, -0.8], [0.55, -0.8], [-0.1, 0.62], [0.1, -2.5], [0, 1.25], [0, -0.75]];
 /** At the end of the pier: how far out, how far to the side. The killer behind them has room for his shoulders. */
 const EDGE: [number, number][] = [[23.3, -0.75], [23.2, 0.65], [22.2, -0.1], [21.9, -1.2], [21.8, 1.05], [20.9, -1.25], [20.7, 1.25]];
-const LAST: [number, number] = [20.2, 0];
+const LAST: [number, number] = [20, -0.95];
 /** Round the killer: to the right of the picture, towards the camera, and how high ghosts float there. The first is yours. */
 type Place = [right: number, near: number, up: number];
 const ROUND: Place[] = [[1.5, 0.4, 0], [2.5, -0.6, 0], [-2.5, -0.6, 0], [-3.5, -1.0, 0], [3.6, -1.0, 0], [-1.5, -1.0, 0.9], [1.5, -1.2, 0.9], [-4.7, -1.2, 0], [4.8, -1.2, 0]];
@@ -66,7 +77,7 @@ const HIGHER = spare([1, 1.6, 2.3], [1.2, -0.5, -1.4], [0, 0.9, 1.75, 2.6]);
 /** How far from the killer the camera ends up. */
 const AWAY = 5.6;
 /** When the totem takes somebody out of the boat, once the camera is there to see it, how long it holds them up, and how long they fly. */
-const PULL = 2.6;
+const PULL = 4.5;
 const HELD = 0.65;
 const FLIGHT = 0.8;
 /** Where it comes up for them, behind the stern. */
@@ -113,6 +124,18 @@ export class Finale {
   private stays = false;
   /** Seconds since the boat let go. */
   private away = 0;
+  /** Seconds since its ropes tore: below 0 while they hold. */
+  gone = -9;
+  /** How hard it pulls at them, 0 to 1. */
+  strain = 0;
+  /** The second picture: the camera ahead of the boat looks back. */
+  private behind = false;
+  /** Somebody who was one of you is not aboard. */
+  private missing = false;
+  /** Only the one who sold you sails. */
+  private sold = false;
+  /** Who of those aboard looks back. */
+  private last?: Part;
   private cast: Part[] = [];
   private world?: World;
   private persons: Person[] = [];
@@ -140,15 +163,17 @@ export class Finale {
   constructor() {
     this.deck.rotation.order = 'YXZ';
     // Whoever has seen enough goes straight on.
-    for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { if (this.on && !this.held && this.t > this.stands + 0.5) this.hurried = true; });
+    for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { if (this.on && this.t > 1) this.asked = true; if (this.on && !this.held && this.t > (this.boats ? 1 : this.stands + 0.5)) this.hurried = true; });
   }
   private hurried = false;
   /** A show follows (src/show): it says who was what, and when it is over. */
   held = false;
   release(): void {
     this.held = false;
-    this.hurried = true;
+    // No show after all: the boat still leaves in peace, unless somebody has asked to go on.
+    this.hurried = !this.boats || this.asked || this.t > this.stands;
   }
+  private asked = false;
   /** Where this one is in the last picture: nowhere, if they lie further back in the mist. */
   spot(i: number): 'boat' | 'jetty' | undefined {
     const a = this.on ? this.cast[i] : undefined;
@@ -160,14 +185,20 @@ export class Finale {
   }
   /** Whether the totem still pulls somebody out of the boat: that takes longer. */
   get pulls(): boolean { return this.boats && this.cast.some((a) => a.owes); }
+  /** The red night holds on to them until the rope tears. */
+  get waits(): boolean { return this.boats && !this.far && this.gone < 0.3; }
+  /** 0 to 1: the mist opens behind them, so that whoever stays can be seen from far out. */
+  get airs(): number { return this.on && this.boats ? (this.far ? 1 : smooth(this.gone / PASSES)) : 0; }
+  /** How much longer than an end round the fire this one takes. */
+  get longer(): number { return this.boats ? LEAVES_LONGER + (this.pulls ? 0.6 : 0) : 0; }
   /** When the camera has arrived, more or less. */
-  private get stands(): number { return this.far ? 0.5 : this.boats ? (this.cast.some((a) => a.owes) ? PULL + HELD + FLIGHT + 0.4 : 3.1) : 2.4; }
+  private get stands(): number { return this.far ? 0.5 : this.boats ? TITLE + (this.pulls ? 0.6 : 0) : 2.4; }
   get beat(): Beat {
     if (this.hurried) return 'quiet';
     const since = this.t - this.stands;
     // With a show to come the words are there while the camera is still on its way.
-    if (this.held) return since >= -1.1 ? 'title' : 'leap';
-    return BEATS.find(([, from]) => since >= from)?.[0] ?? 'leap';
+    if (this.held) return since >= (this.boats ? 0 : -1.1) ? 'title' : 'leap';
+    return BEATS.find(([, from]) => since >= (this.boats ? from * 0.6 : from))?.[0] ?? 'leap';
   }
 
   /** Call first in every frame. Gives the match as it should be drawn. */
@@ -177,6 +208,9 @@ export class Finale {
       if (this.on) camera.clearViewOffset();
       this.on = false;
       this.t = this.out = this.away = 0;
+      this.gone = -9;
+      this.strain = 0;
+      this.behind = false;
       this.bright = 1;
       this.before = world.players.map((p) => p.status);
       return world;
@@ -194,8 +228,12 @@ export class Finale {
     // It lets go when the last one jumps, but waits for nobody long.
     if (this.t > 0.55 && (this.t > 2 || !this.cast.some((a) => a.how === 'run'))) this.away += dt;
     const { away } = this;
-    // Slowly at first, then with the whole engine: soon the pier lies behind them, small and to the side.
-    if (this.boats) this.out = (innerWidth < innerHeight ? 6.4 : this.stays ? 11.5 : 14) * ((away * away) / (away * away + 6)) + 2.4 * (1 - exp(-away / 25));
+    // It pulls at its ropes until they tear, and then it leaps: soon the pier lies far behind them.
+    this.gone = away > 0 ? away - STRAIN : -9;
+    const g = max(0, this.gone);
+    this.strain = this.boats ? smooth(away / (STRAIN * 0.7)) : 0;
+    this.behind = this.boats && (this.far || this.gone > PASSES - (this.stays ? 0 : CATCHES));
+    if (this.boats) this.out = 0.14 * this.strain + (innerWidth < innerHeight ? 19 : this.stays ? 17 : 18) * ((g * g) / (g * g + 13)) + 4 * (1 - exp(-g / 25));
     this.cast.forEach((a) => this.act(a, dt));
     if (this.boats) Object.assign(this.focus, pierPoint(BERTH + this.out * 0.7, 2.4));
     return this.world!;
@@ -204,7 +242,7 @@ export class Finale {
   private begin(world: World, me: number, camera: THREE.PerspectiveCamera): void {
     const { players } = world;
     this.on = true;
-    this.hurried = false;
+    this.hurried = this.asked = false;
     this.t = this.out = this.away = 0;
     this.from.at.copy(camera.position);
     this.from.turn.copy(camera.quaternion);
@@ -227,8 +265,15 @@ export class Finale {
     else this.gather(rest, me, world.props);
     const mine = players[me];
     const { focus } = this;
-    this.far = CALM || !mine || hypot(camera.position.x - focus.x, camera.position.z - focus.z) > (this.boats ? 30 : 13);
-    this.bright = this.far ? 0 : 1;
+    // Between two pictures nobody flies through the air: the first one of the boat is there at once.
+    const crew = this.cast.filter((a) => a.p.role !== 'killer');
+    this.missing = crew.some((a) => !a.seat);
+    this.sold = this.boats && riders.length > 0 && riders.every((a) => a.p.role === 'traitor' && !a.owes);
+    this.last = this.sold ? undefined : riders.filter((a) => !a.owes).sort((a, b) => a.seat!.z - b.seat!.z)[0];
+    const away = !mine || hypot(camera.position.x - focus.x, camera.position.z - focus.z) > (this.boats ? 30 : 13);
+    // Everybody sees it leave, wherever they were.
+    this.far = CALM || away && !this.boats;
+    this.bright = this.far || away ? 0 : 1;
     this.world = { ...world, players: this.cast.map((a) => a.p) };
   }
 
@@ -261,7 +306,7 @@ export class Finale {
       const killer = p.role === 'killer';
       const { out, side } = alongPier(p);
       const onPier = out > -1 && out < PIER_SIZE.length && Math.abs(side) < PIER_SIZE.halfWidth + 0.3 && p.y > 0.8;
-      const [far, aside] = killer ? LAST : EDGE[n++ % EDGE.length];
+      const [far, aside] = killer ? (rest.some((b) => b !== a && b.p.status !== 'ghost') ? LAST : EDGE[2]) : EDGE[n++ % EDGE.length];
       const goal = pierPoint(far, aside);
       a.turn = PIER.yaw + 0.12;
       if (p.status === 'ghost') {
@@ -279,10 +324,8 @@ export class Finale {
       a.how = 'walk';
       a.pace = killer ? 3.1 : 5.4;
       a.path = [goal];
-      if (onPier) continue;
-      // Up from the beach, or out of the mist at the far end of the pier.
-      if (gap(a) < 34) a.path.unshift(pierPoint(0.5));
-      else this.put(a, pierPoint(killer ? 5 : 9 + n, aside * 0.5), PIER_SIZE.top);
+      // Whoever stays behind comes running down the pier a moment too late.
+      if (killer ? !onPier || out < 15 : !CALM || !onPier) this.put(a, pierPoint(killer ? 16 : 12.6 - n * 1.1, aside * 0.5), PIER_SIZE.top);
     }
   }
 
@@ -481,12 +524,18 @@ export class Finale {
       this.deck.localToWorld(V.set(a.seat!.x, FLOOR, a.seat!.z));
       Object.assign(p, { x: V.x, y: V.y, z: V.z, yaw: PIER.yaw + a.seat!.turn, aim: PIER.yaw + a.seat!.turn });
       const turn = sin(t * 0.9 + p.id * 2.4);
-      // Whoever lost sits still and looks at you: hanging their head, only a hat would be left of them.
-      a.mood.act = a.won && a.since > 0.5 && turn > 0.15 ? 'win' : undefined;
+      const { gone, missing } = this;
+      // Whoever lost sits still and looks at you: hanging their head, only a hat would be left of them. And nobody dances over the ones they left.
+      a.mood.act = a.won && !missing && gone > PASSES + 1.1 && turn > 0.15 ? 'win' : undefined;
       // One look back at those who stay, by turns.
       const left = this.cast.find((b) => b.how === 'pulled') ?? this.cast.find((b) => b.how !== 'ride' && b.p.status !== 'ghost') ?? this.cast.find((b) => b.how !== 'ride');
-      a.mood.look = (turn < -0.75 || left?.how === 'pulled') && left && this.t < this.stands + 1.5 ? { x: left.p.x, y: left.p.y, z: left.p.z } : this.eye;
-      if (a.won && turn < -0.5 && !p.emote && a.since > 2) this.does(a, Emote.wave);
+      // First all of them, while the pier is near, then one, who cannot let go of it.
+      const back = left && (left.how === 'pulled' || !this.sold && (gone < PASSES + 0.2 || a === this.last && gone < PASSES + 3.4));
+      a.mood.look = back ? { x: left.p.x, y: left.p.y, z: left.p.z } : this.eye;
+      // It is over: that takes a moment to reach the face.
+      const late = gone - PASSES - 0.25 * (p.id % 3);
+      a.mood.face = left?.how === 'pulled' ? 'shock' : this.sold ? (late > 1.2 ? 'proud' : 'stern') : gone < PASSES ? 'afraid' : !a.won ? 'sad' : late < 1.5 ? (a === this.last && missing ? 'sad' : 'relief') : missing ? (a === this.last && back ? 'sad' : 'cosy') : a.mood.act ? undefined : 'smile';
+      if (a.won && !missing && turn < -0.5 && !p.emote && late > 1) this.does(a, Emote.wave);
       return;
     }
     if (a.how === 'leap') {
@@ -665,9 +714,13 @@ export class Finale {
     }
     if (rocks && !this.on) { dip += rocks.dip; tip += rocks.tip; }
     const [nod, surge] = rocks && !this.on ? [rocks.nod, rocks.surge] : [0, 0];
-    const push = this.on && this.boats ? min(1, out / 1.5) * exp(-max(0, out - 3) * 0.22) : 0;
-    boat.position.set(x + s * surge, 0.6 + afloat + dip, z + c * surge);
-    boat.rotation.set(-pitch * 0.2 - push * 0.085 - tug * 0.12 + nod, PIER.yaw, roll * 0.4 + tip + (world.engine > 0 && !holds ? sin(time * 40) * (0.006 + 0.007 * hurry + 0.03 * cough) : 0));
+    // The bow comes up when the ropes tear, sinks back as it gains way, and claps on every wave after that.
+    const g = this.on && this.boats && !CALM ? max(0, this.gone) : 0;
+    const push = smooth(g / 0.55) * (0.115 * exp(-max(0, g - 0.9) * 0.75) + 0.04);
+    const claps = smooth((g - 0.8) / 0.8) * this.rush;
+    const taut = this.on && this.gone < 0 ? this.strain : 0;
+    boat.position.set(x + s * surge, 0.6 + afloat + dip + push * 0.12 + claps * 0.05 * Math.abs(sin(out * 0.55)), z + c * surge);
+    boat.rotation.set(-pitch * 0.2 - push - claps * 0.03 * sin(out * 1.1) - tug * 0.12 + taut * 0.03 + nod, PIER.yaw, roll * 0.4 + tip + 0.07 * exp(-g * 2.2) * sin(g * 8) + taut * 0.012 * sin(time * 31) + (world.engine > 0 && !holds ? sin(time * 40) * (0.006 + 0.007 * hurry + 0.03 * cough) : 0));
     const { deck } = this;
     deck.position.copy(boat.position);
     deck.rotation.copy(boat.rotation);
@@ -703,7 +756,7 @@ export class Finale {
     const wild = this.on ? 0.3 : 0.1 + 0.2 * (1 - min(1, world.sailing / 12));
     // On their faces, from where you look at them.
     const face = this.on ? this.deck.localToWorld(new THREE.Vector3(2.3, 1.5, 0.3)) : undefined;
-    return [...(face ? [{ x: face.x, y: face.y, z: face.z, power: 12 * min(1, this.t / 2), color: LAMP }, ...this.left()] : []), { x: x + sin(time * 2.7) * wild, y: y + 0.1 * cos(time * 5.4) * wild, z: z + sin(time * 2.3 + 1) * wild, power: 10 }];
+    return [...(face ? [{ x: face.x, y: face.y, z: face.z, power: (this.sold ? 8 : 12) * min(1, this.t / 1.2), color: this.sold ? COLD : LAMP }, ...this.left()] : []), { x: x + sin(time * 2.7) * wild, y: y + 0.1 * cos(time * 5.4) * wild, z: z + sin(time * 2.3 + 1) * wild, power: 10 }];
   }
 
   /** Enough light on the killer to see how he takes it. */
@@ -711,7 +764,7 @@ export class Finale {
     const p = this.cast.find((a) => a.p.role === 'killer')?.p;
     if (!p) return [];
     const [s, c] = [sin(PIER.yaw + 0.5), cos(PIER.yaw + 0.5)];
-    return [{ x: p.x + s * 1.9, y: p.y + 2.1, z: p.z + c * 1.9, power: 9 * min(1, this.t / 2), color: COLD }];
+    return [{ x: p.x + s * 1.9, y: p.y + 2.1, z: p.z + c * 1.9, power: (this.behind ? 15 : 9) * min(1, this.t / 2), color: COLD }];
   }
 
   // --- The camera --------------------------------------------------------------------------------------------
@@ -737,7 +790,7 @@ export class Finale {
     // Whatever is left over goes to both sides.
     const turn = way + (low + top) / 2;
     const off = hypot(to.x - at.x, to.z - at.z);
-    const k = this.boats ? smooth((this.t - 1) / 2) : 1;
+    const k = 1;
     to.x += (at.x + sin(turn) * off - to.x) * k;
     to.z += (at.z + cos(turn) * off - to.z) * k;
     return open(low, top);
@@ -753,20 +806,25 @@ export class Finale {
     // How wide what matters is, seen from there, and where the middle of it stands in the window.
     let span: number;
     let high: number;
-    const k = this.far ? 1 : smooth((t - (this.boats ? 0.35 : 0.2)) / (this.boats ? 3.4 : 2.8));
+    const k = this.far || this.boats ? 1 : smooth((t - 0.2) / 2.8);
+    if (this.boats && !this.far && (!this.behind || !this.stays)) this.leaves(camera, tall);
+    if (this.boats && !this.behind) return;
+    const joins = this.boats && !this.far && !this.stays ? smooth((this.gone - PASSES + CATCHES) / JOINS) : 1;
+    START.position.copy(camera.position);
+    START.quaternion.copy(camera.quaternion);
+    START.fov = camera.fov;
     if (this.boats) {
       const o = BERTH + this.out;
-      const [ahead, side, up] = tall ? [4.6, 8.4, 3.1] : [2.4, 9.6, 2.0];
+      // Close to their faces first, and then slowly away from them, until there is mostly sea.
+      const back = CALM ? 1 : smooth((this.gone - PASSES) / 5.5 + 0.12);
+      const [ahead, side, up] = tall ? [4.2 + 0.9 * back, 7.2 + 1.6 * back, 2.3 + 0.9 * back] : [2.2 + 1.2 * back, 7.4 + 1.9 * back, 1.35 + 0.8 * back];
       const [sway, rise] = [sin(time * 0.13) * 0.35 * drift, sin(time * 0.6) * 0.05 * drift];
       const end = pierPoint(o + ahead + sway, side);
       const look = tall ? pierPoint(o - 2.0, 2.4) : pierPoint(o - 1.9, 2.8);
       at.set(end.x, up + rise, end.z);
       to.set(look.x, tall ? 1.3 : 1.25, look.z);
       [span, high] = tall ? [0.56, 0.52] : [0.95, 0.57];
-      // Round the bow, so it never flies over anybody's head, with the people in the boat in sight all the way.
-      const [b, c] = [pierPoint(o + 5.5, 0.6), pierPoint(o + 8.5, 5.8)];
-      BOW.set([from.at, V1.set(b.x, 3.6, b.z), V2.set(c.x, 3.2, c.z), at], k, camera.position);
-      to.lerp(this.deck.localToWorld(V.set(0, 0.45, -0.3)), 1 - smooth((t - 1.8) / 2));
+      camera.position.copy(at);
     } else {
       const { x, z } = this.focus;
       const a = this.side + sin(time * 0.12) * 0.05 * drift;
@@ -790,14 +848,40 @@ export class Finale {
     LOOK.lookAt(to);
     // Straight from your eyes to those who leap, or to the killer.
     // Never upside down or over the ground on the way: only round and up or down.
-    const w = this.far ? 1 : smooth(t / (this.boats ? 0.8 : 1.5));
+    const w = this.far || this.boats ? 1 : smooth(t / 1.5);
     const [e, g] = [E1.setFromQuaternion(from.turn), E2.setFromQuaternion(LOOK.quaternion)];
     camera.quaternion.setFromEuler(E1.set(e.x + (g.x - e.x) * w, e.y + turnBy(e.y, g.y) * w, e.z * (1 - w)));
     Object.assign(this.eye, { x: at.x, y: at.y - 1.2, z: at.z });
     camera.fov = from.fov + (fov - from.fov) * k;
+    if (joins < 1) {
+      camera.position.lerpVectors(START.position, camera.position, joins);
+      camera.quaternion.slerpQuaternions(START.quaternion, camera.quaternion.clone(), joins);
+      camera.fov = START.fov + (fov - START.fov) * joins;
+    }
     // The sky over them stays free for who won.
-    camera.setViewOffset(innerWidth, innerHeight, 0, ((0.5 - high) * k + from.high * (1 - k)) * innerHeight, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, innerHeight, 0, ((0.5 - high) * k + from.high * (1 - k)) * innerHeight * joins, innerWidth, innerHeight);
     camera.updateMatrixWorld();
+    this.lens.copy(camera.position);
+  }
+
+  /** The first picture: low over the water, where the boat comes past, or over the shoulders of those who stay. */
+  private leaves(camera: THREE.PerspectiveCamera, tall: boolean): void {
+    const { t, gone } = this;
+    const g = max(0, gone);
+    const spot = this.stays ? pierPoint(12.4 + 0.3 * t, -0.4) : pierPoint(BERTH + (tall ? 8.4 : 7.6) - 0.12 * t, tall ? 5.9 : 6.4);
+    camera.position.set(spot.x, this.stays ? 4.2 - 0.08 * t : 1.05 + 0.06 * t, spot.z);
+    // The jolt when the rope tears, and the wash when it comes by.
+    const jolt = 0.05 * exp(-g * 5) * +(gone > 0) + 0.02 * exp(-((g - 1.7) ** 2) * 6);
+    this.deck.localToWorld(V.set(jolt * sin(t * 47), this.stays ? 0.5 : 0.62 + jolt * sin(t * 61), this.stays ? -0.6 : 0.2));
+    // Between the boat and those at the edge.
+    if (this.stays) V.lerp(V1.set(pierPoint(23).x, 2, pierPoint(23).z), 0.4);
+    LOOK.position.copy(camera.position);
+    LOOK.lookAt(V);
+    camera.quaternion.copy(LOOK.quaternion);
+    camera.fov = this.stays ? (tall ? 68 : 46) - 2 * t : tall ? 60 : 42;
+    camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
+    camera.updateMatrixWorld();
+    Object.assign(this.eye, { x: camera.position.x, y: camera.position.y - 1.2, z: camera.position.z });
     this.lens.copy(camera.position);
   }
 
@@ -818,13 +902,7 @@ const E1 = new THREE.Euler(0, 0, 0, 'YXZ');
 const E2 = new THREE.Euler(0, 0, 0, 'YXZ');
 const V = new THREE.Vector3();
 const V1 = new THREE.Vector3();
-const V2 = new THREE.Vector3();
-/** A curve through the air by four points. */
-const BOW = {
-  set([a, b, c, d]: THREE.Vector3[], k: number, out: THREE.Vector3): void {
-    const j = 1 - k;
-    out.set(0, 0, 0).addScaledVector(a, j * j * j).addScaledVector(b, 3 * j * j * k).addScaledVector(c, 3 * j * k * k).addScaledVector(d, k * k * k);
-  },
-};
+/** Where the camera would be if the boat had not taken it along. */
+const START = new THREE.PerspectiveCamera();
 /** A camera, because those look the other way than things do. */
 const LOOK = new THREE.PerspectiveCamera();

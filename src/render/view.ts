@@ -27,6 +27,7 @@ import { HIMSELF, SUNK } from '../sim/gimmick';
 import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
+import { Moorings } from './moorings';
 import { Finale } from './finale';
 import { berthOf } from './berth';
 import { Rocking, nearby } from './rocking';
@@ -129,11 +130,12 @@ export class View {
     if (!this.made.sea) this.scene.add((this.made.sea = new Sea()).mesh);
     return this.made.sea;
   }
+  private moorings = new Moorings();
   private get boat(): THREE.Group {
     if (!this.made.boat) {
       this.made.boat = makeBoat();
       this.made.boat.rotation.order = 'YXZ';
-      this.scene.add(this.made.boat);
+      this.scene.add(this.made.boat, this.moorings.mesh);
     }
     return this.made.boat;
   }
@@ -443,7 +445,7 @@ export class View {
   /** Another place or another time: no smoke or splash is left over from before. */
   anew(world: World): void {
     const { people, items, props, boat, camera, lights } = this;
-    this.effects.begin(world, { people, items, props, boat, camera, lights });
+    this.effects.begin(world, { people, items, props, boat, camera, lights, leaves: () => this.finale });
     if (!this.ended) return;
     // In the film: no puff for a face he already wore, and a boar that lies where it lay.
     this.guises.cut();
@@ -499,8 +501,8 @@ export class View {
     const began = performance.now();
     this.fit.update(dt, this.busy);
     // The red night lets go when it is over.
-    this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * (this.still?.film ? 1 : Math.min(1, dt * (finale.on ? 1.3 : 0.7)));
-    this.relief += ((finale.on && finale.won ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
+    this.red += ((world.bloodMoon && !finale.on ? 1 : 0) - this.red) * (this.still?.film ? 1 : Math.min(1, dt * (!finale.on ? 0.7 : finale.waits ? 0 : 1.3)));
+    this.relief += ((finale.on && finale.won && !finale.waits ? 1 : 0) - this.relief) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.loss += ((finale.on && !finale.won && !finale.off ? 0.85 : 0) - this.loss) * (finale.on ? Math.min(1, dt * 1.1) : 1);
     this.moon.intensity = 0.55 * (1 + 0.8 * this.relief) * (1 + 0.3 * this.red);
     // Red light is dark light: under the red moon there is more of it, or nobody sees where to run.
@@ -508,7 +510,7 @@ export class View {
     // Out at sea with everybody aboard the sky opens.
     const open = finale.boats ? this.relief : 0;
     this.fog.color.copy(NIGHT).lerp(BLOOD, this.red).lerp(MOONLIT, open * 0.62);
-    this.fog.density = 0.016 + this.red * 0.004 - open * 0.004;
+    this.fog.density = 0.016 + this.red * 0.004 - open * 0.004 - finale.airs * 0.005;
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
@@ -523,6 +525,7 @@ export class View {
     finale.float(this.boat, real, dt, time, this.rocking);
     this.effects.knocks = this.rocking.knocks;
     if (mine && !hunting && !finale.on && !this.still) for (const k of this.rocking.knocks) this.eye.nudge(k.who === me ? k.force : k.force * 0.7 * nearby(mine, k.at, 9));
+    this.moorings.update(this.boat, this.still?.out ? 9 : finale.gone, finale.on ? finale.strain : real.engine >= 1 && real.sailing > 0 ? 0.4 : 0);
     this.sea.sail(this.boat.position.x, this.boat.position.z, finale.out, finale.rush, undefined, this.boat);
     // One name at a time: of the friend you look at.
     const off = (p: World['players'][number]) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw), Math.cos(Math.atan2(p.x - mine.x, p.z - mine.z) - pose.yaw)));

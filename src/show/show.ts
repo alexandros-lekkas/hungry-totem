@@ -180,7 +180,7 @@ export class ShowTime {
       const { world } = session.game;
       // Never in the middle of the picture before it.
       const { awards } = crownedLast(made.show, world.players);
-      world.show = shortened({ ...made.show, awards, start: max(made.show.start + (this.view.finale.pulls ? 1 : 0), world.time + 1.2) }, made.show.start - OUTCOME);
+      world.show = shortened({ ...made.show, awards, start: max(made.show.start + this.view.finale.longer, world.time + 1.2) }, made.show.start - OUTCOME + this.view.finale.longer);
     } else {
       // The last frames have to be on the tape.
       await new Promise((done) => setTimeout(done, 1200));

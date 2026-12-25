@@ -355,6 +355,24 @@ export class Sound {
     }
   }
 
+  /** Somebody sails: the motor is not to stop with the match. */
+  private get sails(): boolean { return this.world?.phase === 'over' && this.world.engine >= 1 && this.world.players.some((p) => p.status === 'escaped'); }
+  private gone = -9;
+  /** With every picture: seconds since the boat tore its ropes, below 0 before. The motor pulls, the rope snaps, and it grows quiet with the distance. */
+  leaves(gone: number): void {
+    const { mix, gone: was } = this;
+    this.gone = gone;
+    if (!mix?.live || !this.sails) return;
+    if (gone >= 0 && was < 0 && gone < 1) {
+      mix.play('crack', { at: BOAT, rate: 1.35 });
+      mix.play('swing', { at: BOAT, rate: 1.2, wait: 0.03 });
+      mix.play('splash', { at: BOAT, wait: 0.22 });
+      this.running?.fade(1.5, 0.25);
+    }
+    if (gone >= 2 && was < 2) this.running?.fade(0.55, 1.6);
+    if (gone >= 4 && was < 4) this.running?.stop(4);
+  }
+
   private stopBoat(): void {
     this.running?.stop(0.8);
     this.running = undefined;
@@ -467,7 +485,7 @@ export class Sound {
       this.late = undefined;
       this.overAt = mix.now;
       this.score.stop();
-      this.stopBoat();
+      if (!this.sails) this.stopBoat();
       this.speech?.stop(0.2);
       for (const v of this.stings.splice(0)) v.stop(0.15);
       const role = world?.players[this.me].role;
@@ -783,7 +801,7 @@ export class Sound {
     if (leaving && this.left - world.sailing > 1 && world.sailing > 0.3 && world.sailing < 3.5) mix.play('horn', { at: BOAT, rate: 0.9 });
     this.left = world.sailing;
     if (this.bowed && mix.now > this.bowed) { this.bowed = 0; this.running?.fade(1, 0.4); }
-    if (!leaving && this.running) {
+    if (!leaving && this.running && !this.sails) {
       this.stopBoat();
       // It was to leave, and one of them did not want it to. First the motor dies; a part taken out has had its tune already.
       if (world.phase === 'play' && !world.lesson && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT)) this.score.band.sting('betrayed', 1.2);

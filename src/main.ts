@@ -671,6 +671,7 @@ function picture(now: number): void {
     controls.fingers?.teach(hud.teaches);
     if (!turns || !turn) {
       sound.tick(since.ears, seen.ears, me);
+      sound.leaves(view.finale.on ? view.finale.gone : -9);
       sound.wild(view.creatures.animals, view.touchables.people);
       since.ears = 0;
     }
