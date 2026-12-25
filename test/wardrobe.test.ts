@@ -202,6 +202,11 @@ it('a thing that takes the place of another on a card comes to the front like th
   person.update(p, 1 / 60, 0.02);
   inFront(person.root, true);
   expect([person.root.getObjectByName('cap'), front('coconut')]).toEqual([undefined, true]);
+  // One head, one thing.
+  expect(person.root.getObjectByName('coconut')!.visible).toBe(true);
+  person.wears = true;
+  person.update(p, 1 / 60, 0.04);
+  expect(person.root.getObjectByName('coconut')!.visible).toBe(false);
 });
 
 describe('on hair that swings', () => {

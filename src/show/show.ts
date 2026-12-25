@@ -204,6 +204,7 @@ export class ShowTime {
   }
   private gift?: Thing;
   private why?: Deed;
+  private given = false;
   /** For how long I have been given it, or -1. */
   private giving = -1;
   /** After the last card: it comes down on my head. Everybody has their own, so this one is not on the clock of the match. */
@@ -245,6 +246,7 @@ export class ShowTime {
       // On the boat they have it on as well.
       const body = this.view.people[this.session.me];
       if (body) body.hat = this.gift;
+      this.given = true;
     }
     if (mine && was < 2.1 && this.giving >= 2.1) mine.mood.face = 'proud';
     if (!mine || this.giving > WORN || this.want) {
@@ -653,6 +655,9 @@ export class ShowTime {
     document.body.classList.remove('showing');
     this.box.remove();
     spared('the garland', () => this.view.adorn(this.session.world));
+    // What is new lies on top, on the boat as well.
+    const own = this.view.people?.[this.session.me];
+    if (this.given && own) own.wears = false;
     this.view.finale.release();
     this.sum();
     void this.door.offer(0);

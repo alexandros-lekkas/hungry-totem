@@ -4,8 +4,10 @@
  * everybody has seen the same show.
  */
 import type { Show } from './sim/show';
+import { thingOf } from './wardrobe';
 
-interface Somebody { name: string; bot?: boolean; role?: string }
+interface Somebody { name: string; bot?: boolean; role?: string; look?: number }
+const worn = (p?: Somebody): string => thingOf(p?.look ?? 0) ?? '';
 const STORE = 'garland';
 
 /** Pale flowers show further in the dark than their wearer does. So in a match they are seen only while that wearer's own lantern burns, which shows them anyway. */
@@ -33,16 +35,18 @@ export class Garland {
   /** The room of friends this is about. Alone it is ''. */
   private room = '';
   private name = '';
+  /** What they had on when the last show ended. What is new since then goes on top, and the flowers come after the next match. */
+  private had = '';
 
   constructor(private store?: Pick<Storage, 'getItem' | 'setItem'>) {}
 
   /** Another room has a garland of its own. After a reload it is where it was. */
   enter(room: string): void {
     this.room = room;
-    this.name = '';
+    this.name = this.had = '';
     try {
-      const [where, name]: unknown[] = JSON.parse(this.store?.getItem(STORE) ?? '[]');
-      if (where === room && typeof name === 'string') this.name = name.slice(0, 40);
+      const [where, name, had]: unknown[] = JSON.parse(this.store?.getItem(STORE) ?? '[]');
+      if (where === room && typeof name === 'string') [this.name, this.had] = [name.slice(0, 40), typeof had === 'string' ? had.slice(0, 40) : ''];
     } catch { /* Then nobody has it yet. */ }
   }
 
@@ -51,15 +55,17 @@ export class Garland {
     const card = handsOver(show, players);
     const name = card < 0 ? '' : players[show.awards[card].who].name;
     // With friends it stays where it is until one of them takes it over.
-    if (card < 0 && this.room) return card;
-    this.name = name;
-    try { this.store?.setItem(STORE, JSON.stringify([this.room, name])); } catch { /* Then it is gone after a reload. */ }
+    if (card >= 0 || !this.room) this.name = name;
+    const them = players.find((p) => !p.bot && p.name === this.name);
+    if (them) this.had = worn(them);
+    try { this.store?.setItem(STORE, JSON.stringify([this.room, this.name, this.had])); } catch { /* Then it is gone after a reload. */ }
     return card;
   }
 
-  /** Who of these wears it, or -1. */
+  /** Who of these wears it, or -1: also while they have something new on their head. */
   wearer(list: readonly Somebody[]): number {
-    return this.name ? list.findIndex((p) => !p.bot && p.name === this.name) : -1;
+    const who = this.name ? list.findIndex((p) => !p.bot && p.name === this.name) : -1;
+    return worn(list[who]) && worn(list[who]) !== this.had ? -1 : who;
   }
 }
 
