@@ -21,6 +21,9 @@ const [TURN, BACK, TURNED] = [new THREE.Quaternion(), new THREE.Quaternion(), ne
 const UP = new THREE.Vector3(0, 1, 0);
 /** How far from the middle hair is, about, in metres. */
 const ROUND = 0.25;
+/** Hair is one mass: it goes this share of its reach to any side, all of it alike, and round the head by at most this, in radians. */
+const [SHIFT, TWIST] = [0.33, 0.3];
+const MASS = new THREE.Vector3();
 
 interface Lock { at: THREE.Vector3; go: THREE.Vector3; x: THREE.Vector3; v: THREE.Vector3 }
 
@@ -41,6 +44,8 @@ export class Hair {
   /** `root` is where the body is, `swims` whether it is in the sea. Too far off to see, `near` false, hair rests. The bones of head and chest are placed already. */
   update(root: THREE.Object3D, bones: THREE.Bone[], dt: number, time: number, swims: boolean, near = true): void {
     if (!near) this.still();
+    MASS.set(0, 0, 0);
+    let turned = 0;
     for (let n = 0; n < LOCKS; n++) {
       const chest = n > 4;
       if (n === 0 || n === 5) {
@@ -65,6 +70,13 @@ export class Hair {
       // The further it goes the harder it gets, and it never reaches the end.
       const far = d.length() / style.far;
       d.multiplyScalar(1 / sqrt(1 + far * far));
+      if (!chest && !style.fold) {
+        // Each side on its own would fly out in a turn and make the head wide. What they have in common is where the hair goes.
+        MASS.add(d);
+        turned += d.x * oz - d.z * ox;
+        if (n === 4) this.together(bones, style, turned / 4 / ROUND);
+        continue;
+      }
       const out = d.x * ox + d.z * oz;
       const lift = d.y - out * style.fold;
       const up = lift * (lift > 0 ? style.up : style.down);
@@ -79,6 +91,22 @@ export class Hair {
       // Not into the body, nor into what it carries. What flies up also spreads.
       const away = (out > 0 ? out * (oz < 0 ? style.back ?? 1 : 1) : out * style.in) * style.side + (style.fold ? 0 : 0.3 * max(0, up) * (oz < 0 ? style.back ?? 1 : 1));
       bone.position.add(FORCE.set(ox * away, up, oz * away).applyQuaternion(on.quaternion));
+    }
+  }
+
+  /** All of the hair by the same way, and round the head by the same turn. */
+  private together(bones: THREE.Bone[], style: Hang, round: number): void {
+    MASS.multiplyScalar(0.2);
+    const most = style.far * SHIFT;
+    const less = style.side / sqrt(1 + (MASS.x * MASS.x + MASS.z * MASS.z) / (most * most));
+    MASS.x *= less;
+    MASS.z *= less * (MASS.z < 0 ? style.back ?? 1 : 1);
+    MASS.y *= MASS.y > 0 ? style.up : style.down;
+    MASS.applyQuaternion(bones[HEAD].quaternion);
+    TURNED.setFromAxisAngle(UP, round / sqrt(1 + (round / TWIST) ** 2));
+    for (let n = LOCK; n < LOCK + 5; n++) {
+      bones[n].position.add(MASS);
+      bones[n].quaternion.multiply(TURNED);
     }
   }
 

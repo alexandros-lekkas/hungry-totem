@@ -5,6 +5,8 @@ import { clothesOf } from './clothes';
 import { outfitFor, type Mould } from './mould';
 import { KILLERS, LOOKS, type Outfit } from './outfits';
 import { shapes } from './shapes';
+import { heldBy } from './locks';
+import { LEVEL, quality } from './quality';
 import { skinned } from './skin';
 import { slim } from './thrift';
 
@@ -21,6 +23,29 @@ export interface Body {
 
 /** For weapons. */
 export const HELD = skinned(new THREE.MeshStandardMaterial({ vertexColors: true }), false, true);
+
+/** A page that began on low has no loose hair at all: everybody has the bones they had before there was any. */
+export const LOOSE = LEVEL !== 'low';
+let version = -1;
+let low = false;
+/** Whether hair moves now. Low can also be chosen while playing. */
+export function sways(): boolean {
+  if (version !== quality.version) { version = quality.version; low = quality.about.level === 'low'; }
+  return LOOSE && !low;
+}
+/** Which bones the points of a shape follow: with the locks, or with what those hang on instead. The weights are the same. */
+const joints = new WeakMap<THREE.BufferGeometry, { loose: THREE.BufferAttribute; tight: THREE.BufferAttribute }>();
+export function untie(g: THREE.BufferGeometry, loose: boolean): void {
+  const now = g.getAttribute('skinIndex') as THREE.BufferAttribute | undefined;
+  if (!now) return;
+  let both = joints.get(g);
+  if (!both) {
+    if (loose) return;
+    joints.set(g, (both = { loose: now, tight: new THREE.BufferAttribute((now.array as Uint16Array).map(heldBy), 4) }));
+  }
+  const to = loose ? both.loose : both.tight;
+  if (now !== to) g.setAttribute('skinIndex', to);
+}
 
 const made = new Map<string, Body>();
 let waiting = 0;
@@ -46,11 +71,11 @@ export function makeBody(key: string, _fine?: number, later = false): Body {
   const body: Body = {
     key, outfit, ready: false, geometry: shape(), weapon: outfit.weapon && shape(),
     // The Hermit's rags are open where his hair hides it, until it swings: one sees their inside, not through him.
-    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map, side: key === 'hermit' ? THREE.DoubleSide : THREE.FrontSide }), outfit.eyes.glow),
+    material: skinned(new THREE.MeshStandardMaterial({ vertexColors: true, map, side: LOOSE && key === 'hermit' ? THREE.DoubleSide : THREE.FrontSide }), outfit.eyes.glow),
   };
   made.set(key, body);
   waiting++;
-  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later, key), painted]).then(([m]) => {
+  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later, LOOSE ? key : undefined), painted]).then(([m]) => {
     fill(body.geometry, m.body);
     slim(body.geometry);
     if (body.weapon) {

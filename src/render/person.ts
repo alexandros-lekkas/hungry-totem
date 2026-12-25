@@ -8,7 +8,7 @@ import { clamp, floorHeight, pushOut } from '../sim/island';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { layOnWave } from './swimmer';
-import { HELD, type Body } from './bodies';
+import { HELD, LOOSE, sways, untie, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, beside, step, TURNED, type Mood } from './motion';
@@ -40,7 +40,7 @@ export function pivots(f: Frame): THREE.Vector3[] {
   // The bones that turn half as far sit in the same joints.
   for (const joint of [f.shoulder, f.elbow, f.hip, f.knee]) for (const s of [0, 1]) list.push(sideOf(joint, s));
   // Locks turn where what they hang on does (hair.ts).
-  for (let n = 0; n < LOCKS; n++) list.push(list[n < 5 ? HEAD : CHEST].clone());
+  if (LOOSE) for (let n = 0; n < LOCKS; n++) list.push(list[n < 5 ? HEAD : CHEST].clone());
   return list;
 }
 
@@ -166,6 +166,35 @@ export class Person {
     hatted.position.copy(this.rest[HEAD]).negate();
     hatted.position.y += this.drops * this.drops * 0.95;
   }
+  /**
+   * Low can be chosen while playing: hair settles onto head and chest, then its bones leave the skeleton, and nothing is worked out for
+   * them. When it moves again the bones come back at rest. The shape is everybody's who looks the same, so it follows them again only
+   * a picture later, when all have them. Says whether the locks are there.
+   */
+  private sway(dt: number): boolean {
+    this.tied = clamp(this.tied + (sways() ? -1 : 1) * (dt / 0.3), 0, 1);
+    const { skeleton } = this.mesh;
+    const [had, has] = [skeleton.bones.length > LOCK, this.tied < 1];
+    if (had !== has) {
+      const locks = this.bones.slice(LOCK);
+      if (has) this.root.add(...locks);
+      else this.root.remove(...locks);
+      skeleton.bones = has ? this.bones : this.bones.slice(0, LOCK);
+      skeleton.boneInverses = has ? this.inverse : this.inverse.slice(0, LOCK);
+      this.hair!.still();
+    }
+    if (had === has) untie(this.mesh.geometry, has);
+    else if (!has) untie(this.mesh.geometry, false);
+    return has;
+  }
+  /** Back towards what they hang on. */
+  private tie(much: number): void {
+    for (let n = 0; n < LOCKS; n++) {
+      const [lock, on] = [this.bones[LOCK + n], this.bones[n < 5 ? HEAD : CHEST]];
+      lock.position.lerp(on.position, much);
+      lock.quaternion.slerp(on.quaternion, much);
+    }
+  }
   /** What sits on the hair holds it, or curls would swing through it: the top not at all, the rest a quarter as far. */
   private press(): void {
     const head = this.bones[HEAD];
@@ -179,6 +208,7 @@ export class Person {
   private mesh: THREE.SkinnedMesh;
   private bones: THREE.Bone[];
   private rest: THREE.Vector3[];
+  private inverse: THREE.Matrix4[];
   /** For arms and legs: which way each bone points at rest, and how long it is. */
   private along: { way: THREE.Vector3; long: number }[] = [];
   weapon?: THREE.Mesh;
@@ -191,7 +221,9 @@ export class Person {
   private straight = [1, -1].map(() => new THREE.Quaternion());
   private f: Frame;
   motion: Motion;
-  private hair: Hair;
+  private hair?: Hair;
+  /** How far the locks are back in one piece with the head, 0 to 1: at 1 they are out of the skeleton too. */
+  private tied = 0;
   private hands = [vec(), vec()];
   /** Where each knee and elbow pointed a frame ago, and points now, seen from hips or chest. */
   private bends = LIMBS.map(() => [vec(NaN), vec(NaN)]);
@@ -234,7 +266,7 @@ export class Person {
     this.size = killer ? KILLER_SCALE : 1;
     this.straight.forEach((q, s) => q.setFromAxisAngle(UP, (s ? 1 : -1) * (TURNED[body.key] ?? 0)));
     this.motion = new Motion(this.f, body.key, this.size);
-    this.hair = new Hair(body.key, this.size);
+    if (LOOSE) this.hair = new Hair(body.key, this.size);
     this.rest = pivots(this.f);
     this.bones = this.rest.map(() => new THREE.Bone());
     for (let b = ARM; b < FOOT; b++) {
@@ -243,7 +275,7 @@ export class Person {
       const way = end.clone().sub(this.rest[b]);
       this.along[b] = { long: way.length(), way: way.normalize() };
     }
-    const inverse = this.rest.map((r) => new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z));
+    this.inverse = this.rest.map((r) => new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z));
     this.mesh = new THREE.SkinnedMesh(body.geometry, body.material);
     this.mesh.customDepthMaterial = SHADE;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -251,7 +283,7 @@ export class Person {
     thrifty(this.mesh, 0.35);
     this.root.visible = false;
     this.root.add(this.mesh, ...this.bones);
-    this.mesh.bind(new THREE.Skeleton(this.bones, inverse), new THREE.Matrix4());
+    this.mesh.bind(new THREE.Skeleton(this.bones, this.inverse), new THREE.Matrix4());
     this.root.scale.setScalar(this.size);
     const e = body.outfit.eyes;
     this.face = new Face(body, e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
@@ -610,7 +642,7 @@ export class Person {
       this.up = 9;
       this.lay = NaN;
       this.motion.restart(p, this.root);
-      this.hair.still();
+      this.hair?.still();
       this.bob.set(NaN, 0, 0);
       // Limbs do not come from where they were.
       for (const v of [...this.hands, ...this.bends.flat()]) v.x = NaN;
@@ -700,9 +732,12 @@ export class Person {
     this.loose(SKIRT, HIP_AT, HIP_Q, HIPS, m.cloth);
     this.set(HAIR, this.at(TO, rest[HAIR], HEAD, HEAD_Q, NECK_AT), HEAD_Q);
     // Their owner sees none of it, nor does anybody far off.
-    const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
-    this.hair.update(this.root, this.bones, dt, time, p.pose === Pose.swim, seen);
-    if (this.hatted?.visible) this.press();
+    if (this.hair && this.sway(dt)) {
+      const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
+      this.hair.update(this.root, this.bones, dt, time, p.pose === Pose.swim, seen);
+      if (this.hatted?.visible) this.press();
+      if (this.tied) this.tie(this.tied);
+    }
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);
     this.shove();
 

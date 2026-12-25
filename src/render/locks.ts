@@ -56,8 +56,8 @@ export const STYLES: Record<string, [head?: Hang, chest?: Hang]> = {
     { ...STRING, quick: 9, calm: 0.25, far: 0.08, loose: (_x, y, z, _r, kind) => (kind === METAL || kind === LEATHER || kind === GLOSS ? step(1.19, 1.045, y) * step(0.04, 0.16, z) : 0) }],
   // The big grey head of curls, all of it but where the visor sits.
   5: [{ ...CURLS, quick: 7.5, kick: 2.2, far: 0.36, up: 0.45, loose: (x, y, z, _r, kind) => (kind === HAIR ? (0.45 + 0.55 * step(1.45, 1.1, y)) * step(0.1, -0.06, z - 0.35 * max(0, abs(x) - 0.2)) : 0) }],
-  // Curls under a cap: tight where it holds them. The peak nods.
-  6: [{ ...CURLS, quick: 8, kick: 2, far: 0.32, up: 0.45, back: 0.12, loose: (_x, y, z, _r, kind) => (kind === HAIR ? step(1.27, 1, y) * step(0.1, -0.06, z) : kind === CLOTH ? 0.45 * step(0.32, 0.5, z) : 0) },
+  // Curls under a cap: tight where it holds them. The peak is stiff.
+  6: [{ ...CURLS, quick: 8, kick: 2, far: 0.32, up: 0.45, back: 0.12, loose: (_x, y, z, _r, kind) => (kind === HAIR ? step(1.27, 1, y) * step(0.1, -0.06, z) : 0) },
     { ...STRING, quick: 12, calm: 0.25, far: 0.08, up: 1, loose: (_x, y, z, _r, kind, red) => (kind === CLOTH && red ? step(0.84, 0.69, y) * step(0.08, 0.15, z) : 0) }],
   // The end of a beard, and the tip of the woollen hat.
   7: [{ ...CURLS, quick: 11, far: 0.11, loose: (_x, y, z, _r, kind) => (kind === HAIR ? 0.8 * step(1.12, 0.99, y) * step(0, 0.12, z) : kind === CLOTH ? step(1.6, 1.76, y) : 0) },
