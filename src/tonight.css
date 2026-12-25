@@ -59,5 +59,18 @@
 .fingers #air > b { padding-left: 7px; gap: 2px; }
 .fingers #air > b svg { width: 11px; height: 18px; }
 
+/* In the first seconds, and all through your first match, the sign of the boat stands before what it lacks. */
+#hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) { display: flex; align-items: center; gap: 12px; }
+#hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) > i { display: block; flex: none; width: var(--sign); height: var(--sign); filter: drop-shadow(0 2px 4px #0009); transition: opacity 0.6s; }
+.fingers #hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) { gap: 8px; }
+.fingers #hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) > i { width: 46px; height: 46px; }
+#hud:not(.mapped) #ways:has(#goal:is(.quiet, .gone)) > i { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .opening:not(.mapped) #goal .slot.missing > img { animation: lacks 1.2s 0.5s ease-in-out 3; }
+  .opening:not(.mapped) #goal .slot.missing:nth-child(2) > img { animation-delay: 0.7s; }
+  .opening:not(.mapped) #goal .slot.missing:nth-child(3) > img { animation-delay: 0.9s; }
+  @keyframes lacks { 40% { transform: scale(1.16); filter: brightness(1.7) drop-shadow(0 0 2px var(--ui-paper)) drop-shadow(0 0 9px var(--ui-lamp)); } }
+}
+
 /* The sign of the map, over the house itself. */
 #hud #marks .mark.lock > div { padding: 0; background: none; box-shadow: none; filter: drop-shadow(0 3px 6px #000a); }

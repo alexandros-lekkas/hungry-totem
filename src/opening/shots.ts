@@ -121,7 +121,7 @@ export class Scout {
           // A crown close by does not hide the house, but fills half the picture.
           const crowd = hidden ? 0 : list.filter((o) => TREES.has(o.kind) && hypot(o.x - b[0], o.z - b[2]) < 9 && (b[0] - o.x) * sin(way) + (b[2] - o.z) * cos(way) > -1 && landHeight(o.x, o.z) + 7 * o.scale > b[1] - 5).length;
           const score = like + (shore < 70 ? 0.6 : 0) - hidden * 3 - (up - 13) * 0.05 - min(3, crowd) * 0.4;
-          if (!best || score > best.score) best = { name: 'island', line: 'Find its parts.', sec: 2.4, from: [a, b], to: [[m.x - sin(way) * 34, y + 4, m.z - cos(way) * 34], s], fov: 50, tall: 66, air: 0.24, light: 1.5, score, hidden, moon };
+          if (!best || score > best.score) best = { name: 'island', line: 'Find the boat\'s parts.', sec: 2.4, from: [a, b], to: [[m.x - sin(way) * 34, y + 4, m.z - cos(way) * 34], s], fov: 50, tall: 66, air: 0.24, light: 1.5, score, hidden, moon };
         }
       }
     }
@@ -138,7 +138,7 @@ export class Scout {
       // From the open water beside the boat: never with the pier in front of it, and never from over the land.
       like: (way) => { const x = s[0] + sin(way) * 10, z = s[2] + cos(way) * 10; return (this.beside([x, 0, z]) < 6 ? -40 : 0) - (landHeight(x, z) > -0.2 ? 3 : 0); },
     });
-    return { name: 'boat', line: 'Mend the boat.', sec: 1.8, from: [b.a, b.b], to: [[s[0], 1.5, s[2]], [s[0], 1.4, s[2]]], fov: 46, tall: 68, back: 1.35, air: 0.8, light: 1.45, score: b.score, hidden: b.hidden, moon: b.moon };
+    return { name: 'boat', line: 'Escape the island.', sec: 1.8, from: [b.a, b.b], to: [[s[0], 1.5, s[2]], [s[0], 1.4, s[2]]], fov: 46, tall: 68, back: 1.35, air: 0.8, light: 1.45, score: b.score, hidden: b.hidden, moon: b.moon };
   }
   /** How far out from the middle of the pier, on the boat's side of it. */
   beside(p: At): number {

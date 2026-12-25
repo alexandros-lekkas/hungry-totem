@@ -105,8 +105,9 @@ export class Opening {
       this.shown = i;
       const [parts, line] = this.box.children;
       line.textContent = s.line;
-      // What to look for, never where.
-      parts.innerHTML = s.name === 'island' && s.line ? [...new Set(world.items.filter(isPart).map((p) => p.kind))].map(icon).join('') : '';
+      // Under the boat what it lacks, hollow as in the corner; then what to look for, never where.
+      const kinds = [...new Set(world.items.filter(isPart).map((p) => p.kind))];
+      parts.innerHTML = !s.line || (s.name !== 'boat' && s.name !== 'island') ? '' : kinds.map((kind) => icon(s.name === 'boat' ? `no ${kind}` : kind)).join('');
       this.box.className = i % 2 ? 'one' : 'two';
     }
     const k = t / s.sec, wide = this.view.camera.aspect;

@@ -380,6 +380,8 @@ export class Hud {
     const since = time - this.playFrom;
     const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !world.players.some((q) => q.status === 'down') && since < 4;
     hud.classList.toggle('opening', opening);
+    // In your first match the boat's sign stays beside its parts.
+    hud.classList.toggle('newcomer', !!this.fresh && p.role !== 'killer');
     // Chased, only what saves you is on screen. Words wait until it is over.
     const killer = p.role === 'killer' ? undefined : world.players.find((q) => q.role === 'killer');
     // Nor may they ever sit in front of him.
