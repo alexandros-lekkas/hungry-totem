@@ -33,7 +33,7 @@ import { settings } from '../settings';
 import { onScreen } from './smooth';
 import { Sea, paintFoam } from './sea';
 import { FOLK, folk } from './shade';
-import { PLAIN, WIND, rimmed } from './surface';
+import { PLAIN, PRONE, WIND, rimmed } from './surface';
 import { draws, shades, slim, whole } from './thrift';
 import { breathe, warm } from './warm';
 import type { View } from './view';
@@ -844,6 +844,8 @@ export class Stage {
     if (now === 'end' && this.here) return this.goOn(dt, page);
     if (!now) this.rest(dt);
     if (!now || !this.loaded) return false;
+    // Whoever left while lying on the ground: these plants stand again.
+    PRONE.value = 0;
     const opening = now === 'menu' && !this.opened;
     if (opening) {
       this.zero = page;
