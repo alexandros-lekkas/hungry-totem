@@ -6,7 +6,7 @@
  */
 import type { World } from './sim/game';
 import { lockOf } from './sim/island';
-import type { TwistName } from './sim/twists';
+import type { NightName } from './sim/twists';
 
 interface Card {
   /** Turns up by itself. False takes it out of the deck; `?night=` still finds it. */
@@ -14,7 +14,7 @@ interface Card {
   /** Never turns up by itself, but the host of a room may ask for it (rules.ts). */
   host?: true;
   /** What comes to the island (sim/twists). */
-  twist?: TwistName;
+  twist?: NightName;
   /** A part stands in a locked house with this riddle (sim/vaults.ts). */
   house?: 'wheels' | 'slides';
 }
@@ -26,8 +26,7 @@ export const CARDS = {
   parrots: { on: false, twist: 'parrots' },
   drums: { on: true, house: 'wheels' },
   slides: { on: true, house: 'slides' },
-  // Nothing reads this one yet.
-  balloon: { on: false },
+  balloon: { on: false, twist: 'balloon' },
   rowboat: { on: false, twist: 'rowboat' },
   // Everything at once, for a host who asks for it.
   chaos: { on: false, host: true, twist: 'chaos', house: 'wheels' },
@@ -49,8 +48,8 @@ export function askedNight(search = typeof location === 'undefined' ? '' : locat
 }
 
 /** What a match was, for somebody who only saw it. */
-export const nightOf = ({ twist, map }: Pick<World, 'twist' | 'map'>): Night =>
-  NIGHTS.find((n) => card(n).twist && card(n).twist === twist?.name) ?? (lockOf(map) === 'slides' ? 'slides' : lockOf(map) ? 'drums' : 'plain');
+export const nightOf = ({ twist, map, out }: Pick<World, 'twist' | 'map' | 'out'>): Night =>
+  NIGHTS.find((n) => card(n).twist && card(n).twist === (out ? 'balloon' : twist?.name)) ?? (lockOf(map) === 'slides' ? 'slides' : lockOf(map) ? 'drums' : 'plain');
 
 const hasRiddle = (n: Night) => !!card(n).house;
 /** So many nights without a riddle there may be in a row. */

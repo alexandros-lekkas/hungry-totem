@@ -18,6 +18,7 @@ import { GHOST_EYE, hurlFar } from './offer';
 import { calm } from './minder';
 import { Moths } from './moths';
 import { SurvivorBrain } from './survivorbot';
+import { lookOut } from './balloonbot';
 
 /** Somewhere worth walking to, with spots to look at once there. */
 export interface Haunt extends Vec2 {
@@ -103,6 +104,7 @@ export class Bots {
   private lie(p: Player): Input {
     const input = idleInput(p.aim);
     this.brains.get(p.id)?.body.drive();
+    if (p.seat && p.status === 'escaped') return lookOut(this, p, input);
     if (p.status === 'escaped' || p.limp > 0) return input;
     const go = (to: Vec2, stop: number) => {
       input.yaw = p.aim + clamp(angleBetween(p.aim, angleTo(p, to)), -0.05, 0.05);

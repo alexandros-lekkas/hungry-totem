@@ -5,6 +5,7 @@
  * out over the water and turns back. When nobody got away, everybody gathers round the killer instead.
  */
 import { rowedOff } from '../sim/twists';
+import { flew } from '../sim/balloon';
 import * as THREE from 'three';
 import { calledOff, didWin, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, gapTo, landHeight, pierPoint, solidsAt, walled } from '../sim/island';
@@ -251,7 +252,7 @@ export class Finale {
     this.from.turn.copy(camera.quaternion);
     this.from.fov = camera.fov;
     this.from.high = camera.view?.enabled ? camera.view.offsetY / camera.view.fullHeight : 0;
-    const sailed = players.some((q) => q.status === 'escaped');
+    const sailed = players.some((q) => q.status === 'escaped' && !flew(q));
     this.off = calledOff(world);
     this.cast = players.map((q, i) => {
       const p: Player = { ...q, q: [...q.q] as Player['q'], limp: 0, heldBy: -1, grip: -1, hiding: -1, windup: 0, stun: 0, snared: 0, hold: 0, emote: 0, vx: 0, vy: 0, vz: 0, speed: 0, pose: Pose.stand, grounded: true };
@@ -260,10 +261,11 @@ export class Finale {
         owes: sailed && q.role === 'traitor' && q.status === 'ghost' && this.before[i] !== 'ghost' && hypot(q.x - BOAT.x, q.z - BOAT.z) < 4 };
     });
     this.won = !!this.cast[me]?.won;
-    const riders = this.cast.filter((a, i) => players[i].status === 'escaped' || a.owes);
-    const rest = this.cast.filter((a) => !riders.includes(a));
+    const riders = this.cast.filter((a, i) => (players[i].status === 'escaped' && !flew(players[i])) || a.owes);
+    // Whoever left by air is up there already, and stays there.
+    const rest = this.cast.filter((a, i) => !riders.includes(a) && !flew(players[i]));
     this.boats = riders.length > 0 || (world.engine >= 1 && rest.some((a) => a.p.role !== 'killer' && a.p.status === 'up'));
-    this.stays = players[me]?.status !== 'escaped';
+    this.stays = players[me]?.status !== 'escaped' || flew(players[me]);
     if (this.boats) this.sail(riders, rest, me);
     else this.gather(rest, me, world.props);
     const mine = players[me];

@@ -5,7 +5,7 @@
  * Nothing in here may reach another player before the end, apart from `mark`, which loyal people get as well.
  * Yes and no look the same from outside: the same heart, the same mark, the same sound.
  */
-import { ABOARD, IN_BOAT, REACH, TICK, isPart, type Game, type Input, type Player } from './game';
+import { ABOARD, IN_BOAT, REACH, TICK, isPart, crewAway, type Game, type Input, type Player } from './game';
 import { BOAT, dist, isBlocked, landHeight, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { Deal, EVEN, foeOf, isAsked } from './deal';
@@ -382,7 +382,7 @@ export class Weight {
   /** Everybody aboard has escaped. Now the totem takes what it is owed. */
   settle(): void {
     const crew = this.players.filter((q) => q.role === 'survivor');
-    const lost = crew.filter((q) => q.status === 'escaped').length * 2 < crew.length;
+    const lost = crewAway(this.players) * 2 < crew.length;
     for (const p of this.players) {
       if (p.role === 'traitor') {
         p.paid = this.paid(p);

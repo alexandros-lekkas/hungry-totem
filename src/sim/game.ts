@@ -26,7 +26,8 @@ import { Nooses, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { made } from './twists/chaos';
-import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
+import { Twists, firstTwist, looseSolids, type NightName, type Twist } from './twists';
+import { Flight, seatsFor, wakesFor, wakesUnder, type Balloon } from './balloon';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
 import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, placesFor, type Duel, type Run } from './duel';
@@ -87,6 +88,8 @@ export interface Player extends Mover {
   here: boolean;
   /** Seconds for which there is still paint on their hands (vaults.ts). */
   paint: number;
+  /** Their place in the basket, 1 or 2, or 0 (balloon.ts). They keep it once they have flown off. */
+  seat: number;
 }
 
 export interface Item extends Vec2 {
@@ -134,7 +137,7 @@ export type GameEvent =
 const TRAIL = 20;
 
 /** Only the killer is told of a 'reveal'. */
-export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast';
+export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast' | 'air' | 'radio' | 'flare';
 /** How hard a blow shoves somebody it cannot hurt yet, m/s. */
 const SHOVED = 5;
 
@@ -145,6 +148,7 @@ export type SoundName =
   | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
+  | 'burner' | 'rip' | 'lift' | 'radio' | 'answer' | 'land' | 'flare'
   | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
 
 export type Phase = 'reveal' | 'play' | 'over';
@@ -176,6 +180,8 @@ export interface World {
   twist?: Twist;
   /** Parts behind locks (vaults.ts), in the order of LOCKS. */
   vaults?: Vault[];
+  /** The second way out (balloon.ts). */
+  out?: Balloon;
   /** Powder kegs (powder.ts). */
   kegs?: Keg[];
   /** Rope loops on the roads (noose.ts). */
@@ -361,6 +367,7 @@ export class Game {
   private twists = new Twists(this, () => this.rng());
   readonly musket = new Musket();
   readonly vaults = new Vaults(this, () => this.rng());
+  readonly flight = new Flight(this);
   /** Does nothing without `world.kegs`. */
   readonly powder = new Powder(this);
   /** Does nothing without `world.nooses`. */
@@ -368,7 +375,7 @@ export class Game {
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. */
-  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName, still = false, duel?: Duel) {
+  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: NightName, still = false, duel?: Duel) {
     buildIsland(map, size);
     // Drawn now, so that no frame waits for it later.
     joined(0, 0);
@@ -392,7 +399,8 @@ export class Game {
       nests: [],
     };
     if (duel) this.readyDuel(duel);
-    if (twist) this.world.twist = firstTwist(twist, this.world.items);
+    if (twist === 'balloon') this.world.out = seatsFor(seats.length) ? this.flight.begin() : undefined;
+    else if (twist) this.world.twist = firstTwist(twist, this.world.items);
     if (LOCKS.length) {
       this.world.vaults = firstVaults(this.world.items, map);
       this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
@@ -443,7 +451,7 @@ export class Game {
       mark: 0, deal: 0, dealTime: 0, grace: 0, paid: false,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0,
+      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0, seat: 0,
     };
   }
 
@@ -542,7 +550,10 @@ export class Game {
       // Within sight of a first mark, each at their own.
       const free = (gap: number) => (q: Vec2) => roomy({ ...q, y: landHeight(q.x, q.z) }, 0.2) && dist(q, CAMP) > 45
         && this.parts.every((o) => dist(o, q) > 38) && this.world.players.every((o, k) => k >= i || dist(o, q) > gap);
-      const by = beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
+      // On its night the balloon is in their sky as well: near the middle for a narrow screen, or anywhere in the picture.
+      const { out } = this.world;
+      const sky = (most: number) => out && beginBy(this.world.nests, s, (q) => dist(q, s) < 90 && free(25)(q), (at, yaw) => wakesFor(out, at, yaw, most));
+      const by = sky(0.3) ?? sky(0.6) ?? (out && wakesUnder(out, s, free(25))) ?? beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
   }
@@ -656,6 +667,7 @@ export class Game {
     else {
       if (playing && p.status === 'down' && input.tapUse) this.patchUp(p);
       if (playing && p.status === 'ghost' && (input.act || input.feed)) this.boo(p);
+      if (playing && p.seat && p.status === 'escaped' && input.tapUse) this.flight.point(p, input);
       p.hold = 0;
       this.eager.delete(p.id);
       if (p.grip >= 0) this.letGo(p, input, false);
@@ -672,6 +684,7 @@ export class Game {
   topple(p: Player, seconds: number, vx: number, vy: number, vz: number): void {
     // The ground has him: nothing else moves him now.
     if (gripped(p)) return;
+    if (p.seat) this.flight.spill(p, Math.atan2(vx, vz));
     // A hard blow, such as a killer's, sends them over straight or twisting to either side. They land as far away.
     this.physics.tumble(p.id, vx, vy, vz, 1.1, Math.hypot(vx, vz) > 8 ? TWISTS[Math.floor(this.turns() * TWISTS.length)] : undefined);
     p.limp = Math.max(p.limp, seconds);
@@ -768,6 +781,7 @@ export class Game {
       this.ping(BOAT, 'boat');
     }
     this.vaults.step(dt);
+    this.flight.step(dt);
     this.powder.step(dt);
     this.nooses.step();
     this.twists.listen();
@@ -907,6 +921,11 @@ export class Game {
       else if ((input.feed || input.act) && p.food > 0 && perchOf(p.hiding)) this.throwFood(p, 1.5);
       return;
     }
+    if (p.seat) {
+      this.eager.delete(p.id);
+      this.flight.use(p, input, jumped);
+      return;
+    }
     if (input.drop && p.carry >= 0) this.release(p, 1.2, 1);
     // F is your own trick. Only a survivor, who has none, feeds with it too.
     if (input.feed && !this.rob(p) && !this.twists.own(p) && !(p.role === 'survivor' && this.feed(p))) {
@@ -985,6 +1004,8 @@ export class Game {
         friend.limp = 0;
         this.physics.standUp(friend.id);
       }
+      // Out of the basket with you.
+      if (friend.seat) this.flight.spill(friend, Math.atan2(p.x - friend.x, p.z - friend.z));
       friend.heldBy = p.id;
       if (friend.grip >= 0) this.letGo(friend, undefined, false);
     }
@@ -1185,6 +1206,7 @@ export class Game {
       this.holding.set(p.id, POWDER);
       return;
     }
+    if (!friend && this.flight.use(p, input)) return;
     if (input.use && this.twists.hold(p, TICK)) {
       p.hold = this.holding.get(p.id) === TWIST ? p.hold + TICK : TICK;
       this.holding.set(p.id, TWIST);
@@ -1487,6 +1509,7 @@ export class Game {
       const tree = trunkBefore(killer, 2.3);
       if (tree >= 0) this.shake(tree, killer);
       this.vaults.smash(killer);
+      this.flight.slash(killer);
       this.prowl.missed(killer);
     }
     // The swing also sends crates flying.
@@ -2201,15 +2224,20 @@ export const snareAhead = (w: World, p: Mover) => w.items.find((i) => i.kind ===
   && Math.abs(angleBetween(p.aim, Math.atan2(i.x - p.x, i.z - p.z))) < 0.6);
 export const isFood = (i: { kind: ItemKind }) => i.kind === 'coconut' || i.kind === 'fish';
 
-/** Over with somebody still standing, though the engine never ran and nobody got away: called off, or left lying. Nobody wins or loses. */
+/** Over with somebody still standing, though the engine never ran and nobody got away but by air: called off, or left lying. Nobody wins or loses. */
 export const calledOff = (w: Pick<World, 'players' | 'engine' | 'twist'>): boolean => w.engine < 1 && !(w.twist?.name === 'rowboat' && w.twist.rower >= 0)
-  && w.players.some((p) => p.role === 'survivor' && p.status === 'up') && w.players.every((p) => p.status !== 'escaped');
+  && w.players.some((p) => p.role === 'survivor' && p.status === 'up') && w.players.every((p) => p.status !== 'escaped' || p.seat > 0);
+
+/** How many of the crew count as away. `alone`: rowed off without the rest, no win for the crew. Those in the air count once the boat gets away too. */
+export function crewAway(players: Player[], alone = -1): number {
+  const away = players.filter((q) => q.role === 'survivor' && q.status === 'escaped' && q.id !== alone);
+  return away.some((q) => !q.seat) ? away.length : 0;
+}
 
 /** Who won, worked out the same way in every browser. */
 export function didWin(p: Player, players: Player[], alone = -1): boolean {
   const survivors = players.filter((q) => q.role === 'survivor');
-  // `alone`: rowed off without the rest. That is no win for the crew.
-  const away = survivors.filter((q) => q.status === 'escaped' && q.id !== alone).length;
+  const away = crewAway(players, alone);
   if (p.role === 'survivor') return p.status === 'escaped';
   // The totem keeps its word only to whoever kept theirs.
   return away * 2 < survivors.length && (p.role === 'killer' || p.paid);

@@ -30,5 +30,34 @@
 .fingers .mapped #ways > i { width: 34px; height: 34px; }
 .fingers .mapped #ways #goal .slot { width: 32px; height: 32px; }
 
+/* The second row, on a balloon night. Any part will do: a dashed ring stands for one still missing, as at the radio. */
+#air, #seats { display: none; }
+/* In the first seconds the parts still stand in the middle, where the map is. */
+.mapped.opening #corner, .fingers .mapped.opening #corner { left: var(--edge); transform: none; transition: none; }
+.fingers .mapped.opening #corner { top: max(12px, env(safe-area-inset-top)); }
+.mapped #seats:not(:empty) { display: grid; grid-auto-flow: column; gap: 3px; padding-left: 10px; border-left: 2px solid #f5ead055; }
+#seats svg { display: block; width: 15px; height: 24px; }
+#seats.two { grid-template-rows: 1fr 1fr; }
+#seats.two svg { width: 12px; height: 19px; }
+.fingers .mapped #seats:not(:empty) { padding-left: 7px; gap: 2px; }
+.fingers .mapped #seats svg { width: 11px; height: 18px; }
+.mapped #air:not(:empty) { display: flex; align-items: center; gap: 9px; width: max-content; margin: 0 0 4px -12px; padding: 9px 20px 10px 12px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 17px 22px; }
+.mapped.chased #air { visibility: hidden; }
+#air > i { flex: none; width: 46px; height: 46px; }
+#air > i svg, #air .radio svg { display: block; width: 100%; height: 100%; }
+#air > div { display: flex; gap: 5px; }
+#air .slot { width: 42px; height: 42px; }
+#air .slot > img { padding: 2px; }
+#air .slot > b { width: 20px; height: 20px; padding: 3px; }
+#air .any { scale: 0.76; border: 3px dashed var(--ui-paper); border-radius: 50%; box-sizing: border-box; }
+#air .radio.off > svg { opacity: 0.45; filter: grayscale(1); }
+#air > b { display: flex; gap: 3px; padding-left: 10px; border-left: 2px solid #f5ead055; }
+#air > b svg { display: block; width: 15px; height: 24px; }
+.fingers .mapped #air:not(:empty) { gap: 6px; margin-left: -6px; padding: 6px 12px 7px 8px; }
+.fingers #air > i { width: 34px; height: 34px; }
+.fingers #air .slot { width: 32px; height: 32px; }
+.fingers #air > b { padding-left: 7px; gap: 2px; }
+.fingers #air > b svg { width: 11px; height: 18px; }
+
 /* The sign of the map, over the house itself. */
 #hud #marks .mark.lock > div { padding: 0; background: none; box-shadow: none; filter: drop-shadow(0 3px 6px #000a); }

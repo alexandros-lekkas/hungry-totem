@@ -68,6 +68,8 @@ export interface Mover extends Vec2 {
   status: Status;
   role: Role;
   hiding: number;
+  /** In the basket of the balloon (balloon.ts): it takes them along. */
+  seat?: number;
   carry: number;
   /** How fast you go with what you carry: less than 1 when it is too heavy for one. */
   load?: number;
@@ -199,7 +201,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   if (pressed) p.buffer = 0.12;
   else if (!climbing(p) && p.stun <= 0) p.buffer = Math.max(0, p.buffer - dt);
   p.coyote = Math.max(0, p.coyote - dt);
-  if (p.hiding >= 0 || p.status === 'escaped') {
+  if (p.hiding >= 0 || p.status === 'escaped' || p.seat) {
     p.vx = p.vy = p.vz = p.speed = 0;
     if (p.hiding >= 0) rise(p);
     return;

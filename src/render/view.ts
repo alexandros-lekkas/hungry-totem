@@ -51,6 +51,7 @@ import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { nightScene, type Night } from './twists';
 import { VaultScene } from './vaults';
+import { BalloonScene } from './balloon';
 import { NooseScene } from './noose';
 import { nooseOf } from '../sim/noose';
 import { face, picture } from '../hud-icons';
@@ -222,6 +223,7 @@ export class View {
   readonly above = new THREE.Scene();
   private night?: Night;
   private vaults?: VaultScene;
+  private balloon?: BalloonScene;
   private nooses?: NooseScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
@@ -481,6 +483,9 @@ export class View {
     this.vaults?.dispose();
     this.vaults = new VaultScene(world);
     this.scene.add(this.vaults.root);
+    this.balloon?.dispose();
+    this.balloon = world.out && new BalloonScene(world.out);
+    if (this.balloon) this.scene.add(this.balloon.root);
     this.nooses?.dispose();
     this.nooses = new NooseScene(world, landHeight);
     this.scene.add(this.nooses.root);
@@ -598,6 +603,7 @@ export class View {
     this.meal = gulp.watched(world, world.players[me]);
     this.eye.feast = !!this.meal && Math.hypot(this.meal.x - world.players[me].x, this.meal.z - world.players[me].z) < 4.5;
     if (maw.quake) this.eye.jolt(maw.quake);
+    this.balloon?.seat(world);
     // The camera first: what you hold hangs from it.
     this.eye.regard = world.players[me] && (this.vaults?.regard(world, world.players[me]) ?? chainedAt(world, world.players[me]));
     this.eye.update(world, me, pose, this.people[me], this.effects.water.dip, dt, time, !!this.still || finale.on);
@@ -711,6 +717,8 @@ export class View {
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(...to);
     }
+    // After the camera of a film: what is far away hangs where that one looks from.
+    this.balloon?.update(world, this.camera, dt, time);
     const cam = this.camera.position;
     tread(world.players, cam, dt);
     this.face(world, me, dt);
@@ -1151,6 +1159,7 @@ export class View {
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     if (this.vaults) sparks.push(...this.vaults.sparks);
+    if (this.balloon) sparks.push(...this.balloon.sparks);
     // What shines on him, whether or not this machine has a light to spare for it.
     const him = world.players.find((p) => p.role === 'killer');
     this.lit = 0;

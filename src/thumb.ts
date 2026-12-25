@@ -10,6 +10,8 @@ export function thumbOffer(world: World, p: Player): Offer | undefined {
   const main = mainOffer(world, p);
   // Up a tree with him right below: the coconut before the way down.
   if (main?.does === 'door') return ownOffer(world, p) ?? main;
+  // Not yet: the sign says what is missing, and there is nothing to press.
+  if (main?.ticks) return undefined;
   if (main?.does !== 'hide') return main;
   const hand = handOffer(world, p);
   return hand?.key === 'grab' && off(p, hand.at) < off(p, main.at) ? hand : main;

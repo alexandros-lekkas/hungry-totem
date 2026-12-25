@@ -202,7 +202,7 @@ class Sign {
   show(o: Offer, touch: boolean): void {
     // The first times a word says what the picture means. On a phone the button says it.
     const word = touch || !o.text || knows(lessonOf(o)) ? '' : wordOf(o);
-    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips].join();
+    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips, o.ticks].join();
     if (is !== this.made) {
       this.made = is;
       const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
@@ -215,7 +215,8 @@ class Sign {
       lacks.innerHTML = o.lacks ? `<i>${pic(o.lacks)}</i>` : '';
       cap.innerHTML = touch ? TAP : capFor(o.key);
       cap.dataset.key = o.key === 'Space' && !bar(o.key) ? '' : o.key;
-      row.innerHTML = o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
+      this.box.classList.toggle('ticks', !!o.ticks);
+      row.innerHTML = o.ticks ? Array.from({ length: o.ticks[1] }, (_, i) => `<b>${i < o.ticks![0] ? pic('tick') : ''}</b>`).join('') : o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
       this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
       this.box.classList.toggle('dark', !!o.dark);
       this.box.classList.toggle('hold', !!o.hold);
@@ -369,7 +370,7 @@ export class Interact {
     const thing = why.on?.kind === 'item' && this.body(why.on);
     if (thing) thing.userData.jolt = this.time + 0.25;
     // What is missing, or which key it wants instead, is on the sign already.
-    if (this.main.shown && (this.offers[0]?.lacks || this.offers[0]?.key === 'hit') && key === 'E') return this.main.play('no');
+    if (this.main.shown && (this.offers[0]?.lacks || this.offers[0]?.ticks || this.offers[0]?.key === 'hit') && key === 'E') return this.main.play('no');
     this.showNo(why, key);
   }
 
@@ -468,7 +469,7 @@ export class Interact {
       if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search'))) return undefined;
       if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
-      return !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.key === 'Space' ? o : undefined;
+      return !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.ticks || o.key === 'Space' ? o : undefined;
     };
     // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
@@ -569,8 +570,8 @@ export class Interact {
     // Who would stay behind lights up in the row of heads beside the countdown (hud.ts).
     const o = offer?.behind ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
-    if (!o || (this.touch && !o.lacks && !o.pips)) return s.hide();
-    s.box.classList.toggle('bare', this.touch);
+    if (!o || (this.touch && !o.lacks && !o.pips && !o.ticks)) return s.hide();
+    s.box.classList.toggle('bare', this.touch && !o.ticks);
     // Held fast you need it at once, and from inside a bush there is nothing to stand it on: both wait beside the middle.
     const inside = o.key === 'Space' || p.hiding >= 0 || o.does === 'ball' || (o.on.kind === 'boat' && dist(p, o.at) < 3.5);
     const self = !inside && o.on.kind === 'self' && !o.lesson && o.does !== 'lantern';

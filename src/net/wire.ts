@@ -44,7 +44,7 @@ const WORLD: Table<World> = {
   phase: ['reveal', 'play', 'over'], time: 100, killerWait: 100, bloodMoon: FLAG, engine: 1000, sailing: 100,
   // Its face shows how it feels (`moodOf` in story.ts), and no more than that.
   belly: rough([18, 36, 62], [8, 27, 49, 80]), hunger: SECRET,
-  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT, nooses: TEXT, duel: TEXT, ran: 10,
+  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, out: TEXT, show: TEXT, kegs: TEXT, nooses: TEXT, duel: TEXT, ran: 10,
 };
 const PLAYER: Table<Player> = {
   id: SECRET, // Their place in the list says it.
@@ -54,7 +54,7 @@ const PLAYER: Table<Player> = {
   mark: 1, deal: mine(1), dealTime: mine(10), grace: mine(10), paid: FLAG,
   hp: 1, food: 1, lantern: FLAG, safe: 10, windup: 100, hold: 100, swings: 1,
   stamina: mine(100), tired: mine(FLAG), rest: mine(100), coyote: mine(1000), buffer: mine(1000), jumpHeld: mine(FLAG), cooldown: mine(100), bleed: mine(10),
-  trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100, fuse: 1, powder: 1, ram: 100, guise: 1, bored: mine(100), under: 100, here: FLAG, paint: 1,
+  trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100, fuse: 1, powder: 1, ram: 100, guise: 1, bored: mine(100), under: 100, here: FLAG, paint: 1, seat: 1,
 };
 const ITEM: Table<Item> = {
   id: SECRET, kind: TEXT, x: 100, y: 100, z: 100, q: TURN, holder: 1, hot: 1, lost: 1,

@@ -35,6 +35,7 @@ import { DuelScreens } from './duel';
 import { LOOKS, SEATS, callOf, fillBots, fillRoom, fillWhom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
+import { wakesUp } from './sim/balloon';
 import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { Deck, card } from './deck';
@@ -290,7 +291,7 @@ async function play(next: Session): Promise<void> {
   unsaid = [];
   const mine = next.world.players[next.me];
   controls.yaw = mine.aim;
-  controls.pitch = 0.05;
+  controls.pitch = 0.05 - (mine.role === 'killer' ? 0 : wakesUp(next.world.out, mine));
   wasGhost = false;
   const watching = !!(next as { watching?: boolean }).watching;
   hud.begin(mine, next.world.killerLook, watching || !!next.world.lesson);

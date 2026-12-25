@@ -228,6 +228,65 @@ export const NIGHTS: Record<string, Recipe> = {
     return x;
   } },
 
+  // The balloon's burner: gas under pressure through a ring of holes, and the canvas over it hums with it.
+  'balloon-burner': { lufs: -17, takes: 3, near: 9, far: 120, make: (rng, k) => {
+    const long = 1.75;
+    const loud = line([0, 0], [0.05, 1], [1.1, 0.86], [1.4, 0.5], [long, 0]);
+    const x = blank(long + 0.05);
+    mix(x, strike(jitter(rng, higher(TIN, 0.8)), 0.12, 0.0004), 0, 0.3);
+    mix(x, level(shape(filter(pink(long, rng), 'low', line([0, 500], [0.08, 1500 + k * 120], [1.2, 1050], [long, 320])), (t) => loud(t) * (0.86 + 0.14 * Math.sin(t * 6.283 * (27 + k * 2))))), 0.02, 1);
+    mix(x, level(shape(filter(hiss(long, rng), 'band', line([0, 2600], [0.1, 4200], [long, 1700]), 0.9), loud)), 0.02, 0.24);
+    return mix(x, thump(74, 44, 0.4), 0.02, 0.45);
+  } },
+  // A set coming alive: the crank's whirr, static, a carrier that drifts in tune, and three short, three long, three short.
+  'balloon-radio': { lufs: -18, takes: 3, near: 12, far: 400, make: (rng, k) => {
+    const long = 2.1;
+    const x = blank(long);
+    const talk = (t: number) => 0.55 + 0.45 * Math.sin(t * 6.283 * (3 + k)) * Math.sin(t * 6.283 * 7.3);
+    mix(x, level(shape(filter(hiss(long, rng), 'band', line([0, 1500], [0.7, 2600 + k * 300], [1.4, 1300], [long, 2200]), 1.3), (t) => swell(0.1, long, 0.6)(t) * talk(t))), 0, 0.75);
+    mix(x, level(shape(tone(line([0, 410], [0.9, 520 + k * 70], [long, 380]), long, [1, 0.3, 0.12]), (t) => swell(0.2, long, 0.8)(t) * 0.5)), 0, 0.12);
+    const beep = [0.09, 0.24, 0.09][k];
+    for (let i = 0; i < 3; i++) mix(x, shape(tone(() => 780, beep, [1, 0, 0.2]), (t) => Math.min(1, t / 0.008, (beep - t) / 0.012)), 0.35 + i * (beep + 0.1), 0.34);
+    for (let t = 0; t < long - 0.1; t += 0.115) mix(x, strike(jitter(rng, higher(TIN, 1.7)), 0.05, 0.0004), t, 0.07);
+    return x;
+  } },
+  // Heard: the static clears, a warm low horn from far off, and another one back.
+  'balloon-answer': { lufs: -15, near: 16, far: 400, make: (rng) => {
+    const x = blank(4.2);
+    mix(x, level(shape(filter(hiss(0.9, rng), 'band', line([0, 2600], [0.9, 700]), 1), swell(0.05, 0.9, 1.4))), 0, 0.35);
+    for (const [at, f] of [[0.7, 146.8], [2.1, 196]]) mix(x, level(shape(filter(saw(line([0, f * 0.97], [0.25, f], [1.6, f * 0.99]), 1.7), 'low', line([0, 300], [0.3, 900], [1.7, 350])), swell(0.22, 1.7, 1.3))), at, 0.6);
+    return x;
+  } },
+  // Down it comes: wicker on the ground, and ropes that take the strain.
+  'balloon-land': { lufs: -17, near: 10, far: 90, make: (rng) => {
+    const x = blank(1.8);
+    mix(x, thump(95, 42, 0.5), 0, 1);
+    mix(x, strike(jitter(rng, CRATE), 0.3, 0.002), 0.02, 0.6);
+    return mix(x, creak(rng, 1.1, 22, 48, 0.9), 0.25, 0.6);
+  } },
+  // A blade through canvas, and the breath that comes out.
+  'balloon-rip': { lufs: -16, takes: 2, near: 8, far: 90, make: (rng) => {
+    const x = blank(1.9);
+    mix(x, level(shape(band(specks(0.5, (t) => 1500 - t * 1700, rng, 2.4), 700, 5200), swell(0.06, 0.5, 1.1))), 0, 1);
+    mix(x, level(shape(filter(pink(1.7, rng), 'band', line([0, 1500], [1.7, 380]), 0.9), swell(0.12, 1.7, 1.5))), 0.12, 0.7);
+    return mix(x, thump(100, 48, 0.25), 0.02, 0.4);
+  } },
+  // A light thrown from up there: it whistles down, lands and hisses.
+  'balloon-flare': { lufs: -17, near: 14, far: 140, make: (rng) => {
+    const x = blank(4);
+    mix(x, level(shape(filter(hiss(1.4, rng), 'band', line([0, 3600], [1.4, 1300]), 6), swell(0.3, 1.4, 1.2))), 0, 0.5);
+    mix(x, thump(110, 50, 0.2), 1.38, 0.6);
+    return mix(x, level(shape(filter(hiss(2.5, rng), 'band', line([0, 2900], [2.5, 1900]), 0.8), swell(0.06, 2.5, 1.6))), 1.4, 0.7);
+  } },
+  // The rope parts, the basket groans off the ground, and one long breath of the flame.
+  'balloon-lift': { lufs: -16, near: 12, far: 150, make: (rng) => {
+    const x = blank(3.6);
+    mix(x, strike(jitter(rng, higher(CRATE, 1.4)), 0.25, 0.001), 0, 0.8);
+    mix(x, thump(120, 52, 0.3), 0, 0.7);
+    mix(x, creak(rng, 1.3, 26, 58, 0.9), 0.15, 0.6);
+    return mix(x, level(shape(filter(pink(3.1, rng), 'low', line([0, 500], [0.4, 1700], [3.1, 300])), line([0, 0], [0.3, 1], [1.9, 0.8], [3.1, 0]))), 0.4, 0.9);
+  } },
+
   'beast-snore': { lufs: -21, takes: 3, near: 10, far: 75, make: (rng, k) => {
     // A chest as big as a boat. In, a wait, and out through loose lips.
     const x = blank(4.2);
@@ -294,5 +353,6 @@ export const NIGHTS: Record<string, Recipe> = {
 /** What the rules call the sounds of the twists, and what they are here. */
 export const TWISTS: Record<string, string> = {
   plane: 'airdrop-plane', landing: 'airdrop-land', beep: 'airdrop-beep', shove: 'rowboat-push', launch: 'rowboat-launch', oar: 'rowboat-oar',
-  snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst', jolt: 'chaos-jolt',
+  snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst',
+  burner: 'balloon-burner', radio: 'balloon-radio', answer: 'balloon-answer', land: 'balloon-land', rip: 'balloon-rip', lift: 'balloon-lift', flare: 'balloon-flare', jolt: 'chaos-jolt',
 };

@@ -700,6 +700,7 @@ export class Sound {
     // A film of the match was on. Behind the results plays their own music, not whatever the film ended with.
     if (world.phase === 'over' && !world.lesson && this.overAt < 0) { this.score.stop(); this.overAt = mix.now - 2; }
     this.need(...wanted(world, me));
+    if (world.out) this.need('balloon');
     if (this.stale) this.catchUp(world, me);
     this.me = index;
     this.missed = 0;

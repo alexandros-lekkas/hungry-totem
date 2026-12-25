@@ -1,4 +1,5 @@
 /** What a host says about the night: nests, locks, the twist and the lesson. Every picture is drawn from them, so one of another shape would stop them all. */
+import type { Balloon } from '../sim/balloon';
 import type { Nest } from '../sim/clues';
 import type { Noose } from '../sim/noose';
 import type { Keg } from '../sim/powder';
@@ -44,7 +45,7 @@ export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(
 
 /** `items` and `props`: how many there are. */
 export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
-  const { nests, vaults, twist, lesson, kegs, nooses, duel } = world;
+  const { out, nests, vaults, twist, lesson, kegs, nooses, duel } = world;
   const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
@@ -60,6 +61,10 @@ export function honestNight(world: Record<string, any>, players: number, items: 
     && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
     && maybe(list(has<Noose>({ x: place, y: place, z: place, turn: num, off: num, who: num })))(nooses)
     && maybe((d) => players === 2 && isDuel(d))(duel)
+    && maybe(has<Balloon>({
+      radio: point, face: num, on: flag, call: num, live: flag, broken: num, comes: num, at: point, yaw: num, air: num, full: flag, lit: flag, left: num,
+      flare: maybe(has<NonNullable<Balloon['flare']>>({ x: place, y: place, z: place, from: num })), flares: num,
+    }))(out)
     && maybe((t) => Object.hasOwn(TWISTS, t?.name) && TWISTS[t.name as TwistName](t))(twist)
     // Nobody teaches in a room any more, but the step and the lantern would still be read (offer.ts).
     && maybe(has<{ step: string; n: number; lamp?: object }>({ step: (s) => typeof s === 'string', n: num, lamp: maybe(point) }))(lesson);

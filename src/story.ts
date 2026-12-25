@@ -10,6 +10,7 @@
  */
 import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
 import { carriedBy } from './sim/current';
+import { STAY, seatsFor } from './sim/balloon';
 import { isPart, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
@@ -71,8 +72,10 @@ export const FOR_HIM: Record<string, string> = {
   'A part is locked in a house tonight. The key is a riddle.': 'A part is locked in a house tonight. They get a riddle. You get time.',
   'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
 };
+/** Once, when the radio wakes: from then on there are two ways out. */
+const choice = (players: number) => (seatsFor(players) > 1 ? 'The balloon takes two. The boat takes all.' : 'The balloon takes one. The boat takes all.');
 /** This one is news, whoever is near. */
-export const saysTonight = (text: string) => text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
+export const saysTonight = (text: string) => text === choice(5) || text === choice(8) || text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [
   'One of you gets to leave. I picked you. Don\'t make it weird.',
   'I can get you home. It costs {n} friends.',
@@ -693,6 +696,7 @@ export class Story {
   private engine = false;
   private sailing = false;
   private done = false;
+  private wokeAt = 0;
   private lastHolder = -1;
   private lostAt = -99;
   private wet = false;
@@ -853,6 +857,7 @@ export class Story {
     this.watchPeople(w, dt);
     this.watchTotem(w, dt);
     this.watchBoat(w);
+    this.watchBalloon(w);
     this.readNotes(w);
     this.dun(w);
     this.tempt(w);
@@ -870,7 +875,7 @@ export class Story {
     const tonight = this.fresh(TONIGHT[nightOf(w)] ?? []);
     for (const p of w.players) {
       if (p.role === 'killer') this.say(p.id, WAKE[w.killerLook], 6, {}, 1, 14);
-      else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, 1.2, 14);
+      else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, w.out ? 10 : 1.2, 14);
       if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: p.role === 'killer' ? FOR_HIM[tonight] ?? tonight : tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
     }
   }
@@ -1335,6 +1340,16 @@ export class Story {
 
   // --- The boat ---------------------------------------------------------------------------------------------------------
 
+  /** The night with the balloon: when the radio wakes, and how long is left once it has flown. */
+  private watchBalloon(w: World): void {
+    const { out } = w;
+    if (!out) return;
+    const once = (what: string) => !this.seen.has(what) && !!this.seen.add(what);
+    // After "one to go".
+    if (out.on && (this.wokeAt ||= w.time) && w.time > this.wokeAt + 4 && !out.comes && once('radio')) for (const p of w.players) if (p.role !== 'killer' && p.status !== 'escaped') this.say(p.id, choice(w.players.length), 8, {}, 0, 14);
+    if (out.left && once('gone')) this.news(`The balloon is gone. ${STAY} seconds left`);
+  }
+
   private watchBoat(w: World): void {
     if (w.engine > 0 && !this.engine) {
       this.engine = true;
@@ -1592,14 +1607,14 @@ export class Story {
         ['stopped', did('stopped'), 'Stopped the boat. If I can\'t, nobody can.'],
         ['cried', did('cried') && !t.stole.length, 'Screamed for help. Was fine.'],
         ['t0', p.caught && t.stole.length, `Stole the ${t.stole.at(-1)}. Got caught. Says it was Dave.`],
-        ['t1', away.length === 0 && p.status === 'escaped', 'Took the boat alone, as agreed. Waved.'],
+        ['t1', away.length === 0 && p.status === 'escaped' && !p.seat, 'Took the boat alone, as agreed. Waved.'],
         ['sold', t.stole.length && helper, `Stole the ${t.stole[0]}. ${helper} still stopped to help.`],
         ['t3', t.stole.length && p.status === 'escaped' && away.length, `Stole the ${t.stole[0]}, then sat down with everyone else.`],
         ['t4', t.stole.length, `Stole the ${t.stole[0]}. Helped look for it.`],
         ['t5', p.status === 'ghost', 'Made a deal with the totem. Was eaten anyway.'],
         ['sold', helper, `Sold everyone. Was saved by ${helper} anyway.`],
         ['t7', !sailed.length, 'Sold everybody for a seat on a boat. It never left.'],
-        ['t8', p.status === 'escaped', 'Took the deal, then took the boat. Nobody has asked yet.'],
+        ['t8', p.status === 'escaped' && !p.seat, 'Took the deal, then took the boat. Nobody has asked yet.'],
         ['t9', true, 'Betrayed everyone. Still here.'],
       ];
     }
@@ -1614,6 +1629,7 @@ export class Story {
     const lay = this.before[p.id].status === 'down';
     if (p.status === 'escaped') {
       return [
+        ['flew', p.seat, this.vary(['Went up. Everyone else got smaller.', 'Left by air. Heard the engine from above. Or something.', 'Has a very good view of who is still down there.'])],
         ['forgave', had('told')?.by === t.forgave, `Forgave ${whom(had('told'), 'by')}. Was sold by ${whom(had('told'), 'by')}. Got home.`],
         ['noble', t.no && had('told'), `Said no to the totem. ${whom(had('told'), 'by')} said yes. Got home.`],
         ['soldby', had('told'), `Sold by ${whom(had('told'), 'by')}. Got home anyway.`],
@@ -1653,7 +1669,7 @@ export class Story {
       ['gave', died && did('gave'), `Gave ${whom(did('gave'), 'to')} lunch.`],
       ['close', died && d && d.left < 12, `Fell ${count(steps(d?.left ?? 0))} steps from the boat.`],
       ['sold', sold, `Saved ${traitor?.name}. That was the traitor.`],
-      ['missed', !died && dist(p, BOAT) < 32 && away.length + (traitor?.status === 'escaped' ? 1 : 0) > 0, `${big(count(steps(dist(p, BOAT))))} steps from the boat. ${w.killerLook === 'hermit' ? 'That\'s how the hermit started.' : this.vary(['Counts them at night.', 'Went back for a towel.', 'Will not discuss it.'])}`],
+      ['missed', !died && dist(p, BOAT) < 32 && w.players.some((q) => q.status === 'escaped' && !q.seat), `${big(count(steps(dist(p, BOAT))))} steps from the boat. ${w.killerLook === 'hermit' ? 'That\'s how the hermit started.' : this.vary(['Counts them at night.', 'Went back for a towel.', 'Will not discuss it.'])}`],
       ['ready', died && d && d.left > 30 && d.time > this.readyAt && this.game.parts.every((i) => i.holder === IN_BOAT), this.vary(['The boat was ready. The legs weren\'t.', 'Saw the boat finished. Was finished first.', 'Packed for home. Unpacked by somebody else.'])],
       ['twice', p.status === 'ghost' && t.downs > 1 && t.ghostAt && this.rose.has(p.id), 'Died twice. Got no better at it.'],
       ['watched', p.status === 'ghost' && sailed.length, this.vary(['Watched the boat leave. Through your own hands.', 'Waved at the boat. Nobody could see it.'])],
@@ -1683,7 +1699,7 @@ export class Story {
     const holder = w.players[this.game.totem.holder];
     const fed = this.tales.reduce((n, t) => n + t.fed, 0);
     if (holder?.status === 'escaped' && sailed === 1) return this.vary([`Just us now, ${holder.name}. Is there a buffet?`, `${holder.name} and me. I give it a week.`]);
-    if (holder?.status === 'escaped') return this.vary(['So. Which one of you has the biggest kitchen?', 'Lovely boat. How many people live in your town?']);
+    if (holder?.status === 'escaped') return this.vary(['So. Which one of you has the biggest kitchen?', holder.seat ? 'I have never been up. What do birds taste like?' : 'Lovely boat. How many people live in your town?']);
     if (stayed.length === 0) return this.vary(['Fine. Go. Tell your friends about me.', 'Empty beds again. I\'ll have the brochure reprinted.', 'All of them? He\'s going to be unbearable.']);
     if (!sailed) {
       const sit: Record<KillerLook, string> = { fisherman: 'Sit. Everyone\'s here.', clown: 'And that\'s the show. Nobody left early.', hermit: 'Unpack. All of you.' };

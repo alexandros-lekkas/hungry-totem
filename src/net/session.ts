@@ -7,7 +7,7 @@ import { buildIsland, setMovable, landHeight } from '../sim/island';
 import { masked } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
 import { Stride, absent, mayStrike, STRIKE } from '../sim/prowl';
-import { looseSolids, type TwistName } from '../sim/twists';
+import { looseSolids, type NightName } from '../sim/twists';
 import { made } from '../sim/twists/chaos';
 import { light, raise } from '../sim/musket';
 import type { Chapter, ChapterCard } from '../sim/school/chapter';
@@ -170,7 +170,7 @@ export class HostSession implements Session {
 
   /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
   constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: TwistName, duel?: Duel) {
+    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: NightName, duel?: Duel) {
     if (match) this.match = match;
     this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist, false, duel);
     this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);

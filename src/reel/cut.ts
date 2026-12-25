@@ -59,7 +59,7 @@ export class Piece {
     this.long = this.clock.length * FRAME;
     for (const s of shots) s.world.players.forEach((p, i) => (p.role = roles[i] ?? p.role));
     this.world = structuredClone(shots[0].world);
-    if (SEA_KINDS.has(moment.kind)) shots.at(-1)!.world.players.forEach((p, i) => p.status === 'escaped' && this.aboard.set(i, this.aboard.size));
+    if (SEA_KINDS.has(moment.kind)) shots.at(-1)!.world.players.forEach((p, i) => p.status === 'escaped' && !p.seat && this.aboard.set(i, this.aboard.size));
   }
 
   /** The boat leaves. The match only says who was near enough, so here they stand in it, from the first picture on. */

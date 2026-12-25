@@ -407,7 +407,7 @@ export class Person {
     const slipping = p.hiding >= 0 && this.sneak < SNEAK && !this.first;
     // Friends see them turn round on the way out, all within three pictures: not before that.
     if (this.out < 0) this.out += dt;
-    const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
+    const visible = (p.status !== 'escaped' || p.emote > 0 || p.seat > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
     this.root.visible = visible && this.body.ready;
     if (this.wears || this.flowers) this.adorn(dt);
     if (this.hat || this.hatted) this.cover(dt);

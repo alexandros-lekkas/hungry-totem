@@ -13,6 +13,7 @@ import { Fixer } from './fixerbot';
 import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
+import { Flyer } from './balloonbot';
 import { Sapper } from './powderbot';
 import { Tracker } from './trackerbot';
 import { MOVED } from './bored';
@@ -28,6 +29,7 @@ type Job =
   | { do: 'wait'; until: number }
   | { do: 'boat' }
   | { do: 'night' }
+  | { do: 'fly' }
   | { do: 'rescue'; who: number }
   | { do: 'feed' }
   | { do: 'follow'; who: number; until: number; side: number; at?: Vec2; still: number; far?: number }
@@ -60,6 +62,7 @@ export class SurvivorBrain implements Brain {
   private readonly cracker: Cracker;
   private readonly tracker: Tracker;
   readonly fan?: Fan;
+  private readonly flyer: Flyer;
   job?: Job;
   /** What it is up to, for the test bench. */
   mood = 'new';
@@ -150,6 +153,7 @@ export class SurvivorBrain implements Brain {
     this.social = rng();
     this.greedy = rng();
     this.fan = fanOf(bots, p, this.body, this.greedy);
+    this.flyer = new Flyer(bots, p, this.body, this.greedy, this.social);
     this.followNext = 15 + rng() * 40;
     this.turn = 60 + rng() * 70;
     this.trailFrom = 35 + rng() * 110;
@@ -171,6 +175,9 @@ export class SurvivorBrain implements Brain {
       if (!/fuel can|battery|propeller/i.test(e.text)) return;
       const place = PLACES.find((q) => q.name === e.place || e.text.includes(q.name));
       if (place && this.bots.chance(0.8)) this.tipped = { place, until: this.now + 90 };
+    } else if (e.type === 'ping' && e.why === 'flare') {
+      // Somebody up there has seen him.
+      if (dist(e, this.p) < 45 && !(this.threat && this.now - this.threat.seen < 4)) this.threat = { x: e.x, z: e.z, y: this.p.y, vx: 0, vz: 0, aim: 0, seen: this.now };
     } else if (e.type === 'ping' && e.why === 'boat') {
       // The boat makes a noise, and one part fewer is in it: someone just took it.
       const fitted = this.world.items.filter((i) => i.holder === IN_BOAT).length;
@@ -204,6 +211,10 @@ export class SurvivorBrain implements Brain {
     }
     this.lamp();
     if (p.hiding >= 0) return this.hidden();
+    if (p.seat) {
+      this.mood = 'in the basket';
+      return this.flyer.aboard(this.heartbeat());
+    }
     if (this.sapper.flees()) return void (this.mood = 'powder');
     const cage = this.cracker.trapped();
     const prize = this.heartbeat() <= 0 ? this.cracker.prize(cage) : undefined;
@@ -828,6 +839,11 @@ export class SurvivorBrain implements Brain {
         if (!on) this.fan!.over();
         return on;
       }
+      case 'fly': {
+        const on = this.flyer.step();
+        if (!on) this.flyer.over();
+        return on;
+      }
       case 'wait': return this.wait(job);
       case 'boat': return this.boat();
       case 'rescue': return this.rescue(job);
@@ -917,6 +933,7 @@ export class SurvivorBrain implements Brain {
       return { do: 'catch', who: crook.id, until: this.now + 5 + this.nerve * 5 };
     }
 
+    if (doing === 'fly' && this.flyer.stays()) return undefined;
     if (world.sailing > 0 || game.boatReady()) {
       if (traitor && world.sailing <= 0 && this.harm < 2 && this.now > this.robNext && doing !== 'rob' && this.now > this.turn) return { do: 'rob', until: this.now + 60 };
       return doing === 'boat' || doing === 'rob' ? undefined : { do: 'boat' };
@@ -967,7 +984,8 @@ export class SurvivorBrain implements Brain {
     // Nothing else on its mind until then.
     if (ashamed) return undefined;
     this.leaving = false;
-    if (doing === 'night') return undefined;
+    if (doing === 'night' || doing === 'fly') return undefined;
+    if (this.allowed('fly') && this.flyer.wants()) return { do: 'fly' };
     if (this.allowed('night') && this.fan?.wants()) return { do: 'night' };
     // Loaded, it is worth more next to whoever carries a part.
     const ward = guest ? undefined : this.gunner.ward();

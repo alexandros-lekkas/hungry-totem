@@ -7,6 +7,7 @@ import { act } from './acts';
 import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
+import { seatsFor, wakesAt } from './sim/balloon';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
@@ -21,6 +22,7 @@ import { Taken } from './taken';
 import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
+import { STAY } from './sim/balloon';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
 import { did, knows } from './known';
@@ -40,7 +42,7 @@ const LAYOUT = `
   <svg id="from" viewBox="-100 -100 200 200" aria-hidden="true"><path d="M-37 -83A91 91 0 0 1 37 -83L25 -76L16 -81L7 -73L0 -80L-7 -73L-16 -81L-25 -76Z"/></svg>
   <div id="marks"></div>
   <div id="cross"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle id="turn" cx="32" cy="32" r="28" pathLength="1"/></svg><span></span></div>
-  <div id="corner"><div id="ways"><i>${mapSign('boat')}</i><div id="goal"></div></div><div id="crew"></div></div>
+  <div id="corner"><div id="ways"><i>${mapSign('boat')}</i><div id="goal"></div><b id="seats"></b></div><div id="air"></div><div id="crew"></div></div>
   <div id="chart"><canvas class="shade"></canvas><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
@@ -59,13 +61,16 @@ interface Mark extends Vec2 {
   round?: boolean;
 }
 
+/** One place in the boat or in the basket. */
+const SEAT = '<svg viewBox="3 6 26 38" aria-hidden="true"><path d="M4 42c0-10 5-15 12-15s12 5 12 15z" fill="#f5ead0"/><circle cx="16" cy="15" r="8" fill="#f5ead0"/></svg>';
+
 /** From how near and how far the locked house has its sign, in metres: inside it the riddle speaks for itself. */
 const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
 
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
-const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', cough: 'noise', blast: 'spark' };
+const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', air: 'balloon', radio: 'radio', flare: 'flame', cough: 'noise', blast: 'spark' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
@@ -528,6 +533,17 @@ export class Hud {
     $('goal').classList.toggle('quiet', p.status !== 'up' || (!matters && time > this.goalUntil));
     $('goal').classList.toggle('gone', world.sailing > 0);
     $('goal').classList.toggle('many', parts.length > 3);
+    // The second way out: so many parts, then the radio, and one or two fit in. Nothing the corner and the radio's own sign do not say.
+    const { out } = world;
+    // How many each of the two takes: only tonight is there a difference.
+    const crew = world.players.filter((q) => q.role !== 'killer').length;
+    this.set('seats', out ? SEAT.repeat(crew) : '');
+    $('seats').classList.toggle('two', crew > 4);
+    const [, needs] = out ? wakesAt(world.items) : [0, 0];
+    const fitted = parts.filter((i) => i.holder === IN_BOAT).slice(0, needs);
+    const tick = `<b>${icon('tick')}</b>`;
+    this.set('air', !out || out.left ? '' : `<i>${mapSign('balloon')}</i><div>${Array.from({ length: needs }, (_, n) =>
+      fitted[n] ? `<div class="slot fitted">${icon(fitted[n].kind)}${tick}</div>` : '<div class="slot any"></div>').join('')}<div class="slot radio${out.on ? '' : ' off'}">${mapSign('radio')}${out.comes ? tick : ''}</div></div><b>${SEAT.repeat(seatsFor(world.players.length))}</b>`);
   }
 
   /** Where a friend's little portrait is: their face grows out of it. */
@@ -744,9 +760,14 @@ export class Hud {
       this.left += (world.sailing / this.wait - this.left) * (1 - Math.exp(-3 * dt));
       const go = mainOffer(world, p);
       kind = `sail${world.sailing < 10 ? ' soon' : ''}${go?.behind && (go.share ?? 0) > 0 ? ' leaving' : ''}`;
-      const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost').sort((a, b) => Number(b === p) - Number(a === p));
+      const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && !q.seat).sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
       html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
+    } else if (world.out?.left) {
+      // The balloon is gone: so long has everybody else.
+      const left = world.out.left + STAY - world.time;
+      kind = left < 15 ? 'sail soon' : 'sail';
+      html = ring(icon('totem'), left / STAY, 'red');
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(pic('heart'), p.bleed / BLEED_TIME, 'red');

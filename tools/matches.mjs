@@ -91,6 +91,9 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
     const thing = w.items[p.carry];
     if (thing && sim.isPart(thing)) return 'walking with a part';
     if (p.hiding >= 0) return 'hiding';
+    if (p.seat) return 'in the basket';
+    if (w.out && !w.out.comes && dist(p, w.out.radio) < 2) return 'at the radio';
+    if (w.out?.comes && !w.out.left && dist(p, w.out.at) < 12) return 'waiting for the balloon';
     if (dist(p, sim.BOAT) < 14) return 'at the boat';
     if (w.sailing > 0 || game.boatReady()) return 'on the way to the boat';
     return p.speed < 0.5 ? 'standing about' : 'searching';
@@ -133,6 +136,8 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
       }
       if (e.type === 'sound') {
         if (['cough', 'honk', 'snap', 'bite', 'rise'].includes(e.name)) tell(`   sound (${e.name}) by the ${where(e)}`);
+        const air = { answer: 'the radio ANSWERS, a balloon is on its way', land: 'the balloon has LANDED', clang: 'the radio is SMASHED', rip: 'the balloon is TORN', lift: 'the balloon LEAVES' }[e.name];
+        if (air && (e.name !== 'clang' || (w.out?.broken && dist(e, w.out.radio) < 1))) tell(`${air}, by ${where(e)}`);
         if (e.name === 'eat') s.feeds++;
         if (!['swing', 'pickup', 'hide', 'thud', 'punch', 'eat', 'splash', 'grab', 'throw', 'bounce', 'hook'].includes(e.name)) s.uses[e.name] = (s.uses[e.name] ?? 0) + 1;
       }
@@ -203,6 +208,8 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
         if (thing.holder !== IN_BOAT) tell(`${who(p)} ${p.carry >= 0 ? 'picks up' : 'lets go of'} the ${thing.kind} by the ${where(p)}`);
       }
       if (p.food !== m.food) busy(p.id);
+      if (p.seat !== (m.seat ?? 0) && p.status === 'up') tell(`${who(p)} ${p.seat ? 'climbs into' : 'is out of'} the basket, killer ${Math.round(dist(p, k))} m away`), busy(p.id);
+      m.seat = p.seat;
       if (p.hiding >= 0 && m.hiding < 0) {
         s.hides++;
         busy(p.id);

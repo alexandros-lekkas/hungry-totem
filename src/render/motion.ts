@@ -18,6 +18,7 @@ import { Acting } from './emotes';
 import type { Frame } from './outfits';
 import { Startle, banged, type Jolt } from './startle';
 import { WAKES } from '../sim/musket';
+import { flyFor } from '../sim/balloon';
 import { dazed, gunArms, kneel } from './gunpose';
 import { Labour } from './toil';
 
@@ -603,6 +604,9 @@ export class Motion {
     this.lastYaw = p.yaw;
   }
 
+  /** Busy over their head with the balloon's burner or its rope (1), or in front of them with the radio (0.4). */
+  private tends = 0;
+
   /** `root` is already where the body is this frame. */
   update(p: Player, root: THREE.Object3D, mood: Mood, dt: number, time: number, first: boolean): void {
     const { size, g, f, want } = this;
@@ -639,6 +643,8 @@ export class Motion {
     const tired = p.role !== 'killer' && p.status === 'up' ? clamp(1 - p.stamina / 45, 0, 1) : 0;
     this.pant += (max(tired, run * 0.25) - this.pant) * ease(2.5, dt);
     this.fear += ((mood.scared ?? 0) - this.fear) * ease(5, dt);
+const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
+    this.tends = tends ? (tends === 'call' || tends === 'mend' ? 0.4 : 1) : 0;
 
     // --- What is going on ---
     this.toss += dt;
@@ -1214,7 +1220,7 @@ export class Motion {
     // Heavy boots and long shoes tip less.
     const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
     const { braced, stoops } = this.labour;
-    const kneel = p.hold > 0 && p.role !== 'killer' && !stoops;
+    const kneel = p.hold > 0 && p.role !== 'killer' && !stoops && !this.tends;
     // Nobody stands with both feet in line for long: now and then one of them finds a new place.
     const turnOut = moving || kneel || braced || this.fear > 0.3 ? 0 : 1;
     this.rest += dt * (this.killer ? 0.1 : 0.2);
@@ -2756,6 +2762,18 @@ export class Motion {
       return 'aid';
     }
     if (this.labour.now && this.labour.now.is !== 'friend') return this.labour.pose(this, p, this.under, this.killer, going, time, dt);
+    if (this.tends) {
+      // One hand up at the cord, the other on the rim.
+      const high = this.tends > 0.5;
+      const pull = sin(time * (high ? 3.1 : 9));
+      w[C.hp] += high ? -0.05 : 0.08;
+      w[C.cp] += high ? -0.1 - 0.03 * pull : 0.12;
+      // At the radio one hand cranks and the other holds the set.
+      if (high) this.handTo(0, 0.16, 1.62 + 0.04 * pull, 0.3);
+      else this.handTo(0, 0.2, 0.74 + 0.09 * pull, 0.42 + 0.08 * cos(time * 9));
+      this.handTo(1, -0.2, high ? 0.6 : 0.78, 0.42);
+      return 'help';
+    }
     if (p.hold > 0) {
       // On one knee, both hands busy.
       const pull = sin(time * 5.2);

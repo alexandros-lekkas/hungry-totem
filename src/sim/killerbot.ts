@@ -11,6 +11,7 @@ import { perchOf, trunkOf } from './trees';
 import { Sapper } from './powderbot';
 import { Body, angleTo } from './botbody';
 import { fanOf, type Fan } from './twists/fans';
+import { Ripper } from './balloonbot';
 import type { Bots, Brain, Haunt } from './bots';
 
 type Mood = 'roam' | 'listen' | 'check' | 'stare' | 'creep' | 'chase' | 'search' | 'gloat';
@@ -71,6 +72,7 @@ export class KillerBrain implements Brain {
   private curious = 0;
   private temper: number;
   readonly fan?: Fan;
+  private readonly ripper: Ripper;
   private readonly sapper: Sapper;
 
   constructor(private bots: Bots, private p: Player) {
@@ -78,6 +80,7 @@ export class KillerBrain implements Brain {
     this.temper = bots.rng();
     this.sapper = new Sapper(bots, p, this.body, this.temper);
     this.fan = fanOf(bots, p, this.body, 0);
+    this.ripper = new Ripper(bots, p, this.body);
   }
 
   private get now() {
@@ -95,6 +98,7 @@ export class KillerBrain implements Brain {
     const { bots } = this;
     if (e.type === 'ping' && e.why !== 'shot' && e.why !== 'blast') {
       // Everyone gets these on the map. A ghost is not worth much of a walk.
+      if (e.why === 'flare') return;
       if (e.why === 'boo') return this.bots.chance(0.3) && dist(e, this.p) < 40 ? this.listenTo(e, 5, 1) : undefined;
       if (e.why === 'boat' && this.now < this.boatUntil && this.bots.game.world.engine <= 0) return;
       // It has just been there, or it does not feel like it.
@@ -160,6 +164,10 @@ export class KillerBrain implements Brain {
     if (!hunting && !q && this.fan?.wants(90)) {
       if (this.fan.step()) return;
       this.fan.over();
+    }
+    if (!hunting && !q && this.ripper.wants()) {
+      if (this.ripper.step()) return;
+      this.ripper.over();
     }
     if (q && (!hunting || q.id !== this.target)) this.spot(q);
     switch (this.mood) {

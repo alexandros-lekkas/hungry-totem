@@ -8,6 +8,7 @@ import { GONE, type Game, type Item, type Player, type World } from '../game';
 import { even, type Solid } from '../island';
 import { UPRIGHT, propSolids } from '../props';
 import { vaultSolids } from '../vaults';
+import { balloonSolids } from '../balloon';
 import { Boar, beastSolids, calmTemper, type Beast } from './beast';
 import { Imp, NUTS, noMischief, type Chaos } from './chaos';
 import { Cake, type Drop } from './drop';
@@ -16,6 +17,8 @@ import { Rowing, rowboatSolids, type Rowboat } from './rowboat';
 
 export const TWISTS = ['drop', 'rowboat', 'beast', 'parrots', 'chaos'] as const;
 export type TwistName = (typeof TWISTS)[number];
+/** What a night can be called. The radio and the balloon are no twist: they have a place of their own in the world (balloon.ts). */
+export type NightName = TwistName | 'balloon';
 export type Twist = Drop | Rowboat | Beast | Parrots | Chaos;
 /** What tonight has of this kind. One night has several things at once (chaos.ts). */
 export const twistOf = <N extends TwistName>({ twist }: Pick<World, 'twist'>, name: N): Extract<Twist, { name: N }> | undefined =>
@@ -37,8 +40,8 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
 }
 
 /** Everything you bump into that moves or comes later: crates, and what the night has brought. */
-export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time' | 'vaults'>): Solid[] => {
-  const list = [...propSolids(world.props), ...vaultSolids(world).map(even)];
+export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time' | 'vaults' | 'out'>): Solid[] => {
+  const list = [...propSolids(world.props), ...vaultSolids(world).map(even), ...balloonSolids(world.out, world.time)];
   const { twist, time } = world;
   for (const t of twist?.name === 'chaos' ? twist.all : twist ? [twist] : [])
     list.push(...(t.name === 'drop' ? Cake.solids(t, time) : t.name === 'rowboat' ? rowboatSolids(t, time) : t.name === 'beast' ? beastSolids(t, time) : parrotSolids(t)).map(even));

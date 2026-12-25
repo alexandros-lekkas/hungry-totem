@@ -2,6 +2,7 @@
  * What makes each killer his own. The Fisherman is at home in the sea, the Clown looks like one of you, the Hermit is gone
  * when he stands still among plants. Pure logic: game.ts asks here, and `asSeen` is what the others' screens are given.
  */
+import { flew } from './balloon';
 import type { Player, World } from './game';
 import { CAMP, DECOR, clearLine, dist, landHeight, type Vec2 } from './island';
 import { Pose } from './move';
@@ -138,7 +139,7 @@ const lent = (k: Player): Player => ({ ...k, role: 'survivor', look: k.guise!, n
 const gone = (k: Player): Player => ({ ...k, x: 1e4, z: 1e4, status: 'ghost', guise: UNSEEN });
 /**
  * The match as one browser may show it: to the eyes, to the ears, and to everything that warns of the killer.
- * Whoever is dead, or him himself, or everybody at the end, sees what is true.
+ * Whoever is dead, or him himself, or everybody at the end, sees what is true. From the balloon one can still point at him, so up there one sees what the living see.
  */
 export function asSeen(world: World, me: number): { eyes: World; ears: World; signs: World } {
   const k = world.players.find((p) => p.role === 'killer');
@@ -147,7 +148,7 @@ export function asSeen(world: World, me: number): { eyes: World; ears: World; si
   if (k && k === mine && world.players.some((q) => absent(world, q))) return { eyes: { ...world, players: world.players.map((q) => (absent(world, q) ? { ...q, status: 'escaped', emote: 0 } : q === k && masked(k) ? lent(k) : q)) }, ears: world, signs: world };
   // In a borrowed face he looks out of it too: their height, their hand, their lantern.
   if (k && k === mine && masked(k) && world.phase === 'play') return { eyes: { ...world, players: world.players.map((q) => (q === k ? lent(k) : q)) }, ears: world, signs: world };
-  if (!k || k === mine || world.phase !== 'play' || (k.guise ?? HIMSELF) === HIMSELF || (mine?.status !== 'up' && mine?.status !== 'down')) return { eyes: world, ears: world, signs: world };
+  if (!k || k === mine || world.phase !== 'play' || (k.guise ?? HIMSELF) === HIMSELF || (mine?.status !== 'up' && mine?.status !== 'down' && !(mine && flew(mine)))) return { eyes: world, ears: world, signs: world };
   const as = (p: Player): World => ({ ...world, players: world.players.map((q) => (q === k ? p : q)) });
   const signs = as(gone(k));
   if (k.guise === SUNK) return { eyes: world, ears: signs, signs };

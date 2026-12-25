@@ -46,6 +46,11 @@
 #signs .cue p { position: absolute; left: 50%; bottom: 74px; margin: 0; translate: -50% 0; display: flex; gap: 3px; }
 #signs .cue p:empty { display: none; }
 #signs .cue p b { width: 24px; height: 24px; }
+/* First this many: hollow until done, then ticked in green, as the parts at the top are. */
+#signs .cue.ticks kbd { display: none; }
+#signs .cue.ticks p { bottom: -27px; gap: 8px; }
+#signs .cue.ticks p b { width: 34px; height: 34px; padding: 6px; box-sizing: border-box; border-radius: 50%; border: 3px dashed var(--ui-paper); background: #2415168c; color: #17330f; }
+#signs .cue.ticks p b:not(:empty) { border: 2.5px solid var(--ui-edge); background: #9ccb52; }
 #signs .cue p :is(svg, img, .person) { width: 100%; height: 100%; }
 #signs .cue.come > div { animation: cue-come 0.2s ease-out; }
 #signs .cue.swap div > span { animation: cue-come 0.14s ease-out; }

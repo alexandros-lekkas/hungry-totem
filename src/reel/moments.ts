@@ -273,9 +273,10 @@ function nights(t: Track, tell: Tell): void {
 function boat(t: Track, tell: Tell): void {
   const k = t.over;
   if (k < 1) return;
-  const away = t.people.flatMap((p, i) => (p.status[k] === 'escaped' ? [i] : []));
-  if (!away.length) return;
   const far = (i: number, j: number) => Math.hypot(t.people[i].x[j] - BOAT.x, t.people[i].z[j] - BOAT.z);
+  // Who left by air hangs high over the sea.
+  const away = t.people.flatMap((p, i) => (p.status[k] === 'escaped' && p.y[k] < 8 ? [i] : []));
+  if (!away.length) return;
   const late = away.map((i) => { let j = k; while (j > 0 && far(i, j) < 9) j--; return { i, j }; }).sort((a, b) => b.j - a.j || a.i - b.i)[0];
   const left = (k - late.j) * STEP;
   // A run is only worth seeing with somebody after you.

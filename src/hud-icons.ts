@@ -51,6 +51,10 @@ const DRAWN = {
   gift: '<path d="M8 22h32v20H8z" fill="#c9413a"/><path d="M5 14h38v9H5z" fill="#de5a4e"/><path d="M21 14h6v28h-6z" fill="#ffd772" stroke-width="2"/><path d="M24 14C14 14 11 9 14 6s9 1 10 8c1-7 7-11 10-8s0 8-10 8z" fill="#ffd772"/>',
   whisper: '<path d="M6 21C6 12 14 6 24 6s18 6 18 15-8 14-18 14c-2 0-4 0-6-.6L9 42l1.5-10C7.500 29 6 25 6 21z" fill="#a97be6"/><g fill="#0c151d" stroke="none"><circle cx="16" cy="21" r="2.6"/><circle cx="24" cy="21" r="2.6"/><circle cx="32" cy="21" r="2.6"/></g>',
   rowboat: '<path d="M15 28c0-8 4-11 9-11s9 3 9 11z" fill="#c8281e"/><circle cx="24" cy="9" r="6.5" fill="#f2c79a"/><path d="M3 28h42l-8 14H11z" fill="#a9794a"/><path d="M12 40L38 18" stroke-width="5"/>',
+  radio: '<path d="M12 16L34 3" stroke-width="3.5"/><path d="M5 16h38v27H5z" fill="#6d7f52"/><circle cx="17" cy="30" r="7" fill="#f3ead8"/><path d="M29 24h9M29 30h9M29 36h9"/>',
+  wrench: '<path d="M33 5a11 11 0 0 0-11 15L6 36l6 6 16-16A11 11 0 0 0 43 13l-7 6-6-1-1-6z" fill="#a9b4bd"/>',
+  balloon: '<path d="M24 3c10 0 16 7 16 15 0 7-6 12-10 16H18C14 30 8 25 8 18 8 10 14 3 24 3z" fill="#d04a3c"/><path d="M24 3c5 3 7 8 7 15 0 7-2 12-4 16h-6c-2-4-4-9-4-16 0-7 2-12 7-15z" fill="#f3ead8" stroke-width="2.2"/><path d="M18 38h12v7H18z" fill="#a9794a"/>',
+  flame: '<path d="M24 4c2 8 12 12 12 23 0 8-5 16-12 16s-12-8-12-16c0-6 3-9 6-13 1 4 2 6 4 7 1-6 0-11 2-17z" fill="#f0893b"/><path d="M24 24c1 4 5 6 5 11 0 4-2 6-5 6s-5-2-5-6c0-4 3-6 5-11z" fill="#ffd772" stroke="none"/>',
   cake: '<path d="M8 27h32v15H8z" fill="#f0a3a6"/><path d="M14 16h20v11H14z" fill="#f6dfc0"/><path d="M8 27h32v4c-3 5-6 5-8 0-2 6-6 6-8 0-2 6-6 6-8 0-2 5-6 5-8 0z" fill="#fff3df" stroke-width="2.2"/><path d="M24 16v-5" stroke-width="5"/><path d="M24 2c3 3 3 7 0 8-3-1-3-5 0-8z" fill="#ffd772" stroke-width="2"/>',
   place: '<path d="M24 44C14 32 9 26 9 19a15 15 0 0 1 30 0c0 7-5 13-15 25z" fill="#efe6d2"/><circle cx="24" cy="19" r="5.5" fill="#0c151d" stroke="none"/>',
   // The musket

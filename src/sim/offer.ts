@@ -21,10 +21,11 @@ import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateA
 import { twistOf } from './twists';
 import { crateFor } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
+import { atRadio, cutTime, flyFor, mayFlare, seated, seatsFor, wakesAt } from './balloon';
 
 export type Key = 'E' | 'F' | 'G' | 'Space' | 'hit' | 'grab';
 /** The thing itself, so it can be lit. */
-export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self' | 'vault'; id: number };
+export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self' | 'vault' | 'flight'; id: number };
 
 export interface Offer {
   key: Key;
@@ -45,6 +46,8 @@ export interface Offer {
   behind?: string[];
   /** Hearts won back so far, and how many it takes. */
   pips?: [number, number];
+  /** What must be done first: so many of so many. Until then the key does nothing. */
+  ticks?: [number, number];
   /** Treachery. Only ever drawn for the traitor. */
   dark?: boolean;
   /** Only shown until it has been done a few times. */
@@ -75,6 +78,33 @@ const atBoat = (): Offer['at'] => ({ x: BOAT.x, z: BOAT.z, y: 1.9 });
 /** What feeding is good for, when you are hurt. */
 const thanks = (p: Player): Partial<Offer> => (p.hp < 3 ? { pips: [1, 1] } : {});
 
+/** At the balloon: fill it, climb in, cut the rope. */
+function flyOffer(world: World, p: Player): Offer | undefined {
+  const o = world.out;
+  // Asleep: a tick for each part in the boat, until enough of them are.
+  if (o && !o.on && p.role !== 'killer' && p.status === 'up' && p.carry < 0 && p.grip < 0 && p.hiding < 0 && atRadio(o, p)) return { key: 'E', on: { kind: 'flight', id: 0 }, at: { ...o.radio, y: o.radio.y + 1.95 }, does: 'radio', uses: 'balloon', ticks: wakesAt(world.items), text: `Boat needs ${['', 'one part', 'two parts', 'three parts', 'four parts'][wakesAt(world.items)[1]] ?? 'more parts'} first` };
+  const does = flyFor(world, p);
+  if (!does || !o) return undefined;
+  if (does === 'call' || does === 'mend') {
+    const alone = !world.players.some((q) => q !== p && q.hold > 0 && flyFor(world, q) === does);
+    // Over the set, clear of whoever stands at it.
+    const set = { ...o.radio, y: o.radio.y + 1.95 };
+    return { key: 'E', on: { kind: 'flight', id: 0 }, at: set, does: 'radio', uses: does === 'call' ? 'balloon' : 'wrench', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: does === 'call' ? o.call : 1 - o.broken, text: does === 'call' ? 'Hold to call' : 'Hold to mend it' };
+  }
+  // From inside it hangs where one looks, beside the basket not over it.
+  const at = { x: o.at.x, z: o.at.z, y: o.at.y + (p.seat ? 1.5 : 1.75) };
+  const base = { key: 'E', on: { kind: 'flight', id: 0 }, at, does: 'balloon' } as const;
+  if (does === 'burn') {
+    const alone = !world.players.some((q) => q !== p && q.hold > 0 && flyFor(world, q) === 'burn');
+    return { ...base, uses: 'flame', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: o.air, text: 'Hold to fill it' };
+  }
+  if (does === 'climb') return { ...base, uses: 'next', text: 'Climb in' };
+  // Whose face the Clown wears is as good as here, or its absence would tell who he is.
+  const him = world.players.find(masked);
+  const left = seated(world).length < seatsFor(world.players.length) ? world.players.filter((q) => !q.seat && q.role !== 'killer' && (q.status === 'up' || q.status === 'down') && (dist(q, o.at) < 30 || (!!him && q.look % 8 === him.guise && dist(him, o.at) < 30))).map(face) : [];
+  return { ...base, uses: 'next', behind: left.length ? left : undefined, hold: true, share: p.hold / cutTime(world), text: left.length ? 'Hold to fly without them' : 'Hold to fly' };
+}
+
 /** What E does, or Space when something holds you. At most one thing. */
 export function mainOffer(world: World, p: Player): Offer | undefined {
   // Shot by a friend, nobody can do anything for a moment.
@@ -86,6 +116,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const i = p.heldBy < 0 ? nearest(world.items.filter((o) => o.kind === 'bandage' && near(o)), p) : undefined;
     return i && { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: 'heart', uses: 'bandage', text: 'Heal' };
   }
+  // In front of them, where they look.
+  if (mayFlare(world, p)) return { key: 'E', on: self, at: { x: p.x + Math.sin(p.aim) * 4, z: p.z + Math.cos(p.aim) * 4, y: p.y + 0.6 }, does: 'flame', uses: 'hunter', text: 'Throw a light where he is' };
   if (p.status !== 'up') return undefined;
   if (p.snared > 0) return { key: 'Space', on: self, at: over(p), does: 'snare', uses: 'jump', share: 1 - p.snared / (!nooseOf(world, p) ? 3 : p.role === 'killer' ? HANGS_KILLER : HANGS), text: 'Break free' };
   if (p.heldBy >= 0) return { key: 'Space', on: self, at: over(p), does: 'jump', text: 'Break free' };
@@ -99,7 +131,10 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (meal) return { key: 'E', on: { kind: 'person', id: meal.id }, at: over(meal), does: 'angry totem', uses: `face-${world.killerLook}`, lesson: 'devour', text: 'Feed him to it' };
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
-    if (friend) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
+    if (friend && !p.seat) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
+    const fly = flyOffer(world, p);
+    if (fly) return fly;
+    if (p.seat) return undefined;
     if (atHelm(p) && world.sailing > 0 && !world.lesson) {
       const behind = world.players.filter((q) => q !== p && q.role !== 'killer' && (q.status === 'up' || q.status === 'down') && dist(q, BOAT) >= ABOARD).map(face);
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };

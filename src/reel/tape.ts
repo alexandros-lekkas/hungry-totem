@@ -120,7 +120,7 @@ export class Tape {
     if (this.odd && !this.events.length && this.total > PLENTY) return;
 
     // Names and the like hardly ever change, and looking takes longer than the rest. A boar that starts to run cannot wait.
-    const night = JSON.stringify((info.world as Partial<World>).twist) ?? '';
+    const night = JSON.stringify([(info.world as Partial<World>).twist, (info.world as Partial<World>).out]) ?? '';
     if (night !== this.night || time > this.wordsAt + 1 || time < this.wordsAt || (this.over && this.overAt === time)) {
       this.wordsAt = time;
       this.night = night;
