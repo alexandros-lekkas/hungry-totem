@@ -48,7 +48,10 @@ describe('a part kept out at sea', () => {
       const at = way < 0 ? pierPoint(40) : outAt(way);
       swim(p, at);
       expect(p.role).toBe(role);
-      expect(held(game, p, 40)).toBeCloseTo(TAKES, 0);
+      // Away from the pier the current has whoever holds it sooner (current.ts), and the part with them.
+      const after = held(game, p, 40);
+      if (way < 0) expect(after).toBeCloseTo(TAKES, 0);
+      else expect([after > 8, after < TAKES + 0.5]).toEqual([true, true]);
       expect(game.world.players.every((q) => q.carry !== part.id)).toBe(true);
       run(game, 8);
       expect([part.holder, part.lost <= 0]).toEqual([ON_GROUND, true]);

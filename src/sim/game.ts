@@ -19,6 +19,7 @@ import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
+import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
 import { Powder, type Keg } from './powder';
@@ -297,6 +298,8 @@ export class Game {
   /** How long each player has been hiding, and running with a part. */
   private breath = new Map<number, number>();
   private stay = new Map<number, number>();
+  /** How long the deep has had somebody without strength. */
+  private sinking = new Map<number, number>();
   /** How many fits each has had in this stay. */
   private fits = new Map<number, number>();
   private rattle = new Map<number, number>();
@@ -819,6 +822,9 @@ export class Game {
       p.snared = Math.max(0, p.snared - dt);
       p.stun = Math.max(p.stun, Math.min(p.snared, 0.15));
     }
+    const sinks = p.tired && p.limp <= 0 && carriedBy(p).deep ? (this.sinking.get(p.id) ?? 0) + dt : 0;
+    this.sinking.set(p.id, sinks >= TAKES ? 0 : sinks);
+    if (sinks >= TAKES) return this.drown(p);
     // Nobody can hold their breath for ever.
     const held = p.hiding >= 0 ? (this.breath.get(p.id) ?? 0) + dt : 0;
     this.breath.set(p.id, held >= BREATH ? BREATH - 5 : held);
@@ -1470,6 +1476,27 @@ export class Game {
     p.vz += z * SHOVED;
   }
 
+  /** Out of strength in the deep. The sea takes a heart, though never the last one, and gives them back to the nearest beach with whomever they held. */
+  private drown(p: Player): void {
+    const friend = this.world.players[p.grip - PERSON];
+    this.sound('splash', p);
+    const part = this.parts.find((i) => i.id === p.carry);
+    if (part) this.overboard(p, part);
+    else if (p.carry >= 0) this.release(p, 1, 1);
+    if (p.grip >= 0) this.letGo(p, undefined, false);
+    const { x, y, z } = this.ashore(p);
+    const at = { x, y: y + 0.4, z, vx: 0, vy: 0, vz: 0, pose: Pose.stand };
+    for (const q of friend ? [p, friend] : [p]) {
+      Object.assign(q, at);
+      this.topple(q, 1.2, 0, 1.5, 0);
+    }
+    p.stamina = 40;
+    p.tired = false;
+    p.safe = 2.6;
+    this.sound('splash', p);
+    if (p.hp > 1) this.wound(p);
+  }
+
   /** One heart less. */
   wound(p: Player): void {
     p.hp--;
@@ -1728,7 +1755,11 @@ export class Game {
     const p = this.world.players[part.holder];
     const out = Math.max(0, (this.adrift.get(part.id) ?? 0) + (p && inlandAt(p.x, p.z) < FAR_OUT ? dt : -dt / 2));
     this.adrift.set(part.id, out);
-    if (!p || out < SEA_TAKES) return;
+    if (p && out >= SEA_TAKES) this.overboard(p, part);
+  }
+
+  /** Out of their hands, and later on the beach nearest to here. */
+  private overboard(p: Player, part: Item): void {
     this.adrift.delete(part.id);
     this.taken.add(part.id);
     this.release(p, 0, 0);

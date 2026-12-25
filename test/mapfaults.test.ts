@@ -30,11 +30,15 @@ test('the sea ends, also where the map stops close to the coast', () => {
   buildIsland(8350584200, sizeFor(5));
   for (let k = 0; k < 24; k++) {
     const a = k * 0.2618;
-    const p = swimmer(Math.sin(a) * (EDGE - 12), Math.cos(a) * (EDGE - 12));
-    for (let t = 0; t < 1500; t++) movePlayer(p, { ...idleInput(a), mx: Math.sin(a), mz: Math.cos(a) }, 1 / 60, false, false);
-    expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(EDGE + 25);
-    const { x, z } = p;
-    for (let t = 0; t < 400; t++) movePlayer(p, { ...idleInput(a), mx: -Math.sin(a), mz: -Math.cos(a) }, 1 / 60, false, false);
-    expect(Math.hypot(p.x - x, p.z - z)).toBeGreaterThan(7);
+    // The current does not carry the killer: the way back from the edge itself. Whoever it does carry still gets away from it when fresh.
+    for (const [role, back] of [['killer', 7], ['survivor', 2]] as const) {
+      const p = { ...swimmer(Math.sin(a) * (EDGE - 12), Math.cos(a) * (EDGE - 12)), role };
+      for (let t = 0; t < 1500; t++) movePlayer(p, { ...idleInput(a), mx: Math.sin(a), mz: Math.cos(a) }, 1 / 60, false, false);
+      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(EDGE + 25);
+      const { x, z } = p;
+      Object.assign(p, { stamina: 100, tired: false });
+      for (let t = 0; t < 400; t++) movePlayer(p, { ...idleInput(a), mx: -Math.sin(a), mz: -Math.cos(a) }, 1 / 60, false, false);
+      expect((x - p.x) * Math.sin(a) + (z - p.z) * Math.cos(a)).toBeGreaterThan(back);
+    }
   }
 });

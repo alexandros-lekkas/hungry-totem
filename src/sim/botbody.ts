@@ -4,6 +4,7 @@
  */
 import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
 import { clamp, dist, landHeight, storey, type Vec2 } from './island';
+import { carriedBy, currentAt } from './current';
 import { PERSON, Pose, angleBetween, climbing, heightOf, radiusOf } from './move';
 import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
 
@@ -182,6 +183,13 @@ export class Body {
 
   private choose(to: Goal): Vec2 | undefined {
     const { p, orders: o, now } = this;
+    // The current has them: nothing out here is worth a heart.
+    const sea = carriedBy(p);
+    if (sea.deep || (sea.pull > 0.9 && !to.swim)) {
+      o.run = true;
+      return shoreOf(p) ?? { x: p.x - sea.x * 9, z: p.z - sea.z * 9 };
+    }
+    if (to.swim && currentAt(to.x, to.z).deep) return void (this.lost = true);
     if (to.swim && atSea(to)) {
       if (!this.dip || dist(this.dip.to, to) > 6) this.dip = { to: { x: to.x, z: to.z }, shore: shoreOf(to), wet: false };
       const { dip } = this;

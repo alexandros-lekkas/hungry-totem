@@ -12,7 +12,7 @@ type Tip = Extract<GameEvent, { type: 'tip' }>;
 // k: the killer, t: whoever took the deal, s: everybody else. Lists that are no lines of the totem are at the end.
 const MAY: Record<string, string> = {
   OPENING: 'st', TONIGHT: 'kst', FOR_HIM: 'k', DEAL: 't', OFFER: 's', GRUDGE: 's', SIGNED: 't', STOPPED: 't', REFUSED: 's', WANT_TELL: 't', WANT_STEAL: 't', PAID: 't', CRY: 't', CONFESSED: 's',
-  WAKE: 'k', PICKUP: 'kst', CALL: 'st', CALL_FOOD: 'st', FED: 'st', FED_FISH: 'st', FED_COCONUT: 'st', FED_HURT: 'st', FED_ALONE: 'st', FED_OFTEN: 'st', FED_KILLER: 'k',
+  WAKE: 'k', PICKUP: 'kst', CARRIED: 'st', CALL: 'st', CALL_FOOD: 'st', FED: 'st', FED_FISH: 'st', FED_COCONUT: 'st', FED_HURT: 'st', FED_ALONE: 'st', FED_OFTEN: 'st', FED_KILLER: 'k',
   TURNING: 'st', TURNING_KILLER: 'k', YELL: 'st', YELL_FRIEND: 'st', YELL_KILLER: 'k', TALK: 'st', ABOUT_KILLER: 'st', KILLER_TALK: 'k', PLACE_TALK: 'st', MOON_TALK: 'st',
   KEPT_WORD: 'st', BROKE_WORD: 'st', FRIEND_NEAR: 'st', RECALL: 'st', WHISPER: 'st', FIXER: 's', FIXER_FIRST: 's', FIXER_MORE: 's', TRAITOR_FIX: 't', REFIT: 's', FIXER_RISEN: 's',
   READY: 'st', READY_KILLER: 'k', BONKED: 'st', LAST: 'st', TWO_LEFT: 'st', SAILING_WITH: 'st', SEATED: 'st', TEN: 'st', READY_TRAITOR: 't', FAREWELL_GHOST: 'st', TEMPT_KNOWN: 't', TALLY: 'k',

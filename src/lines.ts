@@ -4,7 +4,7 @@
  * Only this page knows of it: nothing here is sent, and nobody else can tell that somebody read a line later.
  */
 import type { GameEvent } from './sim/game';
-import { isOpening } from './story';
+import { CARRIED, isOpening } from './story';
 
 export type Tip = Extract<GameEvent, { type: 'tip' }>;
 
@@ -16,6 +16,8 @@ export class Lines {
   private waiting: { tip: Tip; until: number }[] = [];
   /** One of the first lines is on the screen: the next one waits for its end. */
   private reading = false;
+  /** That one, in case a warning cuts it short. */
+  private first: Tip | undefined;
 
   begin(): void {
     this.waiting = [];
@@ -31,8 +33,16 @@ export class Lines {
   held(tip: Tip, time: number, sees: boolean, free: boolean): boolean {
     const first = isOpening(tip.text);
     if (free) this.reading = false;
+    // Whoever the sea has hears that now. What it was reading comes again after: it may be a bargain.
+    if (tip.text === CARRIED) {
+      if (sees && this.reading && this.first) this.waiting.unshift({ tip: this.first, until: time + LASTS });
+      this.reading = false;
+      if (!sees) this.waiting.unshift({ tip, until: time + MOMENT });
+      return !sees;
+    }
     if (sees && !this.waiting.length && !(this.reading || (first && !free))) {
       this.reading = first;
+      if (first) this.first = tip;
       return false;
     }
     this.waiting.push({ tip, until: time + (first ? LASTS : MOMENT) });
@@ -46,6 +56,7 @@ export class Lines {
     this.reading = false;
     const tip = this.waiting.shift()?.tip;
     this.reading = !!tip && isOpening(tip.text);
+    if (this.reading) this.first = tip;
     return tip;
   }
 }

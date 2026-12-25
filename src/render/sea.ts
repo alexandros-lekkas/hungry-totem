@@ -173,6 +173,7 @@ export class Sea {
     sky: { value: new THREE.Color() }, moonWay: { value: MOON_WAY }, moonColor: { value: new THREE.Color() }, red: { value: 0 },
     lamps: { value: Array.from({ length: LAMPS_SEEN }, () => new THREE.Vector4(0, 1, 0, 0)) },
     ship: { value: new THREE.Vector4(1e5, 1e5, 0, 1) }, hold: { value: new THREE.Matrix4() }, sailed: { value: 0 }, rush: { value: 0 },
+    berth: { value: new THREE.Vector4(1e5, 1e5, 0, 1) },
   };
   private water: THREE.Mesh;
   private patches: Patches;
@@ -212,6 +213,7 @@ export class Sea {
           uniform mat4 hold;
           uniform float sailed;
           uniform float rush;
+          uniform vec4 berth;
           ${WAVES}
           ${FROTH}
           // How much of a light the water throws at you. A light needs a certain slope to be seen, and ripples spread around the slope we know.
@@ -227,7 +229,7 @@ export class Sea {
             return max(exp(-(along * along + aside * aside * mix(0.6, 1.5, smoothstep(0.35, 0.8, steep))) / (2.0 * rough * rough)), 0.22 * exp(-steep * steep * 16.0));
           }
           vec2 slope;
-          float foam, film, fresnel, away, wave, drained;
+          float pull1, foam, film, fresnel, away, wave, drained;
           vec3 open;`)
         .replace('#include <color_fragment>', `
           vec4 ground = bedAt(at);
@@ -384,6 +386,52 @@ export class Sea {
           water = mix(water, vec3(0.006, 0.013, 0.008), murk);
           body = mix(body, 1.0 - exp(-depth * 6.0), murk) * mix(over, 1.0, murk);
           water = mix(water, vec3(0.075, 0.13, 0.025) * scum.y, scum.x * murk);
+          // The current that takes swimmers out (sim/current.ts): long thin streaks that run away from land, on darker water.
+          pull1 = 0.0;
+          vec2 quay = at - berth.xy;
+          float outward1 = dot(quay, berth.zw);
+          float drag = sea * smoothstep(8.5, 11.0, s) * smoothstep(75.0, 45.0, away) * smoothstep(12.0, 20.0, length(vec2(outward1 - clamp(outward1, 0.0, 28.0), quay.x * berth.w - quay.y * berth.z)));
+          if (drag > 0.02) {
+            float hard = smoothstep(9.0, 22.0, s);
+            water *= 1.0 - (0.25 + 0.25 * hard) * drag;
+            // A picture drawn out along one of 16 ways slides on without a seam. Between two ways one goes over into the other.
+            float way1 = atan(-ground.a, -ground.b) * 2.546479, way0 = floor(way1);
+            #ifdef PLAIN
+              float turned = smoothstep(0.42, 0.58, way1 - way0), quick = 1.0;
+            #else
+              // Two speeds: slow where it begins, fast where it pulls hardest.
+              float turned = smoothstep(0.3, 0.7, way1 - way0), quick = smoothstep(0.25, 0.6, hard);
+            #endif
+            // Right before the camera there is none. Close by they are short, faint and no wider than a hand; long ones only further off.
+            float seen1 = smoothstep(3.0, 8.0, away), close1 = smoothstep(13.0, 9.0, away), line = 0.0, rag = 0.0;
+            for (int k = 0; k < 2; k++) {
+              float part1 = k == 0 ? 1.0 - turned : turned;
+              if (part1 <= 0.0 || seen1 <= 0.0) continue;
+              float a1 = (way0 + float(k)) * 0.392699;
+              vec2 d1 = vec2(cos(a1), sin(a1));
+              vec2 lie1 = vec2(at.y * d1.x - at.x * d1.y, dot(at, d1)), q1 = lie1 * vec2(0.62, 0.026) + a1 * vec2(0.73, 0.31);
+              if (close1 > 0.0) rag += part1 * texture2D(spume, lie1 * vec2(1.25, 0.085) + a1 - vec2(0.0, time * 0.17)).r;
+              if (close1 >= 1.0) continue;
+              #ifdef PLAIN
+                line += part1 * texture2D(spume, q1 - vec2(0.0, time * 0.05)).r;
+              #else
+                if (quick < 1.0) line += part1 * (1.0 - quick) * texture2D(spume, q1 - vec2(0.0, time * 0.026)).r;
+                if (quick > 0.0) line += part1 * quick * texture2D(spume, q1 + vec2(0.5, 0.2 - time * 0.068)).r;
+              #endif
+            }
+            float least = 0.92 - 0.22 * hard - (r1.g - 0.5) * 0.35;
+            #ifdef PLAIN
+              float fray = ripples.x;
+            #else
+              float fray = ripples.x + tiny.y * 0.6;
+            #endif
+            // Far off thin lines melt into the water. From the beach one should still see where it begins.
+            float far1 = smoothstep(least - 0.03, least + 0.3, line + fray * 0.5) * mix(0.75, 1.9, smoothstep(6.0, 24.0, away));
+            // Close by they never run dry, or nobody could tell which way it pulls; where two ways mix the picture is paler, so it takes less.
+            float some1 = 0.8 - 0.16 * hard - (r1.g - 0.5) * 0.14 - 0.5 * turned * (1.0 - turned);
+            float near1 = smoothstep(some1, some1 + 0.32, rag + fray * 0.4) * 0.75 * seen1;
+            pull1 = drag * (1.0 - foam) * min(1.0, mix(far1, near1, close1));
+          }
           foam *= sea * mix(0.35, 1.0, smoothstep(0.4, 2.0, away));
           // Under the first thin water the sand shows through.
           float damp = max(wet * mix(0.7, 0.45, over), murk * smoothstep(-1.4, -0.1, s) * 0.72);
@@ -426,6 +474,8 @@ export class Sea {
           float inner = dot(outgoingLight, vec3(0.25, 0.6, 0.15));
           outgoingLight = mix(outgoingLight, vec3(0.45, 1.0, 1.08) * inner / (1.0 + 7.0 * inner), (1.0 - foam) * smoothstep(0.3, 1.4, depth) * sea * (1.0 - red));
           outgoingLight = mix(outgoingLight, seen, mirror);
+          // Paler than the water by the light of the sky alone: no lantern browns them.
+          outgoingLight = mix(outgoingLight, mix(vec3(0.075, 0.115, 0.14), vec3(0.13, 0.035, 0.035), red) + sky * 0.5, 0.6 * pull1);
           // Never quite black, or deep water close by is a hole.
           outgoingLight += mix(vec3(0.001, 0.006, 0.008), vec3(0.005, 0.001, 0.001), red) * film * (1.0 - foam) * (1.0 + 1.2 * smoothstep(0.04, 0.3, depth) * smoothstep(1.6, 0.4, depth) * sea);
           // Light shines through the thin top of a wave.
@@ -542,6 +592,7 @@ export class Sea {
     for (const old of [this.uniforms.bed, this.uniforms.sand]) old.value?.dispose();
     [this.uniforms.bed.value, this.uniforms.sand.value] = maps;
     this.uniforms.edge.value = EDGE;
+    this.uniforms.berth.value.set(PIER.x, PIER.z, Math.sin(PIER.yaw), Math.cos(PIER.yaw));
     this.fresh.build();
     yield;
     this.wet = new Shallows(HEIGHTS, GRID, EDGE);

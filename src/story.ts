@@ -9,6 +9,7 @@
  * what that player can already see. Never pick a line by somebody else's role.
  */
 import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
+import { carriedBy } from './sim/current';
 import { isPart, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
@@ -71,7 +72,7 @@ export const FOR_HIM: Record<string, string> = {
   'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
 };
 /** This one is news, whoever is near. */
-export const saysTonight = (text: string) => Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
+export const saysTonight = (text: string) => text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [
   'One of you gets to leave. I picked you. Don\'t make it weird.',
   'I can get you home. It costs {n} friends.',
@@ -126,6 +127,9 @@ const PICKUP = {
   shared: ['Oh. We\'re sharing.', '{name} held me lower. I liked it lower.', 'New hands. {name} had a nicer grip.'],
   killer: ['Ah. Staff.', 'You again. Wash your hands.', 'You. Closer to the screaming, please.'],
 };
+
+/** Once for everybody the sea takes along. */
+export const CARRIED = 'The sea wants you. Swim back. You\'re mine.';
 
 const CALL = [
   'Hey. Legs. Over here.', 'You look lost. I\'m not.', 'Don\'t step over me. Everybody steps over me.',
@@ -692,6 +696,7 @@ export class Story {
   private lastHolder = -1;
   private lostAt = -99;
   private wet = false;
+  private carried = new Set<number>();
   private flung = false;
   private hintAt = 0;
   private turn = 0;
@@ -964,6 +969,10 @@ export class Story {
       }
       if (p.hp < old.hp && p.role !== 'killer') tale.hits++;
       if (p.hiding >= 0) tale.hidden += dt;
+      if (!this.carried.has(p.id) && carriedBy(p).pull > 0.5) {
+        this.carried.add(p.id);
+        this.say(p.id, CARRIED, 9, {}, 0, 4);
+      }
       if (p.hiding >= 0 && old.hiding < 0) this.scratch(p);
       if (old.status === 'up' && p.status === 'down') {
         const boat = dist(p, BOAT);

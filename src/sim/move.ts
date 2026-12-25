@@ -7,6 +7,7 @@ import { atan2, cos, hypot, sin } from './exact';
 import { isAsked } from './deal';
 import type { Quat } from './props';
 import { SEA_PACE, SUNK, masked } from './gimmick';
+import { DRAIN, WEARY, carriedBy, type Current } from './current';
 
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
@@ -235,10 +236,11 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const sprinting = wants > 0.1 && input.sprint && !p.tired && upright && !flat && p.pose !== Pose.low && p.grip !== AIMS && facing > -0.5;
   // Pressing against a wall or a crate costs no breath, only going fast does.
   const pace = Math.min(p.pose === Pose.swim ? 2.4 : 9, topSpeed(p, false, bloodMoon));
-  tire(p, sprinting && hypot(p.vx, p.vz) > pace * 1.05, dt);
+  const sea = carriedBy(p);
+  tire(p, sprinting && hypot(p.vx, p.vz) > pace * 1.05, sea.deep, dt);
 
   const swimming = p.pose === Pose.swim;
-  const top = steer(p, go, sprinting, facing, bloodMoon);
+  const top = steer(p, go, sprinting, facing, bloodMoon, sea);
 
   // --- Which way to face ---
   const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS;
@@ -266,7 +268,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const { x: fromX, z: fromZ } = p;
   const came = hypot(p.vx, p.vz);
   // Hands find an edge a little before the chest is at the wall.
-  const wall = travel(p, go) ?? (free && wants && !p.grounded && !flat && !swimming ? wallAt(p, radius + 0.15) : undefined);
+  const wall = travel(p, go, sea) ?? (free && wants && !p.grounded && !flat && !swimming ? wallAt(p, radius + 0.15) : undefined);
   if (wall && free && wants && !flat && !swimming) {
     const moved = hypot(p.x - fromX, p.z - fromZ);
     if (p.grounded) graze(p, wall, go, came);
@@ -311,10 +313,10 @@ function mayDive(p: Mover, { dx, dz, wants, radius }: Go): boolean {
 }
 
 /** Speeds up, slows down and turns along the ground, in water and in the air. Returns the speed aimed for. */
-function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, facing: number, bloodMoon: boolean): number {
+function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, facing: number, bloodMoon: boolean, sea: Current): number {
   const swimming = p.pose === Pose.swim;
   let top = topSpeed(p, sprinting, bloodMoon) * wants;
-  if (swimming) top = p.guise === SUNK ? SEA_PACE * wants : Math.min(top, sprinting ? 3.6 : 2.4);
+  if (swimming) top = p.guise === SUNK ? SEA_PACE * wants : Math.min(top, sprinting ? 3.6 : sea.deep && p.tired ? WEARY : 2.4);
   else if (p.pose === Pose.low) top = Math.min(top, p.grounded ? 3 : 5);
   else if (p.pose === Pose.rise) top *= 0.3;
   else if (p.grounded && p.y < -0.35) top = p.guise === SUNK ? SEA_PACE * wants : top * 0.65;
@@ -363,14 +365,15 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
 }
 
 /** Moves the body and stops it at walls, in steps short enough not to pass through any. Returns the last wall touched. */
-function travel(p: Mover, { dt, radius, height }: Go): Vec2 | undefined {
+function travel(p: Mover, { dt, radius, height }: Go, sea: Current): Vec2 | undefined {
   const steps = Math.ceil((hypot(p.vx, p.vz) * dt) / 0.2) || 1;
   const { x: fromX, z: fromZ } = p;
   let wall: Vec2 | undefined;
   for (let i = 0; i < steps; i++) {
     const { x, z } = p;
-    p.x += (p.vx * dt) / steps;
-    p.z += (p.vz * dt) / steps;
+    // The water moves, and the swimmer in it.
+    p.x += ((p.vx + sea.x) * dt) / steps;
+    p.z += ((p.vz + sea.z) * dt) / steps;
     wall = undefined;
     for (let n = 0; n < 3; n++) {
       const hit = n < 2 ? pushOut(p, radius, height, p.grip) : p.pose === Pose.swim ? undefined : cliff(p, x, z);
@@ -386,9 +389,9 @@ function travel(p: Mover, { dt, radius, height }: Go): Vec2 | undefined {
   return wall;
 }
 
-function tire(p: Mover, sprinting: boolean, dt: number): void {
-  if (sprinting) {
-    p.stamina -= (p.role === 'killer' ? 12 : 15) * dt;
+function tire(p: Mover, sprinting: boolean, deep: boolean, dt: number): void {
+  if (sprinting || deep) {
+    p.stamina -= ((sprinting ? (p.role === 'killer' ? 12 : 15) : 0) + (deep ? DRAIN : 0)) * dt;
     p.rest = 0;
   } else if (p.rest > 0.8) p.stamina += 20 * dt;
   p.stamina = clamp(p.stamina, 0, 100);

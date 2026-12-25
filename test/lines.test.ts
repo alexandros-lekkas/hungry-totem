@@ -1,7 +1,7 @@
 /** What the totem says while the picture loads: read afterwards, one after another, and nothing that is no longer true. */
 import { describe, expect, it } from 'vitest';
 import { Lines, type Tip } from '../src/lines';
-import { TONIGHT, isOpening } from '../src/story';
+import { CARRIED, TONIGHT, isOpening } from '../src/story';
 
 const tip = (text: string): Tip => ({ type: 'tip', to: 1, text });
 const DEAL = tip('I can get you home. It costs four friends.');
@@ -37,6 +37,21 @@ describe('lines said behind the loading picture', () => {
     s.say(NIGHT, 12);
     s.wait(12, 40);
     expect(s.seen).toEqual([[10, DEAL.text], [16, NIGHT.text]]);
+  });
+
+  it('give way to the sea, and what it cut short is read again', () => {
+    const s = screen();
+    s.say(DEAL, 10);
+    s.say(NIGHT, 11);
+    s.say(tip(CARRIED), 12);
+    s.wait(13, 40);
+    expect(s.seen).toEqual([[10, DEAL.text], [12, CARRIED], [18, DEAL.text], [24, NIGHT.text]]);
+    // One that had been read to its end is not read twice.
+    const other = screen();
+    other.say(DEAL, 10);
+    other.say(tip(CARRIED), 17);
+    other.wait(18, 40);
+    expect(other.seen).toEqual([[10, DEAL.text], [17, CARRIED]]);
   });
 
   it('are dropped when they are no longer true', () => {
