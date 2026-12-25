@@ -47,6 +47,8 @@ export const signSize = (key: string, m: Make): number => (key.length > 1 ? 1.62
 
 interface Bare { geometry: THREE.BufferGeometry; color: number[]; uv: number[] }
 const bare = new WeakMap<THREE.BufferGeometry, (Bare | undefined)[]>();
+/** One has been cut for this picture. That takes a while, and when everybody dances at once it would all fall into one. */
+let busy = false;
 /** The same body without one hand (or both, side 2), and what that hand's skin looks like. */
 function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Bare {
   let list = bare.get(body);
@@ -70,24 +72,36 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   }
   const from = body.index!;
   const [first, count] = [body.drawRange.start, Math.min(body.drawRange.count, from.count - body.drawRange.start)];
-  const keep: number[] = [];
+  // A killer has eighty thousand triangles: no lists of three, no calls.
+  const corners = from.array;
+  const keep = new Uint32Array(count);
+  const used = new Uint8Array(at.count);
   const lost: number[] = [];
+  let n = 0;
   for (let i = first; i < first + count; i += 3) {
-    const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
-    if (t.every((v) => gone[v])) lost.push(t[0]);
-    else keep.push(...t);
+    const [a, b, c] = [corners[i], corners[i + 1], corners[i + 2]];
+    if (gone[a] && gone[b] && gone[c]) { lost.push(a); continue; }
+    used[a] = used[b] = used[c] = 1;
+    keep[n++] = a;
+    keep[n++] = b;
+    keep[n++] = c;
   }
   // Triangles across the cut still hold on to a knuckle or a finger tip, and some forearms are thicker than the new
   // wrist: the end is drawn in to a round stump that fits inside it.
   const facing = body.getAttribute('normal');
   const [place, turned] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)];
   for (let i = 0; i < at.count; i++) {
-    place.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
-    turned.set([facing.getX(i), facing.getY(i), facing.getZ(i)], i * 3);
+    const o = i * 3;
+    place[o] = at.getX(i);
+    place[o + 1] = at.getY(i);
+    place[o + 2] = at.getZ(i);
+    turned[o] = facing.getX(i);
+    turned[o + 1] = facing.getY(i);
+    turned[o + 2] = facing.getZ(i);
   }
-  for (const v of new Set(keep)) {
+  for (let v = 0; v < at.count; v++) {
     const d = along[v];
-    if (d < -0.075 * size) continue;
+    if (!used[v] || d < -0.075 * size) continue;
     const k = at.getX(v) < 0 ? -1 : 1;
     A.set(at.getX(v) * k, at.getY(v), at.getZ(v)).sub(wrist).addScaledVector(way, -d);
     const wide = A.length();
@@ -105,9 +119,12 @@ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, si
   for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
-  g.setIndex(keep);
+  g.setIndex(new THREE.BufferAttribute(at.count > 65535 ? keep.slice(0, n) : Uint16Array.from(keep.subarray(0, n)), 1));
   // The skin of the back of the hand: the commonest colour there.
   const like = lost.length ? lost.map((v) => ({ v, l: paint.getX(v) + paint.getY(v) + paint.getZ(v) })).sort((a, b) => a.l - b.l)[Math.floor(lost.length / 2)].v : 0;
+  busy = true;
+  // When this picture is done with.
+  queueMicrotask(() => (busy = false));
   return (list[side] = { geometry: g, color: [paint.getX(like), paint.getY(like), paint.getZ(like), Math.floor(paint.getW(like) * 0.5 + 0.002)], uv: map ? [map.getX(like), map.getY(like)] : [] });
 }
 
@@ -179,7 +196,10 @@ export class Signs {
 
   /** `bones` are the body's own, already where they are this frame; `chest` is how the chest is turned. */
   update(signs: (Sign | undefined)[], on: boolean, bones: THREE.Bone[], tips: THREE.Vector3[], chest: THREE.Quaternion): void {
-    const says = signs.map((s) => (on && s && s.much > 0.12 && fetched() ? s : undefined));
+    let says = signs.map((s) => (on && s && s.much > 0.12 && fetched() ? s : undefined));
+    const cut = says[0] && says[1] ? 2 : says[1] ? 1 : 0;
+    // Its turn comes a picture later. Until then they gesture with the hand they have.
+    if (says.some(Boolean) && !bare.get(this.body)?.[cut] && busy) says = [undefined, undefined];
     const now = says.map((s) => s?.kind ?? '').join();
     if (now !== this.shown) {
       this.shown = now;
