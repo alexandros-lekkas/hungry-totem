@@ -173,7 +173,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
                 }
                 if (bows > 0.0) transformed -= transpose(m) * vec3(0.0, max(0.0, tip.y) * 0.8 * bows * (1.0 - smoothstep(2.0, 3.2, tip.y)), 0.0) / dot(m[1], m[1]);
               }
-              ${VEIL_LIFT}
+              // Not in the film before a match: seen from above it would pull the crowns below up into the picture.
+              if (faced.z >= 0.0) {${VEIL_LIFT}}
             #endif
           }
         #endif`);

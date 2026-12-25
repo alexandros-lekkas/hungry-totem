@@ -463,6 +463,10 @@ class Grass {
 export class Land {
   readonly root = new THREE.Group();
   private crowds: Crowd[] = [];
+  /** Metres the camera goes before it is worked out anew which plants are drawn, and how finely. */
+  stride = 0.8;
+  /** What grows here and is only drawn. */
+  green: readonly Planted[] = [];
   private grass = new Grass();
   private soil?: Quilt;
   private pictures = new Pictures();
@@ -489,6 +493,7 @@ export class Land {
     const kinds = new Map<Kind, Planted[]>();
     // Weak machines keep what closes the view, not what lies at your feet, and one kind of big tree.
     const green = (yield* dress()).filter((o, i) => !PLAIN || (o.kind === 'blades' && i % 3 === 0));
+    this.green = green;
     for (const o of [...DECOR, ...green]) {
       // Two shapes of big tree, side by side. Which is which depends only on where it stands.
       const kind = !PLAIN && o.kind === 'jungle' && Math.abs(Math.sin(o.x * 5.3 + o.z * 3.1)) < 0.6 ? 'giant' : o.kind;
@@ -564,7 +569,7 @@ export class Land {
       const d = Math.max(Math.abs((box.min.x + box.max.x) / 2 - x), Math.abs((box.min.z + box.max.z) / 2 - z));
       return d < 16 + 32 * fine ? 0 : d < 90 * fine ? 1 : 2;
     });
-    if (Math.hypot(x - this.seen.x, z - this.seen.z) < 0.8 && Math.abs(a - this.seen.a) < (PLAIN ? 0.1 : 0.05) && this.seen.v === quality.version && this.seen.cleared === (finale?.cleared ?? 0)) return;
+    if (Math.hypot(x - this.seen.x, z - this.seen.z) < this.stride && Math.abs(a - this.seen.a) < (PLAIN ? 0.1 : 0.05) && this.seen.v === quality.version && this.seen.cleared === (finale?.cleared ?? 0)) return;
     this.seen = { x, z, a, v: quality.version, cleared: finale?.cleared ?? 0 };
     this.pictures.begin();
     for (const c of this.crowds) c.update(x, z, way.x / l, way.z / l, this.pictures, finale);

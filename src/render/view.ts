@@ -62,6 +62,7 @@ const EXPOSURE = 1.6;
 /** Milliseconds a match waits at most until everything is on the card. */
 const SMOOTH = 20000;
 const AWAY = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 /** Seconds somebody may keep their pose unseen or far off. */
 const RESTED = 0.101;
 const BACK = new THREE.Quaternion();
@@ -128,7 +129,7 @@ export class View {
   ambient = new THREE.HemisphereLight(FILL, '#262430', 0.55);
   fog = new THREE.FogExp2(NIGHT, 0.02);
   lights: THREE.PointLight[] = [];
-  private land = new Land();
+  readonly land = new Land();
   readonly creatures = new Creatures();
   private sky = makeSky();
   people: Person[] = [];
@@ -232,7 +233,7 @@ export class View {
   }
 
   /** For pictures: look from one place at another instead of following the player. */
-  still?: { from: [number, number, number]; to: [number, number, number]; fov?: number; /** For the reel, which writes names itself: how much brighter than in play. */ film?: number; /** How far the boat is out. */ out?: number };
+  still?: { from: [number, number, number]; to: [number, number, number]; fov?: number; /** For the reel, which writes names itself: how much brighter than in play. */ film?: number; /** The film before a match: how thick the mist is, 1 as in play. With it nobody is seen, nor anything that lies about. */ air?: number; /** Seen from far over the sea. */ far?: boolean; /** The totem, and it alone, set down somewhere. */ idol?: { at: [number, number, number]; yaw: number }; /** Somebody's, in the dark. Open from 0 to 1. */ eyes?: { at: [number, number, number]; open: number }; /** How far the boat is out. */ out?: number };
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: SMOOTHED, powerPreference: 'high-performance' });
@@ -580,7 +581,7 @@ export class View {
     // Out at sea with everybody aboard the sky opens.
     const open = finale.boats ? this.relief : 0;
     this.fog.color.copy(NIGHT).lerp(BLOOD, this.red).lerp(MOONLIT, open * 0.62);
-    this.fog.density = 0.016 + this.red * 0.004 - open * 0.004 - finale.airs * 0.005;
+    this.fog.density = (0.016 + this.red * 0.004 - open * 0.004 - finale.airs * 0.005) * (this.still?.air ?? 1);
     this.moon.color.copy(MOON).lerp(MOON_RED, this.red);
     this.ambient.color.copy(FILL).lerp(FILL_RED, this.red);
 
@@ -690,6 +691,7 @@ export class View {
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
+    if (this.still?.air) this.bare(this.still.idol);
     this.placeLights(world, me, time, dt);
     LIFT.light?.(this);
 
@@ -697,13 +699,17 @@ export class View {
       const { from, to, fov = 50 } = this.still;
       this.camera.position.set(...from);
       this.camera.fov = fov;
+      this.camera.far = this.still.far && !PLAIN ? 330 : 150;
       this.camera.updateProjectionMatrix();
       this.camera.lookAt(...to);
     }
     const cam = this.camera.position;
     tread(world.players, cam, dt);
     this.face(world, me, dt);
-    this.land.update(this.camera, mine ?? cam, time, finale);
+    if (this.still?.air) FACED.value.z = -1;
+    // From high above it goes twenty metres a second, and nobody sees a leaf change.
+    this.land.stride = this.still?.far || (PLAIN && this.still?.air) ? 4 : 0.8;
+    this.land.update(this.camera, (!this.still?.air && mine) || cam, time, finale);
     // Up a tree its leaves part where you look out.
     const tree = mine && perchOf(mine.hiding);
     // While you fall out of it they stay out of your way too.
@@ -729,7 +735,7 @@ export class View {
     // No gull in front of the last picture, and no moths round the faces.
     this.creatures.root.visible = !finale.on || finale.t < 0.6;
     if (this.creatures.root.visible) this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
-    mistHides(this.match.children, this.camera, 78);
+    mistHides(this.match.children, this.camera, this.still?.far ? 300 : 78);
     this.finish(world, me, dt, time);
     this.busy = (performance.now() - began) / 1000;
   }
@@ -779,6 +785,39 @@ export class View {
 
   private parted = 0;
 
+  /** For the film before a match: it shows the place, not who is where or what lies where. */
+  private bare(idol?: { at: [number, number, number]; yaw: number }): void {
+    for (const o of [...this.people.map((p) => p.root), ...this.lanterns, ...this.items, ...this.glows, ...this.names]) o.visible = false;
+    if (!idol) return;
+    const { root } = this.totem;
+    root.visible = true;
+    root.scale.setScalar(1);
+    root.position.set(idol.at[0], idol.at[1], idol.at[2]);
+    root.quaternion.setFromAxisAngle(UP, idol.yaw);
+  }
+  /** Two eyes in the mist, nobody's in particular. */
+  private eyes?: THREE.Sprite[];
+  private lurk(): void {
+    const eyes = this.still?.eyes;
+    if (!eyes && !this.eyes) return;
+    this.eyes ??= [-1, 1].flatMap((side) => [0.2, 1].map((size) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: size < 0.5 ? '#fff4d8' : '#e8a24a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      s.userData = { side, size };
+      this.scene.add(s);
+      return s;
+    }));
+    for (const s of this.eyes) {
+      const { side, size } = s.userData;
+      if (!(s.visible = !!eyes && eyes.open > 0)) continue;
+      const { elements: m } = this.camera.matrixWorld;
+      s.position.set(eyes!.at[0] + m[0] * side * 0.17, eyes!.at[1], eyes!.at[2] + m[2] * side * 0.17);
+      s.scale.set(size * 1.5, size * 1.2 * Math.max(0.12, eyes!.open), 1);
+      s.material.opacity = (size < 0.5 ? 1 : 0.34) * eyes!.open;
+    }
+    if (!eyes) for (const s of this.eyes.splice(0)) { s.removeFromParent(); s.material.dispose(); }
+    if (!this.eyes.length) this.eyes = undefined;
+  }
+
   /** Draws the picture, and what light does to the air in it. */
   private finish(world: World, me: number, dt: number, time: number): void {
     if (!this.still && !this.fit.size) this.redress(this.scene, this.camera, this.tuning);
@@ -794,6 +833,7 @@ export class View {
     const strain = mine?.status === 'down' ? 2.8 : mine && mine.hiding >= 0 ? 1.4 : 1;
     this.strain += (strain - this.strain) * (1 - Math.exp(-1.5 * dt));
     renderer.toneMappingExposure = EXPOSURE * (this.still?.film ?? this.strain * this.finale.bright) * 1.3 ** settings.light;
+    this.lurk();
     // Under water the Fisherman has two lights of his own: guise.ts.
     const eyes = seen && hunter !== mine && hunter!.status === 'up' && hunter!.guise !== SUNK ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     // Where a wall is not drawn, it is your own head that must see him, not the camera behind the wall.
@@ -1047,7 +1087,7 @@ export class View {
 
   private placeLights(world: World, me: number, time: number, dt: number): void {
     const { finale } = this;
-    const centre = finale.on ? finale.focus : world.players[me] ?? CAMP;
+    const centre = this.still?.air ? { x: this.still.to[0], z: this.still.to[2] } : finale.on ? finale.focus : world.players[me] ?? CAMP;
     const y = Math.max(finale.on ? 0 : -99, landHeight(centre.x, centre.z));
     // Move in whole steps so shadow edges do not crawl.
     const x = Math.round(centre.x * 2) / 2;
@@ -1062,7 +1102,7 @@ export class View {
       if (Math.abs(l.x - centre.x) < 46 && Math.abs(l.z - centre.z) < 46) sparks.push(l.x === CAMP.x && l.z === CAMP.z ? { ...l, power: 12.5, color: FIRE, flame } : { power: 10, ...l, flame });
     });
     world.players.forEach((p, i) => {
-      if (!p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
+      if (this.still?.air || !p.lantern || p.status !== 'up' || p.hiding >= 0 || p.role === 'killer') return;
       const h = this.people[i]?.handAt;
       // Your own shines from just above what you hold, on the side you see.
       // A load is kept further from it, or it would glow; the light is stronger by as much. It moves over, never jumps.
@@ -1076,7 +1116,7 @@ export class View {
     });
     // A dull light from above and one side, as if it drew the moon: it shows the planes of the stone and a little ground, and leaves the eyes dark.
     const idol = world.items.find((i) => i.kind === 'totem' && i.holder !== GONE && i.lost <= 0);
-    const at = idol && this.totem.root.position;
+    const at = idol && (!this.still?.air || this.still.idol) && this.totem.root.position;
     // With its eye on somebody the light goes before it on the ground, so you can tell which way from behind too.
     const { keen } = this.vigil;
     const [out, side] = [2.6 + 2.6 * keen, 2 - 2 * keen];
@@ -1084,7 +1124,7 @@ export class View {
     if (this.tempter.light.power > 0) sparks.push(this.tempter.light);
     // What a killer sees by: a cold light over his own shoulders, on his own screen only.
     const mine = world.players[me];
-    if (mine?.role === 'killer' && mine.status === 'up' && !this.finale.on) {
+    if (mine?.role === 'killer' && mine.status === 'up' && !this.finale.on && !this.still?.air) {
       // The Hermit waits in the dark for somebody to come by: his light lies further out, on what he looks at.
       const waits = world.killerLook === 'hermit';
       const out = waits ? 6 : 1.2;

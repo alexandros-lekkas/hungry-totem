@@ -28,13 +28,14 @@ import { View } from './render/view';
 import { breathe, gently, rest, share, within } from './render/warm';
 import { surveying } from './sim/path';
 import { Loading } from './loading';
+import { Opening } from './opening/film';
 import { mended } from './mended';
 import { Manual } from './manual';
 import { DuelScreens } from './duel';
 import { LOOKS, SEATS, callOf, fillBots, fillRoom, fillWhom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
-import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type Role } from './sim/game';
+import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
 import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland, sizeFor } from './sim/island';
 import { Deck, card } from './deck';
 import { askedLock, begun, booming, escaping, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
@@ -117,6 +118,9 @@ let playing = false;
 let finished = false;
 /** The island is still being built. */
 let loading = false;
+const opening = new Opening(view);
+/** What the totem has to say waits until the film is over. */
+let unsaid: GameEvent[] = [];
 let practiceRole: Role = 'survivor';
 let clock = performance.now();
 const pace = new Pace();
@@ -256,6 +260,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   waiting.forget();
   duelScreens.leave();
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
+  opening.end();
   $('menu').hidden = false;
   show(screen);
   // A word about what went wrong is read first.
@@ -281,6 +286,8 @@ async function play(next: Session): Promise<void> {
   begun(next.world);
   playing = true;
   finished = false;
+  opening.end();
+  unsaid = [];
   const mine = next.world.players[next.me];
   controls.yaw = mine.aim;
   controls.pitch = 0.05;
@@ -304,6 +311,7 @@ async function play(next: Session): Promise<void> {
   void controls.lock();
   // Let the loading picture appear before the heavy work starts.
   loading = true;
+  const shown = performance.now();
   // Behind another window no picture ever comes, and the island is built all the same.
   await within(200, new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
   await view.begin(next.world, next.me, (share) => waiting.step(share)).catch((error) => {
@@ -320,6 +328,8 @@ async function play(next: Session): Promise<void> {
   await breathe();
   if (session !== next) return;
   view.render(next.world, next.me, controls, 0.016, 0);
+  const films = !next.world.lesson && !next.world.duel && !watching && (next.world.phase === 'reveal' || next.world.killerWait > 14) && (!params.has('test') || params.has('film'));
+  if (films) opening.plan(view.land.green);
   // What happened behind the picture is over, but the totem's words are still to be read.
   for (const e of next.takeEvents()) if (e.type === 'tip') hud.event(e, performance.now() / 1000);
   // Friends never wait for somebody who reads: in a room the keys go along into the match.
@@ -345,6 +355,18 @@ async function play(next: Session): Promise<void> {
   if (night?.phase === 'reveal') night.time = Math.max(night.time, REVEAL_TIME);
   diary.begin(next.world, next.me, { match: (next as HostSession).match, people: next.world.players.filter((p) => !p.bot).length, host: next instanceof HostSession });
   loading = false;
+  // The card with who you are stands as long as it always did, and only then comes the film.
+  // A guest who was long in loading still takes the match for just begun: first the news, or the film would come up and go at once.
+  const [known, since] = [next.world.time, performance.now()];
+  const late = !(next instanceof HostSession) && since - shown > 7000;
+  const film = () => {
+    if (!films || session !== next || finished) return;
+    if (late && next.world.time === known && performance.now() - since < 1000) return void setTimeout(film, 50);
+    if (next.world.phase === 'reveal' || next.world.killerWait > 14) opening.begin();
+  };
+  const rest = shown + REVEAL_TIME * 1000 - performance.now();
+  if (rest > 0) setTimeout(film, rest);
+  else film();
   note('step', { what: 'in the match', ms: performance.now() });
 }
 
@@ -545,7 +567,7 @@ function run(now: number): void {
   if (studio.still || waiting.reading || (alone && still > 30)) pace.forget();
   // Behind the loading picture the match may fall behind, but the page may not stand still.
   while (!(loading && performance.now() - begun > 8) && pace.step()) {
-    const keys = playing && !finished && controls.read();
+    const keys = playing && !finished && opening.hold(controls.read());
     // What is pressed at the loading picture moves nobody.
     const input = keys && !loading ? keys : idleInput(controls.yaw);
     input.here = playing && !loading && !document.hidden;
@@ -650,7 +672,11 @@ function picture(now: number): void {
     const off = Math.atan2(tutorial.watch.x - mine.x, tutorial.watch.z - mine.z) - controls.yaw;
     controls.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-4 * dt));
   }
-  for (const e of [...session.takeEvents(), ...tutorial.takeEvents()]) {
+  opening.step(time, world, me);
+  const news = [...unsaid, ...session.takeEvents(), ...tutorial.takeEvents()];
+  unsaid = opening.on ? news.filter((e) => e.type === 'tip') : [];
+  for (const e of news) {
+    if (unsaid.includes(e)) continue;
     const waits = hud.event(e, time);
     interact.event(e, world, me);
     reactions.event(e, world, me);
@@ -693,7 +719,7 @@ function picture(now: number): void {
     since.signs += dt;
     since.ears += dt;
     if (!turns || turn) {
-      hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready, seen.ears);
+      hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready && !opening.on, seen.ears);
       if (hud.spoken) utter(hud.spoken);
       hud.spoken = undefined;
       since.signs = 0;
@@ -1231,7 +1257,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, screens: duelScreens, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ opening, where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, screens: duelScreens, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

@@ -1,0 +1,23 @@
+/* After the film the card does not come back for a moment. */
+.cut #card { display: none !important; }
+#film { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; }
+.film #film { visibility: visible; }
+.film :is(#card, #hud, #lids, #called) { visibility: hidden !important; }
+.film #hud * { visibility: hidden !important; }
+/* Dark towards the foot, so the line reads on any island. Each shot comes out of a moment of black. */
+#film::before { content: ''; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, #05070acc); }
+#film::after { content: ''; position: absolute; inset: 0; background: #05070a; opacity: 0; }
+#film { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 6% calc(4.5vh + env(safe-area-inset-bottom)); }
+#film p { position: relative; display: flex; gap: 14px; margin: 0; }
+#film p > * { width: clamp(48px, 9vmin, 92px); height: clamp(48px, 9vmin, 92px); object-fit: contain; filter: drop-shadow(0 3px 5px #000a); }
+#film b { position: relative; text-align: center; text-wrap: balance; font: 400 clamp(30px, 5.4vmax, 68px)/1.05 Stranded, Cabin, sans-serif; color: #f6e9cf; text-shadow: 0 2px 10px #000a; }
+@media (max-aspect-ratio: 4/5) { #film b { font-size: clamp(30px, 10vw, 56px); } #film { padding-bottom: 15vh; } #film p > * { width: 16vw; height: 16vw; } }
+#film.one::after { animation: film-a 0.22s; }
+#film.two::after { animation: film-b 0.22s; }
+#film.one :is(p, b) { animation: film-say-a 0.4s 0.12s backwards; }
+#film.two :is(p, b) { animation: film-say-b 0.4s 0.12s backwards; }
+@keyframes film-a { from { opacity: 1; } }
+@keyframes film-b { from { opacity: 1; } }
+@keyframes film-say-a { from { opacity: 0; transform: translateY(8px); } }
+@keyframes film-say-b { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { #film :is(p, b) { animation-name: none !important; } }
