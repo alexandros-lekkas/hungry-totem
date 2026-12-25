@@ -16,6 +16,7 @@ import { Ground } from './bored';
 import { Meal, pull, spitOut } from './meal';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
+import { bounty } from './bounty';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
 import { noWait, stillWaits, type Wait } from './ready';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
@@ -420,7 +421,9 @@ export class Game {
     this.world.nests = firstNests(this.world);
     if (still) return;
     this.placePlayers();
-    if (!duel) Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
+    const lay = (kind: ItemKind, at: Vec2 & { y: number }) => void this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' });
+    if (!duel) Musket.lay(this.world, this.parts, lay);
+    if (twist === 'chaos') bounty(this.world, lay);
     this.physics = new Physics(this.world.props, this.world.items, players);
     // What the night still has up its sleeve would fall through the island for ever.
     for (const i of this.world.items) if (i.holder === GONE) this.physics.takeItem(i.id);
