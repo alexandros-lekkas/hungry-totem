@@ -20,6 +20,16 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.44.8', day: '2026-12-25', from: '1151ea84', to: 'a2c1415a',
+    points: [
+      'When nobody finds a new part, the totem names one you have not seen.',
+      'The killer hears you at a puzzle.',
+      'In a duel both maps show how sure the hint is.',
+      'The old post office shows how it works before it gives the answer.',
+    ],
+    pictures: ['duel-ring'],
+  },
+  {
     name: '0.44.7', day: '2026-12-25', from: 'b308c0b3', to: '1151ea84',
     points: [
       'Some parts are a puzzle where they lie: pull off the top log, or turn the arrows.',
