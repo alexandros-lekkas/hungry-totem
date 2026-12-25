@@ -2,6 +2,7 @@
  * The post office (sim/vaults.ts, kind 'slides'): a map of the world over six brass plates, a lamp for each place found, and in the
  * back room the projector with its crank and the picture it throws. Between them milky glass. Everything is painted here, and nothing has a name on it.
  */
+import { winding } from './toil';
 import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { BOARD, DIVIDE, PANE, PICTURE, PLACES_ON_MAP, PROJECTOR, plateX } from '../sim/vaulthouse';
@@ -459,6 +460,7 @@ export class Slides {
     // It runs down like a clock.
     this.spin += dt * 7 * Math.min(1, Math.max(0, left / 6));
     this.crank.rotation.z = -this.spin;
+    winding.spin = this.spin;
   }
   /** How bright the back room is from it. */
   get glow(): number { return this.light; }

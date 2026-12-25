@@ -19,6 +19,7 @@ import type { Frame } from './outfits';
 import { Startle, banged, type Jolt } from './startle';
 import { WAKES } from '../sim/musket';
 import { dazed, gunArms, kneel } from './gunpose';
+import { Labour } from './toil';
 
 const { sin, cos, abs, min, max, hypot, exp, PI } = Math;
 const TAU = PI * 2;
@@ -508,7 +509,12 @@ export class Motion {
   }
   static ground: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
 
-  constructor(private f: Frame, private key: string, private size: number) {
+  /** What their hands work on, and where the lantern is meanwhile. */
+  readonly labour = new Labour();
+  /** From shoulder to hand. */
+  get long(): number { const { shoulder: a, elbow: b, hand: c } = this.f; return hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]); }
+
+  constructor(readonly f: Frame, private key: string, readonly size: number) {
     this.killer = key in GAITS;
     if (this.killer && key !== 'clown') this.lean = new Spring(0, 8.5, 0.6);
     this.clown = key === 'clown';
@@ -550,7 +556,7 @@ export class Motion {
   private won = 0;
   private cower = 0;
 
-  private get leg(): number {
+  get leg(): number {
     return this.f.hip[1] - this.f.ankle[1];
   }
 
@@ -593,6 +599,7 @@ export class Motion {
   /** `root` is already where the body is this frame. */
   update(p: Player, root: THREE.Object3D, mood: Mood, dt: number, time: number, first: boolean): void {
     const { size, g, f, want } = this;
+    this.under = root;
     this.pose[C.wp] += this.raised;
     const fresh = !this.body;
     if (fresh) this.restart(p, root);
@@ -863,8 +870,9 @@ export class Motion {
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
     this.leap = 0;
     if (!this.killer && !first && mode === 'ground' && this.startle.much > 0.01) busy = this.start(p, busy, !!mood.own);
+    if (mode === 'ground' && !first) this.labour.after(this, p, root, busy);
     // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies.
-    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
+    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && busy !== 'toil' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
 
     // --- From one thing to the next without a jump ---
     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
@@ -1187,9 +1195,10 @@ export class Motion {
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
     const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
-    const kneel = p.hold > 0 && p.role !== 'killer';
+    const { braced, stoops } = this.labour;
+    const kneel = p.hold > 0 && p.role !== 'killer' && !stoops;
     // Nobody stands with both feet in line for long: now and then one of them finds a new place.
-    const turnOut = moving || kneel || this.fear > 0.3 ? 0 : 1;
+    const turnOut = moving || kneel || braced || this.fear > 0.3 ? 0 : 1;
     this.rest += dt * (this.killer ? 0.1 : 0.2);
     this.offX2 *= exp(-2.6 * dt);
     this.offZ2 *= exp(-2.6 * dt);
@@ -1200,8 +1209,8 @@ export class Motion {
       const lp = frac(this.cyc + (s ? 0.5 : 0));
       const settled = 0.2 * (hash(Math.floor(this.rest + s * 0.5) * 7.3 + this.seed * 50 + s * 3.1) - 0.5);
       // Where this foot belongs under a body standing still.
-      const nx = k * f.ankle[0] * g.wide * (lerp(1, 0.86, run) + 0.55 * this.swerve) * size;
-      const nz = (kneel ? (s ? -0.2 : 0.14) : stamp && !moving ? (s ? -0.06 : 0.27) : this.punch < 0.7 && !this.killer ? (s === this.fist ? -0.07 : 0.07 + (this.punch < 0.34 ? 0.95 * this.lunge : 0)) : this.toss < 0.6 && !this.killer ? (s ? -0.1 : 0.12) : turnOut * settled) * size;
+      const nx = k * f.ankle[0] * g.wide * (lerp(1, 0.86, run) + 0.55 * this.swerve + (braced && !moving ? 0.25 : 0)) * size;
+      const nz = (kneel ? (s ? -0.2 : 0.14) : braced && !moving ? (s ? -0.1 : 0.12) : stamp && !moving ? (s ? -0.06 : 0.27) : this.punch < 0.7 && !this.killer ? (s === this.fist ? -0.07 : 0.07 + (this.punch < 0.34 ? 0.95 * this.lunge : 0)) : this.toss < 0.6 && !this.killer ? (s ? -0.1 : 0.12) : turnOut * settled) * size;
       const thrown = s === this.catcher ? 1 : 0.25;
       const [hx, hz] = [cy * nx + sy * nz + this.offX2 * thrown, -sy * nx + cy * nz + this.offZ2 * thrown];
       const far = hypot(o.x - rx - hx, o.z - rz - hz);
@@ -1412,6 +1421,7 @@ export class Motion {
   private swerve = 0;
   private lead = 0;
   private prop = 0;
+  private under!: THREE.Object3D;
   private rush = 0;
   private aid = 0;
   private aidX = 0;
@@ -2463,7 +2473,8 @@ export class Motion {
       const nod = talk * max(0, sin(time * 3.1)) * 0.12;
       for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + 0.02 * talk);
       // Down to it with the knees, then up with it.
-      const stoop = step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
+      this.labour.jerk(this);
+      const stoop = this.labour.loose < 1 ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
       if (stoop > 0) {
         w[C.hy] -= 0.17 * stoop;
         w[C.hz] -= 0.07 * stoop;
@@ -2597,6 +2608,7 @@ export class Motion {
       }
       return 'aid';
     }
+    if (this.labour.now && this.labour.now.is !== 'friend') return this.labour.pose(this, p, this.under, this.killer, going, time, dt);
     if (p.hold > 0) {
       // On one knee, both hands busy.
       const pull = sin(time * 5.2);

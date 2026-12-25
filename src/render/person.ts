@@ -23,6 +23,8 @@ import { Hair } from './hair';
 import { GLASSES, LOCK, LOCKS } from './locks';
 import { Girth } from './girth';
 import { GunHold } from './musket';
+import { stuff as CORD } from './things';
+import { Cord } from './toil';
 import { makeThing } from './wears';
 import type { Thing } from '../wardrobe';
 
@@ -326,6 +328,8 @@ export class Person {
     this.face.dispose();
     this.mark?.dispose();
     this.mesh.skeleton.dispose();
+    this.cord?.mesh.geometry.dispose();
+    this.cord?.mesh.removeFromParent();
     this.stained?.geometry.dispose();
     (this.stained?.material as THREE.Material | undefined)?.dispose();
   }
@@ -397,12 +401,15 @@ export class Person {
         p = { ...p, x: den.x + (p.x - den.x) * k, z: den.z + (p.z - den.z) * k, vx: p.vx + ((p.x - den.x) * (k - a)) / dt, vz: p.vz + ((p.z - den.z) * (k - a)) / dt, pose: p.pose === Pose.stand && this.out < CREEP * 0.75 ? Pose.low : p.pose };
       }
     }
-    p = this.giveWay(p, mood, dt);
+    const { labour } = this.motion;
+    if (this.first || !mood.world) labour.forget(); else labour.see(mood.world, p, dt);
+    p = this.toWork(this.giveWay(p, mood, dt), dt);
     // A bridge is drawn as one smooth line through the steps of the rules.
     if (p.grounded && !(p.limp > 0)) this.lift = deckAt(p.x, p.z, p.y) - p.y;
     this.lifted = this.started ? clamp(this.lifted + (p.grounded ? dt : -dt) * 8, 0, 1) : 1;
     if (this.lift && this.lifted && !(p.limp > 0)) p = { ...p, y: p.y + this.lift * this.lifted };
     this.place(p, dt);
+    if (!this.first && mood.world) labour.carry(p, this.root, this.arrived, dt, Motion.ground);
     this.motion.update(p, this.root, mood, dt, time, this.first);
     this.root.position.y += this.motion.leap * this.size;
 
@@ -432,11 +439,17 @@ export class Person {
       this.snackAt.copy(this.own.snack).applyMatrix4(this.root.matrixWorld);
     } else {
       this.own?.hide();
-      this.lampOut = p.lantern && !this.killer && p.status === 'up' && p.carry < 0 && p.grip < 0 && !loose;
+      this.lampOut = p.lantern && !this.killer && p.status === 'up' && (p.carry < 0 || labour.lamp !== 'hand') && p.grip < 0 && !loose;
       this.pose(p, dt, time, loose);
       settle(this.root);
+      for (const s of [0, 1]) labour.felt(s, this.palm(s, WAY), dt);
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
-      this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5).applyMatrix4(this.root.matrixWorld);
+      if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
+      this.pull(mood, p);
+      this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
+      // One hand is at the lantern: the other has the load to itself.
+      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(this.hands[0]), Math.min(1, labour.away * 1.6));
+      this.overhead.applyMatrix4(this.root.matrixWorld);
     }
     this.near();
     this.hang(p, dt);
@@ -473,7 +486,29 @@ export class Person {
       const lack = clamp(BESIDE - near, 0, 0.35);
       const at = { x: p.x + dx * lack, y: p.y, z: p.z + dz * lack };
       if (!this.menaced(p, mood, dt) && lack && !pushOut(at, 0.28, 1.2) && Math.abs(floorHeight(at.x, at.z, p.y, 0.3) - p.y) < 0.3) [x, z] = [at.x - p.x, at.z - p.z];
-    } else {
+    } else if (this.motion.labour.now?.room && !this.killer && !this.first) {
+      // The rules let you work from two metres off, arms do not. So they are drawn where their hands reach it, if the way there is free.
+      const job = this.motion.labour.now;
+      this.tended = undefined;
+      this.stays = true;
+      const [dx, dz] = [job.x - p.x, job.z - p.z];
+      const near = Math.hypot(dx, dz) || 1;
+      let go = 0;
+      if (!this.menaced(p, mood, dt, 14)) {
+        const want = clamp(near - job.room * clamp(this.motion.long / 0.48, 0.8, 1.1), -0.25, 1.35);
+        let y = p.y;
+        for (let n = 1; n <= 4; n++) {
+          const at = { x: p.x + (dx / near) * want * (n / 4), y, z: p.z + (dz / near) * want * (n / 4) };
+          const floor = floorHeight(at.x, at.z, y, 0.3);
+          if (Math.abs(floor - y) > 0.3 || pushOut({ ...at, y: floor }, 0.24, 1.2)) break;
+          y = floor;
+          go = want * (n / 4);
+        }
+      }
+      [x, z] = [(dx / near) * go, (dz / near) * go];
+    } else if (this.stays && p.speed < 0.5 && p.status === 'up' && !(p.limp > 0) && !this.first && !this.menaced(p, mood, dt, 14)) [x, z] = [give.x, give.z];
+    else {
+      this.stays = false;
       // They stay there while the friend rises. After that only as long as the rules still have the two in one another.
       this.given += dt;
       const q = this.tended;
@@ -486,13 +521,30 @@ export class Person {
     }
     const [dx, dz] = [x - give.x, z - give.z];
     const far = Math.hypot(dx, dz);
-    if (!far) return give.x || give.z ? { ...p, x: p.x + give.x, z: p.z + give.z } : p;
-    const k = this.first || !this.started || far < 0.002 ? 1 : Math.min(1, ((p.limp > 0 || this.menace > 0 ? 3 : Math.min(1, 0.15 + 4 * far)) * dt) / far);
+    this.arrived = true;
+    if (!far && !give.x && !give.z) return p;
+    const k = this.first || !this.started || far < 0.002 ? 1 : Math.min(1, ((p.limp > 0 || this.menace > 0 ? 3 : this.motion.labour.now?.room ? Math.min(2.2, 0.3 + 5 * far) : Math.min(p.speed > 1 ? 2 : 1, 0.15 + 4 * far)) * dt) / far);
+    this.arrived = far * (1 - k) < 0.12;
     give.x += dx * k;
     give.z += dz * k;
     beside.set(p, give);
-    return { ...p, x: p.x + give.x, z: p.z + give.z, vx: p.vx + (dx * k) / dt, vz: p.vz + (dz * k) / dt };
+    // Level with the floor there, also on a hill.
+    const y = this.stays && p.grounded ? p.y + clamp(Motion.ground(p.x + give.x, p.z + give.z, p.y) - Motion.ground(p.x, p.z, p.y), -0.9, 0.9) : p.y;
+    return { ...p, x: p.x + give.x, y, z: p.z + give.z, vx: p.vx + (dx * k) / dt, vz: p.vz + (dz * k) / dt };
   }
+  /** Drawn beside where the rules have them, since they worked there. */
+  private stays = false;
+  /** They stand where they work. */
+  private arrived = true;
+  /** Turned to what their hands are on. */
+  private toWork(p: Player, dt: number): Player {
+    const { now } = this.motion.labour;
+    const to = now && !this.first ? angleBetween(p.yaw, Math.atan2(now.x - p.x, now.z - p.z)) : 0;
+    // Once done they stay as they stood, until they go.
+    if (now || this.first || p.speed > 0.4 || p.limp > 0) this.turned += angleBetween(this.turned, to) * (this.first ? 1 : ease(now ? 9 : 12, dt));
+    return Math.abs(this.turned) < 1e-3 ? p : { ...p, yaw: p.yaw + this.turned };
+  }
+  private turned = 0;
   private mending = false;
   /** Every number of the pose is one. A single one that is not would stay for good, and nobody would see this body again. */
   private whole(): boolean {
@@ -521,9 +573,9 @@ export class Person {
     });
   }
   /** A killer close by has his weapon up. Then they are drawn where the rules have them, so what looks like a hit is one. */
-  private menaced(p: Player, mood: Mood, dt: number): boolean {
+  private menaced(p: Player, mood: Mood, dt: number, far = 4.5): boolean {
     const k = mood.world?.players.find((q) => q.role === 'killer');
-    if (k && k.windup > 0 && Math.hypot(k.x - p.x, k.z - p.z) < 4.5) this.menace = 0.6;
+    if (k && k.windup > 0 && Math.hypot(k.x - p.x, k.z - p.z) < far) this.menace = 0.6;
     else this.menace = Math.max(0, this.menace - dt);
     return this.menace > 0;
   }
@@ -599,7 +651,7 @@ export class Person {
     thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
     if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
     // It lies where it lay until the hands are there.
-    const got = this.first ? 1 : step(0.15, 0.32, this.grab.age);
+    const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : step(0.15, 0.32, this.grab.age);
     if (got < 1) {
       thing.position.lerp(this.grab.at, 1 - got);
       thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
@@ -785,7 +837,7 @@ export class Person {
       if (this.wasFirst || !Number.isFinite(hand.x)) hand.copy(TO);
       else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : 42, dt));
       this.shoulder(s, hand);
-      if (s && this.lampOut && !loose) {
+      if (s && this.lampOut && !loose && m.labour.lamp === 'hand' && !m.labour.picks) {
         // A lantern is heavy: its arm hangs with a soft bend, also where it is longer than most.
         const long = LAMP_ARM * (this.along[ARM].long + this.along[FORE].long);
         const [flat, drop] = [Math.hypot(hand.x - SHOULDER.x, hand.z - SHOULDER.z), SHOULDER.y - hand.y];
@@ -1082,6 +1134,21 @@ export class Person {
     b.quaternion.copy(base).multiply(TMP_Q.setFromUnitVectors(this.along[bone].way, WAY));
   }
 
+  private cord?: Cord;
+  /** The motor is started with a cord. It is there while somebody has it in the hands. */
+  private pull(mood: Mood, p: Player): void {
+    const { labour } = this.motion;
+    const { cord, now } = labour;
+    if (!this.cord && cord <= 0) return;
+    const { parent } = this.mesh.parent!;
+    if (!this.cord) parent?.add((this.cord = new Cord(CORD)).mesh);
+    if (!this.cord) return;
+    this.cord.mesh.visible = cord > 0 && !!now && !!mood.world && p.hold > 0;
+    if (!this.cord.mesh.visible) return;
+    LINE.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5).applyMatrix4(this.root.matrixWorld);
+    this.cord.draw(now!, LINE.lerp(WAY.set(now!.x, now!.y, now!.z), 1 - cord), clamp(Math.abs(this.motion.pose[C.cw]) * 4, 0, 1));
+  }
+
   /** The lantern is a weight on a short string. */
   private hang(p: Player, dt: number): void {
     const { bob, bobWas, handAt } = this;
@@ -1113,6 +1180,12 @@ export class Person {
     }
     this.lean.copy(bob).sub(handAt);
     this.lampTurn.setFromUnitVectors(DOWN, WAY.copy(bob).sub(handAt).normalize()).multiply(TMP_Q.setFromAxisAngle(UP, p.yaw));
+    const { rests } = this.motion.labour;
+    if (rests > 0 && !this.first) {
+      // On the ground it stands, it does not swing.
+      this.lampTurn.slerp(TMP_Q, rests);
+      this.lean.multiplyScalar(1 - rests);
+    }
   }
 
   /** A body as a ghost, never seen, to get its shader ready. */
