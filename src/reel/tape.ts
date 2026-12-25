@@ -63,6 +63,11 @@ export class Tape {
     return this.overAt > 0;
   }
 
+  /** The last seconds are on it too: what is seen of a match when it is over. */
+  get whole(): boolean {
+    return this.over && this.last >= this.overAt + AFTER - 0.2;
+  }
+
   clear(): void {
     this.runs.length = 0;
     this.old = undefined;

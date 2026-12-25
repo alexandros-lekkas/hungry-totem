@@ -397,9 +397,8 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
   };
 }
 
-/** The whole film. `pause` lets the page breathe between pieces. */
-export async function cut(tape: Tape, list: Moment[], roles: Role[], tall: boolean, around: Around, pause: Pause): Promise<Piece[]> {
-  const pieces: Piece[] = [];
+/** The whole film. `pause` lets the page breathe between pieces. Each is in `pieces` as soon as it is cut. */
+export async function cut(tape: Tape, list: Moment[], roles: Role[], tall: boolean, around: Around, pause: Pause, pieces: Piece[] = [], each?: () => void): Promise<Piece[]> {
   for (const m of list) {
     try {
       const shots = [...tape.read(m.from - 0.3, m.to + 0.3)];
@@ -407,6 +406,7 @@ export async function cut(tape: Tape, list: Moment[], roles: Role[], tall: boole
       const piece = new Piece(m, shots, roles);
       await piece.film(tall, around, pause);
       pieces.push(piece);
+      each?.();
     } catch (e) { failed(`a scene, ${m.kind}`, e); }
   }
   return pieces;

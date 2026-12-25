@@ -291,6 +291,7 @@ export class ShowTime {
       if (!alive()) return;
       if (piece) this.films.set(n, piece);
     }
+    void this.door.ahead(alive);
   }
 
   /** Without a body only the words are there. */

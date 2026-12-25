@@ -43,9 +43,20 @@ export class Door {
     this.knob.hidden = true;
     const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, wait))]);
     if (turn !== this.turn || !code) return;
-    this.reel ??= Object.assign(new code.Reel(this.view, this.sound, this.tape), { voices: this.voices, may: (seat: number) => seat === this.tape.me || this.agrees(seat) });
-    const some = await this.reel.find().catch((e) => void failed('best moments', e));
-    if (turn === this.turn) this.knob.hidden = !some;
+    const some = await this.look();
+    if (turn !== this.turn) return;
+    this.knob.hidden = !some;
+    if (some) this.reel?.offered();
+  }
+  /** What there is to show in this match, looked for once. */
+  private looked?: Promise<boolean>;
+  private look(): Promise<boolean> {
+    return (this.looked ??= this.projector().then((reel) => reel?.find() ?? false).catch((e) => { failed('best moments', e); return false; }));
+  }
+  /** The show has cut its own scenes and goes on by itself: looked for now, the best moments are there with the results. */
+  async ahead(alive: () => boolean): Promise<void> {
+    for (let n = 0; n < 30 && !this.tape.whole; n++) await new Promise((done) => setTimeout(done, 200));
+    if (alive()) await this.look();
   }
 
   /** True while the reel has the screen. */
@@ -56,6 +67,7 @@ export class Door {
   close(): void {
     this.turn++;
     this.knob.hidden = true;
+    this.looked = undefined;
     this.reel?.forget();
   }
 }

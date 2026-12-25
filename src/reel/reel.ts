@@ -46,11 +46,17 @@ const button = (name: Parameters<typeof icon>[0], label: string, words = '') => 
   return b;
 };
 
+/** While the show runs there is time, and its pictures come first: a little work after each of them. A hidden page draws none. */
+const showing = () => document.body?.classList.contains('showing') ?? false;
+const drawn = () => new Promise<void>((done) => { requestAnimationFrame(() => done()); setTimeout(done, 60); });
+
 /** Lets the page breathe whenever a few milliseconds of work are done. */
-function slices(alive: () => boolean): () => Promise<void> {
+function slices(alive: () => boolean, easy = () => false): () => Promise<void> {
   let from = performance.now();
   return async () => {
-    if (performance.now() - from < 6) return;
+    const calm = easy();
+    if (performance.now() - from < (calm ? 3 : 6)) return;
+    if (calm) await drawn();
     await breathe();
     // Nobody waits for it any more: it stops right here, and is forgotten.
     if (!alive()) return new Promise(() => undefined);
@@ -60,6 +66,9 @@ function slices(alive: () => boolean): () => Promise<void> {
 
 /** The Clown keeps the face he had borrowed, as they all saw it. The sign over it says who he is. */
 const seen = (world: World): World => ({ ...world, players: world.players.map((p) => (p.role === 'killer' && masked(p) ? { ...p, role: 'survivor' as const, look: p.guise!, name: '', lantern: true, load: 1 } : p)) });
+
+/** A film while it is cut: it can be watched from its first scene on. */
+interface Film { pieces: Piece[]; some: Promise<unknown>; all: Promise<Piece[]>; planned: number; more: boolean }
 
 export class Reel {
   /** Milliseconds to look through the match, and to cut the film. */
@@ -140,7 +149,7 @@ export class Reel {
   /** Looks through the match, a few milliseconds at a time. True when there is something to show. */
   async find(): Promise<boolean> {
     const start = performance.now();
-    const track = await Track.from(this.tape, this.slices());
+    const track = this.tape.laid() ?? await Track.from(this.tape, this.slices());
     this.took[0] = performance.now() - start;
     this.bots = track.people.map((p) => p.bot);
     const all = await calmly(track, this.slices());
@@ -150,23 +159,38 @@ export class Reel {
     if (quality.now.pixels < 1) for (const k of ['all', 'mine'] as const) while (this.found[k].length > 3) this.found[k].splice(this.found[k].indexOf([...this.found[k]].sort((a, b) => a.score - b.score)[0]), 1);
     this.cuts.clear();
     if (this.found.all.length < 2) return false;
-    const film = await this.edit('all', innerHeight > innerWidth);
+    const film = this.edit('all', innerHeight > innerWidth);
+    await film.some;
     this.took[1] = performance.now() - start - this.took[0];
-    void this.clips?.hear(film);
-    return film.length > 0;
+    return film.pieces.length > 0;
   }
-  /** Cutting takes about a second, so it is done while the results are read. */
-  private edit(kind: Whose, tall: boolean): Promise<Piece[]> {
+  /** They can watch it from now on: the sound of the files is made meanwhile. */
+  offered(): void {
+    void this.edit('all', innerHeight > innerWidth).all.then((film) => this.clips?.hear(film));
+  }
+  /** Cutting takes seconds on a busy machine, so nobody waits for more than the first scene. The others come while it is watched. */
+  private edit(kind: Whose, tall: boolean): Film {
     const key = `${kind} ${tall}`;
     let ready = this.cuts.get(key);
-    if (!ready) this.cuts.set(key, (ready = cut(this.tape, this.found[kind], this.roles, tall, around(this.view.touchables.solid), this.slices())));
+    if (!ready) {
+      const pieces: Piece[] = [];
+      const film: Film = (ready = { pieces, planned: this.found[kind].length, more: true, some: Promise.resolve(), all: Promise.resolve(pieces) });
+      film.some = new Promise<void>((done) => {
+        film.all = cut(this.tape, this.found[kind], this.roles, tall, around(this.view.touchables.solid), this.slices(), pieces, done).finally(() => { film.more = false; done(); });
+      });
+      this.cuts.set(key, film);
+    }
     return ready;
   }
-  private cuts = new Map<string, Promise<Piece[]>>();
+  private cuts = new Map<string, Film>();
+  /** The one on the screen. */
+  private film?: Film;
+  /** Its last scene so far is over. */
+  private ended = false;
   private life = 0;
   private slices(): () => Promise<void> {
     const { life } = this;
-    return slices(() => life === this.life);
+    return slices(() => life === this.life, showing);
   }
 
   /** The next match begins, or everybody goes home: nothing of the old film stays, and whatever is still being cut stops. */
@@ -177,6 +201,8 @@ export class Reel {
     this.files.clear();
     this.life++;
     this.cuts.clear();
+    this.film = undefined;
+    this.ended = false;
     this.found = { all: [], mine: [] };
     this.roles = [];
     this.sheet.width = this.sheet.height = 1;
@@ -193,8 +219,11 @@ export class Reel {
     this.files.clear();
     this.kind = kind;
     const tall = size ? size[1] > size[0] : innerHeight > innerWidth;
-    const [pieces] = await Promise.all([this.edit(kind, tall), signsReady()]);
+    const film = this.edit(kind, tall);
+    await Promise.all([film.some, signsReady()]);
+    const { pieces } = film;
     if (turn !== this.turn || !pieces.length) return false;
+    this.film = film;
     this.pieces = pieces;
     this.box.hidden = false;
     this.view.reeling(true);
@@ -203,7 +232,7 @@ export class Reel {
     this.whose.hidden = this.found.mine.length < 2;
     this.whose.innerHTML = icon(kind === 'all' ? 'body' : 'people') + (kind === 'all' ? 'You' : 'All');
     this.whose.setAttribute('aria-label', (this.whose.title = kind === 'all' ? 'Only you' : 'Everybody'));
-    this.bar.replaceChildren(...pieces.map(() => document.createElement('i')));
+    this.bar.replaceChildren(...Array.from({ length: film.more ? film.planned : pieces.length }, () => document.createElement('i')));
     this.at = -1;
     this.card = -1;
     this.last = 0;
@@ -245,6 +274,7 @@ export class Reel {
     if (!piece) return false;
     this.at++;
     this.u = 0;
+    this.ended = false;
     this.open(piece);
     this.talk?.begin(piece);
     this.say();
@@ -327,6 +357,10 @@ export class Reel {
     if (this.rests) {
       // It stands still until the file is on its way.
       this.talk?.pause();
+    } else if (this.ended) {
+      // The next one is still being cut. This one stands, without a sound, until it is there.
+      if (this.next()) piece = this.pieces[this.at];
+      else if (!this.film?.more) [this.ended, this.card] = [false, 0];
     } else if (this.card < 0) {
       // Slower rather than with too few pictures.
       this.u += this.saving ? Math.min(dt, 1 / 14) : dt;
@@ -337,17 +371,18 @@ export class Reel {
           this.u = piece.long;
           this.saved(true);
         } else if (this.next()) piece = this.pieces[this.at];
+        else if (this.film?.more) [this.ended, this.u] = [true, piece.long];
         else this.card = 0;
       }
     } else this.card += dt;
-    const over = this.card >= 0 || this.rests;
+    const over = this.card >= 0 || this.rests || this.ended;
     const t = piece.time(this.u);
     // Behind the last card everything still breathes.
     const passed = over ? dt * 0.25 : Math.max(0.0005, this.u ? t - old : 0.016);
     const look = this.picture(piece, t, passed, dt, now);
     this.paint(piece, t, look);
     if (!over) this.clips?.seen(piece, this.u, look);
-    if (this.card < 0 && !this.rests) this.talk?.at(piece, this.u);
+    if (this.card < 0 && !this.rests && !this.ended) this.talk?.at(piece, this.u);
     this.tell();
     if (this.card > LAST_CARD) this.finish();
     return true;
@@ -382,7 +417,7 @@ export class Reel {
     else endCard(c, card / LAST_CARD);
     if (this.saving) this.share.style.setProperty('--done', String(Math.min(1, u / piece.long)));
     // One less when a scene had to go.
-    while (this.bar.childElementCount > this.pieces.length) this.bar.lastElementChild!.remove();
+    while (!this.film?.more && this.bar.childElementCount > this.pieces.length) this.bar.lastElementChild!.remove();
     for (const [i, mark] of [...this.bar.children].entries()) (mark as HTMLElement).style.setProperty('--at', String(i < this.at || card >= 0 ? 1 : i > this.at ? 0 : Math.min(1, u / piece.long)));
   }
   /** The names over the heads. `sent`: as they stand in a file. */
