@@ -1,5 +1,6 @@
 /** A running match, as seen by one browser. */
 import { Bots, turnTo } from '../sim/bots';
+import type { Duel } from '../sim/duel';
 import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
@@ -124,6 +125,8 @@ const FRAMES_KEPT = 64;
 /** Without keys for this long a body stops where it is, and after a while a bot takes over until they are back. */
 const STILL_AFTER = 12;
 const BOT_AFTER = 8 / TICK;
+/** In a duel nobody looks after a body. Without keys for this long everything stands still. */
+const ALONE_AFTER = 2.5 / TICK;
 /** A guest sees the others a little late. A blow counts where he saw them, but no longer ago than this many ticks: a third of a second. */
 const LATE_MOST = 20;
 /** He names the news his picture has got to, and is on his way to the next one, so it is a little newer than that. The reach of a blow was tried out with this number. */
@@ -159,9 +162,9 @@ export class HostSession implements Session {
 
   /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
   constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: TwistName) {
+    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: TwistName, duel?: Duel) {
     if (match) this.match = match;
-    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist);
+    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist, false, duel);
     this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);
     this.game.musket.late.clear();
     this.world = structuredClone(this.game.world);
@@ -193,12 +196,13 @@ export class HostSession implements Session {
 
   private connect(peer: string, seat: number): void {
     // No credit to begin with: asking for the place again and again would be a way to run faster.
-    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: 0, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
+    // Somebody is there in a duel once their first keys are.
+    this.remotes.set(peer, { seat, queue: [], last: 0, quiet: this.game.world.duel ? ALONE_AFTER + 1 : 0, credit: 0, paid: performance.now(), spare: 0, owed: 0, sent: new Map(), got: 0, n: 0, unheard: [], events: 0 });
   }
 
   /** Someone who came late takes over from a bot. The killer stays as it is: that would be no surprise to anyone. */
   freeSeat(kept: Set<number>, left?: Set<number>): number {
-    if (this.game.world.phase === 'over') return -1;
+    if (this.game.world.phase === 'over' || this.game.world.duel) return -1;
     if (this.night) return -1;
     const free = this.game.world.players.filter((p) => p.bot && p.status === 'up' && (p.role !== 'killer' || left?.has(p.id)) && !kept.has(p.id));
     return free.length ? free[random() % free.length].id : -1;
@@ -226,6 +230,22 @@ export class HostSession implements Session {
   /** Nobody and nothing moves: somebody who runs the match has just come, and the others are not back yet. */
   paused = false;
 
+  /** A round of a duel is on, and the other one is not there. */
+  get lonely(): boolean {
+    const { duel, phase } = this.game.world;
+    return !!duel && phase !== 'over' && ![...this.remotes.values()].some((r) => r.quiet <= ALONE_AFTER);
+  }
+  /** On it goes. What was pressed while everything stood still counts for nothing. */
+  goAhead(): void {
+    for (const r of this.remotes.values()) {
+      r.last = r.queue.at(-1)?.[0] ?? r.last;
+      r.queue.length = r.quiet = r.credit = r.owed = r.spare = 0;
+      r.paid = performance.now();
+    }
+    this.missed = 0;
+    this.paused = false;
+  }
+
   /** Whose bodies are only being looked after. */
   get away(): number[] {
     return [...this.bots.minded.keys()];
@@ -233,7 +253,7 @@ export class HostSession implements Session {
 
   /** Their body stays theirs. A computer player looks after it (minder.ts). */
   mind(seat: number): void {
-    if (this.ended || !this.game.world.players[seat]) return;
+    if (this.ended || !this.game.world.players[seat] || this.game.world.duel) return;
     this.game.leave(seat);
     this.game.musket.late.delete(seat);
     if (!this.bots.minded.has(seat)) this.bots.minded.set(seat, this.game.world.time);
@@ -246,7 +266,7 @@ export class HostSession implements Session {
 
   /** Whether I may end it for everybody: whoever plays the killer would win that way, and with the engine running there is an ending already. */
   get mayCallOff(): boolean {
-    return !this.night && this.game.world.phase !== 'over' && this.game.world.engine < 1 && this.game.world.players[this.me]?.role !== 'killer';
+    return !this.night && !this.game.world.duel && this.game.world.phase !== 'over' && this.game.world.engine < 1 && this.game.world.players[this.me]?.role !== 'killer';
   }
   /** Other people are in it. */
   get crowd(): boolean {
@@ -314,6 +334,7 @@ export class HostSession implements Session {
     this.missed = passed > STOOD ? Math.min(MISSED_MOST, this.missed + passed - 1) : this.ticked - this.stood > CATCH_UP ? 0 : Math.max(0, this.missed - Math.max(0, 1 - passed));
     this.before = game.world.players.map(({ x, y, z }) => ({ x, y, z }));
     this.turns = game.world.players.map((p) => p.yaw);
+    if (this.lonely) this.paused = true;
     if (this.paused && this.game.calledOff < 0) {
       if (++this.ticks % SNAP_EVERY === 0) this.broadcast();
       return;
@@ -336,6 +357,9 @@ export class HostSession implements Session {
     }
     for (const remote of this.remotes.values()) this.drive(remote);
     game.step();
+    // The other page sees only the world, so how a round went goes into it.
+    const { run, world: { duel } } = game;
+    if (run && duel && duel.runs.length === duel.round) game.world.duel = { ...duel, runs: [...duel.runs, run] };
     this.night?.tick();
     this.ticks++;
     this.past.push(game.world.players.map(({ x, y, z }) => ({ x, y, z })));

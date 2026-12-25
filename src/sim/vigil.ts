@@ -6,6 +6,7 @@ import { lookOut, spotFor } from './arrive';
 import { IN_BOAT, ON_GROUND, isPart, type Player, type World } from './game';
 import { BOAT, PLACES, clamp, clearLine, dist, type Vec2 } from './island';
 import { cos, sin } from './exact';
+import { DUEL_VIGIL, awayFrom, findPart, PART_NEAR } from './duel';
 import { absent, hears } from './prowl';
 
 /** Time by the boat costs in full this close to it, and nothing from there on. */
@@ -31,6 +32,7 @@ const TRAIL = 15;
 const LAST = 0.3;
 /** So much he has again when it has taken him: every time the same, so that he can learn it. */
 const LEFT = 5;
+const USUAL = { purse: PURSE, warning: WARNING, left: LEFT };
 /** After the warning the ground still waits for the end of a blow, and for as long as he hunts or holds somebody. */
 const AFTER = 1.2;
 /** Out of sight, or turned the wrong way, for this long: still the same chase. */
@@ -40,12 +42,19 @@ const BREATH = 1.5;
 
 /** Where everybody has to come, so that he need only wait: how near costs in full, from where on nothing, and where the sign goes out. */
 interface Post { at: Vec2; close: number; clear: number; enough: number; kind: string }
+const BY_BOAT = (): Post => ({ at: BOAT, close: CLOSE, clear: CLEAR, enough: ENOUGH, kind: 'boat' });
 /**
  * The boat. And the last part, while it lies somewhere under the red moon: from then on his map shows it as well (hud-map.ts), so
  * the sign tells him nothing. Closer than at the boat, for it may lie on anybody's way.
  */
-export function postOf(w: Pick<World, 'items' | 'bloodMoon'>, k: Vec2): Post {
-  const boat: Post = { at: BOAT, close: CLOSE, clear: CLEAR, enough: ENOUGH, kind: 'boat' };
+export function postOf(w: Pick<World, 'items' | 'bloodMoon' | 'duel'>, k: Vec2): Post {
+  const boat = BY_BOAT();
+  if (w.duel) {
+    // There it is the only one, from the beginning. Whether he knows of it `Vigil` asks first; the sign that hangs says he does.
+    const one = w.items.find(isPart);
+    return one?.holder === ON_GROUND && dist(k, one) * PART_NEAR < dist(k, BOAT)
+      ? { at: one, close: CLOSE / PART_NEAR, clear: CLEAR / PART_NEAR, enough: ENOUGH / PART_NEAR, kind: one.kind } : boat;
+  }
   const loose = w.bloodMoon ? w.items.filter((i) => isPart(i) && i.holder !== IN_BOAT) : [];
   const [part] = loose;
   if (loose.length !== 1 || part.holder !== ON_GROUND || part.lost > 0 || dist(k, BOAT) < CLEAR) return boat;
@@ -61,12 +70,16 @@ export class Vigil {
   private struck = 0;
   private seen = new Map<number, number>();
   private chased = -LOST;
+  /** In a duel: where he knows the part to lie. */
+  found: Vec2 | undefined = undefined;
 
   /** True: now. */
   step(w: World, k: Player, sinceHit: number, dt: number): boolean {
     if (w.killerWait > 0 || k.status !== 'up' || k.under > 0) return false;
-    // The last stand, with the engine running, is everybody's.
-    if (w.engine > 0 || w.sailing > 0) { k.bored = 0; return false; }
+    const { purse, warning, left } = w.duel ? DUEL_VIGIL : USUAL;
+    if (w.duel) this.left = Math.min(this.left, purse);
+    // The last stand, with the engine running, is everybody's. In a duel nobody could draw him away, so there only once the boat casts off.
+    if ((!w.duel && w.engine > 0) || w.sailing > 0) { k.bored = 0; return false; }
     // Only whom he could know about: it must not tell him that somebody is near.
     const noticed = w.players.filter((p) => p !== k && p.status === 'up' && p.hiding < 0 && !absent(w, p) && (hears(w, k, p) || (dist(p, k) < 35 && clearLine(k, p))));
     for (const p of noticed) this.seen.set(p.id, w.time);
@@ -75,14 +88,15 @@ export class Vigil {
     // The clock is also turned back to 20 when nothing happens for long (game.ts): that is no blow.
     const blow = sinceHit < 1 && sinceHit < this.struck;
     this.struck = sinceHit;
-    const post = postOf(w, k);
+    if (w.duel) this.found = findPart(w, k, this.found);
+    const post = w.duel && !this.found ? BY_BOAT() : postOf(w, k);
     const far = dist(k, post.at);
     const near = clamp((post.clear - far) / (post.clear - post.close), 0, 1);
     if (near <= 0) {
       // First what the warning took, then the rest. Out for a moment and back again, the sign goes on where it was.
       const back = (noticed.length ? HUNTS : STROLLS) * dt + (blow ? BLOOD : 0) - this.warned;
       this.warned = Math.max(0, -back);
-      this.left = Math.min(PURSE, this.left + Math.max(0, back));
+      this.left = Math.min(purse, this.left + Math.max(0, back));
       this.trail = chasing ? TRAIL : 0;
       k.bored = 0;
       return false;
@@ -91,14 +105,14 @@ export class Vigil {
     this.left = Math.max(0, this.left - near * dt * (this.trail > 0 ? FREE : whole(w) ? LAST : 1));
     if (this.left > 0 || far > post.enough) { k.bored = 0; return false; }
     const hunting = w.time - this.chased < BREATH || k.grip >= 0;
-    if (hunting && this.warned > WARNING + PATIENT) [this.hunts, this.warned] = [true, WARNING - AGAIN];
+    if (hunting && this.warned > warning + PATIENT) [this.hunts, this.warned] = [true, warning - AGAIN];
     this.hunts &&= hunting;
     if (this.hunts) { k.bored = 0; return false; }
     this.warned += dt;
-    k.bored = clamp(this.warned / WARNING, 0.05, 1);
-    if (this.warned < WARNING || hunting || k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || sinceHit < AFTER) return false;
+    k.bored = clamp(this.warned / warning, 0.05, 1);
+    if (this.warned < warning || hunting || k.windup > 0 || k.stun > 0 || k.limp > 0 || k.snared > 0 || sinceHit < AFTER) return false;
     this.warned = 0;
-    this.left = LEFT;
+    this.left = left;
     return true;
   }
 }
@@ -119,13 +133,14 @@ function runs(k: Player, p: Player): boolean {
  * Near somebody who is far from the boat, or from the part he sat by: in earshot, in nobody's sight and beside nobody who is down. Whoever hides is not given away.
  * With nobody out there it is some place at the other end of the island, and they have the boat to themselves for a while.
  */
-export function comeUp(w: World, k: Player, rng: () => number): { x: number; y: number; z: number; yaw: number } | undefined {
+export function comeUp(w: World, k: Player, rng: () => number, found?: Vec2): { x: number; y: number; z: number; yaw: number } | undefined {
   const others = w.players.filter((p) => p !== k && (p.status === 'up' || p.status === 'down'));
   const { at: post, clear } = postOf(w, k);
   const away = (p: Player) => Math.min(90, dist(p, post));
-  const out = others.filter((p) => p.status === 'up' && p.hiding < 0 && away(p) > clear);
+  // In a duel he comes up far from everything there is to wait by.
+  const out = w.duel ? [] : others.filter((p) => p.status === 'up' && p.hiding < 0 && away(p) > clear);
   const furthest = Math.max(...out.map(away));
-  const far = out.length ? out.filter((p) => away(p) === furthest) : [...PLACES].sort((a, b) => dist(b, post) - dist(a, post)).slice(0, 3);
+  const far = out.length ? out.filter((p) => away(p) === furthest) : [...PLACES].sort((a, b) => (w.duel ? awayFrom(b, found) - awayFrom(a, found) : dist(b, post) - dist(a, post))).slice(0, 3);
   const goal = far[Math.floor(rng() * far.length)];
   let best: { x: number; y: number; z: number } | undefined;
   let least = Infinity;

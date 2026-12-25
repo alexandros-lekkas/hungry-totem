@@ -15,6 +15,8 @@ import { BUILD } from './newpage';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
 import { fits, isHonest, isIsland, type Info } from './wire';
+import { isDuel } from './shapes';
+import { DUEL_SIZE, duelOf, hunts, nextRound, type Duel } from '../sim/duel';
 import { engine, physicsHere } from '../sim/physics';
 import type { Shared } from './wire';
 import { stands } from '../sim/island';
@@ -108,6 +110,9 @@ interface Pack {
   over?: boolean;
   /** Who was let down in the match that is over. */
   owed?: string[];
+  /** The duel that is on, and its island. */
+  duel?: Duel;
+  ground?: number;
   /** And by whom. */
   grudges?: Wrong[];
 }
@@ -128,6 +133,8 @@ export interface LobbyEvents {
   raise?(world: Shared, me: number): Promise<unknown>;
   /** `who` in the list of members did something, `seat` in the match that is over. */
   emote?(who: number, seat: number, emote: number): void;
+  /** The duel is off, because this one has gone. Back to the room. */
+  off?(who: string): void;
   closed(reason: string): void;
   /** No relay answers, so nobody can find anybody yet. Or one does again. */
   cut?(off: boolean): void;
@@ -183,6 +190,14 @@ const HOLD = 60000;
 const READ_MOST = 60000;
 /** But only of somebody who was here this long. Looking in under one name after the other must not fill the room. */
 const SETTLED = 10000;
+/** A duel stands still for so long at most while one of the two is away. */
+const DUEL_WAIT = 60000;
+/** Whoever is back finds their feet first. */
+const DUEL_READY = 3000;
+/** Between the two rounds: to see how the first went. */
+const DUEL_REST = 9000;
+/** The film of the boat that leaves comes before the board (finale.ts), and takes this much longer. */
+const DUEL_FILM = 4000;
 const WHY = {
   lost: 'Could not reach that room. Check the code, or both reload the page.',
   blocked: 'Your networks do not let you connect. Try the same Wi-Fi, or one phone\'s hotspot.',
@@ -506,9 +521,11 @@ export class Lobby {
     if (message.t === 'bye') {
       const guest = this.guests.get(peer);
       if (!guest) return;
+      const foe = !!this.duel && this.places.has(guest.key);
       this.lose(peer);
       if (this.places.has(guest.key)) this.left.add(guest.key);
-      return this.free(guest.key);
+      this.free(guest.key);
+      return foe ? this.callOff(guest.member.name) : undefined;
     }
     // Whoever says so is with somebody else. When that was the last one here, it is worth a look.
     if (message.t === 'newer' && typeof message.dice === 'number') {
@@ -710,14 +727,14 @@ export class Lobby {
     const members = [this.self, ...[...this.guests.values()].map((g) => g.member)];
     const playing = !!this.host || this.reading;
     this.away = this.host?.away ?? [];
-    this.awaited = this.host?.paused ? [...this.missing.values()].join(', ') : '';
+    this.awaited = !this.host?.paused ? '' : this.duel ? this.foe : [...this.missing.values()].join(', ');
     const who: [string, number][] = [['', this.host?.me ?? -1], ...[...this.guests].map(([peer, { key }]): [string, number] => [peer, this.places.get(key) ?? -1])];
     this.who = members.map((m, i) => ({ ...m, peer: who[i][0], seat: who[i][1] }));
     this.faces = playing ? [] : this.rounds.faces(this.keys);
     if (!only) this.on.members(members, playing);
     const isle = !playing && this.plan ? this.ahead(this.plan) : undefined;
     if (isle && !only) this.on.ahead?.(...isle);
-    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...(this.awaited && { pause: this.awaited }), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }), ...(isPlain(this.rules) ? {} : { rules: this.rules }) });
+    for (const peer of only ? [only] : this.guests.keys()) this.tell(peer, { t: 'lobby', members, playing, who: (only && this.reading) || (!this.running && !this.places.has(this.guests.get(peer)!.key)) ? who.map(([p]) => [p, -1]) : who, you: who.findIndex(([p]) => p === peer), away: this.away, term: this.term, ...this.stop(peer), ...(isle && { isle }), ...(this.faces.some(Boolean) && { faces: this.faces }), ...(isPlain(this.rules) ? {} : { rules: this.rules }) });
     if (!only) for (const peer of this.sitting) this.tell(peer, { t: 'lobby', members: [], playing: !!this.host && this.host.world.phase !== 'over', term: this.term });
   }
 
@@ -729,6 +746,11 @@ export class Lobby {
   awaited = '';
   /** Whoever left the match and sits in the menu: they hear whether it still runs. */
   private sitting = new Set<string>();
+  /** What one of them is told about a match that stands still. In a duel, whoever it waits for must not stand still too, or their keys would never come. */
+  private stop(peer: string): { pause?: string } {
+    const pause = !this.duel || !this.places.has(this.guests.get(peer)?.key ?? '') ? this.awaited : this.awaited && this.ready ? this.self.name : '';
+    return pause ? { pause } : {};
+  }
   /** After a reload of the host: who has not come back yet, by key. */
   private missing = new Map<string, string>();
   /** Keys of those the host sent away, and of all who were ever let in. */
@@ -744,10 +766,12 @@ export class Lobby {
     if (!this.hosting || !guest) return;
     this.barred.add(guest.key);
     this.shut = true;
+    this.tell(peer, { t: 'full' });
+    const foe = !!this.duel && this.places.has(guest.key);
     this.places.delete(guest.key);
     this.late.delete(guest.key);
-    this.tell(peer, { t: 'full' });
     this.lose(peer);
+    if (foe) this.callOff(guest.member.name);
   }
   private total = 5;
   private keeper = 0;
@@ -783,7 +807,8 @@ export class Lobby {
   /** The same in the waiting room too: then it is only the room. */
   private packed(): string {
     const { host } = this;
-    const over = !host || host.world.phase === 'over';
+    // Whoever leaves a duel takes it along: the other one gets the room, and not where everything lies.
+    const over = !host || host.world.phase === 'over' || (this.leaving && !!this.duel);
     this.reckon();
     const game = over ? undefined : host!.save();
     const pack: Pack = {
@@ -792,7 +817,7 @@ export class Lobby {
       left: [...this.left, ...(this.leaving ? [this.key] : [])],
       held: [...(this.leaving ? [] : [this.key]), ...this.expected],
       ...(game && { match: { id: host!.match, game } }),
-      term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown, grudges: this.wrongs }), ...(this.shut && { barred: [...this.barred], shut: true }),
+      term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown, grudges: this.wrongs }), ...(this.duel && !this.leaving && { duel: this.score, ground: this.ground }), ...(this.shut && { barred: [...this.barred], shut: true }),
     };
     return JSON.stringify(pack);
   }
@@ -814,7 +839,10 @@ export class Lobby {
       this.shelve(`rounds ${this.code}`, this.rounds.saved);
       this.shelve(`deck ${this.code}`, this.deck.saved);
       if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
-      if (pack.match) this.had(pack.match.id);
+      const { duel } = pack;
+      this.duel = isDuel(duel) && isIsland(pack.ground, DUEL_SIZE) && this.key !== this.foeKey() ? duel : undefined;
+      this.ground = this.duel ? pack.ground! : 0;
+      if (pack.match && !this.duel) this.had(pack.match.id);
       this.learnt = new Map((pack.learnt ?? []).map(([key, m]) => { const { fresh, quiet } = cleanMember(m); return [key, { fresh, quiet }]; }));
       this.total = Math.max(1, Math.min(MAX_PLAYERS, Math.trunc(pack.total) || 5));
       this.missing = new Map(pack.here.filter(([key]) => key !== this.key).map(([key, name]) => [key, cleanMember({ name }).name]));
@@ -827,6 +855,8 @@ export class Lobby {
       this.owes = pack.owed ?? [];
       this.begrudged = cleanWrongs(pack.grudges);
       this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
+      // Between its two rounds the duel goes on as soon as the other one is here.
+      if (pack.over && this.duel) this.attend();
       // The room goes on, and the next match keeps to whose turn it is.
       if (pack.over) return this.missing.clear(), false;
       if (pack.match) this.run(loadGame(pack.match.game, chance, isHonest), this.places.get(this.key) ?? 0, pack.match.id, true);
@@ -834,6 +864,7 @@ export class Lobby {
       if (pack.match) return true;
     } catch (error) {
       console.warn('The match before could not be opened.', error);
+      this.dropDuel();
       this.host = undefined;
       // Better a match guessed from what I saw than a picture that stands still.
       if (seen && !seen.world.lesson && seen.world.phase !== 'over') {
@@ -852,6 +883,7 @@ export class Lobby {
 
   /** Runs a match that somebody ran before. */
   private run(game: Game, me: number, match: number, wait: boolean): void {
+    if (!game.world.duel !== !this.duel) throw new Error('half a duel');
     this.host?.end();
     const host: HostSession = (this.host = new HostSession(game, new Map(), me, 0, (peer, bytes) => this.link.toss(peer, bytes), undefined, (info) => this.spread(host, info), chance, undefined, match));
     this.temper(host);
@@ -861,14 +893,15 @@ export class Lobby {
     host.paused = wait && this.missing.size > 0;
     this.tookOver = true;
     this.readBy.clear();
-    if (host.paused) setTimeout(() => this.goOn(host), GATHER);
+    if (this.duel) this.attend();
+    else if (host.paused) setTimeout(() => this.goOn(host), GATHER);
     this.announce();
     this.on.start(host);
     this.keepUp();
   }
 
   private goOn(host = this.host): void {
-    if (!host?.paused || host !== this.host) return;
+    if (!host?.paused || host !== this.host || this.duel) return;
     this.missing.clear();
     host.paused = false;
     this.announce();
@@ -990,7 +1023,7 @@ export class Lobby {
   /** Every now and then while the host is away for good. My share goes to whoever is next, by the host's own last list. */
   private succeed(since: number): void {
     clearTimeout(this.successor);
-    if (this.closed || this.hosting || this.hostPeer || !(this.playing || this.sawEnd || this.promised)) return;
+    if (this.closed || this.hosting || this.hostPeer || !(this.playing || this.sawEnd || this.promised) || this.dueling) return;
     // lostHost would begin the whole order again.
     if (this.playing) clearTimeout(this.timer);
     const passed = Math.floor((performance.now() - since) / HEIR_TIME);
@@ -1041,10 +1074,12 @@ export class Lobby {
   private become(pack: string, more: number): void {
     try {
       const all = JSON.parse(pack) as Pack;
+      // A duel cannot change hands: one of the two is gone.
+      if (more && (all.duel || this.dueling)) pack = JSON.stringify(Object.assign(all, { match: undefined, duel: undefined, over: true }));
       // It may have been sealed a moment before the end. I have seen that there was one.
       if (more && this.sawEnd) pack = JSON.stringify(Object.assign(all, { match: undefined, over: true }));
       setRoomSecret(all.room);
-      this.reading = more > 0 && !!all.over;
+      this.reading = more > 0 && !!all.over && !this.dueling;
     } catch {
       return;
     }
@@ -1053,6 +1088,7 @@ export class Lobby {
     clearTimeout(this.seeker);
     clearTimeout(this.watcher);
     const seen = this.guest;
+    const gone = more && this.dueling ? this.rivalName : undefined;
     this.hosting = true;
     this.looking = false;
     this.awaited = '';
@@ -1067,7 +1103,8 @@ export class Lobby {
     if (this.near.size && this.link.lead) this.link.lead();
     else this.call();
     this.on.moved?.(true);
-    this.revive(pack, seen);
+    if (gone !== undefined) this.on.off?.(gone);
+    this.revive(pack, gone === undefined ? seen : undefined);
     this.term += more;
     // A phone may close this page without a word. Its browser has to know by then that the room is mine.
     if (this.reading) this.keepUp();
@@ -1084,6 +1121,7 @@ export class Lobby {
     const pack = this.packed();
     this.wish = undefined;
     this.reading = false;
+    clearTimeout(this.attending);
     this.guests.clear();
     this.limits.clear();
     clearTimeout(this.keeper);
@@ -1337,6 +1375,7 @@ export class Lobby {
     }
     clearTimeout(this.begin);
     this.missing.clear();
+    this.dropDuel();
     this.total = totalSeats;
     const keys = [this.key, ...this.places.keys()];
     this.places.set(this.key, 0);
@@ -1376,6 +1415,130 @@ export class Lobby {
     this.keepUp();
   }
 
+  // --- The duel: two people, two rounds, sides swapped (docs/hill-climb/duel.md) ---
+
+  /** The one that is on, with the rounds that are over. Only whoever hosts has it here; the friend sees it in the world. */
+  duel?: Duel;
+  /** The island of both rounds. */
+  private ground = 0;
+  private attending = 0;
+  /** Since when something is waited for, and since when the other one is back. */
+  private stopped = 0;
+  private ready = 0;
+
+  /** Exactly two are here, and nobody is in the middle of anything. */
+  get mayDuel(): boolean {
+    return this.hosting && !this.closed && this.guests.size === 1 && !this.running && !this.between;
+  }
+  /** One round is over, and the other will begin by itself. */
+  get between(): boolean { return !!this.score && this.score.runs.length < 2; }
+  /** The island `challenge` will ask for. */
+  get arena(): [map: number, size: number] { return [this.isle % LOCKED, DUEL_SIZE]; }
+  /** A new duel. Whoever began as the hunter begins as the other one next time. */
+  challenge(): void {
+    if (!this.mayDuel) return;
+    const name = `duel ${this.code}`;
+    const before = kept(name);
+    const duel = duelOf(before === '0' ? 1 : before === '1' ? 0 : chance() < 0.5 ? 0 : 1);
+    this.shelve(name, String(duel.hunter));
+    [this.ground] = this.arena;
+    this.isle = this.islandNext(this.ground);
+    this.places = new Map([[this.key, 0], [[...this.guests.values()][0].key, 1]]);
+    this.fight(duel);
+  }
+  /** One round. It counts for no turns, no special nights and nobody's first matches. */
+  private fight(duel: Duel): void {
+    clearTimeout(this.begin);
+    this.late.clear();
+    this.left.clear();
+    this.missing.clear();
+    this.owes = [];
+    this.begrudged = [];
+    this.reading = false;
+    this.wish = undefined;
+    this.duel = duel;
+    const foe = [...this.guests].find(([, g]) => g.key === this.foeKey());
+    if (!foe) return this.callOff(this.foe);
+    const seats = [this.self, foe[1].member].map(({ name, look }, i): Seat => ({ name, look, bot: false, wants: i === hunts(duel) ? 'killer' : 'survivor' }));
+    const [seed] = crypto.getRandomValues(new Uint32Array(1));
+    this.host?.end();
+    const host: HostSession = (this.host = new HostSession(seats, new Map([[foe[0], 1]]), 0, seed, (peer, bytes) => this.link.toss(peer, bytes), this.ground, (info) => this.spread(host, info), chance, DUEL_SIZE, undefined, undefined, duel));
+    host.paused = true;
+    this.tell(foe[0], { t: 'start', match: host.match, seat: 1, info: host.about });
+    this.attend();
+    this.announce();
+    this.on.start(host);
+    this.keepUp();
+  }
+  /** With the round that has just ended. */
+  private get score(): Duel | undefined {
+    return this.duel && (this.host?.game.world.duel ?? this.duel);
+  }
+  private foeKey = () => [...this.places].find(([, seat]) => seat === 1)?.[0] ?? '';
+  private get foe(): string {
+    return [...this.guests.values()].find((g) => g.key === this.foeKey())?.member.name ?? this.host?.world.players[1]?.name ?? this.missing.get(this.foeKey()) ?? '';
+  }
+  private attend(): void {
+    clearTimeout(this.attending);
+    this.stopped = this.ready = 0;
+    this.look();
+  }
+  /** Four times a second: does it stand still, may it go on, is the next round due? */
+  private look(): void {
+    if (this.closed || !this.hosting || !this.duel) return;
+    this.attending = setTimeout(() => this.look(), 250) as unknown as number;
+    const { host, duel } = this;
+    const now = performance.now();
+    if (host?.paused) {
+      this.stopped ||= now;
+      if (host.lonely) {
+        // Gone again before it went on.
+        if (this.ready || this.awaited !== this.foe) {
+          this.ready = 0;
+          this.announce();
+        }
+        if (now - this.stopped > DUEL_WAIT) this.callOff(this.foe);
+      } else if (!this.ready && host.game.world.phase !== 'reveal') {
+        this.ready = now;
+        this.announce();
+      } else if (!this.ready || now - this.ready > DUEL_READY) {
+        this.stopped = this.ready = 0;
+        host.goAhead();
+        this.announce();
+      }
+      return;
+    }
+    if (host && host.game.world.phase !== 'over') return void (this.stopped = 0);
+    // A round is over, or was when this page was opened anew.
+    this.duel = this.score!;
+    const [first, second] = this.duel.runs;
+    if (second) return clearTimeout(this.attending);
+    const here = [...this.guests.values()].some((g) => g.key === this.foeKey());
+    // It ended without a result, so there is nothing to go on with.
+    if (!first || this.duel.round) return this.callOff(here ? '' : this.foe);
+    this.stopped ||= now;
+    if (here && now - this.stopped > (host ? DUEL_REST + (first.out === 'escaped' ? DUEL_FILM : 0) : 0)) return this.fight(nextRound({ ...duel, runs: [] }, first)!);
+    if (!here && now - this.stopped > DUEL_WAIT) this.callOff(this.foe);
+  }
+  private dropDuel(): void {
+    clearTimeout(this.attending);
+    this.duel = undefined;
+    this.stopped = this.ready = 0;
+  }
+  /** Without a winner. On the results of a whole duel nothing changes. `who`: whoever has gone, if anybody has. */
+  private callOff(who: string): void {
+    if (!this.duel || this.duel.runs.length > 1) return;
+    this.dropDuel();
+    this.on.off?.(who);
+    this.finish();
+  }
+  /** As a guest: a round is on, or the second one is still to come. */
+  private get dueling(): boolean {
+    const duel = this.guest?.world.duel;
+    return !this.hosting && !!duel && (this.playing || !duel.round);
+  }
+  private get rivalName(): string { return this.guest?.world.players[0]?.name ?? ''; }
+
   /** Keys of those who were sold or left behind, from the end of one match to the start of the next. */
   private owes: string[] = [];
   private get letDown(): string[] {
@@ -1407,7 +1570,7 @@ export class Lobby {
   /** What the match that is over means for the evening, once. */
   private reckon(): void {
     const { host } = this;
-    if (!host || host.game.world.phase !== 'over' || host.game.world.lesson || host.match === this.reckoned) return;
+    if (!host || host.game.world.phase !== 'over' || host.game.world.lesson || host.game.world.duel || host.match === this.reckoned) return;
     this.reckoned = host.match;
     this.rounds.turn(this.keys);
     this.shelve(`rounds ${this.code}`, this.rounds.saved);
@@ -1423,6 +1586,7 @@ export class Lobby {
 
   /** Back to the waiting room after a match. */
   finish(): void {
+    this.dropDuel();
     this.owes = this.letDown;
     this.begrudged = this.wrongs;
     this.reckon();
@@ -1463,7 +1627,7 @@ export class Lobby {
       return this.on.other!(message.playing === true, again);
     }
     if (message.t === 'bye' && this.hostPeer) {
-      if (!this.playing && !this.first && message.heir !== true) return this.close(WHY.left);
+      if ((!this.playing || this.dueling) && !this.first && message.heir !== true) return this.close(WHY.left);
       // They handed the match to one of us, who will be here in a moment. If not, there is still the sealed one.
       this.proved = '';
       this.lostHost();
@@ -1609,7 +1773,7 @@ export class Lobby {
     this.guest = GuestSession.begin(bytes, match, info, seat, (keys) => { if (this.hostPeer && !this.closed) this.link.toss(this.hostPeer, keys); }, undefined, this.count);
     if (!this.guest) return;
     // The next host counts me by what I say of myself.
-    if (!this.guest.world.lesson) this.had(match);
+    if (!this.guest.world.lesson && !this.guest.world.duel) this.had(match);
     this.stopAlone();
     this.on.start(this.guest);
   }
@@ -1648,6 +1812,21 @@ export class Lobby {
       // Then the match begins as the host left it, and goes on like any other whose host is gone.
       this.enter(first.bytes, first.match, first.info, first.seat);
     }
+    if (this.dueling) {
+      const who = this.rivalName;
+      this.awaited = this.playing ? who : '';
+      clearTimeout(this.timer);
+      clearTimeout(this.successor);
+      this.timer = setTimeout(() => {
+        // Whoever it was may still come back into the room.
+        this.guest = undefined;
+        this.awaited = '';
+        this.on.off?.(who);
+        this.on.waiting?.();
+        this.giveUpAfter(ROOM_TIME, WHY.left);
+      }, DUEL_WAIT) as unknown as number;
+      return this.on.waiting?.();
+    }
     if (this.playing) {
       // The island stays, and nobody moves.
       this.awaited = this.who[0]?.name ?? '';
@@ -1672,6 +1851,7 @@ export class Lobby {
     clearTimeout(this.successor);
     clearTimeout(this.keeper);
     clearTimeout(this.begin);
+    clearTimeout(this.attending);
     clearTimeout(this.wall);
     if (this.hosting) this.on.keep?.(returning ? this.pack() : undefined);
     this.stopAlone();

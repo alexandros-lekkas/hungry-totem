@@ -192,6 +192,24 @@ export class Loading {
     if (picture) this.lay(art, picture, tallNow());
   }
 
+  /** A duel has one runner: themselves on the pier, and behind them only him. */
+  alone(look: number): void {
+    this.show('survivor');
+    $('shot').querySelector('.front')!.replaceChildren(this.runner(look));
+  }
+  private ran?: { file: string; runner: HTMLImageElement; behind: HTMLImageElement };
+  /** Fetched while two of them wait in the room, and again when somebody chooses another body. */
+  runner(look: number): HTMLImageElement {
+    const file = `/art/run-${((look % 8) + 8) % 8}.webp`;
+    if (this.ran?.file === file) return this.ran.runner;
+    const [runner, behind] = [file, `${fileOf('survivor', tallNow())}-behind.webp`].map((src) => Object.assign(new Image(), { src, alt: '' }));
+    runner.className = 'runner';
+    // Not there: then nobody stands there.
+    runner.decode().catch(() => {});
+    this.ran = { file, runner, behind };
+    return runner;
+  }
+
   private lay(art: string, picture: Picture, tall: boolean): void {
     const shot = $('shot');
     const v = picture[tall ? 'tall' : 'wide'];

@@ -1,0 +1,227 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DUEL_FELL, DUEL_SIZE, DUEL_START, DUEL_TIME, HINTS, compare, duelOf, hunts, nextRound, placesFor, sinceHint, whyOf, winnerOf, type Duel, type Run } from '../src/sim/duel';
+import { GONE, Game, IN_BOAT, ON_GROUND, TICK, idleInput, isPart } from '../src/sim/game';
+import { BOAT, CAMP, DOCK, HELM, buildIsland, clearLine, dist, landHeight } from '../src/sim/island';
+import { physicsReady } from '../src/sim/physics';
+import { loadGame, saveGame } from '../src/sim/save';
+import { joined } from '../src/sim/stranded';
+import { moveTo, people, run } from './play';
+
+beforeAll(() => physicsReady);
+
+const game = (d: Duel, map = 7, seed = 3) => new Game([0, 1].map((i) => ({ name: `P${i}`, bot: false, look: i, wants: i === hunts(d) ? 'killer' : 'survivor' } as const)), seed, map, undefined, DUEL_SIZE, undefined, false, d);
+/** A round that has begun, with nothing falling about. */
+function begun(d: Duel, ran = 0) {
+  const g = game(d);
+  g.physics.step = () => undefined;
+  Object.assign(g.world, { phase: 'play', killerWait: 0, ran });
+  const [k, p] = [g.killer!, g.world.players.find((q) => q.role !== 'killer')!];
+  return { g, k, p, part: g.world.items.find(isPart)! };
+}
+const ran = (out: Run['out'], at: number, got: Run['got']): Run => ({ out, at, got });
+
+describe('the duel', () => {
+  it('has a score both sides can work out', () => {
+    expect(compare(ran('escaped', 170, 2), ran('caught', 179, 2))).toBeLessThan(0);
+    expect(compare(ran('escaped', 90, 2), ran('escaped', 80, 2))).toBeGreaterThan(0);
+    expect(compare(ran('caught', 60, 1), ran('caught', 50, 1))).toBeLessThan(0);
+    // Whoever only hid does not beat somebody who tried.
+    expect(compare(ran('time', DUEL_TIME, 0), ran('caught', 50, 1))).toBeGreaterThan(0);
+    const why = (a: Run, b: Run) => whyOf([a, b]);
+    expect(why(ran('escaped', 90, 2), ran('time', 90, 1))).toBe('away');
+    expect(why(ran('escaped', 90, 2), ran('escaped', 80, 2))).toBe('faster');
+    expect(why(ran('time', DUEL_TIME, 0), ran('caught', 50, 1))).toBe('further');
+    expect(why(ran('caught', 60, 1), ran('caught', 50, 1))).toBe('longer');
+    expect(why(ran('time', DUEL_TIME, 1), ran('time', DUEL_TIME, 1))).toBe('even');
+    expect(whyOf([ran('caught', 60, 1)])).toBeUndefined();
+    const first = duelOf(0);
+    const second = nextRound(first, ran('escaped', 90, 2))!;
+    expect([hunts(first), hunts(second), nextRound(second, ran('time', 90, 1))]).toEqual([0, 1, undefined]);
+    // Seat 0 hunted first, so the first run is seat 1's.
+    expect(winnerOf({ hunter: 0, runs: [ran('escaped', 90, 2), ran('time', 90, 1)] })).toBe(1);
+    expect(winnerOf({ hunter: 0, runs: [ran('time', 180, 1), ran('time', 180, 1)] })).toBe(-1);
+  });
+
+  it('puts one part in two places, and both begin as far from it', () => {
+    for (const map of [7, 21, 33]) {
+      buildIsland(map, DUEL_SIZE);
+      expect(dist(placesFor(map, 0), placesFor(map, 1))).toBeGreaterThan(20);
+      for (const round of [0, 1] as const) {
+        const g = game({ ...duelOf(0), round }, map);
+        const parts = g.world.items.filter(isPart);
+        const p = g.world.players.find((q) => q.role !== 'killer')!;
+        expect(parts.length).toBe(1);
+        expect(dist(parts[0], DOCK)).toBeGreaterThan(50);
+        expect(Math.abs(dist(p, parts[0]) - DUEL_START)).toBeLessThan(32);
+        expect(dist(p, CAMP)).toBeGreaterThan(30);
+        expect(g.world.items.some((i) => i.kind === 'musket')).toBe(false);
+        expect([g.totem.holder, g.world.killerLook]).toEqual([GONE, 'fisherman']);
+      }
+    }
+  });
+
+  it('never begins in the sea, also where the part lies by the beach', () => {
+    for (const [map, round] of [[47514, 0], [71271, 1], [166299, 1], [768143, 1]] as const) {
+      const g = game({ ...duelOf(0), round }, map);
+      const p = g.world.players.find((q) => q.role !== 'killer')!;
+      expect(landHeight(p.x, p.z)).toBeGreaterThan(0.3);
+      expect(joined(p.x, p.z)).toBe(true);
+      expect(dist(p, g.world.items.find(isPart)!)).toBeGreaterThan(38);
+    }
+  });
+
+  it('ends with the boat, and never with a moon', () => {
+    const { g, k, p, part } = begun(duelOf(0));
+    moveTo(k, CAMP.x + 5, CAMP.z);
+    part.holder = p.id;
+    p.carry = part.id;
+    g.step();
+    part.holder = IN_BOAT;
+    p.carry = -1;
+    moveTo(p, HELM.x, HELM.z, 2);
+    for (let i = 0; i < 15 / TICK && !g.run; i++) {
+      g.drive(p, { ...idleInput(p.aim), use: true });
+      g.step();
+    }
+    expect(g.run).toMatchObject({ out: 'escaped', got: 2 });
+    expect(g.run!.at).toBeLessThan(13);
+    expect([g.world.phase, g.world.bloodMoon]).toEqual(['over', false]);
+  });
+
+  it('ends with the last heart, and with the clock', () => {
+    const a = begun(duelOf(0), 60);
+    a.p.hp = 1;
+    a.g.wound(a.p);
+    a.g.step();
+    expect(a.g.run).toMatchObject({ out: 'caught', at: 60.02, got: 0 });
+    const b = begun(duelOf(0), DUEL_TIME - 0.1);
+    run(b.g, 0.2);
+    expect(b.g.run).toEqual(ran('time', DUEL_TIME, 0));
+  });
+
+  it('has a result also when the boat leaves empty', () => {
+    // In the second round the first has to have come as far: or it is over before.
+    for (const d of [duelOf(0), { round: 1, hunter: 0, runs: [ran('time', DUEL_TIME, 2)] }] as Duel[]) {
+      const { g, k, p, part } = begun(d, 60);
+      part.holder = IN_BOAT;
+      moveTo(k, CAMP.x + 5, CAMP.z);
+      moveTo(p, BOAT.x + 60, BOAT.z);
+      Object.assign(g.world, { engine: 1, sailing: TICK });
+      (g as unknown as { overdue: number }).overdue = 59.9;
+      run(g, 0.3);
+      expect(g.world.phase).toBe('over');
+      expect(g.run).toMatchObject({ out: 'time', got: 2 });
+      expect(g.run!.at).toBeLessThan(61);
+    }
+  });
+
+  it('waits at the end only for somebody on the boat, and a moment for one who fell off', () => {
+    const last = (where: 'on' | 'off' | 'fell') => {
+      const { g, k, p, part } = begun(duelOf(0), DUEL_TIME - 0.5);
+      part.holder = IN_BOAT;
+      moveTo(k, CAMP.x + 5, CAMP.z);
+      Object.assign(g.world, { engine: 1, sailing: 2 });
+      const put = (on: boolean) => (on ? moveTo(p, HELM.x, HELM.z, 2) : moveTo(p, BOAT.x + 60, BOAT.z));
+      put(where !== 'off');
+      while (!g.run && g.world.ran! < DUEL_TIME + 20) {
+        if (where === 'fell' && g.world.ran! > DUEL_TIME + 0.5) put(false);
+        g.step();
+      }
+      return { ...g.run, ran: g.world.ran! - DUEL_TIME };
+    };
+    const [on, off, fell] = [last('on'), last('off'), last('fell')];
+    expect([on.out, off.out, fell.out]).toEqual(['escaped', 'time', 'time']);
+    expect(off.ran).toBeLessThan(0.1);
+    expect(Math.abs(fell.ran - DUEL_FELL - 0.5)).toBeLessThan(0.1);
+  });
+
+  it('gives the second no longer than it takes to know who won', () => {
+    const after = (first: Run, held: boolean) => {
+      const { g, p, part } = begun({ round: 1, hunter: 0, runs: [first] }, 69.9);
+      if (held) [part.holder, p.carry] = [p.id, part.id];
+      run(g, 0.3);
+      return g.run;
+    };
+    expect(after(ran('escaped', 70, 2), true)).toMatchObject({ out: 'time' });
+    const won = after(ran('caught', 70, 1), true)!;
+    expect(compare(ran('caught', 70, 1), won)).toBeGreaterThan(0);
+    // Not as far as the first yet: go on.
+    expect(after(ran('caught', 70, 1), false)).toBeUndefined();
+  });
+
+  it('minds him waiting by the part, but never tells him where it lies', () => {
+    const { g, k, p, part } = begun(duelOf(0), 20);
+    moveTo(p, HELM.x, HELM.z, 2);
+    const spot = [...Array(48)].map((_, i) => ({ x: part.x + Math.sin(i * 0.41) * (7 + (i % 3) * 3), z: part.z + Math.cos(i * 0.41) * (7 + (i % 3) * 3) }))
+      .find((s) => landHeight(s.x, s.z) > 0.3 && clearLine(s, part))!;
+    const to = Math.atan2(part.x - spot.x, part.z - spot.z);
+    const stand = (yaw: number, seconds: number) => {
+      for (let i = 0; i < seconds / TICK && k.under <= 0; i++) {
+        moveTo(k, spot.x, spot.z);
+        g.drive(k, idleInput(yaw));
+        g.drive(p, idleInput(p.aim));
+        g.step();
+      }
+    };
+    // His back to it: he does not know, so nothing happens.
+    stand(to + Math.PI, 25);
+    expect([k.bored, k.under]).toEqual([0, 0]);
+    stand(to, 25);
+    expect(k.under).toBeGreaterThan(0);
+  });
+
+  it('also minds him by the boat once somebody has touched the engine', () => {
+    const { g, k, p, part } = begun(duelOf(0), 20);
+    part.holder = IN_BOAT;
+    g.world.engine = 0.05;
+    moveTo(p, CAMP.x + 5, CAMP.z);
+    for (let i = 0; i < 65 / TICK && k.under <= 0; i++) {
+      moveTo(k, BOAT.x, BOAT.z);
+      g.drive(k, idleInput(k.aim));
+      g.drive(p, idleInput(p.aim));
+      g.step();
+    }
+    expect(k.under).toBeGreaterThan(0);
+  });
+
+  it('is saved and brought back like any other match, and no other match is the worse for it', () => {
+    const again = (g: Game) => loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+    const usual = new Game(people(3), 5);
+    usual.world.phase = 'play';
+    usual.world.killerWait = 0;
+    run(usual, 0.5);
+    expect(JSON.stringify(again(usual).world)).toBe(JSON.stringify(usual.world));
+
+    const duel: Duel = { round: 1, hunter: 0, runs: [ran('caught', 170, 2)] };
+    const { g, k, p, part } = begun(duel, 60);
+    // He has found the part, and they have had it in their hands: both have to be known afterwards.
+    [part.holder, p.carry] = [p.id, part.id];
+    g.step();
+    [part.holder, p.carry] = [ON_GROUND, -1];
+    moveTo(k, part.x + 1.5, part.z);
+    k.aim = Math.atan2(part.x - k.x, part.z - k.z);
+    g.vigil.found = { x: part.x, z: part.z };
+    const back = again(g);
+    expect(JSON.stringify(back.world)).toBe(JSON.stringify(g.world));
+    expect([back.world.duel, back.world.ran, back.vigil.found]).toEqual([duel, g.world.ran, { x: part.x, z: part.z }]);
+    back.world.players[p.id].hp = 1;
+    back.wound(back.world.players[p.id]);
+    back.step();
+    expect(back.run).toMatchObject({ out: 'caught', got: 1 });
+    // And one that is over stays as it ended.
+    expect(again(back).run).toEqual(back.run);
+  });
+
+  it('shows him where they are from two minutes on, and not before', () => {
+    const { g, k, p } = begun(duelOf(0), HINTS[0][0] - 3);
+    moveTo(k, BOAT.x + 90, BOAT.z);
+    (g as unknown as { lonely: number }).lonely = -99;
+    const pings = () => g.events.splice(0).filter((e) => e.type === 'ping' && e.why === 'reveal');
+    run(g, 2.9);
+    expect([pings().length, sinceHint(g.world.ran!)]).toEqual([0, -1]);
+    run(g, 0.3);
+    const [hint] = pings();
+    expect(dist(hint as { x: number; z: number }, p)).toBeLessThan(HINTS[0][1] + 0.5);
+    expect(sinceHint(g.world.ran!)).toBeGreaterThanOrEqual(0);
+  });
+});

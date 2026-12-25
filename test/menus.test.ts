@@ -119,6 +119,37 @@ it('nobody who is new is put into the first night, alone or with friends', async
   expect(now.lessons).toBe(1);
 });
 
+it('with a friend gone while the island of another duel is built, the last one is over for the room as well', async () => {
+  await press('host');
+  const room = now.rooms.at(-1);
+  let finished = 0;
+  const { HostSession } = await import('../src/net/session') as any;
+  Object.assign(room, { duel: {}, mayDuel: true, arena: [1, 1], finish: () => void finished++, challenge: () => { throw new Error('nobody to play with'); } });
+  room.on.start(new HostSession());
+  await soon();
+  await press('again');
+  room.mayDuel = false;
+  await built();
+  expect([finished, up()]).toEqual([1, ['menu', 'lobby']]);
+  // Somebody else runs the room by now: what they do is theirs.
+  room.mayDuel = true;
+  await press('again');
+  Object.assign(room, { mayDuel: false, hosting: false });
+  await built();
+  expect(finished).toBe(1);
+});
+
+it('whoever hosts exactly one friend is offered a duel, on any address', async () => {
+  await press('host');
+  const room = now.rooms.at(-1);
+  const offered = (...names: string[]) => {
+    room.mayDuel = names.length === 2;
+    room.on.members(names.map((name) => ({ name, look: 0 })), false);
+    return !$('duel').hidden;
+  };
+  expect([offered('Ann'), offered('Ann', 'Ben'), offered('Ann', 'Ben', 'Cleo')]).toEqual([false, true, false]);
+});
+
 it('back while the island of a chapter is built: it does not open over the menu, and the next one does', async () => {
   const chapter = { map: 1, size: 1, seats: () => [] };
   await press('learn');

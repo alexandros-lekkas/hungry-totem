@@ -25,6 +25,7 @@ import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } 
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
+import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, placesFor, type Duel, type Run } from './duel';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
 import type { SchoolLesson } from './school/chapter';
@@ -173,6 +174,10 @@ export interface World {
   kegs?: Keg[];
   /** How the evening is told (src/show). Only once the match is over. */
   show?: Show;
+  /** Two people, two rounds (duel.ts). */
+  duel?: Duel;
+  /** Seconds this round of it has run. */
+  ran?: number;
 }
 
 /** Who you are can be read for this long. If somebody is still loading then, the match stands still for them. */
@@ -336,6 +341,9 @@ export class Game {
   calledOff = -1;
   /** How long the boat has been whole. */
   private whole = 0;
+  /** How this round of a duel ended. */
+  run: Run | undefined = undefined;
+  private round = new Round();
   private twists = new Twists(this, () => this.rng());
   readonly musket = new Musket();
   readonly vaults = new Vaults(this, () => this.rng());
@@ -344,7 +352,7 @@ export class Game {
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. */
-  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName, still = false) {
+  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: TwistName, still = false, duel?: Duel) {
     buildIsland(map, size);
     // Drawn now, so that no frame waits for it later.
     joined(0, 0);
@@ -363,10 +371,11 @@ export class Game {
       map, size, phase: 'reveal', time: 0, killerWait: KILLER_WAIT,
       killerLook: this.pick(['fisherman', 'clown', 'hermit'] as const),
       bloodMoon: false, belly: 55, hunger: 0, engine: 0, sailing: 0,
-      players, items: this.scatterItems(partsFor(seats.length)),
+      players, items: this.scatterItems(duel ? 1 : partsFor(seats.length)),
       props: LOOSE.map((l) => ({ kind: l.kind, x: l.x, y: l.y, z: l.z, q: UPRIGHT })),
       nests: [],
     };
+    if (duel) this.readyDuel(duel);
     if (twist) this.world.twist = firstTwist(twist, this.world.items);
     if (LOCKS.length) {
       this.world.vaults = firstVaults(this.world.items, map);
@@ -375,7 +384,7 @@ export class Game {
     this.world.nests = firstNests(this.world);
     if (still) return;
     this.placePlayers();
-    Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
+    if (!duel) Musket.lay(this.world, this.parts, (kind, at) => this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' }));
     this.physics = new Physics(this.world.props, this.world.items, players);
     // What the night still has up its sleeve would fall through the island for ever.
     for (const i of this.world.items) if (i.holder === GONE) this.physics.takeItem(i.id);
@@ -383,6 +392,15 @@ export class Game {
     if (chance) this.rng = chance;
     this.weight = new Weight(this, players.filter((p) => seats[p.id].owed).map((p) => p.id));
     this.story = new Story(this, chance ? Math.floor(chance() * 2 ** 32) : seed);
+  }
+
+  /** One part, that anybody can lift. No totem, no other killer. */
+  private readyDuel(duel: Duel): void {
+    const w = this.world;
+    Object.assign(w, { duel, killerLook: 'fisherman', killerWait: HEAD_START });
+    const place = placesFor(w.map, duel.round);
+    Object.assign(this.parts[0], this.spotNear(place, place.flat ? place.flat * 0.6 : 20), { kind: 'propeller', stuck: DUEL_JAM });
+    this.totem.holder = GONE;
   }
 
   /** A secret number from 0 to 1. */
@@ -492,6 +510,7 @@ export class Game {
   }
 
   private placePlayers(): void {
+    if (this.world.duel) return this.placeTwo();
     // Nobody starts beside the killer, and nobody starts on top of a part.
     const away = PLACES.filter((p) => p !== CAMP && dist(p, CAMP) > 45);
     const quiet = away.filter((p) => this.parts.every((i) => dist(i, p) > 38));
@@ -510,6 +529,34 @@ export class Game {
       const by = beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
+  }
+
+  /** Both rounds begin about as far from the part, by one of its marks and out of his sight. */
+  private placeTwo(): void {
+    const [part] = this.parts;
+    for (const p of this.world.players) {
+      if (p.role === 'killer') {
+        const s = this.byTheFire();
+        Object.assign(p, s, { yaw: Math.atan2(CAMP.x - s.x, CAMP.z - s.z) });
+      } else {
+        // Rather from the far side, so that the way to the boat leads past everything.
+        const away = Math.atan2(part.x - DOCK.x, part.z - DOCK.z);
+        const from = { x: part.x + Math.sin(away) * DUEL_START, z: part.z + Math.cos(away) * DUEL_START };
+        const ok = (off: number, camp: number) => (q: Vec2) => roomy({ ...q, y: landHeight(q.x, q.z) }, 0.2) && dist(q, CAMP) > camp && Math.abs(dist(q, part) - DUEL_START) < off;
+        // No mark there: beyond a part by the beach is only the sea. Then as near to that side as there is dry land that can be walked to.
+        const dry = () => {
+          for (const near of [1, 0.8, 0.6]) for (let i = 0; i < 24; i++) {
+            const turn = away + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12);
+            const q = { x: part.x + Math.sin(turn) * DUEL_START * near, z: part.z + Math.cos(turn) * DUEL_START * near };
+            if (landHeight(q.x, q.z) > 1 && joined(q.x, q.z) && roomy({ ...q, y: landHeight(q.x, q.z) }, 0.2) && dist(q, CAMP) > 38) return this.spotNear(q, 3);
+          }
+          return this.ashore(from);
+        };
+        const s = beginBy(this.world.nests, from, ok(6, 45)) ?? beginBy(this.world.nests, from, ok(14, 45)) ?? beginBy(this.world.nests, from, ok(26, 38)) ?? dry();
+        Object.assign(p, { x: s.x, y: s.y, z: s.z, yaw: 'yaw' in s ? s.yaw : lookOut(s, CAMP) });
+      }
+      p.aim = p.yaw;
+    }
   }
 
   /** The killer wakes with the fire before him, not in his face. */
@@ -679,16 +726,16 @@ export class Game {
     w.killerWait = Math.max(0, w.killerWait - dt);
     for (const p of w.players) this.tickPlayer(p, dt);
     this.tickTraps();
-    this.tickTotem(dt);
+    if (!w.duel) this.tickTotem(dt);
     this.tickStalls(dt);
-    this.weight.step(dt);
+    if (!w.duel) this.weight.step(dt);
     this.nests.step(w, dt);
     this.twists.step(dt);
     // A whole boat that nobody gets to starts by itself in the end, so that nobody can wait for ever.
     this.whole = this.boatReady() && !w.lesson ? this.whole + dt : 0;
     if (w.sailing <= 0 && this.whole > LEFT_ALONE) w.engine = Math.min(1, w.engine + dt / WARM_TIME);
     if (w.engine >= 1 && w.sailing <= 0) {
-      w.sailing = sailTime(w.players.length);
+      w.sailing = w.duel ? DUEL_SAIL : sailTime(w.players.length);
       this.sailPing = 6;
       for (const q of w.players) this.cranking.add(q.id);
       this.ping(BOAT, 'boat');
@@ -712,7 +759,8 @@ export class Game {
     } else this.overdue = 0;
     const playing = w.players.filter((p) => p.role === 'survivor' && (p.status === 'up'));
     this.untouched += dt;
-    if ((playing.length === 0 || this.deserted || this.calledOff >= 0) && w.phase === 'play') this.finish();
+    if (w.duel) this.run = this.round.step(w, w.duel, (p, off) => this.smell(p, off));
+    if ((this.run || playing.length === 0 || this.deserted || this.calledOff >= 0) && w.phase === 'play') this.finish();
     this.story.step(dt);
   }
 
@@ -1086,7 +1134,7 @@ export class Game {
           this.pickUp(p, jam);
         }
       } else if (!friend && canStart) {
-        w.engine = clamp(w.engine + TICK / ENGINE_TIME, 0, 1);
+        w.engine = clamp(w.engine + TICK / (w.duel ? DUEL_ENGINE : ENGINE_TIME), 0, 1);
         if (Math.floor(p.hold * 2) !== Math.floor((p.hold - TICK) * 2)) this.sound('engine', BOAT);
         if (p.hold <= TICK * 1.5) this.ping(BOAT, 'boat');
         if (w.engine >= 1) p.hold = 0;
@@ -1674,7 +1722,7 @@ export class Game {
 
   /** Down he goes, and up where the others are. */
   private sendOff(k: Player): void {
-    const to = comeUp(this.world, k, this.rng);
+    const to = comeUp(this.world, k, this.rng, this.vigil.found);
     if (!to) return;
     if (k.grip >= 0) this.letGo(k, undefined, false);
     if (k.carry >= 0) this.release(k, 1, 1);

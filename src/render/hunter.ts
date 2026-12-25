@@ -12,7 +12,8 @@ import { clamp, dist, landHeight, storey } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
 import { mainOffer } from '../sim/offer';
 import { anger, carries, upon, waking } from '../sim/prowl';
-import { postOf } from '../sim/vigil';
+import { findPart } from '../sim/duel';
+import { waitsBy } from '../duel';
 import { did, knows } from '../known';
 import type { Deed } from '../settings';
 import { capFor } from '../who';
@@ -138,6 +139,7 @@ export class Hunter {
     this.buried(k, dt, time);
     this.listen(world, k, dt, time, awake, deaf);
     this.blow(world, k, time);
+    this.found = world.duel && findPart(world, k, this.found);
     this.tell(world, k, dt, awake);
     this.lesson(k, dt, awake, !!world.lesson || upon(world, k)); // A chapter says it itself.
   }
@@ -290,6 +292,8 @@ export class Hunter {
   private angry = 0;
   private angryUntil = 0;
   private calm = 0;
+  /** In a duel: where he knows the part to lie, by the same rule as the host's (vigil.ts). */
+  private found?: { x: number; z: number };
   /** One picture at a time, by what he needs most. Hardly any words. */
   private tell(world: World, k: Player, dt: number, awake: boolean): void {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
@@ -300,7 +304,7 @@ export class Hunter {
     let html = '';
     // The sign stays until the ground has him: that is why.
     if (k.bored > 0.04 || (k.under > 0 && k.under < MOVED)) {
-      const { kind } = postOf(world, k);
+      const kind = waitsBy(world, k, this.found);
       html = `<div class="cross">${icon('angry totem')}<b class="not">${pic(kind)}</b><span>Leave the ${kind}.</span></div>`;
     }
     else if (k.under > 0) html = '';

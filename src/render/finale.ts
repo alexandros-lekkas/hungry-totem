@@ -239,8 +239,11 @@ export class Finale {
     return this.world!;
   }
 
+  /** After a duel both runs hang over them: they stand lower. On a phone held sideways it hangs beside them. */
+  private under = 0;
   private begin(world: World, me: number, camera: THREE.PerspectiveCamera): void {
     const { players } = world;
+    this.under = world.duel && innerHeight > 520 ? 0.15 : 0;
     this.on = true;
     this.hurried = this.asked = false;
     this.t = this.out = this.away = 0;
@@ -832,7 +835,7 @@ export class Finale {
       at.set(x + sin(a) * AWAY, 0, z + cos(a) * AWAY);
       at.y = max(landHeight(at.x, at.z) + 0.6, y + 1.3);
       to.set(x, y + 1.3, z);
-      [span, high] = [tall ? 0.6 : 1.2, tall ? 0.58 : 0.6];
+      [span, high] = [tall ? 0.6 : 1.2, (tall ? 0.58 : 0.6) + this.under];
       // Round him in an arc, never through him.
       const [rx, rz] = [from.at.x - x, from.at.z - z];
       const r = hypot(rx, rz);

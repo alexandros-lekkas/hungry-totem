@@ -1,6 +1,7 @@
 /** What a host says about the night: nests, locks, the twist and the lesson. Every picture is drawn from them, so one of another shape would stop them all. */
 import type { Nest } from '../sim/clues';
 import type { Keg } from '../sim/powder';
+import type { Duel, Run } from '../sim/duel';
 import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import type { BeastMode } from '../sim/twists/beast';
@@ -35,9 +36,12 @@ const TWISTS: { [N in TwistName]: Check } = {
     && (!v.trees.length || [v.on, v.from].every(below(v.trees.length))),
 };
 
+const OUT: Record<Run['out'], true> = { escaped: true, caught: true, time: true };
+export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(has<Run>({ out: word(OUT), at: (v) => num(v) && v >= 0, got: below(3) }), 0, 2) });
+
 /** `items` and `props`: how many there are. */
-export function honestNight(world: Record<string, any>, _players: number, items: number, props: number): boolean {
-  const { nests, vaults, twist, lesson, kegs } = world;
+export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
+  const { nests, vaults, twist, lesson, kegs, duel } = world;
   const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
@@ -51,6 +55,7 @@ export function honestNight(world: Record<string, any>, _players: number, items:
       off: slides ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
     })))(vaults)
     && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
+    && maybe((d) => players === 2 && isDuel(d))(duel)
     && maybe((t) => Object.hasOwn(TWISTS, t?.name) && TWISTS[t.name as TwistName](t))(twist)
     // Nobody teaches in a room any more, but the step and the lantern would still be read (offer.ts).
     && maybe(has<{ step: string; n: number; lamp?: object }>({ step: (s) => typeof s === 'string', n: num, lamp: maybe(point) }))(lesson);

@@ -28,6 +28,7 @@ import { surveying } from './sim/path';
 import { Loading } from './loading';
 import { mended } from './mended';
 import { Manual } from './manual';
+import { DuelScreens } from './duel';
 import { LOOKS, SEATS, callOf, fillBots, fillRoom, fillWhom, hangNames, hangSigns, showResults, watchSelf } from './screens';
 import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
@@ -97,6 +98,7 @@ const stage = new Stage(view);
 const reel = new Door(view, sound, $('again'));
 /** The end of a match, one thing at a time. */
 let ending: ShowTime | undefined;
+const duelScreens = new DuelScreens((look) => waiting.alone(look));
 const theShow = () => import('./show/show');
 // Long before it is needed, like the reel: after a release the server may not have the files of this page any more.
 setTimeout(() => void theShow().catch(() => undefined), 8000);
@@ -248,6 +250,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   alone();
   $('note').textContent = note;
   waiting.forget();
+  duelScreens.leave();
   for (const id of ['hud', 'pause', 'end', 'card']) $(id).hidden = true;
   $('menu').hidden = false;
   show(screen);
@@ -283,6 +286,7 @@ async function play(next: Session): Promise<void> {
   interact.begin();
   hunter.begin(next.world, next.me);
   waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
+  duelScreens.card(next.world, next.me);
   $('card').hidden = false;
   showTonight($('card'), next.world);
   // Loading gets the whole computer.
@@ -479,12 +483,13 @@ function finish(): void {
   $('end').hidden = false;
   stage.results(session.world, session.me);
   stage.show('end');
-  const won = showResults(session.world, session.me, stage.spots(), hud.ending);
-  $('again').hidden = !!lobby && !lobby.hosting;
-  $('hold2').hidden = !$('again').hidden;
+  const { duel: fight } = session.world;
+  const won = fight ? duelScreens.over(session.world, session.me) : showResults(session.world, session.me, stage.spots(), hud.ending);
+  $('again').hidden = !!lobby && (!lobby.hosting || session.world.duel?.runs.length === 1);
+  $('hold2').hidden = !$('again').hidden || fight?.runs.length === 1;
   sound.play(won === undefined ? 'off' : won ? 'win' : 'lose');
-  // Called off: nobody won, so there is nothing to tell.
-  if (won === undefined) return void reel.offer();
+  // Called off: nobody won, so there is nothing to tell. Nor does anybody wait for a show between two rounds.
+  if (won === undefined || fight) return void reel.offer();
   // Without it the ending is what it was.
   const on = session;
   view.finale.held = true;
@@ -632,7 +637,7 @@ function picture(now: number): void {
     reactions.event(e, world, me);
     hunter.event(e, world);
     // On a slow line the epilogue may come after the results are up.
-    if (e.type === 'end' && finished) showResults(world, me, stage.spots(), e);
+    if (e.type === 'end' && finished && !world.duel) showResults(world, me, stage.spots(), e);
     view.effects.event(e, world);
     if (e.type === 'tip') { if (!waits) utter(e); }
     else sound.hear(e);
@@ -674,6 +679,7 @@ function picture(now: number): void {
     } else hud.follow(seen.signs, me, time);
     interact.update(seen.signs, me, dt, time);
     hunter.update(world, me, dt, time, !sound.live);
+    duelScreens.frame(world);
     sound.listening = hunter.hears;
     bargain.update(world, me);
     // Not with the map or the pause open, nor in the first moments.
@@ -831,6 +837,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
   lobby = undefined;
   gather();
   $('start').hidden = !hosting;
+  $('duel').hidden = true;
   fillWhom();
   hosted();
   $('wait').textContent = hosting ? '' : 'Finding your friend';
@@ -851,6 +858,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     moved(mine) {
       if (!mine) forgetRoom(code, key);
       $('start').hidden = !mine;
+      showDuel();
       if (mine) $('wait').textContent = '';
       hosted();
       if (finished) $('again').hidden = !($('hold2').hidden = mine);
@@ -860,6 +868,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       without = running && !called;
       gather(list);
       if (lobby && !running && !playing) unlike(list, lobby.me);
+      showDuel();
       hosted();
       const hosting = !lobby || lobby.hosting;
       // Whoever is being taken into the match sees only that something moves.
@@ -872,6 +881,7 @@ async function openRoom(code: string, made: boolean): Promise<void> {
     ahead: (isle, size) => void standBy(isle, size),
     raise(world, me) {
       waiting.begin(world.players[me].role, world.killerLook, false, !!world.lesson);
+      duelScreens.card(world, me);
       return raiseFor(world.map, world.size, false);
     },
     start(next) {
@@ -917,6 +927,11 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       if ((session || !$('card').hidden) && !finished && !lobby?.awaited) showMenu('lobby');
       $('wait').textContent = 'Waiting for your friend to come back';
       $('wait').classList.add('busy');
+    },
+    off(who) {
+      showMenu('lobby');
+      $('wait').textContent = who && `${who} left`;
+      $('wait').classList.remove('busy');
     },
     closed(reason) {
       reached(true, whyOf(reason));
@@ -1026,6 +1041,28 @@ $('start').onclick = async () => {
   const room = lobby;
   if (room && await raiseFor(...room.ahead(SEATS)) && room === lobby) room.start(SEATS);
 };
+/** Offered to whoever hosts exactly one friend. `false` here takes the button away again. */
+const duels = true;
+function showDuel(): void {
+  $('duel').hidden = !duels || !lobby?.mayDuel;
+  if (duels && lobby) waiting.runner(look);
+}
+/** From the results of a match back to the room. */
+function toRoom(room: Lobby): void {
+  room.finish();
+  showMenu('lobby');
+  // The room has told everybody the next island, but this page still had the last match then.
+  void standBy(...room.ahead(SEATS));
+}
+async function duel(): Promise<void> {
+  const room = lobby;
+  if (!room?.mayDuel || !(await raiseFor(...room.arena)) || room !== lobby) return;
+  // They may have gone while the island was built.
+  if (room.mayDuel) room.challenge();
+  else if (room.hosting) toRoom(room);
+  else showMenu('lobby');
+}
+$('duel').onclick = () => void duel();
 $('learn').onclick = () => show('school');
 /** Phones have their own way to send a link. Elsewhere it is copied. */
 async function invite(): Promise<void> {
@@ -1060,12 +1097,8 @@ const manual = new Manual(controls.touch);
 $('which').onclick = () => void manual.open(session?.world.players[session.me]?.role === 'killer');
 $('again').onclick = () => {
   if (!lobby) practice(practiceRole);
-  else {
-    lobby.finish();
-    showMenu('lobby');
-    // The room has told everybody the next island, but this page still had the last match then.
-    void standBy(...lobby.ahead(SEATS));
-  }
+  else if (lobby.duel && lobby.mayDuel) void duel();
+  else toRoom(lobby);
 };
 controls.onMenu = (pad, now) => { if (!emotes.pad(pad)) padMenu(pad, now); };
 const settingsBoard = new SettingsBoard(controls.touch, whole);
@@ -1156,7 +1189,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, screens: duelScreens, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

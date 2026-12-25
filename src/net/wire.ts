@@ -21,6 +21,7 @@ import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { cleanShow } from '../sim/show';
 import { plain } from '../safe';
 import { honestNight } from './shapes';
+import { DUEL_SIZE } from '../sim/duel';
 import { cleanLook } from '../wardrobe';
 
 const FLAG = 'flag';
@@ -43,7 +44,7 @@ const WORLD: Table<World> = {
   phase: ['reveal', 'play', 'over'], time: 100, killerWait: 100, bloodMoon: FLAG, engine: 1000, sailing: 100,
   // Its face shows how it feels (`moodOf` in story.ts), and no more than that.
   belly: rough([18, 36, 62], [8, 27, 49, 80]), hunger: SECRET,
-  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT,
+  players: LIST, items: LIST, props: LIST, nests: TEXT, lesson: TEXT, twist: TEXT, vaults: TEXT, show: TEXT, kegs: TEXT, duel: TEXT, ran: 10,
 };
 const PLAYER: Table<Player> = {
   id: SECRET, // Their place in the list says it.
@@ -237,7 +238,7 @@ const keepIn = (row: Row, keys: string[], most: number) => {
 
 /** Only islands there are: one a hundred times as large would stop the page that builds it. */
 export const isIsland = (map: unknown, size: unknown): boolean => Number.isInteger(map) && (map as number) >= 0 && (map as number) < 6 * LOCKED
-  && Array.from({ length: 12 }, (_, n) => sizeFor(n + 1)).includes(size as number);
+  && (size === DUEL_SIZE || Array.from({ length: 12 }, (_, n) => sizeFor(n + 1)).includes(size as number));
 
 /** What a host says about a match, before anything is built from it. No list is much longer than an honest one. */
 export function fits(info: unknown): info is Info {

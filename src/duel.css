@@ -1,0 +1,135 @@
+/* The duel (duel.ts): the button, the card, the clock, the swap and who won. */
+
+/* --- Beside START, only while exactly two are here --- */
+.begin { display: contents; }
+.begin:has(#duel:not([hidden])) { display: flex; align-items: center; width: max-content; margin-right: -100vw; }
+.begin:has(#duel:not([hidden])) #start { width: calc((var(--w) - var(--p)) * 0.69 + var(--k) * 61); }
+.panel .begin #duel { --h: calc(var(--big) * 0.8); --from: 140; --to: 115; --k: calc(var(--h) / 230); margin: 0 0 0 2px; min-width: 0; width: calc(var(--w) * 0.42); padding: 0 calc(var(--k) * 40) calc(var(--k) * 20) calc(var(--k) * 72); font-size: min(calc(var(--ui-large) * 0.86), var(--w) * 0.098); }
+
+/* --- A face, and in its corner how it went: the boat, his mask, or somebody who still stands --- */
+.dmug { position: relative; display: block; flex: none; width: var(--m, 120px); height: var(--m, 120px); box-sizing: border-box; padding: 4px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 3px var(--ui-edge), 0 6px 18px #000a; }
+.dmug .person { display: block; width: 100%; height: 100%; border-radius: 50%; background-size: cover; }
+.dmug .how { position: absolute; right: -14%; top: -10%; box-sizing: border-box; width: 46%; height: 46%; min-width: 24px; min-height: 24px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 max(2px, calc(var(--m, 120px) * 0.025)) #fff3d6, 0 2px 5px #000; }
+.dmug .how > * { display: block; width: 100%; height: 100%; }
+.dmug .caught { background: #a5281f; }
+.dmug :is(.run, .time) { padding: 9%; background: var(--ui-moss); color: var(--ui-ink); }
+.crown { position: absolute; left: 50%; top: -24%; width: 56%; translate: -50% 0; rotate: -8deg; fill: #ffc85a; stroke: #1d0f08; stroke-width: 3.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px #000a); }
+.way { display: flex; gap: 8px; }
+.way i { display: grid; place-items: center; box-sizing: border-box; width: 38px; height: 38px; padding: 5px; border-radius: 50%; background: #1a0f0a; opacity: 0.4; filter: grayscale(1); }
+.way .on { background: var(--ui-disc); box-shadow: 0 0 0 2px var(--ui-lamp); opacity: 1; filter: none; }
+.way i > * { display: block; width: 100%; height: 100%; }
+
+/* --- The card before a round --- */
+.dpips { order: -1; display: flex; gap: 12px; margin-bottom: 18px; }
+.dpips i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #35211bee; font: 400 27px / 1 var(--ui-hand); color: var(--ui-paper); opacity: 0.6; }
+.dpips .on { background: var(--ui-lamp); color: var(--ui-ink); opacity: 1; }
+.dsteps { order: 0; display: flex; align-items: center; gap: 30px; margin-top: 22px; --icon: 30px; }
+.dsteps :is(.todo, .beat) { display: flex; align-items: center; gap: 14px; }
+.dsteps .todo i { box-sizing: border-box; width: 74px; height: 74px; padding: 12px; border-radius: 50%; background: var(--ui-disc); box-shadow: var(--sign-soft); }
+.dsteps .todo i > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+.dsteps .beat { --m: 62px; gap: 20px; }
+.dsteps strong { font: 400 54px / 1 var(--ui-hand); font-variant-numeric: tabular-nums; text-shadow: var(--ui-cutout); }
+/* Whoever runs, alone on the pier before him. */
+#shot .front .runner { position: absolute; left: 43%; top: 10%; width: auto; height: 90%; }
+/* His names stand here in a room of many. In a duel the card says whom to catch. */
+.dueling #here { display: none; }
+
+/* --- The clock --- */
+#duelclock { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); translate: -50% 0; display: flex; align-items: center; gap: 12px; color: var(--ui-paper); }
+#duelclock[hidden] { display: none; }
+#duelclock .ring { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full, 100%), #ffffff26 0); }
+#duelclock .ring > span { display: grid; place-items: center; width: 80%; height: 80%; border-radius: 50%; background: var(--ui-disc); }
+#duelclock .ring > span > .ui-icon, #duelclock .ring > span > svg { width: 62%; height: 62%; color: #fff3d6; }
+#duelclock .ring > span > .person { display: block; width: 88%; height: 88%; border-radius: 50%; background-size: cover; }
+#duelclock strong { min-width: 1.75em; font: 400 46px / 1 var(--ui-hand); font-variant-numeric: tabular-nums; text-shadow: var(--ui-cutout); }
+#duelclock:is([data-state=watched], [data-state=last]) .ring { background: conic-gradient(var(--danger) var(--full, 100%), #ffffff26 0); }
+#duelclock:is([data-state=watched], [data-state=last]) strong { color: #ffb3a3; }
+.mapped #duelclock { visibility: hidden; }
+/* First only what they need, large. Then it moves to the corner, and the clock comes. */
+#duelclock { transition: opacity 0.4s 0.5s; }
+.opening #duelclock { opacity: 0; transition: none; }
+/* What is said comes under it. */
+.dueling:not(.fingers) #hud #top { top: calc(max(20px, env(safe-area-inset-top)) + 76px); }
+@media (prefers-reduced-motion: no-preference) {
+  #duelclock.seen .ring { animation: seen 0.5s 4 alternate ease-in-out; }
+  @keyframes seen { to { scale: 1.22; box-shadow: 0 0 26px 6px #e0513c; } }
+}
+
+/* --- Between the rounds, and at the end --- */
+#duelend { position: relative; display: grid; justify-items: center; }
+#end[data-duel] :is(#results, .wave) { display: none; }
+#end[data-duel=swap]::before { background: #060a12b8; }
+#end[data-duel=swap] .panel { justify-content: center; gap: 4.5vh; }
+#end[data-duel=swap] .panel h2 { margin: 0; font-size: clamp(54px, 11vh, 104px); padding: 0; border-image: none; border: 0; rotate: 0deg; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#end[data-duel=swap] .panel h2::after { content: none; }
+#end[data-duel=swap] .row { position: absolute; right: 24px; bottom: max(3vh, env(safe-area-inset-bottom)); margin: 0; }
+#end[data-duel=swap] #duelend { gap: 4.5vh; }
+/* The other round begins by itself: nothing to watch yet. */
+#end[data-duel=swap] #replay { display: none; }
+#duelend .pair { display: flex; align-items: center; gap: clamp(26px, 6vw, 80px); --icon: 64px; --m: clamp(104px, 24vmin, 180px); color: var(--ui-paper); }
+#duelend .pair > div { display: grid; justify-items: center; gap: 16px; }
+#duelend .sign { position: relative; width: auto; font-size: calc(22px * var(--fit, 1)); }
+#duelend .beat { display: flex; align-items: center; gap: 22px; margin: 0; --m: 60px; }
+#duelend strong { font: 400 clamp(38px, 7vh, 54px) / 1 var(--ui-hand); font-variant-numeric: tabular-nums; color: var(--ui-paper); text-shadow: 0 1px 2px #0b0705; }
+#end[data-duel=over] #tale { order: 1; margin: 0; font: 400 clamp(22px, 3.6vh, 32px) / 1.1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#end[data-duel=over] #duelend { order: 2; }
+#end[data-duel=over] .row { order: 3; }
+#duelend ul { display: flex; gap: clamp(24px, 5vw, 74px); list-style: none; margin: 10px 0 0; padding: 32px 74px 36px; }
+#duelend li { display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; gap: 8px 20px; --m: 74px; }
+#duelend li .dmug { grid-row: span 2; }
+#duelend .line { display: flex; align-items: center; justify-self: start; gap: 16px; }
+#duelend li:not(.won) { filter: brightness(0.86); }
+#duelend .won { --m: 100px; }
+#duelend .won .dmug { box-shadow: 0 0 0 5px var(--ui-lamp), 0 6px 18px #000a; }
+#duelend .won strong { color: var(--ui-lamp); }
+/* It is short: no waiting for one thing after the other. */
+body[data-finale] #end[data-duel] :is(h2, .row, #tale), body[data-finale] #end[data-duel]::before { opacity: 1; pointer-events: auto; }
+body[data-finale=leap] #end[data-duel] { opacity: 0; pointer-events: none; }
+#end[data-duel] { transition: opacity 0.4s; }
+
+/* --- A phone upright --- */
+@media (max-aspect-ratio: 11/10) {
+  .begin:has(#duel:not([hidden])) { margin-right: 0; }
+  #duelclock { left: 72px; translate: 0; top: max(12px, env(safe-area-inset-top)); gap: 8px; }
+  #duelclock .ring { width: 48px; height: 48px; }
+  #duelclock strong { font-size: 34px; }
+  .dsteps { gap: 22px; }
+  .dsteps .todo { gap: 9px; }
+  .dsteps .todo i { width: 58px; height: 58px; padding: 9px; }
+  .dsteps strong { font-size: 40px; }
+  .dsteps .beat { --m: 46px; gap: 14px; }
+  #shot .front .runner { left: 27%; top: 23%; height: 48%; }
+  #duelend ul { gap: 22px; padding: 26px 40px 34px; }
+  #duelend li { grid-template-columns: auto; gap: 7px; align-content: end; --m: 66px; }
+  #duelend li .dmug { grid-row: auto; }
+  #duelend .won { --m: 88px; }
+  #duelend .line { flex-direction: column; justify-self: center; gap: 6px; }
+  #duelend strong { font-size: 40px; }
+  #end[data-duel=swap] .row { left: 0; right: 0; justify-content: center; }
+}
+/* --- And sideways --- */
+@media (max-height: 520px) {
+  #duelclock { top: max(10px, env(safe-area-inset-top)); gap: 8px; }
+  #duelclock .ring { width: 46px; height: 46px; }
+  #duelclock strong { font-size: 34px; }
+  .dueling #hud #top { top: 66px; }
+  .dpips { margin-bottom: 8px; }
+  .dpips i { width: 36px; height: 36px; font-size: 21px; }
+  .dsteps { margin-top: 10px; }
+  .dsteps .todo i { width: 50px; height: 50px; padding: 8px; }
+  .dsteps strong { font-size: 38px; }
+  .dsteps .beat { --m: 44px; }
+  #end[data-duel=swap] .panel, #end[data-duel=swap] #duelend { gap: 12px; }
+  #duelend .pair { --m: 92px; --icon: 46px; }
+  #duelend .pair > div { gap: 8px; }
+  #duelend .beat { --m: 42px; }
+  #duelend strong { font-size: 34px; }
+  /* Beside those who stand there, not before their heads. */
+  #end[data-duel=over] .panel { padding-left: 50vw; }
+  #end[data-duel=over] .row { position: absolute; left: 0; right: 50vw; bottom: max(3vh, env(safe-area-inset-bottom)); justify-content: center; margin: 0; }
+  #duelend ul { flex-direction: column; gap: 10px; margin-top: 2px; padding: 22px 50px 26px; }
+  #duelend li { grid-template-columns: 64px 84px auto; gap: 14px; --m: 46px; }
+  #duelend li .dmug { grid-row: auto; }
+  #duelend .won { --m: 62px; }
+  #duelend .way i { width: 30px; height: 30px; }
+}
