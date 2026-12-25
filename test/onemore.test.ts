@@ -39,7 +39,7 @@ vi.mock('../src/settings-board', () => ({ SettingsBoard: class { constructor() {
 vi.mock('../src/emotes', () => ({ Emoting: class { constructor() { return dumb({ close: () => void (now.wheel = false) }); } } }));
 // The card comes at once and covers whatever is there, as in loading.ts.
 vi.mock('../src/loading', () => ({ Loading: class { constructor() { return dumb({ begin: () => void (document.getElementById('card')!.hidden = false), read: async () => undefined }); } } }));
-vi.mock('../src/net/session', () => ({ GuestSession: class {}, HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
+vi.mock('../src/net/session', () => ({ GuestSession: class {}, HostSession: class { game = { world: { phase: 'play', time: 0 } }; world = { players: [{ role: 'survivor', aim: 0 }], killerLook: 'clown' }; me = 0; mayCallOff = true; crowd = false; kegs() { return this; } nooses() {} soften() {} takeEvents() { return []; } frame() {} end() {} teach() { now.lessons++; return this; } } }));
 vi.mock('../src/net/lobby', async (real) => ({ ...(await real<object>()), codeReady: Promise.resolve(), newCode: () => 'MAKER', Lobby: class { who = []; me = 0; constructor(readonly code: string, public hosting: boolean, _me: unknown, readonly on: any) { now.rooms.push(this); } close() {} choose() {} prepare() {} change() {} start() {} ahead() { return [1, 1]; } handOver() { return Promise.resolve(false); } } }));
 // An island is there when the test says so.
 // The real one as it stands at that moment: buildIsland() replaces its lists.

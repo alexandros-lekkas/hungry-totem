@@ -14,8 +14,8 @@ const solid = (x: number, y: number, z: number, room = 0) => solidsAt(x, z).some
 const stand = (x: number, y: number, z: number, role = 'survivor') => ({ id: 0, x, y, z, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, grounded: true, role, status: 'up', hiding: -1, limp: 0, pose: 0, emote: 0, heldBy: -1 }) as unknown as Player;
 type P = [number, number, number];
 
-/** Is there nothing between these two? `tall`: only walls count. */
-const line = (a: P, b: P, tall: boolean) => { for (let k = 0.04; k < 0.985; k += 0.02) { const [x, y, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; if (solidsAt(x, z).some((o) => !o.bounce && (!tall || (o.y1 - o.y0 > 1.7 && (o.r || max(o.hx, o.hz)) > 0.2)) && y > o.y0 && y < o.y1 && flat(o, x, z) < 0)) return false; } return true; };
+/** Is there nothing between these two? `tall`: only walls count. A barrel is as tall as it stands out of the ground: a head shows above it. */
+const line = (a: P, b: P, tall: boolean) => { for (let k = 0.04; k < 0.985; k += 0.02) { const [x, y, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; if (solidsAt(x, z).some((o) => !o.bounce && (!tall || (o.y1 - (o.r ? max(o.y0, landHeight(o.x, o.z)) : o.y0) > 1.7 && (o.r || max(o.hx, o.hz)) > 0.2)) && y > o.y0 && y < o.y1 && flat(o, x, z) < 0)) return false; } return true; };
 
 /** Does the dark frame of a cut stand between these two, drawn as cut.ts draws it? */
 const framed = (cuts: Eye['cuts'], a: P, b: P) => cuts.some(({ normal: n, at: o, left, right, top, bottom, ends, high }) => {

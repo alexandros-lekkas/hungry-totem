@@ -5,7 +5,14 @@ import { Clay } from '../src/render/clay';
 import { flights, plain } from '../src/render/nooks';
 import { SPOTS, buildIsland, sizeFor, type Block } from '../src/sim/island';
 
-buildIsland(2174973281, sizeFor(5));
+/** Not every island has every place: the next one from the fifth on that has this one. */
+const build = (kind: string) => {
+  for (let map = 5; map < 45; map++) {
+    buildIsland(map, sizeFor(5));
+    if (SPOTS.some((s) => s.kind === kind)) return;
+  }
+  throw new Error(`no ${kind} on forty islands`);
+};
 const open = (kind: string) => flights(SPOTS.find((s) => s.kind === kind)!.blocks.filter((b) => b.plain)).steps;
 const drawn = (f: Block[]) => {
   const c = new Clay(1);
@@ -14,6 +21,7 @@ const drawn = (f: Block[]) => {
 };
 
 for (const kind of ['Campground', 'Hospital']) it(`the stairs of the ${kind} stand on something`, () => {
+  build(kind);
   const [f, more] = open(kind);
   expect(f.length).toBeGreaterThan(10);
   expect(more).toBeUndefined();
@@ -43,9 +51,12 @@ for (const kind of ['Campground', 'Hospital']) it(`the stairs of the ${kind} sta
 });
 
 it('takes nothing but stairs for stairs', () => {
-  for (const s of SPOTS) {
-    const all = s.blocks.filter((b) => b.plain), { steps, blocks } = flights(all);
-    expect(steps.flat().length + blocks.length).toBe(all.length);
-    expect(steps.length, s.kind).toBe(['Campground', 'Hospital', 'Old Hotel'].includes(s.kind!) ? 1 : 0);
+  for (const kind of ['Campground', 'Hospital', 'Old Hotel']) {
+    build(kind);
+    for (const s of SPOTS) {
+      const all = s.blocks.filter((b) => b.plain), { steps, blocks } = flights(all);
+      expect(steps.flat().length + blocks.length).toBe(all.length);
+      expect(steps.length, s.kind).toBe(['Campground', 'Hospital', 'Old Hotel'].includes(s.kind!) ? 1 : 0);
+    }
   }
 });

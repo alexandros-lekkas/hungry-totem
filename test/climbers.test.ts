@@ -11,15 +11,18 @@ beforeAll(() => physicsReady);
 
 const around = (h: { x: number; z: number }, far: number) => Array.from({ length: 24 }, (_, i) => ({ x: h.x + Math.sin(i * 0.2618) * far, z: h.z + Math.cos(i * 0.2618) * far })).filter((o) => open(o));
 
+type Scene = { game: ReturnType<typeof started>; bot: ReturnType<typeof started>['world']['players'][number]; spot: number; live(seconds: number, each: () => void): void };
+
 /** A friend on the run eight metres from a tree. He is where he sees the tree, or where he does not. */
-function hunted(watched: boolean) {
-  const game = started(4, 5);
+function hunted(watched: boolean, island = 5): Scene {
+  const game = started(4, island);
   const [killer, bot, ...rest] = game.world.players;
   for (const p of rest) moveTo(p, BOAT.x, BOAT.z, 3);
   let spot = -1;
   let from: { x: number; z: number } | undefined;
   HIDING_SPOTS.forEach((h, i) => {
-    if (h.kind !== 'perch' || from) return;
+    // A bush beside the tree would do as well, and they would be right to take it.
+    if (h.kind !== 'perch' || from || HIDING_SPOTS.some((o) => o !== h && dist(o, h) < 12)) return;
     const at = around(h, 8)[0];
     if (!at) return;
     const way = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ x: at.x + (h.x - at.x) * t, z: at.z + (h.z - at.z) * t }));
@@ -28,6 +31,8 @@ function hunted(watched: boolean) {
     [spot, from] = [i, his];
     moveTo(bot, at.x, at.z);
   });
+  // No such tree on this island: the next one.
+  if (!from) return hunted(watched, island + 1);
   moveTo(killer, from!.x, from!.z);
   killer.stun = 1e5;
   const bots = new Bots(game, 2);

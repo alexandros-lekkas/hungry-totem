@@ -230,8 +230,9 @@ describe('the musket', () => {
     run(game, 0.3);
     run(game, 1 / 60, (id) => (id === 0 ? { use: true, tapUse: true } : {}));
     expect(killer.carry).toBe(g.id);
-    // His hands are full: a click throws, it neither shoots nor strikes.
-    moveTo(friend, at.x, at.z + 0.8);
+    // His hands are full: a click throws, it neither shoots nor strikes whoever stands within his reach. Beside the way it flies,
+    // for off somebody's body it comes back to his feet.
+    moveTo(friend, at.x + 0.95, at.z + 0.6);
     tap(game, 0, { act: true });
     run(game, 0.2);
     expect(shots(game)).toHaveLength(0);
@@ -378,7 +379,8 @@ describe('over a slow line', () => {
     // He runs across, and the guest keeps the dot on what they see.
     let way = 1;
     const seen = () => guest.guest.world.players[killer.id];
-    guest.press = () => ({ first: true, yaw: Math.atan2(seen().x - mine.x, seen().z - mine.z) });
+    // At the cheek: from the hip it may go half a metre beside the dot at this distance.
+    guest.press = () => ({ first: true, grab: true, yaw: Math.atan2(seen().x - mine.x, seen().z - mine.z) });
     moveTo(killer, at.x, at.z + 5);
     let lights = 0;
     const before = game.drive.bind(game);

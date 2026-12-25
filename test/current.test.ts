@@ -38,6 +38,11 @@ function swimmer(far: number) {
   run(game, 0.3);
   return { game, p, at };
 }
+/** Stands on ground that leads to the camp, or gets there in a step or two: the sea may lay him against a palm. */
+const walksOff = (game: Game, p: Game['world']['players'][number]) => [0, 1, 2, 3, 4].some((k) => {
+  if (k) run(game, 0.4, (id) => (id === p.id ? { mx: [1, 0, -1, 0][k - 1], mz: [0, 1, 0, -1][k - 1] } : {}));
+  return joined(p.x, p.z);
+});
 const home = (at: { out: Vec2 }) => ({ mx: -at.out.x, mz: -at.out.z });
 
 it('carries out whoever only floats, slowly by the shore and faster further out', () => {
@@ -70,8 +75,9 @@ it('takes a heart from whoever goes on, and gives them back to a beach they can 
   expect(p.hp).toBe(2);
   expect(t).toBeGreaterThan(10);
   run(game, 3);
-  expect([p.status, p.limp, p.pose, joined(p.x, p.z)]).toEqual(['up', 0, Pose.stand, true]);
+  expect([p.status, p.limp, p.pose]).toEqual(['up', 0, Pose.stand]);
   expect(landHeight(p.x, p.z)).toBeGreaterThan(0.2);
+  expect(walksOff(game, p)).toBe(true);
   // It does not go on taking.
   run(game, 6);
   expect(p.hp).toBe(2);
@@ -94,7 +100,8 @@ it('does not take the last heart', () => {
   const { game, p } = swimmer(HARDEST);
   Object.assign(p, { hp: 1, stamina: 5 });
   run(game, 6);
-  expect([p.hp, p.status, p.pose, joined(p.x, p.z)]).toEqual([1, 'up', Pose.stand, true]);
+  expect([p.hp, p.status, p.pose]).toEqual([1, 'up', Pose.stand]);
+  expect(walksOff(game, p)).toBe(true);
 });
 
 it('leaves the water by the pier and the killer alone', () => {
