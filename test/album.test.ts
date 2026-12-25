@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Album, GAP, HANG } from '../src/album';
+import { Kept } from '../src/kept';
 
 const HOUR = 3600e3;
 const pic = (n: string | number) => `data:image/jpeg;base64,${n}`;
@@ -69,6 +70,24 @@ describe('the evenings with friends', () => {
     for (let i = 0; i < 7; i++) { album.add(['Todd'], pic(i)); clock.t += 24 * HOUR; }
     expect(album.with(['Todd'])).toEqual([6, 5, 4].map(pic));
     expect(album.with(['Todd']).length).toBe(HANG);
+  });
+  it('keep the newest when the storage is full, also after the page was loaded again', () => {
+    const m = new Map<string, string>();
+    const clock = { t: 1e12 };
+    let room = 170;
+    const disk = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { if (v.length > room) throw new Error('full'); m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } } as unknown as Storage;
+    // Every page has its own Kept, as in the game: it never throws, and what it could not save is gone with the page.
+    const page = () => { const kept = new Kept(() => disk); return new Album(() => kept, () => clock.t); };
+    let album = page();
+    for (let i = 0; i < 4; i++) { album.add(['Todd'], pic(i)); clock.t += 24 * HOUR; }
+    expect(page().with(['Todd'])).toEqual([3, 2].map(pic));
+    // Not even one fits: the page has it until it closes, and the ones from before are not lost.
+    room = 10;
+    album = page();
+    album.add(['Todd'], pic(4));
+    clock.t += 24 * HOUR;
+    expect(album.with(['Todd'])).toEqual([4, 3, 2].map(pic));
+    expect(page().with(['Todd'])).toEqual([3, 2].map(pic));
   });
   it('with a full disk are fewer, and with a broken note none', () => {
     const { album, clock, m } = book(170);

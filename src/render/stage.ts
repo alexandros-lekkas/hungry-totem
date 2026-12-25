@@ -1008,9 +1008,13 @@ export class Stage {
     const tall = innerWidth / innerHeight < 0.9;
     if (!sea) this.stand();
     if (this.photos) {
-      this.photos.visible = now === 'lobby';
-      // Upright, the names hang higher, and there is room for the newest only.
-      this.photos.position.set(tall ? -0.12 : 0, tall ? 1 : 0, 0);
+      // Seen from above, over many heads, only a strip of them would be left.
+      this.photos.visible = now === 'lobby' && !this.rows;
+      // Upright, the names hang higher, and there is room for the newest only. Beside the boards they are as large as leaves all of them free.
+      const [l, r] = [-3.8, 0.05].map((x) => (place.out(x, 4.3, -1.4).project(this.camera).x / 2 + 0.5) * innerWidth);
+      const k = tall || r <= l ? 1 : min(1, max(0.6, (r - this.room.left) / (r - l)));
+      this.photos.scale.setScalar(k);
+      this.photos.position.set(tall ? -0.12 : 0.05 * (1 - k), tall ? 1 : 4.8 * (1 - k), -1.4 * (1 - k));
     }
     const night = now === 'menu' || now === 'lobby';
     this.fog.density = night ? 0.022 : 0.015;

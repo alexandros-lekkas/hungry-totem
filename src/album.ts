@@ -26,8 +26,18 @@ const NOBODY = 'tourist';
 const plain = (names: string[]) => [...new Set(names.map((n) => n.trim().toLowerCase().slice(0, 40)).filter((n) => n && n !== NOBODY))];
 const shared = (a: string[], b: string[]) => a.some((n) => b.includes(n));
 
+/** kept.ts stands in for the browser's own and never throws: it says whether something was really saved. */
+type Shelf = Pick<Storage, 'getItem' | 'setItem'> & { save?(key: string, value: string): boolean };
+
 export class Album {
-  constructor(private store: () => Pick<Storage, 'getItem' | 'setItem'>, private now = Date.now) {}
+  constructor(private store: () => Shelf, private now = Date.now) {}
+
+  private save(list: Evening[]): boolean {
+    try {
+      const store = this.store(), what = JSON.stringify(list);
+      return store.save ? store.save(STORE, what) : (store.setItem(STORE, what), true);
+    } catch { return false; }
+  }
 
   private get list(): Evening[] {
     try {
@@ -50,9 +60,9 @@ export class Album {
     const better = old && (!!old.off === off ? old.friends.length > friends.length : off);
     list.push(better ? { ...old, at } : { at, friends, picture, ...(off && { off }) });
     // Too little room: rather fewer evenings than none.
-    for (let kept = list.slice(-KEEP); kept.length; kept = kept.slice(1)) {
-      try { return this.store().setItem(STORE, JSON.stringify(kept)); } catch { /* One less. */ }
-    }
+    for (let from = -KEEP; from < 0; from++) if (this.save(list.slice(from))) return;
+    // No room for a single one: this page at least still has them all.
+    this.save(list.slice(-KEEP));
   }
 
   /** Pictures of evenings before this one that somebody here was part of, the newest first. */
