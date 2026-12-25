@@ -42,6 +42,7 @@ const places: Signs = {
 
 // --- What matters now: the same in all three, in strong colour ------------------------------------------------------------
 const coin = (tone: string, inside: string) => `<circle cx="12" cy="12" r="12" fill="${tone}" stroke="${INK}" stroke-width="2"/><g transform="translate(2.9 2.9) scale(.76)">${inside}</g>`;
+const tiles = (shackle: string) => `<path d="${shackle}" stroke="${INK}" stroke-width="3.8"/><path d="M-1.300 8h26.600v15.500H-1.300z" fill="${INK}" stroke="${INK}" stroke-width="2"/><path d="M0 9.300h11.200v12.900H0zM12.800 9.300H24v12.900H12.800z" fill="${PAPER}"/><g fill="${INK}"><circle cx="5.600" cy="15.750" r="3.900"/><path d="M18.400 11.400l4.400 8.200h-8.800z"/></g>`;
 const goals: Signs = {
   boat: coin(GOLD, `<path d="M1 12h22l-3.5 8.5h-15z" fill="${RED}"/><path d="M1 12h22l-3.5 8.5h-15z" stroke="${INK}" stroke-width="2.4"/><path d="M10 12V2l8.5 7.5H10" fill="${PAPER}" stroke="${INK}" stroke-width="2.4"/>`),
   'fuel can': coin(GOLD, `<path d="M5.5 9.5L2 5" stroke="${INK}" stroke-width="4.6"/><path d="M11 5V1.8h7V5" stroke="${INK}" stroke-width="2.6"/><path d="M4 10l5-5h12v17.5H4z" fill="${RED}" stroke="${INK}" stroke-width="2.6"/><path d="M12.5 8.5c2.3 3 3.5 4.8 3.5 6.7a3.5 3.5 0 0 1-7 0c0-1.9 1.2-3.7 3.5-6.7z" fill="${PAPER}"/>`),
@@ -51,9 +52,9 @@ const goals: Signs = {
   radio: coin(GOLD, `<path d="M1 12h13v11H1zM3 12V3" fill="${PAPER}" stroke="${INK}" stroke-width="2.2"/><circle cx="5.500" cy="17.500" r="2.400" fill="${INK}"/><path d="M10 15.500h2M10 19h2" stroke="${INK}" stroke-width="1.600"/><path d="M17.500 -1c4 0 6.500 2.600 6.500 5.800 0 2.600-2.200 4.200-3.800 5.800h-5.400c-1.600-1.600-3.800-3.200-3.800-5.800C11 1.600 13.500-1 17.500-1z" fill="${RED}" stroke="${INK}" stroke-width="2"/><path d="M15.500 12.500h4v3h-4z" fill="${INK}"/>`),
   balloon: coin(GOLD, `<path d="M12 0c6.200 0 10 4 10 9 0 4-3.500 6.500-6 9H8c-2.500-2.500-6-5-6-9 0-5 3.800-9 10-9z" fill="${RED}" stroke="${INK}" stroke-width="2.4"/><path d="M12 0c3 2 4 5 4 9s-1 6.500-2 9h-4c-1-2.500-2-5-2-9s1-7 4-9z" fill="${PAPER}" stroke="${INK}" stroke-width="1.8"/><path d="M8.500 20.500h7V25h-7z" fill="${INK}"/>`),
   cake: coin(GOLD, `<path d="M2 12h20v9.5H2z" fill="${PAPER}" stroke="${INK}" stroke-width="2.4"/><path d="M2 12h20v3.5c-1.7 2.4-3.3 2.4-5 0-1.7 2.4-3.3 2.4-5 0-1.7 2.4-3.3 2.4-5 0-1.7 2.4-3.3 2.4-5 0z" fill="${RED}" stroke="${INK}" stroke-width="2"/><path d="M12 11.5V6" stroke="${INK}" stroke-width="3.4"/><path d="M12 .5c1.8 2.2 2 5.3 0 5.3s-1.8-3.1 0-5.3z" fill="${RED}" stroke="${INK}" stroke-width="1.6"/>`),
-  // A dark shape, or it would pass for the battery on the small map.
-  padlock: coin(GOLD, `<path d="M6 12V7.500a6 6 0 0 1 12 0V12" stroke="${INK}" stroke-width="4"/><path d="M2.500 10.500h19V23h-19z" fill="${INK}" stroke="${INK}" stroke-width="2"/><path d="M12 15v3.600" stroke="${PAPER}" stroke-width="4"/>`),
-  'open padlock': coin(STONE, `<path d="M6 12V5a5.500 5.500 0 0 1 10.800-1.600" stroke="${INK}" stroke-width="4"/><path d="M2.500 11.500h19V23h-19z" fill="${INK}" stroke="${INK}" stroke-width="2"/>`),
+  // A puzzle keeps it shut, no key: tiles with pictures where a keyhole would be. Plain shapes, for they stand for all the houses and are no code.
+  riddle: coin(GOLD, tiles('M6.500 8V4.500a5.500 5.500 0 0 1 11 0V8')),
+  'solved riddle': coin(STONE, tiles('M6.500 8V2.500a5.500 5.500 0 0 1 10.800-1.600')),
   // Him, as the light under the dome shows him: a hat, and two eyes.
   him: `<circle cx="12" cy="12" r="11.500" fill="#b8281d" stroke="${INK}" stroke-width="2"/><path d="M5 21c0-5 1.500-7 3-8V9h8v4c1.500 1 3 3 3 8z" fill="#1a1210"/><path d="M4 9.500h16M8 9V4.500h8V9" stroke="#1a1210" stroke-width="2.200" fill="#1a1210"/><path d="M9.300 12.500h2M12.700 12.500h2" stroke="#ffd06a" stroke-width="1.900"/>`,
   fallen: `<path d="M12 22C5 16.5 1 12.5 1 7.5 1 1 9 0 12 5.5 15 0 23 1 23 7.5c0 5-4 9-11 14.5z" fill="${RED}" stroke="${PAPER}" stroke-width="4"/><path d="M12 22C5 16.5 1 12.5 1 7.5 1 1 9 0 12 5.5 15 0 23 1 23 7.5c0 5-4 9-11 14.5z" fill="${RED}" stroke="${INK}" stroke-width="2"/><path d="M12 7.5v8M8 11.5h8" stroke="${PAPER}" stroke-width="3"/>`,

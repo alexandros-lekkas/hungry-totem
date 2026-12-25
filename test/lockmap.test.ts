@@ -9,19 +9,19 @@ import { people } from './play';
 
 beforeAll(() => physicsReady);
 
-it.each(['wheels', 'slides', 'plates', 'bells', 'heads'] as const)('a padlock at the house with the %s, open once the gate is', (kind) => {
+it.each(['wheels', 'slides', 'plates', 'bells', 'heads'] as const)('a riddle at the house with the %s, solved once the gate is open', (kind) => {
   const { world } = new Game(people(5), 3, withLock(3, kind));
   world.phase = 'reveal';
   expect(lockSigns(world)).toEqual([]);
   world.phase = 'play';
-  expect(lockSigns(world)).toEqual([{ at: LOCKS[0], name: 'padlock', must: true }]);
+  expect(lockSigns(world)).toEqual([{ at: LOCKS[0], name: 'riddle', must: true }]);
   world.vaults![0].open = true;
-  expect(lockSigns(world)).toEqual([{ at: LOCKS[0], name: 'open padlock', must: false }]);
+  expect(lockSigns(world)).toEqual([{ at: LOCKS[0], name: 'solved riddle', must: false }]);
 });
 
-it('no padlock where nothing is locked, and two signs of its own', () => {
+it('no riddle where nothing is locked, and two signs of its own', () => {
   const { world } = new Game(people(5), 3, 3);
   world.phase = 'play';
   expect(lockSigns(world)).toEqual([]);
-  expect(new Set(['padlock', 'open padlock', 'no such sign'].map(mapSign)).size).toBe(3);
+  expect(new Set(['riddle', 'solved riddle', 'no such sign'].map(mapSign)).size).toBe(3);
 });

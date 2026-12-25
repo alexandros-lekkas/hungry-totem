@@ -4,7 +4,7 @@ import { begun, nextIsland } from '../src/nights';
 import { Bots } from '../src/sim/bots';
 import { BOAT, LOCKS, buildIsland, clearLine, dist, houseOf, isBlocked, lockOf, sizeFor, withLock } from '../src/sim/island';
 import { FIRST_MAP, FIRST_SIZE } from '../src/sim/school/first';
-import { mainOffer } from '../src/sim/offer';
+import { mainOffer, refusal } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { FORCE, HELP, SIGNS, coverAt, drumAt, firstVaults, gateAt, inVain, planOf, type Vault } from '../src/sim/vaults';
@@ -79,6 +79,18 @@ describe('the house with the cage', () => {
     run(1.2, { 0: { mx: Math.sin(me.aim), mz: Math.cos(me.aim) } });
     press(0, 'tapUse');
     expect(me.carry).toBe(can.id);
+  });
+
+  it('answers a hand at the bars with the riddle, and at a part in chains with the lock', () => {
+    const { world, l, v, me, put } = begin();
+    const can = world.items[v.item];
+    put(me, GATE.x, GATE.z + 0.6, can);
+    Object.assign(can, { x: me.x + (can.x - me.x) * 0.6, z: me.z + (can.z - me.z) * 0.6 });
+    expect(refusal(world, me, 'E')).toMatchObject({ on: { kind: 'item', id: can.id }, lacks: 'riddle' });
+    // The same can on this side of the bars, with a chain on it.
+    Object.assign(can, fromHouse(l, GATE.x, GATE.z + 1.4), { kind: 'fuel can', stuck: 1 });
+    put(me, GATE.x, GATE.z + 2.2, can);
+    expect(refusal(world, me, 'E')).toMatchObject({ on: { kind: 'item', id: can.id }, lacks: 'lock' });
   });
 
   it('shows the answer under one of three covers, and it can be painted over and wiped clean', () => {

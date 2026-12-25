@@ -214,7 +214,7 @@ let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; 
 
 /** The locked house, from the totem's first line on, the same for everybody: it asks nobody who they are. */
 export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; name: string; must: boolean }[] =>
-  world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'padlock' : 'open padlock', must: shut(v) }] : []));
+  world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'riddle' : 'solved riddle', must: shut(v) }] : []));
 
 const EXITS: ReadonlySet<string> = new Set(['radio', 'balloon', 'rowboat']);
 const WAY = '#fff3c4';

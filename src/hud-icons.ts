@@ -131,15 +131,17 @@ export const head = (look: number) => `head-${((look % LOOKS) + LOOKS) % LOOKS}`
 export const face = (look: number | string) => `face-${typeof look === 'number' ? ((look % LOOKS) + LOOKS) % LOOKS : look}`;
 /** Names come from other browsers too, and these end up in markup. */
 const FACE = /^face-[a-z0-9]{1,20}$/;
+const MAPPED = { boat: 1, riddle: 1 };
 const has = (list: object, name: string) => Object.hasOwn(list, name);
 const file = (name: string) => (name === 'acts' ? '/art/acts-3.webp' : has(THINGS, name) ? `/art/thing-${THINGS[name]}.webp` : FACE.test(name) ? `/art/${name}.webp` : undefined);
 
 /** Whether there is a picture of it. */
-export const hasIcon = (name: string) => has(THINGS, name) || has(FLAT, name) || has(DRAWN, name);
+export const hasIcon = (name: string) => has(THINGS, name) || has(FLAT, name) || has(DRAWN, name) || has(MAPPED, name);
 /** The picture as markup. Unknown names get a map pin, so a new landmark still shows. */
 export function icon(name: string): string {
   // The boat is where everything goes: one sign for it, on the map, in the tray and over the water.
-  if (name === 'boat') return mapSign('boat');
+  // What keeps a cage shut looks the same behind its bars as over the house.
+  if (has(MAPPED, name)) return mapSign(name);
   const src = file(name);
   if (src) return has(THINGS, name) ? `<img src="${src}" alt=""/>` : `<span class="person" style="background-image:url(${src})"></span>`;
   return has(FLAT, name) ? plain(FLAT[name as keyof typeof FLAT]) : wrap(has(DRAWN, name) ? DRAWN[name as keyof typeof DRAWN] : DRAWN.place);

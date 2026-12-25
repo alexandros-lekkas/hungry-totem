@@ -1,4 +1,4 @@
-/** What is different tonight: the plank on the card and on the open map, the row on the open map, and the padlock over the house. */
+/** What is different tonight: the plank on the card and on the open map, the row on the open map, and the riddle over the house. */
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Box, madeUpPage } from './page';
 import { people } from './play';
@@ -66,7 +66,7 @@ it.each([2, 8])('with %i people the row has a tick for what is in the boat', (n)
   expect(at('goal').innerHTML.split('slot fitted"').length - 1).toBe(1);
 });
 
-it('the padlock stands over the locked house, for both sides, until the gate is open, and never inside', () => {
+it('the riddle stands over the locked house, for both sides, until the gate is open, and never inside', () => {
   const { world } = new Game(people(5), 3, withLock(3, 'wheels'));
   Object.assign(world, { phase: 'play', killerWait: 0, time: 100 });
   for (const role of ['survivor', 'killer'] as const) {

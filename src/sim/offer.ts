@@ -402,7 +402,7 @@ export function refusal(world: World, p: Player, key: Key): Refusal | undefined 
   const held = world.items[p.carry] as Item | undefined;
   const i = wanted(world.items.filter((o) => lies(p)(o) && o.kind !== 'snare' && !barred(world, p, o)), p);
   const bars = world.items.find((o) => lies(p)(o) && barred(world, p, o));
-  if (!i && bars && good) return { on: { kind: 'item', id: bars.id }, at: top(bars), lacks: 'lock' };
+  if (!i && bars && good) return { on: { kind: 'item', id: bars.id }, at: top(bars), lacks: 'riddle' };
   if (i) {
     const base = { on: { kind: 'item', id: i.id } as const, at: top(i) };
     if (isLocked(i) && good) return { ...base, lacks: held ? held.kind : 'lock', full: !!held };
