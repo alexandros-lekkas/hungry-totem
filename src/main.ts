@@ -813,10 +813,12 @@ function askName(): void {
 
 slots($('tiles'));
 const codeTiles = slots($('code'));
-/** As many computer players on the post as will come. */
+/** The camp answers what the host chose, and shows the computer players who will come. */
 const camp = () => {
   const rules = lobby?.rules ?? {}, people = lobby?.who.length ?? 1;
-  fillBots(seatsFor(rules, people, SEATS) - people);
+  const bots = seatsFor(rules, people, SEATS) - people;
+  // Whoever sits at the fire needs no head on the post.
+  fillBots(stage.setRules(rules, bots, people) ? 0 : bots);
 };
 const house = new HouseBoard(() => lobby, SEATS, camp);
 /** What the host changed, and what comes of it. */
