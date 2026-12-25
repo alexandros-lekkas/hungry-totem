@@ -1,6 +1,6 @@
 /** Plants nobody can bump into: they close in on the campfire and the roads, and fill the dark between the trees. Drawn only, so the match knows nothing of them. */
 import {
-  BRIDGES, CAMP, DECOR, EDGE, GRID, LAVA, PLACES, ROADS, TRAILS, floorAt, isBlocked, landHeight, noise, pavedAt, smooth, thicket, type Decor,
+  BRIDGES, CAMP, DECOR, EDGE, GRID, LAVA, PLACES, ROADS, SPOTS, TRAILS, floorAt, isBlocked, landHeight, noise, pavedAt, smooth, thicket, type Decor,
 } from '../sim/island';
 
 export type Green = 'blades' | 'thick';
@@ -53,10 +53,33 @@ function gates(): (x: number, z: number) => boolean {
   return (x, z) => at.some((p) => Math.hypot(p.x - x, p.z - z) < 3.6);
 }
 
+/** How far the longest leaves reach from the middle at size 1. */
+const REACH: Record<string, number> = { thick: 2.2, blades: 1.65, fern: 1.65, flower: 1.25 };
+
+/** How far a point is from the nearest house, up to 4 m. A house reaches from door to windows, or as far as its rooms. */
+function houses(): (x: number, z: number) => number {
+  const list = SPOTS.flatMap((s) => {
+    if (s.gaps.length < 2 && !s.rooms.length) return [];
+    const xs = [...s.gaps.map((g) => Math.abs(g.x)), ...s.rooms.map((r) => Math.abs(r.x) + r.w / 2)];
+    const zs = [...s.gaps.map((g) => Math.abs(g.z)), ...s.rooms.map((r) => Math.abs(r.z) + r.d / 2)];
+    return [{ x: s.x, z: s.z, sin: Math.sin(s.turn), cos: Math.cos(s.turn), w: Math.max(...xs), d: Math.max(...zs) }];
+  });
+  return (x, z) => {
+    let near = 4;
+    for (const h of list) {
+      const [dx, dz] = [x - h.x, z - h.z];
+      if (Math.abs(dx) + Math.abs(dz) > (h.w + h.d) * 1.42 + 6) continue;
+      near = Math.min(near, Math.hypot(Math.max(0, Math.abs(dx * h.cos - dz * h.sin) - h.w), Math.max(0, Math.abs(dx * h.sin + dz * h.cos) - h.d)));
+    }
+    return near;
+  };
+}
+
 /** A little at a time, so the page never stops for it. */
 export function* dress(): Generator<void, Planted[]> {
   const out: Planted[] = [];
   const gate = gates();
+  const house = houses();
   const cells = new Map<number, Planted[]>();
   const cell = (x: number, z: number) => Math.floor(x / 4 + 500) * 1024 + Math.floor(z / 4 + 500);
   const put = (kind: Planted['kind'], x: number, z: number, scale: number, turn: number, room: number): boolean => {
@@ -66,7 +89,10 @@ export function* dress(): Generator<void, Planted[]> {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(cell(x + i * 4, z + j * 4)) ?? []) if (Math.hypot(o.x - x, o.z - z) < room) return false;
     // Not up through a floor. Asked last, because it takes longest.
     if (floorAt(x, z, y, 0.4).y > y + 0.02) return false;
-    const item: Planted = { kind, x, y, z, scale, turn };
+    // Nor through a wall: beside a house it is smaller, and right against it there is none.
+    const most = house(x, z) / REACH[kind];
+    if (most < scale * 0.45) return false;
+    const item: Planted = { kind, x, y, z, scale: Math.min(scale, most), turn };
     out.push(item);
     const k = cell(x, z);
     const list = cells.get(k);
