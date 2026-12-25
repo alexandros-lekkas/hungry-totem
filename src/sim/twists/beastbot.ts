@@ -4,6 +4,7 @@ import { cos, sin } from '../exact';
 import { dist } from '../island';
 import type { Body } from '../botbody';
 import type { Bots } from '../bots';
+import { twistOf } from '.';
 import { asleep, beastAt, inTheWay } from './beast';
 
 export class BeastFan {
@@ -23,9 +24,10 @@ export class BeastFan {
   /** After it has made up its mind: how it goes there. */
   mind(): void {
     const { p, bots, body } = this;
-    const { twist, time } = bots.game.world;
-    const at = twist?.name === 'beast' ? beastAt(twist, time) : undefined;
-    if (twist?.name !== 'beast' || !at || dist(p, at) > 28) return;
+    const { time } = bots.game.world;
+    const twist = twistOf(bots.game.world, 'beast');
+    const at = twist && beastAt(twist, time);
+    if (!twist || !at || dist(p, at) > 28) return;
     const o = body.orders;
     if (inTheWay(twist, time, p)) {
       // Aside, to the nearer side.

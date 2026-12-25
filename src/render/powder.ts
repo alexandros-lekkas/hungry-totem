@@ -55,6 +55,7 @@ export class KegSmoke {
       const keg = props[k.prop];
       if (!keg) continue;
       keg.visible = !k.gone;
+      if (!k.lit) keg.scale.setScalar(1);
       // Not lit yet: the end of the fuse glimmers for whoever comes near, so that nobody takes it for an ordinary keg.
       const away = k.gone || k.lit ? 99 : camera.position.distanceTo(keg.position);
       if (away > GLIMMER) continue;

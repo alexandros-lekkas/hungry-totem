@@ -22,6 +22,7 @@ import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gim
 import { Physics } from './physics';
 import { Powder, type Keg } from './powder';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
+import { made } from './twists/chaos';
 import { Twists, firstTwist, looseSolids, type Twist, type TwistName } from './twists';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
@@ -139,7 +140,7 @@ export type SoundName =
   | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
-  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded';
+  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -644,7 +645,12 @@ export class Game {
       this.eager.delete(p.id);
       if (p.grip >= 0) this.letGo(p, input, false);
     }
-    this.emotes.press(p, input, this.world.time);
+    this.emotes.press(p, input, this.world.time, made(this.world, p));
+  }
+
+  /** They dance, whether they want to or not (twists/chaos.ts). */
+  dance(p: Player, on: boolean): void {
+    this.emotes.make(p, on, this.world.time);
   }
 
   /** Puts someone on the floor. */
@@ -745,6 +751,7 @@ export class Game {
     }
     this.vaults.step(dt);
     this.powder.step(dt);
+    this.twists.listen();
     if (w.sailing > 0) {
       // It never leaves empty: it waits for the first one aboard.
       w.sailing = Math.max(TICK, w.sailing - dt);

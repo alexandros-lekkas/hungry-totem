@@ -77,6 +77,31 @@ export const NIGHTS: Record<string, Recipe> = {
     return x;
   } },
 
+  // --- The night of everything: the totem laughs deep in its stone belly, five or six times, and the last one is a chuckle ---
+  'chaos-laugh': { lufs: -22, takes: 3, near: 12, far: 60, make: (rng, k) => {
+    const x = blank(2.9);
+    const n = [5, 6, 5][k];
+    const low = [96, 88, 104][k];
+    for (let i = 0; i < n; i++) {
+      const last = i === n - 1;
+      const [at, p, long] = [i * 0.34 + (last ? 0.22 : 0), low * (1.25 - (i / n) * 0.35), last ? 0.42 : 0.27];
+      const ha = (size: number, breath: number) => voiced({ rng, seconds: long, size, breath, rough: 0.8, pitch: line([0, p * 1.3], [long, p * 0.78]), mouth: [[0, 'o'], [long * 0.3, 'a'], [long, 'o']], loud: swell(0.05, long, 0.9) });
+      mix(x, ha(0.62, 0.35), at, last ? 0.6 : 1);
+      mix(x, ha(0.46, 0.2), at + 0.012, 0.6);
+      mix(x, thump(p * 0.9, p * 0.5, 0.16), at, 0.35);
+    }
+    return x;
+  } },
+  // The whole island jumps: a gulp, a thud, and everything rattles.
+  'chaos-jolt': { lufs: -20, takes: 2, near: 9, far: 60, make: (rng) => {
+    const x = blank(1.5);
+    mix(x, thump(58, 150, 0.16, 0.04), 0, 0.9);
+    mix(x, thump(130, 36, 0.5, 0.04), 0.1, 1.3);
+    mix(x, level(puff(rng, 160, 1900, 0.005, 0.35)), 0.1, 0.8);
+    for (let i = 0; i < 9; i++) mix(x, strike(jitter(rng, CRATE, 0.3), 0.18, 0.001), 0.55 + rng() * 0.6, 0.08 + rng() * 0.1);
+    return x;
+  } },
+
   // --- The killers' gimmicks ---
   'gimmick-chain': { lufs: -25, takes: 3, near: 6, far: 40, make: (rng) => {
     // Anchor chain dragged over a board edge, link by link.
@@ -269,5 +294,5 @@ export const NIGHTS: Record<string, Recipe> = {
 /** What the rules call the sounds of the twists, and what they are here. */
 export const TWISTS: Record<string, string> = {
   plane: 'airdrop-plane', landing: 'airdrop-land', beep: 'airdrop-beep', shove: 'rowboat-push', launch: 'rowboat-launch', oar: 'rowboat-oar',
-  snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst',
+  snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst', jolt: 'chaos-jolt',
 };

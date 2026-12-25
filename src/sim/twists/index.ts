@@ -9,13 +9,17 @@ import { even, type Solid } from '../island';
 import { UPRIGHT, propSolids } from '../props';
 import { vaultSolids } from '../vaults';
 import { Boar, beastSolids, calmTemper, type Beast } from './beast';
+import { Imp, NUTS, noMischief, type Chaos } from './chaos';
 import { Cake, type Drop } from './drop';
 import { Flock, noMemory, parrotSolids, type Parrots } from './parrots';
 import { Rowing, rowboatSolids, type Rowboat } from './rowboat';
 
-export const TWISTS = ['drop', 'rowboat', 'beast', 'parrots'] as const;
+export const TWISTS = ['drop', 'rowboat', 'beast', 'parrots', 'chaos'] as const;
 export type TwistName = (typeof TWISTS)[number];
-export type Twist = Drop | Rowboat | Beast | Parrots;
+export type Twist = Drop | Rowboat | Beast | Parrots | Chaos;
+/** What tonight has of this kind. One night has several things at once (chaos.ts). */
+export const twistOf = <N extends TwistName>({ twist }: Pick<World, 'twist'>, name: N): Extract<Twist, { name: N }> | undefined =>
+  (twist?.name === name ? twist : twist?.name === 'chaos' ? twist.all.find((o) => o.name === name) : undefined) as Extract<Twist, { name: N }> | undefined;
 
 export const isTwist = (name: unknown): name is TwistName => TWISTS.includes(name as TwistName);
 /** The match begins with this twist. What it brings is there from the start, up somebody's sleeve. */
@@ -23,7 +27,12 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
   if (name === 'rowboat') return { name, yaw: 0, run: 0, comes: 0, push: 0, floats: 0, left: 0, rower: -1 };
   if (name === 'beast') return { name, mode: 'sleep', since: 0, to: { x: 0, z: 0 }, speed: 0, yaw: 0 };
   if (name === 'parrots') return { name, trees: [], on: 0, from: 0, since: 0 };
-  items.push({ id: items.length, kind: 'cake', x: 0, y: 0, z: 0, q: UPRIGHT, holder: GONE, thrower: -1, hot: 0, lost: 0, fake: false, stuck: 0, loaded: false });
+  const push = (kind: 'cake' | 'coconut') => items.push({ id: items.length, kind, x: 0, y: 0, z: 0, q: UPRIGHT, holder: GONE, thrower: -1, hot: 0, lost: 0, fake: false, stuck: 0, loaded: false });
+  if (name === 'chaos') {
+    for (let i = 0; i < NUTS; i++) push('coconut');
+    return { name, all: [firstTwist('beast', items) as Beast, firstTwist('drop', items) as Drop], what: '', n: 0, dance: 0 };
+  }
+  push('cake');
   return { name, lands: 0, open: 0 };
 }
 
@@ -31,7 +40,8 @@ export function firstTwist(name: TwistName, items: Item[]): Twist {
 export const looseSolids = (world: Pick<World, 'props' | 'twist' | 'time' | 'vaults'>): Solid[] => {
   const list = [...propSolids(world.props), ...vaultSolids(world).map(even)];
   const { twist, time } = world;
-  if (twist) list.push(...(twist.name === 'drop' ? Cake.solids(twist, time) : twist.name === 'rowboat' ? rowboatSolids(twist, time) : twist.name === 'beast' ? beastSolids(twist, time) : parrotSolids(twist)).map(even));
+  for (const t of twist?.name === 'chaos' ? twist.all : twist ? [twist] : [])
+    list.push(...(t.name === 'drop' ? Cake.solids(t, time) : t.name === 'rowboat' ? rowboatSolids(t, time) : t.name === 'beast' ? beastSolids(t, time) : parrotSolids(t)).map(even));
   return list;
 };
 
@@ -45,12 +55,18 @@ export class Twists {
   private beep = 0;
   private temper = calmTemper();
   private memory = noMemory();
+  private mischief = noMischief();
 
   constructor(private readonly game: Game, private readonly dice: () => number) {}
 
   private get cake(): Cake | undefined {
-    const { twist } = this.game.world;
-    return twist?.name === 'drop' ? new Cake(this.game, twist, this.dice) : undefined;
+    const t = twistOf(this.game.world, 'drop');
+    return t && new Cake(this.game, t, this.dice);
+  }
+
+  private get boar(): Boar | undefined {
+    const t = twistOf(this.game.world, 'beast');
+    return t && new Boar(this.game, t, this.dice, this.temper);
   }
 
   private get thing(): Cake | Rowing | undefined {
@@ -58,9 +74,22 @@ export class Twists {
     return twist?.name === 'rowboat' ? new Rowing(this.game, twist, this.dice) : this.cake;
   }
 
+  private get imp(): Imp | undefined {
+    const { twist } = this.game.world;
+    return twist?.name === 'chaos' ? new Imp(this.game, twist, this.dice, this.mischief, () => this.boar) : undefined;
+  }
+
+  /** When everything of this moment has happened. */
+  listen(): void {
+    this.imp?.listen();
+  }
+
   step(dt: number): void {
     const { twist } = this.game.world;
-    if (twist?.name === 'beast') return new Boar(this.game, twist, this.dice, this.temper).step(dt);
+    this.imp?.step();
+    const { boar } = this;
+    boar?.step(dt);
+    if (twist?.name === 'beast') return;
     if (twist?.name === 'parrots') return new Flock(this.game, twist, this.dice, this.memory).step();
     this.thing?.step(dt);
     this.beep = Math.max(0, this.beep - dt);

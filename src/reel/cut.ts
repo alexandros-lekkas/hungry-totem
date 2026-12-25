@@ -7,6 +7,7 @@ import { Pose, heightOf } from '../sim/move';
 import { masked } from '../sim/gimmick';
 import type { FeelingName } from '../render/faces';
 import type { Filmed } from '../render/motion';
+import { twistOf } from '../sim/twists';
 import { beastAt } from '../sim/twists/beast';
 import type { Kind, Moment } from './moments';
 import type { Around, Sight, V } from './sight';
@@ -116,11 +117,12 @@ export class Piece {
   /** What else the picture is about, where it is then: the boar, the crate under its silk. */
   thing(t: number): { x: number; y: number; z: number; high: number } | undefined {
     const { kind, at } = this.moment;
-    const { twist } = this.shots[this.index(t)].world;
+    const { world } = this.shots[this.index(t)];
+    const [crate, boar] = [twistOf(world, 'drop'), twistOf(world, 'beast')];
     // A theft is only one if you see what it is taken from.
     if (kind === 'theft') return t < at ? { x: BOAT.x, y: 0.2, z: BOAT.z, high: 0.8 } : undefined;
-    if (kind === 'gift' && twist?.name === 'drop' && twist.at) return { x: twist.at.x, y: twist.at.y + clamp(twist.lands - t, 0, 1.4) * 2.35, z: twist.at.z, high: 1.6 };
-    const pig = kind === 'boar' && twist?.name === 'beast' ? beastAt(twist, t) : undefined;
+    if (kind === 'gift' && crate?.at) return { x: crate.at.x, y: crate.at.y + clamp(crate.lands - t, 0, 1.4) * 2.35, z: crate.at.z, high: 1.6 };
+    const pig = kind === 'boar' && boar ? beastAt(boar, t) : undefined;
     return pig && { ...pig, y: landHeight(pig.x, pig.z), high: 1.7 };
   }
   person(i: number, t: number) {

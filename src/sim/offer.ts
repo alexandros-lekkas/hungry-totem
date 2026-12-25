@@ -15,7 +15,8 @@ import { gunOf } from './musket';
 import { unarmed } from './prowl';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
-import { crateFor, type Drop } from './twists/drop';
+import { twistOf } from './twists';
+import { crateFor } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
 
 export type Key = 'E' | 'F' | 'G' | 'Space' | 'hit' | 'grab';
@@ -135,10 +136,10 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const o = world.props[world.kegs![keg].prop];
     return { key: 'E', on: { kind: 'prop', id: world.kegs![keg].prop }, at: fuseEnd(o), does: 'spark', lesson: 'spark', hold: true, share: shareOf(p.hold), text: 'Hold to light the fuse' };
   }
-  const crate = held || p.grip >= 0 || world.twist?.name !== 'drop' ? undefined : crateFor(world.twist, world.time, p);
+  const crate = held || p.grip >= 0 || !twistOf(world, 'drop') ? undefined : crateFor(twistOf(world, 'drop'), world.time, p);
   if (crate) {
     const alone = good && !world.players.some((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, crate) < REACH);
-    return { key: 'E', on: self, at: { x: crate.x, z: crate.z, y: crate.y + 1.5 }, does: 'cake', uses: 'take', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: (world.twist as Drop).open, text: 'Hold to open' };
+    return { key: 'E', on: self, at: { x: crate.x, z: crate.z, y: crate.y + 1.5 }, does: 'cake', uses: 'take', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: twistOf(world, 'drop')!.open, text: 'Hold to open' };
   }
   const rowing = world.twist?.name === 'rowboat' ? world.twist : undefined;
   const does = held ? undefined : rowboatFor(rowing, world.time, p);

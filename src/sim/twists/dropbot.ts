@@ -4,6 +4,7 @@ import { dist, type Vec2 } from '../island';
 import { angleBetween, reach } from '../move';
 import { angleTo, type Body } from '../botbody';
 import type { Bots } from '../bots';
+import { twistOf } from '.';
 
 export class CakeFan {
   /** Whether it wants to go at all. Made up once, when the thing is on its way down. */
@@ -22,8 +23,8 @@ export class CakeFan {
   private goal(): { at: Vec2 & { y: number }; what: 'open' | 'take' | 'bring' } | undefined {
     const { p, bots, cake } = this;
     const { world, totem } = bots.game;
-    const t = world.twist;
-    if (t?.name !== 'drop' || !t.at || !cake) return undefined;
+    const t = twistOf(world, 'drop');
+    if (!t?.at || !cake) return undefined;
     if (cake.holder === p.id) {
       const holder = world.players[totem.holder];
       return totem.lost > 0 ? undefined : { at: holder ?? totem, what: 'bring' };

@@ -3,6 +3,7 @@ import { IN_BOAT, isPart, type World } from '../sim/game';
 import { BOAT, clamp } from '../sim/island';
 import { masked } from '../sim/gimmick';
 import { Pose, type Role } from '../sim/move';
+import { twistOf } from '../sim/twists';
 import { beastAt } from '../sim/twists/beast';
 import { spared } from './spared';
 import { STEP, Track, secs } from './track';
@@ -83,8 +84,8 @@ function falls(t: Track, tell: Tell): void {
     for (let k = 1; k < t.length; k++) {
       if (p.snared[k] > 0 && p.snared[k - 1] <= 0) tell('snare', k, [i], 4 + (K >= 0 ? clamp((14 - t.close(i, K, k, k + 30)) / 7, 0, 2) : 0));
       if (!(p.limp[k] > 0 && p.limp[k - 1] <= 0) || p.status[k] === 'ghost') continue;
-      const night = t.twist[k];
-      const pig = night?.name === 'beast' && (night.mode === 'run' || night.mode === 'daze') ? beastAt(night, t.time(k)) : undefined;
+      const night = twistOf({ twist: t.twist[k] }, 'beast');
+      const pig = night && (night.mode === 'run' || night.mode === 'daze') ? beastAt(night, t.time(k)) : undefined;
       if (pig && Math.hypot(pig.x - p.x[k], pig.z - p.z[k]) < 3.4) { tell('boar', k, [i], i === K ? 9 : 7.6); continue; }
       const by = t.nearest(k, i, 3.4);
       let wet = -1;
@@ -257,8 +258,8 @@ function things(t: Track, tell: Tell): void {
 /** What only some nights bring: the crate comes down beside somebody, or one of them eats all of the cake. */
 function nights(t: Track, tell: Tell): void {
   for (let k = 1; k < t.length; k++) {
-    const [was, is] = [t.twist[k - 1], t.twist[k]];
-    if (is?.name !== 'drop' || was?.name !== 'drop' || !is.at) continue;
+    const [was, is] = [t.twist[k - 1], t.twist[k]].map((twist) => twistOf({ twist }, 'drop'));
+    if (!is?.at || !was) continue;
     const { x, z } = is.at;
     if (t.time(k) >= is.lands && t.time(k - 1) < is.lands) {
       const near = t.people.flatMap((p, i) => (p.status[k] === 'up' && p.hiding[k] < 0 ? [{ i, d: Math.hypot(p.x[k] - x, p.z[k] - z) }] : [])).sort((a, b) => a.d - b.d || a.i - b.i)[0];

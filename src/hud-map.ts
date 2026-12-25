@@ -1,6 +1,7 @@
 /** The map: ink and watercolour on an old sheet of paper. */
 import { mapSign, signAt } from './map-icons';
 import { FINE, colourPaper, type Ground } from './paper';
+import { twistOf } from './sim/twists';
 import { spotOf } from './sim/twists/rowboat';
 import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
 import { shut } from './sim/vaults';
@@ -342,8 +343,9 @@ export function drawMap(
   if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
   if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
   const { twist } = world;
+  const crate = twistOf(world, 'drop');
   const cake = world.items.find((i) => i.kind === 'cake');
-  if (twist?.name === 'drop' && twist.at && twist.open < 1) spot('cake', 'cake', twist.at, goal, true);
+  if (crate?.at && crate.open < 1) spot('cake', 'cake', crate.at, goal, true);
   else if (twist?.name === 'rowboat' && twist.at && !twist.left) spot('rowboat', 'rowboat', spotOf(twist, world.time)!, goal, true);
   else if (cake && cake.holder !== GONE && cake.lost <= 0) spot('cake', 'cake', world.players[cake.holder] ?? cake, goal, true);
   if (!big) {

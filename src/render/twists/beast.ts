@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { World } from '../../sim/game';
 import { landHeight } from '../../sim/island';
+import { twistOf } from '../../sim/twists';
 import { RISE, beastAt } from '../../sim/twists/beast';
 import { GLOW_MAP } from '../sky';
 import { makeBoar } from './boar';
@@ -31,7 +32,7 @@ export class BeastScene implements Night {
   }
 
   update(world: World, camera: THREE.Camera, dt: number, time: number): void {
-    const t = world.twist?.name === 'beast' ? world.twist : undefined;
+    const t = twistOf(world, 'beast');
     const p = t && beastAt(t, world.time);
     // Farther off the mist has it.
     this.root.visible = !!p && Math.hypot(camera.position.x - p.x, camera.position.z - p.z) < 80;

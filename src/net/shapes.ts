@@ -4,6 +4,7 @@ import type { Keg } from '../sim/powder';
 import type { Duel, Run } from '../sim/duel';
 import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
+import { TRICKS } from '../sim/twists/chaos';
 import type { BeastMode } from '../sim/twists/beast';
 import type { Vault } from '../sim/vaults';
 import { lockOf } from '../sim/island';
@@ -34,6 +35,7 @@ const TWISTS: { [N in TwistName]: Check } = {
   beast: has<Of<'beast'>>({ name: is('beast'), mode: word(MODES), since: num, at: maybe(spot), to: spot, speed: num, yaw: num }),
   parrots: (v) => has<Of<'parrots'>>({ name: is('parrots'), trees: list(has({ x: place, z: place, yaw: num })), on: num, from: num, since: num, says: maybe((s) => typeof s === 'string'), said: maybe(num) })(v)
     && (!v.trees.length || [v.on, v.from].every(below(v.trees.length))),
+  chaos: has<Of<'chaos'>>({ name: is('chaos'), all: list((t) => ['beast', 'drop'].includes(t?.name) && TWISTS[t.name as TwistName](t), 2, 2), what: (s) => s === '' || TRICKS.includes(s), n: num, dance: num }),
 };
 
 const OUT: Record<Run['out'], true> = { escaped: true, caught: true, time: true };

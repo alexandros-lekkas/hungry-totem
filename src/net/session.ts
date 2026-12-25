@@ -187,7 +187,7 @@ export class HostSession implements Session {
 
   /** Powder kegs stand about (sim/powder.ts). Asked before anybody is told of the match. */
   kegs(on: boolean): this {
-    if (!on) return this;
+    if (!on && this.world.twist?.name !== 'chaos') return this;
     this.game.powder.lay();
     Object.assign(this.world, structuredClone(this.game.world));
     this.info = JSON.stringify(packInfo(this.game.world));

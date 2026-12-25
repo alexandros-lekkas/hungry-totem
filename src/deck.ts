@@ -29,6 +29,8 @@ export const CARDS = {
   // Nothing reads this one yet.
   balloon: { on: false },
   rowboat: { on: false, twist: 'rowboat' },
+  // Everything at once, for a host who asks for it.
+  chaos: { on: false, host: true, twist: 'chaos', house: 'wheels' },
 } satisfies Record<string, Card>;
 export type Night = keyof typeof CARDS;
 export const NIGHTS = Object.keys(CARDS) as Night[];

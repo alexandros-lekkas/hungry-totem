@@ -131,6 +131,16 @@ export class Physics {
     if (this.props[prop].isEnabled()) this.props[prop].setEnabled(false);
   }
 
+  /** And back again, still in the air. */
+  bring(prop: number, { x, y, z }: { x: number; y: number; z: number }): void {
+    const body = this.props[prop];
+    body.setEnabled(true);
+    body.setTranslation({ x, y, z }, true);
+    body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    body.setAngvel({ x: 0.8, y: 0, z: 0.5 }, true);
+  }
+
   free(): void {
     this.world.free();
   }

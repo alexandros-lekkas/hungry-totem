@@ -59,6 +59,7 @@ export const TONIGHT: Partial<Record<Night, string[]>> = {
   crate: ['Look up. A plane is bringing a crate. The cake in it is mine.', 'Hear that plane? It drops a crate soon. I ordered cake.', 'A crate comes by plane tonight. Bring me the cake. Don\'t lick it.'],
   parrots: ['The parrots are out tonight. They repeat what they hear.', 'Mind the parrots tonight. They tell everybody everything.'],
   drums: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Think. It\'s free.', 'A part is locked in a house tonight. The key is a riddle.'],
+  chaos: ['I couldn\'t choose tonight. So you get everything.', 'Tonight I play too. You\'ll hear me laugh first.'],
   slides: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Bring a friend.', 'A part is locked in a house tonight. The key is a riddle.'],
 };
 /** What the killer reads in place of a line for his guests: no part is his, and nobody is his friend. Everything not in here is true for him too. */

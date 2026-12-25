@@ -61,13 +61,13 @@ const speakers = (weak: boolean): AudioContext => {
 const throat = (look: number) => `throat${((look % 8) + 8) % 8}`;
 /** What tonight needs beside the usual, in the order to make it: your own voice, his things and the night's, and then the others' voices. */
 export const wanted = (world: World, me: Player): string[] => {
-  const twist = twistOf(world);
-  return [throat(me.look), world.killerLook, ...('guise' in me ? ['gimmick'] : []), ...(twist ? [twist.name === 'drop' ? 'airdrop' : twist.name] : []), ...(world.kegs ? ['blast'] : []), 'musket', ...world.players.map((p) => throat(p.look))];
+  const twist = tonightOf(world);
+  return [throat(me.look), world.killerLook, ...('guise' in me ? ['gimmick'] : []), ...(twist?.name === 'chaos' ? ['chaos', 'airdrop', 'beast'] : twist ? [twist.name === 'drop' ? 'airdrop' : twist.name] : []), ...(world.kegs ? ['blast'] : []), 'musket', ...world.players.map((p) => throat(p.look))];
 };
 const offlineClock = (ctx?: BaseAudioContext) => ctx instanceof OfflineAudioContext;
 
 /** What is different tonight, if anything is. */
-const twistOf = (world: World) => (world as { twist?: { name: string; says?: string } }).twist;
+const tonightOf = (world: World) => (world as { twist?: { name: string; says?: string } }).twist;
 
 export class Sound {
   private ctx?: BaseAudioContext;
@@ -92,6 +92,7 @@ export class Sound {
   private stood = 0;
   private stoodAt = -1;
   private stings: Playing[] = [];
+  private jolted = -9;
   private lastHorn = false;
   /** Seconds until the gong of the blood moon. */
   private moonIn = 0;
@@ -531,7 +532,7 @@ export class Sound {
     if (name === 'splash') { if (dist(who, e) > 1.2) mix.play('dip', { at }); return; }
     // What only some nights have (sim/twists). A parrot tells what it heard, in its own way.
     const rare = name as string;
-    const twist = twistOf(world);
+    const twist = tonightOf(world);
     if (rare === 'mimic') { if (twist?.says) mix.play(`parrots-${twist.says}`, { at, rate }); return; }
     if (rare === 'feast') { mix.play('eat', { at, rate }); this.score.band.sting('fed'); return; }
     // He puts on somebody's face, or he is himself again. Whoever was fooled gets the laugh as well.
@@ -541,6 +542,13 @@ export class Sound {
         if (!killer) mix.play('gimmick-laugh', { at, wait: 0.25 });
         return;
     }
+    // It comes from everywhere: nobody learns where the totem lies.
+    if (rare === 'laugh') { mix.play('chaos-laugh', {}); return; }
+    // One jump of the whole island, although word of it comes once for everybody on it.
+    if (rare === 'jolt') {
+      if (mix.now - this.jolted > 1) { this.jolted = mix.now; mix.play('chaos-jolt', {}); }
+      return;
+    }
     if (TWISTS[rare]) { mix.play(TWISTS[rare], { at, rate: rare === 'plane' ? 1 : rate }); return; }
     // Big moments get a hole cut for them.
     const big = { hit: 0.35, bite: 0.6, yell: 0.9, honk: 0.35, down: 0.6 }[name as string];
@@ -549,7 +557,7 @@ export class Sound {
     switch (name) {
       case 'hit':
         // Nobody was in its way, and nobody struck it: the boar has run into something that does not give.
-        if (twist?.name === 'beast' && dist(who, e) > 1.2 && !(killer && this.foley.blow && dist(killer, e) < 4.5) && mix.play('beast-crash', { at, rate })) break;
+        if ((twist?.name === 'beast' || twist?.name === 'chaos') && dist(who, e) > 1.2 && !(killer && this.foley.blow && dist(killer, e) < 4.5) && mix.play('beast-crash', { at, rate })) break;
         this.foley.landed();
         // When he is the one who is hit, it was not his own weapon.
         if (killer && who !== killer && dist(killer, e) < 4.5 && this.foley.blow) {

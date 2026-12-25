@@ -164,6 +164,14 @@ export class Boar {
     }
   }
 
+  /** Nobody woke it: the totem did (chaos.ts). It goes for this one first. */
+  rouse(o: Vec2): void {
+    const { time } = this.game.world;
+    Object.assign(this.m, { x: round(o.x), z: round(o.z), loud: 9, when: time + RISE, woke: time, deep: 0 });
+    this.go('rise');
+    this.sound('roar', this.t.at!);
+  }
+
   private rest(): void {
     this.m.deep = this.game.world.time + DEEP;
     this.go('sleep');

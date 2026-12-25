@@ -5,12 +5,13 @@
  * A keg is a loose thing like a crate, so it is carried, thrown and kicked as one. `world.kegs` says which props they are and
  * when they were lit, as text and in times, so it is sent only when something happens. Only the host runs `Powder`.
  */
-import { ON_GROUND, isLocked, isPart, type Game, type Item, type Player, type World } from './game';
+import { ON_GROUND, TICK, isLocked, isPart, type Game, type Item, type Player, type World } from './game';
 import { CAMP, DOCK, LOCKS, PLACES, SPARE, clamp, dist, gapTo, isBlocked, landHeight, makeRng, solidsAt, type Vec2 } from './island';
 import { spotFor } from './arrive';
 import { angleBetween, canTouch, heightOf } from './move';
 import { UPRIGHT, type Quat } from './props';
 import { vaultSolids } from './vaults';
+import { KEGS } from './twists/chaos';
 
 export interface Keg {
   /** Which of `world.props` it is. */
@@ -111,6 +112,26 @@ export class Powder {
       physics.add(keg);
       return { prop, lit: 0, end: 0, gone: 0 };
     });
+    // Some that only fall from the sky (twists/chaos.ts).
+    if (world.twist?.name === 'chaos') for (let i = 0; i < KEGS; i++) {
+      const keg = { kind: 'powderkeg' as const, x: CAMP.x, y: AWAY, z: CAMP.z, q: UPRIGHT };
+      world.kegs.push({ prop: world.props.length, lit: 0, end: 0, gone: TICK });
+      world.props.push(keg);
+      physics.add(keg);
+    }
+  }
+
+  /** One that is spent, or never was, falls from here with its fuse burning. */
+  rain(at: Spot, left: number): void {
+    const { world, physics } = this.game;
+    const i = world.kegs?.findIndex((k) => k.gone && world.time - k.gone > 2) ?? -1;
+    if (i < 0) return;
+    const k = world.kegs![i];
+    Object.assign(k, { lit: 0, end: 0, gone: 0 });
+    Object.assign(world.props[k.prop], at, { q: UPRIGHT });
+    physics.bring(k.prop, at);
+    this.was.delete(i);
+    this.light(i, -1, left);
   }
 
   /** Lights it, or makes a burning one burn faster. */

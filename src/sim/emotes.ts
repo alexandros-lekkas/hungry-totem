@@ -43,8 +43,17 @@ export class Emotes {
     m.ended = now;
   }
 
-  /** Every time a player's keys are used. */
-  press(p: Player, input: Input, now: number): void {
+  /** The totem has somebody dance (twists/chaos.ts), or lets go of them. */
+  make(p: Player, on: boolean, now: number): void {
+    if (on) {
+      Object.assign(this.of(p), { from: now, hp: p.hp, want: 0 });
+      Object.assign(p, { emote: Emote.dance, tilt: 0, vx: 0, vz: 0, hold: 0 });
+    } else if (p.emote === Emote.dance) this.stop(p, this.of(p), now);
+  }
+
+  /** Every time a player's keys are used. `held`: they cannot help it. */
+  press(p: Player, input: Input, now: number, held = false): void {
+    if (held) return;
     if (!p.emote && !input.emote && !this.people.get(p.id)?.want) return;
     const m = this.of(p);
     const asked = Math.trunc(input.emote) || 0;

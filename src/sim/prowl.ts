@@ -9,6 +9,7 @@ import { clearLine, dist } from './island';
 import { Pose, canTouch } from './move';
 import { carries } from './noise';
 import { barred } from './vaults';
+import { made } from './twists/chaos';
 
 /** A miss: this much longer until the next blow, and heavy feet meanwhile. */
 export const MISS = 0.6;
@@ -26,9 +27,9 @@ const SCRAMBLE = 0.2;
 /** Up, but not yet himself. A longer wait than usual still holds him (tests, the first night). */
 export const waking = (w: World) => w.phase === 'play' && w.killerWait > 0 && w.killerWait <= KILLER_WAIT;
 /** The computer sits out its wait. A person never has dead keys. */
-export const bound = (w: World, p: { role: string; bot?: boolean }) => p.role === 'killer' && w.killerWait > 0 && (!!p.bot || w.killerWait > KILLER_WAIT);
+export const bound = (w: World, p: { role: string; bot?: boolean; emote?: number }) => made(w, p) || p.role === 'killer' && w.killerWait > 0 && (!!p.bot || w.killerWait > KILLER_WAIT);
 /** Until he is awake his feet are free, his hands are not: no blow, trick, grip or search in the others' head start. */
-export const unarmed = (w: World, p: { role: string; under?: number }) => p.role === 'killer' && (w.killerWait > 0 || (p.under ?? 0) > 0);
+export const unarmed = (w: World, p: { role: string; under?: number; emote?: number }) => made(w, p) || p.role === 'killer' && (w.killerWait > 0 || (p.under ?? 0) > 0);
 /** So long after he wakes. */
 const SPARED = 10;
 /**

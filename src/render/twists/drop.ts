@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GONE, type World } from '../../sim/game';
 import { landHeight } from '../../sim/island';
+import { twistOf } from '../../sim/twists';
 import { CRATE, CRUMBS, FALL, PLANE, circling, landed, type Drop } from '../../sim/twists/drop';
 import { GLOW_MAP, uncut } from '../sky';
 import type { Night, Spark } from './index';
@@ -43,7 +44,7 @@ export class DropScene implements Night {
     this.crumbs.frustumCulled = false;
     this.crumbs.receiveShadow = true;
     // Whoever comes back to an open crate finds it open.
-    if ((world.twist as Drop).open >= 1) this.sprung = 1;
+    if (twistOf(world, 'drop')!.open >= 1) this.sprung = 1;
     this.from = world.map;
     this.hide();
   }
@@ -110,7 +111,7 @@ export class DropScene implements Night {
   }
 
   update(world: World, camera: THREE.Camera, dt: number, time: number): void {
-    const t = world.twist as Drop | undefined;
+    const t = twistOf(world, 'drop');
     if (!t?.at) {
       this.hide();
       if (t) this.circle(world, camera, dt, time);
