@@ -1,7 +1,7 @@
 /** The match laid out for looking through, ten looks a second. It grows while the match runs, so that nobody has to read the whole tape at the end. */
 import { IN_BOAT, type Item, type Player, type World } from '../sim/game';
 import { HIMSELF } from '../sim/gimmick';
-import type { Role } from '../sim/move';
+import { PERSON, type Role } from '../sim/move';
 import type { Shot, Tape } from './tape';
 
 /** Further apart than this, in seconds, nobody knows what happened in between. */
@@ -17,7 +17,7 @@ class Line {
   hp: number[] = []; limp: number[] = []; hiding: number[] = []; carry: number[] = []; heldBy: number[] = []; pose: number[] = []; snared: number[] = []; guise: number[] = [];
   caught: boolean[] = [];
   /** Only for the awards (src/show). */
-  food: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
+  food: number[] = []; grip: number[] = []; swings: number[] = []; emote: number[] = []; speed: number[] = [];
   bot = true;
   role: Role = 'survivor';
   /** From this look on it is the person whose name it has. Whoever comes late takes over from a computer player and did nothing before. */
@@ -35,7 +35,7 @@ class Line {
     this.x.push(p.x); this.y.push(p.y); this.z.push(p.z); this.vy.push(p.vy);
     this.status.push(p.status); this.hp.push(p.hp); this.limp.push(p.limp); this.hiding.push(p.hiding); this.carry.push(p.carry);
     this.heldBy.push(p.heldBy); this.pose.push(p.pose); this.snared.push(p.snared); this.caught.push(p.caught); this.guise.push(p.guise ?? HIMSELF);
-    this.food.push(p.food); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed);
+    this.food.push(p.food); this.grip.push(p.grip ?? -1); this.swings.push(p.swings); this.emote.push(p.emote); this.speed.push(p.speed);
     this.bot &&= p.bot;
     this.role = p.role;
   }
@@ -58,6 +58,10 @@ export class Track {
   gap: boolean[] = [];
   over = -1;
   hooks: { k: number; hit: number }[] = [];
+  /** A crate, barrel, ball or log somebody threw at the killer, and he went down. */
+  knocks: { k: number; by: number; what: string }[] = [];
+  /** What has just left somebody's hands, and where it was a look ago. */
+  private loose: { k: number; by: number; n: number; x: number; z: number }[] = [];
   /** The end of the match is on the tape, so everybody's part in it is known. */
   told = false;
 
@@ -91,9 +95,11 @@ export class Track {
     const n = Math.max(0, Math.min(this.length, Math.ceil(time / STEP - 1e-6) - this.first));
     if (n === this.length) return;
     this.length = n;
-    for (const o of [this, ...this.people]) for (const list of Object.values(o)) if (Array.isArray(list) && list !== this.people && list !== this.held && list !== this.items && list !== this.hooks) list.length = Math.min(list.length, n);
+    for (const o of [this, ...this.people]) for (const list of Object.values(o)) if (Array.isArray(list) && list !== this.people && list !== this.held && list !== this.items && list !== this.hooks && list !== this.knocks && list !== this.loose) list.length = Math.min(list.length, n);
     for (const h of this.held) h.length = Math.min(h.length, n);
     this.hooks = this.hooks.filter((h) => h.k < n);
+    this.knocks = this.knocks.filter((h) => h.k < n);
+    this.loose = this.loose.filter((h) => h.k < n);
     if (this.over >= n) this.over = -1;
     this.told = this.over >= 0;
   }
@@ -112,7 +118,29 @@ export class Track {
     this.red.push(world.bloodMoon);
     this.twist.push(world.twist);
     this.gap.push(gap);
+    this.thrown(world.props, this.length);
     this.length++;
+  }
+  /** Props are not kept, there are too many: who threw one is found while they fly. */
+  private thrown(props: World['props'], k: number): void {
+    const K = this.killer;
+    const he = this.people[K];
+    this.people.forEach(({ grip }, by) => {
+      const n = grip[k - 1];
+      if (n >= 0 && n < PERSON && grip[k] < 0 && by !== K && props[n]) this.loose.push({ k, by, n, x: props[n].x, z: props[n].z });
+    });
+    // A powder keg does it by itself.
+    this.loose = this.loose.filter((o) => k - o.k <= secs(1.8) && props[o.n] && props[o.n].kind !== 'powderkeg' && !this.people.some((p) => p.grip[k] === o.n));
+    if (he?.limp[k] > 0 && !(he.limp[k - 1] > 0)) {
+      const hit = this.loose.find((o) => {
+        const at = props[o.n];
+        // It flew, it is beside him, and nobody else has just struck him.
+        return Math.hypot(at.x - o.x, at.z - o.z) > 0.2 && Math.hypot(at.x - he.x[k], at.z - he.z[k]) < 3
+          && !this.people.some((p, j) => j !== K && j !== o.by && p.swings[k] !== p.swings[Math.max(0, k - 3)] && this.far(k, j, K) < 3.4);
+      });
+      if (hit) this.knocks.push({ k, by: hit.by, what: props[hit.n].kind === 'keg' ? 'barrel' : props[hit.n].kind });
+    }
+    for (const o of this.loose) [o.x, o.z] = [props[o.n].x, props[o.n].z];
   }
 
   time = (k: number) => (this.first + k) * STEP;

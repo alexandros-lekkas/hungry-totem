@@ -308,7 +308,7 @@ it('the cards name a thing as it was', () => {
   expect(says('neighbour')).not.toMatch(/reach/);
   // "Left alone" also means that everybody else had gone.
   expect(says('solo')).not.toBe('Left alone');
-  expect(says('luggage')).toMatch(/dragged/);
+  expect(says('luggage')).toMatch(/carried/);
   expect(says('dancer')).not.toMatch(/danced/);
 });
 

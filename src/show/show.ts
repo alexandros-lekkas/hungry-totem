@@ -63,7 +63,8 @@ const PLAYS: Record<string, Part> = {
   // Him
   whisker: { does: Emote.shiver, face: 'afraid' }, slippery: { does: Emote.dance, face: 'proud' }, neighbour: { jolt: 'stiff', face: 'caught' }, boxer: { act: 'win', face: 'proud' }, lives: { jolt: 'cheer', face: 'relief' }, scratch: { does: Emote.thumb, face: 'proud' }, limping: { does: Emote.thumb, face: 'pain' },
   // The body
-  cardio: { jolt: 'no', face: 'tired' }, bush: { does: Emote.hush, face: 'shh' }, swim: { does: Emote.shiver, face: 'cold' }, gravity: { jolt: 'no', face: 'dazed' }, gnome: { does: Emote.sit }, dancer: { does: Emote.dance }, snare: { jolt: 'no', face: 'pain' }, boar: { jolt: 'rub', face: 'dazed' }, hooked: { jolt: 'who', face: 'stern' },
+  cardio: { jolt: 'no', face: 'tired' }, bush: { does: Emote.hush, face: 'shh' }, swim: { does: Emote.shiver, face: 'cold' }, gravity: { jolt: 'no', face: 'dazed' }, gnome: { does: Emote.sit }, dancer: { does: Emote.dance }, snare: { jolt: 'no', face: 'pain' }, boar: { jolt: 'rub', face: 'dazed' }, hooked: { jolt: 'who', face: 'stern' }, plunge: { jolt: 'no', face: 'dazed' },
+  courier: { does: Emote.thumb, face: 'proud' }, above: { does: Emote.hush, face: 'shh' }, haunt: { does: Emote.wave, face: 'proud' },
   // The end
   back: { jolt: 'cheer', face: 'joy' }, late: { does: Emote.come, face: 'tired' }, packed: { does: Emote.sit, face: 'cosy' }, close: { does: Emote.come, face: 'sad' }, solo: { jolt: 'who', face: 'smile' }, ghost: { does: Emote.wave, face: 'sad' },
   // The traitor

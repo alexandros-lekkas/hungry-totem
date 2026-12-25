@@ -2,7 +2,7 @@
  * Who gets which award. Runs once, in the host's browser, after the match, on what it has on its own tape:
  * nothing is counted while people play, and nobody else has to agree.
  */
-import { IN_BOAT, ON_GROUND, isPart } from '../sim/game';
+import { IN_BOAT, ON_GROUND, isPart, scaresFor } from '../sim/game';
 import { Emote } from '../sim/emotes';
 import { masked } from '../sim/gimmick';
 import { BOAT, PLACES, clamp } from '../sim/island';
@@ -231,6 +231,16 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
       if (secs(beside) > 12) give('neighbour', i, secs(beside), scale(secs(beside), 10, 55) * 0.9, film ?? scene(longest((k) => awake(k) && gap(k, K) < 5).mid, [i, K]));
       const floored = all.filter((o) => (o.kind === 'floored' || (o.kind === 'sea' && o.who[0] === K)) && o.who[1] === i);
       if (floored.length) { const f = [...floored].sort((a, b) => b.score - a.score)[0]; give('boxer', i, floored.length, 4.5 + floored.length * 1.4, { kind: f.kind, at: f.at, from: f.from, to: f.to, who: f.who }); }
+      // The one kind of thing that hit him most often.
+      const mine = t.knocks.filter((h) => h.by === i && h.k >= since);
+      const most = (what: string) => mine.filter((h) => h.what === what).length;
+      const sent = [...mine].sort((a, b) => most(b.what) - most(a.what))[0];
+      if (sent) give('courier', i, most(sent.what), 7.5 + most(sent.what) * 0.5, best(i, ['floored', 'sea'], sent.k, false) ?? scene(sent.k, [K, i]), -1, sent.what);
+      // Each scare gives a ghost a heart, and the last one its life.
+      const scares = starts((k) => p.status[k - 1] === 'ghost' && (p.status[k] === 'ghost' ? p.hp[k] > p.hp[k - 1] : p.hp[k] === 1 && p.hp[k - 1] === scaresFor(t.people.length) - 1));
+      if (scares.length) give('haunt', i, scares.length, 5.5 + scares.length, best(K, ['floored'], scares.at(-1)!) ?? scene(scares.at(-1)!, [K, t.nearest(scares.at(-1)!, K, 14)]));
+      const over = longest((k) => mostly(k) && he.status[k] === 'up' && p.pose[k] !== Pose.climb && Math.abs(p.vy[k]) < 1 && p.y[k] - he.y[k] > 2.2 && p.y[k] - he.y[k] < 7 && Math.hypot(p.x[k] - he.x[k], p.z[k] - he.z[k]) < 2.5);
+      if (secs(over.long) > 3) give('above', i, secs(over.long), 6 + scale(secs(over.long), 3, 20) * 0.3, scene(over.mid, [i, K]));
       const downs = starts((k) => p.status[k] === 'down');
       const ups = starts((k) => awake(k) && p.status[k - 1] === 'down');
       if (ups.length > 1 && ups.length === downs.length) give('lives', i, downs.length, 4 + downs.length * 1.4, best(i, ['rescue', 'down']) ?? scene(downs[0], [i]));
@@ -248,6 +258,15 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
     const swam = secs(count((k) => p.pose[k] === Pose.swim));
     if (swam > 8) give('swim', i, swam, scale(swam, 5, 55), scene(wet.mid, [i]));
     if (tumbles.length > 1) give('gravity', i, tumbles.length, scale(tumbles.length, 1, 8), best(i, ['fall', 'sea', 'oops']) ?? scene(tumbles.at(-1)!, [i]));
+    const drops = all.filter((m) => m.kind === 'fall' && m.who[0] === i).map((m) => {
+      const k = Math.round(m.at / STEP) - t.first;
+      // Whoever lands bounces, so the top is looked for from higher up, not from the ground.
+      let top = k;
+      for (let j = Math.max(since, k - looks(1.6)); j < k; j++) if (p.y[j] > p.y[top]) top = j;
+      while (top > since && p.y[top - 1] >= p.y[top] - 0.05) top--;
+      return { m, n: Math.round(p.y[top] - Math.min(...p.y.slice(Math.max(0, k - 3), k + 4))) };
+    }).sort((a, b) => b.n - a.n);
+    if (drops[0]?.n > 3) { const { m, n } = drops[0]; give('plunge', i, n, 5 + scale(n, 4, 14) * 0.4, { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who }); }
     const gnome = longest((k) => k > looks(20) && mostly(k) && p.speed[k] < 0.1 && p.limp[k] <= 0 && Math.hypot(p.x[k] - p.x[Math.max(0, k - 5)], p.z[k] - p.z[Math.max(0, k - 5)]) < 0.1);
     if (secs(gnome.long) > 18) give('gnome', i, secs(gnome.long), scale(secs(gnome.long), 15, 70), scene(gnome.mid, [i]));
     const shown = K >= 0 ? emotes.filter((k) => gap(k, K) < 16 && he.status[k] === 'up') : [];

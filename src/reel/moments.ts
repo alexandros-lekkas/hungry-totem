@@ -90,7 +90,7 @@ function falls(t: Track, tell: Tell): void {
       if (wet >= 0 && p.pose[k - 1] !== Pose.swim) tell('sea', k, by < 0 ? [i] : [i, by], (i === K ? 8.5 : 6.5) - (by < 0 ? 1.5 : 0));
       else if (i === K) {
         // Without whoever did it nobody would understand the joke.
-        const who = by >= 0 ? by : t.threw(k, K);
+        const who = t.knocks.find((h) => h.k === k)?.by ?? (by >= 0 ? by : t.threw(k, K));
         tell('floored', k, who < 0 ? [K] : [K, who], who < 0 ? 2.8 : t.far(k, K, who) < 13 ? 6.7 : 4);
       }
       else if (by >= 0 && by !== K && (K < 0 || t.close(i, K, k - 5, k + 5) > 6)) {
