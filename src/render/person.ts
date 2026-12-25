@@ -538,6 +538,17 @@ export class Person {
     this.face.turned(cam && !this.ghost ? cam : undefined, this.bones[HEAD].matrixWorld.elements);
   }
 
+  /** A fist lands on this body, going that way in the world. Only drawn. */
+  takes(x: number, z: number): void {
+    const [s, c] = [Math.sin(this.root.rotation.y), Math.cos(this.root.rotation.y)];
+    this.motion.takes(x * c - z * s, x * s + z * c);
+  }
+  /** Your own fist lands. */
+  lands(): void { this.own?.lands(); }
+
+  /** Something small comes into your hand, or leaves it for a mouth, through your own eyes. */
+  pass(...how: Parameters<FirstPerson['pass']>): void { this.own?.pass(...how); }
+
   /** Puts what this person carries into their hands, or low in their own view. */
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
     // The totem turns in the arms by itself (stare.ts).

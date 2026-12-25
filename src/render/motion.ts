@@ -462,6 +462,13 @@ export class Motion {
   private brake = new Spring(0, 18, 0.85);
   private hitP = new Spring(0, 12, 0.5);
   private hitR = new Spring(0, 12, 0.4);
+  /** A fist lands on the chest: chest and head jerk in this very picture. `x`, `z` is the way it goes, seen from the body. */
+  takes(x: number, z: number): void {
+    this.hitP.x += 0.16 * z;
+    this.hitP.v += 3.2 * z;
+    this.hitR.x -= 0.1 * x;
+    this.hitR.v -= 2.4 * x;
+  }
   private lookW = new Spring(0, 9, 0.9);
   private lookP = new Spring(0, 9, 0.9);
   private fear = 0;

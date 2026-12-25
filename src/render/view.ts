@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { calling } from './calling';
-import { GONE, IN_BOAT, ON_GROUND, isPart, type Player, type World } from '../sim/game';
+import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
@@ -78,6 +78,7 @@ const STARES = new THREE.Color('#ffa23c');
 const EMBER = new THREE.Color('#ff4218');
 
 const AHEAD = new THREE.Vector3();
+const NO_TURN = new THREE.Quaternion();
 const MINE = new THREE.Vector3();
 
 interface Spark {
@@ -145,6 +146,9 @@ export class View {
   }
   lanterns: THREE.Object3D[] = [];
   private items: THREE.Object3D[] = [];
+  /** What you had a picture ago, and which things lay about. */
+  private was = { food: 9, hp: 9, powder: 9, belly: 999 };
+  private lay: boolean[] = [];
   private props: THREE.Mesh[] = [];
   private glows: THREE.Sprite[] = [];
   private totem: Totem = makeTotem();
@@ -795,10 +799,20 @@ export class View {
     this.totem.root.getWorldDirection(AHEAD);
     this.vigil.step(this.finale.on ? world : real, carried, Math.atan2(AHEAD.x, AHEAD.z), dt);
     this.totem.root.userData.turned = this.vigil.off;
+    const [mine, self] = [world.players[me], this.people[me]];
+    // You fed it: the bite goes from your hand into its mouth.
+    if (mine && self?.first && mine.food < this.was.food && world.belly > this.was.belly + 3) {
+      const mouth = this.totem.root.localToWorld(new THREE.Vector3(0, 0.42, 0.36));
+      if (mouth.distanceTo(self.root.position) < REACH + 1.5) self.pass(self.snack, self.snackAt, NO_TURN, mouth);
+    }
     world.items.forEach((item, i) => {
       const obj = this.items[i];
       const glow = this.glows[i];
       const there = item.holder !== GONE && item.lost <= 0;
+      // Small things you take go up into your hand. This one picture it is still drawn where it lay.
+      const taken = item.holder === GONE && this.lay[i] && self?.first && obj.visible && (mine!.food > this.was.food || mine!.hp > this.was.hp || mine!.powder > this.was.powder) && obj.position.distanceTo(self.root.position) < REACH + 0.6;
+      if (taken) self.pass(item.kind, obj.position, obj.quaternion);
+      this.lay[i] = item.holder === ON_GROUND && item.lost <= 0;
       // Food you throw leaves from where you held it.
       const thrower = there && !obj.visible && item.hot > 0.5 ? this.people[item.thrower] : undefined;
       if (thrower?.first) {
@@ -817,6 +831,7 @@ export class View {
       const goes = item.holder === ON_GROUND && leaving(obj, item, !!this.people[item.thrower]?.first, dt, item.kind === 'snare');
       if (item.holder < 0) inFront(obj, false);
       if (isPart(item)) showStuck(obj, item.stuck, time, item.holder === ON_GROUND);
+      if (taken) obj.visible = true;
       glow.visible = false;
       const holder = world.players[item.holder];
       if (item.holder !== IN_BOAT) this.rocking.gone(i, item.holder);
@@ -838,6 +853,7 @@ export class View {
         glow.position.y += 0.55;
       }
     });
+    if (mine) Object.assign(this.was, { food: mine.food, hp: mine.hp, powder: mine.powder, belly: world.belly });
     const n = world.items.findIndex((i) => i.kind === 'totem');
     const idol = world.items[n];
     // The weakest machines get the cards alone.

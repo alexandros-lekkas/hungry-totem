@@ -25,12 +25,12 @@ export interface Sign {
 /** From here on fingers bend. */
 const KNUCKLE = 0.026;
 /** From the palm back to the wrist. */
-const WRIST = 0.07;
+export const WRIST = 0.07;
 const FILES = import.meta.glob<string>('../hands/signs.bin', { query: '?url', import: 'default', eager: true });
 let shapes: Record<string, Mould> | undefined;
 let asked = 0;
 /** Fetched when somebody emotes for the first time. Until it is here they gesture with the hand they have. */
-function fetched(): boolean {
+export function fetched(): boolean {
   if (shapes || asked > performance.now()) return !!shapes;
   asked = performance.now() + 5000;
   void fetch(FILES['../hands/signs.bin']).then(async (file) => {

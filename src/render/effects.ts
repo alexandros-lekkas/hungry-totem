@@ -13,6 +13,7 @@ import { Rope } from './rope';
 import { swell } from './sea';
 import { Splash } from './splash';
 import { PLAIN } from './surface';
+import { LANDS, LANDS_AT } from './firstperson';
 import { GunSmoke } from './musket';
 import { KegSmoke } from './powder';
 
@@ -220,6 +221,9 @@ export interface Stage {
   leaves?: () => { gone: number; rush: number };
 }
 
+/** Bodies that feel a fist, theirs or their own (person.ts). */
+type Feels = Stage['people'][number] & { takes?(x: number, z: number): void; lands?(): void };
+
 /** Where something loose was a moment ago, to notice it bumping into something. */
 interface Moving {
   x: number;
@@ -331,6 +335,8 @@ export class Effects {
     return swell(x, z, this.time);
   }
 
+  /** Fists that have not landed yet: when, on whom and which way. `far`: your own, seen by yourself, and how far off. */
+  private blows: { at: number; id: number; x: number; z: number; far: number }[] = [];
   /** A flash, flying sparks and a little dust where something hits. Never blood. */
   private smack(x: number, y: number, z: number, big: boolean): void {
     const c = this.stage!.camera.position;
@@ -378,8 +384,17 @@ export class Effects {
         this.dots.spawn(COLD_RING, e.x, y + 0.2, e.z);
         if (who) this.struck = { id: who.id, at: this.time };
       }
-      if (!mine) this.smack(e.x + ((cam.x - e.x) / d) * out, y + 1.2 * tall, e.z + ((cam.z - e.z) / d) * out, e.name === 'hit');
-      else {
+      const self = world.players[this.mine];
+      const own = e.name === 'punch' && !mine && self?.cooldown > 0 && !!this.stage.people[this.mine]?.first && Math.hypot(self.x - e.x, self.z - e.z) < 2.2;
+      // Whoever is hit feels it when the fist is there. It comes from whoever stands nearest.
+      const from = own ? self : e.name === 'punch' && who ? world.players.filter((p) => p !== who && p.status === 'up').sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0] : undefined;
+      if (from && who) {
+        const far = Math.hypot(e.x - from.x, e.z - from.z) || 1;
+        this.blows.push({ at: this.time + LANDS, id: who.id, x: (e.x - from.x) / far, z: (e.z - from.z) / far, far: own ? Math.max(0.45, (d - out) * 0.72) : 0 });
+      }
+      // The star of your own fist waits for it, and bursts over its knuckles, clear of the body behind.
+      if (!mine && !own) this.smack(e.x + ((cam.x - e.x) / d) * out, y + 1.2 * tall, e.z + ((cam.z - e.z) / d) * out, e.name === 'hit');
+      else if (mine) {
         // You are the one hit: it bursts in front of your eyes, off to the side.
         cam.toArray(EYE);
         const way = this.stage.camera.getWorldDirection(this.at);
@@ -489,6 +504,17 @@ export class Effects {
     this.dt = Math.min(dt, 0.1);
     this.time = time;
     this.dots.begin(this.dt);
+    while (this.blows.length && this.blows[0].at <= time) {
+      const { id, x, z, far } = this.blows.shift()!;
+      (stage.people[id] as Feels | undefined)?.takes?.(x, z);
+      if (!far) continue;
+      const to = this.at.set(...LANDS_AT);
+      // Upright the fist lands lower.
+      if ((stage.camera as THREE.PerspectiveCamera).aspect < 1) to.y -= 0.036;
+      to.setLength(far).applyMatrix4(stage.camera.matrixWorld);
+      this.smack(to.x, to.y, to.z, true);
+      (stage.people[this.mine] as Feels | undefined)?.lands?.();
+    }
     this.water.tick(this.dt, time, stage.camera);
     this.burn();
     this.mine = me;

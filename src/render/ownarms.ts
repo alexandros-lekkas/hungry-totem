@@ -1,12 +1,17 @@
 /**
  * Your own arms, only while you hit something or swim. Made for the eye, not cut out of the body others see: a forearm
  * and a hand in one closed, smooth piece that never bends. There is an open hand for the water and a fist for blows.
+ * Emotes take the hands others see you make (signs.ts), on the same forearm.
  * Skin, thickness, sleeves and gloves are each character's own.
  * Places are seen from the eye: +x right, +y up, -z ahead. Side 0 is the left arm, side 1 the right.
  */
 import * as THREE from 'three';
 import type { Mould } from './mould';
+import { step } from './motion';
 import { shapes } from './shapes';
+import { WRIST, fetched as signsHere, handTurn, poseSign, signMesh, type SignKind } from './signs';
+
+const { abs, max, min } = Math;
 
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -17,9 +22,14 @@ const cache = new Map<string, Promise<Record<string, Mould>>>();
 const fetched = (key: string) => shapes('moulds', FILES[`../hands/${key}.bin`]);
 
 /** One side of a shape. Files hold the right one, with white where the skin goes. */
-function sided(m: Mould, side: number, skin?: THREE.Color): THREE.BufferGeometry {
+function sided(m: Mould, side: number, skin?: THREE.Color, slim = false): THREE.BufferGeometry {
   const [position, normal, color] = [m.position.slice(), m.normal.slice(), m.color.slice()];
   if (!side) for (let i = 0; i < position.length; i += 3) { position[i] *= -1; normal[i] *= -1; }
+  // So near to the eye a forearm looks like a thigh. It gets thinner the further it is behind the fist.
+  if (slim) for (let i = 0; i < position.length; i += 3) {
+    const thin = 1 - 0.62 * step(0.07, 0.4, -position[i + 2]);
+    position[i] *= thin; position[i + 1] *= thin;
+  }
   if (skin) {
     const root = [Math.sqrt(skin.r), Math.sqrt(skin.g), Math.sqrt(skin.b)];
     for (let i = 0; i < color.length; i += 4) for (let k = 0; k < 3; k++) color[i + k] = root[k];
@@ -74,19 +84,63 @@ export interface Reach {
   /** The way the back of the hand looks. */
   back: THREE.Vector3;
   fist: boolean;
-  /** Emotes: a fist with one finger or the thumb out, or the open hand. */
-  sign?: 'point' | 'thumb' | 'open';
+  /** Emotes: a hand that says something, how far its fingers close, and the way the forearm runs if not as `ahead`. */
+  sign?: SignKind;
+  curl?: number;
+  fore?: THREE.Vector3;
 }
 
-const M = new THREE.Matrix4();
-const [X, Y, Z] = [vec(), vec(), vec()];
+/** A forearm without its hand, and the hand that goes on it. */
+interface Hand { arm: THREE.Mesh; mesh: THREE.SkinnedMesh; bones: THREE.Bone[]; size: number }
+/** How wide a speaking hand is at the wrist, and where it goes into the arm. */
+const [CUFF, INTO] = [0.0575, 0.105];
+function handOn(kind: SignKind, side: number, whole: THREE.Mesh, material: THREE.Material): Hand {
+  const g = whole.geometry;
+  const [at, color] = [g.getAttribute('position'), g.getAttribute('color')];
+  let wide = 0;
+  // The skin, or the glove, on the back of the hand.
+  let skin = 0;
+  for (let i = 0; i < at.count; i++) {
+    if (abs(at.getZ(i) + 0.08) < 0.006) wide = max(wide, abs(at.getX(i)));
+    if (abs(at.getZ(i)) + abs(at.getX(i)) < abs(at.getZ(skin)) + abs(at.getX(skin)) && at.getY(i) > 0) skin = i;
+  }
+  const size = wide / CUFF;
+  const from = g.index!;
+  const keep: number[] = [];
+  for (let i = 0; i < from.count; i += 3) {
+    const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+    if (t.some((v) => at.getZ(v) < -INTO * size)) keep.push(...t);
+  }
+  // Its end dips into the wrist, so no edge shows, however the hand bends.
+  const cut = g.clone().setIndex(keep);
+  const place = cut.getAttribute('position');
+  for (const v of new Set(keep)) {
+    const z = min(place.getZ(v), -INTO * size);
+    const thin = 1 - 0.12 * step(-0.15, -0.115, z / size);
+    place.setXYZ(v, place.getX(v) * thin, place.getY(v) * thin, z);
+  }
+  const arm = new THREE.Mesh(cut, material);
+  arm.receiveShadow = true;
+  arm.frustumCulled = false;
+  // What is worn on that arm stays on it.
+  for (const c of whole.children) arm.add(c.clone());
+  const bones = [0, 1, 2].map(() => new THREE.Bone());
+  const mesh = signMesh(kind, side, { color: [color.getX(skin), color.getY(skin), color.getZ(skin), Math.floor(color.getW(skin) * 0.5 + 0.002)], uv: [] }, material, bones);
+  mesh.castShadow = false;
+  return { arm, mesh, bones, size };
+}
+const [FORE, TURN, WRIST_AT] = [new THREE.Quaternion(), new THREE.Quaternion(), vec()];
 
 export class OwnArms {
   /** Everything that hangs in the scene, hidden until it is needed: left open, right open, left fist, right fist. */
   readonly parts: THREE.Mesh[] = [];
   readonly to: Reach[] = [0, 1].map(() => ({ at: vec(), ahead: vec(0, 0, -1), back: vec(0, 1), fist: false }));
 
-  constructor(key: string, body: THREE.BufferGeometry, material: THREE.Material) {
+  /** Forearms and hands of emotes, made when they are first needed. */
+  readonly root = new THREE.Group();
+  private hands = new Map<string, Hand>();
+
+  constructor(key: string, body: THREE.BufferGeometry, private material: THREE.Material) {
     // Killers' files have their own colours.
     const skin = key.length > 1 ? undefined : skinOf(body);
     for (let i = 0; i < 4; i++) {
@@ -97,7 +151,7 @@ export class OwnArms {
     }
     if (!cache.has(key)) cache.set(key, fetched(key));
     void cache.get(key)!.then((made) => this.parts.forEach((m, i) => {
-      m.geometry = sided(i < 2 ? made.open : made.fist, i % 2, skin);
+      m.geometry = sided(i < 2 ? made.open : made.fist, i % 2, skin, i > 1 && key.length < 2);
       if (!made.left || i % 2) return;
       const more = new THREE.Mesh(sided(made.left, 0), material);
       more.frustumCulled = false;
@@ -105,22 +159,41 @@ export class OwnArms {
       // It has to be drawn the same way as the arm it sits on.
       m.userData.inFront = undefined;
     }));
+    // The hands of emotes come after everything that matters more.
+    void cache.get(key)!.then(signsHere);
   }
 
   show(side: number, on: boolean): void {
-    const { fist } = this.to[side];
-    this.parts[side].visible = on && !fist;
-    this.parts[side + 2].visible = on && fist;
+    const { fist, sign } = this.to[side];
+    // Nothing without a shape: the file may still be on its way.
+    const there = on && !!this.parts[side].geometry.index;
+    this.parts[side].visible = there && !fist && !sign;
+    this.parts[side + 2].visible = there && fist && !sign;
+    this.hands.forEach((h, name) => { if (name.endsWith(String(side))) h.arm.visible = h.mesh.visible = there && name === `${sign}${side}`; });
   }
 
   /** Puts one arm where `to` says, all in one piece. */
   pose(side: number): void {
-    const { at, ahead, back, fist } = this.to[side];
+    const { at, ahead, back, fist, sign, curl = 0, fore = ahead } = this.to[side];
+    if (sign) {
+      // The slimmer forearm of the fist.
+      const whole = this.parts[side + 2];
+      if (!whole.geometry.index || !signsHere()) return;
+      let h = this.hands.get(sign + side);
+      if (!h) {
+        this.hands.set(sign + side, (h = handOn(sign, side, whole, this.material)));
+        this.root.add(h.arm, h.mesh, ...h.bones);
+      }
+      handTurn(TURN, ahead, back);
+      handTurn(FORE, fore, back);
+      WRIST_AT.set(0, 0, -WRIST * h.size).applyQuaternion(TURN).add(at);
+      poseSign(h.bones, WRIST_AT, FORE, TURN, h.size, curl);
+      h.arm.position.copy(h.bones[0].position);
+      h.arm.quaternion.copy(FORE);
+      return;
+    }
     const m = this.parts[side + (fist ? 2 : 0)];
-    Z.copy(ahead).normalize();
-    Y.copy(back).addScaledVector(Z, -back.dot(Z)).normalize();
-    X.crossVectors(Y, Z);
     m.position.copy(at);
-    m.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z));
+    handTurn(m.quaternion, ahead, back);
   }
 }
