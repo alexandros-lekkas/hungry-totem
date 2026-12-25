@@ -9,10 +9,10 @@ import { say, sungAt } from './throats';
 import { TUNE } from './tune';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { clamp, clearLine, landHeight, overhead, type Vec2 } from '../sim/island';
-import { Pose, KILLER_WALK, WALK } from '../sim/move';
+import { Pose, KILLER_WALK, WALK, climbing } from '../sim/move';
 import { treads } from '../sim/noise';
 import { Gait, choose } from './gait';
-import { groundAt, hideKind, hides } from './ground';
+import { groundAt, hideKind, hides, wallOf } from './ground';
 import type { Mixer, Playing } from './mixer';
 
 interface Track {
@@ -274,7 +274,9 @@ export class Foley {
     if (now.pose !== was.pose && !now.limp) {
       if (now.pose === Pose.dive) mix.play('dive', { ...spot, gain: loud });
       if (now.pose === Pose.slide) mix.play('slide', { ...spot, gain: loud });
-      if (now.pose === Pose.climb) mix.play('climb', { ...spot, gain: loud });
+      if (now.pose === Pose.climb) mix.play(was.pose === Pose.hang ? (killer ? 'haul-big' : 'haul') : 'climb', { ...spot, gain: loud });
+      if (now.pose === Pose.hang) mix.play(killer ? 'hands-big' : `hands-${wallOf(p)}`, { ...spot, gain: loud });
+      if (now.pose === Pose.kick) mix.play(`sole-${wallOf(p)}`, { ...spot, gain: loud });
     }
     // Landing: the harder the fall, the heavier.
     if (was.air && !now.air && was.airTime > 0.12) {
@@ -293,7 +295,7 @@ export class Foley {
       this.stroke(now, moved / Math.max(dt, 1e-3), this.arms?.[i]?.cycle, dt, killer, loud, spot);
       return;
     }
-    if (p.heldBy >= 0 || now.limp || now.air || p.pose === Pose.slide || p.pose === Pose.climb) return;
+    if (p.heldBy >= 0 || now.limp || now.air || p.pose === Pose.slide || climbing(p)) return;
     now.stride += moved;
     if (p.status === 'down') {
       if (now.stride > 0.55) { now.stride = 0; mix.play('drag', { ...spot, gain: loud }); }

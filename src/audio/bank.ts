@@ -42,6 +42,20 @@ function boot(ground: Ground, rng: Rng): Wave {
   const low = x.map((v, i) => v - edge[i]);
   return drive(mix(drive(low, 1.6), edge, 0, 2), 1.3);
 }
+/** Two palms that come down one after the other, a little wet, and what they come down on. */
+function slaps(rng: Rng, wall: Ground, heavy = false): Wave {
+  const x = blank(heavy ? 0.7 : 0.45);
+  for (const [at, g] of [[0, 1], [heavy ? 0.085 : 0.045 + rng() * 0.02, 0.8]] as const) {
+    mix(x, level(puff(rng, heavy ? 350 : 700, heavy ? 2600 : 4200, 0.0012, heavy ? 0.06 : 0.035)), at, g);
+    mix(x, level(contact(wall, rng, heavy)), at + 0.003, 0.7 * g);
+    mix(x, thump(heavy ? 105 : 190, heavy ? 48 : 95, heavy ? 0.16 : 0.07), at, (heavy ? 1.1 : 0.5) * g);
+  }
+  return x;
+}
+/** Shoes and knees that look for a hold. */
+const scrape = (rng: Rng, seconds: number, lo: number, hi: number) => level(shape(blend(seconds, [band(pink(seconds, rng), lo, hi)], [band(specks(seconds, 1100, rng), lo * 2, hi * 1.5), 0, 1.5]), swell(seconds * 0.25, seconds, 1.3)));
+/** The whole weight against the wall for a moment, and off again. */
+const sole = (rng: Rng, wall: Ground) => blend(0.5, [level(contact(wall, rng, true)), 0, 1], [thump(150, 60, 0.12), 0, 0.8], [level(puff(rng, 900, 4200, 0.001, 0.03)), 0, 0.5], [scrape(rng, 0.09, 900, 4500), 0.05, 0.4], [whoosh(rng, 0.24, 350, 1300, 1), 0.09, 0.4], [grunt(rng, 0.12, 290, 360, 'u', 'a', CHILD, 0.35), 0.03, 0.4]);
 const steps = Object.fromEntries(GROUNDS.flatMap((g): [string, Recipe][] => [
   [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: 8, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
   [`boot-${g}`, { lufs: -20, takes: 4, near: 7, far: 58, make: (rng) => boot(g, rng) }],
@@ -80,6 +94,14 @@ export const BANK: Record<string, Recipe> = {
   dive: { lufs: -26, takes: 2, near: 3, far: 22, make: (rng) => blend(0.62, [grunt(rng, 0.16, 330, 240, 'a', 'u', CHILD, 0.4), 0, 0.5], [whoosh(rng, 0.26, 300, 1300, 1), 0, 0.6], [thump(135, 62, 0.16), 0.24, 1.2], [level(puff(rng, 250, 1500, 0.003, 0.08)), 0.24, 0.6], [cloth(rng, 0.3, 4), 0.27, 0.6]) },
   slide: { lufs: -28, takes: 2, near: 3, far: 20, make: (rng) => shape(blend(0.55, [band(pink(0.55, rng), 250, 2600), 0, 1], [band(specks(0.55, 1600, rng), 900, 5000), 0, 1.8]), swell(0.08, 0.55, 1.2)) },
   climb: { lufs: -31, takes: 2, near: 2.5, far: 16, make: (rng) => blend(0.5, [contact('stone', rng, false), 0, 0.5], [contact('dirt', rng, false), 0.12, 0.5], [cloth(rng, 0.42, 3), 0.05, 0.7], [grunt(rng, 0.24, 240, 205, 'y', 'u', CHILD, 0.35), 0.1, 0.3]) },
+  // --- Walls: two hands on an edge, the haul over it, a sole against it. His are heard from the roof he is after. ---
+  'hands-planks': { lufs: -27, takes: 3, near: 3, far: 24, make: (rng) => slaps(rng, 'planks') },
+  'hands-stone': { lufs: -27, takes: 3, near: 3, far: 24, make: (rng) => slaps(rng, 'stone') },
+  'hands-big': { lufs: -19, takes: 2, near: 7, far: 46, make: (rng) => blend(0.8, [slaps(rng, 'planks', true)], [creak(rng, 0.4, 70, 96, 1.4), 0.24, 0.3], [cloth(rng, 0.4, 2), 0.2, 0.5]) },
+  haul: { lufs: -28, takes: 3, near: 3, far: 20, make: (rng) => blend(0.62, [scrape(rng, 0.3, 700, 3800), 0.02, 0.8], [scrape(rng, 0.2, 900, 4200), 0.27, 0.6], [cloth(rng, 0.5, 4), 0.03, 0.6], [grunt(rng, 0.26, 235, 305, 'u', 'a', CHILD, 0.45), 0.06, 0.55]) },
+  'haul-big': { lufs: -21, takes: 2, near: 6, far: 44, make: (rng) => blend(1, [scrape(rng, 0.42, 240, 1900), 0.02, 1], [scrape(rng, 0.36, 300, 2300), 0.4, 0.8], [cloth(rng, 0.8, 4), 0.05, 0.6], [grunt(rng, 0.5, 92, 118, 'u', 'o', 0.72, 0.7, 0.4), 0.1, 0.8]) },
+  'sole-planks': { lufs: -25, takes: 3, near: 3, far: 26, make: (rng) => sole(rng, 'planks') },
+  'sole-stone': { lufs: -25, takes: 3, near: 3, far: 26, make: (rng) => sole(rng, 'stone') },
   cloth: { lufs: -40, takes: 4, near: 2, far: 9, make: (rng) => cloth(rng, 0.24, 1) },
   drag: { lufs: -31, takes: 3, near: 3, far: 18, make: (rng) => shape(blend(0.7, [cloth(rng, 0.7, 3), 0, 1], [band(specks(0.7, 700, rng), 500, 3000), 0, 1]), swell(0.3, 0.7, 1)) },
   'breath-in': { lufs: -34, takes: 3, near: 1.5, far: 10, make: (rng) => breathe(rng, 0.42, false) },

@@ -26,7 +26,7 @@ import { did, knows } from './known';
 import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
-import { AIMS, Pose, angleBetween, reach } from './sim/move';
+import { AIMS, Pose, angleBetween, reach, tooHigh } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
 import { omens } from './omen';
@@ -67,7 +67,7 @@ const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghos
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
-const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'aim', 'lamp', 'moon'] as const;
+const LESSONS = ['look', 'move', 'run', 'jump', 'wall', 'map', 'throw', 'heavy', 'load', 'aim', 'lamp', 'moon'] as const;
 type Lesson = (typeof LESSONS)[number];
 
 /** Their eyes are a moment behind his. */
@@ -775,6 +775,7 @@ export class Hud {
     const against = this.pushes && p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.speed < 0.5;
     this.stuck = against ? this.stuck + this.lately : 0;
     if (this.hinted === 'jump' && p.vy > 2) this.done('jump');
+    if (p.pose === Pose.kick) this.done('wall');
     // What the button throws. The musket it fires.
     const things = p.carry >= 0 && (p.role === 'killer' || !gunOf(world, p));
     // Thrown, not put down or fitted: only then it is known.
@@ -804,7 +805,8 @@ export class Hud {
       const sign = !!$('prompt').firstElementChild || signs();
       const busy = sign || (time < this.tipUntil && next !== this.hinted) || !!this.cache.get('state');
       // Not a moment later: whoever stands before it wants over it now. It stays while they try.
-      const which = need('jump') && !sign && (this.stuck > 0.6 || (this.hinted === 'jump' && this.pushes)) ? 'jump' : time > this.hintRest && !busy ? next : undefined;
+      const which = need('jump') && !sign && (this.stuck > 0.6 || (this.hinted === 'jump' && this.pushes)) ? 'jump'
+        : need('wall') && !need('jump') && !sign && ((this.stuck > 0.6 && tooHigh(p)) || (this.hinted === 'wall' && this.pushes)) ? 'wall' : time > this.hintRest && !busy ? next : undefined;
       if (which !== this.hinted) {
         this.hintFrom = time;
         if (this.hinted && this.learned.has(this.hinted)) this.hintRest = time + 9;
@@ -817,6 +819,7 @@ export class Hud {
         html = {
           run: `${capFor('ShiftLeft')}${pic('run')}<b>Run</b>`,
           jump: `${capFor('Space')}<b>Jump</b>`,
+          wall: `${capFor('Space')}${capFor('Space')}<b>Off the wall</b>`,
           map: `${capFor('Tab')}${icon('map')}<b>Map</b>`,
           throw: `${capFor('Click')}${pic('toss')}<b>Throw</b>`,
           heavy: `${pic('people')}<b>Together</b>`,

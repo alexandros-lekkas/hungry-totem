@@ -6,7 +6,7 @@
 import type { Item, Player, World } from './game';
 import { CAMP, DOCK, PLACES, SPARE, clamp, dist, floorAt, landHeight, makeRng, movable, gapTo, solidsAt, type Vec2 } from './island';
 import { cos, sin } from './exact';
-import { AIMS, FUSE, JOLT, Pose, heightOf, radiusOf, type Input } from './move';
+import { AIMS, FUSE, JOLT, Pose, heightOf, radiusOf, climbing, type Input } from './move';
 import { spotFor, unsteady } from './arrive';
 import { gripped } from './bored';
 
@@ -169,7 +169,7 @@ export class Musket {
       const at = then ? { x: then[q.id * 3], y: then[q.id * 3 + 1], z: then[q.id * 3 + 2] } : q;
       // Whoever has just been put somewhere else was not on the way there.
       const o = dist(at, q) > 6 ? q : at;
-      const d = meets(from, [dx, dy, dz], o, radiusOf(q) + BALL, q.pose === Pose.stand || q.pose === Pose.climb || q.pose === Pose.swim ? heightOf(q) : 0.9);
+      const d = meets(from, [dx, dy, dz], o, radiusOf(q) + BALL, q.pose === Pose.stand || q.pose === Pose.kick || climbing(q) || q.pose === Pose.swim ? heightOf(q) : 0.9);
       if (d < far) [far, hit] = [d, q.id];
     }
     return { from, to: end(far), hit };

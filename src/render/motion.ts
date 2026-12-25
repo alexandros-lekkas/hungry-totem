@@ -9,7 +9,7 @@
 import type { FeelingName } from './faces';
 import * as THREE from 'three';
 import { BOAT, clamp } from '../sim/island';
-import { PERSON, Pose, angleBetween, reach } from '../sim/move';
+import { PERSON, Pose, angleBetween, climbing, reach } from '../sim/move';
 import { Emote } from '../sim/emotes';
 import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
@@ -694,7 +694,7 @@ export class Motion {
     this.shoveX += jx;
     this.shoveZ += jz;
     const at1 = jolt > 1.2 + 34 * dt;
-    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && p.pose !== Pose.climb && (at1 || (this.shoved > 0 && hypot(this.shoveX, this.shoveZ) > 1.6))) {
+    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && !climbing(p) && (at1 || (this.shoved > 0 && hypot(this.shoveX, this.shoveZ) > 1.6))) {
       if (!at1) [jx, jz] = [this.shoveX, this.shoveZ];
       this.shoved = 0;
       const jolt = hypot(jx, jz);
@@ -729,13 +729,14 @@ export class Motion {
     if (loose) mode = 'loose';
     else if (p.status === 'ghost') mode = 'ghost';
     else if (p.status === 'down') mode = 'crawl';
-    else if (p.pose === Pose.climb) mode = 'climb';
+    else if (climbing(p)) mode = 'climb';
     else if (p.pose === Pose.swim) mode = 'swim';
     else if (p.pose === Pose.dive) mode = 'dive';
     else if (p.pose === Pose.slide) mode = 'slide';
     // Shot by a friend: first sits there for a moment.
     else if (!this.killer && p.stun > 0.2 && p.grounded) mode = 'ground';
     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
+    else if (p.pose === Pose.kick && !grounded) mode = 'kick';
     else if (!grounded && this.air > 0.03) mode = 'air';
     Object.assign(this.at, { x: root.position.x, y: root.position.y, z: root.position.z, yaw: p.yaw });
     this.acting.follow(p, dt, mood.world);
@@ -822,6 +823,7 @@ export class Motion {
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
     else if (mode === 'climb') this.climb(p);
+    else if (mode === 'kick') this.kick(p, root, dt);
     else if (mode === 'swim') this.swim(p, dt, time, roll);
     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
     else if (mode === 'ghost') this.ghost(ahead, side, time);
@@ -886,7 +888,7 @@ export class Motion {
 
     // --- From one thing to the next without a jump ---
     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
-    if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
+    if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'kick' ? 60 : mode === 'climb' ? 26 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
     else if (!fresh && busy !== this.arms) {
       if (quick) this.carryOver(0, CHANNELS, busy === 'punch' || busy === 'throw' ? 34 : 15, true);
       else if (busy === 'jump') this.carryOver(0, CHANNELS, 30, true);
@@ -1481,7 +1483,7 @@ export class Motion {
     const moving = hypot(p.vx, p.vz) > 0.45 * size;
     for (const s of [0, 1]) {
       const o = feet[s];
-      o.down = was === 'air' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
+      o.down = was === 'air' || was === 'kick' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
       if (o.down) { this.steps++; continue; }
       Object.assign(o, { u: 0, ax: o.x - root.position.x, az: o.z - root.position.z, bx: o.x - root.position.x, bz: o.z - root.position.z, long: was === 'swim' ? 0.34 : 0.2 });
     }
@@ -1659,7 +1661,7 @@ export class Motion {
     // Long falls get wild arms.
     const long = clamp((-p.vy - 9) / 6, 0, 1);
     // The foot behind pushes off, the knee in front goes up.
-    if (this.body !== 'air') this.lead = abs(this.pose[C.fz] - this.pose[C.gz]) > 0.04 ? (this.pose[C.fz] > this.pose[C.gz] ? 0 : 1) : cos(this.cyc * TAU) > 0 ? 0 : 1;
+    if (this.body !== 'air' && this.body !== 'kick') this.lead = abs(this.pose[C.fz] - this.pose[C.gz]) > 0.04 ? (this.pose[C.fz] > this.pose[C.gz] ? 0 : 1) : cos(this.cyc * TAU) > 0 ? 0 : 1;
     const { lead } = this;
     const push = rising * rising;
     w[C.hy] += 0.01 + 0.035 * push;
@@ -1844,6 +1846,61 @@ export class Motion {
     }
   }
 
+  /** Off a wall. The foot stays where it was set until the leg is straight, then the body flies on, stretched out. */
+  private kick(p: Player, root: THREE.Object3D, dt: number): void {
+    const { want: w, f, size, off } = this;
+    const [sy, cy] = [sin(p.yaw), cos(p.yaw)];
+    if (this.body !== 'kick') {
+      // Up along it with the face to the wall, or away from it with the wall behind.
+      off.away = p.vx * sy + p.vz * cy > 0;
+      off.t = 0;
+      // Knee to the chest: from there a leg has the longest way to push.
+      const far = (off.away ? -1 : 1) * (p.role === 'killer' ? 0.42 : 0.27);
+      off.x = root.position.x + sy * far;
+      off.z = root.position.z + cy * far;
+      off.y = root.position.y + (f.hip[1] + (off.away ? 0.04 : 0.1)) * size;
+    } else off.t += dt;
+    const { away, t } = off;
+    // The other knee goes up, and that leg is the one in front from now on.
+    const s0 = 1 - this.lead;
+    const go = step(0, 0.1, t);
+    const [dx, dz] = [off.x - root.position.x, off.z - root.position.z];
+    const foot = [(dx * cy - dz * sy) / size, (off.y - root.position.y) / size, (dx * sy + dz * cy) / size];
+    w[C.hy] += lerp(-0.1, 0.03, go);
+    w[C.hz] = away ? lerp(-0.15, 0.02, go) : lerp(0.04, -0.03, go);
+    w[C.hp] = away ? lerp(0.5, 0.3, go) : lerp(0.2, -0.06, go);
+    w[C.cp] = away ? lerp(0.2, -0.2, go) : lerp(0.16, -0.16, go);
+    w[C.np] = away ? -0.1 : lerp(-0.25, -0.5, go);
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const [a, h] = [s ? C.gx : C.fx, s ? C.rx : C.lx];
+      if (s === s0) {
+        // As far as a leg goes, and then it trails.
+        const hip = [k * f.hip[0], f.hip[1] - f.waist + w[C.hy], w[C.hz]];
+        const way = [foot[0] + k * f.ankle[0] - hip[0], foot[1] - hip[1], foot[2] - hip[2]];
+        const long = hypot(way[0], way[1], way[2]);
+        const most = min(1, (this.leg * 0.98) / long);
+        const loose = step(0.1, 0.24, t);
+        w[a] = lerp(hip[0] + way[0] * most, k * f.ankle[0], loose);
+        w[a + 1] = lerp(hip[1] + way[1] * most, f.ankle[1] + (away ? 0.12 : 0.02), loose);
+        w[a + 2] = lerp(hip[2] + way[2] * most, away ? -0.3 : -0.12, loose);
+        w[s ? C.gp : C.fp] = away ? lerp(1.35, 0.9, loose) : lerp(-1.25, 0.7, step(0.05, 0.16, t));
+      } else {
+        w[a] = k * (f.ankle[0] + 0.02);
+        w[a + 1] = f.ankle[1] + lerp(0.14, away ? 0.26 : 0.34, go);
+        w[a + 2] = lerp(0, away ? 0.2 : 0.16, go);
+        w[s ? C.gp : C.fp] = 0.25;
+      }
+      if (away) {
+        w[h] = k * (f.shoulder[0] + lerp(0.12, 0.36, go));
+        w[h + 1] = f.shoulder[1] + lerp(-0.25, 0.12, go);
+        w[h + 2] = lerp(0.05, s === s0 ? 0.14 : -0.06, go);
+      } else this.handTo(s, k * lerp(0.26, 0.19, go), lerp(f.shoulder[1] - 0.1, f.neck + 0.4, go), lerp(0.3, 0.2, go));
+      w[s ? C.er : C.el] = lerp(0.8, 0.3, go);
+    }
+  }
+  private readonly off = { away: false, t: 0, x: 0, y: 0, z: 0 };
+
   private climb(p: Player): void {
     const { want: w, f, size } = this;
     const edge = (p.ledge - p.y) / size;
@@ -1858,6 +1915,13 @@ export class Motion {
     w[C.cw] = -0.22 * sin(up * 12);
     w[C.np] = lerp(-0.4, 0.2, over);
     const hold = min(edge + 0.03, f.neck + 0.36);
+    // The hands have it, the body still comes: it swings in under them until the feet are at the wall.
+    const hang = p.pose === Pose.hang ? 1 - step(0, this.killer ? 0.3 : 0.15, p.poseTime) : 0;
+    const give = p.pose === Pose.hang ? sin(PI * clamp(p.poseTime / (this.killer ? 0.38 : 0.17), 0, 1)) : 0;
+    w[C.hp] -= 0.3 * hang;
+    w[C.hz] += 0.03 * hang - 0.05 * give;
+    w[C.hy] -= 0.04 * give;
+    w[C.cp] += 0.2 * hang;
     for (const s of [0, 1]) {
       const k = s ? -1 : 1;
       this.handTo(s, k * 0.2, max(hold, 0.02), 0.36 + 0.04 * over);
@@ -1868,8 +1932,14 @@ export class Motion {
       w[a] = k * (f.ankle[0] + 0.03 + 0.05 * first);
       w[a + 1] = f.ankle[1] + 0.08 + 0.17 * tread + 0.14 * first;
       w[a + 2] = lerp(0.17, 0.06, tread) + 0.1 * first;
-      w[s ? C.gp : C.fp] = lerp(-0.5, 0.2, tread) * (1 - first);
-      w[s ? C.er : C.el] = 1;
+      w[s ? C.gp : C.fp] = lerp(-0.5, 0.2, tread) * (1 - first) + 0.7 * hang;
+      // One foot finds the wall before the other, and both give a little.
+      w[a + 1] += (0.05 + 0.05 * s) * hang + 0.1 * give;
+      w[a + 2] -= (0.36 + 0.12 * s) * hang;
+      // Toes stop at the wall, big boots too, until the knee is over it.
+      const pitch = s ? C.gp : C.fp;
+      w[a + 2] = min(w[a + 2], (this.killer ? 0.52 : 0.35) / size - this.toe * cos(w[pitch]) + 0.6 * first);
+      w[s ? C.er : C.el] = lerp(1, 0.2, max(hang, give));
     }
   }
 

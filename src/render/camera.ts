@@ -14,7 +14,7 @@ import { BOARDS, CAGE, inCage } from '../sim/vaulthouse';
 import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
 import type { Player, World } from '../sim/game';
 import { Emote } from '../sim/emotes';
-import { AIMS, canTouch, Pose, RUNS } from '../sim/move';
+import { AIMS, canTouch, climbing, Pose, RUNS } from '../sim/move';
 import { DOT } from '../dot';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
@@ -1367,7 +1367,7 @@ export class Eye {
     const rose = p.y - this.lastY;
     this.lastY = p.y;
     // Pulling yourself up starts and ends softly, and lying down or getting up moves your feet, not your eyes.
-    const most = turns || p.pose === Pose.climb ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
+    const most = turns || climbing(p) ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
     if (!fresh) this.step += clamp(rose, -most, most) - rose;
     this.step = fresh ? 0 : clamp(this.step * exp(-13 * dt), -0.8, 0.8);
 
@@ -1394,7 +1394,7 @@ export class Eye {
     const aside = sin(step) * (big ? 0.035 : 0.018) * this.gait;
     // Swings, punches and throws move your view a little.
     // Whoever pulls themselves up leans back, or the wall behind it would fill the picture.
-    this.climbed = p.pose === Pose.climb ? 0 : this.climbed + dt;
+    this.climbed = climbing(p) ? 0 : this.climbed + dt;
     this.shy = fresh ? 0 : this.shy + (((this.climbed < 0.7 || this.walled) && !big ? 1 : 0) - this.shy) * ease(this.climbed ? 3 : 9, dt);
     const ahead = (big ? 0.38 : 0.24) - 0.36 * this.shy + (sway ? body?.kick?.ahead ?? 0 : 0);
 

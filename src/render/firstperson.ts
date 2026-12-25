@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { isAsked } from '../sim/weight';
 import type { ItemKind, Player } from '../sim/game';
-import { clamp } from '../sim/island';
-import { Pose, angleBetween, WALK } from '../sim/move';
+import { clamp, floorHeight } from '../sim/island';
+import { Pose, angleBetween, climbing, WALK } from '../sim/move';
 import { HELD, type Body as Shape } from './bodies';
 import { OwnArms } from './ownarms';
 import { OwnSigns } from './ownsigns';
@@ -515,7 +515,7 @@ export class FirstPerson {
     const up = p.status === 'up' && p.limp <= 0;
     const free = up && p.carry < 0 && p.grip < 0;
     const swims = up && p.pose === Pose.swim;
-    const tucked = swims || p.pose === Pose.climb || p.pose === Pose.dive || p.pose === Pose.slide || p.pose === Pose.rise;
+    const tucked = swims || climbing(p) || p.pose === Pose.dive || p.pose === Pose.slide || p.pose === Pose.rise;
     const lit = p.lantern && free && !tucked && !big && p.hold <= 0;
     if (fresh) {
       for (const w of [this.lamp, this.hug, this.bite, this.blade]) w.calm();
@@ -620,6 +620,7 @@ export class FirstPerson {
         if (!to && kind === snack && free && !tucked) this.bite.set(1);
       }
     }
+    this.cling(p, person, dt, clamp(px(1, 1) / 0.92, 0.55, 1));
     this.reach(p, m, up, swims, body, dt, time, px(1, 1), upright, eye.position.y - person.position.y);
     this.fresh = false;
   }
@@ -644,12 +645,13 @@ export class FirstPerson {
     const punching = up && !big && !swims && m.punch - this.late < PUNCHED;
     // A narrow picture brings the hands closer together.
     const near = clamp(wide / 0.92, 0.5, 1);
-    const speaks = this.signs.update(p, dt) && up && !swimming;
+    const clings = this.hold > 0.04;
+    const speaks = this.signs.update(p, dt) && up && !swimming && !clings;
     for (const s of [0, 1]) {
       const k = s ? 1 : -1;
       const to = arms.to[s];
       // Only the clown needs both hands for his hammer.
-      const on = crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist;
+      const on = clings || (crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist);
       arms.show(s, false);
       if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         arms.pose(s);
@@ -658,8 +660,17 @@ export class FirstPerson {
       }
       to.sign = undefined;
       if (!on) continue;
-      to.fist = !swimming && !crawls;
-      if (crawls) {
+      to.fist = !swimming && !crawls && !clings;
+      if (clings) {
+        // The hand stays where it holds on and you rise past it: first the arm hangs from it, then it presses down on it.
+        to.at.copy(this.edge[s]).sub(this.eye!.position).applyQuaternion(Q.copy(this.eye!.quaternion).invert()).divideScalar(this.tall);
+        X.set(k * (big ? 0.44 : 0.3) * near, big ? -0.52 : -0.44, 0.04);
+        to.at.y -= (1 - this.hold) * 0.5;
+        to.ahead.copy(to.at).sub(X).normalize();
+        // Hanging, the fingers lie over the edge and the palm is below it. Pressing, the hand is on top.
+        to.at.y -= 0.085 * step(-0.5, 0.6, to.ahead.y);
+        to.back.set(0, 1, 0.7 * step(-0.2, 0.5, to.ahead.y));
+      } else if (crawls) {
         // One reaches over the ground while the other holds on to it. Never so far, nor so far down, that the end of the arm shows.
         const go = clamp(p.speed / 0.8, 0, 1);
         const b = (((this.pull / (PI * 2) + (s ? 0.5 : 0)) % 1) + 1) % 1;
@@ -718,6 +729,32 @@ export class FirstPerson {
     }
     // In the water they dip under its surface. Otherwise no wall may cut them.
     for (const part of [...arms.parts, ...arms.root.children]) inFront(part, this.wet < 0.5);
+  }
+  /** Hands on an edge: how firmly (0 is not), where each of them is in the world, and the edge they are for. */
+  private hold = 0;
+  private edge = [vec(), vec()];
+  private held = '';
+  private tall = 1;
+  private cling(p: Player, person: THREE.Object3D, dt: number, near: number): void {
+    const on = climbing(p) && p.status === 'up';
+    this.hold = this.fresh ? 0 : clamp(this.hold + (on ? dt / 0.09 : -dt / 0.12), 0, 1);
+    this.tall = person.scale.x;
+    if (!on) { this.held = ''; return; }
+    const key = `${p.ledge.toFixed(2)} ${p.yaw.toFixed(1)}`;
+    if (key === this.held) return;
+    this.held = key;
+    const [sn, cs] = [sin(p.yaw), Math.cos(p.yaw)];
+    // As far ahead as the edge really is, for each hand by itself, for few walls are met straight.
+    const far = (side: number) => {
+      for (let d = 0.2; d < 1; d += 0.04) if (abs(floorHeight(p.x + sn * d - cs * side, p.z + cs * d + sn * side, p.ledge + 0.05, 0.02) - p.ledge) < 0.08) return d;
+      return 0;
+    };
+    const mid = far(0) || 0.4;
+    const wide = 0.21 * this.tall * near;
+    this.edge.forEach((at, s) => {
+      const side = s ? wide : -wide, d = (far(side) || mid) + (near < 0.8 ? 0.09 : 0.03);
+      at.set(p.x + sn * d - cs * side, p.ledge + 0.04, p.z + cs * d + sn * side);
+    });
   }
   private eye?: THREE.Camera;
   private lifts = [0, 0];

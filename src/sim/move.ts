@@ -2,7 +2,7 @@
  * How bodies move. The host and the player's own browser both run movePlayer, so it must give
  * the same answer in both: no randomness, no clock, nothing the guest has not been told.
  */
-import { EDGE, PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
+import { EDGE, PIER_SIZE, ROOFS, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, gapTo, landHeight, movable, pushOut, roofAt, solidsAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
 import { isAsked } from './deal';
 import type { Quat } from './props';
@@ -11,7 +11,9 @@ import { SEA_PACE, SUNK, masked } from './gimmick';
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
 
-export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6 } as const;
+export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6, hang: 7, kick: 8 } as const;
+/** Hanging from an edge or on the way up. */
+export const climbing = (p: { pose: number }) => p.pose === Pose.climb || p.pose === Pose.hang;
 
 export interface Input {
   /** Movement in world directions, length 0 to 1. */
@@ -83,6 +85,7 @@ export interface Mover extends Vec2 {
   face: number;
   pose: number;
   poseTime: number;
+  /** How high the edge in their hands is. In the air: SPENT once they have pushed off a wall. */
   ledge: number;
   /** Knocked over: physics has the body until this runs out. */
   limp: number;
@@ -110,6 +113,18 @@ const TURN = 9.4;
 const LOW = 0.72;
 /** Things up to this high are stepped over without a jump: logs, stumps, beds. */
 const VAULT = 0.76;
+/** One push off a wall for each time in the air: up, away from it, and what it costs in breath. */
+const KICK_UP = 5.5;
+const KICK_OUT = 4.6;
+const KICK_COST = 14;
+const SPENT = -99;
+/** An edge at least this far above the feet is hung from first. */
+const ARMS = 0.8;
+type Hands = { role: Role; guise?: number };
+/** The killer's own arms. Behind a friend's face he climbs as that friend would, or everybody could see it. */
+const heavy = (p: Hands) => p.role === 'killer' && !masked(p);
+/** Halfway between two ticks, so that host and guest count the same one. The killer is heavy. */
+const hangs = (p: Hands) => (heavy(p) ? 0.392 : 0.175);
 /** Ground steeper than this is a wall. A little less steep, and you slide back down. */
 const CLIFF = 1.8;
 const SLIDE = 1.55;
@@ -117,7 +132,8 @@ const SLIDE = 1.55;
 export const radiusOf = (p: { role: Role }) => (p.role === 'killer' ? 0.52 : 0.35);
 export const heightOf = (p: { role: Role }) => (p.role === 'killer' ? 2.55 : 1.6);
 /** How far above the feet the hands find an edge, in the air. */
-const reachOf = (p: { role: Role }) => (p.role === 'killer' ? 0.7 : 1.2);
+/** Off a wall they reach less far, so that nobody gets over the walls of a house, and no edge is out of the killer's reach. */
+const reachOf = (p: Hands & { tired: boolean; ledge: number }) => (heavy(p) ? 1.85 : p.tired || p.ledge === SPENT ? 1.2 : 1.45);
 /** In a friend's face he lies as high in the water as that friend. */
 /** Whoever is down lies in the water, not a metre under it, or nobody would find them. */
 const floatOf = (p: Mover) => (p.role === 'killer' && !masked(p) ? -1.7 : p.status === 'down' ? -0.4 : -1.05);
@@ -179,7 +195,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.jumpHeld = input.jump;
   // Pressed while climbing or reeling, it waits until you can.
   if (pressed) p.buffer = 0.12;
-  else if (p.pose !== Pose.climb && p.stun <= 0) p.buffer = Math.max(0, p.buffer - dt);
+  else if (!climbing(p) && p.stun <= 0) p.buffer = Math.max(0, p.buffer - dt);
   p.coyote = Math.max(0, p.coyote - dt);
   if (p.hiding >= 0 || p.status === 'escaped') {
     p.vx = p.vy = p.vz = p.speed = 0;
@@ -203,7 +219,10 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const upright = p.status === 'up';
   const free = !frozen && p.stun <= 0 && upright;
 
+  if (p.ledge === SPENT && p.grounded) p.ledge = 0;
+
   // --- What the body is doing ---
+  if (p.pose === Pose.hang && !hang(p, dx * wants, dz * wants, dt)) return;
   if (p.pose === Pose.climb) return climb(p, dt, wants ? topSpeed(p, input.sprint && !p.tired, bloodMoon) * wants : 3, radius);
   const flat = p.pose === Pose.dive || p.pose === Pose.slide;
   stance(p, flat, upright, wants, dx, dz, radius);
@@ -224,14 +243,15 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   // --- Which way to face ---
   const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS;
   if (input.first && !flat) p.yaw = p.aim;
-  else if (!flat && (looking || wants)) {
+  else if (!flat && p.pose !== Pose.kick && (looking || wants)) {
     const want = looking ? p.aim : atan2(dx, dz);
     const turn = angleBetween(p.yaw, want);
     p.yaw += clamp(turn, -TURN * dt * (looking ? 1.6 : 1), TURN * dt * (looking ? 1.6 : 1));
   }
 
   // --- Jumping and diving ---
-  if (free && pressed && !flat && !swimming && mayDive(p, go)) dive(p, dx, dz, wants);
+  if (free && p.buffer > 0 && !flat && !swimming && mayKick(p, go)) kick(p, go);
+  else if (free && pressed && !flat && !swimming && mayDive(p, go)) dive(p, dx, dz, wants);
   // Swimming or wading, whoever goes on against the pier or the boat gets out by themselves.
   const wet = swimming || (p.y < -0.2 && p.grounded && !flat && atPier(p));
   if (free && wet && ((swimming && pressed) || (wants > 0.3 && atPier(p))) && climbOut(p, dx, dz, wants)) return;
@@ -245,7 +265,8 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   // --- Go ---
   const { x: fromX, z: fromZ } = p;
   const came = hypot(p.vx, p.vz);
-  const wall = travel(p, go);
+  // Hands find an edge a little before the chest is at the wall.
+  const wall = travel(p, go) ?? (free && wants && !p.grounded && !flat && !swimming ? wallAt(p, radius + 0.15) : undefined);
   if (wall && free && wants && !flat && !swimming) {
     const moved = hypot(p.x - fromX, p.z - fromZ);
     if (p.grounded) graze(p, wall, go, came);
@@ -275,6 +296,7 @@ function stance(p: Mover, flat: boolean, upright: boolean, wants: number, dx: nu
   if (p.pose === Pose.rise && p.poseTime > 0.325) setPose(p, Pose.stand);
   // Slid in under something: stay down.
   if (p.pose === Pose.rise && upright && ducks(p, 0, 0, radius)) setPose(p, Pose.low);
+  if (p.pose === Pose.kick && !p.grounded && p.poseTime < 0.258) return;
   if (!flat && p.pose !== Pose.swim && p.pose !== Pose.rise) {
     const cramped = upright && (ducks(p, 0, 0, radius) || (wants > 0 && ducks(p, dx * 0.45, dz * 0.45, radius)));
     setPose(p, cramped ? Pose.low : Pose.stand);
@@ -325,7 +347,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
     // Turning round bites harder than setting off, so changes of mind feel crisp.
     let grip = !speeding ? 35 : p.vx * dx + p.vz * dz < 0 ? 40 : 31;
     if (swimming) grip = 8;
-    else if (!p.grounded) grip *= speeding ? 0.3 : 0.15;
+    else if (!p.grounded) grip *= p.pose === Pose.kick && hypot(p.vx, p.vz) > 3 ? 0.05 : speeding ? 0.3 : 0.15;
     else if (p.stun > 0) grip = 12;
     // Being dragged, your feet hardly hold.
     else if (p.heldBy >= 0) grip = 10;
@@ -398,7 +420,7 @@ function meetWall(p: Mover, wall: Vec2, go: Go, top: number, wedged: boolean): v
   const { dx, dz, radius, height } = go;
   const into = -(dx * wall.x + dz * wall.z);
   if (!p.grounded) {
-    const caught = p.vy < 4 && into > 0.55 && p.carry < 0 && p.grip < 0 && grabLedge(p, wall, radius, reachOf(p), 0.3);
+    const caught = p.vy < 4 && into > 0.35 && p.carry < 0 && p.grip < 0 && grabLedge(p, wall, radius, reachOf(p), 0.3);
     // Off to one side of a window: find the hole.
     if (!caught && into > 0.75) slip(p, wall, { ...go, height: p.role === 'killer' ? height : LOW }, top);
     return;
@@ -461,12 +483,24 @@ function mustDuck(p: Mover, dx: number, dz: number, radius: number): boolean {
 const ducks = (p: Mover, dx: number, dz: number, radius: number) => mustDuck(p, dx, dz, radius)
   && (p.role !== 'killer' || (p.grounded && roofAt(p.x, p.z, p.y + LOW, radius) < p.y + heightOf(p)));
 
+/** Is this the top of a wall, right under the roof? No hand gets in between: many roofs are only drawn, and one would drop through into the room. */
+function roofed(x: number, z: number, top: number): boolean {
+  return ROOFS.some((r) => {
+    if (top < r.y - 0.6 || top > r.y + 0.3) return false;
+    const [s, c, dx, dz] = [sin(r.turn), cos(r.turn), x - r.x, z - r.z];
+    return Math.abs(dx * c - dz * s) < r.w / 2 && Math.abs(dx * s + dz * c) < r.d / 2;
+  });
+}
+
 /** Pull yourself up onto something whose top is within `up` of your feet. */
 function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: number): boolean {
   const x = p.x - wall.x * (radius + deep);
   const z = p.z - wall.z * (radius + deep);
   const top = floorHeight(x, z, p.y + up - STEP, 0.1, p.grip);
   if (top < p.y + STEP || top > p.y + up) return false;
+  // The end of a trunk or post holds only whoever nearly stands on it, or one would go from tree to tree. Not so the killer: he comes after you.
+  if (!heavy(p) && top > p.y + 1.2 && solidsAt(x, z).some((o) => o.r > 0 && o.r < 0.7 && Math.abs(o.y1 - top) < 0.01)) return false;
+  if (roofed(x, z, top)) return false;
   // Not a cupboard on the far side of the wall, the lower of two crates, or a foothold on a cliff.
   if (pushOut({ x, y: top, z }, 0.1, LOW, p.grip) || (top <= landHeight(x, z) && steepness(x, z).steep > SLIDE)) return false;
   if (roofAt(x, z, top + 0.05, radius) < top + (p.role === 'killer' ? 2.6 : LOW + 0.05)) return false;
@@ -478,6 +512,72 @@ function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: numbe
     p.grounded = false;
   }
   p.vx = p.vz = p.vy = 0;
+  setPose(p, !p.grounded && top - p.y > ARMS ? Pose.hang : Pose.climb);
+  return true;
+}
+
+/** The nearest flat wall within `far` of the middle of the body, tall and wide enough for a foot, and the way it faces. Trunks, posts and loose things are none. */
+function wallAt(p: Mover, far: number): (Vec2 & { top: number }) | undefined {
+  let wall: (Vec2 & { top: number }) | undefined;
+  for (const o of solidsAt(p.x, p.z)) {
+    if (o.r || o.bounce || o.id !== undefined || o.y0 > p.y + 0.5 || o.y1 < p.y + 0.9) continue;
+    const gap = gapTo(o, p.x, p.z);
+    if (gap >= far || gap < 0) continue;
+    const x = (p.x - o.x) * o.cos - (p.z - o.z) * o.sin;
+    const z = (p.x - o.x) * o.sin + (p.z - o.z) * o.cos;
+    const ends = Math.abs(x) - o.hx > Math.abs(z) - o.hz;
+    // Past its corner, or no wider than a post.
+    if (ends ? o.hz < 0.35 || Math.abs(z) > o.hz : o.hx < 0.35 || Math.abs(x) > o.hx) continue;
+    far = gap;
+    const [nx, nz] = ends ? [Math.sign(x), 0] : [0, Math.sign(z)];
+    wall = { x: nx * o.cos + nz * o.sin, z: nz * o.cos - nx * o.sin, top: o.y1 };
+  }
+  return wall;
+}
+
+/** Before an edge that one jump does not reach and a push off the wall does: the moment to be told of it. */
+export function tooHigh(p: Mover): boolean {
+  const wall = !heavy(p) && p.grounded && p.carry < 0 ? wallAt(p, 0.7) : undefined;
+  return !!wall && wall.top - p.y > 2.8 && wall.top - p.y < 3.05 && sin(p.yaw) * wall.x + cos(p.yaw) * wall.z < -0.7 && !roofed(p.x - wall.x, p.z - wall.z, wall.top);
+}
+
+/** Off the wall: once for each time in the air, with free hands and breath left. Along a wall the same key is a dive. */
+function mayKick(p: Mover, { dx, dz, wants, radius }: Go): boolean {
+  if (heavy(p) || p.grounded || p.coyote > 0 || p.ledge === SPENT || p.carry >= 0 || p.grip >= 0 || p.heldBy >= 0 || p.tired || p.stamina < KICK_COST || p.pose !== Pose.stand) return false;
+  const wall = wallAt(p, radius + 0.22);
+  return !!wall && Math.abs(wants ? dx * wall.x + dz * wall.z : sin(p.yaw) * wall.x + cos(p.yaw) * wall.z) > 0.35;
+}
+
+/** A foot against the wall. Pressing on towards it you go up along it, to an edge that was too high. Otherwise up and away, sideways where you want. */
+function kick(p: Mover, { dx, dz, wants, radius }: Go): void {
+  const wall = wallAt(p, radius + 0.22)!;
+  const up = wants > 0 && dx * wall.x + dz * wall.z < 0;
+  const out = up ? 1 : KICK_OUT;
+  const along = (dz * wall.x - dx * wall.z) * wants * (up ? 1 : 4.4);
+  p.vx = wall.x * out - wall.z * along;
+  p.vz = wall.z * out + wall.x * along;
+  // Pushed early or late, it is always enough for an edge it is meant for, and never for the top of a house.
+  const meant = up && wall.top - floorHeight(p.x, p.z, p.y, radius) < 3.05;
+  p.vy = meant ? clamp(Math.sqrt(2 * RISE * Math.max(0, wall.top - p.y - 1.1)), KICK_UP, 8.6) : KICK_UP;
+  p.yaw = up ? atan2(-wall.x, -wall.z) : atan2(p.vx, p.vz);
+  p.stamina -= KICK_COST;
+  p.rest = p.buffer = 0;
+  p.ledge = SPENT;
+  setPose(p, Pose.kick);
+}
+
+/** By the hands from an edge for a moment, sinking to arm's length, then up. Whoever pulls back lets go. True once it goes up. */
+function hang(p: Mover, dx: number, dz: number, dt: number): boolean {
+  p.vx = p.vy = p.vz = p.speed = 0;
+  if (dx * sin(p.yaw) + dz * cos(p.yaw) < -0.4) {
+    p.ledge = SPENT;
+    p.buffer = 0;
+    setPose(p, Pose.stand);
+    return false;
+  }
+  const low = p.ledge - (heavy(p) ? 1.93 : 1.53);
+  if (p.y > low) p.y = Math.max(low, p.y - 0.7 * dt);
+  if (p.poseTime < hangs(p)) return false;
   setPose(p, Pose.climb);
   return true;
 }
@@ -547,7 +647,7 @@ function climbOut(p: Mover, dx: number, dz: number, wants: number): boolean {
 
 function climb(p: Mover, dt: number, v: number, radius: number): void {
   // Quick over a log, slower over a wall.
-  p.y += (3.4 + 2.6 * clamp(1.2 - (p.ledge - p.y), 0, 1)) * dt;
+  p.y += (3.4 + 2.6 * clamp(1.2 - (p.ledge - p.y), 0, 1)) * (heavy(p) ? 0.7 : 1) * dt;
   p.vx = p.vy = p.vz = p.speed = 0;
   if (p.y < p.ledge - 0.04) return;
   // Out of the water at the pier: over the edge before letting go, or whoever is slow drops back in.
@@ -655,7 +755,7 @@ function drift(p: Mover, dx: number, dz: number, dt: number): void {
 
 /** People ease apart instead of standing inside each other. Soft, so nobody can plug a doorway. */
 export function jostle(people: Mover[], dt: number): void {
-  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && p.pose !== Pose.climb);
+  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && !climbing(p));
   solid.forEach((a, i) => {
     for (const b of solid.slice(i + 1)) {
       if (Math.abs(a.y - b.y) > 1.4 || a.grip >= PERSON || b.grip >= PERSON) continue;

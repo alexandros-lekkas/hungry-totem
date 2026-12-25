@@ -4,7 +4,7 @@
  */
 import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
 import { clamp, dist, landHeight, storey, type Vec2 } from './island';
-import { PERSON, Pose, angleBetween, heightOf, radiusOf } from './move';
+import { PERSON, Pose, angleBetween, climbing, heightOf, radiusOf } from './move';
 import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
 
 /** `swim`: worth getting wet for. */
@@ -49,6 +49,8 @@ export class Body {
   private askTime = -99;
   private next?: Vec2;
   private nextTime = 0;
+  /** Straight at this wall and up it. */
+  private wall?: { to: Vec2 & { y: number }; until: number };
   private leap?: { before: Vec2; middle: Vec2; to: Vec2; until: number };
   private noLeap = 0;
   private mark: Vec2;
@@ -83,6 +85,11 @@ export class Body {
   halt(): void {
     this.orders.to = undefined;
     this.orders.run = false;
+  }
+
+  /** Up to somebody who stands higher than a jump. */
+  scale(to: Vec2 & { y: number }): void {
+    if (!this.wall && this.p.grounded) this.wall = { to: { x: to.x, y: to.y, z: to.z }, until: this.now + 1.6 };
   }
 
   arrived(): boolean {
@@ -134,12 +141,30 @@ export class Body {
     input.sprint = o.run && push > 0;
     this.look(input, push > 0, heading);
     this.buttons(input, free);
+    if (this.wall && this.haul(input, free)) return input;
     this.watch(push > 0 && free && p.heldBy < 0);
     // Caught in a snare: tap, tap, tap.
     if (p.snared > 0 && p.stun > 0) input.jump = Math.floor(now * 7 * this.quick) % 2 === 0;
     if (this.pressed && p.snared <= 0) input.jump = false;
     this.pressed = input.jump;
     return input;
+  }
+
+  /** Runs at the wall, jumps as he touches it and holds on. The arms do the rest (move.ts). */
+  private haul(input: Input, free: boolean): boolean {
+    const { p, now } = this;
+    const { to, until } = this.wall!;
+    if (!free || (p.grounded && p.y > to.y - 0.9) || (now > until && !climbing(p))) {
+      this.wall = undefined;
+      return false;
+    }
+    this.way = angleTo(p, to);
+    input.mx = Math.sin(this.way);
+    input.mz = Math.cos(this.way);
+    input.sprint = false;
+    input.jump = p.grounded ? !this.pressed && p.speed < 1.2 && now > until - 1.45 : p.vy > 0;
+    this.pressed = input.jump;
+    return true;
   }
 
   /** The point to walk at right now, or nothing when there. */
@@ -262,7 +287,7 @@ export class Body {
   private vault(): Vec2 | undefined {
     const { p, now } = this;
     const leap = this.leap!;
-    if (dist(p, leap.to) < 0.6 && p.pose !== Pose.climb) {
+    if (dist(p, leap.to) < 0.6 && !climbing(p)) {
       this.leap = undefined;
       return undefined;
     }
@@ -365,7 +390,7 @@ export class Body {
   /** Notices when the legs go but the scenery does not. */
   private watch(trying: boolean): void {
     const { p, now } = this;
-    if (p.pose === Pose.climb || !trying) {
+    if (climbing(p) || !trying) {
       this.tried = trying ? this.tried : 0;
       if (!trying) this.mark = { x: p.x, z: p.z };
       return;

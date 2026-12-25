@@ -8,7 +8,7 @@ import {
   type Vec2,
 } from './island';
 import type { Show } from './show';
-import { AIMS, PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
+import { AIMS, PERSON, Pose, aimed, angleBetween, canTouch, climbing, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
 import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
@@ -923,7 +923,7 @@ export class Game {
       return;
     }
     if (!input.grab) this.spent.delete(p.id);
-    if (!input.grab || this.spent.has(p.id) || p.carry >= 0 || p.pose === Pose.swim || p.pose === Pose.dive || p.pose === Pose.climb) return;
+    if (!input.grab || this.spent.has(p.id) || p.carry >= 0 || p.pose === Pose.swim || p.pose === Pose.dive || climbing(p)) return;
     const w = this.world;
     const from = holdPoint(p);
     // Aim with the camera, not the body.

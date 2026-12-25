@@ -336,6 +336,8 @@ export class KillerBrain implements Brain {
     }
     // Up on a ledge. Glare at them for a bit, then wander off: they have to come down some time.
     this.below = d < 7 && q.y - p.y > 1.3 && p.cooldown <= 0 ? this.below + 0.1 : Math.max(0, this.below - 0.04);
+    // As high as his arms reach he comes after them.
+    if (this.below > 1.5 && d < 3.5 && q.y - p.y < 3 && Math.floor(this.below * 10) % 16 === 0) this.body.scale(q);
     if (this.below > 6 || (this.now - this.chaseFrom > patience * 1.6 && this.now - this.bestGapTime > 3)) {
       this.below = 0;
       this.perched = { id: q.id, until: this.now + 25 };

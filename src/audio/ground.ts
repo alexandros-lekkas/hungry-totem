@@ -33,6 +33,20 @@ export function sea(p: Vec2): { away: number; x: number; z: number } {
   return { away: 60, x: 0, z: 0 };
 }
 
+/** What the wall is made of that somebody hangs from or pushes off: before the chest, or behind the back. */
+export function wallOf(p: Body & { yaw: number }): 'planks' | 'stone' {
+  for (const way of [0.75, -0.75]) {
+    const [x, z] = [p.x + Math.sin(p.yaw) * way, p.z + Math.cos(p.yaw) * way];
+    for (const b of BLOCKS) {
+      const [dx, dz] = [x - b.x, z - b.z];
+      if (Math.abs(dx) + Math.abs(dz) > b.hx + b.hz + 1 || Math.abs(b.y - p.y - 1) > b.hy + 1) continue;
+      const [sin, cos] = [Math.sin(b.turn), Math.cos(b.turn)];
+      if (Math.abs(dx * cos - dz * sin) < b.hx + 0.25 && Math.abs(dx * sin + dz * cos) < b.hz + 0.25) return stony(b.color) ? 'stone' : 'planks';
+    }
+  }
+  return DECOR.some((d) => Math.abs(d.x - p.x) + Math.abs(d.z - p.z) < 3 * d.scale && ['rock', 'boulder', 'pillar', 'tiki'].includes(d.kind)) ? 'stone' : 'planks';
+}
+
 export function groundAt(p: Body): Ground {
   const land = landHeight(p.x, p.z);
   // The boat's own boards lie as low as the water.

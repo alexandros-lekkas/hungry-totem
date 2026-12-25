@@ -478,7 +478,7 @@ export class Touch {
   teach(what: string): void {
     if (what === this.taught) return;
     this.taught = what;
-    this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : {});
+    this.word(this.jump, what === 'jump' ? { lesson: 'jump', word: 'Jump' } : what === 'wall' ? { lesson: 'wall', word: 'Twice' } : {});
     this.word(this.lamp, what === 'lamp' ? { lesson: 'lamp', word: 'Light' } : {});
     const word = { run: 'Run', map: 'Map', heavy: 'Together', load: 'Stand still', cough: 'Out of breath' }[what] ?? '';
     this.now.className = `how ${what}`;
