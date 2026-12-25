@@ -4,7 +4,7 @@ import { RATE, bright, seeded, thinned, type Wave } from './dsp';
 import { Shelf, pack, unpack, type Kept } from './shelf';
 import { speak } from './voice';
 
-export type Ask = { id: number; text: string; mood: number } | { need: string } | { ease: boolean }
+export type Ask = { id: number; text: string; mood: number } | { need: string; soon?: boolean } | { ease: boolean }
 export type Made = { t: 'sound'; name: string; take: number; rate: number; wave: Wave } | { t: 'said'; id: number; wave: Wave; beats: number[]; open: Float32Array<ArrayBuffer> } | { t: 'done' } | { t: 'got'; need: string };
 
 const post = (m: Made) => (self as unknown as Worker).postMessage(m, 'wave' in m ? [m.wave.buffer as ArrayBuffer] : []);
@@ -17,7 +17,7 @@ const broken = (e: unknown) => { setTimeout(() => { throw e; }); };
 
 self.onmessage =(e: MessageEvent<Ask>) => {
   if ('ease' in e.data) { ease = e.data.ease; return; }
-  if ('need' in e.data) { rare(e.data.need).catch(broken); return; }
+  if ('need' in e.data) { line(e.data.need, e.data.soon); return; }
   const { wave, beats, open } = speak(e.data.text, seeded(e.data.id * 7919 + e.data.text.length), e.data.mood);
   post({ t: 'said', id: e.data.id, wave, beats, open });
 };
@@ -26,6 +26,23 @@ self.onmessage =(e: MessageEvent<Ask>) => {
 const small = self.name.startsWith('small');
 /** Built files carry a fingerprint of their contents in their name. Without one, nobody could tell old sounds from new. */
 const mine = /-[\w-]{8}\.js$/.exec(self.location?.pathname ?? '') ? `${self.location.pathname} ${small ? 'small' : 'all'}` : '';
+/** What is asked for is made one after the other: the totem's line then waits for one sound at most, not for one of everybody's. */
+const wants: string[] = [];
+const begun = new Set<string>();
+let busy = false;
+function line(what: string, soon = false): void {
+  const at = wants.indexOf(what);
+  if (at < 0 && begun.has(what)) return;
+  if (at >= 0) { if (!soon) return; wants.splice(at, 1); }
+  begun.add(what);
+  if (soon) wants.unshift(what); else wants.push(what);
+  if (!busy) serve().catch(broken);
+}
+async function serve(): Promise<void> {
+  busy = true;
+  for (let what; (what = wants.shift()); ) await rare(what);
+  busy = false;
+}
 /** Sounds only this night needs, made when it has come. Speech may ask in between. */
 async function rare(what: string): Promise<void> {
   const list = Object.keys(BANK).filter((n) => only(n) === what).flatMap((n) => Array.from({ length: Math.min(small ? 2 : 9, BANK[n].takes ?? 1) }, (_, k): [string, number] => [n, k]));

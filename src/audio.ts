@@ -58,6 +58,12 @@ const speakers = (weak: boolean): AudioContext => {
   if (weak) try { return new AudioContext({ latencyHint: 0.03, ...('userAgentData' in navigator && { sampleRate: RATE }) }); } catch { /* As on any other machine, then. */ }
   return new AudioContext({ latencyHint: 'interactive' });
 };
+const throat = (look: number) => `throat${((look % 8) + 8) % 8}`;
+/** What tonight needs beside the usual, in the order to make it: your own voice, his things and the night's, and then the others' voices. */
+export const wanted = (world: World, me: Player): string[] => {
+  const twist = twistOf(world);
+  return [throat(me.look), world.killerLook, ...('guise' in me ? ['gimmick'] : []), ...(twist ? [twist.name === 'drop' ? 'airdrop' : twist.name] : []), ...(world.kegs ? ['blast'] : []), 'musket', ...world.players.map((p) => throat(p.look))];
+};
 const offlineClock = (ctx?: BaseAudioContext) => ctx instanceof OfflineAudioContext;
 
 /** What is different tonight, if anything is. */
@@ -206,6 +212,11 @@ export class Sound {
   need(...what: string[]): void {
     for (const w of what) if (!this.needed.has(w)) { this.needed.set(w, false); this.mouth?.postMessage({ need: w }); }
   }
+  /** Somebody opens their mouth now: theirs before all others. */
+  private rush(what: string): void {
+    if (!this.needed.has(what)) this.needed.set(what, false);
+    if (!this.needed.get(what)) this.mouth?.postMessage({ need: what, soon: true });
+  }
   /** What was asked for, and whether it has come. */
   private needed = new Map<string, boolean>();
 
@@ -228,7 +239,7 @@ export class Sound {
     const now = performance.now() / 1000;
     if (!what || now - (this.called.get(id) ?? -99) < 2.2) return;
     this.called.set(id, now);
-    this.need(/^\d$/.test(who) ? `throat${who}` : who);
+    this.rush(/^\d$/.test(who) ? `throat${who}` : who);
     // The first time their voice is still being made.
     const from = now;
     const speak = (): void => {
@@ -644,7 +655,6 @@ export class Sound {
     const same = !!old && old.map === world.map && old.players.length === world.players.length && Math.abs(world.time - old.time) < 1.5 && (old.phase !== 'over' || world.phase === 'over');
     if (this.world !== world && !same) {
       if (this.world) { mix.clear(0.3); this.stopBoat(); }
-      this.need('musket');
       this.ambience.begin();
       this.foley.begin();
       this.score.begin();
@@ -668,12 +678,7 @@ export class Sound {
     this.world = world;
     // A film of the match was on. Behind the results plays their own music, not whatever the film ended with.
     if (world.phase === 'over' && !world.lesson && this.overAt < 0) { this.score.stop(); this.overAt = mix.now - 2; }
-    this.need(world.killerLook);
-    for (const p of world.players) this.need(`throat${((p.look % 8) + 8) % 8}`);
-    if ('guise' in me) this.need('gimmick');
-    const twist = twistOf(world);
-    if (twist) this.need(twist.name === 'drop' ? 'airdrop' : twist.name);
-    if (world.kegs) this.need('blast');
+    this.need(...wanted(world, me));
     if (this.stale) this.catchUp(world, me);
     this.me = index;
     this.missed = 0;
