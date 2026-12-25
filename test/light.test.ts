@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { base64, squeeze } from '../src/net/heir';
 import { Game, idleInput } from '../src/sim/game';
 import { makeRng } from '../src/sim/island';
+import { isKnot } from '../src/sim/knots';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { people, sameLuck } from './play';
@@ -26,7 +27,8 @@ function third(): Game {
   Object.assign(world, { phase: 'play', killerWait: 0 });
   game.killer!.stun = 1e5;
   const { props, items } = (game as any).physics as Record<string, { setLinvel(v: object, wake: boolean): void; setAngvel(v: object, wake: boolean): void }[]>;
-  for (const body of [...props, ...items]) for (const set of ['setLinvel', 'setAngvel'] as const) body[set]({ x: rng() * 4 - 2, y: rng() * 3, z: rng() * 4 - 2 }, true);
+  // Not what is tied down: nothing in the game throws that.
+  for (const body of [...props, ...items.filter((_, i) => !isKnot(world.items[i]))]) for (const set of ['setLinvel', 'setAngvel'] as const) body[set]({ x: rng() * 4 - 2, y: rng() * 3, z: rng() * 4 - 2 }, true);
   for (let t = 0; t < 180; t++) {
     for (const p of world.players) game.drive(p, { ...idleInput(p.id), mx: Math.sin(p.id), mz: Math.cos(p.id) });
     game.step();

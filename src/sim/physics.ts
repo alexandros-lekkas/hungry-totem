@@ -278,7 +278,7 @@ export class Physics {
       const p = this.players[n - props.length - items.length];
       const on = p ? p.limp > 0 && p.heldBy < 0 : !('holder' in spot) || (spot.holder === -1 && (spot as typeof items[0]).lost <= 0);
       const seen = p ? [on ? 1 : 0, p.x, p.y + DOLL_RADIUS * dollSize(p), p.z, ...p.q, p.vx, p.vy, p.vz, 0, 0, 0] : [on ? 1 : 0, spot.x, spot.y, spot.z, ...spot.q, 0, 0, 0, 0, 0, 0];
-      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, rest = 0] = (!p && isTied(spot) ? undefined : bodies?.[n]) ?? seen;
+      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, rest = 0] = !p && isTied(spot) ? [...seen, bodies?.[n]?.[14] ?? 0] : bodies?.[n] ?? seen;
       b.setTranslation({ x, y, z }, true);
       b.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
       b.setLinvel({ x: vx, y: vy, z: vz }, true);
