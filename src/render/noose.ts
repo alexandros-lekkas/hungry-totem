@@ -14,6 +14,8 @@ const LONG = 4.8;
 const [TIED, LADEN, FREE] = [2.62, 1.36, 0.42];
 const ROPE = '#b39d6c';
 const FAR = 75;
+/** Seconds from the rope to the ground, and until they are over their back and on their feet. */
+const [DOWN, ROLLED] = [0.3, 0.66];
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Its tip, from the foot of the tree: how far over the road and how high. */
@@ -141,7 +143,7 @@ export class NooseScene {
   readonly root = new THREE.Group();
   private list: Bent[];
   /** Who hangs or is coming down: how high, how fast it falls, and since when. */
-  private hung = new Map<number, { up: number; fall: number; n: Noose; at: THREE.Vector3 }>();
+  private hung = new Map<number, { up: number; fall: number; n: Noose; at: THREE.Vector3; mid: THREE.Vector3 }>();
 
   constructor(world: World, ground: (x: number, z: number) => number) {
     this.list = (world.nooses ?? []).map((n, i) => new Bent(n, i, ground));
@@ -151,6 +153,8 @@ export class NooseScene {
   /** As `p`, but told to motion.ts that it hangs. */
   pose(world: World, p: Player): Player {
     const n = nooseOf(world, p);
+    const h = n ? undefined : this.hung.get(p.id);
+    if (h && p.limp <= 0 && p.status === 'up') return { ...p, hung: 9, tucked: min(1, h.fall / DOWN) } as Player;
     return n && world.time - n.off > 0.05 ? { ...p, hung: world.time - n.off } as Player : p;
   }
 
@@ -159,13 +163,13 @@ export class NooseScene {
     const n = nooseOf(world, p);
     let h = this.hung.get(p.id);
     if (!n && !h) return;
-    if (!h) this.hung.set(p.id, (h = { up: 0, fall: 0, n: n!, at: new THREE.Vector3() }));
+    if (!h) this.hung.set(p.id, (h = { up: 0, fall: 0, n: n!, at: new THREE.Vector3(), mid: new THREE.Vector3() }));
     if (n) Object.assign(h, { n, up: sprung(n, world.time), fall: 0 });
     else {
-      h.fall += 9.8 * dt;
-      h.up -= (h.fall * dt) / 2.2;
+      h.fall += dt;
       // Knocked out of it, physics has the body.
-      if (h.up <= 0 || p.limp > 0 || p.status !== 'up') return void this.hung.delete(p.id);
+      if (h.fall >= ROLLED || p.limp > 0 || p.status !== 'up') return void this.hung.delete(p.id);
+      return this.roll(h, root, hand, size, world.time);
     }
     const { up, at } = h;
     // The ankle, on the ground and up there.
@@ -190,6 +194,27 @@ export class NooseScene {
     root.position.copy(OFF.set(0.1, 0.1, 0).multiplyScalar(size)).applyQuaternion(turn).negate().add(TO);
     hand.add(root.position);
     at.copy(TO);
+    h.mid.copy(MIDDLE).multiplyScalar(size).applyQuaternion(turn).add(root.position);
+  }
+
+  /** Down on the hands, over the back and into a crouch: turned about the middle of the body, not about the ankle. */
+  private roll(h: { fall: number; n: Noose; at: THREE.Vector3; mid: THREE.Vector3 }, root: THREE.Object3D, hand: THREE.Vector3, size: number, time: number): void {
+    const [down, over] = [min(1, h.fall / DOWN), max(0, (h.fall - DOWN) / (ROLLED - DOWN))];
+    const soft = (k: number) => k * k * (3 - 2 * k);
+    const t = max(0, time - h.n.off), left = 1 - soft(min(1, h.fall / ROLLED));
+    FLIP.setFromAxisAngle(OFF.set(1, 0, 0), -Math.PI * (1 - 0.22 * down * down - 0.78 * (1 - (1 - over) ** 1.7)));
+    SPIN.setFromAxisAngle(UP, (0.75 * sin(t * 0.8) + 0.25 * sin(t * 2.1)) * left);
+    BACK.copy(root.quaternion).invert();
+    const turn = SPIN.multiply(root.quaternion.clone()).multiply(FLIP);
+    // Where the middle is: falling from where it hung, low while the back is on the ground, then over the feet.
+    const end = OFF.copy(MIDDLE).multiplyScalar(size).applyQuaternion(root.quaternion).add(root.position);
+    const low = root.position.y + 0.4 * size;
+    const y = down < 1 ? h.mid.y + (low - h.mid.y) * down * (0.35 + 0.65 * down) : low + (end.y - low) * soft(over);
+    TO.set(end.x + (h.mid.x - end.x) * left, y, end.z + (h.mid.z - end.z) * left);
+    hand.sub(root.position).applyQuaternion(BACK).applyQuaternion(turn);
+    root.quaternion.copy(turn);
+    root.position.copy(MIDDLE).multiplyScalar(size).applyQuaternion(turn).negate().add(TO);
+    hand.add(root.position);
   }
 
   update(world: World, eye: THREE.Vector3): void {
@@ -197,7 +222,7 @@ export class NooseScene {
       const n = world.nooses?.[i];
       if (!n) return;
       b.take(n);
-      const h = n.who >= 0 ? this.hung.get(n.who) : undefined;
+      const h = n.who >= 0 && nooseOf(world, world.players[n.who]) ? this.hung.get(n.who) : undefined;
       b.update(world.time, eye, h?.at);
     });
   }
@@ -208,3 +233,5 @@ export class NooseScene {
   }
 }
 const EULER = new THREE.Euler();
+/** Of a body rolled up, from the ground under its feet. */
+const MIDDLE = new THREE.Vector3(0, 0.5, 0.08);

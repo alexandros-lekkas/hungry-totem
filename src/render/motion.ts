@@ -830,7 +830,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         this.prop = prop;
       }
     } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
-    else if (mode === 'hung') this.hang(p, hung, time);
+    else if (mode === 'hung') { this.hang(p, hung, time); this.tuck((p as { tucked?: number }).tucked ?? 0); }
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
     else if (mode === 'climb') mood.boards === undefined ? this.climb(p) : this.boards(mood.boards / size);
@@ -1730,6 +1730,26 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[s ? C.er : C.el] = 0.8;
     }
     if (this.killer) this.restWeapon();
+  }
+
+  /** Let go by the rope: rolls up on the way down, the knees at the chest and the hands before the shins. */
+  private tuck(much: number): void {
+    if (!much) return;
+    const { want: w, f } = this;
+    const to = (i: number, v: number) => { w[i] = lerp(w[i], v, much); };
+    to(C.hy, f.waist - 0.06 - 0.27 * (f.waist / 0.65));
+    to(C.hz, -0.1);
+    to(C.hp, 0.62);
+    to(C.hr, 0);
+    to(C.cp, 0.72);
+    to(C.cw, 0);
+    to(C.np, 0.3);
+    to(C.fx, f.ankle[0]); to(C.fx + 1, f.ankle[1]); to(C.fz, 0.08); to(C.fp, 0.1);
+    to(C.gx, -f.ankle[0]); to(C.gx + 1, f.ankle[1]); to(C.gz, -0.06); to(C.gp, 0.3);
+    if (this.killer) return;
+    const kept = [C.lx, C.lx + 1, C.lx + 2, C.rx, C.rx + 1, C.rx + 2].map((i) => w[i]);
+    for (const s of [0, 1]) this.handTo(s, (s ? -1 : 1) * 0.26, f.ankle[1] + 0.3, 0.34);
+    [C.lx, C.lx + 1, C.lx + 2, C.rx, C.rx + 1, C.rx + 2].forEach((i, n) => { w[i] = lerp(kept[n], w[i], much); });
   }
 
   private dive(p: Player, time: number, sliding: boolean): void {
