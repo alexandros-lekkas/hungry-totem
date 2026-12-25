@@ -31,20 +31,31 @@ const step = (a: number, b: number, v: number) => {
 };
 const strength = (n: number, x: number, z: number) => (0.62 + 0.38 * Math.sin(n * 0.9)) * (0.78 + 0.28 * Math.sin(x * 0.21 + n * 2.1) + 0.28 * Math.sin(z * 0.18 + n * 1.3) + 0.17 * Math.sin(x * 0.6 - z * 0.52 + n * 1.7));
 
+/** The seabed as the shader has it, a little rounded off: over the exact one a breaker would come up to a metre too early or too late. */
+let [bed, bedOf]: (Float32Array | undefined)[] = [];
+function bedHeight(x: number, z: number): number {
+  // Another island since then, or no sea made yet.
+  if (!bed || bedOf !== HEIGHTS) return landHeight(x, z);
+  const [u, v] = [Math.max(0, Math.min(GRID - 1.001, x + EDGE)), Math.max(0, Math.min(GRID - 1.001, z + EDGE))];
+  const [i, j] = [Math.floor(u), Math.floor(v)];
+  const [p, q, at] = [u - i, v - j, j * GRID + i];
+  return (bed[at] * (1 - p) + bed[at + 1] * p) * (1 - q) + (bed[at + GRID] * (1 - p) + bed[at + GRID + 1] * p) * q;
+}
+
 /** How high the sea is here right now. The same sums as in the shader, so what floats sits on the water you see. */
 export function swell(x: number, z: number, time: number): number {
-  const s = -landHeight(x, z) / DOWN;
+  const s = -bedHeight(x, z) / DOWN;
   if (s <= 0) return 0;
   const high = level(x, z, time, true);
   if (s > 18 || high < 0.02) return level(x, z, time);
   // The top of a breaker leans over towards the beach: what is here now has come from further out.
-  const [gx, gz] = [landHeight(x + 3, z) - landHeight(x - 3, z), landHeight(x, z + 3) - landHeight(x, z - 3)];
+  const [gx, gz] = [bedHeight(x + 3, z) - bedHeight(x - 3, z), bedHeight(x, z + 3) - bedHeight(x, z - 3)];
   const lean = (high * step(1, 5, s)) / (Math.hypot(gx, gz) || 1);
   return level(x - gx * lean, z - gz * lean, time);
 }
 
 function level(x: number, z: number, time: number, breaker = false): number {
-  const deep = -landHeight(x, z);
+  const deep = -bedHeight(x, z);
   if (deep <= 0) return 0;
   let h = 0;
   if (!breaker) for (const w of SWELL) h +=(Math.exp(Math.sin((x * w.x + z * w.z) * w.k + time * w.speed) - 1) - 0.466) * 2 * w.high;
@@ -706,6 +717,7 @@ export function* seabed(): Generator<void, THREE.DataTexture[]> {
     const last = round;
     round = last.map((v, at) => (at < GRID * 2 || at >= last.length - GRID * 2 || v > 4 ? v : (last[at - step] + 2 * v + last[at + step]) / 4));
   }
+  [bed, bedOf] = [round, HEIGHTS];
   const h = (i: number, j: number) => Math.max(-6.9, HEIGHTS[Math.min(GRID - 1, Math.max(0, j)) * GRID + Math.min(GRID - 1, Math.max(0, i))]);
   for (let j = 0, at = 0; j < GRID; j++) {
     if (j % 24 === 0) yield;
