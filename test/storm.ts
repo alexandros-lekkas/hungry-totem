@@ -32,6 +32,11 @@ export function gettable(p: Player, at: Vec2 & { y: number }): boolean {
     const s = { x: at.x + Math.sin(a) * r, z: at.z + Math.cos(a) * r };
     if (joined(s.x, s.z)) from.push(s);
   }
+  // From as high as it lies too: a bridge is walked onto from its ends, not from the gorge under it.
+  for (let r = 2, more = 0; r < 16 && more < 12; r++) for (let a = 0; a < 6.28; a += 0.25) {
+    const s = { x: at.x + Math.sin(a) * r, z: at.z + Math.cos(a) * r };
+    if (landHeight(s.x, s.z) > at.y - 1.4 && joined(s.x, s.z) && ++more <= 12) from.push(s);
+  }
   for (let n = 0; n < 120 && from.length; n++) {
     const s = from[Math.floor(rng() * from.length)];
     const c: Player = { ...structuredClone(p), ...s, y: floorAt(s.x, s.z, landHeight(s.x, s.z) + 0.5, 0.3).y, role: 'survivor', status: 'up', vx: 0, vy: 0, vz: 0, stun: 0, limp: 0, carry: -1, grip: -1, heldBy: -1, hiding: -1, fuse: 0, pose: Pose.stand, stamina: 100 };
