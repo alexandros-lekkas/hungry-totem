@@ -3,12 +3,15 @@
  *
  * Searches run a little at a time (see Planner), so a long walk never holds up a frame.
  */
-import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, storey, PIER_SIZE, type Vec2 } from './island';
+import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, roofAt, storey, PIER_SIZE, type Vec2 } from './island';
+import { holds } from './move';
 
 export interface Step extends Vec2 {
   /** Reached by climbing through a window: stand here first, then go over there. */
   leap?: { before: Vec2; middle: Vec2 };
   y?: number;
+  /** Pulled up onto by the arms, from the step before. */
+  climb?: boolean;
 }
 type High = Vec2 & { y: number };
 
@@ -19,6 +22,10 @@ export interface Wish {
   shun?: Vec2;
   /** Better a way well round here, and rather along the sand. */
   round?: Vec2;
+  /** Too broad for some gaps that people slip through. */
+  big?: boolean;
+  /** From the goal to him, and only where he fits. */
+  back?: boolean;
 }
 
 // Not Float32: rounding would make equal routes look shorter and be searched again and again.
@@ -42,6 +49,16 @@ interface Pane {
   after: Vec2;
   before: Vec2;
   middle: Vec2;
+}
+/** Beside walls: 1 the killer fits through here, 2 he does not, 0 nobody has asked yet. */
+let broad = new Uint8Array(0);
+function narrow(c: number): boolean {
+  if (!broad[c]) {
+    const p = { ...spotOf(c), y: level[c] };
+    p.y = Math.max(p.y, floorHeight(p.x, p.z, p.y, 0.5));
+    broad[c] = fits(p, 0.5, 2.45) ? 1 : 2;
+  }
+  return broad[c] === 2;
 }
 let round = 0;
 let island = -1;
@@ -70,6 +87,7 @@ export function* surveying(): Generator<void, void> {
   from = new Int32Array(BLOCKED.length);
   stamp = new Uint32Array(BLOCKED.length);
   tight = new Uint8Array(BLOCKED.length);
+  broad = new Uint8Array(BLOCKED.length);
   for (let c = GRID + 1; c < BLOCKED.length - GRID - 1; c++) {
     if (BLOCKED[c]) continue;
     if (BLOCKED[c - 1] || BLOCKED[c + 1] || BLOCKED[c - GRID] || BLOCKED[c + GRID]
@@ -284,17 +302,25 @@ const heap = new Heap();
 
 /** Across the island, over squares of a metre. Only one of these may run at a time: they share the grids. */
 class Wide implements Search {
-  private end: number;
-  private ex: number;
-  private ey: number;
+  private end = -1;
+  private ex = 0;
+  private ey = 0;
   private found = false;
   private leaps = new Map<number, Pane>();
   /** Straight on, then cornerwise. */
   private steps = [1, -1, GRID, -GRID, GRID + 1, GRID - 1, -GRID + 1, -GRID - 1];
 
-  constructor(a: Vec2, b: Vec2, private wish: Wish = {}) {
+  private round = 0;
+
+  constructor(private a: Vec2, private b: Vec2, private wish: Wish = {}) {
+    this.begin();
+  }
+
+  private begin(): void {
+    const { a, b } = this;
     survey();
-    round++;
+    this.round = ++round;
+    this.leaps.clear();
     heap.clear();
     const start = freeCell(a);
     this.end = freeCell(b);
@@ -314,8 +340,13 @@ class Wide implements Search {
   private visit(c: number, n: number, length: number, pane?: Pane): void {
     let g = cost[c] + length * toll[n];
     // Too steep to walk up. Not closed: a hop may do it when there is no other way.
-    if (level[n] - level[c] > CLIMB * length) g += 40;
-    const { shun, round: about } = this.wish;
+    const { shun, round: about, big, back } = this.wish;
+    if ((back ? level[c] - level[n] : level[n] - level[c]) > CLIMB * length) g += 40;
+    if (big && tight[n] && narrow(n)) {
+      // Too tight for him, but where he stands he did get to.
+      if (back && Math.max(Math.abs((n % GRID) - this.ex), Math.abs(Math.floor(n / GRID) - this.ey)) > 3) return;
+      g += 25;
+    }
     if (about) {
       const d = Math.hypot((n % GRID) - EDGE - about.x, Math.floor(n / GRID) - EDGE - about.z);
       if (d < WELL_ROUND) g += (1 - d / WELL_ROUND) * 2.5 * length;
@@ -335,6 +366,11 @@ class Wide implements Search {
   }
 
   run(steps: number): boolean {
+    // Another search wrote over the squares, for they are everybody's: from the beginning, and in one go.
+    if (this.round !== round) {
+      this.begin();
+      steps = Infinity;
+    }
     while (heap.size) {
       if (steps-- <= 0) return false;
       const c = heap.pop();
@@ -356,6 +392,13 @@ class Wide implements Search {
       if (this.wish.windows) for (const pane of windows.get(c) ?? []) this.visit(c, pane.to, 5, pane);
     }
     return true;
+  }
+
+  /** Where it has been, when there was no way: a room without a door for him. */
+  seen(): Set<number> {
+    const all = new Set<number>();
+    for (let c = 0; c < stamp.length; c++) if (stamp[c] === round) all.add(c);
+    return all;
   }
 
   path(): Step[] {
@@ -384,7 +427,7 @@ class Close implements Search {
   private off: boolean;
 
   constructor(a: High, private b: High, private radius: number, private tall: number) {
-    this.off = !!storey(a) && !upstairs(b);
+    this.off = (!!storey(a) || raised(a)) && !upstairs(b);
     this.climbs = SPOTS.find((s) => s.climbs && dist(s, b) < 16 && Math.abs(s.climbs[0].top.y - b.y) < 1)?.climbs ?? [];
     this.add(a, 0, -1);
   }
@@ -434,7 +477,152 @@ class Close implements Search {
   }
 }
 
+/** Does this stand on something the squares know nothing about: a roof, a crate, a rock, a floor upstairs? */
+export const raised = (p: High): boolean => level.length > 0 && p.y > level[cellOf(p)] + 1;
+
+/** Tries for so many ticks to pull itself up from the first point onto the second. Undefined: not yet done. */
+export type Grip = (foot: High, to: High, ticks: number) => boolean | undefined;
+
+const AROUND = Array.from({ length: 8 }, (_, i) => ({ x: Math.round(Math.sin((i * Math.PI) / 4) * 1000) / 1000, z: Math.round(Math.cos((i * Math.PI) / 4) * 1000) / 1000 }));
+
+/**
+ * Up to somebody on a roof, a crate, a rock or a floor upstairs. Looks from them down to where one can walk, since up there is little room and
+ * down here is all of the island: over steps, stairs and lower things, and down edges the arms reach. Then over the squares to that place.
+ */
+class Rise implements Search {
+  private nodes: (High & { g: number; to: number; climb: boolean })[] = [];
+  private best = new Map<number, number>();
+  private heap = new Heap();
+  private foot = -1;
+  private walk?: Wide;
+  /** So many squares, and it is no way: not the whole island for somebody ten steps away. */
+  private purse = 0;
+  private here = false;
+  private bad: High[] = [];
+  private tests = 0;
+
+  constructor(private a: High, private b: High, private radius: number, private tall: number, private up: number, private not: Vec2[] = [], private grip?: Grip) {
+    this.begin();
+  }
+
+  private begin(): void {
+    const { b, radius, tall } = this;
+    this.nodes = [];
+    this.best.clear();
+    this.heap.clear();
+    this.foot = -1;
+    // Beside them will do, and one step lower: they may stand on a bed.
+    for (const far of [0, 0.5, 1, 1.5]) {
+      for (const d of far ? AROUND : [{ x: 0, z: 0 }]) {
+        const p = { x: b.x + d.x * far, z: b.z + d.z * far, y: b.y };
+        p.y = floorHeight(p.x, p.z, b.y, radius);
+        if (Math.abs(p.y - b.y) < 1.4 && fits(p, radius, tall)) this.add(p, far * 2, -1);
+      }
+    }
+  }
+
+  private key(p: High): number {
+    return (Math.round(p.x * 2) + 2000) * 5000 + Math.round(p.z * 2) + 2000 + Math.round(p.y / 0.7 + 40) * 25000000;
+  }
+
+  /** Does the body really get up the next edge of this way? If not, it looks for another way. */
+  private proven(steps: number): boolean {
+    for (let i = this.foot; i >= 0; i = this.nodes[i].to) {
+      const [p, next] = [this.nodes[i], this.nodes[this.nodes[i].to]];
+      if (!p.climb || this.good.has(i)) continue;
+      const up = this.grip!(p, next, Math.ceil(steps / 6));
+      if (up === undefined) return false;
+      if (up) this.good.add(i);
+      else {
+        this.bad.push(p);
+        this.good.clear();
+        this.begin();
+      }
+      return false;
+    }
+    return true;
+  }
+  private good = new Set<number>();
+  private way: Step[] = [];
+  private shut: Set<number>[] = [];
+
+  private add(p: High, g: number, to: number, climb = false): void {
+    const key = this.key(p);
+    if (climb && this.bad.some((q) => dist(p, q) < 0.8 && Math.abs(p.y - q.y) < 0.7)) return;
+    const old = this.best.get(key);
+    if (old !== undefined && old <= g) return;
+    this.best.set(key, g);
+    this.nodes.push({ x: p.x, y: p.y, z: p.z, g, to, climb });
+    this.heap.push(this.nodes.length - 1, g + dist(p, this.a) * 0.9);
+  }
+
+  run(steps: number): boolean {
+    if (this.walk) {
+      if (!this.walk.run(steps) && (this.purse -= steps) > 0) return false;
+      this.way = this.walk.path().reverse();
+      if (this.way.length || this.shut.length > 3) return true;
+      this.shut.push(this.walk.seen());
+      this.walk = undefined;
+      this.foot = -1;
+      return false;
+    }
+    if (this.foot >= 0) {
+      if (this.grip && this.tests++ < 150 && !this.proven(steps)) return false;
+      if (this.foot < 0) return false;
+      if (this.here) return true;
+      this.walk = new Wide(this.nodes[this.foot], this.a, { big: this.radius > 0.4, back: true });
+      this.purse = Math.max(6000, 3 * (dist(this.nodes[this.foot], this.a) * 1.5 + 15) ** 2);
+      return false;
+    }
+    const { radius, tall, up } = this;
+    for (let left = Math.ceil(steps / 15); this.heap.size && this.nodes.length < 2500; left--) {
+      if (left <= 0) return false;
+      const at = this.heap.pop();
+      const p = this.nodes[at];
+      const c = cellOf(p);
+      const here = dist(p, this.a) < 0.7 && Math.abs(p.y - this.a.y) < 0.6;
+      if (here || (!BLOCKED[c] && Math.abs(level[c] - p.y) < 0.5 && !this.shut.some((s) => s.has(c)))) {
+        this.foot = at;
+        this.here = here;
+        return false;
+      }
+      for (const d of AROUND) {
+        const n = { x: p.x + d.x * 0.5, z: p.z + d.z * 0.5, y: 0 };
+        n.y = floorHeight(n.x, n.z, p.y, radius);
+        if (n.y > p.y - STEP - 0.03) {
+          if (fits(n, radius, tall)) this.add(n, p.g + 0.5, at);
+          continue;
+        }
+        const foot = holds(p, d, radius, tall, up);
+        if (foot && !this.not.some((m) => dist(m, foot) < 0.7)) this.add(foot, p.g + 3 + p.y - foot.y, at, true);
+        // Down onto it from something higher, a bank or the next roof.
+        const over = floorHeight(n.x, n.z, p.y + 3, radius);
+        if (over > p.y + STEP && fits({ ...n, y: over }, radius, tall) && fits({ ...p, y: over }, radius, tall) && roofAt(p.x, p.z, p.y + 0.05, radius) > over + tall) this.add({ ...n, y: over }, p.g + 2, at);
+      }
+    }
+    return true;
+  }
+
+  path(): Step[] {
+    if (this.foot < 0) return [];
+    const list: Step[] = this.way;
+    if (this.walk && !list.length) return [];
+    let climb = false;
+    for (let i = this.foot; i >= 0; i = this.nodes[i].to) {
+      const { x, y, z } = this.nodes[i];
+      list.push(climb ? { x, y, z, climb } : { x, y, z });
+      climb = this.nodes[i].climb;
+    }
+    return list;
+  }
+}
+
 export interface Ask extends Wish {
+  /** How high the arms get, for a way up to somebody who stands on something. */
+  up?: number;
+  /** Edges below which it stood in vain. */
+  not?: Vec2[];
+  grip?: Grip;
   a: High;
   b: High;
   close: boolean;
@@ -465,7 +653,7 @@ export class Planner {
         if (!pick) return;
         const [id, ask] = pick;
         this.queue.delete(id);
-        this.now = { id, ask, search: ask.close ? new Close(ask.a, ask.b, ask.radius, ask.tall) : new Wide(ask.a, ask.b, ask) };
+        this.now = { id, ask, search: ask.up ? new Rise(ask.a, ask.b, ask.radius, ask.tall, ask.up, ask.not, ask.grip) : ask.close ? new Close(ask.a, ask.b, ask.radius, ask.tall) : new Wide(ask.a, ask.b, ask) };
       }
       if (!this.now.search.run(steps)) return;
       const { ask, search } = this.now;
