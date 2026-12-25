@@ -1110,9 +1110,12 @@ if (controls.touch) {
 addEventListener('hashchange', () => {
   const code = cleanCode(location.hash);
   if (code.length !== 5 || code === lobby?.code) return;
-  if (playing && !finished) return history.replaceState(history.state, '', lobby ? `#${lobby.code}` : location.pathname + location.search);
-  if (goesIn(code)) void openRoom(code, false);
-  else {
+  // Friends in a match are not left by a tap. A chapter and Practice wait for nobody.
+  if (lobby && playing && !finished) return history.replaceState(history.state, '', `#${lobby.code}`);
+  if (goesIn(code)) {
+    if ($('menu').hidden) showMenu('lobby');
+    void openRoom(code, false);
+  } else {
     if (lobby) leaveRoom();
     askFirst(code);
     showMenu();

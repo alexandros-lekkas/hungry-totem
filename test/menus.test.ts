@@ -144,6 +144,39 @@ it('a friend\'s link while the island is built: the room is on the screen, not t
   expect([up(), now.locked, now.played.length]).toEqual([['menu', 'lobby'], false, 0]);
 });
 
+it.each(['a chapter', 'Practice'])('a friend\'s link during %s: the room is on the screen', async (what) => {
+  if (what === 'a chapter') {
+    await press('learn');
+    now.open!({ map: 1, size: 1, seats: () => [] });
+    await soon();
+  } else await practise();
+  await built();
+  expect([now.played.length, $('menu').hidden]).toEqual([1, true]);
+  await link('ABCDE');
+  expect(now.rooms.map((r) => r.code)).toEqual(['ABCDE']);
+  expect([up(), now.locked]).toEqual([['menu', 'lobby'], false]);
+});
+
+it('whoever is asked first: a friend\'s link during Practice asks for one press, and then goes to that room', async () => {
+  // Whoever has no name yet is asked in the same way.
+  $('name').value = '';
+  await practise();
+  await built();
+  await link('ABCDE');
+  expect([now.rooms.length, up(), $('host').textContent]).toEqual([0, ['menu'], 'Join']);
+  await press('host');
+  expect(now.rooms.map((r) => r.code)).toEqual(['ABCDE']);
+});
+
+it('a match with friends is not left by the link to another room', async () => {
+  await press('host');
+  const { HostSession } = await import('../src/net/session') as any;
+  now.rooms[0].on.start(new HostSession());
+  await soon();
+  await link('ABCDE');
+  expect([now.rooms.map((r) => r.code), $('menu').hidden]).toEqual([['MAKER'], true]);
+});
+
 it('whoever leaves while the next island is built stays in the menu', async () => {
   await practise();
   await built();
