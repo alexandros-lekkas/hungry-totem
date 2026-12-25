@@ -20,7 +20,7 @@ import { PLAIN, rimmed } from './surface';
 import { CHEAP, roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
 import { Hair } from './hair';
-import { LOCK, LOCKS } from './locks';
+import { GLASSES, LOCK, LOCKS } from './locks';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 import { makeThing } from './wears';
@@ -165,6 +165,8 @@ export class Person {
     this.drops = Math.max(0, this.drops - dt / 0.5);
     hatted.position.copy(this.rest[HEAD]).negate();
     hatted.position.y += this.drops * this.drops * 0.95;
+    // What goes over the forehead goes over the glasses there, and they would come through: off with them as it lands.
+    this.bones[GLASSES].scale.setScalar(hatted.visible && this.drops < 0.25 && (this.hat === 'cap' || this.hat === 'coconut') ? 1e-3 : 1);
   }
   /**
    * Low can be chosen while playing: hair settles onto head and chest, then its bones leave the skeleton, and nothing is worked out for
@@ -195,11 +197,11 @@ export class Person {
       lock.quaternion.slerp(on.quaternion, much);
     }
   }
-  /** What sits on the hair holds it, or curls would swing through it: the top not at all, the rest a quarter as far. */
-  private press(): void {
+  /** What sits on the hair holds it, or curls would swing through it: the top not at all, the rest a tenth as far. */
+  private press(sits: number): void {
     const head = this.bones[HEAD];
     for (let n = 0; n < 5; n++) {
-      const [lock, much] = [this.bones[LOCK + n], (n === 4 ? 1 : 0.75) * (1 - this.drops)];
+      const [lock, much] = [this.bones[LOCK + n], (n === 4 ? 1 : 0.9) * sits];
       lock.position.lerp(head.position, much);
       lock.quaternion.slerp(head.quaternion, much);
     }
@@ -746,7 +748,7 @@ export class Person {
     if (this.hair && this.sway(dt)) {
       const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
       this.hair.update(this.root, this.bones, dt, time, p.pose === Pose.swim, seen);
-      if (this.hatted?.visible) this.press();
+      if (this.hatted?.visible) this.press(1 - this.drops); else if (this.flowers?.visible) this.press(1 - this.falls);
       if (this.tied) this.tie(this.tied);
     }
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);

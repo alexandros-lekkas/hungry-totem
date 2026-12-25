@@ -1,7 +1,7 @@
 /** The garland (src/garland.ts): one mesh on the head, hat and all. How far that reaches is read off the body's own shape. On the head because heads are large here
  * and rucksacks larger: anything round the neck is hidden from behind, where one mostly sees one's friends. */
 import * as THREE from 'three';
-import { HEAD } from './mould';
+import { HEAD, heldBy } from './locks';
 import { join, surface } from './kit';
 
 const { sin, cos, PI, max, min, hypot, atan2, floor, abs } = Math;
@@ -14,7 +14,7 @@ function round(body: THREE.BufferGeometry, neck: number, share: number, air: num
   const mine: THREE.Vector3[] = [];
   for (let i = 0; i < at.count; i++) {
     let head = 0;
-    for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) === HEAD) head += much.getComponent(i, k);
+    for (let k = 0; k < 4; k++) if (heldBy(bone.getComponent(i, k)) === HEAD) head += much.getComponent(i, k);
     if (head > 0.5) mine.push(v(at.getX(i), at.getY(i), at.getZ(i)));
   }
   const top = mine.reduce((m, p) => max(m, p.y), neck);

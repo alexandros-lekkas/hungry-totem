@@ -9,15 +9,20 @@ import { deedsOf, DEEDS } from '../src/deeds';
 import type { Moment, Track } from '../src/reel/moments';
 import { THINGS, Wardrobe, cleanLook, deedsFor, dressed, personOf, thingOf } from '../src/wardrobe';
 import { makeThing } from '../src/render/wears';
+import { makeGarland } from '../src/render/flowers';
 import { HEAD } from '../src/render/mould';
 
 // Cloth is woven elsewhere, and this test does not look at it.
 vi.stubGlobal('Worker', class { postMessage() {} terminate() {} });
 vi.mock('../src/render/clothes', async () => { const { Texture } = await import('three'); return { clothesOf: () => [new Texture(), undefined] }; });
 const { Person, bodiesReady, inFront, makeBody } = await import('../src/render/person');
-const { LOCK, heldBy } = await import('../src/render/locks');
+const { GLASSES, LOCK, heldBy } = await import('../src/render/locks');
 const { twinOf } = await import('../src/sim/gimmick');
 const { Guises } = await import('../src/render/guise');
+const { Voice } = await import('../src/voice');
+const { face } = await import('../src/hud-icons');
+const { sheetOf } = await import('../src/sheets');
+const { lookKey } = await import('../src/render/bodies');
 
 const memory = (start: Record<string, string> = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 const closet = (start?: Record<string, string>) => { const m = memory(start); return new Wardrobe(() => m); };
@@ -209,6 +214,25 @@ it('a thing that takes the place of another on a card comes to the front like th
   expect(person.root.getObjectByName('coconut')!.visible).toBe(false);
 });
 
+it('whatever they have on, their face is a picture that is there', async () => {
+  const node = 'node:fs';
+  const { readFileSync, readdirSync } = await import(/* @vite-ignore */ node) as { readFileSync(f: string, as: string): string; readdirSync(d: string, how?: object): string[] };
+  const there = readdirSync('public/art');
+  const friend = { id: 'B', look: 0 };
+  const voice = Object.assign(Object.create(Voice.prototype), { friends: new Map([['B', friend]]), silencedNames: new Set() });
+  for (let look = 0; look < 8 * (THINGS.length + 1); look++) {
+    voice.meet({ who: [{ peer: 'B', name: 'Bob', seat: 1, look }] });
+    const who = { role: 'survivor', look };
+    expect([`face-${friend.look}`, `face-${sheetOf(who as Player, 'clown')}`, `face-${lookKey(who, 'clown')}`], `${look}`).toEqual(Array(3).fill(face(look)));
+    expect(there).toContain(`${face(look)}.webp`);
+    expect(there).toContain(`emotes-${sheetOf(who as Player, 'clown')}.webp`);
+  }
+  // Nobody writes the whole number into a name. The one in voice.ts is the person already.
+  const names = readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.ts')).flatMap((f) => [...readFileSync(`src/${f}`, 'utf8').matchAll(/(?:face|emotes)-\$\{([^}]*\blook\b[^}]*)\}/g)].map((m) => `${f}: ${m[1]}`));
+  expect(names.length).toBeGreaterThan(2);
+  expect(names.filter((n) => !/%|personOf/.test(n))).toEqual(['voice.ts: f.look']);
+});
+
 describe('on hair that swings', () => {
   const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7];
   beforeAll(async () => {
@@ -231,8 +255,30 @@ describe('on hair that swings', () => {
         const [on, want] = [body, stiff].map((g) => makeThing(thing, g, 0.85, new THREE.Vector3()).geometry.getAttribute('position').array);
         expect(on, `${thing} on ${k}`).toEqual(want);
       }
+      const [on, want] = [body, stiff].map((g) => makeGarland(g, 0.85, new THREE.Vector3()).geometry.getAttribute('position').array);
+      expect(on, `flowers on ${k}`).toEqual(want);
     }
     expect(loose).toBeGreaterThan(1000);
+  });
+
+  it('goes over glasses that are pushed up, and they are back without it', () => {
+    const glassy = LOOKS.filter((k) => { const b = makeBody(String(k)).geometry.getAttribute('skinIndex'); return Array.from({ length: b.count }, (_, i) => b.getX(i)).includes(GLASSES); });
+    expect(glassy).toEqual([1, 5]);
+    const p = { id: 0, role: 'survivor', look: 1, status: 'up', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, aim: 0, speed: 0, hp: 3, food: 0, stamina: 100, grounded: true, pose: 0, poseTime: 0, limp: 0, q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, hold: 0, face: 0, lantern: false } as unknown as Player;
+    const person = new Person(makeBody('1'), false);
+    const { bones } = person as unknown as { bones: THREE.Bone[] };
+    const shown = () => { person.update(p, 1 / 60, 0); return bones[GLASSES].scale.x > 0.5; };
+    expect(shown()).toBe(true);
+    for (const [thing, glasses] of [['cap', false], ['hook', true], ['coconut', false], ['leaves', true], ['cap', false], [undefined, true]] as const) { person.hat = thing; expect(shown(), `${thing}`).toBe(glasses); }
+    // Flowers lie round them. And while a coconut is still in the air they are there.
+    person.hat = 'coconut';
+    person.wears = true;
+    expect(shown()).toBe(true);
+    person.wears = false;
+    person.receive('coconut');
+    expect(shown()).toBe(true);
+    for (let i = 0; i < 40; i++) shown();
+    expect(shown()).toBe(false);
   });
 
   it('holds what is under it, and lets go when it is not worn', () => {
@@ -254,8 +300,10 @@ describe('on hair that swings', () => {
     const held = run((q) => (q.hat = 'coconut'));
     expect(free[0]).toBeGreaterThan(0.01);
     expect(held[0]).toBeLessThan(1e-6);
-    expect(held[1]).toBeCloseTo(free[1] / 4, 5);
+    expect(held[1]).toBeCloseTo(free[1] / 10, 5);
     expect(held[1]).toBeGreaterThan(0);
-    expect(run((q) => { q.hat = 'coconut'; q.wears = true; })).toEqual(free);
+    // Flowers hold it as well. When they are hidden because their light is out, nothing may tell that they are there.
+    expect(run((q) => { q.hat = 'coconut'; q.wears = true; })).toEqual(held);
+    expect(run((q) => { q.wears = q.dark = true; })).toEqual(free);
   });
 });

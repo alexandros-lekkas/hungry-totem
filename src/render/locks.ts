@@ -9,8 +9,11 @@ export const [HEAD, CHEST] = [2, 1];
 /** The first of their bones: front, back, left, right and top of the head, then the same without the top round the chest. */
 export const LOCK = 24;
 export const LOCKS = 9;
-/** What a bone hangs on, for whoever measures a body: a lock is part of the head or the chest. 14 is what loose hair was before. */
-export const heldBy = (bone: number): number => (bone < LOCK ? (bone === 14 ? HEAD : bone) : bone < LOCK + 5 ? HEAD : CHEST);
+/** Sunglasses pushed up, on the bone that was all the hair before there were locks: a cap or a bowl goes over them, and then person.ts takes them off. */
+export const GLASSES = 14;
+const PUSHED_UP = ['1', '5'];
+/** What a bone hangs on, for whoever measures a body: a lock is part of the head or the chest, and so are glasses. */
+export const heldBy = (bone: number): number => (bone < LOCK ? (bone === GLASSES ? HEAD : bone) : bone < LOCK + 5 ? HEAD : CHEST);
 
 export const step = (a: number, b: number, v: number) => { const t = max(0, min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** What a part is made of, as in stuff.ts. */
@@ -115,6 +118,7 @@ export function hang(key: string, m: Mould): void {
     }
     const [x, y, z, red] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2], color[n]];
     const r = sqrt(x * x + z * z);
+    if (y > 1.3 && PUSHED_UP.includes(key) && Math.floor(color[n + 3] / 2 + 0.02) === GLOSS) for (let k = n; k < n + 4; k++) if (bone[k] === HEAD) bone[k] = GLASSES;
     for (const on of [0, 1]) take[on] = has[on] > 0.05 && styles[on] ? has[on] * styles[on].loose(x, y, z, r, Math.floor(color[n + 3] / 2 + 0.02), red > 0.35 && color[n + 1] < red * 0.5) : 0;
     const free = styles[0]?.free ?? (Math.floor(color[n + 3] / 2 + 0.02) === HAIR ? FREE : 0);
     if (take[0] >= 0.004 && free) take[0] *= step(ROOTS, free, toSkin(x, y, z));
