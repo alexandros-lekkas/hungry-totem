@@ -6,7 +6,7 @@ import { tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { calling } from './calling';
 import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
-import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, type LooseKind } from '../sim/island';
+import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, ROPES, TABLES, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
 import { gunSparks } from './musket';
@@ -50,6 +50,8 @@ import { NEST } from './surface';
 import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { nightScene, type Night } from './twists';
+import { SkyTable } from './skytable';
+import { FogHorn } from './foghorn';
 import { VaultScene } from './vaults';
 import { BalloonScene } from './balloon';
 import { NooseScene } from './noose';
@@ -223,6 +225,9 @@ export class View {
   readonly above = new THREE.Scene();
   private night?: Night;
   private vaults?: VaultScene;
+  /** What the observatory has on its table, on islands that have one. */
+  private table?: SkyTable;
+  private horn?: FogHorn;
   private balloon?: BalloonScene;
   private nooses?: NooseScene;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
@@ -483,6 +488,12 @@ export class View {
     this.vaults?.dispose();
     this.vaults = new VaultScene(world);
     this.scene.add(this.vaults.root);
+    this.table?.dispose();
+    this.horn?.dispose();
+    this.table = TABLES.length ? new SkyTable() : undefined;
+    if (this.table) this.scene.add(this.table.root);
+    this.horn = ROPES.length ? new FogHorn() : undefined;
+    if (this.horn) this.scene.add(this.horn.root);
     this.balloon?.dispose();
     this.balloon = world.out && new BalloonScene(world.out);
     if (this.balloon) this.scene.add(this.balloon.root);
@@ -704,6 +715,8 @@ export class View {
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
     this.vaults?.update(world, this.camera, dt, time, me);
+    this.table?.update(world, this.camera, dt, time);
+    this.horn?.update(world, this.camera, dt, time);
     this.nooses?.update(world, this.camera.position);
     if (this.still?.air) this.bare(this.still.idol);
     this.placeLights(world, me, time, dt);
@@ -1159,6 +1172,8 @@ export class View {
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     if (this.vaults) sparks.push(...this.vaults.sparks);
+    if (this.table) sparks.push(...this.table.sparks);
+    if (this.horn) sparks.push(...this.horn.sparks);
     if (this.balloon) sparks.push(...this.balloon.sparks);
     // What shines on him, whether or not this machine has a light to spare for it.
     const him = world.players.find((p) => p.role === 'killer');
@@ -1192,7 +1207,7 @@ export class View {
     // The boat needs a place of its own among the glows. There is room for ten.
     const goes = world.sailing > 0 && world.phase === 'play' && !finale.on;
     const room = goes ? 8 : 9;
-    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : room), ...(this.vaults?.glows ?? []), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
+    const signs = [...this.clues.glows(cam, time).slice(0, hunts ? 1 : room), ...(this.vaults?.glows ?? []), ...(this.table?.glows ?? []), ...preyLamps(world, me, (i) => this.people[i]?.handAt, cam, time)];
     const far2 = [...LAMPS.map((l) => ({ ...l, power: 1.4 * (l.power ?? 10) })), ...sparks.filter((s) => s.power < 8 && !s.color && !hunts)].map((s) => ({ ...s, d: away(s) })).filter((s) => s.d < 75).sort((a, b) => a.d - b.d);
     // Always the same number, or a sign that comes or goes would switch a lamp. Whatever is next to be left out has faded by then.
     const most = Math.max(0, Math.min(6, room - signs.length));

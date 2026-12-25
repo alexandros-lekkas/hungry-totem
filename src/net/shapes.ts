@@ -8,6 +8,8 @@ import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import { TRICKS } from '../sim/twists/chaos';
 import type { BeastMode } from '../sim/twists/beast';
+import type { Horn } from '../sim/cargo';
+import type { Sky } from '../sim/observatory';
 import type { Vault } from '../sim/vaults';
 import { lockOf } from '../sim/island';
 import { COVERS, DRUMS, PLACES_ON_MAP } from '../sim/vaulthouse';
@@ -45,7 +47,7 @@ export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(
 
 /** `items` and `props`: how many there are. */
 export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
-  const { out, nests, vaults, twist, lesson, kegs, nooses, duel } = world;
+  const { out, nests, vaults, sky, horn, twist, lesson, kegs, nooses, duel } = world;
   const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
@@ -58,6 +60,8 @@ export function honestNight(world: Record<string, any>, players: number, items: 
       got: slides ? below(4) : never, lit: slides ? num : never, dead: slides ? num : never, push: slides ? (v) => Array.isArray(v) && v.length === 2 && plate(v[0]) && num(v[1]) : never,
       off: slides ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
     })))(vaults)
+    && maybe(has<Sky>({ lit: num, dead: num }))(sky)
+    && maybe(has<Horn>({ at: num, dead: num }))(horn)
     && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
     && maybe(list(has<Noose>({ x: place, y: place, z: place, turn: num, off: num, who: num })))(nooses)
     && maybe((d) => players === 2 && isDuel(d))(duel)

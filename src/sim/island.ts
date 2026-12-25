@@ -11,6 +11,8 @@
 import { atan2, clamp, cos, hypot, makeRng, mix, noise, sin, smooth } from './exact';
 import { frame } from './frame';
 import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
+import { OBSERVATORY, type Table } from './observatory';
+import { CARGO, type Rope } from './cargo';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
@@ -144,6 +146,10 @@ export let BRIDGES: (Vec2 & { dx: number; dz: number; half: number; wide: number
 export let SPARE: (Vec2 & { kind: string; r: number })[] = [];
 /** Houses with a cage in them: vaulthouse.ts. */
 export let LOCKS: Lock[] = [];
+/** The table under the dome (observatory.ts), if this island has one. */
+export let TABLES: Table[] = [];
+/** The rope of the horn (cargo.ts), if the ship lies here. */
+export let ROPES: Rope[] = [];
 /** Small paths, besides the roads. */
 export let TRAILS: Vec2[][] = [];
 
@@ -313,7 +319,7 @@ function* layOut(rng: Rng): Steps<Kind[]> {
   PLACES = [DOCK, CAMP, { name: 'Volcano', flat: 0, x: land.volcano.x, z: land.volcano.z }, { name: 'Waterfall', flat: 0, x: pool.x, z: pool.z }];
   const kinds: Kind[] = [undefined!, undefined!, VOLCANO, undefined!];
 
-  const deck = [...KINDS];
+  const deck = [...KINDS, ...(MAP % LOCKED === 89 ? [] : [OBSERVATORY, CARGO])];
   const picked: Kind[] = [];
   const ways = waysDown();
   for (let n = Math.round(SIZE / 22); n > 0; n--) picked.push(...deck.splice(Math.floor(rng() * deck.length), 1));
@@ -1243,6 +1249,8 @@ function* making(map: number, size: number): Steps {
   BRIDGES = [];
   SPARE = [];
   LOCKS = [];
+  TABLES = [];
+  ROPES = [];
   const kinds = yield* layOut(rng);
   yield;
   const nooks = yield* layOutSmall(rng);

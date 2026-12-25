@@ -309,6 +309,11 @@ export const BANK: Record<string, Recipe> = {
   crack: { lufs: -20, takes: 2, near: 5, far: 44, make: (rng) => blend(0.6, [strike(jitter(rng, CRATE, 0.1), 0.4, 0.0005), 0, 1], [shape(band(specks(0.2, 1500, rng, 1.8), 500, 5200), pluck(0.002, 0.16)), 0.01, 0.9], [thump(150, 62, 0.13), 0, 0.8]) },
   tug: { lufs: -26, takes: 2, near: 3, far: 18, make: (rng) => blend(0.7, [cloth(rng, 0.34, 1.2), 0, 1], [whoosh(rng, 0.3, 260, 900, 1.1, 0.4), 0.04, 0.4], [thump(130, 70, 0.1), 0.42, 0.5]) },
   smear: { lufs: -28, takes: 2, near: 2.5, far: 14, make: (rng) => blend(0.6, [bubble(210, 0.1), 0.05, 0.3], [cloth(rng, 0.4, 0.8), 0, 1]) },
+  // The whole island hears it: two pipes a little apart, the steam before them, and the hills after them.
+  foghorn: { lufs: -13, near: 34, far: 330, make: (rng) => {
+    const pipe = (f: number, long: number) => shape(filter(saw(line([0, f * 0.86], [0.35, f], [long - 0.5, f], [long, f * 0.9]), long), 'low', line([0, 240], [0.5, 900], [long, 500])), (t) => Math.min(1, t / 0.3) * Math.min(1, (long - t) / 0.5));
+    return room(blend(5, [pipe(87.3, 3.6)], [pipe(103.8, 3.5), 0.06, 0.8], [pipe(43.7, 3.6), 0, 0.7], [shape(filter(hiss(3.6, rng), 'band', 1300, 0.8), (t) => 0.4 * Math.exp(-t * 3) + 0.07), 0, 0.5]), 0.4, 2.6);
+  } },
   honk: { lufs: -17, near: 7, far: 80, make: () => {
     const toot = (f: number, long: number) => shape(filter(filter(saw(line([0, f * 0.9], [0.03, f], [long, f * 0.93]), long), 'band', 1050, 1.1), 'low', 2600), (t) => Math.min(1, t / 0.02) * Math.min(1, (long - t) / 0.06));
     return blend(0.75, [toot(349, 0.2)], [toot(277, 0.42), 0.26]);

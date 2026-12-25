@@ -5,8 +5,9 @@ import { twistOf } from './sim/twists';
 import { spotOf } from './sim/twists/rowboat';
 import { basketAt } from './sim/balloon';
 import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
+import { burns, shown } from './sim/observatory';
 import { shut } from './sim/vaults';
-import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, LOCKS, PLACES, ROADS, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
+import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, LOCKS, PLACES, ROADS, TABLES, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
 
 /** How far the small map shows, in metres. */
 const NEAR = 90;
@@ -339,6 +340,10 @@ export function drawMap(
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
   for (const q of friends) if (q.status === 'down') spot(`p${q.id}`, 'fallen', q, goal, true);
   if (!big) spot('boat', 'boat', BOAT, goal, true);
+  // Under the dome somebody turns the crank: his guests see him, and he sees where it is done.
+  const his = shown(world);
+  if (his && me.role !== 'killer') spot('him', 'him', his, goal, true);
+  if (me.role === 'killer' && burns(world) && TABLES[0]) spot('sky', 'Observatory', TABLES[0], goal, true);
   lockSigns(world).forEach((l, i) => spot(`lock${i}`, l.name, l.at, goal, l.must));
   // What I saw fall is remembered, on the big map only.
   if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
@@ -401,6 +406,7 @@ export function drawMap(
   taken.push(body);
   turnNo++;
   for (const sign of signs) {
+    if (sign.id === 'him' || sign.id === 'sky') halo(sign.x, sign.y, sign.size * 0.6, RED);
     const was = drawn.get(sign.id);
     const fresh = !was || was.seen < turnNo - 3;
     const now = fresh ? { step: 0, dx: 0, dy: 0, alpha: 1, seen: turnNo } : was;

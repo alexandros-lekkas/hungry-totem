@@ -202,7 +202,7 @@ class Sign {
   show(o: Offer, touch: boolean): void {
     // The first times a word says what the picture means. On a phone the button says it.
     const word = touch || !o.text || knows(lessonOf(o)) ? '' : wordOf(o);
-    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.behind, o.pips, o.ticks].join();
+    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.goes, o.behind, o.pips, o.ticks].join();
     if (is !== this.made) {
       this.made = is;
       const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
@@ -220,8 +220,9 @@ class Sign {
       this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
       this.box.classList.toggle('dark', !!o.dark);
       this.box.classList.toggle('hold', !!o.hold);
+      this.box.classList.toggle('goes', !!o.goes);
       // Again and again: the ring is in pieces, one press after the other. Holding fills one whole ring.
-      this.again = !o.hold && (o.share !== undefined || o.does === 'jump');
+      this.again = !o.hold && !o.goes && (o.share !== undefined || o.does === 'jump');
       this.box.classList.toggle('again', this.again);
       if (this.shown) this.play('swap');
     }

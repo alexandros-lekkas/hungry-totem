@@ -24,6 +24,8 @@ import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gim
 import { Physics } from './physics';
 import { Nooses, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
+import { Watch, type Sky } from './observatory';
+import { Whistle, type Horn } from './cargo';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { made } from './twists/chaos';
 import { Twists, firstTwist, looseSolids, type NightName, type Twist } from './twists';
@@ -117,6 +119,7 @@ export const GONE = -3;
 /** What E is held for when it is the night's own business. */
 const TWIST = -4;
 const VAULT = -5;
+const SKY = -7;
 const POWDER = -6;
 
 export type GameEvent =
@@ -137,7 +140,7 @@ export type GameEvent =
 const TRAIL = 20;
 
 /** Only the killer is told of a 'reveal'. */
-export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast' | 'air' | 'radio' | 'flare';
+export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'blast' | 'horn' | 'air' | 'radio' | 'flare';
 /** How hard a blow shoves somebody it cannot hurt yet, m/s. */
 const SHOVED = 5;
 
@@ -146,7 +149,7 @@ export type SoundName =
   | 'hit' | 'swing' | 'throw' | 'thud' | 'eat' | 'yell' | 'pickup' | 'install'
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
   | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
-  | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar'
+  | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar' | 'foghorn'
   | 'drum' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
   | 'burner' | 'rip' | 'lift' | 'radio' | 'answer' | 'land' | 'flare'
   | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
@@ -178,6 +181,10 @@ export interface World {
   lesson?: SchoolLesson;
   /** What is different tonight (twists/). */
   twist?: Twist;
+  /** The light under the dome (observatory.ts), once somebody has lit it. */
+  sky?: Sky;
+  /** The horn of the ship (cargo.ts), once somebody has pulled it. */
+  horn?: Horn;
   /** Parts behind locks (vaults.ts), in the order of LOCKS. */
   vaults?: Vault[];
   /** The second way out (balloon.ts). */
@@ -367,6 +374,8 @@ export class Game {
   private twists = new Twists(this, () => this.rng());
   readonly musket = new Musket();
   readonly vaults = new Vaults(this, () => this.rng());
+  readonly watch = new Watch(this);
+  readonly whistle = new Whistle(this);
   readonly flight = new Flight(this);
   /** Does nothing without `world.kegs`. */
   readonly powder = new Powder(this);
@@ -781,6 +790,8 @@ export class Game {
       this.ping(BOAT, 'boat');
     }
     this.vaults.step(dt);
+    this.watch.step(dt);
+    this.whistle.step();
     this.flight.step(dt);
     this.powder.step(dt);
     this.nooses.step();
@@ -1217,6 +1228,11 @@ export class Game {
       this.holding.set(p.id, VAULT);
       return;
     }
+    if (input.use && this.watch.hold(p, this.holding.get(p.id) === SKY ? p.hold : 0, TICK)) {
+      p.hold = this.holding.get(p.id) === SKY ? p.hold + TICK : TICK;
+      this.holding.set(p.id, SKY);
+      return;
+    }
     // Telling a friend what you did.
     const ear = input.use && !input.tapUse ? listener(w.players, p) : undefined;
     if (ear) {
@@ -1229,7 +1245,7 @@ export class Game {
       return;
     }
     p.hold = 0;
-    if (!input.tapUse || this.twists.tap(p) || this.vaults.tap(p)) return;
+    if (!input.tapUse || this.twists.tap(p) || this.vaults.tap(p) || this.whistle.tap(p)) return;
 
     const stuck = p.role === 'killer' ? undefined : w.players.find((q) => q !== p && q.snared > 0 && reach(p, q) < REACH);
     if (stuck) {

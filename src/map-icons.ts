@@ -24,6 +24,8 @@ const places: Signs = {
   Circus: paint([CREAM, 'M4 12h16l-1 10H5z'], [RUST, 'M7.5 12h3l-.2 10H7.2zM13.5 12h3l.3 10h-3.1z'], [RUST, 'M1.5 13C7 11 10.5 8.5 12 5c1.5 3.5 5 6 10.5 8z'], [LAMP, 'M11.3 5V.5L17 2.5l-4.2 1.8V5z']),
   'Old Hotel': paint([STONE, 'M5 4h14v18H5z'], [DEEP, 'M3.5 1.5h17V5h-17zM10 17h4v5h-4z'], [LAMP, 'M7 7h2.5v2.8H7zM10.8 7h2.5v2.8h-2.5zM14.5 7H17v2.8h-2.5zM7 11.5h2.5v2.3H7zM14.5 11.5H17v2.3h-2.5z'], [RUST, 'M7.5 14.5h9l1.5 3.5H6z']),
   'Radio Tower': `${paint([STONE, 'M11 7h2l6 15h-2.5l-1.7-4.5H9.2L7.5 22H5zM12 10.5l-2 5h4z'], [RUST, 'M12 2.5a3 3 0 1 0 .1 0z'])}${line('M6.5 1.5a6 6 0 0 0 0 8.5M17.5 1.5a6 6 0 0 1 0 8.5', 2)}`,
+  'Cargo Ship': paint([RED, 'M1.5 13h21l-3.500 8.500h-14z'], [CREAM, 'M5 7.500h7V13H5z'], [DEEP, 'M14 3h4v10h-4z'], [SEA, 'M1.500 21c2-1.800 4.500-1.800 7 0s5 1.800 7 0 4.500-1.800 7 0v2h-21z']),
+  Observatory: paint([CREAM, 'M4 13h16v9H4z'], [SEA, 'M2.5 14a9.500 9.500 0 0 1 19 0z'], [OCHRE, 'M11 9.500L20.500 .8l2.800 2.800-9.400 9z'], [DEEP, 'M9.700 22v-5h4.600v5z']),
   Ruins: paint([STONE, 'M3 7.5h5.5V19H3zM10.3 12.5l4.2-2V19h-4.2zM16.3 7.5h5V19h-5z'], [CREAM, 'M1.5 3.5H10v4H1.5zM15 4.8l8-1.3v4h-8z'], [STONE, 'M1 18.5h22v3.7H1z']),
   'Palm Grove': paint([WOOD, 'M11 10h2.5c1.5 4 1.5 8 .5 12h-3c1-4 1-8 0-12z'], [LEAF, 'M12 10.5C8 9 5.5 12.5 5 17 3.5 13 5 10 7.5 9 5 8 3 8.5 1 10c1.5-4 5-5 8-3.5C8 4.5 6.5 3.5 5 3c4-1 6.5 1 7 3.5C12.5 4 15 2 19 3c-1.5.5-3 1.5-4 3.5 3-1.5 6.5-.5 8 3.5-2-1.5-4-2-6.5-1C19 10 20.5 13 19 17c-.5-4.5-3-8-7-6.5z']),
   Hospital: paint([CREAM, 'M2.5 5h19v17h-19z'], [SEA, 'M1.5 2.5h21V6h-21z'], [RUST, 'M10.2 8h3.6v3.7h3.7v3.6h-3.7V19h-3.6v-3.7H6.5v-3.6h3.7z']),
@@ -52,6 +54,8 @@ const goals: Signs = {
   // A dark shape, or it would pass for the battery on the small map.
   padlock: coin(GOLD, `<path d="M6 12V7.500a6 6 0 0 1 12 0V12" stroke="${INK}" stroke-width="4"/><path d="M2.500 10.500h19V23h-19z" fill="${INK}" stroke="${INK}" stroke-width="2"/><path d="M12 15v3.600" stroke="${PAPER}" stroke-width="4"/>`),
   'open padlock': coin(STONE, `<path d="M6 12V5a5.500 5.500 0 0 1 10.800-1.600" stroke="${INK}" stroke-width="4"/><path d="M2.500 11.500h19V23h-19z" fill="${INK}" stroke="${INK}" stroke-width="2"/>`),
+  // Him, as the light under the dome shows him: a hat, and two eyes.
+  him: `<circle cx="12" cy="12" r="11.500" fill="#b8281d" stroke="${INK}" stroke-width="2"/><path d="M5 21c0-5 1.500-7 3-8V9h8v4c1.500 1 3 3 3 8z" fill="#1a1210"/><path d="M4 9.500h16M8 9V4.500h8V9" stroke="#1a1210" stroke-width="2.200" fill="#1a1210"/><path d="M9.300 12.500h2M12.700 12.500h2" stroke="#ffd06a" stroke-width="1.900"/>`,
   fallen: `<path d="M12 22C5 16.5 1 12.5 1 7.5 1 1 9 0 12 5.5 15 0 23 1 23 7.5c0 5-4 9-11 14.5z" fill="${RED}" stroke="${PAPER}" stroke-width="4"/><path d="M12 22C5 16.5 1 12.5 1 7.5 1 1 9 0 12 5.5 15 0 23 1 23 7.5c0 5-4 9-11 14.5z" fill="${RED}" stroke="${INK}" stroke-width="2"/><path d="M12 7.5v8M8 11.5h8" stroke="${PAPER}" stroke-width="3"/>`,
   friend: `<path d="M3 22c0-6 3.5-9 9-9s9 3 9 9z" fill="#3d6f86" stroke="${PAPER}" stroke-width="5"/><circle cx="12" cy="7" r="5.5" fill="#3d6f86" stroke="${PAPER}" stroke-width="5"/><path d="M3 22c0-6 3.5-9 9-9s9 3 9 9z" fill="#3d6f86"/><circle cx="12" cy="7" r="5.5" fill="#3d6f86"/>`,
   ghost: `<path d="M4 22V11a8 8.5 0 0 1 16 0v11l-2.7-2.5L14.7 22 12 19.5 9.3 22l-2.6-2.5z" fill="${PAPER}" stroke="${INK}" stroke-width="2"/><circle cx="9.3" cy="11" r="1.5" fill="${INK}"/><circle cx="14.7" cy="11" r="1.5" fill="${INK}"/>`,

@@ -10,7 +10,7 @@ import { physicsReady } from '../src/sim/physics';
 beforeAll(() => physicsReady);
 
 /** An island with both. */
-const MAP = 4;
+const MAP = 3;
 const KILLER = [0.58, 2.45] as const;
 const PERSON = [0.41, 1.5] as const;
 const at = (s: Spot, x: number, z: number): Vec2 => ({ x: s.x + x * Math.cos(s.turn) + z * Math.sin(s.turn), z: s.z - x * Math.sin(s.turn) + z * Math.cos(s.turn) });
@@ -126,13 +126,13 @@ it('has a boat part upstairs now and then, one at most, and a computer friend br
   const upon = (game: Game) => game.world.items.filter((i) => isPart(i) && SPOTS.some((s) => s.loft && dist(i, s.loft[0]) < 0.5 && i.y > s.y + 3));
   const seats = [0, 1, 2, 3, 4].map((i) => ({ name: `p${i}`, bot: true, look: i }));
   // Two islands with the houses and no part up there, and one with.
-  for (const seed of [1, 3]) expect(upon(new Game(seats, seed)).length).toBe(0);
-  const game = new Game(seats, 813);
+  for (const seed of [2, 3]) expect(upon(new Game(seats, seed)).length).toBe(0);
+  const game = new Game(seats, 5);
   const [part, ...more] = upon(game);
   expect(part).toBeDefined();
   expect(more.length).toBe(0);
   game.killer!.status = 'ghost';
-  const bots = new Bots(game, 813);
+  const bots = new Bots(game, 5);
   while (part.holder !== IN_BOAT && game.world.time < 240) {
     for (const p of game.world.players) game.drive(p, bots.think(p));
     game.step();

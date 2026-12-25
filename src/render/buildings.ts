@@ -1253,6 +1253,71 @@ function beachClub(c: Clay, spot: Spot, top: Roof | undefined): void {
   }
 }
 
+/** The cargo ship: plates in rows that lean out a little, round windows, a rail one sees against the sky, and torn ribs where she broke. */
+function ship(c: Clay, spot: Spot): void {
+  const [HULL, DARK_BAND, HOUSE, GLASS] = ['#9c4631', '#465158', '#e3d9c0', '#1d1712'];
+  const rest: Block[] = [];
+  for (const b of spot.blocks) {
+    const [w, h, d] = [b.hx * 2, b.hy * 2, b.hz * 2];
+    const [long, thick, across] = d > w ? [d, w, false] : [w, d, true];
+    const low = b.y - b.hy;
+    if (b.color === HULL && thick < 0.4 && h > 0.5) c.at([b.x, 0, b.z], b.turn + (across ? 0 : Math.PI / 2), () => {
+      const rows = Math.max(1, Math.round(h / 0.95));
+      const many = Math.max(1, Math.round(long / 2.4));
+      for (let r = 0; r < rows; r++) for (let i = 0; i < many; i++) {
+        c.box([((i + 0.5) / many - 0.5) * long, low + ((r + 0.5) / rows) * h, 0], [long / many - 0.015, h / rows - 0.012, thick + (r % 2 ? 0.05 : 0)],
+          { color: c.pick(['#9c4631', '#964330', '#a34c34', '#8a3f2f']), pattern: IRON, bevel: 0.025, vary: 0.08 });
+      }
+      // Rust that ran down.
+      for (let i = 0; i < long / 1.8; i++) {
+        const [x, l] = [c.rand(-0.46, 0.46) * long, Math.min(h * 0.8, c.rand(0.5, 1.7))];
+        c.box([x, low + h - l / 2, 0], [c.rand(0.05, 0.16), l, thick + 0.062], { color: '#5e2f22', pattern: IRON, bevel: 0.01 });
+      }
+    });
+    else if (b.color === DARK_BAND && thick < 0.4 && h > 0.6 && long > 2) c.at([b.x, b.y, b.z], b.turn + (across ? 0 : Math.PI / 2), () => {
+      c.box([0, 0, 0], [long, h, thick + 0.03], { color: DARK_BAND, pattern: IRON, bevel: 0.03 });
+      if (b.y < 3.3) return;
+      // The rail on top, white, so that she has an outline at night.
+      c.beam([-long / 2, h / 2 + 0.05, 0], [long / 2, h / 2 + 0.05, 0], 0.1, 0.1, { color: HOUSE, pattern: IRON, bevel: 0.03 });
+    });
+    else if (b.color === GLASS && Math.abs(w - 0.42) < 0.01 && Math.abs(d - 0.42) < 0.01) {
+      const lit = c.chance(0.55);
+      c.at([b.x, b.y, b.z], [0, b.turn, Math.PI / 2], () => {
+        c.lathe([0, 0, 0], [[0, -0.2], [0.3, -0.2], [0.32, -0.23], [0.21, -0.25], [0.2, 0.25], [0.32, 0.23], [0.3, 0.2], [0, 0.2]], 18, { color: '#8a6a34', pattern: IRON });
+        c.lathe([0, 0, 0], [[0, -0.215], [0.215, -0.215], [0.215, 0.215], [0, 0.215]], 18, lit ? { color: '#b8692a', pattern: GLOW } : { color: '#191c20', pattern: SMOOTH });
+      });
+    } else if (Math.abs(b.hy - 0.31) < 0.01 && Math.abs(d - 0.62) < 0.01) continue;
+    // What spilled out: steel boxes with ribs, and doors at one end.
+    else if (Math.abs(w - 2.2) < 0.01 && Math.abs(d - 4) < 0.01) c.at([b.x, b.y, b.z], b.turn, () => {
+      c.box([0, 0, 0], [w - 0.12, h - 0.04, d - 0.12], { color: b.color, pattern: IRON, bevel: 0.03 });
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 13; i++) c.box([s * (b.hx - 0.05), 0, -b.hz + 0.3 + i * 0.283], [0.09, h - 0.2, 0.13], { color: b.color, pattern: IRON, bevel: 0.03 });
+        for (const y of [-1, 1]) c.box([s * (b.hx - 0.04), y * (b.hy - 0.06), 0], [0.14, 0.13, d], { color: b.color, pattern: IRON, bevel: 0.03 });
+        for (const z of [-1, 1]) c.box([s * (b.hx - 0.05), 0, z * (b.hz - 0.06)], [0.15, h, 0.15], { color: b.color, pattern: IRON, bevel: 0.03 });
+        for (const x of [0.28, 0.62]) c.beam([s * x, -b.hy + 0.1, b.hz - 0.02], [s * x, b.hy - 0.1, b.hz - 0.02], 0.05, 0.05, { color: '#b9b4a2', pattern: IRON });
+      }
+      c.box([0, 0, b.hz - 0.06], [0.03, h - 0.2, 0.06], { color: '#1a1614', pattern: IRON });
+    });
+    else rest.push(b);
+  }
+  plain(c, rest);
+  // Her stem leans out over the sand, and the anchor hangs from it.
+  c.beam([0, -0.5, 16.2], [0, 6.35, 17.7], 0.34, 0.5, { color: DARK_BAND, pattern: IRON, bevel: 0.08 });
+  for (const s of [-1, 1]) {
+    for (const [y, z] of [[2.2, 16.5], [3.6, 16.85], [5.2, 17.25]]) c.beam([s * 0.9, y, 14.9], [0, y, z], 0.1, 1.3, { color: y > 3.1 ? DARK_BAND : HULL, pattern: IRON, bevel: 0.03 });
+    c.beam([s * 1.1, 5.45, 14.7], [0, 6.3, 17.6], 0.1, 0.1, { color: HOUSE, pattern: IRON, bevel: 0.03 });
+  }
+  // Ribs and plates that point into the crack, each its own way.
+  const torn = (z: number, way: number) => {
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const [y, l] = [0.35 + i * 0.62, c.rand(0.3, 1.05)];
+      c.beam([s * 4.1, y, z], [s * (4.1 + c.rand(-0.1, 0.42)), y + c.rand(-0.25, 0.2), z + way * l], 0.09, i % 2 ? 0.55 : 0.14, { color: i % 2 ? '#8a3f2f' : '#4d3a33', pattern: IRON, bevel: 0.02 });
+    }
+  };
+  torn(1.9, -1);
+  c.at([-1.2, 0, -9.2], 0.17, () => torn(5.6, 1));
+}
+
 /** The tables, podiums and paths that stand on their own. */
 function bits(c: Clay, spot: Spot): void {
   for (const b of spot.blocks) {
@@ -1358,7 +1423,8 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
     yield* c.along([spot.x, spot.y, spot.z], spot.turn, function* () {
       const church = all.kind === 'Chapel' ? slabOf(all) : undefined;
       const dug = (b: Block) => all.kind === 'Old Hotel' && Math.abs(b.x) < 1.4 && b.z > 0.2 && b.z < 3 && b.y < 2;
-      plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
+      if (all.kind === 'Cargo Ship') ship(c, all);
+      else plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
       if (church) { yield* chapel(c, all, church); yield; chapelRooms(c); }
       if (all.kind === 'Temple') { temple(c, all.blocks); templeRooms(c); }
       if (all.kind === 'Beach Club') party(c, all.blocks);

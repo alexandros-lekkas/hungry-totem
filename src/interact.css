@@ -13,13 +13,13 @@
 #signs .cue .ring { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
 #signs .ring circle { fill: none; stroke: none; stroke-width: 5; }
 /* Press: plain wood. Hold: a groove all round that fills. Again and again: eight notches, one for each press. */
-#signs .cue:is(.hold, .again) .ring circle:first-child { stroke: #17110f; stroke-width: 6; }
+#signs .cue:is(.hold, .again, .goes) .ring circle:first-child { stroke: #17110f; stroke-width: 6; }
 #signs .cue.again .ring circle:first-child { stroke-dasharray: 12.420 8; }
 #signs .cue .ring .fill { stroke: #eda63a; }
 #signs .cue.dark .ring .fill { stroke: #d9b4ff; }
 [data-role=killer] #signs .cue .ring .fill { stroke: #ff7a5c; }
 #signs .cue div > span { position: absolute; inset: 3px 7px 11px; color: var(--ui-paper); display: grid; place-items: center; }
-#signs .cue:is(.hold, .again) div > span { inset: 6px 9px 12px; }
+#signs .cue:is(.hold, .again, .goes) div > span { inset: 6px 9px 12px; }
 #signs .cue span > *, #signs .cue em > *, #signs .cue u i > *, #signs .lie div > * { width: 100%; height: 100%; object-fit: contain; }
 #signs .cue div:has(> em:not(:empty)) > span { translate: -3px 2px; scale: 0.94; }
 #signs .cue span > .person { width: 82%; height: 82%; }
@@ -27,7 +27,7 @@
 #signs .cue em { position: absolute; right: -16px; top: -11px; width: 32px; height: 32px; box-sizing: border-box; padding: 3px; border-radius: 50%; background: #4a2d20; box-shadow: 0 0 0 2px #a56d3e, 0 0 0 3.5px #17110f; color: var(--ui-paper); }
 #signs .cue.dark em { background: #3b2560; box-shadow: 0 0 0 2px #8258b8, 0 0 0 3.5px #17110f; }
 [data-role=killer] #signs .cue em { background: #471a1a; box-shadow: 0 0 0 2px #a03a32, 0 0 0 3.5px #17110f; }
-#signs .cue em:empty, #signs .cue u:empty { display: none; }
+#signs .cue em:empty, #signs .cue u:empty, #signs .cue.goes kbd { display: none; }
 #signs .cue kbd { position: absolute; left: 50%; bottom: -29px; min-width: 38px; height: 39px; transform: translateX(-50%); display: grid; place-items: center; padding: 0 8px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 19px 15px; font: 400 21px / 1 var(--ui-cut); color: var(--ui-edge); text-shadow: none; box-sizing: border-box; }
 #signs .cue kbd svg { width: 23px; height: 25px; }
 #signs .cue kbd[data-key=Space] { min-width: 88px; }

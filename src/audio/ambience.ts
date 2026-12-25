@@ -61,6 +61,8 @@ const LANDMARKS: Record<string, { steady?: string; /** Big halls hum lower than 
   Circus: { steady: 'canvas', now: ['oldbox', 'creak', 'chain'], every: 15, high: 3 },
   'Old Hotel': { steady: 'draft', rate: 1.3, now: ['creak', 'shutter', 'creak', 'groan'], every: 8, high: 3 },
   'Radio Tower': { steady: 'hum', now: ['static', 'static', 'creak'], every: 8, high: 3 },
+  'Cargo Ship': { steady: 'ropes', rate: 0.85, now: ['groan', 'chain', 'creak', 'groan'], every: 9, high: 3 },
+  Observatory: { steady: 'hum', rate: 0.8, now: ['creak', 'oldbox', 'chain'], every: 12, high: 4 },
   Ruins: { steady: 'draft', now: ['prayer', 'drip', 'drip'], every: 11, high: 1 },
   'Palm Grove': { now: ['rustle', 'creak'], every: 9, high: 4 },
   Hospital: { steady: 'hum', rate: 1.2, now: ['drip', 'drip', 'shutter', 'creak'], every: 8, high: 2 },

@@ -34,6 +34,8 @@ const DRAWN = {
   Circus: '<path d="M7 22h34l-2 20H9z" fill="#f3ead8"/><path d="M14 22h7l-1 20h-7zM27 22h7l1 20h-7z" fill="#d04a3c" stroke="none"/><path d="M7 22h34l-2 20H9z"/><path d="M24 9c4 6 11 9 20 13H4c9-4 16-7 20-13z" fill="#d04a3c"/><path d="M24 10V3l8 3-8 3" fill="#ffd772"/>',
   'Old Hotel': '<path d="M9 14h30v28H9z" fill="#8a76a8"/><path d="M6 14l5-8h26l5 8z" fill="#5d4c78"/><g fill="#ffd772" stroke-width="1.8"><path d="M14 19h5v6h-5zM21.5 19h5v6h-5zM29 19h5v6h-5zM14 30h5v6h-5zM29 30h5v6h-5z"/></g><path d="M21 42V31h6v11z" fill="#3d2f52" stroke-width="2"/>',
   'Radio Tower': '<path d="M24 15L13 43M24 15l11 28M18 30h12M15 37h18M19 30l14 8M29 30l-14 8" stroke-width="6.5"/><path d="M24 15L13 43M24 15l11 28M18 30h12M15 37h18" stroke="#c3d0d6" stroke-width="2.8"/><circle cx="24" cy="12" r="4" fill="#e2574a"/><path d="M14 5c-3 4-3 10 0 14M34 5c3 4 3 10 0 14" stroke="#efe6d2" stroke-width="3"/>',
+  'Cargo Ship': '<path d="M4 27h40l-6 16H11z" fill="#a34a38"/><path d="M11 27V17h13v10z" fill="#e8dfc8"/><path d="M27 27V6h8v21z" fill="#3a4a4c"/><path d="M27 11h8v5h-8z" fill="#e0b458" stroke-width="1.6"/>',
+  Observatory: '<path d="M9 27h30v16H9z" fill="#d8d0bc"/><path d="M6 28a18 18 0 0 1 36 0z" fill="#6f8a86"/><path d="M22 21L39 5l5 5-17 16z" fill="#e0b458"/><path d="M20 43V33h8v10z" fill="#3a4a4c" stroke-width="2"/>',
   Ruins: '<path d="M7 16h8v26H7zM33 16h8v26h-8z" fill="#a08a86"/><path d="M4 8h40v9H4z" fill="#b9a49e"/><path d="M4 8h40v4c-4 0-4 4-7 4s-3-3-6-3-3 5-6 5-4-5-8-5-4 3-7 3-3-3-6-3z" fill="#86a043" stroke-width="2"/>',
   'Palm Grove': palm(-1, 0, 1),
   Hospital: '<path d="M6 17h36v25H6z" fill="#dfeae6"/><path d="M4 17l4-8h32l4 8z" fill="#6fa8a0"/><path d="M24 21v14M17 28h14" stroke="#3f8f83" stroke-width="6"/>',
@@ -71,6 +73,8 @@ const DRAWN = {
 } as const;
 
 const FLAT = {
+  // A horn that blows.
+  horn: '<path d="M5 20h9l17-11v30L14 28H5z" fill="currentColor" stroke-width="3"/><path d="M37 16c4 5 4 11 0 16M42 11c6 8 6 18 0 26" stroke-width="3.600"/>',
   turn: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
   wind: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
   push: '<path d="M10 36h28" stroke-width="5"/><path d="M24 8v17M16 18l8 8 8-8" stroke-width="5"/>',

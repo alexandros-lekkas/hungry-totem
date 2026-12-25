@@ -70,7 +70,7 @@ const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** What calls from there. What the totem sees and tells the killer is an eye: no noise, and no ear needed. */
-const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', air: 'balloon', radio: 'radio', flare: 'flame', cough: 'noise', blast: 'spark' };
+const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', reveal: 'eye', air: 'balloon', radio: 'radio', flare: 'flame', cough: 'noise', blast: 'spark', horn: 'horn' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;

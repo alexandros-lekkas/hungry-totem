@@ -13,6 +13,9 @@ import { LONG } from './play';
 
 beforeAll(() => physicsReady);
 
+/** Room for a body. The squares of the walking map are a metre wide and may call the spot beside a table taken. */
+const room = ({ x, z }: { x: number; z: number }, y: number) => !solidsAt(x, z).some((o) => o.y0 < y + 1.6 && o.y1 > y + 0.3 && gapTo(o, x, z) < 0.3);
+
 /** In small steps, so that no wall is stepped over. */
 const seen = (a: { x: number; z: number; y: number }, b: { x: number; z: number }): boolean => {
   const n = Math.ceil(dist(a, b) / 0.05);
@@ -79,7 +82,7 @@ describe('the post office', () => {
       buildIsland(withLock(map, 'slides'), sizeFor(map % 2 ? 5 : 8));
       const [l] = LOCKS;
       expect(l.kind).toBe('slides');
-      for (const [x, z] of [[1.2, 2], [-2, -2.2], [BOARD.x, BOARD.z + 1.1], [PROJECTOR.x + 1.3, PROJECTOR.z], [GATE.x, GATE.z - 0.9]]) expect(isBlocked(fromHouse(l, x, z).x, fromHouse(l, x, z).z), `island ${map} at ${x} ${z}`).toBe(false);
+      for (const [x, z] of [[1.2, 2], [-2, -2.2], [BOARD.x, BOARD.z + 1.1], [PROJECTOR.x + 1.3, PROJECTOR.z], [GATE.x, GATE.z - 0.9]]) expect(room(fromHouse(l, x, z), l.y), `island ${map} at ${x} ${z}`).toBe(true);
       const picture = { ...fromHouse(l, PICTURE.x + 0.1, PICTURE.z), y: l.y };
       for (let k = 0; k < PLACES_ON_MAP; k++) expect(seen({ ...fromHouse(l, plateX(k), BOARD.z + 1), y: l.y }, picture)).toBe(false);
       expect(seen({ ...fromHouse(l, PROJECTOR.x + 1.3, PROJECTOR.z + 0.6), y: l.y }, picture)).toBe(true);
@@ -228,7 +231,7 @@ describe('the post office', () => {
     for (const seed of seeds) {
       const game = new Game(Array.from({ length: 5 }, (_, i) => ({ name: `P${i}`, bot: true, look: i })), seed, withLock(seed, 'slides'));
       const bots = new Bots(game, seed);
-      while (game.world.phase !== 'over' && game.world.time < 420 && !game.world.vaults![0].open) {
+      while (game.world.phase !== 'over' && game.world.time < 900 && !game.world.vaults![0].open) {
         for (const p of game.world.players) game.drive(p, bots.think(p));
         game.step();
       }

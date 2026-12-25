@@ -17,6 +17,8 @@ import { perchOf } from './trees';
 import { unarmed } from './prowl';
 import { HANGS, HANGS_KILLER, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
+import { rising, ropeFor, spent } from './cargo';
+import { AFTER, burns, tableFor, tooHot } from './observatory';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
 import { twistOf } from './twists';
 import { crateFor } from './twists/drop';
@@ -40,6 +42,8 @@ export interface Offer {
   /** What is missing would only help. */
   extra?: boolean;
   hold?: boolean;
+  /** It fills by itself: no key to press. */
+  goes?: boolean;
   /** How far along it is, 0 to 1. */
   share?: number;
   /** Friends it would leave behind. */
@@ -140,6 +144,12 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };
     }
     if (atHelm(p) && world.sailing <= 0 && boatReady(world)) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'run', hold: true, share: world.engine, text: 'Hold to start' };
+    const table = tableFor(p);
+    const rope = ropeFor(p);
+    // Pulled: the time left to be somewhere else.
+    if (rope && rising(world)) return { key: 'E', on: self, at: { x: rope.x, z: rope.z, y: rope.y + 1.9 }, does: 'horn', uses: 'run', lesson: 'horn run', goes: true, share: rising(world), text: 'Run. It blows soon' };
+    if (rope) return { key: 'E', on: self, at: { x: rope.x, z: rope.z, y: rope.y + 1.9 }, does: 'horn', uses: 'take', lesson: 'horn', lacks: spent(world) ? 'wait' : undefined, text: 'Pull. It blows a little later' };
+    if (table) return { key: 'E', on: self, at: { x: table.x, z: table.z, y: table.y + 1.75 }, does: 'eye', lesson: 'eye', lacks: tooHot(world) ? 'wait' : undefined, hold: true, share: burns(world) ? (world.sky!.lit - world.time) / AFTER : 0, text: 'Hold to see where he is' };
     const touch = touchFor(world, p);
     if (touch) {
       const l = LOCKS[touch.vault];

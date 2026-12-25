@@ -32,8 +32,8 @@ describe('a saved match', () => {
       const back = loadGame(JSON.parse(text), Math.random);
       expect(back.world).toEqual(game.world);
       const [was, is] = [JSON.parse(text), JSON.parse(JSON.stringify(saveGame(back)))];
-      // The physics keeps shorter numbers.
-      is.bodies.forEach((b: number[], n: number) => b.forEach((v, i) => expect(Math.abs(v - was.bodies[n][i])).toBeLessThan(1e-4)));
+      // The physics keeps shorter numbers, and evens out how a thing is turned (4 to 7): there the last digit may move by one.
+      is.bodies.forEach((b: number[], n: number) => b.forEach((v, i) => expect(Math.abs(v - was.bodies[n][i])).toBeLessThan(i >= 4 && i <= 7 ? 1.5e-4 : 1e-4)));
       delete was.bodies;
       delete is.bodies;
       expect(is).toEqual(was);

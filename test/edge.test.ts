@@ -165,8 +165,9 @@ it('a part on a rock nobody can climb falls down, and one on a crate stays', () 
     item.thrower = p.id;
     run(game, 17);
   };
-  const rock = { x: 68.1, y: 13.05, z: -38.5 };
-  expect(SOLIDS.some((o) => o.r > 2 && dist(o, rock) < 1 && Math.abs(o.y1 - rock.y) < 0.1)).toBe(true);
+  // Which rocks one can climb changes with what stands beside them.
+  const rock = SOLIDS.filter((o) => o.r > 1.5 && o.r < 2.6 && o.y1 - landHeight(o.x, o.z) > 2.4 && joined(o.x + 4, o.z)).map((o) => ({ x: o.x + 0.1, y: o.y1, z: o.z + 0.4 })).find((at) => !gettable(p, at))!;
+  expect(rock).toBeDefined();
   expect(gettable(p, rock)).toBe(false);
   land(rock);
   expect(dist(item, rock)).toBeGreaterThan(1);

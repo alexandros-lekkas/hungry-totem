@@ -512,11 +512,13 @@ export class Touch {
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);
     if (offer) {
-      const { hold, share, text } = offer;
+      const { hold, goes, share, text } = offer;
       // The thing itself is the bigger picture when it is about taking it.
       const [big, small] = pictured(offer);
       const key = offer.key === 'hit' ? 'Click' : offer.key === 'grab' ? 'KeyQ' : offer.key === 'Space' ? 'Space' : `Key${offer.key}`;
       // The hands stay shut by themselves here, so a tap is enough to grab.
+      // Nothing to press now: plain wood, and the ring runs by itself.
+      if (goes) return { key, picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'plain', hold: true, share, lesson: lessonOf(offer), word: wordOf(offer) };
       return { key, lesson: lessonOf(offer), word: wordOf(offer), picture: icon(big) + (small ? `<em>${icon(small)}</em>` : ''), name: text, tone: 'gold', hold: hold && key !== 'KeyQ', share };
     }
     if (p.status === 'ghost') {
