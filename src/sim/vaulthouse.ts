@@ -203,8 +203,8 @@ export function boathouse(s: Site): void {
 }
 
 const SLATE = '#5f6b69';
-/** With drums in it, all three covers are in the back room: the cloth and the picture hang there anyway. */
-const BEHIND: Pose[] = COVERS.map((c) => ({ x: c.is === 'mat' ? -2.6 : c.x, z: c.z, turn: c.out }));
+/** With drums in it, all three covers are in the back room: the cloth and the picture hang there anyway. The mat is read from the back door, the only one to that room. */
+const BEHIND: Pose[] = COVERS.map((c) => (c.is === 'mat' ? { x: -2.45, z: c.z, turn: Math.PI } : { x: c.x, z: c.z, turn: c.out }));
 /**
  * Where people have to get through in the post office (x and z from, to): from the front door to the bars, and past the projector from
  * the back door. Squares askew to a wall would close the way for computer players now and then. Each is at least 1.42 wide, so squares
