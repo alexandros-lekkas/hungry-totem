@@ -37,7 +37,7 @@ type Job =
   /** Near a friend who hides: into a place of its own, or looking out from a few steps away. */
   | { do: 'cover'; who: number; until: number; spot: number; to: Goal; next: number; tries?: number }
   | { do: 'rob'; until: number }
-  | { do: 'stash'; to: Vec2 }
+  | { do: 'stash'; to: Vec2; until: number }
   /** `unsure`: only going by the mark. */
   | { do: 'catch'; who: number; until: number; unsure?: boolean }
   | { do: 'confess'; who: number; until: number };
@@ -956,7 +956,7 @@ export class SurvivorBrain implements Brain {
     if (held && isPart(held)) {
       if (traitor && this.due && doing !== 'stash' && (this.sly || !this.witness())) {
         if (this.now - this.robbed > 80) this.harm++;
-        return { do: 'stash', to: this.nowhere() };
+        return { do: 'stash', to: this.nowhere(), until: this.now + 120 };
       }
       return doing === 'deliver' || doing === 'stash' ? undefined : { do: 'deliver' };
     }
@@ -1642,7 +1642,8 @@ export class SurvivorBrain implements Brain {
       if (dist(p, BOAT) < 9) return false;
     } else o.to = job.to;
     o.stop = 1.5;
-    if (o.to === job.to && this.body.arrived()) {
+    // He stands on the way there, and they would run up to him and back for ever: then here will do.
+    if (this.now > job.until || (o.to === job.to && this.body.arrived())) {
       this.known.delete(p.carry);
       this.ban(`fetch${p.carry}`, 400);
       o.press.push('drop');
