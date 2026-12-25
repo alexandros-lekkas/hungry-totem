@@ -55,7 +55,7 @@ function loop(c: Clay): void {
 class Bent {
   readonly root = new THREE.Group();
   private tree: THREE.Mesh;
-  private set: THREE.Mesh;
+  readonly set: THREE.Mesh;
   private cord: THREE.Mesh;
   private knot: THREE.Mesh;
   private stands: Float32Array;
@@ -149,6 +149,9 @@ export class NooseScene {
     this.list = (world.nooses ?? []).map((n, i) => new Bent(n, i, ground));
     for (const b of this.list) this.root.add(b.root);
   }
+
+  /** The loop on the ground, to be lit when it can be undone. */
+  thing(id: number): THREE.Object3D | undefined { return this.list[id]?.set; }
 
   /** As `p`, but told to motion.ts that it hangs. */
   pose(world: World, p: Player): Player {

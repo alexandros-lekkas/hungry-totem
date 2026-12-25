@@ -248,7 +248,7 @@ export class View {
   /** For interact.ts, which lights what can be used. */
   get touchables() {
     const { scene, items, props, people, names, land, camera } = this;
-    return { scene, camera, items, props, people, names, solid: land.root, lock: (id: number) => this.vaults?.thing(id) };
+    return { scene, camera, items, props, people, names, solid: land.root, lock: (id: number) => this.vaults?.thing(id), noose: (id: number) => this.nooses?.thing(id) };
   }
 
   /** For pictures: look from one place at another instead of following the player. */

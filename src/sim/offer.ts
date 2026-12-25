@@ -15,7 +15,7 @@ import { mealFor } from './meal';
 import { gunOf } from './musket';
 import { perchOf } from './trees';
 import { unarmed } from './prowl';
-import { HANGS, HANGS_KILLER, nooseOf } from './noose';
+import { HANGS, HANGS_KILLER, nooseAhead, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { rising, ropeFor, spent } from './cargo';
 import { AFTER, burns, tableFor, tooHot } from './observatory';
@@ -27,7 +27,7 @@ import { atRadio, cutTime, flyFor, mayFlare, seated, seatsFor, wakesAt } from '.
 
 export type Key = 'E' | 'F' | 'G' | 'Space' | 'hit' | 'grab';
 /** The thing itself, so it can be lit. */
-export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self' | 'vault' | 'flight'; id: number };
+export type Thing = { kind: 'item' | 'prop' | 'spot' | 'person' | 'boat' | 'self' | 'vault' | 'flight' | 'noose'; id: number };
 
 export interface Offer {
   key: Key;
@@ -215,6 +215,8 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   const trap = good ? snareAhead(world, p) : undefined;
   if (trap) return { key: 'E', on: { kind: 'item', id: trap.id }, at: top(trap), does: 'take', uses: 'snare', text: 'Undo the trap' };
   const spot = nearestSpot(p);
+  const loop = good && spot < 0 ? nooseAhead(world, p) : undefined;
+  if (loop) return { key: 'E', on: { kind: 'noose', id: world.nooses!.indexOf(loop) }, at: { x: loop.x, y: loop.y + 0.45, z: loop.z }, does: 'take', uses: 'snare', lesson: 'noose', text: 'Undo the trap' };
   // Hiding has a lesson of its own.
   if (spot < 0 || ['walk', 'run', 'lantern', 'part', 'boat'].includes(world.lesson?.step ?? '')) return undefined;
   const h = HIDING_SPOTS[spot];

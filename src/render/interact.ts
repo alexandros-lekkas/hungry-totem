@@ -33,6 +33,8 @@ export interface Touchables {
   names?: THREE.Object3D[];
   /** Drums, covers and gates of the locked houses. */
   lock?(id: number): THREE.Object3D | undefined;
+  /** A rope loop under its leaves. */
+  noose?(id: number): THREE.Object3D | undefined;
 }
 interface Eye {
   touchables: Touchables;
@@ -546,6 +548,7 @@ export class Interact {
     if (on.kind === 'prop') return props[on.id];
     if (on.kind === 'person') return people[on.id]?.root;
     if (on.kind === 'vault') return this.eye.touchables.lock?.(on.id);
+    if (on.kind === 'noose') return this.eye.touchables.noose?.(on.id);
     if (on.kind !== 'spot') return undefined;
     // A bush that makes way for the camera has no edge to light: the light would stand there alone.
     const spot = HIDING_SPOTS[on.id];

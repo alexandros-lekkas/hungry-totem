@@ -1,12 +1,13 @@
 /** Rope loops on the roads (sim/noose.ts). */
 import { describe, expect, it } from 'vitest';
 import { HANGS, HANGS_KILLER, TREE, nooseOf } from '../src/sim/noose';
-import { TICK, type Game } from '../src/sim/game';
+import { Bots } from '../src/sim/bots';
+import { Game, TICK, isJammed, isLocked } from '../src/sim/game';
 import { masked } from '../src/sim/gimmick';
-import { dist, gapTo, isBlocked, landHeight, solidsAt } from '../src/sim/island';
-import { mainOffer } from '../src/sim/offer';
+import { HIDING_SPOTS, LOCKED, LOCKS, dist, gapTo, isBlocked, landHeight, solidsAt } from '../src/sim/island';
+import { lessonOf, mainOffer } from '../src/sim/offer';
 import { cleanInfo, packInfo } from '../src/net/wire';
-import { moveTo, run, started } from './play';
+import { LONG, moveTo, people, run, started, tap } from './play';
 
 /** Everybody far from each other, and a loop nobody has stepped into. */
 function laid(seed = 3) {
@@ -163,5 +164,131 @@ describe('a loop on the road', () => {
     const told = cleanInfo(JSON.parse(JSON.stringify(packInfo(game.world))));
     expect(told?.world.nooses).toEqual(game.world.nooses);
     expect(mainOffer(game.world, game.world.players[1])?.does).toBe('snare');
+  });
+});
+
+describe('loops round the parts', () => {
+  /** How many lie round each part, by how hard it is to get. */
+  function round(map: number, twist?: 'chaos') {
+    const game = new Game(people(5), map, map, undefined, undefined, twist);
+    game.nooses.lay();
+    const { nooses, vaults } = game.world;
+    const list = game.parts.map((part) => {
+      const cage = vaults?.findIndex((v) => v.item === part.id) ?? -1;
+      const mid = cage >= 0 ? LOCKS[cage] : part;
+      return { hard: cage >= 0 || isLocked(part) || isJammed(part), n: nooses!.filter((n) => dist(n, mid) < 17).length };
+    });
+    expect(cleanInfo(JSON.parse(JSON.stringify(packInfo(game.world))))).toBeTruthy();
+    game.physics.free();
+    return { game, nooses: nooses!, hard: list.filter((l) => l.hard).map((l) => l.n), all: nooses!.length };
+  }
+  const MAPS = LONG ? [1, 2, 3, 4, LOCKED + 1, LOCKED + 2, LOCKED + 3, LOCKED + 4] : [1, LOCKED + 1, LOCKED + 2];
+
+  it('lie round what is hard to get, more on the night of everything, never where somebody works', () => {
+    let [few, many, hard, guarded] = [0, 0, 0, 0];
+    for (const map of MAPS) {
+      const plain = round(map);
+      few += plain.all;
+      hard += plain.hard.length;
+      guarded += plain.hard.filter((n) => n > 0).length;
+      for (const n of plain.nooses) {
+        for (const part of plain.game.parts) expect(dist(part, n)).toBeGreaterThan(4);
+        for (const l of LOCKS) expect(dist(l, n)).toBeGreaterThan(l.r + 1.5);
+        const [dx, dz] = [Math.sin(n.turn), Math.cos(n.turn)];
+        for (const d of [1.2, 1.8, 2.4]) expect(isBlocked(n.x - dx * d, n.z - dz * d)).toBe(false);
+      }
+      many += round(map, 'chaos').all;
+    }
+    // Here and there a part lies where there is no room for a tree.
+    expect(guarded).toBeGreaterThanOrEqual(hard * 0.75);
+    expect(many).toBeGreaterThanOrEqual(few + MAPS.length);
+  });
+
+  it('are the same every time on the same island', () => {
+    expect(round(LOCKED + 1).nooses).toEqual(round(LOCKED + 1).nooses);
+  });
+
+  it('are never more than a guest takes, in a full room on the night of everything', () => {
+    for (const map of [1, LOCKED + 1]) {
+      const game = new Game(people(8), map, map, undefined, undefined, 'chaos');
+      game.nooses.lay();
+      expect(game.world.nooses!.length).toBeGreaterThan(8);
+      expect(cleanInfo(JSON.parse(JSON.stringify(packInfo(game.world))))?.world.nooses).toEqual(game.world.nooses);
+      game.physics.free();
+    }
+  });
+
+  /** One metre before a loop that no hiding place is near, looking at it. */
+  function before(who: number) {
+    const { game, a, killer } = laid();
+    const n = game.world.nooses!.find((o) => HIDING_SPOTS.every((h) => dist(h, o) > 5) && game.world.items.every((i) => dist(i, o) > 4))!;
+    const p = game.world.players[who];
+    moveTo(p, n.x - Math.sin(n.turn) * 1.3, n.z - Math.cos(n.turn) * 1.3, n.y + 0.05);
+    p.yaw = p.aim = n.turn;
+    game.events = [];
+    return { game, n, p, a, killer };
+  }
+
+  it('are undone by hand, softly, and then hold nobody', () => {
+    const { game, n, p } = before(1);
+    expect(mainOffer(game.world, p)).toMatchObject({ key: 'E', uses: 'snare', text: 'Undo the trap' });
+    tap(game, 1, { tapUse: true, yaw: n.turn });
+    expect(n.off).toBeGreaterThan(0);
+    expect(n.who).toBe(-1);
+    const names = game.events.flatMap((e) => (e.type === 'sound' ? [e.name] : []));
+    expect(names).toContain('rustle');
+    expect(names).not.toContain('whip');
+    moveTo(p, n.x, n.z, n.y + 0.05);
+    run(game, 0.3);
+    expect(p.snared).toBe(0);
+    expect(mainOffer(game.world, p)?.text).not.toBe('Undo the trap');
+  });
+
+  it('are not undone by the killer, nor by somebody who looks away', () => {
+    const him = before(0);
+    expect(mainOffer(him.game.world, him.p)?.text).not.toBe('Undo the trap');
+    tap(him.game, 0, { tapUse: true, yaw: him.n.turn });
+    expect(him.n.off).toBe(0);
+    const { game, n, p } = before(1);
+    p.yaw = p.aim = n.turn + Math.PI;
+    tap(game, 1, { tapUse: true, yaw: p.aim });
+    expect(n.off).toBe(0);
+  });
+
+  it('have a sign of their own, on the rope', () => {
+    const { game, n, p } = before(1);
+    const o = mainOffer(game.world, p)!;
+    expect(o.on).toEqual({ kind: 'noose', id: game.world.nooses!.indexOf(n) });
+    // Not the one for taking things, which everybody knows after two coconuts.
+    expect(lessonOf(o)).toBe('noose');
+  });
+
+  it('are undone by a computer player who saw one and cares to, and left alone by one who does not', () => {
+    for (const cares of [true, false]) {
+      const { game, n, p } = before(1);
+      moveTo(p, n.x - Math.sin(n.turn) * 4, n.z - Math.cos(n.turn) * 4, n.y + 0.05);
+      const bots = new Bots(game, 1);
+      bots.chance = () => cares;
+      run(game, 5, (id) => (id === 1 ? bots.think(p) : {}));
+      expect(n.off > 0).toBe(cares);
+      expect(n.who).toBe(-1);
+      game.physics.free();
+    }
+  });
+
+  it.runIf(LONG).each(MAPS)('leave no computer player stuck (island %i)', (map) => {
+    const game = new Game(people(5).map((s) => ({ ...s, bot: true })), map, map);
+    game.nooses.lay();
+    const bots = new Bots(game, map);
+    const { world } = game;
+    const hangs = world.players.map(() => 0);
+    while (world.phase !== 'over' && world.time < 1800) {
+      for (const p of world.players) game.drive(p, bots.think(p));
+      game.step();
+      for (const p of world.players) expect((hangs[p.id] = p.snared > 0 ? hangs[p.id] + TICK : 0)).toBeLessThan(HANGS + 1);
+      for (const e of game.events.splice(0)) bots.hear(e);
+    }
+    expect(world.phase).toBe('over');
+    game.physics.free();
   });
 });

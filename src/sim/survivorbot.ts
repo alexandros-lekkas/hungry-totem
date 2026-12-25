@@ -17,6 +17,7 @@ import { Flyer } from './balloonbot';
 import { Sapper } from './powderbot';
 import { Tracker } from './trackerbot';
 import { MOVED } from './bored';
+import { nooseAhead } from './noose';
 import { Deal, OFFER_TIME, isAsked, listener } from './weight';
 
 type Job =
@@ -141,6 +142,8 @@ export class SurvivorBrain implements Brain {
   private fitted = 0;
   private alarm = 0;
   private readonly wise = new Map<number, boolean>();
+  /** The rope loop they mean to undo, and until when. */
+  private loop = { id: -1, until: 0 };
 
   constructor(private bots: Bots, private p: Player) {
     const { rng } = bots;
@@ -236,7 +239,7 @@ export class SurvivorBrain implements Brain {
     if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
     if (this.feedsHim()) return void (this.mood = 'feeds him');
     if (this.danger()) return;
-    if (this.untie()) return;
+    if (this.untie() || this.unloop()) return;
     if (p.role !== 'traitor' && this.share()) return;
     if (this.wary()) return;
     if (this.cracker.aside()) return void (this.mood = 'looks on');
@@ -387,7 +390,11 @@ export class SurvivorBrain implements Brain {
       if (n.off) this.body.minding.delete(id);
       else if (!this.wise.has(id) && dist(n, p) < 6 && bots.sees(p, n, 5, 0.8)) {
         this.wise.set(id, bots.chance(0.3 + this.calm * 0.45));
-        if (this.wise.get(id)) this.body.minding.add(id);
+        if (this.wise.get(id)) {
+          this.body.minding.add(id);
+          // Some let the tree up for whoever comes after them.
+          if (bots.chance(0.4)) this.loop = { id: i, until: this.now + 8 };
+        }
       }
     });
     // The totem is on everyone's map, and so are the parts under a blood moon.
@@ -1736,6 +1743,25 @@ export class SurvivorBrain implements Brain {
     o.stop = 1.3;
     o.run = true;
     if (reach(p, q) < 1.9) o.press.push('tapUse');
+    return true;
+  }
+
+  /** Lets up the tree of a rope loop they have seen, while nothing is wrong and their hands are free. */
+  private unloop(): boolean {
+    const { p, o, world } = this;
+    const n = world.nooses?.[this.loop.id];
+    if (!n || n.off || this.now > this.loop.until || this.heartbeat() > 0 || p.carry >= 0 || p.grip >= 0) return false;
+    this.mood = 'untie';
+    o.look = angleTo(p, n);
+    if (reach(p, n) > 1.9) {
+      o.to = n;
+      o.stop = 1.8;
+      return true;
+    }
+    this.body.halt();
+    // In reach of a hiding place the same key hides.
+    if (nearestSpot(p) >= 0) return false;
+    if (nooseAhead(world, p) === n) o.press.push('tapUse');
     return true;
   }
 

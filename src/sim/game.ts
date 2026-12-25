@@ -26,7 +26,7 @@ import { Toll } from './toll';
 import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
-import { Nooses, nooseOf, type Noose } from './noose';
+import { Nooses, nooseAhead, nooseOf, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
 import { Watch, type Sky } from './observatory';
 import { Whistle, type Horn } from './cargo';
@@ -1297,6 +1297,9 @@ export class Game {
       return;
     }
     const spot = nearestSpot(p);
+    // Hiding comes first: whoever runs for a cupboard must not end up with a rope in their hands.
+    const loop = spot < 0 && p.role !== 'killer' ? nooseAhead(w, p) : undefined;
+    if (loop) this.nooses.undo(loop);
     if (spot < 0) return;
     const tree = perchOf(spot);
     if (p.role === 'killer') {
