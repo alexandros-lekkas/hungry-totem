@@ -14,7 +14,7 @@ const { Hud } = await import('../src/hud');
 const node = 'node:fs';
 const { existsSync } = (await import(node)) as { existsSync(path: string): boolean };
 const { PHOTOS, photoOf } = await import('../src/tonight');
-const { CARDS, NIGHTS, card } = await import('../src/deck');
+const { NIGHTS, card } = await import('../src/deck');
 const { Game, IN_BOAT, isPart } = await import('../src/sim/game');
 const land = await import('../src/sim/island');
 const { withLock } = land;
@@ -27,7 +27,9 @@ it('every special night of the deck has its photo, and a plain one has none', ()
   for (const n of NIGHTS) {
     const photo = photoOf({ map: island(n), twist: card(n).twist && ({ name: card(n).twist } as never), lesson: undefined });
     expect(photo, n).toBe(PHOTOS.includes(n) ? n : undefined);
-    if (CARDS[n].on) expect(!!photo, n).toBe(n !== 'plain');
+    // Also one that only a host asks for.
+    const about = card(n);
+    if (about.on || about.host) expect(!!photo, n).toBe(n !== 'plain');
     if (photo) expect(existsSync(`public/art/tonight-${photo}.webp`), photo).toBe(true);
   }
   expect(photoOf({ map: island('drums'), twist: undefined, lesson: {} as never })).toBeUndefined();
