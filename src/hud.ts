@@ -8,6 +8,7 @@ import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
 import { seatsFor, wakesAt } from './sim/balloon';
+import { PLAIN, waysOut } from './waysout';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
@@ -547,8 +548,11 @@ export class Hud {
     const [, needs] = out ? wakesAt(world.items) : [0, 0];
     const fitted = parts.filter((i) => i.holder === IN_BOAT).slice(0, needs);
     const tick = `<b>${icon('tick')}</b>`;
-    this.set('air', !out || out.left ? '' : `<i>${mapSign('balloon')}</i><div>${Array.from({ length: needs }, (_, n) =>
-      fitted[n] ? `<div class="slot fitted">${icon(fitted[n].kind)}${tick}</div>` : '<div class="slot any"></div>').join('')}<div class="slot radio${out.on ? '' : ' off'}">${mapSign('radio')}${out.comes ? tick : ''}</div></div><b>${SEAT.repeat(seatsFor(world.players.length))}</b>`);
+    if (this.set('air', !out || out.left ? '' : `<i>${mapSign('balloon')}</i><div>${Array.from({ length: needs }, (_, n) =>
+      fitted[n] ? `<div class="slot fitted">${icon(fitted[n].kind)}${tick}</div>` : '<div class="slot any"></div>').join('')}<div class="slot radio${out.on ? '' : ' off'}">${mapSign('radio')}${out.comes ? tick : ''}</div></div><b>${SEAT.repeat(seatsFor(world.players.length))}</b>`) && out && p.role !== 'killer') this.goalUntil = Math.max(this.goalUntil, time + 7);
+    // Both ways out come and go together, so one sees that there are two.
+    const by = waysOut(world).some((w) => w.id === 'air' && dist(p, w.at) < PLAIN);
+    $('air').classList.toggle('quiet', p.status !== 'up' || world.sailing > 0 || (!by && $('goal').classList.contains('quiet')));
   }
 
   /** Where a friend's little portrait is: their face grows out of it. */
@@ -920,6 +924,12 @@ export class Hud {
       const mark = { x: l.at.x, y: landHeight(l.at.x, l.at.z) + 3.4, z: l.at.z };
       const { x, y, behind } = this.see(mark.x, mark.y, mark.z);
       if (!behind && x > innerWidth * 0.12 && x < innerWidth * 0.88 && y > innerHeight * 0.12 && y < innerHeight * 0.8) list.push({ id: `lock${i}`, ...mark, kind: 'lock', html: mapSign(l.name) });
+    }
+    // From afar, over each way out one looks at, its sign from the map. Last in the list: everything else goes first.
+    if (world.phase === 'play' && world.sailing <= 0 && this.see && p.status === 'up' && p.hiding < 0 && p.role !== 'killer') for (const w of waysOut(world)) {
+      if (dist(p, w.at) < PLAIN || (w.id === 'boat' && list.some((m) => m.id === 'boat'))) continue;
+      const { x, y, behind } = this.see(w.at.x, w.y, w.at.z);
+      if (!behind && x > innerWidth * 0.24 && x < innerWidth * 0.76 && y > innerHeight * 0.12 && y < innerHeight * 0.75) list.push({ id: `way-${w.id}`, x: w.at.x, y: w.y, z: w.at.z, kind: 'lock', html: mapSign(w.sign) });
     }
     const taken: Vec2[] = up.on ? [{ x: up.x - innerWidth / 2, z: up.y - innerHeight / 2 }] : [];
     const gap = this.touch ? 66 : 80;

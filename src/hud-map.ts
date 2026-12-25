@@ -216,6 +216,9 @@ let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; 
 export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; name: string; must: boolean }[] =>
   world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'padlock' : 'open padlock', must: shut(v) }] : []));
 
+const EXITS: ReadonlySet<string> = new Set(['radio', 'balloon', 'rowboat']);
+const WAY = '#fff3c4';
+
 const NOBODY: ReadonlySet<number> = new Set();
 
 /** How wide each sheet is on the page. Asking the page itself makes it lay out all that changed in this picture so far. */
@@ -281,6 +284,7 @@ export function drawMap(
   const taken: Box[] = [];
   const spots = new Map<string, Box>();
   const art = big ? Math.round(clamp(size * 0.055, 26, 46)) : small ? 20 : 26;
+  const [usual, exit] = [art, Math.round(art * 1.3)];
   if (big) {
     const key = `${size}/${px}`;
     if (still?.key !== key || still.island !== island) {
@@ -295,6 +299,8 @@ export function drawMap(
       let whole = true;
       // The boat first. Then each sign with its name under it, or over it where that is free.
       for (const p of [DOCK, ...PLACES.filter((q) => q !== DOCK)]) {
+        // The way out is bigger than any place.
+        const art = p === DOCK ? exit : usual;
         const own = at(p === DOCK ? BOAT : p, art * 0.6);
         const wide = s.measureText(p.name).width / 2 + 3;
         let best: { sign: Box; name: Box } | undefined;
@@ -351,12 +357,12 @@ export function drawMap(
   // What I saw fall is remembered, on the big map only.
   if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
   if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
-  if (world.out && !world.out.left) world.out.comes ? spot('balloon', 'balloon', basketAt(world.out, world.time), goal, true) : spot('radio', 'radio', world.out.radio, goal, true);
+  if (world.out && !world.out.left) world.out.comes ? spot('balloon', 'balloon', basketAt(world.out, world.time), big ? exit : goal, true) : spot('radio', 'radio', world.out.radio, big ? exit : goal, true);
   const { twist } = world;
   const crate = twistOf(world, 'drop');
   const cake = world.items.find((i) => i.kind === 'cake');
   if (crate?.at && crate.open < 1) spot('cake', 'cake', crate.at, goal, true);
-  else if (twist?.name === 'rowboat' && twist.at && !twist.left) spot('rowboat', 'rowboat', spotOf(twist, world.time)!, goal, true);
+  else if (twist?.name === 'rowboat' && twist.at && !twist.left) spot('rowboat', 'rowboat', spotOf(twist, world.time)!, big ? exit : goal, true);
   else if (cake && cake.holder !== GONE && cake.lost <= 0) spot('cake', 'cake', world.players[cake.holder] ?? cake, goal, true);
   if (!big) {
     if (told && told !== DOCK) spot(told.name, told.name, told, art, true);
@@ -380,6 +386,9 @@ export function drawMap(
     halo(x, y, small ? 10 : 14, color);
     halo(x, y, small ? 5 : 7, color);
   }
+  // Every way out has the same ring of light, so one sees at a glance how many there are.
+  const dock = big && DOCK ? spots.get(DOCK.name) : undefined;
+  if (dock) halo(dock.x, dock.y, exit * 0.6, WAY);
   if (big && told) {
     const b = spots.get(told.name);
     if (b) halo(b.x, b.y, art * 0.75, RED);
@@ -427,6 +436,22 @@ export function drawMap(
     const [x, y] = [sign.x + now.dx, sign.y + now.dy];
     if (sign.name === 'fallen') halo(x, y, sign.size * 0.48, RED);
     if (told && (sign.id === told.name || (told === DOCK && sign.id === 'boat'))) halo(x, y, sign.size * 0.7, RED);
+    if (big && EXITS.has(sign.id)) {
+      // Moved aside for a name: a line back to the very spot.
+      if (Math.hypot(x - sign.x, y - sign.y) > sign.size * 0.45) for (const [w, color] of [[5.5, INK], [2.5, '#ffc04a']] as const) {
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(sign.x, sign.y);
+        c.lineWidth = w;
+        c.lineCap = 'round';
+        c.strokeStyle = c.fillStyle = color;
+        c.stroke();
+        c.beginPath();
+        c.arc(sign.x, sign.y, w * 0.6 + 2, 0, 7);
+        c.fill();
+      }
+      halo(x, y, sign.size * 0.6, WAY);
+    }
     c.globalAlpha = now.alpha;
     stamp(c, sign.name, x, y, sign.size);
     c.globalAlpha = 1;

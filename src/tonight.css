@@ -73,6 +73,17 @@
 .fingers #air > b { padding-left: 7px; gap: 2px; }
 .fingers #air > b svg { width: 11px; height: 18px; }
 
+/* Outside the map both ways out stand together, for as long as the parts do: no board, only the signs. */
+#hud:not(.mapped, [data-night], [data-role=killer]) #air:not(:empty) { display: flex; align-items: center; gap: 8px; transition: opacity 0.6s; }
+#hud:not(.mapped) #air > i, #hud:not(.mapped) #air > div { filter: drop-shadow(0 2px 4px #0009); }
+#hud:not(.mapped, [data-night], [data-role=killer]):has(#air:not(:empty)) #ways:has(.slot) { display: flex; align-items: center; gap: 8px; }
+#hud:not(.mapped, [data-night], [data-role=killer]):has(#air:not(:empty)) #ways:has(.slot) > i { display: block; flex: none; width: 46px; height: 46px; transition: opacity 0.6s; }
+#hud:not(.mapped) #air:not(:empty) > i { width: 46px; height: 46px; }
+#hud:not(.mapped) #air.quiet { opacity: 0; }
+.chased #air { visibility: hidden; }
+/* An upright phone has one place for this and for friends and hearts: these go first. */
+.fingers #hud:not(.mapped, .opening):has(#crew:not(.quiet), #hearts:not(.well, [hidden])) #air:not(:empty) { display: none; }
+
 /* In the first seconds, and all through your first match, the sign of the boat stands before what it lacks. */
 #hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) { display: flex; align-items: center; gap: 12px; }
 #hud:is(.opening, .newcomer):not(.mapped, [data-night]) #ways:has(.slot) > i { display: block; flex: none; width: var(--sign); height: var(--sign); filter: drop-shadow(0 2px 4px #0009); transition: opacity 0.6s; }
