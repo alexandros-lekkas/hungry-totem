@@ -185,6 +185,8 @@ const SEAL_RATE = 8;
 const PART_EVERY = 150;
 /** A host who is back waits this long at most for the others. */
 const GATHER = 7000;
+/** The same while everybody still reads who they are: nobody loses anything by it, and without their friends a match would begin at once. */
+const GATHER_READING = 20000;
 /** So long nobody else gets the place of somebody who has just gone: a slow phone loads the page, looks for the room and connects. */
 const HOLD = 60000;
 /** So long without a word of a match counts as its end. */
@@ -899,7 +901,7 @@ export class Lobby {
     this.tookOver = true;
     this.readBy.clear();
     if (this.duel) this.attend();
-    else if (host.paused) setTimeout(() => this.goOn(host), GATHER);
+    else if (host.paused) setTimeout(() => this.goOn(host), game.world.phase === 'reveal' ? GATHER_READING : GATHER);
     this.announce();
     this.on.start(host);
     this.keepUp();

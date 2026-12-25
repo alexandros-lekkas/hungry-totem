@@ -17,7 +17,7 @@ import { Meal, pull, spitOut } from './meal';
 import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
-import { noWait, stillWaits } from './ready';
+import { noWait, stillWaits, type Wait } from './ready';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
@@ -751,6 +751,10 @@ export class Game {
   }
   /** How long the match has waited for them. */
   private wait = noWait();
+  /** Whoever takes over a match that they only saw goes on counting from what their page has counted: nobody waits twice. */
+  waited({ stood, half }: Wait): void {
+    this.wait = { stood: Math.max(this.wait.stood, stood), half: Math.max(this.wait.half, half) };
+  }
 
   step(): void {
     const w = this.world;

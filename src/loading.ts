@@ -123,6 +123,13 @@ export class Loading {
   }
   private art = '';
 
+  /** Somebody else runs the match now, and had to guess who is who: this one is not who they were. */
+  turn(role: Role, key = ''): void {
+    this.card.dataset.role = role;
+    this.say(role, key, false);
+    this.show(role === 'killer' ? key : this.art);
+  }
+
   /** Who you are, what you want and what you can do. Only ever about yourself. */
   private say(role: Role, key: string, watching: boolean): void {
     const [title, text] = this.card.children as unknown as [HTMLElement, HTMLElement];

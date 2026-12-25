@@ -6,16 +6,20 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { Lobby, type LobbyEvents } from '../src/net/lobby';
 import type { HostSession, Session } from '../src/net/session';
 import { Pace } from '../src/pace';
-import { idleInput } from '../src/sim/game';
+import { Game, REVEAL_TIME, idleInput, type World } from '../src/sim/game';
 import { setMovable } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { propSolids } from '../src/sim/props';
 import main from '../src/main.ts?raw';
 import { FakeNet } from './fakenet';
-import { sameLuck } from './play';
+import { run, sameLuck } from './play';
+import { sealed } from './sealing';
 
+vi.mock('../src/net/heir', async (heir) => (await import('./sealing')).watched(heir));
 const opened = vi.hoisted(() => [] as (() => void)[]);
-vi.mock('../src/start/pages', () => ({ pages: { open: (_w: unknown, _me: number, go: () => void) => void opened.push(go), sent() {}, close() {} } }));
+const roles = vi.hoisted(() => [] as string[]);
+vi.mock('../src/start/pages', () => ({ pages: { open: (w: World, me: number, go: () => void) => { roles.push(w.players[me].role); opened.push(go); }, sent() {}, close() {} } }));
+vi.mock('../src/screens', () => ({ facePicture: () => ({}) }));
 const box = (): unknown => Object.assign({ hidden: false, className: '', style: {}, classList: { contains: () => false }, parentElement: undefined as unknown }, { setAttribute() {}, remove() {}, append(...all: { parentElement?: unknown }[]) { for (const one of all) one.parentElement = this; }, replaceChildren() {} });
 vi.stubGlobal('document', { createElement: box, getElementById: box, querySelector: () => null, hidden: false });
 vi.stubGlobal('sessionStorage', undefined);
@@ -42,15 +46,16 @@ class Page {
   lobby: Lobby;
   step: Run;
   go = () => {};
-  constructor(net: FakeNet, name: string, hosting: boolean) {
+  pack?: string;
+  constructor(net: FakeNet, name: string, hosting: boolean, pack?: string) {
     const on: LobbyEvents = {
-      members() {}, closed() {}, waiting() {}, keep() {},
+      members() {}, closed() {}, waiting() {}, keep: (p) => { this.pack = p; },
       start: (s) => {
         this.session = s;
         if (this.ready.begin(s as HostSession, false)) this.go = opened.at(-1)!;
       },
     };
-    this.lobby = new Lobby('ABCDE', hosting, { name, look: 1 }, on, net.join(name), `key-${name}`);
+    this.lobby = new Lobby('ABCDE', hosting, { name, look: 1 }, on, net.join(name), `key-${name}`, pack);
     const me = this;
     const nothing = { hold: (keys: unknown) => keys, read: () => idleInput(), uses() {}, press() {} };
     this.step = build({
@@ -67,6 +72,8 @@ class Page {
     this.ready.update(this.session.world, this.session.me);
   }
 }
+/** The same, with time to seal and open. */
+const flow = async (all: Page[], seconds: number) => { for (let t = 0; t < seconds; t += 0.25) { pass(all, 0.25); await sealed(); } };
 const pass = (all: Page[], seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) { vi.advanceTimersByTime(1000 / 60); for (const p of all) p.tick(); } };
 
 it('ENTER on the pages reaches the host, and the match begins on both screens', () => {
@@ -86,4 +93,70 @@ it('ENTER on the pages reaches the host, and the match begins on both screens', 
   pass(all, 0.5);
   expect([world.phase, guest.session!.world.phase]).toEqual(['play', 'play']);
   expect([host.ready.open, guest.ready.open]).toEqual([false, false]);
+});
+
+it('a host who opens the page anew while others read waits for them to find back, 20 seconds long', async () => {
+  const net = new FakeNet({ delay: 20, jitter: 10 });
+  const host = new Page(net, 'Host', true), guest = new Page(net, 'Guest', false);
+  await flow([host, guest], 1);
+  host.lobby.start(4);
+  await flow([host, guest], 6);
+  const { pack } = host;
+  host.lobby.close('', true);
+  // The friend's line is slow: nothing comes from there.
+  guest.lobby.close('', true);
+  const again = new Page(net, 'Host', true, pack);
+  // First it looks whether somebody else runs the match by now.
+  for (let i = 0; i < 20 && !again.session; i++) await flow([again], 0.5);
+  const { world } = (again.session as HostSession).game;
+  // Whoever has read it once does not read it again.
+  again.ready.close();
+  await flow([again], 15);
+  expect(world.phase).toBe('reveal');
+  await flow([again], 10);
+  expect(world.phase).toBe('play');
+});
+
+it('a friend who opens the page anew while others read is back at once, and ready', async () => {
+  const net = new FakeNet({ delay: 20, jitter: 10 });
+  const host = new Page(net, 'Host', true), guest = new Page(net, 'Guest', false);
+  await flow([host, guest], 1);
+  host.lobby.start(4);
+  await flow([host, guest], 6);
+  guest.lobby.close('', true);
+  const again = new Page(net, 'Guest', false);
+  let t = 0;
+  for (; t < 30 && !again.session; t += 0.25) await flow([host, again], 0.25);
+  expect(t).toBeLessThan(8);
+  again.ready.close();
+  await flow([host, again], 1);
+  const { world } = (host.session as HostSession).game;
+  expect(world.phase).toBe('reveal');
+  expect(world.players.find((p) => p.name === 'Guest')).toMatchObject({ bot: false, here: true });
+  host.go();
+  await flow([host, again], 0.5);
+  expect(world.phase).toBe('play');
+});
+
+it('whoever takes over and is somebody else then reads the right page, and nobody waits twice', () => {
+  const game = () => new Game([0, 1, 2].map((look) => ({ name: `P${look}`, bot: false, look, wants: look ? 'survivor' as const : 'killer' as const })), 3);
+  const before = game().world, after = game();
+  before.players[1].role = 'traitor';
+  const ready = new Ready();
+  let turned = 0;
+  ready.turned = () => void turned++;
+  roles.splice(0);
+  expect(ready.begin({ match: 7, me: 1, world: before }, false)).toBe(true);
+  for (let t = 0; t < 60; t += 0.1) { vi.advanceTimersByTime(100); ready.update(before, 1); }
+  expect([roles, turned]).toEqual([['traitor'], 0]);
+  ready.hand({ match: 7, game: after });
+  ready.update(after.world, 1);
+  ready.update(after.world, 1);
+  expect([roles, turned, ready.open]).toEqual([['traitor', 'survivor'], 1, true]);
+  // 60 of the 75 seconds are gone.
+  const nobody = () => ({ here: false });
+  run(after, 14, nobody);
+  expect(after.world.phase).toBe('reveal');
+  run(after, 1.5 + REVEAL_TIME, nobody);
+  expect(after.world.phase).toBe('play');
 });

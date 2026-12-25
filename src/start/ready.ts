@@ -4,7 +4,7 @@
  * own face, so it says nothing about who plays what.
  */
 import './ready.css';
-import type { World } from '../sim/game';
+import type { Game, World } from '../sim/game';
 import { noWait, rope, stillWaits, type Wait } from '../sim/ready';
 import { facePicture } from '../screens';
 import { pages } from './pages';
@@ -12,6 +12,7 @@ import { pages } from './pages';
 interface Match { readonly match: number; readonly me: number; readonly world: World; readonly watching?: boolean }
 
 const KEPT = 'read';
+const who = (world: World, me: number) => `${world.players[me].role} ${world.killerLook}`;
 const kept = () => { try { return sessionStorage.getItem(KEPT); } catch { return null; } };
 
 export class Ready {
@@ -23,7 +24,10 @@ export class Ready {
   over = () => {};
   /** Just pressed: the moment for what a browser allows only after a key or a tap. */
   go = () => {};
+  /** Another host had to guess who is who, and I am somebody else now. */
+  turned = () => {};
   private match = 0;
+  private as = '';
   private wait: Wait = noWait();
   private at = 0;
   private drawn = '';
@@ -42,9 +46,14 @@ export class Ready {
     const again = kept() === String(match);
     if (test || next.watching || world.phase !== 'reveal' || world.lesson || world.duel || !world.players[me] || world.players[me].here || again) return false;
     try { sessionStorage.setItem(KEPT, String(match)); } catch { /* A private window. */ }
-    Object.assign(this, { open: true, pressed: false, match, wait: noWait(), at: performance.now(), drawn: '' });
+    Object.assign(this, { open: true, pressed: false, match, wait: noWait(), at: performance.now(), drawn: '', as: who(world, me) });
     pages.open(world, me, this.press);
     return true;
+  }
+
+  /** I run the match from now on: the time that everybody has waited so far counts. */
+  hand({ match, game }: { match: number; game: Pick<Game, 'waited'> }): void {
+    if (this.open && match === this.match) game.waited(this.wait);
   }
 
   press = (): void => {
@@ -68,6 +77,12 @@ export class Ready {
     if (world.phase !== 'reveal') {
       this.close();
       return this.over();
+    }
+    if (this.as !== who(world, me)) {
+      this.as = who(world, me);
+      this.turned();
+      pages.open(world, me, this.press);
+      if (this.pressed) pages.sent();
     }
     this.draw(world, me);
   }

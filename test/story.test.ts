@@ -21,7 +21,8 @@ function told(seed: number, seconds: number, meddle: (g: Game, second: number) =
     // Nobody moves here, and once everything has come to rest nothing falls either. That is most of the work.
     if (n === 120) game.physics.step = () => undefined;
     if (n % 60 === 0) meddle(game, n / 60);
-    for (const p of game.world.players) game.drive(p, idleInput(p.aim));
+    // They read for twelve seconds.
+    for (const p of game.world.players) game.drive(p, { ...idleInput(p.aim), here: n * TICK >= 12 });
     game.step();
     events.push(...game.events.splice(0));
   }

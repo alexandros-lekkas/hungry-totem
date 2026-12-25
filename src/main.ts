@@ -276,6 +276,7 @@ async function play(next: Session): Promise<void> {
   session = next;
   next.tape = reel.tape;
   next.frame(1);
+  if (next instanceof HostSession) ready.hand(next);
   if (goesOn) { ending?.follow(next); return; }
   controls.lay();
   curtain();
@@ -544,6 +545,7 @@ const away = new Away((x, y, z) => view.spot(x, y, z));
 /** When the last picture was drawn, on the picture's own clock. */
 let drawnAt = 0;
 ready.go = () => void controls.lock();
+ready.turned = () => waiting.turn(session!.world.players[session!.me].role, session!.world.killerLook);
 // Whoever had not finished is in the match all the same.
 ready.over = () => { controls.read(); if (!controls.active) void controls.lock(); };
 
