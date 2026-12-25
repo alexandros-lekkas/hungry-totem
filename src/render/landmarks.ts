@@ -281,15 +281,16 @@ const bigtop = build(18, (c) => {
   for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; const p = [post(a, 0.2, 6.6), post(a, R - 0.4, 4)]; c.rope(p[0], p[1], 0.5, 0.02, '#3a3028'); for (let k = 1; k < 6; k++) { const t = k / 6; c.blob([p[0][0] + (p[1][0] - p[0][0]) * t, p[0][1] + (p[1][1] - p[0][1]) * t - 2 * t * (1 - t) - 0.08, p[0][2] + (p[1][2] - p[0][2]) * t], [0.08, 0.1, 0.08], { color: '#ffb851', pattern: GLOW, lump: 0, fine: 8 }); } }
 });
 
+/** Its cloth is no wall, so it hangs higher than anybody jumps. The camera knows it as a ceiling (camera.ts). */
 const umbrella = build(19, (c) => {
-  c.tube([[0, -0.2, 0], [0.03, 1.2, 0], [0, 2.55, 0]], 0.055, { color: LIGHT, pattern: PLANKS });
+  c.tube([[0, -0.2, 0], [0.04, 1.8, 0], [0, 4.05, 0]], 0.065, { color: LIGHT, pattern: PLANKS });
   for (let i = 0; i < 10; i++) c.sheet((u, v) => {
     const a = ((i + u) / 10) * TAU;
-    const r = 1.55 * v * (1 - 0.09 * Math.sin(u * Math.PI) * v);
+    const r = 1.75 * v * (1 - 0.09 * Math.sin(u * Math.PI) * v);
     const torn = i === 3 && v > 0.8 ? 0.22 * Math.abs(Math.sin(u * 9)) : 0;
-    return [Math.cos(a) * r, 2.6 - 0.72 * v ** 1.7 - (v > 0.99 ? 0.07 : 0) + 0.05 * Math.sin(u * Math.PI) * v + torn, Math.sin(a) * r];
+    return [Math.cos(a) * r, 4.1 - 0.65 * v ** 1.7 - (v > 0.99 ? 0.07 : 0) + 0.05 * Math.sin(u * Math.PI) * v + torn, Math.sin(a) * r];
   }, 3, 6, { color: i % 2 ? '#8a3d34' : '#b0a17e', light: (_u, v) => 1.1 - v * 0.2 });
-  c.blob([0, 2.64, 0], [0.08, 0.1, 0.08], { color: LIGHT, pattern: SMOOTH, lump: 0 });
+  c.blob([0, 4.14, 0], [0.08, 0.1, 0.08], { color: LIGHT, pattern: SMOOTH, lump: 0 });
 });
 
 const lounger = build(20, (c) => {

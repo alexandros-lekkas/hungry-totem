@@ -31,7 +31,7 @@ export const doorAt = (at: number, width = 2.4, to = 3): Gap => ({ at, width, fr
 export const BODY: Partial<Record<DecorKind, [r: number, h: number, bounce?: number]>> = {
   palm: [0.32, 6], tree: [0.42, 5], jungle: [0.85, 9], dead: [0.35, 5], rock: [0.85, 0.95], boulder: [2.1, 2.3], stump: [0.55, 0.55],
   shroom: [1.05, 0.95], lamp: [0.14, 3], torch: [0.12, 1.8], lighthouse: [3, 18], mast: [1.3, 17], pillar: [0.65, 3.6],
-  umbrella: [0.08, 2.4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
+  umbrella: [0.08, 4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
   grave: [0.3, 0.9], idol: [0.5, 1.3], well: [1.05, 0.9], dummy: [0.3, 1],
 };
 /** Long things are bumped into as boxes instead: middle x, z, bottom, then width, height and depth. */

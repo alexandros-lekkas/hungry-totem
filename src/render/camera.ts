@@ -142,6 +142,8 @@ function ceilings(): Solid[] {
     x: s.x + b.x * cos(s.turn) + b.z * sin(s.turn), z: s.z - b.x * sin(s.turn) + b.z * cos(s.turn), y0: s.y + b.y - b.hy, y1: s.y + b.y + b.hy,
     r: 0, hx: b.hx, hz: b.hz, sin: sin(s.turn + b.turn), cos: cos(s.turn + b.turn), bounce: 0,
   })));
+  // The cloth of the beach umbrellas (landmarks.ts).
+  for (const o of DECOR) if (o.kind === 'umbrella') boards.push({ x: o.x, z: o.z, y0: o.y + 3.5 * o.scale, y1: o.y + 4.4 * o.scale, r: 1.6 * o.scale, hx: 0, hz: 0, sin: 0, cos: 1, bounce: 0 });
   return boards;
 }
 
