@@ -289,8 +289,10 @@ export class Vaults {
     for (const p of world.players) p.paint = Math.max(0, (p.paint ?? 0) - dt);
     world.vaults?.forEach((v, i) => {
       if (shut(v) && LOCKS[i]) this.watch(v, i, dt);
-      if (!shut(v) || v.helps || !this.begun[i]) return;
       const l = LOCKS[i];
+      // The plates give no answer in the dark, so standing before them is trying as well.
+      if (l?.kind === 'slides' && !this.begun[i] && world.players.some((p) => isPerson(p) && p.status === 'up' && dist(p, l) < l.r && atWorks(p))) this.begun[i] = 1;
+      if (!shut(v) || v.helps || !this.begun[i]) return;
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
       if (this.tried[i] > (l.kind === 'slides' ? HELP_SLIDES : HELP)) v.helps = true;
     });
