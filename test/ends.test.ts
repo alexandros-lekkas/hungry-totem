@@ -38,6 +38,15 @@ describe('who wins', () => {
     for (const p of all) expect(didWin(p, all), `${p.id} ${p.role}`).toBe(p.role === 'survivor' ? p.status === 'escaped' : dark);
   });
 
+  /** With six, three have to get away, whether one of them sold the rest or not. So the number can be told. */
+  it.each([
+    ['K T- S+ S+ S- S-', true], ['K T-$ S+ S+ S+ S-', false], ['K S+ S+ S- S- S-', true], ['K S+ S+ S+ S- S-', false],
+    ['K T- S+ S+ S+ S- S-', false], ['K T- S+ S+ S- S- S-', true], ['K T- S+ S+ S+ S- S- S-', false],
+  ])('in a bigger room: %s', (roles, dark) => {
+    const all = players(roles);
+    expect(didWin(all[0], all)).toBe(dark);
+  });
+
   it('not a traitor who still owes the totem', () => {
     const all = players('K T+ S- S- S-');
     expect(all.map((p) => didWin(p, all))).toEqual([true, false, false, false, false]);

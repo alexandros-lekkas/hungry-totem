@@ -1,5 +1,5 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
-import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
+import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
 import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
@@ -1358,11 +1358,11 @@ export class SurvivorBrain implements Brain {
     // With everyone here it goes by itself.
     if (!ashore.length) return false;
     if (p.role === 'traitor') {
-      // Half of them left behind is all it wants.
+      // Too few of them aboard is all it wants.
       const crew = world.players.filter((q) => q.role === 'survivor');
       const aboard = crew.filter((q) => (q.status === 'up' || q.status === 'down') && dist(q, BOAT) < ABOARD).length;
       // Not at once: the others get their run for it.
-      return this.now > this.turn && world.sailing < 45 && aboard * 2 < crew.length;
+      return this.now > this.turn && world.sailing < 45 && aboard < needed(crew.length, world.players.length);
     }
     // It is coming down the pier, and some people think of themselves first.
     const t = this.threat;

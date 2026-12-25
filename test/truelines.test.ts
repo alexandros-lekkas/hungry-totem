@@ -1,12 +1,12 @@
 /** What a player reads is true when they read it. Each of these lines was false once. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { factOf } from '../src/show/titles';
-import { Game, IN_BOAT, TICK, type GameEvent, type Item } from '../src/sim/game';
+import { Game, IN_BOAT, TICK, type GameEvent, type Item, type Player } from '../src/sim/game';
 import { readFor } from '../src/sim/school/chapter';
 import { BOAT, HIDING_SPOTS, PLACES, nearestPlace } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Deal } from '../src/sim/weight';
-import { RIDDLE, Story } from '../src/story';
+import { CARD, RIDDLE, Story, cardFor, tooFew } from '../src/story';
 
 beforeAll(() => physicsReady);
 
@@ -56,6 +56,14 @@ describe('the bargain', () => {
     expect(asked(3, true)).toMatch(/stay|seat|boat/);
   });
 
+  it('gives the number where a room has one, on the card and at the end', () => {
+    expect(cardFor('survivor', 6)).toMatch(/Three of you/);
+    expect(cardFor('hermit', 6)).toMatch(/three escape/);
+    for (const who of ['survivor', 'traitor', 'clown'] as const) for (const room of [0, 3, 5, 7, 8]) expect(cardFor(who, room)).toBe(CARD[who]);
+    const end = (away: number, room: number) => tooFew({ players: Array.from({ length: room }, (_, id) => ({ id, role: id ? 'survivor' : 'killer', status: id && id <= away ? 'escaped' : 'ghost', seat: 0 })) as Player[] });
+    expect([end(0, 6), end(2, 6), end(3, 6), end(1, 5)]).toEqual(['', 'Three had to escape.', '', '']);
+  });
+
   it('says the traitor stays when half of them leave, as the rules do', () => {
     const { game, world, story, next } = match(true);
     const [t, ...rest] = [T, A, B].map((i) => world.players[i]);
@@ -70,6 +78,16 @@ describe('the bargain', () => {
     story.bargain(t, { ...story.before[T], role: 'traitor', deal: Deal.tell });
     expect(next(T)).toMatch(/half of them leave/);
     expect(next(T)).not.toMatch(/most of them/);
+    // With six the number is told instead.
+    const many = world.players.length;
+    while (world.players.length < 6) world.players.push({ ...world.players[A], id: world.players.length });
+    story.next.delete(T);
+    story.bargain(t, { ...story.before[T], role: 'traitor', deal: Deal.tell });
+    expect(next(T)).toMatch(/\{n\} of them leave/);
+    expect((story.next.get(T) as { words: { n: number } }).words.n).toBe(3);
+    world.players.length = many;
+    story.next.delete(T);
+    story.bargain(t, { ...story.before[T], role: 'traitor', deal: Deal.tell });
     // Told on a friend: nobody is down yet, and no hands were needed.
     expect(next(T)).not.toMatch(/One down|Nice hands/);
   });

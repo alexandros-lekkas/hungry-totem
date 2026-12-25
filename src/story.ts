@@ -11,7 +11,8 @@
 import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
 import { carriedBy } from './sim/current';
 import { seatsFor } from './sim/balloon';
-import { isPart, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
+import { crewAway, isPart, neededIn, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
+import { rowedOff } from './sim/twists';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
 import { nightOf, type Night } from './deck';
@@ -35,6 +36,18 @@ export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
   fisherman: 'You are the killer. Let nobody escape.',
   clown: 'You are the killer. Let nobody escape.',
   hermit: 'You are the killer. Let nobody escape.',
+};
+/** The same, with the number where a room has one of its own (`neededIn`). */
+export function cardFor(who: keyof typeof CARD, room: number): string {
+  const n = neededIn(room);
+  if (!n || who === 'traitor') return CARD[who];
+  return who === 'survivor' ? `Escape the island. ${big(count(n))} of you must make it.` : `You are the killer. If ${count(n)} escape, you lose.`;
+}
+/** Under the title at the end, when some got away and it was too few. */
+export const tooFew = (world: Pick<World, 'players' | 'twist'>): string => {
+  const n = neededIn(world.players.length);
+  const away = crewAway(world.players, rowedOff(world));
+  return n && away > 0 && away < n ? `${big(count(n))} had to escape.` : '';
 };
 
 const OPENING = [
@@ -117,7 +130,9 @@ const PAID = ['Good. If half of them leave, you stay here with me.', 'Now keep t
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
 const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];
 /** Said about the bargain, so never held back like small talk. */
-const BARGAIN: string[][] = [...Object.values(OFFER), ...Object.values(GRUDGE), SIGNED, STOPPED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
+/** The same where the number is told (`neededIn`). */
+const [STOPPED_N, PAID_N] = [STOPPED, PAID].map((pool) => pool.map((line) => line.replace('half of them', '{n} of them')));
+const BARGAIN: string[][] = [STOPPED_N, PAID_N, ...Object.values(OFFER), ...Object.values(GRUDGE), SIGNED, STOPPED, REFUSED, WANT_TELL, WANT_STEAL, PAID, CRY, CONFESSED];
 const WAKE: Record<KillerLook, string[]> = {
   fisherman: ['No fish again? Then bring me those.', 'Up. The tide brought people.', 'You owe me a dinner. There it goes, running.'],
   clown: ['Your audience is here. They think they can leave.', 'Curtain. And lock the doors this time.', 'Someone came to the show. Don\'t let them go early.'],
@@ -1396,7 +1411,8 @@ export class Story {
     // It says its piece only once, whatever becomes of whom it was about.
     if (isAsked(p.deal) && isAsked(old.deal)) return;
     if (isAsked(p.deal)) return this.say(p.id, p.deal === Deal.left ? OFFER.left : p.hp < 3 ? OFFER.hurt : OFFER.alone, 9, {}, 0, 3);
-    if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, p.deal === Deal.paid ? STOPPED : SIGNED, 9, {}, 0.2);
+    const n = neededIn(this.game.world.players.length) ?? 0;
+    if (p.role === 'traitor' && old.role !== 'traitor') this.say(p.id, p.deal === Deal.paid ? (n ? STOPPED_N : STOPPED) : SIGNED, 9, { n }, 0.2);
     else if (p.role !== 'traitor' && old.role === 'traitor') this.say(p.id, CONFESSED, 9, {}, 0.6);
     else if (isAsked(old.deal) && p.mark > 0 && p.hp >= old.hp && old.dealTime > 0.05) {
       const t = this.tales[p.id];
@@ -1404,7 +1420,7 @@ export class Story {
       if (this.game.weight.grudges.get(p.id)?.by === foeOf(old.deal) && old.deal >= EVEN) t.forgave = foeOf(old.deal);
       this.say(p.id, REFUSED, 8, {}, 0.2);
     }
-    else if (p.deal === Deal.paid) this.say(p.id, PAID, 8, {}, 1.5);
+    else if (p.deal === Deal.paid) this.say(p.id, n ? PAID_N : PAID, 8, { n }, 1.5);
     if (p.deal === Deal.tell || p.deal === Deal.steal) this.owes.set(p.id, this.game.world.time + 6);
   }
 

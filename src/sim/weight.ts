@@ -10,7 +10,7 @@ import { BOAT, dist, isBlocked, landHeight, type Vec2 } from './island';
 import { cos, sin } from './exact';
 import { Deal, EVEN, foeOf, isAsked } from './deal';
 import { angleBetween, reach } from './move';
-import { calledOff } from './game';
+import { calledOff, needed } from './game';
 
 /** What the totem has with one player. Only that player is told. */
 export { Deal, EVEN, foeOf, isAsked };
@@ -382,7 +382,7 @@ export class Weight {
   /** Everybody aboard has escaped. Now the totem takes what it is owed. */
   settle(): void {
     const crew = this.players.filter((q) => q.role === 'survivor');
-    const lost = crewAway(this.players) * 2 < crew.length;
+    const lost = crewAway(this.players) < needed(crew.length, this.players.length);
     for (const p of this.players) {
       if (p.role === 'traitor') {
         p.paid = this.paid(p);

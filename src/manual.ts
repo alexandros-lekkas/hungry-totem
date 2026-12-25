@@ -135,7 +135,7 @@ export class Manual {
     this.from = document.activeElement;
     if (this.touch) this.box.replaceChildren(thumbs(killer));
     else this.box.innerHTML = keyboard(killer);
-    this.box.insertAdjacentHTML('beforeend', `<button class="btn main" type="button">${go}</button>`);
+    this.box.insertAdjacentHTML('beforeend', `<p class="six">If half of the crew escapes, the killer loses. With six players: three.</p><button class="btn main" type="button">${go}</button>`);
     this.box.hidden = false;
     this.box.querySelector<HTMLElement>('.btn')!.focus({ preventScroll: true });
     let n = 0;

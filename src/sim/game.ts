@@ -2275,13 +2275,19 @@ export function crewAway(players: Player[], alone = -1): number {
   return away.some((q) => !q.seat) ? away.length : 0;
 }
 
+/** Rooms where everybody but the killer counts for this, the traitor too, so that the number is no secret: with six, three have to get away. */
+const COUNTED = [6];
+export const neededIn = (room: number): number | undefined => (COUNTED.includes(room) ? Math.ceil((room - 1) / 2) : undefined);
+/** So many of the crew have to get away, or the killer has won: half of them. */
+export const needed = (crew: number, room: number): number => neededIn(room) ?? crew / 2;
+
 /** Who won, worked out the same way in every browser. */
 export function didWin(p: Player, players: Player[], alone = -1): boolean {
   const survivors = players.filter((q) => q.role === 'survivor');
   const away = crewAway(players, alone);
   if (p.role === 'survivor') return p.status === 'escaped';
   // The totem keeps its word only to whoever kept theirs.
-  return away * 2 < survivors.length && (p.role === 'killer' || p.paid);
+  return away < needed(survivors.length, players.length) && (p.role === 'killer' || p.paid);
 }
 
 /** The hiding spot in reach, or -1. */

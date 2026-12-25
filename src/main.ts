@@ -303,11 +303,11 @@ async function play(next: Session): Promise<void> {
   controls.pitch = 0.05 - (mine.role === 'killer' ? 0 : wakesUp(next.world.out, mine));
   wasGhost = false;
   const watching = !!(next as { watching?: boolean }).watching;
-  hud.begin(mine, next.world.killerLook, watching || !!next.world.lesson);
+  hud.begin(mine, next.world.killerLook, watching || !!next.world.lesson, next.world.players.length);
   reactions.begin();
   interact.begin();
   hunter.begin(next.world, next.me);
-  waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson);
+  waiting.begin(mine.role, next.world.killerLook, watching, !!next.world.lesson, next.world.players.length);
   const reads = ready.begin(next as HostSession | GuestSession, params.has('test') && !params.has('pages'));
   // Yourself on the card, running. The same for a survivor and a traitor.
   if (reads && mine.role !== 'killer') waiting.alone(mine.look, true);
@@ -1005,7 +1005,7 @@ async function openRoom(code: string, made: boolean, picked?: { host?: string })
     },
     ahead: (isle, size) => void standBy(isle, size),
     raise(world, me) {
-      waiting.begin(world.players[me].role, world.killerLook, false, !!world.lesson);
+      waiting.begin(world.players[me].role, world.killerLook, false, !!world.lesson, world.players.length);
       duelScreens.card(world, me);
       return raiseFor(world.map, world.size, false);
     },

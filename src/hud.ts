@@ -10,7 +10,7 @@ import { mapSign } from './map-icons';
 import { seatsFor, wakesAt } from './sim/balloon';
 import { PLAIN, waysOut } from './waysout';
 import {
-  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, scaresFor,
+  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, neededIn, scaresFor,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
 } from './sim/game';
 import { type Deed } from './settings';
@@ -20,7 +20,7 @@ import { unarmed } from './sim/prowl';
 import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Taken } from './taken';
-import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
+import { cardFor, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
@@ -220,7 +220,7 @@ export class Hud {
   }
 
   /** `plain`: the tutorial, or somebody who only looks on. */
-  begin(me: Player, killer: string, plain = false): void {
+  begin(me: Player, killer: string, plain = false, room = 0): void {
     const who = whoIs(me.role, killer);
     this.fresh = !plain && firstTime(who) ? who : undefined;
     this.telling = false;
@@ -278,7 +278,7 @@ export class Hud {
     this.ending = undefined;
     const words = [
       titleOf(who),
-      CARD[me.role === 'killer' ? (killer as KillerLook) : me.role],
+      cardFor(me.role === 'killer' ? (killer as KillerLook) : me.role, room),
     ];
     const [title, text] = $('card').children as unknown as [HTMLElement, HTMLElement];
     title.textContent = words[0];
@@ -773,6 +773,9 @@ export class Hud {
       const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && !q.seat).sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
       html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
+      // Never how many are still missing: whoever counts for nothing would be found out.
+      const n = neededIn(world.players.length);
+      if (n) html += `<b class="yet">${n} must escape</b>`;
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(pic('heart'), p.bleed / BLEED_TIME, 'red');

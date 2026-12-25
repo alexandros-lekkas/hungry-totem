@@ -3,6 +3,7 @@
 #manual:not([hidden]) { display: grid; place-items: center; align-content: center; gap: calc(var(--key, 60px) * 0.45); }
 #manual b, #manual strong { font: 400 1em / 1 var(--ui-cut); white-space: nowrap; }
 #manual > .btn.main { --h: 76px; font-size: 32px; }
+#manual > .six { margin: 0; padding: 0 16px; font: 400 clamp(16px, 2.6vh, 24px) / 1.2 var(--ui-cut); text-align: center; text-wrap: balance; }
 body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #choices #which { width: calc(var(--w) * 0.64); }
 
@@ -64,9 +65,11 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 379px) { #manual .talk { top: var(--t); bottom: auto; right: calc(var(--r) + 166px); } }
 #manual .swipes { position: absolute; left: 60%; top: 34%; width: 62px; height: 62px; }
 #manual > .btn.main { position: relative; }
+.fingers #manual > .six { position: absolute; left: 50%; top: calc(max(16px, env(safe-area-inset-top)) + 72px); translate: -50% 0; width: min(340px, 44vw); font-size: 17px; }
 .fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
 @media (orientation: portrait) {
   .fingers #manual > .btn.main { left: 18px; translate: none; }
+  .fingers #manual > .six { top: 136px; width: calc(100vw - 32px); }
   #manual .swipes { left: 64%; top: 46%; }
 }
 

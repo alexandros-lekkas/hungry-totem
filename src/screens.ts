@@ -4,7 +4,7 @@ import type { Member } from './net/lobby';
 import type { KillerLook } from './sim/game';
 import { rowedOff } from './sim/twists';
 import { calledOff, didWin, type World } from './sim/game';
-import type { Ending } from './story';
+import { tooFew, type Ending } from './story';
 import { MAX_PLAYERS } from './sim/game';
 import { icon } from './ui';
 
@@ -252,6 +252,6 @@ export function showResults(world: World, me: number, seen: Spot[], story?: Endi
     return row;
   }));
   // One line in the whole ending: what became of you.
-  $('tale').textContent = off ? '' : story?.lines[mine.id] ?? '';
+  $('tale').textContent = off ? '' : [tooFew(world), story?.lines[mine.id]].filter(Boolean).join(' ');
   return off ? undefined : won;
 }

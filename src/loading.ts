@@ -7,7 +7,7 @@ import './who.css';
  */
 import type { Role } from './sim/game';
 import { FILMED, SHOWS, STILLS, filmOf } from './start/shows';
-import { CARD } from './story';
+import { CARD, cardFor } from './story';
 import { canRow, titleOf, whoIs } from './who';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -100,7 +100,8 @@ export class Loading {
   }
 
   /** `key`: the killer you play. What a friend beside you sees is the same for a survivor and a traitor; only the words differ, and one eye. */
-  begin(role: Role, key = '', watching = false, lesson = false): void {
+  begin(role: Role, key = '', watching = false, lesson = false, room = 0): void {
+    this.room = room;
     const { card } = this;
     this.real = !lesson && (this.lesson || (this.real && !!this.from));
     this.lesson = lesson;
@@ -124,6 +125,8 @@ export class Loading {
     card.hidden = false;
   }
   private art = '';
+  /** How many play, once that is known. */
+  private room = 0;
 
   /** Somebody else runs the match now, and had to guess who is who: this one is not who they were. */
   turn(role: Role, key = ''): void {
@@ -140,7 +143,7 @@ export class Loading {
     const known = !!CARD[who];
     if (this.lesson) [title.textContent, text.textContent] = ['Tutorial', 'Take all the time you like.'];
     // Whoever only looks on has words of their own (hud.ts).
-    else if (!watching) [title.textContent, text.textContent] = [titleOf(who), `${this.real ? 'Now for real. ' : ''}${known ? CARD[who] : CARD.clown}`];
+    else if (!watching) [title.textContent, text.textContent] = [titleOf(who), `${this.real ? 'Now for real. ' : ''}${cardFor(known ? who : 'clown', this.room)}`];
     title.style.setProperty('--n', String(title.textContent!.length));
     const row = known && !this.lesson && !watching ? canRow(who, document.body.classList.contains('fingers')) : '';
     if (row !== this.row) $('can').innerHTML = this.row = row;
