@@ -78,6 +78,8 @@ beforeEach(async () => {
     document: doc, location: { search: '', hash: '', origin: 'http://x', pathname: '/' }, history: { state: null, replaceState() {} },
     localStorage: box(), sessionStorage: box(), matchMedia: () => ({ matches: true, addEventListener() {} }), requestAnimationFrame: (f: () => void) => (f.name === 'draw' ? (((now as any).draw = f), 0) : setTimeout(f, 0)),
     addEventListener: (what: string, f: () => void) => void (heard[what] ??= []).push(f), innerWidth: 800, innerHeight: 400, Worker: class { terminate() {} }, window: globalThis,
+    // The page of the test before would go on ticking, and write over this one.
+    setInterval: () => 0,
   };
   for (const [name, value] of Object.entries(stubs)) vi.stubGlobal(name, value);
   localStorage.setItem('name', 'Ann');
