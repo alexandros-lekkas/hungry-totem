@@ -296,6 +296,13 @@ export class Post {
 
   resize(w: number, h: number): void {
     this.scene.setSize(w, h);
+    // Smoke may ask for the depth before the first picture of this size. The card would then keep it as large as it was, for good, and show nothing any more.
+    // So it goes with every new size. Three.js forgets to throw it away when the size changes twice before a picture.
+    const depth = this.scene.depthTexture!;
+    if (depth.image.width !== w || depth.image.height !== h) {
+      depth.dispose();
+      Object.assign(depth.image, { width: w, height: h });
+    }
     this.air.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.blooms.forEach((b, i) => b.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
   }
