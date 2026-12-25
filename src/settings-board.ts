@@ -49,7 +49,7 @@ export class SettingsBoard {
       this.steady(),
       this.slider('light', 'Brightness'),
     );
-    this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone());
+    this.main.append(this.slider('sounds', 'Sounds'), this.slider('music', 'Music'), this.slider('voices', 'Voices'), this.talk(), this.microphone(), this.toggle('My voice in clips', () => settings.clips === true, (on) => choose('clips', on)));
     // An iPhone needs its home screen for that, and gets the guide.
     if (whole.way === 'safari' || whole.way === 'chrome') {
       const row = make('div', 'set', '<span>Full screen</span>');

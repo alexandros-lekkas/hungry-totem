@@ -68,11 +68,22 @@ async function drained(what: Promise<void>, bits: Bit[]): Promise<void> {
 /** Until an encoder has caught up a little. Not every browser says when. */
 const less = (e: EventTarget) => new Promise<void>((done) => { e.addEventListener('dequeue', () => done(), { once: true }); setTimeout(done, 15); });
 
+/** The sound of a moment: ready for a file, and as it is, for whoever has more to put into it. */
+export interface Tune { heard: Heard; plain: AudioBuffer }
+/** Writes it down for a file. */
+export async function tuned(sound: AudioBuffer): Promise<Heard | undefined> {
+  const sides = [0, 1].map((n) => sound.getChannelData(n));
+  for (let how; (how = await writesSound()); ) {
+    try { return await written(sides, how, sound.length); } catch { speaks = speaks!.filter((c) => c !== how!.codec); }
+  }
+  return undefined;
+}
+
 /**
  * The sound of a scene `long` seconds long. `walk` goes through it once more without a picture: it calls `tick` for each step,
  * with a sound of the game that writes everything down for its time.
  */
-export async function listen(game: Sound, long: number, walk: (sound: Sound, tick: (at: number) => Promise<void>) => Promise<void>): Promise<Heard | undefined> {
+export async function listen(game: Sound, long: number, walk: (sound: Sound, tick: (at: number) => Promise<void>) => Promise<void>): Promise<Tune | undefined> {
   if (!(await writesSound())) return undefined;
   const all = Math.round((long + CARD) * RATE);
   const tape = new OfflineAudioContext(2, all, RATE);
@@ -84,15 +95,13 @@ export async function listen(game: Sound, long: number, walk: (sound: Sound, tic
     sound.saying = undefined;
     hand.now = at;
   });
-  const heard = await tape.startRendering();
-  const sides = [0, 1].map((n) => heard.getChannelData(n));
+  const plain = await tape.startRendering();
+  const sides = [0, 1].map((n) => plain.getChannelData(n));
   // It fades with the card.
   const fade = RATE * 0.5;
   for (const side of sides) for (let i = 0; i < fade; i++) side[all - 1 - i] *= i / fade;
-  for (let how; (how = await writesSound()); ) {
-    try { return await written(sides, how, all); } catch { speaks = speaks!.filter((c) => c !== how!.codec); }
-  }
-  return undefined;
+  const heard = await tuned(plain);
+  return heard && { heard, plain };
 }
 
 async function written([left, right]: Float32Array[], how: AudioEncoderConfig, long: number): Promise<Heard> {
@@ -170,6 +179,9 @@ export class Toll {
   }
 }
 
+/** Finished pictures. They become a file with a sound. */
+export type Cut = (heard?: Heard) => File;
+
 /** Takes the pictures of one moment. */
 export class Clip {
   readonly canvas = document.createElement('canvas');
@@ -214,8 +226,8 @@ export class Clip {
     }
   }
 
-  /** The scene is over: our card, and it is a file. `rest` lets the page draw in between. */
-  async end(long: number, card: (pen: CanvasRenderingContext2D, s: number) => void, heard: Heard | undefined, rest: () => Promise<void>): Promise<File> {
+  /** The scene is over: our card, and it is a file, with whichever sound. `rest` lets the page draw in between. */
+  async end(long: number, card: (pen: CanvasRenderingContext2D, s: number) => void, rest: () => Promise<void>): Promise<Cut> {
     try {
       if (this.wrong) throw this.wrong;
       const { width, height } = this.canvas;
@@ -237,7 +249,7 @@ export class Clip {
       if (!this.about?.description) throw new Error('nothing came out of the encoder');
       const film = { bits: this.bits, long: from + CARD, width, height, about: bytes(this.about.description), colours: this.about.colorSpace };
       last.width = 0;
-      return new File([mp4(film, heard)], 'hungry-totem.mp4', { type: 'video/mp4' });
+      return (heard) => new File([mp4(film, heard)], 'hungry-totem.mp4', { type: 'video/mp4' });
     } finally { this.drop(); }
   }
 

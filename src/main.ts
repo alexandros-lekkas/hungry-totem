@@ -123,6 +123,11 @@ const voice = new Voice({
   talkers: view.talkers,
 });
 
+reel.voices = (from, to) => voice.keep.spoken(from, to);
+reel.agrees = (seat) => voice.agrees(seat);
+// Somebody took their yes back: every film with a voice in it goes.
+voice.keep.follow(() => reel.reel?.forgetVoices());
+
 const aiming = new Aiming();
 const interact = new Interact(view, matchMedia('(hover: none) and (pointer: coarse)').matches, (what) => sound.sign(what));
 const hunter = new Hunter(view, matchMedia('(hover: none) and (pointer: coarse)').matches);

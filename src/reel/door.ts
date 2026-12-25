@@ -9,6 +9,10 @@ import { Tape } from './tape';
 export class Door {
   readonly tape = new Tape();
   reel?: Reel;
+  /** What friends said, for films. The voice chat gives it, of those who said yes. */
+  voices?: Reel['voices'];
+  /** Whether somebody said yes: their name may stand in a film too. */
+  agrees: (seat: number) => boolean = () => false;
   private turn = 0;
   private code?: Promise<typeof import('./reel') | undefined>;
   private knob = Object.assign(document.createElement('button'), { className: 'btn', id: 'replay', hidden: true });
@@ -30,7 +34,7 @@ export class Door {
   /** What plays a scene. */
   async projector(): Promise<Reel | undefined> {
     const code = await this.fetch();
-    return code && (this.reel ??= new code.Reel(this.view, this.sound, this.tape));
+    return code && (this.reel ??= Object.assign(new code.Reel(this.view, this.sound, this.tape), { voices: this.voices, may: (seat: number) => seat === this.tape.me || this.agrees(seat) }));
   }
 
   /** The match is over: see what there is to show. The last seconds are still being told. */
@@ -39,7 +43,7 @@ export class Door {
     this.knob.hidden = true;
     const [code] = await Promise.all([this.fetch(), new Promise((done) => setTimeout(done, wait))]);
     if (turn !== this.turn || !code) return;
-    this.reel ??= new code.Reel(this.view, this.sound, this.tape);
+    this.reel ??= Object.assign(new code.Reel(this.view, this.sound, this.tape), { voices: this.voices, may: (seat: number) => seat === this.tape.me || this.agrees(seat) });
     const some = await this.reel.find().catch((e) => void failed('best moments', e));
     if (turn === this.turn) this.knob.hidden = !some;
   }

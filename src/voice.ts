@@ -1,13 +1,17 @@
 /**
- * Proximity voice chat. Sound goes straight from browser to browser: no server, no recording.
+ * Proximity voice chat. Sound goes straight from browser to browser: no server. What a clip may keep of it, for one match and
+ * only of those who said yes, is in keep.ts.
  *
  * Whoever speaks decides who gets it. Nothing at all is sent to someone too far away to hear, and nothing
  * from the dead to the living, so a changed game cannot listen in. The listener checks the same rules again.
  */
+import { Keep } from './keep';
+import listener from './keep.worklet.js?url&no-inline';
 import { hide, onPress } from './still';
 import './voice.css';
 import type { Room } from 'trystero';
-import { capOf, follow, meant, settings } from './settings';
+import { capOf, choose, follow, meant, settings } from './settings';
+import { toLearn } from './nights';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
@@ -36,7 +40,7 @@ const LATE = 6;
 const RATE = 24000;
 
 /** Told to everyone in the room, so nobody sends to a person who is not listening. */
-export interface Says { on: boolean; muted: boolean }
+export interface Says { on: boolean; muted: boolean; /** Friends may keep my voice for their clips. Only `true` is a yes. */ clips?: boolean }
 type Body = Pick<Player, 'x' | 'y' | 'z' | 'status'>;
 type Place = Pick<World, 'phase'> & { lesson?: unknown } & { players: readonly Body[] };
 
@@ -165,6 +169,8 @@ interface Heard {
   on: boolean;
   /** When it was last to be heard. */
   heardAt: number;
+  /** Where it goes to be kept, while it may be. */
+  ear?: AudioWorkletNode;
 }
 
 /** As loud as a good microphone hears somebody who talks. */
@@ -226,6 +232,8 @@ export class Mouth {
 
 class Friend {
   says: Says = { on: false, muted: false };
+  /** They told us. Before that nothing is known, and it is a no. */
+  told = false;
   /** Silenced by me. They are not told. */
   silenced = false;
   name = '';
@@ -266,6 +274,8 @@ export interface Parts {
 
 const byId = (id: string) => document.getElementById(id);
 const saved = () => { try { return localStorage.getItem('voice') ?? ''; } catch { return ''; } };
+/** My own voice among the kept ones. No peer is called that. */
+const ME = 'me';
 /** Anybody may be called this, so silencing one of them says nothing about the next. */
 const NOBODY = 'Tourist';
 /** Those I silenced, by name: a page knows nobody any better. */
@@ -276,7 +286,14 @@ const quieted = (): string[] => {
   } catch { return []; }
 };
 
+/** Seconds of the match that are worth keeping: not the lesson, not the cards, and not the talk about it afterwards, when all hear all. */
+export const keeps = (world: (Place & { lesson?: unknown }) | undefined): boolean => !!world && world.phase === 'play' && !world.lesson;
+/** May this friend's voice be kept? */
+export const agreed = (f: { says: Says; known: boolean }): boolean => f.known && f.says.on && f.says.clips === true;
+
 export class Voice {
+  /** The voices of this match, for clips. */
+  readonly keep = new Keep();
   on = saved() !== '';
   muted = saved() === 'muted';
   /** Why there is no microphone. Listening still works. */
@@ -309,6 +326,10 @@ export class Voice {
   private drawn = '';
   private switches: HTMLButtonElement[] = [];
   private badge = Object.assign(document.createElement('button'), { id: 'mic', type: 'button', hidden: true });
+  /** The sign that voices are kept was pressed: from there one may change one's mind. */
+  private asked = false;
+  /** Asked once. Until there is an answer it is a no. */
+  private ask = Object.assign(document.createElement('div'), { id: 'askclips', hidden: true, innerHTML: '<p>May friends save and share clips with your voice?</p>' });
   private list = Object.assign(document.createElement('ul'), { id: 'voices', hidden: true });
   private signs = Object.assign(document.createElement('div'), { id: 'speaking' });
   private signOf = new Map<Friend, HTMLElement>();
@@ -324,6 +345,16 @@ export class Voice {
     byId('quit')?.before(this.list);
     byId('hud')?.append(this.signs);
     document.body.append(this.badge);
+    document.body.append(this.ask);
+    // Equally big, and none of them chosen beforehand.
+    for (const yes of [true, false]) this.ask.append(Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: yes ? 'Yes' : 'No', onclick: () => { this.asked = false; choose('clips', yes); this.show(); } }));
+    // The sign on the microphone is a button of its own: nobody mutes themselves or talks by it.
+    for (const type of ['pointerdown', 'pointerup', 'click'] as const) this.badge.addEventListener(type, (e) => {
+      if (!(e.target as Element).closest('.tape')) return;
+      e.stopImmediatePropagation();
+      // By touch the microphone makes no click (still.ts).
+      if (type === 'click' || (type === 'pointerup' && (e as PointerEvent).pointerType === 'touch')) { this.asked = !this.asked; this.show(); }
+    }, { capture: true });
     onPress(this.badge, () => { if (this.waking) return; if (!this.on) this.turn(true); else if (!this.mic) void this.take(); else if (!settings.push) this.mute(!this.muted); });
     // Phones have no key to hold down, so they hold the picture.
     this.badge.onpointerdown = (e) => { if (settings.push) { this.badge.setPointerCapture(e.pointerId); this.talk(true); } };
@@ -337,8 +368,13 @@ export class Voice {
     addEventListener('mousedown', (e) => this.key(e, true));
     addEventListener('mouseup', (e) => this.key(e, false));
     addEventListener('blur', () => this.talk(false));
-    let [mic, push] = [settings.mic, settings.push];
+    let [mic, push, clips] = [settings.mic, settings.push, settings.clips];
     follow(() => {
+      if (clips !== settings.clips) {
+        clips = settings.clips;
+        if (!clips) this.unkeep(ME);
+        this.tell();
+      }
       if (this.trim) this.trim.gain.value = settings.voices ** 1.7;
       if (push !== settings.push) { this.pressing = false; this.mute(false); }
       if (mic !== settings.mic && this.mic) void this.take();
@@ -382,7 +418,7 @@ export class Voice {
     this.save();
     if (on) void this.begin();
     else this.end();
-    this.tellAll();
+    this.tell();
     this.show();
   }
 
@@ -457,6 +493,8 @@ export class Voice {
     this.problem = '';
     void this.ctx?.close().catch(() => undefined);
     this.ctx = this.out = this.ears = undefined;
+    this.listens = undefined;
+    this.wipe();
     this.session('auto');
     this.dip(1);
     this.parts.talkers.clear();
@@ -523,12 +561,14 @@ export class Voice {
     mic.onended = null;
     mic.stop();
     this.stream?.removeTrack(mic);
+    this.deafen();
     this.tapped?.disconnect();
     this.tapped = this.tap = undefined;
   }
 
   private tapMic(): void {
     if (!this.ctx || !this.mic) return;
+    this.deafen();
     this.tapped?.disconnect();
     this.tap = new AnalyserNode(this.ctx, { fftSize: 1024 });
     this.tapped = new MediaStreamAudioSourceNode(this.ctx, { mediaStream: new MediaStream([this.mic]) });
@@ -551,6 +591,9 @@ export class Voice {
   private enter(room: Room | undefined): void {
     for (const stop of this.leaveRoom.splice(0)) stop();
     for (const f of [...this.friends.values()]) this.forget(f);
+    this.wipe();
+    this.saying = undefined;
+    this.asked = false;
     this.silencedNames.delete(NOBODY);
     this.self = '';
     this.tellAll = () => undefined;
@@ -566,16 +609,24 @@ export class Voice {
       if (!f) this.friends.set(id, (f = new Friend(id)));
       return f;
     };
-    this.tellAll = (peer) => {
-      const says: Says = { on: this.on, muted: this.muted || !this.mic };
-      void action.send(says as any, peer ? { target: peer } : undefined).catch(() => undefined);
-    };
+    const saying = (this.saying = async (peer?: string) => {
+      const says: Says = { on: this.on, muted: this.muted || !this.mic, ...(settings.clips === true && { clips: true }) };
+      await action.send(says as any, peer ? { target: peer } : undefined);
+    });
+    this.tellAll = (peer) => void saying(peer).catch(() => undefined);
     this.gathered = -Infinity;
     this.sawStart = false;
     this.leaveRoom = [
       action.onMessage((m: unknown, { peerId }: { peerId: string }) => {
         const says = (m && typeof m === 'object' ? m : {}) as Partial<Says>;
-        friend(peerId).says = { on: says.on === true, muted: says.muted === true };
+        const f = friend(peerId);
+        const was = agreed(f);
+        f.says = { on: says.on === true, muted: says.muted === true, clips: says.clips === true };
+        f.told = true;
+        // Taken back: what I have of it goes at once.
+        if (!f.says.on || !f.says.clips) this.unkeep(f);
+        // Their name may stand in a film even if I kept no word of theirs.
+        if (was && !agreed(f)) this.keep.tell();
       }) as () => void,
       room.onPeerJoin(({ peerId }) => { friend(peerId); this.tellAll(peerId); }, { replay: true }),
       room.onPeerLeave(({ peerId }) => { const f = this.friends.get(peerId); if (f) this.forget(f); }),
@@ -590,12 +641,16 @@ export class Voice {
   }
 
   private forget(f: Friend): void {
+    const was = agreed(f);
     if (f.silenced && f.name) this.silencedNames.add(f.name);
     // The connection may live on for a moment. My voice does not.
     if (f.sender) void f.sender.replaceTrack(null).catch(() => undefined);
     f.sending = false;
+    // Whoever is gone cannot say no any more.
+    this.unkeep(f);
     this.unhear(f);
     this.friends.delete(f.id);
+    if (was) this.keep.tell();
     this.signOf.get(f)?.remove();
     this.signOf.delete(f);
   }
@@ -699,6 +754,7 @@ export class Voice {
   private unhear(f: Friend): void {
     const h = f.heard;
     if (!h) return;
+    this.cut(h);
     f.heard = undefined;
     for (const n of [h.source, h.tap, h.tune, h.gain]) n.disconnect();
     h.seat.end();
@@ -732,6 +788,129 @@ export class Voice {
     if (Math.abs(pan - told.pan) > 0.004 || Math.abs(ahead - told.ahead) > 0.01) h.seat.to(-(told.pan = pan) / WIDE, (told.ahead = ahead), t, 0.05);
     if (Math.abs(tune - told.tune) > told.tune * 0.004) h.tune.frequency.setTargetAtTime((told.tune = tune), t, 0.06);
     told.at = now;
+  }
+
+  // --- Keeping, for clips ----------------------------------------------------------------------------------
+
+  private listens?: Promise<unknown>;
+  private ready = false;
+  private myEar?: AudioWorkletNode;
+  private myGain?: GainNode;
+  /** What to add to the clock of the sound to get the clock of the match. */
+  private ahead = NaN;
+  private kept?: { map: unknown; time: number };
+  /** How everybody was a moment ago. */
+  private stood: string[] = [];
+
+  /** True for me only after my own yes. A name stands on a film only over somebody who agrees. */
+  agrees(seat: number): boolean {
+    if (seat === this.seat) return settings.clips === true;
+    return [...this.friends.values()].some((f) => f.seat === seat && agreed(f));
+  }
+  private unkeep(whose: Friend | typeof ME): void {
+    if (whose === ME) this.deafen();
+    else this.cut(whose.heard);
+    this.keep.drop(whose === ME ? ME : whose.id);
+  }
+  /** Nobody listens there any more, and what is still on its way arrives nowhere. */
+  private cut(h: { ear?: AudioWorkletNode; gain?: GainNode } | undefined): void {
+    if (!h?.ear) return;
+    h.gain?.disconnect(h.ear);
+    h.ear.port.onmessage = null;
+    h.ear.port.close();
+    h.ear.disconnect();
+    h.ear = undefined;
+  }
+  private near(world: World, seat: number): boolean {
+    const [me, p] = [world.players[this.seat], world.players[seat]];
+    const how = hears(this.seat, seat, world);
+    return how === 'plain' || (how === 'placed' && apart(me, p) < FAR);
+  }
+  /** Everything goes, of everybody. */
+  private wipe(): void {
+    this.deafen();
+    for (const f of this.friends.values()) this.cut(f.heard);
+    this.keep.clear();
+    this.kept = undefined;
+    this.stood = [];
+    this.ahead = NaN;
+  }
+  private saying?: (peer?: string) => Promise<unknown>;
+  /** A no has to arrive, and voice off is one: whoever is not reached is told again. */
+  private tell(): void {
+    if (this.on && settings.clips) return this.tellAll();
+    const { saying } = this;
+    for (const id of this.friends.keys()) {
+      const again = () => {
+        if (saying && this.saying === saying && this.friends.has(id) && !(this.on && settings.clips)) void saying(id).catch(() => setTimeout(again, 500));
+      };
+      again();
+    }
+  }
+  /** My own microphone is not listened to for clips any more. */
+  private deafen(): void {
+    this.cut({ ear: this.myEar });
+    this.myGain?.disconnect();
+    this.myEar = this.myGain = undefined;
+  }
+  /** One voice by itself. `may` is asked again for every piece that arrives: it was on its way when things changed. */
+  private listen(peer: string, from: AudioNode, may: () => boolean, seat: () => number, pan: () => number): AudioWorkletNode {
+    const ctx = this.ctx!;
+    const ear = new AudioWorkletNode(ctx, 'listen', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+    ear.port.onmessage = ({ data }: MessageEvent<{ at: number; wave: Int16Array }>) => {
+      if (may() && ctx === this.ctx && Number.isFinite(this.ahead)) this.keep.put(peer, seat(), data.at + this.ahead, pan(), data.wave);
+    };
+    from.connect(ear);
+    // It gives out nothing but silence. Some browsers run only what leads to the speakers.
+    ear.connect(ctx.destination);
+    return ear;
+  }
+  private keeping(world: World | undefined): void {
+    const { keep, ctx } = this;
+    // Another match, or none: nothing of the last one stays.
+    if (this.kept && (!world || world.map !== this.kept.map || early(world) || world.time < this.kept.time - 10)) this.wipe();
+    if (!world || early(world)) return;
+    this.kept = { map: world.map, time: world.time };
+    keep.open = world.phase === 'over';
+    const on = this.on && keeps(world) && !!ctx;
+    const mine = on && settings.clips === true && !!this.mic && !this.shut;
+    const some = mine || (on && [...this.friends.values()].some(agreed));
+    if (some && !this.listens) {
+      this.ready = false;
+      // Without it there are no voices in clips, and nothing else is missing.
+      this.listens = ctx!.audioWorklet?.addModule(listener).then(() => { if (this.ctx === ctx) this.ready = true; }, () => undefined);
+    }
+    if (on) {
+      // Somebody falls where I can hear it: what was said on the way there is the story.
+      const me = world.players[this.seat];
+      world.players.forEach((p, i) => {
+        if (me && p.status === 'down' && this.stood[i] === 'up' && apart(me, p) < FAR) keep.mark(world.time, 1 / (4 + apart(me, p)));
+        this.stood[i] = p.status;
+      });
+      keep.tick(world.time);
+      keep.rate = ctx!.sampleRate / 2;
+      const ahead = world.time - ctx!.currentTime;
+      this.ahead = Math.abs(ahead - this.ahead) < 0.3 ? this.ahead + (ahead - this.ahead) * 0.05 : ahead;
+    }
+    const able = this.ready && !!ctx;
+    if (able && mine && !this.myEar && this.tapped) {
+      this.myGain = new GainNode(ctx, { gain: PLAIN });
+      this.tapped.connect(this.myGain);
+      this.myEar = this.listen(ME, this.myGain, () => settings.clips === true && !this.shut && keeps(this.parts.around().session?.world), () => this.seat, () => 0);
+    } else if (!mine && this.myEar) this.deafen();
+    if (this.myGain) this.myGain.gain.value = PLAIN * this.mouth.leveller.gain;
+    for (const f of this.friends.values()) {
+      const h = f.heard;
+      // Back under a new name, with a no: what is left of the old one goes too.
+      if (f.known && f.told && f.seat >= 0 && !agreed(f)) keep.drop(f.id, f.seat);
+      // They said no, and may be in the microphone of somebody who said yes. Whom I silenced I do not listen to: near me they count as talking.
+      if (on && f.known && f.says.on && !agreed(f) && (f.silenced ? !f.says.muted && this.near(world, f.seat) : f.mouth.talking && !!h && h.loud > 0)) keep.hush(world.time);
+      if (!h) continue;
+      const may = able && on && agreed(f) && !f.silenced && h.on;
+      // Behind the loudness: distance, walls and the peace I want from somebody are all in it.
+      if (may && !h.ear) h.ear = this.listen(f.id, h.gain, () => this.friends.get(f.id) === f && agreed(f) && !f.silenced && keeps(this.parts.around().session?.world), () => f.seat, () => h.told.pan);
+      else if (!may && h.ear) this.cut(h);
+    }
   }
 
   // --- All the time -----------------------------------------------------------------------------------
@@ -771,6 +950,7 @@ export class Voice {
       }
     }
     const company = this.on && [...this.friends.values()].some((f) => f.known && f.says.on && !f.silenced);
+    this.keeping(session?.world);
     this.dip(aside(loudest, company));
     this.sign(playing ? session : undefined);
     this.stayOut(talkers.size > 0, now);
@@ -847,7 +1027,14 @@ export class Voice {
     const others = [...this.friends.values()].some((f) => f.known && f.says.on);
     // With voice off it shows while a match gathers, and whenever a friend could be heard.
     const offered = this.on || others || (!!session && this.friends.size > 0 && (early(session.world) || this.distance(performance.now()) < 1));
-    const key = [state, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered].join();
+    const people = [...this.friends.values()].filter((f) => f.known);
+    // Everybody sees when anybody's voice may be kept, whatever they themselves answered.
+    const tape = !!session && !early(session.world) && ((this.on && settings.clips === true && people.some((f) => f.says.on)) || people.some(agreed));
+    // Not in the middle of a match and not in somebody's first one, but in the room, at a pause or after the end.
+    const busy = document.body.classList;
+    const quiet = !session || byId('pause')?.hidden === false || (session.world.phase === 'over' && !busy.contains('showing') && !busy.contains('reeling'));
+    this.ask.hidden = !(this.asked && tape) && !(quiet && this.on && !!this.mic && settings.clips === undefined && others && toLearn() === 0);
+    const key = [state, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered, tape].join();
     if (key === this.drawn) return;
     this.drawn = key;
     const label = { off: 'Voice off', mic: 'Voice on', ask: waits ? 'Touch to talk' : 'Allow the microphone', no: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
@@ -869,7 +1056,9 @@ export class Voice {
     this.badge.className = state === 'off' ? 'muted off' : state === 'no' ? 'muted deaf' : waits ? 'waits' : state === 'ask' ? 'asks' : settings.push ? (this.shut ? 'waits' : '') : this.muted ? 'muted' : '';
     this.badge.disabled = state === 'ask' && !waits;
     this.badge.innerHTML = `${state !== 'mic' ? picture : this.muted ? ICON.off : ICON.mic}<u>${act('noise')}</u><kbd>${capOf('KeyT', () => 'Mouse')}</kbd>`;
-    this.badge.setAttribute('aria-label', state !== 'mic' ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute');
+    if (tape) this.badge.append(Object.assign(document.createElement('i'), { className: 'tape', innerHTML: '<b></b><b></b>' }));
+    this.badge.title = tape ? 'Voices are kept for clips' : '';
+    this.badge.setAttribute('aria-label', (state !== 'mic' ? label : settings.push ? 'Talk' : this.muted ? 'Unmute' : 'Mute') + (tape ? '. Voices are kept for clips' : ''));
   }
 
   /** The little microphones on faces, in the waiting room and on the pause screen. */

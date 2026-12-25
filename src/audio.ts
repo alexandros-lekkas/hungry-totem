@@ -262,10 +262,22 @@ export class Sound {
     return this.ctx && { state: this.muted ? 'muted' : this.ctx.state, gaps: stats?.underrunEvents, lost: stats && Math.round(stats.underrunDuration * 1000) };
   }
 
+  /** The way to the speakers for what friends said in the best moments. None while nothing can be heard. */
+  speakers(): { ctx: BaseAudioContext; out: AudioNode } | undefined {
+    return this.ctx && this.mix?.live && !this.muted ? { ctx: this.ctx, out: this.mix.beside } : undefined;
+  }
+  /** Steps back while somebody speaks in the film. */
+  aside(to: number): void {
+    if (to === this.film) return;
+    this.film = to;
+    this.under(Math.min(this.low, to));
+  }
+  private film = 1;
+
   /** Voice chat: steps back while a friend speaks. 1 is normal. */
   dip(to: number): void {
     this.low = to;
-    this.under(to);
+    this.under(Math.min(to, this.film));
     // Somebody is speaking, not only there.
     if (this.score) this.score.talk = to < 0.8;
   }

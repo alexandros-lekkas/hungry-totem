@@ -188,6 +188,11 @@ export class Mixer {
     return { stream: out.stream, end: () => this.whole.disconnect(out) };
   }
 
+  /** Beside the game, as loud as the game may be: friends' voices in the film of the best moments. */
+  get beside(): AudioNode {
+    return this.volume;
+  }
+
   get now(): number {
     return this.hand?.now ?? this.ctx.currentTime;
   }

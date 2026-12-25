@@ -26,13 +26,15 @@ export interface Settings {
   push: boolean;
   /** Which microphone. Nothing is the system's own. */
   mic: string;
+  /** Friends may have this voice in their clips. Undecided is a no. */
+  clips?: boolean;
   /** From -1 to 1. */
   light: number;
   /** Keys that were moved: which one does the work of which. */
   keys: Record<string, string>;
 }
 
-const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, back: [1, 1], voices: 1, push: false, mic: '', light: 0, keys: {} };
+const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, back: [1, 1], voices: 1, push: false, mic: '', clips: undefined, light: 0, keys: {} };
 
 const within = (low: number, high: number) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : undefined);
 const yes = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
@@ -40,6 +42,7 @@ export const RANGE = { look: [0.2, 3], finger: [0.3, 2.5], fov: [60, 85], light:
 const CHECK: { [K in keyof Settings]-?: (v: unknown) => Settings[K] | undefined } = {
   look: within(...RANGE.look), finger: within(...RANGE.finger), flip: yes, fov: within(...RANGE.fov), first: yes, sway: yes, faces: yes,
   sounds: within(...RANGE.sounds), music: within(...RANGE.music), back: (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => within(0, 1)(n) === n) && v.some((n) => n > 0) ? v : undefined), voices: within(...RANGE.voices), push: yes,
+  clips: yes,
   mic: (v) => (typeof v === 'string' && v.length < 300 ? v : undefined), light: within(...RANGE.light),
   keys: (v) => sound(v),
 };

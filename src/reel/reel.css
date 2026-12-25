@@ -15,3 +15,7 @@
 body.reeling :is(#end, #hud, #menu, #card) { visibility: hidden; }
 /* Clear of both edges on a narrow phone. */
 @media (max-width: 430px) { #reel > .row { zoom: 0.88; } }
+/* Friends' voices: going along, waiting to be heard once, or crossed out. */
+#reel .btn[data-how] { position: relative; }
+#reel .btn[data-how=wait] .ui-icon { opacity: 0.4; }
+#reel .btn[data-how=off]::after { content: ''; position: absolute; left: 18%; right: 18%; top: calc(50% - 3px); height: 6px; border-radius: 3px; background: var(--ui-blood, #dc5444); box-shadow: 0 0 0 2.5px var(--ui-edge, #24161a); rotate: 45deg; }

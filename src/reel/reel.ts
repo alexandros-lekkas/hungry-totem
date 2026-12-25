@@ -16,6 +16,7 @@ import { note } from '../note';
 import { ADDRESS, endCard, nameSign, signsReady, stamp } from './signs';
 import { give, phone, still } from './share';
 import { failed } from './spared';
+import { Talk, type Spoken } from './talk';
 import type { Tape } from './tape';
 import './reel.css';
 
@@ -24,8 +25,8 @@ const LAST_CARD = 1.6;
 export interface Clips {
   /** This moment is on the screen now: it is the one they may want first. */
   want(piece: Piece): void;
-  ready(piece: Piece): File | undefined;
-  soon(piece: Piece): Promise<File | undefined>;
+  ready(piece: Piece, voices?: boolean): File | undefined;
+  soon(piece: Piece, voices?: boolean): Promise<File | undefined>;
   /** Its pictures are all there: only the file has to be written. */
   coming(piece: Piece): boolean;
   /** It is played once more for its film. False where this browser makes none. */
@@ -69,6 +70,8 @@ export class Reel {
   private skip = button('close', 'Close');
   private whose = button('body', 'Only you', 'You');
   private share = button('share', 'Send', 'Send');
+  /** Friends' voices: on or off, here and in the file. */
+  private mouths = button('mic', 'Voices');
   /** One mark for each moment. */
   private bar = Object.assign(document.createElement('div'), { className: 'marks' });
   private lens = new THREE.PerspectiveCamera();
@@ -83,6 +86,10 @@ export class Reel {
   private kind: Whose = 'all';
   private turn = 0;
   private clips?: Quiet;
+  private forgot = 0;
+  /** What friends said between two moments of the match, of those who said yes (src/keep.ts). */
+  voices?: (from: number, to: number) => Spoken[];
+  private talk?: Talk<Piece>;
   /** Whose name may stand in a file that can be sent away: your own, and those of the computer players. */
   may: (seat: number) => boolean = (seat) => seat === this.tape.me;
   /** Who was a computer player from the first to the last moment: a friend whose line broke is not one, though the computer walks for them. */
@@ -97,13 +104,15 @@ export class Reel {
 
   constructor(private view: View, private sound: Sound, private tape: Tape) {
     const row = Object.assign(document.createElement('div'), { className: 'row' });
-    row.append(this.whose, this.share);
+    row.append(this.whose, this.share, this.mouths);
+    this.talk = new Talk((from, to) => this.voices?.(from, to) ?? [], () => sound.speakers(), (to) => sound.aside(to));
     this.box.append(this.sheet, this.skip, row, this.bar);
     document.body.append(this.box);
     this.clips = new Quiet({
       screen: view.element,
       sound,
       roles: () => this.roles,
+      said: (piece) => this.talk!.of(piece),
       slices: () => this.slices(),
       at: () => this.u,
       hold: (piece) => {
@@ -122,6 +131,7 @@ export class Reel {
     this.skip.onclick = () => this.close();
     this.whose.onclick = () => void this.play(this.kind === 'all' ? 'mine' : 'all');
     this.share.onclick = () => void this.give().catch((e) => failed('sharing a moment', e));
+    this.mouths.onclick = () => this.quiet();
     this.sheet.onclick = () => this.onward();
     addEventListener('keydown', (e) => { if (this.playing && e.key === 'Escape') this.close(); else if (this.playing && e.key === 'ArrowRight') this.onward(); });
     addEventListener('resize', () => { if (this.playing && !this.filming) this.fit(); });
@@ -162,6 +172,7 @@ export class Reel {
   /** The next match begins, or everybody goes home: nothing of the old film stays, and whatever is still being cut stops. */
   forget(): void {
     this.close();
+    this.talk?.forget();
     this.clips?.stop();
     this.files.clear();
     this.life++;
@@ -207,6 +218,7 @@ export class Reel {
     if (!this.playing) return;
     this.held = this.filming = this.late = false;
     this.playing = false;
+    this.talk?.pause();
     // Before the camera is given back, or a film that is still being drawn takes it again.
     this.clips?.leave();
     this.pieces = [];
@@ -234,6 +246,7 @@ export class Reel {
     this.at++;
     this.u = 0;
     this.open(piece);
+    this.talk?.begin(piece);
     this.say();
     this.clips?.want(piece);
     return true;
@@ -313,10 +326,12 @@ export class Reel {
     const old = piece.time(this.u);
     if (this.rests) {
       // It stands still until the file is on its way.
+      this.talk?.pause();
     } else if (this.card < 0) {
       // Slower rather than with too few pictures.
       this.u += this.saving ? Math.min(dt, 1 / 14) : dt;
       if (this.u >= piece.long) {
+        this.talk?.over(piece);
         this.clips?.over(piece);
         if (this.saving) {
           this.u = piece.long;
@@ -332,6 +347,8 @@ export class Reel {
     const look = this.picture(piece, t, passed, dt, now);
     this.paint(piece, t, look);
     if (!over) this.clips?.seen(piece, this.u, look);
+    if (this.card < 0 && !this.rests) this.talk?.at(piece, this.u);
+    this.tell();
     if (this.card > LAST_CARD) this.finish();
     return true;
   }
@@ -410,10 +427,47 @@ export class Reel {
   /** Somebody is sending this moment, or it waits for the touch that sends it: it does not run away under their thumb. */
   private get rests(): boolean { return !this.saving && (this.held || this.files.has(this.pieces[this.at])); }
 
+  /** Voices go along with this moment. Only what was heard here to its end, and what the button shows. */
+  private get loud(): boolean {
+    const piece = this.pieces[this.at];
+    return !!piece && !!this.talk && !this.talk.off && this.talk.heard(piece) && !!this.clips?.speaks(piece);
+  }
+  /** The microphone beside Share: crossed out, waiting to be heard once, or going along. */
+  private tell(): void {
+    const { talk, mouths } = this;
+    if (!talk) return;
+    const piece = this.pieces[this.at];
+    const how = !piece || !talk.of(piece).length ? '' : talk.off ? 'off' : this.loud ? 'on' : 'wait';
+    if (mouths.dataset.how === how) return;
+    mouths.dataset.how = how;
+    mouths.hidden = !how;
+    mouths.ariaLabel = mouths.title = how === 'off' ? 'Without voices' : how === 'on' ? 'With voices' : 'Voices go along once you have heard them';
+  }
+  /** One touch, and nobody is heard any more, or they are again. */
+  private quiet(): void {
+    const { talk } = this;
+    if (!talk || this.held) return;
+    talk.off = !talk.off;
+    if (talk.off) talk.pause();
+    // One that waits to be sent was made for what the button showed before.
+    if (this.files.delete(this.pieces[this.at])) this.say();
+    this.tell();
+  }
+  /** Somebody took their yes back, or left: whatever has a voice or a name of a friend in it goes, and is asked for anew. */
+  forgetVoices(): void {
+    this.forgot++;
+    this.talk?.forget();
+    this.clips?.anew();
+    this.files.clear();
+    if (this.playing) this.say();
+  }
+
   private say(): void {
     const { share, held } = this;
     const waits = this.files.has(this.pieces[this.at]);
     share.disabled = this.whose.disabled = held;
+    if (this.mouths) this.mouths.disabled = held;
+    this.tell();
     const word = this.late ? 'Saving clip' : phone() ? 'Send' : 'Save';
     share.innerHTML = (this.late ? '<i class="ring"></i>' : icon(waits ? 'done' : 'share')) + word;
     share.setAttribute('aria-label', word);
@@ -429,23 +483,33 @@ export class Reel {
     const { turn } = this;
     const piece = this.pieces[this.at];
     if (!piece || this.held) return;
+    // What the button shows at the touch is what is sent.
+    const { loud } = this;
     this.held = true;
+    this.talk?.pause();
     this.say();
     const waited = this.files.has(piece);
     const { u, card } = this;
     let sent = false;
     const from = performance.now();
-    const ready = this.files.has(piece) || !!this.clips?.ready(piece);
+    const ready = this.files.has(piece) || !!this.clips?.ready(piece, loud);
     try {
-      const film = this.files.get(piece) ?? this.clips?.ready(piece) ?? (await Promise.race([this.clips?.soon(piece), new Promise<undefined>((done) => setTimeout(done, this.clips ? PATIENCE : 0))]));
+      const film = this.files.get(piece) ?? this.clips?.ready(piece, loud) ?? (await Promise.race([this.clips?.soon(piece, loud), new Promise<undefined>((done) => setTimeout(done, this.clips ? PATIENCE : 0))]));
       if (turn !== this.turn) return;
       // Whatever was drawn for a film that came too late, they go on from where they were.
-      const later = film ?? (await this.again(piece));
+      const later = film ?? (await this.again(piece, loud));
       if (turn !== this.turn) return;
       if (later === 'left') return void (sent = true);
       if (!later) [this.u, this.card] = [u, card];
-      const file = later ?? (await this.photo(piece));
-      if (turn !== this.turn || !file) return;
+      let file: File | undefined = later;
+      while (!file) {
+        const was = this.forgot;
+        const photo = await this.photo(piece);
+        if (turn !== this.turn || !photo) return;
+        // Somebody took their yes back while it was packed: once more, without their name.
+        if (was === this.forgot) file = photo;
+      }
+      const { forgot } = this;
       // How it went on this device, for the log. Nothing of what is in it.
       const { why, ...told } = this.clips?.told ?? {};
       const gave = file.type.startsWith('video') ? 'film' : 'picture';
@@ -454,7 +518,7 @@ export class Reel {
       if (what === 'again') note('clip', { again: true });
       // The window stood open until the next match had begun: that one keeps nothing of this.
       if (turn !== this.turn) return;
-      if (what === 'again') {
+      if (what === 'again' && forgot === this.forgot) {
         this.files.set(piece, file);
         this.stay(piece);
       } else this.files.delete(piece);
@@ -480,7 +544,7 @@ export class Reel {
     saving?.(whole);
   }
   /** Plays it once more for its film, with a sign that says so. Nothing where the browser makes none, 'left' when they went on meanwhile. */
-  private async again(piece: Piece): Promise<File | 'left' | undefined> {
+  private async again(piece: Piece, loud: boolean): Promise<File | 'left' | undefined> {
     const { clips, turn } = this;
     if (!clips || (!clips.coming(piece) && !clips.afresh(piece))) return undefined;
     this.late = true;
@@ -499,7 +563,7 @@ export class Reel {
       }
       if (!clips.coming(piece)) return undefined;
     }
-    return clips.soon(piece);
+    return clips.soon(piece, loud);
   }
 
   /** The best instant of a moment: just after the blow, when everybody flies. */

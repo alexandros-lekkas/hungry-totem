@@ -6,17 +6,21 @@ import type { Sound } from '../audio';
 import type { Role } from '../sim/game';
 import { quality } from '../render/quality';
 import { breathe } from '../render/warm';
-import { CARD, Clip, Toll, listen, sized, way } from './clip';
+import { CARD, Clip, Toll, listen, sized, tuned, way, type Cut, type Tune } from './clip';
+import type { Heard } from './mp4';
 import { Piece, type Look } from './cut';
 import type { Clips } from './reel';
 import { endCard } from './signs';
 import { failed } from './spared';
+import { mixed, type Place } from './talk';
 
 /** What it needs of the screen. */
 export interface Stage {
   screen: HTMLCanvasElement;
   sound: Sound;
   roles(): Role[];
+  /** What friends say in it. */
+  said?(piece: Piece): Place[];
   /** Work in small pieces, and none of it once the match is forgotten. */
   slices(): () => Promise<void>;
   /** The picture stays as it is, whatever is drawn behind it. */
@@ -44,9 +48,12 @@ const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done
 export class Quiet implements Clips {
   /** The rest of a moment is being drawn: the screen stands still. */
   busy = false;
-  private heard = new Map<Piece, ReturnType<typeof listen>>();
-  private files = new Map<Piece, Promise<File | undefined>>();
-  private done = new Map<Piece, File>();
+  private heard = new Map<Piece, Promise<Tune | undefined>>();
+  /** The same with voices. */
+  private loud = new Map<Piece, Promise<Heard | undefined>>();
+  private loudly = new Map<Piece, Heard>();
+  private files = new Map<Piece, Promise<Cut | undefined>>();
+  private done = new Map<Piece, Cut>();
   /** The one that is being taken, and those that only need their end. */
   private clip?: { of: Piece; clip: Clip; away: number };
   private ending = new Map<Piece, Clip>();
@@ -87,15 +94,24 @@ export class Quiet implements Clips {
     if (this.clip && this.clip.of !== piece) this.drop();
     this.shape();
     void this.sound(piece);
+    void this.speech(piece);
   }
-  ready(piece: Piece): File | undefined {
-    return this.done.get(piece);
+  /** With `voices`, if they are there: a file says no more than the button did (reel.ts). */
+  ready(piece: Piece, voices = false): File | undefined {
+    return this.done.get(piece)?.(voices ? this.loudly.get(piece) : undefined);
   }
-  async soon(piece: Piece): Promise<File | undefined> {
+  /** A film of it with voices could be given now, or after it was played once more for that, as on a slow machine. */
+  speaks(piece: Piece): boolean {
+    return this.loudly.has(piece) && (this.done.has(piece) || !!this.how?.way);
+  }
+  async soon(piece: Piece, voices = false): Promise<File | undefined> {
     if (!this.files.has(piece)) await this.rest(piece);
     const ending = this.ending.get(piece);
     if (ending) ending.hurry = true;
-    return this.files.get(piece);
+    const file = this.files.get(piece);
+    const cut = await file;
+    // Meanwhile somebody took their yes back, and with it whatever has their name or their voice in it.
+    return this.files.get(piece) === file ? cut?.(voices ? this.loudly.get(piece) : undefined) : undefined;
   }
   /** Its pictures are all there: only the file has to be written. */
   coming(piece: Piece): boolean { return this.files.has(piece); }
@@ -114,12 +130,18 @@ export class Quiet implements Clips {
     this.forced = undefined;
     this.drop();
   }
+  /** Somebody took their yes back: every file goes, for their name may stand in it, and so does every sound with a voice. */
+  anew(): void {
+    this.drop();
+    for (const clip of this.ending.values()) clip.drop();
+    for (const all of [this.ending, this.files, this.done, this.loud, this.loudly]) all.clear();
+  }
   /** The match is forgotten. */
   stop(): void {
     this.leave();
     this.match++;
-    for (const clip of this.ending.values()) clip.drop();
-    for (const all of [this.ending, this.heard, this.files, this.done]) all.clear();
+    this.anew();
+    this.heard.clear();
     this.toll = new Toll();
     this.bad = 0;
     this.how = undefined;
@@ -167,7 +189,10 @@ export class Quiet implements Clips {
     if (clip.taken < piece.long * 9) return this.drop();
     this.clip = undefined;
     this.ending.set(piece, clip);
-    const file = this.sound(piece).then((heard) => clip.end(piece.long, endCard, heard, frame)).then((f) => {
+    const file = this.sound(piece).then(async (tune) => {
+      const cut = await clip.end(piece.long, endCard, frame);
+      return (heard = tune?.heard) => cut(heard);
+    }).then((f) => {
       if (this.files.get(piece) === file) this.done.set(piece, f);
       return f;
     }).catch((e) => {
@@ -257,7 +282,19 @@ export class Quiet implements Clips {
     return undefined;
   }
 
-  private sound(piece: Piece): ReturnType<typeof listen> {
+  /** Its sound with the voices in it. */
+  private speech(piece: Piece): Promise<Heard | undefined> {
+    let loud = this.loud.get(piece);
+    if (!loud) {
+      const said = this.stage.said?.(piece) ?? [];
+      if (!said.length) return Promise.resolve(undefined);
+      loud = this.sound(piece).then(async (tune) => tune && tuned(await mixed(tune.plain, said))).catch((e) => void failed('the voices of a moment', e));
+      this.loud.set(piece, loud);
+      void loud.then((h) => { if (h && this.loud.get(piece) === loud) this.loudly.set(piece, h); });
+    }
+    return loud;
+  }
+  private sound(piece: Piece): Promise<Tune | undefined> {
     let heard = this.heard.get(piece);
     if (!heard) {
       const pause = this.stage.slices();
@@ -272,7 +309,7 @@ export class Quiet implements Clips {
           await pause();
         }
       }).catch((e) => void failed('the sound of a moment', e));
-      void heard.then((h) => { this.sounds = h?.codec ?? 'none'; });
+      void heard.then((h) => { this.sounds = h?.heard.codec ?? 'none'; });
       this.heard.set(piece, heard);
     }
     return heard;
