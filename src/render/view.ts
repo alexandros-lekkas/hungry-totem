@@ -430,6 +430,8 @@ export class View {
     if (!(await this.buildLand())) return;
     told(0.45);
     this.worn.note(this.scene);
+    // First: whoever is being swallowed belongs to the match that goes.
+    this.gulp.clear();
     for (const p of this.people) p.dispose();
     if (this.night) this.match.add(this.night.root);
     empty(this.match);

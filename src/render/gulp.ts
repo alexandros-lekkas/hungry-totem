@@ -80,7 +80,10 @@ export class Gulp {
     if (this.eyes.visible) person.root.getObjectByName('eyes')?.getWorldPosition(this.eyes.position);
   }
 
+  /** Also when a match is left in the middle of it: he goes back to the others, or he would stand on the next island. */
   clear(): void {
+    if (this.root.children.length) this.home?.add(...this.root.children);
+    this.throat.removeFromParent();
     this.eyes.visible = false;
     this.eyes.material.opacity = 0;
     this.t = -1;
@@ -93,9 +96,10 @@ export class Gulp {
   play(p: Player, person: Person, dt: number, time: number): boolean {
     if (p.role !== 'killer') return false;
     if (this.t < 0 || !this.mouth || person.first) {
-      if (this.home && person.root.parent === this.root) {
-        this.home.add(person.root);
+      if (this.home) {
+        if (person.root.parent === this.root) this.home.add(person.root);
         person.moved(p);
+        this.home = null;
       }
       return false;
     }
