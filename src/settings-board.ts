@@ -4,7 +4,7 @@ import { nudge } from './padmenu';
 import { busy } from './net/newpage';
 import { LEVEL, PHONE, quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, SECOND, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
-import { deeper, icon, range } from './ui';
+import { beside, deeper, icon, range } from './ui';
 import { wardrobe } from './wardrobe';
 import type { Whole } from './whole';
 import raft from './ui/raft.webp';
@@ -76,7 +76,7 @@ export class SettingsBoard {
     deeper(this.box);
     for (const w of this.wood) void w.decode().catch(() => undefined);
     for (const b of this.box.querySelectorAll('button')) b.type = 'button';
-    this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !this.asks && !e.button) this.close(); });
+    beside(this.box, () => { if (!this.asks) this.close(); });
     // Before the game hears of it.
     addEventListener('keydown', (e) => this.key(e), { capture: true });
     addEventListener('mousedown', (e) => this.mouse(e), { capture: true });

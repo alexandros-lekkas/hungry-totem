@@ -33,7 +33,7 @@ vi.mock('../src/carry', () => ({ HOME: false }));
 vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
 vi.mock('../src/padmenu', () => ({ padMenu: () => undefined }));
 vi.mock('../src/phone', () => ({ codeIn: () => '', mindBack: () => undefined, watchPhone: () => undefined }));
-vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb(), deeper: () => undefined }));
+vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb(), deeper: () => undefined, beside: () => undefined }));
 vi.mock('../src/show/show', () => ({ ShowTime: class { constructor() { return dumb(); } } }));
 vi.mock('../src/school', () => ({ fillSchool: (_: unknown, open: (card: object) => void) => void (now.open = open) }));
 vi.mock('../src/tutorial', () => ({ Tutorial: class { static get seen() { return now.taught; } constructor() { return dumb(); } } }));

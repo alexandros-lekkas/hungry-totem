@@ -148,6 +148,17 @@ export function shake(what: HTMLElement): void {
   what.classList.add('shake');
 }
 
+/** A clear tap beside a board: down and up again there. Not a finger that rolls it, and not one that slips off a button. */
+export function beside(box: EventTarget, close: () => void): void {
+  let down = false;
+  box.addEventListener('pointerdown', (e) => void (down = e.target === box && !(e as PointerEvent).button));
+  box.addEventListener('pointercancel', () => void (down = false));
+  box.addEventListener('click', (e) => {
+    if (down && e.target === box) close();
+    down = false;
+  });
+}
+
 /** A board higher than the window: what goes on below fades out under an arrow, until the end is reached. */
 export function deeper(box: HTMLElement): void {
   const sign = Object.assign(document.createElement('div'), { className: 'deeper', hidden: true, innerHTML: '<i></i>' });

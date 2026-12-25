@@ -27,7 +27,7 @@ Browser party game: Three.js, TypeScript, Vite, WebRTC through Trystero. Static 
 - `npm test` runs before every deploy, so it must be quick and never fail by luck: same numbers every time (`sameLuck()` for whatever uses `crypto`), no limits in real seconds, and `started()` from `test/play.ts` instead of playing the opening. More islands, more matches and how often each side wins are in `npm run test:long` (`LONG` in `test/play.ts`): run it after changing the map, the rules or the bots.
 - After changing the map, `node tools/islands.mjs check --count 340` looks for faults on many islands, `same` compares Node, Chrome and Firefox, and `sheet` draws many maps in one picture.
 - `tools/look.mjs` plays the live site in Chrome, saves screenshots and joins two browsers in one room.
-- `tools/party.mjs` plays two rounds with Chrome and Firefox in one room and checks offline play. `tools/phone.mjs` checks touch on an emulated phone. Run both on a machine with a GPU: software rendering makes players look out of sync.
+- `tools/party.mjs` plays two rounds with Chrome and Firefox in one room and checks offline play. `tools/phone.mjs` checks touch on an emulated phone. `tools/boards.mjs` changes every setting on both boards by touch, without a graphics card. Run both on a machine with a GPU: software rendering makes players look out of sync.
 - Chrome restarts its graphics process about a second after launch, which logs a shader error and a lost context. It is not the game.
 - `?test` in the address lets scripts use the keyboard without a mouse lock and exposes `window.game()`.
 - Public relays come and go. If joining gets slow, time them again and update `RELAYS`.

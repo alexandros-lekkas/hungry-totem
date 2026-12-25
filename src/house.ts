@@ -1,5 +1,5 @@
 /**
- * The host's board in the room. Three big choices, one press each, for whoever just wants to play. Under "More" there is a tile for every
+ * The host's board in the room. It closes only when the host says so. Three big choices for whoever just wants to play. Under "More" there is a tile for every
  * single thing, and a tile opens its few choices. Normal is the game as it always is. Outside, on the post, a small board says to everybody
  * what is not as always tonight; the host opens this one with it.
  */
@@ -11,7 +11,7 @@ import { NIGHT, type Words } from './nightwords';
 import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
 import { facePicture, fit } from './screens';
 import { says, telling } from './told';
-import { icon, deeper } from './ui';
+import { beside, icon, deeper } from './ui';
 
 const $ = (id: string) => document.getElementById(id)!;
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', html = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(tag), { className, innerHTML: html });
@@ -33,9 +33,6 @@ interface Choice { look: string | Node; name: string; tell: string; now: boolean
 /** One thing to change. `other`: it is not as in the big choice above it. */
 interface Thing { id: string; name: string; other: boolean; all: Choice[] }
 
-/** So long a press is seen before the board goes on. */
-const SEEN = 260;
-
 export class HouseBoard {
   private box = Object.assign(make('div', 'screen'), { id: 'house', hidden: true });
   private main = make('div', 'board');
@@ -51,7 +48,13 @@ export class HouseBoard {
   /** The thing whose choices are open, and the one that was changed last. */
   private page?: string;
   private last?: string;
-  private going = 0;
+  /** How far the board was rolled when a tile was opened. */
+  private rolled = 0;
+  /** A finger is on the board, and somebody came or went meanwhile. */
+  private held = false;
+  private late = false;
+  /** Chaos was chosen then: its card does not go from under the finger. */
+  private chaos = false;
 
   private signs?: HTMLImageElement[];
 
@@ -63,7 +66,11 @@ export class HouseBoard {
     this.box.append(this.main);
     document.body.append(this.box);
     deeper(this.box);
-    this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box && !e.button) this.close(); });
+    beside(this.box, () => this.close());
+    this.box.addEventListener('pointerdown', () => void (this.held = true), { capture: true });
+    this.box.addEventListener('click', () => void (this.held = false), { capture: true });
+    // A press comes just after the finger is up.
+    for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => void (this.held && setTimeout(() => { this.held = false; if (this.late) this.show(); }, 80)));
     addEventListener('keydown', (e) => {
       if (this.box.hidden || e.code !== 'Escape' || e.repeat) return;
       e.stopImmediatePropagation();
@@ -75,6 +82,7 @@ export class HouseBoard {
 
   get isOpen(): boolean { return !this.box.hidden; }
   open(): void {
+    this.held = false;
     const lobby = this.room();
     if (!lobby?.hosting) return;
     this.from = document.activeElement;
@@ -87,18 +95,17 @@ export class HouseBoard {
     this.main.querySelector<HTMLElement>('.choice')?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }
   close(): void {
-    clearTimeout(this.going);
     if (this.box.hidden) return;
     this.box.hidden = true;
     (this.from as HTMLElement | null)?.focus?.();
   }
   /** From the choices to the board, from the board to the room. */
   back(): void {
-    clearTimeout(this.going);
     if (!this.page) return this.close();
     const from = this.page;
     this.page = undefined;
     this.show();
+    this.box.scrollTop = this.rolled;
     $(`house-${from}`)?.focus({ preventScroll: true });
   }
 
@@ -113,7 +120,10 @@ export class HouseBoard {
     this.outside(lobby);
     if (this.box.hidden) return;
     if (!lobby?.hosting) return this.close();
+    // New buttons under a finger would lose its press.
+    if ((this.late = this.held)) return;
     const at = document.activeElement?.id;
+    const rolled = this.box.scrollTop;
     const things = this.things(lobby);
     const open = things.find((t) => t.id === this.page);
     if (open) {
@@ -123,8 +133,6 @@ export class HouseBoard {
         this.last = open.id;
         c.set();
         this.show();
-        // Long enough to see that it took.
-        this.going = window.setTimeout(() => this.back(), SEEN);
       })));
       // One long name, and the short ones beside it do not shout.
       if (open.all.some((c) => c.name.length > 10)) row.classList.add('long');
@@ -134,10 +142,12 @@ export class HouseBoard {
       this.main.replaceChildren(this.three(lobby), this.more(lobby), ...(this.wide ? [this.tiles(lobby, things)] : []), this.foot);
     }
     this.told.show();
-    // Something is changed: a tick, and back to Start.
-    const done = !this.page && (!!this.last || !this.big(lobby));
+    // Something is changed: a tick, and one step back.
+    const done = this.page ? this.last === this.page : !!this.last || !this.big(lobby);
     if (this.out.classList.toggle('done', done) !== (this.out.dataset.is === 'done')) this.out.innerHTML = icon((this.out.dataset.is = done ? 'done' : 'back'));
     if (at) document.getElementById(at)?.focus({ preventScroll: true });
+    // All of it is new, and stands where it stood.
+    this.box.scrollTop = rolled;
   }
 
   /** What the line says while nothing is pointed at: what was changed last, or else what is chosen. */
@@ -179,16 +189,14 @@ export class HouseBoard {
     return now && (now[0] !== NORMAL || lobby.picked === undefined) ? { name: now[0][1], tell: now[0][2], rules: now[1] } : undefined;
   }
 
-  /** One press, and the room with its Start is there again. */
   private three(lobby: Lobby): HTMLElement {
     const row = make('div', 'three');
     const now = this.big(lobby)?.name;
     for (const [[look, name, tell], rules] of this.bigs) row.append(this.button(`house-${name}`, { look, name, tell }, name === now, () => {
       if (name === 'Normal' && lobby.picked !== undefined) lobby.pick(undefined)
-      this.last = undefined;
+      this.last = name;
       this.choose(rules, true);
       this.show();
-      this.going = window.setTimeout(() => this.close(), SEEN);
     }));
     return row;
   }
@@ -213,10 +221,14 @@ export class HouseBoard {
     return [
       { id: 'killer', name: 'Killer', other: lobby.picked !== undefined, all: [
         { look: houseSign('dice'), name: 'Anyone', tell: 'Luck decides who hunts.', now: lobby.picked === undefined, set: pick() },
-        ...lobby.who.map((m, i): Choice => ({ look: facePicture(m.look), name: m.name, tell: `${i === lobby.me ? 'You hunt' : 'This one hunts'}. Only you know.`, now: lobby.picked === i, set: pick(i) })),
+        ...lobby.who.map((m, i): Choice => ({ look: facePicture(m.look), name: m.name, tell: `${i === lobby.me ? 'You hunt' : 'This one hunts'}. Only you know.`, now: lobby.picked === i, set: () => {
+          // The places may have changed while the finger was down.
+          const n = lobby.who.findIndex((w) => w.peer === m.peer && w.name === m.name);
+          if (n >= 0) pick(n)();
+        } })),
         ...(lobby.fits(COMPUTER) ? [{ look: houseSign('bot'), name: 'A bot', tell: 'A computer player hunts. Only you know.', now: lobby.picked === COMPUTER, set: pick(COMPUTER) }] : []),
       ] },
-      { id: 'night', name: 'Night', other: tonight !== asBig.night, all: [undefined, ...nightsToChoose(lobby.seats(this.usual)).filter((n) => n !== CHAOS || tonight === CHAOS)].map((night): Choice => {
+      { id: 'night', name: 'Night', other: tonight !== asBig.night, all: [undefined, ...nightsToChoose(lobby.seats(this.usual)).filter((n) => n !== CHAOS || tonight === CHAOS || (this.chaos && this.page === 'night'))].map((night): Choice => {
         const [look, name, tell] = lookOf(night);
         return { look, name, tell, now: tonight === night, set: () => this.choose({ night }) };
       }) },
@@ -235,10 +247,12 @@ export class HouseBoard {
       const now = t.all.find((c) => c.now) ?? t.all[0];
       const b = this.button(`house-${t.id}`, now, t.other, () => {
         // Of two there is nothing to choose from: it turns over.
-        if (t.all.length > 2) this.page = t.id;
+        if (t.all.length > 2) { this.page = t.id; this.last = undefined; this.rolled = this.box.scrollTop; this.chaos = this.night(lobby) === CHAOS; }
         else { this.last = t.id; t.all.find((c) => !c.now)!.set(); }
         this.show();
-        if (this.page) this.main.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+        if (!this.page) return;
+        this.box.scrollTop = 0;
+        this.main.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
       });
       b.classList.add('tile');
       b.removeAttribute('aria-pressed');
