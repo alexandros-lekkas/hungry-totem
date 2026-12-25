@@ -20,6 +20,20 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.44.4', day: '2026-12-25', from: '22bdd9a5', to: '3bac6843',
+    points: [
+      'One card at the start shows who you are and what you can do. Then tap Ready.',
+      'Pins on the map show where your friends really are.',
+      'Phones have a Run button. Out of breath, you must rest before you can run again.',
+      'The island is a little smaller, and no trail on the ground leads you to the parts.',
+      'A stuck part groans while you work on it, and the killer hears it too.',
+      'The Clown’s borrowed face slips after a while. Look closely.',
+      'The other ways off the island are easier to see, and no clock hurries whoever stays.',
+      'What you earn is now a small badge, not one more hat.',
+    ],
+    pictures: ['onecard', 'slips', 'badges'],
+  },
+  {
     name: '0.44.3', day: '2026-12-25', from: '271e30a6', to: '22bdd9a5',
     points: [
       'Friends on different Wi-Fi or on mobile data can join.',
