@@ -3,7 +3,8 @@
 #film { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; }
 .film #film { visibility: visible; }
 .film :is(#card, #hud, #lids, #called) { visibility: hidden !important; }
-.film #hud * { visibility: hidden !important; }
+/* The card's GO shows itself, even on a hidden card. */
+.film :is(#card, #hud) * { visibility: hidden !important; }
 /* Dark towards the foot, so the line reads on any island. Each shot comes out of a moment of black. */
 #film::before { content: ''; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, #05070acc); }
 #film::after { content: ''; position: absolute; inset: 0; background: #05070a; opacity: 0; }
