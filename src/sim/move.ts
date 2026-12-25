@@ -13,9 +13,9 @@ import { DRAIN, WEARY, carriedBy, type Current } from './current';
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
 
-export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6, hang: 7, kick: 8 } as const;
+export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6, hang: 7, kick: 8, haul: 9 } as const;
 /** Hanging from an edge or on the way up. */
-export const climbing = (p: { pose: number }) => p.pose === Pose.climb || p.pose === Pose.hang;
+export const climbing = (p: { pose: number }) => p.pose === Pose.climb || p.pose === Pose.hang || p.pose === Pose.haul;
 
 export interface Input {
   /** Movement in world directions, length 0 to 1. */
@@ -135,9 +135,13 @@ const SLIDE = 1.55;
 
 export const radiusOf = (p: { role: Role }) => (p.role === 'killer' ? 0.52 : 0.35);
 export const heightOf = (p: { role: Role }) => (p.role === 'killer' ? 2.55 : 1.6);
-/** How far above the feet the hands find an edge, in the air. */
-/** Off a wall they reach less far, so that nobody gets over the walls of a house, and no edge is out of the killer's reach. */
-const reachOf = (p: Hands & { tired: boolean; ledge: number }) => (heavy(p) ? 1.85 : p.tired || p.ledge === SPENT ? 1.2 : 1.45);
+/**
+ * How far above the feet the hands find an edge, in the air: as far as they are seen to reach. What they touch they hold, tired or not,
+ * straight or askew, early or late. No edge is out of the killer's reach that a survivor gets to off a wall.
+ */
+const reachOf = (p: Hands) => (heavy(p) ? 2.5 : 1.75);
+/** The same with something in the arms: one hand holds it, the other one the edge. Not what is too heavy for one. */
+const handFree = (p: Mover) => p.grip < 0 && (p.carry < 0 || (!heavy(p) && (p.load ?? 1) >= 1));
 /** In a friend's face he lies as high in the water as that friend. */
 /** Whoever is down lies in the water, not a metre under it, or nobody would find them. */
 const floatOf = (p: Mover) => (p.role === 'killer' && !masked(p) ? -1.7 : p.status === 'down' ? -0.4 : -1.05);
@@ -228,6 +232,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
 
   // --- What the body is doing ---
   if (p.pose === Pose.hang && !hang(p, dx * wants, dz * wants, dt)) return;
+  if (p.pose === Pose.haul) return haul(p, dt, wants ? topSpeed(p, input.sprint && !p.tired, bloodMoon) * wants : 1.6, radius);
   if (p.pose === Pose.climb) return climb(p, dt, wants ? topSpeed(p, input.sprint && !p.tired, bloodMoon) * wants : 3, radius);
   const flat = p.pose === Pose.dive || p.pose === Pose.slide;
   stance(p, flat, upright, wants, dx, dz, radius);
@@ -271,9 +276,12 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   // --- Go ---
   const { x: fromX, z: fromZ } = p;
   const came = hypot(p.vx, p.vz);
-  // Hands find an edge a little before the chest is at the wall.
-  const wall = travel(p, go, sea) ?? (free && wants && !p.grounded && !flat && !swimming ? wallAt(p, radius + 0.15) : undefined);
-  if (wall && free && wants && !flat && !swimming) {
+  const wall = travel(p, go, sea);
+  // Going towards an edge is enough to take hold of it, and so is jump held down before one.
+  const edge = free && !p.grounded && !flat && !swimming && handFree(p) && (wants || (input.jump && p.ledge !== SPENT)) ? findEdge(p, wants ? dx : sin(p.yaw), wants ? dz : cos(p.yaw), radius) : 0;
+  if (edge === 2) return;
+  // With the hands nearly there, nobody is steered round it.
+  if (wall && !edge && free && wants && !flat && !swimming) {
     const moved = hypot(p.x - fromX, p.z - fromZ);
     if (p.grounded) graze(p, wall, go, came);
     meetWall(p, wall, go, top, moved < top * 0.3 * dt);
@@ -427,9 +435,8 @@ function meetWall(p: Mover, wall: Vec2, go: Go, top: number, wedged: boolean): v
   const { dx, dz, radius, height } = go;
   const into = -(dx * wall.x + dz * wall.z);
   if (!p.grounded) {
-    const caught = p.vy < 4 && into > 0.35 && p.carry < 0 && p.grip < 0 && grabLedge(p, wall, radius, reachOf(p), 0.3);
     // Off to one side of a window: find the hole.
-    if (!caught && into > 0.75) slip(p, wall, { ...go, height: p.role === 'killer' ? height : LOW }, top);
+    if (into > 0.75) slip(p, wall, { ...go, height: p.role === 'killer' ? height : LOW }, top);
     return;
   }
   if (into > 0.6 && grabLedge(p, wall, radius, VAULT, 0.12)) return;
@@ -491,26 +498,66 @@ const ducks = (p: Mover, dx: number, dz: number, radius: number) => mustDuck(p, 
   && (p.role !== 'killer' || (p.grounded && roofAt(p.x, p.z, p.y + LOW, radius) < p.y + heightOf(p)));
 
 /** Is this the top of a wall, right under the roof? No hand gets in between: many roofs are only drawn, and one would drop through into the room. */
-function roofed(x: number, z: number, top: number): boolean {
+function roofed(x: number, z: number, top: number, room = 0.6): boolean {
   return ROOFS.some((r) => {
-    if (top < r.y - 0.6 || top > r.y + 0.3) return false;
+    if (top < r.y - room || top > r.y + 0.3) return false;
     const [s, c, dx, dz] = [sin(r.turn), cos(r.turn), x - r.x, z - r.z];
     return Math.abs(dx * c - dz * s) < r.w / 2 && Math.abs(dx * s + dz * c) < r.d / 2;
   });
 }
 
-/** Pull yourself up onto something whose top is within `up` of your feet. */
-function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: number): boolean {
+/** In the air: takes hold of the nearest edge that way (2), a hand's breadth before the chest is at it, or says that this jump will get there (1). */
+function findEdge(p: Mover, dx: number, dz: number, radius: number): number {
+  const up = reachOf(p);
+  const most = p.y + up + (p.vy > 0 ? (p.vy * p.vy) / (2 * RISE) : 0);
+  const seen: { gap: number; deep: number; top: number; x: number; z: number }[] = [];
+  for (const list of [solidsAt(p.x, p.z), movable]) for (const o of list) {
+    if (o.bounce || o.id === p.grip || o.y1 < p.y + STEP || o.y1 > most) continue;
+    const gap = gapTo(o, p.x, p.z);
+    if (gap > radius + 0.25 || gap <= 0) continue;
+    const x = (p.x - o.x) * o.cos - (p.z - o.z) * o.sin;
+    const z = (p.x - o.x) * o.sin + (p.z - o.z) * o.cos;
+    // Straight at the side they are nearest to. Round things have it everywhere.
+    const [nx, nz] = o.r ? [x / (gap + o.r), z / (gap + o.r)] : [(x - clamp(x, -o.hx, o.hx)) / gap, (z - clamp(z, -o.hz, o.hz)) / gap];
+    const wall = { x: nx * o.cos + nz * o.sin, z: nz * o.cos - nx * o.sin };
+    if (dx * wall.x + dz * wall.z > -0.25) continue;
+    // The top of a thin wall is no deeper than the wall.
+    const thick = o.r || (Math.abs(nx) > Math.abs(nz) ? o.hx : o.hz);
+    seen.push({ gap, deep: gap - radius + Math.min(0.3, thick), top: o.y1, ...wall });
+  }
+  seen.sort((a, b) => a.gap - b.gap);
+  let soon = 0;
+  for (const s of seen) {
+    // Going up fast it is still coming nearer: a low one gets under the chest, a high one is hung from at the top of the jump.
+    if (p.vy < (s.top > p.y + ARMS ? 1.2 : 4) && s.top <= p.y + up) { if (grabLedge(p, s, radius, up, s.deep)) return 2; }
+    else if (ledgeAt(p, s, radius, s.top - p.y, s.deep) !== undefined) soon = 1;
+  }
+  // The edge of a rock face: as far in as there is ground to stand on.
+  if (p.vy > 1.2 || landHeight(p.x + dx * (radius + 0.1), p.z + dz * (radius + 0.1)) < p.y + 0.3) return soon;
+  return [0.3, 0.45].some((deep) => grabLedge(p, { x: -dx, z: -dz }, radius, up, deep)) ? 2 : soon;
+}
+
+/** How high the top of something is that you can pull yourself up onto, within `up` of your feet. */
+function ledgeAt(p: Mover, wall: Vec2, radius: number, up: number, deep: number): number | undefined {
   const x = p.x - wall.x * (radius + deep);
   const z = p.z - wall.z * (radius + deep);
   const top = floorHeight(x, z, p.y + up - STEP, 0.1, p.grip);
-  if (top < p.y + STEP || top > p.y + up) return false;
-  // The end of a trunk or post holds only whoever nearly stands on it, or one would go from tree to tree. Not so the killer: he comes after you.
-  if (!heavy(p) && top > p.y + 1.2 && solidsAt(x, z).some((o) => o.r > 0 && o.r < 0.7 && Math.abs(o.y1 - top) < 0.01)) return false;
-  if (roofed(x, z, top)) return false;
+  if (top < p.y + STEP || top > p.y + up + 0.001) return undefined;
+  // Nor a locker in a hut: up there one would stand with the head in the roof.
+  // The end of a trunk or a thin post holds only whoever nearly stands on it, or one would go from tree to tree. Not so the killer: he comes after you.
+  if (!heavy(p) && top > p.y + 1.2 && solidsAt(x, z).some((o) => o.r > 0 && o.r < 0.7 && (o.r < 0.25 || o.y1 - o.y0 > 4.3 || roofed(x, z, top, 1.7)) && Math.abs(o.y1 - top) < 0.01)) return undefined;
+  if (roofed(x, z, top)) return undefined;
   // Not a cupboard on the far side of the wall, the lower of two crates, or a foothold on a cliff.
-  if (pushOut({ x, y: top, z }, 0.1, LOW, p.grip) || (top <= landHeight(x, z) && steepness(x, z).steep > SLIDE)) return false;
-  if (roofAt(x, z, top + 0.05, radius) < top + (p.role === 'killer' ? 2.6 : LOW + 0.05)) return false;
+  for (const d of [radius, radius + deep / 2, radius + deep]) if (pushOut({ x: p.x - wall.x * d, y: top, z: p.z - wall.z * d }, 0.1, LOW, p.grip)) return undefined;
+  if (top <= landHeight(x, z) && steepness(x, z).steep > SLIDE) return undefined;
+  if (roofAt(x, z, top + 0.05, radius) < top + (p.role === 'killer' ? 2.6 : LOW + 0.05)) return undefined;
+  return top;
+}
+
+/** Takes hold of it. */
+function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: number): boolean {
+  const top = ledgeAt(p, wall, radius, up, deep);
+  if (top === undefined) return false;
   p.ledge = top;
   p.yaw = atan2(-wall.x, -wall.z);
   // A stump or the edge of a deck hardly slows a runner: the first bit is one step up, as on stairs.
@@ -542,10 +589,17 @@ function wallAt(p: Mover, far: number): (Vec2 & { top: number }) | undefined {
   return wall;
 }
 
+/** In the air before a wall that is higher than the chest, with the face to it: the hands go to it, whether they find an edge or slide down. */
+export const atWall = (p: Mover): boolean => {
+  if (p.grounded || p.carry >= 0 || p.grip >= 0 || (p.pose !== Pose.stand && p.pose !== Pose.kick) || p.ledge === SPENT && p.pose === Pose.stand) return false;
+  const wall = wallAt(p, radiusOf(p) + 0.3);
+  return !!wall && wall.top > p.y + 1.1 && sin(p.yaw) * wall.x + cos(p.yaw) * wall.z < -0.55;
+};
+
 /** Before an edge that one jump does not reach and a push off the wall does: the moment to be told of it. */
 export function tooHigh(p: Mover): boolean {
   const wall = !heavy(p) && p.grounded && p.carry < 0 ? wallAt(p, 0.7) : undefined;
-  return !!wall && wall.top - p.y > 2.8 && wall.top - p.y < 3.05 && sin(p.yaw) * wall.x + cos(p.yaw) * wall.z < -0.7 && !roofed(p.x - wall.x, p.z - wall.z, wall.top);
+  return !!wall && wall.top - p.y > 3.1 && wall.top - p.y < 3.4 && sin(p.yaw) * wall.x + cos(p.yaw) * wall.z < -0.7 && !roofed(p.x - wall.x, p.z - wall.z, wall.top);
 }
 
 /** Off the wall: once for each time in the air, with free hands and breath left. Along a wall the same key is a dive. */
@@ -564,8 +618,8 @@ function kick(p: Mover, { dx, dz, wants, radius }: Go): void {
   p.vx = wall.x * out - wall.z * along;
   p.vz = wall.z * out + wall.x * along;
   // Pushed early or late, it is always enough for an edge it is meant for, and never for the top of a house.
-  const meant = up && wall.top - floorHeight(p.x, p.z, p.y, radius) < 3.05;
-  p.vy = meant ? clamp(Math.sqrt(2 * RISE * Math.max(0, wall.top - p.y - 1.1)), KICK_UP, 8.6) : KICK_UP;
+  const meant = up && wall.top - floorHeight(p.x, p.z, p.y, radius) < 3.4;
+  p.vy = meant ? clamp(Math.sqrt(2 * RISE * Math.max(0, wall.top - p.y - 1.45)), KICK_UP, 8.6) : KICK_UP;
   p.yaw = up ? atan2(-wall.x, -wall.z) : atan2(p.vx, p.vz);
   p.stamina -= KICK_COST;
   p.rest = p.buffer = 0;
@@ -573,7 +627,12 @@ function kick(p: Mover, { dx, dz, wants, radius }: Go): void {
   setPose(p, Pose.kick);
 }
 
-/** By the hands from an edge for a moment, sinking to arm's length, then up. Whoever pulls back lets go. True once it goes up. */
+/** From this far below the edge the chest comes over it. */
+export const OVER = 0.72;
+/** Out of breath, or with something in the other arm, everything on the wall takes longer. */
+const effort = (p: Mover) => (heavy(p) ? 0.7 : 1) * (p.tired ? 0.7 : 1) * (p.carry >= 0 ? 0.8 : 1);
+
+/** By the hands from an edge for a moment, coming to arm's length, then up. Whoever pulls back lets go. True once it goes up. */
 function hang(p: Mover, dx: number, dz: number, dt: number): boolean {
   p.vx = p.vy = p.vz = p.speed = 0;
   if (dx * sin(p.yaw) + dz * cos(p.yaw) < -0.4) {
@@ -583,10 +642,40 @@ function hang(p: Mover, dx: number, dz: number, dt: number): boolean {
     return false;
   }
   const low = p.ledge - (heavy(p) ? 1.93 : 1.53);
-  if (p.y > low) p.y = Math.max(low, p.y - 0.7 * dt);
-  if (p.poseTime < hangs(p)) return false;
-  setPose(p, Pose.climb);
+  p.y = p.y > low ? Math.max(low, p.y - 0.7 * dt) : Math.min(low, p.y + 1.3 * dt);
+  nearer(p, dt);
+  // Halfway between two ticks here too.
+  if (p.poseTime < hangs(p) + (p.tired ? 0.15 : 0)) return false;
+  setPose(p, Pose.haul);
   return true;
+}
+
+/** The hands had it before the chest was there: the body swings in to the wall. */
+function nearer(p: Mover, dt: number): void {
+  const [x, z] = [p.x + sin(p.yaw) * 1.6 * dt, p.z + cos(p.yaw) * 1.6 * dt];
+  if (landHeight(x, z) > p.y + 0.3 || !open(p, x, z, radiusOf(p), heightOf(p))) return;
+  p.x = x;
+  p.z = z;
+}
+
+/** Up by the arms: a strong pull, slow where the elbows turn over and the chest comes across the edge, then a push, a knee and the feet. */
+function haul(p: Mover, dt: number, v: number, radius: number): void {
+  const left = p.ledge - p.y;
+  p.vx = p.vy = p.vz = p.speed = 0;
+  if (left >= OVER) nearer(p, dt);
+  p.y = Math.min(p.ledge + 0.02, p.y + (2.1 + 2.2 * Math.min(1, (left - 0.6) * (left - 0.6))) * effort(p) * dt);
+  // Across the edge with the chest, and not let go before there is something under the feet.
+  if (left < OVER) {
+    const at = { x: p.x + sin(p.yaw) * 1.45 * effort(p) * dt, y: p.ledge, z: p.z + cos(p.yaw) * 1.45 * effort(p) * dt };
+    if (!pushOut({ ...at }, radius - 0.02, LOW, p.grip)) Object.assign(p, { x: at.x, z: at.z });
+    else if (p.y > p.ledge) p.poseTime += 9;
+  }
+  if (p.y < p.ledge + 0.019 || (p.poseTime < 1.9 && floorHeight(p.x, p.z, p.ledge, radius) < p.ledge - 0.3)) return;
+  p.vx = sin(p.yaw) * v;
+  p.vz = cos(p.yaw) * v;
+  p.grounded = false;
+  p.coyote = 0.15;
+  setPose(p, p.role !== 'killer' && ducks(p, sin(p.yaw) * 0.45, cos(p.yaw) * 0.45, radius) ? Pose.low : Pose.stand);
 }
 
 /** Is a crate, keg or log being pushed along? */

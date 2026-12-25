@@ -32,8 +32,8 @@ function heard(who: 'friend' | 'killer', poses: number[]) {
 
 describe('walls, heard', () => {
   it('slaps two hands on, then hauls, and he does it heavier', () => {
-    expect(heard('friend', [Pose.hang, Pose.climb])).toEqual([expect.stringMatching(/^hands-(planks|stone)$/), 'haul']);
-    expect(heard('killer', [Pose.hang, Pose.climb])).toEqual(['hands-big', 'haul-big']);
+    expect(heard('friend', [Pose.hang, Pose.haul])).toEqual([expect.stringMatching(/^hands-(planks|stone)$/), 'haul']);
+    expect(heard('killer', [Pose.hang, Pose.haul])).toEqual(['hands-big', 'haul-big']);
   });
   it('keeps the old climb for a low edge, and puts one sole on the wall', () => {
     expect(heard('friend', [Pose.climb])).toEqual(['climb']);

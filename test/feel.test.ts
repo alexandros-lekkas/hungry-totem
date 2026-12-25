@@ -34,8 +34,8 @@ describe('feel', () => {
   within('dive to feet s', 1.2, 1.8);
   within('walks up m', 0.75, 0.85);
   // Hands reach up for an edge (walls.test.ts), and the killer gets to wherever people get, never less high.
-  within('climbs up m', 2.2, 2.8);
-  within('killer climbs up m', 2.8, 3.2);
+  within('climbs up m', 2.8, 3.1);
+  within('killer climbs up m', 3.4, 3.9);
   within('doorway, 1.1 off s', 0, 1.2);
   within('past a trunk, 0.05 off s', 0, 1.4);
   within('up slope 0.9 m/s', 4, 6);

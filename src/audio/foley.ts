@@ -276,7 +276,7 @@ export class Foley {
     if (now.pose !== was.pose && !now.limp) {
       if (now.pose === Pose.dive) mix.play('dive', { ...spot, gain: loud });
       if (now.pose === Pose.slide) mix.play('slide', { ...spot, gain: loud });
-      if (now.pose === Pose.climb) mix.play(was.pose === Pose.hang ? (killer ? 'haul-big' : 'haul') : 'climb', { ...spot, gain: loud });
+      if (now.pose === Pose.climb || now.pose === Pose.haul) mix.play(now.pose === Pose.haul ? (killer ? 'haul-big' : 'haul') : 'climb', { ...spot, gain: loud });
       if (now.pose === Pose.hang) mix.play(killer ? 'hands-big' : `hands-${wallOf(p)}`, { ...spot, gain: loud });
       if (now.pose === Pose.kick) mix.play(`sole-${wallOf(p)}`, { ...spot, gain: loud });
     }

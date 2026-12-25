@@ -9,7 +9,7 @@
 import type { FeelingName } from './faces';
 import * as THREE from 'three';
 import { BOAT, clamp } from '../sim/island';
-import { PERSON, Pose, angleBetween, climbing, reach } from '../sim/move';
+import { PERSON, Pose, OVER, angleBetween, atWall, climbing, reach } from '../sim/move';
 import { Emote } from '../sim/emotes';
 import { reachOf, struckBy } from '../sim/prowl';
 import type { GameEvent, Player, SoundName, World } from '../sim/game';
@@ -835,11 +835,11 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         want[C.np] += 0.14 * prop;
         this.prop = prop;
       }
-    } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
+    } else if (mode === 'air') { this.fly(p, ahead, side, lean, roll, time); this.feel(p, dt); }
     else if (mode === 'hung') { this.hang(p, hung, time); this.tuck((p as { tucked?: number }).tucked ?? 0); }
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
-    else if (mode === 'climb') mood.boards === undefined ? this.climb(p) : this.boards(mood.boards / size);
+    else if (mode === 'climb') mood.boards === undefined ? (p.pose === Pose.climb ? this.climb(p) : this.haul(p)) : this.boards(mood.boards / size);
     else if (mode === 'kick') this.kick(p, root, dt);
     else if (mode === 'swim') this.swim(p, dt, time, roll);
     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
@@ -1998,6 +1998,89 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[s ? C.gp : C.fp] = -0.25;
       w[s ? C.er : C.el] = 1;
     }
+  }
+
+  /** Jumping at a wall, both hands go up to it, and slide down it where there is no edge for them. */
+  private feels = 0;
+  private feel(p: Player, dt: number): void {
+    this.feels = clamp(this.feels + (atWall(p) ? dt / 0.13 : -dt / 0.2), 0, 1);
+    const much = step(0, 1, this.feels);
+    if (!much) return;
+    const { want: w, f } = this;
+    w[C.np] -= 0.35 * much;
+    w[C.cp] -= 0.06 * much;
+    for (const s of [0, 1]) {
+      const h = s ? C.rx : C.lx, was = [w[h], w[h + 1], w[h + 2]];
+      this.handTo(s, (s ? -1 : 1) * 0.19, f.neck + 0.36 - 0.03 * s, 0.3);
+      for (const i of [0, 1, 2]) w[h + i] = lerp(was[i], w[h + i], much);
+    }
+  }
+
+  /** How far across the edge the body is, and where it was. */
+  private over = 0;
+  private overAt = [0, 0];
+  /**
+   * By the arms from hanging to standing: the elbows bend and drive back, one after the other they come over the edge with the chest,
+   * the hands press down, a foot is set on top, and the legs do the rest.
+   */
+  private haul(p: Player): void {
+    const { want: w, f, size } = this;
+    const left = max(0, (p.ledge - p.y) / size);
+    const u = clamp(1 - left / ((this.killer ? 1.93 : 1.53) / size), 0, 1);
+    const hangs = p.pose === Pose.hang;
+    const pull = step(0, 0.36, u), chest = step(0.26, 0.6, u), press = step(0.5, 0.74, u), foot = step(0.58, 0.82, u), stand = step(0.8, 1, u);
+    // The first moment: the body swings in under the hands, sinks into the shoulders, and gathers.
+    const since = p.poseTime / (this.killer ? 0.39 : 0.175);
+    const swing = hangs ? 1 - step(0, 0.9, since) : 0;
+    const give = hangs ? sin(PI * clamp(since, 0, 1)) : 0;
+    // How far the wall is before the feet.
+    this.over = p.ledge - p.y > OVER ? 0 : this.over + max(0, (p.x - this.overAt[0]) * sin(p.yaw) + (p.z - this.overAt[1]) * cos(p.yaw)) / size;
+    this.overAt = [p.x, p.z];
+    const wall = (this.killer ? 0.52 : 0.35) / size - this.over;
+    const bow = chest * (1 - stand);
+    // Short arms do not come up to the edge from there: the whole body hangs higher then.
+    const high = f.neck + 0.34;
+    w[C.hy] += max(0, left + 0.03 - high) * (1 - swing) - 0.05 * give + 0.05 * bow - 0.16 * foot * (1 - stand);
+    w[C.hz] = -0.03 - 0.05 * give - 0.06 * bow + 0.07 * press * (1 - stand);
+    w[C.hp] = 0.06 * pull - 0.26 * swing + 0.72 * bow;
+    w[C.cp] = 0.12 * swing + 0.1 * give + 0.3 * bow;
+    // One side is over the edge first.
+    const first = bow * (1 - press) + 0.5 * pull * (1 - chest);
+    w[C.cw] = -0.3 * first + 0.16 * foot * (1 - stand);
+    w[C.cr] = 0.16 * first;
+    w[C.hr] = -0.08 * first;
+    // Eyes on the edge, then ahead over it.
+    w[C.np] = -0.5 * (1 - chest) - 0.6 * bow * press + 0.2 * bow * (1 - press) + 0.04;
+    w[C.nr] = -0.1 * first;
+    const full = p.carry >= 0;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const h = s ? C.rx : C.lx;
+      if (s && full) {
+        // What they carry stays under this arm.
+        this.handTo(1, -(this.girth + 0.13), f.neck - 0.42 + 0.1 * bow, 0.1);
+        w[C.er] = 0.9;
+      } else {
+        this.handTo(s, k * (0.2 + 0.05 * press), max(0.02, left + 0.03), wall + 0.07);
+        // They leave the edge last, one after the other, and swing to the sides.
+        const go = step(0.86 + 0.05 * s, 1.04, u);
+        const rest = [k * (f.shoulder[0] + 0.12), f.shoulder[1] - 0.36, 0.1];
+        for (const i of [0, 1, 2]) w[h + i] = lerp(w[h + i], rest[i], go);
+        // Down along the ribs, out and back as the chest comes up, straight for the press.
+        w[s ? C.er : C.el] = lerp(lerp(0.35, 1.25, pull), 0.7, press);
+      }
+      // One foot steps up the wall while the arms pull and is then set on the edge. The other pushes off, and follows.
+      const a = s ? C.gx : C.fx, pitch = s ? C.gp : C.fp;
+      const tread = s ? 0.1 + 0.2 * sin(PI * step(0.2, 0.6, u)) : 0.06 + 0.3 * pull;
+      const up = s ? step(0.76, 0.97, u) : foot;
+      const top = left + f.ankle[1];
+      w[pitch] = lerp(lerp(-0.35 + 0.3 * pull, 0.55, s ? press : 0), 0, up) + 0.6 * swing;
+      const flat = min(0.14, wall - this.toe * cos(w[pitch]));
+      w[a] = k * (f.ankle[0] + 0.03 + 0.07 * bow);
+      w[a + 1] = lerp(f.ankle[1] + tread + (0.05 + 0.05 * s) * swing + 0.06 * give, top, up) + (s ? 0.12 : 0.1) * sin(PI * up);
+      w[a + 2] = lerp(flat - (0.3 + 0.12 * s) * swing, s ? 0.02 : max(0.1, wall + 0.12), up);
+    }
+    if (this.killer) this.restWeapon();
   }
 
   private climb(p: Player): void {

@@ -348,7 +348,7 @@ export function handOffer(world: World, p: Player): Offer | undefined {
 /** A fallen friend in front of empty hands: they go over the shoulder, as `hands` in game.ts takes them. */
 export function carryOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.status !== 'up' || p.role === 'killer' || p.hiding >= 0 || p.snared > 0 || p.heldBy >= 0 || p.stun > 0 || p.hold > 0 || p.carry >= 0 || p.grip >= 0) return undefined;
-  if ([Pose.swim, Pose.dive, Pose.climb].includes(p.pose as never)) return undefined;
+  if ([Pose.swim, Pose.dive, Pose.climb, Pose.hang, Pose.haul].includes(p.pose as never)) return undefined;
   const q = nearest(world.players.filter((o) => o !== p && o.role !== 'killer' && o.status === 'down' && o.heldBy < 0 && o.limp <= 0 && Math.abs(o.y - p.y) <= 1.4
     && Math.hypot(o.x - p.x - Math.sin(p.aim) * 1.05, o.z - p.z - Math.cos(p.aim) * 1.05) < radiusOf(p) + 0.75 && canTouch(p, o)), p);
   return q && { key: 'grab', on: { kind: 'person', id: q.id }, at: over(q), does: face(q), uses: 'jump', hold: true, lesson: 'carry', text: 'Carry' };

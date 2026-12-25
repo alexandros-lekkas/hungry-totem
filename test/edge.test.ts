@@ -155,7 +155,16 @@ it('a part thrown further out than anybody can swim comes back', () => {
 });
 
 it('a part on a rock nobody can climb falls down, and one on a crate stays', () => {
-  const game = new Game(people(5), 1, 0);
+  // Whether a rock can be climbed depends on what stands beside it, and not every island has one that cannot.
+  const high = (p: Player) => SOLIDS.filter((o) => o.r > 1.5 && o.r < 2.6 && o.y1 - landHeight(o.x, o.z) > 2.4 && joined(o.x + 4, o.z)).map((o) => ({ x: o.x + 0.1, y: o.y1, z: o.z + 0.4 })).find((at) => !gettable(p, at));
+  let game!: Game;
+  let rock: ReturnType<typeof high>;
+  for (const map of [26, 28, 33, 24, 30, 0, 1, 2]) {
+    game?.physics.free();
+    game = new Game(people(5), 1, map);
+    if ((rock = high(game.world.players[1]))) break;
+  }
+  if (!rock) throw new Error('no rock out of reach on eight islands');
   Object.assign(game.world, { phase: 'play', killerWait: 1e9 });
   const p = game.world.players[1];
   const item = give(game, p);
@@ -165,9 +174,6 @@ it('a part on a rock nobody can climb falls down, and one on a crate stays', () 
     item.thrower = p.id;
     run(game, 17);
   };
-  // Which rocks one can climb changes with what stands beside them.
-  const rock = SOLIDS.filter((o) => o.r > 1.5 && o.r < 2.6 && o.y1 - landHeight(o.x, o.z) > 2.4 && joined(o.x + 4, o.z)).map((o) => ({ x: o.x + 0.1, y: o.y1, z: o.z + 0.4 })).find((at) => !gettable(p, at))!;
-  expect(rock).toBeDefined();
   expect(gettable(p, rock)).toBe(false);
   land(rock);
   expect(dist(item, rock)).toBeGreaterThan(1);

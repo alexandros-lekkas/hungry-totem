@@ -37,12 +37,12 @@ beforeAll(() => {
 beforeEach(() => setMovable([]));
 
 describe('an edge', () => {
-  it('is caught up to 2.7 m, also askew, and not at 3 m', () => {
+  it('is caught wherever the hands reach, up to 3 m, also askew, and not at 3.3 m', () => {
     for (const way of [0, 0.9, -0.9]) {
-      put(box(2.7));
-      expect(play(mover('survivor', { x: c.x - Math.tan(way) * 2.5 }), undefined, 150, undefined, way)).toBeCloseTo(2.7, 1);
+      put(box(3));
+      expect(play(mover('survivor', { x: c.x - Math.tan(way) * 2.5 }), undefined, 150, undefined, way)).toBeCloseTo(3, 1);
     }
-    put(box(3));
+    put(box(3.3));
     expect(play(mover())).toBeLessThan(0.2);
   });
   it('is hung from for a moment, and pulling back lets go', () => {
@@ -55,31 +55,90 @@ describe('an edge', () => {
     expect(play(mover(), (_, q) => (q.pose === Pose.hang ? { mz: -1 } : {}), 60)).toBeLessThan(0.2);
   });
   it('is reached by the killer wherever a survivor gets to, more slowly', () => {
-    const time = (role: Role) => { const p = mover(role); let n = 0; play(p, undefined, 150, () => { if (p.pose === Pose.hang || p.pose === Pose.climb) n++; }); return n; };
-    put(box(3.05));
-    expect(play(mover('killer'))).toBeCloseTo(3.05, 1);
-    put(box(3.45));
+    const time = (role: Role) => { const p = mover(role); let n = 0; play(p, undefined, 150, () => { if (climbing(p)) n++; }); return n; };
+    put(box(3.75));
+    expect(play(mover('killer'))).toBeCloseTo(3.75, 1);
+    put(box(4.1));
     expect(play(mover('killer'))).toBeLessThan(0.2);
     put(box(2.4));
-    expect(time('killer')).toBeGreaterThan(time('survivor') * 1.5);
+    expect(time('killer')).toBeGreaterThan(time('survivor') * 1.4);
+  });
+});
+
+describe('whoever reaches the top pulls himself up', () => {
+  const up = (high: number, how: Partial<Mover>, keys?: (since: number, p: Mover) => Partial<Input>) => { put(box(high)); return play(mover('survivor', how), keys); };
+  it('out of breath, with something in one arm, after a short press, and with jump alone', () => {
+    for (const high of [1.2, 1.9, 2.4, 2.8]) {
+      expect(up(high, { tired: true, stamina: 5 }), `tired, ${high}`).toBeCloseTo(high, 1);
+      expect(up(high, { carry: 0 }), `laden, ${high}`).toBeCloseTo(high, 1);
+      expect(up(high, { z: c.z - 0.5 }, (s) => ({ mx: 0, mz: 0, jump: s < 50 })), `jump alone, ${high}`).toBeCloseTo(high, 1);
+    }
+    expect(up(2.2, {}, (s) => ({ jump: s < 5 }))).toBeCloseTo(2.2, 1);
+    // Too heavy for one arm.
+    expect(up(2.4, { carry: 0, load: 0.6 })).toBeLessThan(0.2);
+  });
+  it('and lets go for good by pulling back, also with jump held down', () => {
+    expect(up(2.6, {}, (s) => (s < 45 ? {} : { mx: 0, mz: s < 50 ? -1 : 0, jump: true }))).toBeCloseTo(2.6, 1);
+    let hung = 0;
+    put(box(2.6));
+    expect(play(mover(), (_, q) => (hung || q.pose === Pose.hang ? { mx: 0, mz: hung++ < 4 ? -1 : 0, jump: true } : {}), 70)).toBeLessThan(0.2);
+    expect(hung).toBeGreaterThan(10);
+  });
+  it('but no hand goes through a wall to a shelf behind it', () => {
+    const shelf = (high: number) => box(high, 0.18, { hz: 0.5, z: c.z + 0.68 });
+    for (const high of [1.2, 1.9, 2.5]) {
+      put(box(5, 0, { hz: 0.08, z: c.z + 0.08 }), shelf(high));
+      let held = 0;
+      const p = mover();
+      play(p, undefined, 90, () => { if (climbing(p)) held++; });
+      expect(held, `behind a wall, ${high}`).toBe(0);
+      put(shelf(high));
+      expect(play(mover()), `without the wall, ${high}`).toBeCloseTo(high, 1);
+    }
+  });
+  it('in 0.65 to 0.95 seconds, more slowly when tired, and never by a jump of the body', () => {
+    const time = (how: Partial<Mover>) => {
+      put(box(2.8));
+      const p = mover('survivor', how);
+      let n = 0, was = { x: p.x, y: p.y, z: p.z }, most = 0;
+      play(p, undefined, 170, () => {
+        if (climbing(p)) { n++; most = Math.max(most, Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z)); }
+        was = { x: p.x, y: p.y, z: p.z };
+      });
+      expect(most).toBeLessThan(0.085);
+      return n / 60;
+    };
+    const fresh = time({});
+    expect(fresh).toBeGreaterThan(0.65);
+    expect(fresh).toBeLessThan(0.95);
+    expect(time({ tired: true, stamina: 5 })).toBeGreaterThan(fresh + 0.2);
+  });
+  it('and nobody running at something narrow is steered round it', () => {
+    for (const high of [1.7, 2.1, 2.5]) for (const off of [0, 0.15, 0.25]) {
+      put(box(high, 0, { hx: 0.4, hz: 0.4, z: c.z + 0.4 }));
+      const p = mover('survivor', { x: c.x + off });
+      let held = false;
+      play(p, undefined, 60, () => { held ||= climbing(p); });
+      expect(held, `${high}, ${off} aside`).toBe(true);
+    }
   });
 });
 
 describe('off a wall', () => {
   const tall = () => box(6);
   it('reaches an edge that one jump does not', () => {
-    const before = box(2.95, -4.4);
+    const before = box(3.3, -4.4);
     put(tall(), before);
     // Alone at the low one from the other side: no.
     expect(play(mover('survivor', { z: c.z - 1.2 }), (s) => (s < 20 ? { mz: -1 } : { mz: -1, jump: false }))).toBeLessThan(0.2);
-    expect(play(mover('survivor', { z: c.z - 1.2 }), push)).toBeCloseTo(2.95, 1);
+    expect(play(mover('survivor', { z: c.z - 1.2 }), push)).toBeCloseTo(3.3, 1);
   });
-  it('goes up along the same wall for whoever presses on, and nobody gets over the wall of a house', () => {
+  it('goes up along the same wall for whoever presses on, and not to what no hand reaches', () => {
     const on = (since: number): Partial<Input> => (since < 20 ? {} : { jump: since < 40 });
-    put(box(3.05));
-    expect(play(mover(), on)).toBeCloseTo(3.05, 1);
+    put(box(3.35));
+    expect(play(mover(), on)).toBeCloseTo(3.35, 1);
     for (let at = 8; at < 40; at += 3) {
-      put(box(3.35));
+      put(box(3.9));
       expect(play(mover(), (s) => ({ jump: s < at - 2 || (s >= at && s < at + 20) }))).toBeLessThan(0.2);
     }
   });
@@ -122,7 +181,7 @@ describe('off a wall', () => {
 
 it('is the same for a guest, who gets rounded numbers', () => {
   const sent: Partial<Record<keyof Mover, number>> = { x: 1000, y: 1000, z: 1000, vx: 100, vy: 100, vz: 100, stamina: 100, poseTime: 100, ledge: 1000, coyote: 1000, buffer: 1000, rest: 100 };
-  for (const [z, high, start] of [[-4.4, 2.95, 1.2], [-4.4, 6, 1.2], [-9, 1, 3]]) for (let k = 0; k < 8; k++) {
+  for (const [z, high, start] of [[-4.4, 3.3, 1.2], [-4.4, 6, 1.2], [-9, 1, 3]]) for (let k = 0; k < 8; k++) {
     put(box(k % 2 ? 6 : 2.5), box(high, z));
     const [a, b] = [0, 1].map(() => mover('survivor', { z: c.z - start - k * 0.031 }));
     play(a, k < 4 ? push : undefined, 110);
@@ -135,9 +194,9 @@ it('is the same for a guest, who gets rounded numbers', () => {
 
 it('is not found on a trunk any higher than before, or one would go from tree to tree', () => {
   /** In the air right before it, its top so far above the feet: do the hands find it? */
-  const holds = (above: number, r: number, role: Role = 'survivor') => {
-    put(box(1.5 + above, 0, { r, hx: 0, hz: 0, z: c.z + r }));
-    const p = mover(role, { z: c.z - (role === 'killer' ? 0.53 : 0.36), y: c.h + 1.5, vz: 3, grounded: false });
+  const holds = (above: number, r: number, role: Role = 'survivor', high = 5) => {
+    put(box(1.5 + above, 0, { r, hx: 0, hz: 0, z: c.z + r, y0: c.h + 1.5 + above - high }));
+    const p = mover(role, { z: c.z - (role === 'killer' ? 0.53 : 0.36), y: c.h + 1.5, vz: 3, grounded: false, vy: -0.5 });
     let held = false;
     for (let t = 0; t < 4; t++) {
       movePlayer(p, { ...idleInput(0), mz: 1 }, 1 / 60, false, false);
@@ -147,7 +206,9 @@ it('is not found on a trunk any higher than before, or one would go from tree to
   };
   expect(holds(1.15, 0.4)).toBe(true);
   expect(holds(1.35, 0.4)).toBe(false);
-  // A rock is no trunk, and the killer comes after you.
+  // A thin post is none either. A barrel, a locker and a rock are no trunks, and the killer comes after you.
+  expect(holds(1.35, 0.14, 'survivor', 3)).toBe(false);
+  expect(holds(1.6, 0.45, 'survivor', 3)).toBe(true);
   expect(holds(1.35, 1.5)).toBe(true);
   expect(holds(1.6, 0.4, 'killer')).toBe(true);
 });
@@ -158,7 +219,7 @@ it('gives nobody in a mask away: he hangs, climbs, reaches and pushes off like a
     const p = mover(role, { guise });
     const poses: Record<number, number> = {};
     // How long each thing takes, and how high it leads.
-    const high = play(p, then, 110, (since) => { if (since >= 0) poses[p.pose] = (poses[p.pose] ?? 0) + 1; });
+    const high = play(p, then, 170, (since) => { if (since >= 0) poses[p.pose] = (poses[p.pose] ?? 0) + 1; });
     return { hang: poses[Pose.hang] ?? 0, climb: poses[Pose.climb] ?? 0, kick: poses[Pose.kick] ?? 0, high: high > up - 0.1 };
   };
   const friend = watch('survivor', -1, 2.6), masked = watch('killer', 3, 2.6), himself = watch('killer', -1, 2.6);
@@ -167,14 +228,14 @@ it('gives nobody in a mask away: he hangs, climbs, reaches and pushes off like a
   expect(Math.abs(masked.hang - friend.hang)).toBeLessThan(2);
   expect(Math.abs(masked.climb - friend.climb)).toBeLessThan(4);
   expect(himself.hang).toBeGreaterThan(friend.hang + 9);
-  expect(watch('killer', 3, 3.05).high).toBe(watch('survivor', -1, 3.05).high);
-  expect(watch('killer', -1, 3.05).high).toBe(true);
+  expect(watch('killer', 3, 3.3).high).toBe(watch('survivor', -1, 3.3).high);
+  expect(watch('killer', -1, 3.3).high).toBe(true);
   expect(watch('killer', 3, 6, push).kick).toBe(watch('survivor', -1, 6, push).kick);
   expect(watch('killer', 3, 6, push).kick).toBeGreaterThan(5);
 });
 
 it('takes two quick taps too, whenever the second comes', () => {
-  put(box(3));
+  put(box(3.3));
   for (const hold of [2, 6, 12]) for (const second of [8, 14, 20, 24]) {
     const p = mover('survivor', { z: c.z - 0.6 });
     let high = 0;
@@ -182,18 +243,18 @@ it('takes two quick taps too, whenever the second comes', () => {
       movePlayer(p, { ...idleInput(0), mz: 1, jump: t < Math.min(hold, second - 2) || (t >= second && t < second + hold) }, 1 / 60, false, false);
       if (p.grounded) high = Math.max(high, p.y - c.h);
     }
-    expect(high, `held ${hold}, again after ${second}`).toBeGreaterThan(2.9);
+    expect(high, `held ${hold}, again after ${second}`).toBeGreaterThan(3.2);
   }
 });
 
 it('tells of the push only before an edge that needs it', () => {
   const told = (up: number, how: Partial<Mover> = {}, role: Role = 'survivor') => { put(box(up)); return tooHigh(mover(role, { z: c.z - 0.4, ...how })); };
-  expect(told(2.95)).toBe(true);
-  expect(told(2.6)).toBe(false);
-  expect(told(3.5)).toBe(false);
-  expect(told(2.95, { yaw: Math.PI })).toBe(false);
-  expect(told(2.95, { carry: 0 })).toBe(false);
-  expect(told(2.95, {}, 'killer')).toBe(false);
+  expect(told(3.25)).toBe(true);
+  expect(told(2.95)).toBe(false);
+  expect(told(3.6)).toBe(false);
+  expect(told(3.25, { yaw: Math.PI })).toBe(false);
+  expect(told(3.25, { carry: 0 })).toBe(false);
+  expect(told(3.25, {}, 'killer')).toBe(false);
 });
 
 // Last, as it builds another island. Swamp, stall and Beach Club have low walls, and roofs that are only drawn.

@@ -480,9 +480,9 @@ export function moments(): Numbers {
   out['and walks out, at x'] = killer.x;
   g.physics.free();
 
-  // A window: people yes, the killer no.
+  // A window: people yes, the killer no. The wall is too high for his arms, as a house has a roof on it.
   for (const id of [1, 0]) {
-    g = arena(0, [box(3, 0, 0.14, 6, GROUND + 0.95), box(3, 0, 0.14, 6, GROUND + 3.3, 0, GROUND + 2.2), box(3, 3.6, 0.14, 3, GROUND + 3.3), box(3, -3.6, 0.14, 3, GROUND + 3.3)]);
+    g = arena(0, [box(3, 0, 0.14, 6, GROUND + 0.95), box(3, 0, 0.14, 6, GROUND + 4.6, 0, GROUND + 2.2), box(3, 3.6, 0.14, 3, GROUND + 4.6), box(3, -3.6, 0.14, 3, GROUND + 4.6)]);
     const p = put(g.world.players[id], 0, 0);
     let t = 0;
     run(g, 5, (q) => (q === id ? { ...east, sprint: true, jump: p.x > 1.4 && Math.floor(t * 4) % 2 === 0 } : {}), () => { t += TICK; return p.x > 4; });

@@ -559,7 +559,7 @@ export class FirstPerson {
 
     if (p.carry < 0) { this.hug.set(0); this.loaded = undefined; } else {
       const hold = this.loaded === 'musket' ? gunWay(p, dt) : WAYS[this.loaded ?? 'fuel can'] ?? PLAIN;
-      this.hug.show(true, dt);
+      this.hug.show(!(climbing(p) && p.pose !== Pose.climb), dt);
       put(this.hug, hold.at, hold.turn);
       out(this.load, this.hug.at);
       this.loadLong = hold.long;
@@ -657,7 +657,7 @@ export class FirstPerson {
       const k = s ? 1 : -1;
       const to = arms.to[s];
       // Only the clown needs both hands for his hammer.
-      const on = clings || (crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist);
+      const on = (clings && !(s && p.carry >= 0)) || (crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist);
       arms.show(s, false);
       if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         arms.pose(s);

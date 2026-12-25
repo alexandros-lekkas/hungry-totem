@@ -3,7 +3,7 @@ import { makeGarland } from './flowers';
 import { Mark } from './weight';
 import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
-import { Pose, angleBetween, radiusOf } from '../sim/move';
+import { Pose, angleBetween, climbing, radiusOf } from '../sim/move';
 import { clamp, floorHeight, pushOut } from '../sim/island';
 import { UP as CLIMBS, perchOf } from '../sim/trees';
 import { deckAt } from './bridges';
@@ -226,6 +226,8 @@ export class Person {
   private rest: THREE.Vector3[];
   private inverse: THREE.Matrix4[];
   /** For arms and legs: which way each bone points at rest, and how long it is. */
+  /** One arm holds what they carry while the other pulls them up. */
+  private tucks = 0;
   private along: { way: THREE.Vector3; long: number }[] = [];
   weapon?: THREE.Mesh;
   private own?: FirstPerson;
@@ -488,6 +490,8 @@ export class Person {
       this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
       // One hand is at the lantern: the other has the load to itself.
       if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(this.hands[0]), Math.min(1, labour.away * 1.6));
+      this.tucks = clamp(this.tucks + (p.carry >= 0 && climbing(p) && p.pose !== Pose.climb ? dt / 0.12 : -dt / 0.16), 0, 1);
+      if (this.tucks) this.overhead.lerp(WAY.set(-0.05, -0.02, 0).applyQuaternion(CHEST_Q).add(this.hands[1]), this.tucks);
       this.overhead.applyMatrix4(this.root.matrixWorld);
     }
     this.near();
