@@ -56,6 +56,8 @@ const THINGS: Record<string, [() => THREE.Object3D, number, number]> = {
 const make = (name: string): string => {
   const [build, turn, high] = THINGS[name];
   const thing = build();
+  // From near by: the simpler shapes for far off have corners.
+  thing.traverse((o) => (o.onBeforeRender = () => undefined));
   thing.rotation.y += turn;
   const scene = new THREE.Scene();
   const lamp = (color: string, power: number, x: number, y: number, z: number) => {

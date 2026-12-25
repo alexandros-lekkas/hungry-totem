@@ -417,14 +417,16 @@ export function propeller(): Thing {
     return put(one, [0, y, 0], [0, 0, a]);
   };
   const hub = put(melt(0.012, drum([0, 0, 0], 0.115, 0.105, 0.095, 1, 0.025), drum([0, 0.09, 0], 0.03, 0.118, 0.112, 1, 0.012)), [0, y, 0], [PI / 2, 0, 0]);
-  const nose = put(melt(0.02, egg([0, 0.13, 0], [0.07, 0.085, 0.07]), drum([0, 0.125, 0], 0.02, 0.082, 0.08, 1, 0.01)), [0, y, 0], [PI / 2, 0, 0]);
+  // A nut on the end of the shaft. Never round or warm of colour: in somebody's arms it was taken for a part of them.
+  const nut: Shape = (x, h, z) => max(max(abs(x) * 0.866 + abs(z) * 0.5, abs(z)) - 0.062, abs(h - 0.128) - 0.03);
+  const nose = put(melt(0.004, nut, drum([0, 0.15, 0], 0.035, 0.029, 0.026, 1, 0.006)), [0, y, 0], [PI / 2, 0, 0]);
   const bore = put(drum([0, -0.12, 0], 0.05, 0.045, 0.045, 1, 0.005), [0, y, 0], [PI / 2, 0, 0]);
-  const brass = coat('#c08a3a', { worn: '#ffe0a0', rough: 0.4, wear: 0.9, grime: 0.08, size: 4 });
+  const steel = coat('#4c5c64', { worn: '#a9bcc4', rough: 0.38, wear: 0.9, grime: 0.2, size: 4 });
   return {
     cell: 0.0082, lo: [-0.52, -0.08, -0.25], hi: [0.52, 0.98, 0.28], crowd: 0.16,
     parts: [
-      { shape: melt(0.03, blade(0), blade(1), blade(2)), cell: 0.0066, loose: 0.7, paint: (p) => { const m = brass(p); const green = smooth(0.24, 0.13, hypot(p.x, p.y - y)) * smooth(0.4, 0.65, noise(p.x * 9, p.y * 9, p.z * 9)); return { ...m, color: blend(m.color, col('#5f8a78'), green * 0.7) }; } },
-      { shape: cut(hub, bore), paint: coat('#8d6230', { worn: '#eec27c', rough: 0.35, wear: 0.8 }) }, { shape: nose, paint: coat('#a8463a', { worn: '#f0a884', rough: 0.4 }) },
+      { shape: melt(0.03, blade(0), blade(1), blade(2)), cell: 0.0066, loose: 0.7, paint: (p) => { const m = steel(p); const green = smooth(0.24, 0.13, hypot(p.x, p.y - y)) * smooth(0.4, 0.65, noise(p.x * 9, p.y * 9, p.z * 9)); return { ...m, color: blend(m.color, col('#5f8a78'), green * 0.7) }; } },
+      { shape: cut(hub, bore), paint: coat('#333f46', { worn: '#8b9da6', rough: 0.35, wear: 0.8 }) }, { shape: nose, cell: 0.005, paint: coat('#1b2226', { worn: '#7b8c95', rough: 0.4, wear: 0.9 }) },
     ],
   };
 }
