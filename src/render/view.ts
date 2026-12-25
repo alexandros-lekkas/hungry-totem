@@ -405,6 +405,7 @@ export class View {
     // Neither is the totem's other head, which comes up anywhere.
     this.tempter.begin();
     this.scene.add(this.tempter.root);
+    this.vigil = new Stare();
     // Not in `match`: it lies at the middle of the island, and mistHides would take it away far from there.
     this.scene.add(this.guises.root);
     this.night = nightScene(world);
