@@ -57,7 +57,7 @@ const scrape = (rng: Rng, seconds: number, lo: number, hi: number) => level(shap
 /** The whole weight against the wall for a moment, and off again. */
 const sole = (rng: Rng, wall: Ground) => blend(0.5, [level(contact(wall, rng, true)), 0, 1], [thump(150, 60, 0.12), 0, 0.8], [level(puff(rng, 900, 4200, 0.001, 0.03)), 0, 0.5], [scrape(rng, 0.09, 900, 4500), 0.05, 0.4], [whoosh(rng, 0.24, 350, 1300, 1), 0.09, 0.4], [grunt(rng, 0.12, 290, 360, 'u', 'a', CHILD, 0.35), 0.03, 0.4]);
 const steps = Object.fromEntries(GROUNDS.flatMap((g): [string, Recipe][] => [
-  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'sand' || g === 'mud' ? -30 : -32, takes: 8, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
+  [`step-${g}`, { lufs: g === 'water' ? -29 : g === 'mud' ? -30 : g === 'sand' ? -36 : -32, takes: 8, near: 2.2, far: 24, make: (rng) => step(g, rng, false) }],
   [`boot-${g}`, { lufs: -20, takes: 4, near: 7, far: 58, make: (rng) => boot(g, rng) }],
 ]));
 
@@ -665,6 +665,8 @@ export const BANK: Record<string, Recipe> = {
     for (const t of [0, 0.075, 0.13]) mix(x, strike(jitter(rng, [[1450, 1, 0.025], [2650, 0.6, 0.018], [4300, 0.3, 0.01]], 0.1), 0.06, 0.0003), t, between(rng, 0.5, 1));
     return x;
   } },
+  // A whole tree of them goes up where he runs: loud, because it has to be heard over half the island.
+  flock: { ...NIGHTS['parrots-burst'], lufs: -19 },
   flap: { lufs: -28, takes: 3, near: 4, far: 30, make: (rng) => {
     const x = blank(1);
     for (let i = 0; i < 7; i++) mix(x, shape(band(pink(0.1, rng), 250, 2200), swell(0.03, 0.1, 1.4)), 0.02 + i * 0.085 + i * i * 0.004, 1 - i * 0.12);

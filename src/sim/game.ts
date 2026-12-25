@@ -19,6 +19,7 @@ import { gripped } from './bored';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
+import { Flocks } from './flock';
 import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
@@ -152,7 +153,7 @@ export type SoundName =
   | 'clang' | 'pull' | 'unlock' | 'plane' | 'landing' | 'beep' | 'feast' | 'shove' | 'launch' | 'oar' | 'foghorn'
   | 'drum' | 'chime' | 'bell' | 'latch' | 'gate' | 'gatefall' | 'wreck' | 'tug' | 'smear' | 'bars' | 'crack' | 'newslide'
   | 'burner' | 'rip' | 'lift' | 'radio' | 'answer' | 'land' | 'flare'
-  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
+  | 'fit' | 'snore' | 'wake' | 'roar' | 'gallop' | 'chew' | 'burst' | 'mimic' | 'flock' | 'fuse' | 'empty' | 'ram' | 'loaded' | 'laugh' | 'jolt' | 'whip';
 
 export type Phase = 'reveal' | 'play' | 'over';
 
@@ -357,6 +358,7 @@ export class Game {
   readonly weight!: Weight;
   private nests = new Nests();
   private prowl = new Prowl();
+  private flocks = new Flocks();
   private gimmick = new Gimmick();
   /** Takes the killer down here and lets him out there (bored.ts). */
   readonly ground = new Ground();
@@ -776,6 +778,8 @@ export class Game {
     if (!w.duel) this.tickTotem(dt);
     this.meal.step();
     this.tickStalls(dt);
+    const up = this.flocks.step(w, this.killer, dt);
+    if (up) this.events.push({ type: 'sound', name: 'flock', ...up });
     if (!w.duel) this.weight.step(dt);
     this.nests.step(w, dt);
     this.boughs(dt);

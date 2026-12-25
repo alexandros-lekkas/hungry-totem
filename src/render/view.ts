@@ -49,6 +49,7 @@ import { tread } from './tread';
 import { NEST } from './surface';
 import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
+import { Flight } from './flight';
 import { nightScene, type Night } from './twists';
 import { SkyTable } from './skytable';
 import { FogHorn } from './foghorn';
@@ -224,6 +225,7 @@ export class View {
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
   readonly above = new THREE.Scene();
   private night?: Night;
+  readonly flight = new Flight();
   private vaults?: VaultScene;
   /** What the observatory has on its table, on islands that have one. */
   private table?: SkyTable;
@@ -267,7 +269,7 @@ export class View {
     this.moon.shadow.normalBias = 0.05;
     Object.assign(this.moon.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 120 });
     thriftyScene(this.scene);
-    this.scene.add(this.stare.mesh, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root);
+    this.scene.add(this.stare.mesh, this.sky, this.ambient, this.moon, this.moon.target, this.land.root, this.match, this.effects.mesh, this.creatures.root, this.clues.root, this.flight.root);
     // The number of lights never changes, because that would rebuild every shader.
     for (let i = 0; i < (PLAIN ? 3 : 6); i++) {
       const light = new THREE.PointLight(WARM, 0, 7.5, 1.7);
@@ -734,6 +736,7 @@ export class View {
     if (!this.still && !finale.on) world.players.forEach((p, i) => { if (i !== me && this.eye.hides(mine, p)) this.people[i].root.visible = this.lanterns[i].visible = false; });
     this.laden += ((mine && mine.carry >= 0 ? 1 : 0) - this.laden) * (1 - Math.exp(-7 * dt));
     this.night?.update(world, this.camera, dt, time);
+    this.flight.update(this.camera, time);
     this.stretch();
     this.vaults?.update(world, this.camera, dt, time, me);
     this.table?.update(world, this.camera, dt, time);

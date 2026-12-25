@@ -28,6 +28,8 @@ export interface Orders {
   /** The hands are shut. */
   grab?: boolean;
   shun?: Vec2;
+  /** Where he was a while ago. */
+  round?: Vec2;
   press: Press[];
 }
 export const freshOrders = (): Orders => ({ stop: 0.6, run: false, panic: false, pitch: 0, use: false, press: [] });
@@ -47,6 +49,7 @@ export class Body {
   private at = 0;
   private pathTo: Vec2 = { x: 0, z: 0 };
   private pathTime = -99;
+  private pathRound?: Vec2;
   private askTime = -99;
   private next?: Vec2;
   private nextTime = 0;
@@ -214,7 +217,7 @@ export class Body {
     }
     if (p.pose === Pose.swim && d < 20 && clearWalk(p, to)) return to;
     const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
-    const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1);
+    const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1) || (d > 25 && o.round !== undefined && o.round !== this.pathRound);
     if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
     if (!this.path.length) return !above && clearWalk(p, to) ? to : this.getOff();
     // How far along are we?
@@ -268,9 +271,10 @@ export class Body {
   private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
     const { p, orders: o, now } = this;
     this.askTime = now;
+    this.pathRound = o.round;
     this.planner.ask(p.id, {
       a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? (storey(p) ? landHeight(to.x, to.z) : p.y), z: to.z }, close, urgent: o.panic,
-      radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun,
+      radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun, round: o.round,
       windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap,
       done: (path) => {
         this.path = path;

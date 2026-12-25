@@ -535,6 +535,18 @@ export class Sound {
     const rare = name as string;
     const twist = tonightOf(world);
     if (rare === 'mimic') { if (twist?.says) mix.play(`parrots-${twist.says}`, { at, rate }); return; }
+    // Birds go up where he runs (sim/flock.ts). Night air would swallow it long before anybody could use it, so here only the side and a little less with every metre tell where.
+    if (rare === 'flock') {
+      const { ear } = mix;
+      const [dx, dz] = [e.x - ear.x, e.z - ear.z];
+      const d = Math.hypot(dx, dz);
+      const [side, ahead] = [(-dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / (d || 1), (dx * Math.sin(ear.yaw) + dz * Math.cos(ear.yaw)) / (d || 1)];
+      if (d > 170) return;
+      mix.play('flock', { pan: side * 0.85 * Math.min(1, d / 6), gain: (1 - 0.62 * Math.min(1, d / 170)) * (ahead < 0 ? 0.75 : 1), rate: rate * (ahead < 0 ? 0.94 : 1) });
+      // The ones that flee come over you.
+      if (d > 30 && d < 150) for (let i = 0; i < 4; i++) mix.play('flap', { wait: d / 17 - 0.5 + i * 0.35, pan: side * (0.7 - i * 0.45), gain: 0.8 });
+      return;
+    }
     if (rare === 'feast') { mix.play('eat', { at, rate }); this.score.band.sting('fed'); return; }
     // He puts on somebody's face, or he is himself again. Whoever was fooled gets the laugh as well.
     switch (rare) {

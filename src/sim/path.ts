@@ -17,6 +17,8 @@ export interface Wish {
   windows?: boolean;
   /** Keep away from here if there is any other way. */
   shun?: Vec2;
+  /** Better a way well round here, and rather along the sand. */
+  round?: Vec2;
 }
 
 // Not Float32: rounding would make equal routes look shorter and be searched again and again.
@@ -29,6 +31,8 @@ let tight = new Uint8Array(0);
 let level = new Float32Array(0);
 /** Bodies slide back down anything steeper than this, in metres up per metre along. */
 const CLIMB = 1.15;
+/** How far round somebody they go who has only heard about him. */
+const WELL_ROUND = 45;
 /** What a metre costs here: roads are quick, walls and edges close by are a bother. */
 let toll = new Float64Array(0);
 /** Ways through windows: from one square to another. */
@@ -311,7 +315,12 @@ class Wide implements Search {
     let g = cost[c] + length * toll[n];
     // Too steep to walk up. Not closed: a hop may do it when there is no other way.
     if (level[n] - level[c] > CLIMB * length) g += 40;
-    const { shun } = this.wish;
+    const { shun, round: about } = this.wish;
+    if (about) {
+      const d = Math.hypot((n % GRID) - EDGE - about.x, Math.floor(n / GRID) - EDGE - about.z);
+      if (d < WELL_ROUND) g += (1 - d / WELL_ROUND) * 2.5 * length;
+      if (level[n] < 1.35 && level[n] > 0.05) g -= 0.25 * length * toll[n];
+    }
     if (shun) {
       const d = Math.hypot((n % GRID) - EDGE - shun.x, Math.floor(n / GRID) - EDGE - shun.z);
       if (d < 10) g += (10 - d) * 1.6 * length;

@@ -4,7 +4,7 @@ import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './g
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, storey, type Vec2 } from './island';
 import { STANDS } from './bored';
 import { angleBetween, reach, runs } from './move';
-import { LOUD } from './noise';
+import { LOUD, ringing } from './noise';
 import { absent } from './prowl';
 import { open } from './path';
 import { perchOf, trunkOf } from './trees';
@@ -224,7 +224,7 @@ export class KillerBrain implements Brain {
       } else {
         k.notice = Math.max(0, k.notice - 0.05);
         // Running feet.
-        if (runs(q) && q.grounded && d < 13 * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
+        if (runs(q) && q.grounded && d < 13 * ringing(q) * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
       }
     }
   }

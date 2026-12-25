@@ -107,6 +107,8 @@ export class SurvivorBrain implements Brain {
   private uneasy = 0;
   private uneasyNext = 0;
   private lampBack = 0;
+  /** Birds went up there: he has run past. */
+  private rumour?: { at: Vec2; until: number };
   private throwNext = 0;
   private windup = false;
   private gaze = 0;
@@ -183,6 +185,9 @@ export class SurvivorBrain implements Brain {
       const fitted = this.world.items.filter((i) => i.holder === IN_BOAT).length;
       if (fitted < this.fitted) this.alarm = this.now + 24;
       this.fitted = fitted;
+    } else if (e.type === 'sound' && e.name === 'flock') {
+      const d = dist(e, this.p);
+      if (d < 150 && this.bots.chance(0.75)) this.rumour = { at: { x: e.x, z: e.z }, until: this.now + 30 };
     } else if (e.type === 'sound' && (e.name === 'hit' || e.name === 'swing') && dist(e, this.p) < 14 && dist(e, this.p) > 3) {
       this.uneasyNext = Math.min(this.uneasyNext, this.now);
     }
@@ -193,6 +198,9 @@ export class SurvivorBrain implements Brain {
     o.use = false;
     o.look = undefined;
     o.shun = undefined;
+    // From within it there is no way round, only away.
+    const { rumour } = this;
+    o.round = rumour && this.now < rumour.until && dist(p, rumour.at) > 25 ? rumour.at : undefined;
     o.panic = false;
     o.pitch = 0;
     o.grab = false;
@@ -1119,6 +1127,7 @@ export class SurvivorBrain implements Brain {
       if (!this.allowed(keyOf({ do: 'explore', haunt: h, route: [], pause: 0 }))) score -= 20;
       if (h.name === 'Camp') score -= 1;
       if (t && this.now - t.seen < 40 && dist(t, h) < 25) score -= 4;
+      if (this.o.round && dist(this.o.round, h) < 40) score -= 4;
       if (score > bestScore) {
         bestScore = score;
         best = h;

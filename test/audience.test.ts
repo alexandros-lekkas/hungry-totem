@@ -16,7 +16,7 @@ const MAY: Record<string, string> = {
   TURNING: 'st', TURNING_KILLER: 'k', YELL: 'st', YELL_FRIEND: 'st', YELL_KILLER: 'k', TALK: 'st', ABOUT_KILLER: 'st', KILLER_TALK: 'k', PLACE_TALK: 'st', MOON_TALK: 'st',
   KEPT_WORD: 'st', BROKE_WORD: 'st', FRIEND_NEAR: 'st', RECALL: 'st', WHISPER: 'st', FIXER: 's', FIXER_FIRST: 's', FIXER_MORE: 's', TRAITOR_FIX: 't', REFIT: 's', FIXER_RISEN: 's',
   READY: 'st', READY_KILLER: 'k', BONKED: 'st', LAST: 'st', TWO_LEFT: 'st', SAILING_WITH: 'st', SEATED: 'st', TEN: 'st', READY_TRAITOR: 't', FAREWELL_GHOST: 'st', TEMPT_KNOWN: 't', TALLY: 'k',
-  PART_HINT: 'st', KILLER_HINT: 'st', BEHIND: 'st', ALL_CLEAR: 'st', DEAL_HINT: 's', CLEARED: 's', POCKET: 'st', PREY: 'k', CLANG: 'st', PULL: 'st', RIDDLE: 'st', HALF: 'st', FREE: 'st', FREE_AGAIN: 'st', KNOWN: 'st',
+  PART_HINT: 'st', BEHIND: 'st', ALL_CLEAR: 'st', DEAL_HINT: 's', CLEARED: 's', POCKET: 'st', PREY: 'k', CLANG: 'st', PULL: 'st', RIDDLE: 'st', HALF: 'st', FREE: 'st', FREE_AGAIN: 'st', KNOWN: 'st',
   DOWN_HEARD: 'st', DOWN_SELF: 's', UP_SELF: 's', UP_FRIEND: 'st', COUNT: 'kst', FRESH: 'kst', GHOST_SELF: 's', GHOST_LATER: 'st', HAUNT_HOW: 'st', BOOED: 'st', BOOED_KILLER: 'k', RISEN_BOO: 'st',
   FITTED: 'st', FITTED_KILLER: 'k', TAKEN: 'st', TAKEN_KILLER: 'k', ENGINE: 'st', ENGINE_KILLER: 'k', ENGINE_HERMIT: 'k', SAILING: 'st', ABOARD: 'st', MOON: 'st', MOON_BY: 'st', NEARLY: 's', AFTER: 'st',
   MOON_FULL: 'st', MOON_KILLER: 'k', REVEAL: 'k', REVEAL_BY: 'k', CAUGHT: 'k', BIT: 'st', BITTEN: 'k', COUGHED: 'st', HONKED: 'st', HONKER: 'k', SNARED: 'st', SNARER: 'k', RISEN: 'st',
@@ -24,7 +24,7 @@ const MAY: Record<string, string> = {
   CARD: '', DIARY: '', LAST_TOUR: '', SCRATCHED: '', NUMBERS: '',
 };
 /** Said in the middle of the code, not from a list. */
-const LOOSE: [RegExp, string][] = [[/^One of them is on your side\. Badly\.$/, 'k'], [/^Him\. /, 'st'], [/^(Fuel can|Battery|Propeller)\. /, 'st']];
+const LOOSE: [RegExp, string][] = [[/^One of them is on your side\. Badly\.$/, 'k'], [/^(Fuel can|Battery|Propeller)\. /, 'st']];
 
 const lists = source.split(/^(?=(?:export )?const [A-Z_]+\b)/m).slice(1).map((block) => {
   const name = /const ([A-Z_]+)/.exec(block)![1];

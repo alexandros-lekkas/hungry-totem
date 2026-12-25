@@ -371,12 +371,6 @@ const PART_HINT: Record<Mood, string[]> = {
   ],
   3: ['{PLACE}. {PART}. RUN.', 'the {part} is at the {place} the {place}', 'I ate the {part}. No. I didn\'t. {Place}.', '{Place}. I can taste the {part} from here.'],
 };
-const KILLER_HINT: Record<Mood, string[]> = {
-  0: ['He\'s by the {place}. You have time.', 'He\'s looking for you at the {place}. How sweet.', 'Avoid the {place}. That\'s free advice.', 'He just walked past the {place}. Good posture.', 'He\'s at the {place}. I told him you\'d gone the other way.', '{Place}. He\'s humming. Go round.'],
-  1: ['Footsteps by the {place}. Big ones.', 'I wouldn\'t go to the {place}. You might.', 'He\'s at the {place}, looking under things.', 'The birds have gone quiet at the {place}.', 'Something at the {place} just stopped walking. To listen.', 'He went to the {place}. Then he went there again.'],
-  2: ['He\'s at the {place}. I could call him.', '{Place}. Him. Not that you asked if I\'d eaten.', 'Something heavy near the {place}. Might be him. Might be lunch.', '{Place}. I can smell him. He smells better than you.', 'He\'s near the {place}, or I\'m seeing things. I have no eyelids.'],
-  3: ['HE\'S AT THE {PLACE}. HE\'S EATING. I\'M NOT.', 'he\'s at the {place} and he\'s thinking about you', '{Place}. He\'s standing still. I hate it when he stands still.'],
-};
 export const BEHIND = ['Don\'t turn round. He\'s enjoying this.', 'Stop breathing.', 'He can see your lantern.', 'Left. No. Run.', 'Put me down and pick a direction.', 'He\'s right there. Say hello.'];
 const ALL_CLEAR = ['All quiet. Sit down a minute.', 'He\'s miles away. Sing something.', 'That noise behind you is me. Probably.', 'Nobody here but us. Rest your legs.', 'You\'re safe. Take your time.'];
 const DEAL_HINT = {
@@ -1295,7 +1289,6 @@ export class Story {
         const behind = holder.lantern ? BEHIND : BEHIND.filter((l) => !l.includes('lantern'));
         if (near) options.push({ key: 'close', pool: lie && !w.sailing ? ALL_CLEAR : behind, words: {}, false: tricks || (lie && !w.sailing) });
         else if (lie && this.rng() < 0.2) options.push({ key: 'close', pool: behind, words: {}, false: true });
-        else options.push({ key: 'killer', about: 'hunter', pool: KILLER_HINT[this.mood], words: { place: somewhere(nearestPlace(killer)) }, rough: 'Him. {Place}.', false: lie || tricks, spare: this.others(KILLER_HINT) });
       }
       // Once somebody has given it back, none of these lines is quite true.
       if (w.players.length >= 5 && holder.role !== 'traitor' && !w.players.some((p) => p.caught) && !this.game.weight.acts.some((a) => a.what === 'confessed') && (!this.seen.has(`deal${holder.id}`) || (this.stolen.size && this.rng() < 0.3))) {
