@@ -3,11 +3,14 @@
  * The rules are in sim/gimmick.ts, which also decides what each screen is told.
  */
 import * as THREE from 'three';
-import { HIMSELF, SUNK, UNSEEN, masked, twinOf } from '../sim/gimmick';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HIMSELF, SUNK, UNSEEN, lush, masked, twinOf } from '../sim/gimmick';
+import { dist } from '../sim/island';
+import { KILLER_WALK } from '../sim/move';
 import type { Player, World } from '../sim/game';
 import { Poof } from './poof';
 import { Person, lookKey, makeBody } from './person';
-import { Thicket } from './thicket';
+import { Thicket, type Lurk } from './thicket';
 import { Maw } from './bored';
 import { thingOf } from '../wardrobe';
 
@@ -15,6 +18,7 @@ const LIFT = 9;
 /** Into a face: he squashes this long while the smoke closes, and only then is somebody else in it. Out of it he is quicker. */
 const SWAP_IN = 0.15;
 const SWAP_OUT = 0.1;
+const busy = (k: Player) => k.windup > 0 || k.limp > 0 || k.stun > 1 || k.carry >= 0 || k.grip >= 0;
 /** The new figure's stretch. */
 const POP = 0.32;
 
@@ -35,6 +39,11 @@ export class Guises {
   private up = 99;
   private eyes: THREE.Group;
   private glow = 0;
+  /** How far his eyes are open: he blinks, and narrows them when somebody is close. */
+  private lids = 1;
+  private tucked?: Person;
+  /** Seconds he has stood still among plants, by what this screen sees. */
+  private stands = 0;
   /** Metres he sinks into his bush, on his own screen. */
   crouch = 0;
   private size?: Map<Person, number>;
@@ -47,10 +56,8 @@ export class Guises {
     this.balloon.add(skin, knot, string);
     this.balloon.visible = false;
     this.eyes = new THREE.Group();
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10).scale(1, 0.62, 0.5).translate(side * 0.12, 0, 0), new THREE.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0 }));
-      this.eyes.add(eye);
-    }
+    const [left, right] = [-1, 1].map((side) => new THREE.SphereGeometry(0.052, 12, 10).scale(1, 0.62, 0.5).translate(side * 0.12, 0, 0));
+    this.eyes.add(new THREE.Mesh(mergeGeometries([left, right]), new THREE.MeshBasicMaterial({ color: '#ffe9b0', transparent: true, opacity: 0 })));
     this.eyes.visible = false;
     this.root.add(this.balloon, this.eyes, this.poof.root, this.thicket.root, this.maw.root);
   }
@@ -67,6 +74,7 @@ export class Guises {
   private sweep(): void {
     this.poof.clear();
     this.thicket.clear();
+    this.tuck();
     this.maw.clear();
     this.up = 99;
     this.glow = this.crouch = 0;
@@ -80,6 +88,7 @@ export class Guises {
     this.turning = this.up = 99;
     this.poof.clear();
     this.thicket.clear();
+    this.tuck();
   }
 
   /** `world` is what this screen may show, `real` what is so. Changes who stands in the killer's place. */
@@ -87,6 +96,7 @@ export class Guises {
     const i = real.players.findIndex((p) => p.role === 'killer');
     const k = real.players[i];
     if (!k || !people[i]) return;
+    if (real.killerLook === 'hermit') this.thicket.prepare();
     const now = k.guise ?? HIMSELF;
     const own = i === me && first;
     // Whoever joins late, or takes over, finds him as he is: no puff for what happened before.
@@ -149,8 +159,12 @@ export class Guises {
     if (real.phase !== 'play') return this.sweep();
     this.poof.update(dt, camera);
     this.maw.update(real.phase === 'play' ? k : undefined, i === me, own, camera, dt, time);
-    this.thicket.update(k.guise === UNSEEN && real.phase === 'play', own, k.x, k.y, k.z, dt, time, i === me);
     const cam = camera.position;
+    this.thicket.update(this.lurks(real, k, i === me, own, dt), cam, dt, time);
+    if (real.killerLook === 'hermit') {
+      if (this.thicket.caught.visible && this.thicket.caught.parent !== people[i].head) people[i].wear(this.thicket.caught);
+      this.tuck(this.thicket.walks ? people[i] : undefined);
+    }
     this.up += dt;
     this.balloon.visible = this.up < LIFT;
     if (this.balloon.visible) {
@@ -161,22 +175,46 @@ export class Guises {
     this.look(k, i === me, cam, dt, time);
   }
 
+  /** While the bush walks his head stays in it: leaves, two eyes and bare legs, never four eyes. */
+  private tuck(p?: Person): void {
+    if (p === this.tucked) return;
+    this.tucked?.tuck(false);
+    p?.tuck(true);
+    this.tucked = p;
+  }
+
+  /** What he is doing among the plants. The leaves come up round him while everybody still sees him, and only then is he gone. */
+  private lurks(world: World, k: Player, mine: boolean, inside: boolean, dt: number): Lurk {
+    const { x, y, z } = k;
+    const his = world.killerLook === 'hermit' && k.status === 'up';
+    const still = his && k.guise === HIMSELF && k.speed < 0.6 && k.grounded && !busy(k) && lush(k) && !world.players.some((q) => q !== k && q.lantern && q.status === 'up' && q.hiding < 0 && dist(q, k) < 5);
+    this.stands = still ? this.stands + dt : 0;
+    // Faster than he walks: the first steps of a sprint are not a run yet, and the leaves must fly at once.
+    const darts = k.speed > KILLER_WALK * (world.bloodMoon ? 1.15 : 1) + 0.15;
+    return { is: his && k.guise === UNSEEN ? 'in' : this.stands > 0.4 ? 'soon' : 'out', leaps: !his || busy(k) || darts, inside, mine, x, y, z };
+  }
+
   /** Gone, but for two eyes, and only for whoever is near enough to wish they were not. */
   private look(k: Player, mine: boolean, cam: THREE.Vector3, dt: number, time: number): void {
     const d = Math.hypot(cam.x - k.x, cam.z - k.z);
     const far = k.guise === SUNK ? 26 : 14;
     const blink = Math.sin(time * 0.9) * Math.sin(time * 0.37) > 0.86 ? 0 : 1;
-    const want = !mine && (k.guise === SUNK || k.guise === UNSEEN) ? Math.min(1, Math.max(0, (far - d) / (far * 0.4))) * blink : 0;
+    const hid = k.guise === UNSEEN || this.thicket.walks;
+    const want = !mine && (k.guise === SUNK || hid) ? Math.min(1, Math.max(0, (far - d) / (far * 0.4))) * blink : 0;
     // Out in the open he has eyes of his own.
-    if (k.guise !== SUNK && k.guise !== UNSEEN) this.glow = 0;
+    if (k.guise !== SUNK && !hid) this.glow = 0;
     this.glow += (want - this.glow) * (1 - Math.exp(-(want > this.glow ? 3 : 14) * dt));
     this.eyes.visible = this.glow > 0.02;
     if (!this.eyes.visible) return;
     if (k.guise === SUNK) this.eyes.position.set(k.x, 0.2, k.z);
     // Between the leaves on the side of whoever looks.
-    if (k.guise === UNSEEN) this.eyes.position.set(k.x + ((cam.x - k.x) / Math.max(d, 1)) * 0.95, k.y + 1.3, k.z + ((cam.z - k.z) / Math.max(d, 1)) * 0.95);
+    // Deep between the leaves, which part on the side of whoever looks.
+    if (hid) this.thicket.eyes(this.eyes.position);
     this.eyes.lookAt(cam.x, this.eyes.position.y, cam.z);
+    const open = !hid ? 1 : blink ? Math.min(1, Math.max(0.45, 0.45 + (d - 3) * 0.22)) : 0.08;
+    this.lids += (open - this.lids) * (1 - Math.exp(-(blink ? 6 : 22) * dt));
     this.eyes.scale.setScalar(1 + d * 0.035);
+    this.eyes.scale.y *= this.lids;
     for (const e of this.eyes.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) e.material.opacity = this.glow;
   }
 }

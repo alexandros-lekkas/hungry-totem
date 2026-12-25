@@ -334,6 +334,16 @@ export class Person {
     (this.stained?.material as THREE.Material | undefined)?.dispose();
   }
 
+  get head(): THREE.Object3D { return this.bones[HEAD]; }
+  /** Hangs something on the head, made where the head was sculpted. */
+  wear(o: THREE.Object3D): void {
+    o.position.copy(this.rest[HEAD]).negate();
+    this.bones[HEAD].add(o);
+  }
+  /** Head and hair out of sight, with the eyes: he has them in a bush. */
+  tuck(on: boolean): void {
+    for (const b of [HEAD, HAIR]) this.bones[b]?.scale.setScalar(on ? 0.001 : 1);
+  }
   get ready(): boolean {
     return this.body.ready;
   }
