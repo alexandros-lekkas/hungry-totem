@@ -32,7 +32,7 @@ export const CARDS = {
   mill: { on: true, house: 'plates' },
   bells: { on: true, house: 'bells' },
   heads: { on: true, house: 'heads' },
-  balloon: { on: false, twist: 'balloon' },
+  balloon: { on: true, twist: 'balloon' },
   rowboat: { on: false, twist: 'rowboat' },
   // Everything at once, for a host who asks for it.
   chaos: { on: false, host: true, twist: 'chaos', house: 'wheels' },
