@@ -20,6 +20,18 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.44.6', day: '2026-12-25', from: '9dc37b17', to: 'b308c0b3',
+    points: [
+      'Rope loops lie round the parts that are hard to get. You can undo them by hand.',
+      'The start card and the totem say that the radio calls the balloon.',
+      'Dust and mist no longer break into squares.',
+      'Nothing lies on the edge of the lava any more.',
+      'With six players, whoever flew away has a seat beside “3 must escape”.',
+      'The end says when the traitor does not count.',
+    ],
+    pictures: ['loops-by-parts'],
+  },
+  {
     name: '0.44.5', day: '2026-12-25', from: '3bac6843', to: '9dc37b17',
     points: [
       'With six players, three must escape.',
