@@ -9,7 +9,7 @@
  * what that player can already see. Never pick a line by somebody else's role.
  */
 import { Deal, foeOf, isAsked, EVEN, type Act, type Grudge, type What } from './sim/weight';
-import { isPart, type Game, type KillerLook, type Player, type World } from './sim/game';
+import { isPart, scaresFor, type Game, type KillerLook, type Player, type World } from './sim/game';
 import { HIMSELF } from './sim/gimmick';
 import { ownOffer } from './sim/offer';
 import { nightOf, type Night } from './deck';
@@ -434,8 +434,10 @@ const FRESH = ['Another lantern out. {name}.', '{name} too. Can you hear how qui
 const GHOST_SELF = ['You went quickly. I was hardly sitting.', 'Your flip-flops are still walking. Never mind.', 'You tasted of sunscreen.', 'You\'re staying, then.', 'Welcome. Dinner was you.', 'Don\'t be upset. You\'re in good company. And in me.', 'I saved your sunglasses. They were crunchy.', 'You\'re in the mist now. Wave. Nobody waves back.', 'A bit chewy. I blame the gym.', 'There. Now you don\'t need a boat.'];
 const GHOST_LATER = ['Look at them run. Remember running?', 'They\'ve stopped saying your name.', 'You can go anywhere now. Except home.', 'The last ones are here too. They\'re shy.', 'They have your lantern now. It suits them.', 'It\'s not so bad. You\'ve stopped being cold.'];
 /** How a ghost comes back: scare him while he is after a friend. */
-const HAUNT_HOW = ['Find him near a friend. Say boo. He can\'t bear it.', 'He jumps at ghosts. Save it for when he has company.', 'You can still say boo. Do it when he\'s chasing someone.'];
+const HAUNT_HOW = ['Scare him near a friend {n} times and you live again.'];
 const BOOED = ['He jumped! Again. I\'ll owe you a leg.', 'Oh, he hated that. Do another.', 'That was worth a toe. Keep earning.', 'He screamed. He\'ll say he didn\'t.'];
+/** What the dead need to hear. The rest of what is said to them is small talk. */
+export const helpsGhost = (text: string) => BOOED.includes(text) || text.startsWith(HAUNT_HOW[0].split('{n}')[0]);
 const BOOED_KILLER = ['That was nobody. You made sure of it.', 'You jumped. I saw you jump.', 'Ignore that one. We\'ve finished with it.'];
 const RISEN_BOO = ['You frightened him. So I\'ve put you back. Run.', 'Fair\'s fair. You scared him, you get legs.', 'He hasn\'t slept since you died. Have another go.'];
 const FITTED = ['You\'re leaving? You just got here.', 'I preferred it broken.', 'That boat has sunk before, you know.', 'You\'re mending it. In front of me.', 'Lovely work. Now sit down and miss it.'];
@@ -1035,7 +1037,9 @@ export class Story {
         this.haunt.set(p.id, w.time + 45);
         const how = !this.seen.has(`boo${p.id}`) && w.sailing <= 0;
         this.seen.add(`boo${p.id}`);
-        this.say(p.id, how && p.hp <= 0 ? HAUNT_HOW : AFTER[w.killerLook].some((l) => !this.used.has(l)) && this.rng() < 0.6 ? AFTER[w.killerLook] : GHOST_LATER, 1);
+        // The very words, not a pool: each of the dead has to hear it.
+        if (how && p.hp <= 0) this.say(p.id, fill(HAUNT_HOW[0], { n: scaresFor(w.players.length) }), 6);
+        else this.say(p.id, AFTER[w.killerLook].some((l) => !this.used.has(l)) && this.rng() < 0.6 ? AFTER[w.killerLook] : GHOST_LATER, 1);
       }
     }
     if (rose.length) this.news(rose.length === 1 ? `${rose[0]} is back` : 'The dead are back');

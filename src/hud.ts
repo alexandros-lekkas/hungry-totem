@@ -16,12 +16,12 @@ import { unarmed } from './sim/prowl';
 import { canRow, capFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Taken } from './taken';
-import { CARD, isOpening, type Ending, saysTonight } from './story';
-import { BOAT, PIER, PLACES, clamp, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
+import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
+import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
-import { knows } from './known';
+import { did, knows } from './known';
 import { lastSeconds, waits } from './seconds';
 import { hide, mark } from './still';
 import { safe } from './safe';
@@ -99,6 +99,10 @@ export class Hud {
   private wait = 0;
   private left = 1;
   private taught = false;
+  /** Seen in the boat, and what somebody has just taken out of it. */
+  private aboard = new Set<number>();
+  private robbed?: { item: number; by: number };
+  private hunts = false;
   private newsUntil = 0;
   private heardAt = 0;
   /** Seconds that what the red moon changes is still to be shown, until when that is worth it, and the signs once they stand there. */
@@ -219,7 +223,9 @@ export class Hud {
     this.firstEye = 0;
     this.tipLast = this.ghostFrom = this.wait = 0;
     this.left = 1;
-    this.taught = false;
+    this.taught = this.hunts = false;
+    this.aboard.clear();
+    this.robbed = undefined;
     this.bagUntil = this.trickUntil = this.jokeFrom = 0;
     this.goalUntil = this.crewUntil = this.hintRest = this.woundedUntil = 0;
     this.lines.begin();
@@ -287,7 +293,7 @@ export class Hud {
   private say({ text, about, place: name, mood, by, aside }: Tip, time: number, waited = false): void {
     const place = PLACES.find((p) => p.name === name);
     // Words that point at nothing are small talk: never while the killer is close, and now and then at most.
-    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !(waited && isOpening(text))) {
+    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !helpsGhost(text) && !(waited && isOpening(text))) {
       if (this.was !== 'up' || this.near > 0.02 || time < this.jokeFrom || (time < this.tipUntil && !$('tip').hidden)) return;
       this.jokeFrom = time + 30;
     }
@@ -394,6 +400,12 @@ export class Hud {
     if (time > this.tipUntil + 0.5 && p.status === 'up' && !chased && !busy && !opening && this.newsUntil <= time) {
       this.spoken = this.lines.next(time, world.phase !== 'play' || world.sailing > 0 || world.bloodMoon);
       if (this.spoken) this.say(this.spoken, time, true);
+      else if (p.hiding < 0 && this.lines.idle) this.explain(world, p, time);
+    }
+    for (const i of world.items) {
+      if (!isPart(i)) continue;
+      if (i.holder === IN_BOAT) this.aboard.add(i.id);
+      else if (this.aboard.delete(i.id) && i.holder >= 0) this.robbed = { item: i.id, by: i.holder };
     }
     if (time > this.newsUntil || world.sailing > 0) this.set('news', '');
     if (p.status !== this.was) this.turned = time;
@@ -629,6 +641,28 @@ export class Hud {
     if (!now || this.taught || !this.lines.idle || time < this.tipUntil || time < this.newsUntil) return;
     this.taught = true;
     this.say({ type: 'tip', to: 0, text: `Tell him where ${world.players[own!.on.id].name} is. He'll come.`, about: 'snake' }, time);
+  }
+
+  /** What nobody could guess, said once, when it first matters. Only what everybody can see. */
+  private explain(world: World, p: Player, time: number): void {
+    if (p.role === 'killer' || world.phase !== 'play' || world.lesson || $('hud').dataset.night) return;
+    const tell = (text: string, about: Tip['about']) => this.say((this.spoken = { type: 'tip', to: p.id, text, about }), time);
+    // Whoever has it now, and no longer once it lies somewhere or a friend has it back.
+    const part = this.robbed && world.items[this.robbed.item];
+    if (part && part.holder === this.robbed!.by && part.holder !== p.id && p.role === 'survivor' && !world.players[part.holder].caught && !knows('theft')) {
+      did('theft', true);
+      return tell(`A friend did that. Hit whoever has the ${part.kind}.`, 'snake');
+    }
+    if (this.fresh && !this.hunts && world.killerWait <= 0) {
+      this.hunts = true;
+      // The tutorial says it too.
+      if (!localStorage.getItem('taught')) return tell('He hunts by light and noise. Be neither.', 'hunter');
+    }
+    const green = !knows('green') && world.players.some((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && q.mark > 1
+      && dist(p, q) < 9 && Math.abs(angleBetween(p.aim, Math.atan2(q.x - p.x, q.z - p.z))) < 0.6 && clearLine(p, q));
+    if (!green) return;
+    did('green', true);
+    tell('Green hands? We talked. Ask them what about.', 'snake');
   }
 
   // --- The middle of the screen -----------------------------------------------------------
