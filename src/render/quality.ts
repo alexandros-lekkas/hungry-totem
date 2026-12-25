@@ -328,7 +328,7 @@ class Quality {
     governor.trusted = this.asked || !!(kept.choice === 'auto' && (this.loose ? kept.loose : kept.step));
     return governor;
   }
-  private get step(): number { return this.governor.step; }
+  private get step(): number { return Math.min(this.governor.step, this.rungs.length - 1); }
 
   /** What somebody chose stays as it is: medium and high may only leave out pictures. The lowest may still give up pixels, or it would be no help. */
   private get free(): boolean { return !fixed; }

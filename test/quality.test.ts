@@ -243,6 +243,27 @@ describe('when to draw less', () => {
     expect(g.hopeless).toBeGreaterThan(60);
   });
 
+  it('never steps past the last one, whatever goes wrong during a try', () => {
+    for (const fence of [true, false]) {
+      const g = make();
+      match(g, 200, { ms: 200, fence, jitter: 0.1 });
+      const last = steps.length - 1;
+      expect(g.step).toBe(last);
+      // Again and again a quiet moment, and as soon as it dares to go up everything is slow again.
+      for (let k = 0; k < 12; k++) {
+        for (let s = 0; s < 900 && g.step === last; s++) match(g, 1, { fence });
+        expect(g.step).toBeLessThan(last);
+        expect(Math.max(...match(g, 40, { ms: 200, fence, jitter: 0.1 }))).toBe(last);
+        expect(g.step).toBe(last);
+      }
+      // And a wrong number, wherever it comes from, is never kept.
+      for (const [wrong, right] of [[99, last], [-3, 0], [NaN, 0]]) {
+        g.step = wrong;
+        expect(g.step).toBe(right);
+      }
+    }
+  });
+
   it('gives nothing up when the picture is not what takes long', () => {
     const g = make();
     // Another program holds everything back, unevenly: neither the card nor the page works much.

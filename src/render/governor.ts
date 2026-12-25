@@ -62,10 +62,16 @@ export class Governor {
   private leaveNext = 60;
 
   /** `slow`: seconds a frame may take at most. `weight`: what a step costs the card, in any measure. */
-  constructor(public step: number, private steps: readonly Step[], private slow: number,
+  constructor(step: number, private steps: readonly Step[], private slow: number,
     private weight = (step: number): number => (0.2 + 0.8 * steps[step].size ** 2) * (1 - 0.03 * step)) {
-    this.settled = step;
+    this.step = step;
+    this.settled = this.step;
   }
+
+  private at = 0;
+  /** Always one there is: with any other number every picture from then on would fail. */
+  get step(): number { return this.at; }
+  set step(to: number) { this.at = to > 0 ? Math.min(to, this.steps.length - 1) : 0; }
 
   /** Seconds the card was busy with one frame, where that can be measured. Not every frame. */
   card(seconds: number): void {
@@ -181,7 +187,8 @@ export class Governor {
       if (step === steps.length - 1) this.hopeless += span;
       // One slow moment is not enough, except right at the start, where the guess may be wrong.
       if ((this.slowly += span) < (hasty ? 0 : 2.9) || this.leave > 0) return false;
-      if (this.trial > 0) {
+      // Already on the last step there is nowhere further down, not even from a try that went wrong.
+      if (this.trial > 0 && step < steps.length - 1) {
         this.wait = Math.min(600, this.wait * 6);
         return this.go(Math.max(this.below, step + 1));
       }
