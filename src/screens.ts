@@ -74,9 +74,10 @@ function controls(): Box[] {
   return fixed;
 }
 
-/** Where a sign may go when its own place is taken: a little aside, at the feet, and only then higher up. */
-const PLACES = [0, -1, 1, 2, 3, -2].flatMap((up) => [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6].map((aside) => ({ aside, up, cost: (up === -1 ? 0.35 : Math.abs(up)) +Math.abs(aside) * 1.6 }))).sort((a, b) => a.cost - b.cost);
-const kept = new WeakMap<HTMLElement, (typeof PLACES)[number]>();
+/** Where a sign may go when its own place is taken: a little aside, then higher up, and at the feet only when nothing over the head is free. */
+type Place = { aside: number; up: number; cost: number };
+const PLACES: Place[] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, -1, -2].flatMap((up) => [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6].map((aside) => ({ aside, up, cost: (up < 0 ? 12 - up : up) + Math.abs(aside) * 1.6 }))).sort((a, b) => a.cost - b.cost);
+const kept = new WeakMap<HTMLElement, Place>();
 
 /** The nearest free ground, for when every usual place is taken. */
 function anywhere(want: Box, taken: Box[]): Box {
@@ -99,31 +100,56 @@ const hung = new WeakMap<HTMLElement, Box>();
 /** Somebody is about to press this one: it does not move away under the mouse. A mouse left lying there holds nothing. */
 const aimed = (row: HTMLElement | undefined): boolean => !!row && hung.has(row) && performance.now() - moved < 1200 && row.matches(':hover');
 
+/** Who hangs first. Whoever finds nothing over the head goes to the front, and stays there as long as that helps. */
+let order: HTMLElement[] = [];
 /** Hang each sign over its head, inside the screen, never on a button and never one on top of another. */
 export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): void {
-  const taken = [...controls(), ...rows.filter(aimed).map((row) => hung.get(row!)!)];
-  // The furthest first, over their heads: whoever stands in front of them has free ground at the feet.
-  spots.map((s, i) => ({ s, row: rows[i] })).sort((a, b) => a.s.feet - b.s.feet).forEach(({ s, row }) => {
-    if (!row || aimed(row)) return;
-    const [w, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
-    const at = ({ aside, up }: (typeof PLACES)[number]) => ({ x: Math.min(safe.right - w * 0.56 - 4, Math.max(safe.left + w * 0.56 + 4, s.x + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
-    const free = (p: (typeof PLACES)[number], air: number) => {
-      const { x, y } = at(p);
-      return y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
-    };
-    // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
-    const old = kept.get(row);
-    const better = PLACES.find((p) => free(p, old ? 9 : 3));
-    const place = old && free(old, 0) && !(better && better.cost < old.cost) ? old : better ?? PLACES.find((p) => free(p, 0));
+  const still = [...controls(), ...rows.filter(aimed).map((row) => hung.get(row!)!)];
+  // The furthest first, close over their heads: whoever stands in front of them has theirs higher up.
+  const all = spots.map((s, i) => ({ s, row: rows[i]! })).filter(({ row }) => row && !aimed(row)).sort((a, b) => a.s.feet - b.s.feet);
+  const plan = (first: HTMLElement[]) => {
+    const taken = [...still];
+    const low: HTMLElement[] = [];
+    const rank = (row: HTMLElement) => (first.indexOf(row) + 1 || 99);
+    const signs = [...all].sort((a, b) => rank(a.row) - rank(b.row)).map(({ s, row }) => {
+      const [wide, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
+      // For the host the ring stands out at the left, with as much air at the right (`.choosing`): only what one sees takes room.
+      const ringed = row.matches('.choosing .signs > :has(.been)');
+      const [w, left] = ringed ? [wide - 12, 14] : [wide, 0];
+      const at = ({ aside, up }: Place) => ({ x: Math.min(safe.right - w * 0.53 - 4, Math.max(safe.left + w * 0.53 + 4, s.x - left + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
+      const free = (p: Place, air: number) => {
+        const { x, y } = at(p);
+        return y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
+      };
+      // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
+      const old = kept.get(row);
+      const better = PLACES.find((p) => free(p, old && old.up >= 0 ? 9 : 3));
+      const place = old && free(old, 0) && !(better && better.cost < old.cost) ? old : better ?? PLACES.find((p) => free(p, 0));
+      const box = at(place ?? PLACES[0]);
+      if (place) taken.push(box);
+      if (!place || place.up < 0) low.push(row);
+      return { s, row, place, box, left };
+    });
+    return { signs, low, first, taken };
+  };
+  let best = plan(order.filter((row) => rows.includes(row)));
+  for (let now = best, n = 0; now.low.length && n < all.length; n++) {
+    const front = now.low.filter((row) => row !== now.first[0]);
+    if (!front.length) break;
+    now = plan([...front, ...now.first.filter((row) => !front.includes(row))]);
+    if (now.low.length < best.low.length) best = now;
+  }
+  order = best.first;
+  for (const { s, row, place, box, left } of best.signs) {
     if (place) kept.set(row, place);
-    const { x, y } = place ? at(place) : anywhere(at(PLACES[0]), taken);
-    taken.push({ x, y, w, h });
+    const { x, y, w, h } = place ? box : anywhere(box, best.taken);
+    if (!place) best.taken.push({ x, y, w, h });
     hung.set(row, { x, y, w, h });
-    row.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    row.style.translate = `${(x + left).toFixed(1)}px ${y.toFixed(1)}px`;
     // Every sign points to its owner.
     mark(row, 'points', y - h > s.y ? 'up' : 'down');
-    row.style.setProperty('--to', `${Math.max(12 - w / 2, Math.min(w / 2 - 12, s.x - x)).toFixed(0)}px`);
-  });
+    row.style.setProperty('--to', `${Math.max(12 - w / 2, Math.min(w / 2 - 12, s.x - x - left)).toFixed(0)}px`);
+  }
 }
 
 /** Your own sign, to write on. */
