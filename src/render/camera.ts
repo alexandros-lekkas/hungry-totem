@@ -1129,12 +1129,24 @@ export class Eye {
     let off = 9;
     for (const { normal: n, at } of cuts) off = min(off, (o.x - at.x) * n.x + (y - at.y) * n.y + (o.z - at.z) * n.z);
     if (off > (big ? 1.6 : 1.2)) return undefined;
-    // On your side of it.
-    if (off >= 0) return true;
+    // On your side of it. A trunk or a mast may have gone with the wall: whoever stands behind that is not there, unless your own head sees them.
+    if (off >= 0) return this.airTo(this.camera.position, o, y) || this.airTo(FOOT.set(p.x, p.y + 1.4, p.z), o, y);
     if (this.nears(p, o)) return true;
     // Their middle and both shoulders.
     const far = hypot(o.x - p.x, o.z - p.z) || 1, [sx, sz] = [((o.z - p.z) / far) * 0.25, ((p.x - o.x) / far) * 0.25];
     return [0, 1, -1].some((w) => this.openTo(p, o.x + sx * w, y, o.z + sz * w));
+  }
+  /** Does nothing at all stand between here and their middle or one of their shoulders? */
+  private airTo(from: THREE.Vector3, o: Player, y: number): boolean {
+    const [dx, dy, dz] = [o.x - from.x, y - from.y, o.z - from.z], far = hypot(dx, dz) || 1, n = Math.ceil(hypot(far, dy) / 0.1);
+    return [0, 1, -1].some((w) => {
+      const [ex, ez] = [dx + (dz / far) * 0.25 * w, dz - (dx / far) * 0.25 * w];
+      for (let i = 1; i < n; i++) {
+        const [x, h, z] = [from.x + (ex * i) / n, from.y + (dy * i) / n, from.z + (ez * i) / n];
+        if (near(x, z).some((q) => !q.bounce && gapTo(q, x, h, z) < 0)) return false;
+      }
+      return true;
+    });
   }
   /** From your own head, past everything that stands. */
   private openTo(p: Player, x: number, y: number, z: number): boolean {

@@ -17,6 +17,9 @@ type P = [number, number, number];
 /** Is there nothing between these two? `tall`: only walls count. A barrel is as tall as it stands out of the ground: a head shows above it. */
 const line = (a: P, b: P, tall: boolean) => { for (let k = 0.04; k < 0.985; k += 0.02) { const [x, y, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; if (solidsAt(x, z).some((o) => !o.bounce && (!tall || (o.y1 - (o.r ? max(o.y0, landHeight(o.x, o.z)) : o.y0) > 1.7 && (o.r || max(o.hx, o.hz)) > 0.2)) && y > o.y0 && y < o.y1 && flat(o, x, z) < 0)) return false; } return true; };
 
+/** Is there no wall between these two? Trunks, masts and single pillars are none. */
+const sameSide = (a: P, b: P) => { for (let k = 0.04; k < 0.985; k += 0.02) { const [x, y, z] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; if (solidsAt(x, z).some((o) => !o.bounce && !o.r && o.y1 - o.y0 > 1.7 && max(o.hx, o.hz) > 0.2 && !(abs(o.hx - o.hz) < 0.05 && o.hx < 0.7) && y > o.y0 && y < o.y1 && flat(o, x, z) < 0)) return false; } return true; };
+
 /** Does the dark frame of a cut stand between these two, drawn as cut.ts draws it? */
 const framed = (cuts: Eye['cuts'], a: P, b: P) => cuts.some(({ normal: n, at: o, left, right, top, bottom, ends, high }) => {
   if (abs(n.y) > 0.7) return false;
@@ -112,7 +115,10 @@ describe.each(LONG ? [5, 7, 3, 4, 10] : [5])('rooms of island %i', (map) => {
         });
         if (black || !line(m, q, false)) continue;
         looked++;
-        if (!line([p.x, p.y + 1.5, p.z], m, true)) throw new Error(`from ${p.x.toFixed(2)} ${p.z.toFixed(2)} at ${q.map((r) => r.toFixed(2))} through ${m.map((r) => r.toFixed(2))}`);
+        // Past a trunk, a mast or a pillar any camera at your back sees somebody your head does not. But not through it.
+        const [far, own] = [hypot(q[0] - p.x, q[2] - p.z), [p.x, p.y + 1.5, p.z] as P], beside = (w: number): P => [q[0] + ((q[2] - p.z) / far) * 0.25 * w, q[1], q[2] - ((q[0] - p.x) / far) * 0.25 * w];
+        const past = () => sameSide(own, m) && (eye.shows(p, stand(q[0], p.y, q[2])) === false || [0, 1, -1].some((w) => line(own, beside(w), true) || line(c, beside(w), false)));
+        if (!line(own, m, true) && !past()) throw new Error(`from ${p.x.toFixed(2)} ${p.z.toFixed(2)} at ${q.map((r) => r.toFixed(2))} through ${m.map((r) => r.toFixed(2))}`);
       }
     });
     expect(looked).toBeGreaterThan(30);
