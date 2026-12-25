@@ -1359,8 +1359,8 @@ export class Story {
       if (p.role === 'killer' || (p.status !== 'up' && p.status !== 'down')) continue;
       // Whoever has the name does not need the riddle.
       if (!again && this.said.get(`${p.id},${part.id},${place}`)) continue;
-      // A computer player cannot solve riddles.
-      if (p.bot) this.game.events.push({ type: 'tip', to: p.id, text: part.kind, place });
+      // A computer player solves every other riddle, like those for one alone (`nudge`).
+      if (p.bot) this.game.events.push({ type: 'tip', to: p.id, text: part.kind, ...(again || w.duel || this.rng() < 0.5 ? { place } : {}) });
       // A riddle, the name, and then it has said enough until the part moves.
       else if (times < 2) this.say(p.id, fill(line, { part: part.kind, place, riddle: RIDDLE[place] ?? place }), 8, {}, 0, 12, { about: part.kind as Sign, ...(/\{place\}/i.test(line) ? { place } : {}) });
     }

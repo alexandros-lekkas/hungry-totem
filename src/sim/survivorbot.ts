@@ -1,6 +1,6 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
-import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
+import { BOAT, DECOR, HELM, HIDING_SPOTS, LOCKS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
 import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
 import { lying, mealFor } from './meal';
@@ -114,7 +114,7 @@ export class SurvivorBrain implements Brain {
   private windup = false;
   private gaze = 0;
   private gazeTime = 0;
-  private tipped?: { place: Vec2; until: number };
+  private tipped?: { place: Vec2; until: number; /** Everybody was told, so it is worth the way. */ all?: boolean };
   /** The last flight of moths it has made up its mind about. */
   private flight = -1;
   private totemSince = -99;
@@ -178,8 +178,9 @@ export class SurvivorBrain implements Brain {
     if (e.type === 'tip' && e.to === this.p.id) {
       // The totem names a place. It lies more when it is hungry, and people learn to doubt it.
       if (!/fuel can|battery|propeller/i.test(e.text)) return;
-      const place = PLACES.find((q) => q.name === e.place || e.text.includes(q.name));
-      if (place && this.bots.chance(0.8)) this.tipped = { place, until: this.now + 90 };
+      const all = e.text.toLowerCase().includes(this.bots.game.helped?.kind ?? '-');
+      const place = (all && e.place === 'locked house' ? LOCKS[0] : undefined) ?? PLACES.find((q) => q.name === e.place || e.text.includes(q.name));
+      if (place && this.bots.chance(0.8)) this.tipped = { place, until: this.now + (all ? 120 : 90), all };
     } else if (e.type === 'ping' && e.why === 'flare') {
       // Somebody up there has seen him.
       if (dist(e, this.p) < 45 && !(this.threat && this.now - this.threat.seen < 4)) this.threat = { x: e.x, z: e.z, y: this.p.y, vx: 0, vz: 0, aim: 0, seen: this.now };
@@ -1047,6 +1048,8 @@ export class SurvivorBrain implements Brain {
 
     const drawn = guest || traitor && this.due ? undefined : this.afterMoths(doing);
     if (drawn) return drawn;
+    const errand = guest || p.carry >= 0 ? undefined : this.errand(doing);
+    if (errand) return errand;
 
     if (doing !== 'follow' && this.now > this.followNext) {
       this.followNext = this.now + 20 + bots.rng() * 40;
@@ -1067,6 +1070,21 @@ export class SurvivorBrain implements Brain {
     }
     if (!job) return this.wander();
     return undefined;
+  }
+
+  /** Everybody was told the same place. Whoever is only looking about or tagging along sets out, some only if nobody else does. */
+  private errand(doing: Job['do'] | undefined): Job | undefined {
+    const { p, bots, tipped, job } = this;
+    if (!tipped?.all || this.now > tipped.until || (doing !== undefined && doing !== 'explore' && doing !== 'follow')) return undefined;
+    const { x, z } = tipped.place;
+    const near = bots.haunts.filter((h) => dist(h, tipped.place) < 20).sort((a, b) => dist(a, tipped.place) - dist(b, tipped.place))[0];
+    const at = near ? undefined : bots.spot(tipped.place, 14, 6);
+    const haunt = near ?? (at && { name: 'told', x, z, points: [at] });
+    // Once is enough: whoever is chased off or stays away has the place in mind for the next walk (`wander`).
+    this.tipped = { ...tipped, all: false };
+    if (!haunt || (job?.do === 'explore' && job.haunt === haunt) || (bots.claimed(`look${haunt.name}`, p.id) && bots.chance(0.5)) || !this.allowed(`explore${haunt.name}`)) return undefined;
+    bots.claim(`look${haunt.name}`, p.id, 40);
+    return { do: 'explore', haunt, route: nearestFirst(p, haunt.points), pause: 0 };
   }
 
   /** The moths left the lantern and flew off that way. Some look up, some do not. A stretch that way, eyes open. */

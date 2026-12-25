@@ -291,6 +291,11 @@ export interface Seat {
   owed?: boolean;
 }
 
+/** A part counts as found from this near, in clear sight. The same as in `diary.ts`. */
+const FIND = 12;
+/** So long without finding a new part, and the totem gives them all a riddle about one. So much later, the name of the place. */
+const HELP_RIDDLE = 75, HELP_NAME = 45;
+
 /** Below the lowest ground around it. Not over the edge of a cliff, where it falls down the front. */
 const buried = (i: Vec2 & { y: number }) => i.y < Math.min(...[[0, 0], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([x, z]) => landHeight(i.x + x, i.z + z))) - 0.25 && landHeight(i.x, i.z) > -0.3;
 
@@ -301,6 +306,10 @@ export class Game {
   /** Which way people fly. From the island's number, which everybody knows: it gives nothing away and shifts no other draw. */
   private turns: () => number;
   private sinceProgress = 0;
+  /** Which parts one of the crew has seen, how long ago the last new one was, and which one the totem helps with. Only the host knows: never in `world`. */
+  private found = new Set<number>();
+  private sinceFind = 0;
+  private helping = -1;
   /** How long the killer has been near nobody. */
   private lonely = 0;
   private moonAt = 0;
@@ -1914,12 +1923,52 @@ export class Game {
         this.smell(prey);
       }
     }
-    if (Math.min(this.sinceHit, this.sinceProgress) > 60) {
+    if (this.unfound(dt)) {
+      // The help further down only names what they have already seen.
+    } else if (Math.min(this.sinceHit, this.sinceProgress) > 60) {
       this.sinceHit = 20;
       const part = this.parts.find((i) => i.holder === ON_GROUND && i.lost <= 0);
       if (part) this.story.mercy(part);
     }
     for (const part of this.parts) this.tide(part, dt);
+  }
+
+  /**
+   * While a part lies somewhere that nobody of the crew has seen, the totem helps them all to it: a riddle, and later the name of the place.
+   * Whether he hits anybody meanwhile makes no difference. True as long as there is such a part.
+   */
+  private unfound(dt: number): boolean {
+    const w = this.world;
+    if (w.duel || w.lesson) return false;
+    const up = w.players.filter((p) => p.role !== 'killer' && p.status === 'up');
+    for (const part of this.parts) {
+      if (this.found.has(part.id) || (part.holder === ON_GROUND && !up.some((p) => dist(p, part) < FIND && clearLine(p, part)))) continue;
+      this.found.add(part.id);
+      this.sinceFind = this.sinceProgress = 0;
+      this.helping = -1;
+    }
+    const hidden = this.parts.filter((i) => i.lost <= 0 && !this.found.has(i.id));
+    if (!hidden.length) return false;
+    if (w.sailing > 0) return true;
+    this.sinceFind += dt;
+    const old = hidden.find((i) => i.id === this.helping);
+    if (!old && this.sinceFind > HELP_RIDDLE && up.length) {
+      const way = (i: Item) => Math.min(...up.map((p) => dist(p, i)));
+      const part = hidden.reduce((a, i) => (way(i) < way(a) ? i : a));
+      this.helping = part.id;
+      this.sinceFind = HELP_RIDDLE;
+      this.story.mercy(part);
+    } else if (old && this.sinceFind > HELP_RIDDLE + HELP_NAME) {
+      // Once: then it has said enough until they find something.
+      this.sinceFind = -Infinity;
+      this.story.mercy(old);
+    }
+    return true;
+  }
+
+  /** The part it is helping them all to. Everybody hears that at once, so they know it is no lie. */
+  get helped(): Item | undefined {
+    return this.helping < 0 ? undefined : this.world.items[this.helping];
   }
 
   /** Nobody can keep a part out at sea for ever, whoever they are. A moment back near land does not start it over. */
