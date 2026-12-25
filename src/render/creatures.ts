@@ -16,6 +16,7 @@ import {
 import { BEASTS, type Beast } from './beasts';
 import { beastOf, crafted } from './crafts';
 import { hide } from './hide';
+import { Flutter, GLASS } from './flutter';
 import { MARK, Marks, MOTE, Motes } from './motes';
 import { Row, minded, rowsOf } from './perches';
 import { Probe } from './probe';
@@ -969,6 +970,8 @@ const person = (p: Player): Person => ({
 
 /** So many moths leave a lantern together. */
 const STRING = 14;
+/** So many places are kept for those that stay with a lantern. */
+const NEAR = 12;
 
 export class Creatures {
   readonly root = new THREE.Group();
@@ -977,6 +980,10 @@ export class Creatures {
   private motes = new Motes();
   /** What they know about the last part. */
   private moths = new Moths();
+  /** Those that stay at the lanterns. */
+  private flutter = new Flutter();
+  /** Where a string of them left from: it comes after you softly, not with every swing of your hand. */
+  private left: (THREE.Vector3 | undefined)[] = [];
   /** How far they can fly from each player's lantern before something stands in the way. */
   private room: number[] = [];
   private marks = new Marks();
@@ -1273,6 +1280,8 @@ export class Creatures {
   private buildMotes(rng: () => number, far: (list: Vec2[], x: number, z: number, d: number) => boolean): void {
     const { motes } = this;
     motes.clear();
+    this.flutter.clear();
+    this.left = [];
     const wild = DECOR.filter((o) => (o.kind === 'jungle' || o.kind === 'fern' || o.kind === 'flower') && landHeight(o.x, o.z) > 1.6);
     const middles: Vec2[] = [];
     for (let i = 0, tries = 0; i < (PLAIN ? 34 : 60) && tries < 900; tries++) {
@@ -1300,10 +1309,39 @@ export class Creatures {
     }
     for (const l of LAMPS) {
       if (LAVA && hypot(l.x - LAVA.x, l.z - LAVA.z) < 5) continue;
-      for (let k = 0, n = PLAIN ? 2 : 3 + Math.floor(rng() * 3); k < n; k++) motes.add(MOTE.moth, l.x, l.y, l.z, 0.8 + rng() * 0.5, rng());
+      for (let k = 0, n = PLAIN ? 2 : 3 + Math.floor(rng() * 3); k < n; k++) if (k < 3) motes.add(MOTE.moth, l.x, l.y, l.z, 0.8 + rng() * 0.5, rng());
     }
     motes.done();
   }
+
+  /** Two or three at your lantern, and at the nearest of your friends'. */
+  private circling(world: World, me: number, lanterns: THREE.Object3D[], eye: THREE.Vector3, dt: number, time: number): void {
+    const near = this.lamps;
+    near.length = 0;
+    for (let i = 0; i < lanterns.length; i++) if (world.players[i] && (lanterns[i].visible || this.flutter.busy(i, time)) && (i === me || hypot(lanterns[i].position.x - eye.x, lanterns[i].position.z - eye.z) < 22)) near.push(i);
+    const far = (i: number) => (i === me ? -1 : hypot(lanterns[i].position.x - eye.x, lanterns[i].position.z - eye.z));
+    near.sort((a, b) => far(a) - far(b));
+    let slot = Motes.LOOSE - NEAR;
+    for (const i of near) {
+      const many = PLAIN ? 2 : 3;
+      if (slot + many > Motes.LOOSE - (PLAIN ? NEAR / 2 : 0)) break;
+      const p = world.players[i];
+      const l = lanterns[i];
+      const at = this.flame.set(0, -GLASS, 0).applyQuaternion(l.quaternion).add(l.position);
+      const hush = this.dread * smooth((12 - hypot(at.x - this.you.x, at.z - this.you.z)) / 1.5);
+      for (const m of this.flutter.step({
+        id: i, at, lit: l.visible, runs: p.speed > RUNS, shaken: p.limp > 0 || p.stun > 0,
+        body: { x: p.x, y: p.y, z: p.z, tall: p.pose === Pose.low ? 0.9 : 1.75 },
+      }, many, dt, time, hush)) {
+        const d = hypot(m.x - at.x, m.y - at.y, m.z - at.z);
+        const k = m.beat / (hypot(m.hx, m.hy, m.hz) || 1);
+        this.motes.loose(slot++, m.x, m.shown > 0 ? m.y : -99, m.z, (0.9 + m.seed * 0.3) * smooth(m.shown), m.seed, 1 / (1 + 5 * d * d), m.hx * k, m.hy * k, m.hz * k);
+      }
+    }
+    while (slot < Motes.LOOSE) this.motes.loose(slot++, 0, -99, 0, 0, 0, 0, 0, 0, 0);
+  }
+  private lamps: number[] = [];
+  private flame = new THREE.Vector3();
 
   /** Bats come out of a tree, low across the way of whoever woke them. */
   burst(tree: Vec2 & { y: number }, by: Person): void {
@@ -1359,8 +1397,11 @@ export class Creatures {
     // Weak machines: every other picture. What glows and flutters moves in all of them.
     if (LEVEL === 'low' && dt > 0 && !this.rested) {
       this.rested = dt;
+      // Whoever circles a lantern goes along with it in every picture, or it shakes.
+      this.circling(world, me, lanterns, camera.position, dt, time);
       return this.motes.update(time, dt, this.you, camera.position, this.dread);
     }
+    const passed = dt;
     dt += this.rested;
     this.rested = 0;
     // Their springs shake when a step is long, so on a slow machine they take several short ones.
@@ -1509,8 +1550,8 @@ export class Creatures {
     const show = mine?.role === 'killer' ? [] : world.players.filter((p) => lanterns[p.id]?.visible && hypot(p.x - you.x, p.z - you.z) < 30).sort((a, b) => hypot(a.x - you.x, a.z - you.z) - hypot(b.x - you.x, b.z - you.z));
     for (const p of show) {
       const f = this.moths.at(world, p);
-      if (!f || slot + STRING > Motes.LOOSE - 6) continue;
-      const l = lanterns[p.id].position;
+      if (!f || slot + STRING > Motes.LOOSE - NEAR) { this.left[p.id] = undefined; continue; }
+      const l = (this.left[p.id] ??= lanterns[p.id].position.clone()).lerp(lanterns[p.id].position, 1 - Math.exp(-4 * dt));
       const far = clamp(hypot(l.x - eye.x, l.z - eye.z) / 6, 1, 2.6);
       // Under a roof they stay low, so that they get out by a door or a window. At a wall they stop, flutter against it and fade.
       const climb = roofAt(l.x, l.z, l.y, 0.3) < l.y + 7 ? 0.45 : 1.75;
@@ -1533,17 +1574,14 @@ export class Creatures {
         const held = smooth((free - out) / 0.8);
         const way = f.way + (1 - smooth(t / 0.5)) * (k % 2 ? 2.2 : -2.2) + sin(t * 5 + k * 2.1) * (0.05 + held * 0.3) / (1 + out);
         const [x, z] = [l.x + sin(way) * out, l.z + cos(way) * out];
+        const [hx, hz] = [sin(way + (1 - smooth(t / 0.5)) * (k % 2 ? -1.3 : 1.3)), cos(way + (1 - smooth(t / 0.5)) * (k % 2 ? -1.3 : 1.3))];
         const y = high(x, z, out) + sin(t * 8 + k * 1.7) * 0.07 + held * sin(k * 2.4 + t * 5) * 0.28;
         // A friend's are larger the further off he is, or nobody would see them. My own grow small as they go, and so show the way.
-        this.motes.loose(slot++, x, y, z, (1.6 + out * 0.2 * smooth((far - 1) * 3)) * far * smooth(t / 0.2) * (1 - smooth((t - 2) / 0.4)) * (1 - smooth((free - out - 3) / 2)), (k * 0.61 + 0.2) % 1, 1.8 + out * 0.2);
+        this.motes.loose(slot++, x, y, z, (2 + out * 0.25 * smooth((far - 1) * 3)) * far * smooth(t / 0.2) * (1 - smooth((t - 2) / 0.4)) * (1 - smooth((free - out - 3) / 2)), (k * 0.61 + 0.2) % 1, 1.8 + out * 0.2, hx * 0.94, 0.34, hz * 0.94);
       }
     }
-    for (let i = 0; i < lanterns.length && slot < Motes.LOOSE; i++) {
-      const l = lanterns[i];
-      if (!l.visible || hypot(l.position.x - eye.x, l.position.z - eye.z) > 22 || hypot(l.position.x - eye.x, l.position.y - eye.y, l.position.z - eye.z) < 1.4) continue;
-      for (let k = 0; k < 2 && slot < Motes.LOOSE; k++) this.motes.loose(slot++, l.position.x, l.position.y + 0.12, l.position.z, 0.8, (i * 0.37 + k * 0.5) % 1);
-    }
-    while (slot < Motes.LOOSE) this.motes.loose(slot++, 0, -99, 0, 0, 0);
+    while (slot < Motes.LOOSE - NEAR) this.motes.loose(slot++, 0, -99, 0, 0, 0, 0, 0, 0, 0);
+    this.circling(world, me, lanterns, eye, passed, time);
     this.motes.update(time, dt, you, eye, this.dread);
   }
 }
