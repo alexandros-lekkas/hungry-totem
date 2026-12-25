@@ -275,6 +275,26 @@ const TINT = new THREE.Color(GREEN);
 /** The masks say no. So long the camera stays with them, though the lamp is out. */
 export const shaking = (v: Vault, now: number): boolean => maskedOf(MAP_NUMBER) && now < v.dead! && now >= v.push![1] && now < v.push![1] + 0.9;
 
+/** Milky glass in the wall between the two rooms of the post office, seen from the front: a frame with bars, and light behind it. It says that there is another room. */
+export function milky(): { root: THREE.Group; look: THREE.MeshStandardMaterial } {
+  const look = new THREE.MeshStandardMaterial({ color: '#5d6a66', roughness: 0.6, emissive: WARM, emissiveIntensity: 0 });
+  const root = new THREE.Group();
+  const wood = { color: OAK, pattern: PLANKS, bevel: 0.02 };
+  const f = new Clay(35);
+  const wall = DIVIDE.x + 0.14;
+  for (const s of [-1, 1]) {
+    f.box([wall + 0.03, PANE.y + (s * PANE.h) / 2, PANE.z], [0.09, 0.1, PANE.w + 0.16], wood);
+    f.box([wall + 0.03, PANE.y, PANE.z + (s * PANE.w) / 2], [0.09, PANE.h, 0.1], wood);
+  }
+  for (const k of [-1, 0, 1]) f.box([wall + 0.035, PANE.y, PANE.z + (k * PANE.w) / 4], [0.045, PANE.h, 0.035], wood);
+  f.box([wall + 0.035, PANE.y, PANE.z], [0.045, 0.035, PANE.w], wood);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(PANE.w, PANE.h), look);
+  glass.position.set(wall + 0.012, PANE.y, PANE.z);
+  glass.rotation.y = Math.PI / 2;
+  root.add(f.mesh(), glass);
+  return { root, look };
+}
+
 export class Slides {
   /** The map with its plates, and the projector with its picture: they need not stand in one room. */
   readonly map = new THREE.Group();
@@ -283,8 +303,8 @@ export class Slides {
   private plates: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; on: number; up: number }[] = [];
   private lamps: THREE.MeshStandardMaterial[] = [];
   /** The milky glass in the wall between the rooms, seen from the front. */
-  readonly glass = new THREE.Group();
-  private pane = new THREE.MeshStandardMaterial({ color: '#5d6a66', roughness: 0.6, emissive: WARM, emissiveIntensity: 0 });
+  private pane = milky();
+  readonly glass = this.pane.root;
   private pen = sheet(400, 284);
   private film = texture(this.pen);
   private picture: THREE.MeshBasicMaterial;
@@ -356,19 +376,6 @@ export class Slides {
       twin.position.set(x + 0.03 + (k - 1) * 0.12, y + 0.2, z + 0.1);
       this.lamp.add(twin);
     }
-    // The glass between the rooms: a frame with bars, and light behind it.
-    const f = new Clay(35);
-    const wall = DIVIDE.x + 0.14;
-    for (const s of [-1, 1]) {
-      f.box([wall + 0.03, PANE.y + (s * PANE.h) / 2, PANE.z], [0.09, 0.1, PANE.w + 0.16], wood);
-      f.box([wall + 0.03, PANE.y, PANE.z + (s * PANE.w) / 2], [0.09, PANE.h, 0.1], wood);
-    }
-    for (const k of [-1, 0, 1]) f.box([wall + 0.035, PANE.y, PANE.z + (k * PANE.w) / 4], [0.045, PANE.h, 0.035], wood);
-    f.box([wall + 0.035, PANE.y, PANE.z], [0.045, 0.035, PANE.w], wood);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(PANE.w, PANE.h), this.pane);
-    glass.position.set(wall + 0.012, PANE.y, PANE.z);
-    glass.rotation.y = Math.PI / 2;
-    this.glass.add(f.mesh(), glass);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.066, 18), this.eye);
     lens.position.set(x - 0.345, y + 0.03, z);
     lens.rotation.y = -Math.PI / 2;
@@ -455,8 +462,8 @@ export class Slides {
     this.picture.opacity = this.light;
     this.beam.opacity = 0.055 * this.light;
     this.eye.emissiveIntensity = 3 * this.light;
-    this.pane.emissive.set(WARM).lerp(TINT, 0.85 * cheer);
-    this.pane.emissiveIntensity = 0.02 + this.light * (0.62 + 0.7 * cheer);
+    this.pane.look.emissive.set(WARM).lerp(TINT, 0.85 * cheer);
+    this.pane.look.emissiveIntensity = 0.02 + this.light * (0.62 + 0.7 * cheer);
     // It runs down like a clock.
     this.spin += dt * 7 * Math.min(1, Math.max(0, left / 6));
     this.crank.rotation.z = -this.spin;

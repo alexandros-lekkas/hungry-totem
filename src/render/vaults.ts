@@ -13,7 +13,7 @@ import type { Regard } from './camera';
 import { Clay } from './clay';
 import { crankView } from './crankview';
 import { CANVAS, IRON, PLANKS, PLASTER, STONE } from './patterns';
-import { Slides, postHorn, shaking } from './slides';
+import { Slides, milky, postHorn, shaking } from './slides';
 import type { Glow } from './post';
 import type { Spark } from './twists';
 
@@ -302,6 +302,12 @@ class Cage {
     if (l.dressed) {
       if (l.kind === 'wheels') this.stand(l).add(this.winch(l.house === 'boathouse'));
       if (l.house === 'post office') this.stand(l).add(postHorn());
+      if (l.house === 'post office' && l.kind === 'wheels') {
+        // The signs are in the room behind the wall: a lamp burns there, and the glass shows it to whoever stands at the drums.
+        const { root, look } = milky();
+        this.pane = look;
+        this.stand(l).add(root, wallLamp());
+      }
     }
     if (l.kind === 'wheels') this.wheels(l, v);
     else {
@@ -541,6 +547,10 @@ class Cage {
 
   /** Light from the projector, where its picture falls. */
   get glow(): number { return this.slides?.glow ?? 0; }
+  /** The glass to the back room, where drums stand in front of it. */
+  private pane?: THREE.MeshStandardMaterial;
+  /** How brightly the lamp behind it burns. */
+  lamp = 0;
 
   owns(o: THREE.Object3D): boolean {
     return this.arrows.some((a) => a === o);
@@ -568,6 +578,7 @@ class Cage {
     root.visible = this.far < 48;
     if (!root.visible) return;
     const now = world.time;
+    if (this.pane) this.pane.emissiveIntensity = 0.5 * (this.lamp = 0.92 + 0.08 * Math.sin(time * 7.3) * Math.sin(time * 3.1));
     // Up with a heave and a click at every tooth, down like a stone.
     const t = (now - v.since) / (v.open ? RISE : DROP);
     const up = v.open ? ease(t) : 1 - Math.min(1, Math.max(0, t)) ** 2;
@@ -694,6 +705,18 @@ class Cage {
     run.opacity = mark.opacity * 1.3;
     peek.visible = hint.visible;
   }
+}
+
+/** On the back of the wall with the glass: a tin lamp on a hook. */
+function wallLamp(): THREE.Object3D {
+  const c = new Clay(36);
+  const [x, y] = [DIVIDE.x - 0.36, PANE.y];
+  c.tube([[DIVIDE.x - 0.14, y + 0.3, PANE.z], [x, y + 0.34, PANE.z], [x, y + 0.2, PANE.z]], 0.018, { color: DARK, pattern: IRON, sides: 6 });
+  c.lathe([x, y, PANE.z], [[0, 0.2], [0.1, 0.13], [0.085, 0.11]], 12, { color: RUST, pattern: IRON });
+  c.lathe([x, y, PANE.z], [[0, -0.16], [0.1, -0.16], [0.1, -0.09], [0, -0.09]], 12, { color: RUST, pattern: IRON });
+  const flame = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.2, 12), new THREE.MeshStandardMaterial({ color: '#7a5a2c', roughness: 0.4, emissive: '#ffd08a', emissiveIntensity: 1.6 }));
+  flame.position.set(x, y + 0.01, PANE.z);
+  return new THREE.Group().add(c.mesh(), flame);
 }
 
 const shutTight = (v: Vault) => !v.open && !v.broken;
@@ -874,6 +897,8 @@ export class VaultScene {
       if (cage.glow > 0.02) this.sparks.push({ ...fromHouse(l.lamp, PICTURE.x + 1, PICTURE.z), y: l.y + PICTURE.y, power: 5 * cage.glow });
       // Through the glass, into the front room.
       if (cage.glow > 0.02 && l.dressed) this.sparks.push({ ...fromHouse(l, DIVIDE.x + 0.75, PANE.z), y: l.y + PANE.y, power: 3 * cage.glow });
+      // The same from the lamp behind the drums, on the side one stands on.
+      if (cage.lamp) this.sparks.push({ ...fromHouse(l, DIVIDE.x + (toHouse(l, camera.position).x > DIVIDE.x ? 0.75 : -0.75), PANE.z), y: l.y + PANE.y, power: 3 * cage.lamp });
       const on = v.open ? ease((world.time - v.since - 0.2) / 0.5) : 0;
       // And on the drums, as long as they are what counts.
       if (cage.call > 0.02) this.sparks.push({ ...worksLight(l), power: 7 * cage.call });
