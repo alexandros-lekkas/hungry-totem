@@ -9,6 +9,7 @@ const { FirstPerson, leaving, sizeOf, EYE_AT } = await import('../src/render/fir
 const { makeBody, bodiesReady } = await import('../src/render/person');
 const { Motion } = await import('../src/render/motion');
 const { outfitFor } = await import('../src/render/mould');
+const { fetched } = await import('../src/render/signs');
 
 const DT = 1 / 60;
 type Inside = { arms?: { parts: THREE.Mesh[]; root?: THREE.Group }; things?: Map<string, THREE.Object3D>; food: Record<string, THREE.Object3D>; pass?: (...a: unknown[]) => void };
@@ -67,7 +68,8 @@ it('a punch is drawn back, lands in the middle, stays there and never shows the 
 
 it('waving, pointing, beckoning, hushing and thumb up have a hand of their own', async () => {
   const { p, go, inside } = await eyes();
-  await new Promise((r) => setTimeout(r, 300));
+  // Until the shapes of the hands are there, however slow the machine is.
+  while (!fetched()) await new Promise((r) => setTimeout(r, 5));
   for (const emote of [Emote.wave, Emote.point, Emote.come, Emote.hush, Emote.thumb]) {
     p.emote = emote;
     for (let i = 0; i < 40; i++) go();

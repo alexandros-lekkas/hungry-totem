@@ -124,6 +124,16 @@ it.each(['boar', 'crate', 'drums', 'slides', 'chaos'])('%s: its sign stands by t
   expect(signs()).toBe(0);
 });
 
+it('the place of the keg is one vector, not a new one in every picture', () => {
+  const { stage, wait } = room(2), root = new THREE.Group(), seen = new Set<unknown>(), at = new THREE.Vector3();
+  stage.setRules({ night: 'chaos' }, 0);
+  stage.omens.set('chaos', { root, update: (_: number, keg: THREE.Vector3) => { seen.add(keg); at.copy(keg).add(root.position); } });
+  wait();
+  expect(seen.size).toBe(1);
+  // On the ground before the fire, wherever the rest of it stands.
+  expect([at.y, at.z]).toEqual([0, 1.1]);
+});
+
 it('with two friends nobody sits behind the other, and the sign stays free', () => {
   const { stage, wait } = room(2);
   stage.setRules({ night: 'crate' }, 3);

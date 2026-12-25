@@ -55,6 +55,8 @@ const WARM = new THREE.Color('#ffb670');
 const COLD = new THREE.Color('#9fbcff');
 const DEEP = new THREE.Color('#ff7a2c');
 const glow = (color: string) => new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+/** For the keg of a chaotic night and its fuse, in every picture anew. Nobody keeps it. */
+const SPOT = new THREE.Vector3();
 /** So many find a place at the fire with the computer players. A phone draws no more than a room usually has. */
 const MOST = PLAIN ? 5 : 8;
 /** Two friends stand close together on the left: whoever sits down with them does not sit behind them. */
@@ -1217,7 +1219,7 @@ export class Stage {
       // Between the logs, or behind everybody in a crowd.
       root.position.set(...this.beside);
       // A keg stands before everybody, where it hides nobody.
-      omen.update(time, new THREE.Vector3(this.rows ? -0.95 : tight ? -0.8 : -1.05, 0, this.rows ? 0.75 : 1.1).sub(root.position));
+      omen.update(time, SPOT.set(this.rows ? -0.95 : tight ? -0.8 : -1.05, 0, this.rows ? 0.75 : 1.1).sub(root.position));
     }
   }
 
@@ -1572,7 +1574,7 @@ export class Stage {
     }
     const lit = !sea && this.omens.get(this.rules.night ?? '');
     if (lit && lit.fuse && lit.root.scale.x > 0.5) {
-      const { x, y, z } = lit.fuse.getWorldPosition(new THREE.Vector3()), r = () => Math.random() - 0.5;
+      const { x, y, z } = lit.fuse.getWorldPosition(SPOT), r = () => Math.random() - 0.5;
       bits.pin(WICK, x, y, z, 0.8 + 0.2 * sin(this.clock * 47));
       for (this.fizz += dt * 45; this.fizz > 1; this.fizz--) bits.spawn(FIZZ, x, y, z, r() * 2.4, 0.7 + Math.random() * 1.6, r() * 2.4);
     }
