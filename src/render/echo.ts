@@ -63,7 +63,8 @@ varying vec3 up;
 varying vec3 even;
 varying vec3 fwd;
 varying float side;
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// In whole numbers, as in dust.ts: with fractions neighbouring squares disagreed about their shared corner, and the mist fell into blocks.
+float hash(vec2 p) { uvec2 k = uvec2(ivec2(p)); uint n = (k.x * 1597334677u) ^ (k.y * 3812015801u); n = (n ^ (n >> 16)) * 2654435769u; return float(n >> 16) / 65535.0; }
 float puff(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
