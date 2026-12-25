@@ -27,6 +27,9 @@ const STROLLS = 0.3;
 const BLOOD = 10;
 /** When they come here in the middle of a chase, it costs only this much of the time, for so many seconds. */
 const FREE = 0.25;
+/** In a duel: where he was just told they are, in metres and seconds. Going about there is a hunt, so it costs him nothing. Standing does. */
+const THERE = 25;
+const TOLD = 16;
 const TRAIL = 15;
 /** Once the boat is whole everybody must go there, and so may he, for this much of the time. */
 const LAST = 0.3;
@@ -72,6 +75,12 @@ export class Vigil {
   private chased = -LOST;
   /** In a duel: where he knows the part to lie. */
   found: Vec2 | undefined = undefined;
+  /** In a duel: where and when he was last told that they are, by a hint or by a cough. */
+  private clue: { x: number; z: number; at: number } | undefined = undefined;
+
+  told({ x, z }: Vec2, at: number): void {
+    this.clue = { x, z, at };
+  }
 
   /** True: now. */
   step(w: World, k: Player, sinceHit: number, dt: number): boolean {
@@ -98,6 +107,12 @@ export class Vigil {
       this.warned = Math.max(0, -back);
       this.left = Math.min(purse, this.left + Math.max(0, back));
       this.trail = chasing ? TRAIL : 0;
+      k.bored = 0;
+      return false;
+    }
+    // Somebody hides here and he looks for them where he is pointed: he would be sent off for what the totem itself told him to do.
+    if (this.clue && w.time - this.clue.at < TOLD && dist(k, this.clue) < THERE && Math.hypot(k.vx, k.vz) > 1) {
+      this.warned = Math.min(this.warned, warning - AGAIN);
       k.bored = 0;
       return false;
     }

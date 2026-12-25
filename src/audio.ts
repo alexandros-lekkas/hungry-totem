@@ -423,7 +423,8 @@ export class Sound {
       const now = this.mix?.now ?? 0;
       this.tellings = now - this.told < 20 ? this.tellings + 1 : 0;
       // Every six seconds to the tick would be a clock, so from the fourth on only now and then, and never quite on time.
-      if (this.tellings < 3 || Math.random() < 0.4) {
+      // In a duel they are few, and each is one both should notice.
+      if (this.world?.duel || this.tellings < 3 || Math.random() < 0.4) {
         // The heart of whoever it is, from where they are.
         const wait = this.tellings ? Math.random() * 0.9 : 0;
         for (const n of [0, 1]) this.mix?.play('heart', { at: { x: e.x, z: e.z }, near: 30, far: 200, gain: (this.tellings ? 0.5 : 1.2) * (n ? 0.7 : 1), wait: wait + n * 1.15 });

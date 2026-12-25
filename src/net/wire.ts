@@ -63,9 +63,10 @@ const ITEM: Table<Item> = {
 const PROP: Table<Prop> = { kind: TEXT, x: 100, y: 100, z: 100, q: TURN };
 
 /** Who hears about what happened. */
-const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, over: boolean) => boolean> = {
+const EVENTS: Record<GameEvent['type'], (e: any, viewer: Player | undefined, over: boolean, duel: boolean) => boolean> = {
   tip: (e, viewer) => !!viewer && e.to === viewer.id,
-  ping: (e, viewer) => (e.why !== 'reveal' && e.why !== 'cough') || viewer?.role === 'killer',
+  // In a duel whoever runs sees the same hint: it is about nobody else.
+  ping: (e, viewer, _, duel) => (e.why !== 'reveal' && e.why !== 'cough') || viewer?.role === 'killer' || (duel && e.why === 'reveal'),
   sound: () => true,
   news: () => true,
   hook: () => true,
@@ -94,7 +95,7 @@ const SHAPES: { [T in GameEvent['type']]: Record<Exclude<keyof Required<Extract<
 };
 const isEvent = (e: any): e is GameEvent => typeof e?.type === 'string' && Object.hasOwn(SHAPES, e.type)
   && Object.entries<Check>(SHAPES[e.type as GameEvent['type']]).every(([key, is]) => is(e[key]));
-export const mayHear = (e: GameEvent, viewer: Player | undefined, world: World) => EVENTS[e.type]?.(e, viewer, world.phase === 'over') ?? false;
+export const mayHear = (e: GameEvent, viewer: Player | undefined, world: World) => EVENTS[e.type]?.(e, viewer, world.phase === 'over', !!world.duel) ?? false;
 
 export function visibleRole(p: Player, viewer: Player | undefined, over: boolean): Role {
   if (over || p === viewer || p.role === 'killer') return p.role;

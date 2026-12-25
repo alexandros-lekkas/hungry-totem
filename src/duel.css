@@ -42,8 +42,8 @@
 #duelclock .ring > span > .ui-icon, #duelclock .ring > span > svg { width: 62%; height: 62%; color: #fff3d6; }
 #duelclock .ring > span > .person { display: block; width: 88%; height: 88%; border-radius: 50%; background-size: cover; }
 #duelclock strong { min-width: 1.75em; font: 400 46px / 1 var(--ui-hand); font-variant-numeric: tabular-nums; text-shadow: var(--ui-cutout); }
-#duelclock:is([data-state=watched], [data-state=last]) .ring { background: conic-gradient(var(--danger) var(--full, 100%), #ffffff26 0); }
-#duelclock:is([data-state=watched], [data-state=last]) strong { color: #ffb3a3; }
+#duelclock[data-state=last] .ring { background: conic-gradient(var(--danger) var(--full, 100%), #ffffff26 0); }
+#duelclock[data-state=last] strong { color: #ffb3a3; }
 .mapped #duelclock { visibility: hidden; }
 /* First only what they need, large. Then it moves to the corner, and the clock comes. */
 #duelclock { transition: opacity 0.4s 0.5s; }

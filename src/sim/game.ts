@@ -38,6 +38,7 @@ import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
 import { isKnot, knotFor, layDown, tapKnot, tieKnots } from './knots';
 import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, placesFor, type Duel, type Run } from './duel';
+import { LOUD } from './noise';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
 import type { SchoolLesson } from './school/chapter';
@@ -648,6 +649,7 @@ export class Game {
   }
 
   ping(at: Vec2, why: PingWhy): void {
+    if (this.world.duel && (why === 'reveal' || why === 'cough')) this.vigil.told(at, this.world.time);
     this.events.push({ type: 'ping', x: at.x, z: at.z, why });
   }
 
@@ -900,6 +902,8 @@ export class Game {
     if (held >= BREATH) {
       const loud = stay >= STALE && p.role !== 'killer' && this.world.killerWait <= 0;
       this.sound(loud ? 'fit' : 'cough', p);
+      const hunter = this.world.duel && p.role !== 'killer' ? this.killer : undefined;
+      if (hunter && dist(hunter, p) < LOUD.cough!) this.vigil.told(p, this.world.time);
       if (loud) {
         const n = this.fits.get(p.id) ?? 0;
         this.fits.set(p.id, n + 1);

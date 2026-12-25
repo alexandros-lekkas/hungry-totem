@@ -1,4 +1,5 @@
 /** The map: ink and watercolour on an old sheet of paper. */
+import { face } from './hud-icons';
 import { mapSign, signAt } from './map-icons';
 import { FINE, colourPaper, type Ground } from './paper';
 import { twistOf } from './sim/twists';
@@ -231,10 +232,42 @@ function wide(el: HTMLElement): number {
   return widths.get(el) || el.clientWidth;
 }
 
+/** Whoever runs in a duel, at the spot where the hunter is pointed. Both see it in the same moment. */
+const POINTED = 6;
+const SELF = 3;
+const faces = new Map<number, HTMLImageElement>();
+function pin(c: CanvasRenderingContext2D, look: number, x: number, y: number, r: number, under: boolean): void {
+  let image = faces.get(look);
+  if (!image) faces.set(look, image = Object.assign(new Image(), { src: `/art/${face(look)}.webp` }));
+  const way = under ? 1 : -1;
+  const cy = y + way * r * 1.5;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(x - r * 0.75, cy - way * r * 0.6);
+  c.lineTo(x + r * 0.75, cy - way * r * 0.6);
+  c.closePath();
+  c.moveTo(x + r, cy);
+  c.arc(x, cy, r, 0, 7);
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = INK;
+  c.stroke();
+  c.fillStyle = RED;
+  c.fill();
+  c.save();
+  c.beginPath();
+  c.arc(x, cy, r * 0.84, 0, 7);
+  c.fillStyle = '#e3cfa2';
+  c.fill();
+  c.clip();
+  if (image.complete && image.naturalWidth) c.drawImage(image, x - r * 0.84, cy - r * 0.84, r * 1.68, r * 1.68);
+  c.restore();
+}
+
 /** The small map turns with you, so ahead is up. The big one has north up and names on it. */
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
-  pings: { x: number; z: number; why: string }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [], covert: ReadonlySet<number> = NOBODY,
+  pings: { x: number; z: number; why: string; until?: number }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [], covert: ReadonlySet<number> = NOBODY,
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
@@ -380,7 +413,9 @@ export function drawMap(
     c.stroke();
     c.globalAlpha = 1;
   };
+  const shows = (p: { why: string; until?: number }) => !world.duel || p.why !== 'reveal' || me.role === 'killer' || time > (p.until ?? 0) - POINTED && time < (p.until ?? 0) - POINTED + SELF;
   for (const p of pings) {
+    if (!shows(p)) continue;
     const { x, y } = at(p, 16);
     const color = p.why === 'boo' ? '#3f7fa8' : RED;
     halo(x, y, small ? 10 : 14, color);
@@ -496,5 +531,16 @@ export function drawMap(
     const wide = s * (0.68 + 0.32 * clamp(Math.hypot(x - mine.x, y - mine.y) / 12, 0, 1));
     if (image) c.drawImage(image, x - wide / 2, y - wide / 2, wide, wide);
     c.globalAlpha = 1;
+  }
+
+  // Above everything, for it lasts only a moment.
+  const last = world.duel && pings.findLast((p) => p.why === 'reveal');
+  const runs = world.players.find((q) => q.role !== 'killer');
+  if (runs && last && shows(last)) {
+    const { x, y } = at(last, 16);
+    const age = time - ((last.until ?? 0) - POINTED);
+    const usual = big ? 24 : small ? 13 : 18;
+    const r = usual * (calm ? 1 : clamp(age / 0.15, 0.3, 1) * (1 + 0.35 * Math.max(0, 1 - age / 0.6)));
+    pin(c, runs.look, x, y, r, y < usual * 2.6);
   }
 }

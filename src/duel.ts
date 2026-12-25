@@ -6,7 +6,7 @@ import './duel.css';
 import { face, icon } from './hud-icons';
 import type { KillerLook, Player, World } from './sim/game';
 import { isPart } from './sim/game';
-import { DUEL_TIME, HINTS, deadline, hunts, sinceHint, whyOf, winnerOf, type Duel, type Run } from './sim/duel';
+import { DUEL_TIME, deadline, hunts, sinceHint, whyOf, winnerOf, type Duel, type Run } from './sim/duel';
 import { postOf } from './sim/vigil';
 import { hide, mark } from './still';
 import { safe } from './safe';
@@ -98,17 +98,16 @@ export class DuelScreens {
     const ran = world.ran ?? 0;
     const whole = deadline(duel);
     const left = Math.max(0, whole - ran);
-    // From the first hint on he is shown where they are, and both know it.
-    const watched = ran >= HINTS[0][0];
+    // With every hint the face here jumps, and so does the one on both maps (hud-map.ts).
     const since = sinceHint(ran);
-    mark(clock, 'state', left <= 30 ? 'last' : watched ? 'watched' : '');
+    mark(clock, 'state', left <= 30 ? 'last' : '');
     clock.classList.toggle('seen', since >= 0 && since < 2.5);
-    const now = `${clockOf(left)} ${watched}`;
+    const now = clockOf(left);
     if (now === this.shown) return;
     this.shown = now;
     clock.querySelector('strong')!.textContent = clockOf(left);
     (clock.firstElementChild as HTMLElement).style.setProperty('--full', `${((left / whole) * 100).toFixed(1)}%`);
-    clock.querySelector('span')!.innerHTML = watched ? sign('eye') : icon(face(world.players[ranIn(duel, duel.round)].look));
+    clock.querySelector('span')!.innerHTML = icon(face(world.players[ranIn(duel, duel.round)].look));
   }
 
   /** A round is over. After the first the sides are swapped, after the second somebody has won. Gives who, as the results of a match do. */

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { DUEL_FELL, DUEL_SIZE, DUEL_START, DUEL_TIME, HINTS, compare, duelOf, hunts, nextRound, placesFor, sinceHint, whyOf, winnerOf, type Duel, type Run } from '../src/sim/duel';
 import { GONE, Game, IN_BOAT, ON_GROUND, TICK, idleInput, isPart } from '../src/sim/game';
+import { mayHear } from '../src/net/wire';
 import { BOAT, CAMP, DOCK, HELM, buildIsland, clearLine, dist, landHeight } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
@@ -194,6 +195,32 @@ describe('the duel', () => {
     expect(k.under).toBeGreaterThan(0);
   });
 
+  it('lets him look by the part where the hints point, as long as they do and he does not just stand there', () => {
+    /** Seconds until he is taken away. After `quiet` seconds nobody tells him anything any more. */
+    const taken = (off: number, walks: boolean, quiet = Infinity) => {
+      const { g, k, p, part } = begun(duelOf(0), 31);
+      moveTo(p, HELM.x, HELM.z, 2);
+      g.vigil.found = { x: part.x, z: part.z };
+      const spot = [...Array(24)].map((_, i) => ({ x: part.x + Math.sin(i * 0.41) * 9, z: part.z + Math.cos(i * 0.41) * 9 })).find((s) => landHeight(s.x, s.z) > 0.3)!;
+      let t = 0;
+      for (let i = 0; t < 80 && k.under <= 0; i++, t = i * TICK) {
+        // Only what he is told here, no hint of the round's own.
+        g.world.ran = 31;
+        if (i % 840 === 0 && t < quiet) g.reveal({ x: part.x + off, z: part.z });
+        moveTo(k, spot.x, spot.z);
+        if (walks) k.vz = 3;
+        g.drive(k, { ...idleInput(0), mz: walks ? 1 : 0 });
+        g.drive(p, idleInput(p.aim));
+        g.step();
+      }
+      return t;
+    };
+    expect(taken(0, true)).toBeGreaterThanOrEqual(80);
+    expect(taken(0, true, 1)).toBeLessThan(60);
+    expect(taken(0, false)).toBeLessThan(35);
+    expect(taken(60, true)).toBeLessThan(35);
+  });
+
   it('also minds him by the boat once somebody has touched the engine', () => {
     const { g, k, p, part } = begun(duelOf(0), 20);
     part.holder = IN_BOAT;
@@ -246,6 +273,14 @@ describe('the duel', () => {
     const [hint] = pings();
     expect(dist(hint as { x: number; z: number }, p)).toBeLessThan(HINTS[0][1] + 0.5);
     expect(sinceHint(g.world.ran!)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('shows both the same hint, and a cough only to him', () => {
+    const { g, k, p } = begun(duelOf(0), 60);
+    const e = (why: 'reveal' | 'cough') => ({ type: 'ping', x: 0, z: 0, why } as const);
+    expect([k, p].map((q) => [mayHear(e('reveal'), q, g.world), mayHear(e('cough'), q, g.world)])).toEqual([[true, true], [true, false]]);
+    // In any other match it is his alone.
+    expect(mayHear(e('reveal'), p, { ...g.world, duel: undefined })).toBe(false);
   });
 
   it('tells him nothing but that in a whole round: the help of a long match stays out', () => {
