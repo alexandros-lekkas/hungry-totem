@@ -149,6 +149,29 @@ describe('the duel', () => {
     expect(after(ran('caught', 70, 1), false)).toBeUndefined();
   });
 
+  it('is even when neither gets anywhere in three minutes', () => {
+    // Every step of both rounds: the clock adds up to a hair more than three minutes.
+    const play = (d: Duel) => {
+      const { g, k } = begun(d);
+      while (!g.run && g.world.ran! < DUEL_TIME + 9) {
+        // Under the ground, so that he finds nobody.
+        k.under = 9;
+        g.step();
+      }
+      return g.run!;
+    };
+    const one = play(duelOf(0));
+    const second = nextRound(duelOf(0), one)!;
+    const runs = [one, play(second)];
+    expect(runs).toEqual([ran('time', DUEL_TIME, 0), ran('time', DUEL_TIME, 0)]);
+    expect([winnerOf({ hunter: 0, runs }), whyOf(runs)]).toEqual([-1, 'even']);
+    // Whoever came further than somebody who stood to the end wins with the clock as well, and with an honest time.
+    const { g, p, part } = begun(second, DUEL_TIME - 0.2);
+    [part.holder, p.carry] = [p.id, part.id];
+    run(g, 0.4);
+    expect(g.run).toEqual(ran('time', DUEL_TIME, 1));
+  });
+
   it('minds him waiting by the part, but never tells him where it lies', () => {
     const { g, k, p, part } = begun(duelOf(0), 20);
     moveTo(p, HELM.x, HELM.z, 2);

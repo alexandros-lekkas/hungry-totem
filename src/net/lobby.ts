@@ -1536,7 +1536,8 @@ export class Lobby {
   }
   /** Without a winner. On the results of a whole duel nothing changes. `who`: whoever has gone, if anybody has. */
   private callOff(who: string): void {
-    if (!this.duel || this.duel.runs.length > 1) return;
+    // The match itself knows it at once, `duel` only when the room looks next.
+    if (!this.duel || this.score!.runs.length > 1) return;
     this.dropDuel();
     this.on.off?.(who);
     this.finish();

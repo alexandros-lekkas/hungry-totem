@@ -132,9 +132,9 @@ export class Round {
     const at = Math.round(Math.min(now, DUEL_TIME) * 100) / 100;
     if (runner.status === 'escaped') return { out: 'escaped', at, got: 2 };
     if (runner.status !== 'up') return { out: 'caught', at, got: this.got };
-    // In the second round they have won once they came as far and lasted longer.
+    // In the second round they have won once they came as far and lasted longer. Nobody lasts longer than the clock: two who stood to the end are even.
     const first = d.runs[0];
-    if (first && first.out !== 'escaped' && now > first.at && this.got >= first.got) return { out: 'time', at: Math.max(at, first.at + 0.01), got: this.got };
+    if (first && first.out !== 'escaped' && first.at < DUEL_TIME && now > first.at && this.got >= first.got) return { out: 'time', at: Math.max(at, first.at + 0.01), got: this.got };
     if (w.sailing > 0 && dist(runner, BOAT) < ABOARD) this.stood = now;
     // Whoever is on the boat that is casting off still gets away, unless somebody was faster. A boat that left empty ends it too.
     const waits = w.sailing > 0 && now - this.stood < DUEL_FELL && first?.out !== 'escaped';

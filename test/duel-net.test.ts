@@ -131,6 +131,28 @@ it('knows in the very moment the second round ends that the duel is over', () =>
   }
 });
 
+it('keeps the result when the friend leaves on the very last blow', async () => {
+  const two = begun(), { host, ben } = two;
+  caught(two);
+  run([host, ben], 17);
+  expect(real(host).duel!.round).toBe(1);
+  // The room looks only four times a second: just after it did, so that the goodbye is quicker.
+  const room = host.lobby as unknown as { look(): void };
+  const looked = vi.spyOn(room, 'look');
+  for (let i = 0; i < 60 && !looked.mock.calls.length; i++) run([host, ben], 0.01);
+  expect(looked).toHaveBeenCalledTimes(1);
+  caught(two);
+  run([host, ben], 0.04);
+  expect([real(host).phase, looked.mock.calls.length]).toEqual(['over', 1]);
+  void ben.lobby.handOver();
+  run([host], 0.05);
+  expect([host.members.length, looked.mock.calls.length]).toEqual([1, 1]);
+  run([host], 2);
+  expect([off.get(host), host.session?.world.duel?.runs.length, host.lobby.awaited, host.lobby.between]).toEqual([[], 2, '', false]);
+  looked.mockRestore();
+  close(host, ben);
+});
+
 it('gives everybody time to read how it went, also after the film of the boat', () => {
   // Until the board is there: at once, or when the boat is gone.
   for (const [status, film] of [['ghost', 0], ['escaped', 6.1]] as const) {
