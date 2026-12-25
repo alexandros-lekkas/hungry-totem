@@ -14,6 +14,18 @@ export function freshStart(): void {
   if (heard.size > MOST) for (const id of [...heard.keys()].slice(0, heard.size - MOST)) heard.delete(id);
 }
 
+let slept = false;
+/**
+ * This page was away. Its friends have sent offers to its name meanwhile that are dead by now. It would answer those and turn down
+ * the new ones, for up to a minute. So it comes back under a new name, as after a reload. The library asks at every joining.
+ */
+export function wokeUp(): void { slept = true; }
+(globalThis as { slept?: () => boolean }).slept = () => {
+  const was = slept;
+  slept = false;
+  return was;
+};
+
 (globalThis as { oldSignal?: (event: { id?: unknown; content?: unknown }) => boolean }).oldSignal = ({ id, content }) => {
   // "I am here" is as true as before.
   if (typeof id !== 'string' || typeof content !== 'string' || !/"(offer|answer|candidate)":/.test(content)) return false;

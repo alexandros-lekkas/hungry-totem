@@ -12,6 +12,7 @@ import type { Grudge } from '../sim/weight';
 import { Rounds, isKillerLook } from '../sim/rounds';
 import type { KillerLook } from '../sim/game';
 import { BUILD } from './newpage';
+import { wokeUp } from './stale';
 import { connect, type Connect, type Link } from './link';
 import { GuestSession, HostSession, type Session } from './session';
 import { fits, isHonest, isIsland, type Info } from './wire';
@@ -920,6 +921,7 @@ export class Lobby {
   wake(): void {
     if (this.closed) return;
     if (this.looking) return;
+    wokeUp();
     // While I was away for so long a friend may have taken over. With computer players only there is nobody who could.
     // And where I took over myself, the one before me may be back and have a match on with the others: I look first, and claim nothing.
     if (this.hosting && this.term > 0) return this.stepAside(true);
@@ -1046,8 +1048,15 @@ export class Lobby {
     if (message.t !== 'share' || this.proved || this.hostPeer || typeof message.id !== 'string') return;
     const share = cleanShare(message.share);
     const piece = this.pieces.find((p) => p.id === message.id);
-    if (!share || !piece || piece.shares.has(peer) || !this.heirs.includes(peer)) return;
-    piece.shares.set(peer, share);
+    if (!share || !piece) return;
+    // A phone that slept comes back under another name. Its part still counts, as long as nobody is here under the old one.
+    // Each absent friend has one place, and the latest word for it counts: a false one keeps out neither the right one nor the others.
+    const owner = this.heirs[share.x - 1];
+    const known = this.heirs.includes(peer);
+    if (!known && (!owner || share.x - 1 === this.myPlace || this.near.has(owner))) return;
+    const from = known ? peer : owner;
+    if (piece.shares.get(from)?.y === share.y) return;
+    piece.shares.set(from, share);
     void this.open();
   }
 

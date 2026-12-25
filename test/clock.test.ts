@@ -76,6 +76,8 @@ it('the build makes the library ask for the right time', async () => {
   const fail = (why: string) => { throw new Error(why); };
   expect(plugin.transform.call({ error: fail }, library, id).code).toContain('rightTime');
   expect(plugin.transform.call({ error: fail }, hears, 'node_modules/@trystero-p2p/nostr/dist/index.mjs').code).toContain('oldSignal');
+  const strategy = 'node_modules/@trystero-p2p/core/dist/strategy.mjs', node = 'node:fs', { readFileSync } = await import(/* @vite-ignore */ node);
+  expect(plugin.transform.call({ error: fail }, readFileSync(strategy, 'utf8'), strategy).code).toContain('if (globalThis.slept?.()) clientId = createIdentityClientId();');
 });
 it('an offer from before I came into the room again is not answered, through whichever relay it comes', () => {
   const old = (id: string, content: object) => (globalThis as unknown as { oldSignal(event: object): boolean }).oldSignal({ id, content: JSON.stringify(content) });
