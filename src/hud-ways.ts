@@ -12,5 +12,5 @@ const em = (inside: string) => `<em>${inside}</em>`;
 /** The same for everybody, whoever they are. The balloon is there on its own night only, and its radio wakes late. */
 export const ways = (world: Pick<World, 'items' | 'players' | 'out'>): WayOut[] => [
   { way: 1, name: 'Boat', words: 'Find the parts.', sign: mapSign('boat'), needs: world.items.filter(isPart).map((i) => em(icon(`no ${i.kind}`))).join('') },
-  ...(world.out && !world.out.left ? [{ way: 2, name: 'Balloon', words: 'Later: call it by radio.', sign: mapSign('balloon'), needs: SEATS.slice(0, seatsFor(world.players.length)).map((file) => em(icon(file))).join('') }] : []),
+  ...(world.out && !world.out.left ? [{ way: 2, name: 'Balloon', words: 'Later: radio for a balloon.', sign: mapSign('balloon'), needs: SEATS.slice(0, seatsFor(world.players.length)).map((file) => em(icon(file))).join('') }] : []),
 ];

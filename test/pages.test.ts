@@ -13,10 +13,11 @@ const element = (id = ''): Fake => {
 };
 let keys: ((e: unknown) => void)[] = [];
 let made: Fake;
+let nights = 2;
 const doc = Object.assign(element(), { addEventListener() {}, body: element(), createElement: () => (made = element()) });
 vi.stubGlobal('document', doc);
 vi.stubGlobal('addEventListener', (type: string, f: (e: unknown) => void) => { if (type === 'keydown') keys.push(f); });
-vi.mock('../src/hud-ways', () => ({ ways: () => [1, 2].map((way) => ({ way, name: `Way ${way}`, words: 'Go.', sign: `sign ${way}`, needs: 'parts' })) }));
+vi.mock('../src/hud-ways', () => ({ ways: () => [1, 2].slice(0, nights).map((way) => ({ way, name: `Way ${way}`, words: 'Go.', sign: `sign ${way}`, needs: 'parts' })) }));
 
 const { Pages } = await import('../src/start/pages');
 const { FILMED, SHOWS, STILLS, filmOf } = await import('../src/start/shows');
@@ -111,6 +112,16 @@ describe('the card before a match', () => {
     expect(film.src).toBe('');
     doc.createElement = make;
     vi.stubGlobal('fetch', undefined);
+  });
+
+  it('says of the balloon that the radio calls it, to survivor and traitor alike, and nothing on a night without one', () => {
+    const html = (role: string, n: number) => { nights = n; open(role); const { innerHTML } = made; pages.close(); nights = 2; return innerHTML; };
+    const signs = (role: string) => /<u class="ways">.*?<\/u>/.exec(html(role, 2))?.[0];
+    expect(signs('survivor')).toMatch(/<span><em>sign 1<\/em><\/span><span><em>.+<\/em><svg.+<em>sign 2/);
+    expect(signs('traitor')).toBe(signs('survivor'));
+    expect(html('survivor', 2)).toContain('<small>Go.</small>');
+    expect(html('killer', 2)).toBe(html('killer', 1));
+    for (const role of ['survivor', 'traitor', 'killer']) expect(html(role, 1)).not.toMatch(/<small>|class="ways"/);
   });
 
   it('fetches ahead only what is there', async () => {

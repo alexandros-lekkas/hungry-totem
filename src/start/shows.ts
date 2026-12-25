@@ -41,9 +41,9 @@ export function dropFilms(): void {
   films.clear();
 }
 
-/** On a phone the picture is the button itself, so it needs no key. `over`: what else lies on the film with that name. */
-export const showRow = (who: Who, touch: boolean, over: Record<string, string> = {}): string => SHOWS[who].map(({ clip, word, key, picture }) =>
-  `<li><figure><img src="/clips/${clip}.webp" alt="">${FILMED.includes(clip) ? `<video data-clip="${clip}" muted loop autoplay playsinline disablepictureinpicture tabindex="-1"></video>` : ''}${over[clip] ?? ''}<i class="${who}">${act(picture)}</i>${key && !touch ? capFor(key) : ''}</figure><b>${word}</b></li>`).join('');
+/** On a phone the picture is the button itself, so it needs no key. `over`: what else lies on the film with that name, `under`: a sentence below its word. */
+export const showRow = (who: Who, touch: boolean, over: Record<string, string> = {}, under: Record<string, string> = {}): string => SHOWS[who].map(({ clip, word, key, picture }) =>
+  `<li><figure><img src="/clips/${clip}.webp" alt="">${FILMED.includes(clip) ? `<video data-clip="${clip}" muted loop autoplay playsinline disablepictureinpicture tabindex="-1"></video>` : ''}${over[clip] ?? ''}<i class="${who}">${act(picture)}</i>${key && !touch ? capFor(key) : ''}</figure><b>${word}</b>${under[clip] ? `<small>${under[clip]}</small>` : ''}</li>`).join('');
 
 /** Fetched while somebody waits in the menu. */
 export const STILLS = [...new Set(Object.values(SHOWS).flat().map(({ clip }) => `/clips/${clip}.webp`))];

@@ -4,6 +4,7 @@
  */
 import './pages.css';
 import { ways } from '../hud-ways';
+import { mapSign } from '../map-icons';
 import { PLAIN } from '../render/quality';
 import type { World } from '../sim/game';
 import { whoIs } from '../who';
@@ -13,6 +14,8 @@ import { inTurn } from './turns';
 const $ = <T extends HTMLElement = HTMLElement>(id: string, box: ParentNode = document) => box.querySelector<T>(`#${id}`)!;
 /** Whoever tapped twice in the menu has not read anything yet. */
 const SOON = 600;
+/** The radio calls the balloon: seen side by side, two signs did not say so to anybody. */
+const CALLS = `<em>${mapSign('radio')}</em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h16M13 5.5l6.5 6.5-6.5 6.5"/></svg>`;
 const RING = '<span id="ring" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="20" pathLength="100"/></svg><b></b></span>';
 
 export class Pages {
@@ -38,10 +41,12 @@ export class Pages {
     this.of = of;
     this.go = go;
     this.since = performance.now();
-    // Which parts this boat lacks, and every way there is tonight.
-    const over = { 'survivor-free': `<u>${all[0].needs}</u>`, 'survivor-escape': all.length > 1 ? `<u>${all.map(({ sign }) => `<em>${sign}</em>`).join('')}</u>` : '' };
+    // Which parts this boat lacks, and on a balloon night both ways, with what the second one takes. The traitor has them at the same pier.
+    const both = all.length > 1 ? `<u class="ways">${all.map(({ way, sign }) => `<span>${way === 2 ? CALLS : ''}<em>${sign}</em></span>`).join('')}</u>` : '';
+    const over = { 'survivor-free': `<u>${all[0].needs}</u>`, 'survivor-escape': both, 'traitor-steal': both };
+    const under = { 'survivor-escape': all[1]?.words ?? '' };
     const box = (this.box = Object.assign(document.createElement('div'), { id: 'pages' }));
-    box.innerHTML = `<ul id="shows">${showRow(who, document.body.classList.contains('fingers'), over)}</ul>
+    box.innerHTML = `<ul id="shows">${showRow(who, document.body.classList.contains('fingers'), over, under)}</ul>
       <footer><div id="ready-place" data-ready></div><button class="btn main" id="next" type="button"><span>Ready</span>${RING}</button></footer>`;
     $('next', box).onclick = () => this.next();
     $('card').append(box);
