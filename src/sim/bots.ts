@@ -251,6 +251,8 @@ export class Bots {
         const s = this.spot(at, flat * 0.95, 2);
         if (s && points.every((q) => dist(q, s) > 6)) points.push(s);
       }
+      // And every upstairs a climb. Its height goes along, or they would look for it underneath.
+      for (const s of SPOTS) if (s.loft && dist(s, at) < flat + 6) points.push(s.loft[0]);
       if (points.length) this.haunts.push({ name, x: at.x, z: at.z, points });
     };
     for (const p of PLACES) if (p !== DOCK) add(p.name, p, p === CAMP ? 9 : p.flat || 22);

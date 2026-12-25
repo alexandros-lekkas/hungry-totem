@@ -1,6 +1,6 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, sailTime, type GameEvent, type Item, type Player } from './game';
-import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, type Vec2 } from './island';
+import { BOAT, DECOR, HELM, HIDING_SPOTS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
 import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
 import { lying, mealFor } from './meal';
@@ -77,7 +77,7 @@ export class SurvivorBrain implements Brain {
   private known = new Map<number, { x: number; z: number; y: number }>();
   private banned = new Map<string, number>();
   private visited = new Map<Haunt, number>();
-  private fallen = new Map<number, Vec2>();
+  private fallen = new Map<number, Vec2 & { y: number }>();
   // What they are in the middle of.
   private startled = 0;
   private fleeing = false;
@@ -316,7 +316,8 @@ export class SurvivorBrain implements Brain {
     if (k) {
       const d = dist(p, k);
       const sharp = !!this.threat && this.now - this.threat.seen < 2;
-      if (d < 2 || bots.sees(p, k, 34, sharp ? 1.5 : 1)) {
+      // Nor through the floor of an upstairs.
+      if ((d < 2 && Math.abs(k.y - p.y) < 1.8) || bots.sees(p, k, 34, sharp ? 1.5 : 1)) {
         this.notice += sharp ? 1 : 0.1 * clamp(20 / Math.max(d, 3), 0.7, 5) * (0.7 + this.calm * 0.5);
         if (this.notice >= 1) this.threat = { x: k.x, z: k.z, y: k.y, vx: k.vx, vz: k.vz, aim: k.aim, seen: this.now };
       } else {
@@ -348,7 +349,7 @@ export class SurvivorBrain implements Brain {
       const seenAt = this.known.get(i.id);
       if (i.holder === ON_GROUND && i.lost <= 0) {
         const far = isPart(i) ? 21 : i.kind === 'totem' ? 24 : i.kind === 'musket' ? 20 : 12;
-        if (dist(i, p) < 1.8 || bots.sees(p, i, far, 1)) {
+        if (reach(p, i) < 1.8 || bots.sees(p, i, far, 1)) {
           this.known.set(i.id, { x: i.x, z: i.z, y: i.y });
           continue;
         }
@@ -389,7 +390,7 @@ export class SurvivorBrain implements Brain {
       if (q === p) continue;
       if (q.status !== 'down') this.fallen.delete(q.id);
       // The screen marks a friend who is down.
-      else this.fallen.set(q.id, { x: q.x, z: q.z });
+      else this.fallen.set(q.id, { x: q.x, z: q.z, y: q.y });
       // People standing together tell each other what they found.
       if (q.status === 'up' && q.role !== 'killer' && dist(q, p) < 7 && this.now % 2 < 0.11) {
         const friend = this.bots.mind(q.id);
@@ -1457,6 +1458,8 @@ export class SurvivorBrain implements Brain {
     }
     o.to = job.at;
     o.stop = 1.2;
+    // One of the two is upstairs: to them, not under them or over their head.
+    if (storey(q) || storey(p)) [o.to, o.stop] = [{ x: q.x, z: q.z, y: q.y }, 2];
     const d = dist(p, q);
     o.run = (d > 9 || runs(q)) && p.stamina > 15;
     if (!this.body.arrived()) {
