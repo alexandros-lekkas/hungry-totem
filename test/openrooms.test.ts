@@ -7,7 +7,13 @@ import { sameLuck } from './play';
 
 const real = setTimeout;
 let page: EventTarget & { hidden: boolean }, asked: { url: string; body?: string }[], beacons: string[], answer: () => Response;
-const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((done) => real(done, 5)); };
+/** Signing takes as long as the machine is busy, so it is waited for, not timed. */
+let signing = 0;
+for (const name of ['importKey', 'sign', 'verify', 'digest'] as const) {
+  const own = (crypto.subtle[name] as (...given: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+  Object.defineProperty(crypto.subtle, name, { configurable: true, value: (...given: unknown[]) => { signing++; return own(...given).finally(() => { signing--; }); } });
+}
+const settle = async () => { for (let quiet = 0; quiet < 4;) { await new Promise((done) => real(done, 5)); quiet = signing ? 0 : quiet + 1; } };
 const pass = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await settle(); };
 beforeEach(() => {
   sameLuck();

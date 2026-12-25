@@ -20,7 +20,7 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
-    name: '0.44.3', day: '2026-12-25', from: '271e30a6', to: '22bdd9a5',
+    name: '0.44.3', day: '2026-12-25', from: '271e30a6', to: '61bdb48a',
     points: [
       'Friends on different Wi-Fi or on mobile data can join.',
       'Play shows the games that are open: tap one, or host your own.',
