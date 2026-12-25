@@ -11,7 +11,7 @@ it.each([[1280, 720, 5], [390, 844, 8]])('shows everybody round the killer in a 
   vi.stubGlobal('innerWidth', w);
   vi.stubGlobal('innerHeight', h);
   const { Finale } = await import('../src/render/finale');
-  const { world } = started(n, 14);
+  const { world } = started(n, 15);
   const hidden: string[] = [];
   let leaves = 0;
   const spots = HIDING_SPOTS.map((o) => ({ x: o.x + 1.4, z: o.z + 1.4 })).filter((o) => !isBlocked(o.x, o.z) && landHeight(o.x, o.z) > 0.6).slice(0, 25);

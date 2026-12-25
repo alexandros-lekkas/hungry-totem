@@ -1,7 +1,7 @@
 /** What stands and hangs in the rooms of the big houses. Walls, and whatever you can bump into, come from sim/landmarks.ts. */
 import type { Block } from '../sim/island';
 import type { Chunk, Clay, P3 } from './clay';
-import { CANVAS, GLOW, IRON, PLASTER, SMOOTH } from './patterns';
+import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH } from './patterns';
 
 const DARK = '#3f2f22';
 const OAK = '#6b4c33';
@@ -331,6 +331,65 @@ export function hospitalRooms(c: Clay): void {
       // The sheet slid off over the side.
       c.part(1, () => c.sheet((u, v) => { const x = 0.3 - v * 1.05; const over = Math.max(0, -0.38 - x); return [Math.max(x, -0.41) - 0.02 * Math.sin(u * 14) * (over ? 1 : 0), 0.775 + 0.025 * Math.sin(u * 9 + v * 7) + (x > -0.38 && x < -0.3 ? 0.07 : 0) - over * 1.3, 0.1 + u * 0.72]; }, 14, 12, { color: '#9aa39b', pattern: CANVAS }));
     });
+  });
+}
+
+/** The hospital's upper floor: a ward that was locked, and two places where the floor is gone. */
+export function closedWard(c: Clay): void {
+  const [mint, steel, broken] = ['#527a76', '#6f7b78', '#80584a'];
+  const up = 3.85;
+  // Iron round the stairs, worn where hands held on.
+  const iron: Chunk = { color: steel, pattern: IRON };
+  const rail = (a: P3, b: P3, n: number) => {
+    for (const y of [0.9, 0.5]) c.beam([a[0], up + y, a[2]], [b[0], up + y, b[2]], 0.055, 0.055, iron);
+    for (let i = 0; i <= n; i++) { const [x, z] = [a[0] + ((b[0] - a[0]) * i) / n, a[2] + ((b[2] - a[2]) * i) / n]; c.beam([x, up - 0.05, z], [x, up + 0.9, z], 0.05, 0.05, iron); }
+  };
+  rail([-7.1, 0, 0.25], [-2.04, 0, 0.25], 5);
+  rail([-2.04, 0, 0.25], [-2.04, 0, -1.46], 2);
+  // Where the floor fell in: a torn edge, bent iron, and the pieces on the ward below.
+  c.part(1, () => {
+    const [x0, x1, z0, z1] = [-6.4, -4, -5.5, -3.4];
+    for (let i = 0; i < 26; i++) {
+      const k = c.rand();
+      const [x, z] = i % 4 === 0 ? [x0, z0 + k * (z1 - z0)] : i % 4 === 1 ? [x1, z0 + k * (z1 - z0)] : i % 4 === 2 ? [x0 + k * (x1 - x0), z0] : [x0 + k * (x1 - x0), z1];
+      c.box([x, up - c.rand(0.12, 0.3), z], [c.rand(0.2, 0.42), c.rand(0.14, 0.26), c.rand(0.2, 0.42)], { color: i % 3 ? '#7d8a84' : broken, pattern: PLASTER, bevel: 0.05, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
+    }
+    for (let i = 0; i < 7; i++) {
+      const s = i % 2 ? 1 : -1;
+      const [x, z] = [s > 0 ? x1 : x0, z0 + 0.25 + i * 0.27];
+      c.tube([[x + s * 0.1, up - 0.18, z], [x - s * 0.25, up - 0.2, z], [x - s * c.rand(0.35, 0.5), up - c.rand(0.45, 0.8), z + c.rand(-0.1, 0.1)]], 0.022, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
+    }
+    for (let i = 0; i < 16; i++) c.box([-5.2 + c.rand(-1, 1), 0.19, -4.5 + c.rand(-0.9, 0.9)], [c.rand(0.15, 0.45), 0.12, c.rand(0.15, 0.4)], { color: i % 3 ? '#7d8a84' : broken, pattern: PLASTER, bevel: 0.04, turn: [c.rand(-0.15, 0.15), c.rand(0, 3), c.rand(-0.15, 0.15)] });
+  });
+  // One curtain left on its rail, and the straps.
+  c.beam([-0.45, up + 2.5, -5.85], [-0.45, up + 2.5, -3.2], 0.035, 0.035, { color: steel, pattern: SMOOTH });
+  c.part(1, () => c.sheet((u, v) => [-0.45 + 0.05 * Math.sin(u * 44) * (0.5 + 0.5 * v), up + 2.48 - v * (1.95 - 0.5 * u * u) + 0.02 * Math.sin(u * 9), -5.8 + u * 1.5], 36, 3, { color: mint, pattern: CANVAS, light: (u) => 0.88 + 0.16 * Math.sin(u * 44 + 0.8) }));
+  c.part(2, () => {
+    // Somebody counted the nights on the wall between the beds.
+    for (let k = 0; k < 9; k++) for (let i = 0; i < 5; i++) c.box([-6.1 + (k % 5) * 0.42 + (i < 4 ? i * 0.07 : 0.1), up + 1.75 - Math.floor(k / 5) * 0.36, 2.56], [0.018, i < 4 ? 0.22 : 0.34, 0.006], { color: '#39443f', pattern: PLASTER, bevel: 0.001, turn: [0, 0, i < 4 ? c.rand(-0.08, 0.08) : 1.15] });
+    for (let i = 0; i < 12; i++) c.box([-2 + c.rand(-1.8, 3), up + 0.006 + i * 0.0015, 1.6 + c.rand(-0.8, 3.4)], [0.2, 0.004, 0.28], { color: PAPER, pattern: PLASTER, bevel: 0.001, turn: [0, c.rand(0, 3), 0], vary: 0.2 });
+  });
+}
+
+/** Up in the tall house of the village: a net that dries, a chest, and the hole everybody forgets once. */
+export function loftRoom(c: Clay): void {
+  const up = 3.54;
+  const wood: Chunk = { color: '#7a5b3f', bevel: 0.02, vary: 0.15 };
+  // The broken boards round the hole, and what fell.
+  c.part(1, () => {
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
+      const l = c.rand(0.12, 0.42);
+      c.box([3 + s * (1.1 - l / 2 + 0.05), up - 0.07 - (i % 3 === 0 ? 0.07 : 0), -0.33 + i * 0.35], [l, 0.09, 0.26], { ...wood, turn: [0, c.rand(-0.05, 0.05), i % 3 === 0 ? s * 0.4 : 0] });
+    }
+    for (let i = 0; i < 7; i++) c.box([3 + c.rand(-0.7, 0.7), 0.2 + i * 0.012, 0.5 + c.rand(-0.7, 0.7)], [c.rand(0.5, 1), 0.06, 0.2], { ...wood, turn: [0, c.rand(0, 3), c.rand(-0.06, 0.06)] });
+  });
+  // The rail of the stairs.
+  for (let i = 0; i < 7; i++) c.beam([-2.55 + i * 0.83, up, -1.14], [-2.55 + i * 0.83, up + 0.9, -1.14], 0.07, 0.07, wood);
+  c.part(1, () => {
+    // A net under the ceiling, with floats, and a coil of rope.
+    c.net((u, v) => [-4.2 + u * 3.6, up + 2.8 - 0.3 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI), -0.7 + v * 2.2], 12, 8, 0.025);
+    for (const [x, z] of [[-3.2, 0], [-2.4, 0.9], [-1.7, 0.2]]) c.blob([x, up + 2.62, z], [0.1, 0.1, 0.1], { color: '#a5523f', pattern: SMOOTH, lump: 0 });
+    for (let i = 0; i < 3; i++) c.tube(Array.from({ length: 9 }, (_, k) => [1 + Math.cos(k * 0.785) * (0.3 - i * 0.03), up + 0.05 + i * 0.075, 3 + Math.sin(k * 0.785) * (0.3 - i * 0.03)] as P3), 0.04, { color: '#b5a684', pattern: PLANKS, sides: 6, steps: 16 });
   });
 }
 

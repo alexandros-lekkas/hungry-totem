@@ -3,7 +3,7 @@
  * The host's browser runs this and sends the result to everyone else.
  */
 import {
-  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, TRAILS,
+  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, SPOTS, TRAILS,
   LOCKS, buildIsland, clamp, clearLine, dist, fits, floorHeight, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
   type Vec2,
 } from './island';
@@ -471,6 +471,15 @@ export class Game {
     const ways = this.shuffled([...ROADS, ...TRAILS].flatMap((w) => w.filter((_, i) => i % 9 === 4)));
     for (let i = 0; i < 26; i++) add(i % 4 === 3 ? 'fish' : 'coconut', i % 2 && ways.length ? ways[i % ways.length] : PLACES[(i >> 1) % PLACES.length], i % 2 ? 3 : 15);
     for (let i = 0; i < 5; i++) add('bandage', this.pick(PLACES), 9);
+    // Now and then the part of a house lies upstairs: where it fell decides, one in three, and never two on an island.
+    const high = SPOTS.filter((s) => s.loft).flatMap((s) => items.filter((i) => isPart(i) && dist(i, s) < 24 && Math.floor(Math.abs(i.x * 10 + i.z * 10)) % 3 === 0).map((i) => ({ i, l: s.loft![0] })))[0];
+    if (high) Object.assign(high.i, { x: high.l.x, y: high.l.y + 0.1, z: high.l.z });
+    // What waits upstairs is the nearest one of its kind, so there are no more of them than on other islands.
+    const moved = new Set<Item>();
+    for (const l of SPOTS.flatMap((s) => s.loft ?? []).filter((l) => l !== high?.l)) {
+      const near = items.filter((i) => i.kind === l.kind && !moved.has(i)).sort((a, b) => dist(a, l) - dist(b, l) || a.id - b.id)[0];
+      if (near) moved.add(Object.assign(near, { x: l.x, y: l.y + 0.1, z: l.z }));
+    }
     // Up the killer's sleeve until used. Everyone gets all of them, whoever the killer is.
     for (const kind of ['snare', 'snare', 'snare', 'coconut', 'coconut'] as const) {
       add(kind, CAMP, 5);

@@ -78,6 +78,10 @@ export interface Spot extends Vec2 {
   rooms: { x: number; z: number; w: number; d: number; y0: number; y1: number; dark: number }[];
   /** A corner of 3 x 3 m that is no way through, for something to be locked up in. `turn` looks out of the corner into the room. */
   corner?: Vec2 & { y: number; turn: number };
+  /** Upstairs, where something worth the climb lies: which kind of thing, and where. */
+  loft?: (Vec2 & { y: number; kind: 'bandage' | 'coconut' })[];
+  /** The stairs to that floor: top and foot. */
+  climbs?: { top: Vec2 & { y: number }; foot: Vec2 & { y: number } }[];
 }
 
 export type DecorKind =
@@ -790,8 +794,10 @@ function* makeRoads(rng: Rng): Steps {
   // Roads stop where the clearing begins, so none runs through a building.
   const doors = PLACES.filter((p) => p.flat && p !== CAMP && p !== DOCK);
   for (const line of [...ROADS, ...TRAILS]) for (const p of doors) {
-    while (line.length > 8 && dist(line[0], p) < p.flat * 0.92) line.shift();
-    while (line.length > 8 && dist(line[line.length - 1], p) < p.flat * 0.92) line.pop();
+    // Nor one that leaves it and bends back in.
+    const back = (from: number) => line.slice(from, from + 11).some((q) => dist(q, p) < p.flat * 0.88);
+    while (line.length > 8 && (dist(line[0], p) < p.flat * 0.92 || back(1))) line.shift();
+    while (line.length > 8 && (dist(line[line.length - 1], p) < p.flat * 0.92 || back(Math.max(0, line.length - 12)))) line.pop();
   }
   for (const line of TRAILS) for (const o of SPARE) {
     while (line.length > 6 && dist(line[0], o) < o.r * 0.9) line.shift();
@@ -1426,8 +1432,47 @@ export function pushOut(b: Body, radius: number, height: number, skip = -1): Vec
   return wall;
 }
 
-/** True when nothing taller than eye height stands between two points. */
-export function clearLine(a: Vec2 & { y?: number }, b: Vec2): boolean {
+/** Is this the floor of a storey, and not a wall, a table or a step? */
+const slab = (o: Solid) => !o.r && !o.thin && !o.bounce && o.y1 - o.y0 < 0.45 && Math.min(o.hx, o.hz) > 0.28;
+
+/** Is this at a house with an upstairs? Piers, decks and rope bridges have a drop under them too, and are none. */
+const storeyed = (p: Vec2): boolean => SPOTS.some((s) => s.climbs && dist(s, p) < 20);
+
+/** The floor under this body, when there is a room below it. */
+export function storey(p: Vec2 & { y: number }): Solid | undefined {
+  if (!storeyed(p)) return undefined;
+  const list = solidsAt(p.x, p.z);
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (slab(o) && Math.abs(o.y1 - p.y) < 0.3 && gapTo(o, p.x, p.z) < 0 && o.y0 - floorHeight(p.x, p.z, o.y0 - 1.6, 0.1) > 2) return o;
+  }
+  return undefined;
+}
+
+/** Somebody walks over your head: the boards between you, which creak and let dust through. */
+export function overhead(me: Vec2 & { y: number }, q: Vec2 & { y: number }): Solid | undefined {
+  if (q.y - me.y < 2 || q.y - me.y > 6 || dist(me, q) > 14) return undefined;
+  const boards = storey(q);
+  return boards && me.y < boards.y0 ? boards : undefined;
+}
+
+/** Does a floor lie between two people on different storeys? From eye to eye, so one can be seen through a hole or down a stair. */
+function floored(a: Vec2, from: number, b: Vec2, to: number): boolean {
+  const n = Math.ceil(dist(a, b) / 0.7);
+  for (let i = 0; i <= n; i++) {
+    const list = solidsAt(a.x + ((b.x - a.x) * i) / (n || 1), a.z + ((b.z - a.z) * i) / (n || 1));
+    for (let j = 0; j < list.length; j++) {
+      const o = list[j];
+      const k = ((o.y0 + o.y1) / 2 - from) / (to - from);
+      if (k > 0 && k < 1 && slab(o) && gapTo(o, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k) < 0) return true;
+    }
+  }
+  return false;
+}
+
+/** True when nothing taller than eye height stands between two points, and no floor. */
+export function clearLine(a: Vec2 & { y?: number }, b: Vec2 & { y?: number }): boolean {
+  if (a.y !== undefined && b.y !== undefined && Math.abs(a.y - b.y) > 1.8 && (storeyed(a) || storeyed(b)) && floored(a, a.y + 1.3, b, b.y + 1.3)) return false;
   const length = dist(a, b);
   const eye = (a.y ?? landHeight(a.x, a.z)) + 1.3;
   for (let d = 1; d < length; d += 0.7) {

@@ -1,7 +1,7 @@
 /** How a computer killer hunts: looks, listens, creeps up, chases, loses people and gives up. */
 import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './game';
-import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
+import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, storey, type Vec2 } from './island';
 import { STANDS } from './bored';
 import { angleBetween, reach, runs } from './move';
 import { LOUD } from './noise';
@@ -58,7 +58,7 @@ export class KillerBrain implements Brain {
   private route: Vec2[] = [];
   /** Hiding spots to look into, or places to look around, after losing someone. */
   private checks: { at: Vec2 & { y?: number }; spot: number }[] = [];
-  private noise?: { x: number; z: number; time: number; loud: number; bush?: boolean };
+  private noise?: { x: number; z: number; y?: number; time: number; loud: number; bush?: boolean };
   private shunned?: { x: number; z: number; until: number };
   private boatUntil = 0;
   private gaze = 0;
@@ -118,11 +118,13 @@ export class KillerBrain implements Brain {
     this.listenTo(e, d, 1);
   }
 
-  private listenTo(at: Vec2, d: number, loud: number): void {
+  private listenTo(at: Vec2 & { y?: number }, d: number, loud: number): void {
     if (this.noise && this.now - this.noise.time < 5 && this.noise.loud > loud) return;
     // You can tell the direction of a sound better than how far off it is.
     const blur = d * 0.22;
     this.noise = { x: at.x + this.bots.range(-blur, blur), z: at.z + this.bots.range(-blur, blur), time: this.now, loud };
+    // Overhead: up there, not under it.
+    if (at.y !== undefined && storey(at as Vec2 & { y: number })) Object.assign(this.noise, { x: at.x, z: at.z, y: at.y });
   }
 
   think(): void {
@@ -199,7 +201,7 @@ export class KillerBrain implements Brain {
       const hunted = q.id === this.target && this.now - k.seen < 1.5;
       const range = (q.lantern && q.carry < 0 ? 31 : 18) * (runs(q) ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
       // However gentle, it never looks past someone who stands in plain view.
-      if (d < 2.2 || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
+      if ((d < 2.2 && (Math.abs(q.y - p.y) < 1.8 || !(storey(p) || storey(q)))) || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
         const gain = Math.max(d < 12 ? 0.11 : 0.04, 0.1 * Math.min(3.2, (range / Math.max(d, 3)) ** 1.4) * (1 - ease * 0.5));
         k.notice = Math.min(1.4, k.notice + (hunted ? 1 : gain));
         if (k.notice >= 1) Object.assign(k, { seen: this.now, x: q.x, z: q.z, y: q.y, vx: q.vx, vz: q.vz });
@@ -458,7 +460,7 @@ export class KillerBrain implements Brain {
     }
     const v = Math.hypot(k.vx, k.vz);
     const ahead = { x: k.x + k.vx * 0.9, z: k.z + k.vz * 0.9 };
-    this.checks = [{ at: open(ahead) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }];
+    this.checks = [{ at: open(ahead) && !storey(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }];
     // It may look into a few hiding places near where they vanished. It does not know which.
     const spots = HIDING_SPOTS.map((h, i) => ({ h, i, d: dist(h, ahead) })).filter((s) => s.d < 11)
       .sort((a, b) => a.d - b.d).slice(0, 5).filter(() => bots.chance(0.5 - bots.ease * 0.3));

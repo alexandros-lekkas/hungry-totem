@@ -3,7 +3,7 @@
  *
  * Searches run a little at a time (see Planner), so a long walk never holds up a frame.
  */
-import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, PIER_SIZE, type Vec2 } from './island';
+import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, storey, PIER_SIZE, type Vec2 } from './island';
 
 export interface Step extends Vec2 {
   /** Reached by climbing through a window: stand here first, then go over there. */
@@ -369,7 +369,14 @@ class Close implements Search {
   private nearest = 0;
   private near = Infinity;
 
+  /** Going up: the stairs, or the search looks everywhere under the goal first. */
+  private climbs: { top: High; foot: High }[];
+  /** From upstairs to somewhere below: down first, whichever way. The squares know the rest. */
+  private off: boolean;
+
   constructor(a: High, private b: High, private radius: number, private tall: number) {
+    this.off = !!storey(a) && !upstairs(b);
+    this.climbs = SPOTS.find((s) => s.climbs && dist(s, b) < 16 && Math.abs(s.climbs[0].top.y - b.y) < 1)?.climbs ?? [];
     this.add(a, 0, -1);
   }
 
@@ -379,7 +386,8 @@ class Close implements Search {
     if (old !== undefined && old <= g) return;
     this.best.set(key, g);
     this.nodes.push({ x: p.x, y: p.y, z: p.z, g, from: parent });
-    const togo = dist(p, this.b) + Math.abs(p.y - this.b.y) * 1.5;
+    let togo = dist(p, this.b) + Math.abs(p.y - this.b.y) * 1.5;
+    if (this.climbs.length && p.y < this.b.y - 1.2) togo = Math.min(...this.climbs.map(({ top, foot }) => (p.y < foot.y + 0.7 ? dist(p, foot) + dist(foot, top) : dist(p, top)) + Math.abs(p.y - top.y) * 1.5 + dist(top, this.b)));
     if (togo < this.near) {
       this.near = togo;
       this.nearest = this.nodes.length - 1;
@@ -393,7 +401,7 @@ class Close implements Search {
       if (left <= 0) return false;
       const at = this.heap.pop();
       const p = this.nodes[at];
-      if (dist(p, this.b) < 0.6 && Math.abs(p.y - this.b.y) < 1) {
+      if ((dist(p, this.b) < 0.6 && Math.abs(p.y - this.b.y) < 1) || (this.off && !upstairs(p) && !BLOCKED[cellOf(p)])) {
         this.end = at;
         return true;
       }

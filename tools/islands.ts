@@ -1,7 +1,7 @@
 /** Draws islands from above and checks that they are fair. Run by islands.mjs, in Node and in browsers. */
 import {
   BLOCKED, BLOCKS, BOAT, BRIDGES, CAMP, DECOR, DOCK, EDGE, FALLS, GRID, HEIGHTS, HELM, HIDING_SPOTS, LAMPS, LOOSE, PAVED, PIER_SIZE, PLACES, ROADS, SOLIDS, SPARE, SPOTS, STREAMS, TRAILS,
-  buildIsland, dist, floorAt, isBlocked, landHeight, pavedAt, pierPoint, sizeFor, thicket, type Vec2,
+  buildIsland, dist, floorAt, isBlocked, landHeight, pavedAt, pierPoint, sizeFor, thicket, type Vec2, roofAt,
 } from '../src/sim/island';
 import { idleInput, movePlayer, type Mover } from '../src/sim/move';
 
@@ -141,6 +141,8 @@ export function check(map: number, players: number, deep: boolean): Report {
       if (landHeight(x, z) < -0.5) continue;
       for (const up of [0.3, 3.2]) for (const killer of [false, true]) {
         const y = floorAt(x, z, landHeight(x, z) + up, 0.3).y;
+        // On top of something, with his head in the ceiling: nobody gets there.
+        if (roofAt(x, z, y + 0.42, 0.3) < y + (killer ? 2.55 : 1.6)) continue;
         if (stuck(x, z, y, killer)) { wedged++; spots.push(`${killer ? 'killer' : 'person'} ${x.toFixed(1)},${z.toFixed(1)},${y.toFixed(1)}`); }
       }
     }

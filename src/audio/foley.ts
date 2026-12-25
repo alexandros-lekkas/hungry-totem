@@ -8,7 +8,7 @@ import { words } from '../render/manners';
 import { say, sungAt } from './throats';
 import { TUNE } from './tune';
 import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
-import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
+import { clamp, clearLine, landHeight, overhead, type Vec2 } from '../sim/island';
 import { Pose, KILLER_WALK, WALK } from '../sim/move';
 import { treads } from '../sim/noise';
 import { Gait, choose } from './gait';
@@ -441,6 +441,15 @@ export class Foley {
     });
   }
 
+  /** Whoever walks upstairs is heard below: the boards creak over your head, each time a little different. Creeping, they do not. */
+  private boards(p: Player, steps: number, run: number, mine: boolean, killer: boolean, world: World): void {
+    const me = world.players[this.you];
+    if (mine || !me || p.pose === Pose.low || steps % 2) return;
+    const boards = overhead(me, p);
+    // From under the boards, in your own room, so that the floor does not swallow it.
+    if (boards) this.mix.play('creak', { at: { x: p.x, z: p.z, y: boards.y0 - 0.3 }, gain: (killer ? 2 : 1.3) * (0.7 + 0.5 * run), rate: (killer ? 0.95 : 1.35) * (0.88 + Math.random() * 0.24), hold: 0.5 });
+  }
+
   private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
     const { mix } = this;
     const run = clamp((speed - (killer ? KILLER_WALK - 0.7 : WALK - 0.6)) / (killer ? 2.6 : 3.2), 0, 1);
@@ -451,6 +460,7 @@ export class Foley {
     const rate = (foot ? 0.97 : 1.03) * (0.96 + Math.random() * 0.08);
     const gait = this.gait(p.id);
     const now = this.time;
+    this.boards(p, steps, run, mine, killer, world);
     // A part in somebody's arms is news, however many people walk about.
     const held = p.carry >= 0 ? CLANK[world.items[p.carry]?.kind] : undefined;
     if (held && gait.loose('clank', now, mine)) mix.play(held, { ...spot, gain: (0.5 + run * 0.35) * (mine ? 0.5 : 1), rate: 0.95 + Math.random() * 0.1, wait: 0.04 + Math.random() * 0.12 });

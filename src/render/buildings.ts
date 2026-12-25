@@ -7,7 +7,7 @@ import { Houses } from './houses';
 import { bridge } from './bridges';
 import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
 import { fern, tree } from './plants';
-import { chapelRooms, hospitalRooms, oldHotel, templeRooms } from './interiors';
+import { chapelRooms, closedWard, hospitalRooms, loftRoom, oldHotel, templeRooms } from './interiors';
 
 const DARK = '#3f2f22';
 const OAK = '#6b4c33';
@@ -89,7 +89,7 @@ function plaster(c: Clay, b: Block, color: string, under = '#7d5f4c', margin = 0
       const tall = b.hy - 0.5;
       const side = b.hz > b.hx;
       // Often at the top or low down, where the wet gets in.
-      const [x, y] = [c.rand(-1, 1) * Math.max(0, free - r), c.pick([tall - 0.35, tall - 0.2, c.rand(1.35 - b.y, tall - 0.6)])];
+      const [x, y] = [c.rand(-1, 1) * Math.max(0, free - r), c.pick([tall - 0.35, tall - 0.2, c.rand(Math.max(1.35 - b.y, 0.75 - b.hy), tall - 0.6)])];
       const cut = walls.some((o) => {
         const [out, run] = side ? [o.x - b.x, b.z - o.z] : [o.z - b.z, o.x - b.x];
         const [far, half] = side ? [o.hx, o.hz] : [o.hz, o.hx];
@@ -332,15 +332,37 @@ function awning(c: Clay, w: number, y: number, a: string, b: string, torn = fals
   for (const s of [-1, 1]) c.beam([s * (w / 2 - 0.04), y - 0.62, 0.15], [s * (w / 2 - 0.04), y - 0.46, 1.06], 0.05, 0.05, { color: METAL, pattern: IRON });
 }
 
+/** A door and not a window, on whichever floor. */
+const tallGap = (g: Gap) => g.y1 - g.y0 > 2.3;
+
+/** The boards between two storeys. They have shrunk: whoever is below sees light and feet between them. */
+function loftFloor(c: Clay, b: Block, balcony: boolean): void {
+  const row = 0.34;
+  for (let x = Math.ceil((b.x - b.hx + 0.2) / 1.3) * 1.3; x < b.x + b.hx - 0.1; x += 1.3) c.box([x, b.y - 0.19, b.z], [0.14, 0.2, b.hz * 2], { color: DARK, rough: 0.01 });
+  for (let z = Math.floor((b.z - b.hz) / row) * row; z < b.z + b.hz - 0.03; z += row) {
+    const [from, to] = [Math.max(z, b.z - b.hz) + 0.022, Math.min(z + row, b.z + b.hz) - 0.022];
+    if (to - from < 0.05) continue;
+    const cut = b.hx > 1.4 ? c.rand(-0.4, 0.4) * b.hx : b.hx;
+    for (const [l, r] of [[-b.hx, cut], [cut, b.hx]]) if (r - l > 0.05) c.box([b.x + (l + r) / 2, b.y + 0.06 + c.rand(-0.006, 0.006), (from + to) / 2], [r - l - 0.012, 0.11, to - from], { color: balcony ? '#7a5b3f' : '#87664a', bevel: 0.02, rough: 0.008, vary: 0.16 });
+  }
+}
+
 function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const village = spot.kind === 'Fishing Village';
   const wall = spot.blocks.find(isWall)!.color;
   const paint = village ? [faded(wall, 0.95, 0.78), faded(wall, 0.85, 0.68), faded(wall, 0.8, 0.86), '#75583e'] : [faded(wall, 0.6, 0.72), faded(wall, 0.55, 0.64), faded(wall, 0.5, 0.78), '#75583e'];
   footing(c, slab, '#7b5c40');
   let porch: Block | undefined;
+  const upper = spot.gaps.some((g) => g.y0 > 3);
   for (const b of spot.blocks) {
     if (b === slab) continue;
     if (isWall(b)) boards(c, b, paint);
+    else if (upper && Math.abs(b.hy - 0.12) < 0.001 && b.y > 3) loftFloor(c, b, b.z > slab.hz);
+    else if (upper && b.hx < 0.3 && Math.abs(b.hz - 1.02) < 0.01) {
+      // A step: boards down to the ground under a worn tread.
+      c.box([b.x, b.y - 0.04, b.z], [b.hx * 2 - 0.05, b.hy * 2 - 0.08, b.hz * 2 - 0.02], { color: '#5d4330', vary: 0.12, bevel: 0.012 });
+      c.box([b.x + 0.03, b.y + b.hy - 0.035, b.z], [b.hx * 2 + 0.04, 0.07, b.hz * 2 + 0.05], { color: '#8a6848', vary: 0.15, bevel: 0.02, rough: 0.008 });
+    }
     else if (Math.abs(b.hx - 0.21) < 0.01 && Math.abs(b.hz - 0.21) < 0.01) {
       c.box([b.x, b.y + 0.05, b.z], [0.47, b.hy * 2 + 0.2, 0.47], { color: FRAME, bevel: 0.12, rough: 0.02, taper: 0.94, turn: [c.rand(-0.012, 0.012), 0, c.rand(-0.012, 0.012)] });
       for (const y of [0.55, 2.7]) c.box([b.x, y + c.rand(-0.1, 0.1), b.z], [0.52, 0.13, 0.52], { color: '#8d7850', pattern: CANVAS, bevel: 0.05 });
@@ -357,7 +379,9 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const gaps = spot.gaps;
   for (const g of gaps) facing(c, g, slab, (outside, room) => {
     const door = g.y0 < 0.1;
-    frame(c, g, FRAME, door ? { thick: 0.26, deep: 0.5 } : {});
+    frame(c, g, FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
+    // The way out to the balcony has lost its door.
+    if (!door && tallGap(g)) return;
     if (door) {
       // The door hangs open against the wall.
       const s = c.chance(0.5) ? -1 : 1;
@@ -420,6 +444,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
     });
   }
   if (village) c.part(1, () => seaside(c, w, d, porch ? porch.x : 0));
+  if (upper) loftRoom(c);
   // Weeds and moss round the foot.
   for (let i = 0; i < 4; i++) {
     const s = c.chance(0.5) ? 1 : -1;
@@ -689,11 +714,31 @@ function creeper(c: Clay, p: P3, high: number): void {
   }, Math.round(high * 52), 0.24);
 }
 
+/** The edge of the roof, broken at one corner, and what stands on it. */
+function* flatRoof(c: Clay, hx: number, hz: number, y: number, teal: string, white: string): Generator<void, void> {
+  for (const s of [-1, 1]) {
+    // The edge of the roof has come apart, and one corner is gone.
+    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
+    run(hx * 2 + 0.12, (q, l) => { if (s > 0 && q > hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
+    run(hz * 2 - 0.4, (q, l) => { if ((s > 0 && q > hz - 1.8) || (s < 0 && Math.abs(q - 3.7) < 1.1 + l / 2)) return; c.box([s * (hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
+  }
+  for (let i = 0; i < 7; i++) c.box([hx - c.rand(0.1, 1.6), y + c.rand(0.02, 0.2), hz - c.rand(0.1, 1.2)], [c.rand(0.3, 0.6), 0.28, c.rand(0.3, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
+  for (let i = 0; i < 4; i++) c.tube([[hx - 0.3 - i * 0.36, y - 0.1, hz - 0.25], [hx - 0.28 - i * 0.36, y + 0.45, hz - 0.2], [hx - 0.2 - i * 0.33, y + c.rand(0.6, 0.95), hz + c.rand(-0.1, 0.35)]], 0.03, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
+  for (let i = 0; i < 8; i++) c.box([hx + c.rand(-1.4, 0.7), c.rand(0.02, 0.18), hz + c.rand(0.1, 0.9)], [c.rand(0.25, 0.6), 0.3, c.rand(0.25, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
+  // A water tank and a vent on the roof.
+  c.lathe([5.4, y + 0.75, -2], [[0, 0], [1.15, 0], [1.2, 0.1], [1.2, 1.5], [1.25, 1.55], [0.1, 2.15], [0, 2.15]], 14, { color: '#75604b', pattern: PLANKS });
+  for (const h of [0.95, 1.95]) c.lathe([5.4, y + h, -2], [[1.2, 0], [1.26, 0.05], [1.2, 0.1]], 14, { color: METAL, pattern: IRON });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.beam([5.4 + sx * 0.95, y - 0.1, -2 + sz * 0.95], [5.4 + sx * 0.7, y + 0.8, -2 + sz * 0.7], 0.18, 0.18, { color: OAK });
+  c.box([7.4, y + 0.4, 3.2], [1.4, 0.8, 1.1], { color: '#6c716d', pattern: IRON, bevel: 0.08 });
+  yield;
+}
+
 function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
   const [white, teal, trim] = ['#a3a99f', '#527a76', '#7d8a84'];
   const [w, d] = [slab.hx - 0.4, slab.hz - 0.4];
   footing(c, slab, '#7b7a6d', '#81827c', '#6f736c');
   let cross = false;
+  let roofed = false;
   yield;
   for (const b of spot.blocks) {
     yield;
@@ -712,7 +757,7 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
       if (cross) continue;
       cross = true;
       // The big red cross still works.
-      c.at([b.x, 5.75, b.z + 0.1], [0, 0, -0.05], () => {
+      c.at([b.x, 5.95, b.z + 0.5], [0, 0, -0.05], () => {
         c.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
           c.lathe([0, -0.16, 0], [[0, 0], [1.62, 0], [1.74, 0.08], [1.74, 0.24], [1.62, 0.32], [1.5, 0.26], [0, 0.26]], 24, { color: '#7f8078', pattern: SMOOTH, light: (_u, v) => (v < 0.3 ? 0.55 : 1) });
           c.lathe([0, 0.14, 0], [[1.5, 0], [1.66, 0.06], [1.78, 0], [1.66, -0.08]], 24, { color: '#5a6664', pattern: SMOOTH });
@@ -721,52 +766,32 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
         c.box([0, 0, 0.2], [2.3, 0.72, 0.21], { color: '#ff2f28', pattern: GLOW, vary: 0, bevel: 0.07 });
         // The back: a frame of iron.
         for (let i = 0; i < 3; i++) c.box([0, 0, -0.22], [3.1, 0.14, 0.12], { turn: [0, 0, (i * Math.PI) / 3], color: METAL, pattern: IRON });
-        for (const s of [-1, 1]) c.beam([s * 0.9, -1.1, -0.1], [s * 1.1, -1.95, -1.1], 0.14, 0.14, { color: METAL, pattern: IRON });
-        for (const s of [-1, 1]) c.beam([s * 0.7, -1.3, 0], [s * 0.8, -1.95, 0], 0.18, 0.18, { color: METAL, pattern: IRON });
+        for (const s of [-1, 1]) for (const y of [-1, 0.7]) c.beam([s * 0.9, y, -0.1], [s * 0.9, y, -0.42], 0.14, 0.14, { color: METAL, pattern: IRON });
       });
-    } else if (b.y > 4 && bh > 2) {
-      // The floor above the entrance.
-      const y = b.y - b.hy;
+    } else if (b.y > 6 && bw > 8) {
+      // The roof of the closed ward.
       const top = b.y + b.hy;
-      plaster(c, { ...b, hy: b.hy - 0.01 }, white, '#80584a', 9);
-      for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 4; i++) c.box([b.x + x * b.hx, y + 0.32 + i * 0.6, b.z + z * b.hz], [i % 2 ? 0.44 : 0.62, 0.56, i % 2 ? 0.62 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
-      // A broken wall round the top, higher over the cross.
+      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.06 });
+      for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 5; i++) c.box([b.x + x * (b.hx - 0.25), 4.15 + i * 0.58, b.z + z * (b.hz - 0.25)], [i % 2 ? 0.44 : 0.6, 0.55, i % 2 ? 0.6 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
+      // A broken wall round the top.
       for (const s of [-1, 1]) {
-        c.box([b.x, top + 0.02, b.z + s * b.hz], [bw + 0.4, 0.26, 0.5], { color: teal, pattern: PLASTER, bevel: 0.09 });
-        c.box([b.x + s * b.hx, top + 0.02, b.z], [0.5, 0.26, bd - 0.3], { color: teal, pattern: PLASTER, bevel: 0.09 });
-        for (const [x, l, h] of s > 0 ? [[-2.6, 1.2, 0.5], [0, 3.1, 0.75], [2.75, 1, 0.38]] : [[-2.2, 2, 0.42], [1.2, 1.5, 0.5]]) c.box([b.x + x, top + 0.1 + h / 2, b.z + s * (b.hz - 0.02)], [l, h, 0.36], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
-        c.box([b.x + s * (b.hx - 0.02), top + 0.35, b.z + s * 0.9], [0.36, 0.5, 2.4], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
+        c.box([b.x, top + 0.02, b.z + s * (b.hz - 0.1)], [bw + 0.2, 0.26, 0.5], { color: teal, pattern: PLASTER, bevel: 0.09 });
+        c.box([b.x + s * (b.hx - 0.1), top + 0.02, b.z], [0.5, 0.26, bd - 0.3], { color: teal, pattern: PLASTER, bevel: 0.09 });
+        for (const [x, l, h] of s > 0 ? [[-4.6, 2, 0.5], [2.6, 1.6, 0.5], [4.7, 1.2, 0.34]] : [[-3.9, 2.6, 0.42], [0.4, 1.5, 0.5], [3.8, 2.2, 0.36]]) c.box([b.x + x, top + 0.1 + h / 2, b.z + s * (b.hz - 0.12)], [l, h, 0.36], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
+        for (const [z, l, h] of s > 0 ? [[-3.4, 2.2, 0.5], [2, 3, 0.4]] : [[-1.2, 3.4, 0.5], [4, 1.6, 0.36]]) c.box([b.x + s * (b.hx - 0.12), top + 0.1 + h / 2, z], [0.36, h, l], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
       }
-      for (const [turn, x, on] of [[0, -2.55, 1], [0, 2.55, 0], [Math.PI, 1.5, 1], [Math.PI, -1.5, 0], [Math.PI / 2, 0, 0], [-Math.PI / 2, 0.8, 1]]) c.at([b.x, b.y - 0.05, b.z], turn, () => {
-        const out = (turn === 0 || turn === Math.PI ? b.hz : b.hx) + 0.02;
-        const g = { x: 0, z: 0, side: false, y0: -0.6, y1: 0.6, width: 1 };
-        c.at([x, 0, out], 0, () => {
-          c.box([0, 0, 0], [1, 1.2, 0.05], on ? { color: '#86a890', pattern: GLOW, vary: 0 } : { color: '#14181a', pattern: SMOOTH });
-          for (const y1 of [0]) c.box([0, y1, 0.05], [1, 0.07, 0.06], { color: trim, pattern: PLASTER });
-          c.box([0, 0, 0.05], [0.07, 1.2, 0.06], { color: trim, pattern: PLASTER });
-          frame(c, g, trim, { deep: 0.3, thick: 0.18 });
-          if (!on) c.box([0, 0.1, 0.16], [1.5, 0.2, 0.06], { color: '#7d6348', bevel: 0.025, rough: 0.02, turn: [0, 0, c.rand(-0.35, 0.35)] });
-        });
-      });
-      c.moss([b.x - b.hx, top + 0.16, b.z + b.hz + 0.2], [b.x - 1.2, top + 0.16, b.z + b.hz + 0.2], 0.16, 0.8);
-      c.moss([b.x + b.hx + 0.2, top + 0.16, b.z - 2.4], [b.x + b.hx + 0.2, top + 0.16, b.z + 1.2], 0.16, 1);
-    } else if (bw > 15) {
-      const y = b.y + b.hy;
-      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.08 });
-      for (const s of [-1, 1]) {
-        // The edge of the roof has come apart, and one corner is gone.
-        const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
-        run(bw + 0.12, (q, l) => { if (s > 0 && q > b.hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (b.hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
-        run(bd - 0.4, (q, l) => { if (s > 0 && q > b.hz - 1.8) return; c.box([s * (b.hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
-      }
-      for (let i = 0; i < 7; i++) c.box([b.hx - c.rand(0.1, 1.6), y + c.rand(0.02, 0.2), b.hz - c.rand(0.1, 1.2)], [c.rand(0.3, 0.6), 0.28, c.rand(0.3, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
-      for (let i = 0; i < 4; i++) c.tube([[b.hx - 0.3 - i * 0.36, y - 0.1, b.hz - 0.25], [b.hx - 0.28 - i * 0.36, y + 0.45, b.hz - 0.2], [b.hx - 0.2 - i * 0.33, y + c.rand(0.6, 0.95), b.hz + c.rand(-0.1, 0.35)]], 0.03, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
-      for (let i = 0; i < 8; i++) c.box([b.hx + c.rand(-1.4, 0.7), c.rand(0.02, 0.18), b.hz + c.rand(0.1, 0.9)], [c.rand(0.25, 0.6), 0.3, c.rand(0.25, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
-      // A water tank and a vent on the roof.
-      c.lathe([5.4, y + 0.75, -2], [[0, 0], [1.15, 0], [1.2, 0.1], [1.2, 1.5], [1.25, 1.55], [0.1, 2.15], [0, 2.15]], 14, { color: '#75604b', pattern: PLANKS });
-      for (const h of [0.95, 1.95]) c.lathe([5.4, y + h, -2], [[1.2, 0], [1.26, 0.05], [1.2, 0.1]], 14, { color: METAL, pattern: IRON });
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.beam([5.4 + sx * 0.95, y - 0.1, -2 + sz * 0.95], [5.4 + sx * 0.7, y + 0.8, -2 + sz * 0.7], 0.18, 0.18, { color: OAK });
-      c.box([1.4, y + 0.4, 1], [1.4, 0.8, 1.1], { color: '#6c716d', pattern: IRON, bevel: 0.08 });
+      c.moss([b.x - b.hx, top + 0.16, b.z + b.hz], [b.x - 2.8, top + 0.16, b.z + b.hz], 0.16, 0.9);
+      c.moss([b.x + b.hx, top + 0.16, b.z - 3.4], [b.x + b.hx, top + 0.16, b.z + 1.6], 0.16, 1);
+    } else if (Math.abs(b.hy - 0.175) < 0.001 && b.y > 3 && b.y < 4) {
+      // A piece of the floor between the storeys.
+      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.004, vary: 0 });
+      if (roofed) continue;
+      roofed = true;
+      yield* flatRoof(c, w + 0.25, d + 0.25, b.y + b.hy, teal, white);
+    } else if (b.color === '#bfd6d4' && bd < 1.7 && bw < 1) {
+      // The stairs: poured, with an iron edge worn bright.
+      c.box([b.x, b.y, b.z], [bw + 0.01, bh, bd], { color: '#7c8a84', pattern: PLASTER, bevel: 0.012, vary: 0.05 });
+      c.box([b.x + b.hx - 0.03, b.y + b.hy - 0.02, b.z], [0.07, 0.05, bd + 0.02], { color: '#8d9896', pattern: SMOOTH, bevel: 0.01 });
     } else if (b.z > slab.hz && bh < 0.6) c.stones([b.x, b.y, b.z], [bw, bh, bd], { color: '#85867f', size: 0.9 });
     else furniture(c, b);
   }
@@ -775,7 +800,7 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
   yield;
   for (const g of spot.gaps) facing(c, g, slab, (outside) => {
     frame(c, g, trim, { deep: outside ? 0.5 : 0.4, thick: 0.2 });
-    if (!outside) return;
+    if (!outside || (g.y0 > 0.5 && tallGap(g))) return;
     if (g.y0 > 0.5) {
       // A rag of a curtain, pushed aside.
       c.sheet((u, v) => [-g.width / 2 + 0.05 + u * (0.42 - 0.12 * Math.sin(v * 3)), g.y1 - 0.05 - v * (1.05 - 0.2 * Math.sin(u * 9)), -0.18 + 0.05 * Math.sin(u * 14)], 6, 4, { color: '#8fa39b', pattern: CANVAS });
@@ -792,6 +817,8 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
   });
   yield;
   hospitalRooms(c);
+  yield;
+  closedWard(c);
   // The way in stands higher than the rest, with the cross on top.
   const door = spot.gaps.find((g) => g.y0 < 0.1 && !g.side && g.z > d - 0.5);
   yield;

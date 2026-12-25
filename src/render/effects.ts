@@ -4,7 +4,7 @@ import { berthOf } from './berth';
 import type { Knock } from './rocking';
 import { rowedOff } from '../sim/twists';
 import { GONE, IN_BOAT, ON_GROUND, REACH, TRICKS, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
-import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
+import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, floorHeight, landHeight, overhead, pavedAt } from '../sim/island';
 import { HIMSELF, masked } from '../sim/gimmick';
 import { Pose } from '../sim/move';
 import { Particles, Shape, look, type Lamps, type Look } from './particles';
@@ -141,6 +141,8 @@ const GRASS = look(Shape.leaf, '#6c8238', { life: [0.6, 1.15], size: [0.05, 0.08
 const LEAF = look(Shape.leaf, '#4c6829', { life: [0.9, 1.7], size: [0.08, 0.14], gravity: 3.6, drag: 2.4, spin: 4 });
 const CHIP = look(Shape.chip, '#b07b48', { life: [0.6, 1.1], size: [0.04, 0.085], gravity: 14, drag: 0.8, spin: 11 });
 const SHELL = { ...CHIP, color: new THREE.Color('#7a5236') };
+/** Dust that comes down between the boards when somebody walks upstairs. */
+const SIFT = look(Shape.puff, '#b3a48c', { alpha: 0.42, life: [0.9, 1.5], size: [0.03, 0.06], grow: 3, drag: 2.2, gravity: 5 });
 const CRUMB = look(Shape.chip, '#f0dfb8', { life: [0.5, 0.9], size: [0.02, 0.042], gravity: 9, drag: 1, spin: 9 });
 const DROP = look(Shape.drop, '#a9d4e6', { alpha: 0.9, life: [0.45, 0.8], size: [0.01, 0.026], gravity: 14, drag: 0.35, stretch: 0.5, lit: 0.75 });
 const FOAM = look(Shape.puff, '#d3e6ee', { alpha: 0.55, life: [0.35, 0.62], size: [0.09, 0.17], grow: 2, drag: 1.2, gravity: 9, lit: 0.85 });
@@ -518,6 +520,7 @@ export class Effects {
     this.water.tick(this.dt, time, stage.camera);
     this.burn();
     this.mine = me;
+    this.under = world.players[me];
     this.killing = world.players[me]?.role === 'killer';
     // The clock stands still when it is over: nobody hangs a star over him then.
     this.dial = world.phase === 'over' ? undefined : this.firm.update(world);
@@ -678,6 +681,13 @@ export class Effects {
     // Your own steps are out of view, so throw them a little forward and keep them low.
     const back = own ? 0.3 : 0.9;
     for (let i = 0; i < n; i++) this.dots.spawn(dust, x + rnd(-0.07, 0.07), p.y + 0.07, z + rnd(-0.07, 0.07), -dx * back * run + rnd(-0.4, 0.4), rnd(0.25, 0.7), -dz * back * run + rnd(-0.4, 0.4), (0.55 + run * 0.55) * size, p.y);
+    const me = own ? undefined : this.under;
+    const boards = me && overhead(me, p);
+    if (boards) {
+      const floor = floorHeight(x, z, me.y + 0.5, 0.1);
+      for (let i = 0; i < (3 + run * 5) * size * MANY; i++) this.dots.spawn(SIFT, x + rnd(-0.35, 0.35), boards.y0 - 0.04, z + rnd(-0.35, 0.35), rnd(-0.1, 0.1), rnd(-0.9, -0.2), rnd(-0.1, 0.1), rnd(0.7, 1.5), floor, rnd(0, 0.12));
+      for (let i = 0; i < (1 + run * 2) * size * MANY; i++) this.dots.spawn(CRUMB, x + rnd(-0.3, 0.3), boards.y0 - 0.04, z + rnd(-0.3, 0.3), rnd(-0.2, 0.2), 0, rnd(-0.2, 0.2), 0.5, floor);
+    }
     if (bits && run > 0.55) for (let i = 0; i < 3 * MANY; i++) this.dots.spawn(bits, x, p.y + 0.04, z, -dx * rnd(0.6, 2) + rnd(-0.6, 0.6), rnd(1.1, 2.4), -dz * rnd(0.6, 2) + rnd(-0.6, 0.6), 0.9, p.y);
   }
 
@@ -723,6 +733,8 @@ export class Effects {
   }
 
   private mine = 0;
+  /** Whoever looks, for what falls from the ceiling. */
+  private under?: Player;
   /** Whoever was struck last while you are dead, and when: view.ts lights them for a moment. */
   struck = { id: -1, at: -99 };
   /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */

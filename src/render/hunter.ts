@@ -8,7 +8,7 @@ import './hunter.css';
 import { LEAVES } from './leaves';
 import { face, hasIcon, icon, pic } from '../hud-icons';
 import { type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
-import { clamp, dist, landHeight } from '../sim/island';
+import { clamp, dist, landHeight, storey } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
 import { mainOffer } from '../sim/offer';
 import { anger, carries, upon, waking } from '../sim/prowl';
@@ -44,7 +44,7 @@ const ANYWAY = 6;
 /** Noises that carry this many metres are seen as well (sim/noise.ts), but for his own roar. */
 const BANG = 40;
 
-interface Heard { off: THREE.Vector3; shown: number; foot: number; way: { x: number; z: number }; x: number; z: number; walked: number; voiceIn: number }
+interface Heard { off: THREE.Vector3; shown: number; foot: number; way: { x: number; z: number }; x: number; z: number; /** The floor of an upstairs, if they are on one. */ up?: number; walked: number; voiceIn: number }
 
 /** Lanterns of the others, seen by him: the mist carries them far, and they shiver when he is close. */
 export function preyLamps(world: World, me: number, at: (i: number) => { x: number; y: number; z: number } | undefined, cam: { x: number; z: number }, time: number): Glow[] {
@@ -166,7 +166,7 @@ export class Hunter {
   private spot = new THREE.Vector3();
   private where(h: Heard): THREE.Vector3 {
     const [x, z] = [h.x + h.off.x, h.z + h.off.z];
-    return this.spot.set(x, Math.max(0, landHeight(x, z)), z);
+    return this.spot.set(x, h.up ?? Math.max(0, landHeight(x, z)), z);
   }
 
   private listen(world: World, k: Player, dt: number, time: number, awake: boolean, deaf: boolean): void {
@@ -203,7 +203,7 @@ export class Hunter {
       h.shown += (want - h.shown) * (1 - Math.exp(-5 * dt));
       const [dx, dz] = [q.x - h.x, q.z - h.z];
       const moved = Math.hypot(dx, dz);
-      Object.assign(h, { x: q.x, z: q.z });
+      Object.assign(h, { x: q.x, z: q.z, up: q.y - landHeight(q.x, q.z) > 2 && storey(q) ? q.y : undefined });
       if (h.shown < 0.015 || !treads(q)) return;
       if (moved > 0.005 && moved < 3) h.way = { x: dx / moved, z: dz / moved };
       if (deaf && (h.walked += moved < 3 ? moved : 0) > 0.3 + 0.165 * clamp(q.speed, 1.5, 8)) { h.walked = 0; this.trod(i, runs(q) ? 1 : 0); }

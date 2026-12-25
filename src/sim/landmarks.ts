@@ -233,6 +233,63 @@ export function lowWall(s: Site, points: [number, number][], h = 0.95, color = S
 }
 const GAP: [number, number] = [NaN, NaN];
 
+/** In the hospital's upper floor: over the stairs, and where it gave way. */
+const WELL = { x0: -7.1, x1: -2.1, z0: -1.46, z1: 0.16 };
+const FELL = { x0: -6.4, x1: -4, z0: -5.5, z1: -3.4 };
+
+/** The one house of the village with an upstairs: a stair inside, a hole in the floor, and a balcony with a gap in its rail. */
+export function tallHouse(kind: string, rng: Rng, x: number, z: number, turn: number, y?: number): Site {
+  const s = new Site(kind, x, z, turn, y);
+  const [w, d, h, up] = [9.6, 7.4, 3.3, 3.54];
+  const wall = pickFrom(rng, WALLS);
+  const roof = pickFrom(rng, ROOF_COLORS);
+  s.plain = false;
+  s.block(0, -1.2, 0, w + 0.5, 1.35, d + 0.5, WOOD);
+  // As high as the floor above, or the night shows between them.
+  s.wall(0, d / 2, w, up, wall, false, [doorAt(2.3, 2.1, 2.9), windowAt(-2.2, 1.5, 1.05, 2.2)]);
+  s.wall(0, -d / 2, w, up, wall);
+  s.wall(-w / 2, 0, d, up, wall, true, [doorAt(1.4, 2.1, 2.9)]);
+  s.wall(w / 2, 0, d, up, wall, true, [windowAt(-1.2, 1.5, 1.05, 2.2)]);
+  for (const [dx, dz, side] of [[2.3, d / 2 + 0.7, false], [-w / 2 - 0.7, 1.4, true]] as const) s.block(dx, -0.6, dz, side ? 1 : 2.4, 0.45, side ? 2.4 : 1, WOOD);
+  const [x0, x1, z1] = [-2.6, 2.45, -1.2];
+  const floor = (a: number, b: number, c: number, e: number) => s.block((a + b) / 2, h, (c + e) / 2, b - a, 0.24, e - c, PLANK);
+  const hole = { x0: 1.9, x1: 4.1, z0: -0.5, z1: 1.6 };
+  floor(-w / 2, x0, -d / 2, z1);
+  floor(x1, w / 2, -d / 2, z1);
+  floor(-w / 2, hole.x0, z1, d / 2);
+  floor(hole.x1, w / 2, z1, d / 2);
+  floor(hole.x0, hole.x1, z1, hole.z0);
+  floor(hole.x0, hole.x1, hole.z1, d / 2);
+  s.in(1.82, -2.54, Math.PI, () => s.stairs(0, 0, 11, 0.31, 0.42, 2.04, PLANK, 0, true));
+  s.climb([2.6, -2.54], [-3.2, -2.54], up);
+  s.wall(0, d / 2, w, 2.9, wall, false, [doorAt(-1.6, 2.1, 2.7), windowAt(2.6, 1.5, 1.05, 2.2)], up);
+  s.wall(0, -d / 2, w, 2.9, wall, false, [windowAt(-0.6, 1.5, 1.05, 2.2)], up);
+  s.wall(-w / 2, 0, d, 2.9, wall, true, [windowAt(0.6, 1.5, 1.05, 2.2)], up);
+  s.wall(w / 2, 0, d, 2.9, wall, true, [windowAt(-0.6, 1.5, 1.05, 2.2)], up);
+  for (const a of [-w / 2, w / 2]) for (const b of [-d / 2, d / 2]) s.block(a, 0, b, 0.42, up + 3, 0.42, WOOD);
+  s.block(0, up + 2.9, 0, w + 0.3, 0.16, d + 0.3, WOOD);
+  s.roof(0, up + 3.04, 0, w + 1.3, d + 1.3, 2.3, roof);
+  // The balcony.
+  s.block(-1.5, h, d / 2 + 1.2, 6.2, 0.24, 2.4, PLANK);
+  s.plain = true;
+  for (const a of [-4.4, 1.4]) s.block(a, 0, d / 2 + 2.2, 0.2, h, 0.2, WOOD);
+  s.block(-3.35, up, d / 2 + 2.32, 2.5, 0.9, 0.12, WOOD);
+  s.block(1.05, up, d / 2 + 2.32, 1.1, 0.9, 0.12, WOOD);
+  for (const a of [-4.54, 1.54]) s.block(a, up, d / 2 + 1.2, 0.12, 0.9, 2.4, WOOD);
+  s.block((x0 + x1) / 2, up, z1 + 0.06, x1 - x0, 0.9, 0.12, WOOD);
+  s.room(0, 0, w, d, h, 0.7);
+  s.room(0, 0, w, d, 2.9, 0.8, up);
+  s.lamp(-1, 2.7, 1.6, 6, 5.5);
+  s.lamp(-3.4, up + 2.2, 1, 5, 5);
+  s.table(-2.6, 1.9, 1.7, 1);
+  s.bed(-3.7, 2.2, 0, up);
+  s.decor('locker', 4.3, 3.1, 1, -Math.PI / 2, up);
+  // To throw down at somebody.
+  s.loft('coconut', -3.9, d / 2 + 1.7, up);
+  s.loft('coconut', -3.4, d / 2 + 1.9, up);
+  return s;
+}
+
 export const KINDS: Kind[] = [
   {
     name: 'Lighthouse', flat: 14, coast: 21,
@@ -259,7 +316,9 @@ export const KINDS: Kind[] = [
       for (let i = 0; i < n; i++) {
         const a = Math.PI + (i / (n - 1) - 0.5) * 3.9;
         const c = s.at(sin(a) * 12.8, cos(a) * 12.8);
-        hut('Fishing Village', rng, c.x, c.z, out + a + Math.PI + (rng() - 0.5) * 0.5, s.y, (first + i * 3) % ROOMS.length);
+        // The second one has an upstairs.
+        if (i === 1) tallHouse('Fishing Village', rng, c.x, c.z, out + a + Math.PI, s.y);
+        else hut('Fishing Village', rng, c.x, c.z, out + a + Math.PI + (rng() - 0.5) * 0.5, s.y, (first + i * 3) % ROOMS.length);
       }
       // One long table, laid for one.
       s.table(0, 0, 6.4, 1.3, 0.2, 0);
@@ -549,8 +608,28 @@ export const KINDS: Kind[] = [
       s.room(-3.75, 0, 11.5, d, h);
       s.room(5.75, 0, 7.5, d, h);
       s.corner(7.85, 4.35, -2.36);
-      s.block(0, h, 0, w + 0.5, 0.35, d + 0.5, mint);
-      s.block(-4, h + 0.35, 2.9, 6.6, 2.5, 5.6, pale);
+      // The floor above, with a hole over the stairs and one where it fell in on a bed.
+      const up = h + 0.35;
+      const [l, r, far, near] = [-w / 2 - 0.25, w / 2 + 0.25, -d / 2 - 0.25, d / 2 + 0.25];
+      const slab = (x0: number, x1: number, z0: number, z1: number) => s.block((x0 + x1) / 2, h, (z0 + z1) / 2, x1 - x0, 0.35, z1 - z0, mint);
+      slab(WELL.x1, r, far, near);
+      slab(l, WELL.x0, far, near);
+      slab(WELL.x0, WELL.x1, WELL.z1, near);
+      slab(WELL.x0, WELL.x1, FELL.z1, WELL.z0);
+      slab(WELL.x0, WELL.x1, far, FELL.z0);
+      slab(WELL.x0, FELL.x0, FELL.z0, FELL.z1);
+      slab(FELL.x1, WELL.x1, FELL.z0, FELL.z1);
+      s.in(-2.5, -0.64, Math.PI, () => s.stairs(0, 0, 12, 0.32, 0.4, 1.6, pale, 0, true));
+      s.climb([-1.7, -0.64], [-7.6, -0.64], up);
+      s.climb([-w / 2 - 1.2, -6.1], [-w / 2 - 1.2, 3.7], up);
+      // The closed ward: in by the stairs or the iron ones outside, out by either, through the floor, or over the roof.
+      s.wall(-3.75, d / 2, 11.5, 3, white, false, [windowAt(-3.9), windowAt(4.1)], up);
+      s.wall(-3.75, -d / 2, 11.5, 3, white, false, [windowAt(-3.9), windowAt(3.4)], up);
+      s.wall(-w / 2, 0, d, 3, white, true, [doorAt(3.7, 2.1, 2.75), windowAt(-2.6)], up);
+      s.wall(2, 0, d, 3, white, true, [doorAt(3.2, 2.1, 2.75), windowAt(-2.8)], up);
+      s.wall(-3.9, 2.7, 5, 3, pale, false, [], up);
+      s.block(-3.75, up + 3, 0, 12, 0.3, d + 0.5, mint);
+      s.room(-3.75, 0, 11.5, d, 3, 1, up);
       s.block(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', { turn: -2.7 });
       s.trim(-4, h + 0.35, d / 2, 0.8, 2.4, 0.4, '#ef4d5a');
       s.trim(-4, h + 1.15, d / 2 + 0.02, 2.4, 0.8, 0.4, '#ef4d5a');
@@ -561,17 +640,21 @@ export const KINDS: Kind[] = [
       for (const z of [2.8, 4.6]) s.trim(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL);
       s.trim(-w / 2 - 2.15, h + 1.1, 3.7, 0.1, 0.1, 1.9, STEEL);
       s.solid(5.4, h + 0.3, -2, 2, 2.2, 2);
-      s.solid(1.4, h + 0.3, 1, 1.4, 0.8, 1.1);
-      s.loose('crate', -8.4, -4.6, h + 0.9);
+      s.solid(7.4, h + 0.3, 3.2, 1.4, 0.8, 1.1);
+      s.solid((WELL.x0 + WELL.x1) / 2, up, WELL.z1 + 0.09, WELL.x1 - WELL.x0, 0.9, 0.12);
+      s.solid(WELL.x1 + 0.06, up, (WELL.z0 + WELL.z1) / 2, 0.12, 0.9, WELL.z1 - WELL.z0);
+      s.loose('crate', 1.1, -0.9, up + 0.05);
       // The ward: three beds. Between the last one and the door the curtain is drawn, and it is not empty.
-      for (const x of [-8.2, -5.2, -1.65]) s.bed(x, -4.6, 0, 0.15, true);
+      for (const x of [-8.2, -1.65]) s.bed(x, -4.6, 0, 0.15, true);
+      s.bed(-8.2, -4.6, 0, up, true);
+      s.bed(0.7, -4.6, 0, up, true);
+      s.loft('bandage', -4.4, 4.6, up);
       s.decor('dummy', -1.65, -4.4, 1, 0, 0.6);
       // Open on the side of the other beds, or it would be a place no killer gets into.
       s.solid(-0.85, 0.15, -4.55, 0.1, 2.3, 2.5);
       s.solid(-1.25, 0.15, -3.25, 0.9, 2.3, 0.1);
       s.decor('locker', -8.95, -1.2, 1, Math.PI / 2, 0.15);
-      s.cupboard(-6.6, -0.17, Math.PI, 0.15, 1.9, 0.95, mint);
-      s.fallenChair(-4.4, -1.8, 0.7);
+            s.fallenChair(-4.4, -1.8, 0.7);
       // Reception: a counter to stand behind, the files, and a row of chairs for those who waited.
       s.dressed(() => s.block(-7.4, 0.15, 3.1, 3.2, 1.05, 0.75, '#9fb3ae'));
       s.cupboard(-7.4, 0.78, 0, 0.15, 2.6, 1.7, STEEL);

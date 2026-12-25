@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { JOLTS, Startle, banged, type Jolt } from '../src/render/startle';
 import { IN_BOAT, isPart, type World } from '../src/sim/game';
 import { HIMSELF, SUNK, UNSEEN, asSeen } from '../src/sim/gimmick';
-import { BOAT } from '../src/sim/island';
+import { BOAT, landHeight } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { meadow, started } from './play';
 
@@ -12,7 +12,7 @@ beforeAll(() => physicsReady);
 function scene() {
   const { world } = started(5);
   const at = meadow();
-  world.players.forEach((p, i) => Object.assign(p, { x: at.x + i * 0.8, z: at.z, vx: 0, vz: 0, aim: -Math.PI / 2, yaw: -Math.PI / 2, status: 'up', hp: 3, hiding: -1, limp: 0, stun: 0, carry: -1, hold: 0, emote: 0 }));
+  world.players.forEach((p, i) => Object.assign(p, { x: at.x + i * 0.8, y: landHeight(at.x + i * 0.8, at.z), z: at.z, vx: 0, vz: 0, aim: -Math.PI / 2, yaw: -Math.PI / 2, status: 'up', hp: 3, hiding: -1, limp: 0, stun: 0, carry: -1, hold: 0, emote: 0 }));
   const [killer, ...crew] = world.players;
   Object.assign(killer, { x: at.x + 60, y: crew[0].y });
   world.killerWait = 0;

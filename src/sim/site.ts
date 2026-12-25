@@ -176,6 +176,15 @@ export class Site {
   room(x: number, z: number, w: number, d: number, h: number, dark = 1, y = 0): void {
     this.spot.rooms.push({ x, z, w, d, y0: y, y1: y + h, dark });
   }
+  /** See `climbs` of Spot. */
+  climb([fx, fz]: [number, number], [x, z]: [number, number], y: number): void {
+    (this.spot.climbs ??= []).push({ top: { ...this.at(x, z), y: this.y + y }, foot: { ...this.at(fx, fz), y: this.y } });
+  }
+
+  /** See `loft` of Spot. */
+  loft(kind: 'bandage' | 'coconut', x: number, z: number, y: number): void {
+    (this.spot.loft ??= []).push({ kind, ...this.at(x, z), y: this.y + y });
+  }
   /** See `corner` of Spot. */
   corner(x: number, z: number, turn: number): void {
     this.spot.corner = { ...this.at(x, z), y: this.y + 0.15, turn: this.turn + turn };

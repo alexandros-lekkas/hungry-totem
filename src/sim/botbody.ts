@@ -3,7 +3,7 @@
  * this turns it into keys and a mouse that moves the way a hand does.
  */
 import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
-import { clamp, dist, type Vec2 } from './island';
+import { clamp, dist, landHeight, storey, type Vec2 } from './island';
 import { PERSON, Pose, angleBetween, heightOf, radiusOf } from './move';
 import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
 
@@ -173,7 +173,9 @@ export class Body {
     const d = dist(p, to);
     const radius = radiusOf(p) + 0.06;
     const tall = heightOf(p) - 0.1;
-    if (d < 20 && !o.shun && walkable(p, to, radius, tall)) {
+    // Right over his head is not yet there.
+    const above = !o.shun && o.to?.y !== undefined && Math.abs(o.to.y - p.y) > 1.5 && !!(storey(p) || storey(o.to as Vec2 & { y: number }));
+    if (d < 20 && !o.shun && !above && walkable(p, to, radius, tall)) {
       this.path = [];
       return to;
     }
@@ -181,7 +183,7 @@ export class Body {
     const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
     const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1);
     if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
-    if (!this.path.length) return clearWalk(p, to) ? to : this.getOff();
+    if (!this.path.length) return !above && clearWalk(p, to) ? to : this.getOff();
     // How far along are we?
     let best = Infinity;
     for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
@@ -210,7 +212,7 @@ export class Body {
       limit = i - 1;
       break;
     }
-    if (this.at >= this.path.length - 1) return dist(p, to) < 2.5 ? to : ((this.path = []), undefined);
+    if (this.at >= this.path.length - 1) return dist(p, to) < 2.5 && !above ? to : ((this.path = []), undefined);
     for (const ahead of [14, 9, 6, 4, 2]) {
       const q = this.path[Math.min(limit, this.at + ahead)];
       if (dist(p, q) > 0.6 && walkable(p, q, radius, tall)) return q;
@@ -229,11 +231,12 @@ export class Body {
     return this.off;
   }
 
-  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }))): void {
+  /** From far off first to the house, over the squares, and only there up its stairs. */
+  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
     const { p, orders: o, now } = this;
     this.askTime = now;
     this.planner.ask(p.id, {
-      a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? p.y, z: to.z }, close, urgent: o.panic,
+      a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? (storey(p) ? landHeight(to.x, to.z) : p.y), z: to.z }, close, urgent: o.panic,
       radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun,
       windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap,
       done: (path) => {
