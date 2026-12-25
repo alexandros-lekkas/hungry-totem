@@ -5,14 +5,15 @@ import { BOAT, CAMP, DOCK, HELM, buildIsland, clearLine, dist, landHeight } from
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { joined } from '../src/sim/stranded';
+import { RIDDLE, placeOf } from '../src/story';
 import { moveTo, people, run } from './play';
 
 beforeAll(() => physicsReady);
 
 const game = (d: Duel, map = 7, seed = 3) => new Game([0, 1].map((i) => ({ name: `P${i}`, bot: false, look: i, wants: i === hunts(d) ? 'killer' : 'survivor' } as const)), seed, map, undefined, DUEL_SIZE, undefined, false, d);
 /** A round that has begun, with nothing falling about. */
-function begun(d: Duel, ran = 0) {
-  const g = game(d);
+function begun(d: Duel, ran = 0, seed = 3) {
+  const g = game(d, 7, seed);
   g.physics.step = () => undefined;
   Object.assign(g.world, { phase: 'play', killerWait: 0, ran });
   const [k, p] = [g.killer!, g.world.players.find((q) => q.role !== 'killer')!];
@@ -268,5 +269,27 @@ describe('the duel', () => {
       }
       expect(told).toEqual(HINTS.map(([at]) => at));
     }
+  });
+
+  it('never sends them the wrong way: what the totem says of the part is true', () => {
+    let said = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const { g, k, p, part } = begun(duelOf(0), 0, seed);
+      // Far from him and from the part, about when it speaks up by itself.
+      moveTo(k, BOAT.x + 90, BOAT.z);
+      run(g, 3);
+      g.world.time = 60;
+      for (let i = 0; i < 4 / TICK; i++) {
+        run(g, TICK);
+        for (const e of g.events.splice(0)) {
+          if (e.type !== 'tip' || e.to !== p.id || e.about !== part.kind) continue;
+          said++;
+          const riddles = Object.entries(RIDDLE).filter(([, words]) => e.text.includes(words)).map(([place]) => place);
+          expect(riddles).toEqual([placeOf(part).name]);
+        }
+      }
+    }
+    // Or there would be nothing to see here.
+    expect(said).toBeGreaterThan(12);
   });
 });

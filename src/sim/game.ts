@@ -1881,7 +1881,8 @@ export class Game {
   }
 
   get lieChance(): number {
-    return 0.12 + 0.6 * (1 - this.world.belly / 100);
+    // In a duel there is nobody to compare notes with, so there it only says what is true.
+    return this.world.duel ? 0 : 0.12 + 0.6 * (1 - this.world.belly / 100);
   }
 
   /** Nobody may stall for long: the totem nudges whichever side is stuck. */
