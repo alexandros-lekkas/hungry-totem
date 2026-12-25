@@ -340,9 +340,13 @@ describe('staying together', () => {
     };
     all.forEach((b) => (b.press = () => ({})));
     host.host.game.world.players.forEach((p) => (p.bot = false));
-    run(all, 2);
+    run(all, 1.9);
     const real = host.host.game.world.players;
-    const rest = Math.max(...party.guests.flatMap((b) => b.session!.world.players.map((p, i) => apart(p, real[i]))));
+    const before = real.map(({ x, y, z }) => ({ x, y, z }));
+    run(all, 0.1);
+    // The current still carries whoever is in the sea: a friend sees them where they were a moment ago, no more than a tenth of a second.
+    const drift = real.map((p, i) => apart(before[i] as typeof p, p));
+    const rest = Math.max(...party.guests.flatMap((b) => b.session!.world.players.map((p, i) => apart(p, real[i]) - drift[i])));
     console.log(guests + 1, JSON.stringify(weather), Object.entries({ ...result, rest }).map(([k, v]) => `${k} ${v.toFixed(3)}`).join('  '));
     return { ...result, rest };
   }
