@@ -4,6 +4,7 @@
  */
 import { EDGE, PIER_SIZE, STEP, alongPier, clamp, dist, fits, floorAt, floorHeight, landHeight, movable, pushOut, roofAt, inlandAt, type Vec2 } from './island';
 import { atan2, cos, hypot, sin } from './exact';
+import { isAsked } from './deal';
 import type { Quat } from './props';
 import { SEA_PACE, SUNK, masked } from './gimmick';
 
@@ -167,7 +168,8 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.stun = Math.max(0, p.stun - dt);
   p.poseTime += dt;
   p.rest += dt;
-  p.face = input.act || (input.feed && p.deal !== 1 && p.deal !== 2) || input.emote ? 0.45 : Math.max(0, p.face - dt);
+  // F as an answer to the totem shows nobody that it was F.
+  p.face = input.act || (input.feed && !isAsked(p.deal ?? 0)) || input.emote ? 0.45 : Math.max(0, p.face - dt);
   const pressed = input.jump && !p.jumpHeld;
   p.jumpHeld = input.jump;
   // Pressed while climbing or reeling, it waits until you can.

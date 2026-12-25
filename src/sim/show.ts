@@ -19,7 +19,7 @@ export interface Show {
   /** The moment of the match at which the picture of who got away ends and the rest begins. Skipping moves it back. */
   start: number;
   /** Who sold whom. */
-  reveal?: { by: number; to: number; what: What | 'signed' | NonNullable<Act['why']>; film: Award['film'] };
+  reveal?: { by: number; to: number; what: What | 'signed'; /** What led to it. */ why?: Act['why']; film: Award['film'] };
   awards: Award[];
   /** For the last picture: a number about each player, as [which, how many]. Which ones there are: src/show/numbers.ts. */
   numbers?: ([string, number] | null)[];
@@ -40,7 +40,7 @@ export function cleanShow(show: unknown, seats: number): Show | undefined {
   if (!Number.isFinite(start) || Math.abs(start!) > 1e5 || !Array.isArray(awards)) return undefined;
   const good = awards.slice(0, FEW).filter((a) => !!a && isWord(a.title) && seat(a.who) && seat(a.to, -1) && Number.isFinite(a.n) && Math.abs(a.n) < 1e6 && (a.what === undefined || isWord(a.what)) && filmed(a.film));
   if (!good.length) return undefined;
-  const told = !!reveal && isWord(reveal.what) && seat(reveal.by) && seat(reveal.to, -1) && filmed(reveal.film);
+  const told = !!reveal && isWord(reveal.what) && (reveal.why === undefined || isWord(reveal.why)) && seat(reveal.by) && seat(reveal.to, -1) && filmed(reveal.film);
   const said = Array.isArray(numbers) && numbers.slice(0, seats).map((l): [string, number] | null => (Array.isArray(l) && isWord(l[0]) && Number.isFinite(l[1]) && l[1] > 0 && l[1] < 1e6 ? [l[0], l[1]] : null));
   return { start: start!, ...(told && { reveal }), awards: good, ...(said && { numbers: said }) };
 }

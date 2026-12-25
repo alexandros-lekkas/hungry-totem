@@ -173,7 +173,7 @@ describe('at the end', () => {
     const track = { people: people(5).map((s, i) => ({ ...s, role: i === 1 ? 'traitor' : 'survivor', since: 0 })), time: (k: number) => k } as unknown as Parameters<typeof revealOf>[0];
     const moment = { kind: 'down', at: 30, from: 28, to: 33, who: [4], score: 5 } as unknown as Parameters<typeof revealOf>[1][0];
     const first: Act = { what: 'told', by: 1, to: 2, at: 10 };
-    expect(revealOf(track, [moment], [first, { what: 'told', by: 1, to: 4, at: 20, why: 'even' }])).toMatchObject({ by: 1, to: 4, what: 'even' });
+    expect(revealOf(track, [moment], [first, { what: 'told', by: 1, to: 4, at: 20, why: 'even' }])).toMatchObject({ by: 1, to: 4, what: 'told', why: 'even' });
     expect(revealOf(track, [moment], [first])).toMatchObject({ to: 2, what: 'told' });
   });
 });

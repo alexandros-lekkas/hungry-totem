@@ -342,5 +342,5 @@ export function revealOf(t: Track, all: Moment[], acts: readonly Act[]): Show['r
     ?? all.filter((o) => o.who.includes(by) && o.kind !== 'away').sort((a, b) => b.score - a.score)[0]
     ?? all.at(-1);
   if (!m) return undefined;
-  return { by, to, what: act?.why ?? act?.what ?? 'signed', film: { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } };
+  return { by, to, what: act?.what ?? 'signed', ...(act?.why && { why: act.why }), film: { kind: m.kind, at: m.at, from: m.from, to: m.to, who: m.who } };
 }

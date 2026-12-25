@@ -2,6 +2,7 @@
  * What is true after every tick of every match, whatever people do. Read out of the rules, so that a new rule that breaks an old
  * one is caught without anybody having thought of the case. `test/monkeys.ts` plays the matches.
  */
+import { isAsked } from '../src/sim/deal';
 import { EDGE, HIDING_SPOTS, LOCKS, dist, landHeight, pushOut } from '../src/sim/island';
 import { GONE, IN_BOAT, ON_GROUND, SAIL_TIME, TICK, isFood, isPart, type Game, type Player } from '../src/sim/game';
 import { FUSE, PERSON, Pose } from '../src/sim/move';
@@ -157,8 +158,8 @@ export class Truths {
     must(p.status !== 'escaped' || !playing || (w.twist?.name === 'rowboat' && w.twist.rower === id), 'away before the boat was');
     must(p.food >= 0 && p.food <= 3 && p.powder >= 0 && p.powder <= 1 && p.stamina >= 0 && p.stamina <= 100 && p.mark >= 0 && p.mark <= 4, `${who}: a pocket or a breath out of bounds`);
     must(p.role !== 'killer' || p.deal === 0, 'the totem bargains with the killer');
-    must((p.deal !== 1 && p.deal !== 2) || (p.role === 'survivor' && p.dealTime <= 10), `${who}: asked twice`);
-    must(p.role !== 'survivor' || p.deal <= 2, 'a loyal one owes the totem something');
+    must(!isAsked(p.deal) || (p.role === 'survivor' && p.dealTime <= 10), `${who}: asked twice`);
+    must(p.role !== 'survivor' || p.deal === 0 || isAsked(p.deal), 'a loyal one owes the totem something');
     // Every state ends.
     passes(`limp${id}`, p.limp > 0, LIMP, `${who}: on the floor`);
     passes(`stun${id}`, p.stun > 0 && p.under <= 0, 9, `${who}: stunned`);
@@ -168,7 +169,7 @@ export class Truths {
     passes(`dive${id}`, p.pose === Pose.dive && p.status === 'up', 5, `${who}: dives`);
     passes(`under${id}`, p.under > 0, 5.6, `${who}: under the ground, taken`);
     passes(`mask${id}`, (p.guise ?? -1) >= 0 && p.guise! < 90, 15, `${who}: wears a face`);
-    passes(`asked${id}`, p.deal === 1 || p.deal === 2, 10.1, `${who}: asked`);
+    passes(`asked${id}`, isAsked(p.deal), 10.1, `${who}: asked`);
     passes(`down${id}`, p.status === 'down', 81, `${who}: bleeds`);
     passes(`hold${id}`, p.hold > 0 && p.status !== 'up', 0.04, `${who}: works on something`);
     // On the island, and not inside of it.

@@ -3,6 +3,7 @@
  * locked house or a friend, begin what one does there, and then change their minds in the middle. They leave and come back, and
  * the match is saved and goes on in a copy, at any moment. test/truths.ts says what may never happen.
  */
+import { isAsked } from '../src/sim/deal';
 import { Bots } from '../src/sim/bots';
 import { Body, angleTo } from '../src/sim/botbody';
 import { BOAT_REACH, Game, IN_BOAT, ON_GROUND, TICK, idleInput, isFood, isJammed, isLocked, isPart, type GameEvent, type Input, type Item, type Player } from '../src/sim/game';
@@ -224,7 +225,7 @@ export class Monkeys {
     if (next.done) this.doing[p.id] = undefined;
     const input = { ...idleInput(p.aim), ...(next.value ?? {}) };
     // An answer for the totem, one way or the other, or none.
-    if ((p.deal === 1 || p.deal === 2) && rng() < 0.004) Object.assign(input, rng() < 0.6 ? { feed: true } : { tapUse: true, use: true });
+    if (isAsked(p.deal) && rng() < 0.004) Object.assign(input, rng() < 0.6 ? { feed: true } : { tapUse: true, use: true });
     // Now and then the hands do something else.
     if (w.time > f.until && rng() < 0.012) {
       const k: (keyof Input)[] = ['jump', 'act', 'feed', 'drop', 'grab', 'use', 'sprint', 'tapUse', 'lantern'];

@@ -8,16 +8,12 @@
 import { ABOARD, IN_BOAT, REACH, TICK, isPart, type Game, type Input, type Player } from './game';
 import { BOAT, dist, isBlocked, landHeight, type Vec2 } from './island';
 import { cos, sin } from './exact';
+import { Deal, EVEN, foeOf, isAsked } from './deal';
 import { angleBetween, reach } from './move';
 import { calledOff } from './game';
 
 /** What the totem has with one player. Only that player is told. */
-export const Deal = { none: 0, asked: 1, /** Asked while the boat leaves without them. */ left: 2, tell: 3, steal: 4, paid: 5 } as const;
-/** Asked about one friend, the one who sold them or sailed without them last time: this and their seat. */
-export const EVEN = 10;
-export const isAsked = (deal: number): boolean => deal === Deal.asked || deal === Deal.left || deal >= EVEN;
-/** Whom an offer is about, or -1: whoever is nearest. */
-export const foeOf = (deal: number): number => (deal >= EVEN ? deal % 10 : -1);
+export { Deal, EVEN, foeOf, isAsked };
 
 /** Of all this one told on, the one the show tells of: rather one with a story behind it. */
 export const saleOf = (acts: readonly Act[], by?: number): Act | undefined => {
