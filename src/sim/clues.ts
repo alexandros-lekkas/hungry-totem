@@ -113,11 +113,16 @@ function levels(): Float32Array {
 interface Reached { cost: Int32Array; back: Int32Array; walked: Int32Array }
 let room: Reached | undefined;
 
-/** Walking distance from one spot, as far as `most` metres, and the way back to it. `ford`: through shallow water too. Good until the next call. */
-function flood(at: Vec2, most: number, ford = false): Reached {
+const roomy = (n: number): Reached => ({ cost: new Int32Array(n), back: new Int32Array(n), walked: new Int32Array(n) });
+/** So many squares are looked at in one step of a search that takes its time: about a millisecond. */
+const STEP = 1200;
+
+/** Walking distance from one spot, as far as `most` metres, and the way back to it. `ford`: through shallow water too. Good until the next search in the same room. */
+function* flood(own: Reached | undefined, at: Vec2, most: number, ford = false): Generator<void, Reached> {
   const high = levels();
-  if (room?.cost.length !== high.length) room = { cost: new Int32Array(high.length), back: new Int32Array(high.length), walked: new Int32Array(high.length) };
-  const { cost, back, walked } = room;
+  if (!own && room?.cost.length !== high.length) room = roomy(high.length);
+  const { cost, back, walked } = own ?? room!;
+  let seen = 0;
   cost.fill(0x7fffffff);
   back.fill(-1);
   walked.fill(-1);
@@ -130,6 +135,10 @@ function flood(at: Vec2, most: number, ford = false): Reached {
   for (let price = 0; price < queue.length; price++) {
     const bucket = queue[price];
     if (!bucket) continue;
+    if ((seen += bucket.length) > STEP) {
+      seen = 0;
+      yield;
+    }
     for (let i = 0; i < bucket.length; i++) {
       const c = bucket[i];
       if (cost[c] !== price) continue;
@@ -153,7 +162,7 @@ function flood(at: Vec2, most: number, ford = false): Reached {
     }
     queue[price] = undefined;
   }
-  return room;
+  return { cost, back, walked };
 }
 
 const between = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -196,10 +205,20 @@ export const marksOf = (nest: Nest): Mark[] => [...ways(nest), ...footsteps(nest
 
 /** The marks that lead to it. Some 10 ms, so keep the answer. */
 function ways(nest: Nest): Mark[] {
-  let { back, walked } = flood(nest, REACHES);
+  const search = searching(nest);
+  for (;;) {
+    const { done, value } = search.next();
+    if (done) return value;
+  }
+}
+
+/** The same in small steps. Whoever stops between them needs a room of their own. */
+function* searching(nest: Nest, own?: Reached): Generator<void, Mark[]> {
+  let { back, walked } = yield* flood(own, nest, REACHES);
   // On an islet in the swamp. People wade there, so the marks lead to the water and go on behind it.
   const islet = !walked.some((far) => far > 600);
-  if (islet) ({ back, walked } = flood(nest, REACHES, true));
+  if (islet) ({ back, walked } = yield* flood(own, nest, REACHES, true));
+  yield;
   const marks: Mark[] = [];
   // Marks begin on roads, where people walk, on different sides.
   const starts: { c: number; from: number; score: number }[] = [];
@@ -217,6 +236,7 @@ function ways(nest: Nest): Mark[] {
     if (used.length === 3) break;
     if (used.some((a) => between(a, s.from) < 1.25)) continue;
     used.push(s.from);
+    yield;
     // Where two ways meet, one line of marks is enough.
     last = wayBack(s.c, back, nest);
     for (const m of along(last, nest.kind, used.length - 1, 1.3)) if ((!islet || m.y > 0.04) && marks.every((o) => dist(o, m) > 1.1)) marks.push(m);
@@ -247,9 +267,37 @@ function footsteps(nest: Nest): Mark[] {
 }
 
 const [kept, trails] = [new Map<string, Mark[]>(), new Map<string, Mark[]>()];
+const named = (nest: Nest) => `${MAP}/${GRID}/${nest.item}/${nest.kind}/${nest.x}/${nest.z}`;
+
+let search: { key: string; blocked: Uint8Array; steps: Generator<void, Mark[]> } | undefined;
+let apart: Reached | undefined;
+/**
+ * One small step towards the way to a nest. True when it is known, and `clues` answers at once. For a picture, which must not
+ * wait for all of it.
+ */
+export function seek(nest: Nest): boolean {
+  const key = named(nest);
+  if (trails.has(key)) return true;
+  if (search?.key !== key || search.blocked !== BLOCKED) {
+    if (apart?.cost.length !== HEIGHTS.length) apart = roomy(HEIGHTS.length);
+    search = { key, blocked: BLOCKED, steps: searching({ ...nest }, apart) };
+  }
+  const { done, value } = search.steps.next();
+  if (!done) return false;
+  search = undefined;
+  if (trails.size > 30) trails.clear();
+  trails.set(key, value);
+  return true;
+}
+/** Where a part that lies there will have its nest, once it has lain long enough. Nothing while it lies near its old one. */
+export const nestOf = ({ nests, items }: Pick<World, 'nests' | 'items'>, id: number): Nest | undefined => {
+  const old = nests.findLast((n) => n.item === id);
+  return old && dist(items[id], old) > MOVED ? { ...old, x: near(items[id].x), y: near(items[id].y), z: near(items[id].z), went: undefined } : undefined;
+};
+
 /** The same, remembered while nothing about the nest changes. */
 export function clues(nest: Nest): Mark[] {
-  const key = `${MAP}/${GRID}/${nest.item}/${nest.kind}/${nest.x}/${nest.z}`;
+  const key = named(nest);
   const all = `${key}/${nest.went ?? ''}`;
   let marks = kept.get(all);
   if (!marks) {

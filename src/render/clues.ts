@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { ON_GROUND, type PartKind, type World } from '../sim/game';
 import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
 import { deckAt } from './bridges';
-import { clues, type MarkKind, type Nest } from '../sim/clues';
+import { clues, nestOf, seek, type MarkKind, type Nest } from '../sim/clues';
 import type { Glow } from './post';
 import type { Mark } from '../sim/clues';
 
@@ -268,7 +268,16 @@ export class Clues {
     // One that rocks on the water keeps its light where it is.
     this.lit = litParts(world).map((l) => this.lit.find((o) => o.item === l.item && o.strayed && l.strayed && dist(o, l) < 0.7 && Math.abs(o.y - l.y) < 0.7) ?? l);
     const key = `${world.map}/${world.nests.map((n) => `${n.item},${n.x},${n.z},${n.went ?? ''}`).join('/')}/${this.lit.map((l) => (l.strayed ? `${l.item},${l.x},${l.y},${l.z}` : '')).join()}`;
-    if (key === this.key) return;
+    if (key === this.key) {
+      // It lies somewhere new and will soon have a trail. Worked out bit by bit while it lies there, so that no picture waits for it.
+      this.lit.some((l) => {
+        const next = l.strayed && nestOf(world, l.item);
+        return next && !seek(next);
+      });
+      return;
+    }
+    // Not done yet: the old trail stands a few pictures longer. When a match begins there is none, and nobody plays yet.
+    if (this.key.split('/')[0] === String(world.map) && !world.nests.every(seek)) return;
     if (this.key.split('/')[0] !== String(world.map)) this.ended.clear();
     this.key = key;
     this.nests = world.nests;
