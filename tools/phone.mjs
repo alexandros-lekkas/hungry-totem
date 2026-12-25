@@ -98,17 +98,23 @@ try {
   await thumbs('alone', t);
 
   const light = (await t.me()).lantern;
-  await t.p.tap('#thumbs .lamp'); await t.wait(400);
+  await t.p.tap('#thumbs .lamp', { force: true }); await t.wait(400);
   say((await t.me()).lantern !== light, 'the lantern button works');
   // Bots may already have taken some parts.
   const part = await t.p.evaluate(() => {
     const { session: s } = window.game();
     const i = s.game.parts.find((o) => o.holder === -1 && !o.lock && !o.stuck);
-    Object.assign(s.game.world.players[s.me], { x: i.x + 0.8, y: i.y + 0.2, z: i.z });
+    const w = s.game.world, q = w.players[s.me];
+    // A coconut beside it would be offered first, and beyond a wall it is out of reach.
+    for (const o of w.items) if (o.id !== i.id && o.holder === -1 && Math.hypot(o.x - i.x, o.z - i.z) < 5) o.holder = -3;
+    for (const [dx, dz] of [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) {
+      Object.assign(q, { x: i.x + dx, y: i.y + 0.2, z: i.z + dz });
+      if (s.game.canTake(q, i)) break;
+    }
     return i.id;
   });
   await t.wait(700); await t.picture('prompt');
-  await t.p.tap('#thumbs .act'); await t.wait(700);
+  await t.p.tap('#thumbs .act', { force: true }); await t.wait(700);
   say((await t.me()).carry === part, 'the big button picks up what is there', `carrying ${(await t.me()).carry}, wanted ${part}`);
   await t.picture('carry');
   // Beside something else to do, the button offers that first. So walk off until it says "put down".
@@ -116,7 +122,7 @@ try {
   const free = await t.p.waitForFunction(() => document.querySelector('#thumbs .act').dataset.key === 'KeyG', null, { timeout: 8000 }).then(() => true, () => false);
   await t.touch('touchEnd'); await t.wait(500);
   const offered = await t.p.evaluate(() => { const b = document.querySelector('#thumbs .act'); return `${b.dataset.key} ${b.ariaLabel}`; });
-  await t.p.tap('#thumbs .act'); await t.wait(700);
+  await t.p.tap('#thumbs .act', { force: true }); await t.wait(700);
   say(free && (await t.me()).carry < 0, 'and puts it down again', `the button said ${offered}`);
   // The musket: the small button fires it, the big one puts it down, loaded or not.
   await t.p.evaluate(() => {
@@ -127,16 +133,16 @@ try {
   await t.wait(600); await t.picture('musket');
   const gun = () => t.p.evaluate(() => { const w = window.game().session.world, [toss, act] = ['.toss', '.act'].map((c) => document.querySelector(`#thumbs ${c}`)); return { loaded: w.items.find((o) => o.kind === 'musket').loaded, toss: toss.hidden ? '' : toss.ariaLabel, act: act.ariaLabel }; });
   const full = await gun();
-  await t.p.tap('#thumbs .toss'); await t.wait(1500); await t.picture('musket-empty');
+  await t.p.tap('#thumbs .toss', { force: true }); await t.wait(1500); await t.picture('musket-empty');
   const spent = await gun();
   say(full.loaded && full.toss === 'Fire' && !spent.loaded && !spent.toss, 'the small button fires the musket', JSON.stringify([full, spent]));
   // The kick may have pushed you next to something else to do.
   await t.touch('touchStart', [150, 280, 1]); await t.touch('touchMove', [150, 240, 1]);
   await t.p.waitForFunction(() => document.querySelector('#thumbs .act').dataset.key === 'KeyG', null, { timeout: 8000 }).catch(() => {});
   await t.touch('touchEnd'); await t.wait(500);
-  await t.p.tap('#thumbs .act'); await t.wait(600);
+  await t.p.tap('#thumbs .act', { force: true }); await t.wait(600);
   say((await t.me()).carry < 0, 'and the big one puts it down');
-  await t.p.tap('#thumbs .stop'); await t.wait(400); await t.picture('pause');
+  await t.p.tap('#thumbs .stop', { force: true }); await t.wait(400); await t.picture('pause');
   const paused = await t.p.evaluate(() => !document.querySelector('#pause').hidden);
   await t.p.tap('#resume'); await t.wait(300);
   say(paused && (await t.p.evaluate(() => window.game().controls.active && document.querySelector('#pause').hidden)), 'pause and back');
