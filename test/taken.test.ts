@@ -1,5 +1,6 @@
 /** A theft: what the overlay tells about it, and to whom. */
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
+import story from '../src/story.ts?raw';
 import { madeUpPage } from './page';
 
 const at = madeUpPage();
@@ -141,6 +142,30 @@ it('whoever is chased meanwhile is told when it is over', () => {
   run(12);
   expect(at('news').innerHTML).toBe('');
   expect(at('goal').classList.contains('quiet')).toBe(true);
+});
+
+it('a traitor caught while I ran is told as well, and before a theft', () => {
+  const { world, me, thief, killer, part } = match();
+  const hud = new Hud();
+  hud.begin(me, world.killerLook);
+  let t = 50;
+  const run = (seconds: number) => { for (const end = t + seconds; t < end; t += 0.1) hud.update(world, 0, t, 0.1, false, true); };
+  run(8);
+  Object.assign(killer, { x: 0, z: 6 });
+  run(1);
+  // Word for word as the story says it.
+  expect(story).toContain("this.news('A traitor was caught')");
+  hud.event({ type: 'news', text: 'A traitor was caught' }, t);
+  run(1);
+  part.holder = thief.id;
+  hud.event({ type: 'news', text: `Somebody took the ${part.kind} out of the boat` }, t);
+  run(10);
+  expect(at('news').innerHTML).toBe('');
+  Object.assign(killer, { x: 200, z: 200 });
+  run(3);
+  expect(at('news').innerHTML).toContain('A traitor was caught');
+  run(12);
+  expect(at('news').innerHTML).toBe('');
 });
 
 it('nor is it told any more once the part is back', () => {

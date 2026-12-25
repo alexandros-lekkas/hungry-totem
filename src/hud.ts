@@ -74,6 +74,8 @@ const CALLS: Record<PingWhy, string> = { boat: 'boat', yell: 'totem', boo: 'ghos
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
+/** As story.ts says it. */
+const CAUGHT = 'A traitor was caught';
 const LESSONS = ['look', 'move', 'run', 'jump', 'wall', 'map', 'throw', 'heavy', 'load', 'aim', 'lamp', 'moon'] as const;
 type Lesson = (typeof LESSONS)[number];
 
@@ -141,7 +143,7 @@ export class Hud {
   private jokeFrom = 0;
   private parts = new Fallen();
   private taken = new Taken();
-  /** A theft I could not be told of, because he was after me. */
+  /** A theft or a caught traitor I could not be told of, because he was after me. */
   private owed = '';
   /** The boat was leaving, and until when it says that it is not any more. */
   private sailed = false;
@@ -429,14 +431,15 @@ export class Hud {
     if (p.status !== this.was) this.turned = time;
     this.was = p.status;
     if (this.owed && !chased) {
-      if (!this.heard && this.newsUntil <= time && world.items.some((i) => isPart(i) && i.holder !== IN_BOAT && this.owed.includes(i.kind))) this.heard = this.owed;
+      if (!this.heard && this.newsUntil <= time && (this.owed === CAUGHT || world.items.some((i) => isPart(i) && i.holder !== IN_BOAT && this.owed.includes(i.kind)))) this.heard = this.owed;
       if (this.newsUntil <= time) this.owed = '';
     }
     // But who is back from the dead is worth knowing after the hunt too: a shout brings somebody back only while he hunts.
     const risen = world.players.find((q) => this.heard === `${q.name} is back`);
     const keep = chased && time - this.heardAt < 30 && (risen ? risen !== p && risen.status === 'up' : this.heard === 'The dead are back');
     if (this.heard && !keep) {
-      if (chased && /out of the boat$/.test(this.heard)) this.owed = this.heard;
+      // The corner still shows a theft. Of a caught traitor nothing else is left to see.
+      if (chased && (this.heard === CAUGHT || (/out of the boat$/.test(this.heard) && this.owed !== CAUGHT))) this.owed = this.heard;
       // I know that I am back, or awake. Old news is no news: it does not wait for the end of a chase.
       const mine = (this.heard.startsWith(`${this.name} `) && time - this.turned < 1) || (/awake/i.test(this.heard) && (p.role === 'killer' || p.status === 'ghost'));
       // Once the boat runs there is only the boat.
