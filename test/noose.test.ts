@@ -111,6 +111,43 @@ describe('a loop on the road', () => {
     expect(n.off).toBe(0);
   });
 
+  it('lets nobody drag them off, but a friend still frees them and the killer still hits', () => {
+    for (const who of [2, 0]) {
+      // By the rope, looking at whoever hangs.
+      const by = () => {
+        const { game, n, a } = laid();
+        step(game, 1);
+        const p = game.world.players[who];
+        moveTo(p, n.x - 1, n.z, n.y + 0.05);
+        p.yaw = p.aim = Math.PI / 2;
+        run(game, 0.1);
+        return { game, n, a, p };
+      };
+      const { game, n, a, p } = by();
+      const at = { x: a.x, z: a.z };
+      run(game, 0.3, (id) => (id === who ? { grab: true, aim: Math.PI / 2 } : {}));
+      expect(p.grip).toBe(-1);
+      run(game, 2, (id) => (id === who ? { grab: true, aim: Math.PI / 2, mx: -1 } : {}));
+      expect(dist(p, n)).toBeGreaterThan(2);
+      expect(dist(a, at)).toBeLessThan(0.05);
+      expect(a.heldBy).toBe(-1);
+      expect(nooseOf(game.world, a)).toBe(n);
+      // The same hands do hold somebody who does not hang.
+      const free = by();
+      free.a.snared = 0;
+      run(free.game, 1);
+      run(free.game, 0.3, (id) => (id === who ? { grab: true, aim: Math.PI / 2 } : {}));
+      expect(free.a.heldBy).toBe(who);
+
+      const near = by();
+      run(near.game, TICK, (id) => (id === who ? { aim: Math.PI / 2, ...(who ? { tapUse: true } : { act: true }) } : {}));
+      run(near.game, who ? TICK : 1.2);
+      expect(near.a.hp).toBe(who ? 3 : 2);
+      expect(near.a.snared).toBe(0);
+      expect(near.n.who).toBe(-1);
+    }
+  });
+
   it('a blow brings them down', () => {
     const { game, n, a } = laid();
     step(game, 1);

@@ -23,7 +23,7 @@ import { Flocks } from './flock';
 import { TAKES, carriedBy } from './current';
 import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
 import { Physics } from './physics';
-import { Nooses, type Noose } from './noose';
+import { Nooses, nooseOf, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
 import { Watch, type Sky } from './observatory';
 import { Whistle, type Horn } from './cargo';
@@ -1001,6 +1001,8 @@ export class Game {
     });
     for (const q of w.players) {
       if (q === p || q.hiding >= 0 || q.heldBy >= 0 || (p.role === 'killer' && absent(w, q)) || (q.status !== 'up' && q.status !== 'down') || q.role === 'killer') continue;
+      // The rope has them.
+      if (nooseOf(w, q)) continue;
       // Still tumbling. Keep holding and you catch them as they get up.
       if ((q.status === 'up' && q.limp > 0) || Math.abs(q.y - p.y) > 1.4) continue;
       const d = Math.hypot(q.x - from.x, (q.y + 0.4 - from.y) * 0.5, q.z - from.z);
