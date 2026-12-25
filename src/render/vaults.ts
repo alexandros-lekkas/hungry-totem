@@ -907,7 +907,7 @@ export class VaultScene {
       if (!l || p.status !== 'up' || p.role === 'killer' || !inHouse(l, p) || inCage(l, p) || Math.hypot(p.x - l.x, p.z - l.z) > l.r) continue;
       const touch = touchFor(world, p);
       // Before the map it stays, also between two plates and on one that is found already, until the lamp goes out.
-      if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && (out(v, world.time) || shaking(v, world.time)) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
+      if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && (out(v, world.time) || world.time < v.lit! || shaking(v, world.time)) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
       if (touch?.do === 'wind') return crankView(l, p);
       if (l.kind !== 'wheels') continue;
       const at = coverAt(l, v.under);

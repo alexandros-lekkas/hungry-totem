@@ -7,7 +7,7 @@ import { BOARD, fromHouse } from '../src/sim/vaulthouse';
 
 beforeAll(() => physicsReady);
 
-/** Somebody stands so long at (x, z) in the front room and presses E now and then. Has the lamp shown itself, and does the lock help in the end? */
+/** Somebody stands so long at (x, z) in the front room and presses E now and then. Has the lamp wound itself (after the glimmer at the beginning), and does the lock help in the end? */
 function helped(x: number, z: number, seconds: number): [shown: boolean, helps: boolean] {
   const game = new Game(Array.from({ length: 3 }, (_, i) => ({ name: `P${i}`, bot: false, look: i, wants: i === 1 ? 'killer' as const : 'survivor' as const })), 7, withLock(7, 'slides'));
   const { world } = game;
@@ -22,7 +22,7 @@ function helped(x: number, z: number, seconds: number): [shown: boolean, helps: 
     for (const q of world.players) game.drive(q, { ...idleInput(q.aim), ...(q === p && press && { tapUse: true, use: true }) });
     game.step();
   }
-  return [world.vaults![0].lit! > 0, world.vaults![0].helps];
+  return [world.vaults![0].lit! > 60, world.vaults![0].helps];
 }
 
 it('helps whoever has only tried the dark map, first with the lamp and then with the answer, and not too soon', () => {

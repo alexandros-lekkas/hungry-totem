@@ -39,6 +39,9 @@ it('ticks as long as the lamp burns, tires before the end, and says when it is o
   // Both rooms are within earshot of each other.
   expect(dist(projectorAt(l), ear)).toBeLessThan(10);
   expect(dist(projectorAt(l), worksAt(l))).toBeLessThan(10);
+  // The glimmer for whoever comes in is over.
+  run(6);
+  heard.length = 0;
   run(1);
   expect(heard).toEqual([]);
   run(6, true);

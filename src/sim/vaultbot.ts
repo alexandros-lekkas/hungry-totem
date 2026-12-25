@@ -8,7 +8,7 @@ import { angleBetween } from './move';
 import { angleTo, type Body } from './botbody';
 import type { Bots } from './bots';
 import { BOARD, BOARDS, COVERS, DRUMS, HEADS, LISTEN, PLATES, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
-import { BEAT, WOUND, bellAt, boardsAt, chimeAt, coverAt, drumAt, fits, headAt, isPerson, stray, out, plateAt, projectorAt, shut, stoneAt, vaultOf, worksAt, type Vault } from './vaults';
+import { BEAT, WOUND, bellAt, boardsAt, chimeAt, coverAt, drumAt, fits, found, headAt, isPerson, stray, out, plateAt, projectorAt, shut, stoneAt, vaultOf, worksAt, type Vault } from './vaults';
 
 type Known = Map<number, Vec2 & { y: number }>;
 /** How long the person has to be first at the part, once the gate is up. */
@@ -315,17 +315,18 @@ export class Cracker {
     return true;
   }
 
-  /** What it takes the picture for, and which one that was. */
-  private place?: [which: number, place: number];
+  /** What it takes the pictures for. */
+  private places: number[] = [];
   /** Alone: crank, look, run round the house to the map, push, and back. */
   private slides(l: Lock, v: Vault): boolean {
     const { bots } = this;
     const o = this.body.orders;
     const { got = 0 } = v;
     o.use = false;
-    if (v.helps) this.place = [got, v.answer[got]];
+    if (v.helps) this.places = v.answer.slice(got);
+    this.places = this.places.filter((k) => !found(v, k));
     o.run = this.p.stamina > 25;
-    if (this.place?.[0] !== got || !out(v, this.now)) {
+    if (!this.places.length || (this.now >= v.lit! && !v.helps)) {
       if (!this.goTo(l.lamp, PROJECTOR.x + 1.15, PROJECTOR.z, projectorAt(l), 0.3)) {
         this.look = 0;
         return true;
@@ -335,16 +336,16 @@ export class Cracker {
       // Nobody else cranks: it has to burn until the way round the house is done.
       if (this.now < this.look || v.lit! < this.now + WOUND - 1.5) return true;
       this.look = 0;
-      this.place = [got, bots.chance(0.1) ? Math.floor(bots.rng() * PLACES_ON_MAP) : v.answer[got]];
+      this.places = v.answer.slice(got).map((k) => (bots.chance(0.1) ? Math.floor(bots.rng() * PLACES_ON_MAP) : k));
       return true;
     }
-    const k = this.place[1];
+    const [k] = this.places;
     if (!this.goTo(l.works, plateX(k), BOARD.z + 1.05, plateAt(l, k), 0.2) || this.now < this.next) return true;
     // The plates hang close together, and the wrong one costs a walk round the house.
-    if (Math.abs(angleBetween(this.p.aim, angleTo(this.p, plateAt(l, k)))) > 0.08) return true;
+    if (Math.abs(angleBetween(this.p.aim, angleTo(this.p, plateAt(l, k)))) > 0.08 || !out(v, this.now)) return true;
     this.next = this.now + 1;
     // Not that one? Then another look.
-    if (k !== v.answer[got]) this.place = undefined;
+    if (!v.answer.includes(k)) this.places = [];
     o.press.push('tapUse');
     return true;
   }

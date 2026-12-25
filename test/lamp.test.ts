@@ -40,7 +40,8 @@ it('one at the gate: the lamp after 75 s, heard in both rooms, and no plate glow
   const m = begin();
   atGate(m);
   m.run(73);
-  expect([m.v.lit, m.v.helps, out(m.v, m.now)]).toEqual([0, false, false]);
+  // Since the glimmer for whoever comes in it has been dark.
+  expect([m.v.lit! < m.now - 60, m.v.helps, out(m.v, m.now)]).toEqual([true, false, false]);
   m.heard.length = 0;
   m.run(8);
   expect([out(m.v, m.now), m.v.helps, m.v.got, m.v.open]).toEqual([true, false, 0, false]);
@@ -82,9 +83,9 @@ it('whoever has pushed a plate gets the answer after 75 s, as before', () => {
   expect(m.v.push![0]).toBe(wrong);
   atGate(m);
   m.run(66);
-  expect([m.v.helps, m.v.lit]).toEqual([false, 0]);
+  expect([m.v.helps, m.v.lit! < m.now]).toEqual([false, true]);
   m.run(6);
-  expect([m.v.helps, m.v.lit]).toEqual([true, 0]);
+  expect([m.v.helps, m.v.lit! < m.now]).toEqual([true, true]);
 });
 
 it('nobody inside, or only somebody who hides: it stays dark', () => {

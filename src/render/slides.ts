@@ -38,23 +38,6 @@ const stroke = (c: Pen, wide: number, ...points: number[]): void => {
 
 /** From west to east, as on the map: where each is, its sign on the plate (within -1 to 1), and its picture (400 x 284). */
 const PLACES: { at: [lon: number, lat: number]; sign: (c: Pen) => void; view: (c: Pen) => void }[] = [
-  { // LIGO: two arms at a right angle, each four kilometres long
-    at: [-119, 46],
-    sign: (c) => { stroke(c, 0.26, 0.85, 0.62, -0.62, 0.62, -0.62, -0.85); c.fillRect(-0.88, 0.36, 0.52, 0.52); },
-    view: (c) => {
-      sky(c, '#7d8a86', '#c9bd98', 90);
-      area(c, '#8b7a55', 0, 90, 400, 84, 400, 284, 0, 284);
-      for (let i = 0; i < 90; i++) { c.fillStyle = luck(i) < 0.5 ? '#77683f' : '#a09064'; c.fillRect(luck(i + 0.3) * 400, 96 + luck(i + 0.6) * 180, 6 + luck(i) * 26, 2); }
-      // Seen from the air over the corner: one arm to the horizon on the left, one on the right.
-      area(c, '#5b5340', 176, 222, 22, 92, 30, 91, 206, 210);
-      area(c, '#5b5340', 196, 212, 378, 90, 386, 92, 226, 224);
-      area(c, '#e6e2d2', 180, 214, 24, 91, 29, 91, 200, 208);
-      area(c, '#cfcab6', 202, 208, 380, 90, 385, 91, 220, 216);
-      area(c, '#f1ecdc', 158, 206, 200, 192, 246, 206, 204, 226);
-      area(c, '#a39c88', 158, 206, 204, 226, 204, 248, 158, 226);
-      area(c, '#c4bda8', 204, 226, 246, 206, 246, 226, 204, 248);
-    },
-  },
   { // Rio: the statue on its mountain over the bay
     at: [-43, -23],
     sign: (c) => { stroke(c, 0.3, 0, -0.5, 0, 0.9); stroke(c, 0.24, -0.92, -0.3, 0.92, -0.3); c.beginPath(); c.arc(0, -0.76, 0.2, 0, 7); c.fill(); },
@@ -102,6 +85,25 @@ const PLACES: { at: [lon: number, lat: number]; sign: (c: Pen) => void; view: (c
       area(c, '#dccaa0', 262, 85, 270, 66, 346, 84);
     },
   },
+  { // Giza: three pyramids in the sand, one side of each in the sun
+    at: [31, 30],
+    sign: (c) => { for (const [x, half] of [[-0.74, 0.25], [-0.02, 0.45], [0.73, 0.28]]) area(c, '#fff', x - half, 0.52, x, 0.52 - half * 2.2, x + half, 0.52); },
+    view: (c) => {
+      sky(c, '#5f93ad', '#f3e2b6', 200);
+      c.fillStyle = '#fff3cf';
+      c.beginPath(); c.arc(342, 46, 17, 0, 7); c.fill();
+      area(c, '#d9ae6a', 0, 206, 400, 200, 400, 284, 0, 284);
+      const peak = (x: number, half: number, high: number, foot: number) => {
+        area(c, '#b98d50', x - half, foot, x - half * 1.5, foot + half * 0.2, x + half * 0.2, foot + half * 0.2, x + half * 0.3, foot);
+        area(c, '#e9c583', x + half, foot, x, foot - high, x - half * 0.25, foot + 5);
+        area(c, '#85633a', x - half, foot, x, foot - high, x - half * 0.25, foot + 5);
+      };
+      peak(196, 118, 158, 206);
+      peak(318, 76, 98, 218);
+      peak(74, 62, 78, 222);
+      for (let i = 0; i < 26; i++) { c.fillStyle = luck(i) < 0.5 ? '#c79a57' : '#e6c287'; c.fillRect(luck(i + 0.3) * 380, 246 + luck(i + 0.6) * 34, 14 + luck(i) * 40, 2); }
+    },
+  },
   { // Agra: the dome between its towers, and the long water before it
     at: [78, 27],
     sign: (c) => { c.beginPath(); c.moveTo(-0.5, 0.35); c.bezierCurveTo(-0.85, -0.35, -0.1, -0.5, 0, -0.95); c.bezierCurveTo(0.1, -0.5, 0.85, -0.35, 0.5, 0.35); c.fill(); c.fillRect(-0.95, 0.45, 1.9, 0.42); for (const x of [-0.9, 0.9]) c.fillRect(x - 0.08, -0.45, 0.16, 1.2); },
@@ -143,15 +145,45 @@ function sky(c: Pen, from: string, to: string, down: number): void {
   c.fillRect(0, 0, 400, 284);
 }
 
-/** The picture as an old slide throws it: faded, soft at the edge, with dust on it. */
-function slide(c: Pen, place: number, masks?: Mask[]): void {
+/** Where each of the three stands in the picture: middle and size. Faces are tall and stand in a row. */
+const SPOTS = [[103, 211], [200, 74], [297, 211]].map(([x, y]) => ({ x, y, w: 186, h: 132, size: 0.465 }));
+/** The plate's sign in the corner of its picture. */
+const BADGE = 58;
+const ROW = [68, 200, 332].map((x) => ({ x, y: 142, w: 124, h: 240, size: 0.86 }));
+/** All that is asked for, from left to right as on the board, and what is found green. As an old slide throws it: faded, soft at the edge, with dust on it. */
+function slide(c: Pen, places: number[], done: number[], masks?: Mask[]): void {
   c.globalCompositeOperation = 'source-over';
   c.globalAlpha = 1;
-  if (place < 0) {
-    c.fillStyle = '#e9dcb6';
-    c.fillRect(0, 0, 400, 284);
-  } else if (masks) maskView(c, masks[place]);
-  else PLACES[place].view(c);
+  c.fillStyle = done.length === places.length ? '#e9dcb6' : '#17130d';
+  c.fillRect(0, 0, 400, 284);
+  if (done.length < places.length) places.forEach((place, n) => {
+    const { x, y, w, h, size } = (masks ? ROW : SPOTS)[n];
+    c.save();
+    c.beginPath();
+    c.rect(x - w / 2, y - h / 2, w, h);
+    c.clip();
+    c.translate(x, y);
+    c.scale(size, size);
+    c.translate(-200, -142);
+    if (masks) maskView(c, masks[place]);
+    else PLACES[place].view(c);
+    c.restore();
+    // It is the plate itself that hangs there: its brass all round, and its sign.
+    if (!masks) {
+      c.strokeStyle = '#c2aa5e';
+      c.lineWidth = 8;
+      c.strokeRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
+      c.drawImage(plateSkin(place).image as HTMLCanvasElement, x - w / 2, y - h / 2, BADGE, BADGE);
+    }
+    if (!done.includes(place)) return;
+    c.globalAlpha = 0.72;
+    c.fillStyle = '#1f3f28';
+    c.fillRect(x - w / 2, y - h / 2, w, h);
+    c.globalAlpha = 1;
+    c.strokeStyle = GREEN;
+    c.lineWidth = 7;
+    c.strokeRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
+  });
   c.globalAlpha = 0.16;
   c.fillStyle = '#c98f4a';
   c.fillRect(0, 0, 400, 284);
@@ -311,7 +343,7 @@ export class Slides {
   private beam: THREE.MeshBasicMaterial;
   private eye = new THREE.MeshStandardMaterial({ color: '#2a2620', roughness: 0.3, emissive: '#ffd79a', emissiveIntensity: 0 });
   private crank = new THREE.Group();
-  private shown = -2;
+  private shown = '';
   private light = 0;
   private spin = 0;
   /** Round the mask in reach. */
@@ -444,18 +476,16 @@ export class Slides {
       l.emissive.set(on ? GREEN : '#d8352a');
       l.emissiveIntensity += ((on ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
     });
-    // The old picture drops, a moment of dark, the next one is there.
-    const change = v.got! > 0 && now - at < 0.5 && now >= at && pushed === v.answer[v.got! - 1];
-    const goal = left > 0 && !change ? sink * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
+    const goal = left > 0 ? sink * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
     this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
-    const want = v.got! < v.answer.length ? v.answer[v.got!] : -1;
-    if (want !== this.shown && (this.light < 0.05 || !change)) {
+    const want = `${v.answer} ${v.got}`;
+    if (want !== this.shown) {
       this.shown = want;
       this.pen.clearRect(0, 0, 400, 284);
       this.pen.save();
       // Somebody put them in the wrong way up.
       if (hardOf(MAP_NUMBER)) { this.pen.translate(400, 284); this.pen.rotate(Math.PI); }
-      slide(this.pen, want, this.masks);
+      slide(this.pen, [...v.answer].sort((a, b) => a - b), v.answer.slice(0, v.got), this.masks);
       this.pen.restore();
       this.film.needsUpdate = true;
     }

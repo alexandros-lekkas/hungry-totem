@@ -105,7 +105,7 @@ describe('the post office', () => {
     expect(inCage(l, world.players[2])).toBe(true);
   });
 
-  it('has nothing to push in the dark, and a wrong place puts the light out but keeps what was right', () => {
+  it('has nothing to push in the dark, and a wrong place sinks the plates for a moment and keeps what was right', () => {
     const { game, world, l, v, put, run, push, wrong, crank } = begin();
     push(0, v.answer[0]);
     expect(v.got).toBe(0);
@@ -114,7 +114,7 @@ describe('the post office', () => {
     expect(v.got).toBe(1);
     push(0, wrong());
     expect(game.events.some((e) => e.type === 'sound' && e.name === 'clang')).toBe(true);
-    expect(v.lit).toBeLessThan(world.time);
+    expect(v.lit).toBeGreaterThan(world.time);
     put(world.players[0], BOARD.x, BOARD.z + 1.1, plateAt(l, 2));
     expect(mainOffer(world, world.players[0])?.on.kind).not.toBe('vault');
     push(0, v.answer[1]);
@@ -148,9 +148,12 @@ describe('the post office', () => {
       run(seconds, { 4: { use: true } });
       return v.lit! - world.time;
     };
+    // The glimmer for whoever comes in is over.
+    wind(0);
+    run(6);
     const short = wind(0.6);
     expect(short).toBeGreaterThan(1.5);
-    expect(short).toBeLessThan(5);
+    expect(short).toBeLessThan(7);
     // Letting go and pressing again is no quicker.
     run(0.2);
     expect(wind(0.6)).toBeLessThan(short + 2 * WIND_UP);

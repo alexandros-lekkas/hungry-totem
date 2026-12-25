@@ -68,7 +68,7 @@ export const DIVIDE = { x: -0.7 };
 /** A pane of milky glass in that wall: from the front one sees whether the projector burns, and never what it shows. */
 export const PANE = { z: 0.95, y: 1.75, w: 1.5, h: 0.95 };
 export const PROJECTOR = { x: -3.1, z: -1.2, y: 1.12 };
-export const PICTURE = { x: -4.33, z: -1.2, y: 1.72, w: 1.9, h: 1.35 };
+export const PICTURE = { x: -4.33, z: -1.2, y: 1.8, w: 2.25, h: 1.6 };
 
 /**
  * The mill: two stone plates in the floor, too far apart for one person. Whatever is heavy keeps one down: somebody, or a crate.

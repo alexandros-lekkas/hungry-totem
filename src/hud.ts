@@ -23,6 +23,7 @@ import { Taken } from './taken';
 import { cardFor, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
+import { atWorks, touchFor } from './sim/vaults';
 import { NEAR, Fallen } from './fallen';
 import { fade } from './fade';
 import { did, knows } from './known';
@@ -932,7 +933,8 @@ export class Hud {
       if (!behind && x > innerWidth * 0.12 && x < innerWidth * 0.88 && y > innerHeight * 0.12 && y < innerHeight * 0.8) list.push({ id: `lock${i}`, ...mark, kind: 'lock', html: mapSign(l.name) });
     }
     // From afar, over each way out one looks at, its sign from the map. Last in the list: everything else goes first.
-    if (world.phase === 'play' && world.sailing <= 0 && this.see && p.status === 'up' && p.hiding < 0 && p.role !== 'killer') for (const w of waysOut(world)) {
+    // Not over the pictures and plates of a locked house: there it would look like a part of the riddle.
+    if (world.phase === 'play' && world.sailing <= 0 && this.see && p.status === 'up' && p.hiding < 0 && p.role !== 'killer' && !touchFor(world, p) && !atWorks(p)) for (const w of waysOut(world)) {
       if (dist(p, w.at) < PLAIN || (w.id === 'boat' && list.some((m) => m.id === 'boat'))) continue;
       const { x, y, behind } = this.see(w.at.x, w.y, w.at.z);
       if (!behind && x > innerWidth * 0.24 && x < innerWidth * 0.76 && y > innerHeight * 0.12 && y < innerHeight * 0.75) list.push({ id: `way-${w.id}`, x: w.at.x, y: w.y, z: w.at.z, kind: 'lock', html: mapSign(w.sign) });

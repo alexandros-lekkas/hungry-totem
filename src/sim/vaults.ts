@@ -1,7 +1,7 @@
 /**
  * Parts behind a lock that wants thinking (docs/hill-climb/escape.md). A cage holds the part, in plain sight. Three stone drums
  * beside it show a sign each; the right ones are painted somewhere in the same house, under something. In the other kind of house
- * a projector in the back room shows three places, one after the other, as long as somebody cranks it, and they are pushed on a map
+ * a projector in the back room shows three places as long as somebody cranks it, and they are pushed in any order on a map
  * in the front room: one sees, the other acts. In the mill two plates in the floor want weight, and in the bell house four bells
  * want to be rung as the music box plays it.
  *
@@ -43,7 +43,7 @@ export interface Vault {
   boards: number;
   /** Plates only: what lies on each. 0 nothing, 1 enough, 2 it has caught and stays down. */
   down?: number[];
-  /** Slides and bells: how many places (or notes) are found, until when the lamp burns, until when the crank slips after a wrong place, and the last plate pushed. With bells: when the box was set off, when a bell was wrong, and the last one rung. */
+  /** Slides and bells: how many places (or notes) are found, until when the lamp burns, until when the plates stay sunk after a wrong place, and the last plate pushed. With bells: when the box was set off, when a bell was wrong, and the last one rung. */
   got?: number;
   lit?: number;
   dead?: number;
@@ -69,13 +69,16 @@ export const SMEAR = 2;
 export const STAIN = 45;
 
 /**
- * So long the lamp of the projector goes on by itself once it is wound all the way: enough for one person to run round the house and
- * push. Each second at the crank adds WIND_UP to it, so two people, one cranking and one pushing, never wait for it. A wrong place
- * puts it out, and for so long the crank slips.
+ * So long the lamp of the projector goes on by itself once it is wound all the way: enough for one person to look, walk round the house
+ * and push all three. Each second at the crank adds WIND_UP to it. A wrong place leaves it burning: the plates only sink for DEAD
+ * seconds, twice as long for each further one, so that guessing is no quicker than looking.
  */
-export const WOUND = 16;
-export const WIND_UP = 2.4;
-export const DEAD = 2;
+export const WOUND = 24;
+export const WIND_UP = 4.5;
+export const DEAD = 1.2;
+/** Whoever comes in, or steps up to the dark board, sees how it works: so long the lamp burns by itself. Again before the board only after REST seconds in the dark. */
+export const GLIMMER = 5;
+const REST = 12;
 /** The music box: so long from note to note, and before the first. */
 export const BEAT = 0.62;
 export const NOTES = 4;
@@ -132,8 +135,8 @@ const playing = (v: Vault, now: number) => !!v.lit && now < v.lit + BEAT * (v.an
 const HELP_SLIDES = 75;
 /** Before that they show how they work: the crank winds itself, one pull a second, and so the plates come out. The answer is as far off again. */
 const PULLS = 5;
-/** The plates stand out of the board while the lamp burns. In the dark they are sunk, and there is nothing to push. */
-export const out = (v: Vault, now: number) => v.open || v.helps || now < v.lit!;
+/** The plates stand out of the board while the lamp burns. In the dark and after a wrong push they are sunk, and there is nothing to push. */
+export const out = (v: Vault, now: number) => v.open || v.helps || (now < v.lit! && now >= v.dead!);
 /** Found already: it stays in, and pushing it again does nothing. */
 export const found = (v: Vault, place: number) => v.answer.slice(0, v.got).includes(place);
 
@@ -355,6 +358,11 @@ export class Vaults {
   /** Slides only: how long it had been tried when the lamp began to wind itself, 0: not yet. And when that was, with the pulls since. */
   private shown: number[] = [];
   private self: [since: number, pulls: number][] = [];
+  /** Slides only: for each player 1 once they have been inside, 2 while they stand at the board. And how many wrong places in a row. */
+  private came: number[][] = [];
+  private wrong: number[] = [];
+  /** Slides only: somebody has turned the crank. */
+  private turned: number[] = [];
 
   /** For each lock: how long each plate has been let go, and which note of the box was heard last. */
   private left: number[][] = [];
@@ -405,6 +413,7 @@ export class Vaults {
       const l = LOCKS[i];
       // The plates give no answer in the dark, so being there is trying as well. Not for somebody who hides: the crank would give them away.
       if (l?.kind === 'slides' && !this.begun[i] && world.players.some((p) => isPerson(p) && p.status === 'up' && p.hiding < 0 && dist(p, l) < l.r && inHouse(l, p))) this.begun[i] = 1;
+      if (l?.kind === 'slides' && shut(v) && !v.helps) this.greet(v, l, i);
       if (!shut(v) || v.helps || !this.begun[i]) return;
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
       if (l.kind === 'slides' ? this.show(v, l, i) : this.tried[i] > HELP) v.helps = true;
@@ -479,11 +488,27 @@ export class Vaults {
     }
   }
 
+  /** Nobody finds sunk plates without seeing what they hang on: the lamp glimmers, the crank turns a little and the plates come out for a moment. */
+  private greet(v: Vault, l: Lock, i: number): void {
+    const { players, time } = this.world;
+    const came = (this.came[i] ??= []);
+    for (const p of players) {
+      if (!isPerson(p) || p.status !== 'up' || p.hiding >= 0 || dist(p, l) > l.r || !inHouse(l, p)) continue;
+      const [was, is] = [came[p.id] ?? 0, atWorks(p) ? 2 : 1];
+      came[p.id] = is;
+      if (is <= was || time < v.lit! || (was && time < v.lit! + REST)) continue;
+      // The lamp is no step of theirs, and no work that groans.
+      if (!v.lit) this.far[i] = (this.far[i] ?? 0) + 1;
+      v.lit = time + GLIMMER;
+      for (const [name, at] of [['newslide', worksAt(l)], ['drum', projectorAt(l)]] as const) this.game.events.push({ type: 'sound', name, x: at.x, z: at.z });
+    }
+  }
+
   /** The slides help in two steps. True when it is time for the answer. */
   private show(v: Vault, l: Lock, i: number): boolean {
     const { time } = this.world;
-    const [tried, pushed] = [this.tried[i] ?? 0, v.push![1] > 0];
-    // Whoever has pushed a plate knows what the lamp is for. While it burns nobody would notice that it was not a friend.
+    const [tried, pushed] = [this.tried[i] ?? 0, v.push![1] > 0 && this.turned[i] > 0];
+    // Whoever has turned the crank and pushed a plate knows what the lamp is for. While it burns nobody would notice that it was not a friend.
     if (tried > HELP_SLIDES && !this.shown[i] && !pushed && time > v.lit! && this.near(l)) {
       this.shown[i] = tried;
       this.self[i] = [time, 1];
@@ -553,8 +578,13 @@ export class Vaults {
     const { world } = this;
     const at = plateAt(l, place);
     if (world.time < v.push![1] + 0.3) return;
+    if (world.time > v.push![1] + 15) this.wrong[world.vaults!.indexOf(v)] = 0;
     v.push = [place, world.time];
-    const right = !v.open && place === v.answer[v.got!];
+    // All three hang on the wall at once, so any of them will do. What is found stands in front.
+    const which = v.open ? -1 : v.answer.indexOf(place, v.got);
+    const right = which >= 0;
+    if (right) [v.answer[which], v.answer[v.got!]] = [v.answer[v.got!], place];
+    const i = world.vaults!.indexOf(v);
     // The next picture drops into its place, and burns no longer than somebody has wound.
     if (v.open) v.lit = world.time + WOUND;
     if (v.open) {
@@ -562,8 +592,8 @@ export class Vaults {
       v.got = v.answer.length - 1;
       this.close(v, l);
     } else if (!right) {
-      v.dead = world.time + DEAD;
-      v.lit = 0;
+      v.dead = world.time + DEAD * 2 ** Math.min(2, this.wrong[i] ?? 0);
+      this.wrong[i] = (this.wrong[i] ?? 0) + 1;
       this.game.sound('clang', at);
     } else {
       v.got!++;
@@ -621,7 +651,8 @@ export class Vaults {
       const v = world.vaults![t.vault];
       this.begun[t.vault] = 1;
       // Told once a second is enough: it burns on for longer than that.
-      if (world.time > v.dead! && Math.floor(before - 0.35 + dt) > Math.floor(before - 0.35)) {
+      this.turned[t.vault] = 1;
+      if (Math.floor(before - 0.35 + dt) > Math.floor(before - 0.35)) {
         this.wind(v, LOCKS[t.vault]);
       }
       return true;
