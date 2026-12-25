@@ -131,6 +131,7 @@ const voice = new Voice({
   dip: (to) => sound.dip(to),
   see: (x, y, z) => view.spot(x, y, z),
   talkers: view.talkers,
+  levels: view.levels,
 });
 
 reel.voices = (from, to) => voice.keep.spoken(from, to);

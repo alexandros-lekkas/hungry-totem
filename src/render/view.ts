@@ -28,6 +28,7 @@ import { Guises } from './guise';
 import { HIMSELF, SUNK } from '../sim/gimmick';
 import { Deal } from '../sim/weight';
 import { thriftyScene } from './still';
+import { speaking } from './motion';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
 import { nearestTree, perchOf, trunkOf } from '../sim/trees';
@@ -184,6 +185,8 @@ export class View {
   private talk = 0;
   /** Seats of the people speaking right now. Voice chat fills it. */
   readonly talkers = new Set<number>();
+  /** How loud each of them is, by seat. */
+  readonly levels: number[] = [];
   /** For the first night: a lantern nobody holds yet, and its light. */
   lent?: Spark;
   lend(thing: THREE.Object3D): void {
@@ -663,7 +666,7 @@ export class View {
       if (!finale.play(i, person, dt, time) && !gulp.play(p, person, dt, time)) {
         const mood = moodOf(world, p, this.talk > 0);
         mood.own = i === me && !this.still;
-        if (this.talkers.has(i) && p.role !== 'killer' && mood.scared < 0.5) mood.act ??= 'talk';
+        if (this.talkers.has(i) && !this.still) speaking(mood, p, this.levels[i]);
         person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;

@@ -118,6 +118,12 @@ export function heard(e: GameEvent): void {
   noises.push({ x: e.x, z: e.z, far: LOUD[e.name]!, at: performance.now() });
   if (noises.length > 6) noises.shift();
 }
+/** Voice chat hears this person, so loud: the mouth goes with it, and the hands unless they are afraid. Nothing shows on the killer. */
+export function speaking(mood: Mood, p: Player, loud?: number): void {
+  if (p.role === 'killer') return;
+  mood.loud = loud;
+  if (mood.scared < 0.5) mood.act ??= 'talk';
+}
 /** Reads the match for one person. Who is the traitor never shows. */
 export function moodOf(world: World, p: Player, talking: boolean): Mood {
   let m = moods.get(p);

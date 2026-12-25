@@ -270,6 +270,8 @@ export interface Parts {
   see(x: number, y: number, z: number): { x: number; y: number; behind: boolean };
   /** Seats of everyone speaking, for their bodies. */
   talkers: Set<number>;
+  /** How loud each of them is by seat, 0 to 1, for their mouths. Only seats in `talkers` count. */
+  levels?: number[];
 }
 
 const byId = (id: string) => document.getElementById(id);
@@ -940,14 +942,17 @@ export class Voice {
     }
     this.watchStart(session?.world, !!loading, now);
     this.send();
-    const { talkers } = this.parts;
+    const { talkers, levels = [] } = this.parts;
     talkers.clear();
     let loudest = 0;
     if (this.on) {
       const me = this.seat;
       const { ground } = this;
       this.mouth.listen(this.shut ? undefined : this.tap, now);
-      if (this.mouth.talking) talkers.add(session?.me ?? -1);
+      if (this.mouth.talking) {
+        talkers.add(session?.me ?? -1);
+        if (session) levels[session.me] = this.mouth.level;
+      }
       this.badge.style.setProperty('--level', this.mouth.talking ? this.mouth.level.toFixed(2) : '0');
       // Everybody close by hears it, whoever they are.
       this.badge.classList.toggle('heard', this.mouth.talking && session?.world.phase === 'play' && session.world.players[me]?.status !== 'ghost');
@@ -958,6 +963,7 @@ export class Voice {
         f.mouth.listen(h && h.loud > 0 ? h.tap : undefined, now);
         if (!f.mouth.talking) continue;
         talkers.add(f.seat);
+        if (f.seat >= 0) levels[f.seat] = f.mouth.level;
         loudest = Math.max(loudest, h!.loud);
       }
     }
