@@ -233,8 +233,8 @@ export class Sound {
     this.mix!.loud(1, 0.3);
   }
 
-  /** Somebody calls out in the waiting room or behind the results, where nobody has a place: `who` is their look, or the killer's name. */
-  call(id: number, who: string, emote: number): void {
+  /** Somebody calls out in the waiting room or behind the results, `who` is their look, or the killer's name, `side` where they stand in the picture, from -1 to 1. */
+  call(id: number, who: string, emote: number, side = 0): void {
     const [, what, wait = 0] = GESTURE[emote] ?? [];
     const now = performance.now() / 1000;
     if (!what || now - (this.called.get(id) ?? -99) < 2.2) return;
@@ -244,7 +244,7 @@ export class Sound {
     const from = now;
     const speak = (): void => {
       const late = performance.now() / 1000 - from;
-      if (this.mix?.has(say(what, who))) this.mix.play(say(what, who), { bus: 'body', gain: 0.8, wait: Math.max(0, wait - late) });
+      if (this.mix?.has(say(what, who))) this.mix.play(say(what, who), { bus: 'body', gain: 0.8, pan: 0.7 * Math.max(-1, Math.min(1, side)), wait: Math.max(0, wait - late) });
       else if (late < 1) setTimeout(speak, 80);
     };
     speak();

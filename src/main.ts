@@ -880,7 +880,9 @@ async function openRoom(code: string, made: boolean): Promise<void> {
       const key = stage.emote(stage.showing === 'end' ? seat : who, emote);
       const at = session?.world.players[seat];
       const look = key ?? (at && (at.role === 'killer' ? session!.world.killerLook : String(((at.look % 8) + 8) % 8)));
-      if (look) sound.call(who, look, emote);
+      // From where they stand in the picture. You yourself are heard in the middle.
+      const spots = stage.spots(), spot = seat === session?.me || who === lobby?.me ? undefined : stage.showing === 'end' ? spots.find((s) => s.id === seat) : spots[who];
+      if (look) sound.call(who, look, emote, spot ? (spot.x / innerWidth) * 2 - 1 : 0);
       ending?.cheer(seat, emote);
     },
     cut(off) {
