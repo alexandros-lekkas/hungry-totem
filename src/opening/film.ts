@@ -26,6 +26,8 @@ export class Opening {
   private hush = 0;
 
   private playing = false;
+  /** How far the match sees, in metres. The film sees further from over the sea. */
+  private range = 0;
   constructor(private view: View) {}
 
   /** Finds the shots, while the loading picture still stands. */
@@ -44,6 +46,7 @@ export class Opening {
   begin(): void {
     if (!this.shots.length) return;
     this.on = true;
+    this.range = this.view.camera.far;
     this.began = 0;
     this.shown = -1;
     document.body.classList.remove('cut');
@@ -80,6 +83,8 @@ export class Opening {
     this.on = false;
     this.shots = [];
     this.view.still = undefined;
+    this.view.camera.far = this.range;
+    this.view.camera.updateProjectionMatrix();
     localStorage.setItem(SEEN, '1');
     document.body.classList.remove('film');
     this.box.className = '';
