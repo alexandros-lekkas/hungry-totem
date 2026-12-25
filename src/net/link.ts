@@ -3,7 +3,9 @@
  * one lost message never holds up the ones behind it.
  */
 import { getRelaySockets, joinRoom, type Room } from 'trystero';
+import { note } from '../note';
 import { setClock } from './clock';
+import { hasIce, iceSoon, wayOf, withIce } from './ice';
 import { lineOf, prove, proves } from './proof';
 import { freshStart } from './stale';
 import { Loud } from './wire';
@@ -74,16 +76,35 @@ export const connect: Connect = (code, hosting, on) => {
   /** Since when nobody new has come, and whether this room is shut. */
   let latest = 0;
   let shut = false;
+  /** For the log, once for each room: no line came about, and whether there was a relay to help. */
+  let told = false;
+  const noLine = () => {
+    if (!told) note('line', { way: 'failed', had: hasIce() });
+    told = true;
+  };
   class Line extends RTCPeerConnection {
-    constructor(config?: RTCConfiguration) {
-      super(config);
+    constructor(private config?: RTCConfiguration) {
+      super(withIce(config));
       lines.add(this);
     }
+    private sought = false;
+    /** From here on the browser looks for ways, so this is the last moment for the relay. The library makes some lines long before anybody comes. */
+    async setLocalDescription(to?: RTCLocalSessionDescriptionInit): Promise<void> {
+      const soon = this.sought ? undefined : iceSoon();
+      this.sought = true;
+      if (soon) {
+        await soon;
+        if (hasIce() && this.signalingState !== 'closed') this.setConfiguration(withIce(this.config));
+      }
+      return super.setLocalDescription(to);
+    }
     private asked = false;
+    since = 0;
     setRemoteDescription(to: RTCSessionDescriptionInit): Promise<void> {
       const from = performance.now();
-      if (!this.asked) setTimeout(() => { if (!shut && !met.has(this) && latest < from) on.stuck?.(); }, SLOW);
+      if (!this.asked) setTimeout(() => { if (!shut && !met.has(this) && latest < from) { noLine(); on.stuck?.(); } }, SLOW);
       this.asked = true;
+      this.since ||= from;
       return super.setRemoteDescription(to);
     }
   }
@@ -144,7 +165,12 @@ export const connect: Connect = (code, hosting, on) => {
     }
     tries.delete(peerId);
     const made = room.getPeers()[peerId]?.connection;
-    if (made) met.add(made);
+    if (made) {
+      met.add(made);
+      const ms = made instanceof Line && made.since ? Math.round(performance.now() - made.since) : undefined;
+      // The first way found is not always the one it stays with.
+      setTimeout(() => void wayOf(made).then((way) => { if (way) note('line', { way, ms, had: hasIce() }); }, () => undefined), 3000);
+    }
     latest = performance.now();
     on.joined(peerId);
     // A host asks too: two can believe that they run the same match.
@@ -157,7 +183,10 @@ export const connect: Connect = (code, hosting, on) => {
   });
   room.onError((error) => {
     if (error.code === 'relay-failed') miss();
-    if (error.code === 'peer-connect-failed') on.failed('peer');
+    if (error.code === 'peer-connect-failed') {
+      noLine();
+      on.failed('peer');
+    }
   });
 
   // With a new line every relay is asked again, with the right time.

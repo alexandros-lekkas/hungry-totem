@@ -5,27 +5,34 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "hungry-totem.aflekkas.com", "custom_domain": true }],
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/log", "/logs", "/art/cover.mp4"] },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ice", "/log", "/logs", "/art/cover.mp4"] },
   "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Logs"] }],
+  // How much went through the relay: every 15 minutes, for staging too (deploy/ice.js). Its secrets: TURN_KEY_ID, TURN_KEY_SECRET, TURN_WATCH_TOKEN, TURN_DELETE_TOKEN, CF_ACCOUNT_ID.
+  "triggers": { "crons": ["*/15 * * * *"] },
   // For /log: each sender, all together, and /logs. Requests in 60 seconds, counted in each of Cloudflare's places.
   "ratelimits": [
     { "name": "EACH", "namespace_id": "241223001", "simple": { "limit": 60, "period": 60 } },
     { "name": "ALL", "namespace_id": "241223002", "simple": { "limit": 300, "period": 60 } },
     { "name": "READ", "namespace_id": "241223003", "simple": { "limit": 120, "period": 60 } },
+    // For /ice. Ten friends in one home are one sender.
+    { "name": "ICE_EACH", "namespace_id": "241225001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "ICE_ALL", "namespace_id": "241225002", "simple": { "limit": 120, "period": 60 } },
   ],
   // The staging branch: a site and a log store of its own.
   "env": {
     "staging": {
       "routes": [{ "pattern": "staging-hungry-totem.aflekkas.com", "custom_domain": true }],
       // What Cloudflare gives for nothing is for the whole account, so this store takes less (LIMITS in deploy/worker.js).
-      "vars": { "LIMITS": "{\"rows\":2000,\"shareRows\":1000,\"tests\":1500,\"total\":500000000,\"file\":800000000}" },
+      "vars": { "LIMITS": "{\"rows\":2000,\"shareRows\":1000,\"tests\":1500,\"total\":500000000,\"file\":800000000,\"ice\":500,\"iceMonth\":5000}" },
       "durable_objects": { "bindings": [{ "name": "LOGS", "class_name": "Logs" }] },
       // An environment takes over no limits from above.
       "ratelimits": [
         { "name": "EACH", "namespace_id": "241223011", "simple": { "limit": 60, "period": 60 } },
         { "name": "ALL", "namespace_id": "241223012", "simple": { "limit": 300, "period": 60 } },
         { "name": "READ", "namespace_id": "241223013", "simple": { "limit": 120, "period": 60 } },
+        { "name": "ICE_EACH", "namespace_id": "241225011", "simple": { "limit": 30, "period": 60 } },
+        { "name": "ICE_ALL", "namespace_id": "241225012", "simple": { "limit": 120, "period": 60 } },
       ],
     },
   },

@@ -3,12 +3,13 @@
 // The game never needs an answer from here: static files do not pass through this script.
 import { DurableObject } from 'cloudflare:workers';
 import { clean } from './clean.js';
+import { ICE, hand, watch } from './ice.js';
 const TOO_MUCH = 60_000;
 const MB = 1e6;
 /** Together with the store of staging (wrangler.jsonc) below what Cloudflare gives an account for nothing (100,000 rows written a day, 5 GB): a report writes three rows, and two when it and its visit go. One of our tests writes six. */
 const LIMITS = {
   /** Reports and bytes of a day, and of one share of the senders (see `share`). */
-  rows: 12_000, bytes: 20 * MB, shareRows: 4000, shareBytes: 6 * MB,
+  rows: 11_000, bytes: 20 * MB, shareRows: 4000, shareBytes: 6 * MB,
   /** One visit, for as long as it lasts. */
   visit: 1.5 * MB,
   /** Our own test browsers: reports a day, and how many of them are kept. */
@@ -17,6 +18,8 @@ const LIMITS = {
   days: 95, total: 2000 * MB,
   /** The whole file, whatever is in it: from here on nothing is taken in. */
   file: 3000 * MB,
+  /** Accesses to the relay (ice.js): of a day, of one share of the senders a day, and of 31 days. */
+  ice: 2000, iceShare: 300, iceMonth: 20_000,
 };
 const none = (status) => new Response(null, { status });
 /** Static files answer a request for a part of a file with the whole of it, and Apple's link preview then drops the film. */
@@ -47,6 +50,30 @@ export class Logs extends DurableObject {
     this.sql.exec('CREATE INDEX IF NOT EXISTS tests ON reports (n) WHERE test = 1');
     this.sql.exec('CREATE TABLE IF NOT EXISTS days (day TEXT, share INTEGER, rows INTEGER, bytes INTEGER, PRIMARY KEY (day, share)) WITHOUT ROWID');
     this.sql.exec('CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, day TEXT, bytes INTEGER) WITHOUT ROWID');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ice (day TEXT, share INTEGER, given INTEGER, PRIMARY KEY (day, share)) WITHOUT ROWID');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS relayed (one INTEGER PRIMARY KEY, at INTEGER, month INTEGER, day INTEGER)');
+  }
+  /** What Cloudflare says went through the relay (`watch` in ice.js). */
+  iceCounted({ month, day }, now = Date.now()) {
+    this.sql.exec('INSERT INTO relayed VALUES (1, ?1, ?2, ?3) ON CONFLICT (one) DO UPDATE SET at = ?1, month = ?2, day = ?3', now, month, day);
+    const before = (ago) => new Date(now - ago * 864e5).toISOString().slice(0, 10);
+    this.sql.exec('DELETE FROM ice WHERE day < ?', before(30));
+    // Of the days before only their sums stay, so that `iceGive` reads little.
+    for (const d of this.sql.exec('SELECT day, SUM(given) AS given FROM ice WHERE day < ? GROUP BY day HAVING COUNT(*) > 1', before(0)).toArray()) {
+      this.sql.exec('DELETE FROM ice WHERE day = ?', d.day);
+      this.sql.exec('INSERT INTO ice VALUES (?, 0, ?)', d.day, d.given);
+    }
+  }
+  /** May one more access be given? It is counted before it is made. 'stale': nobody knows what went through. */
+  iceGive(share, now = Date.now()) {
+    const { most } = this, last = this.one('SELECT at, month, day FROM relayed');
+    if (!last || now - last.at > ICE.stale) return 'stale';
+    if (last.month >= ICE.month || last.day >= ICE.day) return 'full';
+    const day = new Date(now).toISOString().slice(0, 10);
+    const { all, today, mine } = this.one('SELECT COALESCE(SUM(given), 0) AS "all", COALESCE(SUM(CASE WHEN day = ?1 THEN given END), 0) AS today, COALESCE(SUM(CASE WHEN day = ?1 AND share = ?2 THEN given END), 0) AS mine FROM ice', day, share);
+    if (all >= most.iceMonth || today >= most.ice || mine >= most.iceShare) return 'full';
+    this.sql.exec('INSERT INTO ice VALUES (?, ?, 1) ON CONFLICT (day, share) DO UPDATE SET given = given + 1', day, share);
+    return 'ok';
   }
   one(query, ...values) { return this.sql.exec(query, ...values).toArray()[0]; }
   /** Takes one report in, or says why not: 'day' (full for today), 'share' (this part of the senders had enough today), 'visit'. */
@@ -203,6 +230,15 @@ async function take(req, env, url, logs) {
   if (answer === 'day' || (answer === 'share' && !report.test)) full.set(answer === 'day' ? 'day' : group, now + 300_000);
   return none(429);
 }
+/** /ice: the relay's servers for our own page, or an empty list. */
+async function ice(req, env, url, logs) {
+  if (req.method !== 'GET') return none(405);
+  // A page that asks its own site sends no Origin. Browsers without Sec-Fetch-Site still say which page it was.
+  const from = req.headers.get('origin') ?? url.origin, site = req.headers.get('sec-fetch-site');
+  if (from !== url.origin || (site ? site !== 'same-origin' : !(req.headers.get('referer') ?? '').startsWith(`${url.origin}/`))) return none(403);
+  const may = await allowed(env.ICE_EACH, sender(req)) && await allowed(env.ICE_ALL, 'ice');
+  return Response.json({ iceServers: may ? await hand(env, logs(), share(req)) : [] }, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+}
 /** Compares without telling by the time it takes how much of the key was right. */
 async function same(a, b) {
   const [x, y] = await Promise.all([a, b].map(async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))));
@@ -230,8 +266,10 @@ export default {
         ctx.waitUntil(taken.catch(() => {}));
         return await taken;
       }
+      if (url.pathname === '/ice') return await ice(req, env, url, logs);
       if (url.pathname === '/logs') return await show(req, env, url, logs);
     } catch { return none(503); }
     return none(404);
   },
+  async scheduled(_, env) { await watch(env, env.LOGS.get(env.LOGS.idFromName('all'))); },
 };

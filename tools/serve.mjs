@@ -18,6 +18,8 @@ export const serve = (dir) => new Promise((done) => {
   const headers = headersOf(dir);
   const server = createServer(async (req, res) => {
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^[\\/]+/, '') || 'index.html';
+    // What the worker says without a relay.
+    if (path === 'ice') return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"iceServers":[]}');
     try {
       const body = await readFile(join(dir, path));
       res.writeHead(200, { ...headers(new URL(req.url, 'http://x').pathname), 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
