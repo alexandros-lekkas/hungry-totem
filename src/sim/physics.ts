@@ -81,6 +81,7 @@ export class Physics {
         .setRestitution(0.35).setCollisionGroups(groups(ITEM, STATIC | PROP)), body);
       return body;
     });
+    this.hold(items);
     this.people = players.map((p) => {
       const big = p.role === 'killer' ? 1.55 : 1;
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, middle(p), p.z));
@@ -95,6 +96,22 @@ export class Physics {
         .setCollisionGroups(groups(DOLL, STATIC | PROP | PEOPLE | DOLL)), body);
       body.setEnabled(false);
       return body;
+    });
+  }
+
+  /**
+   * A riddle stays where it was tied, from before the first step on: its logs and pointers are placed by where it lies, and must be the same
+   * for everybody, also in a match that was loaded or that a friend took over.
+   */
+  private hold(items: Spot[]): void {
+    this.items.forEach((body, i) => {
+      const tied = isTied(items[i]);
+      if (tied === this.tied.has(i)) return;
+      const [x, y, z, w] = items[i].q;
+      if (tied) body.setRotation({ x, y, z, w }, true);
+      body.setEnabledTranslations(!tied, !tied, !tied, true);
+      body.setEnabledRotations(!tied, !tied, !tied, true);
+      if (tied) this.tied.add(i); else this.tied.delete(i);
     });
   }
 
@@ -261,7 +278,7 @@ export class Physics {
       const p = this.players[n - props.length - items.length];
       const on = p ? p.limp > 0 && p.heldBy < 0 : !('holder' in spot) || (spot.holder === -1 && (spot as typeof items[0]).lost <= 0);
       const seen = p ? [on ? 1 : 0, p.x, p.y + DOLL_RADIUS * dollSize(p), p.z, ...p.q, p.vx, p.vy, p.vz, 0, 0, 0] : [on ? 1 : 0, spot.x, spot.y, spot.z, ...spot.q, 0, 0, 0, 0, 0, 0];
-      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, rest = 0] = bodies?.[n] ?? seen;
+      const [there, x, y, z, qx, qy, qz, qw, vx, vy, vz, wx, wy, wz, rest = 0] = (!p && isTied(spot) ? undefined : bodies?.[n]) ?? seen;
       b.setTranslation({ x, y, z }, true);
       b.setRotation({ x: qx, y: qy, z: qz, w: qw }, true);
       b.setLinvel({ x: vx, y: vy, z: vz }, true);
@@ -350,6 +367,7 @@ export class Physics {
       const most = Math.min(1, (Math.max(6, Math.hypot(p.vx, p.vy, p.vz) * 1.2) / 60) / (far || 1));
       body.setNextKinematicTranslation({ x: at.x + to.x * most, y: at.y + to.y * most, z: at.z + to.z * most });
     });
+    this.hold(items);
     if (this.quiet(props)) {
       // Only the walking bodies move, and they meet nothing.
       for (const body of this.people) if (body.isEnabled()) body.setTranslation(body.nextTranslation(), false);
@@ -366,17 +384,11 @@ export class Physics {
       if (this.calm[i] > RESTED) body.sleep();
     });
     this.items.forEach((body, i) => {
-      // A riddle stays where it was tied: its logs and pointers are placed by where it lies, and must be the same for everybody.
-      const tied = (items[i] as { stuck?: number }).stuck! > TIED;
-      if (tied !== this.tied.has(i)) {
-        body.setEnabledTranslations(!tied, true, !tied, true);
-        if (tied) this.tied.add(i); else this.tied.delete(i);
-      }
       if (items[i].holder !== onGround || items[i].lost > 0 || body.isSleeping()) { this.still[i] = 0; return; }
       const { x, y, z } = body.linvel();
       const w = body.angvel();
       this.still[i] = x * x + y * y + z * z < 0.03 && w.x * w.x + w.y * w.y + w.z * w.z < 0.2 ? this.still[i] + 1 : 0;
-      read(body, items[i]);
+      if (!this.tied.has(i)) read(body, items[i]);
       // Not in the water, where it bobs. Counted anew once something wakes it, or it would stop again in the air.
       if (this.still[i] > RESTED && landHeight(items[i].x, items[i].z) > -0.3) { body.sleep(); this.still[i] = 0; }
     });
@@ -393,6 +405,7 @@ export class Physics {
   }
 }
 
+const isTied = (i: Spot): boolean => ((i as { stuck?: number }).stuck ?? 0) > TIED;
 const DOLL_RADIUS = 0.36;
 /** After so many ticks of hardly moving a thing is put to rest. */
 const RESTED = 180;

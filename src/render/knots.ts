@@ -5,7 +5,8 @@ import { LOGS, isKnot, logsOn, orderOf, sidesOf, turnsOf } from '../sim/knots';
 import { Clay } from './clay';
 import { GLOW, IRON, PLANKS, STONE } from './patterns';
 
-const BARK = ['#b08a5c', '#c9a878', '#97744b', '#dcc199'];
+/** From the top one down, ever darker, so that the one to pull is the palest that still lies there. */
+const BARK = ['#e6cda0', '#b98f5e', '#8d673f', '#694a2d'];
 /** From the pointer's own middle. The can is this far off. */
 const AWAY = 0.82;
 
@@ -38,7 +39,7 @@ function ember(): THREE.Mesh {
   return c.mesh();
 }
 
-interface Mine { kind: string; at: string; sides: number[]; order: number[]; moving: THREE.Object3D[]; lights: THREE.Object3D[]; now: number[]; jolt: number; stuck: number; time: number }
+interface Mine { kind: string; at: string; sides: number[]; order: number[]; moving: THREE.Object3D[]; lights: THREE.Object3D[]; now: number[]; jolt: number; wrong: number; stuck: number; time: number }
 const NEAR = new THREE.Quaternion();
 
 /** Puts them round `obj`, or takes them away. True while they are what holds it. */
@@ -54,12 +55,12 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
     group?.removeFromParent();
     group = new THREE.Group();
     const [sides, order] = [sidesOf(item), orderOf(world, item)];
-    const mine: Mine = { kind: item.kind, at, sides, order, moving: [], lights: [], now: [], jolt: -9, stuck: item.stuck, time };
+    const mine: Mine = { kind: item.kind, at, sides, order, moving: [], lights: [], now: [], jolt: -9, wrong: -9, stuck: item.stuck, time };
     group.userData = mine;
     sides.forEach((a, k) => {
       const holder = new THREE.Group();
       holder.rotation.y = a;
-      if (item.kind === 'propeller') holder.add(log(k));
+      if (item.kind === 'propeller') holder.add(log(order.indexOf(k)));
       else {
         const foot = post();
         const [turning, light] = [arrow(), ember()];
@@ -79,7 +80,10 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
   const mine = group.userData as Mine;
   const dt = Math.min(0.1, Math.max(0, time - mine.time));
   mine.time = time;
-  if (item.stuck !== mine.stuck) mine.jolt = time;
+  if (item.stuck !== mine.stuck) {
+    mine.jolt = time;
+    if (item.kind === 'propeller' && logsOn(item.stuck) === logsOn(mine.stuck)) mine.wrong = time;
+  }
   mine.stuck = item.stuck;
   group.visible = true;
   // The part may lie askew. What stands round it does not.
@@ -87,12 +91,15 @@ export function showKnot(obj: THREE.Object3D, item: Item, world: World, time: nu
   const shake = Math.max(0, 1 - (time - mine.jolt) / 0.3) * 0.05;
   if (item.kind === 'propeller') {
     const gone = LOGS - logsOn(item.stuck);
+    // After a wrong pull the one on top hops twice: that is the one which lies loose.
+    const since = (time - mine.wrong) / 0.9, hop = since < 1 ? Math.abs(Math.sin(since * Math.PI * 2)) * (1 - since) * 0.3 : 0;
     mine.moving.forEach((o, k) => {
       const rank = mine.order.indexOf(k), off = rank < gone ? 1 : 0;
       const t = (mine.now[k] = mine.now[k] === undefined ? off : mine.now[k] + Math.sign(off - mine.now[k]) * Math.min(Math.abs(off - mine.now[k]), dt * 2.6));
       // Its inner end lies on the ones below it. Taken off it slides out and lies flat.
       const high = 0.36 + (LOGS - 1 - rank) * 0.16, ease = t * t * (3 - 2 * t);
       o.position.set(ease * 0.45, high * (1 - ease) + 0.09, -0.42 * (1 - ease) + ease * 0.55);
+      if (rank === gone) o.position.y += hop;
       o.rotation.set((1 - ease) * Math.atan2(high, 1.72) + shake * Math.sin(time * 50 + k), ease * 0.9, 0);
     });
   } else {

@@ -36,7 +36,7 @@ import { Twists, firstTwist, looseSolids, type NightName, type Twist } from './t
 import { Flight, seatsFor, wakesFor, wakesUnder, type Balloon } from './balloon';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
-import { isKnot, knotFor, tapKnot, tieKnots } from './knots';
+import { isKnot, knotFor, layDown, tapKnot, tieKnots } from './knots';
 import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, placesFor, type Duel, type Run } from './duel';
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
@@ -1238,7 +1238,7 @@ export class Game {
       return;
     }
     // Before all that merely stands beside it: what the sign says is what E does.
-    if (knotFor(w, p)) {
+    if ((knotFor(w, p)?.k ?? -1) >= 0) {
       p.hold = 0;
       const knot = input.tapUse ? tapKnot(this, p) : undefined;
       if (knot) this.sinceProgress = 0;
@@ -1463,6 +1463,7 @@ export class Game {
 
   private putDown(item: Item, at: Vec2 & { y: number }): void {
     Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, x: at.x, y: at.y + 0.1, z: at.z, q: UPRIGHT });
+    if (isKnot(item)) layDown(item);
     this.physics.placeItem(item.id, item.x, item.y, item.z);
   }
 

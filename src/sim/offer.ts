@@ -2,7 +2,7 @@
  * What the keys would do for one player right now, on what, and what is missing if they would do nothing. Pure logic, and
  * the only place that knows: signs on things, prompts and thumb buttons all ask here. It follows `act` and `useThings` in game.ts.
  */
-import { HANDLES, knotFor, sidesOf } from './knots';
+import { HANDLES, isKnot, knotFor, sidesOf } from './knots';
 import { cryAt, isAsked } from './weight';
 import {
   ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
@@ -139,7 +139,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     if (friend && !p.seat) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
     // Nothing that merely stands beside it goes before a riddle.
     const knot = knotFor(world, p);
-    if (knot) {
+    if (knot && knot.k >= 0) {
       const [a, can] = [sidesOf(knot.item)[knot.k], knot.item.kind === 'fuel can'];
       const at = { x: knot.item.x + Math.sin(a) * 0.9, z: knot.item.z + Math.cos(a) * 0.9, y: knot.item.y + 1.15 };
       return { key: 'E', on: { kind: 'item', id: knot.item.id * 10 + knot.k + HANDLES }, at, does: can ? 'turn' : 'pull', text: can ? 'Turn' : 'Pull' };
@@ -178,7 +178,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       const [l, v] = [LOCKS[blow.vault], world.vaults![blow.vault]];
       return { key: 'hit', on: { kind: 'vault', id: blow.vault * 10 + 7 }, at: blow.on === 'boards' ? boardsAt(l) : gateAt(l), does: 'fist', uses: 'noise', share: blow.on === 'boards' ? 1 - v.boards / 4 : v.bent / 8, lesson: 'gate', text: 'Break it. The killer hears' };
     }
-    const jam = held ? undefined : world.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
+    const jam = held ? undefined : world.items.find((i) => isJammed(i) && !isKnot(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     if (jam) {
       const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
       return { key: 'E', on: { kind: 'item', id: jam.id }, at: top(jam), does: jam.kind, uses: 'noise', lacks: hands ? undefined : 'take', extra: true, hold: true, share: 1 - jam.stuck / JAM, text: 'Hold to pull it loose' };

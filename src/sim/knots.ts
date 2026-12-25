@@ -1,6 +1,6 @@
 /**
  * Parts that want thinking where they lie, in any place. Whoever stands at a part works on the side of it they stand on, so a thumb
- * never has to aim. Logs lie crossed over the propeller, and only the one on top comes off. Three pointers stand round the fuel can:
+ * never has to aim. Logs lie crossed over the propeller, and only the one on top comes off. A wrong pull shakes the heap, and nothing goes back. Three pointers stand round the fuel can:
  * all must point at it, and turning one turns another as well.
  *
  * Everything there is to know is `stuck`, and the number of the island: how far it has come, and which way the handles lie, chosen once by
@@ -18,6 +18,10 @@ export const HANDLES = 1000;
 const REACH = 2.1;
 /** Seconds between two turns or pulls at one part. */
 const PAUSE = 0.35;
+/** And after a wrong pull, for whoever pulled: looking is quicker than trying them all. */
+const WRONG = 1;
+/** How far round the heap, in radians, the next log may lie once the one on your side is gone. */
+const BESIDE = 1.2;
 
 /** The first night's island (FIRST_MAP in school/first.ts) teaches, and leaves them out. */
 const FIRST = 89;
@@ -28,7 +32,7 @@ const luck = (map: number, id: number) => makeRng(((map % 900007) + 7) * 31 + id
 export const TIED = 100;
 export const isKnot = (i: Pick<Item, 'stuck'>): boolean => i.stuck > TIED;
 /** Below this is how far it has come, above it which way each handle lies. */
-const STATES = 128, STEPS = 24, STEP = 6.283185307 / STEPS;
+const STATES = 128, SHOOK = 8, STEPS = 24, STEP = 6.283185307 / STEPS;
 const left = (stuck: number): number => Math.max(0, Math.round(stuck) - TIED) % STATES;
 const code = (stuck: number): number => Math.floor((Math.round(stuck) - TIED) / STATES) * STATES;
 
@@ -59,7 +63,8 @@ export function orderOf(w: Seen, i: Item): number[] {
 /** Quarter turns of each pointer away from the can. */
 export const turnsOf = (stuck: number): number[] => { const n = Math.max(0, left(stuck) - 1); return [n % 4, (n >> 2) % 4, n >> 4]; };
 const packed = (t: number[]): number => (t.some(Boolean) ? 1 + t[0] + t[1] * 4 + t[2] * 16 : 0);
-export const logsOn = (stuck: number): number => Math.min(LOGS, left(stuck));
+/** The next bit up only turns with every wrong pull, so that every screen shows it. */
+export const logsOn = (stuck: number): number => Math.min(LOGS, left(stuck) % SHOOK);
 
 /** The next pointer to turn, or log to pull. */
 export function nextOf(w: Seen, i: Item): number {
@@ -73,8 +78,9 @@ export function nextOf(w: Seen, i: Item): number {
 export function pressed(w: Seen, i: Item, k: number): number {
   const order = orderOf(w, i);
   if (i.kind === 'propeller') {
-    const logs = logsOn(i.stuck) + (order[LOGS - logsOn(i.stuck)] === k ? -1 : 1);
-    return logs && TIED + code(i.stuck) + Math.min(LOGS, logs);
+    const on = logsOn(i.stuck), shook = left(i.stuck) - on;
+    if (order[LOGS - on] !== k) return TIED + code(i.stuck) + on + (shook ? 0 : SHOOK);
+    return on > 1 ? TIED + code(i.stuck) + shook + on - 1 : 0;
   }
   const t = turnsOf(i.stuck);
   t[k] = (t[k] + 1) % 4;
@@ -83,10 +89,23 @@ export function pressed(w: Seen, i: Item, k: number): number {
   return packed(t) && TIED + code(i.stuck) + packed(t);
 }
 
+/** Flat on whatever is under it, since nothing moves it from here on (`hold` in physics.ts). */
+export function layDown(i: Item): void {
+  const under = (x: number, z: number) => floorHeight(i.x + x, i.z + z, i.y, 0.05);
+  const at = 0.2, [c, e, w, s, n] = [under(0, 0), under(at, 0), under(-at, 0), under(0, at), under(0, -at)];
+  let [dx, dz] = [(e - w) / (2 * at), (n - s) / (2 * at)];
+  i.y = Math.max(c, (e + w) / 2, (s + n) / 2);
+  // Over an edge or a step it lies level, on the highest.
+  if (i.y - Math.min(c, (e + w) / 2, (s + n) / 2) > 0.07 || Math.max(Math.abs(dx), Math.abs(dz)) > 0.9) [dx, dz, i.y] = [0, 0, Math.max(c, e, w, s, n)];
+  const up = 1 / Math.sqrt(1 + dx * dx + dz * dz), long = Math.sqrt(2 + 2 * up);
+  i.q = [(dz * up) / long, 0, (dx * up) / long, long / 2];
+}
+
 /** How it lies when the night begins: never nearly done. */
 export function tieKnots(w: Seen): void {
   for (const i of riddles(w)) {
     const base = TIED + STATES * layOut(w, i).reduceRight((sum, k) => sum * STEPS + k, 0);
+    layDown(i);
     if (i.kind === 'propeller') { i.stuck = base + LOGS; continue; }
     const dice = luck(w.map, i.id + 40);
     const t = [0, 0, 0];
@@ -132,30 +151,43 @@ export function sidesOf(i: Pick<Item, 'stuck' | 'kind'>): number[] {
   return list;
 }
 
-/** The part somebody works on or could work on, and the side of it they stand on. */
+/** The part somebody works on or could work on, and the side of it they stand on: -1 where nothing is left to pull. */
 export function knotFor(w: Seen, p: Player): { item: Item; k: number } | undefined {
   if (p.role === 'killer' || p.status !== 'up' || p.carry >= 0 || p.grip >= 0 || p.hiding >= 0 || p.seat) return undefined;
   const item = w.items.find((i) => i.stuck > 0 && i.holder === ON_GROUND && reach(p, i) < REACH && isKnot(i));
   if (!item) return undefined;
   const a = Math.atan2(p.x - item.x, p.z - item.z);
   const off = sidesOf(item).map((b) => Math.abs(angleBetween(a, b)));
-  return { item, k: off.indexOf(Math.min(...off)) };
+  let k = off.indexOf(Math.min(...off));
+  if (item.kind === 'propeller') {
+    // A log that is off is gone. The nearest that still lies there, if it is on this side.
+    const gone = orderOf(w, item).slice(0, LOGS - logsOn(item.stuck));
+    if (gone.includes(k)) {
+      const rest = off.map((o, n) => (gone.includes(n) ? 9 : o));
+      k = Math.min(...rest) < BESIDE ? rest.indexOf(Math.min(...rest)) : -1;
+    }
+  }
+  return { item, k };
 }
 /** Somebody stands at it with their hands free, and does not only run past. The same on every screen. */
 export const knotting = (w: Seen, p: Player): Item | undefined => (p.speed < 1.5 ? knotFor(w, p)?.item : undefined);
 
 const last = new WeakMap<Item, number>();
+const wrong = new WeakMap<Player, number>();
+const within = (now: number, then = -9, pause: number): boolean => Math.abs(now - then) < pause;
 /** One press of E, and at what. */
 export function tapKnot(game: Game, p: Player): Item | undefined {
   const w = game.world;
   const at = knotFor(w, p);
-  if (!at) return undefined;
+  if (!at || at.k < 0) return undefined;
   const { item, k } = at;
-  if (Math.abs(w.time - (last.get(item) ?? -9)) < PAUSE) return item;
+  if (within(w.time, last.get(item), PAUSE) || within(w.time, wrong.get(p), WRONG)) return item;
   last.set(item, w.time);
   const before = item.stuck;
   item.stuck = pressed(w, item, k);
-  game.sound(item.stuck <= 0 ? 'unlock' : item.kind === 'fuel can' ? 'clang' : item.stuck < before ? 'pull' : 'crack', item);
+  const off = item.kind === 'fuel can' || logsOn(item.stuck) < logsOn(before);
+  if (!off) wrong.set(p, w.time);
+  game.sound(item.stuck <= 0 ? 'unlock' : item.kind === 'fuel can' ? 'clang' : off ? 'pull' : 'creak', item);
   return item;
 }
 

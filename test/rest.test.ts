@@ -128,7 +128,7 @@ it('wakes when what it lies on is taken away, or a gate is, and falls all the wa
   bodies.props[i].setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   bodies.props[i].setLinvel({ x: 0, y: 0, z: 0 }, true);
   run(game, 1);
-  Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, thrower: -1 });
+  Object.assign(item, { holder: ON_GROUND, hot: 0, lost: 0, thrower: -1, stuck: 0 });
   game.physics.placeItem(item.id, crate.x, crate.y + 0.7, crate.z);
   run(game, 2);
   bodies.items[item.id].sleep();
@@ -162,7 +162,7 @@ it('falls when it is lifted out of its sleep without a push, a thing as well as 
   run(game, 14);
   type Body = { translation: () => { x: number; y: number; z: number }; setTranslation: (at: object, wake: boolean) => void; sleep: () => void; wakeUp: () => void; isSleeping: () => boolean };
   const physics = game.physics as unknown as { still: number[]; calm: number[]; items: Body[]; props: Body[] };
-  const thing = game.world.items.findIndex((i) => i.holder === ON_GROUND && i.lost <= 0);
+  const thing = game.world.items.findIndex((i) => i.holder === ON_GROUND && i.lost <= 0 && !(i.stuck > 100));
   const crate = game.world.props.findIndex((o) => o.kind === 'crate' && landHeight(o.x, o.z) > 1);
   for (const [body, count, i] of [[physics.items[thing], physics.still, thing], [physics.props[crate], physics.calm, crate]] as const) {
     // All else is asleep, and this one is about to be after three calm seconds.
