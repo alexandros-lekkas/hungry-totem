@@ -11,6 +11,7 @@ import { capOf, follow, meant, settings } from './settings';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
+import { ears, Seat, type Ears } from './audio/ears';
 import { asSeen } from './sim/gimmick';
 import { act } from './acts';
 import { LOCKS, clearLine, landHeight } from './sim/island';
@@ -71,8 +72,8 @@ export function settled(seconds: number): number {
   return t * t * (3 - 2 * t);
 }
 /** On the way from loud everywhere to where they stand. First one hears which way they went, and then how far. */
-export function sinking(to: { gain: number; pan: number; tune: number }, much: number): { gain: number; pan: number; tune: number } {
-  return { gain: PLAIN + (to.gain - PLAIN) * much, pan: to.pan * Math.min(1, much * 3), tune: 14000 * (to.tune / 14000) ** much };
+export function sinking(to: { gain: number; pan: number; ahead: number; tune: number }, much: number): { gain: number; pan: number; ahead: number; tune: number } {
+  return { gain: PLAIN + (to.gain - PLAIN) * much, pan: to.pan * Math.min(1, much * 3), ahead: 1 + (to.ahead - 1) * Math.min(1, much * 3), tune: 14000 * (to.tune / 14000) ** much };
 }
 /** How loud a voice is that comes from nowhere. */
 const PLAIN = 0.9;
@@ -114,8 +115,10 @@ export function wallBetween(ear: Body, from: Body): number {
   return clearLine({ x: ear.x, z: ear.z, y: Math.max(ear.y, landHeight(ear.x, ear.z)) }, from) ? 0 : l ? BOARDS : 1;
 }
 
+const WIDE = 0.85;
+
 /** What distance and direction make of a voice. `wall` goes from 0 to 1. The same sums as the game's other sounds. */
-export function placed(ear: Body & { aim: number }, from: Body, wall = 0): { gain: number; pan: number; tune: number } {
+export function placed(ear: Body & { aim: number }, from: Body, wall = 0): { gain: number; pan: number; ahead: number; tune: number } {
   const dx = from.x - ear.x;
   const dz = from.z - ear.z;
   const flat = Math.hypot(dx, dz);
@@ -126,7 +129,8 @@ export function placed(ear: Body & { aim: number }, from: Body, wall = 0): { gai
   const tune = 14000 / (1 + (d / 18) ** 1.6) * (1 - 0.55 * behind);
   return {
     gain: loudness(d) * (1 - 0.45 * wall) * (1 - 0.15 * behind),
-    pan: side * 0.85 * Math.min(1, flat / 2),
+    pan: side * WIDE * Math.min(1, flat / 2),
+    ahead: 1 + (ahead - 1) * Math.min(1, flat / 2),
     tune: Math.min(tune, 14000 * (1 - wall) + 900 * wall),
   };
 }
@@ -150,13 +154,13 @@ interface Heard {
   tap: AnalyserNode;
   tune: BiquadFilterNode;
   gain: GainNode;
-  pan: StereoPannerNode;
+  seat: Seat;
   wall: number;
   wallAt: number;
   /** How loud it is here now, before the voice itself. */
   loud: number;
   /** What it was last told, and when. */
-  told: { at: number; gain: number; pan: number; tune: number };
+  told: { at: number; gain: number; pan: number; ahead: number; tune: number };
   /** Whether it goes through the filter at all. */
   on: boolean;
   /** When it was last to be heard. */
@@ -289,6 +293,7 @@ export class Voice {
   /** The touch that opened the microphone does not also close it. */
   private get waking(): boolean { return performance.now() - this.wokeAt < 700; }
   private ctx?: AudioContext;
+  private ears?: Ears;
   private out?: AudioNode;
   private trim?: GainNode;
   private mic?: MediaStreamTrack;
@@ -451,7 +456,7 @@ export class Voice {
     for (const f of this.friends.values()) this.unhear(f);
     this.problem = '';
     void this.ctx?.close().catch(() => undefined);
-    this.ctx = this.out = undefined;
+    this.ctx = this.out = this.ears = undefined;
     this.session('auto');
     this.dip(1);
     this.parts.talkers.clear();
@@ -683,25 +688,26 @@ export class Voice {
     const tap = new AnalyserNode(ctx, { fftSize: 1024 });
     const tune = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 14000, Q: 0.4 });
     const gain = new GainNode(ctx, { gain: 0 });
-    const pan = new StereoPannerNode(ctx);
+    const seat = new Seat(ctx, (this.ears ??= ears(ctx, out)));
     // Worked out 375 times a second, not for every sample: nobody hears the difference, and eight friends cost a quarter less.
     try { tune.frequency.automationRate = 'k-rate'; } catch { /* It only costs more. */ }
     source.connect(tap);
-    tune.connect(gain).connect(pan).connect(out);
-    return (f.heard = { stream: f.stream, audio, source, tap, tune, gain, pan, wall: 0, wallAt: -1, loud: 0, told: { at: -1, gain: 0, pan: 0, tune: 14000 }, on: false, heardAt: 0 });
+    tune.connect(gain).connect(seat.into);
+    return (f.heard = { stream: f.stream, audio, source, tap, tune, gain, seat, wall: 0, wallAt: -1, loud: 0, told: { at: -1, gain: 0, pan: 0, ahead: 1, tune: 14000 }, on: false, heardAt: 0 });
   }
 
   private unhear(f: Friend): void {
     const h = f.heard;
     if (!h) return;
     f.heard = undefined;
-    for (const n of [h.source, h.tap, h.tune, h.gain, h.pan]) n.disconnect();
+    for (const n of [h.source, h.tap, h.tune, h.gain]) n.disconnect();
+    h.seat.end();
     h.audio.srcObject = null;
   }
 
   private place(f: Friend, h: Heard, world: World | undefined, me: number, now: number): void {
     const how = f.known && !f.silenced && f.says.on ? hears(me, this.seatOf(f), world) : 'no';
-    let [gain, pan, tune] = [how === 'plain' ? PLAIN : 0, 0, 14000];
+    let [gain, pan, ahead, tune] = [how === 'plain' ? PLAIN : 0, 0, 1, 14000];
     if (how === 'placed') {
       const [ear, from] = [world!.players[me], world!.players[f.seat]];
       const d = apart(ear, from);
@@ -710,7 +716,7 @@ export class Voice {
         h.wall = h.wallAt < 0 ? blocked : h.wall + (blocked - h.wall) * 0.6;
         h.wallAt = now;
       } else if (d <= 2) h.wall *= 0.9;
-      ({ gain, pan, tune } = sinking(placed(ear, from, h.wall), this.distance(now)));
+      ({ gain, pan, ahead, tune } = sinking(placed(ear, from, h.wall), this.distance(now)));
     }
     h.loud = gain;
     // Somebody out of earshot goes through nothing at all, once the last of them has faded.
@@ -723,7 +729,7 @@ export class Voice {
     const t = this.ctx!.currentTime;
     const loud = gain * f.mouth.leveller.gain;
     if (Math.abs(loud - told.gain) > told.gain * 0.004 || (loud === 0 && told.gain > 0)) h.gain.gain.setTargetAtTime((told.gain = loud), t, 0.05);
-    if (Math.abs(pan - told.pan) > 0.004) h.pan.pan.setTargetAtTime((told.pan = pan), t, 0.05);
+    if (Math.abs(pan - told.pan) > 0.004 || Math.abs(ahead - told.ahead) > 0.01) h.seat.to(-(told.pan = pan) / WIDE, (told.ahead = ahead), t, 0.05);
     if (Math.abs(tune - told.tune) > told.tune * 0.004) h.tune.frequency.setTargetAtTime((told.tune = tune), t, 0.06);
     told.at = now;
   }

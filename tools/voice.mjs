@@ -106,7 +106,9 @@ const ears = (who, from, ms = 4000) => who.p.evaluate(async ([name, time]) => {
   let taps = [];
   if (h) {
     const split = ctx.createChannelSplitter(2);
-    h.pan.connect(split);
+    // All friends share the way out, so each ear is put together here from what this one friend sends there.
+    const ears = [1, -1].map((to) => { const sum = ctx.createGain(), side = ctx.createGain(); side.gain.value = 0.7 * to; h.seat.into.connect(sum); h.seat.of[0].connect(side).connect(sum); return sum; });
+    const both = ctx.createChannelMerger(2); ears.forEach((e, k) => e.connect(both, 0, k)); both.connect(split);
     taps = [0, 1].map((k) => { const a = ctx.createAnalyser(); a.fftSize = 2048; split.connect(a, k); return a; });
   }
   await new Promise((r) => setTimeout(r, 400));
