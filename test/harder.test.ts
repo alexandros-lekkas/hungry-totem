@@ -4,7 +4,7 @@ import { begun, nextIsland } from '../src/nights';
 import { cleanInfo, isIsland, packInfo, type Info } from '../src/net/wire';
 import { paintOrder } from '../src/render/vaults';
 import { Game } from '../src/sim/game';
-import { LOCKED, LOCKS, buildIsland, hardOf, houseOf, lockOf, sizeFor, withLock } from '../src/sim/island';
+import { LOCKED, LOCKS, NUMBERS, buildIsland, hardOf, houseOf, lockOf, sizeFor, withLock } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { planOf, type Vault } from '../src/sim/vaults';
 import { people } from './play';
@@ -16,7 +16,7 @@ it.each(['wheels', 'slides'] as const)('the harder %s are the same island, house
   expect(withLock(hard, kind)).toBe(easy);
   expect(hard % LOCKED).toBe(7);
   for (const map of [7, 2 ** 32 - 1]) expect(isIsland(withLock(map, kind, true), sizeFor(5))).toBe(true);
-  expect(isIsland(6 * LOCKED, sizeFor(5))).toBe(false);
+  expect(isIsland(NUMBERS, sizeFor(5))).toBe(false);
   buildIsland(easy, sizeFor(5));
   const was = JSON.stringify(LOCKS);
   buildIsland(hard, sizeFor(5));
@@ -55,4 +55,10 @@ it('comes when that kind was played here before, not sooner', () => {
   // The next one is handed out while this one is played. Slides show places and masks in turn (masks.test.ts).
   expect(hardOf(nextIsland(withLock(5), 'wheels'))).toBe(true);
   expect(nextIsland(undefined, 'none')).toBeLessThan(LOCKED);
+  // The mill and the bells have no harder one.
+  for (const kind of ['plates', 'bells', 'heads'] as const) {
+    night(withLock(3, kind));
+    const next = nextIsland(undefined, kind);
+    expect([lockOf(next), hardOf(next)]).toEqual([kind, false]);
+  }
 });

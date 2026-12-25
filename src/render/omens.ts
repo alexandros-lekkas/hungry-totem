@@ -71,6 +71,53 @@ function slides(): Omen {
   root.rotation.set(-0.08, -0.3, 0);
   return { root, update() {} };
 }
+/** The bell that is rung. */
+function bells(): Omen {
+  const root = new THREE.Group();
+  root.add(solid([-0.55, 0.55].map((x) => shape(box(0.13, 1.9, 0.14), DARK, WOOD_Z, { at: [x, 0.95, 0] })).concat(shape(box(1.4, 0.15, 0.18), '#8a5f3b', WOOD_X, { at: [0, 1.9, 0] })), surface));
+  const bell = solid([
+    shape(tube(0.05, 0.05, 0.3, 8), DARK, SMOOTH, { at: [0, -0.15, 0] }), shape(ball(0.27, 20), GOLD, SMOOTH, { at: [0, -0.48, 0] }),
+    shape(tube(0.27, 0.36, 0.4, 24), GOLD, SMOOTH, { at: [0, -0.66, 0] }), shape(tube(0.42, 0.42, 0.07, 24), '#c98f2e', SMOOTH, { at: [0, -0.88, 0] }), shape(ball(0.09, 12), DARK, SMOOTH, { at: [0, -0.96, 0] }),
+  ], surface);
+  bell.position.y = 1.85;
+  root.add(bell);
+  root.rotation.y = -0.25;
+  return { root, update(time) { bell.rotation.x = Math.sin(time * 2.6) * 0.3 * Math.max(0, Math.sin(time * 0.45)); } };
+}
+/** The mill's four sails, turning. */
+function mill(): Omen {
+  const root = new THREE.Group(), parts = [shape(tube(0.12, 0.12, 0.2, 12), DARK, SMOOTH, { turn: [Math.PI / 2, 0, 0] })];
+  root.add(solid([shape(box(0.17, 1.3, 0.17), DARK, WOOD_Z, { at: [0, 0.65, -0.14] })], surface));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), turn: [number, number, number] = [0, 0, a];
+    parts.push(shape(box(0.07, 0.92, 0.06), '#8a5f3b', WOOD_Z, { at: [-s * 0.46, c * 0.46, 0], turn }), shape(box(0.24, 0.62, 0.03), CREAM, SMOOTH, { at: [c * 0.14 - s * 0.58, s * 0.14 + c * 0.58, 0.02], turn }));
+  }
+  const sails = solid(parts, surface);
+  sails.position.y = 1.2;
+  root.add(sails);
+  root.rotation.y = -0.2;
+  return { root, update(time) { sails.rotation.z = -time * 0.55; } };
+}
+/** One of the stone heads. It looks about, with the moon in its eye. */
+function heads(): Omen {
+  const root = new THREE.Group(), GREY = '#8b8375';
+  root.add(solid([shape(box(0.62, 0.62, 0.62), '#6f685d', SMOOTH, { at: [0, 0.31, 0] }), shape(tube(0.4, 0.4, 0.08, 20), GOLD, SMOOTH, { at: [0, 0.66, 0] })], surface));
+  const head = new THREE.Group();
+  head.add(solid([
+    shape(box(0.72, 0.74, 0.66), GREY, SMOOTH, { at: [0, 0.37, 0] }), shape(box(0.76, 0.14, 0.2), GREY, SMOOTH, { at: [0, 0.64, 0.32] }), shape(box(0.56, 0.16, 0.5), GREY, SMOOTH, { at: [0, 0.8, 0] }),
+    shape(tube(0.19, 0.19, 0.08, 20), DARK, SMOOTH, { at: [0, 0.4, 0.33], turn: [Math.PI / 2, 0, 0] }), shape(box(0.36, 0.05, 0.04), DARK, SMOOTH, { at: [0, 0.12, 0.33] }),
+  ], surface));
+  const eye = new THREE.Mesh(ball(0.15, 16), new THREE.MeshStandardMaterial({ color: '#27313d', roughness: 0.15, emissive: '#a9cdff', emissiveIntensity: 1.6 }));
+  eye.position.set(0, 0.4, 0.33);
+  eye.scale.z = 0.5;
+  head.add(eye);
+  head.position.y = 0.7;
+  root.add(head);
+  return { root, update(time) {
+    const t = time / 4, turn = Math.min(1, (t % 1) * 3), at = [-0.5, 0.35, 0, -0.2], k = Math.floor(t) % 4;
+    head.rotation.y = at[k] + (at[(k + 1) % 4] - at[k]) * turn * turn * (3 - 2 * turn);
+  } };
+}
 /** Everything at once: the crate comes down over the boar, and before all of them somebody has lit a keg. */
 function chaos(): Omen {
   const root = new THREE.Group(), below = boar(), above = crate(), keg = new THREE.Mesh(makeProp('powderkeg'), stuff), fuse = new THREE.Object3D();
@@ -88,4 +135,4 @@ function chaos(): Omen {
     if (at) keg.position.copy(at).setY(at.y + 0.45 * keg.scale.y);
   } };
 }
-export const OMENS: Record<string, () => Omen> = { boar, crate, drums, slides, chaos };
+export const OMENS: Record<string, () => Omen> = { boar, crate, drums, slides, mill, bells, heads, chaos };

@@ -356,7 +356,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const upper = spot.gaps.some((g) => g.y0 > 3);
   for (const b of spot.blocks) {
     if (b === slab) continue;
-    if (isWall(b)) boards(c, b, paint);
+    if (isWall(b)) spot.kind === 'Mill' ? plaster(c, b, '#b8a888') : boards(c, b, paint);
     else if (upper && Math.abs(b.hy - 0.12) < 0.001 && b.y > 3) loftFloor(c, b, b.z > slab.hz);
     else if (upper && b.hx < 0.3 && Math.abs(b.hz - 1.02) < 0.01) {
       // A step: boards down to the ground under a worn tread.
@@ -451,6 +451,35 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
     const x = c.rand(-w, w * 0.4);
     c.moss([x, -0.02, -d * s - s * 0.35], [x + c.rand(0.6, 1.6), -0.02, -d * s - s * 0.35], 0.12);
   }
+}
+
+/** The hall where the moon is caught (render/moonheads.ts): fitted stone, a floor of slabs, a roof in steps. Older than anything else here. */
+function stoneHall(c: Clay, spot: Spot, slab: Block): void {
+  const top = slab.y + slab.hy;
+  c.stones([slab.x, slab.y - 0.08, slab.z], [slab.hx * 2, slab.hy * 2 - 0.1, slab.hz * 2], { color: '#5f574f', size: 1.1, rows: 2 });
+  const [nx, nz] = [6, 5];
+  c.part(1, () => { for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) c.box([((i + 0.5) / nx - 0.5) * slab.hx * 2, top - 0.055 + c.rand(-0.006, 0.004), ((k + 0.5) / nz - 0.5) * slab.hz * 2], [slab.hx * 2 / nx - 0.03, 0.1, slab.hz * 2 / nz - 0.03], { color: c.pick(['#6d655b', '#746b60', '#665e57']), pattern: STONE, bevel: 0.03, rough: 0.006 }); });
+  for (const b of spot.blocks) {
+    if (b === slab) continue;
+    const s: P3 = [b.hx * 2, b.hy * 2, b.hz * 2];
+    if (isWall(b)) c.stones([b.x, b.y, b.z], s, { color: ROCK, size: 0.85, rough: 0.02, gap: 0.012 });
+    else if (b.hx > 1.4 && b.hz > 1) {
+      // The ceiling is one plain slab from below, and the steps above are cut stones.
+      const first = b.y - b.hy < 3.35;
+      c.box([b.x, b.y, b.z], [s[0] - 0.5, s[1] - 0.01, s[2] - 0.5], { color: '#59514a', pattern: STONE, bevel: 0.04 });
+      for (const k of [-1, 1]) {
+        c.stones([b.x, b.y, b.z + k * (b.hz - 0.2)], [s[0], s[1], 0.42], { color: ROCK, size: 1.05, rows: 1 });
+        c.stones([b.x + k * (b.hx - 0.2), b.y, b.z], [s[2] - 0.8, s[1], 0.42], { turn: Math.PI / 2, color: ROCK, size: 1.05, rows: 1 });
+        c.moss([b.x - b.hx * c.rand(0.2, 0.9), b.y + b.hy, b.z + k * b.hz], [b.x + b.hx * c.rand(0, 0.8), b.y + b.hy, b.z + k * b.hz], 0.14, first ? 0.8 : 0.35);
+      }
+    } else c.pier([b.x, b.y, b.z], s, { turn: b.turn, color: '#80766a' });
+  }
+  for (const g of spot.gaps) facing(c, g, slab, () => {
+    if (g.y0 >= 0.1) return;
+    // Two posts and a stone across them.
+    for (const s of [-1, 1]) c.box([s * (g.width / 2 + 0.09), g.y1 / 2, 0], [0.24, g.y1, 0.44], { color: '#8a7f70', pattern: STONE, bevel: 0.05, rough: 0.012 });
+    c.box([0, g.y1 + 0.13, 0.02], [g.width + 0.75, 0.32, 0.5], { color: '#8a7f70', pattern: STONE, bevel: 0.07, rough: 0.015 });
+  });
 }
 
 /** Nets, floats and oars on the walls of a fishing hut. */
@@ -1433,6 +1462,7 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
       if (!slab) spot.kind === 'Ruins' ? ruins(c, spot) : spot.kind === 'Beach Club' ? beachClub(c, spot, top) : bits(c, spot);
       else if (spot.kind === 'Old Hotel') yield* hotel(c, spot, slab);
       else if (spot.kind === 'Hospital') yield* hospital(c, spot, slab);
+      else if (spot.kind === 'Moon hall') stoneHall(c, spot, slab);
       else hut(c, spot, slab, top);
     });
     c.shade = () => 1;

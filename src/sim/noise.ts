@@ -9,7 +9,7 @@ import { absent, anger } from './prowl';
 export const LOUD: Partial<Record<SoundName, number>> = {
   burner: 45, rip: 30, lift: 60, radio: 45,
   splash: 24, thud: 16, punch: 18, throw: 14, eat: 12, revive: 20, engine: 45, hide: 8, rustle: 8, pickup: 8, bounce: 20, rattle: 32, cough: 12, honk: 40, snap: 40, clang: 45, pull: 25,
-  drum: 9, latch: 9, newslide: 12, gate: 45, gatefall: 45, wreck: 50, tug: 7, bars: 45, crack: 30, beep: 45, creak: 20, shake: 22, shove: 50, launch: 50, roar: 60, burst: 55, whip: 40,
+  drum: 9, chime: 14, bell: 45, latch: 9, newslide: 12, gate: 45, gatefall: 45, wreck: 50, tug: 7, bars: 45, crack: 30, beep: 45, creak: 20, shake: 22, shove: 50, launch: 50, roar: 60, burst: 55, whip: 40,
 };
 /** How far somebody's feet and breath are heard by a killer who stands still. Whoever stays quiet, low or hidden is only heard close by. */
 export function carries(w: World, q: Player): number {

@@ -77,6 +77,10 @@ const FLAT = {
   horn: '<path d="M5 20h9l17-11v30L14 28H5z" fill="currentColor" stroke-width="3"/><path d="M37 16c4 5 4 11 0 16M42 11c6 8 6 18 0 26" stroke-width="3.600"/>',
   turn: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
   wind: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',
+  // A bell, and a note. And two feet on a plate.
+  ring: '<path d="M8 37h32c-5-4-5-9-5-15 0-8-4-13-11-13s-11 5-11 13c0 6 0 11-5 15z" fill="currentColor" stroke-width="2.400"/><path d="M24 4v5" stroke-width="5"/><circle cx="24" cy="41.500" r="4" fill="currentColor" stroke="none"/>',
+  play: '<path d="M18 36V10l20-5v26" stroke-width="4.600"/><path d="M18 16l20-5" stroke-width="5"/><ellipse cx="13" cy="37" rx="6.500" ry="5" fill="currentColor" stroke="none"/><ellipse cx="33" cy="32" rx="6.500" ry="5" fill="currentColor" stroke="none"/>',
+  weight: '<path d="M6 42h36" stroke-width="5"/><path d="M12 33h24" stroke-width="7"/><path d="M24 4v16M16 13l8 8 8-8" stroke-width="5"/>',
   push: '<path d="M10 36h28" stroke-width="5"/><path d="M24 8v17M16 18l8 8 8-8" stroke-width="5"/>',
   smudge: '<path d="M10 11c9-6 13 5 22-1M8 22c10-6 15 6 28 0M13 33c8-5 12 4 20 0" stroke-width="6.500"/><path d="M36 22v13M20 33v9" stroke-width="4"/>',
   pull: '<path d="M8 9h32M12 9c-1 10 1 17 0 25 8-5 14 4 24-1-1-8 1-15 0-24" /><path d="M24 17v17M17.500 28L24 35l6.500-7" stroke-width="4.400"/>',

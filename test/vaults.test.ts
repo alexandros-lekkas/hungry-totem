@@ -255,22 +255,23 @@ describe('the house with the cage', () => {
     expect(lockOf(map)).toBe('wheels');
     const count = new Map<string, number>();
     let before: number | undefined;
-    for (let k = 0; k < 200; k++) {
+    for (let k = 0; k < 500; k++) {
       const [kind, now] = [lockOf(map)!, planOf(map)];
       const same = last.get(kind);
       // Never the same puzzle in the same building, nor the same part, twice running. And each differs from the last of its own kind.
       if (before !== undefined) expect([lockOf(before), houseOf(before)]).not.toEqual([kind, houseOf(map)]);
       if (before !== undefined) expect(planOf(before).part).not.toBe(now.part);
       if (kind === 'wheels') expect(now.under).not.toBe(same?.under);
-      expect(now.answer).not.toEqual(same?.answer);
+      // The plates have no answer.
+      if (kind !== 'plates') expect(now.answer).not.toEqual(same?.answer);
       for (const s of [`${kind} ${houseOf(map)}`, `part ${now.part}`, ...(kind === 'wheels' ? [`${now.under}/${now.swap}`] : [])]) count.set(s, (count.get(s) ?? 0) + 1);
       last.set(kind, now);
       before = map;
       begun({ map, vaults: [now as unknown as Vault] });
       map = nextIsland();
     }
-    // Three houses, three parts, six ways to hide it: all of them come, and none is rare.
-    expect(count.size).toBe(12);
+    // Six houses, three parts, six ways to hide it: all of them come, and none is rare.
+    expect(count.size).toBe(15);
     for (const [what, n] of count) expect(n, what).toBeGreaterThan(what.includes('/') ? 5 : 30);
     vi.unstubAllGlobals();
   });

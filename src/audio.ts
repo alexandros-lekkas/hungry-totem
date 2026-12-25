@@ -13,7 +13,8 @@ import { GESTURE } from './audio/foley';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
 import { BOAT, LOCKS, clamp, dist, type Vec2 } from './sim/island';
-import { worksAt, gateAt, inVain } from './sim/vaults';
+import { bellAt, worksAt, gateAt, inVain } from './sim/vaults';
+import { BELLS } from './sim/vaulthouse';
 import { PLAIN } from './render/quality';
 import { GunSound } from './audio/musket';
 import { KegSound } from './audio/powder';
@@ -624,6 +625,12 @@ export class Sound {
         mix.play('bars', { at, gain: 0.5, rate: 0.6 });
         mix.play('drum', { at: worksAt(LOCKS[i]), gain: 1.4, wait: 0.13 });
         break;
+      }
+      case 'chime': case 'bell': {
+        // Each bell has its own note, the big one the lowest: the box and the bell agree.
+        const l = LOCKS.find((o) => o.kind === 'bells' && dist(o, e) < 9);
+        const far = l ? BELLS.map((_, k) => dist(bellAt(l, k), e)) : [0];
+        mix.play(name, { at, rate: [1, 1.125, 1.335, 1.5][far.indexOf(Math.min(...far))] }); break;
       }
       case 'clang':
         // Blow after blow the lock gives a little: higher each time, every other one lighter, and the chain begins to move.

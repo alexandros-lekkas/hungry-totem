@@ -19,7 +19,7 @@ import { HANGS, HANGS_KILLER, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { rising, ropeFor, spent } from './cargo';
 import { AFTER, burns, tableFor, tooHot } from './observatory';
-import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
+import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, headAt, bellAt, boardsAt, chimeAt, plateAt, projectorAt, touchFor } from './vaults';
 import { twistOf } from './twists';
 import { crateFor } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
@@ -155,6 +155,9 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       const l = LOCKS[touch.vault];
       if (touch.do === 'push') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.place }, at: { ...plateAt(l, touch.place), y: l.y + (maskedOf(MAP) ? 1.86 : 1.5) }, does: 'push', text: 'Push' };
       if (touch.do === 'wind') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + 6 }, at: { ...projectorAt(l), y: l.y + 0.8 }, does: 'wind', hold: true, share: Math.max(0, Math.min(1, ((world.vaults![touch.vault].lit ?? 0) - world.time) / WOUND)), text: 'Hold to crank' };
+      if (touch.do === 'ring') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.bell }, at: bellAt(l, touch.bell), does: 'ring', text: 'Ring' };
+      if (touch.do === 'face') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + touch.head }, at: { ...headAt(l, touch.head), y: l.y + 2.15 }, does: 'turn', text: 'Turn' };
+      if (touch.do === 'play') return { key: 'E', on: { kind: 'vault', id: touch.vault * 10 + 6 }, at: { ...chimeAt(l), y: l.y + 2.1 }, does: 'play', text: 'Listen' };
       const on = { kind: 'vault', id: touch.vault * 10 + (touch.do === 'turn' ? touch.drum : touch.do === 'pull' ? 3 + touch.cover : 6) } as const;
       if (touch.do === 'turn') return { key: 'E', on, at: { ...drumAt(l, touch.drum), y: l.y + 1.72 }, does: 'turn', text: 'Turn' };
       if (touch.do === 'pull') return { key: 'E', on, at: coverAt(l, touch.cover), does: 'pull', lesson: 'cover', text: 'Pull it off' };

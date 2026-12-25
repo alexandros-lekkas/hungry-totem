@@ -6,12 +6,14 @@
 import * as THREE from 'three';
 import { ON_GROUND, type Player, type World } from '../sim/game';
 import { LOCKS, MAP, hardOf } from '../sim/island';
-import { BOARDS, CAGE, COVERS, DIVIDE, DRUM, DRUMS, GATE, HOUSE, PANE, PICTURE, SHELF, fromHouse, inCage, inHouse, toHouse, type Frame, type Lock } from '../sim/vaulthouse';
-import { DROP, RISE, SIGNS, atWorks, coverAt, coverOf, fits, inVain, out, touchFor, worksAt, type Vault } from '../sim/vaults';
+import { BELL_Y, BOARDS, CAGE, CHIME, COVERS, DIVIDE, DRUM, DRUMS, GATE, HOUSE, PANE, PICTURE, SHELF, fromHouse, inCage, inHouse, toHouse, type Frame, type Lock } from '../sim/vaulthouse';
+import { DROP, RISE, SIGNS, atWorks, coverAt, coverOf, fits, inVain, light, out, touchFor, worksAt, type Vault } from '../sim/vaults';
 import { Arcs } from './arcs';
 import type { Regard } from './camera';
 import { Clay } from './clay';
 import { crankView } from './crankview';
+import { Belfry, Mill } from './millbells';
+import { MoonHeads } from './moonheads';
 import { CANVAS, IRON, PLANKS, PLASTER, STONE } from './patterns';
 import { Slides, milky, postHorn, shaking } from './slides';
 import type { Glow } from './post';
@@ -261,6 +263,9 @@ class Cage {
   private gears: THREE.Mesh[] = [];
   private covers: THREE.Object3D[] = [];
   private slides?: Slides;
+  private mill?: Mill;
+  belfry?: Belfry;
+  heads?: MoonHeads;
   private paint?: { mesh: THREE.Mesh; look: THREE.MeshStandardMaterial; pen: Pen; map: THREE.CanvasTexture };
   private hint?: THREE.Mesh;
   private peek?: THREE.Mesh;
@@ -273,6 +278,8 @@ class Cage {
   private under = -1;
   private was = '';
   private far = 0;
+  /** Seen from further off than the rest: the sails of the mill. */
+  private outside?: THREE.Group;
   private ties: THREE.Mesh[] = [];
   private slid = [0, 0, 0];
   private trail?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -310,7 +317,26 @@ class Cage {
       }
     }
     if (l.kind === 'wheels') this.wheels(l, v);
-    else {
+    else if (l.kind === 'plates') {
+      this.mill = new Mill(l.dressed);
+      this.stand(l.works).add(this.mill.inside);
+      this.outside = this.stand(l);
+      this.outside.add(this.mill.sails);
+      this.things[7] = this.things[8] = this.gate;
+      this.ties[2].visible = false;
+    } else if (l.kind === 'heads') {
+      this.heads = new MoonHeads(v);
+      this.stand(l.works).add(this.heads.inside);
+      this.outside = this.stand(l);
+      this.outside.add(this.heads.above);
+      this.things = [...this.heads.things];
+      this.things[7] = this.things[8] = this.gate;
+    } else if (l.kind === 'bells') {
+      this.belfry = new Belfry();
+      this.stand(l.works).add(this.belfry.inside);
+      this.things = [...this.belfry.things];
+      this.things[7] = this.things[8] = this.gate;
+    } else {
       this.slides = new Slides();
       this.stand(l.works).add(this.slides.map);
       if (l.dressed) this.stand(l).add(this.slides.glass);
@@ -575,8 +601,12 @@ class Cage {
   update(v: Vault, l: Lock, world: World, camera: THREE.Camera, dt: number, time: number, hand: number): void {
     const { root, gate } = this;
     this.far = Math.hypot(camera.position.x - l.x, camera.position.z - l.z);
-    root.visible = this.far < 48;
-    if (!root.visible) return;
+    const near = this.far < 48;
+    root.visible = near || (!!this.outside && this.far < 120);
+    if (this.outside) for (const o of root.children) o.visible = near || o === this.outside;
+    this.mill?.update(v, dt, time, near);
+    this.heads?.update(v, dt, time, near, hand);
+    if (!near) return;
     const now = world.time;
     if (this.pane) this.pane.emissiveIntensity = 0.5 * (this.lamp = 0.92 + 0.08 * Math.sin(time * 7.3) * Math.sin(time * 3.1));
     // Up with a heave and a click at every tooth, down like a stone.
@@ -598,12 +628,12 @@ class Cage {
     } else {
       // Up there it folds together, or its top would come out of the roof.
       gate.scale.y = 1 - 0.25 * up;
-      gate.position.set(GATE.x + Math.sin(time * 71) * 0.012 * jolt, up * 2.56 + (v.bent / 8) * 0.12 + Math.abs(Math.sin(time * 60)) * 0.02 * jolt, GATE.z - 0.004 * v.bent + Math.sin(time * 63) * 0.02 * jolt);
+      gate.position.set(GATE.x + Math.sin(time * 71) * 0.012 * jolt, Math.max(up * 2.56, this.mill?.strain ?? 0) + (v.bent / 8) * 0.12 + Math.abs(Math.sin(time * 60)) * 0.02 * jolt, GATE.z - 0.004 * v.bent + Math.sin(time * 63) * 0.02 * jolt);
       gate.rotation.set(-0.006 * v.bent, 0, 0.004 * v.bent);
     }
     if (v.bent || this.bow) this.bend(this.bow + (v.bent / 8 - this.bow) * (1 - Math.exp(-22 * dt)));
     this.ties.forEach((o, k) => {
-      const back = v.open || v.broken || (v.got !== undefined ? k < v.got : v.helps && fits(v, k)) ? 1 : 0;
+      const back = v.open || v.broken || (v.down ? !!v.down[k] : l.kind === 'heads' ? k < light(v).length - 2 : v.got !== undefined ? k < v.got : v.helps && fits(v, k)) ? 1 : 0;
       this.slid[k] += (back - this.slid[k]) * (1 - Math.exp(-9 * dt));
       const jerk = Math.max(0, 1 - answer * 3.5);
       o.position.set(-DRAWN * this.slid[k] - 0.02 * jerk * Math.abs(Math.sin(time * 40 + k)), 0.012 * jerk * Math.sin(time * 57 + k * 2), 0);
@@ -633,7 +663,8 @@ class Cage {
       this.stones[k].emissiveIntensity += (lit - this.stones[k].emissiveIntensity) * (1 - Math.exp(-5 * dt));
     });
     this.slides?.update(v, world, dt, time, hand, toHouse(l.works, camera.position));
-    if (!this.slides) COVERS.forEach((o, k) => {
+    this.belfry?.update(v, now, dt, time, hand);
+    if (l.kind === 'wheels') COVERS.forEach((o, k) => {
       const cover = this.covers[k];
       const gone = v.off[k] ? ease((now - v.off[k]) / 0.55) : 0;
       const end = this.ends[k];
@@ -878,7 +909,7 @@ export class VaultScene {
       // Before the map it stays, also between two plates and on one that is found already, until the lamp goes out.
       if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && (out(v, world.time) || shaking(v, world.time)) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
       if (touch?.do === 'wind') return crankView(l, p);
-      if (l.kind === 'slides') continue;
+      if (l.kind !== 'wheels') continue;
       const at = coverAt(l, v.under);
       if (v.off[v.under] && Math.hypot(p.x - at.x, p.z - at.z) < 2.6) return at;
     }
@@ -893,7 +924,7 @@ export class VaultScene {
     this.cages.forEach((cage, i) => {
       const [v, l] = [world.vaults?.[i], LOCKS[i]];
       if (!v || !l) return;
-      cage.update(v, l, world, camera, dt, time, touch?.vault !== i ? -1 : touch.do === 'turn' ? touch.drum : touch.do === 'push' ? touch.place : -1);
+      cage.update(v, l, world, camera, dt, time, touch?.vault !== i ? -1 : touch.do === 'turn' ? touch.drum : touch.do === 'push' ? touch.place : touch.do === 'ring' ? touch.bell : touch.do === 'face' ? touch.head : -1);
       if (cage.glow > 0.02) this.sparks.push({ ...fromHouse(l.lamp, PICTURE.x + 1, PICTURE.z), y: l.y + PICTURE.y, power: 5 * cage.glow });
       // Through the glass, into the front room.
       if (cage.glow > 0.02 && l.dressed) this.sparks.push({ ...fromHouse(l, DIVIDE.x + 0.75, PANE.z), y: l.y + PANE.y, power: 3 * cage.glow });
@@ -901,7 +932,16 @@ export class VaultScene {
       if (cage.lamp) this.sparks.push({ ...fromHouse(l, DIVIDE.x + (toHouse(l, camera.position).x > DIVIDE.x ? 0.75 : -0.75), PANE.z), y: l.y + PANE.y, power: 3 * cage.lamp });
       const on = v.open ? ease((world.time - v.since - 0.2) / 0.5) : 0;
       // And on the drums, as long as they are what counts.
-      if (cage.call > 0.02) this.sparks.push({ ...worksLight(l), power: 7 * cage.call });
+      if (cage.call > 0.02 && (l.kind === 'wheels' || l.kind === 'slides')) this.sparks.push({ ...worksLight(l), power: 7 * cage.call });
+      for (const b of cage.heads?.lights ?? []) if (b.on > 0.03) this.sparks.push({ ...fromHouse(l.works, b.x, b.z), y: l.y + b.y, power: 5 * b.on, color: b.color });
+      if (cage.belfry) {
+        for (const b of cage.belfry.lights) if (b.on > 0.03) {
+          const at = { ...fromHouse(l.works, b.x, b.z), y: l.y + BELL_Y };
+          this.sparks.push({ ...at, power: 9 * b.on, color: b.color });
+          this.glows.push({ ...at, color: b.color, tight: 1.5, power: 0.05 * b.on });
+        }
+        if (cage.belfry.call > 0.05) this.sparks.push({ ...fromHouse(l.works, CHIME.x + 0.45, CHIME.z), y: l.y + 1.35, power: 5 * cage.belfry.call });
+      }
       // Always a little, so that what lies there is seen from the door.
       this.sparks.push({ ...fromHouse(l.cage, SHELF.x, SHELF.z + 0.3), y: l.y + 2.3, power: 3 + 8 * on });
       // A battery is a dark box behind dark bars, so while it lies there it lights its cage itself.

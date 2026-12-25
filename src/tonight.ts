@@ -5,7 +5,7 @@ import { mapSign } from './map-icons';
 import type { World } from './sim/game';
 
 /** public/art/tonight-*.webp. Neither a killer nor anybody of the crew may be in one. */
-export const PHOTOS: readonly Night[] = ['balloon', 'boar', 'crate', 'drums', 'slides', 'chaos'];
+export const PHOTOS: readonly Night[] = ['balloon', 'boar', 'crate', 'drums', 'slides', 'mill', 'bells', 'heads', 'chaos'];
 export function photoOf(world: Pick<World, 'twist' | 'map' | 'lesson'>): Night | undefined {
   const night = nightOf(world);
   return !world.lesson && PHOTOS.includes(night) ? night : undefined;

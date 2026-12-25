@@ -10,9 +10,9 @@ import { TRICKS } from '../sim/twists/chaos';
 import type { BeastMode } from '../sim/twists/beast';
 import type { Horn } from '../sim/cargo';
 import type { Sky } from '../sim/observatory';
-import type { Vault } from '../sim/vaults';
+import { NOTES, type Vault } from '../sim/vaults';
 import { lockOf } from '../sim/island';
-import { COVERS, DRUMS, PLACES_ON_MAP } from '../sim/vaulthouse';
+import { BELLS, COVERS, DRUMS, HEADS, PLACES_ON_MAP, PLATES } from '../sim/vaulthouse';
 
 type Check = (v: any) => boolean;
 /** An island is some 500 m across, a match some 1800 s long. */
@@ -51,14 +51,19 @@ export function honestNight(world: Record<string, any>, players: number, items: 
   const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
-  const slides = lockOf(world.map) === 'slides';
-  const plate = below(PLACES_ON_MAP);
+  const kind = lockOf(world.map);
+  const [slides, bells, plates, heads] = [kind === 'slides', kind === 'bells', kind === 'plates', kind === 'heads'];
+  const bare = slides || bells || plates || heads;
+  const four = (each: Check) => list(each, HEADS.length, HEADS.length);
+  const steps = slides || bells;
+  const plate = below(bells ? BELLS.length : PLACES_ON_MAP);
   const never: Check = (v) => v === undefined;
   return list(has<Nest>({ x: place, y: place, z: place, item, kind: (k) => PART_KINDS.includes(k), went: maybe(num) }))(nests)
     && maybe(list(has<Vault>({
-      item, open: flag, since: num, broken: flag, drums: slides ? none : three, turned: slides ? none : three, answer: slides ? list(plate, 3, 3) : three, paint: slides ? none : three, wet: num, under: slides ? (v) => v === -1 : below(COVERS.length), swap: flag,
-      got: slides ? below(4) : never, lit: slides ? num : never, dead: slides ? num : never, push: slides ? (v) => Array.isArray(v) && v.length === 2 && plate(v[0]) && num(v[1]) : never,
-      off: slides ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
+      item, open: flag, since: num, broken: flag, drums: heads ? four(below(4)) : bare ? none : three, turned: heads ? four(num) : bare ? none : three, answer: plates ? none : heads ? (v) => list(below(HEADS.length), 2, 2)(v) && v[0] !== v[1] : bells ? list(plate, NOTES, NOTES) : slides ? list(plate, 3, 3) : three, paint: bare ? none : three, wet: num, under: bare ? (v) => v === -1 : below(COVERS.length), swap: flag,
+      down: plates ? list(below(3), PLATES.length, PLATES.length) : never,
+      got: steps ? below(bells ? NOTES + 1 : 4) : never, lit: steps ? num : never, dead: steps ? num : never, push: steps ? (v) => Array.isArray(v) && v.length === 2 && plate(v[0]) && num(v[1]) : never,
+      off: bare ? none : list(num, COVERS.length), helps: flag, bent: num, hit: num, boards: num,
     })))(vaults)
     && maybe(has<Sky>({ lit: num, dead: num }))(sky)
     && maybe(has<Horn>({ at: num, dead: num }))(horn)

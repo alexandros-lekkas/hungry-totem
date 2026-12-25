@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, other) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : other);
-/** --escape [slides]: with the locked house on them, wheels or slides (withLock in island.ts). */
-const locked = args.includes('--escape') ? (opt('escape') === 'slides' ? 2 : 1) * 2 ** 32 : 0;
+/** --escape [slides|plates|bells|heads]: with the locked house on them, wheels without a name (withLock in island.ts). */
+const locked = args.includes('--escape') ? ({ slides: 2, plates: 6, bells: 7, heads: 8 }[opt('escape')] ?? 1) * 2 ** 32 : 0;
 const dir = mkdtempSync(join(tmpdir(), 'islands-'));
 const bundle = (format, ...more) => {
   const out = join(dir, `${format}.${format === 'esm' ? 'mjs' : 'js'}`);

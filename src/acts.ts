@@ -13,8 +13,8 @@ export const ACTS = [
   'smash', 'held', 'alone', 'leave', 'hands', 'sea', 'plants', 'unseen',
 ] as const;
 export const WIDE = 8;
-/** The signs of the host's board, on a sheet of their own that only the room loads: public/art/house-1.webp. The three islands share one foot line and one scale. */
-export const HOUSE = ['dice', 'feather', 'bang', 'bot', 'moon', 'boar', 'crate', 'drums', 'slide', 'small', 'normal', 'large'] as const;
+/** The signs of the host's board, on a sheet of their own that only the room loads: public/art/house-2.webp. The three islands share one foot line and one scale. */
+export const HOUSE = ['dice', 'feather', 'bang', 'bot', 'moon', 'boar', 'crate', 'drums', 'slide', 'small', 'normal', 'large', 'mill', 'bell', 'head'] as const;
 export type HouseSign = (typeof HOUSE)[number];
 export const ACROSS = 4;
 /** The same thing under the name the game has for it. */

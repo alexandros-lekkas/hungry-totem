@@ -3,7 +3,7 @@
 body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #house .board { display: flex; flex-direction: column; gap: 14px; width: min(880px, 100%); padding: 52px 66px 54px; }
 #house .sheeted, .post .sheeted { flex: none; width: var(--icon); height: var(--icon); }
-.sheeted.house { background-image: url(/art/house-1.webp); background-size: 400% 300%; }
+.sheeted.house { background-image: url(/art/house-2.webp); background-size: 400% 400%; }
 #house h2 { margin: 0; font: 400 34px / 1.2 var(--ui-hand); color: var(--ui-paper); text-align: center; }
 
 .choice { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: var(--tall); padding: 12px 6px; border: 0; border-radius: 14px 11px 15px 10px; box-shadow: inset 0 2px 0 #f3d9a83d, inset 0 0 0 1px #f3d9a821, inset 0 -5px 0 #0b070573, 0 3px 5px #0007; background: #6b432a8c; color: var(--ui-paper); font: 400 27px / 1 var(--ui-hand); text-shadow: 0 1px 2px #0b0705, 0 0 4px #0b0705; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --icon: 100px; transition: translate 0.1s; }

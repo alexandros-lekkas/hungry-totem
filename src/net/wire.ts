@@ -15,7 +15,7 @@
  */
 import { ON_GROUND, type GameEvent, type Input, type Item, type KillerLook, type Player, type Role, type World } from '../sim/game';
 import { EMOTES } from '../sim/emotes';
-import { LOCKED, sizeFor } from '../sim/island';
+import { NUMBERS, sizeFor } from '../sim/island';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { cleanShow } from '../sim/show';
@@ -237,7 +237,7 @@ const keepIn = (row: Row, keys: string[], most: number) => {
 };
 
 /** Only islands there are: one a hundred times as large would stop the page that builds it. */
-export const isIsland = (map: unknown, size: unknown): boolean => Number.isInteger(map) && (map as number) >= 0 && (map as number) < 6 * LOCKED
+export const isIsland = (map: unknown, size: unknown): boolean => Number.isInteger(map) && (map as number) >= 0 && (map as number) < NUMBERS
   && (size === DUEL_SIZE || Array.from({ length: 12 }, (_, n) => sizeFor(n + 1)).includes(size as number));
 
 /** What a host says about a match, before anything is built from it. No list is much longer than an honest one. */

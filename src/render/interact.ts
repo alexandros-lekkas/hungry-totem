@@ -354,7 +354,7 @@ export class Interact {
     const l = LOCKS[b.vault];
     const until = this.time + 1.1;
     if (this.no.shown) this.noUntil = until;
-    else this.showNo({ at: { ...worksAt(l), y: l.y + 1.72 }, lacks: l.kind === 'slides' ? 'push' : 'turn' }, 'E');
+    else this.showNo({ at: { ...worksAt(l), y: l.y + 1.72 }, lacks: l.kind === 'slides' ? 'push' : l.kind === 'bells' ? 'play' : l.kind === 'plates' ? 'weight' : 'turn' }, 'E');
   }
 
   private refuse(world: World, p: Player, key: Key): void {

@@ -58,9 +58,48 @@ const SLIDES = {
   s_wrong: ['v.got = 1; v.dead = w.time + 60; v.push = [3, w.time];', [0.95, 0.5], [0.95, -1, 0.05]],
   s_open: ['v.got = 3; v.open = true; v.since = w.time;', [2, 1.8], [2.2, -1.5, 0.05]],
 };
-const slides = opt('kind') === 'slides';
-if (slides) for (const k of Object.keys(SCENES)) delete SCENES[k];
-Object.assign(SCENES, slides ? SLIDES : {});
+/** The mill, and the bell house. */
+const PLATES = {
+  m_photo: ['', [0.6, 3.1], [0.3, -1.4, 0.24]],
+  m_photo2: ['', [-0.4, 2.6], [0.2, -1.6, 0.3]],
+  m_outside: ['', [6, 13], [0, 0, -0.2]],
+  m_far: ['', [10, 30], [0, 0, -0.1]],
+  m_door: ['', [1.2, 3.1], [0.4, -2, 0.2]],
+  m_back: ['', [-2, -3], [1.2, 1.5, 0.2]],
+  m_one: ['v.down = [1, 0];', [-3.1, 1.75], [2.4, -1.4, 0.1]],
+  m_both: ['v.down = [2, 2]; v.open = true; v.since = w.time;', [0.2, 1.4], [2.6, -1.5, 0.05]],
+  m_turning: ['v.down = [2, 2]; v.open = true; v.since = w.time;', [6, 13], [0, 0, -0.2]],
+};
+const BELLS = {
+  b_photo: ['v.lit = w.time + 1.9 - .62 * 2 - .25; v.answer = [0, 1, 2, 3];', [2.4, 0.5], [-1.4, 0.1, 0.02]],
+  b_outside: ['', [5, 12], [0, 0, -0.08]],
+  b_far: ['', [-10, 24], [0, 0, -0.08]],
+  b_box: ['', [2.2, 0.1], [0.95, 0, 0.12]],
+  ...Object.fromEntries([0, 1, 2, 3].map((k) => [`b_note${k}`, [`v.lit = w.time + 1.9 - .62 * ${k + 1} - .25; v.answer = [0, 1, 2, 3];`, [2.3, 0.1], [-2, 0, 0.06]]])),
+  b_ring: ['v.answer = [2, 1, 0, 3]; v.got = 1; v.push = [2, w.time + 1.5];', [-2, 0.7], [-3.5, 1.35, 0.05]],
+  b_wrong: ['v.got = 0; v.dead = w.time + 1.6; v.push = [3, w.time + 1.6];', [2.3, 0.1], [-2, 0, 0.06]],
+  b_open: ['v.got = 4; v.open = true; v.since = w.time;', [1.2, 1.8], [2.8, -1.5, 0.05]],
+};
+/** The moon hall. Where the heads look is written for island 7. */
+const HALL = {
+  h_photo: ['v.drums = [0, 0, 2, 0];', [2.2, 2.9], [-1.4, -0.6, 0.02]],
+  h_photo2: ['v.drums = [1, 0, 2, 0];', [0.2, 2.9], [-0.9, -1.4, 0.02]],
+  h_outside: ['', [5, 12], [0, 0, -0.1]],
+  h_far: ['', [-12, 34], [0, 0, -0.15]],
+  h_door: ['', [1.2, 3.1], [-0.6, -1, 0.1]],
+  h_back: ['', [-2, -2.9], [0, 1.5, 0.1]],
+  h_eye: ['', [0.4, 1.2], [1.6, -1.4, 0.02]],
+  h_hand: ['', [-2.2, 0.8], [-3.3, 1.9, 0.02]],
+  h_face: ['', [-1.7, -2.3], [-3.4, -2.3, 0]],
+  h_helps: ['v.helps = true;', [1.2, 2.6], [-2.2, 0, 0.08]],
+  h_two: ['v.drums = [0, 0, 2, 0];', [1.2, 2.6], [-2.2, 0, 0.08]],
+  h_three: ['v.drums = [1, 0, 2, 0];', [1.2, 2.6], [-2.2, 0, 0.08]],
+  h_open: ['v.drums = [1, 1, 2, 2]; v.open = true; v.since = w.time;', [1.2, 2.6], [-0.6, -0.8, 0.08]],
+};
+const kind = opt('kind', 'wheels');
+const slides = kind === 'slides';
+if (kind !== 'wheels') for (const k of Object.keys(SCENES)) delete SCENES[k];
+Object.assign(SCENES, { slides: SLIDES, plates: PLATES, bells: BELLS, heads: HALL }[kind] ?? {});
 let dist = opt('dist');
 let temp;
 if (!dist) {
@@ -71,21 +110,23 @@ if (!dist) {
 const names = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
 const url = await serve(dist);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=vulkan', '--ignore-gpu-blocklist', '--mute-audio'] });
-const context = await browser.newContext({ viewport: { width: 1120, height: 630 } });
+const context = await browser.newContext({ ...(args.includes('--phone') ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : args.includes('--photo') ? { viewport: { width: 1000, height: 800 } } : { viewport: { width: 1120, height: 630 } }) });
 await context.addInitScript(() => localStorage.setItem('learned', '["move","run","map"]'));
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.stack?.slice(0, 600)));
 page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && console.log('console', m.text().slice(0, 600)));
 const files = [];
 try {
-  await page.goto(`${url}/?test&escape=${slides ? 'slides' : 'wheels'}&map=${opt('map', '7')}&seed=${opt('seed', '3')}`);
+  await page.goto(`${url}/?test&escape=${kind}&map=${opt('map', '7')}&seed=${opt('seed', '3')}`);
   await page.waitForFunction(() => window.game);
   await page.waitForTimeout(1000);
   await page.click('#practice');
   await page.click('[data-role=survivor]');
   await page.waitForFunction(() => window.game().session?.world.phase === 'play' && window.game().view.ready, null, { timeout: 120000 });
   await page.evaluate(helpers);
-  if (args.includes('--first')) await page.evaluate(() => { window.game().controls.first = true; });
+  // For the card TONIGHT: nothing of the screen, nobody in it.
+  if (args.includes('--photo')) await page.addStyleTag({ content: 'body > :not(#view) { visibility: hidden !important; }' });
+  if (args.includes('--first') || args.includes('--photo')) await page.evaluate(() => { window.game().controls.first = true; });
   await page.evaluate(() => {
     const g = window.game();
     g.session.bots.think = (p) => g.idleInput(p.aim);
@@ -96,7 +137,7 @@ try {
   });
   for (const name of names.length ? names : Object.keys(SCENES)) {
     const [more, at, to] = SCENES[name];
-    const info = await page.evaluate(([more, at, to]) => {
+    const info = await page.evaluate(([more, at, to, photo]) => {
       const g = window.game(), w = t.world(), l = g.locks[0], p = w.players[0];
       const v = Object.assign(w.vaults[0], structuredClone(window.first));
       p.paint = 0;
@@ -105,11 +146,11 @@ try {
       const a = put(...at), b = put(to[0], to[1]);
       t.put(p, a.x, a.z);
       if (Math.abs(at[0]) < 4.5 && Math.abs(at[1]) < 3.6) p.y = l.y + 0.05;
-      p.carry = -1; p.hp = 3;
+      p.carry = -1; p.hp = 3; if (photo) p.lantern = false;
       (0, eval)(`((w, v, p, l) => { ${more.replace('l.v.off', '')} })`)(w, v, p, l);
       t.aim(Math.atan2(b.x - a.x, b.z - a.z), to[2]);
       return JSON.stringify({ d: v.drums, a: v.answer, u: v.under });
-    }, [more, at, to]);
+    }, [more, at, to, args.includes('--photo')]);
     await page.waitForTimeout(1900);
     const file = join(out, `${name}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 92 });

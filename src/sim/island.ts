@@ -16,7 +16,7 @@ import { CARGO, type Rope } from './cargo';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
-import { GATE, HOUSE, HOUSES, LANES, boathouse, fromHouse, postOffice, toHouse, type House, type Lock, type LockKind } from './vaulthouse';
+import { GATE, HOUSE, HOUSES, LANES, bellHouse, boathouse, fromHouse, mill, moonHall, postOffice, toHouse, type House, type Lock, type LockKind } from './vaulthouse';
 import { hangBoards } from './trees';
 import { coastSpot, inlandOf, makeCoast, makeHeights, makeRiver, measureRiver, type Terrain } from './terrain';
 
@@ -1183,16 +1183,20 @@ function* markBlocked(): Steps {
 /**
  * An island number of 2^32 and up is the same island, but with a locked house on it (vaults.ts). So whoever knows the island
  * knows about the lock, and islands without one stay exactly as they are. From 2 x 2^32 up it is the other kind of house,
- * and from 3 x 2^32 up the same two again, for whoever has met them before. From 5 to 6 x 2^32 it is the second kind with masks (masks.ts).
+ * and from 3 x 2^32 up the same two again, for whoever has met them before. From 5 x 2^32 it is the second kind with masks (masks.ts).
+ * Then the plates, the bells and the heads, which have no harder one.
  */
 export const LOCKED = 2 ** 32;
-export const withLock = (map: number, kind: LockKind = 'wheels', hard = false): number => (map % LOCKED) + ((kind === 'slides' ? 2 : 1) + (hard ? 2 : 0)) * LOCKED;
+const HOUSED: (LockKind | undefined)[] = [undefined, 'wheels', 'slides', 'wheels', 'slides', 'slides', 'plates', 'bells', 'heads'];
+/** No island has a number as high as this. */
+export const NUMBERS = HOUSED.length * LOCKED;
+export const withLock = (map: number, kind: LockKind = 'wheels', hard = false): number => (map % LOCKED) + (HOUSED.indexOf(kind) + (hard && (kind === 'wheels' || kind === 'slides') ? 2 : 0)) * LOCKED;
 export const withMasks = (map: number): number => (map % LOCKED) + 5 * LOCKED;
 /** The projector shows a mask, and masks hang in front, instead of the places of the world. */
 export const maskedOf = (map: number): boolean => Math.floor(map / LOCKED) === 5;
-export const lockOf = (map: number): LockKind | undefined => (map < LOCKED ? undefined : Math.floor(map / LOCKED) % 2 && !maskedOf(map) ? 'wheels' : 'slides');
+export const lockOf = (map: number): LockKind | undefined => HOUSED[Math.floor(map / LOCKED)];
 /** Its clue is drawn harder to read. Nothing else differs. */
-export const hardOf = (map: number): boolean => map >= 3 * LOCKED && !maskedOf(map);
+export const hardOf = (map: number): boolean => map >= 3 * LOCKED && map < 5 * LOCKED;
 /** The building it stands in, by the island's own luck. */
 export function houseOf(map: number): House | undefined {
   const kind = lockOf(map);
@@ -1257,7 +1261,7 @@ function* making(map: number, size: number): Steps {
   const house = houseOf(map);
   const locked = house ? lockedSpot(makeRng(map + 91007), house) : -1;
   if (locked >= 0) {
-    const [kind, build] = house === 'post office' ? ['Post office', (s: Site) => postOffice(s, lockOf(map))] as const : ['Boathouse', boathouse] as const;
+    const [kind, build] = house === 'post office' ? ['Post office', (s: Site) => postOffice(s, lockOf(map))] as const : house === 'mill' ? ['Mill', mill] as const : house === 'bell house' ? ['Bell house', bellHouse] as const : house === 'moon hall' ? ['Moon hall', moonHall] as const : ['Boathouse', boathouse] as const;
     nooks[locked] = { kind, r: HOUSE.r, build };
     Object.assign(SPARE[locked], { kind, r: HOUSE.r });
   }

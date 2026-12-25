@@ -2,14 +2,14 @@
  * The houses with a cage in them (docs/hill-climb/escape.md), built like the small places of nooks.ts.
  * All points are measured in the house: x along the front, z towards the front door, from the middle of the floor.
  */
-import { cos, hypot, sin } from './exact';
+import { atan2, cos, hypot, sin } from './exact';
 import { LOCKS, SOLIDS, type Solid, type Vec2 } from './island';
-import { Site, WOOD, doorAt, windowAt } from './site';
+import { STONE, Site, WOOD, doorAt, windowAt } from './site';
 
-export type LockKind = 'wheels' | 'slides';
+export type LockKind = 'wheels' | 'slides' | 'plates' | 'bells' | 'heads';
 /** The buildings, and which puzzles can stand in each. The post office has a room at the back, so there the signs are not seen from the drums. */
-export type House = 'boathouse' | 'post office';
-export const HOUSES: Record<LockKind, readonly House[]> = { wheels: ['boathouse', 'post office'], slides: ['post office'] };
+export type House = 'boathouse' | 'post office' | 'mill' | 'bell house' | 'moon hall';
+export const HOUSES: Record<LockKind, readonly House[]> = { wheels: ['boathouse', 'post office'], slides: ['post office'], plates: ['mill'], bells: ['bell house'], heads: ['moon hall'] };
 /** Where something stands, how high its floor is, and which way it is turned. */
 export interface Frame extends Vec2 {
   y: number;
@@ -71,6 +71,28 @@ export const PROJECTOR = { x: -3.1, z: -1.2, y: 1.12 };
 export const PICTURE = { x: -4.33, z: -1.2, y: 1.72, w: 1.9, h: 1.35 };
 
 /**
+ * The mill: two stone plates in the floor, too far apart for one person. Whatever is heavy keeps one down: somebody, or a crate.
+ * While both are down the gate is up.
+ */
+export const PLATES = [{ x: -3.1, z: 1.75 }, { x: -0.4, z: -2.15 }] as const;
+export const PLATE = { half: 0.62, up: 0.07 };
+/** The bell house: four bells, big to small, round a music box that plays what they want to hear. Each looks at the box. */
+export const BELLS = [{ x: -1.3, z: -2.7 }, { x: -3.5, z: -1.35 }, { x: -3.5, z: 1.35 }, { x: -1.3, z: 2.7 }].map((b) => ({ ...b, turn: atan2(0.6 - b.x, 0.3 - b.z) }));
+export const BELL_Y = 1.62;
+export const CHIME = { x: 0.6, z: 0.3, y: 1.02 };
+/** Where one stands to set it off: well clear of the bars. */
+export const LISTEN = { x: 1.85, z: 0.45 };
+
+/**
+ * The moon hall: light falls through the roof on one of four stone heads, and each passes it on to where it looks. One of them stands so
+ * that the glass eye beside the gate sees it. All stand clear of each other's lines.
+ */
+export const HEADS = [{ x: -3.4, z: -2.3 }, { x: -3.3, z: 1.9 }, { x: -0.6, z: 2.3 }, { x: -1, z: -0.4 }] as const;
+export const EYE = { x: 1.45, z: -1.3 };
+/** How high the light goes from head to head. */
+export const GAZE = 1.56;
+
+/**
  * For the camera: the free room inside the house and inside the cage, in the house's own metres, y from its floor (toHouse, fromHouse).
  * Between the two stand bars. `spot` is what they are built round, and hangs or stands in the way: lamp, lock, winch.
  */
@@ -130,6 +152,9 @@ function move(from: Pose, to?: Pose): Pose {
 const ASIDE: Record<LockKind, Vec2[]> = {
   wheels: [{ x: -3.75, z: -2.45 }, { x: 4, z: 1.7 }, { x: -2, z: -5.4 }],
   slides: [{ x: 4, z: 1.7 }, { x: -3.6, z: 0.9 }, { x: -2, z: -5.4 }],
+  plates: [{ x: 0.6, z: 1.6 }, { x: -3.6, z: -1.6 }, { x: -2, z: -5.4 }],
+  heads: [{ x: 4, z: 1.7 }, { x: 2.3, z: 1.9 }, { x: -2, z: -5.4 }],
+  bells: [{ x: 3.6, z: 1.7 }, { x: 2.2, z: 2.9 }, { x: 0.6, z: 5.6 }],
 };
 /**
  * Puts a puzzle into any building: bars, solids and rules, all but the walls. Without a pose a piece stands where it does in the
@@ -146,7 +171,19 @@ export function fitLock(s: Site, kind: LockKind, at: Layout = {}): Lock {
     kind, ...put({ x: 0, z: 0, turn: 0 }), w, d, dressed: !at.cage, house: at.house, r: Math.max(9, hypot(w, d) / 2 + 1),
     aside: at.aside ?? ASIDE[kind], porch: at.porch ?? { x: 3.3, z: 5 },
     cage: put(move({ ...GATE, turn: 0 }, at.cage), () => cage(s, h)),
-    works: put(move({ x: kind === 'slides' ? BOARD.x : DRUMS[1].x, z: BOARD.z, turn: 0 }, at.works), () => {
+    works: put(move(kind === 'bells' ? { ...CHIME, turn: 0 } : kind === 'plates' || kind === 'heads' ? { x: 0, z: 0, turn: 0 } : { x: kind === 'slides' ? BOARD.x : DRUMS[1].x, z: BOARD.z, turn: 0 }, at.works), () => {
+      // Plates lie in the floor, and nobody bumps into a floor.
+      if (kind === 'plates') return;
+      if (kind === 'heads') {
+        for (const h of HEADS) s.solid(h.x, floor, h.z, 0.66, 1.95, 0.66);
+        s.solid(EYE.x, floor, EYE.z, 0.5, 1.85, 0.5);
+        return;
+      }
+      if (kind === 'bells') {
+        s.solid(CHIME.x, floor, CHIME.z, 0.62, 0.95, 0.62);
+        for (const b of BELLS) s.in(b.x, b.z, b.turn, () => s.solid(0, floor, -0.05, 1.15, 2.4, 0.4));
+        return;
+      }
       if (kind === 'slides') return s.solid(BOARD.x, floor, -1.1, 2.3, 2.2, 0.32);
       s.solid(0.95, floor, -1, 1.75, 0.85, 0.56);
       s.solid(0.95, floor + 0.85, -1, 1.5, 0.6, 0.4);
@@ -237,4 +274,70 @@ export function postOffice(s: Site, kind: LockKind = 'slides'): void {
   s.lamp(1.4, 2.55, 0.9);
   s.decor('mast', -5.9, -2.2, 0.55);
   fitLock(s, kind, { house: 'post office', ...(kind === 'wheels' && { covers: BEHIND }) });
+}
+
+const LOAM = '#a39a83';
+/** Plates: a mill. Its sails stand still until both plates are down. */
+export function mill(s: Site): void {
+  const { w, d, h, floor } = HOUSE;
+  s.room(0, 0, w, d, h, 0.7);
+  s.dressed(() => {
+    s.block(0, -1.2, 0, w + 0.5, 1.35, d + 0.5, STONE);
+    s.wall(0, d / 2, w, h, LOAM, false, [doorAt(1.2, 2.1, 2.7)]);
+    s.wall(0, -d / 2, w, h, LOAM, false, [doorAt(-2, 2, 2.7)]);
+    s.wall(-w / 2, 0, d, h, LOAM, true, [windowAt(-1.2, 1.2, 1.05, 2.2)]);
+    s.wall(w / 2, 0, d, h, LOAM, true, [{ at: BOARDS.z, width: BOARDS.w, from: 0, to: BOARDS.h + floor }, windowAt(1.75, 1.4, 1.05, 2.2)]);
+    for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) s.block(x, 0, z, 0.5, h + 0.1, 0.5, STONE);
+    for (const [at, k] of [[1.2, 1], [-2, -1]]) s.block(at, -0.6, k * (d / 2 + 0.7), 2.4, 0.45, 1, STONE);
+    s.block(0, h, 0, w + 0.3, 0.16, d + 0.3, WOOD);
+    s.roof(0, h + 0.14, 0, w + 1.1, d + 1.1, 3.6, '#6b4a35');
+  });
+  // The answer for whoever is alone: they stand where one sees them from the door, and between the plates.
+  s.loose('crate', 3.7, 2.75, 0.5);
+  s.loose('crate', 2.55, 2.8, 0.5);
+  // The millstones.
+  s.solid(1.4, floor, -2.95, 0.9, 0.8, 0.9);
+  s.decor('locker', -3.95, -2.95, 1, Math.PI * 0.25, floor);
+  s.lamp(-0.6, 2.55, 0.4);
+  fitLock(s, 'plates', { house: 'mill' });
+}
+
+/** Heads: a hall of stone without windows, so that the light in it is seen. The moon comes in by a hole in the roof. */
+export function moonHall(s: Site): void {
+  const { w, d, h, floor } = HOUSE;
+  s.room(0, 0, w, d, h, 0.85);
+  s.dressed(() => {
+    s.block(0, -1.2, 0, w + 0.7, 1.35, d + 0.7, STONE);
+    s.wall(0, d / 2, w, h, STONE, false, [doorAt(1.2, 2.1, 2.7)]);
+    s.wall(0, -d / 2, w, h, STONE, false, [doorAt(-2, 2, 2.7)]);
+    s.wall(-w / 2, 0, d, h, STONE, true);
+    s.wall(w / 2, 0, d, h, STONE, true, [{ at: BOARDS.z, width: BOARDS.w, from: 0, to: BOARDS.h + floor }]);
+    for (const x of [-w / 2, 0, w / 2]) for (const z of [-d / 2, d / 2]) if (x || z < 0) s.block(x, 0, z, 0.6, h + 0.5, 0.6, STONE);
+    for (const [at, k] of [[1.2, 1], [-2, -1]]) s.block(at, -0.6, k * (d / 2 + 0.7), 2.4, 0.45, 1, STONE);
+    s.block(0, h, 0, w + 0.5, 0.3, d + 0.5, STONE);
+    for (const [k, low] of [[1, 0.3], [0.68, 0.62], [0.36, 0.94]]) s.block(0, h + low, 0, w * k, 0.34, d * k, STONE);
+  });
+  s.decor('locker', 3.9, 2.95, 1, -Math.PI * 0.75, floor);
+  s.decor('torch', 3.2, d / 2 + 1.4);
+  s.decor('torch', -0.8, d / 2 + 1.4);
+  fitLock(s, 'heads', { house: 'moon hall' });
+}
+
+/** Bells: a roof on posts, open to all sides but for the corner with the cage. Whoever rings is heard, and seen. */
+export function bellHouse(s: Site): void {
+  const { w, d, h, floor } = HOUSE;
+  s.room(0, 0, w, d, h, 0.3);
+  s.dressed(() => {
+    s.block(0, -1.2, 0, w + 0.9, 1.35, d + 0.9, STONE);
+    // Round the cage only.
+    s.wall(3, -d / 2, 3, h, LOAM);
+    s.wall(w / 2, -1.9, 3.2, h, LOAM, true, [{ at: BOARDS.z + 1.9, width: BOARDS.w, from: 0, to: BOARDS.h + floor }]);
+    for (const [x, z] of [[-w / 2, -d / 2], [-w / 2, 0], [-w / 2, d / 2], [0.4, d / 2], [w / 2, d / 2], [w / 2, -0.3], [1.5, -d / 2], [w / 2, -d / 2]]) s.block(x, 0, z, 0.34, h + 0.1, 0.34, WOOD);
+    s.block(0, h, 0, w + 0.4, 0.2, d + 0.4, WOOD);
+    s.roof(0, h + 0.18, 0, w + 1.9, d + 1.9, 2.6, '#54605a');
+    s.roof(0, h + 2.3, 0, 2.6, 2.6, 1.5, '#54605a');
+  });
+  s.loose('crate', 3.7, 2.75, 0.5);
+  s.lamp(-0.6, 2.75, 0);
+  fitLock(s, 'bells', { house: 'bell house', w: w + 2, d: d + 2 });
 }

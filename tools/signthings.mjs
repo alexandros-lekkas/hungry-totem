@@ -8,7 +8,7 @@ import { build } from 'vite';
 import { serve } from './serve.mjs';
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
 const house = process.argv.includes('--house');
-const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `public/art/${house ? 'house-1' : 'acts-3'}.webp`;
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `public/art/${house ? 'house-2' : 'acts-3'}.webp`;
 const dist = mkdtempSync(join(tmpdir(), 'signthings-'));
 await build({ configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, minify: false, rolldownOptions: { input: 'tools/signthings.html' } } });
 const url = await serve(dist);

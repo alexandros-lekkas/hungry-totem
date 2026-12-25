@@ -1,6 +1,6 @@
 /** What the host of a room may change for its matches: who hears of it, what it does, and that nothing changes when nobody touches it. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nightOf } from '../src/deck';
+import { NIGHTS, card, nightOf } from '../src/deck';
 import { isIsland } from '../src/net/wire';
 import { CHAOS, cleanRules, islandFor, keepRules, keptRules, nightsToChoose, seatsFor, type Rules } from '../src/rules';
 import { MAX_PLAYERS } from '../src/sim/game';
@@ -119,7 +119,7 @@ describe('in a room', () => {
     for (const night of ['slides', undefined, 'drums', 'plain', undefined] as const) {
       const { world } = played(all, { night });
       if (night) expect(nightOf(world)).toBe(night);
-      if (lockOf(world.map)) expect(nightOf(world)).toBe(lockOf(world.map) === 'slides' ? 'slides' : 'drums');
+      if (lockOf(world.map)) expect(nightOf(world)).toBe(NIGHTS.find((n) => card(n).house === lockOf(world.map)));
       host.lobby.finish();
       run(all, 0.5);
     }

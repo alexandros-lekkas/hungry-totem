@@ -9,7 +9,7 @@ import { people } from './play';
 
 beforeAll(() => physicsReady);
 
-it.each(['wheels', 'slides'] as const)('a padlock at the house with the %s, open once the gate is', (kind) => {
+it.each(['wheels', 'slides', 'plates', 'bells', 'heads'] as const)('a padlock at the house with the %s, open once the gate is', (kind) => {
   const { world } = new Game(people(5), 3, withLock(3, kind));
   world.phase = 'reveal';
   expect(lockSigns(world)).toEqual([]);

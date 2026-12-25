@@ -2,15 +2,17 @@
  * Parts behind a lock that wants thinking (docs/hill-climb/escape.md). A cage holds the part, in plain sight. Three stone drums
  * beside it show a sign each; the right ones are painted somewhere in the same house, under something. In the other kind of house
  * a projector in the back room shows three places, one after the other, as long as somebody cranks it, and they are pushed on a map
- * in the front room: one sees, the other acts.
+ * in the front room: one sees, the other acts. In the mill two plates in the floor want weight, and in the bell house four bells
+ * want to be rung as the music box plays it.
  *
  * `world.vaults` is everything anybody may know, sent as text whenever something in it changes: times instead of movement.
  * Whoever does something here is seen doing it. Nothing here asks for a role, and nothing says who it was.
  */
 import { JAM, LOCK, ON_GROUND, PART_KINDS, type Game, type Item, type Player, type World } from './game';
 import { BLOCKED, EDGE, GRID, LOCKS, dist, lockOf, makeRng, type Solid, type Vec2 } from './island';
+import { atan2 } from './exact';
 import { angleBetween, type Mover } from './move';
-import { BOARD, BOARDS, CAGE, COVERS, DRUMS, GATE, PLACES_ON_MAP, PROJECTOR, SHELF, plateX, boxIn, fromHouse, inCage, inHouse, toHouse, type Lock, type LockKind } from './vaulthouse';
+import { EYE, GAZE, HEADS, BELLS, BELL_Y, BOARD, BOARDS, CAGE, CHIME, COVERS, DRUMS, GATE, PLATE, PLATES, PLACES_ON_MAP, PROJECTOR, SHELF, plateX, boxIn, fromHouse, inCage, inHouse, toHouse, type Lock, type LockKind } from './vaulthouse';
 
 export interface Vault {
   /** The part in the cage. */
@@ -39,7 +41,9 @@ export interface Vault {
   hit: number;
   /** Blows the boards of the way out still take. */
   boards: number;
-  /** Slides only: how many places are found, until when the lamp burns, until when the crank slips after a wrong place, and the last plate pushed. */
+  /** Plates only: what lies on each. 0 nothing, 1 enough, 2 it has caught and stays down. */
+  down?: number[];
+  /** Slides and bells: how many places (or notes) are found, until when the lamp burns, until when the crank slips after a wrong place, and the last plate pushed. With bells: when the box was set off, when a bell was wrong, and the last one rung. */
   got?: number;
   lit?: number;
   dead?: number;
@@ -72,6 +76,58 @@ export const STAIN = 45;
 export const WOUND = 16;
 export const WIND_UP = 2.4;
 export const DEAD = 2;
+/** The music box: so long from note to note, and before the first. */
+export const BEAT = 0.62;
+export const NOTES = 4;
+/** Which note it plays now, from 0, or -1. */
+export const noteNow = (v: Vault, now: number): number => {
+  const n = v.lit ? Math.floor((now - v.lit) / BEAT) - 1 : -1;
+  return n >= 0 && n < v.answer.length ? n : -1;
+};
+/**
+ * The stone heads. `drums` says where each looks, as a place in its own row of `looks`, and `answer` which one the moon falls on and which
+ * one the eye by the gate sees. What the light does follows from that: nobody has to be told whether it is right.
+ */
+export const TO_EYE = 4;
+/** Bare wall, on either side. */
+const WALLS = [{ x: -4.3, z: -0.2 }, { x: 1.4, z: 3.3 }, { x: -2.2, z: 3.3 }, { x: 4.3, z: 0.6 }, { x: -0.4, z: -3.3 }];
+export const lookPoint = (to: number): Vec2 => (to < TO_EYE ? HEADS[to] : to === TO_EYE ? EYE : WALLS[to - TO_EYE - 1]);
+/** What one head can look at, in the order in which it turns: other heads, a wall, and the eye if that one sees it. The moon's own head never sees the last one. */
+export function looks([moon, last]: readonly number[], k: number): number[] {
+  const to = HEADS.map((_, i) => i).filter((i) => i !== k && !(k === moon && i === last) && !(k === last && i === moon));
+  if (k === last) to.push(TO_EYE);
+  const angle = (i: number) => atan2(lookPoint(i).x - HEADS[k].x, lookPoint(i).z - HEADS[k].z);
+  const apart = (a: number, b: number) => Math.abs(angleBetween(angle(a), angle(b)));
+  // The bare walls that lie furthest from everything else it looks at.
+  while (to.length < 4) to.push(WALLS.map((_, i) => TO_EYE + 1 + i).filter((i) => !to.includes(i)).sort((a, b) => Math.min(...to.map((t) => apart(b, t))) - Math.min(...to.map((t) => apart(a, t))) || a - b)[0]);
+  return to.sort((a, b) => angle(b) - angle(a));
+}
+/** Where the light goes: from the moon's head to what it looks at, and on, until it falls on a wall, on a head that has it already, or into the eye. */
+export function light(v: Pick<Vault, 'drums' | 'answer'>): number[] {
+  const way = [v.answer[0]];
+  for (;;) {
+    const k = way[way.length - 1];
+    const to = looks(v.answer, k)[v.drums[k]];
+    if (way.includes(to)) return way;
+    way.push(to);
+    if (to >= TO_EYE) return way;
+  }
+}
+export const seesMoon = (v: Pick<Vault, 'drums' | 'answer'>): boolean => light(v).at(-1) === TO_EYE;
+/** The head that has the light and passes it nowhere useful, and where it had better look. */
+export function stray(v: Pick<Vault, 'drums' | 'answer'>): { head: number; to: number } | undefined {
+  const [moon, last] = v.answer;
+  const has = light(v).filter((k) => k < TO_EYE);
+  for (const k of has) {
+    const to = looks(v.answer, k)[v.drums[k]];
+    if (k === last) return to === TO_EYE ? undefined : { head: k, to: TO_EYE };
+    if (to < TO_EYE && to !== moon && !(has.indexOf(to) >= 0 && has.indexOf(to) < has.indexOf(k))) continue;
+    return { head: k, to: k === moon ? HEADS.findIndex((_, i) => i !== moon && i !== last) : last };
+  }
+  return undefined;
+}
+const playing = (v: Vault, now: number) => !!v.lit && now < v.lit + BEAT * (v.answer.length + 1);
+
 /** The slides give themselves away later than the drums: by then one person alone could have run round three times. */
 const HELP_SLIDES = 75;
 /** The plates stand out of the board while the lamp burns. In the dark they are sunk, and there is nothing to push. */
@@ -105,6 +161,23 @@ function riddle(dice: () => number, kind: LockKind = 'wheels'): Omit<Plan, 'part
     }
     return { under: -1, swap: false, answer, drums: [] };
   }
+  if (kind === 'plates') return { under: -1, swap: false, answer, drums: [] };
+  if (kind === 'heads') {
+    answer.push(Math.floor(dice() * HEADS.length));
+    answer.push((answer[0] + 1 + Math.floor(dice() * (HEADS.length - 1))) % HEADS.length);
+    let drums: number[];
+    // The first one looks at a wall, and the last never at the eye.
+    do drums = HEADS.map(() => Math.floor(dice() * 4)); while (looks(answer, answer[0])[drums[0 + answer[0]]] < TO_EYE || looks(answer, answer[1])[drums[answer[1]]] === TO_EYE);
+    return { under: -1, swap: false, answer, drums };
+  }
+  if (kind === 'bells') {
+    // Never the same twice running, and three different ones at least.
+    while (answer.length < NOTES) {
+      const free = BELLS.map((_, i) => i).filter((i) => i !== answer[answer.length - 1] && !(answer.length === NOTES - 1 && new Set([...answer, i]).size < 3));
+      answer.push(free[Math.floor(dice() * free.length)]);
+    }
+    return { under: -1, swap: false, answer, drums: [] };
+  }
   // Never the same sign twice side by side: that looks like a mistake.
   for (const _ of DRUMS) answer.push(other(answer.slice(-1), dice));
   // No drum is right by luck.
@@ -124,11 +197,12 @@ export function firstVaults(items: Item[], map: number): Vault[] {
     const item = items.find((i) => i.kind === PART_KINDS[part])!;
     // The lock is its trouble. Of the other two one has its own, as chain and log are on every island: never both, and never none.
     for (const i of items) i.stuck = i !== item && i.kind === (PART_KINDS[part] === 'propeller' ? 'fuel can' : 'propeller') ? (i.kind === 'propeller' ? JAM : LOCK) : 0;
-    const slides = kind === 'slides';
+    const wheels = kind === 'wheels';
     return {
-      item: item.id, open: false, since: -9, broken: false, drums, turned: drums.map(() => -9), answer, paint: slides ? [] : [...answer], wet: -99,
-      under, swap, off: slides ? [] : COVERS.map(() => 0), helps: false, bent: 0, hit: -9, boards: PLANKS,
-      ...(slides && { got: 0, lit: 0, dead: 0, push: [0, -9] as [number, number] }),
+      item: item.id, open: false, since: -9, broken: false, drums, turned: drums.map(() => -9), answer, paint: wheels ? [...answer] : [], wet: -99,
+      under, swap, off: wheels ? COVERS.map(() => 0) : [], helps: false, bent: 0, hit: -9, boards: PLANKS,
+      ...(kind === 'plates' && { down: PLATES.map(() => 0) }),
+      ...((kind === 'slides' || kind === 'bells') && { got: 0, lit: 0, dead: 0, push: [0, -9] as [number, number] }),
     };
   });
 }
@@ -166,12 +240,17 @@ export const barred = (world: Seen, a: Vec2, b: Vec2): boolean => !!world.vaults
 
 /** What somebody at a lock would do with E, and to what. */
 export type Touch = { do: 'turn'; vault: number; drum: number } | { do: 'pull'; vault: number; cover: number } | { do: 'smear'; vault: number }
-  | { do: 'push'; vault: number; place: number } | { do: 'wind'; vault: number };
+  | { do: 'push'; vault: number; place: number } | { do: 'wind'; vault: number } | { do: 'play'; vault: number } | { do: 'face'; vault: number; head: number } | { do: 'ring'; vault: number; bell: number };
 const ahead = (p: Mover, o: Vec2) => Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
 
 export const drumAt = (l: Lock, k: number) => ({ ...fromHouse(l.works, DRUMS[k].x, DRUMS[k].z), y: l.y + 1.25 });
 export const plateAt = (l: Lock, k: number) => ({ ...fromHouse(l.works, plateX(k), BOARD.z), y: l.y + BOARD.y });
 export const projectorAt = (l: Lock) => ({ ...fromHouse(l.lamp, PROJECTOR.x, PROJECTOR.z), y: l.y + PROJECTOR.y });
+export const stoneAt = (l: Lock, k: number) => ({ ...fromHouse(l.works, PLATES[k].x, PLATES[k].z), y: l.y });
+export const bellAt = (l: Lock, k: number) => ({ ...fromHouse(l.works, BELLS[k].x, BELLS[k].z), y: l.y + BELL_Y });
+export const headAt = (l: Lock, k: number) => ({ ...fromHouse(l.works, HEADS[k].x, HEADS[k].z), y: l.y + GAZE });
+export const eyeAt = (l: Lock) => ({ ...fromHouse(l.works, EYE.x, EYE.z), y: l.y + GAZE });
+export const chimeAt = (l: Lock) => ({ ...fromHouse(l.works, CHIME.x, CHIME.z), y: l.y + CHIME.y });
 export const coverAt = (l: Lock, k: number) => ({ ...fromHouse(l.covers[k], COVERS[k].x, COVERS[k].z), y: l.y + COVERS[k].y });
 export const gateAt = (l: Lock) => ({ ...fromHouse(l.cage, GATE.x, GATE.z), y: l.y + 1.2 });
 export const boardsAt = (l: Lock) => ({ ...fromHouse(l.cage, BOARDS.x, BOARDS.z), y: l.y + 1.2 });
@@ -192,6 +271,29 @@ export function touchFor(world: Seen, p: Player): Touch | undefined {
       }
       // Two friends who push the same one: the second hand finds it in, and not the one beside it.
       if (place >= 0 && !found(v, place) && dist(p, plateAt(l, place)) < 1.95) return { do: 'push', vault: i, place };
+      continue;
+    }
+    // Two plates want feet, not hands.
+    if (l.kind === 'plates') continue;
+    if (l.kind === 'heads') {
+      let [best, head] = [0.8, -1];
+      if (shut(v)) HEADS.forEach((_, k) => {
+        const off = ahead(p, headAt(l, k));
+        if (off < best && dist(p, headAt(l, k)) < 1.75) [best, head] = [off, k];
+      });
+      if (head >= 0) return { do: 'face', vault: i, head };
+      continue;
+    }
+    if (l.kind === 'bells') {
+      let [best, bell] = [0.8, -1];
+      BELLS.forEach((_, k) => {
+        const at = bellAt(l, k);
+        const off = ahead(p, at);
+        if (off < best && dist(p, at) < 2) [best, bell] = [off, k];
+      });
+      if (bell >= 0) return { do: 'ring', vault: i, bell };
+      // From its front, where all four bells are in sight behind it.
+      if (!v.broken && toHouse(l.works, p).x > CHIME.x && dist(p, chimeAt(l)) < 1.8 && ahead(p, chimeAt(l)) < 0.9) return { do: 'play', vault: i };
       continue;
     }
     // Nobody shuts it by one press too many.
@@ -217,11 +319,11 @@ export function touchFor(world: Seen, p: Player): Touch | undefined {
   return undefined;
 }
 
-/** The middle of what one works at: drums or map. */
-export const worksAt = (l: Lock) => (l.kind === 'slides' ? { ...fromHouse(l.works, BOARD.x, BOARD.z), y: l.y + BOARD.y } : drumAt(l, 1));
+/** The middle of what one works at: drums, map or music box. At the plates there is none, so the first of them. */
+export const worksAt = (l: Lock) => (l.kind === 'plates' ? stoneAt(l, 0) : l.kind === 'heads' ? eyeAt(l) : l.kind === 'bells' ? chimeAt(l) : l.kind === 'slides' ? { ...fromHouse(l.works, BOARD.x, BOARD.z), y: l.y + BOARD.y } : drumAt(l, 1));
 
 /** Does somebody stand before the drums or the map, lit or dark? `far` a little more for whoever already does. */
-export const atWorks = (p: Player, far = 2.1): boolean => p.role !== 'killer' && LOCKS.some((l) => dist(l, p) < l.r && Math.abs(p.y - l.y) < 1.2 && !inCage(l, p) && inHouse(l, p)
+export const atWorks = (p: Player, far = 2.1): boolean => p.role !== 'killer' && LOCKS.some((l) => (l.kind === 'wheels' || l.kind === 'slides') && dist(l, p) < l.r && Math.abs(p.y - l.y) < 1.2 && !inCage(l, p) && inHouse(l, p)
   && toHouse(l.works, p).z > BOARD.z && dist(p, worksAt(l)) < far && ahead(p, worksAt(l)) < 1.2);
 
 /** What a blow would land on. */
@@ -233,7 +335,7 @@ export function blowAt(world: Seen & Pick<World, 'players'>, p: Player, far = 1.
     if (v.boards > 0 && inCage(l, p) && dist(p, boardsAt(l)) < far && ahead(p, boardsAt(l)) < 0.9) return { vault: i, on: 'boards' };
     // The killer has no use for an open cage with nobody in it: it would only save them the work.
     if (shut(v) && (p.role !== 'killer' || world.players.some((q) => q !== p && q.status !== 'ghost' && inCage(l, q))) && dist(p, gateAt(l)) < far && ahead(p, gateAt(l)) < 0.9) return { vault: i, on: 'gate' };
-    if (p.role === 'killer' && !v.broken && !inCage(l, p) && inHouse(l, p) && dist(p, worksAt(l)) < far && ahead(p, worksAt(l)) < 0.8) return { vault: i, on: 'drums' };
+    if (p.role === 'killer' && l.kind !== 'plates' && !v.broken && !inCage(l, p) && inHouse(l, p) && dist(p, worksAt(l)) < far && ahead(p, worksAt(l)) < 0.8) return { vault: i, on: 'drums' };
   }
   return undefined;
 }
@@ -248,6 +350,10 @@ export class Vaults {
   private by: number[] = [];
   private smashed: number[] = [];
   private called: number[] = [];
+
+  /** For each lock: how long each plate has been let go, and which note of the box was heard last. */
+  private left: number[][] = [];
+  private note: number[] = [];
 
   /** For each lock: how far it has got, for how long a person has stood there without getting on, when one was last there, whether friends have helped. */
   private far: number[] = [];
@@ -269,7 +375,7 @@ export class Vaults {
   private watch(v: Vault, i: number, dt: number): void {
     const { world } = this;
     const l = LOCKS[i];
-    const now = v.off.filter(Boolean).length + v.drums.filter((_, k) => fits(v, k)).length + (v.got ?? 0) + (v.lit ? 1 : 0);
+    const now = v.off.filter(Boolean).length + (LOCKS[i].kind === 'heads' ? light(v).length : v.drums.filter((_, k) => fits(v, k)).length) + (v.got ?? 0) + (v.lit ? 1 : 0) + (v.down?.filter(Boolean).length ?? 0);
     if (now > (this.far[i] ?? 0)) {
       this.far[i] = now;
       this.helped[i] ||= (this.stuck[i] ?? 0) > ALONE;
@@ -289,6 +395,8 @@ export class Vaults {
     for (const p of world.players) p.paint = Math.max(0, (p.paint ?? 0) - dt);
     world.vaults?.forEach((v, i) => {
       if (shut(v) && LOCKS[i]) this.watch(v, i, dt);
+      if (v.down && LOCKS[i]) this.weigh(v, i, dt);
+      if (LOCKS[i]?.kind === 'bells') this.tune(v, i);
       const l = LOCKS[i];
       // The plates give no answer in the dark, so standing before them is trying as well.
       if (l?.kind === 'slides' && !this.begun[i] && world.players.some((p) => isPerson(p) && p.status === 'up' && dist(p, l) < l.r && atWorks(p))) this.begun[i] = 1;
@@ -296,6 +404,68 @@ export class Vaults {
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
       if (this.tried[i] > (l.kind === 'slides' ? HELP_SLIDES : HELP)) v.helps = true;
     });
+  }
+
+  /** Somebody, a crate, a keg, a battery: enough for a plate. The killer as well. */
+  private laden(l: Lock, k: number): boolean {
+    const { players, props, items } = this.world;
+    const at = stoneAt(l, k);
+    const on = (o: Vec2 & { y: number }, high: number, more = 0) => {
+      const q = toHouse(l.works, o);
+      return Math.abs(q.x - PLATES[k].x) < PLATE.half + more && Math.abs(q.z - PLATES[k].z) < PLATE.half + more && o.y > at.y - 0.3 && o.y < at.y + high;
+    };
+    return players.some((p) => (p.status === 'up' || p.status === 'down') && on(p, 0.3)) || props.some((o) => o.kind !== 'ball' && on(o, 0.8, 0.12))
+      || items.some((o) => o.kind === 'battery' && o.holder === ON_GROUND && on(o, 0.4));
+  }
+
+  /** The plates: up is the gate as long as both are down. */
+  private weigh(v: Vault, i: number, dt: number): void {
+    const l = LOCKS[i];
+    if (v.broken) return;
+    const left = (this.left[i] ??= PLATES.map(() => 9));
+    // Whoever carries it off need not fear for their friends' patience. And what has helped long enough stays.
+    const free = v.open && !inCage(l, this.world.items[v.item]);
+    const down = v.down!.map((was, k) => {
+      if (was === 2 || free) return 2;
+      const laden = this.laden(l, k);
+      // A crate that rocks is still there.
+      left[k] = laden ? 0 : left[k] + dt;
+      if (laden) this.begun[i] = 1;
+      return laden || (was && left[k] < 0.25) ? (v.helps ? 2 : 1) : 0;
+    });
+    if (down.every((d, k) => d === v.down![k])) return;
+    down.forEach((d, k) => {
+      if (d !== v.down![k]) this.game.sound(d === 2 ? 'latch' : 'drum', stoneAt(l, k));
+    });
+    v.down = down;
+    const open = down.every(Boolean);
+    if (open && !v.open) this.lift(v, l);
+    else if (!open && v.open) this.close(v, l);
+  }
+
+  /** The box plays: each of its notes is heard where its bell hangs. */
+  private tune(v: Vault, i: number): void {
+    const n = noteNow(v, this.world.time);
+    if (n >= 0 && n !== this.note[i]) this.game.sound('chime', bellAt(LOCKS[i], v.answer[n]));
+    this.note[i] = n;
+  }
+
+  private ring(v: Vault, l: Lock, bell: number): void {
+    const { world } = this;
+    if (world.time < v.push![1] + 0.28) return;
+    v.push = [bell, world.time];
+    // Whoever rings has heard enough.
+    v.lit = 0;
+    if (!shut(v)) this.game.sound('bell', bellAt(l, bell));
+    else if (bell === v.answer[v.got!]) {
+      v.got!++;
+      this.game.sound('bell', bellAt(l, bell));
+      if (v.got! >= v.answer.length) this.lift(v, l);
+    } else {
+      v.got = 0;
+      v.dead = world.time;
+      this.game.sound('clang', bellAt(l, bell));
+    }
   }
 
   /** E pressed. True when it did something. */
@@ -311,6 +481,22 @@ export class Vaults {
     if (t.do === 'pull') {
       v.off[t.cover] = world.time;
       this.game.sound('tug', coverAt(l, t.cover));
+      return true;
+    }
+    if (t.do === 'ring') {
+      this.ring(v, l, t.bell);
+      return true;
+    }
+    if (t.do === 'face') {
+      this.face(v, l, t.head);
+      return true;
+    }
+    if (t.do === 'play') {
+      if (playing(v, world.time)) return true;
+      // From the beginning, for everybody.
+      if (shut(v)) v.got = 0;
+      v.lit = world.time;
+      this.game.sound('newslide', chimeAt(l));
       return true;
     }
     if (t.do === 'push') {
@@ -345,6 +531,17 @@ export class Vaults {
       this.game.sound('newslide', projectorAt(l));
       if (v.got! >= v.answer.length) this.lift(v, l);
     }
+  }
+
+  /** A head turns on to the next thing it can look at. After long trying, the one that keeps the light to itself finds the right one by itself. */
+  private face(v: Vault, l: Lock, k: number): void {
+    if (this.world.time < v.turned[k] + 0.35) return;
+    const before = light(v).length;
+    const help = v.helps ? stray(v) : undefined;
+    v.drums[k] = help?.head === k ? looks(v.answer, k).indexOf(help.to) : (v.drums[k] + 1) % 4;
+    v.turned[k] = this.world.time;
+    this.game.sound(light(v).length > before ? 'latch' : 'drum', headAt(l, k));
+    if (seesMoon(v)) this.lift(v, l);
   }
 
   private lift(v: Vault, l: Lock): void {
@@ -417,6 +614,13 @@ export class Vaults {
   /** A fist. True when it hit something of a lock. */
   punch(p: Player): boolean {
     const { world } = this;
+    // A bell is there to be hit.
+    const t = touchFor(world, p);
+    if (t?.do === 'ring') {
+      this.begun[t.vault] = 1;
+      this.ring(world.vaults![t.vault], LOCKS[t.vault], t.bell);
+      return true;
+    }
     const b = blowAt(world, p);
     if (!b) return false;
     const v = world.vaults![b.vault];
@@ -492,10 +696,12 @@ export class Vaults {
       const open = v.open;
       v.open = false;
       v.drums.forEach((_, k) => {
-        v.drums[k] = (v.answer[k] + 1 + Math.floor(this.dice() * (SIGNS - 1))) % SIGNS;
+        if (l.kind === 'heads') v.drums[k] = looks(v.answer, k).findIndex((to) => to > TO_EYE || to === v.answer[0]);
+        else v.drums[k] = (v.answer[k] + 1 + Math.floor(this.dice() * (SIGNS - 1))) % SIGNS;
         v.turned[k] = world.time;
       });
       if (v.got !== undefined) v.got = 0;
+      if (l.kind === 'bells') v.lit = 0;
       this.game.sound('bars', worksAt(l));
       v.open = open;
       if (open) this.close(v, l);

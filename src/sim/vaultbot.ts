@@ -7,8 +7,8 @@ import { LOCKS, dist, type Vec2 } from './island';
 import { angleBetween } from './move';
 import { angleTo, type Body } from './botbody';
 import type { Bots } from './bots';
-import { BOARD, BOARDS, COVERS, DRUMS, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
-import { WOUND, boardsAt, coverAt, drumAt, fits, isPerson, out, plateAt, projectorAt, shut, vaultOf, worksAt, type Vault } from './vaults';
+import { BOARD, BOARDS, COVERS, DRUMS, HEADS, LISTEN, PLATES, PLACES_ON_MAP, PROJECTOR, fromHouse, inCage, inHouse, plateX, type Frame, type Lock } from './vaulthouse';
+import { BEAT, WOUND, bellAt, boardsAt, chimeAt, coverAt, drumAt, fits, headAt, isPerson, stray, out, plateAt, projectorAt, shut, stoneAt, vaultOf, worksAt, type Vault } from './vaults';
 
 type Known = Map<number, Vec2 & { y: number }>;
 /** How long the person has to be first at the part, once the gate is up. */
@@ -111,6 +111,8 @@ export class Cracker {
     if (i < 0 || p.carry >= 0) return false;
     const [v, l] = [world.vaults![i], LOCKS[i]];
     const person = this.person(l);
+    // A friend's weight is what this one wants, also while somebody walks in under the gate.
+    if (person && v.down && !v.broken && inCage(l, world.items[v.item]) && !inCage(l, p)) return this.steady(l, v, person);
     if (!person || (shut(v) ? vaults.mayHelp(i) : this.now > v.since + YOURS || !inCage(l, world.items[v.item]))) return false;
     this.keepCompany(l, v, person);
     return true;
@@ -143,6 +145,9 @@ export class Cracker {
       return true;
     }
     if (l.kind === 'slides') return this.slides(l, v);
+    if (l.kind === 'plates') return this.plates(l, v);
+    if (l.kind === 'bells') return this.bells(l, v);
+    if (l.kind === 'heads') return this.heads(l, v);
     if (!this.belief) return this.search(l, v);
     return this.turn(l, v);
   }
@@ -179,8 +184,88 @@ export class Cracker {
     if (dist(p, to) > 0.55) return true;
     body.halt();
     const at = Math.floor(this.now / 4 + p.id) % 3;
-    o.look = at === 0 ? angleTo(p, person) : at === 1 ? angleTo(p, worksAt(l)) : angleTo(p, l.kind === 'slides' ? projectorAt(l) : coverAt(l, v.off[v.under] ? v.under : this.order[0]));
+    o.look = at === 0 ? angleTo(p, person) : at === 1 ? angleTo(p, worksAt(l)) : angleTo(p, l.kind === 'slides' ? projectorAt(l) : l.kind === 'plates' ? stoneAt(l, 1) : l.kind === 'heads' ? headAt(l, v.answer[0]) : l.kind === 'bells' ? bellAt(l, (this.order[0] + place) % 4) : coverAt(l, v.off[v.under] ? v.under : this.order[0]));
     if (!p.lantern && bots.chance(0.1)) o.press.push('lantern');
+    return true;
+  }
+
+  /** Beside a person at the plates: once they have stood on one, friends take what is free, the nearest first, and stay. */
+  private steady(l: Lock, v: Vault, person: Player): boolean {
+    const { p, bots } = this;
+    const { players } = bots.game.world;
+    const on = (q: Player, k: number) => dist(q, stoneAt(l, k)) < 0.55;
+    this.met ||= v.down!.some((d, k) => d > 0 && !on(p, k));
+    const mine = PLATES.findIndex((_, k) => on(p, k) && !players.some((q) => q !== p && q.status === 'up' && q.id < p.id && on(q, k)));
+    // Whoever stands on one already does not run for the other.
+    const free = v.down!.findIndex((d, k) => !d && !players.some((q) => q !== p && q.bot && q.id < p.id && q.status === 'up' && !on(q, 1 - k) && dist(q, l) < l.r && dist(q, stoneAt(l, k)) < dist(p, stoneAt(l, k))));
+    const k = mine >= 0 ? mine : free;
+    if (!this.met || k < 0) return this.keepCompany(l, v, person);
+    this.goTo(l.works, PLATES[k].x, PLATES[k].z, person, 0.2);
+    return true;
+  }
+  private met = false;
+
+  /** With nobody else: stand on one until it catches, then on the other. */
+  private plates(l: Lock, v: Vault): boolean {
+    const { p } = this;
+    const mine = PLATES.findIndex((_, k) => v.down![k] === 1 && dist(p, stoneAt(l, k)) < 0.55);
+    const k = mine >= 0 ? mine : v.down!.findIndex((d) => !d);
+    if (k >= 0) this.goTo(l.works, PLATES[k].x, PLATES[k].z, worksAt(l), 0.2);
+    return true;
+  }
+
+  /** Follows the light to the head that keeps it, and turns that one. */
+  private heads(l: Lock, v: Vault): boolean {
+    const { p, bots } = this;
+    const s = stray(v);
+    if (!s) return true;
+    const h = HEADS[s.head];
+    // From the side of the middle of the room.
+    const [dx, dz] = [-0.9 - h.x, 0.75 - h.z];
+    const far = Math.hypot(dx, dz) || 1;
+    if (dist(p, headAt(l, s.head)) > 1.6 && !this.goTo(l.works, h.x + (dx / far) * 1.15, h.z + (dz / far) * 1.15, headAt(l, s.head), 0.35)) return true;
+    this.body.halt();
+    const o = this.body.orders;
+    o.look = angleTo(p, headAt(l, s.head));
+    if (Math.abs(angleBetween(p.aim, o.look)) > 0.4 || this.now < this.next) return true;
+    this.next = this.now + (1.3 + bots.rng() * 0.9) * this.quick;
+    o.press.push('tapUse');
+    return true;
+  }
+
+  /** Listens once, and rings what it remembers. */
+  private bells(l: Lock, v: Vault): boolean {
+    const { bots, p } = this;
+    const o = this.body.orders;
+    if (!this.belief) {
+      if (!this.goTo(l.works, LISTEN.x, LISTEN.z, chimeAt(l), 0.35)) {
+        this.look = 0;
+        return true;
+      }
+      if (!this.look) {
+        this.look = this.now + BEAT * (v.answer.length + 1) + (0.6 + bots.rng()) * this.quick;
+        o.press.push('tapUse');
+      }
+      if (this.now < this.look) return true;
+      this.look = 0;
+      this.belief = [...v.answer];
+      if (bots.chance(0.2)) this.belief[1 + Math.floor(bots.rng() * 3)] = Math.floor(bots.rng() * 4);
+      return true;
+    }
+    const at = bellAt(l, this.belief[v.got!]);
+    // A step towards the middle from it.
+    const d = dist(at, chimeAt(l));
+    const [x, z] = [at.x + ((chimeAt(l).x - at.x) / d) * 1.2, at.z + ((chimeAt(l).z - at.z) / d) * 1.2];
+    if (dist(p, { x, z }) > 0.4) {
+      Object.assign(o, { to: { x, z }, stop: 0.25, run: p.stamina > 25 });
+      return true;
+    }
+    this.body.halt();
+    o.look = angleTo(p, at);
+    if (Math.abs(angleBetween(p.aim, o.look)) > 0.25 || this.now < this.next) return true;
+    this.next = this.now + 0.5 + bots.rng() * 0.4;
+    if (this.belief[v.got!] !== v.answer[v.got!]) this.belief = undefined;
+    o.press.push('tapUse');
     return true;
   }
 

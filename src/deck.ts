@@ -7,6 +7,7 @@
 import type { World } from './sim/game';
 import { lockOf } from './sim/island';
 import type { NightName } from './sim/twists';
+import type { LockKind } from './sim/vaulthouse';
 
 interface Card {
   /** Turns up by itself. False takes it out of the deck; `?night=` still finds it. */
@@ -16,7 +17,7 @@ interface Card {
   /** What comes to the island (sim/twists). */
   twist?: NightName;
   /** A part stands in a locked house with this riddle (sim/vaults.ts). */
-  house?: 'wheels' | 'slides';
+  house?: LockKind;
 }
 export const CARDS = {
   plain: { on: true },
@@ -26,6 +27,10 @@ export const CARDS = {
   parrots: { on: false, twist: 'parrots' },
   drums: { on: true, house: 'wheels' },
   slides: { on: true, house: 'slides' },
+  // Each is put in by its own land script.
+  mill: { on: true, house: 'plates' },
+  bells: { on: true, house: 'bells' },
+  heads: { on: true, house: 'heads' },
   balloon: { on: false, twist: 'balloon' },
   rowboat: { on: false, twist: 'rowboat' },
   // Everything at once, for a host who asks for it.
@@ -44,12 +49,12 @@ export function askedNight(search = typeof location === 'undefined' ? '' : locat
   if (isNight(night)) return night;
   const same = twist !== null && NIGHTS.find((n) => card(n).twist === twist);
   if (same) return same;
-  return house === null ? undefined : house === 'slides' ? 'slides' : 'drums';
+  return house === null ? undefined : NIGHTS.find((n) => card(n).house === house) ?? 'drums';
 }
 
 /** What a match was, for somebody who only saw it. */
 export const nightOf = ({ twist, map, out }: Pick<World, 'twist' | 'map' | 'out'>): Night =>
-  NIGHTS.find((n) => card(n).twist && card(n).twist === (out ? 'balloon' : twist?.name)) ?? (lockOf(map) === 'slides' ? 'slides' : lockOf(map) ? 'drums' : 'plain');
+  NIGHTS.find((n) => card(n).twist && card(n).twist === (out ? 'balloon' : twist?.name)) ?? NIGHTS.find((n) => card(n).house && card(n).house === lockOf(map)) ?? 'plain';
 
 const hasRiddle = (n: Night) => !!card(n).house;
 /** So many nights without a riddle there may be in a row. */

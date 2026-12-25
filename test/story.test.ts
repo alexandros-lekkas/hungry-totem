@@ -3,7 +3,7 @@ import { mayHear } from '../src/net/wire';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
 import { Deal } from '../src/sim/weight';
-import { LOCKED, PLACES, nearestPlace } from '../src/sim/island';
+import { LOCKED, PLACES, nearestPlace, withLock } from '../src/sim/island';
 import { CARD, FOR_HIM, TONIGHT, saysTonight } from '../src/story';
 
 beforeAll(() => physicsReady);
@@ -49,7 +49,7 @@ describe('the first words of another night', () => {
     return game.world.players.map((p) => ({ role: p.role, said: tips(events, p.id).map((t) => t.text) }));
   };
 
-  it.each([['boar', 1, 'beast'], ['crate', 1, 'drop'], ['parrots', 1, 'parrots'], ['drums', LOCKED + 1, undefined]] as const)('name what is there: %s', (night, map, twist) => {
+  it.each([['boar', 1, 'beast'], ['crate', 1, 'drop'], ['parrots', 1, 'parrots'], ['drums', LOCKED + 1, undefined], ['mill', withLock(1, 'plates'), undefined], ['bells', withLock(1, 'bells'), undefined], ['heads', withLock(1, 'heads'), undefined]] as const)('name what is there: %s', (night, map, twist) => {
     const all = first(map, twist);
     const line = all.find((p) => p.role === 'survivor')!.said[0];
     expect(TONIGHT[night]).toContain(line);

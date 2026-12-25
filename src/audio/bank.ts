@@ -254,6 +254,10 @@ export const BANK: Record<string, Recipe> = {
     mix(x, strike(jitter(rng, [[310, 1, 0.05], [760, 0.6, 0.035], [1650, 0.3, 0.02]]), 0.14, 0.0005), 0.2, 1);
     return mix(x, thump(130, 74, 0.09), 0.2, 0.8);
   } },
+  // The music box plucks a tooth of its comb. audio.ts makes it high or low, one for each bell.
+  chime: { lufs: -21, near: 6, far: 34, make: (rng) => blend(1.3, [strike(jitter(rng, [[1046, 1, 0.42], [2094, 0.42, 0.24], [3150, 0.14, 0.12], [5900, 0.08, 0.04]], 0.002), 1.25, 0.0004), 0, 1], [puff(rng, 1800, 5200, 0.001, 0.012), 0, 0.16]) },
+  // A bell of bronze: the hum an octave below, the third that makes it a bell, and a long end.
+  bell: { lufs: -16, takes: 2, near: 8, far: 95, make: (rng) => room(blend(2.8, [strike(jitter(rng, [[262, 0.6, 1.5], [523, 1, 1.05], [627, 0.62, 0.75], [784, 0.4, 0.5], [1048, 0.55, 0.4], [1590, 0.24, 0.2], [2210, 0.14, 0.11]], 0.002), 2.7, 0.0006), 0, 1], [thump(180, 90, 0.05), 0, 0.3]), 0.25, 1.4) },
   newslide: { lufs: -19, takes: 2, near: 4.5, far: 28, make: (rng) => {
     // The old slide falls into its tray, a breath of dark, the next one drops before the lamp: clack, CLACK.
     const x = blank(0.9);

@@ -25,6 +25,9 @@ const NIGHT: Record<string, Words> = {
   crate: [houseSign('crate'), 'Crate', 'A plane drops food. It gives hearts.'],
   drums: [houseSign('drums'), 'Drums', 'One part is locked in. Match the signs.'],
   slides: [houseSign('slide'), 'Slides', 'One part is locked in. Easier with two.'],
+  mill: [houseSign('mill'), 'Mill', 'One part is locked in. Opens for two.'],
+  bells: [houseSign('bell'), 'Bells', 'One part is locked in. Listen, then ring.'],
+  heads: [houseSign('head'), 'Moon', 'One part is locked in. Lead the light.'],
   [CHAOS]: [houseSign('bang'), 'Chaos', 'The totem laughs, then something happens to everybody.'],
 };
 const SURPRISE: Words = [houseSign('dice'), 'Surprise', 'You never know what the night brings.'];
@@ -113,7 +116,7 @@ export class HouseBoard {
   /** Somebody came or went, or something was chosen. */
   show(): void {
     // The signs come with the room, not with the first change: else a guest first sees an empty box.
-    if (this.room() && !this.signs) { this.signs = Object.assign(document.createElement('img'), { src: '/art/house-1.webp' }); void this.signs.decode?.()?.catch(() => undefined); }
+    if (this.room() && !this.signs) { this.signs = Object.assign(document.createElement('img'), { src: '/art/house-2.webp' }); void this.signs.decode?.()?.catch(() => undefined); }
     const lobby = this.room();
     this.outside(lobby);
     if (this.box.hidden) return;

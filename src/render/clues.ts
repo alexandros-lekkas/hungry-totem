@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import { ON_GROUND, type PartKind, type World } from '../sim/game';
-import { BOAT, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
+import { BOAT, LOCKS, dist, floorAt, landHeight, type Vec2 } from '../sim/island';
+import { inHouse } from '../sim/vaulthouse';
 import { deckAt } from './bridges';
 import { clues, nestOf, seek, type MarkKind, type Nest } from '../sim/clues';
 import type { Glow } from './post';
@@ -19,6 +20,9 @@ const HOME = new THREE.Color('#cfe4ff');
 /** How high the sign over a part reaches. */
 const TALL = 6;
 const WISPS = 16;
+
+/** The mill has a chain in its floor to follow: there the marks end at the door, or they look like a part of the riddle. */
+export const drawn = (nest: Nest): Mark[] => clues(nest).filter((m) => m.kind === 'feet' || !LOCKS.some((l) => l.kind === 'plates' && inHouse(l, m)));
 
 export interface Lit extends Vec2 {
   y: number;
@@ -298,7 +302,7 @@ export class Clues {
       spot.push(bed.x, bed.y, bed.z, 1);
       look.push(0, 4, 0, seed);
       lean.push(...slope(bed), end);
-      const marks = clues(nest);
+      const marks = drawn(nest);
       const next = steps(marks, nest);
       marks.forEach((m, i) => {
         const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;

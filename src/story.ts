@@ -63,6 +63,9 @@ export const TONIGHT: Partial<Record<Night, string[]>> = {
   drums: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Think. It\'s free.', 'A part is locked in a house tonight. The key is a riddle.'],
   chaos: ['I couldn\'t choose tonight. So you get everything.', 'Tonight I play too. You\'ll hear me laugh first.'],
   slides: ['I locked a house tonight. One of your parts is in it.', 'One house is locked tonight, with a part inside. Bring a friend.', 'A part is locked in a house tonight. The key is a riddle.'],
+  mill: ['I locked the mill tonight. One of your parts is in it.', 'The mill is locked tonight, with a part inside. Come heavy.', 'A part is locked in the mill tonight. It opens for two.'],
+  heads: ['The moon looks after one of your parts tonight. Show it the way.', 'A part is locked up with my cousins tonight. Turn their heads.', 'One of your parts is in the dark tonight. Bring it some moon.'],
+  bells: ['There is a part behind the bells tonight. Ring nicely.', 'The bell house has one of your parts. Listen first. Then ring.', 'A part is locked up with the bells tonight. He loves the bells.'],
 };
 /** What the killer reads in place of a line for his guests: no part is his, and nobody is his friend. Everything not in here is true for him too. */
 export const FOR_HIM: Record<string, string> = {
@@ -70,6 +73,15 @@ export const FOR_HIM: Record<string, string> = {
   'One house is locked tonight, with a part inside. Think. It\'s free.': 'One house is locked tonight, with a part inside. They\'ll have to come.',
   'One house is locked tonight, with a part inside. Bring a friend.': 'One house is locked tonight, with a part inside. They\'ll have to come.',
   'A part is locked in a house tonight. The key is a riddle.': 'A part is locked in a house tonight. They get a riddle. You get time.',
+  'I locked the mill tonight. One of your parts is in it.': 'I locked the mill tonight. Something they need is in it.',
+  'The mill is locked tonight, with a part inside. Come heavy.': 'The mill is locked tonight, with a part inside. They\'ll have to come.',
+  'A part is locked in the mill tonight. It opens for two.': 'A part is locked in the mill tonight. They\'ll come in twos.',
+  'The bell house has one of your parts. Listen first. Then ring.': 'Something they need is in the bell house. You will hear them.',
+  'The moon looks after one of your parts tonight. Show it the way.': 'The moon looks after something they need tonight. They\'ll be busy.',
+  'A part is locked up with my cousins tonight. Turn their heads.': 'Something they need is with my cousins tonight. They\'ll be busy.',
+  'One of your parts is in the dark tonight. Bring it some moon.': 'Something they need is in the dark tonight. They\'ll have to come.',
+  'There is a part behind the bells tonight. Ring nicely.': 'Something they need is behind the bells tonight. You will hear them.',
+  'A part is locked up with the bells tonight. He loves the bells.': 'A part is locked up with the bells tonight. When it rings, it\'s them.',
   'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
 };
 /** Once, when the radio wakes: from then on there are two ways out. */

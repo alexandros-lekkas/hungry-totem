@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Bots } from '../src/sim/bots';
 import { Game, IN_BOAT, TICK, idleInput, type Input, type Player } from '../src/sim/game';
-import { LOCKS, buildIsland, dist, gapTo, isBlocked, lockOf, sizeFor, solidsAt, withLock } from '../src/sim/island';
+import { LOCKS, buildIsland, dist, gapTo, isBlocked, lockOf, sizeFor, solidsAt, withLock, NUMBERS } from '../src/sim/island';
 import { mainOffer } from '../src/sim/offer';
 import { findPath } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
@@ -125,9 +125,9 @@ describe('the post office', () => {
     expect(v.got).toBe(2);
   });
 
-  it('is an island a guest accepts, for both riddles, and nothing beyond them', () => {
+  it('is an island a guest accepts, for both riddles, and nothing beyond the last one', () => {
     for (const kind of ['wheels', 'slides'] as const) expect(isIsland(withLock(2 ** 32 - 1, kind), sizeFor(5))).toBe(true);
-    expect(isIsland(6 * 2 ** 32, sizeFor(5))).toBe(false);
+    expect(isIsland(NUMBERS, sizeFor(5))).toBe(false);
   });
 
   it('takes a right place once: the second friend who pushes it does no harm', () => {

@@ -80,7 +80,7 @@ function told(): Told {
 const stale = (now: Secret, old: Told): boolean => {
   const [last, same] = [old.last && old[old.last], old[now.kind]];
   return (!!last && (last.part === now.part || (last.kind === now.kind && last.house === now.house)))
-    || (!!same && (same.answer === now.answer || (now.under >= 0 && same.under === now.under)));
+    || (!!same && ((!!now.answer && same.answer === now.answer) || (now.under >= 0 && same.under === now.under)));
 };
 /** How likely the kind of last time is, beside 1 for each other one. */
 const AGAIN = 0.5;
@@ -120,6 +120,8 @@ export function nextIsland(before?: number, night: LockKind | 'none' = 'none'): 
   const lock = (map: number, kind: LockKind) => {
     if (escaping()) return askedLock(map, kind);
     if (kind === 'wheels') return withLock(map, kind, !!told()[kind] || (before !== undefined && lockOf(before) === kind));
+    // The plates, the bells and the heads have no harder one.
+    if (kind !== 'slides') return withLock(map, kind);
     return (last === undefined ? any() % 2 : !last) ? withMasks(map) : withLock(map, kind, places);
   };
   const draw = () => {

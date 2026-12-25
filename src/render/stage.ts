@@ -73,6 +73,10 @@ const AIRS: Record<string, Air> = {
   crate: air('#8fb4ff', { mist: 0.5, moon: 1.9 }),
   drums: air('#f0924a', { warm: 1.35, moon: 1.2 }),
   slides: air('#52c4b0', { moon: 1.5 }),
+  mill: air('#c9b27a', { mist: 1.2, moon: 1.2 }),
+  bells: air('#e0b04a', { warm: 1.25, moon: 1.4 }),
+  // All the light there is comes from above.
+  heads: air('#8fb8ff', { mist: 0.8, moon: 2.1, warm: 0.8 }),
 };
 /** Far outside every island, so nothing of the match is ever in the way. */
 const FAR = 3000;

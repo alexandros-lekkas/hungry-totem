@@ -3,7 +3,7 @@
  *   node tools/matches.mjs --n 60 --players 5,8 [--killer clown] [--seed 1] [--traitor yes|no] [--story 3] [--json file]
  * --calm leaves the killer asleep: how long the work takes by itself.
  * --make F only writes the rules to F, --bundle F uses them (to run on another machine), --report A,B adds up --json files.
- * --escape [slides]: islands with a locked house, wheels or slides. --person solver|stuck|away: seat 0 counts as somebody at a keyboard (never the killer), who solves
+ * --escape [slides|plates|bells|heads]: islands with a locked house, wheels without a name. --person solver|stuck|away: seat 0 counts as somebody at a keyboard (never the killer), who solves
  * the lock like a computer player, stands before it and gets nowhere, or never goes there.
  * --boom: powder kegs.
  * --story N prints a timeline of the match with seed N instead of numbers.
@@ -29,7 +29,7 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
   }
   if (person) Object.assign(seats[0], { bot: false, wants: seats[0].wants === 'killer' ? 'survivor' : seats[0].wants ?? 'survivor' });
   if (person && !seats.some((s) => s.wants === 'killer')) seats[1 + (seed % (players - 1))].wants = 'killer';
-  const game = new Game(seats, seed, locked ? sim.withLock(seed, locked === 'slides' ? 'slides' : 'wheels') : seed, undefined, undefined, twist);
+  const game = new Game(seats, seed, locked ? sim.withLock(seed, ['slides', 'plates', 'bells', 'heads'].includes(locked) ? locked : 'wheels') : seed, undefined, undefined, twist);
   // Nobody has to load anything, so the match does not stand still for them.
   for (const p of game.world.players) p.here = true;
   if (boom) game.powder.lay();
