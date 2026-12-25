@@ -5,7 +5,7 @@ import { makeBuildings } from './buildings';
 import { clayed } from './clay';
 import { MADE, makeWonders, placedPier } from './landmarks';
 import { NOOK_MODELS } from './nooks';
-import { palm, tree, jungle, dead, bush, fern, flower, reeds, rock, boulder, stump, shroom } from './plants';
+import { palm, perch, tree, jungle, dead, bush, fern, flower, reeds, rock, boulder, stump, shroom } from './plants';
 import { ancient, barrel, bonfire, idol, makeNote, strewn, tiki } from './things';
 
 export { makeBoat } from './landmarks';
@@ -28,7 +28,7 @@ export const SCENERY: Record<DecorKind, Scenery> = {
   locker: made(MADE.locker), tent: made(MADE.tent), lamp: made(MADE.lamp), torch: made(MADE.torch), lighthouse: made(MADE.lighthouse, true), mast: made(MADE.mast, true),
   bigtop: made(MADE.bigtop, true), pillar: made(MADE.pillar, true), umbrella: made(MADE.umbrella), lounger: made(MADE.lounger), rowboat: made(MADE.rowboat), wreck: made(MADE.wreck, true),
   trampoline: made(MADE.trampoline), sign: made(MADE.sign), note: { near: makeNote, material: strewn },
-  idol: { near: idol, material: ancient },
+  idol: { near: idol, material: ancient }, perch: { near: perch },
   suitcase: made(NOOK_MODELS.suitcase), grave: made(NOOK_MODELS.grave), hammock: made(NOOK_MODELS.hammock), cart: made(NOOK_MODELS.cart), arch: made(MADE.arch, true), plane: made(NOOK_MODELS.plane, true),
   rack: made(NOOK_MODELS.rack), dummy: made(NOOK_MODELS.dummy), fallen: made(NOOK_MODELS.fallen), well: made(NOOK_MODELS.well), bones: made(NOOK_MODELS.bones),
 };

@@ -95,8 +95,8 @@
 #thumbs .stick.run > b { opacity: 0; }
 #thumbs .stick.tired { --rim: var(--ui-blood); --thick: 7px; }
 #thumbs .stick.tired > b { opacity: 0.2; }
-/* So the bar for it is not needed here. */
-.fingers #hud #stamina { display: none; }
+/* So the bar for it is not needed here. Up a tree there is no stick, and the bar is the bough. */
+.fingers #hud #stamina:not(.bough) { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   #thumbs .act > span { animation: ui-pop 0.3s var(--ui-spring); }

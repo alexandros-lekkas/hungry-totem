@@ -13,6 +13,7 @@ import { HIMSELF, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
 import { mealFor } from './meal';
 import { gunOf } from './musket';
+import { perchOf } from './trees';
 import { unarmed } from './prowl';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, boardsAt, plateAt, projectorAt, touchFor } from './vaults';
@@ -87,7 +88,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (p.status !== 'up') return undefined;
   if (p.snared > 0) return { key: 'Space', on: self, at: over(p), does: 'snare', uses: 'jump', share: 1 - p.snared / 3, text: 'Break free' };
   if (p.heldBy >= 0) return { key: 'Space', on: self, at: over(p), does: 'jump', text: 'Break free' };
-  if (p.hiding >= 0) return { key: 'E', on: self, at: { x: p.x, z: p.z, y: p.y + 1.5 }, does: 'door', text: 'Come out' };
+  if (p.hiding >= 0) return { key: 'E', on: self, at: { x: p.x, z: p.z, y: p.y + 1.5 }, does: 'door', text: perchOf(p.hiding) ? 'Climb down' : 'Come out' };
   const lamp = p.lantern ? undefined : world.lesson?.lamp;
   if (lamp && reach(p, lamp) < REACH) return { key: 'E', on: self, at: { ...lamp, y: lamp.y + 0.9 }, does: 'lantern', uses: 'take', text: 'Take the lantern' };
   const held = world.items[p.carry] as Item | undefined;
@@ -169,9 +170,9 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (spot < 0 || ['walk', 'run', 'lantern', 'part', 'boat'].includes(world.lesson?.step ?? '')) return undefined;
   const h = HIDING_SPOTS[spot];
   const at = { x: h.x, z: h.z, y: h.y + (h.kind === 'locker' ? 1.9 : h.kind === 'tent' ? 1.5 : 1.35) };
-  if (!good) return { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'search', text: 'Search' };
+  if (!good) return perchOf(spot) ? { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'fist', lesson: 'shake', text: 'Hit the tree' } : { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'search', text: 'Search' };
   if (p.carry >= 0 || p.grip >= 0 || world.players.some((q) => q.hiding === spot)) return undefined;
-  return { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'hide', text: 'Hide' };
+  return { key: 'E', on: { kind: 'spot', id: spot }, at, does: 'hide', ...(perchOf(spot) ? { uses: 'jump', lesson: 'climb', text: 'Climb' } : { text: 'Hide' }) };
 }
 
 /** From further off hardly any throw hits. The traitor's F throws food as well while he is this close (game.ts). */
@@ -224,6 +225,11 @@ export const hurlFar = (world: World, p: Player): number => {
 
 /** What F does: always something of your own, never the thing in front of you. */
 export function ownOffer(world: World, p: Player): Offer | undefined {
+  // Up a tree with a coconut, and he stands right below.
+  if (p.food > 0 && p.status === 'up' && perchOf(p.hiding)) {
+    const below = world.players.find((q) => q.role === 'killer' && q.status === 'up' && q.limp <= 0 && !masked(q) && dist(p, q) < 1.5);
+    return below && { key: 'F', on: { kind: 'person', id: below.id }, at: over(below), does: 'throw', uses: 'coconut', lesson: 'lob', text: 'Drop it on his head' };
+  }
   if (frozen(world, p) || p.hiding >= 0 || p.stun > 0) return undefined;
   if (p.status === 'ghost') {
     if (p.trick > 0) return undefined;

@@ -30,6 +30,7 @@ import { safe } from './safe';
 import { AIMS, RUNS, Pose, angleBetween, reach, tooHigh } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
+import { HOLDS, perchOf, wear } from './sim/trees';
 import { omens } from './omen';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -119,6 +120,8 @@ export class Hud {
   private playFrom = 0;
   private hurt = 0;
   private hidFrom = 0;
+  private worn = new Map<number, number>();
+  private wornAt = 0;
   private woundedUntil = 0;
   private hintFrom = 0;
   private hintRest = 0;
@@ -571,11 +574,16 @@ export class Hud {
     $('bag').classList.toggle('rest', !saves && p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
-    const breath = p.hiding >= 0 ? clamp(1 - (time - this.hidFrom) / BREATH, 0, 1) : p.stamina / 100;
+    // Up a tree it is the bough that gives out.
+    if (time < this.wornAt || time > this.wornAt + 9) this.worn.clear();
+    else wear(this.worn, world.players, time - this.wornAt);
+    this.wornAt = time;
+    const breath = perchOf(p.hiding) ? 1 - (this.worn.get(p.hiding) ?? 0) / HOLDS : p.hiding >= 0 ? clamp(1 - (time - this.hidFrom) / BREATH, 0, 1) : p.stamina / 100;
     this.winded = breath < 0.99 ? 1 : Math.max(0, this.winded - dt);
     const bar = $('stamina');
     bar.classList.toggle('used', alive && this.winded > 0);
     bar.classList.toggle('tired', p.tired || breath < 0.25);
+    bar.classList.toggle('bough', !!perchOf(p.hiding));
     (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${breath})`;
     // Why it goes no faster: what is in my arms, or no breath left.
     const drags = p.carry >= 0 ? world.items[p.carry].kind : '';

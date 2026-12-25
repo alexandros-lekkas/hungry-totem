@@ -32,6 +32,7 @@ import { DUEL_ENGINE, DUEL_JAM, DUEL_SAIL, DUEL_START, HEAD_START, Round, places
 import { Story, type Mood, type Sign } from '../story';
 import { CONFESS_TIME, Weight, listener, type Act } from './weight';
 import type { SchoolLesson } from './school/chapter';
+import { SPARED, SPILL, perchOf, trunkAt, trunkBefore, wear } from './trees';
 
 export { PERSON, idleInput, movePlayer } from './move';
 export type { Input, Mover, Role, Status } from './move';
@@ -137,6 +138,7 @@ export type PingWhy = 'yell' | 'boat' | 'reveal' | 'boo' | 'shot' | 'cough' | 'b
 const SHOVED = 5;
 
 export type SoundName =
+  | 'creak' | 'shake'
   | 'hit' | 'swing' | 'throw' | 'thud' | 'eat' | 'yell' | 'pickup' | 'install'
   | 'engine' | 'down' | 'revive' | 'hide' | 'splash' | 'moon' | 'punch' | 'grab' | 'bounce'
   | 'rattle' | 'rustle' | 'cough' | 'squeak' | 'poof' | 'honk' | 'snap' | 'hook' | 'bite' | 'boo' | 'rise' | 'whisper'
@@ -303,6 +305,8 @@ export class Game {
   /** How many fits each has had in this stay. */
   private fits = new Map<number, number>();
   private rattle = new Map<number, number>();
+  /** How long somebody has sat on each bough, and not yet been off it again. */
+  private worn = new Map<number, number>();
   private sinceHit = 0;
   private yellClock = 0;
   readonly physics!: Physics;
@@ -747,6 +751,7 @@ export class Game {
     this.tickStalls(dt);
     if (!w.duel) this.weight.step(dt);
     this.nests.step(w, dt);
+    this.boughs(dt);
     this.twists.step(dt);
     // A whole boat that nobody gets to starts by itself in the end, so that nobody can wait for ever.
     this.whole = this.boatReady() && !w.lesson ? this.whole + dt : 0;
@@ -826,10 +831,11 @@ export class Game {
     this.sinking.set(p.id, sinks >= TAKES ? 0 : sinks);
     if (sinks >= TAKES) return this.drown(p);
     // Nobody can hold their breath for ever.
-    const held = p.hiding >= 0 ? (this.breath.get(p.id) ?? 0) + dt : 0;
+    const shut = p.hiding >= 0 && !perchOf(p.hiding);
+    const held = shut ? (this.breath.get(p.id) ?? 0) + dt : 0;
     this.breath.set(p.id, held >= BREATH ? BREATH - 5 : held);
     // Getting out for a moment does not help: it wears off as slowly as it came.
-    const stay = Math.max(0, (this.stay.get(p.id) ?? 0) + (p.hiding >= 0 ? dt : -dt));
+    const stay = Math.max(0, (this.stay.get(p.id) ?? 0) + (shut ? dt : -dt));
     this.stay.set(p.id, stay);
     if (stay <= 0) this.fits.delete(p.id);
     if (held >= BREATH) {
@@ -891,6 +897,8 @@ export class Game {
     if (p.hiding >= 0) {
       this.eager.delete(p.id);
       if (input.tapUse || jumped) this.unhide(p);
+      // From up a tree a coconut falls on whoever stands below.
+      else if ((input.feed || input.act) && p.food > 0 && perchOf(p.hiding)) this.throwFood(p, 1.5);
       return;
     }
     if (input.drop && p.carry >= 0) this.release(p, 1.2, 1);
@@ -1095,6 +1103,8 @@ export class Game {
       this.sound('snap', snare);
       return;
     }
+    const tree = trunkBefore(p, 1.7);
+    if (tree >= 0) return this.shake(tree, p);
     if (this.vaults.punch(p)) return;
     const chained = this.world.items.find((i) => isLocked(i) && i.holder === ON_GROUND && inFront(i, 1.9));
     if (chained) {
@@ -1224,14 +1234,24 @@ export class Game {
     }
     const spot = nearestSpot(p);
     if (spot < 0) return;
-    if (p.role === 'killer') this.searchSpot(p, spot);
+    const tree = perchOf(spot);
+    if (p.role === 'killer') {
+      if (!tree) this.searchSpot(p, spot);
+      // Nothing to look into: he hits it.
+      else if (p.cooldown <= 0 && p.windup <= 0 && !masked(p)) {
+        p.windup = STRIKE;
+        p.cooldown = NEXT_BLOW;
+        this.sound('swing', p);
+      }
+    }
     else if (p.carry < 0 && p.grip < 0 && !w.players.some((q) => q.hiding === spot)) {
       p.hiding = spot;
       p.x = HIDING_SPOTS[spot].x;
       p.z = HIDING_SPOTS[spot].z;
       p.y = HIDING_SPOTS[spot].y;
       p.vy = 0;
-      p.pose = Pose.stand;
+      p.pose = tree ? Pose.climb : Pose.stand;
+      p.poseTime = 0;
       this.freeFrom(p);
       this.sound('hide', p);
     }
@@ -1371,6 +1391,14 @@ export class Game {
     const spot = HIDING_SPOTS[p.hiding];
     p.hiding = -1;
     p.buffer = 0;
+    if (spot.kind === 'perch') {
+      // Straight down beside the trunk.
+      p.pose = Pose.stand;
+      p.poseTime = 0;
+      p.grounded = false;
+      this.sound('hide', p);
+      return;
+    }
     // Cupboards and tents open at the front.
     const fixed = spot.kind === 'locker' || spot.kind === 'tent';
     const far = spot.kind === 'tent' ? 1.75 : 1.05;
@@ -1387,6 +1415,38 @@ export class Game {
     p.y = Math.max(spot.y, landHeight(p.x, p.z));
     p.yaw = out;
     this.sound('hide', p);
+  }
+
+  /** The trunk was hit, or the bough broke: leaves come down, and so does whoever sits there, on their back. */
+  shake(spot: number, by?: Vec2): void {
+    const tree = perchOf(spot);
+    if (!tree) return;
+    this.sound('shake', tree);
+    const p = this.world.players.find((q) => q.hiding === spot);
+    if (!p) return;
+    this.unhide(p);
+    // Away from the trunk, and as far as that goes towards whoever did it.
+    let [x, z] = [Math.sin(tree.turn), Math.cos(tree.turn)];
+    const d = by ? dist(by, tree) : 0;
+    if (by && d > 0.3 && ((by.x - tree.x) * x + (by.z - tree.z) * z) / d > -0.2) {
+      [x, z] = [x + (by.x - tree.x) / d, z + (by.z - tree.z) / d];
+      const l = Math.hypot(x, z);
+      [x, z] = [x / l, z / l];
+    }
+    p.yaw = Math.atan2(-x, -z);
+    p.safe = Math.max(p.safe, SPARED);
+    this.topple(p, SPILL, x * 1.7, 0.6, z * 1.7);
+  }
+
+  private boughs(dt: number): void {
+    const { creaks, breaks } = wear(this.worn, this.world.players, dt);
+    for (const i of creaks) this.sound('creak', perchOf(i)!);
+    for (const i of breaks) {
+      const p = this.world.players.find((q) => q.hiding === i)!;
+      this.sound('crack', p);
+      if (this.world.killerWait <= 0) this.smell(p, 3, 'cough');
+      this.shake(i);
+    }
   }
 
   private searchSpot(killer: Player, spot: number): void {
@@ -1418,6 +1478,8 @@ export class Game {
       this.prowl.landed(killer);
       this.hurt(target, killer);
     } else {
+      const tree = trunkBefore(killer, 2.3);
+      if (tree >= 0) this.shake(tree, killer);
       this.vaults.smash(killer);
       this.prowl.missed(killer);
     }
@@ -1571,6 +1633,7 @@ export class Game {
       this.unmask(hit, w.players[i.thrower]);
       this.physics.slowItem(i.id);
     }
+    this.trunks();
     // People who are sent flying bowl others over, once.
     for (const [id, f] of this.flung) {
       const p = w.players[id];
@@ -1601,6 +1664,25 @@ export class Game {
         this.unmask(hit, w.players[t.by]);
       }
       if (hit || t.left <= 0) this.thrown.delete(n);
+    }
+  }
+
+  /** Something thrown at a tree with somebody in it. */
+  private trunks(): void {
+    const w = this.world;
+    if (!w.players.some((p) => perchOf(p.hiding))) return;
+    const full = (at: Vec2 & { y: number }, wide: number) => { const i = trunkAt(at, wide); return w.players.some((p) => p.hiding === i) ? i : -1; };
+    for (const i of w.items) {
+      if (i.holder !== ON_GROUND || i.hot <= 0 || i.lost > 0 || perchOf(w.players[i.thrower]?.hiding ?? -1)) continue;
+      const v = this.physics.itemVelocity(i.id);
+      if (Math.hypot(v.x, v.z) < 4) continue;
+      const tree = full(i, 0.75);
+      if (tree >= 0) this.shake(tree, w.players[i.thrower]);
+    }
+    for (const n of this.thrown.keys()) {
+      const v = this.physics.propVelocity(n);
+      const tree = Math.hypot(v.x, v.y, v.z) > 3.5 ? full(w.props[n], 0.75) : -1;
+      if (tree >= 0) this.shake(tree, { x: w.props[n].x, z: w.props[n].z });
     }
   }
 
@@ -1652,6 +1734,14 @@ export class Game {
     this.events.push({ type: 'shot', by: p.id, x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, hit });
     this.ping(p, 'shot');
     this.powder.shot(to, p.id);
+    // Into the trunk, or through the leaves right where somebody sits.
+    for (const o of this.world.players) {
+      const tree = perchOf(o.hiding);
+      if (!tree || o === p) continue;
+      const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
+      const t = clamp(((o.x - from.x) * dx + (o.y + 0.4 - from.y) * dy + (o.z - from.z) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+      if (trunkAt(to, 0.25) === o.hiding || Math.hypot(from.x + dx * t - o.x, from.y + dy * t - o.y - 0.4, from.z + dz * t - o.z) < 0.6) this.shake(o.hiding, p);
+    }
     const q = this.world.players[hit];
     if (!q) return;
     const [sin, cos] = [Math.sin(p.aim), Math.cos(p.aim)];

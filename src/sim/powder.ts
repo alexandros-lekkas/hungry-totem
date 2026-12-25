@@ -11,6 +11,7 @@ import { spotFor } from './arrive';
 import { angleBetween, canTouch, heightOf } from './move';
 import { UPRIGHT, type Quat } from './props';
 import { vaultSolids } from './vaults';
+import { perchOf } from './trees';
 import { KEGS } from './twists/chaos';
 
 export interface Keg {
@@ -289,7 +290,7 @@ export class Powder {
     const { game } = this;
     // Blown out of the bush, but only from close by.
     if (p.hiding >= 0) {
-      if (strong < 0.4) return;
+      if (strong < (perchOf(p.hiding) ? 0.12 : 0.4)) return;
       game.unhide(p);
     }
     const heart = strong > 1 - CENTRE / REACHES && p.role !== 'killer' && p.status === 'up' && p.hp > 1 && p.safe <= 0;

@@ -1489,7 +1489,7 @@ export class Story {
   private scratch(p: Player): void {
     const spot = HIDING_SPOTS[p.hiding];
     const key = `spot${p.hiding}`;
-    if (!spot || spot.kind === 'bush' || this.seen.has(key)) return;
+    if (!spot || spot.kind === 'bush' || spot.kind === 'perch' || this.seen.has(key)) return;
     this.seen.add(key);
     this.say(p.id, SCRATCHED, 3, {}, 1.2, 5);
     const s = this.next.get(p.id);

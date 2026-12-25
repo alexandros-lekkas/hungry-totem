@@ -7,6 +7,7 @@ import { rowedOff } from '../sim/twists';
 import { GONE, IN_BOAT, ON_GROUND, REACH, TRICKS, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, floorHeight, landHeight, overhead, pavedAt } from '../sim/island';
 import { HIMSELF, masked } from '../sim/gimmick';
+import { perchOf, seatOf, trunkOf } from '../sim/trees';
 import { Pose } from '../sim/move';
 import { Particles, Shape, look, type Lamps, type Look } from './particles';
 import { Firm, type Dial } from './dial';
@@ -414,6 +415,14 @@ export class Effects {
       if (!swallowing(world)) for (const p of world.players) if (p.role !== 'killer' && p.status === 'up') for (let i = 0; i < 3; i++) this.dots.spawn(LOVE, p.x + rnd(-0.35, 0.35), p.y + 1.5, p.z + rnd(-0.35, 0.35), 0, rnd(0.7, 1.1), 0, 1, -1e3, 0.5 + i * 0.22);
     }
     else if (e.name === 'yell') this.scream(world);
+    else if (e.name === 'shake' || e.name === 'creak') {
+      const tree = HIDING_SPOTS.find((h) => h.kind === 'perch' && dist(h, e) < 0.5);
+      if (!tree) return;
+      const [hard, high, at] = [e.name === 'shake', seatOf(tree), trunkOf(tree)];
+      // Out of the whole crown, and a few that come down late.
+      for (const [n, up, wide] of hard ? [[24, 0.4, 0.9], [18, 1.5, 1.4], [10, 2.5, 0.8]] : [[5, 0.1, 0.4]]) this.crown(LEAF, n, at.x, high + up, at.z, hard ? 1.5 : 0.5, 0.7, hard ? 1.9 : 1.3, tree.y, wide);
+      this.crown(CHIP, hard ? 7 : 4, hard ? at.x : tree.x, hard ? tree.y + 1.2 : high - 0.1, hard ? at.z : tree.z, 1.4, 1.2, 0.8, tree.y, 0.4);
+    }
     else if (e.name === 'bounce') this.crown(FAINT, 6, e.x, y + 0.05, e.z, 1.8, 0.5);
     else if (e.name === 'hide' || e.name === 'rustle') {
       this.rustle(e.x, e.z);
@@ -459,6 +468,7 @@ export class Effects {
   private rustle(x: number, z: number): void {
     const spot = nearest(HIDING_SPOTS, x, z, 2.4);
     if (!spot) return;
+    if (spot.kind === 'perch') return this.crown(LEAF, 9, spot.x, seatOf(spot) + 0.5, spot.z, 0.9, 0.5, 1, spot.y, 0.7);
     const bush = spot.kind === 'bush';
     const high = bush ? 0.8 : 1;
     if (bush) {
@@ -617,9 +627,19 @@ export class Effects {
     m.fell = p.grounded ? 0 : Math.min(m.fell, p.vy);
   }
 
+  private sheds = new Map<number, number>();
   /** Feet, belly and swimming. */
   private legs(p: Player, m: Memory, size: number, own: boolean): void {
     const { dt } = this;
+    const tree = perchOf(p.hiding);
+    if (tree) {
+      // One leaf now and then says that somebody sits there; an empty tree drops none.
+      this.sheds.set(p.id, (this.sheds.get(p.id) ?? 1.5) - dt);
+      if (this.sheds.get(p.id)! > 0) return;
+      this.sheds.set(p.id, rnd(2.2, 3.8));
+      this.crown(LEAF, 2, tree.x, seatOf(tree) - 0.1, tree.z, 0.5, 0.2, 1.35, tree.y, 0.5);
+      return;
+    }
     if (p.hiding >= 0 || p.heldBy >= 0) return;
     const speed = Math.hypot(p.vx, p.vz);
     const [dx, dz] = speed > 0.3 ? [p.vx / speed, p.vz / speed] : [Math.sin(p.yaw), Math.cos(p.yaw)];

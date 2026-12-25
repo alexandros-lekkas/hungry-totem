@@ -6,6 +6,7 @@ import { EDGE, PIER_SIZE, ROOFS, STEP, alongPier, clamp, dist, fits, floorAt, fl
 import { atan2, cos, hypot, sin } from './exact';
 import { isAsked } from './deal';
 import type { Quat } from './props';
+import { rise } from './trees';
 import { SEA_PACE, SUNK, masked } from './gimmick';
 import { DRAIN, WEARY, carriedBy, type Current } from './current';
 
@@ -200,6 +201,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.coyote = Math.max(0, p.coyote - dt);
   if (p.hiding >= 0 || p.status === 'escaped') {
     p.vx = p.vy = p.vz = p.speed = 0;
+    if (p.hiding >= 0) rise(p);
     return;
   }
   // Someone or something else is moving this body.

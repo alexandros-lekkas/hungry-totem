@@ -22,6 +22,7 @@ import { swell } from './sea';
 import { HIMSELF, SUNK } from '../sim/gimmick';
 import { GHOST_EYE } from '../sim/offer';
 import { sunk } from '../sim/bored';
+import { UP, perchOf, trunkOf } from '../sim/trees';
 import { CUTS, type Plane } from './cut';
 import { pierWood, stoneGap, stonesNear } from './lie';
 
@@ -188,6 +189,8 @@ function crosses(o: Solid, x: number, z: number, dx: number, dz: number): boolea
   return true;
 }
 const sq = (x: number) => x * x;
+/** Metres from the middle of a trunk to the eyes of whoever sits in the tree. */
+const LOOKOUT = 1.2;
 
 export class Eye {
   /** What is not drawn this time. */
@@ -307,6 +310,10 @@ export class Eye {
   private big = false;
   /** 1 while you look out of a locker, and where from. */
   private peep = 0;
+  /** How far you have come out of your tree with your head. */
+  private nested = 0;
+  private lookout = new THREE.Vector3();
+  private bole = { x: 0, z: 0 };
   private door = new THREE.Vector3();
 
   constructor(private camera: THREE.PerspectiveCamera) {}
@@ -488,9 +495,11 @@ export class Eye {
     const lying = p.limp > 0 || p.status === 'down';
     // From inside a barrel or a bush, and lying down, you see yourself from above instead of the floor.
     const locker = HIDING_SPOTS[p.hiding]?.kind === 'locker' ? HIDING_SPOTS[p.hiding] : undefined;
-    const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 && !locker ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
+    // Up a tree you look out over the bushes, and down at whoever passes.
+    const nest = !!perchOf(p.hiding);
+    const down = lying ? max(pose.pitch, 0.42) : p.hiding >= 0 && !locker && !nest ? max(pose.pitch, 0.12) : clamp(pose.pitch, -0.6, 1.1);
     // You look exactly where the mouse says. Only when that changes by itself, as when you fall, it glides.
-    const bound = lying ? 1 : p.hiding >= 0 && !locker ? 2 : 0;
+    const bound = lying ? 1 : p.hiding >= 0 && !locker && !nest ? 2 : 0;
     if (bound !== this.bound || (this.back === 0 && this.turn === 0)) this.nod = this.back > 0 ? this.tilt - down : pose.pitch - down;
     this.bound = bound;
     this.nod = fresh ? 0 : this.nod * exp(-6 * dt);
@@ -697,6 +706,14 @@ export class Eye {
       eye.copy(this.door);
       if (from) { eye.lerp(from, 1 - smooth(this.peep)); this.free(this.door, eye, p); }
     }
+    // Up a tree the trunk is at your back whichever way you turn: you look out between the leaves, and frame what you see with them.
+    const tree = perchOf(p.hiding);
+    this.nested = fresh ? (tree ? 1 : 0) : clamp(this.nested + (tree && p.poseTime > UP - 0.3 ? dt / 0.5 : -dt / 0.22), 0, 1);
+    if (tree) {
+      const { x, z } = this.bole = trunkOf(tree);
+      this.lookout.set(x + sin(pose.yaw) * LOOKOUT, p.y + 0.62, z + cos(pose.yaw) * LOOKOUT);
+    }
+    if (this.nested) this.round(eye, smooth(this.nested));
   }
 
   /** Where what lies at your feet is seen from: over the shoulder with room, so far aside that your body is not before it. */
@@ -1316,6 +1333,22 @@ export class Eye {
     for (const t of round.tents) if (tentGap(t, x, y, z) < SKIN) return false;
     for (const s of round.stones) if (stoneGap(s, x, y, z) < SKIN) return false;
     return true;
+  }
+
+  /** How much of the way out between the leaves you have your head, for the leaves. */
+  get outlook(): number { return smooth((this.nested - 0.6) / 0.4); }
+
+  /** The eye goes round the trunk to where you look out, never through it. */
+  private round(eye: THREE.Vector3, k: number): void {
+    const [ax, az] = [eye.x - this.bole.x, eye.z - this.bole.z];
+    const [bx, bz] = [this.lookout.x - this.bole.x, this.lookout.z - this.bole.z];
+    const from = Math.atan2(ax, az);
+    let turn = Math.atan2(bx, bz) - from;
+    turn -= Math.PI * 2 * Math.round(turn / (Math.PI * 2));
+    // Straight behind it has to choose a side and keep to it.
+    if (turn < -2.7) turn += Math.PI * 2;
+    const [at, far] = [from + turn * k, hypot(ax, az) * (1 - k) + LOOKOUT * k];
+    eye.set(this.bole.x + sin(at) * far, eye.y + (this.lookout.y - eye.y) * k, this.bole.z + cos(at) * far);
   }
 
   /** The last word: brings a point back towards one that is certainly in the open, until it is so itself. Returns how much of the way is left. */

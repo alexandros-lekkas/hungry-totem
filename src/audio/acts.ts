@@ -206,6 +206,8 @@ export const ACTS: Record<string, Recipe> = {
   'stir-barrel': { lufs: -37, takes: 3, make: (rng) => blend(0.9, [creak(rng, 0.8, 14, 26, 0.7), 0, 1], [strike(jitter(rng, [[128, 1, 0.12], [215, 0.6, 0.09]]), 0.25, 0.003), 0.4, 0.5]) },
 
   // He has torn your bush or your tent open.
+  // A trunk is hit: the blow, the wood behind it, and the whole crown coming to rest.
+  shake: { lufs: -18, takes: 3, near: 5, far: 44, make: (rng) => blend(1.5, [thump(120, 48, 0.26), 0, 1], [strike(jitter(rng, LOG, 0.08), 0.4, 0.0006), 0, 0.8], [level(leaves(rng, 1.3, 5)), 0.06, 0.8]) },
   tear: { lufs: -18, takes: 2, near: 5, far: 46, make: (rng) => {
     const x = blank(0.95);
     mix(x, level(leaves(rng, 0.7, 3)), 0, 0.7);

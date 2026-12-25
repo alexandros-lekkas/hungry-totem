@@ -30,6 +30,7 @@ import { Deal } from '../sim/weight';
 import { thriftyScene } from './still';
 import { Person, inFront, lookKey, makeBody, moodOf, sculptAhead } from './person';
 import { Pose } from '../sim/move';
+import { nearestTree, perchOf, trunkOf } from '../sim/trees';
 import { Moorings } from './moorings';
 import { Finale } from './finale';
 import { berthOf } from './berth';
@@ -45,6 +46,7 @@ import { HOLE, VEIL } from './skin';
 import { FACED, PLAIN, PRONE, SEEN } from './surface';
 import { mistHides, thrifty } from './thrift';
 import { tread } from './tread';
+import { NEST } from './surface';
 import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { nightScene, type Night } from './twists';
@@ -116,6 +118,7 @@ const chainedAt = (world: World, p: Player): { x: number; y: number; z: number; 
 };
 
 const NOTHING: Plane[] = [];
+const NEST_WAY = new THREE.Vector3();
 
 export class View {
   private renderer: THREE.WebGLRenderer;
@@ -701,8 +704,16 @@ export class View {
     tread(world.players, cam, dt);
     this.face(world, me, dt);
     this.land.update(this.camera, mine ?? cam, time, finale);
+    // Up a tree its leaves part where you look out.
+    const tree = mine && perchOf(mine.hiding);
+    // While you fall out of it they stay out of your way too.
+    this.parted = this.still ? 0 : Math.max(this.eye.outlook, this.parted - dt / 1.6);
+    const near = tree ?? (this.parted > 0 ? undefined : nearestTree(cam));
+    if (near) NEST.at.value.set(...Object.values(trunkOf(near)) as [number, number], 0.4);
+    const ahead = this.camera.getWorldDirection(NEST_WAY);
+    NEST.eye.value.set(ahead.x, ahead.y, ahead.z, Math.min(1, this.parted * 2));
     // The bush you hide in is what you see of yourself: it does not make way.
-    if (mine && mine.hiding >= 0) SEEN.value.set(cam.x, cam.z);
+    if (mine && mine.hiding >= 0 && (!tree || mine.poseTime > 0.4) || this.parted > 0) SEEN.value.set(cam.x, cam.z);
     // Down there every leaf would be in your face.
     PRONE.value = this.still || finale.on ? 0 : this.eye.prone;
     this.sea.update(time, cam.x, cam.z, this.fog.color, this.moon.color, this.lights, world);
@@ -765,6 +776,8 @@ export class View {
     });
     return lists;
   }
+
+  private parted = 0;
 
   /** Draws the picture, and what light does to the air in it. */
   private finish(world: World, me: number, dt: number, time: number): void {

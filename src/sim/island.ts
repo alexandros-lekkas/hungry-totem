@@ -15,6 +15,7 @@ import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
 import { GATE, HOUSE, HOUSES, LANES, boathouse, fromHouse, postOffice, toHouse, type House, type Lock, type LockKind } from './vaulthouse';
+import { hangBoards } from './trees';
 import { coastSpot, inlandOf, makeCoast, makeHeights, makeRiver, measureRiver, type Terrain } from './terrain';
 
 export interface Vec2 {
@@ -88,13 +89,15 @@ export type DecorKind =
   | 'palm' | 'tree' | 'jungle' | 'dead' | 'bush' | 'fern' | 'flower' | 'rock' | 'boulder' | 'stump' | 'shroom'
   | 'barrel' | 'locker' | 'tent' | 'lamp' | 'torch' | 'lighthouse' | 'mast' | 'bigtop' | 'tiki' | 'pillar' | 'umbrella'
   | 'lounger' | 'rowboat' | 'wreck' | 'bonfire' | 'trampoline' | 'sign' | 'reeds'
-  | 'suitcase' | 'grave' | 'idol' | 'hammock' | 'cart' | 'arch' | 'plane' | 'rack' | 'dummy' | 'fallen' | 'well' | 'bones' | 'note';
+  | 'suitcase' | 'grave' | 'idol' | 'hammock' | 'cart' | 'arch' | 'plane' | 'rack' | 'dummy' | 'fallen' | 'well' | 'bones' | 'note' | 'perch';
 
 export interface Decor extends Vec2 {
   kind: DecorKind;
   y: number;
   scale: number;
   turn: number;
+  /** Boards are nailed to this tree (trees.ts). */
+  climb?: boolean;
 }
 
 export type LooseKind = 'crate' | 'keg' | 'ball' | 'log' | 'powderkeg';
@@ -1030,7 +1033,7 @@ function* fillHiding(): Steps {
     }
   }
 }
-const HIDES: DecorKind[] = ['barrel', 'bush', 'locker', 'tent'];
+const HIDES: DecorKind[] = ['barrel', 'bush', 'locker', 'tent', 'perch'];
 
 /** Pages somebody left behind, for story.ts. Placed last, so nothing else moves when they do. */
 function pinNotes(rng: Rng): void {
@@ -1300,6 +1303,9 @@ function* making(map: number, size: number): Steps {
   // A bush nobody can get to is no use to anyone.
   DECOR = DECOR.filter((o) => o.kind !== 'bush' || [0, 1, 2, 3, 4].some((k) => !isBlocked(o.x + (k === 1 ? 1.2 : k === 2 ? -1.2 : 0), o.z + (k === 3 ? 1.2 : k === 4 ? -1.2 : 0))));
   pinNotes(rng);
+  HIDING_SPOTS = DECOR.filter((o) => HIDES.includes(o.kind));
+  // The first night's island teaches bushes only.
+  if (!(map === 89 && size === sizeFor(3))) hangBoards(makeRng(map + 88007));
   HIDING_SPOTS = DECOR.filter((o) => HIDES.includes(o.kind));
   whole = true;
 }

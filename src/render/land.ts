@@ -196,6 +196,8 @@ class Crowd {
         const tall = 0.86 + 0.52 * luck(1) ** 1.6;
         m.scale.set(o.scale * (1.12 - 0.22 * (tall - 0.86) / 0.52), o.scale * tall, o.scale * (1.12 - 0.22 * (tall - 0.86) / 0.52));
         m.rotation.set((luck(2) - 0.5) * 0.2, o.turn, (luck(3) - 0.5) * 0.2);
+        // One with boards on it stands as it was made, or they would hang beside the trunk.
+        if ((o as Decor).climb) { m.scale.setScalar(o.scale); m.rotation.set(0, o.turn, 0); }
       }
       m.updateMatrix();
       m.matrix.toArray(this.matrices, i * 16);

@@ -27,6 +27,8 @@ export function makesWay(x: number, z: number, cam: { x: number; z: number }): b
 }
 /** 1 while you lie on the ground and look through your own eyes. */
 export const PRONE = { value: 0 };
+/** The nearest tree to climb: its trunk (x, z, and how far off a plant still belongs to it). While you sit in it, which way you look and how far its leaves make way. */
+export const NEST = { at: { value: new THREE.Vector3() }, eye: { value: new THREE.Vector4() } };
 /** Somebody else you must not lose behind a leaf: x, z and how much (0 is nobody). */
 export const FACED = { value: new THREE.Vector3() };
 
@@ -46,6 +48,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
   if (CHEAP) material.defines = { ...material.defines, CHEAP: '' };
   material.onBeforeCompile = (s) => {
     s.uniforms.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
+    Object.assign(s.uniforms, { nest: NEST.at, nested: NEST.eye });
     Object.assign(s.uniforms, TILE_UNIFORMS, GRAINS, { wind: WIND, seen: SEEN, faced: FACED, prone: PRONE, hearth: HEARTH, treads: TREADS });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
         varying vec3 vRest;
@@ -57,6 +60,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         uniform vec2 seen;
         ${VEIL_GLSL}
         uniform vec3 faced;
+        uniform vec3 nest;
+        uniform vec4 nested;
         uniform float prone;
         uniform vec4 treads[4];
         #ifdef LAND
@@ -114,6 +119,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               root += instanceMatrix[3].xyz;
             #endif
             #if defined(USE_INSTANCING) && !defined(LAND)
+              // What hangs from a tree to climb makes way upwards: drawn to its root it would hang down in strips.
+              bool hangs = position.y > 1.6 && length(root.xz - nest.xy) < nest.z + 0.8;
               // Grass and small plants right before your eyes make way.
               float off = length(root.xz - cameraPosition.xz);
               // From behind, so do those that stand between the camera and whom it follows.
@@ -128,7 +135,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
                   off = min(off, length(cameraPosition.xz + to * at - root.xz) * 0.6 + 0.1 + 2.0 * (1.0 - faced.z));
                 }
               }
-              if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
+              if (hangs) transformed = mix(vec3(0.0, 3.6, 0.0), transformed, mix(smoothstep(0.38, 1.05, length(root.xz - cameraPosition.xz)), 1.0, smoothstep(2.5, 3.2, position.y)));
+              else if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
               else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz) * (reach > 1.0 ? 0.3 : 1.0))));
             #endif
             float when = wind - (root.x * 0.7 + root.z * 0.4) * 0.35;
@@ -137,9 +145,22 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             transformed += loose * gust * vec3(slow * 0.17 + quick * 0.05, quick * 0.045 - abs(slow) * 0.03, slow * 0.09 - quick * 0.05);
             #if defined(USE_INSTANCING) && !defined(LAND)
               ${TREAD_GLSL}
-              ${EYES_GLSL}
+              if (!hangs) {${EYES_GLSL}
+              }
+              // The leaves of the tree you sit in hang short where you look out: an arch round what you see.
+              if (nested.w > 0.0 && length(root.xz - nest.xy) < nest.z + 0.8) {
+                mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
+                vec3 there = root + m * transformed - cameraPosition;
+                float along = dot(there, nested.xyz);
+                if (along > -0.4) {
+                  vec3 right = normalize(cross(nested.xyz, vec3(0.0, 1.0, 0.0))), over = cross(right, nested.xyz);
+                  float deep = max(along, 0.25), aside = dot(there, right) / deep, high = dot(there, over);
+                  float least = deep * (0.4 + 0.1 * sin(aside * 9.0) - 0.5 * aside * aside);
+                  if (abs(aside) < 1.1 && high < least) transformed += transpose(m) * (over * (least - high) * nested.w) / dot(m[1], m[1]);
+                }
+              }
               // A long leaf of a plant that stands well aside bows down where it would cross somebody you must see.
-              if (reach > 1.0) {
+              if (reach > 1.0 && !hangs) {
                 mat3 m = mat3(modelMatrix) * mat3(instanceMatrix);
                 vec3 tip = m * transformed;
                 vec2 here = root.xz + tip.xz - cameraPosition.xz;

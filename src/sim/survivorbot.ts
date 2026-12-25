@@ -5,6 +5,7 @@ import { angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
 import { lying, mealFor } from './meal';
 import { clearWalk, open } from './path';
+import { HOLDS, perchOf } from './trees';
 import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
 import { nearestFirst } from './killerbot';
@@ -543,7 +544,8 @@ export class SurvivorBrain implements Brain {
     const { p, o, bots } = this;
     const r = this.refuge;
     // Out of sight beside a hiding place: get in.
-    if (gone > (d < 16 ? 2 : 0.9) && d > 5.5 && this.heartbeat() < 0.68 && p.carry < 0 && this.now > this.hid + 12 && this.now > this.exposed) {
+    const boards = perchOf(nearestSpot(p)) && d > 8 && gone > 0.6;
+    if ((boards || gone > (d < 16 ? 2 : 0.9)) && d > 5.5 && this.heartbeat() < 0.68 && p.carry < 0 && this.now > this.hid + 12 && this.now > this.exposed) {
       const spot = nearestSpot(p);
       if (spot >= 0 && !this.world.players.some((q) => q.hiding === spot)) {
         o.press.push('tapUse');
@@ -551,8 +553,14 @@ export class SurvivorBrain implements Brain {
         this.patience = 10 + this.calm * 10;
       }
     }
-    const blocked = r && d < 8 && gone < 1 && Math.abs(angleBetween(angleTo(p, r.to), angleTo(p, t))) < 0.8;
-    if (!r || this.now > r.until || dist(p, r.to) < 1.8 || this.body.lost || (blocked && this.now > r.until - 2.2)) {
+    const tree = this.upATree(t, d, gone);
+    if (tree) this.refuge = tree;
+    else if (r && perchOf(r.spot) && gone < 0.3) {
+      this.refuge = undefined;
+      this.treeNext = this.now + 2;
+    }
+    const blocked = !tree && r && d < 8 && gone < 1 && Math.abs(angleBetween(angleTo(p, r.to), angleTo(p, t))) < 0.8;
+    if (!this.refuge || this.now > this.refuge.until || (dist(p, this.refuge.to) < 1.8 && !perchOf(this.refuge.spot)) || this.body.lost || (blocked && this.now > r.until - 2.2)) {
       this.body.lost = false;
       this.refuge = this.escape(t, d, gone);
     }
@@ -568,6 +576,25 @@ export class SurvivorBrain implements Brain {
       else this.lookBack = this.now + 1.2 + bots.rng() * 2;
     }
     if (p.grounded && d < 7 && p.speed > 6 && bots.chance(0.012)) o.press.push('dive');
+  }
+
+  private treeNext = 0;
+  /** He is out of sight, and boards are nailed to a tree close by: up. It takes a while, so not where he might come round the corner. */
+  private upATree(t: Threat, d: number, gone: number): { to: Goal; until: number; spot: number } | undefined {
+    const { p, bots } = this;
+    if (this.now < this.treeNext || gone < 0.6 || d < 8 || p.carry >= 0 || p.grip >= 0 || this.heartbeat() > 0.66 || this.now < this.hid + 12 || this.now < this.exposed) return undefined;
+    let far = 12;
+    let spot = -1;
+    HIDING_SPOTS.forEach((h, i) => {
+      const away = dist(h, p);
+      if (h.kind !== 'perch' || away >= far || dist(t, h) < away + 4 || clearLine(t, h) || this.world.players.some((q) => q.hiding === i)) return;
+      [far, spot] = [away, i];
+    });
+    if (spot < 0) return undefined;
+    // Not everybody thinks of it, and nobody thinks about it twice in one chase.
+    this.treeNext = this.now + 10;
+    const h = HIDING_SPOTS[spot];
+    return bots.chance(0.8) ? { to: { x: h.x + Math.sin(h.turn) * 0.5, z: h.z + Math.cos(h.turn) * 0.5, y: h.y }, until: this.now + 1.5 + far / 4, spot } : undefined;
   }
 
   /** Where to? Out of sight, not past the killer, not into the sea. */
@@ -674,6 +701,8 @@ export class SurvivorBrain implements Brain {
     // Wait until the heart slows down, then a little longer.
     const quiet = beat < 0.15 && inside > 3.5 + this.calm * 4;
     const bored = inside > this.patience && beat < 0.55;
+    // The bough creaks: down before it breaks.
+    if (perchOf(this.p.hiding) && inside > HOLDS - 5) return void o.press.push('tapUse');
     if (!quiet && !bored) return;
     if (!this.bots.chance(0.12)) return;
     o.press.push('tapUse');

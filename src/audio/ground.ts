@@ -107,6 +107,6 @@ export const hides = (p: Vec2) => HIDING_SPOTS.some((h) => dist(h, p) < 3);
 export function hideKind(p: Vec2): 'bush' | 'tent' | 'locker' | 'barrel' {
   let best = 3;
   let kind = 'bush';
-  for (const h of HIDING_SPOTS) { const d = dist(h, p); if (d < best) { best = d; kind = h.kind; } }
+  for (const h of HIDING_SPOTS) { const d = dist(h, p); if (d < best) { best = d; kind = h.kind === 'perch' ? 'bush' : h.kind; } }
   return kind as 'bush';
 }

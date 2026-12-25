@@ -86,6 +86,41 @@ export function tree(cell = 0.36, bare = false, lean = false): THREE.BufferGeome
   ]);
 }
 
+/**
+ * What makes a tree one to climb: boards nailed up the trunk, a rope with knots, a bough to sit on and a skirt of leaves round it, open below.
+ * Made round the foot of the boards (sim/trees.ts): the trunk stands 0.74 behind, at -z.
+ */
+export function perch(): THREE.BufferGeometry {
+  const back = -0.74;
+  const board = (i: number) => {
+    const y = 0.42 + i * 0.47;
+    const [tilt, wide] = [(roll(i + 3) - 0.5) * 0.24, 0.34 + 0.07 * roll(i + 8)];
+    const z = back + 0.4 - 0.022 * i;
+    const pale = mixed('#8d7350', '#a98c62', roll(i + 21));
+    return bundle([
+      stem([[-wide, y - tilt * wide, z], [0, y, z + 0.02], [wide, y + tilt * wide, z]], (_t, a) => 0.055 + 0.028 * Math.abs(cos(a)), (t, a) => pale.clone().multiplyScalar(0.72 + 0.2 * cos(a * 2) + 0.16 * roll(Math.round(t * 5) + i)), { sides: 6, rows: 4 }),
+      ...[-1, 1].map((s) => spun([[0.01, -0.015, '#2f2b28'], [0.022, 0, '#565049'], [0.01, 0.02, '#6b655c']], SMOOTH, 5, [s * wide * 0.55, y + s * tilt * wide * 0.55, z + 0.085])),
+    ]);
+  };
+  // The rope hangs free of the boards, a knot at every arm's length.
+  const [rx, rz] = [0.47, back + 0.5];
+  const rope = stem([[0.3, SEAT_AT + 0.02, back + 0.62], [rx, SEAT_AT - 0.3, rz], [rx + 0.03, 1.5, rz], [rx - 0.02, 0.5, rz + 0.03]],
+    (t) => 0.026 + 0.04 * Math.exp(-(((t * 6) % 1 - 0.5) ** 2) * 90) + (t > 0.97 ? 0.03 : 0), (t, a) => mixed('#8a744f', '#c0a678', 0.5 + 0.5 * sin(a * 2 + t * 90)), { sides: 6, rows: 36, sway: 0 });
+  const wood = (points: V[], low: number, high: number) => branch(points, low, high, false);
+  return bundle([
+    ...Array.from({ length: 5 }, (_, i) => board(i)), rope,
+    wood([[0, SEAT_AT - 0.2, back], [0.02, SEAT_AT - 0.1, -0.2], [-0.04, SEAT_AT - 0.08, 0.5], [0.1, SEAT_AT + 0.12, 1.15]], 0.15, 0.05),
+    wood([[-0.02, SEAT_AT - 0.1, 0.2], [-0.45, SEAT_AT + 0.05, 0.4], [-0.95, SEAT_AT + 0.25, 0.45]], 0.07, 0.025),
+    ...plumes([[[0.78, SEAT_AT + 0.62, 0.15], [0.62, 0.6, 0.75]], [[-0.78, SEAT_AT + 0.6, 0.1], [0.62, 0.58, 0.75]], [[0.05, SEAT_AT + 0.66, 0.92], [0.75, 0.6, 0.5]], [[0, SEAT_AT + 1.25, 0.05], [0.95, 0.55, 0.9]]],
+      { leaves: 30, rows: 3, wide: 0.185, seed: 12, dark: '#112018', light: '#547546' }),
+    // Round the seat they hang down to the knees, with or without somebody in them: only the shoes tell.
+    ...plumes([[[0.4, SEAT_AT + 0.5, 0.42], [0.36, 0.5, 0.3]], [[-0.4, SEAT_AT + 0.5, 0.42], [0.36, 0.5, 0.3]], [[0, SEAT_AT + 0.4, 0.56], [0.44, 0.54, 0.24]], [[0.56, SEAT_AT + 0.45, -0.1], [0.26, 0.5, 0.42]], [[-0.56, SEAT_AT + 0.45, -0.1], [0.26, 0.5, 0.42]]],
+      { leaves: 18, rows: 3, wide: 0.17, seed: 31, dark: '#112018', light: '#4c6b40' }),
+  ]);
+}
+/** As in sim/trees.ts. */
+const SEAT_AT = 2.95;
+
 /** Crowns are lopsided, with masses hanging at every height, never one umbrella. */
 const JUNGLE_TOP: Puff[] = [
   [[0.4, 11.1, 0.2], [2.5, 1.7, 2.4]], [[2.3, 9.9, 0.9], [2.4, 1.6, 2.2]], [[-1.9, 10.0, -0.8], [2.4, 1.7, 2.3]], [[0.5, 9.1, -2.1], [2.3, 1.45, 1.9]], [[-0.9, 8.9, 2.0], [2.3, 1.5, 1.9]],

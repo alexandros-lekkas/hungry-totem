@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { ItemKind, Player } from '../sim/game';
 import { Pose, angleBetween, radiusOf } from '../sim/move';
 import { clamp, floorHeight, pushOut } from '../sim/island';
+import { UP as CLIMBS, perchOf } from '../sim/trees';
 import { deckAt } from './bridges';
 import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
 import { layOnWave } from './swimmer';
@@ -100,6 +101,8 @@ const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: fals
 
 /** Metres within which hair moves. */
 const SWAYS = CHEAP ? 14 : 25;
+/** How far their feet would stand under the bough they sit on. */
+const BOUGH = 0.5;
 /** Seconds until somebody who fell is turned the way they look. */
 const LAY = 1;
 /** Seconds it takes to slip into a hiding place. */
@@ -379,6 +382,15 @@ export class Person {
     // Speeds are divided by it.
     dt = Math.max(0.0005, Math.min(dt, most));
     const given = p;
+    const tree = perchOf(p.hiding);
+    if (tree) {
+      // Up a tree they are there for everybody to see, as far as the leaves let them.
+      this.sneak = -1;
+      this.out = CREEP;
+      const up = p.poseTime < CLIMBS;
+      mood = { ...mood, boards: up ? p.y - tree.y : undefined, bench: up ? undefined : BOUGH };
+      p = { ...p, hiding: -1, pose: up ? Pose.climb : Pose.stand, y: up ? p.y : p.y - BOUGH, grounded: !up, lantern: false, emote: 0 };
+    }
     if (p.hiding < 0) {
       // Out of a hiding place, still bent low.
       if (this.sneak >= 0) this.out = -0.05;

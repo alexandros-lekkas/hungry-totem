@@ -85,6 +85,8 @@ export interface Mood {
   tend?: Player;
   /** Sits on something this high over the floor (finale.ts). */
   bench?: number;
+  /** Goes up the boards on a trunk, and has come this far. */
+  boards?: number;
   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
   world?: World;
   loud?: number;
@@ -822,7 +824,7 @@ export class Motion {
     } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
-    else if (mode === 'climb') this.climb(p);
+    else if (mode === 'climb') mood.boards === undefined ? this.climb(p) : this.boards(mood.boards / size);
     else if (mode === 'kick') this.kick(p, root, dt);
     else if (mode === 'swim') this.swim(p, dt, time, roll);
     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
@@ -1900,6 +1902,36 @@ export class Motion {
     }
   }
   private readonly off = { away: false, t: 0, x: 0, y: 0, z: 0 };
+
+  /** Up a trunk with boards on it: hand over hand, the other foot with each hand, close to the bark. */
+  private boards(high: number): void {
+    const { want: w, f } = this;
+    // Two boards to a round, 0.47 m apart.
+    const at = high / 0.94;
+    w[C.hy] += -0.05 + 0.03 * cos(at * TAU * 2);
+    w[C.hz] = 0.02;
+    w[C.hp] = 0.1;
+    w[C.hr] = 0.1 * sin(at * TAU);
+    w[C.cr] = -0.13 * sin(at * TAU);
+    w[C.cw] = 0.12 * sin(at * TAU);
+    w[C.np] = -0.45;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      // Holds on while the body passes, then reaches past the other hand.
+      const go = frac(at + s * 0.5);
+      const reach = go < 0.62 ? 1 - go / 0.62 : step(0.62, 1, go);
+      const off = go < 0.62 ? 0 : sin(((go - 0.62) / 0.38) * PI);
+      this.handTo(s, k * 0.17, f.neck - 0.22 + 0.5 * reach, 0.34 - 0.1 * off);
+      const foot = frac(at + s * 0.5 + 0.5);
+      const lift = foot < 0.62 ? 1 - foot / 0.62 : step(0.62, 1, foot);
+      const a = s ? C.gx : C.fx;
+      w[a] = k * (f.ankle[0] + 0.05);
+      w[a + 1] = f.ankle[1] + 0.32 * lift;
+      w[a + 2] = 0.2 - 0.12 * (foot < 0.62 ? 0 : sin(((foot - 0.62) / 0.38) * PI));
+      w[s ? C.gp : C.fp] = -0.25;
+      w[s ? C.er : C.el] = 1;
+    }
+  }
 
   private climb(p: Player): void {
     const { want: w, f, size } = this;

@@ -547,6 +547,8 @@ export class Interact {
     if (on.kind !== 'spot') return undefined;
     // A bush that makes way for the camera has no edge to light: the light would stand there alone.
     const spot = HIDING_SPOTS[on.id];
+    // A light round every leaf of a tree is no line round a thing.
+    if (spot.kind === 'perch') return undefined;
     if (spot.kind === 'bush' && makesWay(spot.x, spot.z, this.eye.camera.position)) return undefined;
     let made = this.spots.get(on.id);
     if (!made) {

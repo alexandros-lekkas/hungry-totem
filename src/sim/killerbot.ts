@@ -7,6 +7,7 @@ import { angleBetween, reach, runs } from './move';
 import { LOUD } from './noise';
 import { absent } from './prowl';
 import { open } from './path';
+import { perchOf, trunkOf } from './trees';
 import { Sapper } from './powderbot';
 import { Body, angleTo } from './botbody';
 import { fanOf, type Fan } from './twists/fans';
@@ -197,6 +198,7 @@ export class KillerBrain implements Brain {
       }
       if (q.status !== 'up' || q.hiding >= 0 || absent(bots.game.world, q)) {
         k.notice = Math.max(0, k.notice - 0.1);
+        this.boots(q, d);
         continue;
       }
       const hunted = q.id === this.target && this.now - k.seen < 1.5;
@@ -212,6 +214,19 @@ export class KillerBrain implements Brain {
         if (runs(q) && q.grounded && d < 13 * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
       }
     }
+  }
+
+  private looked = 0;
+  /** Somebody's boots hang out of a tree he comes past. Mostly he looks up, not always, and only from close by. */
+  private boots(q: Player, d: number): void {
+    const { bots, p } = this;
+    if (q.status !== 'up' || !perchOf(q.hiding) || d > 10 || this.now < this.looked || this.mood === 'chase') return;
+    if (!bots.sees(p, q, 10, 1)) return;
+    this.looked = this.now + 2.5;
+    if (!bots.chance(0.55 * (1 - bots.ease * 0.6))) return;
+    this.looked = this.now + 6;
+    this.checks = [{ at: HIDING_SPOTS[q.hiding], spot: q.hiding }];
+    this.be('search', 9);
   }
 
   private landed(q: Player, k: Prey): void {
@@ -503,6 +518,12 @@ export class KillerBrain implements Brain {
       if (!this.pause) this.pause = this.now + 0.55;
       this.body.halt();
       if (this.now < this.pause) return;
+      if (perchOf(next.spot)) {
+        // Nothing to reach into: a blow against the trunk.
+        const trunk = trunkOf(HIDING_SPOTS[next.spot]);
+        o.look = angleTo(p, trunk);
+        if (Math.abs(angleBetween(p.aim, o.look)) > 0.4 && this.now < this.pause + 1) return;
+      }
       this.pause = 0;
       o.press.push('tapUse');
       this.checks.shift();
