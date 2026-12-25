@@ -904,7 +904,7 @@ export class Hud {
           const i = world.items[id];
           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
         }
-      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: act(CALLS[q.why])! + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
+      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: pic(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
     }
     // Over the locked house the map's own sign, for both sides alike, and only where one looks at it.
     if (world.vaults && world.phase === 'play' && this.see && p.status === 'up') for (const [i, l] of lockSigns(world).entries()) {
