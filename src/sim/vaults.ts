@@ -272,8 +272,8 @@ export function touchFor(world: Seen, p: Player): Touch | undefined {
     const l = LOCKS[i];
     if (!l || dist(l, p) > l.r || Math.abs(p.y - l.y) > 1.2 || inCage(l, p) || !inHouse(l, p)) continue;
     if (l.kind === 'slides') {
-      // Once the lock helps, winding does nothing any more: no sign for it, and no E.
-      if (!v.helps && atLamp(p, l)) return { do: 'wind', vault: i };
+      // Once the lock helps or is open, winding does nothing any more: no sign for it, and no E.
+      if (shut(v) && !v.helps && atLamp(p, l)) return { do: 'wind', vault: i };
       if (v.broken || !out(v, world.time) || (v.open && world.time < v.since + 1.6) || toHouse(l.works, p).z < BOARD.z) continue;
       let [best, place] = [0.6, -1];
       for (let k = 0; k < PLACES_ON_MAP; k++) {
@@ -424,8 +424,7 @@ export class Vaults {
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
       if (l.kind !== 'slides') v.helps = this.tried[i] > HELP;
       else if (this.show(v, l, i)) {
-        // Out of the hands of whoever winds, at once.
-        for (const p of world.players) if (p.hold > 0 && touchFor(world, p)?.do === 'wind') this.game.unhand(p);
+        this.rest();
         v.helps = true;
       }
     });
@@ -536,6 +535,10 @@ export class Vaults {
   private near(l: Lock): boolean {
     return this.world.players.some((p) => p.role !== 'killer' && p.status === 'up' && p.hiding < 0 && dist(p, l) < l.r && inHouse(l, p));
   }
+  /** Out of the hands of whoever winds, at once. */
+  private rest(): void {
+    for (const p of this.world.players) if (p.hold > 0 && touchFor(this.world, p)?.do === 'wind') this.game.unhand(p);
+  }
   /** One pull at the crank. */
   private wind(v: Vault, l: Lock): void {
     const { world } = this;
@@ -626,6 +629,7 @@ export class Vaults {
   }
 
   private lift(v: Vault, l: Lock): void {
+    this.rest();
     v.open = true;
     v.since = this.world.time + SETTLE;
     this.game.progress();
@@ -685,6 +689,7 @@ export class Vaults {
 
   private free(i: number): void {
     const v = this.world.vaults![i];
+    this.rest();
     v.open = v.broken = true;
     v.since = this.world.time;
     this.game.progress();
