@@ -14,7 +14,7 @@ it('forbids foreign scripts and frames, and leaves the game what it needs', () =
   expect(csp['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'", 'SCRIPTS']);
   expect(csp['connect-src']).toContain('RELAYS');
   expect(csp['frame-ancestors']).toEqual(["'none'"]);
-  expect(csp['worker-src']).toContain('blob:'); // src/ticker.ts
+  expect(csp['worker-src']).toContain("'self'");
   expect(page['permissions-policy']).not.toMatch(/microphone|fullscreen|autoplay|wake-lock/);
   expect(page['x-content-type-options']).toBe('nosniff');
 });

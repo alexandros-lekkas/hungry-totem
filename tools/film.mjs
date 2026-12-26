@@ -34,9 +34,9 @@ const ownClock = () => {
     return f.ids;
   };
   window.clearTimeout = (id) => { real.clear(id); f.timers = f.timers.filter((x) => x.id !== id); };
-  // ticker.ts keeps time in a worker made from a blob. That one waits for us; the ones that do real work do not.
+  // The ticker of three-speedrun keeps time in a small worker. That one waits for us; the ones that do real work do not.
   window.Worker = class extends real.Worker {
-    constructor(url, options) { super(url, options); this.ticks = String(url).startsWith('blob:'); }
+    constructor(url, options) { super(url, options); this.ticks = String(url).includes('ticker.worker'); }
     set onmessage(fn) {
       if (!this.ticks) { super.onmessage = fn; return; }
       f.tickers.push(fn);

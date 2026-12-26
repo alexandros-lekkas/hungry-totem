@@ -27,7 +27,7 @@ for (const [file, name] of [['render/hunter', 'Hunter'], ['render/interact', 'In
 vi.mock('../src/net/open', () => ({ watchRooms: () => () => undefined, showRoom: () => undefined }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
-vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
+vi.mock('three-speedrun', async (real) => ({ ...(await real<object>()), startTicker: () => undefined }));
 vi.mock('../src/padmenu', () => ({ padMenu: () => undefined }));
 vi.mock('../src/phone', () => ({ codeIn: () => '', mindBack: () => undefined, watchPhone: () => undefined }));
 vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb(), deeper: () => undefined, beside: () => undefined }));

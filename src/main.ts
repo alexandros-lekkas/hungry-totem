@@ -44,7 +44,7 @@ import { BOAT, BRIDGES, CANNONS, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER
 import { Deck, card, inDeck, matchNight } from './deck';
 import { askedLock, begun, booming, escaping, hanging, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
-import { startTicker } from './ticker';
+import { startTicker } from 'three-speedrun';
 import { Pace } from './pace';
 import type { ChapterCard } from './sim/school/chapter';
 import { fillSchool } from './school';

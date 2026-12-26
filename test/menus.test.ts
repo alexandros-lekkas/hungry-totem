@@ -30,7 +30,7 @@ vi.mock('../src/games', () => ({ NO_ANSWER: 15000, Games: class { constructor(jo
 vi.mock('../src/net/open', () => ({ watchRooms: () => () => undefined, showRoom: (room: unknown) => void list.shown.push(room) }));
 vi.mock('../src/kept', () => ({}));
 vi.mock('../src/carry', () => ({ HOME: false }));
-vi.mock('../src/ticker', () => ({ startTicker: () => undefined }));
+vi.mock('three-speedrun', async (real) => ({ ...(await real<object>()), startTicker: () => undefined }));
 vi.mock('../src/padmenu', () => ({ padMenu: () => undefined }));
 vi.mock('../src/phone', () => ({ codeIn: () => '', mindBack: () => undefined, watchPhone: () => undefined }));
 vi.mock('../src/ui', () => ({ icon: () => '', shake: () => undefined, slots: () => dumb(), deeper: () => undefined, beside: () => undefined }));
