@@ -33,10 +33,10 @@ export const junkman = (): Outfit => {
   const [S, E, H] = [f.shoulder, f.elbow, f.hand];
 
   // --- The hull: a belly and a hump, bent in where it was thrown, torn open in front ---
-  const whole = melt(0.14, egg([0, 0.78, 0.01], [0.29, 0.24, 0.24]), egg([0, 1.06, -0.06], [0.37, 0.27, 0.28]), egg([-0.05, 1.27, -0.16], [0.27, 0.2, 0.23]), limb(flip(S), S, 0.13));
+  const whole = melt(0.14, egg([0, 0.78, 0.01], [0.29, 0.24, 0.24]), egg([0, 1.06, -0.06], [0.4, 0.29, 0.28]), egg([-0.05, 1.27, -0.16], [0.27, 0.2, 0.23]), limb(flip(S), S, 0.13));
   const mouth = egg([-0.02, 1.13, 0.27], [0.17, 0.085, 0.16]);
   const torso = cut(cut(cut(whole, egg([-0.36, 0.86, 0.2], [0.13, 0.12, 0.1])), egg([0.16, 1.36, -0.36], [0.16, 0.13, 0.09])), mouth);
-  const paint = metal(HULL, 1.1);
+  const paint = metal('#619b96', 1.1);
   const parts: Part[] = [{
     stuff: 'metal', on: 'body', stain: true, shape: torso,
     color: (x, y, z) => mix(paint(x, y, z), '#0c0a0a', step(0.012, -0.012, mouth(x, y, z)) * step(0.3, 0.22, z + 0.02)),
@@ -62,27 +62,39 @@ export const junkman = (): Outfit => {
   };
   parts.push({ color: ROPE, stuff: 'cloth', on: 'body', shape: laid(net, 0.0125, 0.004) });
 
-  // --- The eye's cage, hanging from a bent pipe ---
-  const top: V = [-0.02, 1.27, 0.47];
-  parts.push({ color: metal('#6d6860', 4), stuff: 'metal', on: 'head', stiff: HEAD, shape: line(0.03, 0.022, [0.01, 1.12, 0.1], [0, 1.24, 0.24], [-0.01, 1.37, 0.33], [-0.02, 1.4, 0.42], [-0.02, 1.36, 0.48], top) });
-  const hang = (s: Shape) => put(s, [-0.02, 1.11, 0.485], [0.2, 0, 0.1]);
-  const bars = Array.from({ length: 6 }, (_, i) => i * (PI / 3) + 0.52).map((a, i) => { const [s, c] = [sin(a), cos(a)]; const w = i === 1 ? 0.125 : 0.102; return line(0.0115, 0.0115, [s * 0.075, 0.095, c * 0.075], [s * w, 0.03, c * w], [s * w * 0.97, -0.045, c * w * 0.97], [s * 0.055, -0.105, c * 0.055]); });
-  parts.push(
-    { color: metal('#3c3b3a', 2), stuff: 'metal', on: 'head', stiff: LAMP, fine: 0.8, shape: hang(join(...bars)) },
-    { color: metal('#77705f', 5), stuff: 'metal', on: 'head', stiff: LAMP, shape: hang(melt(0.03, drum([0, 0.105, 0], 0.016, 0.15, 0.1, 1, 0.012), drum([0, 0.14, 0], 0.035, 0.085, 0.035, 1, 0.012))) },
-    { color: RUST, stuff: 'metal', on: 'head', stiff: LAMP, shape: hang(melt(0.02, drum([0, -0.115, 0], 0.017, 0.05, 0.07, 1, 0.01), orb([0, -0.135, 0], 0.025))) },
-    // The back of the lamp is shut, and black inside: the eye sits deep and shines only forwards.
-    { color: '#0b0a0b', stuff: 'leather', on: 'head', stiff: LAMP, shape: hang(cut(egg([0, -0.01, -0.012], [0.085, 0.1, 0.08]), egg([0, -0.01, 0.055], [0.078, 0.09, 0.095]))) },
-  );
+  // The head is a hanging trap. An enamel shade forms the brow, a broken grille the teeth.
+  const top: V = [0, 1.415, 0.46];
+  parts.push({ color: metal('#6d6860', 4), stuff: 'metal', on: 'head', stiff: HEAD,
+    shape: line(0.066, 0.035, [0, 1.17, 0.09], [0, 1.36, 0.18], [0, 1.46, 0.29], [0, 1.47, 0.42], top) });
+  const lamp = (shape: Shape, color: Part['color'], stuff: Part['stuff'] = 'metal') =>
+    parts.push({ color, stuff, on: 'head', stiff: LAMP, shape: put(shape, [0, 1.2, 0.41]) });
+  // A black recess all the way around the lens, even seen from the side.
+  lamp(egg([0, -0.02, 0.054], [0.202, 0.172, 0.1]), '#12121a', 'leather');
+  const shade = egg([0, 0.042, 0.061], [0.236, 0.165, 0.141]);
+  const lip: Shape = (x, y, z) => 0.032 + 0.29 * abs(x) - y + 0.18 * (z - 0.18);
+  lamp((x, y, z) => max(shade(x, y, z), lip(x, y, z)),
+    (x, y, z) => mix('#9fc9bd', '#733919', step(-0.027, -0.012, lip(x, y - 1.2, z - 0.41))));
+  lamp(drum([0, 0.196, 0.05], 0.033, 0.089, 0.06, 1, 0.012), DEEP);
+  // A single upright bar splits the light like a narrow pupil.
+  lamp(line(0.016, 0.012, [0, 0.058, 0.188], [0, -0.016, 0.19], [0, -0.09, 0.162]), BLACK);
+  const jaw = (side: number) => line(0.03, 0.024, [side * 0.202, 0.065, 0.055], [side * 0.202, -0.066, 0.056],
+    [side * 0.16, -0.143, 0.087], [side * 0.088, -0.188, 0.116], [0, -0.198, 0.126]);
+  lamp(join(jaw(1), jaw(-1)), RUST);
+  lamp(join(...[-1, 1].map((side) => limb([0.19 * side, 0, 0.055], [0.222 * side, 0, 0.055], 0.045))), '#be9966');
+  const grille = (i: number) => {
+    const x = i * 0.065, z = 0.151 - i * i * 0.01, y = -0.089 + i * i * 0.006;
+    return limb([x, y, z], [x * 0.93, y - (abs(i) === 1 ? 0.074 : 0.055), z + 0.014], 0.031, 0.007);
+  };
+  lamp(join(...[-2, -1, 0, 1, 2].map(grille)), '#e6d5aa');
 
   // --- Right arm: a stove pipe and a drain, with the tines of an anchor ---
   const [rs, re, rh] = [flip(S), flip(E), flip(H)];
   parts.push(
-    { color: metal('#8f7b62', 2.2), stuff: 'metal', on: 'arms', stiff: ARM, stain: true, shape: melt(0.03, limb(rs, re, 0.105, 0.075), orb(rs, 0.147)) },
+    { color: metal('#8f7b62', 2.2), stuff: 'metal', on: 'arms', stiff: ARM, stain: true, shape: melt(0.03, limb(rs, re, 0.105, 0.075), orb(rs, 0.172)) },
     { color: metal(HULL, 3.4), stuff: 'metal', on: 'arms', stiff: FORE, stain: true, shape: melt(0.03, orb(re, 0.092), limb([re[0], re[1] - 0.05, re[2]], [rh[0], rh[1] + 0.06, rh[2] - 0.01], 0.085, 0.12)) },
-    { color: (_x, y) => mix(DEEP, '#8d959b', 0.8 * step(rh[1] - 0.1, rh[1] - 0.27, y)), stuff: 'metal', on: 'arms', stiff: FORE, shape: melt(0.05, egg([rh[0], rh[1] - 0.01, rh[2]], [0.095, 0.075, 0.095]),
-      ...[[-0.065, 0.045, -0.05], [-0.02, 0.085, 0.045], [0.05, 0.05, 0.06]].map(([x, z, o]) => line(0.036, 0.009, [rh[0] + x, rh[1] - 0.04, rh[2] + z], [rh[0] + x * 1.7 + o * 0.2, rh[1] - 0.13, rh[2] + z * 1.5], [rh[0] + x * 1.6, rh[1] - 0.21, rh[2] + z * 1.5 + 0.02], [rh[0] + x * 0.8, rh[1] - 0.275, rh[2] + z + 0.055])),
-      line(0.034, 0.01, [rh[0] + 0.06, rh[1] - 0.02, rh[2] - 0.03], [rh[0] + 0.13, rh[1] - 0.09, rh[2] - 0.01], [rh[0] + 0.12, rh[1] - 0.17, rh[2] + 0.04])) },
+    { color: (_x, y) => mix(DEEP, '#d8d8c6', step(rh[1] - 0.04, rh[1] - 0.21, y)), stuff: 'metal', on: 'arms', stiff: FORE, shape: melt(0.05, egg([rh[0], rh[1] - 0.01, rh[2]], [0.095, 0.075, 0.095]),
+      ...[[-0.065, 0.045, -0.05], [-0.02, 0.085, 0.045], [0.05, 0.05, 0.06]].map(([x, z, o]) => line(0.045, 0.009, [rh[0] + x, rh[1] - 0.04, rh[2] + z], [rh[0] + x * 1.94 + o * 0.2, rh[1] - 0.13, rh[2] + z * 1.5], [rh[0] + x * 1.88, rh[1] - 0.21, rh[2] + z * 1.5 + 0.02], [rh[0] + x * 0.8, rh[1] - 0.275, rh[2] + z + 0.055])),
+      line(0.04, 0.01, [rh[0] + 0.06, rh[1] - 0.02, rh[2] - 0.03], [rh[0] + 0.13, rh[1] - 0.09, rh[2] - 0.01], [rh[0] + 0.12, rh[1] - 0.17, rh[2] + 0.04])) },
   );
 
   // --- Left arm: cables twisted into a rope, and a glove somebody lost ---
@@ -117,8 +129,6 @@ export const junkman = (): Outfit => {
   const dangle = (x: number, y: number, z: number, long: number, r = 0.022, lean = 0): Shape => weed(r, ...Array.from({ length: 5 }, (_, i): V => [x + lean * i * 0.02 + sin(i * 1.9 + x * 20) * 0.014, y - (long * i) / 4, z + cos(i * 1.7 + x * 9) * 0.012]));
   parts.push(
     { color: WEED, stuff: 'leather', on: 'chest', stiff: CHEST, shape: join(dangle(0.27, 1.27, 0.2, 0.3), dangle(0.34, 1.25, 0.17, 0.2, 0.019), dangle(0.21, 1.24, 0.22, 0.17, 0.018), dangle(-0.12, 1.42, -0.37, 0.52, 0.026), dangle(-0.05, 1.4, -0.4, 0.36), dangle(0.08, 1.33, -0.4, 0.5, 0.024)) },
-    { color: '#6f8438', stuff: 'leather', on: 'head', stiff: LAMP, shape: join(dangle(-0.07, 1.0, 0.5, 0.17, 0.016, -0.3), dangle(0.0, 0.985, 0.47, 0.26, 0.017), dangle(0.04, 1.0, 0.5, 0.12, 0.014)) },
-    { color: '#6f8438', stuff: 'leather', on: 'head', stiff: HEAD, shape: line(0.017, 0.012, [-0.02, 1.4, 0.36], [0.02, 1.38, 0.38], [0.03, 1.33, 0.37], [0.025, 1.24, 0.385]) },
     { color: WEED, stuff: 'leather', on: 'arms', stiff: FORE, shape: join(dangle(re[0] - 0.05, re[1] - 0.05, re[2] + 0.075, 0.24, 0.02, -0.4), dangle(re[0] + 0.02, re[1] - 0.06, re[2] + 0.1, 0.15, 0.018), dangle(re[0] - 0.02, re[1] - 0.04, re[2] - 0.1, 0.3, 0.02)) },
     { color: WEED, stuff: 'leather', on: 'legs', stiff: SHIN, shape: join(line(0.02, 0.015, [knee[0] + 0.07, 0.33, 0.06], [knee[0] + 0.02, 0.29, 0.115], [knee[0] - 0.06, 0.27, 0.07]), dangle(knee[0] + 0.03, 0.29, 0.11, 0.13, 0.016)) },
   );
@@ -158,7 +168,7 @@ export const junkman = (): Outfit => {
   return {
     frame: f, parts, rough: 0.7, loose: 0.055,
     // One eye, so both ovals lie in the same place.
-    eyes: { x: 0, y: 1.1, z: 0.482, w: 0.036, h: 0.038, glow: true },
+    eyes: { x: 0, y: 1.2, z: 0.57, w: 0.077, h: 0.057, glow: true },
     most: 40500, hook: top, strap: [0.34, 1.19, -0.02],
     bolted: [
       { thing: 'fuel', at: [0.4, 1.39, -0.05], turn: [0.12, 0.35, -0.42], middle: [0.03, 0.41, 0], bone: PACK, stuff: 'metal', half: [0.17, 0.22, 0.09], seed: 2 },
