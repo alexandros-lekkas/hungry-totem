@@ -31,6 +31,8 @@ export interface Link {
   close(): void;
   /** Gives up the line to one of them. The room finds them anew by itself. */
   drop?(peer: string): void;
+  /** Do they host by now? If so, `host` is called. A few times for each line, then it is silent. */
+  ask?(peer: string): void;
   /** From now on I host. The lines stay as they are, and everybody on them gets my proof. */
   lead?(): void;
   /** Somebody has answered and the line to them is being made. On a busy phone that alone can take ten seconds. */
@@ -119,6 +121,7 @@ export const connect: Connect = (code, hosting, on) => {
   /** A guest asks with nothing in it. The host answers with proof. */
   const proof = room.makeAction<any>('proof');
   const tries = new Map<string, number>();
+  const asks = new Map<string, number>();
   const line = (peer: string) => lineOf(room.getPeers()[peer]?.connection ?? undefined);
   const show = (peer: string) => {
     const mine = line(peer);
@@ -164,6 +167,7 @@ export const connect: Connect = (code, hosting, on) => {
       // The sure way works too, only less smoothly.
     }
     tries.delete(peerId);
+    asks.delete(peerId);
     const made = room.getPeers()[peerId]?.connection;
     if (made) {
       met.add(made);
@@ -231,6 +235,12 @@ export const connect: Connect = (code, hosting, on) => {
       line?.close();
       // Closing it oneself is no news to the browser, but the room has to hear of it.
       line?.dispatchEvent(new Event('connectionstatechange'));
+    },
+    ask(peer) {
+      const nth = (asks.get(peer) ?? 0) + 1;
+      asks.set(peer, nth);
+      // They answer five in all, and one was asked when we met.
+      if (nth < 4) quietly(proof.send({}, { target: peer }));
     },
     lead() {
       hosting = true;

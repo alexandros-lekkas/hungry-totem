@@ -116,6 +116,10 @@ export class FakeNet {
         setTimeout(() => room.get(other)?.left(id), delayOf(this));
         if (!this.stale) setTimeout(() => { if (room.get(id) === on && room.has(other)) { this.meet(room, id, other); this.meet(room, other, id); } }, 1000);
       },
+      ask: (other) => {
+        const theirs = room.get(other);
+        if (theirs && this.hosts.has(theirs)) setTimeout(() => { if (room.get(id) === on && room.get(other) === theirs) on.host(other); }, 2 * delayOf(this));
+      },
       lead: () => {
         this.hosts.add(on);
         for (const [other, theirs] of room) if (other !== id) setTimeout(() => { if (room.get(id) === on && room.get(other) === theirs && !this.cut.has(id) && !this.cut.has(other)) theirs.host(id); }, this.weather.delay ?? 1);

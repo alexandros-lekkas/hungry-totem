@@ -375,7 +375,9 @@ export class Lobby {
           this.proved = '';
           // Gone to get the new page, I hope.
           if (this.differs && !this.playing) {
-            this.giveUpAfter(RETURN_TIME, WHY.left);
+            // On a slow phone that takes far longer than a reload, and it is no reason to send me home.
+            this.giveUpAfter(ROOM_TIME, WHY.left);
+            this.on.waiting?.();
             // Their new page finds me by itself. Coming in anew just then would cut that short.
             clearTimeout(this.seeker);
             this.seeker = setTimeout(() => this.seekAgain(), SEEK_AGAIN) as unknown as number;
@@ -451,7 +453,8 @@ export class Lobby {
 
   private seekAgain(): void {
     if (this.closed) return;
-    if (this.differs && this.proved) this.hello(this.proved);
+    // Found, and still not let in: a word may have been lost, or the last one who proved to host has given the room back since.
+    if (this.found && !this.hostPeer) for (const peer of this.near) this.hosts.has(peer) ? this.hello(peer) : this.link.ask?.(peer);
     // Nobody can have answered before a relay was open for a while.
     const up = this.found ? undefined : this.link.up?.();
     if (up !== undefined && up < SEEK_AGAIN - 500) return void (this.seeker = setTimeout(() => this.seekAgain(), up ? SEEK_AGAIN - up : 1000) as unknown as number);

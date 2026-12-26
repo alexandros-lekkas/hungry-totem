@@ -65,7 +65,9 @@ describe('a friend with another version', () => {
     const { seen } = friend(net);
     pass(5);
     old.close();
-    pass(45);
+    pass(120);
+    expect(seen.reason).toBe('');
+    pass(65);
     expect(seen.reason).toMatch(/host left/);
   });
   it('only listening from the menu, stops', () => {
