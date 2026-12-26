@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
+import { addons } from 'three-speedrun/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { lean } from './tools/lean.mjs';
 import { lighten } from './tools/lighten.mjs';
@@ -126,6 +127,8 @@ const rightTime: Plugin = {
 
 export default defineConfig({
   plugins: [place, policy, rootIcon, rightTime, physicsFile, lightFiles, earlyFiles, offlineFiles],
+  // It starts workers by an address next to its own files, which moving them in advance would lose. What it takes from three is prepared with ours, or there would be two.
+  optimizeDeps: { exclude: ['three-speedrun'], include: ['three', ...addons()] },
   worker: { format: 'es', plugins: () => [physicsFile] },
   build: { target: 'es2023', chunkSizeWarningLimit: 1200 },
 });

@@ -20,6 +20,7 @@
     "@dimforge/rapier3d-compat": "0.21.0",
     "@fontsource/cabin": "^5.3.1",
     "three": "^0.188.0",
+    "three-speedrun": "https://github.com/alexandros-lekkas/three-speedrun/releases/download/v0.1.1/three-speedrun.tgz",
     "trystero": "^0.27.0"
   },
   "devDependencies": {
