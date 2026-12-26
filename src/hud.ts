@@ -7,7 +7,6 @@ import { act } from './acts';
 import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
-import { icon as button } from './ui';
 import { seatsFor, wakesAt } from './sim/balloon';
 import { PLAIN, waysOut } from './waysout';
 import {
@@ -623,7 +622,7 @@ export class Hud {
     if (was && isGadget(was) && ((p.using > 0 && !this.used) || (p.gadget !== this.kept && was.stuck > 0))) did(`pocket ${was.kind}`);
     this.kept = p.gadget;
     this.used = p.using > 0;
-    this.set('pocket', item ? icon(item.kind) + (this.touch || knows(`pocket ${item.kind}`) ? '' : capFor('KeyR')) + (air ? `<b>${button('mic')}</b>` : friend ? `<b>${icon(face(friend.look))}</b>` : '') : '');
+    this.set('pocket', item ? icon(air ? 'walkie on' : item.kind) + (this.touch || knows(`pocket ${item.kind}`) ? '' : capFor('KeyR')) + (friend ? `<b>${icon(face(friend.look))}</b>` : '') : '');
     $('pocket').classList.toggle('on', p.using > 0 && (item?.kind !== 'walkie' || air));
   }
   private kept = -1;
