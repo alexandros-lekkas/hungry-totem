@@ -1090,7 +1090,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
 
   private restWeapon(): void {
     const { want: w, key, f } = this;
-    if (key === 'fisherman') { w[C.wp] = 0.35; w[C.ww] = -0.55; w[C.wr] = 0; }
+    if (key === 'fisherman') { w[C.wp] = 0.35; w[C.ww] = -0.72; w[C.wr] = 0.32; }
     if (key === 'hermit') { w[C.wp] = 0.18; w[C.ww] = -0.35; w[C.wr] = 0; }
     if (key !== 'clown') return;
     // Across the chest, head up past the right shoulder.
@@ -1213,7 +1213,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const drop = cos(TAU * q2 - 1.3) * m;
       w[C.ry] += 0.04 + 0.03 * fast - 0.012 * drop;
       w[C.rz] += 0.04;
-      w[C.wp] = -0.36 + 0.24 * still - 0.08 * fast + lead * 0.05 + 0.06 * drop - max(0, this.hill) * 1.2;
+      w[C.wp] = -0.36 + 0.24 * still - 0.08 * fast + lead * 0.1 + 0.06 * drop - max(0, this.hill) * 1.2;
       w[C.ww] = -0.22 + 0.08 * cos(a - 0.8) * m;
     }
     if (key === 'junkman') limps(w, f.neck, this.cyc, m * max(0, forwards), fast);
@@ -1572,7 +1572,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const { pose: w, f, feet } = this;
     w[C.hx] += this.offX;
     w[C.hz] += this.offZ;
-    const long = this.leg * 1.05;
+    // Leave room for the pelvis to roll over a planted boot, without lowering the idle pose.
+    const long = this.leg * (this.killer ? 1.05 - 0.09 * this.flow : 1.05);
     let top = 9;
     for (const s of [0, 1]) {
       if (!feet[s].down) continue;

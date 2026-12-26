@@ -8,7 +8,7 @@ const TAU = PI * 2;
 type Pose = Float32Array | number[];
 
 /** He gets off the pail sooner than off the boot: so much faster his steps go while he stands on it, running even more. */
-export const hurry = (cyc: number, fast: number): number => 1 + (0.3 + 0.12 * fast) * sin(cyc * TAU);
+export const hurry = (cyc: number, fast: number): number => 1 + (0.12 + 0.14 * fast) * sin(cyc * TAU);
 
 /** On top of walking. Half a round on the pail, which does not give: he goes up over it like a cart over a stone. Then he falls onto the boot. */
 export function limps(w: Pose, neck: number, cyc: number, going: number, fast: number): void {
@@ -45,7 +45,7 @@ export function limps(w: Pose, neck: number, cyc: number, going: number, fast: n
   w[C.cr] += 0.1 * ahead * f;
   w[C.hy] += (0.045 * sin(a - 3.5) - 0.02) * f;
   to(C.rx, -0.34 - 0.08 * max(0, -ahead));
-  to(C.ry, neck - 0.36 + 0.15 * max(0, sin(a - 2.1)) + 0.36 * max(0, sin(a - 2.9)));
+  to(C.ry, neck - 0.32 + 0.15 * max(0, sin(a - 2.1)) + 0.36 * max(0, sin(a - 2.9)));
   to(C.rz, 0.34 + 0.5 * ahead);
   to(C.lx, 0.52 + 0.05 * pail);
   to(C.ly, neck - 0.5 + 0.13 * sin(2 * a + 0.8));
