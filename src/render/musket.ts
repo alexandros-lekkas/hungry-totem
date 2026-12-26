@@ -37,7 +37,10 @@ export class GunHold {
     SIDE.crossVectors(UP, DIR).normalize();
     UP.crossVectors(DIR, SIDE);
     TURN.setFromRotationMatrix(BASIS.makeBasis(SIDE, UP, DIR));
-    if (fresh) this.turn.copy(TURN);
+    // The wrists already ease into a carry pose. A second delay here swings
+    // the forestock out of the forward hand as the runner changes stride.
+    const carry = how === 'gun-ready' || how === 'gun-run';
+    if (fresh || (carry && this.pin < 0.002)) this.turn.copy(TURN);
     else this.turn.slerp(TURN, 1 - exp(-(how === 'gun-aim' ? 26 : 13) * dt));
     this.pin += ((how === 'gun-ram' ? 1 : 0) - this.pin) * (fresh ? 1 : 1 - exp(-12 * dt));
     AT.copy(WRIST).applyQuaternion(this.turn).negate().add(right);

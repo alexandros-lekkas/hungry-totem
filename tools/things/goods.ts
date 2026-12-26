@@ -105,17 +105,17 @@ export const barrel = () => cask(0.5, 0.565, 13, 0.565, 0.0125, 3);
 export function powderkeg(): Thing {
   const [r, h] = [0.36, 0.45];
   const t = cask(r, h, 10, 0, 0.0115, 5);
-  const red = ['#7c2a22', '#86302a', '#722620'].map(col);
+  const red = ['#ab3725', '#b9472e', '#972b21'].map(col);
   const staves = timber(1, (p) => floor(((Math.atan2(p.x, p.z) / (2 * PI) + 1) * 10 + 0.02) % 10) * 1.37 + 5, red);
   const flame = (p: Spot): number => {
     const a = Math.atan2(p.x, abs(p.z)) * r;
     const [u, v] = [abs(a + 0.03 * sin(p.y * 13)), (p.y + 0.13) / 0.3];
     if (v < -0.2 || v > 1) return 0;
-    const wide = 0.11 * Math.sqrt(max(0, v < 0.25 ? 1 - ((0.25 - v) / 0.45) ** 2 : ((1 - v) / 0.75) ** 1.7));
-    const hole = 0.055 * Math.sqrt(max(0, v < 0.15 ? 1 - ((0.15 - v) / 0.3) ** 2 : ((0.55 - v) / 0.4)));
+    const wide = 0.183 * Math.sqrt(max(0, v < 0.25 ? 1 - ((0.25 - v) / 0.45) ** 2 : ((1 - v) / 0.75) ** 1.7));
+    const hole = 0.069 * Math.sqrt(max(0, v < 0.15 ? 1 - ((0.15 - v) / 0.3) ** 2 : ((0.55 - v) / 0.4)));
     return smooth(0.008, -0.004, u - wide) * (1 - smooth(0.008, -0.004, u - hole));
   };
-  t.parts[0].paint = (p) => { const c = staves(p); return { ...c, color: blend(c.color, col('#e2c592'), flame(p) * 0.9) }; };
+  t.parts[0].paint = (p) => { const c = staves(p); return { ...c, color: blend(c.color, col('#ffedb9'), max(flame(p), smooth(0.055, 0.032, abs(p.y - 0.25)))) }; };
   const way: [number, number, number][] = Array.from({ length: 9 }, (_, i) => { const k = i / 8; return [0.02 + 0.19 * k * k, h - 0.07 + 0.29 * sin(k * 2.1), 0.05 * sin(k * 4)]; });
   t.parts.push({ shape: join(...way.map((q) => orb(q, 0.03)), ...way.slice(1).map((q, i) => orb([(q[0] + way[i][0]) / 2, (q[1] + way[i][1]) / 2, (q[2] + way[i][2]) / 2], 0.029))), paint: coat('#d8c3a0', { worn: '#efe2c6', rough: 0.9, wear: 0.4, grime: 0.2 }) });
   t.hi = [r + 0.1, h + 0.32, r + 0.1];
@@ -421,12 +421,12 @@ export function propeller(): Thing {
   const nut: Shape = (x, h, z) => max(max(abs(x) * 0.866 + abs(z) * 0.5, abs(z)) - 0.062, abs(h - 0.128) - 0.03);
   const nose = put(melt(0.004, nut, drum([0, 0.15, 0], 0.035, 0.029, 0.026, 1, 0.006)), [0, y, 0], [PI / 2, 0, 0]);
   const bore = put(drum([0, -0.12, 0], 0.05, 0.045, 0.045, 1, 0.005), [0, y, 0], [PI / 2, 0, 0]);
-  const steel = coat('#4c5c64', { worn: '#a9bcc4', rough: 0.38, wear: 0.9, grime: 0.2, size: 4 });
+  const steel = coat('#8296a0', { worn: '#ecfbff', rough: 0.31, wear: 1, grime: 0.2, size: 4 });
   return {
     cell: 0.0082, lo: [-0.52, -0.08, -0.25], hi: [0.52, 0.98, 0.28], crowd: 0.16,
     parts: [
       { shape: melt(0.03, blade(0), blade(1), blade(2)), cell: 0.0066, loose: 0.7, paint: (p) => { const m = steel(p); const green = smooth(0.24, 0.13, hypot(p.x, p.y - y)) * smooth(0.4, 0.65, noise(p.x * 9, p.y * 9, p.z * 9)); return { ...m, color: blend(m.color, col('#5f8a78'), green * 0.7) }; } },
-      { shape: cut(hub, bore), paint: coat('#333f46', { worn: '#8b9da6', rough: 0.35, wear: 0.8 }) }, { shape: nose, cell: 0.005, paint: coat('#1b2226', { worn: '#7b8c95', rough: 0.4, wear: 0.9 }) },
+      { shape: cut(hub, bore), paint: coat('#556d77', { worn: '#d3e2e8', rough: 0.35, wear: 0.8 }) }, { shape: nose, cell: 0.005, paint: coat('#1b2226', { worn: '#7b8c95', rough: 0.4, wear: 0.9 }) },
     ],
   };
 }
@@ -438,19 +438,24 @@ export function coconut(): Thing {
   const c: V = [0, 0.215, 0];
   // Hairy, but combed: soft ridges that run from the tuft to the bottom.
   const hair = (x: number, y: number, z: number) => { const a = Math.atan2(x, z); return (sin(a * 23 + sin(y * 17 + a * 2) * 1.6) * 0.6 + sin(a * 11 + sin(y * 11 + 2) * 1.4) * 0.4) * smooth(0.02, 0.1, hypot(x, z)); };
-  const eyes = [[-0.055, 0.05], [0.055, 0.05], [0, -0.03]].map(([x, y]) => { const d = [x, 0.105 + y, 0.19]; const l = hypot(...d); return [d[0] / l * 0.2, c[1] + d[1] / l * 0.21, d[2] / l * 0.2] as V; });
-  const holes = join(...eyes.map((e, i) => orb(e, i === 2 ? 0.027 : 0.025)));
+  const eyes = [[-0.063, 0.025], [0.029, 0.095], [0.028, -0.009]].map(([x, y]) => { const d = [x, 0.105 + y, 0.19]; const l = hypot(...d); return [d[0] / l * 0.2, c[1] + d[1] / l * 0.21, d[2] / l * 0.2] as V; });
+  const holes = join(...eyes.map((e, i) => orb(e, [0.027, 0.021, 0.031][i])));
   const nut = cut(grow(egg(c, [0.202, 0.214, 0.202]), (x, y, z) => 0.0016 * hair(x, y, z) * smooth(0, 0.04, holes(x, y, z))), holes);
-  const tuftItems = Array.from({ length: 16 }, (_, i) => { const a = i * 0.7; const l = roll(0.012, 0.028); const r = 0.018 + (i % 4) * 0.008; const p: V = [sin(a) * r, 0.41, cos(a) * r]; const q: V = [sin(a) * (r + l * 0.6), 0.42 + l, cos(a) * (r + l * 0.6)]; return { shape: limb(p, q, 0.019, 0.013), at: p, r: 0.1 }; });
+  const tuftItems = Array.from({ length: 16 }, (_, i) => { const a = i * 0.7; const l = roll(0.012, 0.028); const r = 0.018 + (i % 4) * 0.008; const p: V = [sin(a) * r, 0.41, cos(a) * r]; const q: V = [sin(a) * (r + l * 0.6), 0.415 + l * 0.68, cos(a) * (r + l * 0.6)]; return { shape: limb(p, q, 0.019, 0.013), at: p, r: 0.1 }; });
   return {
     cell: 0.0062, lo: [-0.26, -0.03, -0.26], hi: [0.26, 0.54, 0.26], crowd: 0.09,
     parts: [
       { shape: nut, loose: 0.7, paint: (p) => {
         const hole = smooth(0.006, -0.002, holes(p.x, p.y, p.z) - 0.004);
-        const c0 = blend(col('#75492f'), col('#8f5f3c'), smooth(0.35, 0.75, noise(p.x * 6, p.y * 2.5, p.z * 6)));
-        return { color: blend(blend(c0, col('#a8774b'), smooth(0.2, 0.9, hair(p.x, p.y, p.z)) * 0.4), col('#1d100d'), hole * 0.95), rough: 0.8 };
+        // Broad ribs run up into the pale fibres where the husk was pulled away.
+        const a = Math.atan2(p.x, p.z);
+        const rib = cos(13 * a + p.y * 2 + sin(5 * a));
+        const fibre = hair(p.x, p.y, p.z);
+        const brown = blend(col('#613822'), col('#b87941'), 0.51 + 0.17 * rib + 0.3 * fibre);
+        const torn = smooth(0.323, 0.425, p.y + 0.017 * rib + 0.026 * fibre + 0.022 * sin(4 * a));
+        return { color: blend(blend(brown, col('#ebc383'), torn), col('#30190e'), hole * 0.94), rough: 0.82 };
       } },
-      { shape: swarm(tuftItems, 0.012, 0.05), loose: 1.4, paint: coat('#c0935c', { rough: 0.9 }) },
+      { shape: swarm(tuftItems, 0.012, 0.05), loose: 1.4, paint: coat('#e4b46c', { rough: 0.9 }) },
     ],
   };
 }

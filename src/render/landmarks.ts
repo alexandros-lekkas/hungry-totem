@@ -50,14 +50,14 @@ const locker = build(12, (c) => {
     c.box([s * 0.46, 1, 0], [0.1, 2, 0.7], { color: OAK, bevel: 0.035 });
     c.at([s * 0.43, 1, 0.33], [0, s * 0.05, s * 0.012], () => {
       c.box([-s * 0.21, 0, 0], [0.4, 1.76, 0.05], { color: DARK });
-      for (const x of [0.03, 0.38]) c.box([-s * x, 0, 0.03], [0.08, 1.78, 0.07], { color: LIGHT, bevel: 0.025 });
-      for (const y of [-0.85, 0, 0.85]) c.box([-s * 0.21, y, 0.03], [0.4, 0.1, 0.07], { color: LIGHT, bevel: 0.025 });
-      for (let i = 0; i < 11; i++) if (i !== 5) c.box([-s * 0.21, -0.72 + i * 0.144, 0.03], [0.28, 0.1, 0.03], { color: '#7a5b3f', turn: [0.5, 0, 0], bevel: 0.012 });
-      c.blob([-s * 0.37, 0.05, 0.09], [0.04, 0.04, 0.04], { color: '#8f7a42', pattern: SMOOTH, lump: 0, fine: 6 });
+      for (const x of [0.03, 0.38]) c.box([-s * x, 0, 0.03], [0.09, 1.78, 0.07], { color: '#c19a67', bevel: 0.025 });
+      for (const y of [-0.85, 0, 0.85]) c.box([-s * 0.21, y, 0.03], [0.4, 0.1, 0.07], { color: '#b38b58', bevel: 0.025 });
+      for (let i = 0; i < 11; i++) if (i !== 5) c.box([-s * 0.21, -0.72 + i * 0.144, 0.03], [0.28, 0.1, 0.03], { color: '#987047', turn: [0.5, 0, 0], bevel: 0.012 });
+      c.blob([-s * 0.37, 0.05, 0.09], [0.047, 0.047, 0.047], { color: '#ecbb5e', pattern: SMOOTH, lump: 0, fine: 6 });
     });
   }
   c.box([0, 2.04, 0.02], [1.14, 0.14, 0.84], { color: OAK, bevel: 0.05 });
-  c.box([0, 2.16, 0], [0.8, 0.14, 0.5], { color: DARK, bevel: 0.05 });
+  c.box([0, 2.12, 0], [0.98, 0.13, 0.69], { color: DARK, bevel: 0.05 });
   c.box([0, 0.09, 0.02], [1.08, 0.18, 0.78], { color: OAK, bevel: 0.05 });
 });
 
@@ -582,7 +582,7 @@ export function makeBoat(): THREE.Group {
   const c = new Clay(32);
   const at = hull(c, 1.35, 1.0, 3.1, '#87382e', { rows: 7 });
   // A pale stripe under the rim.
-  for (const s of [-1, 1]) c.sheet((u, v) => { const p = at(s, u, 0.8 + v * 0.13); return [p[0] + s * 0.055, p[1], p[2]]; }, 16, 1, { color: '#b5a684', pattern: PLASTER });
+  for (const s of [-1, 1]) c.sheet((u, v) => { const p = at(s, u, 0.75 + v * 0.18); return [p[0] + s * 0.055, p[1], p[2]]; }, 16, 1, { color: '#ead3a2', pattern: PLASTER });
   c.sheet((u, v) => { const p = at(1, 0.03 + v * 0.8, 0.32); return [p[0] * (2 * u - 1), -0.55, p[2]]; }, 2, 10, { color: '#6b5039', pattern: PLANKS, rest: (u, v) => [v * 5, u * 2, 0.18] });
   // Benches, cut to the narrowest bit of hull they touch, so no corner sticks out through it.
   for (const t of [0.24, 0.5, 0.74]) { const p = at(1, t, 0.78); for (const k of [-0.13, 0.13]) c.box([0, p[1] + 0.02, p[2] + k], [2 * Math.min(...[-0.125, 0.125].map((e) => at(1, t + (k + e) / 6.2, 0.7)[0])) - 0.04, 0.1, 0.25], { color: LIGHT, bevel: 0.035 }); }

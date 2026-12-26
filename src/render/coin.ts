@@ -48,7 +48,7 @@ const make = (): THREE.Object3D => {
 
 holds('coin', {
   // Up beside the head, clear of any brim, and it turns between the fingers.
-  hand: [0.36, 0.1, 0.36], elbow: 1.05, own: [0.26, -0.1, 0.62], grip: [0, 0.012, 0], size: 1, ownSize: 0.72, throws: true,
+  hand: [0.36, 0.1, 0.36], elbow: 1.05, own: [0.26, -0.1, 0.62], grip: [0, 0.023, 0], size: 1, ownSize: 0.72, throws: true,
   turn: (_p, t) => [0, 0.55 * sin(t * 3.1), 0],
 });
 const held = new Map<number, THREE.Vector3>();
