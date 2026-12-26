@@ -24,7 +24,7 @@ type Here = Pick<World, 'cannon' | 'time' | 'players'>;
 const beside = (p: Player) => { const g = theGun(); return !!g && dist(g, p) < NEAR && Math.abs(p.y - g.y) < 1.4; };
 export const lit = (w: Pick<World, 'cannon'>) => !!w.cannon && w.cannon.at > 0;
 /** Seconds until it goes off. */
-export const left = (w: Pick<World, 'cannon' | 'time'>) => (lit(w) ? Math.max(0, w.cannon!.at - w.time) : 0);
+export const left = (w: Pick<World, 'cannon' | 'time'>) => (lit(w) ? Math.min(HISS, Math.max(0, w.cannon!.at - w.time)) : 0);
 export const hot = (w: Pick<World, 'cannon' | 'time'>) => !!w.cannon && w.time < w.cannon.dead;
 /** Whoever hides behind a face or in the ground gives himself away by nothing here. */
 export const stuck = (w: Here, p: Player) => lit(w) || w.players.some((k) => k.role === 'killer' && k.status === 'up' && k.limp <= 0 && (k.guise ?? HIMSELF) === HIMSELF && !k.under && dist(k, p) < LOOMS);
