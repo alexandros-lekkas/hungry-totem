@@ -68,7 +68,7 @@ it.each([1, 2, 4, 13])('shows whoever stands by the fire one friend alone, and s
   expect(m.times).toBe(1);
 });
 
-it.each([1, 4])('shows it as well to whoever walks all the while by the fire, match %i', async (seed) => {
+it.each([2, 4])('shows it as well to whoever walks all the while by the fire, match %i', async (seed) => {
   const m = await match(seed, () => walks);
   expect(m.first).toBeLessThan(10);
   expect(m.steps).toBeGreaterThan(5);

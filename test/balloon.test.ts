@@ -5,6 +5,7 @@ import { thumbOffer } from '../src/thumb';
 import { CARRIES, CUT, CUT_ALONE, CALL, DRIFT, HANGS, STAY, TEAM, basketAt, clearing, flew, flyFor, inSky, landed, radioSpot, seated, seatsFor, wakesUp } from '../src/sim/balloon';
 import { BOAT, buildIsland, dist, isBlocked, landHeight, sizeFor } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
+import { STANDS } from '../src/sim/prizes';
 import { HIMSELF, SUNK, UNSEEN, asSeen } from '../src/sim/gimmick';
 import { mainOffer, wordOf } from '../src/sim/offer';
 import { guessGame, loadGame, saveGame } from '../src/sim/save';
@@ -92,18 +93,23 @@ describe('the balloon', () => {
     a.seat = 0;
     expect(asSeen(game.world, a.id).eyes).toBe(game.world);
   });
-  it('stands in the sky of whoever wakes', () => {
-    let seen = 0;
+  it('stands in the sky of whoever wakes, unless they wake beside a prize and look at that', () => {
+    let seen = 0, all = 0;
     for (const map of [3, 7, 12]) {
       const game = new Game(people(5), map, undefined, undefined, undefined, 'balloon');
       const o = game.world.out!;
       for (const p of crew(game)) {
         const off = Math.atan2(o.radio.x - p.x, o.radio.z - p.z) - p.aim;
-        if (Math.cos(off) > 0.8 && inSky(o, p)) seen++;
+        if (!STANDS.some((s) => dist(s, p) < 3.6)) {
+          all++;
+          if (Math.cos(off) > 0.8 && inSky(o, p)) seen++;
+        }
         expect(wakesUp(o, p)).toBeLessThanOrEqual(0.3);
       }
     }
-    expect(seen).toBeGreaterThan(9);
+    // One in each of the three matches at most.
+    expect(all).toBeGreaterThan(8);
+    expect(seen / all).toBeGreaterThan(0.75);
   });
   it('is only there when asked for', () => {
     expect(new Game(people(5), 1).world.out).toBeUndefined();

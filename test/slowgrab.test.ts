@@ -34,6 +34,8 @@ it.each([10, 100, 175, 250])('keeps hold of a friend, %i ms from the host', (del
   Object.assign(world, { phase: 'play', killerWait: 0 });
   world.players.forEach((p, i) => (p.role = i === world.players.length - 1 ? 'killer' : 'survivor'));
   game.killer!.stun = 1e5;
+  // Or the friend creeps onto one and gets up.
+  for (const i of world.items) if (i.kind === 'bandage') game.putAway(i);
   const { me } = guest.guest;
   const p = world.players[me];
   const friend = world.players[2];

@@ -355,17 +355,21 @@ describe('over a slow line', () => {
   });
 
   it('a guest feels the shot at once, and hits whom they see', () => {
-    sameLuck();
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] });
-    const net = new FakeNet({ delay: 80, jitter: 10 });
-    const host = new Browser(net, 'ABCDE', true, 'Host');
-    const all = [host, new Browser(net, 'ABCDE', false, 'G1')];
-    runAll(all, 1);
-    host.lobby.start(5);
-    runAll(all, 1);
+    /** An island without a meadow does not count, and the next one takes its place. */
+    const room = (luck: number): { all: Browser[]; at: ReturnType<typeof meadow> } => {
+      expect(luck).toBeLessThan(20);
+      sameLuck(luck);
+      const net = new FakeNet({ delay: 80, jitter: 10 });
+      const all = [new Browser(net, 'ABCDE', true, 'Host'), new Browser(net, 'ABCDE', false, 'G1')];
+      runAll(all, 1);
+      all[0].lobby.start(5);
+      runAll(all, 1);
+      try { return { all, at: meadow() }; } catch { return room(luck + 1); }
+    };
+    const { all, at } = room(1);
+    const [host, guest] = all;
     const { game } = host.host;
-    const at = meadow();
-    const guest = all[1];
     const mine = game.world.players[guest.guest.me];
     game.world.players.forEach((p) => {
       p.role = p.bot && p.id === game.world.players.length - 1 ? 'killer' : 'survivor';
