@@ -1,4 +1,4 @@
-/** Makes public/art/acts-3.webp, the pictures on the signs, or with --house those of the host's board: node tools/signthings.mjs [--house] [file].
+/** Makes public/art/acts-4.webp, the pictures on the signs, or with --house those of the host's board: node tools/signthings.mjs [--house] [file].
  * One sign of the board in a file of its own: node tools/signthings.mjs --house --only=balloon public/art/house-balloon.webp */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { serve } from './serve.mjs';
 const { chromium } = createRequire('/usr/local/lib/node_modules/')('playwright');
 const house = process.argv.includes('--house');
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
-const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `public/art/${house ? 'house-2' : 'acts-3'}.webp`;
+const out = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? `public/art/${house ? 'house-2' : 'acts-4'}.webp`;
 const dist = mkdtempSync(join(tmpdir(), 'signthings-'));
 await build({ configFile: false, logLevel: 'error', build: { target: 'es2023', outDir: dist, emptyOutDir: true, minify: false, rolldownOptions: { input: 'tools/signthings.html' } } });
 const url = await serve(dist);

@@ -1,5 +1,5 @@
 /**
- * The pictures on the signs in the world: one solid family, all on one sheet, public/art/acts-3.webp. tools/signthings.mjs makes
+ * The pictures on the signs in the world: one solid family, all on one sheet, public/art/acts-4.webp. tools/signthings.mjs makes
  * it in this order. The large picture is always the thing, the small one beside it what you do with it.
  */
 export const ACTS = [
