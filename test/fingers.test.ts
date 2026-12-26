@@ -200,3 +200,49 @@ it('keeps asking like held Shift while the simulation recovers breath', async ()
     page.fire('pointerup');
   }
 });
+
+it('pushes straight ahead from the lower left of the ring without first walking backwards', async () => {
+  const { touch } = await start();
+  canvas.fire('pointerdown', { clientX: 60, clientY: 319 });
+  const push = (distance: number) => page.fire('pointermove', { clientX: 60, clientY: 319 - distance });
+  push(5);
+  expect(Math.hypot(touch.stick.x, touch.stick.y)).toBe(0);
+  push(26);
+  expect(touch.stick.x).toBe(0);
+  expect(touch.stick.y).toBeCloseTo(-0.60, 2);
+  push(84);
+  expect(touch.stick).toEqual({ x: 0, y: -1, run: true });
+});
+
+it('leaves room to run towards a close edge without speeding up a small slip', async () => {
+  const { touch } = await start();
+  canvas.fire('pointerdown', { clientX: 45, clientY: 280 });
+  page.fire('pointermove', { clientX: 39, clientY: 280 });
+  expect(Math.abs(touch.stick.x)).toBe(0);
+  page.fire('pointermove', { clientX: 4, clientY: 280 });
+  expect(touch.stick).toEqual({ x: -1, y: 0, run: true });
+});
+
+it('keeps the part of a fast aiming swipe beyond the first nine pixels', async () => {
+  await start();
+  const jump = box.kids[0].kids.find((b) => b.className === 'jump')!;
+  const tilt = vi.fn();
+  hands.tilt = tilt;
+  jump.fire('pointerdown', { clientX: 700, clientY: 320 });
+  page.fire('pointermove', { clientX: 697, clientY: 316, timeStamp: 5 });
+  expect(hands.yaw).toBe(0);
+  expect(tilt).not.toHaveBeenCalled();
+  page.fire('pointermove', { clientX: 670, clientY: 280, timeStamp: 25 });
+  expect(hands.yaw).toBeCloseTo(41 * 0.6 * 0.007);
+  expect(tilt.mock.calls[0][0]).toBeCloseTo(-41 * 0.8 * 0.007 * 0.8);
+});
+
+it('does not pause if a look around ends back on the button', async () => {
+  const { stop } = await start();
+  under = stop;
+  stop.fire('pointerdown', { clientX: 700, clientY: 30 });
+  page.fire('pointermove', { clientX: 640, clientY: 30, timeStamp: 40 });
+  page.fire('pointermove', { clientX: 700, clientY: 30, timeStamp: 100 });
+  stop.fire('pointerup', { clientX: 700, clientY: 30 });
+  expect(paused).toBe(0);
+});

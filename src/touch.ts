@@ -144,7 +144,10 @@ export class Touch {
     for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp, this.pocket]) b.addEventListener('pointerdown', (e) => this.push(b, e));
     // A look around may begin there.
     this.pause.addEventListener('pointerdown', (e) => { if (this.hands.active && this.look.id < 0) this.aim(e, 9); });
-    this.pause.addEventListener('pointerup', (e) => { if (this.playing && stayed(this.pause, e)) this.hands.unlock(); });
+    this.pause.addEventListener('pointerup', (e) => {
+      if (this.look.id === e.pointerId && !this.look.slack) return;
+      if (this.playing && stayed(this.pause, e)) this.hands.unlock();
+    });
     canvas.addEventListener('pointerdown', (e) => this.land(e));
     addEventListener('pointermove', (e) => this.move(e));
     addEventListener('pointerup', (e) => this.leave(e, true));
@@ -273,7 +276,8 @@ export class Touch {
       const y = clamp(e.clientY, room, innerHeight - room);
       // A landing outside the ring cannot count as a push. Pick the stick up inside it first.
       const ready = Math.hypot(e.clientX - x, e.clientY - y) <= RIM * size;
-      this.walk = { id: e.pointerId, x, y, size, ready };
+      // The ring stays on screen, but a push starts where the finger actually landed.
+      this.walk = { id: e.pointerId, x: ready ? e.clientX : x, y: ready ? e.clientY : y, size, ready };
       this.base.classList.add('on');
       this.base.style.left = `${x}px`;
       this.base.style.top = `${y}px`;
@@ -292,13 +296,14 @@ export class Touch {
     const dx = e.clientX - look.x;
     const dy = e.clientY - look.y;
     // A thumb on a button rolls a little without meaning to look.
-    if (look.slack && Math.hypot(dx, dy) < look.slack) return;
-    const first = look.slack > 0;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= look.slack) return;
+    // Keep the rest of the first swipe, even when it arrives in one event.
+    const share = 1 - look.slack / distance;
     const gap = Math.max(4, e.timeStamp - look.time);
     Object.assign(look, { x: e.clientX, y: e.clientY, time: e.timeStamp, slack: 0 });
-    if (first) return;
     // Slow for aiming, quick for turning round.
-    const rate = (0.0046 + 0.0024 * Math.min(1, Math.hypot(dx, dy) / gap / 0.9)) * this.hands.sense;
+    const rate = (0.0046 + 0.0024 * Math.min(1, distance / gap / 0.9)) * this.hands.sense * share;
     this.hands.yaw -= dx * rate;
     this.hands.tilt(dy * rate * 0.8);
   }
@@ -309,7 +314,13 @@ export class Touch {
     const distance = Math.hypot(dx, dy);
     const ux = distance ? dx / distance : 0;
     const uy = distance ? dy / distance : 0;
-    const far = distance / walk.size;
+    const room = ROOM * walk.size;
+    // Along a short stroke towards an edge, still reach a run. Keep small slips neutral.
+    const available = Math.min(room,
+      ux ? ((ux > 0 ? innerWidth : 0) - walk.x) / ux : Infinity,
+      uy ? ((uy > 0 ? innerHeight : 0) - walk.y) / uy : Infinity);
+    const far = distance <= 12 * walk.size || available === room ? distance / walk.size
+      : 12 + (distance - 12 * walk.size) * (ROOM - 12) / Math.max(1, available - 12 * walk.size);
     if (!walk.ready && far > RIM) return;
     walk.ready = true;
     // Keep the old walking curve, including full walking speed before the rim.
@@ -320,16 +331,15 @@ export class Touch {
     base.classList.toggle('run', run);
 
     // Follow a long swipe so turning back is quick. Leave room to run the other way too.
-    const room = ROOM * walk.size;
     if (distance > room) {
       // Slide along the stroke, never sideways when one axis meets the screen edge.
-      const slide = Math.min(distance - room,
+      const slide = Math.max(0, Math.min(distance - room,
         ux ? ((ux > 0 ? innerWidth - room : room) - walk.x) / ux : Infinity,
-        uy ? ((uy > 0 ? innerHeight - room : room) - walk.y) / uy : Infinity);
+        uy ? ((uy > 0 ? innerHeight - room : room) - walk.y) / uy : Infinity));
       walk.x += ux * slide;
       walk.y += uy * slide;
-      base.style.left = `${walk.x}px`;
-      base.style.top = `${walk.y}px`;
+      base.style.left = `${clamp(walk.x, room, innerWidth - room)}px`;
+      base.style.top = `${clamp(walk.y, room, innerHeight - room)}px`;
     }
     const out = Math.min(far, RUN) * walk.size;
     base.style.setProperty('--x', `${ux * out}px`);

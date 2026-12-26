@@ -35,6 +35,11 @@ html.glass, .glass body { height: 100vh; min-height: var(--picture-height); }
   #thumbs { --u: 0.84px; }
   .fingers #post #alone .btn { font-size: 14px; }
 }
+/* Empty circles until found. When the parts clear, the boat goes with them. */
+.fingers #goal .missing { border: 2px dashed #e2d6bcc2; border-radius: 50%; background: #13182070; }
+.fingers #goal .missing > img { padding: 4%; opacity: 0.85; filter: drop-shadow(0 1px 2px #111); }
+.fingers #hud:is(.chased, .helping, :has(#bargain .offer:not([hidden]))) :is(#ways, #air),
+.fingers:has(#emotes:not([hidden])) #hud :is(#ways, #air) { visibility: hidden; }
 /* The start: the three parts are alone up there, at the top of the sky, with the pause button where the map will be. */
 .fingers .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
 .fingers .opening #thumbs .stop { top: var(--t); right: var(--r); }
