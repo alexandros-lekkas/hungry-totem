@@ -20,7 +20,19 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
-    name: '0.53.0', day: '2026-12-26', from: 'ce683cb4', to: '245b667a',
+    name: '0.54.0', day: '2026-12-26', from: 'd9d94669', to: 'e72b253c',
+    points: [
+      'Leave by balloon and you see yourself fly away.',
+      'Settings have three pages: Camera, Audio and Display.',
+      'How to play has bigger pictures and clearer names.',
+      'The start page and the lobby are easier to use on phones.',
+      'After the match everybody\'s numbers stand on one board.',
+      'The host can start the next match during the awards.',
+    ],
+    pictures: ['balloon-wave', 'lesson-cards'],
+  },
+  {
+    name: '0.53.0', day: '2026-12-26', from: 'ce683cb4', to: 'd9d94669',
     points: [
       'With five or six players there are two ways out every night: the boat or the radio.',
       'The card and the map show both.',
