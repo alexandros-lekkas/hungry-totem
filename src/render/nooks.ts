@@ -177,10 +177,14 @@ const build = (seed: number, make: (c: Clay) => void) => () => {
 const barrelled = (color: string): Chunk => ({ color, pattern: PLASTER, bevel: 0.07, rough: 0.01 });
 
 const suitcase = build(51, (c) => {
-  c.box([0, 0.25, 0], [0.7, 0.48, 0.24], barrelled('#7a5138'));
-  for (const x of [-0.2, 0.2]) c.box([x, 0.25, 0], [0.104, 0.5, 0.27], { color: x < 0 ? '#e2c283' : '#cda668', pattern: PLASTER, bevel: 0.02 });
-  for (const x of [-1, 1]) for (const y of [0.05, 0.45]) c.blob([x * 0.31, y, 0], [0.07, 0.07, 0.14], { color: '#a07f42', pattern: SMOOTH, lump: 0, fine: 6 });
-  c.tube([[-0.12, 0.49, 0], [-0.1, 0.58, 0], [0.1, 0.58, 0], [0.12, 0.49, 0]], 0.036, { color: '#bd8d49', pattern: PLASTER, sides: 5, steps: 5 });
+  const brass = { color: '#ebba62', pattern: SMOOTH, bevel: 0.014 };
+  c.box([0, 0.25, 0], [0.72, 0.48, 0.24], barrelled('#b46037'));
+  for (const x of [-0.21, 0.21]) {
+    c.box([x, 0.25, 0], [0.076, 0.5, 0.26], { color: '#47271e', pattern: PLASTER, bevel: 0.018 });
+    c.box([x, 0.37, 0], [0.096, 0.066, 0.28], brass);
+    for (const y of [0.064, 0.436]) c.box([x * 1.52, y, 0], [0.096, 0.105, 0.255], { ...brass, bevel: 0.036 });
+  }
+  c.tube([[-0.13, 0.48, 0], [-0.115, 0.594, 0], [0.115, 0.594, 0], [0.13, 0.48, 0]], 0.03, { color: '#643720', pattern: PLASTER, sides: 6, steps: 8 });
 });
 
 const grave = build(52, (c) => {
