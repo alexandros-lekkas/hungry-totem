@@ -52,6 +52,8 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual #thumbs .jump { right: calc(var(--r) + 116 * var(--u)); }
 #manual #thumbs .stick { bottom: max(98px, calc(env(safe-area-inset-bottom) + 90px)); }
 #manual #thumbs button, #manual #thumbs .stick { opacity: 1; }
+/* A diagram must snap to its new positions when the phone turns, even mid-match. */
+#manual #thumbs button { transition: none; }
 #manual #thumbs strong { position: absolute; left: 50%; top: calc(100% + 1px); translate: -50% 0; font-size: 17px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #manual #thumbs .stick > strong { left: 0; top: calc(66px * var(--k, 1)); z-index: 2; }
 #manual #thumbs .stick > strong + strong { top: auto; bottom: calc(68px * var(--k, 1)); }
@@ -62,9 +64,13 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual :is(.chart, .talk, .swipes) > svg { display: block; width: 100%; height: 100%; }
 #manual .swipes { position: absolute; left: 50%; top: 55%; translate: -50% -50%; width: 52px; height: 52px; }
 #manual #thumbs .swipes > strong { top: calc(100% + 6px); }
-.fingers #manual { --start: max(10px, env(safe-area-inset-top)); }
+.fingers #manual { --start: max(10px, calc(env(safe-area-inset-top) + 6px)); }
 .fingers #manual > .btn.main { position: absolute; left: max(18px, env(safe-area-inset-left)); top: var(--start); --h: 58px; min-width: 0; font-size: 26px; }
 .fingers #manual > .six { position: absolute; left: 50%; top: max(calc(var(--start) + 78px), 26%); translate: -50% 0; padding: 0; width: min(358px, 62vw); font-size: 17px; }
+@media (orientation: landscape) {
+  .fingers #manual > .six { width: min(358px, 37vw); font-size: clamp(15px, 2.2vw, 17px); }
+  #manual .swipes { top: max(55%, calc(var(--start) + 174px)); }
+}
 @media (orientation: portrait) {
   .fingers #manual > .btn.main { left: 50%; translate: -50% 0; }
   #manual #thumbs .tools { inset: calc(var(--start) + 82px) 0 auto; gap: clamp(9px, 4vw, 25px); }
@@ -73,10 +79,11 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 }
 @media (max-width: 370px), (max-height: 350px) {
   #manual > #thumbs { --u: 0.8px; --k: 0.8; }
+  #manual #thumbs :is(.toss, .trick) { --s: calc(64 * var(--u)); }
   #manual #thumbs .stick { left: 72px; bottom: max(80px, calc(env(safe-area-inset-bottom) + 72px)); }
   #manual #thumbs strong { font-size: 15px; }
   #manual .swipes { width: 40px; height: 40px; }
-  .fingers #manual > .six { font-size: 16px; }
+  .fingers #manual > .six { font-size: 15px; }
 }
 
 /* --- Each once, in a first real match (hud.ts says when; first.css has walking and looking) --------------------------- */
