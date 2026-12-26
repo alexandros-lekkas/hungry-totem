@@ -27,7 +27,7 @@ import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
 import { toySide } from './toyhand';
-import { Cord } from './toil';
+import { AWAY, Cord, faceAt, seatAt } from './toil';
 import { makeBadge } from './badge';
 import type { Thing } from '../wardrobe';
 
@@ -514,7 +514,6 @@ export class Person {
       this.lampOut = p.lantern && !this.killer && p.status === 'up' && (p.carry < 0 || labour.lamp !== 'hand') && p.grip < 0 && !loose;
       this.pose(p, dt, time, loose);
       settle(this.root);
-      for (const s of [0, 1]) labour.felt(s, this.palm(s, WAY), dt);
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
       this.pull(mood, p);
@@ -588,8 +587,11 @@ export class Person {
       const [dx, dz] = [job.x - p.x, job.z - p.z];
       const near = Math.hypot(dx, dz) || 1;
       let go = 0;
-      if (!this.menaced(p, mood, dt, 14)) {
-        const want = clamp(near - job.room * clamp(this.motion.long / 0.48, 0.8, 1.1), -0.25, 1.35);
+      const safe = !this.menaced(p, mood, dt, 14);
+      const seat = job.desk && seatAt(job.desk, p, this.f.shoulder[0] * this.size, this.motion.long * this.size);
+      if (safe && seat) [x, z] = [seat.x - p.x, seat.z - p.z];
+      else if (safe) {
+        const want = clamp(near - job.room * clamp(this.motion.long / 0.48, 0.8, 1.1), -0.25, AWAY);
         let y = p.y;
         for (let n = 1; n <= 4; n++) {
           const at = { x: p.x + (dx / near) * want * (n / 4), y, z: p.z + (dz / near) * want * (n / 4) };
@@ -599,7 +601,7 @@ export class Person {
           go = want * (n / 4);
         }
       }
-      [x, z] = [(dx / near) * go, (dz / near) * go];
+      if (!job.desk) [x, z] = [(dx / near) * go, (dz / near) * go];
     } else if (this.stays && p.speed < 0.5 && p.status === 'up' && !(p.limp > 0) && !this.first && !this.menaced(p, mood, dt, 14)) [x, z] = [give.x, give.z];
     else {
       this.stays = false;
@@ -673,7 +675,8 @@ export class Person {
   /** Turned to what their hands are on. */
   private toWork(p: Player, dt: number): Player {
     const { now } = this.motion.labour;
-    const to = now && !this.first ? angleBetween(p.yaw, Math.atan2(now.x - p.x, now.z - p.z)) : 0;
+    const at = now?.desk ? faceAt(now.desk, p, this.f.shoulder[0] * this.size) : now;
+    const to = at && !this.first ? angleBetween(p.yaw, Math.atan2(at.x - p.x, at.z - p.z)) : 0;
     // Once done they stay as they stood, until they go.
     if (now || this.first || p.speed > 0.4 || p.limp > 0) this.turned += angleBetween(this.turned, to) * (this.first ? 1 : ease(now ? 9 : 12, dt));
     return Math.abs(this.turned) < 1e-3 ? p : { ...p, yaw: p.yaw + this.turned };
@@ -1127,6 +1130,17 @@ export class Person {
         if (deep > 0) hand.addScaledVector(SKY, deep);
         if (deep > 0 || sunk > 0) {
           POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72).applyQuaternion(CHEST_Q).addScaledVector(SKY, 14 * Math.max(0, sunk) + 2 * Math.max(0, deep));
+          this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
+        }
+      }
+      // The fist closes on what they work at, wherever it has turned to by now.
+      const { at, k: much } = m.labour.aim[s];
+      if (much > 0 && this.girth && !loose && !this.first) {
+        const goal = LAMP.copy(at).sub(this.palm(s, WAY)).multiplyScalar(much).add(WAY);
+        for (let i = 0; i < 4; i++) {
+          hand.copy(TIP).add(goal).sub(this.palm(s, WAY));
+          // Round with a crank the elbow is out and down, or it would flip where the arm points inwards and up.
+          (m.labour.now?.desk ? POLE.set(k, -0.9, 0.1) : POLE.set(k * w[s ? C.er : C.el], -0.38, -0.72)).applyQuaternion(CHEST_Q);
           this.bend(ARM + s, FORE + s, SHOULDER, hand, POLE, CHEST_Q);
         }
       }

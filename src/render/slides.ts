@@ -2,7 +2,7 @@
  * The post office (sim/vaults.ts, kind 'slides'): a map of the world over six brass plates, a lamp for each place found, and in the
  * back room the projector with its crank and the picture it throws. Between them milky glass. Everything is painted here, and nothing has a name on it.
  */
-import { winding } from './toil';
+import { CRANK, winding } from './toil';
 import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { BOARD, DIVIDE, PANE, PICTURE, PLACES_ON_MAP, PROJECTOR, plateX } from '../sim/vaulthouse';
@@ -374,6 +374,10 @@ export class Slides {
     m.tube([[x + 0.12, y + 0.16, z], [x + 0.12, y + 0.33, z]], 0.07, { ...iron, sides: 12 });
     m.tube([[x - 0.17, y, z], [x - 0.34, y + 0.03, z]], 0.075, { color: BRASS, pattern: IRON, sides: 14 });
     m.at([x - 0.06, y + 0.24, z], [Math.PI / 2, 0, 0], () => m.lathe([0, 0, 0], [[0, -0.035], [0.15, -0.035], [0.15, 0.035], [0, 0.035]], 18, { ...iron }));
+    // The crank sits on the edge of the desk, and a strap goes up from it: two wheels and the two halves between them.
+    m.tube([[x + CRANK.x, y - 0.04, z + 0.12], [x + CRANK.x, y - 0.04, z + CRANK.z + 0.13]], 0.016, { ...iron, sides: 6 });
+    m.tube([[x + CRANK.x, y - 0.04, z + CRANK.z + 0.106], [x + CRANK.x, y - 0.04, z + CRANK.z + 0.128]], 0.058, { ...iron, sides: 16 });
+    for (const k of [-1, 1]) m.tube([[x + CRANK.x + k * 0.038, y + CRANK.y, z + CRANK.z + 0.117], [x + CRANK.x + k * 0.06, y - 0.04, z + CRANK.z + 0.117]], 0.008, { ...iron, sides: 6 });
     this.lamp.add(m.mesh());
     if (!this.masks) {
       const atlasMesh = new THREE.Mesh(new THREE.PlaneGeometry(MAP.w, MAP.h), new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.95 }));
@@ -412,10 +416,15 @@ export class Slides {
     lens.position.set(x - 0.345, y + 0.03, z);
     lens.rotation.y = -Math.PI / 2;
     const arm = new Clay(32);
-    arm.tube([[0, 0, 0], [0, 0, 0.09], [0, 0.17, 0.09], [0, 0.17, 0.2]], 0.018, { ...iron, sides: 6 });
-    arm.tube([[0, 0.17, 0.12], [0, 0.17, 0.23]], 0.032, { ...wood, sides: 8 });
+    // Its axle goes through under the desk, to a second handle on the other side.
+    for (const k of [1, -1]) {
+      const to = (z: number) => k * (CRANK.z + z) - CRANK.z;
+      arm.tube([[0, 0, -CRANK.z], [0, 0, to(0.16)], [0, CRANK.r, to(0.16)], [0, CRANK.r, to(0.24)]], 0.018, { ...iron, sides: 6 });
+      arm.tube([[0, CRANK.r, to(CRANK.out - 0.055)], [0, CRANK.r, to(CRANK.out + 0.055)]], 0.032, { ...wood, sides: 8 });
+    }
+    arm.tube([[0, 0, 0.106], [0, 0, 0.128]], 0.036, { ...iron, sides: 14 });
     this.crank.add(arm.mesh());
-    this.crank.position.set(x + 0.12, y - 0.02, z + 0.13);
+    this.crank.position.set(x + CRANK.x, y + CRANK.y, z + CRANK.z);
     // The picture, and the light on its way there with dust in it.
     this.picture = new THREE.MeshBasicMaterial({ map: this.film, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
     const shown = new THREE.Mesh(new THREE.PlaneGeometry(PICTURE.w, PICTURE.h), this.picture);
@@ -495,7 +504,8 @@ export class Slides {
     this.pane.look.emissive.set(WARM).lerp(TINT, 0.85 * cheer);
     this.pane.look.emissiveIntensity = 0.02 + this.light * (0.62 + 0.7 * cheer);
     // It runs down like a clock.
-    this.spin += dt * 7 * Math.min(1, Math.max(0, left / 6));
+    winding.step = dt * 7 * Math.min(1, Math.max(0, left / 6));
+    this.spin += winding.step;
     this.crank.rotation.z = -this.spin;
     winding.spin = this.spin;
   }

@@ -4,16 +4,16 @@
  */
 import * as THREE from 'three';
 import { GONE, IN_BOAT, JAM, ON_GROUND, REACH, atHelm, isJammed, isPart, type Player, type World } from '../sim/game';
-import { BOAT, LOCKS, PIER, clamp, pushOut } from '../sim/island';
+import { BOAT, LOCKS, PIER, clamp, pushOut, type Vec2 } from '../sim/island';
 import { reach } from '../sim/move';
 import { kegFor } from '../sim/powder';
 import { CRATE, crateFor } from '../sim/twists/drop';
 import { rowboatFor, spotOf } from '../sim/twists/rowboat';
-import { PROJECTOR, fromHouse } from '../sim/vaulthouse';
+import { PROJECTOR, fromHouse, toHouse } from '../sim/vaulthouse';
 import { coverAt, touchFor } from '../sim/vaults';
 import { isKnot } from '../sim/knots';
 
-const { sin, cos, abs, min, max, hypot, exp, PI, sqrt, floor } = Math;
+const { sin, cos, abs, atan2, min, max, hypot, exp, PI, sqrt, floor } = Math;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const step = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ease = (rate: number, dt: number) => 1 - exp(-rate * dt);
@@ -38,7 +38,6 @@ export const SNATCH = 0.18;
 /** Down for a coconut and up again. */
 export const PICK = 0.46;
 
-const OFF = new THREE.Vector3();
 /** From the ring of the lantern down to its foot. */
 const TALL = 0.51;
 
@@ -51,17 +50,59 @@ export interface Toil {
   room: number;
   /** How much of it is left, 0 to 1, and the seconds until it gives another bit. */
   left: number; next: number;
+  /** A crank: they stand round it. */
+  desk?: Desk;
+}
+/** The axle of a crank under its handle, and which way it looks at whoever turns it. */
+export interface Desk { x: number; z: number; out: number }
+/** No further than this is anybody drawn from where the rules have them: whoever strikes, helps or hides goes by what they see. */
+export const AWAY = 0.5;
+/** Wide of the shoulder, so that the fist passes beside the head. */
+const WIDE = 0.06;
+/** Where they stand to have the crank before their left shoulder, which is `side` out: straight before it, or as far round it as it takes. */
+export function seatAt(d: Desk, p: { x: number; y: number; z: number }, side: number, long: number): Vec2 {
+  let [best, least] = [{ x: p.x, z: p.z }, Infinity];
+  const near = hypot(d.x - p.x, d.z - p.z) || 1;
+  const free = (x: number, z: number) => [0.34, 0.67, 1].every((n) => !pushOut({ x: p.x + (x - p.x) * n, y: p.y, z: p.z + (z - p.z) * n }, 0.24, 1.2));
+  const step = (at: Vec2, rest: number, off: number): void => {
+    const far = hypot(at.x - p.x, at.z - p.z);
+    // Half a metre on, or less where something stands.
+    for (let go = min(1, AWAY / (far || 1)); go > 0.05; go -= 0.12) {
+      const to = { x: p.x + (at.x - p.x) * go, z: p.z + (at.z - p.z) * go };
+      const short = max(0, hypot(d.x - to.x, d.z - to.z) - rest) + max(0, 0.98 - go) * 0.05 + off;
+      if (short < least && free(to.x, to.z)) [best, least] = [to, short];
+    }
+  };
+  for (let n = 0; n < 13; n++) {
+    const a = (n % 2 ? 0.15 : -0.15) * (n + (n % 2));
+    const [ux, uz] = [sin(d.out + a), cos(d.out + a)];
+    const deep = 0.88 * long - 0.01 - CRANK.r * abs(sin(a));
+    const at = { x: d.x + ux * deep + uz * (side + WIDE), z: d.z + uz * deep - ux * (side + WIDE) };
+    step(at, hypot(deep, side + WIDE), 0.02 * abs(a));
+  }
+  // Too far for any of these: straight towards it.
+  const by = hypot(0.8 * long, side + WIDE);
+  if (near > by) step({ x: d.x + ((p.x - d.x) / near) * by, z: d.z + ((p.z - d.z) / near) * by }, by, 0.05);
+  return best;
+}
+/** What they look at there. */
+export function faceAt(d: Desk, p: Vec2, side: number): Vec2 {
+  const far = hypot(d.x - p.x, d.z - p.z) || 1;
+  return { x: d.x - ((d.z - p.z) / far) * (side + WIDE), z: d.z + ((d.x - p.x) / far) * (side + WIDE) };
 }
 
-/** How far the crank in the post office has turned (slides.ts). */
-export const winding = { spin: 0 };
+/** How far the crank in the post office has turned, and how much in the last picture: it turns after the people are drawn (slides.ts). */
+export const winding = { spin: 0, step: 0 };
+/** Its axle, seen from the projector, how long its arm is, and how far out the middle of the handle. There is one on either side. It sits on the edge of the desk, or the smallest would turn it before the face. */
+export const CRANK = { x: 0.12, y: -0.27, z: 0.13, r: 0.1, out: 0.215 };
+const turnsIt = (world: World, p: Player) => p.hold > 0 && p.status === 'up' && !(p.limp > 0) && p.carry < 0 && p.grip < 0 && touchFor(world, p)?.do === 'wind';
 /** The handle at the end of the motor's cord hangs here while nobody pulls. */
 export const MOTOR = { x: 0, y: 1.42, z: -2.95 };
 
 /** What somebody has their hands on while they hold the key, in the order of the rules. A confession is none of these. */
 export function toilOf(world: World, p: Player, out: Toil): Toil | undefined {
   if (!(p.hold > 0) || p.status !== 'up' || p.limp > 0 || p.carry >= 0) return undefined;
-  const set = (is: Task, x: number, y: number, z: number, wide: number, room: number, left = 1, next = 0) => Object.assign(out, { is, x, y, z, wide, room, left, next });
+  const set = (is: Task, x: number, y: number, z: number, wide: number, room: number, left = 1, next = 0, desk?: Desk) => Object.assign(out, { is, x, y, z, wide, room, left, next, desk });
   if (p.role !== 'killer') {
     const q = world.players.find((o) => o.status === 'down' && o !== p && o.heldBy < 0 && o.limp <= 0 && reach(p, o) < REACH + 0.1);
     if (q) return set('friend', q.x, q.y + 0.35, q.z, 0.1, 0);
@@ -103,8 +144,19 @@ export function toilOf(world: World, p: Player, out: Toil): Toil | undefined {
   const t = touchFor(world, p);
   if (t?.do === 'wind') {
     const l = LOCKS[t.vault];
-    const at = fromHouse(l.lamp, PROJECTOR.x + 0.12 + 0.17 * sin(winding.spin), PROJECTOR.z + 0.3);
-    return set('wind', at.x, l.y + PROJECTOR.y - 0.02 + 0.17 * cos(winding.spin), at.z, 0.04, 0.4);
+    const by = (x: number, z: number) => fromHouse(l.lamp, PROJECTOR.x + x, PROJECTOR.z + z);
+    const seen = (o: Vec2) => { const q = toHouse(l.lamp, o); return [q.x - PROJECTOR.x, q.z - PROJECTOR.z] as const; };
+    const [x, z] = seen(p);
+    const k = z < 0 ? -1 : 1;
+    // One friend to a handle, whoever had it first. Another one leans on the desk.
+    if (world.players.some((o) => o !== p && (o.hold > p.hold || (o.hold === p.hold && o.id < p.id)) && seen(o)[1] < 0 === z < 0 && turnsIt(world, o))) {
+      const edge = by(clamp(x, -0.28, 0.28), clamp(z, -0.18, 0.18));
+      return set('wind', edge.x, l.y + 0.96, edge.z, 0.12, 0.4);
+    }
+    const spin = winding.spin + winding.step;
+    const [at, axle] = [CRANK.r * sin(spin), 0].map((turned) => by(CRANK.x + turned, k * (CRANK.z + CRANK.out)));
+    const away = by(CRANK.x, k * 2);
+    return set('wind', at.x, l.y + PROJECTOR.y + CRANK.y + CRANK.r * cos(spin), at.z, 0, 0.4, 1, 0, { ...axle, out: atan2(away.x - axle.x, away.z - axle.z) });
   }
   if (t?.do === 'smear') {
     const v = world.vaults![t.vault];
@@ -128,7 +180,7 @@ interface Pose {
 /** Places in the row of numbers (motion.ts has all of them). */
 const [HX, HY, HZ, HP, HR, CP, CW, CR, NP, LX, RX, EL, ER] = [0, 1, 2, 3, 5, 6, 7, 8, 9, 12, 15, 31, 32];
 /** Whether the lantern leaves the hand for it. One needs its flame for a keg, and a boat that slides away leaves it behind. */
-const SETS = new Set<Task>(['pull', 'friend', 'cord', 'wind', 'smear', 'pry']);
+const SETS = new Set<Task>(['pull', 'friend', 'cord', 'smear', 'pry']);
 
 export class Labour {
   /** What their hands are on now. */
@@ -158,14 +210,8 @@ export class Labour {
   /** Where the cord ends, in the world, as long as somebody pulls it. */
   cord = 0;
 
-  private aim = [0, 1].map(() => ({ on: false, at: new THREE.Vector3(), miss: new THREE.Vector3() }));
-  /** Every body has other fists. Where one really is tells how much further the arm must go, so that it closes on the thing. */
-  felt(s: number, palm: THREE.Vector3, dt: number): void {
-    const a = this.aim[s];
-    if (a.on && this.now) a.miss.addScaledVector(OFF.copy(a.at).sub(palm), ease(9, dt)).clampLength(0, 0.16);
-    else a.miss.multiplyScalar(exp(-8 * dt));
-    a.on = false;
-  }
+  /** Where each fist has to close, seen from the body, and how much it is there already. Every body has other fists, so person.ts puts the arm there. */
+  readonly aim = [0, 1].map(() => ({ at: new THREE.Vector3(), k: 0 }));
 
   /** Both feet stand wide. */
   get braced(): boolean { return !!this.now && this.now.is !== 'friend' && this.now.is !== 'light' || this.loose < 0.6; }
@@ -185,6 +231,7 @@ export class Labour {
   /** Seen through their own eyes nothing of this is there. */
   forget(): void {
     this.now = undefined;
+    this.aim[0].k = this.aim[1].k = 0;
     this.lamp = 'hand';
     this.off = this.loose = this.pick.t = 9;
     this.fetch = this.bent = this.cord = 0;
@@ -193,6 +240,7 @@ export class Labour {
 
   /** Reads the match. `still`: they stand where they work. */
   see(world: World, p: Player, dt: number): void {
+    this.aim[0].k = this.aim[1].k = 0;
     const now = toilOf(world, p, this.last);
     if (now) {
       if (!this.now) this.on = 0;
@@ -294,9 +342,11 @@ export class Labour {
   pose(m: Pose, p: Player, root: THREE.Object3D, killer: boolean, going: number, time: number, dt: number): string {
     const { want: w, f } = m;
     const job = this.now!;
-    const [x0, y0, z0] = this.local(m, p, root, job);
+    const [x0, yy, z0] = this.local(m, p, root, job);
+    // What hangs too high for them they wipe as high as they can.
+    const y0 = job.is === 'smear' ? min(yy, f.shoulder[1] + 0.45 * m.long) : yy;
     const x = clamp(x0, -0.35, 0.35);
-    const z = clamp(z0, 0.16, max(0.2, m.long * 1.75));
+    const z = clamp(z0, 0.16, max(0.2, m.long * 2.4));
     if (job.is === 'cord') {
       // Down to the handle, then the whole back throws itself into it: with every second cough of the motor.
       const u = p.hold - floor(p.hold);
@@ -325,9 +375,14 @@ export class Labour {
       w[ER] = 0.9;
       return this.hold(m);
     }
-    const s = this.bow(m, x, y0, z, job.wide, 0);
+    // Upright at a crank, unless it is too far off.
+    const axle = job.desk && this.local(m, p, root, { ...job.desk, y: 0 })[2];
+    // What is far from them they reach in a lunge, the hips over the front foot.
+    const lunge = step(1.4, 1.85, z0 / m.long);
+    const back = 1 - 2 * lunge;
+    const s = axle !== undefined && axle < m.long ? 0.1 : this.bow(m, x, y0, z, job.wide, 0, back);
     this.bent += (s * (1 - going) * (this.lamp === 'down' ? 0.35 : 1) - this.bent) * ease(this.bent > 0 ? 11 : 60, dt);
-    this.lean(m, this.bent, 1);
+    this.lean(m, this.bent, back);
     let effort = 0;
     let [ox, oy, oz] = [0, 0, 0];
     if (job.is === 'pull') {
@@ -355,6 +410,7 @@ export class Labour {
       w[CP] += 0.05 * sin(winding.spin);
       w[HR] += 0.03 * cos(winding.spin);
     }
+    effort *= 1 - 0.7 * lunge;
     const shake = 0.005 * max(0, effort) * sin(time * 37);
     w[HP] -= 0.14 * effort;
     w[CP] -= 0.12 * effort;
@@ -368,7 +424,8 @@ export class Labour {
     this.grip(0, x + job.wide + ox, y0 + oy, z + oz, arrive);
     // The right one comes when the lantern stands. A weapon is not put down, and a lantern that stays is held up.
     const free = !killer && (!p.lantern || this.lamp === 'stands' || this.lamp === 'down');
-    if (free) this.grip(1, x - job.wide + (job.is === 'smear' ? -0.12 : ox), y0 + (job.is === 'smear' ? -0.1 : oy), z + oz, arrive);
+    if (job.desk) this.grip(0, x0, y0, z0, arrive);
+    else if (free) this.grip(1, x - job.wide + (job.is === 'smear' ? -0.12 : ox), y0 + (job.is === 'smear' ? -0.1 : oy), z + oz, arrive);
     w[EL] = w[ER] = job.is === 'pull' ? 0.5 : 0.75;
     return this.hold(m);
   }
@@ -393,12 +450,11 @@ export class Labour {
     for (const s of [0, 1]) {
       const g = this.grips[s];
       if (!g.on) continue;
-      if (this.now) this.aim[s].on = g.k > 0.9 && this.now.is !== 'cord' && (!s || this.fetch < 0.1);
+      if (this.now) this.aim[s].k = this.now.is === 'cord' ? 0 : g.k * (s ? 1 - step(0, 0.3, this.fetch) : 1);
       this.aim[s].at.set(g.x, g.y, g.z);
-      const { miss } = this.aim[s];
       const h = s ? RX : LX;
       const [x, y, z] = [w[h], w[h + 1], w[h + 2]];
-      m.handTo(s, g.x + miss.x * g.k, g.y + miss.y * g.k, g.z + miss.z * g.k);
+      m.handTo(s, g.x, g.y, g.z);
       w[h] = lerp(x, w[h], g.k);
       w[h + 1] = lerp(y, w[h + 1], g.k);
       w[h + 2] = lerp(z, w[h + 2], g.k);

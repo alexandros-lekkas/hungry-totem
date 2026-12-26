@@ -130,7 +130,7 @@ describe('hands at work', () => {
     const s = scene(0, 1.9);
     s.p.hold = DT;
     s.run(1.6);
-    expect(Math.hypot(s.person.root.position.x - s.p.x, s.person.root.position.z - s.p.z)).toBeGreaterThan(0.8);
+    expect(Math.hypot(s.person.root.position.x - s.p.x, s.person.root.position.z - s.p.z)).toBeGreaterThan(0.4);
     s.killer.z = s.p.z + 3;
     s.killer.windup = 0.6;
     s.run(0.5);
