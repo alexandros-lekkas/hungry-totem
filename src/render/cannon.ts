@@ -9,6 +9,7 @@ import { landHeight } from '../sim/island';
 import { Pose } from '../sim/move';
 import { BARREL, PIVOT, TILT, landing, mouthOf, theGun } from '../sim/shot';
 import { Clay } from './clay';
+import { join } from './kit';
 import { Shape, look, type Particles } from './particles';
 import { IRON, PLANKS, SMOOTH } from './patterns';
 import { CORE, COLUMN, EMBERS, FIRE, FIZZ, FLASH, PALL, SMOKE, SPIT, WHIFF, WICK } from './powder';
@@ -16,7 +17,10 @@ import { PLAIN } from './surface';
 
 const { sin, cos, exp, max, min, random, atan2, hypot } = Math;
 const [RED, GOLD, CREAM] = ['#a8352b', '#c39a45', '#dfd0b4'];
-const FAR = 110;
+/** Further off the mist has swallowed it. */
+const FAR = 100;
+/** The fuse is as thick as a finger. */
+const THIN = 45;
 /** Whoever flies burns a little at the seat of their trousers: that draws the whole arc into the night. */
 const TAIL = look(Shape.glow, '#ffb04a', { bright: 1.8, life: [0.9, 1.9], size: [0.09, 0.17], grow: 0.2, drag: 2.2, gravity: 1.6, glow: 1, lit: 0, haze: 0.25 });
 const SEAT = look(Shape.glow, '#ffc877', { bright: 1.9, life: [0.05, 0.08], size: [0.75, 0.9], grow: 0.6, glow: 1, lit: 0, haze: 0.25 });
@@ -30,11 +34,16 @@ const WICK_AT = new THREE.Vector3(0, 0.56, -0.5);
 export class CannonScene {
   readonly root = new THREE.Group();
   readonly sparks: { x: number; y: number; z: number; power: number; reach?: number }[] = [];
+  private wagon: THREE.Mesh;
+  /** All of it in one piece while nobody uses it, and which way that points. */
+  private whole?: THREE.Mesh;
+  private points = NaN;
+  private clays: readonly [Clay, Clay, Clay];
   private fork = new THREE.Group();
   private barrel = new THREE.Group();
   private fuse: THREE.Mesh;
   private mark = new THREE.Group();
-  private ring = new THREE.MeshBasicMaterial({ color: '#ffcf6b', transparent: true, opacity: 0.7, fog: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
+  private ring = new THREE.MeshBasicMaterial({ color: '#ffcf6b', transparent: true, opacity: 0.7, fog: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, forceSinglePass: true });
   private kick = 0;
   private boom = 9;
   private due = 0;
@@ -77,12 +86,32 @@ export class CannonScene {
     this.barrel.position.y = PIVOT;
     this.barrel.rotation.x = -TILT;
     this.fork.add(f.mesh(), this.barrel);
-    this.root.add(w.mesh(), this.fork);
-    const flat = (inner: number, outer: number, n: number) => new THREE.Mesh(new THREE.RingGeometry(inner, outer, n).rotateX(-Math.PI / 2), this.ring);
-    this.mark.add(flat(0.95, 1.2, 28), flat(0, 0.26, 12));
+    this.wagon = w.mesh();
+    this.clays = [w, f, b];
+    this.root.add(this.wagon, this.fork);
+    const flat = (inner: number, outer: number, n: number) => new THREE.RingGeometry(inner, outer, n).rotateX(-Math.PI / 2);
+    this.mark.add(new THREE.Mesh(join([flat(0.95, 1.2, 28), flat(0, 0.26, 12)]), this.ring));
     // Through the trees as well: from the barrel one sees no ground 45 m away.
     for (const o of this.mark.children) o.renderOrder = 6;
     this.mark.visible = false;
+  }
+
+  /** At rest it is one drawing instead of three. Whoever has turned it leaves it pointing elsewhere, and then the piece is made anew, once. */
+  private settle(rests: boolean): void {
+    if (rests && this.points !== this.aim) {
+      this.whole?.geometry.dispose();
+      this.whole?.removeFromParent();
+      const [w, f, b] = this.clays;
+      const turned = new THREE.Matrix4().makeRotationY(this.aim);
+      const laid = turned.clone().multiply(new THREE.Matrix4().makeTranslation(0, PIVOT, 0)).multiply(new THREE.Matrix4().makeRotationX(-TILT));
+      this.whole = new Clay().take(w, new THREE.Matrix4()).take(f, turned).take(b, laid).mesh();
+      this.root.add(this.whole);
+      this.points = this.aim;
+    }
+    if (this.whole) this.whole.visible = rests;
+    this.wagon.visible = !rests;
+    for (const o of this.fork.children) if (o !== this.barrel) o.visible = !rests;
+    this.barrel.children[0].visible = !rests;
   }
 
   /** In the scene beside the cannon, not in it: it lies far away. */
@@ -133,7 +162,8 @@ export class CannonScene {
     const swell = burns ? 0.05 * burns * burns * sin(time * (18 + 26 * burns)) : 0;
     this.barrel.scale.set(1 + swell, 1 + swell, 1 - swell * 0.5);
     this.barrel.position.set(0, PIVOT - 0.12 * this.kick, -0.45 * this.kick);
-    this.fuse.visible = !hot(world);
+    this.settle(!lit(world) && this.kick < 0.004 && who?.pose !== Pose.barrel);
+    this.fuse.visible = !hot(world) && hypot(camera.x - g.x, camera.z - g.z) < THIN;
     this.fuse.scale.y = max(0.05, 1 - burns);
     if (this.root.visible) {
       this.barrel.updateWorldMatrix(true, false);

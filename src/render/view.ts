@@ -522,9 +522,7 @@ export class View {
     this.nooses?.dispose();
     this.nooses = new NooseScene(world, landHeight);
     this.scene.add(this.nooses.root);
-    this.stands?.dispose();
-    this.stands = new Stands();
-    this.scene.add(this.stands.root);
+    this.stands = new Stands(this.land.halos);
     this.red = 0;
     this.eye.begin();
     this.anew(world);

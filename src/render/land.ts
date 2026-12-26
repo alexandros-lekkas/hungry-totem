@@ -4,6 +4,7 @@ import {
   CAMP, DECOR, EDGE, FALLS, GRID, STREAMS, LAMPS, LAVA, PLACES,
   clamp, floorAt, isBlocked, landHeight, noise, pavedAt, smooth, type Decor, type DecorKind,
 } from '../sim/island';
+import { STANDS } from '../sim/prizes';
 import { clayed, shadowy } from './clay';
 import { Houses } from './houses';
 import { surface } from './kit';
@@ -474,6 +475,8 @@ export class Land {
   private pictures = new Pictures();
   private seen = { x: 1e9, z: 0, a: 9, v: 0, cleared: 0 };
   private lava?: THREE.Mesh;
+  /** The colours of all halos: first the lamps, then a place for every stand. */
+  halos = new THREE.Float32BufferAttribute([], 4);
   private fires?: Fires;
 
   /** Builds the island a piece at a time. Whoever runs it decides when to let the page breathe. */
@@ -522,8 +525,12 @@ export class Land {
     this.crowds = crowds;
     for (const c of this.crowds) this.root.add(...c.meshes);
 
-    const lights = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(LAMPS.flatMap((l) => [l.x, l.y, l.z]), 3));
-    const halo = new THREE.Points(lights, uncut(new THREE.PointsMaterial({ map: GLOW_MAP, color: '#ffa04a', size: 3.4, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 1.2));
+    // The lamps, and after them the prizes, which stands.ts lights. All in one drawing.
+    const lights = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...LAMPS.flatMap((l) => [l.x, l.y, l.z]), ...STANDS.flatMap((s) => [s.x, s.y + 0.22, s.z])], 3));
+    const amber = new THREE.Color('#ffa04a');
+    this.halos = new THREE.Float32BufferAttribute([...LAMPS.flatMap(() => [amber.r, amber.g, amber.b, 0.55]), ...STANDS.flatMap(() => [0, 0, 0, 0])], 4);
+    lights.setAttribute('color', this.halos).setAttribute('halo', new THREE.Float32BufferAttribute([...LAMPS.flatMap(() => [3.4, 1.2]), ...STANDS.flatMap(() => [2.6, 0.6])], 2));
+    const halo = new THREE.Points(lights, uncut(new THREE.PointsMaterial({ map: GLOW_MAP, vertexColors: true, size: 1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'each'));
     halo.frustumCulled = false;
     // After the sea, or the water would paint over the lower half of a halo in front of it.
     halo.renderOrder = 4;

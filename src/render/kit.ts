@@ -31,7 +31,8 @@ export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x,
 
 /** Scenery and things all share this. */
 export const surface = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), 0.12);
-export const smooth = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 0.25);
+/** With both sides like the rest, or it would need a shader of its own. Its shadow comes from the back, as of anything closed. */
+export const smooth = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, shadowSide: THREE.BackSide }), 0.25);
 
 export const join = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)))!;
 export const solid = (parts: THREE.BufferGeometry[], material: THREE.Material = smooth) => {

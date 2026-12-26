@@ -4,7 +4,6 @@ import { STANDS, stocked } from '../sim/prizes';
 import type { World } from '../sim/game';
 import { Clay } from './clay';
 import { CANVAS, PLANKS } from './patterns';
-import { GLOW_MAP, uncut } from './sky';
 
 /** A cut-off post with a carved face to the front, a rope round it and a pale mat on top. */
 export const stand = (): THREE.BufferGeometry => {
@@ -18,26 +17,17 @@ export const stand = (): THREE.BufferGeometry => {
 
 const WARM = new THREE.Color('#ffc873');
 
-/** One drawing for all of them. It goes out when the thing is gone. */
+/** Their halos are drawn with those of the lamps (land.ts). One goes out when the thing is gone. */
 export class Stands {
-  readonly root = new THREE.Group();
   private lit = STANDS.map(() => 1);
-  private color?: THREE.BufferAttribute;
   private was = -1;
 
-  constructor() {
-    if (!STANDS.length) return;
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(STANDS.flatMap((s) => [s.x, s.y + 0.22, s.z]), 3));
-    g.setAttribute('color', (this.color = new THREE.Float32BufferAttribute(STANDS.length * 3, 3)));
-    const halo = new THREE.Points(g, uncut(new THREE.PointsMaterial({ map: GLOW_MAP, vertexColors: true, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 0.6));
-    halo.frustumCulled = false;
-    // After the sea, or the water would paint over it.
-    halo.renderOrder = 4;
-    this.root.add(halo);
-  }
+  /** `halos`: the colours of all, the stands' own at the end. */
+  constructor(private halos: THREE.BufferAttribute) {}
 
   update(world: World, time: number, eye: THREE.Vector3): void {
-    if (!this.color) return;
+    if (!STANDS.length) return;
+    const first = this.halos.count - STANDS.length;
     const dt = this.was < 0 ? 9 : Math.max(0, time - this.was);
     this.was = time;
     STANDS.forEach((s, i) => {
@@ -45,13 +35,8 @@ export class Stands {
       const k = this.lit[i] * (0.5 + 0.09 * Math.sin(time * 1.7 + i * 2.1));
       // From the door it calls; before it, one wants to see the thing itself.
       const near = 0.25 + 0.75 * THREE.MathUtils.smoothstep(Math.hypot(eye.x - s.x, eye.y - s.y, eye.z - s.z), 1.5, 5);
-      this.color!.setXYZ(i, WARM.r * k * near, WARM.g * k * near, WARM.b * k * near);
+      this.halos.setXYZW(first + i, WARM.r * k * near, WARM.g * k * near, WARM.b * k * near, 1);
     });
-    this.color.needsUpdate = true;
-  }
-
-  dispose(): void {
-    this.root.removeFromParent();
-    this.root.traverse((o) => { if (o instanceof THREE.Points) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+    this.halos.needsUpdate = true;
   }
 }

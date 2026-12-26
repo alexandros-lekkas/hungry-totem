@@ -640,6 +640,20 @@ export class Clay {
     return this;
   }
 
+  /** All of another one as well, moved and turned. */
+  take(o: Clay, m: THREE.Matrix4): this {
+    const first = this.pos.length / 3;
+    for (let i = 0; i < o.pos.length; i += 3) {
+      const [p, n] = [this.v.fromArray(o.pos, i).applyMatrix4(m), this.n.fromArray(o.nor, i).transformDirection(m)];
+      this.pos.push(p.x, p.y, p.z);
+      this.nor.push(n.x, n.y, n.z);
+    }
+    for (const c of o.col) this.col.push(c);
+    for (const r of o.rest) this.rest.push(r);
+    o.lists.forEach((l, k) => { for (const i of l) this.lists[k].push(first + i); });
+    return this;
+  }
+
   get empty(): boolean {
     return !this.lists.some((l) => l.length);
   }

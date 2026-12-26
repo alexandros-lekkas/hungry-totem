@@ -20,14 +20,21 @@ export const veil = { deep: { value: null as THREE.Texture | null }, reach: { va
 
 /** A halo is a flat picture, so the ground and the wall beside it would cut it in a line. This moves it towards your eyes without changing where or how large you see it.
  *  Whoever stands before the light then still hides it: it fades softly behind what is nearer than the light itself. */
-export function uncut<T extends THREE.PointsMaterial | THREE.SpriteMaterial>(material: T, by: number): T {
+export function uncut<T extends THREE.PointsMaterial | THREE.SpriteMaterial>(material: T, by: number | 'each'): T {
   const line = material instanceof THREE.PointsMaterial ? '#include <project_vertex>' : 'gl_Position = projectionMatrix * mvPosition;';
+  // 'each': every halo of one drawing brings its own size and its own way towards the eyes.
+  const each = by === 'each';
+  const go = (share: number) => (each ? `aside * ${share.toFixed(2)}` : (by * share).toFixed(2));
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(line, `${line}\n gl_Position = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${by.toFixed(2)} / length(mvPosition.xyz), 0.3), 1.0);\n far = -mvPosition.z;`).replace('void main() {', 'varying float far;\nvoid main() {');
+    if (each) {
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 halo;\nvarying float aside;\nvoid main() {\n aside = halo.y;').replace('gl_PointSize = size;', 'gl_PointSize = size * halo.x;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float aside;\nvoid main() {');
+    }
+    shader.vertexShader = shader.vertexShader.replace(line, `${line}\n gl_Position = projectionMatrix * vec4(mvPosition.xyz * max(1.0 - ${go(1)} / length(mvPosition.xyz), 0.3), 1.0);\n far = -mvPosition.z;`).replace('void main() {', 'varying float far;\nvoid main() {');
     Object.assign(shader.uniforms, veil);
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform highp sampler2D deep;\nuniform vec3 reach;\nvarying float far;\nvoid main() {').replace('#include <opaque_fragment>', `if (reach.z > 0.5) {
       float d = texelFetch(deep, min(ivec2(gl_FragCoord.xy), textureSize(deep, 0) - 1), 0).x;
-      diffuseColor.a *= smoothstep(${(-by * 0.75).toFixed(2)}, ${(-by * 0.12).toFixed(2)}, reach.x * reach.y / (reach.y - d * (reach.y - reach.x)) - far);
+      diffuseColor.a *= smoothstep(${go(-0.75)}, ${go(-0.12)}, reach.x * reach.y / (reach.y - d * (reach.y - reach.x)) - far);
     }
     // Right before your eyes it would fill the picture.
     diffuseColor.a *= smoothstep(0.4, 1.7, far);
