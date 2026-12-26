@@ -388,6 +388,8 @@ export class Game {
   private spent = new Set<number>();
   /** What each player holds E for: a friend's id, or one of the holder numbers. */
   private holding = new Map<number, number>();
+  /** Whom each of them pulled up with their last keys. */
+  private pulls = new Map<number, number>();
   /** How long each item has lain where nobody can get at it. */
   private perched = new Map<number, number>();
   /** How long each part has been held far out at sea, and those the sea took: they come ashore at the nearest beach. */
@@ -699,6 +701,7 @@ export class Game {
 
   /** Advance one player by one input. Kept apart from step() so late inputs can catch up. */
   drive(p: Player, input: Input): void {
+    this.pulls.delete(p.id);
     // Whoever does something is there, whatever their page says: nobody waits in vain, and nobody goes about unseen.
     p.here ||= input.here || !!(input.mx || input.mz || input.jump || input.use || input.tapUse || input.act || input.grab || input.feed || input.drop || input.gadget);
     // The view sways a little by itself.
@@ -988,14 +991,20 @@ export class Game {
     const loading = this.musket.load(this.world, p, dt);
     if (loading) this.sound(loading, p);
     if (p.status === 'down') {
-      p.bleed -= this.allDown ? dt / 2 : dt;
-      if (p.bleed <= 0) {
+      p.bleed = Math.max(0, p.bleed - (this.allDown ? dt / 2 : dt));
+      // Not in the hands of a friend: when the time is up they go as soon as nobody pulls any more.
+      if (p.bleed <= 0 && !this.inHands(p)) {
         p.status = 'ghost';
         this.spill(p);
         // Whoever carried them has empty hands at once, not a moment later.
         if (p.heldBy >= 0) this.letGo(this.world.players[p.heldBy], undefined, false);
       }
     }
+  }
+
+  /** Does a friend pull them up? What the friend's last keys did counts until the next ones: on a poor line steps go by without any. */
+  private inHands(p: Player): boolean {
+    return p.heldBy < 0 && p.limp <= 0 && this.world.players.some((q) => this.pulls.get(q.id) === p.id && q.status === 'up' && q.hold > 0 && q.stun <= 0 && q.limp <= 0 && reach(p, q) < REACH);
   }
 
   /** Two or more people play for real, and none of them is on their feet: only computer friends can come, often from far off. */
@@ -1299,6 +1308,7 @@ export class Game {
       if (this.holding.get(p.id) !== what) p.hold = 0;
       this.holding.set(p.id, what);
       p.hold += TICK;
+      if (friend) this.pulls.set(p.id, friend.id);
       if (friend && p.hold >= REVIVE_TIME) {
         p.hold = 0;
         // Still held from this, it does not cast off.
