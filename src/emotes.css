@@ -25,6 +25,6 @@ body:is([data-finale=leap], [data-finale=title], [data-finale=roles]) #end .wave
 #emotes > i { position: absolute; left: calc(var(--x) - 6px); top: calc(var(--y) - 6px); width: 12px; height: 12px; border-radius: 50%; background: #f3e2bf; opacity: 0.75; box-shadow: 0 0 0 2px var(--ui-edge); }
 #emotes.free > i { display: none; }
 @media (max-width: 520px), (max-height: 520px) { #emotes { --s: 74px; --far: 112px; } }
-#thumbs .say { --s: 46px; right: calc(var(--r) + 166px); top: calc(var(--t) + 50px); }
+#thumbs .say { --s: 46px; right: calc(var(--r) + 168px); top: var(--t); }
 #thumbs .say[hidden] { display: none; }
 #thumbs .say > span { width: 70%; height: 70%; border-radius: 50%; filter: none; }

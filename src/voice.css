@@ -1,6 +1,9 @@
 /* Voice chat: the switch, the small microphone while it is on, and the waves over whoever speaks. */
 #lobby .voice { --icon: 30px; }
 #mic { position: fixed; z-index: 4; top: calc(max(18px, env(safe-area-inset-top)) + clamp(124px, 19vmin, 168px) + 14px); right: max(20px, env(safe-area-inset-right)); display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%; --icon: 28px; background: #0c1822d9; color: var(--ui-paper); box-shadow: 0 0 0 calc(var(--level, 0) * 8px) #dcea8caa, inset 0 0 0 2px #ece6d833; transition: box-shadow 0.08s linear; cursor: pointer; }
+.playing #mic { background: url(./ui/slice-1.svg) center / contain no-repeat; box-shadow: 0 0 0 calc(var(--level, 0) * 6px) #dcea8caa; padding-bottom: 5px; --icon: 23px; }
+.playing #mic.muted { background: url(./touch-art/red.svg) center / contain no-repeat; }
+.playing #mic:active { background-image: url(./ui/slice-1-down.svg); padding-bottom: 0; }
 /* Its place is under the map, also when there is no map. By touch in a match: touch.css. */
 .fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 114px); right: max(14px, env(safe-area-inset-right)); }
 @media (orientation: portrait) { .fingers #mic { top: calc(max(8px, env(safe-area-inset-top)) + 206px); } }

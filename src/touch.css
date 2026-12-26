@@ -45,10 +45,15 @@
 
 #thumbs :is(.trick, .toss)[data-tone=gold] { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); color: var(--ui-ink); opacity: 1; }
 #thumbs .trick[data-tone=dark] { --up: url(./touch-art/violet.svg); --down: url(./touch-art/violet-down.svg); opacity: 1; }
-/* His other button is there too: carrying goes above that one. */
-#thumbs:has(.trick:not([hidden])) .toss[data-key=KeyQ] { right: calc(var(--r) + 92 * var(--u)); bottom: calc(var(--b) + 160 * var(--u)); }
 /* Somebody is in reach of his claws: they stand alone. */
-#thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.3; }
+#thumbs .act[data-tone=red] ~ :is(.jump, .trick) { opacity: 0.66; }
+/* Let the wood end just above the baseline, clear of the home bar. */
+#hud #thumbs .word { bottom: -5px; font-size: 17px; }
+@media (orientation: landscape) {
+  #hud #thumbs button { --b: max(24px, calc(env(safe-area-inset-bottom) + 10px)); }
+}
+@media (max-width: 350px) { #hud #thumbs .word { font-size: 15px; } }
+#hud #thumbs .act[data-tone=plain][data-key=Click] { --fill: 0.46; }
 #thumbs :is(.trick, .toss) em { position: absolute; right: -28%; bottom: -24%; width: 72%; height: 72%; padding: 8%; border-radius: 50%; background: var(--ui-edge); color: var(--ui-paper); }
 
 /* Before a lock they stand on the rim, one over the other, or they would cover its right end. */
@@ -57,12 +62,31 @@
 #thumbs.aside :is(.jump, .toss, .trick) { --s: calc(62 * var(--u)); right: calc(var(--r) + 11 * var(--u)); bottom: calc(var(--b) + 96 * var(--u)); }
 #thumbs.aside:has(:is(.toss, .trick):not([hidden])) .jump { opacity: 0; pointer-events: none; }
 
-/* What is in the pocket: over the stick hand's side of the jump. */
-#thumbs .pocket { --s: calc(62 * var(--u)); --fill: 0.6; right: calc(var(--r) + 172 * var(--u)); bottom: calc(var(--b) + 78 * var(--u)); }
+/* The pocket completes the arc above the main action. */
+#thumbs .pocket { --s: calc(66 * var(--u)); --fill: 0.6; right: calc(var(--r) + 12 * var(--u)); bottom: calc(var(--b) + 116 * var(--u)); }
 #thumbs .pocket.on { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); opacity: 1; }
 #thumbs.aside .pocket { opacity: 0; pointer-events: none; }
-/* Upright there is no room beside the stick: over the microphone. */
-@media (orientation: portrait) { #thumbs .pocket { right: calc(var(--r) + 20px); bottom: calc(var(--b) + 192 * var(--u)); } }
+/* When a friend can be carried as well as helped, keep both choices reachable. */
+#thumbs:has(.trick:not([hidden])) .toss:not([hidden]) { right: calc(var(--r) + 10 * var(--u)); bottom: calc(var(--b) + 116 * var(--u)); }
+#thumbs:has(.trick:not([hidden])):has(.toss:not([hidden])) .pocket { right: calc(var(--r) + 174 * var(--u)); bottom: calc(var(--b) + 78 * var(--u)); }
+@media (orientation: portrait) {
+  #thumbs:has(.trick:not([hidden])):has(.toss:not([hidden])) .pocket { right: calc(var(--r) + 82 * var(--u)); bottom: calc(var(--b) + 166 * var(--u)); }
+}
+
+/* Rescue keeps the same main target. Only Help and Carry need names here. */
+#hud #thumbs.rescue:not(.aside) .act { right: calc(var(--r) + 10 * var(--u)); }
+#hud #thumbs.rescue .act .word { bottom: -9px; font-size: 15px; }
+#hud #thumbs.rescue:not(.aside) :is(.trick, .toss)[data-key=KeyQ] { --s: calc(68 * var(--u)); right: calc(var(--r) + 111 * var(--u)); bottom: calc(var(--b) + 91 * var(--u)); }
+#hud #thumbs.rescue:not(.aside) :is(.toss, .trick):not([data-key=KeyQ]) { --s: calc(56 * var(--u)); right: calc(var(--r) + 24 * var(--u)); bottom: calc(var(--b) + 125 * var(--u)); }
+#hud #thumbs.rescue:not(.aside) .jump { --s: calc(56 * var(--u)); right: calc(var(--r) + 130 * var(--u)); bottom: calc(var(--b) + 7 * var(--u)); }
+#hud #thumbs.rescue:not(.aside) .pocket { --s: calc(54 * var(--u)); right: calc(var(--r) + 194 * var(--u)); bottom: calc(var(--b) + 74 * var(--u)); }
+@media (orientation: portrait) {
+  #hud #thumbs.rescue:not(.aside) .pocket { right: calc(var(--r) + 104 * var(--u)); bottom: calc(var(--b) + 174 * var(--u)); }
+}
+@media (max-width: 350px) {
+  #hud #thumbs.rescue:not(.aside) .jump { visibility: hidden; }
+  #hud #thumbs.rescue .act .word { font-size: 14px; }
+}
 
 /* Seldom needed: next to the map, out of the way */
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
@@ -92,6 +116,25 @@
   #thumbs, #mic { --u: 0.86px; }
   .fingers.playing #mic { width: 44px; height: 44px; }
   .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
+}
+
+/* Two neat columns beside the map. With no lamp, the wave fits below pause. */
+@media (orientation: landscape) {
+  #hud #thumbs:has(.lamp[hidden]) .say { top: calc(var(--t) + 50px); right: calc(var(--r) + 116px); }
+  .fingers.playing:has(#hud:not(.opening)) #mic { top: calc(var(--t) + 50px); bottom: auto; right: calc(var(--r) + 168px); }
+  .fingers.playing:has(#hud:not(.opening) .lamp[hidden]) #mic { top: var(--t); }
+  .fingers.playing:has(#hud.opening) #mic { top: var(--t); right: calc(var(--r) + 54px); bottom: auto; }
+}
+@media (orientation: portrait) and (max-width: 500px) {
+  .fingers.playing:has(#hud) #mic { top: calc(var(--top) + 274px); bottom: auto; right: var(--right); }
+  /* Keep a place for the lamp even while it cannot be used. */
+  .fingers #hud #thumbs:has(.lamp[hidden]) button.say { top: calc(var(--top) + 220px); }
+  .fingers #hud.opening #thumbs button.stop { top: calc(var(--top) + 112px); }
+}
+@media (orientation: portrait) and (max-width: 500px) and (max-height: 600px) {
+  .fingers.playing:has(#hud) #mic { top: calc(var(--top) + 238px); width: 42px; height: 42px; }
+  .fingers #hud #thumbs:has(.lamp[hidden]) button.say { top: calc(var(--top) + 190px); }
+  .fingers #hud.opening #thumbs button.stop { top: calc(var(--top) + 94px); }
 }
 
 /* The stick. Faint while it waits; under the thumb wherever it lands. */

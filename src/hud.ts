@@ -17,7 +17,7 @@ import { type Deed } from './settings';
 import { MOVED, STANDS } from './sim/bored';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, THINGS, POSED, UNSEEN, WATCHED, Claws, masked, posing, twinOf, watched } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
-import { canRow, capFor, capsFor, firstTime, lookSign, met, titleOf, walkKeys, whoIs, type Who } from './who';
+import { matchKeys, capFor, capsFor, firstTime, lookSign, met, titleOf, walkKeys, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Found, WORDS } from './found';
 import { Taken } from './taken';
@@ -53,7 +53,7 @@ const LAYOUT = `
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
   <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="pocket"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
-  <div id="omens"></div><div id="as" role="status"></div><ul class="can" id="mine"></ul>
+  <div id="omens"></div><div id="as" role="status"></div><ul id="mine"></ul>
   <canvas class="shade" hidden></canvas><canvas id="atlas" hidden></canvas>`;
 
 interface Mark extends Vec2 {
@@ -251,7 +251,7 @@ export class Hud {
     this.aimed = undefined;
     this.callUntil = 0;
     this.lurkFrom = -1;
-    this.set('mine', this.fresh ? canRow(this.fresh, this.touch) : '');
+    this.set('mine', this.fresh && !this.touch ? matchKeys(this.fresh) : '');
     this.set('as', '');
     $('card').dataset.art = me.role === 'killer' ? killer : me.role;
     this.island = this.painter = undefined;
@@ -395,7 +395,7 @@ export class Hud {
     if (first) this.firstUntil = time;
     hud.classList.toggle('starting', first && !world.lesson);
     // A new survivor sees each key on the thing it is for, with its word (render/interact.ts), and not all of them at once.
-    this.telling = !!this.fresh && !first && !(this.novice && p.role === 'survivor') && p.status === 'up' && world.phase === 'play' && (time - Math.max(this.playFrom, this.firstUntil) < TELL || (p.role === 'killer' && world.killerWait > 0));
+    this.telling = !this.touch && !!this.fresh && !first && !(this.novice && p.role === 'survivor') && p.status === 'up' && world.phase === 'play' && (time - Math.max(this.playFrom, this.firstUntil) < TELL || (p.role === 'killer' && world.killerWait > 0));
     hud.classList.toggle('telling', this.telling);
     // The row has gone before the next key comes in its place.
     if (this.telling) this.hintRest = Math.max(this.hintRest, time + 2);
@@ -710,8 +710,8 @@ export class Hud {
     const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
     const full = Math.round(clamp(share, 0, 1) * 25) * 4;
     const ready = !worn && !lies && full === 100 && !unarmed(world, p);
-    const picture = worn ? icon(face(p.guise!)) : pic(lies || { fisherman: 'hook', clown: 'mask', hermit: 'snare', junkman: 'take' }[look]);
-    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${pic('gift')}</em>` : look === 'junkman' && ready && watched(world, p) ? `<em>${pic('eye')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
+    const picture = worn ? icon(face(p.guise!)) : pic(lies || { fisherman: 'hook', clown: 'mask', hermit: 'snare', junkman: 'battery' }[look]);
+    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'junkman' && ready && watched(world, p) ? `<em>${pic('eye')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
     const box = $('trick');
     box.classList.remove('dead', 'rest');
     box.classList.toggle('worn', worn || !!lies);
@@ -729,7 +729,7 @@ export class Hud {
     const key = (k: Deed) => (this.touch ? '' : capFor(k));
     const twin = worn ? twinOf(world.players, p) : undefined;
     // The corner, or on a phone the button, has the face already.
-    const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
+    const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}${this.touch ? '' : `<small>${key('KeyF')}${key('Click')}Take it off</small>`}</div>`
       : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Only your eyes show<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`
       // What he is. Somebody within a leap who comes no closer: the key for it, and nothing else.
       : lies ? (this.claws.out(world, p) && world.lesson?.step !== 'lure' ? `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>` : '')
@@ -762,7 +762,7 @@ export class Hud {
     if (this.fresh && !this.hunts && world.killerWait <= 0) {
       this.hunts = true;
       // The tutorial says it too.
-      if (!localStorage.getItem('taught')) return tell('He hunts by light and noise. Be neither.', 'hunter');
+      if (!localStorage.getItem('taught')) return tell(this.touch ? 'Stay dark and quiet.' : 'He hunts by light and noise. Be neither.', 'hunter');
     }
     const green = !knows('green') && world.players.some((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && q.mark > 1
       && dist(p, q) < 9 && Math.abs(angleBetween(p.aim, Math.atan2(q.x - p.x, q.z - p.z))) < 0.6 && clearLine(p, q));
@@ -827,7 +827,7 @@ export class Hud {
     if (world.phase !== 'play') html = '';
     else if (p.role === 'killer' && world.killerWait > 0) {
       kind = 'wait';
-      html = `${ring(pic('swipe'), 1 - world.killerWait / KILLER_WAIT, 'red')}<b class="yet">Not yet</b>`;
+      html = `Hunt in <strong>${Math.ceil(world.killerWait)}</strong>`;
     } else if (world.sailing > 0) {
       // The boat waits: its ring runs out, and beside it sits who is aboard. Whoever is not is grey.
       this.wait = Math.max(this.wait, world.sailing);

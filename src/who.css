@@ -7,7 +7,7 @@
 .can li > .traitor { background-image: url(./ui/disc-dark.svg); }
 /* On the disc, however long the word under it is. */
 .can li > em { position: absolute; right: calc(50% - var(--c) / 2 - 7px); top: -7px; box-sizing: border-box; width: 32px; height: 32px; padding: 5px; border-radius: 50%; background: #6b4534; box-shadow: 0 0 0 2.5px #24161a; }
-.can li > kbd, #hud #mine.can li > kbd { position: absolute; left: 50%; top: calc(var(--c) - 17px); translate: -50% 0; box-sizing: border-box; display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; white-space: nowrap; }
+.can li > kbd { position: absolute; left: 50%; top: calc(var(--c) - 17px); translate: -50% 0; box-sizing: border-box; display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 9px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px / 1 var(--ui-cut); color: #24161a; text-shadow: none; white-space: nowrap; }
 .can li > kbd svg { width: 24px; height: 26px; }
 .can li > b { margin-top: 26px; font: 400 22px / 1 var(--ui-cut); text-shadow: var(--ui-cutout); white-space: nowrap; }
 
@@ -18,7 +18,12 @@
 /* After the tutorial: its sign comes off. */
 #off { position: absolute; left: var(--l); top: max(26px, env(safe-area-inset-top)); transform-origin: 6px 6px; opacity: 0; }
 
-/* In the first seconds of play */
+/* Shortcuts read across like a sentence. Only the key looks pressable. */
+#mine { display: flex; gap: 28px; margin: 0; padding: 0; list-style: none; font: 400 24px/1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#mine li { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+#hud #mine kbd { display: grid; place-items: center; min-width: 38px; height: 39px; padding: 0 8px 5px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 17px 15px 20px 15px; font: 400 20px/1 var(--ui-cut); color: var(--ui-ink); text-shadow: none; }
+#hud #mine kbd svg { width: 24px; height: 26px; }
+@media (max-width: 560px) { #mine { font-size: 17px; gap: 14px; } #mine li { gap: 5px; } }
 #mine { position: absolute; left: 50%; bottom: max(30px, env(safe-area-inset-bottom)); translate: -50% 0; opacity: 0; transition: opacity 0.4s; }
 .telling #mine { opacity: 1; }
 /* What the totem asks of the traitor stands below. */
@@ -35,13 +40,10 @@
   .can { gap: 22px; }
   #card .can { min-height: 100px; }
   #off { left: 20px; top: calc(max(18px, env(safe-area-inset-top)) + 34px); }
-  .fingers #mine { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 178px); }
 }
 @media (max-height: 520px) {
   .fingers #card .can { margin-top: 8px; }
   .fingers #card .can li { --c: 54px; }
-  .fingers #mine { bottom: 12px; left: calc(50% - 26px); }
-  .fingers #mine li { --c: 50px; }
 }
 
 /* The sign over the tutorial. Paper, so nobody takes it for a button. */
@@ -63,9 +65,18 @@
 .fingers #as > .person { box-shadow: 0 0 0 3px #b7dd8b, 0 0 0 5.500px var(--ui-edge); }
 .fingers #as small { font-size: 16px; margin-top: 3px; }
 .fingers #as { white-space: nowrap; }
+@media (orientation: landscape) {
+  .fingers #as { max-width: calc(100vw - 420px); }
+  .fingers #as > div { white-space: normal; text-align: center; overflow-wrap: anywhere; text-wrap: balance; }
+}
 @media (max-aspect-ratio: 8/10) { .fingers #as { bottom: calc(max(34px, env(safe-area-inset-bottom) + 14px) + 196px); } }
-/* Not both: first what he can do, then what he is doing. The row says "Stand still" itself. */
-.telling #as, #hud.telling #prowl > .hush { visibility: hidden; }
+.telling #as { visibility: hidden; }
+/* Voice also has a .hush. The lesson has no button or fixed width. */
+#hud #prowl > .hush { display: block; width: max-content; height: auto; margin: 0; background: none; font-size: clamp(16px, 5vw, 22px); text-shadow: var(--ui-cutout); }
+#hud #prowl > .hush::after { content: none; }
+@media (orientation: landscape) and (max-width: 700px) {
+  #hud #prowl > .hush { max-width: 32vw; white-space: normal; text-align: center; text-wrap: balance; }
+}
 
 /* The killer's own trick never leaves the corner. */
 .teaching[data-role=killer] #trick { visibility: visible; }
@@ -92,7 +103,7 @@
   @keyframes who-off { 0% { opacity: 1; transform: none; } 22% { opacity: 1; transform: rotate(24deg); } 36% { transform: rotate(13deg); } 48% { opacity: 1; transform: rotate(20deg); } 100% { opacity: 1; transform: translateY(115vh) rotate(58deg); } }
   /* The first time it is ready. */
   .calling #trick, .calling #thumbs .trick { animation: who-call 0.8s 3 ease-in-out; }
-  @keyframes who-call { 40% { scale: 1.32; filter: drop-shadow(0 0 13px #f0ae4e); } }
+  @keyframes who-call { 40% { scale: 1.06; filter: brightness(1.24); } }
 }
 
 /* The narrowest phones: four signs, or the longest word, with room at both ends. */

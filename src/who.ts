@@ -39,6 +39,17 @@ export const CAN: Record<Who, Can[]> = {
 export const canRow = (who: Who, touch: boolean): string => CAN[who].map(({ picture, badge, word, key }) =>
   `<li><span class="${who}">${act(picture)}</span>${badge ? `<em>${act(badge)}</em>` : ''}${key && !touch ? capFor(key) : ''}<b>${word}</b></li>`).join('');
 
+/** Only actions with a key belong in the match. The card also shows passive abilities. */
+export function matchKeys(who: Who): string {
+  const keys = new Map<Deed, string[]>();
+  for (const { key, word } of CAN[who]) {
+    if (!key) continue;
+    if (!keys.has(key)) keys.set(key, []);
+    keys.get(key)!.push(word);
+  }
+  return Array.from(keys, ([key, words]) => `<li>${capFor(key)}${words.join(' / ')}</li>`).join('');
+}
+
 // --- The first time ----------------------------------------------------------------------------------------------------
 
 /** Scripts see the game as somebody who knows it, unless they ask: ?test&first */

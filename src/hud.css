@@ -41,7 +41,7 @@
 #goal, #crew { transition: opacity 0.6s, transform 0.6s; transform-origin: 0 0; }
 #goal.quiet { opacity: 0; }
 /* The outline is what says "missing": it stays when they are small and the night is dark. */
-.slot.missing > img { filter: brightness(1.4) drop-shadow(0 0 1.6px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
+.slot.missing > img { filter: brightness(1.12) drop-shadow(0 0 1px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
 #goal.gone { opacity: 0; }
 #crew.quiet { opacity: 0; }
 .mapped #goal, .mapped #crew { opacity: 1; transform: none; }
@@ -102,6 +102,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 /* You hold to leave: whoever would stay behind lights up. */
 #hud #state.leaving .seats i:not(.in) { opacity: 1; filter: none; box-shadow: 0 0 0 3px var(--danger), 0 0 0 5px var(--ui-edge); }
 #state.soon .ring { margin-right: 10px; background: conic-gradient(var(--danger) var(--full), #ffffff26 0); }
+#state.wait { gap: 0.3em; font-size: 24px; }
+#state.wait strong { color: #ffd58a; font-size: 1.24em; min-width: 1ch; }
 #state .go { color: var(--gold); }
 #state .dim { width: 18px; height: 18px; opacity: 0.6; }
 #state .ring { display: grid; place-items: center; width: var(--sign); height: var(--sign); border-radius: 50%; background: conic-gradient(var(--ui-lamp) var(--full), #ffffff26 0); font: 400 25px / 1 var(--ui-cut); }
@@ -336,12 +338,37 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
   .fingers #tip > i { width: 46px; height: 46px; }
   .fingers #tip p { font-size: 15px; padding: 7px 17px 10px 20px; }
 }
+/* The totem and the last part need a gap even with a short screen. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .fingers #hud #top { left: calc(var(--edge) + 172px); right: calc(var(--right) + 224px); top: max(12px, env(safe-area-inset-top)); width: auto; max-width: none; transform: none; }
+  .fingers #hud[data-role=killer] #top { left: calc(var(--edge) + 150px); right: calc(var(--right) + 150px); }
+  .fingers #hud #state.wait { font-size: 20px; }
+  .fingers #hud #prowl > .hush { font-size: clamp(15px, 3.2vw, 20px); text-shadow: var(--ui-cutout); }
+}
+@media (orientation: landscape) and (max-width: 680px) {
+  .fingers #hud #tip > i { display: none; }
+  .fingers #hud #tip p { padding: 6px 15px 9px 18px; font-size: 14px; text-align: center; }
+  .fingers #hud #tip p::before { display: none; }
+}
+@media (orientation: portrait) and (max-width: 500px) {
+  .fingers #hud[data-role=killer] #top:has(#state.wait) { right: var(--edge); }
+}
+/* In a first game the boat itself sits to the left of the three parts. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .fingers #hud.newcomer #top { left: calc(var(--edge) + 210px); }
+}
+@media (min-width: 701px) and (max-width: 1240px) {
+  body:not(.fingers) #hud.newcomer #top { left: calc(var(--edge) + 292px); right: calc(var(--right) + 180px); width: auto; max-width: none; transform: none; }
+}
 /* A narrow window with a mouse, like Alex's. */
-@media (max-width: 1000px) {
+@media (max-width: 1120px) {
     /* Between the parts and the map. */
-  body:not(.fingers) #top { left: calc(var(--edge) + 206px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
+  body:not(.fingers) #top { left: calc(var(--edge) + 224px); right: calc(var(--right) + 180px); width: auto; max-width: none; transform: none; }
   body:not(.fingers) #tip > i { width: 62px; height: 62px; }
   body:not(.fingers) #tip p { font-size: 18px; }
+}
+@media (min-width: 701px) and (max-width: 1120px) {
+  body:not(.fingers) #hud[data-role=killer] #top { left: calc(var(--edge) + 180px); }
 }
 /* Four parts, five or more friends: the words begin after them. */
 @media (min-width: 701px) and (max-width: 1240px) {

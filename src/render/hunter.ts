@@ -85,7 +85,7 @@ export class Hunter {
   constructor(private eye: { above: THREE.Scene; camera: THREE.PerspectiveCamera; talkers: ReadonlySet<number>; readonly depth?: THREE.Texture | null }, private touch: boolean) {
     this.box.id = 'prowl';
     this.box.hidden = true;
-    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="hush">Stand still</div><div class="tell"></div>';
+    this.box.innerHTML = '<div class="dark"></div><div class="sulk"></div><div class="rage"></div><div class="veil"></div>' + LEAVES + '<div class="ears"></div><div class="slash"><svg viewBox="0 0 300 200" aria-hidden="true"><path d="M20 30C110 60 200 110 285 180 190 130 100 80 20 30z"/><path d="M60 8C140 40 220 85 296 140 215 100 130 55 60 8z"/><path d="M5 62C80 92 160 135 235 194 150 155 75 110 5 62z"/></svg></div><div class="prey"></div><div class="hush">Stand still to hear footsteps</div><div class="tell"></div>';
     document.getElementById('hud')!.append(this.box);
   }
 
@@ -279,12 +279,12 @@ export class Hunter {
   private now = 0;
   private look: KillerLook = 'fisherman';
 
-  /** The one thing he has to be told: by the fire, while the first steps show. Who did not stand then reads it again when nobody is near. */
+  /** The one thing he has to be told: by the fire, while the first steps show. If missed then, it waits until nobody is near. */
   private lesson(k: Player, dt: number, awake: boolean, near: boolean): void {
     // Not before he has walked: until then the screen shows how (hud.ts).
     const free = !knows(MIST) && !document.getElementById('hud')!.classList.contains('starting') && k.status === 'up' && k.limp <= 0 && !near && !this.busy && !this.cache.get('tell');
-    const on = free && (awake ? this.told < 10 && this.lonely > 3 && this.still <= 0.05 : this.told < 5);
-    if (on) this.told += dt;
+    const on = free && !knows('footstep hint') && (!awake || (this.lonely > 3 && this.still <= 0.05));
+    if (on && (this.told += dt) >= 5) did('footstep hint', true);
     const [el, word] = [this.part('hush'), String(on)];
     if (el.dataset.word !== word) el.dataset.word = word;
   }
