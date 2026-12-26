@@ -1,6 +1,6 @@
 /** The balloon: a second way out, for one or two. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Game, IN_BOAT, calledOff, didWin, type Player } from '../src/sim/game';
+import { Game, IN_BOAT, ON_GROUND, calledOff, didWin, type Player } from '../src/sim/game';
 import { thumbOffer } from '../src/thumb';
 import { CARRIES, CUT, CUT_ALONE, CALL, DRIFT, HANGS, STAY, TEAM, basketAt, clearing, flew, flyFor, inSky, landed, radioSpot, seated, seatsFor, wakesUp } from '../src/sim/balloon';
 import { BOAT, buildIsland, dist, isBlocked, landHeight, sizeFor } from '../src/sim/island';
@@ -161,7 +161,14 @@ describe('the balloon', () => {
     run(game, 1, hold(a));
     expect([o.on, o.call]).toEqual([false, 0]);
     expect(mainOffer(game.world, a)?.ticks).toEqual([parts.length - 2, parts.length - 1]);
-    expect(mainOffer(game.world, a)?.text).toBe(`Boat needs ${n < 7 ? 'two' : 'three'} parts first`);
+    expect(mainOffer(game.world, a)?.text).toBe('Fit 1 more part');
+    a.carry = parts[0].id;
+    parts[0].holder = a.id;
+    expect(mainOffer(game.world, a)).toMatchObject({ does: 'radio', uses: parts[0].kind, drop: false, seats: seatsFor(n), ticks: [parts.length - 2, parts.length - 1] });
+    expect(thumbOffer(game.world, a)).toBeUndefined();
+    expect(flyFor(game.world, a)).toBeUndefined();
+    a.carry = -1;
+    parts[0].holder = ON_GROUND;
     // The sign shows the first words: they must be all of them.
     expect(wordOf(mainOffer(game.world, a)!)).toBe(mainOffer(game.world, a)!.text);
     // A thumb is not invited to press what does nothing.
@@ -169,6 +176,10 @@ describe('the balloon', () => {
     parts[1].holder = IN_BOAT;
     run(game, 1, hold(a));
     expect(o.on).toBe(true);
+    a.carry = parts[0].id;
+    expect(mainOffer(game.world, a)).toMatchObject({ text: 'Free your hands', drop: true, seats: seatsFor(n) });
+    expect(thumbOffer(game.world, a)).toBeUndefined();
+    a.carry = -1;
     expect(thumbOffer(game.world, a)?.does).toBe('radio');
     expect(o.call).toBeGreaterThan(0);
   });

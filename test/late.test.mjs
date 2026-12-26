@@ -74,7 +74,7 @@ describe('the saved copy', () => {
     const shelf = new Map ();
     for (const build of ['one', 'two', 'three']) await run(shelf, build).start();
     expect([...shelf.keys()]).toEqual(['hungry-totem-two', 'hungry-totem-three']);
-    expect([...shelf.get('hungry-totem-two') .keys()]).toEqual(['/assets/reel-two.js']);
+    expect([...shelf.get('hungry-totem-two') .keys()]).toEqual(['/', '/assets/reel-two.js', '/assets/body-two.bin']);
     expect(await run(shelf, 'three').get('/assets/reel-two.js')).toBe('hungry-totem-two:/assets/reel-two.js');
   });
   it('opens the newest page without a connection', async () => {

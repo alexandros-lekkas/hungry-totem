@@ -210,6 +210,10 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
           varying float vSteep;
           varying vec3 vBroad;
         #endif
+        #ifdef TREE
+          uniform vec2 seen;
+          uniform vec3 faced;
+        #endif
         uniform vec3 rim;
         uniform vec4 hearth;
         varying vec3 vRest;
@@ -327,6 +331,23 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         vec3 pdx = dFdx(vRest), pdy = dFdy(vRest);
         // Small things are only worked out where they can be seen.
         float away = length(vViewPosition);
+        #ifdef TREE
+          // The trunk can lean well away from its roots. Test the actual bark, branches and leaves.
+          // A fixed screen pattern softens the edge without sorting transparent triangles.
+          if (away < 8.0 && faced.z >= 0.0) {
+            vec2 gap = seen - cameraPosition.xz;
+            float reach = length(gap);
+            if (reach > 0.5 && reach < 8.0) {
+              vec2 here = (-vViewPosition * mat3(viewMatrix)).xz;
+              float along = dot(here, gap) / reach;
+              // Cover both the player and the middle of the picture when looking over a shoulder.
+              float side = min(abs(vViewPosition.x), abs(here.x * gap.y - here.y * gap.x) / reach);
+              float cut = smoothstep(0.5, 1.0, reach) * (1.0 - smoothstep(reach - 0.45, reach, along))
+                * (1.0 - smoothstep(0.68, 1.24, side));
+              if (cut > fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;
+            }
+          }
+        #endif
         #ifdef MISTED
           // The ground as below, without what is too small or too faint to miss. vBroad: soft noise with cells of 2, 3.6 and 4.3 m.
           float paved = (worn - 8.0) / 0.4;

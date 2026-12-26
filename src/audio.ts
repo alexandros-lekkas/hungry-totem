@@ -326,11 +326,20 @@ export class Sound {
     setTimeout(() => { if (this.ctx && (document.hidden || this.muted)) void (this.ctx as AudioContext).suspend(); }, 250);
   }
 
-  /** How loud people want it, each from 0 to 1. With both at nothing the clock stops too. */
+  // Recorded voices use this clock too. Their own slider and the reel's microphone button
+  // decide whether to play them, independently of the two game channels.
+  private replaying = false;
+  replay(on: boolean): void {
+    this.replaying = on;
+    this.levels(...this.chosen);
+  }
+
+  /** How loud people want it, each from 0 to 1. */
   levels(sounds: number, music: number): void {
     this.chosen = [sounds, music];
     this.mix?.levels(sounds, music);
-    if (this.muted !== (sounds + music === 0)) this.mute(!this.muted);
+    const silent = !this.replaying && sounds + music === 0;
+    if (this.muted !== silent) this.mute(silent);
   }
   private chosen: [number, number] = [1, 1];
 

@@ -5,7 +5,7 @@
 import { HANDLES, isKnot, knotFor, sidesOf } from './knots';
 import { cryAt, isAsked } from './weight';
 import {
-  ABOARD, AT_HAND, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
+  ABOARD, AT_HAND, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, snareAhead,
   type Item, type Player, type World,
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
@@ -13,7 +13,7 @@ import { AIMS, PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach }
 import { HIMSELF, decoyOf, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
 import { mealFor } from './meal';
-import { gunOf } from './musket';
+import { gunBlock, gunOf } from './musket';
 import { perchOf } from './trees';
 import { STRIKE, reachOf, struckBy, unarmed } from './prowl';
 import { HANGS, HANGS_KILLER, nooseAhead, nooseOf } from './noose';
@@ -58,6 +58,10 @@ export interface Offer {
   pips?: [number, number];
   /** What must be done first: so many of so many. Until then the key does nothing. */
   ticks?: [number, number];
+  /** Seats on the flight the radio calls. */
+  seats?: number;
+  /** The thing shown in the badge must be put down. */
+  drop?: boolean;
   /** Treachery. Only ever drawn for the traitor. */
   dark?: boolean;
   /** Only shown until it has been done a few times. */
@@ -96,15 +100,23 @@ const thanks = (p: Player): Partial<Offer> => (p.hp < 3 ? { pips: [1, 1] } : {})
 /** At the balloon: fill it, climb in, cut the rope. */
 function flyOffer(world: World, p: Player): Offer | undefined {
   const o = world.out;
-  // Asleep: a tick for each part in the boat, until enough of them are.
-  if (o && !o.on && p.role !== 'killer' && p.status === 'up' && p.carry < 0 && p.grip < 0 && p.hiding < 0 && atRadio(o, p)) return { key: 'E', on: { kind: 'flight', id: 0 }, at: { ...o.radio, y: o.radio.y + 1.95 }, does: 'radio', uses: 'balloon', ticks: wakesAt(world.items), text: `Boat needs ${['', 'one part', 'two parts', 'three parts', 'four parts'][wakesAt(world.items)[1]] ?? 'more parts'} first` };
+  // The set takes no parts. Fit them at the boat, then come back with empty hands.
+  if (o && !o.left && !o.comes && !p.seat && atRadio(o, p) && (!o.on || p.carry >= 0 || p.grip >= 0)) {
+    const [done, needed] = wakesAt(world.items);
+    const left = needed - done;
+    const held = world.items[p.carry];
+    return { key: 'E', on: { kind: 'flight', id: 0 }, at: { ...o.radio, y: o.radio.y + 1.95 }, does: 'radio',
+      uses: held?.kind ?? (p.grip >= 0 ? 'hands' : 'balloon'), seats: seatsFor(world.players.length),
+      ticks: [o.on ? needed : done, needed], drop: o.on || (held ? !isPart(held) : p.grip >= 0),
+      text: o.on ? 'Free your hands' : held && isPart(held) ? 'Fit at boat' : `Fit ${left} more part${left === 1 ? '' : 's'}` };
+  }
   const does = flyFor(world, p);
   if (!does || !o) return undefined;
   if (does === 'call' || does === 'mend') {
     const alone = !world.players.some((q) => q !== p && q.hold > 0 && flyFor(world, q) === does);
     // Over the set, clear of whoever stands at it.
     const set = { ...o.radio, y: o.radio.y + 1.95 };
-    return { key: 'E', on: { kind: 'flight', id: 0 }, at: set, does: 'radio', uses: does === 'call' ? 'balloon' : 'wrench', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: does === 'call' ? o.call : 1 - o.broken, text: does === 'call' ? 'Hold to call' : 'Hold to mend it' };
+    return { key: 'E', on: { kind: 'flight', id: 0 }, at: set, does: 'radio', seats: seatsFor(world.players.length), uses: does === 'call' ? 'balloon' : 'wrench', lacks: alone ? 'take' : undefined, extra: true, hold: true, share: does === 'call' ? o.call : 1 - o.broken, text: does === 'call' ? 'Hold to call' : 'Hold to mend it' };
   }
   // From inside it hangs where one looks, beside the basket not over it.
   const at = { x: o.at.x, z: o.at.z, y: o.at.y + (p.seat ? 1.5 : 1.75) };
@@ -146,7 +158,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (meal) return { key: 'E', on: { kind: 'person', id: meal.id }, at: over(meal), does: 'angry totem', uses: `face-${world.killerLook}`, lesson: 'devour', text: 'Feed him to it' };
   if (good) {
     const friend = world.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
-    if (friend && !p.seat) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: p.hold / REVIVE, text: 'Hold to help' };
+    if (friend && !p.seat) return { key: 'E', on: { kind: 'person', id: friend.id }, at: over(friend), does: 'heart', hold: true, share: (friend.aid ?? 0) / REVIVE, text: 'Hold to help' };
     // Nothing that merely stands beside it goes before a riddle.
     const knot = knotFor(world, p);
     if (knot && knot.k >= 0) {
@@ -314,7 +326,7 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
     const { killer, prop } = { killer: frightens(world, p), prop: hurls(world, p) };
     // Whoever lies there already cannot jump.
     if (killer && killer.limp > 0) return undefined;
-    if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'ghost', ...comeback(world, p, killer), text: 'Boo' };
+    if (killer) return { key: 'F', on: { kind: 'person', id: killer.id }, at: over(killer), does: 'ghost', text: 'Boo' };
     return prop < 0 ? undefined : { key: 'F', on: { kind: 'prop', id: prop }, at: { ...world.props[prop], y: world.props[prop].y + 0.8 }, does: 'hurl', text: 'Throw' };
   }
   if (p.status !== 'up') return undefined;
@@ -338,14 +350,14 @@ export function ownOffer(world: World, p: Player): Offer | undefined {
   return prey && { key: 'F', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'hook', text: 'Hook' };
 }
 
-/** Scaring him off a friend wins a heart back. */
-const comeback = (world: World, p: Player, killer: Player): Partial<Offer> => (world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < 14)
-  && p.hp > 0 ? { pips: [p.hp, scaresFor(world.players.length)] } : {});
+/** A scare counts only with a living friend within fourteen metres of him. */
+export const guardedFriend = (world: World, killer: Player) => world.players.find((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < 14);
 
 /** What the hands could do: hit someone, grab a crate. */
 export function handOffer(world: World, p: Player): Offer | undefined {
   if (frozen(world, p) || p.status !== 'up' || p.hiding >= 0 || p.snared > 0) return undefined;
-  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && p.grip !== AIMS && gunOf(world, p)?.loaded) {
+  const gun = gunOf(world, p);
+  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && p.grip !== AIMS && gun && !gunBlock(gun, p)) {
     // Low in front of you, clear of what you aim at.
     const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
     return { key: 'hit', on: { kind: 'self', id: p.id }, at, does: 'ball', lesson: 'musket', text: 'Fire. Everybody hears it' };
@@ -419,6 +431,11 @@ export function refusal(world: World, p: Player, key: Key): Refusal | undefined 
   // While the totem asks, F and E are the answer (weight.ts).
   if (world.phase !== 'play' || p.limp > 0 || isAsked(p.deal)) return undefined;
   if (unarmed(world, p)) return { lacks: 'lock', full: true };
+  if (key === 'hit' || key === 'grab') {
+    const gun = gunOf(world, p);
+    const lacks = gun && p.role !== 'killer' && p.status === 'up' && !p.fuse && gunBlock(gun, p);
+    return lacks ? { lacks } : undefined;
+  }
   if (key === 'G') return p.carry < 0 && p.grip < 0 ? { lacks: 'take' } : undefined;
   if (key === 'F') {
     if (p.trick > 0 && (p.role !== 'survivor' || p.status === 'ghost')) return { lacks: 'wait', full: true };

@@ -1,10 +1,13 @@
 /** What a newcomer is shown about throwing: only when it helps, only when the key then does it, and never whom they cannot see. */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { GONE, ON_GROUND, TICK, isFood, type Game, type Player, type World } from '../src/sim/game';
 import { UNSEEN, asSeen } from '../src/sim/gimmick';
 import { handOffer, ownOffer } from '../src/sim/offer';
 import { physicsReady } from '../src/sim/physics';
-import { moveTo, run, started } from './play';
+import { loadGame, saveGame } from '../src/sim/save';
+import { moveTo, run, sameLuck, started } from './play';
+import { Browser, run as online } from './fakenet';
+import { Lines } from './slowline';
 
 beforeAll(() => physicsReady);
 
@@ -94,4 +97,56 @@ describe('the sign for throwing', () => {
     }
     expect(floored).toBe(true);
   });
+});
+
+it.each([false, true])('one throw per press, even through a host change (bot %s)', (bot) => {
+  const { game, a } = meet(20);
+  for (const i of game.world.items.filter((i) => isFood(i) && !i.fake).slice(0, 3)) {
+    game.physics.takeItem(i.id);
+    i.holder = GONE;
+  }
+  Object.assign(a, { food: 3, bot });
+  const held = (id: number) => ({ feed: id === a.id });
+  run(game, 0.1, held);
+  expect(a.food).toBe(2);
+  const next = loadGame(saveGame(game));
+  const p = next.world.players[a.id];
+  run(next, TICK);
+  run(next, 0.8, held);
+  expect(p.food).toBe(2);
+  run(next, TICK);
+  run(next, 0.8, held);
+  expect(p.food).toBe(1);
+});
+
+it('resending a guest press and catching up a stalled line drives the throw only once', () => {
+  sameLuck();
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] });
+  try {
+    const net = new Lines();
+    const host = new Browser(net, 'ABCDE', true, 'Host'), guest = new Browser(net, 'ABCDE', false, 'Guest');
+    const all = [host, guest];
+    online(all, 1);
+    host.lobby.start(4);
+    online(all, 1);
+    const { game } = host.host;
+    Object.assign(game.world, { phase: 'play', killerWait: 0 });
+    game.world.players.forEach((p, i) => Object.assign(p, { role: i === 3 ? 'killer' : 'survivor', stun: i === 3 ? 100 : 0 }));
+    const p = game.world.players[guest.guest.me];
+    for (const i of game.world.items.filter((i) => isFood(i) && !i.fake).slice(0, 3)) {
+      game.physics.takeItem(i.id);
+      i.holder = GONE;
+    }
+    p.food = 3;
+    const drive = vi.spyOn(game, 'drive');
+    net.weather = { delay: 75, jitter: 60, loss: 0.05 };
+    net.stall.set('Guest', performance.now() + 260);
+    const press = guest.ticks + 3;
+    guest.press = (tick) => ({ feed: tick === press });
+    online(all, 2);
+    expect(drive.mock.calls.filter(([who, input]) => who === p && input.feed)).toHaveLength(1);
+    expect(p.food).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

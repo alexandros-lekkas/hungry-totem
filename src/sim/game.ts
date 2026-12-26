@@ -26,7 +26,7 @@ import { useOf } from './uses';
 import { fendsOff } from './umbrella';
 import { noWait, stillWaits, type Wait } from './ready';
 import { NEXT_BLOW, Prowl, absent, bound, unarmed, LEAP, STRIKE, struckBy } from './prowl';
-import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
+import { GHOST_EYE, REVIVE, frightens, guardedFriend, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
 import { Toll } from './toll';
 import { TAKES, carriedBy } from './current';
@@ -73,6 +73,11 @@ export interface Player extends Mover {
   food: number;
   lantern: boolean;
   safe: number;
+  /** Protected from even the shove of a blow while safe after getting up. */
+  shield?: boolean;
+  /** Seconds of work already done by friends, and of the bedside pause left this fall. */
+  aid?: number;
+  respite?: number;
   windup: number;
   cooldown: number;
   bleed: number;
@@ -130,6 +135,8 @@ export interface Item extends Vec2 {
   stuck: number;
   /** The musket: a ball is in it. */
   loaded: boolean;
+  /** The sea spoiled the last charge. */
+  wet?: boolean;
 }
 
 export const ON_GROUND = -1;
@@ -239,7 +246,7 @@ export interface World {
 export const REVEAL_TIME = 3.5;
 /** In a duel nobody reads, and one slow phone holds up the other for no longer than this. */
 const LONGEST_WAIT = 12;
-export const KILLER_WAIT = 18;
+export const KILLER_WAIT = 22;
 const ENGINE_TIME = 12;
 /** A whole boat waits this long for hands, and then takes this long without. */
 const LEFT_ALONE = 20;
@@ -250,7 +257,8 @@ export const sailTime = (players: number) => SAIL_TIME + players * 4;
 /** This close to the boat you are on it when it leaves. */
 export const ABOARD = 9;
 export const BLEED_TIME = 40;
-const REVIVE_TIME = 3.5;
+const RESPITE = 6;
+export const SHIELD_TIME = 5;
 /** Without food the blood moon comes this long after the start. */
 const HUNGER_TIME = 270;
 /** The totem bites for its holder when it is at least this full. */
@@ -269,7 +277,9 @@ const HOOK_SET = 0.2;
 /** Seconds on the ground for whoever puts a hand on the Junkman. */
 const DRAGGED = 2;
 /** Seconds between tricks. */
-export const TRICKS = { fisherman: 13, /* Asked late: gimmick.ts imports this file too. */ get clown() { return FACE_WAIT; }, hermit: 12, junkman: 14, whisper: 30, boo: 9 } as const;
+export const TRICKS = { fisherman: 13, /* Asked late: gimmick.ts imports this file too. */ get clown() { return FACE_WAIT; }, hermit: 10, junkman: 14, whisper: 30, boo: 9 } as const;
+/** Fewer feet on a smaller island: he can set traps more often and rush a little faster. */
+export const trickWait = (w: World, trick: keyof typeof TRICKS = w.killerLook) => trick === 'hermit' && w.players.length < 6 ? 8 : TRICKS[trick];
 /** After a theft, before the traitor can do anything else. */
 const STOLE = 45;
 /** Each kind of part is its own small problem. The fuel can is chained: this many loud blows. */
@@ -304,11 +314,9 @@ const HURRY = 9;
 /** And with a friend still ashore. */
 const DESERT = 3;
 /** A ghost who makes the killer jump this often while it hunts someone comes back. The hearts count them. */
-export const scaresFor = (players: number) => (players >= 6 ? 4 : 3);
+export const scaresFor = (_players: number) => 3;
 /** A ghost throws the nearest loose thing this fast, m/s, and rests this long after it, or longer when it hit a friend. */
 const HURL = { speed: 14, rest: 5, friend: 14, lift: 0.45 };
-/** How near the killer a living friend must be for it to count. */
-const GUARD = 14;
 const ALONE = -1;
 const TWISTS = [1.1, 7, -7];
 
@@ -362,6 +370,9 @@ export class Game {
   private unhanded = new Set<number>();
   private laid = new Map<number, number>();
   private hook?: { aim: number };
+  /** Only the host spends food. Keep the press and the pause across a change of host. */
+  private tossing = new Set<number>();
+  private tossed = new Map<number, number>();
   /** How long each player has been hiding, and running with a part. */
   private breath = new Map<number, number>();
   private stay = new Map<number, number>();
@@ -395,6 +406,8 @@ export class Game {
   private spent = new Set<number>();
   /** What each player holds E for: a friend's id, or one of the holder numbers. */
   private holding = new Map<number, number>();
+  /** The last tick of help received by each fallen friend. */
+  private helpedAt = new Map<number, number>();
   /** Whom each of them pulled up with their last keys. */
   private pulls = new Map<number, number>();
   /** How long each item has lain where nobody can get at it. */
@@ -527,7 +540,7 @@ export class Game {
       mark: 0, deal: 0, dealTime: 0, grace: 0, paid: false,
       hp: 3, stamina: 100, tired: false, rest: 9, food: 0, carry: -1, grip: -1, heldBy: ALONE, hiding: -1, lantern: true,
       grounded: true, coyote: 0, buffer: 0, jumpHeld: false, face: 0, pose: Pose.stand, poseTime: 0, ledge: 0, limp: 0, q: UPRIGHT,
-      stun: 0, safe: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, gadget: -1, using: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0, seat: 0,
+      stun: 0, safe: 0, shield: false, aid: 0, windup: 0, cooldown: 0, bleed: 0, hold: 0, swings: 0, trick: 0, snared: 0, caught: false, emote: 0, tilt: 0, fuse: 0, powder: 0, ram: 0, gadget: -1, using: 0, guise: HIMSELF, bored: 0, under: 0, here: seat.bot, paint: 0, seat: 0,
     };
   }
 
@@ -966,6 +979,7 @@ export class Game {
 
   private tickPlayer(p: Player, dt: number): void {
     p.safe = Math.max(absent(this.world, p) ? 0.5 : 0, p.safe - dt);
+    if (!p.safe) p.shield = false;
     p.cooldown = Math.max(0, p.cooldown - dt);
     p.trick = Math.max(0, p.trick - dt);
     if (p.windup > 0) {
@@ -1021,9 +1035,17 @@ export class Game {
     const loading = this.musket.load(this.world, p, dt);
     if (loading) this.sound(loading, p);
     if (p.status === 'down') {
-      p.bleed = Math.max(0, p.bleed - (this.allDown ? dt / 2 : dt));
+      const pulling = this.inHands(p);
+      if (p.aid && !pulling) p.aid = Math.max(0, p.aid - dt / 5);
+      // One allowance per fall, shared by everyone who takes a turn beside them.
+      const left = p.respite ?? RESPITE;
+      if (left > 0 && p.heldBy < 0 && p.limp <= 0 && this.world.players.some((q) =>
+        q.status === 'up' && q.role !== 'killer' && q.hiding < 0 && !q.seat && q.pose < Pose.barrel &&
+        q.stun <= 0 && q.limp <= 0 && q.snared <= 0 && reach(p, q) < REACH && !barred(this.world, p, q) &&
+        !absent(this.world, q) && !unarmed(this.world, q) && !pestered(this.world, q))) p.respite = Math.max(0, left - dt);
+      else p.bleed = Math.max(0, p.bleed - (this.allDown ? dt / 2 : dt));
       // Not in the hands of a friend: when the time is up they go as soon as nobody pulls any more.
-      if (p.bleed <= 0 && !this.inHands(p)) {
+      if (p.bleed <= 0 && !pulling) {
         p.status = 'ghost';
         this.spill(p);
         // Whoever carried them has empty hands at once, not a moment later.
@@ -1048,6 +1070,10 @@ export class Game {
 
   private act(p: Player, input: Input, jumped: boolean): void {
     const w = this.world;
+    const throwing = input.feed || (p.hiding >= 0 && input.act);
+    const freshThrow = throwing && !this.tossing.has(p.id);
+    if (throwing) this.tossing.add(p.id);
+    else this.tossing.delete(p.id);
     if (this.weight.answer(p, input)) input = { ...input, feed: false };
     if (input.lantern) p.lantern = !p.lantern;
     if (p.stun > 0 || p.limp > 0) {
@@ -1061,7 +1087,7 @@ export class Game {
       this.eager.delete(p.id);
       if (input.tapUse || jumped) this.unhide(p);
       // From up a tree a coconut falls on whoever stands below.
-      else if ((input.feed || input.act) && p.food > 0 && perchOf(p.hiding)) this.throwFood(p, 1.5);
+      else if (freshThrow && (input.feed || input.act) && p.food > 0 && perchOf(p.hiding)) this.throwFood(p, 1.5);
       return;
     }
     if (p.pose >= Pose.barrel) {
@@ -1080,7 +1106,7 @@ export class Game {
       if (posing(p)) { this.sound('rattle', p); this.gimmick.rise(p); }
       else if (masked(p)) this.burst(p);
       else if (this.canTrick(p)) this.trick(p);
-      else if (p.food > 0) this.throwFood(p, input.pitch);
+      else if (freshThrow && p.food > 0) this.throwFood(p, input.pitch);
     }
     if (input.drop && p.grip >= 0) this.letGo(p, input, false);
     const full = p.grip >= 0 || p.carry >= 0;
@@ -1340,12 +1366,23 @@ export class Game {
       if (this.holding.get(p.id) !== what) p.hold = 0;
       this.holding.set(p.id, what);
       p.hold += TICK;
-      if (friend) this.pulls.set(p.id, friend.id);
-      if (friend && p.hold >= REVIVE_TIME) {
+      if (friend) {
+        this.pulls.set(p.id, friend.id);
+        // Two friends can take over from each other, but not do the same tick twice.
+        if (this.helpedAt.get(friend.id) !== w.time) {
+          this.helpedAt.set(friend.id, w.time);
+          friend.aid = (friend.aid ?? 0) + TICK;
+        }
+        p.hold = friend.aid ?? 0;
+      }
+      if (friend && p.hold >= REVIVE) {
         p.hold = 0;
         // Still held from this, it does not cast off.
         this.cranking.add(p.id);
-        this.standAgain(friend, this.weight.back(p, friend));
+        const hp = this.weight.back(p, friend);
+        // If the killer is camping the body, use the same safe places as a returning ghost.
+        if (this.killer && dist(this.killer, friend) < 6) this.rise(friend, this.graves(), hp);
+        else this.standAgain(friend, hp);
       } else if (!friend && !canStart && jam) {
         const hands = w.players.filter((q) => q.hold > 0 && q.role !== 'killer' && reach(q, jam) < AT_HAND).length;
         const before = jam.stuck;
@@ -1550,8 +1587,11 @@ export class Game {
   }
 
   private throwFood(p: Player, pitch: number): void {
+    // Two queued presses can reach the same tick.
+    if (this.world.time - (this.tossed.get(p.id) ?? -1) < 0.4 - 1e-6) return;
     const item = this.world.items.find((i) => i.holder === GONE && isFood(i) && !i.fake);
     if (!item) return;
+    this.tossed.set(p.id, this.world.time);
     p.food--;
     p.face = 0.45;
     this.launch(item, p, Math.cos(pitch) * 15, 3 - Math.sin(pitch) * 15);
@@ -1727,6 +1767,7 @@ export class Game {
   private hurt(p: Player, by: Player, took = false): void {
     const w = this.world;
     const d = dist(p, by) || 1;
+    if (p.shield && p.safe > 0) return;
     if (fendsOff(this, p, by)) return;
     if (p.safe > 0) return this.graze(p, (p.x - by.x) / d, (p.z - by.z) / d);
     if (this.totem.holder === p.id && w.belly >= BITE) {
@@ -1798,6 +1839,8 @@ export class Game {
     if (p.hp > 0) return;
     p.status = 'down';
     p.bleed = BLEED_TIME;
+    p.respite = RESPITE;
+    p.aid = 0;
     p.hold = 0;
     // Not every wound knocks you over first: whoever confesses with their last heart just sinks down.
     if (p.grip >= 0) this.letGo(p, undefined, false);
@@ -1836,6 +1879,7 @@ export class Game {
         // Lost at sea. It washes up somewhere else.
         i.lost = 6;
         // Wet powder.
+        if (i.kind === 'musket' && i.loaded) i.wet = true;
         i.loaded = false;
         this.physics.takeItem(i.id);
         this.sound('splash', i);
@@ -2191,7 +2235,7 @@ export class Game {
       if (this.gimmick.pose(this.world, p)) this.sound('hide', p);
       return;
     }
-    p.trick = TRICKS[look];
+    p.trick = trickWait(this.world);
     if (look === 'fisherman') {
       this.hook = { aim: p.aim };
       p.windup = HOOK_WINDUP;
@@ -2229,10 +2273,15 @@ export class Game {
     const y = Math.max(p.y, -0.4) + 1.2;
     let far = 0.8;
     let hit: Player | undefined;
+    // A runner can cross the sight in the last fifth of a second, once the aim is set.
+    // Computers already lead their shot. Give a person half a metre either side.
+    const radius = p.bot ? 0.85 : 1.35;
     for (; far < LONG_LINE && !hit; far += 0.3) {
       const at = { x: p.x + sin * far, z: p.z + cos * far };
       if (!lineHolds(p, at.x, at.z, far) || !clearLine({ ...p, y }, at)) break;
-      hit = this.world.players.find((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && dist(q, at) < 0.85 && Math.abs(q.y - y + 1.2) < 2.2 && canTouch(p, q) && !barred(this.world, p, q));
+      hit = this.world.players.find((q) => q !== p && q.status === 'up' && q.hiding < 0 && q.safe <= 0 && dist(q, at) < radius
+        && Math.abs((q.x - at.x) * sin + (q.z - at.z) * cos) < 0.85 && Math.abs(q.y - y + 1.2) < 2.2
+        && canTouch(p, q) && clearLine(p, q) && !barred(this.world, p, q));
     }
     // Off an open umbrella it glances.
     if (hit && fendsOff(this, hit, p)) hit = undefined;
@@ -2280,6 +2329,9 @@ export class Game {
       if (!foot) continue;
       this.putAway(i);
       foot.snared = SNARE_TIME;
+      // He feels the catch even across the island: the trap lights up ready to lay again.
+      const hermit = this.killer;
+      if (hermit && w.killerLook === 'hermit') hermit.trick = 0;
       foot.vx = foot.vz = 0;
       if (foot.grip >= 0) this.letGo(foot, undefined, false);
       this.sound('snap', foot);
@@ -2308,7 +2360,7 @@ export class Game {
   private standAgain(p: Player, hp: number): void {
     // Whoever bled out in somebody's arms is not held any more.
     this.freeFrom(p);
-    Object.assign(p, { status: 'up', hp, safe: 3, bleed: 0, hold: 0 });
+    Object.assign(p, { status: 'up', hp, safe: SHIELD_TIME, shield: true, bleed: 0, hold: 0, aid: 0, snared: 0 });
     this.sound('revive', p);
   }
 
@@ -2387,7 +2439,7 @@ export class Game {
 
   /** Guarding a friend earns the way back. */
   private guarded(p: Player, killer: Player): void {
-    if (!this.world.players.some((q) => q.role !== 'killer' && q.status === 'up' && dist(q, killer) < GUARD)) return;
+    if (!guardedFriend(this.world, killer)) return;
     p.hp++;
     if (p.hp >= scaresFor(this.world.players.length)) this.rise(p, this.graves(), 1);
   }

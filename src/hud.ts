@@ -8,11 +8,11 @@ import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
 import { seatsFor, wakesAt } from './sim/balloon';
-import { firstPart } from './hud-ways';
+import { firstPart, pocketHint, radioRoute, SEAT } from './hud-ways';
 import { toLearn } from './nights';
 import { PLAIN, waysOut } from './waysout';
 import {
-  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, neededIn, scaresFor,
+  ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, SHIELD_TIME, TRICKS, atHelm, isPart, neededIn, scaresFor, trickWait,
   type GameEvent, type Item, type KillerLook, type Player, type World, type PingWhy,
 } from './sim/game';
 import { type Deed } from './settings';
@@ -35,9 +35,9 @@ import { hide, mark } from './still';
 import { beating } from './sense';
 import { safe } from './safe';
 import { AIMS, RUNS, Pose, angleBetween, reach, tooHigh } from './sim/move';
-import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
+import { REVIVE, frightens, guardedFriend, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
-import { isGadget, pocketOf } from './sim/gadgets';
+import { isGadget, pocketOf, type GadgetKind } from './sim/gadgets';
 import { farEnd } from './sim/walkie';
 import { HOLDS, perchOf, wear } from './sim/trees';
 import { omens } from './omen';
@@ -71,7 +71,6 @@ interface Mark extends Vec2 {
 }
 
 /** One place in the boat or in the basket. */
-const SEAT = '<svg viewBox="3 6 26 38" aria-hidden="true"><path d="M4 42c0-10 5-15 12-15s12 5 12 15z" fill="#f5ead0"/><circle cx="16" cy="15" r="8" fill="#f5ead0"/></svg>';
 
 /** From how near and how far the locked house has its sign, in metres: inside it the riddle speaks for itself. */
 const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
@@ -182,6 +181,8 @@ export class Hud {
   private gasp = false;
   /** Somebody wants to walk, whether they get anywhere or not (input.ts). */
   pushes = false;
+  /** Where the camera looks, before aiming over the shoulder corrects for distance. */
+  mapYaw?: number;
   /** For how long somebody has walked against something. */
   private stuck = 0;
   /** Seconds since the last picture. */
@@ -522,7 +523,7 @@ export class Hud {
     if (this.island && !painting && this.frame % 2) {
       const pins = [...this.parts.fell.keys()];
       if (big && this.sought && !this.parts.fell.has(this.sought.id)) pins.push(this.sought.id);
-      drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, pins, this.taken.secret, this.found.signs());
+      drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, pins, this.taken.secret, this.found.signs(), this.mapYaw);
     }
   }
 
@@ -607,11 +608,8 @@ export class Hud {
     $('seats').classList.toggle('two', crew > 4);
     // The balloon has its own row.
     this.set('night-row', out && nightOf(world) === 'balloon' ? '' : tonightStrip(world));
-    const [, needs] = out ? wakesAt(world.items) : [0, 0];
-    const fitted = parts.filter((i) => i.holder === IN_BOAT).slice(0, needs);
-    const tick = `<b>${icon('tick')}</b>`;
-    if (this.set('air', !out || out.left ? '' : `<i>${mapSign('balloon')}</i><div>${Array.from({ length: needs }, (_, n) =>
-      fitted[n] ? `<div class="slot fitted">${icon(fitted[n].kind)}${tick}</div>` : '<div class="slot any"></div>').join('')}<div class="slot radio${out.on ? '' : ' off'}">${mapSign('radio')}${out.comes ? tick : ''}</div></div><b>${SEAT.repeat(seatsFor(world.players.length))}</b>`) && out && p.role !== 'killer') this.goalUntil = Math.max(this.goalUntil, time + 7);
+    const route = out && !out.left ? radioRoute(seatsFor(world.players.length), out.on ? undefined : wakesAt(world.items), !!out.broken, !!out.comes) : '';
+    if (this.set('air', route) && out && p.role !== 'killer') this.goalUntil = Math.max(this.goalUntil, time + 7);
     // Both ways out come and go together, so one sees that there are two.
     const by = waysOut(world).some((w) => w.id === 'air' && dist(p, w.at) < PLAIN);
     $('air').classList.toggle('quiet', p.status !== 'up' || world.sailing > 0 || (!by && $('goal').classList.contains('quiet')));
@@ -650,11 +648,15 @@ export class Hud {
     const friend = item?.kind === 'walkie' ? world.players[farEnd(world, p.id)?.who ?? -1] : undefined;
     const was = world.items[this.kept];
     if (was && isGadget(was) && ((p.using > 0 && !this.used) || (p.gadget !== this.kept && was.stuck > 0))) did(`pocket ${was.kind}`);
+    if (item && p.gadget !== this.kept) this.pickedUntil = world.time + 4;
     this.kept = p.gadget;
     this.used = p.using > 0;
-    this.set('pocket', item ? icon(air ? 'walkie on' : item.kind) + (this.touch || knows(`pocket ${item.kind}`) ? '' : capFor('KeyR')) + (friend ? `<b>${icon(face(friend.look))}</b>` : '') : '');
+    const teach = item && !this.touch && (world.time < this.pickedUntil || !knows(`pocket ${item.kind}`));
+    const hint = teach ? capFor('KeyR') + `<span>${pocketHint[item.kind as GadgetKind]}</span>` : '';
+    this.set('pocket', item ? icon(air ? 'walkie on' : item.kind) + hint + (friend ? `<b>${icon(face(friend.look))}</b>` : '') : '');
     $('pocket').classList.toggle('on', p.using > 0 && (item?.kind !== 'walkie' || air));
   }
+  private pickedUntil = 0;
   private kept = -1;
   private used = false;
 
@@ -665,9 +667,21 @@ export class Hud {
     // The dead win theirs back one fright at a time, and see all along how many are missing.
     const dead = p.status === 'ghost' && world.phase === 'play';
     $('hearts').classList.toggle('dead', dead);
-    $('hearts').classList.toggle('well', !dead && time > this.woundedUntil);
+    const shield = alive && p.shield && p.safe > 0;
+    $('hearts').classList.toggle('well', !dead && !shield && time > this.woundedUntil);
     hide($('hearts'), p.role === 'killer' || !(alive || dead));
-    this.set('hearts', Array.from({ length: dead ? scaresFor(world.players.length) : 3 }, (_, i) => `<i class="${dead ? (i === p.hp - 1 ? 'won' : '') : i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join(''));
+    const hearts = Array.from({ length: dead ? scaresFor(world.players.length) : 3 }, (_, i) => `<i class="${dead ? (i === p.hp - 1 ? 'won' : '') : i === 0 && p.hp === 1 ? 'last' : ''}">${icon(i < p.hp ? 'heart' : 'no heart')}</i>`).join('');
+    let path = hearts;
+    if (dead) {
+      const killer = frightens(world, p);
+      const friend = killer && guardedFriend(world, killer);
+      const ready = killer && friend && p.trick <= 0 && killer.limp <= 0;
+      const badge = ready ? icon('tick') : killer && !friend ? icon('missing') : '';
+      const who = friend && friend.hiding < 0 ? icon(face(friend.look)) : pic('people');
+      const key = this.touch ? '' : capFor('KeyF');
+      path = `<span class="scare ${ready ? 'ready' : killer && !friend ? 'alone' : ''}">${key}${pic('ghost')}${icon(face(this.killer))}<b>${who}${badge}</b></span><em>${pic('next')}</em>${hearts}<em>${pic('next')}</em><i>${icon(face(p.look))}</i>`;
+    } else if (shield) path = `<i class="shield" style="--left:${Math.ceil(p.safe / SHIELD_TIME * 20) * 5}%">${icon('shield')}</i>${hearts}`;
+    this.set('hearts', path);
     // Food shows when it changed, and when it can win a heart back.
     const gun = p.role === 'killer' ? undefined : gunOf(world, p);
     // It fills up while you load.
@@ -735,7 +749,7 @@ export class Hud {
     const look = world.killerLook;
     const worn = masked(p);
     const lies = posing(p) ? THINGS[p.guise! - POSED] : '';
-    const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
+    const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / trickWait(world), 1 - world.killerWait / KILLER_WAIT);
     const full = Math.round(clamp(share, 0, 1) * 25) * 4;
     const ready = !worn && !lies && p.trick <= 0 && !unarmed(world, p);
     const picture = worn ? icon(face(p.guise!)) : pic(lies || { fisherman: 'hook', clown: 'mask', hermit: 'snare', junkman: 'battery' }[look]);
@@ -810,7 +824,7 @@ export class Hud {
     // Two may lie side by side: it fills for the one whose turn it is.
     const forMe = (o?: Offer) => o?.does === 'heart' && o.on.kind === 'person' && o.on.id === p.id;
     const helper = p.status === 'down' ? world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && reach(p, q) < REACH && forMe(mainOffer(world, q))) : undefined;
-    const share = helper ? helper.hold / REVIVE : 0;
+    const share = p.status === 'down' ? (p.aid || helper?.hold || 0) / REVIVE : 0;
     cross.classList.toggle('hold', share > 0);
     // After a miss the extra wait is visible even with nobody under the cross.
     const rest = free && p.role === 'killer' && p.windup <= 0 && p.cooldown > 0 ? p.cooldown : 0;
@@ -871,9 +885,9 @@ export class Hud {
       const n = neededIn(world.players.length);
       const crew = p.role === 'killer' ? [] : world.players.filter((q) => q.role !== 'killer' && q.status !== 'ghost' && (n || !q.seat)).sort((a, b) => Number(b === p) - Number(a === p));
       const seat = (q: Player) => `<i class="${q.status === 'escaped' || dist(q, BOAT) < ABOARD ? 'in' : ''}" role="img" aria-label="${safe(q.name)}">${icon(face(q.look))}</i>`;
-      html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
+      html = mapSign('boat') + (waits(world.sailing) ? '' : ring(`${Math.ceil(world.sailing)}s`, this.left)) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
       // Never how many are still missing: whoever counts for nothing would be found out.
-      if (n) html += `<b class="yet">${n} must escape</b>`;
+      if (n) html += `<b class="yet" aria-label="${n} must escape">${SEAT}×${n}</b>`;
     } else if (helped > 0) {
       // Even at zero, a friend keeps you alive while they pull.
       kind = 'wait';
@@ -996,6 +1010,14 @@ export class Hud {
     const meet = this.guiding && !fixed && !world.duel && p.hiding < 0 && !p.seat && !this.taken.secret.size
       && parts.every((i) => i.holder === IN_BOAT || i.holder >= 0);
     if (world.phase === 'play' && this.see) {
+      // Only over a visible runner. The shield must never point out somebody hiding.
+      if (p.role === 'killer') for (const q of world.players) {
+        if (!q.shield || q.safe <= 0 || q.status !== 'up' || q.hiding >= 0 || dist(p, q) > 12 || !clearLine(p, q)) continue;
+        const y = q.y + 2.3;
+        const at = this.see(q.x, y, q.z);
+        if (!at.behind && at.x > 0 && at.x < innerWidth && at.y > 0 && at.y < innerHeight)
+          list.push({ id: `shield${q.id}`, x: q.x, y, z: q.z, kind: 'shield', left: q.safe / SHIELD_TIME, html: icon('shield') });
+      }
       // What matters most comes first: it gets the middle, and the room.
       if (p.role !== 'killer') {
         for (const q of world.players) if (q !== p && q.role !== 'killer' && q.status === 'down' && q.heldBy < 0 && p.status === 'up' && reach(p, q) > REACH) list.push({ id: `down${q.id}`, ...round(p, { x: q.x, y: q.y + 1.3, z: q.z }), kind: 'down', left: q.bleed / BLEED_TIME, html: `${icon(face(q.look))}<b>${act('plus')}</b>` });
@@ -1104,7 +1126,7 @@ export class Hud {
         continue;
       }
       const inside = !edge && Math.abs(dx) < w * 0.56 && Math.abs(dy) < h * 0.62;
-      const off = inside && (middle || chased);
+      const off = m.kind !== 'shield' && inside && (middle || chased);
       el.classList.toggle('off', off);
       if (off) continue;
       // Never on what you aim at.

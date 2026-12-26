@@ -39,7 +39,9 @@ export class Hair {
   private styles: [head?: Hang, chest?: Hang];
 
   constructor(key: string, private size: number) {
-    this.styles = STYLES[key] ?? [];
+    const [head, chest] = STYLES[key] ?? [];
+    // A snug fit at the roots and under a hat. Keep the weight of things worn round the neck.
+    this.styles = [head && { ...head, quick: head.quick + 14, calm: 0.82, far: Math.min(0.033, head.far * 0.25), kick: 0.45, bounce: 1, sway: 1 }, chest];
   }
 
   /** The next picture starts with everything at rest. */

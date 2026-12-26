@@ -2,9 +2,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GONE, Game, KILLER_WAIT, ON_GROUND, TICK, idleInput, isPart, type Item, type Player } from '../src/sim/game';
 import { DOCK, SOLIDS, dist, indexSolids } from '../src/sim/island';
 import { HIMSELF } from '../src/sim/gimmick';
-import { FUSE, KICKED } from '../src/sim/move';
+import { FUSE, KICKED, Pose } from '../src/sim/move';
 import { FLAT, FLOORED, HARDENED, KNEEL, RAM, RANGE } from '../src/sim/musket';
 import { physicsReady } from '../src/sim/physics';
+import { handOffer, refusal } from '../src/sim/offer';
 import { loadGame, saveGame } from '../src/sim/save';
 import { Browser, FakeNet, run as runAll } from './fakenet';
 import { heard, meadow, moveTo, run, sameLuck, started, tap } from './play';
@@ -216,7 +217,12 @@ describe('the musket', () => {
     run(game, 0.1);
     expect(gun(game).lost).toBeGreaterThan(0);
     run(game, 7);
-    expect(gun(game)).toMatchObject({ holder: ON_GROUND, loaded: false });
+    expect(gun(game)).toMatchObject({ holder: ON_GROUND, loaded: false, wet: true });
+    Object.assign(gun(game), { holder: me.id });
+    Object.assign(me, { carry: gun(game).id, powder: 1 });
+    expect(refusal(game.world, me, 'hit')?.lacks).toBe('waves');
+    run(game, RAM + 1);
+    expect(gun(game)).toMatchObject({ loaded: true, wet: false });
   });
 
   it('is picked up and thrown away by the killer, and still shoots for whoever finds it', () => {
@@ -416,4 +422,18 @@ describe('over a slow line', () => {
     }
     expect(Math.max(...guest.guest.stats.fixes)).toBeLessThan(0.25);
   });
+});
+
+it.each(['hit', 'grab'] as const)('shows why the musket cannot fire on %s', (key) => {
+  const { game, me } = armed();
+  const why = () => refusal(game.world, me, key)?.lacks;
+  expect(why()).toBeUndefined();
+  me.pose = Pose.swim;
+  expect(why()).toBe('waves');
+  expect(handOffer(game.world, me)).toBeUndefined();
+  me.pose = Pose.stand;
+  gun(game).loaded = false;
+  expect(why()).toBe('powder');
+  me.powder = 1;
+  expect(why()).toBe('wait');
 });

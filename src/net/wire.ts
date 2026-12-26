@@ -51,13 +51,13 @@ const PLAYER: Table<Player> = {
   x: 1000, y: 1000, z: 1000, vx: 1000, vy: 1000, vz: 1000, yaw: 1000, aim: 1000, speed: 100,
   stun: 1000, hiding: 1, carry: 1, grip: 1, heldBy: 1, grounded: FLAG, face: 100, pose: 1, poseTime: 100, ledge: 1000, limp: 100, q: TURN,
   mark: 1, deal: mine(1), dealTime: mine(10), grace: mine(10), paid: FLAG,
-  hp: 1, food: 1, lantern: FLAG, safe: 10, windup: 100, hold: 100, swings: 1,
+  hp: 1, food: 1, lantern: FLAG, safe: 10, shield: FLAG, aid: 100, respite: SECRET, windup: 100, hold: 100, swings: 1,
   stamina: mine(100), tired: mine(FLAG), rest: mine(100), coyote: mine(1000), buffer: mine(1000), jumpHeld: mine(FLAG), cooldown: mine(100), bleed: mine(10),
   trick: mine(100), snared: 100, caught: FLAG, load: 100, emote: 1, tilt: 100, fuse: 1, powder: 1, ram: 100, gadget: 1, using: 1, guise: 1, bored: mine(100), under: 100, here: FLAG, paint: 1, seat: 1,
 };
 const ITEM: Table<Item> = {
   id: SECRET, kind: TEXT, x: 100, y: 100, z: 100, q: TURN, holder: 1, hot: 1, lost: 1,
-  thrower: SECRET, fake: SECRET, stuck: 10, loaded: FLAG,
+  thrower: SECRET, fake: SECRET, stuck: 10, loaded: FLAG, wet: FLAG,
 };
 const PROP: Table<Prop> = { kind: TEXT, x: 100, y: 100, z: 100, q: TURN };
 

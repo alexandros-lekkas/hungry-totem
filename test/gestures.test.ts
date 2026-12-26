@@ -102,6 +102,14 @@ describe.each(ALL)('on body %s', (key) => {
     });
     expect(bad).toEqual([]);
   });
+  it('beckons three times from in front to beside the face', () => {
+    const seen = film(key, Emote.come, 2.5);
+    for (const t of [0.3, 0.95, 1.6]) {
+      const reach = seen.find((v) => v.t >= t)!;
+      const draw = seen.find((v) => v.t >= t + 0.32)!;
+      expect(reach.hands.some((h, i) => h.z > draw.hands[i].z + 0.16 && draw.hands[i].y > h.y + 0.18)).toBe(true);
+    }
+  });
   it('cold and calling people keep moving', () => {
     for (const n of [Emote.come, Emote.shiver]) expect(frozen(film(key, n, secsOf(n)), 0.4, secsOf(n) - 0.3), EMOTES[n - 1]).toBeLessThan(0.5);
   });

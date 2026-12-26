@@ -22,7 +22,7 @@ function field(players: number) {
   return { game, killer, ghost };
 }
 
-it.each([[5, 3], [8, 4]])('a ghost among %i always sees how many frights bring it back: %i', (players, need) => {
+it.each([[5, 3], [8, 3]])('a ghost among %i always sees how many frights bring it back: %i', (players, need) => {
   const { game, killer, ghost } = field(players);
   const hud = new Hud();
   hud.begin(ghost, 'fisherman', true);
@@ -51,5 +51,30 @@ it('the killer sees no hearts', () => {
   hud.begin(killer, 'fisherman', true);
   hud.update(game.world, killer.id, 1, 0.1, false, true);
   expect(box('hearts').hidden).toBe(true);
+  game.physics.free();
+});
+
+it('shows which scares earn a heart, including the first one', () => {
+  const { game, killer, ghost } = field(4);
+  const friend = game.world.players[2];
+  const hud = new Hud();
+  hud.begin(ghost, 'fisherman', true);
+  let t = 0;
+  const path = () => {
+    hud.update(game.world, ghost.id, ++t, 0.1, false, true);
+    return box('hearts').innerHTML;
+  };
+  expect(path()).toContain(icon('tick'));
+  ghost.trick = 1;
+  expect(path()).not.toContain(icon('tick'));
+  ghost.trick = 0;
+  moveTo(friend, killer.x + 15, killer.z);
+  expect(path()).toContain(icon('missing'));
+  tap(game, ghost.id, { feed: true });
+  expect(ghost.hp).toBe(0);
+  Object.assign(ghost, { status: 'up', hp: 1, shield: true, safe: 4 });
+  expect(path()).toContain(icon('shield'));
+  ghost.safe = 0;
+  expect(path()).not.toContain(icon('shield'));
   game.physics.free();
 });

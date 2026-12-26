@@ -156,13 +156,13 @@ describe('helping', () => {
     return { game, killer, a, b };
   };
 
-  it('takes a while in one go: letting go starts it over', () => {
+  it('takes a while, and goes on from where it stopped', () => {
     const { game, a } = fallen();
     run(game, 2.5, (id) => ({ use: id === 2 }));
     run(game, 0.1);
-    run(game, 2.5, (id) => ({ use: id === 2 }));
+    run(game, 0.8, (id) => ({ use: id === 2 }));
     expect(a.status).toBe('down');
-    run(game, 2, (id) => ({ use: id === 2 }));
+    run(game, 0.4, (id) => ({ use: id === 2 }));
     expect(a.status).toBe('up');
   });
 

@@ -8,8 +8,8 @@ import { meadow, moveTo, run, sameLuck, started } from './play';
 
 beforeAll(() => physicsReady);
 
-/** P1 beside P2, who lies there with so many seconds left. The killer is far off. */
-function fallen(bleed: number, helper: Role = 'survivor') {
+/** P1 beside P2, who lies there with so many seconds left, usually after the bedside pause. The killer is far off. */
+function fallen(bleed: number, helper: Role = 'survivor', respite = 0) {
   const g = started(4);
   const [killer, friend, down, other] = g.world.players;
   const at = meadow();
@@ -18,7 +18,7 @@ function fallen(bleed: number, helper: Role = 'survivor') {
   moveTo(down, at.x + 1, at.z);
   moveTo(other, at.x + 40, at.z);
   friend.role = helper;
-  Object.assign(down, { status: 'down', hp: 0, bleed });
+  Object.assign(down, { status: 'down', hp: 0, bleed, respite });
   const pull = (seconds: number, use = true) => run(g, seconds, (id) => (id === friend.id ? { use } : {}));
   return { g, killer, friend, down, pull };
 }
@@ -144,7 +144,7 @@ describe('in a room', () => {
     const me = guest.session!.me;
     const at = meadow();
     players.forEach((p, i) => moveTo(p, at.x + (i === 0 ? 0 : i === me ? 1 : 40 + i * 3), at.z));
-    Object.assign(players[me], { status: 'down', hp: 0, bleed: 1 });
+    Object.assign(players[me], { status: 'down', hp: 0, bleed: 1, respite: 0 });
     host.press = () => ({ use: true });
     const seen: [string, number][] = [];
     for (let i = 0; i < 9; i++) {
@@ -188,7 +188,7 @@ describe('in a room', () => {
       pass(all, 2);
       // A computer plays them, and in two seconds it may have walked out of reach.
       moveTo(down, players[me].x - 1, players[me].z);
-      Object.assign(down, { status: 'down', hp: 0, bleed: 2.5 });
+      Object.assign(down, { status: 'down', hp: 0, bleed: 2.5, respite: 0 });
       guest.press = () => ({ use: true });
       let empty = 0;
       for (let k = 0; k < 60 && down.status === 'down' && !(lets && empty > 2); k++) {
@@ -203,4 +203,61 @@ describe('in a room', () => {
       expect([down.status, empty > 0], `try ${n}`).toEqual([lets ? 'ghost' : 'up', true]);
     }
   });
+});
+
+it('a second friend can finish an interrupted rescue, without stacking two sets of hands', () => {
+  const { g, friend, down, pull } = fallen(30);
+  const other = g.world.players[3];
+  moveTo(other, down.x + 1, down.z);
+  run(g, 2, (id) => ({ use: id === friend.id || id === other.id }));
+  expect(down.status).toBe('down');
+  pull(1, false);
+  expect(down.aid).toBeCloseTo(1.8);
+  run(g, 1.8, (id) => ({ use: id === other.id }));
+  expect(down.status).toBe('up');
+  g.physics.free();
+});
+
+it('standing guard stops the clock for six seconds total, even if friends trade places', () => {
+  const { g, friend, down, pull } = fallen(3, 'survivor', 6);
+  pull(4, false);
+  expect(down.bleed).toBe(3);
+  moveTo(friend, down.x + 8, down.z);
+  moveTo(g.world.players[3], down.x + 1, down.z);
+  pull(4, false);
+  expect(down.bleed).toBeCloseTo(1, 1);
+  pull(1.1, false);
+  expect(down.status).toBe('ghost');
+  g.physics.free();
+});
+
+it('somebody stunned cannot help or stop the clock', () => {
+  const { g, friend, down, pull } = fallen(3, 'survivor', 6);
+  friend.stun = 2;
+  pull(1, false);
+  expect(down.bleed).toBeCloseTo(2);
+  g.physics.free();
+});
+
+it.each(['help', 'scare'])('returns away from danger with a shield after %s', (how) => {
+  const { g, killer, down, pull } = fallen(20);
+  moveTo(killer, down.x + 2, down.z);
+  if (how === 'help') pull(3.6);
+  else {
+    Object.assign(down, { status: 'ghost', hp: 2 });
+    run(g, TICK, (id) => ({ feed: id === down.id }));
+  }
+  expect(down.status).toBe('up');
+  expect(Math.hypot(down.x - killer.x, down.z - killer.z)).toBeGreaterThan(6);
+  const hp = down.hp;
+  moveTo(killer, down.x - 1.5, down.z);
+  run(g, 3.2);
+  const hit = () => (g as unknown as { hurt: (p: object, by: object) => void }).hurt(down, killer);
+  hit();
+  expect(down.hp).toBe(hp);
+  expect(Math.hypot(down.vx, down.vz)).toBeLessThan(0.1);
+  run(g, 2);
+  hit();
+  expect(down.hp).toBe(hp - 1);
+  g.physics.free();
 });

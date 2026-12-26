@@ -28,6 +28,9 @@ import { draws, shades, slim, whole } from './thrift';
 const CHUNK = 32;
 type Kind = Planted['kind'] | 'giant';
 const SCENERY = { ...BUILT, blades: { near: blades }, thick: { near: thick }, giant: { near: giant, big: true } } as Record<Kind, Scenery>;
+// Only nearby trees need the cutout. Leave the far forest, bushes and their shadows alone.
+const trees = rimmed(surface.clone(), 0.12);
+trees.defines = { ...trees.defines, TREE: '' };
 const soil = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true });
 
 const TONES = Object.fromEntries(Object.entries({
@@ -211,7 +214,8 @@ class Crowd {
     const near = (this.close = nearOf(kind));
     for (const [level, away] of (this.few ? [0] : SMALL.includes(kind) ? [4, near] : farOf(kind) ? [4, near, 55] : [4, near]).entries()) {
       const far = level > 0 && !!farOf(kind);
-      const mesh = new THREE.InstancedMesh(shapeOf(kind, far), SCENERY[kind].material ?? surface, list.length);
+      const tree = !level && ['tree', 'jungle', 'giant', 'palm', 'dead', 'perch'].includes(kind);
+      const mesh = new THREE.InstancedMesh(shapeOf(kind, far), tree ? trees : SCENERY[kind].material ?? surface, list.length);
       mesh.name = kind + (level ? ` far${level}` : '');
       slim(mesh.geometry);
       mesh.onBeforeRender = () => draws(mesh.geometry, this.few ? this.nearest - wideOf(kind) : level || !SMALL.includes(kind) ? away : 0);

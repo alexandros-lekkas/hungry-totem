@@ -243,6 +243,7 @@ export class Eye {
   /** 0 through your own eyes, 1 from behind. */
   private back = 0;
   private turn = 0;
+  private squeezed = false;
   private eye = new THREE.Vector3(1e6, 0, 0);
   private shake = 0;
   /** Over your head: what the camera circles. */
@@ -494,12 +495,14 @@ export class Eye {
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
     // Hiding is easier to follow from outside. Blows, falls and crawling are not: your eyes stay in your head.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || !!nooseOf(world, p) || posing(p) || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
+    const forced = still || p.hiding >= 0 || !!nooseOf(world, p) || posing(p) || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
+    const outside = forced || !pose.first;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.
     const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
-    this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
+    const previous = this.turn;
+    this.turn = fresh ? +outside : clamp(previous + (outside ? dt : -dt) / SWITCH, 0, 1);
     this.back = smooth(this.turn);
     this.raised = fresh ? 0 : clamp(this.raised + ((p.grip === AIMS ? 1 : -1) * dt) / SIGHTS, 0, 1);
     this.sight = smooth(this.raised);
@@ -517,6 +520,16 @@ export class Eye {
     this.gives = CUTS.most > 0 && !big && p.status !== 'ghost' && p.pose !== Pose.swim;
     this.faces = this.gives && this.back > 0 ? this.around4(p) : [];
     this.behind(world, p, pose, big, fresh, dt, time);
+    // Measure the full third-person view every time, even while looking through our eyes.
+    // Otherwise coming closer would keep us there. Give the shoulder a little more room on the way out.
+    const free = !forced && !pose.first && p.status === 'up' && !p.limp && p.pose !== Pose.swim && !this.square;
+    const distance = this.eye.distanceTo(FRONT.set(p.x, p.y + (big ? 2.2 : p.pose === Pose.low ? 0.85 : 1.45), p.z));
+    this.squeezed = free && distance < (big ? 1.65 : 1.18) + (!fresh && this.squeezed ? 0.36 : 0);
+    const close = this.squeezed || (free && !!this.kept && this.kept.turn === undefined && !this.kept.low);
+    if (close) {
+      this.turn = fresh ? 0 : max(0, previous - dt / SWITCH);
+      this.back = smooth(this.turn);
+    }
     this.panes = [];
     this.mine = !big && p.status !== 'ghost';
     const own = this.own(world, p, pose, body, big, fresh, dt, time);

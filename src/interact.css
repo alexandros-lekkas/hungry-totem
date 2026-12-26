@@ -20,7 +20,7 @@
 [data-role=killer] #signs .cue .ring .fill { stroke: #ff7a5c; }
 #signs .cue div > span { position: absolute; inset: 3px 7px 11px; color: var(--ui-paper); display: grid; place-items: center; }
 #signs .cue:is(.hold, .again, .goes) div > span { inset: 6px 9px 12px; }
-#signs .cue span > *, #signs .cue em > *, #signs .cue u i > *, #signs .lie div > * { width: 100%; height: 100%; object-fit: contain; }
+#signs .cue div > span > *, #signs .cue em > *, #signs .cue u i > *, #signs .lie div > * { width: 100%; height: 100%; object-fit: contain; }
 #signs .cue div:has(> em:not(:empty)) > span { translate: -3px 2px; scale: 0.94; }
 #signs .cue span > .person { width: 82%; height: 82%; }
 /* What you do with it, always in the same place, on the same wood. */
@@ -46,12 +46,15 @@
 #signs .cue p { position: absolute; left: 50%; bottom: 74px; margin: 0; translate: -50% 0; display: flex; gap: 3px; }
 #signs .cue p:empty { display: none; }
 #signs .cue p b { width: 24px; height: 24px; }
-/* First this many: hollow until done, then ticked in green, as the parts at the top are. */
 #signs .cue.ticks kbd { display: none; }
-#signs .cue.ticks p { bottom: -27px; gap: 8px; }
-#signs .cue.ticks p b { width: 34px; height: 34px; padding: 6px; box-sizing: border-box; border-radius: 50%; border: 3px dashed var(--ui-paper); background: #2415168c; color: #17330f; }
-#signs .cue.ticks p b:not(:empty) { border: 2.5px solid var(--ui-edge); background: #9ccb52; }
-#signs .cue p :is(svg, img, .person) { width: 100%; height: 100%; }
+#signs .cue.put-down em::after { content: ''; position: absolute; inset: 44% -4%; background: var(--ui-blood); rotate: -45deg; box-shadow: 0 0 0 1px var(--ui-edge); }
+#signs .cue.radio p { width: max-content; padding: 5px 12px; border-image: url(./ui/dark.webp) 34 44 fill / 12px 16px; }
+#signs .cue.ticks p { bottom: -34px; }
+#signs .cue.radio.ticks q { top: 100px; }
+#signs .cue.radio q svg { width: 1em; height: 1em; vertical-align: middle; }
+.fingers #signs .cue.radio.ticks q { display: block; font-size: 17px; }
+#hud:has(#signs .cue.radio:not([hidden])) #thumbs .how.look { visibility: hidden; }
+#signs .cue:not(.radio) p :is(svg, img, .person) { width: 100%; height: 100%; }
 #signs .cue.come > div { animation: cue-come 0.2s ease-out; }
 #signs .cue.swap div > span { animation: cue-come 0.14s ease-out; }
 #signs .cue.no > div { animation: cue-no 0.42s; }

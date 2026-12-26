@@ -91,3 +91,24 @@ it('a borrowed face changes the crawl prompt exactly as the real friend would', 
   }
   game.physics.free();
 });
+
+it('the same ring stays partly filled for both people when a hand slips', async () => {
+  const { mainOffer, REVIVE } = await import('../src/sim/offer');
+  const game = started(3);
+  const [, helper, down] = game.world.players;
+  const at = meadow();
+  moveTo(helper, at.x, at.z);
+  moveTo(down, at.x + 1, at.z);
+  Object.assign(down, { status: 'down', hp: 0, bleed: 30 });
+  run(game, 2, (id) => ({ use: id === helper.id }));
+  run(game, 1);
+  expect(mainOffer(game.world, helper)?.share).toBeCloseTo(1.8 / REVIVE);
+  const hud = new Hud();
+  hud.begin(down, 'fisherman', true);
+  hud.update(game.world, down.id, 1, 0.1, false, true);
+  expect(box('cross').classList.contains('hold')).toBe(true);
+  expect(box('state').innerHTML).not.toContain('Up in');
+  run(game, 10);
+  expect(mainOffer(game.world, helper)?.share).toBe(0);
+  game.physics.free();
+});

@@ -127,6 +127,24 @@ describe('from one visit to the next', () => {
     const good = await night(1);
     expect([good.seen.length, good.q.about.even, good.q.about.step]).toEqual([0, false, 0]);
   });
+  it('cuts the first pictures down promptly when even the processor cannot manage twenty a second', async () => {
+    store.quality2 = JSON.stringify({ choice: 'auto', way: 2, level: 'high', speed: 1 });
+    const q = await visit();
+    q.between();
+    for (let i = 0; i < 20; i++) {
+      q.card(0.005);
+      q.frame(0.075, 0.05);
+    }
+    expect(q.about).toMatchObject({ even: true, reach: 0.5 });
+    expect(q.choice).toBe('auto');
+  });
+  it('keeps the first guess through a few stalls or slow pictures with an idle processor', async () => {
+    store.quality2 = JSON.stringify({ choice: 'auto', way: 2, level: 'high', speed: 1 });
+    const q = await visit();
+    q.between();
+    for (let i = 0; i < 10; i++) q.frame(0.075, i < 5 ? 0.05 : 0.003);
+    expect(q.about.step).toBe(0);
+  });
   it('a page that is only busy at first does not cost pictures', async () => {
     store.quality2 = JSON.stringify({ choice: 'auto', way: 2, level: 'low', speed: 1 });
     const q = await visit();

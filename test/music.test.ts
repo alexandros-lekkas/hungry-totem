@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seeded } from '../src/audio/dsp';
+import { RATE, seeded } from '../src/audio/dsp';
 import { INSTRUMENTS } from '../src/audio/instruments';
 import { voicing } from '../src/audio/pitch';
 import { Tunesmith, type Ending, type Mood, type Note, type Sting } from '../src/audio/tune';
@@ -25,6 +25,14 @@ function play(seconds: number, mood: (t: number) => Partial<Mood>, begin?: (s: T
 const loud = (notes: { gain: number }[]) => notes.reduce((a, n) => a + n.gain ** 2, 0);
 
 describe('the band', () => {
+  it('brings in the high melody without a sharp attack', () => {
+    for (const [key, voice] of Object.entries(INSTRUMENTS)) if (key.startsWith('tine-')) {
+      const wave = voice.make(seeded(3), 0);
+      const peak = (seconds: number) => Math.max(...wave.subarray(0, seconds * RATE).map(Math.abs));
+      expect(peak(0.006), key).toBeLessThan(peak(0.1) * 0.2);
+    }
+  });
+
   it('only asks for notes that exist, at a playable speed', () => {
     const all = [
       play(400, () => ({ place: 'menu' })), play(400, (t) => ({ blood: t > 200 })), play(120, (t) => ({ near: t / 120 })), play(120, () => ({ near: 0.9, hunter: true })),

@@ -65,6 +65,7 @@ it('gives whoever flew a seat beside "3 must escape", and leaves the row to the 
     hud.begin(me, world.killerLook);
     for (let t = 50; t < 52; t += 0.1) hud.update(world, me.id, t, 0.1, false, true);
     const html = at('state').innerHTML;
+    expect(html).toContain('20s');
     expect(html.includes('3 must escape'), `${n}`).toBe(n === 6);
     expect(html.split('role="img"').length - 1, `${n}`).toBe(seats);
     expect(html.split('class="in"').length - 1, `${n}`).toBe(n === 6 ? 2 : 1);
@@ -75,4 +76,27 @@ it('promises as many seats as there are, whoever says it', () => {
   // The board does not know how many will play, so it names no number.
   expect(NIGHT.balloon[2]).not.toMatch(/one|two/);
   for (const n of [5, 6, 7, 8]) expect(saysTonight(`Use the radio to call a balloon for ${['', 'one', 'two'][seatsFor(n)]}.`), `${n}`).toBe(true);
+});
+
+it('pairs each pocket picture with its key and a short explanation', async () => {
+  const { GADGETS } = await import('../src/sim/gadgets');
+  const { world } = new Game(people(5), 7, 3);
+  const me = world.players.find((p) => p.role === 'survivor')!;
+  Object.assign(world, { phase: 'play', time: 100, killerWait: 0 });
+  const hud = new Hud();
+  hud.begin(me, world.killerLook);
+  const captions = new Set<string>();
+  for (const kind of Object.keys(GADGETS)) {
+    me.gadget = world.items.length;
+    world.items.push({ ...world.items[0], id: me.gadget, kind: kind as keyof typeof GADGETS });
+    hud.update(world, me.id, 100 + me.gadget, 0.1, false, true);
+    const html = at('pocket').innerHTML;
+    expect(html).toContain('<kbd>R</kbd>');
+    const hint = html.match(/<span>([^<]+)<\/span>/)?.[1] ?? '';
+    expect(hint).toBeTruthy();
+    expect(hint.split(' ').length).toBeLessThanOrEqual(3);
+    if (kind === 'umbrella') expect(hint).toBe('Block or glide');
+    captions.add(hint);
+  }
+  expect(captions.size).toBe(Object.keys(GADGETS).length);
 });

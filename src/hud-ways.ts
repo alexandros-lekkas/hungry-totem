@@ -1,6 +1,7 @@
 /** Every way off this island that this match really has: what the page before it says of them (start/pages.ts). */
 import { icon } from './hud-icons';
 import { mapSign } from './map-icons';
+import type { GadgetKind } from './sim/gadgets';
 import { seatsFor } from './sim/balloon';
 import { dist } from './sim/island';
 import { shut } from './sim/vaults';
@@ -35,3 +36,22 @@ export function firstPart(world: World, p: Player, previous?: number): Item | un
   }
   return best;
 }
+
+export const SEAT = '<svg viewBox="3 6 26 38" aria-hidden="true"><path d="M4 42c0-10 5-15 12-15s12 5 12 15z" fill="#f5ead0"/><circle cx="16" cy="15" r="8" fill="#f5ead0"/></svg>';
+
+/** Fit any parts at the boat, call at the set, fly away. The set stays awake even if a part is stolen. */
+export function radioRoute(seats: number, ticks?: [number, number], broken = false, called = false): string {
+  const [done, need] = ticks ?? [0, 0];
+  const mark = (name: string) => `<i>${mapSign(name)}</i>`;
+  const arrow = `<small>${icon('next')}</small>`;
+  const boat = done < need ? mark('boat') + Array.from({ length: need }, (_, n) =>
+    n < done ? `<b>${icon('tick')}</b>` : '<b></b>').join('') + arrow : '';
+  const radio = called ? '' : (broken ? `<i>${icon('wrench')}</i>` : '') + mark('radio') + arrow;
+  return `<span class="route">${boat}${radio}${mark('balloon')}<strong>${SEAT.repeat(seats)}</strong></span>`;
+}
+
+/** What the pocket key or thumb button does, until the player has tried it. */
+export const pocketHint: Record<GadgetKind, string> = {
+  umbrella: 'Block or glide', walkie: 'Hold to talk', coin: 'Swap places', hive: 'Throw bees',
+  monkey: 'Lure the killer', drink: 'Sprint without tiring', crackers: 'Mask footsteps', flare: 'Signal your location',
+};

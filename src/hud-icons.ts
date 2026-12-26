@@ -15,6 +15,8 @@ const EAR = '<g transform="translate(2.200 0)"><path d="M17 20C15.500 10 21.500 
 
 const DRAWN = {
   // States
+  missing: '<path d="M12 12L36 36M12 36L36 12" stroke="white" stroke-width="8"/>',
+  shield: '<path d="M24 3Q33 9 42 9V21Q42 36 24 45Q6 36 6 21V9Q15 9 24 3Z" fill="#75d9e3"/><path d="M24 10v27Q36 30 36 21v-7Z" fill="#ddfbff" stroke="none"/>',
   mask: '<path d="M5 19c7-6 31-6 38 0-1 11-8 15-14 12l-5-4-5 4C13 34 6 30 5 19z" fill="#f3e6ff"/><g fill="#24161a" stroke="none"><ellipse cx="15.5" cy="22" rx="4" ry="3"/><ellipse cx="32.5" cy="22" rx="4" ry="3"/></g>',
   /** A crate in the air, thrown by nobody. */
   hurl: '<path d="M4 20h9M3 30h8M7 40h8" stroke="#d7ebf5" stroke-width="5.5"/><g transform="rotate(-18 30 23)"><path d="M18 11h24v24H18z" fill="#f3bf78"/><path d="M18 18h24M18 28h24M23 11v24M37 11v24" stroke-width="2.2"/></g>',

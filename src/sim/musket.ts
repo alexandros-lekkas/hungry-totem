@@ -55,6 +55,12 @@ export function raise(w: { items: Item[]; phase: string }, p: Player, input: Inp
   } else if (p.grip === AIMS) p.grip = -1;
 }
 
+/** What to picture when the trigger or the sights cannot help. */
+export function gunBlock(gun: Item, p: Player): 'waves' | 'powder' | 'wait' | undefined {
+  if (p.pose === Pose.swim || gun.wet) return 'waves';
+  if (!gun.loaded) return p.powder > 0 ? 'wait' : 'powder';
+}
+
 /** Lights the fuse. Asked by the host and by the shooter's own browser, with the same answer. */
 export function light(w: { items: Item[]; phase: string }, p: Player, input: Input): boolean {
   if (!input.act || p.fuse !== 0 || !gunOf(w, p)?.loaded || w.phase !== 'play') return false;
@@ -142,6 +148,7 @@ export class Musket {
       p.ram = 0;
       p.powder--;
       gun.loaded = true;
+      gun.wet = false;
       return 'loaded';
     }
     return was < SETTLE && p.ram >= SETTLE ? 'ram' : undefined;

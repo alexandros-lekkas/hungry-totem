@@ -6,6 +6,7 @@ import '../interact.css';
 import * as THREE from 'three';
 import { dotY } from '../dot';
 import { upon } from '../sim/prowl';
+import { radioRoute } from '../hud-ways';
 import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
@@ -218,8 +219,8 @@ class Sign {
 
   show(o: Offer, touch: boolean): void {
     // The first times a word says what the picture means. On a phone the button says it.
-    const word = touch || !o.text || knows(lessonOf(o)) ? '' : wordOf(o);
-    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.goes, o.behind, o.pips, o.ticks].join();
+    const word = o.seats ? o.text : touch || !o.text || knows(lessonOf(o)) ? '' : wordOf(o);
+    const is = [word, capFor(o.key), o.key, o.does, o.uses, o.lacks, o.extra, o.dark, o.hold, o.goes, o.behind, o.pips, o.ticks, o.seats, o.drop].join();
     if (is !== this.made) {
       this.made = is;
       const [, picture, uses, lacks, cap, row, says] = this.box.firstElementChild!.children as unknown as HTMLElement[];
@@ -233,7 +234,10 @@ class Sign {
       cap.innerHTML = touch ? TAP : capFor(o.key);
       cap.dataset.key = o.key === 'Space' && !bar(o.key) ? '' : o.key;
       this.box.classList.toggle('ticks', !!o.ticks);
-      row.innerHTML = o.ticks ? Array.from({ length: o.ticks[1] }, (_, i) => `<b>${i < o.ticks![0] ? pic('tick') : ''}</b>`).join('') : o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
+      this.box.classList.toggle('radio', !!o.seats);
+      this.box.classList.toggle('put-down', !!o.drop);
+      if (o.drop && !touch) says.insertAdjacentHTML('beforeend', ` · ${capFor('G')} Drop`);
+      row.innerHTML = o.seats ? radioRoute(o.seats, o.ticks, o.uses === 'wrench') : o.behind?.map((f) => `<i>${pic(f)}</i>`).join('') ?? (o.pips ? Array.from({ length: o.pips[1] }, (_, i) => `<b>${pic(i < o.pips![0] ? 'heart' : 'lost')}</b>`).join('') : '');
       this.box.dataset.lacks = o.lacks ? (o.extra ? 'extra' : 'need') : '';
       this.box.classList.toggle('dark', !!o.dark);
       this.box.classList.toggle('hold', !!o.hold);
@@ -328,6 +332,7 @@ export class Interact {
     this.rim.forget();
     this.offers = [];
     this.last = this.told = this.noAt = this.empty = undefined;
+    this.raising = false;
     this.pressed = this.refused = -9;
     this.near = this.held = this.trick = this.noUntil = this.flash = 0;
   }
@@ -362,10 +367,13 @@ export class Interact {
     if (input.drop) this.refuse(world, p, 'G');
     if (input.act && hand?.key === 'hit' && hand.lesson) did(hand.lesson);
     if (input.act) this.vain(world, p);
+    if (world.items[p.carry]?.kind === 'musket' && (input.act || (input.grab && !this.raising))) this.refuse(world, p, input.act ? 'hit' : 'grab');
+    this.raising = input.grab;
     if (input.grab && p.grip < 0 && hand?.key === 'grab') this.grabbing = lessonOf(hand);
     if (this.grabbing && p.grip >= 0) did(this.grabbing);
     if (p.grip >= 0 || !input.grab) this.grabbing = '';
   }
+  private raising = false;
   private grabbing = '';
 
   /** Hitting a gate that does not give: the sign shakes at what would open it. */
@@ -381,6 +389,12 @@ export class Interact {
   private refuse(world: World, p: Player, key: Key): void {
     if (key in forNothing) forNothing[key as keyof typeof forNothing]++;
     if (this.time - this.refused < 0.35) return;
+    // Even on the first frame in reach, answer with the route, never a generic cross.
+    if (key === 'E' && world.out && mainOffer(world, p)?.seats) {
+      this.no.hide();
+      this.refused = this.time;
+      return this.main.play('no');
+    }
     const why = refusal(world, p, key);
     if (!why) return;
     // A face is somebody's look: who it was does not matter.
@@ -490,9 +504,9 @@ export class Interact {
       if (o && busy && o.on.kind !== 'person') return undefined;
       // In a chapter bushes have a step of their own, and its sign says when to use his trick.
       if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search') || (o.key === 'hit' && (world.lesson.step === 'lure' || (world.lesson.step === 'leap' && !posing(p)))))) return undefined;
-      if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
+      if (!o || (!o.seats && chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
-      return !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.ticks || o.key === 'Space' ? o : undefined;
+      return o.seats || !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.ticks || o.key === 'Space' ? o : undefined;
     };
     // One sign at a time. A refusal takes the place, then stealing (E beside a ready boat is known to everybody), then what E does.
     const steals = own?.does === 'steal' && !(p.hold > 0) ? own : undefined;
@@ -602,8 +616,8 @@ export class Interact {
     // Who would stay behind lights up in the row of heads beside the countdown (hud.ts).
     const o = offer?.behind ? { ...offer, behind: undefined } : offer;
     // On a phone the big button shows it, and the thing glows. Only what the button cannot say hangs here.
-    if (!o || (this.touch && !o.lacks && !o.pips && !o.ticks)) return s.hide();
-    s.box.classList.toggle('bare', this.touch && !o.ticks);
+    if (!o || (this.touch && !o.lacks && !o.pips && !o.seats)) return s.hide();
+    s.box.classList.toggle('bare', this.touch && !o.seats);
     // Held fast you need it at once, and from inside a bush there is nothing to stand it on: both wait beside the middle.
     const inside = o.key === 'Space' || p.hiding >= 0 || o.does === 'ball' || (o.on.kind === 'boat' && dist(p, o.at) < 3.5);
     const self = !inside && o.on.kind === 'self' && !o.lesson && o.does !== 'lantern';

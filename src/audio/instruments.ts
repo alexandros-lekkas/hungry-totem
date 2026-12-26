@@ -1,5 +1,5 @@
 /**
- * The band: a low marimba, a thumb piano, hollow logs, skin drums, a plucked string, a big shell, a low flute and a choir of stones.
+ * The band: a low marimba, a soft electric piano, hollow logs, skin drums, a plucked string, a big shell, a low flute and a choir of stones.
  * Each killer brings an instrument of his own: a wet squeezebox, a fairground organ, bones.
  * Each is a handful of single notes. `band.ts` plays them live, so a long piece costs no more memory than a short one.
  */
@@ -121,15 +121,10 @@ function fog(notes: [number, number][], rng: Rng): Wave {
   return mix(level(x), level(breath), 0, 0.16);
 }
 
-/** A flat iron tine on a gourd, plucked with a thumb, with a bottle cap that buzzes along. */
-function tine(note: number, rng: Rng): Wave {
-  const f = midi(note);
-  const ring = lerp(1.5, 0.9, clamp01((note - 57) / 24));
-  const x = strike([[f, 1, ring], [f * 2.01, 0.12, ring * 0.5], [f * 5.6, 0.16, 0.12], [f * 9.8, 0.05, 0.04]], ring + 0.1, 0.0016);
-  const cap = filter(drive(x.slice(), 5), 'band', Math.min(4600, f * 7), 1.8);
-  mix(x, shape(cap, pluck(0.004, 0.24)), 0, 0.15);
-  mix(x, strike([[196, 0.16, 0.08], [331, 0.1, 0.05]], 0.12, 0.0015));
-  return mix(x, thud(rng, 400, 5200, 0.012), 0, 0.14);
+/** Felt on a tine. A slow attack and a quiet octave, without the metal buzz or the click of the thumb. */
+function tine(note: number): Wave {
+  const ring = lerp(1.3, 0.75, clamp01((note - 57) / 24));
+  return shape(tone(midi(note), ring, [1, 0.09, 0.025]), swell(0.045, ring, 5));
 }
 
 /** What a hollow in a boulder does to a voice: a few short boxy echoes and a rumble. */
@@ -223,7 +218,7 @@ export const INSTRUMENTS: Record<string, Made> = {
   ...each('wood', WOODS, (n) => ({ lufs: -20, make: (rng) => wood(n, rng) })),
   ...each('bass', BASSES, (n) => ({ lufs: -20, make: (rng) => bass(n, rng) })),
   ...each('shell', SHELLS, (n) => ({ lufs: -20, make: (rng) => shell(n, 1.7, rng) })),
-  ...each('tine', TINES, (n) => ({ lufs: -21, make: (rng) => tine(n, rng) })),
+  ...each('tine', TINES, (n) => ({ lufs: -26, make: () => tine(n) })),
   ...each('stone', STONES, (n) => ({ lufs: -21, make: (rng) => stones(n, n > 52 ? 'o' : 'u', 1.9, rng) })),
   ...each('squeeze', SQUEEZES, (n) => ({ lufs: -21, make: (rng) => squeeze(n, rng) })),
   ...each('organ', ORGANS, (n) => ({ lufs: -22, make: (rng) => organ(n, rng) })),

@@ -237,6 +237,7 @@ export class Reel {
     this.card = -1;
     this.last = 0;
     this.playing = true;
+    this.sound.replay(true);
     this.next();
     return true;
   }
@@ -248,6 +249,7 @@ export class Reel {
     this.held = this.filming = this.late = false;
     this.playing = false;
     this.talk?.pause();
+    this.sound.replay(false);
     // Before the camera is given back, or a film that is still being drawn takes it again.
     this.clips?.leave();
     this.pieces = [];

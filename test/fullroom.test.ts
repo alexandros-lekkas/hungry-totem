@@ -309,15 +309,21 @@ it.each([false, true])('a friend waiting for the next match keeps their room pla
   expect(back.every((p) => p.seat !== undefined)).toBe(true);
 });
 
-it('a host leaving a waiting room tells the others even when the last word is delayed', async () => {
+it('a host leaving a waiting room hands it to a friend even when the last word is delayed', async () => {
   const net = new FakeNet({ delay: 75, jitter: 100 });
   const host = new Page(net, 'A', true);
   const friend = new Page(net, 'B');
   wait(2);
   expect(host.members).toBe(2);
-  await host.leave();
+  const left = host.leave();
+  // The old host waits a moment so that its last word gets through.
+  await vi.advanceTimersByTimeAsync(2000);
+  await left;
   wait(2);
-  expect(friend.reason).toMatch(/host left/);
+  expect([friend.reason, friend.lobby.hosting]).toEqual(['', true]);
+  const next = new Page(net, 'C');
+  wait(2);
+  expect([next.reason, next.members, friend.members]).toEqual(['', 2, 2]);
 });
 
 it('a delayed Leave frees a place in a full room', async () => {

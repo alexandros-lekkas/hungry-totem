@@ -56,7 +56,7 @@ body:not(.fingers) #goal .missing > img { padding: 4%; opacity: 0.85; filter: dr
 .chased :is(#tip, #news, #hint, #bag:not(.saves)), .chased :is(#goal, #crew) { visibility: hidden; }
 /* One thing to read at a time: news first, then the totem. */
 .told #tip, .engaged :is(#tip, #news) { display: none; }
-.teaching :is(#trick, #state) { visibility: hidden; }
+.teaching :is(#trick, #state:not(.sail)) { visibility: hidden; }
 /* While you choose an emote or an answer to the totem there is only that. */
 body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #pocket, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
 #hud:has(#bargain .offer:not([hidden])) #chart { opacity: 0; }
@@ -221,7 +221,20 @@ body:not(.fingers) .mapped #corner { z-index: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
 #trick.rest { opacity: 0; }
 #trick.dead { position: fixed; left: calc(50% + max(150px, 20vh)); bottom: max(56px, 9vh); translate: -50% 0; }
-/* What a ghost has won back stands over the one thing it can do. */
+/* Ghost, killer beside a friend, hearts, then your own face again. */
+#hearts.dead { align-items: center; padding: 5px 8px; border-radius: 40px; background: #17110fc9; color: var(--ui-paper); }
+#hearts.dead em { width: 21px; height: 21px; margin: 0 5px; translate: 0 -5px; }
+#hearts.dead em img { display: block; width: 100%; height: 100%; padding: 0; }
+#hearts.dead .scare { display: flex; align-items: center; gap: 3px; border-radius: 32px; padding: 3px; }
+#hearts.dead .scare > :is(svg, img, .person), #hearts.dead .scare b { position: relative; width: 34px; height: 34px; }
+#hearts.dead .scare b > svg:last-child:not(:only-child) { position: absolute; right: -4px; bottom: -3px; width: 20px; height: 20px; padding: 2px; background: #397549; border-radius: 50%; }
+#hearts.dead .scare.ready { background: #397549; box-shadow: 0 0 0 2px #bef19b; }
+#hearts.dead .scare.alone b > svg:last-child { background: #bf443a; }
+#hearts.dead .scare kbd { min-width: 32px; height: 32px; font-size: 17px; }
+#hud #hearts .shield, #hud #marks .mark.shield > div { background: radial-gradient(closest-side, #182f39 80%, #0000 81%), conic-gradient(#84eafa var(--left), #17110f 0); border-radius: 50%; padding: 6px; }
+#hud #hearts .shield { align-self: center; width: 44px; height: 44px; }
+.fingers #hud #hearts.dead { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+.fingers #hud #hearts.dead :is(i, .scare > svg, .scare > .person, .scare b) { width: 27px; height: 27px; }
 body:not(.fingers) #hearts.dead { position: fixed; left: 50%; bottom: calc(9vh + 92px); transform: translateX(-50%); }
 body:not(.fingers) #hearts.dead i { width: 40px; height: 40px; }
 body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
@@ -261,8 +274,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #hud #marks .mark.boat.soon > div { background: radial-gradient(closest-side, #4a2d20 74%, #17110f 75% 79%, #0000 80% 91%, #17110f 92%), conic-gradient(var(--danger) var(--left, 100%), #2b1719 0); }
 #marks .mark.boat.soon > small { color: var(--danger); }
 #marks .mark.boat .n { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--ui-disc); color: #fff; font: 400 23px / 1 var(--ui-cut); }
-/* One countdown at a time: on the boat while you run there, at the top once it is under your feet or out of sight. */
-#hud:has(#marks .mark.boat.timed:not(.off)) #state .ring, .helping :is(#goal, #redmoon) { display: none; }
+.helping :is(#goal, #redmoon) { display: none; }
 #marks .mark > small { position: absolute; top: 26px; left: -50px; width: 100px; text-align: center; font: 400 19px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 /* The arrow points down: the distance moves out of its way. */
 #marks .mark.edge.low > small { top: -45px; }
@@ -418,3 +430,12 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
   @keyframes beat { 50% { transform: scale(1.35); } }
   @keyframes throb { 50% { transform: scale(1.1); } }
   .slot.fitted > b, .slot.carried > b { animation: pop 0.3s cubic-bezier(0.2, 1.8, 0.5, 1); }}
+
+#pocket > span { position: absolute; left: 0; bottom: calc(100% + 6px); white-space: nowrap; font: 400 20px/1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#hud #thumbs .pocket .word { width: 6em; white-space: normal; text-align: center; font-size: 15px; bottom: -1.5em; }
+#state.sail .yet { display: flex; align-items: center; font: 400 23px/1 var(--ui-hand); gap: 3px; }
+#state.sail .yet svg { width: 15px; height: 23px; }
+#state.sail .ring { flex: none; font-size: 22px; }
+.fingers #state.sail { gap: 7px; }
+.fingers #state.sail > svg { width: 38px; height: 38px; }
+.fingers #state.sail .ring { font-size: 17px; }

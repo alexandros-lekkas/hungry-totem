@@ -72,7 +72,7 @@ export class Emoting {
     if (controls.touch) this.addButton();
     // Nobody would guess that one can press oneself.
     document.querySelector('#lobby .row')?.prepend(this.wave(true));
-    document.querySelector('#end .panel')?.append(this.wave());
+    document.getElementById('home2')?.before(this.wave());
   }
 
   /** While the show runs (src/show) nobody needs to find themselves first. */
@@ -167,7 +167,7 @@ export class Emoting {
   // --- In the room and on the results -------------------------------------------------------------------------------
 
   private wave(room = false): HTMLButtonElement {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: (room ? HAND : '<span></span>') + '<b>Hold</b>' });
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: room ? 'btn round wave' : 'btn wave', innerHTML: room ? HAND + '<b>Hold</b>' : '<span></span><i>Emotes</i>' });
     b.ariaLabel = 'Emotes';
     this.wears.push(b);
     if (room) this.tapped = b;

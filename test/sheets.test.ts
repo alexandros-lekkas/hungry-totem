@@ -25,6 +25,7 @@ class Bit {
   classList = { toggle() {} };
   append(): void {}
   prepend(): void {}
+  before(): void {}
   addEventListener(): void {}
 }
 const made: Bit[] = [];

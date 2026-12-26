@@ -424,3 +424,25 @@ describe('gamepad', () => {
     expect(c.active).toBe(false);
   });
 });
+
+it('a keyboard repeating F without a repeat flag still needs a release', async () => {
+  const { c } = await start();
+  for (let i = 0; i < 4; i++) {
+    key('keydown', 'KeyF');
+    expect(c.read().feed).toBe(i === 0);
+  }
+  key('keyup', 'KeyF');
+  key('keydown', 'KeyF');
+  expect(c.read().feed).toBe(true);
+});
+
+it('a held gamepad trick button taps F just once', async () => {
+  const { c } = await start();
+  pads.push(pad());
+  fire('gamepadconnected');
+  pads[0].buttons[3].pressed = true;
+  draw(0.1);
+  expect(c.read().feed).toBe(true);
+  draw(1);
+  expect(c.read().feed).toBe(false);
+});

@@ -20,9 +20,6 @@ const within = (t: number, a: number, b: number, soft: number) => step(a, a + so
 /** Past the mark and back: the snap at the end of a gesture. */
 const snap = (t: number) => (t <= 0 ? 0 : 1 - Math.exp(-9 * t) * cos(11 * t));
 
-/** 0 to 1 at an even pace, with a soft first and last bit. */
-const softly = (t: number) => { const e = 0.14; return (t < e ? (t * t) / (2 * e) : t > 1 - e ? 1 - e - ((1 - t) ** 2) / (2 * e) : t - e / 2) / (1 - e); };
-
 /** What Acting may ask of the body. */
 export interface Stagehand {
   readonly want: Float32Array;
@@ -239,25 +236,20 @@ export class Acting {
         break;
       }
       case Emote.come: {
-        // The whole arm goes round three times: out in front, over the head and down at the side. This way, all of you!
-        const turn = mine.rounds * softly(clamp((t - 0.08) / 2.2, 0, 1));
-        const a = -PI / 2 + 2 * PI * turn;
-        const [up, fore] = [sin(a), cos(a)];
-        const on = step(0, 0.2, t) * (1 - step(2.2, 2.45, t));
-        hand(0.4 + (mine.free === 'both' ? 0.25 : 0) + 0.2 * ((1 - fore) / 2) ** 2, 0.06 + 0.9 * (up > 0 ? mine.high : 1) * up, 0.22 + 0.49 * fore + 0.2 * fore * fore);
-        w[EL] = 1.2;
-        w[C.hz] += 0.045 * fore * on;
-        w[C.hy] += 0.03 * up * on - 0.03 * on;
-        w[C.hp] += 0.09 * fore * on;
-        w[C.cp] += 0.12 * fore * on;
-        w[C.cw] -= k * 0.2 * fore * on;
-        w[C.cr] -= k * 0.13 * up * on;
-        w[C.np] -= (0.08 + 0.14 * up) * on;
-        w[C.nr] += k * 0.1 * up * on;
-        // The other arm keeps the balance.
-        if (!killer && !p.lantern) hand(0.3, -0.8, -0.3 * fore * on, 1 - s);
-        this.say(s, 'open', [0.12, up, fore], [0, -fore, up], 0.12, step(0.05, 0.2, t) * (1 - step(2.25, 2.45, t)));
-        this.carry(b, p, on, up);
+        // Reach palm up, then draw the elbow back and curl the fingers towards the shoulder.
+        // Leave the feet planted and hold the last pull for a beat.
+        const beat = clamp((t - 0.26) / 0.65, 0, 2.6) % 1;
+        const pull = step(0.04, 0.49, beat) * (1 - step(0.61, 1, beat));
+        const on = within(t, 0, 2.46, 0.22);
+        hand(0.48 - 0.29 * pull, -0.15 + 0.69 * pull, 0.87 - 0.62 * pull);
+        w[EL] = 0.85 + 0.55 * pull;
+        w[C.cp] += (0.12 - 0.09 * pull) * on;
+        w[C.cw] -= k * (0.18 - 0.29 * pull) * on;
+        w[C.nw] += k * (0.13 - 0.22 * pull) * on;
+        w[C.np] -= 0.08 * on;
+        if (!killer && !p.lantern) hand(0.23, -0.84, -0.09, 1 - s);
+        const angle = 0.12 + 1.8 * pull;
+        this.say(s, 'open', [-0.15, sin(angle), cos(angle)], [0, -cos(angle), sin(angle)], 0.06 + 0.58 * pull, on);
         break;
       }
       case Emote.hush: {
@@ -364,8 +356,6 @@ export class Acting {
       // Two thumbs are better than one.
       case 'both':
         if (this.now === Emote.thumb) at(0.62, 0.1, 0.6);
-        // All of you! The same round with this arm.
-        else if (this.now === Emote.come) { const o = s ? C.lx : C.rx; w[h] = -w[o]; w[h + 1] = w[o + 1]; w[h + 2] = w[o + 2]; }
         else at(0.42 - 0.34 * swing, 0.86 + 0.06 * sin(2 * PI * count), 0.18); elbow = 1.5; break;
       case 'pocket': b.handTo(s, k * (f.hip[0] + 0.09), f.waist - 0.1 + w[C.hy] - (f.waist - 0.06), 0.1); elbow = 1.6; break;
     }
@@ -374,10 +364,7 @@ export class Acting {
     // A fist, with the thumb to the back.
     if (mine.free === 'flex' && much > 0.5) this.say(s, 'thumb', [-0.35, 1, 0], [1, 0.35, 0], 0, step(0.5, 0.8, much));
     if (mine.free !== 'both' || much < 0.5) return;
-    if (this.now === Emote.come) {
-      const from = this.signs[1 - s];
-      if (from) this.say(s, 'open', [abs(from.ahead.x), from.ahead.y, from.ahead.z], [0, from.back.y, from.back.z], from.curl, from.much);
-    } else if (this.now === Emote.thumb) this.say(s, 'thumb', [-0.25, 0.08, 1], [1, 0.08, 0.2], 0, 1);
+    if (this.now === Emote.thumb) this.say(s, 'thumb', [-0.25, 0.08, 1], [1, 0.08, 0.2], 0, 1);
     else this.say(s, 'open', [0.1 - 0.6 * swing, 1, 0.05], [0, 0.05, -1], 0.05);
   }
 

@@ -132,6 +132,27 @@ describe('the house with the cage', () => {
       }
     }
   });
+  it('glides in for a clue and back out without changing the chosen view', () => {
+    const eye = new Eye(cam);
+    const l = LOCKS[0], at = fromHouse(l, 0, 1);
+    const p = stand(at.x, at.z, l.y);
+    const pose = { yaw: l.turn, pitch: 0.1, first: false };
+    const world = { players: [p] } as World;
+    const frame = () => eye.update(world, 0, pose, undefined, 0, 1 / 60, 0);
+    frame();
+    const before = cam.position.clone();
+    eye.regard = { ...fromHouse(l, 0, 2), y: l.y + 1.25 };
+    frame();
+    expect(before.distanceTo(cam.position)).toBeLessThan(0.15);
+    for (let i = 0; i < 40; i++) frame();
+    expect(eye.inside).toBe(true);
+    eye.regard = undefined;
+    for (let i = 0; i < 10; i++) frame();
+    expect(eye.inside).toBe(true);
+    for (let i = 0; i < 90; i++) frame();
+    expect(eye.inside).toBe(false);
+    expect(pose.first).toBe(false);
+  });
   it('stands still before the drums, straight in front of all three', () => {
     const eye = new Eye(cam);
     const l = LOCKS[0];

@@ -59,6 +59,9 @@ describe('what each killer can do', () => {
     a.status = 'up';
     run(g, 0.4, (id) => (id === 0 ? { mx: 1 } : {}));
     expect(k.guise).toBe(-1);
+    expect(k.load).toBeGreaterThan(1.1);
+    run(g, 2, (id) => (id === 0 ? { mx: 1 } : {}));
+    expect(k.load).toBeCloseTo(1);
     g.physics.free();
   });
 

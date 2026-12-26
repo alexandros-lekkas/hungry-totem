@@ -1,12 +1,14 @@
 /** Where friends stand on the map, against where they really are (hud-map.ts), on a guest's screen. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/map-icons', () => ({ mapSign: () => '', signAt: (name: string) => ({ name }) }));
-import { asSeen } from '../src/sim/gimmick';
+import { asSeen, onRedMap } from '../src/sim/gimmick';
 import type { Player, World } from '../src/sim/game';
 import { BOAT, EDGE, PLACES, buildIsland, dist, landHeight, sizeFor } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { Browser, FakeNet, run } from './fakenet';
 import { madeUpPage } from './page';
+import { Lines } from './slowline';
+import { placeOf } from '../src/story';
 import { sameLuck, started } from './play';
 
 madeUpPage();
@@ -184,4 +186,82 @@ it('a nearby landmark stays in its direction as I turn beside it', () => {
     seen++;
   }
   expect(seen).toBeGreaterThan(45);
+});
+
+it('a turning, walking guest sees the radio, red moon parts and the place named by the totem on the same bearings as the host', () => {
+  const net = new Lines();
+  const host = new Browser(net, 'ABCDE', true, 'Host'), guest = new Browser(net, 'ABCDE', false, 'Guest');
+  const all = [host, guest];
+  run(all, 1);
+  host.lobby.choose({ night: 'balloon' });
+  host.lobby.start(5);
+  run(all, 1);
+  const { game } = host.host;
+  const w = game.world, { me } = guest.guest;
+  Object.assign(w, { phase: 'play', killerWait: 0, bloodMoon: true });
+  w.players.forEach((p, i) => Object.assign(p, { role: i === 4 ? 'killer' : 'survivor', stun: i === me ? 0 : 100 }));
+  const part = game.parts.find((i) => PLACES.includes(placeOf(i)))!;
+  const place = placeOf(part);
+  game.events.push({ type: 'tip', to: me, text: part.kind, place: place.name });
+  const x = part.x + 12, z = part.z;
+  Object.assign(w.players[me], { x, z, y: landHeight(x, z) });
+  run(all, 2);
+  const tip = guest.guest.takeEvents().find((e) => e.type === 'tip' && e.text === part.kind);
+  const told = tip?.type === 'tip' ? PLACES.find((p) => p.name === tip.place) : undefined;
+  expect(told).toBe(placeOf(guest.guest.world.items[part.id]));
+  net.weather = { delay: 110, jitter: 80, loss: 0.06 };
+  guest.press = (tick) => ({ yaw: tick * 0.025, mx: Math.cos(tick * 0.04), mz: Math.sin(tick * 0.04) });
+  let frames = 0, worst = 0;
+  run(all, 6, (ms) => {
+    const world = guest.guest.world;
+    const eye = world.players[me];
+    // Use the same predicted eye on both sheets. The host has not received the last few steps yet.
+    const picture = (view: World) => {
+      stamps.length = 0;
+      drawMap(sheet, sheet, asSeen(view, me).signs, eye, ms / 1000, false, [], told, true);
+      return new Map(stamps.map((s) => [s.name, s]));
+    };
+    const theirs = picture(w), mine = picture(world);
+    for (const [name, point] of [[place.name, place], ['radio', w.out!.radio], ...onRedMap(w).map((i) => [i.kind, i] as const)] as const) {
+      const pin = mine.get(name)!, there = theirs.get(name)!;
+      const a = eye.aim + Math.PI, u = (pin.x - SIZE / 2) * 180 / SIZE, v = (pin.y - SIZE / 2) * 180 / SIZE;
+      const dx = u * Math.cos(a) + v * Math.sin(a), dz = v * Math.cos(a) - u * Math.sin(a);
+      const d = dist(point, eye);
+      const scale = d > 90 ? d / Math.hypot(dx, dz) : 1;
+      worst = Math.max(worst, Math.hypot(pin.x - there.x, pin.y - there.y), Math.hypot(eye.x + dx * scale - point.x, eye.z + dz * scale - point.z));
+    }
+    frames++;
+  });
+  expect(frames).toBeGreaterThan(350);
+  expect(worst).toBeLessThan(0.1);
+});
+
+it('a closer target changes over-the-shoulder aim without turning the compass', () => {
+  const { world, me } = two();
+  const pin = (aim: number) => {
+    me.aim = aim;
+    stamps.length = 0;
+    drawMap(sheet, sheet, world, me, 1, false, [], undefined, true, [], undefined, [], 0.6);
+    return stamps.find((s) => s.name === 'boat')!;
+  };
+  expect(pin(0.7)).toEqual(pin(0.3));
+});
+
+it('a pin on the big map does not make room for itself when the sheet is drawn again', () => {
+  const { world } = started(4);
+  const me = world.players[0];
+  const part = world.items.find((i) => i.kind === 'battery')!;
+  world.bloodMoon = false;
+  // On open ground, clear of every place and of the arrow.
+  const clear = (x: number, z: number) => landHeight(x, z) > 0.6 && [me, BOAT, ...PLACES].every((p) => dist(p, { x, z }) > 45);
+  const spots = Array.from({ length: 900 }, (_, i) => ({ x: ((i % 30) / 15 - 1) * EDGE, z: (Math.floor(i / 30) / 15 - 1) * EDGE })).filter((o) => clear(o.x, o.z));
+  expect(spots.length).toBeGreaterThan(0);
+  Object.assign(part, spots[0]);
+  const wall = { ...sheet, clientWidth: 640 } as unknown as HTMLCanvasElement;
+  const pins = Array.from({ length: 40 }, () => {
+    stamps.length = 0;
+    drawMap(wall, sheet, world, me, 1, true, [], undefined, true, [part.id]);
+    return stamps.find((s) => s.name === 'battery')!;
+  });
+  for (const pin of pins) expect([pin.x, pin.y]).toEqual([pins[0].x, pins[0].y]);
 });

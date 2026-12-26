@@ -88,7 +88,7 @@ describe('the dead', () => {
     const { me, run, tip, said } = await screen();
     me.status = 'ghost';
     run(0.1);
-    for (const [n, times] of [[5, 'three'], [8, 'four']] as const) {
+    for (const [n, times] of [[5, 'three'], [8, 'three']] as const) {
       const how = dying(n, 40).filter((t) => /live again/.test(t));
       expect(how).toEqual([`Scare him near a friend ${times} times and you live again.`]);
       run(10);

@@ -75,13 +75,19 @@ import { Whole } from './whole';
 import { WhatsNew } from './whatsnew';
 import { sure } from './sure';
 import { codeIn, mindBack, watchPhone } from './phone';
-import { busy, goTo, otherPage } from './net/newpage';
+import { busy, goTo, otherPage, rememberPage, roomPage } from './net/newpage';
 import { heldRoom, holdRoom } from './held';
 import { claimKey, forgetRoom, isHost, longAgo, keepMatch, keepRoom, keptMatch, knowsRoom, remember } from './net/keep';
 // Last, so what it says counts.
 import './upright.css';
 
 const params = new URLSearchParams(location.search);
+if (params.has('resume')) {
+  params.delete('resume');
+  const clean = new URL(location.href);
+  clean.searchParams.delete('resume');
+  history.replaceState(history.state, '', clean);
+}
 // Before the first shader is made. Without it the game is drawn as on high.
 if (ULTRA) await import('./render/ultra').then((m) => m.default(tools)).catch((error) => note('ultra', { error: String(error) }));
 // On a phone, let the page present the menu between module evaluation,
@@ -759,6 +765,7 @@ function picture(now: number): void {
     controls.pocketed = !finished && !!pocketOf(world, world.players[me] ?? { gadget: -1 });
     controls.slow = finished ? 1 : view.eye.slow;
     hud.pushes = controls.pushes;
+    hud.mapYaw = controls.yaw;
     interact.lead = aim.spot;
     hud.opens(sound.airy = quiet.update(seen.signs, me));
     // Weak machines: signs and ears take turns, each every other picture.
@@ -1039,19 +1046,20 @@ async function openRoom(code: string, made: boolean, picked?: { host?: string })
     },
     start(next) {
       remember(code);
+      rememberPage(code);
       void play(next);
     },
     keep(pack) {
       keepRoom(code, key);
       keepMatch(code, key, pack);
     },
-    other(playing, again) {
+    other(playing, again, build) {
       if (!lobby) return;
       seek();
-      void renew(lobby);
+      void renew(lobby, playing ? build : undefined);
       if (lobby.hosting || !(playing || again)) return;
       $('wait').classList.remove('busy');
-      $('wait').textContent = playing ? 'A match is on. You join the next one.' : 'Your friend has an older page. Ask them to reload it.';
+      $('wait').textContent = playing ? 'Your friend is playing a different version.' : 'Your friend has an older page. Ask them to reload it.';
     },
     emote(who, seat, emote) {
       const key = stage.emote(stage.showing === 'end' ? seat : who, emote);
@@ -1118,14 +1126,19 @@ async function openRoom(code: string, made: boolean, picked?: { host?: string })
 
 /** Two versions of the game met in a room. Whoever has the old page gets the new one, a host only when no match is on. */
 let renewing: Lobby | undefined;
-async function renew(room: Lobby): Promise<void> {
+async function renew(room: Lobby, build?: string): Promise<void> {
   if (renewing === room) return;
   renewing = room;
+  if (!room.hosting && build) {
+    const back = await roomPage(room.code, build);
+    if (back && room === lobby && !room.hosting && !session) return location.replace(back);
+  }
   const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
   // Right after a release the server may hand out the old page for a little longer.
   for (let n = 0; n < 12 && room === lobby; n++) {
     const script = await otherPage();
     while (script && room === lobby && room.hosting && (session || raising)) await pause(500);
+    if (room !== lobby || (!room.hosting && (session || room.who.length))) break;
     if (script && room === lobby) return goTo(script);
     await pause(5000);
   }
@@ -1285,11 +1298,11 @@ async function invite(code = lobby?.code): Promise<void> {
 let said = 0;
 /** `letters`: what is left to tell a friend. In a match the code stands nowhere else. */
 function inviteSays(sign: Parameters<typeof icon>[0] = 'invite', words = 'Invite', letters = ''): void {
-  for (const small of [$('callin'), $('more')]) {
-    small.innerHTML = letters || icon(sign);
-    small.classList.toggle('round', !letters);
-    small.classList.toggle('done', sign === 'done');
-  }
+  $('callin').innerHTML = letters || icon(sign);
+  $('callin').classList.toggle('round', !letters);
+  $('callin').classList.toggle('done', sign === 'done');
+  $('more').innerHTML = letters || `${icon(sign)}<span>${words}</span>`;
+  $('more').ariaLabel = letters || words;
   $('invite').innerHTML = `${icon(sign)}${words}`;
   $('invite').classList.toggle('done', sign === 'done');
 }

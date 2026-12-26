@@ -24,6 +24,7 @@ class Page {
   reason = '';
   owns: boolean;
   waits = 0;
+  other?: string;
   private count = 0;
   /** Asked for each message on its way in: true, and it is lost. */
   lose: (message: any) => boolean = () => false;
@@ -38,14 +39,14 @@ class Page {
       host: (peer) => { if (!this.loseProof()) on.host(peer); },
       told: (peer, m: any) => { if (!this.lose(m)) on.told(peer, m?.t === 'hello' ? { ...m, build: m.build === this.build ? BUILD : 'another' } : m); },
     });
-    return { ...link, tell: (peer, m: any) => link.tell(peer, m.t === 'hello' ? { ...m, build: this.build } : m) };
+    return { ...link, tell: (peer, m: any) => link.tell(peer, m.t === 'hello' || (m.t === 'old' && m.build) ? { ...m, build: this.build } : m) };
   };
   open(): void {
     this.session = undefined;
     const on: LobbyEvents = {
       members: (list, playing) => { this.names = list.map((m) => m.name); if (!playing && !this.lobby?.hosting) this.session = undefined; },
       start: (s) => { this.session = s; }, closed: (why) => { this.reason = why; this.session = undefined; },
-      keep: (pack) => { this.pack = pack; }, moved: (mine) => { this.owns = mine; }, waiting: () => { this.waits++; }, other() {},
+      keep: (pack) => { this.pack = pack; }, moved: (mine) => { this.owns = mine; }, waiting: () => { this.waits++; }, other: (playing, _, build) => { if (playing) this.other = build; },
     };
     this.lobby = new Lobby('ABCDE', this.owns, { name: this.name, look: 1 }, on, this.line, `key-${this.name}`, this.owns ? this.pack : undefined);
   }
@@ -140,4 +141,33 @@ it('whoever hosted for a moment and gave the room back is not the only one asked
   expect(took).toBeGreaterThanOrEqual(0);
   expect(took).toBeLessThan(10);
   link.close();
+});
+
+it('a release while the maker is away identifies the page needed to get their own seat back', async () => {
+  const net = new FakeNet({ delay: 20 });
+  const maker = new Page(net, 'Maker', true, 'old');
+  const friends = ['One', 'Two', 'Three'].map((name) => new Page(net, name, false, 'old'));
+  const all = [maker, ...friends];
+  await flow(all, 1);
+  maker.lobby!.start(5);
+  await flow(all, 1);
+  const seat = maker.session!.me;
+  const leaving = maker.lobby!.handOver();
+  await flow(friends, 2);
+  expect(await leaving).toBe(true);
+  const heir = friends.find((p) => p.owns)!;
+  for (const p of friends) if (p !== heir) {
+    await p.lobby!.handOver();
+    p.away();
+  }
+  vi.advanceTimersByTime(28000);
+  renew(maker);
+  await flow([heir, maker], 1);
+  expect(maker.session).toBeUndefined();
+  expect(maker.other).toBe('old');
+  maker.away();
+  maker.build = maker.other!;
+  maker.open();
+  await flow([heir, maker], 1);
+  expect(maker.session?.me).toBe(seat);
 });

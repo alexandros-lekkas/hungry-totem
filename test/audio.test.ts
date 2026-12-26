@@ -17,6 +17,23 @@ import score from '../src/audio/score.ts?raw';
 import rules from '../src/sim/game.ts?raw';
 
 describe('sound', () => {
+  it('keeps the replay voice channel open with music and game sounds both at zero', () => {
+    const levels: number[][] = [];
+    const mix = { live: true, beside: {}, levels: (...v: number[]) => levels.push(v) };
+    const sound = Object.assign(Object.create(Sound.prototype), { mix, ctx: {}, wake() {}, rest() {} }) as Sound;
+    sound.levels(0, 0);
+    expect(sound.speakers()).toBeUndefined();
+    sound.replay(true);
+    expect(sound.speakers()?.out).toBe(mix.beside);
+    expect(levels.at(-1)).toEqual([0, 0]);
+    sound.replay(false);
+    expect(sound.speakers()).toBeUndefined();
+    sound.levels(0.5, 0);
+    sound.replay(true);
+    sound.replay(false);
+    expect(levels.at(-1)).toEqual([0.5, 0]);
+  });
+
   it('has a sound for every twist and every word a parrot says', () => {
     for (const n of [...Object.values(TWISTS), ...['down', 'yell', 'hit', 'engine', 'unlock', 'honk', 'snap', 'clang', 'pull', 'boo', 'punch'].map((w) => `parrots-${w}`)]) expect(BANK, n).toHaveProperty([n]);
   });

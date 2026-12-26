@@ -209,6 +209,7 @@ export function likeness(w: World, p: Player, known: ReadonlySet<number> = new S
 export class Gimmick {
   private wet = 0;
   private still = 0;
+  private rush = 0;
   private left = 0;
   private stride = 0;
   private free = 0;
@@ -267,6 +268,10 @@ export class Gimmick {
     this.still = calm && lush(p) && !w.players.some((q) => q !== p && shines(q) && dist(p, q) < FOUND && clearLine(q, p)) ? this.still + dt : 0;
     const was = p.guise;
     p.guise = this.still > SETTLE ? UNSEEN : HIMSELF;
+    // A short rush out of cover, only after he really disappeared. Light can still flush him out.
+    this.rush = Math.max(0, this.rush - dt);
+    if (was === UNSEEN && p.guise === HIMSELF && (p.speed >= 0.6 || p.windup > 0)) this.rush = 1.6;
+    if (this.rush > 0 && p.load && p.load >= 1) p.load *= w.players.length < 6 ? 1.2 : 1.15;
     return was !== p.guise ? 'rustle' : undefined;
   }
 

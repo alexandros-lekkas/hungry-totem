@@ -38,6 +38,20 @@ function rig(key: string) {
 }
 
 describe('hair', () => {
+  it('keeps hair and hats within a few centimetres even when landing and turning', () => {
+    let most = 0;
+    for (const k of LOOKS) {
+      const r = rig(k);
+      for (let f = 0; f < 240; f++) {
+        r.root.position.set(0.3 * Math.sin(f / 9), 0.3 * Math.abs(Math.sin(f / 7)), Math.min(f, 120) * 0.1);
+        r.root.rotation.y = Math.sin(f / 12);
+        r.hair.update(r.root, r.bones, 1 / 60, f / 60, false);
+        for (const v of r.off().slice(0, 5)) most = Math.max(most, v.length());
+      }
+    }
+    expect(most).toBeLessThan(0.055);
+  });
+
   it('has the shape it was sculpted in when nothing moves', async () => {
     for (const k of LOOKS) {
       const { body } = await shapes('moulds', FILES[`../src/people/${k}.bin`]);
@@ -94,14 +108,14 @@ describe('hair', () => {
     const r = rig('hermit');
     r.hair.update(r.root, r.bones, 1 / 60, 0, false);
     for (let f = 0; f < 6; f++) { r.root.position.z += 0.1; r.hair.update(r.root, r.bones, 1 / 60, 0, false); }
-    expect(r.off()[1].z).toBeLessThan(-0.02);
+    expect(r.off()[1].z).toBeLessThan(-0.01);
     for (let f = 0; f < 120; f++) { r.root.position.z += 0.1; r.hair.update(r.root, r.bones, 1 / 60, 0, false); }
     for (let f = 0; f < 6; f++) r.hair.update(r.root, r.bones, 1 / 60, 0, false);
-    expect(r.off()[0].z).toBeGreaterThan(0.02);
+    expect(r.off()[0].z).toBeGreaterThan(0.007);
     r.root.rotation.x = Math.PI;
     for (let f = 0; f < 200; f++) r.hair.update(r.root, r.bones, 1 / 60, 0, false);
     // Towards the top of the head, which is down now.
-    expect(r.off()[1].y).toBeGreaterThan(0.03);
+    expect(r.off()[1].y).toBeGreaterThan(0.009);
   });
 
   it('is the same at 20 and at 144 pictures a second', () => {

@@ -180,6 +180,8 @@ export class Controls {
   private jumped = false;
   private twice = false;
   private tap(key: string): void {
+    // Remote keyboards can send another keydown without marking it as a repeat.
+    if (key === 'KeyF' && this.down.has(key)) return;
     this.taps.add(key);
     // Let go and pressed again since the last read: the game has to see the gap, or a quick double tap is no dive.
     if (key === 'Space' && this.jumped) this.twice = true;

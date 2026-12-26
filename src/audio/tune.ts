@@ -260,7 +260,7 @@ export class Tunesmith {
     for (const [when, note, long, strong = 1] of tune) {
       if (when === at) {
         this.put(out, 'wood', 'wood', gain * strong, note + up);
-        // An octave of thumb piano on top. A phone or a laptop plays little below it, and this is what one hums.
+        // An octave of soft piano on top. A phone or a laptop plays little below it, and this is what one hums.
         this.put(out, 'wood', 'tine', gain * strong * (up < 0 ? 0.36 : 0.5), note + up + 12);
       }
       else if (roll && long >= 3 && at > when && at < when + long) for (const w of [0, 0.5]) this.put(out, 'wood', 'wood', gain * strong * roll * (0.5 - 0.08 * (at - when)), note + up, w * this.long);
@@ -306,7 +306,7 @@ export class Tunesmith {
     // The mist holds the pieces together: the less there is of anything else, the more of it.
     out.fog = part === 'deep' ? 0.6 : part === 'still' ? 2 : part === 'rest' ? 2.3 : part === 'open' ? 1.6 : 1;
     if (part === 'open') {
-      // A thumb piano says it, and out of the dark the stones say it back.
+      // A soft piano says it, and out of the dark the stones say it back.
       if (bar === 0 && this.n === 0) this.put(out, 'drum', 'skin-deep', 0.5);
       if (bar < 2) { this.say(out, 'wood', 'tine', TUNE, at, 0.4); this.say(out, 'wood', 'tine', TUNE, at, 0.5, 12); }
       if (at === 14) this.put(out, 'choir', 'choir-call', 0.6);
@@ -342,7 +342,7 @@ export class Tunesmith {
     const root = TUNE_ROOTS[bar];
     this.sing(out, TUNE, at, part === 'deep' ? 0.85 : 0.74, part === 'deep' ? -12 : 0, part === 'tune' && this.seen < 2 ? 0 : 0.42);
     if (part === 'both') this.say(out, 'wood', 'tine', TUNE, at, 0.24, 24);
-    // Thumbs an octave up, so a small speaker has the tune as well.
+    // The piano an octave up, so a small speaker has the tune as well.
     else this.say(out, 'wood', 'tine', TUNE, at, part === 'deep' ? 0.22 : bar < 4 && part === 'tune' ? 0.24 : 0.36, 12);
     // The stones join in on the words, and on nothing else.
     if ((part === 'both' || part === 'deep') && (at === 0 || at === 28)) this.put(out, 'choir', at ? 'choir-call' : 'choir-feed', part === 'deep' ? 0.5 : 0.42);

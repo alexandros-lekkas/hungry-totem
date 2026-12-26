@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP, type LinkEvents } from '../src/net/link';
 import { Lobby, type LobbyEvents } from '../src/net/lobby';
-import { busy, goTo, lost, otherPage } from '../src/net/newpage';
+import { busy, goTo, lost, otherPage, roomPage } from '../src/net/newpage';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
 
@@ -70,6 +70,20 @@ describe('a friend with another version', () => {
     pass(65);
     expect(seen.reason).toMatch(/host left/);
   });
+  it('when the host presses Leave, a waiting friend gets the room and the others find them', async () => {
+    const net = new FakeNet();
+    const host = new Lobby(CODE, true, { name: 'Host', look: 0 }, { members() {}, start() {}, closed() {} }, net.join('Host'), 'key-Host');
+    const { lobby } = friend(net);
+    pass(1);
+    const left = host.handOver();
+    pass(1);
+    expect(await left).toBe(true);
+    expect(lobby.hosting).toBe(true);
+    expect(lobby.who.map((m) => m.name)).toEqual(['Fred']);
+    const next = new Lobby(CODE, false, { name: 'Next', look: 1 }, { members() {}, start() {}, closed() {} }, net.join('Next'), 'key-Next');
+    pass(1);
+    expect(next.who.map((m) => m.name)).toEqual(['Fred', 'Next']);
+  });
   it('only listening from the menu, stops', () => {
     const net = new FakeNet();
     const old = elder(net);
@@ -114,6 +128,20 @@ describe('the new page', () => {
     there = false;
     expect(await otherPage('index-Aa1.js')).toBeUndefined();
   });
+  it('returns only to the saved build this tab played in that room, once', async () => {
+    const build = 'index-before.js';
+    sessionStorage.setItem('match page', JSON.stringify([CODE, build]));
+    const put = vi.fn();
+    const cache = { put, match: async (path: string) => path === '/' ? new Response(`<script src="/assets/${build}"></script>`) : path === '/assets/' + build };
+    vi.stubGlobal('caches', { keys: async () => ['hungry-totem-1'], open: async () => cache });
+    vi.stubGlobal('navigator', { serviceWorker: { controller: {} } });
+    vi.stubGlobal('location', { href: 'https://example.test/#ABCDE' });
+    expect(await roomPage('OTHER', build)).toBeUndefined();
+    expect(await roomPage(CODE, 'index-fake.js')).toBeUndefined();
+    expect(await roomPage(CODE, build)).toMatch(/^https:\/\/example.test\/\?resume=[\w-]+#ABCDE$/);
+    expect(await roomPage(CODE, build)).toBeUndefined();
+    expect(put).toHaveBeenCalledTimes(1);
+  });
   it('is fetched once, never round and round', async () => {
     goTo((await otherPage('index-Aa1.js'))!);
     expect(reloads).toBe(1);
@@ -133,5 +161,54 @@ describe('the new page', () => {
   it('is not found without a line, and that is all', async () => {
     vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
     expect(await otherPage('index-Aa1.js')).toBeUndefined();
+  });
+});
+
+describe('the maker waiting for the new host', () => {
+  beforeEach(() => {
+    sameLuck();
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'Date'] });
+    vi.stubGlobal('sessionStorage', { getItem: (name: string) => name === 'room' ? JSON.stringify({ code: CODE }) : null });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  const wait = (ms: number) => vi.advanceTimersByTime(ms);
+  const open = (net: FakeNet, name: string) => new Lobby(CODE, false, { name, look: 1 }, {
+    members() {}, start() {}, closed() {}, other() {},
+  }, net.join(name), 'key-' + name);
+  it('reopens the code after the other version disappears, including on a fresh search', () => {
+    const net = new FakeNet();
+    const old = net.join('Old')(CODE, true, { ...nobody, told: (who) => old.tell(who, { t: 'old', playing: true }) });
+    const maker = open(net, 'Maker');
+    wait(20000);
+    expect(maker.hosting).toBe(false);
+    old.close();
+    wait(17000);
+    expect(maker.hosting).toBe(true);
+    maker.close();
+    const fresh = open(net, 'Fresh');
+    wait(17000);
+    expect(fresh.hosting).toBe(true);
+  });
+  it('finds a host who reloads, or reopens the same room if nobody returns', () => {
+    const net = new FakeNet();
+    const old = net.join('Old')(CODE, true, { ...nobody, told: (who, m: any) => {
+      if (m.t === 'hello') old.tell(who, { t: 'old', playing: true });
+    } });
+    const maker = open(net, 'Maker');
+    wait(1000);
+    old.close();
+    wait(9000);
+    expect(maker.hosting).toBe(false);
+    const back = new Lobby(CODE, true, { name: 'Back', look: 1 }, { members() {}, start() {}, closed() {} }, net.join('Back'), 'key-Back');
+    wait(20000);
+    expect(maker.hosting).toBe(false);
+    expect(maker.who).toHaveLength(2);
+    back.close('', true);
+    wait(20000);
+    expect(maker.hosting).toBe(true);
+    expect(maker.who.map((m) => m.name)).toEqual(['Maker']);
+    const next = open(net, 'Next');
+    wait(500);
+    expect(next.who.map((m) => m.name)).toEqual(['Maker', 'Next']);
   });
 });

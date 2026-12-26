@@ -158,3 +158,21 @@ it.each([13])('and there is one host in the end when the chosen one takes it onl
   await flow(g, 24);
   one(g);
 });
+
+it('a host who presses Leave can type the code half a minute later and get the same body', async () => {
+  const { host, g } = match(3);
+  const seat = host.session!.me;
+  const gone = host.lobby.handOver();
+  await flow(g, 2);
+  expect(await gone).toBe(true);
+  const heir = g.find((b) => b.lobby.hosting)!;
+  for (const b of g) if (b !== heir) {
+    await b.lobby.handOver();
+    b.lobby.close('', true);
+  }
+  run([heir], 28);
+  host.open(false);
+  run([heir, host], 1);
+  expect(host.session?.me).toBe(seat);
+  expect(heir.host.game.world.players[seat].bot).toBe(false);
+});

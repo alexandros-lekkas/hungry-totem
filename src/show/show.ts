@@ -599,7 +599,7 @@ export class ShowTime {
     if (world.players[me]?.role === 'survivor' && world.players[me].status === 'escaped' &&
         world.players.filter((p) => p.status === 'escaped').length === 1) title.textContent = 'Only you got away';
     const sheet = this.sheet = drawNumbers(world.show, world, me);
-    const scores = this.scores = Object.assign(document.createElement('button'), { id: 'scores', className: 'btn quiet', textContent: 'Stats' });
+    const scores = this.scores = Object.assign(document.createElement('button'), { id: 'scores', className: 'btn', textContent: 'Stats' });
     scores.setAttribute('aria-controls', sheet.id);
     scores.ariaExpanded = 'false';
     scores.onclick = () => {

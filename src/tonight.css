@@ -54,28 +54,21 @@
 .fingers .mapped #seats svg { width: 11px; height: 18px; }
 .mapped #air:not(:empty) { display: flex; align-items: center; gap: 9px; width: max-content; margin: 0 0 4px -12px; padding: 9px 20px 10px 12px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 17px 22px; }
 .mapped.chased #air { visibility: hidden; }
-#air > i { flex: none; width: 46px; height: 46px; }
-#air > i svg, #air .radio svg { display: block; width: 100%; height: 100%; }
-#air > div { display: flex; gap: 5px; }
-#air .slot { width: 42px; height: 42px; }
-#air .slot > img { padding: 2px; }
-#air .slot > b { width: 20px; height: 20px; padding: 3px; }
-#air .any { scale: 0.76; border: 3px dashed var(--ui-paper); border-radius: 50%; box-sizing: border-box; }
-#air .radio.off > svg { opacity: 0.45; filter: grayscale(1); }
-#air > b { display: flex; gap: 3px; padding-left: 10px; border-left: 2px solid #f5ead055; }
-#air > b svg { display: block; width: 15px; height: 24px; }
+/* The same strip hangs over the radio, on the map and in the corner. */
+#hud .route { --size: 40px; display: flex; align-items: center; gap: 4px; color: var(--ui-paper); filter: drop-shadow(0 2px 3px #000b); }
+#hud .route i, #hud .route small { display: block; width: var(--size); height: var(--size); }
+#hud .route small { width: calc(var(--size) * .55); }
+#hud .route b { width: calc(var(--size) * .65); aspect-ratio: 1; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--ui-paper); background: #24151699; }
+#hud .route b:not(:empty) { border: 2px solid var(--ui-edge); padding: 3px; background: var(--ui-moss); color: var(--ui-ink); }
+#hud .route svg { display: block; width: 100%; height: 100%; }
+#hud .route strong { display: flex; gap: 2px; }
+#hud .route strong svg { width: calc(var(--size) * .36); height: calc(var(--size) * .6); }
+.fingers #hud .route, #hud #signs .route { --size: 30px; gap: 3px; }
 .fingers .mapped #air:not(:empty) { gap: 6px; margin-left: -6px; padding: 6px 12px 7px 8px; }
-.fingers #air > i { width: 34px; height: 34px; }
-.fingers #air .slot { width: 32px; height: 32px; }
-.fingers #air > b { padding-left: 7px; gap: 2px; }
-.fingers #air > b svg { width: 11px; height: 18px; }
-
 /* Outside the map both ways out stand together, for as long as the parts do: no board, only the signs. */
 #hud:not(.mapped, [data-night], [data-role=killer]) #air:not(:empty) { display: flex; align-items: center; gap: 8px; transition: opacity 0.6s; }
-#hud:not(.mapped) #air > i, #hud:not(.mapped) #air > div { filter: drop-shadow(0 2px 4px #0009); }
 #hud:not(.mapped, [data-night], [data-role=killer]):has(#air:not(:empty)) #ways:has(.slot) { display: flex; align-items: center; gap: 8px; }
 #hud:not(.mapped, [data-night], [data-role=killer]):has(#air:not(:empty)) #ways:has(.slot) > i { display: block; flex: none; width: 46px; height: 46px; transition: opacity 0.6s; }
-#hud:not(.mapped) #air:not(:empty) > i { width: 46px; height: 46px; }
 #hud:not(.mapped) #air.quiet { opacity: 0; }
 .chased #air { visibility: hidden; }
 /* An upright phone has one place for this and for friends and hearts: these go first. */

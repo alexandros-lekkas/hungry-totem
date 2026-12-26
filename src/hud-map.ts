@@ -203,7 +203,7 @@ export const placeIcon = (p: Place) => mapSign(p === DOCK ? 'boat' : p.name);
 /** Room taken on the sheet: a middle and half its width and height. */
 interface Box { x: number; y: number; w: number; h: number }
 const clash = (a: Box, b: Box) => Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h;
-interface Sign { id: string; name: string; x: number; y: number; size: number; must?: boolean }
+interface Sign { id: string; name: string; x: number; y: number; size: number; must: boolean; far: boolean }
 const STEPS = [[0, 0], ...[0.4, 0.75, 1.1, 1.5, 2].flatMap((r) => Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]))];
 
 /** Where each sign was drawn, so it glides when it has to make room and fades when there is none. */
@@ -221,6 +221,23 @@ let still: { key: string; island: HTMLCanvasElement; canvas: HTMLCanvasElement; 
 /** The locked house, from the totem's first line on, the same for everybody: it asks nobody who they are. */
 export const lockSigns = (world: Pick<World, 'phase' | 'vaults'>): { at: Vec2; name: string; must: boolean }[] =>
   world.phase === 'reveal' ? [] : (world.vaults ?? []).flatMap((v, i) => (LOCKS[i] ? [{ at: LOCKS[i], name: shut(v) ? 'riddle' : 'solved riddle', must: shut(v) }] : []));
+
+/** A sign moved to clear a name still points to the exact spot. */
+function leader(c: CanvasRenderingContext2D, x: number, y: number, spot: { x: number; y: number }): void {
+  if (Math.hypot(x - spot.x, y - spot.y) < 0.5) return;
+  for (const [w, color] of [[5.5, INK], [2.5, '#ffc04a']] as const) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(spot.x, spot.y);
+    c.lineWidth = w;
+    c.lineCap = 'round';
+    c.strokeStyle = c.fillStyle = color;
+    c.stroke();
+    c.beginPath();
+    c.arc(spot.x, spot.y, w * 0.6 + 2, 0, 7);
+    c.fill();
+  }
+}
 
 const EXITS: ReadonlySet<string> = new Set(['radio', 'balloon', 'rowboat']);
 const WAY = '#fff3c4';
@@ -261,6 +278,7 @@ export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
   pings: { x: number; z: number; why: string; until?: number }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [], covert: ReadonlySet<number> = NOBODY,
   prizes: readonly { place: string; kind: string; gone: boolean; maybe: boolean }[] = [],
+  yaw = me.aim,
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
@@ -282,7 +300,7 @@ export function drawMap(
   const small = size < 150 && !big;
   const scale = half / (big ? sheet() : NEAR);
   const [cx, cz] = big ? [0, 0] : [me.x, me.z];
-  const turn = big ? 0 : me.aim + Math.PI;
+  const turn = big ? 0 : yaw + Math.PI;
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   /** On the map, and pulled in to the rim when it lies outside. */
   const at = (o: Vec2, rim: number): { x: number; y: number; far: boolean } => {
@@ -314,7 +332,7 @@ export function drawMap(
     if (image) c.drawImage(image, x - s / 2, y - s / 2, s, s);
     return !!image;
   };
-  const inside = (b: Box) => (big ? Math.max(Math.abs(b.x - half), Math.abs(b.y - half)) < half * 0.93 - b.w : Math.hypot(b.x - half, b.y - half) < half * 0.95 - b.w);
+  const inside = (b: Box) => Math.max(Math.abs(b.x - half), Math.abs(b.y - half)) < half * 0.93 - b.w;
 
   const taken: Box[] = [];
   const spots = new Map<string, Box>();
@@ -336,7 +354,7 @@ export function drawMap(
       for (const p of [DOCK, ...PLACES.filter((q) => q !== DOCK)]) {
         // The way out is bigger than any place.
         const art = p === DOCK ? exit : usual;
-        const own = at(p === DOCK ? BOAT : p, art * 0.6);
+        const own = at(p === DOCK ? BOAT : p, 0);
         const wide = s.measureText(p.name).width / 2 + 3;
         let best: { sign: Box; name: Box } | undefined;
         for (const [dx, dy] of STEPS) {
@@ -349,6 +367,7 @@ export function drawMap(
         if (!best) continue;
         taken.push(best.sign, best.name);
         spots.set(p.name, best.sign);
+        leader(s, best.sign.x, best.sign.y, own);
         whole = stamp(s, p === DOCK ? 'boat' : p.name, best.sign.x, best.sign.y, art) && whole;
         s.lineWidth = 4;
         s.strokeStyle = '#e3cfa2e6';
@@ -356,7 +375,8 @@ export function drawMap(
         s.strokeText(p.name, best.name.x, best.name.y + text * 0.34);
         s.fillText(p.name, best.name.x, best.name.y + text * 0.34);
       }
-      still = whole ? { key, island, canvas: sheetOf, taken, spots } : undefined;
+      // A copy: the pins laid down below belong to this picture alone.
+      still = whole ? { key, island, canvas: sheetOf, taken: [...taken], spots } : undefined;
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, full, full);
       c.drawImage(sheetOf, 0, 0);
@@ -386,19 +406,9 @@ export function drawMap(
   const signs: Sign[] = [];
   const goal = big ? Math.round(art * 0.9) : small ? 22 : 28;
   const spot = (id: string, name: string, o: Vec2, s: number, must = false) => {
-    const { x, y, far } = at(o, s * 0.5 + (small ? 3 : 6));
+    const { x, y, far } = at(o, 0);
     if (far && !must) return;
-    const sign = { id, name, x, y, size: s, must };
-    // Ease a nearby landmark out along its bearing just enough to clear the arrow.
-    if (!big && (o === told || !must)) {
-      const d = Math.hypot(x - half, y - half);
-      const gap = s * 0.56 + body.w + 1;
-      if (d > 0 && d < gap) {
-        sign.x = half + (x - half) * gap / d;
-        sign.y = half + (y - half) * gap / d;
-      }
-    }
-    signs.push(sign);
+    signs.push({ id, name, x, y, size: s, must, far });
   };
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
   // Somebody who calls for help is where the sign is: it does not step aside.
@@ -470,7 +480,7 @@ export function drawMap(
   const long = big ? 46 : small ? 30 : 46;
   c.save();
   c.translate(mine.x, mine.y);
-  c.rotate(big ? Math.PI - me.aim : 0);
+  c.rotate(big ? Math.PI - yaw : 0);
   const cone = c.createRadialGradient(0, 0, 3, 0, 0, long);
   cone.addColorStop(0, '#fff8e0f2');
   cone.addColorStop(1, '#fff6dc00');
@@ -481,28 +491,53 @@ export function drawMap(
   c.fill();
   c.restore();
 
+  // On the compass draw the most important last. No collision may change a bearing or distance.
+  if (!big) signs.reverse();
   taken.push(body);
   turnNo++;
   for (const sign of signs) {
+    if (!big) {
+      const { x, y, far, size } = sign;
+      const toldHere = told && (sign.id === told.name || (told === DOCK && sign.id === 'boat'));
+      // A smaller badge behind an outward arrowhead, never a normal pin on the coast.
+      const wide = far ? Math.round(size * 0.68) : size;
+      const inset = far ? (wide / 2 + 9) / half : 0;
+      const u = x - (x - half) * inset, v = y - (y - half) * inset;
+      if (far) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(Math.atan2(y - half, x - half));
+        c.beginPath();
+        c.moveTo(-1.5, 0);
+        c.lineTo(-11, -7);
+        c.lineTo(-9, 0);
+        c.lineTo(-11, 7);
+        c.closePath();
+        c.lineJoin = 'round';
+        c.lineWidth = 3;
+        c.strokeStyle = INK;
+        c.stroke();
+        c.fillStyle = '#ffc04a';
+        c.fill();
+        c.restore();
+      }
+      if (toldHere || sign.name === 'fallen' || sign.id === 'him' || sign.id === 'sky') halo(u, v, wide * (toldHere ? 0.7 : 0.55), RED);
+      stamp(c, sign.name, u, v, wide);
+      continue;
+    }
     if (sign.id === 'him' || sign.id === 'sky') halo(sign.x, sign.y, sign.size * 0.6, RED);
     const was = drawn.get(sign.id);
     const fresh = !was || was.seen < turnNo - 3;
     const now = fresh ? { step: 0, dx: 0, dy: 0, alpha: 1, seen: turnNo } : was;
     // A little air all round, and the ring round a fallen friend counts as well.
-    const room = sign.name === 'fallen' ? 0.74 : sign.must || !big ? 0.56 : 0.64;
-    // On the round map, room and offsets turn with the paper. Looking around
-    // cannot change which signs fit or send one to the other side of a road.
-    const shifted = (u: number, v: number) => ({ x: sign.x + u * cos - v * sin, y: sign.y + u * sin + v * cos });
-    const box = (step: number): Box => ({ ...shifted(STEPS[step][0] * sign.size, STEPS[step][1] * sign.size), w: sign.size * room, h: sign.size * room });
+    const room = sign.name === 'fallen' ? 0.74 : sign.must ? 0.56 : 0.64;
+    const box = (step: number): Box => ({ x: sign.x + STEPS[step][0] * sign.size, y: sign.y + STEPS[step][1] * sign.size, w: sign.size * room, h: sign.size * room });
     const free = (step: number) => {
       const b = box(step);
-      return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => big ? clash(o, b) : (o.x - b.x) ** 2 + (o.y - b.y) ** 2 < (o.w + b.w) ** 2);
+      return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => clash(o, b));
     };
     let step = 0;
-    if (sign.name !== 'fallen' && !free(0)) {
-      // A minor landmark can fade behind a goal. Never send it to a different road.
-      step = !big && !sign.must ? -1 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
-    }
+    if (sign.name !== 'fallen' && !free(0)) step = now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
     if (step < 0 && sign.must) step = now.step;
     if (step >= 0) {
       now.step = step;
@@ -515,25 +550,10 @@ export function drawMap(
     now.seen = turnNo;
     drawn.set(sign.id, now);
     if (!now.alpha) continue;
-    const { x, y } = shifted(now.dx, now.dy);
+    const x = sign.x + now.dx, y = sign.y + now.dy;
+    leader(c, x, y, sign);
     if (sign.name === 'fallen') halo(x, y, sign.size * 0.48, RED);
-    if (told && (sign.id === told.name || (told === DOCK && sign.id === 'boat'))) halo(x, y, sign.size * 0.7, RED);
-    if (big && EXITS.has(sign.id)) {
-      // Moved aside for a name: a line back to the very spot.
-      if (Math.hypot(x - sign.x, y - sign.y) > sign.size * 0.45) for (const [w, color] of [[5.5, INK], [2.5, '#ffc04a']] as const) {
-        c.beginPath();
-        c.moveTo(x, y);
-        c.lineTo(sign.x, sign.y);
-        c.lineWidth = w;
-        c.lineCap = 'round';
-        c.strokeStyle = c.fillStyle = color;
-        c.stroke();
-        c.beginPath();
-        c.arc(sign.x, sign.y, w * 0.6 + 2, 0, 7);
-        c.fill();
-      }
-      halo(x, y, sign.size * 0.6, WAY);
-    }
+    if (EXITS.has(sign.id)) halo(x, y, sign.size * 0.6, WAY);
     c.globalAlpha = now.alpha;
     stamp(c, sign.name, x, y, sign.size);
     c.globalAlpha = 1;
@@ -541,7 +561,7 @@ export function drawMap(
 
   c.save();
   c.translate(mine.x, mine.y);
-  c.rotate(big ? Math.PI - me.aim : 0);
+  c.rotate(big ? Math.PI - yaw : 0);
   c.scale(k, k);
   c.beginPath();
   c.moveTo(0, -14);
@@ -567,7 +587,7 @@ export function drawMap(
     const holds = part && isPart(part);
     const s = ghost ? (big ? 20 : small ? 15 : 18) : holds ? goal : big ? (size < 500 ? 15 : 19) : small ? 14 : 18;
     // The boat lies near the edge of the sheet, so on the big map only the rim itself counts as outside.
-    const { x, y, far } = at(q, big ? 8 : s * 0.5 + (small ? 3 : 6));
+    const { x, y, far } = at(q, big ? 8 : 0);
     // Too far away it goes out at the rim, quickly.
     const alpha = clamp((strength.get(q.id) ?? (far ? 0 : 1)) + (far ? -0.34 : 0.2), 0, 1);
     strength.set(q.id, alpha);

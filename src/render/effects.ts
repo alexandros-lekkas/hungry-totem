@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { berthOf } from './berth';
 import type { Knock } from './rocking';
 import { rowedOff } from '../sim/twists';
-import { GONE, IN_BOAT, ON_GROUND, REACH, TRICKS, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
+import { GONE, IN_BOAT, ON_GROUND, REACH, calledOff, didWin, isPart, trickWait, type GameEvent, type Player, type World } from '../sim/game';
 import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, floorHeight, landHeight, overhead, pavedAt } from '../sim/island';
 import { HIMSELF, masked } from '../sim/gimmick';
 import { perchOf, seatOf, trunkOf } from '../sim/trees';
@@ -444,7 +444,7 @@ export class Effects {
     else if (e.name === 'hide' || e.name === 'rustle') {
       this.rustle(e.x, e.z);
       // The same sound goes with a trick: only a hand in a bush or a chest is this.
-      const he = e.name === 'hide' && who?.role === 'killer' && who.trick < TRICKS[world.killerLook] - 0.2 ? this.stage.people[who.id] : undefined;
+      const he = e.name === 'hide' && who?.role === 'killer' && who.trick < trickWait(world) - 0.2 ? this.stage.people[who.id] : undefined;
       if (he?.first) he.rake?.();
     }
     else if (e.name === 'cough') this.crown(STEAM, 2, e.x, y + 0.9, e.z, 0.5, 0.3, 0.7, -1e3, 0.3);

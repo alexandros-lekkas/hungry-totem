@@ -6,7 +6,7 @@ class Thing {
   hidden = false; textContent = ''; innerHTML = ''; className = ''; type = ''; ariaLabel = ''; tabIndex = 0; dataset: Record<string, string> = {}; children: Thing[] = []; firstChild = { textContent: '' };
   offsetWidth = 80; offsetHeight = 40; onclick?: () => void; heard: Record<string, ((e: any) => void)[]> = {};
   style = { setProperty() {} }; classList = { toggle() {}, add() {}, remove() {}, contains: () => false };
-  append(...all: Thing[]) { this.children.push(...all); } prepend(...all: Thing[]) { this.children.unshift(...all); } appendChild(one: Thing) { this.append(one); return one; }
+  append(...all: Thing[]) { this.children.push(...all); } prepend(...all: Thing[]) { this.children.unshift(...all); } beside: Thing[] = []; before(...all: Thing[]) { this.beside.push(...all); } appendChild(one: Thing) { this.append(one); return one; }
   querySelector() { return this; } querySelectorAll() { return this.children; } remove() {} setAttribute() {}
   contains(one: unknown) { return this.children.includes(one as Thing); } focus() { page.activeElement = this; }
   addEventListener(kind: string, f: (e: any) => void) { (this.heard[kind] ??= []).push(f); }
@@ -44,7 +44,7 @@ const wheel = async () => {
   const said: number[] = [];
   const stage = { covers: true, showing: 'lobby', spots: () => [{ x: 400, y: 200, feet: 500, id: 0 }] };
   new Emoting({ touch: false, active: false } as never, new Thing() as never, stage as never, () => ({ lobby: { me: 0, emote: (n: number) => said.push(n) }, playing: false, look: 0 }) as never);
-  return { said, room: at('#lobby .row').children[0], end: at('#end .panel').children[0], box: at('emotes') };
+  return { said, room: at('#lobby .row').children[0], end: at('home2').beside[0], box: at('emotes') };
 };
 
 it('the button on the last picture opens the wheel, and what is chosen reaches the others', async () => {

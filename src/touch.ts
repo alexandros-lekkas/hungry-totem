@@ -6,7 +6,7 @@ import { hide, mark, stayed } from './still';
 import './touch.css';
 import { act, pictured } from './acts';
 import { icon as portrait } from './hud-icons';
-import { TRICKS, atHelm, type Player, type World } from './sim/game';
+import { atHelm, trickWait, type Player, type World } from './sim/game';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, POSED, THINGS, masked, posing, watched } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
@@ -15,7 +15,8 @@ import { carryOffer, lessonOf, ownOffer, victim, wordOf } from './sim/offer';
 import { frightens, inFront } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
-import { pocketOf } from './sim/gadgets';
+import { pocketHint } from './hud-ways';
+import { pocketOf, type GadgetKind } from './sim/gadgets';
 import { useOf } from './sim/uses';
 import { CONFESS_TIME, listener } from './sim/weight';
 import { SIGN_NAMES, icon as sign, type IconName } from './ui';
@@ -95,6 +96,8 @@ export class Touch {
   private trick: HTMLButtonElement;
   private lamp: HTMLButtonElement;
   private pocket: HTMLButtonElement;
+  private gadget = -1;
+  private pickedUntil = 0;
   private pause: HTMLButtonElement;
   /** A finger that shows how, one for each half of the screen. */
   private how = (['move', 'look'] as const).map((what) => Object.assign(document.createElement('div'), { className: `how ${what}`, hidden: true, innerHTML: `${sign('finger')}<b>${what === 'move' ? 'Walk' : 'Look'}</b>` }));
@@ -495,16 +498,18 @@ export class Touch {
     this.trick.classList.toggle('worn', worn);
     this.trick.classList.toggle('slips', worn && p.trick < FACE_WAIT - FACE_SLIPS);
     if (carry && spare === this.trick) this.full(this.trick, 1);
-    else if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
+    else if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / trickWait(world, trick), 0, 1));
     const toy = pocketOf(world, p);
     const use = toy && useOf(toy.kind);
-    this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind === 'walkie' && this.onAir ? 'walkie on' : toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: use.deed } : undefined);
+    this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind === 'walkie' && this.onAir ? 'walkie on' : toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: pocketHint[toy.kind as GadgetKind] } : undefined);
     // Fallen or hidden with the finger on it: the button is gone, so nothing may go on, least of all a microphone.
     if (!this.deeds.get(this.pocket) && this.pressed.delete(this.pocket)) {
       this.pocket.classList.remove('down');
       this.hands.lift('KeyR');
     }
-    this.word(this.pocket, this.deeds.get(this.pocket));
+    if (toy && this.gadget !== p.gadget) this.pickedUntil = world.time + 4;
+    this.gadget = p.gadget;
+    this.word(this.pocket, this.deeds.get(this.pocket), world.time < this.pickedUntil);
     this.pocket.classList.toggle('on', toy?.kind === 'walkie' ? this.onAir : p.using > 0);
     hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);
@@ -530,10 +535,10 @@ export class Touch {
   }
 
   /** On the button itself, until it has been pressed twice. */
-  private word(b: HTMLElement, { lesson, word = '' }: Pick<Deed, 'lesson' | 'word'> = {}): void {
+  private word(b: HTMLElement, { lesson, word = '' }: Pick<Deed, 'lesson' | 'word'> = {}, picked = false): void {
     if (b === this.jump && !lesson) { lesson = 'jump'; word = 'Jump'; }
     if (this.rescue && b !== this.act && lesson !== 'carry') word = '';
-    const text = lesson && !knows(lesson) && !knows(`thumb ${lesson}`) ? word : '';
+    const text = lesson && (picked || (!knows(lesson) && !knows(`thumb ${lesson}`))) ? word : '';
     if (b.dataset.lesson !== lesson) b.dataset.lesson = lesson ?? '';
     if ((b.dataset.word ?? '') === text) return;
     b.dataset.word = text;

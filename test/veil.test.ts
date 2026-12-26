@@ -73,6 +73,14 @@ it('lays a plant with long leaves down as you come near, a little in every pictu
   buildIsland(7, sizeFor(5));
   const land = new Land();
   for (const _ of land.raise());
+  // Only the nearby tree meshes have a window through bark and leaves.
+  const windowed = (name: string) => {
+    const mesh = land.root.getObjectByName(name) as THREE.InstancedMesh;
+    return Object.hasOwn((mesh.material as THREE.MeshStandardMaterial).defines ?? {}, 'TREE');
+  };
+  expect(windowed('jungle')).toBe(true);
+  expect(windowed('jungle far1')).toBe(false);
+  expect(windowed('bush')).toBe(false);
   const crowd = (land as unknown as { crowds: { kind: string; list: { x: number; z: number; scale: number }[]; meshes: THREE.InstancedMesh[] }[] }).crowds.find((c) => c.kind === 'thick')!;
   const one = crowd.list[0];
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
