@@ -78,7 +78,7 @@ it('nor one who is caught before they have come to rest', () => {
   for (const part of ['hips', 'head', 'left foot', 'right foot'] as const) expect(jump(at(part), 1, 1.8), part).toBeLessThan(0.2);
 });
 
-it.each(['fisherman', 'clown', 'hermit'])('the %s who was shot steps up from his knee, and his hand is still', (look) => {
+it.each(['fisherman', 'clown', 'hermit', 'junkman'])('the %s who was shot steps up from his knee, and his hand is still', (look) => {
   const at = watch(0, 5, look, (_rules, players, now) => { if (now(1)) players[0].stun = 3.5; return {}; });
   for (const part of ['left foot', 'right foot'] as const) expect(jump(at(part), 4, 4.6), part).toBeLessThan(0.08);
   for (const part of ['right hand', 'right elbow'] as const) expect(shivers(at(part), 1.5, 4.6), part).toBeLessThan(6);

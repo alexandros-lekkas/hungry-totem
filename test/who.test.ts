@@ -27,7 +27,7 @@ describe('the card', () => {
 
   it('never tells a survivor or the traitor which killer it is, and is as long for both', () => {
     for (const who of ['survivor', 'traitor'] as const) {
-      expect(new Set(['fisherman', 'clown', 'hermit'].map((look) => whoIs(who, look)))).toEqual(new Set([who]));
+      expect(new Set(['fisherman', 'clown', 'hermit', 'junkman'].map((look) => whoIs(who, look)))).toEqual(new Set([who]));
       expect(`${CARD[who]} ${canRow(who, false)}`).not.toMatch(/clown|fisherman|hermit/i);
     }
     expect(CAN.survivor.length).toBe(CAN.traitor.length);

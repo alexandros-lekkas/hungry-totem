@@ -57,7 +57,7 @@ describe('off a wall', () => {
 });
 
 describe('hanging', () => {
-  it.each(['0', 'fisherman', 'clown', 'hermit'])('%s has no shoe in the wall', (who) => {
+  it.each(['0', 'fisherman', 'clown', 'hermit', 'junkman'])('%s has no shoe in the wall', (who) => {
     const killer = who.length > 1;
     const wall = -0.5 + (killer ? 0.52 : 0.35);
     on(who, { pose: Pose.hang, vx: 0, vy: 0, vz: 0, ledge: killer ? 1.93 : 1.53 }, 20, (n, feet) => {

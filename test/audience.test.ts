@@ -45,7 +45,7 @@ const fits = (text: string, role: Role) => {
 };
 
 const NIGHTS = [['plain', 1, undefined], ['boar', 1, 'beast'], ['crate', 1, 'drop'], ['parrots', 1, 'parrots'], ['drums', withLock(1), undefined], ['slides', withLock(1, 'slides'), undefined], ['mill', withLock(1, 'plates'), undefined], ['bells', withLock(1, 'bells'), undefined], ['heads', withLock(1, 'heads'), undefined]] as const;
-const LOOKS: KillerLook[] = ['fisherman', 'clown', 'hermit'];
+const LOOKS: KillerLook[] = ['fisherman', 'clown', 'hermit', 'junkman'];
 
 /** A whole evening for the story alone: nobody plays, things just happen to people. `holder` has the totem all the time. */
 function evening(night: (typeof NIGHTS)[number], look: KillerLook, holder: number, seed: number, traitor = 1, seconds = 620): { role: Role; text: string }[] {

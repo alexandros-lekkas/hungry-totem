@@ -49,7 +49,7 @@ describe('playing the killer', () => {
   });
 
   it('cannot harm even somebody beside him until he is awake, and can at once after', () => {
-    for (const look of ['fisherman', 'clown', 'hermit'] as const) {
+    for (const look of ['fisherman', 'clown', 'hermit', 'junkman'] as const) {
       const g = started(2);
       const w = g.world;
       const [k, q] = w.players;

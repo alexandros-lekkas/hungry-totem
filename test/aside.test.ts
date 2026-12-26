@@ -72,7 +72,7 @@ function runs(look: KillerLook, at: Vec2, speed: number, seconds: number, before
 it('leaves it to the birds to tell where he is, and they tell where he ran', () => {
   expect([80, 5].flatMap((belly) => heard(belly)).filter((t) => t.about === 'hunter' && t.place)).toEqual([]);
   const at = meadow();
-  for (const look of ['fisherman', 'clown', 'hermit'] as const) {
+  for (const look of ['fisherman', 'clown', 'hermit', 'junkman'] as const) {
     const { up } = runs(look, at, 6.6, 6);
     expect(up.length, look).toBe(1);
     expect(dist(up[0], at), look).toBeLessThan(10);

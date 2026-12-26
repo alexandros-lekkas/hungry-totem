@@ -22,7 +22,7 @@ const { readFileSync } = await import(/* @vite-ignore */ node) as { readFileSync
 it('all eight have a manner of their own, and killers none', () => {
   const all = Array.from({ length: 8 }, (_, i) => JSON.stringify(mannerOf(String(i))));
   expect(new Set(all).size).toBe(8);
-  for (const key of ['fisherman', 'clown', 'hermit']) expect(mannerOf(key)).toMatchObject({ free: '', legs: '', big: 1, quick: 1, counts: 1 });
+  for (const key of ['fisherman', 'clown', 'hermit', 'junkman']) expect(mannerOf(key)).toMatchObject({ free: '', legs: '', big: 1, quick: 1, counts: 1 });
 });
 
 it('the mouth opens where the voice belongs, and shuts again', () => {
@@ -39,7 +39,7 @@ it('the mouth opens where the voice belongs, and shuts again', () => {
     for (const [from, to] of all) expect(Math.max(...open.slice(Math.round(from * 60), Math.round(to * 60) + 2)), `${key} ${emote}`).toBeGreaterThan(0.05);
     expect(Math.abs(open.at(-1)!), `${key} ${emote}`).toBeLessThan(0.02);
   }
-  for (const killer of ['fisherman', 'clown', 'hermit']) expect(words(killer, 1)).toEqual([]);
+  for (const killer of ['fisherman', 'clown', 'hermit', 'junkman']) expect(words(killer, 1)).toEqual([]);
 });
 
 it('everybody calls as often as they swing the arm, whichever way they say it', async () => {

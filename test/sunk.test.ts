@@ -18,7 +18,7 @@ const stander = (killer: boolean) => ({
   pose: 0, poseTime: 0, limp: 0, q: [0, 0, 0, 1], heldBy: -1, hiding: -1, carry: -1, grip: -1, stun: 0, windup: 0, swings: 0, hold: 0, face: 0, lantern: false,
 }) as unknown as Player;
 
-it.each(['fisherman', 'clown', 'hermit'])('draws the %s after the sky when he is far off, and lets only him go', (who) => {
+it.each(['fisherman', 'clown', 'hermit', 'junkman'])('draws the %s after the sky when he is far off, and lets only him go', (who) => {
   const p = stander(true), person = new Person(makeBody(lookKey(p, who as 'clown')), true);
   person.view = new THREE.PerspectiveCamera();
   person.view.position.set(0, 1.5, 30);

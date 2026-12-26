@@ -28,7 +28,7 @@ function gap(tris: ArrayLike<number>, p: THREE.Vector3): number {
   return best;
 }
 
-it.each(['fisherman', 'clown', 'hermit', '0'])('%s holds on to a boulder', (who) => {
+it.each(['fisherman', 'clown', 'hermit', 'junkman', '0'])('%s holds on to a boulder', (who) => {
   drawnBy(() => shape);
   const game = started(3, 3), { world } = game;
   const killer = who.length > 1, p = world.players.find((q) => (q.role === 'killer') === killer)!;

@@ -11,5 +11,5 @@ it('the first shot of the film shows the boat and says so', () => {
 });
 it('the card says it to both sides', () => {
   expect(CARD.survivor).toMatch(/escape/i);
-  for (const who of ['fisherman', 'clown', 'hermit'] as const) expect(CARD[who]).toMatch(/escape/i);
+  for (const who of ['fisherman', 'clown', 'hermit', 'junkman'] as const) expect(CARD[who]).toMatch(/escape/i);
 });

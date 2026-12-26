@@ -11,7 +11,7 @@ Object.assign(globalThis, { addEventListener() {}, matchMedia: () => ({ matches:
 const { Actor } = await import('../src/render/stage');
 const { makeBody, bodiesReady } = await import('../src/render/person');
 
-const ALL = ['0', '1', '2', '3', '4', '5', '6', '7', 'fisherman', 'clown', 'hermit'];
+const ALL = ['0', '1', '2', '3', '4', '5', '6', '7', 'fisherman', 'clown', 'hermit', 'junkman'];
 const PLACE = { turn: 0.4, out: (x: number, y: number, z: number, to: THREE.Vector3) => to.set(x, y, z) };
 
 beforeAll(async () => {

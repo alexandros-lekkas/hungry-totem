@@ -54,7 +54,7 @@ describe('the totem', () => {
     expect(says([], 'hermit')).toMatch(/All of you/);
   });
   it('knows that the traitor is gone', () => {
-    for (const look of ['fisherman', 'clown', 'hermit'] as const) {
+    for (const look of ['fisherman', 'clown', 'hermit', 'junkman'] as const) {
       expect(says([T], look)).toMatch(/^Three stayed\..*One got away\..*Only one checked out\./);
       expect(says([T], look, 0)).toMatch(/^Nobody fed me/);
     }
