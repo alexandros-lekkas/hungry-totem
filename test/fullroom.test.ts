@@ -315,12 +315,15 @@ it('a host leaving a waiting room hands it to a friend even when the last word i
   const friend = new Page(net, 'B');
   wait(2);
   expect(host.members).toBe(2);
+  host.lobby['turns'].took('key-B');
   const left = host.leave();
   // The old host waits a moment so that its last word gets through.
   await vi.advanceTimersByTimeAsync(2000);
   await left;
   wait(2);
   expect([friend.reason, friend.lobby.hosting]).toEqual(['', true]);
+  // Whoever was the killer before still waits for another turn.
+  expect(friend.lobby['turns'].saved).toBe('["key-B"]');
   const next = new Page(net, 'C');
   wait(2);
   expect([next.reason, next.members, friend.members]).toEqual(['', 2, 2]);

@@ -60,8 +60,8 @@ type FromHost =
   | { t: 'old'; playing?: boolean; build?: string }
   /** `heir`: one of the others goes on hosting. */
   | { t: 'bye'; heir?: boolean }
-  /** Only the room changes hands. Nobody waiting outside a match gets the match or its secrets. */
-  | { t: 'room'; room?: string };
+  /** Only the room changes hands, with whose turn it is and which nights it has had. Nobody waiting outside a match gets the match or its secrets. */
+  | { t: 'room'; room?: string; turns?: string; rounds?: string; deck?: string };
 /** `key` is how someone who reloads gets their own place back. */
 type FromGuest =
   /** `rest`: left the match and sits in the menu, but wants to hear whether it still runs. */
@@ -847,6 +847,17 @@ export class Lobby {
     return JSON.stringify(pack);
   }
 
+  /** The evening goes on: whose turn it is, the score and the nights so far. */
+  private goOnWith({ turns, rounds, deck }: { turns?: string; rounds?: string; deck?: string }): void {
+    this.turns = new Turns(turns);
+    this.rounds = new Rounds(rounds);
+    this.deal(deck);
+    // A reload in the waiting room knows only what this tab has kept.
+    this.shelve(`turns ${this.code}`, this.turns.saved);
+    this.shelve(`rounds ${this.code}`, this.rounds.saved);
+    this.shelve(`deck ${this.code}`, this.deck.saved);
+  }
+
   /** The match of before the reload goes on once the others are back. The first night begins again. `seen`: what I saw of it as a guest, for when the pack is no good. */
   private revive(resume?: string, seen?: GuestSession): boolean {
     if (!resume) return false;
@@ -856,13 +867,7 @@ export class Lobby {
       this.places = new Map(pack.places);
       this.late = new Set(pack.late);
       this.left = new Set(pack.left);
-      this.turns = new Turns(pack.turns);
-      this.rounds = new Rounds(pack.rounds);
-      this.deal(pack.deck);
-      // A reload in the waiting room knows only what this tab has kept.
-      this.shelve(`turns ${this.code}`, this.turns.saved);
-      this.shelve(`rounds ${this.code}`, this.rounds.saved);
-      this.shelve(`deck ${this.code}`, this.deck.saved);
+      this.goOnWith(pack);
       if (pack.match && !isIsland(pack.match.game.map, pack.match.game.size)) throw new Error('no such island');
       const { duel } = pack;
       this.duel = isDuel(duel) && isIsland(pack.ground, DUEL_SIZE) && this.key !== this.foeKey() ? duel : undefined;
@@ -1036,7 +1041,11 @@ export class Lobby {
     if (this.host) this.host.paused = true;
     const parts = roomOnly ? [] : cut(base64(await squeeze(pack)));
     if (this.closed || !this.guests.has(heir) || !parts) return false;
-    if (roomOnly) this.tell(heir, { t: 'room', room: roomSecret(this.code) });
+    if (roomOnly) {
+      // Whose turn it was last is who the killer is, as long as that match runs.
+      const turns = this.running ? JSON.stringify((JSON.parse(this.turns.saved) as string[]).slice(0, -1)) : this.turns.saved;
+      this.tell(heir, { t: 'room', room: roomSecret(this.code), turns, rounds: this.rounds.saved, deck: this.deck.saved });
+    }
     for (const part of parts) this.tell(heir, { t: 'yours', ...part });
     for (const peer of rest) this.tell(peer, { t: 'bye', heir: true });
     // Nothing I still say or keep counts from here.
@@ -1669,6 +1678,7 @@ export class Lobby {
     }
     if (message.t === 'room' && this.hostPeer && !this.resting && !this.playing && !this.first) {
       setRoomSecret(message.room);
+      this.goOnWith(message);
       return this.become(undefined, 1);
     }
     if (message.t === 'bye' && this.hostPeer) {
