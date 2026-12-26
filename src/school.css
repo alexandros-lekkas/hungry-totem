@@ -2,7 +2,7 @@
 #school { right: var(--r); width: auto; gap: 18px; }
 #school .btn { margin-left: 0; }
 #menu:has(#school:not([hidden]))::after { background: #04070cb8; }
-#chapters { --card: clamp(200px, 24vw, 340px); display: grid; grid-template-columns: repeat(auto-fit, var(--card)); gap: 22px; width: calc(100% - 150px); max-height: 100%; overflow-y: auto; padding: 6px; touch-action: pan-y; }
+#chapters { --card: min(360px, (100% - 44px) / 3, 42vh); display: grid; grid-template-columns: repeat(3, var(--card)); gap: 22px; width: calc(100% - 150px); max-height: 100%; overflow-y: auto; padding: 6px; touch-action: pan-y; }
 .chapter { position: relative; }
 .chapter > button { position: relative; display: block; width: 100%; padding: 11px 13px 13px; border: 0 solid transparent; border-image: url(./ui/dark.webp) 34 44 fill / 20px 26px; font: 400 clamp(22px, 2vw, 28px) / 1 var(--ui-hand); color: var(--ui-paper); transition: transform 0.18s ease-out, filter 0.12s; }
 .chapter > button:is(:hover, :focus-visible) { transform: scale(1.03); filter: brightness(1.15); outline: none; }
@@ -18,8 +18,8 @@
 
 @media (max-aspect-ratio: 11/10) {
   /* Under the two round buttons in the corner. */
-  #school { left: 14px; right: 14px; top: calc(var(--t) + 136px); justify-content: flex-end; }
-  #chapters { width: 100%; justify-content: center; --card: min(50% - 7px, 28vh); grid-template-columns: repeat(2, var(--card)); gap: 14px; }
+  #school { left: 2px; right: 2px; top: calc(var(--t) + 136px); justify-content: flex-end; }
+  #chapters { width: 100%; justify-content: center; --card: min(50% - 5px, 28vh); grid-template-columns: repeat(2, var(--card)); gap: 14px 10px; }
   #chapters.whos { --card: min(50% - 7px, 28vh); grid-template-columns: repeat(2, var(--card)); }
   .chapter:only-child { grid-column: 1 / -1; }
   /* The longest name fits its board, whatever the width. */
@@ -32,14 +32,32 @@
 }
 @media (max-height: 520px) {
   #school { gap: 8px; }
-  #chapters { --card: clamp(108px, 20vw, 190px); gap: 10px 12px; width: calc(100% - 126px); }
+  #chapters { --card: min(32%, 53vh); gap: 10px 12px; width: calc(100% - 126px); }
   .chapter > button { padding: 8px 9px 9px; font-size: 19px; }
   .chapter span { padding: 6px 0 0; white-space: nowrap; }
-  .chapter img { aspect-ratio: 16 / 9; }
+  .chapter img { aspect-ratio: 2.25; }
   .chapter b { width: 34px; height: 34px; padding: 7px; }
 }
 @media (max-height: 370px) {
   #school { gap: 4px; }
   .chapter > button { padding: 6px 7px 7px; font-size: 16px; }
   .chapter img { aspect-ratio: 2 / 1; }
+}
+
+/* The frame crops the empty sky and keeps the lesson, not the camera, in the middle. */
+.chapter i { display: block; overflow: hidden; border-radius: 6px; }
+.chapter i img { transform: scale(var(--zoom, 1.32)); transform-origin: var(--subject, 50% 62%); filter: brightness(1.34) saturate(1.12); }
+.chapter[data-lesson=killer] { --subject: 25% 80%; --zoom: 1.55; }
+.chapter[data-lesson=save] { --subject: 56% 65%; }
+.chapter[data-lesson=deal] { --subject: 60% 54%; --zoom: 1.16; }
+.chapter[data-lesson=dead] { --subject: 30% 54%; --zoom: 1.22; }
+#chapters.whos img { filter: brightness(1.16); }
+@media (max-aspect-ratio: 11/10) and (min-height: 701px) {
+  #chapters:not(.whos) img { aspect-ratio: 1.24; }
+  .chapter i img { transform: scale(1.12); }
+  [data-lesson=killer] img { object-position: 32% 50%; }
+}
+@media (max-height: 520px) {
+  .chapter > button { font-size: min(18px, 2.2vw); }
+  .chapter i img { transform: scale(1.14); object-position: var(--subject, 50% 65%); }
 }

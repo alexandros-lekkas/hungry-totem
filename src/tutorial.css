@@ -39,8 +39,6 @@
 #hud #night .deed kbd { position: absolute; left: 50%; bottom: -29px; translate: -50% 0; min-width: 38px; height: 39px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
 #hud #night .deed kbd svg { width: 24px; height: 26px; }
 .fingers #hud #night .deed kbd { min-width: 30px; height: 30px; bottom: -18px; padding: 0; border: 0; border-image-source: none; color: var(--ui-lamp); background: none; }
-#night em.stick { width: 92px; height: 92px; border-radius: 50%; background: #24161a80; box-shadow: inset 0 0 0 4px #ffe9c49c; }
-#night em.stick > i { position: absolute; inset: 22px; background: url(./ui/peg.svg) center / contain no-repeat; }
 #night em.swipe { width: 76px; height: 76px; }
 /* To the sides, not a click. */
 #night em.swipe::before, #night em.swipe::after { content: ''; position: absolute; top: 24px; border: 14px solid transparent; }
@@ -48,8 +46,6 @@
 #night em.swipe::after { left: 88px; border-left-color: var(--gold); }
 /* The very stick it is about */
 #hud:is([data-night=walk], [data-night=run]) #thumbs .stick { opacity: 1; }
-#night .thing em.stick.run { width: 92px; height: 92px; box-shadow: inset 0 0 0 5px var(--ui-lamp); }
-#night em.stick.run > i { --push: -64px; translate: 0 var(--push); }
 
 /* While the totem asks there is only that, as in every match (hud.css). */
 #hud:has(#night .offer:not([hidden])) :is(#signs, #hearts) { visibility: hidden; }
@@ -66,7 +62,11 @@
 /* Beside the word, not over it. */
 #night .lesson-sign > b { position: absolute; right: calc(100% + 2px); top: 0; width: 40px; height: 40px; padding: 8px; box-sizing: border-box; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 3px var(--ui-edge); color: #d2f268; opacity: 0; }
 #night .school.free .lesson-sign > b { opacity: 1; }
-#night .school.did .lesson-sign > b { animation: night-did 1.6s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  #night .school.did:not(.free) .lesson-sign > b { animation: night-did 1.6s ease-out; }
+}
+#night .school.free .lesson-sign > b { color: white; background: #3f7d3a; }
+#night .school:not(.free) .lesson-sign { filter: brightness(0.86); }
 #night .school.free .skip { color: var(--ui-lamp); }
 @keyframes night-did { 0% { opacity: 0; scale: 0.4; } 14% { opacity: 1; scale: 1.35; } 26%, 80% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
 #night .skip { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 60px; font-size: 24px; pointer-events: auto; }
@@ -83,8 +83,8 @@
 @media (orientation: portrait) {
   .fingers #hud[data-night] #goal { gap: 3px; }
   .fingers #hud[data-night] #goal .slot { width: 38px; height: 38px; }
-  /* DONE is shorter than TUTORIAL: there the tick has room beside it. */
-  .fingers #night .school:not(.free) .lesson-sign > b { top: calc(100% + 9px); }
+  /* The tick belongs to the progress sign. */
+  .fingers #night .lesson-sign > b { right: calc(100% - 4px); }
 }
 /* Skip stands where the map will be, pause under it. What has no lesson waits for the real night. */
 .fingers #hud[data-night] #top { top: calc(max(10px, env(safe-area-inset-top)) + 158px); }
@@ -99,9 +99,32 @@
 @media (prefers-reduced-motion: no-preference) {
   #night .thing.near > div, #night .thing.stuck > div, .fingers #hud[data-night] #thumbs .act[data-tone=gold] { animation: night-beat 0.9s ease-in-out infinite; }
   #night em.swipe { animation: night-swipe 1.6s ease-in-out infinite; }
-  #night em.stick > i { animation: night-push 1.6s ease-in-out infinite; }
 }
 @keyframes night-beat { 50% { translate: var(--nx, 0) -5px; filter: drop-shadow(0 0 14px var(--ui-lamp)); } }
 #night .thing > div { --nx: -50%; }
 @keyframes night-swipe { 0%, 100% { translate: -34px 0; } 50% { translate: 34px 0; } }
 @keyframes night-push { 0%, 100% { translate: 0 0; } 45%, 75% { translate: 0 var(--push, -20px); } }
+#hud[data-night] #tip p { font-size: clamp(20px, 2.8vh, 26px); color: #1b1010; font-weight: 700; filter: brightness(1.18); }
+#hud[data-night] #tip { justify-self: start; }
+@media (min-width: 1001px) { #hud[data-night] #top { width: min(560px, 50vw); } }
+#night .school:not(.free) .skip { color: #e3caa5; }
+#night .skip { font-size: 20px; min-height: 52px; }
+.fingers #night .skip { font-size: 17px; min-height: 46px; }
+.fingers #night .lesson-sign > b { width: 30px; height: 30px; padding: 6px; }
+@media (max-height: 520px) {
+  .fingers #hud[data-night] #top { top: max(10px, env(safe-area-inset-top)); }
+}
+
+
+/* Demonstrate the gesture where a thumb can actually start it. Release the peg as soon as the player touches it. */
+.fingers #hud[data-night=run] #night .thing > div:has(.stick) { display: none; }
+.fingers #hud[data-night=run] #thumbs .stick:not(.on) > i { --push: calc(-76px * var(--k, 1)); }
+@media (prefers-reduced-motion: no-preference) {
+  .fingers #hud:is([data-night=walk], [data-night=run]) #thumbs .stick:not(.on) > i { animation: night-push 1.6s ease-in-out infinite; }
+}
+.fingers #night .school:not(.free) .lesson-sign { font-size: 17px; }
+.fingers #night .school:not(.free) .skip { color: #cebaa2; }
+.fingers #hud[data-night] #thumbs .stop { top: calc(max(10px, env(safe-area-inset-top)) + 121px); }
+@media (max-height: 360px) {
+  .fingers #hud[data-night] #thumbs .stop { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
+}

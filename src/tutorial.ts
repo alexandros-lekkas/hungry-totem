@@ -115,6 +115,7 @@ export class Tutorial {
     if (this.session !== session) {
       this.session = session;
       this.n = this.line = -1;
+      this.school.classList.remove('did');
       this.lamp = undefined;
     }
     this.box.hidden = false;
@@ -140,7 +141,13 @@ export class Tutorial {
     if (this.line !== lesson.line) {
       this.line = lesson.line;
       this.from = time;
-      if (lesson.say) this.say(lesson.say, me);
+      if (lesson.say) {
+        let words = lesson.say;
+        if (lesson.chapter === 'first' && lesson.step === 'walk') words = 'Walk to the totem.';
+        if (lesson.chapter === 'stop' && lesson.step === 'coconut') words = 'Throw a coconut at the killer.';
+        if (lesson.chapter === 'save' && lesson.step === 'treat') words = `Throw a coconut to heal ${world.players[1].name}.`;
+        this.say(words, me);
+      }
     }
     this.watch = lesson.watch;
     const since = time - this.from;
@@ -197,7 +204,7 @@ export class Tutorial {
       this.stood ??= { x: p.x, z: p.z };
       if (!this.touch && dist(this.stood, p) > 2 && since < STUCK) return undefined;
       if (!seen) return { near, html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : lookSign };
-      return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? '<em class="stick"><i></i></em>' : walkKeys() };
+      return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? `<em>${icon('totem')}</em>` : walkKeys() };
     }
     if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? '<em class="stick run"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
     return { at, near, html: key || badge ? this.deed(key ?? 'KeyE', picture, badge, near) : `<em>${pic(picture)}</em>` };

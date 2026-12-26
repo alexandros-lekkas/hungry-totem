@@ -5,6 +5,12 @@ import { CHAPTERS } from './sim/school';
 import type { ChapterCard } from './sim/school/chapter';
 import { hasDone } from './tutorial';
 
+// Name the action, especially where a still alone cannot show the lesson.
+const lessons: Record<string, string> = {
+  first: 'Escape by boat', killer: 'Hunt the crew', stop: 'Stop the killer',
+  save: 'Save a friend', dead: 'Haunt the killer', deal: 'Betray the crew',
+};
+
 type Open = (card: ChapterCard, pick?: string, from?: string) => void;
 const from = (card: ChapterCard) => (hasDone(card.id) ? 'trick' : undefined);
 
@@ -26,8 +32,9 @@ export function fillSchool(box: HTMLElement, open: Open): void {
   box.classList.remove('whos');
   box.replaceChildren(...CHAPTERS.map((card) => {
     const one = document.createElement('div');
+    one.dataset.lesson = card.id;
     one.className = `chapter${hasDone(card.id) ? ' done' : ''}`;
-    one.innerHTML = `<button type="button"><img src="/art/school-${card.id}.webp" width="480" height="300" alt="" /><span>${card.title}</span><b>${icon('tick')}</b></button>`;
+    one.innerHTML = `<button type="button"><i><img src="/art/school-${card.id}.webp" width="480" height="300" alt="" /></i><span>${lessons[card.id] ?? card.title}</span><b>${icon('tick')}</b></button>`;
     (one.firstElementChild as HTMLElement).onclick = () => (card.picks ? choose(box, card, open) : open(card));
     return one;
   }));
