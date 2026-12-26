@@ -9,8 +9,8 @@ const { sin, cos, max, min, PI } = Math;
 
 // --- Trees -------------------------------------------------------------------------------------
 
-const WOOD = '#4a433f';
-const WOOD_LIGHT = '#625850';
+const WOOD = '#55463f';
+const WOOD_LIGHT = '#846955';
 const MOSS_LIGHT = '#3f6a3c';
 
 /** Bark: lighter on its ridges, darker near the ground and under the leaves. The shader adds its grooves and moss. */
@@ -81,7 +81,7 @@ export function tree(cell = 0.36, bare = false, lean = false): THREE.BufferGeome
   return bundle([
     trunk([[0, -DEEP, 0], [0.14, 1.4, 0.03], [0.02, 2.9, -0.04], [-0.05, 5, 0.05]], 0.33, 0.06, 4, 0.42, 1, far, 5.9),
     branch([[0.05, 2.7, 0], [0.7, 3.4, 0.15], [1.3, 4.5, 0.35]], 0.15, 0.07, far), branch([[0, 2.95, 0], [-0.6, 3.6, -0.2], [-1.15, 4.5, -0.45]], 0.14, 0.07, far),
-    ...plumes(TREE_TOP, { leaves: bare ? 0 : lean ? 11 : far ? 20 : 36, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.22 : 0.185, seed: 3, dark: '#112018', light: '#547546' }),
+    ...plumes(TREE_TOP, { canopy: true, leaves: bare ? 0 : lean ? 11 : far ? 20 : 36, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.22 : 0.185, seed: 3, dark: '#112018', light: '#547546' }),
     ...(far || lean ? [] : Array.from({ length: 9 }, (_, i) => { const [c, q] = TREE_TOP[i % 5]; const a = i * 2.4 + 1; return strand([c[0] + sin(a) * q[0] * 0.6, c[1] - q[1] * 0.45, c[2] + cos(a) * q[2] * 0.6], 0.6 + 1.1 * roll(i + 4), i + 60, 0.06); })),
   ]);
 }
@@ -137,7 +137,7 @@ const veils = (puffs: Puff[], n: number, seed: number) => Array.from({ length: n
   return strand([c[0] + sin(a) * q[0] * 0.62, c[1] - q[1] * 0.5, c[2] + cos(a) * q[2] * 0.62], 0.9 + 2.4 * roll(i * 3 + seed) ** 1.4, i + seed * 9, 0.07);
 });
 /** `lean`: fewer, broader leaves, for weak machines. */
-const CROWN = (far: boolean, bare: boolean, seed: number, lean = false) => ({ leaves: bare ? 0 : lean ? 11 : far ? 22 : 42, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.21 : 0.18, seed, dark: '#0f1d15', light: '#527546' });
+const CROWN = (far: boolean, bare: boolean, seed: number, lean = false) => ({ canopy: true, leaves: bare ? 0 : lean ? 11 : far ? 22 : 42, rows: lean ? 2 : 3, wide: lean ? 0.3 : far ? 0.21 : 0.18, seed, dark: '#0f1d15', light: '#527546' });
 export function jungle(cell = 0.5, bare = false, lean = false): THREE.BufferGeometry {
   const far = cell > 0.6;
   return bundle([
@@ -179,12 +179,13 @@ function frond(points: V[], pairs: number, color: THREE.Color, far: boolean): TH
     const way = path.getTangent(min(0.99, t));
     const out = new THREE.Vector3(way.z, 0, -way.x).normalize().multiplyScalar(s);
     const l = (far ? 0.92 : 0.86) * (0.35 + 0.65 * step(0, 0.3, t)) * (1 - 0.62 * t ** 3) * (0.9 + 0.2 * roll(i * 2 + s));
-    const w = (far ? 0.13 : 0.075) * (1 - 0.3 * t);
-    const lean = 0.45 + 0.75 * t;
+    const w = (far ? 0.157 : 0.096) * (1 - 0.3 * t);
+    const variation = roll(i + 40);
+    const lean = 0.45 + 0.75 * t + 0.14 * (variation - 0.5);
     const mid = here.clone().addScaledVector(out, l * 0.52).addScaledVector(way, l * lean * 0.35).add(new THREE.Vector3(0, -l * 0.1, 0));
     const end = here.clone().addScaledVector(out, l * 0.86).addScaledVector(way, l * lean).add(new THREE.Vector3(0, -l * 0.52, 0));
     const n = new THREE.Vector3(out.x * 0.35, 1, out.z * 0.35).normalize();
-    const c = color.clone().lerp(tip, t * t * 0.6 + 0.12 * roll(i + 40));
+    const c = color.clone().lerp(tip, t * t * 0.6 + 0.12 * variation);
     const a = add(here.clone().addScaledVector(way, -w * 0.5), n, c, 0.5, t);
     const b = add(here.clone().addScaledVector(way, w * 0.5), n, c, 0.5, t);
     const e = add(mid.clone().addScaledVector(way, w), n, c, 1.05, t);
@@ -203,16 +204,18 @@ export function palm(far = false): THREE.BufferGeometry {
   const lean = (y: number) => 0.95 * (y / 6) ** 2;
   const top: V = [lean(6.1), 6.1, 0];
   const rings = 12;
+  // Let the scars bunch up and spread along the bend. The end rings stay at the foot and crown.
+  const scar = (t: number) => t + 0.012 * sin(t * PI * 4);
   const parts = [
-    // Rings that sit in each other like cups, each with a crisp lip.
+    // The lip catches a sliver of light above each scar.
     stem(Array.from({ length: 7 }, (_, i) => [lean(i * 1.04 - 0.15), i * 1.04 - 0.15, 0] as V), (t) => {
       const k = (t * rings) % 1;
-      return (0.225 - 0.08 * t + 0.26 * Math.exp(-t * 13) + (far ? 0.02 : (0.016 + 0.024 * roll(Math.floor(t * rings))) * k ** 1.4 * (k > 0.955 ? 0.35 : 1))) * (far ? 0.88 : 1);
+      return (0.225 - 0.08 * t + 0.26 * Math.exp(-t * 13) + (far ? 0.02 : (0.006 + 0.009 * roll(Math.floor(t * rings))) * k ** 1.4 * (k > 0.955 ? 0.35 : 1))) * (far ? 0.88 : 1);
     }, (t, a) => {
       const k = (t * rings) % 1;
-      const c = mixed('#302d2b', '#4b4540', step(0, 0.55, k)).multiplyScalar(k > 0.955 || k < 0.03 ? 0.5 : k > 0.8 ? 1.16 : 1);
+      const c = mixed('#533f34', '#6a5344', far ? 0.55 : step(0, 0.65, k)).multiplyScalar(far ? 1 : k < 0.03 ? 0.97 : k > 0.8 ? 1.03 : 1);
       return c.lerp(new THREE.Color(MOSS_LIGHT), (1 - step(0.02, 0.16, t + 0.05 * sin(a * 3) + 0.03 * sin(a * 7 + 1))) * 0.7);
-    }, { sides: far ? 7 : 12, rows: 6, stops: far ? undefined : [...Array.from({ length: rings * 5 }, (_, i) => (Math.floor(i / 5) + [0, 0.12, 0.5, 0.84, 0.95][i % 5]) / rings), 1], kind: SMOOTH }),
+    }, { sides: far ? 7 : 12, rows: 6, along: far ? undefined : scar, stops: far ? undefined : [...Array.from({ length: rings * 5 }, (_, i) => (Math.floor(i / 5) + [0, 0.12, 0.5, 0.84, 0.95][i % 5]) / rings), 1], kind: SMOOTH }),
   ];
   const n = far ? 9 : 13;
   for (let i = 0; i < n; i++) {

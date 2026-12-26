@@ -56,6 +56,8 @@ export interface LeafLook {
   rows?: number;
   /** More rows towards the tip, so it ends round. */
   blunt?: boolean;
+  /** Pull the two outer corners of the final row back to round the end without another row. */
+  shoulder?: number;
   /** Points halfway to the edge, for a curved leaf, and a pale vein down the middle. */
   curved?: boolean;
   vein?: boolean;
@@ -94,11 +96,13 @@ export function leaf(points: V[], wide: (t: number) => number, color: string, lo
     const above = new THREE.Vector3().crossVectors(way, out);
     const c = a.clone().lerp(b, t * t);
     const shade = root + (1 - root) * step(0, 0.45, t);
-    const width = wide(t) * w;
+    const shoulder = t === 1 ? look.shoulder ?? 0 : 0;
     const full = wide(t);
+    const width = shoulder || full * w;
     for (const s of cols) {
       const x = Math.abs(s);
       const p = here.clone().addScaledVector(out, s * width).addScaledVector(above, -fold * width * x * (0.5 + 0.5 * x)).addScaledVector(way, x * x * full * sweep * (on - (splits ? 0.2 : 0)));
+      if (shoulder && x) p.addScaledVector(way, -shoulder * 0.54);
       sheet.add(p, c, shade * (vein && !x ? 2.1 : x < 0.1 ? 1.08 : splits && !on && x > 0.9 ? 0.72 : lit ? 0.84 + 0.38 * x * x : round && x > 0.1 && x < 0.9 ? (Math.abs(on - 0.45) < 0.02 ? 1.3 : on > 0.7 || on < 0.15 ? 0.82 : 0.96) : 0.92 + 0.1 * x), FOLIAGE + min(0.95, sway[0] + (sway[1] - sway[0]) * t * t + 0.02));
     }
     if (!r) return;
@@ -144,7 +148,7 @@ export const bow = (a: number, out: number, up: number, drop: number, from: V = 
   });
 
 /** A smooth tube whose thickness can change along it (0 to 1) and around it (an angle). */
-export function stem(points: V[], thick: (t: number, a: number) => number, paint: (t: number, a: number, r: number) => THREE.Color, { sides = 10, rows = 8, stops = undefined as number[] | undefined, kind = LIVING, more = undefined as ((t: number, a: number) => number) | undefined, cap = true, sway = 0 } = {}): THREE.BufferGeometry {
+export function stem(points: V[], thick: (t: number, a: number) => number, paint: (t: number, a: number, r: number) => THREE.Color, { sides = 10, rows = 8, stops = undefined as number[] | undefined, kind = LIVING, more = undefined as ((t: number, a: number) => number) | undefined, along = undefined as ((t: number) => number) | undefined, cap = true, sway = 0 } = {}): THREE.BufferGeometry {
   const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
   if (stops) rows = stops.length - 1;
   const sheet = new Sheet();
@@ -152,8 +156,9 @@ export function stem(points: V[], thick: (t: number, a: number) => number, paint
   const ref = Math.abs(way0.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
   for (let j = 0; j <= rows; j++) {
     const t = stops ? stops[j] : j / rows;
-    const here = path.getPoint(t);
-    const way = path.getTangent(t);
+    const at = along ? along(t) : t;
+    const here = path.getPoint(at);
+    const way = path.getTangent(at);
     const u = new THREE.Vector3().crossVectors(way, ref).normalize();
     const v = new THREE.Vector3().crossVectors(u, way).normalize();
     for (let i = 0; i < sides; i++) {
@@ -265,7 +270,7 @@ export function crown(puffs: Puff[], { leaves, long, wide = 0.3, seed, dark, lig
 }
 
 /** A jungle crown: every mass is a dark heart under long pointed leaves that arch out and hang over its edge. */
-export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wide = 0.2 }: { leaves: number; seed: number; dark: string; light: string; rows?: number; wide?: number }): THREE.BufferGeometry[] {
+export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wide = 0.2, canopy = false }: { canopy?: boolean; leaves: number; seed: number; dark: string; light: string; rows?: number; wide?: number }): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
   const lows = min(...puffs.map(([c, r]) => c[1] - r[1]));
   const highs = max(...puffs.map(([c, r]) => c[1] + r[1]));
@@ -280,7 +285,7 @@ export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wid
         const [w, n] = [((i % sides) / sides) * PI * 2, seed + b * 57 + (i % sides) * 3 + 900];
         const torn = j < 3 ? 0 : i % 2 ? 0.34 + 0.45 * roll(n) : -0.12 * roll(n);
         const o = out * (1 + (j ? 0.16 * (roll(n + j) - 0.5) : 0) + (j === 3 && i % 2 ? 0.12 : 0));
-        skirt.add(new THREE.Vector3(c[0] + sin(w) * r[0] * o, c[1] + r[1] * (high - torn), c[2] + cos(w) * r[2] * o), shade, 1, FOLIAGE + 0.2);
+        skirt.add(new THREE.Vector3(c[0] + sin(w) * r[0] * o, c[1] + r[1] * (high - torn), c[2] + cos(w) * r[2] * o), shade, 1, FOLIAGE + (canopy ? 0.16 : 0.2));
       }
       if (j) for (let i = 0; i < sides; i++) {
         const [p, q] = [(j - 1) * (sides + 1) + i, j * (sides + 1) + i];
@@ -293,7 +298,8 @@ export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wid
       const k = seed + b * 131 + i;
       const t = (i + 0.5) / leaves;
       const a = i * 2.39996 + b * 1.7;
-      const long = 0.86 + 0.34 * roll(k + 2);
+      const variety = roll(k + 2);
+      const long = 0.86 + 0.34 * variety;
       // The first ones lie on top, the last ones hang from the lower edge.
       const [out, high, drop] = [0.5 + 0.62 * t ** 0.6, 1.02 - 0.92 * t, 0.3 + 0.6 * t + 0.4 * roll(k + 9)];
       const p = (far: number, up: number): V => {
@@ -303,7 +309,7 @@ export function plumes(puffs: Puff[], { leaves, seed, dark, light, rows = 4, wid
       const tone = min(1, 0.08 + 0.7 * ((c[1] + high * r[1] - lows) / (highs - lows)) ** 1.6 * (0.55 + 0.45 * high) + 0.22 * roll(k + 11));
       const color = mixed(dark, light, tone);
       parts.push(leaf([p(0.2 + 0.3 * t, high * 0.92), p(0.72, high + 0.1), p(1.02, high - 0.1 * long), p(1.16, high - drop * long)], (u) => r[0] * wide * sin(PI * (0.1 + 0.9 * u) ** 0.85) ** 0.62 + 0.004, `#${color.getHexString()}`,
-        { rows, blunt: true, fold: 0.4, tip: `#${color.clone().multiplyScalar(1.5).getHexString()}`, root: 0.22, sway: [0.12, 0.42], lit: { from: middle, much: 0.6 } }));
+        { rows, blunt: true, shoulder: canopy && i % 4 === 0 ? r[0] * wide * 0.58 : 0, fold: canopy ? 0.29 : 0.4, tip: `#${color.clone().multiplyScalar(1.5).getHexString()}`, root: 0.22, sway: canopy ? [0.16, 0.24 + 0.18 * variety] : [0.12, 0.42], lit: { from: middle, much: canopy ? 0.88 : 0.6 } }));
     }
   });
   return parts;

@@ -352,16 +352,16 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             float rut = road * lone * smoothstep(0.3, 0.05, worn2) * smoothstep(0.3, 0.55, vBroad.y);
             if (path > 0.6 && lane < 50.0) {
               float hollow = noise3(vec3(vRest.xz * 0.72, 21.0)) * 0.78 + noise3(vec3(vRest.xz * 1.9, 5.0)) * 0.22 + 0.13 * rut;
-              dark = 1.0 - 0.68 * smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path);
-              wet = smoothstep(0.735, 0.83, hollow) * smoothstep(0.75, 1.0, path);
+              dark = 1.0 - 0.39 * smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path);
+              wet = smoothstep(0.735, 0.88, hollow) * smoothstep(0.75, 1.0, path);
             }
-            c = path * tile(0, 0.36, flatly, pdx, pdy) * (0.5 + 0.5 * tile(0, 0.083, flatly, pdx, pdy));
+            c = path * tile(0, 0.36, flatly, pdx, pdy) * (0.3 + 0.7 * tile(0, 0.083, flatly, pdx, pdy));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.1, 0.03), path * smoothstep(0.42, 0.62, patchy) * 0.6 * (1.0 - road));
             dark *= (1.0 - 0.42 * rut) * (1.0 + 0.16 * lone * road * smoothstep(0.42, 0.34, worn2) * smoothstep(0.24, 0.32, worn2));
           }
           if (grassy > 0.02) c += grassy * tile(1, 0.42, flatly, pdx, pdy) * (0.45 + 0.55 * tile(1, 0.09, flatly, pdx, pdy));
           c *= (1.0 - 0.4 * (path + grassy) * smoothstep(0.5, 0.26, patchy)) * dark;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.012, 0.012), wet);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.048, 0.042, 0.035), wet);
           if (other.x > 0.02) c += other.x * tile(2, 0.3, flatly, pdx, pdy) * (0.5 + 0.5 * tile(2, 0.07, flatly, pdx, pdy));
           if (other.y > 0.02) {
             vec3 side = vSide * vSide;
@@ -415,10 +415,10 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
             float rut = road * lone * smoothstep(0.3, 0.05, abs(worn2 - 0.62)) * smoothstep(0.3, 0.55, noise3(vec3(vRest.xz * 0.28, 3.0)));
             float hollow = noise3(vec3(vRest.xz * 0.72, 21.0)) * 0.78 + noise3(vec3(vRest.xz * 1.9, 5.0)) * 0.22 + 0.13 * rut;
             float brim = smoothstep(0.54, 0.79, hollow) * smoothstep(0.6, 0.95, path) * step(lane, 50.0);
-            wet = smoothstep(0.735, 0.83, hollow + 0.03 * (noise3(vRest * 6.0) - 0.5)) * smoothstep(0.75, 1.0, path) * step(lane, 50.0);
+            wet = smoothstep(0.735, 0.88, hollow + 0.03 * (noise3(vRest * 6.0) - 0.5)) * smoothstep(0.75, 1.0, path) * step(lane, 50.0);
             c = vec3(0.0);
             if (grassy > 0.02) c += grassy * tile(1, 0.42, flatly, pdx, pdy) * (0.45 + 0.55 * tile(1, 0.09, flatly, pdx, pdy));
-            if (path > 0.02) c += path * tile(0, 0.36, flatly, pdx, pdy) * (0.5 + 0.5 * tile(0, 0.083, flatly, pdx, pdy));
+            if (path > 0.02) c += path * tile(0, 0.36, flatly, pdx, pdy) * (0.3 + 0.7 * tile(0, 0.083, flatly, pdx, pdy));
             #ifndef PLAIN
               if (path > 0.5 && away < 34.0) {
                 float some = smoothstep(34.0, 24.0, away) * 0.95 * smoothstep(0.56, 0.68, noise3(vec3(vRest.xz * 0.6, 4.0)) + 0.06 * road);
@@ -447,8 +447,8 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
               c = mix(c, vec3(1.0), fallen.x * 0.8);
               }
             #endif
-            c *= (1.0 - 0.42 * rut) * (1.0 + 0.16 * lone * road * smoothstep(0.42, 0.34, abs(worn2 - 0.62)) * smoothstep(0.24, 0.32, abs(worn2 - 0.62))) * (1.0 - 0.68 * brim);
-            if (wet > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.012, 0.012), wet); bump *= 1.0 - wet; }
+            c *= (1.0 - 0.42 * rut) * (1.0 + 0.16 * lone * road * smoothstep(0.42, 0.34, abs(worn2 - 0.62)) * smoothstep(0.24, 0.32, abs(worn2 - 0.62))) * (1.0 - 0.39 * brim);
+            if (wet > 0.0) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.048, 0.042, 0.035), wet); bump *= 1.0 - wet; }
             if (other.x > 0.02) c += other.x * tile(2, 0.3, flatly, pdx, pdy) * (0.5 + 0.5 * tile(2, 0.07, flatly, pdx, pdy));
             if (other.y > 0.02) c += other.y * tile(3, 0.22, side, pdx, pdy);
           #else
@@ -616,7 +616,7 @@ export function rimmed(material: THREE.MeshStandardMaterial, strength = 0.5, { c
         float edge = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
         #ifdef LAND
           // Water is no blue paint: what it shows is added below.
-          outgoingLight *= mix(vec3(1.0), vec3(0.34, 0.27, 0.21), wet);
+          outgoingLight *= mix(vec3(1.0), vec3(0.55, 0.51, 0.48), wet);
         #endif
         outgoingLight += night() * (1.0 - wetness) * rim * edge * mix(0.35 + 0.65 * diffuseColor.rgb, 4.0 * diffuseColor.rgb, leafy) * (0.5 + 0.5 * normalize(normal).y);
         #ifdef USE_FOG

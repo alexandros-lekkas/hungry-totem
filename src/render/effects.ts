@@ -108,12 +108,12 @@ export class Fires {
           vec2 q = p - vec2(0.16 * sin(floor(t * 0.62) * 5.0), 0.74 + up * 0.46);
           float lick = 0.13 * (1.0 - up) * smoothstep(0.0, 0.2, up) - length(q * vec2(1.0, 0.62));
           float edge = max(body, lick * 1.4);
-          float a = smoothstep(0.0, 0.07, edge) * near;
+          float a = smoothstep(-0.02, 0.17, edge) * near;
           if (a < 0.01) discard;
-          float mid = smoothstep(0.0, 0.1, max(tongue(p - vec2(0.0, 0.02), 0.55, reach * 0.72), lick - 0.03));
-          float core = smoothstep(0.0, 0.14, tongue(p - vec2(0.0, 0.03), 0.38, reach * 0.47));
-          vec3 c = mix(vec3(0.52, 0.12, 0.0), vec3(0.95, 0.42, 0.005), mid);
-          c = mix(c, vec3(1.5, 1.02, 0.2), core);
+          float mid = smoothstep(-0.12, 0.28, max(tongue(p - vec2(0.08 * y, 0.02), 0.55, reach * 0.72), lick - 0.03));
+          float core = smoothstep(-0.13, 0.25, tongue(p - vec2(-0.18 * y, 0.03), 0.38, reach * 0.47));
+          vec3 c = mix(vec3(0.59, 0.066, 0.003), vec3(1.09, 0.39, 0.012), mid);
+          c = mix(c, vec3(1.82, 1.34, 0.48), core);
           vec3 hazed = vec3(0.0);
           #ifdef USE_FOG
           {

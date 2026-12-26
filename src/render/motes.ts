@@ -119,7 +119,8 @@ export class Motes {
         side = normalize(cross(back, head));
         // Some beats wide, some shallow, folded when it sits.
         float wide = 0.55 + 0.45 * sin(time * 1.9 + s);
-        float lift = mix(1.25, 0.3 + (0.45 + 0.45 * wide) * sin(time * (44.0 + 8.0 * seed) + s), smoothstep(0.15, 0.6, beat));
+        // At phone frame rates a full fold between samples looked like a disappearing moth.
+        float lift = mix(1.25, 0.3 + (0.4 + 0.38 * wide) * sin(time * (32.0 + 6.0 * seed) + s), smoothstep(0.15, 0.6, beat));
         vec3 o = side * at.x * cos(lift) + back * abs(at.x) * sin(lift) + head * at.y;
         v = viewMatrix * vec4(p + o * size, 1.0);
       } else {

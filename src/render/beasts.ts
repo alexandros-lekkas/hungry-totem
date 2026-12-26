@@ -174,8 +174,8 @@ function crab(): THREE.BufferGeometry {
   // One fat dome, two big eyes, one claw that is far too large for it.
   const shell = melt(0.08, egg([0, 0.21, -0.01], [0.27, 0.165, 0.215]), ...[-1, 1].map((s) => egg([s * 0.17, 0.18, 0.05], [0.12, 0.095, 0.13])));
   const parts: Part[] = [
-    { s: shell, c: (_x, y, _z, o) => void o.copy(hue('#a98163')).lerp(hue('#8c3529'), step(y, 0.12, 0.18)) },
-    ...([[-0.13, -0.03, 0.05], [0.11, -0.09, 0.062], [-0.02, -0.14, 0.036]] as V[]).map(([x, z, r]): Part => ({ s: bead([x, 0.372 - x * x * 1.5 - z * z * 1.5, z], [r, r * 0.36, r], 9, [z * 1.7, 0, -x * 1.8]), c: '#b0614a' })),
+    { s: shell, c: (_x, y, _z, o) => void o.copy(hue('#a98163')).lerp(hue('#ab422d'), step(y, 0.12, 0.21)) },
+    ...([[-0.13, -0.03, 0.05], [0.11, -0.09, 0.062], [-0.02, -0.14, 0.036]] as V[]).map(([x, z, r]): Part => ({ s: bead([x, 0.372 - x * x * 1.5 - z * z * 1.5, z], [r, r * 0.36, r], 9, [z * 1.7, 0, -x * 1.8]), c: '#c86b49' })),
     { s: rope([[-0.055, 0.148, 0.214], [0, 0.162, 0.226], [0.055, 0.148, 0.214]], () => 0.011, 5, 4), c: '#3f1816' },
   ];
   parts.push(...both2((s) => {
@@ -189,7 +189,7 @@ function crab(): THREE.BufferGeometry {
     // One fat finger is fixed, on the outside. The inner one opens.
     const tip = claw[2] + 0.185 * big;
     const root: V = [claw[0] - s * 0.045 * big, claw[1], claw[2] + 0.05 * big];
-    const paint: Paint = (_x, _y, z, o) => void o.copy(hue('#93392b')).lerp(hue('#c79b78'), step(z, tip - 0.085 * big, tip - 0.03 * big));
+    const paint: Paint = (_x, _y, z, o) => void o.copy(hue('#af432e')).lerp(hue('#dda573'), step(z, tip - 0.085 * big, tip - 0.03 * big));
     const stalk: Joint = { at: [s * 0.085, 0.32, 0.1], axis: X, i: 7 };
     return [
       { s: rope([shoulder, elbow, claw], taper(0.052, 0.056), 7, 4), c: '#7d3126', a: raise },
@@ -266,11 +266,11 @@ function parrot(): THREE.BufferGeometry {
   const head = melt(0.05, egg([0, 0.46, 0.02], [0.165, 0.15, 0.15]), limb([0, 0.58, -0.02], [0, 0.675, -0.09], 0.05, 0.022));
   return assemble([
     { s: body, c: '#7e322d', cell: 0.032 },
-    { s: head, c: (x, y, z, o) => void o.copy(hue('#8f3a30')).lerp(hue('#b5a583'), (1 - step(Math.hypot((Math.abs(x) - 0.1) / 0.085, (y - 0.455) / 0.09), 0.85, 1.05)) * step(z, 0.01, 0.05)), ...hd, cell: 0.031 },
-    { s: melt(0.03, limb([0, 0.45, 0.14], [0, 0.44, 0.225], 0.075, 0.056), limb([0, 0.44, 0.225], [0, 0.345, 0.245], 0.05, 0.014)), c: two('#4a4346', '#262124', 0.36, 0.46), ...hd, cell: 0.029 },
+    { s: head, c: (x, y, z, o) => void o.copy(hue('#ac4231')).lerp(hue('#c9b58e'), (1 - step(Math.hypot((Math.abs(x) - 0.1) / 0.085, (y - 0.455) / 0.09), 0.85, 1.05)) * step(z, 0.01, 0.05)), ...hd, cell: 0.031 },
+    { s: melt(0.03, limb([0, 0.45, 0.14], [0, 0.44, 0.225], 0.075, 0.056), limb([0, 0.44, 0.225], [0, 0.345, 0.245], 0.05, 0.014)), c: two('#77584a', '#211d24', 0.36, 0.46), ...hd, cell: 0.029 },
     ...[-1, 1].map((k): Part => ({ s: rope([[k * 0.03, 0.12, -0.08], [k * 0.04, 0, -0.17], [k * 0.035, -0.2, -0.23]], (t) => 0.05 - 0.014 * t, 6, 5, 0.6), c: k > 0 ? '#2a5560' : '#7e322d', a: { at: [0, 0.1, -0.1], axis: X, i: 6 } })),
     ...both2((s) => [
-      { s: put(egg([0, -0.11, 0], [0.045, 0.17, 0.1]), [s * 0.135, 0.31, -0.03], [0.36, 0, s * 0.12]), c: (_x, y, _z, o) => void o.copy(hue('#2a5560')).lerp(hue('#94753a'), step(y, 0.2, 0.22)).lerp(hue('#7e322d'), step(y, 0.265, 0.285)), a: { at: [s * 0.12, 0.31, 0], axis: Z, i: 3, gain: s }, cell: 0.031 },
+      { s: put(egg([0, -0.11, 0], [0.045, 0.17, 0.1]), [s * 0.135, 0.31, -0.03], [0.36, 0, s * 0.12]), c: (_x, y, _z, o) => void o.copy(hue('#256477')).lerp(hue('#b8863a'), step(y, 0.2, 0.22)).lerp(hue('#7e322d'), step(y, 0.265, 0.285)), a: { at: [s * 0.12, 0.31, 0], axis: Z, i: 3, gain: s }, cell: 0.031 },
       { s: bead([s * 0.104, 0.485, 0.105], [0.05, 0.056, 0.036], 13, [0, s * 0.75, 0]), c: '#a39b86', worn: GLOW, lid: 0.475, ...hd },
       { s: hood([s * 0.104, 0.487, 0.105], [0.051, 0.057, 0.038], 0.1, s * -0.1, 0.28), c: '#7e322d', ...hd },
       { s: bead([s * 0.12, 0.484, 0.128], [0.026, 0.031, 0.018], 9, [0, s * 0.75, 0]), c: BLACK, lid: 0.484, ...hd },
