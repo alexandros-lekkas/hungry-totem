@@ -86,6 +86,7 @@ export class Touch {
   private box = document.createElement('div');
   private base: HTMLElement;
   private haunt = 'ghost';
+  private ghostWait = 0;
   /** My voice goes out of the walkie-talkie right now (voice.ts). Held but muted, it does not. */
   onAir = false;
   private act: HTMLButtonElement;
@@ -451,7 +452,9 @@ export class Touch {
       if (p.cooldown <= 0) this.hands.press('Click');
     }
     const share = deed?.hold ? deed.share ?? 0 : p.role === 'killer' && deed?.key === 'Click' ? 1 - clamp(p.cooldown / SWING, 0, 1) : 1;
-    this.full(this.act, share);
+    // A shout and a throw take different times. Hitting a friend extends the wait.
+    this.ghostWait = p.status === 'ghost' && p.trick > 0 ? Math.max(this.ghostWait, p.trick) : 0;
+    this.full(this.act, this.ghostWait ? 1 - p.trick / this.ghostWait : share);
 
     // Knocked down, every jump gets him up sooner: it is the one button he has then.
     const lies = up && p.role === 'killer' && p.limp > 0 && world.phase === 'play';

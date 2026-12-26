@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IN_BOAT, TICK, type GameEvent } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
-import { Story } from '../src/story';
+import { Story, deathJoke } from '../src/story';
 import { madeUpPage } from './page';
 import { meadow, moveTo, started } from './play';
 
@@ -46,7 +46,7 @@ async function screen(who = 1, plain = true) {
 
 describe('the dead', () => {
   /** What the host says to somebody who has just died. */
-  function dying(n: number, seconds: number): string[] {
+  function dying(n: number, seconds: number, scare = true): string[] {
     const game = started(n);
     const { world } = game;
     const story = new Story(game, 1);
@@ -61,10 +61,29 @@ describe('the dead', () => {
     step(1);
     Object.assign(world.players[1], { status: 'ghost', hp: 0 });
     step(seconds);
-    world.players[1].hp = 1;
-    step(5);
+    if (scare) {
+      world.players[1].hp = 1;
+      step(5);
+    }
     return all;
   }
+  it('hear the joke first, then how to return once it finishes', async () => {
+    const early = dying(5, 4, false);
+    expect(early.some(deathJoke)).toBe(true);
+    expect(early.some((t) => /live again/.test(t))).toBe(false);
+    const lines = dying(5, 10, false).filter((t) => deathJoke(t) || /live again/.test(t));
+    expect(lines.map(deathJoke)).toEqual([true, false]);
+    const { me, run, tip, said, hud } = await screen();
+    hud.event({ type: 'news', text: 'The Hermit is awake' }, 9);
+    run(0.1);
+    me.status = 'ghost';
+    run(2.2);
+    tip(lines[0]);
+    expect(box('hud').classList.contains('told')).toBe(false);
+    run(6);
+    tip(lines[1]);
+    expect(said).toEqual(lines);
+  });
   it('are told how to live again, with the right number, and see it', async () => {
     const { me, run, tip, said } = await screen();
     me.status = 'ghost';

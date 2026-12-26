@@ -54,3 +54,20 @@ it('gives the killer on the ground his jump button, and a press there jumps', as
   expect(jump.hidden).toBe(true);
   game.physics.free();
 });
+
+it('fills the ghost button over the actual wait for a shout or a throw', async () => {
+  const { Touch } = await import('../src/touch');
+  const touch = new Touch(new El() as never, { active: true, yaw: 0, sense: 1, press() {}, lift() {} } as never);
+  const act = (touch as unknown as { act: El }).act;
+  const game = new Game([0, 1].map((look) => ({ name: '', bot: false, look, wants: look ? 'survivor' as const : 'killer' as const })), 1);
+  const w = game.world, ghost = w.players[1];
+  Object.assign(w, { phase: 'play', killerWait: 0 });
+  Object.assign(ghost, { status: 'ghost', hp: 0 });
+  const full = (wait: number) => {
+    ghost.trick = wait;
+    touch.update(w, ghost.id);
+    return act.dataset.full;
+  };
+  expect([9, 4.5, 0, 5, 2.5, 14, 7, 0].map(full)).toEqual(['0%', '50%', '100%', '0%', '50%', '0%', '50%', '100%']);
+  game.physics.free();
+});

@@ -21,7 +21,7 @@ import { matchKeys, capFor, capsFor, firstTime, lookSign, met, titleOf, walkKeys
 import { Lines, type Tip } from './lines';
 import { Found, WORDS } from './found';
 import { Taken } from './taken';
-import { cardFor, helpsGhost, isOpening, type Ending, saysTonight } from './story';
+import { cardFor, deathJoke, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
 import { victim } from './sim/offer';
 import { atWorks, touchFor } from './sim/vaults';
@@ -332,7 +332,10 @@ export class Hud {
   private say({ text, about, place: name, mood, by, aside }: Tip, time: number, waited = false): void {
     const place = PLACES.find((p) => p.name === name);
     // Words that point at nothing are small talk: never while the killer is close, and now and then at most.
-    if (!place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !helpsGhost(text) && !(waited && isOpening(text))) {
+    const justDied = this.was === 'ghost' && time - this.turned < 8 && deathJoke(text);
+    // News held back while I was down would cover the whole joke.
+    if (justDied) this.newsUntil = 0;
+    if (!justDied && !place && !about && !by && !$('hud').dataset.night && !saysTonight(text) && !helpsGhost(text) && !(waited && isOpening(text))) {
       if (this.was !== 'up' || this.near > 0.02 || time < this.jokeFrom || (time < this.tipUntil && !$('tip').hidden)) return;
       this.jokeFrom = time + 30;
     }
@@ -483,8 +486,8 @@ export class Hud {
     this.crew(world, p, time);
     this.body(world, p, time, dt);
     this.set('prompt', prompt(world, p));
-    this.aim(world, p, dt, faces);
-    this.state(world, p, time, dt);
+    const helped = this.aim(world, p, dt, faces);
+    this.state(world, p, time, dt, helped, faces);
     // Both hands on a friend: only the ring, and who else is down.
     const does = mainOffer(world, p);
     $('hud').classList.toggle('helping', does?.does === 'heart' && (does.share ?? 0) > 0);
@@ -774,7 +777,7 @@ export class Hud {
 
   // --- The middle of the screen -----------------------------------------------------------
 
-  private aim(world: World, p: Player, dt: number, faces: World): void {
+  private aim(world: World, p: Player, dt: number, faces: World): number {
     const cross = $('cross');
     if (this.high !== DOT.high) document.documentElement.style.setProperty('--dot', `${50 - 100 * (this.high = DOT.high)}%`);
     const free = p.status === 'up' && p.hiding < 0 && p.limp <= 0 && world.phase === 'play';
@@ -800,10 +803,11 @@ export class Hud {
     cross.classList.toggle('off', !free && share <= 0);
     cross.style.setProperty('--wait', p.role === 'killer' && p.cooldown > 0 ? '0.35' : '1');
     void dt;
+    return helper?.hold ?? 0;
   }
 
   /** One line at the top for the few moments that change what everybody should do. */
-  private state(world: World, p: Player, time: number, dt: number): void {
+  private state(world: World, p: Player, time: number, dt: number, helped: number, faces: World): void {
     if (world.bloodMoon && !this.wasRed) {
       this.omenLeft = this.learned.has('moon') ? 5 : 8;
       this.omenUntil = time + 60;
@@ -845,10 +849,19 @@ export class Hud {
       html = ring(lastSeconds(world.sailing) || pic('boat'), waits(world.sailing) ? 1 : this.left) + (crew.length ? `<div class="seats">${crew.map(seat).join('')}</div>` : '');
       // Never how many are still missing: whoever counts for nothing would be found out.
       if (n) html += `<b class="yet">${n} must escape</b>`;
+    } else if (helped > 0) {
+      // Even at zero, a friend keeps you alive while they pull.
+      kind = 'wait';
+      html = `Up in <strong>${Math.max(1, Math.ceil(REVIVE - helped))}</strong>`;
     } else if (p.status === 'down') {
       kind = 'down';
       html = ring(pic('heart'), p.bleed / BLEED_TIME, 'red');
-    } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 9 && !signs()) {
+      if (time - this.turned < 7 && p.heldBy < 0 && p.limp <= 0 && p.stun <= 0 && !mainOffer(world, p)) {
+        // The signs omit the clown. Count the face beside me exactly like any other friend.
+        const friends = faces.players.filter((q) => (q.role !== 'killer' || masked(q)) && q.status === 'up' && q.hiding < 0);
+        if (friends.length && friends.every((q) => reach(p, q) > REACH)) html += 'Crawl to a friend';
+      }
+    } else if (p.status === 'ghost' && !world.bloodMoon && time - this.ghostFrom < 2 && !signs()) {
       kind = 'ghost';
       // The dead come back when the moon turns red.
       html = `<div class="back"><i>${icon(face(p.look))}</i><b>${icon('moon')}</b></div>`;

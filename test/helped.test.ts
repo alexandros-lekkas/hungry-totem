@@ -1,4 +1,5 @@
 /** Two are down side by side and one is being helped: only on that one's screen does the ring fill. */
+import { asSeen, HIMSELF } from '../src/sim/gimmick';
 import { expect, it } from 'vitest';
 import { madeUpPage } from './page';
 import { meadow, moveTo, run, started } from './play';
@@ -29,4 +30,64 @@ it('the ring of help fills only for whoever is helped', () => {
   run(game, 0.6, (id) => (id === helper.id ? { use: true } : {}));
   expect(down.map((p) => p.status)).toEqual(['up', 'down']);
   expect(ring).toEqual([true, false]);
+});
+
+it('shows how to reach help, then how soon the friend will have me up', () => {
+  const game = started(4);
+  const { world } = game;
+  const [, helper, me, other] = world.players;
+  const at = meadow();
+  moveTo(me, at.x, at.z);
+  moveTo(helper, at.x + 6, at.z);
+  moveTo(other, at.x + 9, at.z);
+  Object.assign(me, { status: 'down', hp: 0, bleed: 30 });
+  const hud = new Hud();
+  hud.begin(me, 'fisherman', true);
+  let t = 0;
+  const state = () => {
+    hud.update(world, me.id, ++t, 0.1, false, true);
+    return box('state').innerHTML;
+  };
+  expect(state()).toContain('Crawl to a friend');
+  me.heldBy = helper.id;
+  expect(state()).not.toContain('Crawl');
+  me.heldBy = -1;
+  moveTo(helper, at.x + 1, at.z);
+  expect(state()).not.toContain('Crawl');
+  helper.hold = 2;
+  me.bleed = 0;
+  expect(state()).toContain('Up in <strong>2</strong>');
+  helper.hold = 0;
+  expect(state()).not.toContain('Up in');
+  game.physics.free();
+});
+
+it('a borrowed face changes the crawl prompt exactly as the real friend would', () => {
+  const game = started(4);
+  const { world } = game;
+  const [killer, me, friend, other] = world.players;
+  const at = meadow();
+  moveTo(me, at.x, at.z);
+  Object.assign(me, { status: 'down', hp: 0, bleed: 30 });
+  world.killerLook = 'clown';
+  const state = (borrowed: boolean, away: number) => {
+    killer.guise = borrowed ? friend.look % 8 : HIMSELF;
+    friend.status = borrowed ? 'ghost' : 'up';
+    moveTo(borrowed ? killer : friend, at.x + away, at.z);
+    const hud = new Hud();
+    hud.begin(me, 'clown', true);
+    const seen = asSeen(world, me.id);
+    hud.update(seen.signs, me.id, 1, 0.1, false, true, seen.ears);
+    return box('state').innerHTML;
+  };
+  moveTo(other, at.x + 12, at.z);
+  for (const status of ['ghost', 'up'] as const) {
+    other.status = status;
+    for (const away of [1, 6]) {
+      const real = state(false, away);
+      expect(real.includes('Crawl')).toBe(away === 6);
+      expect(state(true, away)).toBe(real);
+    }
+  }
+  game.physics.free();
 });

@@ -480,6 +480,7 @@ const GHOST_LATER = ['Look at them run. Remember running?', 'They\'ve stopped sa
 const HAUNT_HOW = ['Scare him near a friend {n} times and you live again.'];
 const BOOED = ['He jumped! Again. I\'ll owe you a leg.', 'Oh, he hated that. Do another.', 'That was worth a toe. Keep earning.', 'He screamed. He\'ll say he didn\'t.'];
 /** What the dead need to hear. The rest of what is said to them is small talk. */
+export const deathJoke = (text: string) => GHOST_SELF.includes(text) || DEAL_GHOST.includes(text);
 export const helpsGhost = (text: string) => BOOED.includes(text) || text.startsWith(HAUNT_HOW[0].split('{n}')[0]);
 const BOOED_KILLER = ['That was nobody. You made sure of it.', 'You jumped. I saw you jump.', 'Ignore that one. We\'ve finished with it.'];
 const RISEN_BOO = ['You frightened him. So I\'ve put you back. Run.', 'Fair\'s fair. You scared him, you get legs.', 'He hasn\'t slept since you died. Have another go.'];
@@ -1106,7 +1107,8 @@ export class Story {
         if (!this.hush) this.hush = w.time + 18;
         this.everyone(again ? SECONDS : gone > 1 ? FRESH : COUNT, 8, { name: p.name, n: w.players.length - 1 }, 2, (q) => q !== p);
         this.say(p.id, p.role === 'traitor' ? DEAL_GHOST : GHOST_SELF, 7, {}, 2);
-        this.haunt.set(p.id, w.time + 20);
+        if (again) this.seen.add(`boo${p.id}`);
+        this.haunt.set(p.id, w.time + (again ? 20 : 8));
       }
       if (p.status === 'ghost' && old.status === 'ghost' && p.hp > old.hp) {
         this.say(p.id, BOOED, 6, {}, 0.8, 4);
@@ -1117,7 +1119,8 @@ export class Story {
         const how = !this.seen.has(`boo${p.id}`) && w.sailing <= 0;
         this.seen.add(`boo${p.id}`);
         // The very words, not a pool: each of the dead has to hear it.
-        if (how && p.hp <= 0) this.say(p.id, fill(HAUNT_HOW[0], { n: scaresFor(w.players.length) }), 6);
+        // After the joke, while the island is still quiet for everybody else.
+        if (how) this.say(p.id, fill(HAUNT_HOW[0], { n: scaresFor(w.players.length) }), 7);
         else this.say(p.id, AFTER[w.killerLook].some((l) => !this.used.has(l)) && this.rng() < 0.6 ? AFTER[w.killerLook] : GHOST_LATER, 1);
       }
     }
