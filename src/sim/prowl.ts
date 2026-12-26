@@ -61,6 +61,8 @@ export const mayLeap = (w: World, p: Player) => posing(p) && mayStrike(w, { ...p
 export const LEAP = 0.2;
 /** Metres from him to them that a blow carries, middle to middle: as far as the head of the weapon is drawn (test/blow.test.ts measures it). */
 export const reachOf = (w: World) => (w.killerLook === 'fisherman' ? 2.75 : 3);
+/** Metres from him to somebody behind him, middle to middle, at which their bodies are drawn through each other: 0.5 to 0.7 for the four of them. */
+const INSIDE = 0.6;
 /** Whom his blow lands on if it lands now, the nearest. The drawing asks as well, so that it goes where it hits. `at`: where he sees them. */
 export function struckBy(w: World, k: Player, at: (q: Player) => Pick<Player, 'x' | 'y' | 'z'> = (q) => q, far = reachOf(w)): Player | undefined {
   let best: Player | undefined;
@@ -69,9 +71,9 @@ export function struckBy(w: World, k: Player, at: (q: Player) => Pick<Player, 'x
     if (q.role === 'killer' || q.status !== 'up' || q.hiding >= 0 || q.pose === Pose.fly || absent(w, q)) continue;
     const s = at(q);
     const d = dist(s, k);
-    // At arm's length he cannot miss, unless you are behind him.
+    // At arm's length he cannot miss, unless you are behind him. Whoever his own body is standing in is hit wherever he looks.
     const facing = sin(k.aim) * (s.x - k.x) + cos(k.aim) * (s.z - k.z);
-    if (d < least && Math.abs(s.y - k.y) < 2 && facing > (d < 1.7 ? -0.2 : 0.2) * d && (q.pose === Pose.barrel || canTouch(k, s)) && !barred(w, k, s)) [least, best] = [d, q];
+    if (d < least && Math.abs(s.y - k.y) < 2 && (d < INSIDE || facing > (d < 1.7 ? -0.2 : 0.2) * d) && (q.pose === Pose.barrel || canTouch(k, s)) && !barred(w, k, s)) [least, best] = [d, q];
   }
   return best;
 }
