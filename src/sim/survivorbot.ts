@@ -1407,7 +1407,8 @@ export class SurvivorBrain implements Brain {
           o.use = true;
           return true;
         }
-      } else if (ready) {
+      } else if (ready && !(holding && this.post?.until)) {
+        // Once at their post, stay there while a friend cranks instead of shuttling back to the helm.
         o.to = HELM;
         return true;
       }
