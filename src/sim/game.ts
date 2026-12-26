@@ -351,6 +351,8 @@ export class Game {
   private sailPing = 0;
   /** Who has not let go of E since the engine started, so nobody leaves early by accident. */
   private cranking = new Set<number>();
+  /** What they held was taken out of their hands. E does nothing for them until they have let go of it as well. */
+  private unhanded = new Set<number>();
   private laid = new Map<number, number>();
   private hook?: { aim: number };
   /** How long each player has been hiding, and running with a part. */
@@ -1263,7 +1265,14 @@ export class Game {
     this.thrown.set(prop, { by: p.id, left: 1 });
   }
 
+  unhand(p: Player): void {
+    p.hold = 0;
+    this.unhanded.add(p.id);
+  }
+
   private useThings(p: Player, input: Input, w: World): void {
+    if (!input.use || input.tapUse) this.unhanded.delete(p.id);
+    else if (this.unhanded.has(p.id)) return;
     // He lies there for a moment only: nothing else in reach comes before him.
     if (input.tapUse && this.meal.take(p)) return;
     const friend = p.role === 'killer' ? undefined

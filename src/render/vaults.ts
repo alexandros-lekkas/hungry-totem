@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { ON_GROUND, type Player, type World } from '../sim/game';
 import { LOCKS, MAP, hardOf } from '../sim/island';
 import { BELL_Y, BOARDS, CAGE, CHIME, COVERS, DIVIDE, DRUM, DRUMS, GATE, HOUSE, PANE, PICTURE, SHELF, fromHouse, inCage, inHouse, toHouse, type Frame, type Lock } from '../sim/vaulthouse';
-import { DROP, RISE, SIGNS, atWorks, coverAt, coverOf, fits, inVain, light, out, touchFor, worksAt, type Vault } from '../sim/vaults';
+import { DROP, RISE, SIGNS, atLamp, atWorks, coverAt, coverOf, fits, inVain, lampOn, light, out, shut, touchFor, worksAt, type Vault } from '../sim/vaults';
 import { Arcs } from './arcs';
 import type { Regard } from './camera';
 import { Clay } from './clay';
@@ -662,7 +662,7 @@ class Cage {
       arrow.material.emissiveIntensity = 1.5 * on.value;
       this.stones[k].emissiveIntensity += (lit - this.stones[k].emissiveIntensity) * (1 - Math.exp(-5 * dt));
     });
-    this.slides?.update(v, world, dt, time, hand, toHouse(l.works, camera.position));
+    this.slides?.update(v, world, dt, time, hand, toHouse(l.works, camera.position), lampOn(world, v, l));
     this.belfry?.update(v, now, dt, time, hand);
     if (l.kind === 'wheels') COVERS.forEach((o, k) => {
       const cover = this.covers[k];
@@ -908,7 +908,8 @@ export class VaultScene {
       const touch = touchFor(world, p);
       // Before the map it stays, also between two plates and on one that is found already, until the lamp goes out.
       if (touch?.do === 'turn' || touch?.do === 'push' || (l.kind === 'slides' && !v.open && !v.broken && (out(v, world.time) || world.time < v.lit! || shaking(v, world.time)) && touch?.do !== 'wind' && atWorks(p))) return { ...worksAt(l), turn: l.works.turn };
-      if (touch?.do === 'wind') return crankView(l, p);
+      // Let go by the crank they go on seeing the picture, and that one in it is still missing.
+      if (touch?.do === 'wind' || (l.kind === 'slides' && v.helps && shut(v) && atLamp(p, l))) return crankView(l, p);
       if (l.kind !== 'wheels') continue;
       const at = coverAt(l, v.under);
       if (v.off[v.under] && Math.hypot(p.x - at.x, p.z - at.z) < 2.6) return at;

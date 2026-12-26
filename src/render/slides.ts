@@ -346,6 +346,9 @@ export class Slides {
   private shown = '';
   private light = 0;
   private spin = 0;
+  /** How fast the crank turns, and whether it has been let go. */
+  private swing = 0;
+  private loose = false;
   /** Round the mask in reach. */
   private readonly edge = new THREE.Mesh(border(), new THREE.MeshBasicMaterial({ color: '#ffb45e', transparent: true }));
   private readonly masks = maskedOf(MAP_NUMBER) ? masksOf(MAP_NUMBER) : undefined;
@@ -435,8 +438,8 @@ export class Slides {
     this.things.push(this.lamp);
   }
 
-  /** `hand`: the plate E would push, or -1. `eye`: whoever looks at this screen, in the frame of the map. */
-  update(v: Vault, world: World, dt: number, time: number, hand: number, eye?: { x: number; z: number }): void {
+  /** `hand`: the plate E would push, or -1. `eye`: whoever looks at this screen, in the frame of the map. `on`: the lamp burns. */
+  update(v: Vault, world: World, dt: number, time: number, hand: number, eye?: { x: number; z: number }, on = world.time < v.lit!): void {
     const now = world.time;
     const soon = 1 - Math.exp(-14 * dt);
     const [pushed, at] = v.push!;
@@ -481,11 +484,11 @@ export class Slides {
     }
     const wrong = now < v.dead!;
     this.lamps.forEach((l, k) => {
-      const on = v.open || k < v.got!;
-      l.emissive.set(on ? GREEN : '#d8352a');
-      l.emissiveIntensity += ((on ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
+      const green = v.open || k < v.got!;
+      l.emissive.set(green ? GREEN : '#d8352a');
+      l.emissiveIntensity += ((green ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
     });
-    const goal = left > 0 ? sink * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
+    const goal = on ? dim * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
     this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
     const want = `${v.answer} ${v.got}`;
     if (want !== this.shown) {
@@ -504,7 +507,17 @@ export class Slides {
     this.pane.look.emissive.set(WARM).lerp(TINT, 0.85 * cheer);
     this.pane.look.emissiveIntensity = 0.02 + this.light * (0.62 + 0.7 * cheer);
     // It runs down like a clock.
-    winding.step = dt * 7 * Math.min(1, Math.max(0, left / 6));
+    const speed = 7 * Math.min(1, Math.max(0, left / 6));
+    if (!v.helps) [winding.step, this.swing] = [dt * speed, speed];
+    else {
+      // Nobody has to wind any more: it flies out of their hands, swings and hangs still, the handle down.
+      if (this.swing > 1 && !this.loose) this.swing = 13;
+      const step = Math.min(dt, 0.04);
+      this.swing += step * (34 * Math.sin(this.spin) - 2.6 * this.swing);
+      if (Math.abs(this.swing) < 0.02 && Math.cos(this.spin) < -0.999) this.swing = 0;
+      winding.step = this.swing && step * this.swing;
+    }
+    this.loose = v.helps;
     this.spin += winding.step;
     this.crank.rotation.z = -this.spin;
     winding.spin = this.spin;

@@ -24,7 +24,8 @@ export class SpringSound {
       const l = LOCKS[i];
       if (v.lit === undefined || !l) return;
       const s = (this.was[i] ??= { due: 0, lit: 0, tock: false });
-      const left = v.lit - now;
+      // Once the lock helps nothing runs down any more.
+      const left = v.helps ? 0 : v.lit - now;
       const near = shut(v) && dist(l, ear) < FAR + 8;
       if (left > 0) {
         s.lit = v.lit;

@@ -141,6 +141,9 @@ export const out = (v: Vault, now: number) => v.open || v.helps || (now < v.lit!
 export const found = (v: Vault, place: number) => v.answer.slice(0, v.got).includes(place);
 
 export const shut = (v: Vault) => !v.open && !v.broken;
+/** The lamp of the projector burns as long as it was wound. Once the lock helps nobody has to wind any more: it burns on while somebody is in there. Not for whoever hides: it would give them away. */
+export const lampOn = (world: Pick<World, 'time' | 'players'>, v: Vault, l: Lock): boolean =>
+  world.time < v.lit! || (v.helps && !v.broken && world.players.some((p) => p.status === 'up' && p.hiding < 0 && dist(p, l) < l.r && inHouse(l, p)));
 /** Blows get nowhere yet. Then the gate stands still, and what does open it answers instead. */
 export const inVain = (v: Vault) => shut(v) && !v.helps && !v.bent;
 export const fits = (v: Vault, k: number) => v.drums[k] === v.answer[k];
@@ -260,14 +263,17 @@ export const coverAt = (l: Lock, k: number) => ({ ...fromHouse(l.covers[k], COVE
 export const gateAt = (l: Lock) => ({ ...fromHouse(l.cage, GATE.x, GATE.z), y: l.y + 1.2 });
 export const boardsAt = (l: Lock) => ({ ...fromHouse(l.cage, BOARDS.x, BOARDS.z), y: l.y + 1.2 });
 
+/** Before the projector, with a hand on it or as good as. */
+export const atLamp = (p: Player, l: Lock): boolean => dist(p, projectorAt(l)) < AT_HAND && ahead(p, projectorAt(l)) < 0.9;
+
 export function touchFor(world: Seen, p: Player): Touch | undefined {
   if (p.role === 'killer' || !world.vaults) return undefined;
   for (const [i, v] of world.vaults.entries()) {
     const l = LOCKS[i];
     if (!l || dist(l, p) > l.r || Math.abs(p.y - l.y) > 1.2 || inCage(l, p) || !inHouse(l, p)) continue;
     if (l.kind === 'slides') {
-      const lamp = projectorAt(l);
-      if (dist(p, lamp) < AT_HAND && ahead(p, lamp) < 0.9) return { do: 'wind', vault: i };
+      // Once the lock helps, winding does nothing any more: no sign for it, and no E.
+      if (!v.helps && atLamp(p, l)) return { do: 'wind', vault: i };
       if (v.broken || !out(v, world.time) || (v.open && world.time < v.since + 1.6) || toHouse(l.works, p).z < BOARD.z) continue;
       let [best, place] = [0.6, -1];
       for (let k = 0; k < PLACES_ON_MAP; k++) {
@@ -416,7 +422,12 @@ export class Vaults {
       if (l?.kind === 'slides' && shut(v) && !v.helps) this.greet(v, l, i);
       if (!shut(v) || v.helps || !this.begun[i]) return;
       if (world.players.some((p) => p.role !== 'killer' && p.status === 'up' && dist(p, l) < l.r && inHouse(l, p))) this.tried[i] = (this.tried[i] ?? 0) + dt;
-      if (l.kind === 'slides' ? this.show(v, l, i) : this.tried[i] > HELP) v.helps = true;
+      if (l.kind !== 'slides') v.helps = this.tried[i] > HELP;
+      else if (this.show(v, l, i)) {
+        // Out of the hands of whoever winds, at once.
+        for (const p of world.players) if (p.hold > 0 && touchFor(world, p)?.do === 'wind') this.game.unhand(p);
+        v.helps = true;
+      }
     });
   }
 
