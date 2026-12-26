@@ -10,7 +10,7 @@ import {
 import type { Show } from './show';
 import { AIMS, PERSON, Pose, aimed, angleBetween, canTouch, climbing, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
 import { Emotes } from './emotes';
-import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
+import { ELBOW_ROOM, lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
 import { Nests, beginBy, firstNests, type Nest } from './clues';
 import { Ground } from './bored';
 import { Meal, pull, spitOut } from './meal';
@@ -18,7 +18,7 @@ import { Vigil, comeUp } from './vigil';
 import { gripped } from './bored';
 import { bounty } from './bounty';
 import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
-import { besideStand, layPrizes } from './prizes';
+import { besidePrize, besideStand, layPrizes } from './prizes';
 import { hiccups } from './drink';
 import { pestered } from './hive';
 import { Gadgets, isGadget, mayPocket, type GadgetKind } from './gadgets';
@@ -476,6 +476,8 @@ export class Game {
     this.world.nests = firstNests(this.world);
     if (still) return;
     this.placePlayers();
+    // Drawn in secret, and from a number of its own where there is no secret, so that nothing else changes.
+    if (!duel) this.leadToPrize((chance ?? makeRng(seed ^ 0x9e37))());
     const lay = (kind: ItemKind, at: Vec2 & { y: number }) => void this.world.items.push({ ...this.thing(kind, at), loaded: kind === 'musket' });
     if (!duel) Musket.lay(this.world, this.parts, lay);
     if (twist === 'chaos') bounty(this.world, lay);
@@ -627,6 +629,19 @@ export class Game {
       const by = sky(0.3) ?? sky(0.6) ?? (out && wakesUnder(out, s, free(25))) ?? beginBy(this.world.nests, s, free(25)) ?? beginBy(this.world.nests, s, free(12));
       if (by) Object.assign(p, { x: by.x, y: by.y, z: by.z, yaw: by.yaw, aim: by.yaw });
     });
+  }
+
+  /** One friend wakes beside a prize and so finds out what such a thing is for. Any of them, the traitor like the others. */
+  private leadToPrize(luck: number): void {
+    const { players } = this.world;
+    const friends = players.filter((p) => p.role !== 'killer');
+    const one = friends[Math.floor(luck * friends.length)];
+    // As far from him and from the parts as every start, and no post before one's nose.
+    const at = one && besidePrize((q) => roomy(q, 0.2) && viewFrom(q, q.yaw) >= ELBOW_ROOM && joined(q.x, q.z) && dist(q, CAMP) > 45
+      && this.parts.every((o) => dist(o, q) > 38) && players.every((o) => o === one || dist(o, q) > 12),
+    // The camera needs room behind the right shoulder, or one's back is in the middle and covers the prize.
+    (q) => [0.35, 0.8].every((r) => viewFrom({ x: q.x - Math.cos(q.yaw) * r, y: q.y, z: q.z + Math.sin(q.yaw) * r }, q.yaw + Math.PI) > 4));
+    if (at) Object.assign(one, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, aim: at.yaw });
   }
 
   /** Both rounds begin about as far from the part, by one of its marks and out of his sight. */

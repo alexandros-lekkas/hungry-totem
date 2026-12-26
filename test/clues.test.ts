@@ -4,6 +4,7 @@ import { physicsReady } from '../src/sim/physics';
 import { Game, ON_GROUND, isPart } from '../src/sim/game';
 import { buildIsland, dist, isBlocked } from '../src/sim/island';
 import { firstNests, marksOf } from '../src/sim/clues';
+import { STANDS } from '../src/sim/prizes';
 import { LONG, people, run, started } from './play';
 
 beforeAll(() => physicsReady);
@@ -16,7 +17,9 @@ beforeAll(() => {
   for (let seed = 1; seed <= (LONG ? 60 : 12); seed++) {
     const { world, parts, physics } = new Game(people(6), seed);
     const all = world.nests.flatMap(marksOf);
-    for (const p of world.players.filter((o) => o.role !== 'killer')) {
+    // One of them wakes beside a prize instead.
+    const lucky = world.players.find((p) => STANDS.some((s) => (s.kind === 'hive' || s.kind === 'umbrella') && dist(s, p) < 3.4));
+    for (const p of world.players.filter((o) => o.role !== 'killer' && o !== lucky)) {
       const near = Math.min(...all.map((m) => dist(m, p)));
       if (near > 9 || parts.some((o) => dist(o, p) < 30)) far.push(`island ${world.map} player ${p.id}: ${near.toFixed(0)} m to a mark`);
     }

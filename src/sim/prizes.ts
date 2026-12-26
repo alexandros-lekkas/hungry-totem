@@ -96,6 +96,26 @@ export function layPrizes(add: (kind: ItemKind, at: Vec2 & { y: number }, turn: 
   }
 }
 
+type Start = Vec2 & { y: number; yaw: number };
+/** Two or three steps from the bees' nest, or from the umbrella where there is none, and facing it: where it is `ok`, and rather where it is `good` too. */
+export function besidePrize(ok: (at: Start) => boolean, good: (at: Start) => boolean): Start | undefined {
+  const s = STANDS.find((o) => o.kind === 'hive') ?? STANDS.find((o) => o.kind === 'umbrella');
+  if (!s) return undefined;
+  const foot = s.y - STAND.h;
+  let some: Start | undefined;
+  // Rather from its front, where the camera has room. Straight ahead one's own back would cover it, so one looks a little past it.
+  for (let k = 0; k < 16; k++) for (const far of [2.6, 2, 2.3, 3.2]) {
+    const turn = s.turn + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.3927;
+    const [x, z] = [s.x + sin(turn) * far, s.z + cos(turn) * far];
+    const at = { x, z, y: floorAt(x, z, foot + 0.4, 0.2).y, yaw: Math.atan2(s.x - x, s.z - z) + 0.3 };
+    if (Math.abs(at.y - foot) < 0.4 && clearLine(at, { x: s.x + sin(turn) * 0.6, z: s.z + cos(turn) * 0.6, y: foot }) && ok(at)) {
+      if (good(at)) return at;
+      some ??= at;
+    }
+  }
+  return some;
+}
+
 /** Whether something of its own still lies on this stand. */
 export const stocked = (w: Pick<World, 'items'>, s: Prize): boolean => FIXED.includes(s.kind)
   || w.items.some((i) => (i.kind as string) === s.kind && i.holder === -1 && i.stuck <= 0 && Math.abs(i.y - s.y) < 0.6 && hypot(i.x - s.x, i.z - s.z) < 0.6);
