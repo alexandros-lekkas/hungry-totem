@@ -20,6 +20,20 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
+    name: '0.58.0', day: '2026-12-27', from: 'a8598082', to: 'bd9ba040',
+    points: [
+      'Pins on the map stay where things really are.',
+      'If you leave a match, you can come back to your place.',
+      'Helping a friend up keeps its progress when you are interrupted.',
+      'Whoever comes back to life has a shield for five seconds.',
+      'One press throws one coconut.',
+      'Ghosts see how to come back, and the radio shows what it needs.',
+      'The Hermit sets traps faster and rushes out of hiding.',
+      'Your own head and trees block the view less.',
+    ],
+    pictures: [],
+  },
+  {
     name: '0.57.0', day: '2026-12-26', from: '90897f8c', to: 'a8598082',
     points: [
       'Clips now have your voice and name in them. You can turn this off in the settings.',
