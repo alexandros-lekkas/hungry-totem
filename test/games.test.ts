@@ -26,8 +26,9 @@ const names = () => page.rooms.kids.map((li: any) => li.kids[0].kids[1].textCont
 beforeEach(() => {
   vi.useFakeTimers();
   stopped = 0;
-  page.rooms = thing(); page.none = thing();
-  vi.stubGlobal('window', globalThis);
+  page.rooms = thing(); page.none = thing(); page.roomHint = thing();
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('navigator', { onLine: true });
   vi.stubGlobal('document', { getElementById: (id: string) => page[id], createElement: thing });
 });
 
@@ -64,17 +65,48 @@ it('keeps everybody in place when others come, change or go', () => {
   expect(names()).toEqual(['STRND']);
 });
 
-it('says that no game is open once there was time to look, and stops looking when the page is left', () => {
+it('can start a room immediately and shows an empty reply without another wait', () => {
   const games = new Games(() => undefined);
   games.open();
-  tell([]);
   expect(page.none.textContent).toBe('Looking for games');
+  expect(page.roomHint.textContent).toBe('');
+  tell([]);
+  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.roomHint.textContent).toBe('');
   vi.advanceTimersByTime(5000);
-  expect(page.none.textContent).toBe('No game is open right now.');
+  expect(page.none.textContent).toBe('No games listed yet');
   tell([room('PALME')]);
   expect(page.none.textContent).toBe('');
+  expect(page.roomHint.textContent).toBe('');
   tell([]);
-  expect(page.none.textContent).toBe('No game is open right now.');
+  expect(page.none.textContent).toBe('No games listed yet');
   games.close();
   expect(stopped).toBe(1);
+});
+
+it('points offline players to Practice and stops listening on leaving Play', () => {
+  const games = new Games(() => undefined);
+  games.open();
+  Object.assign(navigator, { onLine: false });
+  window.dispatchEvent(new Event('offline'));
+  tell([]);
+  expect(page.none.textContent).toContain('offline');
+  expect(page.roomHint.textContent).toContain('Practice');
+  Object.assign(navigator, { onLine: true });
+  window.dispatchEvent(new Event('online'));
+  expect(page.none.textContent).toBe('No games listed yet');
+  games.close();
+  Object.assign(navigator, { onLine: false });
+  window.dispatchEvent(new Event('offline'));
+  expect(page.none.textContent).toBe('No games listed yet');
+});
+
+it('keeps the reason a room closed while the list refreshes', () => {
+  new Games(() => undefined).open('That room is full. Press Play to open your own.');
+  tell([]);
+  expect(page.none.textContent).toBe('That room is full.');
+  expect(page.roomHint.textContent).toBe('');
+  tell([room('PALME')]);
+  expect(page.none.textContent).toBe('That room is full.');
+  expect(page.roomHint.textContent).toBe('');
 });

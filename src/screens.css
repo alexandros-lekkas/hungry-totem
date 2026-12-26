@@ -309,7 +309,7 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #home #post .btn:not(:active):hover { filter: brightness(1.3); }
   #home #host.main:not(:active):hover { translate: 0 -3px; filter: brightness(1.15) drop-shadow(0 3px 4px #ffcd8060); }
 }
-#note:not(:empty), #lobby.seeks #wait:not(.busy) {
+#note:not(:empty), #lobby.seeks #wait:not(:empty) {
   margin: 0;
   padding: 16px 21px 19px;
   width: min(100%, 380px);

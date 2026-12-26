@@ -23,7 +23,9 @@
 .game:disabled { background: #6d4c36; box-shadow: inset 0 0 0 1px #f3d9a83d; color: var(--ui-paper); cursor: default; }
 .game:disabled img { opacity: 0.6; }
 #none { margin: 0; padding: 12px 8px; font: 400 25px / 1.25 var(--ui-hand); color: var(--ui-paper); text-align: center; text-wrap: balance; }
-#none:empty { display: none; }
+#none:empty, #roomHint:empty { display: none; }
+#none:has(+ #roomHint:not(:empty)) { padding-bottom: 4px; }
+#roomHint { margin: 0; padding: 0 6px 10px; text-align: center; text-wrap: balance; color: var(--ui-paper); font: 600 clamp(16px, 2.2vh, 19px) / 1.25 Cabin, sans-serif; }
 
 /* On the way into somebody's room there is nothing to send yet. */
 #lobby.seeks :is(#room, #tonight, #bots, #whom, .voice, .wave) { display: none; }
@@ -118,8 +120,8 @@
   #lobby #code { --size: 32px; }
 }
 
-#none.busy { color: #ffce88; }
-#none.busy::before {
+:is(#none, #lobby.seeks #wait).busy { color: #ffce88; }
+:is(#none, #lobby.seeks #wait).busy::before {
   content: '';
   display: inline-block;
   vertical-align: -0.07em;
@@ -131,9 +133,9 @@
   margin-right: 0.45em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #none.busy::before { animation: room-search 1.2s linear infinite; }
+  :is(#none, #lobby.seeks #wait).busy::before { animation: room-search 1.2s linear infinite; }
   @keyframes room-search { to { rotate: 360deg; } }
-  #none.busy::after { animation: none; }
+  :is(#none, #lobby.seeks #wait).busy::after { animation: none; }
 }
 #rooms .game:enabled {
   background: none;

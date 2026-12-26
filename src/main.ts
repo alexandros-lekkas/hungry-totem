@@ -920,16 +920,25 @@ const games = new Games((code, host) => void openRoom(code, false, { host }));
 /** On the way into somebody's room, and nobody has answered yet. `picked`: from the list, or a code typed in. */
 let seeking: { code: string; picked?: { host?: string } } | undefined;
 let patience = 0;
-const noAnswer = () => (navigator.onLine === false ? 'You are offline.' : seeking?.picked?.host ? 'No answer. The game may be gone.' : 'No answer yet. Is your friend\'s page open?');
+function noAnswer(): string {
+  if (navigator.onLine === false) return 'You’re offline. Reconnect and try again.';
+  if (seeking?.picked?.host) return 'No answer. Try another game.';
+  return seeking?.picked ? 'No answer yet. Check the code with your friend.' : 'No answer yet. Ask your friend to keep the room open.';
+}
 function seek(next?: typeof seeking): void {
   clearTimeout(patience);
   seeking = next;
   $('lobby').classList.toggle('seeks', !!next);
   $('retry').hidden = true;
-  $('leave').textContent = next ? 'Back' : 'Leave';
+  $('leave').textContent = !next ? 'Leave' : next.picked && !next.picked.host ? 'Edit code' : 'Back';
   if (!next) return;
-  $('wait').textContent = next.picked?.host ? `Joining ${next.picked.host}` : 'Finding your friend';
-  $('wait').classList.add('busy');
+  const offline = navigator.onLine === false;
+  $('wait').textContent = offline ? noAnswer() : next.picked ? `Joining ${next.picked.host || next.code}` : 'Finding your friend';
+  $('wait').classList.toggle('busy', !offline);
+  if (offline) {
+    $('retry').hidden = false;
+    return;
+  }
   patience = window.setTimeout(() => {
     $('wait').textContent = noAnswer();
     $('wait').classList.remove('busy');
@@ -1056,7 +1065,7 @@ async function openRoom(code: string, made: boolean, picked?: { host?: string })
     cut(off) {
       if (!lobby) return;
       if (seeking && !off) return seek(seeking);
-      $('wait').textContent = off ? 'Getting online' : lobby.hosting ? '' : 'Finding your friend';
+      $('wait').textContent = off ? 'Trying to connect. Check your internet.' : lobby.hosting ? '' : 'Finding your friend';
       $('wait').classList.toggle('busy', off || !lobby.hosting);
     },
     slow() {
@@ -1159,22 +1168,37 @@ $('make').onclick = async () => {
   if (turn !== entering || $('games').hidden) return;
   return openRoom(newCode(), true);
 };
-$('joiner').onclick = () => {
+const joinCode = $<HTMLInputElement>('joincode');
+function enterCode(): void {
   show('join');
-  $('joincode').focus();
-};
+  joinCode.focus();
+  joinCode.select();
+}
+$('joiner').onclick = enterCode;
+// The whole link pasted where the code belongs.
+joinCode.addEventListener('paste', (e) => {
+  const code = codeIn(e.clipboardData?.getData('text') ?? '');
+  if (code.length !== 5) return;
+  e.preventDefault();
+  joinCode.value = code;
+  joinCode.dispatchEvent(new Event('input', { bubbles: true }));
+});
 $('join').onsubmit = (e) => {
   e.preventDefault();
-  const code = cleanCode($<HTMLInputElement>('joincode').value);
+  const code = cleanCode(joinCode.value);
   if (code.length === 5) return openRoom(code, false, {});
   $('tiles').classList.add('wrong');
   shake($('tiles'));
-  $('joincode').setAttribute('aria-invalid', 'true');
-  $('joincode').focus();
+  joinCode.setAttribute('aria-invalid', 'true');
+  joinCode.focus();
 };
-$<HTMLInputElement>('joincode').addEventListener('input', () => {
-  $('joincode').removeAttribute('aria-invalid');
-  $('join').querySelector<HTMLButtonElement>('.main')!.disabled = !$<HTMLInputElement>('joincode').validity.valid;
+joinCode.addEventListener('input', () => {
+  const wrong = /[^a-z]/i.test(joinCode.value);
+  $('tiles').classList.toggle('wrong', wrong);
+  $('join').querySelector('label')!.textContent = wrong ? 'Use five letters' : 'Room code';
+  if (wrong) joinCode.setAttribute('aria-invalid', 'true');
+  else joinCode.removeAttribute('aria-invalid');
+  $('join').querySelector<HTMLButtonElement>('.main')!.disabled = !joinCode.validity.valid;
 });
 nameBox.onkeydown = (e) => {
   // The Enter that brought you in is still held down.
@@ -1194,9 +1218,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
 const back = () => (raising && $('card').hidden ? showMenu() : show(!$('join').hidden ? 'games' : !$('school').hidden && $('chapters').classList.contains('whos') ? 'school' : 'home'));
 document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = back));
 $('leave').onclick = () => {
-  const chose = !!seeking?.picked;
+  const picked = seeking?.picked;
   leaveRoom();
-  if (chose) show('games');
+  if (picked?.host) show('games');
+  else if (picked) enterCode();
 };
 $('retry').onclick = async () => {
   const again = seeking;
@@ -1327,14 +1352,6 @@ if (controls.touch) {
     else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) back();
     else return playing || !!lobby;
     return true;
-  });
-  // The whole link pasted where the code belongs.
-  $('joincode').addEventListener('paste', (e) => {
-    const code = codeIn(e.clipboardData?.getData('text') ?? '');
-    if (code.length !== 5) return;
-    e.preventDefault();
-    $<HTMLInputElement>('joincode').value = code;
-    $('joincode').dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
 // An installed app that is open already gets a friend's link as a new end of its address.

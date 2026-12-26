@@ -10,8 +10,6 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 
 /** More than anybody reads, and nobody can fill the page. */
 const MOST = 40;
-/** The first answers need a moment. After it, no game means no game. */
-const PATIENCE = 5000;
 /** Whoever joins hears so soon that nobody answers. */
 export const NO_ANSWER = 15000;
 
@@ -34,7 +32,6 @@ const rank = (r: OpenRoom) => (full(r) ? 2 : r.playing ? 1 : 0);
 
 export class Games {
   private stop?: () => void;
-  private timer = 0;
   private rows = new Map<string, { row: HTMLLIElement; says: string }>();
 
   constructor(private join: (code: string, host: string) => void) {}
@@ -46,26 +43,35 @@ export class Games {
     $('rooms').replaceChildren();
     // This screen already offers Host a game. Play is on the previous one.
     why = why.replace(' Press Play to open your own.', '');
-    this.say(why || 'Looking for games', !why);
     let heard = false;
-    this.timer = window.setTimeout(() => { if (!this.rows.size && !why) this.say('No game is open right now.'); heard = true; }, PATIENCE);
-    this.stop = watchRooms((rooms) => {
-      const list = readable(rooms);
-      this.fill(list);
-      if (list.length) this.say(why);
-      else if (heard) this.say(why || 'No game is open right now.');
+    const status = () => {
+      const offline = navigator.onLine === false;
+      const looking = !offline && !heard && !why;
+      const words = offline ? 'You’re offline' : why || (looking ? 'Looking for games' : this.rows.size ? '' : 'No games listed yet');
+      const hint = offline ? 'Reconnect or go back for Practice.' : '';
+      // Repeat replies should not keep announcing the same message.
+      if ($('none').textContent !== words) $('none').textContent = words;
+      if ($('roomHint').textContent !== hint) $('roomHint').textContent = hint;
+      $('none').classList.toggle('busy', looking);
+    };
+    status();
+    window.addEventListener('offline', status);
+    window.addEventListener('online', status);
+    const stop = watchRooms((rooms) => {
+      heard = true;
+      this.fill(readable(rooms));
+      status();
     });
+    this.stop = () => {
+      window.removeEventListener('offline', status);
+      window.removeEventListener('online', status);
+      stop();
+    };
   }
 
   close(): void {
-    clearTimeout(this.timer);
     this.stop?.();
     this.stop = undefined;
-  }
-
-  private say(words: string, busy = false): void {
-    $('none').textContent = words;
-    $('none').classList.toggle('busy', busy);
   }
 
   /** Nothing moves under a finger: who is there keeps the place, new ones come below. */

@@ -401,7 +401,7 @@ it('nobody answers: after 15 seconds it says so and can be tried again, and Back
   await vi.advanceTimersByTimeAsync(14000);
   expect($('retry').hidden).toBe(true);
   await vi.advanceTimersByTimeAsync(1500);
-  expect([$('retry').hidden, $('wait').textContent]).toEqual([false, 'No answer. The game may be gone.']);
+  expect([$('retry').hidden, $('wait').textContent]).toEqual([false, 'No answer. Try another game.']);
   void $('retry').onclick();
   await vi.advanceTimersByTimeAsync(700);
   await soon();

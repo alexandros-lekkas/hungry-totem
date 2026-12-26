@@ -463,16 +463,40 @@ const DO = {
     const b = await open('Lost');
     await b.p.click('#host'); await b.p.click('#joiner'); await b.p.fill('#joincode', 'abc'); await b.p.press('#joincode', 'Enter');
     say(!(await b.p.evaluate(() => window.game().lobby)) && (await b.p.isVisible('#joincode')), 'a short code is refused');
-    await b.p.fill('#joincode', Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('')); await b.p.click('#join button');
+    await b.p.fill('#joincode', '12345');
+    say(await b.p.isDisabled('#join .main') && await b.p.getAttribute('#joincode', 'aria-invalid') === 'true', 'a nonletter is explained');
+    const pasted = await b.p.evaluate(() => {
+      const field = document.querySelector('#joincode'), clipboardData = new DataTransfer();
+      const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
+      clipboardData.setData('text/plain', location.origin + '/#' + code);
+      field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
+      return field.value === code && !field.hasAttribute('aria-invalid');
+    });
+    say(pasted, 'pasting a link replaces the wrong code');
+    if (!pasted) return b.close();
+    await b.p.click('#join button');
     const t = Date.now();
     await until(b.p, () => /No answer yet/.test(document.querySelector('#wait').textContent) && !document.querySelector('#lobby').hidden, null, 45000);
     say(true, 'a wrong code is explained', `after ${Date.now() - t} ms`);
+    await b.p.click('#leave');
+    say(await b.p.evaluate(() => {
+      const field = document.querySelector('#joincode');
+      return document.activeElement === field && field.selectionStart === 0 && field.selectionEnd === 5;
+    }), 'one press returns to the selected code');
     await b.close();
   },
   async relays() {
     const none = await open('Cutoff', 'chrome', { noRelays: /^wss:/ });
     await none.p.click('#host'); await none.p.click('#make');
-    await until(none.p, () => /Could not get online/.test(document.querySelector('#note').textContent), null, 30000).then(() => say(true, 'no relay at all is explained'), () => say(false, 'no relay at all is not explained'));
+    // The host keeps the room and retries. Only a guest eventually gives up.
+    await until(none.p, () => {
+      const wait = document.querySelector('#wait');
+      return window.game().lobby?.hosting && wait.offsetWidth && wait.textContent === 'Trying to connect. Check your internet.';
+    }, null, 30000).then(() => say(true, 'the host sees why the room is still waiting'), () => say(false, 'no explanation for the waiting host'));
+    const cut = await open('Disconnected', 'chrome', { path: '#' + (await none.p.textContent('#code')).trim(), noRelays: /^wss:/ });
+    await until(cut.p, () => /Could not get online/.test(document.querySelector('#note').textContent), null, 45000).then(() => say(true, 'no relay at all is explained to the guest'), () => say(false, 'no relay at all is not explained to the guest'));
+    say(await none.p.evaluate(() => !!window.game().lobby?.hosting), 'the host still has the room');
+    await cut.close();
     await none.close();
     // Three quarters of them are down for one friend.
     const host = await makeRoom();
