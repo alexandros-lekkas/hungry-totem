@@ -198,9 +198,9 @@ export class SettingsBoard {
   }
 
   private talk(): HTMLElement {
-    const row = this.pick('Microphone', [['open', 'Always on'], ['push', '']], () => (settings.push ? 'push' : 'open'), (v) => choose('push', v === 'push'));
+    const row = this.pick('Mic', [['open', 'Always on'], ['push', '']], () => (settings.push ? 'push' : 'open'), (v) => choose('push', v === 'push'));
     const push = row.querySelectorAll('.picks span')[1];
-    this.rows.push(() => (push.innerHTML = this.touch ? 'Hold' : `Hold <kbd class="key small">${capOf('KeyT', icon)}</kbd>`));
+    this.rows.push(() => (push.innerHTML = this.touch ? 'Hold to talk' : `Hold <kbd class="key small">${capOf('KeyT', icon)}</kbd> to talk`));
     return row;
   }
 

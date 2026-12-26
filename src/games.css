@@ -152,3 +152,5 @@
   box-shadow: none;
   padding-inline: 15px 19px;
 }
+/* Keep the switch under the same finger for both Public and Code only. */
+#listed span { min-width: 4.7em; text-align: center; }

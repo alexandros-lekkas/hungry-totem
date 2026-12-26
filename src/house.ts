@@ -324,7 +324,7 @@ export class HouseBoard {
       const n = seatsFor(rules, lobby.who.length, this.usual) - lobby.who.length;
       all.push([houseSign('bot'), 'Bots', n ? `${n} computer player${n > 1 ? 's come' : ' comes'} along.` : 'No computer players come along.']);
     }
-    if (!all.length && mine) all.push(NORMAL);
+    if (!all.length && mine) all.push([NORMAL[0], 'Rules', 'Choose the killer, island and bots.']);
     small.hidden = !all.length;
     small.classList.toggle('changes', mine);
     small.ariaLabel = `${mine ? 'Change the match: ' : ''}${all.map(([, name]) => name).join(', ')}`;
