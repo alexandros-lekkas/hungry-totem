@@ -174,11 +174,11 @@ export class Whole {
       const version = IPHONE.test(this.ua) ? versionOf(this.ua) : 0;
       // Since iOS 26 the button hides behind three dots, since iOS 27 behind three lines, or not, as people have set it. Before, it stood in the bar.
       const dots = this.way === 'safari' && version >= 26;
-      this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${version >= 27 ? PAGE : MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
+      this.guide = make('div', 'guide', `<div class="board">${APP}<ol><li>${dots ? `<span class="key-ios small">${version >= 27 ? PAGE : MORE}</span>${ON}` : ''}<span class="key-ios">${SHARE}</span><span class="share-label">Share</span></li><li><span class="row-ios">Add to Home Screen${ADD}</span></li></ol></div><button class="btn round" aria-label="Back">${icon('back')}</button>`, 'screen');
       // There its place is known: below, or at the top right of a phone on its side.
       if (this.way === 'safari' && version && version < 26) this.guide.append(make('i', '', DOWN, 'here'));
       this.guide.setAttribute('role', 'dialog');
-      this.guide.ariaLabel = 'Full screen';
+      this.guide.ariaLabel = 'Add to Home Screen';
       // Only its button: people tap beside it on their way to Safari's own.
       this.guide.querySelector('button')!.onclick = () => this.teach(false);
       document.body.append(this.guide);

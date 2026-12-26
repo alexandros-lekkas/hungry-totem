@@ -63,3 +63,11 @@ body:has(#guide:not([hidden])) :is(#menu > :not(#scene), #settings, #pause) { vi
   #guide .here { animation: here 0.8s ease-in-out infinite alternate; }
   @keyframes here { to { translate: 0 6px; } }
 }
+
+#guide .share-label { font: 400 23px / 1 var(--ui-hand); color: var(--ui-paper); }
+#guide li { justify-content: center; }
+@media (max-width: 370px) {
+  #guide .board { padding-inline: 25px; }
+  #guide li { gap: 9px; }
+}
+body:has(#guide:not([hidden]), #house:not([hidden])) #menu #fresh .lamp { visibility: hidden; }
