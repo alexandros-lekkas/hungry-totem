@@ -8,6 +8,8 @@ import { face, fetchIcons, icon, pic } from './hud-icons';
 import { drawMap, lockSigns, paintIsland, placeIcon } from './hud-map';
 import { mapSign } from './map-icons';
 import { seatsFor, wakesAt } from './sim/balloon';
+import { firstPart } from './hud-ways';
+import { toLearn } from './nights';
 import { PLAIN, waysOut } from './waysout';
 import {
   ABOARD, BLEED_TIME, BOAT_REACH, BREATH, IN_BOAT, KILLER_WAIT, ON_GROUND, PART_KINDS, REACH, TRICKS, atHelm, isPart, neededIn, scaresFor,
@@ -161,6 +163,8 @@ export class Hud {
   private rest: number = TRICKS.boo;
   private waited = 0;
   private jokeFrom = 0;
+  private guiding = false;
+  private sought?: Item;
   private parts = new Fallen();
   private taken = new Taken();
   /** A theft or a caught traitor I could not be told of, because he was after me. */
@@ -274,6 +278,8 @@ export class Hud {
     this.omen = '';
     this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
+    this.guiding = !plain && me.role === 'survivor' && toLearn() > 0;
+    this.sought = undefined;
     this.parts.begin();
     this.taken.begin();
     this.owed = '';
@@ -493,13 +499,19 @@ export class Hud {
     $('hud').classList.toggle('helping', does?.does === 'heart' && (does.share ?? 0) > 0);
     this.lately = dt;
     this.hints(world, p, world.items[p.carry]?.kind === 'battery', time, wide || this.open);
+    this.sought = this.guiding && !chased && !first && !this.telling && !atWorks(p) && !world.players.some((q) => q.status === 'down')
+      ? firstPart(world, p, this.sought?.id) : undefined;
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
     hide($('atlas'), !big);
     hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
-    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()], this.taken.secret, this.found.signs());
+    if (this.island && !painting && this.frame % 2) {
+      const pins = [...this.parts.fell.keys()];
+      if (big && this.sought && !this.parts.fell.has(this.sought.id)) pins.push(this.sought.id);
+      drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, pins, this.taken.secret, this.found.signs());
+    }
   }
 
   /** What a place has that no other has: said the first time you ever see one, and never while there is something else to read or to run from. */
@@ -922,7 +934,7 @@ export class Hud {
       const gun = p.role === 'killer' ? undefined : gunOf(world, p);
       if (gun?.loaded && this.hinted === 'load') this.done('load');
       if (p.grip === AIMS) this.done('aim');
-      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : gun?.loaded && !this.touch && need('aim') ? 'aim' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
+      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : gun?.loaded && !this.touch && need('aim') ? 'aim' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && !(this.guiding && isPart(world.items[p.carry])) && need('throw') ? 'throw'
         : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
       // And as long as somebody reads the photos or the drums: it would lie right over them.
@@ -965,7 +977,11 @@ export class Hud {
     this.pings = this.pings.filter((q) => q.until > time);
     const list: Mark[] = [];
     const held = world.items[p.carry];
-    const fixed = world.items.filter(isPart).every((i) => i.holder === IN_BOAT);
+    const parts = world.items.filter(isPart);
+    const fixed = parts.every((i) => i.holder === IN_BOAT);
+    // When the others have the remaining parts, meet them at the boat. Never point at a carrier.
+    const meet = this.guiding && !fixed && !world.duel && p.hiding < 0 && !p.seat && !this.taken.secret.size
+      && parts.every((i) => i.holder === IN_BOAT || i.holder >= 0);
     if (world.phase === 'play' && this.see) {
       // What matters most comes first: it gets the middle, and the room.
       if (p.role !== 'killer') {
@@ -973,7 +989,7 @@ export class Hud {
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: mapSign('boat'), ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed || meet) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: mapSign('boat'), ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
         // The dead are shown whom he is near: there they can do something.
         const prey = p.status === 'ghost' ? hunted(world) : undefined;
         if (prey && ownOffer(world, p)?.does !== 'ghost') list.push({ id: `prey${prey.id}`, x: prey.x, y: prey.y + 2.2, z: prey.z, kind: 'prey', html: `${icon(face(prey.look))}<b>${icon(face(this.killer))}</b>` });
@@ -990,10 +1006,13 @@ export class Hud {
         const t = world.items.find((i) => i.kind === 'totem');
         if (k && t && k.under >= MOVED && t.holder === ON_GROUND && dist(k, t) < 2.2 && !(this.spat && time < this.spat.until)) this.spat = { x: k.x, y: k.y + 2.6, z: k.z, since: time, until: time + STANDS - k.under + dist(k, p) / RUNS };
         if (this.spat && time < this.spat.until && dist(this.spat, p) > 16) list.push({ id: 'spat', ...this.spat, kind: 'gone', left: (this.spat.until - time) / (this.spat.until - this.spat.since), html: icon(`face-${world.killerLook}`) });
+        // The same picture as in the missing slot. At arm's length the action on the part takes over.
+        const target = this.sought;
+        if (target && reach(p, target) > REACH) list.push({ id: `seek${target.id}`, ...round(p, { x: target.x, y: target.y + 1.5, z: target.z }), kind: 'part', html: pic(target.kind) });
         // Just fallen, close by: here it is. In reach the thing has a sign of its own.
         if (p.status === 'up' && p.hiding < 0) for (const [id, when] of this.parts.fell) {
           const i = world.items[id];
-          if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
+          if (!target && time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
         }
       } else for (const q of this.pings.toReversed()) {
         if (q.why !== 'reveal' && q.why !== 'cough') { if (q.why !== 'boat' || world.sailing <= 0) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: pic(CALLS[q.why]) }); }
@@ -1010,7 +1029,7 @@ export class Hud {
     }
     // From afar, over each way out one looks at, its sign from the map. Last in the list: everything else goes first.
     // Not over the pictures and plates of a locked house: there it would look like a part of the riddle.
-    if (world.phase === 'play' && world.sailing <= 0 && this.see && p.status === 'up' && p.hiding < 0 && p.role !== 'killer' && !touchFor(world, p) && !atWorks(p)) for (const w of waysOut(world)) {
+    if (!this.sought && !(this.guiding && list.some((m) => m.kind === 'boat' || m.kind === 'down')) && world.phase === 'play' && world.sailing <= 0 && this.see && p.status === 'up' && p.hiding < 0 && p.role !== 'killer' && !touchFor(world, p) && !atWorks(p)) for (const w of waysOut(world)) {
       if (dist(p, w.at) < PLAIN || (w.id === 'boat' && list.some((m) => m.id === 'boat'))) continue;
       const { x, y, behind } = this.see(w.at.x, w.y, w.at.z);
       if (!behind && x > innerWidth * 0.24 && x < innerWidth * 0.76 && y > innerHeight * 0.12 && y < innerHeight * 0.75) list.push({ id: `way-${w.id}`, x: w.at.x, y: w.y, z: w.at.z, kind: 'lock', html: mapSign(w.sign) });
@@ -1055,6 +1074,8 @@ export class Hud {
       const out = Math.hypot(dx / rx, dy / ry);
       const edge = behind || out > 1;
       if (edge) [dx, dy] = [dx / out, dy / out];
+      // Room for the words beneath a first-night sign, even on a narrow phone.
+      if (this.guiding && (m.kind === 'part' || m.kind === 'boat')) dx = clamp(dx, 48 - w, w - 48);
       // Above the thumb, and never on top of each other.
       if (this.touch) {
         dy = Math.min(dy, h * 0.3);
@@ -1097,7 +1118,9 @@ export class Hud {
       }
       if (m.left !== undefined) el.style.setProperty('--left', `${Math.round(m.left * 50) * 2}%`);
       // Out of the ravine the way round can be much longer than it looks, so no number there.
-      const text = !m.round && (m.kind === 'boat' || m.kind === 'down' || (m.kind === 'gone' && time - this.spat!.since < 5)) ? `${Math.round(dist(m, p))} m` : '';
+      const text = m.id.startsWith('seek') ? 'Boat part'
+        : this.guiding && m.kind === 'boat' && world.sailing <= 0 ? fixed ? 'Start' : held && isPart(held) ? 'Fit part' : 'To boat'
+        : !m.round && (m.kind === 'boat' || m.kind === 'down' || (m.kind === 'gone' && time - this.spat!.since < 5)) ? `${Math.round(dist(m, p))} m` : '';
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
   }
