@@ -41,8 +41,8 @@ const MOST = 46_500;
 function sheets(dir, out) {
   const parts = JSON.parse(readFileSync(join(dir, 'parts.json'), 'utf8'));
   const temp = mkdtempSync(join(tmpdir(), 'totem-wheel-'));
-  // The Junkman has no head: his lamp, his hump and the can on his back are what one knows him by. And his eye stays green.
-  for (const [name, p] of Object.entries(parts)) if (name.startsWith('junkman-')) { const [l, t, , b] = p.all; const x = p.arm1?.[2] ?? l + 190; p.head = [x - 40, t, x + 540, t + (b - t) * 0.52]; }
+  // The Junkman's head is an old trap, wider than the neck it hangs on. And his eye stays green.
+  for (const [name, p] of Object.entries(parts)) if (name.startsWith('junkman-') && p.head) p.head = [p.head[0] - 110, p.head[1] - (name.endsWith('hush') ? 90 : 20), p.head[2] + 20, p.head[3] + 10];
   const green = ['-fuzz', '13%', '-fill', '#46d98f', '-opaque', '#a1e8c3'];
   for (const who of new Set(Object.keys(PLATES).map((n) => n.split('-')[0]))) {
     // Only some were photographed: only theirs.

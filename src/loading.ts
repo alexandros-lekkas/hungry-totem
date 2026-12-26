@@ -54,9 +54,9 @@ export const PICTURES: Record<string, Picture> = {
   },
   // Somebody else stands in front; the one eye is his, so both lids lie on it.
   junkman: {
-    behind: true, lid: '#0d1a14',
-    wide: { front: [0.4989, 0.3804, 0.3572, 0.4496], eyes: [[0.7452, 0.3701], [0.7452, 0.3701], 0.03, 0.055], lamps: [[0.655, 0.608, 0.3]], into: [0.745, 0.37] },
-    tall: { front: [0.037, 0.241, 0.8259, 0.2638], eyes: [[0.6098, 0.2307], [0.6098, 0.2307], 0.064, 0.038], lamps: [[0.392, 0.375, 0.8]], into: [0.61, 0.231] },
+    behind: true, lid: '#073a2b',
+    wide: { front: [0.4989, 0.3804, 0.3572, 0.4496], eyes: [[0.7376, 0.3233], [0.7376, 0.3233], 0.062, 0.084], lamps: [[0.655, 0.608, 0.3]], into: [0.738, 0.323] },
+    tall: { front: [0.037, 0.241, 0.8259, 0.2638], eyes: [[0.5879, 0.2036], [0.5879, 0.2036], 0.13, 0.052], lamps: [[0.392, 0.375, 0.8]], into: [0.588, 0.204] },
   },
 };
 
@@ -67,7 +67,7 @@ const BLURS: Record<string, [wide: string, tall: string]> = {
   fisherman: ['UklGRnwAAABXRUJQVlA4IHAAAAAQBACdASoYAA4APxFyslCsJqSisAgBgCIJZgCdAB3HZGqDJWSO6GbaAADLO8Dc9Lb6CYRQtUN5V+LWaaEpw/zFFK87jnniCxXI+0UGsSTmrSVeKSQqR0ttThZ4Rp9hiJApmU9ZWiNu0M3Gg9Mx4AAA', 'UklGRnoAAABXRUJQVlA4IG4AAACQAwCdASoOAB4APxF8tFGsKCUisAgBgCIJZACdMoAEVfXDg2QAAP7o+2XZhMroAySQqoSEqSK9KCKWXeRBlt162TUxtlSg3Qv/6rk0srOSo4Fh+AMWUur03Qny8/Qt9nqw1BSVpbxvR7wAvKgAAA=='],
   clown: ['UklGRmgAAABXRUJQVlA4IFwAAABwAwCdASoYAA4APxFysFAsJqSisAgBgCIJQBOgAr6d8NIF7oIAzboOh+778mROXa+11H46yTMCZIZVI7iIYjtNaUoH7Q1tO0W1tcVji+fHOt/RWY2IojudZAAAAA==', 'UklGRm4AAABXRUJQVlA4IGIAAADwAwCdASoOAB4APxFysVCsJqSisAgBgCIJQBYdhDnf0Rol7DmdkqAAAP6iC80GKzPYH8bHziC5Pnwlgyy8hPsdhSq83krzOCE7HE/+DrSE7udk71vmw9azKzpxE6RPTiAAAA=='],
   hermit: ['UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASoYAA4APxFwsFAsJiSisAgBgCIJaACdABrZidYjFEwgAP4+UCW/d20z11SuOGkZ8os0GAVPpcYIZUR0koi62CCoE+f6yU1U3tpILoRqSpeBsF3Ez7WrDAAA', 'UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoOAB4APxFysVCsJqSisAgBgCIJZACdABjqOu5+lZkJ42QA/uxEGKJtRjjRjPmjeYEbmxwf4htZ3MH8MB32ocmFLIg4tGqCcXlGjgl81bydAgoLqvqtJJhuGjY1G/adIAA='],
-  junkman: ['UklGRn4AAABXRUJQVlA4IHIAAAAQBACdASoYAA4APu1iqU2ppaOiMAgBMB2JQBOmUABoN0xNtpVn1/uUAAD+4znCfEmcNuEGvAELP3S8OQPF1NYbUxCQ8IG/0OiPmZynb5JS7zwPJlBTREP1XEUAtjMEqJvEFwIPmBwOtO9mndhv6PNYAAA=', 'UklGRnAAAABXRUJQVlA4IGQAAADwAwCdASoOAB4APu1iqU2ppaOiMAgBMB2JQBhQA9XQi4WCRIbdkbh4AN9qRG35FbjV2LpC/mLFb8oJnCtuAH/MwB1JZ+EQCI+jKDWlT8TJuQQrWTyj7FLdVOYjfLk4OSCgoAAA'],
+  junkman: ['UklGRoIAAABXRUJQVlA4IHYAAADwAwCdASoYAA4APu1iqU2ppaQiMAgBMB2JQBOgBENeBSJuzJfz1QoAAP7jOcJ8SUAekWY1ejqCrcSu+8I6vqPbVXUc4fdu2OqUaBa1Ni1wufMHOlOHxX+gal7VZmV9gHlrpNMHDePljxSXCQPmBlIt+tjCAAAA', 'UklGRnAAAABXRUJQVlA4IGQAAADwAwCdASoOAB4APu1iqU2ppaOiMAgBMB2JQBfnA8+b6pV/PCy5ueacAN9qRGwYObRVou3EC/a3TTUrJBGdvsyfrSHQ6//1nvc0i0HR0Vxc0w5BCtWlruCF38TUJcBJJ+EzNKAA'],
 };
 
 const tallNow = () => innerWidth / innerHeight < 0.8;
