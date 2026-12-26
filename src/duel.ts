@@ -41,14 +41,16 @@ const DONE = ['nothing found', 'part found', 'part in hand', 'part in the boat',
 const EDGE = '#1d0f08';
 /** The propeller from the front, of one colour and the same in all of them. */
 const screw = (x: number, y: number, size: number): string => `<g transform="translate(${x} ${y}) scale(${size})" stroke-width="${2.8 / size}">${[20, 140, 260].map((a) => `<path transform="rotate(${a})" d="M-3-3C-8-6-14-12-11-19-7-25 3-25 6-19 8-13 5-7 3-3z" fill="#ffc53d"/>`).join('')}<circle r="6.5" fill="#f4e6c4"/><circle r="2.4" fill="${EDGE}" stroke="none"/></g>`;
-const BOAT = '<path d="M5 24h38l-6 14H11z" fill="#c23a26"/><path d="M4 24h40" stroke="#e9d2a4" stroke-width="3.6"/><path d="M2 38c5-4 8-4 12 0s8 4 11 0 8-4 11 0 6 3 10 0M6 45c4-3 7-3 10 0s7 3 10 0 7-3 10 0" fill="none" stroke="#9fd0dc" stroke-width="4"/>';
+const BOAT = '<path d="M3 29h42l-7 12H10z" fill="#c23a26"/><path d="M3 29h42" stroke-width="7"/><path d="M3.500 29h41" stroke="#e9d2a4" stroke-width="3"/><path d="M8 42c3-4 5.500-4 8 0s5.500 4 8 0 5.500-4 8 0 5.500 4 8 0" fill="none" stroke-width="8.500"/><path d="M8 42c3-4 5.500-4 8 0s5.500 4 8 0 5.500-4 8 0 5.500 4 8 0" fill="none" stroke="#9fd0dc" stroke-width="4"/>';
+/** Somebody: a head and a green shirt. */
+const BODY = (x: number, y: number) => `<g transform="translate(${x} ${y})"><path d="M-10.500 19c0-8 4-11 10.500-11s10.500 3 10.500 11z" fill="#86a043"/><circle r="8" fill="#f2c79a"/></g>`;
 const PICTURES = [
   screw(24, 24.5, 1.08),
-  // An open hand, clear of the blades: fingers around them were read as a grub.
-  `${screw(26, 16, 0.74)}<path d="M0 37h9l7 2h9c4 0 4 5 0 5h7l9-6c4-2 6 2 3 5l-10 6H0z" fill="#f2c79a"/><path d="M0 35h6v13H0z" fill="#7f9c3a"/>`,
+  // Somebody holds it up. A hand alone was not seen as a hand, two times in four.
+  `<g fill="none"><path d="M15 44L10 32l5-12M33 44l5-12-5-12" stroke-width="9.500"/></g><g transform="translate(24 34) scale(.78)" stroke-width="3.300">${BODY(0, 0)}</g><path d="M15 44L10 32l5-12M33 44l5-12-5-12" fill="none" stroke="#f2c79a" stroke-width="4.400"/>${screw(24, 12, 0.56)}`,
   // Whole, before the hull: half hidden it was read as a heap of things.
-  `${BOAT}${screw(24, 14.5, 0.62)}`,
-  `<circle cx="24" cy="8" r="6.5" fill="#f2c79a"/><path d="M14 23c0-7 4-9 10-9s10 2 10 9z" fill="#7f9c3a"/>${BOAT}`,
+  `${BOAT}${screw(24, 16, 0.7)}`,
+  `${BODY(24, 10)}${BOAT}`,
 ].map((d) => `<svg viewBox="0 0 48 48" aria-hidden="true"><g stroke="${EDGE}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${d}</g></svg>`);
 const STOP = '<svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="#1d0f08" stroke-width="8" stroke-linecap="round"/><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="#e2543c" stroke-width="4.5" stroke-linecap="round"/></svg>';
 /** Found, in their hands, in the boat, away: lit as far as they came, and a cross on what they did not reach. `best`: the last one is what they won by. `time` hangs on the last one. */
