@@ -325,6 +325,19 @@ describe('a browser that will not lock the mouse', () => {
 });
 
 describe('gamepad', () => {
+  it('Start cannot resume through a board covering the pause menu', async () => {
+    const { c } = await start();
+    doc.exitPointerLock();
+    const p = plug();
+    for (const id of ['settings', 'manual']) {
+      Object.assign(doc, { getElementById: (key: string) => key === id ? { hidden: false } : null });
+      p.buttons[9].pressed = true;
+      draw(0.05);
+      expect(c.active).toBe(false);
+      p.buttons[9].pressed = false;
+      draw(0.05);
+    }
+  });
   const plug = () => {
     pads = [pad()];
     fire('gamepadconnected');

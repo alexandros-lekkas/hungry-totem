@@ -109,6 +109,7 @@ export class SettingsBoard {
     this.from = document.activeElement;
     this.box.hidden = false;
     this.turn(false);
+    this.main.querySelector<HTMLButtonElement>('.categories [aria-pressed=true]')?.focus({ preventScroll: true });
     void this.listen();
   }
   /** `begins`: a match closes it, so the page stays. The menu loads it again afterwards. */

@@ -334,6 +334,8 @@ export class Controls {
   private padPause(): void {
     if (this.active) return this.pause();
     if (!this.playing) return;
+    // Start must not put the player back in the match underneath a board.
+    if (['settings', 'manual'].some((id) => document.getElementById(id)?.hidden === false)) return;
     this.padded = true;
     this.onLock(true);
   }

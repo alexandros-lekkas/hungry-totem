@@ -63,3 +63,8 @@ it('the picture has every key where it is now, also a moved one', () => {
   moveKey('Grab', 'KeyC');
   expect(cap('Grab').sort()).toEqual(['C', 'Q']);
 });
+
+it('leaves the keyboard spacers blank when a second binding gives way', () => {
+  moveKey('KeyF', 'KeyQ');
+  expect(keyboard(false)).not.toContain('<kbd></kbd>');
+});

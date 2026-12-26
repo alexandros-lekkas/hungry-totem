@@ -43,7 +43,7 @@ const cap = (d: Deed, { picture, word }: Does, wide = 1): string => `<div class=
 /** Where each key is now, also when somebody moved it. */
 export function keyboard(killer: boolean): string {
   const does = doesOf(killer);
-  const at = new Map<string, Deed>(DEEDS.map((d) => [keyOf(d), d]));
+  const at = new Map<string, Deed>(DEEDS.filter(keyOf).map((d) => [keyOf(d), d]));
   const drawn = new Set<Deed>();
   const rows = ROWS.map((row) => `<div>${row.map(([code, wide]) => {
     const d = at.get(code);

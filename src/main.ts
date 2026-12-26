@@ -1318,10 +1318,11 @@ if (controls.touch) {
   // Going back stops a match, closes what is open, and leaves only from the menu itself.
   mindBack(() => {
     if (emotes.open) emotes.close(0);
+    else if (whole.back()) return true;
+    else if (manual.isOpen) manual.close();
     else if (settingsBoard.isOpen) settingsBoard.back();
     else if (house.isOpen) house.back();
     else if (whatsNew.isOpen) whatsNew.close();
-    else if (whole.back()) return true;
     else if (playing && !finished) controls.unlock();
     else if (!$('menu').hidden && $('home').hidden && $('lobby').hidden) back();
     else return playing || !!lobby;
