@@ -1166,6 +1166,8 @@ export class Person {
       SKY.copy(UP).applyQuaternion(BACK_Q.copy(this.root.quaternion).invert());
       low = (Motion.ground(p.x, p.z, p.y) - this.root.position.y) / this.size;
     }
+    // Once the hands have caught the ledge, lag behind the rising chest lifts them off it.
+    const follow = !this.killer && p.pose === Pose.climb ? 42 + 68 * step(0.055, 0.15, p.poseTime) : 42;
     // Arms, the right one first: the left may have to follow what it holds.
     for (const s of [1, 0]) {
       const k = s ? -1 : 1;
@@ -1173,7 +1175,7 @@ export class Person {
       this.at(TO, WAY.set(w[h], w[h + 1], w[h + 2]), CHEST, CHEST_Q, CHEST_AT);
       const hand = this.hands[s];
       if (this.wasFirst || !Number.isFinite(hand.x)) hand.copy(TO);
-      else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : 42, dt));
+      else hand.lerp(TO, loose ? 1 : ease(m.swingTime(p) < 0.3 || m.punch < 0.3 ? 110 : follow, dt));
       this.shoulder(s, hand);
       if (s && this.lampOut && !loose && m.labour.lamp === 'hand' && !m.labour.picks) {
         // A lantern is heavy: its arm hangs with a soft bend, also where it is longer than most.

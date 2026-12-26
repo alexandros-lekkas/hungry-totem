@@ -517,6 +517,7 @@ export class Motion {
   private lookP = new Spring(0, 9, 0.9);
   private fear = 0;
   private low = 0;
+  private duck = 0;
   private going = 0;
   private run = 0;
   private pant = 0;
@@ -626,7 +627,7 @@ export class Motion {
     this.atX = root.position.x;
     this.atZ = root.position.z;
     this.aid = this.shoved = 0;
-    this.low = p.pose === Pose.low ? 1 : 0;
+    this.duck = this.low = p.pose === Pose.low ? 1 : 0;
     for (const s of [0, 1]) {
       const o = this.feet[s];
       const k = s ? -1 : 1;
@@ -823,7 +824,10 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     this.wade += ((mode === 'ground' ? clamp((-p.y / size - 0.12) / 0.6, 0, 1) : 0) - this.wade) * ease(8, dt);
     this.swam = mode === 'swim' ? this.swam + dt : 0;
     this.prone = mode === 'swim' ? clamp(speed / 2, 0, 1) * step(0, 0.8, this.swam) : this.prone * exp(-3.4 * dt);
-    this.low += ((p.pose === Pose.low && mode === 'ground' ? 1 : 0) - this.low) * ease(14, dt);
+    // The head and shoulders gather speed as they duck or stand up under a ledge.
+    const crouch = ease(this.killer ? 14 : 18, dt);
+    this.duck += ((p.pose === Pose.low && mode === 'ground' ? 1 : 0) - this.duck) * crouch;
+    this.low += (this.duck - this.low) * (this.killer ? 1 : crouch);
     this.findWay(speed, dt);
     // Into a start and back against a stop, from the ankles.
     const lean = this.lean.step(this.way[W.lean] * clamp(ahead / (speed + 0.1), -0.6, 1) + (pushA > 0 ? min(0.17, pushA * 0.085) : pushA * (this.killer && !this.clown ? 0.02 : 0.05)), dt);
@@ -1055,7 +1059,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const wet = foot && this.body === 'ground' && this.prone > 0.05;
       if (planted && foot && !wet) gap[i] = gapV[i] = 0;
       // Exact answer for something pulled back as fast as it can be without swinging past.
-      const k = wet ? 14 : this.blend;
+      // Get both hands to the ledge before the chest comes over it.
+      const reach = !this.killer && this.body === 'climb' && i >= C.lx && i <= C.rz;
+      const k = wet ? 14 : reach ? 37 : this.blend;
       const drop = exp(-k * dt);
       const b = gapV[i] + k * gap[i];
       const x = (gap[i] + b * dt) * drop;
@@ -1269,7 +1275,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     // So is the step a killer takes into his blow. The clown needs both feet under him.
     const blow = this.killer && !this.clown ? this.swingTime(p) : 9;
     const stamp = blow > -0.17 && blow < 0.4;
-    const quick = this.punch < 0.2 && this.lunge > 0.08 ? 0.12 : 0.27;
+    // A quick turn needs a short first step, or the other shoe is trapped behind it.
+    const quick = this.punch < 0.2 && this.lunge > 0.08 ? 0.12 : lerp(0.27, 0.15, step(2, 7, abs(this.spinning)));
     const [sy, cy] = [sin(p.yaw), cos(p.yaw)];
     const [rx, rz] = [root.position.x, root.position.z];
     if (moving && this.wait) {
@@ -1318,7 +1325,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         const due = moving ? (lp > duty && lp < duty + (1 - duty) * 0.45) || far > stance * size * 0.62 + 0.08 * size || ((other.down || other.u > 0.3) && abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.7)
           : other.down && (this.killer ? off > (abs(this.spinning) > 0.5 ? 0.2 : 0.32) && (this.spinning * k > -0.4 || off > offOther + 0.1 || offOther < 0.16)
             : far > 0.055 * size || abs(angleBetween(o.yaw, p.yaw + k * g.toes)) > 0.32);
-        if (due) {
+        // When both feet want to move, let the inside one open the turn.
+        const wait = !this.killer && !moving && s === 0 && this.spinning < -2 && abs(angleBetween(other.yaw, p.yaw - g.toes)) > 0.32;
+        if (due && !wait) {
           Object.assign(o, { down: false, u: 0, ax: o.x - rx, az: o.z - rz, bx: hx + wx * stance * size * front, bz: hz + wz * stance * size * front });
           o.long = moving ? clamp(((1 - duty) * stride) / max(speed, 0.5), 0.12, 0.6) : stamp ? 0.18 : this.killer ? 0.42 : quick;
         }
@@ -1434,8 +1443,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         const twisted = angleBetween(p.yaw + k * g.toes, o.yaw);
         const most = (this.killer ? 1.15 : 1.05) + (moving && !other.down ? 0.4 : 0);
         if (abs(twisted) > most) {
-          // Further than a hip turns: the shoe goes round on its ball.
-          const ball = (this.tip - 0.06) * size;
+          // Pivot on the ball in stride, on the heel at rest so the ankles cannot cross.
+          const ball = !this.killer && !moving ? 0 : (this.tip - 0.06) * size;
           const round = twisted - Math.sign(twisted) * most;
           o.x += sin(o.yaw) * ball;
           o.z += cos(o.yaw) * ball;
@@ -1471,7 +1480,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const at = s ? C.gx : C.fx;
       w[at] = V1.x;
       // Short legs cannot fold any further than this, a little more on the way up.
-      const most = f.hip[1] - way[W.crouch] - max(0.1 * this.leg, 0.4 * this.leg - (0.5 * max(0, o.y - root.position.y)) / size) + o.over / size;
+      // Over a tall step, leave room for the knee until the shoe has passed under it.
+      const room = this.killer || o.down ? 0.1 : lerp(0.32, 0.1, step(0.04, 0.48, V1.z / this.leg));
+      const most = f.hip[1] - way[W.crouch] - max(room * this.leg, 0.4 * this.leg - (0.5 * max(0, o.y - root.position.y)) / size) + o.over / size;
       const near = V1.y - most + 0.09;
       w[at + 1] = near > 0 ? most - 0.09 + 0.09 * Math.tanh(near / 0.09) : V1.y;
       w[at + 2] = V1.z;
@@ -1599,8 +1610,11 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const [x, y, z] = [w[C.hx] + (s ? -1 : 1) * f.hip[0], w[C.hy] - low, w[C.hz] - low * sin(w[C.hp])];
       // A leg in the air never pulls quite straight.
       const far = hypot(w[at] - x, w[at + 1] - y, w[at + 2] - z) / this.leg;
-      if (far > 0.94) {
-        const keep = lerp(1, (0.94 + 0.06 * (1 - exp((0.94 - far) / 0.06))) / far, step(0, 0.4, o.u));
+      // Ease into the bend as the heel lifts. A straight leg snaps shut on the next frame.
+      const liftOff = this.killer || this.prone > 0.05 ? 0 : this.flow * (1 - step(0.2, 0.52, o.u));
+      const soft = 0.06 + 0.18 * liftOff;
+      if (far > 1 - soft) {
+        const keep = lerp(1, (1 - soft * exp((1 - soft - far) / soft)) / far, step(0, lerp(0.4, 0.085, liftOff), o.u));
         w[at] = x + (w[at] - x) * keep;
         w[at + 1] = y + (w[at + 1] - y) * keep;
         w[at + 2] = z + (w[at + 2] - z) * keep;

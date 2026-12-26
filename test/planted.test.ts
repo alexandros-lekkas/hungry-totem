@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { Player } from '../src/sim/game';
+import { Pose } from '../src/sim/move';
 import { bodies } from './measure';
 import { sameLuck } from './play';
 
@@ -21,6 +22,96 @@ const stander = (killer: boolean) => ({
 }) as unknown as Player;
 
 describe('planted feet', () => {
+  it.each([-1, 1])('keeps the supporting heel under a fast turn (%i)', (direction) => {
+    const ground = Motion.ground;
+    Motion.ground = () => 0;
+    try {
+      const p = stander(false);
+      const person = new Person(makeBody('0'), false);
+      const { bones, motion } = person as unknown as { bones: THREE.Bone[]; motion: { feet: { down: boolean }[] } };
+      const last = [new THREE.Vector3(), new THREE.Vector3()];
+      const planted = [false, false];
+      let slide = 0;
+      for (let n = 0; n < 100; n++) {
+        if (n > 54) p.yaw += (direction * 2.84 - p.yaw) * 5 * DT;
+        p.aim = p.yaw;
+        person.update(p, DT, n * DT);
+        for (const s of [0, 1]) {
+          const at = new THREE.Vector3().setFromMatrixPosition(bones[FOOT + s].matrixWorld);
+          if (n > 54 && planted[s] && motion.feet[s].down) slide = Math.max(slide, Math.hypot(at.x - last[s].x, at.z - last[s].z));
+          last[s].copy(at);
+          planted[s] = motion.feet[s].down;
+        }
+      }
+      expect(slide).toBeLessThan(0.015);
+    } finally {
+      Motion.ground = ground;
+    }
+  });
+
+  it.each([false, true])('bends the knee without a kick as the shoe lifts (stairs %s)', (stairs) => {
+    const ground = Motion.ground;
+    Motion.ground = (_x, z) => stairs ? Math.max(0, Math.floor((z - 3) / 0.42)) * 0.2 : 0;
+    try {
+      const p = stander(false);
+      const person = new Person(makeBody('0'), false);
+      const { bones } = person as unknown as { bones: THREE.Bone[] };
+      const knees = [0, 1].map(() => ({ at: new THREE.Vector3(), velocity: new THREE.Vector3() }));
+      let snap = 0;
+      for (let n = 0; n < 140; n++) {
+        p.speed = p.vz = Math.min(stairs ? 4.4 : 7, p.vz + 28 * DT);
+        p.z += p.vz * DT;
+        p.y += (Motion.ground(p.x, p.z, p.y) - p.y) * 18 * DT;
+        person.update(p, DT, n * DT);
+        knees.forEach(({ at, velocity }, s) => {
+          const now = new THREE.Vector3().setFromMatrixPosition(bones[FOOT - 2 + s].matrixWorld);
+          const change = now.clone().sub(at);
+          if (n > 27) snap = Math.max(snap, change.distanceTo(velocity));
+          at.copy(now);
+          velocity.copy(change);
+        });
+      }
+      expect(snap).toBeLessThan(0.145);
+    } finally {
+      Motion.ground = ground;
+    }
+  });
+
+  it('catches a ledge with both hands and comes up smoothly from under it', () => {
+    const ground = Motion.ground;
+    Motion.ground = (_x, _z, y) => y > 1.9 ? 2 : 0;
+    try {
+      const p = stander(false);
+      const person = new Person(makeBody('0'), false);
+      const { bones, hands } = person as unknown as { bones: THREE.Bone[]; hands: THREE.Vector3[] };
+      p.y = 0.75;
+      let height = 0;
+      for (let n = 0; n < 110; n++) {
+        if (n >= 60 && n < 80) {
+          p.pose = Pose.climb;
+          p.ledge = 2;
+          p.grounded = false;
+          p.y += 3.6 * DT;
+          p.poseTime += DT;
+        } else if (n >= 80) {
+          p.y = 2;
+          p.grounded = true;
+          p.pose = n < 91 ? Pose.low : Pose.stand;
+        }
+        person.update(p, DT, n * DT);
+        if (n >= 66 && n <= 70) for (const hand of hands) {
+          const y = hand.clone().applyMatrix4(person.root.matrixWorld).y;
+          expect(Math.abs(y - 2.03)).toBeLessThan(0.07);
+        }
+        const now = bones[2].position.y;
+        if (n >= 91) expect(Math.abs(now - height)).toBeLessThan(0.09);
+        height = now;
+      }
+    } finally {
+      Motion.ground = ground;
+    }
+  });
+
   it.each(['0', 'fisherman', 'clown', 'hermit', 'junkman'])('do not swivel or slide while %s turns on the spot', (who) => {
     const ground = Motion.ground;
     Motion.ground = () => 0;
