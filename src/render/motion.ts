@@ -1274,7 +1274,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     // Just stopped: the feet come together at once.
     this.halt = moving ? 1 : max(0, this.halt - dt / 0.8);
     const { flow } = this;
-    if (moving) this.cyc = frac(this.cyc + turnRate * (this.key === 'junkman' ? hurry(this.cyc, step(3.2, 4.2, this.pace)) : 1));
+    // On stairs he takes even steps, or he jerks at each.
+    if (moving) this.cyc = frac(this.cyc + turnRate * (this.key === 'junkman' ? lerp(hurry(this.cyc, step(3.2, 4.2, this.pace)), 1, step(0.1, 0.5, this.grade)) : 1));
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
     const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
