@@ -6,7 +6,7 @@ import { hide, mark, stayed } from './still';
 import './touch.css';
 import { act, pictured } from './acts';
 import { icon as portrait } from './hud-icons';
-import { TRICKS, type Player, type World } from './sim/game';
+import { TRICKS, atHelm, type Player, type World } from './sim/game';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, POSED, THINGS, masked, posing, watched } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
@@ -116,7 +116,7 @@ export class Touch {
   private rescue = false;
   /** Still waiting for full screen. */
   private small = false;
-  private last?: { hp: number; status: string; snared: boolean; hurt: number; hold: number };
+  private last?: { hp: number; status: string; snared: boolean; hurt: number; hold: number; engine: number };
 
   constructor(private canvas: HTMLElement, private hands: Hands) {
     this.box.id = 'thumbs';
@@ -605,7 +605,7 @@ export class Touch {
   /** What happens to you, felt in the hand. */
   private feelIt(world: World, p: Player): void {
     const hurt = p.role === 'killer' ? world.players.reduce((sum, q) => sum + q.hp, 0) : 0;
-    const now = { hp: p.hp, status: p.status, snared: p.snared > 0, hurt, hold: p.hold };
+    const now = { hp: p.hp, status: p.status, snared: p.snared > 0, hurt, hold: p.hold, engine: world.engine };
     const was = this.last;
     this.last = now;
     if (!was) return;
@@ -613,7 +613,7 @@ export class Touch {
     else if (p.hp < was.hp) buzz(60);
     else if (hurt < was.hurt) buzz(30);
     else if (now.snared && !was.snared) buzz([30, 40, 30]);
-    else if (was.hold > 3.4 && !p.hold) buzz(25);
+    else if (was.hold > 0 && was.engine < 1 && world.engine >= 1 && atHelm(p)) buzz(25);
   }
 }
 

@@ -9,7 +9,7 @@ import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
-import { type GameEvent, type Player, type World } from '../sim/game';
+import { type GameEvent, type Player, type SoundName, type World } from '../sim/game';
 import { posing } from '../sim/gimmick';
 import { lying, swallowing } from '../sim/meal';
 import { HANDLES } from '../sim/knots';
@@ -63,8 +63,20 @@ const SAVES = new Set(['lob', 'hurl', 'musket', 'spark', 'devour']);
 const SEEN = 6;
 /** What you cannot do without: only using the key teaches it, not looking at it. */
 const NEEDED = new Set(['door', 'lantern']);
-/** Noises that mean somebody finished something. */
-const DONE = new Set(['pickup', 'install', 'unlock', 'eat', 'revive', 'snap', 'hide', 'boo']);
+/** Nearby hands may be busy too. A pickup beside a rescue must not finish the rescue. */
+function finishes({ does, uses, on, hold }: Offer, sound: SoundName): boolean {
+  switch (sound) {
+    case 'pickup': return (does === 'take' && uses !== 'snare') || (does === 'heart' && uses === 'bandage') || does === 'lantern';
+    case 'install': return does === 'boat' && !hold;
+    case 'unlock': return does === 'cake' || (on.kind === 'item' && (hold || does === 'turn' || does === 'pull'));
+    case 'eat': return does === 'totem' || (does === 'heart' && uses === 'cake');
+    case 'revive': return does === 'heart' && (on.kind === 'person' || uses === 'bandage');
+    case 'snap': return uses === 'snare';
+    case 'hide': return does === 'hide' || does === 'door' || does === 'search' || does === 'cannon' || does === 'balloon';
+    case 'boo': return does === 'ghost' || does === 'hurl';
+    default: return false;
+  }
+}
 const RING = 2 * Math.PI * 26;
 /** What takes many presses has a ring in pieces. */
 const PIECES = 8;
@@ -328,14 +340,18 @@ export class Interact {
     if (!p) return;
     const [main, own, hand] = this.offers;
     // Heard at once, also by a guest who waits for the host.
-    if ((input.tapUse && main?.key === 'E') || (input.feed && own)) this.say('press');
+    const full = p.carry >= 0 || p.grip >= 0;
+    const handPress = (input.drop && full) || (input.act && (full || p.cooldown <= 0)) || (input.grab && !this.grabbing && hand?.key === 'grab');
+    const food = input.feed && p.role === 'survivor' && p.food > 0;
+    if ((input.tapUse && main?.key === 'E') || (input.feed && own) ||
+        ((handPress || food) && world.phase === 'play' && p.status === 'up' && p.limp <= 0 && p.hiding < 0)) this.say('press');
     if (input.use) this.held += 1 / 60;
     else {
       // Let go too early: show that it wants holding.
       if (this.held > 0 && this.held < 0.5 && main?.hold) this.main.play('longer');
       this.held = 0;
     }
-    if (input.use && main?.key === 'E') Object.assign(this, { last: main, pressed: this.time });
+    if (main?.key === 'E' && (input.tapUse || (input.use && main.hold))) Object.assign(this, { last: main, pressed: this.time });
     if (input.tapUse && main?.key === 'E' && !slow(main)) did(lessonOf(main));
     if (input.tapUse && main?.key !== 'E') this.refuse(world, p, 'E');
     if (input.feed) {
@@ -407,7 +423,7 @@ export class Interact {
     if (e.name === 'eat') this.eye.speak();
     if (e.name === 'hit' || e.name === 'bite') this.empty = undefined;
     if (p && e.name === 'unlock' && dist(e, p) < 3) did('chain');
-    if (!p || !DONE.has(e.name) || !this.last || dist(e, p) > 6 || this.time - this.pressed > 0.9) return;
+    if (!p || !this.last || !finishes(this.last, e.name) || dist(e, p) > 6 || this.time - this.pressed > 0.9) return;
     const { at, on, does } = this.last;
     if (slow(this.last)) did(lessonOf(this.last));
     this.pressed = -9;
@@ -419,6 +435,7 @@ export class Interact {
     // Into a cupboard is not something finished, only something that worked.
     this.burst(on.kind === 'self' ? undefined : at, e.name === 'hide' || e.name === 'pickup');
     this.say('yes');
+    if (this.touch && this.last.hold) navigator.vibrate?.(25);
   }
 
   /** The one shape that means: done. */
