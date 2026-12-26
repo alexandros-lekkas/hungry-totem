@@ -326,7 +326,8 @@ const flame = new THREE.ShaderMaterial({
         c = vec3(1.0, 0.5, 0.16) * pow(max(0.0, 1.0 - r), 3.0) * 0.12 * beat;
       }
       #ifdef PLAIN
-        c *= 0.3;
+        // The glass and flame add together after grading on phones. Leave room for both.
+        c *= 0.21;
       #endif
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>

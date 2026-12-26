@@ -17,7 +17,7 @@ const swap = (chunk: keyof typeof THREE.ShaderChunk, from: string, to: string) =
 
 // The moon's shadows are drawn in a square round you. They fade out towards its border instead of ending in a line.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );',
-  'return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.42, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) ) );');
+  'return mix( 1.0, shadow, shadowIntensity * smoothstep( -0.5, -0.38, -max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) ) );');
 
 // A lamp is a ball of light, not a point, so nothing close to it burns out. The campfire, which reaches 9 m, is the widest.
 swap('lights_pars_begin', '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )', '1.0 / ( ( abs( cutoffDistance - 9.0 ) < 0.5 ? 2.0 : 1.4 ) + pow( lightDistance, decayExponent ) )');
@@ -155,13 +155,13 @@ if (PLAIN) {
 export const GRADE = `
   vec3 grade(vec3 c) {
     float m = max(max(c.r, c.g), max(c.b, 1e-5));
-    // Straight up to a point, then an ever slower climb to white.
-    float to = m < 0.42 ? m : 0.42 + 0.58 * (1.0 - exp(-(m - 0.42) / 0.75));
+    // At 0.42 the shoulder meets the straight line with the same slope. Keep colour in hot lamps.
+    float to = m < 0.42 ? m : 1.0 - (0.58 * 0.58) / (m + 0.16);
     c *= to / m;
     c = mix(c, vec3(to), 0.55 * (1.0 - 1.0 / (0.35 * max(m - 0.9, 0.0) + 1.0)));
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    // A little deeper in the darks, so near things stand before the mist.
-    c *= (l + 0.004) / (l + 0.047);
+    // Keep detail below the trees. The curve still goes through black and meets the old grade at l = 0.09.
+    c *= (l + 0.015) / (l + 0.063);
     return clamp(mix(vec3(l), c, 0.96), 0.0, 1.0);
   }`;
 swap('tonemapping_pars_fragment', 'vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return grade( color * toneMappingExposure ); }`);

@@ -195,13 +195,13 @@ export class Post {
           // Far off they run together, or the gaps between them would stand in the sky as dark wedges.
           float bank = mix(smoothstep(0.46, 0.74, puff), 0.28, 0.6 * smoothstep(12.0, 30.0, t));
           // They float a little over the ground, so they do not end in a line on the grass.
-          float thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.5 * (1.0 + clamp((eye.y - 6.0) * 0.06, 0.0, 0.8)) * smoothstep(7.0, 16.0, t);
+          float thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.39 * (1.0 + clamp((eye.y - 6.0) * 0.06, 0.0, 0.8)) * smoothstep(7.0, 16.0, t);
           // Behind the killer it is thicker and taller than he is, so he stands dark before it.
           vec3 toHunter = p - hunter.xyz - way * 2.8;
           thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 7.0 - max(toHunter.y - 0.8, 0.0) * 0.9) * smoothstep(0.1, 0.5, puff) * 0.42 * smoothstep(4.0, 7.0, t);
           vec3 s = (toShade * vec4(p, 1.0)).xyz;
           vec2 edgeward = abs(s.xy - 0.5);
-          float inside = smoothstep(0.5, 0.42, max(edgeward.x, edgeward.y));
+          float inside = smoothstep(-0.5, -0.38, -max(edgeward.x, edgeward.y));
           float sun = inside > 0.0 && s.z < 1.0 ? inside * texture(shade, vec3(s.xy, s.z - 0.002)) : 0.0;
           float left = exp(-veil);
           veil += thick * dt;
@@ -290,7 +290,7 @@ export class Post {
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         // The dead see little colour. As a filter on the page this took longer than everything else in the frame.
         c = min(mix(c, vec3(dot(c, vec3(0.213, 0.715, 0.072))), 0.65 * ghost) * (1.0 + 0.08 * ghost), 1.0);
-        gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0, 1.0);
+        gl_FragColor = vec4(c + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
       }`);
   }
 

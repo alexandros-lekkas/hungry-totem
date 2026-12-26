@@ -270,13 +270,13 @@ const AIR = `
       float thick = 0.0;
       if (t > 4.0) {
         float bank = mix(smoothstep(0.46, 0.74, puff), 0.28, 0.6 * smoothstep(12.0, 30.0, t));
-        thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.5 * (1.0 + clamp((eye.y - 6.0) * 0.06, 0.0, 0.8)) * smoothstep(7.0, 16.0, t);
+        thick = bank * exp(-max(up - 0.6, 0.0) / (0.5 + 2.4 * bank)) * smoothstep(-0.3, 1.1, up) * 0.39 * (1.0 + clamp((eye.y - 6.0) * 0.06, 0.0, 0.8)) * smoothstep(7.0, 16.0, t);
         vec3 toHunter = p - hunter.xyz - way * 2.8;
         thick += hunter.w * exp(-dot(toHunter.xz, toHunter.xz) / 7.0 - max(toHunter.y - 0.8, 0.0) * 0.9) * smoothstep(0.1, 0.5, puff) * 0.42 * smoothstep(4.0, 7.0, t);
       }
       vec3 s = (toShade * vec4(p, 1.0)).xyz;
       vec2 edgeward = abs(s.xy - 0.5);
-      float inside = smoothstep(0.5, 0.42, max(edgeward.x, edgeward.y));
+      float inside = smoothstep(-0.5, -0.38, -max(edgeward.x, edgeward.y));
       float sun = inside > 0.0 && s.z < 1.0 ? inside * texture(shade, vec3(s.xy, s.z - 0.002)) : 0.0;
       float left = exp(-veil);
       veil += thick * dt;
