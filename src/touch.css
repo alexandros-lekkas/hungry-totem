@@ -40,13 +40,6 @@
 @media (prefers-reduced-motion: reduce) { #thumbs .jump.sure { animation: none; } }
 #thumbs :is(.toss, .jump).sure { --up: url(./touch-art/red.svg); --down: url(./touch-art/red-down.svg); opacity: 1; scale: 1.12; }
 #thumbs .toss.food, #thumbs .trick { --fill: 0.56; }
-/* Over the big one: the thumb goes on from here to look around. */
-#thumbs .sprint { --s: calc(68 * var(--u)); --ring: var(--ui-lamp); right: calc(var(--r) + 8 * var(--u)); bottom: calc(var(--b) + 114 * var(--u)); }
-#thumbs .sprint.on { --up: var(--down); color: var(--ui-lamp); opacity: 1; }
-/* Round it runs what breath is left, or how much is back before he can run again. */
-#thumbs .sprint:is(.on, .spent)::before { content: ''; position: absolute; inset: -5px -5px 1px; border-radius: 50%; background: conic-gradient(var(--ring) var(--full, 100%), #24161a 0); mask: radial-gradient(closest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
-#thumbs .sprint.spent { --ring: var(--ui-blood); }
-#thumbs .sprint.spent > span { opacity: 0.35; }
 /* Never there together, so they share a place. */
 #thumbs .trick { --s: calc(74 * var(--u)); right: calc(var(--r) + 90 * var(--u)); bottom: calc(var(--b) + 82 * var(--u)); color: #ffd27a; }
 
@@ -75,7 +68,7 @@
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
 #thumbs .lamp { top: calc(var(--t) + 50px); }
 #thumbs .lamp.on { color: #ffd772; }
-/* The microphone stands over the run button, and over the big one of a ghost. */
+/* Keep the microphone clear of the action buttons. */
 .fingers.playing #mic { top: auto; right: var(--r); bottom: calc(var(--b) + 190 * var(--u)); }
 .fingers.playing:has(#hud[data-state=ghost]) #mic { bottom: calc(var(--b) + 154 * var(--u)); }
 /* On its side the totem's cards need that place: beside pause meanwhile. */
@@ -102,7 +95,7 @@
 }
 
 /* The stick. Faint while it waits; under the thumb wherever it lands. */
-#thumbs .stick { position: absolute; left: calc(var(--l) + 70px); bottom: calc(var(--b) + 64px); width: 0; height: 0; opacity: 0.5; transition: opacity 0.15s; --x: 0px; --y: 0px; }
+#thumbs .stick { position: absolute; left: max(96px, calc(var(--l) + 70px)); bottom: max(96px, calc(var(--b) + 64px)); width: 0; height: 0; opacity: 0.5; transition: opacity 0.15s; --x: 0px; --y: 0px; }
 #thumbs .stick.on { opacity: 1; }
 #thumbs .stick::before { content: ''; position: absolute; inset: calc(-62px * var(--k, 1)); border-radius: 50%; background: radial-gradient(closest-side, #24161a2e 55%, #24161a80 90%, #24161ab0); }
 /* The rim is your breath: it empties while you run. */
@@ -112,6 +105,8 @@
 #thumbs .stick.tired { --rim: var(--ui-blood); --thick: 7px; }
 /* Out of breath: from this mark on he can run again (WIND in move.ts). */
 #thumbs .stick.spent { --third: var(--ui-lamp); --thick: 10px; }
+#thumbs .stick.spent::after { z-index: 2; }
+#thumbs .stick.spent > i { opacity: 0.65; }
 /* So the bar for it is not needed here. Up a tree there is no stick, and the bar is the bough. */
 .fingers #hud #stamina:not(.bough) { display: none; }
 

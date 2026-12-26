@@ -27,7 +27,6 @@ html { overscroll-behavior: none; }
 @media (orientation: portrait) and (max-width: 350px) {
   #thumbs { --u: 0.84px; }
   .fingers #post #alone .btn { font-size: 14px; }
-  #thumbs .stick { left: calc(var(--l) + 62px); }
 }
 /* The start: the three parts are alone up there, at the top of the sky, with the pause button where the map will be. */
 .fingers .opening #thumbs :is(.lamp, .say) { visibility: hidden; }

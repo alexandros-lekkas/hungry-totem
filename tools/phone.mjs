@@ -68,7 +68,7 @@ const playing = (p) => p.waitForFunction(() => window.game().session?.world.phas
 
 /** Written down, or nobody could look at a fault again. */
 const seed = opt('seed', 1 + Math.floor(Math.random() * 1e9));
-/** The left thumb walks, the right one starts a run and looks, both at once. */
+/** The left thumb walks and runs while the right looks around. */
 async function thumbs(who, t) {
   const at = [150, 280];
   const spot = () => t.p.evaluate(() => {
@@ -82,13 +82,10 @@ async function thumbs(who, t) {
     a = await t.me();
     await t.touch('touchStart', [...at, 1]); await t.touch('touchMove', [at[0], at[1] - 26, 1]); await t.wait(900);
     half = await t.me();
-    await t.touch('touchMove', [at[0], at[1] - 70, 1]);
-    const run = await t.p.evaluate(() => { const r = document.querySelector('#thumbs .sprint').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, 2]; });
-    await t.touch('touchStart', [at[0], at[1] - 70, 1], run); await t.wait(80);
-    await t.touch('touchEnd', run); await t.wait(900);
+    await t.touch('touchMove', [at[0], at[1] - 90, 1]); await t.wait(900);
     full = await t.me();
-    await t.touch('touchStart', [at[0], at[1] - 70, 1], [560, 150, 2]);
-    for (let x = 540; x >= 440; x -= 20) { await t.touch('touchMove', [at[0], at[1] - 70, 1], [x, 150, 2]); await t.wait(30); }
+    await t.touch('touchStart', [at[0], at[1] - 90, 1], [560, 150, 2]);
+    for (let x = 540; x >= 440; x -= 20) { await t.touch('touchMove', [at[0], at[1] - 90, 1], [x, 150, 2]); await t.wait(30); }
     turned = await t.me();
     const free = half.speed > 0.5 && full.speed > 0.5 && turned.speed > 0.5;
     if (free || ++tries > 3) break;
@@ -100,7 +97,7 @@ async function thumbs(who, t) {
     await t.touch('touchEnd'); await t.wait(400);
     await t.p.evaluate(() => { window.game().controls.yaw += Math.PI / 2; });
   }
-  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, and after a tap on Run he runs`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s${tries > 3 ? ', STUCK: no way out in four directions' : ''}`);
+  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, then runs beyond the ring`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s${tries > 3 ? ', STUCK: no way out in four directions' : ''}`);
   say(turned.yaw - full.yaw > 0.2 && turned.speed > 0.5, `${who}: the other thumb looks around meanwhile`, `turned ${(turned.yaw - full.yaw).toFixed(2)}, still ${turned.speed.toFixed(1)} m/s`);
   await t.picture(`${who}-run`);
   await t.touch('touchEnd'); await t.wait(1000);

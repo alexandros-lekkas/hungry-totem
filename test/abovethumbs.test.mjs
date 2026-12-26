@@ -46,7 +46,7 @@ function layout(w, h) {
   for (const n of ['--l', '--r', '--b', '--u', '--k']) vars[n] = last(thumbs, ['#thumbs, #mic', '#thumbs'], n) ?? '1';
   for (const [head, body] of thumbs) if (/^#thumbs(, #mic)?$/.test(head)) for (const [, n, v] of body.matchAll(/(--[lrbuk]):\s*([^;]+)/g)) vars[n] = v;
   const boxes = {};
-  for (const n of ['.act', '.jump', '.trick', '.sprint']) {
+  for (const n of ['.act', '.jump', '.trick']) {
     const size = px(last(thumbs, [`#thumbs ${n}`], '--s'), vars);
     const [right, bottom] = ['right', 'bottom'].map((p) => px(last(thumbs, [`#thumbs ${n}`], p), vars));
     boxes[n] = { left: w - right - size, right: w - right, bottom, top: bottom + size };

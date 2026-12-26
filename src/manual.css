@@ -52,6 +52,7 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual #thumbs strong { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; font-size: 19px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #manual #thumbs .stick { opacity: 1; }
 #manual #thumbs .stick > strong { left: 0; bottom: -56px; z-index: 2; }
+#manual #thumbs .stick > strong + strong { bottom: calc(67px * var(--k, 1)); white-space: nowrap; font-size: 17px; }
 #manual #thumbs .stop strong { font-size: 16px; left: auto; right: calc(100% + 5px); bottom: 15px; translate: none; }
 @media (max-width: 380px) { #manual #thumbs .stop strong { display: none; } }
 #manual #thumbs :is(.lamp, .say) strong { font-size: 16px; bottom: -11px; }
@@ -88,6 +89,7 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 /* The battery is slow for one: said between the thumbs, where nothing is pressed. */
 #thumbs .how:is(.heavy, .load, .cough) { left: calc(50% - 30px); bottom: calc(var(--b) + 200 * var(--u)); }
 @media (orientation: landscape) { #thumbs .how:is(.heavy, .load, .cough) { bottom: calc(var(--b) + 60px); } }
+#thumbs .how.run > b { top: auto; bottom: calc(154px * var(--k, 1)); left: 18px; font-size: 18px; }
 #thumbs .how.map { right: calc(var(--r) + 14px); top: calc(var(--t) + 50px); }
 
 #manual .swipes::before, #manual .swipes::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
@@ -100,6 +102,6 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
   #thumbs .how.map > svg { animation: how-tap 1s ease-in-out infinite; }
   #thumbs .act[data-tone=gold]:has(.word:not(:empty)) { animation: how-beat 0.9s ease-in-out infinite; }
 }
-@keyframes how-run { 0%, 100% { translate: 0 0; } 45%, 80% { translate: 0 -50px; } }
+@keyframes how-run { 0%, 100% { translate: 0 0; } 45%, 80% { translate: 0 calc(-84px * var(--k, 1)); } }
 @keyframes how-tap { 50% { translate: 0 5px; } }
 @keyframes how-beat { 50% { scale: 1.07; } }

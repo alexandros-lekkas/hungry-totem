@@ -139,19 +139,17 @@ async function check(phone) {
   const { page, finger, width, height } = at;
   const me = () => page.evaluate(() => { const g = window.game(); const p = g.session.world.players[0]; return { x: p.x, z: p.z, speed: p.speed, yaw: g.controls.yaw, y: p.y, vy: p.vy, stamina: p.stamina, hiding: p.hiding, carry: p.carry, food: p.food, lantern: p.lantern, key: document.querySelector('#thumbs .act')?.dataset.key, active: g.controls.active }; });
   const stage = (code) => page.evaluate(code);
-  const [sx, sy] = [width * 0.22, height * 0.7];
+  const size = Math.min(width, height) >= 700 ? 1.3 : 1;
+  const sx = Math.max(width * 0.22, 100 * size), sy = Math.min(height * 0.7, height - 100 * size);
   await stage(SCENES.walk[1]);
   await finger.down(1, sx, sy);
   await finger.move(1, sx, sy - 34);
   await wait(700);
   const slow = await me();
-  await finger.move(1, sx, sy - 60);
-  await finger.down(4, ...(await middle(page, '#thumbs .sprint')));
-  await wait(80);
-  await finger.up(4);
+  await finger.move(1, sx, sy - 90 * size);
   await wait(700);
   const fast = await me();
-  say(slow.speed > 1 && slow.speed < 4.2 && fast.speed > 5.5, `${phone}: half stick ${slow.speed.toFixed(1)} m/s, after a tap on Run ${fast.speed.toFixed(1)} m/s`);
+  say(slow.speed > 1 && slow.speed < 4.2 && fast.speed > 5.5, `${phone}: half stick ${slow.speed.toFixed(1)} m/s, past the ring ${fast.speed.toFixed(1)} m/s`);
   await finger.down(2, width * 0.75, height * 0.35);
   for (let i = 1; i <= 10; i++) { await finger.move(2, width * 0.75 - i * 8, height * 0.35); await wait(16); }
   const turned = await me();
@@ -205,12 +203,12 @@ async function check(phone) {
   await page.tap('#resume'); await wait(200);
   say(paused && (await me()).active, `${phone}: pause and resume`);
   // A browser bar that comes or goes changes the height, and the run goes on.
-  await finger.down(1, sx, sy); await finger.move(1, sx, sy - 60);
+  await finger.down(1, sx, sy); await finger.move(1, sx, sy - 90 * size);
   await page.setViewportSize({ width, height: height - 50 }); await wait(700);
   say((await me()).speed > 3, `${phone}: still runs when the browser bar moves (${(await me()).speed})`);
   await finger.up(1); await page.setViewportSize({ width, height }); await wait(400);
   // Turning the phone round lets go of everything.
-  await finger.down(1, sx, sy); await finger.move(1, sx, sy - 60);
+  await finger.down(1, sx, sy); await finger.move(1, sx, sy - 90 * size);
   await page.setViewportSize({ width: height, height: width }); await wait(600);
   say((await me()).speed < 0.5, `${phone}: turning the phone lets go of the stick`);
   say((await page.evaluate(() => window.buzzes.length)) > 5, `${phone}: vibrates`);
@@ -230,10 +228,15 @@ for (const phone of opt('on', 'iphone,iphone-home-wide').split(',')) {
       await page.evaluate(() => { const g = window.game().session.game; g.world.players.forEach((p) => p.role !== 'killer' && p.status !== 'up' && Object.assign(p, { status: 'up', hp: 3 })); Object.assign(g.world.players[0], { carry: -1, grip: -1, hiding: -1, food: 0, hp: 3, limp: 0, stun: 0, trick: 0 }); g.world.items.forEach((i) => i.holder === 0 && (i.holder = -1)); });
       await page.evaluate(set);
       await wait(500);
-      if (hands === 'walk' || hands === 'run') { await finger.down(1, width * 0.2, height * 0.68); await finger.move(1, width * 0.2 + 12, height * 0.68 - (hands === 'run' ? 62 : 26)); await wait(700); }
+      if (hands === 'walk' || hands === 'run' || hands === 'tired') {
+        const size = Math.min(width, height) >= 700 ? 1.3 : 1;
+        const x = Math.max(width * 0.2, 100 * size), y = Math.min(height * 0.68, height - 100 * size);
+        await finger.down(1, x, y);
+        await finger.move(1, x + 12, y - (hands === 'walk' ? 26 : 90) * size);
+        await wait(hands === 'tired' ? 150 : 700);
+      }
       if (hands === 'press') { await finger.down(1, ...(await middle(page, '#thumbs .act'))); await wait(1900); }
       if (hands === 'hit') { await finger.down(1, ...(await middle(page, '#thumbs .act'))); await wait(150); }
-      if (hands === 'tired') { await finger.down(1, width * 0.2, height * 0.68); await finger.move(1, width * 0.2 + 12, height * 0.68 - 62); await wait(150); }
       await wait(200);
       await measure(at, `${phone} ${name}`);
       const file = join(out, `${phone}-${name}.png`);

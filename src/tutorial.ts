@@ -199,7 +199,7 @@ export class Tutorial {
       if (!seen) return { near, html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : lookSign };
       return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? '<em class="stick"><i></i></em>' : walkKeys() };
     }
-    if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? `<em>${pic('run')}</em>` : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
+    if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? '<em class="stick run"><i></i></em>' : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
     return { at, near, html: key || badge ? this.deed(key ?? 'KeyE', picture, badge, near) : `<em>${pic(picture)}</em>` };
   }
 

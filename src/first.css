@@ -15,7 +15,7 @@
 /* Anywhere on the right half that has no button. */
 #thumbs .how.look { left: 60%; top: 34%; }
 /* The finger lies on the very stick it is about. */
-#thumbs .how.move { left: calc(var(--l) + 56px); bottom: calc(var(--b) + 20px); }
+#thumbs .how.move, #thumbs .how.run { left: max(82px, calc(var(--l) + 56px)); bottom: max(52px, calc(var(--b) + 20px)); }
 #thumbs .how.move > b { top: auto; left: 14px; bottom: 138px; }
 #thumbs:has(.how.move:not([hidden])) .stick { opacity: 1; }
 @media (orientation: portrait) { #thumbs .how.look { left: 64%; top: 44%; } }

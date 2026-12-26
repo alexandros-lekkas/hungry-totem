@@ -145,7 +145,7 @@ export class Killer extends Chapter {
         sign: ear,
       },
       {
-        id: 'hit', say: `Hit ${a}. Then run after ${a}.`, help: 'Get close first. A blow into the air makes you slow.', finger: 'Push the stick all the way. Get close, then hit.',
+        id: 'hit', say: `Hit ${a}. Then run after ${a}.`, help: 'Get close first. A blow into the air makes you slow.', finger: 'Push past the ring to run. Get close, then hit.',
         begin: () => void (prey.hp = 3),
         keep: () => this.spare(prey, 1),
         done: () => prey.hp < 2,

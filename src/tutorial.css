@@ -48,7 +48,8 @@
 #night em.swipe::after { left: 88px; border-left-color: var(--gold); }
 /* The very stick it is about */
 #hud:is([data-night=walk], [data-night=run]) #thumbs .stick { opacity: 1; }
-.fingers #hud[data-night=walk] #thumbs .sprint { opacity: 0; pointer-events: none; }
+#night .thing em.stick.run { width: 92px; height: 92px; box-shadow: inset 0 0 0 5px var(--ui-lamp); }
+#night em.stick.run > i { --push: -64px; translate: 0 var(--push); }
 
 /* While the totem asks there is only that, as in every match (hud.css). */
 #hud:has(#night .offer:not([hidden])) :is(#signs, #hearts) { visibility: hidden; }
@@ -96,11 +97,11 @@
 @media (min-width: 701px) and (max-width: 1000px) { body:not(.fingers) #hud[data-night] #top { right: calc(var(--right) + 214px); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  #night .thing.near > div, #night .thing.stuck > div, .fingers #hud[data-night] #thumbs .act[data-tone=gold], .fingers #hud[data-night=run] #thumbs .sprint:not(.on) { animation: night-beat 0.9s ease-in-out infinite; }
+  #night .thing.near > div, #night .thing.stuck > div, .fingers #hud[data-night] #thumbs .act[data-tone=gold] { animation: night-beat 0.9s ease-in-out infinite; }
   #night em.swipe { animation: night-swipe 1.6s ease-in-out infinite; }
   #night em.stick > i { animation: night-push 1.6s ease-in-out infinite; }
 }
 @keyframes night-beat { 50% { translate: var(--nx, 0) -5px; filter: drop-shadow(0 0 14px var(--ui-lamp)); } }
 #night .thing > div { --nx: -50%; }
 @keyframes night-swipe { 0%, 100% { translate: -34px 0; } 50% { translate: 34px 0; } }
-@keyframes night-push { 0%, 100% { translate: 0 0; } 45%, 75% { translate: 0 -20px; } }
+@keyframes night-push { 0%, 100% { translate: 0 0; } 45%, 75% { translate: 0 var(--push, -20px); } }
