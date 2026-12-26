@@ -90,6 +90,20 @@ function stairs(c: Clay, f: Block[]): void {
 export function plain(c: Clay, all: Block[]): void {
   const { steps, blocks } = flights(all);
   for (const f of steps) stairs(c, f);
+  lay(c, blocks);
+}
+
+/** Keep stair flights together and in front of the masonry, as in plain. */
+export function* templeStonework(c: Clay, all: Block[]): Generator<void, void> {
+  const { steps, blocks } = flights(all);
+  for (const f of steps) stairs(c, f);
+  const middle = Math.floor(blocks.length / 2);
+  lay(c, blocks.slice(0, middle));
+  yield;
+  lay(c, blocks.slice(middle));
+}
+
+function lay(c: Clay, blocks: Block[]): void {
   for (const b of blocks) {
     const s: P3 = [b.hx * 2, b.hy * 2, b.hz * 2];
     const stone = b.color === '#7f8783' || b.color === '#6f7672' || b.color === '#8d9690';

@@ -1,6 +1,6 @@
 /** Dresses the solid blocks of every building: boards, frames, shutters, roofs, signs, moss. Walls stay where the blocks are. */
 import * as THREE from 'three';
-import { plain, roofLook } from './nooks';
+import { plain, roofLook, templeStonework } from './nooks';
 import { DECOR, LAMPS, ROOFS, SPOTS, type Block, type Roof, type Spot } from '../sim/island';
 import { Clay, clayed, shadowy, thinner, type Chunk, type P3 } from './clay';
 import { Houses } from './houses';
@@ -1326,7 +1326,7 @@ function ruins(c: Clay, spot: Spot): void {
 }
 
 /** What the jungle did to the temple: a carved head over the way in, a tree on the roof, roots down the walls. */
-function temple(c: Clay, blocks: Block[]): void {
+function* temple(c: Clay, blocks: Block[]): Generator<void, void> {
   /** Is there a stone at this place? Nothing may hang in an opening. */
   const stoneAt = (x: number, y: number, z: number) => blocks.some((b) => { const [s, k] = [Math.sin(b.turn), Math.cos(b.turn)]; const [dx, dz] = [x - b.x, z - b.z]; return Math.abs(dx * k - dz * s) < b.hx + 0.1 && Math.abs(dx * s + dz * k) < b.hz + 0.1 && Math.abs(y - b.y) < b.hy + 0.05; });
   const [front, top] = [6.5, 4.4];
@@ -1398,6 +1398,7 @@ function temple(c: Clay, blocks: Block[]): void {
       if ([0, 0.5, 1].every((t) => held(x + l * t))) c.moss([x, y, out + 0.02], [x + l, y, out + 0.02], 0.13, 0.7);
     }
   });
+  yield;
   // The tree sits on the block behind the stairs. Its roots run down the walls.
   const [tx, ty, tz] = [5.6, 4.4, -7.6];
   c.at([tx, ty - 0.25, tz], 0.7, () => c.add(tree(0.75)), [1.15, 0.85, 1.15]);
@@ -1873,9 +1874,13 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
         // From the other side of the grove the counter needs only its solid core.
         for (const b of all.blocks) if (b.plain) c.part(b.hx === 1.7 && b.hz === 0.4 ? 2 : 0, () => plain(c, [b]));
       } else if (all.kind === 'Cargo Ship') ship(c, all);
-      else plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
+      else {
+        const blocks = all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42')));
+        if (all.kind === 'Temple') yield* templeStonework(c, blocks);
+        else plain(c, blocks);
+      }
       if (church) { yield* chapel(c, all, church); yield; chapelRooms(c); }
-      if (all.kind === 'Temple') { temple(c, all.blocks); templeRooms(c); }
+      if (all.kind === 'Temple') { yield; yield* temple(c, all.blocks); templeRooms(c); }
       if (all.kind === 'Beach Club') party(c, all.blocks);
       if (all.kind === 'Campground') camp(c);
       if (all.kind === 'Fishing Village' && !slab) supper(c);
