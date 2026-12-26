@@ -275,7 +275,9 @@ export function storm(number: number, { seconds = 90, trace, finish = 1500, late
       for (const q of got.players) {
         if (q.id === v.id) continue;
         if (q.role === 'traitor') fault('a guest reads the traitor');
-        if (q.deal || q.dealTime || q.grace || q.trick || q.bored || q.stamina || q.cooldown || q.bleed || q.paid) fault('a guest reads somebody\'s secrets');
+        if (q.deal || q.dealTime || q.grace || q.trick || q.bored || q.stamina || q.cooldown || q.paid) fault('a guest reads somebody\'s secrets');
+        // Friends see how long a fallen one has left, in whole seconds. The killer never does.
+        if (q.bleed && (v.role === 'killer' || q.status !== 'down' || !Number.isInteger(q.bleed))) fault('a guest reads how long somebody has left');
       }
     }
   };
