@@ -775,11 +775,20 @@ export class KillerBrain implements Brain {
   }
   private waits = false;
 
+  /** With many to hunt, the others go on in peace while he lies in wait for one. */
+  private get many(): boolean {
+    return this.bots.game.world.players.length >= 7;
+  }
+  /** The boat is ready, or off: they all run for it, and nobody comes past him any more. */
+  private get rush(): boolean {
+    return this.many && (this.bots.game.boatReady() || this.bots.game.world.sailing > 0);
+  }
+
   /** A part still lies there, or lanterns glow between the trees: he goes and lies down where they will see his light and not him. */
   private ambush(): boolean {
     const { p, bots } = this;
     const { world } = bots.game;
-    if (world.killerLook !== 'junkman' || p.trick > 5 || p.carry >= 0 || this.now < this.setUntil || !bots.chance(0.8)) return false;
+    if (world.killerLook !== 'junkman' || this.rush || p.trick > 5 || p.carry >= 0 || this.now < this.setUntil || !bots.chance(0.8)) return false;
     const glow = this.glow(90);
     const part = this.byPart;
     // The place that glints for a person comes first.
@@ -808,7 +817,7 @@ export class KillerBrain implements Brain {
   /** The Junkman lies down where people walk and look about, if nobody he knows of is watching. */
   private settle(chance: number, why = ''): boolean {
     const { p, bots } = this;
-    if (bots.game.world.killerLook !== 'junkman' || p.trick > 0 || p.carry >= 0 || p.grip >= 0 || !p.grounded || dist(p, CAMP) < 9 || watched(bots.game.world, p) || !bots.chance(chance)) return false;
+    if (bots.game.world.killerLook !== 'junkman' || this.rush || (this.many && why !== 'ambush') || p.trick > 0 || p.carry >= 0 || p.grip >= 0 || !p.grounded || dist(p, CAMP) < 9 || watched(bots.game.world, p) || !bots.chance(chance)) return false;
     if (why !== 'met' && why !== 'corner' && [...this.prey.values()].some((k) => k.notice > 0.2)) return false;
     this.noise = undefined;
     this.haunt = undefined;
@@ -837,7 +846,7 @@ export class KillerBrain implements Brain {
       .sort((a, b) => dist(a, p) - dist(b, p))[0];
     if (!near) {
       // With his light out nobody comes from far off any more: up, and later as something else.
-      if (this.now < this.until && !isOneTooMany(bots.game.world)) return this.lookAbout(1.3, 1.4);
+      if (this.now < this.until && !this.rush && !isOneTooMany(bots.game.world)) return this.lookAbout(1.3, 1.4);
       o.press.push('feed');
       // Nobody came: he goes and looks for them before he waits by the way again.
       this.setUntil = Math.max(this.setUntil, this.now + 40);
