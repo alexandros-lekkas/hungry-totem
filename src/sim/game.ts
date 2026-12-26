@@ -397,6 +397,9 @@ export class Game {
   private taken = new Set<number>();
   /** A click just before the arm is ready still counts. */
   private eager = new Map<number, number>();
+  /** When each part with a riddle was last pulled or turned, and when each player last pulled the wrong log (knots.ts). */
+  readonly pressedAt = new Map<number, number>();
+  readonly wrongAt = new Map<number, number>();
   private emotes = new Emotes();
   readonly weight!: Weight;
   private nests = new Nests();

@@ -158,6 +158,25 @@ describe('parts that want thinking', () => {
     }
   });
 
+  it('leave whoever pulled wrong the same rest after a reload or when a friend takes over', () => {
+    const g = night(5, 3);
+    const item = knots(g).find((i) => i.kind === 'propeller')!;
+    const order = orderOf(g.world, item);
+    stand(g, item, order[LOGS - 1]);
+    tap(g, 1, { tapUse: true });
+    const full = item.stuck;
+    stand(g, item, order[0]);
+    const back = loadGame(JSON.parse(JSON.stringify(saveGame(g))));
+    for (const x of [g, back]) {
+      tap(x, 1, { tapUse: true });
+      expect(x.world.items[item.id].stuck).toBe(full);
+      run(x, 1.1);
+      tap(x, 1, { tapUse: true });
+      expect(logsOn(x.world.items[item.id].stuck)).toBe(LOGS - 1);
+      x.physics.free();
+    }
+  });
+
   it('hop higher on top from the third wrong pull in a row on, and as ever once a log is off', () => {
     const g = night(5, 3), item = knots(g).find((i) => i.kind === 'propeller')!, obj = new THREE.Group();
     let time = 0;

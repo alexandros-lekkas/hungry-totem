@@ -173,8 +173,6 @@ export function knotFor(w: Seen, p: Player): { item: Item; k: number } | undefin
 /** Somebody stands at it with their hands free, and does not only run past. The same on every screen. */
 export const knotting = (w: Seen, p: Player): Item | undefined => (p.speed < 1.5 ? knotFor(w, p)?.item : undefined);
 
-const last = new WeakMap<Item, number>();
-const wrong = new WeakMap<Player, number>();
 const within = (now: number, then = -9, pause: number): boolean => Math.abs(now - then) < pause;
 /** One press of E, and at what. */
 export function tapKnot(game: Game, p: Player): Item | undefined {
@@ -182,12 +180,13 @@ export function tapKnot(game: Game, p: Player): Item | undefined {
   const at = knotFor(w, p);
   if (!at || at.k < 0) return undefined;
   const { item, k } = at;
-  if (within(w.time, last.get(item), PAUSE) || within(w.time, wrong.get(p), WRONG)) return item;
-  last.set(item, w.time);
+  const { pressedAt, wrongAt } = game;
+  if (within(w.time, pressedAt.get(item.id), PAUSE) || within(w.time, wrongAt.get(p.id), WRONG)) return item;
+  pressedAt.set(item.id, w.time);
   const before = item.stuck;
   item.stuck = pressed(w, item, k);
   const off = item.kind === 'fuel can' || logsOn(item.stuck) < logsOn(before);
-  if (!off) wrong.set(p, w.time);
+  if (!off) wrongAt.set(p.id, w.time);
   game.sound(item.stuck <= 0 ? 'unlock' : item.kind === 'fuel can' ? 'clang' : off ? 'pull' : 'creak', item, item.stuck > 0 ? LONG : 0);
   return item;
 }
