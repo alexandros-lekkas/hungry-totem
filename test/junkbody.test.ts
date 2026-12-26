@@ -149,3 +149,22 @@ it('sees his own claw, which rakes across his view and never shows its end', asy
   own.hide();
   expect(inside.claw.visible).toBe(false);
 });
+
+it('uneven frame times do not shake the lamp on a steady walk', () => {
+  const lamp = new Lamp();
+  const at = new THREE.Vector3(0, 2, 0), none = new THREE.Quaternion(), turn = new THREE.Quaternion();
+  lamp.update(at, none, none, DT, turn);
+  // One continuous sideways step. Compare the same instant at even and uneven frame rates.
+  const even = new Lamp(), reference = new THREE.Quaternion();
+  even.update(at, none, none, DT, reference);
+  let worst = 0;
+  for (let i = 0; i < 60; i++) {
+    for (const dt of [0.01, 0.015]) {
+      at.x += 2 * dt;
+      lamp.update(at, none, none, dt, turn);
+    }
+    even.update(at, none, none, 0.025, reference);
+    worst = Math.max(worst, turn.angleTo(reference));
+  }
+  expect(worst).toBeLessThan(0.02);
+});

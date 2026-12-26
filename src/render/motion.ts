@@ -533,7 +533,6 @@ export class Motion {
   /** Seconds since something was picked up. */
   private got = 0;
   private casting = false;
-  private windup = 0;
   private rag: { x: number; y: number; z: number; vx: number; vy: number; vz: number }[] = [];
   private killer: boolean;
   private clown: boolean;
@@ -622,7 +621,7 @@ export class Motion {
     this.swings = p.swings;
     this.food = p.food;
     this.held = p.carry >= 0 || p.grip >= 0;
-    this.windup = p.windup;
+    this.casting = p.windup > 0.32;
     this.upFor = 9;
     this.atX = root.position.x;
     this.atZ = root.position.z;
@@ -705,7 +704,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     this.food = p.food;
     if (p.swings !== this.swings) {
       this.swings = p.swings;
-      if (this.killer) {
+      // A cast counts as a swing in the match. Give it only its own follow-through.
+      if (this.killer && this.casting) this.cast = 0;
+      else if (this.killer) {
         this.strike = 0;
         // Did it land on somebody? Then the weapon stops at them for a moment.
         this.struck = 9;
@@ -732,9 +733,13 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       }
     }
     if (p.windup > 0.32) this.casting = true;
-    if (this.killer) this.takeAim(p, mood.world, dt);
-    if (p.windup <= 0 && this.windup > 0 && this.casting) { this.casting = false; this.cast = 0; }
-    this.windup = p.windup;
+    if (p.windup <= 0) this.casting = false;
+    if (this.killer) {
+      // A shot puts him on one knee even in the middle of recovering from a blow.
+      this.floored = p.stun > 0.8 || (this.floored && p.stun > 0.2);
+      if (this.floored) this.strike = this.cast = 9;
+      this.takeAim(p, mood.world, dt);
+    }
     this.punch += dt;
     this.strike += dt;
     this.cast += dt;
@@ -2803,7 +2808,6 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
           return thrown ? 'cast' : 'swing';
         }
       }
-      this.floored = p.stun > 0.8 || (this.floored && p.stun > 0.2);
       if (this.floored) return kneel(this, f.waist, p, n, time, this.clown);
       if (p.stun > 0.3 || (this.arms === 'stun' && p.stun > 0.05)) {
         // Sees stars.

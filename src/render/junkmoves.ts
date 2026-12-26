@@ -73,6 +73,7 @@ export function springs(w: Pose, neck: number, t: number): void {
 export class Lamp {
   private bob = new THREE.Vector3(NaN);
   private was = new THREE.Vector3();
+  private lastStep = 0;
   private hook = new THREE.Vector3();
   private way = new THREE.Vector3();
   private go = new THREE.Vector3();
@@ -94,9 +95,13 @@ export class Lamp {
     const h = dt / n;
     const keep = exp(-0.75 * h);
     go.copy(at).sub(hook).divideScalar(n);
-    for (let i = 0; i < n; i++) {
+    // The last displacement represents a velocity over the previous substep.
+    // Carry that speed through a change in frame rate, including a paused frame.
+    const scale = this.lastStep > 0 ? h / this.lastStep : 1;
+    if (h > 0) this.lastStep = h;
+    for (let i = 0; h > 0 && i < n; i++) {
       hook.add(go);
-      way.copy(bob).sub(was).multiplyScalar(keep);
+      way.copy(bob).sub(was).multiplyScalar(i ? keep : keep * scale);
       was.copy(bob);
       bob.add(way);
       bob.y -= 9.8 * h * h;

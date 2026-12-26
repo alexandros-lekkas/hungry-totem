@@ -27,7 +27,7 @@ function eyes(key: string, more: Partial<Player> = {}, killer = true) {
   const go = (n = 1) => { for (let i = 0; i < n; i++) { time += DT; clock.cast += DT; own.update(p, m, person, cam, DT, time, 'coconut'); person.updateMatrixWorld(true); } };
   const seen = (v: THREE.Vector3) => person.localToWorld(v.clone()).project(cam);
   const head = () => weapon!.localToWorld(new THREE.Vector3(0, 0, 0.6)).project(cam);
-  return { own, p, go, weapon: weapon!, clock, seen, head, /** How much of the fist is round the handle, and so in the picture. */ fist: () => (own as unknown as { grip: number }).grip };
+  return { motion: m, own, p, go, weapon: weapon!, clock, seen, head, /** How much of the fist is round the handle, and so in the picture. */ fist: () => (own as unknown as { grip: number }).grip };
 }
 
 it('a thrown hook is gone from the hand until the rope has brought it back, and no fist fills the picture', () => {
@@ -96,4 +96,45 @@ it('the lantern of a borrowed face comes up from below, any other is simply ther
   expect(own.lit).toBe(false);
   go(60);
   expect(own.lit).toBe(true);
+});
+
+function attack(key: string) {
+  const { p, motion } = eyes(key, { swings: 0, hiding: -1, heldBy: -1, stamina: 100, poseTime: 0 });
+  const root = new THREE.Group();
+  let time = 0;
+  const draw = () => motion.update(p, root, { scared: 0 }, DT, time += DT, false);
+  draw();
+  return { motion, p, draw };
+}
+
+it('only follows through on a hook that actually left the hand', () => {
+  for (const thrown of [false, true]) {
+    const { motion, p, draw } = attack('fisherman');
+    for (let i = 33; i > 0; i--) {
+      p.stun = p.windup = i * DT;
+      draw();
+    }
+    expect(motion.throwing).toBe(true);
+    p.windup = 0;
+    p.stun = thrown ? 0 : 0.7;
+    if (thrown) p.swings++;
+    draw();
+    expect(motion.busy).toBe(thrown ? 'cast' : 'stun');
+    expect(motion.throwing).toBe(thrown);
+    for (let i = 0; i < 40; i++) draw();
+    expect(motion.busy).not.toBe('swing');
+  }
+});
+
+it.each(['fisherman', 'clown', 'hermit', 'junkman'])('a shot interrupts the follow-through of the %s', (key) => {
+  const { motion, p, draw } = attack(key);
+  p.windup = 0.1;
+  draw();
+  p.windup = 0;
+  p.swings++;
+  draw();
+  expect(motion.busy).toBe('swing');
+  p.stun = 3.5;
+  draw();
+  expect(motion.busy).toBe('kneel');
 });
