@@ -1,7 +1,7 @@
 /**
  * Plays by touch on an emulated phone: a round alone, and as a guest in a friend's room.
- *   node tools/phone.mjs [--out dir] [--dist dir | --url address] [--blind]
- * Saves pictures to --out. --blind does not draw, for machines without a graphics card. Exits with 1 when something is wrong.
+ *   node tools/phone.mjs [--out dir] [--dist dir | --url address] [--blind] [--map number] [--seed number]
+ * --map and --seed: the round alone is that very one again. A room draws its own. Saves pictures to --out. --blind does not draw, for machines without a graphics card. Exits with 1 when something is wrong.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -66,21 +66,41 @@ async function phone(name, width, height, path = '') {
 }
 const playing = (p) => p.waitForFunction(() => window.game().session?.world.phase === 'play' && window.game().view.ready, null, { timeout: 90000 });
 
+/** Written down, or nobody could look at a fault again. */
+const seed = opt('seed', 1 + Math.floor(Math.random() * 1e9));
 /** The left thumb walks, the right one starts a run and looks, both at once. */
 async function thumbs(who, t) {
   const at = [150, 280];
-  const a = await t.me();
-  await t.touch('touchStart', [...at, 1]); await t.touch('touchMove', [at[0], at[1] - 26, 1]); await t.wait(900);
-  const half = await t.me();
-  await t.touch('touchMove', [at[0], at[1] - 70, 1]);
-  const run = await t.p.evaluate(() => { const r = document.querySelector('#thumbs .sprint').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, 2]; });
-  await t.touch('touchStart', [at[0], at[1] - 70, 1], run); await t.wait(80);
-  await t.touch('touchEnd', run); await t.wait(900);
-  const full = await t.me();
-  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, and after a tap on Run he runs`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s`);
-  await t.touch('touchStart', [at[0], at[1] - 70, 1], [560, 150, 2]);
-  for (let x = 540; x >= 440; x -= 20) { await t.touch('touchMove', [at[0], at[1] - 70, 1], [x, 150, 2]); await t.wait(30); }
-  const turned = await t.me();
+  const spot = () => t.p.evaluate(() => {
+    const { session: s, lobby } = window.game(), w = s.world, q = w.players[s.me], f = (v) => +(v ?? 0).toFixed(1);
+    return { x: f(q.x), y: f(q.y), z: f(q.z), aim: f(q.aim), pose: q.pose, stun: f(q.stun), limp: f(q.limp), snared: f(q.snared), wait: f(w.killerWait), awaited: lobby?.awaited || undefined };
+  });
+  console.log(`      ${who}: island ${await t.p.evaluate(() => window.game().session.world.map)}${who === 'alone' ? `, seed ${seed}` : ''}, ${JSON.stringify(await spot())}`);
+  let half, full, turned, a, tries = 0;
+  // There are trees and houses, and a player who runs into one stands still. Then a quarter round and once more. Whoever finds no way in four is stuck.
+  for (;;) {
+    a = await t.me();
+    await t.touch('touchStart', [...at, 1]); await t.touch('touchMove', [at[0], at[1] - 26, 1]); await t.wait(900);
+    half = await t.me();
+    await t.touch('touchMove', [at[0], at[1] - 70, 1]);
+    const run = await t.p.evaluate(() => { const r = document.querySelector('#thumbs .sprint').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, 2]; });
+    await t.touch('touchStart', [at[0], at[1] - 70, 1], run); await t.wait(80);
+    await t.touch('touchEnd', run); await t.wait(900);
+    full = await t.me();
+    await t.touch('touchStart', [at[0], at[1] - 70, 1], [560, 150, 2]);
+    for (let x = 540; x >= 440; x -= 20) { await t.touch('touchMove', [at[0], at[1] - 70, 1], [x, 150, 2]); await t.wait(30); }
+    turned = await t.me();
+    const free = half.speed > 0.5 && full.speed > 0.5 && turned.speed > 0.5;
+    if (free || ++tries > 3) break;
+    const now = await spot(), held = now.awaited || now.stun || now.limp || now.snared || now.wait;
+    console.log(`      ${who}: ${held ? 'the game holds him' : 'ran into something'}, ${[half, full, turned].map((s) => s.speed.toFixed(1))} m/s, now ${JSON.stringify(now)}`);
+    // That is no tree, and no turning helps.
+    if (held) break;
+    await t.picture(`${who}-into-${tries}`);
+    await t.touch('touchEnd'); await t.wait(400);
+    await t.p.evaluate(() => { window.game().controls.yaw += Math.PI / 2; });
+  }
+  say(half.speed > 0.3 && full.speed > half.speed + 0.5, `${who}: the stick walks, and after a tap on Run he runs`, `${half.speed.toFixed(1)} then ${full.speed.toFixed(1)} m/s${tries > 3 ? ', STUCK: no way out in four directions' : ''}`);
   say(turned.yaw - full.yaw > 0.2 && turned.speed > 0.5, `${who}: the other thumb looks around meanwhile`, `turned ${(turned.yaw - full.yaw).toFixed(2)}, still ${turned.speed.toFixed(1)} m/s`);
   await t.picture(`${who}-run`);
   await t.touch('touchEnd'); await t.wait(1000);
@@ -89,7 +109,7 @@ async function thumbs(who, t) {
 }
 
 try {
-  const t = await phone('Thumb', 844, 390);
+  const t = await phone('Thumb', 844, 390, `&seed=${seed}${opt('map') ? `&map=${opt('map')}` : ''}`);
   await t.wait(1500); await t.picture('menu');
   await t.p.tap('#practice'); await t.p.tap('[data-role=survivor]');
   await playing(t.p);
@@ -103,17 +123,36 @@ try {
   // Bots may already have taken some parts.
   const part = await t.p.evaluate(() => {
     const { session: s } = window.game();
-    const i = s.game.parts.find((o) => o.holder === -1 && !o.lock && !o.stuck);
-    const w = s.game.world, q = w.players[s.me];
-    // A coconut beside it would be offered first, and beyond a wall it is out of reach.
-    for (const o of w.items) if (o.id !== i.id && o.holder === -1 && Math.hypot(o.x - i.x, o.z - i.z) < 5) o.holder = -3;
-    for (const [dx, dz] of [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) {
-      Object.assign(q, { x: i.x + dx, y: i.y + 0.2, z: i.z + dz });
-      if (s.game.canTake(q, i)) break;
-    }
+    const i = s.game.parts.find((o) => o.holder === -1 && !o.stuck);
+    // A coconut beside it would be offered first.
+    for (const o of s.game.world.items) if (o.id !== i.id && o.holder === -1 && Math.hypot(o.x - i.x, o.z - i.z) < 5) o.holder = -3;
     return i.id;
   });
-  await t.wait(700); await t.picture('prompt');
+  // On a slope it may still be rolling, and beside it there may be a wall, or nothing: whoever is put on the wrong side of a railing falls. So look where he comes to stand.
+  const beside = () => t.p.evaluate((id) => {
+    const { session: s } = window.game(), i = s.game.world.items[id], q = s.game.world.players[s.me], b = document.querySelector('#thumbs .act');
+    return { map: s.game.world.map, x: i.x, z: i.z, far: Math.hypot(q.x - i.x, q.z - i.z), up: q.y - i.y, can: s.game.canTake(q, i), says: `${b.dataset.key} ${b.ariaLabel}`, take: b.dataset.key === 'KeyE' && b.ariaLabel === `Take ${i.kind}` };
+  }, part);
+  for (let n = 0, was = await beside(); n < 20; n++) {
+    await t.wait(300);
+    const now = await beside();
+    if (near(now.x, was.x, 0.02) && near(now.z, was.z, 0.02)) break;
+    was = now;
+  }
+  const places = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]], tries = [];
+  for (const to of places) {
+    await t.p.evaluate(([id, [dx, dz]]) => {
+      const { session: s } = window.game(), i = s.game.world.items[id], q = s.game.world.players[s.me];
+      Object.assign(q, { x: i.x + dx, y: i.y + 0.2, z: i.z + dz, vx: 0, vy: 0, vz: 0 });
+    }, [part, to]);
+    await t.wait(700);
+    const at = await beside();
+    tries.push(`${to}: ${at.far.toFixed(1)} m off, ${at.up.toFixed(1)} up, ${at.can ? '' : 'out of reach, '}${at.says}`);
+    // Standing right beside it he must be offered it: only a bad place gets another try.
+    if (at.take || (at.can && at.far < 1.4 && Math.abs(at.up) < 0.6)) break;
+  }
+  console.log(`      --map ${(await beside()).map} --seed ${seed}: ${tries.join(' | ')}`);
+  await t.picture('prompt');
   await t.p.tap('#thumbs .act', { force: true }); await t.wait(700);
   say((await t.me()).carry === part, 'the big button picks up what is there', `carrying ${(await t.me()).carry}, wanted ${part}`);
   await t.picture('carry');
