@@ -9,7 +9,7 @@
  * Whoever does something here is seen doing it. Nothing here asks for a role, and nothing says who it was.
  */
 import { AT_HAND, JAM, LOCK, ON_GROUND, PART_KINDS, type Game, type Item, type Player, type World } from './game';
-import { BLOCKED, EDGE, GRID, LOCKS, dist, lockOf, makeRng, type Solid, type Vec2 } from './island';
+import { BLOCKED, EDGE, GRID, LOCKS, MAP, dist, lockOf, makeRng, maskedOf, type Solid, type Vec2 } from './island';
 import { atan2 } from './exact';
 import { PERSON, angleBetween, type Mover } from './move';
 import { EYE, GAZE, HEADS, BELLS, BELL_Y, BOARD, BOARDS, CAGE, CHIME, COVERS, DRUMS, GATE, PLATE, PLATES, PLACES_ON_MAP, PROJECTOR, SHELF, plateX, boxIn, fromHouse, inCage, inHouse, toHouse, type Lock, type LockKind } from './vaulthouse';
@@ -77,7 +77,9 @@ export const WOUND = 24;
 export const WIND_UP = 4.5;
 export const DEAD = 1.2;
 /** Whoever comes in, or steps up to the dark board, sees how it works: so long the lamp burns by itself. Again before the board only after REST seconds in the dark. */
-export const GLIMMER = 5;
+export const GLIMMER = 8;
+/** Behind the masks: there the board does not show what is wanted. */
+const BLINK = 5;
 const REST = 12;
 /** The music box: so long from note to note, and before the first. */
 export const BEAT = 0.62;
@@ -509,7 +511,7 @@ export class Vaults {
       if (is <= was || time < v.lit! || (was && time < v.lit! + REST)) continue;
       // The lamp is no step of theirs, and no work that groans.
       if (!v.lit) this.far[i] = (this.far[i] ?? 0) + 1;
-      v.lit = time + GLIMMER;
+      v.lit = time + (maskedOf(MAP) ? BLINK : GLIMMER);
       for (const [name, at] of [['newslide', worksAt(l)], ['drum', projectorAt(l)]] as const) this.game.events.push({ type: 'sound', name, x: at.x, z: at.z });
     }
   }

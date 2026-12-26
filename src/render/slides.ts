@@ -1,5 +1,5 @@
 /**
- * The post office (sim/vaults.ts, kind 'slides'): a map of the world over six brass plates, a lamp for each place found, and in the
+ * The post office (sim/vaults.ts, kind 'slides'): a map of the world over six brass plates, a frame for the photo of each place asked for, and in the
  * back room the projector with its crank and the picture it throws. Between them milky glass. Everything is painted here, and nothing has a name on it.
  */
 import { CRANK, winding } from './toil';
@@ -327,6 +327,74 @@ export function milky(): { root: THREE.Group; look: THREE.MeshStandardMaterial }
   return { root, look };
 }
 
+/** They hang on the edge of the counter, clear of the plates. */
+const FRAME = { w: 0.268, h: 0.19, y: 0.925, z: -0.815, lean: -0.1, step: 0.3 };
+/** So long a photo takes from its plate into the frame, and so long a wrong one hangs there before it falls. */
+const [DROPS, HANGS] = [0.45, 1];
+
+/** What the three frames under the plates hold: while the lamp burns the photos that are wanted, as on the slide in the back room, and what is found for good. A wrong one shakes and falls out. */
+class Frames {
+  readonly root = new THREE.Group();
+  private readonly photos = [0, 1, 2].map((k) => {
+    const pen = sheet(268, 190), film = texture(pen);
+    const look = new THREE.MeshStandardMaterial({ map: film, color: '#8f8f8f', emissiveMap: film, emissive: '#ffffff', emissiveIntensity: 0.12, roughness: 0.9, transparent: true });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(FRAME.w - 0.016, FRAME.h - 0.016), look);
+    const stand = new THREE.Group();
+    stand.position.set(BOARD.x + (k - 1) * FRAME.step, FRAME.y, FRAME.z);
+    stand.rotation.x = FRAME.lean;
+    stand.add(mesh);
+    this.root.add(stand);
+    return { pen, film, look, mesh, shown: '' };
+  });
+
+  /** `light`: how bright the lamp burns. */
+  update(v: Vault, now: number, light: number): void {
+    const [pushed, at] = v.push!;
+    const since = now - at;
+    const got = v.open ? 3 : v.got!;
+    // Each keeps its frame, from left to right as on the slide, whatever is found first.
+    const row = [...v.answer].sort((a, b) => a - b);
+    const free = row.findIndex((place) => v.answer.indexOf(place) >= got);
+    this.photos.forEach((p, k) => {
+      const right = v.answer.indexOf(row[k]) < got;
+      const wrong = k === free && now < v.dead! && since >= 0 && since < HANGS + DROPS;
+      const place = wrong ? pushed : row[k];
+      const lit = right || wrong ? 1 : v.broken ? 0 : light;
+      p.mesh.visible = lit > 0.02;
+      if (!p.mesh.visible) return;
+      const edge = right ? GREEN : wrong ? '#d8352a' : '';
+      if (place + edge !== p.shown) {
+        p.shown = place + edge;
+        photo(p.pen, place, edge);
+        p.film.needsUpdate = true;
+      }
+      const drop = edge && place === pushed && since >= 0 && since < DROPS ? 1 - since / DROPS : 0;
+      const fall = wrong ? Math.max(0, (since - HANGS) / DROPS) : 0;
+      // Out of the plate that was pushed, and down into the frame.
+      const far = drop * drop * (3 - 2 * drop);
+      p.mesh.position.set(far * (plateX(place) - BOARD.x - (k - 1) * FRAME.step), far * (BOARD.y - FRAME.y) - 0.3 * fall * fall, 0.004 + 0.05 * Math.min(1, 4 * fall));
+      p.mesh.scale.setScalar(1 - 0.3 * far);
+      p.mesh.rotation.z = wrong && !drop ? Math.sin(since * 24) * 0.07 * (1 - fall) - 0.5 * fall : 0;
+      p.look.opacity = Math.min(lit, 6 * (1 - drop), 1.6 * (1 - fall));
+      p.look.emissiveIntensity = edge ? 0.12 : 0.35 * light;
+    });
+  }
+}
+/** The photo of a place. Only one that has been pushed carries the sign of its plate, and an edge that says whether it was right: with the sign on what is wanted there would be nothing to think about. */
+function photo(c: Pen, place: number, edge: string): void {
+  c.save();
+  // On a hard night the slides are in the wrong way up.
+  if (!edge && hardOf(MAP_NUMBER)) { c.translate(268, 190); c.rotate(Math.PI); }
+  c.scale(0.67, 0.67);
+  PLACES[place].view(c);
+  c.restore();
+  if (!edge) return;
+  c.drawImage(plateSkin(place).image as HTMLCanvasElement, 0, 0, 84, 84);
+  c.strokeStyle = edge;
+  c.lineWidth = 12;
+  c.strokeRect(5, 5, 258, 180);
+}
+
 export class Slides {
   /** The map with its plates, and the projector with its picture: they need not stand in one room. */
   readonly map = new THREE.Group();
@@ -352,6 +420,7 @@ export class Slides {
   /** Round the mask in reach. */
   private readonly edge = new THREE.Mesh(border(), new THREE.MeshBasicMaterial({ color: '#ffb45e', transparent: true }));
   private readonly masks = maskedOf(MAP_NUMBER) ? masksOf(MAP_NUMBER) : undefined;
+  private readonly frames = this.masks ? undefined : new Frames();
 
   constructor() {
     const c = new Clay(31);
@@ -363,7 +432,14 @@ export class Slides {
     c.box([BOARD.x, 1.75, -1.18], [2.3, 1.62, 0.1], wood);
     for (const y of [...(this.masks ? [MASK.y + MASK.h / 2 + 0.08] : [MAP.y - MAP.h / 2 - 0.02]), MAP.y + MAP.h / 2 + 0.03]) c.box([BOARD.x, y, -1.1], [2.3, 0.07, 0.09], wood);
     for (const s of [-1, 1]) c.box([BOARD.x + s * 1.115, 1.76, -1.1], [0.075, 1.6, 0.1], wood);
-    for (let k = 0; k < 3; k++) c.tube([[BOARD.x + (k - 1) * 0.3, 0.97, -0.92], [BOARD.x + (k - 1) * 0.3, 0.995, -0.92]], 0.045, { ...iron, sides: 10 });
+    if (this.masks) for (let k = 0; k < 3; k++) c.tube([[BOARD.x + (k - 1) * 0.3, 0.97, -0.92], [BOARD.x + (k - 1) * 0.3, 0.995, -0.92]], 0.045, { ...iron, sides: 10 });
+    else for (let k = 0; k < 3; k++) c.at([BOARD.x + (k - 1) * FRAME.step, FRAME.y, FRAME.z], [FRAME.lean, 0, 0], () => {
+      c.box([0, 0, -0.012], [FRAME.w, FRAME.h, 0.008], { color: '#221c15', pattern: SMOOTH });
+      for (const s of [-1, 1]) {
+        c.box([0, (s * FRAME.h) / 2, 0], [FRAME.w + 0.032, 0.018, 0.024], { color: '#8d7a43', pattern: SMOOTH, bevel: 0.004 });
+        c.box([(s * FRAME.w) / 2, 0, 0], [0.018, FRAME.h, 0.024], { color: '#8d7a43', pattern: SMOOTH, bevel: 0.004 });
+      }
+    });
     // The cable that lets the gate go.
     c.tube([[BOARD.x + 0.6, 2.56, -1.12], [1.7, 2.85, -1.12], [2.35, 2.9, -1.0]], 0.022, { ...iron, sides: 6 });
     const board = c.mesh();
@@ -419,12 +495,13 @@ export class Slides {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 10), look);
       bulb.position.set(BOARD.x + (k - 1) * 0.3, 1.02, -0.92);
       this.lamps.push(look);
-      this.map.add(bulb);
+      if (this.masks) this.map.add(bulb);
       // The same three on the projector.
       const twin = new THREE.Mesh(bulb.geometry, look);
       twin.position.set(x + 0.03 + (k - 1) * 0.12, y + 0.2, z + 0.1);
       this.lamp.add(twin);
     }
+    if (this.frames) this.map.add(this.frames.root);
     const lens = new THREE.Mesh(new THREE.CircleGeometry(0.066, 18), this.eye);
     lens.position.set(x - 0.345, y + 0.03, z);
     lens.rotation.y = -Math.PI / 2;
@@ -498,6 +575,7 @@ export class Slides {
       l.emissive.set(green ? GREEN : '#d8352a');
       l.emissiveIntensity += ((green ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
     });
+    this.frames?.update(v, now, this.light);
     const goal = on ? dim * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
     this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
     const want = `${v.answer} ${v.got}`;

@@ -45,15 +45,17 @@ it('pulls a jammed part from 1.4 m, and the sign says so from there on', () => {
 
 it('turns the crank from 1.4 m, and the sign says so from there on', () => {
   const game = begin(withLock(7, 'slides')), [a] = crew(game), l = LOCKS[0], v = game.world.vaults![0];
+  // Whoever comes in sees it glimmer once: that is over before the first try.
+  put(a, fromHouse(l.lamp, PROJECTOR.x + 1.8, PROJECTOR.z), l.y, projectorAt(l));
+  run(game, 0.5);
   for (const [d, works] of [[1.8, false], [1.45, false], [1.35, true], [0.8, true]] as const) {
     v.lit = 0;
     put(a, fromHouse(l.lamp, PROJECTOR.x + d, PROJECTOR.z), l.y, projectorAt(l));
     expect(touchFor(game.world, a)?.do === 'wind', `touch from ${d} m`).toBe(works);
     expect(mainOffer(game.world, a)?.does === 'wind', `sign from ${d} m`).toBe(works);
-    // Its glimmer for whoever comes in burns 5 s, one pull more than 6.
     let most = 0;
     for (let t = 0; t < 1.6; t += TICK) { run(game, TICK, (id) => (id === a.id ? { use: true } : {})); most = Math.max(most, v.lit! - game.world.time); }
-    expect(most > 5.2, `from ${d} m`).toBe(works);
+    expect(most > 5, `from ${d} m`).toBe(works);
   }
   game.physics.free();
 });
