@@ -165,8 +165,7 @@ describe('in a room', () => {
     for (let n = 0; tries.length; n++) {
       expect(n).toBeLessThan(20);
       const lets = tries[0];
-      sameLuck();
-      for (let i = 0; i < n * 7; i++) Math.random();
+      sameLuck(n + 1);
       const net = new FakeNet();
       const all = [new Browser(net, 'ABCDE', true, 'Host'), new Browser(net, 'ABCDE', false, 'G1')];
       const [host, guest] = all;
@@ -187,6 +186,8 @@ describe('in a room', () => {
       players.forEach((p, i) => moveTo(p, at.x + (p === down ? 0 : i === me ? 1 : 40 + i * 3), at.z));
       Object.assign(net.weather, weather);
       pass(all, 2);
+      // A computer plays them, and in two seconds it may have walked out of reach.
+      moveTo(down, players[me].x - 1, players[me].z);
       Object.assign(down, { status: 'down', hp: 0, bleed: 2.5 });
       guest.press = () => ({ use: true });
       let empty = 0;
