@@ -164,6 +164,14 @@ body:not([data-stage=lobby]) #members, body:not([data-stage=end]) #results { opa
 #pause { z-index: 3; background: linear-gradient(90deg, #060a12d9, #060a12a6 40%, #060a1280); overflow: hidden; }
 body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { opacity: 0; }
 #choices .out { width: calc(var(--w) * 0.5); }
+#choices :is(#tune,#which) { width: max(166px, var(--w) * 0.73); }
+#choices #quit { margin-top: min(2vh, 16px); }
+#choices .post { isolation: isolate; }
+@media (max-height: 360px) {
+  #choices .post { gap: 2px; }
+  #choices .btn:not(.main) { --h: 48px; }
+  #choices #quit { margin-top: 0; }
+}
 #choices #quit { width: calc(var(--w) * 0.58); }
 #choices #calloff { width: calc(var(--w) * 0.7); }
 #calloff.sure { color: var(--ui-lamp); }

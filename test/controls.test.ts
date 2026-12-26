@@ -52,7 +52,8 @@ it('the picture has every key where it is now, also a moved one', () => {
   for (const word of ['Walk', 'Back', 'Left', 'Right', 'Run', 'Jump, dive', 'Take', 'Throw', 'Drop', 'Light', 'Map', 'View', 'Wave', 'Talk']) expect(cap(word), word).toHaveLength(1);
   // For a trackpad.
   expect(cap('Grab')).toEqual(['Q']);
-  expect(cap('Pocket, hit')).toEqual(['R']);
+  expect(cap('Use, hit')).toEqual(['R']);
+  expect(cap('Hit', keyboard(true))).toEqual(['R']);
   moveKey('KeyF', 'KeyZ');
   expect(cap('Throw')).toEqual([capOf('KeyF', icon)]);
   // Far from the keys a hand reaches: it stands below them.

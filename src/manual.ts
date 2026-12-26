@@ -23,7 +23,7 @@ export function doesOf(killer: boolean): Record<Deed, Does> {
     KeyW: go(0, 'Walk'), KeyA: go(-90, 'Left'), KeyS: go(180, 'Back'), KeyD: go(90, 'Right'),
     ShiftLeft: { picture: pic('run'), word: 'Run' }, Space: { picture: pic('jump'), word: 'Jump, dive' },
     Click: { picture: hit, word: killer ? 'Hit' : 'Hit, throw' }, Grab: grab,
-    KeyR: { picture: hit, word: killer ? 'Hit' : 'Pocket, hit' }, KeyQ: grab,
+    KeyR: { picture: hit, word: killer ? 'Hit' : 'Use, hit' }, KeyQ: grab,
     KeyE: TURNS[0], KeyF: killer ? { picture: pic('mask'), word: 'Trick' } : { picture: pic('coconut'), word: 'Throw' },
     KeyG: { picture: pic('drop'), word: 'Drop' }, KeyL: { picture: pic('lantern'), word: 'Light' }, Tab: { picture: icon('map'), word: 'Map' },
     KeyV: { picture: icon('view'), word: 'View' }, KeyB: { picture: WAVE, word: 'Wave' }, KeyT: { picture: icon('mic'), word: 'Talk' },
@@ -142,7 +142,7 @@ export class Manual {
     this.from = document.activeElement;
     if (this.touch) this.box.replaceChildren(thumbs(killer));
     else this.box.innerHTML = keyboard(killer);
-    this.box.insertAdjacentHTML('beforeend', `<p class="six">If half of the crew escapes, the killer loses. With six players: three.</p><button class="btn main" type="button">${go}</button>`);
+    this.box.insertAdjacentHTML('beforeend', `<p class="six">${killer ? 'Stop the crew. If half escape, you lose.' : 'Half the crew must escape. In a game of six, that’s three.'}</p><button class="btn main" type="button">${go}</button>`);
     this.box.hidden = false;
     this.box.querySelector<HTMLElement>('.btn')!.focus({ preventScroll: true });
     let n = 0;
