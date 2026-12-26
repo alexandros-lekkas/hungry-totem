@@ -12,7 +12,7 @@ export const WORDS: Record<PrizeKind, string> = {
   flare: 'A flare. Everybody sees it. So does he.',
   monkey: 'A wind-up monkey. Set it down, and he comes.',
   walkie: 'Walkie-talkies. Give a friend the other one.',
-  umbrella: 'An umbrella. Jump off something high.',
+  umbrella: 'An umbrella. Open it and one blow bounces off.',
   rod: 'A fishing rod. It reels in friends, too.',
   suit: 'A barrel suit. Stand still, or hop downhill.',
   crackers: 'Firecrackers. Nobody hears your steps.',
