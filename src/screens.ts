@@ -55,7 +55,7 @@ interface Box { x: number; y: number; w: number; h: number }
 const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, #offer, .screen > .btn';
 let fixed: Box[] = [];
 /** The window without what lies under a notch or an iPhone's home bar. */
-let safe = { left: 0, right: 0, bottom: 0 };
+let safe = { top: 0, left: 0, right: 0, bottom: 0 };
 const inner = Object.assign(document.createElement('i'), { ariaHidden: 'true' });
 inner.style.cssText = 'position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none';
 /** Where the title over the ending stops. */
@@ -83,7 +83,7 @@ const kept = new WeakMap<HTMLElement, Place>();
 function anywhere(want: Box, taken: Box[]): Box {
   const { w, h } = want;
   let [best, least] = [want, Infinity];
-  for (let y = h + 6; y < safe.bottom - 4; y += 8) {
+  for (let y = safe.top + h + 6; y < safe.bottom - 4; y += 8) {
     for (let x = safe.left + w / 2 + 6; x <= safe.right - w / 2 - 6; x += 12) {
       const far = Math.hypot(x - want.x, (y - want.y) * 1.5);
       if (far < least && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 || y < t.y - t.h || y - h > t.y)) [best, least] = [{ x, y, w, h }, far];
@@ -116,10 +116,10 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
       // For the host the ring stands out at the left, with as much air at the right (`.choosing`): only what one sees takes room.
       const ringed = row.matches('.choosing .signs > :has(.been)');
       const [w, left] = ringed ? [wide - 12, 14] : [wide, 0];
-      const at = ({ aside, up }: Place) => ({ x: Math.min(safe.right - w * 0.53 - 4, Math.max(safe.left + w * 0.53 + 4, s.x - left + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(h + 6, s.y - up * 36), w, h });
+      const at = ({ aside, up }: Place) => ({ x: Math.min(safe.right - w * 0.53 - 4, Math.max(safe.left + w * 0.53 + 4, s.x - left + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(safe.top + h + 6, s.y - up * 36), w, h });
       const free = (p: Place, air: number) => {
         const { x, y } = at(p);
-        return y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
+        return y - h >= safe.top + 4 && y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
       };
       // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
       const old = kept.get(row);
@@ -213,7 +213,7 @@ export function hangNames(rows: HTMLElement[], spots: Spot[]): void {
     // Who was the traitor, or where you are, is worth more than a bit of somebody's hat, and has to hang right over them.
     const had = held.get(row);
     const fits = (at: (typeof places)[number], slack = 0) =>
-      at.x - w / 2 > safe.left + 4 && at.x + w / 2 < safe.right - 4 && at.y - h > 4
+      at.x - w / 2 > safe.left + 4 && at.x + w / 2 < safe.right - 4 && at.y - h > safe.top + 4
       && [...taken, ...(role ? [] : bodies.filter((_, n) => n !== i))].every((t) => Math.abs(t.x - at.x) > (t.w + w) / 2 + 2 - slack || at.y < t.y - t.h - 1 + slack || at.y - h > t.y + 1 - slack);
     // No room at all: right over them, but never behind the title. Then it hangs lower, on the hat.
     const low = () => ({ ...places[0], y: Math.max(places[0].y, cloth + h + 3) });

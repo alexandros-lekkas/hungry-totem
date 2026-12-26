@@ -123,3 +123,6 @@ html.glass, .glass body { height: 100vh; min-height: var(--picture-height); }
 @media (min-aspect-ratio: 11/10) {
   .fingers #games { padding-right: max(var(--r), env(safe-area-inset-right) + 16px); }
 }
+
+/* Clip the scrolling text before it reaches the home indicator. */
+#tidings .roll { margin-bottom: env(safe-area-inset-bottom); }

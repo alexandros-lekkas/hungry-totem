@@ -67,7 +67,7 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #manual .swipes { position: absolute; left: 60%; top: 34%; width: 62px; height: 62px; }
 #manual > .btn.main { position: relative; }
 .fingers #manual > .six { position: absolute; left: 50%; top: calc(max(16px, env(safe-area-inset-top)) + 72px); translate: -50% 0; width: min(340px, 44vw); font-size: 17px; }
-.fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
+.fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, calc(env(safe-area-inset-top) + 4px)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
 @media (orientation: portrait) {
   .fingers #manual > .btn.main { left: 18px; translate: none; }
   .fingers #manual > .six { top: 136px; width: calc(100vw - 32px); }
