@@ -1179,8 +1179,8 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
       yield* flatRoof(c, w + 0.25, d + 0.25, b.y + b.hy, teal, white);
     } else if (b.color === '#bfd6d4' && bd < 1.7 && bw < 1) {
       // The stairs: poured, with an iron edge worn bright.
-      c.box([b.x, b.y, b.z], [bw + 0.01, bh, bd], { color: '#7c8a84', pattern: PLASTER, bevel: 0.012, vary: 0.05 });
-      c.box([b.x + b.hx - 0.03, b.y + b.hy - 0.02, b.z], [0.07, 0.05, bd + 0.02], { color: '#8d9896', pattern: SMOOTH, bevel: 0.01 });
+      c.box([b.x - 0.012, b.y - 0.006, b.z], [bw - 0.024, bh - 0.012, bd], { color: '#98a69d', pattern: PLASTER, bevel: 0.012, vary: 0.05 });
+      c.box([b.x + b.hx - 0.034, b.y + b.hy - 0.022, b.z], [0.068, 0.044, bd], { color: '#2b3c37', pattern: GLOW, bevel: 0.014, vary: 0.04 });
     } else if (b.z > slab.hz && bh < 0.6) c.stones([b.x, b.y, b.z], [bw, bh, bd], { color: '#85867f', size: 0.9 });
     else furniture(c, b);
   }
@@ -1879,6 +1879,17 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
         if (roof) carp(c, -0.41 * roof.w, roof.y - spot.y + roof.h - 0.18, color);
         catchLeft(c, spot, slab, color);
       }
+    });
+  }
+  // Meet the landing post at the outside corner, leaving the ward door clear.
+  for (const spot of SPOTS) if (spot.kind === 'Hospital') {
+    const c = near(spot);
+    c.at([spot.x, spot.y, spot.z], spot.turn, () => {
+      const rail = { color: '#cfe6d9', pattern: SMOOTH, bevel: 0.015 };
+      c.beam([-11.4975, 4.79, 2.06], [-11.65, 4.65, 2.81], 0.095, 0.095, rail);
+      c.beam([-11.65, 4.65, 2.77], [-11.65, 4.65, 4.63], 0.12, 0.12, rail);
+      // A painted skirt where the concrete treads meet the wall.
+      c.beam([-2.28, 0.34, 0.155], [-7.05, 4.156, 0.155], 0.24, 0.075, { color: '#719888', pattern: PLASTER, bevel: 0.015 });
     });
   }
   // All in one call: houses.ts picks what is in view.

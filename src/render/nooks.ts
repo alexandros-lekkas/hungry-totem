@@ -41,29 +41,37 @@ function stairs(c: Clay, f: Block[]): void {
     // The height of a tread at any point along the stairs, and the ground under them.
     const top = (x: number) => (x / run) * rise;
     const ground = -rise - 0.3;
-    const [thick, deep, side] = iron ? [0.07, 0.24, w - 0.035] : [0.11, 0.32, w - 0.055];
+    const [thick, deep, side] = iron ? [0.105, 0.26, w - 0.0525] : [0.14, 0.32, w - 0.07];
     for (let i = 0; i <= last; i++) {
       if (iron) {
         // The last one reaches over to the landing, a hand's breadth away.
         const on = i === last ? 0.2 : 0;
         c.box([i * run + on / 2, i * rise - 0.03, 0], [run + 0.02 + on, 0.06, side * 2 - 0.04], { color: '#59625f', pattern: IRON, bevel: 0.012 });
-        c.box([(i - 0.5) * run, i * rise - 0.06, 0], [0.04, 0.12, side * 2 - 0.04], frame);
-      } else c.box([i * run, i * rise - 0.045, 0], [run - 0.02, 0.09, side * 2 - 0.02], { color: '#83603f', rough: 0.012, bevel: 0.03, vary: 0.18 });
+        c.box([(i - 0.5) * run, i * rise - 0.06, 0], [0.04, 0.12, side * 2 - 0.04], { ...frame, color: '#bdd7c7' });
+      } else c.box([i * run, i * rise - 0.055, 0], [run, 0.11, side * 2 + 0.015], { color: '#a67c50', rough: 0.006, bevel: 0.025, vary: 0.1 });
     }
     const [from, to] = [-1.2 * run, (iron ? last - 0.1 : last + 0.4) * run];
     for (const s of [-1, 1]) {
       c.beam([from, top(from) - 0.08, s * side], [to, top(to) - 0.08, s * side], deep, thick, frame);
+      if (iron) {
+        // Enamel on the outside of each stringer, level with the tread edges.
+        c.sheet((u, v) => {
+          const x = from + (to - from) * u;
+          return [x, top(x) - 0.08 + (v - 0.5) * 0.11, s * (side + thick / 2 + 0.003)];
+        }, 1, 1, { color: '#d8e8d9', pattern: SMOOTH, flip: s < 0 });
+      }
       // The top end lies on the landing: wood runs up to it, iron goes level for the last step.
       if (iron) c.beam([to - 0.06, top(last * run) - 0.14, s * side], [last * run + 0.8, top(last * run) - 0.14, s * side], 0.2, thick, frame);
       for (let i = 4; i < last - 2; i += 4) {
-        c.beam([i * run, ground, s * side], [i * run, i * rise - 0.12, s * side], iron ? 0.09 : 0.17, iron ? 0.09 : 0.15, frame);
+        if (iron) c.lathe([i * run, -rise - 0.08, s * side], [[0.19, -0.1], [0.19, 0.14], [0.13, 0.2], [0.12, 0.31]], 8, { color: '#74837a', pattern: IRON });
+        c.beam([i * run, ground, s * side], [i * run, i * rise - 0.12, s * side], iron ? 0.18 : 0.22, iron ? 0.18 : 0.2, frame);
       }
     }
     for (let i = 4; i < last - 2; i += 4) if (i * rise > 1.8) c.beam([i * run, -rise + 0.35, -side], [i * run, i * rise - 0.35, side], iron ? 0.05 : 0.12, iron ? 0.05 : 0.07, frame);
     if (iron) for (const s of [-1, 1]) {
-      c.beam([0, 0.95, s * side], [last * run, last * rise + 0.95, s * side], 0.06, 0.06, frame);
-      for (let i = 0; i <= last; i += 2) c.beam([i * run, i * rise - 0.05, s * side], [i * run, i * rise + 0.95, s * side], 0.05, 0.05, frame);
-      if (last % 2) c.beam([last * run, last * rise - 0.05, s * side], [last * run, last * rise + 0.95, s * side], 0.05, 0.05, frame);
+      c.beam([0, 0.95, s * side], [last * run, last * rise + 0.95, s * side], 0.095, 0.095, { ...frame, color: '#cfe6d9', pattern: SMOOTH });
+      for (let i = 0; i <= last; i += 2) c.beam([i * run, i * rise - 0.05, s * side], [i * run, i * rise + 0.95, s * side], 0.087, 0.087, frame);
+      if (last % 2) c.beam([last * run, last * rise - 0.05, s * side], [last * run, last * rise + 0.95, s * side], 0.087, 0.087, frame);
     } else {
       // A rope along one side only: the other is where people jump off.
       const held: P3[] = [];
@@ -73,7 +81,7 @@ function stairs(c: Clay, f: Block[]): void {
         c.lathe([x, i * rise + 0.8, side], [[0.075, 0], [0.095, 0.03], [0.075, 0.06]], 8, { color: '#8d7850', pattern: CANVAS });
         held.push([x, i * rise + 0.83, side]);
       }
-      for (let i = 1; i < held.length; i++) c.rope(held[i - 1], held[i], 0.13, 0.032);
+      for (let i = 1; i < held.length; i++) c.rope(held[i - 1], held[i], 0.09, 0.061);
     }
   });
 }
