@@ -102,10 +102,10 @@
         } catch (e) {}
       </script>
       <div class="panel" id="games" hidden>
-        <div id="open"><p id="none" role="status"></p><ul id="rooms"></ul></div>
+        <div id="open"><p id="none" role="status"></p><ul id="rooms" aria-label="Open games"></ul></div>
         <div class="post">
         <button class="btn main" id="make">Host a game</button>
-        <button class="btn" id="joiner">Enter a code</button>
+        <button class="btn" id="joiner">Join by code</button>
         <button class="btn out" data-back>Back</button>
         </div>
       </div>
@@ -131,7 +131,7 @@
       </div>
       <div class="panel" id="lobby" hidden>
         <div class="post">
-        <div id="room"><div id="code" role="group" aria-label="Room code"></div><button class="btn" id="invite" aria-live="polite"></button></div>
+        <div id="room"><div class="room-key"><span>Room code</span><div id="code" role="group" aria-label="Room code"></div></div><button class="btn" id="invite" aria-live="polite"></button></div>
         <div class="begin"><button class="btn main" id="start" hidden>Start</button><button class="btn" id="duel" hidden>Duel</button></div>
         <div id="whom" role="status"></div>
         <div id="bots" role="img" hidden></div>
@@ -145,7 +145,7 @@
       </div>
       <div id="self">
         <button class="btn round" data-look="-1" aria-label="Previous character"><i class="ui-icon painted">&#xe000;</i></button>
-        <label><input class="sign" id="name" maxlength="14" size="9" placeholder="Your name" aria-label="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
+        <label><i class="my-face" aria-hidden="true"></i><input class="sign" id="name" maxlength="14" size="9" placeholder="Your name" aria-label="Your name" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
         <button class="btn round" data-look="1" aria-label="Next character"><i class="ui-icon painted">&#xe001;</i></button>
       </div>
       <button class="btn round" id="gear" aria-label="Settings"></button>

@@ -49,11 +49,11 @@
 @media (max-aspect-ratio: 11/10) {
   .panel#games { flex-direction: column; justify-content: space-between; align-items: center; gap: 14px; padding: 0 12px; }
   #open { flex: 0 1 auto; min-height: 0; width: min(560px, 100%); padding: 18px 16px 22px; }
-  #games .post { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; justify-items: center; gap: 6px 4px; width: min(420px, 100%); }
-  #games .post::before { left: calc(50% - 19px); top: -30px; }
-  #games .post .btn { margin: 0; }
-  #games #make.main { grid-column: 1 / -1; --h: 92px; width: min(344px, 100%); font-size: 32px; }
-  #games #joiner { --h: 60px; font-size: 21px; min-width: 0; }
+  #games .post { display: flex; width: min(310px, 86vw); align-items: flex-start; gap: 5px; }
+  #games .post::before { left: 28px; top: -14px; }
+  #games #make.main { --h: clamp(68px, 10vh, 94px); width: calc(100% - 20px); margin-left: calc(47px - var(--k) * 61); font-size: 29px; }
+  #games #joiner { --h: 66px; width: 82%; font-size: 24px; }
+  #games .post .btn { margin-left: calc(47px - var(--k) * 48); }
   #games .out { --h: 56px; min-width: 100px; }
   .game { min-height: 68px; gap: 10px; font-size: 24px; }
   .game img { width: 50px; height: 50px; }
@@ -86,4 +86,69 @@
   #games .post { gap: 4px 8px; padding-bottom: 6px; }
   #games .out { --h: 50px; min-width: 88px; }
   .game { font-size: 20px; }
+}
+
+/* The name and the head are the way in. Full rooms have no arrow. */
+.game:enabled::after {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: solid var(--ui-ink);
+  border-width: 4px 4px 0 0;
+  rotate: 45deg;
+}
+.game:disabled { padding-right: 46px; }
+#games #joiner { color: #ffce88; }
+@media (max-aspect-ratio: 11/10) {
+  .game { padding-inline: 5px 19px; gap: 8px; }
+  .game:disabled { padding-right: 35px; }
+  .game span { font-size: 16px; }
+  .game small { font-size: 14px; }
+  #lobby #code { --size: min(47px, 5.7vh); }
+}
+@media (min-aspect-ratio: 11/10) {
+  #lobby #code { --size: min(62px, var(--w) / 5.8); }
+  #lobby .row:has(#listed:not([hidden])) { margin-top: 54px; }
+  #listed { position: absolute; bottom: calc(100% + 5px); left: calc(var(--p) + 24px); }
+}
+@media (max-height: 440px) and (min-aspect-ratio: 11/10) {
+  #lobby .row:has(#listed:not([hidden])) { margin-top: 0; }
+  #listed { left: calc(var(--w) + 14px); bottom: calc(100% + 6px); }
+  #lobby #code { --size: 32px; }
+}
+
+#none.busy { color: #ffce88; }
+#none.busy::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -0.07em;
+  width: 0.65em;
+  height: 0.65em;
+  border: 0.12em solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  margin-right: 0.45em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #none.busy::before { animation: room-search 1.2s linear infinite; }
+  @keyframes room-search { to { rotate: 360deg; } }
+  #none.busy::after { animation: none; }
+}
+#rooms .game:enabled {
+  background: none;
+  border: 0 solid transparent;
+  border-image: url(./ui/tag.webp) 0 70 0 80 fill / 0 20px 0 26px;
+  box-shadow: none;
+}
+#rooms .game.on:enabled { filter: brightness(0.9); }
+#rooms .game:enabled:hover { filter: brightness(1.16); }
+#rooms .game:focus-visible { outline-offset: -2px; }
+#listed {
+  background: none;
+  border: 0 solid transparent;
+  border-image: url(./ui/dark.webp) 34 44 fill / 12px 16px;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 15px 19px;
 }

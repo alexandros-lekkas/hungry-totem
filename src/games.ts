@@ -44,6 +44,8 @@ export class Games {
     this.close();
     this.rows.clear();
     $('rooms').replaceChildren();
+    // This screen already offers Host a game. Play is on the previous one.
+    why = why.replace(' Press Play to open your own.', '');
     this.say(why || 'Looking for games', !why);
     let heard = false;
     this.timer = window.setTimeout(() => { if (!this.rows.size && !why) this.say('No game is open right now.'); heard = true; }, PATIENCE);
@@ -51,7 +53,7 @@ export class Games {
       const list = readable(rooms);
       this.fill(list);
       if (list.length) this.say(why);
-      else if (heard) this.say('No game is open right now.');
+      else if (heard) this.say(why || 'No game is open right now.');
     });
   }
 
