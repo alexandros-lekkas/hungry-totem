@@ -812,7 +812,7 @@ export class View {
       this.camera.lookAt(...to);
     }
     // After the camera of a film: what is far away hangs where that one looks from.
-    this.balloon?.update(world, this.camera, dt, time);
+    this.balloon?.update(world, this.camera, dt, time, this.still || finale.on || mine?.seat || this.camera.far > 150 ? 0 : this.fog.density);
     const cam = this.camera.position;
     tread(world.players, cam, dt);
     this.face(world, me, dt);

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { World } from '../sim/game';
 import { FLARE_BURNS, FLARE_FALLS, HANGS, basketAt, breath, landed, placeIn, type Balloon } from '../sim/balloon';
-import { landHeight } from '../sim/island';
+import { EDGE, landHeight } from '../sim/island';
 import { ball, box, join, shape, solid, surface, tube } from './kit';
 import { CANVAS, IRON, SMOOTH, WOOD_X, WOOD_Z } from './patterns';
 import { GLOW_MAP } from './sky';
@@ -203,12 +203,36 @@ function radioSet(): { root: THREE.Group; crank: THREE.Object3D; set: THREE.Grou
   return { root, crank, set, dial, needle, shine, lamp, halo, loud, glassy: glass };
 }
 
+/** Look across edges shared by all three ground meshes. The hill must clear the lamp by a metre even on the coarsest one. */
+function behindHill(eye: THREE.Vector3, lamp: THREE.Vector3): boolean {
+  const across = Math.abs(lamp.x - eye.x) > Math.abs(lamp.z - eye.z);
+  const a = across ? eye.x : eye.z;
+  const b = across ? lamp.x : lamp.z;
+  for (let edge = Math.ceil((Math.min(a, b) + EDGE) / 4) * 4 - EDGE; edge < Math.max(a, b); edge += 4) {
+    const t = (edge - a) / (b - a);
+    if (t < 0.1 || t > 0.95) continue;
+    const at = across ? eye.z + t * (lamp.z - eye.z) : eye.x + t * (lamp.x - eye.x);
+    const top = eye.y + t * (lamp.y - eye.y) + 1.15;
+    const height = (u: number) => across ? landHeight(edge, u) : landHeight(u, edge);
+    if (height(at) < top) continue;
+    const clears = (step: number) => {
+      const lo = Math.floor((at + EDGE) / step) * step - EDGE;
+      return height(lo) + (height(lo + step) - height(lo)) * (at - lo) / step >= top;
+    };
+    if (clears(2) && clears(4)) return true;
+  }
+  return false;
+}
+
 export class BalloonScene {
   readonly root = new THREE.Group();
   sparks: { x: number; y: number; z: number; power: number; color?: THREE.Color; reach?: number }[] = [];
   private readonly radio = radioSet();
   private pegged = false;
   private busy = 0;
+  private readonly lamp = new THREE.Vector3();
+  private readonly checked = new THREE.Vector3();
+  private nextCheck = 0;
   private readonly stuff = lit();
   private readonly cloth = new THREE.Mesh(canvas(), this.stuff);
   private readonly body = new THREE.Group();
@@ -229,6 +253,7 @@ export class BalloonScene {
   constructor(o: Balloon) {
     this.radio.root.position.set(o.radio.x, o.radio.y, o.radio.z);
     this.radio.root.rotation.y = o.face;
+    this.radio.halo.getWorldPosition(this.lamp);
     this.cloth.castShadow = this.cloth.receiveShadow = true;
     this.fire.position.y = 2.5;
     this.body.add(basket(), this.cloth, this.fire, this.glow);
@@ -346,6 +371,8 @@ export class BalloonScene {
     const d = Math.hypot(camera.position.x - o.radio.x, camera.position.z - o.radio.z);
     // From far off one sees the horns and the lamps, not the knobs.
     glassy.visible = crank.visible = d < 45;
+    halo.visible = wink > 0;
+    shine.visible = shows > 0 && d > 1.5;
     halo.material.opacity = wink * 0.95;
     halo.scale.setScalar(2 + Math.min(6, d * 0.1));
     shine.material.opacity = 0.45 * shows * smooth(1.5, 8, d);
@@ -353,13 +380,21 @@ export class BalloonScene {
     if (o.live || (alive > 0 && d < 25)) this.sparks.push({ x: o.radio.x + Math.sin(o.face) * 0.6, y: o.radio.y + 1.3, z: o.radio.z + Math.cos(o.face) * 0.6, power: 2.2 + 5 * this.busy, color: FLAME, reach: 6 });
   }
 
-  update(world: World, camera: THREE.Camera, dt: number, time: number): void {
+  update(world: World, camera: THREE.Camera, dt: number, time: number, mist = 0): void {
     const o = world.out;
     this.root.visible = !!o;
     this.rope.visible = !o?.comes;
     this.sparks.length = 0;
     if (!o) return;
-    this.call(o, camera, dt, time);
+    const mast = this.radio.root;
+    const eye = camera.position;
+    if (o.on || o.live || o.comes || eye.y >= 20 || eye.distanceTo(this.lamp) * mist < (mast.visible ? 1.96 : 1.88)) mast.visible = true;
+    else if (time >= this.nextCheck) {
+      this.nextCheck = time + 0.25;
+      this.checked.copy(eye);
+      mast.visible = !behindHill(eye, this.lamp);
+    } else if (eye.distanceToSquared(this.checked) > 1) mast.visible = true;
+    if (mast.visible) this.call(o, camera, dt, time);
     this.flare(o, camera, world.time, time);
     const b = basketAt(o, world.time);
     const flies = o.left > 0 || !landed(o, world.time);
