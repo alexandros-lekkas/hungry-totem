@@ -1,10 +1,11 @@
 /**
  * How much this computer gets to draw. Three levels, picked on the first visit from how fast the graphics card is, and steps down
  * from there. What a level cannot change while playing (simpler shaders, no passes over the whole picture) is settled when the page
- * loads. governor.ts decides when to take a step. The first step is worked out before the first match: from a short try-out when the
- * page opens, then from the menu's own picture, then from the match itself while the card with your role still covers it.
+ * loads. The Governor of three-speedrun decides when to take a step. The first step is worked out before the first match: from a
+ * short try-out when the page opens, then from the menu's own picture, then from the match itself while the card with your role
+ * still covers it.
  */
-import { Governor, type Step } from './governor';
+import { Governor, type QualityStep } from 'three-speedrun';
 
 export type Level = 'low' | 'medium' | 'high' | 'ultra';
 export type Choice = Level | 'auto';
@@ -61,7 +62,7 @@ const params = new URLSearchParams(page ? location.search : '');
 export const PHONE = page && matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 /** One place on the way down: what has gone (`less`, up to there in LESS), and at every how many turns of the screen a picture comes. */
-interface Rung extends Step { less: number; turns: number; }
+interface Rung extends QualityStep { less: number; turns: number; }
 /** The last one that is still good to look at. What is left after it helps only a machine that cannot even do 30. */
 const FAIR = 6;
 /** What screens do, in turns a second. */

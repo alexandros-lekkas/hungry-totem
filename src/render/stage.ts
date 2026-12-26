@@ -27,7 +27,7 @@ import { garland } from '../garland';
 import { lookKey } from './bodies';
 import { Person, makeBody, type Mood } from './person';
 import { isPlant, tuft } from './plants';
-import { Governor } from './governor';
+import { Governor } from 'three-speedrun';
 import type { Glow } from './post';
 import { LEVEL, quality } from './quality';
 import { settings } from '../settings';
