@@ -37,6 +37,8 @@ const STANDS = 1.05;
 export const SNATCH = 0.18;
 /** Down for a coconut and up again. */
 export const PICK = 0.46;
+/** The same for a part in both hands: until when they are there, when it leaves the ground, and when it is up. */
+export const LIFT = [0.14, 0.2, 0.6];
 
 /** From the ring of the lantern down to its foot. */
 const TALL = 0.51;
@@ -202,6 +204,14 @@ export class Labour {
   /** How far they bend, 0 to 1. */
   private bent = 0;
   private beat = 0;
+  /** A part they just took: where between the hands it lay, and how far each hand is from that. */
+  readonly part = { at: new THREE.Vector3(), wide: 0, t: 9, late: 0, run: false, got: -1, off: 0 };
+  /** Seconds, as in `LIFT`. On the run it waits until the first hand has it. */
+  private get gone(): number { const { t, late, run, got } = this.part; return run ? (got < 0 ? min(t, LIFT[0]) : LIFT[0] + t - got) : t - late; }
+  /** Their hands are on their way to it, or up with it. */
+  get lifts(): boolean { return this.gone < LIFT[2] + (this.part.run ? this.part.late : 0) && this.loose >= 1; }
+  /** How much of it is theirs already: 0 while it lies, 1 in their hands. */
+  get lifted(): number { return step(LIFT[0], LIFT[1] + (this.part.run ? 0.2 + this.part.late : 0.06), this.gone); }
   /** Something small just picked up. */
   private pick = { x: 0, y: 0, z: 0, t: 9 };
   private had?: { food: number; powder: number; hp: number };
@@ -233,7 +243,7 @@ export class Labour {
     this.now = undefined;
     this.aim[0].k = this.aim[1].k = 0;
     this.lamp = 'hand';
-    this.off = this.loose = this.pick.t = 9;
+    this.off = this.loose = this.pick.t = this.part.t = 9;
     this.fetch = this.bent = this.cord = 0;
     this.had = undefined;
   }
@@ -257,6 +267,7 @@ export class Labour {
     this.beat += dt / HEAVE;
     if (now?.is === 'pull') { const lag = -now.next - this.beat; this.beat += (lag - Math.round(lag)) * ease(this.on < 0.1 ? 60 : 5, dt); }
     this.pick.t += dt;
+    this.part.t += dt;
     const { food, powder, hp } = p;
     const { had } = this;
     if (had && p.role !== 'killer' && p.status === 'up' && (food > had.food || powder > had.powder || hp === had.hp + 1)) {
@@ -466,8 +477,18 @@ export class Labour {
   after(m: Pose, p: Player, root: THREE.Object3D, busy: string): void {
     const { want: w } = m;
     if (!this.now) this.cord = 0;
-    const { pick, fetch } = this;
-    if (pick.t < PICK && (busy === '' || busy.startsWith('lamp') || busy === 'scared')) {
+    const { pick, fetch, part } = this;
+    if (this.lifts && fetch < 0.05 && (busy === 'carry' || busy === 'gun-ready' || busy === 'gun-run')) {
+      const [x, y, z] = this.local(m, p, root, part.at);
+      // Not what lies behind them: they would reach through themselves.
+      const k = (part.run ? step(0, 0.08, part.t) : step(part.late * 0.5, LIFT[0] + part.late, part.t)) * (1 - step(LIFT[1], LIFT[2], this.gone)) * step(-0.25, 0.1, z);
+      const [tx, ty, tz] = [clamp(x, -0.3, 0.3), max(0.12, y), clamp(z, 0.28, 1.1)];
+      // Into it with the hips where it is far.
+      const far = step(0.45, 0.85, tz);
+      this.bow(m, tx, ty, tz, part.wide, k * (1 - 0.35 * min(1, p.speed / 5)), 1 - 2.6 * far, 0.95);
+      for (const s of [0, 1]) this.grip(s, tx + (s ? -1 : 1) * part.wide, ty, tz, k);
+      this.hold(m);
+    } else if (pick.t < PICK && (busy === '' || busy.startsWith('lamp') || busy === 'scared')) {
       const k = step(0, 0.13, pick.t) * (1 - step(0.18, PICK, pick.t));
       const [x, y, z] = this.local(m, p, root, pick);
       const [tx, tz] = [clamp(x, -0.1, 0.4), clamp(z, 0.2, 0.5)];

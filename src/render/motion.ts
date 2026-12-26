@@ -2849,7 +2849,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       if (this.holds.reach) this.handTo(1, this.holds.right.x, this.holds.right.y, this.holds.right.z);
       // Down to it with the knees, then up with it.
       this.labour.jerk(this);
-      const stoop = this.labour.loose < 1 ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
+      const stoop = this.labour.loose < 1 || this.labour.lifts ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
       if (stoop > 0) {
         w[C.hy] -= 0.17 * stoop;
         w[C.hz] -= 0.07 * stoop;

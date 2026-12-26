@@ -27,7 +27,7 @@ import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
 import { toySide } from './toyhand';
-import { AWAY, Cord, faceAt, seatAt } from './toil';
+import { AWAY, Cord, LIFT, faceAt, seatAt, type Desk } from './toil';
 import { makeBadge } from './badge';
 import type { Thing } from '../wardrobe';
 
@@ -471,6 +471,9 @@ export class Person {
       }
     }
     const { labour } = this.motion;
+    // With a slow line a guest knows that they carry before the part is seen to go: empty arms do not rise.
+    this.bare = p.carry < 0 ? 0 : this.bare + dt;
+    if (!this.first && mood.world && p.carry >= 0 && !this.grab.thing && this.bare < 0.5) p = { ...p, carry: -1 };
     if (this.first || !mood.world) labour.forget(); else labour.see(mood.world, p, dt);
     p = this.toWork(this.giveWay(p, mood, dt), dt);
     // A bridge is drawn as one smooth line through the steps of the rules.
@@ -478,7 +481,21 @@ export class Person {
     this.lifted = this.started ? clamp(this.lifted + (p.grounded ? dt : -dt) * 8, 0, 1) : 1;
     if (this.lift && this.lifted && !(p.limp > 0)) p = { ...p, y: p.y + this.lift * this.lifted };
     p = this.toStone(p, dt);
+    this.runs = p.speed > 1;
+    WAY.copy(this.root.position);
     this.place(p, dt);
+    if (labour.lifts && labour.part.run) {
+      // Snatched up on the run: it comes along as soon as a hand has it, or they would be long gone.
+      WAY.subVectors(this.root.position, WAY).multiplyScalar(labour.part.got < 0 ? 0 : step(0, 0.08, labour.part.t - labour.part.got));
+      labour.part.at.add(WAY);
+      this.grab.at.add(WAY);
+    } else if (labour.lifts && this.runs) {
+      // One ahead comes along as soon as they reach it: they neither run over it nor leave it up in the air downhill.
+      const { at, t } = labour.part;
+      WAY.subVectors(this.root.position, WAY).multiplyScalar(Math.max(step(0, 0.02, t - LIFT[0]), 1 - step(0.5, 0.8, Math.hypot(at.x - this.root.position.x, at.z - this.root.position.z))));
+      at.add(WAY);
+      this.grab.at.add(WAY);
+    }
     if (!this.first && mood.world) labour.carry(p, this.root, this.arrived, dt, Motion.ground);
     this.motion.update(p, this.root, mood, dt, time, this.first);
     this.root.position.y += this.motion.leap * this.size;
@@ -533,7 +550,7 @@ export class Person {
         if (own) {
           this.overhead.x -= wide;
           const to = WAY.set(own[0], own[1] - grip.at[1] - grip.out[1] * this.girth.fist, own[2] - grip.at[2] - grip.out[2] * this.girth.fist).divideScalar(this.size).add(this.overhead);
-          const off = this.astray[1].add(LINE.copy(to).sub(this.palm(1, TO)).multiplyScalar(alone ? 0 : 0.25)).clampLength(0, 0.25);
+          const off = this.astray[1].add(LINE.copy(to).sub(this.palm(1, TO)).multiplyScalar(alone || labour.lifts ? 0 : 0.25)).clampLength(0, 0.25);
           if (off.x + off.y + off.z < 9) holds.right.copy(to).add(off);
           else off.set(0, 0, 0);
         } else this.overhead.lerp(WAY, 0.5);
@@ -565,6 +582,9 @@ export class Person {
   private giveWay(p: Player, mood: Mood, dt: number): Player {
     const { give } = this;
     const friend = p.hold > 0 && p.role !== 'killer' && !this.first ? mood.tend : undefined;
+    const { labour } = this.motion;
+    // Also to a part they pick up. On the run they hold back for it until a hand has it, and catch up after.
+    const work: { x: number; z: number; room: number; desk?: Desk } | undefined = labour.now?.room ? labour.now : labour.lifts && (p.speed < 1 || (labour.part.run && labour.part.got < 0)) ? { x: labour.part.at.x, z: labour.part.at.z, room: labour.part.run ? 0.6 : 0.9 } : undefined;
     let [x, z] = [0, 0];
     if (friend) {
       this.given = 0;
@@ -579,9 +599,9 @@ export class Person {
       const lack = clamp(BESIDE - near, 0, 0.35);
       const at = { x: p.x + dx * lack, y: p.y, z: p.z + dz * lack };
       if (!this.menaced(p, mood, dt) && lack && !pushOut(at, 0.28, 1.2) && Math.abs(floorHeight(at.x, at.z, p.y, 0.3) - p.y) < 0.3) [x, z] = [at.x - p.x, at.z - p.z];
-    } else if (this.motion.labour.now?.room && !this.killer && !this.first) {
+    } else if (work && !this.killer && !this.first) {
       // The rules let you work from two metres off, arms do not. So they are drawn where their hands reach it, if the way there is free.
-      const job = this.motion.labour.now;
+      const job = work;
       this.tended = undefined;
       this.stays = true;
       const [dx, dz] = [job.x - p.x, job.z - p.z];
@@ -619,7 +639,7 @@ export class Person {
     const far = Math.hypot(dx, dz);
     this.arrived = true;
     if (!far && !give.x && !give.z) return p;
-    const k = this.first || !this.started || far < 0.002 ? 1 : Math.min(1, ((p.limp > 0 || this.menace > 0 ? 3 : this.motion.labour.now?.room ? Math.min(2.2, 0.3 + 5 * far) : Math.min(p.speed > 1 ? 2 : 1, 0.15 + 4 * far)) * dt) / far);
+    const k = this.first || !this.started || far < 0.002 ? 1 : Math.min(1, ((p.limp > 0 || this.menace > 0 ? 3 : work ? Math.min(labour.now ? 2.2 : 3 + (p.speed > 1 ? p.speed + 4 : 0), 0.3 + (labour.now ? 5 : 9) * far) : Math.min(p.speed > 1 ? 2 : 1, 0.15 + 4 * far)) * dt) / far);
     this.arrived = far * (1 - k) < 0.12;
     give.x += dx * k;
     give.z += dz * k;
@@ -628,6 +648,8 @@ export class Person {
     const y = this.stays && p.grounded ? p.y + clamp(Motion.ground(p.x + give.x, p.z + give.z, p.y) - Motion.ground(p.x, p.z, p.y), -0.9, 0.9) : p.y;
     return { ...p, x: p.x + give.x, y, z: p.z + give.z, vx: p.vx + (dx * k) / dt, vz: p.vz + (dz * k) / dt };
   }
+  /** Seconds since the rules gave them something to carry. */
+  private bare = 9;
   /** Drawn beside where the rules have them, since they worked there. */
   private stays = false;
   /** They stand where they work. */
@@ -674,14 +696,20 @@ export class Person {
   }
   /** Turned to what their hands are on. */
   private toWork(p: Player, dt: number): Player {
-    const { now } = this.motion.labour;
-    const at = now?.desk ? faceAt(now.desk, p, this.f.shoulder[0] * this.size) : now;
-    const to = at && !this.first ? angleBetween(p.yaw, Math.atan2(at.x - p.x, at.z - p.z)) : 0;
+    const { labour } = this.motion;
+    const { part } = labour;
+    // On the run they turn back as soon as they have it, and never to what they run into.
+    const lifts = labour.lifts && (p.speed < 1 || (part.run && labour.lifted <= 0.5));
+    const now = labour.now ?? (lifts ? part.at : undefined);
+    const at = labour.now?.desk ? faceAt(labour.now.desk, p, this.f.shoulder[0] * this.size) : now;
+    let to = at && !this.first ? angleBetween(p.yaw, Math.atan2(at.x - p.x, at.z - p.z)) : 0;
+    if (lifts && p.speed > 1) to = clamp(to, -2.6, 2.6);
     // Once done they stay as they stood, until they go.
-    if (now || this.first || p.speed > 0.4 || p.limp > 0) this.turned += angleBetween(this.turned, to) * (this.first ? 1 : ease(now ? 9 : 12, dt));
+    if (now || this.first || p.speed > 0.4 || p.limp > 0) this.turned += angleBetween(this.turned, to) * (this.first ? 1 : ease(labour.now ? 9 : lifts ? (p.speed > 1 ? 28 : 20) : 12, dt));
     return Math.abs(this.turned) < 1e-3 ? p : { ...p, yaw: p.yaw + this.turned };
   }
   private turned = 0;
+  private runs = false;
   private mending = false;
   /** Every number of the pose is one. A single one that is not would stay for good, and nobody would see this body again. */
   private whole(): boolean {
@@ -774,18 +802,52 @@ export class Person {
   private grip?: Grip & { right?: [number, number, number] };
   private spread = 0;
 
+  /** On its way from where it lay into the hands: round the body, never through it. */
+  private bring(thing: THREE.Object3D, got: number, kind: ItemKind): void {
+    const { at } = this.grab, { x, z } = this.root.position, to = thing.position;
+    const [a, b] = [Math.atan2(at.x - x, at.z - z), Math.atan2(to.x - x, to.z - z)];
+    const [far, near] = [Math.hypot(at.x - x, at.z - z), Math.hypot(to.x - x, to.z - z)];
+    const [turn, long] = [a + angleBetween(a, b) * got, far + (near - far) * got];
+    to.set(x + Math.sin(turn) * long, at.y + (to.y - at.y) * got, z + Math.cos(turn) * long);
+    // On the run hands and eyes follow it round.
+    const { part } = this.motion.labour;
+    if (!part.run) return;
+    this.between(thing, kind);
+    // It goes when the first hand has it, or is as near as it gets on the run, or when a slow line showed it too late.
+    const off = Math.min(...[0, 1].map((s) => { const palm = this.palm(s, WAY).applyMatrix4(this.root.matrixWorld); return Math.hypot(palm.x - part.at.x, palm.z - part.at.z); })) - part.wide * this.size - (this.girth?.fist ?? 0.05);
+    if (part.got < 0 && part.t > 0 && (off < 0.05 || part.late > 0 || (part.t > 0.08 && off > part.off))) part.got = part.t;
+    part.off = off;
+  }
+  /** The point between the two places where the hands take it. */
+  private between(thing: THREE.Object3D, kind: ItemKind): void {
+    const { at } = this.motion.labour.part, { middle } = sizeOf(thing);
+    at.copy(middle).applyQuaternion(thing.quaternion).add(thing.position);
+    at.y = thing.position.y + (GRIPS[kind]?.at[1] ?? middle.y * 0.7);
+  }
   /** Puts what this person carries into their hands, or low in their own view. */
   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
+    // The body may still stand turned to where the part lay.
+    if (!this.first) yaw += this.turned;
     // The totem turns in the arms by itself (stare.ts).
     const turned: number = thing.userData.turned ?? 0;
     inFront(thing, this.first, NEAR_LIGHT);
     const { middle, long, wide } = sizeOf(thing);
     this.motion.gun = kind === 'musket';
     if (!this.first && this.grab.thing !== thing) {
-      const near = thing.position.distanceTo(this.root.position) < 3;
+      const near = thing.position.distanceTo(this.root.position) < 4.5; // With a slow line they are well past it.
       Object.assign(this.grab, { thing, age: near ? 0 : 9, scale: 1 });
       this.grab.at.copy(thing.position);
       this.grab.turn.copy(thing.quaternion);
+      const { part } = this.motion.labour;
+      this.between(thing, kind);
+      part.wide = clamp(wide / 2, 0.12, 0.3) / this.size;
+      part.t = near ? 0 : 9;
+      // What lies behind them or far off takes a little longer: they turn and step to it first.
+      const [px, pz] = [part.at.x - this.root.position.x, part.at.z - this.root.position.z];
+      part.got = -1;
+      part.off = 9;
+      part.run = this.runs && Math.abs(angleBetween(yaw, Math.atan2(px, pz))) > 0.7;
+      part.late = this.runs ? (part.run ? 0.2 * step(2.2, 3.4, Math.hypot(px, pz)) : 0) : 0.16 * step(0.5, 2.4, Math.abs(angleBetween(yaw, Math.atan2(px, pz)))) + 0.12 * step(1, 2, Math.hypot(px, pz));
     }
     const grip = GRIPS[kind];
     if (this.grip !== grip) { this.grip = grip; this.spread = this.motion.holds.turn = 0; this.motion.holds.reach = false; this.astray[1].set(0, 0, 0); }
@@ -814,9 +876,9 @@ export class Person {
       }
     } else if (this.motion.gun) {
       this.gun.place(thing, this.root, this.hands, this.motion.busy, this.grab.age === 0 || this.grab.age > 9);
-      const got = step(0.1, 0.3, this.grab.age);
+      const got = this.motion.labour.lifts ? this.motion.labour.lifted : step(0.1, 0.3, this.grab.age);
       if (got < 1) {
-        thing.position.lerp(this.grab.at, 1 - got);
+        this.bring(thing, got, kind);
         thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
       }
       return;
@@ -835,10 +897,12 @@ export class Person {
       thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
       if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
     }
+    // Not into the ground while they are still bent over it.
+    if (!this.first && this.motion.labour.lifts) thing.position.y = Math.max(thing.position.y, Math.min(this.grab.at.y, this.root.position.y));
     // It lies where it lay until the hands are there.
-    const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : step(0.15, 0.32, this.grab.age);
+    const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : this.motion.labour.lifts ? this.motion.labour.lifted : step(0.15, 0.32, this.grab.age);
     if (got < 1) {
-      thing.position.lerp(this.grab.at, 1 - got);
+      this.bring(thing, got, kind);
       thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
     }
   }
