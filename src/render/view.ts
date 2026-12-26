@@ -1205,8 +1205,8 @@ export class View {
 
   private placeLights(world: World, me: number, time: number, dt: number): void {
     const { finale } = this;
-    const centre = this.still?.air ? { x: this.still.to[0], z: this.still.to[2] } : finale.on ? finale.focus : world.players[me] ?? CAMP;
-    const y = Math.max(finale.on ? 0 : -99, landHeight(centre.x, centre.z));
+    const centre = this.still?.air ? { x: this.still.to[0], z: this.still.to[2] } : finale.on ? finale.lightCentre : world.players[me] ?? CAMP;
+    const y = finale.on && !this.still?.air && finale.lightHeight !== undefined ? finale.lightHeight : Math.max(finale.on ? 0 : -99, landHeight(centre.x, centre.z));
     // Move in whole steps so shadow edges do not crawl.
     const x = Math.round(centre.x * 2) / 2;
     const z = Math.round(centre.z * 2) / 2;

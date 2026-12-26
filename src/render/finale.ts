@@ -6,7 +6,7 @@ import { pictureHeight } from '../glass';
  * out over the water and turns back. When nobody got away, everybody gathers round the killer instead.
  */
 import { rowedOff } from '../sim/twists';
-import { flew } from '../sim/balloon';
+import { basketAt, flew, placeIn } from '../sim/balloon';
 import * as THREE from 'three';
 import { calledOff, didWin, type Player, type World } from '../sim/game';
 import { BOAT, CAMP, DECOR, SOLIDS, PIER, PIER_SIZE, alongPier, floorAt, gapTo, landHeight, pierPoint, solidsAt, walled } from '../sim/island';
@@ -119,11 +119,16 @@ export class Finale {
   bright = 1;
   /** Where to look for lamps. */
   readonly focus = { x: 0, z: 0 };
+  /** Rank the lights around the passengers even when they are high above the island. */
+  get lightCentre() { return this.basket ?? this.focus; }
+  get lightHeight() { return this.basket?.y; }
   /** What moves with the boat. */
   readonly deck = new THREE.Group();
   boats = false;
   /** You are not aboard. */
   private stays = false;
+  /** When the last survivor left by air, their picture belongs up there with them. */
+  private basket?: { x: number; y: number; z: number; yaw: number };
   /** Seconds since the boat let go. */
   private away = 0;
   /** Seconds since its ropes tore: below 0 while they hold. */
@@ -266,6 +271,11 @@ export class Finale {
     // Whoever left by air is up there already, and stays there.
     const rest = this.cast.filter((a, i) => !riders.includes(a) && !flew(players[i]));
     this.boats = riders.length > 0 || (world.engine >= 1 && rest.some((a) => a.p.role !== 'killer' && a.p.status === 'up'));
+    this.basket = !this.boats && flew(players[me]) && world.out?.left
+      ? { ...basketAt(world.out, world.time), yaw: world.out.yaw } : undefined;
+    if (this.basket && world.out) for (const { p } of this.cast) {
+      if (flew(p)) Object.assign(p, placeIn(world.out, p.seat, world.time), { aim: this.basket.yaw, yaw: this.basket.yaw });
+    }
     this.stays = players[me]?.status !== 'escaped' || flew(players[me]);
     if (this.boats) this.sail(riders, rest, me);
     else this.gather(rest, me, world.props);
@@ -524,6 +534,12 @@ export class Finale {
     a.since += dt;
     const { t } = this;
     if (p.emote && (t > a.until || a.how === 'run' || a.how === 'leap')) p.emote = 0;
+    if (this.basket && flew(p)) {
+      a.mood.look = this.eye;
+      a.mood.face = t < 1.4 ? 'relief' : 'smile';
+      if (a.until === 0 && t > 1.2 + p.seat * 0.3) this.does(a, Emote.wave);
+      return;
+    }
     if (a.how === 'ride' && a.owes && t > PULL) Object.assign(a, { how: 'pulled', since: 0, leap: { ...a.leap, x: p.x, y: p.y, z: p.z } });
     if (a.how === 'pulled') return this.pulled(a);
     if (a.how === 'ride') {
@@ -541,6 +557,8 @@ export class Finale {
       // It is over: that takes a moment to reach the face.
       const late = gone - PASSES - 0.25 * (p.id % 3);
       a.mood.face = left?.how === 'pulled' ? 'shock' : this.sold ? (late > 1.2 ? 'proud' : 'stern') : gone < PASSES ? 'afraid' : !a.won ? 'sad' : late < 1.5 ? (a === this.last && missing ? 'sad' : 'relief') : missing ? (a === this.last && back ? 'sad' : 'cosy') : a.mood.act ? undefined : 'smile';
+      // One goodbye from the stern, even on a boat that came away half empty.
+      if (a === this.last && missing && !this.pulls && !a.until && late > 0.65) this.does(a, Emote.wave);
       if (a.won && !missing && turn < -0.5 && !p.emote && late > 1) this.does(a, Emote.wave);
       return;
     }
@@ -751,10 +769,14 @@ export class Finale {
   /** The lamp on the mast burns once the motor does. Round the killer: moonlight from behind, and a little from below. */
   lamps(world: World, time: number): { x: number; y: number; z: number; power: number; color?: THREE.Color }[] {
     if (this.on && !this.boats) {
-      const [s, c] = [sin(this.side), cos(this.side)];
-      const y = this.cast.find((a) => a.p.role === 'killer')?.p.y ?? 0;
-      const at = (right: number, up: number, near: number) => ({ x: this.focus.x + c * right + s * near, y: y + up, z: this.focus.z - s * right + c * near });
-      return [{ ...at(1.3, 2.9, -1.7), power: 22, color: COLD }, { ...at(-1.2, 1.2, 2.3), power: 13, color: LAMP }];
+      // Move the existing pair of lights with the basket when the shot leaves the pier.
+      const { x, z } = this.basket ?? this.focus;
+      const yaw = this.basket?.yaw ?? this.side;
+      const [s, c] = [sin(yaw), cos(yaw)];
+      const y = this.basket?.y ?? this.cast.find((a) => a.p.role === 'killer')?.p.y ?? 0;
+      const at = (right: number, up: number, near: number) => ({ x: x + c * right + s * near, y: y + up, z: z - s * right + c * near });
+      const warm = this.basket ? at(-0.65, 2.1, 1.85) : at(-1.2, 1.2, 2.3);
+      return [{ ...at(1.3, 2.9, -1.7), power: 22, color: COLD }, { ...warm, power: 13, color: LAMP }];
     }
     if (world.engine < 1 && !this.on) return [];
     const { x, y, z } = this.deck.localToWorld(new THREE.Vector3(0, 1.55, 2.25));
@@ -785,7 +807,7 @@ export class Finale {
       const wide = (a.p.role === 'killer' ? 1.0 : 0.6) / max(off, 1);
       return [side - wide, side + wide];
     };
-    const near = this.cast.filter((a) => !this.boats || a.seat).map(reach);
+    const near = this.cast.filter((a) => !flew(a.p) && (!this.boats || a.seat)).map(reach);
     if (!near.length) return most;
     const open = (low: number, top: number) => min(most, (innerWidth * 0.485) / Math.tan(min(1.2, (top - low) / 2)));
     let [low, top] = [min(...near.map((r) => r[0])), max(...near.map((r) => r[1]))];
@@ -808,6 +830,23 @@ export class Finale {
     const [at, to] = [new THREE.Vector3(), new THREE.Vector3()];
     const drift = CALM ? 0 : 1;
     const tall = innerWidth < pictureHeight();
+    if (this.basket) {
+      const { x, y, z, yaw } = this.basket;
+      const back = CALM ? 1 : smooth((t - 0.4) / 4.5);
+      const turn = yaw + 0.18 * drift * (1 - 2 * back);
+      const d = (tall ? 6 : 4) + 2.4 * back;
+      camera.position.set(x + sin(turn) * d, y + 1.6 + back, z + cos(turn) * d);
+      camera.lookAt(x, y + 1.45 + 0.38 * back, z);
+      camera.fov = tall ? 55 : 44;
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      this.lens.copy(camera.position);
+      this.eye.x = camera.position.x;
+      this.eye.y = camera.position.y;
+      this.eye.z = camera.position.z;
+      return;
+    }
     const { from } = this;
     // How wide what matters is, seen from there, and where the middle of it stands in the window.
     let span: number;
