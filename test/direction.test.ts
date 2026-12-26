@@ -67,3 +67,16 @@ it('keeps one bearing until a better part is close, and never tracks a carrier',
   world.killerLook = 'junkman';
   expect(firstPart(world, p)).toBeUndefined();
 });
+
+it('waits for the boat sign to clear before teaching the first meal', async () => {
+  const { labels, hud } = walk();
+  const { knows } = await import('../src/known');
+  for (let i = 0; i < 30; i++) expect(labels()).toContain('Boat part');
+  expect(knows('totem-hunger')).toBe(false);
+  hud.see = undefined;
+  for (let i = 0; i < 3; i++) labels();
+  expect(knows('totem-hunger')).toBe(false);
+  for (let i = 0; i < 8 && !knows('totem-hunger'); i++) labels();
+  expect(hud.spoken?.about).toBe('totem');
+  expect(knows('totem-hunger')).toBe(true);
+});

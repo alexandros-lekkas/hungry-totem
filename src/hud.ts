@@ -164,6 +164,7 @@ export class Hud {
   private waited = 0;
   private jokeFrom = 0;
   private guiding = false;
+  private guideUntil = 0;
   private sought?: Item;
   private parts = new Fallen();
   private taken = new Taken();
@@ -278,6 +279,7 @@ export class Hud {
     this.omen = '';
     this.hurt = this.near = this.struck = this.winded = this.walked = this.slowUntil = 0;
     this.lastHp = [];
+    this.guideUntil = 0;
     this.guiding = !plain && me.role === 'survivor' && toLearn() > 0;
     this.sought = undefined;
     this.parts.begin();
@@ -447,11 +449,15 @@ export class Hud {
       hide($('tip'), true);
       this.told = undefined;
     }
+    let quiet = false;
     // One breath between two lines. Whoever lies there or is hunted has other worries: it waits.
     if (time > this.tipUntil + 0.5 && p.status === 'up' && !chased && !busy && !opening && this.newsUntil <= time) {
       this.spoken = this.lines.next(time, world.phase !== 'play' || world.sailing > 0 || world.bloodMoon);
       if (this.spoken) this.say(this.spoken, time, true);
-      else if (p.hiding < 0 && this.lines.idle) this.explain(world, p, time);
+      else if (p.hiding < 0 && this.lines.idle) {
+        this.explain(world, p, time);
+        quiet = time > this.tipUntil;
+      }
     }
     for (const i of world.items) {
       if (!isPart(i)) continue;
@@ -504,6 +510,12 @@ export class Hud {
     this.placeMarks(world, p, time);
 
     const big = wide || this.open;
+    // Leave the first boat directions a few seconds to themselves, including the frame they appear.
+    if (quiet && !big && time > this.guideUntil && world.phase === 'play' && !world.lesson && !hud.dataset.night
+      && !world.duel && !world.bloodMoon && !world.sailing && !knows('totem-hunger') && time - this.playFrom > (p.food ? 8 : 26)) {
+      this.say((this.spoken = { type: 'tip', to: p.id, text: "Feed me a coconut. I lie less when I'm full.", about: 'totem' }), time);
+      did('totem-hunger', true);
+    }
     hide($('atlas'), !big);
     hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
@@ -767,8 +779,9 @@ export class Hud {
 
   /** What nobody could guess, said once, when it first matters. Only what everybody can see. */
   private explain(world: World, p: Player, time: number): void {
-    if (p.role === 'killer' || world.phase !== 'play' || world.lesson || $('hud').dataset.night) return;
+    if (world.phase !== 'play' || world.lesson || $('hud').dataset.night) return;
     const tell = (text: string, about: Tip['about']) => this.say((this.spoken = { type: 'tip', to: p.id, text, about }), time);
+    if (p.role === 'killer') return;
     // Whoever has it now, and no longer once it lies somewhere or a friend has it back.
     const part = this.robbed && world.items[this.robbed.item];
     if (part && part.holder === this.robbed!.by && part.holder !== p.id && p.role === 'survivor' && !world.players[part.holder].caught && !knows('theft')) {
@@ -1121,6 +1134,7 @@ export class Hud {
       const text = m.id.startsWith('seek') ? 'Boat part'
         : this.guiding && m.kind === 'boat' && world.sailing <= 0 ? fixed ? 'Start' : held && isPart(held) ? 'Fit part' : 'To boat'
         : !m.round && (m.kind === 'boat' || m.kind === 'down' || (m.kind === 'gone' && time - this.spat!.since < 5)) ? `${Math.round(dist(m, p))} m` : '';
+      if (text === 'Boat part' || text === 'Fit part' || text === 'To boat') this.guideUntil = time + 3;
       if (el.lastElementChild!.textContent !== text) el.lastElementChild!.textContent = text;
     }
   }

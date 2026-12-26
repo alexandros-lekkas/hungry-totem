@@ -493,7 +493,7 @@ export class View {
     });
     this.glows = world.items.map((i) => {
       const halo = new THREE.Sprite(uncut(new THREE.SpriteMaterial({ map: GLOW_MAP, color: i.kind === 'totem' ? '#a89c88' : '#ffc466', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 0.9));
-      halo.scale.setScalar(1.9);
+      halo.scale.setScalar(i.kind === 'totem' ? 2.4 : 1.9);
       // After the sea, which would paint over it.
       halo.renderOrder = 4;
       halo.visible = false;
@@ -1092,9 +1092,12 @@ export class View {
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
         glow.visible = special && obj.visible && !goes;
         if (glow.visible && isPart(item)) glow.material.color.copy(GLOWING[item.kind as PartKind]);
-        (glow.material as THREE.SpriteMaterial).opacity = (0.3 + Math.sin(time * 2.4) * 0.1) * (item.kind === 'totem' ? Math.min(1, Math.max(0, glow.position.distanceTo(this.camera.position) / 8 - 0.6)) : 1);
         glow.position.copy(obj.position);
         glow.position.y += 0.55;
+        // Pulse slowly in the distance. Up close leave the face clear.
+        glow.material.opacity = item.kind === 'totem'
+          ? (0.58 + 0.23 * Math.sin(time * 2.4)) * THREE.MathUtils.clamp(glow.position.distanceTo(this.camera.position) / 8 - 0.6, 0, 1)
+          : 0.3 + Math.sin(time * 2.4) * 0.1;
       }
     });
     wear(world, this.people, this.items, this.effects.dots, this.camera, dt, time);

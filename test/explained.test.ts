@@ -109,6 +109,9 @@ describe('the dead', () => {
   });
 });
 
+// Both longer scenes also reach the first quiet reminder from the totem.
+const MEAL = 'Feed me a coconut. I lie less when I&#39;m full.';
+
 describe('a part is stolen', () => {
   const robbed = async (who = 1, thief = 2) => {
     const s = await screen(who);
@@ -126,7 +129,7 @@ describe('a part is stolen', () => {
     s.run(20);
     s.part.holder = 2;
     s.run(5);
-    expect(s.said).toHaveLength(1);
+    expect(s.said).toEqual([`A friend did that. Hit whoever has the ${s.part.kind}.`, MEAL]);
   });
   it('says nothing to the thief, to the killer, or once a friend has it back', async () => {
     expect((await robbed(2, 2)).run(5)).toEqual([]);
@@ -175,7 +178,7 @@ describe('green hands', () => {
     s.world.players[2].mark = 2;
     expect(s.run(3)).toEqual([GREEN]);
     s.run(20);
-    expect(s.said).toEqual([GREEN]);
+    expect(s.said).toEqual([GREEN, MEAL]);
   });
   it('are the same for whoever is loyal and whoever is not', async () => {
     for (const role of ['survivor', 'traitor'] as const) {

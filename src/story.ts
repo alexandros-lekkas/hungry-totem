@@ -24,7 +24,7 @@ import { inCage } from './sim/vaulthouse';
 export type Mood = 0 | 1 | 2 | 3;
 
 /** What a hint is about, so the screen can draw it next to the words. */
-export type Sign = 'fuel can' | 'battery' | 'propeller' | 'hunter' | 'eye' | 'snake' | 'yell' | 'deal';
+export type Sign = 'fuel can' | 'battery' | 'propeller' | 'hunter' | 'eye' | 'snake' | 'yell' | 'deal' | 'totem';
 
 export const moodOf = (belly: number): Mood => (belly >= 62 ? 0 : belly >= 36 ? 1 : belly >= 18 ? 2 : 3);
 
@@ -1268,7 +1268,7 @@ export class Story {
       : p.hp > this.before[p.id].hp && FED_HURT.some((l) => !this.used.has(l)) ? FED_HURT
       : n >= 3 && this.rng() < 0.6 ? (this.rng() < 0.5 && this.tales.every((t, i) => i === p.id || !t.fed) ? FED_ALONE : FED_OFTEN)
         : was < 3 && this.rng() < 0.4 ? special : FED[was];
-    this.say(p.id, p.role === 'killer' || pool.some((l) => !this.used.has(l)) ? pool : FED[was], 8, { n }, 0.4);
+    this.say(p.id, p.role === 'killer' || pool.some((l) => !this.used.has(l)) ? pool : FED[was], 8, { n }, 0.4, 7, { about: 'totem' });
     // Full again: what it says next is worth more.
     if (this.mood === 0 && was > 0) this.hintAt = Math.min(this.hintAt, this.game.world.time + 6);
   }
@@ -1280,7 +1280,7 @@ export class Story {
       const key = `call${p.id}`;
       if (this.seen.has(key)) continue;
       this.seen.add(key);
-      this.say(p.id, p.food > 0 ? CALL_FOOD : CALL, 3);
+      this.say(p.id, p.food > 0 ? CALL_FOOD : CALL, 3, {}, 0, 7, { about: 'totem' });
     }
   }
 
@@ -1293,7 +1293,7 @@ export class Story {
       const part = this.game.world.items[item];
       const there = part.holder === ON_GROUND && nearestPlace(part).name === place.name;
       // Somebody may have carried it off since, or brought it here.
-      if (lie !== there) this.say(holder.id, lie ? BROKE_WORD : KEPT_WORD, 5, { place: place.name, part: this.game.world.items[item].kind }, lie ? 3 : 0.5);
+      if (lie !== there) this.say(holder.id, lie ? BROKE_WORD : KEPT_WORD, 5, { place: place.name, part: this.game.world.items[item].kind }, lie ? 3 : 0.5, 7, { about: 'totem' });
     }
     if (this.seen.has(place.name)) return;
     this.seen.add(place.name);
