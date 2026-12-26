@@ -874,7 +874,7 @@ function unlike(list: Member[], me: number, waited = false): void {
 
 /** Whom the others wait for: the host is the first in the list. */
 function waitFor(list: Member[]): string {
-  return `Waiting for ${callOf(list[0])}`;
+  return `You’re in when ${callOf(list[0])} starts`;
 }
 
 function member(): Member {

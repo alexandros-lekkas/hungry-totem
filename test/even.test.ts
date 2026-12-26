@@ -184,3 +184,18 @@ it('a new host reads what the last one kept like a stranger\'s word', () => {
   for (const bad of [undefined, null, 'told', 3, { length: 2 }]) expect(cleanWrongs(bad)).toEqual([]);
   expect(cleanWrongs(Array.from({ length: 5000 }, () => good)).length).toBeLessThan(20);
 });
+
+describe('the film behind the reveal', () => {
+  const track = { killer: 0, people: people(5).map((s, i) => ({ ...s, role: i === 1 ? 'traitor' : 'survivor', since: 0 })), time: (k: number) => k } as unknown as Parameters<typeof revealOf>[0];
+  const clip = (kind: 'down' | 'theft' | 'dodge' | 'left', at: number, ...who: number[]) => ({ kind, at, from: at - 2, to: at + 2, who, score: 5 });
+  const told: Act = { what: 'told', by: 1, to: 2, at: 20 };
+  it('shows the killer catching the friend, even if they fell earlier on their own', () => {
+    expect(revealOf(track, [clip('down', 21, 2), clip('down', 30, 2, 0)], [told])?.film.at).toBe(30);
+  });
+  it('shows a narrow escape ahead of unrelated theft, only after the tip', () => {
+    expect(revealOf(track, [clip('dodge', 10, 2, 0), clip('theft', 15, 1), clip('dodge', 25, 2, 0)], [told])?.film.at).toBe(25);
+  });
+  it('shows the person left on the pier when the boat goes', () => {
+    expect(revealOf(track, [clip('down', 12, 1, 0), clip('left', 30, 2, 3)], [{ ...told, what: 'left', at: 30 }])?.film.kind).toBe('left');
+  });
+});

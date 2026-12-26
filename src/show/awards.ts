@@ -359,8 +359,11 @@ export function revealOf(t: Track, all: Moment[], acts: readonly Act[]): Show['r
   const there = (i: number, at: number) => at >= t.time(t.people[i].since);
   const act = saleOf(acts.filter((a) => there(by, a.at) && there(a.to, a.at)), by) ?? TELLING.map((what) => acts.find((a) => a.what === what && a.by === by && there(by, a.at))).find(Boolean);
   const to = act && act.to !== by && there(act.to, act.at) ? act.to : -1;
-  // What came of it: the one who was sold is found. Or the deed itself.
-  const m = all.find((o) => to >= 0 && o.kind === 'down' && o.who[0] === to && o.at > act!.at && o.at < act!.at + 90)
+  // A fall on its own says nothing about the tip. Show the encounter, even if the friend got away.
+  const encounter = (o: Moment) => o.who[0] === to && o.who[1] === t.killer && o.at > act!.at && o.at < act!.at + 90;
+  const deed = to < 0 ? undefined : act?.what === 'left' ? all.find((o) => o.kind === 'left' && o.who[0] === to)
+    : all.find((o) => o.kind === 'down' && encounter(o)) ?? all.find((o) => encounter(o) && ['hit', 'dodge', 'escape', 'hook'].includes(o.kind));
+  const m = deed
     ?? all.find((o) => (o.kind === 'theft' || o.kind === 'unmasked') && o.who[0] === by)
     ?? all.filter((o) => o.who.includes(by) && o.kind !== 'away').sort((a, b) => b.score - a.score)[0]
     ?? all.at(-1);

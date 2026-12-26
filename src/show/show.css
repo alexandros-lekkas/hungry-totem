@@ -11,7 +11,8 @@
 #show .tab { height: 34px; margin: 0; padding: 0 16px 1px; font-size: 22px; }
 #show h3 { margin: 0; font: 400 clamp(38px, min(11vh, 6.6vw), 104px) / 0.98 var(--ui-hand); text-shadow: var(--ui-cutout); text-wrap: balance; }
 #show p { margin: 0.2em 0 0; font: 500 clamp(18px, 3.3vh, 30px) / 1.2 Cabin, system-ui, sans-serif; text-shadow: var(--ui-cutout); }
-#show h3 .traitor { color: #c3a3e2; }
+#show h3 .traitor { color: #d7b6ff; }
+#show.both p { text-wrap: balance; overflow-wrap: anywhere; }
 #show.both .words { left: 5%; right: 5%; align-items: center; text-align: center; }
 #show .next { position: absolute; right: max(22px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); pointer-events: auto; }
 #show .next[aria-pressed=true] { filter: brightness(1.35); }

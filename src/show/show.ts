@@ -374,12 +374,13 @@ export class ShowTime {
     const tall = innerHeight > innerWidth;
     if (beat.kind === 'reveal') {
       const { by, to, what, why } = show.reveal!;
-      const [title, fact] = to >= 0 ? [` sold ${name(to)}`, why === 'even' ? 'For last time' : what === 'told' ? 'Told the killer where to look' : ''] : ['', { stole: 'Robbed the boat', stopped: 'Stopped the boat', taken: 'Thrown off the boat by the totem' }[what as string] ?? 'Took the deal'];
+      const fact = to < 0 ? { stole: 'Robbed the boat', stopped: 'Stopped the boat', taken: 'Thrown off the boat by the totem' }[what as string] ?? 'Took the deal'
+        : what === 'left' ? `Left ${name(to)} behind` : why === 'even' ? `Sold out ${name(to)} for revenge` : `Told the killer where ${name(to)} was`;
       const h = document.createElement('h3');
       const b = Object.assign(document.createElement('span'), { className: 'traitor', textContent: name(by) });
-      h.append(...(to >= 0 ? [b, title] : ['It was ', b]));
+      h.append(b, ' was the traitor');
       h.classList.toggle('long', (h.textContent?.length ?? 0) > 18);
-      this.words.replaceChildren(h, ...(fact ? [Object.assign(document.createElement('p'), { textContent: fact })] : []));
+      this.words.replaceChildren(h, Object.assign(document.createElement('p'), { textContent: fact }));
       this.sale = to >= 0 && what === 'told';
       const [x, feet, size] = tall ? [0.44, -0.62, this.sale ? 0.54 : 0.62] : this.sale ? [0.44, -1.4, 1.02] : [0.4, -1.5, 1.2];
       // Alone they leave room for what they did.

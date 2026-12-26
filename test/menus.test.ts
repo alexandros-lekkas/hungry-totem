@@ -303,10 +303,10 @@ it('guests read who starts, in the room and after the match', async () => {
   if (!now.rooms.length) await press('host'); await press('make');
   const room = now.rooms.at(-1);
   const said = (...names: string[]) => { room.on.members(names.map((name) => ({ name, look: 0 })), false); return [$('whom').textContent, $('hold2').textContent]; };
-  expect(said('Hanna', 'Max')).toEqual(['Waiting for Hanna', 'Waiting for Hanna']);
+  expect(said('Hanna', 'Max')).toEqual(['Waiting for Hanna', 'You’re in when Hanna starts']);
   // Somebody else runs the room now, and one without a name.
-  expect(said('Max')).toEqual(['Waiting for Max', 'Waiting for Max']);
-  expect(said('Tourist', 'Max')).toEqual(['Waiting for the host', 'Waiting for the host']);
+  expect(said('Max')).toEqual(['Waiting for Max', 'You’re in when Max starts']);
+  expect(said('Tourist', 'Max')).toEqual(['Waiting for the host', 'You’re in when the host starts']);
 });
 
 it('whoever is quicker than the camp behind the menu does not wait for sound', async () => {
