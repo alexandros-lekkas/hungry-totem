@@ -29,7 +29,7 @@ import { Sea, paintFoam, swell } from './sea';
 import { Creatures } from './creatures';
 import { garland, gives } from '../garland';
 import { Guises } from './guise';
-import { HIMSELF, SUNK } from '../sim/gimmick';
+import { HIMSELF, SUNK, posing } from '../sim/gimmick';
 import { Deal } from '../sim/weight';
 import { thriftyScene } from './still';
 import { speaking } from './motion';
@@ -56,6 +56,7 @@ import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { Dust } from './dust';
 import { Flight } from './flight';
+import { NookGlint } from './nook';
 import { nightScene, type Night } from './twists';
 import { SkyTable } from './skytable';
 import { FogHorn } from './foghorn';
@@ -234,6 +235,7 @@ export class View {
   /** Walls between you and the camera are not drawn. */
   private cutter: Cutter;
   private clues = new Clues();
+  private nook = new NookGlint();
   /** Somebody's first match here: marks on the ground lead to the parts. */
   trails = false;
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
@@ -632,11 +634,32 @@ export class View {
     return this.finale.on;
   }
 
+  /** The Junkman lies there: one thing more than there are in the match (sim/gimmick.ts), last in the list for as long as he does. */
+  private lure(world: World, n: number): void {
+    const item = world.items[n];
+    const old = this.items[n];
+    if (old && old.userData.lure !== item?.kind) {
+      old.removeFromParent();
+      this.glows[n].removeFromParent();
+      this.glows[n].material.dispose();
+      this.items.length = this.glows.length = n;
+    }
+    if (!item || this.items[n]) return;
+    const obj = makeItem(item.kind);
+    obj.userData.lure = item.kind;
+    obj.position.set(item.x, item.y, item.z);
+    // The same glow as over any part.
+    const glow = this.glows[world.items.findIndex(isPart)].clone();
+    glow.material = glow.material.clone();
+    this.match.add((this.items[n] = obj), (this.glows[n] = glow));
+  }
+
   render(eyes: World, me: number, pose: CameraPose, dt: number, time: number, real = eyes): void {
     dt = Math.max(dt, 0.0005);
     const { finale } = this;
     const world = finale.step(eyes, me, this.camera, this.people, this.match, dt);
     if (this.still?.out) finale.out = this.still.out;
+    this.lure(world, real.items.length);
     this.guises.update(world, real, me, this.people, this.match, this.camera, this.eye.inside, dt, time);
     const hunting = real.players[me]?.role === 'killer';
     const mine = world.players[me];
@@ -681,6 +704,7 @@ export class View {
     world.players.forEach((p, i) => {
       const person = this.people[i];
       if (!person) return;
+      if (real.players[i]?.role === 'killer') p = this.guises.folding(real.players[i]) ?? p;
       person.view = this.camera;
       person.watched = !this.still;
       person.dark = !gives(p, world.phase);
@@ -694,7 +718,7 @@ export class View {
         person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
         if (CANNONS.length) this.cannon?.hold(p, person.root, person.handAt, person.root.scale.x, time);
-        if (p.role === 'killer' && maw.gone) person.root.visible = false;
+        if (p.role === 'killer' && (maw.gone || posing(p))) person.root.visible = false;
       }
       if (p.role === 'killer') gulp.shine(person, !!this.meal, dt, time);
       this.late[i] = { dt: 0, n: 0, x: p.x, y: p.y, z: p.z };
@@ -815,8 +839,10 @@ export class View {
 
     this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
     this.clues.update(world, time, this.trails);
+    if (!this.nook.root.parent) this.above.add(this.nook.root);
+    this.nook.update(real, me, dt, time);
     // The killer finds people, not parts.
-    this.clues.root.visible = !this.still?.film && !hunting;
+    this.clues.root.visible = !this.still?.film && (!hunting || posing(real.players[me]));
     // No gull in front of the last picture, and no moths round the faces.
     this.creatures.root.visible = !finale.on || finale.t < 0.6;
     if (this.creatures.root.visible) this.creatures.update(world, me, this.camera, this.lanterns, dt, time);
@@ -920,7 +946,7 @@ export class View {
     renderer.toneMappingExposure = EXPOSURE * (this.still?.film ?? this.strain * this.finale.bright) * 1.3 ** settings.light;
     this.lurk();
     // Under water the Fisherman has two lights of his own: guise.ts.
-    const eyes = seen && hunter !== mine && hunter!.status === 'up' && hunter!.guise !== SUNK ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
+    const eyes = seen && hunter !== mine && hunter!.status === 'up' && hunter!.guise !== SUNK && !posing(hunter!) ? this.people[hunter!.id].root.getObjectByName('eyes') : undefined;
     // Where a wall is not drawn, it is your own head that must see him, not the camera behind the wall.
     if (eyes?.visible) this.stare.update(eyes, camera, renderer.domElement.height, mine && !this.still && this.eye.cuts.length ? HEAD.set(mine.x, mine.y + 1.4, mine.z) : camera.position, world.killerLook, hunter!.stun > WAKES ? 0 : 1, mine?.status === 'ghost', hunter!.speed, this.fog.density, this.red, dt, time);
     else this.stare.hide();

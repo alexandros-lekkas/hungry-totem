@@ -9,7 +9,7 @@ import { PLAIN } from './quality';
 /** Seconds of the way behind him that his eyes leave in the air when he runs. */
 const TRAIL = 0.16;
 /** A light of his own for each: a candle, a cold bulb, something drowned. */
-const TINTS: Record<string, string> = { hermit: '#ffd08a', clown: '#fff1ea', fisherman: '#d3e6ea' };
+const TINTS: Record<string, string> = { hermit: '#ffd08a', clown: '#fff1ea', fisherman: '#d3e6ea', junkman: '#6fe0a4' };
 const MOON_RED = new THREE.Color('#ea3420');
 const { hypot, min, max, exp, ceil } = Math;
 const smooth = (a: number, b: number, x: number) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -132,7 +132,7 @@ export class Gleam {
     this.shown += (want - this.shown) * (1 - exp(-(want > this.shown ? 9 : 22) * dt));
     // His own blink: view and faces.ts shut the eyes by their height.
     const lid = min(1, max(0, eyes.scale.y));
-    const power = this.shown * max(strength(d, fog), ghost ? 0.6 : 0) * (1 + red * 0.35) * lid;
+    const power = this.shown * max(strength(d, fog), ghost ? 0.6 : 0) * (1 + red * 0.35) * lid * (eyes.userData.shine ?? 1);
     // Far off the lights swing with his step, slowly: that walks.
     side.setFromMatrixColumn(eyes.matrixWorld, 0).normalize();
     this.step += min(run, 5) * dt * 1.9;
@@ -145,10 +145,12 @@ export class Gleam {
     while (past.length > 1 && time - past[past.length - 2].t > TRAIL) past.pop();
     // Sideways, wider with the distance, or two lights would run into one.
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / max(tall, 1) / camera.zoom;
-    const half = max((eyes.userData.apart ?? 0.056) * eyes.getWorldScale(way).x * (1 + d * 0.06), 2.3 * pixel * d);
+    // The Junkman has one eye: one light, and nothing for the other.
+    const one = eyes.userData.apart === 0;
+    const half = one ? 0 : max((eyes.userData.apart ?? 0.056) * eyes.getWorldScale(way).x * (1 + d * 0.06), 2.3 * pixel * d);
     const last = past[past.length - 1];
     for (const [i, e] of [-1, 1].entries()) {
-      at[i].set(a.x + side.x * half * e, a.y + side.y * half * e, a.z + side.z * half * e, power);
+      at[i].set(a.x + side.x * half * e, a.y + side.y * half * e, a.z + side.z * half * e, one && e > 0 ? 0 : power);
       tail[i].set(last.x + side.x * half * e, last.y + side.y * half * e, last.z + side.z * half * e, smooth(3.2, 5, run) * 0.45);
     }
     const { uniforms: u } = this.mat;

@@ -61,7 +61,7 @@ export function honestNight(world: Record<string, any>, players: number, items: 
   const steps = slides || bells;
   const plate = below(bells ? BELLS.length : PLACES_ON_MAP);
   const never: Check = (v) => v === undefined;
-  return list(has<Nest>({ x: place, y: place, z: place, item, kind: (k) => PART_KINDS.includes(k), went: maybe(num) }))(nests)
+  return list(has<Nest>({ x: place, y: place, z: place, item, kind: (k) => PART_KINDS.includes(k), went: maybe(num), bare: maybe((b) => b === true) }))(nests)
     && maybe(list(has<Vault>({
       item, open: flag, since: num, broken: flag, drums: heads ? four(below(4)) : bare ? none : three, turned: heads ? four(num) : bare ? none : three, answer: plates ? none : heads ? (v) => list(below(HEADS.length), 2, 2)(v) && v[0] !== v[1] : bells ? list(plate, NOTES, NOTES) : slides ? list(plate, 3, 3) : three, paint: bare ? none : three, wet: num, under: bare ? (v) => v === -1 : below(COVERS.length), swap: flag,
       down: plates ? list(below(3), PLATES.length, PLATES.length) : never,

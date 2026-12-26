@@ -61,6 +61,8 @@ const RESTS: Record<string, Moment> = {
   fisherman: [0.8, -1.06, 0.82, -0.1, 0.86, 0.42, 0.9, 0.2, -0.3],
   hermit: [0.84, -1.16, 0.92, -0.02, 0.8, 0.62, -0.85, 0.05, 0.5],
   clown: [0.88, -1.22, 1.0, 0.0, 0.76, 0.66, -0.8, 0.0, 0.6],
+  // No weapon but his own arm: here the palm, the way the claw points, and its back.
+  junkman: [0.56, -0.55, 0.98, -0.3, 0.52, 0.8, -0.62, 0.62, -0.48],
 };
 const SWINGS: Record<string, Moment[]> = {
   // A flat rake right across at the height of a belly, point first. The hand stays on its side.
@@ -103,6 +105,18 @@ const SWINGS: Record<string, Moment[]> = {
     [0.26, 0.21, -1.06, 0.94, -0.16, -0.24, 0.95, -0.2, -0.95, -0.25],
     [0.42, 0.42, -0.98, 0.94, -0.3, -0.1, 0.94, -0.5, -0.8, -0.2],
     [0.6, 0.72, -1.3, 0.96, -0.1, 0.5, 0.84, -0.7, -0.4, 0.45],
+  ],
+  // The claw comes up beside his eye, open, and rakes down across you.
+  junkman: [
+    [-0.3, 0.68, -0.6, 0.95, -0.08, 0.75, 0.65, -0.3, 0.6, -0.7],
+    [-0.15, 0.68, -0.24, 0.9, 0.0, 0.95, 0.3, -0.3, 0.3, -0.9],
+    [-0.05, 0.7, -0.16, 0.86, 0.1, 0.98, 0.12, -0.3, 0.12, -0.95],
+    [-0.012, 0.5, -0.2, 0.98, -0.12, 0.75, 0.65, -0.35, 0.6, -0.7],
+    [0.02, 0.2, -0.36, 1.08, -0.34, 0.2, 0.92, -0.4, 0.9, -0.2],
+    [0.05, 0.08, -0.45, 1.06, -0.46, 0.0, 0.88, -0.35, 0.95, 0.0],
+    [0.1, -0.12, -0.66, 1.0, -0.6, -0.12, 0.78, -0.3, 0.95, 0.2],
+    [0.2, -0.2, -1.0, 0.92, -0.62, -0.1, 0.76, -0.3, 0.95, 0.2],
+    [0.36, 0.4, -1.4, 0.9, -0.2, 0.45, 0.85, -0.3, 0.8, -0.4],
   ],
   // The fisherman throws his hook: drawn back at the edge of the picture, then underarm and gone. The hand stays below.
   cast: [
@@ -161,7 +175,7 @@ const STROKE: Moment[] = [
 ];
 /** How much one reaches with this stroke, and the next: they are never all alike. */
 const REACHES = [0, 0.4, 1, 0.1, 0.55, -0.3, 0.9];
-const HEFT: Record<string, number> = { fisherman: 0.3, hermit: 0.6, clown: 1 };
+const HEFT: Record<string, number> = { fisherman: 0.3, hermit: 0.6, clown: 1, junkman: 0.45 };
 /** How long the blow lasts, and when the weapon is back at rest. */
 const BACK = 0.86;
 
@@ -376,7 +390,14 @@ export class FirstPerson {
   private prone = 0;
   private pull = 0;
 
+  /** The Junkman's own right arm, held as others hold a weapon. */
+  private claw?: THREE.Mesh;
+
   constructor(private key: string, private weapon?: THREE.Mesh, private shape?: Shape) {
+    if (key === 'junkman') {
+      this.weapon = this.claw = new THREE.Mesh(new THREE.BufferGeometry(), HELD);
+      this.claw.frustumCulled = this.claw.visible = false;
+    }
     this.blade = new Weight(HEFT[key] ?? 0.5);
   }
 
@@ -385,6 +406,7 @@ export class FirstPerson {
     this.root.visible = false;
     this.fresh = true;
     if (this.weapon) inFront(this.weapon, false);
+    if (this.claw) this.claw.visible = false;
   }
 
   /** The swing bit into something: it sticks for a moment. */
@@ -468,7 +490,7 @@ export class FirstPerson {
     if (big) {
       const wind = step(-0.3, -0.08, t) * (1 - step(-0.02, 0.05, t));
       const cut = step(-0.03, 0.06, t) * (1 - step(0.12, 0.55, t));
-      const flat = this.key === 'fisherman' ? 1 : this.key === 'hermit' ? 0.55 : 0.08;
+      const flat = this.key === 'fisherman' ? 1 : this.key === 'hermit' || this.key === 'junkman' ? 0.55 : 0.08;
       ahead = -0.08 * wind + 0.2 * cut;
       nod = -0.022 * wind + 0.052 * cut * (1.35 - flat);
       tilt = 0.026 * wind * flat - 0.05 * cut * flat;
@@ -597,6 +619,7 @@ export class FirstPerson {
       thing.position.copy(this.snack).sub(X.copy(middle).multiplyScalar(k).applyQuaternion(thing.quaternion));
     }
     this.eye = eye;
+    if (this.claw && !this.claw.parent) person.add(this.claw);
     if (this.weapon) this.wield(this.weapon, m, t, free && !tucked, body, shove, dt, time, (x, z) => px(x, z * far), (y, z) => py(y, z * far), far);
     this.things.forEach((o) => (o.visible = false));
     if (passing) {
@@ -645,8 +668,9 @@ export class FirstPerson {
       this.arms = new OwnArms(this.key, this.shape.geometry, HELD);
       this.root.add(...this.arms.parts, this.arms.root);
     }
-    const { arms } = this;
+    const { arms, claw } = this;
     if (!arms) return;
+    if (claw && !claw.geometry.index && arms.parts[1].geometry.index) claw.geometry = arms.parts[1].geometry;
     this.wet += ((swims ? 1 : 0) - this.wet) * (1 - exp(-(swims ? 5 : 9) * dt));
     // Down, you see your own hands on the ground, and they pull you along.
     const crawls = p.status === 'down' && p.heldBy < 0;
@@ -664,7 +688,7 @@ export class FirstPerson {
       const k = s ? 1 : -1;
       const to = arms.to[s];
       // Only the clown needs both hands for his hammer.
-      const on = (clings && !(s && p.carry >= 0)) || (crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && (s === 1 || this.key === 'clown') : punching && s === m.fist);
+      const on = (clings && !(s && p.carry >= 0)) || (crawls ? this.prone > 0.05 : swimming ? !(s && p.carry >= 0) : big ? !!this.weapon && this.grip > 0.01 && !this.claw && (s === 1 || this.key === 'clown') : punching && s === m.fist);
       arms.show(s, false);
       if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         arms.pose(s);
@@ -733,7 +757,7 @@ export class FirstPerson {
         to.back.set(k * GOAL[6], GOAL[7], -GOAL[8]);
         to.curl = GOAL[12];
         // The hand that opens and closes comes with its own file. Until it is here, one in one piece does.
-        if (openHand()) to.sign = 'open';
+        if (openHand() && !this.claw) to.sign = 'open';
         else to.ahead.copy(to.fore);
         // A hand over the water with its forearm under a wave looks torn off, so the whole arm comes up as far as it needs.
         const over = (back: number) => { X.copy(to.fore!).setLength(-back).add(to.at).applyQuaternion(this.eye!.quaternion).add(this.eye!.position); return X.y - swell(X.x, X.z, time); };
@@ -831,7 +855,7 @@ export class FirstPerson {
     if (weak) { h[0] -= 0.1; h[1] += this.key === 'fisherman' ? 0.24 : 0.16; h[3] = -0.62 + 0.12 * sin(time * 5.2 - 0.6); h[4] = 0.16 + 0.05 * sin(time * 3.1); h[5] = 0.76; }
     const { raked } = this;
     const rakes = raked < 0.6 ? 1 - step(0.34, 0.6, raked) : 0;
-    if (rakes) for (let i = 0; i < 6; i++) h[i] += (beat(RAKE, min(raked, 0.36), i + 1) + (i === 1 && this.key === 'fisherman' ? 0.24 : 0) - h[i]) * rakes;
+    if (rakes) for (let i = 0; i < 6; i++) h[i] += (beat(RAKE, min(raked, 0.36), i + 1) + (i === 1 ? (this.key === 'fisherman' ? 0.24 : this.claw ? 0.45 : 0) : 0) - h[i]) * rakes;
     // One hand sets the trap, so the hammer sinks with him.
     if (this.key === 'hermit') h[1] -= 0.2 * step(0, 0.18, this.deed) * (1 - step(0.36, 0.7, this.deed));
     const k = this.fresh || !now.length ? 1 : 1 - exp(-(busy > 0.5 || rakes > 0.5 ? 60 : weak ? 9 : 15) * dt);
@@ -857,11 +881,11 @@ export class FirstPerson {
     w.quaternion.copy(root.quaternion).multiply(blade.turn).multiply(TO.setFromRotationMatrix(BASIS.makeBasis(X, Y, Z)));
     this.tip.set(now[3], now[4], -now[5]).normalize().applyQuaternion(blade.turn);
     this.grip = on && !m.throwing ? step(list[0][0] - 0.05, list[0][0] + 0.2, t) * (1 - step(end - 0.06, end + 0.2, t)) : 0;
-    w.visible = blade.up > 0.03 && !empty;
+    w.visible = blade.up > 0.03 && !empty && !!w.geometry.index;
     inFront(w, true);
     // --- A soft smear behind the blow ---
     if (!this.trail) { this.trail = new Trail(); w.parent!.add(this.trail.mesh); }
-    const reach = this.key === 'fisherman' ? [0.3, 0.62] : [0.42, 0.84];
+    const reach = this.key === 'fisherman' ? [0.3, 0.62] : this.claw ? [0.02, 0.3] : [0.42, 0.84];
     const fast = m.throwing || !w.visible ? 0 : step(-0.03, 0.02, t) * (1 - step(0.09, 0.2, t));
     this.quick += (fast - this.quick) * (1 - exp(-40 * dt));
     this.trail.update(w, reach[0], reach[1], this.quick, dt);

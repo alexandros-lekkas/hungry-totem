@@ -5,7 +5,7 @@ import { nightOf, card } from '../src/deck';
 import { cleanInfo, packFrame, packInfo, unpackFrame } from '../src/net/wire';
 import { HostSession } from '../src/net/session';
 import { Emote } from '../src/sim/emotes';
-import { HIMSELF, SUNK, UNSEEN } from '../src/sim/gimmick';
+import { HIMSELF, POSED, SUNK, UNSEEN } from '../src/sim/gimmick';
 import { Game, ON_GROUND, TICK, type GameEvent } from '../src/sim/game';
 import { LOCKED, PLACES, dist } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
@@ -157,7 +157,7 @@ describe('the night of everything', () => {
     expect(g.world.time - bang).toBeGreaterThan(2.9);
   });
 
-  it.each([[SUNK, 0], [UNSEEN, 0], [HIMSELF, 0.5]])('does nothing where he hides (%i, %d)', (guise, under) => {
+  it.each([[SUNK, 0], [UNSEEN, 0], [POSED, 0], [HIMSELF, 0.5]])('does nothing where he hides (%i, %d)', (guise, under) => {
     for (const trick of ['nuts', 'hop', 'kegs', 'swap'] as const) {
       const g = night(4);
       // He keeps the number that is put on him.

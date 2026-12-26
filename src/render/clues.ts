@@ -285,7 +285,7 @@ export class Clues {
       return;
     }
     // Not done yet: the old trail stands a few pictures longer. When a match begins there is none, and nobody plays yet.
-    if (trail && this.key.split('/')[0] === String(world.map) && !world.nests.every(seek)) return;
+    if (trail && this.key.split('/')[0] === String(world.map) && !world.nests.every((n) => n.bare || seek(n))) return;
     if (this.key.split('/')[0] !== String(world.map)) this.ended.clear();
     this.key = key;
     this.nests = world.nests;
@@ -306,7 +306,7 @@ export class Clues {
       spot.push(bed.x, bed.y, bed.z, 1);
       look.push(0, 4, 0, seed);
       lean.push(...slope(bed), end);
-      const marks = trail ? drawn(nest) : [];
+      const marks = trail && !nest.bare ? drawn(nest) : [];
       const next = steps(marks, nest);
       marks.forEach((m, i) => {
         const chance = Math.abs(Math.sin(m.x * 3.7 + m.z * 9.1 + i)) % 1;

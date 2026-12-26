@@ -5,7 +5,7 @@ import { useOf } from './uses';
 import { ABOARD, AT_HAND, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isJammed, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, LOCKS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
 import { Pose, angleBetween, reach, RUNS, runs } from './move';
-import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
+import { HIMSELF, SUNK, UNSEEN, WATCHED, decoyOf, isOneTooMany, lightOf, posing } from './gimmick';
 import { lying, mealFor } from './meal';
 import { clearWalk, open } from './path';
 import { HOLDS, perchOf } from './trees';
@@ -19,7 +19,7 @@ import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
 import { Flyer } from './balloonbot';
 import { Sapper } from './powderbot';
-import { Tracker } from './trackerbot';
+import { SIGN_SEEN, Tracker } from './trackerbot';
 import { MOVED } from './bored';
 import { cannonFor, lit } from './cannon';
 import { theGun } from './shot';
@@ -263,6 +263,7 @@ export class SurvivorBrain implements Brain {
     if (this.untie() || this.sparks() || this.unloop()) return;
     if (p.role !== 'traitor' && this.share()) return;
     if (this.wary()) return;
+    if (this.bait()) return;
     if (this.cracker.aside()) return void (this.mood = 'looks on');
     if (p.role === 'traitor') this.whisper();
     this.pocket();
@@ -327,17 +328,63 @@ export class SurvivorBrain implements Brain {
       this.onto = watched ? this.now + (now === UNSEEN ? WATCHED : 20) : 0;
       this.doubt = 0;
       this.guise = now;
+      this.lure = undefined;
     }
     if (now === HIMSELF || this.now < this.onto) return false;
     const d = dist(k, this.p);
     if (now === SUNK) return d > 9 || !this.bots.sees(this.p, k, 9, 0.9);
-    if (now === UNSEEN) return true;
+    if (now === UNSEEN || posing(k)) return true;
     if (this.now !== this.asked && d < 9 && this.bots.sees(this.p, k, 9, 1)) this.doubt += 0.1 * (0.6 + this.calm);
     this.asked = this.now;
     if (this.doubt > 3) this.onto = this.now + 20;
     return true;
   }
   private asked = -1;
+
+  /** What it makes of a thing that lies there too handily: not close enough yet, or it wants it, leaves it, or kicks it first. */
+  private lure?: 'want' | 'leave' | 'kick';
+  private lured = 0;
+  /** The Junkman lies there. It sees a part, and may hear it rattle once it is near. */
+  private bait(): boolean {
+    const { p, o, bots } = this;
+    const thing = decoyOf(this.world);
+    if (!thing || p.role === 'killer' || this.now < this.onto || p.carry >= 0 || p.grip >= 0 || !bots.game.canTake(p, thing)) return false;
+    const d = dist(p, thing);
+    if (!this.lure) {
+      // From further off it is the light it sees, like that over any other part (trackerbot.ts).
+      const light = lightOf(this.world);
+      if (!bots.sees(p, thing, isPart(thing) ? 21 : 12, 1)
+        && !(light && d < SIGN_SEEN && !bots.claimed('trail lure', p.id) && bots.sees(p, { ...light, y: light.y + 5 }, SIGN_SEEN, 0.8) && bots.chance(0.12))) return false;
+      [this.lure, this.lured] = ['want', this.now];
+      this.wits = bots.chance(0.25 + this.calm * 0.4);
+      // Some see it at once, others only when they already bend down.
+      this.sharp = bots.range(2.6, 7);
+    }
+    bots.claim('trail lure', p.id, 3);
+    // Near enough to see it breathe, or they know who has the real one.
+    if (this.wits && this.lure === 'want' && (d < this.sharp || isOneTooMany(this.world))) this.lure = this.nerve > 0.55 ? 'kick' : 'leave';
+    if (this.lure === 'leave' || this.now - this.lured > 25) {
+      // They know him now, and keep away.
+      this.onto = this.now + 20;
+      return false;
+    }
+    this.mood = 'bait';
+    o.to = { x: thing.x, z: thing.z, y: thing.y };
+    o.stop = this.lure === 'kick' ? 1.15 : 1.3;
+    o.run = d > 15 && p.stamina > 45;
+    if (d > 3) return true;
+    o.look = angleTo(p, thing);
+    if (Math.abs(angleBetween(p.aim, o.look)) > 0.5) return true;
+    if (this.lure === 'kick') {
+      if (d < 1.6) o.press.push('act');
+    } else if (reach(p, thing) < 1.75) {
+      this.body.halt();
+      o.press.push('tapUse');
+    }
+    return true;
+  }
+  private wits = false;
+  private sharp = 7;
 
   /** The pounding heart everyone gets when the killer is near. It says how close, not where. */
   private heartbeat(): number {

@@ -106,6 +106,9 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
   };
   const touched = new Map(), by = new Map();
   const limit = 1500;
+  // The Junkman as a part: how often, and what came of it.
+  let lies = false, struck = -9;
+  const lay = (what) => { s.uses[what] = (s.uses[what] ?? 0) + 1; tell(`~ he ${what}`); };
   while (w.phase !== 'over' && w.time < limit) {
     // Asleep: how long the work itself takes, with nobody in the way.
     for (const p of w.players) game.drive(p, calm && p.role === 'killer' ? sim.idleInput(0) : mind(p));
@@ -142,6 +145,16 @@ async function play({ bundle, seed, players, killer, traitor, story, calm, twist
         if (!['swing', 'pickup', 'hide', 'thud', 'punch', 'eat', 'splash', 'grab', 'throw', 'bounce', 'hook'].includes(e.name)) s.uses[e.name] = (s.uses[e.name] ?? 0) + 1;
       }
     }
+    const k0 = game.killer, now = k0.guise >= 90 && k0.guise < 98;
+    if (now && !lies) lay('lies down');
+    if (lies && !now) {
+      if (game.events.some((e) => e.type === 'sound' && e.name === 'snap')) lay('snatches');
+      else if (k0.limp > 0) lay('is kicked');
+      else if (k0.cooldown > 0) lay('leaps up'), struck = w.time;
+      else lay('gives up');
+    }
+    lies = now;
+    if (w.time - struck < 1.2 && w.players.some((p) => p.hp < seen[p.id].hp)) lay('leaps and hits'), struck = -9;
     for (const v of w.vaults ?? []) if (!touched.has(v) && Math.max(...v.turned) > 0) touched.set(v, w.time - 6), by.set(v, w.players.filter((p) => p.role !== 'killer').reduce((a, b) => (dist(a, sim.LOCKS[0]) < dist(b, sim.LOCKS[0]) ? a : b)).id);
     if (w.twist) nightly(s, w, game.events, tell, who);
     game.events = [];

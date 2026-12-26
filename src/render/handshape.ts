@@ -4,10 +4,11 @@
  */
 import * as THREE from 'three';
 import type { Mould } from './mould';
-import { brick, egg, limb, melt, polygonize, type Shape, type V } from './sculpt';
+import { brick, cut, egg, limb, melt, polygonize, type Shape, type V } from './sculpt';
+import { BLACK, DEEP, HULL, LEATHER, WEED, line, metal } from './junkman';
 import { coat, type Stuff } from './stuff';
 
-const { atan2, hypot, max, min, sin } = Math;
+const { atan2, cos: cosine, hypot, max, min, PI, sin } = Math;
 const step = (a: number, b: number, v: number) => { const t = max(0, min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // --- Shapes ----------------------------------------------------------------------------------------------------------
@@ -71,6 +72,10 @@ interface Look {
   more?: Piece[];
   /** Only on the left arm. */
   left?: Piece[];
+  /** The whole right arm, if it is no hand. */
+  whole?: Piece[];
+  /** The left arm, if it is another one. */
+  other?: Look;
 }
 /** A soft roll of cloth round the arm at `z`. */
 const roll = (z: number, r: number, thick: number, wide: number, flat = 1): Shape => (x, y, q) => {
@@ -117,6 +122,30 @@ const LOOKS: Record<string, Look> = {
           return blend('#5b2f2b', '#7c6433', step(-0.3, 0.3, s));
         },
       },
+    ],
+  },
+};
+
+/** Cables twisted into a rope along the arm. */
+const strand = (o: number, r: number): Shape => line(r, r * 1.15, ...Array.from({ length: 15 }, (_, i): V => [sin(i * 0.95 + o) * 0.05, sin(i * 0.95 + o + PI / 2) * 0.05, -0.17 - i * 0.056]));
+// The claw of an anchor in the end of a drain, and a lost glove on a rope of cables.
+LOOKS.junkman = {
+  hand: 2.2, wrist: 0.1, arm: 0.1, long: 0.95, plain: -0.3,
+  whole: [
+    { color: metal(HULL, 3.4), stuff: 'metal', shape: melt(0.02, limb([0, 0, -0.1], [0, 0, -0.95], 0.112, 0.1), roll(-0.12, 0.112, 0.022, 0.024), roll(-0.4, 0.106, 0.014, 0.018)) },
+    // Four iron prongs out of a hub, rubbed bright along the back and at the tips: nobody takes them for fingers.
+    { color: (_x, y, z) => blend(DEEP, '#8d959b', min(0.92, step(0.1, 0.3, z) * 0.75 + step(0.0, 0.05, z) * step(0.03, 0.06, y - max(0, z - 0.16) * -0.5) * 0.6)), stuff: 'metal', shape: melt(0.016, limb([0, 0, -0.12], [0, 0, 0.0], 0.062, 0.074), roll(-0.03, 0.07, 0.022, 0.024),
+      ...[[-0.092, 0.0, 0.94], [0.0, 0.05, 1.08], [0.092, 0.0, 1]].map(([x, y, l]) => line(0.03, 0.006, [x * 0.45, y * 0.6, -0.01], [x * 1.25, y + 0.032, 0.09 * l], [x * 1.45, y + 0.034, 0.19 * l], [x * 1.3, y - 0.004, 0.275 * l], [x * 1.05, y - 0.07, 0.325 * l])),
+      line(0.03, 0.007, [0.02, -0.04, 0.0], [0.05, -0.1, 0.07], [0.055, -0.115, 0.15], [0.045, -0.085, 0.22])) },
+    { color: WEED, stuff: 'leather', shape: melt(0.004, line(0.02, 0.013, [-0.1, 0.05, -0.17], [-0.04, 0.114, -0.19], [0.04, 0.114, -0.2], [0.105, 0.045, -0.21]), line(0.019, 0.007, [-0.03, 0.118, -0.19], [-0.05, 0.116, -0.13], [-0.035, 0.09, -0.07], [-0.05, 0.075, -0.03])) },
+    { color: '#8b897c', stuff: 'leather', shape: melt(0.012, ...[[0.35, -0.28, 0.034], [0.72, -0.31, 0.028], [0.1, -0.33, 0.026], [0.5, -0.35, 0.024]].map(([a, z, r]) => cut(limb([sin(a) * 0.1, cosine(a) * 0.1, z], [sin(a) * 0.123, cosine(a) * 0.123, z], r, r * 0.5), egg([sin(a) * 0.14, cosine(a) * 0.14, z], [r * 0.32, r * 0.32, r * 0.32])))) },
+  ],
+  other: {
+    hand: 2.1, wrist: 0.085, arm: 0.05, long: 0.95, skin: LEATHER, stuff: 'leather', plain: -0.24,
+    more: [
+      { shape: roll(-0.2, 0.082, 0.026, 0.03), color: LEATHER, stuff: 'leather' },
+      { shape: melt(0.004, strand(0, 0.047), strand(2.1, 0.043)), color: BLACK, stuff: 'gloss' },
+      { shape: strand(4.2, 0.045), color: '#7a3226', stuff: 'gloss' },
     ],
   },
 };
@@ -178,6 +207,11 @@ function model(parts: Piece[], k: number, r: number, front: number, back: number
 /** Right arms. The left ones are their mirror image. */
 export function armsOf(key: string, fine = 1): Record<string, Mould | undefined> {
   const look = LOOKS[key];
+  if (!look.whole || !look.other) return handsOf(look, fine);
+  const { open } = handsOf(look.other, fine * 1.12);
+  return { open: model(look.whole, 1, 0.19, 0.36, -1.1, 0.0112 * fine, 4, look.plain), other: open };
+}
+function handsOf(look: Look, fine: number): Record<string, Mould | undefined> {
   const { hand: k, wrist, arm, long } = look;
   const whole = ({ fingers, rings, front, soft, melt: much }: Palm): Mould => model([
     {

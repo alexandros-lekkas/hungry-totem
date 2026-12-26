@@ -125,6 +125,7 @@ body[data-stage] :is(#scene, #card::before) { opacity: 0; transition: opacity 0.
 #card[data-art=fisherman] { --art: url(/art/load-fisherman.webp); }
 #card[data-art=clown] { --art: url(/art/load-clown.webp); }
 #card[data-art=hermit] { --art: url(/art/load-hermit.webp); }
+#card[data-art=junkman] { --art: url(/art/load-junkman.webp); }
 .killer { color: var(--danger); }
 .traitor { color: var(--violet); }
 .survivor { color: var(--leaf); }

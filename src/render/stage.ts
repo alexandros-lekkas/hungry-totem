@@ -7,7 +7,6 @@ import { KILLERS, LOOKS } from './outfits';
 import { calledOff, type Player, type World } from '../sim/game';
 import { album } from '../album';
 import { PHOTO, framed, hangPhotos } from './photos';
-import type { KillerLook } from '../sim/game';
 import { standing } from '../sheets';
 import { EMOTE_TIME, Emote } from '../sim/emotes';
 import type { Omen } from './omens';
@@ -24,6 +23,7 @@ import { Particles, Shape, look } from './particles';
 import { step as smooth } from './motion';
 import { GROUND, WOOD_X, WORN } from './patterns';
 import { garland } from '../garland';
+import { lookKey } from './bodies';
 import { Person, makeBody, type Mood } from './person';
 import { isPlant, tuft } from './plants';
 import { Governor } from './governor';
@@ -697,7 +697,7 @@ export class Stage {
     [this.taken, this.shotAt] = [false, 0];
     if (this.here) return;
     const away = world.players.filter((p) => p.status === 'escaped').sort((a, b) => +(b.id === me) - +(a.id === me));
-    const key = (p: Player) => (p.role === 'killer' ? world.killerLook as KillerLook : String(((p.look % LOOKS) + LOOKS) % LOOKS));
+    const key = (p: Player) => (p.role === 'killer' ? lookKey(p, world.killerLook) : String(((p.look % LOOKS) + LOOKS) % LOOKS));
     const rest = world.players.filter((p) => p.status !== 'escaped');
     const add = (place: Place, p: Player, at: At, face: number, y = 0, lantern = false) => {
       const a = this.enter(new Actor(place, key(p), at, face, lantern));

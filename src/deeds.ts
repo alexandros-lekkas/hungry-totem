@@ -8,7 +8,7 @@ import { BOAT } from './sim/island';
 import { isPart, ON_GROUND, type KillerLook } from './sim/game';
 import type { Moment, Track } from './reel/moments';
 
-export const DEEDS = ['home', 'alone', 'floored', 'hooked', 'rescue', 'dragged', 'bush', 'butter', 'back', 'ghost', 'fisherman', 'clown', 'hermit', 'paid'] as const;
+export const DEEDS = ['home', 'alone', 'floored', 'hooked', 'rescue', 'dragged', 'bush', 'butter', 'back', 'ghost', 'fisherman', 'clown', 'hermit', 'junkman', 'paid'] as const;
 export type Deed = (typeof DEEDS)[number];
 
 /** `won`: by the rules of the match (`didWin`). */

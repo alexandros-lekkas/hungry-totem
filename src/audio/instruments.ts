@@ -7,6 +7,7 @@ import {
   RATE, between, blank, blend, clamp01, drive, filter, hiss, level, lerp, line, looped, midi, mix, pink, pluck, saw, shape, sing, string, strike, swell, tone,
   type Rng, type Vowel, type Wave,
 } from './dsp';
+import { iron } from './stuff';
 import { CHANTS, FLUTES, type FluteLine } from './tune';
 
 interface Made { lufs: number; takes?: number; loop?: boolean; make(rng: Rng, take: number): Wave }
@@ -212,6 +213,7 @@ export const STONES = [45, 50, 56, 62];
 export const SQUEEZES = [44, 50, 56];
 export const ORGANS = [62, 68, 74, 80];
 export const BONES = [57, 62, 68];
+export const IRONS = [44, 50, 56];
 export const WOODS = [38, 42, 46, 50, 54, 58, 62, 66, 70, 74, 78];
 export const BASSES = [26, 32, 38, 44];
 export const SHELLS = [38, 44, 50];
@@ -226,6 +228,7 @@ export const INSTRUMENTS: Record<string, Made> = {
   ...each('squeeze', SQUEEZES, (n) => ({ lufs: -21, make: (rng) => squeeze(n, rng) })),
   ...each('organ', ORGANS, (n) => ({ lufs: -22, make: (rng) => organ(n, rng) })),
   ...each('bone', BONES, (n) => ({ lufs: -22, make: (rng) => knuckle(n, rng) })),
+  ...each('iron', IRONS, (n) => ({ lufs: -20, make: (rng) => iron(n, 0.8, rng) })),
   'log-low': { lufs: -22, takes: 2, make: (rng) => log(146.8 * between(rng, 0.99, 1.01), rng) },
   'log-high': { lufs: -22, takes: 2, make: (rng) => log(207.7 * between(rng, 0.99, 1.01), rng) },
   'skin-deep': { lufs: -20, takes: 2, make: (rng) => drive(level(skin(62, 0.9, rng, 0.4)), 1.3) },

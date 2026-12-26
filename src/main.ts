@@ -1187,7 +1187,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => {
   b.onpointerenter = b.onfocus = () => pose(role === 'killer' ? 'fisherman' : String(look));
 });
 /** One screen back. What was asked for there and is still being built does not open any more. A loading picture stays until its match is there. */
-const back = () => (raising && $('card').hidden ? showMenu() : show($('join').hidden ? 'home' : 'games'));
+const back = () => (raising && $('card').hidden ? showMenu() : show(!$('join').hidden ? 'games' : !$('school').hidden && $('chapters').classList.contains('whos') ? 'school' : 'home'));
 document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => (b.onclick = back));
 $('leave').onclick = () => {
   const chose = !!seeking?.picked;

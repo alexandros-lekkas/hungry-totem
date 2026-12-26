@@ -10,7 +10,7 @@ import {
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
 import { AIMS, PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
-import { HIMSELF, lineHolds, masked } from './gimmick';
+import { HIMSELF, decoyOf, lineHolds, masked } from './gimmick';
 import { gripped } from './bored';
 import { mealFor } from './meal';
 import { gunOf } from './musket';
@@ -74,6 +74,11 @@ const top = (i: Item) => ({ x: i.x, z: i.z, y: i.y + (i.kind === 'totem' ? 1.15 
 const over = (p: Player) => ({ x: p.x, z: p.z, y: p.y + (p.status === 'down' || p.limp > 0 ? 0.75 : heightOf(p) + 0.35) });
 const lies = (p: Player) => (i: Item) => i.holder === ON_GROUND && i.hot <= 0 && i.lost <= 0 && reach(p, i) < REACH;
 const nearest = <T extends Vec2>(list: T[], p: Vec2): T | undefined => list.sort((a, b) => dist(a, p) - dist(b, p))[0];
+/** All that seems to lie about, the Junkman as well, except to himself: on a screen he is `lure`, in the match itself he is asked for (gimmick.ts). */
+export function seeming(world: World, p: Player): Item[] {
+  const lure = p.role === 'killer' ? undefined : (world as { lure?: Item }).lure ?? decoyOf(world);
+  return lure ? [...world.items, lure] : world.items;
+}
 /** What E means when two things are in reach: what you look at, as in game.ts. */
 const wanted = (list: Item[], p: Player): Item | undefined => list.sort((a, b) => meant(p, a) - meant(p, b))[0];
 const facing = (p: Player, o: Vec2) => Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
@@ -203,7 +208,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
     const locked = world.items.find((i) => isLocked(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
     if (locked && !held) {
       // Blows open the lock, and the killer hears every one.
-      const other = wanted(world.items.filter((i) => near(i) && canTake(p, i)), p);
+      const other = wanted(seeming(world, p).filter((i) => near(i) && canTake(p, i)), p);
       if (!other) return { key: 'hit', on: { kind: 'item', id: locked.id }, at: top(locked), does: 'fist', uses: 'noise', share: 1 - locked.stuck / LOCK, text: 'Locked. Hit it, but the killer hears' };
     }
   }
@@ -230,7 +235,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (held?.kind === 'cake' && totem.lost <= 0 && (host ? reach(p, host) < REACH : near(totem))) return { key: 'E', on: { kind: 'item', id: totem.id }, at: host ? over(host) : top(totem), does: 'totem', uses: 'cake', text: 'Feed it the cake' };
   if (p.food > 0 && near(totem)) return { key: 'E', on: { kind: 'item', id: totem.id }, at: top(totem), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   if (p.grip < 0) {
-    const i = wanted(world.items.filter((o) => near(o) && canTake(p, o)), p);
+    const i = wanted(seeming(world, p).filter((o) => near(o) && canTake(p, o)), p);
     if (i) return { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: i.kind === 'bandage' ? 'heart' : 'take', uses: i.kind, text: i.kind === 'bandage' ? 'Heal' : isGadget(i) ? `Take the ${useOf(i.kind)?.name}` : `Take ${i.kind}` };
   }
   if (p.food > 0 && held === totem) return { key: 'E', on: self, at: over(p), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
@@ -414,7 +419,7 @@ export function refusal(world: World, p: Player, key: Key): Refusal | undefined 
   if (key !== 'E' || p.status !== 'up') return undefined;
   const good = p.role !== 'killer';
   const held = world.items[p.carry] as Item | undefined;
-  const i = wanted(world.items.filter((o) => lies(p)(o) && o.kind !== 'snare' && !barred(world, p, o)), p);
+  const i = wanted(seeming(world, p).filter((o) => lies(p)(o) && o.kind !== 'snare' && !barred(world, p, o)), p);
   const bars = world.items.find((o) => lies(p)(o) && barred(world, p, o));
   if (!i && bars && good) return { on: { kind: 'item', id: bars.id }, at: top(bars), lacks: 'riddle' };
   if (i) {

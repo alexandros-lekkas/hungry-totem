@@ -100,6 +100,7 @@ it('takes a friend he can see, also when that one starts later', async () => {
   const { Hunter } = await import('../src/render/hunter');
   const game = new Game([0, 1, 2].map((look) => ({ name: `P${look}`, bot: false, look, wants: look ? 'survivor' as const : 'killer' as const })), 1), w = game.world, [k, aside, ahead] = w.players;
   w.phase = 'play';
+  w.killerLook = 'fisherman';
   w.players.forEach((p) => (p.here = true));
   Object.assign(k, { x: 0, z: 0, speed: 0 });
   Object.assign(aside, { x: 20, z: 0, speed: 3 });

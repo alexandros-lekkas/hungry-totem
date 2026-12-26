@@ -541,6 +541,58 @@ const CLIPS = {
     [me, a, b].forEach((p, i) => { const w = from + [1.25, -1.35, 2.5][i], x = fire.x + Math.sin(w) * 2.4, z = fire.z + Math.cos(w) * 2.4; t.put(p, x, z, crew.to({ x, z }, fire)); });
     crew.each = (s) => t.look(fire.x, fire.z, { away: 7.5 - s * 0.15, angle: from - 0.15 + s * 0.06, up: 2.3, at: 0.9, fov: 46 });
   } },
+  // The Junkman lies there with his light, breathes, and leaps at whoever stands before him.
+  'junkman-lure': { role: 'survivor', look: 'junkman', sec: 8, files: ['gimmick', 'guise', 'clues'], setup: () => {
+    const [me] = t.world().players, k = t.sim().killer, l = crew.lane(18, { room: 1.8, lush: false });
+    crew.only(me, k);
+    window.game().controls.first = true;
+    const q = l.at(14);
+    t.put(me, l.x, l.z, l.way); t.put(k, q.x, q.z, l.way + Math.PI);
+    k.trick = 0; t.world().time = Math.ceil(t.world().time / 12) * 12 + 6.5;
+    const did = crew.once();
+    crew.cast[k.id] = (p, s) => ({ yaw: crew.to(p, me), feed: did('down', p.guise < 0 && s < 1), act: did('leap', s > 6.6) });
+    crew.cast[0] = (p, s) => (s > 0.4 && crew.gap(p, k) > 3.9 && s < 6.9 ? crew.go(crew.to(p, k), { pitch: 0.1 }) : { yaw: crew.to(p, k), pitch: 0.12 });
+  } },
+  'junkman-side': { role: 'survivor', look: 'junkman', sec: 5, free: true, files: ['gimmick', 'guise', 'move'], setup: () => {
+    const [me] = t.world().players, k = t.sim().killer, l = crew.lane(12, { room: 2.4, lush: false, flat: 0.12 });
+    crew.only(me, k);
+    const [q, m] = [l.at(7), l.at(4.8)];
+    t.put(me, l.x, l.z, l.way); t.put(k, q.x, q.z, l.way + Math.PI);
+    crew.shoot(m, { away: 6.5, angle: l.way + 1.5, up: 1.7, high: 1.1, fov: 48 });
+    k.trick = 0; t.world().time = Math.ceil(t.world().time / 12) * 12 + 2.2;
+    const did = crew.once();
+    crew.cast[k.id] = (p, s) => ({ yaw: crew.to(p, me), feed: did('down', p.guise < 0 && s < 1), act: did('leap', s > 3) });
+    crew.cast[0] = (p, s) => (s > 0.4 && crew.gap(p, k) > 3.7 && s < 3 ? crew.go(crew.to(p, k)) : { yaw: crew.to(p, k) });
+  } },
+  'junkman-own': { role: 'killer', look: 'junkman', sec: 7, files: ['gimmick', 'guise', 'hud'], setup: () => {
+    const [me] = t.world().players, [a] = crew.mates, l = crew.lane(15, { who: a.id, room: 1.6, lush: false });
+    crew.only(me, a);
+    const q = l.at(14);
+    t.put(me, l.x, l.z, l.way); t.put(a, q.x, q.z, l.way + Math.PI, { lantern: true });
+    me.trick = 0; t.world().time = Math.ceil(t.world().time / 12) * 12 + 2.5;
+    const did = crew.once();
+    crew.cast[0] = (p, s) => ({ yaw: crew.to(p, a), pitch: 0.12, feed: did('down', s > 0.8), act: did('leap', s > 5.4) });
+    crew.cast[a.id] = (p, s) => (s > 1.4 && crew.gap(p, me) > 3.6 && s < 5.6 ? crew.go(crew.to(p, me)) : { yaw: crew.to(p, me) });
+  } },
+  'junkman-gait': { role: 'survivor', look: 'junkman', sec: 6, free: true, files: ['junkman', 'junkmoves', 'motion'], setup: () => {
+    const [me] = t.world().players, k = t.sim().killer, l = crew.lane(26, { room: 2, lush: false, flat: 0.12 });
+    crew.only(k);
+    t.put(k, l.x, l.z, l.way); t.put(me, l.x + 60, l.z + 60, 0);
+    crew.cast[k.id] = (p, s) => {
+      t.look(p.x + Math.sin(l.way) * 0.8, p.z + Math.cos(l.way) * 0.8, { away: 6.2, angle: l.way + 0.9, up: 1.7, at: 1.2, fov: 46 });
+      return s < 2.4 ? crew.go(l.way) : s < 4.6 ? crew.go(l.way, { sprint: true }) : { yaw: l.way };
+    };
+  } },
+  'junkman-eyes': { role: 'killer', look: 'junkman', sec: 6, files: ['firstperson', 'ownarms'], setup: () => {
+    const [me] = t.world().players, [a] = crew.mates, l = crew.lane(15, { who: a.id, room: 1.8, lush: false });
+    crew.only(me, a);
+    window.game().controls.first = true;
+    const q = l.at(14);
+    t.put(me, l.x, l.z, l.way); t.put(a, q.x, q.z, l.way + Math.PI, { lantern: true });
+    const did = crew.once();
+    crew.cast[0] = (p, s) => (crew.gap(p, a) > 2 ? crew.go(crew.to(p, a), { pitch: 0.1, sprint: s > 1.4 }) : { yaw: crew.to(p, a), pitch: 0.1, act: did('hit', true) || did('again', s > 4.6) });
+    crew.cast[a.id] = (p) => ({ yaw: crew.to(p, me) });
+  } },
   menu: { page: true, sec: 5, files: ['index.html', 'style.css', 'ui.css', 'screens', 'stage', 'menu.webp', 'logo.webp'] },
   // How a match ends, through your own eyes and on into the results. `ends(who is aboard, who stays, who is dead)`.
   ending: { role: 'survivor', sec: 11, page: false, files: ['finale'], setup: () => {
@@ -671,7 +723,7 @@ async function film(name) {
     page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && complain(m.text()));
     await page.addInitScript(ownClock);
     await page.goto(`${url}/?test${{ vault: '&escape=wheels', slides: '&escape=slides' }[process.env.FILM_CLIP] ?? ''}&map=${opt('map', '7')}&seed=3${opt('query') ? `&${opt('query')}` : ''}`);
-    await page.waitForFunction(() => window.game);
+    await page.waitForFunction(() => typeof window.game === 'function');
     say('page is up');
     // Chrome starts its graphics again about a second in.
     await page.waitForTimeout(clip.page ? 10000 : 1500);

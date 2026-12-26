@@ -14,22 +14,28 @@
 .chapter.done b { display: block; }
 .chapter b svg { display: block; width: 100%; height: 100%; }
 /* Whose turn it is to be played, on the lower edge of the picture. */
-.whose { position: absolute; left: 0; right: 0; bottom: 50px; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
-.who-face { width: 54px; height: 54px; padding: 0; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px var(--ui-edge); pointer-events: auto; }
+.whose { position: absolute; left: 14px; right: 14px; bottom: 50px; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+/* As many as there are share the width of the picture. */
+.who-face { flex: 0 1 54px; min-width: 0; aspect-ratio: 1; position: relative; padding: 0; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 3px var(--ui-edge); pointer-events: auto; }
 .who-face:is(:hover, :focus-visible) { box-shadow: 0 0 0 3px var(--ui-lamp); outline: none; }
-.who-face > * { display: block; width: 100%; height: 100%; }
+.who-face > * { display: block; width: 100%; height: 100%; background: #22313d center / cover no-repeat; position: absolute; inset: 0; }
+/* Too small for a thumb: there a tap anywhere on the card shows them large. */
+@media (pointer: coarse) { .who-face { pointer-events: none; } }
+#chapters.whos { --card: min(300px, 19vw, 25% - 17px); grid-template-columns: repeat(4, var(--card)); }
+#chapters.whos img { aspect-ratio: 1; background: #22313d; }
 
 @media (max-aspect-ratio: 11/10) {
   /* Under the two round buttons in the corner. */
   #school { left: 14px; right: 14px; top: calc(var(--t) + 136px); justify-content: flex-end; }
   #chapters { width: 100%; justify-content: center; --card: min(50% - 7px, 28vh); grid-template-columns: repeat(2, var(--card)); gap: 14px; }
+  #chapters.whos { --card: min(50% - 7px, 28vh); grid-template-columns: repeat(2, var(--card)); }
   .chapter:only-child { grid-column: 1 / -1; }
   /* The longest name fits its board, whatever the width. */
   .chapter:not(:only-child) { container-type: inline-size; }
   .chapter:not(:only-child) > button:first-child { padding: 8px 9px 9px; font-size: clamp(12px, 10.4cqi, 26px); }
   .chapter:not(:only-child) span { padding: 8px 0 2px; white-space: nowrap; }
-  .chapter:not(:only-child) .whose { bottom: 42px; gap: 4px; }
-  .chapter:not(:only-child) .who-face { width: 40px; height: 40px; }
+  .chapter:not(:only-child) .whose { bottom: 42px; left: 9px; right: 9px; gap: 2px; }
+  .chapter:not(:only-child) .who-face { flex-basis: 40px; }
   .chapter b { width: 36px; height: 36px; padding: 7px; }
 }
 @media (max-aspect-ratio: 11/10) and (max-height: 700px) { .chapter:not(:only-child) img { aspect-ratio: 9 / 4; }
@@ -40,13 +46,13 @@
   .chapter > button:first-child { padding: 8px 9px 9px; font-size: 19px; }
   .chapter span { padding: 6px 0 0; white-space: nowrap; }
   .chapter img { aspect-ratio: 16 / 9; }
-  .whose { bottom: 34px; gap: 5px; }
-  .who-face { width: 40px; height: 40px; }
+  .whose { bottom: 34px; left: 9px; right: 9px; gap: 2px; }
+  .who-face { flex-basis: 40px; }
   .chapter b { width: 34px; height: 34px; padding: 7px; }
 }
 @media (max-height: 370px) {
   #school { gap: 4px; }
   .chapter > button:first-child { padding: 6px 7px 7px; font-size: 16px; }
   .chapter img { aspect-ratio: 2 / 1; }
-  .who-face { width: 36px; height: 36px; }
+  .who-face { flex-basis: 36px; }
 }

@@ -13,6 +13,7 @@ import { ARMED, LOOSE, sways, untie, type Body } from './bodies';
 import { Face } from './faces';
 import { FirstPerson, NEAR_LIGHT, inFront, sizeOf, type Snack } from './firstperson';
 import { C, Motion, beside, step, TURNED, type Mood } from './motion';
+import { Lamp, folds } from './junkmoves';
 import { proportion, type Frame } from './outfits';
 import type { V } from './sculpt';
 import { Signs } from './signs';
@@ -117,6 +118,9 @@ EYE.onBeforeCompile = (s) => {
   s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(mix(normal, vec3(0.0, 0.3, 0.95), 0.88));');
 };
 const GLOW = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.2, 1.0), fog: false });
+/** The Junkman's one eye, behind wire: dim, and bright only when he has seen somebody or strikes. */
+const [LOW, HIGH] = [new THREE.Color(0.32, 0.98, 0.6), new THREE.Color(0.85, 2.1, 1.35)];
+const HUNTS: ReadonlySet<string> = new Set(['hunting', 'flare', 'strike']);
 const GHOST = rimmed(new THREE.MeshStandardMaterial({ color: '#bfe0ff', emissive: '#6fa8e8', emissiveIntensity: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), 1.5);
 /** Drawn just before a ghost, only as depth: so its far side and what lies under the clothes do not shine through. */
 const SHELL = rimmed(new THREE.MeshStandardMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), 1.5);
@@ -259,6 +263,13 @@ export class Person {
   private own?: FirstPerson;
   private signs?: Signs;
   private face: Face;
+  private lamp?: THREE.MeshBasicMaterial;
+  private swings?: Lamp;
+  /** The Junkman on his way into a part or out of it: how far, 0 to 1, and where it lies in the world. */
+  fold?: { u: number; out: boolean; at: THREE.Vector3 };
+  private folded = false;
+  /** How bright that eye is, 0 to 1. */
+  private flare = 0;
   private mark?: Mark;
   private size: number;
   /** Turns a shoe that was modelled pointing outward back to its bone. */
@@ -312,8 +323,12 @@ export class Person {
     this.size = killer ? KILLER_SCALE : 1;
     this.straight.forEach((q, s) => q.setFromAxisAngle(UP, (s ? 1 : -1) * (TURNED[body.key] ?? 0)));
     this.motion = new Motion(this.f, body.key, this.size);
-    if (LOOSE) this.hair = new Hair(body.key, this.size);
+    const { hook, strap } = body.outfit;
+    // The bone of the hair carries his lamp, if he has one.
+    if (LOOSE && !hook) this.hair = new Hair(body.key, this.size);
     this.rest = pivots(this.f);
+    if (hook) this.rest[HAIR].set(...hook);
+    if (strap) this.rest[PACK].set(...strap);
     this.bones = this.rest.map(() => new THREE.Bone());
     for (let b = ARM; b < FOOT; b++) {
       const s = (b - ARM) % 2;
@@ -333,8 +348,13 @@ export class Person {
     this.mesh.bind(new THREE.Skeleton(this.bones, this.inverse), new THREE.Matrix4());
     this.root.scale.setScalar(this.size);
     const e = body.outfit.eyes;
-    this.face = new Face(body, e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
+    this.face = new Face(body, body.key === 'junkman' ? (this.lamp = GLOW.clone()) : e.glow ? GLOW : EYE, proportion(body.outfit, [0, e.y, 0], true)[1] - this.f.neck, this.f.neck, killer);
     this.bones[HEAD].add(this.face.eyes);
+    if (hook) {
+      this.bones[HAIR].add(this.face.eyes);
+      this.face.eyes.position.add(this.rest[HEAD]).sub(this.rest[HAIR]);
+      this.swings = new Lamp();
+    }
     if (!killer) this.motion.acting.mouth = () => this.face.lips();
     if (!killer) this.mark = new Mark(this.root, this.face.eyes, body.material, sideOf(this.f.hand, 0));
     if (body.weapon) {
@@ -376,6 +396,7 @@ export class Person {
   /** Before this person is dropped: their own shapes leave the graphics card. */
   dispose(): void {
     this.face.dispose();
+    this.lamp?.dispose();
     this.mark?.dispose();
     this.mesh.skeleton.dispose();
     this.cord?.mesh.geometry.dispose();
@@ -503,6 +524,13 @@ export class Person {
     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
     this.face.feeling.slip = this.slip;
     this.face.update(p, mood, dt, time, this.motion.lid, this.first, p.status === 'ghost');
+    if (this.lamp) {
+      const want = p.stun > 0 || p.limp > 0 ? 0 : p.windup > 0 ? 1 : HUNTS.has(this.face.feeling.name) ? 0.75 : 0;
+      // Up like a match, down like a coil.
+      this.flare += (want - this.flare) * (1 - Math.exp(-(want > this.flare ? 16 : 2.2) * dt));
+      this.lamp.color.lerpColors(LOW, HIGH, this.flare);
+      this.face.eyes.userData.shine = 0.95 + 0.75 * this.flare;
+    }
     this.mark?.update(p, dt, time);
     // Weak machines go without your own shadow.
     this.mesh.castShadow = !this.ghost;
@@ -530,6 +558,12 @@ export class Person {
       this.own?.hide();
       this.lampOut = p.lantern && !this.killer && p.status === 'up' && (p.carry < 0 || labour.lamp !== 'hand') && p.grip < 0 && !loose;
       this.pose(p, dt, time, loose);
+      if (this.fold || this.folded) {
+        this.folded = !!this.fold;
+        this.root.updateMatrixWorld();
+        if (this.fold) folds(this.bones, this.root.worldToLocal(WAY.copy(this.fold.at)), this.fold.u, this.fold.out);
+        else for (const b of this.bones) b.scale.setScalar(1);
+      }
       settle(this.root);
       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
       if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
@@ -1121,6 +1155,7 @@ export class Person {
     this.set(HEAD, NECK_AT, HEAD_Q);
     this.loose(SKIRT, HIP_AT, HIP_Q, HIPS, m.cloth);
     this.set(HAIR, this.at(TO, rest[HAIR], HEAD, HEAD_Q, NECK_AT), HEAD_Q);
+    if (this.swings && !this.first) this.swings.update(WAY.copy(TO).multiplyScalar(this.size).applyQuaternion(this.root.quaternion).add(this.root.position), this.root.quaternion, HEAD_Q, dt, this.bones[HAIR].quaternion);
     // Their owner sees none of it, nor does anybody far off.
     if (this.hair && this.sway(dt)) {
       const seen = !this.first && !(this.watched && this.view && this.view.position.distanceTo(this.centre) > SWAYS);
@@ -1403,7 +1438,7 @@ export class Person {
   /** A head that leans back pushes the bag on the back away, about its lower edge, so that the bed on it is never in the head. */
   private shove(): void {
     const load = this.girth?.load;
-    if (!load) return;
+    if (!load || this.killer) return;
     const [b, rest] = [this.bones[PACK], this.rest[PACK]];
     // The middle of the head, seen from the chest.
     const back = BACK_Q.copy(CHEST_Q).invert();

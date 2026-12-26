@@ -136,6 +136,7 @@ describe('the dial over the killer', () => {
 
   it('does not give him away in a borrowed face', () => {
     const f = field(1.1);
+    f.game.world.killerLook = 'clown';
     fell(f);
     back(f, 1.1);
     f.him.guise = f.other.id;

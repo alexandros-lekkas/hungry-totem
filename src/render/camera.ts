@@ -20,7 +20,7 @@ import { DOT } from '../dot';
 import { settings, swaying } from '../settings';
 import type { Person } from './person';
 import { swell } from './sea';
-import { HIMSELF, SUNK } from '../sim/gimmick';
+import { HIMSELF, SUNK, posing } from '../sim/gimmick';
 import { GHOST_EYE } from '../sim/offer';
 import { sunk } from '../sim/bored';
 import { UP, perchOf, trunkOf } from '../sim/trees';
@@ -493,7 +493,7 @@ export class Eye {
   update(world: World, me: number, pose: CameraPose, body: Pick<Person, 'cycle' | 'kick'> | undefined, dip: number, dt: number, time: number, still = false): void {
     const p = world.players[me];
     // Hiding is easier to follow from outside. Blows, falls and crawling are not: your eyes stay in your head.
-    const outside = still || !pose.first || !p || p.hiding >= 0 || !!nooseOf(world, p) || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
+    const outside = still || !pose.first || !p || p.hiding >= 0 || !!nooseOf(world, p) || posing(p) || p.status === 'escaped' || p.emote >= (p.status === 'ghost' ? Emote.wave : Emote.shiver);
     if (!p) return;
     const big = (this.big = p.role === 'killer');
     // Put down somewhere else: the camera is simply there.
@@ -569,10 +569,10 @@ export class Eye {
     const swims = p.pose === Pose.swim && p.guise !== SUNK;
     this.float = fresh ? 0 : this.float + ((swims ? swell(p.x, p.z, time) : 0) - this.float) * ease(5, dt);
     const base = (p.guise === SUNK ? max(p.y, -1.45) : p.y) + this.float;
-    const chest = base + (lying ? 0.35 : big ? 1.7 : 1);
+    const chest = base + (lying ? 0.35 : posing(p) ? 0.6 : big ? 1.7 : 1);
     // Lower with him at your heels, higher in a room, where you would cover those before you. Aiming too: a wide hat must not hide him.
     this.wider = fresh ? 0 : this.wider + ((this.feast && !big && !lying ? 1 - 0.6 * this.indoors : 0) - this.wider) * ease(5, dt);
-    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted * (1 - this.sight) + 0.18 * this.sight + 0.2 * this.indoors + FRAME.up + 0.5 * this.wider) - (lying ? 0.75 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
+    const want = base + (big ? 2.85 - 0.4 * this.indoors : 1.66 - 0.14 * this.hunted * (1 - this.sight) + 0.18 * this.sight + 0.2 * this.indoors + FRAME.up + 0.5 * this.wider) - (lying ? 0.75 : posing(p) ? 1.3 : p.pose === Pose.low ? 0.5 : 0) + (big ? 0.9 : 0.75) * this.cramp;
     const skip = this.around(p, chest);
     // It comes down before the lintel is there.
     const top = this.ceiling(p, chest, want + 0.36, skip, 0.7);

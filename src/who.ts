@@ -10,7 +10,7 @@ import { icon as sign } from './ui';
 export type Who = 'survivor' | 'traitor' | KillerLook;
 export const whoIs = (role: Role, look: string): Who => (role === 'killer' ? (look as KillerLook) : role);
 
-const TITLE: Record<Who, string> = { survivor: 'Survivor', traitor: 'Traitor', fisherman: 'The Fisherman', clown: 'The Clown', hermit: 'The Hermit' };
+const TITLE: Record<Who, string> = { survivor: 'Survivor', traitor: 'Traitor', fisherman: 'The Fisherman', clown: 'The Clown', hermit: 'The Hermit', junkman: 'The Junkman' };
 /** Which killer it is may not be known yet. */
 export const titleOf = (who: string): string => TITLE[who as Who] ?? 'Killer';
 
@@ -28,6 +28,7 @@ export const CAN: Record<Who, Can[]> = {
   traitor: [{ key: 'KeyF', picture: 'whisper', word: 'Tell him' }, { key: 'KeyF', picture: 'mask', word: 'Steal' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }],
   fisherman: [HIT, { key: 'KeyF', picture: 'hook', word: 'Hook' }, { picture: 'sea', badge: 'unseen', word: 'Swim' }, LISTEN],
   clown: [HIT, { key: 'KeyF', picture: 'mask', badge: 'gift', word: 'Disguise + trap' }, LISTEN],
+  junkman: [HIT, { key: 'KeyF', picture: 'take', badge: 'unseen', word: 'Be a part' }, LISTEN],
   hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Trap' }, { picture: 'plants', badge: 'unseen', word: 'In plants' }, LISTEN],
 };
 /** On a phone the picture is the button itself, so it needs no key. */

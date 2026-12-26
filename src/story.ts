@@ -37,6 +37,7 @@ export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
   fisherman: 'You are the killer. Let nobody escape.',
   clown: 'You are the killer. Let nobody escape.',
   hermit: 'You are the killer. Let nobody escape.',
+  junkman: 'You are the killer. Let nobody escape.',
 };
 /** The same, with the number where a room has one of its own (`neededIn`). */
 export function cardFor(who: keyof typeof CARD, room: number): string {
@@ -140,6 +141,7 @@ const WAKE: Record<KillerLook, string[]> = {
   fisherman: ['No fish again? Then bring me those.', 'Up. The tide brought people.', 'You owe me a dinner. There it goes, running.'],
   clown: ['Your audience is here. They think they can leave.', 'Curtain. And lock the doors this time.', 'Someone came to the show. Don\'t let them go early.'],
   hermit: ['They have a boat. You remember boats.', 'You missed yours by a minute. Make them miss theirs.', 'New guests. They think they are going home. Like you did.'],
+  junkman: ['They\'re picking up parts. You are a part.', 'Somebody threw you out once. Look who wants you now.', 'Go and lie down. They\'ll come to you.'],
 };
 
 /** What a match begins with, for whoever it is. It stays true for a while. */
@@ -256,6 +258,7 @@ const ABOUT_KILLER: Record<KillerLook, string[]> = {
     'He missed the last boat by a minute. He went back for his towel.', 'He came for a week. Breakfast included.',
     'He isn\'t wild. He\'s a guest.', 'He\'s packed. He\'s been packed for years.', 'He has eleven suitcases. He came with one.', 'He practises small talk. With the coconuts.', 'He was the polite one. He held the door for the others.', 'That\'s not a beard. That\'s eleven summers.',
   ],
+  junkman: ['He was the hotel\'s handyman. Then he was the hotel\'s rubbish.', 'He keeps everything. Ask him about the last group.', 'If it rattles and nobody is holding it, that\'s him.', 'Kick it first. That\'s all I\'ll say. Kick it first.', 'Nothing on this island lies about loose. Think about that.', 'He never throws anything away. Or anybody.'],
 };
 
 /** What it says to its own man, when he is the one carrying it. */
@@ -274,6 +277,7 @@ const KILLER_TALK: Record<KillerLook, string[]> = {
     'Still got the towel? Was it worth it?', 'You send no postcards. I check.', 'One minute. You\'d be a grandfather by now.',
     'They looked for you for two days. It rained on the third.', 'You\'ve told me about your car eleven times.', 'The first summer you still shaved.', 'Someone else has your desk. And your mug.', 'You liked the last ones. They still tried to leave.',
   ],
+  junkman: ['You still smell of the shed.', 'They asked you to fix the boat. You kept the bits.', 'Forty years of screws. You\'ve named some.', 'You make a lovely battery. I nearly picked you up.', 'Nobody ever bent down for you before. Now they all do.', 'Your knees are the only thing you never mended.'],
 };
 
 /** The first time it is carried into a place. Two each, so the next match differs. */
@@ -351,6 +355,7 @@ const READY_KILLER: Record<KillerLook, string[]> = {
   fisherman: ['The boat works. Remember what I ate last time.', 'They\'ve mended it. You never could keep a catch.'],
   clown: ['They\'re leaving before the finale. Before the FINALE.', 'Somebody\'s fetching their coat. You know what to do about coats.'],
   hermit: ['A boat. You waited eleven summers. Sink it.', 'There\'s your boat. There\'s no room on it. There never was.'],
+  junkman: ['The boat\'s whole. They didn\'t need you for it. They never did.', 'Every part is in. So there\'s one part too many. Hello.'],
 };
 const BONKED = [
   'Right on the nose. He\'ll want to discuss it.', 'You hit him. With my dinner.', 'He fell over. He\'ll be so embarrassed. Run.', 'Good arm. I\'ll save it for last.',
@@ -372,6 +377,7 @@ const TALLY: Record<KillerLook, string[]> = {
   fisherman: ['One plate.', 'Two. Set them facing the sea.', 'Three. You haven\'t sat down once.'],
   clown: ['One in the front row.', 'Two. That\'s a crowd.', 'Three. Do the encore.'],
   hermit: ['One. Finally, a neighbour.', 'Two. You can play cards.', 'Three. It\'s nearly a holiday.'],
+  junkman: ['One for the shelf.', 'Two. You\'ll need another shelf.', 'Three. That\'s a set.'],
 };
 
 // --- Hints ---------------------------------------------------------------------------------------------------
@@ -493,17 +499,20 @@ const MOON_BY: Record<KillerLook, string[]> = {
   fisherman: ['The tide\'s gone out. It didn\'t want to watch.', 'He\'s stopped laying plates. He\'s just bringing the table.', 'One night there was no fish. It was red like this.'],
   clown: ['Second show. No interval.', 'He\'s locked the doors. On an island. Think about that.', 'The lights went red for the finale. You\'re in it.'],
   hermit: ['Eleven summers he waited nicely. Not tonight.', 'He\'s heard about your boat. He\'d like a word.', 'It was red the night his boat left, too.'],
+  junkman: ['The shed door\'s open. It\'s never open.', 'He\'s stopped sorting. He\'ll take anything now.'],
 };
 /** For those who are down or gone: they get to see what became of the others. */
 const NEARLY: Record<KillerLook, string[]> = {
   fisherman: ['He\'ll set you a place. It\'s me who eats.', 'He\'s sorry. He says it every time. Listen for it.'],
   clown: ['He\'s keeping you a seat. You won\'t need your hands.', 'Smile. He only stays for the ones who don\'t.'],
   hermit: ['He only wants company. He\'s bad at it.', 'He\'ll carry your bag. He has eleven of them.'],
+  junkman: ['He\'ll find a use for you. He always does.', 'You bent down. Everybody bends down.'],
 };
 const AFTER: Record<KillerLook, string[]> = {
   fisherman: ['The whole village is in here. They still smell of fish.', 'He never eats. He just watches me do it.', 'His brother is next to you. Don\'t bring it up.'],
   clown: ['Good seat, that one. Everybody stays in it.', 'He bows to the empty chairs. They aren\'t empty.', 'The hotel manager is here. He says sorry about the clown.', 'He practises the laugh. That\'s the part I can\'t sleep through.', 'He knows every name in the audience. He made them up.'],
   hermit: ['There are eleven suitcases in that tent. One is his.', 'He used to be the nice one. Ask anybody in here.', 'He waves at every boat. Then he sinks it.'],
+  junkman: ['He\'s labelled us. I\'m under miscellaneous.', 'He means to mend everybody. One day.', 'It\'s tidy in his shed. That\'s the worst of it.'],
 };
 /** The moon comes even when it has been fed all night. */
 const MOON_FULL = ['This isn\'t hunger. This is dessert.', 'I ate, thank you. He hasn\'t. Run.', 'Nothing personal. I just like it red.', 'Somebody fed me tonight. I\'m doing it anyway.'];
@@ -514,11 +523,13 @@ const REVEAL_BY: Record<KillerLook, string[]> = {
   fisherman: ['Something\'s biting. There.', 'That one has your brother\'s coat. There.', 'They ate at your table. There.', 'One slipped the net. There.', 'Cast over there. Trust me.', 'The sea\'s empty. That spot isn\'t.'],
   clown: ['Someone\'s sneaking out of your show. There.', 'Empty seat. And there\'s who it belongs to.', 'That one hasn\'t clapped. There.', 'That one has the critic\'s hat. There.', 'A latecomer. Show them in.'],
   hermit: ['Someone\'s leaving without saying goodbye. There.', 'A visitor. Go and say hello. Hard.', 'That one has your sort of hat. There.', 'Somebody\'s taken your sunbed. There.', 'Footprints. Not yours. There.'],
+  junkman: ['Something\'s lying about over there. There.', 'That one\'s still in good condition. There.', 'Spare parts. Walking. There.', 'Somebody left that one out. There.'],
 };
 const CAUGHT: Record<KillerLook, string[]> = {
   fisherman: ['A good one. Don\'t throw it back.', 'That\'s better than fish.', 'See? The sea does provide.', 'Lay another plate.', 'Your brother would have let that one go.', 'You said grace. You still do that. For whom?'],
   clown: ['Front row. Very good.', 'They loved it. They fell over.', 'Hold for applause. There isn\'t any. Hold.', 'Again! Do the falling one again!', 'Now sit them with the others.', 'That\'s the manager\'s old seat. Good.', 'Straighten the hat. It\'s a photograph for them.'],
   hermit: ['That one won\'t be catching a boat.', 'Good. Company for breakfast.', 'Put their suitcase with the others.', 'Show them the good beach.', 'Another one who won\'t need a towel.', 'Ask them what year it is. Then don\'t listen.', 'They had a return ticket. So did you.'],
+  junkman: ['That\'ll come in handy.', 'Don\'t throw the box away.', 'Put it with the others. By size.', 'A bit dented. Still good.', 'You\'d have paid money for that one.'],
 };
 
 const BIT = ['He\'ll limp. You run. That\'s the whole plan.', 'I bit him. Don\'t get used to it.', 'I bit him for you. That was my lunch. I\'ll want another.', 'He tastes awful. And now I\'m hungry again.', 'You\'re welcome. I\'m empty now. Fix that.'];
@@ -582,6 +593,16 @@ const DIARY: Record<KillerLook, { home: string; pages: string[] }> = {
       'Went back for my towel. Boat left. Next one\'s tomorrow.', 'Day 19. The stone head says tomorrow too. We get on.',
       'Found a suitcase my size. Wore his shirt to dinner.', 'Practised saying hello. Out of practice. Out of voice.',
       'Day 340. Still packed.', 'A boat came! I hid the propeller. They can wait with me.',
+    ],
+  },
+  junkman: {
+    home: 'Fishing Village',
+    pages: [
+      'Hotel wants a new pump. I said I have one somewhere.',
+      'The stone head wants something fresh. I only have spares.',
+      'They left a boat. I have put it where I can find it. In pieces.',
+      'Somebody came for the battery. I had to lie very still.',
+      'Day 212. I am between the kettle and the oars. Nobody looks.',
     ],
   },
 };
@@ -1636,6 +1657,8 @@ export class Story {
           [`${n} stayed for the whole show.`, `${n} in the front row. Hands sorted.`]],
         hermit: [['Has company for breakfast at last.', 'Nobody missed the boat alone this time.'], ['Watched another boat leave without him.', 'Waved at the boat. Nobody waved back.'],
           [`${n} missed the boat. He\'s showing them round.`, `${n} staying on. He gave up his good tent.`]],
+        junkman: [['Kept the whole set. Nothing missing.', 'Every one of them on the shelf.'], ['The boat went with all its parts. He has an empty shelf.', 'Lay very still. Nobody picked him up.'],
+          [`${n} for the shelf. Labels to follow.`, `Kept ${count(kept)} of ${count(all)}. He hates an open set.`]],
       };
       return [['killer', true, this.vary(by[w.killerLook][!sailed.length ? 0 : kept === 0 ? 1 : 2])]];
     }
@@ -1745,7 +1768,7 @@ export class Story {
     if (holder?.status === 'escaped') return this.vary(['So. Which one of you has the biggest kitchen?', holder.seat ? 'I have never been up. What do birds taste like?' : 'Lovely boat. How many people live in your town?']);
     if (stayed.length === 0) return this.vary(['Fine. Go. Tell your friends about me.', 'Empty beds again. I\'ll have the brochure reprinted.', 'All of them? He\'s going to be unbearable.']);
     if (!sailed) {
-      const sit: Record<KillerLook, string> = { fisherman: 'Sit. Everyone\'s here.', clown: 'And that\'s the show. Nobody left early.', hermit: 'Unpack. All of you.' };
+      const sit: Record<KillerLook, string> = { fisherman: 'Sit. Everyone\'s here.', clown: 'And that\'s the show. Nobody left early.', hermit: 'Unpack. All of you.', junkman: 'Nothing thrown away. That\'s how I like it.' };
       return this.vary([sit[w.killerLook], ...(fed ? ['Same time next week. New boat, same company.', 'That was lovely. Who\'s next?'] : ['All I wanted was a coconut.'])]);
     }
     if (stayed.length === 1) return this.vary([`${stayed[0].name} stayed. We\'re going to get on so well.`, `One for me. Hello, ${stayed[0].name}.`]);

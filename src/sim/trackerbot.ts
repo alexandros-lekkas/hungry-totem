@@ -6,7 +6,7 @@ import type { Body } from './botbody';
 import type { Bots } from './bots';
 
 /** How far away the light over a part catches the eye between trees. */
-const SIGN_SEEN = 45;
+export const SIGN_SEEN = 45;
 
 export class Tracker {
   private nest?: Nest;

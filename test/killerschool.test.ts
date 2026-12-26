@@ -8,7 +8,7 @@ import { HIDING_SPOTS, dist, makeRng, pierPoint, type Vec2 } from '../src/sim/is
 import { Planner } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
 import { Body, angleTo, freshOrders } from '../src/sim/botbody';
-import { lush, masked } from '../src/sim/gimmick';
+import { decoyOf, lush, masked, posing } from '../src/sim/gimmick';
 import { sameLuck } from './play';
 
 /** Prints when each step began. */
@@ -19,7 +19,7 @@ afterEach(() => void vi.useRealTimers());
 
 const FIRST = ['walk', 'hear', 'find', 'hit'];
 const REST = ['search', 'guard', 'floored', 'boat', 'free'];
-const OWN: Record<KillerLook, string[]> = { fisherman: ['trick', 'hook'], clown: ['trick', 'greet'], hermit: ['trick', 'ambush', 'snare'] };
+const OWN: Record<KillerLook, string[]> = { fisherman: ['trick', 'hook'], clown: ['trick', 'greet'], hermit: ['trick', 'ambush', 'snare'], junkman: ['trick', 'lure', 'leap'] };
 const lessonOf = (host: HostSession) => host.game.world.lesson as unknown as SchoolLesson;
 const chapterOf = (host: HostSession) => host.night as unknown as Killer;
 
@@ -85,7 +85,13 @@ class Student {
       o.look = angleTo(p, q);
       if (Math.abs(Math.sin(o.look - p.aim)) < 0.05 && p.trick <= 0) o.press.push('feed');
     } else if ((step === 'trick' && look === 'clown') || (step === 'greet' && !masked(p) && dist(q, p) > 5)) { if (p.trick <= 0 && !masked(p)) o.press.push('feed'); }
-    else if (step === 'trick') go(spots.plants, 0.5);
+    else if (look === 'junkman' && ['trick', 'lure', 'leap'].includes(step)) {
+      // The blow lands half a second after he is out: until then he keeps looking at them.
+      if (!posing(p) && p.cooldown > 0 && step === 'leap' && dist(q, p) < 4) o.look = angleTo(p, q);
+      else if (!posing(p)) { if (p.trick > 0 || dist(p, spots.lie) > 1.5) go(spots.lie, 1); else o.press.push('feed'); }
+      // Lies there, and leaps only when told to and somebody is close.
+      else if (step === 'leap' && dist(q, p) < 4) { o.look = angleTo(p, q); if (Math.abs(Math.sin(o.look - p.aim)) < 0.1) o.press.push('act'); }
+    } else if (step === 'trick') go(spots.plants, 0.5);
     else if (step === 'ambush') { if (dist(q, p) < 2.6) strike(q); }
     else if (step === 'snare') { if (!snare && p.trick <= 0) o.press.push('feed'); }
     else if (['hit', 'guard', 'greet', 'boat'].includes(step)) strike(q);
@@ -107,9 +113,9 @@ function play(host: HostSession, press: () => Input, seconds: number, until: () 
 }
 
 describe('the chapter for a new killer', () => {
-  it.each(['fisherman', 'clown', 'hermit'] as const)('can be done from the first step to the last as the %s, quickly or slowly', (look) => {
+  it.each(['fisherman', 'clown', 'hermit', 'junkman'] as const)('can be done from the first step to the last as the %s, quickly or slowly', (look) => {
     // At these two the one who throws once stood behind a tree for ever, and once missed for ever from the same place.
-    for (const [slow, seed] of { fisherman: [[3, 4]], clown: [[0.5, 1]], hermit: [[2.4, 3], [12, 2]] }[look]) {
+    for (const [slow, seed] of { fisherman: [[3, 4]], clown: [[0.5, 1]], hermit: [[2.4, 3], [12, 2]], junkman: [[0.5, 1], [6, 2]] }[look]) {
       const host = round(look, undefined, seed);
       const student = new Student(host, slow);
       const steps = play(host, () => student.press(), 240, () => lessonOf(host).step === 'free');
@@ -119,7 +125,7 @@ describe('the chapter for a new killer', () => {
     }
   });
 
-  it.each(['fisherman', 'clown', 'hermit'] as const)('shows only what is new when the %s is the second one', (look) => {
+  it.each(['fisherman', 'clown', 'hermit', 'junkman'] as const)('shows only what is new when the %s is the second one', (look) => {
     const host = round(look, 'trick');
     const student = new Student(host);
     expect(play(host, () => student.press(), 90, () => lessonOf(host).step === 'free').map((s) => s.split(' ')[0])).toEqual([...OWN[look], 'boat', 'free']);
@@ -136,7 +142,44 @@ describe('the chapter for a new killer', () => {
     host.end();
   });
 
-  it.each(['fisherman', 'clown', 'hermit'] as const)('hides the first one in a bush, as the line says, for the %s', (look) => {
+  it('teaches the Junkman to be the missing part, first in somebody\'s hand and then by himself, and it is seen that a hand on him costs two hearts, his leap one', () => {
+    const host = round('junkman', 'trick');
+    const w = host.game.world, [me, , friend] = w.players;
+    const student = new Student(host);
+    const lost: string[] = [];
+    let was = 3, long = 0, is = '';
+    play(host, () => {
+      const step = lessonOf(host).step;
+      if (friend.hp < 3 && was === 3) lost.push(`${is} ${3 - friend.hp}`);
+      if (friend.hp === 1) long++;
+      if (posing(me)) expect(decoyOf(w)!.kind).not.toBe('bandage');
+      [was, is] = [friend.hp, step];
+      return student.press();
+    }, 90, () => lessonOf(host).step === 'free');
+    expect(lost).toEqual(['lure 2', 'leap 1']);
+    // Long enough for the slowest screen.
+    expect(long * TICK).toBeGreaterThan(2);
+    // The boat is whole again for what comes next.
+    expect(host.game.boatReady()).toBe(true);
+    host.end();
+  });
+
+  it('waits for the Junkman who gets up too early, and for the one who leaps at nobody', () => {
+    const host = round('junkman', 'trick');
+    const { spots } = chapterOf(host) as unknown as { spots: Record<string, Vec2> };
+    const student = new Student(host);
+    play(host, () => student.press(), 60, () => lessonOf(host).step === 'lure');
+    const me = host.game.world.players[0];
+    play(host, () => ({ ...idleInput(me.aim), act: true }), 1, () => !posing(me));
+    play(host, () => idleInput(me.aim), 6, () => false);
+    expect([lessonOf(host).step, lessonOf(host).sign?.key, posing(me)]).toEqual(['lure', 'KeyF', false]);
+    expect(dist(lessonOf(host).sign!.at, spots.lie)).toBe(0);
+    play(host, () => student.press(), 90, () => lessonOf(host).step === 'free');
+    expect(lessonOf(host).step).toBe('free');
+    host.end();
+  });
+
+  it.each(['fisherman', 'clown', 'hermit', 'junkman'] as const)('hides the first one in a bush, as the line says, for the %s', (look) => {
     const host = round(look, undefined, 1);
     const student = new Student(host);
     const prey = host.game.world.players[1];

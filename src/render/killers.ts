@@ -2,6 +2,7 @@
 import { fisherman } from './fisherman';
 import { hermit } from './hermit';
 import { clown } from './clown';
+import { junkman } from './junkman';
 
 const {  } = Math;
 
@@ -27,4 +28,4 @@ const {  } = Math;
 
 // In hermit.ts: sculpted in Blender.
 
-export const KILLERS = { fisherman, clown, hermit };
+export const KILLERS = { fisherman, clown, hermit, junkman };

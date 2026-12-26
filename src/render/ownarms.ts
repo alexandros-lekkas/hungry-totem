@@ -67,7 +67,7 @@ export interface Make { wrist: number; knuckle: number; finger: number; fist: bo
 const KILLER = { knuckle: 1, finger: 1, fist: true, straight: false, size: 1 };
 export const make = (key: string): Make => {
   if (key === 'clown') return { ...KILLER, wrist: -0.1 };
-  if (key === 'fisherman' || key === 'hermit') return { ...KILLER, wrist: -0.13 };
+  if (key === 'fisherman' || key === 'hermit' || key === 'junkman') return { ...KILLER, wrist: -0.13 };
   if (key === '6' || key === '7') return { wrist: 0, knuckle: 1, finger: 1, fist: true, straight: true, size: 1 };
   if (key === '4' || key === '5') return { wrist: 0, knuckle: 0.066, finger: 0.108, fist: false, straight: true, size: 0.82 };
   return { wrist: -0.055, knuckle: 0.022, finger: 0.066, fist: false, straight: false, size: [0.86, 1.06, 0.76, 1][Number(key)] ?? 0.9 };
@@ -151,7 +151,7 @@ export class OwnArms {
     }
     if (!cache.has(key)) cache.set(key, fetched(key));
     void cache.get(key)!.then((made) => this.parts.forEach((m, i) => {
-      m.geometry = sided(i < 2 ? made.open : made.fist, i % 2, skin, i > 1 && key.length < 2);
+      m.geometry = sided((i % 2 ? undefined : made.other) ?? (i < 2 ? made.open : made.fist ?? made.open), i % 2, skin, i > 1 && key.length < 2);
       if (!made.left || i % 2) return;
       const more = new THREE.Mesh(sided(made.left, 0), material);
       more.frustumCulled = false;

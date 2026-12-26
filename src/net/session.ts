@@ -4,7 +4,7 @@ import type { Duel } from '../sim/duel';
 import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
-import { masked } from '../sim/gimmick';
+import { masked, reins } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
 import { Stride, absent, mayStrike, STRIKE } from '../sim/prowl';
 import { looseSolids, type NightName } from '../sim/twists';
@@ -707,6 +707,7 @@ export class GuestSession implements Session {
     if (self.snared > 0) self.stun = Math.max(self.stun, Math.min(self.snared, 0.15));
     const input = unpackInput(keys);
     movePlayer(self, input, TICK, bloodMoon, phase !== 'play' || made(this.newest, self) || (self.role === 'killer' && killerWait > KILLER_WAIT));
+    reins(this.newest, self, input.act);
     raise(this.newest, self, input);
     light(this.newest, self, input);
     this.stride.step(this.newest, self, input.act, keys[0]);

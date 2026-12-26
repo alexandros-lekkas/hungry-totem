@@ -12,6 +12,9 @@ const SCRAPS = PLAIN ? 14 : 44;
 const HANGS = 1.05;
 export const LIES = 20;
 const SMOKE = ['#d9cdb0', '#cfc09c', '#e4dac2', '#9c4a40', '#a85d50', '#c7b58f'].map((c) => new THREE.Color(c));
+/** The Junkman's: rust and dust, low over what he is lying down as. */
+const DUST = ['#8f7a66', '#a08c76', '#86603f', '#b09c84', '#7d6c5c', '#96755a'].map((c) => new THREE.Color(c));
+const FLAKES = ['#8a4a26', '#a35a2c', '#5a3222', '#82a09a'].map((c) => new THREE.Color(c));
 const PAPER = ['#c2524a', '#e6d6a8', '#f2ead6', '#7b9da3', '#d9a45c'].map((c) => new THREE.Color(c));
 
 interface Puff { x: number; y: number; z: number; r: number; out: THREE.Vector3; late: number }
@@ -21,7 +24,7 @@ interface Scrap { at: THREE.Vector3; v: THREE.Vector3; turn: THREE.Euler; spin: 
 export function smokeMaterial(solid = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: solid, colorWrite: !solid, fog: true, defines: solid ? { SOLID: 1 } : {},
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { warm: { value: 0 }, mid: { value: new THREE.Vector3() } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { warm: { value: 0 }, soft: { value: 0 }, mid: { value: new THREE.Vector3() } }]),
     vertexShader: `
       attribute vec2 state;
       uniform vec3 mid;
@@ -50,6 +53,7 @@ export function smokeMaterial(solid = false): THREE.ShaderMaterial {
       }`,
     fragmentShader: `
       uniform float warm;
+      uniform float soft;
       varying vec2 at;
       // Flat: a rounding error in its number would jump to other noise, in squares.
       flat varying vec2 how;
@@ -73,7 +77,7 @@ export function smokeMaterial(solid = false): THREE.ShaderMaterial {
         float n = noise(q) * 0.62 + noise(q * 2.3 + 5.0) * 0.38;
         float d = length(at) + (n - 0.5) * 0.62;
         // As it thins, it is eaten from the edge inwards.
-        float a = smoothstep(0.86, 0.5, d + (1.0 - how.x) * 0.55) * min(1.0, how.x * 1.6) * close * smoothstep(1.0, 0.76, length(at));
+        float a = smoothstep(0.86, mix(0.5, 0.12, soft), d + (1.0 - how.x) * mix(0.55, 0.3, soft)) * min(1.0, how.x * mix(1.6, 1.15, soft)) * close * smoothstep(1.0, 0.76, length(at));
         #ifdef SOLID
           if (a < 0.3) discard;
         #endif
@@ -98,6 +102,7 @@ export class Poof {
   private state = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 2), 2);
   /** He bursts out of it: open in front at once. */
   private quick = false;
+  private rust = false;
   private age = 99;
   private own = false;
   private behind = false;
@@ -131,10 +136,15 @@ export class Poof {
   }
 
   /** `own`: he looks out from the middle of it, so it stays at the edges. `behind`: he sees himself from behind, and past it whoever he is about to strike. */
-  burst(x: number, y: number, z: number, own: boolean, quick: boolean, warm: number, behind = false): void {
+  burst(x: number, y: number, z: number, own: boolean, quick: boolean, warm: number, behind = false, rust = false): void {
     this.age = 0;
+    this.rust = rust;
     this.quick = quick;
-    (this.smoke.material as THREE.ShaderMaterial).uniforms.warm.value = warm;
+    const { uniforms } = this.smoke.material as THREE.ShaderMaterial;
+    uniforms.warm.value = warm * (rust ? 0.6 : 1);
+    uniforms.soft.value = rust ? 1 : 0;
+    // Dust has no hard front: you look into it.
+    this.near.visible = !rust;
     this.own = own;
     this.behind = behind;
     this.at.set(x, y, z);
@@ -143,6 +153,11 @@ export class Poof {
       const h = (i + 0.5) / PUFFS;
       const a = i * 2.4;
       const wide = 0.62 * Math.sin(Math.PI * (0.16 + 0.72 * h));
+      if (rust) {
+        // Half of it in a heap over the part, the rest in puffs of their own round about, close to the ground.
+        const heap = i % 2 === 0, far = heap ? 0.3 * Math.sqrt(h) : 0.6 + 0.65 * Math.random();
+        return { x: Math.cos(a) * far, y: heap ? 0.2 + h * 0.75 : 0.16 + 0.16 * Math.random(), z: Math.sin(a) * far, r: heap ? 0.42 + 0.12 * Math.random() : 0.2 + 0.2 * Math.random(), out: new THREE.Vector3(Math.cos(a), heap ? 0.12 : 0.05, Math.sin(a)).multiplyScalar(0.7 + Math.random() * 0.8), late: heap ? 0.1 * Math.random() : -0.12 * Math.random() };
+      }
       return { x: Math.cos(a) * wide, y: 0.2 + h * 2.75, z: Math.sin(a) * wide, r: 0.52 + 0.24 * Math.random(), out: new THREE.Vector3(Math.cos(a), 0.25 + h * 0.7, Math.sin(a)).multiplyScalar(0.7 + Math.random() * 0.8), late: Math.random() * 0.2 };
     });
     this.scraps = Array.from({ length: SCRAPS }, () => {
@@ -150,20 +165,24 @@ export class Poof {
       const v = 1 + Math.random() * 2.6;
       return { at: new THREE.Vector3(x + Math.cos(a) * 0.3, y + 1.2 + Math.random(), z + Math.sin(a) * 0.3), v: new THREE.Vector3(Math.cos(a) * v, 2 + Math.random() * 3, Math.sin(a) * v), turn: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), spin: new THREE.Vector3(Math.random() * 9 - 4, 0, Math.random() * 9 - 4), down: false };
     });
-    this.smoke.visible = this.paper.visible = true;
+    // Going in he leaves nothing on the ground that would tell the part from a real one.
+    this.smoke.visible = true;
+    this.paper.visible = !rust || quick;
+    for (let i = 0; i < SCRAPS; i++) this.paper.setColorAt(i, rust ? FLAKES[i % FLAKES.length] : PAPER[i % PAPER.length]);
+    this.paper.instanceColor!.needsUpdate = true;
   }
 
   update(dt: number, cam: THREE.Camera): void {
     this.age += dt;
     const { age, m, q, p, s, at } = this;
     this.smoke.visible = age < HANGS + 0.25;
-    this.paper.visible = age < LIES;
+    this.paper.visible &&= age < LIES;
     if (this.smoke.visible) {
       // On his near side, or his shape would shade the smoke in front of him. Round his own eyes the cloud goes where he looks.
       const mid = (this.near.material as THREE.ShaderMaterial).uniforms.mid.value as THREE.Vector3;
       if (this.own) mid.set(0, 0, -1.6).applyMatrix4(cam.matrixWorld);
-      else mid.set(at.x, at.y + 1.2, at.z).lerp(cam.position, Math.min(0.5, 1 / Math.max(0.1, cam.position.distanceTo(at))));
-      const holds = this.behind ? (this.quick ? 0.07 : 0.12) : this.quick ? 0.13 : 0.24;
+      else mid.set(at.x, at.y + (this.rust ? 0.6 : 1.2), at.z).lerp(cam.position, Math.min(0.5, 1 / Math.max(0.1, cam.position.distanceTo(at))));
+      const holds = this.rust && !this.quick ? 0.42 : this.behind ? (this.quick ? 0.07 : 0.12) : this.quick ? 0.13 : 0.24;
       const thin = this.behind ? 0.62 : 1;
       const lasts = this.behind ? 0.42 : HANGS - (this.quick ? 0.15 : 0);
       const grow = Math.min(1, age / (this.quick ? 0.06 : 0.09));
@@ -183,13 +202,13 @@ export class Poof {
         // Some stand between him and whoever looks, whichever side that is. They go first.
         const front = i < 5;
         const [ox, oz] = front ? [(tx / away) * 0.75, (tz / away) * 0.75] : [o.x, o.z];
-        const [x, y, z] = [at.x + ox + o.out.x * drift * (this.quick ? 1.7 : 1), at.y + (front ? 0.35 + i * 0.62 : o.y) + o.out.y * drift * 0.8, at.z + oz + o.out.z * drift * (this.quick ? 1.7 : 1)];
-        return { x, y, z, r: (front ? 0.95 : o.r * 1.45) * thin * grow * (1 + 0.35 * drift), solid: front ? (this.behind ? 0 : Math.max(0, 1 - go / (this.quick ? 0.12 : 0.34))) : this.behind && o.y > 1.9 ? 0 : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
+        const [x, y, z] = [at.x + ox + o.out.x * drift * (this.quick ? 1.7 : 1), at.y + (front ? (this.rust ? 0.22 + i * 0.17 : 0.35 + i * 0.62) : o.y) + o.out.y * drift * 0.8, at.z + oz + o.out.z * drift * (this.quick ? 1.7 : 1)];
+        return { x, y, z, r: (front ? (this.rust ? 0.5 : 0.95) : o.r * 1.45) * thin * grow * (1 + 0.35 * drift), solid: front ? (this.behind ? 0 : Math.max(0, 1 - go / (this.quick ? 0.12 : 0.34))) : this.behind && o.y > 1.9 ? 0 : solid, i, d: -Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z) };
       }).sort((a, b) => a.d - b.d);
       // Furthest first, or the near ones would be drawn under them.
       list.forEach((o, n) => {
         this.smoke.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q.identity(), s.setScalar(Math.max(0.0001, o.r))));
-        this.smoke.setColorAt(n, SMOKE[o.i % SMOKE.length]);
+        this.smoke.setColorAt(n, (this.rust ? DUST : SMOKE)[o.i % SMOKE.length]);
         this.state.setXY(n, o.solid, o.i);
       });
       this.state.needsUpdate = this.smoke.instanceColor!.needsUpdate = true;

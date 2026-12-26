@@ -15,7 +15,7 @@ import {
 } from './sim/game';
 import { type Deed } from './settings';
 import { MOVED, STANDS } from './sim/bored';
-import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
+import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, THINGS, POSED, UNSEEN, WATCHED, Claws, masked, posing, twinOf, watched } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
@@ -697,20 +697,22 @@ export class Hud {
     $('trick').classList.toggle('rest', (!near && time > this.trickUntil) || signs());
   }
 
+  private claws = new Claws();
   /** The killer's own trick stays in its corner: filling, ready, or at work, and then what he passes for and what ends it. */
   private gimmick(world: World, p: Player, alive: boolean, time: number): void {
     const look = world.killerLook;
     const worn = masked(p);
+    const lies = posing(p) ? THINGS[p.guise! - POSED] : '';
     const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
     const full = Math.round(clamp(share, 0, 1) * 25) * 4;
-    const ready = !worn && full === 100 && !unarmed(world, p);
-    const picture = worn ? icon(face(p.guise!)) : pic({ fisherman: 'hook', clown: 'mask', hermit: 'snare' }[look]);
-    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${pic('gift')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
+    const ready = !worn && !lies && full === 100 && !unarmed(world, p);
+    const picture = worn ? icon(face(p.guise!)) : pic(lies || { fisherman: 'hook', clown: 'mask', hermit: 'snare', junkman: 'take' }[look]);
+    this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'clown' && !worn ? `<em>${pic('gift')}</em>` : look === 'junkman' && ready && watched(world, p) ? `<em>${pic('eye')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
     const box = $('trick');
     box.classList.remove('dead', 'rest');
-    box.classList.toggle('worn', worn);
+    box.classList.toggle('worn', worn || !!lies);
     box.classList.toggle('slips', worn && share < 1 - FACE_SLIPS / FACE_TIME);
-    box.classList.toggle('lit', ready && !!ownOffer(world, p));
+    box.classList.toggle('lit', ready && (look === 'junkman' ? !watched(world, p) : !!ownOffer(world, p)));
     // His hands are full.
     box.classList.toggle('cant', !worn && (p.carry >= 0 || p.grip >= 0));
     if (ready && this.fresh && !this.callUntil) this.callUntil = time + 2.5;
@@ -725,6 +727,8 @@ export class Hud {
     // The corner, or on a phone the button, has the face already.
     const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
       : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Only your eyes show<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`
+      // What he is. Somebody within a leap who comes no closer: the key for it, and nothing else.
+      : lies ? (this.claws.out(world, p) ? `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>` : '')
       // No word: his eyes shine on the water, and whoever watched him go under knows for long. On a phone it would lie under the ear.
       : p.guise === SUNK && !this.touch ? `<i>${pic('sea')}</i>` : '';
     this.set('as', alive ? as : '');

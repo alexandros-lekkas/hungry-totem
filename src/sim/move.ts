@@ -104,6 +104,12 @@ export interface Mover extends Vec2 {
   fuse: number;
 }
 
+/** `guise` from here on, so many of them: he lies there as a thing (gimmick.ts). */
+export const POSED = 90;
+export const SHAPES = 4;
+/** A strike out of that is a leap: this fast ahead and up, some two metres in all. */
+const SPRING = 6.5;
+const SPRING_UP = 4;
 export const PERSON = 1000;
 /** In `grip`, which everybody is told anyway: so a friend and the killer see it, and it costs no message. */
 export const AIMS = -2;
@@ -279,6 +285,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   }
 
   // --- Jumping and diving ---
+  if (free && input.act && p.grounded && (p.guise ?? 0) >= POSED && p.guise! < POSED + SHAPES) spring(p);
   if (free && p.buffer > 0 && !flat && !swimming && mayKick(p, go)) kick(p, go);
   else if (free && pressed && !flat && !swimming && mayDive(p, go)) dive(p, dx, dz, wants);
   // Swimming or wading, whoever goes on against the pier or the boat gets out by themselves.
@@ -504,6 +511,16 @@ function slow(p: Mover, by: number): void {
   const keep = v > by ? (v - by) / v : 0;
   p.vx *= keep;
   p.vz *= keep;
+}
+
+/** Up off the ground and at them, where he looks. */
+function spring(p: Mover): void {
+  p.yaw = p.aim;
+  p.vx = sin(p.aim) * SPRING;
+  p.vz = cos(p.aim) * SPRING;
+  p.vy = SPRING_UP;
+  p.grounded = false;
+  p.coyote = p.buffer = 0;
 }
 
 function dive(p: Mover, dx: number, dz: number, wants: number): void {
@@ -924,9 +941,10 @@ function drift(p: Mover, dx: number, dz: number, dt: number): void {
   if (p.speed > 0.5) p.yaw = towards(0, angleBetween(p.yaw, atan2(p.vx, p.vz)), TURN * dt) + p.yaw;
 }
 
-/** People ease apart instead of standing inside each other. Soft, so nobody can plug a doorway. */
+const lain = (p: { guise?: number }) => (p.guise ?? -1) >= POSED && p.guise! < POSED + SHAPES;
+/** People ease apart instead of standing inside each other. Soft, so nobody can plug a doorway. Through the Junkman as a part they walk as through any part. */
 export function jostle(people: Mover[], dt: number): void {
-  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && !climbing(p) && p.pose < Pose.barrel);
+  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && !climbing(p) && p.pose < Pose.barrel && !lain(p));
   solid.forEach((a, i) => {
     for (const b of solid.slice(i + 1)) {
       if (Math.abs(a.y - b.y) > 1.4 || a.grip >= PERSON || b.grip >= PERSON) continue;

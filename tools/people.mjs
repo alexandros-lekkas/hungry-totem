@@ -3,9 +3,9 @@
  *   npm run people [-- 0 clown ...]     DRAFT=1 is quicker and rougher
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createServer } from 'vite';
 
 const args = process.argv.slice(2);
@@ -14,7 +14,7 @@ const server = await createServer({ configFile: false, server: { middlewareMode:
 if (one) {
   const { MeshoptSimplifier: thinner } = await import('meshoptimizer');
   await thinner.ready;
-  const { mouldBody } = await server.ssrLoadModule('/src/render/mould.ts');
+  const { mouldBody, bolt, lighter } = await server.ssrLoadModule('/src/render/mould.ts');
   const { pack } = await server.ssrLoadModule('/src/render/pack.ts');
   const { reweigh, finished } = await server.ssrLoadModule('/src/render/weights.ts');
   const { outfitFor } = await server.ssrLoadModule('/src/render/mould.ts');
@@ -22,10 +22,16 @@ if (one) {
   /** Keeps every corner within `error` metres, and numbers points in the order they are used. */
   const thin = (index, position, extra, width, weights, error) =>
     thinner.simplifyWithAttributes(index, position, 3, extra, width, weights, null, 0, error, ['ErrorAbsolute'])[0];
-  const made = mouldBody(one, process.env.DRAFT ? 0.014 : 0.009, thin);
+  // The game's own things that somebody wears.
+  const { unpackThing } = await server.ssrLoadModule('/src/render/thingfile.ts');
+  const things = Object.fromEntries((outfitFor(one).bolted ?? []).map(({ thing }) => [thing, unpackThing(new Uint8Array(inflateRawSync(readFileSync(`src/things/${thing}.bin`))))]));
+  const { stiff, ...made } = mouldBody(one, process.env.DRAFT ? 0.014 : 0.009, thin, things);
   // Which bones move which skin.
   reweigh(made.body, outfitFor(one), Number.isNaN(Number(one)), one);
   airy(made.body, finished(outfitFor(one)));
+  if (stiff) made.body = bolt(made.body, stiff);
+  const { most } = outfitFor(one);
+  if (most) made.body = lighter(made.body, most, thin);
   const file = deflateRawSync(pack(made), { level: 9 });
   writeFileSync(`src/people/${one}.bin`, file);
   console.log(one.padEnd(10), Object.entries(made).filter(([, m]) => m).map(([n, m]) => `${n} ${(m.index.length / 3000).toFixed(1)}k`).join(', '), `${Math.round(file.length / 1024)} KB`);

@@ -16,7 +16,7 @@ import { handleOf } from './knots';
 import { HIDING_SPOTS, LOCKS, dist } from '../sim/island';
 import { angleBetween, reach, type Input } from '../sim/move';
 import { forNothing, vain } from '../note';
-import { carryOffer, handOffer, lessonOf, mainOffer, ownOffer, refusal, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
+import { carryOffer, handOffer, lessonOf, mainOffer, ownOffer, refusal, seeming, victim, wordOf, type Key, type Offer, type Refusal, type Thing } from '../sim/offer';
 import { blowAt, worksAt, inVain } from '../sim/vaults';
 import { SIGN_NAMES, icon as sign, type IconName } from '../ui';
 import { capOf, capsOf, keyOf, settings, type Deed } from '../settings';
@@ -367,7 +367,7 @@ export class Interact {
     const why = refusal(world, p, key);
     if (!why) return;
     // A face is somebody's look: who it was does not matter.
-    vain(`${key} ${why.on?.kind === 'item' ? world.items[why.on.id].kind : why.on?.kind ?? 'nothing'}${why.lacks ? `, ${why.lacks.replace(/^face-\d+$/, 'somebody')}` : ''}`);
+    vain(`${key} ${why.on?.kind === 'item' ? seeming(world, p)[why.on.id].kind : why.on?.kind ?? 'nothing'}${why.lacks ? `, ${why.lacks.replace(/^face-\d+$/, 'somebody')}` : ''}`);
     this.refused = this.time;
     this.flash = 1;
     this.say('no');
@@ -530,7 +530,7 @@ export class Interact {
       const off = Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
       if (off < best) [best, found] = [off, { kind, id }];
     };
-    for (const i of world.items) {
+    for (const i of seeming(world, p)) {
       // What still flies after a throw is not something to take yet.
       if (i.holder !== -1 || i.lost > 0 || i.hot > 0 || i.kind === 'snare') continue;
       if (p.role === 'killer' && (i.stuck > 0 || i.kind === 'bandage')) continue;

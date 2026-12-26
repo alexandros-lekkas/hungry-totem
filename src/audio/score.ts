@@ -1,5 +1,6 @@
 /** Tells the band what the match feels like, and has each killer hum as he looks for you. */
 import { RUNS } from '../sim/move';
+import { posing } from '../sim/gimmick';
 import { BLEED_TIME, type Player, type World } from '../sim/game';
 import { CAMP, clamp, clearLine, dist } from '../sim/island';
 import { Band, CALM_MOOD } from './band';
@@ -119,7 +120,9 @@ export class Score {
       } else if (this.hot > 0.25) this.scareIn = Math.max(this.scareIn, 12);
     }
 
-    if (this.song && (!loose || this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
+    // As a thing he is silent, and the rest of a tune would tell where he lies.
+    const lies = world.killerLook === 'junkman' && !!killer && (killer.status !== 'up' || posing(killer));
+    if (this.song && (lies || !loose || this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
     // The killer sings to itself while it looks for you, and stops when it has found you.
     this.songIn -= dt;
     // You hear him the first time while he is still far off, and not just as he jumps out at you.
@@ -128,7 +131,7 @@ export class Score {
     this.farther = away;
     if (loose && killer !== me && this.songIn <= 0 && !singing) {
       this.songIn = away < 45 ? 7 + Math.random() * 3 : 9 + Math.random() * 8;
-      if (killer.status === 'up' && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
+      if (!lies && killer.status === 'up' && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
         this.song = mix.play(`song-${world.killerLook}`, { at: killer, take: this.take++ % 2 });
         if (this.song && away < 50) mix.duck(0.6, 1.5);
       }

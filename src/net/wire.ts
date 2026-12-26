@@ -213,7 +213,7 @@ export const packInfo = (world: World): Info => ({
 });
 
 /** Every killer there is. The compiler asks for a new one here. */
-const KILLERS: Record<KillerLook, true> = { fisherman: true, clown: true, hermit: true };
+const KILLERS: Record<KillerLook, true> = { fisherman: true, clown: true, hermit: true, junkman: true };
 /** What things are called: words of our own, never markup. */
 const isKind = (v: unknown) => typeof v === 'string' && /^[a-z][a-z -]{0,23}$/.test(v);
 

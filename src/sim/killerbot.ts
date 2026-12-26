@@ -2,7 +2,8 @@
 import { running } from './gadgets';
 import { litUp } from './flare';
 import { useOf } from './uses';
-import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
+import { Nook } from './nook';
+import { Claws, LEAP, STOPS, SUNK, UNSEEN, isOneTooMany, lush, masked, overWater, posing, watched } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, storey, type Vec2 } from './island';
 import { STANDS } from './bored';
@@ -186,6 +187,7 @@ export class KillerBrain implements Brain {
     }
     if (this.sapper.flees()) return;
     this.sense();
+    if (posing(this.p)) return this.lie();
     const q = this.pick();
     const hunting = this.mood === 'stare' || this.mood === 'creep' || this.mood === 'chase';
     if (this.mood === 'gloat') return this.gloat();
@@ -326,6 +328,10 @@ export class KillerBrain implements Brain {
       this.body.orders.press.push('feed');
       return this.be('creep', 13);
     }
+    // They have not seen him and come this way: he is a battery before they look up.
+    const comes = q.speed > 1 && (q.vx * (this.p.x - q.x) + q.vz * (this.p.z - q.z)) / (d * q.speed) > 0.3;
+    if (this.bots.game.world.killerLook === 'junkman') this.waits = false;
+    if (!aware && d > 11 && Math.abs(q.y - this.p.y) < 2 && this.settle(comes ? 0.9 : 0.35, 'met')) return;
     // Out of the bush only for somebody close by.
     if (this.p.guise === UNSEEN && this.mood === 'listen' && d > 7) { this.target = -1; return; }
     if (again || d < 8) return this.be('chase');
@@ -506,7 +512,7 @@ export class KillerBrain implements Brain {
   private leaveSomething(): void {
     const { p, bots } = this;
     const look = bots.game.world.killerLook;
-    if (look === 'fisherman' || p.trick > 0 || p.carry >= 0) return;
+    if (look === 'fisherman' || look === 'junkman' || p.trick > 0 || p.carry >= 0) return;
     const here = bots.game.world.items.some((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, p) < 7);
     const lying = bots.game.world.items.some((i) => (i.kind === 'snare' || i.fake) && i.holder === ON_GROUND && dist(i, p) < 9);
     if (!lying && bots.chance(here || dist(p, BOAT) < 26 ? 0.9 : 0.4 * (1 - bots.ease * 0.6))) this.body.orders.press.push('feed');
@@ -523,6 +529,8 @@ export class KillerBrain implements Brain {
       const k = this.known(q);
       k.bored = this.now + 55;
       k.hits = 1;
+      // Friends come for them. They find a part beside them, that was not there before.
+      if (this.settle(0.6, 'bait')) return;
       return this.quit();
     }
     this.chaseFrom = this.now - 8;
@@ -558,6 +566,8 @@ export class KillerBrain implements Brain {
     k.slipped = this.now;
     // They got in before his eyes. Now and then he goes straight for it, else he looks beside it, strolls off and turns round: time to slip out.
     const saw = k.into >= 0;
+    // Round the corner they cannot see him either: they look back and there is only a part. Not for somebody who stands still, or upstairs.
+    if (!saw && Math.hypot(k.vx, k.vz) > 1 && Math.abs(k.y - p.y) < 1.5 && this.settle(0.5, 'corner')) return;
     const watched = saw && bots.chance(0.3 - bots.ease * 0.2);
     if (k.slips >= 4 && !saw) {
       // In and out of sight for ever. Try something else.
@@ -598,6 +608,8 @@ export class KillerBrain implements Brain {
     if (!next || this.now > this.until) {
       const k = this.prey.get(this.target);
       if (k) k.bored = Math.max(k.bored, this.now + 5);
+      // They are in there somewhere, and come out in the end. Then something useful lies here.
+      if (this.settle(0.4, 'lost')) return;
       return this.quit();
     }
     o.to = next.at;
@@ -632,6 +644,7 @@ export class KillerBrain implements Brain {
       if (this.waits) {
         this.waits = false;
         this.checks = [];
+        if ((this.byPart || this.glow(40) || (this.nook.at && dist(this.nook.at, p) < 4)) && this.settle(1, 'ambush')) return;
         return this.be('listen', this.bots.range(8, 16));
       }
       this.be2('listen', 1 + this.bots.rng() * 1.2);
@@ -714,6 +727,8 @@ export class KillerBrain implements Brain {
     if (n && !dips && this.now - n.time < 8 && !(this.shunned && this.now < this.shunned.until && dist(n, this.shunned) < 14)) {
       if (n.loud > 1 || dist(p, n) > 3) return this.be('check', 14 + dist(p, n) / 4);
     }
+    // Somebody is likely to come past over there.
+    if (this.nook.update(bots.game.world, p) && this.now > this.setUntil && bots.chance(0.05) && this.ambush()) return;
     if (!this.route.length) this.plan();
     const to = this.route[0];
     if (!to) return;
@@ -739,7 +754,7 @@ export class KillerBrain implements Brain {
     this.leaveSomething();
     // Sometimes a glance, sometimes a long hard listen, sometimes straight on.
     if (p.guise === SUNK && !this.route.length) return this.be('listen', bots.range(8, 16));
-    if (this.lurk()) return;
+    if (this.lurk() || this.ambush()) return;
     if (bots.chance(0.68)) this.be('listen', bots.chance(0.2) ? bots.range(2.5, 4.5) : bots.range(0.5, 1.8));
   }
 
@@ -759,6 +774,93 @@ export class KillerBrain implements Brain {
     return true;
   }
   private waits = false;
+
+  /** A part still lies there, or lanterns glow between the trees: he goes and lies down where they will see his light and not him. */
+  private ambush(): boolean {
+    const { p, bots } = this;
+    const { world } = bots.game;
+    if (world.killerLook !== 'junkman' || p.trick > 5 || p.carry >= 0 || this.now < this.setUntil || !bots.chance(0.8)) return false;
+    const glow = this.glow(90);
+    const part = this.byPart;
+    // The place that glints for a person comes first.
+    const at = this.nook.update(world, p) ?? (part ? bots.spot(part, 13, 6) : glow && bots.spot(glow, 26, 16));
+    if (!at) return false;
+    this.setUntil = this.now + 20;
+    this.route = [];
+    this.checks = [{ at, spot: -1 }];
+    this.waits = true;
+    this.be('search', 12 + dist(p, at) / 3);
+    return true;
+  }
+  private setUntil = 0;
+  private nook = new Nook();
+  /** The nearest lantern he could see shine between the trees. */
+  private glow(far: number): Player | undefined {
+    const { p, bots } = this;
+    const { world } = bots.game;
+    return world.players.filter((q) => q.role !== 'killer' && q.status === 'up' && q.lantern && q.hiding < 0 && !absent(world, q) && dist(q, p) < far).sort((a, b) => dist(a, p) - dist(b, p))[0];
+  }
+  /** A real part that lies close by, where he can see it: here they come. The lights over them are not for him. */
+  private get byPart(): Vec2 | undefined {
+    return this.bots.game.world.items.find((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0 && dist(i, this.p) < 25 && clearLine(this.p, i));
+  }
+
+  /** The Junkman lies down where people walk and look about, if nobody he knows of is watching. */
+  private settle(chance: number, why = ''): boolean {
+    const { p, bots } = this;
+    if (bots.game.world.killerLook !== 'junkman' || p.trick > 0 || p.carry >= 0 || p.grip >= 0 || !p.grounded || dist(p, CAMP) < 9 || watched(bots.game.world, p) || !bots.chance(chance)) return false;
+    if (why !== 'met' && why !== 'corner' && [...this.prey.values()].some((k) => k.notice > 0.2)) return false;
+    this.noise = undefined;
+    this.haunt = undefined;
+    this.route = [];
+    this.strikes = 0;
+    this.why = why;
+    this.body.halt();
+    this.body.orders.press.push('feed');
+    // Until then, and longer while somebody is about. Beside a real part it is worth a while: there they come from far off.
+    this.be('listen', why === 'ambush' ? bots.range(12, 18) : this.byPart || why === 'bait' ? bots.range(9, 14) : bots.range(5, 7));
+    return true;
+  }
+  /** What made him lie down, for the test bench. */
+  why = '';
+  /** When he bursts out, a moment after his claws would light up. */
+  private strikes = 0;
+  private claws = new Claws();
+  private gap = 99;
+
+  /** He lies there. Best of all they put a hand on him. If they only stand about, or walk past, he strikes. */
+  private lie(): void {
+    const { p, bots } = this;
+    const o = this.body.orders;
+    this.body.halt();
+    const near = bots.game.world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && q.limp <= 0 && !absent(bots.game.world, q) && dist(q, p) < 26 && clearLine(p, q))
+      .sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (!near) {
+      // With his light out nobody comes from far off any more: up, and later as something else.
+      if (this.now < this.until && !isOneTooMany(bots.game.world)) return this.lookAbout(1.3, 1.4);
+      o.press.push('feed');
+      // Nobody came: he goes and looks for them before he waits by the way again.
+      this.setUntil = Math.max(this.setUntil, this.now + 40);
+      return this.quit();
+    }
+    const d = dist(near, p);
+    o.look = angleTo(p, near);
+    const nears = d < this.gap - 0.04;
+    this.gap = d;
+    if (nears) this.until = Math.max(this.until, this.now + (d < LEAP ? STOPS + 2 : d < 12 ? 2.5 : 1.2));
+    // They do not come, or they stand there and talk: then he comes to them.
+    if (this.now > this.until || this.now - this.since > 30) { o.press.push('feed'); this.target = near.id; this.chaseFrom = this.bestGapTime = this.now; this.bestGap = d; return this.be('chase'); }
+    // The same rule as the sign on a person's screen: whoever still comes may put a hand on him. Whoever stops, turns round or walks past gets away if he waits.
+    if (!this.claws.out(bots.game.world, p)) return void (this.strikes = 0);
+    this.strikes ||= this.now + bots.range(0.2, 0.5);
+    if (this.now < this.strikes) return;
+    o.press.push('act');
+    this.strikes = 0;
+    this.target = near.id;
+    this.chaseFrom = this.bestGapTime = this.now;
+    this.bestGap = d;
+    this.be('chase');
+  }
 
   /** The Fisherman goes into the water beside the dock and waits there: everybody has to come to the boat. */
   private dip(far = 120): boolean {

@@ -22,6 +22,7 @@ import { WAKES } from '../sim/musket';
 import { flyFor } from '../sim/balloon';
 import { since, throws, toyArm } from './toyarm';
 import { dazed, gunArms, kneel } from './gunpose';
+import { bangs, hurry, limps, springs } from './junkmoves';
 import { Labour } from './toil';
 import type { Grasp } from './grasp';
 
@@ -217,6 +218,8 @@ const GAITS: Record<string, Gait> = {
   fisherman: { top: 4.2, stride: [1.32, 2.2], stance: [0.6, 0.72], lift: [0.08, 0.2], crouch: [0.02, 0.05], bob: [0.03, 0.05], sway: [0.07, 0.04], hunch: [0.24, 0.36], lean: [0.06, 0.24], wide: 1.02, toes: 0.17, roll: 0.1 },
   // Upright, light on his feet, far too cheerful.
   clown: { top: 4.2, stride: [1.38, 2.3], stance: [0.56, 0.68], lift: [0.15, 0.24], crouch: [0.0, 0.03], bob: [0.034, 0.06], sway: [0.05, 0.03], hunch: [0.02, 0.12], lean: [0.0, 0.15], wide: 0.95, toes: 0.12, roll: 0.08 },
+  // Bent under what he carries, on one boot and one pail.
+  junkman: { top: 4.2, stride: [1.2, 2.1], stance: [0.6, 0.72], lift: [0.05, 0.16], crouch: [0.05, 0.08], bob: [0.035, 0.06], sway: [0.085, 0.055], hunch: [0.46, 0.58], lean: [0.1, 0.28], wide: 1.1, toes: 0.12, roll: 0.13 },
   // Low like an ape, head pushed forward.
   hermit: { top: 4.2, stride: [1.22, 2.05], stance: [0.58, 0.72], lift: [0.06, 0.18], crouch: [0.05, 0.085], bob: [0.022, 0.055], sway: [0.055, 0.045], hunch: [0.4, 0.55], lean: [0.1, 0.3], wide: 1.12, toes: 0.2, roll: 0.09 },
 };
@@ -252,6 +255,13 @@ const WAYS: Record<string, Row12[]> = {
     [3.03, 1.74, 0.31, 0.1, 0.05, 0.005, 0.12, 0, 0.3, 0.105, 0.18, 0.0],
     [4.3, 2.5, 0.195, 0.1, 0.06, 0.28, 0.15, 0, 0.3, 0.12, 0.24, 0.02],
   ],
+  // Heavy and low, and always about to fall over.
+  junkman: [
+    [0, 0.72, 0.64, 0.045, 0.035, 0.02, 0.05, 0.05, 0.25, 0.04, 0.07, 0.24],
+    [1.2, 1.05, 0.56, 0.05, 0.045, 0.03, 0.12, 0.05, 0.28, 0.07, 0.13, 0.24],
+    [3.03, 1.95, 0.29, 0.1, 0.085, 0.09, 0.24, 0.03, 0.35, 0.12, 0.22, 0.25],
+    [4.3, 2.7, 0.185, 0.135, 0.1, 0.25, 0.34, 0.02, 0.5, 0.14, 0.27, 0.28],
+  ],
   // A long low lope.
   hermit: [
     [0, 0.75, 0.62, 0.05, 0.035, 0.02, 0.06, 0.06, 0.3, 0.05, 0.08, 0.2],
@@ -284,6 +294,16 @@ const SWINGS: Record<string, Beat[]> = {
     [0.17, 0.07, -0.1, 0.36, 0, 0.3, 0, 0, -0.07, -0.37, 0.5, 0.16, 0, 0],
     [0.3, 0.08, -0.15, 0.46, 0, 0.42, 0, 0, -0.07, -0.54, 0.48, 0.64, 0, 0],
     [0.46, 0.04, -0.08, 0.25, 0, 0.2, 0, 0, -0.1, -0.44, 0.42, 0.2, -0.4, 0],
+  ],
+  // The claw, from over the shoulder.
+  junkman: [
+    [-0.3, -0.04, -0.04, -0.05, -0.2, -0.1, -0.4, 0.05, -0.55, 0.35, 0.25, 0, 0, 0],
+    [-0.14, -0.1, -0.06, -0.16, -0.35, -0.22, -0.8, 0.15, -0.5, 0.6, -0.05, 0, 0, 0],
+    [-0.05, -0.1, -0.05, -0.18, -0.36, -0.26, -0.85, 0.17, -0.46, 0.64, -0.1, 0, 0, 0],
+    [0.02, 0.12, -0.07, 0.3, 0.15, 0.3, 0.25, 0, -0.12, -0.05, 0.72, 0, 0, 0],
+    [0.09, 0.15, -0.14, 0.4, 0.25, 0.4, 0.55, -0.1, 0.16, -0.55, 0.66, 0, 0, 0],
+    [0.2, 0.1, -0.12, 0.34, 0.25, 0.34, 0.55, -0.1, 0.24, -0.68, 0.48, 0, 0, 0],
+    [0.45, 0.04, -0.07, 0.18, 0.1, 0.2, 0.25, -0.04, 0.05, -0.72, 0.4, 0, 0, 0],
   ],
   // One arm, from over the shoulder down across the body.
   hermit: [
@@ -377,7 +397,7 @@ const NONE = new THREE.Quaternion();
 const turn = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(E1.set(x, y, z, 'YXZ'));
 
 /** The heavy end of each weapon, from the fist: along the handle from and to, then across it. */
-const HEADS: Record<string, [number, number, number, number]> = { clown: [0.54, 0.88, -0.25, 0.25], hermit: [0.54, 0.88, -0.25, 0.25], fisherman: [0.3, 0.64, -0.4, 0.1] };
+const HEADS: Record<string, [number, number, number, number]> = { clown: [0.54, 0.88, -0.25, 0.25], hermit: [0.54, 0.88, -0.25, 0.25], fisherman: [0.3, 0.64, -0.4, 0.1], junkman: [0, 0.06, -0.2, 0.02] };
 
 /** The other end of the handle. */
 const BUTT = -0.25;
@@ -1189,6 +1209,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[C.wp] = -0.36 + 0.24 * still - 0.08 * fast + lead * 0.05 + 0.06 * drop - max(0, this.hill) * 1.2;
       w[C.ww] = -0.22 + 0.08 * cos(a - 0.8) * m;
     }
+    if (key === 'junkman') limps(w, f.neck, this.cyc, m * max(0, forwards), fast);
     if (this.clown) {
       this.restWeapon();
       // The long handle comes after the shoulders.
@@ -1251,7 +1272,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     // Just stopped: the feet come together at once.
     this.halt = moving ? 1 : max(0, this.halt - dt / 0.8);
     const { flow } = this;
-    if (moving) this.cyc = frac(this.cyc + turnRate);
+    if (moving) this.cyc = frac(this.cyc + turnRate * (this.key === 'junkman' ? hurry(this.cyc, step(3.2, 4.2, this.pace)) : 1));
     const [wx, wz] = speed > 0.05 ? [this.vx / (speed * size), this.vz / (speed * size)] : [0, 0];
     // Heavy boots and long shoes tip less.
     const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
@@ -2692,6 +2713,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     to.on = p.windup > 0;
   }
 
+  /** Seconds since the Junkman burst out of a part. */
+  sprung = 9;
+
   /** What the arms do on top of standing, walking or jumping. Returns its name, so a change can be blended. */
   private work(p: Player, mood: Mood, time: number, first: boolean, snared: boolean, flying: boolean, dt: number): string {
     const { want: w, f, run, going, fear, key } = this;
@@ -2699,6 +2723,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const a = this.cyc * TAU;
     const lead = cos(a) * going;
     const beatUp = sin(2 * a) * going;
+    if (this.sprung < 0.34) springs(w, n, this.sprung += dt);
     if (this.killer) {
       const thrown = this.throwing;
       const t = this.swingTime(p);
@@ -2735,7 +2760,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
             const hit = step(-0.05, 0.14, t);
             const sag = step(0.14, 0.42, t);
             const reach = step(-0.3, -0.12, t) * (1 - hit);
-            this.hand(0, lerp(w[C.lx], lerp(lerp(0.4, 0.52, hit) - 0.08 * sag, 0.22, reach), k), lerp(w[C.ly], n + lerp(lerp(-0.56, -0.64, hit) - 0.08 * sag, -0.26, reach), k), lerp(w[C.lz], lerp(lerp(0.2, -0.12, hit) + 0.14 * sag, 0.42, reach), k));
+            // The Junkman's lamp hangs there: his glove goes out to the side.
+            if (key === 'junkman') this.hand(0, lerp(w[C.lx], 0.62, k * reach), lerp(w[C.ly], n - 0.25, k * reach), lerp(w[C.lz], lerp(0.2, -0.3, hit) + 0.2 * sag, k));
+            else this.hand(0, lerp(w[C.lx], lerp(lerp(0.4, 0.52, hit) - 0.08 * sag, 0.22, reach), k), lerp(w[C.ly], n + lerp(lerp(-0.56, -0.64, hit) - 0.08 * sag, -0.26, reach), k), lerp(w[C.lz], lerp(lerp(0.2, -0.12, hit) + 0.14 * sag, 0.42, reach), k));
           }
           return thrown ? 'cast' : 'swing';
         }
@@ -2757,7 +2784,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         w[C.nr] += 0.4 * sin(c - 1) * up;
         w[C.nw] *= 1 - up;
         // The hand holds the side of the head and leaves the face free.
-        this.hand(0, lerp(w[C.lx], 0.4, up), lerp(w[C.ly], n + 0.16, up), lerp(w[C.lz], 0.1, up) + 0.16 * sin(up * PI));
+        if (key === 'junkman') this.hand(0, lerp(w[C.lx], 0.3, up), lerp(w[C.ly], n - 0.12, up), lerp(w[C.lz], 0.5, up));
+        else this.hand(0, lerp(w[C.lx], 0.4, up), lerp(w[C.ly], n + 0.16, up), lerp(w[C.lz], 0.1, up) + 0.16 * sin(up * PI));
         w[C.el] = 1.3;
         if (this.clown) this.hand(1, -0.34, n - 0.52, 0.38);
         w[C.ry] -= 0.04;
@@ -3335,7 +3363,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const beatUp = this.speedOf[C.hy];
     this.cloth[0].step(clamp((ahead * 0.035 + pushA * 0.07) * k + beatUp * 0.12, -0.5, 0.55), dt);
     this.cloth[1].step(clamp((-side * 0.035 - pushS * 0.07) * k - this.speedOf[C.hx] * 0.25, -0.45, 0.45), dt);
-    this.pack[0].step(clamp(-pushA * 0.03 * k - beatUp * 0.12 - clamp(vy, -9, 9) * 0.006, -0.2, 0.2), dt);
+    const bang = this.key === 'junkman' ? bangs(this.cyc, this.going, step(3.2, 4.2, this.pace)) : 0;
+    this.pack[0].step(clamp(-pushA * 0.03 * k - beatUp * 0.12 - clamp(vy, -9, 9) * 0.006, -0.2, 0.2) + bang, dt);
     this.pack[1].step(clamp(pushS * 0.03 * k + this.speedOf[C.cw] * 0.02 + this.spinning * 0.022, -0.24, 0.24), dt);
   }
 }

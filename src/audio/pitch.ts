@@ -1,6 +1,6 @@
-import { BASSES, BONES, ORGANS, SHELLS, SQUEEZES, STONES, TINES, WOODS } from './instruments';
+import { BASSES, BONES, IRONS, ORGANS, SHELLS, SQUEEZES, STONES, TINES, WOODS } from './instruments';
 
-const HAVE: Record<string, readonly number[]> = { wood: WOODS, bass: BASSES, shell: SHELLS, tine: TINES, stone: STONES, squeeze: SQUEEZES, organ: ORGANS, bone: BONES };
+const HAVE: Record<string, readonly number[]> = { wood: WOODS, bass: BASSES, shell: SHELLS, tine: TINES, stone: STONES, squeeze: SQUEEZES, organ: ORGANS, bone: BONES, iron: IRONS };
 /** Which recording to use for a note, and how fast to play it. */
 export function voicing(play: string, note?: number): { name: string; rate: number } {
   if (note === undefined) return { name: play, rate: 1 };

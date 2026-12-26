@@ -3,7 +3,7 @@
  * It watches the world and works out what must have made a noise, so guests need no extra messages.
  */
 import { Emote } from '../sim/emotes';
-import { masked } from '../sim/gimmick';
+import { masked, posing } from '../sim/gimmick';
 import { words } from '../render/manners';
 import { say, sungAt } from './throats';
 import { TUNE } from './tune';
@@ -36,6 +36,9 @@ interface Track {
   snared: number;
   /** On his knee from a musket ball. */
   shot: boolean;
+  /** The Junkman lies there as a thing, or is not to be seen at all. */
+  lies: boolean;
+  swings: number;
   windup: number;
   lantern: boolean;
   status: Player['status'];
@@ -92,11 +95,11 @@ const HANDS_IN = [0.3, 0.8];
 /** Seconds that wet shoes squelch. */
 const SOAKED = 11;
 const CLANK: Record<string, string> = { 'fuel can': 'clank-fuel', battery: 'clank-battery', propeller: 'clank-propeller', totem: 'clank-totem' };
-const GAIT = { fisherman: 'boot-squelch', clown: 'shoe-squeak', hermit: 'bone-rattle' } as const;
+const GAIT = { fisherman: 'boot-squelch', clown: 'shoe-squeak', hermit: 'bone-rattle', junkman: 'boot-pail-junkman' } as const;
 /** Metres from one foot to the next, walking and running, as in render/motion.ts. */
-const STRIDE = { fisherman: [1.53, 1.82], clown: [1.35, 1.67], hermit: [1.71, 2.05] } as const;
+const STRIDE = { fisherman: [1.53, 1.82], clown: [1.35, 1.67], hermit: [1.71, 2.05], junkman: [1.53, 1.82] } as const;
 /** Each killer walks at its own pitch. */
-const WEIGHT = { fisherman: 0.94, clown: 1.06, hermit: 1.0 } as const;
+const WEIGHT = { fisherman: 0.94, clown: 1.06, hermit: 1.0, junkman: 0.96 } as const;
 
 export class Foley {
   private people: Track[] = [];
@@ -210,6 +213,8 @@ export class Foley {
     this.breathe(world.players[me], dt);
     this.waiting(world, world.players[me]);
     this.sights(world, me);
+    this.junk = world.killerLook === 'junkman';
+    if (this.doubt && this.time > this.doubt.until) { const { at } = this.doubt; this.doubt = undefined; this.peek(at, true); }
     if (world.phase !== 'reveal') {
       world.items.forEach((o, i) => o.holder === -1 && o.lost <= 0 ? this.flight(`i${i}`, o.kind, o, time) : this.things.delete(`i${i}`));
       world.props.forEach((o, i) => this.flight(`p${i}`, o.kind, o, time));
@@ -229,11 +234,12 @@ export class Foley {
     const now: Track = {
       killer,
       x: p.x, z: p.z, vy: p.vy, stride: was?.stride ?? 0, foot: was?.foot ?? 0, steps: was?.steps ?? 0, down: was?.down ?? 0, air: !p.grounded && p.pose !== Pose.swim, airTime: 0, pose: p.pose, limp: p.limp > 0, snared: p.snared, shot: killer && p.limp <= 0 && p.stun > 2,
-      windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
+      lies: killer && world.killerLook === 'junkman' && (posing(p) || p.status === 'ghost'), swings: p.swings, windup: p.windup, lantern: p.lantern, status: p.status, carry: p.carry, hp: p.hp,
       fell: was?.fell ?? 0, inside: was?.inside ?? false, wet: was?.wet ?? 0, cycle: was?.cycle ?? 0, emote: p.emote, acting: 0, humming: was?.humming, sawAt: was?.sawAt ?? -99, still: was?.still ?? 0, stillNext: was?.stillNext ?? 0.6, work: was?.work ?? 0,
     };
     this.people[i] = now;
     if (now.humming && !p.emote) { now.humming.stop(0.15); now.humming = undefined; }
+    if (was && was.lies !== now.lies && world.phase === 'play') this.scrap(p, was, now.lies, mine);
     if (!was || p.status === 'ghost' || p.status === 'escaped') return;
     // Your own body is close to your ears, so it is not placed in the world.
     const spot = { ...(mine ? {} : { at: p }), bus: mine ? 'body' : 'world' } as const;
@@ -248,13 +254,13 @@ export class Foley {
       // He was gone, under water or among the leaves, and there he is: his chain runs over his shoulder, or the birds go up. An arm already raised is heard one picture later.
       if (killer && moved > 3) {
         now.windup = 0;
-        if (was.status === 'ghost' && !mine) mix.play(world.killerLook === 'fisherman' ? 'gimmick-chain' : 'gimmick-birds', { at: p });
+        if (was.status === 'ghost' && !mine && !was.lies) mix.play(world.killerLook === 'fisherman' ? 'gimmick-chain' : 'gimmick-birds', { at: p });
       }
       return;
     }
     if (p.emote) this.act(p, now, was, dt, killer ? world.killerLook : '', spot, world);
     this.water(p, now, dt, moved, killer, loud, spot);
-    if (killer && !mine && world.phase === 'play' && world.killerWait <= 0) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
+    if (killer && !mine && world.phase === 'play' && world.killerWait <= 0 && !now.lies) this.lurk(p, now, moved / Math.max(dt, 1e-3), dt, world.killerLook);
     this.mend(p, now, world, dt, spot, mine);
     // The jaws, louder than anything about a snare that is only undone. Then the chain, at every tug.
     if (nooseOf(world, p)) { if (was.snared - p.snared > 0.2) mix.play('rope-tug', spot); }
@@ -307,15 +313,29 @@ export class Foley {
     const speed = moved / Math.max(dt, 1e-3);
     const [walk, dash] = STRIDE[world.killerLook];
     const long = killer ? walk + (dash - walk) * clamp((speed - KILLER_WALK) / (6.6 - KILLER_WALK), 0, 1) : 0.3 + 0.165 * clamp(speed, 1.5, 8);
-    const down = this.arms?.[i]?.steps ?? now.down;
+    const drawn = this.arms?.[i];
+    const down = drawn?.steps ?? now.down;
     const met = down !== now.down;
     now.down = down;
     if (speed < 0.5 || (met ? now.stride < long * 0.4 : now.stride < long * 1.5)) return;
     now.stride = 0;
-    now.foot = 1 - now.foot;
+    // His pail comes down as a round begins and his boot in the middle of it (render/junkmoves.ts), and the two are not alike.
+    now.foot = drawn && killer && world.killerLook === 'junkman' ? Number((drawn.cycle + 0.25) % 1 >= 0.5) : 1 - now.foot;
     now.steps++;
     this.step(p, now, speed, killer, mine, world, spot);
   }
+
+  /** The Junkman folds up where he stood, or comes out of what he was: off the ground or with somebody's hand in his claw he bursts, else he only gets up. */
+  private scrap(p: Player, was: Track, folds: boolean, mine: boolean): void {
+    const bursts = !folds && p.limp <= 0 && (!p.grounded || p.swings !== was.swings);
+    if (folds) this.folded = { x: was.x, z: was.z, at: this.time };
+    // What lands now is his.
+    if (bursts) { this.struck = this.time; this.mix.duck(0.2, 0.3); }
+    this.mix.play(`scrap-${folds ? 'fold' : bursts ? 'burst' : 'rise'}-junkman`, mine ? { bus: 'body', gain: 0.6 } : { at: folds ? { x: was.x, z: was.z } : p });
+  }
+  private folded = { x: 0, z: 0, at: -99 };
+  /** The rules have one word for his folding up and for his looking into a bush. The next pictures tell which it was. */
+  private doubt?: { at: Vec2; until: number };
 
   private gait(id: number): Gait {
     return (this.gaits[id] ??= new Gait());
@@ -481,10 +501,17 @@ export class Foley {
       if (!mine && away < 9) this.tread?.();
       // His own he hears as everybody hears their own: one foot and hardly the other, and less the longer he walks.
       const own = mine ? gait.step(now, ground, run, true, false).gain : 0;
+      const limps = world.killerLook === 'junkman';
+      const pail = limps && !foot;
       // Through your own boots it would drown out the prey you are listening for.
-      mix.play(`boot-${ground}`, { ...spot, gain: (mine ? own * 0.27 : side * (0.68 - run * 0.02) * close), rate: rate * WEIGHT[world.killerLook], ...(run > 0.4 && { hold: 0.17 }) });
+      const full = mine ? own * 0.27 : side * (0.68 - run * 0.02) * close;
+      mix.play(`boot-${ground}`, { ...spot, gain: full * (pail ? 0.35 : 1), rate: rate * WEIGHT[world.killerLook] * (limps && foot ? 0.9 : 1), ...(run > 0.4 && { hold: 0.17 }) });
       // At a run only two steps of three, each a little different, or one squeak becomes the only thing you hear.
-      if (mine ? steps % 3 === 0 : run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
+      if (limps) {
+        if (pail) mix.play(GAIT.junkman, { ...spot, gain: full, rate });
+        // Only at a run is the can on his back thrown about.
+        else if (run > 0.15) mix.play('boot-can-junkman', { ...spot, gain: full * (0.3 + 0.6 * run), rate, wait: 0.05 });
+      } else if (mine ? steps % 3 === 0 : run < 0.4 || Math.random() < 0.67) mix.play(GAIT[world.killerLook], { ...spot, gain: (mine ? 0.11 : (0.8 + 0.7 * run) * close * (mix.light ? 1.5 : 1)) * (0.7 + 0.6 * Math.random()), rate: rate * (0.94 + 0.12 * Math.random()), wait: 0.03 });
       if (ground === 'water') { const deep = clamp(this.depth(p) / 0.7, 0, 1); if (deep > 0.2) mix.play('wade', { ...spot, gain: side * (0.4 + 0.6 * deep) * (0.6 + 0.5 * run) * (mine ? 0.5 : 1), rate: rate * 0.78 }); }
       else if (wet > 0 && steps % 2 === 0) mix.play('squish', { ...spot, gain: (0.35 + 0.65 * (wet / SOAKED)) * (mine ? 0.5 : 1), rate: rate * 0.75, wait: 0.05 });
       return;
@@ -550,13 +577,19 @@ export class Foley {
     if (heavy && soft) this.mix.play('drop-earth', { at: { ...o }, gain: Math.max(0.6, hard) });
   }
 
-  /** Your own rattling part would drown out everything else, so you hear every other shake, and softer. */
-  rattle(mine: boolean, at: Vec2): void {
-    if (mine && (this.shake = !this.shake)) return;
-    this.mix.play('rattle', mine ? { gain: 0.35 } : { at });
+  /** Your own rattling part would drown out everything else, so you hear every other shake, and softer. `all`: the Junkman has to know each time he gives himself away. `lying`: nobody carries it, so it is him, and that is for whoever stands close by. */
+  rattle(mine: boolean, at: Vec2, all = false, lying = false): void {
+    if (mine && !all && (this.shake = !this.shake)) return;
+    this.mix.play('rattle', mine ? { gain: 0.35 } : { at, ...(lying && { far: 20 }) });
   }
 
+  private junk = false;
   hide(at: Vec2, search: boolean): void {
+    if (this.junk && search) this.doubt = { at: { ...at }, until: this.time + 0.1 };
+    else this.peek(at, search);
+  }
+  private peek(at: Vec2, search: boolean): void {
+    if (this.time - this.folded.at < 0.5 && Math.hypot(at.x - this.folded.x, at.z - this.folded.z) < 1.5) return;
     const kind = hideKind(at);
     // Found: whatever lands next is his.
     const real = hides(at);

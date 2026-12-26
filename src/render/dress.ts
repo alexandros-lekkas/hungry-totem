@@ -27,8 +27,23 @@ export interface Part {
   worn?: number;
   /** How it takes light: 'skin', 'cloth', 'leather', 'metal', 'hair', 'gloss' (plastic, glass) or 'plain' (wood). Guessed by stuffOf when left out. */
   stuff?: Stuff;
+  /** Hangs on this one bone and never bends. */
+  stiff?: number;
+  /** Its colour changes softly and gets the points for that. */
+  stain?: boolean;
   /** Below 1 for thin or detailed parts. */
   fine?: number;
+}
+
+/** One of the game's own things (src/things) on a body, in its real size and dirtier. */
+export interface Bolted {
+  thing: string;
+  /** Where its `middle` comes to lie, how it is turned, and the bone it hangs on. */
+  at: V; turn: V; middle: V; bone: number;
+  stuff: Stuff;
+  /** Half the room it takes, for the shade it throws. */
+  half: V;
+  seed: number;
 }
 
 export type Brush = CanvasRenderingContext2D;
@@ -41,6 +56,13 @@ export interface Outfit {
   /** Held in the right hand, built around the grip, pointing along +z. */
   weapon?: Part[];
   rough: number;
+  /** Where a lamp hangs that has a bone of its own (HAIR). */
+  hook?: V;
+  /** What a thing that bangs on his back (PACK) turns about. */
+  strap?: V;
+  bolted?: Bolted[];
+  /** No more triangles than this in the end. */
+  most?: number;
   /** Changes the proportions after sculpting: taller and slimmer bodies, smaller heads. */
   build?: { tall: number; slim: number; head: number };
   /** How far parts that move apart must overlap before the hidden bit is left out, for big bodies that turn a lot. */

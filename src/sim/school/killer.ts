@@ -1,14 +1,14 @@
 /**
  * The killer's chapter: everything a new killer should have done once, on the beach by the first night's pier, with two computer friends.
  * Three hits put somebody down, so the first friend's three hearts go two and one: hit and run after them, then the bush. Then the other one comes to help.
- * What this one of the three killers does that the others cannot comes between, while the first friend still has a heart left.
- * Opened at the step 'trick', for another of the three, there is only that, the boat, and playing on.
+ * What this one of the four killers does that the others cannot comes between, while the first friend still has a heart left.
+ * Opened at the step 'trick', for another of the four, there is only that, the boat, and playing on.
  */
 import { BOAT_REACH, GONE, IN_BOAT, ON_GROUND, REACH, TICK, idleInput, isPart, type Game, type Input, type KillerLook, type Player, type Seat } from '../game';
 import { BOAT, HIDING_SPOTS, clearLine, dist, floorAt, landHeight, pierPoint, type Vec2 } from '../island';
 import { Body, angleTo } from '../botbody';
 import type { Bots } from '../bots';
-import { SUNK, UNSEEN, lush, masked } from '../gimmick';
+import { SUNK, UNSEEN, lush, masked, posing } from '../gimmick';
 import { Pose, reach } from '../move';
 import { carries, treads } from '../noise';
 import { open } from '../path';
@@ -31,10 +31,14 @@ const LOOKS = 1.4;
 const THROWS = 6.5;
 /** His trick is ready again sooner than in a match. */
 const TRICK_WAIT = 4;
+/** A real part lies at least so far off, or he could not pass for it. */
+const APART = 36;
+/** So near his place he may lie down. */
+const PLACE = 5;
 /** A blow this soon after he was gone, or had a face on, came out of it. */
 const FROM_HIDING = 2.5;
 
-/** What all three have in common. */
+/** What all four have in common. */
 const FIRST = ['walk', 'hear', 'find', 'hit', 'search', 'guard', 'floored'];
 
 export class Killer extends Chapter {
@@ -43,7 +47,7 @@ export class Killer extends Chapter {
   private readonly prey: Player;
   private readonly friend: Player;
   private legs = new Map<Player, Body>();
-  private readonly spots: Record<'start' | 'totem' | 'walkA' | 'walkB' | 'shore' | 'sea' | 'plants' | 'wood', Spot>;
+  private readonly spots: Record<'start' | 'totem' | 'walkA' | 'walkB' | 'shore' | 'sea' | 'plants' | 'wood' | 'lie', Spot>;
   /** Seconds of a step that takes a while. */
   private spent = 0;
   private toA = true;
@@ -52,6 +56,10 @@ export class Killer extends Chapter {
   private misses = -1;
   private rises = false;
   private pulled = false;
+  /** The friend has just lost two hearts at once. */
+  private torn = false;
+  /** Somebody's hand was on him. */
+  private taken = false;
   /** The friend was hit in this step. */
   private struck = false;
   private hid = -99;
@@ -59,7 +67,7 @@ export class Killer extends Chapter {
   private fell = new Map<Player, number>();
   private scattered = false;
   private was = '';
-  /** It is another of the three this time. */
+  /** It is another of the four this time. */
   private again = false;
 
   constructor(game: Game, bots: Bots, pick: string | undefined, end: (done: boolean) => void) {
@@ -69,7 +77,7 @@ export class Killer extends Chapter {
     for (const p of [this.prey, this.friend]) this.legs.set(p, new Body(game, bots.planner, bots.rng, p, 1));
     this.spots = {
       start: clear(-34, -2), totem: clear(-26, 4), walkA: clear(-7, -7), walkB: clear(-6, 7), shore: clear(1, -5),
-      sea: { ...near(pierPoint(8, -7), (p) => landHeight(p.x, p.z) < -1.3), y: 0 }, plants: near(clear(-18, 0), (p) => safe(p) && thick(p)), wood: clear(-28, 8),
+      sea: { ...near(pierPoint(8, -7), (p) => landHeight(p.x, p.z) < -1.3), y: 0 }, plants: near(clear(-18, 0), (p) => safe(p) && thick(p)), wood: clear(-28, 8), lie: clear(-20, -3),
     };
     w.nests = [];
     for (const i of w.items) {
@@ -81,7 +89,7 @@ export class Killer extends Chapter {
   }
 
   private get look(): KillerLook {
-    return this.pick === 'clown' || this.pick === 'hermit' ? this.pick : 'fisherman';
+    return this.pick === 'clown' || this.pick === 'hermit' || this.pick === 'junkman' ? this.pick : 'fisherman';
   }
 
   override begin(from?: string): this {
@@ -192,6 +200,21 @@ export class Killer extends Chapter {
         done: () => this.struck, sign: () => (this.disguised ? on(friend, 'swipe') : trick('mask')),
       },
     ];
+    if (this.look === 'junkman') {
+      const lies = () => posing(this.me);
+      const place = (): Sign => ({ at: { ...spots.lie, y: spots.lie.y + 2.1 }, picture: 'take', badge: 'unseen', ...(ready() && { key: 'KeyF' as const, reach: 3 }) });
+      return [
+        { id: 'trick', say: 'They look for parts. Be a part.', help: 'Go to the sign. There, be a part.', done: () => lies() && dist(this.me, spots.lie) < PLACE, sign: () => (lies() ? undefined : place()) },
+        {
+          id: 'lure', say: `Do not move. ${b} picks you up.`, help: `Be a part again. ${b} comes to you.`,
+          begin: () => void (this.taken = false), done: () => this.taken, sign: () => (lies() ? on(friend, 'take', { hurry: true }) : place()),
+        },
+        {
+          id: 'leap', say: `Be a part again. ${b} is close: burst out.`, help: `Be a part. Look at ${b}. Then hit.`,
+          done: () => this.struck, sign: () => (lies() || this.disguised ? on(friend, 'swipe', { hurry: true }) : place()),
+        },
+      ];
+    }
     return [
       { id: 'trick', say: 'Stand still between the plants. You are gone.', help: 'Into the green. Do not move.', done: gone(UNSEEN), sign: () => ({ ...over(spots.plants, 'hide'), hurry: true }) },
       { id: 'ambush', say: `Wait. ${b} walks past. Hit.`, help: `Into the green again. Let ${b} come close.`, done: () => this.struck, sign: () => (this.disguised ? on(friend, 'swipe') : over(spots.plants, 'hide')) },
@@ -232,6 +255,7 @@ export class Killer extends Chapter {
   override tick(): void {
     // The base throws the events away that it does not know.
     this.pulled ||= this.game.events.some((e) => e.type === 'hook' && e.hit >= 0);
+    this.taken ||= this.game.events.some((e) => e.type === 'sound' && e.name === 'snap');
     super.tick();
   }
 
@@ -249,25 +273,29 @@ export class Killer extends Chapter {
       game.physics.takeItem(i.id);
       i.holder = GONE;
     }
-    if (masked(me) || me.guise === UNSEEN) this.hid = this.now;
+    if (masked(me) || posing(me) || me.guise === UNSEEN) this.hid = this.now;
     // It never leaves here. Whoever starts it has to begin again.
     if (w.engine > 0.94) w.engine = 0.35;
     if (step !== this.was) {
       this.was = step;
       this.spent = 0;
       this.struck = this.rises = false;
-      if (friend.status === 'up') friend.hp = 3;
+      if (friend.status === 'up' && !this.torn) friend.hp = 3;
       if (step !== 'boat') w.engine = 0;
       // They patched themselves up meanwhile, and there are two to play with again.
       if (!['guard', 'floored'].includes(step) && prey.status !== 'up') Object.assign(prey, { status: 'up', hp: 3, bleed: 0, hold: 0, safe: 2 });
     }
+    this.lacks();
     if (this.free) return this.wakes();
     if (prey.status === 'down') prey.bleed = 30;
     // With nobody on their feet a match is over, so this one never falls. One heart is gone for a moment, and grows back.
-    if (friend.hp < 3) {
-      const counts = step === 'greet' || step === 'ambush' ? this.disguised : step === 'boat' ? dist(friend, BOAT) < 14 : true;
-      if (friend.safe > 2.5 && counts) this.struck = true;
-      friend.hp = friend.safe > 0.5 ? 2 : 3;
+    if (friend.hp >= 3) this.torn = false;
+    else {
+      const counts = ['greet', 'ambush', 'leap'].includes(step) ? this.disguised : step === 'boat' ? dist(friend, BOAT) < 14 : true;
+      if (friend.safe > 2.5 && counts && !(this.torn && friend.hp === 1)) this.struck = true;
+      // With a hand on the Junkman it is two at once, and that stays to be seen, also into the next step. It counts only once.
+      this.torn = friend.hp === 1 && friend.safe > 0.5;
+      friend.hp = friend.safe > 0.5 ? (this.torn ? 1 : 2) : 3;
     }
     // Their light would find the Hermit before he has struck once.
     prey.lantern = friend.lantern = !(this.look === 'hermit' && ['trick', 'ambush'].includes(step));
@@ -275,6 +303,21 @@ export class Killer extends Chapter {
     if (['walk', 'hear', 'find'].includes(step)) prey.hp = 3;
     // Nor while he learns his trick: the last heart is for the bush.
     if (!this.free && !FIRST.includes(step)) prey.hp = Math.max(prey.hp, 2);
+  }
+
+  /** While the Junkman learns his trick the boat lacks a part, or there would be none for him to be. It lies far from him, where nobody goes. */
+  private lacks(): void {
+    if (this.look !== 'junkman') return;
+    const { game, me } = this;
+    const part = game.world.items.find(isPart)!;
+    const now = !this.free && !FIRST.includes(this.step) && this.step !== 'boat';
+    if (!now) {
+      if (part.holder !== ON_GROUND || this.free) return;
+      game.physics.takeItem(part.id);
+      part.holder = IN_BOAT;
+    } else if (!posing(me) && (part.holder !== ON_GROUND || dist(part, me) < APART)) {
+      this.lay(part.id, [clear(-75, 0), clear(-30, 60), clear(-30, -60)].sort((a, b) => dist(b, me) - dist(a, me))[0]);
+    }
   }
 
   /** No more than one lesson's worth of hits while its line is still read. */
@@ -335,11 +378,20 @@ export class Killer extends Chapter {
       if (!this.disguised) return void go(spots.walkB);
       if (dist(friend, past) < 1.6) this.toA = !this.toA;
       go(past);
+    } else if (step === 'lure' && posing(me)) {
+      go(me, 1.3);
+      if (dist(friend, me) > 3) return;
+      o.look = angleTo(friend, me);
+      if (reach(friend, me) < REACH * 0.8 && Math.abs(Math.sin(o.look - friend.aim)) < 0.4) o.press.push('tapUse');
+    } else if (step === 'leap' && (posing(me) || this.disguised)) {
+      // Close enough to be caught, and never a hand on it.
+      go(me, 2.6);
+      if (dist(friend, me) < 4) o.look = angleTo(friend, me);
     } else if (step === 'snare' && this.snare) go(this.snare, 0.1);
     else if (step === 'boat') {
       go(pierPoint(21), 1, true);
       o.use = dist(friend, BOAT) < BOAT_REACH - 0.4;
-    } else go(this.look !== 'fisherman' && ['trick', 'snare'].includes(step) ? spots.walkB : pierPoint(14, 0.8), 1);
+    } else go(this.look !== 'fisherman' && ['trick', 'snare', 'lure', 'leap'].includes(step) ? spots.walkB : pierPoint(14, 0.8), 1);
   }
 
   /** Until he has lain there once and got up by himself, also with him at their heels. Till the next one they keep away. */
@@ -427,7 +479,7 @@ export const KILLER: ChapterCard = {
   title: 'Killer',
   map: FIRST_MAP,
   size: FIRST_SIZE,
-  picks: ['fisherman', 'clown', 'hermit'],
+  picks: ['fisherman', 'clown', 'hermit', 'junkman'],
   seats: (me) => {
     const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((l) => l !== me.look % 8);
     const names = ['Gary', 'Linda', 'Kevin'].filter((n) => n !== me.name);

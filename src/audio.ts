@@ -631,7 +631,7 @@ export class Sound {
         if (held && isPart(held) && (since?.what !== who.carry || mix.now - since.at < 0.4)) mix.play('found', mine ? { bus: 'music', gain: 0.8 } : { at });
         break;
       }
-      case 'rattle': this.foley.rattle(who === me && dist(me, e) < 1.5 + lead, at); break;
+      case 'rattle': this.foley.rattle(who === me && dist(me, e) < 1.5 + lead && (me.role === 'killer' || (me.carry >= 0 && me.speed > 3)), at, me.role === 'killer', !world.players.some((p) => p.carry >= 0 && dist(p, e) < 2.5)); break;
       case 'hide':
         // The same word for looking into a hiding place and for laying a trap: that is him bending down.
         if (who.role === 'killer' && who.hiding < 0 && world.killerLook !== 'fisherman' && world.items.some((i) => i.holder === ON_GROUND && i.hot > 0 && (i.kind === 'snare' || world.killerLook === 'clown') && dist(i, e) < 2)) {

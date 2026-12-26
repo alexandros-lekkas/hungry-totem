@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HIMSELF, SUNK, UNSEEN, lush, masked, slipped, twinOf } from '../sim/gimmick';
+import { HIMSELF, SUNK, UNSEEN, lush, masked, posing, slipped, twinOf } from '../sim/gimmick';
+import { Pose } from '../sim/move';
+import { BURSTS, FOLDS, HIDES, RISES } from './junkmoves';
 import { dist } from '../sim/island';
 import { KILLER_WALK } from '../sim/move';
 import type { Player, World } from '../sim/game';
@@ -63,7 +65,7 @@ export class Guises {
   }
 
   begin(): void {
-    this.own = this.size = undefined;
+    this.own = this.size = this.folds = undefined;
     this.worn = HIMSELF;
     this.was = undefined;
     this.turning = 99;
@@ -84,7 +86,7 @@ export class Guises {
   /** Another place or another time, as in a film: he is as he is, without a puff. */
   cut(): void {
     this.size?.forEach((usual, person) => person.root.scale.setScalar(usual));
-    this.size = this.was = undefined;
+    this.size = this.was = this.folds = undefined;
     this.turning = this.up = 99;
     this.poof.clear();
     this.thicket.clear();
@@ -100,14 +102,15 @@ export class Guises {
     const now = k.guise ?? HIMSELF;
     const own = i === me && first;
     // Whoever joins late, or takes over, finds him as he is: no puff for what happened before.
-    const changed = this.was !== undefined && now !== this.was && (masked(k) || (this.was >= 0 && this.was < 90)) && real.phase === 'play';
-    if (changed) {
+    const changed = this.was !== undefined && now !== this.was && (masked(k) || posing(k) || (this.was >= 0 && this.was < SUNK)) && real.phase === 'play';
+    if (changed && real.killerLook === 'junkman') this.folds = { t: 0, out: !posing(k), long: posing(k) ? FOLDS : k.grounded ? RISES : BURSTS, at: new THREE.Vector3(k.x, k.y + 0.12, k.z) };
+    else if (changed) {
       const near = Math.hypot(camera.position.x - k.x, camera.position.z - k.z);
       // Lanterns light it: his own as a friend, and that of whoever looks.
       this.poof.burst(k.x, k.y, k.z, own, !masked(k), Math.max(own || masked(k) ? 0.4 : 0.25, 0.75 - near * 0.06), i === me && !first);
       this.turning = 0;
       this.swapAt = own ? 0 : masked(k) ? SWAP_IN : SWAP_OUT;
-      if (!masked(k)) {
+      if (!masked(k) && real.killerLook === 'clown') {
         this.up = 0;
         // Beside him, on the side of the empty hand: never in front of his face.
         // Over his own shoulder it is further out, or it would hang before whom he strikes.
@@ -117,6 +120,7 @@ export class Guises {
     }
     this.was = now;
     this.turning += dt;
+    this.bend(people[i], dt, k, camera, i === me && !first);
     const face = masked(k) && world.players[i].role !== 'killer' ? k.guise! : HIMSELF;
     if (face !== this.worn && this.turning >= this.swapAt) {
       if (this.own) {
@@ -175,6 +179,22 @@ export class Guises {
       this.balloon.rotation.z = Math.sin(time * 1.9) * 0.12;
     }
     this.look(k, i === me, cam, dt, time);
+  }
+
+  /** The Junkman goes in behind the part that lies there already, and comes out of it with the claw first. */
+  private folds?: { t: number; out: boolean; long: number; at: THREE.Vector3 };
+  private bend(him: Person, dt: number, k: Player, { position: eye }: THREE.Camera, behind: boolean): void {
+    const f = this.folds;
+    if (f?.out && !f.t && f.long === BURSTS) him.motion.sprung = 0;
+    // Rust and dust stand over him while he is no man and no part yet: at the end going in, at the start coming out.
+    const cloud = f && (f.out ? 0 : HIDES);
+    if (f && f.t <= cloud! && f.t + dt > cloud!) this.poof.burst(f.at.x, k.y, f.at.z, false, f.out, Math.max(0.2, 0.6 - Math.hypot(eye.x - k.x, eye.z - k.z) * 0.06), behind, true);
+    if (f && (f.t += dt) >= f.long) this.folds = undefined;
+    him.fold = this.folds && { u: f!.t / f!.long, out: f!.out, at: f!.at };
+  }
+  /** While he goes in he is still seen, whatever the rules have made of him. */
+  folding(k: Player): Player | undefined {
+    return this.folds && !this.folds.out && posing(k) ? { ...k, guise: HIMSELF, pose: Pose.low, speed: 0, vx: 0, vz: 0 } : undefined;
   }
 
   /** While the bush walks his head stays in it: leaves, two eyes and bare legs, never four eyes. */

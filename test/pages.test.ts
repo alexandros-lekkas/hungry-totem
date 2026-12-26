@@ -64,7 +64,7 @@ describe('the card before a match', () => {
   it('names no killer to anybody else, and shows a film with a word for each deed', () => {
     const list = (role: string, look?: string) => { open(role, look); const html = made.innerHTML; pages.close(); return html; };
     for (const role of ['survivor', 'traitor']) {
-      expect(list(role)).not.toMatch(/clown|fisherman|hermit/i);
+      expect(list(role)).not.toMatch(/clown|fisherman|hermit|junkman|takers/i);
       expect(list(role, 'hermit')).toBe(list(role, 'fisherman'));
     }
     expect(list('survivor')).toContain('sign 2');

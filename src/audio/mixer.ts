@@ -87,7 +87,7 @@ const MOST = 30;
 const MOST_LIGHT = 18;
 const MOUTH = /^(say-|wail$|yell$)/;
 /** What the killer himself makes. Blows are heard where they land. */
-const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|swing$|growl-)/;
+const HIS = /^(boot-|shoe-|bone-|song-|idle-|wind-|miss-|scrap-|swing$|growl-)/;
 /** A filter that moves is worked out anew for every single sample, unless told that 375 times a second will do. That was a fifth of all the work. */
 const filter = (ctx: BaseAudioContext, o: BiquadFilterOptions): BiquadFilterNode => {
   const f = new BiquadFilterNode(ctx, o);

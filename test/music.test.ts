@@ -29,7 +29,7 @@ describe('the band', () => {
     const all = [
       play(400, () => ({ place: 'menu' })), play(400, (t) => ({ blood: t > 200 })), play(120, (t) => ({ near: t / 120 })), play(120, () => ({ near: 0.9, hunter: true })),
       play(120, (t) => ({ near: t / 120, hot: 1 })), play(45, (t) => ({ place: 'boat', left: 45 - t })),
-      ...(['fisherman', 'clown', 'hermit'] as const).flatMap((killer) => [play(60, (t) => ({ killer, near: t / 60 })), play(60, (t) => ({ killer, near: t / 60, hot: 1 })), play(30, () => ({ killer, near: 0.6, hidden: true }))]),
+      ...(['fisherman', 'clown', 'hermit', 'junkman'] as const).flatMap((killer) => [play(60, (t) => ({ killer, near: t / 60 })), play(60, (t) => ({ killer, near: t / 60, hot: 1 })), play(30, () => ({ killer, near: 0.6, hidden: true }))]),
       play(200, () => ({ camp: true })), play(200, () => ({ alone: true, fitted: 0.7 })), ...[0.3, 0.7, 1].map((share) => play(8, () => ({}), (s) => s.sting('fitted', 0, share))), play(8, () => ({}), (s) => s.sting('moon')),
       ...(['caught', 'saved', 'betrayed', 'fed'] as Sting[]).map((w) => play(8, () => ({}), (s) => s.sting(w))),
       ...(['escaped', 'killed', 'traitor', 'hunter'] as Ending[]).map((w) => play(14, () => ({ place: 'silent' }), (s) => s.end(w))),
@@ -98,8 +98,8 @@ describe('the band', () => {
     expect(count(['caught', 'fed'])).toBe(count(['caught']));
   });
   it('gives each killer a sound of his own', () => {
-    const own = (['fisherman', 'clown', 'hermit'] as const).map((killer) => new Set(play(60, () => ({ killer, near: 0.7 })).notes.map((n) => n.play)));
-    ['squeeze', 'organ', 'bone'].forEach((mine, i) => own.forEach((set, k) => expect(set.has(mine), `${mine} ${k}`).toBe(i === k)));
+    const own = (['fisherman', 'clown', 'hermit', 'junkman'] as const).map((killer) => new Set(play(60, () => ({ killer, near: 0.7 })).notes.map((n) => n.play)));
+    ['squeeze', 'organ', 'bone', 'iron'].forEach((mine, i) => own.forEach((set, k) => expect(set.has(mine), `${mine} ${k}`).toBe(i === k)));
   });
   it('says a little more of the tune with every part that goes in', () => {
     const long = [1 / 3, 2 / 3, 1].map((share) => new Set(play(6, () => ({}), (s) => s.sting('fitted', 0, share)).notes.filter((n) => n.play === 'wood').map((n) => Math.round(n.t * 8))).size);

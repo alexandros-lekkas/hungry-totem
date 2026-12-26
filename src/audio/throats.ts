@@ -1,6 +1,6 @@
 /**
  * What people call out while they emote: "hey!", "mm-hm", "brrr". No words, only a throat and a mouth, and everybody has
- * their own: the eight friends by their look, and the three killers. A look's sounds are made once somebody wears it.
+ * their own: the eight friends by their look, and the killers. A look's sounds are made once somebody wears it.
  */
 import type { Recipe } from './bank';
 import { mannerOf } from '../render/manners';
@@ -34,6 +34,7 @@ export const VOICES: Record<string, Voice> = {
   fisherman: { pitch: 61, size: 0.7, rough: 1, breath: 0.1, slow: 1.5, lively: 0.6 },
   clown: { pitch: 236, size: 0.98, rough: 0.35, breath: 0.12, slow: 1.05, lively: 2.1 },
   hermit: { pitch: 82, size: 0.78, rough: 0.9, breath: 0.26, slow: 1.35, lively: 0.7 },
+  junkman: { pitch: 71, size: 0.66, rough: 1, breath: 0.2, slow: 1.4, lively: 0.65 },
 };
 
 /** One syllable: when, how long, from which vowel to which, how high at its start, top and end (1 is how they talk), how loud. `h` is the breath before it, `m` a closed mouth. */
@@ -77,6 +78,8 @@ function call(rng: Rng, who: string, list: readonly Syllable[], shake = 0): Wave
   mix(x, filter(x, 'high', 1300, 0.7), 0, 1.1);
   // A throat full of the sea.
   if (who === 'fisherman') shape(x, (t) => 0.7 + 0.3 * Math.sin(t * 6.283 * (17 + 4 * Math.sin(t * 9))));
+  // A motor that turns over, and slows down.
+  if (who === 'junkman') shape(x, (t) => 0.35 + 0.65 * Math.abs(Math.sin(t * 3.1416 * (15 - 4 * t))));
   return x;
 }
 

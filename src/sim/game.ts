@@ -30,7 +30,7 @@ import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
 import { Toll } from './toll';
 import { TAKES, carriedBy } from './current';
-import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
+import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, STIFF, decoyOf, lineHolds, masked, posing, reins } from './gimmick';
 import { Physics } from './physics';
 import { Nooses, nooseAhead, nooseOf, type Noose } from './noose';
 import { Powder, type Keg } from './powder';
@@ -59,7 +59,10 @@ export const MAX_PLAYERS = 8;
 export const PART_KINDS = ['fuel can', 'battery', 'propeller'] as const;
 export type PartKind = (typeof PART_KINDS)[number];
 export type ItemKind = PartKind | 'coconut' | 'fish' | 'bandage' | 'totem' | 'snare' | 'cake' | 'musket' | 'powder' | GadgetKind;
-export type KillerLook = 'fisherman' | 'clown' | 'hermit';
+export type KillerLook = 'fisherman' | 'clown' | 'hermit' | 'junkman';
+/** The Junkman lies about the parts, so somebody new meets one of the others first. */
+const EASY = ['fisherman', 'clown', 'hermit'] as const;
+const KILLERS = [...EASY, 'junkman'] as const;
 
 export interface Player extends Mover {
   id: number;
@@ -263,8 +266,10 @@ export const SNARE_TIME = 3;
 const HOOK_WINDUP = 0.55;
 /** The hook flies where he looked this long before letting go. */
 const HOOK_SET = 0.2;
+/** Seconds on the ground for whoever puts a hand on the Junkman. */
+const DRAGGED = 2;
 /** Seconds between tricks. */
-export const TRICKS = { fisherman: 13, /* Asked late: gimmick.ts imports this file too. */ get clown() { return FACE_WAIT; }, hermit: 12, whisper: 30, boo: 9 } as const;
+export const TRICKS = { fisherman: 13, /* Asked late: gimmick.ts imports this file too. */ get clown() { return FACE_WAIT; }, hermit: 12, junkman: 14, whisper: 30, boo: 9 } as const;
 /** After a theft, before the traitor can do anything else. */
 const STOLE = 45;
 /** Each kind of part is its own small problem. The fuel can is chained: this many loud blows. */
@@ -317,6 +322,8 @@ export interface Seat {
   waits?: boolean;
   /** Was sold or left behind in the last match. Never leaves the host either. */
   owed?: boolean;
+  /** Plays the first match of all. */
+  fresh?: number;
 }
 
 /** A part counts as found from this near, in clear sight. The same as in `diary.ts`. */
@@ -452,7 +459,7 @@ export class Game {
     this.rng = open;
     this.world = {
       map, size, phase: 'reveal', time: 0, killerWait: KILLER_WAIT,
-      killerLook: this.pick(['fisherman', 'clown', 'hermit'] as const),
+      killerLook: this.pick(seats.some((s) => s.fresh) ? EASY : KILLERS),
       bloodMoon: false, belly: 55, hunger: 0, engine: 0, sailing: 0,
       players, items: this.scatterItems(duel ? 1 : partsFor(seats.length)),
       props: LOOSE.map((l) => ({ kind: l.kind, x: l.x, y: l.y, z: l.z, q: UPRIGHT })),
@@ -716,6 +723,7 @@ export class Game {
     const tapped = input.jump && !p.jumpHeld;
     const { fuse } = p;
     movePlayer(p, input, TICK, this.world.bloodMoon, this.frozen(p));
+    reins(this.world, p, input.act);
     if (fuse > 0 && p.fuse < 0) this.shoot(p, input);
     raise(this.world, p, input);
     // Whoever loses it while aiming does not grab the next best thing with the same hand.
@@ -861,6 +869,7 @@ export class Game {
     if (w.phase !== 'play') return;
 
     w.killerWait = Math.max(0, w.killerWait - dt);
+    this.gimmick.look(w);
     for (const p of w.players) this.tickPlayer(p, dt);
     this.tickTraps();
     if (!w.duel) this.tickTotem(dt);
@@ -1050,7 +1059,8 @@ export class Game {
     if (input.drop && p.carry >= 0) this.release(p, 1.2, 1);
     // F is your own trick. Only a survivor, who has none, feeds with it too.
     if (input.feed && !this.rob(p) && !this.twists.own(p) && !(p.role === 'survivor' && this.feed(p))) {
-      if (masked(p)) this.burst(p);
+      if (posing(p)) { this.sound('rattle', p); this.gimmick.rise(p); }
+      else if (masked(p)) this.burst(p);
       else if (this.canTrick(p)) this.trick(p);
       else if (p.food > 0) this.throwFood(p, input.pitch);
     }
@@ -1065,10 +1075,10 @@ export class Game {
         else if (input.act && p.fuse === 0) this.sound('empty', p);
       } else if (p.carry >= 0) this.release(p, Math.cos(input.pitch) * 11, 3 - Math.sin(input.pitch) * 11);
       else if (!full && p.grip < 0 && p.cooldown <= 0) {
-        if (masked(p)) {
-          // Out of the borrowed face first, and the blow follows by itself: 0.4 s from the puff to the hit.
-          this.burst(p);
-          p.cooldown = 0.1;
+        if (masked(p) || posing(p)) {
+          // Out of the borrowed face first, and the blow follows by itself: 0.4 s from the puff to the hit. A leap takes 0.5: whoever sees it and steps back gets away.
+          p.cooldown = posing(p) ? 0.2 : 0.1;
+          this.burst(p, STIFF);
           this.eager.set(p.id, 0.3);
         } else if (p.role === 'killer') {
           p.windup = STRIKE;
@@ -1239,7 +1249,8 @@ export class Game {
       q.vx += sin * push;
       q.vz += cos * push;
       if (!killer) q.stun = Math.max(q.stun, 0.12);
-      if (mark.count < (killer ? 5 : 4) || (this.steady.get(q.id) ?? 0) > 0) return;
+      // Folded up as he is, one is enough.
+      if ((mark.count < (killer ? 5 : 4) && !posing(q)) || (this.steady.get(q.id) ?? 0) > 0) return;
       mark.count = 0;
       if (killer) this.floor(q, 2.2, sin * 4, 3, cos * 4);
       else {
@@ -1437,11 +1448,13 @@ export class Game {
 
   /** `only`: this and nothing beside it. */
   private pickUp(p: Player, only?: Item): boolean {
-    const near = (only ? [only] : this.world.items)
+    const lure = only || p.role === 'killer' ? undefined : decoyOf(this.world);
+    const near = (only ? [only] : lure ? [...this.world.items, lure] : this.world.items)
       .filter((i) => i.holder === ON_GROUND && i.hot <= 0 && i.lost <= 0 && reach(p, i) < REACH && this.canTake(p, i))
       .sort((a, b) => meant(p, a) - meant(p, b))[0];
     if (!near) return false;
     if (p.grip >= 0) return false;
+    if (near === lure) return this.snatch(p, this.killer!);
     this.sound('pickup', p);
     this.physics.takeItem(near.id);
     if (near.fake) {
@@ -1466,6 +1479,21 @@ export class Game {
       near.holder = p.id;
       p.carry = near.id;
     }
+    return true;
+  }
+
+  /** Their hand was on him. */
+  private snatch(p: Player, by: Player): true {
+    this.burst(by, STIFF);
+    by.swings++;
+    by.cooldown = NEXT_BLOW;
+    this.sound('snap', p);
+    this.prowl.landed(by);
+    const { hp } = p;
+    this.hurt(p, by, true);
+    this.gimmick.caught();
+    // He has pulled them down by the hand: they lie longer than after a blow, at his feet.
+    if (p.status === 'up' && p.hp < hp) this.topple(p, DRAGGED, Math.sin(by.aim) * 3, 4, Math.cos(by.aim) * 3);
     return true;
   }
 
@@ -1658,6 +1686,7 @@ export class Game {
     if (target) {
       this.prowl.landed(killer);
       this.hurt(target, killer);
+      this.gimmick.caught();
     } else {
       const tree = trunkBefore(killer, 2.3);
       if (tree >= 0) this.shake(tree, killer);
@@ -1677,7 +1706,7 @@ export class Game {
     });
   }
 
-  private hurt(p: Player, by: Player): void {
+  private hurt(p: Player, by: Player, took = false): void {
     const w = this.world;
     const d = dist(p, by) || 1;
     if (fendsOff(this, p, by)) return;
@@ -1696,7 +1725,8 @@ export class Game {
     this.flung.set(p.id, { by: by.id, left: 0.8 });
     this.sound('hit', p);
     // With this many to hunt he has to be worse to be feared at all.
-    if (w.bloodMoon && w.players.length >= MAUL_FROM) p.hp = Math.max(1, p.hp - 1);
+    // Whoever puts a hand on the Junkman loses two as well, though that second one is never their last. His own leap costs one.
+    if ((w.bloodMoon && w.players.length >= MAUL_FROM) || (took && p.hp > 2)) p.hp = Math.max(1, p.hp - 1);
     this.wound(p);
   }
 
@@ -2139,6 +2169,10 @@ export class Game {
       return;
     }
     const look = this.world.killerLook;
+    if (look === 'junkman') {
+      if (this.gimmick.pose(this.world, p)) this.sound('hide', p);
+      return;
+    }
     p.trick = TRICKS[look];
     if (look === 'fisherman') {
       this.hook = { aim: p.aim };
@@ -2192,9 +2226,9 @@ export class Game {
     this.topple(hit, 0.85, -sin * pull, 4.6, -cos * pull);
   }
 
-  private burst(p: Player): void {
-    this.gimmick.show(p);
-    this.sound('poof', p);
+  private burst(p: Player, stiff?: number): void {
+    this.sound(posing(p) ? 'rattle' : 'poof', p);
+    this.gimmick.show(p, stiff);
   }
 
   putAway(item: Item): void {

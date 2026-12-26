@@ -10,7 +10,7 @@ import {
  * A blow in four parts: the edge that says when, the crack that says where, the push you feel, and the air that is still
  * moving afterwards. Whatever hits adds its own ring or rattle.
  */
-function blow(rng: Rng, seconds: number, { edge = 0.35, crack = 0.7, push = 1, low = 46, tail = 0.16, back = seconds } = {}): Wave {
+export function blow(rng: Rng, seconds: number, { edge = 0.35, crack = 0.7, push = 1, low = 46, tail = 0.16, back = seconds } = {}): Wave {
   return blend(seconds,
     [level(puff(rng, 2200, 8000, 0.0005, 0.012)), 0, edge],
     [level(puff(rng, 550, 1700, 0.0015, 0.07)), 0, crack],

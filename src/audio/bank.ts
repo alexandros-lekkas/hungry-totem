@@ -9,9 +9,10 @@ import {
 import { ACTS, whet } from './acts';
 import { THROATS, throatOf } from './throats';
 import { INSTRUMENTS } from './instruments';
+import { JUNKMAN } from './junkman';
 import { NIGHTS } from './nights';
 import {
-  higher, jitter, band, thump, puff, voiced, GROUNDS, contact, step, bubble, splash, whoosh, cloth, leaves, creak, CLAY, CRATE, KEG, LOG, CAN, PLATE, TIN, rattle, slosh, CHILD, grunt, breathe, tuba, xylo, bone, box, pipe, reed, strings, choir, gong, drum, pizz, play, room, type Mode, type Ground, type Note,
+  higher, jitter, band, thump, puff, voiced, GROUNDS, contact, step, bubble, splash, whoosh, cloth, leaves, creak, firing, CLAY, CRATE, KEG, LOG, CAN, PLATE, TIN, rattle, slosh, CHILD, grunt, breathe, tuba, xylo, bone, box, pipe, reed, strings, choir, gong, drum, pizz, play, room, type Mode, type Ground, type Note,
 } from './stuff';
 import { TUNE } from './tune';
 
@@ -72,6 +73,7 @@ export const BANK: Record<string, Recipe> = {
 
   ...steps,
   ...ACTS,
+  ...JUNKMAN,
   ...NIGHTS,
   ...THROATS,
 
@@ -831,11 +833,6 @@ function landing(rng: Rng): Wave {
 /** The boat's horn: two reeds a fifth apart, in a tin funnel. */
 const horn = (long: number): Wave => shape(filter(blend(long, [saw(midi(45), long)], [saw(midi(52) * 1.003, long), 0, 0.8]), 'low', 1100, 0.9), (u) => Math.min(1, u / 0.05) * Math.min(1, (long - u) / 0.12));
 
-/** One cylinder of a small old engine. */
-function firing(rng: Rng, seconds: number): Wave {
-  return blend(seconds, [thump(between(rng, 105, 125), 52, seconds, 0.02), 0, 1], [puff(rng, 150, 1300, 0.002, seconds * 0.5), 0, 0.8], [strike([[340, 0.3, 0.05], [780, 0.2, 0.03]], 0.08, 0.001)]);
-}
-
 /** What a clap would leave behind: scattered early echoes, then a tail that gets darker. */
 function impulse(rng: Rng, seconds: number, bright: number, gap: number): Wave {
   const x = shape(hiss(seconds, rng), (t) => (t < gap ? 0 : Math.exp((-6.9 * t) / seconds) * Math.min(1, (t - gap) / 0.03)));
@@ -849,7 +846,7 @@ export function render(name: string, take: number, rng: Rng): Wave {
 }
 
 /** What a sound waits for before it is made: tonight's killer (his voice, his things), or something few nights have. */
-export const only = (name: string): string | undefined => /-(fisherman|clown|hermit)$/.exec(name)?.[1] ?? (NIGHTS[name] ? name.split('-')[0] : throatOf(name) && `throat${throatOf(name)}`);
+export const only = (name: string): string | undefined => /-(fisherman|clown|hermit|junkman)$/.exec(name)?.[1] ?? (name.startsWith('iron-') ? 'junkman' : undefined) ?? (NIGHTS[name] ? name.split('-')[0] : throatOf(name) && `throat${throatOf(name)}`);
 
 /** What the first minute of a match cannot do without. */
 const FIRST = [/^(click|hover)$/, /^air-night/, /^(skin|log|tine|wood|bass|fog|flute|shell|slap|seeds|scrape)/, /^(heart|swing|swish|punch|loosed|hurt)$/, /^(boot|step)-/, /^role-/, /^(shriek|crickets|leaves|night|surf|chorus|yell|eat|pickup|found)$/, /^(choir|stone|squeeze|organ|bone)-/];

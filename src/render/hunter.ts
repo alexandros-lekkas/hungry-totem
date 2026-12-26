@@ -30,7 +30,7 @@ import type { Glow } from './post';
 const HUSH = 0.55;
 const LAMP = new THREE.Color('#ffb25e');
 /** What caught them. */
-const TOOL: Record<KillerLook, string> = { fisherman: 'hook', clown: 'gift', hermit: 'snare' };
+const TOOL: Record<KillerLook, string> = { fisherman: 'hook', clown: 'gift', hermit: 'snare', junkman: 'take' };
 
 /** The first time as the killer, once ever: this many seconds of one friend's steps alone show what hearing looks like, and "Stand still" says how. */
 const EXAMPLE = 8;

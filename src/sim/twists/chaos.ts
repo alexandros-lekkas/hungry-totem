@@ -8,7 +8,7 @@ import { spotFor } from '../arrive';
 import { gripped } from '../bored';
 import { Emote } from '../emotes';
 import { GONE, ON_GROUND, isFood, isLocked, type Game, type GameEvent, type Player } from '../game';
-import { SUNK, UNSEEN } from '../gimmick';
+import { SUNK, UNSEEN, posing } from '../gimmick';
 import { BOAT, dist, floorAt, type Vec2 } from '../island';
 import { Pose } from '../move';
 import type { Twist } from '.';
@@ -148,7 +148,7 @@ export class Imp {
 
   /** Out in the open. Him under water, among the leaves or in the ground it leaves alone: whatever fell on him there would show where he is. */
   private get up(): Player[] {
-    return this.game.world.players.filter((p) => p.status === 'up' && p.hiding < 0 && p.guise !== SUNK && p.guise !== UNSEEN && p.under <= 0);
+    return this.game.world.players.filter((p) => p.status === 'up' && p.hiding < 0 && p.guise !== SUNK && p.guise !== UNSEEN && !posing(p) && p.under <= 0);
   }
 
   /** On their own two feet, with nobody at the other end of anything. */

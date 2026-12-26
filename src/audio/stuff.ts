@@ -187,6 +187,11 @@ export const slosh = (rng: Rng, seconds: number) => {
   return x;
 };
 
+/** One cylinder of a small old engine. */
+export function firing(rng: Rng, seconds: number): Wave {
+  return blend(seconds, [thump(between(rng, 105, 125), 52, seconds, 0.02), 0, 1], [puff(rng, 150, 1300, 0.002, seconds * 0.5), 0, 0.8], [strike([[340, 0.3, 0.05], [780, 0.2, 0.03]], 0.08, 0.001)]);
+}
+
 // --- People -----------------------------------------------------------------------------------------------
 
 export const CHILD = 1.3;
@@ -222,6 +227,13 @@ export function tuba(note: number, seconds: number, rng: Rng, hard = 1): Wave {
 export const xylo = (note: number, seconds: number, rng: Rng): Wave => {
   const f = midi(note);
   return blend(seconds, [strike([[f, 1, 0.5], [f * 3.01, 0.42, 0.2], [f * 6.2, 0.16, 0.08], [f * 9.7, 0.05, 0.04]], seconds, 0.0005)], [puff(rng, 900, 4500, 0.0006, 0.012), 0, 0.12]);
+};
+/** A length of pipe on a string, hit with a spanner. Something in it is loose. */
+export const iron = (note: number, seconds: number, rng: Rng): Wave => {
+  const f = midi(note);
+  const x = strike(jitter(rng, [[f, 1, 0.42], [f * 2.01, 0.9, 0.34], [f * 2.76, 0.6, 0.24], [f * 5.4, 0.6, 0.15], [f * 8.93, 0.26, 0.07]], 0.002), seconds, 0.0006);
+  mix(x, level(puff(rng, 1400, 4200, 0.0005, 0.018)), 0, 0.16);
+  return mix(x, shape(filter(saw(f, Math.min(0.3, seconds)), 'band', 1900, 1.4), pluck(0.012, 0.22)), 0.006, 0.3);
 };
 /** Dry bones: like the xylophone, but out of tune with itself and much shorter. */
 export const bone = (note: number, rng: Rng): Wave => {

@@ -16,6 +16,8 @@ export interface Nest extends Vec2 {
   kind: PartKind;
   /** The part is gone, and this is the way it was carried. */
   went?: number;
+  /** Only a light, no marks lead there: the Junkman (gimmick.ts). */
+  bare?: true;
 }
 
 export type MarkKind = PartKind | 'feet';

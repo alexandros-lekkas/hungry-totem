@@ -77,7 +77,7 @@ export function makeBody(key: string, _fine?: number, later = false): Body {
   };
   made.set(key, body);
   waiting++;
-  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later, LOOSE ? key : undefined), painted]).then(([m]) => {
+  void Promise.all([shapes('moulds', FILES[`../people/${key}.bin`], later, LOOSE && !outfit.hook ? key : undefined), painted]).then(([m]) => {
     fill(body.geometry, m.body);
     slim(body.geometry);
     if (body.weapon) {

@@ -7,7 +7,7 @@ import './touch.css';
 import { act, pictured } from './acts';
 import { icon as portrait } from './hud-icons';
 import { TRICKS, type Player, type World } from './sim/game';
-import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, masked } from './sim/gimmick';
+import { FACE_SLIPS, FACE_TIME, FACE_WAIT, HIMSELF, POSED, THINGS, masked, posing, watched } from './sim/gimmick';
 import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { WIND, angleBetween, radiusOf } from './sim/move';
@@ -490,12 +490,16 @@ export class Touch {
     // Lit when it would work on someone right now.
     const own = trick && p.role !== 'survivor' ? ownOffer(world, p) : undefined;
     // In a borrowed face the button wears it too, and takes it off.
-    const worn = trick === 'clown' && masked(p);
+    const worn = (trick === 'clown' && masked(p)) || (trick === 'junkman' && posing(p));
+    // Would somebody see him fold up? Then an eye, else the button lights up.
+    const folds = trick === 'junkman' && !worn && p.trick <= 0 && world.killerWait <= 0;
+    const eyed = folds && watched(world, p);
+    const safe = folds && !eyed;
     // The step of a chapter that wants his trick lights the button up.
     const asked = world.lesson?.sign;
     const told = asked?.key === 'KeyF' && dist(p, asked.at) < (asked.reach ?? 2);
-    this.set(this.trick, carry && spare === this.trick ? carry : worn ? { key: 'KeyF', picture: `${portrait(`face-${p.guise}`)}<em>${icon('close')}</em>`, name: 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : {}), tone: told ? 'gold' : !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
-    this.word(this.trick, carry && spare === this.trick ? carry : own?.does === 'steal' ? { lesson: 'steal', word: 'Steal' } : told && trick && !worn ? { lesson: `school ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', whisper: 'Tell' }[trick] } : {});
+    this.set(this.trick, carry && spare === this.trick ? carry : worn ? { key: 'KeyF', picture: `${portrait(posing(p) ? THINGS[p.guise! - POSED] : `face-${p.guise}`)}<em>${icon('close')}</em>`, name: posing(p) ? 'Get up' : 'Take it off', tone: 'plain' } : own?.does === 'steal' ? { key: 'KeyF', picture: `${icon('mask')}<em>${icon(own.uses!)}</em>`, name: own.text, tone: 'dark' } : trick ? { ...plain('KeyF', { fisherman: 'hook', clown: 'gift', hermit: 'snare', junkman: 'take', whisper: 'tell' }[trick], 'Trick'), ...(trick === 'clown' ? { picture: `${icon('mask')}<em>${icon('gift')}</em>` } : trick === 'whisper' ? { picture: victim(world, p) ? `${icon(`face-${world.killerLook}`)}<em>${icon('tell')}</em>` : icon('scream') } : eyed ? { picture: `${icon('take')}<em>${icon('eye')}</em>` } : {}), tone: told || safe ? 'gold' : !own || own.lesson ? 'plain' : own.dark ? 'dark' : 'gold' } : undefined);
+    this.word(this.trick, carry && spare === this.trick ? carry : own?.does === 'steal' ? { lesson: 'steal', word: 'Steal' } : told && trick && !worn ? { lesson: `school ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', junkman: 'Be a part', whisper: 'Tell' }[trick] } : trick && !worn ? { lesson: `trick ${trick}`, word: { fisherman: 'Hook', clown: 'Disguise', hermit: 'Trap', junkman: 'Be a part', whisper: 'Tell' }[trick] } : {});
     this.word(this.toss, this.deeds.get(this.toss));
     this.toss.classList.toggle('food', !held);
     this.toss.classList.toggle('sure', sure);

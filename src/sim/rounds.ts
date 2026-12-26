@@ -5,7 +5,7 @@
  */
 import type { KillerLook } from './game';
 
-const LOOKS: readonly string[] = ['fisherman', 'clown', 'hermit'] satisfies KillerLook[];
+const LOOKS: readonly string[] = ['fisherman', 'clown', 'hermit', 'junkman'] satisfies KillerLook[];
 export const isKillerLook = (v: unknown): v is KillerLook => typeof v === 'string' && LOOKS.includes(v);
 
 export class Rounds {

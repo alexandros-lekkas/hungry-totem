@@ -14,7 +14,7 @@ const ACTS = [
   ['wave', 0.56, 0.1, 'hand'], ['point', 0.75, 0.75, 'hand'], ['come', 0.55, 0.15, 'hand'], ['hush', 0.75, 0.3, 'hand'], ['thumb', 0.8, 0.1, 'hand'],
   ['shiver', 1.1, 0.4, 'body'], ['sit', 2, 0.55, 'body'], ['dance', 0.5, 0.25, 'body'],
 ];
-const OWN = { fisherman: [1.5, 0.15, 'held'], clown: [1.6, 0.3, 'body'], hermit: [1.0, 0.4, 'held'] };
+const OWN = { fisherman: [1.5, 0.15, 'held'], clown: [1.6, 0.3, 'body'], hermit: [1.0, 0.4, 'held'], junkman: [1.0, 0.3, 'body'] };
 export const PLATES = {};
 for (const who of ['0', '1', '2', '3', '4', '5', '6', '7', ...Object.keys(OWN)]) {
   // Some go round slower or faster than others, and two dance at half the pace (src/render/manners.ts).
@@ -41,14 +41,19 @@ const MOST = 46_500;
 function sheets(dir, out) {
   const parts = JSON.parse(readFileSync(join(dir, 'parts.json'), 'utf8'));
   const temp = mkdtempSync(join(tmpdir(), 'totem-wheel-'));
+  // The Junkman has no head: his lamp, his hump and the can on his back are what one knows him by. And his eye stays green.
+  for (const [name, p] of Object.entries(parts)) if (name.startsWith('junkman-')) { const [l, t, , b] = p.all; const x = p.arm1?.[2] ?? l + 190; p.head = [x - 40, t, x + 540, t + (b - t) * 0.52]; }
+  const green = ['-fuzz', '13%', '-fill', '#46d98f', '-opaque', '#a1e8c3'];
   for (const who of new Set(Object.keys(PLATES).map((n) => n.split('-')[0]))) {
+    // Only some were photographed: only theirs.
+    if (!parts[`${who}-wave`]) continue;
     const cells = [];
     for (const name of Object.keys(PLATES).filter((n) => n.startsWith(`${who}-`))) {
       const act = name.split('-')[1];
       const [x, y, side] = square(parts[name], act === 'own' ? OWN[who][2] : ACTS.find((a) => a[0] === act)[3]);
       const cell = join(temp, `${name}.png`);
       // Out of the plate at the edge: the last pixels go on.
-      run('convert', [join(dir, `${name}.jpg`), '-set', 'option:distort:viewport', `${side}x${side}+${x}+${y}`, '-virtual-pixel', 'Edge', '-distort', 'SRT', '0', '+repage', '-resize', `${SIZE}x${SIZE}`, '-modulate', '122,112', '-brightness-contrast', '4x8', '-unsharp', '0x1', cell]);
+      run('convert', [join(dir, `${name}.jpg`), '-set', 'option:distort:viewport', `${side}x${side}+${x}+${y}`, '-virtual-pixel', 'Edge', '-distort', 'SRT', '0', '+repage', ...(who === 'junkman' ? green : []), '-resize', `${SIZE}x${SIZE}`, '-modulate', '122,112', '-brightness-contrast', '4x8', '-unsharp', '0x1', cell]);
       if (act === 'come') run('convert', [cell, '-fill', 'none', ...[0, 2].flatMap((i) => ['-stroke', arrow[i], '-strokewidth', String(arrow[i + 1]), '-draw', "stroke-linecap round stroke-linejoin round path 'M 28,150 C 60,172 110,170 136,146'", '-draw', "stroke-linecap round stroke-linejoin round path 'M 112,142 L 139,143 L 137,168'"]), cell]);
       cells.push(cell);
     }

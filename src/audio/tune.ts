@@ -6,7 +6,7 @@
  * rest is about: the stalker only knocks, the chase runs in circles round it, being saved or getting away puts it right (A),
  * and the traitor's win is the only time it sounds pleased with itself.
  * Each part on the boat adds a piece of it, and each killer has his own way of saying it: the Fisherman drags it, the Clown
- * skips through it, the Hermit only has the rhythm.
+ * skips through it, the Hermit only has the rhythm, the Junkman cannot get it started.
  *
  * Seven steps to a bar, 2 + 2 + 3, so it always limps. The game asks for one step at a time, so the music can turn on the next step.
  */
@@ -14,7 +14,7 @@ import type { Rng } from './dsp';
 
 export interface FluteLine { step: number; slow?: number; notes: [at: number, note: number, long: number, strong?: number][] }
 export type Layer = 'drum' | 'low' | 'wood' | 'flute' | 'choir' | 'other' | 'air' | 'heart';
-export type Killer = 'fisherman' | 'clown' | 'hermit';
+export type Killer = 'fisherman' | 'clown' | 'hermit' | 'junkman';
 export interface Note {
   play: string;
   /** Which note, for instruments that have several. */
@@ -98,6 +98,8 @@ const THEIRS: Record<Killer, { play: string; ring: number; creep: string[]; run:
   clown: { play: 'organ', ring: 0.16, creep: ['d.sL.s.', 'd.ss.s.', 'D.s.is.'], run: ['DsiLsis', 'DisLiss', 'DsiDsis'], stalk: [[0, 69, 1], [1, 69, 1], [2, 74, 1, 1.1], [4, 68, 1, 1.1], [5, 68, 1, 0.5], [7, 62, 1, 0.8], [8, 68, 1, 0.5], [9, 68, 1, 0.5], [11, 61, 1, 0.8], [12, 67, 1, 0.5], [13, 67, 1, 0.5]], chase: [[0, 74, 1, 1.1], [1, 73, 1, 0.8], [2, 74, 1], [3, 73, 1, 0.8], [4, 68, 2, 1.1], [7, 69, 1], [8, 68, 1, 0.8], [9, 69, 1], [10, 68, 1, 0.8], [11, 62, 2, 1.1]] },
   // Knock, knock. You wait for the third one.
   hermit: { play: 'bone', ring: 0.4, creep: ['D......', 'D.....o', 'D..o...'], run: ['Do.oLoo', 'DooiLo.', 'D.ooLoi'], stalk: [[0, 57, 1, 1], [1, 57, 1, 1.1], [10, 56, 1, 1.25]], chase: [[0, 57, 1], [1, 57, 1], [2, 62, 1, 1.1], [4, 56, 1, 1.1], [5, 56, 1, 0.6], [6, 56, 1, 0.6], [7, 57, 1], [8, 57, 1], [9, 62, 1, 1.1], [10, 63, 1], [11, 56, 1, 1.1], [13, 56, 1, 0.6]] },
+  // Boot, pail, boot, pail. It turns over, and over, and catches on the wrong note.
+  junkman: { play: 'iron', ring: 0.45, creep: ['D..i...', 'D..iD..', 'D..iD.o'], run: ['D.iD.is', 'DsiD.io', 'D.iL.is'], stalk: [[0, 50, 1, 0.9], [1, 50, 1, 1], [2, 50, 1, 0.8], [4, 50, 1, 0.65], [7, 50, 1, 0.9], [8, 50, 1, 1], [9, 51, 1, 0.9], [10, 56, 2, 1.2]], chase: [[0, 50, 1, 1.1], [1, 50, 1, 0.7], [2, 57, 1], [3, 50, 1, 0.7], [4, 56, 2, 1.1], [6, 50, 1, 0.7], [7, 50, 1, 1.1], [8, 50, 1, 0.7], [9, 58, 1], [10, 57, 1, 0.9], [11, 56, 2, 1.15], [13, 50, 1, 0.7]] },
 };
 
 export const FLUTES: Record<string, FluteLine> = {
