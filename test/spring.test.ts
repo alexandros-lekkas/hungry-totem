@@ -5,7 +5,7 @@ import { Game, TICK, idleInput } from '../src/sim/game';
 import { LOCKS, dist, withLock } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
 import { BOARD, PROJECTOR, fromHouse } from '../src/sim/vaulthouse';
-import { DEAD, WOUND, projectorAt, worksAt } from '../src/sim/vaults';
+import { DEAD, GLIMMER, WOUND, projectorAt, worksAt } from '../src/sim/vaults';
 import { sameLuck } from './play';
 
 beforeAll(() => physicsReady);
@@ -40,7 +40,7 @@ it('ticks as long as the lamp burns, tires before the end, and says when it is o
   expect(dist(projectorAt(l), ear)).toBeLessThan(10);
   expect(dist(projectorAt(l), worksAt(l))).toBeLessThan(10);
   // The glimmer for whoever comes in is over.
-  run(6);
+  run(GLIMMER + 1);
   heard.length = 0;
   run(1);
   expect(heard).toEqual([]);
