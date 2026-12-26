@@ -237,9 +237,9 @@ const WAYS: Record<string, Row12[]> = {
     [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
     [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
     // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
-    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.32, -0.16, 0.5, 0.1, 0.19, 0.035],
+    [4.4, 2.3, 0.18, 0.095, 0.016, 0.065, 0.27, -0.17, 0.48, 0.08, 0.15, 0.035],
     // Flat out: longer, folded knees, elbows up.
-    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
+    [7, 2.75, 0.175, 0.225, 0.038, 0.26, 0.46, -0.42, 1.17, 0.095, 0.21, 0.06],
   ],
   // Slow, heavy, upright. Boots stay low.
   fisherman: [
@@ -581,6 +581,8 @@ export class Motion {
   get settled(): number { return step(0.3, 0.9, this.rolling); }
   /** How flat they swim, 0 to 1. */
   get flat(): number { return this.prone; }
+  /** At speed the swing foot clears the ground without moving the hips. */
+  get inStride(): number { return this.body === 'ground' ? step(2, 4, this.pace) * (1 - this.stairs) : 0; }
   /** Lies, or is just getting up. */
   get lying(): boolean { return this.body === 'loose' || this.body === 'crawl' || this.rolling < 1.2; }
   get afraid(): number { return this.fear; }
@@ -1128,7 +1130,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const q2 = q - 0.045 * sin(TAU * q);
     const flight = max(0, 0.5 - duty) * way[W.stride] / max(this.pace, 0.6);
     const soar = step(0.5, 0.36, duty);
-    const quiet = key === 'clown' ? 0.12 : key === 'fisherman' ? 0.62 : key === 'hermit' ? 0.8 : 1;
+    const quiet = !this.killer ? 0.68 : key === 'clown' ? 0.12 : key === 'fisherman' ? 0.62 : key === 'hermit' ? 0.8 : 1;
     // As high as a body falls in that time, so nobody floats and nobody bounces.
     const up = min(0.027, 0.75 * flight * flight) + 0.007;
     const bob = m * quiet * (soar > 0 ? -cos(TAU * q2) * lerp(-0.008, up, soar) : cos(TAU * q2) * 0.008);
@@ -1581,7 +1583,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     }
     const over = w[C.hy] - top;
     // Once low enough for this stride they stay there, or every step would bounce.
-    this.sink += (clamp(over, 0, 0.13) - this.sink) * ease(over > this.sink ? 34 : this.pace > 1 ? 1.6 : 8, dt);
+    this.sink += (clamp(over, 0, 0.13) - this.sink) * ease(over > this.sink ? (this.killer ? 34 : lerp(34, 9, this.inStride)) : this.pace > 1 ? 1.6 : 8, dt);
     w[C.hy] -= this.sink;
     const low = f.waist - 0.06 - f.hip[1];
     for (const s of [0, 1]) {
@@ -2261,14 +2263,17 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const vary = sin(time * 0.83 + this.seed * 31) * 0.6 + sin(time * 1.37 + this.seed * 17) * 0.4;
     this.cyc = frac(this.cyc + dt * lerp(0.75, 1.25 + 0.14 * vary, go));
     const a = this.cyc * TAU;
+    // A narrow circle folds the forearm against the ribs on the return.
+    // Follow this swimmer’s shoulder width and sweep out to the side above water.
+    const reach = this.killer ? 0 : this.long * go;
     const float = sin(time * 1.7 + this.seed * 9) * 0.02;
     // Flat on the water: shoulders and back show, not only a head.
     w[C.hy] = lerp(f.waist - 0.09, 0.84, go) + float;
     w[C.hp] = lerp(0.1, 1.3, go);
     w[C.hz] = lerp(0, -0.12, go);
-    w[C.hr] = roll + sin(a) * 0.32 * go;
+    w[C.hr] = roll + sin(a) * (this.killer ? 0.32 : 0.23) * go;
     w[C.cp] = lerp(0.06, -0.1, go);
-    w[C.cw] = sin(a) * 0.3 * go;
+    w[C.cw] = sin(a) * (this.killer ? 0.3 : 0.22) * go;
     w[C.np] = lerp(-0.08, -0.14, go);
     w[C.nr] = -sin(a) * 0.22 * go;
     w[C.nw] = -max(0, sin(a - 0.5)) * lerp(0.25, 0.85, step(-0.5, 0.3, vary)) * go;
@@ -2280,14 +2285,21 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const h = s ? C.rx : C.lx;
       // Reach ahead, pull down past the chest, slip back out near the surface. Standing in the water, arms scull.
       const scull = time * 3.6 + (s ? 0 : 0.3);
-      w[h] = lerp(k * (0.36 + 0.09 * cos(scull)), k * (0.24 + 0.1 * max(0, -cos(b))), go);
-      w[h + 1] = lerp(f.neck - 0.17 + 0.05 * sin(scull * 2), f.neck - 0.02 + (0.35 + 0.05 * vary * k) * cos(b), go);
-      w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.03 + 0.34 * sin(b), go);
+      if (reach) {
+        const recover = max(0, -sin(b));
+        w[h] = k * (lerp(0.36 + 0.09 * cos(scull), f.shoulder[0], go) + reach * (0.23 + 0.44 * recover + 0.12 * max(0, -cos(b))));
+        w[h + 1] = lerp(f.neck - 0.17 + 0.05 * sin(scull * 2), f.shoulder[1], go) + reach * (0.78 + 0.04 * vary * k) * cos(b);
+        w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.07, go) + reach * (0.7 - 0.24 * recover) * sin(b);
+      } else {
+        w[h] = lerp(k * (0.36 + 0.09 * cos(scull)), k * (0.24 + 0.1 * max(0, -cos(b))), go);
+        w[h + 1] = lerp(f.neck - 0.17 + 0.05 * sin(scull * 2), f.neck - 0.02 + (0.35 + 0.05 * vary * k) * cos(b), go);
+        w[h + 2] = lerp(0.24 + 0.09 * sin(scull), 0.03 + 0.34 * sin(b), go);
+      }
       const kick = sin(time * 9.5 + s * PI) * go;
       const tread = time * 4.4 + s * PI;
       // Going in, the legs come up one after the other.
       const hang = 0.95 * go * (1 - (s ? step(0.05, 0.6, this.swam) : step(0.25, 1, this.swam)));
-      this.onHips(s ? C.gx : C.fx, k * (f.ankle[0] + lerp(0.06 + 0.05 * cos(tread), 0, go)), f.ankle[1] + lerp(0.1 + 0.05 * sin(tread), 0.02, go) + this.leg * (1 - cos(hang)), lerp(0.07 * sin(tread), kick * 0.17 - 0.02, go) + this.leg * sin(hang));
+      this.onHips(s ? C.gx : C.fx, k * (f.ankle[0] + lerp(0.06 + 0.05 * cos(tread), 0, go)), f.ankle[1] + lerp(0.1 + 0.05 * sin(tread), 0.02, go) + this.leg * (1 - cos(hang)), lerp(0.07 * sin(tread), kick * (this.killer ? 0.17 : 0.215) - 0.02, go) + this.leg * sin(hang));
       w[s ? C.gp : C.fp] = lerp(0.5, 1.9, go) + kick * 0.2 - hang;
       // Both hands go in first.
       const first = 0.7 * (1 - step(0.25, 0.7, this.swam)) * go;

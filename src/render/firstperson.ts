@@ -146,18 +146,18 @@ const PUNCH: Moment[] = [
   [0, 0.2, -0.2, 0.27, 0.75, 0.65, 0],
   [0.03, 0.19, -0.18, 0.25, 0.8, 0.6, 0],
   // Straight to the middle, a little too far, and there it stays.
-  [0.06, 0.035, -0.105, 0.31, 0.4, 0.95, 0],
-  [0.08, 0.014, -0.086, 0.355, 0.3, 1, 0],
-  [0.14, 0.018, -0.092, 0.34, 0.32, 1, 0],
+  [0.06, 0.055, -0.121, 0.34, 0.4, 0.95, 0],
+  [0.08, 0.021, -0.096, 0.395, 0.3, 1, 0],
+  [0.14, 0.024, -0.101, 0.384, 0.32, 1, 0],
   // The way back takes its time.
-  [0.24, 0.09, -0.155, 0.32, 0.55, 0.85, 0],
+  [0.24, 0.105, -0.17, 0.335, 0.55, 0.85, 0],
   [0.36, 0.22, -0.36, 0.28, 0.75, 0.65, 0],
 ];
 /** When the fist is out of sight again. */
 const PUNCHED = 0.36;
 /** When it lands, and where in your view: the star of your own blow bursts there, just over the knuckles. */
 export const LANDS = 0.062;
-export const LANDS_AT: readonly [number, number, number] = [0.014, 0.012, -0.355];
+export const LANDS_AT: readonly [number, number, number] = [0.021, 0.002, -0.395];
 /** Resting in the water, palms down: where the hand is, the way its fingers point, its back, and the forearm behind it (each x, y, ahead), and how far the fingers close. */
 const FLOAT: Moment = [0.3, -0.225, 0.54, -0.2, 0.12, 1, 0.1, 1, -0.12, -0.42, 0.14, 0.8, 0.12];
 /** One stroke, from 0 to 1, in step with the one others see: over the water, in flat, press out and back. */
@@ -519,7 +519,7 @@ export class FirstPerson {
     } else if (m.punch < 0.36) {
       // The shoulder goes first: a short lunge, then back on your heels.
       const out = step(-0.02, 0.06, m.punch) * (1 - step(0.09, 0.34, m.punch));
-      ahead = 0.24 * out;
+      ahead = 0.16 * out;
       nod = 0.02 * out;
       tilt = (m.fist ? -1 : 1) * 0.022 * out;
       const back = 1 - step(0.03, 0.17, this.felt);
@@ -753,6 +753,13 @@ export class FirstPerson {
         const low = (1 - this.wet) * 0.5 + max(0, -this.pitch) * 0.3;
         to.at.set(k * GOAL[0] * near + body.turn * 0.012, GOAL[1] - low + body.breath, -GOAL[2] * (upright ? 1.2 : 1));
         to.fore = (to.fore ?? vec()).set(k * GOAL[9] * (upright ? 1.6 : 1), GOAL[10] + low, -GOAL[11]);
+        // Keep the near elbow below the eye. A level forearm crosses the
+        // whole view when the wrist comes in towards the nose.
+        if (!big) {
+          to.fore.y += 0.32 * go;
+          to.fore.x *= 1 - 0.24 * go;
+          to.at.z *= 1 - 0.12 * go;
+        }
         to.ahead.set(k * GOAL[3], GOAL[4], -GOAL[5]);
         to.back.set(k * GOAL[6], GOAL[7], -GOAL[8]);
         to.curl = GOAL[12];

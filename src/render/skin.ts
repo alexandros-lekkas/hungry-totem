@@ -96,7 +96,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         creep = flesh ? vec3(0.4, 0.22, 0.16) : cloth || hair ? vec3(0.16) : vec3(0.1);
         creep *= 1.0 - 0.5 * WORN;
         tame = flesh ? 0.52 : 0.25;
-        gleam = flesh ? 1.4 - 0.7 * WORN : hide ? 1.6 : cloth ? 0.6 : 1.0;
+        gleam = flesh ? 1.15 - 0.45 * WORN : hide ? 1.6 : cloth ? 0.6 : 1.0;
         // Where skin meets skin the light that gets out has been through it, and is red.
         // Simple bodies have few points, so shade there runs far over the skin: only a little of it.
         #ifdef PLAIN
@@ -166,7 +166,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
           // At night: never quite black in the shade, and a cool edge from the mist all round.
           float up = 0.5 + 0.5 * dot(normal, viewMatrix[1].xyz);
           vec3 low = base * (mix(vec3(0.075, 0.06, 0.07), vec3(0.10, 0.15, 0.24), up) + pow(fogColor, vec3(2.2)) * (2.2 - 1.8 * up));
-          outgoingLight += low * (0.6 + 1.5 * WORN) * shut + vec3(0.1, 0.15, 0.25) * (1.5 + 1.5 * WORN) * edge * edge * edge * (0.25 + 0.75 * base) * up * open;
+          outgoingLight += low * (0.78 + 1.32 * WORN) * shut + vec3(0.1, 0.15, 0.25) * (1.95 + 1.05 * WORN) * edge * edge * edge * (0.25 + 0.75 * base) * up * open;
         #endif
         // Never burnt out next to a lantern.
         float lum = dot(outgoingLight, vec3(0.3, 0.55, 0.15)) / dot(base, vec3(0.3, 0.55, 0.15));
@@ -180,7 +180,7 @@ export function skinned(material: THREE.MeshStandardMaterial, worn = false, hole
         #include <opaque_fragment>
         ${holed ? 'gl_FragColor = vec4(gl_FragColor.rgb, sunk);' : ''}`);
   };
-  material.customProgramCacheKey = () => `person19v${worn}${holed}`;
+  material.customProgramCacheKey = () => `person20v${worn}${holed}`;
   return material;
 }
 

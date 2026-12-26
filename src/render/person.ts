@@ -64,7 +64,7 @@ type Grip = { at: [number, number, number]; out: [number, number, number] };
 const GRIPS: Partial<Record<ItemKind, Grip & { low: number; ahead?: number; right?: [number, number, number] }>> = {
   // The right hand round its handle.
   'fuel can': { at: [0.24, 0.45, 0], out: [0.95, -0.4, 0], low: 0.14, right: [-0.1, 0.79, 0] },
-  battery: { at: [0.261, 0.14, -0.03], out: [1, 0, 0], low: 0.13 },
+  battery: { at: [0.212, 0.014, -0.052], out: [0.17, -0.31, 0], low: 0.16, ahead: 0.042 },
   // Behind its two lower blades.
   propeller: { at: [0.25, 0.25, -0.07], out: [0, 0, -0.68], low: 0.14 },
   // Under the plate.
@@ -1110,7 +1110,10 @@ export class Person {
     turnOf(HIP_Q, w[C.hp], w[C.hw], w[C.hr]);
     HIP_AT.set(w[C.hx], w[C.hy], w[C.hz]);
     // Over a few frames, or a foot that lets go throws the whole body up.
-    const room = loose ? 0 : this.room(w);
+    // Both feet can be airborne together. A trailing ankle is then a poor
+    // estimate of the floor and can kick the whole pelvis up on each stride.
+    const ground = this.killer ? 1 : (1 - m.flat) * (1 - m.inStride);
+    const room = loose || !ground ? 0 : this.room(w) * ground;
     this.raised = loose ? 0 : this.raised + clamp(room - this.raised, -2 * dt, 2 * dt);
     HIP_AT.y += this.raised;
     this.set(HIPS, HIP_AT, HIP_Q);
@@ -1138,6 +1141,8 @@ export class Person {
     }
     this.loose(PACK, CHEST_AT, CHEST_Q, CHEST, m.pack);
     this.shove();
+    // Slide the bedroll down the back a little as the swimmer lies flat.
+    if (m.flat && this.girth?.load && !this.killer) this.bones[PACK].position.add(WAY.set(0, -0.14 * m.flat, 0.045 * m.flat).applyQuaternion(CHEST_Q));
 
     const flat = clamp((w[C.hp] - 0.5) / 0.6, 0, 1);
     for (const s of [0, 1]) {

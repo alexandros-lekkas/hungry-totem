@@ -185,7 +185,7 @@ export class Acting {
         const wide = min(1, max(0, t - 0.26) * 5) * (1 - 0.65 * step(1.5, 2.2, t));
         const swing = sin(beat) * wide * mine.big;
         const five = this.five;
-        hand(0.42 + 0.34 * swing, lerp(0.1, 0.94 * mine.high, up) - 0.12 * abs(swing), 0.2);
+        hand(0.46 + 0.28 * swing, lerp(0.1, 0.82 * mine.high, up) - 0.09 * abs(swing), 0.24);
         w[EL] = 1.5;
         settle(1 - five);
         w[C.hy] += 0.03 * up * (1 - five) - 0.06 * dip;
@@ -326,7 +326,7 @@ export class Acting {
     } else if (mine.legs === 'bob') w[C.hy] -= 0.03 * sin(PI * count) ** 2 * on;
     this.jump(b, count, on);
     // Where the left one speaks for the picture's sake, the right one keeps out of it.
-    if (!p.lantern && !this.left) this.other(b, 0, much, count, swing);
+    if (!p.lantern && !this.left) this.other(b, 0, this.now === Emote.wave && mine.free === 'flex' ? 0.24 * much : much, count, swing);
   }
 
   /** Both feet off the ground, once a count. */
@@ -501,6 +501,9 @@ export class Acting {
     const n = Math.floor(count);
     const u = count - n;
     const one = killer || p.lantern;
+    // The slow dancers rest their free hand on the back or in a pocket.
+    // Keep their wider arc clear of the hip as they swap sides.
+    const lively = !killer && mine.counts === 1;
     const begun = step(0, 0.5, t);
     // Hits the pose before the middle of the count, a little past it and back.
     const hit = step(0, mine.counts > 1 ? 0.7 : 0.45, u) + 0.09 * sin(PI * clamp((u - 0.3) / 0.6, 0, 1)) ** 2;
@@ -516,12 +519,12 @@ export class Acting {
     const [was, now] = [n ? pose(n - 1) : pose(0).map(() => 0), pose(n)];
     const [hx, hy, hr, cr, cw, cp, nw, np, nr] = now.map((v, i) => lerp(was[i], v, hit) * (i === 1 ? 1 : mine.big));
     const bob = 0.022 * sin(PI * u) ** 2 + (mine.legs === 'bob' ? 0.045 * sin(2 * PI * u) ** 2 : 0);
-    w[C.hx] = hx;
-    w[C.hy] = f.waist - 0.06 + hy * (f.waist / 0.65) - bob;
+    w[C.hx] = hx * (lively ? 1.15 : 1);
+    w[C.hy] = f.waist - 0.06 + hy * (f.waist / 0.65) * (lively ? 0.65 : 1) - bob;
     w[C.hp] = 0.04;
     w[C.hr] = hr;
     w[C.hw] = 0.35 * cw;
-    w[C.cr] = cr;
+    w[C.cr] = cr * (lively ? 1.16 : 1);
     w[C.cw] = cw;
     w[C.cp] = cp + 0.05 + mine.stoop;
     w[C.nw] = nw;
@@ -551,7 +554,7 @@ export class Acting {
       const place = (c: number): [number, number, number] => {
         if (sideOf(c) !== s) return [0.1, -0.78, 0.04];
         // The Junkman's long arm would hit his barrel down there.
-        return c % 2 ? (this.key === 'junkman' ? [-0.45, -0.5, 0.5] : [-0.62, -0.72, 0.4]) : [0.5, 0.92 * mine.high, 0.16];
+        return c % 2 ? (this.key === 'junkman' ? [-0.45, -0.5, 0.5] : lively ? [-0.48, -0.5, 0.53] : [-0.62, -0.72, 0.4]) : [0.5, 0.92 * mine.high, 0.16];
       };
       const [from, to] = [n ? place(n - 1) : [0.1, -0.9, 0.1], place(n)];
       const points = !rolls(n) && sideOf(n) === s;

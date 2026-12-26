@@ -265,12 +265,12 @@ function hibiscus(c: Brush, x: number, y: number, r: number, colors: readonly st
 }
 /** Sea and sand in loose brush strokes, palms, and hibiscus at their feet. */
 function hawaii(c: Brush, back: boolean): void {
-  rect(c, '#efe3b0', -1, 0, 1, 2);
+  rect(c, '#8cd5d0', -1, 0, 1, 2);
   const seed = back ? 400 : 0;
   for (let i = 0; i < 330; i++) {
     const y = 0.64 + (i % 50) * 0.0145;
     const x = -0.52 + rand(i + seed) * 1.04;
-    const band = floorMod(y + 0.03 * sin(x * 13 + seed) + 0.018 * sin(x * 29 + 2), 0.15) / 0.15;
+    const band = floorMod(y + 0.03 * sin(x * 13 + seed) + 0.018 * sin(x * 29 + 2), 0.19) / 0.19;
     if (band > 0.74) continue;
     const l = (0.05 + rand(i * 3 + seed) * 0.15) * (band > 0.1 && band < 0.6 ? 1.25 : 0.7);
     const h = 0.008 + rand(i * 7) * 0.007;
@@ -290,9 +290,9 @@ function hawaii(c: Brush, back: boolean): void {
 const floorMod = (a: number, b: number) => a - Math.floor(a / b) * b;
 /** Loose watercolour flowers and leaves on cream linen. */
 function garden(c: Brush, back: boolean): void {
-  rect(c, '#ece3d3', -1, 0, 1, 2);
+  rect(c, '#ffe0c9', -1, 0, 1, 2);
   const COLORS = [['#d95580', '#b02f5c', '#f3c64a'], ['#e6b63e', '#cf9029', '#8a4d22'], ['#e8857a', '#cf5f58', '#f4d070'], ['#a583bd', '#7f5ca2', '#f0c850'], ['#9a70b8', '#6d4a9a', '#f0c850'], ['#4a7cc6', '#345ca6', '#f3d064'], ['#cf4a5c', '#a62c42', '#f0bc48']];
-  const step = 0.092;
+  const step = 0.113;
   for (const pass of [0, 1, 2]) for (let j = 0; j < 12; j++) for (let i = -6; i < 6; i++) {
     const k = (j * 31 + i * 17 + (back ? 500 : 9)) & 1023;
     const x = (i + 0.5 + (j % 2) * 0.5) * step + (rand(k) - 0.5) * 0.034;
@@ -301,7 +301,7 @@ function garden(c: Brush, back: boolean): void {
     if (pass === 0) for (const t of [0, 2.2, 4]) twig(c, x + cos(turn + t) * 0.034, y + sin(turn + t) * 0.034, 0.052, turn + t, ['#5f9a68', '#7fae6c', '#4f8a72'][k % 3], '#35735a', 2);
     if (pass === 1 && k % 3) blossom(c, x + step / 2, y + step * 0.34, 0.015, k % 5 ? COLORS[(k * 7 + 2) % 7] : ['#6d95cb', '#4a70b0', '#f3d064'], turn, 5, 0.5);
     if (pass === 2) {
-      const [r, n, fat] = [0.028 + rand(k + 3) ** 2 * 0.036, rand(k) < 0.3 ? 6 : 5, rand(k) < 0.35 ? 0.34 : 0.48];
+      const [r, n, fat] = [0.038 + rand(k + 3) ** 2 * 0.041, rand(k) < 0.3 ? 6 : 5, rand(k) < 0.35 ? 0.34 : 0.48];
       const color = COLORS[Math.floor(rand(k + 11) * 7)];
       blossom(c, x, y, r, color, turn, n, fat);
       // A second wash, and veins, as if the paint had run.
@@ -568,7 +568,7 @@ const camper = (): Outfit => {
   const waist = (y: number, by: number, h: number): Shape => { const a = melt(0.03, trunk, seat); return (x, yy, z) => round(a(x, yy, z) - by, abs(yy - y) - h, 0.005); };
   const buckle = front(trunk, 0, 0.412, 0.023);
   return {
-    frame: f, rough: 0.74, loose: 0.06, build: { tall: 1.16, slim: 1.2, head: 1.15 }, eyes: { x: 0.098, y: 0.985, z: 0.226, w: 0.042, h: 0.064, glow: false },
+    frame: f, rough: 0.74, loose: 0.06, build: { tall: 1.16, slim: 1.2, head: 1.15 }, eyes: { x: 0.098, y: 0.985, z: 0.226, w: 0.039, h: 0.059, glow: false },
     parts: [
       { color: tan, stuff: 'skin', on: 'head', fine: 0.9, shape: melt(0.03, skull, egg([0, 0.95, 0.232], [0.024, 0.02, 0.014]), mirror(cut(egg([0.262, 0.95, -0.012], [0.036, 0.05, 0.032]), egg([0.287, 0.952, 0.014], [0.013, 0.028, 0.017])))) },
       { color: tan, stuff: 'skin', on: 'arms', fine: 0.72, shape: melt(0.03, limb([0, 0.68, 0], [0, 0.82, 0], 0.085), punchy([[[0.17, 0.665, 0], 0.062], [[0.236, 0.575, 0.004], 0.075], [[0.285, 0.505, 0.01], 0.077], [[0.306, 0.45, 0.022], 0.07], [[0.316, 0.42, 0.03], 0.064]], 1.32)) },
@@ -680,7 +680,7 @@ const fisher = (): Outfit => {
   const ribs = (n: number, deep: number) => (x: number, _y: number, z: number) => -deep * pow(abs(cos((atan2(z, x) * n) / 2)), 14);
   const knit = (a: Shape, deep = 0.008): Shape => { const cutIn = ribs(22, deep); return (x, y, z) => a(x, y, z) - cutIn(x, y, z); };
   return {
-    frame: f, rough: 0.76, loose: 0.06, build: { tall: 1.15, slim: 1.3, head: 1.19 }, eyes: { x: 0.094, y: 1.115, z: 0.226, w: 0.042, h: 0.06, glow: false },
+    frame: f, rough: 0.76, loose: 0.06, build: { tall: 1.15, slim: 1.3, head: 1.19 }, eyes: { x: 0.094, y: 1.115, z: 0.226, w: 0.039, h: 0.056, glow: false },
     parts: [
       { color: tan, stuff: 'skin', on: 'head', fine: 0.9, shape: melt(0.02, skull, egg([0, 1.066, 0.24], [0.034, 0.026, 0.026]), mirror(cut(egg([0.264, 1.06, -0.012], [0.038, 0.054, 0.034]), egg([0.29, 1.062, 0.014], [0.014, 0.03, 0.018])))) },
       { color: tan, stuff: 'skin', on: 'arms', fine: 0.75, shape: melt(0.03, limb([0, 0.78, 0], [0, 0.94, 0], 0.09), punchy([[[0.205, 0.77, 0], 0.075], [[0.3, 0.65, 0.008], 0.088], [[0.362, 0.57, 0.016], 0.086], [[0.396, 0.5, 0.03], 0.072]], 1.42)) },
