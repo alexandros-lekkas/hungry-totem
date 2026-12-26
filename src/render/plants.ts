@@ -305,12 +305,15 @@ export const reeds = (far = false) => bundle([
 /** A soft clump of grass: short broad blades that arch apart into a round cushion. */
 export const tuft = (blades = 14, rows = 5) => bundle(Array.from({ length: blades }, (_, i) => {
   const a = i * 2.39996 + roll(i) * 0.6;
-  const out = i / blades;
+  // The first five blades span the whole clump at every distance. Fill between them as we get closer.
+  const out = (i % 5) * 0.2 + Math.floor(i / 5) * 0.07;
+  // A sparse clump needs broader blades to keep its weight against the ground.
+  const width = blades === 5 ? 0.065 : blades === 9 ? 0.045 : 0.036;
   const d = 0.24 * Math.sqrt(out);
   const tall = 0.31 - 0.12 * out + 0.08 * roll(i + 5);
   const lean = 0.1 + 0.3 * out;
   const at = (up: number, over: number): V => [sin(a) * (d + lean * over), tall * up - 0.15 * (1 - up) ** 2, cos(a) * (d + lean * over)];
-  const g = leaf([at(0, 0), at(0.5, 0.13), at(0.85, 0.42), at(1, 0.88)], (t) => 0.036 * (0.55 + 1.5 * t * (1 - t)) * (1 - t ** 1.7) ** 0.9 + 0.002, '#25381f', { rows, fold: 0.3, tip: `#${mixed('#3a6636', '#587c43', roll(i + 9)).getHexString()}`, root: 0.75, sway: [0, 0.3] });
+  const g = leaf([at(0, 0), at(0.5, 0.13), at(0.85, 0.42), at(1, 0.88)], (t) => width * (0.55 + 1.5 * t * (1 - t)) * (1 - t ** 1.7) ** 0.9 + 0.002, '#25381f', { rows, fold: 0.3, tip: `#${mixed('#3a6636', '#587c43', roll(i + 9)).getHexString()}`, root: 0.75, sway: [0, 0.3] });
   // Lit like the ground it stands on, so it reads as one soft carpet.
   const normal = g.attributes.normal;
   for (let k = 0; k < normal.count; k++) {

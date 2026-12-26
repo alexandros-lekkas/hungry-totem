@@ -31,7 +31,7 @@ const SCENERY = { ...BUILT, blades: { near: blades }, thick: { near: thick }, gi
 const soil = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 0.03, { land: true });
 
 const TONES = Object.fromEntries(Object.entries({
-  grass: '#3e4b2c', deep: '#2b3920', dry: '#4f4f2f', sand: '#98835f', wet: '#5a4d3e', bed: '#27433f', rock: '#59504a', ash: '#2f2a2a',
+  grass: '#425330', deep: '#2c3e28', dry: '#685936', sand: '#98835f', wet: '#5a4d3e', bed: '#27433f', rock: '#59504a', ash: '#2f2a2a',
 }).map(([k, v]) => [k, new THREE.Color(v)])) as Record<string, THREE.Color>;
 
 /** Returns the colour, and how much of path, sand and rock there is in it. */
