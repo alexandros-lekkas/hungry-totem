@@ -16,7 +16,7 @@ const WOOD = ['#8c744a', '#776440', '#9e7751', '#6d5a3c', '#846e43'];
 const ROTTEN = ['#97988a', '#a6a697', '#878a7b'];
 const RAW = '#b99c6c';
 const OAK = '#604d2f';
-const ROPE = '#b3996a';
+const ROPE = '#c9aa72';
 const ROCK = '#786d63';
 const { abs, atan, cos, max, min, PI, round, sin } = Math;
 
@@ -153,7 +153,7 @@ function boardsOf(c: Clay, b: Bridge, step: number): Board[] {
 /** Two ropes on each side with what hangs between them, and the two that carry the boards. */
 function ropes(c: Clay, b: Bridge, from: number, to: number): void {
   for (const s of [-1, 1]) {
-    strand(c, (z) => hand(b, s, z), from, to, 0.052, 6, long(b) / 4);
+    strand(c, (z) => hand(b, s, z), from, to, 0.062, 6, long(b) / 4);
     c.part(1, () => strand(c, (z) => edge(b, s, z), max(from, -b.half - 0.4), min(to, b.half + 0.4), 0.042, 4, 1.6));
     c.part(1, () => strand(c, (z) => [s * 0.8, line(b, z, false) - 0.17, z], max(from, -b.half - 0.4), min(to, b.half + 0.4), 0.055, 3, 1.6));
   }
@@ -166,9 +166,9 @@ function hangers(c: Clay, b: Bridge, step: number, dip: (z: number) => number = 
     const [p, q] = [[x, y - (s > 0 ? dip(z) : 0), z] as P3, edge(b, s, z + c.rand(-0.05, 0.05))];
     // Not quite straight, tied on with two turns and a loose end.
     const [mx, mz] = [c.rand(0.01, 0.05) * s, c.rand(-0.05, 0.05)];
-    c.part(1, () => cord(c, [p, [(p[0] + q[0]) / 2 + mx, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2 + mz], q], 0.03, { sides: 3 }));
+    c.part(1, () => cord(c, [p, [(p[0] + q[0]) / 2 + mx, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2 + mz], q], 0.038, { sides: 3 }));
     if (k > 0 && step % 2) c.part(2, () => cord(c, [[p[0] + s * 0.07, p[1], p[2]], [p[0] + s * 0.12, p[1] - 0.09, p[2] + mz], [p[0] + s * 0.1, p[1] - c.rand(0.15, 0.24), p[2] + mz * 2]], 0.021, { sides: 3, open: false }));
-    c.part(2, () => knot(c, p, 0.074));
+    c.part(2, () => knot(c, p, 0.092));
   }
 }
 
@@ -262,7 +262,7 @@ export function loose(c: Clay, b: Bridge, step: number, s: number): { x: number;
       const p = f(at + k * r);
       const l = c.rand(0.65, 0.95);
       cord(c, [p, [p[0] + 0.04, p[1] - l * 0.35, p[2] + 0.03], [p[0] - 0.02, p[1] - l * 0.7, p[2] + 0.06], [p[0] + 0.03, p[1] - l, p[2] + 0.02]], 0.03, { sides: 4, open: false });
-      knot(c, p, 0.074);
+      knot(c, p, 0.092);
     }
   } else for (const e of [-1, 1]) {
     const p = rel(hand(b, s, at + e * r));
@@ -298,10 +298,10 @@ function post(c: Clay, b: Bridge, s: number, e: number): void {
     const cut = (turn: number, y: number, wide: number, high: number, fall: number) => c.sheet((u, v) => {
       const [a, up] = [cos(u * 2 * PI) * v, sin(u * 2 * PI) * v];
       return [sin(turn + a * wide) * 0.229, y + up * high - fall * a * (turn || a), cos(turn + a * wide) * 0.229];
-    }, 9, 1, { color: '#231a12', pattern: SMOOTH, round: true });
+    }, 9, 1, { color: '#0e0b0a', pattern: SMOOTH, round: true });
     c.part(1, () => {
-      cut(-0.42, 1.42, 0.25, 0.016, -0.03);
-      cut(0.42, 1.42, 0.25, 0.016, 0.03);
+      cut(-0.42, 1.42, 0.29, 0.027, -0.03);
+      cut(0.42, 1.42, 0.29, 0.027, 0.03);
       cut(0, 1.315, 0.3, 0.014, 0.022);
       c.sheet((u, v) => { const i = round(v * 3); const k = i % 3 ? 0.262 : 0.2; return [cos(-u * 2 * PI) * k, 0.92 + [0, 0.015, 0.205, 0.22][i], sin(-u * 2 * PI) * k]; }, 11, 3, { color: ROPE, pattern: PLANKS, round: true, light: (_u, v) => (v % 1 ? 1.05 : 0.55), rest: (u, v) => turns(u * 1.6, 3 * v) });
     });
@@ -357,7 +357,7 @@ function arch(c: Clay, b: Bridge): void {
     const cut = (i % 2 ? 0.35 : -0.35) + c.rand(-0.15, 0.15);
     for (const s of [-1, 1]) {
       const w = b.wide - s * cut;
-      c.box([s * (b.wide - w / 2), line(b, z, true) - 0.13, z], [w - 0.03, 0.28, d - 0.03], { color: '#857a6e', pattern: STONE, bevel: 0.06, vary: 0.1, turn: [lean(z), 0, 0] });
+      c.box([s * (b.wide - w / 2), line(b, z, true) - 0.13, z], [w - 0.03, 0.28, d - 0.03], { color: '#a39380', pattern: STONE, bevel: 0.06, vary: 0.1, turn: [lean(z), 0, 0] });
     }
     // The ring of the arch, each stone square to it, and what fills it up to the paving.
     const u = under(z);
@@ -375,6 +375,7 @@ function arch(c: Clay, b: Bridge): void {
   for (const s of [-1, 1]) for (const e of [-1, 1]) {
     const p: P3 = [s * (b.wide + 0.25), 0, e * (b.half + 0.3)];
     c.box([p[0], 0.32, p[2]], [0.44, 1.85, 0.44], { color: ROCK, pattern: STONE, bevel: 0.09, soft: true, rough: 0.015, grain: 1 });
+    c.at([p[0], 1.07, p[2]], PI / 4, () => c.lathe([0, 0, 0], [[0.3, 0], [0.34, 0.04], [0.34, 0.12], [0.32, 0.15]], 4, { color: '#c19b5c', pattern: SMOOTH }));
     c.box([p[0], 1.3, p[2]], [0.58, 0.2, 0.58], { color: '#857a6e', pattern: STONE, bevel: 0.08, soft: true });
   }
 }
