@@ -163,6 +163,10 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
 .wasd kbd:first-child { grid-column: 2; }
 .wasd kbd:nth-child(2) { grid-column: 1; }
+/* A key is 52 by 54 px, and its picture has an empty edge: this leaves the same 2 px between them both ways. */
+#hint .wasd { grid-template-columns: repeat(3, 43px); gap: 0; margin-right: 12px; }
+#hint .wasd kbd:not(:first-child) { margin-top: -9px; }
+#hint .wasd + b { align-self: flex-end; margin-bottom: 19px; }
 #status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, auto); align-items: center; gap: 9px 10px; }
 #hearts, #bag { display: flex; gap: 3px; }
 #hearts { transition: opacity 0.7s; }
