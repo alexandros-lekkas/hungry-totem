@@ -21,25 +21,26 @@ const [RINGS, EACH, HIGH] = [6, 5, 0.42];
 /** The end of the fuse, below. */
 const WICK = new THREE.Vector3(0.05, 0.02, 0.06);
 
+let perRing = 0;
 let whole: THREE.BufferGeometry | undefined;
 function geometry(): THREE.BufferGeometry {
   if (whole) return whole;
   const parts: THREE.BufferGeometry[] = [];
   for (let r = 0; r < RINGS; r++) for (let i = 0; i < EACH; i++) {
     const a = ((i + (r % 2) * 0.5) / EACH) * PI * 2;
+    // Tied at the top, loose at the foot. The paper collars face out even seen from above.
+    const lean = -0.55 - 0.11 * sin(i * 3 + r * 2);
     const y = 0.075 + r * 0.047;
-    const red = (r + i) % 3 ? '#d8322b' : '#b3211f';
-    const lean: [number, number, number] = [0.62, a, 0];
-    const at = (up: number): [number, number, number] => {
-      const v = new THREE.Vector3(0, up, 0).applyEuler(new THREE.Euler(0.62, 0, 0)).add(new THREE.Vector3(0, 0, 0.04)).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
-      return [v.x, v.y + y, v.z];
-    };
-    const place = (up: number) => ({ at: at(up), turn: [0, 0, 0] as [number, number, number] });
-    const turned = (g: THREE.BufferGeometry) => g.rotateX(lean[0]).rotateY(a);
-    // The upper end of each leans to the cord, the lower one stands out.
-    parts.push(shape(turned(tube(0.0185, 0.0185, 0.088, 7)), red, SMOOTH, place(0)), shape(turned(tube(0.0198, 0.0198, 0.014, 7)), '#f0b63c', SMOOTH, place(-0.03)));
+    const red = (r + i) % 3 ? '#e63321' : '#af211e';
+    const wrap = (g: THREE.BufferGeometry, up: number, color: string) =>
+      shape(g.translate(0, up, 0).rotateX(lean).translate(0, y, 0.041).rotateY(a), color, SMOOTH);
+    parts.push(
+      wrap(tube(0.018, 0.02, 0.088, 8), 0, red),
+      wrap(new THREE.CylinderGeometry(0.0202, 0.0206, 0.013, 8, 1, true), -0.03, '#ffcb49'),
+    );
   }
   const rings = parts.splice(0);
+  perRing = rings.reduce((n, g) => n + g.attributes.position.count, 0) / RINGS;
   // What stays to the end: the cord, a gold paper on top, the loop one holds it by, and the fuse.
   parts.push(
     shape(tube(0.012, 0.012, HIGH - 0.03, 6), '#8a6a45', WORN, { at: [0, HIGH / 2 + 0.01, 0] }),
@@ -55,12 +56,6 @@ const make = (): THREE.Object3D => {
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 };
-const ring = (): number => {
-  const one = shape(tube(0.0185, 0.0185, 0.088, 7), '#fff').attributes.position.count + shape(tube(0.0198, 0.0198, 0.014, 7), '#fff').attributes.position.count;
-  return one * EACH;
-};
-let perRing = 0;
-
 holds('crackers', {
   // Away from the face, and it dangles.
   hand: [0.33, 0.04, 0.3], elbow: 1, own: [0.3, -0.12, 0.72], grip: [0, 0.405, 0], size: 1, ownSize: 0.8, throws: true, hangs: true,
@@ -112,7 +107,6 @@ export class CrackerPlay {
       const on = running(i);
       const g = thing.geometry;
       const left = on ? this.clock(i, dt) : BANGS;
-      perRing ||= ring();
       // The rings that have gone off are gone.
       const less = Math.round((1 - max(0, Math.min(1, left / BANGS))) * RINGS) * perRing;
       const first = g.attributes.position.count - RINGS * perRing;

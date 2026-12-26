@@ -40,12 +40,21 @@ let nestLong = 0;
 let whole: THREE.BufferGeometry | undefined;
 function geometry(): THREE.BufferGeometry {
   if (whole) return whole;
-  const [PAPER, PALE, DARK] = ['#b98a4c', '#d9b273', '#3a2612'];
-  // Rolls of grey paper, one on the other, wide in the middle.
-  const rolls: [number, number][] = [[0.035, 0.055], [0.09, 0.105], [0.15, 0.13], [0.21, WIDE], [0.27, 0.115], [0.32, 0.075]];
-  const parts = rolls.map(([y, r], n) => shape(new THREE.SphereGeometry(1, 12, 6).scale(r, 0.044, r), n % 2 ? PALE : PAPER, WORN, { at: [0, y, 0] }));
+  const [PAPER, PALE, DARK] = ['#ce8435', '#e7aa50', '#321b12'];
+  // Each coil rolls into the next. Only the exposed edges need triangles.
+  const rolls = [0.065, 0.103, 0.128, WIDE, 0.119, 0.085];
+  const parts = rolls.map((r, n) => {
+    const seam = (i: number) => Math.max(0, Math.min(rolls[i] ?? 0, rolls[i + 1] ?? 0) - 0.012);
+    const profile = [[seam(n - 1), 0], [r - 0.007, 0.012], [r, 0.03], [r - 0.006, 0.047], [seam(n), 0.06]];
+    const g = new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 15);
+    return shape(g, n % 2 ? PALE : PAPER, WORN, { at: [0, n * 0.06, 0] });
+  });
+  // A dark passage right through, with a rolled wax lip on both sides.
+  for (const s of [-1, 1]) parts.push(
+    shape(tube(0.034, 0.034, 0.014, 10), DARK, SMOOTH, { at: [0, 0.155, s * 0.125], turn: [PI / 2, 0, 0] }),
+    shape(new THREE.TorusGeometry(0.038, 0.01, 4, 10), '#af6324', WORN, { at: [0, 0.155, s * 0.128] }),
+  );
   parts.push(
-    shape(tube(0.034, 0.034, 0.02, 10), DARK, SMOOTH, { at: [0, 0.15, WIDE - 0.012], turn: [PI / 2, 0, 0] }),
     // The twig it hung from: one holds it by that.
     shape(tube(0.013, 0.017, 0.2, 6), '#5b4028', WORN, { at: [0, HIGH + 0.035, 0], turn: [0, 0, PI / 2 - 0.12] }),
     shape(tube(0.02, 0.034, 0.05, 7), PAPER, WORN, { at: [0, HIGH - 0.005, 0] }),

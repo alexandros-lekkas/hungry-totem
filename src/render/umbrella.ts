@@ -36,6 +36,13 @@ export const WORN: OnBelt = {
       const r = WIDE * v * (1 - 0.1 * sag);
       return [Math.cos(a) * r, -DEEP * v ** 1.8 + 0.05 * sag, Math.sin(a) * r];
     }, 3, 5, { color: i % 2 ? '#c8432f' : '#efe2c4', pattern: CANVAS, light: (_u, v) => 1.12 - v * 0.22 });
+    // The seams seen from underneath, following the cloth as it folds.
+    for (let i = 0; i < RIBS; i++) c.sheet((u, v) => {
+      const a = i * TAU / RIBS;
+      const r = WIDE * v;
+      const w = (u - 0.5) * 0.022;
+      return [Math.cos(a) * r - Math.sin(a) * w, -DEEP * v ** 1.8 - 0.006, Math.sin(a) * r + Math.cos(a) * w];
+    }, 1, 4, { color: '#79482c', pattern: SMOOTH });
     const canopy = c.mesh();
     canopy.name = 'canopy';
     canopy.position.y = LONG - 0.01;

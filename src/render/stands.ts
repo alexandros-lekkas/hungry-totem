@@ -8,10 +8,11 @@ import { CANVAS, PLANKS } from './patterns';
 /** A cut-off post with a carved face to the front, a rope round it and a pale mat on top. */
 export const stand = (): THREE.BufferGeometry => {
   const c = new Clay(61);
-  c.lathe([0, -0.12, 0], [[0.33, 0], [0.33, 0.17], [0.27, 0.22], [0.26, 0.46], [0.32, 0.5], [0.33, 0.6], [0.3, 0.62], [0, 0.62]], 12, { color: '#6b4c33', pattern: PLANKS });
-  c.lathe([0, 0.12, 0], [[0.27, 0], [0.305, 0.025], [0.305, 0.05], [0.27, 0.075]], 12, { color: '#a08a5e', pattern: CANVAS });
+  c.lathe([0, -0.12, 0], [[0.33, 0], [0.33, 0.17], [0.27, 0.22], [0.24, 0.44], [0.325, 0.5], [0.33, 0.6], [0.3, 0.62], [0, 0.62]], 12, { color: '#73442e', pattern: PLANKS });
+  c.lathe([0, 0.12, 0], [[0.27, 0], [0.305, 0.025], [0.305, 0.05], [0.27, 0.075]], 12, { color: '#b88142', pattern: CANVAS });
   c.lathe([0, 0.497, 0], [[0.27, 0], [0.26, 0.016], [0, 0.016]], 12, { color: '#d9b36a', pattern: CANVAS });
-  for (const s of [-1, 1]) c.box([s * 0.1, 0.33, 0.255], [0.09, 0.05, 0.05], { color: '#e0b04c', pattern: CANVAS, bevel: 0.015 });
+  for (const s of [-1, 1]) c.box([s * 0.102, 0.295, 0.229], [0.125, 0.06, 0.055], { turn: [0, s * 0.4, s * 0.27], color: '#ffc354', pattern: CANVAS, bevel: 0.015 });
+  c.box([0, 0.258, 0.255], [0.061, 0.124, 0.082], { color: '#ba7138', pattern: PLANKS, bevel: 0.02, taper: 0.55 });
   return c.geometry();
 };
 

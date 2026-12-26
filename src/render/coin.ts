@@ -22,21 +22,20 @@ const R = 0.115;
 let whole: THREE.BufferGeometry | undefined;
 function geometry(): THREE.BufferGeometry {
   if (whole) return whole;
-  const [GOLD, DARK, PALE] = ['#e2a83c', '#7c4f1c', '#ffd876'];
+  const [GOLD, DARK, PALE] = ['#d69225', '#4b2a25', '#ffdc77'];
   const parts = [
-    shape(tube(R, R, 0.02, 28), GOLD, WORN, { at: [0, R, 0], turn: [PI / 2, 0, 0] }),
-    shape(new THREE.TorusGeometry(R - 0.006, 0.0125, 6, 28), PALE, SMOOTH, { at: [0, R, 0] }),
+    shape(tube(R, R, 0.02, 32), GOLD, SMOOTH, { at: [0, R, 0], turn: [PI / 2, 0, 0] }),
+    shape(new THREE.TorusGeometry(R - 0.007, 0.012, 6, 32), PALE, SMOOTH, { at: [0, R, 0] }),
   ];
-  // On either side two little people, one on their feet and one on their head, and a line between them.
+  // Two arrows trade places. Set them high enough to clear the thumb.
+  const arrow = new THREE.Shape([[-62, 8], [14, 8], [14, -5], [63, 24], [14, 55], [14, 40], [-39, 40]]
+    .map(([x, y]) => new THREE.Vector2(x / 1000, y / 1000)));
   for (const face of [1, -1]) {
-    const z = face * 0.012;
-    parts.push(shape(new THREE.BoxGeometry(0.008, 0.15, 0.008), DARK, SMOOTH, { at: [0, R, z], turn: [0, 0, -0.5] }));
-    for (const up of [1, -1]) {
-      const [x, y] = [-0.04 * up, R + 0.012 * up];
-      parts.push(
-        shape(new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 10), DARK, SMOOTH, { at: [x, y + 0.034 * up, z], turn: [PI / 2, 0, 0] }),
-        shape(new THREE.CylinderGeometry(0.012, 0.024, 0.05, 6), DARK, SMOOTH, { at: [x, y - 0.012 * up, z], turn: [0, 0, up > 0 ? 0 : PI], size: 1 }),
-      );
+    const z = face * 0.011;
+    parts.push(shape(tube(0.087, 0.087, 0.004, 28), DARK, WORN, { at: [0, R, z], turn: [PI / 2, 0, 0] }));
+    for (const turn of [0, PI]) {
+      const relief = new THREE.ExtrudeGeometry(arrow, { depth: 0.006, bevelEnabled: false });
+      parts.push(shape(relief.rotateZ(turn).rotateY(face < 0 ? PI : 0), PALE, SMOOTH, { at: [0, R + 0.008, z] }));
     }
   }
   return (whole = join(parts));

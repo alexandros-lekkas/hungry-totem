@@ -22,14 +22,16 @@ let whole: THREE.BufferGeometry | undefined;
 function geometry(): THREE.BufferGeometry {
   if (whole) return whole;
   const [TEAL, TIN, HOT, DARK] = ['#1fb5a6', '#c9d2d6', '#ffe14d', '#123c44'];
+  const band = (r: number, h: number) => new THREE.CylinderGeometry(r, r, h, 16, 1, true);
+  const lip = [[R, 0.175], [0.045, 0.19], [0.048, 0.194], [0.048, HIGH], [0.041, HIGH], [0.04, 0.195], [0, 0.195]];
   const parts = [
-    shape(tube(R, R, HIGH - 0.05, 16), TEAL, SMOOTH, { at: [0, HIGH / 2, 0] }),
-    shape(tube(R * 0.82, R, 0.018, 16), TIN, SMOOTH, { at: [0, HIGH - 0.016, 0] }),
+    shape(band(R, 0.15), TEAL, SMOOTH, { at: [0, HIGH / 2, 0] }),
+    shape(new THREE.LatheGeometry(lip.map(([x, y]) => new THREE.Vector2(x, y)), 16), TIN, SMOOTH),
     shape(tube(R, R * 0.8, 0.018, 16), TIN, SMOOTH, { at: [0, 0.016, 0] }),
-    shape(tube(R * 0.84, R * 0.84, 0.006, 16), TIN, SMOOTH, { at: [0, HIGH - 0.005, 0] }),
-    shape(new THREE.BoxGeometry(0.016, 0.004, 0.034), TIN, SMOOTH, { at: [0, HIGH + 0.002, 0.008], turn: [-0.25, 0, 0] }),
-    shape(tube(R + 0.0015, R + 0.0015, 0.014, 16), DARK, SMOOTH, { at: [0, 0.042, 0] }),
-    shape(tube(R + 0.0015, R + 0.0015, 0.008, 16), DARK, SMOOTH, { at: [0, HIGH - 0.038, 0] }),
+    shape(tube(0.014, 0.014, 0.002, 8), DARK, SMOOTH, { at: [0, 0.195, -0.02] }),
+    shape(new THREE.TorusGeometry(0.011, 0.004, 3, 10), '#eef8ff', SMOOTH, { at: [0, HIGH, 0.009], turn: [1.32, 0, 0], size: [1, 1.45, 1] }),
+    shape(band(R + 0.001, 0.014), DARK, SMOOTH, { at: [0, 0.042, 0] }),
+    shape(band(R + 0.001, 0.008), DARK, SMOOTH, { at: [0, HIGH - 0.038, 0] }),
   ];
   // A flash of lightning on either side, bent round the can.
   for (const face of [0, PI]) {

@@ -647,3 +647,22 @@ export function wedge(): Thing {
     ],
   };
 }
+
+/** A marine flare on its side. A pull ring on the heel, a flared safety cap on the other end. */
+export function flare(): Thing {
+  const sleeve = (a: number, b: number, r: number, end = r) =>
+    put(drum([0, 0, 0], (b - a) / 2, r, end, 1, 0.005), [(a + b) / 2, 0.05, 0], [0, 0, -PI / 2]);
+  const shell = join(sleeve(-0.2, 0.15, 0.04), sleeve(0.086, 0.13, 0.04, 0.053));
+  const heel = join(sleeve(-0.21, -0.176, 0.049), torus([-0.235, 0.05, 0], 0.03, 0.008, 2));
+  const stripes = join(sleeve(-0.06, -0.018, 0.043), sleeve(-0.007, 0.011, 0.043));
+  const cap = join(sleeve(0.13, 0.195, 0.054, 0.049), sleeve(0.182, 0.205, 0.036));
+  return {
+    cell: 0.006, lo: [-0.29, -0.02, -0.07], hi: [0.23, 0.12, 0.07], crowd: 0.05,
+    parts: [
+      { shape: shell, paint: coat('#f3321b', { worn: '#ff8552', rough: 0.4, grime: 0, glow: 0.07 }) },
+      { shape: stripes, paint: coat('#fff1cd', { rough: 0.55 }) },
+      { shape: cap, paint: coat('#ffac21', { worn: '#ffdf83', rough: 0.38 }) },
+      { shape: heel, paint: coat('#53616a', { worn: '#d9e2dd', rough: 0.4 }) },
+    ],
+  };
+}
