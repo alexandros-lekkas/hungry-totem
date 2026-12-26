@@ -33,16 +33,37 @@ export class SettingsBoard {
   private wood = [raft, keydark, knob].map((src) => Object.assign(new Image(), { src }));
 
   constructor(private touch: boolean, whole: Whole) {
-    // What you see, what you hear, and below both what needs the whole width. One half under the other where two have no room.
-    const [sees, hears, last] = [make('div', 'half'), make('div', 'half'), make('div', 'last')];
-    this.main.append(sees, hears, last);
+    // A single group fits even when the phone is held sideways.
+    const tabs = make('div', 'categories');
+    const [sees, hears, display] = ['Camera', 'Audio', 'Display'].map((name, index) => {
+      const group = make('div', 'category');
+      group.id = 'options-' + name;
+      const button = make('button', '', name);
+      button.setAttribute('aria-controls', group.id);
+      group.hidden = index !== 0;
+      button.setAttribute('aria-pressed', String(!group.hidden));
+      button.onclick = () => {
+        for (const other of tabs.querySelectorAll('button')) {
+          const chosen = other === button;
+          other.setAttribute('aria-pressed', String(chosen));
+          this.main.querySelector<HTMLElement>('#' + other.getAttribute('aria-controls'))!.hidden = !chosen;
+        }
+        this.box.scrollTop = 0;
+        this.show();
+      };
+      tabs.append(button);
+      return group;
+    });
+    this.main.append(tabs, sees, hears, display);
     sees.append(
       this.slider(touch ? 'finger' : 'look', 'Look speed'),
       this.toggle('Invert up and down', () => settings.flip, (on) => choose('flip', on)),
       this.pick('View', [['no', 'Third person'], ['yes', 'First person']], () => (settings.first ? 'yes' : 'no'), (v) => choose('first', v === 'yes')),
       this.slider('fov', 'Field of view'),
-      this.slider('light', 'Brightness'),
       this.toggle('Camera shake', swaying, (on) => choose('sway', on)),
+    );
+    display.append(
+      this.slider('light', 'Brightness'),
       ...(PHONE || LEVEL !== 'high' ? [] : [this.toggle('Reactions', () => settings.faces, (on) => choose('faces', on))]),
       this.steady(),
     );
@@ -54,15 +75,16 @@ export class SettingsBoard {
       b.ariaLabel = 'Full screen';
       b.onclick = () => whole.open();
       row.append(b);
-      hears.append(row);
+      display.append(row);
     } else if ((!touch || whole.way === 'full') && document.fullscreenEnabled) {
-      hears.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
+      display.append(this.toggle('Full screen', () => !!document.fullscreenElement, (on) => void (on ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => undefined)));
       document.addEventListener('fullscreenchange', () => this.show());
     }
     const foot = make('div', 'row');
     if (!touch) foot.append(Object.assign(make('button', 'btn', 'Keys'), { id: 'rekey', onclick: () => this.turn(true) }));
     foot.append(this.fresh(() => { quality.choose('auto'); reset('rest'); }));
-    last.append(this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)), foot);
+    display.prepend(this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)));
+    this.main.append(foot);
     this.fillKeys();
     this.out.ariaLabel = 'Back';
     this.out.onclick = () => this.back();
@@ -78,8 +100,6 @@ export class SettingsBoard {
     addEventListener('mousedown', (e) => this.mouse(e), { capture: true });
     addEventListener('mouseup', (e) => { if (!this.box.hidden && e.button > 2) e.preventDefault(); });
     follow(() => { if (!this.box.hidden) this.show(); });
-    // The name of a microphone is as long as there is room.
-    addEventListener('resize', () => { if (this.isOpen && this.mics.length > 1) this.show(); });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.listen());
   }
 
@@ -109,7 +129,10 @@ export class SettingsBoard {
 
   private turn(keys: boolean): void {
     this.keys.hidden = !keys;
+    const returning = this.main.hidden && !keys;
     this.main.hidden = keys;
+    if (keys) this.keys.querySelector('button')?.focus({ preventScroll: true });
+    else if (returning) this.main.querySelector<HTMLButtonElement>('#rekey')?.focus({ preventScroll: true });
     this.box.scrollTop = 0;
     this.show();
   }
@@ -195,8 +218,7 @@ export class SettingsBoard {
       row.hidden = this.mics.length < 2;
       // "Headset (Jabra Link 380) (0b0e:24c8)": the numbers help nobody.
       name.textContent = this.mics[at()]?.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)/i, '') ?? '';
-      // Too long a name ends at a word.
-      while (name.scrollWidth > name.clientWidth && name.textContent.includes(' ')) name.textContent = name.textContent.replace(/[\s(,-]*\s\S*$/, '');
+      name.title = name.textContent;
     });
     return row;
   }
@@ -213,7 +235,7 @@ export class SettingsBoard {
     const calm = () => { clearTimeout(sure); sure = 0; b.textContent = 'Reset'; b.classList.remove('sure'); };
     b.onclick = () => {
       if (sure) { calm(); return back(); }
-      b.textContent = 'Sure?';
+      b.textContent = this.keys.hidden ? 'Reset all?' : 'Reset keys?';
       b.classList.add('sure');
       sure = window.setTimeout(calm, 3000);
     };
@@ -243,7 +265,12 @@ export class SettingsBoard {
     }
     const foot = make('div', 'row');
     foot.append(this.fresh(() => reset('keys')));
-    this.keys.append(foot);
+    const hint = make('p', 'key-help');
+    hint.setAttribute('role', 'status');
+    this.rows.push(() => {
+      hint.textContent = this.asks ? 'Press a key or mouse button · Esc cancels' : 'Choose a key to change';
+    });
+    this.keys.append(hint, foot);
   }
   private ask(d?: Deed): void {
     this.asks = d;
