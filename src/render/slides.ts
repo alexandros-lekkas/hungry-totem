@@ -11,7 +11,7 @@ import { found, out, type Vault } from '../sim/vaults';
 import { MAP as MAP_NUMBER, hardOf, maskedOf } from '../sim/island';
 import { masksOf, type Mask } from '../sim/masks';
 import { Clay } from './clay';
-import { IRON, PLANKS } from './patterns';
+import { IRON, SMOOTH, PLANKS } from './patterns';
 
 type Pen = CanvasRenderingContext2D;
 const OAK = '#66482f';
@@ -371,12 +371,22 @@ export class Slides {
     const m = new Clay(33);
     // The projector on its stand: a box with a chimney, a lens towards the picture and a wheel of slides on top.
     const { x, y, z } = PROJECTOR;
-    for (const dx of [-0.24, 0.24]) for (const dz of [-0.15, 0.15]) m.tube([[x + dx * 1.15, 0, z + dz * 1.2], [x + dx, 0.86, z + dz]], 0.026, { ...wood, sides: 6 });
+    for (const dx of [-0.24, 0.24]) for (const dz of [-0.15, 0.15]) m.tube([[x + dx * 1.15, 0, z + dz * 1.2], [x + dx, 0.86, z + dz]], 0.038, { ...wood, sides: 6 });
     m.box([x, 0.88, z], [0.64, 0.06, 0.44], wood);
-    m.box([x + 0.03, y, z], [0.42, 0.34, 0.27], { color: '#4b5a55', pattern: IRON, bevel: 0.035 });
+    m.box([x + 0.03, y, z], [0.42, 0.34, 0.27], { color: '#497972', pattern: SMOOTH, bevel: 0.05 });
     m.tube([[x + 0.12, y + 0.16, z], [x + 0.12, y + 0.33, z]], 0.07, { ...iron, sides: 12 });
-    m.tube([[x - 0.17, y, z], [x - 0.34, y + 0.03, z]], 0.075, { color: BRASS, pattern: IRON, sides: 14 });
-    m.at([x - 0.06, y + 0.24, z], [Math.PI / 2, 0, 0], () => m.lathe([0, 0, 0], [[0, -0.035], [0.15, -0.035], [0.15, 0.035], [0, 0.035]], 18, { ...iron }));
+    const brass = { color: '#e0ab53', pattern: SMOOTH };
+    // A flared lens hood around the glass. Leave the light path clear.
+    m.at([x - 0.345, y + 0.03, z], [0, 0, -Math.PI / 2], () => {
+      m.lathe([0, 0, 0], [[0.066, 0], [0.104, 0], [0.104, 0.04], [0.075, 0.07], [0.075, 0.19]], 14, brass);
+    });
+    // The open reel sits just behind the three signal lamps.
+    m.at([x - 0.06, y + 0.27, z], [Math.PI / 2, 0, 0], () => {
+      m.lathe([0, 0, 0], [[0.135, -0.035], [0.175, -0.035], [0.175, 0.035], [0.135, 0.035], [0.135, -0.035]], 18, brass);
+      for (let i = 0; i < 3; i++) m.at([0, 0, 0], i * Math.PI / 3, () => m.tube([[-0.15, 0, 0], [0.15, 0, 0]], 0.021, { ...brass, sides: 5 }));
+      m.tube([[0, -0.05, 0], [0, 0.05, 0]], 0.047, { ...iron, sides: 10 });
+      m.tube([[0, -0.046, 0], [0, -0.046, 0.13]], 0.022, { ...iron, sides: 6 });
+    });
     // The crank sits on the edge of the desk, and a strap goes up from it: two wheels and the two halves between them.
     m.tube([[x + CRANK.x, y - 0.04, z + 0.12], [x + CRANK.x, y - 0.04, z + CRANK.z + 0.13]], 0.016, { ...iron, sides: 6 });
     m.tube([[x + CRANK.x, y - 0.04, z + CRANK.z + 0.106], [x + CRANK.x, y - 0.04, z + CRANK.z + 0.128]], 0.058, { ...iron, sides: 16 });

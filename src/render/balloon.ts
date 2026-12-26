@@ -159,14 +159,17 @@ function radioSet(): { root: THREE.Group; crank: THREE.Object3D; set: THREE.Grou
   set.position.y = 0.62;
   set.scale.setScalar(1.28);
   const front: THREE.BufferGeometry[] = [
-    shape(box(0.74, 0.48, 0.4), GREEN, IRON, { at: [0, 0.25, 0] }),
+    shape(box(0.74, 0.48, 0.4), GREEN, SMOOTH, { at: [0, 0.25, 0] }),
     shape(box(0.68, 0.42, 0.03), '#46522f', SMOOTH, { at: [0, 0.25, 0.2] }),
-    shape(tube(0.03, 0.03, 0.5, 8), DARK, SMOOTH, { at: [0, 0.54, 0], turn: [0, 0, Math.PI / 2] }),
+    // A raised carry handle and a slotted grille beside the tuning dial.
+    ...[-0.215, 0.215].map((x) => shape(box(0.06, 0.11, 0.055), STEEL, IRON, { at: [x, 0.535, 0] })),
+    ...Array.from({ length: 6 }, (_, i) => shape(box(0.092, 0.024, 0.012), '#211f19', SMOOTH, { at: [-0.118, 0.13 + i * 0.05, 0.217] })),
+    shape(tube(0.03, 0.03, 0.5, 8), DARK, SMOOTH, { at: [0, 0.59, 0], turn: [0, 0, Math.PI / 2] }),
     shape(tube(0.175, 0.175, 0.05, 24), '#b9a36a', SMOOTH, { at: [0.13, 0.27, 0.215], turn: [Math.PI / 2, 0, 0] }),
-    ...[0.38, 0.27, 0.15].map((y) => shape(tube(0.034, 0.038, 0.06, 12), '#cfc3a2', SMOOTH, { at: [-0.25, y, 0.235], turn: [Math.PI / 2, 0, 0] })),
+    ...[0.38, 0.27, 0.15].map((y) => shape(tube(0.038, 0.045, 0.06, 12), y > 0.3 ? '#d34a2c' : '#ead7ab', SMOOTH, { at: [-0.25, y, 0.235], turn: [Math.PI / 2, 0, 0] })),
     // The handset on its hook.
-    shape(tube(0.024, 0.024, 0.24, 8), DARK, SMOOTH, { at: [-0.42, 0.3, 0.08] }),
-    ...[0.18, 0.42].map((y) => shape(ball(0.05, 10), DARK, SMOOTH, { at: [-0.42, y, 0.11] })),
+    shape(tube(0.033, 0.033, 0.24, 8), DARK, SMOOTH, { at: [-0.42, 0.3, 0.08] }),
+    ...[0.18, 0.42].map((y) => shape(ball(0.068, 9), DARK, SMOOTH, { at: [-0.42, y, 0.11] })),
   ];
   const dial = new THREE.MeshBasicMaterial({ color: '#2a2417' });
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.155, 28), dial);
@@ -177,7 +180,7 @@ function radioSet(): { root: THREE.Group; crank: THREE.Object3D; set: THREE.Grou
     const a = -1.9 + i * 0.475;
     return new THREE.PlaneGeometry(0.012, i % 2 ? 0.025 : 0.045).rotateZ(-a).translate(Math.sin(a) * 0.125, Math.cos(a) * 0.125, 0.003);
   })), ink));
-  const needle = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.13).translate(0, 0.05, 0), ink);
+  const needle = new THREE.Mesh(join([new THREE.PlaneGeometry(0.014, 0.13).translate(0, 0.05, 0), new THREE.CircleGeometry(0.023, 12)]), ink);
   needle.position.z = 0.005;
   glass.add(needle);
   const shine = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_MAP, color: '#ffb95e', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));

@@ -589,9 +589,15 @@ export function makeBoat(): THREE.Group {
   // The motor on the stern, waiting for its parts.
   c.at([0, 0.2, -3.2], [0.06, 0, 0], () => {
     c.box([0, 0.02, 0.12], [0.62, 0.5, 0.14], { color: OAK });
-    c.box([0, 0.5, -0.12], [0.56, 0.62, 0.72], { color: '#46606a', pattern: PLASTER, bevel: 0.16, taper: 0.86 });
-    c.box([0, 0.72, -0.12], [0.6, 0.12, 0.76], { color: '#b5a684', pattern: PLASTER, bevel: 0.05 });
-    c.box([0, 0.86, -0.12], [0.4, 0.1, 0.5], { color: '#87382e', pattern: PLASTER, bevel: 0.05 });
+    // Enamel cowling with a cream belt and dark cooling slots on both cheeks.
+    c.box([0, 0.39, -0.12], [0.56, 0.46, 0.72], { color: '#365964', pattern: SMOOTH, bevel: 0.11, taper: 1.12 });
+    c.box([0, 0.59, -0.12], [0.65, 0.13, 0.81], { color: '#eed7a4', pattern: SMOOTH, bevel: 0.045 });
+    c.box([0, 0.73, -0.12], [0.65, 0.24, 0.81], { color: '#bf3928', pattern: SMOOTH, bevel: 0.105, taper: 0.91 });
+    c.lathe([0, 0.84, -0.19], [[0.085, 0], [0.085, 0.05], [0, 0.05]], 10, iron);
+    for (const s of [-1, 1]) for (const z of [-0.29, -0.16, -0.03]) {
+      c.box([s * 0.289, 0.397, z], [0.033, 0.16, 0.055], { ...iron, bevel: 0.012, turn: [-0.28, 0, -s * 0.07] });
+    }
+    c.box([0, 0.395, -0.479], [0.3, 0.12, 0.05], { ...iron, bevel: 0.024 });
     c.box([0, -0.35, -0.2], [0.24, 1.2, 0.34], { ...iron, bevel: 0.08 });
     c.tube([[0, -0.9, -0.5], [0, -0.9, 0.1]], (t) => 0.1 + 0.04 * Math.sin(t * 3), iron);
     c.tube([[0, 0.42, 0.2], [0.05, 0.5, 0.6], [0.08, 0.5, 0.95]], 0.05, { color: '#2c2a29', pattern: SMOOTH });

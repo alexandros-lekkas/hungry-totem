@@ -60,7 +60,11 @@ export class CannonScene {
       w.box([0, 0.5, 0], [1.05, 0.24, 1.9], { color: '#6b3a2c', pattern: PLANKS, bevel: 0.05 });
       for (const z of [-0.62, 0.62]) {
         w.beam([-0.78, 0.36, z], [0.78, 0.36, z], 0.1, 0.1, { color: '#2f2b28', pattern: IRON });
-        for (const s of [-1, 1]) w.at([s * 0.62, 0.36, z], [0, 0, Math.PI / 2], () => w.lathe([0, -0.06, 0], [[0, 0], [0.36, 0], [0.36, 0.12], [0, 0.12]], 11, { color: s * z > 0 ? CREAM : GOLD, pattern: PLANKS }));
+        for (const s of [-1, 1]) w.at([s * 0.62, 0.36, z], [0, 0, -s * Math.PI / 2], () => {
+          w.lathe([0, 0, 0], [[0, -0.06], [0.36, -0.06], [0.36, 0.06], [0.29, 0.06]], 10, { color: CREAM, pattern: SMOOTH });
+          w.lathe([0, 0, 0], [[0.29, 0.06], [0.105, 0.055]], 10, { color: RED, pattern: PLANKS });
+          w.lathe([0, 0, 0], [[0.105, 0.055], [0.09, 0.12], [0, 0.12]], 10, { color: GOLD, pattern: IRON });
+        });
       }
       w.lathe([0, 0.62, 0], [[0.5, 0], [0.44, 0.1], [0, 0.1]], 16, { color: GOLD, pattern: IRON });
     });
