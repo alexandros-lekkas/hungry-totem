@@ -42,6 +42,9 @@
 #goal.quiet { opacity: 0; }
 /* The outline is what says "missing": it stays when they are small and the night is dark. */
 .slot.missing > img { filter: brightness(1.12) drop-shadow(0 0 1px var(--ui-paper)) drop-shadow(0 1px 3px #000); }
+/* The same empty sockets as a missing item on a sign. Only found parts shine. */
+body:not(.fingers) #goal .missing { border: 2px dashed #e2d6bcc2; border-radius: 50%; background: #13182070; }
+body:not(.fingers) #goal .missing > img { padding: 4%; opacity: 0.85; filter: drop-shadow(0 1px 2px #111); }
 #goal.gone { opacity: 0; }
 #crew.quiet { opacity: 0; }
 .mapped #goal, .mapped #crew { opacity: 1; transform: none; }
@@ -76,6 +79,13 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 [data-role=killer] .slot { width: var(--sign-mark); height: var(--sign-mark); }
 [data-role=killer] .slot > b { width: 20px; height: 20px; padding: 4px; background: #ffb3a3; color: #7b1d16; }
 [data-role=killer] .face > b { background: #ffd9d0; color: #7b1d16; }
+
+/* Keep the boat with its parts when the corner clears. */
+body:not(.fingers) #hud:is(.chased, .helping, :has(#bargain .offer:not([hidden]))) :is(#ways, #air),
+body:not(.fingers):has(#emotes:not([hidden])) #hud :is(#ways, #air) { visibility: hidden; }
+/* Wrap beside the parchment before it covers the last friends. */
+body:not(.fingers) .mapped #crew { flex-wrap: wrap; max-width: max(160px, calc(50vw - 45vh - var(--edge) - 12px)); }
+body:not(.fingers) .mapped #corner { z-index: 1; }
 
 /* Top right: the map */
 #chart { position: absolute; top: max(18px, env(safe-area-inset-top)); right: var(--right); width: var(--map); --map: clamp(124px, 19vmin, 168px); }
@@ -126,6 +136,10 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .mapped #omens:not(:empty) { display: grid; }
 #hud #omens > svg { width: 56px; height: 56px; }
 #omens ul { flex-direction: column; gap: 16px; }
+/* The crew can take two rows on the left. Keep the red moon on the other side. */
+@media (aspect-ratio > 7/5) {
+  body:not(.fingers) .mapped #omens { left: calc(75vw + 22.5vh); }
+}
 @media (max-aspect-ratio: 7/5) {
   #omens { left: 50%; top: min(calc(50% + min(45vh, 47vw) + 14px), calc(100% - 110px)); transform: translateX(-50%); grid-auto-flow: column; align-items: start; width: max-content; max-width: 96vw; }
   #omens ul { flex-direction: row; }
@@ -375,6 +389,8 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 }
 /* Four parts, five or more friends: the words begin after them. */
 @media (min-width: 701px) and (max-width: 1240px) {
+  body:not(.fingers) #hud:not(.mapped, .opening, [data-role=killer]) #goal.many { gap: 5px; }
+  body:not(.fingers) #hud:not(.mapped, .opening, [data-role=killer]) #goal.many .slot { width: 48px; height: 48px; }
   body:not(.fingers) #hud:has(#goal.many) #top { left: calc(var(--edge) + 290px); right: calc(var(--right) + 166px); width: auto; max-width: none; transform: none; }
 }
 /* Too narrow between the parts and the map: under both. */
