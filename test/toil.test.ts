@@ -127,7 +127,7 @@ describe('hands at work', () => {
   });
 
   it('are where the rules have them as soon as the killer swings', () => {
-    const s = scene(0, 1.9);
+    const s = scene(0, 1.38);
     s.p.hold = DT;
     s.run(1.6);
     expect(Math.hypot(s.person.root.position.x - s.p.x, s.person.root.position.z - s.p.z)).toBeGreaterThan(0.4);

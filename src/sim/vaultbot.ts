@@ -327,7 +327,7 @@ export class Cracker {
     this.places = this.places.filter((k) => !found(v, k));
     o.run = this.p.stamina > 25;
     if (!this.places.length || (this.now >= v.lit! && !v.helps)) {
-      if (!this.goTo(l.lamp, PROJECTOR.x + 1.15, PROJECTOR.z, projectorAt(l), 0.3)) {
+      if (!this.goTo(l.lamp, PROJECTOR.x + 0.95, PROJECTOR.z, projectorAt(l), 0.2)) {
         this.look = 0;
         return true;
       }

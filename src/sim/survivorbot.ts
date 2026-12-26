@@ -2,7 +2,7 @@
 import { spared } from './prizes';
 import { isGadget, pocketOf } from './gadgets';
 import { useOf } from './uses';
-import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
+import { ABOARD, AT_HAND, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isJammed, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, LOCKS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
 import { Pose, angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
@@ -13,6 +13,7 @@ import { Body, angleTo, type Goal } from './botbody';
 import type { Bots, Brain, Haunt } from './bots';
 import { nearestFirst } from './killerbot';
 import { Fixer } from './fixerbot';
+import { isKnot } from './knots';
 import { Cracker } from './vaultbot';
 import { fanOf, type Fan } from './twists/fans';
 import { Gunner } from './gunnerbot';
@@ -1650,7 +1651,11 @@ export class SurvivorBrain implements Brain {
     const d = dist(p, q);
     const near = dist(q, at) < 7;
     if (near) {
-      this.stand(at, 1.6);
+      // A jammed part wants them close to it.
+      const jam = isJammed(item) && !isKnot(item) && q.hold > 0;
+      if (!jam) this.stand(at, 1.6);
+      else if (reach(p, item) < AT_HAND - 0.05) this.body.halt();
+      else [o.to, o.stop] = [at, 1];
       o.look = Math.sin(this.now * 1.3) > 0 && q.hold <= 0 ? angleTo(p, q) : angleTo(p, at);
       // They pull, so we pull.
       if (item.stuck > 0 && q.hold > 0) o.use = true;

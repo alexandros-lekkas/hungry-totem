@@ -5,7 +5,7 @@
 import { HANDLES, isKnot, knotFor, sidesOf } from './knots';
 import { cryAt, isAsked } from './weight';
 import {
-  ABOARD, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
+  ABOARD, AT_HAND, BOAT_REACH, CAST_OFF, IN_BOAT, JAM, LOCK, ON_GROUND, REACH, atHelm, isFood, isJammed, isLocked, isPart, meant, nearestSpot, scaresFor, snareAhead,
   type Item, type Player, type World,
 } from './game';
 import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
@@ -192,9 +192,9 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       const [l, v] = [LOCKS[blow.vault], world.vaults![blow.vault]];
       return { key: 'hit', on: { kind: 'vault', id: blow.vault * 10 + 7 }, at: blow.on === 'boards' ? boardsAt(l) : gateAt(l), does: 'fist', uses: 'noise', share: blow.on === 'boards' ? 1 - v.boards / 4 : v.bent / 8, lesson: 'gate', text: 'Break it. The killer hears' };
     }
-    const jam = held ? undefined : world.items.find((i) => isJammed(i) && !isKnot(i) && i.holder === ON_GROUND && reach(p, i) < REACH);
+    const jam = held ? undefined : world.items.find((i) => isJammed(i) && !isKnot(i) && i.holder === ON_GROUND && reach(p, i) < AT_HAND);
     if (jam) {
-      const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
+      const hands = world.players.filter((q) => q !== p && q.hold > 0 && q.role !== 'killer' && reach(q, jam) < AT_HAND).length;
       return { key: 'E', on: { kind: 'item', id: jam.id }, at: top(jam), does: jam.kind, uses: 'noise', lacks: hands ? undefined : 'take', extra: true, hold: true, share: 1 - jam.stuck / JAM, text: 'Hold to pull it loose' };
     }
     const snared = world.players.find((q) => q !== p && q.snared > 0 && reach(p, q) < REACH);

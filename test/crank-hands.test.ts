@@ -101,7 +101,7 @@ it.each(['wind', 'pull', 'pry', 'friend'])('draws nobody further off than that: 
     if (at.y > 0.8 && [0, 1, 2, 3, 4, 5, 6].every(flat)) { Object.assign(c, at); break; }
   }
   let seen = 0;
-  for (const look of [0, 6]) for (const far of [0.9, 1.5, 1.85]) for (let a = 0.2; a < 6; a += 1.5) {
+  for (const look of [0, 6]) for (const far of [0.9, 1.35, 1.5, 1.85]) for (let a = 0.2; a < 6; a += 1.5) {
     const p = friend(0, look, 0, 0, false);
     Object.assign(p, { x: c.x + Math.sin(a) * far, z: c.z + Math.cos(a) * far, y: c.y, yaw: a + Math.PI, aim: a + Math.PI, hold: DT });
     const world = {

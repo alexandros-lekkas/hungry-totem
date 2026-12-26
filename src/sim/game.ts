@@ -281,6 +281,8 @@ export const HELPING = 2.6;
 export const MAUL_FROM = 7;
 export const partsFor = (players: number) => (players >= 6 ? 4 : 3);
 export const REACH = 2.1;
+/** Hands stay on a crank and on a jammed part, so whoever works there has to stand as near as this. */
+export const AT_HAND = 1.4;
 /** With two things in reach, E means the one you look at. Smaller is more meant. */
 export const meant = (p: Mover, o: Vec2) => dist(p, o) + 0.9 * Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
 export const BOAT_REACH = 4.6;
@@ -1267,7 +1269,7 @@ export class Game {
     const friend = p.role === 'killer' ? undefined
       : w.players.find((q) => q.status === 'down' && q !== p && q.heldBy < 0 && q.limp <= 0 && reach(p, q) < REACH);
     const canStart = p.role !== 'killer' && this.boatReady() && w.sailing <= 0 && atHelm(p);
-    const jam = p.role === 'killer' || p.carry >= 0 ? undefined : w.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < REACH && !isKnot(i));
+    const jam = p.role === 'killer' || p.carry >= 0 ? undefined : w.items.find((i) => isJammed(i) && i.holder === ON_GROUND && reach(p, i) < AT_HAND && !isKnot(i));
     // Whoever is at the helm may leave early, with or without the others. A punch stops it.
     const canLeave = p.role !== 'killer' && w.sailing > 0 && atHelm(p);
     if (!input.use) this.cranking.delete(p.id);
@@ -1294,7 +1296,7 @@ export class Game {
         this.cranking.add(p.id);
         this.standAgain(friend, this.weight.back(p, friend));
       } else if (!friend && !canStart && jam) {
-        const hands = w.players.filter((q) => q.hold > 0 && q.role !== 'killer' && reach(q, jam) < REACH).length;
+        const hands = w.players.filter((q) => q.hold > 0 && q.role !== 'killer' && reach(q, jam) < AT_HAND).length;
         const before = jam.stuck;
         jam.stuck = Math.max(0, jam.stuck - TICK * (hands > 1 ? TEAM : 1));
         this.sinceProgress = 0;

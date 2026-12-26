@@ -8,7 +8,7 @@
  * `world.vaults` is everything anybody may know, sent as text whenever something in it changes: times instead of movement.
  * Whoever does something here is seen doing it. Nothing here asks for a role, and nothing says who it was.
  */
-import { JAM, LOCK, ON_GROUND, PART_KINDS, type Game, type Item, type Player, type World } from './game';
+import { AT_HAND, JAM, LOCK, ON_GROUND, PART_KINDS, type Game, type Item, type Player, type World } from './game';
 import { BLOCKED, EDGE, GRID, LOCKS, dist, lockOf, makeRng, type Solid, type Vec2 } from './island';
 import { atan2 } from './exact';
 import { PERSON, angleBetween, type Mover } from './move';
@@ -267,7 +267,7 @@ export function touchFor(world: Seen, p: Player): Touch | undefined {
     if (!l || dist(l, p) > l.r || Math.abs(p.y - l.y) > 1.2 || inCage(l, p) || !inHouse(l, p)) continue;
     if (l.kind === 'slides') {
       const lamp = projectorAt(l);
-      if (dist(p, lamp) < 1.9 && ahead(p, lamp) < 0.9) return { do: 'wind', vault: i };
+      if (dist(p, lamp) < AT_HAND && ahead(p, lamp) < 0.9) return { do: 'wind', vault: i };
       if (v.broken || !out(v, world.time) || (v.open && world.time < v.since + 1.6) || toHouse(l.works, p).z < BOARD.z) continue;
       let [best, place] = [0.6, -1];
       for (let k = 0; k < PLACES_ON_MAP; k++) {

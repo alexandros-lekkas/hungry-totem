@@ -1,5 +1,5 @@
 /** How computer survivors deal with a part that will not come loose. survivorbot.ts decides when. */
-import { ON_GROUND, isJammed, isPart, type Item, type Player } from './game';
+import { AT_HAND, ON_GROUND, isJammed, isPart, type Item, type Player } from './game';
 import { dist, type Vec2 } from './island';
 import { angleBetween, reach } from './move';
 import { angleTo, type Body } from './botbody';
@@ -54,7 +54,7 @@ export class Fixer {
     if (isKnot(item) && dist(p, at) < 5) return this.untie(item);
     o.stop = 1.1;
     o.run = dist(p, at) > 15 && p.stamina > 45;
-    if (reach(p, item) >= (isJammed(item) ? 1.75 : 1.6)) return true;
+    if (reach(p, item) >= (isJammed(item) ? AT_HAND - 0.05 : 1.6)) return true;
     body.halt();
     o.look = angleTo(p, item);
     if (Math.abs(angleBetween(p.aim, o.look)) > 0.5) return true;
