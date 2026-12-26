@@ -1,3 +1,4 @@
+import { levelOf } from 'three-speedrun';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Quality = typeof import('../src/render/quality');
@@ -21,8 +22,8 @@ describe('picture quality', () => {
       ['Adreno (TM) 610', 'low'], ['Adreno (TM) 740', 'high'], ['Mali-G52 MC2', 'low'], ['Mali-G78', 'high'],
       ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', 'low'],
     ];
-    for (const [card, level] of cards) expect(q.levelOf(card), card).toBe(level);
-    expect(q.levelOf('Something New 9000')).toBeUndefined();
+    for (const [card, level] of cards) expect(levelOf(card), card).toBe(level);
+    expect(levelOf('Something New 9000')).toBeUndefined();
   });
 
   it('never goes under a readable picture', () => {

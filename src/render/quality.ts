@@ -5,7 +5,7 @@
  * short try-out when the page opens, then from the menu's own picture, then from the match itself while the card with your role
  * still covers it.
  */
-import { Governor, type QualityStep } from 'three-speedrun';
+import { Governor, levelOf, probe, type QualityStep } from 'three-speedrun';
 
 export type Level = 'low' | 'medium' | 'high' | 'ultra';
 export type Choice = Level | 'auto';
@@ -145,67 +145,12 @@ const pageOf = (): [area: number, screen: number] => (page && typeof innerWidth 
 
 // --- The first guess ------------------------------------------------------------------------------
 
-/** Cards by name, first match wins. What is not here is judged by the timing alone. */
-const CARDS: [RegExp, Level][] = [
-  [/swiftshader|llvmpipe|softpipe|basic render|software/i, 'low'],
-  // Firefox only names families: "Intel(R) HD Graphics, or similar".
-  [/intel.*\barc\b/i, 'medium'], [/iris.*xe|iris.*plus|iris.*pro/i, 'medium'], [/intel/i, 'low'],
-  [/geforce.*(rtx|gtx 1[0-9]|gtx 9[5-9]|gtx [2-9]0{2}\b)|quadro rtx|rtx a?\d/i, 'high'], [/nvidia|geforce|quadro/i, 'medium'],
-  [/radeon.*(rx|pro [5w]|vii)|radeon r9/i, 'high'], [/radeon.*(vega (6|7|8|9|1\d)|[67][6-9]0m|8[4-9]0m)/i, 'medium'], [/radeon.*(r[2-7]|hd|vega 3)/i, 'low'], [/radeon|amd/i, 'medium'],
-  [/apple/i, 'high'],
-  [/adreno.*\b([2-5]\d\d|6[01]\d)\b/i, 'low'], [/adreno.*\b6[2-4]\d\b/i, 'medium'], [/adreno/i, 'high'],
-  [/mali-(4|t|g3|g5|g61)/i, 'low'], [/mali-g(6|7[1-7])/i, 'medium'], [/mali|immortalis|xclipse/i, 'high'], [/powervr|videocore/i, 'low'],
-];
-export const levelOf = (card: string): Level | undefined => CARDS.find(([name]) => name.test(card))?.[1];
-
 /** What one picture of a match takes on the card all this was measured on (speed 1), in milliseconds: in any case, and for each million pixels. */
 const COST: Record<Level, [always: number, pixels: number]> = { high: [0.45, 1], medium: [0.37, 0.73], low: [0.15, 0.4], ultra: [0.8, 1.35] };
 /** The set behind the menu takes this many times as long, at the same size. */
 const MENU = 1.33;
-/** Fillings of the small picture below that card manages in a millisecond. */
-const PROBE = 100;
-
-/** The card's name, and its speed: a small heavy picture, over and over until it takes long enough to be timed. 0 if it cannot be told. */
-function probe(): { card: string; speed: number } {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const gl = canvas.getContext('webgl2', { antialias: false, depth: false, powerPreference: 'high-performance' });
-  if (!gl) return { card: '', speed: 0 };
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const program = gl.createProgram();
-  for (const [kind, code] of [
-    [gl.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }'],
-    [gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float; out vec4 c; void main() { vec3 p = gl_FragCoord.xyx * 0.01; for (int i = 0; i < 48; i++) p = fract(p * 1.3 + dot(p, p.yzx + 19.2)); c = vec4(p, 1.0); }'],
-  ] as const) {
-    const s = gl.createShader(kind)!;
-    gl.shaderSource(s, code);
-    gl.compileShader(s);
-    gl.attachShader(program, s);
-  }
-  gl.linkProgram(program);
-  gl.useProgram(program);
-  const pixel = new Uint8Array(4);
-  const draw = (n: number) => {
-    const from = performance.now();
-    for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // Asking for a pixel waits until the card is done.
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    return performance.now() - from;
-  };
-  draw(1);
-  let speed = 0;
-  // Many cards sleep and need a few milliseconds to wake, and the page is busy opening: the best run counts, and one slow run is no proof.
-  const until = performance.now() + 60;
-  for (let n = 4, long = 0; n <= 2048 && long < 2 && performance.now() < until;) {
-    const ms = draw(n);
-    if (ms >= 2) speed = Math.max(speed, n / ms / PROBE);
-    if (ms < 7) n *= 2;
-    else long++;
-  }
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return { card, speed };
-}
+/** Millions of pixels of the package's try-out picture that card fills in a millisecond. */
+const PROBE = 6.5536;
 
 /** Millions of pixels in the 3D picture for a page of this size. */
 const pixelsOf = (level: Level, less: number, area: number, screen: number): number => {
@@ -231,7 +176,7 @@ const suits = (level: Level, speed: number): boolean => begin(level, speed, ladd
 export const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 
 function guess(): Level {
-  const { card, speed } = probe();
+  const { card, speed: fills } = probe(), speed = fills / PROBE;
   kept.card = card;
   kept.speed = speed || undefined;
   kept.step = kept.loose = undefined;
