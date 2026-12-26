@@ -1,20 +1,27 @@
-/* The last picture: by everybody their name and the strangest thing about them. */
-#numbers { list-style: none; position: absolute; inset: 0; margin: 0; padding: 0; pointer-events: none; }
-#end:has(#numbers) #tale { display: none; }
-#numbers li { box-sizing: border-box; padding: 5px 12px 7px; border-radius: 9px; background: #0e1016c4; position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; color: var(--ui-paper); text-shadow: 0 1px 2px #000; }
-#numbers li { transition: opacity 0.4s 0.3s; }
-/* First who was what, on the signs over the same heads. */
-#numbers .off, body:is([data-finale=leap], [data-finale=title], [data-finale=roles]) #numbers li { opacity: 0; transition-delay: 0s; }
-#numbers .who { font: 600 19px / 1.15 Cabin, system-ui, sans-serif; }
-#numbers .me { color: #ffc277; }
-#numbers .killer .who { color: #f7a08d; }
-#numbers .traitor .who { color: #d2b6ee; }
-#numbers b { font: 400 clamp(30px, 4.8vh, 44px) / 1 var(--ui-hand); }
-#numbers small { font: 500 17px / 1.15 Cabin, system-ui, sans-serif; }
-@media (max-width: 600px), (max-height: 480px) {
-  #numbers li { padding: 4px 8px 5px; }
-  #numbers .who { font-size: 16px; }
-  #numbers b { font-size: 27px; }
-  /* Two short lines are narrower than one. */
-  #numbers small { max-width: 11ch; font-size: 15px; text-align: center; white-space: normal; text-wrap: balance; }
+/* The whole crew on a single board, only when asked. */
+#numbers { margin: auto 0; width: min(750px, 100%); min-height: 0; flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 32px 58px 38px; list-style: none; text-align: left; font: 500 20px/1.15 Cabin, sans-serif; scrollbar-width: thin; }
+#end:has(#numbers:not([hidden])) :is(#results, #tale) { display: none; }
+#end #numbers:not([hidden]) + .row { margin-top: 0; }
+#numbers li { display: grid; grid-template-columns: 40px minmax(0, 1fr) 125px 1.4fr; align-items: center; gap: 12px; min-height: 54px; text-shadow: var(--ui-cutout); }
+#numbers li + li { border-top: 1px solid #ffeace30; }
+#numbers img { border-radius: 50%; background: var(--ui-disc); }
+#numbers b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#numbers .me { color: #ffce80; }
+#numbers .role { font: 400 20px/1 var(--ui-hand); }
+#numbers .killer .role { color: #ffa391; }
+#numbers .traitor .role { color: #d7b6f5; }
+#numbers .fact { text-align: right; }
+@media (max-width: 650px) {
+  #numbers { width: calc(100% + 24px); padding: 32px 36px 36px; border-image-width: 64px 36px; font-size: 16px; }
+  #numbers li { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 1px 9px; padding: 6px 0; }
+  #numbers img { grid-row: span 2; }
+  #numbers .role { font-size: 17px; }
+  #numbers .fact { grid-column: 2 / -1; text-align: left; }
+}
+@media (max-height: 520px) {
+  #numbers { width: min(792px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 50px; padding: 20px 46px; border-image-width: 56px 44px; font-size: 17px; }
+  #numbers li { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 8px; min-height: 45px; }
+  #numbers img { grid-row: span 2; width: 34px; height: 34px; }
+  #numbers .role { font-size: 17px; }
+  #numbers .fact { grid-column: 2 / -1; text-align: left; }
 }

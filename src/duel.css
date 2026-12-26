@@ -81,7 +81,7 @@
 #end[data-duel=swap] #replay { display: none; }
 #duelend .pair { display: flex; align-items: center; gap: clamp(26px, 6vw, 80px); --icon: 64px; --m: clamp(104px, 24vmin, 180px); color: var(--ui-paper); }
 #duelend .pair > div { display: grid; justify-items: center; gap: 16px; }
-#duelend .sign { position: relative; width: auto; font-size: calc(22px * var(--fit, 1)); }
+#duelend .sign { position: relative; width: auto; font-size: max(17px, calc(26px * var(--fit, 1))); }
 #duelend .beat { display: flex; align-items: center; gap: 22px; margin: 0; --m: 60px; }
 #duelend strong { font: 400 clamp(38px, 7vh, 54px) / 1 var(--ui-hand); font-variant-numeric: tabular-nums; color: var(--ui-paper); text-shadow: 0 1px 2px #0b0705; }
 #end[data-duel=over] #tale { order: 1; margin: 0; font: 400 clamp(22px, 3.6vh, 32px) / 1.1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
@@ -168,4 +168,19 @@ body[data-finale=leap] #end[data-duel] { opacity: 0; pointer-events: none; }
   #duelend li :is(.way, .way.timed) { --s: 40px; --gap: 11px; grid-area: 2 / 2; }
   #duelend li .sign { grid-area: 1 / 2; }
   #duelend .way .when strong { font-size: 21px; }
+}
+#end[data-duel=swap] .panel h2 { font-size: clamp(34px, min(10vw, 8vh), 76px); }
+#duelend .pair { gap: clamp(10px, 3.2vw, 54px); }
+#duelend .pair .sign { display: block; line-height: 42px; max-width: 41vw; padding-inline: 16px 12px; overflow: hidden; text-overflow: ellipsis; }
+body[data-finale=leap] #end[data-duel=over] { opacity: 1; }
+@media (max-height: 520px) {
+  #end[data-duel=over] .panel .row { display: grid; grid-template-columns: auto auto; justify-items: center; gap: 9px 10px; margin: 0; }
+  #end[data-duel=over] .row :is(#again,#hold2) { grid-column: 1 / -1; grid-row: 2; }
+  #end[data-duel=over] .panel #more { position: absolute; left: max(8px, env(safe-area-inset-left)); bottom: 4px; }
+  #end[data-duel=over] .panel #replay { --h: 50px; font-size: 18px; }
+}
+#duelend .won .when strong { font-size: 29px; }
+@media (max-height: 520px), (max-width: 650px) {
+  #duelend .won .when strong { font-size: 25px; }
+  #duelend .pair .sign { font-size: max(15px, calc(22px * var(--fit, 1))); }
 }

@@ -1,4 +1,4 @@
-/** The last picture: by everybody the strangest thing about them, in one number. Chosen by the host, never a table. */
+/** One fact per player, picked by the host and shown on the crew board. */
 import type { World } from '../sim/game';
 import type { Show } from '../sim/show';
 import type { Candidate } from './awards';
@@ -44,25 +44,31 @@ export function shownNumbers(numbers: NonNullable<Show['numbers']>, killer: numb
   return all.filter((i) => spot(i) === 'boat' || i === me || i === killer || i === other);
 }
 
-export function drawNumbers(show: Show, world: World, me: number, spot: Parameters<typeof shownNumbers>[3]): HTMLElement | undefined {
-  const shown = shownNumbers(show.numbers ?? [], world.players.findIndex((p) => p.role === 'killer'), me, spot);
-  if (!shown.length) return undefined;
-  const list = Object.assign(document.createElement('ul'), { id: 'numbers' });
-  const make = (tag: string, className: string, textContent = '') => Object.assign(document.createElement(tag), { className, textContent });
-  for (const i of shown) {
-    const p = world.players[i];
-    if (!p) continue;
-    const [title, n] = show.numbers![i]!;
-    const [, , write, one, more] = NUMBERS[title];
-    const row = make('li', p.role === 'survivor' ? '' : p.role);
-    row.dataset.who = `${i}`;
-    const what = n === 1 ? one : more ?? one;
-    // It begins with "You" there.
-    const words = [make('b', '', write(n)), make('small', '', i === me ? what.replace(/^was /, 'were ').replace('their', 'your') : what)];
-    // Said as one says it: "was knocked over 2x".
-    row.append(make('span', i === me ? 'who me' : 'who', i === me ? 'You' : p.name), ...(write === times ? words.reverse() : words));
+/** The crew in seat order, including anyone who disappeared behind the boat or flew away. */
+export function drawNumbers(show: Pick<Show, 'numbers'> | undefined, world: World, me: number, spot?: Parameters<typeof shownNumbers>[3]): HTMLElement {
+  const featured = spot && shownNumbers(show?.numbers ?? [], world.players.findIndex((p) => p.role === 'killer'), me, spot);
+  const list = Object.assign(document.createElement('ul'), { id: 'numbers', className: 'board', hidden: true, tabIndex: 0, ariaLabel: 'Match stats' });
+  const make = (tag: string, className: string, textContent: string) => Object.assign(document.createElement(tag), { className, textContent });
+  world.players.forEach((p, i) => {
+    if (featured && !featured.includes(i)) return;
+    const row = make('li', p.role, '');
+    const face = Object.assign(document.createElement('img'), { src: '/art/face-' + (p.role === 'killer' ? world.killerLook : p.look % 8) + '.webp', alt: '', loading: 'lazy', width: 40, height: 40 });
+    const name = make('b', i === me ? 'me' : '', i === me ? 'You' : p.name);
+    name.title = p.name;
+    const role = p.role === 'killer' ? 'Killer' : p.role === 'traitor' ? 'Traitor' : p.status === 'escaped' ? p.seat ? 'Balloon' : 'Escaped' : 'Left behind';
+    const detail = show?.numbers?.[i];
+    let fact = '';
+    if (detail && Object.hasOwn(NUMBERS, detail[0])) {
+      const [title, n] = detail;
+      const [, , write, one, more] = NUMBERS[title];
+      const what = n === 1 ? one : more ?? one;
+      const words = i === me ? what.replace(/^was /, 'were ').replace('their', 'your') : what;
+      fact = write === times ? words + ' ' + write(n) : write(n) + ' ' + words;
+    }
+    if (featured) row.append(name, make('span', 'fact', fact));
+    else row.append(face, name, make('span', 'role', role), make('span', 'fact', fact));
     list.append(row);
-  }
+  });
   return list;
 }
 

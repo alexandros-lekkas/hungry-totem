@@ -31,13 +31,51 @@ body[data-finale] #hud { opacity: 0; visibility: hidden; transition: none; }
 }
 /* Gone at once, not faded out: it was never there. */
 body[data-finale=leap] #end :is(h2, .row, #tale), body[data-finale=leap] #end::before { transition: none; }
-/* No room for three on a narrow phone: the sign alone says enough. */
-@media (max-width: 600px) {
-  #end .row { gap: clamp(8px, 3vw, 14px); }
-  /* As large as the width allows, whatever the height would like. */
-  #end .row #again { --h: clamp(50px, 15.5vw, 76px); font-size: clamp(19px, 5.8vw, 30px); }
-  #end .row #replay { --h: clamp(50px, 15.5vw, 72px); min-width: 0; margin: 0; padding-left: 28px; padding-right: 14px; }
-  #replay span { display: none; }
-  /* Nor for four: then it stands over the row, across from the wave. */
-  #end .row:has(#replay:not([hidden])) #more { position: absolute; left: 0; bottom: calc(100% + 12px); }
+/* The same live button throughout, so a change of host takes effect immediately. */
+body:has(#show:not([hidden])) #end { z-index: 7; pointer-events: none; }
+body:has(#show:not([hidden])) #end .row,
+body[data-finale] #end:not([data-duel]) .row { opacity: 1; transition: none; }
+body:is([data-finale=leap],[data-finale=title],[data-finale=roles]) #end:not([data-duel]) .row > :not(#again),
+body:has(#show:not([hidden])) #end .row > :not(#again) { display: none; }
+body:has(#show:not([hidden])) #end .row { position: fixed; top: max(20px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); margin: 0; }
+body:has(#show:not([hidden])) #end .panel #again { --h: 56px; font-size: 21px; }
+#end .panel #again { visibility: visible; pointer-events: auto; }
+body.reeling #end .panel #again { visibility: hidden; pointer-events: none; }
+#end .panel .row { gap: clamp(10px, 1.4vw, 24px); align-items: center; }
+#end .panel #replay { --h: clamp(54px, 8vh, 72px); --icon: 1em; margin: 0; min-width: 0; font-size: clamp(20px, 2.8vh, 26px); }
+#end .panel #hold2 { max-width: 14em; font-size: clamp(20px, 2.8vh, 27px); margin: 0 10px; text-align: center; overflow-wrap: anywhere; text-shadow: var(--ui-cutout); }
+#end .panel #more, #end .panel #scores { margin: 0; }
+#end .panel #home2, #end .panel #scores { min-height: 48px; padding: 0 16px 2px; border-image: url(../ui/dark.webp) 34 44 fill / 15px 19px; font: 400 clamp(19px, 2.6vh, 24px)/1 var(--ui-hand); text-shadow: var(--ui-cutout); }
+#end .panel #home2 { margin: 0; opacity: 1; }
+#end .panel #again:not(:hover,:active,:focus-visible) { filter: brightness(1.14); }
+#end .panel #again { --h: clamp(68px, 11vh, 96px); font-size: clamp(28px, 4.2vh, 40px); }
+#end:not([data-duel]) .panel { gap: 6px; }
+#end:not([data-duel]) #tale { margin: 0; font-size: clamp(17px, 2.5vh, 23px); text-shadow: var(--ui-cutout); }
+@media (max-width: 1020px) {
+  #end .panel .row { gap: 6px; }
+  #end .panel #hold2 { max-width: 10em; font-size: 19px; margin: 0; }
+  #end .panel #replay { --h: 52px; font-size: 18px; gap: 4px; }
+  #end .panel #again { --h: 65px; font-size: 25px; }
 }
+@media (max-width: 760px) {
+  #end .panel .row { display: grid; grid-template-columns: repeat(3, auto); justify-items: center; justify-content: center; gap: 8px; }
+  #end .panel :is(#hold2,#again) { grid-row: 2; grid-column: 1 / -1; }
+  #end .panel #again { --h: min(76px, 19vw); font-size: min(29px, 7.2vw); }
+  #end .panel #hold2 { max-width: 86vw; min-height: 58px; display: grid; align-content: center; font-size: 20px; }
+  #end .panel #replay { --h: 49px; font-size: clamp(16px, 4.5vw, 20px); padding-inline: 33px 11px; }
+  #end .panel .row:not(:has(#replay:not([hidden]))) { grid-template-columns: auto auto; column-gap: 22px; }
+  #end .panel #more { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(3vh, env(safe-area-inset-bottom)) + 11px); width: 54px; height: 54px; }
+  #end .panel #home2, #end .panel #scores { padding: 0 12px 2px; font-size: 18px; }
+  #end .panel #hold2 { max-width: calc(100vw - 150px); }
+  body #end .wave { width: 54px; height: 54px; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(3vh, env(safe-area-inset-bottom)) + 11px); }
+  body:has(#show:not([hidden])) #end .row { top: auto; bottom: max(1.8vh, env(safe-area-inset-bottom)); }
+}
+@media (min-width: 761px) {
+  body.showing:has(#mic:not([hidden])) #end .row { left: max(86px, calc(env(safe-area-inset-left) + 78px)); }
+}
+@media (max-width: 359px) {
+  #end .panel #replay .ui-icon { display: none; }
+  #end .panel #replay { font-size: 15px; }
+  #end .panel #home2, #end .panel #scores { font-size: 16px; }
+}
+#end .wave::after { content: attr(aria-label); position: absolute; bottom: -7px; left: 50%; translate: -50%; font: 400 16px/1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }

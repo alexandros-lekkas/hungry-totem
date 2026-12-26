@@ -220,6 +220,10 @@ export async function candidates(t: Track, every: Moment[], pause?: () => Promis
     // Him
     await pause?.();
     if (K >= 0) {
+      const dodge = best(i, ['dodge']);
+      if (dodge) give('duck', i, 1, 8.6, dodge);
+      const scare = best(i, ['scream', 'panic']);
+      if (scare) give('panic', i, 1, 8.4, scare, -1, scare.kind);
       const slips = all.filter((m) => (m.kind === 'escape' || m.kind === 'hidden') && m.who[0] === i);
       let least = [Infinity, 0];
       for (const m of slips) for (let k = Math.round(m.from / STEP) - t.first; k < m.to / STEP - t.first; k++) if (k > 0 && k < end && gap(k, K) < least[0]) least = [gap(k, K), k];

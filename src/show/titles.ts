@@ -25,6 +25,8 @@ export const TITLES: Record<string, Words> = {
   alone: { title: 'Table for one', fact: (n) => `${seconds(n)} without a friend near` },
   friendly: { title: 'Friendly fire', fact: (_, who) => `Knocked ${who} over` },
   // Him
+  duck: { title: 'Missed me', fact: () => 'Dodged the killer at the last second' },
+  panic: { title: 'So much for stealth', fact: (_, __, what) => what === 'scream' ? 'It screamed. The killer heard.' : 'The whole group ran for it' },
   whisker: { title: 'By a whisker', fact: (n) => `The killer was ${n} cm away` },
   slippery: { title: 'Slippery', fact: (n) => `Got away from the killer ${times(n)}` },
   neighbour: { title: 'Worst seat in the house', fact: (n) => `${seconds(n)} close to the killer` },

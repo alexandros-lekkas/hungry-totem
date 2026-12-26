@@ -26,7 +26,7 @@ import { breathe } from '../render/warm';
 import { crownedLast, garland } from '../garland';
 import { icon } from '../ui';
 import { remember, type Night } from './awards';
-import { drawNumbers, hangNumbers, type Body } from './numbers';
+import { drawNumbers } from './numbers';
 import { plan } from './plan';
 import { TITLES, factOf } from './titles';
 import './show.css';
@@ -54,6 +54,7 @@ const PLAYS: Record<string, Part> = {
   // Friends
   medic: { does: Emote.thumb, face: 'smile' }, judge: { jolt: 'no', face: 'shock' }, taxi: { does: Emote.thumb, face: 'smile' }, luggage: { jolt: 'hang', face: 'stern' }, shadow: { jolt: 'who', face: 'doubt' }, alone: { does: Emote.sit, face: 'sad' }, friendly: { jolt: 'sorry', face: 'caught' },
   // Him
+  duck: { does: Emote.wave, face: 'proud' }, panic: { jolt: 'jump', face: 'scream' },
   whisker: { does: Emote.shiver, face: 'afraid' }, slippery: { does: Emote.dance, face: 'proud' }, neighbour: { jolt: 'stiff', face: 'caught' }, boxer: { act: 'win', face: 'proud' }, lives: { jolt: 'cheer', face: 'relief' }, scratch: { does: Emote.thumb, face: 'proud' }, limping: { does: Emote.thumb, face: 'pain' },
   // The body
   cardio: { jolt: 'no', face: 'tired' }, bush: { does: Emote.hush, face: 'shh' }, swim: { does: Emote.shiver, face: 'cold' }, gravity: { jolt: 'no', face: 'dazed' }, gnome: { does: Emote.sit }, dancer: { does: Emote.dance }, snare: { jolt: 'no', face: 'pain' }, boar: { jolt: 'rub', face: 'dazed' }, hooked: { jolt: 'who', face: 'stern' }, plunge: { jolt: 'no', face: 'dazed' },
@@ -107,6 +108,7 @@ export class ShowTime {
   readonly seen: { beat: string; pictures: number; film: boolean; late: number }[] = [];
 
   constructor(private view: View, private sound: Sound, private door: Door, private session: Session) {
+    this.next.title = 'Next';
     this.next.setAttribute('aria-label', 'Next');
     this.next.onclick = () => {
       // Or the space bar would belong to the button from now on.
@@ -230,7 +232,7 @@ export class ShowTime {
 
   /** One picture. True when the show has drawn it itself. Whatever fails, the results and the way to the next match come. */
   step(now: number): boolean {
-    if (!this.on) { spared('numbers', () => this.beneath?.(this.last ? min((now - this.last) / 1000, 0.1) : 0)); this.last = now; return false; }
+    if (!this.on) return false;
     try { return this.draw(now); } catch (e) {
       failed('the show', e);
       this.finish();
@@ -376,6 +378,7 @@ export class ShowTime {
       const h = document.createElement('h3');
       const b = Object.assign(document.createElement('span'), { className: 'traitor', textContent: name(by) });
       h.append(...(to >= 0 ? [b, title] : ['It was ', b]));
+      h.classList.toggle('long', (h.textContent?.length ?? 0) > 18);
       this.words.replaceChildren(h, ...(fact ? [Object.assign(document.createElement('p'), { textContent: fact })] : []));
       this.sale = to >= 0 && what === 'told';
       const [x, feet, size] = tall ? [0.44, -0.62, this.sale ? 0.54 : 0.62] : this.sale ? [0.44, -1.4, 1.02] : [0.4, -1.5, 1.2];
@@ -585,45 +588,38 @@ export class ShowTime {
     void this.door.offer(0);
   }
 
-  private numbers?: HTMLElement;
-  /** The last picture says a little about the people in it. */
+  private sheet?: HTMLElement;
+  private scores?: HTMLButtonElement;
+  /** A still list on request. The cast can keep moving without dragging labels over each other. */
   private sum(): void {
     const { world, me } = this.session;
-    const { show } = world;
-    if (!show) return;
-    // The camera is back at the boat with the next picture.
-    setTimeout(() => {
-      if (this.gone) return;
-      const { view } = this;
-      const bodies = () => view.touchables.people.map((p, i): Body => {
-        const q = world.players[i];
-        const boat = view.finale.spot(i) === 'boat';
-        const { x, y, z } = p.root.getWorldPosition(V);
-        const high = q.role === 'killer' ? 2.7 : q.status === 'down' ? 0.7 : 1.75;
-        const at = view.spot(x, y, z);
-        return { x: at.x, head: view.spot(x, y + high, z).y, feet: boat ? view.spot(x, y + 0.75, z).y : at.y, boat };
-      });
-      const list = (this.numbers = drawNumbers(show, world, me, (i) => view.finale.spot(i)));
-      if (!list) return;
-      document.querySelector('#end')!.append(list);
-      let move = hangNumbers(list);
-      this.beneath = (dt) => move(bodies(), dt);
-      this.beneath(0);
-      this.again = () => void setTimeout(() => { if (!this.gone) move = hangNumbers(list); }, 150);
-      addEventListener('resize', this.again);
-    }, 150);
+    const end = document.getElementById('end')!;
+    const title = end.querySelector('h2')!;
+    if (world.players[me]?.role === 'survivor' && world.players[me].status === 'escaped' &&
+        world.players.filter((p) => p.status === 'escaped').length === 1) title.textContent = 'Only you got away';
+    const sheet = this.sheet = drawNumbers(world.show, world, me);
+    const scores = this.scores = Object.assign(document.createElement('button'), { id: 'scores', className: 'btn quiet', textContent: 'Stats' });
+    scores.setAttribute('aria-controls', sheet.id);
+    scores.ariaExpanded = 'false';
+    scores.onclick = () => {
+      sheet.hidden = !sheet.hidden;
+      scores.ariaExpanded = String(!sheet.hidden);
+      scores.textContent = sheet.hidden ? 'Stats' : 'Back';
+      if (!sheet.hidden) sheet.scrollTop = 0;
+    };
+    document.getElementById('again')!.before(scores);
+    end.querySelector('.row')!.before(sheet);
+    addEventListener('keydown', this.back);
   }
-  private gone = false;
-  private again?: () => void;
-  /** Keeps the numbers with their people. */
-  private beneath?: (dt: number) => void;
+  private back = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && this.sheet && !this.sheet.hidden && !this.door.reel?.playing) this.scores?.click();
+  };
 
   /** The next match, or home: the last picture goes as well. */
   end(): void {
-    this.gone = true;
-    this.beneath = undefined;
-    this.numbers?.remove();
-    if (this.again) removeEventListener('resize', this.again);
+    this.sheet?.remove();
+    this.scores?.remove();
+    removeEventListener('keydown', this.back);
     this.close();
   }
 

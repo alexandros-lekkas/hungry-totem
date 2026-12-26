@@ -146,9 +146,9 @@ export class DuelScreens {
     if (!second) {
       box.dataset.duel = 'swap';
       box.dataset.won = '';
-      title.textContent = 'Swap';
       $('tale').textContent = '';
       const next = hunts({ ...duel, round: 1 });
+      title.textContent = next === me ? 'You hunt next' : 'You run next';
       const side = (seat: number) => `<div>${mug(world.players[seat].look, seat === next ? `<i class="how caught">${icon(face(world.killerLook))}</i>` : `<i class="how run">${sign('run')}</i>`)}${nameOf(world, seat, me)}</div>`;
       const by = ranIn(duel, 0);
       board.innerHTML = `<div class="pair">${side(me)}${sign('swap')}${side(other)}</div>${first

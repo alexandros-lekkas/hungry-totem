@@ -16,8 +16,8 @@
 #show .next { position: absolute; right: max(22px, env(safe-area-inset-right)); top: max(22px, env(safe-area-inset-top)); pointer-events: auto; }
 #show .next[aria-pressed=true] { filter: brightness(1.35); }
 #show .pips { position: absolute; right: calc(max(22px, env(safe-area-inset-right)) + 78px); top: calc(max(22px, env(safe-area-inset-top)) + 28px); display: flex; gap: 8px; }
-#show .pips i { width: 9px; height: 9px; border-radius: 50%; background: var(--ui-paper); opacity: 0.35; box-shadow: 0 0 0 2px #0006; transition: opacity 0.2s; }
-#show .pips .now { opacity: 1; }
+#show .pips i { width: 9px; height: 9px; border-radius: 50%; background: var(--ui-paper); opacity: 0.55; box-shadow: 0 0 0 2px #17110f; transition: opacity 0.2s; }
+#show .pips .now { opacity: 1; background: #ffe193; scale: 1.3; box-shadow: 0 0 0 2px #24161a, 0 0 7px 3px #ffd27a80; }
 #show .pips .was { opacity: 0.1; }
 #show .pips .best { width: 15px; height: 15px; margin: -3px 0; background: #ffd27a; }
 /* The last card: everything but the one it is about goes dark, and the title turns gold as the flowers land. */
@@ -32,7 +32,7 @@
   #show::after { background: radial-gradient(ellipse 100% 52% at 36% 46%, #060a1200 42%, #060a12d9 100%); }
   /* Below the words: never on a face. */
   #show .next { top: auto; right: max(16px, env(safe-area-inset-right)); bottom: max(1.8vh, env(safe-area-inset-bottom)); }
-  #show .pips { top: auto; right: 0; left: 0; bottom: calc(max(1.8vh, env(safe-area-inset-bottom)) + 26px); justify-content: center; }
+  #show .pips { top: auto; right: max(86px, calc(env(safe-area-inset-right) + 72px)); bottom: calc(max(1.8vh, env(safe-area-inset-bottom)) + 26px); justify-content: center; }
   #show .words, #show.both .words { left: 20px; right: 20px; bottom: calc(max(1.8vh, env(safe-area-inset-bottom)) + 78px); align-items: center; text-align: center; }
   #show .cheer { bottom: 30%; width: 60px; height: 60px; }
   #show h3 { font-size: clamp(36px, min(7vh, 12.5vw), 84px); }
@@ -49,3 +49,13 @@
   @keyframes show-fact { from { opacity: 0; translate: 0 10px; } }
 }
 body.showing :is(#end, #hud, #menu, #card, #gear) { visibility: hidden; }
+#show h3 { max-width: 100%; overflow-wrap: anywhere; }
+#show .who { max-width: 100%; }
+#show .sign { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 40px; }
+#show .tab { flex: none; }
+#show h3.long { font-size: clamp(26px, min(9vh, 5vw), 80px); }
+@media (orientation: portrait) {
+  #show h3.long { font-size: clamp(23px, 7.6vw, 48px); }
+  #show .next { width: 56px; height: 56px; }
+  #show .words, #show.both .words { bottom: max(102px, calc(env(safe-area-inset-bottom) + 82px)); }
+}
