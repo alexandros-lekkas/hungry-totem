@@ -695,7 +695,7 @@ export class View {
         if (this.talkers.has(i) && !this.still) speaking(mood, p, this.levels[i]);
         person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
-        this.cannon?.hold(p, person.root, person.handAt, person.root.scale.x, time);
+        if (CANNONS.length) this.cannon?.hold(p, person.root, person.handAt, person.root.scale.x, time);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       if (p.role === 'killer') gulp.shine(person, !!this.meal, dt, time);
@@ -770,10 +770,10 @@ export class View {
     this.dust.update(this.camera, time);
     this.stretch();
     this.vaults?.update(world, this.camera, dt, time, me);
-    // The next island is built while this one is still in the picture, and it may have neither.
+    // The next island is built while this one is still in the picture, and it may have none of these.
     if (TABLES.length) this.table?.update(world, this.camera, dt, time);
     if (ROPES.length) this.horn?.update(world, this.camera, dt, time);
-    this.cannon?.update(world, me, this.camera.position, this.effects.dots, dt, time);
+    if (CANNONS.length) this.cannon?.update(world, me, this.camera.position, this.effects.dots, dt, time);
     this.nooses?.update(world, this.camera.position);
     this.stands?.update(world, time, this.camera.position);
     if (this.still?.air) this.bare(this.still.idol);
