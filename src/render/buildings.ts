@@ -1664,6 +1664,7 @@ function ship(c: Clay, spot: Spot): void {
     });
     else if (b.color === DARK_BAND && thick < 0.4 && h > 0.6 && long > 2) c.at([b.x, b.y, b.z], b.turn + (across ? 0 : Math.PI / 2), () => {
       c.box([0, 0, 0], [long, h, thick + 0.03], { color: DARK_BAND, pattern: IRON, bevel: 0.03 });
+      if (b.y < 3.3) for (const side of [-1, 1]) c.sheet((u, v) => [(u - 0.5) * long, -h * 0.32 + (v - 0.5) * 0.14, side * (thick / 2 + 0.021)], 1, 1, { color: '#e5b46d', pattern: IRON, flip: side < 0 });
       if (b.y < 3.3) return;
       // The rail on top, white, so that she has an outline at night.
       c.beam([-long / 2, h / 2 + 0.05, 0], [long / 2, h / 2 + 0.05, 0], 0.1, 0.1, { color: HOUSE, pattern: IRON, bevel: 0.03 });
@@ -1704,6 +1705,63 @@ function ship(c: Clay, spot: Spot): void {
   };
   torn(1.9, -1);
   c.at([-1.2, 0, -9.2], 0.17, () => torn(5.6, 1));
+}
+
+/** Blind glass and seized iron distinguish these dead pumps from the ship's working gauge. */
+function pumpWorks(c: Clay): void {
+  const brass = { color: '#947349', pattern: IRON };
+  const rust = { color: '#583f32', pattern: IRON };
+  c.at([-1.4, 0.88, 0.18], 0, () => {
+    c.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
+      c.lathe([0, 0, 0], [[0.43, -0.07], [0.46, 0.08], [0.42, 0.15], [0.36, 0.15], [0.35, 0.1]], 16, rust);
+      c.lathe([0, 0.11, 0], [[0, 0], [0.37, 0]], 16, { color: '#475659', pattern: SMOOTH });
+    });
+    const crack = { color: '#202525', pattern: SMOOTH, bevel: 0.003 };
+    for (const [x, y] of [[-0.18, 0.32], [-0.31, -0.19], [0.32, 0.18]]) {
+      c.beam([-0.07, 0.05, 0.115], [x, y, 0.115], 0.019, 0.012, crack);
+    }
+    c.beam([0.11, 0.11, 0.115], [0.19, -0.08, 0.115], 0.014, 0.012, crack);
+  });
+  c.tube([[-0.48, 1.19, -0.56], [-0.22, 1.19, -0.56]], 0.22, { color: METAL, pattern: IRON, sides: 8 });
+  c.tube([[2.1, 1, -0.62], [2.26, 1, -0.62]], 0.18, { color: METAL, pattern: IRON, sides: 8 });
+  for (const x of [0.4, 1.68]) c.lathe([x, 0.67, -0.59], [[0.23, 0], [0.23, 0.08], [0.18, 0.12]], 8, { color: '#414449', pattern: IRON });
+  c.beam([-0.44, 1.26, 0.1], [-0.1, 1.26, 0.4], 0.13, 0.13, { color: METAL, pattern: IRON });
+  c.lamp([-0.1, 1.78, 0.4], 1.16);
+  c.tube([[-0.38, 1.18, -0.56], [0.06, 1.15, -0.56], [0.4, 0.58, -0.56]], 0.16, { ...brass, sides: 8 });
+  c.tube([[1.67, 0.55, -0.62], [1.73, 1, -0.62], [2.26, 1, -0.62]], 0.13, { ...brass, sides: 8 });
+  c.at([2.6, 0.7, -0.14], 0, () => {
+    c.tube([[0, 0, -0.17], [0, 0, 0.14]], 0.08, rust);
+    for (let i = 0; i < 3; i++) c.box([0, 0, 0.09], [0.48, 0.044, 0.05], { ...rust, turn: [0, 0, i * Math.PI / 3] });
+    c.tube(Array.from({ length: 13 }, (_, i): P3 => [0.23 * Math.cos(i * Math.PI / 6), 0.23 * Math.sin(i * Math.PI / 6), 0.09]), 0.055, { ...rust, steps: 16 });
+    c.tube([[-0.17, 0.42, -0.14], [-0.18, 0.19, 0.15], [-0.08, 0.08, 0.17], [-0.14, -0.2, 0.15], [-0.16, -0.32, -0.12]], 0.026, { color: '#526038', sides: 5, steps: 10 });
+  });
+}
+
+/** A tarnished spyglass stowed across the outside of the backrest, below its top edge. */
+function spyglass(c: Clay): void {
+  const brass = { color: '#856d46', pattern: IRON };
+  const leather = { color: '#443024', pattern: PLASTER };
+  c.at([0.63, 0.69, -3.08], [0, 0, -Math.PI / 2], () => {
+    c.lathe([0, 0, 0], [[0.09, -0.43], [0.09, -0.25], [0.12, -0.22], [0.17, 0.26], [0.2, 0.28], [0.2, 0.39], [0.17, 0.42]], 10, brass);
+    c.lathe([0, 0, 0], [[0.13, -0.18], [0.17, 0.18]], 10, { color: '#59665a', pattern: IRON });
+    for (const y of [-0.43, 0.415]) c.lathe([0, y, 0], [[0, 0], [y < 0 ? 0.09 : 0.175, 0]], 10, { color: '#253132', pattern: SMOOTH });
+    for (const [y, r] of [[-0.29, 0.1], [0.2, 0.18]]) {
+      c.lathe([0, y, 0], [[r, -0.045], [r + 0.012, -0.036], [r + 0.012, 0.036], [r, 0.045]], 10, leather);
+      c.box([0, y, -0.09], [r * 1.8, 0.07, 0.12], leather);
+    }
+  });
+}
+
+/** Two steel bearers under the boards across the broken hull. */
+function gangway(c: Clay): void {
+  c.at([-1.1, 3.18, -0.7], 0.08, () => {
+    for (const side of [-1, 1]) {
+      // Faded ochre on the exposed plank ends, under the walking surface.
+      for (let i = 0; i < 15; i++) c.box([side * 1.285, -0.005, (i - 7) * (6.4 / 15)], [0.085, 0.16, 0.34], { color: '#c69450', pattern: PLASTER, bevel: 0.028 });
+      c.box([side * 1.03, -0.2, 0], [0.2, 0.27, 6.8], { color: '#4d5354', pattern: IRON });
+      c.box([side * 1.03, -0.27, 0], [0.26, 0.08, 6.8], { color: '#cc974a', pattern: IRON });
+    }
+  });
 }
 
 /** The tables, podiums and paths that stand on their own. */
@@ -1890,6 +1948,16 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
       c.beam([-11.65, 4.65, 2.77], [-11.65, 4.65, 4.63], 0.12, 0.12, rail);
       // A painted skirt where the concrete treads meet the wall.
       c.beam([-2.28, 0.34, 0.155], [-7.05, 4.156, 0.155], 0.24, 0.075, { color: '#719888', pattern: PLASTER, bevel: 0.015 });
+    });
+  }
+  // Add the fixtures last, without changing the boards of neighbouring buildings.
+  for (const spot of SPOTS) {
+    if (!['Pumps', 'Cargo Ship', 'Lookout'].includes(spot.kind)) continue;
+    const c = near(spot);
+    c.at([spot.x, spot.y, spot.z], spot.turn, () => {
+      if (spot.kind === 'Pumps') pumpWorks(c);
+      if (spot.kind === 'Lookout') spyglass(c);
+      if (spot.kind === 'Cargo Ship') gangway(c);
     });
   }
   // All in one call: houses.ts picks what is in view.
