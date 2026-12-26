@@ -58,7 +58,7 @@ async function match(seed: number, him: (t: number) => Partial<Input>, long = KI
 }
 const walks: Partial<Input> = { mz: 1 };
 
-// Of 16 matches, two friends mingle within 5 s in 2 without the riddles (knots.ts) and in 3 with them: 3, 8 and 9.
+// Of 16 matches, two friends mingle within 5 s in 1: 3.
 it.each([1, 2, 4, 13])('shows whoever stands by the fire one friend alone, and says how, match %i', async (seed) => {
   const m = await match(seed, () => ({}));
   expect(m.first).toBeLessThan(4);
@@ -68,6 +68,7 @@ it.each([1, 2, 4, 13])('shows whoever stands by the fire one friend alone, and s
   expect(m.times).toBe(1);
 });
 
+// Of 16 matches, two friends mingle within 5 s in 2 since one of them may wake beside a prize: 1 and 5. In none before.
 it.each([2, 4])('shows it as well to whoever walks all the while by the fire, match %i', async (seed) => {
   const m = await match(seed, () => walks);
   expect(m.first).toBeLessThan(10);
