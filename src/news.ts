@@ -28,7 +28,7 @@ export const NEWS: News[] = [
       'The campfire burns brighter and the sea glints along the current.',
       'The musket stays in both hands as you turn.',
     ],
-    pictures: [],
+    pictures: ['by-the-fire', 'wreck-at-night'],
   },
   {
     name: '0.51.0', day: '2026-12-26', from: 'cce49d7a', to: 'c8025d94',
