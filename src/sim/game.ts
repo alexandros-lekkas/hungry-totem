@@ -441,8 +441,8 @@ export class Game {
   readonly nooses = new Nooses(this);
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
-  /** Guests are told `map` but never `seed`, which would give the roles away. */
-  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: NightName, still = false, duel?: Duel) {
+  /** Guests are told `map` but never `seed`, which would give the roles away. `killer`: the one the host asked for. */
+  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: NightName, still = false, duel?: Duel, killer?: KillerLook) {
     buildIsland(map, size);
     // Drawn now, so that no frame waits for it later.
     joined(0, 0);
@@ -465,6 +465,8 @@ export class Game {
       props: LOOSE.map((l) => ({ kind: l.kind, x: l.x, y: l.y, z: l.z, q: UPRIGHT })),
       nests: [],
     };
+    // One was drawn all the same, so that everything else lies where this seed always puts it.
+    if (killer) this.world.killerLook = killer;
     if (duel) this.readyDuel(duel);
     if (twist === 'balloon') this.world.out = seatsFor(seats.length) ? this.flight.begin() : undefined;
     else if (twist) this.world.twist = firstTwist(twist, this.world.items);

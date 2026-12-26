@@ -10,6 +10,7 @@ import { COMPUTER, type Lobby } from './net/lobby';
 import { NIGHT, type Words } from './nightwords';
 import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seatsFor, type Rules } from './rules';
 import { facePicture, fit } from './screens';
+import type { KillerLook } from './sim/game';
 import { says, telling } from './told';
 import { beside, icon, deeper } from './ui';
 
@@ -27,6 +28,13 @@ const ISLAND: [Rules['island'], HouseSign, string, string][] = [
   [undefined, 'normal', 'Medium', 'As large as your group needs.'],
   ['large', 'large', 'Large', 'More ground, for you and the killer.'],
 ];
+/** Which one, not who plays him. */
+const KILLERS: Record<KillerLook, [name: string, tell: string]> = {
+  fisherman: ['Fisherman', 'Hides in the sea and throws a hook.'],
+  clown: ['Clown', 'Wears the face of one of you.'],
+  hermit: ['Hermit', 'Hides between plants and lays traps.'],
+  junkman: ['Junkman', 'Turns into a boat part and waits.'],
+};
 const BOTS = 'Computer players who come along.';
 
 interface Choice { look: string | Node; name: string; tell: string; now: boolean; set(): void }
@@ -219,7 +227,7 @@ export class HouseBoard {
     const tonight = this.night(lobby);
     const pick = (who?: number) => () => { lobby.pick(who); this.changed(); };
     return [
-      { id: 'killer', name: 'Killer', other: lobby.picked !== undefined, all: [
+      { id: 'who', name: 'Who hunts', other: lobby.picked !== undefined, all: [
         { look: houseSign('dice'), name: 'Anyone', tell: 'Luck decides who hunts.', now: lobby.picked === undefined, set: pick() },
         ...lobby.who.map((m, i): Choice => ({ look: facePicture(m.look), name: m.name, tell: `${i === lobby.me ? 'You hunt' : 'This one hunts'}. Only you know.`, now: lobby.picked === i, set: () => {
           // The places may have changed while the finger was down.
@@ -227,6 +235,10 @@ export class HouseBoard {
           if (n >= 0) pick(n)();
         } })),
         ...(lobby.fits(COMPUTER) ? [{ look: houseSign('bot'), name: 'A bot', tell: 'A computer player hunts. Only you know.', now: lobby.picked === COMPUTER, set: pick(COMPUTER) }] : []),
+      ] },
+      { id: 'killer', name: 'Killer', other: rules.killer !== asBig.killer, all: [
+        { look: SURPRISE[0], name: SURPRISE[1], tell: 'Luck decides which killer comes.', now: !rules.killer, set: () => this.choose({ killer: undefined }) },
+        ...(Object.keys(KILLERS) as KillerLook[]).map((killer): Choice => ({ look: facePicture(killer), name: KILLERS[killer][0], tell: KILLERS[killer][1], now: rules.killer === killer, set: () => this.choose({ killer }) })),
       ] },
       { id: 'night', name: 'Night', other: tonight !== asBig.night, all: [undefined, ...nightsToChoose(lobby.seats(this.usual)).filter((n) => n !== CHAOS || tonight === CHAOS || (this.chaos && this.page === 'night'))].map((night): Choice => {
         const [look, name, tell] = lookOf(night);
@@ -262,7 +274,7 @@ export class HouseBoard {
       return b;
     });
     // How well they play stands on the board with their number.
-    const [skill] = tiles.splice(3);
+    const [skill] = tiles.splice(4);
     row.append(...tiles, this.bots(lobby, skill));
     return row;
   }
@@ -302,6 +314,7 @@ export class HouseBoard {
     const mine = !!lobby?.hosting;
     const all: Words[] = [];
     if (lobby && rules.night && this.night(lobby)) all.push(lookOf(rules.night));
+    if (rules.killer) { const [name, tell] = KILLERS[rules.killer]; all.push([facePicture(rules.killer).outerHTML, name, tell]); }
     if (rules.island) { const [, sign, name, tell] = ISLAND.find(([i]) => i === rules.island)!; all.push([houseSign(sign), name, tell]); }
     if (rules.gentle) all.push(GENTLE);
     if (rules.bots !== undefined && lobby) {

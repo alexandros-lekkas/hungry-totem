@@ -65,7 +65,7 @@ function hostReads(): string {
   for (const id of ids().filter((i) => /^house-[A-Z]/.test(i))) { board.open(); expect(press(id)).toBe(true); }
   board.open();
   if (!ids().includes('house-night')) press('house-more');
-  for (const thing of ['killer', 'night', 'island']) {
+  for (const thing of ['who', 'killer', 'night', 'island']) {
     expect(press(`house-${thing}`), thing).toBe(true);
     const choices = ids().filter((i) => i.startsWith(`house-${thing}-`));
     expect(choices.length, thing).toBeGreaterThan(2);

@@ -3,7 +3,9 @@
  * so nothing that must stay secret may ever stand here. It comes from a browser's memory or from another browser: only `cleanRules` reads it.
  */
 import { NIGHTS, card, comes, type Night } from './deck';
+import type { KillerLook } from './sim/game';
 import { sizeFor } from './sim/island';
+import { isKillerLook } from './sim/rounds';
 
 export interface Rules {
   /** So many computer players come along, however many people there are. */
@@ -12,6 +14,8 @@ export interface Rules {
   gentle?: true;
   night?: Night;
   island?: 'small' | 'large';
+  /** Which killer comes. Who plays him is no rule: that stays with the host (`Lobby.pick`). */
+  killer?: KillerLook;
 }
 const MOST = 8;
 /** One hunts and one flees. */
@@ -29,12 +33,13 @@ export const nightIn = ({ night }: Rules, seats: number): Night | undefined => (
 /** Only what the board could have made of it. */
 export function cleanRules(from: unknown): Rules {
   if (!from || typeof from !== 'object') return {};
-  const { bots, gentle, night, island } = from as Record<string, unknown>;
+  const { bots, gentle, night, island, killer } = from as Record<string, unknown>;
   return {
     ...(Number.isInteger(bots) && (bots as number) >= 0 && (bots as number) < MOST ? { bots: bots as number } : {}),
     ...(gentle === true ? { gentle } : {}),
     ...(nightsToChoose().includes(night as Night) ? { night: night as Night } : {}),
     ...(island === 'small' || island === 'large' ? { island } : {}),
+    ...(isKillerLook(killer) ? { killer } : {}),
   };
 }
 export const isPlain = (rules: Rules): boolean => !Object.keys(rules).length;
@@ -65,4 +70,4 @@ export function keepRules(rules: Rules): void {
   }
 }
 
-export const sameRules = (a: Rules, b: Rules): boolean => (['bots', 'gentle', 'night', 'island'] as const).every((k) => a[k] === b[k]);
+export const sameRules = (a: Rules, b: Rules): boolean => (['bots', 'gentle', 'night', 'island', 'killer'] as const).every((k) => a[k] === b[k]);

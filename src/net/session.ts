@@ -1,7 +1,7 @@
 /** A running match, as seen by one browser. */
 import { Bots, turnTo } from '../sim/bots';
 import type { Duel } from '../sim/duel';
-import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
+import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type KillerLook, type Player, type Seat, type World } from '../sim/game';
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
 import { HIMSELF, masked, posing, reins } from '../sim/gimmick';
@@ -206,9 +206,9 @@ export class HostSession implements Session {
 
   /** `send` may lose a message. `tell` may not. With friends `chance` deals the roles: see Game. */
   constructor(seats: Seat[] | Game, peers: Map<string, number>, readonly me: number, seed: number,
-    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: NightName, duel?: Duel) {
+    private send: (peer: string, message: Uint8Array) => void, map = random(), private tell: (info: Info) => void = () => undefined, chance?: () => number, size?: number, match?: number, twist?: NightName, duel?: Duel, killer?: KillerLook) {
     if (match) this.match = match;
-    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist, false, duel);
+    this.game = seats instanceof Game ? seats : new Game(seats, seed, map, chance, size, twist, false, duel, killer);
     this.bots = new Bots(this.game, chance ? Math.floor(chance() * 2 ** 32) : seed);
     this.game.musket.late.clear();
     this.world = structuredClone(this.game.world);

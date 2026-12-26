@@ -59,7 +59,10 @@ const SCREENS = {
   house: () => { menu('lobby'); house.open(); },
   housemore: () => { menu('lobby'); house.open(); if (!document.querySelector('.tiles')) press('#house-more'); },
   housenight: () => { SCREENS.housemore(); press('#house-night'); },
+  housewho: () => { SCREENS.housemore(); press('#house-who'); },
   housekiller: () => { SCREENS.housemore(); press('#house-killer'); },
+  // The longest words on the tiles.
+  housefull: () => { lobby.rules = { killer: 'fisherman', night: 'balloon', bots: 4, gentle: true }; SCREENS.housemore(); lobby.rules = {}; },
 };
 window.names = Object.keys(SCREENS);
 window.show = async (name) => { none(); $('wait').textContent = ''; await SCREENS[name](); };
@@ -99,6 +102,10 @@ const look = (frame) => {
       if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1.5) wrong.push(`${a.name} x ${b.name}`);
     }
   }
+  // A tile's words are ours and have room. Only a friend's name may end in dots.
+  for (const e of d.querySelectorAll('.three span, .tile:not(#house-who) > span, .tile small')) if (seen(e) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth) wrong.push(`${e.textContent} ends in dots`);
+  for (const e of d.querySelectorAll('.tile small')) if (seen(e) && e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right - 2) wrong.push(`${e.textContent} sticks out of its tile`);
+  for (const b of d.querySelectorAll('.steps .btn')) for (const e of d.querySelectorAll('.tile')) if (seen(b)) { const p = b.getBoundingClientRect(), q = e.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) wrong.push(`<${b.id}> on <${e.id}>`); }
   return wrong;
 };
 

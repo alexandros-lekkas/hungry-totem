@@ -1418,7 +1418,7 @@ export class Lobby {
     this.host?.end();
     this.tookOver = false;
     this.readBy.clear();
-    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist));
+    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist, undefined, this.rules.killer));
     host.kegs(kegs).nooses(hanging(kegs));
     this.temper(host);
     const seatOf = (who: string) => host.world.players.findIndex((p, i) => (keys[i] ?? botKey(p.name)) === who);

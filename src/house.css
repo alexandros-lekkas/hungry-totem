@@ -40,18 +40,22 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 .more.changed span::after { content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%; background: #c9493a; }
 
 /* A tile says what it is about, and what it is now. The bots have a longer one: how many, and how well they play. */
-#house .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+#house .tiles { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
 /* The smallest island is still a picture as large as its neighbours. */
 #house-island .sheeted { scale: 1.2; transform-origin: 50% 86%; }
 #house-island[aria-label$=Small] .sheeted { scale: 1.35; }
-.tile { --icon: 72px; min-height: 154px; gap: 7px; font-size: 23px; }
+/* The picture lies beside the words, so that four stand in one row and no word is cut. */
+.tile { --icon: 56px; display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); grid-column: span 3; align-content: center; justify-items: start; gap: 0 8px; min-height: 74px; padding: 6px 8px; font-size: 23px; text-align: left; }
+.tile > :is(img, .sheeted) { grid-area: 1 / 1 / 3 / 2; align-self: center; }
+.tile > small { grid-area: 1 / 2; align-self: end; white-space: nowrap; }
+.tile > span { grid-area: 2 / 2; align-self: start; padding-left: 0; font-size: calc(1em * var(--fit)); }
 :is(.tile, .count) small { font: inherit; font-size: 18px; opacity: 0.86; }
-.count { display: grid; grid-column: span 3; grid-template-columns: subgrid; border-radius: 13px 15px 10px 14px; background: #0b070580; box-shadow: 0 0 0 5px #0b070580; }
-.counter { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; grid-column: span 2; min-width: 0; min-height: 154px; box-sizing: border-box; border-radius: 14px 11px 15px 10px; color: var(--ui-paper); font: 400 23px / 1 var(--ui-hand); }
-.count:not(:has(.tile)) .counter { grid-column: span 3; }
+.count { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-radius: 13px 15px 10px 14px; background: #0b070580; box-shadow: 0 0 0 5px #0b070580; }
+.counter { position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; grid-column: span 9; min-width: 0; min-height: 74px; box-sizing: border-box; border-radius: 14px 11px 15px 10px; color: var(--ui-paper); font: 400 23px / 1 var(--ui-hand); }
+.count:not(:has(.tile)) .counter { grid-column: 1 / -1; }
 .steps { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; }
-.steps img { width: 60px; height: 60px; object-fit: contain; }
-.steps .sheeted { --icon: 54px; }
+.steps img { width: 56px; height: 56px; object-fit: contain; }
+.steps .sheeted { --icon: 52px; }
 .steps output { min-width: 34px; padding: 3px 0 5px; font-size: 32px; text-align: center; }
 #house .steps .btn.round { width: 50px; height: 50px; flex: none; --icon: 24px; filter: none; }
 #house .steps .btn.round:hover { filter: brightness(1.18); }
@@ -83,9 +87,11 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #lobby #tonight[hidden] { display: none; }
 #tonight i { display: flex; align-items: center; gap: 4px; font-style: normal; }
 #tonight i[data-name=Small] .sheeted { scale: 1.3; }
+#tonight img { width: var(--icon); height: var(--icon); object-fit: contain; }
 #tonight:not(.changes) { cursor: default; filter: none; }
 #lobby #tonight:not(.changes) { --icon: 46px; }
 #lobby #tonight#tonight:has(> i:nth-child(4)) { --icon: 32px; gap: 9px; }
+#lobby #tonight#tonight:has(> i:nth-child(5)) { --icon: 28px; gap: 6px; }
 #tonight.changes::after { content: ''; flex: none; width: 10px; height: 10px; margin-left: 4px; border: solid currentColor; border-width: 3px 3px 0 0; rotate: 45deg; }
 
 @media (max-aspect-ratio: 11/10) {
@@ -100,9 +106,12 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   .choices.many .choice { min-height: 108px; --icon: 62px; font-size: 21px; }
   .choice > span { font-size: calc(1em * var(--fit)); }
   .more { font-size: 20px; min-height: 44px; margin: -4px 0; }
-  #house .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .counter { min-height: 112px; }
-  .tile { --icon: 52px; min-height: 112px; gap: 3px; font-size: 19px; }
+  #house .tiles { gap: 8px; }
+  .tile { --icon: 44px; grid-column: span 6; gap: 0 5px; min-height: 66px; padding: 5px; font-size: 19px; }
+  /* Beside the counter there is room for a small one only: it stands. */
+  .counter { flex-direction: column; gap: 3px; grid-column: span 8; min-height: 100px; }
+  .count .tile { display: flex; grid-column: span 4; gap: 3px; min-height: 100px; padding-top: 9px; }
+  .count .tile > * { align-self: center; }
   :is(.tile, .count) small { font-size: 16px; }
   .foot { gap: 8px; }
   #house .foot .btn.round { width: 54px; height: 54px; --icon: 27px; }
@@ -126,18 +135,26 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   .choices .choice { --icon: 62px; min-height: 112px; }
   .choices.many .choice { --icon: 50px; min-height: 92px; font-size: 17px; }
   #house .board { gap: 7px; padding-top: 34px; padding-bottom: 36px; }
-  .choice { padding-left: 0; padding-right: 0; }
+  .choice:not(.tile) { padding-left: 0; padding-right: 0; }
   #lobby .row .btn.round { width: 48px; height: 48px; }
   #lobby #leave { min-width: 96px; font-size: 20px; }
   .steps { gap: 0; }
   .steps .sheeted { --icon: 44px; }
   .steps output { min-width: 28px; }
-  .counter { min-height: 100px; }
-  .tile { font-size: 17px; --icon: 46px; min-height: 100px; }
+  .counter, .count .tile { min-height: 88px; }
+  .tile { --icon: 42px; gap: 0 4px; min-height: 58px; padding: 4px; font-size: 17px; }
+  .tile small { font-size: 14px; }
   #house { --tall: 100px; }
   .steps img { width: 38px; height: 38px; }
   #house .steps .btn.round { width: 44px; height: 44px; }
   #house .tell { font-size: 15px; }
+}
+@media (min-aspect-ratio: 11/10) and (max-width: 930px) and (min-height: 561px) { .tile { --icon: 44px; gap: 0 6px; padding: 6px; font-size: 21px; } .tile > small { font-size: 17px; } }
+/* Two by two where four are too narrow. */
+@media (min-aspect-ratio: 11/10) and (max-width: 760px) and (min-height: 561px), (min-aspect-ratio: 11/10) and (max-width: 660px) {
+  .tile { grid-column: span 6; }
+  .counter { grid-column: span 8; }
+  .count .tile { grid-column: span 4; }
 }
 /* Large screens. */
 @media (min-width: 1400px) and (min-height: 840px) { #house .board { zoom: 1.18; } }
@@ -150,11 +167,11 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   .three .choice { flex-direction: row; gap: 10px; --icon: 54px; min-height: 64px; }
   .choices .choice { --icon: 58px; min-height: 96px; }
   .more { min-height: 44px; margin: -6px 0; font-size: 18px; }
-  .counter { min-height: 90px; gap: 2px; }
+  #house .tiles { gap: 7px; }
+  .counter { min-height: 48px; gap: 12px; }
   .choice::before { top: -7px !important; }
-  .tile { padding-top: 7px; }
   #whom { --tight: 0.84; }
-  .tile { --icon: 39px; min-height: 90px; gap: 0; font-size: 17px; }
+  .tile { --icon: 36px; gap: 0 6px; min-height: 48px; padding: 3px 6px; font-size: 17px; }
   :is(.tile, .count) small { font-size: 14px; }
   #house .foot .btn.round { width: 48px; height: 48px; --icon: 24px; }
   .steps img { width: 40px; height: 40px; }
@@ -164,6 +181,9 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   #lobby #tonight { --h: 50px; --icon: 30px; font-size: 18px; gap: 8px; }
   #lobby .row .btn.round { width: 54px; height: 54px; --icon: 26px; }
 }
+
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) and (max-width: 620px) { .three .choice { --icon: 42px; gap: 4px; } }
+@media (max-height: 560px) and (min-aspect-ratio: 11/10) and (max-width: 520px) { .three .choice { --icon: 34px; gap: 2px; font-size: 16px; } }
 
 /* Those who come along without a person, while they do not stand at the fire. */
 #bots { --icon: 26px; display: flex; gap: 5px; margin: -4px 0 -4px calc(var(--p) + 27px); color: var(--ui-paper); filter: drop-shadow(0 2px 2px #000a); }

@@ -438,9 +438,9 @@ export class Stage {
     performance.mark('stage: built');
   }
 
-  /** Which of the three stands out there goes by who you are, so the photograph knows. */
+  /** Which of them stands out there goes by who you are, so the photograph knows. In a room it is the one the host asked for. */
   private haunted(): void {
-    const kinds = Object.keys(KILLERS), kind = kinds[(Number(this.friends[0]?.key) || 0) % kinds.length];
+    const kinds = Object.keys(KILLERS), kind = (this.now === 'lobby' && this.rules.killer) || kinds[(Number(this.friends[0]?.key) || 0) % kinds.length];
     if (this.hunter?.key === kind) return;
     if (this.hunter) this.leave(this.hunter);
     this.hunter = this.enter(settled(7, () => new Actor(this.camp, kind, LAIRS[0], 0.3, false, 0.7)));
@@ -995,15 +995,17 @@ export class Stage {
   private get rows(): boolean { return this.now === 'lobby' && this.party > 5 && tight && this.room.under; }
 
   /** What everybody in the room knows about the next match. Nothing that gives a role away may ever come in here. */
-  private rules: { night?: string; gentle?: boolean; island?: string } = {};
+  private rules: { night?: string; gentle?: boolean; island?: string; killer?: string } = {};
   private bots = 0;
   private air2 = air();
   /** The host has chosen: the camp answers at once. `bots`: so many computer players come along. The same again costs nothing. Says whether they sit at the fire: all of them, or none. */
-  setRules(rules: { night?: string; gentle?: boolean; island?: string }, bots: number, people = this.friends.length): boolean {
+  setRules(rules: { night?: string; gentle?: boolean; island?: string; killer?: string }, bots: number, people = this.friends.length): boolean {
     if (!LIVELY) return false;
+    // Another one is asked for: whoever stands there goes soon.
+    if (rules.killer !== this.rules.killer) this.lair.until = 0;
     this.rules = rules;
     this.bots = people + bots > MOST ? 0 : bots;
-    const said = JSON.stringify([rules.night, rules.gentle, rules.island]);
+    const said = JSON.stringify([rules.night, rules.gentle, rules.island, rules.killer]);
     if (this.said && this.said !== said && this.now === 'lobby') this.flare = this.poof = 1;
     this.said = said;
     return this.bots === bots;
@@ -1176,6 +1178,8 @@ export class Stage {
       const slow = PLAIN && a.there && this.aides.includes(a);
       if (!slow || i % 2 === this.turn) a.update(slow ? dt * 2 : dt, time, looks);
     });
+    // Nobody sees him change: only while he is away.
+    if (this.hunter && now === 'lobby' && this.lair.gone) this.haunted();
     if (this.hunter) this.haunt(this.hunter, now, dt, time);
     this.startle(sea ? [] : people, now, time);
     this.moments(now, people, time);

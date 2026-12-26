@@ -141,7 +141,7 @@ try {
       const [rules] = await press('#house .three .choice', 1, () => { lobby.who = [...lobby.who, { name: 'Tom', look: 1 }]; house.show(); });
       if (!rules.gentle) say(`${size}: a friend comes in and the press is lost`);
       await wide();
-      await tap('#house-killer');
+      await tap('#house-who');
       // Sam's card, and Maria leaves: Sam has another number now.
       const [, name, cards] = await press('#house .choices .choice', 3, () => { lobby.who = lobby.who.filter((w) => w.name !== 'Maria'); house.show(); });
       if (name !== 'Sam') say(`${size}: a friend leaves and the press on Sam picks ${name}`);
