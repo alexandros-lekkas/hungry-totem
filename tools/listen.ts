@@ -644,8 +644,8 @@ async function record(name: string, map: number, seed: number, talk?: Talk, ligh
     Math.random = rules;
     while (owed >= TICK) {
       owed -= TICK;
-      session.tick(scene.bots ? { ...bots!.think(game.world.players[0]), first: true } : input);
-      if (guest) guest.tick(bots!.think(game.world.players[1]));
+      session.tick(scene.bots ? { ...bots!.think(game.world.players[0]), first: true, here: true } : input);
+      if (guest) guest.tick({ ...bots!.think(game.world.players[1]), here: true });
     }
     session.frame(1);
     Math.random = heard;

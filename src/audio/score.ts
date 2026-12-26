@@ -79,7 +79,7 @@ export class Score {
   update(dt: number, world: World, me: Player): void {
     const { mix } = this;
     const killer = world.players.find((p) => p.role === 'killer');
-    const loose = !!killer && world.phase === 'play' && world.killerWait <= 0;
+    const loose = killer?.status === 'up' && world.phase === 'play' && world.killerWait <= 0;
     const alive = me.status === 'up' || me.status === 'down';
     const away = killer ? dist(killer, me) : 99;
     const hunted = loose && alive && killer !== me;
@@ -107,7 +107,7 @@ export class Score {
       engine: world.engine, alone: !world.players.some((p) => p !== me && p.role !== 'killer' && p.status === 'up' && dist(p, me) < 28), fitted: this.fitted,
     };
     // The bars play on the side he is coming from.
-    this.band.lean(this.hot > 0.25 && killer && away > 0.5 ? (-(killer.x - me.x) * Math.cos(me.aim) + (killer.z - me.z) * Math.sin(me.aim)) / away : 0);
+    this.band.lean(this.hot > 0.25 && hunted && away > 0.5 ? (-(killer.x - me.x) * Math.cos(me.aim) + (killer.z - me.z) * Math.sin(me.aim)) / away : 0);
     this.band.update();
 
     this.scareIn -= dt;
@@ -121,7 +121,7 @@ export class Score {
     }
 
     // As a thing he is silent, and the rest of a tune would tell where he lies.
-    const lies = world.killerLook === 'junkman' && !!killer && (killer.status !== 'up' || posing(killer));
+    const lies = world.killerLook === 'junkman' && !!killer && posing(killer);
     if (this.song && (lies || !loose || this.hot > 0.3 || near > 0.7 || (killer?.windup ?? 0) > 0)) { this.song.stop(0.25); this.song = undefined; }
     // The killer sings to itself while it looks for you, and stops when it has found you.
     this.songIn -= dt;
@@ -131,7 +131,7 @@ export class Score {
     this.farther = away;
     if (loose && killer !== me && this.songIn <= 0 && !singing) {
       this.songIn = away < 45 ? 7 + Math.random() * 3 : 9 + Math.random() * 8;
-      if (!lies && killer.status === 'up' && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
+      if (!lies && killer.limp <= 0 && near < 0.3 && this.hot < 0.2) {
         this.song = mix.play(`song-${world.killerLook}`, { at: killer, take: this.take++ % 2 });
         if (this.song && away < 50) mix.duck(0.6, 1.5);
       }
