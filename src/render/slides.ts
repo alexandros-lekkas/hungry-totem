@@ -332,52 +332,129 @@ const FRAME = { w: 0.268, h: 0.19, y: 0.925, z: -0.815, lean: -0.1, step: 0.3 };
 /** So long a photo takes from its plate into the frame, and so long a wrong one hangs there before it falls. */
 const [DROPS, HANGS] = [0.45, 1];
 
+/** Photos on one sheet beside each other, a margin round each so that they do not run together from afar. */
+const PHOTO = { w: 268, h: 190, gap: 16 };
+const filmed = (film: THREE.Texture) => new THREE.MeshStandardMaterial({ map: film, color: '#8f8f8f', emissiveMap: film, emissive: '#ffffff', emissiveIntensity: 0.12, roughness: 0.9, transparent: true });
+/** Some of the three photos, all of them in one draw. */
+class Hung {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private which = -1;
+  constructor(film: THREE.Texture) {
+    const at: number[] = [], uv: number[] = [], wide = PHOTO.w + 2 * PHOTO.gap;
+    for (let k = 0; k < 3; k++) for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      at.push((k - 1) * FRAME.step + (x - 0.5) * (FRAME.w - 0.016), (y - 0.5) * (FRAME.h - 0.016), 0.004);
+      uv.push((k * wide + PHOTO.gap + x * PHOTO.w) / (3 * wide), y);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(at.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(18), 1));
+    this.mesh = new THREE.Mesh(g, filmed(film));
+  }
+  /** `which`: a bit for each photo. */
+  show(which: number, lit: number, glow: number): void {
+    this.mesh.visible = which > 0;
+    this.mesh.material.opacity = lit;
+    this.mesh.material.emissiveIntensity = glow;
+    if (which === this.which || !which) return;
+    this.which = which;
+    const g = this.mesh.geometry, index = g.index!;
+    let n = 0;
+    for (let k = 0; k < 3; k++) if (which & (1 << k)) for (const i of [0, 1, 2, 0, 2, 3]) index.setX(n++, 4 * k + i);
+    index.needsUpdate = true;
+    g.setDrawRange(0, n);
+  }
+}
+
 /** What the three frames under the plates hold: while the lamp burns the photos that are wanted, as on the slide in the back room, and what is found for good. A wrong one shakes and falls out. */
 class Frames {
   readonly root = new THREE.Group();
-  private readonly photos = [0, 1, 2].map((k) => {
-    const pen = sheet(268, 190), film = texture(pen);
-    const look = new THREE.MeshStandardMaterial({ map: film, color: '#8f8f8f', emissiveMap: film, emissive: '#ffffff', emissiveIntensity: 0.12, roughness: 0.9, transparent: true });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(FRAME.w - 0.016, FRAME.h - 0.016), look);
-    const stand = new THREE.Group();
-    stand.position.set(BOARD.x + (k - 1) * FRAME.step, FRAME.y, FRAME.z);
-    stand.rotation.x = FRAME.lean;
-    stand.add(mesh);
-    this.root.add(stand);
-    return { pen, film, look, mesh, shown: '' };
-  });
+  private readonly pen = sheet(3 * (PHOTO.w + 2 * PHOTO.gap), PHOTO.h);
+  private readonly film = texture(this.pen);
+  private readonly wanted = new Hung(this.film);
+  private readonly found = new Hung(this.film);
+  /** The one on its way between plate and frame, or falling. */
+  private readonly loose: { pen: Pen; film: THREE.Texture; shown: string; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> };
+  /** What each frame holds, whether it hangs or moves. */
+  private readonly photos = [0, 1, 2].map(() => ({ drawn: '', shown: '', seen: false }));
+  private row: number[] = [];
+  private asked = '';
 
-  /** `light`: how bright the lamp burns. */
-  update(v: Vault, now: number, light: number): void {
+  constructor() {
+    const pen = sheet(PHOTO.w, PHOTO.h), film = texture(pen);
+    this.loose = { pen, film, shown: '', mesh: new THREE.Mesh(new THREE.PlaneGeometry(FRAME.w - 0.016, FRAME.h - 0.016), filmed(film)) };
+    this.root.position.set(BOARD.x, FRAME.y, FRAME.z);
+    this.root.rotation.x = FRAME.lean;
+    this.root.add(this.wanted.mesh, this.found.mesh, this.loose.mesh);
+  }
+
+  /** `light`: how bright the lamp burns. `far`: nobody could make them out from here. */
+  update(v: Vault, now: number, light: number, far = false): void {
+    this.root.visible = !far;
+    if (far) return;
     const [pushed, at] = v.push!;
     const since = now - at;
     const got = v.open ? 3 : v.got!;
     // Each keeps its frame, from left to right as on the slide, whatever is found first.
-    const row = [...v.answer].sort((a, b) => a - b);
+    const asked = `${v.answer}/${got}`;
+    if (asked !== this.asked) [this.asked, this.row] = [asked, [...v.answer].sort((a, b) => a - b)];
+    const { row, loose } = this;
     const free = row.findIndex((place) => v.answer.indexOf(place) >= got);
-    this.photos.forEach((p, k) => {
+    let wanted = 0, found = 0, fresh = false;
+    loose.mesh.visible = false;
+    for (let k = 0; k < 3; k++) {
+      const p = this.photos[k];
       const right = v.answer.indexOf(row[k]) < got;
       const wrong = k === free && now < v.dead! && since >= 0 && since < HANGS + DROPS;
       const place = wrong ? pushed : row[k];
       const lit = right || wrong ? 1 : v.broken ? 0 : light;
-      p.mesh.visible = lit > 0.02;
-      if (!p.mesh.visible) return;
+      p.seen = lit > 0.02;
+      if (!p.seen) continue;
       const edge = right ? GREEN : wrong ? '#d8352a' : '';
-      if (place + edge !== p.shown) {
-        p.shown = place + edge;
-        photo(p.pen, place, edge);
-        p.film.needsUpdate = true;
+      p.shown = place + edge;
+      if (wrong || (right && place === pushed && since >= 0 && since < DROPS)) {
+        if (loose.shown !== p.shown) {
+          loose.shown = p.shown;
+          photo(loose.pen, place, edge);
+          loose.film.needsUpdate = true;
+        }
+        const drop = since < DROPS ? 1 - since / DROPS : 0;
+        const fall = wrong ? Math.max(0, (since - HANGS) / DROPS) : 0;
+        // Out of the plate that was pushed, and down into the frame.
+        const off = drop * drop * (3 - 2 * drop), home = (k - 1) * FRAME.step;
+        loose.mesh.visible = true;
+        loose.mesh.position.set(home + off * (plateX(place) - BOARD.x - home), off * (BOARD.y - FRAME.y) - 0.3 * fall * fall, 0.006 + 0.05 * Math.min(1, 4 * fall));
+        loose.mesh.scale.setScalar(1 - 0.3 * off);
+        loose.mesh.rotation.z = wrong && !drop ? Math.sin(since * 24) * 0.07 * (1 - fall) - 0.5 * fall : 0;
+        loose.mesh.material.opacity = Math.min(1, 6 * (1 - drop), 1.6 * (1 - fall));
+        continue;
       }
-      const drop = edge && place === pushed && since >= 0 && since < DROPS ? 1 - since / DROPS : 0;
-      const fall = wrong ? Math.max(0, (since - HANGS) / DROPS) : 0;
-      // Out of the plate that was pushed, and down into the frame.
-      const far = drop * drop * (3 - 2 * drop);
-      p.mesh.position.set(far * (plateX(place) - BOARD.x - (k - 1) * FRAME.step), far * (BOARD.y - FRAME.y) - 0.3 * fall * fall, 0.004 + 0.05 * Math.min(1, 4 * fall));
-      p.mesh.scale.setScalar(1 - 0.3 * far);
-      p.mesh.rotation.z = wrong && !drop ? Math.sin(since * 24) * 0.07 * (1 - fall) - 0.5 * fall : 0;
-      p.look.opacity = Math.min(lit, 6 * (1 - drop), 1.6 * (1 - fall));
-      p.look.emissiveIntensity = edge ? 0.12 : 0.35 * light;
-    });
+      if (p.drawn !== p.shown) {
+        p.drawn = p.shown;
+        this.hang(k, place, edge);
+        fresh = true;
+      }
+      if (right) found |= 1 << k;
+      else wanted |= 1 << k;
+    }
+    if (fresh) this.film.needsUpdate = true;
+    this.wanted.show(wanted, light, 0.35 * light);
+    this.found.show(found, 1, 0.12);
+  }
+
+  /** Onto the sheet, its outermost lines drawn out over the margin. */
+  private hang(k: number, place: number, edge: string): void {
+    const { pen: c } = this, { w, h, gap } = PHOTO, x = k * (w + 2 * gap) + gap;
+    c.save();
+    c.beginPath();
+    c.rect(x, 0, w, h);
+    c.clip();
+    c.translate(x, 0);
+    photo(c, place, edge);
+    c.restore();
+    c.drawImage(c.canvas, x, 0, 1, h, x - gap, 0, gap, h);
+    c.drawImage(c.canvas, x + w - 1, 0, 1, h, x + w, 0, gap, h);
   }
 }
 /** The photo of a place. Only one that has been pushed carries the sign of its plate, and an edge that says whether it was right: with the sign on what is wanted there would be nothing to think about. */
@@ -575,7 +652,7 @@ export class Slides {
       l.emissive.set(green ? GREEN : '#d8352a');
       l.emissiveIntensity += ((green ? 1.9 + (k === v.got! - 1 ? 3 * cheer : 0) : wrong ? (Math.sin(time * 24) > 0 ? 1.8 : 0.3) : 0) - l.emissiveIntensity) * soon;
     });
-    this.frames?.update(v, now, this.light);
+    this.frames?.update(v, now, this.light, !!eye && Math.hypot(eye.x - BOARD.x, eye.z - BOARD.z) > 30);
     const goal = on ? dim * (0.94 + 0.06 * Math.sin(time * 37) * Math.sin(time * 13)) : 0;
     this.light += (goal - this.light) * (1 - Math.exp(-(goal < this.light ? 9 : 5) * dt));
     const want = `${v.answer} ${v.got}`;

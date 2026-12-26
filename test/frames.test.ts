@@ -18,8 +18,10 @@ async function begin() {
   const s = new Slides(), v = { answer: [4, 1, 3], got: 0, push: [0, -9], lit: 0, dead: 0, open: false, broken: false, helps: false, drums: [], off: [] } as unknown as Vault;
   let now = 10;
   const go = (seconds: number) => { for (const end = now + seconds; now < end; now += 1 / 60) s.update(v, { time: now } as World, 1 / 60, now, -1); };
-  const { photos } = (s as unknown as { frames: { photos: { mesh: { visible: boolean }; shown: string }[] } }).frames;
-  return { v, go, now: () => now, see: () => photos.map((p) => (p.mesh.visible ? p.shown : '-')) };
+  const { photos } = (s as unknown as { frames: { photos: { seen: boolean; shown: string }[] } }).frames;
+  /** How many draws they cost, and nothing from afar. */
+  const draws = (far = false) => { const f = (s as unknown as { frames: { root: { visible: boolean; children: { visible: boolean }[] }; update: (v: Vault, now: number, light: number, far: boolean) => void } }).frames; if (far) f.update(v, now, 1, true); return f.root.visible ? f.root.children.filter((m) => m.visible).length : 0; };
+  return { v, go, now: () => now, see: () => photos.map((p) => (p.seen ? p.shown : '-')), draws };
 }
 
 it('shows what is wanted only while the lamp burns, and says nothing about it', async () => {
@@ -54,6 +56,27 @@ it('keeps what is found where it was wanted, also in the dark, and lets a wrong 
   Object.assign(v, { got: 3, open: true, since: now() });
   go(1);
   expect(see()).toEqual([`1${GREEN}`, `3${GREEN}`, `4${GREEN}`]);
+});
+
+it('costs one draw, two with some found, one more while a photo moves, and none in the dark or from afar', async () => {
+  const { v, go, now, draws } = await begin();
+  go(1);
+  expect(draws()).toBe(0);
+  v.lit = now() + 20;
+  go(1);
+  expect(draws()).toBe(1);
+  Object.assign(v, { answer: [3, 1, 4], got: 1, push: [3, now()] });
+  go(0.2);
+  expect(draws()).toBe(2);
+  go(1);
+  expect(draws()).toBe(2);
+  Object.assign(v, { push: [5, now()], dead: now() + 4.8 });
+  go(0.6);
+  expect(draws()).toBe(3);
+  Object.assign(v, { got: 3, open: true, push: [4, now() - 9] });
+  go(1);
+  expect(draws()).toBe(1);
+  expect(draws(true)).toBe(0);
 });
 
 it('asks for other photos from island to island', () => {
