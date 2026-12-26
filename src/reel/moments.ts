@@ -395,6 +395,7 @@ const mild = (m: Moment) => MILD.has(m.kind) || (m.kind === 'left' && m.score < 
 
 /** The killer is in these. A reel without them does not tell what the game is about. */
 const DANGER = new Set<Kind>(['rescue', 'escape', 'hidden', 'down', 'hit', 'floored', 'last', 'face', 'dodge', 'panic', 'scream']);
+const SURPRISE = new Set<Kind>(['dodge', 'scream', 'panic', 'bump', 'boar', 'oops']);
 
 /**
  * The best few, each different from the others, the strongest first. With `only`, those that person was in.
@@ -416,7 +417,9 @@ export function choose(all: Moment[], count: number, only = -1, seen: readonly K
       const same = chosen.filter((c) => c.kind === m.kind).length;
       const again = only < 0 ? chosen.filter((c) => c.who[0] === m.who[0] && !LAST.has(c.kind)).length : 0;
       const fright = DANGER.has(m.kind) && !chosen.some((c) => DANGER.has(c.kind)) ? 1.2 : 0;
-      const worth = m.score + fright - same * 3 - again * 1.3 - (seen.includes(m.kind) ? 3.2 : 0);
+      // Leave space for one physical gag or near miss among the big story beats.
+      const firstLaugh = SURPRISE.has(m.kind) && !chosen.some((c) => SURPRISE.has(c.kind)) ? 2.4 : 0;
+      const worth = m.score + firstLaugh + fright - same * 3 - again * 1.3 - (seen.includes(m.kind) ? 3.2 : 0);
       if (worth > most) [best, most] = [m, worth];
     }
     if (best) chosen.push(best);
@@ -425,7 +428,9 @@ export function choose(all: Moment[], count: number, only = -1, seen: readonly K
   }
   // The strongest one opens the film, the boat ends it, and the rest comes as it came.
   chosen.sort((a, b) => a.at - b.at);
-  const top = chosen.filter((m) => !LAST.has(m.kind)).sort((a, b) => (DANGER.has(b.kind) ? 2 : 0) + b.score - (DANGER.has(a.kind) ? 2 : 0) - a.score)[0];
+  const openers = chosen.filter((m) => !LAST.has(m.kind));
+  const visible = openers.filter((m) => m.kind !== 'hidden');
+  const top = (visible.length ? visible : openers).sort((a, b) => (DANGER.has(b.kind) ? 2 : 0) + b.score - (DANGER.has(a.kind) ? 2 : 0) - a.score)[0];
   return top ? [top, ...chosen.filter((m) => m !== top)] : chosen;
 }
 

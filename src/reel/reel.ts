@@ -503,7 +503,7 @@ export class Reel {
     share.disabled = this.whose.disabled = held;
     if (this.mouths) this.mouths.disabled = held;
     this.tell();
-    const word = this.late ? 'Saving clip' : phone() ? 'Send' : 'Save';
+    const word = this.late ? 'Saving clip' : waits ? 'Tap to share' : phone() ? 'Send clip' : 'Save clip';
     share.innerHTML = (this.late ? '<i class="ring"></i>' : icon(waits ? 'done' : 'share')) + word;
     share.setAttribute('aria-label', word);
   }

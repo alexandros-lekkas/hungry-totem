@@ -279,7 +279,8 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
   if (plants.filter((d) => TREES.has(d.kind) && near(d, start) < 9).length > 2) piece.light = shots[0].world.bloodMoon ? 1.35 : 1.7;
   const fov = tall ? 58 : 40;
   const up = Math.tan((fov * Math.PI) / 360);
-  const side = up * (tall ? 9 / 16 : 16 / 9);
+  // Compose for narrow phone previews too. A saved 9:16 clip gets a little room on either side.
+  const side = up * (tall ? 0.46 : 16 / 9);
   const spots = times.map((t) => ({ t, m: middle(t), people: [...[main, ...others].map((i) => ({ ...piece.person(i, t), high: i === killer && !masked(piece.person(i, t).p) ? heightOf({ role: 'killer' }) : 1.6, thing: false })), ...[thing(t)].filter((o) => !!o)] }));
   /** Everybody else, who must not stand before the lens either. */
   const extras = times.map((t) => shots[0].world.players.flatMap((_, i) => (i === main || others.includes(i) || piece.person(i, t).p.status === 'ghost' || (piece.person(i, t).p.status === 'escaped' && !piece.person(i, t).seated) ? [] : [piece.person(i, t)])));
@@ -320,7 +321,7 @@ async function film(piece: Piece, from: number, to: number, tall: boolean, aroun
         const across = (dx * fz - dz * fx) / flat;
         const rise = dy * flat - ((dx * fx + dz * fz) / flat) * fy;
         const inside = deep > 1.3 && Math.abs(across) + 0.45 < deep * side && Math.abs(rise) + p.high * 0.5 < deep * up;
-        if (!inside) { score -= weight * 1.2; return; }
+        if (!inside) { score -= weight * (tall && !p.thing ? 2 : 1.2); return; }
         if (p.thing) { score += 0.8; return; }
         // The lamp of the boat must not hang before a face.
         if (near(mast, p) < 9 && between3(eye, [p.x, p.y + p.high * 0.7, p.z], { ...mast, y: eye[1] + (p.y + p.high * 0.7 - eye[1]) * clamp(near(mast, { x: eye[0], z: eye[2] }) / Math.max(1, Math.hypot(dx, dz)), 0, 1) }, 0.42)) score -= weight * 1.5;
