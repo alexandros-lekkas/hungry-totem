@@ -152,7 +152,10 @@ export class HouseBoard {
     this.told.show();
     // Something is changed: a tick, and one step back.
     const done = this.page ? this.last === this.page : !!this.last || !this.big(lobby);
-    if (this.out.classList.toggle('done', done) !== (this.out.dataset.is === 'done')) this.out.innerHTML = icon((this.out.dataset.is = done ? 'done' : 'back'));
+    if (this.out.classList.toggle('done', done) !== (this.out.dataset.is === 'done')) {
+      this.out.innerHTML = icon((this.out.dataset.is = done ? 'done' : 'back'));
+      this.out.ariaLabel = done ? 'Done' : 'Back';
+    }
     if (at) document.getElementById(at)?.focus({ preventScroll: true });
     // All of it is new, and stands where it stood.
     this.box.scrollTop = rolled;

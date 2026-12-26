@@ -161,12 +161,12 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 /* Phones on their side. */
 @media (max-height: 560px) and (min-aspect-ratio: 11/10) {
   #house { --tall: 74px; }
-  #house .board { gap: 5px; width: min(720px, 100%); padding: 26px 56px 30px; border-image-width: 70px 50px 62px 50px; }
+  #house .board { gap: 5px; width: min(720px, 100%); padding: 20px 56px 24px; border-image-width: 70px 50px 62px 50px; }
   #house h2 { font-size: 24px; }
   .choice { font-size: 20px; padding: 4px; gap: 2px; }
   .three .choice { flex-direction: row; gap: 10px; --icon: 54px; min-height: 64px; }
   .choices .choice { --icon: 58px; min-height: 96px; }
-  .more { min-height: 44px; margin: -6px 0; font-size: 18px; }
+  .more { min-height: 50px; margin: -3px 0; font-size: 19px; }
   #house .tiles { gap: 7px; }
   .counter { min-height: 48px; gap: 12px; }
   .choice::before { top: -7px !important; }
@@ -175,7 +175,7 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   :is(.tile, .count) small { font-size: 14px; }
   #house .foot .btn.round { width: 48px; height: 48px; --icon: 24px; }
   .steps img { width: 40px; height: 40px; }
-  #house .steps .btn.round { width: 44px; height: 44px; }
+  #house .steps .btn.round { width: 50px; height: 50px; }
   #house .tell { font-size: 15.5px; }
   #house .tell { min-height: 34px; padding: 2px 10px; }
   #lobby #tonight { --h: 50px; --icon: 30px; font-size: 18px; gap: 8px; }
@@ -189,3 +189,42 @@ body:has(#house:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #bots { --icon: 26px; display: flex; gap: 5px; margin: -4px 0 -4px calc(var(--p) + 27px); color: var(--ui-paper); filter: drop-shadow(0 2px 2px #000a); }
 #bots[hidden], #lobby:has(#wait:not(:empty)) #bots { display: none; }
 @media (max-width: 370px), (max-height: 560px) { #bots { --icon: 20px; } }
+
+#whom b { line-height: 1.2; color: #ffda9d; }
+#lobby #whom { border-image: url(./ui/dark.webp) 34 44 fill / 19px 24px; filter: none; padding: 3px 17px 6px; justify-content: center; }
+#whom span { flex: 0 1 auto; }
+.choices[data-row=who] .choice span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
+  font-size: clamp(15px, 0.85em, 20px);
+}
+@media (min-aspect-ratio: 11/10) and (min-width: 960px) {
+  #house .choices[data-row=killer] { --n: 5; }
+}
+@media (max-aspect-ratio: 11/10) {
+  #whom { padding-left: calc(var(--k) * 87); gap: 4px; }
+  #whom img { width: min(44px, var(--h) * 0.48); height: auto; }
+}
+
+#house .steps .btn.round:enabled:not(:active) { color: #ffda9d; }
+#house .choices[data-row=killer] span { font-size: calc(1em * var(--fit)); }
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) {
+  #house .choices[data-row=who] .choice { --icon: 48px; }
+  #house .choices[data-row=who] span { font-size: 15px; }
+  #lobby #whom { width: max(244px, var(--w)); --tight: 1.14; }
+}
+@media (max-aspect-ratio: 11/10) {
+  #house .choices[data-row=who].long { --n: 2; }
+  #house .choices[data-row=who].long .choice { --icon: 54px; min-height: 92px; gap: 2px; padding: 5px 2px; }
+  #house .choices[data-row=who].long span { font-size: min(15px, 3.8vw); }
+}
+
+@media (min-aspect-ratio: 11/10) {
+  #house .choices[data-row=who].long .choice span { white-space: nowrap; font-size: calc(1em * min(1, var(--fit) * 0.91)); }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) {
+  #house .board:has([data-row=who]) { width: min(860px, 100%); padding-inline: 46px; }
+  #house .choices[data-row=who].long { --gap: 8px; }
+  #house .choices[data-row=who].long .choice span { font-size: calc(1em * min(1, max(0.68, var(--fit)))); }
+}
