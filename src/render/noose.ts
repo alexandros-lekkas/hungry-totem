@@ -50,6 +50,8 @@ function loop(c: Clay): void {
   ring(c, 0.4, 0.035, 0.022);
   c.beam([-0.48, -0.1, 0], [-0.44, 0.17, 0.02], 0.055, 0.05, { color: '#7a6040' });
   c.ivy(() => { const [a, r] = [c.rand(0, 6.28), Math.sqrt(c.rand()) * 0.62]; return { p: [cos(a) * r, 0.03 + c.rand(0, 0.05), sin(a) * r], n: [c.rand(-0.3, 0.3), 1, c.rand(-0.3, 0.3)] }; }, 46, 0.2);
+  // Two turns around the stake show which end is tied.
+  for (const y of [0.066, 0.105]) c.tube([[-0.4, y, -0.06], [-0.49, y, -0.04], [-0.51, y, 0.04], [-0.4, y, 0.08]], 0.023, { color: ROPE, sides: 5, steps: 6 });
 }
 
 class Bent {
