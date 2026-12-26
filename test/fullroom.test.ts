@@ -280,3 +280,51 @@ it('whoever was sent away keeps no place', () => {
   expect(guests[1].reason).toMatch(FULL);
   expect(JSON.parse(host.lobby.pack()!).held).toEqual(['key-A']);
 });
+
+it.each([false, true])('a friend waiting for the next match keeps their room place through a host reload (shut %s)', async (shut) => {
+  const net = new FakeNet();
+  const host = new Page(net, 'A', true);
+  const playing = NAMES.slice(0, 6).map((n) => new Page(net, n));
+  wait(1);
+  host.lobby.start(7);
+  wait(1);
+  const waiting = new Page(net, 'H');
+  wait(11);
+  expect([host.members, waiting.seat]).toEqual([8, undefined]);
+  host.lobby.shut = shut;
+  const pack = host.lobby.pack();
+  for (const p of [host, ...playing, waiting]) p.close();
+  const again = new Page(net, 'A', true, pack);
+  await Promise.resolve();
+  const back = playing.map((p) => new Page(net, p.name));
+  wait(1);
+  // Only the players need to be back for the match to continue.
+  expect(again.lobby.awaited).toBe('');
+  const ninth = new Page(net, 'I');
+  wait(1);
+  expect(ninth.reason).toMatch(FULL);
+  const last = new Page(net, waiting.name);
+  wait(1);
+  expect([last.reason, last.seat, again.members]).toEqual(['', undefined, 8]);
+  expect(back.every((p) => p.seat !== undefined)).toBe(true);
+});
+
+it('a host leaving a waiting room tells the others even when the last word is delayed', async () => {
+  const net = new FakeNet({ delay: 75, jitter: 100 });
+  const host = new Page(net, 'A', true);
+  const friend = new Page(net, 'B');
+  wait(2);
+  expect(host.members).toBe(2);
+  await host.leave();
+  wait(2);
+  expect(friend.reason).toMatch(/host left/);
+});
+
+it('a delayed Leave frees a place in a full room', async () => {
+  const { net, guests } = eight(new FakeNet({ delay: 75, jitter: 100 }));
+  await guests[1].leave();
+  wait(2);
+  const friend = new Page(net, 'I');
+  wait(2);
+  expect([friend.reason, friend.members]).toEqual(['', 8]);
+});

@@ -1133,17 +1133,17 @@ async function renew(room: Lobby): Promise<void> {
 }
 
 function leaveRoom(): void {
-  entering++;
+  const turn = ++entering;
   garland.enter('');
   // A match that is on can be gone back to. Without one the room closes with its host.
   const on = !!lobby && playing && !finished;
   const left = lobby;
   // A friend goes on hosting. With nobody there, the match waits for me here.
-  gone = (left ? left.handOver() : Promise.resolve(true)).then((taken) => {
+  gone = (left ? left.handOver() : Promise.resolve(true)).then(async (taken) => {
     if (!taken) left!.close('', on);
-    if (!lobby) void comeback.listen();
-    // The last word needs a moment on the line.
-    if (left) return new Promise((done) => setTimeout(done, 400));
+    // Let the last word go and the old line close before listening in the same room.
+    if (left) await new Promise((done) => setTimeout(done, 400));
+    if (turn === entering && !lobby) void comeback.listen();
   });
   // Practice says nothing about the match with friends.
   if (left && !on) remember(undefined);

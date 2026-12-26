@@ -94,7 +94,7 @@ interface Pack {
   late: string[];
   /** Those who were in it at that moment, and their names. */
   here: [key: string, name: string][];
-  /** Everybody else whose place in the room is kept: whoever hosted, and those who have just gone. */
+  /** Everybody else whose place in the room is kept: whoever hosted, those who have just gone and those waiting for the next match. */
   held?: string[];
   /** Those of the match who pressed Leave. */
   left?: string[];
@@ -821,11 +821,13 @@ export class Lobby {
     const over = !host || host.world.phase === 'over' || (this.leaving && !!this.duel);
     this.reckon();
     const game = over ? undefined : host!.save();
+    // Friends waiting for a body keep their room place too, without making the match wait for them.
+    const waiting = this.running ? [...this.guests.values()].map((g) => g.key).filter((key) => !this.places.has(key)) : [];
     const pack: Pack = {
       build: BUILD, code: this.code, total: this.total, taught: true, turns: this.turns.saved, rounds: this.rounds.saved, deck: this.deck.saved, learnt: [...this.learnt], places: [...this.places], late: [...this.late],
       here: [...this.guests.values()].filter((g) => !this.running || this.places.has(g.key)).map((g) => [g.key, g.member.name]),
       left: [...this.left, ...(this.leaving ? [this.key] : [])],
-      held: [...(this.leaving ? [] : [this.key]), ...this.expected],
+      held: [...(this.leaving ? [] : [this.key]), ...this.expected, ...waiting],
       ...(game && { match: { id: host!.match, game } }),
       term: this.term, room: roomSecret(this.code), over, ...(over && { owed: this.letDown, grudges: this.wrongs }), ...(this.duel && !this.leaving && { duel: this.score, ground: this.ground }), ...(this.shut && { barred: [...this.barred], shut: true }),
     };
@@ -864,7 +866,7 @@ export class Lobby {
       for (const key of [...pack.here.map(([key]) => key), ...(pack.held ?? [])].slice(0, MAX_PLAYERS)) this.hold(key);
       this.owes = pack.owed ?? [];
       this.begrudged = cleanWrongs(pack.grudges);
-      this.welcome = new Set([...this.places.keys(), ...pack.here.map(([key]) => key)]);
+      this.welcome = new Set([...this.places.keys(), ...this.held.keys()]);
       // Between its two rounds the duel goes on as soon as the other one is here.
       if (pack.over && this.duel) this.attend();
       // The room goes on, and the next match keeps to whose turn it is.
@@ -1002,9 +1004,13 @@ export class Lobby {
   }
 
   private leaving = false;
+  private saidBye = false;
   /** Somebody leaves on purpose. A guest only says so. When it is whoever hosts, the next one gets everything at once. This closes the lobby, unless there is nobody to take it: then false. */
   async handOver(): Promise<boolean> {
-    if (!this.hosting && this.hostPeer) this.tell(this.hostPeer, { t: 'bye' });
+    if (!this.hosting && this.hostPeer) {
+      this.tell(this.hostPeer, { t: 'bye' });
+      this.saidBye = true;
+    }
     this.leaving = true;
     const pack = this.pack();
     this.leaving = false;
@@ -1876,8 +1882,13 @@ export class Lobby {
     clearTimeout(this.wall);
     if (this.hosting) this.on.keep?.(returning ? this.pack() : undefined);
     this.stopAlone();
-    if (this.hosting && !returning) for (const peer of this.guests.keys()) this.tell(peer, { t: 'bye' });
-    this.link.close();
+    if (this.hosting && !returning && this.guests.size) {
+      for (const peer of this.guests.keys()) this.tell(peer, { t: 'bye' });
+      this.saidBye = true;
+    }
+    // As in handOver, let the last word leave the browser. Otherwise a friend waits for a reload.
+    if (this.saidBye) setTimeout(() => this.link.close(), 400);
+    else this.link.close();
     this.host?.end();
     if (reason) this.on.closed(reason);
   }
