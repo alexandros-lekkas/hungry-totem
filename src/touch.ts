@@ -90,6 +90,8 @@ export class Touch {
   private box = document.createElement('div');
   private base: HTMLElement;
   private haunt = 'ghost';
+  /** My voice goes out of the walkie-talkie right now (voice.ts). Held but muted, it does not. */
+  onAir = false;
   private act: HTMLButtonElement;
   private jump: HTMLButtonElement;
   private toss: HTMLButtonElement;
@@ -502,14 +504,14 @@ export class Touch {
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
     const toy = pocketOf(world, p);
     const use = toy && useOf(toy.kind);
-    this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: use.deed } : undefined);
+    this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind === 'walkie' && this.onAir ? 'walkie on' : toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: use.deed } : undefined);
     // Fallen or hidden with the finger on it: the button is gone, so nothing may go on, least of all a microphone.
     if (!this.deeds.get(this.pocket) && this.pressed.delete(this.pocket)) {
       this.pocket.classList.remove('down');
       this.hands.lift('KeyR');
     }
     this.word(this.pocket, this.deeds.get(this.pocket));
-    this.pocket.classList.toggle('on', p.using > 0);
+    this.pocket.classList.toggle('on', toy?.kind === 'walkie' ? this.onAir : p.using > 0);
     hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);
     const aside = up && mayAct && atWorks(p, this.aside ? 2.5 : 2.1);

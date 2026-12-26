@@ -748,6 +748,7 @@ function picture(now: number): void {
     hud.sure = aim.sure;
     controls.armed = !finished && !!world.players[me] && world.players[me].role !== 'killer' && !!gunOf(world, world.players[me]);
     hud.onAir = voice.calls;
+    if (controls.fingers) controls.fingers.onAir = hud.onAir;
     controls.pocketed = !finished && !!pocketOf(world, world.players[me] ?? { gadget: -1 });
     controls.slow = finished ? 1 : view.eye.slow;
     hud.pushes = controls.pushes;
