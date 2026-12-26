@@ -209,6 +209,9 @@ const STEPS = [[0, 0], ...[0.4, 0.75, 1.1, 1.5, 2].flatMap((r) => Array.from({ l
 /** Where each sign was drawn, so it glides when it has to make room and fades when there is none. */
 const drawn = new Map<string, { step: number; dx: number; dy: number; alpha: number; seen: number }>();
 let turnNo = 0;
+let lastIsland: HTMLCanvasElement | undefined;
+let lastSize = 0;
+let lastBig = false;
 /** How plainly each friend is drawn. */
 const strength = new Map<number, number>();
 
@@ -263,6 +266,15 @@ export function drawMap(
   const px = Math.min(devicePixelRatio, 2);
   const size = wide(el);
   if (!size) return;
+  // An offset on the atlas means something else on the compass. A distant friend
+  // visible on the atlas must not flash on the rim when we fold it away.
+  if (island !== lastIsland || size !== lastSize || big !== lastBig) {
+    drawn.clear();
+    strength.clear();
+    lastIsland = island;
+    lastSize = size;
+    lastBig = big;
+  }
   const full = Math.round(size * px);
   if (el.width !== full) el.width = el.height = full;
   const c = el.getContext('2d')!;
@@ -369,13 +381,24 @@ export function drawMap(
 
   // Me first: nothing may cover the arrow. Then by how much it matters right now.
   const mine = at(me, 10);
-  const k = big ? (size < 500 ? 0.72 : 1) : small ? 0.76 : 0.92;
+  const k = big ? (size < 500 ? 0.86 : 1.15) : small ? 0.9 : 1.05;
   const body: Box = { x: mine.x, y: mine.y, w: 11 * k, h: 12 * k };
   const signs: Sign[] = [];
   const goal = big ? Math.round(art * 0.9) : small ? 22 : 28;
   const spot = (id: string, name: string, o: Vec2, s: number, must = false) => {
     const { x, y, far } = at(o, s * 0.5 + (small ? 3 : 6));
-    if (must || !far) signs.push({ id, name, x, y, size: s, must });
+    if (far && !must) return;
+    const sign = { id, name, x, y, size: s, must };
+    // Ease a nearby landmark out along its bearing just enough to clear the arrow.
+    if (!big && (o === told || !must)) {
+      const d = Math.hypot(x - half, y - half);
+      const gap = s * 0.56 + body.w + 1;
+      if (d > 0 && d < gap) {
+        sign.x = half + (x - half) * gap / d;
+        sign.y = half + (y - half) * gap / d;
+      }
+    }
+    signs.push(sign);
   };
   const friends = me.role === 'killer' ? [] : world.players.filter((q) => q !== me && q.role !== 'killer' && q.status !== 'escaped');
   // Somebody who calls for help is where the sign is: it does not step aside.
@@ -466,10 +489,20 @@ export function drawMap(
     const fresh = !was || was.seen < turnNo - 3;
     const now = fresh ? { step: 0, dx: 0, dy: 0, alpha: 1, seen: turnNo } : was;
     // A little air all round, and the ring round a fallen friend counts as well.
-    const room = sign.name === 'fallen' ? 0.74 : sign.must ? 0.56 : 0.64;
-    const box = (step: number): Box => ({ x: sign.x + STEPS[step][0] * sign.size, y: sign.y + STEPS[step][1] * sign.size, w: sign.size * room, h: sign.size * room });
-    const free = (step: number) => { const b = box(step); return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => clash(o, b)); };
-    let step = sign.name === 'fallen' || free(0) ? 0 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
+    const room = sign.name === 'fallen' ? 0.74 : sign.must || !big ? 0.56 : 0.64;
+    // On the round map, room and offsets turn with the paper. Looking around
+    // cannot change which signs fit or send one to the other side of a road.
+    const shifted = (u: number, v: number) => ({ x: sign.x + u * cos - v * sin, y: sign.y + u * sin + v * cos });
+    const box = (step: number): Box => ({ ...shifted(STEPS[step][0] * sign.size, STEPS[step][1] * sign.size), w: sign.size * room, h: sign.size * room });
+    const free = (step: number) => {
+      const b = box(step);
+      return (inside(b) || (step === 0 && sign.must)) && !taken.some((o) => big ? clash(o, b) : (o.x - b.x) ** 2 + (o.y - b.y) ** 2 < (o.w + b.w) ** 2);
+    };
+    let step = 0;
+    if (sign.name !== 'fallen' && !free(0)) {
+      // A minor landmark can fade behind a goal. Never send it to a different road.
+      step = !big && !sign.must ? -1 : now.step && free(now.step) ? now.step : STEPS.findIndex((_, i) => free(i));
+    }
     if (step < 0 && sign.must) step = now.step;
     if (step >= 0) {
       now.step = step;
@@ -482,7 +515,7 @@ export function drawMap(
     now.seen = turnNo;
     drawn.set(sign.id, now);
     if (!now.alpha) continue;
-    const [x, y] = [sign.x + now.dx, sign.y + now.dy];
+    const { x, y } = shifted(now.dx, now.dy);
     if (sign.name === 'fallen') halo(x, y, sign.size * 0.48, RED);
     if (told && (sign.id === told.name || (told === DOCK && sign.id === 'boat'))) halo(x, y, sign.size * 0.7, RED);
     if (big && EXITS.has(sign.id)) {
@@ -511,10 +544,10 @@ export function drawMap(
   c.rotate(big ? Math.PI - me.aim : 0);
   c.scale(k, k);
   c.beginPath();
-  c.moveTo(0, -11);
-  c.lineTo(8, 8.5);
+  c.moveTo(0, -14);
+  c.lineTo(9, 9);
   c.lineTo(0, 4.5);
-  c.lineTo(-8, 8.5);
+  c.lineTo(-9, 9);
   c.closePath();
   c.lineJoin = 'round';
   // White, because red is for what hurts and gold for what to do.
@@ -532,7 +565,7 @@ export function drawMap(
     // Who robbed the boat is not for the map to tell (taken.ts).
     const part = covert.has(q.carry) ? undefined : world.items[q.carry];
     const holds = part && isPart(part);
-    const s = ghost ? (big ? 20 : small ? 15 : 18) : holds ? goal : big ? 19 : small ? 14 : 18;
+    const s = ghost ? (big ? 20 : small ? 15 : 18) : holds ? goal : big ? (size < 500 ? 15 : 19) : small ? 14 : 18;
     // The boat lies near the edge of the sheet, so on the big map only the rim itself counts as outside.
     const { x, y, far } = at(q, big ? 8 : s * 0.5 + (small ? 3 : 6));
     // Too far away it goes out at the rim, quickly.
@@ -542,7 +575,7 @@ export function drawMap(
     c.globalAlpha = alpha;
     // Close to me it is smaller, so that the tip of my arrow still shows.
     const image = signAt(ghost ? 'ghost' : holds ? part.kind : 'friend', s, px);
-    const wide = s * (0.68 + 0.32 * clamp(Math.hypot(x - mine.x, y - mine.y) / 12, 0, 1));
+    const wide = s * (0.56 + 0.44 * clamp(Math.hypot(x - mine.x, y - mine.y) / 16, 0, 1));
     if (image) c.drawImage(image, x - wide / 2, y - wide / 2, wide, wide);
     c.globalAlpha = 1;
   }

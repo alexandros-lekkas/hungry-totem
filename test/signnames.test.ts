@@ -52,3 +52,11 @@ it('no picture is asked for by a name that does not exist', () => {
     ...lost('mapSign', (n) => mapSign(n) !== mapSign('place')),
   ]).toEqual([]);
 });
+
+it('a landmark has the same silhouette on the map and in a hint', () => {
+  for (const name of ['Old Dock', 'Cargo Ship', 'Giant Totem', 'Waterfall', 'Campfire']) {
+    expect(mapSign(name)).not.toBe(mapSign('place'));
+    expect(pic(name)).toBe(mapSign(name));
+  }
+  expect(mapSign('Old Dock')).toBe(mapSign('boat'));
+});

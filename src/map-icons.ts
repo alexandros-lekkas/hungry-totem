@@ -26,14 +26,14 @@ const places: Signs = {
   Circus: paint([CREAM, 'M4 12h16l-1 10H5z'], [RUST, 'M7.5 12h3l-.2 10H7.2zM13.5 12h3l.3 10h-3.1z'], [RUST, 'M1.5 13C7 11 10.5 8.5 12 5c1.5 3.5 5 6 10.5 8z'], [LAMP, 'M11.3 5V.5L17 2.5l-4.2 1.8V5z']),
   'Old Hotel': paint([STONE, 'M5.500 4h13v18.500h-13z'], [RUST, 'M3.500 1h17v4.500h-17z'], [LAMP, 'M7.500 7.300h3.300v3.500H7.500zM13.200 7.300h3.300v3.500h-3.300zM7.500 12.600h3.300v3.500H7.500zM13.200 12.600h3.300v3.500h-3.300z'], [DEEP, 'M10 18h4v4.500h-4z']),
   'Radio Tower': `${paint([STONE, 'M9.800 8h4.400L19 22.500H5z'], [RUST, 'M12 1.500a3.700 3.700 0 1 0 .1 0z'])}${line('M9.300 13.300h5.400M7.800 17.800h8.400', 2)}${line('M5.300 .5a7 7 0 0 0 0 9.500M18.700 .5a7 7 0 0 1 0 9.500', 2.600)}`,
-  'Cargo Ship': paint([RED, 'M1.5 13h21l-3.500 8.500h-14z'], [CREAM, 'M5 7.500h7V13H5z'], [DEEP, 'M14 3h4v10h-4z'], [SEA, 'M1.500 21c2-1.800 4.500-1.800 7 0s5 1.800 7 0 4.500-1.800 7 0v2h-21z']),
+  'Cargo Ship': paint([DEEP, 'M1 13h22l-4 8H5z'], [CREAM, 'M3 6h7v7H3z'], [RUST, 'M4 2h4v4H4zM11 9h5v4h-5z'], [OCHRE, 'M17 7h5v6h-5z'], [SEA, 'M1 20q3-2 6 0t6 0 5 0 5 0v3H1z']),
   Observatory: paint([CREAM, 'M4 13h16v9H4z'], [SEA, 'M2.5 14a9.500 9.500 0 0 1 19 0z'], [OCHRE, 'M11 9.500L20.500 .8l2.800 2.800-9.400 9z'], [DEEP, 'M9.700 22v-5h4.600v5z']),
   Ruins: paint([STONE, 'M3 7.5h5.5V19H3zM10.3 12.5l4.2-2V19h-4.2zM16.3 7.5h5V19h-5z'], [CREAM, 'M1.5 3.5H10v4H1.5zM15 4.8l8-1.3v4h-8z'], [STONE, 'M1 18.5h22v3.7H1z']),
   'Palm Grove': paint([WOOD, 'M11 10h2.5c1.5 4 1.5 8 .5 12h-3c1-4 1-8 0-12z'], [LEAF, 'M12 10.5C8 9 5.5 12.5 5 17 3.5 13 5 10 7.5 9 5 8 3 8.5 1 10c1.5-4 5-5 8-3.5C8 4.5 6.5 3.5 5 3c4-1 6.5 1 7 3.5C12.5 4 15 2 19 3c-1.5.5-3 1.5-4 3.5 3-1.5 6.5-.5 8 3.5-2-1.5-4-2-6.5-1C19 10 20.5 13 19 17c-.5-4.5-3-8-7-6.5z']),
   Hospital: paint([CREAM, 'M2.5 5h19v17h-19z'], [SEA, 'M1.5 2.5h21V6h-21z'], [RUST, 'M10.2 8h3.6v3.7h3.7v3.6h-3.7V19h-3.6v-3.7H6.5v-3.6h3.7z']),
   Swamp: paint([LEAF, 'M7 9h2v11H7zM15.5 7h2v13h-2zM1.5 13c3 .8 4.5 3.5 4.5 7H3.5c0-2.8-.6-5-2-7z'], [WOOD, 'M8 1.5c1.5 0 2.3 1 2.3 2.3v6H5.7v-6c0-1.3.8-2.3 2.3-2.3zM16.5 3.5c1.5 0 2.3 1 2.3 2.3v6h-4.6v-6c0-1.3.8-2.3 2.3-2.3z'], [SEA, 'M1.5 19.5c2-1.5 4.5-1.5 6.7 0s4.8 1.5 7 0 4.8-1.5 7.3 0v3h-21z']),
   'Beach Club': paint([CREAM, 'M11 12h2.2v10.5H11z'], [OCHRE, 'M1.5 13.5C1.5 1 22.5 1 22.5 13.5c-2.5-2-4.8-2-7 0-2.3-2-4.7-2-7 0-2.2-2-4.5-2-7 0z'], [CREAM, 'M8.5 13.5c0-4.5 1-8 3.5-9.3 2.5 1.3 3.5 4.8 3.5 9.3-2.3-2-4.7-2-7 0z']),
-  'Giant Totem': paint([WOOD, 'M7 4L0 1.5v8.5l3 1.5 4 .5zM17 4l7-2.5v8.5l-3 1.5-4 .5z'], [STONE, 'M6 1.5h12V22.5H6z'], [CREAM, 'M9.2 4a2.6 2.6 0 1 0 .1 0zM14.7 4a2.6 2.6 0 1 0 .1 0z'], [DEEP, 'M9.2 5.5a1.2 1.2 0 1 0 .1 0zM14.7 5.5a1.2 1.2 0 1 0 .1 0zM7.5 15h9v5h-9z'], [RUST, 'M12 9l2.3 4h-4.6z'], [CREAM, 'M8.5 15h2v2.2h-2zM13.5 15h2v2.2h-2z']),
+  'Giant Totem': paint([STONE, 'M4 6L8 2h8l4 4 1 16H3z'], [LEAF, 'M3 7Q3 1 12 1t9 6l-4-1-2 2-4-2-3 2-2-2z'], [INK, 'M8 8a2.8 2.8 0 1 0 .1 0zM16 8a2.8 2.8 0 1 0 .1 0zM5 20q1-6 7-6t7 6q-7-3-14 0z'], [LAMP, 'M8 9.5a1.2 1.2 0 1 0 .1 0zM16 9.5a1.2 1.2 0 1 0 .1 0z']),
   Shipwreck: paint([DEEP, 'M5.5 2l2-.5L11 14l-2 .5z'], [CREAM, 'M8.5 2.5L18.5 7l-8 4z'], [WOOD, 'M1.5 10.5L7 13l15.5-3.5-3 10h-14z'], [SEA, 'M1.5 19c2-1.8 4.5-1.8 6.7 0s4.8 1.8 7 0 4.8-1.8 7.3 0v3.5h-21z']),
   Campground: paint([OCHRE, 'M12 3L1.5 21.5h21z'], [DEEP, 'M12 10L7.5 21.5h9z']),
   Temple: paint([STONE, 'M1.5 22v-5.5h3V12h3V7.5h2V3h5v4.5h2V12h3v4.5h3V22z'], [CREAM, 'M9.5 3h5v1.7h-5zM7.5 7.5h9v1.6h-9zM4.5 12h15v1.6h-15zM1.5 16.5h21v1.6h-21z'], [DEEP, 'M10 22v-7.5h4V22z']),
@@ -47,7 +47,7 @@ const coin = (tone: string, inside: string) => `<circle cx="12" cy="12" r="12" f
 /** Inside its coin with all four corners. */
 const tiles = (shackle: string) => `<g transform="translate(2.400 1.200) scale(.8)"><path d="${shackle}" stroke="${INK}" stroke-width="3.8"/><path d="M-1.300 8h26.600v15.500H-1.300z" fill="${INK}" stroke="${INK}" stroke-width="2"/><path d="M0 9.300h11.200v12.900H0zM12.800 9.300H24v12.900H12.800z" fill="${PAPER}"/><g fill="${INK}"><circle cx="5.600" cy="15.750" r="3.900"/><path d="M18.400 11.400l4.400 8.200h-8.800z"/></g></g>`;
 const goals: Signs = {
-  boat: coin(GOLD, `<path d="M1 12h22l-3.5 8.5h-15z" fill="${RED}"/><path d="M1 12h22l-3.5 8.5h-15z" stroke="${INK}" stroke-width="2.4"/><path d="M10 12V2l8.5 7.5H10" fill="${PAPER}" stroke="${INK}" stroke-width="2.4"/>`),
+  boat: coin(GOLD, `<path d="M8 13V0l12 11H8" fill="${PAPER}" stroke="${INK}" stroke-width="2.5"/><path d="M0 13h24l-5 8H5z" fill="${RED}" stroke="${INK}" stroke-width="2.6"/>`),
   'fuel can': coin(GOLD, `<path d="M5.5 9.5L2 5" stroke="${INK}" stroke-width="4.6"/><path d="M11 5V1.8h7V5" stroke="${INK}" stroke-width="2.6"/><path d="M4 10l5-5h12v17.5H4z" fill="${RED}" stroke="${INK}" stroke-width="2.6"/><path d="M12.5 8.5c2.3 3 3.5 4.8 3.5 6.7a3.5 3.5 0 0 1-7 0c0-1.9 1.2-3.7 3.5-6.7z" fill="${PAPER}"/>`),
   battery: coin(GOLD, `<path d="M5 6V2.5h4V6M15 6V2.5h4V6" fill="${RED}" stroke="${INK}" stroke-width="2.4"/><path d="M1.5 6h21v15h-21z" fill="${PAPER}" stroke="${INK}" stroke-width="2.6"/><path d="M13.5 8L8 14.5h3.5L10.5 19l5.5-6.5h-3.5z" fill="${INK}"/>`),
   propeller: coin(GOLD, `<path d="M12 12C5 9 7 0 12 0s7 9 0 12zM12 12c6.2-4.6 13 1.6 10.4 6S11.3 19.5 12 12zM12 12c.7 7.5-7.8 10.4-10.4 6S5.8 7.4 12 12z" fill="${PAPER}" stroke="${INK}" stroke-width="2.4"/><circle cx="12" cy="12" r="3" fill="${RED}" stroke="${INK}" stroke-width="2"/>`),
@@ -66,7 +66,8 @@ const goals: Signs = {
   place: `<path d="M12 22C6 15 3.5 12 3.5 8.5a8.5 8.5 0 0 1 17 0C20.5 12 18 15 12 22z" fill="${PAPER}" stroke="${INK}" stroke-width="2"/><circle cx="12" cy="8.5" r="3" fill="${INK}"/>`,
 };
 
-const signs: Signs = { ...places, ...goals };
+const signs: Signs = { ...places, ...goals, 'Old Dock': goals.boat };
+export const landmark = (name: string) => name === 'Old Dock' || Object.hasOwn(places, name);
 
 /** What lies in a place has the picture it has in your pocket (hud-icons.ts). */
 const prize = (name: string): string | undefined => (name.startsWith('prize ') && hasIcon(name.slice(6))

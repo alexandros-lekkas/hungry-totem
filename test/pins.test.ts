@@ -158,3 +158,30 @@ it('somebody close to me lies on top of my arrow, smaller, and still where they 
   expect(order.lastIndexOf('fill')).toBeGreaterThan(-1);
   expect(order.lastIndexOf('friend')).toBeGreaterThan(order.lastIndexOf('fill'));
 });
+
+it('closing the atlas does not flash a distant friend on the rim of the small map', () => {
+  const { world, me, friend, put } = two();
+  put(0, 220);
+  Object.assign(friend, { x: me.x > 0 ? me.x - 100 : me.x + 100, z: me.z });
+  const atlas = { ...sheet, clientWidth: 366 } as HTMLCanvasElement;
+  for (let i = 0; i < 6; i++) drawMap(atlas, sheet, world, me, 1, true, [], undefined, true);
+  expect(stamps.some((s) => s.name === 'friend' && s.alpha === 1)).toBe(true);
+  expect(drawnFriends(world, me)).toEqual([]);
+});
+
+it('a nearby landmark stays in its direction as I turn beside it', () => {
+  const { world, me } = two();
+  const camp = PLACES.find((p) => p.name === 'Campfire')!;
+  Object.assign(me, { x: camp.x, z: camp.z + (BOAT.z > camp.z ? 24 : -24) });
+  let seen = 0;
+  for (let i = 0; i < 60; i++) {
+    me.aim = i * Math.PI / 30;
+    drawnFriends(world, me);
+    const pin = stamps.find((s) => s.name === camp.name);
+    if (!pin) continue;
+    const a = me.aim + Math.PI;
+    expect(Math.abs((pin.x - SIZE / 2) * Math.cos(a) + (pin.y - SIZE / 2) * Math.sin(a))).toBeLessThan(0.01);
+    seen++;
+  }
+  expect(seen).toBeGreaterThan(45);
+});
