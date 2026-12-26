@@ -1,3 +1,4 @@
+import { measureHeight } from '../glass';
 /** Puts what quality.ts decides into effect: how many pixels, how smooth, and how often the moon's shadow is drawn. */
 import * as THREE from 'three';
 import type { Post } from './post';
@@ -18,7 +19,7 @@ export class Fit {
 
   /** The page has a new size, or the picture gets more or fewer pixels. */
   resize(): void {
-    const [w, h] = this.size ?? [innerWidth, innerHeight];
+    const [w, h] = this.size ?? [innerWidth, measureHeight()];
     const { shadow, samples } = quality.now;
     this.done = quality.version;
     this.sharp = this.size ? 1 : quality.ratio(w, h) * this.share;

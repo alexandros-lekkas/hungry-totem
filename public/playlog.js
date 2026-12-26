@@ -38,6 +38,41 @@
   }, 'no webgl2');
   log('device', { browser: navigator.userAgent, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, screen: [screen.width, screen.height, devicePixelRatio], window: [innerWidth, innerHeight], touch: navigator.maxTouchPoints });
   const [device] = lines;
+  // Raw window and actual drawing area, at a turn (0) and after it settles (1).
+  // Never poll during play. Coalesce the stream of changes from Safari's bars.
+  if (navigator.maxTouchPoints) {
+    let probe, timer, last = '', left = 32;
+    const measure = (after) => safe(() => {
+      if (!left || !document.body || document.hidden) return;
+      if (!probe) {
+        probe = document.createElement('i');
+        probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;top:0;left:0;width:0;height:0;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        document.body.append(probe);
+      }
+      const css = getComputedStyle(probe), v = window.visualViewport, c = document.querySelector('#view');
+      const data = {
+        after, screen: [screen.width, screen.height], inner: [innerWidth, innerHeight],
+        visual: v ? [v.width, v.height, v.offsetLeft, v.offsetTop, v.scale] : [],
+        dvh: probe.offsetHeight, safe: [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft].map(parseFloat),
+        app: +(navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches),
+        turn: window.orientation ?? screen.orientation?.angle ?? 0,
+        box: [document.documentElement.clientHeight, document.body.offsetHeight, c?.clientHeight ?? 0, c?.height ?? 0],
+      };
+      const key = JSON.stringify(data);
+      if (key !== last) { last = key; left--; log('viewport', data); }
+    });
+    const check = () => {
+      if (!left || document.hidden) return;
+      if (!timer) measure(0);
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = 0; measure(1); }, 1200);
+    };
+    for (const event of ['pageshow', 'orientationchange', 'resize']) addEventListener(event, check, true);
+    document.addEventListener('visibilitychange', check);
+    window.visualViewport?.addEventListener('resize', check);
+    if (document.body) check();
+    else document.addEventListener('DOMContentLoaded', check, { once: true });
+  }
   // Been here before? Three small numbers in this browser, which it counts itself. Nothing in them says who it is.
   const kept = safe(() => JSON.parse(localStorage.getItem('visits') ?? '{}'), {});
   const today = Math.floor(Date.now() / 864e5);

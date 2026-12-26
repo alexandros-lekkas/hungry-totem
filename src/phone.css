@@ -1,5 +1,12 @@
 /* Phones. Loaded last, so what is said here counts. What only whole.ts needs is in whole.css. */
 html { overscroll-behavior: none; }
+/* A fixed box can stay one status bar short even with 100vh on the root.
+   Give the picture and aim the entire height. Keep the buttons inside the
+   window WebKit actually accepts touches in (WebKit 313800). */
+html.glass, .glass body { height: 100vh; min-height: var(--picture-height); }
+.glass body { position: relative; overflow: clip; }
+.glass canvas#view, .glass #scene, .glass #hud { position: absolute; height: var(--picture-height); bottom: auto; }
+.glass #thumbs { bottom: var(--missing); }
 .fingers { touch-action: none; overscroll-behavior: none; }
 /* Safari zooms into any field with smaller letters. */
 .fingers #name:focus { font-size: max(16px, 20px * var(--fit, 1)); }
@@ -97,4 +104,22 @@ html { overscroll-behavior: none; }
 @media (orientation: portrait) and (max-width: 385px) {
   .fingers #hud #bargain .owes { top: calc(max(8px, env(safe-area-inset-top)) + 162px); }
   .fingers #hud:has(#bargain .owes:not([hidden])) #top { top: calc(max(10px, env(safe-area-inset-top)) + 212px); }
+}
+
+/* Leave room for the label and the pulse of the action button beyond its rim. */
+@media (orientation: landscape) {
+  .fingers #thumbs { --b: max(14px, env(safe-area-inset-bottom) + 10px); --r: max(14px, env(safe-area-inset-right) + 18px); }
+}
+/* Clip scrolling rows at the safe edges, including when part way down a board. */
+.fingers :is(#settings, #house) {
+  top: env(safe-area-inset-top);
+  bottom: env(safe-area-inset-bottom);
+  padding-block: max(0px, 14px - env(safe-area-inset-top)) max(0px, 14px - env(safe-area-inset-bottom));
+}
+@media (max-width: 1000px) and (max-aspect-ratio: 11/10) {
+  .fingers #settings { padding-top: calc(54px + max(0px, 14px - env(safe-area-inset-top))); }
+}
+.fingers .deeper { bottom: env(safe-area-inset-bottom); }
+@media (min-aspect-ratio: 11/10) {
+  .fingers #games { padding-right: max(var(--r), env(safe-area-inset-right) + 16px); }
 }

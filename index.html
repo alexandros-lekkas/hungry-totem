@@ -23,8 +23,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Hungry Totem" />
-    <!-- Not black-translucent: iOS 27 blurs the top of such a page and leaves a strip free below (WebKit bugs 332418, 313800). -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- Let the game draw under the clock. An opaque bar can survive a turn to landscape. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -33,6 +33,12 @@
     <style>
       /* Night from the first moment, and behind the page wherever a phone lets it show. */
       html, body { background: #0a141c; }
+      /* Ask WebKit for the large viewport before the first paint. Only in the installed app. */
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        @supports (-webkit-touch-callout: none) {
+          html:root, html body { height: 100vh; }
+        }
+      }
       /* The camp out of focus, 28 pixels wide, until the picture has come. */
       #scene { background: url("data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAACwAwCdASocAA0APu1yrU+pp6QiMAgBMB2JQBWADRtvy894twRbAAD++5M/nvc1AIuR12eo7knWx2Y6lQYt/1CuPiluG602Du5diXCCz25UUVjqTLiSflIo9le4d4AA") 47% 80% / cover; }
       @media (max-aspect-ratio: 11/10) { #scene { background-position: 50% 60% !important; } #scene { background-image: url("data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAABwAwCdASoMABoAPu1iqU2ppaOiMAgBMB2JZQC/OB6J2xRKNiAA/s9KYtA8407JDlVJ/4J2Y9mGaI1dYKarqUmV2v5EEWzfvnkT2TdW41IgAA=="); } }

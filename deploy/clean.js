@@ -22,6 +22,7 @@ const ADDRESS = /\b\d{1,3}(?:\.\d{1,3}){3}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0
 const quoted = (most) => (v) => text(most * 2)(v)?.replace(ADDRESS, '(address)').slice(0, most);
 const fault = { text: quoted(400), where: text(120), stack: quoted(900) };
 const KINDS = {
+  viewport: { after: number, screen: numbers(2), inner: numbers(2), visual: numbers(5), dvh: number, safe: numbers(4), app: number, turn: number, box: numbers(4) },
   device: { browser: text(300), cores: number, memory: number, screen: numbers(3), window: numbers(2), touch: number, card: text(160) },
   error: fault, 'console-error': fault, 'console-warn': fault,
   unsent: { status: number }, 'graphics-lost': {}, 'graphics-back': {}, 'mouse-lock-refused': {},

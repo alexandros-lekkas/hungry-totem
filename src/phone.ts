@@ -1,5 +1,6 @@
 /** What phones do to a page that is a game: a keyboard over the field one types in, sizes that change late, and a way back that leaves. */
 import './phone.css';
+import { measureHeight, setPictureHeight } from './glass';
 import { HOME } from './carry';
 import { cleanCode } from './net/lobby';
 import { FRAME } from './render/camera';
@@ -41,25 +42,46 @@ export function mindBack(back: Back): void {
 export function watchPhone(): void {
   const root = document.documentElement;
   const view = window.visualViewport;
-  let [w, h] = [innerWidth, innerHeight];
+  let w = 0, h = 0, high = 0;
   // On a low screen the body would fill half the height, upright half the width: the camera stands further back.
   const frame = () => {
-    const small = document.body.classList.contains('fingers') && Math.min(innerWidth, innerHeight) < 460;
-    const low = !small || innerWidth < innerHeight ? 0 : Math.min(1, (460 - innerHeight) / 100);
+    const small = document.body.classList.contains('fingers') && Math.min(innerWidth, high) < 460;
+    const low = !small || innerWidth < high ? 0 : Math.min(1, (460 - high) / 100);
     // The narrower it is, the more: all of it on a phone, nothing on a square.
-    const slim = !small ? 0 : Math.max(0, Math.min(1, (1 - innerWidth / innerHeight) / 0.35));
+    const slim = !small ? 0 : Math.max(0, Math.min(1, (1 - innerWidth / high) / 0.35));
     Object.assign(FRAME, { back: 1 + 0.25 * low + 0.14 * slim, up: 0.16 * low + 0.28 * slim, wide: 10 * slim, high: 0.08 * slim, tall: slim });
   };
-  addEventListener('resize', () => { [w, h] = [innerWidth, innerHeight]; frame(); });
-  frame();
-  // Safari may give the right size only a moment after a turn, or after coming back.
-  const again = () => {
-    if (innerWidth !== w || innerHeight !== h) dispatchEvent(new Event('resize'));
+  const size = () => {
+    const next = measureHeight();
+    if (w === innerWidth && h === innerHeight && high === next) return false;
+    [w, h, high] = [innerWidth, innerHeight, next];
+    if (HOME) {
+      setPictureHeight(high);
+      root.style.setProperty('--picture-height', high + 'px');
+      root.style.setProperty('--missing', high - h + 'px');
+      root.classList.add('glass');
+    }
+    frame();
+    return true;
   };
-  const soon = () => [60, 350, 1000].forEach((ms) => setTimeout(again, ms));
+  if (size() && HOME && high !== h) dispatchEvent(new Event('resize'));
+  addEventListener('resize', size, true);
+  // A turn or an app switch can finish after the last resize. Check before
+  // paint, then again after the system animation, even if no resize came.
+  const again = () => {
+    if (size()) dispatchEvent(new Event('resize'));
+  };
+  let checks: number[] = [];
+  const soon = () => {
+    checks.forEach(clearTimeout);
+    requestAnimationFrame(again);
+    checks = [60, 350, 1000, 2000].map((ms) => window.setTimeout(again, ms));
+  };
   addEventListener('orientationchange', soon);
+  screen.orientation?.addEventListener?.('change', soon);
   addEventListener('pageshow', soon);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(); });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(again).observe(root);
 
   /** The keyboard lies over the page and does not make it smaller. What is typed in goes above it. */
   const keyboard = () => {

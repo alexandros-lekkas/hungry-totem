@@ -1,3 +1,4 @@
+import { pictureHeight } from '../glass';
 /**
  * The last minute of a match and what comes right after it, on the island itself: nobody is moved to another place and
  * nobody is swapped for a copy. The match says who got away. From then on the people here only act it out: the ones
@@ -234,7 +235,7 @@ export class Finale {
     const g = max(0, this.gone);
     this.strain = this.boats ? smooth(away / (STRAIN * 0.7)) : 0;
     this.behind = this.boats && (this.far || this.gone > PASSES - (this.stays ? 0 : CATCHES));
-    if (this.boats) this.out = 0.14 * this.strain + (innerWidth < innerHeight ? 19 : this.stays ? 17 : 18) * ((g * g) / (g * g + 13)) + 4 * (1 - exp(-g / 25));
+    if (this.boats) this.out = 0.14 * this.strain + (innerWidth < pictureHeight() ? 19 : this.stays ? 17 : 18) * ((g * g) / (g * g + 13)) + 4 * (1 - exp(-g / 25));
     this.cast.forEach((a) => this.act(a, dt));
     if (this.boats) Object.assign(this.focus, pierPoint(BERTH + this.out * 0.7, 2.4));
     return this.world!;
@@ -244,7 +245,7 @@ export class Finale {
   private under = 0;
   private begin(world: World, me: number, camera: THREE.PerspectiveCamera): void {
     const { players } = world;
-    this.under = world.duel && innerHeight > 520 ? 0.15 : 0;
+    this.under = world.duel && pictureHeight() > 520 ? 0.15 : 0;
     this.on = true;
     this.hurried = this.asked = false;
     this.t = this.out = this.away = 0;
@@ -416,7 +417,7 @@ export class Finale {
     const spot = (right: number, near: number) => ({ x: p.x + c * right + s * near, z: p.z - s * right + c * near });
     const eye = new THREE.Vector3(p.x + s * AWAY, 0, p.z + c * AWAY);
     eye.y = max(landHeight(eye.x, eye.z) + 0.6, p.y + 1.3);
-    const tall = innerWidth < innerHeight;
+    const tall = innerWidth < pictureHeight();
     const across = ([right, near]: readonly number[]) => (right * AWAY) / (AWAY - near);
     // The traitor stands beside him, not in a log.
     const beside: Place[] = tall ? [[-1.1, 0.7, 0], [-1.25, 0, 0], [-0.95, 1.4, 0], [1.1, 0.7, 0]] : [[-1.4, 0.45, 0], [-1.7, -0.2, 0], [-1.3, 1.2, 0], [-2.2, 0.3, 0], [1.5, 0.4, 0]];
@@ -806,7 +807,7 @@ export class Finale {
     const { t } = this;
     const [at, to] = [new THREE.Vector3(), new THREE.Vector3()];
     const drift = CALM ? 0 : 1;
-    const tall = innerWidth < innerHeight;
+    const tall = innerWidth < pictureHeight();
     const { from } = this;
     // How wide what matters is, seen from there, and where the middle of it stands in the window.
     let span: number;
@@ -847,8 +848,8 @@ export class Finale {
       if (r < 1.5) camera.position.lerpVectors(from.at, at, k);
       else camera.position.set(x + sin(turn) * far, from.at.y + (at.y - from.at.y) * k, z + cos(turn) * far);
     }
-    const f = this.fit(at, to, min(innerWidth / span, innerHeight * (this.boats ? 1.2 : 0.95)));
-    const fov = (2 * Math.atan(innerHeight / 2 / f) * 180) / Math.PI;
+    const f = this.fit(at, to, min(innerWidth / span, pictureHeight() * (this.boats ? 1.2 : 0.95)));
+    const fov = (2 * Math.atan(pictureHeight() / 2 / f) * 180) / Math.PI;
     LOOK.position.copy(camera.position);
     LOOK.lookAt(to);
     // Straight from your eyes to those who leap, or to the killer.
@@ -864,7 +865,7 @@ export class Finale {
       camera.fov = START.fov + (fov - START.fov) * joins;
     }
     // The sky over them stays free for who won.
-    camera.setViewOffset(innerWidth, innerHeight, 0, ((0.5 - high) * k + from.high * (1 - k)) * innerHeight * joins, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, pictureHeight(), 0, ((0.5 - high) * k + from.high * (1 - k)) * pictureHeight() * joins, innerWidth, pictureHeight());
     camera.updateMatrixWorld();
     this.lens.copy(camera.position);
   }
@@ -884,7 +885,7 @@ export class Finale {
     LOOK.lookAt(V);
     camera.quaternion.copy(LOOK.quaternion);
     camera.fov = this.stays ? (tall ? 68 : 46) - 2 * t : tall ? 60 : 42;
-    camera.setViewOffset(innerWidth, innerHeight, 0, 0, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, pictureHeight(), 0, 0, innerWidth, pictureHeight());
     camera.updateMatrixWorld();
     Object.assign(this.eye, { x: camera.position.x, y: camera.position.y - 1.2, z: camera.position.z });
     this.lens.copy(camera.position);

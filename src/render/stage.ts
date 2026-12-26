@@ -1,3 +1,4 @@
+import { pictureHeight } from '../glass';
 /**
  * What you see behind the menu, the room, the results and the card that says who you are: small sets built from the
  * game's own models, people and light, drawn on the same canvas as the match. Nothing here knows more than the page does.
@@ -237,7 +238,7 @@ interface Room { left: number; right: number; bottom: number; under: boolean }
 /** On the lowest quality the camp stays as it is, whatever the host chooses. */
 const LIVELY = LEVEL !== 'low';
 function roomLeft(): Room {
-  const room: Room = { left: 12, right: innerWidth - 12, bottom: innerHeight, under: innerWidth / innerHeight < 0.8 };
+  const room: Room = { left: 12, right: innerWidth - 12, bottom: pictureHeight(), under: innerWidth / pictureHeight() < 0.8 };
   const panel = [...document.querySelectorAll<HTMLElement>('.panel')].find((p) => p.getClientRects().length);
   if (!panel) return room;
   const [boards, all] = [[] as DOMRect[], [] as DOMRect[]];
@@ -250,7 +251,7 @@ function roomLeft(): Room {
   const [l, r] = [min(...boards.map((b) => b.left)), max(...boards.map((b) => b.right))];
   // On an upright phone a narrow column of boards still leaves nothing useful beside it: they stand above.
   room.under ||= (l + r) / 2 > innerWidth * 0.4;
-  if (room.under) room.bottom = max(innerHeight * 0.4, min(...boards.map((b) => b.top)));
+  if (room.under) room.bottom = max(pictureHeight() * 0.4, min(...boards.map((b) => b.top)));
   else room.left = min(innerWidth * 0.66, max(...all.map((b) => b.right)) + 16);
   return room;
 }
@@ -374,7 +375,7 @@ export class Stage {
     }
     this.bits.lamps = this.lights;
     addEventListener('pointermove', (e) => {
-      this.mouse = { x: e.clientX / innerWidth, y: e.clientY / innerHeight, seen: this.clock };
+      this.mouse = { x: e.clientX / innerWidth, y: e.clientY / pictureHeight(), seen: this.clock };
     }, { passive: true });
     void this.build();
   }
@@ -602,7 +603,7 @@ export class Stage {
 
   /** Somebody's place in the opening picture. */
   private seat(a: Actor, i: number): void {
-    const { at, face, look, habit, emote = 0 } = homeOf(innerWidth, innerHeight).people[i];
+    const { at, face, look, habit, emote = 0 } = homeOf(innerWidth, pictureHeight()).people[i];
     a.pose(at, face, look && this.camp.out(...look), habit, emote, HELD + i * 0.8);
   }
   /** The opening picture as far as it has got. */
@@ -632,7 +633,7 @@ export class Stage {
     this.mouse.seen = -99;
     this.gaze = { x: 0, y: 0.35 };
     this.cut = true;
-    const { killer, from } = homeOf(innerWidth, innerHeight);
+    const { killer, from } = homeOf(innerWidth, pictureHeight());
     this.mouse = { x: 0.7, y: 0.5, seen: -99 };
     people.forEach((a, i) => this.seat(a, i));
     this.stand();
@@ -762,7 +763,7 @@ export class Stage {
     [sheet.width, sheet.height] = PHOTO;
     const { element } = view;
     const k = element.width / innerWidth;
-    const [x, y, w, h] = framed(people, innerWidth, innerHeight).map((v) => v * k);
+    const [x, y, w, h] = framed(people, innerWidth, pictureHeight()).map((v) => v * k);
     sheet.getContext('2d')!.drawImage(element, x, y, w, h, 0, 0, ...PHOTO);
     album.add(friends, sheet.toDataURL('image/jpeg', 0.8), calledOff(world));
   }
@@ -967,7 +968,7 @@ export class Stage {
     if (!this.now) return [];
     if (this.now === 'menu' || (this.now === 'lobby' && !this.covers)) {
       // Your sign hangs there before the 3D does, in a room as well: until its picture is there, the one of the home screen stands. On an upright screen it lies at your feet, or it would cover the stone.
-      const home = homeOf(innerWidth, innerHeight), low = home.wide < home.high;
+      const home = homeOf(innerWidth, pictureHeight()), low = home.wide < home.high;
       const [x, z] = home.people[0].at, you = this.covers ? this.friends[0]?.p : undefined;
       if (!you) {
         const { cut } = this;
@@ -976,14 +977,14 @@ export class Stage {
         this.cut = this.now === 'lobby' && cut;
       }
       const on = (y: number) => (you ? new THREE.Vector3(you.x, you.y + y, you.z) : this.camp.out(x, y, z)).project(this.camera);
-      const [head, feet] = [on(1.76), on(0)].map((v) => ({ x: (v.x / 2 + 0.5) * innerWidth, y: (0.5 - v.y / 2) * innerHeight }));
+      const [head, feet] = [on(1.76), on(0)].map((v) => ({ x: (v.x / 2 + 0.5) * innerWidth, y: (0.5 - v.y / 2) * pictureHeight() }));
       return [low ? { x: feet.x, y: feet.y + 68, feet: feet.y + 68, id: 0 } : { ...head, feet: feet.y, id: 0 }];
     }
     if (this.now === 'end' && this.here) return this.view.finale.people.map((p) => {
       const [head, foot] = [p.y + this.view.finale.tall(p), p.y].map((y) => this.view.spot(p.x, y, p.z));
       return { x: head.x, y: head.y, feet: foot.y, id: p.id };
     });
-    const at = (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x / 2 + 0.5) * innerWidth, (0.5 - v.y / 2) * innerHeight]; };
+    const at = (x: number, y: number, z: number) => { const v = new THREE.Vector3(x, y, z).project(this.camera); return [(v.x / 2 + 0.5) * innerWidth, (0.5 - v.y / 2) * pictureHeight()]; };
     const spot = ([x, y, z]: number[], tall: number, id: number) => { const [[sx, sy], [, feet]] = [at(x, y + tall, z), at(x, y, z)]; return { x: sx, y: sy, feet, id }; };
     const taken = (this.now === 'lobby' ? this.friends : this.who(this.now)).map((a) => spot([a.p.x, a.p.y, a.p.z], a.key in KILLERS ? 2.65 : 1.76, a.p.id));
     return this.now !== 'lobby' ? taken : [...taken, ...SEATS.slice(taken.length, seats).map(seatOf).map(([x, z]) => spot(this.camp.out(x, 0, z).toArray(), 1, -1))];
@@ -1090,7 +1091,7 @@ export class Stage {
       // You, and three others who are not dressed like you.
       const you = this.friends.slice(0, 1);
       const rest = this.cast.filter((a) => a.key !== you[0]?.key).slice(0, 3);
-      const { people } = homeOf(innerWidth, innerHeight);
+      const { people } = homeOf(innerWidth, pictureHeight());
       [...you, ...rest].forEach((a, i) => {
         const { at, face, habit } = people[i];
         a.habit = habit;
@@ -1121,13 +1122,13 @@ export class Stage {
     this.bright = min(1, this.bright + dt * 1.1);
     WIND.value = time;
     // Boards come and go and windows change shape. Twice a second is soon enough to notice.
-    if (this.cut || time > this.measured || this.size !== innerWidth * 1e4 + innerHeight) {
+    if (this.cut || time > this.measured || this.size !== innerWidth * 1e4 + pictureHeight()) {
       this.measured = time + 0.5;
-      this.size = innerWidth * 1e4 + innerHeight;
+      this.size = innerWidth * 1e4 + pictureHeight();
       this.room = roomLeft();
       tight = (this.room.right - this.room.left) / this.room.bottom < 0.95;
     }
-    const tall = innerWidth / innerHeight < 0.9;
+    const tall = innerWidth / pictureHeight() < 0.9;
     if (!sea) this.stand();
     if (this.photos) {
       // Seen from above, over many heads, only a strip of them would be left.
@@ -1304,7 +1305,7 @@ export class Stage {
   /** Puts stone and moon where the window wants them. */
   private stand(): void {
     if (!this.totem) return;
-    const tall = innerWidth / innerHeight <= 1.1, { ferns } = this;
+    const tall = innerWidth / pictureHeight() <= 1.1, { ferns } = this;
     if (ferns && ferns.tall !== tall) {
       ferns.tall = tall;
       const m = new THREE.Object3D();
@@ -1317,7 +1318,7 @@ export class Stage {
       });
       ferns.mesh.instanceMatrix.needsUpdate = true;
     }
-    const { moon, stone: { at, size, tilt, turn } } = homeOf(innerWidth, innerHeight);
+    const { moon, stone: { at, size, tilt, turn } } = homeOf(innerWidth, pictureHeight());
     const [right, up] = moon.map((a) => (a * Math.PI) / 180);
     this.camp.out(sin(right) * cos(up), sin(up), -cos(right) * cos(up), this.high).sub(this.camp.root.position).setY(sin(up));
     // Many people on an upright screen: larger, so that no name hangs in front of its eyes.
@@ -1401,10 +1402,10 @@ export class Stage {
     // As large as the free part of the window allows, but no larger than leaves the stone its place.
     const size = min((room.right - room.left) / (right - left), room.bottom * (sea ? 0.15 : 0.16));
     let far = sea ? 7.7 : 8.2;
-    let lens = innerHeight / (2 * size * far);
+    let lens = pictureHeight() / (2 * size * far);
     if (lens > 0.56) {
       // Rather further away than through a lens that bends everything.
-      far = innerHeight / (2 * size * 0.56);
+      far = pictureHeight() / (2 * size * 0.56);
       lens = 0.56;
     }
     // From, to, lens on a wide screen and on a tall one, further back on a tall one.
@@ -1422,19 +1423,19 @@ export class Stage {
     );
     const aim = place.out(to[0], to[1], to[2]);
     const goal = { fov: tall ? long : fov, aside: 0, up: tall ? 0.17 : 0 };
-    if (now === 'card') goal.aside = room.left > 20 ? ((room.left + room.right) / 2 / innerWidth - 0.5) * 0.8 : tall ? 0 : min(0.16, max(0, (innerWidth / innerHeight - 1) * 0.21));
+    if (now === 'card') goal.aside = room.left > 20 ? ((room.left + room.right) / 2 / innerWidth - 0.5) * 0.8 : tall ? 0 : min(0.16, max(0, (innerWidth / pictureHeight() - 1) * 0.21));
     else {
       // Slide the picture until they stand in the middle of the free part, just above its lower edge.
       const { probe } = this;
       place.out(from[0], from[1], from[2], probe.position);
       probe.lookAt(aim);
       probe.fov = goal.fov;
-      probe.aspect = innerWidth / innerHeight;
+      probe.aspect = innerWidth / pictureHeight();
       probe.updateProjectionMatrix();
       probe.updateMatrixWorld();
       const at = place.out((left + right) / 2, floor, depth).project(probe);
       goal.aside = (room.left + (room.right - room.left) * (room.under ? 0.5 : 0.53)) / innerWidth - (at.x / 2 + 0.5);
-      goal.up = 0.5 - at.y / 2 - (room.bottom - size * (sea ? 0.9 : 0.52)) / innerHeight;
+      goal.up = 0.5 - at.y / 2 - (room.bottom - size * (sea ? 0.9 : 0.52)) / pictureHeight();
     }
     if (this.rows) {
       place.out(ABOVE.from[0] + sin(time * 0.11) * 0.2 * drift, ABOVE.from[1], ABOVE.from[2], want);
@@ -1452,31 +1453,31 @@ export class Stage {
     camp.out(...ABOVE.from, probe.position);
     probe.lookAt(camp.out(...ABOVE.to));
     probe.fov = 60;
-    probe.aspect = innerWidth / innerHeight;
+    probe.aspect = innerWidth / pictureHeight();
     probe.updateProjectionMatrix();
     probe.updateMatrixWorld();
     const all = new THREE.Box3();
     for (const { goal: [x, z] } of people) for (const [aside, y] of [[-0.5, 0], [0.5, 0], [0, 1.8]]) all.expandByPoint(camp.out(x + aside, y, z).project(probe));
     // The fire, down to its logs.
     all.expandByPoint(camp.out(0, 0, 0.15).project(probe));
-    const [wide, high] = [((all.max.x - all.min.x) / 2) * innerWidth, ((all.max.y - all.min.y) / 2) * innerHeight];
+    const [wide, high] = [((all.max.x - all.min.x) / 2) * innerWidth, ((all.max.y - all.min.y) / 2) * pictureHeight()];
     const [low, top] = [room.bottom - 22, 76];
     const size = min((room.right - room.left) / wide, max(120, low - top) / high);
     return {
       fov: (Math.atan(Math.tan(Math.PI / 6) / size) * 360) / Math.PI,
       aside: (room.left + room.right) / 2 / innerWidth - 0.5 - ((all.min.x + all.max.x) / 4) * size,
-      up: 0.5 - (all.min.y / 2) * size - low / innerHeight,
+      up: 0.5 - (all.min.y / 2) * size - low / pictureHeight(),
     };
   }
   /** The whole picture of home.ts, cut to the window as its photograph is. It hangs still at first, then begins to sway. */
   private aimHome(dt: number, time: number): void {
-    const home = homeOf(innerWidth, innerHeight);
+    const home = homeOf(innerWidth, pictureHeight());
     const sway = CALM ? 0 : smooth(1, 7, time);
     const [x, y, z] = home.from;
     const want = this.camp.out(x + (sin(time * 0.11) * 0.34 + (this.mouse.x - 0.5) * 0.25) * sway, y + (sin(time * 0.083 + 1) * 0.08 - (this.mouse.y - 0.5) * 0.1) * sway, z + sin(time * 0.071 + 2) * 0.3 * sway);
     const k = this.cut ? 1 : ease(1.7, dt);
     this.cut = false;
-    this.move(want, this.camp.out(...home.to), cut(home, innerWidth, innerHeight), k, partOf(home, innerWidth, innerHeight));
+    this.move(want, this.camp.out(...home.to), cut(home, innerWidth, pictureHeight()), k, partOf(home, innerWidth, pictureHeight()));
   }
   private move(want: THREE.Vector3, aim: THREE.Vector3, goal: { fov: number; aside: number; up: number }, k: number, [w, h, x, y] = [1, 1, 0, 0]): void {
     const { shot, camera } = this;
@@ -1490,7 +1491,7 @@ export class Stage {
     camera.lookAt(shot.to);
     camera.fov = shot.fov + this.wide;
     // Takes its shape from these numbers, so they must be the real ones.
-    camera.setViewOffset(innerWidth, innerHeight, -shot.aside * innerWidth, shot.up * innerHeight, innerWidth, innerHeight);
+    camera.setViewOffset(innerWidth, pictureHeight(), -shot.aside * innerWidth, shot.up * pictureHeight(), innerWidth, pictureHeight());
     camera.updateMatrixWorld();
   }
   /** The nearest people shade the ground. */
@@ -1519,7 +1520,7 @@ export class Stage {
     } else {
       if (night) {
         // The fire; its light from below on the face of the stone; the moon round the edge of people, and of the stone.
-        const [x, , z] = homeOf(innerWidth, innerHeight).stone.at;
+        const [x, , z] = homeOf(innerWidth, pictureHeight()).stone.at;
         list.push({ at: place.out(0, 1.05, 0.9), power: 21 * this.air2.warm * (1 + this.flare * 1.1) }, { at: place.out(x - 1.2, 1.7, z + 4), power: 7, deep: true });
         list.push({ at: place.out(-3.2, 3.2, -3), power: 14, cold: true }, { at: place.out(x - 6.7, 6.5, z), power: 70, cold: true });
         // The fire does not reach the last row.
@@ -1637,7 +1638,7 @@ export class Stage {
     if (this.now === 'menu' && this.beat % (quality.asks ? 2 : 8) === 0) fit.clock((measured, exact) => {
       const s = exact ? measured : min(measured, max(this.gap, 0.004));
       this.pace.card(s);
-      quality.menu(s, (innerWidth * innerHeight * fit.sharp ** 2) / 1e6);
+      quality.menu(s, (innerWidth * pictureHeight() * fit.sharp ** 2) / 1e6);
     });
     renderer.toneMappingExposure = this.exposure * smooth(0, 1, this.bright) * 1.3 ** settings.light;
     renderer.info.reset();

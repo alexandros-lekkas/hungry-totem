@@ -101,6 +101,13 @@ const env = (more) => {
   const added = [];
   return { added, LOG_KEY: 'right', LOGS: { idFromName: () => 0, get: () => ({ add: async (r) => { added.push(r); return 'ok'; }, since: async () => [{ n: 1 }] }) }, ...more };
 };
+it('keeps only numbers from the phone viewport before and after a turn', async () => {
+  const e = env();
+  const lines = [0, 1].map((after) => ({ t: 1, kind: 'viewport', after, screen: [440, 956], inner: [956, 378], visual: [956, 378, 0, 0, 1], dvh: 378, safe: [0, 62, 21, 62], app: 1, turn: -90, box: [378, 440, after ? 440 : 378, 550] }));
+  expect((await site.fetch(post({ id: 'abcdef1', n: 1, lines: lines.map((l) => ({ ...l, text: 'drop' })) }), e, ctx)).status).toBe(204);
+  expect(JSON.parse(e.added[0].body).lines).toEqual(lines);
+  expect(clean([{ kind: 'viewport', app: 'yes', visual: ['secret'] }])).toEqual([{ t: 0, kind: 'viewport', visual: [0] }]);
+});
 it('opens only for a small report from its own page', async () => {
   const e = env(), ask = async (req) => (await site.fetch(req, e, ctx)).status;
   const good = { id: 'abcdef1', n: 0, lines: [line] };

@@ -1,3 +1,4 @@
+import { measureHeight, pictureHeight } from '../glass';
 /** Draws the island and everyone on it. */
 import { shining, wear } from './belt';
 import { oneName, type NameBox } from './onename';
@@ -340,7 +341,7 @@ export class View {
 
   private resize(): void {
     this.fit.resize();
-    const [w, h] = this.fit.size ?? [innerWidth, innerHeight];
+    const [w, h] = this.fit.size ?? [innerWidth, measureHeight()];
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -575,7 +576,7 @@ export class View {
     const v = new THREE.Vector3(x, y, z).applyMatrix4(this.camera.matrixWorldInverse);
     const behind = v.z > -0.1;
     v.applyMatrix4(this.camera.projectionMatrix);
-    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind };
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * pictureHeight(), behind };
   }
 
   /** Where the totem has just begun to turn in somebody's arms, once. */
@@ -748,7 +749,7 @@ export class View {
         const d = Math.hypot(p.x - this.camera.position.x, p.z - this.camera.position.z);
         tag.material.opacity = Math.min(1, (12 - dist(p, mine!)) / 3, Math.max(0, d - 2.8) * 2);
         // Whoever stands right in front of you needs no name across your aim. The same size on the screen however far or near, and on small windows as well.
-        tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / innerHeight)) * (FRAME.wide ? Math.tan((this.camera.fov * Math.PI) / 360) / 0.81 : 1));
+        tag.scale.set(1.75, 0.35, 1).multiplyScalar((d / 4.5) * Math.min(1.7, Math.max(1, 860 / pictureHeight())) * (FRAME.wide ? Math.tan((this.camera.fov * Math.PI) / 360) / 0.81 : 1));
         // A name is whole or not there: never cut by the edge of the window.
         const at = this.spot(p.x, p.y + 2.05, p.z);
         const half = Math.abs(this.spot(p.x + Math.cos(pose.yaw) * tag.scale.x * 0.5, p.y + 2.05, p.z - Math.sin(pose.yaw) * tag.scale.x * 0.5).x - at.x);
