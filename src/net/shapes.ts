@@ -4,7 +4,7 @@ import type { Nest } from '../sim/clues';
 import type { Noose } from '../sim/noose';
 import type { Keg } from '../sim/powder';
 import { STEPS, type Duel, type Run } from '../sim/duel';
-import { PART_KINDS } from '../sim/game';
+import { BLEED_TIME, PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import { TRICKS } from '../sim/twists/chaos';
 import type { BeastMode } from '../sim/twists/beast';
@@ -20,6 +20,8 @@ type Check = (v: any) => boolean;
 const num: Check = (v) => typeof v === 'number' && Math.abs(v) <= 1e5;
 const place: Check = (v) => typeof v === 'number' && Math.abs(v) <= 2000;
 const flag: Check = (v) => typeof v === 'boolean';
+/** How long somebody who fell can have left. */
+export const isLeft: Check = (v) => typeof v === 'number' && v >= 0 && v <= BLEED_TIME;
 const maybe = (is: Check): Check => (v) => v === undefined || is(v);
 const list = (is: Check, least = 0, most = 16): Check => (v) => Array.isArray(v) && v.length >= least && v.length <= most && v.every(is);
 const below = (most: number): Check => (v) => Number.isInteger(v) && v >= 0 && v < most;

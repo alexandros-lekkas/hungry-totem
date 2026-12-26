@@ -16,9 +16,10 @@ import type { Tape } from '../reel/tape';
 import { skip } from '../sim/show';
 import { saveGame, type Saved } from '../sim/save';
 import {
-  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, isWhole, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, visibleMark, writeKeys, writeSnap,
+  MOST_INPUTS, cleanInfo, hideSecrets, isLoose, isWhole, mayHear, packCommon, packFrame, packInfo, packInput, readKeys, readSnap, unpackFrame, unpackInput, visibleLeft, visibleMark, writeKeys, writeSnap,
   type Frame, type Info, type Numbered, type PackedInput, type Shared,
 } from './wire';
+import { isLeft } from './shapes';
 
 export interface Session {
   me: number;
@@ -546,6 +547,7 @@ export class HostSession implements Session {
       if (i !== this.me && real.phase !== 'over') out.mark = visibleMark(p.mark);
       // Nor whom the totem is talking to.
       if (i !== this.me) out.deal = out.dealTime = out.grace = 0;
+      if (i !== this.me) out.bleed = visibleLeft(p, players[this.me]);
       if (!b || far(b, p)) return;
       Object.assign(out, { x: mix(b.x, p.x, alpha), y: mix(b.y, p.y, alpha), z: mix(b.z, p.z, alpha), yaw: turnTo(this.turns[i], p.yaw, alpha) });
     });
@@ -626,6 +628,12 @@ interface Moment { n: number; time: number; world: Shared }
 
 /** Follows a match that a friend's browser is running. */
 export class GuestSession implements Session {
+  /** What a host says somebody has left counts for nothing when nobody can have that. */
+  private static read(...what: Parameters<typeof unpackFrame>): Shared {
+    const world = unpackFrame(...what);
+    for (const p of world.players) if (!isLeft(p.bleed)) p.bleed = 0;
+    return world;
+  }
   tape?: Tape;
   readonly world: World;
   /** For measuring the connection: how far off my own guesses were, in metres, and bytes received. */
@@ -664,7 +672,7 @@ export class GuestSession implements Session {
     const snap = readSnap(first, match, new Map());
     const info = cleanInfo(told);
     if (!snap || snap.base || !info || !isWhole(snap.frame, info)) return undefined;
-    const world = unpackFrame(snap.frame, info);
+    const world = GuestSession.read(snap.frame, info);
     return world.players[me] && { world, info };
   }
   static begin(first: Uint8Array, match: number, told: Info, me: number, send: (message: Uint8Array) => void, now = () => performance.now(), count = { seq: 0 }): GuestSession | undefined {
@@ -757,7 +765,7 @@ export class GuestSession implements Session {
     }
     // An older one that was overtaken has nothing to add.
     if (snap.n <= this.got) return;
-    const world = unpackFrame(snap.frame, this.info, this.latest);
+    const world = GuestSession.read(snap.frame, this.info, this.latest);
     this.latest = { frame: snap.frame, info: this.info, world };
     if (!world.players[this.me]) return;
     this.got = snap.n;

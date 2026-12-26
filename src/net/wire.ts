@@ -105,6 +105,9 @@ export function visibleRole(p: Player, viewer: Player | undefined, over: boolean
 /** Both deeds done leave a brighter mark than any loyal person can get: it would be proof. Others see it as the one below. */
 export const visibleMark = (mark: number) => (mark === 3 ? 2 : mark);
 
+/** How long a fallen friend has left, in whole seconds: one decides by it whether to run. The killer is not told. */
+export const visibleLeft = (p: Player, viewer: Player | undefined) => (viewer && viewer.role !== 'killer' && p.status === 'down' ? Math.ceil(p.bleed) : 0);
+
 /** Blanks what nobody may see and blurs what is only shown roughly, for the host's own screen. */
 export function hideSecrets(world: World): void {
   const row = world as Row;
@@ -129,6 +132,8 @@ const texts = (table: Record<string, Field>) => Object.keys(table).filter((key) 
 const COLUMNS = { world: columns(WORLD), players: columns(PLAYER), items: columns(ITEM), props: columns(PROP) };
 const TEXTS = { world: texts(WORLD), players: texts(PLAYER), items: texts(ITEM), props: texts(PROP) };
 const widthOf = (list: Column[]) => list.reduce((n, c) => n + (c.as === TURN ? 4 : 1), 0);
+/** Where in a player's numbers the time left is. */
+const LEFT = widthOf(COLUMNS.players.slice(0, COLUMNS.players.findIndex((c) => c.key === 'bleed')));
 const WIDTH = { players: widthOf(COLUMNS.players), items: widthOf(COLUMNS.items), props: widthOf(COLUMNS.props) };
 
 const step = (below: number[], v: number) => (below.findIndex((b) => v < b) + below.length + 1) % (below.length + 1);
@@ -184,6 +189,7 @@ export function packFrame(world: World, viewerId: number, common = packCommon(wo
   const own: number[] = [];
   packPlayer(own, viewer, viewer.role, true);
   const players = common[1].slice();
+  world.players.forEach((p, i) => (players[i * WIDTH.players + LEFT] = whole(visibleLeft(p, viewer) * 10)));
   for (let i = 0, at = viewerId * WIDTH.players; i < own.length; i++) players[at + i] = own[i];
   return [common[0], players, common[2], common[3]];
 }
