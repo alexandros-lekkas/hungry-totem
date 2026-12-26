@@ -399,7 +399,7 @@ export class KillerBrain implements Brain {
       return this.quit();
     }
     // Up on a ledge. Glare at them for a bit, then wander off: they have to come down some time.
-    this.below = d < 7 && q.y - p.y > 1.3 && p.cooldown <= 0 && this.body.stuck ? this.below + 0.1 : Math.max(0, this.below - 0.04);
+    this.below = d < 7 && q.y - p.y > 1.3 && p.cooldown <= 0 && (this.body.stuck || this.body.low) ? this.below + 0.1 : Math.max(0, this.below - 0.04);
     // As high as his arms reach he comes after them.
     if (this.below > 1.5 && d < 3.5 && q.y - p.y < 3 && Math.floor(this.below * 10) % 16 === 0) this.body.scale(q);
     if (this.body.stuck && q.y - p.y > 1.3 && d < 14 && (this.below > 1.4 || (this.body.lost && d > 4))) return this.besiege(q, k);
@@ -418,7 +418,7 @@ export class KillerBrain implements Brain {
     if (this.trick(q, k, d, gone)) return;
     const lead = this.now < this.flipUntil ? 1.7 : clamp((d - 1.5) / 7, 0, 0.85) * (1 - bots.ease * 0.5);
     const to = { x: k.x + k.vx * (lead + gone), z: k.z + k.vz * (lead + gone), y: k.y };
-    const cut = lead > 0.1 && Math.abs(k.y - p.y) < 1.5 && open(to) && clearLine(q, to);
+    const cut = lead > 0.1 && (this.body.low || Math.abs(k.y - p.y) < 1.5) && open(to) && clearLine(q, to);
     o.to = cut ? to : { x: k.x, z: k.z, y: k.y };
     o.stop = 0.7;
     o.panic = true;
@@ -582,7 +582,7 @@ export class KillerBrain implements Brain {
     const close = near.length > 0 && near[0].d < 6;
     const tried = watched ? [{ at: HIDING_SPOTS[k.into], spot: k.into }]
       : near.filter((s, i) => s.spot !== k.into && bots.chance(i || !close ? 0.25 - bots.ease * 0.15 : 0.6 - bots.ease * 0.45)).slice(0, 2);
-    this.checks = watched ? tried : [{ at: open(ahead) && !storey(k) && !raised(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }, ...tried];
+    this.checks = watched ? tried : [{ at: open(ahead) && !storey(k) && (this.body.low || !raised(k)) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }, ...tried];
     const off = !watched && (saw || (close && bots.chance(0.6 - bots.ease * 0.4))) ? bots.spot(ahead, 14, 10) : undefined;
     if (off) {
       // They must be in there somewhere. He walks away, and turns round.

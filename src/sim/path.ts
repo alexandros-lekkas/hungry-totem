@@ -426,8 +426,8 @@ class Close implements Search {
   /** From upstairs to somewhere below: down first, whichever way. The squares know the rest. */
   private off: boolean;
 
-  constructor(a: High, private b: High, private radius: number, private tall: number) {
-    this.off = (!!storey(a) || raised(a)) && !upstairs(b);
+  constructor(a: High, private b: High, private radius: number, private tall: number, low = false) {
+    this.off = (!!storey(a) || (!low && raised(a))) && !upstairs(b);
     this.climbs = SPOTS.find((s) => s.climbs && dist(s, b) < 16 && Math.abs(s.climbs[0].top.y - b.y) < 1)?.climbs ?? [];
     this.add(a, 0, -1);
   }
@@ -623,6 +623,8 @@ export interface Ask extends Wish {
   /** Edges below which it stood in vain. */
   not?: Vec2[];
   grip?: Grip;
+  /** Off a crate or a rock as if it were the ground. */
+  low?: boolean;
   a: High;
   b: High;
   close: boolean;
@@ -653,7 +655,7 @@ export class Planner {
         if (!pick) return;
         const [id, ask] = pick;
         this.queue.delete(id);
-        this.now = { id, ask, search: ask.up ? new Rise(ask.a, ask.b, ask.radius, ask.tall, ask.up, ask.not, ask.grip) : ask.close ? new Close(ask.a, ask.b, ask.radius, ask.tall) : new Wide(ask.a, ask.b, ask) };
+        this.now = { id, ask, search: ask.up ? new Rise(ask.a, ask.b, ask.radius, ask.tall, ask.up, ask.not, ask.grip) : ask.close ? new Close(ask.a, ask.b, ask.radius, ask.tall, ask.low) : new Wide(ask.a, ask.b, ask) };
       }
       if (!this.now.search.run(steps)) return;
       const { ask, search } = this.now;

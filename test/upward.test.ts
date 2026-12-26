@@ -15,14 +15,14 @@ const box = (x: number, z: number, hx: number, hz: number, up: number): Solid =>
 };
 
 /** Somebody stands on the first of these boxes, and he has just seen them. */
-function siege(boxes: [number, number, number, number, number][], seconds: number) {
+function siege(boxes: [number, number, number, number, number][], seconds: number, look: 'hermit' | 'junkman' = 'hermit') {
   const game = started(3, 3);
   const m = meadow();
   const mine = boxes.map(([x, z, hx, hz, up]) => box(m.x + x, m.z + z, hx, hz, up));
   SOLIDS.push(...mine);
   indexSolids();
   const [killer, me, other] = game.world.players;
-  game.world.killerLook = 'hermit';
+  game.world.killerLook = look;
   moveTo(other, 0, 0);
   other.status = 'ghost';
   moveTo(killer, m.x - 6, m.z - 5);
@@ -51,6 +51,8 @@ function siege(boxes: [number, number, number, number, number][], seconds: numbe
 }
 
 it('pulls himself up onto a container', () => expect(siege([[0, 0, 1.5, 3, 2.7]], 9).hit).toBe(true));
+
+it('lays no siege as the Junkman', () => expect(siege([[0, 0, 1.5, 1.5, 5]], 14, 'junkman').moods).not.toContain('siege'));
 
 it('takes the lower box first where the edge is too high for him', () => expect(siege([[0, 0, 2, 2, 4.4], [3, 0, 1, 1, 2]], 14).hit).toBe(true));
 

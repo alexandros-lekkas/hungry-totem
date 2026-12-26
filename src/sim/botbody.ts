@@ -168,6 +168,11 @@ export class Body {
     input.sprint = false;
   }
 
+  /** With the Junkman about nobody climbs after anybody, and every way is looked for as it was before that. */
+  get low(): boolean {
+    return this.game.world.killerLook === 'junkman';
+  }
+
   private ghost?: { p: Player; from: Vec2; t: number; held?: number };
   /** The same on a body that is not there, moved by the very rules of the game: does that edge hold? */
   private grip = (foot: Vec2 & { y: number }, to: Vec2 & { y: number }, ticks: number): boolean | undefined => {
@@ -195,12 +200,12 @@ export class Body {
     const { p, now } = this;
     const { from, to } = this.wall!;
     // Pulling himself up takes as long as it takes.
-    if (climbing(p)) this.wall!.until = Math.max(this.wall!.until, now + 0.35);
+    if (climbing(p) && !this.low) this.wall!.until = Math.max(this.wall!.until, now + 0.35);
     const { until } = this.wall!;
-    const up = p.grounded && p.y > to.y - (to.y - p.y > 1 ? 0.9 : 0.25);
+    const up = p.grounded && p.y > to.y - (this.low || to.y - p.y > 1 ? 0.9 : 0.25);
     if (!free || up || (now > until && !climbing(p))) {
       this.wall = undefined;
-      if (!up && free) {
+      if (!up && free && !this.low) {
         this.path = [];
         this.missed.push({ ...from, until: now + 20 });
       }
@@ -208,7 +213,8 @@ export class Body {
     }
     this.way = angleTo(p, to);
     this.pull(input);
-    input.jump = p.grounded ? !this.pressed && (p.speed < 1.2 || now > until - 1.35) && now > until - 1.5 : p.vy > 0;
+    const ready = this.low ? p.speed < 1.2 && now > until - 1.45 : (p.speed < 1.2 || now > until - 1.35) && now > until - 1.5;
+    input.jump = p.grounded ? !this.pressed && ready : p.vy > 0;
     this.pressed = input.jump;
     return true;
   }
@@ -216,7 +222,7 @@ export class Body {
   /** The point to walk at right now, or nothing when there. */
   private steer(): Vec2 | undefined {
     const { p, orders: o, now } = this;
-    if (this.wall) return this.wall.to;
+    if (this.wall && !this.low) return this.wall.to;
     if (!o.to) return undefined;
     if (this.leap) return this.vault();
     if (this.arrived()) return undefined;
@@ -260,10 +266,10 @@ export class Body {
     }
     if (p.pose === Pose.swim && d < 20 && clearWalk(p, to)) return to;
     const on = this.path[this.at];
-    const astray = !!on && (dist(p, on) > 4 || (p.grounded && on.y !== undefined && on.y - p.y > 1));
+    const astray = !!on && (dist(p, on) > 4 || (!this.low && p.grounded && on.y !== undefined && on.y - p.y > 1));
     const stale = !this.path.length || this.rough || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1) || (d > 25 && o.round !== undefined && o.round !== this.pathRound);
-    if (stale && (p.grounded || p.pose === Pose.swim || !raised(p)) && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
-    if (!this.path.length) return (!above || (d > 6 && this.planner.busy(p.id))) && clearWalk(p, to) ? to : this.meanwhile(to, d) ?? this.getOff();
+    if (stale && (this.low || p.grounded || p.pose === Pose.swim || !raised(p)) && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
+    if (!this.path.length) return (!above || (!this.low && d > 6 && this.planner.busy(p.id))) && clearWalk(p, to) ? to : this.meanwhile(to, d) ?? this.getOff();
     // How far along are we?
     let best = Infinity;
     for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
@@ -315,7 +321,7 @@ export class Body {
   /** The killer does not stand about until his way is found: on he goes, more or less towards it, where the ground is clear. */
   private meanwhile(to: Goal, d: number): Vec2 | undefined {
     const { p, now } = this;
-    if (p.role !== 'killer' || d < 1 || !this.planner.busy(p.id)) return undefined;
+    if (this.low || p.role !== 'killer' || d < 1 || !this.planner.busy(p.id)) return undefined;
     if (atSea(p)) return shoreOf(p);
     // In the air he waits for the ground, unless he bounces up and down on one spot.
     const bobs = !p.grounded && p.speed < 0.3 && !climbing(p);
@@ -367,11 +373,11 @@ export class Body {
   }
 
   /** From far off first to the house, over the squares, and only there up its stairs. */
-  private ask(to: Goal, close = (upstairs(this.p) && raised(this.p)) || (to.y !== undefined && raised(to as Vec2 & { y: number }) && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
+  private ask(to: Goal, close = (upstairs(this.p) && (this.low || raised(this.p))) || (to.y !== undefined && (this.low || raised(to as Vec2 & { y: number })) && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
     const { p, orders: o, now } = this;
     const { plain } = this;
     this.plain = false;
-    let high = !plain && p.role === 'killer' && p.carry < 0 && to.y !== undefined && raised(to as Vec2 & { y: number });
+    let high = !this.low && !plain && p.role === 'killer' && p.carry < 0 && to.y !== undefined && raised(to as Vec2 & { y: number });
     // Off towards it at once, and the way up on the walk.
     this.rough = high && !this.path.length && !raised(p) && dist(p, to) > 7;
     if (this.rough) high = close = false;
@@ -380,7 +386,7 @@ export class Body {
     this.planner.ask(p.id, {
       a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? (storey(p) ? landHeight(to.x, to.z) : p.y), z: to.z }, close, urgent: o.panic,
       radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun, round: o.round,
-      windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap, up: high ? armsOf(p) : undefined, not: high ? (this.missed = this.missed.filter((m) => m.until > now)) : undefined, grip: this.grip,
+      windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap, up: high ? armsOf(p) : undefined, not: high ? (this.missed = this.missed.filter((m) => m.until > now)) : undefined, grip: this.grip, low: this.low,
       done: (found) => this.join(found, high, (path) => {
         this.path = this.cut(path);
         this.at = 0;
