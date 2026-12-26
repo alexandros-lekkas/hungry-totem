@@ -1,7 +1,7 @@
 /** The clown, sculpted in Blender (tools/blender/killers/clown.py). His suit is rolled out flat on the front sheet, sleeves and mask on the back one. */
 import { rand, type Brush as C, type Outfit } from './dress';
 
-const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1484, 0.636, 0], knee: [0.159, 0.3922, 0.0106], ankle: [0.1558, 0.1378, -0.0106], shoulder: [0.2491, 1.2879, 0], elbow: [0.371, 1.0441, -0.0106], hand: [0.424, 0.7314, 0.0318], waist: 0.7844, neck: 1.4522 }, eyes: { x: 0.0582, y: 1.5849, z: 0.1389, w: 0.0175, h: 0.0133, glow: true } };
+const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1484, 0.636, 0], knee: [0.159, 0.3922, 0.0106], ankle: [0.1558, 0.1378, -0.0106], shoulder: [0.2491, 1.2879, 0], elbow: [0.371, 1.0441, -0.0106], hand: [0.424, 0.7314, 0.0318], waist: 0.7844, neck: 1.4522 }, eyes: { x: 0.0582, y: 1.5849, z: 0.1389, w: 0.0182, h: 0.0145, glow: true } };
 /** Soft stains, large to small. */
 function stains(c: C, x0: number, y0: number, x1: number, y1: number, n: number, color: string, size: number, alpha: number, seed: number): void {
   for (let i = 0; i < n; i++) {
@@ -23,7 +23,7 @@ function stripes(c: C, x0: number, x1: number, y0: number, y1: number, n: number
   }
 }
 function paint(c: C, back: boolean): void {
-  const [red, gold, seam] = ['#713733', '#8e7848', '#474e4f'];
+  const [red, gold, seam] = ['#743632', '#9c804e', '#473e3b'];
   c.fillStyle = '#ffffff'; c.fillRect(-0.9, 0, 1.8, 1.8);
   if (!back) {
     // 26 stripes round the body, a gold one down the middle.

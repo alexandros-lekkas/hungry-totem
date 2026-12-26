@@ -168,7 +168,7 @@ export const junkman = (): Outfit => {
   return {
     frame: f, parts, rough: 0.7, loose: 0.055,
     // One eye, so both ovals lie in the same place.
-    eyes: { x: 0, y: 1.2, z: 0.57, w: 0.077, h: 0.057, glow: true },
+    eyes: { x: 0, y: 1.2, z: 0.57, w: 0.0805, h: 0.059, glow: true },
     most: 40500, hook: top, strap: [0.34, 1.19, -0.02],
     bolted: [
       { thing: 'fuel', at: [0.4, 1.39, -0.05], turn: [0.12, 0.35, -0.42], middle: [0.03, 0.41, 0], bone: PACK, stuff: 'metal', half: [0.17, 0.22, 0.09], seed: 2 },

@@ -1,7 +1,7 @@
 /** The hermit, sculpted in Blender (tools/blender/killers/hermit.py). His shirt is rolled out flat on the front sheet, the sleeves on the back one. */
 import { rand, type Brush as C, type Outfit } from './dress';
 
-const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1836, 0.54, 0], knee: [0.202, 0.2916, 0.0108], ankle: [0.202, 0.0918, 0], shoulder: [0.3132, 1.2204, 0], elbow: [0.459, 0.9612, 0], hand: [0.5238, 0.6318, 0.054], waist: 0.702, neck: 1.3716 }, eyes: { x: 0.0557, y: 1.5543, z: 0.1609, w: 0.0221, h: 0.0315, glow: true } };
+const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1836, 0.54, 0], knee: [0.202, 0.2916, 0.0108], ankle: [0.202, 0.0918, 0], shoulder: [0.3132, 1.2204, 0], elbow: [0.459, 0.9612, 0], hand: [0.5238, 0.6318, 0.054], waist: 0.702, neck: 1.3716 }, eyes: { x: 0.0557, y: 1.569, z: 0.1609, w: 0.023, h: 0.0315, glow: true } };
 /** Soft stains, large to small. */
 function stains(c: C, x0: number, y0: number, x1: number, y1: number, n: number, color: string, size: number, alpha: number, seed: number): void {
   for (let i = 0; i < n; i++) {

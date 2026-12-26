@@ -1,7 +1,7 @@
 /** The fisherman, sculpted in Blender (tools/blender/killers/fisherman.py). His clothes are rolled out flat on the front sheet, the sleeves, caps and hood on the back one. */
 import { rand, type Brush as C, type Outfit } from './dress';
 
-const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1768, 0.52, 0], knee: [0.1976, 0.3016, 0.0104], ankle: [0.2059, 0.104, 0], shoulder: [0.312, 1.248, 0], elbow: [0.4576, 0.9672, 0], hand: [0.5512, 0.6708, 0.052], waist: 0.7488, neck: 1.3624 }, eyes: { x: 0.0537, y: 1.5073, z: 0.1945, w: 0.0213, h: 0.0317, glow: true } };
+const MADE: Pick<Outfit, 'frame' | 'eyes'> = { frame: { hip: [0.1768, 0.52, 0], knee: [0.1976, 0.3016, 0.0104], ankle: [0.2059, 0.104, 0], shoulder: [0.312, 1.248, 0], elbow: [0.4576, 0.9672, 0], hand: [0.5512, 0.6708, 0.052], waist: 0.7488, neck: 1.3624 }, eyes: { x: 0.0537, y: 1.5073, z: 0.1945, w: 0.0223, h: 0.0328, glow: true } };
 /** Soft stains, large to small. */
 function stains(c: C, x0: number, y0: number, x1: number, y1: number, n: number, color: string, size: number, alpha: number, seed: number): void {
   for (let i = 0; i < n; i++) {
@@ -33,6 +33,12 @@ function paint(c: C, back: boolean): void {
     stains(c, -0.9, 0.05, 0.9, 1.36, 130, brown, 0.12, 0.3, 3); stains(c, -0.9, 0.1, 0.9, 0.62, 60, dark, 0.1, 0.18, 200); stains(c, -0.9, 0.2, 0.9, 1.36, 70, pale, 0.09, 0.28, 400);
     // The skirt hangs in long folds and is darkest at its hem.
     for (let i = 0; i < 12; i++) { const x = -0.86 + i * 0.15 + rand(i) * 0.06, b = (rand(i + 30) - 0.5) * 0.1; fold(c, [[x, 0.8], [x + b * 0.4, 0.62], [x + b, 0.42], [x + b * 1.3, 0.2 + rand(i + 7) * 0.15]], 0.03 + rand(i + 60) * 0.03, 0.6); }
+    // A broad tide mark across the tails, soft enough to follow the torn hem.
+    const hem = c.createLinearGradient(0, 0.23, 0, 0.58);
+    hem.addColorStop(0, 'rgba(39,31,34,.34)');
+    hem.addColorStop(1, 'rgba(39,31,34,0)');
+    c.fillStyle = hem;
+    c.fillRect(-0.9, 0.14, 1.8, 0.44);
     // Coat and shirt: drawn in at the belt, pulled from the armpits.
     for (let i = 0; i < 13; i++) { const x = -0.86 + i * 0.14 + rand(i + 11) * 0.05; fold(c, [[x, 0.84], [x + 0.012, 0.9], [x + (rand(i + 5) - 0.5) * 0.07, 0.96 + rand(i) * 0.08]], 0.016 + 0.016 * rand(i + 2), 0.7); }
     for (const s of [-1, 1]) for (let i = 0; i < 5; i++) fold(c, [[s * 0.43, 1.16 - i * 0.05], [s * 0.34, 1.13 - i * 0.055], [s * (0.24 - 0.02 * i), 1.15 - i * 0.07]], 0.014, 0.8);
