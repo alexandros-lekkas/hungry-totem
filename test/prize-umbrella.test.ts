@@ -118,26 +118,31 @@ describe('the umbrella', () => {
   });
 
   it.runIf(LONG)('is put to use by computers, and their match still ends', () => {
-    const { game } = set();
-    const { world } = game;
-    for (const q of world.players) {
-      q.bot = true;
-      if (q.role === 'killer' || q.gadget >= 0) continue;
-      const item = world.items.find((i) => i.kind === 'coconut' && !i.fake && i.holder === -1)!;
-      Object.assign(item, { kind: 'umbrella', loaded: false });
-      game.putAway(item);
-      q.gadget = item.id;
-    }
-    const bots = new Bots(game, 1);
+    // They open it only face to face with him, and in many a match nobody ever stands like that: so several, until one has.
     let opened = 0;
-    while (world.phase !== 'over' && world.time < 1800) {
-      for (const q of world.players) game.drive(q, bots.think(q));
-      game.step();
-      for (const e of game.events.splice(0)) {
-        if (e.type === 'ping') bots.hear(e);
-        if (e.type === 'sound' && e.name === 'umbrellaopens') opened++;
+    for (let seed = 1; seed <= 16 && !opened; seed++) {
+      const game = started(3, seed);
+      const { world } = game;
+      for (const q of world.players) {
+        q.bot = true;
+        if (q.role === 'killer' || q.gadget >= 0) continue;
+        const item = world.items.find((i) => i.kind === 'coconut' && !i.fake && i.holder === -1)!;
+        Object.assign(item, { kind: 'umbrella', loaded: false });
+        game.putAway(item);
+        q.gadget = item.id;
       }
+      const bots = new Bots(game, seed);
+      while (world.phase !== 'over' && world.time < 1800) {
+        for (const q of world.players) game.drive(q, bots.think(q));
+        game.step();
+        for (const e of game.events.splice(0)) {
+          if (e.type === 'ping') bots.hear(e);
+          if (e.type === 'sound' && e.name === 'umbrellaopens') opened++;
+        }
+      }
+      expect(world.phase, `match ${seed}`).toBe('over');
+      game.physics.free();
     }
-    expect([world.phase, opened > 0]).toEqual(['over', true]);
+    expect(opened).toBeGreaterThan(0);
   });
 });
