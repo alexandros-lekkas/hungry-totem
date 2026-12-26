@@ -30,6 +30,7 @@ import { Creatures } from './creatures';
 import { garland, gives } from '../garland';
 import { Guises } from './guise';
 import { HIMSELF, SUNK, posing } from '../sim/gimmick';
+import { Call, Nook } from '../sim/nook';
 import { Deal } from '../sim/weight';
 import { thriftyScene } from './still';
 import { speaking } from './motion';
@@ -56,7 +57,6 @@ import { warm, drained, rest, share } from './warm';
 import { within } from './warm';
 import { Dust } from './dust';
 import { Flight } from './flight';
-import { NookGlint } from './nook';
 import { nightScene, type Night } from './twists';
 import { SkyTable } from './skytable';
 import { FogHorn } from './foghorn';
@@ -235,9 +235,10 @@ export class View {
   /** Walls between you and the camera are not drawn. */
   private cutter: Cutter;
   private clues = new Clues();
-  private nook = new NookGlint();
+  private nook = new Nook();
+  private call = new Call();
   /** The Junkman's button calls him (sim/nook.ts). */
-  get calls(): boolean { return this.nook.calls; }
+  calls = false;
   /** Somebody's first match here: marks on the ground lead to the parts. */
   trails = false;
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
@@ -841,8 +842,8 @@ export class View {
 
     this.effects.update(finale.on && real.bloodMoon ? { ...real, bloodMoon: false } : real, me, dt, time, this.talk);
     this.clues.update(world, time, this.trails);
-    if (!this.nook.root.parent) this.above.add(this.nook.root);
-    this.nook.update(real, me, dt, time);
+    const own = real.players[me];
+    this.calls = own?.role === 'killer' && this.call.update(real, own, this.nook.update(real, own));
     // The killer finds people, not parts.
     this.clues.root.visible = !this.still?.film && (!hunting || posing(real.players[me]));
     // No gull in front of the last picture, and no moths round the faces.

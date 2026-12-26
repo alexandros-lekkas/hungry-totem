@@ -1,6 +1,6 @@
 /**
- * Where the Junkman might lie down: one place at a time, by a road or beside a landmark, where some of the crew are likely to come past. Only his own screen
- * shows it (render/nook.ts), and computer killers go by it as well. It stays where it is while he walks there, and it is only roughly on their way,
+ * Where the Junkman might lie down: one place at a time, by a road or beside a landmark, where some of the crew are likely to come past. No screen
+ * shows it: a person's button calls him (`Call`), and computer killers go by it. It stays where it is while he walks there, and it is only roughly on their way,
  * so that it never tells where somebody is.
  */
 import { ON_GROUND, isPart, type Player, type World } from './game';
