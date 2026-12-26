@@ -460,9 +460,152 @@ function supperGrove(c: Clay, spot: Spot): void {
   }));
 }
 
+/** A strip painted on a wall or the face of a sign. */
+function stripe(c: Clay, x: number, y: number, z: number, w: number, h: number, color: string, light = 1): void {
+  c.sheet((u, v) => [x + w * (u - 0.5), y + h * (v - 0.5), z], 1, 1, { color, pattern: GLOW, light: () => light });
+}
+
+/** A cold rim around the cross and a flatline on the last chart in reception. */
+function nightShift(c: Clay): void {
+  const pulse = (x: number, y: number, z: number, size: number) => {
+    const points = [[-1.6, 0], [-1, 0], [-0.82, 0.13], [-0.64, -0.07], [-0.49, 0.51], [-0.32, -0.26], [-0.17, 0], [1.6, 0]];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = points[i - 1], [d, e] = points[i];
+      const width = 0.031 / Math.hypot(d - a, e - b);
+      c.sheet((u, v) => [x + (a + u * (d - a) + (v - 0.5) * (e - b) * width) * size,
+        y + (b + u * (e - b) - (v - 0.5) * (d - a) * width) * size, z], 1, 1, { color: '#88dfef', pattern: GLOW, flip: true });
+    }
+  };
+  c.part(1, () => {
+    for (const s of [-1, 1]) c.sheet((u, v) => [-4 + s * u * 1.77, 3.75 - u * 0.51 + v * 0.09, 7.51], 1, 1, { color: '#b8ecff', pattern: GLOW });
+    // Rim of the enamel cross, clear of the canopy below it.
+    c.sheet((u, v) => {
+      const a = u * Math.PI * 2, r = 1.62 + 0.083 * v;
+      return [-4 + Math.sin(a) * r, 5.95 + Math.cos(a) * r, 6.733];
+    }, 36, 1, { color: '#b8ecff', pattern: GLOW, light: () => 0.65 });
+  });
+  c.part(2, () => {
+    const dark = { color: '#23404d', pattern: IRON };
+    c.box([-4, 2.03, 0.482], [3.27, 1.58, 0.09], { ...dark, bevel: 0.04 });
+    stripe(c, -4, 2.03, 0.533, 3.05, 1.36, '#366173', 0.48);
+    for (let i = 0; i < 13; i++) stripe(c, -5.44 + i * 0.24, 2.03, 0.54, 0.008, 1.34, '#83adbc', 0.45);
+    for (let i = 0; i < 6; i++) stripe(c, -4, 1.43 + i * 0.24, 0.541, 3, 0.008, '#83adbc', 0.45);
+    pulse(-4, 2.04, 0.552, 0.9);
+    // The paper has run out of the printer and curled against the tiles.
+    c.sheet((u, v) => [-3.14 + 0.51 * u + 0.12 * v, 1.42 - 1.24 * v, 0.56 + 0.07 * Math.sin(v * 12) + 0.22 * v], 2, 14, { color: '#e6dabb', pattern: PLASTER, flip: true });
+    for (let i = 0; i < 7; i++) {
+      const t = 0.12 * (i + 1);
+      stripe(c, -2.89 + 0.12 * t, 1.42 - 1.24 * t, 0.58 + 0.07 * Math.sin(t * 12) + 0.22 * t, 0.37, 0.018, '#203539');
+    }
+  });
+}
+
+/** The club's striped sunset, repeated behind the abandoned bar. */
+function lastOrders(c: Clay): void {
+  // The bulbs behind the second slat have failed and its right nail has pulled free.
+  c.part(1, () => {
+    for (const x of [-0.75, 0.75]) c.tube([[x, 3.13, 4.16], [x, 3.39, 4.54], [x, 4.59, 4.54]], 0.05, { color: DARK, sides: 4, steps: 3 });
+    for (let i = 0; i < 5; i++) {
+      const dead = i === 1;
+      c.sheet((u, v) => {
+        const h = (i + 0.81 * v) / 4.81;
+        const x = (u * 2 - 1) * Math.sqrt(Math.max(0, 1 - h * h));
+        return [1.36 * x, 3.73 + h * 1.36 - (dead ? 0.095 * (x + 0.55) : 0), 4.64 + (dead ? 0.09 * u : 0)];
+      }, 8, i === 4 ? 4 : 2, {
+        color: ['#de7545', '#aa6542', '#df9050', '#e4a957', '#edbd72'][i], pattern: dead ? PLANKS : GLOW,
+        light: (u, v) => dead ? 1 : (0.16 + 0.34 * Math.sin(u * 10 + i) ** 2) * (v === 0 || v === 1 ? 0.7 : 1),
+      });
+    }
+    for (let i = 0; i < 3; i++) c.sheet((u, v) => [
+      (u - 0.5) * (3.49 - 0.62 * i), 3.58 - 0.13 * i + v * 0.087 + 0.017 * Math.sin(14 * u + i), 4.64,
+    ], 8, 1, { color: '#70a4ad', pattern: PLANKS });
+  });
+  c.part(2, () => {
+    // Worn paint across the boards behind the shelves.
+    const wear = (u: number, v: number) => 0.86 + 0.19 * Math.sin(34 * u + 2 * v) + 0.16 * Math.cos(47 * v + u);
+    for (let i = 0; i < 3; i++) {
+      const y = 0.61 + i * 0.62;
+      c.sheet((u, v) => [3.84 * (u - 0.5), y + 0.53 * (v - 0.5), -1.42], 8, 3, { color: '#588486', pattern: PLANKS, light: wear });
+      c.sheet((u, v) => [3.88 * (u - 0.5), y - 0.27 + 0.035 * v, -1.065], 8, 1, { color: '#d8a364', pattern: PLANKS, light: wear });
+    }
+    for (let i = 0; i < 2; i++) c.sheet((u, v) => {
+      const h = (i * 0.62 + v * 0.53) / 1.15;
+      return [0.98 * (u * 2 - 1) * Math.sqrt(Math.max(0, 1 - h * h)), 0.965 + h * 1.15, -1.405];
+    }, 8, 6, { color: i ? '#e2a261' : '#c16e42', pattern: PLANKS, light: wear });
+    // A drink knocked over, still running down the lip of the bar.
+    c.at([0.71, 1.375, 1.42], [0, -0.35, -1.55], () => {
+      c.lathe([0, 0, 0], [[0, 0], [0.075, 0], [0.108, 0.29], [0.09, 0.29], [0.07, 0.03]], 10, { color: '#dc975e', pattern: SMOOTH });
+      c.lathe([0, 0.22, 0], [[0.106, 0], [0.11, 0.04]], 10, { color: '#ffe9b0', pattern: SMOOTH });
+    });
+    c.sheet((u, v) => [1.18 + (u - 0.5) * (0.29 + 0.11 * Math.sin(9 * v) - 0.16 * v) + v * 0.14, 1.298 - Math.max(0, v - 0.5) * 0.36, 1.41 + Math.min(v, 0.5) * 0.7], 2, 8, { color: '#bc5529', pattern: SMOOTH, flip: true });
+  });
+}
+
+/** One carp flying above each house. The torn end trails in the wind. */
+function carp(c: Clay, x: number, y: number, color: string): void {
+  c.part(1, () => {
+    c.tube([[x, y, 0], [x, y + 2.64, 0]], 0.045, { color: OAK, sides: 4 });
+    c.at([x, y + 2.48, 0], 0.2, () => {
+      const sock = (u: number, v: number): P3 => {
+        const a = u * Math.PI * 2;
+        const r = 0.41 * (1 - 0.63 * v + 0.32 * Math.sin(v * Math.PI * 1.4));
+        return [v * 2.48, Math.cos(a) * r - 0.49 * v * v, Math.sin(a) * r + 0.26 * Math.sin(v * 5)];
+      };
+      c.sheet(sock, 8, 6, { color, pattern: GLOW, round: true, light: (u, v) => (0.32 + 0.21 * Math.cos(u * Math.PI * 2)) * (v < 0.2 ? 1.3 : 1) });
+      for (const s of [-1, 1]) c.sheet((u, v) => [2.4 + u * (0.44 + v * 0.52), -0.46 + s * (0.08 + u * 0.15 + v * (0.14 + 0.22 * u)), -0.25 + 0.16 * u], 3, 1, { color, pattern: GLOW, light: () => 0.48 });
+      c.part(2, () => {
+        for (const v of [0.03, 0.37, 0.52]) c.sheet((u, t) => {
+          const [a, b, d] = sock(u, v + t * 0.045);
+          return [a, b + 0.025 * Math.cos(u * Math.PI * 2), d + 0.025 * Math.sin(u * Math.PI * 2)];
+        }, 8, 1, { color: '#ffe5ae', round: true });
+      });
+    });
+  });
+}
+
+/** The rack was full. Two fish and five loops of twine are all that remain. */
+function catchLeft(c: Clay, spot: Spot, slab: Block, color: string): void {
+  const opening = spot.gaps.find((g) => !g.side && g.z < 0 && g.y0 < 1.2);
+  if (!opening) return;
+  const x = (opening.x > 0 ? -1 : 1) * (slab.hx - 1.64);
+  c.part(2, () => c.at([x, 2.88, opening.z + 0.265], 0, () => {
+    c.box([0, 0, 0], [2.03, 0.13, 0.09], { color, bevel: 0.025 });
+    for (let i = -3; i <= 3; i++) {
+      const hung = i === -1 || i === 2;
+      const h = hung ? 0.12 : 0.24 + 0.09 * Math.sin(i * 5);
+      const at = i * 0.28;
+      c.tube([[at - 0.05, 0, 0.04], [at, -h, 0.064], [at + 0.05, 0, 0.04]], 0.014, { color: '#d8bc84', sides: 4, steps: 4 });
+      if (hung) c.at([at, -0.34, 0.06], [0, 0, i * 0.09], () => fish(c, '#bdc8b3'), [1.16, 0.91, 0.88]);
+    }
+  }));
+}
+
+/** Firelight through the canvas. A patch of each tent is visible from both sides of the ring. */
+function flysheets(c: Clay, spot: Spot): void {
+  for (const t of DECOR) {
+    if (t.kind !== 'tent' || Math.abs(Math.hypot(t.x - spot.x, t.z - spot.z) - 9.4) > 0.05) continue;
+    c.part(1, () => c.at([t.x, t.y, t.z], t.turn, () => {
+      for (const s of [-1, 1]) c.sheet((u, v) => {
+        const a = 0.07 + 0.86 * u, b = 0.05 + 0.7 * v, dip = Math.sin(a * Math.PI);
+        return [s * (0.055 + 1.28 * b ** 0.9 - (0.1 + 0.08 * dip) * Math.sin(b * Math.PI)),
+          1.72 * (1 - b) - 0.24 * dip * (1 - b) - 0.11 * Math.sin(b * Math.PI) + 0.05 * b * Math.abs(Math.sin(a * Math.PI * 3)) + 0.026,
+          (a - 0.5) * (2.9 + 0.25 * b)];
+      }, 5, 3, { color: '#ffa34b', pattern: GLOW, light: (u, v) => 0.055 + 0.42 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) });
+      // Lantern glow through the intact back, never across the entrance flaps.
+      c.sheet((u, v) => {
+        const b = 0.09 + v * 0.8;
+        return [(u - 0.5) * 2.17 * b, 1.7 * (1 - b) - 0.11 * Math.sin(b * Math.PI), -1.47 - 0.125 * b - 0.064 * Math.sin(u * Math.PI) * b];
+      }, 4, 3, { color: '#ff9947', pattern: GLOW, light: (u, v) => 0.08 + 0.35 * Math.sin(u * Math.PI) * v });
+    }));
+  }
+}
+
+const villagePaint = ['#e67842', '#509eb9', '#ecb447', '#48af9c', '#b76476'];
+const houseColor = (spot: Spot) => villagePaint[SPOTS.filter((s) => s.kind === 'Fishing Village' && slabOf(s)).findIndex((s) => s.x === spot.x && s.z === spot.z) % villagePaint.length];
+
 function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const village = spot.kind === 'Fishing Village';
-  const wall = spot.blocks.find(isWall)!.color;
+  const wall = village ? houseColor(spot) : spot.blocks.find(isWall)!.color;
   const paint = village ? [faded(wall, 0.95, 0.78), faded(wall, 0.85, 0.68), faded(wall, 0.8, 0.86), '#75583e'] : [faded(wall, 0.6, 0.72), faded(wall, 0.55, 0.64), faded(wall, 0.5, 0.78), '#75583e'];
   footing(c, slab, '#7b5c40');
   let porch: Block | undefined;
@@ -492,7 +635,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const gaps = spot.gaps;
   for (const g of gaps) facing(c, g, slab, (outside, room) => {
     const door = g.y0 < 0.1;
-    frame(c, g, door && spot.kind === 'Radio Tower' ? '#b64732' : FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
+    frame(c, g, door && village ? '#ecd6ac' : door && spot.kind === 'Radio Tower' ? '#b64732' : FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
     // The way out to the balcony has lost its door.
     if (!door && tallGap(g)) return;
     if (door) {
@@ -515,7 +658,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   });
   if (!top) return;
   const thatch = village ? c.chance(0.35) : c.chance(0.5);
-  const on = roof(c, top.w, top.d, top.h, top.y - spot.y, { color: thatch ? '#86704a' : faded(top.color, 0.55, 0.72), thatch, crossed: true, gable: [paint[1], paint[3], '#654a34'] });
+  const on = roof(c, top.w, top.d, top.h, top.y - spot.y, { color: village ? faded(wall, 0.83, 0.84) : thatch ? '#86704a' : faded(top.color, 0.55, 0.72), thatch, crossed: true, gable: [paint[1], paint[3], '#654a34'] });
   // A crooked stove pipe.
   if (c.chance(0.6)) {
     const p = on(-1, 0.76, 0.55);
@@ -556,7 +699,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
       for (const x of [-0.8, 0.7]) c.rope([x, 0.1, -0.85], [x, 0.1, 0.85], -0.42, 0.035);
     });
   }
-  if (village) c.part(1, () => seaside(c, w, d, porch ? porch.x : 0));
+  if (village) c.part(2, () => seaside(c, w, d, porch ? porch.x : 0));
   if (upper) loftRoom(c);
   // Weeds and moss round the foot.
   for (let i = 0; i < 4; i++) {
@@ -914,7 +1057,9 @@ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
       // The roof of the closed ward.
       const top = b.y + b.hy;
       c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.06 });
-      for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 5; i++) c.box([b.x + x * (b.hx - 0.25), 4.15 + i * 0.58, b.z + z * (b.hz - 0.25)], [i % 2 ? 0.44 : 0.6, 0.55, i % 2 ? 0.6 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
+      c.part(2, () => {
+        for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 5; i++) c.box([b.x + x * (b.hx - 0.25), 4.15 + i * 0.58, b.z + z * (b.hz - 0.25)], [i % 2 ? 0.44 : 0.6, 0.55, i % 2 ? 0.6 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
+      });
       // A broken wall round the top.
       for (const s of [-1, 1]) {
         c.box([b.x, top + 0.02, b.z + s * (b.hz - 0.1)], [bw + 0.2, 0.26, 0.5], { color: teal, pattern: PLASTER, bevel: 0.09 });
@@ -1293,8 +1438,10 @@ function camp(c: Clay): void {
     c.tube([[-3.1, 3.82, 0.05], [0, 4.02, 0.05], [3.2, 3.8, 0.05]], 0.17, { color: FRAME, pattern: PLANKS, sides: 8, steps: 8 });
     c.at([0.05, 3.2, 0.06], [0, 0, 0.05], () => {
       for (let i = 0; i < 3; i++) c.box([c.rand(-0.06, 0.06), 0.32 - i * 0.34, 0], [2.7 - i * 0.12, 0.32, 0.12], { color: '#ab8a60', bevel: 0.05, rough: 0.02, vary: 0.14 });
-      for (const s of [-1, 1]) { c.beam([s * 0.62, -0.42, 0.1], [-s * 0.05, 0.42, 0.1], 0.13, 0.07, { color: '#e6d6a6' }); c.rope([s * 1.1, 0.45, 0], [s * 1.12, 0.78, 0], 0, 0.03); }
-      c.beam([-0.8, -0.42, 0.1], [0.8, -0.42, 0.1], 0.11, 0.07, { color: '#e6d6a6' });
+      // Two open flaps read as a tent even when the frame is lost in mist.
+      for (const s of [-1, 1]) c.sheet((u, v) => [s * (0.19 + u * 0.43) * v, 0.38 - 0.78 * v, 0.085], 1, 1, { color: '#ffac50', pattern: GLOW, light: () => 0.56 });
+      for (const s of [-1, 1]) { c.beam([s * 0.62, -0.42, 0.1], [-s * 0.05, 0.42, 0.1], 0.13, 0.07, { color: '#ffb854', pattern: GLOW }); c.rope([s * 1.1, 0.45, 0], [s * 1.12, 0.78, 0], 0, 0.03); }
+      c.beam([-0.8, -0.42, 0.1], [0.8, -0.42, 0.1], 0.11, 0.07, { color: OAK });
     });
     c.rope([1.75, 3.8, 0.5], [1.75, 3.3, 0.5], 0, 0.02);
     c.beam([1.75, 3.86, 0], [1.75, 3.84, 0.6], 0.07, 0.07, { color: OAK });
@@ -1312,33 +1459,37 @@ function camp(c: Clay): void {
       c.moss([-0.9, 4.18, 1.45], [c.rand(-0.2, 0.9), 4.18, 1.45], 0.11, 0.7);
     });
     for (let i = 0; i < 8; i++) c.box([(i - 3.5) * 0.38, 4.12, 0], [0.36, 0.11, 3], { color: '#6f5338', grain: 2, rough: 0.012, vary: 0.16 });
+    // A torn pennant caught on the left post, clear of the broken ladder.
+    c.part(2, () => c.sheet((u, v) => [-1.71 + u * (0.7 - 0.55 * v) + 0.37 * v, 4.23 - 1.31 * v + 0.12 * Math.sin(u * 4) * v, 1.53 + 0.19 * v + 0.032 * Math.sin(11 * u)], 6, 3, { color: '#ff802e', pattern: GLOW, light: (u) => 0.22 + 0.085 * Math.sin(11 * u) }));
     // A patched cloth for a roof.
-    c.sheet((u, v) => { const [x, z] = [u * 2 - 1, v * 2 - 1]; const m = Math.max(Math.abs(x), Math.abs(z)); return [x * 1.75, 7.35 - m * 1.1 - 0.22 * Math.sin(m * Math.PI) - 0.1 * (1 - Math.abs(x * z)) * m, z * 1.75]; }, 10, 10, { color: '#8a7a4c', flip: true, light: (u, v) => 1.08 - 0.3 * Math.max(Math.abs(u * 2 - 1), Math.abs(v * 2 - 1)) });
-    c.tube([[0, 5.9, 0], [0, 7.4, 0], [0.05, 8.9, 0]], 0.05, { color: OAK, pattern: PLANKS, steps: 4 });
-    c.sheet((u, v) => [0.05 + u * 1.3, 8.85 - v * 0.7 * (1 - u * 0.75) - 0.1 * Math.sin(u * 5), 0.12 * Math.sin(u * 7)], 8, 2, { color: '#9a4436' });
+    c.sheet((u, v) => { const [x, z] = [u * 2 - 1, v * 2 - 1]; const m = Math.max(Math.abs(x), Math.abs(z)); return [x * 1.75, 7.35 - m * 1.1 - 0.22 * Math.sin(m * Math.PI) - 0.1 * (1 - Math.abs(x * z)) * m, z * 1.75]; }, 10, 10, { color: '#ff9241', pattern: GLOW, flip: true, light: (u, v) => 0.62 - 0.51 * Math.max(Math.abs(u * 2 - 1), Math.abs(v * 2 - 1)) });
+    c.tube([[0, 5.9, 0], [0, 7.4, 0], [0.05, 9.7, 0]], 0.05, { color: OAK, pattern: PLANKS, steps: 4 });
+    c.sheet((u, v) => [0.05 + u * (3.15 - 1.12 * Math.sin(v * Math.PI)), 9.65 - v * 1.52 - 0.16 * Math.sin(u * 5), 0.37 * Math.sin(u * 7)], 8, 2, { color: '#ff802e', pattern: GLOW, light: (u) => 0.31 + 0.1 * Math.sin(7 * u) });
     c.rope([0.5, 6.72, 0.7], [0.5, 6.25, 0.7], 0, 0.025, '#3a3028');
     c.lamp([0.5, 6.2, 0.7], 1.7);
     for (const s of [-1, 1]) c.beam([s * 0.32, s > 0 ? 1.7 : 2.3, 1.75], [s * 0.3, 4.6, 1.42], 0.08, 0.08, { color: OAK });
     for (const y of [2.6, 3.05, 3.5, 3.95]) c.box([0, y, 1.95 - y * 0.115], [0.78, 0.08, 0.08], { color: OAK, turn: [0, 0, c.rand(-0.09, 0.09)] });
   });
   // Dug earth, with a hat on it and a candle.
-  c.at([-7.9, 0, -9.2], 0.5, () => {
-    c.blob([0, 0.02, 0], [0.62, 0.3, 1.05], { color: '#4c3a2a', pattern: SMOOTH, lump: 0.06, fine: 14 });
-    c.at([0.04, 0.3, -0.45], [0.08, 0, 0.1], () => c.lathe([0, 0, 0], [[0, 0.02], [0.4, -0.02], [0.41, 0.01], [0.22, 0.04], [0.2, 0.2], [0.12, 0.25], [0, 0.22]], 16, { color: '#a88f5c', pattern: CANVAS }));
-    c.lathe([0.04, 0.35, -0.45], [[0.215, 0], [0.225, 0.05], [0.205, 0.06]], 16, { color: '#8a3a33', pattern: CANVAS });
-    c.lamp([0.62, 0.42, 0.2], 1);
-    c.beam([-0.45, -0.1, -0.9], [-0.5, 1.15, -1], 0.07, 0.07, { color: '#8a6a48' });
-    c.box([-0.5, 1.1, -1], [0.3, 0.08, 0.08], { color: '#8a6a48', bevel: 0.03 });
+  c.part(2, () => {
+    c.at([-7.9, 0, -9.2], 0.5, () => {
+      c.blob([0, 0.02, 0], [0.62, 0.3, 1.05], { color: '#4c3a2a', pattern: SMOOTH, lump: 0.06, fine: 14 });
+      c.at([0.04, 0.3, -0.45], [0.08, 0, 0.1], () => c.lathe([0, 0, 0], [[0, 0.02], [0.4, -0.02], [0.41, 0.01], [0.22, 0.04], [0.2, 0.2], [0.12, 0.25], [0, 0.22]], 16, { color: '#a88f5c', pattern: CANVAS }));
+      c.lathe([0.04, 0.35, -0.45], [[0.215, 0], [0.225, 0.05], [0.205, 0.06]], 16, { color: '#8a3a33', pattern: CANVAS });
+      c.lamp([0.62, 0.42, 0.2], 1);
+      c.beam([-0.45, -0.1, -0.9], [-0.5, 1.15, -1], 0.07, 0.07, { color: '#8a6a48' });
+      c.box([-0.5, 1.1, -1], [0.3, 0.08, 0.08], { color: '#8a6a48', bevel: 0.03 });
+    });
   });
   // Cloth on the ground, with a pole sticking out.
-  c.at([-9.6, 0, 6.8], 0.6, () => {
+  c.part(2, () => c.at([-9.6, 0, 6.8], 0.6, () => {
     c.sheet((u, v) => {
       const a = u * Math.PI * 2;
       const r = v * (1.5 + 0.25 * Math.sin(a * 3) + 0.15 * Math.sin(a * 5 + 1));
       return [Math.cos(a) * r, 0.04 + 0.42 * (1 - v * v) * (0.7 + 0.5 * Math.sin(a * 2 + v * 3)) * (0.4 + v), Math.sin(a) * r * 0.75];
     }, 22, 6, { color: '#74734d', round: true, flip: true });
     c.beam([0.3, 0, 0.1], [0.75, 1.25, -0.1], 0.07, 0.07, { color: OAK });
-  });
+  }));
 }
 
 /** The four posts of an open hut go on up to the straw: their blocks end where the walls do, a hand below it. */
@@ -1364,7 +1515,7 @@ function beachClub(c: Clay, spot: Spot, top: Roof | undefined): void {
       for (const x of [-1, 1]) c.box([x * (w / 2), h / 2, 0.05], [0.14, h + 0.1, 0.42], { color: OAK });
     });
   }
-  c.at([0, 0.15, -1.38], 0, () => {
+  c.part(2, () => c.at([0, 0.15, -1.38], 0, () => {
       const [w, h] = [4, 2.1];
       for (let i = 0; i < 10; i++) c.box([((i + 0.5) / 10 - 0.5) * w, h / 2 + c.rand(-0.03, 0.03), -0.13], [w / 10 - 0.02, h, 0.08], { color: c.pick(['#4f8478', '#477a70', '#5b8f80']), grain: 1, bevel: 0.025, vary: 0.14 });
       // A painted sun going down.
@@ -1379,7 +1530,7 @@ function beachClub(c: Clay, spot: Spot, top: Roof | undefined): void {
           return [Math.cos(u * Math.PI * 2) * e, t * 1.2 * (r < 1 ? 0.97 : 1), z + Math.sin(u * Math.PI * 2) * 0.05];
         }, 10, 12, { color, pattern: PLASTER, round: true });
       });
-  });
+  }));
   if (!top) return;
   const y = top.y - spot.y;
   const on = roof(c, top.w, top.d, top.h, y, { color: '#8f774c', thatch: true, crossed: true, mossy: 0.6 });
@@ -1615,6 +1766,23 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
         const slab = slabOf(spot);
         const door = spot.gaps.find((g) => !g.side && g.y0 < 0.1 && g.z > 0);
         if (slab && door) c.part(2, () => distress(c, slab.hx - 0.25, door.z, door.x));
+      }
+    });
+  }
+  // The waterfront flags and signs use the same material and distance cuts as the houses.
+  for (const spot of SPOTS) {
+    if (!['Campground', 'Fishing Village', 'Hospital', 'Beach Club'].includes(spot.kind)) continue;
+    const c = near(spot);
+    if (spot.kind === 'Campground') flysheets(c, spot);
+    c.at([spot.x, spot.y, spot.z], spot.turn, () => {
+      if (spot.kind === 'Hospital') nightShift(c);
+      if (spot.kind === 'Beach Club') lastOrders(c);
+      const slab = spot.kind === 'Fishing Village' && slabOf(spot);
+      if (slab) {
+        const roof = ROOFS.find((r) => Math.hypot(r.x - spot.x, r.z - spot.z) < 0.5);
+        const color = houseColor(spot);
+        if (roof) carp(c, -0.41 * roof.w, roof.y - spot.y + roof.h - 0.18, color);
+        catchLeft(c, spot, slab, color);
       }
     });
   }
