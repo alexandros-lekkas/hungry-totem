@@ -263,7 +263,7 @@ const arch = build(56, (c) => {
 });
 
 const plane = build(57, (c) => {
-  const rows = [[0, -4], [0.18, -3.9], [0.42, -2.4], [0.88, -0.8], [1, 0.8], [0.95, 2], [0.7, 2.9], [0.3, 3.3], [0, 3.35]];
+  const rows = [[0, -4], [0.18, -3.9], [0.42, -2.4], [0.88, -0.8], [1, 0.8], [0.95, 2], [0.73, 2.74], [0.42, 3.16], [0, 3.35]];
   const body = '#8d8a7c';
   c.at([0, 0.85, 0], [0.09, 0, 0.16], () => {
     c.sheet((u, v) => {
@@ -273,18 +273,29 @@ const plane = build(57, (c) => {
     }, 16, 8, { color: body, pattern: PLASTER, round: true, light: (_u, v) => (Math.round(v * 8) === 4 ? 0.9 : 1) });
     c.sheet((u, v) => {
       const a = (u - 0.5) * 2.7 + Math.PI / 2;
-      return [Math.cos(a) * (0.8 - v * 0.12), 0.42 + Math.sin(a) * (0.72 - v * 0.1), 1.9 - v * 1.2];
+      return [Math.cos(a) * (0.91 - v * 0.12), 0.4 + Math.sin(a) * (0.89 - v * 0.1), 2.15 - v * 1.48];
     }, 8, 2, { color: '#1b262b', pattern: SMOOTH });
     // A stripe, the tail, and what is left of the propeller.
     for (const s of [-1, 1]) c.box([s * 0.95, 0.12, 0.9], [0.09, 0.22, 2.2], { color: '#76312f', pattern: PLASTER });
     c.box([0, 1.15, -3.5], [0.1, 1.3, 0.85], { color: '#76312f', pattern: PLASTER, turn: [-0.3, 0, 0], taper: 0.7 });
     c.box([0, 0.55, -3.55], [2.4, 0.09, 0.7], { color: body, pattern: PLASTER });
-    c.box([0.1, 0.1, 3.45], [0.16, 1.5, 0.07], { color: METAL, pattern: IRON, turn: [0, 0, 0.7] });
-    c.box([-1.3, 0.5, 0.7], [1.2, 0.14, 1.4], { color: body, pattern: PLASTER, turn: [0, 0.1, -0.35] });
+    c.at([0, 0, 3.12], [Math.PI / 2, 0, 0], () => {
+      c.lathe([0, 0, 0], [[0.58, -0.03], [0.56, 0.18], [0.2, 0.19], [0.18, 0.4], [0, 0.48]], 16, { color: '#ae4930', pattern: IRON });
+    });
+    c.at([0, 0, 3.43], [0, 0, 0.7], () => {
+      for (const sign of [-1, 1]) {
+        const length = sign < 0 ? 0.74 : 0.49;
+        c.box([0, sign * length / 2, 0], [0.2, length, 0.1], { color: '#384449', pattern: IRON, taper: sign < 0 ? 0.7 : 1.2 });
+        c.box([0, sign * (length - 0.07), 0], [0.204, 0.09, 0.103], { color: '#e3b46c', pattern: IRON, bevel: 0.015 });
+      }
+      c.tube([[0, 0, 0], [0, 0, 0.19]], 0.135, { color: '#cb9352', pattern: IRON, sides: 8 });
+    });
+    c.box([-1.3, 0.5, 0.7], [1.2, 0.17, 1.4], { color: body, pattern: PLASTER, turn: [0, 0.1, -0.35] });
     c.box([-1, 0.35, -1.1], [0.1, 1, 0.7], { color: '#171412', pattern: SMOOTH });
   });
-  c.box([3.4, 0.24, 0.4], [4.8, 0.16, 1.35], { color: body, pattern: PLASTER, turn: [0.05, 0.05, -0.04], taper: 0.95, bevel: 0.07 });
-  c.box([4.9, 0.33, 0.42], [0.7, 0.06, 1.25], { color: '#76312f', pattern: PLASTER, turn: [0.05, 0.05, -0.04] });
+  c.box([3.18, 0.24, 0.4], [5.24, 0.22, 1.35], { color: body, pattern: PLASTER, turn: [0.05, 0.05, -0.04], taper: 0.95, bevel: 0.07, soft: true });
+  c.box([4.9, 0.3, 0.33], [0.7, 0.06, 1.25], { color: '#76312f', pattern: PLASTER, turn: [0.05, 0.05, -0.04] });
+  c.box([3.18, 0.245, 1.04], [5.14, 0.17, 0.12], { color: '#d8bc8b', pattern: IRON, turn: [0.05, 0.05, -0.04] });
   c.blob([0.2, 0, 3], [1.5, 0.34, 0.8], { color: '#4c3b2c', pattern: STONE });
   c.moss([-0.5, 1.88, -0.6], [0.2, 1.75, 1.4], 0.19, 0.5);
   c.vine([0.7, 1.4, -1.4], 0.8);
@@ -324,11 +335,18 @@ const dummy = build(59, (c) => {
 });
 
 const fallen = build(60, (c) => {
-  c.tube([[-3.4, 0.62, 0], [-1, 0.66, 0.06], [1.4, 0.62, -0.05], [3.4, 0.56, 0]], (t) => 0.74 - t * 0.12 + 0.03 * Math.sin(t * 17), { color: '#5d4432', pattern: PLANKS, sides: 14, steps: 14 });
-  for (const [x, r] of [[-3.42, 0.62], [3.42, 0.5]]) c.at([x, 0.6, 0], [0, 0, x < 0 ? Math.PI / 2 : -Math.PI / 2], () => c.lathe([0, 0, 0], [[r, -0.02], [r * 0.7, 0.03], [r * 0.4, 0.01], [0, 0.03]], 14, { color: '#94785a', pattern: SMOOTH }));
+  c.tube([[-3.4, 0.62, 0], [-1, 0.66, 0.06], [1.4, 0.62, -0.05], [3.4, 0.56, 0]], (t) => 0.74 - t * 0.12 + 0.03 * Math.sin(t * 17), { color: '#5d4432', pattern: PLANKS, sides: 14, steps: 10, light: (u) => 0.88 + 0.19 * Math.cos(34 * u) });
+  for (const [x, r] of [[-3.42, 0.62], [3.42, 0.5]]) c.at([x, 0.6, 0], [0, 0, x < 0 ? Math.PI / 2 : -Math.PI / 2], () => c.lathe([0, 0, 0], [[r, -0.02], [r * 0.7, 0.03], [r * 0.4, 0.01], [0, 0.03]], 14, { color: '#cb975c', pattern: SMOOTH, light: (_u, v) => v > 0.5 ? 0.68 : 1 }));
   for (let i = 0; i < 6; i++) { const a = i * 1.05; c.tube([[-3.1, 0.6 + Math.sin(a) * 0.4, Math.cos(a) * 0.4], [-3.9, 0.6 + Math.sin(a) * 0.95, Math.cos(a) * 0.95], [-4.2, 0.5 + Math.sin(a) * 1.25, Math.cos(a) * 1.4]], (t) => 0.17 * (1 - t * 0.75), { color: '#4a382a', pattern: PLANKS, sides: 6 }); }
   c.tube([[1.8, 1, 0.1], [2.2, 1.6, 0.4], [2.3, 2.1, 0.5]], (t) => 0.17 * (1 - t * 0.6), { color: '#5d4432', pattern: PLANKS, sides: 7 });
-  c.moss([-2.6, 1.32, 0.05], [1.2, 1.26, -0.05], 0.26, 0.7);
+  // The cut where a limb snapped away, just under the moss.
+  c.at([-1.65, 0.95, 0.48], [1.1, 0.32, 0], () => {
+    c.lathe([0, 0, 0], [[0.38, -0.14], [0.28, 0.29], [0.265, 0.36], [0.205, 0.37]], 9, { color: '#503625', pattern: PLANKS });
+    c.lathe([0, 0, 0], [[0.21, 0.369], [0.14, 0.38], [0, 0.36]], 9, { color: '#cc965e', pattern: SMOOTH, light: (_u, v) => v > 0.5 ? 0.48 : 1 });
+  });
+  c.moss([-2.6, 1.27, 0.05], [-0.8, 1.28, 0.17], 0.22, 0.55);
+  c.moss([-1, 1.24, 0.25], [0.12, 1.19, 0.3], 0.17, 0.4);
+  c.moss([0.23, 1.22, -0.04], [1.15, 1.15, 0.14], 0.2, 0.6);
   c.moss([1.7, 1.2, 0], [3, 1.1, 0], 0.18, 0.4);
   for (const [x, k] of [[-0.9, 1], [-0.4, 0.7], [2.5, 0.8]]) c.lathe([x, 0.6, 0.66], [[0, -0.03], [0.26 * k, 0], [0.24 * k, 0.06], [0, 0.1]], 9, { color: '#a8643f', pattern: SMOOTH });
 });
