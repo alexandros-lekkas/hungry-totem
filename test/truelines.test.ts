@@ -59,6 +59,8 @@ describe('the bargain', () => {
   it('gives the number where a room has one, on the card and at the end', () => {
     expect(cardFor('survivor', 6)).toMatch(/Three of you/);
     expect(cardFor('hermit', 6)).toMatch(/three escape/);
+    expect(cardFor('traitor', 6)).toMatch(/three escape/);
+    expect(cardFor('traitor', 5)).toMatch(/half escape/);
     for (const who of ['survivor', 'traitor', 'clown'] as const) for (const room of [0, 3, 5, 7, 8]) expect(cardFor(who, room)).toBe(CARD[who]);
     const end = (away: number, room: number) => tooFew({ players: Array.from({ length: room }, (_, id) => ({ id, role: id ? 'survivor' : 'killer', status: id && id <= away ? 'escaped' : 'ghost', seat: 0 })) as Player[] });
     expect([end(0, 6), end(2, 6), end(3, 6), end(1, 5)]).toEqual(['', 'Three had to escape.', '', '']);

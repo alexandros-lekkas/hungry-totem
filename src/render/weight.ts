@@ -13,6 +13,8 @@ import { IN_BOAT, isPart, type Player, type World } from '../sim/game';
 import { capOf, type Deed } from '../settings';
 import { icon as button } from '../ui';
 import { dist } from '../sim/island';
+import { asSeen } from '../sim/gimmick';
+import { victim } from '../sim/offer';
 import { DEAF, Deal, FLARE, OFFER_TIME, foeOf, isAsked, listener } from '../sim/weight';
 
 // --- The mark -----------------------------------------------------------------------------------------------
@@ -123,7 +125,7 @@ export class Bargain {
     // Paid is not free: the boat has to stay, or the totem takes the seat.
     const debt = p.role === 'traitor' && !p.caught && (p.deal === Deal.tell || p.deal === Deal.steal || p.deal === Deal.paid);
     const foe = world.players[foeOf(p.deal)];
-    const friend = foe ?? (asked || p.deal === Deal.tell ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined);
+    const friend = foe ?? (p.deal === Deal.tell ? victim(asSeen(world, me).ears, p) : asked ? world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up').sort((a, b) => dist(a, p) - dist(b, p))[0] : undefined);
     const ear = listener(world.players, p);
     // Once paid it is only a reminder: for a moment, and again whenever the boat comes closer to leaving.
     const fitted = world.items.filter((i) => isPart(i) && i.holder === IN_BOAT).length;
@@ -138,7 +140,7 @@ export class Bargain {
     const key = (k: Deed) => (this.touch ? '' : `<kbd>${capOf(k, button)}</kbd>`);
     // The one that F would take.
     const part = world.items.find((i) => isPart(i) && i.holder === IN_BOAT)?.kind ?? 'fuel can';
-    const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${ear?.id}/${part}`;
+    const what = asked ? `${p.deal}/${friend?.id}` : `${p.deal}/${friend?.id}/${friend?.look}/${ear?.id}/${part}`;
     if (what === this.cache) return;
     this.cache = what;
     if (asked) {
@@ -148,6 +150,6 @@ export class Bargain {
     }
     owes.innerHTML = ear ? `${key('KeyE')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`
       : debt ? (p.deal === Deal.paid ? `${pic('people')}<span>Keep them here</span>`
-        : p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>Tell the killer</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal it</span>`) : '';
+        : p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>${friend ? 'Tell the killer' : 'Find a friend'}</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal from boat</span>`) : '';
   }
 }

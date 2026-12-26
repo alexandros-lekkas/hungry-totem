@@ -4,7 +4,7 @@ import { Lines, type Tip } from '../src/lines';
 import { CARRIED, TONIGHT, isOpening } from '../src/story';
 
 const tip = (text: string): Tip => ({ type: 'tip', to: 1, text });
-const DEAL = tip('I can get you home. It costs four friends.');
+const DEAL = tip('Of your four friends, I only need one. Get close and tell the killer.');
 const NIGHT = tip(TONIGHT.boar![0]);
 const SMALL = tip('Careful. I\'m older than your country.');
 
@@ -98,7 +98,7 @@ describe('lines said behind the loading picture', () => {
   });
 
   it('know what a match begins with, whatever the number of friends', () => {
-    for (const n of ['one', 'four']) expect(isOpening(`I can get you home. It costs ${n} friends.`)).toBe(true);
+    for (const n of ['one', 'four']) expect(isOpening(`Of your ${n} friends, I only need one. Get close and tell the killer.`)).toBe(true);
     expect(isOpening(SMALL.text)).toBe(false);
   });
 });

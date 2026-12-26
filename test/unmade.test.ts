@@ -55,3 +55,23 @@ describe('the number of a thing is its place in the list', () => {
     }
   });
 });
+
+it('points out a betrayed friend only after a whisper, even beside the boat', () => {
+  vi.stubGlobal('innerWidth', 1024);
+  vi.stubGlobal('innerHeight', 640);
+  const { world } = night();
+  const [p, q] = world.players;
+  world.phase = 'play';
+  Object.assign(p, { role: 'traitor', x: 0, z: 0 });
+  Object.assign(q, { role: 'survivor', x: 0, z: 4 });
+  const signs = new Interact({ touchables: { scene: new THREE.Scene(), items: [], props: [], people: [] }, camera: new THREE.PerspectiveCamera(), spot: () => ({ x: 500, y: 300, behind: false }), speak() {} }, false, () => undefined);
+  const shown = (trick: number) => {
+    p.trick = trick;
+    signs.update(world, 0, 0.05, 1);
+    return signs['told']?.who;
+  };
+  expect(shown(45)).toBeUndefined();
+  expect(shown(30)).toBeUndefined();
+  expect(shown(0)).toBeUndefined();
+  expect(shown(30)).toBe(q.id);
+});

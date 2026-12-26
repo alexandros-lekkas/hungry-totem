@@ -774,7 +774,7 @@ export class Hud {
     $('hud').classList.toggle('whisper', now);
     if (!now || this.taught || !this.lines.idle || time < this.tipUntil || time < this.newsUntil) return;
     this.taught = true;
-    this.say({ type: 'tip', to: 0, text: `Tell the killer where ${world.players[own!.on.id].name} is.`, about: 'snake' }, time);
+    this.say({ type: 'tip', to: 0, text: `Tell the killer where ${world.players[own!.on.id].name} is. Your hands turn green.`, about: 'snake' }, time);
   }
 
   /** What nobody could guess, said once, when it first matters. Only what everybody can see. */
@@ -797,7 +797,7 @@ export class Hud {
       && dist(p, q) < 9 && Math.abs(angleBetween(p.aim, Math.atan2(q.x - p.x, q.z - p.z))) < 0.6 && clearLine(p, q));
     if (!green) return;
     did('green', true);
-    tell('Green hands? We talked. Ask them what about.', 'snake');
+    tell('Green hands? Did they carry me or make a deal?', 'snake');
   }
 
   // --- The middle of the screen -----------------------------------------------------------

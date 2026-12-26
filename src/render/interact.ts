@@ -9,7 +9,7 @@ import { upon } from '../sim/prowl';
 import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
-import { type GameEvent, type Player, type SoundName, type World } from '../sim/game';
+import { TRICKS, type GameEvent, type Player, type SoundName, type World } from '../sim/game';
 import { posing } from '../sim/gimmick';
 import { lying, swallowing } from '../sim/meal';
 import { HANDLES } from '../sim/knots';
@@ -651,7 +651,8 @@ export class Interact {
   private lie(world: World, p: Player, dt: number): void {
     if (p.role !== 'traitor') return;
     const now = p.trick;
-    if (now > this.trick + 5) {
+    // Stealing starts the same clock for longer. It tells on nobody.
+    if (now > this.trick + 5 && now <= TRICKS.whisper) {
       const friend = victim(world, p);
       if (friend) {
         this.told = { who: friend.id, until: this.time + 6 };

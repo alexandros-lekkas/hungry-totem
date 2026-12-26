@@ -25,3 +25,22 @@ it('names the keys that answer, also after they were moved', () => {
   for (const deal of [Deal.asked, Deal.left]) expect(caps(deal)).toEqual(['R', 'F']);
   expect(caps(Deal.asked, true)).toEqual([]);
 });
+
+it('only points to a friend within whisper range', () => {
+  const p = { id: 0, role: 'traitor', status: 'up', deal: Deal.tell, x: 0, z: 0, look: 0 };
+  const friend = { ...p, id: 1, role: 'survivor', deal: Deal.none, x: 30, look: 1 };
+  const world = { phase: 'play', items: [], killerLook: 'clown', players: [p, friend] } as unknown as World;
+  const bargain = new Bargain(false, () => undefined);
+  const seen = (x: number) => {
+    friend.x = x;
+    bargain.update(world, 0);
+    return box.children[2].innerHTML;
+  };
+  expect(seen(30)).toContain('Find a friend');
+  const near = seen(10);
+  expect(near).toContain('Tell the killer');
+  expect(seen(25)).toContain('Find a friend');
+  Object.assign(friend, { role: 'killer', guise: 1, look: 3 });
+  expect(seen(10)).toBe(near);
+  expect(seen(25)).toContain('Find a friend');
+});

@@ -33,7 +33,7 @@ export const moodOf = (belly: number): Mood => (belly >= 62 ? 0 : belly >= 36 ? 
 /** The one line under your role while the island loads. Under 60 letters. */
 export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
   survivor: 'Fix the boat. Escape together.',
-  traitor: 'Help the killer in secret.',
+  traitor: 'Help the killer. If half escape, you lose.',
   fisherman: 'You\'re the killer. Don\'t let them escape.',
   clown: 'You\'re the killer. Don\'t let them escape.',
   hermit: 'You\'re the killer. Don\'t let them escape.',
@@ -42,7 +42,8 @@ export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
 /** The same, with the number where a room has one of its own (`neededIn`). */
 export function cardFor(who: keyof typeof CARD, room: number): string {
   const n = neededIn(room);
-  if (!n || who === 'traitor') return CARD[who];
+  if (!n) return CARD[who];
+  if (who === 'traitor') return CARD.traitor.replace('half', count(n));
   return who === 'survivor' ? `${big(count(n))} of you must escape.` : `You are the killer. If ${count(n)} escape, you lose.`;
 }
 /** Under the title at the end, when some got away and it was too few. */
@@ -106,10 +107,10 @@ const choice = (players: number) => `Use the radio to call a balloon for ${seats
 /** This one is news, whoever is near. */
 export const saysTonight = (text: string) => text === choice(5) || text === choice(8) || text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [
-  'One of you gets to leave. I picked you. Don\'t make it weird.',
-  'I can get you home. It costs {n} friends.',
-  'They would leave you here. I asked. So leave them first.',
-  'Psst. My boat has one seat. Keep the others off theirs.',
+  'Get close to a friend. Tell the killer where. Just once.',
+  'Of your {n} friends, I only need one. Get close and tell the killer.',
+  'Find a friend. Tell the killer where. Try to look surprised.',
+  'Tell on one friend or steal a part off the boat. Your pick.',
 ];
 /** The offer, by what hurts. Each says what yes brings, and what it costs. */
 const OFFER = {
@@ -129,7 +130,11 @@ const STOPPED = ['There. It coughed. Now keep that boat here, or I keep you.', '
 const REFUSED = ['Suit yourself. Keep the heart.', 'How noble. I\'ll ask somebody less so.', 'Fine. I\'ll remember you said that. I won\'t mention it.'];
 const WANT_TELL = ['You owe me a friend. Go and stand near one.', 'Now show him one of them. Get close first.', 'Pick a friend. The slow one, if you like.'];
 const WANT_STEAL = ['You owe me a part. Take one off that boat.', 'That boat has something of mine. Fetch.', 'Now break the boat again. One part will do.'];
-const PAID = ['Good. If half of them leave, you stay here with me.', 'Now keep that boat here, or I keep you.', 'Good. The boat stays, or you do.'];
+const PAID = [
+  'Paid. If half of them leave, you stay here with me.',
+  'Green hands suit you. If half of them leave, you stay.',
+  'We\'re even. If half of them leave, I keep you.',
+];
 /** The first time nobody is near who could be told on. */
 const CRY = ['Nobody near? Scream over there. He\'ll go and look.', 'All alone? Pick a spot and I\'ll scream there. They always come.', 'Look somewhere far. I\'ll scream there, in a friend\'s voice.'];
 const CONFESSED = ['You told them? I liked you.', 'Nobody has ever given it back. It isn\'t hygienic.', 'Fine. He knows where you are now. I told him.'];

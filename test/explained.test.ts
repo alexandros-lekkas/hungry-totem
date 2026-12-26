@@ -168,7 +168,7 @@ describe('how he hunts', () => {
 });
 
 describe('green hands', () => {
-  const GREEN = 'Green hands? We talked. Ask them what about.';
+  const GREEN = 'Green hands? Did they carry me or make a deal?';
   it('are explained once, when a friend with them stands before you', async () => {
     const s = await screen();
     s.world.players[3].mark = 2;
