@@ -20,6 +20,16 @@ describe('what is stored', () => {
     const { settings } = await load();
     expect(settings).toMatchObject({ look: 3, fov: 72, music: 0, light: 1, sounds: 0.3, push: false });
   });
+  it('has voice and name in clips, unless somebody said no', async () => {
+    for (const [text, on] of [['{}', true], ['{"clips":true}', true], ['{"clips":false}', false]] as const) {
+      store.set('settings', text);
+      expect((await load()).settings.clips).toBe(on);
+    }
+    const { choose } = await load();
+    choose('clips', true); choose('clips', false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await load()).settings.clips).toBe(false);
+  });
   it('takes over what was chosen before there was a board', async () => {
     for (const [k, v] of [['sense', '1.6'], ['view', 'third'], ['mute', '1']]) store.set(k, v);
     const { settings, silent } = await load();

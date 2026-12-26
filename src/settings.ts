@@ -26,15 +26,15 @@ export interface Settings {
   push: boolean;
   /** Which microphone. Nothing is the system's own. */
   mic: string;
-  /** Friends may have this voice in their clips. Undecided is a no. */
-  clips?: boolean;
+  /** Friends may have this voice and name in their clips, unless somebody turned it off. */
+  clips: boolean;
   /** From -1 to 1. */
   light: number;
   /** Keys that were moved: which one does the work of which. */
   keys: Record<string, string>;
 }
 
-const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, back: [1, 1], voices: 1, push: false, mic: '', clips: undefined, light: 0, keys: {} };
+const FRESH: Settings = { look: 1, finger: 1, flip: false, fov: 72, first: false, sway: undefined, faces: true, sounds: 1, music: 1, back: [1, 1], voices: 1, push: false, mic: '', clips: true, light: 0, keys: {} };
 
 const within = (low: number, high: number) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : undefined);
 const yes = (v: unknown) => (typeof v === 'boolean' ? v : undefined);

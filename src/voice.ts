@@ -11,7 +11,6 @@ import { hide, onPress } from './still';
 import './voice.css';
 import type { Room } from 'trystero';
 import { capOf, choose, follow, meant, settings } from './settings';
-import { toLearn } from './nights';
 import type { Lobby } from './net/lobby';
 import type { Session } from './net/session';
 import type { Player, World } from './sim/game';
@@ -880,7 +879,7 @@ export class Voice {
   /** How everybody was a moment ago. */
   private stood: string[] = [];
 
-  /** True for me only after my own yes. A name stands on a film only over somebody who agrees. */
+  /** True for me until my own no. A name stands on a film only over somebody who agrees. */
   agrees(seat: number): boolean {
     if (seat === this.seat) return settings.clips === true;
     return [...this.friends.values()].some((f) => f.seat === seat && agreed(f));
@@ -1118,10 +1117,8 @@ export class Voice {
     const people = [...this.friends.values()].filter((f) => f.known);
     // Everybody sees when anybody's voice may be kept, whatever they themselves answered.
     const tape = !!session && !early(session.world) && ((this.on && settings.clips === true && people.some((f) => f.says.on)) || people.some(agreed));
-    // Not in the middle of a match and not in somebody's first one, but in the room, at a pause or after the end.
-    const busy = document.body.classList;
-    const quiet = !session || byId('pause')?.hidden === false || (session.world.phase === 'over' && !busy.contains('showing') && !busy.contains('reeling'));
-    this.ask.hidden = !(this.asked && tape) && !(quiet && this.on && !!this.mic && settings.clips === undefined && others && toLearn() === 0);
+    // Nobody is asked by themselves. The sign that voices are kept opens the question.
+    this.ask.hidden = !(this.asked && tape);
     const key = [state, this.problem, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered, tape].join();
     if (key === this.drawn) return;
     this.drawn = key;

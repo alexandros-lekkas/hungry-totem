@@ -167,7 +167,8 @@ describe('who is kept', () => {
   /** The browser has read the worklet. Before that it makes none, and says so with an error. */
   let read = false;
   class Ear extends Node { constructor() { super(); if (!read) throw new Error('no valid AudioWorkletGlobalScope'); } }
-  beforeEach(() => { read = false; vi.stubGlobal('AudioWorkletNode', Ear); vi.stubGlobal('GainNode', Node); });
+  // Mine is on when the game comes. Off here, so that a test hears only the friends it names.
+  beforeEach(() => { read = false; choose('clips', false); vi.stubGlobal('AudioWorkletNode', Ear); vi.stubGlobal('GainNode', Node); });
   afterEach(() => { vi.unstubAllGlobals(); reset(); });
   const friend = (id: string, seat: number, clips?: unknown) => ({ id, seat, known: true, silenced: false, name: id, says: { on: true, muted: false, clips }, mouth: { talking: true, leveller: { gain: 1 } }, sending: false, heard: { ear: undefined as Node | undefined, gain: new Node(), on: true, loud: 0.8, told: { pan: 0 } } });
   async function room(...friends: ReturnType<typeof friend>[]) {
@@ -190,14 +191,14 @@ describe('who is kept', () => {
     return { v, session, go, end };
   }
 
-  it('nobody, when nobody has answered', async () => {
-    expect(settings.clips).toBe(undefined);
+  it('nobody, when I said no and the others have not answered', async () => {
     const { v, go, end } = await room(friend('a', 1), friend('b', 2));
     await go(5);
     expect([v.listens, v.keep.size, end()]).toEqual([undefined, 0, []]);
   });
-  it('each by their own answer, me too', async () => {
-    choose('clips', true);
+  it('me without being asked, and the others by their own answer', async () => {
+    reset();
+    expect(settings.clips).toBe(true);
     const { v, go, end } = await room(friend('a', 1, true), Object.assign(friend('b', 2), { mouth: { talking: false, leveller: { gain: 1 } } }));
     await go(5);
     expect([v.agrees(0), v.agrees(1), v.agrees(2), v.agrees(5)]).toEqual([true, true, false, false]);
