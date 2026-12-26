@@ -1,7 +1,7 @@
 /** Boulders are wider and higher for the rules than they are drawn. Whoever climbs one must still be seen to hold on to it. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { Pose } from '../src/sim/move';
+import { Pose, climbing } from '../src/sim/move';
 import { idleInput, type KillerLook } from '../src/sim/game';
 import { DECOR, isBlocked, landHeight } from '../src/sim/island';
 import { bodies } from './measure';
@@ -33,11 +33,13 @@ it.each(['fisherman', 'clown', 'hermit', '0'])('%s holds on to a boulder', (who)
   const game = started(3, 3), { world } = game;
   const killer = who.length > 1, p = world.players.find((q) => (q.role === 'killer') === killer)!;
   if (killer) world.killerLook = who as KillerLook; else p.look = 0;
-  const gaps: number[] = [];
+  // Each hand by itself: hanging, from the first picture on, and pulling.
+  const gaps: number[][] = [[], [], [], []];
+  const enough = killer ? 2 : 5;
   let climbs = 0;
   for (const d of DECOR.filter((o) => o.kind === 'boulder' && o.y > 1)) for (const way of [0.4, 2.5, 4.6]) {
-    if (climbs > 1) break;
-    const far = 2.4 * d.scale + 1, x = d.x - Math.sin(way) * far, z = d.z - Math.cos(way) * far;
+    if (climbs >= enough) break;
+    const far = 2.4 * d.scale + 1.6, x = d.x - Math.sin(way) * far, z = d.z - Math.cos(way) * far;
     if (isBlocked(x, z)) continue;
     for (const q of world.players) if (q !== p) Object.assign(q, { x: d.x + 60, z: d.z + 60 });
     Object.assign(p, { x, z, y: landHeight(x, z), vx: 0, vy: 0, vz: 0, yaw: way, aim: way, pose: Pose.stand, ledge: 0, stamina: 100, tired: false, grounded: true });
@@ -46,21 +48,55 @@ it.each(['fisherman', 'clown', 'hermit', '0'])('%s holds on to a boulder', (who)
     lay('boulder', d, stone, 0.05);
     stone.updateMatrix();
     const tris = shape.toNonIndexed().getAttribute('position').clone().applyMatrix4(stone.matrix).array;
-    const hands = [new THREE.Vector3(), new THREE.Vector3()], mine: number[] = [];
+    const hands = [new THREE.Vector3(), new THREE.Vector3()], mine: number[][] = [[], [], [], []];
     for (let t = 0; t < 170; t++) {
-      game.drive(p, { ...idleInput(way), mx: Math.sin(way), mz: Math.cos(way), first: true, jump: t > 5 });
+      game.drive(p, { ...idleInput(way), mx: Math.sin(way), mz: Math.cos(way), first: true, sprint: true, jump: t > 14 });
       game.step();
       person.update({ ...p }, 1 / 60, t / 60);
       const left = p.ledge - p.y;
-      if (p.pose === Pose.haul && left > 0.6 && left < 1.6 && t % 4 === 0) { person.root.updateMatrixWorld(true); for (const v of person.fists(hands)) mine.push(gap(tris, v)); }
+      const hangs = p.pose === Pose.hang;
+      if (!(hangs || (p.pose === Pose.haul && left > 0.6)) || t % 3) continue;
+      person.root.updateMatrixWorld(true);
+      person.fists(hands).forEach((v, s) => mine[s + (hangs ? 0 : 2)].push(gap(tris, v)));
     }
     // Some other stone was in the way.
-    if (mine.length < 6 || Math.min(...mine) > 2) continue;
+    if (mine[2].length < 3 || Math.min(...mine[2]) > 2) continue;
     climbs++;
-    gaps.push(...mine);
+    mine.forEach((m, i) => gaps[i].push(...m));
   }
-  expect(climbs).toBe(2);
-  gaps.sort((a, b) => a - b);
-  expect(gaps[gaps.length >> 1], 'middle').toBeLessThan(0.2);
-  expect(gaps[Math.floor(gaps.length * 0.9)], 'nearly all').toBeLessThan(0.4);
+  expect(climbs).toBe(enough);
+  gaps.forEach((g, i) => {
+    g.sort((a, b) => a - b);
+    const what = `${i % 2 ? 'right' : 'left'} hand, ${i < 2 ? 'hanging' : 'pulling'}`;
+    expect(g[g.length >> 1], what).toBeLessThan(i < 2 ? 0.25 : 0.2);
+    expect(g[Math.floor((g.length - 1) * 0.9)], `${what}, nearly always`).toBeLessThan(0.4);
+  });
+}, 30_000);
+
+it.each(['clown', '0'])('%s does not reach for a boulder that is only passed', (who) => {
+  drawnBy(() => shape);
+  const game = started(3, 3), { world } = game;
+  const killer = who.length > 1, p = world.players.find((q) => (q.role === 'killer') === killer)!;
+  if (killer) world.killerLook = who as KillerLook; else p.look = 0;
+  const person = new Person(makeBody(lookKey(p, who as KillerLook)), killer);
+  // Past its flank and over its corner, jump held. "ahead" is how far the body is drawn off its place towards the stone.
+  let jumps = 0, reached = 0;
+  for (const d of DECOR.filter((o) => o.kind === 'boulder' && o.y > 1).slice(0, 6)) for (const way of [0.4, 2, 3.6, 5.2]) for (const side of [1.2, 2.2, 2.6]) {
+    const r = d.scale, a = [Math.sin(way), Math.cos(way)], back = 2.4 * r + 2.2;
+    const x = d.x - a[0] * back + a[1] * side * r, z = d.z - a[1] * back - a[0] * side * r;
+    if (isBlocked(x, z)) continue;
+    for (const q of world.players) if (q !== p) Object.assign(q, { x: d.x + 60, z: d.z + 60 });
+    Object.assign(p, { x, z, y: landHeight(x, z), vx: 0, vy: 0, vz: 0, yaw: way, aim: way, pose: Pose.stand, ledge: 0, stamina: 100, tired: false, grounded: true });
+    // What is left of the climb before goes first.
+    for (let t = 0; t < 30; t++) person.update({ ...p }, 1 / 60, t / 60);
+    for (let t = 0, ahead = 0, air = false; t < 70; t++) {
+      game.drive(p, { ...idleInput(way), mx: a[0], mz: a[1], first: true, sprint: true, jump: t > 8 });
+      game.step();
+      person.update({ ...p }, 1 / 60, t / 60);
+      if (climbing(p)) break;
+      if (!p.grounded) { air = true; ahead = Math.max(ahead, person['off'].ahead); } else if (air) { jumps++; if (ahead > 0.15) reached++; break; }
+    }
+  }
+  expect(jumps).toBeGreaterThan(15);
+  expect(reached).toBeLessThanOrEqual(1);
 }, 30_000);

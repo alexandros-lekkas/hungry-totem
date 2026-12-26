@@ -22,7 +22,7 @@ import { CHEAP, roomFor, thrifty } from './thrift';
 import { BETWEEN, HAIR, HALF, PACK, SKIRT, finished } from './weights';
 import { Hair } from './hair';
 import { LOCK, LOCKS } from './locks';
-import { Grasp } from './grasp';
+import { Grasp, type Build } from './grasp';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
@@ -631,26 +631,44 @@ export class Person {
   /** They stand where they work. */
   private arrived = true;
   private readonly stone = new Grasp();
-  private readonly off = { ahead: 0, down: 0, yaw: 0 };
+  private build?: Build;
+  private readonly off = { ahead: 0, down: 0, yaw: 0, held: false };
   /** The rules have a stone wider and higher than it is drawn. So whoever climbs it is drawn where it is, and on top comes back little by little. */
   private toStone(p: Player, dt: number): Player {
     const { off, stone: grasp, size } = this;
-    const on = climbing(p) && p.status === 'up' && !this.first && p.ledge > 0 && !perchOf(p.hiding) && grasp.on(p, 0.2 * size, p.y - landHeight(p.x, p.z) - 0.1);
-    this.motion.grasp = on ? grasp : undefined;
-    if (!on && !off.ahead && !off.down) return p;
+    const by = (this.build ??= { side: 0.2 * size, hip: this.f.hip[1] * size, shoulder: this.f.shoulder[1] * size, arm: this.motion.long * size, room: this.killer ? 0.5 : 0.34 });
+    const able = p.status === 'up' && !(p.limp > 0) && !perchOf(p.hiding);
+    const holds = able && climbing(p) && p.ledge > 0 && grasp.on(p, by, p.y - landHeight(p.x, p.z) - 0.1), on = holds && !this.first;
+    if (holds) grasp.rise(1 - (p.ledge - p.y) / (this.killer ? 1.93 : 1.53));
+    const near = able && !p.grounded && p.pose === Pose.stand && p.grip < 0 && (p.carry < 0 || !this.killer) && grasp.soon(p, dt, radiusOf(p), by, landHeight), soon = near && !this.first;
+    if (this.own) this.own.stone = holds || (near && grasp.then.in < 0.09) ? grasp : undefined;
+    this.motion.grasp = on || soon ? grasp : undefined;
+    if (!on && !soon && !off.ahead && !off.down) return p;
     if (this.first || !this.started || p.limp > 0) off.ahead = off.down = 0;
     else if (on) {
-      const u = p.pose === Pose.climb ? 1 : clamp(p.poseTime / 0.12, 0, 1);
-      const to = grasp.ahead(p, p.y - grasp.down - p.ledge + this.f.hip[1] * size, this.killer ? 0.5 : 0.34, step(0.55, 1, 1 - (p.ledge - p.y) / (this.killer ? 1.93 : 1.53)));
       off.yaw = p.yaw;
-      off.ahead += clamp(to - off.ahead, -3 * dt, (p.pose === Pose.hang ? 7 : 3) * dt);
-      off.down += clamp(grasp.down * u - off.down, -3 * dt, 3 * dt);
+      off.held = true;
+      off.ahead += clamp(this.toward(p) - off.ahead, -3 * dt, (p.pose === Pose.hang ? 7 : 3) * dt);
+      off.down += clamp(grasp.down - off.down, -3 * dt, (p.pose === Pose.hang ? 7 : 3) * dt);
+    } else if (soon) {
+      // On the way there already, or they would be beside the stone when the hands close.
+      const { at, in: left } = grasp.then, k = dt / (left + dt);
+      off.yaw = at!.yaw;
+      off.held = false;
+      off.ahead += clamp((Math.min(this.toward(at!), 0.35) - off.ahead) * k, -3 * dt, 7 * dt);
+      off.down += clamp((Math.min(grasp.down, 0.35) - off.down) * k, -3 * dt, 7 * dt);
     } else {
-      const back = (p.windup > 0 ? 4 : 1.6) * dt;
+      // Turned away at the last moment, they are back at once.
+      const back = (p.windup > 0 || !off.held ? 4 : 1.6) * dt;
       off.ahead = Math.max(0, off.ahead - back);
-      off.down -= clamp(off.down, -dt, dt);
+      off.down -= clamp(off.down, off.held ? -dt : -back, off.held ? dt : back);
     }
     return { ...p, x: p.x + Math.sin(off.yaw) * off.ahead, y: p.y - off.down, z: p.z + Math.cos(off.yaw) * off.ahead, ledge: on ? p.ledge - grasp.down : p.ledge };
+  }
+  /** How far ahead of the rules somebody on a stone is drawn. */
+  private toward(p: Player): number {
+    const { stone, size, killer } = this;
+    return stone.ahead(p, p.y - stone.down - p.ledge + this.f.hip[1] * size, killer ? 0.5 : 0.34, step(0.55, 1, 1 - (p.ledge - p.y) / (killer ? 1.93 : 1.53)));
   }
   /** Turned to what their hands are on. */
   private toWork(p: Player, dt: number): Player {

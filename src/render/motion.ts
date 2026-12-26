@@ -927,8 +927,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     this.leap = 0;
     if (!this.killer && !first && mode === 'ground' && this.startle.much > 0.01) busy = this.start(p, busy, !!mood.own);
     if (mode === 'ground' && !first) this.labour.after(this, p, root, busy);
-    // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies.
-    if (this.clown && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && busy !== 'toil' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
+    // Thrown over, he holds the hammer with one hand: he cannot reach the handle wherever it flies. On a stone the other one holds on.
+    if (this.clown && !(this.grasp && mode === 'climb') && !p.emote && p.carry < 0 && p.grip < 0 && busy !== 'win' && busy !== 'stun' && busy !== 'toil' && mode !== 'loose' && mode !== 'rise') { this.secondHand(p); this.twoHanded = true; } else this.twoHanded = false;
 
     // --- From one thing to the next without a jump ---
     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
@@ -938,6 +938,9 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       else if (busy === 'jump') this.carryOver(0, CHANNELS, 30, true);
       else this.carryOver(0, CHANNELS, this.arms === 'swing' || this.arms === 'cast' ? 8 : 11);
     }
+    // The hands are ahead of the body, and hold on from the first moment.
+    if (this.grasp && mode === 'air') this.reachOut(p);
+    if (this.grasp && mode === 'climb' && mode !== was && !fresh) for (const c of [C.lx, C.rx]) for (const i of [0, 1, 2]) this.gap[c + i] = this.gapV[c + i] = 0;
     this.body = mode;
     this.arms = busy;
     // On one knee or on the seat the feet leave their places, and slide there.
@@ -2141,9 +2144,11 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const near = 1 - step(0.8, 1, u);
     if (!near) return;
     const hip = w[C.hy], neck = hip + f.neck - f.waist - 0.1;
-    const edge = (grasp.holds[0].z + grasp.holds[1].z) / 2 / size - come;
+    const slope = this.slant(left, hip, neck);
+    // Nor does it swing in under an edge that is not there.
+    if (w[C.hp] < 0) w[C.hp] *= 1 - min(1, slope * 3);
     // Already bent over the edge, it bends no further.
-    const lean = max(0, clamp(atan2(min(far(neck), edge) - min(far(hip), edge), neck - hip), 0, 0.6) - max(0, w[C.hp])) * near;
+    const lean = max(0, slope - max(0, w[C.hp])) * near;
     w[C.hp] += lean;
     w[C.np] -= 0.6 * lean;
     for (const s of [0, 1]) {
@@ -2157,6 +2162,26 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const tip = grasp.slope(y, s + 1);
       this.handTo(s, k * 0.2, y / size + left + 0.03 + 0.03 * sin(tip), z / size - come - 0.03 * cos(tip));
       for (const i of [0, 1, 2]) w[h + i] = lerp(was[i], w[h + i], near);
+    }
+  }
+
+  /** How far a body leans that lies against the stone, `left` under the edge. */
+  private slant(left: number, hip: number, neck: number): number {
+    const { size } = this, grasp = this.grasp!, edge = (grasp.holds[0].z + grasp.holds[1].z) / 2;
+    const at = (y: number) => min(grasp.front((y - left) * size), edge) / size;
+    return clamp(atan2(at(neck) - at(hip), neck - hip), 0, 0.6);
+  }
+  /** Before they take hold of a stone the hands go out to where they will. */
+  private reachOut(p: Player): void {
+    const { want: w, size } = this, grasp = this.grasp!, k = 1 - step(0, 0.16, grasp.then.in);
+    if (!k) return;
+    const lean = this.slant((grasp.then.at!.ledge - p.y) / size, w[C.hy], w[C.hy] + this.f.neck - this.f.waist - 0.1);
+    w[C.hp] = lerp(w[C.hp], max(lean, w[C.hp]), k);
+    w[C.np] -= 0.6 * lean * k;
+    for (const s of p.carry >= 0 ? [0] : [0, 1]) {
+      const at = grasp.hold(s, V2), x = at.x - p.x, z = at.z - p.z, h = s ? C.rx : C.lx, was = [w[h], w[h + 1], w[h + 2]];
+      this.handTo(s, (x * cos(p.yaw) - z * sin(p.yaw)) / size, (at.y - p.y) / size + 0.03, (x * sin(p.yaw) + z * cos(p.yaw)) / size);
+      for (const i of [0, 1, 2]) w[h + i] = lerp(was[i], w[h + i], k);
     }
   }
 

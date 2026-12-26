@@ -14,7 +14,7 @@ import { crafted, plantShape } from './crafts';
 import { FAR, blades, giant, isPlant, lily, pebbles, thick, tuft, withShade } from './plants';
 import { Fires } from './effects';
 import { lay } from './lie';
-import { drawnBy } from './grasp';
+import { carving, drawnBy } from './grasp';
 import { GLOW_MAP, uncut } from './sky';
 import { Pictures } from './pictures';
 import { quality } from './quality';
@@ -514,7 +514,7 @@ export class Land {
       if (SCENERY[kind].material === clayed && list.length * g.attributes.position.count < 60000) furniture.spread(g, list as Decor[], SCENERY[kind].big ? 0.05 : 0);
       else crowds.push(new Crowd(kind, list));
     }
-    yield;
+    yield* carving();
     const things = furniture.build(clayed, shadowy);
     things.name = 'furniture';
     this.root.add(things);

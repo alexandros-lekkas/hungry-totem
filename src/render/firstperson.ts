@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { isAsked } from '../sim/weight';
+import type { Grasp } from './grasp';
 import type { ItemKind, Player } from '../sim/game';
 import { clamp, floorHeight } from '../sim/island';
 import { Pose, angleBetween, climbing, WALK } from '../sim/move';
@@ -684,6 +685,8 @@ export class FirstPerson {
       if (clings) {
         // The hand stays where it holds on and you rise past it: first the arm hangs from it, then it presses down on it.
         to.at.copy(this.edge[s]).sub(this.eye!.position).applyQuaternion(Q.copy(this.eye!.quaternion).invert()).divideScalar(this.tall);
+        // A stone slopes away, further than an arm is long: then the hand is seen before the very place.
+        if (this.stone) to.at.clampLength(0, big ? 1.1 : 0.85);
         X.set(k * (big ? 0.44 : 0.3) * near, big ? -0.52 : -0.44, 0.04);
         to.at.y -= (1 - this.hold) * 0.5;
         to.ahead.copy(to.at).sub(X).normalize();
@@ -768,11 +771,14 @@ export class FirstPerson {
   private edge = [vec(), vec()];
   private held = '';
   private tall = 1;
+  /** The stone they climb (person.ts). */
+  stone?: Grasp;
   private cling(p: Player, person: THREE.Object3D, dt: number, near: number): void {
-    const on = climbing(p) && p.status === 'up';
+    const on = (climbing(p) || !!this.stone) && p.status === 'up';
     this.hold = this.fresh ? 0 : clamp(this.hold + (on ? dt / 0.09 : -dt / 0.12), 0, 1);
     this.tall = person.scale.x;
     if (!on) { this.held = ''; return; }
+    if (this.stone) { this.held = ''; this.edge.forEach((at, s) => { this.stone!.hold(s, at, true).y += 0.04; }); return; }
     const key = `${p.ledge.toFixed(2)} ${p.yaw.toFixed(1)}`;
     if (key === this.held) return;
     this.held = key;
