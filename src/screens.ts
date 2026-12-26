@@ -1,4 +1,5 @@
 /** The screens around a match: name signs over the live scene, the room, pause and results. */
+import { pictureHeight } from './glass';
 import { mark } from './still';
 import type { Member } from './net/lobby';
 import type { KillerLook } from './sim/game';
@@ -19,7 +20,7 @@ export const facePicture = (key: string | number) => Object.assign(document.crea
 export function fillWhom(host?: Member): void {
   const words = document.createElement('span');
   const name = Object.assign(document.createElement('b'), { textContent: callOf(host) });
-  name.style.setProperty('--fit', String(Math.max(0.5, Math.min(1, 9 / name.textContent!.length))));
+  name.style.setProperty('--fit', String(Math.max(0.5, Math.min(1, 7 / name.textContent!.length))));
   words.append('Waiting for ', name);
   $('whom').replaceChildren(...(host ? [facePicture(host.look), words] : []));
 }
@@ -44,7 +45,9 @@ const measure = new ResizeObserver((list) => list.forEach(({ target }) => sizes.
 const fitOf = (name: string) => String(Math.max(0.86, Math.min(1, 11 / name.length)));
 function sign(name: string, kind = ''): HTMLLIElement {
   const row = document.createElement('li');
-  row.append(Object.assign(document.createElement('span'), { className: `sign ${kind}`, textContent: name }));
+  const paper = Object.assign(document.createElement('span'), { className: `sign ${kind}` });
+  paper.append(Object.assign(document.createElement('span'), { textContent: name }));
+  row.append(paper);
   // Long names are written smaller, so no sign is much wider than its owner.
   row.style.setProperty('--fit', fitOf(name));
   measure.observe(row);
@@ -52,7 +55,7 @@ function sign(name: string, kind = ''): HTMLLIElement {
 }
 
 interface Box { x: number; y: number; w: number; h: number }
-const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code), #hush, #offer, .screen > .btn';
+const FIXED = '.panel :is(h1, h2, .title, .say, .btn, #tiles, #code, #room, #whom, #listed, #bots), #hush, #offer, .screen > .btn';
 let fixed: Box[] = [];
 /** The window without what lies under a notch or an iPhone's home bar. */
 let safe = { top: 0, left: 0, right: 0, bottom: 0 };
@@ -60,15 +63,17 @@ const inner = Object.assign(document.createElement('i'), { ariaHidden: 'true' })
 inner.style.cssText = 'position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none';
 /** Where the title over the ending stops. */
 let cloth = 0;
+let codeTop = 0;
 let looked = '';
 /** Everything that stands still on the screen, as signs are kept: middle, lower edge, size. */
 function controls(): Box[] {
   // Boards drop in and words change, so look again a few times a second.
-  const now = `${innerWidth} ${innerHeight} ${Math.floor(performance.now() / 200)}`;
+  const now = `${innerWidth} ${pictureHeight()} ${Math.floor(performance.now() / 200)}`;
   if (now === looked) return fixed;
   looked = now;
   if (!inner.isConnected) document.body.append(inner);
   safe = inner.getBoundingClientRect();
+  codeTop = innerWidth < pictureHeight() ? document.querySelector('#room')?.getBoundingClientRect().top ?? 0 : 0;
   cloth = document.querySelector('#end h2')?.getBoundingClientRect().bottom ?? 0;
   fixed = [...document.querySelectorAll<HTMLElement>(FIXED)].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.x + r.width / 2, y: r.bottom, w: r.width, h: r.height }));
   return fixed;
@@ -76,7 +81,7 @@ function controls(): Box[] {
 
 /** Where a sign may go when its own place is taken: a little aside, then higher up, and at the feet only when nothing over the head is free. */
 type Place = { aside: number; up: number; cost: number };
-const PLACES: Place[] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, -1, -2].flatMap((up) => [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6].map((aside) => ({ aside, up, cost: (up < 0 ? 12 - up : up) + Math.abs(aside) * 1.6 }))).sort((a, b) => a.cost - b.cost);
+const PLACES: Place[] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, -1, -2].flatMap((up) => [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6].map((aside) => ({ aside, up, cost: (up < 0 ? 12 - up : up) + Math.abs(aside) * 2.4 }))).sort((a, b) => a.cost - b.cost);
 const kept = new WeakMap<HTMLElement, Place>();
 
 /** The nearest free ground, for when every usual place is taken. */
@@ -102,29 +107,70 @@ const aimed = (row: HTMLElement | undefined): boolean => !!row && hung.has(row) 
 
 /** Who hangs first. Whoever finds nothing over the head goes to the front, and stays there as long as that helps. */
 let order: HTMLElement[] = [];
+// A tap on a camper reveals their name and mute button until the next tap.
+let campers: Spot[] = [];
+let picked: HTMLElement | undefined;
+function inspectCamper(e: MouseEvent): void {
+  if (!campers.length || $('lobby').hidden || (e.target as Element).closest('button, input, #self, #members, #house')) return;
+  let nearest = 1;
+  picked = undefined;
+  campers.forEach(({ x, y, feet }, i) => {
+    const h = Math.max(44, feet - y);
+    const distance = Math.hypot((e.clientX - x) / (h * 0.36), (e.clientY - (y + feet) / 2) / (h * 0.6));
+    if (distance < nearest) {
+      nearest = distance;
+      picked = $('members').children[i] as HTMLElement;
+    }
+  });
+}
 /** Hang each sign over its head, inside the screen, never on a button and never one on top of another. */
 export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): void {
+  // The home sign sits between the fire and Play on a tall phone.
+  if (innerWidth <= pictureHeight() * 1.1 && rows.length === 1 && rows[0]?.id === 'self' && !$('home').hidden && spots[0]) {
+    spots = [{ ...spots[0], x: innerWidth / 2 }];
+  }
+  const crowded = rows.length >= 6 && innerWidth <= 540 && innerWidth < pictureHeight();
+  campers = crowded ? spots : [];
+  if (!crowded) picked = undefined;
+  for (const row of rows) {
+    if (row?.parentElement?.id !== 'members') continue;
+    const quiet = crowded && row !== picked && !row.matches('.speaks, :focus-within, :has(.hush.off), :has(.been)');
+    mark(row, 'quiet', quiet ? 'yes' : 'no');
+  }
   const still = [...controls(), ...rows.filter(aimed).map((row) => hung.get(row!)!)];
+  // The rows curve round the fire. A sign in front must leave the faces behind it clear.
+  if (rows.length >= 5 && innerWidth < pictureHeight()) {
+    for (const { x, y, feet } of spots) {
+      const h = Math.min(36, (feet - y) * 0.32);
+      if (feet > y) still.push({ x, y: y + h + 5, w: h, h });
+    }
+  }
+  // With two rows of people, keep the arrows in thumb reach above the code.
+  if (rows.length >= 5 && codeTop > 120 && innerWidth < pictureHeight()) {
+    spots = spots.map((s, i) => rows[i]?.id === 'self' ? { ...s, x: innerWidth / 2, y: codeTop - 14 } : s);
+  }
   // The furthest first, close over their heads: whoever stands in front of them has theirs higher up.
-  const all = spots.map((s, i) => ({ s, row: rows[i]! })).filter(({ row }) => row && !aimed(row)).sort((a, b) => a.s.feet - b.s.feet);
+  const all = spots.map((s, i) => ({ s, row: rows[i]! })).filter(({ row }) => row && row.dataset.quiet !== 'yes' && !aimed(row)).sort((a, b) => a.s.feet - b.s.feet);
+  const edge = innerWidth < pictureHeight() ? 8 : 4;
   const plan = (first: HTMLElement[]) => {
     const taken = [...still];
     const low: HTMLElement[] = [];
-    const rank = (row: HTMLElement) => (first.indexOf(row) + 1 || 99);
+    const rank = (row: HTMLElement) => row.id === 'self' ? 0 : (first.indexOf(row) + 1 || 99);
     const signs = [...all].sort((a, b) => rank(a.row) - rank(b.row)).map(({ s, row }) => {
       const [wide, h] = sizes.get(row) ?? [row.offsetWidth, row.offsetHeight];
       // For the host the ring stands out at the left, with as much air at the right (`.choosing`): only what one sees takes room.
       const ringed = row.matches('.choosing .signs > :has(.been)');
       const [w, left] = ringed ? [wide - 12, 14] : [wide, 0];
-      const at = ({ aside, up }: Place) => ({ x: Math.min(safe.right - w * 0.53 - 4, Math.max(safe.left + w * 0.53 + 4, s.x - left + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(safe.top + h + 6, s.y - up * 36), w, h });
+      const at = ({ aside, up }: Place) => ({ x: Math.min(safe.right - w * 0.53 - edge, Math.max(safe.left + w * 0.53 + edge, s.x - left + aside * w)), y: up < 0 ? s.feet - up * (h + 2) : Math.max(safe.top + h + 6, s.y - up * 36), w, h });
       const free = (p: Place, air: number) => {
         const { x, y } = at(p);
         return y - h >= safe.top + 4 && y < safe.bottom - 4 && taken.every((t) => Math.abs(t.x - x) > (t.w + w) / 2 + air || y < t.y - t.h - air || y - h > t.y + air);
       };
       // Each keeps its place until a better one has room to spare, so nothing hops while people breathe.
       const old = kept.get(row);
-      const better = PLACES.find((p) => free(p, old && old.up >= 0 ? 9 : 3));
-      const place = old && free(old, 0) && !(better && better.cost < old.cost) ? old : better ?? PLACES.find((p) => free(p, 0));
+      const gap = rows.length <= 4 ? 10 : 4;
+      const better = PLACES.find((p) => free(p, old && old.up >= 0 ? gap + 5 : gap));
+      const place = old && free(old, gap / 2) && !(better && better.cost < old.cost) ? old : better ?? PLACES.find((p) => free(p, 0));
       const box = at(place ?? PLACES[0]);
       if (place) taken.push(box);
       if (!place || place.up < 0) low.push(row);
@@ -154,6 +200,7 @@ export function hangSigns(rows: (HTMLElement | undefined)[], spots: Spot[]): voi
 
 /** Your own sign, to write on. */
 export function watchSelf(): void {
+  document.addEventListener('click', inspectCamper);
   measure.observe($('self'));
   // A long name is written smaller, so that all of it stays on its cloth.
   const box = $<HTMLInputElement>('name');
@@ -180,7 +227,10 @@ function wearFace(on: HTMLElement, killer: string): void {
 /** Everyone in the room. Empty places are the logs round the fire. Over your own head hangs the sign you can write on (#self) instead. */
 export function fillRoom(list: Member[], me: number, faces: readonly (KillerLook | 0)[] = []): void {
   const face = (i: number) => faces[i] || '';
-  wearFace($('self').querySelector('label')!, face(me));
+  const mine = $('self').querySelector('label')!;
+  wearFace(mine, face(me));
+  // In a crowd the sign may move aside. Keep a likeness beside the name.
+  if (list.length >= 5 && list[me]) mine.style.setProperty('--portrait', `url(/art/face-${list[me].look % LOOKS}.webp)`);
   const rows = [...$('members').children] as HTMLElement[];
   list.forEach((m, i) => {
     // A sign that hangs already stays, whatever is written on it now.

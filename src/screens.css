@@ -103,7 +103,7 @@ body:is([data-stage=menu], [data-stage=lobby]) #self, body:not([data-stage=end])
 #alone { --h: max(48px, var(--w) * 0.145); --k: calc(var(--h) / 150); display: flex; height: var(--h); margin-left: calc(var(--p) - var(--k) * 48); padding: 0 calc(var(--k) * 40) calc(var(--k) * 14) calc(var(--k) * 118); border: 0 solid transparent; border-image: url(./ui/b3.webp) 0 95 0 125 fill / 0 calc(var(--k) * 95) 0 calc(var(--k) * 125); transform: rotate(-0.5deg); }
 #post #alone .btn { --tilt: 0deg; --near: 1; width: auto; min-width: 0; min-height: 0; height: 100%; margin: 0; padding: 0 calc(var(--w) * 0.026); border-image-source: none; font-size: max(17px, var(--w) * 0.057); transform: none; }
 #alone #practice { position: relative; }
-#post > #learn.btn:not(.main) { width: max-content; min-width: calc(var(--w) * 0.8); color: var(--ui-lamp); }
+#post #learn.btn:not(.main) { width: max-content; min-width: calc(var(--w) * 0.8); color: var(--ui-lamp); }
 #alone .btn:not([hidden]) + .btn::before { content: ''; position: absolute; left: -1px; top: 26%; height: 48%; width: 2px; border-radius: 2px; background: #1c0f08a6; }
 .panel #host.main { position: relative; width: var(--w); height: calc(var(--w) * 0.387); min-height: 0; margin: 0 0 max(2px, var(--w) * 0.01); padding: 0 calc(var(--w) * 0.12) calc(var(--w) * 0.055) calc(var(--w) * 0.36); border-image-source: none; background: url(./ui/surf.webp) center / 100% 100% no-repeat; font-size: calc(var(--w) * 0.2); transform-origin: 25.5% 50%; --tilt: -1.6deg; }
 /* With a match to go back to, Play is an ordinary board. */
@@ -133,7 +133,7 @@ body:has(:is(#menu, #pause):not([hidden])) #mic { display: none; }
 .signs > li { display: flex; flex-direction: column; align-items: center; }
 .signs .sign { font-size: calc(var(--s, var(--ui-small)) * var(--fit, 1)); }
 /* In a full room there are two rows of names, so they are smaller. */
-#members:has(li:nth-child(6)) .sign { --s: 18px; height: 36px; padding: 0 16px 1px 19px; min-width: 44px; }
+#members:has(li:nth-child(6)) .sign { --s: 18px; font-size: var(--s); height: 36px; padding: 0 16px 1px 19px; min-width: 44px; }
 /* A strip of cloth has a corner that points at its owner. */
 #self label::before, .signs > [data-points] .sign::before { content: ''; position: absolute; z-index: -1; left: calc(50% + var(--to, 0px) - 8px); width: 16px; height: 11px; background: #b9a686; clip-path: polygon(0 0, 100% 0, 58% 100%); }
 #self label::before, .signs > [data-points=down] .sign::before { bottom: -9px; }
@@ -208,7 +208,7 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   #scene img { object-position: 50% 60%; }
   /* The sign lies at your feet here, so its corner would point at nobody. */
   #self label::before { display: none; }
-  h1 { position: absolute; top: 1.4vh; left: calc(50% - 14px); width: min(290px, 57vw, 29vh); margin: 0; transform: translateX(-50%); }
+  h1 { position: absolute; top: 1.4vh; left: 50%; width: min(290px, 100vw - 164px, 29vh); margin: 0; transform: translateX(-50%); }
   #post > .btn:not(.main) { --h: clamp(50px, 6.6vh, 62px); font-size: clamp(20px, var(--w) * 0.075, 27px); }
   .post { gap: clamp(4px, 1vh, 10px); text-align: left; }
   #solo .btn:not(.out) { --h: clamp(54px, 7.4vh, 68px); }
@@ -273,3 +273,106 @@ body:has(#pause:not([hidden]), #end:not([hidden]), #card:not([hidden])) #hud { o
   .signs .sign, #members:has(li:nth-child(3)) .sign { --s: 14px; height: 25px; padding: 0 10px 0 12px; min-width: 30px; }
   #invite { width: 150px; }
 }
+
+/* A thumb gets one plank per action, including on the way back. */
+@media (max-aspect-ratio: 11/10) and (min-height: 521px), (min-aspect-ratio: 11/10) and (min-height: 340px) {
+  #post #alone { display: contents; }
+  #post #alone .btn {
+    --h: clamp(48px, 7.4vh, 66px);
+    height: var(--h);
+    margin-left: calc(var(--p) - var(--k) * 48);
+    padding: 0 calc(var(--k) * 48) calc(var(--k) * 14) calc(var(--k) * 116);
+    min-width: calc(var(--w) * 0.62);
+    border-image-source: var(--wood);
+    font-size: clamp(19px, var(--w) * 0.075, 27px);
+  }
+  #post #alone #learn { min-width: calc(var(--w) * 0.8); }
+  #post #alone .btn::before { display: none; }
+}
+@media (max-aspect-ratio: 11/10) and (min-height: 521px) {
+  #home { --w: clamp(216px, min(82vw, 38vh), 390px); }
+  #home:has(#note:not(:empty), #rejoin:not([hidden])) { --w: clamp(205px, min(68vw, 30vh), 330px); }
+  #post { gap: clamp(4px, 1vh, 10px); }
+  #post::before { top: -12px; }
+  #post #learn.btn:not(.main) { --h: clamp(50px, 7.4vh, 66px); }
+  #home:has(#note:empty):has(#rejoin[hidden]) { padding-bottom: max(0px, 11vh - 75px); }
+}
+@media (hover: hover) {
+  #home #post .btn:not(:active):hover { filter: brightness(1.3); }
+  #home #host.main:not(:active):hover { translate: 0 -3px; filter: brightness(1.15) drop-shadow(0 3px 4px #ffcd8060); }
+}
+#note:not(:empty), #lobby.seeks #wait:not(.busy) {
+  margin: 0;
+  padding: 16px 21px 19px;
+  width: min(100%, 380px);
+  border: 0 solid transparent;
+  border-image: url(./ui/dark.webp) 34 44 fill / 18px 22px;
+  font: 600 clamp(16px, 2.2vh, 20px) / 1.25 Cabin, sans-serif;
+  text-wrap: balance;
+  text-shadow: var(--ui-cutout);
+}
+@media (max-height: 460px) {
+  #home:has(#note:not(:empty)) h1 { display: none; }
+  #home:has(#note:not(:empty)) { width: min(48vw, 340px); }
+  #home #note:not(:empty) { font-size: 16px; }
+}
+
+.room-key { display: grid; justify-items: center; gap: 1px; }
+.room-key > span { font: 400 20px / 1.1 var(--ui-hand); text-shadow: var(--ui-cutout); }
+#members .sign:has(.hush) { gap: 3px; }
+#members .hush { width: 24px; height: 24px; --icon: 18px; }
+#members .hush::after { inset: -8px; }
+#members li:not(.speaks) .hush:not(.off, :focus-visible, :hover) {
+  color: var(--ui-ink);
+  background: none;
+  opacity: 0.72;
+}
+#members .hush:focus-visible { outline: 2px solid var(--ui-ink); }
+@media (max-aspect-ratio: 11/10) and (min-height: 521px) {
+  #lobby { bottom: max(28px, var(--b)); }
+  #lobby #room { align-self: center; flex-direction: row; align-items: flex-end; gap: 4px; }
+  #lobby #room:has(#invite:not([hidden])) #code { --size: min(42px, 9.5vw); }
+  #lobby #room #invite { --h: min(58px, 14vw); margin: 0; width: min(160px, 40vw); min-width: 0; font-size: min(21px, 5vw); --icon: 21px; gap: 5px; }
+  #lobby .row #leave { margin-right: 6px; }
+  #home:has(#note:not(:empty)) #post { gap: 3px; }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 440px) {
+  #lobby #room { flex-direction: row; align-items: flex-end; gap: 4px; }
+  #lobby #room #invite { min-width: 0; width: 138px; margin: 0; --h: 47px; font-size: 18px; gap: 4px; }
+  .room-key > span { font-size: 16px; }
+}
+
+/* Only in a crowd, where another sign can push ours away from our camper. */
+body[data-stage=lobby]:has(#members li:nth-child(5)) #self:not(.opens) label:not(:focus-within) {
+  display: flex;
+  align-items: center;
+}
+body[data-stage=lobby]:has(#members li:nth-child(5)) #self:not(.opens) label:not(:focus-within) .my-face {
+  position: absolute;
+  left: 3px;
+  z-index: 2;
+  width: 31px;
+  height: 31px;
+  background: var(--portrait) center / contain no-repeat;
+  pointer-events: none;
+}
+body[data-stage=lobby]:has(#members li:nth-child(5)) #self:not(.opens) #name:not(:focus) { padding-left: 37px; filter: brightness(1.16); }
+#join .main:disabled { filter: saturate(0.35) brightness(0.96); }
+@media (max-height: 440px) and (min-aspect-ratio: 11/10) {
+  #home:has(#rejoin:not([hidden])) h1 { width: min(124px, 29vh); }
+  #home:has(#note:not(:empty)) #post #alone { display: flex; }
+  #home:has(#note:not(:empty)) #post #alone .btn { padding: 0 7px; margin: 0; min-width: 0; height: 100%; border-image-source: none; font-size: 16px; }
+}
+
+/* Truncate only the name in a crowd, keeping the mute button and the full accessible name. */
+#members:has(li:nth-child(6)) .sign > span { max-width: 5.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-aspect-ratio: 11/10) {
+  #lobby:has(#members li:nth-child(5)) .post::before { top: -4px; }
+}
+@media (max-height: 440px) and (min-aspect-ratio: 11/10) {
+  #home h1 { margin-bottom: 5px; }
+}
+#lobby .wave > span { background: none; color: var(--ui-paper); filter: drop-shadow(0 2px 1px #32180c); }
+#lobby .wave svg { width: 100%; height: 100%; }
+#members [data-quiet=yes] { opacity: 0; pointer-events: none; }
+#members [data-quiet=yes] * { pointer-events: none; }

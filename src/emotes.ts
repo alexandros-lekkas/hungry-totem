@@ -17,6 +17,7 @@ import { masked } from './sim/gimmick';
 /** Also shown in the centre of the wheel when aiming. */
 const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
 const REACH = 30;
+const HAND = '<span><svg viewBox="0 0 48 48" aria-hidden="true"><g fill="currentColor" transform="rotate(-24 24 24)"><path d="M12 28V12a3 3 0 0 1 6 0v10h1V7a3 3 0 0 1 6 0v15h1V9a3 3 0 0 1 6 0v14h1v-8a3 3 0 0 1 6 0v15c0 18-21 20-28 8L4 25c-2-4 3-7 6-3z"/></g><path d="M33 4q8 1 11 9M6 38q3 5 9 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></span>';
 
 /** On your feet, or dead: only the other dead see it then, and everybody in the pictures at the end. */
 const speaks = <P extends { status: string }>(p?: P): p is P => p?.status === 'up' || p?.status === 'ghost';
@@ -166,7 +167,7 @@ export class Emoting {
   // --- In the room and on the results -------------------------------------------------------------------------------
 
   private wave(room = false): HTMLButtonElement {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: '<span></span><b>Hold</b>' });
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn round wave', innerHTML: (room ? HAND : '<span></span>') + '<b>Hold</b>' });
     b.ariaLabel = 'Emotes';
     this.wears.push(b);
     if (room) this.tapped = b;
@@ -314,7 +315,7 @@ export class Emoting {
   private addButton(): void {
     const b = (this.button = Object.assign(document.createElement('button'), { className: 'say', tabIndex: -1 }));
     b.ariaLabel = 'Emotes';
-    b.innerHTML = '<span><svg viewBox="0 0 48 48" aria-hidden="true"><g fill="currentColor" transform="rotate(-24 24 24)"><path d="M12 28V12a3 3 0 0 1 6 0v10h1V7a3 3 0 0 1 6 0v15h1V9a3 3 0 0 1 6 0v14h1v-8a3 3 0 0 1 6 0v15c0 18-21 20-28 8L4 25c-2-4 3-7 6-3z"/></g><path d="M33 4q8 1 11 9M6 38q3 5 9 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></span>';
+    b.innerHTML = HAND;
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
